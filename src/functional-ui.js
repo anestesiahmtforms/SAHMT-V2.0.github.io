@@ -92,6 +92,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   let disposed = false;
   let stopAuth = () => {};
   let detailDialog, openSource = '', visibleSources = null;
+  let stopPerformance=()=>{};
   let resultRequest=0,cleanupDosimetry=()=>{},stopRegistrationWatch=()=>{};
   let subjectRevision = 0, selection = '', roster = [], loadingRoster = false, ownSources = {}, ownStatus = '', ownRecognition = 'Sua dedicação e seu trabalho fazem a diferença na nossa equipe.', ownPerformance = {state:'PREPARING'};
   const functionalDialog=root.closest('.functional-dialog');
@@ -107,7 +108,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   const paint = markup => { if (current() && root?.isConnected) root.innerHTML = markup; };
   const cleanup = () => {
     if (disposed) return;
-    disposed = true;cleanupDosimetry();stopRegistrationWatch();
+    disposed = true;stopPerformance();cleanupDosimetry();stopRegistrationWatch();
     if(detailDialog?.open)detailDialog.close();
     showOwner('');
     showRecognition('');
@@ -162,7 +163,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const selector=administrator?'<div class="functional-team"><button class="secondary-button" type="button" data-fk-team aria-expanded="false" aria-controls="fk-team-picker">Selecionar integrante da Equipe</button>'
       + '<div id="fk-team-picker" data-fk-picker hidden><label for="fk-team-subject">Integrante da Equipe</label>'
       + '<select id="fk-team-subject" data-fk-subject disabled><option value="">Meu perfil</option></select><p data-fk-team-status role="status"></p></div>'
-      + '<button class="secondary-button" type="button" data-fk-ranking>Ranking - SAHMT</button><button class="secondary-button" type="button" data-fk-scoring>Central de pontuação</button>'
+      + '<button class="secondary-button" type="button" data-fk-ranking>Ranking - SAHMT</button>'
       + '<button class="secondary-button" type="button" data-fk-dose-admin>Atualizar histórico de dosimetria</button></div>':'';
     visibleSources=ownSources;
     showOwner(displayName||'Meu perfil');
@@ -177,7 +178,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     detailDialog=root.querySelector('#fk-detail');
     detailDialog?.addEventListener('close',()=>{
       if(detailDialog.open)return;
-      resultRequest++;cleanupDosimetry();cleanupDosimetry=()=>{};
+      resultRequest++;stopPerformance();stopPerformance=()=>{};cleanupDosimetry();cleanupDosimetry=()=>{};
       stopRegistrationWatch();stopRegistrationWatch=()=>{};
       const key=openSource;
       openSource='';
@@ -241,7 +242,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const status=root.querySelector('[data-fk-refresh-status]');
     if(status)status.textContent=statusText;
     if(detailDialog?.open){
-      if(!['ranking','scoring'].includes(openSource) && !hasSource(openSource))detailDialog.close();
+      if(openSource!=='ranking' && !hasSource(openSource))detailDialog.close();
       else if(openSource==='performance')renderSourceDetail();
     }
   }
@@ -255,9 +256,12 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       detailDialog.querySelector('[data-fk-detail-body]').innerHTML=renderOperationalFolderDirectory(sourceFolders[openSource],{folderState:operationalFolderState,heading:false});
       return;
     }
+    if(detailDialog.querySelector('[data-personal-ledger]'))return;
     const value=visibleSources[openSource]??{state:'PREPARING'};
-    detailDialog.querySelector('[data-fk-detail-body]').innerHTML=value.state==='READY'
+    const body=detailDialog.querySelector('[data-fk-detail-body]');
+    body.innerHTML=value.state==='READY'
       ?performanceDetail(value.data):'<p>Aguardando a consolidação dos pontos de FB, FC, FE, FG e FJ.</p>';
+    if(!selection)body.insertAdjacentHTML('beforeend','<button class="secondary-button" type="button" data-open-ledger>Consultar extrato por atividade</button>');
   }
 
   async function fetchResult(year,{refresh=false}={}) {
@@ -373,11 +377,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
   }
 
-  async function openRanking(center) {
+  async function openRanking() {
     const ticket = ++resultRequest;
-    openSource = center ? 'scoring' : 'ranking';
+    openSource = 'ranking';
     const title = detailDialog.querySelector('#fk-detail-title');
-    title.textContent = center ? 'Central de pontuação' : 'Ranking - SAHMT';
+    title.textContent = 'Ranking - SAHMT';
     title.removeAttribute('data-folder-state');
     detailDialog.querySelector('[data-fk-detail-icon]').replaceChildren();
     const body = detailDialog.querySelector('[data-fk-detail-body]');
@@ -389,11 +393,6 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const {createCommunicationClient} = await import('./communication-client.js');
       if (!current()) return;
       client = createCommunicationClient({isCurrent: current});
-      if (center) {
-        const {mountScoringCenter} = await import('./functional-scoring-center.js');
-        if (current()) await mountScoringCenter(body, client, uid, current);
-        return;
-      }
       const [{loadActivityRanking, renderActivityRanking, rankingGroups}, {readScoreRules}] = await Promise.all([
         import('./functional-activity-ranking.js'), import('./functional-score-rules.js')
       ]);
@@ -431,9 +430,21 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
 
   function onFunctionalClick(event) {
     if(ownSession()&&event.target.closest('[data-fk-open-topics]')){openTopics();return;}
-    const scoring = event.target.closest('[data-fk-scoring]');
-    if((scoring || event.target.closest('[data-fk-ranking]')) && administrator && ownSession() && detailDialog && !detailDialog.open){
-      void openRanking(Boolean(scoring));
+    if(event.target.closest('[data-fk-ranking]') && administrator && ownSession() && detailDialog && !detailDialog.open){
+      void openRanking();
+      return;
+    }
+    if(event.target.closest('[data-open-ledger]') && ownSession() && !selection && openSource==='performance'){
+      const body=detailDialog.querySelector('[data-fk-detail-body]');
+      body.innerHTML='<div data-personal-ledger>Carregando extrato…</div>';
+      const host=body.firstElementChild;
+      const current=()=>ownSession() && detailDialog.open && !selection && host.isConnected && operationalContentAllowed(sourceFolders.performance);
+      void Promise.all([import('./sahmt-performance-ui.js'),import('./sahmt-performance-client.js')]).then(([ui,api])=>{
+        if(!current())return;
+        const request=api.createSahmtPerformanceRequest({uid,isCurrent:current});
+        const dispose=ui.mountSahmtPerformance(host,{request,isCurrent:current});
+        stopPerformance=()=>{request.dispose();dispose();};
+      }).catch(()=>{if(current())host.textContent='Extrato indisponível. Reabra o desempenho para tentar novamente.';});
       return;
     }
     const doseAdmin=event.target.closest('[data-fk-dose-admin]');

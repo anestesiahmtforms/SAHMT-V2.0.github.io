@@ -5534,6 +5534,24 @@ async function render() {
     const uid=session.user.uid,isCurrent=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
     app.innerHTML='<main class="main-content'+(searchOnly?'':' fi-control-stage')+'"><div id="fi-control-content"><p role="status">'+(searchOnly?'Abrindo a pesquisa…':'Abrindo a Central Administrativa…')+'</p></div></main>';
     try{
+      if (!pilot && !searchOnly && location.hash.split('/')[2] === 'pontuacao') {
+        if (session.user.emailVerified !== true || session.user.email?.trim().toLowerCase() !== 'wx2064@gmail.com') {navigate('fi-control');return;}
+        const [{mountScoringCenter},{createCommunicationClient},{waitForGoogleProjectSession}] = await Promise.all([
+          import('./functional-scoring-center.js'),import('./communication-client.js'),import('./google-project-auth-runtime.js'),import('./fi-control.css')
+        ]);
+        if (!isCurrent()) return;
+        app.innerHTML = renderFiAdminDialog({title:'Central de pontuação',displayName:session.profile.displayName,body:'<section data-score-host>Carregando regras…</section>'});
+        const close = mountFiAdminDialog(app.querySelector('dialog'),{isCurrent,onExit:()=>navigate('fi-control')});
+        const host = app.querySelector('[data-score-host]');
+        const live = () => isCurrent() && host.isConnected;
+        const client = createCommunicationClient({isCurrent:live});
+        cleanupCurrentModule = () => {client.dispose();close();};
+        try {
+          if (!await waitForGoogleProjectSession('FK',{isCurrent:live})) throw Error('FK_SESSION_REQUIRED');
+          if (live()) await mountScoringCenter(host,client,uid,live);
+        } catch {if (live()) host.textContent = 'Regras indisponíveis. Volte à Central Administrativa e tente novamente.';}
+        return;
+      }
       const [{mountFiControl},{fiControlRequest}]=await Promise.all([import('./fi-control-ui.js'),import('./fi-control-client.js'),import('./fi-control.css')]);
       if(!isCurrent())return;
       const request=(action,input)=>fiControlRequest(action,input,uid,{pilot});
