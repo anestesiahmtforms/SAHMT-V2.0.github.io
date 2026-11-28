@@ -109,9 +109,9 @@ function closingFixture(){
   };
   f.context.evaluationQuery_=(collection,filters)=>[...f.rows.entries()].filter(([key])=>key.startsWith(collection+'/')).map(([,row])=>row).filter(row=>row[filters[0].field.fieldPath]===filters[0].value.stringValue);
   f.apply=()=>{for(const write of f.commits.at(-1)){const path=write.update.name.split('/documents/')[1],data=f.context.firestoreFieldsToJs_(write.update.fields);f.rows.set(path,{...f.rows.get(path),...data,_updateTime:'new-version'});}};
-  f.cutoff=new Date('2026-11-07T02:59:00Z');return f;
+  f.cutoff=new Date('2026-11-07T03:00:00Z');return f;
 }
-test('23:59 absence closes only the scheduled day with one atomic FG receipt, debit and summary',()=>{
+test('midnight absence closes only the scheduled day with one atomic FG receipt, debit and summary',()=>{
   const f=closingFixture(),result=f.context.apurarDiaEncerradoChecklistFG_(day,f.cutoff);assert.equal(result.outcome,'NO_ACKNOWLEDGEMENT');
   const writes=f.commits[0],paths=writes.map(w=>w.update.name.split('/documents/')[1]);
   assert.deepEqual(plain(paths),['fgPerformanceReceipts/'+day,'fgPerformanceLedger/'+day+'_debit','fgPerformanceSummaries/scheduled']);
@@ -119,7 +119,7 @@ test('23:59 absence closes only the scheduled day with one atomic FG receipt, de
   f.apply();f.context.apurarDiaEncerradoChecklistFG_(day,f.cutoff);assert.equal(f.commits[1].length,0);
   assert.throws(()=>f.context.apurarDiaEncerradoChecklistFG_('2026-11-05',f.cutoff),/FG_DAY_NOT_ELIGIBLE/);
 });
-test('23:58:59 stays open, while 23:59:00 closes using São Paulo rather than UTC',()=>{
+test('23:58:59 stays open, while midnight closes using São Paulo rather than UTC',()=>{
   const f=closingFixture();assert.throws(()=>f.context.apurarDiaEncerradoChecklistFG_(day,new Date('2026-11-07T02:58:59.999Z')),/FG_DAY_NOT_ELIGIBLE/);
   assert.equal(f.context.apurarDiaEncerradoChecklistFG_(day,f.cutoff).outcome,'NO_ACKNOWLEDGEMENT');
 });
@@ -135,13 +135,13 @@ test('unresolved scheduled identity produces review without penalty',()=>{
   assert.equal(f.context.apurarDiaEncerradoChecklistFG_(day,f.cutoff).outcome,'NEEDS_REVIEW');assert.equal(f.commits[0].length,0);
 });
 test('activation after the deadline cannot penalize an already closed day retroactively',()=>{
-  const f=closingFixture();f.rows.get('checklistScienceRuntime/state').activatedAt=new Date('2026-11-07T02:59:00Z');
+  const f=closingFixture();f.rows.get('checklistScienceRuntime/state').activatedAt=new Date('2026-11-07T03:00:00Z');
   assert.equal(f.context.apurarDiaEncerradoChecklistFG_(day,f.cutoff).outcome,'OUTSIDE_RELEASE');
   assert.equal(f.commits[0].length,0);
 });
 test('an exempt day closes without reading the schedule or entering a scoring transaction',()=>{
   const f=closingFixture();
-  for(const [exempt,instant] of [['2026-11-07','2026-11-08T02:59:00Z'],['2026-11-08','2026-11-09T02:59:00Z'],['2026-11-20','2026-11-21T02:59:00Z']]){
+  for(const [exempt,instant] of [['2026-11-07','2026-11-08T03:00:00Z'],['2026-11-08','2026-11-09T03:00:00Z'],['2026-11-20','2026-11-21T03:00:00Z']]){
     assert.equal(f.context.apurarDiaEncerradoChecklistFG_(exempt,new Date(instant)).outcome,'NON_SCORING_DAY');
   }
   assert.equal(f.commits.length,0);
@@ -157,4 +157,22 @@ test('native science records a national holiday with no points and no central gr
   const paths=Array.from(f.commits[0],write=>write.update.name.split('/documents/')[1]);
   assert.ok(paths.includes('fgPerformanceReceipts/'+holiday));
   assert.ok(!paths.some(path=>path.startsWith('fgPerformanceLedger/')||path.startsWith('fgPerformanceSummaries/')));
+});
+
+test('the 11 AM debit is booked once and a late self acknowledgement offsets it',()=>{
+  const f=closingFixture();
+  f.rows.get('checklistScienceRuntime/state').activatedAt=new Date(day+'T09:00:00-03:00');
+  const deadline=new Date(day+'T11:00:01-03:00');
+  f.context.apurarDiaEncerradoChecklistFG_(day,deadline,true);
+  f.apply();
+  assert.equal(f.rows.get('fgPerformanceSummaries/scheduled').points,-1);
+  assert.equal(f.rows.has('fgPerformanceReceipts/'+day),false);
+  f.context.apurarDiaEncerradoChecklistFG_(day,deadline,true);
+  assert.equal(f.commits.at(-1).length,0);
+  const res=f.context.evaluationApplyChecklistTransfer_(day,'scheduled','scheduled',signatureId,{transaction:'synthetic',acknowledgedAt:new Date(day+'T23:59:59.999-03:00')});
+  f.commits.push(res.writes);f.apply();
+  assert.equal(f.rows.get('fgPerformanceSummaries/scheduled').points,0);
+  assert.equal(f.rows.get('fgPerformanceLedger/'+day+'_credit').points,1);
+  f.context.apurarDiaEncerradoChecklistFG_(day,f.cutoff);
+  assert.equal(f.commits.at(-1).length,0);
 });

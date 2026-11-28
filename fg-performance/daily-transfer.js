@@ -24,6 +24,7 @@ export function checklistScoringDayExemption(day) {
   if (!isValidDateKey(day)) throw new Error('FG_PERFORMANCE_DAY_INVALID');
   const weekday = new Date(day + 'T12:00:00Z').getUTCDay();
   if (weekday === 0 || weekday === 6) return 'WEEKEND';
+  if (['08-15', '12-08'].includes(day.slice(5))) return 'LOCAL_HOLIDAY';
   if (nationalFixedHolidays.includes(day.slice(5)) || goodFridayKey(Number(day.slice(0, 4))) === day) return 'NATIONAL_HOLIDAY';
   return null;
 }
@@ -37,7 +38,7 @@ function validProfile(profile) {
 /** Plan only from a server-validated acknowledgement and scheduled identity.
  * The caller commits the daily receipt and both entries in one transaction.
  */
-export function planChecklistDailyPerformance({day,signatureId,signer,scheduled,assignment,previous=null}) {
+export function planChecklistDailyPerformance({day,signatureId,signer,scheduled,assignment,acknowledgedAt=null,previous=null}) {
   if (!isValidDateKey(day)) throw new Error('FG_PERFORMANCE_DAY_INVALID');
   if (typeof signatureId !== 'string' || !/^[^\s/]{1,200}$/.test(signatureId)) throw new Error('FG_PERFORMANCE_SIGNATURE_INVALID');
   if (!validProfile(signer)) throw new Error('FG_SIGNER_INVALID');
@@ -52,10 +53,17 @@ export function planChecklistDailyPerformance({day,signatureId,signer,scheduled,
   }
 
   const exemption = checklistScoringDayExemption(day);
-  if (exemption) return {changed:true,receipt:{schemaVersion:1,...identity,outcome:'NON_SCORING_DAY',exemption,rule:'FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2'},entries:[]};
+  if (exemption) return {changed:true,receipt:{schemaVersion:1,...identity,outcome:'NON_SCORING_DAY',exemption,rule:'FG_DAILY_ACKNOWLEDGEMENT_V3'},entries:[]};
 
   let outcome = 'SCHEDULED_USER_ACKNOWLEDGEMENT';
   const entries = [];
+  if (signer.uid === scheduled.uid && acknowledgedAt !== null) {
+    const instant = new Date(acknowledgedAt).getTime();
+    const start = Date.parse(day+'T00:00:00-03:00');
+    if (!Number.isFinite(instant) || instant < start || instant >= start + 86400000) throw Error('FG_ACKNOWLEDGEMENT_TIME_INVALID');
+    if (instant <= start + 11 * 3600000) entries.push({id:day+'_credit',uid:signer.uid,points:1,day,signatureId});
+    else outcome = 'SCHEDULED_LATE_NEUTRAL';
+  }
   if (signer.uid !== scheduled.uid) {
     if (assignment?.schemaVersion !== 1 || assignment.identityStatus !== 'LINKED' ||
         assignment.uid !== signer.uid || assignment.email !== signer.email.trim().toLowerCase()) {
@@ -73,12 +81,12 @@ export function planChecklistDailyPerformance({day,signatureId,signer,scheduled,
 
   return {
     changed:true,
-    receipt:{schemaVersion:1,...identity,outcome,rule:'FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2'},
+    receipt:{schemaVersion:1,...identity,outcome,rule:'FG_DAILY_ACKNOWLEDGEMENT_V3'},
     entries
   };
 }
 
-/** The trusted caller closes the day at 23:59:00 in São Paulo. */
+/** The trusted caller closes the day at midnight following the service day in São Paulo. */
 export function planChecklistDailyAbsence({day,closedThroughDay,eligibleFromDay,scheduled,previous=null,acknowledgementPresent=false}) {
   if (![day,closedThroughDay,eligibleFromDay].every(isValidDateKey)) throw new Error('FG_PERFORMANCE_DAY_INVALID');
   if (day > closedThroughDay) throw new Error('FG_DAY_NOT_CLOSED');
@@ -91,6 +99,6 @@ export function planChecklistDailyAbsence({day,closedThroughDay,eligibleFromDay,
   if (checklistScoringDayExemption(day)) return {changed:false,receipt:null,entries:[]};
   if (!validProfile(scheduled)) throw new Error('FG_SCHEDULED_USER_REQUIRED');
   return {changed:true,receipt:{schemaVersion:1,day,signatureId:null,signerUid:null,scheduledUid:scheduled.uid,
-    outcome:'NO_ACKNOWLEDGEMENT',rule:'FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2'},
+    outcome:'NO_ACKNOWLEDGEMENT',rule:'FG_DAILY_ACKNOWLEDGEMENT_V3'},
     entries:[{id:day+'_debit',uid:scheduled.uid,points:-1,day,signatureId:null,reason:'NO_ACKNOWLEDGEMENT'}]};
 }

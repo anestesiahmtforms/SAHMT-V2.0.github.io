@@ -27,7 +27,7 @@ function fgScienceHttp_(event){
     const activation=checklistScienceAssertOperator_();
     const day=request.day;
     if(day!==checklistSaoPauloDay_())return ospReply_(request.nonce,'OUTSIDE_RELEASE',secret);
-    const cutoff=Utilities.parseDate(day+' 23:59:00','America/Sao_Paulo','yyyy-MM-dd HH:mm:ss');
+    const cutoff=Utilities.parseDate(fgNextDay_(day)+' 00:00:00','America/Sao_Paulo','yyyy-MM-dd HH:mm:ss');
     const acknowledgement=evaluationGet_('checklistSignatureRequests',day);
     if(!fgAcknowledgementOnTime_(acknowledgement,day,cutoff)||acknowledgement.signerUid!==request.uid||
         acknowledgement.acknowledgedAt<activation.activatedAt)return ospReply_(request.nonce,'FG_WEBHOOK_DENIED',secret);

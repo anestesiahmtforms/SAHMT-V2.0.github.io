@@ -33,7 +33,8 @@ function validarCienciaChecklistFG(event){
   try{
     checklistScienceAssertOperator_();
     const cutoff=fgClaimScoringClock_(event);if(!cutoff)return {code:'FG_APURACAO_SOMENTE_2359'};
-    const day=Utilities.formatDate(cutoff,'America/Sao_Paulo','yyyy-MM-dd');
+    const deadlineOnly=Utilities.formatDate(cutoff,'America/Sao_Paulo','HH:mm:ss')==='11:00:01';
+    const day=Utilities.formatDate(new Date(cutoff.getTime()-1),'America/Sao_Paulo','yyyy-MM-dd');
     const exemption=checklistScoringDayExemption(day);
     if(exemption){
       const result={code:'FG_APURACAO_DISPENSADA',day:day,reason:exemption};
@@ -42,7 +43,7 @@ function validarCienciaChecklistFG(event){
     const request=evaluationGet_('checklistSignatureRequests',day);
     const outcome=fgAcknowledgementOnTime_(request,day,cutoff)&&request.status==='PENDING_VALIDATION'
       ?validateChecklistSignatureRequest_(request,{scienceOnly:true})
-      :apurarDiaEncerradoChecklistFG_(day,cutoff).outcome;
+      :apurarDiaEncerradoChecklistFG_(day,cutoff,deadlineOnly).outcome;
     const result={code:'FG_CHECKLIST_PROCESSADO',day:day,outcome:outcome};
     console.log(JSON.stringify(result));return result;
   }finally{lock.releaseLock();}

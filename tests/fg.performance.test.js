@@ -10,7 +10,7 @@ const closing=()=>({day:'2026-11-06',closedThroughDay:'2026-11-06',eligibleFromD
 
 test('weekends and national holidays prohibit both transfers and absence debits with a scheduled person',()=>{
   for(const [day,exemption] of [['2026-11-07','WEEKEND'],['2026-11-08','WEEKEND'],['2026-11-20','NATIONAL_HOLIDAY'],
-    ['2026-04-03','NATIONAL_HOLIDAY'],['2027-03-26','NATIONAL_HOLIDAY'],['2026-12-25','NATIONAL_HOLIDAY']]){
+    ['2025-08-15','LOCAL_HOLIDAY'],['2026-12-08','LOCAL_HOLIDAY'],['2026-04-03','NATIONAL_HOLIDAY'],['2027-03-26','NATIONAL_HOLIDAY'],['2026-12-25','NATIONAL_HOLIDAY']]){
     assert.equal(checklistScoringDayExemption(day),exemption);
     const acknowledged=planChecklistDailyPerformance({...input(),day,assignment:null});
     assert.equal(acknowledged.receipt.outcome,'NON_SCORING_DAY');
@@ -78,4 +78,12 @@ test('identity mismatches, inactive profiles and an unresolved scheduled user ca
   assert.throws(()=>planChecklistDailyPerformance({...input(),signer:{...signer,active:false}}),/FG_SIGNER_INVALID/);
   assert.throws(()=>planChecklistDailyPerformance({...input(),assignment:{...assignment,uid:'other'}}),/FG_TEAM_IDENTITY_UNVERIFIED/);
   assert.throws(()=>planChecklistDailyPerformance({...input(),day:'2026-02-30'}),/FG_PERFORMANCE_DAY_INVALID/);
+});
+
+test('scheduled signer earns credit through 11:00 and nets zero afterwards',()=>{
+  for(const [time,points] of [['10:59:59.999',1],['11:00:00.000',1],['11:00:00.001',0],['23:59:59.999',0]]){
+    const plan=planChecklistDailyPerformance({...input(),scheduled:signer,acknowledgedAt:dayTime(time)});
+    assert.equal(plan.entries.reduce((sum,row)=>sum+row.points,0),points);
+  }
+  function dayTime(time){return new Date(input().day+'T'+time+'-03:00');}
 });

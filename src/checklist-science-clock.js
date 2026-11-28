@@ -2,5 +2,5 @@ const clock=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'
 export function isChecklistScienceOpen(day,now=new Date()){
   if(!(now instanceof Date)||!Number.isFinite(now.getTime()))return false;
   const parts=Object.fromEntries(clock.formatToParts(now).map(part=>[part.type,part.value]));
-  return day===parts.year+'-'+parts.month+'-'+parts.day&&(Number(parts.hour)<23||Number(parts.minute)<59);
+  return day===parts.year+'-'+parts.month+'-'+parts.day;
 }
