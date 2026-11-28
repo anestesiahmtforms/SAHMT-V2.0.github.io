@@ -257,3 +257,9 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
 .functional-ranking-groups [aria-pressed="true"] { outline: 2px solid currentColor; }
 .functional-scoring-form :is(input, select) { width: 100%; min-width: 0; }
 .functional-scoring-form fieldset[hidden] { display: none; }
+.score-sections > section { margin: 0 0 1.5rem; padding: .9rem; border: 1px solid #8996a655; border-radius: .75rem; }
+.score-sections h3 { margin: 0 0 .5rem; }
+.score-rule-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: .35rem .65rem; margin-top: .65rem; }
+.score-rule-row label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.score-rule-row input { width: 5rem; max-width: 40%; }
+.score-rule-row small { grid-column: 1 / -1; }
