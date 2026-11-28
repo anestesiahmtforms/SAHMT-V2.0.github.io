@@ -56,8 +56,7 @@ function fieldList(rows){
 
 function personCard({contact,profile,name,email},index,roleLabel,showRegistration,showEpidemiological){
  return `<li>
-  <div class="contact-list-heading"><strong>${h([contact?.sigla||profile?.sigla,name].filter(Boolean).join(' · '))}</strong>
-  ${contact?`<button class="secondary-button" type="button" data-contact-edit="${h(contact.sigla)}">Editar</button>`:''}</div>
+  <div class="contact-list-heading"><strong>${h([contact?.sigla||profile?.sigla,name].filter(Boolean).join(' · '))}</strong></div>
   <small>${h([contact?.role||roleLabel(profile?.role),contact?.phone||profile?.phone,email].filter(Boolean).join(' · '))}</small>
   <details data-person="${index}"><summary>Informações pessoais</summary>
    ${fieldList([['Nome',name],['E-mail',email],['Telefone',contact?.phone||text(profile?.phone)],
@@ -107,16 +106,11 @@ function renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologic
  }).join('');
 }
 
-export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest,readRegistrationFiles,readEpidemiologicalParticipation,readTeamEntry,occurrenceGrantAccess,contactFailed=false,profilesFailed=false,isCurrent,registrationCurrent=isCurrent,onEdit,roleLabel}) {
+export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest,readRegistrationFiles,readEpidemiologicalParticipation,readTeamEntry,occurrenceGrantAccess,contactFailed=false,profilesFailed=false,isCurrent,registrationCurrent=isCurrent,roleLabel}) {
  const rows=combinePeople(contacts,profiles);
  const partial=[contactFailed&&'Contatos',profilesFailed&&'Contas do app'].filter(Boolean);
  host.innerHTML=`${partial.length?`<p role="status">${h(partial.join(' e '))} · consulta indisponível.</p>`:''}
  ${renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation)}`;
- const bySigla=new Map(contacts.map(contact=>[contact.sigla,contact]));
- host.querySelectorAll('[data-contact-edit]').forEach(button=>button.addEventListener('click',()=>{
-  const contact=bySigla.get(button.dataset.contactEdit);
-  if(contact&&isCurrent())onEdit(contact);
- }));
  let catalogRequest;
  const registrations=()=>catalogRequest||=(registrationRequest('LIST',{}).then(({rows})=>{
   if(!Array.isArray(rows))throw Error('PEOPLE_FC_LIST');
