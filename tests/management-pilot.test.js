@@ -23,7 +23,11 @@ test('Climate and stress appear only in the restricted area for effective team m
   assert.doesNotMatch(otherProfile.body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
  }
  assert.doesNotMatch(hub({surveys:true,teamSurveys:true},'institutional',null,false).body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
- assert.doesNotMatch(hub({institutionalSurveys:true},'general',null,false).body.innerHTML,/data-survey-panel=/);
+ assert.doesNotMatch(hub({institutionalSurveys:true},'general',null,false).body.innerHTML,/data-survey-panel="fePerformance"/);
+ const tools=hub({institutionalSurveys:true},'general',null,false);
+ assert.match(tools.body.innerHTML,/data-survey-panel="tools"/);
+ tools.handlers.click({target:{closest:selector=>selector==='[data-survey-panel]'?{dataset:{surveyPanel:'tools'}}:null}});
+ assert.match(tools.body.innerHTML,/Nenhuma ferramenta cadastrada/);
 });
 test('inactive folders stay visible while profile gates hide restricted content',()=>{
  const publicAccess={institutionalSurveys:true,fePerformance:true};
