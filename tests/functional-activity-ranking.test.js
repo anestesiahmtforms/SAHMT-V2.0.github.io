@@ -23,6 +23,11 @@ test('ranks confirmed activities per person and edition across resends and archi
     ]};
   };
   const rows=await loadActivityRanking(request,()=>true);
-  assert.deepEqual(rows.map(p=>[p.name,p.activities.size]),[['Ana',2],['Bia',0]]);
-  assert.match(renderActivityRanking(rows),/2 pontos/);
+  assert.deepEqual(rows.map(p=>[p.name,p.activities.size]),[['Ana',2],['Caio',2],['Bia',0]]);
+  const weighted = await loadActivityRanking(request,()=>true,new Map([['SURVEY',{points:3}],['SURVEY-professional',{points:5}],['TRAINING',{points:0}]]));
+  assert.deepEqual(weighted.map(row=>row.total),[5,5,0]);
+  const residents = renderActivityRanking(weighted,'RESIDENTE');
+  assert.match(residents,/1º · Ana/);
+  assert.doesNotMatch(residents,/Caio|Bia/);
+  assert.match(renderActivityRanking(rows,'EFETIVO'),/2 pontos/);
 });

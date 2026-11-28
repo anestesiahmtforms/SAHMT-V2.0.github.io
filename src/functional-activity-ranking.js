@@ -1,7 +1,13 @@
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 
-export async function loadActivityRanking(send, current) {
+export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTITUTO:'Substitutos'};
+
+export function activityRuleId(activity) {
+  return activity.kind + '-' + encodeURIComponent(activity.id);
+}
+
+export async function loadActivityRanking(send, current, rules = new Map()) {
   async function request(action, input) {
     while (current()) {
       try {
@@ -18,8 +24,8 @@ export async function loadActivityRanking(send, current) {
   const people = new Map();
   for (const person of directory.items) {
     const group = recipientCategory(person);
-    if (!['RESIDENTE', 'SUBSTITUTO'].includes(group?.id)) continue;
-    people.set(person.uid, {name: person.displayName || person.email, group: group.label, activities: new Map()});
+    if (!group || !Object.hasOwn(rankingGroups, group.id)) continue;
+    people.set(person.uid, {name: person.displayName || person.email, group: group.id, total: 0, activities: new Map()});
   }
   const messages = new Set(), cursors = new Set();
   let cursor = '';
@@ -40,23 +46,28 @@ export async function loadActivityRanking(send, current) {
       for (const receipt of detail.recipients) {
         const person = people.get(receipt.uid);
         if (person && receipt.status === 'COMPLETED' && receipt.completedAt > 0) {
-          person.activities.set(key, {title: activity.title, edition: activity.kind === 'TRAINING' ? 'Versão ' + edition : edition});
+          const points = rules.get(activityRuleId(activity))?.points ?? rules.get(activity.kind)?.points ?? 1;
+          person.activities.set(key, {points, title: activity.title, edition: activity.kind === 'TRAINING' ? 'Versão ' + edition : edition});
         }
       }
     }
     cursor = page.cursor;
   } while (cursor);
-  return [...people.values()].sort((a, b) => b.activities.size - a.activities.size || a.name.localeCompare(b.name, 'pt-BR'));
+  for (const person of people.values()) {
+    for (const item of person.activities.values()) person.total += item.points;
+  }
+  return [...people.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'pt-BR'));
 }
 
-export function renderActivityRanking(people) {
-  if (!people.length) return '<p>Nenhum residente ou substituto cadastrado.</p>';
+export function renderActivityRanking(rows, group) {
+  const people = rows.filter(person => person.group === group);
+  if (!people.length) return '<p>Nenhum integrante cadastrado neste grupo.</p>';
   let previous, rank;
-  return '<p>Cada atividade obrigatória concluída vale 1 ponto. Selecione um nome para ver as atividades.</p>' + people.map((person, index) => {
-    const points = person.activities.size;
+  return '<p>Selecione um nome para ver as atividades e os pontos de cada conclusão.</p>' + people.map((person, index) => {
+    const points = person.total;
     if (previous !== points) rank = index + 1;
     previous = points;
-    const items = [...person.activities.values()].map(a => '<li>' + esc(a.title) + ' · ' + esc(String(a.edition)) + ' · 1 ponto</li>').join('');
-    return '<details><summary><strong>' + rank + 'º · ' + esc(person.name) + '</strong> · ' + esc(person.group) + ' · ' + points + (points === 1 ? ' ponto' : ' pontos') + '</summary>' + (items ? '<ul>' + items + '</ul>' : '<p>Nenhuma atividade pontuada.</p>') + '</details>';
+    const items = [...person.activities.values()].map(a => '<li>' + esc(a.title) + ' · ' + esc(String(a.edition)) + ' · ' + a.points + (a.points === 1 ? ' ponto' : ' pontos') + '</li>').join('');
+    return '<details><summary><strong>' + rank + 'º · ' + esc(person.name) + '</strong> · ' + points + (points === 1 ? ' ponto' : ' pontos') + '</summary>' + (items ? '<ul>' + items + '</ul>' : '<p>Nenhuma atividade pontuada.</p>') + '</details>';
   }).join('');
 }

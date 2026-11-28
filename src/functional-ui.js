@@ -162,7 +162,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const selector=administrator?'<div class="functional-team"><button class="secondary-button" type="button" data-fk-team aria-expanded="false" aria-controls="fk-team-picker">Selecionar integrante da Equipe</button>'
       + '<div id="fk-team-picker" data-fk-picker hidden><label for="fk-team-subject">Integrante da Equipe</label>'
       + '<select id="fk-team-subject" data-fk-subject disabled><option value="">Meu perfil</option></select><p data-fk-team-status role="status"></p></div>'
-      + '<button class="secondary-button" type="button" data-fk-ranking>Pontuação de residentes e substitutos</button>'
+      + '<button class="secondary-button" type="button" data-fk-ranking>Ranking - SAHMT</button><button class="secondary-button" type="button" data-fk-scoring>Central de pontuação</button>'
       + '<button class="secondary-button" type="button" data-fk-dose-admin>Atualizar histórico de dosimetria</button></div>':'';
     visibleSources=ownSources;
     showOwner(displayName||'Meu perfil');
@@ -241,7 +241,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const status=root.querySelector('[data-fk-refresh-status]');
     if(status)status.textContent=statusText;
     if(detailDialog?.open){
-      if(!hasSource(openSource))detailDialog.close();
+      if(!['ranking','scoring'].includes(openSource) && !hasSource(openSource))detailDialog.close();
       else if(openSource==='performance')renderSourceDetail();
     }
   }
@@ -373,28 +373,57 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
   }
 
-  async function openRanking() {
+  async function openRanking(center) {
     const ticket = ++resultRequest;
-    openSource = 'ranking';
+    openSource = center ? 'scoring' : 'ranking';
     const title = detailDialog.querySelector('#fk-detail-title');
-    title.textContent = 'Pontuação de residentes e substitutos';
+    title.textContent = center ? 'Central de pontuação' : 'Ranking - SAHMT';
     title.removeAttribute('data-folder-state');
     detailDialog.querySelector('[data-fk-detail-icon]').replaceChildren();
     const body = detailDialog.querySelector('[data-fk-detail-body]');
-    body.textContent = 'Carregando atividades pontuadas…';
+    body.textContent = 'Carregando…';
     detailDialog.showModal();
     const current = () => ownSession() && detailDialog.open && ticket === resultRequest;
     let client;
     try {
-      const [{createCommunicationClient}, {loadActivityRanking, renderActivityRanking}] = await Promise.all([
-        import('./communication-client.js'), import('./functional-activity-ranking.js')
-      ]);
+      const {createCommunicationClient} = await import('./communication-client.js');
       if (!current()) return;
       client = createCommunicationClient({isCurrent: current});
-      const people = await loadActivityRanking(client.request, current);
-      if (current()) body.innerHTML = renderActivityRanking(people);
+      if (center) {
+        const {mountScoringCenter} = await import('./functional-scoring-center.js');
+        if (current()) await mountScoringCenter(body, client, uid, current);
+        return;
+      }
+      const [{loadActivityRanking, renderActivityRanking, rankingGroups}, {readScoreRules}] = await Promise.all([
+        import('./functional-activity-ranking.js'), import('./functional-score-rules.js')
+      ]);
+      if (!current()) return;
+      body.innerHTML = '<div class="functional-ranking-groups"></div><div data-ranking-results role="status"></div>';
+      const buttons = body.querySelector('.functional-ranking-groups');
+      const result = body.querySelector('[data-ranking-results]');
+      let rows, selected = '';
+      const render = () => {
+        if (current() && selected) result.innerHTML = rows ? renderActivityRanking(rows, selected) : 'Carregando atividades pontuadas…';
+      };
+      for (const [id, label] of Object.entries(rankingGroups)) {
+        const button = document.createElement('button');
+        button.className = 'secondary-button';
+        button.type = 'button';
+        button.textContent = 'Ranking ' + label;
+        button.setAttribute('aria-pressed', 'false');
+        button.onclick = () => {
+          selected = id;
+          for (const item of buttons.children) item.setAttribute('aria-pressed', String(item === button));
+          render();
+        };
+        buttons.append(button);
+      }
+      const rules = await readScoreRules();
+      if (!current()) return;
+      rows = await loadActivityRanking(client.request, current, rules);
+      render();
     } catch {
-      if (current()) body.textContent = 'Não foi possível consultar a pontuação. Feche e reabra para tentar novamente.';
+      if (current()) body.textContent = 'Não foi possível carregar os dados. Feche e reabra para tentar novamente.';
     } finally {
       client?.dispose();
     }
@@ -402,8 +431,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
 
   function onFunctionalClick(event) {
     if(ownSession()&&event.target.closest('[data-fk-open-topics]')){openTopics();return;}
-    if(event.target.closest('[data-fk-ranking]') && administrator && ownSession() && detailDialog && !detailDialog.open){
-      void openRanking();
+    const scoring = event.target.closest('[data-fk-scoring]');
+    if((scoring || event.target.closest('[data-fk-ranking]')) && administrator && ownSession() && detailDialog && !detailDialog.open){
+      void openRanking(Boolean(scoring));
       return;
     }
     const doseAdmin=event.target.closest('[data-fk-dose-admin]');
