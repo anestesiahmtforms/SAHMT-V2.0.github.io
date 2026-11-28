@@ -48,8 +48,8 @@ test('native receiver validates only the authenticated signer of the persisted c
   let validations=0;
   const context=vm.createContext({Date,fgNativeOwner_(){},checklistScienceAssertOperator_:()=>({activatedAt:new Date('2026-11-07T10:00:00Z')}),
     checklistSaoPauloDay_:()=>day,sahmtV2Properties_:()=>({getProperty:()=>secret}),isValidDateKey:value=>value===day,
-    ospJson_:value=>value,ospMac_:mac,ospEqual_:(a,b)=>a===b,ospReply_:(_nonce,code)=>({code}),
-    Utilities:{base64DecodeWebSafe:payload=>Buffer.from(payload,'base64url'),newBlob:data=>({getDataAsString:()=>data.toString()}),parseDate:()=>new Date('2026-11-08T02:59:00Z')},
+    fgNextDay_:value=>{assert.equal(value,day);return '2026-11-08';},ospJson_:value=>value,ospMac_:mac,ospEqual_:(a,b)=>a===b,ospReply_:(_nonce,code)=>({code}),
+    Utilities:{base64DecodeWebSafe:payload=>Buffer.from(payload,'base64url'),newBlob:data=>({getDataAsString:()=>data.toString()}),parseDate:value=>{assert.equal(value,'2026-11-08 00:00:00');return new Date('2026-11-08T03:00:00Z');}},
     evaluationGet_:(collection,id)=>{assert.equal(collection,'checklistSignatureRequests');assert.equal(id,day);return current;},
     fgAcknowledgementOnTime_:request=>request===current,
     validateChecklistSignatureRequest_:(request,options)=>{assert.equal(request,current);assert.equal(options.scienceOnly,true);validations++;return 'VALIDATED';}});
