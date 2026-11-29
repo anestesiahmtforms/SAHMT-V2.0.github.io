@@ -1652,9 +1652,9 @@ async function loadModule(route) {
       performRegistration:async(kind,action,input,signal)=>{
         const {callRegistrationApi}=await import('./registration-client.js');
         const normalAccess=kind==='epidemiological'?epidemiologicalAllowed||groupRegistrations:professionalAllowed;
-        const needsInvitation=!groupRegistrations&&inRequiredRegistration(kind)&&(!normalAccess||obligationBanner?.hasRegistrationConvocation(requiredActivity,kind));
-        const result=await callRegistrationApi({uid,isCurrent:()=>currentHub()&&(normalAccess||needsInvitation&&inRequiredRegistration(kind)),kind,action,input,signal,
-          invitationId:needsInvitation?requiredActivity:undefined});
+        // The registration services check current membership, including when an open
+        // mandatory form outlives a temporary delay reading the local directory.
+        const result=await callRegistrationApi({uid,isCurrent:()=>currentHub()&&(normalAccess||inRequiredRegistration(kind)),kind,action,input,signal});
         const surveySubmitted=kind==='epidemiological'&&action==='SUBMIT'&&result?.accepted===true;
         const registrationSaved=kind==='professional'&&action==='SAVE'&&result?.record;
         if(surveySubmitted||registrationSaved)window.dispatchEvent(new Event('communication:activity-completed'));

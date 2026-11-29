@@ -259,6 +259,5 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
   render();
  }
  if(uid&&isCurrent()){restoreActivities();render();scheduleRefresh();void refresh();}else cleanup();
- return {cleanup,refresh,setActivityActive,hasRegistrationConvocation:(id,kind)=>alive()&&
-  items.some(item=>item.id===id&&item.activity?.id===kind&&isScopedRegistration(item))};
+ return {cleanup,refresh,setActivityActive};
 }

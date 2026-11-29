@@ -395,6 +395,40 @@ test('Governança admite todos os perfis aprovados e mantém contas não aprovad
  assert.deepEqual(direct.navigations,[]);assert.deepEqual(direct.loads,['management-hub']);
 });
 
+test('o banner encaminha os dois cadastros à validação dos formulários sem depender da sessão de comunicação',async()=>{
+ for(const kind of ['professional','epidemiological']){
+  for(const groupReady of [true,false]){
+   const session=approved({},'temporario');
+   if(!groupReady)session.profile.memberCategories=[];
+   const h=harness({session,route:'management-hub'}),calls=[];
+   let active='activity-test';
+   h.context.location.hash='#/management-hub/'+kind+'/required/'+active;
+   h.context.activeObligationId=()=>active;
+   h.context.obligationBanner={hasRegistrationConvocation(){assert.fail('O formulário não deve consultar o controlador do banner.');}};
+   const originalImport=h.context.fakeImport;
+   h.context.fakeImport=path=>path==='./registration-client.js'?Promise.resolve({
+    async callRegistrationApi(options){
+     if(!options.isCurrent())throw Error('REGISTRATION_FORBIDDEN');
+     calls.push(options.kind);
+     assert.equal(options.invitationId,undefined);
+     return {ready:true};
+    }
+   }):originalImport(path);
+   await h.ui.loadModule('management-hub');
+   const hub=h.queries.find(query=>query.name==='mountManagementHub').options;
+   assert.equal(hub.requiredRegistrationPanel,kind);
+   assert.equal((await hub.performRegistration(kind,'BOOTSTRAP',{})).ready,true);
+   assert.deepEqual(calls,[kind]);
+   if(!groupReady){
+    await assert.rejects(hub.performRegistration('drive','LIST_OWN',{}),/REGISTRATION_FORBIDDEN/);
+    await assert.rejects(hub.performRegistration(kind==='professional'?'epidemiological':'professional','BOOTSTRAP',{}),/REGISTRATION_FORBIDDEN/);
+    active=null;
+    await assert.rejects(hub.performRegistration(kind,'BOOTSTRAP',{}),/REGISTRATION_FORBIDDEN/);
+   }
+  }
+ }
+});
+
 test('liberação individual não supera a nova pausa dos destinos administrativos', async () => {
   const session = individuallyReleased({managementModuleEnabled: true, performanceModuleEnabled: true});
   const before = structuredClone(session);
