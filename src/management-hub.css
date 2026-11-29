@@ -181,16 +181,18 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 
 .management-hub-dialog[data-panel="results"] .management-hub-grid{flex:0 0 auto;grid-auto-rows:minmax(80px,110px)}
 
-.management-hub-dialog:is([data-panel="records"],[data-panel="strategicIndicators"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]){
+.management-hub-dialog:is([data-panel="records"],[data-panel="strategicIndicators"],[data-panel^="strategic-"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]){
  inset:0;width:min(92vw,560px);height:fit-content;
  max-height:calc(100dvh - var(--hub-edge) - var(--hub-edge));gap:14px
 }
-.management-hub-dialog:is([data-panel="records"],[data-panel="strategicIndicators"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]) .management-hub-content-panel{height:auto}
-.management-hub-dialog:is([data-panel="records"],[data-panel="strategicIndicators"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]) .management-hub-body{overflow-y:auto}
-.management-hub-dialog:is([data-panel="records"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]) .management-hub-grid{
+.management-hub-dialog:is([data-panel="records"],[data-panel="strategicIndicators"],[data-panel^="strategic-"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]) .management-hub-content-panel{height:auto}
+.management-hub-dialog:is([data-panel="records"],[data-panel="strategicIndicators"],[data-panel^="strategic-"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]) .management-hub-body{overflow-y:auto}
+.management-hub-dialog:is([data-panel="records"],[data-panel="strategicIndicators"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]) .management-hub-grid{
  flex:0 0 auto;grid-template-rows:none;grid-auto-rows:minmax(64px,auto);gap:12px
 }
-.management-hub-dialog:is([data-panel="records"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]) .management-hub-button{height:auto;min-height:64px;padding:12px 14px;font-size:.92rem}
+.management-hub-dialog:is([data-panel="records"],[data-panel="strategicIndicators"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]) .management-hub-button{height:auto;min-height:64px;padding:12px 14px;font-size:.92rem}
+.management-hub-dialog[data-panel="strategicIndicators"] .management-hub-grid{padding-bottom:12px}
+.management-hub-dialog[data-panel^="strategic-"] .management-hub-header h2{font-size:clamp(.95rem,4vw,1.3rem);letter-spacing:.03em}
 
 .management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"], [data-panel="neuroaxis"])[open] {
   inset: 0;

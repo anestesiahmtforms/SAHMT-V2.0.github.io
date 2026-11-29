@@ -40,7 +40,7 @@ test('pilot requires the verified account, matching profile, and active approved
 import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders} from '../src/governance-navigation.js';
 
 function hub(access={},initialPanel='home',syncStatusElement=null,climateEnabled=false,folderAllowed=()=>true){
- const syncHost={append(element){this.child=element;}},handlers={},heading={focus(){},setAttribute(_name,value){this.folderState=value;}},headingIcon={innerHTML:''},body={innerHTML:'',scrollTop:0,addEventListener:(n,fn)=>handlers[n]=fn},back={addEventListener:(n,fn)=>handlers['back-'+n]=fn},dialog={dataset:{},querySelector:s=>s==='[data-comm-origin]'?null:s==='[data-hub-sync]'?syncHost:s==='[data-hub-body]'?body:s==='[data-hub-back]'?back:s==='#management-hub-title'?heading:s==='[data-hub-heading-icon]'?headingIcon:{},addEventListener(){},showModal(){}},root={querySelector:()=>dialog};
+ const syncHost={append(element){this.child=element;}},handlers={},heading={focus(){},setAttribute(_name,value){this.folderState=value;}},headingIcon={innerHTML:''},body={innerHTML:'',scrollTop:0,querySelector:()=>null,addEventListener:(n,fn)=>handlers[n]=fn},back={addEventListener:(n,fn)=>handlers['back-'+n]=fn},dialog={dataset:{},querySelector:s=>s==='[data-comm-origin]'?null:s==='[data-hub-sync]'?syncHost:s==='[data-hub-body]'?body:s==='[data-hub-back]'?back:s==='#management-hub-title'?heading:s==='[data-hub-heading-icon]'?headingIcon:{},addEventListener(){},showModal(){}},root={querySelector:()=>dialog};
  const navigations=[],ctx=vm.createContext({icon,panels,panelFolders,renderOperationalFolderDirectory,consolidatedPerformanceFolders:['desempenho/sahmt'],operationalContentAllowed:()=>true});vm.runInContext(readFileSync(new URL('../src/management-hub.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replace(/^export /gm,''),ctx);ctx.mountManagementHub(root,{access,initialPanel,communicationAllowed:access.communication===true,syncStatusElement,climateEnabled,folderAllowed,onExit(){navigations.push('home');},onNavigate:route=>navigations.push(route)});return {dialog,body,handlers,navigations,heading,headingIcon,root,back,syncHost};
 }
 function clickItem(view, index) {
@@ -140,16 +140,33 @@ test('common users do not see performance and deep links cannot open paused subp
 test('Governança header uses the existing Diamond seal while concentrating performance inside Indicators',()=>{
  const h=hub({groups:true,performance:true,records:true,results:true,surveys:true,qmentum:true});assert.equal(h.heading.textContent,'Governança');assert.ok(h.root.innerHTML.includes('</header><div class="management-hub-content-panel">'));assert.match(h.headingIcon.innerHTML,/img[^>]+selo-qga-accredited-qmentum-diamond\.png[^>]+alt="Diamond Qmentum"/);assert.equal((h.body.innerHTML.match(/data-hub-item=/g)||[]).length,4);
 });
-test('Registros keeps the QMENTUM route and opens a separate planning panel',()=>{
+test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator individually',()=>{
+ assert.match(hub({records:true}).body.innerHTML,/REGISTROS DE INDICADORES/);
  const h=hub({records:true,qmentum:true},'indicators');
  assert.equal(h.dialog.dataset.panel,'records');
+ assert.equal(h.heading.textContent,'REGISTROS DE INDICADORES');
  assert.deepEqual([...h.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),
   ['INDICADORES OBRIGATÓRIOS QMENTUM','INDICADORES DO PLANEJAMENTO ESTRATÉGICO']);
  clickItem(h,0);
  assert.deepEqual(h.navigations,['qmentum']);
  clickItem(h,1);
  assert.equal(h.dialog.dataset.panel,'strategicIndicators');
- assert.match(h.body.innerHTML,/Os indicadores serão incluídos aqui/);
+ const items=panels.strategicIndicators.items;
+ const labels=[...h.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]);
+ assert.equal(labels.length,17);
+ assert.equal(new Set(items.map(item=>item.panel)).size,17);
+ assert.equal(labels[0],'ANEST - % Adesão à ROP de Controle de Narcóticos');
+ assert.equal(labels[11],'ANEST - Taxa de Ocupação das Agendas');
+ assert.equal(labels.at(-1),'ANEST - % Faturamento');
+ for(const [index,item] of items.entries()){
+  clickItem(h,index);
+  assert.equal(h.dialog.dataset.panel,item.panel);
+  assert.equal(h.heading.textContent,labels[index]);
+  assert.equal(panelFolders[item.panel],'registros');
+  assert.match(h.body.innerHTML,/O formulário de registro deste indicador será disponibilizado aqui/);
+  h.handlers['back-click']();
+  assert.equal(h.dialog.dataset.panel,'strategicIndicators');
+ }
  h.handlers['back-click']();
  assert.equal(h.dialog.dataset.panel,'records');
  const restricted=hub({records:true},'records');
@@ -159,6 +176,7 @@ test('Registros keeps the QMENTUM route and opens a separate planning panel',()=
  assert.equal(restricted.dialog.dataset.panel,'strategicIndicators');
  assert.equal(hub({records:true},'strategicIndicators').dialog.dataset.panel,'strategicIndicators');
  assert.equal(hub({},'strategicIndicators').dialog.dataset.panel,'home');
+ assert.equal(hub({},items[0].panel).dialog.dataset.panel,'home');
 });
 
 test('Governance HOME exits to the main home; a subpanel returns one level first',()=>{
@@ -245,7 +263,7 @@ test('Governança orders the modules and hides Grupos de Gestão even when an or
  const admin=hub({...permissions,groups:true,communication:true,fiControl:true});
  const common=hub(permissions,'home',null,false,id=>id!=='gestao');
  const labels=view=>[...view.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]);
- const first=['PESQUISAS - SAHMT','Registros','FUNCIONAL','INDICADORES - SAHMT'];
+ const first=['PESQUISAS - SAHMT','REGISTROS DE INDICADORES','FUNCIONAL','INDICADORES - SAHMT'];
  assert.deepEqual(labels(admin),[...first,'Grupos de Gestão','CENTRAL DE COMUNICAÇÃO','CENTRAL ADMINISTRATIVA E IA']);
  assert.deepEqual(labels(common),first);
  const group=String(panels.home.items.findIndex(item=>item.route==='management'));

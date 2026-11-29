@@ -270,7 +270,15 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
   const activity=progressKey(panel);
   if(activity)activityStatus.delete(activity);
   const parent=panels[panel].parent;
-  if(parent){panel=parent;render();}else onExit();
+  if(parent){
+   const previous=panel;
+   panel=parent;
+   render();
+   if(parent==='strategicIndicators'){
+    const index=panels[parent].items.findIndex(item=>item.panel===previous);
+    body.querySelector('[data-hub-item="'+index+'"]')?.focus();
+   }
+  }else onExit();
  };
  const click=event=>{
   const button=event.target.closest('[data-hub-item]');if(!button||button.disabled)return;

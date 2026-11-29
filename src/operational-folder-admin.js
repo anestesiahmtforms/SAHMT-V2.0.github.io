@@ -28,7 +28,7 @@ function governanceLevel(panel,parent){
   const key=sharedPolicy?route:id;
   add({key,parent,title:item.label,icon:item.icon,className:item.className,
    policyId:sharedPolicy?null:id,stateId:id});
-  governanceLevel(route,key);
+  if(route!=='strategicIndicators')governanceLevel(route,key);
  }
 }
 governanceLevel('home','home');

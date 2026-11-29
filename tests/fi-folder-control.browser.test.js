@@ -105,7 +105,7 @@ test('the FI panel publishes independent parent and child settings through the W
   await dialog.getByRole('button',{name:'Grupos de Gestão',exact:true}).click();
   assert.match(await dialog.getByRole('link',{name:'Gestão de Documentos'}).getAttribute('href'),/#\/management\/area-gestao-de-documentos$/);
   await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
-  await dialog.getByRole('button',{name:'Registros',exact:true}).click();
+  await dialog.getByRole('button',{name:'REGISTROS DE INDICADORES',exact:true}).click();
   assert.deepEqual(await cards(),[...governancePanels.records.items.map(item=>item.label),'Ocorrências']);
   await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
   await dialog.getByRole('button',{name:'PESQUISAS - SAHMT',exact:true}).click();

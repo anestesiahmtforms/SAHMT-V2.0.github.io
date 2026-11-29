@@ -13,10 +13,30 @@ const paths={
  calendar:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 18h2'
 };
 export const governanceIcon=kind=>'<svg class="management-hub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[kind]+'"></path></svg>';
+const strategicIndicators=[
+ ['controle-de-narcoticos','% Adesão à ROP de Controle de Narcóticos'],
+ ['abreviaturas-perigosas','% Adesão a ROP Abreviaturas Perigosas'],
+ ['transferencia-de-informacao','Conformidade de auditoria: Protocolo de Transferência de Informação nas Transições do Cuidado'],
+ ['seguranca-cirurgica','Conformidade de auditoria: Protocolo de Segurança na Assistência Cirúrgica'],
+ ['protocolo-de-identificacao','Conformidade de Auditoria: Protocolo de Identificação'],
+ ['sbar-anestesico','% Adesão a ROP Transferência de Informação - SBAR Anestésico'],
+ ['educacao-continuada','% Adesão ao Programa de Educação Continuada'],
+ ['reunioes-clinicas','% Participação da Equipe nas Reuniões Clínicas da Anestesiologia'],
+ ['absenteismo-dos-clientes','Índice de Absenteísmo dos Clientes'],
+ ['encaixe-no-ambulatorio','% Encaixe no Ambulatório'],
+ ['retorno-no-ambulatorio','Taxa de Retorno no Ambulatório'],
+ ['ocupacao-das-agendas','Taxa de Ocupação das Agendas'],
+ ['politica-de-comunicacao','% Percepção Positiva da Política de Comunicação'],
+ ['reunioes-com-faturamento','Cumprimento do Cronograma de Reuniões com os Serviços de Faturamento'],
+ ['eventos-da-anestesiologia','% Participação da Equipe nos Eventos da Anestesiologia'],
+ ['reunioes-administrativas','% Participação da Equipe nas Reuniões Administrativas da Anestesiologia'],
+ ['faturamento','% Faturamento']
+].map(([id,title])=>({id:'strategic-'+id,title:'ANEST - '+title}));
+
 export const governancePanels={
  home:{title:'Governança',icon:'groups',items:[
   {label:'PESQUISAS - SAHMT',icon:'surveys',panel:'surveys',access:'surveys'},
-  {label:'Registros',icon:'records',panel:'records',access:'records'},
+  {label:'REGISTROS DE INDICADORES',icon:'records',panel:'records',access:'records'},
   {label:'FUNCIONAL',icon:'professional',route:'functional',access:'functional'},
   {label:'INDICADORES - SAHMT',icon:'results',panel:'results',access:'results'},
   {label:'Grupos de Gestão',icon:'groups',route:'management',access:'groups',className:'management-hub-button--wide'},
@@ -24,12 +44,15 @@ export const governancePanels={
   {label:'CENTRAL ADMINISTRATIVA E IA',icon:'groups',route:'fi-control',access:'fiControl',className:'management-hub-button--wide'}
  ]},
  communication:{title:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',parent:'home'},
- records:{title:'Registros',icon:'records',parent:'home',items:[
+ records:{title:'REGISTROS DE INDICADORES',icon:'records',parent:'home',items:[
   {label:'INDICADORES OBRIGATÓRIOS QMENTUM',icon:'indicators',route:'qmentum',access:'qmentum'},
   {label:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',panel:'strategicIndicators',access:'records'}
  ]},
  strategicIndicators:{title:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',parent:'records',access:'records',
-  message:'Os indicadores serão incluídos aqui.'},
+  items:strategicIndicators.map(({id,title})=>({label:title,icon:'indicators',panel:id,access:'records'}))},
+ ...Object.fromEntries(strategicIndicators.map(({id,title})=>[id,{
+  title,icon:'indicators',parent:'strategicIndicators',access:'records',message:'O formulário de registro deste indicador será disponibilizado aqui.'
+ }])),
  results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',message:'Os indicadores consolidados do SAHMT serão exibidos nesta área.'},
  surveys:{title:'PESQUISAS - SAHMT',icon:'surveys',parent:'home',items:[
   {label:'PESQUISAS',icon:'surveys',panel:'enquetes'},
@@ -69,3 +92,4 @@ export const governancePanels={
 };
 
 export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',strategicIndicators:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',enquetes:'consultas',consultations:'consultas',tools:'consultas/pesquisas',neuroaxis:'consultas/pesquisas',frail:'consultas/pesquisas',anestheticPorte:'consultas/pesquisas',mallampati:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};
+for(const {id} of strategicIndicators)governancePanelFolders[id]=governancePanelFolders.strategicIndicators;
