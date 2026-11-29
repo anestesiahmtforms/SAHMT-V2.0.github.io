@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';import {before,after,beforeEach,test} from 'node:test';import assert from 'node:assert/strict';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {collection,doc,getDoc,getDocs,limit,query,setDoc,where} from 'firebase/firestore';
+import {collection,doc,getDoc,getDocs,limit,orderBy,query,serverTimestamp,setDoc,where} from 'firebase/firestore';
 const [host,port]=String(process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:18493').split(':');let env;
 const uid='fc-member',other='other-member';
 const google=(user=uid,project='indicadores---sahmt')=>env.authenticatedContext(user,{firebase:{sign_in_provider:'google.com'},aud:project,iss:'https://securetoken.google.com/'+project,sub:user}).firestore();
@@ -58,4 +58,28 @@ test('FC record siblings retain independent controls and the parent blocks both'
  await assertFails(getDoc(occurrence));
  await assertFails(getDoc(qmentum));
  await assertFails(getDoc(doc(db,'fcPerformanceRuntime','state')));
+});
+
+test('client satisfaction stores private, independent receipts for the current report revisions',async()=>{
+ const path=['clientSatisfactionReports','sahmt-2026-01'];
+ const report={result:{total:100},analysis:'Análise',proposal:'Proposta inicial',action:'',version:1,proposalVersion:1,actionVersion:1,updatedBy:'admin',updatedAt:new Date()};
+ await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),...path),report));
+ const db=google(),admin=google('admin'),ref=doc(db,...path,'feedback',uid);
+ await assertSucceeds(getDoc(doc(db,...path)));
+ await assertFails(getDoc(doc(google(uid,'sahmt-17a16'),...path)));
+ await assertFails(setDoc(ref,{actionVersion:1,actionAt:serverTimestamp()},{merge:true}));
+ await assertSucceeds(setDoc(ref,{proposalVersion:1,proposalAt:serverTimestamp()},{merge:true}));
+ await assertFails(setDoc(ref,{proposalVersion:1,proposalAt:serverTimestamp()},{merge:true}));
+ await assertSucceeds(setDoc(ref,{suggestion:'Sugestão de teste',suggestionVersion:1,suggestedAt:serverTimestamp()},{merge:true}));
+ await assertFails(getDoc(doc(google(other),...path,'feedback',uid)));
+ const suggestions=db=>query(collection(db,...path,'feedback'),orderBy('suggestedAt','desc'),limit(15));
+ await assertFails(getDocs(suggestions(db)));
+ assert.equal((await assertSucceeds(getDocs(suggestions(admin)))).size,1);
+ const revision={version:2,action:'Ação confirmada',actionVersion:2,updatedAt:serverTimestamp()};
+ await assertFails(setDoc(doc(db,...path),revision,{merge:true}));
+ await assertFails(setDoc(doc(admin,...path),{...revision,result:{total:999}},{merge:true}));
+ await assertSucceeds(setDoc(doc(admin,...path),revision,{merge:true}));
+ await assertSucceeds(setDoc(ref,{actionVersion:2,actionAt:serverTimestamp()},{merge:true}));
+ assert.equal((await getDoc(ref)).data().proposalVersion,1);
+ await assertFails(setDoc(ref,{proposalVersion:2,proposalAt:serverTimestamp()},{merge:true}));
 });

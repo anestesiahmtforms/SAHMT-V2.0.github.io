@@ -146,7 +146,8 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
  assert.equal(h.dialog.dataset.panel,'records');
  assert.equal(h.heading.textContent,'REGISTROS DE INDICADORES');
  assert.deepEqual([...h.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),
-  ['INDICADORES OBRIGATÓRIOS QMENTUM','INDICADORES DO PLANEJAMENTO ESTRATÉGICO']);
+  ['INDICADORES OBRIGATÓRIOS QMENTUM','INDICADORES DO PLANEJAMENTO ESTRATÉGICO',
+   'INDICADORES DAS ROPS','OUTROS INDICADORES - SAHMT']);
  clickItem(h,0);
  assert.deepEqual(h.navigations,['qmentum']);
  clickItem(h,1);
@@ -177,6 +178,23 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
  assert.equal(hub({records:true},'strategicIndicators').dialog.dataset.panel,'strategicIndicators');
  assert.equal(hub({},'strategicIndicators').dialog.dataset.panel,'home');
  assert.equal(hub({},items[0].panel).dialog.dataset.panel,'home');
+ clickItem(h,2);
+ assert.equal(h.dialog.dataset.panel,'ropIndicators');
+ assert.equal(panels.ropIndicators.items.length,6);
+});
+
+test('client satisfaction is discoverable to the team and returns one banner at a time',()=>{
+ const h=hub({clientSatisfaction:true},'records');
+ assert.equal(h.dialog.dataset.panel,'records');
+ clickItem(h,3);
+ assert.equal(h.dialog.dataset.panel,'otherIndicators');
+ clickItem(h,0);
+ assert.equal(h.dialog.dataset.panel,'clientSatisfaction');
+ clickItem(h,0);
+ assert.equal(h.dialog.dataset.panel,'clientSatisfaction2026');
+ h.handlers['back-click']();
+ assert.equal(h.dialog.dataset.panel,'clientSatisfaction');
+ assert.equal(hub({},'clientSatisfaction2026').dialog.dataset.panel,'home');
 });
 
 test('Governance HOME exits to the main home; a subpanel returns one level first',()=>{

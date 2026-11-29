@@ -46,8 +46,22 @@ export const governancePanels={
  communication:{title:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',parent:'home'},
  records:{title:'REGISTROS DE INDICADORES',icon:'records',parent:'home',items:[
   {label:'INDICADORES OBRIGATÓRIOS QMENTUM',icon:'indicators',route:'qmentum',access:'qmentum'},
-  {label:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',panel:'strategicIndicators',access:'records'}
+  {label:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',panel:'strategicIndicators',access:'records'},
+  {label:'INDICADORES DAS ROPS',icon:'indicators',panel:'ropIndicators',access:'records'},
+  {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}
  ]},
+ ropIndicators:{title:'INDICADORES DAS ROPS',icon:'indicators',parent:'records',access:'records',
+  items:strategicIndicators.slice(0,6).map(({id,title})=>({label:title,icon:'indicators',panel:'rop-'+id,access:'records'}))},
+ ...Object.fromEntries(strategicIndicators.slice(0,6).map(({id,title})=>['rop-'+id,{
+  title,icon:'indicators',parent:'ropIndicators',access:'records',message:'O formulário de registro deste indicador será disponibilizado aqui.'
+ }])),
+ otherIndicators:{title:'OUTROS INDICADORES - SAHMT',icon:'indicators',parent:'records',access:'clientSatisfaction',items:[
+  {label:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',panel:'clientSatisfaction',access:'clientSatisfaction'}
+ ]},
+ clientSatisfaction:{title:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',parent:'otherIndicators',access:'clientSatisfaction',items:[
+  {label:'PRIMEIRO SEMESTRE - 2026',icon:'calendar',panel:'clientSatisfaction2026',access:'clientSatisfaction'}
+ ]},
+ clientSatisfaction2026:{title:'PRIMEIRO SEMESTRE - 2026',icon:'results',parent:'clientSatisfaction',access:'clientSatisfaction'},
  strategicIndicators:{title:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',parent:'records',access:'records',
   items:strategicIndicators.map(({id,title})=>({label:title,icon:'indicators',panel:id,access:'records'}))},
  ...Object.fromEntries(strategicIndicators.map(({id,title})=>[id,{
@@ -93,3 +107,5 @@ export const governancePanels={
 
 export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',strategicIndicators:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',enquetes:'consultas',consultations:'consultas',tools:'consultas/pesquisas',neuroaxis:'consultas/pesquisas',frail:'consultas/pesquisas',anestheticPorte:'consultas/pesquisas',mallampati:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};
 for(const {id} of strategicIndicators)governancePanelFolders[id]=governancePanelFolders.strategicIndicators;
+for(const {id} of strategicIndicators.slice(0,6))governancePanelFolders['rop-'+id]='registros';
+for(const panel of ['ropIndicators','otherIndicators','clientSatisfaction','clientSatisfaction2026'])governancePanelFolders[panel]='registros';

@@ -3,9 +3,10 @@ import {renderOperationalFolderDirectory} from './operational-folder-directory.j
 import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders} from './governance-navigation.js';
 import './management-hub.css';
 import './fe-performance.css';
+import './client-satisfaction-2026.css';
 
 // Surveys reuse the authenticated app session; only broad affiliation goes to FE.
-export function mountManagementHub(root,{readActivityProgress=null,access={},initialPanel='home',requiredRegistrationPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null}={}){
+export function mountManagementHub(root,{readActivityProgress=null,access={},initialPanel='home',requiredRegistrationPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,openClientSatisfaction=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null}={}){
  access={...access,professional:access.professional??access.surveys,communication:communicationAllowed,
   teamSurveys:climateEnabled&&access.teamSurveys===true,fePerformance:climateEnabled&&access.institutionalSurveys===true&&access.fePerformance===true};
  if(['institutional','general','biosafety','dosimetryHistory'].includes(initialPanel))initialPanel='enquetes';
@@ -17,6 +18,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  const pollsAllowed=()=>panels.enquetes.items.some(itemAllowed);
  const consultationsAllowed=()=>panels.consultations.items.some(item=>access[item.access]===true);
  const menuAccess={
+  records:()=>access.records===true||access.clientSatisfaction===true,
   surveys:()=>pollsAllowed()||consultationsAllowed()||toolsAllowed(),
   enquetes:pollsAllowed,
   consultations:consultationsAllowed,
@@ -183,6 +185,13 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
    image.decoding='async';
    image.src=assetBase+'assets/classificacao-mallampati.png';
    body.replaceChildren(image);
+  }
+  if(panel==='clientSatisfaction2026'&&openClientSatisfaction){
+   body.innerHTML='<p role="status">Carregando resultado…</p>';
+   const current=()=>!disposed&&ticket===renderId&&isSurveySessionCurrent()&&panelFolderAllowed('clientSatisfaction2026');
+   void import('./client-satisfaction-2026.js').then(({mountClientSatisfaction})=>{
+    if(current())return mountClientSatisfaction(body,{openRepository:openClientSatisfaction,current});
+   }).catch(()=>{if(current())body.textContent='Resultado indisponível. Volte e tente novamente.';});
   }
   if(panel==='anestheticPorte'&&toolsAllowed()){
    body.innerHTML='<p role="status">Carregando tabela…</p>';
