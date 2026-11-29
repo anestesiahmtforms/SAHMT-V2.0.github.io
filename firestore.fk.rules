@@ -19,9 +19,19 @@ service cloud.firestore {
     }
 
     match /functionalScoringRules/{ruleId} {
+      function validRevisions(d, previous) {
+        let tracked = ruleId in ['check-credit','check-debit','delay-debit','event-report','event-pre','event-final',
+          'indicator-final','document-read','document-exam'];
+        let history = previous.get('revisions',null);
+        return !('revisions' in d) ? history == null :
+          tracked && d.revisions is list && d.revisions.size() <= 1000 &&
+          d.revisions == (history == null ? [] : history.concat([
+            {'points':previous.points,'version':previous.version,'updatedAt':previous.updatedAt}
+          ]));
+      }
       function validRule() {
         let d = request.resource.data;
-        return d.keys().hasOnly(['module','activity','points','version','updatedAt','updatedBy']) &&
+        return d.keys().hasOnly(['module','activity','points','version','updatedAt','updatedBy','revisions']) &&
           d.module is string && d.module.size() > 0 && d.module.size() <= 100 &&
           d.activity is string && d.activity.size() > 0 && d.activity.size() <= 240 &&
           d.points is int && d.points >= 0 && d.points <= 1000 &&
@@ -31,9 +41,10 @@ service cloud.firestore {
       allow get: if scoreAdmin() || (signedGoogle() &&
         ruleId.matches('^(TRAINING|SURVEY)(-[A-Za-z0-9_.%:@+~-]{1,600})?$') &&
         get(/databases/$(database)/documents/functionalProfiles/$(request.auth.uid)).data.uid == request.auth.uid);
-      allow create: if scoreAdmin() && validRule() && request.resource.data.version == 1;
+      allow create: if scoreAdmin() && validRule() && request.resource.data.version == 1 && validRevisions(request.resource.data,{});
       allow update: if scoreAdmin() && validRule() && request.resource.data.version == resource.data.version + 1 &&
-        request.resource.data.module == resource.data.module && request.resource.data.activity == resource.data.activity;
+        request.resource.data.module == resource.data.module && request.resource.data.activity == resource.data.activity &&
+        validRevisions(request.resource.data,resource.data);
     }
 
     match /functionalProfiles/{uid} {

@@ -27,7 +27,9 @@ export function nativeFbAward(award,{configs,scores,participations,formParticipa
  if(!verified)return null;
  // Preserve the existing evaluation UI contract. Never copy raw responses.
  const fields=['id','uid','category','modality','points','originalPoints','awardVersion','lastLedgerId','creditScopeId','activityId','areaId','version','updatedAt'];
- return {...Object.fromEntries(fields.filter(k=>award[k]!==undefined).map(k=>[k,award[k]])),sourceProjectId:FB_PROJECT};
+ return {...Object.fromEntries(fields.filter(k=>award[k]!==undefined).map(k=>[k,award[k]])),
+  ...(original.sourceType==='SUGGESTION_REVIEW'?{contributionPath:'evaluationParticipations/'+original.sourceId}:{}),
+  sourceProjectId:FB_PROJECT};
 }
 export function projectFbPerformance({awards,configs,scores,participations,ledger,profiles,htmlStates=[],htmlTrainings=[],effectiveFrom}){
  if(!Number.isFinite(effectiveFrom)||effectiveFrom<=0)throw Error('FB_PERFORMANCE_ACTIVATION_REQUIRED');
@@ -41,12 +43,20 @@ export function projectFbPerformance({awards,configs,scores,participations,ledge
   const attempts=state.attempts.filter(a=>millis(a.completedAt)>=effectiveFrom&&millis(a.acknowledgedAt)>=effectiveFrom&&number(a.score));
   if(!attempts.length)continue;
   const at=Math.max(...attempts.map(a=>millis(a.completedAt))),decision=state.suggestionDecision;
-  const reviewedSuggestion=decision&&millis(decision.decidedAt)>=effectiveFrom&&number(decision.points)&&decision.points<=2&&!!decision.decidedByUid&&decision.decidedByUid!==state.uid&&attempts.some(a=>typeof a.suggestion==='string'&&a.suggestion.trim()&&millis(a.completedAt)<=millis(decision.decidedAt));
-  const parts=[['ACKNOWLEDGEMENT',1],['TEST',Math.max(...attempts.map(a=>a.score))],['SUGGESTION',reviewedSuggestion?decision.points:0]];
-  for(const [modality,points]of parts){
+  const reviewedAttempt=decision&&attempts.filter(a=>typeof a.suggestion==='string'&&a.suggestion.trim()&&
+    millis(a.completedAt)<=millis(decision.decidedAt)).at(-1);
+  const reviewedSuggestion=reviewedAttempt&&millis(decision.decidedAt)>=effectiveFrom&&number(decision.points)&&
+    decision.points<=2&&!!decision.decidedByUid&&decision.decidedByUid!==state.uid;
+  const best=attempts.reduce((a,b)=>b.score>a.score?b:a);
+  const firstCompleted=Math.min(...attempts.map(a=>millis(a.completedAt)));
+  const parts=[['ACKNOWLEDGEMENT',1,{scoredAt:firstCompleted}],
+   ['TEST',best.score,{scoredAt:millis(best.completedAt),...(number(best.maxScore)&&best.maxScore>0&&best.score<=best.maxScore?{maxScore:best.maxScore}:{})}],
+   ['SUGGESTION',reviewedSuggestion?decision.points:0,reviewedSuggestion?{contributionPath:'htmlTrainingStates/'+state.trainingId+'_'+state.uid,
+    contributionIndex:state.attempts.indexOf(reviewedAttempt)}:{}]];
+  for(const [modality,points,basis]of parts){
    if(points===0)continue;
    const id='html_'+state.trainingId+'_'+state.uid+'_'+modality;
-   const award={id,uid:state.uid,category:'PERFORMANCE',modality,points,originalPoints:points,awardVersion:state.version,lastLedgerId:id+'_current',creditScopeId:'html_'+state.trainingId,activityId:state.trainingId,version:1,sourceProjectId:FB_PROJECT,updatedAt:at,correctionSupported:false};
+   const award={id,uid:state.uid,category:'PERFORMANCE',modality,points,originalPoints:points,awardVersion:state.version,lastLedgerId:id+'_current',creditScopeId:'html_'+state.trainingId,activityId:state.trainingId,version:1,sourceProjectId:FB_PROJECT,updatedAt:at,correctionSupported:false,...basis};
    admitted.push(award);htmlLedger.push({id:award.lastLedgerId,awardId:id,uid:state.uid,category:'PERFORMANCE',modality,creditScopeId:award.creditScopeId,activityId:state.trainingId,version:1,points,originalPoints:points,correctedPoints:points,pointsBefore:0,awardVersion:state.version,correctsId:'',createdAt:at});
   }
  }

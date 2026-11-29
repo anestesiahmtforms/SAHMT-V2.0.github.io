@@ -2,6 +2,9 @@ import {collection, doc, getDocFromServer, getDocsFromServer, runTransaction, se
 import {getFunctionalFirestore} from './functional-firebase.js';
 import {activityRuleId} from './functional-activity-ranking.js';
 
+const consolidatedRules=new Set(['check-credit','check-debit','delay-debit',
+  'event-report','event-pre','event-final','indicator-final','document-read','document-exam']);
+
 export async function readScoreRules() {
   const snapshot = await getDocsFromServer(collection(getFunctionalFirestore(), 'functionalScoringRules'));
   return new Map(snapshot.docs.map(row => [row.id, row.data()]));
@@ -31,7 +34,13 @@ export async function saveScoreRule(id, rule, uid, version) {
   const ref = doc(db, 'functionalScoringRules', id);
   await runTransaction(db, async tx => {
     const prior = await tx.get(ref);
-    if ((prior.data()?.version ?? 0) !== version) throw Error('RULE_CHANGED');
-    tx.set(ref, {...rule, updatedAt: serverTimestamp(), updatedBy: uid, version: version + 1});
+    const saved=prior.data();
+    if ((saved?.version ?? 0) !== version) throw Error('RULE_CHANGED');
+    const next={...rule, updatedAt: serverTimestamp(), updatedBy: uid, version: version + 1};
+    if(consolidatedRules.has(id)){
+      next.revisions=saved?.revisions?
+        [...saved.revisions,{points:saved.points,version:saved.version,updatedAt:saved.updatedAt}]:[];
+    }
+    tx.set(ref,next);
   });
 }

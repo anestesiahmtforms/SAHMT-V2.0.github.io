@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {createFunctionalAuthWorker} from '../worker-functional-auth/worker.js';
 
 const source=readFileSync(new URL('../apps-script-functional/Gateway.gs',import.meta.url),'utf8');
@@ -46,7 +47,7 @@ test('FK consolidates only when the weekly trigger fires',async()=>{
  assert.equal(calls,1);
 });
 
-function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3'}={}){
+function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false}={}){
  const requests=[],writes=[];
  const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
  const scriptProperties=new Map();
@@ -58,7 +59,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
  };
  vm.runInNewContext(source,env);
  env.getFkSnapshotAccessToken_=()=> 'synthetic';
- env.sha256Hex_=()=> 'assignment-id';
+ env.sha256Hex_=value=>value.startsWith('["')?createHash('sha256').update(value).digest('hex'):'assignment-id';
  const document=(name,value)=>({name,createTime:updatedAt,fields:env.toFirestoreFields_(value)});
  const fbAward={uid,activityId:'train',creditScopeId:'html_train',category:'PERFORMANCE',modality:'ACKNOWLEDGEMENT',points:1,revision:3};
  const fcAward={uid,category:'PERFORMANCE',sourceType:'FC_OCCURRENCE_VERIFIED',sourceId:'claim',points:3,evidence:{reportId:'case',formId:'F08'}};
@@ -70,8 +71,30 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   fgPerformanceLedger:[['check',{uid,delta:1,day:'2026-11-23'}]],fjPerformanceLedger:[['late',{uid,points:-1,type:'atraso',date:'2026-11-23'}]],
   occurrenceFollowups:[['case',{origin:'app',sequence:8}],['unused-case',{origin:'app',sequence:9}]],
   occurrenceScoreClaims:[['claim',{uid,createdAt:updatedAt}],['unused-claim',{uid,createdAt:updatedAt}]],
-  htmlTrainings:[['train',{title:'Treinamento'}],['unused-training',{title:'Treinamento não referenciado'}]]
+  htmlTrainings:[['train',{title:'Treinamento'}],['unused-training',{title:'Treinamento não referenciado'}]],
+  functionalScoringRules:[],functionalContributionScores:[]
  };
+ if(adjusted){
+   const key=['indicators','qmentumParticipations/part',0];
+   data.functionalContributionScores.push([env.sha256Hex_(JSON.stringify(key)),{uid,source:'indicators',cents:0}]);
+   const documentKey=['documents','htmlTrainingStates/train_member',1];
+   data.functionalContributionScores.push([env.sha256Hex_(JSON.stringify(documentKey)),{uid,source:'documents',cents:250}]);
+   const completedAt=Date.parse(updatedAt);
+   data.fbPerformanceAwards.push(['html_train_member_SUGGESTION',{...fbAward,modality:'SUGGESTION',points:2,updatedAt:completedAt}]);
+   data.fbPerformanceSummaries[0][1].total=3;
+   data.htmlTrainingStates=[['train_member',{uid,trainingId:'train',
+     attempts:[{score:4,suggestion:'Primeira',acknowledgedAt:completedAt-1000,completedAt:completedAt-500},
+      {score:5,suggestion:'Segunda',acknowledgedAt:completedAt-500,completedAt}],
+     suggestionDecision:{points:2,decidedByUid:'admin',decidedAt:completedAt+1000}}]];
+   data.fcPerformanceAwards.push(['suggestion',{uid,category:'PERFORMANCE',sourceType:'QMENTUM_PARTICIPATION',
+     sourceId:'part',modality:'SUGGESTION',points:2}],['distinct-suggestion',{uid,category:'PERFORMANCE',
+     sourceType:'QMENTUM_PARTICIPATION',sourceId:'other',modality:'SUGGESTION',points:2}]);
+   data.fcPerformanceSummaries[0][1].performanceTotal=7;
+   data.functionalScoringRules.push(
+     ['event-report',{points:9,version:2,updatedAt:'2026-11-27T23:00:00.000Z',
+       revisions:[{points:6,version:1,updatedAt:'2026-11-25T23:00:00.000Z'}]}],
+     ['check-credit',{points:8,version:1,updatedAt:'2026-11-28T23:00:00.000Z',revisions:[]}]);
+ }
  function respond(url,options){
   const body=options.payload?JSON.parse(options.payload):null;requests.push({url,body});
   const project=url.split('/projects/')[1].split('/')[0];
@@ -108,7 +131,8 @@ test('FK reads FB awards and referenced metadata only once',()=>{
  const queries=f.requests.flatMap(({body})=>body?.structuredQuery?.from?.map(({collectionId})=>collectionId)||[]);
  assert.deepEqual(queries.filter(name=>name==='fbPerformanceAwards'),['fbPerformanceAwards']);
  assert.deepEqual(queries.filter(name=>['occurrenceFollowups','occurrenceScoreClaims','htmlTrainings'].includes(name)),[]);
- const names=f.requests.flatMap(({body})=>body?.documents??[]).map(name=>name.split('/documents/')[1]).sort();
+ const names=f.requests.flatMap(({body})=>body?.documents??[]).map(name=>name.split('/documents/')[1])
+   .filter(name=>!name.startsWith('functionalScoringRules/')).sort();
  assert.deepEqual(names,['htmlTrainings/train','occurrenceFollowups/case','occurrenceScoreClaims/claim']);
  const find=(path)=>f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith(path)).update.fields);
  const summary=JSON.parse(JSON.stringify(find('/functionalPerformance/member')));
@@ -128,6 +152,22 @@ test('FK accepts confirmed FG V3 summaries and ledger entries',()=>{
  assert.equal(fg.total,1);
  assert.equal(fg.complete,true);
  assert.equal(fg.entries[0].points,1);
+});
+
+test('FK keeps the rule in force at the event and removes only the exact native suggestion replaced by a manual zero',()=>{
+ const f=performanceFixture({adjusted:true});
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const find=path=>f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith(path)).update.fields);
+ const detail=find('/functionalPerformanceDetails/member');
+ assert.equal(find('/functionalPerformance/member').total,10);
+ assert.equal(detail.sections.find(section=>section.source==='FG').total,1);
+ assert.equal(detail.sections.find(section=>section.source==='FB').total,1);
+ const fc=detail.sections.find(section=>section.source==='FC');
+ assert.equal(fc.total,8);
+ assert.equal(fc.complete,true);
+ assert.equal(fc.entries.length,2);
+ assert.equal(fc.entries[0].points,6);
+ assert.equal(fc.entries[1].points,2);
 });
 
 test('FK restores required FB credits with a narrow fallback when its optional ledger exceeds the limit',()=>{
