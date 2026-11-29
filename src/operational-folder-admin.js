@@ -24,7 +24,7 @@ function governanceLevel(panel,parent){
  for(const item of items){
   const route=item.panel||item.route;
   const id=governancePanelFolders[route];
-  const sharedPolicy=['enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati'].includes(route);
+  const sharedPolicy=['strategicIndicators','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati'].includes(route);
   const key=sharedPolicy?route:id;
   add({key,parent,title:item.label,icon:item.icon,className:item.className,
    policyId:sharedPolicy?null:id,stateId:id});

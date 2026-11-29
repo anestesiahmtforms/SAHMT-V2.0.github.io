@@ -25,8 +25,11 @@ export const governancePanels={
  ]},
  communication:{title:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',parent:'home'},
  records:{title:'Registros',icon:'records',parent:'home',items:[
-  {label:'Registro de Indicadores',icon:'indicators',route:'qmentum',access:'qmentum'}
+  {label:'INDICADORES OBRIGATÓRIOS QMENTUM',icon:'indicators',route:'qmentum',access:'qmentum'},
+  {label:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',panel:'strategicIndicators',access:'records'}
  ]},
+ strategicIndicators:{title:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',parent:'records',access:'records',
+  message:'Os indicadores serão incluídos aqui.'},
  results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',message:'Os indicadores consolidados do SAHMT serão exibidos nesta área.'},
  surveys:{title:'PESQUISAS - SAHMT',icon:'surveys',parent:'home',items:[
   {label:'PESQUISAS',icon:'surveys',panel:'enquetes'},
@@ -65,4 +68,4 @@ export const governancePanels={
  stressForm:{title:'Estresse e fadiga',icon:'wellbeing',parent:'enquetes'}
 };
 
-export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',enquetes:'consultas',consultations:'consultas',tools:'consultas/pesquisas',neuroaxis:'consultas/pesquisas',frail:'consultas/pesquisas',anestheticPorte:'consultas/pesquisas',mallampati:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};
+export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',strategicIndicators:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',enquetes:'consultas',consultations:'consultas',tools:'consultas/pesquisas',neuroaxis:'consultas/pesquisas',frail:'consultas/pesquisas',anestheticPorte:'consultas/pesquisas',mallampati:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};
