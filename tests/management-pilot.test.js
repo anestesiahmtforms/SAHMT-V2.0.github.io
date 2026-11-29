@@ -1,7 +1,37 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
 import {renderOperationalFolderDirectory} from '../src/operational-folder-directory.js';
 import {canUseManagementPilot,canUseGovernanceHub} from '../src/management-pilot.js';
+import {professionalProgress,vaccinationProgress} from '../src/governance-activity-progress.js';
 const pilot=()=>({status:'signed-in',user:{uid:'synthetic',email:'wx2901@gmail.com',emailVerified:true},profile:{uid:'synthetic',email:'wx2901@gmail.com',active:true,access:true,role:'temporario',permissions:{}}});
+
+test('professional progress validates the saved variant, required fields and identity',()=>{
+ const record={uid:'synthetic',cycle:'2026',version:1,formVariant:'resident',truth:true,answers:{
+  fullName:'Pessoa Sintética', birthDate:'1989-05-24', cpf:'52998224725', crm:'12345', phone:'31999998888',
+  managementAreas:['area-gestao-de-documentos','area-gestao-de-pessoas'],surgicalAreas:['GENERAL']
+ }};
+ assert.equal(professionalProgress(record,'synthetic'),'complete');
+ assert.equal(professionalProgress(record,'different-user'),null);
+ assert.equal(professionalProgress({...record,answers:{...record.answers,managementAreas:['area-gestao-de-pessoas']}},'synthetic'),'incomplete');
+ assert.equal(professionalProgress(null,'synthetic'),'incomplete');
+});
+
+test('vaccination progress requires matching confirmed receipts only when declared up to date',async()=>{
+ const record={uid:'synthetic',year:2026,version:1,truth:true,awareness:true,declaration:'UP_TO_DATE',
+  states:{hepatitisB:'UPDATED',tetanus:'UPDATED',mmr:'PENDING',influenza:'UNKNOWN'}};
+ const receipt=(subject,year=2026,status='STORED')=>({subject,year,status});
+ let documentReads=0;
+ const read=(value,documents)=>vaccinationProgress({
+  api:async(action,input)=>{assert.deepEqual([action,input],['BOOTSTRAP',{year:2026}]);return {record:value};},
+  documents:async(action,input)=>{documentReads++;assert.deepEqual([action,input],['LIST_OWN',{year:2026,context:'VACCINATION'}]);return {documents};}
+ },'synthetic',2026);
+ assert.equal(await read(null,[]),'incomplete');
+ assert.equal(await read({...record,declaration:'NO_PROOF'},[]),'complete');
+ assert.equal(documentReads,0);
+ assert.equal(await read(record,[receipt('hepatitisB'),receipt('tetanus',2026,'PENDING'),receipt('tetanus',2027)]),'incomplete');
+ assert.equal(await read(record,[receipt('hepatitisB'),receipt('tetanus')]),'complete');
+ assert.equal(await read(record,null),null);
+ assert.equal(documentReads,3);
+});
 test('pilot requires the verified account, matching profile, and active approved session',()=>{
  assert.equal(canUseManagementPilot(pilot()),true);
  for(const change of [s=>s.user.email='other@example.test',s=>s.user.emailVerified=false,s=>s.profile.email='other@example.test',s=>s.profile.uid='other',s=>s.profile.active=false,s=>s.profile.access=false,s=>s.status='auth-limited']){const s=pilot();change(s);assert.equal(canUseManagementPilot(s),false);}
@@ -17,7 +47,7 @@ function clickItem(view, index) {
  view.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?{disabled:false,dataset:{hubItem:String(index)}}:null}});
 }
 
-test('Enquetes shows climate and stress only for effective team members',()=>{
+test('Pesquisas shows climate and stress only for effective team members',()=>{
  const released=hub({institutionalSurveys:true,teamSurveys:true},'enquetes',null,true);
  assert.doesNotMatch(released.body.innerHTML,/href=|uid=|email=|token=/);
  assert.match(released.body.innerHTML,/PESQUISA DE CLIMA ORGANIZACIONAL/);
@@ -29,7 +59,7 @@ test('Enquetes shows climate and stress only for effective team members',()=>{
  assert.doesNotMatch(hub({surveys:true,teamSurveys:true},'institutional',null,false).body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
  assert.doesNotMatch(hub({institutionalSurveys:true,fePerformance:true},'enquetes',null,false).body.innerHTML,/DESEMPENHO FE/);
  const tools=hub({institutionalSurveys:true,vacations2027:true,professional:true},'surveys',null,false);
- assert.deepEqual([...tools.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),['ENQUETES','CONSULTAS','FERRAMENTAS']);
+ assert.deepEqual([...tools.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),['PESQUISAS','CONSULTAS DE ESCALAS','FERRAMENTAS - ANESTESIA']);
  clickItem(tools,2);
  assert.match(tools.body.innerHTML,/ANTICOAGULANTES E BLOQUEIOS/);
  assert.match(tools.body.innerHTML,/Classificação de Mallampati/);
@@ -71,7 +101,7 @@ test('the individual climate policy does not close the stress or registration bu
  assert.equal((registrations.body.innerHTML.match(/data-hub-item=/g)||[]).length,2);
  assert.doesNotMatch(registrations.body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE|MEU HISTÓRICO VACINAL|DESEMPENHO FE/);
 });
-test('Enquetes opens vaccination directly, excludes dosimetry and respects folder blocking',()=>{
+test('Pesquisas opens vaccination directly, excludes dosimetry and respects folder blocking',()=>{
  const access={institutionalSurveys:true,biosafety:true};
  const allowed=hub(access,'enquetes');
  assert.match(allowed.body.innerHTML,/MEU HISTÓRICO VACINAL/);
@@ -134,7 +164,7 @@ test('Governance keeps the live synchronization control visible in its modal hea
  assert.match(h.syncHost.child.innerHTML,/✓/);
 });
 
-test('Enquetes opens directly from the parent menu and old links resolve to the same list',()=>{
+test('Pesquisas opens directly from the parent menu and old links resolve to the same list',()=>{
  const access={institutionalSurveys:true,professional:true,epidemiological:true};
  const h=hub(access,'surveys',null,true);
  clickItem(h,0);
@@ -162,7 +192,7 @@ test('schedule access opens its menu while other survey panels retain their prev
  const h=hub({yearEndSchedule:true},'home');
  assert.equal((h.body.innerHTML.match(/ disabled /g)||[]).length,2);
  h.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?({disabled:false,dataset:{hubItem:String(panels.home.items.findIndex(item=>item.panel==='surveys'))}}):null}});
- assert.equal(h.dialog.dataset.panel,'surveys');assert.match(h.body.innerHTML,/CONSULTAS/);assert.doesNotMatch(h.body.innerHTML,/ENQUETES|FERRAMENTAS/);
+ assert.equal(h.dialog.dataset.panel,'surveys');assert.match(h.body.innerHTML,/CONSULTAS/);assert.doesNotMatch(h.body.innerHTML,/PESQUISAS|FERRAMENTAS/);
  assert.equal((h.body.innerHTML.match(/data-hub-item=/g)||[]).length,1);
  h.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?({disabled:false,dataset:{hubItem:'1'}}):null}});
  assert.equal(h.dialog.dataset.panel,'consultations');assert.match(h.body.innerHTML,/ESCALA DE FINAL DE ANO/);assert.match(h.body.innerHTML,/management-hub-button--festive/);
@@ -185,7 +215,7 @@ test('FE separates surveys and schedules according to profile permissions',()=>{
  const common=hub(publicAccess,'surveys');
  assert.equal((common.body.innerHTML.match(/data-hub-item=/g)||[]).length,1);
  assert.match(common.body.innerHTML,/FERRAMENTAS/);
- assert.doesNotMatch(common.body.innerHTML,/>ENQUETES</);
+ assert.doesNotMatch(common.body.innerHTML,/>PESQUISAS</);
  for(const panel of ['professional','epidemiological','yearEnd','vacations2027'])assert.equal(hub(publicAccess,panel).dialog.dataset.panel,'home');
  const team=hub({...publicAccess,surveys:true,epidemiological:true,yearEndSchedule:true,vacations2027:true},'surveys');
  assert.equal((team.body.innerHTML.match(/data-hub-item=/g)||[]).length,3);
@@ -200,7 +230,7 @@ test('Governança orders the modules and hides Grupos de Gestão even when an or
  const admin=hub({...permissions,groups:true,communication:true,fiControl:true});
  const common=hub(permissions,'home',null,false,id=>id!=='gestao');
  const labels=view=>[...view.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]);
- const first=['Enquetes e Consultas','Registros','FUNCIONAL','INDICADORES - SAHMT'];
+ const first=['PESQUISAS - SAHMT','Registros','FUNCIONAL','INDICADORES - SAHMT'];
  assert.deepEqual(labels(admin),[...first,'Grupos de Gestão','CENTRAL DE COMUNICAÇÃO','CENTRAL ADMINISTRATIVA E IA']);
  assert.deepEqual(labels(common),first);
  const group=String(panels.home.items.findIndex(item=>item.route==='management'));

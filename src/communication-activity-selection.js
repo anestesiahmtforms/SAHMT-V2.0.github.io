@@ -29,7 +29,7 @@ export function activityBreadcrumb(activity) {
   const folders = validTrainingFolderPath(activity.folderPath) ? activity.folderPath : [];
   const section = activity.kind === 'TRAINING'
     ? ['Grupos de Gestão', 'Gestão de Documentos', ...folders]
-    : ['Enquetes e Consultas', 'Enquetes'];
+    : ['PESQUISAS - SAHMT', 'PESQUISAS'];
   return ['Home', 'Governança', ...section, activity.title].join(' › ');
 }
 

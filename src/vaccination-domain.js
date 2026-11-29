@@ -6,6 +6,10 @@ export const VACCINES = Object.freeze([
 ].map(Object.freeze));
 export const VACCINATION_CATEGORIES = Object.freeze(Object.values(INSTITUTIONAL_GROUPS));
 export const VACCINATION_YEARS = Object.freeze([2026, 2027, 2028]);
+export function vaccinationDefaultYear(date = new Date()) {
+  const year = date.getFullYear();
+  return VACCINATION_YEARS.includes(year) ? year : VACCINATION_YEARS[0];
+}
 export const VACCINATION_STATUSES = Object.freeze([
   { id: 'UPDATED', label: 'Atualizada' }, { id: 'PENDING', label: 'Pendente' },
   { id: 'NOT_ADHERED', label: 'Não aderiu' }, { id: 'UNKNOWN', label: 'Não sabe informar' },
@@ -31,6 +35,12 @@ export function validateVaccinationInput(input) {
   if (notes.length > 1500) invalid();
   return { year: input.year, awareness: input.awareness, truth: true,
     states: Object.fromEntries(VACCINES.map(v => [v.id, input.states[v.id]])), declaration: input.declaration, notes, expectedVersion: input.expectedVersion };
+}
+
+export function missingVaccinationProofs(record, documents) {
+  if (record.declaration !== 'UP_TO_DATE') return [];
+  const confirmed = new Set(documents.filter(file => file?.status === 'STORED' && file.year === record.year).map(file => file.subject));
+  return VACCINES.filter(({id}) => record.states[id] === 'UPDATED' && !confirmed.has(id)).map(({id}) => id);
 }
 
 export const isVaccinationAdmin = profile => !!profile && (profile.role === 'administrador_app' || profile.permissions?.admin === true);

@@ -15,7 +15,7 @@ const paths={
 export const governanceIcon=kind=>'<svg class="management-hub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[kind]+'"></path></svg>';
 export const governancePanels={
  home:{title:'Governança',icon:'groups',items:[
-  {label:'Enquetes e Consultas',icon:'surveys',panel:'surveys',access:'surveys'},
+  {label:'PESQUISAS - SAHMT',icon:'surveys',panel:'surveys',access:'surveys'},
   {label:'Registros',icon:'records',panel:'records',access:'records'},
   {label:'FUNCIONAL',icon:'professional',route:'functional',access:'functional'},
   {label:'INDICADORES - SAHMT',icon:'results',panel:'results',access:'results'},
@@ -28,20 +28,20 @@ export const governancePanels={
   {label:'Registro de Indicadores',icon:'indicators',route:'qmentum',access:'qmentum'}
  ]},
  results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',message:'Os indicadores consolidados do SAHMT serão exibidos nesta área.'},
- surveys:{title:'Enquetes e Consultas',icon:'surveys',parent:'home',items:[
-  {label:'ENQUETES',icon:'surveys',panel:'enquetes'},
-  {label:'CONSULTAS',icon:'calendar',panel:'consultations'},
-  {label:'FERRAMENTAS',icon:'groups',panel:'tools'}
+ surveys:{title:'PESQUISAS - SAHMT',icon:'surveys',parent:'home',items:[
+  {label:'PESQUISAS',icon:'surveys',panel:'enquetes'},
+  {label:'CONSULTAS DE ESCALAS',icon:'calendar',panel:'consultations'},
+  {label:'FERRAMENTAS - ANESTESIA',icon:'groups',panel:'tools'}
  ]},
- enquetes:{title:'Enquetes',icon:'surveys',parent:'surveys',items:[
-  {label:'MEU HISTÓRICO VACINAL',icon:'professional',panel:'vaccinationHistory',access:'biosafety'},
-  {label:'PESQUISA DE CLIMA ORGANIZACIONAL',icon:'climate',panel:'climateForm',access:'teamSurveys'},
-  {label:'AVALIAÇÃO DE ESTRESSE E FADIGA',icon:'wellbeing',panel:'stressForm',access:'teamSurveys'},
-  {label:'CADASTRO PROFISSIONAL - SAHMT',icon:'professional',panel:'professional',access:'professional'},
-  {label:'CADASTRO EPIDEMIOLÓGICO - SAHMT',icon:'epidemiological',panel:'epidemiological',access:'epidemiological'},
+ enquetes:{title:'PESQUISAS',icon:'surveys',parent:'surveys',items:[
+  {label:'MEU HISTÓRICO VACINAL',icon:'professional',panel:'vaccinationHistory',access:'biosafety',progress:'vaccination'},
+  {label:'PESQUISA DE CLIMA ORGANIZACIONAL',icon:'climate',panel:'climateForm',access:'teamSurveys',progress:'climate'},
+  {label:'AVALIAÇÃO DE ESTRESSE E FADIGA',icon:'wellbeing',panel:'stressForm',access:'teamSurveys',progress:'stress'},
+  {label:'CADASTRO PROFISSIONAL - SAHMT',icon:'professional',panel:'professional',access:'professional',progress:'professional'},
+  {label:'CADASTRO EPIDEMIOLÓGICO - SAHMT',icon:'epidemiological',panel:'epidemiological',access:'epidemiological',progress:'epidemiological'},
   {label:'DESEMPENHO FE',icon:'performance',panel:'fePerformance',access:'fePerformance'}
  ]},
- consultations:{title:'Consultas',icon:'calendar',parent:'surveys',items:[
+ consultations:{title:'CONSULTAS DE ESCALAS',icon:'calendar',parent:'surveys',items:[
   {label:'ESCALA DE FÉRIAS',icon:'calendar',panel:'vacations2027',access:'vacations2027'},
   {label:'ESCALA DE FINAL DE ANO',icon:'festive',panel:'yearEnd',access:'yearEndSchedule',className:'management-hub-button--festive'}
  ]},
@@ -50,7 +50,7 @@ export const governancePanels={
  vacations2027:{title:'Escala de Férias 2027',icon:'calendar',parent:'consultations'},
  professional:{title:'Cadastro Profissional - SAHMT',icon:'professional',parent:'enquetes'},
  epidemiological:{title:'Cadastro Epidemiológico - SAHMT',icon:'epidemiological',parent:'enquetes'},
- tools:{title:'Ferramentas',icon:'groups',parent:'surveys',items:[
+ tools:{title:'FERRAMENTAS - ANESTESIA',icon:'groups',parent:'surveys',items:[
   {label:'ANTICOAGULANTES E BLOQUEIOS',icon:'wellbeing',panel:'neuroaxis'},
   {label:'Escala FRAIL',icon:'records',panel:'frail'},
   {label:'Porte anestésico',icon:'records',panel:'anestheticPorte'},

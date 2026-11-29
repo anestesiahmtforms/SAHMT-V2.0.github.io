@@ -227,8 +227,19 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 }
 .management-hub-dialog[data-panel="enquetes"] .management-hub-grid{grid-auto-rows:minmax(48px,1fr)}
 .management-hub-dialog[data-panel="enquetes"] .management-hub-button{height:100%}
+.management-hub-dialog[data-panel="enquetes"] .management-hub-button[data-activity-completion="complete"]{
+ --folder-background:#d5f3de;--folder-border:#398157;--folder-text:#145033;
+ background:var(--folder-background);border-color:var(--folder-border);color:var(--folder-text);text-shadow:none;
+}
+.management-hub-dialog[data-panel="enquetes"] .management-hub-button[data-activity-completion="incomplete"]{padding-bottom:19px}
+.management-hub-dialog[data-panel="enquetes"] [data-activity-completion="incomplete"] .management-hub-completion{
+ position:absolute;inset:auto 0 0;display:block;background:#ffe17d;color:#4a3400;
+ padding:1px 7px;text-align:center;text-shadow:none;font-size:.66rem;font-weight:850;line-height:1.2;
+}
 @media(max-width:520px){
+ .management-hub-dialog[data-panel="enquetes"] .management-hub-grid{gap:6px}
  .management-hub-dialog[data-panel="enquetes"] .management-hub-button{font-size:.82rem}
+ .management-hub-dialog[data-panel="enquetes"] .management-hub-button[data-activity-completion="incomplete"]{padding-block:4px 16px}
  .management-hub-dialog[data-panel="enquetes"] .management-hub-medallion{flex-basis:30px;width:30px;height:30px}
  .management-hub-dialog[data-panel="enquetes"] .management-hub-medallion .management-hub-icon{width:22px;height:22px}
  .management-hub-dialog[data-panel="enquetes"] .management-hub-arrow{display:none}

@@ -60,7 +60,7 @@ test('banner compacto mostra botões individuais e os caminhos na Home',async()=
  const page=await pageFor({viewport:{width:320,height:568}});try{
   const banner=panel(page);
   assert.deepEqual(await banner.locator('[data-state="pending"]').allTextContents(),['Treinamento seguro · Pendente','Pesquisa de Clima Organizacional · Pendente']);
-  assert.deepEqual(await banner.locator('[data-path]').allTextContents(),['Home › Governança › Grupos de Gestão › Gestão de Documentos › Treinamento seguro','Home › Governança › Enquetes e Consultas › Enquetes › Pesquisa de Clima Organizacional']);
+  assert.deepEqual(await banner.locator('[data-path]').allTextContents(),['Home › Governança › Grupos de Gestão › Gestão de Documentos › Treinamento seguro','Home › Governança › PESQUISAS - SAHMT › PESQUISAS › Pesquisa de Clima Organizacional']);
   assert.doesNotMatch(await banner.innerText(),/https:\/\/|link abaixo/);
   const box=await banner.boundingBox();
   assert.ok(Math.abs(box.width-288)<=1&&box.y>=0&&box.y+box.height<=568,JSON.stringify(box));

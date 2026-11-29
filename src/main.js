@@ -1612,6 +1612,10 @@ async function loadModule(route) {
     };
     cleanupCurrentModule=mountManagementHub(content,{initialPanel,requiredRegistrationPanel,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:session.profile.displayName||session.user.displayName||'Usuário',climateEnabled:climateSurveyEnabled,
       activityAvailability,
+      readActivityProgress:async(activity,{isCurrent,signal})=>{
+        const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
+        return readGovernanceActivityProgress(activity,{user:session.user,affiliation,isCurrent:()=>currentHub()&&isCurrent(),signal});
+      },
       setActivityAvailability:async(folder,enabled,isCurrent)=>{
         const {fiControlRequest}=await import('./fi-control-client.js');
         if(!canManageActivity()||!isCurrent()||activityAvailability(folder)!==!enabled)throw Error('FOLDER_POLICY_CONFLICT');

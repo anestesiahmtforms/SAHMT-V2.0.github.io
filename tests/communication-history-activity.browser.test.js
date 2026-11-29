@@ -24,7 +24,7 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
   await t.test('grouped module catalog exposes a direct activity link and uses published training only',async()=>{
    await setup();
    const trainingOption=page.locator('optgroup[label="Gestão de Documentos"] option[value="TRAINING:training-synthetic"]');
-   const surveyOption=page.locator('optgroup[label="Enquetes e Consultas"] option[value="SURVEY:survey-synthetic"]');
+   const surveyOption=page.locator('optgroup[label="PESQUISAS - SAHMT"] option[value="SURVEY:survey-synthetic"]');
    assert.equal(await trainingOption.textContent(),'Treinamento publicado');
    assert.equal(await surveyOption.textContent(),'Enquete publicada');
    await page.getByLabel('Definir atividade').selectOption('TRAINING:training-other');

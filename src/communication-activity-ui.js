@@ -128,7 +128,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
       const trainings=results[0].status==='fulfilled'?results[0].value.items||[]:[],surveys=results[1].status==='fulfilled'?results[1].value.items||[]:[];
       catalog=[...trainings,...surveys];
       const options=(items)=>items.map(item=>`<option value="${esc(activityKey(item))}">${esc(item.title)}</option>`).join('');
-      f.activity.innerHTML='<option value="">Selecione uma atividade</option>'+`<optgroup label="Gestão de Documentos">${options(catalog.filter(item=>item.kind==='TRAINING'))}</optgroup>`+`<optgroup label="Enquetes e Consultas">${options(catalog.filter(item=>item.kind==='SURVEY'))}</optgroup>`;
+      f.activity.innerHTML='<option value="">Selecione uma atividade</option>'+`<optgroup label="Gestão de Documentos">${options(catalog.filter(item=>item.kind==='TRAINING'))}</optgroup>`+`<optgroup label="PESQUISAS - SAHMT">${options(catalog.filter(item=>item.kind==='SURVEY'))}</optgroup>`;
       const linked=state.sourceActivity;
       const linkedAvailable=catalog.some(item=>activityKey(item)===activityKey(linked));
       if(linked&&!linkedAvailable)f.activity.add(new Option(linked.title,activityKey(linked)));
