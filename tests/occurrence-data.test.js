@@ -85,12 +85,12 @@ test('distinguishes permanent transaction denial from transient Firestore failur
   }
 });
 
-test('grava relatório anonimizado, auditoria restrita e claim pendente em um commit idempotente', async()=>{
+test('grava registro anônimo e auditoria restrita sem conceder pontos, inclusive em nova tentativa', async()=>{
   const {repository,store}=harness({claims:allClaims});
   const first=await repository.save({...input,anonymous:true,displayName:''});
   const retry=await repository.save({...input,anonymous:true,displayName:''});
   assert.equal(first.status,'saved'); assert.equal(retry.status,'already-saved');
-  assert.equal(store.size,7);
+  assert.equal(store.size,6);
   assert.equal(first.protocol,'GRA 001');
   assert.equal(retry.protocol,first.protocol);
   const report=store.get(`occurrenceReports/${input.recordId}`);
@@ -99,8 +99,9 @@ test('grava relatório anonimizado, auditoria restrita e claim pendente em um co
   assert.equal(Object.hasOwn(report,'uid'),false); assert.equal(Object.hasOwn(report,'createdByUid'),false);
   assert.equal(store.get(`occurrenceAudit/${input.recordId}`).uid,input.uid);
   const score=store.get(`occurrenceScoreClaims/${input.recordId}`);
-  assert.equal(report.pointsClaimed,3);
-  assert.equal(score.points,3); assert.equal(score.status,'PENDING_VALIDATION');
+  assert.equal(report.pointsClaimed,0);
+  assert.equal(report.pointsStatus,'NOT_APPLICABLE');
+  assert.equal(score,undefined);
   assert.deepEqual(store.get(`occurrenceAnalysisCards/${input.recordId}`),{
     id:input.recordId,origin:'app',sequence:1,formId:'F01',
     preparedDescription:'',analysisStarted:false,responsesClosedAt:false,analysisClosed:false

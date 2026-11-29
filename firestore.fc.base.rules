@@ -56,7 +56,8 @@ service cloud.firestore {
           (!data.keys().hasAny(['sequence']) && !data.details.keys().hasAny(['eventClassification']))) &&
         data.anonymous is bool && data.authorLabel is string && data.authorLabel.size() > 0 && data.authorLabel.size() <= 120 &&
         (data.anonymous == true ? data.authorLabel == 'Anônimo' : data.authorLabel != 'Anônimo') &&
-        data.pointsClaimed in [2, 3] && data.pointsStatus == 'PENDING_VALIDATION' && data.createdAt == request.time &&
+        (data.anonymous ? data.pointsClaimed == 0 && data.pointsStatus == 'NOT_APPLICABLE' :
+          data.pointsClaimed == 3 && data.pointsStatus == 'PENDING_VALIDATION') && data.createdAt == request.time &&
         (data.formId == 'F10' ? data.occurredOn == null && data.occurrence == null && data.description == null :
           data.occurredOn is string && data.occurredOn.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
           data.occurrence is string && data.occurrence.size() > 0 && data.occurrence.size() <= 180 &&
@@ -76,16 +77,19 @@ service cloud.firestore {
         data.sourceId == reportId && data.uid == request.auth.uid &&
         data.get('originProjectId', 'indicadores---sahmt') == 'indicadores---sahmt' &&
         data.formId in ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10'] &&
-        data.points in [2, 3] && data.status == 'PENDING_VALIDATION' && data.createdAt == request.time;
+        data.points == 3 && data.status == 'PENDING_VALIDATION' && data.createdAt == request.time;
     }
     function pairedAfter(reportId) {
       let report = getAfter(reportPath(reportId)).data;
       let audit = getAfter(auditPath(reportId)).data;
-      let claim = getAfter(scorePath(reportId)).data;
       return report.id == reportId && report.createdAt == request.time &&
         audit.reportId == reportId && audit.uid == request.auth.uid && audit.formId == report.formId &&
         audit.anonymous == report.anonymous && audit.createdAt == request.time &&
-        claim.id == reportId && claim.sourceId == reportId && claim.uid == request.auth.uid &&
+        (report.anonymous ? !existsAfter(scorePath(reportId)) : pairedScoreAfter(reportId, report));
+    }
+    function pairedScoreAfter(reportId, report) {
+      let claim = getAfter(scorePath(reportId)).data;
+      return claim.id == reportId && claim.sourceId == reportId && claim.uid == request.auth.uid &&
         claim.formId == report.formId && claim.points == report.pointsClaimed && claim.status == 'PENDING_VALIDATION' &&
         claim.createdAt == request.time;
     }

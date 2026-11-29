@@ -81,8 +81,15 @@ output=output.slice(0,begin)+folderRules+occurrenceRules+output.slice(end);
 output=output.replace(/    function canRead(?:Report\(id\)|\(\)) \{[^}]+\}\n/g,'');
 output=output.replace("'anonymous','authorLabel','pointsClaimed','pointsStatus','createdAt']) &&",
   "'anonymous','authorLabel','pointsClaimed','pointsStatus','createdAt','sequence']) &&");
-output=output.replace('data.pointsClaimed == 2','data.pointsClaimed in [2, 3]')
-  .replace('data.points == 2 && data.status','data.points in [2, 3] && data.status')
+output=output.replace("data.pointsClaimed == 2 && data.pointsStatus == 'PENDING_VALIDATION'",
+    "(data.anonymous ? data.pointsClaimed == 0 && data.pointsStatus == 'NOT_APPLICABLE' :\n          data.pointsClaimed == 3 && data.pointsStatus == 'PENDING_VALIDATION')")
+  .replace('data.points == 2 && data.status','data.points == 3 && data.status')
+  .replace('      let claim = getAfter(scorePath(reportId)).data;\n','')
+  .replace('        claim.id == reportId && claim.sourceId == reportId',`        (report.anonymous ? !existsAfter(scorePath(reportId)) : pairedScoreAfter(reportId, report));
+    }
+    function pairedScoreAfter(reportId, report) {
+      let claim = getAfter(scorePath(reportId)).data;
+      return claim.id == reportId && claim.sourceId == reportId`)
   .replace('claim.points == 2 && claim.status','claim.points == report.pointsClaimed && claim.status')
   .replace('data.details.keys().size() <= 20 &&',
     `data.details.keys().size() <= (data.details.keys().hasAny(['eventClassification']) ? 21 : 20) &&

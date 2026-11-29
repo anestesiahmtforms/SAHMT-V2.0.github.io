@@ -35,9 +35,9 @@ beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisab
 test('FC Google user reads only own profile and an authorized writer commits paired occurrence records',async()=>{
  const db=google(uid);await assertSucceeds(getDoc(doc(db,'users',uid)));await assertFails(getDoc(doc(db,'users','reader-synthetic')));
  await assertSucceeds(getDoc(doc(db,'occurrenceCatalogs/current')));
- const report={schemaVersion:1,id,formId:'F01',formTitle:'Registro sintético',occurredOn:'2026-10-23',occurrence:'Sintética',description:'Descrição sintética',classification:{},details:{},anonymous:true,authorLabel:'Anônimo',pointsClaimed:2,pointsStatus:'PENDING_VALIDATION',createdAt:serverTimestamp()};
- const audit={schemaVersion:1,reportId:id,uid,formId:'F01',anonymous:true,createdAt:serverTimestamp()};
- const claim={schemaVersion:1,id,source:'REGISTRO_OCORRENCIA',sourceId:id,uid,formId:'F01',points:2,status:'PENDING_VALIDATION',createdAt:serverTimestamp()};
+ const report={schemaVersion:1,id,formId:'F01',formTitle:'Registro sintético',occurredOn:'2026-10-23',occurrence:'Sintética',description:'Descrição sintética',classification:{},details:{},anonymous:false,authorLabel:'Autor',pointsClaimed:3,pointsStatus:'PENDING_VALIDATION',createdAt:serverTimestamp()};
+ const audit={schemaVersion:1,reportId:id,uid,formId:'F01',anonymous:false,createdAt:serverTimestamp()};
+ const claim={schemaVersion:1,id,source:'REGISTRO_OCORRENCIA',sourceId:id,uid,formId:'F01',points:3,status:'PENDING_VALIDATION',createdAt:serverTimestamp()};
  await assertSucceeds(runTransaction(db,async tx=>{
   const refs=['occurrenceReports','occurrenceAudit','occurrenceScoreClaims'].map(name=>doc(db,name,id));
   const existing=await Promise.all(refs.slice(1).map(ref=>tx.get(ref)));assert.ok(existing.every(s=>!s.exists()));
@@ -46,6 +46,23 @@ test('FC Google user reads only own profile and an authorized writer commits pai
  const reader=google('reader-synthetic'),adminDb=google(fixtureAdmin);
  await assertFails(getDocs(query(collection(reader,'occurrenceReports'),limit(50))));
  const rows=await assertSucceeds(getDocs(query(collection(adminDb,'occurrenceReports'),limit(50))));assert.equal(rows.size,1);
+});
+test('an anonymous occurrence is recorded without creating a score claim',async()=>{
+ const db=google(uid);
+ const report={schemaVersion:1,id,formId:'F10',formTitle:'Sintético',occurredOn:null,occurrence:null,description:null,classification:{},details:{},
+   anonymous:true,authorLabel:'Anônimo',pointsClaimed:0,pointsStatus:'NOT_APPLICABLE',createdAt:serverTimestamp()};
+ const audit={schemaVersion:1,reportId:id,uid,formId:'F10',anonymous:true,createdAt:serverTimestamp()};
+ const claim={schemaVersion:1,id,source:'REGISTRO_OCORRENCIA',sourceId:id,uid,formId:'F10',points:3,status:'PENDING_VALIDATION',createdAt:serverTimestamp()};
+ const save=(includeClaim)=>{
+   const batch=writeBatch(db);
+   batch.set(doc(db,'occurrenceReports',id),report);
+   batch.set(doc(db,'occurrenceAudit',id),audit);
+   if(includeClaim)batch.set(doc(db,'occurrenceScoreClaims',id),claim);
+   return batch.commit();
+ };
+ await assertFails(save(true));
+ await assertSucceeds(save(false));
+ assert.equal((await assertSucceeds(getDoc(doc(db,'occurrenceScoreClaims',id)))).exists(),false);
 });
 test('FC denies occurrence reads and writes without the matching local permission',async()=>{
  const db=google('unauthorized-synthetic');await assertFails(getDoc(doc(db,'occurrenceCatalogs/current')));
@@ -525,9 +542,9 @@ test('occurrence score claims reject a foreign project even in a paired write',a
  const database=google(uid),batch=writeBatch(database);
  batch.set(doc(database,'occurrenceReports',id),{schemaVersion:1,id,formId:'F10',formTitle:'Sintético',occurredOn:null,
   occurrence:null,description:null,classification:{},details:{},anonymous:false,authorLabel:'Sintético',
-  pointsClaimed:2,pointsStatus:'PENDING_VALIDATION',createdAt:serverTimestamp()});
+  pointsClaimed:3,pointsStatus:'PENDING_VALIDATION',createdAt:serverTimestamp()});
  batch.set(doc(database,'occurrenceAudit',id),{schemaVersion:1,reportId:id,uid,formId:'F10',anonymous:false,createdAt:serverTimestamp()});
  batch.set(doc(database,'occurrenceScoreClaims',id),{schemaVersion:1,id,source:'REGISTRO_OCORRENCIA',sourceId:id,
-  originProjectId:'other-project',uid,formId:'F10',points:2,status:'PENDING_VALIDATION',createdAt:serverTimestamp()});
+  originProjectId:'other-project',uid,formId:'F10',points:3,status:'PENDING_VALIDATION',createdAt:serverTimestamp()});
  await assertFails(batch.commit());
 });

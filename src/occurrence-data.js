@@ -165,12 +165,13 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
       details.actionFollowup = Object.fromEntries(occurrenceActionFollowupFields(form)
         .map(item => [item.id, item.fixedValue ?? values[item.id].trim()]));
     }
+    const pointsStatus=anonymous?'NOT_APPLICABLE':'PENDING_VALIDATION';
     const report = Object.freeze({schemaVersion:1,id:recordId,formId,formTitle:form.title,
       occurredOn:form.noGeneralInformation ? null : values.eventDate.trim(),
       occurrence:form.noGeneralInformation ? null : values.occurrence.trim(),
       description:form.noGeneralInformation ? null : values.description.trim(),
       classification,details,anonymous,authorLabel:anonymous ? 'Anônimo' : displayName.trim(),
-      pointsClaimed:OCCURRENCE_REGISTRATION_POINTS,pointsStatus:'PENDING_VALIDATION',createdAt:api.serverTimestamp()});
+      pointsClaimed:anonymous?0:OCCURRENCE_REGISTRATION_POINTS,pointsStatus,createdAt:api.serverTimestamp()});
     const audit = Object.freeze({schemaVersion:1,reportId:recordId,uid,formId,anonymous,createdAt:api.serverTimestamp()});
     const scoreClaim = Object.freeze({schemaVersion:1,id:recordId,source:'REGISTRO_OCORRENCIA',sourceId:recordId,originProjectId:SOURCE_PROJECT,
       uid,formId,points:OCCURRENCE_REGISTRATION_POINTS,status:'PENDING_VALIDATION',createdAt:api.serverTimestamp()});
@@ -191,9 +192,9 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
         ]);
         if (priorAudit.exists() || priorScore.exists()) {
           const priorCard=await transaction.get(cardRef(recordId));
-          if (priorCard.exists() && priorAudit.exists() && priorScore.exists()
-            && priorAudit.data()?.uid === uid && priorCard.data()?.formId === formId
-            && priorScore.data()?.uid === uid && priorScore.data()?.sourceId === recordId) {
+          const ownClaim=priorScore.data()?.uid===uid&&priorScore.data()?.sourceId===recordId;
+          if (priorCard.exists() && priorAudit.data()?.uid===uid && priorAudit.data()?.anonymous===anonymous &&
+            priorCard.data()?.formId===formId && (anonymous?!priorScore.exists()||ownClaim:ownClaim)) {
             return {status:'already-saved',sequence:priorCard.data().sequence};
           }
           throw new Error('OCCURRENCE_RECONCILIATION_REQUIRED');
@@ -215,14 +216,12 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
           });
         }
         transaction.set(auditRef, audit);
-        transaction.set(scoreRef, scoreClaim);
+        if(!anonymous)transaction.set(scoreRef,scoreClaim);
         return {status:'saved',sequence};
       });
       if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
-      // A confirmed FC record is not undone by FB unavailability. Its existing
-      // pending claim supports recovery; no point amount is sent by the browser.
-      sendScore(recordId,uid);
-      return Object.freeze({status:result.status,id:recordId,protocol:occurrenceAppProtocol(result.sequence),pointsStatus:'PENDING_VALIDATION'});
+      if(!anonymous)sendScore(recordId,uid);
+      return Object.freeze({status:result.status,id:recordId,protocol:occurrenceAppProtocol(result.sequence),pointsStatus});
     } catch (error) {
       if (['OCCURRENCE_SESSION_CHANGED','OCCURRENCE_RECONCILIATION_REQUIRED'].includes(error?.message)) throw error;
       if (error?.code === 'permission-denied') throw new Error('OCCURRENCE_PERMISSION_DENIED');
