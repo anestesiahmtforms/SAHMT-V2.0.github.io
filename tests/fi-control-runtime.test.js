@@ -50,7 +50,7 @@ test('cutover gates legacy administration without gating profile self edits, rec
  assert.match(fa,/allow create, update: if activeUser\(\) && request.auth.uid == uid && validAppInstallation_/);
  assert.match(fa,/allow update: if fiLegacyAdminWritable_\(\) && validAccessRequestApproval/);
  assert.match(fj,/allow create, update: if fiLegacyAdminWritable_\(\) && moduleSession\(\).*validEventMember/);
- assert.match(fj,/allow create: if moduleSession\(\) && \(validProjectionRequest\(\)\)/);
+ assert.match(fj,/allow create: if moduleSession\(\) && \(validProjectionRequest\(\) \|\| \(absenceScoreReviewer_\(\) && validAbsenceQueueItem\(\)\)\)/);
  assert.throws(()=>addFiCutoverRules(fa,'FA'),/FI_RULES_ALREADY_PATCHED/);
 });
 test('FI health exposes readiness without credentials or personal details and schedule is disabled by default',async()=>{
