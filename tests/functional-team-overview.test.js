@@ -6,6 +6,29 @@ import {createFunctionalAuthWorker} from '../worker-functional-auth/worker.js';
 
 const source=readFileSync(new URL('../apps-script-functional/Gateway.gs',import.meta.url),'utf8');
 
+test('FK details reproduce the consolidated ledger and keep occurrence contents out of the profile',()=>{
+ const env={};vm.runInNewContext(source,env);
+ const uid='member',date='2026-11-24T16:45:00.000Z',submittedAt=Date.parse(date);
+ const row=(id,fields)=>({id,value:{uid,...fields}});
+ const occurrence=row('award-one',{category:'PERFORMANCE',sourceType:'FC_OCCURRENCE_VERIFIED',sourceId:'original',
+  points:3,evidence:{reportId:'case-one',formId:'F08',clinicalDescription:'protected-content'}});
+ const anonymous=row('award-two',{...occurrence.value,points:0});
+ const module=(source,total,rows)=>({source,totals:new Map([[uid,total]]),rows,revision:4});
+ const details=env.fkPerformanceDetails_([uid],[
+   module('FC',3,[occurrence,anonymous]),
+   module('FB',1,[row('html_train_member_ACKNOWLEDGEMENT',{activityId:'train',creditScopeId:'html_train',category:'PERFORMANCE',revision:4,modality:'ACKNOWLEDGEMENT',points:1})]),
+   module('FJ',-0.5,[row('shift',{date:'2026-11-10',type:'atraso',points:-0.5})]),
+   module('FG',1,null)
+ ],{claim:new Map([['original',{uid,createdAt:date}]]),occurrence:new Map([['case-one',{origin:'app',sequence:7}]]),training:new Map([['train','Treinamento oficial']])});
+ const actual=JSON.parse(JSON.stringify(details.get(uid)));
+ assert.deepEqual(actual[0],{source:'FC',total:3,complete:true,entries:[{label:'Registro de ocorrência',points:3,when:submittedAt,reference:'GRA 007'}]});
+ assert.deepEqual(actual[1].entries[0].credit,{kind:'TRAINING',activityId:'train'});
+ assert.equal(actual[1].entries[0].reference,'Treinamento oficial');
+ assert.equal(actual[2].entries[0].points,-0.5);
+ assert.equal(actual[3].complete,false);
+ assert.doesNotMatch(JSON.stringify(actual),/protected-content|case-one|award-two/);
+});
+
 test('FK consolidates only when the weekly trigger fires',async()=>{
  const config=readFileSync(new URL('../worker-functional-auth/wrangler.toml',import.meta.url),'utf8');
  const weekly=config.match(/^crons = \["([^"]+)"\]$/m)?.[1];

@@ -260,6 +260,15 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
 .functional-obligation-scores ul { display: grid; gap: .65rem; padding-inline-start: 1.1rem; }
 .functional-obligation-scores small { display: block; }
 .functional-obligation-scores :is(p, ul):empty { display: none; }
+.functional-performance-entries { margin: 1rem 0; }
+.functional-performance-entries h3 { margin: 0 0 .7rem; }
+.functional-performance-entries h4 { margin: 0; }
+.functional-performance-entries > section { margin-bottom: .75rem; padding: .8rem; border: 1px solid #8996a655; border-radius: .75rem; }
+.functional-performance-entries ul { list-style: none; padding: 0; margin: .4rem 0 0; }
+.functional-performance-entries li { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; padding: .5rem 0; }
+.functional-performance-entries li + li { border-top: 1px solid #8996a644; }
+.functional-performance-entries small { display: block; }
+.functional-entry-points { white-space: nowrap; }
 .functional-scoring-form :is(input, select) { width: 100%; min-width: 0; }
 .functional-scoring-form fieldset[hidden] { display: none; }
 .score-sections > section { margin: 0 0 1.5rem; padding: .9rem; border: 1px solid #8996a655; border-radius: .75rem; }

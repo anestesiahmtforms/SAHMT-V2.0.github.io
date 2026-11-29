@@ -14,33 +14,35 @@ const pointsFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
 export const pointLabel=points=>pointsFormat.format(points)+(Math.abs(points)===1?' ponto':' pontos');
 export const activityScoreLabel=status=>({LATE:'Entregue após o prazo',OVERDUE:'Pendente após o prazo',COMPLETED:'Concluída'})[status];
 
-function creditKey({kind,activityId,edition}){
+export function activityCreditKey({kind,activityId,edition}){
   // FB issues a single native acknowledgement per training, across versions.
   return JSON.stringify([kind,activityId,kind==='TRAINING'?null:edition]);
 }
 
 export function summarizeActivityScore(base,items,rules){
-  const credits=new Map((base?.obligationCredits||[]).map(credit=>[creditKey(credit),credit]));
+  const credits=new Map((base?.obligationCredits||[]).map(credit=>[activityCreditKey(credit),credit]));
   const activities=new Map();
   for(const row of items){
     const activity=toRankedActivity(row),key=activityEditionKey(activity);
-    const credit=credits.get(creditKey(row));
+    const credit=credits.get(activityCreditKey(row));
     const onTime=credit?.kind==='SURVEY'&&Number.isSafeInteger(credit.earnedAt)&&credit.earnedAt<row.deadlineAt;
     const status=row.status==='OVERDUE'&&onTime?'COMPLETED':row.status;
     keepActivityScore(activities,key,{...row,status,points:activityScorePoints(activity,status,rules),
       ...(row.completedAt===null&&onTime?{completedAt:credit.earnedAt}:{})});
   }
+  const replacedCredits=new Set();
   let otherPoints=base?.total??0,activityPoints=0;
   for(const row of activities.values()){
-    const key=creditKey(row),credit=credits.get(key);
+    const key=activityCreditKey(row),credit=credits.get(key);
     if(credit&&(credit.kind==='SURVEY'||row.status!=='OVERDUE')){
       otherPoints-=credit.points;
       credits.delete(key);
+      replacedCredits.add(key);
     }
     activityPoints+=row.points;
   }
   const total=Number((otherPoints+activityPoints).toFixed(2));
-  return {total,otherPoints,activities};
+  return {total,otherPoints,activities,replacedCredits};
 }
 
 export function buildActivityRanking(people,performance,rules){

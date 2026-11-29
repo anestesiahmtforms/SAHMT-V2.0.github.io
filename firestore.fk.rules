@@ -42,9 +42,18 @@ service cloud.firestore {
     }
 
     match /functionalPerformance/{uid} {
-      allow get: if signedGoogle() && request.auth.uid == uid && resource.data.uid == uid;
+      allow get: if signedGoogle() && resource.data.uid == uid && (request.auth.uid == uid || scoreAdmin());
       allow list: if scoreAdmin();
       allow create, update, delete: if false;
+    }
+
+    match /functionalPerformanceDetails/{uid} {
+      allow get: if signedGoogle() && resource.data.uid == uid && (request.auth.uid == uid || scoreAdmin());
+      allow list, create, update, delete: if false;
+      match /pages/{page} {
+        allow get: if signedGoogle() && resource.data.uid == uid && (request.auth.uid == uid || scoreAdmin());
+        allow list, create, update, delete: if false;
+      }
     }
 
     match /functionalRecognition/{uid} {
