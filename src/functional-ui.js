@@ -261,7 +261,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(detailDialog.querySelector('[data-personal-ledger]'))return;
     const value=visibleSources[openSource]??{state:'PREPARING'};
     const body=detailDialog.querySelector('[data-fk-detail-body]');
-    const obligations=body.querySelector('[data-obligation-scores]');
+    const obligations=!selection&&effectiveMember?body.querySelector('[data-obligation-scores]'):null;
     body.innerHTML=value.state==='READY'
       ?performanceDetail(value.data):'<p>Aguardando a consolidação dos pontos de FB, FC, FE, FG e FJ.</p>';
     if(!selection&&effectiveMember){
@@ -272,6 +272,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   async function openObligationScores(){
+    if(!effectiveMember||selection)return;
     const host=detailDialog.querySelector('[data-obligation-scores]'),ticket=resultRequest;
     if(!host)return;
     const current=()=>ownSession()&&detailDialog.open&&openSource==='performance'&&ticket===resultRequest&&!selection&&host.isConnected&&operationalContentAllowed(sourceFolders.performance);
@@ -455,7 +456,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     if(event.target.closest('[data-open-ledger]') && ownSession() && !selection && openSource==='performance'){
       const body=detailDialog.querySelector('[data-fk-detail-body]');
-      const obligations=body.querySelector('[data-obligation-scores]');
+      const obligations=effectiveMember?body.querySelector('[data-obligation-scores]'):null;
       body.innerHTML='<div data-personal-ledger>Carregando extrato…</div>';
       const host=body.firstElementChild;
       if(obligations)body.append(obligations);
