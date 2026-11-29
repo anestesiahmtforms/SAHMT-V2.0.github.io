@@ -225,6 +225,14 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
   min-height: 48px;
   padding: 6px 10px;
 }
+.management-hub-dialog[data-panel="enquetes"] .management-hub-grid{grid-auto-rows:minmax(48px,1fr)}
+.management-hub-dialog[data-panel="enquetes"] .management-hub-button{height:100%}
+@media(max-width:520px){
+ .management-hub-dialog[data-panel="enquetes"] .management-hub-button{font-size:.82rem}
+ .management-hub-dialog[data-panel="enquetes"] .management-hub-medallion{flex-basis:30px;width:30px;height:30px}
+ .management-hub-dialog[data-panel="enquetes"] .management-hub-medallion .management-hub-icon{width:22px;height:22px}
+ .management-hub-dialog[data-panel="enquetes"] .management-hub-arrow{display:none}
+}
 
 .management-hub-dialog[data-panel="anestheticPorte"][open] {
   width: min(96vw, 820px);
