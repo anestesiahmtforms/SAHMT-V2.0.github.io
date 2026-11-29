@@ -205,6 +205,16 @@ test('client satisfaction is discoverable to the team and returns one banner at 
  assert.equal(h.dialog.dataset.panel,'records');
  clickItem(h,3);
  assert.equal(h.dialog.dataset.panel,'otherIndicators');
+ assert.equal(panels.otherIndicators.items.length,6);
+ for(const [index,item] of panels.otherIndicators.items.entries()){
+  if(index===0)continue;
+  clickItem(h,index);
+  assert.equal(h.dialog.dataset.panel,item.panel);
+  assert.equal(h.dialog.dataset.indicatorPanel,'detail');
+  assert.equal(h.heading.textContent,item.label);
+  h.handlers['back-click']();
+  assert.equal(h.dialog.dataset.panel,'otherIndicators');
+ }
  clickItem(h,0);
  assert.equal(h.dialog.dataset.panel,'clientSatisfaction');
  clickItem(h,0);

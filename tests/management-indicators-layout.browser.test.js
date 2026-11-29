@@ -60,6 +60,17 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
    for(let step=0;step<3;step++)await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
    await page.getByRole('button',{name:'OUTROS INDICADORES - SAHMT',exact:true}).click();
    await check('otherIndicators');
+   for(const [name,panel] of [
+    ['Mapa De Risco do SAHMT','mapa-de-risco'],
+    ['Relatórios Trimestrais de Segurança','relatorios-trimestrais-de-seguranca'],
+    ['Pesquisa da Cultura da Qualidade e Segurança','pesquisa-cultura-qualidade-seguranca'],
+    ['Pesquisa da Política de Comunicação','pesquisa-politica-comunicacao'],
+    ['Plano de Segurança do Paciente','plano-de-seguranca-do-paciente']
+   ]){
+    await page.getByRole('button',{name,exact:true}).click();
+    await check(panel);
+    await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
+   }
    await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',exact:true}).click();
    await check('clientSatisfaction');
    await page.getByRole('button',{name:'PRIMEIRO SEMESTRE - 2026',exact:true}).click();

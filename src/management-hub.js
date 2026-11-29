@@ -94,7 +94,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
   activityRequest?.abort();
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
-  if(panel==='ropIndicators'||panel.startsWith('rop-area-')||spec.ropId||
+  if(panel==='ropIndicators'||panel.startsWith('rop-area-')||spec.ropId||spec.parent==='otherIndicators'||
      ['otherIndicators','clientSatisfaction','clientSatisfaction2026'].includes(panel)){
    dialog.dataset.indicatorPanel=spec.items?'menu':'detail';
   }else delete dialog.dataset.indicatorPanel;

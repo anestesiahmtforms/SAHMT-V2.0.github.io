@@ -15,6 +15,13 @@ const paths={
  calendar:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 18h2'
 };
 export const governanceIcon=kind=>'<svg class="management-hub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[kind]+'"></path></svg>';
+const otherIndicators=[
+ ['mapa-de-risco','Mapa De Risco do SAHMT','indicators'],
+ ['relatorios-trimestrais-de-seguranca','Relatórios Trimestrais de Segurança','records'],
+ ['pesquisa-cultura-qualidade-seguranca','Pesquisa da Cultura da Qualidade e Segurança','surveys'],
+ ['pesquisa-politica-comunicacao','Pesquisa da Política de Comunicação','surveys'],
+ ['plano-de-seguranca-do-paciente','Plano de Segurança do Paciente','records']
+];
 const strategicIndicators=[
  ['controle-de-narcoticos','% Adesão à ROP de Controle de Narcóticos'],
  ['abreviaturas-perigosas','% Adesão a ROP Abreviaturas Perigosas'],
@@ -60,8 +67,12 @@ export const governancePanels={
   ...area.items.map(([id,title])=>['rop-'+id,{title,icon:'indicators',parent:'rop-area-'+area.id,access:'records',ropId:id,area:area.title}])
  ])),
  otherIndicators:{title:'OUTROS INDICADORES - SAHMT',icon:'indicators',parent:'records',access:'clientSatisfaction',items:[
-  {label:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',panel:'clientSatisfaction',access:'clientSatisfaction'}
+  {label:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',panel:'clientSatisfaction',access:'clientSatisfaction'},
+  ...otherIndicators.map(([panel,label,icon])=>({label,icon,panel,access:'clientSatisfaction'}))
  ]},
+ ...Object.fromEntries(otherIndicators.map(([panel,title,icon])=>[panel,{
+  title,icon,parent:'otherIndicators',access:'clientSatisfaction',message:'Conteúdo a cadastrar.'
+ }])),
  clientSatisfaction:{title:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',parent:'otherIndicators',access:'clientSatisfaction',items:[
   {label:'PRIMEIRO SEMESTRE - 2026',icon:'calendar',panel:'clientSatisfaction2026',access:'clientSatisfaction'}
  ]},
@@ -116,3 +127,4 @@ for(const area of ropIndicatorAreas){
  for(const [id] of area.items)governancePanelFolders['rop-'+id]='registros';
 }
 for(const panel of ['ropIndicators','otherIndicators','clientSatisfaction','clientSatisfaction2026'])governancePanelFolders[panel]='registros';
+for(const [panel] of otherIndicators)governancePanelFolders[panel]='registros';
