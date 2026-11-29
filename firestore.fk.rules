@@ -41,6 +41,46 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    match /functionalContributionScores/{scoreId} {
+      function validScore() {
+        let d = request.resource.data;
+        let total = getAfter(/databases/$(database)/documents/functionalContributionTotals/$(d.uid)).data;
+        return scoreId.matches('^[a-f0-9]{64}$') &&
+          d.keys().hasOnly(['id','uid','source','title','cents','version','updatedBy','updatedAt']) &&
+          d.id == scoreId && d.uid is string && d.uid.matches('^[^/]{1,128}$') &&
+          d.source in ['occurrences','indicators','documents','evaluations'] &&
+          d.title is string && d.title.size() > 0 && d.title.size() <= 240 &&
+          d.cents is int && d.cents >= 0 && d.cents <= 100000 &&
+          d.updatedBy == request.auth.uid && d.updatedAt == request.time &&
+          total.lastScore == scoreId && total.updatedAt == request.time;
+      }
+      allow read: if scoreAdmin() || (signedGoogle() && resource.data.uid == request.auth.uid);
+      allow create: if scoreAdmin() && validScore() && request.resource.data.version == 1;
+      allow update: if scoreAdmin() && validScore() &&
+        request.resource.data.uid == resource.data.uid && request.resource.data.source == resource.data.source &&
+        request.resource.data.version == resource.data.version + 1;
+      allow delete: if false;
+    }
+
+    match /functionalContributionTotals/{uid} {
+      function validTotal(previousTotal) {
+        let d = request.resource.data;
+        let path = /databases/$(database)/documents/functionalContributionScores/$(d.lastScore);
+        let score = getAfter(path).data;
+        let oldCents = exists(path) ? get(path).data.cents : 0;
+        return d.keys().hasOnly(['uid','cents','lastScore','updatedAt']) &&
+          d.uid == uid && d.lastScore.matches('^[a-f0-9]{64}$') && d.cents is int && d.cents >= 0 &&
+          d.updatedAt == request.time && score.updatedAt == request.time &&
+          score.uid == uid && score.id == d.lastScore &&
+          d.cents == previousTotal + score.cents - oldCents;
+      }
+      allow get: if scoreAdmin() || (signedGoogle() && request.auth.uid == uid);
+      allow list: if scoreAdmin();
+      allow create: if scoreAdmin() && validTotal(0);
+      allow update: if scoreAdmin() && validTotal(resource.data.cents);
+      allow delete: if false;
+    }
+
     match /functionalPerformance/{uid} {
       allow get: if signedGoogle() && resource.data.uid == uid && (request.auth.uid == uid || scoreAdmin());
       allow list: if scoreAdmin();

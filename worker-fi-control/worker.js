@@ -12,6 +12,7 @@ import {createFiSourceProvider,SOURCE_COLLECTIONS} from './sources.js';
 import {createFiReadBudget,createFiRequestQuota} from './read-budget.js';
 import {parseScheduleQuestion} from './personal-schedule.js';
 import {refreshFiCatalogue} from './catalog-index.js';
+import {contributionCollections,createFiContributionReader} from './contributions.js';
 const origin='https://anestesiahmtforms.github.io';
 const isAdmin=actor=>actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true;
 const publicControlActions=new Set(['search','service.status']);
@@ -34,10 +35,12 @@ function runtime(env,fetchImpl=fetch){
  const store=createFiStore({projectId:FI_PROJECTS.FI,getAccessToken,fetchImpl});
  const sources=readBudget=>Object.fromEntries(Object.entries(SOURCE_COLLECTIONS).map(([alias,allowedCollections])=>[alias,createFiStore({projectId:FI_PROJECTS[alias],allowedCollections,getAccessToken,fetchImpl,readOnly:true,readBudget})]));
  const projections={FA:createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['users','accessRequests','appConfig']}),FJ:createFiStore({projectId:FI_PROJECTS.FJ,getAccessToken,fetchImpl,allowedCollections:['contacts','eventMembers']})};
+ const contributionSources=Object.fromEntries(Object.entries(contributionCollections).map(([alias,allowedCollections])=>[alias,
+  createFiStore({projectId:FI_PROJECTS[alias],allowedCollections,getAccessToken,fetchImpl,readOnly:true})]));
  const trainingPolicy=createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,allowedCollections:['htmlTrainingSettings'],readOnly:true});
  const policyStore=createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy'],readOnly:true});
  const folders=(administrator=false)=>createFiFolderReader({administrator,readPolicy:()=>policyStore.get('runtimePolicy','folders'),readTrainingPolicy:()=>trainingPolicy.get('htmlTrainingSettings','folders')});
- return {store,sources,projections,folders};
+ return {store,sources,projections,folders,contributionSources};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -80,6 +83,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     return result;
    }
    if(action==='service.status')return {station:'FI',purpose:'ADMINISTRATIVE_CONTROL_AND_AI',aiEnabled:modelProvider.enabled,monthlyEnabled:false,pilot:!!pilot,...(isAdmin(actor)?{folderManagement:!pilot&&env.FI_FOLDER_MANAGEMENT_ENABLED==='true'}:{} )};
+   if(action==='contributions.list')return createFiContributionReader({stores:rt.contributionSources,people:rt.projections.FA})(actor,input);
    if(!adminReadActions.has(action)&&settings.adminWritesEnabled!==true)throw fiError('FI_ADMIN_CUTOVER_PENDING');
    if(action.startsWith('people.'))await guard.assertOpen('operacao/pessoas');
    const result=await admin.execute({actor,action,input});

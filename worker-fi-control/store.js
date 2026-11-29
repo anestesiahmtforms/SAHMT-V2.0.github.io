@@ -15,7 +15,7 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
   if(value&&typeof value==='object')return {mapValue:{fields:Object.fromEntries(Object.entries(value).map(([k,v])=>[k,encodeWrite(v,previous.mapValue?.fields?.[k]||{},k)]))}};
   return encodeFields({v:value}).v;
  }
- const validCollection=c=>typeof c==='string'&&(allowedCollections.includes(c)||(allowedCollections.includes('users')&&/^users\/[^/\s]{1,128}\/appInstallations$/.test(c))||(projectId===FI_PROJECTS.FC&&allowedCollections.includes('qmentumUnits')&&/^qmentumUnits\/[A-Za-z0-9_-]{1,80}\/months$/.test(c)));
+ const validCollection=c=>typeof c==='string'&&(allowedCollections.includes(c)||(allowedCollections.includes('users')&&/^users\/[^/\s]{1,128}\/appInstallations$/.test(c))||(projectId===FI_PROJECTS.FC&&allowedCollections.includes('qmentumUnits')&&/^qmentumUnits\/[A-Za-z0-9_-]{1,80}\/(months|quarterlyAnalyses)$/.test(c)));
  const name=(c,id)=>{if(!validCollection(c)||!segment(id))throw fiError('FI_STORE_PATH_DENIED',400);return `${prefix}/${c}/${id}`;};
  async function call(suffix,body){
   let response;try{response=await fetchImpl(root+suffix,{method:'POST',headers:{Authorization:'Bearer '+await getAccessToken(),'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'manual',signal:AbortSignal.timeout(20000)});}catch{throw fiError('FI_STORE_UNAVAILABLE');}
@@ -67,5 +67,28 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
   }
   throw fiError('FI_STORE_CONFLICT',409);
  }
- return Object.freeze({get,getMany,list,transaction});
+ async function page(collectionId,{fields,equals,groupParent,cursor,limit}){
+  if(!readOnly||!allowedCollections.includes(collectionId)||!Array.isArray(fields)||!fields.length||
+    !fields.every(field=>/^[A-Za-z][A-Za-z0-9_]*$/.test(field))||!Number.isInteger(limit)||limit<1||limit>30)
+   throw fiError('FI_STORE_QUERY_INVALID',400);
+  const validPath=path=>{
+   if(typeof path!=='string')return false;
+   const parts=path.split('/');
+   return parts.length===(groupParent?4:2)&&parts.every(segment)&&parts.at(-2)===collectionId&&(!groupParent||parts[0]===groupParent);
+  };
+  if(cursor!==null&&!validPath(cursor))throw fiError('FI_INPUT_INVALID',400);
+  const rows=await call(':runQuery',{structuredQuery:{
+   from:[{collectionId,allDescendants:!!groupParent}],select:{fields:fields.map(fieldPath=>({fieldPath}))},
+   ...(equals?{where:{fieldFilter:{field:{fieldPath:equals.field},op:'EQUAL',value:encodeFields({v:equals.value}).v}}}:{}),
+   orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],
+   ...(cursor?{startAt:{values:[{referenceValue:prefix+'/'+cursor}],before:false}}:{}),limit
+  }});
+  if(!Array.isArray(rows))throw fiError('FI_STORE_RESPONSE_INVALID');
+  return rows.filter(row=>row.document).map(({document})=>{
+   const path=document.name?.slice(prefix.length+1);
+   if(!document.name?.startsWith(prefix+'/')||!validPath(path))throw fiError('FI_STORE_RESPONSE_INVALID');
+   return {path,data:decodeFields(document.fields||{})};
+  });
+ }
+ return Object.freeze({get,getMany,list,transaction,page});
 }

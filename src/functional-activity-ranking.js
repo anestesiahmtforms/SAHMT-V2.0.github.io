@@ -45,15 +45,18 @@ export function summarizeActivityScore(base,items,rules){
   return {total,otherPoints,activities,replacedCredits};
 }
 
-export function buildActivityRanking(people,performance,rules){
+export function buildActivityRanking(people,performance,rules,contributionTotals=new Map()){
   return people.flatMap(person=>{
     const group=recipientCategory(person)?.id;
     if(!group||!Object.hasOwn(rankingGroups,group))return [];
     const base=group==='EFETIVO'?performance.get(person.uid):null;
     const summary=summarizeActivityScore(base,person.items,rules);
+    const contributionPoints=contributionTotals.get(person.uid)??0;
+    summary.total=Number((summary.total+contributionPoints).toFixed(2));
+    summary.contributionPoints=contributionPoints;
     if(group==='EFETIVO'&&!base)return [{...summary,name:person.name,group,total:null}];
     if(base&&!Array.isArray(base.obligationCredits)){
-      return [{...summary,name:person.name,group,total:base.total,otherPoints:base.total,activities:new Map()}];
+      return [{...summary,name:person.name,group,total:Number((base.total+contributionPoints).toFixed(2)),otherPoints:base.total,activities:new Map()}];
     }
     return [{...summary,name:person.name,group}];
   }).sort((a,b)=>(b.total??-Infinity)-(a.total??-Infinity)||a.name.localeCompare(b.name,'pt-BR'));
@@ -70,6 +73,7 @@ export function renderActivityRanking(rows,group){
     const label=points===null?'Aguardando consolidação':pointLabel(points);
     const position=points===null?'':rank+'º · ';
     const items=[...(group==='EFETIVO'&&points!==null?[pointLabel(person.otherPoints)+' em outras atividades']:[]),
+      ...(person.contributionPoints?[pointLabel(person.contributionPoints)+' em Contribuições da Equipe']:[]),
       ...[...person.activities.values()].map(row=>row.title+' · '+(row.kind==='TRAINING'?'Versão ':'')+row.edition+
         ' · '+activityScoreLabel(row.status)+' · '+pointLabel(row.points))];
     return '<details><summary><strong>'+position+esc(person.name)+'</strong> · '+label+'</summary>'+

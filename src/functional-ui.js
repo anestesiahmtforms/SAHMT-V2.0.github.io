@@ -13,7 +13,7 @@ import {renderOperationalFolderDirectory} from './operational-folder-directory.j
 import {operationalContentAllowed,operationalFolderState} from './operational-folder-runtime.js';
 import {loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
-import {buildActivityRanking,rankingGroups,renderActivityRanking} from './functional-activity-ranking.js';
+import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking} from './functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
 
 let activeFunctionalMountCleanup = null;
@@ -97,6 +97,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   let stopObligationScores=()=>{};
   let scorecard=null,scorecardFailed=false;
   let performanceEntries=null,entriesFailed=false;
+  let contributions=null,contributionsFailed=false,contributionsLoading=false;
   let resultRequest=0,cleanupDosimetry=()=>{},stopRegistrationWatch=()=>{};
   let subjectRevision = 0, selection = '', roster = [], loadingRoster = false, ownSources = {}, ownStatus = '', ownRecognition = 'Sua dedicação e seu trabalho fazem a diferença na nossa equipe.', ownPerformance = {state:'PREPARING'};
   const functionalDialog=root.closest('.functional-dialog');
@@ -186,6 +187,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       stopObligationScores();stopObligationScores=()=>{};
       scorecard=null;scorecardFailed=false;
       performanceEntries=null;entriesFailed=false;
+      contributions=null;contributionsFailed=false;contributionsLoading=false;
       stopRegistrationWatch();stopRegistrationWatch=()=>{};
       const key=openSource;
       openSource='';
@@ -269,7 +271,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const needsMerge=Array.isArray(base?.obligationCredits);
     const summary=scorecard?.calculate(needsMerge?base:null);
     const details=base&&(!needsMerge||summary)
-      ?performanceDetail({...base,total:needsMerge?summary.total:base.total})
+      ?performanceDetail({...base,total:(needsMerge?summary.total:base.total)+(contributions?.total??0)})
       :'<p role="status">'+(base?(scorecardFailed?'Pontuação total indisponível no momento.':'Carregando pontuação total…'):
         'Aguardando a consolidação dos pontos de FB, FC, FE, FG e FJ.')+'</p>';
     let activities='';
@@ -278,7 +280,44 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         ?renderFunctionalPerformanceDetails(performanceEntries,summary?.replacedCredits)
         :'<p role="status">'+(entriesFailed?'O extrato de atividades está indisponível no momento.':'Carregando atividades pontuadas…')+'</p>';
     }
-    body.innerHTML=details+activities+(summary?scorecard.render(summary.activities):'');
+    const reviews=contributions?.rows.length?
+      '<section class="functional-performance-entries"><h3>Contribuições da Equipe</h3><ul>'+
+      contributions.rows.map(row=>'<li><strong>'+escapeHtml(row.title)+'</strong><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>').join('')+
+      '</ul>'+(contributions.next?'<button class="secondary-button" type="button" data-contribution-history>Ver mais contribuições</button>':'')+'</section>':
+      contributionsFailed?'<p role="status">Pontuação das contribuições indisponível no momento.</p>':'';
+    body.innerHTML=details+activities+(summary?scorecard.render(summary.activities):'')+reviews;
+    const more=contributions?.next&&body.querySelector('[data-contribution-history]');
+    if(more)more.onclick=async()=>{more.disabled=true;await openContributionHistory(true);more.disabled=false;};
+  }
+
+  async function openContributionHistory(more=false){
+    if(contributionsLoading)return;
+    const selected=selection,subjectUid=selected||uid,ticket=resultRequest;
+    const current=()=>ownSession()&&detailDialog.open&&openSource==='performance'&&ticket===resultRequest&&selection===selected&&operationalContentAllowed(sourceFolders.performance);
+    contributionsLoading=true;
+    let render=!more;
+    try{
+      const {readContributionHistory}=await import('./functional-contribution-scores.js');
+      if(!current())return;
+      const page=await readContributionHistory(subjectUid,more?contributions.next:null);
+      if(current()){
+        contributions=more?{total:contributions.total,rows:[...contributions.rows,...page.rows],next:page.next}:page;
+        render=true;
+      }
+    }catch{
+      if(current()){
+        if(more){
+          const button=detailDialog.querySelector('[data-contribution-history]');
+          if(button)button.textContent='Tentar carregar mais contribuições';
+        }
+        else contributionsFailed=true;
+      }
+    }finally{
+      if(current()){
+        contributionsLoading=false;
+        if(render)renderSourceDetail();
+      }
+    }
   }
 
   async function openPerformanceEntries(){
@@ -486,16 +525,16 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     render();
     let client;
     try {
-      const [{createCommunicationClient},{readScoreRules,readRankingPerformance}]=await Promise.all([
-        import('./communication-client.js'),import('./functional-score-rules.js')
+      const [{createCommunicationClient},{readScoreRules,readRankingPerformance},{readContributionTotals}]=await Promise.all([
+        import('./communication-client.js'),import('./functional-score-rules.js'),import('./functional-contribution-scores.js')
       ]);
       if (!current()) return;
       client = createCommunicationClient({isCurrent: current});
-      const [rules,performance,ranking]=await Promise.all([
-        readScoreRules(),readRankingPerformance(),client.request('ACTIVITY_RANKING')
+      const [rules,performance,ranking,contributionTotals]=await Promise.all([
+        readScoreRules(),readRankingPerformance(),client.request('ACTIVITY_RANKING'),readContributionTotals()
       ]);
       if (!current()) return;
-      rows=buildActivityRanking(ranking.people,performance,rules);
+      rows=buildActivityRanking(ranking.people,performance,rules,contributionTotals);
       render();
     } catch {
       loadFailed=true;
@@ -560,6 +599,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(key==='performance'){
         void openPerformanceEntries();
         void openObligationScores();
+        void openContributionHistory();
       }
       else void fetchResult(resultYears(key)[0]);
       if(key==='professionalRegistration')stopRegistrationWatch=watchRegistrationChanges(

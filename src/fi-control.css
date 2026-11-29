@@ -139,3 +139,44 @@ html:has(.fi-folder-dialog[open]){overflow:hidden}
   border-color: #164f60;
   font-weight: 700;
 }
+.fi-contribution-sources {
+ display: flex;
+ flex-wrap: wrap;
+ gap: .45rem;
+ margin-bottom: 1rem;
+}
+.fi-contribution-sources [aria-pressed="true"] {
+ background: #153b59;
+ color: #fff;
+}
+.fi-contribution-card {
+ margin: 0 0 .75rem;
+ padding: .85rem;
+ border: 1px solid #c9d8e3;
+ border-radius: .75rem;
+ background: #fff;
+ color: #17374b;
+ overflow-wrap: anywhere;
+}
+.fi-contribution-card h3 { margin: 0 0 .3rem; font-size: 1rem; }
+.fi-contribution-author { margin: 0; font-weight: 700; }
+.fi-contribution-card blockquote {
+ margin: .65rem 0;
+ padding: .55rem .75rem;
+ border-inline-start: .2rem solid #749bb6;
+ background: #f2f7fa;
+ white-space: pre-wrap;
+}
+.fi-contribution-grade { display: flex; gap: .55rem; flex-wrap: wrap; align-items: end; }
+.fi-contribution-grade label { display: grid; gap: .3rem; font-weight: 600; }
+.fi-contribution-grade input {
+ width: min(9rem, 100%);
+ min-height: 2.5rem;
+ padding: .4rem .55rem;
+ border: 1px solid #7a94a6;
+ border-radius: .35rem;
+}
+.fi-contribution-grade [role="status"] { flex-basis: 100%; font-size: .85rem; }
+.fi-contribution-grade [role="status"]:empty,
+.fi-contributions [data-contribution-status]:empty { display: none; }
+.fi-contribution-reviewed { margin-bottom: 0; color: #245e45; }

@@ -1,0 +1,87 @@
+import {fiError} from './store.js';
+
+export const contributionCollections = {
+ FC:['ethicalPollResponses','occurrenceFollowups','qmentumParticipations','qmentumUnits','users'],
+ FB:['htmlTrainingStates','htmlTrainings','evaluationParticipations','evaluationActivities','users']
+};
+const pageSize=16;
+const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
+const segment=value=>typeof value==='string'&&/^[A-Za-z0-9_.@+:%~-]{1,180}$/.test(value)&&!['.','..'].includes(value);
+const awardId=async keys=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(keys)))),b=>b.toString(16).padStart(2,'0')).join('');
+const sourcePlans=Object.freeze({
+ occurrences:{station:'FC',collection:'ethicalPollResponses',groupParent:'occurrenceFollowups',fields:['comment','submittedAt']},
+ indicators:{station:'FC',collection:'qmentumParticipations',equals:{field:'modality',value:'SUGGESTION'},fields:['analysisId','actorUid','unitId','suggestion','status','createdAt']},
+ documents:{station:'FB',collection:'htmlTrainingStates',fields:['trainingId','uid','attempts','suggestionDecision']},
+ evaluations:{station:'FB',collection:'evaluationParticipations',fields:['activityId','uid','suggestion','submittedAt']}
+});
+
+function extracts(source,{path,data}){
+ if(source==='occurrences'){
+  const [,reference,,uid]=path.split('/');
+  return [{uid,theme:['occurrenceFollowups',reference],text:clean(data.comment,2000),at:data.submittedAt,reference}];
+ }
+ if(source==='indicators'){
+  const {unitId,analysisId,actorUid,status}=data;
+  if(!segment(unitId)||!segment(analysisId))return [];
+  return [{uid:actorUid,theme:['qmentumUnits/'+unitId+'/quarterlyAnalyses',analysisId],text:clean(data.suggestion,2000),
+   at:data.createdAt,reference:analysisId.slice(0,12),nativePoints:status==='APPROVED'?2:status==='REJECTED'?0:null}];
+ }
+ if(source==='evaluations'){
+  const {activityId,uid,suggestion}=data;
+  if(!segment(activityId)||!['PENDING','APPROVED','REJECTED'].includes(suggestion?.status))return [];
+  const text=clean(suggestion.text,10000)||[
+   ['Problema',suggestion.problem],['Proposta',suggestion.proposal],['Benefício',suggestion.benefit]
+  ].flatMap(([label,value])=>clean(value,3000)?[label+'\n'+clean(value,3000)]:[]).join('\n\n');
+  const nativePoints=suggestion.status==='APPROVED'?2:suggestion.status==='REJECTED'?0:null;
+  return [{uid,theme:['evaluationActivities',activityId],text,at:data.submittedAt,reference:activityId,nativePoints}];
+ }
+ if(!segment(data.trainingId)||!Array.isArray(data.attempts))return [];
+ const reviewedAt=data.suggestionDecision?.decidedAt;
+ const suggestions=data.attempts.slice(0,2).flatMap((attempt,index)=>{
+  const text=clean(attempt?.suggestion,6000);
+  return text?[{uid:data.uid,theme:['htmlTrainings',data.trainingId],text,at:attempt.completedAt,index,reference:data.trainingId}]:[];
+ });
+ if(Number.isFinite(data.suggestionDecision?.points)&&suggestions.length){
+  const reviewed=suggestions.filter(item=>item.at<=reviewedAt).at(-1)??suggestions[0];
+  reviewed.nativePoints=data.suggestionDecision.points;
+ }
+ return suggestions;
+}
+
+export function createFiContributionReader({stores,people}){
+ return async (actor,input)=>{
+  if(actor.email!=='wx2064@gmail.com')throw fiError('FI_FORBIDDEN',403);
+  if(!Object.hasOwn(sourcePlans,input.source)||Object.keys(input).some(key=>!['source','cursor'].includes(key)))throw fiError('FI_INPUT_INVALID',400);
+  const {station,collection,...query}=sourcePlans[input.source],store=stores[station];
+  const rows=await store.page(collection,{...query,cursor:input.cursor??null,limit:pageSize});
+  const candidates=rows.flatMap(row=>extracts(input.source,row).filter(item=>segment(item.uid)&&item.text).map(item=>({...item,path:row.path})));
+  const themes=[...new Map(candidates.map(item=>[item.theme.join('/'),item.theme])).values()];
+  const authors=[...new Set(candidates.map(item=>item.uid))];
+  const values=await store.getMany([...themes,...authors.map(uid=>['users',uid])]);
+  const themeDocs=new Map(themes.map((key,index)=>[key.join('/'),values[index]]));
+  const names=new Map(authors.map((uid,index)=>{
+   const profile=values[index+themes.length];
+   return [uid,profile?.uid===uid?clean(profile.displayName||profile.name,160):''];
+  }));
+  const unnamed=authors.filter(uid=>!names.get(uid));
+  if(unnamed.length){
+   const profiles=await people.getMany(unnamed.map(uid=>['users',uid]));
+   unnamed.forEach((uid,index)=>{
+    const profile=profiles[index];
+    if(profile?.uid===uid)names.set(uid,clean(profile.displayName||profile.name,160));
+   });
+  }
+  const items=await Promise.all(candidates.map(async item=>{
+   const theme=themeDocs.get(item.theme.join('/'));
+   const title=clean(theme?.title,220)||
+    (input.source==='indicators'&&clean(theme?.indicatorId,30)?
+     'Indicador '+theme.indicatorId+(Number.isInteger(theme.year)&&Number.isInteger(theme.quarter)?' · '+theme.quarter+'º trimestre de '+theme.year:''):
+     ({occurrences:'Ocorrência',indicators:'Análise de indicador',documents:'Documento',evaluations:'Avaliação de documento'})[input.source]+' · '+item.reference);
+   return {id:await awardId([input.source,item.path,item.index??0]),uid:item.uid,title,
+    name:names.get(item.uid)||'Participante sem nome cadastrado',text:item.text,
+    nativePoints:item.nativePoints??null,at:Number.isFinite(item.at)?item.at:null,
+    ...(input.source==='occurrences'?{reference:item.reference}:{})};
+  }));
+  return {items,nextCursor:rows.length===pageSize?rows.at(-1).path:null};
+ };
+}

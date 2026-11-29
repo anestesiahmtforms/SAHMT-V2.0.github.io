@@ -5539,10 +5539,36 @@ async function render() {
     if((!fiAdminControlEnabled&&(!pilot||searchOnly))||(!searchOnly&&!can('admin'))||session.accountMode==='team'||session.profile?.active!==true||session.profile?.access!==true){navigate('home');return;}
     if(deployment.target!=='FA'){navigate(requestedRoute);return;}
     const uid=session.user.uid,isCurrent=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
+    const scoreAdministrator=session.user.emailVerified===true&&session.user.email?.trim().toLowerCase()==='wx2064@gmail.com';
     app.innerHTML='<main class="main-content'+(searchOnly?'':' fi-control-stage')+'"><div id="fi-control-content"><p role="status">'+(searchOnly?'Abrindo a pesquisa…':'Abrindo a Central Administrativa…')+'</p></div></main>';
     try{
-      if (!pilot && !searchOnly && location.hash.split('/')[2] === 'pontuacao') {
-        if (session.user.emailVerified !== true || session.user.email?.trim().toLowerCase() !== 'wx2064@gmail.com') {navigate('fi-control');return;}
+      const page=location.hash.split('/')[2];
+      if (!pilot&&!searchOnly&&page==='contribuicoes'){
+        if(!scoreAdministrator){navigate('fi-control');return;}
+        const [{mountFiContributions},{fiControlRequest},{waitForGoogleProjectSession},scores]=await Promise.all([
+          import('./fi-contributions-ui.js'),import('./fi-control-client.js'),import('./google-project-auth-runtime.js'),
+          import('./functional-contribution-scores.js'),import('./fi-control.css')
+        ]);
+        if(!isCurrent())return;
+        app.innerHTML=renderFiAdminDialog({title:'Contribuições da Equipe',displayName:session.profile.displayName,
+          body:'<section class="fi-contributions" data-contribution-host><p role="status">Abrindo contribuições…</p></section>'});
+        const host=app.querySelector('[data-contribution-host]'),controller=new AbortController();
+        const live=()=>isCurrent()&&host.isConnected&&!controller.signal.aborted;
+        const close=mountFiAdminDialog(app.querySelector('dialog'),{isCurrent,onExit:()=>navigate('fi-control')});
+        cleanupCurrentModule=()=>{controller.abort();close();};
+        try{
+          if(!await waitForGoogleProjectSession('FK',{isCurrent:live}))throw Error('FK_SESSION_REQUIRED');
+          if(live())mountFiContributions(host,{
+            request:(action,input)=>fiControlRequest(action,input,uid,{signal:controller.signal}),
+            readScores:scores.readContributionScores,
+            saveScore:(item,source,points,version)=>scores.saveContributionScore(item,source,points,version,uid,live),
+            current:live
+          });
+        }catch{if(live())host.textContent='Não foi possível abrir a avaliação das contribuições. Volte e tente novamente.';}
+        return;
+      }
+      if (!pilot && !searchOnly && page === 'pontuacao') {
+        if (!scoreAdministrator) {navigate('fi-control');return;}
         const [{mountScoringCenter},{createCommunicationClient},{waitForGoogleProjectSession}] = await Promise.all([
           import('./functional-scoring-center.js'),import('./communication-client.js'),import('./google-project-auth-runtime.js'),import('./fi-control.css')
         ]);
@@ -5582,7 +5608,7 @@ async function render() {
         const [{requestFunctionalFolderPolicy},{auth:faAuth}]=await Promise.all([import('./functional-client.js'),import('./firebase-auth.js')]);
         return requestFunctionalFolderPolicy({faAuth,uid,operation:action==='functionalFolders.inspect'?'INSPECT':'PUBLISH',input,isCurrent});
       };
-      cleanupCurrentModule=mountFiControl(host,{request,isCurrent,onNavigate:navigate,profile:session.profile,pilot,searchOnly,folderAdmin,folderId,functionalFolderRequest});
+      cleanupCurrentModule=mountFiControl(host,{request,isCurrent,onNavigate:navigate,profile:session.profile,pilot,searchOnly,folderAdmin,folderId,functionalFolderRequest,scoreAdministrator});
     }catch{if(isCurrent()){const host=document.querySelector('#fi-control-content');host.innerHTML='<p role="status">Não foi possível abrir esta tela.</p><button type="button" class="secondary-button">'+(searchOnly?'Voltar à Home':'Voltar à Governança')+'</button>';host.querySelector('button').addEventListener('click',()=>navigate(searchOnly?'home':'management-hub'));}}
     return;
   }

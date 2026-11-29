@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createFiContributionReader} from '../worker-fi-control/contributions.js';
+import {createFiStore,FI_PROJECTS} from '../worker-fi-control/store.js';
+import {contributionCard} from '../src/fi-contributions-ui.js';
+import {renderFiControl} from '../src/fi-control-ui.js';
+import {buildActivityRanking} from '../src/functional-activity-ranking.js';
+
+const actor={email:'wx2064@gmail.com'};
+test('central fetches only one source page, resolves themes and authors in one batch, and omits empty comments',async()=>{
+ const calls=[];
+ const FC={
+  async page(collection,criteria){
+   calls.push([collection,criteria]);
+   return [
+    {path:'occurrenceFollowups/case/ethicalPollResponses/ana',data:{comment:'Revisar o protocolo',submittedAt:23}},
+    {path:'occurrenceFollowups/case/ethicalPollResponses/bia',data:{comment:'  '}}
+   ];
+  },
+  async getMany(keys){calls.push(keys);return [{title:'Protocolo de confirmação'},{uid:'ana',displayName:'Ana'}];}
+ };
+ const read=createFiContributionReader({stores:{FC},people:{}});
+ await assert.rejects(read({email:'outro@gmail.com'},{source:'occurrences'}),{code:'FI_FORBIDDEN'});
+ assert.equal(calls.length,0);
+ const result=await read(actor,{source:'occurrences'});
+ assert.deepEqual(calls[1],[['occurrenceFollowups','case'],['users','ana']]);
+ assert.equal(calls[0][1].limit,16);
+ assert.equal(result.nextCursor,null);
+ assert.deepEqual(result.items.map(({id,...item})=>[id.length,item]),[[64,{
+  uid:'ana',title:'Protocolo de confirmação',name:'Ana',text:'Revisar o protocolo',nativePoints:null,at:23,reference:'case'
+ }]]);
+});
+
+test('two document suggestions become two distinct cards and prior native score appears only once',async()=>{
+ const FB={
+  async page(){return [{path:'htmlTrainingStates/training_ana',data:{trainingId:'training',uid:'ana',
+   attempts:[{suggestion:'Primeira',completedAt:10},{suggestion:'Segunda',completedAt:30}],suggestionDecision:{points:2,decidedAt:20}}}];},
+  async getMany(){return [{title:'Documento A'},null];}
+ };
+ const read=createFiContributionReader({stores:{FB},people:{getMany:async()=>[{uid:'ana',displayName:'Ana'}]}});
+ const result=await read(actor,{source:'documents'});
+ assert.notEqual(result.items[0].id,result.items[1].id);
+ assert.deepEqual(result.items.map(item=>[item.name,item.text,item.nativePoints]),[['Ana','Primeira',2],['Ana','Segunda',null]]);
+});
+
+test('a paginated collection-group query projects fields and never accepts a cursor outside its source',async()=>{
+ const requests=[];
+ const store=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:['ethicalPollResponses'],getAccessToken:async()=>'fixture',
+  readOnly:true,fetchImpl:async(_url,init)=>{requests.push(JSON.parse(init.body));return Response.json([]);}});
+ const options={fields:['comment'],groupParent:'occurrenceFollowups',limit:16};
+ await assert.rejects(store.page('ethicalPollResponses',{...options,cursor:'users/actor'}),{code:'FI_INPUT_INVALID'});
+ assert.equal(requests.length,0);
+ await store.page('ethicalPollResponses',{...options,cursor:'occurrenceFollowups/ref/ethicalPollResponses/author'});
+ const q=requests[0].structuredQuery;
+ assert.deepEqual(q.select,{fields:[{fieldPath:'comment'}]});
+ assert.equal(q.startAt.before,false);
+ assert.match(q.startAt.values[0].referenceValue,/\/documents\/occurrenceFollowups\/ref\/ethicalPollResponses\/author$/);
+});
+
+test('the button is scoped to the scoring administrator and cards escape contributions and include saved scores',()=>{
+ const profile={permissions:{admin:true}};
+ assert.match(renderFiControl({profile,scoreAdministrator:true}),/Contribuições da Equipe/);
+ assert.doesNotMatch(renderFiControl({profile}),/Contribuições da Equipe/);
+ assert.doesNotMatch(renderFiControl({profile:{},scoreAdministrator:true}),/Contribuições da Equipe/);
+ const item={title:'Tema A',name:'Ana',text:'<img src=x onerror=alert(1)>',nativePoints:null};
+ assert.match(contributionCard(item,{cents:125,version:1}),/Tema A[\s\S]*Ana[\s\S]*&lt;img[\s\S]*value="1.25"[\s\S]*Atualizar nota/);
+ assert.doesNotMatch(contributionCard({...item,nativePoints:2}),/<form/);
+});
+
+test('manual reviews count toward all institutional groups without modifying automatic activity totals',()=>{
+ const people=[{uid:'ana',name:'Ana',institutionalGroup:'team',items:[]},{uid:'bia',name:'Bia',institutionalGroup:'resident',items:[]}];
+ const rows=buildActivityRanking(people,new Map([['ana',{total:6,obligationCredits:[]}]]),new Map(),new Map([['ana',2.25],['bia',1.5]]));
+ assert.deepEqual(rows.map(row=>[row.group,row.total,row.contributionPoints]),[['EFETIVO',8.25,2.25],['RESIDENTE',1.5,1.5]]);
+});
