@@ -193,12 +193,18 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 .management-hub-dialog:is([data-panel="records"],[data-panel="strategicIndicators"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]) .management-hub-button{height:auto;min-height:64px;padding:12px 14px;font-size:.92rem}
 .management-hub-dialog[data-panel="strategicIndicators"] .management-hub-grid{padding-bottom:12px}
 
-.management-hub-dialog[data-panel^="rop-"]{inset:50% auto auto 50%;transform:translate(-50%,-50%);margin:0;height:auto;max-height:min(720px,calc(100dvh - 2 * var(--hub-edge)))}
-.management-hub-dialog[data-panel^="rop-"][open]{gap:12px}
-.management-hub-dialog[data-panel^="rop-"] .management-hub-content-panel{height:auto}
-.management-hub-dialog[data-panel^="rop-"] .management-hub-body{overflow:auto}
-.management-hub-dialog[data-panel^="rop-area-"] .management-hub-grid{flex:none;grid-auto-rows:minmax(56px,auto);padding-bottom:10px}
-.management-hub-dialog[data-panel^="rop-area-"] .management-hub-button{height:auto;min-height:56px}
+.management-hub-dialog[data-indicator-panel] {
+  inset:0;
+  margin:auto;
+  width:min(92vw,680px);
+  height:fit-content;
+  max-height:min(720px,calc(100dvh - 2 * var(--hub-edge)));
+}
+.management-hub-dialog[data-indicator-panel][open]{gap:12px}
+.management-hub-dialog[data-indicator-panel] .management-hub-content-panel{height:auto}
+.management-hub-dialog[data-indicator-panel] .management-hub-body{overflow:auto}
+.management-hub-dialog[data-indicator-panel="menu"] .management-hub-grid{flex:none;grid-auto-rows:minmax(56px,auto);padding-bottom:10px}
+.management-hub-dialog[data-indicator-panel="menu"] .management-hub-button{height:auto;min-height:56px}
 .management-hub-dialog[data-panel^="rop-"] input{box-sizing:border-box;width:100%;min-width:0;min-height:40px;padding:6px 8px;border:1px solid #9eb6c2;border-radius:8px;color:inherit;font:inherit}
 .management-hub-dialog[data-panel^="strategic-"] .management-hub-header h2{font-size:clamp(.95rem,4vw,1.3rem);letter-spacing:.03em}
 

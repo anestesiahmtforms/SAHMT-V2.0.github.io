@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+import {chromium} from 'playwright';
+
+test('ROP and other indicator banners stay centered inside the app shell',async()=>{
+ const root=fileURLToPath(new URL('../',import.meta.url));
+ const {outputFiles}=await build({
+  stdin:{contents:"import {mountManagementHub} from './src/management-hub.js'; window.mount=mountManagementHub;",
+    resolveDir:root},
+  bundle:true,write:false,format:'esm',define:{'import.meta.env':'{}'},loader:{'.css':'empty'},
+  plugins:[{name:'mock-rop-repository',setup(builder){
+   builder.onResolve({filter:/rop-indicator-repository\.js$/},()=>({path:'rop-records',namespace:'test'}));
+   builder.onLoad({filter:/.*/,namespace:'test'},()=>({contents:
+    'export async function openRopIndicatorRepository(){return {load:async()=>null};}'}));
+  }}]
+ });
+ const css=(await Promise.all(['styles','management-hub','client-satisfaction-2026','fe-performance'].map(file=>
+  readFile(new URL('../src/'+file+'.css',import.meta.url),'utf8')))).join('\n');
+ const browser=await chromium.launch({headless:true,
+  ...(process.env.SAHMT_TEST_BROWSER_PATH?{executablePath:process.env.SAHMT_TEST_BROWSER_PATH}:{})});
+ try {
+  for(const viewport of [{width:1767,height:823},{width:360,height:640}]){
+   const page=await browser.newPage({viewport});
+   await page.setContent('<main class="app-shell"><div id="hub"></div></main>');
+   await page.addStyleTag({content:css});
+   await page.addScriptTag({type:'module',content:outputFiles[0].text});
+   await page.waitForFunction(()=>typeof window.mount==='function');
+   await page.evaluate(()=>window.mount(document.querySelector('#hub'),{
+    access:{records:true,qmentum:true,clientSatisfaction:true},initialPanel:'records',isSurveySessionCurrent:()=>true,
+    openClientSatisfaction:async()=>({load:async()=>({feedback:{},report:{
+     result:{period:'01/06/2026 a 31/07/2026',total:718,nps:90,promoters:515,neutral:36,detractors:10,
+      monthlyScores:{june:87.96,july:90.51},answers:Array.from({length:6},()=>({yes:9,no:1}))},
+     analysis:'Análise de teste',proposal:'Proposta de teste',action:'Ação de teste',proposalVersion:1,actionVersion:1}
+    })})
+   }));
+   async function check(panel){
+    const dialog=page.locator('dialog');
+    await dialog.locator('h2').waitFor({state:'visible'});
+    assert.equal(await dialog.getAttribute('data-panel'),panel);
+    const {x,y,width,height}=await dialog.boundingBox();
+    assert.ok(Math.abs(x+width/2-viewport.width/2)<2,panel+' must be centered horizontally');
+    assert.ok(Math.abs(y+height/2-viewport.height/2)<2,panel+' must be centered vertically');
+    const back=await page.getByRole('button',{name:'VOLTAR',exact:true}).boundingBox();
+    assert.ok(back.y>=0&&back.y+back.height<=viewport.height,panel+' must keep Voltar on screen');
+    const body=dialog.locator('.management-hub-body');
+    assert.ok(await body.evaluate(node=>node.scrollWidth<=node.clientWidth+1),panel+' must fit without horizontal scrolling');
+   }
+   await page.getByRole('button',{name:'INDICADORES DAS ROPS',exact:true}).click();
+   await check('ropIndicators');
+   assert.equal(await page.locator('[data-hub-item]').count(),6);
+   await page.getByRole('button',{name:'Comunicação',exact:true}).click();
+   await check('rop-area-comunicacao');
+   assert.equal(await page.locator('[data-hub-item]').count(),7);
+   await page.getByRole('button',{name:/pacientes internados/}).click();
+   await page.getByLabel('Competência').waitFor();
+   await check('rop-conciliacao-internados');
+   for(let step=0;step<3;step++)await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
+   await page.getByRole('button',{name:'OUTROS INDICADORES - SAHMT',exact:true}).click();
+   await check('otherIndicators');
+   await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',exact:true}).click();
+   await check('clientSatisfaction');
+   await page.getByRole('button',{name:'PRIMEIRO SEMESTRE - 2026',exact:true}).click();
+   await page.getByText('NPS 90').waitFor();
+   await check('clientSatisfaction2026');
+   await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
+   await check('clientSatisfaction');
+   await page.close();
+  }
+ }finally{await browser.close();}
+});
