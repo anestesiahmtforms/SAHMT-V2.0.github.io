@@ -50,7 +50,10 @@ function qmWriteApply_(id,uid) {
   const writes=[qmServerWrite_(path,prepared.data,current)];
   if(prepared.kind==='month'){
     if(current?.inputScoreRecorded===true)prepared.data.inputScoreRecorded=true;
-    if(p.action==='REVIEW'&&!prepared.data.importHash&&!prepared.data.inputScoreRecorded){
+    const inputs=prepared.data.inputs;
+    const hasData=Object.values(inputs.counts).some(Number.isFinite)||
+      Object.values(inputs.informedRates).some(Number.isFinite)||inputs.notApplicable.length>0;
+    if(p.action==='REVIEW'&&current.action==='SAVE'&&hasData&&!prepared.data.importHash&&!prepared.data.inputScoreRecorded){
       const author=current.updatedBy;
       const authorGrant=author===uid?grant:qmServerGet_('qmentumAccess/'+author);
       if(authorGrant?.uid===author&&authorGrant.active===true&&authorGrant.role==='manager'&&Array.isArray(authorGrant.units)&&authorGrant.units.includes(p.unitId)){
