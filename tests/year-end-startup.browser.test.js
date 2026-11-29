@@ -103,7 +103,7 @@ async function assertTeamConsultations(page){
  await dialog.getByRole('button',{name:'Limpar',exact:true}).click();
  assert.equal(await evaluation.textContent(),'—');
  await dialog.getByRole('button',{name:'VOLTAR',exact:true}).click();
- await dialog.getByRole('button',{name:'Tempo de suspensão para bloqueio de neuroeixo',exact:true}).click();
+ await dialog.getByRole('button',{name:'ANTICOAGULANTES E BLOQUEIOS',exact:true}).click();
  const medication = dialog.getByRole('searchbox',{name:'Medicação'});
  await medication.fill('Pradaxa');
  await dialog.getByText('Pelo menos 120 h (5 dias)',{exact:true}).waitFor();

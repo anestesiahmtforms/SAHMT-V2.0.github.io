@@ -31,7 +31,8 @@ test('Climate and stress appear only in the restricted area for effective team m
  const tools=hub({institutionalSurveys:true,vacations2027:true},'surveys',null,false);
  assert.deepEqual([...tools.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),['ENQUETES','CONSULTAS','FERRAMENTAS']);
  clickItem(tools,2);
- assert.match(tools.body.innerHTML,/Tempo de suspensão para bloqueio de neuroeixo/);
+ assert.match(tools.body.innerHTML,/ANTICOAGULANTES E BLOQUEIOS/);
+ assert.equal(panels.neuroaxis.title,'ANTICOAGULANTES E BLOQUEIOS');
  tools.handlers['back-click']();
  assert.equal(tools.dialog.dataset.panel,'surveys');
 });

@@ -55,11 +55,11 @@ export const governancePanels={
  epidemiological:{title:'Cadastro Epidemiológico - SAHMT',icon:'epidemiological',parent:'institutional'},
  general:{title:'Acesso Geral',icon:'climate',parent:'enquetes'},
  tools:{title:'Ferramentas',icon:'groups',parent:'surveys',items:[
-  {label:'Tempo de suspensão para bloqueio de neuroeixo',icon:'wellbeing',panel:'neuroaxis'},
+  {label:'ANTICOAGULANTES E BLOQUEIOS',icon:'wellbeing',panel:'neuroaxis'},
   {label:'Escala FRAIL',icon:'records',panel:'frail'},
   {label:'Porte anestésico',icon:'records',panel:'anestheticPorte'}
  ]},
- neuroaxis:{title:'Bloqueio de neuroeixo',icon:'wellbeing',parent:'tools'},
+ neuroaxis:{title:'ANTICOAGULANTES E BLOQUEIOS',icon:'wellbeing',parent:'tools'},
  frail:{title:'Escala FRAIL',icon:'records',parent:'tools'},
  anestheticPorte:{title:'Porte anestésico',icon:'records',parent:'tools'},
  fePerformance:{title:'Desempenho FE',icon:'performance',parent:'general'},

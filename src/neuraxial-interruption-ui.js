@@ -14,7 +14,7 @@ export function mountNeuraxialInterruption(host, medications) {
   </form>
   <p class="neuraxial-scope">Consulta de referência para a punção. Confirme a dose, a indicação, a função renal, o uso de outros antitrombóticos e o protocolo institucional.</p>
   <section class="neuraxial-result" aria-labelledby="neuraxial-result-title">
-    <h3 id="neuraxial-result-title">Tempo de suspensão para bloqueio de neuroeixo</h3>
+    <h3 id="neuraxial-result-title">Tempo de suspensão</h3>
     <div data-neuraxial-result aria-live="polite"></div>
   </section>`;
 
