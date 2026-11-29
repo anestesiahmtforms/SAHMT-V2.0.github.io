@@ -8,7 +8,7 @@ import {buildActivityRanking,rankingGroups,renderActivityRanking} from '../src/f
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {createGoogleProjectAuth} from '../src/google-project-auth-core.js';
 const person={uid:'same-uid',providerData:[{providerId:'google.com',uid:'same-google'}]};
-const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
+const deferred=()=>{let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j;});return {promise,resolve,reject};};
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
 
 test('the Functional professional entry loads complete records for the owner or an authorized admin with a selected member',async()=>{
@@ -120,7 +120,7 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(authChanged,null);
 });
 
-function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async()=>({total:0,rows:[],next:null}),scoreDocs=new Map(),rankingPeople=[],now=Date.now}={}){
+function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},scoreDocs=new Map(),rankingPeople=[],now=Date.now}={}){
  const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
@@ -156,7 +156,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   readFunctionalTeamOverview:readTeam,listFunctionalTeam:async()=>[{uid:'ana',name:'Ana'},{uid:'bia',name:'Bia'}],
   refreshFunctionalOverview:refresh,operationalContentAllowed:folderAllowed,operationalFolderState:id=>folderAllowed(id)?'active':'inactive',doc:(_db,...path)=>path.join('/'),
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
-  getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path))return {exists:()=>true,data:()=>structuredClone(scoreDocs.get(path))};return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
+  getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
  return {root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,paths,rankRefresh,rankingButtons,rankingResults,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
 }
@@ -203,6 +203,34 @@ test('a paged performance history reads one page at a time',async()=>{
   assert.match(f.detailBody.innerHTML,/Lançamento 1/);
   assert.equal(f.paths.filter(path=>path===root).length,1);
  }finally{cleanup();}
+});
+
+test('the confirmed total renders while the consolidated entry list and contribution history are still pending',async()=>{
+ const updatedAt=Date.now(),uid=person.uid,detail=deferred(),history=deferred();
+ const scoreDocs=new Map([
+  [`functionalPerformance/${uid}`,{uid,total:3,percentage:75,updatedAt}],
+  [`functionalPerformanceDetails/${uid}`,detail.promise]
+ ]);
+ const f=ui({scoreDocs,contributionHistory:async(_uid,_after,onTotal)=>{
+  onTotal?.(2.25);
+  return history.promise;
+ }});
+ const cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  assert.match(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS[\s\S]*5,25/);
+  assert.match(f.detailBody.innerHTML,/Carregando atividades pontuadas/);
+  history.reject(Error('unavailable'));
+  detail.resolve({uid,updatedAt,sections:[{source:'FC',complete:true,entries:[{label:'Lançamento consolidado',points:3}]}]});
+  await turn();
+  assert.match(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS[\s\S]*5,25/);
+  assert.match(f.detailBody.innerHTML,/Lançamento consolidado/);
+  assert.match(f.detailBody.innerHTML,/Histórico das contribuições indisponível/);
+ }finally{
+  cleanup();
+  detail.resolve({uid,updatedAt,sections:[]});
+  history.resolve({total:2.25,rows:[],next:null});
+ }
 });
 
 test('ranking reuses one verified-session snapshot across tabs and quick reopens, with explicit refresh',async()=>{
