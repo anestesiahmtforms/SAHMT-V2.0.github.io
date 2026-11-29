@@ -88,11 +88,14 @@ const participationMember=`
       }
       function manager() { return get(/databases/$(database)/documents/qmentumAccess/$(request.auth.uid)).data.role == 'manager'; }
 `;
+const fcPreAnalysis=args.length===4&&args[3]==='firestore.fc.rules';
 const participationRules=`
     match /qmentumParticipations/{id} {${participationMember}
       function approvedAnalysis(d) {
         let a=get(/databases/$(database)/documents/qmentumUnits/$(d.unitId)/quarterlyAnalyses/$(d.analysisId)).data;
-        return a.status == 'REVIEWED' && a.reviewed == true && a.signature == d.signature;
+        ${fcPreAnalysis?`return a.signature == d.signature && (d.modality == 'PRE_ANALYSIS' ?
+          a.status == 'GENERATED_PENDING_REVIEW' && a.reviewed == false : a.status == 'REVIEWED' && a.reviewed == true);`:
+          "return a.status == 'REVIEWED' && a.reviewed == true && a.signature == d.signature;"}
       }
       allow get: if activeUser() && (resource == null || participant(resource.data.unitId) && (resource.data.actorUid == request.auth.uid || manager()));
       allow list: if request.query.limit != null && request.query.limit <= 100 && participant(resource.data.unitId) && (resource.data.actorUid == request.auth.uid || manager());
@@ -100,9 +103,9 @@ const participationRules=`
       allow create: if request.resource.data.keys().hasOnly(['unitId','analysisId','signature','actorUid','modality','suggestion','status','createdAt']) &&
         participant(request.resource.data.unitId) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'PENDING' && request.resource.data.createdAt == request.time &&
         request.resource.data.analysisId.matches('^[a-f0-9]{64}$') && request.resource.data.signature.matches('^[a-f0-9]{64}$') &&
-        request.resource.data.modality in ['ACKNOWLEDGEMENT','SUGGESTION'] &&
+        request.resource.data.modality in ['ACKNOWLEDGEMENT','SUGGESTION'${fcPreAnalysis?",'PRE_ANALYSIS'":''}] &&
         id == request.resource.data.analysisId+'_'+request.auth.uid+'_'+request.resource.data.modality && approvedAnalysis(request.resource.data) &&
-        request.resource.data.suggestion is string && (request.resource.data.modality == 'ACKNOWLEDGEMENT' ? request.resource.data.suggestion == '' : request.resource.data.suggestion.size() >= 8 && request.resource.data.suggestion.size() <= 2000);
+        request.resource.data.suggestion is string && (request.resource.data.modality ${fcPreAnalysis?"!= 'SUGGESTION'":"== 'ACKNOWLEDGEMENT'"} ? request.resource.data.suggestion == '' : request.resource.data.suggestion.size() >= 8 && request.resource.data.suggestion.size() <= 2000);
     }
     match /qmentumParticipationReviews/{id} {${participationMember}
       function reviewTarget(d) {
