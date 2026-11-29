@@ -28,8 +28,9 @@ export function mountAnestheticPorte(host, rows) {
   <section data-porte-file-view hidden>
     <h3 tabindex="-1">Tabela completa</h3>
     <div class="porte-table-scroll" role="region" aria-label="Códigos, portes anestésicos e procedimentos" tabindex="0">
-      <table>
-        <thead><tr><th scope="col">Código</th><th scope="col">Porte anestésico</th><th scope="col">Procedimento</th></tr></thead>
+      <table class="porte-table" aria-label="Tabela completa de porte anestésico">
+        <colgroup><col class="porte-table-code"><col class="porte-table-level"><col></colgroup>
+        <thead><tr><th scope="col">Código</th><th scope="col">Porte</th><th scope="col">Nome do procedimento</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
