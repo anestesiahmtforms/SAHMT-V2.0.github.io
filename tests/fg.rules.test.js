@@ -24,6 +24,23 @@ test('FG creates immutable valid Checklist records and refuses forged names, dat
   for(const changes of [{createdByName:'Someone else'},{responsibleUid:'other'},{date:'2020-01-01'},{stationId:'missing'}])await assertFails(setDoc(doc(db(),'checklists/invalid'),{...record(),id:'invalid',clientMutationId:'invalid',...changes}));
   await assertFails(updateDoc(doc(db(),'users/member'),{permissions:{admin:true}}));await assertFails(getDoc(doc(db(),'labels/l')));
 });
+test('FG preserves imported maintenance delays and allows clearing only rescheduled items',async()=>{
+  const maintenance={preventiveAnnual:'2026-11',electricalAnnual:'2026-11',calibrationSemiannual:'2027-03-01'};
+  const delays=['preventiveAnnual','electricalAnnual'];
+  await seed('users/manager',{...profile,uid:'manager',email:'manager@example.test',permissions:{checklistRead:true,checklistManage:true}});
+  await seed('stations/s',{id:'s',name:'Synthetic arsenal',qrCode:'synthetic',order:1,active:true,maintenance,
+    maintenanceReportedOverdue:delays,createdByUid:'manager',createdAt:new Date(),updatedByUid:'manager',updatedAt:new Date(),version:1});
+  const ref=doc(db('manager'),'stations/s');
+  const patch={updatedByUid:'manager',updatedAt:serverTimestamp(),version:2};
+  const rescheduled={...maintenance,preventiveAnnual:'2026-12-01'};
+  await assertFails(updateDoc(ref,{...patch,maintenanceReportedOverdue:[]}));
+  await assertFails(updateDoc(ref,{...patch,maintenance:rescheduled,maintenanceReportedOverdue:[]}));
+  await assertFails(updateDoc(ref,{...patch,maintenance:rescheduled,maintenanceReportedOverdue:['electricalAnnual','calibrationSemiannual']}));
+  await assertFails(updateDoc(ref,{...patch,maintenance:rescheduled,maintenanceReportedOverdue:['electricalAnnual','electricalAnnual']}));
+  await assertSucceeds(updateDoc(ref,{...patch,maintenance:rescheduled,maintenanceReportedOverdue:['electricalAnnual']}));
+  const reader=await assertSucceeds(getDoc(doc(db(),'stations/s')));
+  assert.deepEqual(reader.data().maintenanceReportedOverdue,['electricalAnnual']);
+});
 test('a shared daily acknowledgement uses trusted identity fields and cannot be replaced by another user',async()=>{
   const request={id:day(),day:day(),revision:'a'.repeat(64),signerUid:'member',signerName:'Member',signerSigla:'AA',declaration:true,justification:'Declaro que tomei ciência das informações deste relatório.',status:'PENDING_VALIDATION',recordKind:'ACKNOWLEDGEMENT',acknowledgedAt:serverTimestamp(),rotationSigla:'BB',rotationPosition:1};
   await assertSucceeds(setDoc(doc(db(),'checklistSignatureRequests/'+day()),request));

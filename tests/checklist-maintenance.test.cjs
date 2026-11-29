@@ -91,3 +91,14 @@ test('calendários de manutenção persistem e permanecem após editar ou ativar
   await reopened.context.saveChecklistStationMaintenance(station.id, {preventiveAnnual: '', electricalAnnual: '', calibrationSemiannual: ''}, 'manager-fixture');
   assert.deepEqual(reopened.record().maintenance, {preventiveAnnual: '', electricalAnnual: '', calibrationSemiannual: ''});
 });
+
+test('o atraso informado pelo plano acompanha o arsenal até a alteração da data correspondente', async () => {
+  const maintenance = {preventiveAnnual: '2026-11', electricalAnnual: '2026-11', calibrationSemiannual: ''};
+  const maintenanceReportedOverdue = ['preventiveAnnual', 'electricalAnnual'];
+  const h = harness({...station, maintenance, maintenanceReportedOverdue});
+  await h.context.saveChecklistStation({...station, stationId: station.id, active: false}, 'manager-fixture');
+  assert.deepEqual(h.record().maintenanceReportedOverdue, maintenanceReportedOverdue);
+  await h.context.saveChecklistStationMaintenance(station.id, {...maintenance, preventiveAnnual: '2027-01-15'}, 'manager-fixture');
+  assert.deepEqual(h.record().maintenanceReportedOverdue, ['electricalAnnual']);
+  assert.equal(h.record().maintenance.electricalAnnual, '2026-11');
+});

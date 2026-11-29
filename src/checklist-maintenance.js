@@ -20,13 +20,21 @@ export function normalizeChecklistMaintenance(value) {
   ]));
 }
 
-export function checklistMaintenanceOverdue(value, today) {
+export function checklistMaintenanceOverdue(value, today, reportedOverdue) {
   const dates = normalizeChecklistMaintenance(value);
+  const reported = Array.isArray(reportedOverdue) ? reportedOverdue : [];
   return Object.fromEntries(CHECKLIST_MAINTENANCE_FIELDS.map((key) => [key,
-    isIsoDay(today) && (isIsoMonth(dates[key])
+    reported.includes(key) || isIsoDay(today) && (isIsoMonth(dates[key])
       ? dates[key] < today.slice(0, 7)
       : isIsoDay(dates[key]) && dates[key] < today)
   ]));
+}
+
+export function checklistMaintenanceStillReportedOverdue(station, maintenance) {
+  const previous = normalizeChecklistMaintenance(station.maintenance);
+  const next = normalizeChecklistMaintenance(maintenance);
+  return CHECKLIST_MAINTENANCE_FIELDS.filter((key) =>
+    station.maintenanceReportedOverdue.includes(key) && previous[key] === next[key]);
 }
 
 export function checklistMaintenanceForWrite(value) {

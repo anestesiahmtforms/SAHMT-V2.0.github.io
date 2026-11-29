@@ -15,6 +15,12 @@ test('cada manutenção vence somente depois da data marcada e usa hoje como ref
   assert.deepEqual(checklistMaintenanceOverdue(dates, '2027-04-02'), {preventiveAnnual: true, electricalAnnual: true, calibrationSemiannual: true});
 });
 
+test('um atraso informado no plano independe de um dia exato cadastrado', () => {
+  const dates = {...empty, preventiveAnnual: '2026-11', electricalAnnual: '2026-12-01'};
+  assert.deepEqual(checklistMaintenanceOverdue(dates, '2026-11-29', ['preventiveAnnual', 'calibrationSemiannual']),
+    {preventiveAnnual: true, electricalAnnual: false, calibrationSemiannual: true});
+});
+
 test('gravação aceita três datas ou campos vazios e conserva compatibilidade com texto legado', () => {
   assert.deepEqual(checklistMaintenanceForWrite(empty), empty);
   assert.deepEqual(checklistMaintenanceForWrite({...empty, preventiveAnnual: '2028-02-29'}), {...empty, preventiveAnnual: '2028-02-29'});

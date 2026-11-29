@@ -66,19 +66,20 @@ service cloud.firestore {
       allow create, delete: if false;
     }
     match /stations/{stationId} {
+      function isLeapYear(year) {
+        return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+      }
       function validStationMaintenanceDate(value) {
         return value is string && (value == '' ||
-          (value.matches('^\\d{4}-(0[1-9]|1[0-2])$') && !value.matches('^0000-.*$')) ||
-          (validIsoDay(value) && !value.matches('^0000-.*$') &&
-          (!value.matches('^\\d{4}-02-29$') ||
-           (int(value.split('-')[0]) % 4 == 0 &&
-            (int(value.split('-')[0]) % 100 != 0 || int(value.split('-')[0]) % 400 == 0)))));
+          (!value.matches('^0000-.*$') &&
+           (value.matches('^\\d{4}-(0[1-9]|1[0-2])$') ||
+            (validIsoDay(value) && (!value.matches('^\\d{4}-02-29$') || isLeapYear(int(value.split('-')[0])))))));
       }
       function validStationMaintenance(value) {
+        let fields = ['preventiveAnnual', 'electricalAnnual', 'calibrationSemiannual'];
         return (value is string && value.size() <= 1000) ||
           (value is map &&
-           value.keys().hasAll(['preventiveAnnual', 'electricalAnnual', 'calibrationSemiannual']) &&
-           value.keys().hasOnly(['preventiveAnnual', 'electricalAnnual', 'calibrationSemiannual']) &&
+           value.keys().hasAll(fields) && value.keys().hasOnly(fields) &&
            validStationMaintenanceDate(value.preventiveAnnual) &&
            validStationMaintenanceDate(value.electricalAnnual) &&
            validStationMaintenanceDate(value.calibrationSemiannual));
@@ -90,34 +91,58 @@ service cloud.firestore {
             'anestesiahmtforms@gmail.com', 'anestesiahmtforms2@gmail.com', 'anestesiahmtforms3@gmail.com',
             'anestesiahmtforms4@gmail.com', 'anestesiahmtforms5@gmail.com'];
       }
+      function validReportedOverdue(value) {
+        return value is list && value.hasOnly(['preventiveAnnual', 'electricalAnnual', 'calibrationSemiannual']) &&
+          value.size() == value.toSet().size();
+      }
+      function validReportedOverdueUpdate() {
+        let before = resource.data.get('maintenanceReportedOverdue', []);
+        let after = request.resource.data.get('maintenanceReportedOverdue', []);
+        let oldDates = resource.data.get('maintenance', {});
+        let newDates = request.resource.data.get('maintenance', {});
+        return before.hasAll(after) && (before == after ||
+          (oldDates is map && newDates is map &&
+           newDates.diff(oldDates).affectedKeys().hasAll(before.toSet().difference(after.toSet()))));
+      }
       function validStation(data, stationId) {
+        let label = data.get('functionLabel', 'Arsenal');
+        let maintenance = data.get('maintenance', '');
+        let calibrationPeriod = data.get('maintenanceCalibrationPeriod', 'semiannual');
         return data.keys().hasAll(['id', 'name', 'qrCode', 'order', 'active', 'createdByUid', 'createdAt', 'updatedByUid', 'updatedAt', 'version']) &&
-          data.keys().hasOnly(['id', 'name', 'functionLabel', 'qrCode', 'start', 'end', 'order', 'active', 'maintenance', 'maintenanceCalibrationPeriod', 'createdByUid', 'createdAt', 'updatedByUid', 'updatedAt', 'version']) &&
+          data.keys().hasOnly(['id', 'name', 'functionLabel', 'qrCode', 'start', 'end', 'order', 'active', 'maintenance', 'maintenanceCalibrationPeriod', 'maintenanceReportedOverdue', 'createdByUid', 'createdAt', 'updatedByUid', 'updatedAt', 'version']) &&
           data.id == stationId && data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
-          (!data.keys().hasAny(['functionLabel']) || (data.functionLabel is string && data.functionLabel.size() > 0 && data.functionLabel.size() <= 120)) &&
+          label is string && label.size() > 0 && label.size() <= 120 &&
           data.qrCode is string && data.qrCode.size() > 0 && data.qrCode.size() <= 300 &&
           (!data.keys().hasAny(['start']) || validIsoDay(data.start)) &&
           (!data.keys().hasAny(['end']) || validIsoDay(data.end)) &&
           (!(data.keys().hasAny(['start']) && data.keys().hasAny(['end'])) || data.start <= data.end) &&
-          (!data.keys().hasAny(['maintenance']) || validStationMaintenance(data.maintenance)) &&
-          (!data.keys().hasAny(['maintenanceCalibrationPeriod']) ||
-           (data.maintenanceCalibrationPeriod is string && data.maintenanceCalibrationPeriod in ['annual', 'semiannual'])) &&
+          validStationMaintenance(maintenance) &&
+          calibrationPeriod in ['annual', 'semiannual'] &&
+          validReportedOverdue(data.get('maintenanceReportedOverdue', [])) &&
           data.order is int && data.order >= 0 && data.order <= 9999 && data.active is bool &&
           data.createdByUid is string && data.createdByUid.size() > 0 && data.createdByUid.size() <= 128 && data.createdAt is timestamp &&
           data.updatedByUid == request.auth.uid && data.updatedAt is timestamp && data.version is int && data.version >= 1;
       }
 
+      function validStationUpdate() {
+        let updated = request.resource.data;
+        let current = resource.data;
+        let changed = updated.diff(current).affectedKeys();
+        return can('checklistManage') && validStation(updated, stationId) &&
+          (!changed.hasAny(['functionLabel']) || stationTitleEditor()) &&
+          updated.createdByUid == current.createdByUid && updated.createdAt == current.createdAt &&
+          updated.updatedAt == request.time && updated.version == current.version + 1 &&
+          validReportedOverdueUpdate() &&
+          changed.hasOnly(['name', 'functionLabel', 'qrCode', 'start', 'end', 'order', 'active', 'maintenance', 'maintenanceCalibrationPeriod', 'maintenanceReportedOverdue', 'updatedByUid', 'updatedAt', 'version']);
+      }
+
       allow read: if folderReadAllowed_(['operacao', 'operacao/checklist']) && (moduleSession() && (checklistAccess()));
       allow create: if moduleSession() && (can('checklistManage') && validStation(request.resource.data, stationId) &&
         (!request.resource.data.keys().hasAny(['functionLabel']) || stationTitleEditor()) &&
+        request.resource.data.get('maintenanceReportedOverdue', []).size() == 0 &&
         request.resource.data.createdByUid == request.auth.uid && request.resource.data.updatedByUid == request.auth.uid &&
         request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time && request.resource.data.version == 1);
-      allow update: if moduleSession() && (can('checklistManage') && validStation(request.resource.data, stationId) &&
-        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['functionLabel']) || stationTitleEditor()) &&
-        request.resource.data.createdByUid == resource.data.createdByUid && request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedByUid == request.auth.uid && request.resource.data.updatedAt == request.time &&
-        request.resource.data.version == resource.data.version + 1 &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'functionLabel', 'qrCode', 'start', 'end', 'order', 'active', 'maintenance', 'maintenanceCalibrationPeriod', 'updatedByUid', 'updatedAt', 'version']));
+      allow update: if moduleSession() && validStationUpdate();
       allow delete: if moduleSession() && (false);
     }
     match /checklists/{checklistId} {

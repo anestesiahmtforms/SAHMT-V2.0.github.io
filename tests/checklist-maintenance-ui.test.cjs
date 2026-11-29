@@ -212,6 +212,22 @@ test('vencimento usa hoje e não a data histórica, com alerta apenas no item ve
   assert.equal(h.alert().hidden, false); assert.equal(h.overdue('preventiveAnnual'), true); assert.equal(h.overdue('electricalAnnual'), false); assert.equal(h.overdue('calibrationSemiannual'), false);
   assert.match(h.result.html, /MANUTENÇÃO EM ATRASO/); assert.ok(!h.result.html.includes('Arsenal fictício A')); assert.equal(h.title.textContent, 'Arsenal fictício A');
 });
+test('atraso do cronograma aparece no banner mesmo sem dia e sai ao salvar reagendamento', async () => {
+  const h = harness(), a = station('A');
+  a.maintenance = dates('', '2027-02-02', '2027-03-03');
+  a.maintenanceReportedOverdue = ['preventiveAnnual'];
+  h.show(a);
+  assert.equal(h.alert().hidden, false);
+  assert.equal(h.input().value, '');
+  assert.equal(h.overdue('preventiveAnnual'), true);
+  assert.match(h.controls.html, /data-checklist-maintenance-reported="preventiveAnnual"\s*>Em atraso no plano/);
+  h.edit(); h.input().value = '2027-01';
+  const pending = h.save().fire('click'); await h.started.promise;
+  h.response.resolve({maintenance: dates('2027-01', '2027-02-02', '2027-03-03'), maintenanceReportedOverdue: []});
+  await pending;
+  assert.equal(h.alert().hidden, true);
+  assert.equal(h.overdue('preventiveAnnual'), false);
+});
 test('datas salvas e alerta persistem ao reabrir e datas futuras não são incrementadas', async () => {
   const h = harness(), a = station('A'); h.show(a); h.edit(); h.input().value = '2026-09-30'; const pending = h.save().fire('click'); await h.started.promise;
   h.response.resolve({maintenance: dates('2026-09-30')}); await pending; assert.equal(h.alert().hidden, false); assert.equal(h.overdue('preventiveAnnual'), true);

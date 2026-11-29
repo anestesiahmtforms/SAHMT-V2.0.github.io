@@ -1,7 +1,7 @@
 import {getFirestore} from 'firebase/firestore/lite';
 import {assertOnlineOperation, unconfirmedWrite} from './online-only.js';
 import {managementDataProject, managementDataGeneration, managementDatabase as managementFullDatabase, managementProfileCollection, managementProfileData} from './management-domain-store.js';
-import {checklistMaintenanceForWrite} from './checklist-maintenance.js';
+import {checklistMaintenanceForWrite, checklistMaintenanceStillReportedOverdue} from './checklist-maintenance.js';
 import {readChecklistQrStation} from './checklist-static.js';
 import {readChecklistStationDay} from './checklist-history.js';
 import {normalizeChecklistStationTitle} from './checklist-display.js';
@@ -1956,6 +1956,7 @@ export async function saveChecklistStation(input, uid) {
       ...(current.exists() && Object.hasOwn(current.data(), 'functionLabel') ? {functionLabel: current.data().functionLabel} : {}),
       ...(current.exists() && Object.hasOwn(current.data(), 'maintenance') ? {maintenance: current.data().maintenance} : {}),
       ...(current.exists() && Object.hasOwn(current.data(), 'maintenanceCalibrationPeriod') ? {maintenanceCalibrationPeriod: current.data().maintenanceCalibrationPeriod} : {}),
+      ...(current.exists() && Object.hasOwn(current.data(), 'maintenanceReportedOverdue') ? {maintenanceReportedOverdue: current.data().maintenanceReportedOverdue} : {}),
       createdByUid: current.exists() ? current.data().createdByUid : uid,
       createdAt: current.exists() ? current.data().createdAt : serverTimestamp(),
       updatedByUid: uid,
@@ -2606,9 +2607,13 @@ export async function saveChecklistStationMaintenance(stationId, value, uid) {
   const result = await runTransaction(db, async (transaction) => {
     const current = await transaction.get(ref);
     if (!current.exists()) throw new Error('Arsenal não encontrado.');
-    const update = {maintenance, updatedByUid: uid, updatedAt: serverTimestamp(), version: Math.max(1, Number(current.data().version) || 1) + 1};
+    const station = current.data();
+    const update = {maintenance, updatedByUid: uid, updatedAt: serverTimestamp(), version: Math.max(1, Number(station.version) || 1) + 1};
+    if (Array.isArray(station.maintenanceReportedOverdue) && maintenance && typeof maintenance === 'object') {
+      update.maintenanceReportedOverdue = checklistMaintenanceStillReportedOverdue(station, maintenance);
+    }
     transaction.update(ref, update);
-    return {...current.data(), ...update};
+    return {...station, ...update};
   });
   if (!operationalModuleEnabled('FG')) void globalThis.sahmtMirrorConfirmedSource?.('stations/'+stationId);
   return result;

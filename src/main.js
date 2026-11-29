@@ -2682,10 +2682,10 @@ function showChecklistStationBanner(station, record, day, stations, {fromQr = fa
   const activeLabel = active ? 'Arsenal ativo' : 'Arsenal inativo';
   const maintenanceFields = [['preventiveAnnual', 'Preventiva Anual'], ['electricalAnnual', 'Elétrica Anual'], ['calibrationSemiannual', station.maintenanceCalibrationPeriod === 'annual' ? 'Calibração Anual' : 'Calibração Semestral']];
   const maintenance = normalizeChecklistMaintenance(station.maintenance);
-  const overdueMaintenance = checklistMaintenanceOverdue(maintenance, todayInputValue());
+  const overdueMaintenance = checklistMaintenanceOverdue(maintenance, todayInputValue(), station.maintenanceReportedOverdue);
   result.innerHTML = `<div class="checklist-station-result__heading checklist-station-result--${!active ? 'inactive' : record?.condition === 'SIM' ? 'complete' : record?.condition === 'NAO' ? 'nonconforming' : active ? 'pending' : 'inactive'}"><span>Situação atual do arsenal</span><strong>${resultLabel}</strong><span>${activeLabel}</span><span class="checklist-maintenance-alert" data-checklist-maintenance-alert ${Object.values(overdueMaintenance).some(Boolean) ? '' : 'hidden'}>MANUTENÇÃO EM ATRASO</span></div>`;
   const answerMarkup = showAnswers ? `<div class="checklist-station-response"><div class="checklist-station-response-options"><button class="checklist-answer-button checklist-answer-button--yes" type="button" data-checklist-banner-answer="SIM">Conforme</button><button class="checklist-answer-button checklist-answer-button--no" type="button" data-checklist-banner-answer="NAO">Não Conforme</button></div><label class="checklist-station-justification" data-checklist-justification hidden>Justificativa<textarea id="checklist-station-occurrence" rows="3" maxlength="500" placeholder="Descreva a não conformidade"></textarea></label><button class="primary-button" type="button" data-checklist-banner-save hidden>Salvar checklist</button></div>` : '';
-  const maintenanceMarkup = `<section class="checklist-station-block checklist-maintenance" aria-labelledby="checklist-maintenance-title"><h4 id="checklist-maintenance-title">Manutenção deste Equipamento</h4>${maintenanceFields.map(([key, label]) => `<label class="checklist-maintenance-date${overdueMaintenance[key] ? ' is-overdue' : ''}" data-checklist-maintenance-row="${key}"><span>${label}</span><input type="${checklistMaintenanceInputType(maintenance[key])}" data-checklist-maintenance-date="${key}" value="${escapeHtml(maintenance[key])}" disabled></label>`).join('')}${canManage ? '<button class="secondary-button" type="button" data-checklist-maintenance-edit>Editar Manutenção</button><button class="primary-button" type="button" data-checklist-maintenance-save hidden>Salvar Manutenção</button>' : ''}</section>`;
+  const maintenanceMarkup = `<section class="checklist-station-block checklist-maintenance" aria-labelledby="checklist-maintenance-title"><h4 id="checklist-maintenance-title">Manutenção deste Equipamento</h4>${maintenanceFields.map(([key, label]) => `<label class="checklist-maintenance-date${overdueMaintenance[key] ? ' is-overdue' : ''}" data-checklist-maintenance-row="${key}"><span>${label}<small data-checklist-maintenance-reported="${key}" ${station.maintenanceReportedOverdue?.includes(key) ? '' : 'hidden'}>Em atraso no plano</small></span><input type="${checklistMaintenanceInputType(maintenance[key])}" data-checklist-maintenance-date="${key}" value="${escapeHtml(maintenance[key])}" disabled></label>`).join('')}${canManage ? '<button class="secondary-button" type="button" data-checklist-maintenance-edit>Editar Manutenção</button><button class="primary-button" type="button" data-checklist-maintenance-save hidden>Salvar Manutenção</button>' : ''}</section>`;
   const managementMarkup = canManage ? `<section class="checklist-station-block checklist-admin-actions" aria-label="Administração do arsenal"><button class="secondary-button" type="button" data-checklist-station-active="true" ${active ? 'disabled' : ''}>Ativar Arsenal</button><button class="secondary-button" type="button" data-checklist-station-active="false" ${!active ? 'disabled' : ''}>Desativar Arsenal</button></section>` : '';
   responses.innerHTML = answerMarkup;
   checker.innerHTML = `${inherited}${occurrence}${!record?.occurrence && record?.condition === 'NAO' ? '<p>Justificativa não informada neste registro.</p>' : ''}<p class="checklist-station-commitment" ${record?.condition === 'NAO' ? '' : 'hidden'}>${escapeHtml(CHECKLIST_NONCONFORMING_COMMITMENT)}</p>${checkerMarkup}`;
@@ -2749,9 +2749,9 @@ function showChecklistStationBanner(station, record, day, stations, {fromQr = fa
   }
   const maintenanceInputs = maintenanceFields.map(([key]) => actions.querySelector(`[data-checklist-maintenance-date="${key}"]`));
   const maintenanceSave = actions.querySelector('[data-checklist-maintenance-save]');
-  const updateMaintenanceDisplay = (value) => {
-    const dates = normalizeChecklistMaintenance(value);
-    const overdue = checklistMaintenanceOverdue(dates, todayInputValue());
+  const updateMaintenanceDisplay = () => {
+    const dates = normalizeChecklistMaintenance(station.maintenance);
+    const overdue = checklistMaintenanceOverdue(dates, todayInputValue(), station.maintenanceReportedOverdue);
     const alert = result.querySelector('[data-checklist-maintenance-alert]');
     if (alert) alert.hidden = !Object.values(overdue).some(Boolean);
     maintenanceFields.forEach(([key], index) => {
@@ -2759,6 +2759,8 @@ function showChecklistStationBanner(station, record, day, stations, {fromQr = fa
       maintenanceInputs[index].value = dates[key];
       maintenanceInputs[index].disabled = true;
       actions.querySelector(`[data-checklist-maintenance-row="${key}"]`)?.classList.toggle('is-overdue', overdue[key]);
+      const reported = actions.querySelector(`[data-checklist-maintenance-reported="${key}"]`);
+      if (reported) reported.hidden = !station.maintenanceReportedOverdue?.includes(key);
     });
   };
   actions.querySelector('[data-checklist-maintenance-edit]')?.addEventListener('click', () => {
@@ -2778,7 +2780,8 @@ function showChecklistStationBanner(station, record, day, stations, {fromQr = fa
       const saved = await saveChecklistStationMaintenance(station.id, maintenanceValue, maintenanceUid);
       if (!maintenanceBannerWritable()) return;
       station.maintenance = saved.maintenance;
-      updateMaintenanceDisplay(saved.maintenance);
+      station.maintenanceReportedOverdue = saved.maintenanceReportedOverdue;
+      updateMaintenanceDisplay();
       maintenanceSave.hidden = true;
       status.textContent = 'Manutenção salva.';
     } catch (error) {
