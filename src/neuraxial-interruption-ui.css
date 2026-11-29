@@ -41,6 +41,15 @@
   overflow-wrap: anywhere;
 }
 
+.neuraxial-result:has([data-neuraxial-result]:empty) {
+  padding: 0;
+  border: 0;
+}
+
+.neuraxial-result:has([data-neuraxial-result]:empty) h3 {
+  display: none;
+}
+
 .neuraxial-result h3,
 .neuraxial-result h4 {
   margin: 0;
@@ -86,7 +95,9 @@
 }
 
 .neuraxial-scope {
-  margin: 0 0 1rem;
+  margin: 0 0 .55rem;
+  font-size: .88rem;
+  line-height: 1.45;
 }
 
 .neuraxial-result [data-neuraxial-result] > button {

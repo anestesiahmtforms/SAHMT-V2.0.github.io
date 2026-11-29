@@ -1,21 +1,16 @@
 .management-hub-dialog[data-panel="anestheticPorte"] .management-hub-body {
-  display: block;
-}
-
-.management-hub-dialog[data-panel="anestheticPorte"][open]:has([data-porte-file-view]:not([hidden])) {
-  width: min(96vw, 820px);
+  gap: .45rem;
 }
 
 .porte-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: .4rem .6rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .55rem;
 }
 
 .porte-toolbar label {
-  grid-column: 1 / -1;
-  font-size: .86rem;
+  font-size: .82rem;
   font-weight: 800;
 }
 
@@ -26,73 +21,31 @@
   box-sizing: border-box;
   border: 1px solid #9ab1bc;
   border-radius: 10px;
-  padding: .55rem .65rem;
+  padding: .45rem .6rem;
   background: #fff;
   color: #123854;
-  font: inherit;
+  font-size: 16px;
 }
 
-.porte-toolbar button {
-  min-height: 44px;
-  max-width: 11rem;
-  padding-inline: .7rem;
+.porte-status {
+  font-size: .85rem;
+  line-height: 1.3;
+  max-height: 3.5em;
+  overflow: auto;
 }
 
-.porte-results {
-  display: grid;
-  gap: .7rem;
+.porte-status:empty {
+  position: absolute;
 }
 
-.porte-results:not(:empty) {
-  margin-top: .7rem;
-}
-
-.porte-result {
-  padding: .9rem;
-  border: 1px solid #b9cbd4;
-  border-radius: 12px;
-  background: #fffdf6;
-  overflow-wrap: anywhere;
-}
-
-.porte-result h3 {
-  margin: .25rem 0 .75rem;
-  font-size: 1.05rem;
-}
-
-.porte-code {
+.porte-status p {
   margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.porte-result dl {
-  margin: 0;
-}
-
-.porte-result dd {
-  margin: 0 0 .5rem;
-  font-weight: 750;
-}
-
-.porte-result dd.porte-value {
-  width: fit-content;
-  min-width: 3ch;
-  padding: .15rem .6rem;
-  border-radius: 8px;
-  background: #d9edf5;
-  color: #0e435d;
-  font-size: clamp(1.55rem, 5vw, 2.25rem);
-  line-height: 1.25;
-}
-
-.management-hub-body [data-porte-file-view] > h3 {
-  margin: 0 0 .5rem;
-  font-size: 1rem;
 }
 
 .porte-table-scroll {
   --porte-table-line: #a7bbc4;
-  max-height: min(58dvh, max(64px, calc(100dvh - 205px)), 32rem);
+  flex: 1 1 0;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--porte-table-line);
@@ -142,8 +95,14 @@
   font-weight: 800;
 }
 
+.porte-table tbody[data-porte-match] td:nth-child(2) {
+  background: #d9edf5;
+  color: #0e435d;
+  font-size: 1.15em;
+}
+
 @media (max-width: 390px) {
-  .porte-toolbar button { max-width: 8rem; font-size: .8rem; }
+  .porte-toolbar label { font-size: .75rem; }
   .porte-table { font-size: .79rem; }
   .porte-table :is(th, td) { padding-inline: .25rem; }
 }

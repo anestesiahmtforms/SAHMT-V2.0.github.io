@@ -3,120 +3,80 @@ import './anesthetic-porte-ui.css';
 const currency = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
 
 function normalizeCode(value) {
-  const code = String(value ?? '').trim();
+  const code = String(value ?? '');
   return /^[0-9.\s-]+$/.test(code) ? code.replace(/[.\s-]/g, '') : '';
 }
 
 export function mountAnestheticPorte(host, rows) {
   const document = host.ownerDocument;
-  const index = new Map();
-  for (const row of rows) {
-    const code = normalizeCode(row.code);
-    if (!code) throw Error('ANESTHETIC_PORTE_INVALID_CODE');
-    if (!index.has(code)) index.set(code, []);
-    index.get(code).push(row);
-  }
+  host.innerHTML = `<form class="porte-toolbar" role="search">
+    <label for="porte-procedure-code">DIGITE O CÓDIGO</label>
+    <input id="porte-procedure-code" type="search" inputmode="numeric" autocomplete="off" maxlength="32" aria-controls="porte-catalog">
+  </form>
+  <div class="porte-status" data-porte-status aria-live="polite"></div>
+  <div class="porte-table-scroll" role="region" aria-label="Códigos, portes anestésicos e procedimentos" tabindex="0">
+    <table id="porte-catalog" class="porte-table" aria-label="Tabela completa de porte anestésico">
+      <colgroup><col class="porte-table-code"><col class="porte-table-level"><col></colgroup>
+      <thead><tr><th scope="col">Código</th><th scope="col">Porte</th><th scope="col">Nome do procedimento</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>`;
 
-  host.innerHTML = `<div data-porte-search>
-    <form class="porte-toolbar" role="search">
-      <label for="porte-procedure-code">DIGITE O CÓDIGO</label>
-      <input id="porte-procedure-code" type="search" inputmode="numeric" autocomplete="off" maxlength="32">
-      <button type="button" class="secondary-button" data-porte-file>Abrir tabela completa</button>
-    </form>
-    <div class="porte-results" data-porte-results aria-live="polite"></div>
-  </div>
-  <section data-porte-file-view hidden>
-    <h3 tabindex="-1">Tabela completa</h3>
-    <div class="porte-table-scroll" role="region" aria-label="Códigos, portes anestésicos e procedimentos" tabindex="0">
-      <table class="porte-table" aria-label="Tabela completa de porte anestésico">
-        <colgroup><col class="porte-table-code"><col class="porte-table-level"><col></colgroup>
-        <thead><tr><th scope="col">Código</th><th scope="col">Porte</th><th scope="col">Nome do procedimento</th></tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-  </section>`;
-
-  const search = host.querySelector('[data-porte-search]');
-  const fileView = host.querySelector('[data-porte-file-view]');
-  const form = search.querySelector('form');
+  const form = host.querySelector('form');
   const input = form.querySelector('input');
-  const openFile = form.querySelector('[data-porte-file]');
-  const results = search.querySelector('[data-porte-results]');
-  let tableLoaded = false;
+  const status = host.querySelector('[data-porte-status]');
+  const scroll = host.querySelector('.porte-table-scroll');
+  const tableBody = scroll.querySelector('tbody');
+  const entries = rows.map(row => {
+    const element = document.createElement('tr');
+    for (const value of [row.code, row.porte, row.procedure]) {
+      element.insertCell().textContent = value;
+    }
+    return {element, code: normalizeCode(row.code), row};
+  });
 
-  function addText(parent, tag, content) {
-    const element = document.createElement(tag);
-    element.textContent = content;
-    parent.append(element);
-    return element;
-  }
+  function update() {
+    const query = input.value.trim();
+    const prefix = normalizeCode(query);
+    const visible = query ? entries.filter(entry => prefix && entry.code.startsWith(prefix)) : entries;
+    const exact = prefix ? visible.filter(entry => entry.code === prefix) : [];
+    tableBody.replaceChildren(...visible.map(entry => entry.element));
+    tableBody.toggleAttribute('data-porte-match', exact.length > 0);
+    scroll.scrollTop = 0;
+    scroll.scrollLeft = 0;
+    status.replaceChildren();
 
-  function renderResults() {
-    results.replaceChildren();
-    if (!input.value.trim()) return;
-    const code = normalizeCode(input.value);
-    if (!code) {
-      addText(results, 'p', 'Digite um código numérico.');
+    if (!query) return;
+    if (!prefix || !visible.length) {
+      status.textContent = prefix ? 'Código não encontrado.' : 'Digite um código numérico.';
       return;
     }
-    const matches = index.get(code);
-    if (!matches) {
-      const partial = [...index.keys()].some(value => value.startsWith(code));
-      addText(results, 'p', partial ? 'Complete o código.' : 'Código não encontrado.');
+    if (!exact.length) {
+      status.textContent = visible.length === 1 ? '1 registro encontrado' : visible.length + ' registros encontrados';
       return;
     }
-    for (const row of matches) {
-      const result = addText(results, 'article', '');
-      result.className = 'porte-result';
-      const context = matches.length > 1 ? ' · Página ' + row.page + ' do PDF' : '';
-      addText(result, 'p', 'Código ' + row.code + context).className = 'porte-code';
-      addText(result, 'h3', row.procedure);
-      const details = addText(result, 'dl', '');
-      addText(details, 'dt', 'Porte anestésico');
-      addText(details, 'dd', row.porte).className = 'porte-value';
-      addText(details, 'dt', 'Valor pago');
-      addText(details, 'dd', Number.isSafeInteger(row.paidCents) ? currency.format(row.paidCents / 100) : 'Valor não informado');
+    for (const {row} of exact) {
+      const amount = Number.isSafeInteger(row.paidCents) ? currency.format(row.paidCents / 100) : 'Valor não informado';
+      const line = document.createElement('p');
+      const value = document.createElement('strong');
+      value.textContent = amount;
+      const source = exact.length > 1 ? ' · Página ' + row.page + ' do PDF' : '';
+      line.append('Valor pago ', value, source);
+      status.append(line);
     }
-  }
-
-  function showFile() {
-    if (!tableLoaded) {
-      const tableRows = document.createDocumentFragment();
-      for (const row of rows) {
-        const item = document.createElement('tr');
-        addText(item, 'td', row.code);
-        addText(item, 'td', row.porte);
-        addText(item, 'td', row.procedure);
-        tableRows.append(item);
-      }
-      fileView.querySelector('tbody').append(tableRows);
-      tableLoaded = true;
-    }
-    search.hidden = true;
-    fileView.hidden = false;
-    fileView.querySelector('h3').focus();
-  }
-
-  function goBack() {
-    if (fileView.hidden) return false;
-    fileView.hidden = true;
-    search.hidden = false;
-    openFile.focus();
-    return true;
   }
 
   function submit(event) {
     event.preventDefault();
-    renderResults();
+    update();
   }
 
+  update();
   form.addEventListener('submit', submit);
-  input.addEventListener('input', renderResults);
-  openFile.addEventListener('click', showFile);
+  input.addEventListener('input', update);
 
-  return Object.assign(() => {
+  return () => {
     form.removeEventListener('submit', submit);
-    input.removeEventListener('input', renderResults);
-    openFile.removeEventListener('click', showFile);
-  }, {goBack});
+    input.removeEventListener('input', update);
+  };
 }

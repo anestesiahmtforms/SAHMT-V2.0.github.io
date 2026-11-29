@@ -207,29 +207,29 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 }
 .management-hub-dialog:is([data-panel="records"],[data-panel="surveys"],[data-panel="enquetes"],[data-panel="consultations"],[data-panel="tools"],[data-panel="biosafety"]) .management-hub-button{height:auto;min-height:64px;padding:12px 14px;font-size:.92rem}
 
-.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"])[open] {
+.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"], [data-panel="neuroaxis"])[open] {
   inset: 0;
   width: min(94vw, 540px);
   height: fit-content;
   max-height: calc(100dvh - var(--hub-edge) - var(--hub-edge));
   gap: 10px;
 }
-.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"]) .management-hub-header {
+.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"], [data-panel="neuroaxis"]) .management-hub-header {
   min-height: 0;
   padding: 8px 12px;
   gap: 6px 10px;
 }
-.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"]) .management-hub-content-panel {
+.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"], [data-panel="neuroaxis"]) .management-hub-content-panel {
   height: auto;
 }
-.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"]) .management-hub-body {
+.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"], [data-panel="neuroaxis"]) .management-hub-body {
   padding: 10px 12px;
   overflow-y: auto;
 }
-.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"]) .management-hub-footer {
+.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"], [data-panel="neuroaxis"]) .management-hub-footer {
   padding: 5px 12px 9px;
 }
-.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"]) .management-hub-footer button {
+.management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"], [data-panel="neuroaxis"]) .management-hub-footer button {
   min-height: 44px;
 }
 .management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"]) .management-hub-grid {
@@ -239,6 +239,14 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 .management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"]) .management-hub-button {
   min-height: 48px;
   padding: 6px 10px;
+}
+
+.management-hub-dialog[data-panel="anestheticPorte"][open] {
+  width: min(96vw, 820px);
+  height: min(88dvh, 680px);
+}
+.management-hub-dialog[data-panel="anestheticPorte"] .management-hub-body {
+  overflow: hidden;
 }
 
 .management-hub-dialog[data-panel="surveys"] .management-hub-grid{grid-auto-rows:minmax(52px,auto)}
