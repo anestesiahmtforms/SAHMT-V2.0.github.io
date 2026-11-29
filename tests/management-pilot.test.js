@@ -180,7 +180,24 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
  assert.equal(hub({},items[0].panel).dialog.dataset.panel,'home');
  clickItem(h,2);
  assert.equal(h.dialog.dataset.panel,'ropIndicators');
- assert.equal(panels.ropIndicators.items.length,6);
+ const areas=panels.ropIndicators.items;
+ assert.equal(areas.length,6);
+ assert.deepEqual(areas.map(({panel})=>panels[panel].items.length),[4,7,4,4,2,1]);
+ const ids=new Set();
+ for(const [areaIndex,{panel}] of areas.entries()){
+  clickItem(h,areaIndex);
+  assert.equal(h.dialog.dataset.panel,panel);
+  for(const [itemIndex,item] of panels[panel].items.entries()){
+   clickItem(h,itemIndex);
+   assert.equal(h.dialog.dataset.panel,item.panel);
+   assert.equal(h.heading.textContent,item.label);
+   ids.add(panels[item.panel].ropId);
+   h.handlers['back-click']();
+   assert.equal(h.dialog.dataset.panel,panel);
+  }
+  h.handlers['back-click']();
+ }
+ assert.equal(ids.size,22);
 });
 
 test('client satisfaction is discoverable to the team and returns one banner at a time',()=>{

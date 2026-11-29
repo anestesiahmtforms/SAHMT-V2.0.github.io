@@ -83,3 +83,20 @@ test('client satisfaction stores private, independent receipts for the current r
  assert.equal((await getDoc(ref)).data().proposalVersion,1);
  await assertFails(setDoc(ref,{proposalVersion:2,proposalAt:serverTimestamp()},{merge:true}));
 });
+
+test('ROP registers are scoped to a catalog item, a month and an active FC administrator',async()=>{
+ const ref=(db,rop='profilaxia-tev',period='2026-11')=>doc(db,'ropIndicatorRecords',rop,'periods',period);
+ const admin=google('admin'),member=google();
+ const record=(version,fields={})=>({evaluated:10,compliant:9,notes:'Teste',version,updatedBy:'admin',updatedAt:serverTimestamp(),...fields});
+ await assertSucceeds(getDoc(ref(admin)));
+ await assertFails(getDoc(ref(member)));
+ await assertFails(setDoc(ref(member),record(1,{updatedBy:uid})));
+ await assertFails(setDoc(ref(admin,'invalid'),record(1)));
+ await assertFails(setDoc(ref(admin,'profilaxia-tev','2026-13'),record(1)));
+ await assertFails(setDoc(ref(admin),record(1,{compliant:11})));
+ await assertSucceeds(setDoc(ref(admin),record(1)));
+ await assertFails(setDoc(ref(admin),record(1)));
+ await assertSucceeds(setDoc(ref(admin),record(2,{compliant:10})));
+ assert.equal((await getDoc(ref(admin))).data().compliant,10);
+ await assertSucceeds(setDoc(ref(admin,'profilaxia-tev','2026-12'),record(1,{evaluated:0,compliant:0})));
+});

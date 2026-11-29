@@ -193,6 +193,16 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
     if(current())return mountClientSatisfaction(body,{openRepository:openClientSatisfaction,current});
    }).catch(()=>{if(current())body.textContent='Resultado indisponível. Volte e tente novamente.';});
   }
+  if(spec.ropId){
+   body.innerHTML='<p role="status">Carregando o registro…</p>';
+   const current=()=>!disposed&&ticket===renderId&&isSurveySessionCurrent()&&panelFolderAllowed(panel);
+   void import('./rop-indicator-ui.js').then(({mountRopIndicator})=>{
+    if(current())return mountRopIndicator(body,{area:spec.area,current,openRepository:async isCurrent=>{
+     const {openRopIndicatorRepository}=await import('./rop-indicator-repository.js');
+     return openRopIndicatorRepository({uid:performanceUid,ropId:spec.ropId,isCurrent});
+    }});
+   }).catch(()=>{if(current())body.textContent='Registro indisponível. Volte e tente novamente.';});
+  }
   if(panel==='anestheticPorte'&&toolsAllowed()){
    body.innerHTML='<p role="status">Carregando tabela…</p>';
    const current=()=>!disposed&&ticket===renderId&&isSurveySessionCurrent();
@@ -283,7 +293,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
    const previous=panel;
    panel=parent;
    render();
-   if(parent==='strategicIndicators'){
+   if(parent==='strategicIndicators'||parent.startsWith('rop-area-')){
     const index=panels[parent].items.findIndex(item=>item.panel===previous);
     body.querySelector('[data-hub-item="'+index+'"]')?.focus();
    }

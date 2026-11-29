@@ -1,3 +1,5 @@
+import {ropIndicatorAreas} from './rop-indicator-catalog.js';
+
 const paths={
  groups:'M3 7h18v14H3zM7 7V3h10v4M7 12h10M7 16h7',
  performance:'m3 17 6-6 4 3 8-10M15 4h6v6M3 21h18',
@@ -51,10 +53,12 @@ export const governancePanels={
   {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}
  ]},
  ropIndicators:{title:'INDICADORES DAS ROPS',icon:'indicators',parent:'records',access:'records',
-  items:strategicIndicators.slice(0,6).map(({id,title})=>({label:title,icon:'indicators',panel:'rop-'+id,access:'records'}))},
- ...Object.fromEntries(strategicIndicators.slice(0,6).map(({id,title})=>['rop-'+id,{
-  title,icon:'indicators',parent:'ropIndicators',access:'records',message:'O formulário de registro deste indicador será disponibilizado aqui.'
- }])),
+  items:ropIndicatorAreas.map(({id,title})=>({label:title,icon:'indicators',panel:'rop-area-'+id,access:'records'}))},
+ ...Object.fromEntries(ropIndicatorAreas.flatMap(area=>[
+  ['rop-area-'+area.id,{title:area.title,icon:'indicators',parent:'ropIndicators',access:'records',
+   items:area.items.map(([id,title])=>({label:title,icon:'indicators',panel:'rop-'+id,access:'records'}))}],
+  ...area.items.map(([id,title])=>['rop-'+id,{title,icon:'indicators',parent:'rop-area-'+area.id,access:'records',ropId:id,area:area.title}])
+ ])),
  otherIndicators:{title:'OUTROS INDICADORES - SAHMT',icon:'indicators',parent:'records',access:'clientSatisfaction',items:[
   {label:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',panel:'clientSatisfaction',access:'clientSatisfaction'}
  ]},
@@ -107,5 +111,8 @@ export const governancePanels={
 
 export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',strategicIndicators:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',enquetes:'consultas',consultations:'consultas',tools:'consultas/pesquisas',neuroaxis:'consultas/pesquisas',frail:'consultas/pesquisas',anestheticPorte:'consultas/pesquisas',mallampati:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};
 for(const {id} of strategicIndicators)governancePanelFolders[id]=governancePanelFolders.strategicIndicators;
-for(const {id} of strategicIndicators.slice(0,6))governancePanelFolders['rop-'+id]='registros';
+for(const area of ropIndicatorAreas){
+ governancePanelFolders['rop-area-'+area.id]='registros';
+ for(const [id] of area.items)governancePanelFolders['rop-'+id]='registros';
+}
 for(const panel of ['ropIndicators','otherIndicators','clientSatisfaction','clientSatisfaction2026'])governancePanelFolders[panel]='registros';
