@@ -54,7 +54,10 @@ export const governancePanels={
  professional:{title:'Cadastro Profissional - SAHMT',icon:'professional',parent:'institutional'},
  epidemiological:{title:'Cadastro Epidemiológico - SAHMT',icon:'epidemiological',parent:'institutional'},
  general:{title:'Acesso Geral',icon:'climate',parent:'enquetes'},
- tools:{title:'Ferramentas',icon:'groups',parent:'surveys',message:'Nenhuma ferramenta cadastrada.'},
+ tools:{title:'Ferramentas',icon:'groups',parent:'surveys',items:[
+  {label:'Tempo de suspensão para bloqueio de neuroeixo',icon:'wellbeing',panel:'neuroaxis'}
+ ]},
+ neuroaxis:{title:'Bloqueio de neuroeixo',icon:'wellbeing',parent:'tools'},
  fePerformance:{title:'Desempenho FE',icon:'performance',parent:'general'},
  climateForm:{title:'Pesquisa de clima organizacional',icon:'climate',parent:'institutional'},
  stressForm:{title:'Estresse e fadiga',icon:'wellbeing',parent:'institutional'}
@@ -62,4 +65,4 @@ export const governancePanels={
 
 export const governanceGeneralPerformance={label:'DESEMPENHO FE',panel:'fePerformance',icon:'performance'};
 
-export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',enquetes:'consultas',consultations:'consultas',institutional:'consultas',general:'consultas/pesquisas',tools:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};
+export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',enquetes:'consultas',consultations:'consultas',institutional:'consultas',general:'consultas/pesquisas',tools:'consultas/pesquisas',neuroaxis:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};

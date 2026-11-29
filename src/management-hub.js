@@ -11,7 +11,7 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
  if(initialPanel==='indicators')initialPanel='records';
  const institutionalAllowed=()=>access.institutionalSurveys===true;
  const teamSurveyPanels=['climateForm','stressForm'];
- const restrictedPanels=new Set(['institutional','professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools']);
+ const restrictedPanels=new Set(['institutional','professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis']);
  const surveyForPanel=name=>surveySelection?.surveyForPanel(name);
  const restrictedAllowed=()=>Boolean(surveySelection)||panels.institutional.items.some(item=>access[item.access]===true);
  const pollsAllowed=()=>institutionalAllowed()||restrictedAllowed();
@@ -22,7 +22,8 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
   consultations:consultationsAllowed,
   institutional:restrictedAllowed,
   general:institutionalAllowed,
-  tools:institutionalAllowed
+  tools:institutionalAllowed,
+  neuroaxis:institutionalAllowed
  };
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
@@ -103,7 +104,7 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
    if(item.access==='groups'&&!itemNavigable(item))return '';
    if(item.access==='communication'&&!communicationAllowed)return '';
    if(item.access==='fiControl'&&access.fiControl!==true)return '';
-   if(['surveys','enquetes','consultations','institutional'].includes(panel)&&!itemNavigable(item))return '';
+   if(['surveys','enquetes','consultations','institutional','tools'].includes(panel)&&!itemNavigable(item))return '';
    if(['performance','faPerformance','fcPerformance'].includes(item.access)&&access[item.access]!==true)return '';
    const state=panelFolderState(item.panel||item.route);
    const allowed=itemNavigable(item);
@@ -140,6 +141,12 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
    body.innerHTML='<p role="status">Preparando a escala…</p>';
    const current=()=>!disposed&&ticket===renderId&&panel==='yearEnd'&&isSurveySessionCurrent();
    void import('./year-end-schedule-ui.js').then(({mountYearEndSchedule})=>{if(!current())return;cleanupYearEnd=mountYearEndSchedule(body,{isCurrent:current,onConfirmed:onYearEndConfirmed,connectAccess:connectYearEndAccess,createRepository:current=>createYearEndRepository(current)});}).catch(()=>{if(current())body.innerHTML='<p role="alert">Não foi possível abrir a escala. Volte e tente novamente.</p>';});
+  }
+  if(panel==='neuroaxis'&&institutionalAllowed()){
+   body.innerHTML='<p role="status">Carregando buscador…</p>';
+   void Promise.all([import('./neuraxial-interruption-ui.js'),import('./neuraxial-interruption-reference.js'),import('./neuraxial-interruption-ui.css')]).then(([ui,reference])=>{
+    if(!disposed&&ticket===renderId&&isSurveySessionCurrent())ui.mountNeuraxialInterruption(body,reference.neuraxialMedications);
+   }).catch(()=>{if(!disposed&&ticket===renderId)body.textContent='Buscador indisponível. Volte e tente novamente.';});
   }
   if(panel==='general'&&institutionalAllowed()){
   const surveyCard=(kind,panel,title,subtitle)=>'<button type="button" class="management-hub-button management-survey-card" data-survey-panel="'+panel+'"'+' data-folder-state="'+(panelFolderState(panel)||'')+'"'+'><span class="management-hub-medallion">'+icon(kind)+'</span><span class="management-hub-label"><strong class="management-survey-title">'+title+'</strong>'+(panelFolderAllowed(panel)?'<span class="management-survey-subtitle">'+subtitle+'</span>':'')+'</span><span class="management-hub-arrow" aria-hidden="true">›</span></button>';
