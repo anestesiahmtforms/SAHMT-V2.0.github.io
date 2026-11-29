@@ -1,32 +1,30 @@
 import {bindSurveySession} from './survey-session-bridge.js';
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
-import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders,governanceGeneralPerformance as generalPerformance} from './governance-navigation.js';
+import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders} from './governance-navigation.js';
 import './management-hub.css';
 import './fe-performance.css';
 
 // Surveys reuse the authenticated app session; only broad affiliation goes to FE.
 export function mountManagementHub(root,{access={},initialPanel='home',requiredRegistrationPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null}={}){
- access={...access,professional:access.professional??access.surveys,communication:communicationAllowed,teamSurveys:climateEnabled&&access.teamSurveys===true};
- if(['biosafety','dosimetryHistory'].includes(initialPanel))initialPanel='institutional';
+ access={...access,professional:access.professional??access.surveys,communication:communicationAllowed,
+  teamSurveys:climateEnabled&&access.teamSurveys===true,fePerformance:climateEnabled&&access.institutionalSurveys===true&&access.fePerformance===true};
+ if(['institutional','general','biosafety','dosimetryHistory'].includes(initialPanel))initialPanel='enquetes';
  if(initialPanel==='indicators')initialPanel='records';
- const institutionalAllowed=()=>access.institutionalSurveys===true;
+ const toolsAllowed=()=>access.institutionalSurveys===true;
  const teamSurveyPanels=['climateForm','stressForm'];
- const restrictedPanels=new Set(['institutional','professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati']);
+ const restrictedPanels=new Set(['professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati']);
  const surveyForPanel=name=>surveySelection?.surveyForPanel(name);
- const restrictedAllowed=()=>Boolean(surveySelection)||panels.institutional.items.some(item=>access[item.access]===true);
- const pollsAllowed=()=>institutionalAllowed()||restrictedAllowed();
+ const pollsAllowed=()=>panels.enquetes.items.some(itemAllowed);
  const consultationsAllowed=()=>panels.consultations.items.some(item=>access[item.access]===true);
  const menuAccess={
-  surveys:()=>pollsAllowed()||consultationsAllowed(),
+  surveys:()=>pollsAllowed()||consultationsAllowed()||toolsAllowed(),
   enquetes:pollsAllowed,
   consultations:consultationsAllowed,
-  institutional:restrictedAllowed,
-  general:institutionalAllowed,
-  tools:institutionalAllowed,
-  neuroaxis:institutionalAllowed,
-  frail:institutionalAllowed,
-  anestheticPorte:institutionalAllowed,
-  mallampati:institutionalAllowed
+  tools:toolsAllowed,
+  neuroaxis:toolsAllowed,
+  frail:toolsAllowed,
+  anestheticPorte:toolsAllowed,
+  mallampati:toolsAllowed
  };
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
@@ -39,7 +37,7 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
   if(state==='inactive'||surveysState==='inactive')return 'inactive';
   return state==='active'&&surveysState==='active'?'active':null;
  };
- const navigationOnly=['surveys','enquetes','consultations','institutional','general','records','biosafety'];
+ const navigationOnly=['surveys','enquetes','consultations','records'];
  const panelAllowed=name=>profilePanelAllowed(name)||Boolean(surveyForPanel(name))||(access.inactiveFolderNavigation===true&&!restrictedPanels.has(name)&&Object.hasOwn(panelFolders,name)&&!folderAllowed(panelFolders[name]));
  const itemNavigable=item=>item.access==='groups'?access.groups===true:itemAllowed(item)||(access.inactiveFolderNavigation===true&&!restrictedPanels.has(item.panel||item.route)&&Object.hasOwn(panelFolders,item.panel||item.route)&&!panelFolderAllowed(item.panel||item.route));
  const profilePanelAllowed=name=>Object.hasOwn(menuAccess,name)?menuAccess[name]():biosafetyPanels.includes(name)?access.biosafety===true:teamSurveyPanels.includes(name)?access.teamSurveys:name==='home'||access[name==='yearEnd'?'yearEndSchedule':name]===true;
@@ -107,7 +105,7 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
    if(item.access==='groups'&&!itemNavigable(item))return '';
    if(item.access==='communication'&&!communicationAllowed)return '';
    if(item.access==='fiControl'&&access.fiControl!==true)return '';
-   if(['surveys','enquetes','consultations','institutional','tools'].includes(panel)&&!itemNavigable(item))return '';
+   if(['surveys','enquetes','consultations','tools'].includes(panel)&&!itemNavigable(item))return '';
    if(['performance','faPerformance','fcPerformance'].includes(item.access)&&access[item.access]!==true)return '';
    const state=panelFolderState(item.panel||item.route);
    const allowed=itemNavigable(item);
@@ -155,7 +153,7 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
    image.src=assetBase+'assets/classificacao-mallampati.png';
    body.replaceChildren(image);
   }
-  if(panel==='anestheticPorte'&&institutionalAllowed()){
+  if(panel==='anestheticPorte'&&toolsAllowed()){
    body.innerHTML='<p role="status">Carregando tabela…</p>';
    const current=()=>!disposed&&ticket===renderId&&isSurveySessionCurrent();
    void Promise.all([import('./anesthetic-porte-ui.js'),import('./anesthetic-porte-data.js')]).then(async ([ui,data])=>{
@@ -167,22 +165,17 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
     body.textContent=error.code==='permission-denied'?'Acesso à tabela indisponível para este perfil.':'Tabela indisponível. Volte e tente novamente.';
    });
   }
-  if(panel==='frail'&&institutionalAllowed()){
+  if(panel==='frail'&&toolsAllowed()){
    body.innerHTML='<p role="status">Carregando escala…</p>';
    void import('./frail-ui.js').then(({mountFrailScale})=>{
     if(!disposed&&ticket===renderId&&isSurveySessionCurrent())mountFrailScale(body);
    }).catch(()=>{if(!disposed&&ticket===renderId)body.textContent='Escala indisponível. Volte e tente novamente.';});
   }
-  if(panel==='neuroaxis'&&institutionalAllowed()){
+  if(panel==='neuroaxis'&&toolsAllowed()){
    body.innerHTML='<p role="status">Carregando buscador…</p>';
    void Promise.all([import('./neuraxial-interruption-ui.js'),import('./neuraxial-interruption-reference.js'),import('./neuraxial-interruption-ui.css')]).then(([ui,reference])=>{
     if(!disposed&&ticket===renderId&&isSurveySessionCurrent())ui.mountNeuraxialInterruption(body,reference.neuraxialMedications);
    }).catch(()=>{if(!disposed&&ticket===renderId)body.textContent='Buscador indisponível. Volte e tente novamente.';});
-  }
-  if(panel==='general'&&institutionalAllowed()){
-  const surveyCard=(kind,panel,title,subtitle)=>'<button type="button" class="management-hub-button management-survey-card" data-survey-panel="'+panel+'"'+' data-folder-state="'+(panelFolderState(panel)||'')+'"'+'><span class="management-hub-medallion">'+icon(kind)+'</span><span class="management-hub-label"><strong class="management-survey-title">'+title+'</strong>'+(panelFolderAllowed(panel)?'<span class="management-survey-subtitle">'+subtitle+'</span>':'')+'</span><span class="management-hub-arrow" aria-hidden="true">›</span></button>';
-   const performance=climateEnabled&&access.fePerformance===true?surveyCard(generalPerformance.icon,generalPerformance.panel,generalPerformance.label,'Minha pontuação nas pesquisas'):'';
-   body.innerHTML=performance?'<div class="management-surveys"><div class="management-survey-links">'+performance+'</div></div>':'<p class="management-hub-empty">Nenhuma enquete disponível.</p>';
   }
   if(teamSurveyPanels.includes(panel)&&access.teamSurveys){
    body.innerHTML='<iframe class="management-survey-frame" title="'+spec.title+'" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>';
@@ -193,7 +186,7 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
     perform:(action,response)=>performSurvey(survey,action,response),
     isCurrent:()=>!disposed&&panel===formPanel&&isSurveySessionCurrent(),
     onView:view=>{
-     if(view==='complete')finishSurvey('institutional');
+     if(view==='complete')finishSurvey();
      else dialog.dataset.surveyView=view;
     }
    });
@@ -217,7 +210,7 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
    void import('./epidemiological-ui.js').then(({mountEpidemiologicalSurvey})=>{
     if(current())cleanupRegistration=mountEpidemiologicalSurvey(host,{
      request:(action,input,signal)=>performRegistration('epidemiological',action,input,signal),
-     onComplete:()=>{if(current())finishSurvey('institutional');}
+     onComplete:()=>{if(current())finishSurvey();}
     });
    }).catch(()=>{if(current())host.textContent='Não foi possível preparar o cadastro. Volte e tente novamente.';});
   }
@@ -228,20 +221,19 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
    void import('./registration-ui.js').then(({mountInstitutionalRegistration})=>{if(disposed||ticket!==renderId||panel!==activePanel)return;cleanupRegistration=mountInstitutionalRegistration(body,{request:performRegistration,isCurrent:()=>!disposed&&ticket===renderId&&panel===activePanel&&isSurveySessionCurrent()});}).catch(()=>{if(!disposed&&ticket===renderId)body.innerHTML='<p role="alert">Não foi possível preparar o cadastro. Volte e tente novamente.</p>';});
   }
   if(panel!=='professional'&&surveyForPanel(panel)&&!profilePanelAllowed(panel))body.replaceChildren();
-  back.textContent=surveySelection&&panel==='surveys'?'VOLTAR À CONVOCAÇÃO':spec.parent?'VOLTAR':'HOME';body.scrollTop=0;onPanelChange(panel);
+  back.textContent=selectionEntry()? 'VOLTAR À CONVOCAÇÃO':spec.parent?'VOLTAR':'HOME';body.scrollTop=0;onPanelChange(panel);
   dialog.querySelector('#management-hub-title').focus({preventScroll:true});
  };
- const finishSurvey=destination=>{
-  panel=destination;render();
+ const finishSurvey=()=>{
+  panel='enquetes';render();
   const notice=document.createElement('p');
   notice.className='management-survey-confirmation';notice.setAttribute('role','status');
   notice.textContent='Sua participação foi registrada.';
   body.prepend(notice);
  };
- const goBack=()=>{if(surveySelection&&panel==='surveys'&&isSurveySessionCurrent()){surveySelection.cancel();return;}const parent=panels[panel].parent;if(parent){panel=parent;render();}else onExit();};
+ const selectionEntry=()=>surveySelection&&['enquetes','surveys'].includes(panel);
+ const goBack=()=>{if(selectionEntry()&&isSurveySessionCurrent()){surveySelection.cancel();return;}const parent=panels[panel].parent;if(parent){panel=parent;render();}else onExit();};
  const click=event=>{
-  const survey=event.target.closest('[data-survey-panel]');
-  if(survey){if(panel==='general'&&institutionalAllowed()&&climateEnabled&&survey.dataset.surveyPanel==='fePerformance'&&panelAllowed(survey.dataset.surveyPanel)){panel=survey.dataset.surveyPanel;render();}return;}
   const button=event.target.closest('[data-hub-item]');if(!button||button.disabled)return;
   const item=panels[panel].items?.[Number(button.dataset.hubItem)];
   if(!item||!itemNavigable(item))return;

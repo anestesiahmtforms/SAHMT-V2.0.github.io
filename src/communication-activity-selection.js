@@ -6,7 +6,7 @@ const storageKey = 'sahmt-communication-activity-selection';
 const maxAge = 30 * 60 * 1000;
 const composerHash = '#/management-hub/communication';
 const trainingHash = '#/management/area-gestao-de-documentos';
-const surveysHash = '#/management-hub/surveys';
+const surveysHash = '#/management-hub/enquetes';
 export const surveyActivityPanels = Object.freeze({
   professional: 'professional',
   climate: 'climateForm',
@@ -29,7 +29,7 @@ export function activityBreadcrumb(activity) {
   const folders = validTrainingFolderPath(activity.folderPath) ? activity.folderPath : [];
   const section = activity.kind === 'TRAINING'
     ? ['Grupos de Gestão', 'Gestão de Documentos', ...folders]
-    : ['Enquetes e Consultas', 'Acesso Restrito'];
+    : ['Enquetes e Consultas', 'Enquetes'];
   return ['Home', 'Governança', ...section, activity.title].join(' › ');
 }
 

@@ -1,6 +1,6 @@
 import {operationalFolders,operationalFolderAllowed,governanceFolderRoots} from './operational-folders.js';
 import {operationalFolderState,subscribeOperationalFolderPolicy} from './operational-folder-runtime.js';
-import {governanceIcon,governancePanels,governancePanelFolders,governanceGeneralPerformance} from './governance-navigation.js';
+import {governanceIcon,governancePanels,governancePanelFolders} from './governance-navigation.js';
 import {deployment} from './deployment-context.js';
 import {managementAreaIcon} from './management-area-icons.js';
 import './management-hub.css';
@@ -14,18 +14,17 @@ const links={
  funcional:'#/fi-control/funcional',
  [documentLibrary]:(deployment.externalManagementEnabled?deployment.fbBase:'')+'#/management/area-gestao-de-documentos'
 };
+const independentPolicyEntries=new Set(['consultas/biosseguranca','consultas/pesquisas']);
 function add(entry){
  entries.set(entry.key,entry);
  if(entry.policyId)registered.add(entry.policyId);
 }
 function governanceLevel(panel,parent){
- const items=panel==='general'
-  ? [governanceGeneralPerformance]
-  : governancePanels[panel]?.items||[];
+ const items=governancePanels[panel]?.items||[];
  for(const item of items){
   const route=item.panel||item.route;
   const id=governancePanelFolders[route];
-  const sharedPolicy=['enquetes','consultations','institutional','tools','neuroaxis','frail','anestheticPorte','mallampati'].includes(route);
+  const sharedPolicy=['enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati'].includes(route);
   const key=sharedPolicy?route:id;
   add({key,parent,title:item.label,icon:item.icon,className:item.className,
    policyId:sharedPolicy?null:id,stateId:id});
@@ -37,7 +36,7 @@ for(const [id,title] of Object.entries(operationalFolders)){
  if(registered.has(id)||id.startsWith('funcional/'))continue;
  const separator=id.lastIndexOf('/');
  const parent=separator===-1?'other':id.slice(0,separator);
- add({key:id,parent:id==='consultas/biosseguranca'?'other':parent,title,icon:'groups',policyId:id,stateId:id});
+ add({key:id,parent:independentPolicyEntries.has(id)?'other':parent,title,icon:'groups',policyId:id,stateId:id});
 }
 add({key:'other',parent:'home',title:'Outras pastas',icon:'groups'});
 const children=key=>[...entries.values()].filter(entry=>entry.parent===key);

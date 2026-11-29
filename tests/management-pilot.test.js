@@ -7,18 +7,18 @@ test('pilot requires the verified account, matching profile, and active approved
  for(const change of [s=>s.user.email='other@example.test',s=>s.user.emailVerified=false,s=>s.profile.email='other@example.test',s=>s.profile.uid='other',s=>s.profile.active=false,s=>s.profile.access=false,s=>s.status='auth-limited']){const s=pilot();change(s);assert.equal(canUseManagementPilot(s),false);}
  const admin=pilot();admin.user.email='owner@example.test';admin.profile.role='administrador_app';assert.equal(canUseManagementPilot(admin),true);admin.profile.active=false;assert.equal(canUseManagementPilot(admin),false);
 });
-import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders,governanceGeneralPerformance as generalPerformance} from '../src/governance-navigation.js';
+import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders} from '../src/governance-navigation.js';
 
 function hub(access={},initialPanel='home',syncStatusElement=null,climateEnabled=false,folderAllowed=()=>true){
  const syncHost={append(element){this.child=element;}},handlers={},heading={focus(){},setAttribute(_name,value){this.folderState=value;}},headingIcon={innerHTML:''},body={innerHTML:'',scrollTop:0,addEventListener:(n,fn)=>handlers[n]=fn},back={addEventListener:(n,fn)=>handlers['back-'+n]=fn},dialog={dataset:{},querySelector:s=>s==='[data-comm-origin]'?null:s==='[data-hub-sync]'?syncHost:s==='[data-hub-body]'?body:s==='[data-hub-back]'?back:s==='#management-hub-title'?heading:s==='[data-hub-heading-icon]'?headingIcon:{},addEventListener(){},showModal(){}},root={querySelector:()=>dialog};
- const navigations=[],ctx=vm.createContext({icon,panels,panelFolders,generalPerformance,renderOperationalFolderDirectory,consolidatedPerformanceFolders:['desempenho/sahmt'],operationalContentAllowed:()=>true});vm.runInContext(readFileSync(new URL('../src/management-hub.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replace(/^export /gm,''),ctx);ctx.mountManagementHub(root,{access,initialPanel,communicationAllowed:access.communication===true,syncStatusElement,climateEnabled,folderAllowed,onExit(){navigations.push('home');},onNavigate:route=>navigations.push(route)});return {dialog,body,handlers,navigations,heading,headingIcon,root,back,syncHost};
+ const navigations=[],ctx=vm.createContext({icon,panels,panelFolders,renderOperationalFolderDirectory,consolidatedPerformanceFolders:['desempenho/sahmt'],operationalContentAllowed:()=>true});vm.runInContext(readFileSync(new URL('../src/management-hub.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replace(/^export /gm,''),ctx);ctx.mountManagementHub(root,{access,initialPanel,communicationAllowed:access.communication===true,syncStatusElement,climateEnabled,folderAllowed,onExit(){navigations.push('home');},onNavigate:route=>navigations.push(route)});return {dialog,body,handlers,navigations,heading,headingIcon,root,back,syncHost};
 }
 function clickItem(view, index) {
  view.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?{disabled:false,dataset:{hubItem:String(index)}}:null}});
 }
 
-test('Climate and stress appear only in the restricted area for effective team members',()=>{
- const released=hub({institutionalSurveys:true,teamSurveys:true},'institutional',null,true);
+test('Enquetes shows climate and stress only for effective team members',()=>{
+ const released=hub({institutionalSurveys:true,teamSurveys:true},'enquetes',null,true);
  assert.doesNotMatch(released.body.innerHTML,/href=|uid=|email=|token=/);
  assert.match(released.body.innerHTML,/PESQUISA DE CLIMA ORGANIZACIONAL/);
  assert.match(released.body.innerHTML,/AVALIAÇÃO DE ESTRESSE E FADIGA/);
@@ -27,8 +27,8 @@ test('Climate and stress appear only in the restricted area for effective team m
   assert.doesNotMatch(otherProfile.body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
  }
  assert.doesNotMatch(hub({surveys:true,teamSurveys:true},'institutional',null,false).body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
- assert.doesNotMatch(hub({institutionalSurveys:true},'general',null,false).body.innerHTML,/data-survey-panel="fePerformance"/);
- const tools=hub({institutionalSurveys:true,vacations2027:true},'surveys',null,false);
+ assert.doesNotMatch(hub({institutionalSurveys:true,fePerformance:true},'enquetes',null,false).body.innerHTML,/DESEMPENHO FE/);
+ const tools=hub({institutionalSurveys:true,vacations2027:true,professional:true},'surveys',null,false);
  assert.deepEqual([...tools.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),['ENQUETES','CONSULTAS','FERRAMENTAS']);
  clickItem(tools,2);
  assert.match(tools.body.innerHTML,/ANTICOAGULANTES E BLOQUEIOS/);
@@ -41,17 +41,13 @@ test('inactive folders stay visible while profile gates hide restricted content'
  const publicAccess={institutionalSurveys:true,fePerformance:true};
  const folderAllowed=id=>!id.startsWith('consultas');
  const view=hub(publicAccess,'enquetes',null,true,folderAllowed);
- assert.match(view.body.innerHTML,/ACESSO GERAL/);
- assert.doesNotMatch(view.body.innerHTML,/ACESSO RESTRITO/);
- view.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?{dataset:{hubItem:'1'}}:null}});
- assert.equal(view.dialog.dataset.panel,'general');
- assert.match(view.body.innerHTML,/data-survey-panel="fePerformance"/);
- assert.doesNotMatch(view.body.innerHTML,/data-survey-panel="fePerformance" disabled/);
- view.handlers.click({target:{closest:selector=>selector==='[data-survey-panel]'?{dataset:{surveyPanel:'fePerformance'}}:null}});
+ assert.match(view.body.innerHTML,/DESEMPENHO FE/);
+ assert.doesNotMatch(view.body.innerHTML,/ACESSO RESTRITO|ACESSO GERAL/);
+ clickItem(view,panels.enquetes.items.findIndex(item=>item.panel==='fePerformance'));
  assert.equal(view.dialog.dataset.panel,'fePerformance');
  assert.equal(view.heading.folderState,'inactive'); assert.doesNotMatch(view.body.innerHTML,/Pasta inativa|role="status"/);
  assert.doesNotMatch(view.body.innerHTML,/data-fe-performance|iframe/);
- const effective=hub({...publicAccess,teamSurveys:true},'institutional',null,true,folderAllowed);
+ const effective=hub({...publicAccess,teamSurveys:true},'enquetes',null,true,folderAllowed);
  assert.match(effective.body.innerHTML,/data-hub-item="1"/);
  assert.doesNotMatch(effective.body.innerHTML,/data-hub-item="1" disabled/);
  assert.match(effective.body.innerHTML,/PESQUISA DE CLIMA ORGANIZACIONAL/);
@@ -62,15 +58,28 @@ test('inactive folders stay visible while profile gates hide restricted content'
  assert.doesNotMatch(direct.body.innerHTML,/iframe/);
  assert.equal(hub(publicAccess,'climateForm',null,true,folderAllowed).dialog.dataset.panel,'home');
 });
-test('restricted FE opens vaccination directly, excludes dosimetry and respects folder blocking',()=>{
+test('the individual climate policy does not close the stress or registration buttons',()=>{
+ const access={teamSurveys:true,professional:true,epidemiological:true};
+ const view=hub(access,'enquetes',null,true,id=>id!=='consultas/pesquisas/clima');
+ const state=(panel,expected)=>{
+  const index=panels.enquetes.items.findIndex(item=>item.panel===panel);
+  assert.match(view.body.innerHTML,new RegExp('data-hub-item="'+index+'" data-folder-state="'+expected+'"'));
+ };
+ state('climateForm','inactive');
+ for(const panel of ['stressForm','professional','epidemiological'])state(panel,'active');
+ const registrations=hub({professional:true,epidemiological:true},'enquetes',null,true);
+ assert.equal((registrations.body.innerHTML.match(/data-hub-item=/g)||[]).length,2);
+ assert.doesNotMatch(registrations.body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE|MEU HISTÓRICO VACINAL|DESEMPENHO FE/);
+});
+test('Enquetes opens vaccination directly, excludes dosimetry and respects folder blocking',()=>{
  const access={institutionalSurveys:true,biosafety:true};
- const allowed=hub(access,'institutional');
+ const allowed=hub(access,'enquetes');
  assert.match(allowed.body.innerHTML,/MEU HISTÓRICO VACINAL/);
  assert.doesNotMatch(allowed.body.innerHTML,/BIOSSEGURANÇA|DOSIMETRIA|MANUAL/);
  assert.doesNotMatch(hub({institutionalSurveys:true},'institutional').body.innerHTML,/MEU HISTÓRICO VACINAL/);
  assert.equal(hub({institutionalSurveys:true},'dosimetryHistory').dialog.dataset.panel,'home');
- const oldLink=hub(access,'biosafety');assert.equal(oldLink.dialog.dataset.panel,'institutional');
- const paused=hub(access,'institutional',null,true,id=>!id.startsWith('consultas'));
+ const oldLink=hub(access,'biosafety');assert.equal(oldLink.dialog.dataset.panel,'enquetes');
+ const paused=hub(access,'enquetes',null,true,id=>!id.startsWith('consultas'));
  assert.match(paused.body.innerHTML,/data-hub-item="0"[^]*MEU HISTÓRICO VACINAL/);
  assert.doesNotMatch(paused.body.innerHTML,/data-hub-item="0" disabled/);
  paused.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?{dataset:{hubItem:'0'}}:null}});
@@ -78,19 +87,19 @@ test('restricted FE opens vaccination directly, excludes dosimetry and respects 
  assert.equal(paused.heading.folderState,'inactive'); assert.doesNotMatch(paused.body.innerHTML,/Pasta inativa|role="status"/);
  allowed.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?{dataset:{hubItem:'0'}}:null}});
  assert.equal(allowed.dialog.dataset.panel,'vaccinationHistory');
- allowed.handlers['back-click']();assert.equal(allowed.dialog.dataset.panel,'institutional');
+ allowed.handlers['back-click']();assert.equal(allowed.dialog.dataset.panel,'enquetes');
 });
 
 test('FE performance is available only inside FE institutional surveys',()=>{
  assert.equal(panels.fdPerformance,undefined);
- assert.equal(panels.fePerformance.parent,'general');
+ assert.equal(panels.fePerformance.parent,'enquetes');
  assert.equal(panels.sahmtPerformance,undefined);
  assert.equal(panels.home.items.some(item=>['fdPerformance','fePerformance'].includes(item.panel)),false);
  assert.equal(panels.surveys.items.some(item=>item.label==='Desempenho FE'&&item.panel==='fePerformance'),false);
  assert.equal(panels.records.items.some(item=>['fdPerformance','fePerformance'].includes(item.panel)),false);
  assert.doesNotMatch(hub({surveys:true},'surveys').body.innerHTML,/Desempenho FE/);
  assert.doesNotMatch(hub({surveys:true,fePerformance:true},'surveys').body.innerHTML,/Desempenho FE/);
- assert.match(hub({institutionalSurveys:true,fePerformance:true},'general',null,true).body.innerHTML,/DESEMPENHO FE/);
+ assert.match(hub({institutionalSurveys:true,fePerformance:true},'enquetes',null,true).body.innerHTML,/DESEMPENHO FE/);
  for(const name of ['fdPerformance','fePerformance'])assert.equal(hub({},name).dialog.dataset.panel,'home');
 });
 
@@ -125,16 +134,19 @@ test('Governance keeps the live synchronization control visible in its modal hea
  assert.match(h.syncHost.child.innerHTML,/✓/);
 });
 
-test('the general area remains available and returns to Enquetes e Consultas',()=>{
- const h=hub({institutionalSurveys:true},'surveys',null,true);
+test('Enquetes opens directly from the parent menu and old links resolve to the same list',()=>{
+ const access={institutionalSurveys:true,professional:true,epidemiological:true};
+ const h=hub(access,'surveys',null,true);
  clickItem(h,0);
- assert.match(h.body.innerHTML,/ACESSO GERAL/);
- assert.doesNotMatch(h.body.innerHTML,/href=/);
- h.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?({disabled:false,dataset:{hubItem:'1'}}):null}});
- assert.equal(h.dialog.dataset.panel,'general');
- assert.doesNotMatch(h.body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
- h.handlers['back-click']();
  assert.equal(h.dialog.dataset.panel,'enquetes');
+ assert.match(h.body.innerHTML,/CADASTRO PROFISSIONAL/);
+ assert.match(h.body.innerHTML,/CADASTRO EPIDEMIOLÓGICO/);
+ assert.doesNotMatch(h.body.innerHTML,/ACESSO RESTRITO|ACESSO GERAL|href=|PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
+ for(const alias of ['institutional','general']) {
+  const old=hub(access,alias,null,true);
+  assert.equal(old.dialog.dataset.panel,'enquetes');
+  assert.equal(old.body.innerHTML,h.body.innerHTML);
+ }
  h.handlers['back-click']();
  assert.equal(h.dialog.dataset.panel,'surveys');
 });
@@ -170,9 +182,10 @@ test('vacation-only access opens FE without allowing survey forms or performance
 
 test('FE separates surveys and schedules according to profile permissions',()=>{
  const publicAccess={institutionalSurveys:true};
- const common=hub(publicAccess,'enquetes');
+ const common=hub(publicAccess,'surveys');
  assert.equal((common.body.innerHTML.match(/data-hub-item=/g)||[]).length,1);
- assert.match(common.body.innerHTML,/ACESSO GERAL/);
+ assert.match(common.body.innerHTML,/FERRAMENTAS/);
+ assert.doesNotMatch(common.body.innerHTML,/>ENQUETES</);
  for(const panel of ['professional','epidemiological','yearEnd','vacations2027'])assert.equal(hub(publicAccess,panel).dialog.dataset.panel,'home');
  const team=hub({...publicAccess,surveys:true,epidemiological:true,yearEndSchedule:true,vacations2027:true},'surveys');
  assert.equal((team.body.innerHTML.match(/data-hub-item=/g)||[]).length,3);

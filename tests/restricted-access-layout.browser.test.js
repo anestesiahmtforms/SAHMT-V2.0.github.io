@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
 import {createYearEndStartupPreview} from './helpers/year-end-startup-preview.js';
 
-test('restricted access fits all five buttons and the footer on phone and desktop',{timeout:60000},async()=>{
+test('Enquetes fits all five buttons and the footer on phone and desktop',{timeout:60000},async()=>{
  const preview=await createYearEndStartupPreview();let browser;
  try{
   preview.release();const safari=process.env.SAHMT_BROWSER_ENGINE==='webkit';browser=await (safari?webkit:chromium).launch({headless:true,...(process.env.CI||safari?{}:{channel:'msedge'})});
@@ -11,8 +11,9 @@ test('restricted access fits all five buttons and the footer on phone and deskto
   const origin=new URL(preview.url).origin;
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.goto(preview.url);await page.locator('.app-shell--home [data-route="schedule"]').waitFor();
-  await page.evaluate(()=>location.hash='#/management-hub/institutional');
-  await page.locator('.management-hub-dialog[data-panel="institutional"]').waitFor();
+  await page.evaluate(()=>location.hash='#/management-hub/surveys');
+  await page.getByRole('button',{name:'ENQUETES',exact:true}).click();
+  await page.locator('.management-hub-dialog[data-panel="enquetes"]').waitFor();
   for(const viewport of [{width:320,height:568},{width:390,height:650},{width:768,height:900},{width:1440,height:900}]){
    await page.setViewportSize(viewport);
    const metrics=await page.locator('.management-hub-dialog').evaluate(dialog=>{

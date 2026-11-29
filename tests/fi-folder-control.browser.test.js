@@ -114,17 +114,14 @@ test('the FI panel publishes independent parent and child settings through the W
   assert.deepEqual(await cards(),governancePanels.consultations.items.map(item=>item.label));
   await dialog.getByRole('button',{name:'Voltar para Enquetes e Consultas'}).click();
   await dialog.getByRole('button',{name:'ENQUETES',exact:true}).click();
-  await dialog.getByRole('button',{name:'ACESSO RESTRITO',exact:true}).click();
-  assert.deepEqual(await cards(),governancePanels.institutional.items.map(item=>item.label));
-  await dialog.getByRole('button',{name:'Voltar para ENQUETES'}).click();
-  await dialog.getByRole('button',{name:'ACESSO GERAL',exact:true}).click();
-  assert.deepEqual(await cards(),['DESEMPENHO FE']);
+  assert.deepEqual(await cards(),governancePanels.enquetes.items.map(item=>item.label));
+  const perItemPolicies=['consultas/biosseguranca/vacinacao','consultas/pesquisas/clima','consultas/pesquisas/estresse','consultas/cadastro-profissional','consultas/epidemiologico','desempenho/fe'];
+  assert.deepEqual(await dialog.locator('[data-operational-folder]').evaluateAll(buttons=>buttons.map(button=>button.dataset.operationalFolder)),perItemPolicies);
   for(const width of [320,390,1024]){
    await page.setViewportSize({width,height:680});
    assert.equal(await dialog.locator('.fi-folder-scroll').evaluate(node=>node.scrollWidth<=node.clientWidth),true);
   }
   await page.setViewportSize({width:390,height:680});
-  await dialog.getByRole('button',{name:'Voltar para ENQUETES'}).click();
   await dialog.getByRole('button',{name:'Voltar para Enquetes e Consultas'}).click();
   await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
   const filter=dialog.getByRole('searchbox',{name:'Buscar pasta'});

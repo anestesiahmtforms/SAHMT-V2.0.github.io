@@ -5,7 +5,7 @@ const open=(page,name)=>page.getByRole('button',{name,exact:true}).click();
 test('resident sees only the nine requested professional fields and no attachment controls',()=>run(async browser=>{
  const page=await browser.newPage();
  await page.goto(url+'?resident');
- await open(page,'ACESSO RESTRITO');
+ await open(page,'ENQUETES');
  await open(page,'CADASTRO PROFISSIONAL - SAHMT');
  await page.getByRole('button',{name:'SALVAR MEU CADASTRO'}).waitFor();
  assert.deepEqual(await page.locator('.reg-form [data-field]').evaluateAll(nodes=>nodes.map(node=>node.dataset.field)),
@@ -21,8 +21,8 @@ test('epidemiological modal highlights start, requires a local BMI calculation a
   await page.setViewportSize({width,height:740});
   await page.goto(url);
   await page.locator('body').evaluate(body=>body.classList.add('app-shell'));
-  assert.equal(await page.locator('[data-hub-item] svg').count(),2);
-  await open(page,'ACESSO RESTRITO');
+  assert.equal(await page.locator('[data-hub-item] svg').count(),3);
+  await open(page,'ENQUETES');
   assert.match(await page.locator('[data-hub-item]').first().innerText(),/MEU HISTÓRICO VACINAL/);
   await open(page,'CADASTRO EPIDEMIOLÓGICO - SAHMT');
   await page.getByRole('heading',{name:'Equipe',exact:true}).waitFor();
@@ -98,7 +98,7 @@ test('professional modal keeps a compact header and a fixed footer while the for
   await page.setViewportSize({width,height});
   await page.goto(url);
   await page.locator('body').evaluate(body=>body.classList.add('app-shell'));
-  await open(page,'ACESSO RESTRITO');
+  await open(page,'ENQUETES');
   await open(page,'CADASTRO PROFISSIONAL - SAHMT');
   await page.locator('form').waitFor();
   const dialog=page.getByRole('dialog'),header=dialog.locator('header'),back=dialog.getByRole('button',{name:'VOLTAR'});
@@ -130,7 +130,7 @@ test('professional birth date shows calendar age alongside it using the Sao Paul
  const page=await browser.newPage({viewport:{width:320,height:700},isMobile:true,hasTouch:true});
  await page.clock.setFixedTime(new Date('2025-03-10T02:00:00Z'));
  await page.goto(url);
- await open(page,'ACESSO RESTRITO');
+ await open(page,'ENQUETES');
  await open(page,'CADASTRO PROFISSIONAL - SAHMT');
  const birth=page.getByLabel('Data de nascimento', {exact:false});
  await birth.waitFor();
@@ -161,7 +161,7 @@ test('professional birth date shows calendar age alongside it using the Sao Paul
 test('professional form refreshes saved changes from another session and preserves a local draft',()=>run(async browser=>{
  const page=await browser.newPage();
  await page.goto(url);
- await open(page,'ACESSO RESTRITO');
+ await open(page,'ENQUETES');
  await open(page,'CADASTRO PROFISSIONAL - SAHMT');
  const crm=page.locator('[name=crm]');
  await crm.waitFor();
@@ -179,7 +179,7 @@ test('professional form saves the grid and uploads immediately after file select
  const page=await browser.newPage({viewport:{width:320,height:700}});
  await page.goto(url+'?retry&legacyText');
  await page.locator('body').evaluate(body=>body.classList.add('app-shell'));
- await open(page,'ACESSO RESTRITO');
+ await open(page,'ENQUETES');
  await open(page,'CADASTRO PROFISSIONAL - SAHMT');
  await page.locator('form').waitFor();
  await open(page,'SALVAR MEU CADASTRO');
@@ -344,7 +344,7 @@ test('professional form saves the grid and uploads immediately after file select
 test('closing an attachment picker keeps the professional form and its draft open',()=>run(async browser=>{
  const page=await browser.newPage({viewport:{width:390,height:740}});
  await page.goto(url);
- await open(page,'ACESSO RESTRITO');
+ await open(page,'ENQUETES');
  await open(page,'CADASTRO PROFISSIONAL - SAHMT');
  const dialog=page.getByRole('dialog');
  const name=page.getByRole('textbox',{name:'Nome completo'});
@@ -370,6 +370,6 @@ test('closing an attachment picker keeps the professional form and its draft ope
   ['application/pdf','image/jpeg']);
  await dialog.dispatchEvent('cancel',{bubbles:false,cancelable:true});
  await open(page,'Sair sem salvar');
- assert.equal(await dialog.getAttribute('data-panel'),'institutional');
+ assert.equal(await dialog.getAttribute('data-panel'),'enquetes');
 }));
-test('duplicate participant cannot submit again and a late bootstrap cannot restore a closed banner',()=>run(async browser=>{const page=await browser.newPage();await page.goto(url+'?done');await open(page,'ACESSO RESTRITO');await open(page,'CADASTRO EPIDEMIOLÓGICO - SAHMT');await page.getByText('Você já participou desta pesquisa neste ciclo. Não é possível enviar outra resposta.',{exact:true}).waitFor();assert.equal(await page.locator('form').isVisible(),false);await page.goto(url+'?late');await open(page,'ACESSO RESTRITO');await open(page,'CADASTRO PROFISSIONAL - SAHMT');await page.waitForFunction(()=>!!window.releaseLate);await open(page,'VOLTAR');await page.evaluate(()=>window.releaseLate());await page.waitForTimeout(50);assert.equal(await page.locator('form').count(),0);assert.equal(await page.locator('[data-hub-item]').count(),5);}));
+test('duplicate participant cannot submit again and a late bootstrap cannot restore a closed banner',()=>run(async browser=>{const page=await browser.newPage();await page.goto(url+'?done');await open(page,'ENQUETES');await open(page,'CADASTRO EPIDEMIOLÓGICO - SAHMT');await page.getByText('Você já participou desta pesquisa neste ciclo. Não é possível enviar outra resposta.',{exact:true}).waitFor();assert.equal(await page.locator('form').isVisible(),false);await page.goto(url+'?late');await open(page,'ENQUETES');await open(page,'CADASTRO PROFISSIONAL - SAHMT');await page.waitForFunction(()=>!!window.releaseLate);await open(page,'VOLTAR');await page.evaluate(()=>window.releaseLate());await page.waitForTimeout(50);assert.equal(await page.locator('form').count(),0);assert.equal(await page.locator('[data-hub-item]').count(),3);}));

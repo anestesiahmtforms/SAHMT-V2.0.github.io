@@ -50,7 +50,7 @@ test('the simplified form stays responsive and preserves private document compre
  await page.getByRole('button',{name:'Enviar comprovante',exact:true}).click();await page.getByText('Comprovante salvo em FE.',{exact:true}).waitFor();
 }));
 
-test('Acesso Restrito uses the same card treatment and vaccination scroll keeps title, period and footer fixed',()=>browserRun(async browser=>{
+test('Enquetes uses the same card treatment and vaccination scroll keeps title, period and footer fixed',()=>browserRun(async browser=>{
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  await page.goto(base+'?hub');
  const professional=page.getByRole('button',{name:'CADASTRO PROFISSIONAL - SAHMT',exact:true});

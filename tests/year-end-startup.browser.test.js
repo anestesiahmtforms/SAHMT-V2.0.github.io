@@ -117,10 +117,7 @@ async function assertTeamConsultations(page){
  await dialog.getByRole('button',{name:'VOLTAR',exact:true}).click();
  await dialog.getByRole('button',{name:'VOLTAR',exact:true}).click();
  await dialog.getByRole('button',{name:'ENQUETES',exact:true}).click();
- assert.deepEqual(await labels(),['ACESSO RESTRITO','ACESSO GERAL']);
- assert.equal(await items.filter({hasText:'ACESSO GERAL'}).isEnabled(),true);
- await items.filter({hasText:'ACESSO RESTRITO'}).click();
- await page.locator('.management-hub-dialog[data-panel="institutional"]').waitFor();
+ await page.locator('.management-hub-dialog[data-panel="enquetes"]').waitFor();
  assert.equal(await items.count(),5);
  for(const title of ['PESQUISA DE CLIMA ORGANIZACIONAL','AVALIAÇÃO DE ESTRESSE E FADIGA','CADASTRO PROFISSIONAL','CADASTRO EPIDEMIOLÓGICO','MEU HISTÓRICO VACINAL']){
   assert.equal(await items.filter({hasText:title}).isEnabled(),true,title);
@@ -129,7 +126,7 @@ async function assertTeamConsultations(page){
  await dialog.getByRole('button',{name:'MEU HISTÓRICO VACINAL',exact:true}).click();
  await page.locator('.management-hub-dialog[data-panel="vaccinationHistory"]').waitFor();
  await dialog.getByRole('button',{name:'VOLTAR',exact:true}).click();
- await page.locator('.management-hub-dialog[data-panel="institutional"]').waitFor();
+ await page.locator('.management-hub-dialog[data-panel="enquetes"]').waitFor();
  await page.evaluate(()=>location.hash='#/home');await page.locator('.app-shell--home [data-route="schedule"]').waitFor();assert.equal(await page.locator('.management-hub-dialog').count(),0);
 }
 
@@ -232,10 +229,9 @@ test('temporary team banner opens a compact fixed form; only administrators see 
    await consultations.waitFor();
    const items=page.locator('.management-hub-dialog [data-hub-item]');
    assert.equal(await consultations.getByRole('button',{name:'CONSULTAS',exact:true}).count(),0);
-   await consultations.getByRole('button',{name:'ENQUETES',exact:true}).click();
+   assert.equal(await consultations.getByRole('button',{name:'ENQUETES',exact:true}).count(),0);
    assert.equal(await items.count(),1);
-   assert.equal(await items.filter({hasText:'ACESSO GERAL'}).isEnabled(),true);
-   assert.equal(await items.filter({hasText:'ACESSO RESTRITO'}).count(),0);
+   assert.equal(await consultations.getByRole('button',{name:'FERRAMENTAS',exact:true}).isEnabled(),true);
   }
   assert.deepEqual(errors,[]);
  }catch(error){console.log('Year-end startup browser failure:',error.message);await mkdir('.local-preview',{recursive:true});await page?.screenshot({path:`.local-preview/year-end-startup-failure-${safari?'webkit':'chromium'}.png`,fullPage:true}).catch(()=>{});throw error;}

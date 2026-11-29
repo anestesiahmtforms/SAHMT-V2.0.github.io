@@ -17,7 +17,7 @@ export function mountParticipantGate(host,consentPanel,onIdentified,{identify,pr
    if(!host.isConnected)return;
    if(error.message==='NAVIGATING_TO_APP'){host.querySelector('[role=status]').textContent='Abrindo a pesquisa com sua sessão do app…';return;}
    if(error.message==='APP_SESSION_REQUIRED'){host.innerHTML='<p role="status">Abra o app SAHMT para recuperar seu login e acessar a pesquisa. Não é necessário outro login dentro do questionário.</p><a class="primary" href="' + INSTITUTIONAL_SURVEYS_URL + '">Abrir app SAHMT</a>';return;}
-   host.querySelector('[role=status]').textContent=error.message==='OPEN_FROM_APP'?'Abra esta pesquisa pelo app SAHMT, em Enquetes e Consultas → Pesquisas institucionais.':'Não foi possível confirmar seu grupo no cadastro. Volte ao app e tente novamente ou solicite a revisão do cadastro ao administrador.';
+   host.querySelector('[role=status]').textContent=error.message==='OPEN_FROM_APP'?'Abra esta pesquisa pelo app SAHMT, em Enquetes e Consultas → Enquetes.':'Não foi possível confirmar seu grupo no cadastro. Volte ao app e tente novamente ou solicite a revisão do cadastro ao administrador.';
   }
  })();
 }
