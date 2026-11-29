@@ -32,6 +32,7 @@ test('Climate and stress appear only in the restricted area for effective team m
  assert.deepEqual([...tools.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),['ENQUETES','CONSULTAS','FERRAMENTAS']);
  clickItem(tools,2);
  assert.match(tools.body.innerHTML,/ANTICOAGULANTES E BLOQUEIOS/);
+ assert.match(tools.body.innerHTML,/Classificação de Mallampati/);
  assert.equal(panels.neuroaxis.title,'ANTICOAGULANTES E BLOQUEIOS');
  tools.handlers['back-click']();
  assert.equal(tools.dialog.dataset.panel,'surveys');

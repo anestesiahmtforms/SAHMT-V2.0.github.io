@@ -11,7 +11,7 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
  if(initialPanel==='indicators')initialPanel='records';
  const institutionalAllowed=()=>access.institutionalSurveys===true;
  const teamSurveyPanels=['climateForm','stressForm'];
- const restrictedPanels=new Set(['institutional','professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte']);
+ const restrictedPanels=new Set(['institutional','professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati']);
  const surveyForPanel=name=>surveySelection?.surveyForPanel(name);
  const restrictedAllowed=()=>Boolean(surveySelection)||panels.institutional.items.some(item=>access[item.access]===true);
  const pollsAllowed=()=>institutionalAllowed()||restrictedAllowed();
@@ -25,7 +25,8 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
   tools:institutionalAllowed,
   neuroaxis:institutionalAllowed,
   frail:institutionalAllowed,
-  anestheticPorte:institutionalAllowed
+  anestheticPorte:institutionalAllowed,
+  mallampati:institutionalAllowed
  };
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
@@ -143,6 +144,16 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
    body.innerHTML='<p role="status">Preparando a escala…</p>';
    const current=()=>!disposed&&ticket===renderId&&panel==='yearEnd'&&isSurveySessionCurrent();
    void import('./year-end-schedule-ui.js').then(({mountYearEndSchedule})=>{if(!current())return;cleanupYearEnd=mountYearEndSchedule(body,{isCurrent:current,onConfirmed:onYearEndConfirmed,connectAccess:connectYearEndAccess,createRepository:current=>createYearEndRepository(current)});}).catch(()=>{if(current())body.innerHTML='<p role="alert">Não foi possível abrir a escala. Volte e tente novamente.</p>';});
+  }
+  if(panel==='mallampati'){
+   const image=root.ownerDocument.createElement('img');
+   image.className='mallampati-image';
+   image.alt='Classificação de Mallampati em quatro ilustrações, das classes I a IV.';
+   image.width=507;
+   image.height=317;
+   image.decoding='async';
+   image.src=assetBase+'assets/classificacao-mallampati.png';
+   body.replaceChildren(image);
   }
   if(panel==='anestheticPorte'&&institutionalAllowed()){
    body.innerHTML='<p role="status">Carregando tabela…</p>';

@@ -212,6 +212,24 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 
 .management-hub-dialog[data-panel="neuroaxis"] .management-hub-body{display:block;overflow-y:auto}
 
+.management-hub-dialog[data-panel="mallampati"] {
+  width: min(95vw, 760px);
+  max-height: min(calc(100dvh - var(--hub-edge) - var(--hub-edge)), 600px);
+  gap: 12px;
+}
+.management-hub-dialog[data-panel="mallampati"] .management-hub-body {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: clamp(4px, 1vw, 12px);
+}
+.mallampati-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 /* Restricted entries stay in a single balanced vertical list. */
 .management-hub-dialog[data-panel="institutional"]{height:calc(100dvh - var(--hub-edge) - var(--hub-edge));max-height:820px;width:min(94vw,660px)}
 .management-hub-dialog[data-panel="institutional"][open]{gap:12px}
