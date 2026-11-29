@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {and, doc, getAggregateFromServer, getDoc, getDocFromServer, getDocs, collection, deleteDoc, deleteField, limit, orderBy, or, query, runTransaction, sum, where, setDoc, updateDoc, writeBatch, serverTimestamp, setLogLevel} from 'firebase/firestore';
 import {assertFails, assertSucceeds, initializeTestEnvironment} from '@firebase/rules-unit-testing';
 import {stageOperationalWrite} from '../src/record-write.js';
@@ -84,6 +84,33 @@ async function seedDocumentScopes() {
     }
   });
 }
+
+test('tabela de portes permite somente leitura direta por usuário autorizado', async () => {
+  const users = ['catalog-staff', 'catalog-resident', 'catalog-substitute', 'catalog-inactive'];
+  await seedProfiles(users.map(uid => accessProfile(uid, {}, {active: uid !== 'catalog-inactive'})));
+  const reference = db => doc(db, 'anestheticPorteCatalog', 'hm');
+  await testEnvironment.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(reference(db), {schemaVersion: 1, catalogJson: '[]'});
+    for (const [uid, category] of [['catalog-resident', 'RESIDENTE_1'], ['catalog-substitute', 'SUBSTITUTO']]) {
+      const email = uid + '@example.invalid';
+      const id = createHash('sha256').update(JSON.stringify(email)).digest('hex');
+      await setDoc(doc(db, 'userCategories', id), {uid, email, memberCategories: [category]});
+    }
+  });
+  const staff = documentIdentity('catalog-staff');
+  await assertSucceeds(getDoc(reference(staff)));
+  for (const uid of users.slice(1)) await assertFails(getDoc(reference(documentIdentity(uid))));
+  await assertFails(getDoc(reference(documentIdentity('catalog-staff','other@example.invalid'))));
+  await assertFails(getDoc(reference(documentIdentity('catalog-staff',undefined,{email_verified:false}))));
+  await assertFails(getDoc(reference(testEnvironment.unauthenticatedContext().firestore())));
+  await assertFails(getDocs(collection(staff,'anestheticPorteCatalog')));
+  await assertFails(setDoc(reference(staff), {schemaVersion: 1, catalogJson: '[]'}));
+  await testEnvironment.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(),'runtimePolicy','folders'), {schemaVersion: 1, revision: 1, disabled: ['consultas/pesquisas']});
+  });
+  await assertFails(getDoc(reference(staff)));
+});
 
 test('documentos novos exigem grupo confiável, módulo autorizado, perfil ativo e documento ativo', async () => {
   await seedDocumentScopes();

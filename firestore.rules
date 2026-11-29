@@ -1587,6 +1587,24 @@ service cloud.firestore {
         request.resource.data.createdByUid == resource.data.createdByUid && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if false;
     }
+    // ANESTHETIC_PORTE_CATALOG_V1
+    match /anestheticPorteCatalog/hm {
+      function hasCatalogAffiliation(email) {
+        let id = hashing.sha256('"' + email + '"').toHexString().lower();
+        let path = /databases/$(database)/documents/userCategories/$(id);
+        return !exists(path) || !get(path).data.get('memberCategories', []).hasAny([
+          'RESIDENTE', 'RESIDENTE_1', 'RESIDENTE_2', 'RESIDENTE_3', 'SUBSTITUTO'
+        ]);
+      }
+      allow get: if activeUser() && request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '') is string && request.auth.token.get('email', '') != '' &&
+        profile().get('uid', '') == request.auth.uid &&
+        profile().get('email', '').lower() == request.auth.token.email.lower() &&
+        hasCatalogAffiliation(request.auth.token.email.lower()) &&
+        folderReadAllowed_(['consultas', 'consultas/pesquisas']);
+      allow list, write: if false;
+    }
+
     match /auditLogs/{auditId} {
       allow read: if can('admin');
       allow write: if false;

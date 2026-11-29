@@ -11,7 +11,7 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
  if(initialPanel==='indicators')initialPanel='records';
  const institutionalAllowed=()=>access.institutionalSurveys===true;
  const teamSurveyPanels=['climateForm','stressForm'];
- const restrictedPanels=new Set(['institutional','professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail']);
+ const restrictedPanels=new Set(['institutional','professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte']);
  const surveyForPanel=name=>surveySelection?.surveyForPanel(name);
  const restrictedAllowed=()=>Boolean(surveySelection)||panels.institutional.items.some(item=>access[item.access]===true);
  const pollsAllowed=()=>institutionalAllowed()||restrictedAllowed();
@@ -24,7 +24,8 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
   general:institutionalAllowed,
   tools:institutionalAllowed,
   neuroaxis:institutionalAllowed,
-  frail:institutionalAllowed
+  frail:institutionalAllowed,
+  anestheticPorte:institutionalAllowed
  };
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
@@ -142,6 +143,18 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
    body.innerHTML='<p role="status">Preparando a escala…</p>';
    const current=()=>!disposed&&ticket===renderId&&panel==='yearEnd'&&isSurveySessionCurrent();
    void import('./year-end-schedule-ui.js').then(({mountYearEndSchedule})=>{if(!current())return;cleanupYearEnd=mountYearEndSchedule(body,{isCurrent:current,onConfirmed:onYearEndConfirmed,connectAccess:connectYearEndAccess,createRepository:current=>createYearEndRepository(current)});}).catch(()=>{if(current())body.innerHTML='<p role="alert">Não foi possível abrir a escala. Volte e tente novamente.</p>';});
+  }
+  if(panel==='anestheticPorte'&&institutionalAllowed()){
+   body.innerHTML='<p role="status">Carregando tabela…</p>';
+   const current=()=>!disposed&&ticket===renderId&&isSurveySessionCurrent();
+   void Promise.all([import('./anesthetic-porte-ui.js'),import('./anesthetic-porte-data.js')]).then(async ([ui,data])=>{
+    if(!current())return;
+    const rows=await data.loadAnestheticPorteCatalog();
+    if(current())cleanupRegistration=ui.mountAnestheticPorte(body,rows);
+   }).catch(error=>{
+    if(!current())return;
+    body.textContent=error.code==='permission-denied'?'Acesso à tabela indisponível para este perfil.':'Tabela indisponível. Volte e tente novamente.';
+   });
   }
   if(panel==='frail'&&institutionalAllowed()){
    body.innerHTML='<p role="status">Carregando escala…</p>';
