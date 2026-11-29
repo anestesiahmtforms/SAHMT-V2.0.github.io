@@ -130,6 +130,19 @@ export const EPIDEMIOLOGICAL_FIELDS=[
 ];
 export const ATTACHMENT_SUBJECTS=Object.freeze({CV:'Currículo Lattes',PROFESSIONAL:'CRM e RQE',QUALIFICATIONS:'Diplomas e certificados',REGISTRATION:'Documentos cadastrais'});
 const error=code=>{throw Object.assign(Error(code),{code,status:400});};
+function normalizeLattesLink(link){
+ let url;
+ try{url=new URL(link);}catch{error('REGISTRATION_INVALID_LATTES');}
+ if(url.username||url.password)error('REGISTRATION_INVALID_LATTES');
+ if(url.hostname==='lattes.cnpq.br'&&['https:','http:'].includes(url.protocol))return link;
+ if(url.hostname==='busca-cv-lattes.cnpq.br'&&url.protocol==='https:'&&!url.port){
+  const id=/^\/curriculo\/(\d{16})\/?$/.exec(url.pathname)?.[1];
+  // The direct CNPq link redirects to the same public curriculum and is
+  // accepted by the registration services already running in production.
+  if(id)return 'https://lattes.cnpq.br/'+id;
+ }
+ error('REGISTRATION_INVALID_LATTES');
+}
 export function validCpf(value){const v=String(value).replace(/\D/g,'');if(!/^\d{11}$/.test(v)||/^(\d)\1{10}$/.test(v))return false;return [9,10].every(n=>{const sum=[...v.slice(0,n)].reduce((s,d,i)=>s+Number(d)*(n+1-i),0);return (sum*10%11)%10===Number(v[n]);});}
 export function validateProfessionalAnswers(input,{compact=false}={}){
  if(!input||typeof input!=='object'||Array.isArray(input))error('REGISTRATION_INVALID_INPUT');
@@ -159,7 +172,7 @@ export function validateProfessionalAnswers(input,{compact=false}={}){
  if(!/^\d{1,12}$/.test(out.crm))error('REGISTRATION_INVALID_CRM');
  if(!/^\+?[\d() .-]{10,40}$/.test(out.phone)||!/^\d{10,15}$/.test(out.phone.replace(/\D/g,'')))error('REGISTRATION_INVALID_PHONE');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(out.birthDate)||!Number.isFinite(Date.parse(out.birthDate+'T00:00:00Z'))||new Date(out.birthDate+'T00:00:00Z').toISOString().slice(0,10)!==out.birthDate||out.birthDate<'1900-01-01'||out.birthDate>new Date().toISOString().slice(0,10))error('REGISTRATION_INVALID_BIRTHDATE');
- if(out.lattes){let url;try{url=new URL(out.lattes);}catch{error('REGISTRATION_INVALID_LATTES');}if(!['https:','http:'].includes(url.protocol)||url.hostname!=='lattes.cnpq.br'||url.username||url.password)error('REGISTRATION_INVALID_LATTES');}
+ if(out.lattes)out.lattes=normalizeLattesLink(out.lattes);
  if(!compact&&out.outsideWork!=='YES')out.outsideWorkDetails='';
  return out;
 }

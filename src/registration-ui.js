@@ -11,6 +11,7 @@ const participationFormat = new Intl.NumberFormat('pt-BR', {style:'percent', max
 
 function message(error) {
  const code = error.code || error.message;
+ if (code === 'REGISTRATION_INVALID_LATTES') return 'Cole o link individual do Currículo Lattes, com o ID do currículo no final do endereço.';
  if (code?.startsWith('REGISTRATION_INVALID_') && code !== 'REGISTRATION_INVALID_INPUT') {
   const field = PROFESSIONAL_FIELDS.find(field => field.id.toUpperCase() === code.slice('REGISTRATION_INVALID_'.length));
   if (field) return 'Confira o campo ' + field.label + '.';
