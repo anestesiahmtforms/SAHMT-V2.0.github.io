@@ -2,11 +2,16 @@ import {createHmac, timingSafeEqual} from 'node:crypto';
 import {Buffer} from 'node:buffer';
 import {boundedJson, fail} from './identity.js';
 import {normalizeProjectionEvent, planEventProjection} from './projection-plan.js';
-import {reconcileFjPerformance} from './fj-performance.js';
+import {applyFjScore} from './fj-performance.js';
 import {decodeFields} from '../worker-training/firestore.js';
 import {assertProjectionFoldersReadable,projectionPolicyError} from './folder-policy.js';
 
 const ENDPOINT = 'https://sahmt-fj-escala.sahmt-fj-563bc56a.workers.dev/internal/v1/event-projection';
+const absenceReviewKind = 'ABSENCE_SCORE_REVIEW';
+const scoresPerTick = 2;
+const scoreNeedsReview = new Set([
+  'DOMAIN_FJ_DELAY_INVALID','DOMAIN_FJ_EVENT_INVALID','DOMAIN_FJ_CONTACT_REQUIRED','DOMAIN_FJ_USER_REQUIRED','DOMAIN_FJ_SUMMARY_INVALID'
+]);
 function requireSecret(secret) {if (!/^[A-Za-z0-9_-]{43,128}$/.test(secret || '')) throw fail('DOMAIN_PROJECTION_CONFIG_REQUIRED');}
 export function projectionHeaders(body, secret, {now = Date.now} = {}) {
   requireSecret(secret); const timestamp = String(now());
@@ -35,23 +40,63 @@ export async function verifyProjectionRequest(request, secret, {now = Date.now} 
   return normalizeProjectionEvent(event);
 }
 
-export async function applyEventProjection(event, store) {
+export async function applyEventProjection(event, store, scoreItem=null) {
   const validated = normalizeProjectionEvent(event);
   return store.transaction(async transaction => {
     await assertProjectionFoldersReadable(transaction);
-    const current = await transaction.get('eventProjections', validated.eventId), previous = current?.data || null;
+    const keys = [['eventProjections',validated.eventId],...(scoreItem?[['eventProjectionOutbox',scoreItem.id]]:[])];
+    const [current,readOutbox] = transaction.getMany ? await transaction.getMany(keys) : await Promise.all(keys.map(key=>transaction.get(...key)));
+    const previous = current?.data || null;
+    const outbox = readOutbox?.data;
+    if (scoreItem && (!outbox || outbox.eventId!==validated.eventId || outbox.version!==scoreItem.data.version || outbox.kind))
+      throw fail('DOMAIN_PROJECTION_SOURCE_UNAVAILABLE');
     const dates = [...new Set([previous?.date, validated.date].filter(Boolean))], schedules = {};
-    for (const date of dates) {
-      // Validate the receipt before constructing a path from its date.
-      if (previous) normalizeProjectionEvent(previous);
-      const document = await transaction.get('scheduleDays', date); if (document) schedules[date] = document.data;
-    }
+    if (previous) normalizeProjectionEvent(previous);
+    const scheduleKeys = dates.map(date=>['scheduleDays',date]);
+    const documents = transaction.getMany ? await transaction.getMany(scheduleKeys) : await Promise.all(scheduleKeys.map(key=>transaction.get(...key)));
+    documents.forEach((document,index)=>{if(document)schedules[dates[index]]=document.data;});
     const plan = planEventProjection({event: validated, previous, schedules});
     if (plan.status !== 'ALREADY_APPLIED') {
       for (const update of plan.scheduleUpdates) transaction.patchSchedule(update.date, update);
       transaction.setProjection(validated.eventId, plan.receipt);
     }
+    if(outbox?.status==='PENDING')transaction.stageFjScore(scoreItem.id,plan.receipt.version);
     return {eventId: validated.eventId, version: plan.receipt.version, status: plan.status};
+  });
+}
+
+async function settleFjScore(store, item, projectedVersion) {
+  return store.transaction(async tx => {
+    await assertProjectionFoldersReadable(tx);
+    const {eventId,version,kind} = item.data;
+    const keys = [['eventProjectionOutbox',item.id],['events',eventId],['fjPerformanceLedger',eventId]];
+    const [outbox,source,ledger] = tx.getMany ? await tx.getMany(keys) : await Promise.all(keys.map(key=>tx.get(...key)));
+    if (!['PENDING','SCORE_PENDING'].includes(outbox?.data.status)) return;
+    if (!Number.isSafeInteger(version) || version < 1 || outbox.data.eventId !== eventId ||
+        outbox.data.version !== version || outbox.data.kind !== kind) throw fail('DOMAIN_PROJECTION_SOURCE_UNAVAILABLE');
+    const current = source?.data;
+    if (!Number.isSafeInteger(current?.version) || current.version < version ||
+        projectedVersion && current.version < projectedVersion) throw fail('DOMAIN_PROJECTION_SOURCE_UNAVAILABLE');
+    if (kind === absenceReviewKind) {
+      if (item.id !== eventId+'-'+version+'-absence-score') throw fail('DOMAIN_PROJECTION_INVALID');
+      // An edit generates a normal outbox entry for its own version. A review
+      // attached to an older version cannot be used to settle that newer edit.
+      if (current.version === version) await applyFjScore(tx,eventId,current,ledger?.data);
+    } else {
+      await applyFjScore(tx,eventId,current,ledger?.data);
+    }
+    tx.completeOutbox(item.id,current.version);
+  });
+}
+
+async function deferFjScore(store,item,projectedVersion,error) {
+  await store.transaction(async tx=>{
+    await assertProjectionFoldersReadable(tx);
+    const active = (await tx.get('eventProjectionOutbox',item.id))?.data;
+    if (!['PENDING','SCORE_PENDING'].includes(active?.status) || active.eventId !== item.data.eventId || active.version !== item.data.version) return;
+    const version = projectedVersion || active.processedVersion || active.version;
+    if (scoreNeedsReview.has(error.code)) tx.flagFjScore(item.id,version,error.code);
+    else tx.deferFjScore(item.id,version);
   });
 }
 
@@ -59,9 +104,15 @@ export async function drainEventProjections({station, store, secret, fetchImpl =
   try{await assertProjectionFoldersReadable(store);}
   catch(error){if(error.code==='DOMAIN_FOLDER_DISABLED')return {station,completed:0,failed:0,paused:true};throw error;}
   if (station === 'FI') requireSecret(secret);
-  const items = await store.listPending(); let completed = 0, failed = 0;
+  const items = await store.listPending({scoreFj}); let completed = 0, failed = 0;
+  const existingScores = [], newScores = [];
   for (const item of items) {
     try {
+      if (station === 'FJ' && item.collection === 'eventProjectionOutbox' &&
+          (item.data.kind === absenceReviewKind || item.data.status === 'SCORE_PENDING')) {
+        if (scoreFj) existingScores.push({item,version:item.data.processedVersion});
+        continue;
+      }
       await assertProjectionFoldersReadable(store);
       if (station === 'FJ' && item.collection !== 'eventProjectionOutbox') await applyEventProjection(item.data, store);
       else if (station === 'FI' || station === 'FJ') {
@@ -83,7 +134,7 @@ export async function drainEventProjections({station, store, secret, fetchImpl =
           active: source.data.active, scheduleSigla: source.data.scheduleSigla || '', memberSigla: source.data.memberSigla || '',
           actorUid: source.data.updatedByUid || source.data.createdByUid || (source.data.sheetDeleted === true ? 'native:' + station.toLowerCase() + '-sheet' : ''), ...delay});
         let reply;
-        if (station === 'FJ') reply = await applyEventProjection(event, store);
+        if (station === 'FJ') reply = await applyEventProjection(event, store, scoreFj?item:null);
         else {
         await assertProjectionFoldersReadable(store);
         const body = JSON.stringify(event);
@@ -94,6 +145,10 @@ export async function drainEventProjections({station, store, secret, fetchImpl =
         if (!response.ok || reply.eventId !== event.eventId || !Number.isSafeInteger(reply.version) || reply.version < event.version ||
             !['APPLIED', 'ALREADY_APPLIED', 'WAITING_SCHEDULE'].includes(reply.status)) throw fail('DOMAIN_PROJECTION_DELIVERY_UNAVAILABLE');
         }
+        if (station === 'FJ' && scoreFj) {
+          newScores.push({item,version:reply.version});
+          continue;
+        }
         await store.transaction(async transaction => {
           await assertProjectionFoldersReadable(transaction);
           const current = await transaction.get('eventProjectionOutbox', item.id);
@@ -102,6 +157,7 @@ export async function drainEventProjections({station, store, secret, fetchImpl =
       } else throw fail('DOMAIN_PROJECTION_CONFIG_REQUIRED');
       completed++;
     } catch (error) {
+      if (error.code==='DOMAIN_STORE_REQUEST_BUDGET') return {station,completed,failed,deferred:true};
       // A control change is a pause, never a failed delivery or queue mutation.
       if(projectionPolicyError(error)){
         if(error.code==='DOMAIN_FOLDER_DISABLED')return {station,completed,failed,paused:true};
@@ -114,6 +170,23 @@ export async function drainEventProjections({station, store, secret, fetchImpl =
         if (current?.data.status === 'PENDING') transaction.deferOutbox(item.id);
       }).catch(() => {});
       console.warn(JSON.stringify({station, code: /^DOMAIN_[A-Z_]+$/.test(error.code || '') ? error.code : 'DOMAIN_PROJECTION_UNAVAILABLE'}));
+    }
+  }
+  // Finish the schedule work first so unavailable contact and performance
+  // data never keep another schedule item from being projected in this batch.
+  for (const {item,version} of [...existingScores,...newScores].slice(0,scoresPerTick)) {
+    try {
+      await settleFjScore(store,item,version);
+      completed++;
+    } catch (error) {
+      if (error.code==='DOMAIN_STORE_REQUEST_BUDGET') return {station,completed,failed,deferred:true};
+      if (projectionPolicyError(error)) {
+        if (error.code==='DOMAIN_FOLDER_DISABLED') return {station,completed,failed,paused:true};
+        throw error;
+      }
+      failed++;
+      await deferFjScore(store,item,version,error).catch(()=>{});
+      console.warn(JSON.stringify({station,code:/^DOMAIN_[A-Z_]+$/.test(error.code||'')?error.code:'DOMAIN_FJ_SCORE_UNAVAILABLE'}));
     }
   }
   return {station, completed, failed};

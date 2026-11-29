@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {createModuleStore} from '../worker-operational-domain/module-store.js';
-import {applyEventProjection} from '../worker-operational-domain/projection-runtime.js';
+import {applyEventProjection,drainEventProjections} from '../worker-operational-domain/projection-runtime.js';
 import {encodeFields} from '../worker-training/firestore.js';
 import {fiEmulatorPort,assertFiEmulator} from './helpers/fi-emulator-address.js';
 
@@ -70,4 +70,26 @@ test('FI retry metadata updates never complete or remove a failed outbox request
     assert.equal(typeof current.data.lastAttemptAt, 'number'); assert.equal(typeof current.data.updatedAt, 'number');
     await assert.rejects(fiStore.get('scheduleDays', '2026-11-06'), /DOMAIN_STORE_PATH_DENIED/);
   } finally {await fetch(fiRoot + path, {method: 'DELETE', headers});}
+});
+
+test('FJ Firestore atomically confirms a reviewed absence and detects a duplicate without changing the schedule',async()=>{
+  const eventId='emulator-absence-score',version=1,queueId=eventId+'-1-absence-score',uid='emulator-score-user',date='2026-11-07';
+  const fixtures=Object.entries({
+    ['events/'+eventId]:{eventType:'Ausência',active:true,status:'OPEN',version,date,memberSigla:'ZZ'},
+    ['absenceScoreReviews/'+eventId]:{eventVersion:version,date,memberSigla:'ZZ',points:-12},
+    ['eventProjectionOutbox/'+queueId]:{eventId,version,kind:'ABSENCE_SCORE_REVIEW',actorUid:'admin',status:'PENDING',updatedAt:9},
+    ['contacts/ZZ']:{sigla:'ZZ',email:'emulator-fj-absence@example.test',active:true},
+    ['users/'+uid]:{uid,email:'emulator-fj-absence@example.test',active:true,access:true}
+  });
+  paths.push(...fixtures.map(([path])=>path),'fjPerformanceLedger/'+eventId,'fjPerformanceSummaries/'+uid);
+  for(const [path,fields] of fixtures)await seed(path,encodeFields(fields));
+  const scheduleBefore=await store.get('scheduleDays',date);
+  const run=()=>drainEventProjections({station:'FJ',store,scoreFj:true});
+  await run();
+  assert.equal((await store.get('eventProjectionOutbox',queueId)).data.status,'DONE');
+  assert.equal((await store.get('fjPerformanceLedger',eventId)).data.points,-12);
+  assert.equal((await store.get('fjPerformanceSummaries',uid)).data.total,-12);
+  await run();
+  assert.equal((await store.get('fjPerformanceSummaries',uid)).data.total,-12);
+  assert.deepEqual(await store.get('scheduleDays',date),scheduleBefore);
 });

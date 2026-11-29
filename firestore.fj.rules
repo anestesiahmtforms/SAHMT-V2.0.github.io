@@ -151,6 +151,30 @@ service cloud.firestore {
         folderReadAllowed_(['operacao', 'operacao/escala', 'operacao/eventos']);
       allow write: if false;
     }
+    function absenceScoreReviewer_() {
+      return moduleSession() && request.auth.token.get('faEmailVerified', false) == true &&
+        isAdmin() && profile().get('email', '').lower() == 'wx2064@gmail.com' &&
+        folderReadAllowed_(['operacao', 'operacao/escala', 'operacao/eventos']);
+    }
+    match /absenceScoreReviews/{eventId} {
+      function validDecision() {
+        let event = get(/databases/$(database)/documents/events/$(eventId)).data;
+        let d = request.resource.data;
+        let queue = getAfter(/databases/$(database)/documents/eventProjectionOutbox/$(eventId + '-' + string(d.eventVersion) + '-absence-score')).data;
+        return event.active == true && event.status == 'OPEN' && event.eventType in ['Ausência','Ausencia','Falta','AUSENCIA','FALTA','AUSÊNCIA'] &&
+          d.keys().hasOnly(['eventVersion','memberSigla','date','reason','points','reviewerUid','reviewedAt']) &&
+          d.eventVersion is int && d.eventVersion > 0 && d.eventVersion == event.version &&
+          d.memberSigla == event.memberSigla && d.memberSigla.matches('^(?:[A-Z]{2}|L2)$') && d.date == event.date &&
+          d.reason is string && d.reason.size() > 0 && d.reason.size() <= 1000 && d.points is int &&
+          d.points >= -1000 && d.points <= 0 && d.reviewerUid == request.auth.uid && d.reviewedAt == request.time &&
+          queue.kind == 'ABSENCE_SCORE_REVIEW' && queue.status == 'PENDING' && queue.updatedAt == request.time &&
+          queue.eventId == eventId && queue.version == d.eventVersion && queue.actorUid == request.auth.uid;
+      }
+      allow read: if absenceScoreReviewer_();
+      allow create: if absenceScoreReviewer_() && validDecision();
+      allow update: if absenceScoreReviewer_() && validDecision() && request.resource.data.eventVersion > resource.data.eventVersion;
+      allow delete: if false;
+    }
     match /events/{eventId} {
       function eventCatalogContains(field, value) {
         let path = /databases/$(database)/documents/eventCatalogs/operational;
@@ -316,7 +340,16 @@ service cloud.firestore {
           data.actorUid == request.auth.uid && data.updatedAt == request.time &&
           event.version == data.version && event.updatedByUid == request.auth.uid;
       }
-      allow create: if moduleSession() && (validProjectionRequest());
+      function validAbsenceQueueItem() {
+        let d = request.resource.data;
+        let review = getAfter(/databases/$(database)/documents/absenceScoreReviews/$(d.eventId)).data;
+        return d.keys().hasOnly(['eventId','version','status','updatedAt','actorUid','kind']) &&
+          d.kind == 'ABSENCE_SCORE_REVIEW' && d.eventId is string && d.version is int && d.version > 0 &&
+          operationId == d.eventId + '-' + string(d.version) + '-absence-score' && d.status == 'PENDING' &&
+          d.actorUid == request.auth.uid && d.updatedAt == request.time &&
+          review.eventVersion == d.version && review.reviewerUid == request.auth.uid && review.reviewedAt == request.time;
+      }
+      allow create: if moduleSession() && (validProjectionRequest() || (absenceScoreReviewer_() && validAbsenceQueueItem()));
       allow read, update, delete: if false;
     }
     match /{document=**} { allow read, write: if false; }

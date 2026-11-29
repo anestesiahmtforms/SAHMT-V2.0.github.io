@@ -1,10 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createOperationalModuleSession} from '../src/operational-module-session.js';
-import {bindOperationalSessionRoute,synchronizeOperationalSessionRoute} from '../src/operational-session-route.js';
+import {absenceScoreRoute,bindOperationalSessionRoute,operationalSessionConsumer,synchronizeOperationalSessionRoute} from '../src/operational-session-route.js';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 
+test('FJ opens from the exact absence review page and closes on return to scoring or administration',()=>{
+ const states=[];
+ const session={setActive:active=>{states.push(active);return Promise.resolve();}};
+ for(const hash of ['#/fi-control','#/fi-control/pontuacao',absenceScoreRoute,'#/fi-control/pontuacao']){
+  synchronizeOperationalSessionRoute({station:'FJ',session,readRoute:()=>operationalSessionConsumer('fi-control',hash)});
+ }
+ assert.deepEqual(states,[false,false,true,false]);
+});
 function fixture({signInDelay, exchangeError, claimsOverride, station = 'FJ'} = {}) {
   let clock = 1800000000000, listener;
   const timers = new Map(), calls = {exchange: 0, signIn: 0, signOut: 0};

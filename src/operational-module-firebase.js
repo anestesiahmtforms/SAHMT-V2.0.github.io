@@ -2,12 +2,13 @@ import {deployment} from './deployment-context.js';
 import {FIREBASE_PROJECTS, normalizeFirebaseWebConfig, resolveFirebaseProjectApp} from './firebase-projects.js';
 import {OPERATIONAL_MODULE_TARGETS, createOperationalModuleExchange} from './operational-module-broker.js';
 import {createOperationalModuleSession} from './operational-module-session.js';
-import {bindOperationalSessionRoute,synchronizeOperationalSessionRoute} from './operational-session-route.js';
-import {currentRoute} from './router.js';
+import {bindOperationalSessionRoute,synchronizeOperationalSessionRoute,operationalSessionConsumer} from './operational-session-route.js';
+import {currentRoute as appRoute} from './router.js';
 import {assertOperationalContentAllowed} from './operational-folder-runtime.js';
 
 const env = import.meta.env || {};
 const instances = new Map();
+const currentRoute=()=>operationalSessionConsumer(appRoute(),globalThis.location?.hash);
 const assertStationReadable=station=>{
   if(station==='FG')assertOperationalContentAllowed('operacao/checklist');
   if(station==='FH')assertOperationalContentAllowed('operacao/etiquetas');

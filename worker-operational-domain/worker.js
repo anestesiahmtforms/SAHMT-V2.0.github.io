@@ -4,16 +4,17 @@ import {createModuleStore} from './module-store.js';
 import {applyEventProjection, verifyProjectionRequest, drainEventProjections} from './projection-runtime.js';
 
 export function createOperationalDomainWorker({verify = verifyFaSession, createService = serviceIdentity, createStore = createModuleStore, fetchImpl = fetch} = {}) {
-  const storeFor = env => {
+  const storeFor = (env, scheduled=false) => {
     let credentials; try {credentials = JSON.parse(env.MODULE_SERVICE_ACCOUNT_JSON || 'null');} catch {throw fail('DOMAIN_CONFIG_REQUIRED');}
     const service = createService(credentials, env.MODULE_STATION, {fetchImpl});
-    return createStore({station: env.MODULE_STATION, getAccessToken: () => service.accessToken(), fetchImpl});
+    return createStore({station: env.MODULE_STATION, getAccessToken: () => service.accessToken(), fetchImpl,
+      ...(scheduled && env.MODULE_STATION==='FJ'?{scheduledRequestLimit:44}:{})});
   };
   return {async scheduled(_controller, env, ctx) {
     if (['FH', 'FG'].includes(env.MODULE_STATION)) return;
     if (env.MODULE_CUTOVER_ACTIVE !== 'true') return;
     if (DOMAIN_PROJECTS[env.MODULE_STATION] !== env.MODULE_PROJECT_ID) throw fail('DOMAIN_CONFIG_REQUIRED');
-    ctx.waitUntil(drainEventProjections({station: env.MODULE_STATION, store: storeFor(env),
+    ctx.waitUntil(drainEventProjections({station: env.MODULE_STATION, store: storeFor(env,true),
       secret: env.EVENT_PROJECTION_SHARED_SECRET, scoreFj: env.FJ_PERFORMANCE_ENABLED === 'true', fetchImpl}).then(result => console.log(JSON.stringify({code: 'DOMAIN_PROJECTION_DRAIN', ...result}))));
   }, async fetch(request, env) {
     const station = env.MODULE_STATION, projectId = DOMAIN_PROJECTS[station];

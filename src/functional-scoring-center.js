@@ -3,6 +3,7 @@ import {activityRuleId} from './functional-activity-ranking.js';
 import {readScoreRules, saveScoreRule} from './functional-score-rules.js';
 import {scoringSections} from './scoring-sections.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
+import {absenceScoreRoute} from './operational-session-route.js';
 
 export async function mountScoringCenter(body, client, uid, current) {
   const rules = await readScoreRules();
@@ -59,6 +60,12 @@ export async function mountScoringCenter(body, client, uid, current) {
     for(const [id,label,value] of items)row(section,id,title,label,value);
     return section;
   });
+  const reviewButton=document.createElement('button');
+  reviewButton.type='button';
+  reviewButton.className='secondary-button';
+  reviewButton.textContent='Revisar ausências da Escala';
+  sections[1].append(reviewButton);
+  reviewButton.onclick=()=>{if(current())location.hash=absenceScoreRoute;};
   for(const [id,title] of Object.entries(SURVEY_ACTIVITIES))row(sections[3], activityRuleId({kind:'SURVEY',id}), 'Pesquisas obrigatórias', title,1,{parent:'SURVEY'});
   const training=(id,title)=>row(sections[6],id,'Treinamentos obrigatórios',title,1,{parent:'TRAINING'});
   for(const [id,rule] of rules)if(id.startsWith('TRAINING-'))training(id,rule.activity);

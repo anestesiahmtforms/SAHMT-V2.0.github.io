@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {projectionHeaders, verifyProjectionRequest, applyEventProjection, drainEventProjections} from '../worker-operational-domain/projection-runtime.js';
 import {createOperationalDomainWorker} from '../worker-operational-domain/worker.js';
+import {createModuleStore} from '../worker-operational-domain/module-store.js';
 const secret = 'synthetic'.repeat(8), now = 1800000000000;
 const event = {eventId: 'event', version: 2, date: '2026-11-06', active: true, scheduleSigla: 'AA', memberSigla: 'BB', actorUid: 'member'};
 const body = JSON.stringify(event);
@@ -54,6 +55,84 @@ test('FJ consumes its own event outbox without a cross-project request or shared
   assert.deepEqual(store.documents.get('scheduleDays/' + event.date).highlights.events, ['EVENTO:AA:BB:event']);
   assert.deepEqual(store.documents.get('scheduleDays/' + event.date).highlights.releaseTimes, {AA:now});
 });
+
+test('FJ confirms a delay once and commits its outbox receipt with the ledger', async () => {
+  const store = memoryStore();
+  queueScore(store, 'event-2', {...event, updatedByUid:'member', eventType:'ATRASO', delayMultiple:3});
+  const run=()=>drainEventProjections({station:'FJ',store,scoreFj:true});
+  assert.deepEqual(await run(), {station:'FJ',completed:1,failed:0});
+  assert.equal(store.documents.get('fjPerformanceSummaries/subject').total, -3);
+  assert.equal(store.documents.get('eventProjectionOutbox/event-2').status, 'DONE');
+  assert.deepEqual(await run(), {station:'FJ',completed:0,failed:0});
+  assert.equal(store.documents.get('fjPerformanceSummaries/subject').total, -3);
+});
+
+test('FJ score-only review leaves the schedule untouched and a stale review cannot charge an edited event', async () => {
+  const store = memoryStore();
+  queueScore(store, 'event-2-absence-score', {...event, eventType:'Ausência'}, 'ABSENCE_SCORE_REVIEW');
+  store.documents.set('absenceScoreReviews/event', {eventVersion:2,date:event.date,memberSigla:'BB',points:-9});
+  const run=()=>drainEventProjections({station:'FJ',store,scoreFj:true});
+  assert.equal((await run()).completed, 1);
+  assert.equal(store.documents.get('fjPerformanceSummaries/subject').total, -9);
+  assert.equal(store.documents.has('eventProjections/event'), false);
+  assert.equal(store.documents.get('scheduleDays/' + event.date).version, 1);
+  queueScore(store, 'event-3', {...event,version:3,eventType:'Ausência',updatedByUid:'member'});
+  assert.equal((await run()).completed, 1);
+  assert.equal(store.documents.get('fjPerformanceSummaries/subject').total, 0);
+  store.documents.set('eventProjectionOutbox/event-2-absence-score',{eventId:'event',version:2,status:'PENDING',kind:'ABSENCE_SCORE_REVIEW'});
+  assert.equal((await run()).completed, 1);
+  assert.equal(store.documents.get('fjPerformanceSummaries/subject').total, 0);
+});
+
+test('FJ retains the projected schedule while a scoring lookup is retried independently', async () => {
+  const store = memoryStore();
+  queueScore(store, 'event-2', {...event, updatedByUid:'member', eventType:'ATRASO', delayMultiple:3});
+  store.lookupFailure = Error('DOMAIN_STORE_UNAVAILABLE');
+  const run=()=>drainEventProjections({station:'FJ',store,scoreFj:true});
+  assert.equal((await run()).failed, 1);
+  assert.equal(store.documents.get('eventProjectionOutbox/event-2').status, 'SCORE_PENDING');
+  const schedule = store.documents.get('scheduleDays/' + event.date);
+  assert.deepEqual(schedule.highlights.events, ['EVENTO:AA:BB:ATRASO:3:event']);
+  store.lookupFailure = null;
+  assert.equal((await run()).completed, 1);
+  assert.equal(store.documents.get('eventProjectionOutbox/event-2').status, 'DONE');
+  assert.equal(store.documents.get('fjPerformanceSummaries/subject').total, -3);
+  assert.equal(store.documents.get('scheduleDays/' + event.date), schedule);
+});
+
+test('FJ waits to score an absence when the scoring flag is disabled', async () => {
+  const store = memoryStore();
+  queueScore(store, 'event-2-absence-score', {...event,eventType:'Ausência'}, 'ABSENCE_SCORE_REVIEW');
+  assert.deepEqual(await drainEventProjections({station:'FJ',store}), {station:'FJ',completed:0,failed:0});
+  assert.equal(store.documents.get('eventProjectionOutbox/event-2-absence-score').status, 'PENDING');
+  assert.equal(store.documents.has('eventProjections/event'), false);
+});
+
+test('FJ caps the scheduled backlog and reserves a rollback request when the budget is reached', async () => {
+  const calls=[];
+  const store=createModuleStore({station:'FJ',getAccessToken:async()=>'synthetic',scheduledRequestLimit:3,
+    async fetchImpl(url,options) {
+      const path=url.split('/documents').at(-1),body=JSON.parse(options.body);
+      calls.push({path,body});
+      return Response.json(path===':beginTransaction'?{transaction:'test'}:[]);
+    }});
+  await store.listPending({scoreFj:true});
+  assert.deepEqual(calls.map(call=>call.body.structuredQuery.limit),[2,1]);
+  assert.equal(calls[0].body.structuredQuery.where.fieldFilter.op,'IN');
+  await assert.rejects(store.transaction(tx=>tx.get('events','example')),{code:'DOMAIN_STORE_REQUEST_BUDGET'});
+  assert.deepEqual(calls.map(call=>call.path),[':runQuery',':runQuery',':beginTransaction',':rollback']);
+  await assert.rejects(store.get('runtimePolicy','folders'),{code:'DOMAIN_STORE_REQUEST_BUDGET'});
+  assert.equal(calls.length,4);
+});
+
+function queueScore(store,id,source,kind){
+  store.documents.set('events/event', source);
+  store.documents.set('contacts/BB',{active:true,sigla:'BB',email:'member@example.test'});
+  store.documents.set('eventProjectionOutbox/'+id,{status:'PENDING',eventId:'event',version:source.version,...(kind?{kind}:{})});
+  store.listPending=async()=>[...store.documents].flatMap(([key,data])=>
+    key.startsWith('eventProjectionOutbox/')&&['PENDING','SCORE_PENDING'].includes(data.status)?
+      [{id:key.split('/')[1],collection:'eventProjectionOutbox',data}]:[]);
+}
 function memoryStore() {
   const documents = new Map([['scheduleDays/' + event.date, {id: event.date, version: 1, highlights: {events: [], siglas: ['AA'], releaseTimes: {AA: now}}}]]);
   return {documents, get: async (collection, id) => documents.has(collection + '/' + id) ? {data: documents.get(collection + '/' + id)} : null,
@@ -63,6 +142,17 @@ function memoryStore() {
         patchSchedule: (id, value) => {const old = documents.get('scheduleDays/' + id); documents.set('scheduleDays/' + id,
           {...old, version: value.version, highlights: {...old.highlights, events: value.events}});},
         completeOutbox: (id, version) => documents.set('eventProjectionOutbox/' + id, {status: 'DONE', processedVersion: version}),
+        stageFjScore: (id,version) => documents.set('eventProjectionOutbox/' + id,
+          {...documents.get('eventProjectionOutbox/' + id),status:'SCORE_PENDING',processedVersion:version}),
+        deferFjScore: (id,version) => documents.set('eventProjectionOutbox/' + id,
+          {...documents.get('eventProjectionOutbox/' + id),status:'SCORE_PENDING',processedVersion:version,lastAttemptAt:now}),
+        flagFjScore: (id,version,code) => documents.set('eventProjectionOutbox/' + id,
+          {...documents.get('eventProjectionOutbox/' + id),status:'SCORE_NEEDS_REVIEW',processedVersion:version,scoreError:code}),
+        findFjUsers: async email => {
+          if(this.lookupFailure)throw this.lookupFailure;
+          return email==='member@example.test'?[{id:'subject',data:{uid:'subject',email,active:true,access:true}}]:[];
+        },
+        setFjPerformance: (collection,id,data) => documents.set(collection+'/'+id,data),
         deferOutbox: id => documents.set('eventProjectionOutbox/' + id, {...documents.get('eventProjectionOutbox/' + id), lastAttemptAt: now})});
     }};
 }

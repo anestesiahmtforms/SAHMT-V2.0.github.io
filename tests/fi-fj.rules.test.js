@@ -53,6 +53,31 @@ test('only destination custom sessions derived from FA may access each module', 
     await assertFails(updateDoc(doc(db(station), 'users/member'), {permissions: {admin: true}}));
   }
 });
+test('only the scoring administrator may atomically register an absence review and enqueue its distinct event version',async()=>{
+  const reviewer='score-admin';
+  await seed('FJ','users/'+reviewer,{...member,uid:reviewer,email:'wx2064@gmail.com',permissions:{admin:true}});
+  await seed('FJ','events/absence',{active:true,status:'OPEN',date:'2026-11-29',memberSigla:'AA',eventType:'Ausência',version:2});
+  await seed('FJ','eventProjectionOutbox/absence-2',{status:'DONE',version:2});
+  function save(database,{uid=reviewer,review=true,task=true,points=-12,version=2}={}){
+    const batch=writeBatch(database);
+    if(review)batch.set(doc(database,'absenceScoreReviews/absence'),{eventVersion:version,memberSigla:'AA',date:'2026-11-29',
+      reason:'Ausência sem justificativa aprovada',points,reviewerUid:uid,reviewedAt:serverTimestamp()});
+    if(task)batch.set(doc(database,'eventProjectionOutbox/absence-'+version+'-absence-score'),{
+      eventId:'absence',version,actorUid:uid,kind:'ABSENCE_SCORE_REVIEW',status:'PENDING',updatedAt:serverTimestamp()
+    });
+    return batch.commit();
+  }
+  const database=db('FJ',reviewer);
+  await assertFails(save(db('FJ','admin'),{uid:'admin'}));
+  await assertFails(save(db('FJ',reviewer,{faEmailVerified:false})));
+  await assertFails(save(database,{task:false}));
+  await assertFails(save(database,{review:false}));
+  await assertFails(save(database,{points:2}));
+  await assertFails(save(database,{version:1}));
+  await assertSucceeds(save(database));
+  assert.equal((await getDoc(doc(database,'absenceScoreReviews/absence'))).data().points,-12);
+  await assertFails(save(database));
+});
 for (const station of ['FI', 'FJ']) {
 test(station + ' creates events with an atomic projection request and refuses forged projection versions', async () => {
   const uid = station === 'FJ' ? 'admin' : 'member';

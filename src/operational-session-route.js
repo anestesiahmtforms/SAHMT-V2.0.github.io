@@ -1,10 +1,12 @@
 // A route may use multiple domains; enabling one never starts an exchange.
 const consumers = Object.freeze({
   FI: Object.freeze([]),
-  FJ: Object.freeze(['schedule', 'events', 'checklist', 'admin', 'people']),
+  FJ: Object.freeze(['schedule', 'events', 'checklist', 'admin', 'people', 'absence-score-review']),
   FH: Object.freeze(['labels', 'admin']),
   FG: Object.freeze(['checklist', 'fg-performance'])
 });
+export const absenceScoreRoute='#/fi-control/ausencias';
+export const operationalSessionConsumer=(route,hash)=>route==='fi-control'&&hash===absenceScoreRoute?'absence-score-review':route;
 /** Recheck the actual route at use time; navigation events can be missed or delayed. */
 export function synchronizeOperationalSessionRoute({station,session,readRoute}) {
   const active=Object.hasOwn(consumers,station)&&consumers[station].includes(readRoute());
