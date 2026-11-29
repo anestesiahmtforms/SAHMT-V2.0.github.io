@@ -99,11 +99,12 @@
   border-radius: 10px;
   background: #fffdf6;
   scrollbar-gutter: stable;
+  scrollbar-color: #6c8998 #e5edf0;
 }
 
 .porte-table {
-  width: 100%;
-  table-layout: fixed;
+  width: max-content;
+  min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   font-size: .88rem;
@@ -118,7 +119,7 @@
   border-block-end: 1px solid var(--porte-table-line);
   text-align: left;
   vertical-align: top;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .porte-table :is(th, td):not(:last-child) {
@@ -126,8 +127,6 @@
 }
 
 .porte-table :is(th, td):nth-child(2) { text-align: center; }
-.porte-table thead th:nth-child(-n+2),
-.porte-table td:first-child { white-space: nowrap; }
 .porte-table td:first-child { font-variant-numeric: tabular-nums; }
 .porte-table tr:nth-child(even) td { background: #eff4f5; }
 .porte-table tr:last-child td { border-block-end: 0; }
