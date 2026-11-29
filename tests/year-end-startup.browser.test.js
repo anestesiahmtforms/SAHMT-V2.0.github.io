@@ -89,14 +89,14 @@ async function assertTeamConsultations(page){
  await dialog.getByRole('button',{name:'Escala FRAIL',exact:true}).click();
  const scale=dialog.getByRole('table',{name:'Escala FRAIL'});
  const evaluation=dialog.locator('#frail-output');
- await scale.getByRole('radio',{name:'Nunca',exact:true}).check();
+ await scale.getByRole('combobox',{name:/Fadiga/}).selectOption({label:'Nunca'});
  assert.equal(await evaluation.textContent(),'—');
  for(const input of await scale.getByRole('radio',{name:'Não',exact:true}).all())await input.check();
  await scale.getByRole('radio',{name:'0 a 4',exact:true}).check();
  assert.equal(await evaluation.textContent(),'ROBUSTO · 0/5');
  await scale.getByRole('radio',{name:'5 ou mais',exact:true}).check();
  assert.equal(await evaluation.textContent(),'PRÉ-FRÁGIL · 1/5');
- await scale.getByRole('radio',{name:'Todo o tempo',exact:true}).check();
+ await scale.getByRole('combobox',{name:/Fadiga/}).selectOption({label:'Todo o tempo'});
  assert.equal(await evaluation.textContent(),'PRÉ-FRÁGIL · 2/5');
  await scale.getByRole('radio',{name:'Sim',exact:true}).first().check();
  assert.equal(await evaluation.textContent(),'FRÁGIL · 3/5');

@@ -33,7 +33,7 @@
 }
 
 .frail-scale :is(th, td) {
-  padding: .55rem .45rem;
+  padding: .38rem .35rem;
   border-bottom: 1px solid #d8e0df;
   text-align: left;
   vertical-align: middle;
@@ -44,7 +44,7 @@
 }
 
 .frail-scale tbody th {
-  width: 59%;
+  width: 56%;
   font-weight: 400;
 }
 
@@ -67,17 +67,19 @@
 }
 
 .frail-choices {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .25rem;
 }
 
 .frail-choices label {
   display: flex;
   align-items: center;
-  gap: .3rem;
-  min-height: 34px;
-  padding: .2rem .4rem;
+  position: relative;
+  justify-content: center;
+  text-align: center;
+  min-height: 38px;
+  padding: .2rem;
   box-sizing: border-box;
   border: 1px solid #9ab1bc;
   border-radius: 8px;
@@ -93,12 +95,33 @@
 }
 
 .frail-choices input {
-  flex: 0 0 auto;
-  margin: 0;
-  accent-color: #175978;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.frail-choices label:has(input:focus-visible) {
+  outline: 2px solid #175978;
+  outline-offset: 1px;
+}
+
+.frail-scale select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: .2rem;
+  border: 1px solid #9ab1bc;
+  border-radius: 8px;
+  background-color: #fff;
+  color: inherit;
+  font: inherit;
 }
 
 .frail-result {
+  position: sticky;
+  bottom: 0;
+  background: #f2f3ee;
   display: flex;
   align-items: center;
   justify-content: space-between;

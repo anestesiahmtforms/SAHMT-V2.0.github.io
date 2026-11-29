@@ -5,27 +5,27 @@ const yesNo = [['Sim', 1], ['Não', 0]];
 const criteria = [
   {
     id: 'fatigue', title: 'Fadiga',
-    question: 'Nas últimas 4 semanas, com que frequência sentiu cansaço?',
+    question: 'Com que frequência sentiu cansaço nas últimas 4 semanas?',
     options: [['Todo o tempo', 1], ['Na maior parte do tempo', 1], ['Em parte do tempo', 0], ['Por pouco tempo', 0], ['Nunca', 0]]
   },
   {
     id: 'resistance', title: 'Resistência',
-    question: 'Tem dificuldade para subir 10 degraus seguidos, sem descanso, apoio ou ajuda?',
+    question: 'É difícil subir 10 degraus sem parar, sem apoio ou ajuda?',
     options: yesNo
   },
   {
     id: 'ambulation', title: 'Deambulação',
-    question: 'Tem dificuldade para andar algumas centenas de metros (cerca de 2 quarteirões) sem apoio ou ajuda?',
+    question: 'É difícil andar cerca de 2 quarteirões sem apoio ou ajuda?',
     options: yesNo
   },
   {
     id: 'illnesses', title: 'Doenças',
-    question: 'Quantos destes diagnósticos foram informados por um médico?',
+    question: 'Quantos destes diagnósticos médicos tem?',
     options: [['0 a 4', 0], ['5 ou mais', 1]]
   },
   {
     id: 'weight', title: 'Perda de peso',
-    question: 'Perdeu 5% ou mais do peso corporal nos últimos 12 meses?',
+    question: 'Perdeu 5% ou mais do peso nos últimos 12 meses?',
     options: yesNo
   }
 ];
@@ -37,9 +37,12 @@ export function mountFrailScale(host) {
     <th scope="row" id="frail-${id}"><strong>${title}</strong><span>${question}</span>
       ${id === 'illnesses' ? '<details><summary>Diagnósticos considerados</summary><p>' + conditions + '</p></details>' : ''}
     </th>
-    <td><div class="frail-choices" role="group" aria-labelledby="frail-${id}">
+    <td>${id === 'fatigue' ? `<select name="${id}" aria-labelledby="frail-${id}">
+      <option value="" disabled selected>Selecionar</option>
+      ${options.map(([label, points]) => `<option value="${points}">${label}</option>`).join('')}
+    </select>` : `<div class="frail-choices" role="group" aria-labelledby="frail-${id}">
       ${options.map(([label, points]) => `<label><input type="radio" name="${id}" value="${points}"><span>${label}</span></label>`).join('')}
-    </div></td>
+    </div>`}</td>
   </tr>`).join('');
 
   host.innerHTML = `<form class="frail-scale">
@@ -59,10 +62,10 @@ export function mountFrailScale(host) {
   reset.disabled = true;
 
   form.addEventListener('change', () => {
-    const answers = Array.from(form.querySelectorAll('input:checked'), input => Number(input.value));
-    reset.disabled = answers.length === 0;
-    if (answers.length !== criteria.length) return;
-    const points = answers.reduce((sum, answer) => sum + answer, 0);
+    const answers = criteria.map(({id}) => form.elements.namedItem(id).value);
+    reset.disabled = answers.every(answer => answer === '');
+    if (answers.some(answer => answer === '')) return;
+    const points = answers.reduce((sum, answer) => sum + Number(answer), 0);
     const label = points === 0 ? 'ROBUSTO' : points < 3 ? 'PRÉ-FRÁGIL' : 'FRÁGIL';
     result.dataset.score = String(points);
     result.textContent = label + ' · ' + points + '/5';
