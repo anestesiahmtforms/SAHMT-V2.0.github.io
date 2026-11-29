@@ -11,7 +11,7 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
  if(initialPanel==='indicators')initialPanel='records';
  const institutionalAllowed=()=>access.institutionalSurveys===true;
  const teamSurveyPanels=['climateForm','stressForm'];
- const restrictedPanels=new Set(['institutional','professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis']);
+ const restrictedPanels=new Set(['institutional','professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail']);
  const surveyForPanel=name=>surveySelection?.surveyForPanel(name);
  const restrictedAllowed=()=>Boolean(surveySelection)||panels.institutional.items.some(item=>access[item.access]===true);
  const pollsAllowed=()=>institutionalAllowed()||restrictedAllowed();
@@ -23,7 +23,8 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
   institutional:restrictedAllowed,
   general:institutionalAllowed,
   tools:institutionalAllowed,
-  neuroaxis:institutionalAllowed
+  neuroaxis:institutionalAllowed,
+  frail:institutionalAllowed
  };
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
@@ -141,6 +142,12 @@ export function mountManagementHub(root,{access={},initialPanel='home',requiredR
    body.innerHTML='<p role="status">Preparando a escala…</p>';
    const current=()=>!disposed&&ticket===renderId&&panel==='yearEnd'&&isSurveySessionCurrent();
    void import('./year-end-schedule-ui.js').then(({mountYearEndSchedule})=>{if(!current())return;cleanupYearEnd=mountYearEndSchedule(body,{isCurrent:current,onConfirmed:onYearEndConfirmed,connectAccess:connectYearEndAccess,createRepository:current=>createYearEndRepository(current)});}).catch(()=>{if(current())body.innerHTML='<p role="alert">Não foi possível abrir a escala. Volte e tente novamente.</p>';});
+  }
+  if(panel==='frail'&&institutionalAllowed()){
+   body.innerHTML='<p role="status">Carregando escala…</p>';
+   void import('./frail-ui.js').then(({mountFrailScale})=>{
+    if(!disposed&&ticket===renderId&&isSurveySessionCurrent())mountFrailScale(body);
+   }).catch(()=>{if(!disposed&&ticket===renderId)body.textContent='Escala indisponível. Volte e tente novamente.';});
   }
   if(panel==='neuroaxis'&&institutionalAllowed()){
    body.innerHTML='<p role="status">Carregando buscador…</p>';

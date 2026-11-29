@@ -1,0 +1,128 @@
+.management-hub-dialog[data-panel="frail"] {
+  width: min(94vw, 680px);
+  height: fit-content;
+  max-height: calc(100dvh - 20px);
+  gap: 10px;
+}
+
+.management-hub-dialog[data-panel="frail"] .management-hub-header {
+  display: block;
+  min-height: 0;
+  padding: 8px 12px;
+}
+
+.management-hub-dialog[data-panel="frail"] .management-hub-header :is([data-hub-heading-icon], [data-hub-user]) {
+  display: none;
+}
+
+.management-hub-dialog[data-panel="frail"] .management-hub-user-row:not(:has([data-hub-sync] > *)) {
+  display: none;
+}
+
+.management-hub-dialog[data-panel="frail"] .management-hub-body {
+  display: block;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.frail-scale table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .85rem;
+  line-height: 1.3;
+}
+
+.frail-scale :is(th, td) {
+  padding: .55rem .45rem;
+  border-bottom: 1px solid #d8e0df;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.frail-scale thead th {
+  background: #e4edf1;
+}
+
+.frail-scale tbody th {
+  width: 59%;
+  font-weight: 400;
+}
+
+.frail-scale tbody th strong {
+  display: block;
+  margin-bottom: .15rem;
+}
+
+.frail-scale details {
+  margin-top: .3rem;
+}
+
+.frail-scale summary {
+  color: #175978;
+  cursor: pointer;
+}
+
+.frail-scale details p {
+  margin: .3rem 0 0;
+}
+
+.frail-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+}
+
+.frail-choices label {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  min-height: 34px;
+  padding: .2rem .4rem;
+  box-sizing: border-box;
+  border: 1px solid #9ab1bc;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.frail-choices label:has(input:checked) {
+  border-color: #175978;
+  background: #d9edf5;
+  color: #0e435d;
+}
+
+.frail-choices input {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: #175978;
+}
+
+.frail-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .6rem .45rem .2rem;
+}
+
+.frail-result label {
+  display: block;
+  font-size: .8rem;
+}
+
+.frail-result output {
+  font-weight: 850;
+}
+
+.frail-result output[data-score="0"] {
+  color: #17603e;
+}
+
+.frail-result output:is([data-score="1"], [data-score="2"]) {
+  color: #865515;
+}
+
+.frail-result output:is([data-score="3"], [data-score="4"], [data-score="5"]) {
+  color: #962922;
+}
