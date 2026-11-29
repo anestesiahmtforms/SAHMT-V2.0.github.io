@@ -29,8 +29,8 @@ test('the owner can switch between administrator and team views without replacin
   await page.waitForFunction(()=>location.hash==='#/home');
   await assertTeamConsultations(page);
   await page.evaluate(()=>location.hash='#/management-hub/surveys');
-  await page.getByRole('button',{name:'ACESSO RESTRITO',exact:true}).click();
-  await page.getByRole('button',{name:'ESCALA DE FÉRIAS 2027',exact:true}).click();
+  await page.getByRole('button',{name:'CONSULTAS',exact:true}).click();
+  await page.getByRole('button',{name:'ESCALA DE FÉRIAS',exact:true}).click();
   await page.locator('.vacations-2027').waitFor();
   assert.equal(await page.locator('[data-vac-admin]').count(),0);
   assert.equal(await page.locator('[data-vac-simulation-sigla]').count(),0);
@@ -80,12 +80,21 @@ async function assertTeamConsultations(page){
  assert.ok(Math.abs(banner.x+banner.width/2-viewport.width/2)<2);
  assert.ok(banner.height<420);
  const items=dialog.locator('[data-hub-item]');
- assert.equal(await items.count(),2);
+ const labels=()=>items.locator('.management-hub-label').allTextContents();
+ assert.deepEqual(await labels(),['ENQUETES','CONSULTAS','FERRAMENTAS']);
+ await dialog.getByRole('button',{name:'CONSULTAS',exact:true}).click();
+ assert.deepEqual(await labels(),['ESCALA DE FÉRIAS','ESCALA DE FINAL DE ANO']);
+ await dialog.getByRole('button',{name:'VOLTAR',exact:true}).click();
+ await dialog.getByRole('button',{name:'FERRAMENTAS',exact:true}).click();
+ await dialog.getByText('Nenhuma ferramenta cadastrada.').waitFor();
+ await dialog.getByRole('button',{name:'VOLTAR',exact:true}).click();
+ await dialog.getByRole('button',{name:'ENQUETES',exact:true}).click();
+ assert.deepEqual(await labels(),['ACESSO RESTRITO','ACESSO GERAL']);
  assert.equal(await items.filter({hasText:'ACESSO GERAL'}).isEnabled(),true);
  await items.filter({hasText:'ACESSO RESTRITO'}).click();
  await page.locator('.management-hub-dialog[data-panel="institutional"]').waitFor();
- assert.equal(await items.count(),7);
- for(const title of ['PESQUISA DE CLIMA ORGANIZACIONAL','AVALIAÇÃO DE ESTRESSE E FADIGA','ESCALA FINAL DE ANO','ESCALA DE FÉRIAS 2027','CADASTRO PROFISSIONAL','CADASTRO EPIDEMIOLÓGICO','MEU HISTÓRICO VACINAL']){
+ assert.equal(await items.count(),5);
+ for(const title of ['PESQUISA DE CLIMA ORGANIZACIONAL','AVALIAÇÃO DE ESTRESSE E FADIGA','CADASTRO PROFISSIONAL','CADASTRO EPIDEMIOLÓGICO','MEU HISTÓRICO VACINAL']){
   assert.equal(await items.filter({hasText:title}).isEnabled(),true,title);
  }
  assert.equal(await items.filter({hasText:'DOSIMETRIA'}).count(),0);
@@ -193,7 +202,9 @@ test('temporary team banner opens a compact fixed form; only administrators see 
    await page.evaluate(()=>location.hash='#/management-hub/surveys');
    const consultations=page.locator('.management-hub-dialog[data-panel="surveys"]');
    await consultations.waitFor();
-   const items=consultations.locator('[data-hub-item]');
+   const items=page.locator('.management-hub-dialog [data-hub-item]');
+   assert.equal(await consultations.getByRole('button',{name:'CONSULTAS',exact:true}).count(),0);
+   await consultations.getByRole('button',{name:'ENQUETES',exact:true}).click();
    assert.equal(await items.count(),1);
    assert.equal(await items.filter({hasText:'ACESSO GERAL'}).isEnabled(),true);
    assert.equal(await items.filter({hasText:'ACESSO RESTRITO'}).count(),0);

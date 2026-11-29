@@ -25,10 +25,10 @@ function governanceLevel(panel,parent){
  for(const item of items){
   const route=item.panel||item.route;
   const id=governancePanelFolders[route];
-  // Acesso Restrito is a navigation level within Consultas and shares its tint.
-  const key=route==='institutional'?route:id;
+  const sharedPolicy=['enquetes','consultations','institutional','tools'].includes(route);
+  const key=sharedPolicy?route:id;
   add({key,parent,title:item.label,icon:item.icon,className:item.className,
-   policyId:route==='institutional'?null:id,stateId:id});
+   policyId:sharedPolicy?null:id,stateId:id});
   governanceLevel(route,key);
  }
 }

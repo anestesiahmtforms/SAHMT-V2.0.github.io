@@ -13,6 +13,10 @@ function hub(access={},initialPanel='home',syncStatusElement=null,climateEnabled
  const syncHost={append(element){this.child=element;}},handlers={},heading={focus(){},setAttribute(_name,value){this.folderState=value;}},headingIcon={innerHTML:''},body={innerHTML:'',scrollTop:0,addEventListener:(n,fn)=>handlers[n]=fn},back={addEventListener:(n,fn)=>handlers['back-'+n]=fn},dialog={dataset:{},querySelector:s=>s==='[data-comm-origin]'?null:s==='[data-hub-sync]'?syncHost:s==='[data-hub-body]'?body:s==='[data-hub-back]'?back:s==='#management-hub-title'?heading:s==='[data-hub-heading-icon]'?headingIcon:{},addEventListener(){},showModal(){}},root={querySelector:()=>dialog};
  const navigations=[],ctx=vm.createContext({icon,panels,panelFolders,generalPerformance,renderOperationalFolderDirectory,consolidatedPerformanceFolders:['desempenho/sahmt'],operationalContentAllowed:()=>true});vm.runInContext(readFileSync(new URL('../src/management-hub.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replace(/^export /gm,''),ctx);ctx.mountManagementHub(root,{access,initialPanel,communicationAllowed:access.communication===true,syncStatusElement,climateEnabled,folderAllowed,onExit(){navigations.push('home');},onNavigate:route=>navigations.push(route)});return {dialog,body,handlers,navigations,heading,headingIcon,root,back,syncHost};
 }
+function clickItem(view, index) {
+ view.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?{disabled:false,dataset:{hubItem:String(index)}}:null}});
+}
+
 test('Climate and stress appear only in the restricted area for effective team members',()=>{
  const released=hub({institutionalSurveys:true,teamSurveys:true},'institutional',null,true);
  assert.doesNotMatch(released.body.innerHTML,/href=|uid=|email=|token=/);
@@ -24,15 +28,17 @@ test('Climate and stress appear only in the restricted area for effective team m
  }
  assert.doesNotMatch(hub({surveys:true,teamSurveys:true},'institutional',null,false).body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
  assert.doesNotMatch(hub({institutionalSurveys:true},'general',null,false).body.innerHTML,/data-survey-panel="fePerformance"/);
- const tools=hub({institutionalSurveys:true},'general',null,false);
- assert.match(tools.body.innerHTML,/data-survey-panel="tools"/);
- tools.handlers.click({target:{closest:selector=>selector==='[data-survey-panel]'?{dataset:{surveyPanel:'tools'}}:null}});
+ const tools=hub({institutionalSurveys:true,vacations2027:true},'surveys',null,false);
+ assert.deepEqual([...tools.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),['ENQUETES','CONSULTAS','FERRAMENTAS']);
+ clickItem(tools,2);
  assert.match(tools.body.innerHTML,/Nenhuma ferramenta cadastrada/);
+ tools.handlers['back-click']();
+ assert.equal(tools.dialog.dataset.panel,'surveys');
 });
 test('inactive folders stay visible while profile gates hide restricted content',()=>{
  const publicAccess={institutionalSurveys:true,fePerformance:true};
  const folderAllowed=id=>!id.startsWith('consultas');
- const view=hub(publicAccess,'surveys',null,true,folderAllowed);
+ const view=hub(publicAccess,'enquetes',null,true,folderAllowed);
  assert.match(view.body.innerHTML,/ACESSO GERAL/);
  assert.doesNotMatch(view.body.innerHTML,/ACESSO RESTRITO/);
  view.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?{dataset:{hubItem:'1'}}:null}});
@@ -119,11 +125,14 @@ test('Governance keeps the live synchronization control visible in its modal hea
 
 test('the general area remains available and returns to Enquetes e Consultas',()=>{
  const h=hub({institutionalSurveys:true},'surveys',null,true);
+ clickItem(h,0);
  assert.match(h.body.innerHTML,/ACESSO GERAL/);
  assert.doesNotMatch(h.body.innerHTML,/href=/);
  h.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?({disabled:false,dataset:{hubItem:'1'}}):null}});
  assert.equal(h.dialog.dataset.panel,'general');
  assert.doesNotMatch(h.body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
+ h.handlers['back-click']();
+ assert.equal(h.dialog.dataset.panel,'enquetes');
  h.handlers['back-click']();
  assert.equal(h.dialog.dataset.panel,'surveys');
 });
@@ -139,10 +148,10 @@ test('schedule access opens its menu while other survey panels retain their prev
  const h=hub({yearEndSchedule:true},'home');
  assert.equal((h.body.innerHTML.match(/ disabled /g)||[]).length,2);
  h.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?({disabled:false,dataset:{hubItem:String(panels.home.items.findIndex(item=>item.panel==='surveys'))}}):null}});
- assert.equal(h.dialog.dataset.panel,'surveys');assert.match(h.body.innerHTML,/ACESSO RESTRITO/);
+ assert.equal(h.dialog.dataset.panel,'surveys');assert.match(h.body.innerHTML,/CONSULTAS/);assert.doesNotMatch(h.body.innerHTML,/ENQUETES|FERRAMENTAS/);
  assert.equal((h.body.innerHTML.match(/data-hub-item=/g)||[]).length,1);
- h.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?({disabled:false,dataset:{hubItem:'0'}}):null}});
- assert.equal(h.dialog.dataset.panel,'institutional');assert.match(h.body.innerHTML,/ESCALA FINAL DE ANO/);assert.match(h.body.innerHTML,/management-hub-button--festive/);
+ h.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?({disabled:false,dataset:{hubItem:'1'}}):null}});
+ assert.equal(h.dialog.dataset.panel,'consultations');assert.match(h.body.innerHTML,/ESCALA DE FINAL DE ANO/);assert.match(h.body.innerHTML,/management-hub-button--festive/);
 });
 
 test('performance buttons are absent when their administrator access is denied',()=>{
@@ -153,20 +162,21 @@ test('performance buttons are absent when their administrator access is denied',
 });
 
 test('vacation-only access opens FE without allowing survey forms or performance',()=>{
- const h=hub({vacations2027:true},'surveys');assert.equal(h.dialog.dataset.panel,'surveys');assert.match(h.body.innerHTML,/ACESSO RESTRITO/);assert.match(hub({vacations2027:true},'institutional').body.innerHTML,/ESCALA DE FÉRIAS 2027/);assert.equal((h.body.innerHTML.match(/data-hub-item=/g)||[]).length,1);assert.doesNotMatch(h.body.innerHTML,/Desempenho FE/);
- for(const panel of ['professional','epidemiological','climateForm','general','results','records'])assert.equal(hub({vacations2027:true},panel).dialog.dataset.panel,'home');
+ const h=hub({vacations2027:true},'surveys');assert.equal(h.dialog.dataset.panel,'surveys');assert.match(h.body.innerHTML,/CONSULTAS/);assert.match(hub({vacations2027:true},'consultations').body.innerHTML,/ESCALA DE FÉRIAS/);assert.equal((h.body.innerHTML.match(/data-hub-item=/g)||[]).length,1);assert.doesNotMatch(h.body.innerHTML,/Desempenho FE/);
+ for(const panel of ['enquetes','institutional','tools','professional','epidemiological','climateForm','general','results','records'])assert.equal(hub({vacations2027:true},panel).dialog.dataset.panel,'home');
 });
 
-test('FE shows only surveys to common profiles and the other four entries to team profiles',()=>{
+test('FE separates surveys and schedules according to profile permissions',()=>{
  const publicAccess={institutionalSurveys:true};
- const common=hub(publicAccess,'surveys');
+ const common=hub(publicAccess,'enquetes');
  assert.equal((common.body.innerHTML.match(/data-hub-item=/g)||[]).length,1);
  assert.match(common.body.innerHTML,/ACESSO GERAL/);
  for(const panel of ['professional','epidemiological','yearEnd','vacations2027'])assert.equal(hub(publicAccess,panel).dialog.dataset.panel,'home');
  const team=hub({...publicAccess,surveys:true,epidemiological:true,yearEndSchedule:true,vacations2027:true},'surveys');
- assert.equal((team.body.innerHTML.match(/data-hub-item=/g)||[]).length,2);
+ assert.equal((team.body.innerHTML.match(/data-hub-item=/g)||[]).length,3);
  const restricted=hub({...publicAccess,surveys:true,epidemiological:true,yearEndSchedule:true,vacations2027:true},'institutional');
- assert.equal((restricted.body.innerHTML.match(/data-hub-item=/g)||[]).length,4);
+ assert.equal((restricted.body.innerHTML.match(/data-hub-item=/g)||[]).length,2);
+ assert.doesNotMatch(restricted.body.innerHTML,/ESCALA/);
  assert.doesNotMatch(restricted.body.innerHTML,/PESQUISA DE CLIMA/);
 });
 

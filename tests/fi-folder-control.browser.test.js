@@ -106,13 +106,17 @@ test('the FI panel publishes independent parent and child settings through the W
   assert.match(await dialog.getByRole('link',{name:'Gestão de Documentos'}).getAttribute('href'),/#\/management\/area-gestao-de-documentos$/);
   await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
   await dialog.getByRole('button',{name:'Registros',exact:true}).click();
-  assert.deepEqual(await cards(),governancePanels.records.items.map(item=>item.label));
+  assert.deepEqual(await cards(),[...governancePanels.records.items.map(item=>item.label),'Ocorrências']);
   await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
   await dialog.getByRole('button',{name:'Enquetes e Consultas',exact:true}).click();
   assert.deepEqual(await cards(),governancePanels.surveys.items.map(item=>item.label));
+  await dialog.getByRole('button',{name:'CONSULTAS',exact:true}).click();
+  assert.deepEqual(await cards(),governancePanels.consultations.items.map(item=>item.label));
+  await dialog.getByRole('button',{name:'Voltar para Enquetes e Consultas'}).click();
+  await dialog.getByRole('button',{name:'ENQUETES',exact:true}).click();
   await dialog.getByRole('button',{name:'ACESSO RESTRITO',exact:true}).click();
   assert.deepEqual(await cards(),governancePanels.institutional.items.map(item=>item.label));
-  await dialog.getByRole('button',{name:'Voltar para Enquetes e Consultas'}).click();
+  await dialog.getByRole('button',{name:'Voltar para ENQUETES'}).click();
   await dialog.getByRole('button',{name:'ACESSO GERAL',exact:true}).click();
   assert.deepEqual(await cards(),['DESEMPENHO FE']);
   for(const width of [320,390,1024]){
@@ -120,6 +124,7 @@ test('the FI panel publishes independent parent and child settings through the W
    assert.equal(await dialog.locator('.fi-folder-scroll').evaluate(node=>node.scrollWidth<=node.clientWidth),true);
   }
   await page.setViewportSize({width:390,height:680});
+  await dialog.getByRole('button',{name:'Voltar para ENQUETES'}).click();
   await dialog.getByRole('button',{name:'Voltar para Enquetes e Consultas'}).click();
   await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
   const filter=dialog.getByRole('searchbox',{name:'Buscar pasta'});

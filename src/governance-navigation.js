@@ -29,25 +29,32 @@ export const governancePanels={
  ]},
  results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',message:'Os indicadores consolidados do SAHMT serão exibidos nesta área.'},
  surveys:{title:'Enquetes e Consultas',icon:'surveys',parent:'home',items:[
+  {label:'ENQUETES',icon:'surveys',panel:'enquetes'},
+  {label:'CONSULTAS',icon:'calendar',panel:'consultations'},
+  {label:'FERRAMENTAS',icon:'groups',panel:'tools'}
+ ]},
+ enquetes:{title:'Enquetes',icon:'surveys',parent:'surveys',items:[
   {label:'ACESSO RESTRITO',icon:'records',panel:'institutional'},
   {label:'ACESSO GERAL',icon:'climate',panel:'general',access:'institutionalSurveys'}
  ]},
- institutional:{title:'Acesso Restrito',icon:'records',parent:'surveys',items:[
+ institutional:{title:'Acesso Restrito',icon:'records',parent:'enquetes',items:[
   {label:'MEU HISTÓRICO VACINAL',icon:'professional',panel:'vaccinationHistory',access:'biosafety'},
   {label:'PESQUISA DE CLIMA ORGANIZACIONAL',icon:'climate',panel:'climateForm',access:'teamSurveys'},
   {label:'AVALIAÇÃO DE ESTRESSE E FADIGA',icon:'wellbeing',panel:'stressForm',access:'teamSurveys'},
   {label:'CADASTRO PROFISSIONAL - SAHMT',icon:'professional',panel:'professional',access:'professional'},
-  {label:'CADASTRO EPIDEMIOLÓGICO - SAHMT',icon:'epidemiological',panel:'epidemiological',access:'epidemiological'},
-  {label:'ESCALA FINAL DE ANO',icon:'festive',panel:'yearEnd',access:'yearEndSchedule',className:'management-hub-button--festive'},
-  {label:'ESCALA DE FÉRIAS 2027',icon:'calendar',panel:'vacations2027',access:'vacations2027'}
+  {label:'CADASTRO EPIDEMIOLÓGICO - SAHMT',icon:'epidemiological',panel:'epidemiological',access:'epidemiological'}
+ ]},
+ consultations:{title:'Consultas',icon:'calendar',parent:'surveys',items:[
+  {label:'ESCALA DE FÉRIAS',icon:'calendar',panel:'vacations2027',access:'vacations2027'},
+  {label:'ESCALA DE FINAL DE ANO',icon:'festive',panel:'yearEnd',access:'yearEndSchedule',className:'management-hub-button--festive'}
  ]},
  vaccinationHistory:{title:'Meu histórico vacinal',icon:'professional',parent:'institutional'},
- yearEnd:{title:'Escala Final de Ano',icon:'festive',parent:'institutional'},
- vacations2027:{title:'Escala de Férias 2027',icon:'calendar',parent:'institutional'},
+ yearEnd:{title:'Escala Final de Ano',icon:'festive',parent:'consultations'},
+ vacations2027:{title:'Escala de Férias 2027',icon:'calendar',parent:'consultations'},
  professional:{title:'Cadastro Profissional - SAHMT',icon:'professional',parent:'institutional'},
  epidemiological:{title:'Cadastro Epidemiológico - SAHMT',icon:'epidemiological',parent:'institutional'},
- general:{title:'Acesso Geral',icon:'climate',parent:'surveys'},
- tools:{title:'Ferramentas',icon:'groups',parent:'general',message:'Nenhuma ferramenta cadastrada.'},
+ general:{title:'Acesso Geral',icon:'climate',parent:'enquetes'},
+ tools:{title:'Ferramentas',icon:'groups',parent:'surveys',message:'Nenhuma ferramenta cadastrada.'},
  fePerformance:{title:'Desempenho FE',icon:'performance',parent:'general'},
  climateForm:{title:'Pesquisa de clima organizacional',icon:'climate',parent:'institutional'},
  stressForm:{title:'Estresse e fadiga',icon:'wellbeing',parent:'institutional'}
@@ -55,4 +62,4 @@ export const governancePanels={
 
 export const governanceGeneralPerformance={label:'DESEMPENHO FE',panel:'fePerformance',icon:'performance'};
 
-export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',institutional:'consultas',general:'consultas/pesquisas',tools:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};
+export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',enquetes:'consultas',consultations:'consultas',institutional:'consultas',general:'consultas/pesquisas',tools:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};

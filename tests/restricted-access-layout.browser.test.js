@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
 import {createYearEndStartupPreview} from './helpers/year-end-startup-preview.js';
 
-test('restricted access fits all seven buttons and the footer on phone and desktop',{timeout:60000},async()=>{
+test('restricted access fits all five buttons and the footer on phone and desktop',{timeout:60000},async()=>{
  const preview=await createYearEndStartupPreview();let browser;
  try{
   preview.release();const safari=process.env.SAHMT_BROWSER_ENGINE==='webkit';browser=await (safari?webkit:chromium).launch({headless:true,...(process.env.CI||safari?{}:{channel:'msedge'})});
@@ -23,7 +23,7 @@ test('restricted access fits all seven buttons and the footer on phone and deskt
      })};
    });
    if(process.env.SAHMT_LAYOUT_SCREENSHOTS)await page.screenshot({path:process.env.SAHMT_LAYOUT_SCREENSHOTS+'/restricted-'+viewport.width+'.png'});
-   assert.equal(metrics.count,7);
+   assert.equal(metrics.count,5);
    assert.ok(metrics.labels.some(x=>x.includes('MEU HISTÓRICO VACINAL')));
    assert.ok(metrics.labels.every(x=>!x.includes('BIOSSEGURANÇA')&&!x.includes('DOSIMETRIA')));
    assert.ok(metrics.buttons.every((r,i,rows)=>!i||r.top>=rows[i-1].bottom),JSON.stringify(metrics));
