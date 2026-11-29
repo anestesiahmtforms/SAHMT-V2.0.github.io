@@ -11,6 +11,12 @@ function qmWriteReply_(nonce,code,version,secret) {
   const payload=Utilities.base64EncodeWebSafe(JSON.stringify({v:1,nonce:nonce,code:code,version:version||null}),Utilities.Charset.UTF_8).replace(/=+$/,'');
   return ospJson_({payload:payload,mac:qmWriteMac_(payload,secret)});
 }
+function qmScoreEvent_(id,uid,rule,reference,when) {
+  return qmServerWrite_('qmentumScoreEvents/'+id,{uid:uid,rule:rule,reference:reference,createdAt:when||new Date()},null);
+}
+function qmScoreCycleId_(analysis) {
+  return sha256Hex_(JSON.stringify([analysis.unitId,analysis.indicatorId,analysis.year,analysis.quarter]));
+}
 function qmWriteApply_(id,uid) {
   qmWriteAssertFc_();
   const request=qmServerGet_('qmentumWriteRequests/'+id);
@@ -42,7 +48,23 @@ function qmWriteApply_(id,uid) {
   const prepared=QmentumCore.prepareQmentumWrite({uid:uid,operation:request.operation,payload:p,profile:profile,grant:grant,config:config,unit:unit,current:current,definitions:definitions,importBatch:importBatch,now:new Date()});
   const clean=function(d){const value=qmServerClean_(d);delete value.id;return value;};
   const writes=[qmServerWrite_(path,prepared.data,current)];
-  if(prepared.kind==='month')writes.push(qmServerWrite_(path+'/history/'+prepared.version,prepared.data,null));
+  if(prepared.kind==='month'){
+    if(current?.inputScoreRecorded===true)prepared.data.inputScoreRecorded=true;
+    if(p.action==='REVIEW'&&!prepared.data.importHash&&!prepared.data.inputScoreRecorded){
+      const author=current.updatedBy;
+      const authorGrant=author===uid?grant:qmServerGet_('qmentumAccess/'+author);
+      if(authorGrant?.uid===author&&authorGrant.active===true&&authorGrant.role==='manager'&&Array.isArray(authorGrant.units)&&authorGrant.units.includes(p.unitId)){
+        const authorProfile=author===uid?profile:qmServerGet_('users/'+author);
+        if(authorProfile?.uid===author&&authorProfile.active===true&&authorProfile.access===true){
+          prepared.data.inputScoreRecorded=true;
+          if(author!==uid)[authorGrant,authorProfile].forEach(function(d){writes.push({verify:d._name,currentDocument:{updateTime:d._updateTime}});});
+          writes.push(qmScoreEvent_('input_'+p.unitId+'_'+prepared.data.period,author,'indicator-input',prepared.data.period));
+        }
+      }
+    }
+    writes[0]=qmServerWrite_(path,prepared.data,current);
+    writes.push(qmServerWrite_(path+'/history/'+prepared.version,prepared.data,null));
+  }
   else writes.push(qmServerWrite_('qmentumConfig/current',Object.assign(clean(config),{definitionVersion:prepared.version}),config));
   const checked=[profile,grant,unit,definitions,importBatch];if(prepared.kind==='month')checked.push(config);
   checked.filter(Boolean).forEach(function(d){writes.push({verify:d._name,currentDocument:{updateTime:d._updateTime}});});

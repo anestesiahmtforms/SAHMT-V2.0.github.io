@@ -515,8 +515,13 @@ function fkScoreDate_(value) {
 var FK_OCCURRENCE_SCORE_LABELS_={FC_OCCURRENCE_VERIFIED:'Registro de ocorrência',FA_OCCURRENCE_VERIFIED:'Registro de ocorrência',
   FC_OCCURRENCE_ANALYSIS:'Pré-análise de ocorrência',FC_OCCURRENCE_ACKNOWLEDGEMENT:'Ciência da análise final'};
 
+var FK_INDICATOR_RULES_={
+  'indicator-input':{points:1,label:'Entrada de dados de indicador'},
+  'indicator-analysis':{points:2,label:'Análise crítica de indicador'},
+  'indicator-pre':{points:1,label:'Participação na pré-análise de indicador'}
+};
 var FK_CONSOLIDATED_RULE_IDS_=['check-credit','check-debit','delay-debit','event-report','event-pre','event-final',
-  'indicator-final','document-read','document-exam'];
+  'indicator-final','document-read','document-exam'].concat(Object.keys(FK_INDICATOR_RULES_));
 
 function fkScoringRevisions_(documents) {
   var rules=new Map();
@@ -652,6 +657,7 @@ function fkConfiguredPoints_(source,row,refs,rules) {
       FC_OCCURRENCE_ANALYSIS:'event-pre',FC_OCCURRENCE_ACKNOWLEDGEMENT:'event-final'}[d.sourceType];
     if(id&&refs.claim.get(d.sourceId)?.uid===d.uid)at=fkScoreDate_(refs.claim.get(d.sourceId).createdAt)||at;
     if(d.sourceType==='QMENTUM_PARTICIPATION'&&d.modality==='ACKNOWLEDGEMENT')id='indicator-final';
+    if(d.sourceType==='QMENTUM_SCORE_EVENT'&&Object.hasOwn(FK_INDICATOR_RULES_,d.rule))id=d.rule;
   }else if(source==='FB'&&d.creditScopeId==='html_'+d.activityId&&Number.isFinite(d.scoredAt)){
     if(d.modality==='ACKNOWLEDGEMENT')id='document-read';
     if(d.modality==='TEST'&&Number.isFinite(d.maxScore)&&d.maxScore>0&&original<=d.maxScore){
@@ -712,6 +718,8 @@ function fkScoreEntry_(source,row,refs) {
       }else if(occurrence?.origin==='hospital'&&/^gr-[1-9]\d{0,11}$/.test(evidence.reportId||'')){
         reference='GR '+evidence.reportId.slice(3).padStart(3,'0');
       }else if(/^F(?:0[1-9]|10)$/.test(evidence.formId||''))reference=evidence.formId;
+    }else if(value.sourceType==='QMENTUM_SCORE_EVENT'){
+      label=FK_INDICATOR_RULES_[value.rule].label;reference=value.reference;
     }else if(value.sourceType==='QMENTUM_PARTICIPATION'){
       label=kind==='SUGGESTION'?'Contribuição em indicador':'Ciência de análise de indicador';
       if(typeof evidence.indicatorId==='string'&&/^[A-Za-z0-9_.-]{1,80}$/.test(evidence.indicatorId))reference=evidence.indicatorId;
@@ -851,6 +859,7 @@ function syncTeamPerformance_() {
     query(sources[3][0],'fgPerformanceLedger',['uid','day','delta','reason','createdAt'],{limit:4001}),
     query(sources[4][0],'fjPerformanceLedger',['uid','date','day','type','points','createdAt','eventVersion'],{limit:4001})
   ];
+  var indicatorInput=query(sources[1][0],'qmentumScoreEvents',['uid','rule','reference','createdAt'],{limit:4001});
   var responses=UrlFetchApp.fetchAll(requests);
   function read(index) {
     if(index===null)return null;
@@ -910,6 +919,18 @@ function syncTeamPerformance_() {
   var surveyRows=records(feAwards,2000);
   var ledgers=ledgerInputs.map(function(queryIndex,index){
     return {source:['FB','FC','FE','FG','FJ'][index],rows:index===2?surveyRows:optionalRows(queryIndex,4000),totals:inputs[index].totals,revision:fbRevision};
+  });
+  records(indicatorInput,4000).forEach(function(row){
+    var d=row.value,rule=FK_INDICATOR_RULES_[d.rule];
+    if(!Object.hasOwn(FK_INDICATOR_RULES_,d.rule)||typeof fkScoreDate_(d.createdAt)!=='number'||
+      typeof d.uid!=='string'||typeof d.reference!=='string'||!/^[-A-Za-z0-9_.]{1,80}$/.test(d.reference))
+      throw new Error('FK_INDICATOR_SCORE_INVALID');
+    if(!totals.has(d.uid))return;
+    var fc=ledgers[1];
+    fc.totals.set(d.uid,(fc.totals.get(d.uid)||0)+rule.points);
+    totals.set(d.uid,totals.get(d.uid)+rule.points);
+    if(!fc.rows)throw new Error('FK_SCORING_LEDGER_UNAVAILABLE');
+    fc.rows.push(Object.assign({},row,{value:Object.assign({},d,{category:'PERFORMANCE',points:rule.points,sourceType:'QMENTUM_SCORE_EVENT'})}));
   });
   var fbCredits=ledgers[0].rows;
   if(fbCredits===null){

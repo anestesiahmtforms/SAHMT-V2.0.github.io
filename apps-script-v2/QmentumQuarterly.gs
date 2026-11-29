@@ -128,6 +128,11 @@ function validarRevisoesQmentumV1(){
       if(QmentumCore.analysisInputSignature(fresh.facts,sha256Hex_)!==analysis.signature){qmServerCommit_([qmServerWrite_('qmentumAnalysisReviewRequests/'+request.id,Object.assign(qmServerClean_(request),{status:'OBSOLETE'}),request)]);return;}
       const data=Object.assign(qmServerClean_(analysis),{status:'REVIEWED',reviewed:true,reviewedBy:request.actorUid,reviewedAt:Date.now(),reviewReason:request.reason});
       const writes=[qmServerWrite_(path,data,analysis),qmServerWrite_(path+'/reviewHistory/'+request.id,data,null),qmServerWrite_('qmentumAnalysisReviewRequests/'+request.id,Object.assign(qmServerClean_(request),{status:'CONFIRMED'}),request),{verify:profile._name,currentDocument:{updateTime:profile._updateTime}},{verify:grant._name,currentDocument:{updateTime:grant._updateTime}},{verify:config._name,currentDocument:{updateTime:config._updateTime}}];
+      if(analysis.reviewed!==true&&grant.role==='manager'){
+        const scoreId='analysis_'+qmScoreCycleId_(analysis);
+        if(!qmServerGet_('qmentumScoreEvents/'+scoreId))
+          writes.push(qmScoreEvent_(scoreId,request.actorUid,'indicator-analysis',analysis.indicatorId));
+      }
       writes.push({verify:unit._name,currentDocument:{updateTime:unit._updateTime}});
       fresh.rows.forEach(function(r){writes.push({verify:r._name,currentDocument:{updateTime:r._updateTime}});});
       [{year:analysis.year,quarter:analysis.quarter},{year:analysis.quarter===1?analysis.year-1:analysis.year,quarter:analysis.quarter===1?4:analysis.quarter-1}].forEach(function(period){[0,1,2].forEach(function(i){const m=(period.quarter-1)*3+i+1;if(!fresh.rows.some(function(r){return r.year===period.year&&r.month===m;}))writes.push({verify:'projects/'+QMENTUM_DATA_PROJECT_+'/databases/(default)/documents/qmentumUnits/'+request.unitId+'/months/'+period.year+'-'+('0'+m).slice(-2),currentDocument:{exists:false}});});});

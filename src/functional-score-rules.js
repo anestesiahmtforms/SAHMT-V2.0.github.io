@@ -3,7 +3,8 @@ import {getFunctionalFirestore} from './functional-firebase.js';
 import {activityRuleId} from './functional-activity-ranking.js';
 
 const consolidatedRules=new Set(['check-credit','check-debit','delay-debit',
-  'event-report','event-pre','event-final','indicator-final','document-read','document-exam']);
+  'event-report','event-pre','event-final','indicator-input','indicator-analysis','indicator-pre',
+  'indicator-final','document-read','document-exam']);
 
 export async function readScoreRules() {
   const snapshot = await getDocsFromServer(collection(getFunctionalFirestore(), 'functionalScoringRules'));

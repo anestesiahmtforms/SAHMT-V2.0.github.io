@@ -110,10 +110,24 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   const latest=versions.find(v=>v.status==='GENERATED_PENDING_REVIEW'||v.status==='REVIEWED');
   const stale=latest&&!sameAnalysisFacts(latest.facts,facts);
   const canParticipate=latest?.reviewed===true&&latest.status==='REVIEWED'&&!stale;
-  const participationRows=canParticipate&&repo.participations?await repo.participations(unitId,latest.id):[];
+  const canPreAnalyze=latest?.status==='GENERATED_PENDING_REVIEW'&&!stale;
+  const participationRows=(canParticipate||canPreAnalyze)&&repo.participations?await repo.participations(unitId,latest.id):[];
   if(!current())return;
   show(`${id} · ANÁLISE CRÍTICA TRIMESTRAL E PLANO DE MELHORIA`,`<div class="qm-form-grid"><label class="qm-field">Ano<input data-quarter-year type="number" min="1900" max="2200" value="${selectedYear}"></label><label class="qm-field">Trimestre<select data-quarter>${[1,2,3,4].map(q=>`<option ${q===selectedQuarter?'selected':''} value="${q}">${q}º trimestre</option>`).join('')}</select></label></div><p>Cobertura: ${facts?.coverage??0}/3 meses · ${!facts?'Trimestre ainda não encerrado':facts.status==='NO_DATA'?'Sem dados':facts.status==='COMPLETE'?'Completa':'Parcial / qualidade dos dados'}.</p><p>${!latest?'Análise aguardando configuração, evidências ou cota gratuita.':stale?'Análise anterior desatualizada; aguardando reprocessamento.':latest.reviewed?'Análise gerada por IA — revisada':'Análise gerada por IA — pendente de revisão'}</p>${latest&&!stale?`<section class="qm-ai-analysis">${latest.paragraphs.slice(0,2).map(p=>`<p>${e(p)}</p>`).join('')}</section>`:''}<details><summary>Histórico de análises (${versions.length})</summary>${versions.map(v=>`<p>${e(v.status)} · ${e(formatDisplayDateTime(v.generatedAt))}${v.signature===latest?.signature?' · versão exibida':''}</p>`).join('')}</details>${reviewer&&latest&&!stale&&!latest.reviewed?button('review-analysis','CONFIRMAR REVISÃO DA ANÁLISE'):''}${button('back-indicator','VOLTAR AO INDICADOR')}`);
   const update=()=>run(()=>quarterly(id,Number(modal.querySelector('[data-quarter]').value),Number(modal.querySelector('[data-quarter-year]').value)));
+  if(canPreAnalyze&&repo.participate){
+   const prior=participationRows.find(p=>p.actorUid===uid&&p.modality==='PRE_ANALYSIS');
+   const section=document.createElement('section');
+   section.className='qm-participation';
+   section.innerHTML=prior?'<p role="status">'+(prior.status==='CONFIRMED'?'Participação na pré-análise confirmada.':'Participação na pré-análise enviada para validação.')+'</p>':
+    button('pre-analysis','REGISTRAR PARTICIPAÇÃO NA PRÉ-ANÁLISE');
+   modal.querySelector('[data-qm-action="back-indicator"]').before(section);
+   const action=section.querySelector('button');
+   if(action)action.onclick=()=>run(async()=>{
+    await repo.participate({unitId,analysisId:latest.id,signature:latest.signature,modality:'PRE_ANALYSIS'});
+    await quarterly(id,selectedQuarter,selectedYear);
+   });
+  }
   if(canParticipate&&repo.participate){
    const own=participationRows.filter(p=>p.actorUid===uid),ack=own.find(p=>p.modality==='ACKNOWLEDGEMENT'),suggestion=own.find(p=>p.modality==='SUGGESTION');
    const section=document.createElement('section');section.className='qm-participation';section.innerHTML=`<h3>CIÊNCIA E PARTICIPAÇÃO</h3><p>Ciência: 1 ponto. Sugestão aprovada: mais 2 pontos. Total acumulável: 3 pontos por análise. Sem pontuação duplicada.</p>${ack?`<p>Ciência: ${e(ack.status==='CONFIRMED'?'confirmada · 1 ponto':'aguardando validação')}.</p>`:button('ack-analysis','DAR CIÊNCIA — 1 PONTO')}${suggestion?`<p>Sugestão: ${e(({PENDING:'aguardando validação',AWAITING_APPROVAL:'aguardando aprovação',APPROVED:'aprovada · 2 pontos',REJECTED:'não aprovada',BLOCKED:'revisão necessária'})[suggestion.status]||'aguardando validação')}.</p>`:`<label class="qm-field">Sugestão de melhoria<textarea data-qm-suggestion maxlength="2000" rows="3" placeholder="Descreva sua sugestão (mínimo 8 caracteres)"></textarea></label>${button('suggest-analysis','ENVIAR SUGESTÃO — 2 PONTOS SE APROVADA')}`}<div data-qm-suggestion-reviews></div>`;

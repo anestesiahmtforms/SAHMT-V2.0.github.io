@@ -62,6 +62,18 @@ test('bloqueia identidade divergente, análise não revisada e assinatura diverg
  await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'qmentumUnits/unit-a/quarterlyAnalyses',analysisId),{reviewed:false}));
  await assertFails(setDoc(doc(db,'qmentumParticipations',id),participation('collector')));
 });
+test('FC aceita pré-análise na fase pendente e reserva o lançamento ao servidor',
+ {skip:!process.env.SAHMT_FIRESTORE_RULES_FILE?.endsWith('firestore.fc.rules')},async()=>{
+ await seedAnalysis();
+ const db=dbFor('collector'),ref=doc(db,'qmentumParticipations',analysisId+'_collector_PRE_ANALYSIS');
+ const pre=participation('collector','PRE_ANALYSIS');
+ await assertFails(setDoc(ref,pre));
+ await env.withSecurityRulesDisabled(c=>updateDoc(doc(c.firestore(),'qmentumUnits/unit-a/quarterlyAnalyses',analysisId),
+   {status:'GENERATED_PENDING_REVIEW',reviewed:false}));
+ await assertFails(setDoc(ref,{...pre,confirmedPoints:1}));
+ await assertSucceeds(setDoc(ref,pre));
+ await assertFails(setDoc(doc(db,'qmentumScoreEvents/forged'),{uid:'collector',rule:'indicator-pre'}));
+});
 test('aprovação exige gestor diferente do autor, parecer e estado aguardando aprovação',async()=>{
  await seedAnalysis();const id=analysisId+'_collector_SUGGESTION';await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'qmentumParticipations',id),{...participation('collector','SUGGESTION'),createdAt:new Date(),status:'AWAITING_APPROVAL'}));
  const review={participationId:id,unitId:'unit-a',actorUid:'manager',decision:'APPROVE',reason:'Sugestão analisada e aprovada',status:'PENDING',createdAt:serverTimestamp()};

@@ -701,7 +701,8 @@ function qmentumUnits_3_qmUnit(unit) { return qmentumUnits_3_qmMember() && unit 
 
       function approvedAnalysis(d) {
         let a=get(/databases/$(database)/documents/qmentumUnits/$(d.unitId)/quarterlyAnalyses/$(d.analysisId)).data;
-        return a.status == 'REVIEWED' && a.reviewed == true && a.signature == d.signature;
+        return a.signature == d.signature && (d.modality == 'PRE_ANALYSIS' ?
+          a.status == 'GENERATED_PENDING_REVIEW' && a.reviewed == false : a.status == 'REVIEWED' && a.reviewed == true);
       }
       allow get: if fcRecordsFolderOpen_('registros/qmentum') && (activeUser() && (resource == null || qmParticipationMember(resource.data.unitId) && (resource.data.actorUid == request.auth.uid || qmParticipationManager())));
       allow list: if fcRecordsFolderOpen_('registros/qmentum') && (request.query.limit != null && request.query.limit <= 100 && qmParticipationMember(resource.data.unitId) && (resource.data.actorUid == request.auth.uid || qmParticipationManager()));
@@ -709,9 +710,9 @@ function qmentumUnits_3_qmUnit(unit) { return qmentumUnits_3_qmMember() && unit 
       allow create: if fcRecordsFolderOpen_('registros/qmentum') && (request.resource.data.keys().hasOnly(['unitId','analysisId','signature','actorUid','modality','suggestion','status','createdAt']) &&
         qmParticipationMember(request.resource.data.unitId) && request.resource.data.actorUid == request.auth.uid && request.resource.data.status == 'PENDING' && request.resource.data.createdAt == request.time &&
         request.resource.data.analysisId.matches('^[a-f0-9]{64}$') && request.resource.data.signature.matches('^[a-f0-9]{64}$') &&
-        request.resource.data.modality in ['ACKNOWLEDGEMENT','SUGGESTION'] &&
+        request.resource.data.modality in ['ACKNOWLEDGEMENT','SUGGESTION','PRE_ANALYSIS'] &&
         id == request.resource.data.analysisId+'_'+request.auth.uid+'_'+request.resource.data.modality && approvedAnalysis(request.resource.data) &&
-        request.resource.data.suggestion is string && (request.resource.data.modality == 'ACKNOWLEDGEMENT' ? request.resource.data.suggestion == '' : request.resource.data.suggestion.size() >= 8 && request.resource.data.suggestion.size() <= 2000));
+        request.resource.data.suggestion is string && (request.resource.data.modality != 'SUGGESTION' ? request.resource.data.suggestion == '' : request.resource.data.suggestion.size() >= 8 && request.resource.data.suggestion.size() <= 2000));
     }
     match /qmentumParticipationReviews/{id} {
       function qmReviewMember(unit) {

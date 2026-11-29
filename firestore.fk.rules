@@ -21,7 +21,7 @@ service cloud.firestore {
     match /functionalScoringRules/{ruleId} {
       function validRevisions(d, previous) {
         let tracked = ruleId in ['check-credit','check-debit','delay-debit','event-report','event-pre','event-final',
-          'indicator-final','document-read','document-exam'];
+          'indicator-input','indicator-analysis','indicator-pre','indicator-final','document-read','document-exam'];
         let history = previous.get('revisions',null);
         return !('revisions' in d) ? history == null :
           tracked && d.revisions is list && d.revisions.size() <= 1000 &&

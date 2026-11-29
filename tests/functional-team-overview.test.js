@@ -47,7 +47,7 @@ test('FK consolidates only when the weekly trigger fires',async()=>{
  assert.equal(calls,1);
 });
 
-function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false}={}){
+function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false}={}){
  const requests=[],writes=[];
  const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
  const scriptProperties=new Map();
@@ -72,8 +72,16 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   occurrenceFollowups:[['case',{origin:'app',sequence:8}],['unused-case',{origin:'app',sequence:9}]],
   occurrenceScoreClaims:[['claim',{uid,createdAt:updatedAt}],['unused-claim',{uid,createdAt:updatedAt}]],
   htmlTrainings:[['train',{title:'Treinamento'}],['unused-training',{title:'Treinamento não referenciado'}]],
-  functionalScoringRules:[],functionalContributionScores:[]
+  functionalScoringRules:[],functionalContributionScores:[],qmentumScoreEvents:[]
  };
+ if(indicatorEvents){
+  data.qmentumScoreEvents=[
+   ['input_one',{uid,rule:'indicator-input',reference:'2026-11',createdAt:updatedAt}],
+   ['analysis_one',{uid,rule:'indicator-analysis',reference:'I01',createdAt:updatedAt}],
+   ['pre_one',{uid,rule:'indicator-pre',reference:'I01',createdAt:updatedAt}]
+  ];
+  data.functionalScoringRules=[['indicator-analysis',{points:4,version:2,revisions:[],updatedAt:'2026-11-25T00:00:00Z'}]];
+ }
  if(adjusted){
    const key=['indicators','qmentumParticipations/part',0];
    data.functionalContributionScores.push([env.sha256Hex_(JSON.stringify(key)),{uid,source:'indicators',cents:0}]);
@@ -152,6 +160,17 @@ test('FK accepts confirmed FG V3 summaries and ledger entries',()=>{
  assert.equal(fg.total,1);
  assert.equal(fg.complete,true);
  assert.equal(fg.entries[0].points,1);
+});
+
+test('FK includes all three indicator events using defaults and the Central revision in force',()=>{
+ const f=performanceFixture({indicatorEvents:true});
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const find=path=>f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith(path)).update.fields);
+ assert.equal(find('/functionalPerformance/member').total,11);
+ const fc=find('/functionalPerformanceDetails/member').sections.find(section=>section.source==='FC');
+ assert.equal(fc.total,9);
+ assert.equal(fc.complete,true);
+ assert.deepEqual(Array.from(fc.entries,row=>row.points),[3,1,4,1]);
 });
 
 test('FK keeps the rule in force at the event and removes only the exact native suggestion replaced by a manual zero',()=>{

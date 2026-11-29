@@ -9,7 +9,7 @@ const FC_PERFORMANCE_COLLECTIONS_ = Object.freeze({
 const FC_PERFORMANCE_SOURCES_ = Object.freeze(['users', 'occurrenceReports', 'occurrenceAudit', 'occurrenceScoreClaims',
   'occurrenceCatalogs', 'occurrenceRuntime', 'qmentumAccess', 'qmentumConfig', 'qmentumDefinitions', 'qmentumUnits',
   'qmentumParticipations', 'qmentumParticipationReviews', 'qmentumQuarterlyJobs', 'qmentumEvidence',
-  'qmentumImprovementActions', 'qmentumAnalysisReviewRequests', 'qmentumQuarterlyQuota', 'qmentumWriteRequests']);
+  'qmentumImprovementActions', 'qmentumAnalysisReviewRequests', 'qmentumQuarterlyQuota', 'qmentumWriteRequests','qmentumScoreEvents']);
 let fcOccurrenceScoring_ = false;
 
 function fcRunOccurrenceScoring_(work) {
