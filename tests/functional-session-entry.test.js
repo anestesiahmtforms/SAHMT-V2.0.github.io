@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {buildActivityRanking,rankingGroups,renderActivityRanking} from '../src/functional-activity-ranking.js';
+import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {createGoogleProjectAuth} from '../src/google-project-auth-core.js';
 const person={uid:'same-uid',providerData:[{providerId:'google.com',uid:'same-google'}]};
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
@@ -118,14 +120,18 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(authChanged,null);
 });
 
-function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,readTeam=async()=>({snapshot:null,recognition:null})}={}){
- const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env');
- const updates=[],auth={currentUser:{uid:person.uid}},sources={innerHTML:''},status={textContent:''};
+function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async()=>({total:0,rows:[],next:null}),scoreDocs=new Map(),rankingPeople=[],now=Date.now}={}){
+ const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
+  .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
+  .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
+  .replaceAll("import('./functional-score-rules.js')",'Promise.resolve(scoreRulesModule)');
+ const updates=[],paths=[],auth={currentUser:{uid:person.uid}},sources={innerHTML:''},status={textContent:''};
  let recovery=0,retries=0,reads=0,authChanged;
  const intro={hidden:false},topics={hidden:true},tenure={hidden:true},duration={},topicsTitle={hidden:true,focus(){this.focused=true;}};
  const listeners=new Map(),recognition={hidden:true},teamStatus={},select={disabled:true,focus(){}},owner={};
  const picker={hidden:true,querySelector:s=>s==='[data-fk-subject]'?select:teamStatus};
- const button={setAttribute(){},focus(){}},detailBody={innerHTML:'',replaceChildren(){this.innerHTML='';}},detailTitle={setAttribute(_name,value){this.folderState=value;},removeAttribute(){this.folderState='';}},detailIcon={};
+ const rankingButtons={children:[],append(child){this.children.push(child);}},rankingResults={},rankRefresh={},entriesMore={};
+ const button={setAttribute(){},focus(){}},detailBody={innerHTML:'',querySelector(key){return {'[data-performance-history]':entriesMore,'.functional-ranking-groups':rankingButtons,'[data-ranking-results]':rankingResults,'[data-ranking-refresh]':rankRefresh}[key];},replaceChildren(){this.innerHTML='';rankingButtons.children=[];}},detailTitle={setAttribute(_name,value){this.folderState=value;},removeAttribute(){this.folderState='';}},detailIcon={replaceChildren(){}};
  const detail={open:false,showModal(){this.open=true;},close(){this.open=false;this.onClose?.();},
   addEventListener(key,fn){if(key==='close')this.onClose=fn;},
   querySelector:key=>({'[data-fk-detail-body]':detailBody,'#fk-detail-title':detailTitle,'[data-fk-detail-icon]':detailIcon})[key]};
@@ -140,15 +146,82 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const choose=value=>listeners.get('change')({target:{value,matches:s=>s==='[data-fk-subject]'}});
  const show=key=>listeners.get('click')({target:{closest:selector=>selector==='[data-fk-'+key+']'?button:null}});
  const context=vm.createContext({renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true'},
+  buildActivityRanking,rankingGroups,renderActivityRanking,renderFunctionalPerformanceDetails,document:{createElement:()=>({setAttribute(){}})},
+  Date:class extends Date{static now(){return now();}},
+  communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:rankingPeople};},dispose(){}})},
+  scoreRulesModule:{readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
   onAuthStateChanged:(_auth,callback)=>{authChanged=callback;return()=>{};},
   getFunctionalAuth:()=>auth,getFunctionalFirestore:()=>({}),waitForGoogleProjectSession:async()=>connected,
   googleProjectAuth:{snapshot:()=>({targets:{FK:fkState}})},
   readFunctionalTeamOverview:readTeam,listFunctionalTeam:async()=>[{uid:'ana',name:'Ana'},{uid:'bia',name:'Bia'}],
   refreshFunctionalOverview:refresh,operationalContentAllowed:folderAllowed,operationalFolderState:id=>folderAllowed(id)?'active':'inactive',doc:(_db,...path)=>path.join('/'),
-  getDocFromServer:async path=>{if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
+  contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
+  getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path))return {exists:()=>true,data:()=>structuredClone(scoreDocs.get(path))};return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
- return {root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
+ return {root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,paths,rankRefresh,rankingButtons,rankingResults,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
 }
+
+test('a saved FK profile opens without Apps Script refresh or eager performance reads',async()=>{
+ let refreshes=0;
+ const f=ui({refresh:async()=>{refreshes++;}});
+ const cleanup=await f.run();
+ try{
+  f.show('open-topics');await turn();
+  assert.equal(refreshes,0);
+  assert.deepEqual(f.paths,[`functionalProfiles/${person.uid}`,`functionalRecognition/${person.uid}`]);
+  f.openSource('performance');await turn();
+  assert.equal(f.paths.filter(path=>path===`functionalPerformance/${person.uid}`).length,1);
+ }finally{cleanup();}
+});
+
+test('the first FK profile reuses the snapshot from Apps Script',async()=>{
+ const f=ui({initialReadFails:true,refresh:async()=>({uid:person.uid,sources:{}})});
+ const cleanup=await f.run();
+ try{
+  await turn();
+  assert.equal(f.paths.filter(path=>path===`functionalProfiles/${person.uid}`).length,1);
+  assert.equal(f.status.textContent,'');
+ }finally{cleanup();}
+});
+
+test('a paged performance history reads one page at a time',async()=>{
+ const updatedAt=Date.now(),uid=person.uid,root=`functionalPerformanceDetails/${uid}`;
+ const scoreDocs=new Map([
+  [`functionalPerformance/${uid}`,{uid,total:3,percentage:75,updatedAt}],
+  [root,{uid,updatedAt,sections:[{source:'FC',complete:true,entries:[]}],pageCount:3}],
+  ...[0,1,2].map(index=>[`${root}/pages/${updatedAt}-${index}`,{uid,updatedAt,source:'FC',entries:[{label:'Lançamento '+index,points:1}]}])
+ ]);
+ const f=ui({scoreDocs}),cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  const pageReads=()=>f.paths.filter(path=>path.includes('/pages/'));
+  assert.equal(pageReads().length,1);
+  assert.match(f.detailBody.innerHTML,/Lançamento 0/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Lançamento 1/);
+  f.entriesMore.onclick();await turn();
+  assert.equal(pageReads().length,2);
+  assert.match(f.detailBody.innerHTML,/Lançamento 1/);
+  assert.equal(f.paths.filter(path=>path===root).length,1);
+ }finally{cleanup();}
+});
+
+test('ranking reuses one verified-session snapshot across tabs and quick reopens, with explicit refresh',async()=>{
+ let timestamp=Date.now();
+ const f=ui({administrator:true,now:()=>timestamp,rankingPeople:[{uid:'ana',name:'Ana',institutionalGroup:'resident',items:[]}]});
+ const cleanup=await f.run();
+ try{
+  f.show('ranking');await turn();
+  assert.equal(f.updates.length,4);
+  f.rankingButtons.children[1].onclick();
+  assert.match(f.rankingResults.innerHTML,/Ana/);
+  f.detail.close();f.show('ranking');await turn();
+  assert.equal(f.updates.length,4);
+  f.rankRefresh.onclick();await turn();
+  assert.equal(f.updates.length,8);
+  f.detail.close();timestamp+=30_001;f.show('ranking');await turn();
+  assert.equal(f.updates.length,12);
+ }finally{cleanup();}
+});
 
 test('a temporary FK recovery failure stays in the module and retries instead of requesting a Google login',async()=>{
  const f=ui({connected:false,fkState:{status:'pending',code:'AUTH_ELIGIBILITY_UNAVAILABLE'}});
@@ -212,6 +285,7 @@ test('administrator selection clears the previous profile and ignores responses 
   f.openSource('performance');
   assert.equal(f.detail.open,true);
   assert.equal(f.detailTitle.textContent,'Desempenho');
+  await turn();
   assert.match(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS[\s\S]*12,5[\s\S]*data-tone="high">81%[\s\S]*Margens de avaliação/);
   assert.match(f.sources.innerHTML,/Histórico Vacinal/);
   assert.equal(f.recognition.textContent,'Mensagem da Bia');
@@ -232,7 +306,7 @@ test('a first user without a readable snapshot can see Desempenho while generati
 });
 
 test('refresh failure preserves the functional screen and reports stale sources',async()=>{
- const f=ui({refresh:async()=>{throw Error('unavailable');}}),cleanup=await f.run();await turn();
+ const f=ui({initialReadFails:true,refresh:async()=>{throw Error('unavailable');}}),cleanup=await f.run();await turn();
  assert.match(f.status.textContent,/não puderam ser atualizadas/);assert.doesNotMatch(f.root.innerHTML,/data-fk-survey|Pesquisas institucionais/);cleanup();
 });
 

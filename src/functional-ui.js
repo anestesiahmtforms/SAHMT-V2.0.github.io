@@ -17,6 +17,7 @@ import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking} fro
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
 
 let activeFunctionalMountCleanup = null;
+const rankingCacheMs=30_000;
 const waitWithTimeout = (promise, milliseconds, code) => {
   let timer;
   return Promise.race([Promise.resolve(promise), new Promise((_, reject) => {
@@ -61,7 +62,7 @@ function sourceCards(sources) {
     const value = sources[key]??{state:'PREPARING'};
     const state=operationalFolderState(sourceFolders[key]);
     return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" aria-controls="fk-detail"'+' data-folder-state="'+(state||'')+'"'+'>'
-      + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>'+escapeHtml(states[value.state]||'Status não informado')+'</small>':'')+'</span>'
+      + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>'+escapeHtml(states[value.state]||'Consultar pontuação')+'</small>':'')+'</span>'
       + '<span class="functional-chevron" aria-hidden="true">›</span></button></div>';
   }).join('') + '</div>';
 }
@@ -96,10 +97,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   let detailDialog, openSource = '', visibleSources = null;
   let stopObligationScores=()=>{};
   let scorecard=null,scorecardFailed=false;
-  let performanceEntries=null,entriesFailed=false;
+  let performanceEntries=null,entriesFailed=false,nextPerformancePage=0,loadingPerformancePages=false;
   let contributions=null,contributionsFailed=false,contributionsLoading=false;
+  let rankingCache=null,stopRanking=()=>{};
   let resultRequest=0,cleanupDosimetry=()=>{},stopRegistrationWatch=()=>{};
-  let subjectRevision = 0, selection = '', roster = [], loadingRoster = false, ownSources = {}, ownStatus = '', ownRecognition = 'Sua dedicação e seu trabalho fazem a diferença na nossa equipe.', ownPerformance = {state:'PREPARING'};
+  let subjectRevision = 0, selection = '', roster = [], loadingRoster = false, ownSources = {}, ownStatus = '', ownRecognition = 'Sua dedicação e seu trabalho fazem a diferença na nossa equipe.', ownPerformance = {state:'UNREAD'};
   const functionalDialog=root.closest('.functional-dialog');
   const header=functionalDialog?.querySelector('[data-fk-header]');
   const topicsTitle=functionalDialog?.querySelector('#fk-topics-title');
@@ -113,7 +115,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   const paint = markup => { if (current() && root?.isConnected) root.innerHTML = markup; };
   const cleanup = () => {
     if (disposed) return;
-    disposed = true;stopObligationScores();cleanupDosimetry();stopRegistrationWatch();
+    disposed = true;stopRanking();stopObligationScores();cleanupDosimetry();stopRegistrationWatch();
     if(detailDialog?.open)detailDialog.close();
     showOwner('');
     showRecognition('');
@@ -164,7 +166,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const profile = snapshot?.exists() ? snapshot.data() : null;
     if (profile && profile.uid !== uid) throw new Error('FK_PROFILE_UID_MISMATCH');
     ownSources={...(profile?.sources||{}),performance:ownPerformance};
-    ownStatus='Atualizando seus dados…';
+    ownStatus=profile?'':'Preparando seu perfil funcional…';
     const selector=administrator?'<div class="functional-team"><button class="secondary-button" type="button" data-fk-team aria-expanded="false" aria-controls="fk-team-picker">Selecionar integrante da Equipe</button>'
       + '<div id="fk-team-picker" data-fk-picker hidden><label for="fk-team-subject">Integrante da Equipe</label>'
       + '<select id="fk-team-subject" data-fk-subject disabled><option value="">Meu perfil</option></select><p data-fk-team-status role="status"></p></div>'
@@ -184,9 +186,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     detailDialog?.addEventListener('close',()=>{
       if(detailDialog.open)return;
       resultRequest++;cleanupDosimetry();cleanupDosimetry=()=>{};
+      stopRanking();stopRanking=()=>{};
       stopObligationScores();stopObligationScores=()=>{};
       scorecard=null;scorecardFailed=false;
-      performanceEntries=null;entriesFailed=false;
+      performanceEntries=null;entriesFailed=false;nextPerformancePage=0;loadingPerformancePages=false;
       contributions=null;contributionsFailed=false;contributionsLoading=false;
       stopRegistrationWatch();stopRegistrationWatch=()=>{};
       const key=openSource;
@@ -199,14 +202,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(ownSession()&&event.target.matches('[data-fk-year]'))void fetchResult(Number(event.target.value));
     });
     if(administrator)root.addEventListener('change', onSubjectChange);
-    void updateOverview(db);
-    void waitWithTimeout(getDocFromServer(doc(db,'functionalPerformance',uid)),10000,'FK_PERFORMANCE_TIMEOUT')
-      .then(snapshot=>{
-        if(!ownSession())return;
-        ownPerformance=performanceSource(snapshot.exists()?snapshot.data():null,uid);
-        ownSources.performance=ownPerformance;
-        if(!selection)renderOverview(ownSources,ownStatus);
-      }).catch(()=>{});
+    // This endpoint generates the first FK profile. Its current sources are
+    // placeholders, while the individual panels consult the authoritative data.
+    if(!profile)void prepareOverview();
     void waitWithTimeout(getDocFromServer(doc(db,'functionalRecognition',uid)),10000,'FK_RECOGNITION_TIMEOUT')
       .then(snapshot=>{
         if(!ownSession()||!snapshot.exists())return;
@@ -223,17 +221,13 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
   return cleanup;
 
-  async function updateOverview(db) {
+  async function prepareOverview() {
     let refreshFailed=false;
     try {
-      await refreshFunctionalOverview({faAuth,uid,isCurrent:ownSession});
+      const profile=await refreshFunctionalOverview({faAuth,uid,isCurrent:ownSession});
       if(!ownSession())return;
-      const updated=await getDocFromServer(doc(db,'functionalProfiles',uid));
-      if(ownSession()&&updated.exists()){
-        const profile=updated.data();
-        if(profile.uid!==uid)throw new Error('FK_PROFILE_UID_MISMATCH');
-        ownSources={...(profile.sources||{}),performance:ownPerformance};
-      }
+      if(profile?.uid!==uid)throw new Error('FK_PROFILE_UID_MISMATCH');
+      ownSources={...(profile.sources||{}),performance:ownPerformance};
     } catch {refreshFailed=true;}
     if(!ownSession())return;
     ownStatus=refreshFailed?'As fontes não puderam ser atualizadas agora. Os últimos dados disponíveis permanecem exibidos.':'';
@@ -270,16 +264,21 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const base=value.state==='READY'?value.data:null;
     const needsMerge=Array.isArray(base?.obligationCredits);
     const summary=scorecard?.calculate(needsMerge?base:null);
-    const details=base&&(!needsMerge||summary)
-      ?performanceDetail({...base,total:(needsMerge?summary.total:base.total)+(contributions?.total??0)})
-      :'<p role="status">'+(base?(scorecardFailed?'Pontuação total indisponível no momento.':'Carregando pontuação total…'):
+    const details=base&&(!needsMerge||summary)&&contributions
+      ?performanceDetail({...base,total:(needsMerge?summary.total:base.total)+contributions.total})
+      :'<p role="status">'+(base?(scorecardFailed||contributionsFailed?'Pontuação total indisponível no momento.':'Carregando pontuação total…'):
+        value.state==='UNREAD'?'Carregando pontuação consolidada…':
+        value.state==='UNAVAILABLE'?'Não foi possível consultar a pontuação consolidada. Reabra o painel para tentar novamente.':
         'Aguardando a consolidação dos pontos de FB, FC, FE, FG e FJ.')+'</p>';
     let activities='';
+    const hasMorePerformance=base&&performanceEntries?.updatedAt===base.updatedAt&&nextPerformancePage<(performanceEntries.pageCount??0);
     if(base&&(!needsMerge||summary||scorecardFailed)){
       activities=performanceEntries?.updatedAt===base.updatedAt
-        ?renderFunctionalPerformanceDetails(performanceEntries,summary?.replacedCredits)
+        ?renderFunctionalPerformanceDetails(performanceEntries,summary?.replacedCredits,{hasMore:hasMorePerformance})
         :'<p role="status">'+(entriesFailed?'O extrato de atividades está indisponível no momento.':'Carregando atividades pontuadas…')+'</p>';
     }
+    if(hasMorePerformance)activities+='<button class="secondary-button" type="button" data-performance-history>'+
+      (entriesFailed?'Tentar carregar mais atividades':'Ver mais atividades')+'</button>';
     const reviews=contributions?.rows.length?
       '<section class="functional-performance-entries"><h3>Contribuições da Equipe</h3><ul>'+
       contributions.rows.map(row=>'<li><strong>'+escapeHtml(row.title)+'</strong><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>').join('')+
@@ -288,6 +287,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     body.innerHTML=details+activities+(summary?scorecard.render(summary.activities):'')+reviews;
     const more=contributions?.next&&body.querySelector('[data-contribution-history]');
     if(more)more.onclick=async()=>{more.disabled=true;await openContributionHistory(true);more.disabled=false;};
+    const moreEntries=hasMorePerformance&&body.querySelector('[data-performance-history]');
+    if(moreEntries){
+      moreEntries.disabled=loadingPerformancePages;
+      moreEntries.onclick=()=>void openPerformanceEntries(true);
+    }
   }
 
   async function openContributionHistory(more=false){
@@ -320,42 +324,65 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
   }
 
-  async function openPerformanceEntries(){
+  async function openPerformanceEntries(more=false){
+    if(loadingPerformancePages)return;
     const selected=selection,subjectUid=selected||uid,ticket=resultRequest;
     const current=()=>ownSession()&&detailDialog.open&&openSource==='performance'&&ticket===resultRequest&&selection===selected&&operationalContentAllowed(sourceFolders.performance);
-    try{
-      const db=getFunctionalFirestore();
-      const snapshot=await getDocFromServer(doc(db,'functionalPerformanceDetails',subjectUid));
-      if(!current())return;
-      const detail=snapshot.exists()?snapshot.data():null;
-      if(detail?.uid!==subjectUid||!Number.isSafeInteger(detail.updatedAt)||!Array.isArray(detail.sections))throw Error('FK_PERFORMANCE_DETAIL_INVALID');
-      if(detail.pageCount!==undefined){
-        if(!Number.isInteger(detail.pageCount)||detail.pageCount<1||detail.pageCount>100)throw Error('FK_PERFORMANCE_DETAIL_INVALID');
-        const pages=await Promise.all(Array.from({length:detail.pageCount},(_,index)=>
-          getDocFromServer(doc(db,'functionalPerformanceDetails',subjectUid,'pages',detail.updatedAt+'-'+index))));
-        if(!current())return;
-        const sections=new Map(detail.sections.map(section=>[section.source,section]));
-        for(const document of pages){
-          const page=document.exists()?document.data():null;
-          const section=sections.get(page?.source);
-          if(page?.uid!==subjectUid||page.updatedAt!==detail.updatedAt||!section||!Array.isArray(page.entries))throw Error('FK_PERFORMANCE_DETAIL_INVALID');
-          section.entries.push(...page.entries);
-        }
-      }
-      const visible=visibleSources?.performance?.data;
-      if(visible?.updatedAt!==detail.updatedAt){
-        const refreshed=await getDocFromServer(doc(db,'functionalPerformance',subjectUid));
-        if(!current())return;
-        const source=performanceSource(refreshed.exists()?refreshed.data():null,subjectUid);
-        if(source.state!=='READY'||source.data.updatedAt!==detail.updatedAt)throw Error('FK_PERFORMANCE_DETAIL_OUTDATED');
+    const db=getFunctionalFirestore();
+    async function readScore(){
+      const ref=doc(db,'functionalPerformance',subjectUid);
+      const result=await waitWithTimeout(getDocFromServer(ref),10000,'FK_PERFORMANCE_TIMEOUT').catch(()=>null);
+      const source=result?performanceSource(result.exists()?result.data():null,subjectUid):{state:'UNAVAILABLE'};
+      if(current()){
+        const hadScore=visibleSources.performance?.state==='READY';
         visibleSources.performance=source;
         if(!selected){ownPerformance=source;ownSources.performance=source;}
+        if(!hadScore&&!administrator&&!effectiveMember&&source.state==='READY')void openObligationScores();
       }
-      performanceEntries=detail;
+      return source.data;
+    }
+    async function readDetail(){
+      const snapshot=await getDocFromServer(doc(db,'functionalPerformanceDetails',subjectUid)).catch(()=>null);
+      const detail=snapshot?.exists()?snapshot.data():null;
+      if(detail?.uid!==subjectUid||!Number.isSafeInteger(detail.updatedAt)||!Array.isArray(detail.sections)||
+        detail.pageCount!==undefined&&(!Number.isInteger(detail.pageCount)||detail.pageCount<1||detail.pageCount>100))
+        return null;
+      return detail;
+    }
+    loadingPerformancePages=true;
+    if(more)renderSourceDetail();
+    try{
+      if(!more){
+        const cached=visibleSources?.performance?.data;
+        let [detail,score]=await Promise.all([readDetail(),cached??readScore()]);
+        if(!current())return;
+        if(!detail)throw Error('FK_PERFORMANCE_DETAIL_INVALID');
+        if(score?.updatedAt>detail.updatedAt)detail=await readDetail();
+        else if(score?.updatedAt!==detail.updatedAt)score=await readScore();
+        if(!current())return;
+        if(!detail||score?.updatedAt!==detail.updatedAt)throw Error('FK_PERFORMANCE_DETAIL_OUTDATED');
+        performanceEntries=detail;
+      }
+      const detail=performanceEntries;
+      if(nextPerformancePage<(detail.pageCount??0)){
+        const id=detail.updatedAt+'-'+nextPerformancePage;
+        const document=await getDocFromServer(doc(db,'functionalPerformanceDetails',subjectUid,'pages',id));
+        if(!current())return;
+        const page=document.exists()?document.data():null;
+        const section=detail.sections.find(row=>row.source===page?.source);
+        if(page?.uid!==subjectUid||page.updatedAt!==detail.updatedAt||!section||!Array.isArray(page.entries)||!Array.isArray(section.entries))
+          throw Error('FK_PERFORMANCE_DETAIL_INVALID');
+        section.entries.push(...page.entries);
+        nextPerformancePage++;
+      }
+      entriesFailed=false;
     }catch{
       if(current())entriesFailed=true;
     }finally{
-      if(current())renderSourceDetail();
+      if(current()){
+        loadingPerformancePages=false;
+        renderSourceDetail();
+      }
     }
   }
 
@@ -500,10 +527,12 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     title.removeAttribute('data-folder-state');
     detailDialog.querySelector('[data-fk-detail-icon]').replaceChildren();
     const body = detailDialog.querySelector('[data-fk-detail-body]');
-    body.innerHTML='<div class="functional-ranking-groups"></div><div data-ranking-results role="status"></div>';
+    body.innerHTML='<div class="functional-ranking-groups"></div><button type="button" class="secondary-button" data-ranking-refresh>Atualizar ranking</button><div data-ranking-results role="status"></div>';
     const buttons=body.querySelector('.functional-ranking-groups'),result=body.querySelector('[data-ranking-results]');
-    let rows,selected='EFETIVO',loadFailed=false;
-    const current=()=>ownSession()&&detailDialog.open&&ticket===resultRequest;
+    const refreshButton=body.querySelector('[data-ranking-refresh]');
+    let rows,selected='EFETIVO',loadFailed=false,loading=false;
+    const sourceUser=faAuth.currentUser,targetUser=getFunctionalAuth().currentUser;
+    const current=()=>ownSession()&&faAuth.currentUser===sourceUser&&getFunctionalAuth()?.currentUser===targetUser&&detailDialog.open&&ticket===resultRequest;
     const render=()=>{
       if(current())result.innerHTML=rows?renderActivityRanking(rows,selected):
         loadFailed?'Não foi possível carregar a pontuação agora.':'Carregando pontuação…';
@@ -522,25 +551,40 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       buttons.append(button);
     }
     detailDialog.showModal();
-    render();
-    let client;
-    try {
-      const [{createCommunicationClient},{readScoreRules,readRankingPerformance},{readContributionTotals}]=await Promise.all([
-        import('./communication-client.js'),import('./functional-score-rules.js'),import('./functional-contribution-scores.js')
-      ]);
-      if (!current()) return;
-      client = createCommunicationClient({isCurrent: current});
-      const [rules,performance,ranking,contributionTotals]=await Promise.all([
-        readScoreRules(),readRankingPerformance(),client.request('ACTIVITY_RANKING'),readContributionTotals()
-      ]);
-      if (!current()) return;
-      rows=buildActivityRanking(ranking.people,performance,rules,contributionTotals);
+    refreshButton.onclick=()=>void loadRanking();
+    if(rankingCache?.sourceUser===sourceUser&&rankingCache.targetUser===targetUser&&Date.now()-rankingCache.at<rankingCacheMs){
+      rows=rankingCache.rows;
       render();
-    } catch {
-      loadFailed=true;
+    }else await loadRanking();
+
+    async function loadRanking(){
+      if(!current()||loading)return;
+      rankingCache=null;
+      rows=null;loadFailed=false;loading=true;refreshButton.disabled=true;
       render();
-    } finally {
-      client?.dispose();
+      let client;
+      try {
+        const [{createCommunicationClient},{readScoreRules,readRankingPerformance},{readContributionTotals}]=await Promise.all([
+          import('./communication-client.js'),import('./functional-score-rules.js'),import('./functional-contribution-scores.js')
+        ]);
+        if(!current())return;
+        client=createCommunicationClient({isCurrent:current});
+        stopRanking=()=>client.dispose();
+        const [rules,performance,ranking,contributionTotals]=await Promise.all([
+          readScoreRules(),readRankingPerformance(),client.request('ACTIVITY_RANKING'),readContributionTotals()
+        ]);
+        if(!current())return;
+        rows=buildActivityRanking(ranking.people,performance,rules,contributionTotals);
+        rankingCache={rows,at:Date.now(),sourceUser,targetUser};
+      }catch{loadFailed=true;}
+      finally{
+        client?.dispose();
+        if(current()){
+          stopRanking=()=>{};
+          loading=false;refreshButton.disabled=false;
+          render();
+        }
+      }
     }
   }
 

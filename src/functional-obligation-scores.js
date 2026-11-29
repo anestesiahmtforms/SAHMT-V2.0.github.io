@@ -13,7 +13,10 @@ export function functionalObligationScorecard({isCurrent,uid,subjectUid}){
       const {uid:owner,items}=await client.request('ACTIVITY_SCORECARD',subjectUid?{subjectUid}:{});
       if(owner!==(subjectUid||uid)||!Array.isArray(items)||!isCurrent())throw Error('FK_SCORECARD_INVALID');
       const rules=new Map();
-      await loadOwnActivityRules(items.filter(row=>row.status!=='LATE').map(toRankedActivity),rules);
+      // An overdue survey can still have an on-time receipt in consolidated FE
+      // data. Training doesn't use that reconciliation and needs no rule here.
+      await loadOwnActivityRules(items.filter(row=>row.status==='COMPLETED'||
+        row.status==='OVERDUE'&&row.kind==='SURVEY').map(toRankedActivity),rules);
       return base=>summarizeActivityScore(base,items,rules);
     },
     dispose:()=>client.dispose()

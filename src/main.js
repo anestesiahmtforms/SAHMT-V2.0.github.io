@@ -1700,7 +1700,7 @@ async function loadModule(route) {
     try{
       const [{readFgPerformance},{mountFgPerformanceModule}]=await Promise.all([import('./fg-performance-data.js'),import('./fg-performance-ui.js')]);
       if(!current())return;
-      const cleanup=mountFgPerformanceModule(content,{uid,isCurrent:current,load:subjectUid=>readFgPerformance({uid,subjectUid,isCurrent:current})});
+      const cleanup=mountFgPerformanceModule(content,{uid,isCurrent:current,load:(subjectUid,options)=>readFgPerformance({uid,subjectUid,...options})});
       if(current())cleanupCurrentModule=cleanup;else cleanup();
     }catch{if(current())content.innerHTML='<p role="status">Não foi possível abrir o Desempenho FG.</p>';}
     return;

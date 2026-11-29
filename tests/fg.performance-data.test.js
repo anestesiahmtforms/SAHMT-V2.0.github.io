@@ -2,11 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadFgPerformance} from '../src/fg-performance-data.js';
 import {fgPerformanceMarkup} from '../src/fg-performance-ui.js';
-function fixture({active=true,incomplete=false}={}){
+function fixture({active=true,incomplete=false,rule='FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2'}={}){
   const database={station:'FG'},reads=[];
   const rows=values=>({docs:values.map(value=>({id:value.uid||value.id,data:()=>value}))});
   const sdk={doc:(db,path,id)=>{assert.equal(db,database);return {path,id};},collection:(db,path)=>{assert.equal(db,database);return {path};},query:(ref,...filters)=>({...ref,filters}),where:(...args)=>args,orderBy:(...args)=>args,limit:n=>n,
-    getDoc:async ref=>{reads.push(ref.path);return {exists:()=>active,data:()=>({status:'ACTIVE',projectId:'sahmt-checklist-fg',rule:'FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2',activatedAt:'2026-11-07T19:00:00Z'})};},getDocs:async ref=>{reads.push(ref.path);if(ref.path==='users')return rows([{uid:'u',id:'u',displayName:'Member <script>',active:true,access:true},...(incomplete?Array.from({length:400},(_,n)=>({uid:'extra'+n,id:'extra'+n,active:true,access:true})):[])]);if(ref.path==='fgPerformanceSummaries')return rows([]);if(ref.path==='fgPerformanceLedger')return rows([]);throw Error('UNEXPECTED_COLLECTION');}};
+    getDoc:async ref=>{
+      reads.push(ref.path);
+      if(ref.path==='fgPerformanceSummaries')return {exists:()=>ref.id==='v',data:()=>({uid:'v',points:2})};
+      return {exists:()=>active,data:()=>({status:'ACTIVE',projectId:'sahmt-checklist-fg',rule,activatedAt:'2026-11-07T19:00:00Z'})};
+    },
+    getDocs:async ref=>{
+      reads.push(ref.path+'[]');
+      if(ref.path==='users')return rows([{uid:'u',displayName:'Member <script>',active:true,access:true},{uid:'v',displayName:'Outro integrante',active:true,access:true},
+        ...(incomplete?Array.from({length:399},(_,n)=>({uid:'extra'+n,active:true,access:true})):[])]);
+      if(ref.path==='fgPerformanceSummaries'||ref.path==='fgPerformanceLedger')return rows([]);
+      throw Error('UNEXPECTED_COLLECTION');
+    }};
   return {database,sdk,reads};
 }
 test('inactive FG never invents a confirmed zero or loads identities',async()=>{
@@ -20,4 +31,13 @@ test('active FG reads its own ledger and preserves a confirmed zero without sour
 test('incomplete directories and changed sessions reject the result',async()=>{
   await assert.rejects(loadFgPerformance({...fixture({incomplete:true}),uid:'u'}),/aguardando confirmação/);
   let calls=0;await assert.rejects(loadFgPerformance({...fixture(),uid:'u',isCurrent:()=>++calls===1}),/aguardando confirmação/);
+});
+test('FG accepts the current daily rule and changing the selected person avoids directory and summary collection queries',async()=>{
+  const f=fixture({rule:'FG_DAILY_ACKNOWLEDGEMENT_V3'});
+  const first=await loadFgPerformance({...f,uid:'u'});
+  assert.deepEqual(f.reads,['fgPerformanceRuntime','users[]','fgPerformanceSummaries','fgPerformanceLedger[]']);
+  f.reads.length=0;
+  const next=await loadFgPerformance({...f,uid:'u',subjectUid:'v',directory:first.team});
+  assert.equal(next.summary.total,2);
+  assert.deepEqual(f.reads,['fgPerformanceRuntime','fgPerformanceSummaries','fgPerformanceLedger[]']);
 });

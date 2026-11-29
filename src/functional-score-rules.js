@@ -16,16 +16,14 @@ export async function readRankingPerformance(){
 }
 
 export async function loadOwnActivityRules(activities,rules) {
-  const ids=new Set();
-  for(const activity of activities){
-    ids.add(activity.kind);
-    ids.add(activityRuleId(activity));
-  }
   const db=getFunctionalFirestore();
-  await Promise.all([...ids].filter(id=>!rules.has(id)).map(async id=>{
+  const read=ids=>Promise.all([...ids].filter(id=>!rules.has(id)).map(async id=>{
     const row=await getDocFromServer(doc(db,'functionalScoringRules',id));
     rules.set(id,row.data()??null);
   }));
+  await read(new Set(activities.map(activityRuleId)));
+  await read(new Set(activities.filter(activity=>rules.get(activityRuleId(activity))?.points==null)
+    .map(activity=>activity.kind)));
 }
 
 export async function saveScoreRule(id, rule, uid, version) {

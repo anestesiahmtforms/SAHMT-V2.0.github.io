@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildActivityRanking,renderActivityRanking,summarizeActivityScore} from '../src/functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 
 const deadline=Date.parse('2026-11-29T22:30:00-03:00');
 const row=(activityId,status,overrides={})=>({activityId,kind:'SURVEY',edition:'2026',title:activityId,
@@ -61,4 +63,43 @@ test('the functional breakdown lists counted activities and avoids duplicate man
   ]},summary.replacedCredits);
   assert.match(markup,/Atividades pontuadas[\s\S]*Registro de ocorrência[\s\S]*GRA 002[\s\S]*24\/11\/2026[\s\S]*\+3 pontos/);
   assert.doesNotMatch(markup,/Cadastro Epidemiológico/);
+});
+
+test('individual scores read the parent rule only when there is no exact rule',async()=>{
+  const source=readFileSync(new URL('../src/functional-score-rules.js',import.meta.url),'utf8')
+    .replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'');
+  const reads=[],stored=new Map([['SURVEY-professional',{points:4}],['SURVEY',{points:2}]]);
+  const context=vm.createContext({activityRuleId:activity=>activity.kind+'-'+activity.id,
+    getFunctionalFirestore:()=>({}),doc:(_db,_collection,id)=>id,
+    getDocFromServer:async id=>{reads.push(id);return {data:()=>stored.get(id)};}
+  });
+  vm.runInContext(source,context);
+  const rules=new Map();
+  await context.loadOwnActivityRules([{kind:'SURVEY',id:'professional'}],rules);
+  assert.deepEqual(reads,['SURVEY-professional']);
+  await context.loadOwnActivityRules([{kind:'SURVEY',id:'epidemiological'}],rules);
+  assert.deepEqual(reads,['SURVEY-professional','SURVEY-epidemiological','SURVEY']);
+  await context.loadOwnActivityRules([{kind:'SURVEY',id:'epidemiological'},{kind:'SURVEY',id:'professional'}],rules);
+  assert.equal(reads.length,3);
+  assert.equal(rules.get('SURVEY').points,2);
+});
+
+test('contribution history skips the list without a total but shows explicitly saved zero grades',async()=>{
+  const source=readFileSync(new URL('../src/functional-contribution-scores.js',import.meta.url),'utf8')
+    .replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'');
+  let known=false,lists=0;
+  const score={id:'a',cents:0,version:1,title:'Exemplo',source:'documents'};
+  const context=vm.createContext({getFunctionalFirestore:()=>({}),doc:()=>({}),
+    getDocFromServer:async()=>({exists:()=>known,data:()=>({cents:0})}),
+    query(){},collection(){},where(){},orderBy(){},documentId(){},limit(){},
+    getDocsFromServer:async()=>{lists++;return {docs:[{id:'a',data:()=>score}]};}
+  });
+  vm.runInContext(source,context);
+  assert.equal((await context.readContributionHistory('uid')).rows.length,0);
+  assert.equal(lists,0);
+  known=true;
+  const result=await context.readContributionHistory('uid');
+  assert.equal(result.total,0);
+  assert.equal(result.rows[0].points,0);
+  assert.equal(lists,1);
 });

@@ -7,7 +7,7 @@ const sourceLabels=Object.freeze({FB:'Gestão e treinamentos',FC:'Registros e in
 const formatter=new Intl.NumberFormat('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:2});
 const order=value=>typeof value==='number'?value:Date.parse(value)||0;
 
-export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new Set()){
+export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new Set(),{hasMore=false}={}){
   const sections=snapshot.sections.flatMap(({source,entries,complete})=>{
     if(!Object.hasOwn(sourceLabels,source)||!Array.isArray(entries))return [];
     const list=entries.filter(row=>Number.isFinite(row?.points)&&row.points!==0&&
@@ -25,5 +25,5 @@ export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new 
       (!complete?'<p>Há lançamentos deste módulo aguardando conferência.</p>':'')+'</section>'];
   });
   return '<section class="functional-performance-entries"><h3>Atividades pontuadas</h3>'+
-    (sections.length?sections.join(''):'<p>Nenhum outro lançamento de pontos no período consolidado.</p>')+'</section>';
+    (sections.length?sections.join(''):hasMore?'':'<p>Nenhum outro lançamento de pontos no período consolidado.</p>')+'</section>';
 }

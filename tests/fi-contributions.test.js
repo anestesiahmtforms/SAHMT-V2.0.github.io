@@ -57,6 +57,20 @@ test('a paginated collection-group query projects fields and never accepts a cur
  assert.match(q.startAt.values[0].referenceValue,/\/documents\/occurrenceFollowups\/ref\/ethicalPollResponses\/author$/);
 });
 
+test('the evaluations tab selects only indexed suggestion statuses before reading Firestore participations',async()=>{
+ const requests=[];
+ const FB=createFiStore({projectId:FI_PROJECTS.FB,allowedCollections:['evaluationParticipations'],getAccessToken:async()=>'fixture',
+  readOnly:true,fetchImpl:async(_url,init)=>{requests.push(JSON.parse(init.body));return Response.json([]);}});
+ const read=createFiContributionReader({stores:{FB},people:{}});
+ assert.deepEqual(await read(actor,{source:'evaluations'}),{items:[],nextCursor:null});
+ assert.equal(requests.length,1);
+ assert.deepEqual(requests[0].structuredQuery.where,{fieldFilter:{
+  field:{fieldPath:'suggestion.status'},op:'IN',value:{arrayValue:{values:[
+   {stringValue:'PENDING'},{stringValue:'APPROVED'},{stringValue:'REJECTED'}
+  ]}}
+ }});
+});
+
 test('the button is scoped to the scoring administrator and cards escape contributions and include saved scores',()=>{
  const profile={permissions:{admin:true}};
  assert.match(renderFiControl({profile,scoreAdministrator:true}),/Contribuições da Equipe/);

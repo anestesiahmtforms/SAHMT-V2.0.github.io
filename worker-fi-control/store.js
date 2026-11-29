@@ -4,6 +4,7 @@ export const FI_PROJECTS=Object.freeze({FA:'sahmt-17a16',FB:'sahmt-gestao-5ae66'
 export const FI_COLLECTIONS=Object.freeze(['users','contacts','eventMembers','memberCategoryAssignments','appConfig','fiAdminUsers','fiAdminIdentityLinks','fiAdminOutbox','fiAdminAudit','fiAdminUpdateRequests','fiAiBudget','fiAiQuota','fiAiReservations','fiAiRuns','fiSearchRecords','fiControlConfig','fiControlMigrations','fiTechnicalMetrics','fiSourceBudgets','fiControlQuotas']);
 export const fiError=(code,status=503)=>Object.assign(Error(code),{code,status});
 const segment=v=>typeof v==='string'&&v.length>0&&v.length<=180&&!/[\/\s\x00-\x1f]/.test(v)&&v!=='.'&&v!=='..';
+const fieldPath=value=>typeof value==='string'&&/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)*$/.test(value);
 export function createFiStore({projectId,getAccessToken,allowedCollections=FI_COLLECTIONS,readOnly=false,readBudget,fetchImpl=fetch}={}){
  if(!Object.values(FI_PROJECTS).includes(projectId)||typeof getAccessToken!=='function'||!Array.isArray(allowedCollections))throw fiError('FI_STORE_CONFIG_INVALID');
  const database=projectId===FI_PROJECTS.FF?'comunicacao':'(default)';
@@ -23,12 +24,13 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
   if(!response.ok)throw fiError([409,412].includes(response.status)||result.error?.status==='ABORTED'?'FI_STORE_CONFLICT':'FI_STORE_UNAVAILABLE',[409,412].includes(response.status)||result.error?.status==='ABORTED'?409:503);
   return result;
  }
- async function getMany(keys,transaction){
-  if(!Array.isArray(keys)||keys.length>450)throw fiError('FI_STORE_QUERY_INVALID',400);
+ async function getMany(keys,transaction,fields){
+  if(!Array.isArray(keys)||keys.length>450||(fields!==undefined&&(!Array.isArray(fields)||!fields.length||!fields.every(fieldPath))))
+   throw fiError('FI_STORE_QUERY_INVALID',400);
   if(!keys.length)return [];
   const documents=keys.map(([c,id])=>name(c,id)),expected=new Set(documents);
   if(readBudget)readBudget.reserve(projectId,expected.size);
-  const rows=await call(':batchGet',{documents:[...expected],...(transaction?{transaction}:{})});
+  const rows=await call(':batchGet',{documents:[...expected],...(transaction?{transaction}:{}),...(fields?{mask:{fieldPaths:fields}}:{})});
   if(!Array.isArray(rows)||rows.length!==expected.size)throw fiError('FI_STORE_RESPONSE_INVALID');
   const records=new Map();
   for(const row of rows){
@@ -67,9 +69,10 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
   }
   throw fiError('FI_STORE_CONFLICT',409);
  }
- async function page(collectionId,{fields,equals,groupParent,cursor,limit}){
+ async function page(collectionId,{fields,filter,groupParent,cursor,limit}){
   if(!readOnly||!allowedCollections.includes(collectionId)||!Array.isArray(fields)||!fields.length||
-    !fields.every(field=>/^[A-Za-z][A-Za-z0-9_]*$/.test(field))||!Number.isInteger(limit)||limit<1||limit>30)
+    !fields.every(fieldPath)||!Number.isInteger(limit)||limit<1||limit>30||
+    (filter&&(!fieldPath(filter.field)||!['EQUAL','IN'].includes(filter.op))))
    throw fiError('FI_STORE_QUERY_INVALID',400);
   const validPath=path=>{
    if(typeof path!=='string')return false;
@@ -79,7 +82,7 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
   if(cursor!==null&&!validPath(cursor))throw fiError('FI_INPUT_INVALID',400);
   const rows=await call(':runQuery',{structuredQuery:{
    from:[{collectionId,allDescendants:!!groupParent}],select:{fields:fields.map(fieldPath=>({fieldPath}))},
-   ...(equals?{where:{fieldFilter:{field:{fieldPath:equals.field},op:'EQUAL',value:encodeFields({v:equals.value}).v}}}:{}),
+   ...(filter?{where:{fieldFilter:{field:{fieldPath:filter.field},op:filter.op,value:encodeFields({v:filter.value}).v}}}:{}),
    orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],
    ...(cursor?{startAt:{values:[{referenceValue:prefix+'/'+cursor}],before:false}}:{}),limit
   }});
@@ -90,5 +93,5 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
    return {path,data:decodeFields(document.fields||{})};
   });
  }
- return Object.freeze({get,getMany,list,transaction,page});
+ return Object.freeze({get,getMany:(keys,fields)=>getMany(keys,null,fields),list,transaction,page});
 }

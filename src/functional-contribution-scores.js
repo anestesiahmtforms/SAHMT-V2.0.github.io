@@ -45,10 +45,10 @@ export async function readContributionTotals(){
 
 export async function readContributionHistory(uid,after=null){
  const db=getFunctionalFirestore();
- const [snapshot,total]=await Promise.all([
-  getDocsFromServer(query(collection(db,scores),where('uid','==',uid),orderBy(documentId()),...(after?[startAfter(after)]:[]),limit(pageSize))),
-  after?null:getDocFromServer(doc(db,totals,uid))
- ]);
+ const total=after?null:await getDocFromServer(doc(db,totals,uid));
+ // Grades and their aggregate are always committed together, including zero grades.
+ if(total&&!total.exists())return {total:0,rows:[],next:null};
+ const snapshot=await getDocsFromServer(query(collection(db,scores),where('uid','==',uid),orderBy(documentId()),...(after?[startAfter(after)]:[]),limit(pageSize)));
  return {total:centsDisplay(total?.data()?.cents??0),rows:snapshot.docs.filter(row=>validScore(row.data(),row.id)).map(row=>{
   const {title,source,cents}=row.data();
   return {title,source,points:centsDisplay(cents)};

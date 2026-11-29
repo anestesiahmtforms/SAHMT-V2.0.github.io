@@ -46,6 +46,110 @@ test('FK consolidates only when the weekly trigger fires',async()=>{
  assert.equal(calls,1);
 });
 
+function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3'}={}){
+ const requests=[],writes=[];
+ const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
+ const scriptProperties=new Map();
+ const env={
+  console:{warn(){}},
+  PropertiesService:{getScriptProperties:()=>({getProperty:key=>scriptProperties.get(key),setProperty:(key,value)=>scriptProperties.set(key,value)})},
+  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
+  UrlFetchApp:{fetchAll:input=>input.map(({url,...options})=>respond(url,options)),fetch:respond}
+ };
+ vm.runInNewContext(source,env);
+ env.getFkSnapshotAccessToken_=()=> 'synthetic';
+ env.sha256Hex_=()=> 'assignment-id';
+ const document=(name,value)=>({name,createTime:updatedAt,fields:env.toFirestoreFields_(value)});
+ const fbAward={uid,activityId:'train',creditScopeId:'html_train',category:'PERFORMANCE',modality:'ACKNOWLEDGEMENT',points:1,revision:3};
+ const fcAward={uid,category:'PERFORMANCE',sourceType:'FC_OCCURRENCE_VERIFIED',sourceId:'claim',points:3,evidence:{reportId:'case',formId:'F08'}};
+ const data={users:[[uid,{uid,email,active:true,access:true}]],userCategories:[['assignment-id',{uid,email,schemaVersion:1,identityStatus:'LINKED',memberCategories:['EFETIVO']}]],
+  fbPerformanceSummaries:[[uid,{uid,total:1,revision:3}]],fcPerformanceSummaries:[[uid,{uid,performanceTotal:3,performanceRevision:4,status:'CONFIRMED'}]],
+  fePerformanceSummaries:[[uid,{uid,total:1}]],fgPerformanceSummaries:[[uid,{uid,points:1}]],fjPerformanceSummaries:[[uid,{uid,total:-1}]],
+  fbPerformanceAwards:[['html_train_member_ACKNOWLEDGEMENT',fbAward]],fcPerformanceAwards:[['award',fcAward]],
+  fePerformanceAwards:[['member_climate_2026',{uid,survey:'climate',cycle:'2026',category:'PERFORMANCE',points:1}]],
+  fgPerformanceLedger:[['check',{uid,delta:1,day:'2026-11-23'}]],fjPerformanceLedger:[['late',{uid,points:-1,type:'atraso',date:'2026-11-23'}]],
+  occurrenceFollowups:[['case',{origin:'app',sequence:8}],['unused-case',{origin:'app',sequence:9}]],
+  occurrenceScoreClaims:[['claim',{uid,createdAt:updatedAt}],['unused-claim',{uid,createdAt:updatedAt}]],
+  htmlTrainings:[['train',{title:'Treinamento'}],['unused-training',{title:'Treinamento não referenciado'}]]
+ };
+ function respond(url,options){
+  const body=options.payload?JSON.parse(options.payload):null;requests.push({url,body});
+  const project=url.split('/projects/')[1].split('/')[0];
+  const prefix='projects/'+project+'/databases/(default)/documents/';
+  const json=(value,status=200)=>({getResponseCode:()=>status,getContentText:()=>JSON.stringify(value)});
+  if(url.endsWith(':commit')){writes.push(...body.writes);return json({});}
+  if(url.endsWith(':batchGet'))return json(body.documents.map(name=>{
+   const [collection,id]=name.slice(prefix.length).split('/');
+   const row=data[collection]?.find(entry=>entry[0]===id);
+   return row?{found:document(name,row[1])}:{missing:name};
+  }));
+  if(body?.structuredQuery){
+   const {from,where,select}=body.structuredQuery,target=from[0].collectionId;
+   if(fbOverflow&&target==='fbPerformanceAwards'&&where.fieldFilter)return json(Array.from({length:4001},(_,i)=>({document:document(prefix+target+'/'+i,fbAward)})));
+   assert.ok(select.fields.length);
+   return json(data[target].map(([id,value])=>({document:document(prefix+target+'/'+id,value)})));
+  }
+  const collection=url.split('/documents/')[1].split('/')[0];
+  const runtime={projectId:project,enabled:true,effectiveFrom:'2026-11-01T00:00:00.000Z'};
+  const result={
+   fbPerformanceRuntime:{...runtime,mode:'FB_ONLY'},fcPerformanceRuntime:{...runtime,mode:'FC_ONLY',performanceDirty:false,performanceRevision:4},
+   fePerformanceRuntime:{...runtime,mode:'FE_ONLY'},fgPerformanceRuntime:{...runtime,status:'ACTIVE',rule:fgRule},
+   fbPerformanceReference:{status:'CONFIRMED',revision:3,eligibleCount:1},
+   fcPerformanceReference:{performanceStatus:'CONFIRMED',performanceRevision:4,eligibleCount:1},fePerformanceReference:{eligibleCount:1}
+  }[collection];
+  return json({fields:env.toFirestoreFields_(result)});
+ }
+ return {env,requests,writes};
+}
+
+test('FK reads FB awards and referenced metadata only once',()=>{
+ const f=performanceFixture({fgRule:'FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2'});
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const queries=f.requests.flatMap(({body})=>body?.structuredQuery?.from?.map(({collectionId})=>collectionId)||[]);
+ assert.deepEqual(queries.filter(name=>name==='fbPerformanceAwards'),['fbPerformanceAwards']);
+ assert.deepEqual(queries.filter(name=>['occurrenceFollowups','occurrenceScoreClaims','htmlTrainings'].includes(name)),[]);
+ const names=f.requests.flatMap(({body})=>body?.documents??[]).map(name=>name.split('/documents/')[1]).sort();
+ assert.deepEqual(names,['htmlTrainings/train','occurrenceFollowups/case','occurrenceScoreClaims/claim']);
+ const find=(path)=>f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith(path)).update.fields);
+ const summary=JSON.parse(JSON.stringify(find('/functionalPerformance/member')));
+ assert.equal(summary.total,5);
+ assert.deepEqual(summary.obligationCredits.map(row=>row.activityId),['climate','train']);
+ const detail=JSON.parse(JSON.stringify(find('/functionalPerformanceDetails/member')));
+ assert.ok(detail.sections.every(section=>section.complete===true));
+ assert.equal(detail.sections[1].entries[0].reference,'GRA 008');
+ assert.equal(detail.sections[0].entries[0].reference,'Treinamento');
+});
+
+test('FK accepts confirmed FG V3 summaries and ledger entries',()=>{
+ const f=performanceFixture();
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const detail=f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith('/functionalPerformanceDetails/member')).update.fields);
+ const fg=detail.sections.find(section=>section.source==='FG');
+ assert.equal(fg.total,1);
+ assert.equal(fg.complete,true);
+ assert.equal(fg.entries[0].points,1);
+});
+
+test('FK restores required FB credits with a narrow fallback when its optional ledger exceeds the limit',()=>{
+ const f=performanceFixture({fbOverflow:true,fgRule:'FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2'});
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const queries=f.requests.flatMap(({body})=>body?.structuredQuery?.from?.map(({collectionId})=>collectionId)||[]);
+ assert.equal(queries.filter(name=>name==='fbPerformanceAwards').length,2);
+ const summary=f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith('/functionalPerformance/member')).update.fields);
+ assert.equal(summary.total,5);
+ assert.equal(summary.obligationCredits.length,2);
+ const detail=f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith('/functionalPerformanceDetails/member')).update.fields);
+ assert.equal(detail.sections[0].complete,false);
+ assert.equal(detail.sections[0].entries.length,0);
+});
+
+test('FK rejects an unrecognized FG rule before optional lookups or publication',()=>{
+ const f=performanceFixture({fgRule:'UNKNOWN'});
+ assert.throws(()=>f.env.syncTeamPerformance_(),/FK_PERFORMANCE_FG_PENDING/);
+ assert.equal(f.writes.length,0);
+ assert.equal(f.requests.some(({url})=>url.endsWith(':batchGet')),false);
+});
+
 test('FK administrative lookup checks the actor and active effective assignment before reading a single profile',()=>{
  const requests=[];
  const env={UrlFetchApp:{fetchAll(input){return input.map(({url,...options})=>this.fetch(url,options));},fetch(url,options){

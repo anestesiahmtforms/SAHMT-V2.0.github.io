@@ -8,11 +8,12 @@ const pageSize=16;
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 const segment=value=>typeof value==='string'&&/^[A-Za-z0-9_.@+:%~-]{1,180}$/.test(value)&&!['.','..'].includes(value);
 const awardId=async keys=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(keys)))),b=>b.toString(16).padStart(2,'0')).join('');
+const evaluationStatuses=['PENDING','APPROVED','REJECTED'];
 const sourcePlans=Object.freeze({
  occurrences:{station:'FC',collection:'ethicalPollResponses',groupParent:'occurrenceFollowups',fields:['comment','submittedAt']},
- indicators:{station:'FC',collection:'qmentumParticipations',equals:{field:'modality',value:'SUGGESTION'},fields:['analysisId','actorUid','unitId','suggestion','status','createdAt']},
+ indicators:{station:'FC',collection:'qmentumParticipations',filter:{field:'modality',op:'EQUAL',value:'SUGGESTION'},fields:['analysisId','actorUid','unitId','suggestion','status','createdAt']},
  documents:{station:'FB',collection:'htmlTrainingStates',fields:['trainingId','uid','attempts','suggestionDecision']},
- evaluations:{station:'FB',collection:'evaluationParticipations',fields:['activityId','uid','suggestion','submittedAt']}
+ evaluations:{station:'FB',collection:'evaluationParticipations',filter:{field:'suggestion.status',op:'IN',value:evaluationStatuses},fields:['activityId','uid','suggestion','submittedAt']}
 });
 
 function extracts(source,{path,data}){
@@ -28,7 +29,7 @@ function extracts(source,{path,data}){
  }
  if(source==='evaluations'){
   const {activityId,uid,suggestion}=data;
-  if(!segment(activityId)||!['PENDING','APPROVED','REJECTED'].includes(suggestion?.status))return [];
+  if(!segment(activityId)||!evaluationStatuses.includes(suggestion?.status))return [];
   const text=clean(suggestion.text,10000)||[
    ['Problema',suggestion.problem],['Proposta',suggestion.proposal],['Benefício',suggestion.benefit]
   ].flatMap(([label,value])=>clean(value,3000)?[label+'\n'+clean(value,3000)]:[]).join('\n\n');
@@ -57,7 +58,7 @@ export function createFiContributionReader({stores,people}){
   const candidates=rows.flatMap(row=>extracts(input.source,row).filter(item=>segment(item.uid)&&item.text).map(item=>({...item,path:row.path})));
   const themes=[...new Map(candidates.map(item=>[item.theme.join('/'),item.theme])).values()];
   const authors=[...new Set(candidates.map(item=>item.uid))];
-  const values=await store.getMany([...themes,...authors.map(uid=>['users',uid])]);
+  const values=await store.getMany([...themes,...authors.map(uid=>['users',uid])],['title','indicatorId','year','quarter','uid','displayName','name']);
   const themeDocs=new Map(themes.map((key,index)=>[key.join('/'),values[index]]));
   const names=new Map(authors.map((uid,index)=>{
    const profile=values[index+themes.length];
@@ -65,7 +66,7 @@ export function createFiContributionReader({stores,people}){
   }));
   const unnamed=authors.filter(uid=>!names.get(uid));
   if(unnamed.length){
-   const profiles=await people.getMany(unnamed.map(uid=>['users',uid]));
+   const profiles=await people.getMany(unnamed.map(uid=>['users',uid]),['uid','displayName','name']);
    unnamed.forEach((uid,index)=>{
     const profile=profiles[index];
     if(profile?.uid===uid)names.set(uid,clean(profile.displayName||profile.name,160));
