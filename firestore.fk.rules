@@ -6,6 +6,10 @@ service cloud.firestore {
         request.auth.token.firebase is map &&
         request.auth.token.firebase.sign_in_provider == 'google.com';
     }
+    function scoreAdmin() {
+      return signedGoogle() && request.auth.token.email_verified == true &&
+        request.auth.token.email == 'wx2064@gmail.com';
+    }
 
     // FK owns its governance availability document; clients may read only the
     // single policy record and can never mutate it directly.
@@ -15,10 +19,6 @@ service cloud.firestore {
     }
 
     match /functionalScoringRules/{ruleId} {
-      function scoreAdmin() {
-        return signedGoogle() && request.auth.token.email_verified == true &&
-          request.auth.token.email == 'wx2064@gmail.com';
-      }
       function validRule() {
         let d = request.resource.data;
         return d.keys().hasOnly(['module','activity','points','version','updatedAt','updatedBy']) &&
@@ -43,7 +43,8 @@ service cloud.firestore {
 
     match /functionalPerformance/{uid} {
       allow get: if signedGoogle() && request.auth.uid == uid && resource.data.uid == uid;
-      allow list, create, update, delete: if false;
+      allow list: if scoreAdmin();
+      allow create, update, delete: if false;
     }
 
     match /functionalRecognition/{uid} {

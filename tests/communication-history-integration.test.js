@@ -40,6 +40,14 @@ test('activity preview, publication, own pending and confirmed completion use re
  const detail=await f.call('SENT_DETAIL',{id:'activity-one'});assert.equal(detail.recipients[0].sourceCompletedAt,null);assert.equal(detail.recipients[0].completedAt,time);
  const ownScores=await f.call('ACTIVITY_SCORES',{},person);
  assert.deepEqual(ownScores.items,[{kind:'SURVEY',activityId:'climate',edition:'2026',title:'Clima',deadlineAt:next.dueAt,completedAt:time,status:'COMPLETED'}]);
+ assert.deepEqual((await f.call('ACTIVITY_SCORECARD',{},person)).items[0].activityId,'climate');
+ await assert.rejects(f.call('ACTIVITY_SCORECARD',{subjectUid:'one'},person),{code:'COMM_FORBIDDEN'});
+ await assert.rejects(f.call('ACTIVITY_RANKING',{},person),{code:'COMM_FORBIDDEN'});
+ const ranking=await f.call('ACTIVITY_RANKING');
+ assert.equal(ranking.people.length,2);
+ const team=ranking.people.find(row=>row.uid==='one');
+ assert.deepEqual(team.items,(await f.call('ACTIVITY_SCORECARD',{subjectUid:'one'})).items);
+ assert.equal(ranking.people.find(row=>row.uid==='two').items.length,0);
  await assert.rejects(f.call('ACTIVITY_SCORES',{uid:'two'},person),{code:'COMM_INVALID_INPUT'});
  await assert.rejects(f.call('REGISTRATION_SCORE_SEED',{},person),{code:'COMM_FORBIDDEN'});
  f.store.data.get('users/one').institutionalGroup='resident';

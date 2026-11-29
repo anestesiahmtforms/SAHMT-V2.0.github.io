@@ -13,6 +13,7 @@ import {renderOperationalFolderDirectory} from './operational-folder-directory.j
 import {operationalContentAllowed,operationalFolderState} from './operational-folder-runtime.js';
 import {loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
+import {buildActivityRanking,rankingGroups,renderActivityRanking} from './functional-activity-ranking.js';
 
 let activeFunctionalMountCleanup = null;
 const waitWithTimeout = (promise, milliseconds, code) => {
@@ -81,7 +82,7 @@ function performanceDetail({total,percentage,updatedAt}) {
   };
   const updated=formatDisplayDateTime(updatedAt);
   return '<div class="functional-performance"><p class="functional-performance-total"><span>PONTOS TOTAIS ADQUIRIDOS</span><strong>'+pointsFormat.format(total)+'</strong></p>'
-    + '<p class="functional-performance-relative"><strong class="functional-performance-percent" data-tone="'+tone+'">'+percentage+'%</strong><span>Da maior pontuação da Equipe</span></p>'
+    + '<p class="functional-performance-relative"><strong class="functional-performance-percent" data-tone="'+tone+'">'+percentage+'%</strong><span>Da maior pontuação na última consolidação da Equipe</span></p>'
     + '<div><p><strong>Margens de avaliação</strong></p><ul class="functional-performance-bands">'
     + ['0 a 20','21 a 40','41 a 60','61 a 80','81 a 100'].map(range=>'<li>'+range+'%</li>').join('')+'</ul></div>'
     + '<p>'+feedback[tone]+'</p><small>Atualizado em '+escapeHtml(updated)+'</small></div>';
@@ -94,6 +95,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   let detailDialog, openSource = '', visibleSources = null;
   let stopPerformance=()=>{};
   let stopObligationScores=()=>{};
+  let scorecard=null,scorecardFailed=false;
   let resultRequest=0,cleanupDosimetry=()=>{},stopRegistrationWatch=()=>{};
   let subjectRevision = 0, selection = '', roster = [], loadingRoster = false, ownSources = {}, ownStatus = '', ownRecognition = 'Sua dedicação e seu trabalho fazem a diferença na nossa equipe.', ownPerformance = {state:'PREPARING'};
   const functionalDialog=root.closest('.functional-dialog');
@@ -181,6 +183,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(detailDialog.open)return;
       resultRequest++;stopPerformance();stopPerformance=()=>{};cleanupDosimetry();cleanupDosimetry=()=>{};
       stopObligationScores();stopObligationScores=()=>{};
+      scorecard=null;scorecardFailed=false;
       stopRegistrationWatch();stopRegistrationWatch=()=>{};
       const key=openSource;
       openSource='';
@@ -261,26 +264,34 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(detailDialog.querySelector('[data-personal-ledger]'))return;
     const value=visibleSources[openSource]??{state:'PREPARING'};
     const body=detailDialog.querySelector('[data-fk-detail-body]');
-    const obligations=!selection&&effectiveMember?body.querySelector('[data-obligation-scores]'):null;
-    body.innerHTML=value.state==='READY'
-      ?performanceDetail(value.data):'<p>Aguardando a consolidação dos pontos de FB, FC, FE, FG e FJ.</p>';
-    if(!selection&&effectiveMember){
-      if(obligations)body.append(obligations);
-      else body.insertAdjacentHTML('beforeend','<section class="functional-obligation-scores" data-obligation-scores></section>');
-    }
-    if(!selection)body.insertAdjacentHTML('beforeend','<button class="secondary-button" type="button" data-open-ledger>Consultar extrato por atividade</button>');
+    const base=value.state==='READY'?value.data:null;
+    const needsMerge=Array.isArray(base?.obligationCredits);
+    const summary=scorecard?.calculate(needsMerge?base:null);
+    const details=base&&(!needsMerge||summary)
+      ?performanceDetail({...base,total:needsMerge?summary.total:base.total})
+      :'<p role="status">'+(base?(scorecardFailed?'Pontuação total indisponível no momento.':'Carregando pontuação total…'):
+        'Aguardando a consolidação dos pontos de FB, FC, FE, FG e FJ.')+'</p>';
+    body.innerHTML=details+(summary?scorecard.render(summary.activities):'')+
+      (!selection?'<button class="secondary-button" type="button" data-open-ledger>Consultar extrato por atividade</button>':'');
   }
 
   async function openObligationScores(){
-    if(!effectiveMember||selection)return;
-    const host=detailDialog.querySelector('[data-obligation-scores]'),ticket=resultRequest;
-    if(!host)return;
-    const current=()=>ownSession()&&detailDialog.open&&openSource==='performance'&&ticket===resultRequest&&!selection&&host.isConnected&&operationalContentAllowed(sourceFolders.performance);
+    if(!effectiveMember&&!administrator&&visibleSources?.performance?.state!=='READY')return;
+    const subjectUid=selection,ticket=resultRequest;
+    const current=()=>ownSession()&&detailDialog.open&&openSource==='performance'&&ticket===resultRequest&&selection===subjectUid&&operationalContentAllowed(sourceFolders.performance);
+    let request;
     try{
-      const {mountFunctionalObligationScores}=await import('./functional-obligation-scores.js');
-      if(current())stopObligationScores=mountFunctionalObligationScores(host,current);
+      const {functionalObligationScorecard,renderFunctionalObligationScores}=await import('./functional-obligation-scores.js');
+      if(!current())return;
+      request=functionalObligationScorecard({uid,subjectUid,isCurrent:current});
+      stopObligationScores=request.dispose;
+      const calculate=await request.load();
+      if(current())scorecard={calculate,render:renderFunctionalObligationScores};
     }catch{
-      if(current())host.textContent='Pontuação das atividades obrigatórias indisponível.';
+      if(current())scorecardFailed=true;
+    }finally{
+      request?.dispose();
+      if(current())renderSourceDetail();
     }
   }
 
@@ -405,44 +416,45 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     title.removeAttribute('data-folder-state');
     detailDialog.querySelector('[data-fk-detail-icon]').replaceChildren();
     const body = detailDialog.querySelector('[data-fk-detail-body]');
-    body.textContent = 'Carregando…';
+    body.innerHTML='<div class="functional-ranking-groups"></div><div data-ranking-results role="status"></div>';
+    const buttons=body.querySelector('.functional-ranking-groups'),result=body.querySelector('[data-ranking-results]');
+    let rows,selected='EFETIVO',loadFailed=false;
+    const current=()=>ownSession()&&detailDialog.open&&ticket===resultRequest;
+    const render=()=>{
+      if(current())result.innerHTML=rows?renderActivityRanking(rows,selected):
+        loadFailed?'Não foi possível carregar a pontuação agora.':'Carregando pontuação…';
+    };
+    for(const [id,label] of Object.entries(rankingGroups)){
+      const button=document.createElement('button');
+      button.className='secondary-button';
+      button.type='button';
+      button.textContent='Ranking '+label;
+      button.setAttribute('aria-pressed',String(id===selected));
+      button.onclick=()=>{
+        selected=id;
+        for(const item of buttons.children)item.setAttribute('aria-pressed',String(item===button));
+        render();
+      };
+      buttons.append(button);
+    }
     detailDialog.showModal();
-    const current = () => ownSession() && detailDialog.open && ticket === resultRequest;
+    render();
     let client;
     try {
-      const {createCommunicationClient} = await import('./communication-client.js');
-      if (!current()) return;
-      client = createCommunicationClient({isCurrent: current});
-      const [{loadActivityRanking, renderActivityRanking, rankingGroups}, {readScoreRules}] = await Promise.all([
-        import('./functional-activity-ranking.js'), import('./functional-score-rules.js')
+      const [{createCommunicationClient},{readScoreRules,readRankingPerformance}]=await Promise.all([
+        import('./communication-client.js'),import('./functional-score-rules.js')
       ]);
       if (!current()) return;
-      body.innerHTML = '<div class="functional-ranking-groups"></div><div data-ranking-results role="status"></div>';
-      const buttons = body.querySelector('.functional-ranking-groups');
-      const result = body.querySelector('[data-ranking-results]');
-      let rows, selected = '';
-      const render = () => {
-        if (current() && selected) result.innerHTML = rows ? renderActivityRanking(rows, selected) : 'Carregando atividades pontuadas…';
-      };
-      for (const [id, label] of Object.entries(rankingGroups)) {
-        const button = document.createElement('button');
-        button.className = 'secondary-button';
-        button.type = 'button';
-        button.textContent = 'Ranking ' + label;
-        button.setAttribute('aria-pressed', 'false');
-        button.onclick = () => {
-          selected = id;
-          for (const item of buttons.children) item.setAttribute('aria-pressed', String(item === button));
-          render();
-        };
-        buttons.append(button);
-      }
-      const [rules,seed] = await Promise.all([readScoreRules(),client.request('REGISTRATION_SCORE_SEED',{})]);
+      client = createCommunicationClient({isCurrent: current});
+      const [rules,performance,ranking]=await Promise.all([
+        readScoreRules(),readRankingPerformance(),client.request('ACTIVITY_RANKING')
+      ]);
       if (!current()) return;
-      rows = await loadActivityRanking(client.request, current, rules,seed.items);
+      rows=buildActivityRanking(ranking.people,performance,rules);
       render();
     } catch {
-      if (current()) body.textContent = 'Não foi possível carregar os dados. Feche e reabra para tentar novamente.';
+      loadFailed=true;
+      render();
     } finally {
       client?.dispose();
     }
@@ -456,10 +468,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     if(event.target.closest('[data-open-ledger]') && ownSession() && !selection && openSource==='performance'){
       const body=detailDialog.querySelector('[data-fk-detail-body]');
-      const obligations=effectiveMember?body.querySelector('[data-obligation-scores]'):null;
-      body.innerHTML='<div data-personal-ledger>Carregando extrato…</div>';
+      const obligations=body.querySelector('[data-obligation-scores]')?.outerHTML||'';
+      body.innerHTML='<div data-personal-ledger>Carregando extrato…</div>'+obligations;
       const host=body.firstElementChild;
-      if(obligations)body.append(obligations);
       const current=()=>ownSession() && detailDialog.open && !selection && host.isConnected && operationalContentAllowed(sourceFolders.performance);
       void Promise.all([import('./sahmt-performance-ui.js'),import('./sahmt-performance-client.js')]).then(([ui,api])=>{
         if(!current())return;

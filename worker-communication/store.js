@@ -106,6 +106,23 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   if(rows.length>200)throw fail('COMM_AUDIENCE_LIMIT',409);
   return rows;
  }
+ async function activityScores(uid){
+  if(source)throw fail('COMM_SOURCE_DENIED',403);
+  const collection='communicationActivityScores',items=[];
+  const query={
+   from:[{collectionId:collection}],limit:250,
+   orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],
+   select:{fields:['uid','kind','activityId','edition','title','deadlineAt','completedAt','status'].map(fieldPath=>({fieldPath}))},
+   ...(uid?{where:{fieldFilter:{field:{fieldPath:'uid'},op:'EQUAL',value:{stringValue:id(uid)}}}}:{})
+  };
+  for(let page=0;page<12;page++){
+   const rows=(await request(':runQuery',{structuredQuery:query})).filter(row=>row.document);
+   for(const {document} of rows)items.push(decodeFields(document.fields||{}));
+   if(rows.length<query.limit)return items;
+   query.startAt={values:[{referenceValue:rows.at(-1).document.name}],before:false};
+  }
+  throw fail('COMM_ACTIVITY_SCORE_CAPACITY',503);
+ }
  async function historyDue(now,limit){
   if(source||!Number.isSafeInteger(now)||!Number.isSafeInteger(limit)||limit<1||limit>4)throw fail('COMM_INVALID_INPUT');
   const data=await request(':runQuery',{structuredQuery:{
@@ -116,5 +133,5 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   }});
   return data.filter(row=>row.document).map(({document})=>document.name.split('/').at(-1));
  }
- return {get,getMany,page,eligibleRecipients,historyDue,listUserAppInstallations,transaction,countPublished,assertAvailable,checklistRotationInputs};
+ return {get,getMany,page,eligibleRecipients,activityScores,historyDue,listUserAppInstallations,transaction,countPublished,assertAvailable,checklistRotationInputs};
 }

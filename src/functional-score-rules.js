@@ -7,6 +7,14 @@ export async function readScoreRules() {
   return new Map(snapshot.docs.map(row => [row.id, row.data()]));
 }
 
+export async function readRankingPerformance(){
+  const snapshot=await getDocsFromServer(collection(getFunctionalFirestore(),'functionalPerformance'));
+  return new Map(snapshot.docs.flatMap(row=>{
+    const value=row.data();
+    return value?.uid===row.id&&Number.isFinite(value.total)?[[row.id,value]]:[];
+  }));
+}
+
 export async function loadOwnActivityRules(activities,rules) {
   const ids=new Set();
   for(const activity of activities){

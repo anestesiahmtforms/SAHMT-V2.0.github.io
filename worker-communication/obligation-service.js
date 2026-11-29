@@ -1,7 +1,7 @@
 import {Buffer} from 'node:buffer';
 import {createHash} from 'node:crypto';
 import {BUILTIN_GROUPS,fail,id,text} from '../communication/domain.js';
-import {DEFAULT_OBLIGATION_DAYS,OBLIGATION_HOUR,effectiveObligationDueAt,registrationConvocationGroup,registrationConvocationScope,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
+import {DEFAULT_OBLIGATION_DAYS,OBLIGATION_HOUR,activityEdition,effectiveObligationDueAt,obligationScoreStatus,registrationConvocationGroup,registrationConvocationScope,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
 
 const PREVIEWS='communicationActivityPreviews',MESSAGES='communicationMessages',RECIPIENTS='communicationMessageRecipients',INDEX='communicationObligationIndex';
 const exact=(value,keys,optional=[])=>value&&typeof value==='object'&&!Array.isArray(value)&&keys.every(k=>Object.hasOwn(value,k))&&Object.keys(value).every(k=>keys.includes(k)||optional.includes(k));
@@ -86,6 +86,30 @@ export function createObligationService({store,source,history,saveActivity,resol
   });
  }
  function previewOwned(preview,actor){if(!preview||preview.sourceUid!==actor.sourceUid)throw fail('COMM_FORBIDDEN',403);}
+ async function overdueScores(uids,serverNow){
+  const subjects=new Set(uids);
+  const index=indexChecked(await store.get(INDEX,'current'));
+  const ids=[...new Set(index.entries.filter(entry=>subjects.has(entry.uid)).flatMap(entry=>entry.ids))];
+  const read=async(collection,keys)=>(await Promise.all(
+   Array.from({length:Math.ceil(keys.length/100)},(_,i)=>store.getMany(collection,keys.slice(i*100,i*100+100)))
+  )).flat();
+  const messages=(await read(MESSAGES,ids)).filter(message=>message?.hasActivity&&
+   obligationScoreStatus(message,{status:'PENDING'},serverNow)==='OVERDUE');
+  const snapshots=await read(RECIPIENTS,messages.map(message=>message.id));
+  const items=[];
+  for(const [i,message] of messages.entries()){
+   const activity=validateObligation(message.activity);
+   if(!Array.isArray(snapshots[i]?.items))throw unavailable();
+   const deadlineAt=effectiveObligationDueAt(message);
+   for(const row of snapshots[i].items){
+    if(row.status==='PENDING'&&subjects.has(row.uid)){
+     items.push({uid:row.uid,kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),
+      title:activity.title,deadlineAt,completedAt:null,status:'OVERDUE'});
+    }
+   }
+  }
+  return items;
+ }
  function evidence(row){return {completed:true,completedAt:row.completedAt,sourceCompletedAt:row.sourceCompletedAt??null,score:row.score??null};}
  async function execute(action,input={},actor){
   id(actor?.sourceUid);const serverNow=clock();
@@ -198,5 +222,5 @@ export function createObligationService({store,source,history,saveActivity,resol
   }
   throw fail('COMM_INVALID_ACTION');
  }
- return Object.freeze({execute,reserveIndex});
+ return Object.freeze({execute,reserveIndex,overdueScores});
 }

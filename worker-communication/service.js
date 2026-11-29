@@ -20,7 +20,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const p=rows[0];if(rows.length!==1||!activeProfile(p)||typeof p.uid!=='string'||p.uid!==p.id||p.email!==email||p.ffUid&&p.ffUid!==uid)throw fail('COMM_FORBIDDEN',403);
   return p;
  };
- const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_CATALOG','ACTIVITY_SCORES','REGISTRATION_SCORE_SEED','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
+ const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_CATALOG','ACTIVITY_SCORES','ACTIVITY_SCORECARD','ACTIVITY_RANKING','REGISTRATION_SCORE_SEED','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
  const quota=(code,used,limit,resetsAt)=>Object.assign(fail(code,429),{used,limit,...(resetsAt?{resetsAt}:{})});
  async function admit(a,action){
   const {day,resetsAt}=communicationUsagePeriod(now()),minute=Math.floor(now()/60000),key=digest(a.uid);
@@ -500,12 +500,37 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
  async function consumePush(input,options){if(input?.kind==='history'){if(!history)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);return history.consume(input);}if(typeof input?.dispatchId==='string'&&!input.dispatchId.startsWith('release-'))return {done:true};if(!pushQueue)throw fail('COMM_PUSH_QUEUE_UNAVAILABLE',503);if(input?.kind==='fanout')return queueFanout(input);if(input?.kind==='device')return queueDevice(input,options);throw fail('COMM_INVALID_INPUT');}
  return {consumePush,sendChecklistConference,async execute(action,input,a){
   if(!input||Array.isArray(input)||typeof input!=='object')throw fail('COMM_INVALID_INPUT');
-  const regular=new Set(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ','PENDING_ACTIVITIES','ACTIVITY_SCORES','VERIFY_ACTIVITY','REGISTRATION_INVITATION','REGISTER_DEVICE','DISABLE_DEVICE','SCHEDULE_RELEASE_NOTICE']);
+  const regular=new Set(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ','PENDING_ACTIVITIES','ACTIVITY_SCORES','ACTIVITY_SCORECARD','VERIFY_ACTIVITY','REGISTRATION_INVITATION','REGISTER_DEVICE','DISABLE_DEVICE','SCHEDULE_RELEASE_NOTICE']);
   if(!regular.has(action))admin(a);
   if(!regular.has(action)&&operationalNoticeIdentity(a)&&!['CREATE_EVENT','DIRECTORY','SAVE_MESSAGE'].includes(action))throw fail('COMM_FORBIDDEN',403);
   if(action==='SENT_MESSAGES'&&!communicationSenderRole(a.email))throw fail('COMM_FORBIDDEN',403);
   // Validate authorization before accessing directory, rate records or messages.
   const ownProfile=await profile(a.uid,a.email);a={...a,sourceUid:ownProfile.uid};await admit(a,action);
+  if(action==='ACTIVITY_SCORECARD'){
+   if(!Object.keys(input).every(key=>key==='subjectUid'))throw fail('COMM_INVALID_INPUT');
+   let subject=ownProfile;
+   if(Object.hasOwn(input,'subjectUid')){
+    admin(a);
+    subject=await store.get('users',id(input.subjectUid));
+    if(subject?.uid!==input.subjectUid)throw fail('COMM_FORBIDDEN',403);
+   }
+   if(!isEffective(subject))throw fail('COMM_FORBIDDEN',403);
+   if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
+   const [scores,overdue]=await Promise.all([store.activityScores(subject.uid),obligations.overdueScores([subject.uid],now())]);
+   return {uid:subject.uid,items:[...scores,...overdue].map(({uid:_uid,...score})=>score)};
+  }
+  if(action==='ACTIVITY_RANKING'){
+   if(Object.keys(input).length)throw fail('COMM_INVALID_INPUT');
+   if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
+   const list=store.eligibleRecipients().then(profiles=>profiles.filter(row=>row.uid===row.id&&!isSystemOwnerEmail(row.email)&&
+    ['team','resident','substitute'].includes(row.institutionalGroup)));
+   const [people,scores,overdue]=await Promise.all([
+    list,store.activityScores(),list.then(rows=>obligations.overdueScores(rows.map(row=>row.uid),now()))
+   ]);
+   const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:row.displayName||row.email,institutionalGroup:row.institutionalGroup,items:[]}]));
+   for(const {uid,...score} of [...scores,...overdue])entries.get(uid)?.items.push(score);
+   return {people:[...entries.values()]};
+  }
   if(action==='ACTIVITY_SCORES'){
    if(!Object.keys(input).every(key=>key==='cursor')||input.cursor!==undefined&&typeof input.cursor!=='string')throw fail('COMM_INVALID_INPUT');
    if(!isEffective(ownProfile))throw fail('COMM_FORBIDDEN',403);
