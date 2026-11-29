@@ -1,9 +1,23 @@
-import {collection, doc, getDocsFromServer, runTransaction, serverTimestamp} from 'firebase/firestore';
+import {collection, doc, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp} from 'firebase/firestore';
 import {getFunctionalFirestore} from './functional-firebase.js';
+import {activityRuleId} from './functional-activity-ranking.js';
 
 export async function readScoreRules() {
   const snapshot = await getDocsFromServer(collection(getFunctionalFirestore(), 'functionalScoringRules'));
   return new Map(snapshot.docs.map(row => [row.id, row.data()]));
+}
+
+export async function loadOwnActivityRules(activities,rules) {
+  const ids=new Set();
+  for(const activity of activities){
+    ids.add(activity.kind);
+    ids.add(activityRuleId(activity));
+  }
+  const db=getFunctionalFirestore();
+  await Promise.all([...ids].filter(id=>!rules.has(id)).map(async id=>{
+    const row=await getDocFromServer(doc(db,'functionalScoringRules',id));
+    rules.set(id,row.data()??null);
+  }));
 }
 
 export async function saveScoreRule(id, rule, uid, version) {

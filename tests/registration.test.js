@@ -54,7 +54,7 @@ test('professional registration can be called by administrators and verifies onl
  await service.execute('SAVE',{expectedVersion:0,truth:true,answers:professionalAnswers()},identity);
  store.seed('runtimePolicy','folders',{schemaVersion:1,revision:1,disabled:['consultas/cadastro-profissional']});
  assert.deepEqual(await service.execute('OBLIGATION_CATALOG',{},admin),{items:[]});
- assert.deepEqual(await service.execute('OBLIGATION_STATUS',activity,identity),{completed:true});
+ assert.deepEqual(await service.execute('OBLIGATION_STATUS',activity,identity),{completed:true,completedAt:42});
  await assert.rejects(service.execute('OBLIGATION_STATUS',{...activity,uid:identity.uid},admin),{code:'REGISTRATION_INVALID_INPUT'});
 });
 export async function fixture(category='EFETIVO'){const store=vaccinationMemoryStore();store.seed('users',identity.uid,{uid:identity.uid,email:identity.email,active:true,access:true});store.seed('userCategories',await institutionalAssignmentKey(identity.email),{schemaVersion:1,identityStatus:'LINKED',uid:identity.uid,email:identity.email,memberCategories:[category]});return store;}

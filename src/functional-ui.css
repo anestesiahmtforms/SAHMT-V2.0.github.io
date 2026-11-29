@@ -255,6 +255,11 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   margin-bottom: .8rem;
 }
 .functional-ranking-groups [aria-pressed="true"] { outline: 2px solid currentColor; }
+.functional-obligation-scores { margin: 1rem 0; padding: .9rem; border: 1px solid #8996a655; border-radius: .75rem; }
+.functional-obligation-scores h3 { margin: 0; }
+.functional-obligation-scores ul { display: grid; gap: .65rem; padding-inline-start: 1.1rem; }
+.functional-obligation-scores small { display: block; }
+.functional-obligation-scores :is(p, ul):empty { display: none; }
 .functional-scoring-form :is(input, select) { width: 100%; min-width: 0; }
 .functional-scoring-form fieldset[hidden] { display: none; }
 .score-sections > section { margin: 0 0 1.5rem; padding: .9rem; border: 1px solid #8996a655; border-radius: .75rem; }

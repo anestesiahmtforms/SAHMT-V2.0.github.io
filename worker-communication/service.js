@@ -7,7 +7,8 @@ import {communicationSenderRole,operationalNoticeIdentity,urgentNoticeInput,RELE
 import {COMMUNICATION_LIMITS,communicationUsagePeriod} from '../src/communication-usage.js';
 import {isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 import {createObligationService} from './obligation-service.js';
-import {OBLIGATION_HOUR,obligationDueAt,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
+import {ACTIVITY_SCORES} from './history-service.js';
+import {OBLIGATION_HOUR,activityEdition,activityEditionKey,effectiveObligationDueAt,keepActivityScore,obligationScoreStatus,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const counters=()=>({published:0,sent:0,devices:0,accepted:0,failed:0,unknown:0,categories:{}});
 const actorData=a=>({uid:a.uid,sourceUid:a.sourceUid,email:a.email});
@@ -19,7 +20,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const p=rows[0];if(rows.length!==1||!activeProfile(p)||typeof p.uid!=='string'||p.uid!==p.id||p.email!==email||p.ffUid&&p.ffUid!==uid)throw fail('COMM_FORBIDDEN',403);
   return p;
  };
- const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_CATALOG','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
+ const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_CATALOG','ACTIVITY_SCORES','REGISTRATION_SCORE_SEED','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
  const quota=(code,used,limit,resetsAt)=>Object.assign(fail(code,429),{used,limit,...(resetsAt?{resetsAt}:{})});
  async function admit(a,action){
   const {day,resetsAt}=communicationUsagePeriod(now()),minute=Math.floor(now()/60000),key=digest(a.uid);
@@ -499,12 +500,38 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
  async function consumePush(input,options){if(input?.kind==='history'){if(!history)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);return history.consume(input);}if(typeof input?.dispatchId==='string'&&!input.dispatchId.startsWith('release-'))return {done:true};if(!pushQueue)throw fail('COMM_PUSH_QUEUE_UNAVAILABLE',503);if(input?.kind==='fanout')return queueFanout(input);if(input?.kind==='device')return queueDevice(input,options);throw fail('COMM_INVALID_INPUT');}
  return {consumePush,sendChecklistConference,async execute(action,input,a){
   if(!input||Array.isArray(input)||typeof input!=='object')throw fail('COMM_INVALID_INPUT');
-  const regular=new Set(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION','REGISTER_DEVICE','DISABLE_DEVICE','SCHEDULE_RELEASE_NOTICE']);
+  const regular=new Set(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ','PENDING_ACTIVITIES','ACTIVITY_SCORES','VERIFY_ACTIVITY','REGISTRATION_INVITATION','REGISTER_DEVICE','DISABLE_DEVICE','SCHEDULE_RELEASE_NOTICE']);
   if(!regular.has(action))admin(a);
   if(!regular.has(action)&&operationalNoticeIdentity(a)&&!['CREATE_EVENT','DIRECTORY','SAVE_MESSAGE'].includes(action))throw fail('COMM_FORBIDDEN',403);
   if(action==='SENT_MESSAGES'&&!communicationSenderRole(a.email))throw fail('COMM_FORBIDDEN',403);
   // Validate authorization before accessing directory, rate records or messages.
   const ownProfile=await profile(a.uid,a.email);a={...a,sourceUid:ownProfile.uid};await admit(a,action);
+  if(action==='ACTIVITY_SCORES'){
+   if(!Object.keys(input).every(key=>key==='cursor')||input.cursor!==undefined&&typeof input.cursor!=='string')throw fail('COMM_INVALID_INPUT');
+   if(!isEffective(ownProfile))throw fail('COMM_FORBIDDEN',403);
+   const [results,pending]=await Promise.all([
+    store.page(ACTIVITY_SCORES,{filters:[['uid',a.sourceUid]],limit:20,cursor:input.cursor||''}),
+    !input.cursor&&obligations?obligations.execute('PENDING_ACTIVITIES',{},a):null
+   ]);
+   const items=new Map();
+   for(const {kind,activityId,edition,title,deadlineAt,completedAt,status} of results){
+    const activity={kind,id:activityId,...(kind==='TRAINING'?{version:edition}:{cycle:edition})};
+    keepActivityScore(items,activityEditionKey(activity),{kind,activityId,edition,title,deadlineAt,completedAt,status});
+   }
+   for(const item of pending?.items||[]){
+    const status=obligationScoreStatus({...item,status:'published'},item,pending.serverNow);
+    if(status!=='OVERDUE')continue;
+    const activity=item.activity;
+    keepActivityScore(items,activityEditionKey(activity),{kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),
+     title:activity.title,deadlineAt:item.dueAt,completedAt:null,status});
+   }
+   return {items:[...items.values()],cursor:results.length===20?results.at(-1).id:''};
+  }
+  if(action==='REGISTRATION_SCORE_SEED'){
+   if(Object.keys(input).length)throw fail('COMM_INVALID_INPUT');
+   const seed=await store.get('communicationActivityScoreSeeds','registrations-2026-11-29');
+   return {items:seed?.items||[]};
+  }
   if(['ACTIVITY_CATALOG','PREVIEW_ACTIVITY','CREATE_ACTIVITY','CANCEL_ACTIVITY','UPDATE_ACTIVITY_DEADLINE','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action)){
    if(action==='PENDING_ACTIVITIES'&&!history&&Object.keys(input).length===0)return {items:[],serverNow:now()};
    if(!history||!activitySource)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
@@ -524,6 +551,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const key=id(input.id),m=await store.get('communicationMessages',key);
    if(m&&m.status!=='archived'){
     const result=history?await history.detail({id:key}):{message:m,recipients:[],recipientsRecorded:false,syncPending:false};
+    if(m.activity)result.message={...result.message,dueAt:effectiveObligationDueAt(m)};
     const dispatch=await store.get('communicationDispatches',key);
     if(dispatch)result.message={...result.message,pushStatus:dispatch.status==='completed'?('Aceitos pelo provedor: '+(dispatch.accepted||0)+' · Falhas: '+(dispatch.failed||0)):'Processamento: '+dispatch.status};
     return result;
@@ -532,6 +560,8 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const archived=await historyDrive.readMessage({row:m?.history?.messageRow||input.historyRow});
    if(!archived||archived.id!==key)throw fail('COMM_NOT_FOUND',404);
    const recipients=archived.recipientsRecorded?await historyDrive.readRecipients({start:archived.recipientStart,count:archived.recipientCount}):[];
+   const lateRecipientUids=new Set(m?.lateRecipientUids||[]);
+   for(const recipient of recipients)if(lateRecipientUids.has(recipient.uid))recipient.late=true;
    if(archived.audienceType==='USER'&&recipients.length===1){
     const [receipt]=await personalReceipts(archived.audienceValue,[archived]);
     if(receipt?.readAt&&!recipients[0].readAt&&recipients[0].uid===archived.audienceValue)recipients[0].readAt=receipt.readAt;
@@ -573,7 +603,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const rows=await store.page('communicationMessages',{cursor:input.cursor||'',limit:PAGE_SIZE,publishedBefore:now()});
    const items=rows.flatMap(m=>{
     const sender=communicationSenderRole(m.createdBy?.email);
-    return sender?[{id:m.id,title:m.title,message:m.message,category:m.category,publishAt:m.publishAt,audienceType:m.audienceType,audienceValue:history?m.audienceValue:m.audienceType==='GROUP'?m.audienceValue:'',sender,...(history?{senderEmail:m.createdBy?.email||'',activity:m.activity||null,...(m.activity?{dueAt:obligationDueAt(m)}:{}),recipientsRecorded:Boolean(m.history&&!m.historyLegacy),historyRow:m.history?.messageRow}: {})}]:[];
+    return sender?[{id:m.id,title:m.title,message:m.message,category:m.category,publishAt:m.publishAt,audienceType:m.audienceType,audienceValue:history?m.audienceValue:m.audienceType==='GROUP'?m.audienceValue:'',sender,...(history?{senderEmail:m.createdBy?.email||'',activity:m.activity||null,...(m.activity?{dueAt:effectiveObligationDueAt(m)}:{}),recipientsRecorded:Boolean(m.history&&!m.historyLegacy),historyRow:m.history?.messageRow}: {})}]:[];
    });
    const last=rows.at(-1);
    let cursor=rows.length===PAGE_SIZE?`${last.publishAt}|${last.id}`:null;

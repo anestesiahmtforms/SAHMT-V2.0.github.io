@@ -31,3 +31,25 @@ test('ranks confirmed activities per person and edition across resends and archi
   assert.doesNotMatch(residents,/Caio|Bia/);
   assert.match(renderActivityRanking(rows,'EFETIVO'),/2 pontos/);
 });
+
+test('overdue assignments score -1 at the cutoff and late completions remain -1 across resends',async()=>{
+  const activity={id:'epidemiological',kind:'SURVEY',cycle:'2026',title:'Cadastro Epidemiológico'};
+  const deadline=Date.parse('2026-11-29T22:30:00-03:00');
+  const people=[{uid:'timely',displayName:'Ana',institutionalGroup:'team'},
+    {uid:'pending',displayName:'Bia',institutionalGroup:'team'},{uid:'late',displayName:'Caio',institutionalGroup:'team'}];
+  const request=async(action,input)=>{
+    if(action==='DIRECTORY')return {items:people};
+    if(action==='SENT_MESSAGES')return {items:['older','resend'].map(id=>({id,activity}))};
+    const serverNow=deadline+3600000;
+    return {serverNow,message:{activity,status:'published',publishAt:deadline-3600000,dueAt:deadline},recipients:[
+      {uid:'timely',status:'PENDING'},
+      {uid:'pending',status:'PENDING'},
+      {uid:'late',status:'COMPLETED',completedAt:deadline,...(input.id==='older'?{sourceCompletedAt:deadline}:{})}
+    ]};
+  };
+  const rows=await loadActivityRanking(request,()=>true,new Map(),[{uid:'timely',activity}]);
+  assert.deepEqual(rows.map(row=>[row.name,row.total]),[['Ana',1],['Bia',-1],['Caio',-1]]);
+  const output=renderActivityRanking(rows,'EFETIVO');
+  assert.match(output,/Pendente após o prazo · -1 ponto/);
+  assert.match(output,/Entregue após o prazo · -1 ponto/);
+});

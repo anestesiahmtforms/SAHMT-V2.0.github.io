@@ -36,7 +36,12 @@ export function createFirestoreStore({projectId=TRAINING_PROJECT,getAccessToken,
   if(!response.ok){const error=fail(data.error?.status==='ABORTED'?'TRAINING_STORE_ABORTED':'TRAINING_STORE_UNAVAILABLE',data.error?.status==='ABORTED'?409:503);throw error;}
   return data;
  }
- async function get(collection,id,transaction){name(collection,id);const data=await request('/'+encodeURIComponent(collection)+'/'+encodeURIComponent(id)+(transaction?'?transaction='+encodeURIComponent(transaction):''));return data?decodeFields(data.fields||{}):null;}
+ async function getWithCreateTime(collection,id,transaction){
+  name(collection,id);
+  const data=await request('/'+encodeURIComponent(collection)+'/'+encodeURIComponent(id)+(transaction?'?transaction='+encodeURIComponent(transaction):''));
+  return {record:data?decodeFields(data.fields||{}):null,createdAt:Date.parse(data?.createTime)};
+ }
+ async function get(collection,id,transaction){return (await getWithCreateTime(collection,id,transaction)).record;}
  async function getMany(collection,ids,transaction){
   if(!Array.isArray(ids)||ids.length>1000)throw fail('TRAINING_STORE_QUERY_INVALID',400);
   if(!ids.length)return [];
@@ -66,7 +71,7 @@ export function createFirestoreStore({projectId=TRAINING_PROJECT,getAccessToken,
    const id=opened.transaction,writes=[];
    const set=(collection,key,value,create=false)=>{writes.push({update:{name:name(collection,key),fields:encodeFields(value)},...(create?{currentDocument:{exists:false}}:{})});};
    try{
-    const result=await callback({get:(collection,key)=>get(collection,key,id),getMany:(collection,keys)=>getMany(collection,keys,id),
+    const result=await callback({get:(collection,key)=>get(collection,key,id),getWithCreateTime:(collection,key)=>getWithCreateTime(collection,key,id),getMany:(collection,keys)=>getMany(collection,keys,id),
       list:(collection,filters,limit)=>list(collection,filters,limit,id),
       set:(c,k,v)=>set(c,k,v),create:(c,k,v)=>set(c,k,v,true),delete:(c,k)=>writes.push({delete:name(c,k)})});
     if(writes.length){if(writes.length>450||Buffer.byteLength(JSON.stringify(writes))>9*1024*1024)throw fail('TRAINING_STORE_COMMIT_LIMIT',413);await request(':commit',{transaction:id,writes});}

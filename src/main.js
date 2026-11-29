@@ -1684,7 +1684,7 @@ async function loadModule(route) {
     }
     const isCurrent=()=>generation===evaluationModuleGeneration&&content.isConnected&&currentRoute()==='functional'&&session.status==='signed-in'
       &&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
-    const cleanup=await mountFunctionalModule(content,{uid,displayName:session.profile.displayName||session.user.displayName,faAuth:auth,administrator:access.admin===true,isCurrent,
+    const cleanup=await mountFunctionalModule(content,{uid,displayName:session.profile.displayName||session.user.displayName,faAuth:auth,administrator:access.admin===true,effectiveMember:access.group==='EQUIPE'||session.accountMode==='team',isCurrent,
       onRetry:()=>{if(isCurrent())void render();},onSessionRequired:()=>{
       if(!isCurrent())return;
       notice='Confirme sua conta na entrada do SAHMT para recuperar o acesso automático aos módulos.';

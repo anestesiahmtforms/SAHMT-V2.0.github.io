@@ -1,7 +1,7 @@
 import {Buffer} from 'node:buffer';
 import {createHash} from 'node:crypto';
 import {BUILTIN_GROUPS,fail,id,text} from '../communication/domain.js';
-import {DEFAULT_OBLIGATION_DAYS,OBLIGATION_HOUR,obligationDueAt,registrationConvocationGroup,registrationConvocationScope,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
+import {DEFAULT_OBLIGATION_DAYS,OBLIGATION_HOUR,effectiveObligationDueAt,registrationConvocationGroup,registrationConvocationScope,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
 
 const PREVIEWS='communicationActivityPreviews',MESSAGES='communicationMessages',RECIPIENTS='communicationMessageRecipients',INDEX='communicationObligationIndex';
 const exact=(value,keys,optional=[])=>value&&typeof value==='object'&&!Array.isArray(value)&&keys.every(k=>Object.hasOwn(value,k))&&Object.keys(value).every(k=>keys.includes(k)||optional.includes(k));
@@ -144,7 +144,7 @@ export function createObligationService({store,source,history,saveActivity,resol
     const row=ownRow(snapshots[n],ids[n],actor.sourceUid);
     if(row.status!=='PENDING'||message.status!=='published'||message.publishAt>serverNow)continue;
     const activity=validateObligation(message.activity);
-    items.push({id:message.id,title:message.title,message:message.message,publishAt:message.publishAt,dueAt:obligationDueAt(message),activity,status:'PENDING',
+    items.push({id:message.id,title:message.title,message:message.message,publishAt:message.publishAt,dueAt:effectiveObligationDueAt(message),...(message.activityDeadlineHistory?.length?{deadlineAdjusted:true}:{}),activity,status:'PENDING',
      ...registrationConvocationScope(message.audienceType==='GROUP'&&registrationConvocationGroup(activity,message.audienceValue))});
    }
    items.sort((a,b)=>a.publishAt-b.publishAt||a.id.localeCompare(b.id));return {items,serverNow};
@@ -177,7 +177,7 @@ export function createObligationService({store,source,history,saveActivity,resol
    if(!result.completed)return {id:messageId,completed:false,...(result.unavailable===true?{unavailable:true,reason:typeof result.reason==='string'&&/^[A-Z0-9_]{1,90}$/.test(result.reason)?result.reason:'SOURCE_UNAVAILABLE'}:{}),serverNow:clock()};
    const confirmedAt=clock();
    if(activity.kind==='TRAINING'&&(!Number.isSafeInteger(result.completedAt)||result.completedAt<=0||result.completedAt>confirmedAt||!Number.isFinite(result.score)||result.score<activity.minimumScore||result.score>activity.maxScore))throw fail('COMM_SOURCE_UNAVAILABLE',503);
-   const sourceCompletedAt=activity.kind==='TRAINING'?result.completedAt:null;
+   const sourceCompletedAt=Number.isSafeInteger(result.completedAt)&&result.completedAt>0&&result.completedAt<=confirmedAt?result.completedAt:null;
    await history.markCompletion({id:messageId},actor.sourceUid,{completedAt:sourceCompletedAt??confirmedAt,score:activity.kind==='TRAINING'?result.score:null,sourceCompletedAt,confirmedAt});
    const saved=ownRow(await store.get(RECIPIENTS,messageId),messageId,actor.sourceUid);
    if(saved.status!=='COMPLETED')return {id:messageId,completed:false,unavailable:true,reason:'ACTIVITY_CANCELLED',serverNow:clock()};

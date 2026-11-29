@@ -27,7 +27,10 @@ service cloud.firestore {
           d.points is int && d.points >= 0 && d.points <= 1000 &&
           d.version is int && d.updatedBy == request.auth.uid && d.updatedAt == request.time;
       }
-      allow read: if scoreAdmin();
+      allow list: if scoreAdmin();
+      allow get: if scoreAdmin() || (signedGoogle() &&
+        ruleId.matches('^(TRAINING|SURVEY)(-[A-Za-z0-9_.%:@+~-]{1,600})?$') &&
+        get(/databases/$(database)/documents/functionalProfiles/$(request.auth.uid)).data.uid == request.auth.uid);
       allow create: if scoreAdmin() && validRule() && request.resource.data.version == 1;
       allow update: if scoreAdmin() && validRule() && request.resource.data.version == resource.data.version + 1 &&
         request.resource.data.module == resource.data.module && request.resource.data.activity == resource.data.activity;

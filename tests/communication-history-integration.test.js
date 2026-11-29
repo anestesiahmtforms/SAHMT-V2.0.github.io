@@ -38,6 +38,12 @@ test('activity preview, publication, own pending and confirmed completion use re
  assert.equal((await f.call('VERIFY_ACTIVITY',{id:'activity-one'},person)).completed,true);
  assert.equal((await f.call('PENDING_ACTIVITIES',{},person)).items.length,0);
  const detail=await f.call('SENT_DETAIL',{id:'activity-one'});assert.equal(detail.recipients[0].sourceCompletedAt,null);assert.equal(detail.recipients[0].completedAt,time);
+ const ownScores=await f.call('ACTIVITY_SCORES',{},person);
+ assert.deepEqual(ownScores.items,[{kind:'SURVEY',activityId:'climate',edition:'2026',title:'Clima',deadlineAt:next.dueAt,completedAt:time,status:'COMPLETED'}]);
+ await assert.rejects(f.call('ACTIVITY_SCORES',{uid:'two'},person),{code:'COMM_INVALID_INPUT'});
+ await assert.rejects(f.call('REGISTRATION_SCORE_SEED',{},person),{code:'COMM_FORBIDDEN'});
+ f.store.data.get('users/one').institutionalGroup='resident';
+ await assert.rejects(f.call('ACTIVITY_SCORES',{},person),{code:'COMM_FORBIDDEN'});
 });
 test('mandatory activity remains active until completion/cancellation rather than ordinary notice expiry',()=>{
  assert.equal(isCurrentMessage({status:'published',publishAt:time,expiresAt:time+100,hasActivity:true,activity:{kind:'SURVEY'}},time+366*86400000),true);

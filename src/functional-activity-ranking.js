@@ -1,5 +1,6 @@
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
+import {activityEdition,activityEditionKey,keepActivityScore,OBLIGATION_LATE_POINTS,obligationScoreStatus} from '../communication/obligations.js';
 
 export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTITUTO:'Substitutos'};
 
@@ -7,7 +8,10 @@ export function activityRuleId(activity) {
   return activity.kind + '-' + encodeURIComponent(activity.id);
 }
 
-export async function loadActivityRanking(send, current, rules = new Map()) {
+export const activityScorePoints=(activity,status,rules)=>
+  status==='LATE'||status==='OVERDUE'?OBLIGATION_LATE_POINTS:rules.get(activityRuleId(activity))?.points??rules.get(activity.kind)?.points??1;
+
+export async function loadActivityRanking(send, current, rules = new Map(), registrationSeed = []) {
   async function request(action, input) {
     while (current()) {
       try {
@@ -27,6 +31,14 @@ export async function loadActivityRanking(send, current, rules = new Map()) {
     if (!group || !Object.hasOwn(rankingGroups, group.id)) continue;
     people.set(person.uid, {name: person.displayName || person.email, group: group.id, total: 0, activities: new Map()});
   }
+  function add(uid,activity,status){
+    const person=people.get(uid);
+    if(!person||!status)return;
+    const edition=activityEdition(activity);
+    keepActivityScore(person.activities,activityEditionKey(activity),{status,points:activityScorePoints(activity,status,rules),title:activity.title,
+      edition:activity.kind==='TRAINING'?'Versão '+edition:edition});
+  }
+  for(const entry of registrationSeed)add(entry.uid,entry.activity,'COMPLETED');
   const messages = new Set(), cursors = new Set();
   let cursor = '';
   do {
@@ -41,14 +53,8 @@ export async function loadActivityRanking(send, current, rules = new Map()) {
       const detail = await request('SENT_DETAIL', {id: item.id, ...(item.historyRow ? {historyRow: item.historyRow} : {})});
       const activity = detail.message.activity;
       if (!activity) continue;
-      const edition = activity.kind === 'TRAINING' ? activity.version : activity.cycle;
-      const key = JSON.stringify([activity.kind, activity.id, edition]);
       for (const receipt of detail.recipients) {
-        const person = people.get(receipt.uid);
-        if (person && receipt.status === 'COMPLETED' && receipt.completedAt > 0) {
-          const points = rules.get(activityRuleId(activity))?.points ?? rules.get(activity.kind)?.points ?? 1;
-          person.activities.set(key, {points, title: activity.title, edition: activity.kind === 'TRAINING' ? 'Versão ' + edition : edition});
-        }
+        add(receipt.uid,activity,obligationScoreStatus(detail.message,receipt,detail.serverNow));
       }
     }
     cursor = page.cursor;
@@ -67,7 +73,9 @@ export function renderActivityRanking(rows, group) {
     const points = person.total;
     if (previous !== points) rank = index + 1;
     previous = points;
-    const items = [...person.activities.values()].map(a => '<li>' + esc(a.title) + ' · ' + esc(String(a.edition)) + ' · ' + a.points + (a.points === 1 ? ' ponto' : ' pontos') + '</li>').join('');
+    const items = [...person.activities.values()].map(a => '<li>' + esc(a.title) + ' · ' + esc(String(a.edition)) +
+      (a.status === 'LATE' ? ' · Entregue após o prazo' : a.status === 'OVERDUE' ? ' · Pendente após o prazo' : '') +
+      ' · ' + a.points + (Math.abs(a.points) === 1 ? ' ponto' : ' pontos') + '</li>').join('');
     return '<details><summary><strong>' + rank + 'º · ' + esc(person.name) + '</strong> · ' + points + (points === 1 ? ' ponto' : ' pontos') + '</summary>' + (items ? '<ul>' + items + '</ul>' : '<p>Nenhuma atividade pontuada.</p>') + '</details>';
   }).join('');
 }

@@ -27,10 +27,10 @@ async function registrationAvailable(store) {
 
 async function ownRegistrationComplete(store,{uid,email}) {
  const record=await store.get('professionalRegistrations',uid+'_'+REGISTRATION_CYCLE);
- if(!record)return false;
+ if(!record)return null;
  if(record.uid!==uid||record.email!==email.toLowerCase()||record.cycle!==REGISTRATION_CYCLE||
     !Number.isSafeInteger(record.version)||record.version<1||record.truth!==true)fail('REGISTRATION_UNAVAILABLE',503);
- return true;
+ return {completed:true,...(Number.isSafeInteger(record.createdAt)&&record.createdAt>0?{completedAt:record.createdAt}:{})};
 }
 
 export const professionalObligationActions=new Set(['OBLIGATION_CATALOG','OBLIGATION_ELIGIBILITY','OBLIGATION_STATUS']);
@@ -48,7 +48,8 @@ async function registrationObligation(store,action,input,identity) {
   const profile=await registrationActor(tx,identity,{admin:catalog||eligibility});
   if(catalog)return {items:await registrationAvailable(tx)?[registrationActivity]:[]};
   if(!eligibility){
-   if(await ownRegistrationComplete(tx,identity))return {completed:true};
+   const completion=await ownRegistrationComplete(tx,identity);
+   if(completion)return completion;
    const assignment=await tx.get('userCategories',await institutionalAssignmentKey(identity.email));
    if(!canSaveRegistration(profile,assignedInstitutionalGroup(assignment,identity),identity.email,convokedGroup))
     return {completed:false,unavailable:true,reason:'REGISTRATION_FORBIDDEN'};

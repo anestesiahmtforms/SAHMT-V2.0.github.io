@@ -70,9 +70,12 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
         if(!eligibility){
           // This ledger contains no response IDs or answers; old accepted participation
           // remains valid after cycle closure and subsequent folder deactivation.
-          const p=await tx.get('surveyParticipation',`${identity.uid}_${input.survey}_${CYCLE}`);
+          const key=`${identity.uid}_${input.survey}_${CYCLE}`;
+          const {record:p,createdAt}=tx.getWithCreateTime
+            ?await tx.getWithCreateTime('surveyParticipation',key)
+            :{record:await tx.get('surveyParticipation',key)};
           if(!participationValid(p,identity.uid,input.survey))fail('SURVEY_PARTICIPATION_INVALID',503);
-          if(p)return {completed:true};
+          if(p)return {completed:true,...(Number.isSafeInteger(createdAt)&&createdAt>0?{completedAt:createdAt}:{})};
           if(access.affiliation!=='team'&&access.affiliation!==convokedGroup)return {completed:false,unavailable:true,reason:'SURVEY_FORBIDDEN'};
           const reason=await availability(tx,input.survey);
           return reason?{completed:false,unavailable:true,reason}:{completed:false};

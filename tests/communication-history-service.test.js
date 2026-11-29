@@ -45,3 +45,24 @@ test('an administrator can shorten and extend an active deadline and Drive recor
   {previousDueAt:shortened,dueAt:extended,actorEmail:actor.email}
  ]);
 });
+test('delivery time fixes the score at the cutoff, through deadline changes, repeats and archive compaction',async()=>{
+ const f=fixture(),h=f.create(),deadline=Date.parse('2026-11-29T22:30:00-03:00'),actor={uid:'admin',sourceUid:'admin',email:'admin@example.test'};
+ const activity={kind:'SURVEY',id:'epidemiological',cycle:'2026',title:'Cadastro Epidemiológico'};
+ Object.assign(f.message,{hasActivity:true,activity,publishAt:deadline-3600000,dueAt:deadline});
+ f.setClock(deadline+60000);
+ await seed(f,h);
+ await h.updateDeadline('event-1',actor,deadline,deadline+3600000);
+ await h.markCompletion({id:'event-1'},'one',{completedAt:deadline-1,sourceCompletedAt:deadline-1});
+ await h.markCompletion({id:'event-1'},'two',{completedAt:deadline,sourceCompletedAt:deadline});
+ await h.markCompletion({id:'event-1'},'two',{completedAt:deadline,sourceCompletedAt:deadline});
+ const timely=await f.store.get(api.ACTIVITY_SCORES,api.activityScoreId('one',activity));
+ const late=await f.store.get(api.ACTIVITY_SCORES,api.activityScoreId('two',activity));
+ assert.equal(timely.status,'COMPLETED');
+ assert.equal(late.status,'LATE');
+ assert.equal(late.deadlineAt,deadline);
+ assert.equal((await h.detail({id:'event-1'})).recipients.filter(r=>r.late===true).length,1);
+ await h.consume({messageId:'event-1'});
+ f.setClock(deadline+8*86400000);
+ assert.equal(await h.compact('event-1'),true);
+ assert.deepEqual((await f.store.get('communicationMessages','event-1')).lateRecipientUids,['two']);
+});

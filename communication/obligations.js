@@ -2,6 +2,9 @@ import {fail} from './domain.js';
 export const OBLIGATION_HOUR=3_600_000;
 export const OBLIGATION_DAY=24*OBLIGATION_HOUR;
 export const DEFAULT_OBLIGATION_DAYS=5;
+export const OBLIGATION_LATE_POINTS=-1;
+export const OBLIGATION_SCORING_START_AT=Date.parse('2026-11-29T00:00:00-03:00');
+const registrationLockAt=Date.parse('2026-11-27T00:00:00-03:00');
 export const SURVEY_ACTIVITIES=Object.freeze({professional:'Cadastro Profissional - SAHMT',epidemiological:'Cadastro Epidemiológico SAHMT',climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse e Fadiga'});
 export function registrationConvocationGroup(activity,audience){
  if(activity?.kind!=='SURVEY'||activity.cycle!=='2026'||!['professional','epidemiological'].includes(activity.id))return null;
@@ -16,6 +19,42 @@ export function validObligationHours(hours,startsAt){
  return Number.isSafeInteger(hours)&&hours>0&&Number.isFinite(new Date(startsAt+hours*OBLIGATION_HOUR).getTime());
 }
 export const obligationDueAt=({publishAt,dueAt})=>Number.isSafeInteger(dueAt)&&dueAt>publishAt&&Number.isFinite(new Date(dueAt).getTime())?dueAt:publishAt+DEFAULT_OBLIGATION_DAYS*OBLIGATION_DAY;
+export function legacyRegistrationDeadline(item){
+ if(item.deadlineAdjusted||item.activityDeadlineHistory?.length)return null;
+ const activity=item.activity;
+ return activity?.kind==='SURVEY'&&activity.id==='professional'&&activity.cycle==='2026'&&
+  item.publishAt<registrationLockAt&&!registrationConvocationAffiliation(item)&&
+  !registrationConvocationGroup(activity,item.audienceValue)?registrationLockAt:null;
+}
+export function effectiveObligationDueAt(item,completedAt){
+ if(completedAt!==undefined&&item.activityDeadlineHistory?.length){
+  const revision=item.activityDeadlineHistory.findLast(entry=>entry.from<=completedAt);
+  return (revision||item.activityDeadlineHistory[0]).dueAt;
+ }
+ return legacyRegistrationDeadline(item)??obligationDueAt(item);
+}
+export const activityEdition=activity=>activity.version??activity.cycle;
+export const activityEditionKey=activity=>JSON.stringify([activity.kind,activity.id,activityEdition(activity)]);
+export function obligationScoreStatus(message,recipient,serverNow){
+ if(recipient.status==='COMPLETED'&&recipient.completedAt>0){
+  if(recipient.late===true)return 'LATE';
+  const time=recipient.sourceCompletedAt;
+  if(Number.isSafeInteger(time)&&time>0){
+   const dueAt=effectiveObligationDueAt(message,time);
+   if(dueAt>=OBLIGATION_SCORING_START_AT&&time>=dueAt)return 'LATE';
+  }
+  return 'COMPLETED';
+ }
+ if(recipient.status==='PENDING'&&message.status==='published'&&message.publishAt<=serverNow){
+  const dueAt=effectiveObligationDueAt(message);
+  if(dueAt>=OBLIGATION_SCORING_START_AT&&serverNow>=dueAt)return 'OVERDUE';
+ }
+ return null;
+}
+const scorePriority=Object.freeze({OVERDUE:1,COMPLETED:2,LATE:3});
+export function keepActivityScore(items,key,value){
+ if(!items.has(key)||scorePriority[value.status]>scorePriority[items.get(key).status])items.set(key,value);
+}
 export function obligationStage(publishedAt,serverNow,dueAt){
  if(![publishedAt,serverNow].every(v=>Number.isSafeInteger(v)&&v>=0))throw fail('COMM_INVALID_ACTIVITY');
  const deadline=obligationDueAt({publishAt:publishedAt,dueAt});

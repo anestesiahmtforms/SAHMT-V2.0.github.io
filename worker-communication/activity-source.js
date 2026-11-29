@@ -94,7 +94,7 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
    const value=checked(activity),result=await call(sourceFor(value),'OBLIGATION_STATUS',{...inputFor(value),...registrationConvocationScope(registrationConvocationAffiliation(scope))});
    if(typeof result.completed!=='boolean')throw failure('COMM_SOURCE_UNAVAILABLE');
    if(result.completed){
-    if(value.kind==='SURVEY')return {completed:true};
+    if(value.kind==='SURVEY')return {completed:true,...(Number.isSafeInteger(result.completedAt)&&result.completedAt>0?{completedAt:result.completedAt}:{})};
     if(!Number.isSafeInteger(result.completedAt)||result.completedAt<=0||!Number.isFinite(result.score)||result.score<value.minimumScore||result.score>value.maxScore)throw failure('COMM_SOURCE_UNAVAILABLE');
     return {completed:true,completedAt:result.completedAt,score:result.score};
    }
