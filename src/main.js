@@ -785,7 +785,7 @@ function moduleCards() {
 }
 
 function hasOccurrencePermission() {
-  return canUseGovernanceHub(session) && (can('admin') || featureEnabledForRoute('occurrences', appFeatures));
+  return canUseGovernanceHub(session);
 }
 
 function managementUtilityCards() {
