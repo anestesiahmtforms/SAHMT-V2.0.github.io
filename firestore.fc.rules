@@ -32,8 +32,8 @@ service cloud.firestore {
     function profile() { return get(profilePath(request.auth.uid)).data; }
     function activeUser() { return hasProfile() && profile().uid == request.auth.uid && profile().active == true && profile().access == true; }
     function profileCan(permission) { return activeUser() && profile().permissions is map && profile().permissions.keys().hasAny([permission]) && profile().permissions[permission] == true; }
-    function canCatalog() { return profileCan('occurrencesCatalogRead') || canWrite(); }
-    function canWrite() { return profileCan('occurrencesWrite'); }
+    function canCatalog() { return canWrite(); }
+    function canWrite() { return activeUser(); }
     function canAudit() { return profileCan('occurrencesAuditRead'); }
     function reportPath(id) { return /databases/$(database)/documents/occurrenceReports/$(id); }
     function auditPath(id) { return /databases/$(database)/documents/occurrenceAudit/$(id); }
