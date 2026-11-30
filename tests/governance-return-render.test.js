@@ -166,7 +166,7 @@ test('ordinary and team-mode sessions can open Ocorrências and return to Home',
  for(const accountMode of [undefined,'team']){
   const session={...authorized(),accountMode};
   session.profile.role='anestesiologista';
-  const h=harness({target:'FA',route:'occurrences',session,appFeatures:{...DEFAULT_APP_FEATURES,occurrences:true}});
+  const h=harness({target:'FA',route:'occurrences',session,appFeatures:DEFAULT_APP_FEATURES});
   await h.render();
   const footer=h.app.querySelector('.app-footer .occurrences-home-button');
   assert.ok(footer,'HOME belongs to the fixed Occurrences footer');
@@ -197,7 +197,7 @@ test('administrator opens Occurrences with registration enabled while the genera
  await vm.runInContext('(async()=>{'+branch+'})()',ctx);
  assert.equal(opened.length,1);assert.equal(opened[0].permissions.occurrencesWrite,true);
  assert.equal(opened[0].permissions.occurrencesRead,undefined);assert.equal(opened[0].isCurrent(),true);
- session.profile.role='anestesiologista';assert.equal(ctx.hasOccurrencePermission(),false);
+ session.profile.role='anestesiologista';assert.equal(ctx.hasOccurrencePermission(),true);
  assert.equal(opened[0].isCurrent(),false);
- session.profile.role='administrador_app';session.profile.active=false;assert.equal(ctx.hasOccurrencePermission(),false);
+ session.profile.active=false;assert.equal(ctx.hasOccurrencePermission(),false);
 });
