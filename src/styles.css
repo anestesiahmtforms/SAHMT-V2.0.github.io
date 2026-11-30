@@ -2057,7 +2057,7 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 .app-shell--home .sigla-token--dc .sigla-token__release-time{font-size:clamp(.36rem,1.35vw,.46rem)}
 .first-login-cohort-controls{display:flex;flex:1 1 100%;flex-wrap:wrap;align-items:end;gap:8px;padding:8px;border-radius:10px;background:#f4f8fa}.first-login-cohort-controls label{display:grid;gap:4px;color:#526578;font-size:.7rem;font-weight:800}.first-login-cohort-controls select{min-height:38px;padding:6px 9px;border:1px solid #b9ccd5;border-radius:8px;background:white;color:var(--ink)}.first-login-cohort-controls small{flex-basis:100%;color:#526578;font-size:.68rem}.first-login-cohort-controls button{min-height:38px}
 /* Ocorrências: banner central com navegação no rodapé. */
-.app-shell--occurrences,.occurrence-dialog.occurrence-followup{
+.app-shell--occurrences,.occurrence-dialog:is(.occurrence-followup,.occurrence-category-dialog,.occurrence-registration-form){
   --occurrences-gap:clamp(7px,1.4dvh,12px);
   --occurrences-banner-height:min(90dvh,42rem,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px));
   position:fixed;
@@ -2079,9 +2079,9 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:var(--occurrences-gap);
   height:fit-content;max-height:var(--occurrences-banner-height);
 }
-.occurrence-dialog.occurrence-followup{max-width:none;height:fit-content;max-height:var(--occurrences-banner-height)}
-.occurrence-dialog.occurrence-followup[open]{display:flex;flex-direction:column}
-.occurrence-followup>.occurrence-dialog__form{flex:0 1 auto;height:auto;gap:var(--occurrences-gap)}
+.occurrence-dialog:is(.occurrence-followup,.occurrence-category-dialog,.occurrence-registration-form){max-width:none;height:fit-content;max-height:var(--occurrences-banner-height)}
+.occurrence-dialog:is(.occurrence-followup,.occurrence-category-dialog,.occurrence-registration-form)[open]{display:flex;flex-direction:column}
+:is(.occurrence-followup,.occurrence-category-dialog,.occurrence-registration-form)>.occurrence-dialog__form{flex:0 1 auto;height:auto;gap:var(--occurrences-gap)}
 .occurrence-followup .occurrence-dialog__header{
   display:grid;place-items:center;min-height:46px;padding:8px 12px;border:2px solid #fff;border-radius:12px;
   box-shadow:0 3px 0 #081f346b,inset 0 1px 0 #ffffff80;
@@ -2096,7 +2096,7 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 .app-shell--occurrences .identity-card__user-row{grid-column:2;grid-row:1;justify-content:flex-end;gap:6px;min-height:0;width:100%}
 .app-shell--occurrences .identity-card__user{max-width:calc(100% - 36px);font-size:clamp(.62rem,2.3vw,.78rem);line-height:1.15;overflow-wrap:anywhere}
 .app-shell--occurrences .identity-card>.occurrences-title{grid-column:1/-1;grid-row:2}
-.app-shell--occurrences .occurrences-title{position:static;width:100%;max-width:none;height:auto;min-height:clamp(46px,8dvh,62px);display:grid;place-items:center;margin:0;padding:5px 8px;border:2px solid #fff;border-radius:12px;background:linear-gradient(145deg,#2777ad,#0d3257);box-shadow:0 3px 0 #081f346b,inset 0 1px 0 #ffffff80;color:#fff;font-size:clamp(.7rem,3.65vw,1.45rem);line-height:1.15;font-weight:950;letter-spacing:.035em;text-align:center;white-space:nowrap}
+.app-shell--occurrences .occurrences-title{position:static;width:100%;max-width:none;height:auto;min-height:clamp(46px,8dvh,62px);display:grid;place-items:center;margin:0;padding:5px 8px;border:2px solid #fff;border-radius:12px;background:linear-gradient(145deg,#2777ad,#0d3257);box-shadow:0 3px 0 #081f346b,inset 0 1px 0 #ffffff80;color:#fff;font-size:clamp(.7rem,3.65vw,1.45rem);line-height:1.15;font-weight:950;letter-spacing:.035em;text-align:center;text-wrap:balance}
 .app-shell--occurrences>.main-content{display:block;width:100%!important;min-height:0;margin:0;padding:0;overflow:auto;overscroll-behavior:contain}
 .app-shell--occurrences>.main-content>.notice{margin:0 0 6px}
 .app-shell--occurrences .module-view--occurrences{display:block;width:100%;min-width:0;min-height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;overflow:visible}
@@ -2145,7 +2145,11 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 .occurrence-groups{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(44px,auto)}
 .occurrence-groups>.occurrence-group{padding:7px 10px}
 .occurrence-analysis-menu{background:#dcecf6;border-color:#9ebfd3}
-.app-shell--occurrences .occurrence-analysis-title{min-height:32px;padding:4px 6px}
+.occurrence-menu>[hidden]{display:none}
+.occurrence-menu-choices{display:grid;gap:var(--occurrences-gap,8px);min-width:0}
+.occurrence-menu .occurrence-menu-choice{min-height:52px}
+.occurrence-menu .occurrence-menu-choice--registration{background:linear-gradient(145deg,#fff7d9,#f5d47c);border-color:#e3c174;color:#573c16}
+.occurrence-menu .occurrence-menu-choice--analysis{background:linear-gradient(145deg,#edfaff,#b8daf4);border-color:#9bbfe0;color:#153d67}
 .occurrence-group,.occurrence-form-launch{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;min-height:44px;padding:clamp(10px,2vw,18px);border:2px solid #fff;border-radius:18px;background:linear-gradient(155deg,#fff 0%,#edf6fb 42%,#c7e0ed 100%);color:#143254;text-align:left;box-shadow:0 4px 0 #7898a8,0 8px 15px #14325424,inset 0 2px 1px #fff;font-weight:850;font-size:clamp(.85rem,2.8vw,1.05rem);line-height:1.25;overflow-wrap:anywhere}
 .occurrence-groups>.occurrence-group,.occurrence-category-dialog [data-occurrence-form]{background:var(--occurrence-registration-blue,#d7edf9);border-color:#a8cbdf}
 .occurrence-followup [data-occurrence-group]:not([data-analysis-state]){background:linear-gradient(155deg,#fff,#e8eff4)}
@@ -2237,7 +2241,7 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
   .occurrence-groups .occurrence-icon{display:none}
 }
 @media(max-height:500px){
-  .app-shell--occurrences,.occurrence-dialog.occurrence-followup{
+  .app-shell--occurrences,.occurrence-dialog:is(.occurrence-followup,.occurrence-category-dialog,.occurrence-registration-form){
     --occurrences-gap:6px;
     --occurrences-banner-height:min(96dvh,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px));
     padding:7px;
@@ -2246,15 +2250,12 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
   .app-shell--occurrences .identity-card{grid-template-columns:40px minmax(0,1fr);grid-template-rows:28px auto;gap:3px}
   .app-shell--occurrences .identity-card .brand img{width:20px;height:20px}
   .app-shell--occurrences .occurrences-title{min-height:36px;padding:3px 6px}
-  .app-shell--occurrences .occurrence-analysis-title{min-height:30px}
   .occurrence-followup-list>.occurrence-group{font-size:.75rem;padding:6px 7px}
   .occurrence-followup-list .occurrence-icon{flex-basis:24px;width:24px;height:24px;padding:3px}
 }
 @media(max-height:500px) and (min-width:520px) and (orientation:landscape){
-  .occurrence-menu:has(.occurrence-analysis-menu){grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
   .occurrence-menu-block{padding:5px}
   .occurrence-groups>.occurrence-group{gap:5px;font-size:.7rem;line-height:1.12}
-  .app-shell--occurrences .occurrence-analysis-title{min-height:27px;font-size:.7rem;padding:2px 4px}
   .occurrence-analysis-menu .occurrence-followup-launch{font-size:.72rem;padding:5px}
 }
 @media(max-height:500px) and (orientation:landscape){
