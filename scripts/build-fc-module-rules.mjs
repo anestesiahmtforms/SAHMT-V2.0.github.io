@@ -25,8 +25,8 @@ const replacements=[
     function activeUser() { return hasProfile() && profile().uid == request.auth.uid && profile().active == true && profile().access == true; }
     function profileCan(permission) { return activeUser() && profile().permissions is map && profile().permissions.keys().hasAny([permission]) && profile().permissions[permission] == true; }
     function signedFromFc() { return activeUser(); }
-    function canCatalog() { return profileCan('occurrencesCatalogRead') || canWrite(); }
-    function canWrite() { return profileCan('occurrencesWrite'); }
+    function canCatalog() { return canWrite(); }
+    function canWrite() { return activeUser(); }
     function canRead() { return profileCan('occurrencesRead'); }
     function canAudit() { return profileCan('occurrencesAuditRead'); }`],
   ["data.keys().hasOnly(['schemaVersion','id','source','sourceId','uid','formId','points','status','createdAt']) &&",

@@ -64,31 +64,29 @@ test('an anonymous occurrence is recorded without creating a score claim',async(
  await assertSucceeds(save(false));
  assert.equal((await assertSucceeds(getDoc(doc(db,'occurrenceScoreClaims',id)))).exists(),false);
 });
-test('FC denies occurrence reads and writes without the matching local permission',async()=>{
- const db=google('unauthorized-synthetic');await assertFails(getDoc(doc(db,'occurrenceCatalogs/current')));
+test('FC allows approved users to read the catalog while reports stay private and payloads must be valid',async()=>{
+ const db=google('unauthorized-synthetic');await assertSucceeds(getDoc(doc(db,'occurrenceCatalogs/current')));
  await assertFails(getDocs(query(collection(db,'occurrenceReports'),limit(50))));
  await assertFails(setDoc(doc(db,'occurrenceReports',id),{id}));
 });
 
-test('administrator with registration permission opens the current catalog and saves the actual F10 payload',async()=>{
- const adminUid='administrator-synthetic',database=google(adminUid);
- await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'users',adminUid),{
-  uid:adminUid,active:true,access:true,role:'administrador_app',permissions:{occurrencesWrite:true}
- }));
+test('ordinary approved user without individual permissions opens the catalog and saves the actual F10 payload',async()=>{
+ const reporterUid='unauthorized-synthetic',database=google(reporterUid);
  const repository=createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},
-  auth:{currentUser:{uid:adminUid}},notifyScore:async()=>{},firestore:{
+  auth:{currentUser:{uid:reporterUid}},notifyScore:async()=>{},firestore:{
    doc:(_,name,key,...path)=>doc(database,name,key,...path),getDocFromServer,
    runTransaction:(_,callback)=>runTransaction(database,callback)
   }});
- const loaded=await repository.loadCatalog({uid:adminUid});
+ const loaded=await repository.loadCatalog({uid:reporterUid});
  assert.equal(loaded.schemaVersion,1);
- const result=await repository.save({uid:adminUid,recordId:id,formId:'F10',displayName:'Administrador sintético',
+ const result=await repository.save({uid:reporterUid,recordId:id,formId:'F10',displayName:'Usuário sintético',
   values:{sourceSector:loaded.catalogs.SETORES_55[0],destinationSector:loaded.catalogs.SETORES_55[1],
    patientOrAttendance:'012345',immediateAction:'Ação sintética',eventClassification,...patientValues,...actionValues}});
  assert.equal(result.status,'saved');
  assert.equal(result.protocol,'GRA 001');
- const report=(await getDoc(doc(database,'occurrenceReports',id))).data();
- assert.equal(report.formId,'F10');assert.equal(report.authorLabel,'Administrador sintético');
+ await assertFails(getDoc(doc(database,'occurrenceReports',id)));
+ const report=(await getDoc(doc(google(fixtureAdmin),'occurrenceReports',id))).data();
+ assert.equal(report.formId,'F10');assert.equal(report.authorLabel,'Usuário sintético');
  assert.deepEqual(report.details,{...patientValues,eventClassification,actionFollowup:{...actionValues,analysisParticipants}});
  const claim=(await getDoc(doc(database,'occurrenceScoreClaims',id))).data();
  assert.equal(claim.originProjectId,'indicadores---sahmt');
@@ -523,13 +521,17 @@ test('GRA passa por publicação da pré-análise, rascunho privado, liberação
  await assertFails(updateDoc(result(delegateDb),{text:'   ',updatedAt:serverTimestamp()}));
 });
 
-test('catalog access follows registration authorization and rejects blocked or read-only profiles',async()=>{
+test('catalog access includes approved users and respects inactive, unapproved and paused access',async()=>{
  await env.withSecurityRulesDisabled(async c=>{
   await setDoc(doc(c.firestore(),'users','writer-without-catalog'),{uid:'writer-without-catalog',active:true,access:true,permissions:{occurrencesWrite:true}});
   await setDoc(doc(c.firestore(),'users','blocked-writer'),{uid:'blocked-writer',active:false,access:true,permissions:{occurrencesWrite:true}});
+  await setDoc(doc(c.firestore(),'users','pending-writer'),{uid:'pending-writer',active:true,access:false});
  });
  await assertSucceeds(getDoc(doc(google('writer-without-catalog'),'occurrenceCatalogs/current')));
- for(const actor of ['reader-synthetic','unauthorized-synthetic','blocked-writer']){
+ for(const actor of ['reader-synthetic','unauthorized-synthetic']){
+  await assertSucceeds(getDoc(doc(google(actor),'occurrenceCatalogs/current')));
+ }
+ for(const actor of ['missing-profile','blocked-writer','pending-writer']){
   await assertFails(getDoc(doc(google(actor),'occurrenceCatalogs/current')));
  }
  await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'runtimePolicy','folders'),{
