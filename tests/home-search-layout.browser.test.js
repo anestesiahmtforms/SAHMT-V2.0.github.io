@@ -8,14 +8,14 @@ const safari=process.env.SAHMT_BROWSER_ENGINE==='webkit',engine=safari?webkit:ch
 test('Home shows Ocorrências directly below Etiquetas and fits all five cards without search',async()=>{
  const preview=await createYearEndStartupPreview({homeModulesEnabled:true});let browser;
  try{
-  browser=await engine.launch({headless:true,...(process.env.CI||safari?{}:{channel:'msedge'})});
+  browser=await engine.launch({headless:true,...(safari?{}:process.env.SAHMT_CHROMIUM?{executablePath:process.env.SAHMT_CHROMIUM}:process.env.CI?{}:{channel:'msedge'})});
   const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
   for(const account of ['team','mode-owner']){
    await page.setViewportSize({width:390,height:844});
    await page.goto(preview.url+'?account='+account);
    await page.locator('.app-shell--home [data-route="schedule"]').waitFor();
    await page.locator('.startup-logo').waitFor({state:'detached'});
-   const occurrence=page.getByRole('button',{name:/REGISTROS DE OCORRÊNCIAS/});
+   const occurrence=page.getByRole('button',{name:/REGISTROS E ANÁLISES DE OCORRÊNCIAS/});
    await occurrence.waitFor();assert.equal(await occurrence.isEnabled(),true);
    assert.equal(await page.getByRole('button',{name:/BUSCAR NO ECOSISTEMA/}).count(),0);
    assert.deepEqual(await page.locator('.module-grid .module-card').evaluateAll(cards=>cards.map(card=>card.dataset.route)),
@@ -41,7 +41,8 @@ test('Home shows Ocorrências directly below Etiquetas and fits all five cards w
      assert.ok(card.rect.height>=44&&card.rect.top>=-1&&card.rect.bottom<=viewport.height+1,hint);
      assert.ok(card.rect.left>=-1&&card.rect.right<=viewport.width+1,hint);
      assert.ok(card.overflowX<=1&&card.overflowY<=1,hint);
-     assert.ok(card.title.height<=card.titleLineHeight+1&&card.titleOverflow<=1&&card.subtitleOverflow<=1,hint);
+     const titleLines=card.label==='REGISTROS E ANÁLISES DE OCORRÊNCIAS'?2:1;
+     assert.ok(card.title.height<=titleLines*card.titleLineHeight+1&&card.titleOverflow<=1&&card.subtitleOverflow<=1,hint);
      assert.ok(card.title.left>=card.rect.left&&card.title.right<=card.rect.right,hint);
     }
    }
