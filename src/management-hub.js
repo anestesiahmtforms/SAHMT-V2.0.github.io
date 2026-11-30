@@ -30,7 +30,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  };
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
- const panelFolderAllowed=name=>name===requiredActivityPanel&&(['professional','epidemiological',...teamSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/pesquisas'))&&
+ const panelFolderAllowed=name=>name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...teamSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/pesquisas'))&&
   (!biosafetyPanels.includes(name)||folderAllowed('consultas'))&&(!Object.hasOwn(panelFolders,name)||folderAllowed(panelFolders[name]));
  const panelFolderState=name=>{
   const state=folderState(panelFolders[name]);

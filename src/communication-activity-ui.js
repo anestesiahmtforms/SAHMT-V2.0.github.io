@@ -3,7 +3,7 @@ import {DEFAULT_OBLIGATION_DAYS, validObligationHours} from '../communication/ob
 import {communicationRecipientOptions} from './communication-recipient-directory.js';
 import {activityBreadcrumb, activityDestination} from './communication-activity-selection.js';
 
-const reasons = {FOLDER_DISABLED:'Pasta de origem inativa',SURVEY_FOLDER_DISABLED:'Pasta da pesquisa inativa',SURVEY_CYCLE_CLOSED:'Pesquisa encerrada',FORBIDDEN:'Sem permissão para esta atividade',NOT_AUTHORIZED:'Sem permissão para esta atividade',REGISTRATION_FORBIDDEN:'Sem acesso ao Cadastro Profissional',REGISTRATION_FOLDER_DISABLED:'Cadastro Profissional inativo',INACTIVE:'Integrante inativo',ACTIVITY_UNAVAILABLE:'Atividade indisponível',ATTEMPTS_EXHAUSTED:'Tentativas esgotadas',SOURCE_UNAVAILABLE:'Não foi possível verificar a origem'};
+const reasons = {VAC_FOLDER_DISABLED:'Histórico Vacinal inativo',VAC_FORBIDDEN:'Sem acesso ao Histórico Vacinal',ALREADY_COMPLETED:'Já preencheu neste período',FOLDER_DISABLED:'Pasta de origem inativa',SURVEY_FOLDER_DISABLED:'Pasta da pesquisa inativa',SURVEY_CYCLE_CLOSED:'Pesquisa encerrada',FORBIDDEN:'Sem permissão para esta atividade',NOT_AUTHORIZED:'Sem permissão para esta atividade',REGISTRATION_FORBIDDEN:'Sem acesso ao Cadastro Profissional',REGISTRATION_FOLDER_DISABLED:'Cadastro Profissional inativo',INACTIVE:'Integrante inativo',ACTIVITY_UNAVAILABLE:'Atividade indisponível',ATTEMPTS_EXHAUSTED:'Tentativas esgotadas',SOURCE_UNAVAILABLE:'Não foi possível verificar a origem'};
 const needsGoogle=error=>['COMM_SESSION_INVALID','COMM_IDENTITY_MISMATCH','COMM_SOURCE_SESSION_INVALID','COMM_SOURCE_IDENTITY_MISMATCH'].includes(error?.code);
 const refreshBeforeSending=Object.freeze({
   COMM_ACTIVITY_CHANGED:'A atividade foi atualizada. Atualize a lista e confira os destinatários novamente.',
@@ -137,7 +137,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
       const unavailableSources=results[1].value?.unavailableSources||[];
       const partial=failures.length>0||unavailableSources.length>0;
       const linkedSourceUnavailable=linked&&(results[linked.kind==='TRAINING'?0:1].status==='rejected'||
-        linked.kind==='SURVEY'&&unavailableSources.includes(linked.id==='professional'?'PROFESSIONAL':'SURVEY'));
+        linked.kind==='SURVEY'&&unavailableSources.includes(({professional:'PROFESSIONAL',vaccination:'VACCINATION'})[linked.id]||'SURVEY'));
       form.querySelector('[data-recover-activity]').hidden=!failures.some(result=>needsGoogle(result.reason));
       if(linked&&!linkedAvailable)status(linkedSourceUnavailable
         ? 'Link incluído. Não foi possível confirmar a atividade na origem. Atualize a lista para continuar.'

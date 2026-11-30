@@ -6,10 +6,12 @@ import {registrationConvocationAffiliation,registrationConvocationScope,validate
 const sources=Object.freeze({
  TRAINING:{project:'FB',header:'X-SAHMT-FB-Authorization',url:'https://sahmt-html-training.anestesiahmtforms2.workers.dev/v1/training'},
  SURVEY:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/institutional-surveys'},
+ VACCINATION:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/biosafety'},
  PROFESSIONAL:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-html-training.anestesiahmtforms.workers.dev/v1/professional-registration'}
 });
 const fcProfessional=Object.freeze({project:'FC',header:'X-SAHMT-FC-Authorization',url:'https://sahmt-fc-integration.anestesiahmtforms3.workers.dev/v1/professional-registration'});
-const sourceFor=activity=>activity.kind==='SURVEY'&&activity.id==='professional'?'PROFESSIONAL':activity.kind;
+const surveySources={professional:'PROFESSIONAL',vaccination:'VACCINATION'};
+const sourceFor=activity=>activity.kind==='SURVEY'?(Object.hasOwn(surveySources,activity.id)?surveySources[activity.id]:'SURVEY'):activity.kind;
 const failure=(code,status=503)=>Object.assign(Error(code),{code,status});
 const invalid=()=>failure('COMM_INVALID_ACTIVITY',400);
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,199}$/.test(value);
@@ -45,12 +47,12 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
   if(!authenticated.has(source.project))authenticated.set(source.project,authenticate(source));
   const authorization=await authenticated.get(source.project);
   let response,data;
-  try{response=await fetchImpl(source.url,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json',Origin:'https://anestesiahmtforms.github.io'},body:JSON.stringify({action,input}),redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});data=await boundedJson(response);}catch{throw failure('COMM_SOURCE_UNAVAILABLE');}
+  try{response=await fetchImpl(source.url,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json',Origin:'https://anestesiahmtforms.github.io'},body:JSON.stringify({action,input:sourceKey==='VACCINATION'?{kind:'vaccination',payload:input}:input}),redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});data=await boundedJson(response);}catch{throw failure('COMM_SOURCE_UNAVAILABLE');}
   if(!response.ok)throw failure(response.status===401?'COMM_SOURCE_SESSION_INVALID':response.status===403?'COMM_SOURCE_FORBIDDEN':'COMM_SOURCE_UNAVAILABLE',response.status===401?401:response.status===403?403:503);
   if(!data||typeof data!=='object'||Array.isArray(data))throw failure('COMM_SOURCE_UNAVAILABLE');
   return data;
  }
- function checked(activity){const value=validateObligation(activity);if(value.kind==='SURVEY'&&value.cycle!=='2026')throw invalid();return value;}
+ function checked(activity){const value=validateObligation(activity);if(value.kind==='SURVEY'&&value.id!=='vaccination'&&value.cycle!=='2026')throw invalid();return value;}
  const inputFor=activity=>activity.kind==='TRAINING'?{trainingId:activity.id,version:activity.version,minimumScore:activity.minimumScore}:{survey:activity.id,cycle:activity.cycle};
  async function readCatalog(kind,sourceKey){
    const result=await call(sourceKey,'OBLIGATION_CATALOG',{});
@@ -70,9 +72,10 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
   async catalog({kind,activityId}={}){
    if(kind==='TRAINING'||kind==='SURVEY'&&activityId)return readCatalog(kind,sourceFor({kind,id:activityId}));
    if(kind!=='SURVEY')throw invalid();
-   const results=await Promise.allSettled([readCatalog('SURVEY','SURVEY'),readCatalog('SURVEY','PROFESSIONAL')]);
+   const keys=['SURVEY','PROFESSIONAL','VACCINATION'];
+   const results=await Promise.allSettled(keys.map(key=>readCatalog('SURVEY',key)));
    if(results.every(result=>result.status==='rejected'))throw results[0].reason;
-   const unavailableSources=['SURVEY','PROFESSIONAL'].filter((_,index)=>results[index].status==='rejected');
+   const unavailableSources=keys.filter((_,index)=>results[index].status==='rejected');
    return {items:results.flatMap(result=>result.status==='fulfilled'?result.value.items:[]),...(unavailableSources.length?{unavailableSources}:{})};
   },
   async eligibility({activity,recipients,...scope}={}){

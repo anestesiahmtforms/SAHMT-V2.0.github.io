@@ -10,8 +10,8 @@ const pct=value=>value===null?'Sem respostas':new Intl.NumberFormat('pt-BR',{max
 const btn=(action,text,extra='')=>`<button type="button" data-vac="${action}" ${extra}>${text}</button>`;
 const shield='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 3 7v6c0 5 9 9 9 9s9-4 9-9V7l-9-4Z"/><path d="M12 8v8M8 12h8"/></svg>';
 const options=(items,selected,placeholder)=>`${placeholder?'<option value="">'+placeholder+'</option>':''}${items.map(item=>{const id=typeof item==='object'?item.id:item,text=typeof item==='object'?item.label:item;return`<option value="${h(id)}"${String(selected)===String(id)?' selected':''}>${h(text)}</option>`;}).join('')}`;
-export function mountVaccination(root,{user,profile={},clientFactory=createVaccinationClient,onBack=()=>{}}={}){
- let disposed=false,client,unsubscribe=()=>{},busy=true,generation=0,mode='form',year=vaccinationDefaultYear();
+export function mountVaccination(root,{user,profile={},clientFactory=createVaccinationClient,onBack=()=>{},requiredYear,onSaved=()=>{}}={}){
+ let disposed=false,client,unsubscribe=()=>{},busy=true,generation=0,mode='form',year=VACCINATION_YEARS.includes(requiredYear)?requiredYear:vaccinationDefaultYear();
  let documentsLoading=false,reportDocumentsUnavailable=false,registeredCategory=null;
  let record=null,draft=null,isAdmin=false,docs={documents:[],uploadsEnabled:false,folderConfigured:false},reportData=null,reportDocs=[],group='ALL',search='',error='',message='',file=null,fileUrl='',subject=VACCINES[0].id,selectionGeneration=0;
  root.classList.add('vac-app');
@@ -25,7 +25,7 @@ export function mountVaccination(root,{user,profile={},clientFactory=createVacci
   if(disposed)return;const value=initial();
   const previous=root.querySelector('.vac-scroll');
   const scrollTop=previous?.dataset.year===String(year)?previous.scrollTop:0;
-  root.innerHTML=`<div class="vac-toolbar"><div class="vac-period"><label>PERÍODO<select data-vac-year ${busy?'disabled':''}>${options(VACCINATION_YEARS,year)}</select></label></div></div><div class="vac-scroll" data-year="${year}" tabindex="0" role="region" aria-label="Dados do histórico vacinal">${notices()}${busy&&!record&&!reportData?'<p class="vac-loading" role="status">Carregando…</p>':''}${mode==='report'?reportView():formView(value)}</div><footer class="vac-footer"><span>Consulta de outros profissionais exclusiva do administrador.</span>${btn('back','Voltar para Biossegurança','class="vac-secondary"')}</footer>`;
+  root.innerHTML=`<div class="vac-toolbar"><div class="vac-period"><label>PERÍODO<select data-vac-year ${busy?'disabled':''}>${options(VACCINATION_YEARS.includes(requiredYear)?[requiredYear]:VACCINATION_YEARS,year)}</select></label></div></div><div class="vac-scroll" data-year="${year}" tabindex="0" role="region" aria-label="Dados do histórico vacinal">${notices()}${busy&&!record&&!reportData?'<p class="vac-loading" role="status">Carregando…</p>':''}${mode==='report'?reportView():formView(value)}</div><footer class="vac-footer"><span>Consulta de outros profissionais exclusiva do administrador.</span>${btn('back','Voltar para Biossegurança','class="vac-secondary"')}</footer>`;
   root.querySelector('.vac-scroll').scrollTop=scrollTop;
   root.setAttribute('aria-busy',String(busy));updateControls(root);
  }
@@ -86,7 +86,7 @@ export function mountVaccination(root,{user,profile={},clientFactory=createVacci
   }
  }
  async function loadReport(){const ticket=generation,selectedYear=year;const data=await client.api('REPORT',{year:selectedYear});if(!live()||ticket!==generation)return;let files={documents:[]};reportDocumentsUnavailable=false;try{files=await client.documents('LIST_ADMIN',{context:'VACCINATION',year:selectedYear});}catch(e){if(!live()||ticket!==generation)return;if([401,403].includes(e.status)){invalidate();return;}reportDocumentsUnavailable=true;}if(!live()||ticket!==generation)return;reportData=data;reportDocs=files.documents||[];mode='report';}
- const submit=event=>{if(!event.target.matches('[data-vac-form]'))return;event.preventDefault();if(!registeredCategory)return;draft=readDraft();if(!event.target.reportValidity())return;let input;try{input=validateVaccinationInput(draft);}catch{error='Preencha os campos obrigatórios antes de salvar.';render();return;}void run(async()=>{const result=await client.api('SAVE',input);if(!live())return;record=result.record;draft=null;},{success:'Cadastro salvo com sucesso.'});};
+ const submit=event=>{if(!event.target.matches('[data-vac-form]'))return;event.preventDefault();if(!registeredCategory)return;draft=readDraft();if(!event.target.reportValidity())return;let input;try{input=validateVaccinationInput(draft);}catch{error='Preencha os campos obrigatórios antes de salvar.';render();return;}void run(async()=>{const result=await client.api('SAVE',input);if(!live())return;record=result.record;draft=null;if(record?.year===input.year)onSaved();},{success:'Cadastro salvo com sucesso.'});};
  const change=event=>{
   if(event.target.closest('[data-vac-form]'))draft=readDraft();
   if(event.target.matches('[data-vac-year]')){const next=Number(event.target.value);if((draft||file)&&!window.confirm('Trocar o período descartará as alterações e o arquivo ainda não enviados. Continuar?')){event.target.value=String(year);return;}clearFile();year=next;record=null;draft=null;reportData=null;reportDocs=[];docs={documents:[],uploadsEnabled:false,folderConfigured:false};mode='form';void load();}

@@ -3,6 +3,7 @@ import {readFirestoreFolderPolicy} from './firestore-folder-policy.js';
 import {functionalFolderPolicyValid} from '../src/operational-folders.js';
 
 const functionalForms=Object.freeze({
+ 'consultas/biosseguranca/vacinacao':'funcional/biosseguranca/vacinacao',
  'consultas/cadastro-profissional':'funcional/cadastro-profissional',
  'consultas/epidemiologico':'funcional/cadastro-epidemiologico',
  'consultas/pesquisas/clima':'funcional/pesquisas-institucionais/clima',

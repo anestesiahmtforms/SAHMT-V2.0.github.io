@@ -1,11 +1,11 @@
-import {assertFolderReadable} from '../server/folder-read-policy.js';
+import {assertConvocationFolderReadable} from '../server/convocation-folder-policy.js';
 import {assertFirestoreFoldersReadable} from '../server/firestore-folder-policy.js';
 
-export async function assertFeFolderReadable(folder, getAccessToken, transaction, prefix = 'SURVEY') {
+export async function assertFeFolderReadable(folder, getAccessToken, transaction, prefix = 'SURVEY', readFunctionalPolicy) {
   try {
     if (transaction) {
       const policy = await transaction.get('runtimePolicy', 'folders');
-      if (policy !== null) assertFolderReadable(policy, folder);
+      await assertConvocationFolderReadable(policy,folder,readFunctionalPolicy);
       return;
     }
     await assertFirestoreFoldersReadable({

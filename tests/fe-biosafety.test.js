@@ -136,3 +136,20 @@ test('the FE worker verifies the shared FA login and uses the FE Biossegurança 
  assert.equal(response.status,200);
  assert.equal((await response.json()).record,null);
 });
+
+test('vaccination convocation lists an active form and reports only annual completion for eligible team members',async()=>{
+ const {request,store}=await fixture();
+ const catalog=await request('vaccination','OBLIGATION_CATALOG',{},'admin');
+ assert.deepEqual(catalog.items,[{kind:'SURVEY',id:'vaccination',title:'Meu Histórico Vacinal',cycle:'2026'}]);
+ await assert.rejects(request('vaccination','OBLIGATION_CATALOG',{}),{code:'VAC_FORBIDDEN'});
+ const survey={survey:'vaccination',cycle:'2026'};
+ const recipients=[{uid:'ff-team',email:principal('team').email},{uid:'ff-resident',email:principal('resident').email}];
+ const preview=()=>request('vaccination','OBLIGATION_ELIGIBILITY',{...survey,recipients},'admin');
+ assert.deepEqual(await preview(),{eligibleUids:['ff-team'],excluded:[{uid:'ff-resident',reason:'VAC_FORBIDDEN'}]});
+ assert.deepEqual(await request('vaccination','OBLIGATION_STATUS',survey),{completed:false});
+ await request('vaccination','SAVE',input);
+ assert.deepEqual(await request('vaccination','OBLIGATION_STATUS',survey),{completed:true,completedAt:now()});
+ assert.deepEqual((await preview()).excluded,[{uid:'ff-team',reason:'ALREADY_COMPLETED'},{uid:'ff-resident',reason:'VAC_FORBIDDEN'}]);
+ assert.deepEqual(await request('vaccination','OBLIGATION_STATUS',{...survey,cycle:'2027'}),{completed:false});
+ assert.deepEqual(await store.list('occupationalVaccinationProofs'),[]);
+});

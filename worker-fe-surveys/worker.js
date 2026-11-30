@@ -12,7 +12,7 @@ function buildFeBiosafetyService(env){
  if(!biosafetyRuntimes.has(env)){
   const getAccessToken=feServiceToken({credentials:JSON.parse(env.FE_SERVICE_ACCOUNT_JSON)});
   const store=createFirestoreStore({projectId:'outros-48120',getAccessToken});
-  biosafetyRuntimes.set(env,createFeBiosafetyService({store,checkFolder:(folder,tx)=>assertFeFolderReadable(folder,getAccessToken,tx,'VAC')}));
+  biosafetyRuntimes.set(env,createFeBiosafetyService({store,checkFolder:(folder,tx)=>assertFeFolderReadable(folder,getAccessToken,tx,'VAC',()=>readFunctionalConvocationPolicy(getAccessToken))}));
  }
  return biosafetyRuntimes.get(env);
 }

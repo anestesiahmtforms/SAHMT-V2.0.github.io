@@ -1647,7 +1647,9 @@ async function loadModule(route) {
         if(!currentHub()||!isCurrent())return()=>{};
         const mount=module.mountVaccination;
         const user=session.user;
-        return mount(host,{user,profile:session.profile,onBack,clientFactory:async()=>{
+        const requiredYear=vaccination&&requiredActivity?Number(new URLSearchParams(location.hash.split('?')[1]).get('year')):undefined;
+        return mount(host,{user,profile:session.profile,onBack,requiredYear,
+          onSaved:()=>window.dispatchEvent(new Event('communication:activity-completed')),clientFactory:async()=>{
           const {createVaccinationClient}=await import('./vaccination-client.js');
           return createVaccinationClient(user,{isCurrent:()=>currentHub()&&isCurrent()});
         }});
@@ -5486,7 +5488,7 @@ function applyEventAmountAutofill(input, value, editing, automatic = false) {
 
 function activeObligationId(){
   const hash=location.hash==='#/offline'?readManagementReturn()||'':location.hash;
-  const parts=hash.split('/');
+  const parts=hash.split('?')[0].split('/');
   const id=parts.at(-1);
   const training=parts.length===6&&parts[1]==='management'&&parts[2]==='area-gestao-de-documentos'&&parts[3]==='required';
   const survey=parts.length===5&&parts[1]==='management-hub'&&Object.values(surveyActivityPanels).includes(parts[2])&&parts[3]==='required';

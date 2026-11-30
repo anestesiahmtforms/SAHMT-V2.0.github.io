@@ -1,3 +1,4 @@
+import {VACCINATION_YEARS} from '../src/vaccination-domain.js';
 import {fail} from './domain.js';
 export const OBLIGATION_HOUR=3_600_000;
 export const OBLIGATION_DAY=24*OBLIGATION_HOUR;
@@ -5,7 +6,7 @@ export const DEFAULT_OBLIGATION_DAYS=5;
 export const OBLIGATION_LATE_POINTS=-1;
 export const OBLIGATION_SCORING_START_AT=Date.parse('2026-11-29T00:00:00-03:00');
 const registrationLockAt=Date.parse('2026-11-27T00:00:00-03:00');
-export const SURVEY_ACTIVITIES=Object.freeze({professional:'Cadastro Profissional - SAHMT',epidemiological:'Cadastro Epidemiológico SAHMT',climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse e Fadiga'});
+export const SURVEY_ACTIVITIES=Object.freeze({professional:'Cadastro Profissional - SAHMT',epidemiological:'Cadastro Epidemiológico SAHMT',climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse e Fadiga',vaccination:'Meu Histórico Vacinal'});
 export function registrationConvocationGroup(activity,audience){
  if(activity?.kind!=='SURVEY'||activity.cycle!=='2026'||!['professional','epidemiological'].includes(activity.id))return null;
  if(audience==='institutional-substitute')return 'substitute';
@@ -66,7 +67,7 @@ export function validateObligation(value){
  if(!value||Array.isArray(value)||typeof value!=='object'||Object.keys(value).length!==keys.length||!keys.every(k=>Object.hasOwn(value,k))||!identifier(value.id)||typeof value.title!=='string'||!value.title.trim()||value.title.length>240)throw fail('COMM_INVALID_ACTIVITY');
  if(value.kind==='TRAINING'){
   if(!Number.isSafeInteger(value.version)||value.version<1||![value.minimumScore,value.maxScore].every(v=>Number.isFinite(v)&&v>0&&v<=1000)||value.minimumScore>value.maxScore)throw fail('COMM_INVALID_ACTIVITY');
- }else if(value.kind!=='SURVEY'||!Object.hasOwn(SURVEY_ACTIVITIES,value.id)||!/^20\d{2}$/.test(value.cycle))throw fail('COMM_INVALID_ACTIVITY');
+ }else if(value.kind!=='SURVEY'||!Object.hasOwn(SURVEY_ACTIVITIES,value.id)||!/^20\d{2}$/.test(value.cycle)||value.id==='vaccination'&&!VACCINATION_YEARS.includes(Number(value.cycle)))throw fail('COMM_INVALID_ACTIVITY');
  return Object.fromEntries(keys.map(k=>[k,value[k]]));
 }
 export function sameObligation(first,second){

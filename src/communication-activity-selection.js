@@ -11,7 +11,8 @@ export const surveyActivityPanels = Object.freeze({
   professional: 'professional',
   climate: 'climateForm',
   stress: 'stressForm',
-  epidemiological: 'epidemiological'
+  epidemiological: 'epidemiological',
+  vaccination: 'vaccinationHistory'
 });
 
 export function activityDestination(activity, messageId) {
@@ -19,7 +20,7 @@ export function activityDestination(activity, messageId) {
   const suffix = '/' + encodeURIComponent(messageId);
   if (activity.kind === 'TRAINING') return {base: deployment.fbBase, hash: trainingActivityRoute(activity.id) + suffix};
   if (activity.kind === 'SURVEY' && Object.hasOwn(surveyActivityPanels, activity.id)) {
-    return {base: deployment.faBase, hash: '#/management-hub/' + surveyActivityPanels[activity.id] + '/required' + suffix};
+    return {base: deployment.faBase, hash: '#/management-hub/' + surveyActivityPanels[activity.id] + '/required' + suffix + (activity.id === 'vaccination' ? '?year=' + encodeURIComponent(activity.cycle) : '')};
   }
   return null;
 }
