@@ -5,9 +5,13 @@ export const APP_RELEASE_URL='https://anestesiahmtforms.github.io/SAHMT-V2.0.git
 const sha=value=>typeof value==='string'&&/^[a-f0-9]{40}$/.test(value);
 const fail=code=>{throw Error('APP_PUBLICATION_'+code);};
 
+const versionPattern=/^V([1-9]\d{0,2})\.(0|[1-9]\d{0,5})$/;
+const [,baselineMajor,baselineMinor]=versionPattern.exec(seed.appVersion).map(Number);
+
 export function validateAppPublication(value){
- if(value?.schema!==1||!/^V\d{1,3}\.\d{1,6}$/.test(value.appVersion||'')||!sha(value.sourceRevision)||!Number.isSafeInteger(value.release)||value.release<=0)fail('PLAN_INVALID');
- if(seed.versionPolicy!=='fixed'||value.appVersion!==seed.appVersion)fail('VERSION_NOT_APPROVED');
+ const version=versionPattern.exec(value?.appVersion||'');
+ if(value?.schema!==1||!version||!sha(value.sourceRevision)||!Number.isSafeInteger(value.release)||value.release<=0)fail('PLAN_INVALID');
+ if(seed.versionPolicy!=='increment-minor'||Number(version[1])!==baselineMajor||Number(version[2])<baselineMinor)fail('VERSION_NOT_APPROVED');
  return value;
 }
 export function planAppPublication({metadata,deployedRevision,sourceRevision,comparison,now=Date.now()}){
@@ -16,13 +20,14 @@ export function planAppPublication({metadata,deployedRevision,sourceRevision,com
  if(!Number.isSafeInteger(release)||release<=0||metadata.targets?.FB!==release)fail('STATE_INVALID');
  const legacy=metadata.sourceRevision===undefined&&metadata.appVersion===seed.legacyAppVersion&&release===seed.release&&deployedRevision===seed.sourceRevision;
  if(!legacy&&metadata.sourceRevision!==deployedRevision)fail('STATE_MISMATCH');
- const match=/^V(\d{1,3})\.(\d{1,6})$/.exec(metadata.appVersion||'');if(!match)fail('STATE_INVALID');
+ const match=versionPattern.exec(metadata.appVersion||'');
+ if(!match||Number(match[1])>baselineMajor)fail('STATE_INVALID');
  if(sourceRevision===deployedRevision)return validateAppPublication({schema:1,appVersion:metadata.appVersion,sourceRevision,release});
  if(comparison!=='ahead')fail('REVISION_NOT_NEWER');
  if(!Number.isSafeInteger(now)||now<=release)fail('PUBLICATION_TIME_INVALID');
- // The version is fixed. Cache provenance uses the actual publication timestamp,
- // never a hidden version counter or an automatically incremented number.
- return validateAppPublication({schema:1,appVersion:seed.appVersion,sourceRevision,release:now});
+ const liveMinor=Number(match[1])===baselineMajor?Number(match[2]):0;
+ const nextVersion='V'+baselineMajor+'.'+(Math.max(baselineMinor,liveMinor)+1);
+ return validateAppPublication({schema:1,appVersion:nextVersion,sourceRevision,release:now});
 }
 
 export async function prepareAppPublication({sourceRevision,repository,token,fetchImpl=fetch,now=Date.now()}){

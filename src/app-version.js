@@ -1,6 +1,7 @@
 import seed from './app-version-seed.json' with {type:'json'};
-// The visible version is approved explicitly. Publication timestamps identify cache provenance.
-export const PUBLISHED_APP_VERSION = seed.appVersion;
+// Production builds embed the version from the validated publication plan.
+export const PUBLISHED_APP_VERSION = typeof __SAHMT_PUBLISHED_APP_VERSION__==='string'
+  ? __SAHMT_PUBLISHED_APP_VERSION__ : seed.appVersion;
 export const PRE_RECONNECTION_APP_VERSION = seed.legacyAppVersion;
 export let APP_VERSION = typeof document==='undefined'?PUBLISHED_APP_VERSION:PRE_RECONNECTION_APP_VERSION;
 export function setDeviceAppVersion(version,doc) {

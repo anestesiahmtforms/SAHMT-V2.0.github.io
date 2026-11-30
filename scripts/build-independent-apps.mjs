@@ -14,7 +14,7 @@ if(process.env.CI==='true'&&process.env.GITHUB_REF==='refs/heads/main'&&['push',
 if(publication&&process.env.GITHUB_SHA&&publication.sourceRevision!==process.env.GITHUB_SHA)throw Error('APP_PUBLICATION_SOURCE_MISMATCH');
 const shellRelease=publication?.release||Date.now(),appVersion=publication?.appVersion||APP_VERSION;
 for (const target of faOnly?['FA']:['FA', 'FB']) {
-  const env = {...process.env, SAHMT_DEPLOYMENT_TARGET:target, VITE_APP_RELEASE:String(shellRelease),VITE_APP_VERSION:appVersion};
+  const env = {...process.env, SAHMT_DEPLOYMENT_TARGET:target, VITE_APP_RELEASE:String(shellRelease)};
   if (target === 'FA') Object.assign(env, {
     VITE_FC_PERFORMANCE_ENABLED:'false', VITE_FD_PERFORMANCE_ENABLED:'false', VITE_FE_PERFORMANCE_ENABLED:'false'
   });
