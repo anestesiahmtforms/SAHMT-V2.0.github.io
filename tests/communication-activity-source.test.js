@@ -1,4 +1,4 @@
-import {assertConvocationFolderReadable} from '../server/convocation-folder-policy.js';
+import {assertConvocationFolderReadable,readFunctionalConvocationPolicy} from '../server/convocation-folder-policy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createActivitySource} from '../worker-communication/activity-source.js';
@@ -146,6 +146,15 @@ test('published training follows the current operational parent folder',async()=
  h.store.seed('runtimePolicy','folders',{schemaVersion:1,revision:2,disabled:[]});
  assert.equal((await h.service.execute('OBLIGATION_CATALOG',{},h.admin)).items[0].id,activity.id);
  assert.deepEqual(await h.service.execute('OBLIGATION_ELIGIBILITY',input,h.admin),{eligibleUids:[actor.uid],excluded:[]});
+});
+test('the Funcional source reads exactly its folder policy by read-only request',async()=>{
+ const seen=[];
+ const policy=await readFunctionalConvocationPolicy(async()=> 'service-credential',async(url,options)=>{
+  seen.push([url,options.method,options.headers.Authorization]);
+  return Response.json({fields:{schemaVersion:{integerValue:'1'},revision:{integerValue:'11'},disabled:{arrayValue:{values:[]}}}});
+ });
+ assert.deepEqual(seen,[['https://firestore.googleapis.com/v1/projects/sahmt-funcional-fk/databases/(default)/documents/runtimePolicy/folders','GET','Bearer service-credential']]);
+ assert.deepEqual(policy,{schemaVersion:1,revision:11,disabled:[]});
 });
 test('a survey opened only in Funcional is available for dispatch and response while the cycle is open',async()=>{
  const profiles=vaccinationMemoryStore(),responses=vaccinationMemoryStore();

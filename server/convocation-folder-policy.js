@@ -1,4 +1,5 @@
 import {assertFolderReadable} from './folder-read-policy.js';
+import {readFirestoreFolderPolicy} from './firestore-folder-policy.js';
 import {functionalFolderPolicyValid} from '../src/operational-folders.js';
 
 const functionalForms=Object.freeze({
@@ -7,7 +8,10 @@ const functionalForms=Object.freeze({
  'consultas/pesquisas/clima':'funcional/pesquisas-institucionais/clima',
  'consultas/pesquisas/estresse':'funcional/pesquisas-institucionais/estresse-fadiga'
 });
-export const CONVOCATION_FUNCTIONAL_PROJECT='sahmt-funcional-fk';
+const functionalPolicyRoot='https://firestore.googleapis.com/v1/projects/sahmt-funcional-fk/databases/(default)/documents';
+export async function readFunctionalConvocationPolicy(getAccessToken,fetchImpl){
+ return readFirestoreFolderPolicy({root:functionalPolicyRoot,token:await getAccessToken(),fetchImpl});
+}
 
 export async function assertConvocationFolderReadable(policy,folder,readFunctionalPolicy){
  try{

@@ -1,6 +1,6 @@
 import {Buffer} from 'node:buffer';
 import {GOOGLE_PROJECT_CONFIG} from '../src/google-project-auth-config.js';
-import {assertConvocationFolderReadable,CONVOCATION_FUNCTIONAL_PROJECT} from '../server/convocation-folder-policy.js';
+import {assertConvocationFolderReadable,readFunctionalConvocationPolicy} from '../server/convocation-folder-policy.js';
 import {createFirestoreStore} from '../worker-training/firestore.js';
 import {createServiceTokenProvider, REGISTRATION_PROJECT, verifyTrainingIdentity} from '../worker-training/google-auth.js';
 import {createProfessionalRegistrationService, professionalObligationActions, registrationActor, registrationAdmin} from '../worker-training/professional-registration-service.js';
@@ -53,8 +53,7 @@ function buildRuntime(env, fetchImpl) {
  try { driveConfig = JSON.parse(env.FC_REGISTRATION_DRIVE_CLIENT_JSON); } catch {}
  const getAccessToken = createServiceTokenProvider({credentials,projectId:REGISTRATION_PROJECT,fetchImpl});
  const store = createFirestoreStore({projectId:REGISTRATION_PROJECT,getAccessToken,fetchImpl});
- const functionalStore = createFirestoreStore({projectId:CONVOCATION_FUNCTIONAL_PROJECT,getAccessToken,fetchImpl});
- const checkAvailability = policy=>assertConvocationFolderReadable(policy,folder,()=>functionalStore.get('runtimePolicy','folders'));
+ const checkAvailability = policy=>assertConvocationFolderReadable(policy,folder,()=>readFunctionalConvocationPolicy(getAccessToken,fetchImpl));
  const professional = createProfessionalRegistrationService({store,checkAvailability,verifyInvitation:(invitation,scope)=>verifyRegistrationInvitation(invitation,scope,fetchImpl)});
  const drive = createRegistrationDrive({store,fetchImpl,interactive:false,checkAccess:profile=>checkFolder(store,profile,checkAvailability),
   refreshToken:env.FC_REGISTRATION_DRIVE_REFRESH_TOKEN,

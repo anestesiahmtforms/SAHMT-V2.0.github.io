@@ -4,7 +4,7 @@ import {createSurveyService} from '../worker-training/survey-service.js';
 import {createFirestoreStore} from '../worker-training/firestore.js';
 import {feServiceToken} from './auth.js';
 import {createFeBiosafetyService} from './biosafety-service.js';
-import {assertConvocationFolderReadable,CONVOCATION_FUNCTIONAL_PROJECT} from '../server/convocation-folder-policy.js';
+import {assertConvocationFolderReadable,readFunctionalConvocationPolicy} from '../server/convocation-folder-policy.js';
 import {verifyRegistrationInvitation} from '../worker-training/registration-invitation.js';
 
 const runtimes=new WeakMap(),biosafetyRuntimes=new WeakMap();
@@ -27,7 +27,6 @@ function buildSurveyService(env){
    return profiles.get(collection,id);
   }};
   const responseStore=createFirestoreStore({projectId:'outros-48120',getAccessToken});
-  const functionalStore=createFirestoreStore({projectId:CONVOCATION_FUNCTIONAL_PROJECT,getAccessToken});
   const policies=new WeakMap();
   async function checkSurvey(folder,transaction){
    let cached=policies.get(transaction);
@@ -37,7 +36,7 @@ function buildSurveyService(env){
    }
    try{
     await assertConvocationFolderReadable(await cached.operational,folder,
-     ()=>cached.functional??=functionalStore.get('runtimePolicy','folders'));
+     ()=>cached.functional??=readFunctionalConvocationPolicy(getAccessToken));
    }catch(error){
     const disabled=error.code==='FOLDER_DISABLED';
     const code=disabled?'SURVEY_FOLDER_DISABLED':'SURVEY_FOLDER_POLICY_UNAVAILABLE';
