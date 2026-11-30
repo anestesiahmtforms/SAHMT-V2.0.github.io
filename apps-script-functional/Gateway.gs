@@ -701,7 +701,10 @@ function fkScoreEntry_(source,row,refs) {
   if(!Number.isFinite(points)||points===0)return null;
   var evidence=value.evidence||{},kind=value.modality,credit=null,reference='';
   var when=fkScoreDate_(value.createdAt)||fkScoreDate_(row.createdAt)||fkScoreDate_(value.updatedAt),label;
-  if(source==='FB'){
+  if((source==='FC'&&value.sourceType==='PROFESSIONAL_REGISTRATION_PROOF')||
+     (source==='FE'&&value.sourceType==='VACCINATION_PROOF')){
+    label=source==='FC'?'Comprovante do Cadastro Profissional':'Comprovante do Histórico Vacinal';
+  }else if(source==='FB'){
     label={ACKNOWLEDGEMENT:'Ciência de material',TEST:'Avaliação de conteúdo',SUGGESTION:'Contribuição em Gestão',
       TRAINING_ACCESS:'Acesso a treinamento',TRAINING_COMPLETION:'Conclusão de treinamento',MANAGEMENT_TASK:'Atividade de Gestão'}[kind]||'Atividade de Gestão';
     if(refs.training.has(value.activityId))reference=refs.training.get(value.activityId);
@@ -737,6 +740,28 @@ function fkScoreEntry_(source,row,refs) {
     when=fkScoreDate_(value.date)||fkScoreDate_(value.day)||when;
   }
   return Object.assign({label:label,points:points,when:when},reference?{reference:reference}:{},credit?{credit:credit}:{});
+}
+
+function fkAddProofPoints_(ledger,receipts,totals,cutoff) {
+  var professional=ledger.source==='FC';
+  var distinct=new Map();
+  receipts.forEach(function(row){
+    var receipt=row.value,uploadedAt=receipt.uploadedAt;
+    if(!totals.has(receipt.uid)||professional&&receipt.status!=='STORED')return;
+    if(!/^[a-f0-9]{64}$/.test(receipt.digest||'')||!Number.isSafeInteger(uploadedAt)||
+       uploadedAt<=0||uploadedAt>cutoff)throw new Error('FK_PROOF_RECEIPT_INVALID');
+    // The upload services hash the file with its subject and, for vaccination, its year.
+    var key=receipt.uid+':'+receipt.digest;
+    var first=distinct.get(key);
+    if(!first||uploadedAt<first.uploadedAt)distinct.set(key,receipt);
+  });
+  if(distinct.size&&!ledger.rows)throw new Error('FK_SCORING_LEDGER_UNAVAILABLE');
+  distinct.forEach(function(receipt,key){
+    ledger.rows.push({id:'proof:'+key,value:{uid:receipt.uid,category:'PERFORMANCE',points:1,
+      createdAt:receipt.uploadedAt,sourceType:professional?'PROFESSIONAL_REGISTRATION_PROOF':'VACCINATION_PROOF'}});
+    ledger.totals.set(receipt.uid,(ledger.totals.get(receipt.uid)||0)+1);
+    totals.set(receipt.uid,totals.get(receipt.uid)+1);
+  });
 }
 
 function fkPerformanceDetails_(team,inputs,refs) {
@@ -860,6 +885,10 @@ function syncTeamPerformance_() {
     query(sources[4][0],'fjPerformanceLedger',['uid','date','day','type','points','createdAt','eventVersion'],{limit:4001})
   ];
   var indicatorInput=query(sources[1][0],'qmentumScoreEvents',['uid','rule','reference','createdAt'],{limit:4001});
+  var professionalProofs=query(sources[1][0],'professionalRegistrationFiles',['uid','digest','status','uploadedAt'],{
+    limit:4001,where:{fieldFilter:{field:{fieldPath:'status'},op:'EQUAL',value:{stringValue:'STORED'}}}
+  });
+  var vaccinationProofs=query(sources[2][0],'feVaccinationProofs',['uid','digest','uploadedAt'],{limit:4001});
   var responses=UrlFetchApp.fetchAll(requests);
   function read(index) {
     if(index===null)return null;
@@ -920,6 +949,8 @@ function syncTeamPerformance_() {
   var ledgers=ledgerInputs.map(function(queryIndex,index){
     return {source:['FB','FC','FE','FG','FJ'][index],rows:index===2?surveyRows:optionalRows(queryIndex,4000),totals:inputs[index].totals,revision:fbRevision};
   });
+  fkAddProofPoints_(ledgers[1],records(professionalProofs,4000),totals,Date.parse(readTime));
+  fkAddProofPoints_(ledgers[2],records(vaccinationProofs,4000),totals,Date.parse(readTime));
   records(indicatorInput,4000).forEach(function(row){
     var d=row.value,rule=FK_INDICATOR_RULES_[d.rule];
     if(!Object.hasOwn(FK_INDICATOR_RULES_,d.rule)||typeof fkScoreDate_(d.createdAt)!=='number'||
