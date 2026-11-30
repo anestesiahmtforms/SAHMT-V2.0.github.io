@@ -264,7 +264,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
 
   function loadSentMessages() {
     if (!canManageCommunication) return;
-    openCommunicationHistory({root, client, render, status, report, isCurrent: active, audienceOptions, trainingFolderAvailable, onRecover: recoverGoogle});
+    openCommunicationHistory({root, client, render, status, report, isCurrent: active, audienceOptions, onRecover: recoverGoogle});
   }
 
   function activityForm() {
@@ -272,7 +272,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
     composeState = undefined;
     activityState ??= {};
     openActivityComposer({root, client, render, status, report, isCurrent: active, audienceOptions,
-      loadDirectory, state: activityState, onRecover: recoverGoogle});
+      trainingFolderAvailable, loadDirectory, state: activityState, onRecover: recoverGoogle});
   }
   function receivedCard(message, open = false, individual = false) {
     const legacyLink = message.linkUrl && /^https:\/\//.test(message.linkUrl) ?

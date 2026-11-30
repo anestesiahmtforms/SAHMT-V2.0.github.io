@@ -36,6 +36,17 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
    const activity=await page.evaluate(()=>window.calls.filter(c=>c.action==='PREVIEW_ACTIVITY').at(-1).input.activity);
    assert.deepEqual(activity,{kind:'TRAINING',id:'training-other',title:'Cirurgia Segura',version:2,maxScore:10,minimumScore:7});
   });
+  await t.test('training becomes selectable when its folder is activated and the catalog is refreshed',async()=>{
+   await page.goto(url+'?training-folder-off');
+   await open('TREINAMENTOS E ENQUETES');
+   await page.locator('option[value="SURVEY:survey-synthetic"]').waitFor({state:'attached'});
+   assert.equal(await page.locator('option[value="TRAINING:training-synthetic"]').count(),0);
+   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.action==='ACTIVITY_CATALOG'&&c.input.kind==='TRAINING').length),0);
+   await page.evaluate(()=>{window.trainingFolderActive=true;});
+   await open('ATUALIZAR LISTA');
+   await page.getByLabel('Definir atividade').selectOption('TRAINING:training-synthetic');
+   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.action==='ACTIVITY_CATALOG'&&c.input.kind==='TRAINING').length),1);
+  });
   await t.test('a conferência expirada reabre as escolhas e permite concluir o envio',async()=>{
    await setup('?expired');
    await open('CONFERIR DESTINATÁRIOS');await open('ENVIAR ATIVIDADE');

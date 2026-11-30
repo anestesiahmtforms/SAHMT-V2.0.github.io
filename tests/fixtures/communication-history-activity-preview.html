@@ -36,7 +36,7 @@ const client={dispose(){},connectGoogle:async(host,{onConnected})=>{host.innerHT
  throw Error('Unexpected action '+action);
 }};
 const root=document.querySelector('#root');
-const mount=host=>mountCommunication(host,{client,adminMode:admin,isCurrent:()=>window.current,appSession:{user:{uid:'synthetic-admin',email:admin?'wx2064@gmail.com':'person@example.test',emailVerified:true}},onBack:()=>{window.unmount();}});
+const mount=host=>mountCommunication(host,{client,adminMode:admin,trainingFolderAvailable:()=>!params.has('training-folder-off')||window.trainingFolderActive===true,isCurrent:()=>window.current,appSession:{user:{uid:'synthetic-admin',email:admin?'wx2064@gmail.com':'person@example.test',emailVerified:true}},onBack:()=>{window.unmount();}});
 if(params.has('hub'))window.unmount=mountManagementHub(root,{access:{surveys:true},initialPanel:'communication',communicationAllowed:true,isSurveySessionCurrent:()=>window.current,openCommunication:async host=>mount(host)});
 else if(params.has('survey-toggle')){
  let enabled=false;
