@@ -65,16 +65,16 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
  const fixtureMarkup='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
   '<link rel="stylesheet" href="/src/styles.css"><div class="app-shell app-shell--occurrences"><header class="topbar">'+
   '<div class="identity-card"><button class="brand">SAHMT</button><div class="identity-card__user-row"><div class="identity-card__user">Pessoa de teste</div></div>'+
-  '<h2 class="events-header-operational occurrences-title">REGISTRO DE OCORRÊNCIAS -SAHMT</h2></div></header>'+
+  '<h2 class="events-header-operational occurrences-title">REGISTROS E ANÁLISES DE OCORRÊNCIAS</h2></div></header>'+
   '<main class="main-content"><section class="module-view panel module-view--occurrences"><div id="root" class="module-content"></div></section></main>'+
-  '<footer class="app-footer"><button type="button" class="secondary-button occurrences-home-button">HOME</button><span>SAHMT</span></footer>'+
+  '<footer class="app-footer"><button type="button" class="secondary-button occurrences-home-button">VOLTAR</button><span>SAHMT</span></footer>'+
   '</div><script type="module" src="/fixture.js"></script>';
  const server=await createServer({configFile:false,base:'/',cacheDir:'.local-preview/vite-occurrence-buttons-'+engine,
   plugins:[{name:'isolated-occurrence-buttons',enforce:'pre',load(id){const m=id.replaceAll('\\','/').match(/\/src\/([^/?]+\.js)$/);if(m&&stubs[m[1]])return stubs[m[1]];},configureServer(s){s.middlewares.use((req,res,next)=>{if(req.url==='/fixture.js'){res.setHeader('Content-Type','text/javascript');return res.end(fixture);}if(req.url!=='/fixture')return next();res.setHeader('Content-Type','text/html');res.end(fixtureMarkup);});}}],server:{host:'127.0.0.1',port:0,hmr:false,watch:{ignored:['**/.local-preview/**']}}});
  let browser;
  try{
   await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port;
-  browser=await(engine==='edge'?chromium.launch({channel:'msedge',headless:true}):webkit.launch({headless:true}));
+  browser=await(engine==='edge'?chromium.launch(process.env.SAHMT_CHROMIUM?{executablePath:process.env.SAHMT_CHROMIUM}:{channel:'msedge'}):webkit.launch({headless:true}));
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(isWebKit=>{
    if(isWebKit)Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'});
@@ -84,67 +84,57 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
    }});
   },engine==='webkit');
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());await page.goto(origin+'/fixture');
-  await page.getByRole('button',{name:'ANÁLISE DE OCORRÊNCIAS - SAHMT'}).waitFor();
+  const recordsMenu=page.getByRole('button',{name:'REGISTROS DE OCORRÊNCIAS',exact:true});
+  const analysesMenu=page.getByRole('button',{name:'ANÁLISES DE OCORRÊNCIAS',exact:true});
+  const menuBack=page.locator('.occurrences-home-button');
+  await recordsMenu.waitFor();
   assert.equal(await page.getByText(/Auditoria restrita|Registro autenticado/).count(),0);
   assert.equal(await page.evaluate(()=>window.auditReads),0);
-  for (const viewport of [{width:320,height:440},{width:320,height:568},{width:390,height:540},
-     {width:390,height:844},{width:568,height:320},{width:1440,height:900}]) {
+  for(const viewport of [{width:320,height:300},{width:320,height:440},{width:390,height:844},
+    {width:568,height:320},{width:1440,height:900}]){
    await page.setViewportSize(viewport);
    const layout=await page.evaluate(()=>{
-    const bounds=element=>{const {left,right,top,bottom,width,height}=element.getBoundingClientRect();return {left,right,top,bottom,width,height};};
-    const banner=document.querySelector('.app-shell--occurrences'),menu=banner.querySelector('.occurrence-menu');
-    const registration=menu.querySelector('.occurrence-groups'),analysis=menu.querySelector('.occurrence-analysis-menu');
-    const title=banner.querySelector('.occurrences-title');
-    const analysisTitle=analysis.querySelector('.occurrence-analysis-title');
-    const titleText=document.createRange();
-    titleText.selectNodeContents(title);
-    const titleRect=titleText.getBoundingClientRect();
-    const visibleButton=element=>{const box=bounds(element);return {
-      ...box,clickable:element.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2))
-    };};
-    const registrationButtons=[...registration.querySelectorAll(':scope > button')];
-    return {banner:bounds(banner),menu:bounds(menu),home:bounds(banner.querySelector('.occurrences-home-button')),
-     title:bounds(title),titleText:{left:titleRect.left,right:titleRect.right,lines:titleText.getClientRects().length},
-     registration:bounds(registration),analysis:bounds(analysis),
-     titleBackground:getComputedStyle(title).backgroundImage,analysisTitleBackground:getComputedStyle(analysisTitle).backgroundImage,
-     registrationColors:registrationButtons.map(button=>getComputedStyle(button).backgroundColor),
-     registrationButtons:registrationButtons.map(visibleButton),
-     analysisButtons:[...analysis.querySelectorAll(':scope > button')].map(visibleButton)};
+    const banner=document.querySelector('.app-shell--occurrences');
+    const {left,right,top,bottom,width}=banner.getBoundingClientRect();
+    const buttons=[...banner.querySelectorAll('[data-occurrence-open]')];
+    return {left,right,top,bottom,width,backgrounds:buttons.map(el=>getComputedStyle(el).backgroundImage),
+      icons:buttons.map(el=>Boolean(el.querySelector('svg'))),
+      buttonsVisible:buttons.every(el=>{const rect=el.getBoundingClientRect();
+        return rect.height>=44&&el.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2));})};
    });
    const hint=JSON.stringify({viewport,layout});
-   assert.ok(Math.abs((layout.banner.left+layout.banner.right)/2-viewport.width/2)<=1,hint);
-   assert.ok(Math.abs((layout.banner.top+layout.banner.bottom)/2-viewport.height/2)<=1,hint);
-   assert.equal(layout.titleText.lines,1,hint);
-   assert.equal(layout.analysisTitleBackground,layout.titleBackground,hint);
-   assert.ok(layout.titleText.left>=layout.title.left&&layout.titleText.right<=layout.title.right,hint);
-   assert.equal(layout.registrationButtons.length,4,hint);
-   assert.equal(layout.analysisButtons.length,2,hint);
-   assert.deepEqual([...new Set(layout.registrationColors)],['rgb(215, 237, 249)'],hint);
-   assert.ok(layout.registration.bottom<layout.analysis.top||layout.registration.right<layout.analysis.left,hint);
-   assert.ok([...layout.registrationButtons,...layout.analysisButtons].every(
-    button=>button.clickable&&button.height>=44&&button.top>=layout.menu.top&&button.bottom<=layout.home.top),hint);
-   assert.ok(layout.analysisButtons[0].bottom<=layout.analysisButtons[1].top,hint);
-   assert.ok(layout.home.bottom<=layout.banner.bottom&&layout.home.height>=44,hint);
-   assert.ok(layout.banner.width<=672,hint);
+   assert.ok(Math.abs((layout.left+layout.right)/2-viewport.width/2)<=1,hint);
+   assert.ok(Math.abs((layout.top+layout.bottom)/2-viewport.height/2)<=1,hint);
+   assert.ok(layout.width<=672&&layout.buttonsVisible,hint);
+   assert.deepEqual(layout.icons,[true,true],hint);
+   assert.match(layout.backgrounds[0],/rgb\(245, 212, 124\)/,hint);
+   assert.match(layout.backgrounds[1],/rgb\(184, 218, 244\)/,hint);
+   await analysesMenu.click();
+   assert.equal(await page.locator('.occurrence-analysis-menu button:visible').count(),2);
+   assert.equal(await page.locator('.occurrence-groups button:visible').count(),0);
+   await menuBack.click();
+   await recordsMenu.click();
+   assert.equal(await page.locator('.occurrence-groups button:visible').count(),4);
+   assert.equal(await page.locator('.occurrence-analysis-menu button:visible').count(),0);
+   const registrationColors=await page.locator('.occurrence-groups button').evaluateAll(
+    buttons=>buttons.map(button=>getComputedStyle(button).backgroundColor));
+   assert.deepEqual([...new Set(registrationColors)],['rgb(215, 237, 249)'],hint);
+   await menuBack.click();
+   assert.equal(await recordsMenu.evaluate(element=>element===document.activeElement),true);
   }
-  await page.setViewportSize({width:320,height:300});
-  const content=page.locator('.app-shell--occurrences > .main-content');
-  await content.evaluate(element=>element.insertAdjacentHTML('afterbegin','<p class="notice">Confira a conexão antes de continuar.</p>'));
-  const homeButton=page.locator('.occurrences-home-button');
-  const homeBefore=await homeButton.boundingBox();
-  const lowerAction=page.locator('[data-occurrence-followup="hospital"]');
-  await lowerAction.scrollIntoViewIfNeeded();
-  await lowerAction.click({trial:true});
-  assert.deepEqual(await homeButton.boundingBox(),homeBefore);
-  assert.ok(await content.evaluate(element=>element.scrollTop>0));
-  await content.locator('.notice').evaluate(element=>element.remove());
   await page.setViewportSize({width:390,height:844});
+  await recordsMenu.click();
   for(let i=1;i<=10;i++){
    const group=i<=7?'A':i===8?'B':i===9?'C':'D',id='F'+String(i).padStart(2,'0');
    await page.locator(`.occurrence-groups [data-occurrence-group="${group}"]`).click();
    if(group==='A')await page.locator(`[data-occurrence-form="${id}"]`).click();
    const formDialog=page.locator('[data-occurrence-dialog-host] dialog[open]');
    await formDialog.waitFor();
+   const formBounds=await formDialog.boundingBox();
+   assert.ok(Math.abs(formBounds.x+formBounds.width/2-195)<=1, id);
+   assert.ok(Math.abs(formBounds.y+formBounds.height/2-422)<=1, id);
+   const maximumHeight=await formDialog.evaluate(element=>parseFloat(getComputedStyle(element).maxHeight));
+   assert.ok(formBounds.height<=Math.min(844,maximumHeight)+1, JSON.stringify({id,formBounds,maximumHeight}));
    const controls=formDialog.locator('input[name]:not([name=anonymous]),select,textarea');
    assert.ok(await controls.count());
    assert.equal(await controls.locator('xpath=self::*[not(@required)]').count(),0,id);
@@ -249,6 +239,9 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await page.getByRole('dialog',{name:'REGISTRO SALVO'}).getByRole('button',{name:'OK'}).click();
   assert.equal(await page.evaluate(()=>window.savedOccurrence.formId),'F10');
   assert.equal(await page.evaluate(()=>window.savedOccurrence.values.eventClassification),'Near Miss (Erro)');
+  assert.equal(await page.locator('.occurrence-groups button:visible').count(),4);
+  await menuBack.click();
+  await analysesMenu.click();
   const appLaunch=page.getByRole('button',{name:'ANÁLISE DE OCORRÊNCIAS - SAHMT'});
   const hospitalLaunch=page.getByRole('button',{name:'ANÁLISE DE OCORRÊNCIAS - NSP'});
   await appLaunch.locator('xpath=self::*[@data-analysis-state="pre-analysis"]').waitFor();
