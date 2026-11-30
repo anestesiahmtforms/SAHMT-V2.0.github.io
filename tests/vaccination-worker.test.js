@@ -60,7 +60,7 @@ test('the FE workerd route keeps records private, protects reports and lists FE 
   const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048}),credentials={project_id:project,client_email:`fe-survey-worker@${project}.iam.gserviceaccount.com`,private_key:privateKey.export({type:'pkcs8',format:'pem'})};
   for(const uid of ['one','two','admin'])data.set('userCategories/'+createHash('sha256').update(JSON.stringify(`${uid}@example.invalid`)).digest('hex'),{schemaVersion:1,identityStatus:'LINKED',uid,email:`${uid}@example.invalid`,memberCategories:['EFETIVO']});
   for(const uid of ['one','two','admin'])data.set(`users/${uid}`,{uid,email:`${uid}@example.invalid`,displayName:`Synthetic ${uid}`,active:true,access:true,role:uid==='admin'?'administrador_app':'colaborador'});
-  let revokeAdminOnDetailRead=false;
+  let revokeAdminOnDetailRead=false,functionalVaccinationEnabled=false;
   const token=uid=>{const now=Math.floor(Date.now()/1000);return Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({aud:issuer,iss:`https://securetoken.google.com/${issuer}`,sub:uid,email:`${uid}@example.invalid`,email_verified:true,iat:now,auth_time:now,exp:now+3600,firebase:{sign_in_provider:'google.com'}})).toString('base64url')+'.'+Buffer.alloc(256).toString('base64url');};
   const bundle=await build({entryPoints:['worker-fe-surveys/worker.js'],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*']});
   const mf=new Miniflare(convertV4MiniflareOptions({name:'vaccination',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-13',compatibilityFlags:['nodejs_compat'],bindings:{FA_WEB_API_KEY:'synthetic-key',FE_SERVICE_ACCOUNT_JSON:JSON.stringify(credentials)},outboundService:async request=>{
@@ -68,6 +68,11 @@ test('the FE workerd route keeps records private, protects reports and lists FE 
     if(url.hostname==='identitytoolkit.googleapis.com'){const value=await request.json(),claims=JSON.parse(Buffer.from(value.idToken.split('.')[1],'base64url'));return Response.json({users:[{localId:claims.sub,email:claims.email,emailVerified:true,validSince:'0'}]});}
     if(url.hostname==='oauth2.googleapis.com')return Response.json({access_token:'synthetic-service-token',expires_in:3600});
     assert.equal(url.hostname,'firestore.googleapis.com');
+    if(url.pathname.includes('/projects/sahmt-funcional-fk/')){
+      assert.match(url.pathname,/\/documents\/runtimePolicy\/folders$/);
+      assert.equal(request.method,'GET');
+      return Response.json({fields:encodeFields({schemaVersion:1,revision:2,disabled:functionalVaccinationEnabled?[]:['funcional/biosseguranca/vacinacao']})});
+    }
     if(url.pathname.endsWith(':beginTransaction'))return Response.json({transaction:'synthetic-tx'});
     if(url.pathname.endsWith(':rollback'))return Response.json({});
     if(url.pathname.endsWith(':commit')){const payload=await request.json();for(const write of payload.writes)data.set(write.update.name.slice(root.length+1),decodeFields(write.update.fields));return Response.json({commitTime:'now'});}
@@ -104,6 +109,8 @@ test('the FE workerd route keeps records private, protects reports and lists FE 
     calls.length=0;
     assert.deepEqual(await call('documents','LIST_OWN',{context:'VACCINATION',year:2026}),{status:403,result:{code:'VAC_FOLDER_DISABLED'}});
     assert.equal(calls.some(path=>path.includes('feVaccinationProofs')||path.endsWith(':runQuery')),false);
+    functionalVaccinationEnabled=true;
+    assert.equal((await call('documents','LIST_OWN',{context:'VACCINATION',year:2026})).status,200);
     assert.equal((await call('documents','LIST_OWN',{context:'CERTIFICATES',year:2026})).status,400);
     assert.equal(calls.some(path=>path.startsWith('www.googleapis.com')||path.includes('userinfo')),false);
   }finally{await mf.dispose();}
