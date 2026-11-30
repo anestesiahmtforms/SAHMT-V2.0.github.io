@@ -74,6 +74,7 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
   await card.getByRole('button',{name:'Atualizar perfil'}).click();
   await profileSaved;
   assert.deepEqual(profileChanges.map(profile=>[profile.uid,profile.displayName]),[['member','Álvaro Editado']]);
+  await page.locator('[data-people-card] form').waitFor({state:'detached'});
   await page.locator('[data-user-app-updates="member"]').waitFor({state:'attached'});
   await page.locator('[data-people-card]').filter({hasText:'Álvaro FA'}).locator('summary').filter({hasText:'Gerenciar usuário'}).click();
   await page.locator('[data-user-app-updates="member"]').click();

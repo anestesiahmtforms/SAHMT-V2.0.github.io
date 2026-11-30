@@ -54,7 +54,8 @@ function fieldList(rows){
 }
 
 function personCard({contact,profile,name,email},index,roleLabel,showRegistration,showEpidemiological,renderAccountActions){
- const search=[name,email,contact?.sigla,profile?.sigla,profile?.uid,roleLabel(profile?.role)].filter(Boolean).join(' ');
+ const categories=Array.isArray(profile?.memberCategories)?profile.memberCategories.map(key=>MEMBER_CATEGORIES[key]):[];
+ const search=[name,email,contact?.sigla,profile?.sigla,profile?.uid,roleLabel(profile?.role),...categories].filter(Boolean).join(' ');
  return `<li data-people-card data-people-search="${h(searchText(search))}">
   <div class="contact-list-heading"><strong>${h([contact?.sigla||profile?.sigla,name].filter(Boolean).join(' · '))}</strong></div>
   <small>${h([contact?.role||roleLabel(profile?.role),contact?.phone||profile?.phone,email].filter(Boolean).join(' · '))}</small>
@@ -112,7 +113,7 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
  const rows=combinePeople(contacts,profiles);
  const partial=[contactFailed&&'Contatos',profilesFailed&&'Contas do app'].filter(Boolean);
  host.innerHTML=`${partial.length?`<p role="status">${h(partial.join(' e '))} · consulta indisponível.</p>`:''}
- ${rows.length?'<label class="people-search">Buscar pessoas<input type="search" data-people-filter placeholder="Nome, sigla ou e-mail"></label><p data-people-no-match class="empty-state" hidden>Nenhuma pessoa encontrada.</p>':''}
+ ${rows.length?'<label class="people-search">Buscar pessoas<input type="search" data-people-filter placeholder="Nome, sigla, e-mail ou categoria"></label><p data-people-no-match class="empty-state" hidden>Nenhuma pessoa encontrada.</p>':''}
  ${renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation,renderAccountActions)}`;
  const filter=host.querySelector?.('[data-people-filter]');
  filter?.addEventListener('input',()=>{

@@ -199,7 +199,7 @@ test('mudança de período limpa histórico privado mesmo se ID existir novament
 test('sincronização geral não força V do relatório e PDF não é pré-carregado na abertura',()=>{
   const outbox=main.slice(main.indexOf('async function updateOutboxStatus()'),main.indexOf('function scheduleOutboxRetry'));
   assert.doesNotMatch(outbox,/reportSync\.innerHTML/);assert.match(main.slice(main.indexOf('function updateLabelReportSync()'),main.indexOf('async function loadLabelReport')),/updateReportSync\('labels'\)/);
-  const entry=main.slice(main.indexOf("if (route === 'labels') {",main.indexOf('async function loadModule')),main.indexOf("if (route === 'admin')",main.indexOf('async function loadModule')));
+  const entry=main.slice(main.indexOf("if (route === 'labels') {",main.indexOf('async function loadModule')),main.indexOf("if (route === 'people') {",main.indexOf('async function loadModule')));
   assert.doesNotMatch(entry,/loadReportPdfModule/);
 });
 
