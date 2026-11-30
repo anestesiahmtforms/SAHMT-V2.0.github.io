@@ -1,7 +1,14 @@
-import {openAppUpdatePanel as openRealPanel} from '/src/app-updates-targeted-admin.js';
 
 globalThis.__SAHMT_DEPLOYMENT__={target:location.pathname.includes('/gestao/')?'FB':'FA',externalManagementEnabled:true};
 const {deployment}=await import('/src/deployment-context.js');
+const {mountPeopleDirectory}=await import('/src/people-directory.js');
+const {mergeMemberCategoryAssignments,memberCategoryCounts,MEMBER_CATEGORIES}=await import('/src/member-categories.js');
+const {openUserAppUpdates}=await import('/src/app-updates-targeted-admin.js');
+const escapeHtml=value=>String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+const userRoles=[['temporario','Temporário'],['anestesiologista','Anestesiologista']];
+const userPermissions=[['admin','Administrar'],['usersManage','Gerenciar usuários']];
+const firstLoginCohortAdminUiEnabled=false,PROTECTED_FIRST_LOGIN_COHORTS=[];
+const firstLoginCohortForDisplay=()=>'';
 const {rememberModuleNavigation,rememberManagementReturn}=await import('/src/module-navigation.js');
 const repairAppFiles=()=>false,staleModuleFailure=()=>false;
 const fixtureManagementSession=async()=>({ensureManagementSession:async()=>true});
@@ -19,14 +26,29 @@ const yearEndStartup={setSession(){}};
 const loginView=()=>'<main>Login</main>',shellView=()=>'<main class="main-content"><div id="module-content"></div></main>';
 const preloadOperationalDataWhenIdle=()=>{},updateOutboxStatus=()=>{},bindModuleForm=()=>{},renderOnlineGate=()=>{app.textContent='Online gate';};
 const loadHome=()=>{app.textContent='Home';};
-const loadModule=route=>{if(route==='management')app.querySelector('#module-content').innerHTML=can('admin')?'<button type="button" data-app-update-panel>CONTROLE DE ATUALIZAÇÕES</button>':'<p>Gestão</p>';};
+async function loadModule(route){
+ const host=app.querySelector('#module-content');
+ if(route==='management'){host.innerHTML='<button type="button" data-app-update-panel>PESSOAS</button>';return;}
+ if(route!=='people')return;
+ const [users,assignments]=await Promise.all([api('users'),api('categories')]);
+ const profiles=mergeMemberCategoryAssignments(users,assignments);
+ const isCurrent=()=>currentRoute()==='people'&&can('admin');
+ if(!isCurrent())return;
+ const controls=document.createElement('section'),directory=document.createElement('section');
+ host.replaceChildren(controls,directory);
+ const administration=await preparePeopleAdministration({content:host,controls,profiles,assignments,isCurrent});
+ if(!isCurrent())return;
+ mountPeopleDirectory(directory,{contacts:[],profiles,isCurrent,roleLabel:()=>'',renderAccountActions:administration.renderProfile});
+ administration.bind();
+}
+const fixtureAdminData=async()=>({fiAdminEnabled:()=>true,saveUserProfile:input=>api('saveProfile',{profile:input})});
+const fixtureAppUpdates=async()=>({openUserAppUpdates:options=>openUserAppUpdates({...options,readRelease:async()=>200,services:{
+ readUserAppUpdates:(_,uid)=>api('read',{uid}),requestUserAppUpdate:(_,uid,minimumRelease)=>api('request',{uids:[uid],minimumRelease}),
+ cancelUserAppUpdate:(_,uid)=>api('cancel',{uid})
+}})});
+
 async function api(action,input={}){
   const response=await fetch('/__control-updates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:deployment.target,action,...input})});
   if(!response.ok)throw Error('unavailable');return response.json();
 }
-const fixturePanel=async()=>({openAppUpdatePanel:options=>openRealPanel({...options,readRelease:async()=>200,services:{
-  listAppUpdateUsers:()=>api('users'),listMemberCategoryAssignments:()=>api('categories'),readUserAppUpdates:(_,uid)=>api('read',{uid}),
-  requestUserAppUpdate:(_,uid,minimumRelease)=>api('request',{uids:[uid],minimumRelease}),
-  cancelUserAppUpdate:(_,uid)=>api('cancel',{uid}),sendAppUpdateBatch:(_,uids,minimumRelease)=>api('request',{uids,minimumRelease})
-}})});
 window.controlFixture={target:deployment.target,cutover:deployment.externalManagementEnabled};

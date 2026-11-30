@@ -169,7 +169,7 @@ test('novo perfil aprovado recebe somente as duas consultas gerais e conserva me
   assert.equal(record.firstLoginCohort, 'REVIEW');
   assert.ok(record.createdAt.serverTimestamp);
   assert.ok(record.updatedAt.serverTimestamp);
-  assert.deepEqual(h.reads.map((ref) => ref.collection), ['users', 'accessRequests']);
+  assert.deepEqual(h.reads.map((ref) => ref.collection), ['users']);
   assert.equal(h.batchCount(), 0);
   assert.deepEqual(input, before);
 });
@@ -279,21 +279,16 @@ test('entrada inválida continua impedindo consultas e gravações antes da conc
   }
 });
 
-test('aprovar solicitação PENDING salva o perfil e resolve a solicitação no mesmo lote', async () => {
+test('cadastro direto não consulta nem atualiza solicitações antigas', async () => {
   const h = harness({request: {status: 'PENDING'}});
   await h.save(profileInput({permissions: {eventsRead: true}}), 'admin-ficticio');
-  assert.equal(h.batchCount(), 1);
-  assert.equal(h.commitCount(), 1);
-  assert.equal(h.writes.length, 2);
+  assert.equal(h.batchCount(), 0);
+  assert.equal(h.commitCount(), 0);
+  assert.equal(h.writes.length, 1);
   assert.equal(h.writes[0].kind, 'set');
   assert.deepEqual(h.writes[0].ref, {collection: 'users', id: 'pessoa-ficticia'});
   assert.deepEqual(h.writes[0].record.permissions, {eventsRead: true, trainingsRead: true, notificationsRead: true});
-  assert.equal(h.writes[1].kind, 'update');
-  assert.deepEqual(h.writes[1].ref, {collection: 'accessRequests', id: 'pessoa-ficticia'});
-  assert.equal(h.writes[1].record.status, 'APPROVED');
-  assert.equal(h.writes[1].record.resolvedByUid, 'admin-ficticio');
-  assert.ok(h.writes[1].record.resolvedAt.serverTimestamp);
-  assert.deepEqual(Object.keys(h.writes[1].record).sort(), ['resolvedAt', 'resolvedByUid', 'status']);
+  assert.deepEqual(h.reads.map(ref=>ref.collection),['users']);
 });
 
 test('solicitação já resolvida mantém gravação direta e não altera a solicitação', async () => {
@@ -303,15 +298,6 @@ test('solicitação já resolvida mantém gravação direta e não altera a soli
   assert.equal(h.commitCount(), 0);
   assert.equal(h.writes.length, 1);
   assert.equal(h.writes[0].ref.collection, 'users');
-});
-
-test('falha do lote é propagada sem fallback nem gravação parcial do perfil aprovado', async () => {
-  const error = Object.assign(new Error('Falha fictícia de commit'), {code: 'permission-denied'});
-  const h = harness({request: {status: 'PENDING'}, commitError: error});
-  await assert.rejects(h.save(profileInput(), 'admin-ficticio'), (actual) => actual === error);
-  assert.equal(h.commitCount(), 1);
-  assert.equal(h.queuedBatch.length, 2);
-  assert.deepEqual(h.writes, []);
 });
 
 test('erro de leitura ou gravação é propagado sem concessão local nem resultado de sucesso falso', async () => {

@@ -4,18 +4,34 @@ import {decodeFields} from '../worker-training/firestore.js';
 import {fiError} from './store.js';
 const FI='sahmt-operacional-fi',FA='sahmt-17a16';
 const email=v=>String(v||'').trim().toLowerCase();
-export function createFiServiceToken({credentials,fetchImpl=fetch,now=Date.now}){
+export function createFiServiceToken({credentials,fetchImpl=fetch,now=Date.now,scope='https://www.googleapis.com/auth/datastore'}){
  if(credentials?.project_id!==FI||credentials.client_email!==`fi-control-worker@${FI}.iam.gserviceaccount.com`)throw fiError('FI_SERVICE_CONFIG_REQUIRED');
  let key;try{key=createPrivateKey(credentials.private_key);}catch{throw fiError('FI_SERVICE_CONFIG_REQUIRED');}
  let cached,pending;return async()=>{
   if(cached?.until>now()+60000)return cached.value;
   if(!pending)pending=(async()=>{const issued=Math.floor(now()/1000),b64=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
-   const unsigned=b64({alg:'RS256',typ:'JWT'})+'.'+b64({iss:credentials.client_email,scope:'https://www.googleapis.com/auth/datastore',aud:'https://oauth2.googleapis.com/token',iat:issued,exp:issued+3600});
+   const unsigned=b64({alg:'RS256',typ:'JWT'})+'.'+b64({iss:credentials.client_email,scope,aud:'https://oauth2.googleapis.com/token',iat:issued,exp:issued+3600});
    const response=await fetchImpl('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:unsigned+'.'+sign('RSA-SHA256',Buffer.from(unsigned),key).toString('base64url')}),redirect:'manual',signal:AbortSignal.timeout(15000)});
    const value=await boundedJson(response,16384);if(!response.ok||typeof value.access_token!=='string'||!Number.isFinite(value.expires_in)||value.expires_in<120||value.expires_in>3600)throw fiError('FI_SERVICE_AUTH_FAILED');
    cached={value:value.access_token,until:now()+value.expires_in*1000};return cached.value;
   })().finally(()=>pending=null);return pending;
  };
+}
+
+export async function lookupVerifiedFaGoogleAccount(address,{getAccessToken,fetchImpl=fetch}){
+ const response=await fetchImpl('https://identitytoolkit.googleapis.com/v1/projects/'+FA+'/accounts:lookup',{
+  method:'POST',headers:{Authorization:'Bearer '+await getAccessToken(),'Content-Type':'application/json'},
+  body:JSON.stringify({email:[address]}),redirect:'manual',signal:AbortSignal.timeout(10000)
+ });
+ if(!response.ok){
+  if(response.status===404)return null;
+  throw fiError('FI_ADMIN_ACCOUNT_LOOKUP_UNAVAILABLE',503);
+ }
+ const {users}=await boundedJson(response,65536);
+ const account=users?.length===1?users[0]:null;
+ if(!account||email(account.email)!==address||account.emailVerified!==true||account.disabled===true||
+    !Array.isArray(account.providerUserInfo)||!account.providerUserInfo.some(p=>p.providerId==='google.com'))return null;
+ return account.localId;
 }
 async function verifyAppCheck(token,{fetchImpl,now=Date.now}){
  try{

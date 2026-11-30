@@ -12,7 +12,6 @@ export const saveContact=(...args)=>invoke('saveContact',args);
 export const updateContactRegistrationFields=(...args)=>invoke('updateContactRegistrationFields',args);
 export const syncEventMemberDirectory=(...args)=>invoke('syncEventMemberDirectory',args);
 export const listUserProfiles=(...args)=>invoke('listUserProfiles',args);
-export const listAccessRequests=(...args)=>invoke('listAccessRequests',args);
 export const listMemberCategoryAssignments=(...args)=>invoke('listMemberCategoryAssignments',args);
 export const saveUserProfile=(...args)=>invoke('saveUserProfile',args);
 export const setFirstLoginCohort=(...args)=>invoke('setFirstLoginCohort',args);

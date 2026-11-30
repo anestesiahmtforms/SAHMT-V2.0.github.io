@@ -1,9 +1,8 @@
 import {formatDisplayDate} from './date-format.js';
-import {MEMBER_CATEGORIES} from './member-categories.js';
+import {MEMBER_CATEGORIES,administrativeProfileGroup} from './member-categories.js';
 import {renderProfessionalRegistration} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {isSystemOwnerEmail} from './system-account-exclusions.js';
-import {canonicalMemberCategory} from './member-categories.js';
 
 const text=value=>typeof value==='string'?value.trim():'';
 const address=value=>{
@@ -54,8 +53,9 @@ function fieldList(rows){
  return fields.length?`<dl class="people-fields">${fields.map(([label,value])=>`<div><dt>${h(label)}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`:'';
 }
 
-function personCard({contact,profile,name,email},index,roleLabel,showRegistration,showEpidemiological){
- return `<li>
+function personCard({contact,profile,name,email},index,roleLabel,showRegistration,showEpidemiological,renderAccountActions){
+ const search=[name,email,contact?.sigla,profile?.sigla,profile?.uid,roleLabel(profile?.role)].filter(Boolean).join(' ');
+ return `<li data-people-card data-people-search="${h(searchText(search))}">
   <div class="contact-list-heading"><strong>${h([contact?.sigla||profile?.sigla,name].filter(Boolean).join(' · '))}</strong></div>
   <small>${h([contact?.role||roleLabel(profile?.role),contact?.phone||profile?.phone,email].filter(Boolean).join(' · '))}</small>
   <details data-person="${index}"><summary>Informações pessoais</summary>
@@ -75,42 +75,60 @@ function personCard({contact,profile,name,email},index,roleLabel,showRegistratio
    <summary>Cadastro Epidemiológico <span class="people-registration__status" data-registration-status>Consultando…</span></summary>
    <div data-person-epidemiological-record aria-live="polite"></div>
   </details>`:''}
+  ${profile?renderAccountActions?.(profile)||'':''}
  </li>`;
 }
 
 const peopleGroups=[
- ['EFETIVO','Equipe',['equipe','efetivo']],
+ ['EFETIVO','Efetivos',['equipe','efetivo']],
  ['RESIDENTE','Residentes',['residente','residentes','r1','r2','r3','residente 1','residente 2','residente 3','residente r1','residente r2','residente r3']],
- ['SUBSTITUTO','Substituto',['substituto','substituta']]
+ ['SUBSTITUTO','Substitutos',['substituto','substituta']]
 ];
 
-function renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation){
+const searchText=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR');
+
+function renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation,renderAccountActions){
  if(!rows.length)return '<p class="empty-state">Nenhuma pessoa encontrada nas fontes consultadas.</p>';
  const unassigned='SEM_GRUPO';
- const groups=new Map([...peopleGroups.map(([id])=>[id,[]]),[unassigned,[]]]);
+ const order=[...peopleGroups,[unassigned,'Sem grupo definido'],['ADMINISTRADOR','Administradores']];
+ const groups=new Map(order.map(([id])=>[id,[]]));
  rows.forEach((row,index)=>{
-  const categories=row.profile?.memberCategories;
-  const assigned=peopleGroups.find(([id])=>Array.isArray(categories)&&categories.some(category=>canonicalMemberCategory(category)===id));
   const role=text(row.contact?.role).toLowerCase().replace(/\s+/g,' ');
-  const group=assigned||peopleGroups.find(([, , roles])=>roles.includes(role));
-  groups.get(group?.[0]||unassigned).push(personCard(row,index,roleLabel,
-   registrationRequest&&row.canLinkProfessional,readEpidemiologicalParticipation&&row.profile&&row.canLinkProfessional));
+  const group=administrativeProfileGroup(row.profile)||peopleGroups.find(([, , roles])=>roles.includes(role))?.[0]||unassigned;
+  groups.get(group).push(personCard(row,index,roleLabel,
+   registrationRequest&&row.canLinkProfessional,readEpidemiologicalParticipation&&row.profile&&row.canLinkProfessional,renderAccountActions));
  });
- return [...peopleGroups,[unassigned,'Sem grupo definido']].map(([id,label])=>{
+ return order.map(([id,label])=>{
   const cards=groups.get(id);
-  if(id===unassigned&&!cards.length)return '';
-  return `<section aria-labelledby="people-group-${id}">
+  if(!cards.length)return '';
+  return `<section data-people-group aria-labelledby="people-group-${id}">
    <h3 id="people-group-${id}">${label}</h3>
-   ${cards.length?`<ul class="record-list people-directory">${cards.join('')}</ul>`:'<p class="empty-state">Nenhuma pessoa neste grupo.</p>'}
+   <ul class="record-list people-directory">${cards.join('')}</ul>
   </section>`;
  }).join('');
 }
 
-export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest,readRegistrationFiles,readEpidemiologicalParticipation,readTeamEntry,occurrenceGrantAccess,contactFailed=false,profilesFailed=false,isCurrent,registrationCurrent=isCurrent,roleLabel}) {
+export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest,readRegistrationFiles,readEpidemiologicalParticipation,readTeamEntry,occurrenceGrantAccess,contactFailed=false,profilesFailed=false,isCurrent,registrationCurrent=isCurrent,roleLabel,renderAccountActions}) {
  const rows=combinePeople(contacts,profiles);
  const partial=[contactFailed&&'Contatos',profilesFailed&&'Contas do app'].filter(Boolean);
  host.innerHTML=`${partial.length?`<p role="status">${h(partial.join(' e '))} · consulta indisponível.</p>`:''}
- ${renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation)}`;
+ ${rows.length?'<label class="people-search">Buscar pessoas<input type="search" data-people-filter placeholder="Nome, sigla ou e-mail"></label><p data-people-no-match class="empty-state" hidden>Nenhuma pessoa encontrada.</p>':''}
+ ${renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation,renderAccountActions)}`;
+ const filter=host.querySelector?.('[data-people-filter]');
+ filter?.addEventListener('input',()=>{
+  const term=searchText(filter.value.trim());
+  let visible=0;
+  for(const group of host.querySelectorAll('[data-people-group]')){
+   let matches=0;
+   for(const card of group.querySelectorAll('[data-people-card]')){
+    card.hidden=!card.dataset.peopleSearch.includes(term);
+    if(!card.hidden)matches++;
+   }
+   group.hidden=matches===0;
+   visible+=matches;
+  }
+  host.querySelector('[data-people-no-match]').hidden=visible>0;
+ });
  let catalogRequest;
  const registrations=()=>catalogRequest||=(registrationRequest('LIST',{}).then(({rows})=>{
   if(!Array.isArray(rows))throw Error('PEOPLE_FC_LIST');

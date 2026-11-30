@@ -31,3 +31,12 @@ body:has(.fi-admin-dialog[open]){overflow:hidden}
 .people-registration__status{margin-inline-start:.5em;font-weight:600}
 .people-registration[open] :is([data-person-fc],[data-person-epidemiological-record]){margin-bottom:10px}
 .people-directory [data-person-fc]{font-size:.84rem}
+
+.people-search{display:grid;gap:6px;margin:16px 0;font-weight:750}
+.people-search input{width:100%;min-width:0;font-size:16px}
+.people-directory>[data-people-card][hidden],[data-people-group][hidden],[data-people-no-match][hidden]{display:none}
+.people-account-actions{padding-inline:12px;border:1px solid #cbdce4;border-radius:8px;background:#f3f8fa}
+.people-account-actions[open]{padding-block-end:12px}
+.people-account-actions small,.people-account-actions code{display:block}
+.people-account-actions .admin-user-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.people-account-actions .admin-user-actions button{max-width:100%;white-space:normal}

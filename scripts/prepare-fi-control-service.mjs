@@ -17,7 +17,8 @@ try{
  const selected=process.argv.includes('--fc-only')?['FC']:Object.keys(owners);
  for(const alias of selected){
   const owner=alias==='FI'?token:await firebaseCliAccountToken(owners[alias]),id=FI_PROJECTS[alias],writer=['FI','FA','FJ'].includes(alias);
-  const permissions=['datastore.entities.get','datastore.entities.list',...(writer?['datastore.databases.get','datastore.entities.create','datastore.entities.update']:[])].sort();
+  const permissions=['datastore.entities.get','datastore.entities.list',...(writer?['datastore.databases.get','datastore.entities.create','datastore.entities.update']:[]),
+   ...(alias==='FA'?['firebaseauth.users.get']:[])].sort();
   const roleId=alias==='FI'?'sahmtFiControlRuntime':writer?'sahmtFiControlProjection':'sahmtFiControlSourceReader',roleName=`projects/${id}/roles/${roleId}`;
   const roleUrl='https://iam.googleapis.com/v1/'+roleName;let role=await api(roleUrl,owner,undefined,'GET',true);
   if(!role)role=await api(`https://iam.googleapis.com/v1/projects/${id}/roles`,owner,{roleId,role:{title:roleId,stage:'GA',includedPermissions:permissions}});

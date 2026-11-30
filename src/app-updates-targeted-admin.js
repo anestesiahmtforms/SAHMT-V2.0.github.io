@@ -62,12 +62,13 @@ export async function latestAppRelease(target, {fetchImpl = fetch, origin = loca
   return release;
 }
 export async function openUserAppUpdates({actorUid, profile, target, isCurrent,
-  root = document, services, readRelease = latestAppRelease}) {
+  root = document, services, readRelease = latestAppRelease,
+  readPushStatuses = services ? null : readTeamPushStatuses}) {
   const data = services || await import('./fi-admin-data.js');
   if (!isCurrent()) return () => {};
   const dialog = root.createElement('dialog'); dialog.className = 'admin-app-updates';
   dialog.setAttribute('aria-labelledby', 'admin-app-updates-title');
-  dialog.innerHTML = `<header><h2 id="admin-app-updates-title">ATUALIZAÇÃO POR APARELHO</h2><p>${escape(profile.displayName || profile.email || profile.uid)}</p></header><section><p>A exigência vale somente para esta pessoa neste app (${escape(target)}), na próxima abertura. Cada aparelho confirma separadamente. Um formulário em uso continua aberto.</p><p data-request-state></p><div class="admin-user-actions"><button type="button" class="primary-button" data-request-update>EXIGIR VERSÃO ATUAL</button><button type="button" class="secondary-button" data-cancel-update>CANCELAR EXIGÊNCIA</button></div><p data-admin-update-status role="status" aria-live="polite"></p><h3>Aparelhos conhecidos</h3><p>Confirmação informa a versão realmente aberta neste navegador. Aparelhos sem este controle só aparecem depois da primeira conexão atualizada. Um aparelho confirmado não confirma os demais.</p><div data-device-list></div><button type="button" class="secondary-button" data-refresh-devices>CONFERIR CONFIRMAÇÕES</button><h3>Primeira atualização de um Android antigo</h3><p>Se o aparelho ficou preso na versão antiga, abra este link nele uma vez, no navegador usado pelo app. Depois, reabra o app instalado. A sessão e os dados salvos são preservados. No iPhone instalado, prefira “Atualizar agora” ou a opção de reparar dentro do próprio app: o Safari pode manter uma instalação separada.</p><label>Link de recuperação<input readonly data-recovery-link value="${escape(recoveryUrl(target))}"></label><button type="button" class="secondary-button" data-copy-recovery>COPIAR LINK</button></section><footer><button type="button" class="secondary-button" data-close-updates>VOLTAR</button></footer>`;
+  dialog.innerHTML = `<header><h2 id="admin-app-updates-title">ATUALIZAÇÃO POR APARELHO</h2><p>${escape(profile.displayName || profile.email || profile.uid)}</p></header><section><p>A exigência vale somente para esta pessoa neste app (${escape(target)}), na próxima abertura. Cada aparelho confirma separadamente. Um formulário em uso continua aberto.</p><p data-request-state></p><div class="admin-user-actions"><button type="button" class="primary-button" data-request-update>EXIGIR VERSÃO ATUAL</button><button type="button" class="secondary-button" data-cancel-update>CANCELAR EXIGÊNCIA</button></div><p data-admin-update-status role="status" aria-live="polite"></p><h3>Aparelhos conhecidos</h3>${target==='FA'&&readPushStatuses&&profile.memberCategories?.includes('EFETIVO')?'<p data-user-push>Push: conferindo…</p>':''}<p>Confirmação informa a versão realmente aberta neste navegador. Aparelhos sem este controle só aparecem depois da primeira conexão atualizada. Um aparelho confirmado não confirma os demais.</p><div data-device-list></div><button type="button" class="secondary-button" data-refresh-devices>CONFERIR CONFIRMAÇÕES</button><h3>Primeira atualização de um Android antigo</h3><p>Se o aparelho ficou preso na versão antiga, abra este link nele uma vez, no navegador usado pelo app. Depois, reabra o app instalado. A sessão e os dados salvos são preservados. No iPhone instalado, prefira “Atualizar agora” ou a opção de reparar dentro do próprio app: o Safari pode manter uma instalação separada.</p><label>Link de recuperação<input readonly data-recovery-link value="${escape(recoveryUrl(target))}"></label><button type="button" class="secondary-button" data-copy-recovery>COPIAR LINK</button></section><footer><button type="button" class="secondary-button" data-close-updates>VOLTAR</button></footer>`;
   let closed = false, busy = false, loadId = 0,stopDevices=()=>{};
   const close = () => {closed = true; loadId++;stopDevices(); dialog.close(); dialog.remove();};
   const current = () => !closed && isCurrent();
@@ -107,7 +108,13 @@ export async function openUserAppUpdates({actorUid, profile, target, isCurrent,
   };
   dialog.querySelector('[data-close-updates]').onclick = close;
   dialog.addEventListener('cancel', event => {event.preventDefault(); close();});
-  root.body.append(dialog); dialog.showModal(); await run(refresh);
+  root.body.append(dialog); dialog.showModal();
+  const push=dialog.querySelector('[data-user-push]');
+  if(push)void readPushStatuses([profile.uid],{isCurrent:current,onItems:items=>{
+    const active=items?.find(item=>item.uid===profile.uid)?.active;
+    if(current())push.textContent=active===true?'Push ativo':active===false?'Push inativo':'Push não confirmado';
+  }}).catch(()=>{if(current())push.textContent='Push não confirmado';});
+  await run(refresh);
   return close;
 }
 

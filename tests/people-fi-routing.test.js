@@ -22,7 +22,7 @@ test('Pessoas groups the directory in display order and keeps contacts without a
  ];
  mountPeopleDirectory(host,{contacts,profiles,roleLabel:role=>role});
  assert.deepEqual([...host.innerHTML.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map(match=>match[1]),
-  ['Equipe','Residentes','Substituto']);
+  ['Efetivos','Residentes','Substitutos']);
  assert.deepEqual([...host.innerHTML.matchAll(/<strong>([^<]+)<\/strong>/g)].map(match=>match[1]),
   ['AA · Ana','BB · Bruno','CC · Caio','Élio','ZZ · Zélia','Davi']);
  assert.deepEqual([...host.innerHTML.matchAll(/data-person="(\d+)"/g)].map(match=>Number(match[1])),[0,1,2,4,5,3]);

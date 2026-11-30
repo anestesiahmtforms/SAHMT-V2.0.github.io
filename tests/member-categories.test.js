@@ -1,8 +1,21 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {MEMBER_CATEGORIES,buildMemberCategoryRoster,normalizeMemberCategories,memberMatchesCategory,mergeMemberCategoryAssignments,memberCategoryCounts} from '../src/member-categories.js';
+import {MEMBER_CATEGORIES,buildMemberCategoryRoster,normalizeMemberCategories,memberMatchesCategory,mergeMemberCategoryAssignments,memberCategoryCounts,administrativeProfileGroup} from '../src/member-categories.js';
 import {planMemberCategoryDocuments,MEMBER_CATEGORY_PROJECTS} from '../scripts/lib/member-category-plan.js';
 import {addMemberCategoryRules} from '../scripts/lib/member-category-rules.js';
 const roster=()=>({...Object.fromEntries(Object.keys(MEMBER_CATEGORIES).map(k=>[k,[]])),EFETIVO:['Member@Example.test'],RESIDENTE:['resident@example.test'],ADMINISTRADOR:['member@example.test']});
+test('administration gives priority to administrator classification and joins all three residency years',()=>{
+ const profiles=[
+  {uid:'admin',displayName:'Ana',memberCategories:['EFETIVO','ADMINISTRADOR']},
+  {uid:'sub',displayName:'Alice',memberCategories:['SUBSTITUTO']},
+  {uid:'effective2',displayName:'Bruno',memberCategories:['EFETIVO']},
+  {uid:'resident2',displayName:'Zélia',role:'residente'},
+  {uid:'effective1',displayName:'Álvaro',memberCategories:['EFETIVO']},
+  {uid:'resident1',displayName:'Ana',memberCategories:['RESIDENTE_2']},
+  {uid:'unknown',displayName:'Carlos'},
+  {uid:'permission',displayName:'Beatriz',permissions:{admin:true}}
+ ];
+ assert.deepEqual(profiles.map(administrativeProfileGroup),['ADMINISTRADOR','SUBSTITUTO','EFETIVO','RESIDENTE','EFETIVO','RESIDENTE',null,'ADMINISTRADOR']);
+});
 test('affiliation and administrator membership coexist without permission grants',()=>{
  const rows=buildMemberCategoryRoster(roster());assert.deepEqual(rows[0],{email:'member@example.test',memberCategories:['EFETIVO','ADMINISTRADOR']});
  assert.equal(memberMatchesCategory({...rows[0],permissions:{}},'ADMINISTRADOR'),true);assert.equal(rows[0].permissions,undefined);

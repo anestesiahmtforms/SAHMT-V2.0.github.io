@@ -25,6 +25,11 @@ export function mergeMemberCategoryAssignments(profiles,assignments){
 export function memberCategoryCounts(assignments){
  return Object.fromEntries(MEMBER_CATEGORY_IDS.map(id=>[id,assignments.filter(row=>normalizeMemberCategories(row.memberCategories).includes(id)).length]));
 }
+export function administrativeProfileGroup(profile){
+ const categories=Array.isArray(profile?.memberCategories)?profile.memberCategories.map(canonicalMemberCategory):[];
+ if(profile?.role==='administrador_app'||profile?.permissions?.admin===true||categories.includes('ADMINISTRADOR'))return 'ADMINISTRADOR';
+ return categories.find(id=>affiliations.has(id))||(profile?.role==='residente'?'RESIDENTE':null);
+}
 export function buildMemberCategoryRoster(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(id=>!MEMBER_CATEGORY_IDS.includes(id)))throw Error('MEMBER_ROSTER_INVALID');
  const members=new Map();

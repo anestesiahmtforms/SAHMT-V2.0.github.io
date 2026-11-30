@@ -1,21 +1,22 @@
 import {deployment} from './deployment-context.js';
 import {rememberModuleNavigation,rememberManagementReturn} from './module-navigation.js';
 import {repairAppFiles,staleModuleFailure} from './app-repair.js';
-const routes = new Set(['fi-control', 'fi-search', 'communications', 'home', 'schedule', 'events', 'labels', 'management-hub', 'functional', 'year-end-schedule', 'management', 'qmentum', 'fg-performance', 'fc-performance', 'checklist', 'training', 'occurrences', 'people', 'admin', 'app-updates-control', 'offline']);
+const routes = new Set(['fi-control', 'fi-search', 'communications', 'home', 'schedule', 'events', 'labels', 'management-hub', 'functional', 'year-end-schedule', 'management', 'qmentum', 'fg-performance', 'fc-performance', 'checklist', 'training', 'occurrences', 'people', 'offline']);
 let navigationGeneration=0;
+const canonicalRoute=route=>route==='events'?'schedule':['admin','app-updates-control'].includes(route)?'people':route;
 export function isAppUpdateRequired(doc=globalThis.document) {
   return Boolean(doc?.querySelector?.('dialog[data-app-update-required][open]'));
 }
 
 export function currentRoute() {
   let route = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home';
-  if (route === 'events') route = 'schedule';
-  if (deployment.target === 'FB') return ['management','training','qmentum','fg-performance', 'fc-performance','app-updates-control'].includes(route) ? route : 'management';
+  route=canonicalRoute(route);
+  if (deployment.target === 'FB') return ['management','training','qmentum','fg-performance', 'fc-performance','people'].includes(route) ? route : 'management';
   return routes.has(route) ? route : 'home';
 }
 
 export async function navigate(route, {panel} = {}) {
-  if (route === 'events') route = 'schedule';
+  route=canonicalRoute(route);
   if (!routes.has(route)||isAppUpdateRequired()) return;
   const generation=++navigationGeneration,sourceHash=location.hash;
   const isCurrent=()=>generation===navigationGeneration&&location.hash===sourceHash&&!isAppUpdateRequired();

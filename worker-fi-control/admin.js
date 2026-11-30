@@ -15,7 +15,7 @@ const getMany=(reader,keys)=>reader.getMany?reader.getMany(keys):Promise.all(key
 function authorize(actor,action) {
   const p=actor?.profile,l=actor?.identityLink;
   if(!uidValid(actor?.uid)||!uidValid(actor?.fiUid)||!l||l.active!==true||l.faUid!==actor.uid||l.fiUid!==actor.fiUid||email(l.email)!==email(actor.email)||!email(actor.email)||p?.uid!==actor.fiUid||email(p.email)!==email(actor.email)||p.active!==true||p.access!==true) fail('FI_ADMIN_FORBIDDEN',403);
-  const permission=action.startsWith('people.')?'peopleManage':action.startsWith('admin.users.')||['admin.requests.list','admin.categories.list'].includes(action)?'usersManage':'admin';
+  const permission=action.startsWith('people.')?'peopleManage':action.startsWith('admin.users.')||action==='admin.categories.list'?'usersManage':'admin';
   if(!admin(actor)&&p.permissions?.[permission]!==true)fail('FI_ADMIN_FORBIDDEN',403);
 }
 function contactInput(input) {
@@ -33,7 +33,7 @@ function stamp(current,actor,time) {
 }
 
 /** All actor fields must originate in the worker's verified FA gate + FI identity lookup. */
-export function createFiAdminService({store,projections={},now=Date.now}) {
+export function createFiAdminService({store,projections={},now=Date.now,lookupAccount=async()=>null}) {
   async function list(source,collection,cap=1000) {
     if(!source)fail('FI_ADMIN_PROJECTION_UNAVAILABLE',503);
     const rows=await source.list(collection,[],cap+1);if(rows.length>cap)fail('FI_ADMIN_CATALOG_LIMIT',409);return rows;
@@ -52,7 +52,7 @@ export function createFiAdminService({store,projections={},now=Date.now}) {
         const snapshots=await getMany(tx,job.writes.map(w=>[w.collection,w.id]));
         for(let i=0;i<job.writes.length;i++) {
           const w=job.writes[i],old=snapshots[i];
-          if(w.email&&email(old?.email)!==email(w.email))fail('FI_ADMIN_PROJECTION_IDENTITY_MISMATCH',409);
+          if(w.email&&(old?email(old.email)!==email(w.email)||w.kind==='profile'&&old.uid!==w.id:!w.allowMissing))fail('FI_ADMIN_PROJECTION_IDENTITY_MISMATCH',409);
           if((old?.[w.versionField]||0)>=w.version)continue;
           let next;
           if(w.kind==='profile') {
@@ -124,7 +124,6 @@ export function createFiAdminService({store,projections={},now=Date.now}) {
         .map(({uid,email,displayName,sigla,active,access})=>({uid,email,displayName,sigla,active,access}));
     }
     if(action==='admin.categories.list')return list(store,'memberCategoryAssignments');
-    if(action==='admin.requests.list')return (await list(projections.FA,'accessRequests')).filter(r=>r.status==='PENDING'&&!isSystemOwnerEmail(r.email));
     if(action==='admin.features.get'){const record=await store.get('appConfig','app');return {features:normalizeAppFeatures(record?.features||DEFAULT_APP_FEATURES),version:version(record)};}
     if(action==='admin.features.save') {
       const keys=Object.keys(DEFAULT_APP_FEATURES),features=input.features;
@@ -136,28 +135,33 @@ export function createFiAdminService({store,projections={},now=Date.now}) {
       });
     }
     if(action==='admin.users.save') {
-      if(input.uid===actor.uid)fail('FI_ADMIN_SELF_EDIT',403);
       const targetEmail=email(input.email),displayName=String(input.displayName||'').trim(),role=input.role;
-      if(!uidValid(input.uid)||!/^\S+@\S+\.\S+$/.test(targetEmail)||!displayName||displayName.length>120||!roles.has(role)||isSystemOwnerEmail(targetEmail)||typeof input.active!=='boolean'||typeof input.access!=='boolean')fail('FI_ADMIN_USER_INVALID');
+      if(input.uid===actor.uid)fail('FI_ADMIN_SELF_EDIT',403);
+      if(input.uid&&!uidValid(input.uid)||!/^\S+@\S+\.\S+$/.test(targetEmail)||targetEmail.length>200||!displayName||displayName.length>120||!roles.has(role)||isSystemOwnerEmail(targetEmail)||typeof input.active!=='boolean'||typeof input.access!=='boolean')fail('FI_ADMIN_USER_INVALID');
       if(!input.permissions||Array.isArray(input.permissions)||Object.entries(input.permissions).some(([key,value])=>!permissions.has(key)||typeof value!=='boolean'))fail('FI_ADMIN_PERMISSIONS_INVALID');
-      const source=await projections.FA?.get('users',input.uid),pending=await projections.FA?.get('accessRequests',input.uid);
-      if(source&&email(source.email)!==targetEmail)fail('FI_ADMIN_PROJECTION_IDENTITY_MISMATCH',409);
-      if(!source&&email(pending?.email)!==targetEmail)fail('FI_ADMIN_PROJECTION_IDENTITY_MISMATCH',409);
-      const newRequest=!source&&pending?.uid===input.uid&&pending.status==='PENDING'&&email(pending.email)===targetEmail;
-      if(!source&&!newRequest)fail('FI_ADMIN_IDENTITY_UNLINKED',409);
-      if(newRequest&&(await store.list('users',[{field:'email',op:'EQUAL',value:targetEmail}],3)).length)fail('FI_ADMIN_IDENTITY_UNLINKED',409);
+      const resolvedUid=input.uid||await lookupAccount(targetEmail);
+      if(!uidValid(resolvedUid))fail('FI_ADMIN_ACCOUNT_NOT_FOUND',409);
+      if(resolvedUid===actor.uid)fail('FI_ADMIN_SELF_EDIT',403);
+      const source=await projections.FA.get('users',resolvedUid);
+      if(source&&(source.uid!==resolvedUid||email(source.email)!==targetEmail))fail('FI_ADMIN_PROJECTION_IDENTITY_MISMATCH',409);
+      if(!source&&input.uid&&await lookupAccount(targetEmail)!==resolvedUid)fail('FI_ADMIN_ACCOUNT_NOT_FOUND',409);
+      if(!source){
+        const matching=await store.list('users',[{field:'email',op:'EQUAL',value:targetEmail}],3);
+        if(matching.some(row=>row.uid!==resolvedUid))fail('FI_ADMIN_IDENTITY_UNLINKED',409);
+      }
       if(!admin(actor)&&(role==='administrador_app'||input.permissions.admin===true||input.permissions.usersManage===true||source?.role==='administrador_app'||source?.permissions?.admin===true||source?.permissions?.usersManage===true))fail('FI_ADMIN_FORBIDDEN',403);
       return commit(actor,action,'FA',async(tx,time)=>{
-        const link=newRequest?await tx.get('fiAdminIdentityLinks',input.uid):await linked(input.uid,targetEmail,tx),old=await tx.get('fiAdminUsers',input.uid),local=newRequest?await tx.get('users',input.uid):null;expectVersion(old,input.expectedVersion);
-        if(newRequest&&(link||old||local))fail('FI_ADMIN_IDENTITY_UNLINKED',409);
-        const record={uid:input.uid,email:targetEmail,displayName,role,sigla:String(input.sigla||'').trim().toUpperCase().slice(0,20),phone:String(input.phone||'').trim().slice(0,40),active:input.active,access:input.access,permissions:withGeneralReadPermissions(Object.fromEntries(Object.entries(input.permissions).filter(([,v])=>v)),input),...stamp(old,actor,time)};
-        if(newRequest){await tx.create('fiAdminIdentityLinks',input.uid,{faUid:input.uid,fiUid:input.uid,email:targetEmail,active:true,bindingMethod:'VERIFIED_FA_ACCESS_REQUEST'});await tx.create('users',input.uid,{...record,faUid:input.uid});}
-        await tx.set('fiAdminUsers',input.uid,record);
-        const writes=[{collection:'users',id:input.uid,data:record,kind:'profile',email:source?targetEmail:undefined,version:record.version,versionField:'fiAdminProfileVersion'}];
-        // Omit undefined fields: Firestore REST accepts only serializable records.
-        if(!source)delete writes[0].email;
-        if(pending?.status==='PENDING')writes.push({collection:'accessRequests',id:input.uid,data:{status:'APPROVED',resolvedByUid:actor.uid,resolvedAt:time},merge:true,email:targetEmail,version:record.version,versionField:'fiAdminVersion'});
-        return {value:{record:{id:input.uid,...record}},writes};
+        const [link,old]=await getMany(tx,[['fiAdminIdentityLinks',resolvedUid],['fiAdminUsers',resolvedUid]]);
+        expectVersion(old,input.expectedVersion);
+        if(link){
+          if(link.active!==true||link.faUid!==resolvedUid||!uidValid(link.fiUid)||email(link.email)!==targetEmail||
+             old&&(old.uid!==resolvedUid||email(old.email)!==targetEmail))fail('FI_ADMIN_IDENTITY_UNLINKED',409);
+        }else if(source||old||await tx.get('users',resolvedUid))fail('FI_ADMIN_IDENTITY_UNLINKED',409);
+        const record={uid:resolvedUid,email:targetEmail,displayName,role,sigla:String(input.sigla||'').trim().toUpperCase().slice(0,20),phone:String(input.phone||'').trim().slice(0,40),active:input.active,access:input.access,permissions:withGeneralReadPermissions(Object.fromEntries(Object.entries(input.permissions).filter(([,v])=>v)),input),...stamp(old,actor,time)};
+        if(!link){await tx.create('fiAdminIdentityLinks',resolvedUid,{faUid:resolvedUid,fiUid:resolvedUid,email:targetEmail,active:true,bindingMethod:'VERIFIED_FA_GOOGLE'});await tx.create('users',resolvedUid,{...record,faUid:resolvedUid});}
+        await tx.set('fiAdminUsers',resolvedUid,record);
+        const writes=[{collection:'users',id:resolvedUid,data:record,kind:'profile',email:targetEmail,allowMissing:!source,version:record.version,versionField:'fiAdminProfileVersion'}];
+        return {value:{record:{id:resolvedUid,...record}},writes};
       });
     }
     if(action==='admin.users.cohort') {
@@ -167,7 +171,7 @@ export function createFiAdminService({store,projections={},now=Date.now}) {
         const old=await tx.get('fiAdminUsers',input.uid);if(!old)fail('FI_ADMIN_USER_MISSING',404);await linked(input.uid,old.email,tx);expectVersion(old,input.expectedVersion);
         const source=await projections.FA.get('users',input.uid);if(!canReclassifyFirstLoginCohort(source?.firstLoginCohort,input.cohort))fail('FI_ADMIN_COHORT_PROTECTED',409);
         const record={...old,firstLoginCohort:input.cohort,...stamp(old,actor,time)};await tx.set('fiAdminUsers',input.uid,record);
-        return {value:{uid:input.uid,firstLoginCohort:input.cohort,changed:source?.firstLoginCohort!==input.cohort},writes:[{collection:'users',id:input.uid,data:{firstLoginCohort:input.cohort,updatedAt:time},email:old.email,merge:true,version:record.version,versionField:'fiAdminCohortVersion'}]};
+        return {value:{uid:input.uid,firstLoginCohort:input.cohort,version:record.version,changed:source?.firstLoginCohort!==input.cohort},writes:[{collection:'users',id:input.uid,data:{firstLoginCohort:input.cohort,updatedAt:time},email:old.email,merge:true,version:record.version,versionField:'fiAdminCohortVersion'}]};
       });
     }
     if(action==='updates.read') {

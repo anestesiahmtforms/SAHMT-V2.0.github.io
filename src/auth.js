@@ -251,9 +251,6 @@ async function onAuthChangedProfile(user, onState, currentGeneration, getGenerat
     serverResultReceived = true;
     if (!snapshot.exists()) {
       onState({status: 'profile-missing', user});
-      const requestSnapshot = await readOwnProfileDocument(user,{collection:'accessRequests',isCurrent,signal});
-      if (currentGeneration !== getGeneration()) return;
-      onState({status: requestSnapshot.exists() && requestSnapshot.data().status === 'PENDING' ? 'access-pending' : 'profile-missing', user});
       return;
     }
     const profile = snapshot.data();

@@ -8,10 +8,14 @@ export function createFiAdminAdapter({request,getActorUid}){
   async updateContactRegistrationFields(records,uid){const r=await call('people.import',{records:records.map(row=>({...contacts.get(row.sigla),...row,expectedVersion:contacts.get(row.sigla)?.version||0}))},uid);contacts.clear();return r;},
   async syncEventMemberDirectory(uid){return (await call('people.sync',{},uid)).count;},
   async listUserProfiles(){const rows=await call('admin.users.list');users=new Map(rows.map(r=>[r.uid,r]));return rows;},
-  async listAccessRequests(){return call('admin.requests.list');},
   async listMemberCategoryAssignments(){return call('admin.categories.list');},
-  async saveUserProfile(input,uid){const r=await call('admin.users.save',{...input,expectedVersion:users.get(input.uid)?.version||0},uid);users.set(input.uid,r.record);return r.record;},
-  async setFirstLoginCohort(uid,cohort){const r=await call('admin.users.cohort',{uid,cohort,expectedVersion:users.get(uid)?.version||0});users.clear();return r;},
+  async saveUserProfile(input,uid){const r=await call('admin.users.save',{...input,expectedVersion:users.get(input.uid)?.version||0},uid);users.set(r.record.uid,r.record);return r.record;},
+  async setFirstLoginCohort(uid,cohort){
+   const profile=users.get(uid);
+   const r=await call('admin.users.cohort',{uid,cohort,expectedVersion:profile?.version||0});
+   if(profile)users.set(uid,{...profile,firstLoginCohort:r.firstLoginCohort,version:r.version||profile.version});
+   return r;
+  },
   async readAppFeatures(uid){const r=await call('admin.features.get',{},uid);featureVersion=r.version;return r.features;},
   async saveAppFeatures(features,uid){if(featureVersion===undefined)throw fail('FI_RELOAD_REQUIRED');const r=await call('admin.features.save',{features,expectedVersion:featureVersion},uid);featureVersion=r.version;return r.features;},
   readUserAppUpdates:(actorUid,uid)=>call('updates.read',{uid},actorUid),

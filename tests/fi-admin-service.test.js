@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFiAdminService} from '../worker-fi-control/admin.js';
+import {lookupVerifiedFaGoogleAccount} from '../worker-fi-control/identity.js';
 
 function memory(seed = {}) {
   const rows = new Map(Object.entries(seed).map(([key,value]) => [key,structuredClone(value)]));
@@ -62,13 +63,31 @@ test('a people manager cannot grant users or request updates and self administra
   await assert.rejects(f.run('admin.users.save',{uid:'fa-admin'},actor),/FI_ADMIN_SELF_EDIT/);
 });
 
-test('a new verified FA pending request receives an explicit FI directory link during approval',async()=>{
- const f=fixture();await f.FA.transaction(tx=>tx.set('accessRequests','new-user',{uid:'new-user',email:'new@example.test',displayName:'New',status:'PENDING'}));
- const result=await f.run('admin.users.save',{uid:'new-user',email:'new@example.test',displayName:'New',role:'anestesiologista',active:true,access:true,permissions:{eventsRead:true},expectedVersion:0});
+test('an administrator provisions the verified Google UID directly by email',async()=>{
+ const input={email:'new@example.test',displayName:'New',role:'anestesiologista',active:true,access:true,permissions:{eventsRead:true},expectedVersion:0};
+ const f=fixture({}, {lookupAccount:async address=>address===input.email?'new-user':null});
+ await assert.rejects(f.run('admin.users.save',{...input,uid:'wrong-uid'}),/FI_ADMIN_ACCOUNT_NOT_FOUND/);
+ const result=await f.run('admin.users.save',input);
  assert.equal(result.projection.status,'applied');
- assert.equal((await f.store.get('fiAdminIdentityLinks','new-user')).bindingMethod,'VERIFIED_FA_ACCESS_REQUEST');
+ assert.equal(result.record.uid,'new-user');
+ assert.equal((await f.store.get('fiAdminIdentityLinks','new-user')).bindingMethod,'VERIFIED_FA_GOOGLE');
  assert.equal((await f.store.get('users','new-user')).email,'new@example.test');
- assert.equal((await f.FA.get('accessRequests','new-user')).status,'APPROVED');
+ assert.equal((await f.FA.get('users','new-user')).access,true);
+ assert.equal((await f.FA.get('accessRequests','new-user')),null);
+});
+
+test('FA account lookup accepts only a unique enabled and verified Google identity',async()=>{
+ const address='a@example.test',account={localId:'uid',email:address,emailVerified:true,providerUserInfo:[{providerId:'google.com'}]};
+ const lookup=users=>lookupVerifiedFaGoogleAccount(address,{getAccessToken:async()=>'synthetic',fetchImpl:async(url,request)=>{
+  assert.equal(url,'https://identitytoolkit.googleapis.com/v1/projects/sahmt-17a16/accounts:lookup');
+  assert.deepEqual(JSON.parse(request.body),{email:[address]});
+  return Response.json({users});
+ }});
+ assert.equal(await lookup([account]),'uid');
+ for(const users of [[],[account,account],[{...account,disabled:true}],[{...account,emailVerified:false}],
+   [{...account,email:'wrong@example.test'}],[{...account,providerUserInfo:[{providerId:'password'}]}]]){
+  assert.equal(await lookup(users),null);
+ }
 });
 test('update roster uses active FA profiles even if their FI profile is inactive',async()=>{
   const f=fixture({

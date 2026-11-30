@@ -4,7 +4,7 @@ import {inspectFolderPublication,publishFolderAvailability} from '../worker-fold
 import {createServiceTokenProvider} from '../worker-fa-performance/service-token.js';
 import {boundedJson} from '../worker-operational-domain/identity.js';
 import {createFiStore,FI_PROJECTS,fiError} from './store.js';
-import {createFiActorVerifier,createFiServiceToken} from './identity.js';
+import {createFiActorVerifier,createFiServiceToken,lookupVerifiedFaGoogleAccount} from './identity.js';
 import {createFiAdminService} from './admin.js';
 import {createFiSearch} from './search.js';
 import {createOpenAIProvider} from './ai-provider.js';
@@ -17,7 +17,7 @@ const origin='https://anestesiahmtforms.github.io';
 const isAdmin=actor=>actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true;
 const publicControlActions=new Set(['search','service.status']);
 const pilotActions=new Set(['search','service.status']);
-const adminReadActions=new Set(['people.list','admin.users.list','admin.requests.list','admin.categories.list','admin.features.get','updates.users','updates.read']);
+const adminReadActions=new Set(['people.list','admin.users.list','admin.categories.list','admin.features.get','updates.users','updates.read']);
 export const pilotAccess=(actor,settings,action,now=Date.now())=>isAdmin(actor)&&pilotActions.has(action)&&
  settings?.schemaVersion===1&&settings.uid===actor.uid&&Number.isSafeInteger(settings.expiresAt)&&settings.expiresAt>now;
 const searchReadPlan=Object.fromEntries(Object.entries({FA:4,FB:650,FJ:430,FH:210,FG:420,FF:105}).map(([alias,limit])=>[FI_PROJECTS[alias],limit]));
@@ -34,13 +34,17 @@ function runtime(env,fetchImpl=fetch){
  const getAccessToken=createFiServiceToken({credentials,fetchImpl});
  const store=createFiStore({projectId:FI_PROJECTS.FI,getAccessToken,fetchImpl});
  const sources=readBudget=>Object.fromEntries(Object.entries(SOURCE_COLLECTIONS).map(([alias,allowedCollections])=>[alias,createFiStore({projectId:FI_PROJECTS[alias],allowedCollections,getAccessToken,fetchImpl,readOnly:true,readBudget})]));
- const projections={FA:createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['users','accessRequests','appConfig']}),FJ:createFiStore({projectId:FI_PROJECTS.FJ,getAccessToken,fetchImpl,allowedCollections:['contacts','eventMembers']})};
+ const projections={FA:createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['users','appConfig','accessRequests']}),FJ:createFiStore({projectId:FI_PROJECTS.FJ,getAccessToken,fetchImpl,allowedCollections:['contacts','eventMembers']})};
+ let authToken;
+ const lookupAccount=address=>lookupVerifiedFaGoogleAccount(address,{
+  getAccessToken:authToken??=createFiServiceToken({credentials,fetchImpl,scope:'https://www.googleapis.com/auth/identitytoolkit'}),fetchImpl
+ });
  const contributionSources=Object.fromEntries(Object.entries(contributionCollections).map(([alias,allowedCollections])=>[alias,
   createFiStore({projectId:FI_PROJECTS[alias],allowedCollections,getAccessToken,fetchImpl,readOnly:true})]));
  const trainingPolicy=createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,allowedCollections:['htmlTrainingSettings'],readOnly:true});
  const policyStore=createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy'],readOnly:true});
  const folders=(administrator=false)=>createFiFolderReader({administrator,readPolicy:()=>policyStore.get('runtimePolicy','folders'),readTrainingPolicy:()=>trainingPolicy.get('htmlTrainingSettings','folders')});
- return {store,sources,projections,folders,contributionSources};
+ return {store,sources,projections,folders,contributionSources,lookupAccount};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -51,7 +55,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   const settings=await rt.store.get('fiControlConfig','runtime');if(settings?.enabled!==true)throw fiError('FI_NOT_READY');
   const modelProvider=createOpenAIProvider({apiKey:env.FI_AI_ENABLED==='true'||pilot?env.OPENAI_API_KEY:undefined,fetchImpl:requestFetch});
   const guard=rt.folders(isAdmin(actor));
-  const admin=createFiAdminService({store:rt.store,projections:rt.projections});
+  const admin=createFiAdminService({store:rt.store,projections:rt.projections,lookupAccount:rt.lookupAccount});
   const quota=createFiRequestQuota({store:rt.store});
   const readBudget=createFiReadBudget({store:rt.store,projectLimits:{[FI_PROJECTS.FB]:14000}});
   async function boundedSearch(actor,input){
