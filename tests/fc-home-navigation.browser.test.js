@@ -73,7 +73,7 @@ test('FC to Home remains usable with delayed reads, rapid reentry and pending lo
   assert.equal(await page.locator('#schedule-date').count(),1);
   assert.equal(await page.locator('dialog[open]').count(),0);
   await page.evaluate(()=>location.hash='#/occurrences');
-  await page.waitForSelector('[data-occurrence-group="A"]');
+  await page.locator('[data-occurrence-open="registration"]').click();
   await page.locator('[data-occurrence-group="A"]').click();
   await page.locator('[data-occurrence-form="F01"]').click();
   await page.waitForFunction(()=>window.fcFixture.catalogs?.length===1);
@@ -95,7 +95,7 @@ test('FC to Home remains usable with delayed reads, rapid reentry and pending lo
   // Repeat the full user path, leaving each pending request behind without restarting.
   for(let i=0;i<3;i++){
    await page.evaluate(()=>location.hash='#/occurrences');
-   await page.waitForSelector('[data-occurrence-group="A"]');
+   await page.locator('[data-occurrence-open="registration"]').click();
    await page.locator('[data-occurrence-group="A"]').click();
    await page.locator('[data-occurrence-form="F01"]').click();
    await page.waitForFunction(count=>window.fcFixture.catalogs.length===count,3+i);
@@ -104,7 +104,7 @@ test('FC to Home remains usable with delayed reads, rapid reentry and pending lo
   }
   // Single-form categories now show their loading state in a cancellable dialog.
   await page.evaluate(()=>location.hash='#/occurrences');
-  await page.waitForSelector('[data-occurrence-group="B"]');
+  await page.locator('[data-occurrence-open="registration"]').click();
   await page.locator('[data-occurrence-group="B"]').click();
   await page.waitForFunction(()=>window.fcFixture.catalogs.length===6);
   await page.locator('[data-occurrence-group-cancel]').click({timeout:2000});
@@ -114,7 +114,7 @@ test('FC to Home remains usable with delayed reads, rapid reentry and pending lo
   assert.equal(await page.locator('dialog[open]').count(),0);
   // The normal successful load still opens the selected form.
   await page.evaluate(()=>location.hash='#/occurrences');
-  await page.waitForSelector('[data-occurrence-group="A"]');
+  await page.locator('[data-occurrence-open="registration"]').click();
   await page.locator('[data-occurrence-group="A"]').click();
   await page.locator('[data-occurrence-form="F01"]').click();
   await page.waitForFunction(()=>window.fcFixture.catalogs.length===7);
