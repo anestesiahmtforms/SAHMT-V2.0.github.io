@@ -169,8 +169,8 @@ test('ordinary and team-mode sessions can open Ocorrências and return to Home',
   const h=harness({target:'FA',route:'occurrences',session,appFeatures:DEFAULT_APP_FEATURES});
   await h.render();
   const footer=h.app.querySelector('.app-footer .occurrences-home-button');
-  assert.ok(footer,'HOME belongs to the fixed Occurrences footer');
-  assert.equal(footer.textContent,'HOME');
+  assert.ok(footer,'VOLTAR belongs to the fixed Occurrences footer');
+  assert.equal(footer.textContent,'VOLTAR');
   assert.equal(footer.dataset.route,'home');
   for(const click of footer.listeners.click||[])await click();
   assert.equal(h.ctx.location.hash,'#/home');

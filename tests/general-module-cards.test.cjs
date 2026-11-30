@@ -223,7 +223,7 @@ test('Ocorrências aparece logo abaixo de Etiquetas na Home sem conceder novas p
     h.context.fhLabelsEnabled=true;
     const cards = h.ui.moduleCards();
     assert.deepEqual(visibleRoutes(h),['schedule','labels','occurrences','management-hub']);
-    assert.match(cardMarkup(h,'occurrences'),/<strong>REGISTROS DE OCORRÊNCIAS<\/strong>/);
+    assert.match(cardMarkup(h,'occurrences'),/<strong>REGISTROS E ANÁLISES DE OCORRÊNCIAS<\/strong>/);
     assert.match(cards, /data-route="management-hub"/);
     assert.equal(h.context.hasOccurrencePermission(), true);
     assert.equal(h.ui.can('occurrencesWrite'),false);
