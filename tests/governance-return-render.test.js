@@ -179,8 +179,10 @@ test('ordinary and team-mode sessions can open Ocorrências and return to Home',
  }
 });
 
-test('administrator opens Occurrences with registration enabled while the general feature is disabled',async()=>{
+test('approved regular users open Occurrences without an individual grant or feature flag',async()=>{
  const session=authorized(),content={isConnected:true,innerHTML:''},opened=[];
+ session.profile.role='anestesiologista';
+ session.profile.permissions={};
  const auth={currentUser:{uid:session.user.uid}},db={};
  const ctx=vm.createContext({route:'occurrences',session,content,evaluationModuleGeneration:0,
   currentRoute:()=> 'occurrences',can:key=>session.profile.role==='administrador_app'||session.profile.permissions[key]===true,
@@ -197,7 +199,7 @@ test('administrator opens Occurrences with registration enabled while the genera
  await vm.runInContext('(async()=>{'+branch+'})()',ctx);
  assert.equal(opened.length,1);assert.equal(opened[0].permissions.occurrencesWrite,true);
  assert.equal(opened[0].permissions.occurrencesRead,undefined);assert.equal(opened[0].isCurrent(),true);
- session.profile.role='anestesiologista';assert.equal(ctx.hasOccurrencePermission(),true);
+ session.profile.active=false;
+ assert.equal(ctx.hasOccurrencePermission(),false);
  assert.equal(opened[0].isCurrent(),false);
- session.profile.active=false;assert.equal(ctx.hasOccurrencePermission(),false);
 });
