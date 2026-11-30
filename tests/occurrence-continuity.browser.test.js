@@ -70,6 +70,12 @@ test('pré-análise mantém o editor durante reconexão e o descarta quando o ac
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await page.goto(origin+'/occurrence-fixture#/occurrences');
+    const analysesMenu=page.getByRole('button',{name:'ANÁLISES DE OCORRÊNCIAS',exact:true});
+    await analysesMenu.click();
+    await page.locator('.occurrences-home-button').click();
+    await analysesMenu.waitFor();
+    assert.equal(new URL(page.url()).hash,'#/occurrences');
+    await analysesMenu.click();
     await page.locator('[data-occurrence-followup="app"]').click();
     await page.locator('[data-occurrence-followup-host] [data-occurrence-group="B"]').click();
     const record=page.locator('[data-followup-record="synthetic"]');
