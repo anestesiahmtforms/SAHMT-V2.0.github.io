@@ -37,12 +37,6 @@ export function validateVaccinationInput(input) {
     states: Object.fromEntries(VACCINES.map(v => [v.id, input.states[v.id]])), declaration: input.declaration, notes, expectedVersion: input.expectedVersion };
 }
 
-export function missingVaccinationProofs(record, documents) {
-  if (record.declaration !== 'UP_TO_DATE') return [];
-  const confirmed = new Set(documents.filter(file => file?.status === 'STORED' && file.year === record.year).map(file => file.subject));
-  return VACCINES.filter(({id}) => record.states[id] === 'UPDATED' && !confirmed.has(id)).map(({id}) => id);
-}
-
 export const isVaccinationAdmin = profile => !!profile && (profile.role === 'administrador_app' || profile.permissions?.admin === true);
 export const vaccinationProfileCategory = profile => INSTITUTIONAL_GROUPS[institutionalGroup(profile?.memberCategories)] || undefined;
 export const isVaccinationParticipant = profile => !!profile && profile.active === true && profile.access === true && !/^anestesiahmtforms(?:[2-5])?@gmail\.com$/i.test(String(profile.email || '').trim());
