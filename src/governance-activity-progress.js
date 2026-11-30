@@ -1,5 +1,5 @@
 import {REGISTRATION_CYCLE, validateProfessionalAnswers} from './registration-domain.js';
-import {vaccinationDefaultYear, missingVaccinationProofs, validateVaccinationInput} from './vaccination-domain.js';
+import {vaccinationDefaultYear, validateVaccinationInput} from './vaccination-domain.js';
 
 export function professionalProgress(record, uid) {
   if (record === null) return 'incomplete';
@@ -23,10 +23,7 @@ export async function vaccinationProgress(client, uid, year) {
   } catch {
     return 'incomplete';
   }
-  if (!missingVaccinationProofs(record, []).length) return 'complete';
-  const {documents} = await client.documents('LIST_OWN', {context:'VACCINATION', year});
-  if (!Array.isArray(documents)) return null;
-  return missingVaccinationProofs(record, documents).length ? 'incomplete' : 'complete';
+  return 'complete';
 }
 
 export async function readGovernanceActivityProgress(activity, {user, affiliation, isCurrent, signal}) {

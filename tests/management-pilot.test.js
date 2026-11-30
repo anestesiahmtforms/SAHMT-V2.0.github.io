@@ -15,22 +15,18 @@ test('professional progress validates the saved variant, required fields and ide
  assert.equal(professionalProgress(null,'synthetic'),'incomplete');
 });
 
-test('vaccination progress requires matching confirmed receipts only when declared up to date',async()=>{
+test('vaccination progress requires a valid saved record and makes no receipt request',async()=>{
  const record={uid:'synthetic',year:2026,version:1,truth:true,awareness:true,declaration:'UP_TO_DATE',
   states:{hepatitisB:'UPDATED',tetanus:'UPDATED',mmr:'PENDING',influenza:'UNKNOWN'}};
- const receipt=(subject,year=2026,status='STORED')=>({subject,year,status});
- let documentReads=0;
- const read=(value,documents)=>vaccinationProgress({
-  api:async(action,input)=>{assert.deepEqual([action,input],['BOOTSTRAP',{year:2026}]);return {record:value};},
-  documents:async(action,input)=>{documentReads++;assert.deepEqual([action,input],['LIST_OWN',{year:2026,context:'VACCINATION'}]);return {documents};}
+ const read=value=>vaccinationProgress({
+  api:async(action,input)=>{assert.deepEqual([action,input],['BOOTSTRAP',{year:2026}]);return {record:value};}
  },'synthetic',2026);
- assert.equal(await read(null,[]),'incomplete');
- assert.equal(await read({...record,declaration:'NO_PROOF'},[]),'complete');
- assert.equal(documentReads,0);
- assert.equal(await read(record,[receipt('hepatitisB'),receipt('tetanus',2026,'PENDING'),receipt('tetanus',2027)]),'incomplete');
- assert.equal(await read(record,[receipt('hepatitisB'),receipt('tetanus')]),'complete');
- assert.equal(await read(record,null),null);
- assert.equal(documentReads,3);
+ assert.equal(await read(null),'incomplete');
+ assert.equal(await read({...record,truth:false}),'incomplete');
+ assert.equal(await read({...record,uid:'another-person'}),null);
+ assert.equal(await read({...record,year:2027}),null);
+ assert.equal(await read({...record,declaration:'NO_PROOF'}),'complete');
+ assert.equal(await read(record),'complete');
 });
 test('pilot requires the verified account, matching profile, and active approved session',()=>{
  assert.equal(canUseManagementPilot(pilot()),true);

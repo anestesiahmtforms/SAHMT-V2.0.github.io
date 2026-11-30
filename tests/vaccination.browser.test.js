@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {chromium} from 'playwright';
 const base=process.env.VACCINATION_PREVIEW_URL||'http://127.0.0.1:5178/tests/fixtures/vaccination-preview.html';
-const options=process.env.SAHMT_TEST_BROWSER_CHANNEL?{channel:process.env.SAHMT_TEST_BROWSER_CHANNEL}:{};
+const options=process.env.SAHMT_CHROMIUM?{executablePath:process.env.SAHMT_CHROMIUM}:
+ process.env.SAHMT_TEST_BROWSER_CHANNEL?{channel:process.env.SAHMT_TEST_BROWSER_CHANNEL}:{};
 async function browserRun(fn){const browser=await chromium.launch({headless:true,...options});try{await fn(browser);}finally{await browser.close();}}
 
 test('entry back returns one level from the simplified vaccine form',()=>browserRun(async browser=>{
@@ -48,6 +49,27 @@ test('the simplified form stays responsive and preserves private document compre
  await chooser.setFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(bytes)});
  await page.locator('.vac-preview img').waitFor();assert.match(await page.locator('.vac-preview').innerText(),/1600 × 1200/);
  await page.getByRole('button',{name:'Enviar comprovante',exact:true}).click();await page.getByText('Comprovante salvo em FE.',{exact:true}).waitFor();
+}));
+
+test('saves without a receipt while documents load and accepts a later upload without resaving',()=>browserRun(async browser=>{
+ const page=await browser.newPage();
+ await page.goto(base+'?holdDocuments');
+ await page.getByText('Consultando comprovantes…',{exact:true}).waitFor();
+ const form=page.locator('[data-vac-form]');
+ for(const name of ['hepatitisB','tetanus','mmr','influenza'])await form.locator('[name="'+name+'"]').selectOption('UPDATED');
+ await form.locator('[name="declaration"]').selectOption('UP_TO_DATE');
+ await form.locator('[name="truth"]').check();
+ await form.getByRole('button',{name:'Salvar meu cadastro',exact:true}).click();
+ await page.getByText('Cadastro salvo com sucesso.',{exact:true}).waitFor();
+ assert.ok(await page.evaluate(()=>window.lastSaved.expectedVersion===0));
+ await page.evaluate(()=>window.releaseDocuments());
+ await page.locator('[data-vac=attach]:enabled').waitFor();
+ await page.locator('[data-vac-file]').setInputFiles({
+  name:'fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7\n%%EOF')
+ });
+ await page.getByRole('button',{name:'Enviar comprovante',exact:true}).click();
+ await page.getByText('Comprovante salvo em FE.',{exact:true}).waitFor();
+ assert.ok(await page.evaluate(()=>window.lastSaved.expectedVersion===0));
 }));
 
 test('Enquetes uses the same card treatment and vaccination scroll keeps title, period and footer fixed',()=>browserRun(async browser=>{
