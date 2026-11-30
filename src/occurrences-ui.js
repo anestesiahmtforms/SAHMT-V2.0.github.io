@@ -8,6 +8,7 @@ import {showOccurrenceConfirmation} from './occurrence-confirmation.js';
 
 const FORM_ORDER = Object.freeze({A:['F01','F02','F03','F04','F05','F06','F07'],B:['F08'],C:['F09'],D:['F10']});
 const ICONS = Object.freeze({
+  analysis:'<circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5M7 11l2-2 2 2 2-3"/>',
   care:'<path d="M12 3 20 6v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="M12 8v8M8 12h8"/>',
   ethics:'<path d="M12 3v17M7 21h10M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>',
   privacy:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
@@ -178,7 +179,7 @@ export function occurrenceFormMarkup(form, catalogs = {}, displayName = '') {
   const classification=sections.classification.length?`<section class="occurrence-form-section"><h4>Classificação</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(sections.classification,catalogs,form.actionFollowup)}</div></section>`:'';
   const details=sections.details;
   const additional=details.length?`<section class="occurrence-form-section"><h4>Dados do formulário</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(details,catalogs,form.actionFollowup)}</div></section>`:'';
-  return `<dialog class="occurrence-dialog" aria-labelledby="occurrence-form-title"><form class="occurrence-dialog__form" novalidate><header class="occurrence-dialog__header"><h3 id="occurrence-form-title" tabindex="-1" autofocus>${escape(form.title.toLocaleUpperCase('pt-BR'))}</h3></header><div class="occurrence-dialog__body"><p class="occurrence-privacy-note">No texto do relato, evite nomes e outros dados que identifiquem pessoas. O relato será disponibilizado à equipe.</p>${general}${classification}${additional}${privacy}<p class="occurrence-form-status" role="status" aria-live="polite"></p></div><footer class="occurrence-dialog__footer"><button type="button" class="secondary-button" data-occurrence-cancel>VOLTAR</button><button type="submit" class="primary-button" data-occurrence-save>SALVAR</button></footer></form></dialog>`;
+  return `<dialog class="occurrence-dialog occurrence-registration-form" aria-labelledby="occurrence-form-title"><form class="occurrence-dialog__form" novalidate><header class="occurrence-dialog__header"><h3 id="occurrence-form-title" tabindex="-1" autofocus>${escape(form.title.toLocaleUpperCase('pt-BR'))}</h3></header><div class="occurrence-dialog__body"><p class="occurrence-privacy-note">No texto do relato, evite nomes e outros dados que identifiquem pessoas. O relato será disponibilizado à equipe.</p>${general}${classification}${additional}${privacy}<p class="occurrence-form-status" role="status" aria-live="polite"></p></div><footer class="occurrence-dialog__footer"><button type="button" class="secondary-button" data-occurrence-cancel>VOLTAR</button><button type="submit" class="primary-button" data-occurrence-save>SALVAR</button></footer></form></dialog>`;
 }
 
 const recoverableCatalogErrors = new Set(['OCCURRENCE_SESSION_INVALID', 'OCCURRENCE_PERMISSION_DENIED',
@@ -241,12 +242,39 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
     if(activeCatalogDialog!==dialog)return;
     catalogLoadSequence++;loading=false;activeCatalogDialog=null;
   };
+  const menuTitles={registration:'REGISTROS DE OCORRÊNCIAS',analysis:'ANÁLISES DE OCORRÊNCIAS'};
+  const menuButton=(view,icon)=>`<button type="button" class="occurrence-group occurrence-menu-choice occurrence-menu-choice--${view}" data-occurrence-open="${view}">${iconMarkup(icon)}<span class="occurrence-button-label">${menuTitles[view]}</span><span class="occurrence-group__arrow" aria-hidden="true">›</span></button>`;
   const followupBlock=followupAllowed?
-    '<section class="occurrence-menu-block occurrence-analysis-menu" aria-labelledby="occurrence-analysis-heading">'+
-    '<h3 id="occurrence-analysis-heading" class="occurrences-title occurrence-analysis-title">ANÁLISE DE OCORRÊNCIAS</h3>'+
+    '<section class="occurrence-menu-block occurrence-analysis-menu" data-occurrence-view="analysis" aria-label="Análises de ocorrências" hidden>'+
     '<button type="button" class="primary-button occurrence-followup-launch" data-occurrence-followup="app">ANÁLISE DE OCORRÊNCIAS - SAHMT</button>'+
     '<button type="button" class="primary-button occurrence-followup-launch" data-occurrence-followup="hospital">ANÁLISE DE OCORRÊNCIAS - NSP</button></section>':'';
-  root.innerHTML=`<section class="occurrence-module" aria-label="Registro de Ocorrências -SAHMT"><p class="occurrence-module-status" role="status" aria-live="polite"></p><div class="occurrence-menu"><section class="occurrence-menu-block occurrence-groups" aria-label="Categorias de registro">${occurrenceGroupMarkup()}</section>${followupBlock}</div><div data-occurrence-category-host></div><div data-occurrence-dialog-host></div></section>`;
+  root.innerHTML=`<section class="occurrence-module" aria-label="Registros e análises de ocorrências"><p class="occurrence-module-status" role="status" aria-live="polite"></p><div class="occurrence-menu">
+    <div class="occurrence-menu-choices" data-occurrence-view="home">${menuButton('registration','checklist')}${followupAllowed?menuButton('analysis','analysis'):''}</div>
+    <section class="occurrence-menu-block occurrence-groups" data-occurrence-view="registration" aria-label="Categorias de registro" hidden>${occurrenceGroupMarkup()}</section>${followupBlock}</div><div data-occurrence-category-host></div><div data-occurrence-dialog-host></div></section>`;
+  const shell=root.closest('.app-shell--occurrences');
+  const title=shell?.querySelector('.occurrences-title'),homeTitle=title?.textContent;
+  const backButton=shell?.querySelector('.occurrences-home-button');
+  const views=[...root.querySelectorAll('[data-occurrence-view]')];
+  let menuView='home';
+  function showMenu(view,focus) {
+    menuView=view;
+    for(const panel of views)panel.hidden=panel.dataset.occurrenceView!==view;
+    if(title)title.textContent=menuTitles[view]??homeTitle;
+    focus?.focus();
+  }
+  for(const button of root.querySelectorAll('[data-occurrence-open]')){
+    button.addEventListener('click',()=>{
+      if(!isCurrent())return;
+      const view=button.dataset.occurrenceOpen;
+      showMenu(view,views.find(panel=>panel.dataset.occurrenceView===view)?.querySelector('button'));
+    });
+  }
+  function backToMenu(event) {
+    if(menuView==='home'||!isCurrent())return;
+    event.stopImmediatePropagation();
+    showMenu('home',root.querySelector(`[data-occurrence-open="${menuView}"]`));
+  }
+  backButton?.addEventListener('click',backToMenu,true);
   const host=root.querySelector('[data-occurrence-dialog-host]');
   const moduleStatus=root.querySelector('.occurrence-module-status');
   const analysisButtons=[...root.querySelectorAll('[data-occurrence-followup]')];
@@ -346,7 +374,7 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
     });
     dialog.showModal();
   };
-  root.querySelectorAll('[data-occurrence-group]').forEach(button=>button.addEventListener('click',()=>{
+  root.querySelectorAll('.occurrence-groups [data-occurrence-group]').forEach(button=>button.addEventListener('click',()=>{
     if(!isCurrent()||saving||loading)return;
     const forms=FORM_ORDER[button.dataset.occurrenceGroup];
     if(forms?.length===1&&access.write&&canInteract()){void open(forms[0],{direct:true});return;}
@@ -378,7 +406,14 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
   }
   updateConnection();
 
-  const cleanup = ()=>{disposed=true;catalogLoadSequence++;loading=false;activeCatalogDialog=null;repository.clear();root.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());root.replaceChildren();};
+  const cleanup = ()=>{
+    disposed=true;
+    backButton?.removeEventListener('click',backToMenu,true);
+    if(title)title.textContent=homeTitle;
+    catalogLoadSequence++;loading=false;activeCatalogDialog=null;repository.clear();
+    root.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+    root.replaceChildren();
+  };
   cleanup.updateConnection = updateConnection;
   return cleanup;
 }
