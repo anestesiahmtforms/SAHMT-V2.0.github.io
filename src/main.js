@@ -1744,7 +1744,7 @@ async function loadModule(route) {
   }
   const content = document.querySelector('#module-content');
   if (!content && route !== 'labels') return;
-  if (!featureEnabledForRoute(route, appFeatures)) {
+  if (route !== 'occurrences' && !featureEnabledForRoute(route, appFeatures)) {
     navigate('home');
     return;
   }
@@ -1789,19 +1789,47 @@ async function loadModule(route) {
     }
     const requestUid = session.user?.uid;
     const generation = evaluationModuleGeneration;
-    const current = () => generation === evaluationModuleGeneration && content.isConnected && currentRoute() === 'occurrences'
-      && session.status === 'signed-in' && session.user?.uid === requestUid && session.profile?.active === true
-      && session.profile?.access === true && hasOccurrencePermission();
-    const [{getIndicatorsAuth,getIndicatorsFirestore,waitForIndicatorsSession},{waitForFcModuleSession},{mountOccurrenceModule}] = await Promise.all([
-      import('./fc-module-firebase.js'), import('./fc-module-session.js'), import('./occurrences-ui.js')
-    ]);
-    if (!current()) return;
-    const fcAuth=getIndicatorsAuth(),db=getIndicatorsFirestore();if(!fcAuth||!db){content.innerHTML='<p class="empty-state" role="status">O Firebase Registros não está configurado para este módulo.</p>';return;}
-    const auth=await waitForFcModuleSession(content,{auth:fcAuth,sourceUid:requestUid,title:'Registro de Ocorrências',isCurrent:current,restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});if(!auth||!current())return;
-    cleanupCurrentModule = mountOccurrenceModule(content,{uid:requestUid,displayName:session.profile?.displayName||session.user?.displayName||'Usuário',
-      auth,db,permissions:{...session.profile.permissions,occurrencesWrite:can('admin') || session.profile.permissions?.occurrencesWrite === true},isCurrent:current,
-      followupAllowed:true,canInteract:()=>operationalRouteActivityAllowed('occurrences'),
-      canShowHospital:()=>session.accountMode!=='team',isAdministrator:()=>can('admin')&&session.accountMode!=='team'});
+    const routeCurrent = () => generation === evaluationModuleGeneration && content.isConnected && currentRoute() === 'occurrences';
+    const current = () => routeCurrent() && session.user?.uid === requestUid && hasOccurrencePermission();
+    try {
+      const [{getIndicatorsAuth,getIndicatorsFirestore,waitForIndicatorsSession},{waitForFcModuleSession},{mountOccurrenceModule}] = await Promise.all([
+        import('./fc-module-firebase.js'), import('./fc-module-session.js'), import('./occurrences-ui.js')
+      ]);
+      if (!current()) return;
+      const fcAuth=getIndicatorsAuth(),db=getIndicatorsFirestore();
+      if(!fcAuth||!db)throw Error('FC_MODULE_CONFIG_REQUIRED');
+      const auth=await waitForFcModuleSession(content,{auth:fcAuth,sourceUid:requestUid,title:'Registro de Ocorrências',isCurrent:current,
+        restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});
+      if(!auth||!current())return;
+      const canWrite = () => can('admin') || session.profile.permissions?.occurrencesWrite === true;
+      const accessSignature = () => JSON.stringify([session.accountMode,can('admin'),canWrite(),
+        can('occurrencesRead'),can('occurrencesAuditRead')]);
+      const mountedAccess = accessSignature();
+      // A transient profile read failure removes server access while the editor waits in memory.
+      const awaitingProfile = next => routeCurrent() && next.user?.uid === requestUid && next.status === 'auth-limited' &&
+        (next.profileFailureCode === 'ONLINE_PROFILE_REQUIRED' || (next.validatingProfile === true && !next.profileFailureCode));
+      const viewCurrent = () => auth.currentUser?.uid === requestUid &&
+        (awaitingProfile(session) || (current() && accessSignature() === mountedAccess));
+      const connectionReady = () => current() && navigator.onLine && !session.offline && !session.validatingProfile &&
+        !onlineValidationRequired && !isOfflineRuntimeForced();
+      const cleanup = mountOccurrenceModule(content,{uid:requestUid,displayName:session.profile?.displayName||session.user?.displayName||'Usuário',
+        auth,db,permissions:{...session.profile.permissions,occurrencesWrite:canWrite()},isCurrent:viewCurrent,connectionReady,onReconnect:()=>connectionRecovery.recover('manual'),
+        followupAllowed:true,canInteract:()=>operationalRouteActivityAllowed('occurrences'),
+        canShowHospital:()=>session.accountMode!=='team',isAdministrator:()=>can('admin')&&session.accountMode!=='team'});
+      cleanup.canPauseOccurrenceView = awaitingProfile;
+      cleanup.updateOccurrenceView = () => {
+        if(!viewCurrent())return false;
+        cleanup.updateConnection?.();
+        const identity = document.querySelector('.identity-card__user');
+        if(identity)identity.textContent=session.profile?.displayName||session.user?.displayName||'Usuário';
+        return true;
+      };
+      cleanupCurrentModule = cleanup;
+    } catch {
+      if(!current())return;
+      content.innerHTML='<p class="empty-state" role="status">Não foi possível abrir Registros de Ocorrências.</p><button type="button" class="secondary-button" data-occurrence-retry>Tentar novamente</button>';
+      content.querySelector('[data-occurrence-retry]').addEventListener('click',()=>void render());
+    }
     return;
   }
   if (route === 'management' && hasFinanceOnlyManagementAccess(session.profile)) {
@@ -5539,6 +5567,7 @@ async function render() {
   globalThis.communicationHomeBannerCleanup?.();
   globalThis.communicationHomeBannerCleanup=null;
   if(typeof setOperationalFolderSession==='function')setOperationalFolderSession(session);
+  if(cleanupCurrentModule?.updateOccurrenceView?.())return;
   const generation=++evaluationModuleGeneration,requestRoute=currentRoute();
   const current=()=>generation===evaluationModuleGeneration&&requestRoute===currentRoute();
   if(typeof watchOperationalFolderPolicy==='function'){
@@ -5727,12 +5756,7 @@ async function render() {
     navigate('home');
     return;
   }
-  if (!authLimited && requestedRoute === 'occurrences' && !governanceNavigation && !hasOccurrencePermission()) {
-    notice = 'Registro de Ocorrências exige autorização específica no perfil.';
-    navigate('home');
-    return;
-  }
-  if (!authLimited && !governanceNavigation && !(requestedRoute === 'occurrences' ? hasOccurrencePermission() : featureEnabledForRoute(requestedRoute, appFeatures))) {
+  if (!authLimited && requestedRoute !== 'occurrences' && !governanceNavigation && !featureEnabledForRoute(requestedRoute, appFeatures)) {
     notice = `${labels[requestedRoute]?.[0] || 'Esta área'} está desativada pela Administração.`;
     navigate('home');
     return;
@@ -5838,6 +5862,7 @@ async function render() {
 }
 
 function renderOnlineGate() {
+  if(cleanupCurrentModule?.updateOccurrenceView?.())return;
   const checking=Boolean(session.validatingProfile&&navigator.onLine);
   app.innerHTML=`<main class="login-gate" data-online-gate><section class="login-card" role="status"><h1>${checking?'Verificando conexão':'Conexão necessária'}</h1><p>${checking?'Aguarde a validação do perfil no servidor.':'O SAHMT funciona somente online. Aguarde o restabelecimento da conexão para consultar ou registrar dados.'}</p><p>Nenhum registro será guardado para envio posterior.</p><button type="button" class="primary-button" data-profile-reconnect ${checking||!navigator.onLine?'disabled':''}>Verificar conexão</button></section></main>`;
   bindProfileRetryControl(app.querySelector('[data-profile-reconnect]'));
@@ -5951,7 +5976,7 @@ function sessionChanged(next) {
     labelCameraConfirmation = {uid: '', status: ''};
     scheduleOutboxRetry('', null);
   }
-  if (next.status !== 'signed-in') {
+  if (next.status !== 'signed-in' && !cleanupCurrentModule?.canPauseOccurrenceView?.(next)) {
     appFeatures = {...DEFAULT_APP_FEATURES};
     appFeaturesUid = '';
     appFeaturesLoadSequence++;
@@ -6000,8 +6025,7 @@ async function refreshAppFeatures(uid, force = false) {
       else if (preserveEvaluationModule) cleanupCurrentModule?.revalidate?.();
     } catch (error) {
       if (sequence !== appFeaturesLoadSequence || session.status !== 'signed-in' || session.user?.uid !== uid) return;
-      appFeatures = {...DEFAULT_APP_FEATURES};
-      console.warn('[SAHMT] Configuração de módulos indisponível; usando padrões locais:', error.code || error.message);
+      console.warn('[SAHMT] Configuração de módulos indisponível; mantendo a configuração atual:', error.code || error.message);
     }
   })();
   appFeaturesRefreshPromise = refresh;
@@ -6021,7 +6045,7 @@ const connectionRecovery=createConnectionLifecycle({
   connectionsSuspended=false;
   liveReports.setOnline(true);
   cleanupCurrentModule?.resume?.();
-  if(app.querySelector('[data-online-gate]'))void render();
+  if(!cleanupCurrentModule?.updateOccurrenceView?.()&&app.querySelector('[data-online-gate]'))void render();
   const scopes=suspendedReportScopes;suspendedReportScopes=[];
   for(const scope of scopes)if(reportScopeCurrent(scope))liveReports.open(scope.kind,{...scope,localOnly:false},{force:true});
   for(const kind of ['events','labels','checklist']){const state=liveReports.get(kind)?.snapshot();if(state?.scope&&['offline','error'].includes(state.state))liveReports.refresh(kind,'connection-recovered');}
@@ -6100,7 +6124,7 @@ window.addEventListener('sahmt-backend-status', event => {
   if(event.detail?.code)connectionRecovery.failure(event.detail);
   if (!event.detail?.code) {
     if (session.status === 'signed-in' && session.offline === false && !onlineValidationRequired && navigator.onLine) {
-      backendFailureDisplayed = false; setOfflineRuntimeMode(false); void updateOutboxStatus();
+      backendFailureDisplayed = false; setOfflineRuntimeMode(false); cleanupCurrentModule?.updateOccurrenceView?.(); void updateOutboxStatus();
     }
     return;
   }

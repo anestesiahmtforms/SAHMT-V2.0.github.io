@@ -227,13 +227,14 @@ export function createOccurrenceSessionGate({auth,uid,isCurrent}={}) {
 }
 
 export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions={},isCurrent=()=>false,idGenerator=()=>crypto.randomUUID(),
-  followupAllowed=false,canInteract=()=>true,canShowHospital=()=>true,isAdministrator=()=>false}={}) {
+  followupAllowed=false,canInteract=()=>true,canShowHospital=()=>true,isAdministrator=()=>false,
+  connectionReady=()=>true,onReconnect=async()=>{}}={}) {
   const pageCurrent=isCurrent;
   let disposed=false;
   isCurrent=()=>!disposed&&root.isConnected&&pageCurrent();
   const access=occurrenceModuleAccess(permissions);
   if((!access.any&&!followupAllowed)||!uid||!db||!auth||!isCurrent()) { root.innerHTML='<p class="empty-state" role="status">Sessão de Resultados ou autorização específica indisponível.</p>'; return ()=>{}; }
-  const repository=createOccurrenceRepository({db,auth,idGenerator,isCurrent});
+  const repository=createOccurrenceRepository({db,auth,idGenerator,isCurrent:()=>isCurrent()&&connectionReady()});
   const ensureSession=createOccurrenceSessionGate({auth,uid,isCurrent});
   let catalogs={},saving=false,loading=false,pendingRecordId=null,catalogLoadSequence=0,activeCatalogDialog=null;
   const cancelCatalogLoad=dialog=>{
@@ -351,5 +352,33 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
     if(forms?.length===1&&access.write&&canInteract()){void open(forms[0],{direct:true});return;}
     showCategory(button.dataset.occurrenceGroup);
   }));
-  return ()=>{disposed=true;catalogLoadSequence++;loading=false;activeCatalogDialog=null;repository.clear();root.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());root.replaceChildren();};
+  const connectionDialog = root.ownerDocument.createElement('dialog');
+  connectionDialog.className = 'occurrence-confirmation';
+  connectionDialog.setAttribute('aria-labelledby','occurrence-connection-title');
+  connectionDialog.setAttribute('aria-describedby','occurrence-connection-message');
+  connectionDialog.innerHTML = '<strong id="occurrence-connection-title">Conexão necessária</strong>'+
+    '<p id="occurrence-connection-message" role="status">A tela foi mantida aberta. Aguarde a reconexão para continuar.</p>'+
+    '<button type="button" class="primary-button">Verificar conexão</button>';
+  const retryConnection = connectionDialog.querySelector('button');
+  connectionDialog.addEventListener('cancel',event=>event.preventDefault());
+  retryConnection.addEventListener('click',async()=>{
+    retryConnection.disabled=true;
+    try {await onReconnect();}
+    finally {
+      retryConnection.disabled=false;
+      updateConnection();
+    }
+  });
+  root.append(connectionDialog);
+  function updateConnection() {
+    if(!isCurrent())return;
+    if(connectionReady()) {
+      if(connectionDialog.open)connectionDialog.close();
+    } else if(!connectionDialog.open)connectionDialog.showModal();
+  }
+  updateConnection();
+
+  const cleanup = ()=>{disposed=true;catalogLoadSequence++;loading=false;activeCatalogDialog=null;repository.clear();root.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());root.replaceChildren();};
+  cleanup.updateConnection = updateConnection;
+  return cleanup;
 }
