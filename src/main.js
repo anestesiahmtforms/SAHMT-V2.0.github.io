@@ -1589,7 +1589,7 @@ async function loadModule(route) {
     if(communicationAdminSession(session))preloadCommunicationModules({isCurrent:currentHub});
     const participantOnly=session.accountMode==='team';
     const initialPanel=location.hash.split('/')[2]||'home';
-    const requiredActivity=['professional','epidemiological'].includes(initialPanel)?activeObligationId():null;
+    const requiredActivity=activeObligationId();
     const affiliation=await readOwnInstitutionalGroup(session.user).catch(()=>null);
     if(!currentHub())return;
     const epidemiologicalAllowed=affiliation==='team';
@@ -1601,14 +1601,14 @@ async function loadModule(route) {
     ]);
     if(!currentHub())return;
     const professionalAllowed=consultationsAllowed||epidemiologicalAllowed||groupRegistrations;
-    const requiredRegistrationPanel=requiredActivity?initialPanel:null;
+    const requiredRegistrationPanel=requiredActivity&&['professional','epidemiological'].includes(initialPanel)?initialPanel:null;
     const inRequiredRegistration=kind=>requiredRegistrationPanel===kind&&activeObligationId()===requiredActivity;
     const canManageActivity=()=>typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&deployment.target==='FA'&&!participantOnly&&can('admin')&&currentHub();
     const activityAvailability=folder=>{
       const policy=operationalFolderPolicy();
       return canManageActivity()&&policy?.revision>0&&!policy.pending?operationalFolderAllowed(policy,folder):null;
     };
-    cleanupCurrentModule=mountManagementHub(content,{initialPanel,requiredRegistrationPanel,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:session.profile.displayName||session.user.displayName||'Usuário',climateEnabled:climateSurveyEnabled,
+    cleanupCurrentModule=mountManagementHub(content,{initialPanel,requiredRegistrationPanel,requiredActivityPanel:requiredActivity?initialPanel:null,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,trainingFolderAvailable:()=>{const policy=operationalFolderPolicy();return !policy||operationalFolderAllowed(policy,'gestao/area-gestao-de-documentos');},onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:session.profile.displayName||session.user.displayName||'Usuário',climateEnabled:climateSurveyEnabled,
       activityAvailability,
       readActivityProgress:async(activity,{isCurrent,signal})=>{
         const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
@@ -5708,7 +5708,7 @@ async function render() {
         const [{requestFunctionalFolderPolicy},{auth:faAuth}]=await Promise.all([import('./functional-client.js'),import('./firebase-auth.js')]);
         return requestFunctionalFolderPolicy({faAuth,uid,operation:action==='functionalFolders.inspect'?'INSPECT':'PUBLISH',input,isCurrent});
       };
-      cleanupCurrentModule=mountFiControl(host,{request,isCurrent,onNavigate:navigate,profile:session.profile,pilot,searchOnly,folderAdmin,folderId,functionalFolderRequest,scoreAdministrator});
+      cleanupCurrentModule=mountFiControl(host,{request,isCurrent,onNavigate:navigate,profile:session.profile,pilot,searchOnly,folderAdmin,folderId,openFolders:location.hash.split('/')[2]==='pastas',functionalFolderRequest,scoreAdministrator});
     }catch{if(isCurrent()){const host=document.querySelector('#fi-control-content');host.innerHTML='<p role="status">Não foi possível abrir esta tela.</p><button type="button" class="secondary-button">'+(searchOnly?'Voltar à Home':'Voltar à Governança')+'</button>';host.querySelector('button').addEventListener('click',()=>navigate(searchOnly?'home':'management-hub'));}}
     return;
   }

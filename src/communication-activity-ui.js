@@ -3,7 +3,7 @@ import {DEFAULT_OBLIGATION_DAYS, validObligationHours} from '../communication/ob
 import {communicationRecipientOptions} from './communication-recipient-directory.js';
 import {activityBreadcrumb, activityDestination} from './communication-activity-selection.js';
 
-const reasons = {FORBIDDEN:'Sem permissão para esta atividade',NOT_AUTHORIZED:'Sem permissão para esta atividade',REGISTRATION_FORBIDDEN:'Sem acesso ao Cadastro Profissional',REGISTRATION_FOLDER_DISABLED:'Cadastro Profissional inativo',INACTIVE:'Integrante inativo',ACTIVITY_UNAVAILABLE:'Atividade indisponível',ATTEMPTS_EXHAUSTED:'Tentativas esgotadas',SOURCE_UNAVAILABLE:'Não foi possível verificar a origem'};
+const reasons = {FOLDER_DISABLED:'Pasta de origem inativa',SURVEY_FOLDER_DISABLED:'Pasta da pesquisa inativa',SURVEY_CYCLE_CLOSED:'Pesquisa encerrada',FORBIDDEN:'Sem permissão para esta atividade',NOT_AUTHORIZED:'Sem permissão para esta atividade',REGISTRATION_FORBIDDEN:'Sem acesso ao Cadastro Profissional',REGISTRATION_FOLDER_DISABLED:'Cadastro Profissional inativo',INACTIVE:'Integrante inativo',ACTIVITY_UNAVAILABLE:'Atividade indisponível',ATTEMPTS_EXHAUSTED:'Tentativas esgotadas',SOURCE_UNAVAILABLE:'Não foi possível verificar a origem'};
 const needsGoogle=error=>['COMM_SESSION_INVALID','COMM_IDENTITY_MISMATCH','COMM_SOURCE_SESSION_INVALID','COMM_SOURCE_IDENTITY_MISMATCH'].includes(error?.code);
 const refreshBeforeSending=Object.freeze({
   COMM_ACTIVITY_CHANGED:'A atividade foi atualizada. Atualize a lista e confira os destinatários novamente.',
@@ -39,7 +39,7 @@ export function activityDescription(activity) {
 }
 
 /** Every send is preceded by a server-issued recipient preview; the browser never supplies a URL. */
-export function openActivityComposer({root,client,render,status,report,isCurrent,audienceOptions,loadDirectory,state,onRecover}) {
+export function openActivityComposer({root,client,render,status,report,isCurrent,audienceOptions,trainingFolderAvailable=()=>true,loadDirectory,state,onRecover}) {
   state.id ??= `activity-${crypto.randomUUID()}`;
   state.title = 'Atividade';
   state.description = 'Acesse a atividade selecionada pelo link abaixo.';
@@ -50,7 +50,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
   render('Atividade', `<form data-activity-form>
     <label>Definir atividade<select name="activity" required>${initialActivityOption}</select></label>
     <p data-activity-link-row class="comm-activity-link-row" hidden>Link da atividade: <a data-activity-link target="_blank" rel="noopener noreferrer"></a></p>
-    <button type="button" data-reload-activities hidden>ATUALIZAR LISTA</button>
+    <button type="button" data-reload-activities>ATUALIZAR LISTA</button>
     <label data-minimum-label>Nota mínima<input name="minimumScore" type="number" min="0.01" step="any" required value="${esc(state.minimumScore ?? '')}"></label>
     ${activityDeadlineFields('Prazo para esta atividade',state.deadlineAmount??DEFAULT_OBLIGATION_DAYS,state.deadlineUnit)}
     <label>Público<select name="audience">${audienceOptions.map(o=>`<option value="${esc(o.id)}"${o.id===state.audience?' selected':''}>${esc(o.name)}</option>`).join('')}</select></label>
@@ -124,7 +124,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
   }
   async function load(){
     const ticket=++catalogTicket;catalog=[];state.loading=true;busy();
-    try{const results=await Promise.allSettled([client.request('ACTIVITY_CATALOG',{kind:'TRAINING'}),client.request('ACTIVITY_CATALOG',{kind:'SURVEY'})]);if(!current()||ticket!==catalogTicket)return;
+    try{const results=await Promise.allSettled([trainingFolderAvailable()?client.request('ACTIVITY_CATALOG',{kind:'TRAINING'}):{items:[]},client.request('ACTIVITY_CATALOG',{kind:'SURVEY'})]);if(!current()||ticket!==catalogTicket)return;
       const trainings=results[0].status==='fulfilled'?results[0].value.items||[]:[],surveys=results[1].status==='fulfilled'?results[1].value.items||[]:[];
       catalog=[...trainings,...surveys];
       const options=(items)=>items.map(item=>`<option value="${esc(activityKey(item))}">${esc(item.title)}</option>`).join('');
@@ -138,7 +138,6 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
       const partial=failures.length>0||unavailableSources.length>0;
       const linkedSourceUnavailable=linked&&(results[linked.kind==='TRAINING'?0:1].status==='rejected'||
         linked.kind==='SURVEY'&&unavailableSources.includes(linked.id==='professional'?'PROFESSIONAL':'SURVEY'));
-      form.querySelector('[data-reload-activities]').hidden=!empty&&!partial&&(!linked||linkedAvailable);
       form.querySelector('[data-recover-activity]').hidden=!failures.some(result=>needsGoogle(result.reason));
       if(linked&&!linkedAvailable)status(linkedSourceUnavailable
         ? 'Link incluído. Não foi possível confirmar a atividade na origem. Atualize a lista para continuar.'

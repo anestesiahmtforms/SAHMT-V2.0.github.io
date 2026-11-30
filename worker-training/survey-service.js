@@ -52,7 +52,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
       const catalog=action==='OBLIGATION_CATALOG',eligibility=action==='OBLIGATION_ELIGIBILITY';
       const convokedGroup=!catalog&&input?.survey==='epidemiological'?registrationConvocationAffiliation(input):null;
       if(!exact(input,catalog?[]:['survey','cycle',...(eligibility?['recipients']:[]),...Object.keys(registrationConvocationScope(convokedGroup))])||!catalog&&(!Object.hasOwn(kinds,input.survey)||input.cycle!==CYCLE))fail('SURVEY_INVALID_INPUT');
-      const access=await authorize(identity);
+      const access=catalog||eligibility?await activeProfile(identity):await authorize(identity);
       if((catalog||eligibility)&&!access.administrator)fail('SURVEY_FORBIDDEN',403);
       const titles={climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse e Fadiga',epidemiological:'Cadastro Epidemiológico SAHMT'};
       const participationValid=(p,uid,survey)=>!p||exact(p,['uid','survey','cycle','completed'])&&p.uid===uid&&p.survey===survey&&p.cycle===CYCLE&&p.completed===true;

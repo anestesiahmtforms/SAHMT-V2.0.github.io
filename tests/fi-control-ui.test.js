@@ -9,6 +9,7 @@ test('control center keeps administrative commands out of ordinary user view',()
  assert.doesNotMatch(adminSearch,/data-fi-nav="fi-control"/);
  assert.doesNotMatch(adminSearch,/data-fi-monthly/);
  const admin=renderFiControl({profile:{permissions:{admin:true}}});assert.doesNotMatch(admin,/data-fi-monthly|Análise mensal/);assert.match(admin,/fi-control--center/);assert.ok(admin.includes('data-fi-nav="people"'));
+ const folders=renderFiControl({profile:{permissions:{admin:true}},showFolderAdmin:true});assert.match(folders,/Controle de pastas/);assert.doesNotMatch(folders,/Pastas do Funcional FK/);
  assert.doesNotMatch(admin,/data-fi-search|Voltar à Governança/);
  assert.match(admin,/<footer[^>]*><button[^>]*data-fi-nav="management-hub">Voltar<\/button><\/footer>/);
 });

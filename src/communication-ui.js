@@ -28,7 +28,7 @@ const errors = {
 const needsGoogle = error => ['COMM_SESSION_INVALID', 'COMM_IDENTITY_MISMATCH'].includes(error.code);
 const audienceOptions = [{id: 'ALL', name: 'TODOS'}, ...BUILTIN_GROUPS, {id: 'USER', name: 'INDIVIDUAL'}];
 
-export function mountCommunication(host, {client, adminMode = false, appSession = null, isCurrent = () => true, onBack = () => {}} = {}) {
+export function mountCommunication(host, {client, adminMode = false, appSession = null, trainingFolderAvailable, isCurrent = () => true, onBack = () => {}} = {}) {
   const inboxDialog = adminMode ? null : host.ownerDocument.createElement('dialog');
   if (inboxDialog) {
     inboxDialog.className = 'comm-received-dialog';
@@ -264,7 +264,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
 
   function loadSentMessages() {
     if (!canManageCommunication) return;
-    openCommunicationHistory({root, client, render, status, report, isCurrent: active, audienceOptions, onRecover: recoverGoogle});
+    openCommunicationHistory({root, client, render, status, report, isCurrent: active, audienceOptions, trainingFolderAvailable, onRecover: recoverGoogle});
   }
 
   function activityForm() {

@@ -165,7 +165,12 @@ export function createHtmlTrainingService({ store, now = Date.now, uuid = () => 
         if(action==='OBLIGATION_CATALOG'){
           if(!exact([]))fail('INVALID_INPUT');
           if(!admin(auth.profile))fail('FORBIDDEN',403);
-          const rows=await tx.list(C.training,[],1000);
+          const areaPolicy=await tx.get('runtimePolicy','folders');
+          if(areaPolicy!==null){
+            try{assertFolderReadable(areaPolicy,'gestao/area-gestao-de-documentos');}
+            catch(error){if(error.code==='FOLDER_DISABLED')return {items:[]};throw error;}
+          }
+          const rows=await tx.list(C.training,[{field:'status',op:'EQUAL',value:'PUBLISHED'}],1000);
           return {items:rows.filter(t=>t.status==='PUBLISHED').flatMap(t=>{
             const folderPath=trainingAccessPath(t);
             return trainingPathAllowed(auth.folderAccess,folderPath)

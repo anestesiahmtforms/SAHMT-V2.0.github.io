@@ -1,6 +1,6 @@
 import {Buffer} from 'node:buffer';
 import {GOOGLE_PROJECT_CONFIG} from '../src/google-project-auth-config.js';
-import {assertFolderReadable} from '../server/folder-read-policy.js';
+import {assertConvocationFolderReadable,CONVOCATION_FUNCTIONAL_PROJECT} from '../server/convocation-folder-policy.js';
 import {createFirestoreStore} from '../worker-training/firestore.js';
 import {createServiceTokenProvider, REGISTRATION_PROJECT, verifyTrainingIdentity} from '../worker-training/google-auth.js';
 import {createProfessionalRegistrationService, professionalObligationActions, registrationActor, registrationAdmin} from '../worker-training/professional-registration-service.js';
@@ -18,10 +18,11 @@ const actions = {
 const fail = (code, status) => Object.assign(Error(code), {code,status});
 const object = value => typeof value === 'object' && value !== null && !Array.isArray(value);
 export const isFcRegistrationPath = path => Object.hasOwn(actions, path);
-async function checkFolder(store, profile) {
+async function checkFolder(store, profile, checkAvailability) {
  if (registrationAdmin(profile)) return;
  const policy = await store.get('runtimePolicy','folders');
- assertFolderReadable(policy,folder);
+ if(policy===null)throw fail('REGISTRATION_FOLDER_POLICY_UNAVAILABLE',503);
+ await checkAvailability(policy);
 }
 
 async function readInput(request, max) {
@@ -52,11 +53,13 @@ function buildRuntime(env, fetchImpl) {
  try { driveConfig = JSON.parse(env.FC_REGISTRATION_DRIVE_CLIENT_JSON); } catch {}
  const getAccessToken = createServiceTokenProvider({credentials,projectId:REGISTRATION_PROJECT,fetchImpl});
  const store = createFirestoreStore({projectId:REGISTRATION_PROJECT,getAccessToken,fetchImpl});
- const professional = createProfessionalRegistrationService({store,verifyInvitation:(invitation,scope)=>verifyRegistrationInvitation(invitation,scope,fetchImpl)});
- const drive = createRegistrationDrive({store,fetchImpl,interactive:false,checkAccess:profile=>checkFolder(store,profile),
+ const functionalStore = createFirestoreStore({projectId:CONVOCATION_FUNCTIONAL_PROJECT,getAccessToken,fetchImpl});
+ const checkAvailability = policy=>assertConvocationFolderReadable(policy,folder,()=>functionalStore.get('runtimePolicy','folders'));
+ const professional = createProfessionalRegistrationService({store,checkAvailability,verifyInvitation:(invitation,scope)=>verifyRegistrationInvitation(invitation,scope,fetchImpl)});
+ const drive = createRegistrationDrive({store,fetchImpl,interactive:false,checkAccess:profile=>checkFolder(store,profile,checkAvailability),
   refreshToken:env.FC_REGISTRATION_DRIVE_REFRESH_TOKEN,
   clientConfig:driveConfig ? {...driveConfig,ownerEmail:'anestesiahmtforms@gmail.com',origin} : null});
- return {store,professional,drive};
+ return {store,professional,drive,checkAvailability};
 }
 
 export function createFcRegistrationHandler({fetchImpl = fetch, verify = verifyTrainingIdentity, build = buildRuntime} = {}) {
@@ -81,9 +84,9 @@ export function createFcRegistrationHandler({fetchImpl = fetch, verify = verifyT
     apiKey:GOOGLE_PROJECT_CONFIG.FC.config.apiKey,projectId:REGISTRATION_PROJECT,fetchImpl
    });
    if (!runtimes.has(env)) runtimes.set(env,build(env,fetchImpl));
-   const {store,professional,drive} = runtimes.get(env);
+   const {store,professional,drive,checkAvailability=policy=>assertConvocationFolderReadable(policy,folder)} = runtimes.get(env);
    if (!isDrive && !professionalObligationActions.has(body.action))
-    await checkFolder(store,await registrationActor(store,identity));
+    await checkFolder(store,await registrationActor(store,identity),checkAvailability);
    return send(await (isDrive ? drive : professional).execute(body.action,body.input,identity));
   } catch (error) {
    const code = /^REG(?:ISTRATION|DRIVE)_[A-Z_]+$/.test(error.code || '') ? error.code :

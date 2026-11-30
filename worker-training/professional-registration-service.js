@@ -18,10 +18,10 @@ export async function registrationActor(store,identity,{admin=false,team=false}=
  return p;
 }
 
-async function registrationAvailable(store) {
+async function registrationAvailable(store,checkAvailability) {
  const policy=await store.get('runtimePolicy','folders');
  if(policy===null)return true; // Same policy as the existing professional registration route.
- try {assertFolderReadable(policy,'consultas/cadastro-profissional');return true;}
+ try {if(checkAvailability)await checkAvailability(policy);else assertFolderReadable(policy,'consultas/cadastro-profissional');return true;}
  catch(error){if(error.code==='FOLDER_DISABLED')return false;throw error;}
 }
 
@@ -35,7 +35,7 @@ async function ownRegistrationComplete(store,{uid,email}) {
 
 export const professionalObligationActions=new Set(['OBLIGATION_CATALOG','OBLIGATION_ELIGIBILITY','OBLIGATION_STATUS']);
 
-async function registrationObligation(store,action,input,identity) {
+async function registrationObligation(store,action,input,identity,checkAvailability) {
  const catalog=action==='OBLIGATION_CATALOG',eligibility=action==='OBLIGATION_ELIGIBILITY';
  const convokedGroup=catalog?null:registrationConvocationAffiliation(input);
  if(!exact(input,catalog?[]:['survey','cycle',...(eligibility?['recipients']:[]),...Object.keys(registrationConvocationScope(convokedGroup))])||
@@ -46,17 +46,17 @@ async function registrationObligation(store,action,input,identity) {
     new Set(input.recipients.map(person=>person.uid)).size!==input.recipients.length))fail('REGISTRATION_INVALID_INPUT');
  return store.transaction(async tx=>{
   const profile=await registrationActor(tx,identity,{admin:catalog||eligibility});
-  if(catalog)return {items:await registrationAvailable(tx)?[registrationActivity]:[]};
+  if(catalog)return {items:await registrationAvailable(tx,checkAvailability)?[registrationActivity]:[]};
   if(!eligibility){
    const completion=await ownRegistrationComplete(tx,identity);
    if(completion)return completion;
    const assignment=await tx.get('userCategories',await institutionalAssignmentKey(identity.email));
    if(!canSaveRegistration(profile,assignedInstitutionalGroup(assignment,identity),identity.email,convokedGroup))
     return {completed:false,unavailable:true,reason:'REGISTRATION_FORBIDDEN'};
-   if(!await registrationAvailable(tx))return {completed:false,unavailable:true,reason:'REGISTRATION_FOLDER_DISABLED'};
+   if(!await registrationAvailable(tx,checkAvailability))return {completed:false,unavailable:true,reason:'REGISTRATION_FOLDER_DISABLED'};
    return {completed:false};
   }
-  const available=await registrationAvailable(tx),eligibleUids=[],excluded=[];
+  const available=await registrationAvailable(tx,checkAvailability),eligibleUids=[],excluded=[];
   for(const recipient of input.recipients){
    const email=recipient.email.trim().toLowerCase();
    const assignment=available?await tx.get('userCategories',await institutionalAssignmentKey(email)):null;
@@ -69,9 +69,9 @@ async function registrationObligation(store,action,input,identity) {
   return {eligibleUids,excluded};
  });
 }
-export function createProfessionalRegistrationService({store,drive,verifyInvitation,now=Date.now}={}){
+export function createProfessionalRegistrationService({store,drive,verifyInvitation,checkAvailability,now=Date.now}={}){
  return {async execute(action,input,identity){
-  if(professionalObligationActions.has(action))return registrationObligation(store,action,input,identity);
+  if(professionalObligationActions.has(action))return registrationObligation(store,action,input,identity,checkAvailability);
   const profile=await registrationActor(store,identity);const ownId=identity.uid+'_'+REGISTRATION_CYCLE;
   if(action==='LIST'){
    if(!exact(input,[]))fail('REGISTRATION_INVALID_INPUT');await registrationActor(store,identity,{admin:true});const rows=await store.list('professionalRegistrations',[{field:'cycle',op:'EQUAL',value:REGISTRATION_CYCLE}],1000);await registrationActor(store,identity,{admin:true});return {rows:rows.map(r=>({uid:r.uid,email:r.email,fullName:r.answers?.fullName||'',group:r.group,version:r.version,updatedAt:r.updatedAt}))};

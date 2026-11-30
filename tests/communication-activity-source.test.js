@@ -1,3 +1,4 @@
+import {assertConvocationFolderReadable} from '../server/convocation-folder-policy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createActivitySource} from '../worker-communication/activity-source.js';
@@ -136,6 +137,34 @@ test('training eligibility resolves source UID by email and uses document access
  assert.deepEqual(await h.service.execute('OBLIGATION_ELIGIBILITY',input,h.admin),{eligibleUids:[],excluded:[{uid:actor.uid,reason:'FORBIDDEN'}]});
  h.store.seed('htmlTrainingSettings','folders',{version:1,disabled:[JSON.stringify(['ROPs'])]});
  assert.deepEqual(await h.service.execute('OBLIGATION_CATALOG',{},h.admin),{items:[]});
+});
+test('published training follows the current operational parent folder',async()=>{
+ const h=trainingFixture(),input={trainingId:activity.id,version:1,minimumScore:4,recipients:[{uid:actor.uid,email:actor.email}]};
+ h.store.seed('runtimePolicy','folders',{schemaVersion:1,revision:1,disabled:['gestao']});
+ assert.deepEqual(await h.service.execute('OBLIGATION_CATALOG',{},h.admin),{items:[]});
+ assert.deepEqual(await h.service.execute('OBLIGATION_ELIGIBILITY',input,h.admin),{eligibleUids:[],excluded:[{uid:actor.uid,reason:'FOLDER_DISABLED'}]});
+ h.store.seed('runtimePolicy','folders',{schemaVersion:1,revision:2,disabled:[]});
+ assert.equal((await h.service.execute('OBLIGATION_CATALOG',{},h.admin)).items[0].id,activity.id);
+ assert.deepEqual(await h.service.execute('OBLIGATION_ELIGIBILITY',input,h.admin),{eligibleUids:[actor.uid],excluded:[]});
+});
+test('a survey opened only in Funcional is available for dispatch and response while the cycle is open',async()=>{
+ const profiles=vaccinationMemoryStore(),responses=vaccinationMemoryStore();
+ const admin={...identity,uid:'admin',email:'admin@example.invalid'};
+ profiles.seed('users',admin.uid,{uid:admin.uid,email:admin.email,active:true,access:true,role:'administrador_app'});
+ profiles.seed('users',identity.uid,{uid:identity.uid,email:identity.email,active:true,access:true});
+ profiles.seed('userCategories',await institutionalAssignmentKey(identity.email),{schemaVersion:1,identityStatus:'LINKED',uid:identity.uid,email:identity.email,memberCategories:['EFETIVO']});
+ responses.seed('climateCycles','2026',{status:'open'});
+ const official={schemaVersion:1,revision:9,disabled:['consultas/pesquisas','consultas/epidemiologico']};
+ let functional={schemaVersion:1,revision:2,disabled:['funcional/pesquisas-institucionais/estresse-fadiga','funcional/cadastro-epidemiologico']};
+ const service=createSurveyService({profileStore:profiles,responseStore:responses,
+  checkSurvey:folder=>assertConvocationFolderReadable(official,folder,async()=>functional)});
+ const survey={survey:'climate',cycle:'2026'},recipients=[{uid:actor.uid,email:actor.email}];
+ assert.deepEqual((await service.execute('OBLIGATION_CATALOG',{},admin)).items.map(item=>item.id),['climate']);
+ assert.deepEqual(await service.execute('OBLIGATION_ELIGIBILITY',{...survey,recipients},admin),{eligibleUids:[actor.uid],excluded:[]});
+ assert.deepEqual(await service.execute('BOOTSTRAP',survey,identity),{group:'team',alreadyResponded:false});
+ functional={...functional,disabled:['funcional/pesquisas-institucionais']};
+ assert.deepEqual(await service.execute('OBLIGATION_CATALOG',{},admin),{items:[]});
+ await assert.rejects(service.execute('BOOTSTRAP',survey,identity),{code:'FOLDER_DISABLED'});
 });
 test('survey restricted completion recognizes existing participation when closed without reading answers or awarding points',async()=>{
  const profiles=vaccinationMemoryStore(),responses=vaccinationMemoryStore();
