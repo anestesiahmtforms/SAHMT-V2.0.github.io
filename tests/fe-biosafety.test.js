@@ -21,13 +21,19 @@ async function fixture(){
  const service=createFeBiosafetyService({store,now,checkFolder:async()=>{}});
  return {store,request:(kind,action,payload,actor='team')=>service.execute(action,{kind,payload},principal(actor)),service};
 }
-test('updated vaccines award at most four FE-local points per year without a completion bonus',async()=>{
+test('updated vaccines earn FE points before upload and a later upload does not change the award',async()=>{
  const {store,request}=await fixture();
  const pending={...input,states:Object.fromEntries(Object.keys(input.states).map(id=>[id,'PENDING']))};
  await request('vaccination','SAVE',pending);
  assert.equal((await store.list('feVaccinationUpdatedPerformanceAwards')).length,0);
- const concurrent=await Promise.allSettled([request('vaccination','SAVE',{...input,expectedVersion:1}),request('vaccination','SAVE',{...input,expectedVersion:1})]);
+ const concurrent=await Promise.allSettled([request('vaccination','SAVE',{...input,declaration:'UP_TO_DATE',expectedVersion:1}),request('vaccination','SAVE',{...input,declaration:'UP_TO_DATE',expectedVersion:1})]);
  assert.equal(concurrent.filter(item=>item.status==='fulfilled').length,1);
+ assert.equal((await store.get('feVaccinationUpdatedPerformanceSummaries','team')).total,1);
+ const selection={context:'VACCINATION',year:2026};
+ assert.deepEqual((await request('documents','LIST_OWN',selection)).documents,[]);
+ await request('documents','UPLOAD',{...selection,subject:'mmr',requestId:'12345678-1234-4234-8234-123456789012',
+  mimeType:'application/pdf',dataBase64:Buffer.from('%PDF-1.7\n%%EOF').toString('base64')});
+ assert.equal((await request('documents','LIST_OWN',selection)).documents.length,1);
  assert.equal((await store.get('feVaccinationUpdatedPerformanceSummaries','team')).total,1);
  const updated={...input,states:Object.fromEntries(Object.keys(input.states).map(id=>[id,'UPDATED']))};
  await request('vaccination','SAVE',{...updated,expectedVersion:2});
