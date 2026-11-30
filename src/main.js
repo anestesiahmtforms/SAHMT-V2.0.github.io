@@ -1589,7 +1589,7 @@ async function loadModule(route) {
     if(communicationAdminSession(session))preloadCommunicationModules({isCurrent:currentHub});
     const participantOnly=session.accountMode==='team';
     const initialPanel=location.hash.split('/')[2]||'home';
-    const requiredActivity=activeObligationId();
+    const requiredActivity=location.hash.includes('/required/')?activeObligationId():null;
     const affiliation=await readOwnInstitutionalGroup(session.user).catch(()=>null);
     if(!currentHub())return;
     const epidemiologicalAllowed=affiliation==='team';
