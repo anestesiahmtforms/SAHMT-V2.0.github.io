@@ -943,10 +943,15 @@ function fkScoresChanged_(previous,cutoff) {
     ['outros-48120',['fePerformanceReference/current','rankingSignals/current']],
     ['sahmt-checklist-fg',['rankingSignals/current']],
     ['sahmt-escala-fj',['rankingSignals/current']],
-    [FK_PROJECT_,['rankingSignals/current','functionalPerformanceRuntime/current']]
+    [FK_PROJECT_,['rankingSignals/current']]
   ];
-  var reader=getFkSnapshotAccessToken_('fk-performance-reader@'+FK_PROJECT_+'.iam.gserviceaccount.com');
   var writer=getFkSnapshotAccessToken_();
+  var runtimeUrl='https://firestore.googleapis.com/v1/projects/'+FK_PROJECT_+
+    '/databases/(default)/documents/functionalPerformanceRuntime/current?readTime='+encodeURIComponent(readTime);
+  var runtimeResult=UrlFetchApp.fetch(runtimeUrl,{headers:{Authorization:'Bearer '+writer},muteHttpExceptions:true});
+  if(runtimeResult.getResponseCode()===404)return true;
+  if(runtimeResult.getResponseCode()!==200)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE_RUNTIME');
+  var reader=getFkSnapshotAccessToken_('fk-performance-reader@'+FK_PROJECT_+'.iam.gserviceaccount.com');
   function request(root,method,body,access) {
     return {url:'https://firestore.googleapis.com/v1/'+root+':'+method,method:'post',
       headers:{Authorization:'Bearer '+access},contentType:'application/json',muteHttpExceptions:true,
@@ -971,8 +976,10 @@ function fkScoresChanged_(previous,cutoff) {
     }},reader));
   });
   var changed=false;
+  var labels=['FB','FC','FE','FG','FJ','FK','RULES','TOTALS','GRADES','QMENTUM','CHECKLIST'];
   UrlFetchApp.fetchAll(probes).forEach(function(response,index){
-    if(response.getResponseCode()!==200)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE');
+    if(response.getResponseCode()!==200)
+      throw Error('FK_SCORE_SIGNAL_UNAVAILABLE_'+labels[index]+(response.getResponseCode()===403?'_FORBIDDEN':''));
     var rows=JSON.parse(response.getContentText());
     if(!Array.isArray(rows)||!rows.length)throw Error('FK_SCORE_SIGNAL_INVALID');
     if(index<sources.length && rows.length!==sources[index][1].length)throw Error('FK_SCORE_SIGNAL_INVALID');
@@ -985,8 +992,7 @@ function fkScoresChanged_(previous,cutoff) {
         var at=Date.parse(row.found.updateTime);
         if(!Number.isFinite(at))throw Error('FK_SCORE_SIGNAL_INVALID');
         if(at>previous)changed=true;
-      }else if(row.missing?.endsWith('/functionalPerformanceRuntime/current'))changed=true;
-      else if(!row.missing || !row.missing.endsWith('/rankingSignals/current'))throw Error('FK_SCORE_SIGNAL_INVALID');
+      }else if(!row.missing || !row.missing.endsWith('/rankingSignals/current'))throw Error('FK_SCORE_SIGNAL_INVALID');
     });
   });
   return changed;

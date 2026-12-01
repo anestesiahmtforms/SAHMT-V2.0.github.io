@@ -40,12 +40,11 @@ test('Firestore markers detect committed revisions, including changes without a 
   const before=Date.parse('2026-12-01T15:00:00.000Z');
   const cutoff=before+120_000;
   let changedProject,changedCollection,manualGrade=false,unavailable=false,initialPublication=false;
-  const scope={UrlFetchApp:{fetchAll:requests=>requests.map(request=>{
+  const scope={UrlFetchApp:{fetch:()=>({getResponseCode:()=>initialPublication?404:200}),fetchAll:requests=>requests.map(request=>{
     const input=JSON.parse(request.payload);
     assert.equal(input.readTime,new Date(cutoff).toISOString());
     const rows=input.documents?.map(name=>{
       const changed=name.includes('/'+changedProject+'/')&&name.endsWith('/rankingSignals/current');
-      if(initialPublication&&name.endsWith('/functionalPerformanceRuntime/current'))return {missing:name};
       if(changed||!name.endsWith('/rankingSignals/current'))
         return {found:{name,updateTime:new Date(changed?before+1:before).toISOString()}};
       return {missing:name};
