@@ -11,6 +11,7 @@ const commentToken = surveyResponseId();
 
 mountSurveyFlow(document.querySelector('#app'), {
   identify:identifyInstitutionalGroup,
+  draftId:'climate:'+CYCLE+':'+VERSION,
   title: 'Pesquisa de clima organizacional',
   questions: `<p>Considere os últimos seis meses. Marque N/A quando o item não se aplicar ou quando você não tiver informação para responder.</p>
     ${DIMENSIONS.map(([label], i) => `<section><h2>${i + 1}. ${label}</h2>${COMMON.slice(i * 4, i * 4 + 4).map(renderQuestion).join('')}</section>`).join('')}

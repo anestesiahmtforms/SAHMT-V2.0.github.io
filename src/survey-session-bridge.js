@@ -1,6 +1,11 @@
 export const SURVEY_APP_ORIGIN='https://anestesiahmtforms.github.io';
 export const SURVEY_FE_ORIGIN='https://outros-48120.web.app';
 export const INSTITUTIONAL_SURVEYS_URL=SURVEY_APP_ORIGIN+'/SAHMT-V2.0.github.io/#/management-hub/enquetes';
+// The local draft key is scoped to the account without storing its UID with the answers.
+export async function surveyDraftScope(uid) {
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('SAHMT survey draft:'+uid));
+ return Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
 const VIEW='SAHMT_SURVEY_VIEW_V1';
 export function notifySurveyHost(view,appWindow=window){
  if(appWindow.parent!==appWindow)appWindow.parent.postMessage({type:VIEW,view},SURVEY_APP_ORIGIN);

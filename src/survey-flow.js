@@ -2,7 +2,7 @@ import {mountParticipantGate} from './survey-participant-gate.js';
 import {INSTITUTIONAL_SURVEYS_URL, notifySurveyHost} from './survey-session-bridge.js';
 import './survey-flow.css';
 
-export function mountSurveyFlow(app, {title, questions, identify, privacy, onGroup, readResponse, submit, onComplete}) {
+export function mountSurveyFlow(app, {title, questions, identify, privacy, draftId, onGroup, readResponse, submit, onComplete}) {
   const inApp = typeof onComplete === 'function';
   const embedded = !inApp && window.parent !== window;
   if (embedded) {
@@ -43,8 +43,35 @@ export function mountSurveyFlow(app, {title, questions, identify, privacy, onGro
   const close = form.querySelector('[data-close]');
   const send = form.querySelector('[type=submit]');
   let pendingResponse, sending = false, completed = false;
+  let draft;
 
-  mountParticipantGate(gate, consentPanel, group => onGroup?.(group, form), {identify,privacy});
+  mountParticipantGate(gate, consentPanel, group => {
+    onGroup?.(group, form);
+    if (draft?.restore(form, group)) {
+      consent.checked = true;
+      start.disabled = false;
+      start.textContent = 'Continuar pesquisa';
+    }
+    if (draft) {
+      const save = () => {
+        if (!sending && !completed) {
+          const saved = draft.save(form, group);
+          start.textContent = saved === true ? 'Continuar pesquisa' : 'Iniciar Pesquisa';
+          if (saved === null) status.textContent = 'O navegador não conseguiu salvar o rascunho neste aparelho.';
+        }
+      };
+      form.addEventListener('input', save);
+      form.addEventListener('change', save);
+    }
+  }, {
+    identify, privacy,
+    onState(state) {
+      if (!draftId || !/^[a-f0-9]{64}$/.test(state.draftScope)) return;
+      draft = createSurveyDraft('sahmt:survey-draft:' + draftId + ':' + state.draftScope);
+      if (state.alreadyResponded) draft.clear();
+    }
+  });
+
   consent.addEventListener('change', () => { start.disabled = !consent.checked; });
   start.addEventListener('click', () => {
     if (!consent.checked || completed) return;
@@ -53,7 +80,7 @@ export function mountSurveyFlow(app, {title, questions, identify, privacy, onGro
     dialog.querySelector('h2').focus();
   });
   close.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('cancel', event => { if (sending) event.preventDefault(); });
+  dialog.addEventListener('cancel', event => { if (draftId || sending) event.preventDefault(); });
   dialog.addEventListener('close', () => {
     if (completed) return;
     notifySurveyHost('intro');
@@ -86,6 +113,7 @@ export function mountSurveyFlow(app, {title, questions, identify, privacy, onGro
       const receipt = await submit(pendingResponse, AbortSignal.timeout(25000));
       if (receipt?.accepted !== true) throw Error('NOT_ACCEPTED');
       completed = true;
+      draft?.clear();
       status.textContent = receipt.alreadyResponded ? 'Sua participação já estava registrada.' : 'Resposta recebida. Obrigado pela participação!';
       if (inApp) onComplete();
       else if (embedded) notifySurveyHost('complete');
@@ -100,6 +128,51 @@ export function mountSurveyFlow(app, {title, questions, identify, privacy, onGro
       sending = false;
     }
   });
+}
+
+function createSurveyDraft(key) {
+  return {
+    restore(form, group) {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(key));
+        if (saved?.group !== group || !saved.fields) return false;
+        let restored = false;
+        for (const field of form.querySelectorAll('input[type=radio][name], select[name], textarea[name]')) {
+          const value = saved.fields[field.name];
+          if (typeof value !== 'string') continue;
+          if (field.type === 'radio') {
+            if (field.value !== value) continue;
+            field.checked = true;
+          } else if (field.type === 'select-one') {
+            if (![...field.options].some(option => option.value === value)) continue;
+            field.value = value;
+          } else {
+            field.value = value.slice(0, field.maxLength);
+          }
+          restored = true;
+        }
+        return restored;
+      } catch {
+        return false;
+      }
+    },
+    save(form, group) {
+      try {
+        const fields = Object.fromEntries([...new FormData(form)].filter(([,value]) => value !== ''));
+        if (Object.keys(fields).length) {
+          window.localStorage.setItem(key, JSON.stringify({group, fields}));
+          return true;
+        }
+        window.localStorage.removeItem(key);
+        return false;
+      } catch {
+        return null;
+      }
+    },
+    clear() {
+      try { window.localStorage.removeItem(key); } catch {}
+    }
+  };
 }
 
 export function surveyResponseId() {

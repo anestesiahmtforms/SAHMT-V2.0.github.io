@@ -1609,7 +1609,7 @@ async function loadModule(route) {
       const policy=operationalFolderPolicy();
       return canManageActivity()&&policy?.revision>0&&!policy.pending?operationalFolderAllowed(policy,folder):null;
     };
-    cleanupCurrentModule=mountManagementHub(content,{initialPanel,requiredRegistrationPanel,requiredActivityPanel:requiredActivity?initialPanel:null,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,trainingFolderAvailable:()=>{const policy=operationalFolderPolicy();return !policy||operationalFolderAllowed(policy,'gestao/area-gestao-de-documentos');},onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:session.profile.displayName||session.user.displayName||'Usuário',climateEnabled:climateSurveyEnabled,
+    cleanupCurrentModule=mountManagementHub(content,{initialPanel,requiredRegistrationPanel,requiredActivityPanel:requiredActivity?initialPanel:null,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,trainingFolderAvailable:()=>{const policy=operationalFolderPolicy();return !policy||operationalFolderAllowed(policy,'gestao/area-gestao-de-documentos');},onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:session.profile.displayName||session.user.displayName||'Usuário',climateEnabled:climateSurveyEnabled,surveyBase:deployment.faBase+'tools/enquetes/',
       activityAvailability,
       readActivityProgress:async(activity,{isCurrent,signal})=>{
         const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
@@ -1666,7 +1666,7 @@ async function loadModule(route) {
         if(surveySubmitted||registrationSaved)window.dispatchEvent(new Event('communication:activity-completed'));
         return result;
       },
-      isSurveySessionCurrent:()=>session.status==='signed-in'&&session.user?.uid===uid&&currentRoute()===route,
+      isSurveySessionCurrent:()=>currentHub(),
       access:{fiControl:typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&session.accountMode!=='team'&&can('admin'),inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canBrowseInactiveGovernanceFolder('registros/qmentum')||canOpenRestrictedModule('qmentum'),fcPerformance:canOpenRestrictedModule('fc-performance')},
       onNavigate:navigate,onExit:()=>navigate('home'),onPanelChange:panel=>{
         if(!canUseGovernanceHub(session)&&panel==='home'){navigate('home');return;}
@@ -5569,7 +5569,8 @@ async function render() {
   globalThis.communicationHomeBannerCleanup?.();
   globalThis.communicationHomeBannerCleanup=null;
   if(typeof setOperationalFolderSession==='function')setOperationalFolderSession(session);
-  if(cleanupCurrentModule?.updateOccurrenceView?.())return;
+  if(cleanupCurrentModule?.updateOccurrenceView?.()||
+      (cleanupCurrentModule?.canPreserveSurveyView?.()&&featureEnabledForRoute('management-hub',appFeatures)))return;
   const generation=++evaluationModuleGeneration,requestRoute=currentRoute();
   const current=()=>generation===evaluationModuleGeneration&&requestRoute===currentRoute();
   if(typeof watchOperationalFolderPolicy==='function'){
@@ -5864,7 +5865,8 @@ async function render() {
 }
 
 function renderOnlineGate() {
-  if(cleanupCurrentModule?.updateOccurrenceView?.())return;
+  if(cleanupCurrentModule?.updateOccurrenceView?.()||
+      (cleanupCurrentModule?.canPreserveSurveyView?.()&&featureEnabledForRoute('management-hub',appFeatures)))return;
   const checking=Boolean(session.validatingProfile&&navigator.onLine);
   app.innerHTML=`<main class="login-gate" data-online-gate><section class="login-card" role="status"><h1>${checking?'Verificando conexão':'Conexão necessária'}</h1><p>${checking?'Aguarde a validação do perfil no servidor.':'O SAHMT funciona somente online. Aguarde o restabelecimento da conexão para consultar ou registrar dados.'}</p><p>Nenhum registro será guardado para envio posterior.</p><button type="button" class="primary-button" data-profile-reconnect ${checking||!navigator.onLine?'disabled':''}>Verificar conexão</button></section></main>`;
   bindProfileRetryControl(app.querySelector('[data-profile-reconnect]'));

@@ -1,4 +1,4 @@
-import {requestSurveySession,SURVEY_APP_ORIGIN,SURVEY_FE_ORIGIN} from '../src/survey-session-bridge.js';
+import {requestSurveySession,SURVEY_APP_ORIGIN,SURVEY_FE_ORIGIN,surveyDraftScope} from '../src/survey-session-bridge.js';
 const appBase='/SAHMT-V2.0.github.io/';
 const legacyBase=appBase+'tools/enquetes/';
 export function participantAccess(location,embedded){
@@ -28,5 +28,8 @@ export async function callParticipantSurvey({action,input=null,signal}={}, {appW
   }
   if(access.mode!=='session')throw Error('OPEN_FROM_APP');
   const session=await loadSession();
-  return session.callInstitutionalSurvey({uid:session.uid,isCurrent:()=>session.auth.currentUser?.uid===session.uid,survey:access.survey,action,response:input});
+  const result=await session.callInstitutionalSurvey({uid:session.uid,isCurrent:()=>session.auth.currentUser?.uid===session.uid,survey:access.survey,action,response:input,signal});
+  if(action!=='BOOTSTRAP')return result;
+  const draftScope=await surveyDraftScope(session.uid).catch(()=>null);
+  return {...result,draftScope};
 }
