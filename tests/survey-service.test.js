@@ -169,3 +169,19 @@ test('climate and stress convocations include residents and substitutes under th
   }
  }
 });
+
+
+test('FE administrative climate and stress completion returns only UIDs from the selected participation ledger',async()=>{
+ const {profiles,responses}=await fixture();
+ const admin={...identity,uid:'admin',email:'admin@example.invalid'};
+ profiles.seed('users',admin.uid,{...admin,active:true,access:true,permissions:{admin:true}});
+ const service=createSurveyService({profileStore:profiles,responseStore:responses,peopleParticipationEnabled:true,uuid:()=> 'b'.repeat(32)});
+ await service.execute('SUBMIT',input('climate'),identity);
+ const query=survey=>({survey,cycle:'2026'});
+ await assert.rejects(service.execute('ADMIN_PARTICIPATION',query('climate'),identity),{code:'SURVEY_FORBIDDEN'});
+ responses.seed('climateCycles','2026',{status:'closed'});
+ assert.deepEqual(await service.execute('ADMIN_PARTICIPATION',query('climate'),admin),{cycle:'2026',completedUids:[identity.uid]});
+ assert.deepEqual(await service.execute('ADMIN_PARTICIPATION',query('stress'),admin),{cycle:'2026',completedUids:[]});
+ await service.execute('SUBMIT',input('stress'),identity);
+ assert.deepEqual(await service.execute('ADMIN_PARTICIPATION',query('stress'),admin),{cycle:'2026',completedUids:[identity.uid]});
+});

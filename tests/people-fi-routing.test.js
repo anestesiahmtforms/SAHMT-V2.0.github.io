@@ -63,6 +63,36 @@ test('Pessoas shows confirmed epidemiological participation by account and retri
  await settled();
  assert.deepEqual(panels.map(({dataset})=>dataset.registrationState),['complete','complete']);
 });
+test('Pessoas shows independent activity statuses for vaccination, climate and stress',async()=>{
+ const activities=['vaccination','climate','stress'];
+ const refresh={addEventListener(_name,handler){this.click=handler;}};
+ const panels=activities.map(peopleActivity=>{
+  const status={},target={};
+  return {dataset:{peopleActivity,personIndex:'0'},status,target,
+   querySelector:selector=>selector==='[data-registration-status]'?status:target};
+ });
+ const host={querySelector:selector=>selector==='[data-people-refresh-participation]'?refresh:null,
+  querySelectorAll:selector=>selector==='[data-people-activity]'?panels:[]};
+ const profiles=[{uid:'ana',email:'ana@example.test',displayName:'Ana'}];
+ let stressAvailable=false;
+ mountPeopleDirectory(host,{contacts:[],profiles,roleLabel:role=>role,isCurrent:()=>true,
+  readParticipation:async activity=>{
+   if(activity==='stress'&&!stressAvailable)throw Error('offline');
+   return {cycle:'2026',completedUids:activity==='climate'?[]:['ana']};
+  }
+ });
+ const settled=()=>new Promise(resolve=>setImmediate(resolve));
+ await settled();
+ for(const title of ['Meu Histórico Vacinal','Pesquisa de Clima','Pesquisa de Estresse'])assert.ok(host.innerHTML.includes(title));
+ assert.deepEqual(panels.map(panel=>panel.dataset.registrationState),['complete','pending','unknown']);
+ assert.match(panels[0].target.innerHTML,/2026.*Envio confirmado/);
+ stressAvailable=true;
+ refresh.click();
+ await settled();
+ assert.deepEqual(panels.map(panel=>panel.status.textContent),['Realizado','Pendente','Realizado']);
+ mountPeopleDirectory(host,{contacts:[],profiles,roleLabel:role=>role});
+ assert.doesNotMatch(host.innerHTML,/data-people-activity=/);
+});
 test('Cadastro Profissional shows completion before opening and loads independently of the contact details',async()=>{
  const contactFields={},professionalFields={},calls=[];
  const panel=(dataset,target)=>{
