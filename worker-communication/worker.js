@@ -8,7 +8,7 @@ import {createCommunicationHistoryDrive} from './history-drive.js';
 import {createCommunicationHistory} from './history-service.js';
 import {checklistConferenceWindow} from './checklist-conference-schedule.js';
 const ORIGIN='https://anestesiahmtforms.github.io';
-function limitedFetch(action){let calls=0;return (url,options)=>{
+function limitedFetch(action){let calls=0;return async (url,options)=>{
  const target=new URL(url),path=decodeURIComponent(target.pathname);
  if(target.hostname==='firestore.googleapis.com'){
   const ff=path.startsWith(`/v1/projects/${FF.projectId}/databases/${FF.databaseId}`);
@@ -29,18 +29,34 @@ function limitedFetch(action){let calls=0;return (url,options)=>{
   if(!ff&&!fa&&!fj)throw fail('COMM_SOURCE_DENIED',403);
  }
  if(target.hostname==='identitytoolkit.googleapis.com'&&path.includes('/projects/')&&!path.startsWith(`/v1/projects/${FF.projectId}/`))throw fail('COMM_SOURCE_DENIED',403);
- if(++calls>COMMUNICATION_LIMITS.externalCalls)throw fail('COMM_OPERATION_WORK_LIMIT',429);
- if(action!=='ACTIVITY_CATALOG')return fetch(url,options);
- return fetch(url,options).catch(error=>{
-  const dependency={
-   'identitytoolkit.googleapis.com':'IDENTITY',
-   'oauth2.googleapis.com':'TOKEN',
-   'cloudbilling.googleapis.com':'FREE_PLAN',
-   'firestore.googleapis.com':'STORAGE'
-  }[target.hostname];
+ const send=options=>{
+  if(++calls>COMMUNICATION_LIMITS.externalCalls)throw fail('COMM_OPERATION_WORK_LIMIT',429);
+  return fetch(url,options);
+ };
+ if(!['ACTIVITY_CATALOG','PREVIEW_ACTIVITY'].includes(action))return send(options);
+ const storage=target.hostname==='firestore.googleapis.com';
+ const identity=target.hostname==='identitytoolkit.googleapis.com';
+ const retryable=(storage&&((options?.method||'GET')==='GET'||/:runQuery$|:batchGet$/.test(path)))||identity||
+  target.hostname==='cloudbilling.googleapis.com';
+ try{
+  if(retryable){
+   const short=AbortSignal.timeout(5500);
+   try{
+    const response=await send({...options,signal:options?.signal?AbortSignal.any([options.signal,short]):short});
+    if(![502,503,504].includes(response.status))return response;
+    await response.body?.cancel().catch(()=>{});
+   }catch(error){
+    if(error.code==='COMM_OPERATION_WORK_LIMIT'||options?.signal?.aborted)throw error;
+   }
+  }
+  return await send(options);
+ }catch(error){
+  if(error.code==='COMM_OPERATION_WORK_LIMIT')throw error;
+  const dependency=storage?'STORAGE':identity?'IDENTITY':target.hostname==='oauth2.googleapis.com'?'TOKEN':
+   target.hostname==='cloudbilling.googleapis.com'?'FREE_PLAN':null;
   if(dependency)throw fail('COMM_CATALOG_'+dependency+'_UNAVAILABLE',503);
   throw error;
- });
+ }
 };}
 export function resolveScheduleSourceProject(env={}){
  const project=env.SCHEDULE_SOURCE_PROJECT||'FJ';

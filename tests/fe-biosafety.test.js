@@ -58,9 +58,13 @@ test('FE proves membership before reading histories, executing writes or serving
  const {request,store}=await fixture(),selection={context:'VACCINATION',year:2026};
  const file={...selection,subject:'hepatitisB',requestId:'12345678-1234-4234-8234-123456789012',mimeType:'application/pdf',dataBase64:Buffer.from('%PDF-1.7\n%%EOF').toString('base64')};
  for(const uid of ['resident','substitute']){
-  await assert.rejects(request('vaccination','SAVE',input,uid),{code:'VAC_FORBIDDEN'});
+  const saved=await request('vaccination','SAVE',input,uid);
+  assert.equal(saved.record.category,uid==='resident'?'Residentes':'Substitutos');
+  assert.equal((await request('vaccination','BOOTSTRAP',{year:2026},uid)).record.uid,uid);
+  await assert.rejects(request('vaccination','REPORT',{year:2026},uid),{code:'VAC_FORBIDDEN'});
   await assert.rejects(request('dosimetry','GET_OWN',{year:2026},uid),{code:'DOSIMETRY_MOVED_TO_FK'});
-  await assert.rejects(request('documents','UPLOAD',file,uid),{code:'VAC_FORBIDDEN'});
+  assert.equal((await request('documents','UPLOAD',file,uid)).document.id,file.requestId);
+  await assert.rejects(request('documents','GET',{...selection,requestId:file.requestId,uid:'team'},uid),{code:'VAC_FORBIDDEN'});
  }
  await request('documents','UPLOAD',file);
  await request('documents','UPLOAD',file);
@@ -137,19 +141,19 @@ test('the FE worker verifies the shared FA login and uses the FE Biossegurança 
  assert.equal((await response.json()).record,null);
 });
 
-test('vaccination convocation lists an active form and reports only annual completion for eligible team members',async()=>{
+test('vaccination convocation lists an active form and reports only annual completion for eligible participants',async()=>{
  const {request,store}=await fixture();
  const catalog=await request('vaccination','OBLIGATION_CATALOG',{},'admin');
  assert.deepEqual(catalog.items,[{kind:'SURVEY',id:'vaccination',title:'Meu Histórico Vacinal',cycle:'2026'}]);
  await assert.rejects(request('vaccination','OBLIGATION_CATALOG',{}),{code:'VAC_FORBIDDEN'});
  const survey={survey:'vaccination',cycle:'2026'};
- const recipients=[{uid:'ff-team',email:principal('team').email},{uid:'ff-resident',email:principal('resident').email}];
+ const recipients=['team','resident','substitute'].map(group=>({uid:'ff-'+group,email:principal(group).email}));
  const preview=()=>request('vaccination','OBLIGATION_ELIGIBILITY',{...survey,recipients},'admin');
- assert.deepEqual(await preview(),{eligibleUids:['ff-team'],excluded:[{uid:'ff-resident',reason:'VAC_FORBIDDEN'}]});
+ assert.deepEqual(await preview(),{eligibleUids:['ff-team','ff-resident','ff-substitute'],excluded:[]});
  assert.deepEqual(await request('vaccination','OBLIGATION_STATUS',survey),{completed:false});
  await request('vaccination','SAVE',input);
  assert.deepEqual(await request('vaccination','OBLIGATION_STATUS',survey),{completed:true,completedAt:now()});
- assert.deepEqual((await preview()).excluded,[{uid:'ff-team',reason:'ALREADY_COMPLETED'},{uid:'ff-resident',reason:'VAC_FORBIDDEN'}]);
+ assert.deepEqual((await preview()).excluded,[{uid:'ff-team',reason:'ALREADY_COMPLETED'}]);
  assert.deepEqual(await request('vaccination','OBLIGATION_STATUS',{...survey,cycle:'2027'}),{completed:false});
  assert.deepEqual(await store.list('occupationalVaccinationProofs'),[]);
 });

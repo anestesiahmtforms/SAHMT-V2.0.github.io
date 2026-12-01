@@ -1,5 +1,5 @@
 import {createVaccinationService} from '../worker-training/vaccination-service.js';
-import {assignedInstitutionalGroup,institutionalAssignmentKey,institutionalGroup} from '../src/institutional-group.js';
+import {assignedInstitutionalGroup,institutionalAssignmentKey,institutionalGroup,registrationMailboxAllowed} from '../src/institutional-group.js';
 import {createVaccinationProofService} from './vaccination-proofs.js';
 import {SURVEY_ACTIVITIES} from '../communication/obligations.js';
 import {VACCINATION_YEARS,vaccinationCatalogYear,validateVaccinationInput,isVaccinationAdmin} from '../src/vaccination-domain.js';
@@ -19,16 +19,17 @@ export function createFeBiosafetyService({store,obligationAdminStore=null,checkF
     if(identity?.provider!=='google.com'||identity.emailVerified!==true||!validUid(identity.uid)||!email)fail('VAC_UNAUTHENTICATED',401);
     return email;
   }
-  async function checkMember(tx,identity,profile){
+  async function checkMember(tx,identity,profile,adminOnly=false){
     const email=verifiedEmail(identity);
     if(!active(profile,identity.uid,email))fail('VAC_FORBIDDEN');
     const assignment=await tx.get('userCategories',await institutionalAssignmentKey(email));
-    if(assignedInstitutionalGroup(assignment,{uid:identity.uid,email})!=='team')fail('VAC_FORBIDDEN');
-    return profile;
+    const group=assignedInstitutionalGroup(assignment,{uid:identity.uid,email});
+    if(!group||(group!=='team'&&(adminOnly||!registrationMailboxAllowed(email,null))))fail('VAC_FORBIDDEN');
+    return group;
   }
-  async function vaccinationAccess(tx,identity,profile){
-    await checkMember(tx,identity,profile);
-    if(!isVaccinationAdmin(profile))await checkFolder(folder,tx);
+  async function vaccinationAccess(tx,identity,profile,adminOnly){
+    const group=await checkMember(tx,identity,profile,adminOnly);
+    if(group!=='team'||!isVaccinationAdmin(profile))await checkFolder(folder,tx);
     return profile;
   }
   async function folderAvailable(tx){
@@ -77,7 +78,8 @@ export function createFeBiosafetyService({store,obligationAdminStore=null,checkF
         if(available){
           const address=emailKey(person.email),assignment=await tx.get('userCategories',await institutionalAssignmentKey(address));
           const uid=assignment?.uid;
-          if(!validUid(uid)||assignedInstitutionalGroup(assignment,{uid,email:address})!=='team'||
+          const group=assignedInstitutionalGroup(assignment,{uid,email:address});
+          if(!validUid(uid)||!group||group!=='team'&&!registrationMailboxAllowed(address,null)||
              !active(await tx.get('users',uid),uid,address))reason='VAC_FORBIDDEN';
           else if((await completion(tx,uid,year,address)).completed)reason='ALREADY_COMPLETED';
         }
@@ -89,10 +91,10 @@ export function createFeBiosafetyService({store,obligationAdminStore=null,checkF
   const vaccination = createVaccinationService({
     store,now,authorizeAccess:vaccinationAccess,
     eligibleParticipant:profile=>profile.active===true&&profile.access===true&&institutionalGroup(profile.memberCategories)==='team',
-    onSaved:awardUpdatedVaccinations
+    onSaved:(tx,record,previous)=>record.category==='Equipe'?awardUpdatedVaccinations(tx,record,previous):undefined
   });
   const documents = createVaccinationProofService({
-    store,now,authorize:async(tx,identity)=>vaccinationAccess(tx,identity,await tx.get('users',identity.uid))
+    store,now,authorize:async(tx,identity,adminOnly)=>vaccinationAccess(tx,identity,await tx.get('users',identity.uid),adminOnly)
   });
   const services = {vaccination,documents};
   return {

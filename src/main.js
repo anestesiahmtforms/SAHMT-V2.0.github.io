@@ -1594,7 +1594,8 @@ async function loadModule(route) {
     if(!currentHub())return;
     const epidemiologicalAllowed=affiliation==='team';
     const groupRegistrations=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
-    // Registration-only groups do not need to connect to the vacation or functional modules.
+    const surveyParticipant=epidemiologicalAllowed||groupRegistrations;
+    // Resident and substitute surveys do not need to connect to the vacation or functional modules.
     const [consultationsAllowed,functionalAccess]=groupRegistrations?[false,{allowed:false}]:await Promise.all([
       can('admin')||readConsultationsAccess({uid,email:session.user.email,isCurrent:currentHub}).catch(()=>false),
       functionalEnabled?getFunctionalAccess(session):{allowed:false}
@@ -1636,7 +1637,7 @@ async function loadModule(route) {
       },
       performSurvey:async(survey,action,response)=>{
         const {callInstitutionalSurvey}=await import('./institutional-survey-client.js');
-        const result=await callInstitutionalSurvey({uid,isCurrent:()=>currentHub()&&(action==='GET_PERFORMANCE'||epidemiologicalAllowed),survey,action,response});
+        const result=await callInstitutionalSurvey({uid,isCurrent:()=>currentHub()&&(action==='GET_PERFORMANCE'||surveyParticipant),survey,action,response});
         if(action==='SUBMIT'&&result?.accepted===true)window.dispatchEvent(new Event('communication:activity-completed'));
         return result;
       },
@@ -1666,7 +1667,7 @@ async function loadModule(route) {
         return result;
       },
       isSurveySessionCurrent:()=>session.status==='signed-in'&&session.user?.uid===uid&&currentRoute()===route,
-      access:{fiControl:typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&session.accountMode!=='team'&&can('admin'),inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,teamSurveys:epidemiologicalAllowed,biosafety:epidemiologicalAllowed,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canBrowseInactiveGovernanceFolder('registros/qmentum')||canOpenRestrictedModule('qmentum'),fcPerformance:canOpenRestrictedModule('fc-performance')},
+      access:{fiControl:typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&session.accountMode!=='team'&&can('admin'),inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canBrowseInactiveGovernanceFolder('registros/qmentum')||canOpenRestrictedModule('qmentum'),fcPerformance:canOpenRestrictedModule('fc-performance')},
       onNavigate:navigate,onExit:()=>navigate('home'),onPanelChange:panel=>{
         if(!canUseGovernanceHub(session)&&panel==='home'){navigate('home');return;}
         const prefix='#/management-hub'+(panel==='home'?'':'/'+panel);

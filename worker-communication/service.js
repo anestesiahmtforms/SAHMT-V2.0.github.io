@@ -25,7 +25,8 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
  async function admit(a,action){
   const {day,resetsAt}=communicationUsagePeriod(now()),minute=Math.floor(now()/60000),key=digest(a.uid);
   await store.transaction(async tx=>{
-   const d=await tx.get('communicationBudgets',day)||{requests:0},u=await tx.get('communicationRateLimits',key)||{};
+   const [usage,rate]=await Promise.all([tx.get('communicationBudgets',day),tx.get('communicationRateLimits',key)]);
+   const d=usage||{requests:0},u=rate||{};
    if(action!=='USAGE'&&d.requests>=COMMUNICATION_LIMITS.dailyOperations)throw quota('COMM_DAILY_OPERATION_LIMIT',d.requests,COMMUNICATION_LIMITS.dailyOperations,resetsAt);
    if(u.minute===minute&&u.count>=COMMUNICATION_LIMITS.minuteOperations)throw quota('COMM_RATE_LIMIT',u.count,COMMUNICATION_LIMITS.minuteOperations,(minute+1)*60000);
    const kind=readActions.has(action)?'reads':'changes';
@@ -150,7 +151,8 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const person=await store.get('users',recipient);
    return person?.uid===recipient&&activeProfile(person)&&!isSystemOwnerEmail(person.email)?[person]:[];
   }
-  const rows=await store.eligibleRecipients();
+  const group=BUILTIN_GROUPS.find(item=>item.id===selection)?.id.slice('institutional-'.length);
+  const rows=await store.eligibleRecipients(group);
   return rows.filter(p=>p.uid===p.id&&activeProfile(p)&&!isSystemOwnerEmail(p.email)&&
    (selection==='ALL'||selection===`institutional-${p.institutionalGroup}`));
  }

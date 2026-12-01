@@ -23,7 +23,7 @@ export function createVaccinationProofService({store,authorize,now=Date.now}){
   if(input.uid!==undefined&&!uid(input.uid))fail('DOCUMENT_INPUT_INVALID');
   const target=input.uid||identity.uid;
   return store.transaction(async tx=>{
-   const profile=await authorize(tx,identity);
+   const profile=await authorize(tx,identity,action==='LIST_ADMIN'||target!==identity.uid);
    if((action==='LIST_ADMIN'||target!==identity.uid)&&!isVaccinationAdmin(profile))fail('DOCUMENT_FORBIDDEN',403);
    if(action==='LIST_OWN'||action==='LIST_ADMIN'){
     const filters=[{field:'year',op:'EQUAL',value:input.year}];

@@ -8,11 +8,11 @@ import './client-satisfaction-2026.css';
 // Surveys reuse the authenticated app session; only broad affiliation goes to FE.
 export function mountManagementHub(root,{readActivityProgress=null,access={},initialPanel='home',requiredRegistrationPanel=null,requiredActivityPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,openClientSatisfaction=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null}={}){
  access={...access,professional:access.professional??access.surveys,communication:communicationAllowed,
-  teamSurveys:climateEnabled&&access.teamSurveys===true,fePerformance:climateEnabled&&access.institutionalSurveys===true&&access.fePerformance===true};
+  participantSurveys:climateEnabled&&access.participantSurveys===true,fePerformance:climateEnabled&&access.institutionalSurveys===true&&access.fePerformance===true};
  if(['institutional','general','biosafety','dosimetryHistory'].includes(initialPanel))initialPanel='enquetes';
  if(initialPanel==='indicators')initialPanel='records';
  const toolsAllowed=()=>access.institutionalSurveys===true;
- const teamSurveyPanels=['climateForm','stressForm'];
+ const participantSurveyPanels=['climateForm','stressForm'];
  const restrictedPanels=new Set(['professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati']);
  const surveyForPanel=name=>surveySelection?.surveyForPanel(name);
  const pollsAllowed=()=>access.surveyDirectory===true||panels.enquetes.items.some(itemAllowed);
@@ -30,7 +30,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  };
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
- const panelFolderAllowed=name=>name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...teamSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/pesquisas'))&&
+ const panelFolderAllowed=name=>name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/pesquisas'))&&
   (!biosafetyPanels.includes(name)||folderAllowed('consultas'))&&(!Object.hasOwn(panelFolders,name)||folderAllowed(panelFolders[name]));
  const panelFolderState=name=>{
   const state=folderState(panelFolders[name]);
@@ -42,7 +42,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  const navigationOnly=['surveys','enquetes','consultations','records','strategicIndicators'];
  const panelAllowed=name=>profilePanelAllowed(name)||Boolean(surveyForPanel(name))||(access.inactiveFolderNavigation===true&&!restrictedPanels.has(name)&&Object.hasOwn(panelFolders,name)&&!folderAllowed(panelFolders[name]));
  const itemNavigable=item=>item.access==='groups'?access.groups===true:itemAllowed(item)||(access.inactiveFolderNavigation===true&&!restrictedPanels.has(item.panel||item.route)&&Object.hasOwn(panelFolders,item.panel||item.route)&&!panelFolderAllowed(item.panel||item.route));
- const profilePanelAllowed=name=>Object.hasOwn(menuAccess,name)?menuAccess[name]():biosafetyPanels.includes(name)?access.biosafety===true:teamSurveyPanels.includes(name)?access.teamSurveys:name==='home'||access[panels[name]?.access??(name==='yearEnd'?'yearEndSchedule':name)]===true;
+ const profilePanelAllowed=name=>Object.hasOwn(menuAccess,name)?menuAccess[name]():biosafetyPanels.includes(name)?access.biosafety===true:participantSurveyPanels.includes(name)?access.participantSurveys:name==='home'||access[panels[name]?.access??(name==='yearEnd'?'yearEndSchedule':name)]===true;
  const invitedRegistration=name=>['professional','epidemiological'].includes(name)&&name===requiredRegistrationPanel;
  let cleanupYearEnd=()=>{},cleanupSurvey=()=>{},cleanupRegistration=()=>{},cleanupIndicators=()=>{},renderId=0,disposed=false,panel=Object.hasOwn(panels,initialPanel)&&(panelAllowed(initialPanel)||invitedRegistration(initialPanel))?initialPanel:'home';
  root.innerHTML='<dialog class="management-hub-dialog" aria-labelledby="management-hub-title"><header class="management-hub-header"><div data-hub-heading-icon></div><div class="management-hub-user-row identity-card__user-row"><div class="management-hub-user" data-hub-user></div><div data-hub-sync></div></div><h2 id="management-hub-title" tabindex="-1"></h2><div data-hub-activity-actions></div></header><div class="management-hub-content-panel"><section class="management-hub-body" data-hub-body></section><footer class="management-hub-footer"><button class="secondary-button" type="button" data-hub-back></button></footer></div></dialog>';
@@ -107,7 +107,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
   const folder=panelFolders[panel],activityActions=dialog.querySelector('[data-hub-activity-actions]');
   dialog.querySelector('#management-hub-title').setAttribute('data-folder-state',panelFolderState(panel)||'');
   activityActions.innerHTML='';
-  if(setActivityAvailability&&[...teamSurveyPanels,'professional','epidemiological'].includes(panel)){
+  if(setActivityAvailability&&[...participantSurveyPanels,'professional','epidemiological'].includes(panel)){
    let enabled=activityAvailability(folder);
    if(typeof enabled==='boolean'){
     const toggle=root.ownerDocument.createElement('button'),message=root.ownerDocument.createElement('span');
@@ -234,7 +234,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
     if(!disposed&&ticket===renderId&&isSurveySessionCurrent())ui.mountNeuraxialInterruption(body,reference.neuraxialMedications);
    }).catch(()=>{if(!disposed&&ticket===renderId)body.textContent='Buscador indisponível. Volte e tente novamente.';});
   }
-  if(teamSurveyPanels.includes(panel)&&access.teamSurveys){
+  if(participantSurveyPanels.includes(panel)&&access.participantSurveys){
    body.innerHTML='<iframe class="management-survey-frame" title="'+spec.title+'" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>';
    const frame=body.querySelector('iframe');
    const survey=panel==='climateForm'?'climate':'stress';

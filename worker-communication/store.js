@@ -98,9 +98,12 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   if(names.some(n=>!map.has(n)))throw fail('COMM_STORE_UNAVAILABLE',503);
   return names.map((n,i)=>map.get(n)?{...map.get(n),id:keys[i]}:null);
  }
- async function eligibleRecipients(){
+ async function eligibleRecipients(group){
   if(source)throw fail('COMM_SOURCE_DENIED',403);
-  const query={from:[{collectionId:'users'}],limit:201,select:{fields:['uid','email','displayName','sigla','institutionalGroup','memberCategories','role','active','access'].map(fieldPath=>({fieldPath}))},where:{compositeFilter:{op:'AND',filters:['active','access'].map(fieldPath=>({fieldFilter:{field:{fieldPath},op:'EQUAL',value:{booleanValue:true}}}))}}};
+  if(group!==undefined&&!['team','resident','substitute'].includes(group))throw fail('COMM_INVALID_AUDIENCE');
+  const filters=['active','access'].map(fieldPath=>({fieldFilter:{field:{fieldPath},op:'EQUAL',value:{booleanValue:true}}}));
+  if(group)filters.push({fieldFilter:{field:{fieldPath:'institutionalGroup'},op:'EQUAL',value:{stringValue:group}}});
+  const query={from:[{collectionId:'users'}],limit:201,select:{fields:['uid','email','displayName','sigla','institutionalGroup','memberCategories','role','active','access'].map(fieldPath=>({fieldPath}))},where:{compositeFilter:{op:'AND',filters}}};
   const data=await request(':runQuery',{structuredQuery:query});
   const rows=data.filter(row=>row.document).map(({document})=>({...decodeFields(document.fields||{}),id:document.name.split('/').at(-1)}));
   if(rows.length>200)throw fail('COMM_AUDIENCE_LIMIT',409);

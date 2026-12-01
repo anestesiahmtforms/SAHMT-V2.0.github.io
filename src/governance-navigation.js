@@ -90,8 +90,8 @@ export const governancePanels={
  ]},
  enquetes:{title:'PESQUISAS',icon:'surveys',parent:'surveys',items:[
   {label:'MEU HISTÓRICO VACINAL',icon:'professional',panel:'vaccinationHistory',access:'biosafety',progress:'vaccination'},
-  {label:'PESQUISA DE CLIMA ORGANIZACIONAL',icon:'climate',panel:'climateForm',access:'teamSurveys',progress:'climate'},
-  {label:'AVALIAÇÃO DE ESTRESSE E FADIGA',icon:'wellbeing',panel:'stressForm',access:'teamSurveys',progress:'stress'},
+  {label:'PESQUISA DE CLIMA ORGANIZACIONAL',icon:'climate',panel:'climateForm',access:'participantSurveys',progress:'climate'},
+  {label:'AVALIAÇÃO DE ESTRESSE E FADIGA',icon:'wellbeing',panel:'stressForm',access:'participantSurveys',progress:'stress'},
   {label:'CADASTRO PROFISSIONAL - SAHMT',icon:'professional',panel:'professional',access:'professional',progress:'professional'},
   {label:'CADASTRO EPIDEMIOLÓGICO - SAHMT',icon:'epidemiological',panel:'epidemiological',access:'epidemiological',progress:'epidemiological'},
   {label:'DESEMPENHO FE',icon:'performance',panel:'fePerformance',access:'fePerformance'}

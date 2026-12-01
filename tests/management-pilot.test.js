@@ -43,8 +43,8 @@ function clickItem(view, index) {
  view.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?{disabled:false,dataset:{hubItem:String(index)}}:null}});
 }
 
-test('Pesquisas shows climate and stress only for effective team members',()=>{
- const released=hub({institutionalSurveys:true,teamSurveys:true},'enquetes',null,true);
+test('Pesquisas shows climate and stress for authorized participants',()=>{
+ const released=hub({institutionalSurveys:true,participantSurveys:true},'enquetes',null,true);
  assert.doesNotMatch(released.body.innerHTML,/href=|uid=|email=|token=/);
  assert.match(released.body.innerHTML,/PESQUISA DE CLIMA ORGANIZACIONAL/);
  assert.match(released.body.innerHTML,/AVALIAÇÃO DE ESTRESSE E FADIGA/);
@@ -52,7 +52,7 @@ test('Pesquisas shows climate and stress only for effective team members',()=>{
   const otherProfile=hub({institutionalSurveys:true,surveys:true},panel,null,true);
   assert.doesNotMatch(otherProfile.body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
  }
- assert.doesNotMatch(hub({surveys:true,teamSurveys:true},'institutional',null,false).body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
+ assert.doesNotMatch(hub({surveys:true,participantSurveys:true},'institutional',null,false).body.innerHTML,/PESQUISA DE CLIMA|AVALIAÇÃO DE ESTRESSE/);
  assert.doesNotMatch(hub({institutionalSurveys:true,fePerformance:true},'enquetes',null,false).body.innerHTML,/DESEMPENHO FE/);
  const tools=hub({institutionalSurveys:true,vacations2027:true,professional:true},'surveys',null,false);
  assert.deepEqual([...tools.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),['PESQUISAS','CONSULTAS DE ESCALAS','FERRAMENTAS - ANESTESIA']);
@@ -88,19 +88,19 @@ test('inactive folders stay visible while profile gates hide restricted content'
  assert.equal(view.dialog.dataset.panel,'fePerformance');
  assert.equal(view.heading.folderState,'inactive'); assert.doesNotMatch(view.body.innerHTML,/Pasta inativa|role="status"/);
  assert.doesNotMatch(view.body.innerHTML,/data-fe-performance|iframe/);
- const effective=hub({...publicAccess,teamSurveys:true},'enquetes',null,true,folderAllowed);
+ const effective=hub({...publicAccess,participantSurveys:true},'enquetes',null,true,folderAllowed);
  assert.match(effective.body.innerHTML,/data-hub-item="1"/);
  assert.doesNotMatch(effective.body.innerHTML,/data-hub-item="1" disabled/);
  assert.match(effective.body.innerHTML,/PESQUISA DE CLIMA ORGANIZACIONAL/);
  assert.match(effective.body.innerHTML,/AVALIAÇÃO DE ESTRESSE E FADIGA/);
- const direct=hub({...publicAccess,teamSurveys:true},'climateForm',null,true,folderAllowed);
+ const direct=hub({...publicAccess,participantSurveys:true},'climateForm',null,true,folderAllowed);
  assert.equal(direct.dialog.dataset.panel,'climateForm');
  assert.equal(direct.heading.folderState,'inactive'); assert.doesNotMatch(direct.body.innerHTML,/Pasta inativa|role="status"/);
  assert.doesNotMatch(direct.body.innerHTML,/iframe/);
  assert.equal(hub(publicAccess,'climateForm',null,true,folderAllowed).dialog.dataset.panel,'home');
 });
 test('the individual climate policy does not close the stress or registration buttons',()=>{
- const access={teamSurveys:true,professional:true,epidemiological:true};
+ const access={participantSurveys:true,professional:true,epidemiological:true};
  const view=hub(access,'enquetes',null,true,id=>id!=='consultas/pesquisas/clima');
  const state=(panel,expected)=>{
   const index=panels.enquetes.items.findIndex(item=>item.panel===panel);

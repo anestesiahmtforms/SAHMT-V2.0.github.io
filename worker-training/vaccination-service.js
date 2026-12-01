@@ -24,7 +24,7 @@ export function createVaccinationService({ store, now = Date.now, adminDriveFold
   async function authorize(tx, identity, admin = false) {
     const profile = await tx.get('users', identity.uid);
     if (!profile || profile.active !== true || profile.access !== true || ('uid' in profile && profile.uid !== identity.uid) || ('email' in profile && email(profile.email) !== identity.email) || (admin && !isVaccinationAdmin(profile))) fail('VAC_FORBIDDEN', 403);
-    await authorizeAccess(tx,identity,profile);
+    await authorizeAccess(tx,identity,profile,admin);
     return profile;
   }
   async function execute(action, input, principal) {

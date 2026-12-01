@@ -141,20 +141,31 @@ test('FE folder pause preserves participation and points for retry without readi
  assert.equal((await responses.list('fePerformanceAwards')).length,1);
 });
 
-test('FE restricts climate and stress participation to effective team members',async()=>{
- const {service}=await fixture('EFETIVO');
- for(const survey of ['climate','stress']){
-  assert.deepEqual(await service.execute('BOOTSTRAP',{survey,cycle:'2026'},identity),{group:'team',alreadyResponded:false});
-  assert.deepEqual(await service.execute('SUBMIT',input(survey),identity),{accepted:true,alreadyResponded:false});
- }
- for(const category of ['RESIDENTE_1','RESIDENTE_2','RESIDENTE_3','SUBSTITUTO']){
-  const {service,profiles,responses}=await fixture(category);
-  profiles.seed('users',identity.uid,{uid:identity.uid,email:identity.email,active:true,access:true,role:'administrador_app'});
+test('FE opens climate and stress for all three verified groups while preserving private cohort and scoring rules',async()=>{
+ for(const [category,group] of [['EFETIVO','team'],['RESIDENTE','resident'],['RESIDENTE_2','resident'],['SUBSTITUTO','team']]){
+  const {service,responses}=await fixture(category);
   for(const survey of ['climate','stress']){
-   await assert.rejects(service.execute('BOOTSTRAP',{survey,cycle:'2026'},identity),{code:'SURVEY_FORBIDDEN'});
-   await assert.rejects(service.execute('SUBMIT',input(survey),identity),{code:'SURVEY_FORBIDDEN'});
+   const query={survey,cycle:'2026'};
+   assert.deepEqual(await service.execute('BOOTSTRAP',query,identity),{group,alreadyResponded:false});
+   assert.deepEqual(await service.execute('OBLIGATION_STATUS',query,identity),{completed:false});
+   const payload=input(survey);
+   if(survey==='climate')payload.response.answers=Object.fromEntries([...COMMON,...questionsForSelection(group)].map(q=>[q.id,4]));
+   assert.deepEqual(await service.execute('SUBMIT',payload,identity),{accepted:true,alreadyResponded:false});
+   assert.equal((await service.execute('OBLIGATION_STATUS',query,identity)).completed,true);
   }
-  assert.equal((await responses.list('surveyParticipation')).length,0);
-  assert.equal((await responses.list('fePerformanceAwards')).length,0);
+  assert.equal((await responses.list('surveyParticipation')).length,2);
+  assert.equal((await responses.list('fePerformanceAwards')).length,category==='EFETIVO'?2:0);
+ }
+});
+
+test('climate and stress convocations include residents and substitutes under their verified profiles',async()=>{
+ for(const category of ['RESIDENTE','SUBSTITUTO']){
+  const {service,profiles}=await fixture(category);
+  const admin={uid:'admin',email:'admin@example.invalid',emailVerified:true,provider:'google.com'};
+  profiles.seed('users',admin.uid,{...admin,role:'administrador_app',active:true,access:true});
+  for(const survey of ['climate','stress']){
+   const input={survey,cycle:'2026',recipients:[{uid:'ff-recipient',email:identity.email}]};
+   assert.deepEqual(await service.execute('OBLIGATION_ELIGIBILITY',input,admin),{eligibleUids:['ff-recipient'],excluded:[]});
+  }
  }
 });

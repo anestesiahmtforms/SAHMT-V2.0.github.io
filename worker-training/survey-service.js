@@ -26,9 +26,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
     const group=assignedInstitutionalGroup(assignment,{uid:identity.uid,email});
     if(!registrationMailboxAllowed(email,survey==='epidemiological'?group:null))fail('SURVEY_FORBIDDEN',403);
     if(!group)fail('SURVEY_GROUP_UNAVAILABLE',403);
-    const registrationAccess=survey==='epidemiological'&&['substitute','resident'].includes(group)&&
-      (!invitationGroup||group===invitationGroup);
-    if(survey&&group!=='team'&&!registrationAccess)fail('SURVEY_FORBIDDEN',403);
+    if(invitationGroup&&group!=='team'&&group!==invitationGroup)fail('SURVEY_FORBIDDEN',403);
     return {affiliation:group,group:researchGroup(group),administrator};
   }
   async function execute(action,input,identity){
@@ -54,7 +52,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
       const convokedGroup=!catalog&&input?.survey==='epidemiological'?registrationConvocationAffiliation(input):null;
       const includeVaccination=catalog&&vaccinationCatalogEnabled&&input?.includeVaccination===true;
       if(!exact(input,catalog?(includeVaccination?['includeVaccination']:[]):['survey','cycle',...(eligibility?['recipients']:[]),...Object.keys(registrationConvocationScope(convokedGroup))])||!catalog&&(!Object.hasOwn(kinds,input.survey)||input.cycle!==CYCLE))fail('SURVEY_INVALID_INPUT');
-      const access=catalog||eligibility?await activeProfile(identity):await authorize(identity);
+      const access=catalog||eligibility?await activeProfile(identity):await authorize(identity,input.survey);
       if((catalog||eligibility)&&!access.administrator)fail('SURVEY_FORBIDDEN',403);
       const titles={climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse e Fadiga',epidemiological:'Cadastro Epidemiológico SAHMT'};
       const participationValid=(p,uid,survey)=>!p||exact(p,['uid','survey','cycle','completed'])&&p.uid===uid&&p.survey===survey&&p.cycle===CYCLE&&p.completed===true;
@@ -87,7 +85,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
             :{record:await tx.get('surveyParticipation',key)};
           if(!participationValid(p,identity.uid,input.survey))fail('SURVEY_PARTICIPATION_INVALID',503);
           if(p)return {completed:true,...(Number.isSafeInteger(createdAt)&&createdAt>0?{completedAt:createdAt}:{})};
-          if(access.affiliation!=='team'&&access.affiliation!==convokedGroup)return {completed:false,unavailable:true,reason:'SURVEY_FORBIDDEN'};
+          if(convokedGroup&&access.affiliation!=='team'&&access.affiliation!==convokedGroup)return {completed:false,unavailable:true,reason:'SURVEY_FORBIDDEN'};
           const reason=await availability(tx,input.survey);
           return reason?{completed:false,unavailable:true,reason}:{completed:false};
         }
@@ -104,7 +102,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
           else{
             const p=await tx.get('surveyParticipation',`${uid}_${input.survey}_${CYCLE}`);
             if(!participationValid(p,uid,input.survey))fail('SURVEY_PARTICIPATION_INVALID',503);
-            if(!p)reason=group==='team'||group===convokedGroup?unavailable:'SURVEY_FORBIDDEN';
+            if(!p)reason=!convokedGroup||group==='team'||group===convokedGroup?unavailable:'SURVEY_FORBIDDEN';
           }
           if(reason)excluded.push({uid:recipient.uid,reason});else eligibleUids.push(recipient.uid);
         }
