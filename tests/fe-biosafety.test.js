@@ -54,13 +54,32 @@ test('updated vaccines earn FE points before upload and a later upload does not 
  assert.ok(result.awards.every(award=>award.survey==='vaccination'&&award.points===1));
 });
 
-test('FE proves membership before reading histories, executing writes or serving private vaccination uploads',async()=>{
+test('all approved FE profiles can save and reload their own vaccination record without documents',async()=>{
+ const {request,store}=await fixture();
+ const uncategorized=principal('uncategorized');
+ store.seed('users',uncategorized.uid,{...uncategorized,active:true,access:true});
+ for(const [actor,category] of [['resident','Residentes'],['substitute','Substitutos'],['uncategorized','Não informado']]){
+  const initial=await request('vaccination','BOOTSTRAP',{year:2026},actor);
+  assert.equal(initial.profile.category,category);
+  assert.equal(initial.record,null);
+  const {record}=await request('vaccination','SAVE',input,actor);
+  assert.equal(record.uid,actor);
+  assert.equal(record.category,category);
+  assert.deepEqual((await request('vaccination','BOOTSTRAP',{year:2026},actor)).record,record);
+ }
+ assert.equal((await store.list('feVaccinationUpdatedPerformanceAwards')).length,0);
+ assert.equal((await store.list('feVaccinationProofs')).length,0);
+ store.seed('users',uncategorized.uid,{...uncategorized,active:true,access:false});
+ await assert.rejects(request('vaccination','BOOTSTRAP',{year:2026},uncategorized.uid),{code:'VAC_FORBIDDEN'});
+ await assert.rejects(request('vaccination','SAVE',{...input,expectedVersion:1},uncategorized.uid),{code:'VAC_FORBIDDEN'});
+});
+
+test('FE private vaccination attachments remain limited to the linked team',async()=>{
  const {request,store}=await fixture(),selection={context:'VACCINATION',year:2026};
  const file={...selection,subject:'hepatitisB',requestId:'12345678-1234-4234-8234-123456789012',mimeType:'application/pdf',dataBase64:Buffer.from('%PDF-1.7\n%%EOF').toString('base64')};
  for(const uid of ['resident','substitute']){
-  await assert.rejects(request('vaccination','SAVE',input,uid),{code:'VAC_FORBIDDEN'});
   await assert.rejects(request('dosimetry','GET_OWN',{year:2026},uid),{code:'DOSIMETRY_MOVED_TO_FK'});
-  await assert.rejects(request('documents','UPLOAD',file,uid),{code:'VAC_FORBIDDEN'});
+  await assert.rejects(request('documents','UPLOAD',file,uid),{code:'DOCUMENT_FORBIDDEN'});
  }
  await request('documents','UPLOAD',file);
  await request('documents','UPLOAD',file);

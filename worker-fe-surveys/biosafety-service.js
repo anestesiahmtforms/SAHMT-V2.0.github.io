@@ -26,10 +26,11 @@ export function createFeBiosafetyService({store,checkFolder,now=Date.now}) {
     if(assignedInstitutionalGroup(assignment,{uid:identity.uid,email})!=='team')fail('VAC_FORBIDDEN');
     return profile;
   }
-  async function vaccinationAccess(tx,identity,profile){
-    await checkMember(tx,identity,profile);
+  async function vaccinationAccess(tx,identity,profile,adminView){
+    const email=verifiedEmail(identity);
+    if(!active(profile,identity.uid,email))fail('VAC_FORBIDDEN');
+    if(adminView)await checkMember(tx,identity,profile);
     if(!isVaccinationAdmin(profile))await checkFolder(folder,tx);
-    return profile;
   }
   async function folderAvailable(tx){
     try{await checkFolder(folder,tx);return true;}
@@ -85,10 +86,20 @@ export function createFeBiosafetyService({store,checkFolder,now=Date.now}) {
   const vaccination = createVaccinationService({
     store,now,authorizeAccess:vaccinationAccess,
     eligibleParticipant:profile=>profile.active===true&&profile.access===true&&institutionalGroup(profile.memberCategories)==='team',
-    onSaved:awardUpdatedVaccinations
+    unclassifiedCategory:'Não informado',
+    onSaved:async(tx,record)=>{
+      if(record.category==='Equipe')await awardUpdatedVaccinations(tx,record);
+    }
   });
   const documents = createVaccinationProofService({
-    store,now,authorize:async(tx,identity)=>vaccinationAccess(tx,identity,await tx.get('users',identity.uid))
+    store,now,authorize:async(tx,identity)=>{
+      const profile=await tx.get('users',identity.uid);
+      await vaccinationAccess(tx,identity,profile);
+      const email=verifiedEmail(identity);
+      const assignment=await tx.get('userCategories',await institutionalAssignmentKey(email));
+      if(assignedInstitutionalGroup(assignment,{uid:identity.uid,email})!=='team')fail('DOCUMENT_FORBIDDEN');
+      return profile;
+    }
   });
   const services = {vaccination,documents};
   return {

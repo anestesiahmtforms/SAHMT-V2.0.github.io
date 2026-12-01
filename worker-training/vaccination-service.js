@@ -19,12 +19,12 @@ const checkedRecord = (record, uid, year, expectedEmail) => {
   return publicRecord(record);
 };
 
-export function createVaccinationService({ store, now = Date.now, adminDriveFolderUrl, authorizeAccess=async()=>{}, eligibleParticipant=isVaccinationParticipant, onSaved=async()=>{} } = {}) {
+export function createVaccinationService({ store, now = Date.now, adminDriveFolderUrl, authorizeAccess=async()=>{}, eligibleParticipant=isVaccinationParticipant, unclassifiedCategory=null, onSaved=async()=>{} } = {}) {
   if (!store || !['get', 'list', 'transaction'].every(method => typeof store[method] === 'function')) throw new TypeError('VAC_STORE_REQUIRED');
   async function authorize(tx, identity, admin = false) {
     const profile = await tx.get('users', identity.uid);
     if (!profile || profile.active !== true || profile.access !== true || ('uid' in profile && profile.uid !== identity.uid) || ('email' in profile && email(profile.email) !== identity.email) || (admin && !isVaccinationAdmin(profile))) fail('VAC_FORBIDDEN', 403);
-    await authorizeAccess(tx,identity,profile);
+    await authorizeAccess(tx,identity,profile,admin);
     return profile;
   }
   async function execute(action, input, principal) {
@@ -79,7 +79,7 @@ export function createVaccinationService({ store, now = Date.now, adminDriveFold
     return store.transaction(async tx => {
       const profile = await authorize(tx, identity);
       const assignment=await tx.get('userCategories',await institutionalAssignmentKey(identity.email));
-      const category=INSTITUTIONAL_GROUPS[assignedInstitutionalGroup(assignment,identity)] || null;
+      const category=INSTITUTIONAL_GROUPS[assignedInstitutionalGroup(assignment,identity)] || unclassifiedCategory;
       const existing = checkedRecord(await tx.get(COLLECTION, key), identity.uid, year);
       if (action === 'BOOTSTRAP') {
         return { record: existing, isAdmin: isVaccinationAdmin(profile), profile: { displayName: displayName(profile, identity), email: identity.email, ...(category ? { category } : {}) } };
