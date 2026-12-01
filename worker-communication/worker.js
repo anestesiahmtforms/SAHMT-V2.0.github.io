@@ -29,7 +29,18 @@ function limitedFetch(action){let calls=0;return (url,options)=>{
   if(!ff&&!fa&&!fj)throw fail('COMM_SOURCE_DENIED',403);
  }
  if(target.hostname==='identitytoolkit.googleapis.com'&&path.includes('/projects/')&&!path.startsWith(`/v1/projects/${FF.projectId}/`))throw fail('COMM_SOURCE_DENIED',403);
- if(++calls>COMMUNICATION_LIMITS.externalCalls)throw fail('COMM_OPERATION_WORK_LIMIT',429);return fetch(url,options);
+ if(++calls>COMMUNICATION_LIMITS.externalCalls)throw fail('COMM_OPERATION_WORK_LIMIT',429);
+ if(action!=='ACTIVITY_CATALOG')return fetch(url,options);
+ return fetch(url,options).catch(error=>{
+  const dependency={
+   'identitytoolkit.googleapis.com':'IDENTITY',
+   'oauth2.googleapis.com':'TOKEN',
+   'cloudbilling.googleapis.com':'FREE_PLAN',
+   'firestore.googleapis.com':'STORAGE'
+  }[target.hostname];
+  if(dependency)throw fail('COMM_CATALOG_'+dependency+'_UNAVAILABLE',503);
+  throw error;
+ });
 };}
 export function resolveScheduleSourceProject(env={}){
  const project=env.SCHEDULE_SOURCE_PROJECT||'FJ';
