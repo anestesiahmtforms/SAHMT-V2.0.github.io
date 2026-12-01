@@ -24,7 +24,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
  const quota=(code,used,limit,resetsAt)=>Object.assign(fail(code,429),{used,limit,...(resetsAt?{resetsAt}:{})});
  async function admit(a,action){
   const {day,resetsAt}=communicationUsagePeriod(now()),minute=Math.floor(now()/60000),key=digest(a.uid);
-  await store.transaction(async tx=>{
+  const reserve=()=>store.transaction(async tx=>{
    const [usage,rate]=await Promise.all([tx.get('communicationBudgets',day),tx.get('communicationRateLimits',key)]);
    const d=usage||{requests:0},u=rate||{};
    if(action!=='USAGE'&&d.requests>=COMMUNICATION_LIMITS.dailyOperations)throw quota('COMM_DAILY_OPERATION_LIMIT',d.requests,COMMUNICATION_LIMITS.dailyOperations,resetsAt);
@@ -33,6 +33,14 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    tx.set('communicationBudgets',day,{...d,requests:d.requests+1,[kind]:(d[kind]||0)+1,at:now()});
    tx.set('communicationRateLimits',key,{minute,count:u.minute===minute?u.count+1:1});
   });
+  for(let attempt=0;;attempt++){
+   try{return await reserve();}
+   catch(error){
+    // Firestore explicitly aborted the reservation, so no quota entry was committed.
+    if(error.code!=='COMM_CONFLICT'||attempt>=2)throw error;
+    await new Promise(resolve=>setTimeout(resolve,50*(attempt+1)+Math.floor(Math.random()*50)));
+   }
+  }
  }
  async function usage(){
   const period=communicationUsagePeriod(now()),[operations,publications]=await Promise.all([store.get('communicationBudgets',period.day),store.get('communicationPublicationBudgets',period.day)]);

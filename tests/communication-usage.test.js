@@ -25,6 +25,18 @@ function fixture(){
 }
 const draft=(id,status='published')=>({id,version:0,message:{title:'Aviso de teste',message:'Somente dados sintéticos',category:'COMUNICADO GERAL',priority:'NORMAL',audienceType:'ALL',audienceValue:'',route:'home',status,publishAt:NOW-1000,expiresAt:NOW+86400000}});
 
+test('retries an aborted usage reservation and records the operation only once',async()=>{
+ const f=fixture(),transaction=f.store.transaction;
+ let attempts=0;
+ f.store.transaction=async callback=>{
+  if(++attempts===1)throw fail('COMM_CONFLICT',409);
+  return transaction(callback);
+ };
+ assert.deepEqual((await f.call('INBOX')).items,[]);
+ assert.equal(attempts,2);
+ assert.equal(f.store.data.get('communicationBudgets/2026-11-04').reads,1);
+});
+
 test('o antigo saldo de 200 operações não bloqueia um aviso novo nem é apagado',async()=>{
  const f=fixture();f.store.data.set('communicationBudgets/2026-11-04',{requests:200,at:NOW-1000});
  const saved=await f.call('SAVE_MESSAGE',draft('first'));

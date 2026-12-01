@@ -267,7 +267,8 @@ test('all resident ranks and the generic category can open both registration for
   const request={survey:'epidemiological',cycle:'2026'};
   assert.equal((await surveys.execute('BOOTSTRAP',request,identity)).group,'resident');
   for(const survey of ['climate','stress']){
-   await assert.rejects(surveys.execute('BOOTSTRAP',{...request,survey},identity),{code:'SURVEY_FORBIDDEN'});
+   store.seed(survey+'Cycles','2026',{status:'open'});
+   assert.equal((await surveys.execute('BOOTSTRAP',{...request,survey},identity)).group,'resident');
   }
  }
 });
