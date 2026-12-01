@@ -943,7 +943,7 @@ function fkScoresChanged_(previous,cutoff) {
     ['outros-48120',['fePerformanceReference/current','rankingSignals/current']],
     ['sahmt-checklist-fg',['rankingSignals/current']],
     ['sahmt-escala-fj',['rankingSignals/current']],
-    [FK_PROJECT_,['rankingSignals/current']]
+    [FK_PROJECT_,['rankingSignals/current','functionalPerformanceRuntime/current']]
   ];
   var reader=getFkSnapshotAccessToken_('fk-performance-reader@'+FK_PROJECT_+'.iam.gserviceaccount.com');
   var writer=getFkSnapshotAccessToken_();
@@ -978,7 +978,8 @@ function fkScoresChanged_(previous,cutoff) {
         var at=Date.parse(row.found.updateTime);
         if(!Number.isFinite(at))throw Error('FK_SCORE_SIGNAL_INVALID');
         if(at>previous)changed=true;
-      }else if(!row.missing || !row.missing.endsWith('/rankingSignals/current'))throw Error('FK_SCORE_SIGNAL_INVALID');
+      }else if(row.missing?.endsWith('/functionalPerformanceRuntime/current'))changed=true;
+      else if(!row.missing || !row.missing.endsWith('/rankingSignals/current'))throw Error('FK_SCORE_SIGNAL_INVALID');
     });
   });
   return changed;

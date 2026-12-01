@@ -39,12 +39,13 @@ test('score check skips unchanged sources and retries until a changed snapshot c
 test('Firestore markers detect committed revisions, including changes without a positive total',()=>{
   const before=Date.parse('2026-12-01T15:00:00.000Z');
   const cutoff=before+120_000;
-  let changedProject,manualGrade=false,unavailable=false;
+  let changedProject,manualGrade=false,unavailable=false,initialPublication=false;
   const scope={UrlFetchApp:{fetchAll:requests=>requests.map(request=>{
     const input=JSON.parse(request.payload);
     assert.equal(input.readTime,new Date(cutoff).toISOString());
     const rows=input.documents?.map(name=>{
       const changed=name.includes('/'+changedProject+'/')&&name.endsWith('/rankingSignals/current');
+      if(initialPublication&&name.endsWith('/functionalPerformanceRuntime/current'))return {missing:name};
       if(changed||!name.endsWith('/rankingSignals/current'))
         return {found:{name,updateTime:new Date(changed?before+1:before).toISOString()}};
       return {missing:name};
@@ -55,6 +56,9 @@ test('Firestore markers detect committed revisions, including changes without a 
   vm.runInNewContext(gateway,scope);
   scope.getFkSnapshotAccessToken_=()=> 'synthetic';
   assert.equal(scope.fkScoresChanged_(before,cutoff),false);
+  initialPublication=true;
+  assert.equal(scope.fkScoresChanged_(before,cutoff),true);
+  initialPublication=false;
   for(const project of ['indicadores---sahmt','outros-48120','sahmt-checklist-fg','sahmt-escala-fj']){
     changedProject=project;
     assert.equal(scope.fkScoresChanged_(before,cutoff),true);
