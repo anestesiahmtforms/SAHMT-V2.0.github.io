@@ -1107,7 +1107,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   var updatedAt=Date.parse(readTime);
   if(updatedAt<=Number(last.getProperty('FK_PERFORMANCE_UPDATED_AT')||0))return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
   var root='projects/'+FK_PROJECT_+'/databases/(default)/documents/';
-  var batches=[],writes=[],batchSize=0;
+  var batches=[],writes=[],batchSize=0,publish=[];
   function addWrites(group){
     var size=JSON.stringify(group).length;
     if(writes.length&&(writes.length+group.length>400||batchSize+size>2000000)){
@@ -1127,8 +1127,8 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     var summary={uid:uid,institutionalGroup:institutionalGroup,total:total,updatedAt:updatedAt,obligationCredits:credits.get(uid)};
     if(records.complete)summary.occurrencePoints=occurrencePoints;
     if(institutionalGroup==='team')summary.percentage=maximum>0?Math.max(0,Math.min(100,Math.round(total/maximum*100))):0;
-    var scoreWrite={update:{name:root+'functionalPerformance/'+uid,fields:toFirestoreFields_(summary)}};
-    if(institutionalGroup!=='team'){addWrites([scoreWrite]);return;}
+    publish.push({update:{name:root+'functionalPerformance/'+uid,fields:toFirestoreFields_(summary)}});
+    if(institutionalGroup!=='team')return;
     var detailFields=toFirestoreFields_(detailRecord);
     if(JSON.stringify(detailFields).length>280000){
       var pageCount=0;
@@ -1142,10 +1142,14 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
       detailRecord.pageCount=pageCount;
       detailFields=toFirestoreFields_(detailRecord);
     }
-    addWrites([scoreWrite,{update:{name:detailPath,fields:detailFields}}]);
+    addWrites([{update:{name:detailPath,fields:detailFields}}]);
   });
-  addWrites([{update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt})}}]);
+  // Publish the group summaries and their access watermark in a single commit.
+  publish.push({update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt})}});
+  if(Utilities.newBlob(JSON.stringify({writes:publish})).getBytes().length>8000000)
+    throw Error('FK_PERFORMANCE_PUBLICATION_LIMIT');
   if(writes.length)batches.push(writes);
+  batches.push(publish);
   var writerHeaders={Authorization:'Bearer '+fkWriter};
   batches.forEach(function(batch){
     var result=UrlFetchApp.fetch(base(FK_PROJECT_)+':commit',{method:'post',headers:writerHeaders,contentType:'application/json',

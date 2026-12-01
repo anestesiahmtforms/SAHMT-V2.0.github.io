@@ -54,6 +54,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
  const scriptProperties=new Map();
  const env={
   console:{warn(){}},
+  Utilities:{newBlob:text=>({getBytes:()=>Buffer.from(text)})},
   PropertiesService:{getScriptProperties:()=>({getProperty:key=>scriptProperties.get(key),setProperty:(key,value)=>scriptProperties.set(key,value)})},
   LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock(){}})},
   UrlFetchApp:{fetchAll:input=>input.map(({url,...options})=>respond(url,options)),fetch:respond}
