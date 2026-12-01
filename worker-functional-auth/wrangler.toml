@@ -4,8 +4,8 @@ compatibility_date = "2026-11-10"
 workers_dev = true
 
 [triggers]
-# Cloudflare runs Cron Triggers in UTC. Sunday 02:50 UTC is Saturday 23:50 in Brasília.
-crons = ["50 2 * * SUN"]
+# Cloudflare runs Cron Triggers in UTC. 05:00 UTC is 02:00 in Brasília.
+crons = ["0 5 * * *"]
 
 [vars]
 FK_AUTH_ORIGIN = "https://anestesiahmtforms.github.io"

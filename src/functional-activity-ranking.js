@@ -49,11 +49,15 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
   return people.flatMap(person=>{
     const group=recipientCategory(person)?.id;
     if(!group||!Object.hasOwn(rankingGroups,group))return [];
-    const base=group==='EFETIVO'?performance.get(person.uid):null;
+    const snapshot=performance.get(person.uid);
+    const base=snapshot?.institutionalGroup===person.institutionalGroup||
+      (group==='EFETIVO'&&snapshot?.institutionalGroup===undefined)?snapshot:null;
     const summary=summarizeActivityScore(base,person.items,rules);
     const contributionPoints=contributionTotals.get(person.uid)??0;
     summary.total=Number((summary.total+contributionPoints).toFixed(2));
     summary.contributionPoints=contributionPoints;
+    summary.occurrencePoints=Number.isFinite(base?.occurrencePoints)?base.occurrencePoints:0;
+    summary.performanceUpdatedAt=base?.updatedAt;
     if(group==='EFETIVO'&&!base)return [{...summary,name:person.name,group,total:null}];
     if(base&&!Array.isArray(base.obligationCredits)){
       return [{...summary,name:person.name,group,total:Number((base.total+contributionPoints).toFixed(2)),otherPoints:base.total,activities:new Map()}];
@@ -72,7 +76,9 @@ export function renderActivityRanking(rows,group){
     previous=points;
     const label=points===null?'Aguardando consolidação':pointLabel(points);
     const position=points===null?'':rank+'º · ';
-    const items=[...(group==='EFETIVO'&&points!==null?[pointLabel(person.otherPoints)+' em outras atividades']:[]),
+    const items=[...(person.occurrencePoints?[pointLabel(person.occurrencePoints)+' em registros de ocorrências']:[]),
+      ...(points!==null&&(group==='EFETIVO'||person.otherPoints!==person.occurrencePoints)?
+        [pointLabel(person.otherPoints-(person.occurrencePoints??0))+' em outras atividades']:[]),
       ...(person.contributionPoints?[pointLabel(person.contributionPoints)+' em Contribuições da Equipe']:[]),
       ...[...person.activities.values()].map(row=>row.title+' · '+(row.kind==='TRAINING'?'Versão ':'')+row.edition+
         ' · '+activityScoreLabel(row.status)+' · '+pointLabel(row.points))];

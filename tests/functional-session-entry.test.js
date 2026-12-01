@@ -154,7 +154,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   getFunctionalAuth:()=>auth,getFunctionalFirestore:()=>({}),waitForGoogleProjectSession:async()=>connected,
   googleProjectAuth:{snapshot:()=>({targets:{FK:fkState}})},
   readFunctionalTeamOverview:readTeam,listFunctionalTeam:async()=>[{uid:'ana',name:'Ana'},{uid:'bia',name:'Bia'}],
-  refreshFunctionalOverview:refresh,operationalContentAllowed:folderAllowed,operationalFolderState:id=>folderAllowed(id)?'active':'inactive',doc:(_db,...path)=>path.join('/'),
+  refreshFunctionalOverview:refresh,refreshFunctionalRanking:async()=>{updates.push('consolidar');return 'FK_PERFORMANCE_SYNCED';},operationalContentAllowed:folderAllowed,operationalFolderState:id=>folderAllowed(id)?'active':'inactive',doc:(_db,...path)=>path.join('/'),
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
@@ -245,9 +245,11 @@ test('ranking reuses one verified-session snapshot across tabs and quick reopens
   f.detail.close();f.show('ranking');await turn();
   assert.equal(f.updates.length,4);
   f.rankRefresh.onclick();await turn();
-  assert.equal(f.updates.length,8);
+  assert.equal(f.updates[4],'consolidar');
+  assert.equal(f.updates.length,9);
+  assert.match(f.rankingResults.innerHTML,/Desempenho recalculado/);
   f.detail.close();timestamp+=30_001;f.show('ranking');await turn();
-  assert.equal(f.updates.length,12);
+  assert.equal(f.updates.length,13);
  }finally{cleanup();}
 });
 

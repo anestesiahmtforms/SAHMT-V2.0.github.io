@@ -15,6 +15,13 @@ export async function readFunctionalTeamOverview({faAuth,uid,subjectUid,isCurren
   return result;
 }
 
+export async function refreshFunctionalRanking({faAuth,uid,isCurrent=()=>true,fetchImpl=fetch}={}) {
+  const endpoint=refreshEndpoint && new URL('ranking-refresh',refreshEndpoint);
+  const result=await requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl});
+  if(!['FK_PERFORMANCE_SYNCED','FK_PERFORMANCE_ALREADY_CURRENT'].includes(result.code)) throw Error('FK_PERFORMANCE_SYNC_UNAVAILABLE');
+  return result.code;
+}
+
 async function requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input={}}) {
   const source=faAuth?.currentUser;
   if(!endpoint||!source||source.uid!==uid||!isCurrent())throw new Error('FK_SESSION_REQUIRED');

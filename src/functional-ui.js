@@ -7,7 +7,7 @@ import {doc, getDocFromServer} from 'firebase/firestore';
 import {getFunctionalFirestore} from './functional-firebase.js';
 import {getFunctionalAuth} from './functional-firebase.js';
 import {googleProjectAuth,waitForGoogleProjectSession} from './google-project-auth-runtime.js';
-import {refreshFunctionalOverview,readFunctionalTeamOverview} from './functional-client.js';
+import {refreshFunctionalOverview,readFunctionalTeamOverview,refreshFunctionalRanking} from './functional-client.js';
 import {listFunctionalTeam} from './functional-access.js';
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
 import {operationalContentAllowed,operationalFolderState} from './operational-folder-runtime.js';
@@ -537,12 +537,17 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     body.innerHTML='<div class="functional-ranking-groups"></div><button type="button" class="secondary-button" data-ranking-refresh>Atualizar ranking</button><div data-ranking-results role="status"></div>';
     const buttons=body.querySelector('.functional-ranking-groups'),result=body.querySelector('[data-ranking-results]');
     const refreshButton=body.querySelector('[data-ranking-refresh]');
-    let rows,selected='EFETIVO',loadFailed=false,loading=false;
+    let rows,selected='EFETIVO',loadFailed=false,loading=false,refreshStatus='';
     const sourceUser=faAuth.currentUser,targetUser=getFunctionalAuth().currentUser;
     const current=()=>ownSession()&&faAuth.currentUser===sourceUser&&getFunctionalAuth()?.currentUser===targetUser&&detailDialog.open&&ticket===resultRequest;
     const render=()=>{
-      if(current())result.innerHTML=rows?renderActivityRanking(rows,selected):
-        loadFailed?'Não foi possível carregar a pontuação agora.':'Carregando pontuação…';
+      if(!current())return;
+      const timestamps=rows?.filter(person=>person.group===selected).map(person=>person.performanceUpdatedAt).filter(Number.isSafeInteger);
+      const date=timestamps?.length?formatDisplayDateTime(Math.min(...timestamps)):'';
+      const status=refreshStatus?'<p>'+escapeHtml(refreshStatus)+'</p>':'';
+      const timestamp=date?'<p>Última consolidação do desempenho exibido: '+escapeHtml(date)+'</p>':'';
+      result.innerHTML=status+timestamp+(rows?renderActivityRanking(rows,selected):
+        loadFailed?'Não foi possível carregar a pontuação agora.':'Carregando pontuação…');
     };
     for(const [id,label] of Object.entries(rankingGroups)){
       const button=document.createElement('button');
@@ -558,19 +563,31 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       buttons.append(button);
     }
     detailDialog.showModal();
-    refreshButton.onclick=()=>void loadRanking();
+    refreshButton.onclick=()=>void loadRanking(true);
     if(rankingCache?.sourceUser===sourceUser&&rankingCache.targetUser===targetUser&&Date.now()-rankingCache.at<rankingCacheMs){
       rows=rankingCache.rows;
       render();
     }else await loadRanking();
 
-    async function loadRanking(){
+    async function loadRanking(refresh=false){
       if(!current()||loading)return;
       rankingCache=null;
-      rows=null;loadFailed=false;loading=true;refreshButton.disabled=true;
+      loadFailed=false;loading=true;refreshButton.disabled=true;
+      refreshStatus=refresh?'Solicitando a consolidação do desempenho…':'';
       render();
       let client;
       try {
+        if(refresh){
+          try {
+            const code=await refreshFunctionalRanking({faAuth,uid,isCurrent:current});
+            refreshStatus=code==='FK_PERFORMANCE_ALREADY_CURRENT'?'O desempenho foi consolidado recentemente.':'Desempenho recalculado.';
+          }catch(error){
+            refreshStatus=error.message==='FK_PERFORMANCE_FC_PENDING'?'Os lançamentos de Registros ainda aguardam consolidação na origem. Exibindo o último desempenho disponível.':
+              error.message==='FK_PERFORMANCE_SYNC_BUSY'?'Já há uma consolidação em andamento. Exibindo o último desempenho disponível.':
+              'Não foi possível recalcular o desempenho agora. Exibindo o último desempenho disponível.';
+          }
+        }
+        if(!current())return;
         const [{createCommunicationClient},{readScoreRules,readRankingPerformance},{readContributionTotals}]=await Promise.all([
           import('./communication-client.js'),import('./functional-score-rules.js'),import('./functional-contribution-scores.js')
         ]);
@@ -583,7 +600,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         if(!current())return;
         rows=buildActivityRanking(ranking.people,performance,rules,contributionTotals);
         rankingCache={rows,at:Date.now(),sourceUser,targetUser};
-      }catch{loadFailed=true;}
+      }catch{
+        loadFailed=true;
+        if(refresh&&rows)refreshStatus='Não foi possível carregar as pontuações atualizadas. Exibindo o último ranking carregado.';
+        else if(!rows)refreshStatus='';
+      }
       finally{
         client?.dispose();
         if(current()){
