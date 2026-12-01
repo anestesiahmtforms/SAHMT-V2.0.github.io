@@ -42,7 +42,7 @@ export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now}
     const headers = cors(origin, env || {});
     const url = new URL(request.url);
     const route = url.pathname;
-    if (!['/v1/functional/refresh','/v1/functional/survey','/v1/functional/team-overview','/v1/functional/dosimetry','/v1/functional/folders','/v1/functional/ranking-refresh'].includes(route)) return Response.json({code:'NOT_FOUND'}, {status:404,headers});
+    if (!['/v1/functional/refresh','/v1/functional/survey','/v1/functional/team-overview','/v1/functional/dosimetry','/v1/functional/folders','/v1/functional/ranking-refresh','/v1/functional/activity-ranking'].includes(route)) return Response.json({code:'NOT_FOUND'}, {status:404,headers});
     if (request.method === 'OPTIONS') return new Response(null, {status:origin === env.FK_AUTH_ORIGIN ? 204 : 403,headers});
     if (request.method !== 'POST' || origin !== env.FK_AUTH_ORIGIN) return Response.json({code:'REQUEST_REJECTED'}, {status:403,headers});
     if (!env.APPS_SCRIPT_URL || !env.FK_HMAC_SECRET || env.FK_HMAC_SECRET.length < 32)
@@ -57,6 +57,23 @@ export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now}
       input = JSON.parse(raw);
     } catch { return Response.json({code:'REQUEST_INVALID'}, {status:400,headers}); }
     const validToken = typeof input?.faIdToken === 'string' && input.faIdToken.length >= 100 && input.faIdToken.length <= 10000 && !/[\s\x00-\x1f]/.test(input.faIdToken);
+    if(route==='/v1/functional/activity-ranking'){
+      const {faIdToken,group,subjectUid}=input??{};
+      if(!validToken||!['team','resident','substitute'].includes(group)||Object.keys(input).some(key=>!['faIdToken','group','subjectUid'].includes(key))||
+         (subjectUid!==undefined&&(typeof subjectUid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(subjectUid))))
+        return Response.json({code:'REQUEST_INVALID'},{status:400,headers});
+      try{
+        const body=await signedEnvelope({action:'READ_ACTIVITY_RANKING',faIdToken,group,subjectUid},env.FK_HMAC_SECRET,clock());
+        const response=await fetchImpl(env.APPS_SCRIPT_URL,{method:'POST',headers:{'Content-Type':'application/json'},body,
+          redirect:'follow',signal:AbortSignal.timeout(40000)});
+        if(!response.ok)throw Error();
+        const result=await response.json();
+        if(result.code==='FK_AUTH_DENIED')return Response.json({code:result.code},{status:403,headers});
+        if(result.group===group&&(subjectUid?result.code==='FK_ACTIVITY_DETAILS'&&result.uid===subjectUid:
+          result.code==='FK_ACTIVITY_RANKING'))return Response.json(result,{headers});
+      }catch{}
+      return Response.json({code:'FK_ACTIVITY_UNAVAILABLE'},{status:503,headers});
+    }
     if (route === '/v1/functional/ranking-refresh') {
       if (!validToken || Object.keys(input).length !== 1) return Response.json({code:'REQUEST_INVALID'},{status:400,headers});
       try {

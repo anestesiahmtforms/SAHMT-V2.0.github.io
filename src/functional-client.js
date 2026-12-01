@@ -22,6 +22,14 @@ export async function refreshFunctionalRanking({faAuth,uid,isCurrent=()=>true,fe
   return result.code;
 }
 
+export async function readFunctionalActivityRanking({faAuth,uid,group,subjectUid,isCurrent=()=>true,fetchImpl=fetch}={}) {
+  const endpoint=refreshEndpoint&&new URL('activity-ranking',refreshEndpoint);
+  const result=await requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input:{group,subjectUid}});
+  if(result.group!==group||(subjectUid?result.code!=='FK_ACTIVITY_DETAILS'||result.uid!==subjectUid:
+    result.code!=='FK_ACTIVITY_RANKING'))throw Error('FK_ACTIVITY_UNAVAILABLE');
+  return result;
+}
+
 async function requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input={}}) {
   const source=faAuth?.currentUser;
   if(!endpoint||!source||source.uid!==uid||!isCurrent())throw new Error('FK_SESSION_REQUIRED');

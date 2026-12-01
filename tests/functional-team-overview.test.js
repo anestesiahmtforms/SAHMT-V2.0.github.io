@@ -7,6 +7,42 @@ import {createFunctionalAuthWorker} from '../worker-functional-auth/worker.js';
 
 const source=readFileSync(new URL('../apps-script-functional/Gateway.gs',import.meta.url),'utf8');
 
+test('activity ranking enforces group scope before reading any score document',()=>{
+ const scope={};vm.runInNewContext(source,scope);
+ for(const affiliation of ['resident','substitute']){
+  scope.authorizeFaUser_=(_token,activityRanking)=>{assert.equal(activityRanking,true);return {affiliation};};
+  scope.getFkSnapshotAccessToken_=()=>{throw Error('SCORE_STORE_REACHED');};
+  for(const group of ['team','resident','substitute']){
+   const error=group===affiliation?/SCORE_STORE_REACHED/:/FK_AUTH_DENIED/;
+   assert.throws(()=>scope.readActivityRanking_({group}),error);
+   assert.throws(()=>scope.readActivityRanking_({group,subjectUid:'member'}),error);
+  }
+ }
+ scope.authorizeFaUser_=()=>({affiliation:'team'});
+ for(const group of ['team','resident','substitute'])
+  assert.throws(()=>scope.readActivityRanking_({group}),/SCORE_STORE_REACHED/);
+});
+
+test('the worker forwards only the authorized activity group and selected profile',async()=>{
+ const origin='https://example.test';
+ let sent,reply={code:'FK_ACTIVITY_DETAILS',group:'resident',uid:'ana',sections:[]};
+ const worker=createFunctionalAuthWorker({fetchImpl:async(_url,{body})=>{
+  sent=JSON.parse(JSON.parse(body).payload);
+  return Response.json(reply);
+ }});
+ const env={FK_AUTH_ORIGIN:origin,APPS_SCRIPT_URL:origin+'/script',FK_HMAC_SECRET:'x'.repeat(32)};
+ const faIdToken='t'.repeat(110);
+ const read=(input)=>worker.fetch(new Request(origin+'/v1/functional/activity-ranking',{method:'POST',
+  headers:{Origin:origin},body:JSON.stringify({faIdToken,...input})}),env);
+ assert.equal((await read({group:'resident',subjectUid:'ana'})).status,200);
+ assert.deepEqual(sent,{action:'READ_ACTIVITY_RANKING',faIdToken,group:'resident',subjectUid:'ana'});
+ reply={code:'FK_ACTIVITY_DETAILS',group:'substitute',uid:'ana',sections:[]};
+ assert.equal((await read({group:'resident',subjectUid:'ana'})).status,503);
+ reply={code:'FK_AUTH_DENIED'};
+ assert.equal((await read({group:'team'})).status,403);
+ assert.equal((await read({group:'resident',subjectUid:'../x'})).status,400);
+});
+
 test('FK details reproduce the consolidated ledger and keep occurrence contents out of the profile',()=>{
  const env={};vm.runInNewContext(source,env);
  const uid='member',date='2026-11-24T16:45:00.000Z',submittedAt=Date.parse(date);

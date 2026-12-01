@@ -12,6 +12,7 @@ function doPost(event) {
   try {
     var envelope = JSON.parse((event && event.postData && event.postData.contents) || '{}');
     var payload = verifyEnvelope_(envelope);
+    if (payload.action === 'READ_ACTIVITY_RANKING') return json_(readActivityRanking_(payload));
     if (payload.action === 'SYNC_CHANGED_SCORES' && Object.keys(payload).length === 1) return json_(syncChangedScores_());
     if (payload.action === 'SYNC_TEAM_PERFORMANCE' && Object.keys(payload).length === 1) return json_(syncTeamPerformance_(true));
     if (payload.action === 'REFRESH_TEAM_PERFORMANCE' && Object.keys(payload).length === 2) return json_(refreshTeamPerformance_(payload.faIdToken));
@@ -89,7 +90,7 @@ function enableFunctionalFolderBranch_(disabled,id) {
   });
 }
 
-function authorizeFaUser_(idToken) {
+function authorizeFaUser_(idToken, activityRanking) {
   if (typeof idToken !== 'string' || idToken.length < 100 || idToken.length > 10000) throw new Error('FK_AUTH_DENIED');
   var identityResponse = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FA_API_KEY_, {
     method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: idToken }), muteHttpExceptions: true
@@ -104,6 +105,12 @@ function authorizeFaUser_(idToken) {
   var profile = readFaDocument_(idToken, 'users/' + uid);
   if (!profile || profile.uid !== uid || normalizeEmail_(profile.email) !== email || profile.active !== true || profile.access !== true)
     throw new Error('FK_AUTH_DENIED');
+  if(activityRanking){
+    var assignment=readFaDocument_(idToken,'userCategories/'+sha256Hex_(JSON.stringify(email)));
+    var affiliation=fkInstitutionalGroup_(assignment,uid,email);
+    if(!affiliation)throw Error('FK_AUTH_DENIED');
+    return {uid:uid,affiliation:affiliation};
+  }
 
   var permissions, group;
   if (email === FK_ADMIN_EMAIL_) {
@@ -131,6 +138,69 @@ function authorizeFaUser_(idToken) {
 
 function isEffectiveAssignment_(assignment, uid, email) {
   return fkInstitutionalGroup_(assignment, uid, email) === 'team';
+}
+
+function readActivityRanking_(input) {
+  if(!['team','resident','substitute'].includes(input.group)||
+     (input.subjectUid!==undefined&&!/^[A-Za-z0-9_-]{1,128}$/.test(input.subjectUid||'')))
+    throw Error('FK_ACTIVITY_INPUT_INVALID');
+  var access=authorizeFaUser_(input.faIdToken,true);
+  if(access.affiliation!=='team'&&access.affiliation!==input.group)throw Error('FK_AUTH_DENIED');
+  var token=getFkSnapshotAccessToken_();
+  var root='https://firestore.googleapis.com/v1/projects/'+FK_PROJECT_+'/databases/(default)/documents';
+  var options={headers:{Authorization:'Bearer '+token},muteHttpExceptions:true};
+  function get(path){
+    var response=UrlFetchApp.fetch(root+'/'+path,options);
+    if(response.getResponseCode()===404)return null;
+    if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
+    return decodeFirestoreFields_(JSON.parse(response.getContentText()).fields||{});
+  }
+  function query(collection,where,limit){
+    var response=UrlFetchApp.fetch(root+':runQuery',Object.assign({},options,{method:'post',contentType:'application/json',
+      payload:JSON.stringify({structuredQuery:{from:[{collectionId:collection}],where:where,limit:limit}})}));
+    if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
+    return JSON.parse(response.getContentText()).filter(function(row){return row.document;})
+      .map(function(row){return Object.assign(decodeFirestoreFields_(row.document.fields||{}),
+        {documentId:row.document.name.split('/').pop()});});
+  }
+  function equal(field,value){return {fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:{stringValue:value}}};}
+  var watermark=get('functionalPerformanceRuntime/current');
+  if(input.subjectUid){
+    var person=get('functionalPerformance/'+input.subjectUid);
+    if(!person||person.uid!==input.subjectUid||person.institutionalGroup!==input.group)throw Error('FK_AUTH_DENIED');
+    if(person.updatedAt!==watermark?.updatedAt)throw Error('FK_ACTIVITY_UNAVAILABLE');
+    var detail=get('functionalActivityDetails/'+input.subjectUid);
+    var sections=detail&&detail.updatedAt===person.updatedAt?detail.sections:[];
+    if(detail&&detail.updatedAt===person.updatedAt&&detail.pageCount){
+      if(!Number.isSafeInteger(detail.pageCount)||detail.pageCount>100)throw Error('FK_ACTIVITY_UNAVAILABLE');
+      var pages=Array.from({length:detail.pageCount},function(_,index){
+        return Object.assign({url:root+'/functionalActivityDetails/'+input.subjectUid+'/pages/'+index},options);
+      });
+      UrlFetchApp.fetchAll(pages).forEach(function(response){
+        if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
+        var page=decodeFirestoreFields_(JSON.parse(response.getContentText()).fields||{});
+        if(page.updatedAt!==detail.updatedAt)throw Error('FK_ACTIVITY_UNAVAILABLE');
+        sections.push({source:page.source,entries:page.entries});
+      });
+    }
+    var contributions=query('functionalContributionScores',equal('uid',input.subjectUid),401);
+    if(contributions.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
+    sections.push({source:'CONTRIBUTION',entries:contributions.map(function(row){
+      return {label:row.title,when:row.updatedAt,points:row.cents/100};
+    })});
+    return {code:'FK_ACTIVITY_DETAILS',group:input.group,uid:input.subjectUid,sections:sections};
+  }
+  var rows=query('functionalPerformance',equal('institutionalGroup',input.group),401)
+    .filter(function(row){return row.updatedAt===watermark?.updatedAt;});
+  if(rows.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
+  var rules=query('functionalScoringRules',undefined,401);
+  var totals=query('functionalContributionTotals',undefined,401);
+  if(rules.length>400||totals.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
+  return {code:'FK_ACTIVITY_RANKING',group:input.group,rows:rows.map(function(row){
+    return {uid:row.uid,total:row.total,institutionalGroup:row.institutionalGroup,updatedAt:row.updatedAt,obligationCredits:row.obligationCredits};
+  }),rules:rules.map(function(row){return {documentId:row.documentId,points:row.points};}),
+  totals:totals.filter(function(row){return rows.some(function(member){return member.uid===row.uid;});})
+    .map(function(row){return {uid:row.uid,cents:row.cents};})};
 }
 
 function fkInstitutionalGroup_(assignment, uid, email) {
@@ -1128,6 +1198,27 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     if(records.complete)summary.occurrencePoints=occurrencePoints;
     if(institutionalGroup==='team')summary.percentage=maximum>0?Math.max(0,Math.min(100,Math.round(total/maximum*100))):0;
     publish.push({update:{name:root+'functionalPerformance/'+uid,fields:toFirestoreFields_(summary)}});
+    var activitySections=detailRecord.sections.map(function(section){return {source:section.source,entries:section.entries.map(function(entry){
+      var safe={label:section.source==='FB'&&entry.reference?entry.label+' · '+entry.reference:entry.label,
+        points:entry.points,when:entry.when??null};
+      if(entry.credit)safe.credit=entry.credit;
+      return safe;
+    })};});
+    var activityPath=root+'functionalActivityDetails/'+uid;
+    var activityRecord={updatedAt:updatedAt,sections:activitySections};
+    if(JSON.stringify(activityRecord).length>180000){
+      var pageCount=0;
+      activitySections.forEach(function(section){
+        for(var index=0;index<section.entries.length;index+=200){
+          addWrites([{update:{name:activityPath+'/pages/'+pageCount++,
+            fields:toFirestoreFields_({updatedAt:updatedAt,source:section.source,entries:section.entries.slice(index,index+200)})}}]);
+        }
+      });
+      if(pageCount>100)throw Error('FK_ACTIVITY_PUBLICATION_LIMIT');
+      activityRecord.sections=[];
+      activityRecord.pageCount=pageCount;
+    }
+    addWrites([{update:{name:activityPath,fields:toFirestoreFields_(activityRecord)}}]);
     if(institutionalGroup!=='team')return;
     var detailFields=toFirestoreFields_(detailRecord);
     if(JSON.stringify(detailFields).length>280000){

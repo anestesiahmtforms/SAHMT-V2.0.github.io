@@ -1,5 +1,6 @@
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
+import {formatDisplayDateTime} from './date-format.js';
 import {activityEditionKey,keepActivityScore,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
 
 export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTITUTO:'Substitutos'};
@@ -58,31 +59,49 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
     summary.contributionPoints=contributionPoints;
     summary.occurrencePoints=Number.isFinite(base?.occurrencePoints)?base.occurrencePoints:0;
     summary.performanceUpdatedAt=base?.updatedAt;
-    if(group==='EFETIVO'&&!base)return [{...summary,name:person.name,group,total:null}];
+    if(group==='EFETIVO'&&!base)return [{...summary,uid:person.uid,name:person.name,group,total:null}];
     if(base&&!Array.isArray(base.obligationCredits)){
-      return [{...summary,name:person.name,group,total:Number((base.total+contributionPoints).toFixed(2)),otherPoints:base.total,activities:new Map()}];
+      return [{...summary,uid:person.uid,name:person.name,group,total:Number((base.total+contributionPoints).toFixed(2)),otherPoints:base.total,activities:new Map()}];
     }
-    return [{...summary,name:person.name,group}];
+    return [{...summary,uid:person.uid,name:person.name,group}];
   }).sort((a,b)=>(b.total??-Infinity)-(a.total??-Infinity)||a.name.localeCompare(b.name,'pt-BR'));
 }
 
 export function renderActivityRanking(rows,group){
   const people=rows.filter(person=>person.group===group);
   if(!people.length)return '<p>Nenhum integrante cadastrado neste grupo.</p>';
-  let previous,rank;
-  return people.map((person,index)=>{
-    const points=person.total;
-    if(previous!==points)rank=index+1;
-    previous=points;
-    const label=points===null?'Aguardando consolidação':pointLabel(points);
-    const position=points===null?'':rank+'º · ';
-    const items=[...(person.occurrencePoints?[pointLabel(person.occurrencePoints)+' em registros de ocorrências']:[]),
-      ...(points!==null&&(group==='EFETIVO'||person.otherPoints!==person.occurrencePoints)?
-        [pointLabel(person.otherPoints-(person.occurrencePoints??0))+' em outras atividades']:[]),
-      ...(person.contributionPoints?[pointLabel(person.contributionPoints)+' em Contribuições da Equipe']:[]),
-      ...[...person.activities.values()].map(row=>row.title+' · '+(row.kind==='TRAINING'?'Versão ':'')+row.edition+
-        ' · '+activityScoreLabel(row.status)+' · '+pointLabel(row.points))];
-    return '<details><summary><strong>'+position+esc(person.name)+'</strong> · '+label+'</summary>'+
-      (items.length?'<ul>'+items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':'<p>Nenhuma atividade pontuada.</p>')+'</details>';
-  }).join('');
+  return '<ol class="functional-activity-cards">'+people.map((person,index)=>{
+    const points=person.total===null?'<span>Aguardando consolidação</span>':
+      '<button type="button" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+
+      esc('Ver atividades de '+person.name+' · '+pointLabel(person.total))+'">'+esc(pointLabel(person.total))+'</button>';
+    return '<li'+(index<5&&person.total!==null?' class="functional-activity-featured"':'')+'>'+
+      '<strong>'+esc(person.name)+'</strong>'+points+'</li>';
+  }).join('')+'</ol>';
+}
+
+const activityThemes={TRAINING:'Educação Continuada',SURVEY:'Pesquisas',FB:'Gestão e Educação Continuada',
+  FC:'Registros e Indicadores',FE:'Pesquisas',FG:'Checklist Diário',FJ:'Escala',CONTRIBUTION:'Contribuições da Equipe'};
+
+export function renderRankingActivityDetails(person, sections=[]){
+  const grouped=new Map();
+  function add(source,name,when,points){
+    if(!Number.isFinite(points)||!name)return;
+    const theme=activityThemes[source]??'Outras atividades';
+    if(!grouped.has(theme))grouped.set(theme,[]);
+    grouped.get(theme).push({name,when,points});
+  }
+  for(const section of sections)for(const entry of section.entries??[]){
+    if(!entry.credit||!person.replacedCredits.has(activityCreditKey(entry.credit)))
+      add(entry.credit?.kind??section.source,entry.label,entry.when,entry.points);
+  }
+  for(const row of person.activities.values())add(row.kind,row.title,row.completedAt??row.deadlineAt,row.points);
+  if(!grouped.size)return '<p>Nenhuma atividade pontuada disponível.</p>';
+  return [...grouped].map(([theme,entries])=>'<section class="functional-performance-entries"><h4>'+esc(theme)+'</h4><ul>'+
+    entries.sort((a,b)=>(Number(b.when)||Date.parse(b.when)||0)-(Number(a.when)||Date.parse(a.when)||0)).map(entry=>{
+      const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
+        ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
+        :entry.when?formatDisplayDateTime(entry.when):'';
+      return '<li><div><strong>'+esc(entry.name)+'</strong><small>'+esc(date||'Data e hora indisponíveis')+
+        '</small></div><strong class="functional-entry-points">'+esc(pointLabel(entry.points))+'</strong></li>';
+    }).join('')+'</ul></section>').join('');
 }

@@ -81,8 +81,11 @@ export async function getFunctionalAccess(session) {
     return Object.freeze({allowed: true, group: 'GESTOR', admin: false});
   try {
     const assignment = await ownCategoryAssignment(user);
-    if (assignedInstitutionalGroup(assignment, {uid:user.uid,email}) === 'team')
+    const affiliation=assignedInstitutionalGroup(assignment, {uid:user.uid,email});
+    if (affiliation === 'team')
       return Object.freeze({allowed: true, group: 'EQUIPE', admin: false});
+    if (affiliation === 'resident'||affiliation === 'substitute')
+      return Object.freeze({allowed:true,group:affiliation,admin:false,rankingOnly:true});
     return Object.freeze({allowed: false, code: assignment ? 'GROUP_NOT_ALLOWED' : 'TEAM_ASSIGNMENT_MISSING'});
   } catch {
     return Object.freeze({allowed: false, code: 'TEAM_ASSIGNMENT_UNAVAILABLE'});
