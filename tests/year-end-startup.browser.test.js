@@ -229,8 +229,8 @@ test('temporary team banner opens a compact fixed form; only administrators see 
    await consultations.waitFor();
    const items=page.locator('.management-hub-dialog [data-hub-item]');
    assert.equal(await consultations.getByRole('button',{name:'CONSULTAS DE ESCALAS',exact:true}).count(),0);
-   assert.equal(await consultations.getByRole('button',{name:'PESQUISAS',exact:true}).count(),0);
-   assert.equal(await items.count(),1);
+   assert.equal(await consultations.getByRole('button',{name:'PESQUISAS',exact:true}).isEnabled(),true);
+   assert.equal(await items.count(),2);
    assert.equal(await consultations.getByRole('button',{name:'FERRAMENTAS - ANESTESIA',exact:true}).isEnabled(),true);
   }
   assert.deepEqual(errors,[]);
