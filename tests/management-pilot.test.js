@@ -63,6 +63,21 @@ test('Pesquisas shows climate and stress only for effective team members',()=>{
  tools.handlers['back-click']();
  assert.equal(tools.dialog.dataset.panel,'surveys');
 });
+test('approved users can open Pesquisas before any individual survey is granted',()=>{
+ const access={surveyDirectory:true};
+ const view=hub(access);
+ clickItem(view,0);
+ assert.equal(view.dialog.dataset.panel,'surveys');
+ assert.match(view.body.innerHTML,/management-hub-label">PESQUISAS</);
+ assert.doesNotMatch(view.body.innerHTML,/CONSULTAS DE ESCALAS|FERRAMENTAS - ANESTESIA/);
+ clickItem(view,0);
+ assert.equal(view.dialog.dataset.panel,'enquetes');
+ assert.match(view.body.innerHTML,/Nenhuma pesquisa disponível para o seu perfil/);
+ assert.doesNotMatch(view.body.innerHTML,/data-hub-item/);
+ assert.equal(hub(access,'enquetes').dialog.dataset.panel,'enquetes');
+ assert.equal(hub(access,'climateForm',null,true).dialog.dataset.panel,'home');
+ assert.equal(hub({},'enquetes').dialog.dataset.panel,'home');
+});
 test('inactive folders stay visible while profile gates hide restricted content',()=>{
  const publicAccess={institutionalSurveys:true,fePerformance:true};
  const folderAllowed=id=>!id.startsWith('consultas');

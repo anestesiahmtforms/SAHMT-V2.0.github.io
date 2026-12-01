@@ -15,7 +15,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  const teamSurveyPanels=['climateForm','stressForm'];
  const restrictedPanels=new Set(['professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati']);
  const surveyForPanel=name=>surveySelection?.surveyForPanel(name);
- const pollsAllowed=()=>panels.enquetes.items.some(itemAllowed);
+ const pollsAllowed=()=>access.surveyDirectory===true||panels.enquetes.items.some(itemAllowed);
  const consultationsAllowed=()=>panels.consultations.items.some(item=>access[item.access]===true);
  const menuAccess={
   records:()=>access.records===true||access.clientSatisfaction===true,
@@ -147,7 +147,10 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
    const allowed=itemNavigable(item);
    return '<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'"'+' data-folder-state="'+(state||'')+'"'+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="management-hub-label">'+(item.route==='training'&&fbPerformanceReleased?'Desempenho FB':item.label)+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>';
   }).join('')+'</div>':'<div class="management-hub-empty">'+icon(spec.icon)+'<p>'+spec.message+'</p></div>';
-  if(panel==='enquetes')refreshActivityProgress(ticket);
+  if(panel==='enquetes'){
+   if(panels.enquetes.items.some(itemNavigable))refreshActivityProgress(ticket);
+   else body.innerHTML='<p class="management-hub-empty" role="status">Nenhuma pesquisa disponível para o seu perfil.</p>';
+  }
   if(!panelFolderAllowed(panel)&&!navigationOnly.includes(panel)&&!spec.items){
    const folder=panelFolders[panel];
    body.innerHTML=folder&&typeof renderOperationalFolderDirectory==='function'?renderOperationalFolderDirectory(folder,{folderState,heading:false}):'';

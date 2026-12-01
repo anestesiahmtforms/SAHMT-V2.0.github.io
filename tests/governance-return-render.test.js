@@ -144,20 +144,20 @@ test('Etiquetas retains its HOME footer and original route',async()=>{
   assert.equal(h.ctx.location.hash,'#/home');assert.deepEqual(h.assignments,[]);
 });
 
-test('residents and substitutes can open Governance with access only to institutional surveys in FE',async()=>{for(const category of ['RESIDENTE','RESIDENTE_1','RESIDENTE_2','RESIDENTE_3','SUBSTITUTO']){const session=authorized();session.user={...session.user};session.profile.role='anestesiologista';session.profile.memberCategories=[category];const h=harness({target:'FA',route:'management-hub',session});await h.render();assert.deepEqual(h.mounts,['home']);const access=h.mountOptions[0].access;for(const key of ['groups','records','surveys','yearEndSchedule','vacations2027','teamSurveys','biosafety'])assert.equal(access[key],false);for(const key of ['professional','epidemiological'])assert.equal(access[key],true,key);assert.equal(access.institutionalSurveys,false);assert.equal(access.fePerformance,false);}});
+test('residents and substitutes can open Governance with access to the survey directory and both registration forms',async()=>{for(const category of ['RESIDENTE','RESIDENTE_1','RESIDENTE_2','RESIDENTE_3','SUBSTITUTO']){const session=authorized();session.user={...session.user};session.profile.role='anestesiologista';session.profile.memberCategories=[category];const h=harness({target:'FA',route:'management-hub',session});await h.render();assert.deepEqual(h.mounts,['home']);const access=h.mountOptions[0].access;for(const key of ['groups','records','surveys','yearEndSchedule','vacations2027','teamSurveys','biosafety'])assert.equal(access[key],false);for(const key of ['surveyDirectory','professional','epidemiological'])assert.equal(access[key],true,key);assert.equal(access.institutionalSurveys,false);assert.equal(access.fePerformance,false);}});
 test('administrators outside the team retain Governance access with the epidemiological form restricted',async()=>{const h=harness({target:'FA',route:'management-hub'});await h.render();const access=h.mountOptions[0].access;for(const key of ['groups','records','surveys','yearEndSchedule','vacations2027','institutionalSurveys'])assert.equal(access[key],true,key);assert.equal(access.epidemiological,false);});
 
 for(const category of ['RESIDENTE','SUBSTITUTO'])test(category+' opens the registration menu and both convocation routes without probing unrelated modules',async()=>{
  const session=authorized();
  session.profile.role='anestesiologista';session.profile.memberCategories=[category];
- for(const [path,panel] of [['institutional','institutional'],['professional/required/activity-professional','professional'],['epidemiological/required/activity-epidemiological','epidemiological']]){
+ for(const [path,panel] of [['enquetes','enquetes'],['institutional','institutional'],['professional/required/activity-professional','professional'],['epidemiological/required/activity-epidemiological','epidemiological']]){
   const h=harness({target:'FA',route:'management-hub/'+path,session});
   await h.render();
   assert.deepEqual(h.mounts,[panel]);
   assert.deepEqual(h.accessChecks,[]);
-  assert.equal(h.mountOptions[0].requiredRegistrationPanel,panel==='institutional'?null:panel);
+  assert.equal(h.mountOptions[0].requiredRegistrationPanel,path.includes('/required/')?panel:null);
   const {access}=h.mountOptions[0];
-  assert.equal(access.professional,true);assert.equal(access.epidemiological,true);
+  assert.equal(access.surveyDirectory,true);assert.equal(access.professional,true);assert.equal(access.epidemiological,true);
   for(const key of ['functional','vacations2027','yearEndSchedule','teamSurveys','biosafety','institutionalSurveys'])assert.equal(access[key],false,key);
  }
 });
