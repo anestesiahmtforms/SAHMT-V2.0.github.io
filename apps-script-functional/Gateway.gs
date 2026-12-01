@@ -147,6 +147,7 @@ function readActivityRanking_(input) {
   var access=authorizeFaUser_(input.faIdToken,true);
   if(access.affiliation!=='team'&&access.affiliation!==input.group)throw Error('FK_AUTH_DENIED');
   var token=getFkSnapshotAccessToken_();
+  var readerToken=getFkSnapshotAccessToken_('fk-performance-reader@'+FK_PROJECT_+'.iam.gserviceaccount.com');
   var root='https://firestore.googleapis.com/v1/projects/'+FK_PROJECT_+'/databases/(default)/documents';
   var options={headers:{Authorization:'Bearer '+token},muteHttpExceptions:true};
   function get(path){
@@ -157,6 +158,7 @@ function readActivityRanking_(input) {
   }
   function query(collection,where,limit){
     var response=UrlFetchApp.fetch(root+':runQuery',Object.assign({},options,{method:'post',contentType:'application/json',
+      headers:{Authorization:'Bearer '+readerToken},
       payload:JSON.stringify({structuredQuery:{from:[{collectionId:collection}],where:where,limit:limit}})}));
     if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
     return JSON.parse(response.getContentText()).filter(function(row){return row.document;})
@@ -966,7 +968,7 @@ function fkScoresChanged_(previous,cutoff) {
     probes.push(request('projects/'+FK_PROJECT_+'/databases/(default)/documents','runQuery',{structuredQuery:{
       from:[{collectionId:collection}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
       where:{fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN',value:{timestampValue:new Date(previous).toISOString()}}}
-    }},writer));
+    }},reader));
   });
   // Older producers already timestamp their confirmed ledger entries.
   [['indicadores---sahmt','qmentumScoreEvents'],['sahmt-checklist-fg','fgPerformanceLedger']].forEach(function(source){
@@ -1053,7 +1055,6 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   var fkSurveyAwards=requests.length;
   var fkAwardRequest=queryRequest(FK_PROJECT_,'functionalPerformanceAwards',
     ['uid','survey','cycle','category','points'],{limit:2001});
-  fkAwardRequest.headers={Authorization:'Bearer '+fkWriter};
   requests.push(fkAwardRequest);
   var performanceFilter={fieldFilter:{field:{fieldPath:'category'},op:'EQUAL',value:{stringValue:'PERFORMANCE'}}};
   var ledgerInputs=[
