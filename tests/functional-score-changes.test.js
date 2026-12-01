@@ -39,7 +39,7 @@ test('score check skips unchanged sources and retries until a changed snapshot c
 test('Firestore markers detect committed revisions, including changes without a positive total',()=>{
   const before=Date.parse('2026-12-01T15:00:00.000Z');
   const cutoff=before+120_000;
-  let changedProject,manualGrade=false,unavailable=false,initialPublication=false;
+  let changedProject,changedCollection,manualGrade=false,unavailable=false,initialPublication=false;
   const scope={UrlFetchApp:{fetchAll:requests=>requests.map(request=>{
     const input=JSON.parse(request.payload);
     assert.equal(input.readTime,new Date(cutoff).toISOString());
@@ -49,7 +49,8 @@ test('Firestore markers detect committed revisions, including changes without a 
       if(changed||!name.endsWith('/rankingSignals/current'))
         return {found:{name,updateTime:new Date(changed?before+1:before).toISOString()}};
       return {missing:name};
-    }) ?? (manualGrade&&input.structuredQuery.from[0].collectionId==='functionalContributionTotals'
+    }) ?? ((manualGrade&&input.structuredQuery.from[0].collectionId==='functionalContributionTotals')||
+      input.structuredQuery.from[0].collectionId===changedCollection
       ?[{document:{name:'confirmed'}}]:[{readTime:input.readTime}]);
     return {getResponseCode:()=>unavailable?403:200,getContentText:()=>JSON.stringify(rows)};
   })}};
@@ -64,6 +65,11 @@ test('Firestore markers detect committed revisions, including changes without a 
     assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   }
   changedProject=undefined;
+  for(const collection of ['qmentumScoreEvents','fgPerformanceLedger']){
+    changedCollection=collection;
+    assert.equal(scope.fkScoresChanged_(before,cutoff),true);
+  }
+  changedCollection=undefined;
   manualGrade=true;
   assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   unavailable=true;

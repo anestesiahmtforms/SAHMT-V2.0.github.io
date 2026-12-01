@@ -963,6 +963,13 @@ function fkScoresChanged_(previous,cutoff) {
       where:{fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN',value:{timestampValue:new Date(previous).toISOString()}}}
     }},writer));
   });
+  // Older producers already timestamp their confirmed ledger entries.
+  [['indicadores---sahmt','qmentumScoreEvents'],['sahmt-checklist-fg','fgPerformanceLedger']].forEach(function(source){
+    probes.push(request('projects/'+source[0]+'/databases/(default)/documents','runQuery',{structuredQuery:{
+      from:[{collectionId:source[1]}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
+      where:{fieldFilter:{field:{fieldPath:'createdAt'},op:'GREATER_THAN',value:{timestampValue:new Date(previous).toISOString()}}}
+    }},reader));
+  });
   var changed=false;
   UrlFetchApp.fetchAll(probes).forEach(function(response,index){
     if(response.getResponseCode()!==200)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE');
