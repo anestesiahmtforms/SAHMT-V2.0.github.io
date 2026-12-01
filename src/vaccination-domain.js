@@ -6,6 +6,10 @@ export const VACCINES = Object.freeze([
 ].map(Object.freeze));
 export const VACCINATION_CATEGORIES = Object.freeze(Object.values(INSTITUTIONAL_GROUPS));
 export const VACCINATION_YEARS = Object.freeze([2026, 2027, 2028]);
+export function vaccinationCatalogYear(now) {
+  const year=Number(new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'America/Sao_Paulo'}).format(now));
+  return VACCINATION_YEARS.includes(year)?year:null;
+}
 export function vaccinationDefaultYear(date = new Date()) {
   const year = date.getFullYear();
   return VACCINATION_YEARS.includes(year) ? year : VACCINATION_YEARS[0];

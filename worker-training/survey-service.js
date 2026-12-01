@@ -4,14 +4,15 @@ import {validateCompleteSubmission as climateInput,VERSION as climateVersion,CYC
 import {validateCompleteSubmission as stressInput,VERSION as stressVersion} from '../stress-domain/schema.js';
 import {assignedInstitutionalGroup,institutionalAssignmentKey,registrationMailboxAllowed,researchGroup} from '../src/institutional-group.js';
 import {functionalSurveyCharts} from '../src/functional-survey-charts.js';
-import {registrationConvocationAffiliation,registrationConvocationScope} from '../communication/obligations.js';
+import {registrationConvocationAffiliation,registrationConvocationScope,SURVEY_ACTIVITIES} from '../communication/obligations.js';
+import {vaccinationCatalogYear} from '../src/vaccination-domain.js';
 const fail=(code,status=400)=>{throw Object.assign(Error(code),{code,status});};
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
 const validUid=uid=>typeof uid==='string'&&/^[-A-Za-z0-9_.@+:%]{1,128}$/.test(uid);
 const folders={climate:'consultas/pesquisas/clima',stress:'consultas/pesquisas/estresse',epidemiological:'consultas/epidemiologico'};
 const kinds={epidemiological:{cycleCollection:'epidemiologicalCycles',responseCollection:'epidemiologicalResponses',version:'1.0',validate:validateCompleteEpidemiologicalSubmission},climate:{cycleCollection:'climateCycles',responseCollection:'climateResponses',version:climateVersion,validate:climateInput},stress:{cycleCollection:'stressCycles',responseCollection:'stressResponses',version:stressVersion,validate:stressInput}};
-export function createSurveyService({profileStore,responseStore,performanceProfileStore=profileStore,uuid=()=>crypto.randomUUID().replaceAll('-',''),reportReaderEmail,performanceEnabled=false,checkPerformance=async()=>{},checkSurvey=async()=>{},verifyInvitation,now=Date.now}={}) {
+export function createSurveyService({profileStore,responseStore,performanceProfileStore=profileStore,uuid=()=>crypto.randomUUID().replaceAll('-',''),reportReaderEmail,performanceEnabled=false,checkPerformance=async()=>{},checkSurvey=async()=>{},vaccinationCatalogEnabled=false,verifyInvitation,now=Date.now}={}) {
   if(!profileStore?.get||!responseStore?.transaction)throw Error('SURVEY_STORE_REQUIRED');
   async function activeProfile(identity,registry=profileStore){
     if(!validUid(identity?.uid)||identity.emailVerified!==true||identity.provider!=='google.com'||typeof identity.email!=='string'||!identity.email.includes('@'))fail('SURVEY_UNAUTHENTICATED',401);
@@ -51,7 +52,8 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
     if(['OBLIGATION_CATALOG','OBLIGATION_ELIGIBILITY','OBLIGATION_STATUS'].includes(action)){
       const catalog=action==='OBLIGATION_CATALOG',eligibility=action==='OBLIGATION_ELIGIBILITY';
       const convokedGroup=!catalog&&input?.survey==='epidemiological'?registrationConvocationAffiliation(input):null;
-      if(!exact(input,catalog?[]:['survey','cycle',...(eligibility?['recipients']:[]),...Object.keys(registrationConvocationScope(convokedGroup))])||!catalog&&(!Object.hasOwn(kinds,input.survey)||input.cycle!==CYCLE))fail('SURVEY_INVALID_INPUT');
+      const includeVaccination=catalog&&vaccinationCatalogEnabled&&input?.includeVaccination===true;
+      if(!exact(input,catalog?(includeVaccination?['includeVaccination']:[]):['survey','cycle',...(eligibility?['recipients']:[]),...Object.keys(registrationConvocationScope(convokedGroup))])||!catalog&&(!Object.hasOwn(kinds,input.survey)||input.cycle!==CYCLE))fail('SURVEY_INVALID_INPUT');
       const access=catalog||eligibility?await activeProfile(identity):await authorize(identity);
       if((catalog||eligibility)&&!access.administrator)fail('SURVEY_FORBIDDEN',403);
       const titles={climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse e Fadiga',epidemiological:'Cadastro Epidemiológico SAHMT'};
@@ -65,6 +67,15 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
         if(catalog){
           const items=[];
           for(const survey of Object.keys(kinds))if(!await availability(tx,survey))items.push({kind:'SURVEY',id:survey,title:titles[survey],cycle:CYCLE});
+          const year=includeVaccination&&vaccinationCatalogYear(now());
+          if(year){
+            try{
+              await checkSurvey('consultas/biosseguranca/vacinacao',tx);
+              items.push({kind:'SURVEY',id:'vaccination',title:SURVEY_ACTIVITIES.vaccination,cycle:String(year)});
+            }catch(error){
+              if(error.code!=='SURVEY_FOLDER_DISABLED')return {items,unavailableSources:['VACCINATION']};
+            }
+          }
           return {items};
         }
         if(!eligibility){

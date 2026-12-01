@@ -2,7 +2,7 @@ import {createVaccinationService} from '../worker-training/vaccination-service.j
 import {assignedInstitutionalGroup,institutionalAssignmentKey,institutionalGroup} from '../src/institutional-group.js';
 import {createVaccinationProofService} from './vaccination-proofs.js';
 import {SURVEY_ACTIVITIES} from '../communication/obligations.js';
-import {VACCINATION_YEARS,validateVaccinationInput,isVaccinationAdmin} from '../src/vaccination-domain.js';
+import {VACCINATION_YEARS,vaccinationCatalogYear,validateVaccinationInput,isVaccinationAdmin} from '../src/vaccination-domain.js';
 import {awardUpdatedVaccinations} from './vaccination-performance.js';
 
 const folder = 'consultas/biosseguranca/vacinacao';
@@ -12,7 +12,7 @@ const emailKey=value=>typeof value==='string'&&/^\S+@\S+\.\S+$/.test(value.trim(
 const validUid=uid=>typeof uid==='string'&&/^[A-Za-z0-9_.@+:%-]{1,128}$/.test(uid)&&uid!=='.'&&uid!=='..';
 const fail = (code,status=403) => { throw Object.assign(Error(code),{code,status}); };
 
-export function createFeBiosafetyService({store,checkFolder,now=Date.now}) {
+export function createFeBiosafetyService({store,obligationAdminStore=null,checkFolder,now=Date.now}) {
   const active=(profile,uid,email)=>profile?.active===true&&profile.access===true&&profile.uid===uid&&emailKey(profile.email)===email;
   function verifiedEmail(identity){
     const email=emailKey(identity?.email);
@@ -52,20 +52,24 @@ export function createFeBiosafetyService({store,checkFolder,now=Date.now}) {
       eligibility&&(!Array.isArray(input.recipients)||input.recipients.length>8||
         input.recipients.some(r=>!exact(r,['uid','email'])||!validUid(r.uid)||!emailKey(r.email))||
         new Set(input.recipients.map(r=>r.uid)).size!==input.recipients.length))fail('VAC_INVALID_INPUT',400);
+    const administrative=catalog||eligibility;
+    const confirmAdmin=profile=>{
+      if(!active(profile,identity.uid,email)||!isVaccinationAdmin(profile))fail('VAC_FORBIDDEN');
+    };
+    if(administrative&&obligationAdminStore)confirmAdmin(await obligationAdminStore.get('users',identity.uid));
     return store.transaction(async tx=>{
-      const profile=await tx.get('users',identity.uid);
-      if(catalog||eligibility){
-        if(!active(profile,identity.uid,email)||!isVaccinationAdmin(profile))fail('VAC_FORBIDDEN');
+      if(administrative){
+        if(!obligationAdminStore)confirmAdmin(await tx.get('users',identity.uid));
       }else{
-        await checkMember(tx,identity,profile);
+        await checkMember(tx,identity,await tx.get('users',identity.uid));
         const result=await completion(tx,identity.uid,year,email);
         if(result.completed)return result;
         return await folderAvailable(tx)?result:{...result,unavailable:true,reason:'VAC_FOLDER_DISABLED'};
       }
       const available=await folderAvailable(tx);
       if(catalog){
-        const current=Number(new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'America/Sao_Paulo'}).format(now()));
-        return {items:available&&VACCINATION_YEARS.includes(current)?[{kind:'SURVEY',id:'vaccination',title:SURVEY_ACTIVITIES.vaccination,cycle:String(current)}]:[]};
+        const current=vaccinationCatalogYear(now());
+        return {items:available&&current?[{kind:'SURVEY',id:'vaccination',title:SURVEY_ACTIVITIES.vaccination,cycle:String(current)}]:[]};
       }
       const eligibleUids=[],excluded=[];
       for(const person of input.recipients){

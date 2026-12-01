@@ -222,21 +222,25 @@ test('restricted source adapter binds and forwards source credentials inside wor
  finally{await mf.dispose();}
 });
 
-test('the catalog and completion use the FE vaccination endpoint with a bound FA credential',async()=>{
+test('the combined FE catalog exposes vaccination and uses Biossegurança to verify completion',async()=>{
  const item={kind:'SURVEY',id:'vaccination',title:'Meu Histórico Vacinal',cycle:'2026'},calls=[];
  const authorization=token('sahmt-17a16');
  const source=createActivitySource({actor,headers:{'X-SAHMT-FA-Authorization':authorization},fetchImpl:async(url,options)=>{
   if(url.includes('accounts:lookup'))return Response.json({users:[{localId:identity.uid,email:actor.email,emailVerified:true,providerUserInfo:[{providerId:'google.com',rawId:actor.googleUid}]}]});
-  assert.equal(url,'https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/biosafety');
   assert.equal(options.headers.Authorization,authorization);
   const request=JSON.parse(options.body);
   calls.push(request);
-  return request.action==='OBLIGATION_CATALOG'?Response.json({items:[item]}):Response.json({completed:true,completedAt:123});
+  if(request.action==='OBLIGATION_CATALOG'){
+   assert.equal(new URL(url).pathname,'/v1/institutional-surveys');
+   return Response.json({items:[item,{kind:'SURVEY',id:'epidemiological',title:'Cadastro Epidemiológico SAHMT',cycle:'2026'}]});
+  }
+  assert.equal(new URL(url).pathname,'/v1/biosafety');
+  return Response.json({completed:true,completedAt:123});
  }});
  assert.deepEqual(await source.catalog({kind:'SURVEY',activityId:'vaccination'}),{items:[item]});
  assert.deepEqual(await source.completion({activity:item}),{completed:true,completedAt:123});
  assert.deepEqual(calls,[
-  {action:'OBLIGATION_CATALOG',input:{kind:'vaccination',payload:{}}},
+  {action:'OBLIGATION_CATALOG',input:{includeVaccination:true}},
   {action:'OBLIGATION_STATUS',input:{kind:'vaccination',payload:{survey:'vaccination',cycle:'2026'}}}
  ]);
 });

@@ -55,10 +55,10 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
  function checked(activity){const value=validateObligation(activity);if(value.kind==='SURVEY'&&value.id!=='vaccination'&&value.cycle!=='2026')throw invalid();return value;}
  const inputFor=activity=>activity.kind==='TRAINING'?{trainingId:activity.id,version:activity.version,minimumScore:activity.minimumScore}:{survey:activity.id,cycle:activity.cycle};
  async function readCatalog(kind,sourceKey){
-   const result=await call(sourceKey,'OBLIGATION_CATALOG',{});
+   const result=await call(sourceKey,'OBLIGATION_CATALOG',sourceKey==='SURVEY'?{includeVaccination:true}:{});
    if(!Array.isArray(result.items)||result.items.length>1000)throw failure('COMM_SOURCE_UNAVAILABLE');
    const items=result.items.map(item=>{
-    if(item?.kind!==kind||sourceFor(item)!==sourceKey)throw failure('COMM_SOURCE_UNAVAILABLE');
+    if(item?.kind!==kind||sourceFor(item)!==sourceKey&&!(sourceKey==='SURVEY'&&item.id==='vaccination'))throw failure('COMM_SOURCE_UNAVAILABLE');
     let value;try{value=checked(kind==='TRAINING'?{kind,id:item.id,title:item.title,version:item.version,maxScore:item.maxScore,minimumScore:item.maxScore}:{kind,id:item.id,title:item.title,cycle:item.cycle});}catch{throw failure('COMM_SOURCE_UNAVAILABLE');}
     if(kind==='TRAINING'){
      delete value.minimumScore;
@@ -66,16 +66,24 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
     }
     return value;
    });
-   return {items};
+   return {items,...(sourceKey==='SURVEY'&&Array.isArray(result.unavailableSources)&&result.unavailableSources.includes('VACCINATION')?{unavailableSources:['VACCINATION']}:{})};
  }
  return Object.freeze({
   async catalog({kind,activityId}={}){
-   if(kind==='TRAINING'||kind==='SURVEY'&&activityId)return readCatalog(kind,sourceFor({kind,id:activityId}));
+   if(kind==='TRAINING')return readCatalog(kind,'TRAINING');
+   if(kind==='SURVEY'&&activityId){
+    const key=activityId==='vaccination'?'SURVEY':sourceFor({kind,id:activityId});
+    const result=await readCatalog(kind,key);
+    if(activityId==='vaccination'&&result.unavailableSources?.includes('VACCINATION'))throw failure('COMM_SOURCE_UNAVAILABLE');
+    return {items:result.items.filter(item=>item.id===activityId)};
+   }
    if(kind!=='SURVEY')throw invalid();
-   const keys=['SURVEY','PROFESSIONAL','VACCINATION'];
+   const keys=['SURVEY','PROFESSIONAL'];
    const results=await Promise.allSettled(keys.map(key=>readCatalog('SURVEY',key)));
    if(results.every(result=>result.status==='rejected'))throw results[0].reason;
-   const unavailableSources=keys.filter((_,index)=>results[index].status==='rejected');
+   const unavailableSources=results.flatMap((result,index)=>result.status==='rejected'
+    ?keys[index]==='SURVEY'?['SURVEY','VACCINATION']:[keys[index]]
+    :result.value.unavailableSources||[]);
    return {items:results.flatMap(result=>result.status==='fulfilled'?result.value.items:[]),...(unavailableSources.length?{unavailableSources}:{})};
   },
   async eligibility({activity,recipients,...scope}={}){

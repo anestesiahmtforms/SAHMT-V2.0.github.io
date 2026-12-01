@@ -71,6 +71,25 @@ test('FE awards one point for an accepted participation without copying survey a
  assert.equal(events.length,1);assert.equal(events[0].uid,identity.uid);assert.equal(events[0].points,1);assert.equal(events[0].survey,'climate');
  assert.equal((await f.responses.get('fePerformanceSummaries',identity.uid)).total,1);assert.equal(Object.hasOwn(events[0],'answers'),false);assert.equal(Object.hasOwn(events[0],'comments'),false);assert.equal(Object.hasOwn(events[0],'responseId'),false);
 });
+test('the convocation catalog lists vaccination under the same administrative authorization as epidemiology',async()=>{
+ const {profiles,responses}=await fixture();
+ profiles.seed('users',identity.uid,{uid:identity.uid,email:identity.email,active:true,access:true,role:'administrador_app'});
+ responses.seed('epidemiologicalCycles','2026',{status:'open'});
+ let vaccinationState='active';
+ const service=createSurveyService({profileStore:profiles,responseStore:responses,vaccinationCatalogEnabled:true,
+  now:()=>Date.parse('2027-01-01T01:00:00Z'),checkSurvey:async folder=>{
+   if(folder.endsWith('/vacinacao')&&vaccinationState!=='active')throw Object.assign(Error(),{code:vaccinationState});
+  }});
+ const catalog=()=>service.execute('OBLIGATION_CATALOG',{includeVaccination:true},identity);
+ const legacy=await service.execute('OBLIGATION_CATALOG',{},identity);
+ assert.ok(legacy.items.some(item=>item.id==='epidemiological'));
+ assert.ok(!legacy.items.some(item=>item.id==='vaccination'));
+ assert.equal((await catalog()).items.find(item=>item.id==='vaccination')?.cycle,'2026');
+ vaccinationState='SURVEY_FOLDER_DISABLED';
+ assert.deepEqual(await catalog(),legacy);
+ vaccinationState='SURVEY_FOLDER_POLICY_UNAVAILABLE';
+ assert.deepEqual(await catalog(),{...legacy,unavailableSources:['VACCINATION']});
+});
 test('FE source events keep the original time and do not duplicate a participation',async()=>{
  const f=await fixture(),clock=Date.parse('2026-10-28T12:00:00Z');
  const service=createSurveyService({profileStore:f.profiles,responseStore:f.responses,performanceEnabled:true,now:()=>clock,uuid:()=> 'b'.repeat(32)});

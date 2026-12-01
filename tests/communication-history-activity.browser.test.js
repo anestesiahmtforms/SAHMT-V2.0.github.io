@@ -27,6 +27,10 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
    const surveyOption=page.locator('optgroup[label="PESQUISAS - SAHMT"] option[value="SURVEY:survey-synthetic"]');
    assert.equal(await trainingOption.textContent(),'Treinamento publicado');
    assert.equal(await surveyOption.textContent(),'Enquete publicada');
+   const vaccinationOption=page.locator('optgroup[label="PESQUISAS - SAHMT"] option[value="SURVEY:vaccination"]');
+   assert.equal(await vaccinationOption.textContent(),'Meu Histórico Vacinal');
+   await page.getByLabel('Definir atividade').selectOption('SURVEY:vaccination');
+   assert.match(await page.locator('[data-activity-link]').getAttribute('href'),/vaccinationHistory\/required\/activity-[\w-]+\?year=2026$/);
    await page.getByLabel('Definir atividade').selectOption('TRAINING:training-other');
    await page.getByLabel('Nota mínima').fill('7');
    const route='#/management/area-gestao-de-documentos/required/training-other';

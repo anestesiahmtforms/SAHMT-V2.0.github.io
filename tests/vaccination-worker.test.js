@@ -63,11 +63,16 @@ test('the FE workerd route keeps records private, protects reports and lists FE 
   let revokeAdminOnDetailRead=false,functionalVaccinationEnabled=false;
   const token=uid=>{const now=Math.floor(Date.now()/1000);return Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({aud:issuer,iss:`https://securetoken.google.com/${issuer}`,sub:uid,email:`${uid}@example.invalid`,email_verified:true,iat:now,auth_time:now,exp:now+3600,firebase:{sign_in_provider:'google.com'}})).toString('base64url')+'.'+Buffer.alloc(256).toString('base64url');};
   const bundle=await build({entryPoints:['worker-fe-surveys/worker.js'],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*']});
-  const mf=new Miniflare(convertV4MiniflareOptions({name:'vaccination',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-13',compatibilityFlags:['nodejs_compat'],bindings:{FA_WEB_API_KEY:'synthetic-key',FE_SERVICE_ACCOUNT_JSON:JSON.stringify(credentials)},outboundService:async request=>{
+  const mf=new Miniflare(convertV4MiniflareOptions({name:'vaccination',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-13',compatibilityFlags:['nodejs_compat'],bindings:{FA_WEB_API_KEY:'synthetic-key',FE_SERVICE_ACCOUNT_JSON:JSON.stringify(credentials),INSTITUTIONAL_SURVEYS_ENABLED:'true'},outboundService:async request=>{
     const url=new URL(request.url);calls.push(url.hostname+url.pathname);
     if(url.hostname==='identitytoolkit.googleapis.com'){const value=await request.json(),claims=JSON.parse(Buffer.from(value.idToken.split('.')[1],'base64url'));return Response.json({users:[{localId:claims.sub,email:claims.email,emailVerified:true,validSince:'0'}]});}
     if(url.hostname==='oauth2.googleapis.com')return Response.json({access_token:'synthetic-service-token',expires_in:3600});
     assert.equal(url.hostname,'firestore.googleapis.com');
+    if(url.pathname.includes('/projects/sahmt-gestao-5ae66/')){
+      const key=url.pathname.split('/documents/')[1];
+      assert.match(key,/^users\//);
+      return Response.json({fields:encodeFields(data.get(key))});
+    }
     if(url.pathname.includes('/projects/sahmt-funcional-fk/')){
       assert.match(url.pathname,/\/documents\/runtimePolicy\/folders$/);
       assert.equal(request.method,'GET');
@@ -88,6 +93,18 @@ test('the FE workerd route keeps records private, protects reports and lists FE 
     assert.equal((await call('vaccination','BOOTSTRAP',{year:2026},'two')).result.record,null);
     assert.equal((await call('vaccination','REPORT',{year:2026})).status,403);
     const report=await call('vaccination','REPORT',{year:2026},'admin');assert.equal(report.status,200);assert.equal(report.result.records.length,1);
+    const catalog=await call('vaccination','OBLIGATION_CATALOG',{},'admin');
+    assert.deepEqual(catalog,{status:200,result:{items:[{kind:'SURVEY',id:'vaccination',title:'Meu Histórico Vacinal',cycle:'2026'}]}});
+    data.set('epidemiologicalCycles/2026',{status:'open'});
+    calls.length=0;
+    const combined=await mf.dispatchFetch('https://worker.test/v1/institutional-surveys',{
+      method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer '+token('admin')},
+      body:body('OBLIGATION_CATALOG',{includeVaccination:true})
+    });
+    assert.equal(combined.status,200);
+    assert.deepEqual((await combined.json()).items.map(item=>item.id),['epidemiological','vaccination'],calls.join(', '));
+    assert.equal(calls.filter(path=>path.endsWith('/runtimePolicy/folders')).length,1);
+    assert.equal(calls.some(path=>path.includes('/occupationalVaccinations/')),false);
     const selection={year:2026,uid:'one'};
     calls.length=0;
     assert.deepEqual(await call('vaccination','DETAIL',selection,'two'),{status:403,result:{code:'VAC_FORBIDDEN'}});
