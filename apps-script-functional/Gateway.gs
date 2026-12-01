@@ -12,6 +12,7 @@ function doPost(event) {
   try {
     var envelope = JSON.parse((event && event.postData && event.postData.contents) || '{}');
     var payload = verifyEnvelope_(envelope);
+    if (payload.action === 'SYNC_CHANGED_SCORES' && Object.keys(payload).length === 1) return json_(syncChangedScores_());
     if (payload.action === 'SYNC_TEAM_PERFORMANCE' && Object.keys(payload).length === 1) return json_(syncTeamPerformance_(true));
     if (payload.action === 'REFRESH_TEAM_PERFORMANCE' && Object.keys(payload).length === 2) return json_(refreshTeamPerformance_(payload.faIdToken));
     if (payload.action === 'SYNC_OVERVIEW') return json_(syncOwnOverview_(payload.faIdToken));
@@ -172,6 +173,8 @@ function submitFunctionalSurvey_(payload) {
   writes.push(createOnlyWrite_(documentRoot + 'functionalPerformanceAwards/' + participationId, {
     uid:uid, source:'FK', category:'SURVEYS', points:1, survey:survey, cycle:cycle, createdAt:Date.now()
   }));
+  writes.push({update:{name:documentRoot+'rankingSignals/current',fields:{}},
+    updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]});
   var result = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + FK_PROJECT_
     + '/databases/(default)/documents:commit', {
       method:'post', contentType:'application/json',
@@ -300,7 +303,9 @@ function syncOwnOverview_(idToken) {
   var surveys = {state:'PREPARING'};
   var professional = {state:'PREPARING'};
   var sources = {};
-  if (canRead || permitted.indexOf('performance') !== -1) sources.performance = {state:'PREPARING'};
+  var effective = access.group === 'EQUIPE' || isEffectiveAssignment_(
+    readFaDocument_(idToken,'userCategories/' + sha256Hex_(JSON.stringify(access.email))),uid,access.email);
+  if (effective) sources.performance = {state:'PREPARING'};
   if (canRead || permitted.indexOf('professionalRegistration') !== -1) sources.professionalRegistration = professional;
   if (canRead || permitted.indexOf('fe') !== -1) sources.fe = surveys;
   if (canRead || permitted.indexOf('climateSurvey') !== -1) sources.climateSurvey = surveys.state === 'READY' ? {state:'READY',data:{participated:surveys.data.participation.climate > 0}} : surveys;
@@ -858,12 +863,75 @@ function syncTeamPerformance_(scheduled) {
   finally { lock.releaseLock(); }
 }
 
-function consolidateTeamPerformance_(scheduled) {
+// Read small commit markers at the same consistent time as the ensuing rebuild.
+// Corrections and reversals change the marker even when the net total is zero.
+function fkScoresChanged_(previous,cutoff) {
+  var readTime=new Date(cutoff).toISOString();
+  var sources=[
+    ['sahmt-gestao-5ae66',['fbPerformanceReference/team']],
+    ['indicadores---sahmt',['fcPerformanceReference/team','rankingSignals/current']],
+    ['outros-48120',['fePerformanceReference/current','rankingSignals/current']],
+    ['sahmt-checklist-fg',['rankingSignals/current']],
+    ['sahmt-escala-fj',['rankingSignals/current']],
+    [FK_PROJECT_,['rankingSignals/current']]
+  ];
+  var reader=getFkSnapshotAccessToken_('fk-performance-reader@'+FK_PROJECT_+'.iam.gserviceaccount.com');
+  var writer=getFkSnapshotAccessToken_();
+  function request(root,method,body,access) {
+    return {url:'https://firestore.googleapis.com/v1/'+root+':'+method,method:'post',
+      headers:{Authorization:'Bearer '+access},contentType:'application/json',muteHttpExceptions:true,
+      payload:JSON.stringify(Object.assign({readTime:readTime},body))};
+  }
+  var probes=sources.map(function(source){
+    var root='projects/'+source[0]+'/databases/(default)/documents';
+    return request(root,'batchGet',{documents:source[1].map(function(path){return root+'/'+path;}),
+      mask:{fieldPaths:['updatedAt']}},source[0]===FK_PROJECT_?writer:reader);
+  });
+  ['functionalScoringRules','functionalContributionTotals','functionalContributionScores'].forEach(function(collection){
+    probes.push(request('projects/'+FK_PROJECT_+'/databases/(default)/documents','runQuery',{structuredQuery:{
+      from:[{collectionId:collection}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
+      where:{fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN',value:{timestampValue:new Date(previous).toISOString()}}}
+    }},writer));
+  });
+  var changed=false;
+  UrlFetchApp.fetchAll(probes).forEach(function(response,index){
+    if(response.getResponseCode()!==200)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE');
+    var rows=JSON.parse(response.getContentText());
+    if(!Array.isArray(rows)||!rows.length)throw Error('FK_SCORE_SIGNAL_INVALID');
+    if(index<sources.length && rows.length!==sources[index][1].length)throw Error('FK_SCORE_SIGNAL_INVALID');
+    rows.forEach(function(row){
+      if(row.error)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE');
+      if(index>=sources.length){
+        if(row.document)changed=true;
+        else if(!row.readTime)throw Error('FK_SCORE_SIGNAL_INVALID');
+      }else if(row.found){
+        var at=Date.parse(row.found.updateTime);
+        if(!Number.isFinite(at))throw Error('FK_SCORE_SIGNAL_INVALID');
+        if(at>previous)changed=true;
+      }else if(!row.missing || !row.missing.endsWith('/rankingSignals/current'))throw Error('FK_SCORE_SIGNAL_INVALID');
+    });
+  });
+  return changed;
+}
+
+function syncChangedScores_() {
+  var lock=LockService.getUserLock();
+  if(!lock.tryLock(0))throw new Error('FK_PERFORMANCE_SYNC_BUSY');
+  try {
+    var previous=Number(PropertiesService.getScriptProperties().getProperty('FK_PERFORMANCE_UPDATED_AT')||0);
+    var cutoff=Date.now()-10000;
+    if(previous>=cutoff || (previous>0 && !fkScoresChanged_(previous,cutoff)))
+      return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
+    return consolidateTeamPerformance_(true,cutoff);
+  } finally {lock.releaseLock();}
+}
+
+function consolidateTeamPerformance_(scheduled,cutoff) {
   var lastRun = Number(PropertiesService.getScriptProperties().getProperty('FK_PERFORMANCE_UPDATED_AT') || 0);
   if (!scheduled && Date.now() - lastRun < 50 * 60 * 1000) return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
   var token = getFkSnapshotAccessToken_('fk-performance-reader@' + FK_PROJECT_ + '.iam.gserviceaccount.com');
   var headers = {Authorization:'Bearer ' + token};
-  var readTime = new Date(Date.now() - 10000).toISOString();
+  var readTime = new Date(cutoff || Date.now() - 10000).toISOString();
   var sources = [
     ['sahmt-gestao-5ae66','fbPerformance','total','current','team'],
     ['indicadores---sahmt','fcPerformance','performanceTotal','state','team'],
@@ -897,6 +965,12 @@ function consolidateTeamPerformance_(scheduled) {
   });
   var feAwards=requests.length;
   query(sources[2][0],'fePerformanceAwards',['uid','survey','cycle','category','points','createdAt'],{limit:2001});
+  var fkWriter=getFkSnapshotAccessToken_();
+  var fkSurveyAwards=requests.length;
+  var fkAwardRequest=queryRequest(FK_PROJECT_,'functionalPerformanceAwards',
+    ['uid','survey','cycle','category','points'],{limit:2001});
+  fkAwardRequest.headers={Authorization:'Bearer '+fkWriter};
+  requests.push(fkAwardRequest);
   var performanceFilter={fieldFilter:{field:{fieldPath:'category'},op:'EQUAL',value:{stringValue:'PERFORMANCE'}}};
   var ledgerInputs=[
     query(sources[0][0],'fbPerformanceAwards',['uid','activityId','creditScopeId','category','modality','points','revision','updatedAt',
@@ -942,7 +1016,6 @@ function consolidateTeamPerformance_(scheduled) {
     return group?[[p.uid,group]]:[];
   }));
   var team=Array.from(groups.keys());
-  if(!team.length)throw new Error('FK_PERFORMANCE_TEAM_EMPTY');
   if(team.length>400)throw new Error('FK_PERFORMANCE_TEAM_LIMIT');
   var totals=new Map(team.map(function(uid){return [uid,0];})),fbRevision,fbEffectiveFrom;
   inputs.forEach(function(input,index){
@@ -974,6 +1047,19 @@ function consolidateTeamPerformance_(scheduled) {
   var ledgers=ledgerInputs.map(function(queryIndex,index){
     return {source:['FB','FC','FE','FG','FJ'][index],rows:index===2?surveyRows:optionalRows(queryIndex,4000),totals:inputs[index].totals,revision:fbRevision};
   });
+  var knownSurveys=new Set(surveyRows.filter(function(row){return row.value.category==='PERFORMANCE';})
+    .map(function(row){return row.id;}));
+  records(fkSurveyAwards,2000).forEach(function(row){
+    var value=row.value;
+    if(!totals.has(value.uid)||value.category!=='SURVEYS'||value.points!==1||
+       !['climate','stress','epidemiological'].includes(value.survey)||!/^20\d{2}$/.test(value.cycle)||
+       row.id!==[value.uid,value.survey,value.cycle].join('_')||knownSurveys.has(row.id))return;
+    knownSurveys.add(row.id);
+    surveyRows.push(Object.assign({},row,{value:Object.assign({},value,{category:'PERFORMANCE',createdAt:row.createdAt})}));
+    var feTotals=ledgers[2].totals;
+    feTotals.set(value.uid,(feTotals.get(value.uid)||0)+1);
+    totals.set(value.uid,totals.get(value.uid)+1);
+  });
   fkAddProofPoints_(ledgers[1],records(professionalProofs,4000),totals,Date.parse(readTime));
   fkAddProofPoints_(ledgers[2],records(vaccinationProofs,4000),totals,Date.parse(readTime));
   records(indicatorInput,4000).forEach(function(row){
@@ -1001,7 +1087,6 @@ function consolidateTeamPerformance_(scheduled) {
     fbCredits=records(index,4000);
   }
   var refs=fkPerformanceReferences_(team,ledgers[0].rows,ledgers[1].rows,fbRevision,headers,readTime);
-  var fkWriter=getFkSnapshotAccessToken_();
   var rules=fkScoringRevisions_(fkReadScoreDocuments_(FK_PROJECT_,FK_CONSOLIDATED_RULE_IDS_.map(function(id){
     return 'functionalScoringRules/'+id;
   }),['points','version','updatedAt','revisions'],fkWriter,readTime));
@@ -1013,10 +1098,9 @@ function consolidateTeamPerformance_(scheduled) {
     rules.has('delay-debit')&&!ledgers[4].rows)throw new Error('FK_SCORING_LEDGER_UNAVAILABLE');
   fkReconcileScoreRows_(ledgers,refs,rules,grades,totals);
   var credits=fkObligationCredits_(team,surveyRows,ledgers[0].rows||fbCredits,fbRevision,Date.parse(readTime));
-  var maxima=new Map();
+  var maximum=0;
   totals.forEach(function(total,uid){
-    var group=groups.get(uid);
-    maxima.set(group,Math.max(maxima.get(group)||0,total));
+    if(groups.get(uid)==='team')maximum=Math.max(maximum,total);
   });
   var detail=fkPerformanceDetails_(team,ledgers,refs);
   var last=PropertiesService.getScriptProperties();
@@ -1033,14 +1117,18 @@ function consolidateTeamPerformance_(scheduled) {
   }
   team.forEach(function(uid){
     var total=totals.get(uid);
-    var institutionalGroup=groups.get(uid),maximum=maxima.get(institutionalGroup);
-    var percentage=maximum>0?Math.max(0,Math.min(100,Math.round(total/maximum*100))):0;
+    var institutionalGroup=groups.get(uid);
     var detailPath=root+'functionalPerformanceDetails/'+uid;
     var detailRecord={uid:uid,updatedAt:updatedAt,sections:detail.get(uid)};
     var records=detailRecord.sections.find(function(section){return section.source==='FC';});
     var occurrencePoints=records.entries.reduce(function(sum,entry){
       return entry.label===FK_OCCURRENCE_SCORE_LABELS_.FC_OCCURRENCE_VERIFIED?sum+entry.points:sum;
     },0);
+    var summary={uid:uid,institutionalGroup:institutionalGroup,total:total,updatedAt:updatedAt,obligationCredits:credits.get(uid)};
+    if(records.complete)summary.occurrencePoints=occurrencePoints;
+    if(institutionalGroup==='team')summary.percentage=maximum>0?Math.max(0,Math.min(100,Math.round(total/maximum*100))):0;
+    var scoreWrite={update:{name:root+'functionalPerformance/'+uid,fields:toFirestoreFields_(summary)}};
+    if(institutionalGroup!=='team'){addWrites([scoreWrite]);return;}
     var detailFields=toFirestoreFields_(detailRecord);
     if(JSON.stringify(detailFields).length>280000){
       var pageCount=0;
@@ -1054,13 +1142,9 @@ function consolidateTeamPerformance_(scheduled) {
       detailRecord.pageCount=pageCount;
       detailFields=toFirestoreFields_(detailRecord);
     }
-    addWrites([
-      {update:{name:root+'functionalPerformance/'+uid,
-        fields:toFirestoreFields_(Object.assign({uid:uid,institutionalGroup:institutionalGroup,total:total,percentage:percentage,updatedAt:updatedAt,obligationCredits:credits.get(uid)},
-          records.complete?{occurrencePoints:occurrencePoints}:{}))}},
-      {update:{name:detailPath,fields:detailFields}}
-    ]);
+    addWrites([scoreWrite,{update:{name:detailPath,fields:detailFields}}]);
   });
+  addWrites([{update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt})}}]);
   if(writes.length)batches.push(writes);
   var writerHeaders={Authorization:'Bearer '+fkWriter};
   batches.forEach(function(batch){

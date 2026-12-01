@@ -32,7 +32,8 @@ test('FK details reproduce the consolidated ledger and keep occurrence contents 
 
 test('FK consolidates daily at 02:00 Brasília and ignores the retired weekly trigger',async()=>{
  const config=readFileSync(new URL('../worker-functional-auth/wrangler.toml',import.meta.url),'utf8');
- const daily=config.match(/^crons = \["([^"]+)"\]$/m)?.[1];
+ const [daily,changes]=JSON.parse(config.match(/^crons = (\[.+\])$/m)[1]);
+ assert.equal(changes,'*/2 * * * *');
  assert.equal(daily,'0 5 * * *');
  let calls=0;
  const worker=createFunctionalAuthWorker({fetchImpl:async(_url,{body})=>{
@@ -47,7 +48,7 @@ test('FK consolidates daily at 02:00 Brasília and ignores the retired weekly tr
  assert.equal(calls,1);
 });
 
-function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,proofs=false,moreOccurrences=false,allGroups=false}={}){
+function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false}={}){
  const requests=[],writes=[];
  const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
  const scriptProperties=new Map();
@@ -132,6 +133,9 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
        revisions:[{points:6,version:1,updatedAt:'2026-11-25T23:00:00.000Z'}]}],
      ['check-credit',{points:8,version:1,updatedAt:'2026-11-28T23:00:00.000Z',revisions:[]}]);
  }
+ if(fkSurveys)data.functionalPerformanceAwards=['climate','stress'].map(survey=>[
+  [uid,survey,'2026'].join('_'),{uid,survey,cycle:'2026',category:'SURVEYS',points:1}
+ ]);
  function respond(url,options){
   const body=options.payload?JSON.parse(options.payload):null;requests.push({url,body});
   const project=url.split('/projects/')[1].split('/')[0];
@@ -147,7 +151,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
    const {from,where,select}=body.structuredQuery,target=from[0].collectionId;
    if(fbOverflow&&target==='fbPerformanceAwards'&&where.fieldFilter)return json(Array.from({length:4001},(_,i)=>({document:document(prefix+target+'/'+i,fbAward)})));
    assert.ok(select.fields.length);
-   return json(data[target].map(([id,value])=>({document:document(prefix+target+'/'+id,value)})));
+   return json((data[target]||[]).map(([id,value])=>({document:document(prefix+target+'/'+id,value)})));
   }
   const collection=url.split('/documents/')[1].split('/')[0];
   const runtime={projectId:project,enabled:true,effectiveFrom:'2026-11-01T00:00:00.000Z'};
@@ -189,15 +193,26 @@ test('the ranking worker forwards the administrator refresh with the caller toke
  assert.deepEqual(await response.json(),{code:'FK_PERFORMANCE_FC_PENDING'});
 });
 
-test('daily consolidation includes all ranking groups and compares percentages within each group',()=>{
+test('daily consolidation ranks all three groups and publishes individual performance only for effective members',()=>{
  const {env,writes}=performanceFixture({allGroups:true});
  assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_ALREADY_CURRENT');
  const scores=writes.filter(row=>row.update.name.includes('/functionalPerformance/'))
   .map(row=>env.decodeFirestoreFields_(row.update.fields));
  assert.deepEqual(scores.map(row=>[row.uid,row.institutionalGroup,row.total,row.percentage,row.occurrencePoints]),[
-  ['member','team',5,100,3],['resident','resident',9,100,9],['substitute','substitute',2,100,2]
+  ['member','team',5,100,3],['resident','resident',9,undefined,9],['substitute','substitute',2,undefined,2]
  ]);
+ assert.deepEqual(writes.filter(row=>row.update.name.includes('/functionalPerformanceDetails/')).map(row=>row.update.name.split('/').pop()),['member']);
+ assert.ok(writes.at(-1).update.name.endsWith('/functionalPerformanceRuntime/current'));
+ assert.equal(env.decodeFirestoreFields_(writes.at(-1).update.fields).updatedAt,scores[0].updatedAt);
+});
+
+test('FK counts a native survey once when two modules recorded the same participation',()=>{
+ const {env,writes}=performanceFixture({fkSurveys:true});
+ assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const result=env.decodeFirestoreFields_(writes.find(row=>row.update.name.endsWith('/functionalPerformance/member')).update.fields);
+ assert.equal(result.total,6);
+ assert.deepEqual(Array.from(result.obligationCredits).filter(row=>row.kind==='SURVEY').map(row=>row.activityId),['climate','stress']);
 });
 
 test('FK reads FB awards and referenced metadata only once',()=>{

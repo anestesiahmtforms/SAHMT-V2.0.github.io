@@ -78,6 +78,10 @@ function checklistSourceTransaction_(callback){
     try{
       const plan=callback(transaction),prefix=firestoreDocumentName_('','');
       if(!plan||!Array.isArray(plan.writes)||plan.writes.length>40||plan.writes.some(function(write){return !write.update||!write.update.name.startsWith(prefix.slice(0,-1))||!FG_WRITABLE_COLLECTIONS.includes(write.update.name.split('/documents/')[1].split('/')[0]);}))throw Error('FG_TRANSACTION_WRITE_SCOPE');
+      if(plan.writes.some(function(write){return write.update.name.split('/documents/')[1].startsWith('fgPerformanceLedger/');})){
+        plan.writes.push({update:{name:firestoreDocumentName_('rankingSignals','current'),fields:{}},
+          updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]});
+      }
       // Independent databases cannot share one transaction. Recheck all remote
       // inputs immediately before committing the locally atomic acceptance.
       context.observations.forEach(function(observation){if(fgRowsFingerprint_(fgExternalRequest_(observation.collection,observation.operation,observation.body))!==observation.fingerprint){const error=Error('FG_SOURCE_CHANGED');error.status=409;throw error;}});

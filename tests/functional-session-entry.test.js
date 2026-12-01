@@ -120,11 +120,24 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(authChanged,null);
 });
 
-function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},scoreDocs=new Map(),rankingPeople=[],now=Date.now}={}){
+function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},scoreDocs=new Map(),rankingPeople=[],now=Date.now}={}){
  const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
   .replaceAll("import('./functional-score-rules.js')",'Promise.resolve(scoreRulesModule)');
+  const live=new Map(),timers=new Map();
+ const emit=(path,values,metadata={})=>{
+  const docs=Object.entries(values).map(([id,data])=>({id,data:()=>data}));
+  live.get(path)?.({metadata,docs,docChanges:()=>docs,exists:()=>docs.length>0,data:()=>docs[0]?.data()});
+ };
+ const scoreSource=readFileSync(new URL('../src/functional-score-rules.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'');
+ const firestore={collection:(_db,name)=>name,doc:(_db,...path)=>path.join('/'),onSnapshot:(path,_options,next)=>{
+  live.set(path,next);
+  if(!path.includes('/'))queueMicrotask(()=>{if(live.get(path)===next)emit(path,{});});
+  return ()=>live.delete(path);
+ }};
+ const scoreContext=vm.createContext({...firestore,getFunctionalFirestore:()=>({})});
+ vm.runInContext(scoreSource,scoreContext);
  const updates=[],paths=[],auth={currentUser:{uid:person.uid}},sources={innerHTML:''},status={textContent:''};
  let recovery=0,retries=0,reads=0,authChanged;
  const intro={hidden:false},topics={hidden:true},tenure={hidden:true},duration={},topicsTitle={hidden:true,focus(){this.focused=true;}};
@@ -145,11 +158,11 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const openPicker=()=>listeners.get('click')({target:{closest:s=>s==='[data-fk-team]'?button:null}});
  const choose=value=>listeners.get('change')({target:{value,matches:s=>s==='[data-fk-subject]'}});
  const show=key=>listeners.get('click')({target:{closest:selector=>selector==='[data-fk-'+key+']'?button:null}});
- const context=vm.createContext({renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true'},
+ const context=vm.createContext({renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true'},
   buildActivityRanking,rankingGroups,renderActivityRanking,renderFunctionalPerformanceDetails,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
-  communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:rankingPeople};},dispose(){}})},
-  scoreRulesModule:{readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
+  communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
+  scoreRulesModule:{...scoreContext,readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
   onAuthStateChanged:(_auth,callback)=>{authChanged=callback;return()=>{};},
   getFunctionalAuth:()=>auth,getFunctionalFirestore:()=>({}),waitForGoogleProjectSession:async()=>connected,
   googleProjectAuth:{snapshot:()=>({targets:{FK:fkState}})},
@@ -158,8 +171,19 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
- return {root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,paths,rankRefresh,rankingButtons,rankingResults,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
+ return {emit,live,tick:()=>timers.forEach(fn=>fn()),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,paths,rankRefresh,rankingButtons,rankingResults,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
 }
+
+test('a non-effective user cannot open individual performance from a saved FK profile',async()=>{
+ const f=ui({effectiveMember:false});
+ const cleanup=await f.run();
+ try{
+  assert.doesNotMatch(f.root.innerHTML,/data-fk-source="performance"/);
+  f.openSource('performance');await turn();
+  assert.equal(f.detail.open,false);
+  assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformance')));
+ }finally{cleanup();}
+});
 
 test('a saved FK profile opens without Apps Script refresh or eager performance reads',async()=>{
  let refreshes=0;
@@ -233,26 +257,58 @@ test('the confirmed total renders while the consolidated entry list and contribu
  }
 });
 
-test('ranking reuses one verified-session snapshot across tabs and quick reopens, with explicit refresh',async()=>{
+test('ranking follows confirmed FK changes and FF activity while open, and consolidates only on request',async()=>{
  let timestamp=Date.now();
- const f=ui({administrator:true,now:()=>timestamp,rankingPeople:[{uid:'ana',name:'Ana',institutionalGroup:'resident',items:[]}]});
+ const people=[{uid:'ana',name:'Ana',institutionalGroup:'resident',items:[]}];
+ const f=ui({administrator:true,now:()=>timestamp,rankingPeople:people});
  const cleanup=await f.run();
  try{
   f.show('ranking');await turn();
-  assert.equal(f.updates.length,4);
   f.rankingButtons.children[1].onclick();
-  assert.match(f.rankingResults.innerHTML,/Ana/);
-  f.detail.close();f.show('ranking');await turn();
-  assert.equal(f.updates.length,4);
+  const performance={ana:{uid:'ana',institutionalGroup:'resident',total:7,obligationCredits:[],updatedAt:timestamp}};
+  f.emit('functionalPerformance',performance,{fromCache:true});
+  assert.doesNotMatch(f.rankingResults.innerHTML,/7 pontos/);
+  f.emit('functionalPerformance',performance);await turn();
+  assert.match(f.rankingResults.innerHTML,/Ana<\/strong> · 7 pontos/);
+  f.emit('functionalContributionTotals',{ana:{uid:'ana',cents:125}},{hasPendingWrites:true});
+  assert.doesNotMatch(f.rankingResults.innerHTML,/8,25 pontos/);
+  f.emit('functionalContributionTotals',{ana:{uid:'ana',cents:125}});await turn();
+  assert.match(f.rankingResults.innerHTML,/8,25 pontos/);
+  people[0].items=[{kind:'TRAINING',activityId:'a',edition:1,title:'Curso',status:'COMPLETED'}];
+  f.tick();await turn();
+  assert.match(f.rankingResults.innerHTML,/9,25 pontos/);
+  f.emit('functionalScoringRules',{TRAINING:{points:3}});await turn();
+  assert.match(f.rankingResults.innerHTML,/11,25 pontos/);
+  assert.ok(!f.updates.includes('consolidar'));
   f.rankRefresh.onclick();await turn();
-  assert.equal(f.updates[4],'consolidar');
-  assert.equal(f.updates.length,9);
+  assert.deepEqual(f.updates.filter(x=>x==='consolidar'),['consolidar']);
   assert.match(f.rankingResults.innerHTML,/Desempenho recalculado/);
+  f.detail.close();const count=f.updates.length;
+  assert.equal(f.live.size,0);f.tick();await turn();assert.equal(f.updates.length,count);
+  f.show('ranking');await turn();
+  assert.equal(f.updates.length,count);
   f.detail.close();timestamp+=30_001;f.show('ranking');await turn();
-  assert.equal(f.updates.length,13);
+  assert.equal(f.updates.length,count+1);
  }finally{cleanup();}
 });
 
+test('a confirmed replacement performance summary refreshes the open detail and discards an old page',async()=>{
+ const uid=person.uid,stamp=Date.now(),pending=deferred(),root='functionalPerformanceDetails/'+uid;
+ const score={uid,total:3,percentage:75,updatedAt:stamp};
+ const scoreDocs=new Map([['functionalPerformance/'+uid,score],[root,{uid,updatedAt:stamp,sections:[{source:'FC',complete:true,entries:[]}],pageCount:1}],
+  [root+'/pages/'+stamp+'-0',pending.promise]]);
+ const f=ui({administrator:true,scoreDocs}),cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  scoreDocs.set(root,{uid,updatedAt:stamp+1,sections:[{source:'FC',complete:true,entries:[{label:'Atualizado',points:8}]}]});
+  f.emit('functionalPerformance/'+uid,{[uid]:{...score,total:8,updatedAt:stamp+1}});
+  await turn();
+  pending.resolve({uid,updatedAt:stamp,source:'FC',entries:[{label:'Antigo',points:3}]});await turn();
+  assert.match(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS<\/span><strong>8<\/strong>/);
+  assert.match(f.detailBody.innerHTML,/Atualizado/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Antigo/);
+ }finally{cleanup();}
+});
 test('a temporary FK recovery failure stays in the module and retries instead of requesting a Google login',async()=>{
  const f=ui({connected:false,fkState:{status:'pending',code:'AUTH_ELIGIBILITY_UNAVAILABLE'}});
  const cleanup=await f.run();

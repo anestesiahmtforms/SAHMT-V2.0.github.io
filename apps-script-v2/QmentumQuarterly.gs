@@ -131,7 +131,7 @@ function validarRevisoesQmentumV1(){
       if(analysis.reviewed!==true&&grant.role==='manager'){
         const scoreId='analysis_'+qmScoreCycleId_(analysis);
         if(!qmServerGet_('qmentumScoreEvents/'+scoreId))
-          writes.push(qmScoreEvent_(scoreId,request.actorUid,'indicator-analysis',analysis.indicatorId));
+          qmAddScoreEvent_(writes,scoreId,request.actorUid,'indicator-analysis',analysis.indicatorId);
       }
       writes.push({verify:unit._name,currentDocument:{updateTime:unit._updateTime}});
       fresh.rows.forEach(function(r){writes.push({verify:r._name,currentDocument:{updateTime:r._updateTime}});});

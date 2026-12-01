@@ -2,6 +2,7 @@ import {isValidDateKey} from '../src/schedule-date.js';
 
 const MAX_BODY = 20000;
 const PERFORMANCE_CRON = '0 5 * * *';
+const SCORE_CHANGE_CRON = '*/2 * * * *';
 const hex = bytes => [...new Uint8Array(bytes)].map(value => value.toString(16).padStart(2, '0')).join('');
 
 function cors(origin, env) {
@@ -26,8 +27,11 @@ async function signedEnvelope(payload, secret, now = Date.now(), nonce = crypto.
 
 export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now} = {}) {
   return Object.freeze({async scheduled(event, env) {
-    if (event.cron !== PERFORMANCE_CRON) return;
-    const body=await signedEnvelope({action:'SYNC_TEAM_PERFORMANCE'},env.FK_HMAC_SECRET,clock());
+    if (event.cron !== PERFORMANCE_CRON && event.cron !== SCORE_CHANGE_CRON) return;
+    if (event.cron === SCORE_CHANGE_CRON && Number.isFinite(event.scheduledTime) &&
+        new Date(event.scheduledTime).toISOString().slice(11,16) === '05:00') return;
+    const action=event.cron===PERFORMANCE_CRON?'SYNC_TEAM_PERFORMANCE':'SYNC_CHANGED_SCORES';
+    const body=await signedEnvelope({action},env.FK_HMAC_SECRET,clock());
     const response=await fetchImpl(env.APPS_SCRIPT_URL,{method:'POST',headers:{'Content-Type':'application/json'},body,redirect:'follow',signal:AbortSignal.timeout(45000)});
     if(!response.ok)throw Error('FK_PERFORMANCE_SYNC_UNAVAILABLE');
     const result=await response.json();
