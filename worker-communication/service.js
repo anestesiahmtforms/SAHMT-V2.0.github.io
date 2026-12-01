@@ -20,7 +20,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const p=rows[0];if(rows.length!==1||!activeProfile(p)||typeof p.uid!=='string'||p.uid!==p.id||p.email!==email||p.ffUid&&p.ffUid!==uid)throw fail('COMM_FORBIDDEN',403);
   return p;
  };
- const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_CATALOG','ACTIVITY_SCORES','ACTIVITY_SCORECARD','ACTIVITY_RANKING','REGISTRATION_SCORE_SEED','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
+ const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_SCORES','ACTIVITY_SCORECARD','ACTIVITY_RANKING','REGISTRATION_SCORE_SEED','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
  const quota=(code,used,limit,resetsAt)=>Object.assign(fail(code,429),{used,limit,...(resetsAt?{resetsAt}:{})});
  async function admit(a,action){
   const {day,resetsAt}=communicationUsagePeriod(now()),minute=Math.floor(now()/60000),key=digest(a.uid);
@@ -515,7 +515,14 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   if(!regular.has(action)&&operationalNoticeIdentity(a)&&!['CREATE_EVENT','DIRECTORY','SAVE_MESSAGE'].includes(action))throw fail('COMM_FORBIDDEN',403);
   if(action==='SENT_MESSAGES'&&!communicationSenderRole(a.email))throw fail('COMM_FORBIDDEN',403);
   // Validate authorization before accessing directory, rate records or messages.
-  const ownProfile=await profile(a.uid,a.email);a={...a,sourceUid:ownProfile.uid};await admit(a,action);
+  const ownProfile=await profile(a.uid,a.email);a={...a,sourceUid:ownProfile.uid};
+  // Catalog lookups only read publication metadata. They do not need the
+  // shared Firestore write reservation used by recipient previews and sends.
+  if(action==='ACTIVITY_CATALOG'){
+   if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
+   return obligations.execute(action,input,a);
+  }
+  await admit(a,action);
   if(action==='ACTIVITY_SCORECARD'){
    if(!Object.keys(input).every(key=>key==='subjectUid'))throw fail('COMM_INVALID_INPUT');
    let subject=ownProfile;
@@ -567,7 +574,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const seed=await store.get('communicationActivityScoreSeeds','registrations-2026-11-29');
    return {items:seed?.items||[]};
   }
-  if(['ACTIVITY_CATALOG','PREVIEW_ACTIVITY','CREATE_ACTIVITY','CANCEL_ACTIVITY','UPDATE_ACTIVITY_DEADLINE','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action)){
+  if(['PREVIEW_ACTIVITY','CREATE_ACTIVITY','CANCEL_ACTIVITY','UPDATE_ACTIVITY_DEADLINE','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action)){
    if(action==='PENDING_ACTIVITIES'&&!history&&Object.keys(input).length===0)return {items:[],serverNow:now()};
    if(!history||!activitySource)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
    return obligations.execute(action,input,a);

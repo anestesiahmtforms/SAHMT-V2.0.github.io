@@ -23,6 +23,16 @@ test('new message history fixes original audience and records read only after au
  const receipt=await f.call('MESSAGE_READ',{id:message.id},person);assert.equal(receipt.readAt,time);
  await assert.rejects(f.call('SENT_DETAIL',{id:message.id},person),{code:'COMM_FORBIDDEN'});
 });
+test('catalog loads for an active administrator during FF transaction failures without writing any state',async()=>{
+ const f=fixture();
+ f.store.transaction=async()=>assert.fail('Catalog must not write state');
+ assert.deepEqual(await f.call('ACTIVITY_CATALOG',{kind:'SURVEY'}),{
+  items:[{kind:'SURVEY',id:'climate',cycle:'2026',title:'Clima'}]
+ });
+ await assert.rejects(f.call('ACTIVITY_CATALOG',{kind:'SURVEY'},person),{code:'COMM_FORBIDDEN'});
+ f.store.data.get('users/admin').active=false;
+ await assert.rejects(f.call('ACTIVITY_CATALOG',{kind:'SURVEY'}),{code:'COMM_FORBIDDEN'});
+});
 test('activity preview, publication, own pending and confirmed completion use real FF history/index integration',async()=>{
  const f=fixture(),activity={kind:'SURVEY',id:'climate',title:'Clima',cycle:'2026'};
  const preview=await f.call('PREVIEW_ACTIVITY',{activity,audience:'ALL'});assert.equal(preview.recipients.length,1);assert.equal(preview.excluded.length,2);

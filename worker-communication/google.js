@@ -46,8 +46,13 @@ export async function verifyCommunicationActor(request,options){
  return {...ff,sourceUid:ff.uid};
 }
 export async function assertFreeProject(getToken,fetchImpl=fetch){
- for(const [url,valid]of [
+ const token=await getToken();
+ await Promise.all([
   [`https://cloudbilling.googleapis.com/v1/projects/${FF.projectId}/billingInfo`,d=>d.billingEnabled===false&&!d.billingAccountName],
   [`https://firestore.googleapis.com/v1/projects/${FF.projectId}/databases/${FF.databaseId}`,d=>d.name===`projects/${FF.projectId}/databases/${FF.databaseId}`&&d.freeTier===true]
- ]){const r=await fetchImpl(url,{headers:{Authorization:'Bearer '+await getToken()},redirect:'manual',signal:AbortSignal.timeout(10000)});const d=await boundedJson(r,32768);if(!r.ok||!valid(d))throw fail('COMM_FREE_PLAN_UNCONFIRMED',503);}
+ ].map(async ([url,valid])=>{
+  const r=await fetchImpl(url,{headers:{Authorization:'Bearer '+token},redirect:'manual',signal:AbortSignal.timeout(10000)});
+  const d=await boundedJson(r,32768);
+  if(!r.ok||!valid(d))throw fail('COMM_FREE_PLAN_UNCONFIRMED',503);
+ }));
 }
