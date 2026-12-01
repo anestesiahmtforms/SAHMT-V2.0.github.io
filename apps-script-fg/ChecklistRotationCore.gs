@@ -42,7 +42,8 @@ function parseRotationEvent(marker, weekday) {
   if (typeof marker !== 'string' || !marker.trim() || marker.length > 400) return null;
   const parts = marker.trim().split(':');
   if (parts.length === 1) return parseRotationSiglas(parts[0], weekday, {support: true});
-  if (parts[0].toUpperCase() !== 'EVENTO' || parts.length < 2 || parts.length > 4) return null;
+  if (parts[0].toUpperCase() !== 'EVENTO' || parts.length < 2) return null;
+  if (parts.length > 4 && (parts.length !== 6 || parts[3].toUpperCase() !== 'ATRASO' || !/^[1-6]$/.test(parts[4]))) return null;
   const scheduled = parseRotationSiglas(parts[1], weekday, {support: true});
   if (scheduled === null || !parts[1].trim()) return null;
   if (parts.length === 2) return scheduled;

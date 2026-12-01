@@ -35,7 +35,8 @@ test('primeira pessoa disponível assume a posição efetiva 1 após férias ou 
   const cases=[
     {vacations:[{active:true,start:'2026-10-12',end:'2026-10-12',siglas:['AA']}], expected:'BB'},
     {vacations:[{active:true,start:'2026-10-12',end:'2026-10-12',siglas:['AA','BB']}], expected:'CC'},
-    {vacations:[],schedule:{...schedule,highlights:{events:['EVENTO:AA:AA:event-a','EVENTO:BB:BB:event-b']}},expected:'CC'}
+    {vacations:[],schedule:{...schedule,highlights:{events:['EVENTO:AA:AA:event-a','EVENTO:BB:BB:event-b']}},expected:'CC'},
+    {vacations:[],schedule:{...schedule,highlights:{events:['EVENTO:AA:AA:ATRASO:2:event-a']}},expected:'BB'}
   ];
   for(const input of cases){
     const result=resolveChecklistRotationCore({day:'2026-10-12',schedule:input.schedule||schedule,vacations:input.vacations});
