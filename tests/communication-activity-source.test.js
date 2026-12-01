@@ -196,7 +196,9 @@ test('survey eligibility uses source membership, distinguishes closed cycles, an
  responses.seed('climateCycles','2026',{status:'open'});
  const service=createSurveyService({profileStore:profiles,responseStore:responses});
  const input={survey:'climate',cycle:'2026',recipients:[{uid:actor.uid,email:actor.email}]};
- assert.deepEqual(await service.execute('OBLIGATION_ELIGIBILITY',input,admin),{eligibleUids:[],excluded:[{uid:actor.uid,reason:'SURVEY_FORBIDDEN'}]});
+ assert.deepEqual(await service.execute('OBLIGATION_ELIGIBILITY',input,admin),{eligibleUids:[actor.uid],excluded:[]});
+ const unlinked={...input,recipients:[{uid:'other',email:'unlinked@example.invalid'}]};
+ assert.deepEqual(await service.execute('OBLIGATION_ELIGIBILITY',unlinked,admin),{eligibleUids:[],excluded:[{uid:'other',reason:'SOURCE_MEMBER_UNAVAILABLE'}]});
  await assert.rejects(service.execute('OBLIGATION_CATALOG',{},identity),{code:'SURVEY_FORBIDDEN'});
  assert.deepEqual(await service.execute('OBLIGATION_CATALOG',{},admin),{items:[{kind:'SURVEY',id:'climate',title:'Pesquisa de Clima Organizacional',cycle:'2026'}]});
  profiles.seed('userCategories',await institutionalAssignmentKey(identity.email),{schemaVersion:1,identityStatus:'LINKED',uid:identity.uid,email:identity.email,memberCategories:['EFETIVO']});
