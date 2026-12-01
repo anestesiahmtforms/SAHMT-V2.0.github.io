@@ -11,7 +11,7 @@ const pageOptions=safari?{isMobile:true,hasTouch:true,deviceScaleFactor:3}:{};
 test('administrator can scroll document folders while the return footer stays visible', {timeout:120000},async()=>{
  const main=await readFile('src/main.js','utf8');
  const activityStart=main.indexOf("  if (route === 'management' && (can('managementActivityWrite')");
- const activityEnd=main.indexOf("  if (route === 'people'",activityStart);
+ const activityEnd=main.indexOf("  return '';",activityStart);
  assert.ok(activityStart>=0&&activityEnd>activityStart,'activity form boundaries must exist before evaluating the fixture');
  const activityTemplate=main.slice(activityStart,activityEnd);
  const activityForm=Function('can','route',activityTemplate+'return "";')(()=>true,'management');
