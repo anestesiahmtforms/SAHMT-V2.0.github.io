@@ -1680,7 +1680,7 @@ async function loadModule(route) {
   }
   if(route==='functional'){
     const content=document.querySelector('#module-content'),uid=session.user?.uid,generation=evaluationModuleGeneration;
-    const [{getFunctionalAccess},{mountFunctionalModule},{auth}]=await Promise.all([
+    const [{getFunctionalAccess,readOwnInstitutionalGroup},{mountFunctionalModule},{auth}]=await Promise.all([
       import('./functional-access.js'),import('./functional-ui.js'),import('./firebase-auth.js')]);
     if(generation!==evaluationModuleGeneration)return;
     const access=await getFunctionalAccess(session);
@@ -1690,7 +1690,11 @@ async function loadModule(route) {
     }
     const isCurrent=()=>generation===evaluationModuleGeneration&&content.isConnected&&currentRoute()==='functional'&&session.status==='signed-in'
       &&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
-    const cleanup=await mountFunctionalModule(content,{uid,displayName:session.profile.displayName||session.user.displayName,faAuth:auth,administrator:access.admin===true,effectiveMember:access.group==='EQUIPE'||session.accountMode==='team',isCurrent,
+    const activityGroup=access.group==='EQUIPE'?'team':access.rankingOnly?access.group:
+      await readOwnInstitutionalGroup(session.user).catch(()=>null);
+    const effectiveMember=activityGroup==='team';
+    if(!isCurrent())return;
+    const cleanup=await mountFunctionalModule(content,{uid,displayName:session.profile.displayName||session.user.displayName,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,isCurrent,
       onRetry:()=>{if(isCurrent())void render();},onSessionRequired:()=>{
       if(!isCurrent())return;
       notice='Confirme sua conta na entrada do SAHMT para recuperar o acesso automático aos módulos.';

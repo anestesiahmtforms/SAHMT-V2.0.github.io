@@ -15,6 +15,21 @@ export async function readFunctionalTeamOverview({faAuth,uid,subjectUid,isCurren
   return result;
 }
 
+export async function refreshFunctionalRanking({faAuth,uid,isCurrent=()=>true,fetchImpl=fetch}={}) {
+  const endpoint=refreshEndpoint && new URL('ranking-refresh',refreshEndpoint);
+  const result=await requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl});
+  if(!['FK_PERFORMANCE_SYNCED','FK_PERFORMANCE_ALREADY_CURRENT'].includes(result.code)) throw Error('FK_PERFORMANCE_SYNC_UNAVAILABLE');
+  return result.code;
+}
+
+export async function readFunctionalActivityRanking({faAuth,uid,group,subjectUid,isCurrent=()=>true,fetchImpl=fetch}={}) {
+  const endpoint=refreshEndpoint&&new URL('activity-ranking',refreshEndpoint);
+  const result=await requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input:{group,subjectUid}});
+  if(result.group!==group||(subjectUid?result.code!=='FK_ACTIVITY_DETAILS'||result.uid!==subjectUid:
+    result.code!=='FK_ACTIVITY_RANKING'))throw Error('FK_ACTIVITY_UNAVAILABLE');
+  return result;
+}
+
 async function requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input={}}) {
   const source=faAuth?.currentUser;
   if(!endpoint||!source||source.uid!==uid||!isCurrent())throw new Error('FK_SESSION_REQUIRED');

@@ -11,8 +11,10 @@ function qmWriteReply_(nonce,code,version,secret) {
   const payload=Utilities.base64EncodeWebSafe(JSON.stringify({v:1,nonce:nonce,code:code,version:version||null}),Utilities.Charset.UTF_8).replace(/=+$/,'');
   return ospJson_({payload:payload,mac:qmWriteMac_(payload,secret)});
 }
-function qmScoreEvent_(id,uid,rule,reference,when) {
-  return qmServerWrite_('qmentumScoreEvents/'+id,{uid:uid,rule:rule,reference:reference,createdAt:when||new Date()},null);
+function qmAddScoreEvent_(writes,id,uid,rule,reference,when) {
+  writes.push(qmServerWrite_('qmentumScoreEvents/'+id,{uid:uid,rule:rule,reference:reference,createdAt:when||new Date()},null));
+  writes.push({update:{name:'projects/'+QMENTUM_DATA_PROJECT_+'/databases/(default)/documents/rankingSignals/current',fields:{}},
+    updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]});
 }
 function qmScoreCycleId_(analysis) {
   return sha256Hex_(JSON.stringify([analysis.unitId,analysis.indicatorId,analysis.year,analysis.quarter]));
@@ -61,7 +63,7 @@ function qmWriteApply_(id,uid) {
         if(authorProfile?.uid===author&&authorProfile.active===true&&authorProfile.access===true){
           prepared.data.inputScoreRecorded=true;
           if(author!==uid)[authorGrant,authorProfile].forEach(function(d){writes.push({verify:d._name,currentDocument:{updateTime:d._updateTime}});});
-          writes.push(qmScoreEvent_('input_'+p.unitId+'_'+prepared.data.period,author,'indicator-input',prepared.data.period));
+          qmAddScoreEvent_(writes,'input_'+p.unitId+'_'+prepared.data.period,author,'indicator-input',prepared.data.period);
         }
       }
     }

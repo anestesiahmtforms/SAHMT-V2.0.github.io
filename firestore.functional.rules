@@ -12,8 +12,13 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    function currentPerformance(data) {
+      return data.updatedAt == get(/databases/$(database)/documents/functionalPerformanceRuntime/current).data.updatedAt;
+    }
+
     match /functionalPerformance/{uid} {
-      allow get: if signedGoogle() && request.auth.uid == uid && resource.data.uid == uid;
+      allow get: if signedGoogle() && resource.data.uid == uid && resource.data.institutionalGroup == 'team' &&
+        currentPerformance(resource.data) && request.auth.uid == uid;
       allow list, create, update, delete: if false;
     }
 

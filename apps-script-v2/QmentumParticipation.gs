@@ -61,7 +61,7 @@ function qmProcessParticipation_(id,reviewMode) {
     if(p.modality==='PRE_ANALYSIS'){
       const scoreId='pre_'+qmScoreCycleId_(analysis)+'_'+p.actorUid;
       if(!evaluationGet_('qmentumScoreEvents',scoreId,tx))
-        writes.push(qmScoreEvent_(scoreId,p.actorUid,'indicator-pre',analysis.indicatorId,p.createdAt));
+        qmAddScoreEvent_(writes,scoreId,p.actorUid,'indicator-pre',analysis.indicatorId,p.createdAt);
     }else if(plan.points){const award=qmParticipationAward_(p,review,analysis,id);
       if (qmParticipationUsesIndependentFb_()) {
         writes.push(evaluationWrite_('qmentumScoreOutbox',id,{participationId:id,status:'PENDING',fingerprint:sha256Hex_(evaluationDeliveryCanonical_(award))},null,['createdAt']));

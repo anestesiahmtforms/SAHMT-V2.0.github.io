@@ -7,6 +7,42 @@ import {createFunctionalAuthWorker} from '../worker-functional-auth/worker.js';
 
 const source=readFileSync(new URL('../apps-script-functional/Gateway.gs',import.meta.url),'utf8');
 
+test('activity ranking enforces group scope before reading any score document',()=>{
+ const scope={};vm.runInNewContext(source,scope);
+ for(const affiliation of ['resident','substitute']){
+  scope.authorizeFaUser_=(_token,activityRanking)=>{assert.equal(activityRanking,true);return {affiliation};};
+  scope.getFkSnapshotAccessToken_=()=>{throw Error('SCORE_STORE_REACHED');};
+  for(const group of ['team','resident','substitute']){
+   const error=group===affiliation?/SCORE_STORE_REACHED/:/FK_AUTH_DENIED/;
+   assert.throws(()=>scope.readActivityRanking_({group}),error);
+   assert.throws(()=>scope.readActivityRanking_({group,subjectUid:'member'}),error);
+  }
+ }
+ scope.authorizeFaUser_=()=>({affiliation:'team'});
+ for(const group of ['team','resident','substitute'])
+  assert.throws(()=>scope.readActivityRanking_({group}),/SCORE_STORE_REACHED/);
+});
+
+test('the worker forwards only the authorized activity group and selected profile',async()=>{
+ const origin='https://example.test';
+ let sent,reply={code:'FK_ACTIVITY_DETAILS',group:'resident',uid:'ana',sections:[]};
+ const worker=createFunctionalAuthWorker({fetchImpl:async(_url,{body})=>{
+  sent=JSON.parse(JSON.parse(body).payload);
+  return Response.json(reply);
+ }});
+ const env={FK_AUTH_ORIGIN:origin,APPS_SCRIPT_URL:origin+'/script',FK_HMAC_SECRET:'x'.repeat(32)};
+ const faIdToken='t'.repeat(110);
+ const read=(input)=>worker.fetch(new Request(origin+'/v1/functional/activity-ranking',{method:'POST',
+  headers:{Origin:origin},body:JSON.stringify({faIdToken,...input})}),env);
+ assert.equal((await read({group:'resident',subjectUid:'ana'})).status,200);
+ assert.deepEqual(sent,{action:'READ_ACTIVITY_RANKING',faIdToken,group:'resident',subjectUid:'ana'});
+ reply={code:'FK_ACTIVITY_DETAILS',group:'substitute',uid:'ana',sections:[]};
+ assert.equal((await read({group:'resident',subjectUid:'ana'})).status,503);
+ reply={code:'FK_AUTH_DENIED'};
+ assert.equal((await read({group:'team'})).status,403);
+ assert.equal((await read({group:'resident',subjectUid:'../x'})).status,400);
+});
+
 test('FK details reproduce the consolidated ledger and keep occurrence contents out of the profile',()=>{
  const env={};vm.runInNewContext(source,env);
  const uid='member',date='2026-11-24T16:45:00.000Z',submittedAt=Date.parse(date);
@@ -30,10 +66,11 @@ test('FK details reproduce the consolidated ledger and keep occurrence contents 
  assert.doesNotMatch(JSON.stringify(actual),/protected-content|case-one|award-two/);
 });
 
-test('FK consolidates only when the weekly trigger fires',async()=>{
+test('FK consolidates daily at 02:00 Brasília and ignores the retired weekly trigger',async()=>{
  const config=readFileSync(new URL('../worker-functional-auth/wrangler.toml',import.meta.url),'utf8');
- const weekly=config.match(/^crons = \["([^"]+)"\]$/m)?.[1];
- assert.equal(weekly,'50 2 * * SUN');
+ const [daily,changes]=JSON.parse(config.match(/^crons = (\[.+\])$/m)[1]);
+ assert.equal(changes,'*/2 * * * *');
+ assert.equal(daily,'0 5 * * *');
  let calls=0;
  const worker=createFunctionalAuthWorker({fetchImpl:async(_url,{body})=>{
   calls++;
@@ -41,25 +78,26 @@ test('FK consolidates only when the weekly trigger fires',async()=>{
   return Response.json({code:'FK_PERFORMANCE_SYNCED'});
  }});
  const env={FK_HMAC_SECRET:'x'.repeat(32),APPS_SCRIPT_URL:'https://example.test/script'};
- await worker.scheduled({cron:'17 * * * *'},env);
+ await worker.scheduled({cron:'50 2 * * SUN'},env);
  assert.equal(calls,0);
- await worker.scheduled({cron:weekly},env);
+ await worker.scheduled({cron:daily},env);
  assert.equal(calls,1);
 });
 
-function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,proofs=false}={}){
+function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false}={}){
  const requests=[],writes=[];
  const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
  const scriptProperties=new Map();
  const env={
   console:{warn(){}},
+  Utilities:{newBlob:text=>({getBytes:()=>Buffer.from(text)})},
   PropertiesService:{getScriptProperties:()=>({getProperty:key=>scriptProperties.get(key),setProperty:(key,value)=>scriptProperties.set(key,value)})},
-  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
+  LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock(){}})},
   UrlFetchApp:{fetchAll:input=>input.map(({url,...options})=>respond(url,options)),fetch:respond}
  };
  vm.runInNewContext(source,env);
  env.getFkSnapshotAccessToken_=()=> 'synthetic';
- env.sha256Hex_=value=>value.startsWith('["')?createHash('sha256').update(value).digest('hex'):'assignment-id';
+ env.sha256Hex_=value=>value===JSON.stringify(email)?'assignment-id':createHash('sha256').update(value).digest('hex');
  const document=(name,value)=>({name,createTime:updatedAt,fields:env.toFirestoreFields_(value)});
  const fbAward={uid,activityId:'train',creditScopeId:'html_train',category:'PERFORMANCE',modality:'ACKNOWLEDGEMENT',points:1,revision:3};
  const fcAward={uid,category:'PERFORMANCE',sourceType:'FC_OCCURRENCE_VERIFIED',sourceId:'claim',points:3,evidence:{reportId:'case',formId:'F08'}};
@@ -74,6 +112,20 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   htmlTrainings:[['train',{title:'Treinamento'}],['unused-training',{title:'Treinamento não referenciado'}]],
   functionalScoringRules:[],functionalContributionScores:[],qmentumScoreEvents:[],professionalRegistrationFiles:[],feVaccinationProofs:[]
  };
+ if(moreOccurrences){
+  data.fcPerformanceAwards.push(['award-two',{...fcAward,sourceId:'claim-two',points:2}],
+    ['award-analysis',{...fcAward,sourceType:'FC_OCCURRENCE_ANALYSIS',sourceId:'claim-analysis',points:1}]);
+  data.fcPerformanceSummaries[0][1].performanceTotal=6;
+ }
+ if(allGroups){
+  for(const [id,memberCategories,points] of [['resident',['RESIDENTE_2'],9],['substitute',['SUBSTITUTO','GESTOR'],2],['ambiguous',['RESIDENTE','SUBSTITUTO'],3]]){
+   const email=id+'@example.test';
+   data.users.push([id,{uid:id,email,active:true,access:true}]);
+   data.userCategories.push([env.sha256Hex_(JSON.stringify(email)),{uid:id,email,schemaVersion:1,identityStatus:'LINKED',memberCategories}]);
+   data.fcPerformanceSummaries.push([id,{uid:id,performanceTotal:points,performanceRevision:4,status:'CONFIRMED'}]);
+   data.fcPerformanceAwards.push(['award-'+id,{...fcAward,uid:id,sourceId:'claim-'+id,points}]);
+  }
+ }
  if(proofs){
   const savedAt=Date.parse(updatedAt);
   const vaccination={uid,digest:'a'.repeat(64),uploadedAt:savedAt,name:'arquivo-sensível.pdf',year:2026,subject:'mmr'};
@@ -118,6 +170,9 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
        revisions:[{points:6,version:1,updatedAt:'2026-11-25T23:00:00.000Z'}]}],
      ['check-credit',{points:8,version:1,updatedAt:'2026-11-28T23:00:00.000Z',revisions:[]}]);
  }
+ if(fkSurveys)data.functionalPerformanceAwards=['climate','stress'].map(survey=>[
+  [uid,survey,'2026'].join('_'),{uid,survey,cycle:'2026',category:'SURVEYS',points:1}
+ ]);
  function respond(url,options){
   const body=options.payload?JSON.parse(options.payload):null;requests.push({url,body});
   const project=url.split('/projects/')[1].split('/')[0];
@@ -133,7 +188,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
    const {from,where,select}=body.structuredQuery,target=from[0].collectionId;
    if(fbOverflow&&target==='fbPerformanceAwards'&&where.fieldFilter)return json(Array.from({length:4001},(_,i)=>({document:document(prefix+target+'/'+i,fbAward)})));
    assert.ok(select.fields.length);
-   return json(data[target].map(([id,value])=>({document:document(prefix+target+'/'+id,value)})));
+   return json((data[target]||[]).map(([id,value])=>({document:document(prefix+target+'/'+id,value)})));
   }
   const collection=url.split('/documents/')[1].split('/')[0];
   const runtime={projectId:project,enabled:true,effectiveFrom:'2026-11-01T00:00:00.000Z'};
@@ -141,12 +196,61 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
    fbPerformanceRuntime:{...runtime,mode:'FB_ONLY'},fcPerformanceRuntime:{...runtime,mode:'FC_ONLY',performanceDirty:false,performanceRevision:4},
    fePerformanceRuntime:{...runtime,mode:'FE_ONLY'},fgPerformanceRuntime:{...runtime,status:'ACTIVE',rule:fgRule},
    fbPerformanceReference:{status:'CONFIRMED',revision:3,eligibleCount:1},
-   fcPerformanceReference:{performanceStatus:'CONFIRMED',performanceRevision:4,eligibleCount:1},fePerformanceReference:{eligibleCount:1}
+   fcPerformanceReference:{performanceStatus:'CONFIRMED',performanceRevision:4,eligibleCount:data.fcPerformanceSummaries.length},fePerformanceReference:{eligibleCount:1}
   }[collection];
   return json({fields:env.toFirestoreFields_(result)});
  }
  return {env,requests,writes};
 }
+
+test('the administrator refresh consolidates distinct occurrence credits once and keeps the recent snapshot on retry',()=>{
+ const {env,requests,writes}=performanceFixture({moreOccurrences:true});
+ env.authorizeFaUser_=token=>({administrator:token==='admin'});
+ assert.throws(()=>env.refreshTeamPerformance_('member'),/FK_AUTH_DENIED/);
+ assert.equal(requests.length,0);
+ assert.equal(env.refreshTeamPerformance_('admin').code,'FK_PERFORMANCE_SYNCED');
+ const score=env.decodeFirestoreFields_(writes.find(row=>row.update.name.endsWith('/functionalPerformance/member')).update.fields);
+ assert.equal(score.total,8);
+ assert.equal(score.occurrencePoints,5);
+ const completedRequests=requests.length;
+ assert.equal(env.refreshTeamPerformance_('admin').code,'FK_PERFORMANCE_ALREADY_CURRENT');
+ assert.equal(requests.length,completedRequests);
+});
+
+test('the ranking worker forwards the administrator refresh with the caller token and surfaces pending FC scores',async()=>{
+ const origin='https://example.test',token='x'.repeat(100);
+ const worker=createFunctionalAuthWorker({fetchImpl:async(_url,{body})=>{
+  assert.deepEqual(JSON.parse(JSON.parse(body).payload),{action:'REFRESH_TEAM_PERFORMANCE',faIdToken:token});
+  return Response.json({code:'FK_PERFORMANCE_FC_PENDING'});
+ }});
+ const response=await worker.fetch(new Request(origin+'/v1/functional/ranking-refresh',{
+  method:'POST',headers:{Origin:origin},body:JSON.stringify({faIdToken:token})
+ }),{FK_AUTH_ORIGIN:origin,FK_HMAC_SECRET:'x'.repeat(32),APPS_SCRIPT_URL:origin+'/script'});
+ assert.equal(response.status,409);
+ assert.deepEqual(await response.json(),{code:'FK_PERFORMANCE_FC_PENDING'});
+});
+
+test('daily consolidation ranks all three groups and publishes individual performance only for effective members',()=>{
+ const {env,writes}=performanceFixture({allGroups:true});
+ assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_ALREADY_CURRENT');
+ const scores=writes.filter(row=>row.update.name.includes('/functionalPerformance/'))
+  .map(row=>env.decodeFirestoreFields_(row.update.fields));
+ assert.deepEqual(scores.map(row=>[row.uid,row.institutionalGroup,row.total,row.percentage,row.occurrencePoints]),[
+  ['member','team',5,100,3],['resident','resident',9,undefined,9],['substitute','substitute',2,undefined,2]
+ ]);
+ assert.deepEqual(writes.filter(row=>row.update.name.includes('/functionalPerformanceDetails/')).map(row=>row.update.name.split('/').pop()),['member']);
+ assert.ok(writes.at(-1).update.name.endsWith('/functionalPerformanceRuntime/current'));
+ assert.equal(env.decodeFirestoreFields_(writes.at(-1).update.fields).updatedAt,scores[0].updatedAt);
+});
+
+test('FK counts a native survey once when two modules recorded the same participation',()=>{
+ const {env,writes}=performanceFixture({fkSurveys:true});
+ assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const result=env.decodeFirestoreFields_(writes.find(row=>row.update.name.endsWith('/functionalPerformance/member')).update.fields);
+ assert.equal(result.total,6);
+ assert.deepEqual(Array.from(result.obligationCredits).filter(row=>row.kind==='SURVEY').map(row=>row.activityId),['climate','stress']);
+});
 
 test('FK reads FB awards and referenced metadata only once',()=>{
  const f=performanceFixture({fgRule:'FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2'});

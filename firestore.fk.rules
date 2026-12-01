@@ -92,17 +92,27 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function currentPerformance(data) {
+      return data.updatedAt == get(/databases/$(database)/documents/functionalPerformanceRuntime/current).data.updatedAt;
+    }
+
     match /functionalPerformance/{uid} {
-      allow get: if signedGoogle() && resource.data.uid == uid && (request.auth.uid == uid || scoreAdmin());
+      allow get: if signedGoogle() && resource.data.uid == uid && resource.data.institutionalGroup == 'team' &&
+        currentPerformance(resource.data) && (request.auth.uid == uid || scoreAdmin());
       allow list: if scoreAdmin();
       allow create, update, delete: if false;
     }
 
     match /functionalPerformanceDetails/{uid} {
-      allow get: if signedGoogle() && resource.data.uid == uid && (request.auth.uid == uid || scoreAdmin());
+      function canReadDetail(data) {
+        let score = get(/databases/$(database)/documents/functionalPerformance/$(uid)).data;
+        return signedGoogle() && (request.auth.uid == uid || scoreAdmin()) && score.uid == uid &&
+          score.institutionalGroup == 'team' && data.uid == uid && data.updatedAt == score.updatedAt && currentPerformance(score);
+      }
+      allow get: if canReadDetail(resource.data);
       allow list, create, update, delete: if false;
       match /pages/{page} {
-        allow get: if signedGoogle() && resource.data.uid == uid && (request.auth.uid == uid || scoreAdmin());
+        allow get: if canReadDetail(resource.data);
         allow list, create, update, delete: if false;
       }
     }

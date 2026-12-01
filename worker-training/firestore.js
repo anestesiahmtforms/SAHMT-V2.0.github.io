@@ -69,11 +69,18 @@ export function createFirestoreStore({projectId=TRAINING_PROJECT,getAccessToken,
   for(let attempt=0;attempt<4;attempt++){
    const opened=await request(':beginTransaction',{options:{readWrite:{}}});if(!opened?.transaction)throw fail('TRAINING_STORE_UNAVAILABLE');
    const id=opened.transaction,writes=[];
-   const set=(collection,key,value,create=false)=>{writes.push({update:{name:name(collection,key),fields:encodeFields(value)},...(create?{currentDocument:{exists:false}}:{})});};
+   let scoreProofChanged=false;
+   const set=(collection,key,value,create=false)=>{
+    writes.push({update:{name:name(collection,key),fields:encodeFields(value)},...(create?{currentDocument:{exists:false}}:{})});
+    if(projectId===REGISTRATION_PROJECT && collection==='professionalRegistrationFiles' && value.status==='STORED' ||
+       projectId==='outros-48120' && collection==='feVaccinationProofs')scoreProofChanged=true;
+   };
    try{
     const result=await callback({get:(collection,key)=>get(collection,key,id),getWithCreateTime:(collection,key)=>getWithCreateTime(collection,key,id),getMany:(collection,keys)=>getMany(collection,keys,id),
       list:(collection,filters,limit)=>list(collection,filters,limit,id),
       set:(c,k,v)=>set(c,k,v),create:(c,k,v)=>set(c,k,v,true),delete:(c,k)=>writes.push({delete:name(c,k)})});
+    if(scoreProofChanged)writes.push({update:{name:name('rankingSignals','current'),fields:{}},
+      updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]});
     if(writes.length){if(writes.length>450||Buffer.byteLength(JSON.stringify(writes))>9*1024*1024)throw fail('TRAINING_STORE_COMMIT_LIMIT',413);await request(':commit',{transaction:id,writes});}
     else await request(':rollback',{transaction:id});
     return result;

@@ -64,6 +64,7 @@ export function createModuleStore({station, getAccessToken, fetchImpl = fetch, s
       const opened = await request(':beginTransaction', {options: {readWrite: {}}});
       if (typeof opened.transaction !== 'string' || !opened.transaction) throw fail('DOMAIN_STORE_RESPONSE_INVALID');
       const transactionId = opened.transaction, writes = []; let committed = false;
+      let scoreChanged = false;
       const transform = field => [{fieldPath: field, setToServerValue: 'REQUEST_TIME'}];
       try {
         const result = await callback({get: (collection, id) => get(collection, id, transactionId),
@@ -84,6 +85,7 @@ export function createModuleStore({station, getAccessToken, fetchImpl = fetch, s
           setFjPerformance(collection, id, value) {
             if (station !== 'FJ' || !fjPerformanceCollections.includes(collection)) throw fail('DOMAIN_STORE_PATH_DENIED', 403);
             writes.push({update:{name:name(collection,id),fields:encodeFields(value)}, updateTransforms:transform('updatedAt')});
+            scoreChanged = true;
           },
           setProjection(id, value) {
             if (station !== 'FJ') throw fail('DOMAIN_STORE_PATH_DENIED', 403);
@@ -122,6 +124,7 @@ export function createModuleStore({station, getAccessToken, fetchImpl = fetch, s
             writes.push({transform: {document: name('eventProjectionOutbox', id),
               fieldTransforms: [...transform('updatedAt'), ...transform('lastAttemptAt')]}, currentDocument: {exists: true}});
           }});
+        if (scoreChanged) writes.push({update:{name:prefix+'/rankingSignals/current',fields:{}},updateTransforms:transform('updatedAt')});
         if (writes.length) {await request(':commit', {transaction: transactionId, writes}); committed = true;}
         return result;
       } catch (error) {

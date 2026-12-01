@@ -52,8 +52,8 @@ test('activity preview, publication, own pending and confirmed completion use re
  assert.deepEqual(ownScores.items,[{kind:'SURVEY',activityId:'climate',edition:'2026',title:'Clima',deadlineAt:next.dueAt,completedAt:time,status:'COMPLETED'}]);
  assert.deepEqual((await f.call('ACTIVITY_SCORECARD',{},person)).items[0].activityId,'climate');
  await assert.rejects(f.call('ACTIVITY_SCORECARD',{subjectUid:'one'},person),{code:'COMM_FORBIDDEN'});
- await assert.rejects(f.call('ACTIVITY_RANKING',{},person),{code:'COMM_FORBIDDEN'});
- const ranking=await f.call('ACTIVITY_RANKING');
+ await assert.rejects(f.call('ACTIVITY_RANKING'),{code:'COMM_FORBIDDEN'});
+ const ranking=await f.call('ACTIVITY_RANKING',{},person);
  assert.equal(ranking.people.length,2);
  const team=ranking.people.find(row=>row.uid==='one');
  assert.deepEqual(team.items,(await f.call('ACTIVITY_SCORECARD',{subjectUid:'one'})).items);
@@ -61,6 +61,9 @@ test('activity preview, publication, own pending and confirmed completion use re
  await assert.rejects(f.call('ACTIVITY_SCORES',{uid:'two'},person),{code:'COMM_INVALID_INPUT'});
  await assert.rejects(f.call('REGISTRATION_SCORE_SEED',{},person),{code:'COMM_FORBIDDEN'});
  f.store.data.get('users/one').institutionalGroup='resident';
+ assert.deepEqual((await f.call('ACTIVITY_RANKING',{},person)).people.map(row=>row.uid).sort(),['one','two']);
+ await assert.rejects(f.call('ACTIVITY_RANKING',{group:'team'},person),{code:'COMM_FORBIDDEN'});
+ await assert.rejects(f.call('ACTIVITY_RANKING',{group:'substitute'},person),{code:'COMM_FORBIDDEN'});
  await assert.rejects(f.call('ACTIVITY_SCORES',{},person),{code:'COMM_FORBIDDEN'});
 });
 test('mandatory activity remains active until completion/cancellation rather than ordinary notice expiry',()=>{

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildActivityRanking,renderActivityRanking,summarizeActivityScore} from '../src/functional-activity-ranking.js';
+import {buildActivityRanking,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore} from '../src/functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -12,7 +12,7 @@ const person=(uid,name,institutionalGroup,items=[])=>({uid,name,institutionalGro
 const credit={kind:'SURVEY',activityId:'epidemiological',edition:'2026',points:1,earnedAt:deadline-1};
 
 test('ranking and performance reuse the consolidated total and count each native and mandatory activity only once',()=>{
-  const base={total:15,obligationCredits:[credit]};
+  const base={total:15,obligationCredits:[credit],occurrencePoints:5};
   const performance=new Map([['e',base]]);
   const items=[row('professional','COMPLETED'),row('epidemiological','COMPLETED'),row('professional','COMPLETED')];
   const rules=new Map([['SURVEY',{points:1}]]);
@@ -23,7 +23,7 @@ test('ranking and performance reuse the consolidated total and count each native
   assert.equal(ranked[0].total,own.total);
   assert.equal(own.otherPoints,14);
   assert.equal(own.activities.size,2);
-  assert.match(renderActivityRanking(ranked,'EFETIVO'),/16 pontos[\s\S]*14 pontos em outras atividades/);
+  assert.match(renderActivityRanking(ranked,'EFETIVO'),/16 pontos/);
   assert.doesNotMatch(renderActivityRanking(ranked,'RESIDENTE'),/Efetivo|Bia/);
   const override=new Map([['SURVEY',{points:3}],['SURVEY-professional',{points:5}]]);
   assert.equal(summarizeActivityScore(base,items,override).total,22);
@@ -39,10 +39,24 @@ test('pending and delivered late cost one point and replace native survey credit
   assert.equal(summary.otherPoints,14);
   const rank=buildActivityRanking([person('e','Profissional','team',items)],new Map([['e',base]]),rules);
   assert.equal(rank[0].total,summary.total);
-  assert.match(renderActivityRanking(rank,'EFETIVO'),/Pendente após o prazo · -1 ponto/);
-  assert.match(renderActivityRanking(rank,'EFETIVO'),/Entregue após o prazo · -1 ponto/);
+  const details=renderRankingActivityDetails(rank[0]);
+  assert.match(details,/Pesquisas/);
+  assert.match(details,/29\/11\/2026, 22:30/);
+  assert.equal((details.match(/-1 ponto/g)||[]).length,2);
   assert.equal(summarizeActivityScore({total:15,obligationCredits:[credit]},[row('epidemiological','OVERDUE')],rules).total,15);
   assert.equal(summarizeActivityScore({total:14,obligationCredits:[]},[row('epidemiological','LATE')],rules).total,13);
+});
+
+test('consolidated native points and communication credits are combined for residents and substitutes',()=>{
+  const people=[person('r','Residente','resident',[row('epidemiological','COMPLETED')]),
+    person('s','Substituto','substitute'),person('m','Transferido','substitute')];
+  const scores=new Map([['r',{total:6,occurrencePoints:5,institutionalGroup:'resident',updatedAt:deadline,obligationCredits:[credit]}],
+    ['s',{total:3,occurrencePoints:2,institutionalGroup:'substitute',updatedAt:deadline,obligationCredits:[]}],
+    ['m',{total:12,institutionalGroup:'resident',obligationCredits:[]}]]);
+  const ranking=buildActivityRanking(people,scores,new Map(),new Map([['s',2]]));
+  assert.deepEqual(ranking.map(row=>[row.name,row.total]),[['Residente',6],['Substituto',5],['Transferido',0]]);
+  assert.match(renderActivityRanking(ranking,'RESIDENTE'),/6 pontos/);
+  assert.match(renderActivityRanking(ranking,'SUBSTITUTO'),/5 pontos/);
 });
 
 test('training retains the quiz and suggestions while the same native acknowledgement is deducted only once',()=>{
@@ -102,4 +116,14 @@ test('contribution history skips the list without a total but shows explicitly s
   assert.equal(result.total,0);
   assert.equal(result.rows[0].points,0);
   assert.equal(lists,1);
+});
+
+test('cards highlight only the first five and move activity details into the banner',()=>{
+ const people=Array.from({length:7},(_,i)=>person('member-'+i,'Pessoa '+i,'resident',[row('Pesquisa '+i,'COMPLETED')]));
+ const ranked=buildActivityRanking(people,new Map(),new Map(),new Map(people.map((p,i)=>[p.uid,i])));
+ const cards=renderActivityRanking(ranked,'RESIDENTE');
+ assert.equal((cards.match(/functional-activity-featured/g)||[]).length,5);
+ assert.ok(cards.indexOf('Pessoa 6')<cards.indexOf('Pessoa 0'));
+ assert.doesNotMatch(cards,/Pesquisa 6/);
+ assert.match(renderRankingActivityDetails(ranked[0]),/Pesquisas[\s\S]*Pesquisa 6[\s\S]*29\/11\/2026/);
 });

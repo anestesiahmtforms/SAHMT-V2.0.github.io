@@ -1,4 +1,4 @@
-import {APP_VERSION} from '../src/app-version.js';
+import {PRE_RECONNECTION_APP_VERSION} from '../src/app-version.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
@@ -163,7 +163,7 @@ test('temporary team banner opens a compact fixed form; only administrators see 
   assert.equal(await page.locator('.startup-logo img').count(),1);assert.equal((await page.locator('.startup-logo').textContent()).trim(),'');
   assert.equal(await page.locator('.year-end-startup').isVisible(),false);
   preview.releaseAuthentication();await page.locator('.app-shell--home [data-route="schedule"]').waitFor();
-  assert.equal(await page.locator('.home-logo-stage [data-app-version]').textContent(),APP_VERSION);
+  assert.equal(await page.locator('.home-logo-stage [data-app-version]').textContent(),PRE_RECONNECTION_APP_VERSION);
   const versionLayout=await page.evaluate(()=>{
     const rect=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {top:r.top,bottom:r.bottom,right:r.right,left:r.left};};
     return {badge:rect('[data-app-version]'),stage:rect('.home-logo-stage')};
@@ -229,8 +229,8 @@ test('temporary team banner opens a compact fixed form; only administrators see 
    await consultations.waitFor();
    const items=page.locator('.management-hub-dialog [data-hub-item]');
    assert.equal(await consultations.getByRole('button',{name:'CONSULTAS DE ESCALAS',exact:true}).count(),0);
-   assert.equal(await consultations.getByRole('button',{name:'PESQUISAS',exact:true}).count(),0);
-   assert.equal(await items.count(),1);
+   assert.equal(await consultations.getByRole('button',{name:'PESQUISAS',exact:true}).isEnabled(),true);
+   assert.equal(await items.count(),2);
    assert.equal(await consultations.getByRole('button',{name:'FERRAMENTAS - ANESTESIA',exact:true}).isEnabled(),true);
   }
   assert.deepEqual(errors,[]);
