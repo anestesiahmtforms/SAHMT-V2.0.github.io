@@ -2,6 +2,7 @@ import {validateProfessionalAnswers,legacyProfessionalAnswers,professionalSchema
 import {assignedInstitutionalGroup,institutionalAssignmentKey,registrationMailboxAllowed,researchGroup} from '../src/institutional-group.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import {SURVEY_ACTIVITIES,registrationConvocationAffiliation,registrationConvocationScope} from '../communication/obligations.js';
+import {formatDisplayDateTime} from '../src/date-format.js';
 const fail=(code,status=400)=>{throw Object.assign(Error(code),{code,status});};
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const validUid=uid=>typeof uid==='string'&&/^[-A-Za-z0-9_.@+:%]{1,128}$/.test(uid);
@@ -82,7 +83,10 @@ export function createProfessionalRegistrationService({store,drive,verifyInvitat
     includeDocuments?Promise.all([store.list('professionalRegistrationFiles',[{field:'status',op:'EQUAL',value:'STORED'}],1000),
      store.list('userCategories',[],1000)]).catch(()=>null):null
    ]);
-   const output=rows.map(r=>({uid:r.uid,email:r.email,fullName:r.answers?.fullName||'',group:r.group,version:r.version,updatedAt:r.updatedAt}));
+   const output=rows.map(r=>includeDocuments
+    ?{uid:r.uid,email:r.email,group:r.group,completedAt:Number.isSafeInteger(r.createdAt)&&r.createdAt>0
+     ?formatDisplayDateTime(r.createdAt,{seconds:true})||null:null}
+    :{uid:r.uid,email:r.email,fullName:r.answers?.fullName||'',group:r.group,version:r.version,updatedAt:r.updatedAt});
    if(attachments){
     const [files,assignments]=attachments;
     const categories=new Map(assignments.map(row=>[row.id,row]));
@@ -95,7 +99,7 @@ export function createProfessionalRegistrationService({store,drive,verifyInvitat
     }));
    }
    await registrationActor(store,identity,{admin:true});
-   return {rows:output};
+   return includeDocuments?{cycle:REGISTRATION_CYCLE,rows:output.map(({group,...row})=>row)}:{rows:output};
   }
   if(action==='DETAIL'){
    if(!exact(input,['uid'])||!/^[-A-Za-z0-9_.@+:%]{1,128}$/.test(input.uid))fail('REGISTRATION_INVALID_INPUT');await registrationActor(store,identity,{admin:true});const record=await store.get('professionalRegistrations',input.uid+'_'+REGISTRATION_CYCLE);if(record&&(record.uid!==input.uid||record.cycle!==REGISTRATION_CYCLE))fail('REGISTRATION_UNAVAILABLE',503);await registrationActor(store,identity,{admin:true});return {record};

@@ -46,11 +46,11 @@ test('Pessoas shows per-account participation with a date within the cycle card 
  participationReaders:{
   epidemiological:async()=>{
    if(unavailable)throw Error('offline');
-   return {cycle:'2026',completedUids,completionDates:{ana:'01/12/2026'}};
+   return {cycle:'2026',completedUids,completionDates:{ana:'01/12/2026, 22:59:55'}};
   },
-  vaccination:async()=>({cycle:'2026',completedUids:['bia'],completionDates:{bia:'15/11/2026'},pendingDocumentUids:['bia']}),
+  vaccination:async()=>({cycle:'2026',completedUids:['bia'],completionDates:{bia:'15/11/2026, 12:30:16'},pendingDocumentUids:['bia']}),
   climate:async()=>({cycle:'2026',completedUids:[],completionDates:{}}),
-  stress:async()=>({cycle:'2026',completedUids:['ana'],completionDates:{ana:'01/11/2026'}})
+  stress:async()=>({cycle:'2026',completedUids:['ana'],completionDates:{ana:'01/11/2026, 10:54:10'}})
  }});
  const settled=()=>new Promise(resolve=>setImmediate(resolve));
  await settled();
@@ -65,9 +65,9 @@ test('Pessoas shows per-account participation with a date within the cycle card 
  panels[0].open=true;
  panels[0].toggle();
  await settled();
- assert.match(panels[0].target.innerHTML,/<dt>Ciclo<\/dt><dd>2026<\/dd><dd>01\/12\/2026<\/dd>/);
- assert.match(sources.vaccination[1].target.innerHTML,/2026.*15\/11\/2026/);
- assert.doesNotMatch(sources.climate[0].target.innerHTML,/Data indisponível|Registro de participação/);
+ assert.match(panels[0].target.innerHTML,/<dt>Ciclo<\/dt><dd>2026<\/dd><dd>01\/12\/2026, 22:59:55<\/dd>/);
+ assert.match(sources.vaccination[1].target.innerHTML,/2026.*15\/11\/2026, 12:30:16/);
+ assert.doesNotMatch(sources.climate[0].target.innerHTML,/Data e hora indisponíveis|Registro de participação/);
  unavailable=true;
  panels[0].toggle();
  await settled();
@@ -78,9 +78,9 @@ test('Pessoas shows per-account participation with a date within the cycle card 
  panels[0].toggle();
  await settled();
  assert.deepEqual(panels.map(({dataset})=>dataset.registrationState),['complete','complete']);
- assert.match(panels[1].target.innerHTML,/Data indisponível/);
+ assert.match(panels[1].target.innerHTML,/Data e hora indisponíveis/);
 });
-test('Cadastro Profissional shows completion before opening and loads independently of the contact details',async()=>{
+test('Cadastro Profissional displays only status and cycle with completion time',async()=>{
  const contactFields={},professionalFields={},calls=[];
  const panel=(dataset,target)=>{
   const status={};
@@ -97,7 +97,7 @@ test('Cadastro Profissional shows completion before opening and loads independen
  const ownerDocument=Object.assign(new EventTarget(),{defaultView:appWindow,visibilityState:'visible'});
  const host={isConnected:true,ownerDocument,querySelectorAll:selector=>({'[data-person]':[personal],'[data-person-registration]':[professional,pending,ambiguous]})[selector]||[]};
  const email='ana@example.test';
- let phone='222';
+ let completedAt='01/12/2026, 10:22:03';
  mountPeopleDirectory(host,{
   contacts:[{sigla:'AA',name:'Ana',phone:'111',email},
    {sigla:'BB',name:'Bia',email:'bia@example.test'},
@@ -106,13 +106,10 @@ test('Cadastro Profissional shows completion before opening and loads independen
   readTeamEntry:async()=> '2024-02-20',
   registrationRequest:async(action,input)=>{
    calls.push([action,input]);
-   if(action==='LIST')return {rows:[{uid:'record-ana',email},
+   if(action==='LIST')return {cycle:'2026',rows:[{uid:'record-ana',email,completedAt},
     {uid:'caio-1',email:'caio@example.test'},{uid:'caio-2',email:'caio@example.test'}]};
-   return {record:{uid:'record-ana',email,truth:true,
-    answers:{phone,workDays:['0:WEEKLY'],surgicalAreas:['THORACIC'],outsideWork:'YES',outsideWorkDetails:'Atividade externa',additionalInfo:'<script>Teste</script>'},
-    legacyAnswers:{technicalSkills:'Competência anterior'}}};
+   assert.fail('Pessoas must never request professional details or documents');
   },
-  readRegistrationFiles:async uid=>{calls.push(['LIST_SUBJECT',{uid}]);return {files:[{subject:'QUALIFICATIONS',name:'Diploma.pdf'}]};},
   isCurrent:()=>true,roleLabel:role=>role
  });
  assert.match(host.innerHTML,/<div data-person-fk><\/div>\s*<\/details>\s*<details class="people-registration"[^>]*>\s*<summary>Cadastro Profissional /);
@@ -121,28 +118,26 @@ test('Cadastro Profissional shows completion before opening and loads independen
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(calls,[['LIST',{includeDocumentStatus:true}]]);
  assert.deepEqual([professional,pending,ambiguous].map(({dataset,status})=>[dataset.registrationState,status.textContent]),
-  [['complete','Preenchido'],['pending','Não preenchido'],['unknown','Vínculo ambíguo']]);
+  [['complete','Realizado'],['pending','Pendente'],['unknown','Vínculo ambíguo']]);
  await professional.toggle();
- assert.deepEqual(calls,[['LIST',{includeDocumentStatus:true}],['LIST',{includeDocumentStatus:true}],['DETAIL',{uid:'record-ana'}],['LIST_SUBJECT',{uid:'record-ana'}]]);
- assert.match(professionalFields.innerHTML,/<dd>222<\/dd>/);
- for(const expected of ['Dias habituais de trabalho','7,14%','Torácica','Atividade externa','&lt;script&gt;Teste&lt;/script&gt;',
-  'Competência anterior','Declaração de veracidade','Diploma.pdf'])assert.ok(professionalFields.innerHTML.includes(expected),expected);
- assert.doesNotMatch(professionalFields.innerHTML,/111|Entrada na equipe/);
- phone='333';
+ assert.deepEqual(calls,[['LIST',{includeDocumentStatus:true}],['LIST',{includeDocumentStatus:true}]]);
+ assert.match(professionalFields.innerHTML,/<dt>Ciclo<\/dt><dd>2026<\/dd><dd>01\/12\/2026, 10:22:03<\/dd>/);
+ assert.doesNotMatch(professionalFields.innerHTML,/111|Entrada na equipe|Diploma/);
+ completedAt='01/12/2026, 10:33:03';
  announceRegistrationChange(appWindow);
  await new Promise(resolve=>setImmediate(resolve));
- assert.match(professionalFields.innerHTML,/<dd>333<\/dd>/);
- phone='444';
+ assert.match(professionalFields.innerHTML,/10:33:03/);
+ completedAt='01/12/2026, 10:44:04';
  await poll();
- assert.match(professionalFields.innerHTML,/<dd>444<\/dd>/);
- phone='445';
+ assert.match(professionalFields.innerHTML,/10:44:04/);
+ completedAt='01/12/2026, 10:45:04';
  await professional.toggle();
- assert.match(professionalFields.innerHTML,/<dd>445<\/dd>/);
+ assert.match(professionalFields.innerHTML,/10:45:04/);
  host.isConnected=false;
- phone='555';
+ completedAt='01/12/2026, 10:55:05';
  announceRegistrationChange(appWindow);
  await new Promise(resolve=>setImmediate(resolve));
- assert.match(professionalFields.innerHTML,/<dd>445<\/dd>/);
+ assert.match(professionalFields.innerHTML,/10:45:04/);
 });
 const code=names.map(name=>{const start=source.indexOf('export async function '+name+'(');const end=source.indexOf('\nexport ',start+1);return source.slice(start,end).replace('export ','');}).join('\n');
 function fixture({deny=false,missing=false,failCommit=false}={}){

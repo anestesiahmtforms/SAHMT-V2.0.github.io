@@ -1,6 +1,5 @@
-import {formatDisplayDate} from './date-format.js';
+import {formatDisplayDate,formatDisplayDateTime} from './date-format.js';
 import {MEMBER_CATEGORIES,administrativeProfileGroup} from './member-categories.js';
-import {renderProfessionalRegistration} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {isSystemOwnerEmail} from './system-account-exclusions.js';
 
@@ -60,6 +59,14 @@ const participationLabels={
  stress:'Avaliação de Estresse e Fadiga'
 };
 const pendingDocumentsBadge='<span class="people-documents-pending" data-documents-pending hidden>Documentos pendentes</span>';
+const validCycle=cycle=>typeof cycle==='string'&&/^\d{4}$/.test(cycle);
+
+function cycleCard(cycle,confirmed,completion) {
+ const date=typeof completion==='string'&&/^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}:\d{2}$/.test(completion)
+  ?formatDisplayDateTime(completion,{seconds:true}):'';
+ return `<dl class="people-fields"><div><dt>Ciclo</dt><dd>${h(cycle)}</dd>${
+  confirmed?`<dd>${h(date||'Data e hora indisponíveis')}</dd>`:''}</div></dl>`;
+}
 
 function personCard({contact,profile,name,email},index,roleLabel,showRegistration,participationKinds,renderAccountActions){
  const categories=Array.isArray(profile?.memberCategories)?profile.memberCategories.map(key=>MEMBER_CATEGORIES[key]):[];
@@ -117,7 +124,7 @@ function renderPeopleGroups(rows,roleLabel,registrationRequest,participationKind
  }).join('');
 }
 
-export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest,readRegistrationFiles,participationReaders={},readTeamEntry,occurrenceGrantAccess,contactFailed=false,profilesFailed=false,isCurrent,registrationCurrent=isCurrent,roleLabel,renderAccountActions}) {
+export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest,participationReaders={},readTeamEntry,occurrenceGrantAccess,contactFailed=false,profilesFailed=false,isCurrent,registrationCurrent=isCurrent,roleLabel,renderAccountActions}) {
  const rows=combinePeople(contacts,profiles);
  const participationKinds=Object.keys(participationLabels).filter(kind=>typeof participationReaders[kind]==='function');
  const partial=[contactFailed&&'Contatos',profilesFailed&&'Contas do app'].filter(Boolean);
@@ -139,11 +146,6 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
   }
   host.querySelector('[data-people-no-match]').hidden=visible>0;
  });
- let catalogRequest;
- const registrations=()=>catalogRequest||=(registrationRequest('LIST',{includeDocumentStatus:true}).then(({rows})=>{
-  if(!Array.isArray(rows))throw Error('PEOPLE_FC_LIST');
-  return uniqueBy(rows,row=>address(row.email));
- }).finally(()=>{catalogRequest=null;}));
  host.querySelectorAll('[data-person]').forEach(details=>{
   const row=rows[Number(details.dataset.person)];
   let loading=false,loaded=false;
@@ -189,65 +191,40 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
    });
   }
  });
- const refreshPanels = Array.from(host.querySelectorAll('[data-person-registration]'), details=>{
-  const row=rows[Number(details.dataset.personRegistration)];
-  const target=details.querySelector('[data-person-fc]');
-  const status=details.querySelector('[data-registration-status]');
-  const documents=details.querySelector('[data-documents-pending]');
-  const setStatus=(state,label)=>{
-   if(!registrationCurrent())return;
-   if(details.dataset.registrationState!==state)details.dataset.registrationState=state;
-   if(status.textContent!==label)status.textContent=label;
-  };
-  const readEntry=async()=>{
+ const professionalPanels=Array.from(host.querySelectorAll('[data-person-registration]'),details=>({
+  details,email:rows[Number(details.dataset.personRegistration)].email,
+  target:details.querySelector('[data-person-fc]'),status:details.querySelector('[data-registration-status]'),
+  documents:details.querySelector('[data-documents-pending]')
+ }));
+ let professionalRequest;
+ function refreshProfessional(){
+  if(!professionalPanels.length||!registrationCurrent())return;
+  return professionalRequest||=(async()=>{
    try{
-    const entry=(await registrations()).get(row.email);
-    if(entry===null)setStatus('unknown','Vínculo ambíguo');
-    else if(entry)setStatus('complete','Preenchido');
-    else setStatus('pending','Não preenchido');
-    if(registrationCurrent()&&documents)documents.hidden=entry?.documentsPending!==true;
-    return entry;
-   }catch(error){
-    setStatus('unknown','Status indisponível');
-    if(registrationCurrent()&&documents)documents.hidden=true;
-    throw error;
+    const {cycle,rows}=await registrationRequest('LIST',{includeDocumentStatus:true});
+    if(!validCycle(cycle)||!Array.isArray(rows))throw Error('PEOPLE_FC_LIST');
+    if(!registrationCurrent())return;
+    const entries=uniqueBy(rows,row=>address(row.email));
+    for(const {details,email,target,status,documents} of professionalPanels){
+     const entry=entries.get(email);
+     details.dataset.registrationState=entry===null?'unknown':entry?'complete':'pending';
+     status.textContent=entry===null?'Vínculo ambíguo':entry?'Realizado':'Pendente';
+     if(documents)documents.hidden=entry?.documentsPending!==true;
+     target.innerHTML=cycleCard(cycle,Boolean(entry),entry?.completedAt);
+    }
+   }catch{
+    if(!registrationCurrent())return;
+    for(const {details,target,status,documents} of professionalPanels){
+     details.dataset.registrationState='unknown';
+     status.textContent='Status indisponível';
+     if(documents)documents.hidden=true;
+     target.textContent='Não foi possível consultar a participação. Feche e reabra para tentar novamente.';
+    }
    }
-  };
-  let loading=false,hasResult=false,lastMarkup;
-  async function refreshPanel({openOnly=false}={}){
-   if(!registrationCurrent()||(openOnly&&!details.open))return;
-   if(loading)return;
-   loading=true;
-   if(details.open&&!hasResult)target.textContent='Consultando Cadastro Profissional…';
-   try{
-    const entry=await readEntry();
-    if(!registrationCurrent()||!details.open)return;
-    let markup;
-    if(entry===null)markup='<p>Há mais de um cadastro profissional para este e-mail.</p>';
-    else if(!entry)markup='<p>Cadastro Profissional ainda não preenchido.</p>';
-    else{
-     const {record}=await registrationRequest('DETAIL',{uid:entry.uid});
-     if(!registrationCurrent()||!details.open)return;
-     if(record?.uid!==entry.uid||address(record?.email)!==row.email)throw Error('PEOPLE_FC_IDENTITY');
-     const receipts=await readRegistrationFiles?.(entry.uid).catch(()=>null);
-     if(!registrationCurrent()||!details.open)return;
-     markup=renderProfessionalRegistration({record,files:Array.isArray(receipts?.files)?receipts.files:null});
-    }
-    if(markup!==lastMarkup)target.innerHTML=markup;
-    lastMarkup=markup;
-    hasResult=true;
-   }catch(error){
-    if(registrationCurrent()&&details.open&&(!hasResult||[401,403].includes(error?.status)||error?.message==='PEOPLE_FC_IDENTITY')){
-     target.textContent='Cadastro Profissional indisponível. Feche e reabra para tentar novamente.';
-     lastMarkup=undefined;
-     hasResult=false;
-    }
-   }finally{loading=false;}
-  }
-  void readEntry().catch(()=>{});
-  details.addEventListener('toggle',()=>refreshPanel({openOnly:true}));
-  return refreshPanel;
- });
+  })().finally(()=>{professionalRequest=null;});
+ }
+ for(const {details} of professionalPanels)details.addEventListener('toggle',()=>{if(details.open)return refreshProfessional();});
+ void refreshProfessional();
  const refreshParticipation=participationKinds.flatMap(kind=>{
   const panels=Array.from(host.querySelectorAll(`[data-person-participation="${kind}"]`),details=>({
    details,uid:rows[Number(details.dataset.participationPerson)].profile.uid,
@@ -262,7 +239,7 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
    return request||=(async()=>{
    try{
     const {cycle,completedUids,completionDates,pendingDocumentUids}=await participationReaders[kind]();
-    if(typeof cycle!=='string'||!/^\d{4}$/.test(cycle)||!Array.isArray(completedUids)||
+    if(!validCycle(cycle)||!Array.isArray(completedUids)||
       completedUids.some(uid=>typeof uid!=='string'||!uid))throw Error('PEOPLE_PARTICIPATION_LIST');
     if(!registrationCurrent())return;
     const completed=new Set(completedUids);
@@ -272,9 +249,8 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
      details.dataset.registrationState=confirmed?'complete':'pending';
      status.textContent=confirmed?'Realizado':'Pendente';
      if(documents)documents.hidden=!confirmed||!pendingDocuments.has(uid);
-     const date=confirmed&&completionDates&&Object.hasOwn(completionDates,uid)?formatDisplayDate(completionDates[uid]):'';
-     target.innerHTML=`<dl class="people-fields"><div><dt>Ciclo</dt><dd>${h(cycle)}</dd>${
-      confirmed?`<dd>${h(date||'Data indisponível')}</dd>`:''}</div></dl>`;
+     const completion=completionDates&&Object.hasOwn(completionDates,uid)?completionDates[uid]:null;
+     target.innerHTML=cycleCard(cycle,confirmed,completion);
     }
    }catch{
     if(!registrationCurrent())return;
@@ -291,8 +267,8 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
   void refresh();
   return [refresh];
  });
- if(refreshPanels.length||refreshParticipation.length)watchRegistrationChanges(
-  ()=>Promise.all([...refreshPanels,...refreshParticipation].map(refresh=>refresh())),
+ if(professionalPanels.length||refreshParticipation.length)watchRegistrationChanges(
+  ()=>Promise.all([refreshProfessional(),...refreshParticipation.map(refresh=>refresh())]),
   {isCurrent:()=>host.isConnected&&registrationCurrent(),document:host.ownerDocument,intervalMs:300_000}
  );
 }

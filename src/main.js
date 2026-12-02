@@ -2042,7 +2042,6 @@ async function loadModule(route) {
         renderAccountActions:administration?.renderProfile,
         registrationCurrent:adminCurrent,
         participationReaders,
-        readRegistrationFiles:registrationRequest?subjectUid=>registrationRequest('LIST_SUBJECT',{uid:subjectUid},'drive'):null,
         contactFailed:contactsResult.status==='rejected',profilesFailed:profilesResult.status==='rejected',
         occurrenceGrantAccess,
         roleLabel:role=>userRoles.find(([id])=>id===role)?.[1]||role

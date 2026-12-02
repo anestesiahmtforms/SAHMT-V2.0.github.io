@@ -4,7 +4,7 @@ import {createVaccinationProofService} from './vaccination-proofs.js';
 import {SURVEY_ACTIVITIES} from '../communication/obligations.js';
 import {VACCINATION_YEARS,vaccinationCatalogYear,validateVaccinationInput,isVaccinationAdmin} from '../src/vaccination-domain.js';
 import {awardUpdatedVaccinations} from './vaccination-performance.js';
-import {formatDisplayDate} from '../src/date-format.js';
+import {formatDisplayDateTime} from '../src/date-format.js';
 
 const folder = 'consultas/biosseguranca/vacinacao';
 const actions=new Set(['OBLIGATION_CATALOG','OBLIGATION_ELIGIBILITY','OBLIGATION_STATUS','ADMIN_PARTICIPATION']);
@@ -73,7 +73,7 @@ export function createFeBiosafetyService({store,obligationAdminStore=null,checkF
         const savedEmail=emailKey(record.email);
         if(!validUid(record.uid)||id!==record.uid+'_'+year||Object.hasOwn(record,'email')&&!savedEmail)return [];
         const result=vaccinationCompletion(record,record.uid,year,savedEmail);
-        return result.completed?[{uid:record.uid,savedEmail,date:formatDisplayDate(result.completedAt??createdAt)||null}]:[];
+        return result.completed?[{uid:record.uid,savedEmail,date:formatDisplayDateTime(result.completedAt??createdAt,{seconds:true})||null}]:[];
       });
       const uploaded=new Map();
       for(const proof of proofs||[]){

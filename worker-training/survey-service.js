@@ -6,7 +6,7 @@ import {assignedInstitutionalGroup,institutionalAssignmentKey,registrationMailbo
 import {functionalSurveyCharts} from '../src/functional-survey-charts.js';
 import {registrationConvocationAffiliation,registrationConvocationScope,SURVEY_ACTIVITIES} from '../communication/obligations.js';
 import {vaccinationCatalogYear} from '../src/vaccination-domain.js';
-import {formatDisplayDate} from '../src/date-format.js';
+import {formatDisplayDateTime} from '../src/date-format.js';
 const fail=(code,status=400)=>{throw Object.assign(Error(code),{code,status});};
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
@@ -43,7 +43,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
         if(!exact(record,['uid','survey','cycle','completed'])||!validUid(record.uid)||
           id!==`${record.uid}_${survey}_${CYCLE}`||record.survey!==survey||record.cycle!==CYCLE||record.completed!==true)
           fail('SURVEY_PARTICIPATION_INVALID',503);
-        return [record.uid,formatDisplayDate(createdAt)||null];
+        return [record.uid,formatDisplayDateTime(createdAt,{seconds:true})||null];
       });
       if(!(await activeProfile(identity)).administrator)fail('SURVEY_FORBIDDEN',403);
       return {cycle:CYCLE,completedUids:completions.map(([uid])=>uid),completionDates:Object.fromEntries(completions)};

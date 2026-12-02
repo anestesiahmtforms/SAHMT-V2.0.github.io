@@ -99,12 +99,12 @@ test('administrative vaccination participation returns only status and original 
  };
  await assert.rejects(request('vaccination','ADMIN_PARTICIPATION',selection),{code:'VAC_FORBIDDEN'});
  assert.deepEqual(await request('vaccination','ADMIN_PARTICIPATION',selection,'admin'),{
-  cycle:'2026',completedUids:['team'],completionDates:{team:'14/11/2026'},pendingDocumentUids:['team']
+  cycle:'2026',completedUids:['team'],completionDates:{team:'14/11/2026, 12:00:00'},pendingDocumentUids:['team']
  });
  await request('documents','UPLOAD',{context:'VACCINATION',year:2026,subject:'mmr',requestId:'12345678-1234-4234-8234-123456789012',
   mimeType:'application/pdf',dataBase64:Buffer.from('%PDF-1.7\n%%EOF').toString('base64')});
  assert.deepEqual(await request('vaccination','ADMIN_PARTICIPATION',selection,'admin'),{
-  cycle:'2026',completedUids:['team'],completionDates:{team:'14/11/2026'},pendingDocumentUids:[]
+  cycle:'2026',completedUids:['team'],completionDates:{team:'14/11/2026, 12:00:00'},pendingDocumentUids:[]
  });
 });
 
