@@ -110,11 +110,12 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 }
 .qm-month-card {
  --qm-month-action-height:44px;
+ --qm-month-action-count:2;
  --qm-month-card-padding:clamp(6px,1.25vw,12px);
  --qm-month-card-radius:clamp(10px,2vw,17px);
  display:grid;
  grid-template-columns:minmax(0,1fr);
- grid-template-rows:auto repeat(2,minmax(var(--qm-month-action-height),1fr));
+ grid-template-rows:auto repeat(var(--qm-month-action-count),minmax(var(--qm-month-action-height),1fr));
  align-items:center;
  gap:clamp(4px,1vw,8px);
  min-width:0;
@@ -126,6 +127,7 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
  box-shadow:0 2px 5px #183e5510;
  text-align:center;
 }
+.qm-month-card--quarter {--qm-month-action-count:3}
 .qm-month-card h4 {
  margin:calc(-1 * var(--qm-month-card-padding)) calc(-1 * var(--qm-month-card-padding)) 0;
  padding:var(--qm-month-card-padding) 4px 2px;
@@ -167,6 +169,12 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
  border-color:#a6c2d6;
  color:#17476b;
 }
+.qm-month-card .qm-month-action--analysis {
+ background:#fffdf3;
+ border-color:#cfbf87;
+ color:#574612;
+ box-shadow:0 0 0 2px #ffffffcc,0 0 7px #fff1ac;
+}
 .qm-month-card .qm-month-action:hover:not(:disabled) {filter:brightness(.96)}
 .qm-month-card .qm-month-action:active {transform:none}
 .qm-month-card .qm-month-action:disabled {opacity:.6;cursor:wait}
@@ -188,7 +196,7 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 @media(min-width:680px) and (max-height:520px) {
  .qm-calendar {grid-template-columns:repeat(6,minmax(0,1fr))}
 }
-@media(max-height:640px) {
+@media(max-width:480px),(max-height:640px) {
  .qm-dialog--calendar .qm-dialog__header {gap:3px;padding-block:6px}
  .qm-dialog--calendar .qm-dialog__footer {padding-top:6px}
  .qm-month-card {--qm-month-action-height:36px;--qm-month-card-padding:5px;gap:4px}

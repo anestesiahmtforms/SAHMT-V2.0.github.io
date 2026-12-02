@@ -73,22 +73,39 @@ test('monthly home and single-modal navigation across viewport sizes',async()=>{
      fillsBody:calendar.getBoundingClientRect().height>=available-2,
      colors:new Set(months.map(node=>getComputedStyle(node).backgroundImage)).size,
      stripeColors:[...new Set(months.map(node=>getComputedStyle(node.querySelector('h4')).backgroundColor))],
+     analysisMonths:months.filter(node=>node.querySelector('[data-qm-month-action="analysis"]')).map(node=>Number(node.dataset.qmMonth)),
      invalidCards:months.flatMap(node=>{
-      const [heading,data,indicators]=node.children;
+      const [heading,data,indicators,analysis]=node.children;
       const card=node.getBoundingClientRect(),title=heading.getBoundingClientRect();
       const cardStyle=getComputedStyle(node);
       const entry=data.getBoundingClientRect(),results=indicators.getBoundingClientRect();
+      const analysisBounds=analysis?.getBoundingClientRect();
       const tolerance=1;
       const valid=node.scrollWidth<=node.clientWidth+tolerance&&!node.matches('button,a,[role="button"]')
        &&Math.abs(title.left-card.left-parseFloat(cardStyle.borderLeftWidth))<tolerance
        &&Math.abs(card.right-title.right-parseFloat(cardStyle.borderRightWidth))<tolerance
        &&title.bottom<=entry.top+tolerance&&entry.bottom<=results.top+tolerance
-       &&entry.height>=36-tolerance&&results.height>=36-tolerance&&results.bottom<=card.bottom+tolerance;
+       &&entry.height>=36-tolerance&&results.height>=36-tolerance&&results.bottom<=card.bottom+tolerance
+       &&(!analysisBounds||(results.bottom<=analysisBounds.top+tolerance&&analysisBounds.height>=36-tolerance
+        &&analysisBounds.bottom<=card.bottom+tolerance&&getComputedStyle(analysis).boxShadow!=='none'));
       return valid?[]:[{month:heading.textContent,clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,
        title: title.toJSON(),data:entry.toJSON(),indicators:results.toJSON(),card:card.toJSON()}];
      })};
    });
-   assert.deepEqual(layout,{centered:true,fillsBody:true,colors:12,stripeColors:['rgb(217, 234, 244)'],invalidCards:[]},name);
+   assert.deepEqual(layout,{centered:true,fillsBody:true,colors:12,stripeColors:['rgb(217, 234, 244)'],analysisMonths:[3,6,9,12],invalidCards:[]},name);
+   await openMonth(page,9,'analysis');
+   assert.equal(await page.locator('#qm-dialog-title').innerText(),'Análise · 3º trimestre de 2026',name);
+   assert.equal(await page.locator('[data-quarter-indicator] option').count(),19,name);
+   assert.equal(await page.getByRole('button',{name:'Abrir análise',exact:true}).isEnabled(),false,name);
+   await page.locator('[data-quarter-indicator]').selectOption('QM02');
+   await page.getByRole('button',{name:'Abrir análise',exact:true}).click();
+   assert.equal(await page.locator('[data-quarter]').inputValue(),'3',name);
+   assert.equal(await page.locator('[data-quarter-year]').inputValue(),'2026',name);
+   assert.match(await page.locator('#qm-dialog-title').innerText(),/^QM02/,name);
+   await page.locator('[data-qm-close]').click();
+   assert.equal(await page.locator('[data-quarter-indicator]').inputValue(),'QM02',name);
+   await page.locator('[data-qm-close]').click();
+   assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Análise de Setembro',name);
    await page.getByRole('heading',{name:'Novembro',exact:true}).click();
    assert.equal(await page.locator('.qm-dialog--calendar[open]').count(),1,name);
    await openMonth(page,11,'data');
