@@ -1238,7 +1238,7 @@ button:focus-visible,[role="button"]:focus-visible,input[type="button"]:focus-vi
 html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;overscroll-behavior:none}
 .app-shell--labels{position:fixed;inset:0;display:flex;flex-direction:column;width:100%;height:100dvh;min-height:0;overflow:hidden;overscroll-behavior:none;box-sizing:border-box}
 .app-shell--labels .topbar{position:relative;top:auto;flex:0 0 auto}
-:is(.app-shell--labels,.app-shell--schedule)>.topbar{padding-bottom:0}
+:is(.app-shell--labels,.app-shell--schedule,.app-shell--checklist)>.topbar{padding-bottom:0}
 :is(.app-shell--labels,.app-shell--schedule)>.topbar>.identity-card{margin-bottom:0}
 .app-shell--labels .main-content{display:flex;flex:1 1 auto;flex-direction:column;width:90%!important;height:auto;min-height:0;max-height:none;margin:0 auto;padding:5px 0 10px;overflow:hidden;box-sizing:border-box}
 .app-shell--labels .module-view--labels{flex:1 1 auto;width:100%;height:100%;min-height:0;max-height:none;box-sizing:border-box;overflow:hidden;justify-content:space-between}
@@ -1474,7 +1474,7 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 /* Checklist: tela fixa; imagem completa e ações distribuídas na altura disponível. */
 .app-shell--checklist{position:fixed;inset:0;display:flex;flex-direction:column;width:100%;height:100dvh;min-height:0;overflow:hidden;overscroll-behavior:none}
 .app-shell--checklist .topbar{position:relative;top:auto;flex:0 0 auto}
-.app-shell--checklist .main-content{display:flex;flex:1 1 0;flex-direction:column;width:90%!important;height:auto;min-height:0;max-height:none;margin:0 auto;padding:6px 0 8px;overflow:hidden}
+.app-shell--checklist .main-content{display:flex;flex:1 1 0;flex-direction:column;width:90%!important;height:auto;min-height:0;max-height:none;margin:0 auto;padding:5px 0 8px;overflow:hidden}
 .app-shell--checklist .main-content>.notice{flex:0 0 auto;margin:0 0 5px;padding:5px;font-size:.65rem}
 .app-shell--checklist .module-view--checklist{display:grid;flex:1 1 0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) clamp(72px,16dvh,128px) clamp(38px,6.5dvh,56px) clamp(34px,5.8dvh,48px);align-content:stretch;gap:clamp(5px,1dvh,9px);width:100%;height:100%;min-height:0;max-height:none;padding:clamp(6px,1.2dvh,12px);overflow:hidden}
 .app-shell--checklist .module-view--checklist>.checklist-visual{display:grid;grid-template-rows:auto minmax(0,1fr);gap:4px;width:100%;height:100%;min-height:0;margin:0;padding:5px;border-radius:16px;overflow:hidden}
@@ -1490,7 +1490,8 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
  :is(.app-shell--checklist,.app-shell--training) .identity-card{min-height:102px;padding:6px 10px 8px;grid-template-rows:minmax(44px,1fr) auto;row-gap:5px}
  :is(.app-shell--checklist,.app-shell--training) .identity-card .brand img{width:34px;height:34px}
  :is(.app-shell--checklist,.app-shell--training) .events-header-operational:is(.checklist-title,.training-title){min-height:25px;padding:3px 6px;font-size:.68rem}
- :is(.app-shell--checklist,.app-shell--training) .topbar{padding-top:max(5px,env(safe-area-inset-top));padding-bottom:5px}
+ :is(.app-shell--checklist,.app-shell--training) .topbar{padding-top:max(5px,env(safe-area-inset-top))}
+ .app-shell--training .topbar{padding-bottom:5px}
  .app-shell--checklist .module-view--checklist{grid-template-rows:minmax(0,1fr) 68px 34px 30px;gap:4px;padding:5px}
  .app-shell--checklist .checklist-visual figcaption{font-size:.58rem}
  .app-shell--checklist .checklist-qr-launcher svg{width:26px;height:26px}
@@ -1895,7 +1896,7 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
  --checklist-menu-image:calc((90vw - 2*var(--checklist-menu-padding) - 16px)*.6666667 + 28px);
  flex:1 1 0;height:100%;max-height:100%;
  grid-template-rows:minmax(0,var(--checklist-menu-image)) minmax(var(--checklist-menu-qr),1fr) minmax(var(--checklist-menu-reports),2fr) minmax(var(--checklist-menu-home),1fr);
- align-content:stretch;gap:var(--checklist-menu-gap);padding:var(--checklist-menu-padding)
+ align-content:stretch;gap:var(--checklist-menu-gap);padding:var(--checklist-menu-padding);padding-block-start:6px
 }
 .app-shell--checklist .module-view--checklist:not(:has(>.checklist-qr-launcher)){
  grid-template-rows:minmax(0,var(--checklist-menu-image)) minmax(var(--checklist-menu-reports),2fr) minmax(var(--checklist-menu-home),1fr)
