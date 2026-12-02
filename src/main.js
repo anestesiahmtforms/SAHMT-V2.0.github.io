@@ -16,7 +16,7 @@ import './performance-ui.css';
 import './fc-performance.css';
 import {fcPerformanceEnabled} from './fc-performance-data.js';
 import './catalog-folders.css';
-import {MEMBER_CATEGORIES,mergeMemberCategoryAssignments,memberCategoryCounts} from './member-categories.js';
+import {mergeMemberCategoryAssignments} from './member-categories.js';
 import {withinDeadline} from './async-deadline.js';
 import './management-cards.css';
 import {managementAreaIcon} from './management-area-icons.js';
@@ -81,7 +81,8 @@ import {repairAppFiles, staleModuleFailure} from './app-repair.js';
 import {installAppUpdatePrompt} from './app-updates.js';
 import './app-updates.css';
 import {installTargetedAppUpdates} from './app-updates-targeted.js';
-import {APP_VERSION} from './app-version.js';
+import {APP_VERSION,deviceVersionLabel} from './app-version.js';
+import {GENERAL_READ_PERMISSIONS} from './general-access.js';
 import {getDailyHomeWelcomeMessage,millisecondsUntilHomeWelcomeChange} from './home-welcome.js';
 import './app-updates-targeted.css';
 import './functional-ui.css';
@@ -252,7 +253,6 @@ let cleanupCurrentModule = null;
 let obligationBanner = null;
 let obligationBannerUid = '';
 let cleanupDocumentTraining = null;
-let cleanupUserInspection = null;
 let evaluationModuleGeneration = 0;
 let cleanupLabelMedia = null;
 let loadedTrainingCatalog = [];
@@ -1063,10 +1063,6 @@ function actionForm(route) {
     <p id="event-catalog-stale" class="record-meta" role="status" hidden></p>
     <input name="editEventId" type="hidden"><input name="editEventVersion" type="hidden"><div class="admin-user-actions"><button class="primary-button" type="submit" disabled>Salvar evento</button><button class="secondary-button" id="event-edit-cancel" type="button" hidden>Cancelar edição</button></div><p id="event-form-status" class="record-meta" role="status" aria-live="polite"></p><button class="secondary-button" id="event-conflict-refresh" type="button" hidden>Atualizar relatório para comparar</button></form><footer class="event-launch-footer"><form method="dialog"><button class="secondary-button" id="event-launch-back" type="submit" aria-label="Voltar ao app">Voltar</button></form></footer></dialog>`;
   }
-  if (route === 'people' && can('usersManage') && can('eventsCatalogManage')) return `<details class="quick-form"><summary>Configurar opções de Eventos</summary><form id="event-catalog-form">
-    <p class="record-meta">Pagadores e credores disponíveis no lançamento de Eventos.</p>
-    <div class="form-grid"><label>Pagadores · um por linha<textarea name="payers" rows="4" maxlength="12000" placeholder="Uma opção por linha"></textarea></label><label>Credores · um por linha<textarea name="creditors" rows="4" maxlength="12000" placeholder="Uma opção por linha"></textarea></label></div>
-    <button class="secondary-button" type="submit" disabled>Salvar opções</button><p id="event-catalog-status" class="record-meta" role="status" aria-live="polite"></p></form></details>`;
   if (route === 'training' && can('trainingsManage')) return `<details class="quick-form"><summary>Gerenciar catálogo de treinamentos</summary><form id="training-catalog-form">
     <div class="form-grid"><label>Título<input name="title" required maxlength="120"></label><label>Link do YouTube<input name="videoUrl" type="url" required maxlength="600" placeholder="https://youtu.be/…"></label>
     <label>Descrição<input name="description" maxlength="500"></label><label>Pontos de acesso<input name="accessPoints" type="number" min="0" max="1000" step="0.01" value="0" required></label>
@@ -1097,8 +1093,8 @@ function shellView() {
   if(route==='functional'&&session.status==='signed-in')return '<main><dialog class="functional-dialog" id="functional-dialog" aria-labelledby="functional-title"><header class="functional-person" data-fk-header><h1 id="functional-title" tabindex="-1" autofocus>DADOS FUNCIONAIS</h1><h2 data-fk-owner hidden></h2><p class="functional-recognition" data-fk-recognition hidden></p><p class="functional-tenure" data-fk-tenure hidden aria-live="polite">Hoje você tem: <strong data-fk-duration></strong> de trabalho e dedicação à nossa equipe.</p></header><h2 class="functional-topics-title" id="fk-topics-title" tabindex="-1" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5H5v16h14V5h-3M9 3h6v4H9zM12 10v6M9 13h6M9 18h6"/></svg><span>TÓPICOS FUNCIONAIS</span></h2><div id="module-content" class="functional-dialog-content"><p role="status">Abrindo seu perfil funcional…</p></div><footer><button type="button" class="secondary-button" data-route="management-hub">Voltar à Governança</button></footer></dialog></main>';
   if(route==='year-end-schedule'&&session.status==='signed-in')return '<main class="year-end-entry" id="module-content"><p role="status">Preparando a escala…</p></main>';
   if(route==='people'&&session.status==='signed-in')return renderFiAdminDialog({
-    title:labels[route][0],displayName:session.profile?.displayName||session.user.displayName||'Usuário',
-    body:(notice?`<p class="notice" role="status">${escapeHtml(notice)}</p>`:'')+actionForm(route)+'<div id="module-content" class="module-content"><p class="loading">Carregando informações…</p></div>'
+    title:'CENTRAL ADMINISTRATIVA E PESSOAS',people:true,displayName:session.profile?.displayName||session.user.displayName||'Usuário',
+    body:(notice?`<p class="notice" role="status">${escapeHtml(notice)}</p>`:'')+'<div id="module-content" class="module-content"><p class="loading">Carregando informações…</p></div>'
   });
   const profile = session.profile;
   const modeSelector = route === 'home' && session.accountMode ? `<label class="account-mode">Modo de uso <select data-account-mode><option value="administrator"${session.accountMode === 'administrator' ? ' selected' : ''}>ADMINISTRADOR</option><option value="team"${session.accountMode === 'team' ? ' selected' : ''}>EQUIPE</option></select></label>` : '';
@@ -2000,14 +1996,12 @@ async function loadModule(route) {
         const result=await readFunctionalTeamOverview({faAuth,uid,subjectUid,isCurrent:adminCurrent});
         return result.teamJoinedOn;
       }:null;
-      const controls=document.createElement('section');
       const directory=document.createElement('section');
-      content.replaceChildren(controls,directory);
-      const assignments=assignmentsResult.value||[];
-      let profiles=profilesResult.value||[],categoryLoadFailed=assignmentsResult.status==='rejected';
-      if(canManage()&&!categoryLoadFailed){
-        try{profiles=mergeMemberCategoryAssignments(profiles,assignments);}
-        catch{categoryLoadFailed=true;}
+      content.replaceChildren(directory);
+      let profiles=profilesResult.value||[];
+      if(assignmentsResult.status==='fulfilled'){
+        try{profiles=mergeMemberCategoryAssignments(profiles,assignmentsResult.value);}
+        catch{/* Keep the membership information already in the profiles. */}
       }
       const occurrenceGrantAccess=adminCurrent()?async (kind,subjectUid,enabled)=>{
         const [{getIndicatorsAuth,getIndicatorsFirestore,waitForIndicatorsSession},{createOccurrenceRepository}]=await Promise.all([
@@ -2020,7 +2014,7 @@ async function loadModule(route) {
         return enabled;
       }:null;
       const administration=canManage()?await preparePeopleAdministration({
-        content,controls,profiles,assignments:categoryLoadFailed?[]:assignments,categoryLoadFailed,isCurrent:canManage
+        content,profiles,isCurrent:canManage
       }):null;
       if(!current())return;
       const participationReaders=adminCurrent()?{
@@ -2047,23 +2041,6 @@ async function loadModule(route) {
         roleLabel:role=>userRoles.find(([id])=>id===role)?.[1]||role
       });
       administration?.bind();
-      if(canManage()&&can('eventsCatalogManage')){
-        bindEventCatalogForm();
-        const form=document.querySelector('#event-catalog-form');
-        const panel=form?.closest('details');
-        const submit=form?.querySelector('[type=submit]');
-        let loading=false;
-        const load=async()=>{
-          if(!panel.open||!submit.disabled||loading||!canManage())return;
-          loading=true;
-          try{
-            const result=await loadEventEntryCatalog();
-            if(canManage()&&result?.ok&&result.catalog?.stale!==true)submit.disabled=false;
-          }finally{loading=false;}
-        };
-        panel?.addEventListener('toggle',()=>void load());
-        if(panel?.open)void load();
-      }
       if(!can('peopleManage')||!operationalRouteActivityAllowed('people'))return;
       content.insertAdjacentHTML('beforeend','<button class="secondary-button" type="button" id="sync-event-members">Atualizar siglas de Eventos</button><p id="event-members-sync-status" class="record-meta" role="status" aria-live="polite"></p>');
       content.querySelector('#sync-event-members').addEventListener('click',async event=>{
@@ -2261,45 +2238,95 @@ async function loadOfflineView(target) {
   target.querySelector('[data-google-project-access]')?.addEventListener('click',()=>googleAccessPanel?.open());
 }
 
-async function preparePeopleAdministration({content,controls,profiles,assignments,categoryLoadFailed,isCurrent}) {
-    const {fiAdminEnabled,readAppFeatures}=await import('./fi-admin-data.js');
-    let configuredFeatures=appFeatures;
+async function preparePeopleAdministration({content,profiles,isCurrent}) {
+    const [{readUserAppUpdates,saveUserPermissions},{latestPwaInstallation}]=await Promise.all([
+      import('./fi-admin-data.js'),import('./app-installation-status.js')
+    ]);
     if(!isCurrent())return null;
-    const categoryCounts=memberCategoryCounts(assignments);
-    const categorySummary=`<details class="quick-form"><summary>Categorias dos membros</summary><p class="record-meta">Categorias de vínculo e responsabilidade podem se sobrepor. A classificação não concede permissões automaticamente.</p>${categoryLoadFailed?'<p role="status">Classificações ainda não disponíveis nesta instância.</p>':`<ul>${Object.entries(MEMBER_CATEGORIES).map(([id,label])=>`<li>${escapeHtml(label)}: <strong>${categoryCounts[id]}</strong></li>`).join('')}</ul><p class="record-meta">${assignments.filter(row=>row.identityStatus==='PENDING_ACCOUNT').length} classificação(ões) aguardando vínculo com uma conta.</p>`}</details>`;
-    const permissions = userPermissions.map(([id, title]) => `<label class="permission-option"><input type="checkbox" name="permission" value="${id}" ${['trainingsRead', 'notificationsRead'].includes(id) ? 'checked' : ''} ${['admin', 'usersManage'].includes(id) && !can('admin') ? 'disabled' : ''}><span>${escapeHtml(title)}</span></label>`).join('');
-    const featureSettings = can('admin') ? `<details class="quick-form" id="app-feature-settings"><summary>Disponibilidade dos módulos</summary><p>Ative ou oculte áreas na Home sem editar o código. As regras de acesso do Firestore continuam valendo mesmo para uma área oculta.</p><form id="app-feature-form"><fieldset><legend>Módulos do SAHMT</legend><div class="permission-grid">${[
-      ['checklist', 'Checklist'], ['labels', 'Etiquetas'], ['trainings', 'Desempenho'], ['management', 'Gestão'],
-      ['esg', 'ESG · preparado'], ['innovation', 'Inovação · preparada']
-    ].map(([id, title]) => `<label class="permission-option"><input type="checkbox" name="feature" value="${id}" ${configuredFeatures[id] ? 'checked' : ''} ${['esg', 'innovation'].includes(id) ? 'disabled' : ''}><span>${escapeHtml(title)}</span></label>`).join('')}</div></fieldset><p class="record-meta">ESG e Inovação ficam desativadas enquanto não houver uma área publicada. Eventos, Pessoas, Home e Sincronização permanecem disponíveis conforme as permissões.</p><div class="admin-user-actions"><button class="secondary-button" type="submit" disabled>Salvar disponibilidade</button></div><p id="app-feature-status" class="record-meta" role="status" aria-live="polite"></p></form></details>` : '';
+    const mayEdit=profile=>profile.uid!==session.user.uid&&(can('admin')||
+      profile.role!=='administrador_app'&&profile.permissions?.admin!==true&&profile.permissions?.usersManage!==true);
     const renderProfile = profile => {
       const active = profile.active === true && profile.access === true;
       const self = profile.uid === session.user.uid;
       const permissionSummary = Object.keys(profile.permissions || {}).filter((key) => profile.permissions[key] === true).length;
-      const privileged = profile.role === 'administrador_app' || profile.permissions?.admin === true || profile.permissions?.usersManage === true;
-      const editControl = self ? '<span class="record-meta">Perfil atual</span>' : privileged && !can('admin') ? '<span class="record-meta">Edição restrita a administrador</span>' : `<button type="button" class="secondary-button" data-edit-user="${escapeHtml(profile.uid)}">Editar</button>`;
+      const editControl = self ? '<span class="record-meta">Perfil atual</span>' : !mayEdit(profile) ? '<span class="record-meta">Edição restrita a administrador</span>' : '<button type="button" class="secondary-button" data-edit-user>Editar</button>';
       const cohort = firstLoginCohortForDisplay(profile.firstLoginCohort);
       const protectedCohort = PROTECTED_FIRST_LOGIN_COHORTS.includes(profile.firstLoginCohort);
       const cohortControl = firstLoginCohortAdminUiEnabled && can('admin') ? `<div class="first-login-cohort-controls"><label>Primeiro login<select data-first-login-cohort="${escapeHtml(profile.uid)}" ${protectedCohort ? 'disabled' : ''}>${FIRST_LOGIN_COHORTS.map((value) => `<option value="${value}" ${cohort === value ? 'selected' : ''}>${value}</option>`).join('')}</select></label>${protectedCohort ? '<small>Classificação protegida; não pode ser reclassificada por este painel.</small>' : `<button type="button" class="secondary-button" data-save-first-login-cohort="${escapeHtml(profile.uid)}">Salvar classificação</button>`}<small data-first-login-cohort-status="${escapeHtml(profile.uid)}">A classificação não altera função, permissões, atividade ou acesso.</small></div>` : '';
       const cohortSummary = firstLoginCohortAdminUiEnabled && can('admin') ? `<small>Primeiro login: ${cohort}${profile.firstLoginCohort ? '' : ' · não classificado'}</small>` : '';
-      const membershipSummary=(profile.memberCategories||[]).map(key=>MEMBER_CATEGORIES[key]).filter(Boolean).join(' · ')||'Sem classificação';
       const fhControl=can('labelsManage')&&(typeof operationalRouteActivityAllowed!=='function'||operationalRouteActivityAllowed('labels'))?`<details class="fh-label-permissions" data-fh-profile="${escapeHtml(profile.uid)}"><summary>Permissões de Etiquetas · FH</summary><fieldset><legend>Acesso independente em FH</legend>${[['labelsRead','Consultar etiquetas'],['labelsWrite','Registrar e editar etiquetas'],['labelsManage','Administrar Etiquetas e permissões']].map(([key,title])=>`<label class="permission-option"><input type="checkbox" data-fh-label-permission="${key}" disabled><span>${title}</span></label>`).join('')}</fieldset><button type="button" class="secondary-button" data-save-fh-label-permissions="${escapeHtml(profile.uid)}" disabled>Salvar permissões em FH</button><small role="status" data-fh-permission-status></small></details>`:'';
-      return `<details class="people-account-actions" data-admin-user-row><summary>Gerenciar usuário</summary><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small><small>Categorias: ${escapeHtml(membershipSummary)}</small>${cohortSummary}<code>${escapeHtml(profile.uid)}</code></div><div class="admin-user-actions">${editControl}${can('admin')?`<button class="secondary-button" type="button" data-inspect-user="${escapeHtml(profile.uid)}">Consultar como usuário</button><button class="secondary-button" type="button" data-user-app-updates="${escapeHtml(profile.uid)}">Atualização do aparelho</button>`:''}</div>${cohortControl}${fhControl}<div data-user-editor-slot></div></details>`;
+      const initialStatus=can('admin')?'Aguardando consulta':'Disponível para administradores';
+      return `<details class="people-account-actions" data-admin-user-row="${escapeHtml(profile.uid)}"><summary>Gerenciar usuário</summary><dl class="people-pwa-status" aria-live="polite"><div><dt>Última conexão com o PWA</dt><dd data-pwa-last-seen>${initialStatus}</dd></div><div><dt>Versão atual do PWA</dt><dd data-pwa-version>—</dd></div></dl><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small>${cohortSummary}</div><div class="admin-user-actions">${editControl}</div><div data-user-editor-slot></div>${cohortControl}${fhControl}</details>`;
     };
-    const directProvisioning=fiAdminEnabled();
-    controls.innerHTML = `<div data-new-user-slot>
-      <details id="admin-user-editor" class="quick-form admin-user-form"><summary id="user-form-summary">Cadastrar usuário</summary><section class="panel"><h3 id="user-form-title">Provisionar perfil SAHMT</h3><p>Use o e-mail Google da pessoa. Para o primeiro cadastro, a conta precisa ter entrado no SAHMT pelo menos uma vez.</p>
-        <form id="admin-user-form"><div class="form-grid"><label>UID Firebase<input name="uid" ${directProvisioning?'':'required'} maxlength="128" autocomplete="off" placeholder="${directProvisioning?'Localizado pelo e-mail':'UID da conta Firebase'}"></label><label>E-mail do Google<input name="email" type="email" required maxlength="200" autocomplete="off"></label><label>Nome exibido<input name="displayName" required maxlength="120"></label><label>Sigla<input name="sigla" maxlength="20"></label><label>Telefone<input name="phone" type="tel" maxlength="40"></label><label>Função<select name="role" required>${userRoles.map(([id, title]) => `<option value="${id}" ${id === 'temporario' ? 'selected' : ''} ${id === 'administrador_app' && !can('admin') ? 'disabled' : ''}>${escapeHtml(title)}</option>`).join('')}</select></label></div>
-          <fieldset><legend>Permissões SAHMT</legend><p class="record-meta">Desempenho e Notificações são liberados para todos os perfis aprovados. As demais permissões seguem a seleção abaixo.</p><div class="permission-grid">${permissions}</div></fieldset>
-          <div class="admin-user-flags"><label><input type="checkbox" name="active" checked> Perfil ativo</label><label><input type="checkbox" name="access" checked> Acesso ao SAHMT</label></div>
-          <div class="admin-user-actions"><button class="primary-button" type="submit">Salvar perfil</button><button class="secondary-button" id="cancel-user-edit" type="button" hidden>Cancelar edição</button></div><p id="admin-user-status" class="record-meta" role="status" aria-live="polite"></p>
-        </form>
-      </section></details></div>
-      ${can('admin') ? '<section class="admin-user-list"><h3>Atualização dos aparelhos</h3><p>Exija a versão atual para todos com acesso ativo ou use “Atualização do aparelho” no perfil de uma pessoa. Cada aparelho confirma separadamente.</p><button type="button" class="primary-button" data-all-app-updates>ATUALIZAR TODOS OS USUÁRIOS</button> <button type="button" class="secondary-button" data-app-updates-monitor>CONFERIR CONFIRMAÇÕES DA EQUIPE</button></section>' : ''}
-      ${featureSettings}${categorySummary}`;
 
     function bind(){
       const profilesByUid=new Map(profiles.map(profile=>[profile.uid,profile]));
+      content.querySelectorAll('[data-admin-user-row]').forEach(row=>{
+        const profile=profilesByUid.get(row.dataset.adminUserRow);
+        if(!profile)return;
+        const lastSeen=row.querySelector('[data-pwa-last-seen]');
+        const version=row.querySelector('[data-pwa-version]');
+        let reading=false;
+        row.addEventListener('toggle',async()=>{
+          if(!row.open||reading||!isCurrent()||!can('admin'))return;
+          reading=true;
+          lastSeen.textContent='Consultando…';
+          version.textContent='—';
+          try{
+            const {devices}=await readUserAppUpdates(session.user.uid,profile.uid);
+            if(!isCurrent()||!can('admin'))return;
+            const latest=latestPwaInstallation(devices,deployment.target);
+            lastSeen.textContent=latest?formatDisplayDateTime(latest.lastSeenAt,{seconds:true}):'Sem conexão registrada';
+            if(latest)version.textContent=deviceVersionLabel(latest.device);
+          }catch{
+            if(isCurrent()&&can('admin'))lastSeen.textContent='Consulta indisponível';
+          }finally{reading=false;}
+        });
+        const edit=row.querySelector('[data-edit-user]');
+        const slot=row.querySelector('[data-user-editor-slot]');
+        edit?.addEventListener('click',()=>{
+          if(!isCurrent()||!mayEdit(profile)||slot.firstElementChild)return;
+          const selectable=userPermissions.filter(([id])=>!GENERAL_READ_PERMISSIONS.includes(id)&&
+            (can('admin')||!['admin','usersManage'].includes(id)));
+          slot.innerHTML=`<form class="admin-user-form people-permission-form"><fieldset><legend>Permissões SAHMT</legend><div class="permission-grid">${selectable.map(([id,title])=>`<label class="permission-option"><input type="checkbox" name="permission" value="${id}" ${profile.permissions?.[id]===true?'checked':''}><span>${escapeHtml(title)}</span></label>`).join('')}</div></fieldset><div class="admin-user-actions"><button class="primary-button" type="submit">Salvar permissões</button><button class="secondary-button" type="button">Cancelar</button></div><p class="record-meta" role="status"></p></form>`;
+          const form=slot.querySelector('form');
+          const submit=form.querySelector('[type="submit"]');
+          const cancel=form.querySelector('[type="button"]');
+          const status=form.querySelector('[role="status"]');
+          const options=[...form.querySelectorAll('[name="permission"]')];
+          edit.disabled=true;
+          options[0]?.focus();
+          cancel.addEventListener('click',()=>{
+            form.remove();
+            edit.disabled=false;
+            edit.focus();
+          });
+          form.addEventListener('submit',async event=>{
+            event.preventDefault();
+            if(!isCurrent()||!mayEdit(profile)||submit.disabled)return;
+            const changes=Object.fromEntries(options.filter(input=>input.checked!==input.defaultChecked)
+              .map(input=>[input.value,input.checked]));
+            if(!Object.keys(changes).length){cancel.click();return;}
+            submit.disabled=cancel.disabled=true;
+            options.forEach(input=>{input.disabled=true;});
+            status.textContent='Salvando permissões…';
+            try{
+              await saveUserPermissions(profile.uid,changes,session.user.uid);
+              if(isCurrent()){notice='Permissões salvas.';await render();}
+            }catch(error){
+              if(!isCurrent())return;
+              status.textContent=['permission-denied','FI_ADMIN_FORBIDDEN'].includes(error.code)
+                ?'Seu perfil não tem autorização para alterar estas permissões.'
+                :error.code==='FI_ADMIN_STALE_VERSION'
+                ?'O perfil mudou desde a última consulta. Reabra Pessoas e tente novamente.'
+                :'Não foi possível salvar as permissões. Confira a conexão e tente novamente.';
+            }finally{
+              submit.disabled=cancel.disabled=false;
+              options.forEach(input=>{input.disabled=false;});
+            }
+          });
+        });
+      });
       let fhProfiles;
       content.querySelectorAll('[data-fh-profile]').forEach(panel=>{
         const subjectUid=panel.dataset.fhProfile;
@@ -2338,123 +2365,6 @@ async function preparePeopleAdministration({content,controls,profiles,assignment
           finally{busy=false;button.disabled=false;inputs.forEach(input=>{input.disabled=false;});}
         });
       });
-      const featureForm = content.querySelector('#app-feature-form');
-      const featureSettingsPanel=content.querySelector('#app-feature-settings');
-      let featureLoading=false,featureReady=false;
-      featureSettingsPanel?.addEventListener('toggle',async()=>{
-        if(!featureSettingsPanel.open||featureReady||featureLoading||!isCurrent()||!can('admin'))return;
-        featureLoading=true;
-        const status=featureForm.querySelector('#app-feature-status');
-        status.textContent='Consultando disponibilidade…';
-        try{
-          configuredFeatures=normalizeAppFeatures(await readAppFeatures(session.user.uid));
-          if(!isCurrent())return;
-          for(const input of featureForm.querySelectorAll('input[name=feature]'))input.checked=Boolean(configuredFeatures[input.value]);
-          featureReady=true;featureForm.querySelector('[type=submit]').disabled=false;status.textContent='';
-        }catch{if(isCurrent())status.textContent='Disponibilidade indisponível. Feche e reabra para tentar novamente.';}
-        finally{featureLoading=false;}
-      });
-      featureForm?.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const submit = featureForm.querySelector('[type="submit"]');
-        const status = featureForm.querySelector('#app-feature-status');
-        submit.disabled = true;
-        if (status) status.textContent = 'Salvando configurações…';
-        if(!featureReady||!isCurrent()||!can('admin'))return;
-        const nextFeatures = {...configuredFeatures};
-        featureForm.querySelectorAll('input[name="feature"]:not(:disabled)').forEach((input) => { nextFeatures[input.value] = input.checked; });
-        try {
-          const {saveAppFeatures} = await import('./fi-admin-data.js');
-          appFeatures = await saveAppFeatures(nextFeatures, session.user.uid);
-          notice = 'Disponibilidade dos módulos atualizada.';
-          await render();
-        } catch (error) {
-          if (status) status.textContent = error.code === 'permission-denied'
-            ? 'O Firestore recusou a alteração. Somente uma conta administradora pode mudar a disponibilidade.'
-            : `Não foi possível salvar as configurações: ${error.message || error}`;
-          submit.disabled = false;
-        }
-      });
-      let dialogSequence=0;
-      function bindDialog(button,open){
-        button.addEventListener('click',async()=>{
-          const actorUid=session.user?.uid;
-          if(!actorUid||!isCurrent()||!can('admin'))return;
-          const sequence=++dialogSequence;
-          const authorized=()=>sequence===dialogSequence&&isCurrent()&&session.user?.uid===actorUid&&can('admin');
-          cleanupUserInspection?.();
-          cleanupUserInspection=null;
-          button.disabled=true;
-          try{
-            const close=await open({actorUid,target:deployment.target,isCurrent:authorized});
-            if(authorized())cleanupUserInspection=close;else close?.();
-          }catch{
-            if(authorized()){notice='Não foi possível abrir esta ação. Confira a conexão e sua autorização.';await render();}
-          }finally{button.disabled=false;}
-        });
-      }
-      content.querySelectorAll('[data-inspect-user]').forEach(button=>bindDialog(button,async options=>{
-        const {openAdministrativeUserInspection}=await import('./admin-user-inspection.js');
-        if(options.isCurrent())return openAdministrativeUserInspection({...options,subjectUid:button.dataset.inspectUser,permissionLabels:Object.fromEntries(userPermissions)});
-      }));
-      for(const [selector,open] of [
-        ['[data-all-app-updates]','openAllAppUpdates'],
-        ['[data-app-updates-monitor]','openAppUpdatePanel']
-      ]){
-        const button=content.querySelector(selector);
-        if(button)bindDialog(button,async options=>{
-          const updates=await import('./app-updates-targeted-admin.js');
-          if(options.isCurrent())return updates[open](options);
-        });
-      }
-      content.querySelectorAll('[data-user-app-updates]').forEach(button=>bindDialog(button,async options=>{
-        const {openUserAppUpdates}=await import('./app-updates-targeted-admin.js');
-        if(options.isCurrent())return openUserAppUpdates({...options,profile:profilesByUid.get(button.dataset.userAppUpdates)});
-      }));
-      const form = content.querySelector('#admin-user-form');
-      const status = content.querySelector('#admin-user-status');
-      const editor=content.querySelector('#admin-user-editor');
-      const newUserSlot=content.querySelector('[data-new-user-slot]');
-      const resetForm = () => {
-        newUserSlot.append(editor);
-        editor.open=false;
-        form.reset();
-        form.elements.uid.readOnly = false;
-        form.elements.email.readOnly = false;
-        form.elements.active.checked = true;
-        form.elements.access.checked = true;
-        form.dataset.editingUid = '';
-        content.querySelector('#user-form-title').textContent = 'Provisionar perfil SAHMT';
-        content.querySelector('#user-form-summary').textContent = 'Cadastrar usuário ou editar perfil';
-        form.querySelector('[type="submit"]').textContent = 'Salvar perfil';
-        content.querySelector('#cancel-user-edit').hidden = true;
-        status.textContent = '';
-      };
-      const saveProfileButton=form.querySelector('[type=submit]');
-      content.querySelector('#cancel-user-edit').addEventListener('click',()=>{if(!saveProfileButton.disabled)resetForm();});
-      content.querySelectorAll('[data-edit-user]').forEach((button) => button.addEventListener('click', () => {
-        const profile=profilesByUid.get(button.dataset.editUser);
-        if(!isCurrent()||!profile||saveProfileButton.disabled)return;
-        button.closest('[data-admin-user-row]').querySelector('[data-user-editor-slot]').append(editor);
-        form.elements.uid.value = profile.uid || '';
-        form.elements.uid.readOnly = true;
-        form.elements.email.readOnly = true;
-        form.elements.email.value = profile.email || '';
-        form.elements.displayName.value = profile.displayName || '';
-        form.elements.sigla.value = profile.sigla || '';
-        form.elements.phone.value = profile.phone || '';
-        form.elements.role.value = userRoles.some(([id]) => id === profile.role) ? profile.role : 'temporario';
-        form.elements.active.checked = profile.active === true;
-        form.elements.access.checked = profile.access === true;
-        form.dataset.editingUid = profile.uid;
-        form.querySelectorAll('input[name="permission"]').forEach((input) => { input.checked = profile.permissions?.[input.value] === true || (profile.active === true && profile.access === true && ['trainingsRead', 'notificationsRead'].includes(input.value)); });
-        content.querySelector('#user-form-title').textContent = `Editar perfil · ${profile.displayName || profile.uid}`;
-        content.querySelector('#user-form-summary').textContent = 'Editando perfil existente';
-        form.querySelector('[type="submit"]').textContent = 'Atualizar perfil';
-        content.querySelector('#cancel-user-edit').hidden = false;
-        content.querySelector('#admin-user-editor').open = true;
-        form.scrollIntoView({behavior: 'smooth', block: 'start'});
-      }));
       content.querySelectorAll('[data-save-first-login-cohort]').forEach((button) => button.addEventListener('click', async () => {
         if (!isCurrent() || !firstLoginCohortAdminUiEnabled || !can('admin')) return;
         const row = button.closest('[data-admin-user-row]');
@@ -2479,39 +2389,6 @@ async function preparePeopleAdministration({content,controls,profiles,assignment
           button.disabled = false;
         }
       }));
-      form.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        if(!isCurrent())return;
-        const submit=form.querySelector('[type=submit]');
-        if(submit.disabled)return;
-        submit.disabled=true;
-        status.textContent = 'Salvando perfil…';
-        const permissions = Object.fromEntries([...form.querySelectorAll('input[name="permission"]')].map((input) => [input.value, input.checked]));
-        try {
-          const {saveUserProfile} = await import('./fi-admin-data.js');
-          if(!isCurrent())return;
-          await saveUserProfile({
-            uid: form.elements.uid.value,
-            email: form.elements.email.value,
-            displayName: form.elements.displayName.value,
-            sigla: form.elements.sigla.value,
-            phone: form.elements.phone.value,
-            role: form.elements.role.value,
-            active: form.elements.active.checked,
-            access: form.elements.access.checked,
-            permissions
-          }, session.user.uid);
-          if(isCurrent()){notice='Perfil salvo.';await render();}
-        } catch (error) {
-          status.textContent = error.code === 'permission-denied'
-            ? 'O Firestore recusou a alteração. Seu perfil não pode conceder este nível de acesso.'
-            : error.code==='FI_ADMIN_ACCOUNT_NOT_FOUND'
-            ? 'Conta Google ainda não localizada. Confirme o e-mail e se a pessoa já entrou no SAHMT.'
-            : error.code==='FI_ADMIN_STALE_VERSION'
-            ? 'O perfil mudou desde a última consulta. Reabra Pessoas e tente novamente.'
-            : `Não foi possível salvar: ${error.message || error}`;
-        }finally{submit.disabled=false;}
-      });
     }
     return {renderProfile,bind};
 }
@@ -4734,7 +4611,6 @@ async function bindModuleForm(route) {
         : 'Não foi possível atualizar o relatório. Seus dados continuam no formulário; verifique a conexão e tente novamente.';
       if (button.isConnected) button.disabled = false;
     });
-    bindEventCatalogForm();
   }
   if (route === 'labels') {
     const form = document.querySelector('[data-module-form="labels"]');
@@ -4795,35 +4671,6 @@ async function bindModuleForm(route) {
   }
 }
 
-function bindEventCatalogForm() {
-  const catalogForm = document.querySelector('#event-catalog-form');
-  catalogForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const status = catalogForm.querySelector('#event-catalog-status');
-    const submit = catalogForm.querySelector('[type="submit"]');
-    submit.disabled = true;
-    status.textContent = 'Salvando opções no Firestore…';
-    try {
-      const {saveEventCatalog} = await import('./data.js');
-      const saved = await saveEventCatalog({payers: catalogForm.elements.payers.value, creditors: catalogForm.elements.creditors.value}, session.user.uid);
-      const loaded = await loadEventEntryCatalog();
-      const latestStatus = document.querySelector('#event-catalog-status');
-      if (latestStatus) latestStatus.textContent = loaded?.ok && loaded.catalog?.stale !== true &&
-        loaded.catalog.version >= saved.version &&
-        JSON.stringify(loaded.catalog.payers) === JSON.stringify(saved.payers) &&
-        JSON.stringify(loaded.catalog.creditors) === JSON.stringify(saved.creditors)
-        ? 'Opções confirmadas no Firestore.'
-        : 'A gravação foi enviada, mas a leitura de confirmação não corresponde ao cadastro. Confira a conexão e tente novamente.';
-    } catch (error) {
-      status.textContent = error.code === 'permission-denied'
-        ? 'Seu perfil não tem permissão para gerenciar o catálogo de Eventos.'
-        : error.message || 'Não foi possível salvar as opções.';
-    } finally {
-      if (submit.isConnected) submit.disabled = false;
-    }
-  });
-}
-
 function updateEventSubmitState(form) {
   const submit = form.querySelector('[type="submit"]');
   submit.disabled = form.dataset.eventSaving === 'true' || form.dataset.eventCatalogReady !== 'true';
@@ -4831,11 +4678,10 @@ function updateEventSubmitState(form) {
 
 async function loadEventEntryCatalog() {
   const form = document.querySelector('[data-module-form="events"]');
-  const configForm = document.querySelector('#event-catalog-form');
-  if (!form && !configForm) return;
+  if (!form) return;
   const uid = session.user.uid;
   const sequence = ++eventCatalogLoadSequence;
-  const currentView = () => sequence === eventCatalogLoadSequence && session.user?.uid === uid && (form?.isConnected || configForm?.isConnected);
+  const currentView = () => sequence === eventCatalogLoadSequence && session.user?.uid === uid && form.isConnected;
   const {getEventCatalog, listEventMembers} = await import('./data.js');
   const catalogTask = (async () => {
     try {
@@ -4853,19 +4699,11 @@ async function loadEventEntryCatalog() {
         select.dataset.catalogEmpty = values.length === 0 ? 'true' : 'false';
       }
       if (form) populateEventSubstitutes(form);
-      if (configForm) {
-        configForm.elements.payers.value = loadedEventCatalog.payers.join('\n');
-        configForm.elements.creditors.value = loadedEventCatalog.creditors.join('\n');
-        const catalogStatus = configForm.querySelector('#event-catalog-status');
-        if (catalogStatus) catalogStatus.textContent = loadedEventCatalog.payers.length && loadedEventCatalog.creditors.length
-          ? `${loadedEventCatalog.payers.length} pagador(es) e ${loadedEventCatalog.creditors.length} credor(es) carregados do Firestore.`
-          : 'Ainda não há Pagadores e Credores salvos para Eventos neste Firestore.';
-      }
       const staleNote = form?.querySelector('#event-catalog-stale');
       if (staleNote) {
         const missing = [!loadedEventCatalog.payers.length && 'pagadores', !loadedEventCatalog.creditors.length && 'credores'].filter(Boolean);
         staleNote.textContent = missing.length
-          ? `Sem ${missing.join(' e ')} no catálogo de Eventos. Abra Administração para configurar as opções.`
+          ? `Sem ${missing.join(' e ')} no catálogo de Eventos. O lançamento ficará disponível quando o catálogo estiver configurado.`
           : catalog.stale === true ? 'Opções carregadas do cache deste usuário. O Firestore validará cada lançamento ao sincronizar.' : '';
         staleNote.hidden = !staleNote.textContent;
       }
@@ -4882,8 +4720,6 @@ async function loadEventEntryCatalog() {
         delete form.dataset.eventCatalogReady;
         updateEventSubmitState(form);
       }
-      const status = configForm?.querySelector('#event-catalog-status');
-      if (status) status.textContent = `Não foi possível carregar as opções. ${error.message || ''}`;
       const staleNote = form?.querySelector('#event-catalog-stale');
       if (staleNote) {
         staleNote.hidden = false;
@@ -5617,7 +5453,6 @@ async function render() {
   }
   stopChecklistQrScanner();
   cleanupDocumentTraining?.(); cleanupDocumentTraining=null;
-  cleanupUserInspection?.(); cleanupUserInspection=null;
   if (cleanupCurrentModule) {
     const cleanup = cleanupCurrentModule;
     cleanupCurrentModule = null;
@@ -5971,13 +5806,12 @@ function sessionChanged(next) {
   const reconnectReports=profileRevalidated?['events','labels','checklist'].filter(kind=>['offline','error'].includes(liveReports.get?.(kind)?.snapshot().state)):[];
   const previousPresentation = JSON.stringify([session.status, session.user?.uid, session.profile?.displayName, session.profile?.sigla, session.profile?.role, session.profile?.active, session.profile?.access, Object.entries(session.profile?.permissions || {}).sort(([left], [right]) => left.localeCompare(right))]);
   const nextPresentation = JSON.stringify([next.status, next.user?.uid, next.profile?.displayName, next.profile?.sigla, next.profile?.role, next.profile?.active, next.profile?.access, Object.entries(next.profile?.permissions || {}).sort(([left], [right]) => left.localeCompare(right))]);
-  const generalReadPermissions = ['trainingsRead', 'notificationsRead'];
-  const presentationWithoutGeneralReads = (value) => JSON.stringify([value.status, value.user?.uid, value.profile?.displayName, value.profile?.sigla, value.profile?.role, value.profile?.active, value.profile?.access, Object.entries(value.profile?.permissions || {}).filter(([key]) => !generalReadPermissions.includes(key)).sort(([left], [right]) => left.localeCompare(right))]);
+  const presentationWithoutGeneralReads = (value) => JSON.stringify([value.status, value.user?.uid, value.profile?.displayName, value.profile?.sigla, value.profile?.role, value.profile?.active, value.profile?.access, Object.entries(value.profile?.permissions || {}).filter(([key]) => !GENERAL_READ_PERMISSIONS.includes(key)).sort(([left], [right]) => left.localeCompare(right))]);
   const onlyGeneralReadGrant = session.status === 'signed-in' && next.status === 'signed-in' &&
     Boolean(session.user?.uid) && session.profile?.active === true && session.profile?.access === true &&
     presentationWithoutGeneralReads(session) === presentationWithoutGeneralReads(next) &&
-    generalReadPermissions.some((key) => session.profile?.permissions?.[key] !== true && next.profile?.permissions?.[key] === true) &&
-    generalReadPermissions.every((key) => session.profile?.permissions?.[key] === next.profile?.permissions?.[key] || next.profile?.permissions?.[key] === true);
+    GENERAL_READ_PERMISSIONS.some((key) => session.profile?.permissions?.[key] !== true && next.profile?.permissions?.[key] === true) &&
+    GENERAL_READ_PERMISSIONS.every((key) => session.profile?.permissions?.[key] === next.profile?.permissions?.[key] || next.profile?.permissions?.[key] === true);
   const preserveCurrentModule = !modeChanged && onlyGeneralReadGrant && !refreshManagementMenu && !['home', 'training'].includes(currentRoute());
   const unchangedPresentation = previousPresentation === nextPresentation;
   const userChanged = session.user?.uid !== next.user?.uid;

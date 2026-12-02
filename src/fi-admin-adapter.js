@@ -10,6 +10,16 @@ export function createFiAdminAdapter({request,getActorUid}){
   async listUserProfiles(){const rows=await call('admin.users.list');users=new Map(rows.map(r=>[r.uid,r]));return rows;},
   async listMemberCategoryAssignments(){return call('admin.categories.list');},
   async saveUserProfile(input,uid){const r=await call('admin.users.save',{...input,expectedVersion:users.get(input.uid)?.version||0},uid);users.set(r.record.uid,r.record);return r.record;},
+  async saveUserPermissions(subjectUid,changes,actorUid){
+   const profile=users.get(subjectUid);
+   if(!profile)throw fail('FI_RELOAD_REQUIRED');
+   const input={uid:subjectUid,email:profile.email,displayName:profile.displayName,sigla:profile.sigla,
+     phone:profile.phone,role:profile.role,active:profile.active,access:profile.access,
+     permissions:{...profile.permissions,...changes},expectedVersion:profile.version||0};
+   const r=await call('admin.users.save',input,actorUid);
+   users.set(r.record.uid,r.record);
+   return r.record;
+  },
   async setFirstLoginCohort(uid,cohort){
    const profile=users.get(uid);
    const r=await call('admin.users.cohort',{uid,cohort,expectedVersion:profile?.version||0});

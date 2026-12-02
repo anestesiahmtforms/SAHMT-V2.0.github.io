@@ -14,6 +14,7 @@ export const syncEventMemberDirectory=(...args)=>invoke('syncEventMemberDirector
 export const listUserProfiles=(...args)=>invoke('listUserProfiles',args);
 export const listMemberCategoryAssignments=(...args)=>invoke('listMemberCategoryAssignments',args);
 export const saveUserProfile=(...args)=>invoke('saveUserProfile',args);
+export const saveUserPermissions=(...args)=>invoke('saveUserPermissions',args);
 export const setFirstLoginCohort=(...args)=>invoke('setFirstLoginCohort',args);
 export const readAppFeatures=(...args)=>invoke('readAppFeatures',args,'./data-lite.js');
 export const saveAppFeatures=(...args)=>invoke('saveAppFeatures',args);

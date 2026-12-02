@@ -2,11 +2,13 @@
 globalThis.__SAHMT_DEPLOYMENT__={target:location.pathname.includes('/gestao/')?'FB':'FA',externalManagementEnabled:true};
 const {deployment}=await import('/src/deployment-context.js');
 const {mountPeopleDirectory}=await import('/src/people-directory.js');
-const {mergeMemberCategoryAssignments,memberCategoryCounts,MEMBER_CATEGORIES}=await import('/src/member-categories.js');
-const {openUserAppUpdates}=await import('/src/app-updates-targeted-admin.js');
+const {mergeMemberCategoryAssignments,MEMBER_CATEGORIES}=await import('/src/member-categories.js');
+const {formatDisplayDateTime}=await import('/src/date-format.js');
+const {deviceVersionLabel}=await import('/src/app-version.js');
+const {GENERAL_READ_PERMISSIONS}=await import('/src/general-access.js');
 const escapeHtml=value=>String(value??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
 const userRoles=[['temporario','Temporário'],['anestesiologista','Anestesiologista']];
-const userPermissions=[['admin','Administrar'],['usersManage','Gerenciar usuários']];
+const userPermissions=[['admin','Administrar'],['usersManage','Gerenciar usuários'],['scheduleRead','Consultar escala'],['trainingsRead','Consultar desempenho']];
 const firstLoginCohortAdminUiEnabled=false,PROTECTED_FIRST_LOGIN_COHORTS=[];
 const firstLoginCohortForDisplay=()=>'';
 const {rememberModuleNavigation,rememberManagementReturn}=await import('/src/module-navigation.js');
@@ -41,11 +43,10 @@ async function loadModule(route){
  mountPeopleDirectory(directory,{contacts:[],profiles,isCurrent,roleLabel:()=>'',renderAccountActions:administration.renderProfile});
  administration.bind();
 }
-const fixtureAdminData=async()=>({fiAdminEnabled:()=>true,saveUserProfile:input=>api('saveProfile',{profile:input})});
-const fixtureAppUpdates=async()=>({openUserAppUpdates:options=>openUserAppUpdates({...options,readRelease:async()=>200,services:{
- readUserAppUpdates:(_,uid)=>api('read',{uid}),requestUserAppUpdate:(_,uid,minimumRelease)=>api('request',{uids:[uid],minimumRelease}),
- cancelUserAppUpdate:(_,uid)=>api('cancel',{uid})
-}})});
+const fixtureAdminData=async()=>({
+ readUserAppUpdates:(_,uid)=>api('read',{uid}),
+ saveUserPermissions:(uid,changes)=>api('saveProfile',{profile:{uid,changes}})
+});
 
 async function api(action,input={}){
   const response=await fetch('/__control-updates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:deployment.target,action,...input})});

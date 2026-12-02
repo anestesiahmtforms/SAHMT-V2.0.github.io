@@ -14,7 +14,7 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
  const administration=main.slice(main.indexOf('async function preparePeopleAdministration('),main.indexOf('async function loadLabelPermissionDirectory('));
  const runtime=prefix+'\n'+router.replace(/^import .*;\r?\n/gm,'').replaceAll('export ','')+'\n'+render+'\n'+click+'\n'+administration+
   "\nwindow.addEventListener('hashchange',()=>render());await render();window.controlFixture.ready=true;";
- const reads=[],requests=[],profileChanges=[],errors=[];
+ const reads=[],profileChanges=[],errors=[];
  const people=[
   ['member','Álvaro FA','z-fixture','EFETIVO'], ['other','Beatriz FA','a-fixture','EFETIVO'],
   ['r1','Residente A','r1','RESIDENTE_1'], ['r2','Residente B','r2','RESIDENTE_2'],
@@ -32,7 +32,7 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
   if(path==='/__control-runtime.js'){
    const source=runtime.replaceAll("import('./management-entry-session.js')",'fixtureManagementSession()')
     .replaceAll("import('./fi-admin-data.js')",'fixtureAdminData()')
-    .replaceAll("import('./app-updates-targeted-admin.js')",'fixtureAppUpdates()')
+    .replaceAll("import('./app-installation-status.js')","import('/src/app-installation-status.js')")
     .replaceAll("import('./fi-control-","import('/src/fi-control-").replaceAll("import('./fi-control.css')","import('/src/fi-control.css')").replaceAll('import.meta.env.BASE_URL',"'/'");
    res.setHeader('Content-Type','text/javascript');res.end(source);return;
   }
@@ -41,10 +41,11 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
   if(input.action==='users'){reads.push(input);value=users;}
   if(input.action==='categories'){reads.push(input);value=assignments;}
   if(input.action==='read'){reads.push(input);value={request:null,devices:input.target==='FA'&&input.uid==='member'?[
-   {uid:'member',deviceId:'00000001-0000-4000-8000-000000000001',target:'FA',platform:'Android',displayMode:'standalone',appVersion:'V2.2',loadedRelease:200,confirmedRequestId:'',lastSeenAt:Date.parse('2026-11-13T12:30:00Z')},
-   {uid:'member',deviceId:'00000002-0000-4000-8000-000000000002',target:'FA',platform:'iOS',displayMode:'browser',appVersion:'V2.1',loadedRelease:190,confirmedRequestId:'',lastSeenAt:Date.parse('2026-11-12T15:00:00Z')},
+   {uid:'member',deviceId:'00000001-0000-4000-8000-000000000001',target:'FA',platform:'Android',displayMode:'standalone',appVersion:'V2.2',loadedRelease:200,confirmedRequestId:'',lastSeenAt:Date.parse('2026-11-13T12:30:45Z')},
+   {uid:'member',deviceId:'00000002-0000-4000-8000-000000000002',target:'FA',platform:'iOS',displayMode:'browser',appVersion:'V2.1',loadedRelease:190,confirmedRequestId:'',lastSeenAt:Date.parse('2026-11-14T15:00:00Z')},
+   {uid:'member',deviceId:'00000001-0000-8000-8000-000000000001',target:'FA',platform:'Android',displayMode:'standalone',appVersion:'V2.9',loadedRelease:290,lastSeenAt:Date.parse('2026-11-15T12:30:00Z')},
+   {uid:'member',deviceId:'00000003-0000-4000-8000-000000000003',target:'FB',platform:'Android',displayMode:'standalone',appVersion:'V2.8',loadedRelease:280,lastSeenAt:Date.parse('2026-11-17T12:30:00Z')},
   ]:[]};}
-  if(input.action==='request')requests.push(input);
   if(input.action==='saveProfile')profileChanges.push(input.profile);
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));
  });}};
@@ -63,33 +64,28 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
   assert.equal(await page.locator('[data-people-card]').count(),25);
   assert.deepEqual((await page.locator('[data-people-card] strong').allTextContents()).slice(0,2),['Álvaro FA','Beatriz FA']);
   assert.deepEqual(reads.map(read=>read.action).sort(),['categories','users']);
+  assert.equal(await page.getByText('Atualização do aparelho',{exact:true}).count(),0);
+  assert.equal(await page.getByText('Consultar como usuário',{exact:true}).count(),0);
   await page.getByRole('searchbox').fill('alvaro');
   assert.equal(await page.locator('[data-people-card]:visible').count(),1);
   await page.locator('[data-people-card]:visible summary').filter({hasText:'Gerenciar usuário'}).click();
-  await page.locator('[data-edit-user="member"]').click();
   const card=page.locator('[data-people-card]:visible');
-  await card.locator('form [name=displayName]').fill('Álvaro Editado');
-  assert.equal(await card.locator('form [name=email]').getAttribute('readonly'),'');
+  await card.getByText('13/11/2026, 09:30:45',{exact:true}).waitFor();
+  assert.equal(await card.locator('[data-pwa-version]').innerText(),'V2.2');
+  await card.getByRole('button',{name:'Editar',exact:true}).click();
+  const editor=card.locator('.people-permission-form');
+  assert.deepEqual(await editor.locator('input').evaluateAll(inputs=>inputs.map(input=>[input.name,input.value])),
+    [['permission','admin'],['permission','usersManage'],['permission','scheduleRead']]);
+  await editor.getByRole('checkbox',{name:'Consultar escala'}).check();
   const profileSaved=page.waitForResponse(response=>response.url().endsWith('/__control-updates')&&response.request().postDataJSON()?.action==='saveProfile');
-  await card.getByRole('button',{name:'Atualizar perfil'}).click();
+  await editor.getByRole('button',{name:'Salvar permissões'}).click();
   await profileSaved;
-  assert.deepEqual(profileChanges.map(profile=>[profile.uid,profile.displayName]),[['member','Álvaro Editado']]);
-  await page.locator('[data-people-card] form').waitFor({state:'detached'});
-  await page.locator('[data-user-app-updates="member"]').waitFor({state:'attached'});
-  await page.locator('[data-people-card]').filter({hasText:'Álvaro FA'}).locator('summary').filter({hasText:'Gerenciar usuário'}).click();
-  await page.locator('[data-user-app-updates="member"]').click();
-  await page.locator('[data-request-update]:enabled').waitFor();
-  const dialog=page.locator('.admin-app-updates');
-  assert.match(await dialog.innerText(),/Android.*App instalado/s);
-  assert.match(await dialog.locator('[data-device-list]').innerText(),/Último acesso:.*13.11.2026.*09:30/);
+  assert.deepEqual(profileChanges,[{uid:'member',changes:{scheduleRead:true}}]);
   assert.ok(reads.every(read=>read.target==='FA'));
   assert.deepEqual(reads.filter(read=>read.action==='read').map(read=>read.uid),['member']);
-  const saved=page.waitForResponse(response=>response.url().endsWith('/__control-updates')&&response.request().postDataJSON()?.action==='request');
-  await page.locator('[data-request-update]').click();await saved;await page.getByText('Consulta confirmada no servidor.',{exact:true}).waitFor();
-  assert.equal(requests.length,1);assert.equal(requests[0].target,'FA');assert.deepEqual(requests[0].uids,['member']);
-  await page.locator('[data-close-updates]').click();
-  await page.waitForURL(origin+base+'#/people');
-  assert.equal(await page.locator('.admin-app-updates').count(),0);
+  await page.getByRole('searchbox').fill('beatriz');
+  await page.locator('[data-people-card]:visible').getByText('Gerenciar usuário',{exact:true}).click();
+  await page.getByText('Sem conexão registrada',{exact:true}).waitFor();
   const before=reads.length;await page.evaluate(()=>sessionStorage.setItem('control-fixture-role','anestesiologista'));
   await page.goto(origin+base+'?fixture=denied#/app-updates-control');await page.waitForURL(origin+base+'?fixture=denied#/home');
   assert.equal(await page.locator('[data-people-card]').count(),0);assert.equal(reads.length,before);

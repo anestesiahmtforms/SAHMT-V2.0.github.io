@@ -487,6 +487,8 @@ export async function saveLabelModulePermissions(input, actorUid) {
   return {uid, created: !current.exists(), permissions: Object.fromEntries(['labelsRead', 'labelsWrite', 'labelsManage'].map(key => [key, permissions[key]]))};
 }
 
+const managedUserPermissionIds = ['checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage', 'eventsRead', 'eventsWrite', 'eventsManage', 'eventsCatalogManage', 'scheduleRead', 'scheduleWrite', 'trainingsRead', 'trainingsManage', 'managementModuleEnabled', 'performanceModuleEnabled', 'managementRead', 'managementManage', 'managementActivityWrite', 'managementIndicatorsRead', 'managementIndicatorsWrite', 'managementPlansManage', 'documentsManage', 'qualityManage', 'equipmentManage', 'peopleManage', 'financeRead', 'financeWrite', 'financeManage', 'notificationsRead', 'notificationsManage', 'occurrencesRead', 'occurrencesWrite', 'occurrencesAuditRead', 'usersManage', 'admin'];
+
 export async function saveUserProfile(input, actorUid) {
   assertOnlineOperation();
   const uid = String(input.uid || '').trim();
@@ -496,13 +498,12 @@ export async function saveUserProfile(input, actorUid) {
   const phone = String(input.phone || '').trim();
   const role = String(input.role || '').trim();
   const roleIds = ['coordenador', 'conselho_diretor', 'gestor', 'anestesiologista', 'residente', 'temporario', 'administrador_app'];
-  const permissionIds = ['checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage', 'eventsRead', 'eventsWrite', 'eventsManage', 'eventsCatalogManage', 'scheduleRead', 'scheduleWrite', 'trainingsRead', 'trainingsManage', 'managementModuleEnabled', 'performanceModuleEnabled', 'managementRead', 'managementManage', 'managementActivityWrite', 'managementIndicatorsRead', 'managementIndicatorsWrite', 'managementPlansManage', 'documentsManage', 'qualityManage', 'equipmentManage', 'peopleManage', 'financeRead', 'financeWrite', 'financeManage', 'notificationsRead', 'notificationsManage', 'occurrencesRead', 'occurrencesWrite', 'occurrencesAuditRead', 'usersManage', 'admin'];
   if (!/^[^\s\/]{1,128}$/.test(uid) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !displayName || displayName.length > 120 || sigla.length > 20 || phone.length > 40 || !roleIds.includes(role)) {
     throw new Error('Confira UID, e-mail, nome, sigla, telefone e função antes de salvar.');
   }
   if (uid === actorUid && input.permissions) throw new Error('O administrador não pode alterar as próprias permissões por este formulário.');
   const permissions = withGeneralReadPermissions(Object.fromEntries(Object.entries(input.permissions || {})
-    .filter(([permission, enabled]) => permissionIds.includes(permission) && enabled === true)), input);
+    .filter(([permission, enabled]) => managedUserPermissionIds.includes(permission) && enabled === true)), input);
   const ref = doc(db, 'users', uid);
   const current = await getDocFromServer(ref);
   // General FA administration does not edit legacy label grants or the independent FH profile.
@@ -532,6 +533,38 @@ export async function saveUserProfile(input, actorUid) {
   await setDoc(ref, record);
   void globalThis.sahmtMirrorConfirmedSource?.('users/'+uid);
   return {id: uid, ...record};
+}
+
+export async function saveUserPermissions(uid, changes, actorUid) {
+  assertOnlineOperation();
+  const entries = Object.entries(changes);
+  const fixedGrants = ['trainingsRead', 'notificationsRead'];
+  if (operationalModuleEnabled('FG')) fixedGrants.push('checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage');
+  if (!actorUid || actorUid === uid || !/^[^\s/]{1,128}$/.test(uid) || entries.some(([key, enabled]) =>
+      !managedUserPermissionIds.includes(key) || fixedGrants.includes(key) || typeof enabled !== 'boolean')) {
+    throw Object.assign(Error('USER_PERMISSION_EDIT_INVALID'), {code: 'permission-denied'});
+  }
+  if (!entries.length) return;
+  const ref = doc(db, 'users', uid);
+  const actorRef = doc(db, 'users', actorUid);
+  const isAdmin = profile => profile.role === 'administrador_app' || profile.permissions?.admin === true;
+  await runTransaction(db, async transaction => {
+    const [actorSnapshot, current] = await Promise.all([transaction.get(actorRef), transaction.get(ref)]);
+    const actor = actorSnapshot.data() || {};
+    const profile = current.data();
+    if (!profile || actor.active !== true || actor.access !== true ||
+        !isAdmin(actor) && (actor.permissions?.usersManage !== true || isAdmin(profile) ||
+          profile.permissions?.usersManage === true || entries.some(([key]) => key === 'admin' || key === 'usersManage'))) {
+      throw Object.assign(Error('USER_PERMISSION_EDIT_DENIED'), {code: 'permission-denied'});
+    }
+    const permissions = {...profile.permissions};
+    for (const [key, enabled] of entries) {
+      if (enabled) permissions[key] = true;
+      else delete permissions[key];
+    }
+    transaction.update(ref, {permissions, updatedAt: serverTimestamp()});
+  });
+  void globalThis.sahmtMirrorConfirmedSource?.('users/'+uid);
 }
 
 export async function setFirstLoginCohort(uidInput, cohort) {

@@ -52,3 +52,12 @@ body:has(.fi-admin-dialog[open]){overflow:hidden}
 .people-account-actions small,.people-account-actions code{display:block}
 .people-account-actions .admin-user-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .people-account-actions .admin-user-actions button{max-width:100%;white-space:normal}
+
+.fi-admin-dialog[data-people-dialog]>header h1{text-align:center}
+.people-pwa-status{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;margin:0 0 10px}
+.people-pwa-status>div{padding:8px 10px;border:1px solid #cbdce4;border-radius:8px;background:#fff}
+.people-pwa-status dt{color:#526578;font-size:.76rem}
+.people-pwa-status dd{margin:3px 0 0;color:#143254;font-size:.86rem;font-weight:750;font-variant-numeric:tabular-nums}
+.people-permission-form{padding:0}
+.people-permission-form fieldset{min-inline-size:0}
+.people-permission-form .permission-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr))}
