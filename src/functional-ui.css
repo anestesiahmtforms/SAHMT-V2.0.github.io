@@ -190,6 +190,18 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
 .functional-detail h2 { margin: 0; font-size: clamp(1.15rem, 4vw, 1.45rem); }
 .functional-detail-icon { display: flex; color: #a9e9de; }
 .functional-detail-icon .functional-tile-icon { background: #a9e9de22; }
+.functional-detail > header:has(> [data-fk-ranking-title]) {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding-block: 12px;
+  text-align: center;
+}
+.functional-detail [data-fk-ranking-title] {
+  font-size: clamp(1.3rem, 5.2vw, 1.8rem);
+  font-weight: 850;
+  line-height: 1.15;
+}
 .functional-detail-body {
   min-height: 0;
   overflow: auto;

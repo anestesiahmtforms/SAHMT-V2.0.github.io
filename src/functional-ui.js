@@ -194,6 +194,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       stopRegistrationWatch();stopRegistrationWatch=()=>{};
       const key=openSource;
       openSource='';
+      detailDialog.querySelector('#fk-detail-title').removeAttribute('data-fk-ranking-title');
       detailDialog.querySelector('[data-fk-detail-body]').replaceChildren();
       if(key&&ownSession())root.querySelector('[data-fk-source="'+key+'"]')?.focus({preventScroll:true});
     });
@@ -557,7 +558,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const title=detailDialog.querySelector('#fk-detail-title');
     title.textContent='Desempenho em Atividades';
     title.removeAttribute('data-folder-state');
-    detailDialog.querySelector('[data-fk-detail-icon]').replaceChildren();
+    title.setAttribute('data-fk-ranking-title','');
+    detailDialog.querySelector('[data-fk-detail-icon]').innerHTML=sourceIcon('performance');
     const body=detailDialog.querySelector('[data-fk-detail-body]');
     body.innerHTML='<div class="functional-ranking-groups"></div><div data-ranking-results aria-live="polite"></div>'+
       '<dialog class="functional-detail functional-activity-banner" aria-label="Atividades pontuadas">'+
