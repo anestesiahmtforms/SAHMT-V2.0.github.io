@@ -126,37 +126,43 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 }
 .qm-month-card h4 {
  margin:0 0 2px;
- font-size:clamp(.85rem,2.5vw,1.22rem);
- font-weight:850;
+ color:#102e48;
+ font-size:clamp(1rem,4.2vw,1.42rem);
+ font-weight:900;
  line-height:1.15;
  overflow-wrap:anywhere;
 }
-.qm-month-action {
+.qm-month-card .qm-month-action {
  box-sizing:border-box;
- width:100%;
+ justify-self:center;
+ width:88%;
  min-width:0;
  min-height:var(--qm-month-action-height);
  padding:4px 3px;
- border:1px solid;
+ border-width:1px;
+ border-style:solid;
  border-radius:999px;
+ box-shadow:none;
+ text-shadow:none;
  font:inherit;
- font-size:clamp(.71rem,2vw,.98rem);
- font-weight:800;
+ font-size:clamp(.71rem,1.7vw,.86rem);
+ font-weight:650;
  line-height:1.1;
  overflow-wrap:anywhere;
 }
 .qm-month-action--data {
- background:#fff0bd;
- border-color:#cfac53;
+ background:#fff7dd;
+ border-color:#d9c28a;
  color:#604811;
 }
 .qm-month-action--indicators {
- background:#d9ecfc;
- border-color:#8cb5d3;
+ background:#eaf4fb;
+ border-color:#a6c2d6;
  color:#17476b;
 }
-.qm-month-action:hover:not(:disabled) {filter:brightness(.95)}
-.qm-month-action:disabled {opacity:.6;cursor:wait}
+.qm-month-card .qm-month-action:hover:not(:disabled) {filter:brightness(.96)}
+.qm-month-card .qm-month-action:active {transform:none}
+.qm-month-card .qm-month-action:disabled {opacity:.6;cursor:wait}
 .qm-calendar [data-qm-month="1"] {--qm-month-tint:#d7edfa}
 .qm-calendar [data-qm-month="2"] {--qm-month-tint:#eedcf3}
 .qm-calendar [data-qm-month="3"] {--qm-month-tint:#d8f1e8}
@@ -179,6 +185,7 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
  .qm-dialog--calendar .qm-dialog__header {gap:3px;padding-block:6px}
  .qm-dialog--calendar .qm-dialog__footer {padding-top:6px}
  .qm-month-card {--qm-month-action-height:36px;gap:4px;padding:5px}
+ .qm-month-card h4 {font-size:clamp(.95rem,3.1vw,1.12rem)}
 }
 .qm-monthly-data-actions,.qm-monthly-print {display:grid;gap:12px}
 .qm-monthly-data-actions {grid-template-columns:repeat(2,minmax(0,1fr))}
