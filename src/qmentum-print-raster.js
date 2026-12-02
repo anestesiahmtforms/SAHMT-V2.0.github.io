@@ -52,8 +52,8 @@ function cardRows(r){
  const rows=[];for(let row=1;row<=2;row++)for(let col=0;col<6;col++){const cell={...bands[row],...columns[col]};if(row===2&&col>=4){if(ink(r,cell))return null;continue;}const split=Math.round((cell.y0+cell.y1)/2),label=ink(r,{...cell,y1:split}),value=ink(r,{...cell,y0:split});if(!label||!value)return null;rows.push([label,value]);}
  return rows;
 }
-function pack(r,rows){
- const pad=14,gap=12,maxHeight=Math.max(...rows.flat().map(b=>b.y1-b.y0)),line=maxHeight+16,width=Math.max(...rows.map(([a,b])=>a.x1-a.x0+gap+b.x1-b.x0))+pad*2,height=rows.length*line+pad*2,scale=2;
+function pack(r,rows,scale=2,pad=14,lineGap=16){
+ const gap=12,maxHeight=Math.max(...rows.flat().map(b=>b.y1-b.y0)),line=maxHeight+lineGap,width=Math.max(...rows.map(row=>row.reduce((sum,b)=>sum+b.x1-b.x0,0)+gap*(row.length-1)))+pad*2,height=rows.length*line+pad*2;
  if(width*height*scale*scale>MAX_PIXELS)return null;const out={width:width*scale,height:height*scale,rgba:new Uint8Array(width*height*scale*scale*4)};out.rgba.fill(255);
  for(let i=0;i<rows.length;i++){let left=pad;for(const box of rows[i]){const top=pad+i*line+Math.floor((maxHeight-(box.y1-box.y0))/2);for(let y=box.y0;y<box.y1;y++)for(let x=box.x0;x<box.x1;x++){const color=rgb(r,x,y);if(Math.max(...color)>=170)continue;for(let yy=0;yy<scale;yy++)for(let xx=0;xx<scale;xx++){const p=(((top+y-box.y0)*scale+yy)*out.width+(left+x-box.x0)*scale+xx)*4;out.rgba[p]=color[0];out.rgba[p+1]=color[1];out.rgba[p+2]=color[2];}}left+=box.x1-box.x0+gap;}}
  return encodePrintPng(out);
@@ -63,4 +63,97 @@ function pack(r,rows){
 export function preparePrintRaster(input,kind,mimeType='image/png'){
  const bytes=new Uint8Array(input),fallback={bytes,mimeType,transformed:false};if(mimeType!=='image/png'||!['TECHNIQUES','INDICATORS'].includes(kind))return fallback;const raster=decodePrintPng(bytes);if(!raster)return fallback;
  const rows=kind==='TECHNIQUES'?tableRows(raster):cardRows(raster);if(!rows?.length)return fallback;const packed=pack(raster,rows);return packed?{bytes:packed,mimeType:'image/png',transformed:true,rows:rows.length,layout:kind==='TECHNIQUES'?'TECHNIQUES_ROWS':'INDICATOR_CARDS'}:fallback;
+}
+
+function firstQuantityRows(r) {
+ const lines=runs(r.height,y=>{
+  let matches=0;
+  for(let x=0;x<r.width;x++)if(gray(rgb(r,x,y),180,235))matches++;
+  return matches/r.width>.85;
+ }).map(([a,b])=>Math.round((a+b)/2));
+ if(lines.length<2||lines.length>66)return null;
+ const top=lines[0],bottom=lines.at(-1);
+ const dividers=runs(r.width,x=>{
+  if(x<r.width*.08||x>r.width*.98)return false;
+  let matches=0;
+  for(let y=top;y<bottom;y++)if(gray(rgb(r,x,y),180,235))matches++;
+  return matches/(bottom-top)>.85;
+ });
+ if(!dividers.length||dividers.some(([a,b])=>b-a>3))return null;
+ const leftEnd=dividers[0][0],rightStart=dividers[0][1]+1;
+ const rightEnd=dividers[1]?.[0]??r.width;
+ if(leftEnd<60||rightEnd-rightStart<20)return null;
+ const bounds=[-1,...lines,r.height],rows=[];
+ for(let i=0;i<bounds.length-1;i++){
+  const y0=bounds[i]+1,y1=bounds[i+1];
+  if(y1-y0<8&&!rows.length)continue;
+  const label=ink(r,{x0:0,x1:leftEnd,y0,y1});
+  const value=ink(r,{x0:rightStart,x1:rightEnd,y0,y1});
+  if(!label&&!value&&i===bounds.length-2)break;
+  if(!label||!value||y1-y0>85)return null;
+  if(value.x0<rightStart+(rightEnd-rightStart)*.45){
+   if(!rows.length&&i<=1&&value.x1<rightStart+(rightEnd-rightStart)*.65)continue;
+   return null;
+  }
+  if(value.x1<rightStart+(rightEnd-rightStart)*.84)return null;
+  rows.push([label,value]);
+ }
+ return rows.length?rows:null;
+}
+
+function monthlyCardRows(r) {
+ if(r.width/r.height<3||r.width<400)return null;
+ const gaps=runs(r.height,y=>{
+  let matches=0;
+  for(let x=0;x<r.width;x++)if(gray(rgb(r,x,y),235,250))matches++;
+  return matches/r.width>.9;
+ });
+ const bands=[];
+ if(gaps[0]?.[0]!==0)gaps.unshift([-1,-1]);
+ if(gaps.at(-1)?.[1]!==r.height-1)gaps.push([r.height,r.height]);
+ for(let i=0;i<gaps.length-1;i++){
+  if(gaps[i+1][0]-gaps[i][1]>20)bands.push({y0:gaps[i][1]+1,y1:gaps[i+1][0]});
+ }
+ if(bands.length!==2)return cardRows(r);
+ const band=bands[0];
+ const gutters=runs(r.width,x=>{
+  let matches=0;
+  for(let y=band.y0;y<band.y1;y++)if(gray(rgb(r,x,y),235,250))matches++;
+  return matches/(band.y1-band.y0)>.9;
+ });
+ const bounds=[[-1,-1],...gutters,[r.width,r.width]],columns=[];
+ for(let i=0;i<bounds.length-1;i++){
+  if(bounds[i+1][0]-bounds[i][1]>35)columns.push({x0:bounds[i][1]+1,x1:bounds[i+1][0]});
+ }
+ if(columns.length!==6)return null;
+ const rows=[];
+ for(const [index,band] of bands.entries()){
+  for(const [col,column] of columns.entries()){
+   const cell={...column,...band};
+   if(index===1&&col>=4){if(ink(r,cell))return null;continue;}
+   const split=Math.round((cell.y0+cell.y1)/2);
+   const label=ink(r,{...cell,y1:split}),value=ink(r,{...cell,y0:split});
+   if(!label||!value)return null;
+   rows.push([label,value]);
+  }
+ }
+ return rows;
+}
+
+function chartNumberBox(r) {
+ const corner={x0:Math.floor(r.width*.88),x1:r.width,y0:Math.floor(r.height*.87),y1:r.height};
+ // The blue annotation can be skewed. Exclude blue ink itself and keep only
+ // the dark value from the terminal part of the bottom axis.
+ const box=ink(r,corner);
+ if(!box||box.x0===corner.x0||box.y0===corner.y0||box.x1===corner.x1||box.y1===corner.y1)return null;
+ return [[box]];
+}
+
+export function prepareMonthlyPrintRaster(r,kind) {
+ const chart=kind==='block'||kind==='endoscopy';
+ const rows=chart?chartNumberBox(r):kind==='techniques'?firstQuantityRows(r):monthlyCardRows(r);
+ if(!rows?.length)return null;
+ const labels=chart?null:pack(r,rows.map(([label])=>[label]));
+ const values=rows.map(row=>pack(r,[[row.at(-1)]],3,4,0));
+ return values.every(Boolean)&&(chart||labels)?{labels,values,rows:rows.length}:null;
 }

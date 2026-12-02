@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {zlibSync} from 'fflate';
-import {decodePrintPng,encodePrintPng,preparePrintRaster} from '../src/qmentum-print-raster.js';
+import {decodePrintPng,encodePrintPng,prepareMonthlyPrintRaster,preparePrintRaster} from '../src/qmentum-print-raster.js';
 const crc=bytes=>{let c=0xffffffff;for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;}return(c^0xffffffff)>>>0;};
 function png(width,height,rgba){const chunk=(type,data)=>{const t=Buffer.from(type),b=Buffer.alloc(12+data.length);b.writeUInt32BE(data.length);t.copy(b,4);Buffer.from(data).copy(b,8);b.writeUInt32BE(crc(Buffer.concat([t,Buffer.from(data)])),8+data.length);return b;},head=Buffer.alloc(13);head.writeUInt32BE(width);head.writeUInt32BE(height,4);head[8]=8;head[9]=6;const raw=Buffer.alloc(height*(width*4+1));for(let y=0;y<height;y++)Buffer.from(rgba.slice(y*width*4,(y+1)*width*4)).copy(raw,y*(width*4+1)+1);return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',head),chunk('IDAT',zlibSync(raw)),chunk('IEND',new Uint8Array())]);}
 function canvas(width,height,color=255){const rgba=new Uint8Array(width*height*4);for(let i=0;i<rgba.length;i+=4){rgba[i]=rgba[i+1]=rgba[i+2]=color;rgba[i+3]=255;}return{width,height,rgba};}
@@ -27,4 +27,17 @@ test('a top banner never turns the left-aligned quantity header into a data row'
 });
 test('unknown layouts and JPEGs remain untouched for strict OCR/manual fallback',()=>{
  const c=canvas(100,100),original=png(c.width,c.height,c.rgba);assert.equal(preparePrintRaster(original,'TECHNIQUES','image/png').transformed,false);const jpeg=new Uint8Array([255,216,255,1,2,3,4,5]);assert.deepEqual(preparePrintRaster(jpeg,'INDICATORS','image/jpeg').bytes,jpeg);
+});
+test('monthly print geometry takes only the first quantity column and isolates the corner number from bars',()=>{
+ const table=canvas(360,92);
+ for(const y of [1,31,61,91])box(table,0,y,360,1,217);
+ for(const x of [120,235])box(table,x,1,1,90,217);
+ for(const y of [12,42,72]){box(table,8,y,50,10);box(table,213,y,12,10);box(table,315,y,30,10);}
+ const quantities=prepareMonthlyPrintRaster(table,'techniques');
+ assert.equal(quantities.rows,3);
+ assert.equal(decodePrintPng(quantities.values[0]).width,(12+8)*3);
+ const chart=canvas(400,200);
+ box(chart,220,60,175,9);
+ box(chart,365,180,18,9);
+ assert.equal(decodePrintPng(prepareMonthlyPrintRaster(chart,'endoscopy').values[0]).width,(18+8)*3);
 });

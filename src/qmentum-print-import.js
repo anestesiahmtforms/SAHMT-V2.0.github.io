@@ -104,19 +104,18 @@ function parseRows(text,headers,resolveLabel) {
  return rows;
 }
 
-export function parseTechniquePrint(text) {
+export function parseTechniquePrint(text,{requireTotal=true}={}) {
  const parsed=parseRows(text,techniqueHeaders,techniqueLabel);
  const total=parsed.find(row=>row.id==='total');
- if(!total)fail('TOTAL_MISSING');
+ if(!total&&requireTotal)fail('TOTAL_MISSING');
  const rows=parsed.filter(row=>row.id!=='total').map(({label,quantity,fields})=>({label,quantity,fields}));
  const tableTotal=rows.reduce((sum,row)=>sum+row.quantity,0);
- if(tableTotal!==total.quantity)fail('TOTAL_MISMATCH');
- // Absence means zero only after all original rows reconcile to Total geral.
+ if(total&&tableTotal!==total.quantity)fail('TOTAL_MISMATCH');
  const counts=Object.fromEntries(TECHNIQUES.map(field=>[field,0]));
  for(const row of rows)for(const field of row.fields)counts[field]+=row.quantity;
  counts.anestheticProcedures=TECHNIQUES.reduce((sum,field)=>sum+counts[field],0);
  if(counts.anestheticProcedures>MAX_COUNT)fail('COUNT_INVALID');
- counts.surgical=total.quantity;
+ if(requireTotal)counts.surgical=total.quantity;
  return {rows,counts,anestheticProcedures:counts.anestheticProcedures,tableTotal};
 }
 

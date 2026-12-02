@@ -1740,7 +1740,7 @@ async function loadModule(route) {
       if(!current())return;
       const fcAuth=getIndicatorsAuth(),db=getIndicatorsFirestore();if(!fcAuth||!db)throw Error('FC_MODULE_CONFIG_REQUIRED');
       const auth=await waitForFcModuleSession(content,{auth:fcAuth,sourceUid:uid,title:'Indicadores QMENTUM',isCurrent:current,restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});if(!auth||!current())return;
-      const cleanup=await mountQmentumModule(content,{uid,isCurrent:current,repository:createQmentumRepository({db,auth,uid,isCurrent:current})});
+      const cleanup=await mountQmentumModule(content,{uid,isCurrent:current,openCalendarOnMount:true,repository:createQmentumRepository({db,auth,uid,isCurrent:current})});
       if(current())cleanupCurrentModule=cleanup;else cleanup?.();
     }catch(error){if(current())content.innerHTML='<p class="empty-state" role="status">O módulo QMENTUM aguarda conexão ao Firebase Registros, configuração de unidade ou permissões. Nenhuma alteração foi realizada.</p>';}
     return;

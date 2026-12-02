@@ -14,7 +14,7 @@ test('failed unit, period and definition loads preserve the prior scope and draf
   await page.goto(origin+base+'tests/fixtures/qmentum-runtime.html');
   await page.evaluate(async base=>{
    const {mountQmentumModule}=await import(base+'src/qmentum-ui.js'),{initialDefinitions,emptyInputs}=await import(base+'src/qmentum-catalog.js');
-   const definitions=initialDefinitions(),now=new Date(),year=now.getFullYear(),month=now.getMonth()+1,period=year+'-'+String(month).padStart(2,'0');
+   const definitions=initialDefinitions(),year=2026,month=11,period='2026-11';
    const state={year,month,period,failedUnit:null,failedYear:null,failedDefinition:false,writes:[],drafts:new Map(),definitionReads:0};
    const record={unitId:'unit-a',year,month,period,version:1,status:'DRAFT',definitionVersion:1,referenceDate:period+'-01',inputs:emptyInputs()};
    const repo={
@@ -27,12 +27,17 @@ test('failed unit, period and definition loads preserve the prior scope and draf
    const drafts={read:s=>structuredClone(state.drafts.get(key(s))||null),save:(s,value)=>state.drafts.set(key(s),structuredClone(value)),remove:s=>state.drafts.delete(key(s))};
    window.runtime=state;window.runtime.cleanup=await mountQmentumModule(document.querySelector('#root'),{repository:repo,uid:'synthetic-runtime',drafts});
   },base);
-  const openIndicator=async()=>{if(!await page.locator('.qm-grid').count())await page.getByRole('button',{name:'INDICADORES OBRIGATÓRIOS QMENTUM',exact:true}).click();await page.locator('[data-qm-indicator="QM01"]').click();};
+  const openIndicator=async()=>{
+   await page.locator('[data-qm-action="indicators"]').click();
+   await page.getByRole('button',{name:'Novembro',exact:true}).click();
+   await page.locator('[data-qm-action="view-month"]').click();
+   await page.locator('[data-qm-indicator="QM01"]').click();
+  };
+  const returnHome=async()=>{for(let navigation=0;navigation<4;navigation++)await page.locator('[data-qm-close]').click();};
   await openIndicator();
   const originalDate=await page.locator('[data-date]').inputValue();
   await page.locator('[data-count="techniqueChanges"]').fill('7');
-  await page.locator('[data-qm-close]').click();
-  await page.locator('[data-qm-close]').click();
+  await returnHome();
   const originalMonth=await page.locator('#qm-date').inputValue();
   await page.evaluate(()=>window.runtime.failedUnit='unit-b');
   await page.locator('#qm-unit').selectOption('unit-b');
@@ -49,8 +54,7 @@ test('failed unit, period and definition loads preserve the prior scope and draf
   await page.waitForFunction(()=>document.querySelector('.qm-status').textContent.includes('Não foi possível'));
   assert.equal(await page.locator('[data-date]').inputValue(),originalDate);
   assert.equal(await page.locator('[data-count="techniqueChanges"]').inputValue(),'9');
-  await page.locator('[data-qm-close]').click();
-  await page.locator('[data-qm-close]').click();
+  await returnHome();
   await page.evaluate(()=>{window.runtime.failedYear=null;window.runtime.failedDefinition=true;});
   await page.locator('#qm-date').fill(nextYear+'-02');await page.locator('#qm-date').dispatchEvent('change');
   await page.waitForFunction(()=>document.querySelector('.qm-module-status').textContent.includes('Não foi possível'));

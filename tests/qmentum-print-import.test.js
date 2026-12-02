@@ -2,6 +2,18 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {emptyInputs} from '../src/qmentum-catalog.js';
 import {parseTechniquePrint,parseIndicatorPrint,preparePrintPreview,reconcilePrintImport} from '../src/qmentum-print-import.js';
+import {makeMonthlyPrintPreview,parseMonthlyPrint} from '../src/qmentum-monthly-print-reader.js';
+
+test('four-print read uses the separate charts for surgical production and validates an optional technique total',()=>{
+ const techniques=parseMonthlyPrint('techniques',{labels:'Geral + Peridural\nOutra Técnica',values:'3\n2',rows:2});
+ const block=parseMonthlyPrint('block',{values:'1.230'});
+ const endoscopy=parseMonthlyPrint('endoscopy',{values:'74'});
+ const preview=makeMonthlyPrintPreview('2026-04',{techniques,block,endoscopy,indicators:{hypoglycemia:0}});
+ assert.deepEqual([preview.period,preview.block,preview.endoscopy,preview.counts.surgical,preview.counts.anestheticProcedures,preview.counts.hypoglycemia],['2026-04',1230,74,1304,10,0]);
+ assert.throws(()=>parseMonthlyPrint('techniques',{labels:'Geral\nTotal geral',values:'3\n4',rows:2}),/Total geral/);
+ assert.throws(()=>parseMonthlyPrint('endoscopy',{values:'50\n100'}),/ambíguo/);
+ assert.throws(()=>parseMonthlyPrint('indicators',{labels:'Via aérea difícil',values:'0',rows:1}),/dez cartões/);
+});
 
 test('numbered labels from the institutional event panel map by meaning and report code',()=>{
  const text='FILTROS\nPeríodo (Data registro)\nTotal de registros: 300\n01 - Mudança técnica anestésica: 1\n02 - Via aérea difícil: 2\n03 - Evento de Intoxicação: 3\n04 - Transferência UTI: 4\n05 - Episódios de náusea ou vômitos: 5\n06 - Dor aguda: 6\n7A - Paciente com DM ou hiperglicêmico: 40\n7B - Evento de hipoglicemia: 7\n08 - Evento de hipotermia: 8\n09 - Evento PCR: 9';
