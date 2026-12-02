@@ -43,3 +43,33 @@ test('primeira pessoa disponível assume a posição efetiva 1 após férias ou 
     assert.equal(result.sigla,input.expected);assert.equal(result.position,1);assert.equal(result.complete,true);
   }
 });
+
+test('férias da sigla da manhã na primeira posição dividida transferem o Checklist à próxima posição disponível', () => {
+  const day = '2026-10-12';
+  const schedule = {date: day, positions: [
+    {position: 1, sigla: 'AA/BB'}, {position: 2, sigla: 'CC'}, {position: 3, sigla: 'DD'}
+  ]};
+  const vacation = {active: true, start: day, end: day, siglas: ['AA']};
+  const cases = [
+    {schedule, vacations: [], expected: 'AA'},
+    {schedule, vacations: [vacation], expected: 'CC'},
+    {schedule, vacations: [vacation, {...vacation, siglas: ['BB']}], expected: 'CC'},
+    {schedule: {...schedule, highlights: {events: ['EVENTO:BB:BB:event-fixture']}}, vacations: [vacation], expected: 'CC'},
+    {schedule, vacations: [{...vacation, active: false}], expected: 'AA'},
+    {schedule: {...schedule, vacationLabel: 'AA, CC'}, vacations: [], expected: 'DD'},
+    {schedule: {...schedule, highlights: {events: ['EVENTO:AA:AA:event-fixture']}}, vacations: [], expected: 'BB'},
+    {schedule: {...schedule, positions: schedule.positions.slice(0, 1)}, vacations: [vacation], expected: null},
+    {schedule: {...schedule, positions: [{position: 1, sigla: 'DC'}, ...schedule.positions.slice(1)]},
+      vacations: [{...vacation, siglas: ['CR']}], expected: 'LH'},
+  ];
+  const context = vm.createContext({});
+  vm.runInContext(generated, context);
+  for (const {schedule, vacations, expected} of cases) {
+    const input = {day, schedule, vacations};
+    const result = resolveChecklistRotationCore(input);
+    assert.equal(result.sigla, expected);
+    assert.equal(result.position, expected ? 1 : null);
+    assert.equal(result.complete, true);
+    assert.deepEqual(JSON.parse(JSON.stringify(context.resolveChecklistRotationCore(input))), result);
+  }
+});
