@@ -130,8 +130,8 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
  margin:calc(-1 * var(--qm-month-card-padding)) calc(-1 * var(--qm-month-card-padding)) 0;
  padding:var(--qm-month-card-padding) 4px 2px;
  border-radius:calc(var(--qm-month-card-radius) - 1px) calc(var(--qm-month-card-radius) - 1px) 0 0;
- background:#173e5a;
- color:#fff;
+ background:#d9eaf4;
+ color:#173e5a;
  font-size:clamp(1rem,4.2vw,1.42rem);
  font-weight:900;
  line-height:1.15;

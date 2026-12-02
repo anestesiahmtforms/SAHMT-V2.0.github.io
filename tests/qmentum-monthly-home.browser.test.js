@@ -88,7 +88,7 @@ test('monthly home and single-modal navigation across viewport sizes',async()=>{
        title: title.toJSON(),data:entry.toJSON(),indicators:results.toJSON(),card:card.toJSON()}];
      })};
    });
-   assert.deepEqual(layout,{centered:true,fillsBody:true,colors:12,stripeColors:['rgb(23, 62, 90)'],invalidCards:[]},name);
+   assert.deepEqual(layout,{centered:true,fillsBody:true,colors:12,stripeColors:['rgb(217, 234, 244)'],invalidCards:[]},name);
    await page.getByRole('heading',{name:'Novembro',exact:true}).click();
    assert.equal(await page.locator('.qm-dialog--calendar[open]').count(),1,name);
    await openMonth(page,11,'data');
