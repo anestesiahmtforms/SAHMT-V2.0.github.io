@@ -127,7 +127,12 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
  box-shadow:0 2px 5px #183e5510;
  text-align:center;
 }
-.qm-month-card--quarter {--qm-month-action-count:3}
+.qm-month-card--quarter {
+ --qm-month-action-count:3;
+ background:#c2dfef;
+ border:1px solid #82abc2;
+ box-shadow:0 2px 6px #183e5524;
+}
 .qm-month-card h4 {
  margin:calc(-1 * var(--qm-month-card-padding)) calc(-1 * var(--qm-month-card-padding)) 0;
  padding:var(--qm-month-card-padding) 4px 2px;
@@ -180,16 +185,12 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 .qm-month-card .qm-month-action:disabled {opacity:.6;cursor:wait}
 .qm-calendar [data-qm-month="1"] {--qm-month-tint:#d7edfa}
 .qm-calendar [data-qm-month="2"] {--qm-month-tint:#eedcf3}
-.qm-calendar [data-qm-month="3"] {--qm-month-tint:#d8f1e8}
 .qm-calendar [data-qm-month="4"] {--qm-month-tint:#fde7d7}
 .qm-calendar [data-qm-month="5"] {--qm-month-tint:#e5e4fc}
-.qm-calendar [data-qm-month="6"] {--qm-month-tint:#f8ebcb}
 .qm-calendar [data-qm-month="7"] {--qm-month-tint:#d9e4f4}
 .qm-calendar [data-qm-month="8"] {--qm-month-tint:#f9e0e6}
-.qm-calendar [data-qm-month="9"] {--qm-month-tint:#e6efcf}
 .qm-calendar [data-qm-month="10"] {--qm-month-tint:#d5edf1}
 .qm-calendar [data-qm-month="11"] {--qm-month-tint:#f4dfd4}
-.qm-calendar [data-qm-month="12"] {--qm-month-tint:#dceee0}
 @media(min-width:680px) {
  .qm-calendar {grid-template-columns:repeat(4,minmax(0,1fr))}
 }

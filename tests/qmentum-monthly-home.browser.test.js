@@ -67,13 +67,15 @@ test('monthly home and single-modal navigation across viewport sizes',async()=>{
     const body=dialog.querySelector('.qm-dialog__body');
     const calendar=dialog.querySelector('.qm-calendar');
     const months=[...calendar.children];
+    const quarterMonths=months.filter(node=>node.querySelector('[data-qm-month-action="analysis"]'));
     const bodyStyle=getComputedStyle(body);
     const available=body.clientHeight-parseFloat(bodyStyle.paddingTop)-parseFloat(bodyStyle.paddingBottom);
     return {centered:Math.abs(year.left+year.width/2-header.left-header.width/2)<1,
      fillsBody:calendar.getBoundingClientRect().height>=available-2,
-     colors:new Set(months.map(node=>getComputedStyle(node).backgroundImage)).size,
+     colors:new Set(months.filter(node=>!quarterMonths.includes(node)).map(node=>getComputedStyle(node).backgroundImage)).size,
+     quarterColors:[...new Set(quarterMonths.map(node=>getComputedStyle(node).backgroundColor))],
      stripeColors:[...new Set(months.map(node=>getComputedStyle(node.querySelector('h4')).backgroundColor))],
-     analysisMonths:months.filter(node=>node.querySelector('[data-qm-month-action="analysis"]')).map(node=>Number(node.dataset.qmMonth)),
+     analysisMonths:quarterMonths.map(node=>Number(node.dataset.qmMonth)),
      invalidCards:months.flatMap(node=>{
       const [heading,data,indicators,analysis]=node.children;
       const card=node.getBoundingClientRect(),title=heading.getBoundingClientRect();
@@ -92,7 +94,7 @@ test('monthly home and single-modal navigation across viewport sizes',async()=>{
        title: title.toJSON(),data:entry.toJSON(),indicators:results.toJSON(),card:card.toJSON()}];
      })};
    });
-   assert.deepEqual(layout,{centered:true,fillsBody:true,colors:12,stripeColors:['rgb(217, 234, 244)'],analysisMonths:[3,6,9,12],invalidCards:[]},name);
+   assert.deepEqual(layout,{centered:true,fillsBody:true,colors:8,quarterColors:['rgb(194, 223, 239)'],stripeColors:['rgb(217, 234, 244)'],analysisMonths:[3,6,9,12],invalidCards:[]},name);
    await openMonth(page,9,'analysis');
    assert.equal(await page.locator('#qm-dialog-title').innerText(),'Análise · 3º trimestre de 2026',name);
    assert.equal(await page.locator('[data-quarter-indicator] option').count(),19,name);
