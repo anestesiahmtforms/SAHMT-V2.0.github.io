@@ -2,8 +2,8 @@ import test from 'node:test';import assert from 'node:assert/strict';import vm f
 import {emptyInputs,initialDefinitions} from '../src/qmentum-catalog.js';import {qmentumCanonical} from '../src/qmentum-write.js';
 const code=await readFile(new URL('../apps-script-v2/QmentumCore.gs',import.meta.url),'utf8')+'\n'+await readFile(new URL('../apps-script-v2/QmentumWrite.gs',import.meta.url),'utf8');
 const uid='synthetic-user',key='S'.repeat(43),hash=s=>createHash('sha256').update(s).digest('hex');
-function fixture(){
- const payload={unitId:'unit-a',year:2026,month:10,inputs:emptyInputs(),baseVersion:0,definitionVersion:1,referenceDate:'2026-10-15',action:'SAVE',reason:'',importHash:null};payload.inputs.counts.surgical=100;payload.inputs.counts.techniqueChanges=2;
+function fixture(year=2026){
+ const payload={unitId:'unit-a',year,month:10,inputs:emptyInputs(),baseVersion:0,definitionVersion:1,referenceDate:year+'-10-15',action:'SAVE',reason:'',importHash:null};payload.inputs.counts.surgical=100;payload.inputs.counts.techniqueChanges=2;
  const operation='SAVE_MONTH',digest=hash(qmentumCanonical({operation,payload})),id=uid+'_'+digest;
  const docs=new Map([['qmentumWriteRequests/'+id,{actorUid:uid,payloadHash:digest,operation,payload,status:'PENDING',createdAt:new Date()}],['users/'+uid,{uid,active:true,access:true}],['qmentumAccess/'+uid,{uid,active:true,role:'manager',units:['unit-a']}],['qmentumConfig/current',{enabled:true,definitionVersion:1}],['qmentumUnits/unit-a',{unitId:'unit-a',active:true}],['qmentumDefinitions/1',initialDefinitions()]]);
  let clock=1,reads=0,commits=0,beforeCommit=null;const versions=new Map([...docs.keys()].map(path=>[path,'t1'])),props=new Map([['QMENTUM_WRITE_ENABLED','true'],['SAHMT_OPERATIONAL_PUSH_HMAC_SECRET',key]]);
@@ -22,6 +22,14 @@ test('real Apps Script processor validates source and atomically writes month, i
  const f=fixture(),r=f.call();assert.equal(r.code,'QMENTUM_WRITE_CONFIRMED');assert.equal(r.version,1);assert.equal(f.docs.get('qmentumUnits/unit-a/months/2026-10').results.QM01.ratio,.02);assert.equal(f.docs.get('qmentumUnits/unit-a/months/2026-10/history/1').createdBy,uid);assert.equal(f.docs.get('qmentumWriteRequests/'+f.id).status,'CONFIRMED');assert.equal(f.metrics().commits,1);
  assert.equal(f.call({nonce:'b'.repeat(32)}).code,'QMENTUM_WRITE_CONFIRMED');assert.equal(f.metrics().commits,1);
  assert.equal(f.call().code,'QMENTUM_REPLAY_DENIED');assert.equal(f.metrics().commits,1);
+});
+test('starting a 2027 month uses the existing definitions and a separate record and history',()=>{
+ const f=fixture(2027);
+ assert.equal(f.call().code,'QMENTUM_WRITE_CONFIRMED');
+ const path='qmentumUnits/unit-a/months/2027-10';
+ assert.equal(f.docs.get(path).results.QM01.ratio,.02);
+ assert.equal(f.docs.get(path+'/history/1').referenceDate,'2027-10-15');
+ assert.equal(f.docs.has('qmentumUnits/unit-a/months/2026-10'),false);
 });
 test('bad HMAC, expiration and disabled transport never read Firestore',()=>{
  for(const options of [{tamper:true},{expires:true}]){const f=fixture();assert.notEqual(f.call(options).code,'QMENTUM_WRITE_CONFIRMED');assert.equal(f.metrics().reads,0);}

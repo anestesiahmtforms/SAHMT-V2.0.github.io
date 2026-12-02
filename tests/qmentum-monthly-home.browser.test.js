@@ -5,8 +5,12 @@ import {mkdir} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
 
 const engine=process.env.QMENTUM_BROWSER==='webkit'?webkit:chromium;
-const launchOptions=process.env.QMENTUM_BROWSER_CHANNEL?{channel:process.env.QMENTUM_BROWSER_CHANNEL,headless:true}:{headless:true};
-const viewports=[['mobile',390,844],['tablet',768,1024],['desktop',1440,1000],['compact',320,568]];
+const launchOptions={
+ headless:true,
+ ...(process.env.QMENTUM_BROWSER_CHANNEL?{channel:process.env.QMENTUM_BROWSER_CHANNEL}:{}),
+ ...(process.env.SAHMT_TEST_BROWSER_PATH?{executablePath:process.env.SAHMT_TEST_BROWSER_PATH}:{})
+};
+const viewports=[['mobile',390,844],['tablet',768,1024],['desktop',1440,1000],['compact',320,568],['landscape',740,430]];
 const openYear=page=>page.locator('[data-qm-action="indicators"]').click();
 const openMonth=(page,month)=>page.locator(`[data-qm-month="${month}"]`).click();
 const openIndicators=async(page,month)=>{
@@ -37,7 +41,7 @@ async function fixture(page,base,options={}) {
  },{base,options});
 }
 
-test('monthly home and single-modal navigation across four viewport sizes',async()=>{
+test('monthly home and single-modal navigation across viewport sizes',async()=>{
  await mkdir('.local-preview/qmentum',{recursive:true});
  const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
  try {
@@ -55,8 +59,23 @@ test('monthly home and single-modal navigation across four viewport sizes',async
    const homeBounds=await page.locator('.qm-home-button').boundingBox(),openBounds=await page.locator('[data-qm-action="indicators"]').boundingBox();assert.ok(homeBounds.y>=0&&homeBounds.y+homeBounds.height<=height+1,name);assert.ok(openBounds.y>=0&&openBounds.y+openBounds.height<=height+1,name);
    await page.screenshot({path:`.local-preview/qmentum/${engine.name()}-${name}-monthly-home.png`,fullPage:true});
    await openYear(page);
-   assert.equal(await page.locator('#qm-dialog-title').innerText(),'2026',name);
+   const yearPicker=page.getByRole('combobox',{name:'Ano dos indicadores QMENTUM'});
+   assert.equal(await yearPicker.inputValue(),'2026',name);
    assert.equal(await page.locator('[data-qm-month]').count(),12,name);
+   const layout=await page.locator('.qm-dialog--calendar').evaluate(dialog=>{
+    const header=dialog.querySelector('header').getBoundingClientRect();
+    const year=dialog.querySelector('[data-qm-year]').getBoundingClientRect();
+    const body=dialog.querySelector('.qm-dialog__body');
+    const calendar=dialog.querySelector('.qm-calendar');
+    const months=[...calendar.children];
+    const bodyStyle=getComputedStyle(body);
+    const available=body.clientHeight-parseFloat(bodyStyle.paddingTop)-parseFloat(bodyStyle.paddingBottom);
+    return {centered:Math.abs(year.left+year.width/2-header.left-header.width/2)<1,
+     fillsBody:Math.abs(calendar.getBoundingClientRect().height-available)<2,
+     colors:new Set(months.map(node=>getComputedStyle(node).backgroundImage)).size,
+     allFit:months.every(node=>node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().height>=44)};
+   });
+   assert.deepEqual(layout,{centered:true,fillsBody:true,colors:12,allFit:true},name);
    await openMonth(page,11);
    assert.equal(await page.locator('#qm-dialog-title').innerText(),'NOVEMBRO - 2026',name);
    await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).click();
@@ -100,6 +119,30 @@ test('monthly home and single-modal navigation across four viewport sizes',async
    await page.waitForFunction(()=>window.monthly.writes.length===1&&document.querySelector('.qm-status')?.textContent.includes('salva no FC'));
    assert.deepEqual(await page.evaluate(()=>{const w=window.monthly.writes[0];return [w.unitId,w.year,w.month,w.referenceDate,w.inputs.counts.general,w.action];}),['synthetic-a',2026,8,'2026-08-01',8123,'SAVE'],name);
    await page.locator('[data-qm-close]').click();assert.equal(await page.locator('dialog[open]').count(),0,name);
+   await openYear(page);
+   await yearPicker.selectOption('2027');
+   assert.equal(await page.getByRole('group',{name:'Meses de 2027'}).count(),1,name);
+   assert.equal(await page.locator('#qm-date').inputValue(),'2026-08',name);
+   await openMonth(page,2);
+   assert.equal(await page.locator('#qm-dialog-title').innerText(),'FEVEREIRO - 2027',name);
+   await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).click();
+   assert.equal(await page.locator('[data-monthly-print]').count(),4,name);
+   await page.locator('[data-qm-action="view-month"]').click();
+   assert.equal(await page.locator('.qm-indicator').count(),18,name);
+   await page.locator('[data-qm-indicator="QM01"]').click();
+   assert.equal(await page.locator('[data-date]').inputValue(),'2027-02-01',name);
+   assert.equal(await page.locator('[data-count="techniqueChanges"]').inputValue(),'',name);
+   await page.locator('[data-count="techniqueChanges"]').fill('3');
+   await page.locator('[data-qm-action="save"]').click();
+   await page.waitForFunction(()=>window.monthly.writes.length===2&&document.querySelector('.qm-status')?.textContent.includes('salva no FC'));
+   assert.deepEqual(await page.evaluate(()=>{const w=window.monthly.writes[1];return [w.year,w.month,w.referenceDate,w.inputs.counts.techniqueChanges,w.baseVersion];}),[2027,2,'2027-02-01',3,0],name);
+   for(let navigation=0;navigation<3;navigation++)await page.locator('[data-qm-close]').click();
+   assert.equal(await yearPicker.inputValue(),'2027',name);
+   await yearPicker.selectOption('2026');
+   await openMonth(page,6);
+   await page.locator('[data-qm-action="view-month"]').click();
+   await page.locator('[data-qm-indicator="QM01"]').click();
+   assert.equal(await page.locator('[data-count="techniqueChanges"]').inputValue(),'6',name);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,name);
    assert.deepEqual(errors,[],name);await page.close();
   }
