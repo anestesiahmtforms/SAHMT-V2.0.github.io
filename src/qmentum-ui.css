@@ -44,15 +44,77 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 @media(max-width:600px){.qm-tools>button{display:none}.qm-tools-menu{display:block;min-height:42px;width:100%;padding:7px 10px;border-radius:10px;border:1px solid #b9ccd5;background:#e6eef2;color:var(--ink);font:inherit;font-weight:800;font-size:16px}.qm-controls label{font-size:.72rem}.app-shell--qmentum .topbar{padding-inline:10px}.app-shell--qmentum .identity-card__user-row{margin:0}.qm-module-status{font-size:.72rem}}
 
 .qm-entry-actions{display:flex;gap:6px;flex-wrap:wrap}.qm-entry-actions button{flex:1;min-width:0;font-size:.8rem;padding:7px 10px;white-space:normal;line-height:1.3}
+.qm-dialog--calendar .qm-dialog__header {
+ display:grid;
+ justify-items:center;
+ gap:5px;
+ padding:9px 14px;
+ background:linear-gradient(135deg,#f6f1e5,#e6eef3);
+ text-align:center;
+}
+.qm-dialog--calendar .qm-dialog__header h3 {
+ color:#345a6b;
+ font-size:.77rem;
+ font-weight:750;
+}
+.qm-dialog--calendar .qm-dialog__header small {margin:0;color:#48616b}
+.qm-year-select {
+ box-sizing:border-box;
+ min-height:46px;
+ max-width:100%;
+ padding:3px 16px;
+ border:1px solid #40617b;
+ border-radius:12px;
+ background:#173e5a;
+ color:#fff;
+ font:inherit;
+ font-size:clamp(1.35rem,5vw,1.8rem);
+ font-weight:850;
+ text-align:center;
+}
+.qm-year-select:focus-visible {outline:3px solid #ae7923;outline-offset:2px}
+.qm-dialog--calendar .qm-dialog__body {
+ display:flex;
+ flex-direction:column;
+ padding:clamp(7px,1.5vw,14px);
+}
+.qm-dialog--calendar .qm-status {margin:8px 0 0}
+.qm-dialog--calendar .qm-status:empty {display:none}
 .qm-calendar {
+ flex:1 0 auto;
  display:grid;
  grid-template-columns:repeat(3,minmax(0,1fr));
- gap:12px;
- margin:4px 0 0;
+ grid-auto-rows:minmax(44px,1fr);
+ gap:clamp(6px,1.3vw,12px);
 }
-.qm-calendar .secondary-button {
- min-height:56px;
- font-size:1rem;
+.qm-calendar .qm-month-button {
+ min-width:0;
+ min-height:44px;
+ padding:5px 3px;
+ border:1px solid color-mix(in srgb,var(--qm-month-tint) 78%,#68808c);
+ border-radius:clamp(10px,2vw,17px);
+ background:linear-gradient(150deg,#fff,var(--qm-month-tint));
+ color:#173b50;
+ box-shadow:0 2px 5px #183e5510;
+ font-size:clamp(.76rem,2.15vw,1.08rem);
+ font-weight:800;
+}
+.qm-calendar .qm-month-button:hover:not(:disabled) {filter:brightness(.97)}
+.qm-calendar .qm-month-button:disabled {opacity:.6;cursor:wait}
+.qm-calendar [data-qm-month="1"] {--qm-month-tint:#d7edfa}
+.qm-calendar [data-qm-month="2"] {--qm-month-tint:#eedcf3}
+.qm-calendar [data-qm-month="3"] {--qm-month-tint:#d8f1e8}
+.qm-calendar [data-qm-month="4"] {--qm-month-tint:#fde7d7}
+.qm-calendar [data-qm-month="5"] {--qm-month-tint:#e5e4fc}
+.qm-calendar [data-qm-month="6"] {--qm-month-tint:#f8ebcb}
+.qm-calendar [data-qm-month="7"] {--qm-month-tint:#d9e4f4}
+.qm-calendar [data-qm-month="8"] {--qm-month-tint:#f9e0e6}
+.qm-calendar [data-qm-month="9"] {--qm-month-tint:#e6efcf}
+.qm-calendar [data-qm-month="10"] {--qm-month-tint:#d5edf1}
+.qm-calendar [data-qm-month="11"] {--qm-month-tint:#f4dfd4}
+.qm-calendar [data-qm-month="12"] {--qm-month-tint:#dceee0}
+@media(min-width:680px) {
+ .qm-calendar {grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 .qm-monthly-banner-actions,.qm-monthly-print {
  display:grid;
@@ -96,7 +158,5 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
  font-variant-numeric:tabular-nums;
 }
 @media(max-width:480px) {
- .qm-calendar {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- .qm-calendar .secondary-button {min-height:46px}
  .qm-monthly-print-files {grid-template-columns:minmax(0,1fr)}
 }

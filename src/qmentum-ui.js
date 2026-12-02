@@ -13,7 +13,9 @@ import {monthlyPrintSummary,mountMonthlyPrints} from './qmentum-monthly-print-ui
 
 const clone=x=>structuredClone(x);
 const FULL_MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-const INDICATOR_YEAR=2026;
+const FIRST_INDICATOR_YEAR=2026;
+const LAST_INDICATOR_YEAR=2200;
+const indicatorYears=Array.from({length:LAST_INDICATOR_YEAR-FIRST_INDICATOR_YEAR+1},(_,index)=>FIRST_INDICATOR_YEAR+index);
 const message=error=>({
  QMENTUM_WRITE_BUSY:'O servidor está concluindo outra operação. Seu rascunho foi preservado; tente salvar novamente.',QMENTUM_WRITE_UNAVAILABLE:'Não foi possível confirmar o salvamento. Seu rascunho está preservado; tente novamente para conferir a mesma solicitação, sem duplicá-la.',QMENTUM_WRITE_DISABLED:'O salvamento do QMENTUM ainda não está habilitado.',QMENTUM_WRITE_CONFIG_REQUIRED:'O canal de salvamento do QMENTUM ainda não está configurado.',
  QMENTUM_PERMISSION_DENIED:'Seu acesso ao QMENTUM ou à unidade não está liberado.',QMENTUM_CONFIG_REQUIRED:'A configuração institucional do QMENTUM ainda não está liberada no FC.',
@@ -79,11 +81,13 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
 
  const dismiss=()=>{printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=null;mode=null;backAction=null;calendarFlow=false;monthlyPreview=null;paintOverview();const target=opener?.isConnected?opener:root.querySelector('[data-qm-action="indicators"]');target?.focus({preventScroll:true});};
  const close=()=>{if(busy||modal?.querySelector('[data-print-root][aria-busy="true"]')){status('Aguarde a conclusão da operação.');return;}if(!remember())return;(backAction||dismiss)();};
- const show=(title,body,{back=null,selection=false,showPeriod=true}={})=>{
-  printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=document.createElement('dialog');modal.className='qm-dialog'+(selection?' qm-dialog--selection':'');modal.setAttribute('aria-labelledby','qm-dialog-title');
+ const show=(title,body,{back=null,selection=false,showPeriod=true,calendarYear=null}={})=>{
+  printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=document.createElement('dialog');modal.className='qm-dialog'+(selection?' qm-dialog--selection':'')+(calendarYear===null?'':' qm-dialog--calendar');modal.setAttribute('aria-labelledby','qm-dialog-title');
   backAction=back||(mode==='entry'||mode==='indicators'?dismiss:()=>renderIndicators(true));
   const subtitle=showPeriod?`${e(unitLabel())} · ${competenceLabel()} · ${record?.status||'Rascunho'} · Definição v${defs.version}`:e(unitLabel());
-  modal.innerHTML=`<header class="qm-dialog__header"><h3 id="qm-dialog-title" tabindex="-1">${e(title)}</h3><small>${subtitle}</small></header><div class="qm-dialog__body">${body}<p class="qm-status" role="status" aria-live="polite"></p></div><footer class="qm-dialog__footer"><button type="button" class="secondary-button" data-qm-close>VOLTAR</button></footer>`;
+  const yearControl=calendarYear===null?'':`<select class="qm-year-select" aria-label="Ano dos indicadores QMENTUM" data-qm-year>${indicatorYears.map(option=>
+   `<option value="${option}"${option===calendarYear?' selected':''}>${option}</option>`).join('')}</select>`;
+  modal.innerHTML=`<header class="qm-dialog__header"><h3 id="qm-dialog-title" tabindex="-1">${e(title)}</h3>${yearControl}<small>${subtitle}</small></header><div class="qm-dialog__body">${body}<p class="qm-status" role="status" aria-live="polite"></p></div><footer class="qm-dialog__footer"><button type="button" class="secondary-button" data-qm-close>VOLTAR</button></footer>`;
   document.body.append(modal);modal.querySelector('[data-qm-close]').onclick=close;modal.addEventListener('cancel',ev=>{ev.preventDefault();close();});modal.showModal();modal.querySelector('h3').focus();
  };
  const printInput=()=>{
@@ -95,27 +99,31 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  const renderCalendar=(restore=false)=>{
   calendarFlow=true;
   mode='calendar';
-  show(String(INDICATOR_YEAR),`<div class="qm-calendar" aria-label="Meses de ${INDICATOR_YEAR}">${FULL_MONTHS.map((name,index)=>
-   `<button type="button" class="secondary-button" data-qm-month="${index+1}">${name}</button>`).join('')}</div>`,{back:dismiss,showPeriod:false});
-  modal.querySelector('.qm-calendar').onclick=ev=>{
+  const initialYear=Math.max(FIRST_INDICATOR_YEAR,year);
+  show('Ano dos indicadores QMENTUM',`<div class="qm-calendar" role="group" aria-label="Meses de ${initialYear}">${FULL_MONTHS.map((name,index)=>
+   `<button type="button" class="qm-month-button" data-qm-month="${index+1}">${name}</button>`).join('')}</div>`,
+   {back:dismiss,showPeriod:false,calendarYear:initialYear});
+  const yearPicker=modal.querySelector('[data-qm-year]');
+  const calendar=modal.querySelector('.qm-calendar');
+  yearPicker.onchange=()=>calendar.setAttribute('aria-label',`Meses de ${yearPicker.value}`);
+  calendar.onclick=ev=>{
    const target=ev.target.closest('[data-qm-month]');
    if(!target)return;
    run(async()=>{
-    const selectedMonth=Number(target.dataset.qmMonth);
-    if(year!==INDICATOR_YEAR||month!==selectedMonth){
-     if(!remember()||!await load({year:INDICATOR_YEAR,month:selectedMonth}))return;
+    const selectedYear=Number(yearPicker.value),selectedMonth=Number(target.dataset.qmMonth);
+    if(year!==selectedYear||month!==selectedMonth){
+     if(!remember()||!await load({year:selectedYear,month:selectedMonth}))return;
      monthlyPreview=null;
     }
     calendarSelected=true;
     renderMonthlyBanner();
    });
   };
-  if(restore&&year===INDICATOR_YEAR)modal.querySelector(`[data-qm-month="${month}"]`)?.focus({preventScroll:true});
+  if(restore&&year===initialYear)calendar.querySelector(`[data-qm-month="${month}"]`)?.focus({preventScroll:true});
  };
  const renderMonthlyBanner=()=>{
-  if(year!==INDICATOR_YEAR){renderCalendar();return;}
   mode='month';
-  const label=`${FULL_MONTHS[month-1].toUpperCase()} - ${INDICATOR_YEAR}`;
+  const label=`${FULL_MONTHS[month-1].toUpperCase()} - ${year}`;
   const canRead=manager&&record?.status!=='CLOSED';
   const reviewDraft=canRead&&dirty?button('review-month','Conferir dados preenchidos'):'';
   show(label,`<div class="qm-monthly-banner-actions">${canRead?button('read-month','ENTRADA DE DADOS'):''}${reviewDraft}${button('view-month','INDICADORES OBRIGATÓRIOS QMENTUM')}</div><div data-monthly-print-host hidden></div>`,{back:()=>renderCalendar(true)});
@@ -221,8 +229,8 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  const renderEntry=()=>{
   mode='entry';
   const totals=productionTotals(inputs.counts);
-  const fromCalendar=calendarFlow&&year===INDICATOR_YEAR;
-  const title=fromCalendar?`${FULL_MONTHS[month-1].toUpperCase()} - ${INDICATOR_YEAR}`:'Entrada mensal e fechamento';
+  const fromCalendar=calendarFlow;
+  const title=fromCalendar?`${FULL_MONTHS[month-1].toUpperCase()} - ${year}`:'Entrada mensal e fechamento';
   const preview=fromCalendar&&monthlyPreview?.period===periodKey(year,month)?monthlyPreview:null;
   const note=preview?.changed.length?`<p class="qm-notice">Os prints alteraram no formulário: ${preview.changed.map(key=>e(FIELD_LABELS[key])).join(', ')}.</p>`:'';
   show(title,`${preview?monthlyPrintSummary(preview)+note+saveActions():''}${editing(COUNT_KEYS,{fixedPeriod:fromCalendar})}${
