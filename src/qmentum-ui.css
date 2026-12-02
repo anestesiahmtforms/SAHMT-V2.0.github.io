@@ -110,23 +110,28 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 }
 .qm-month-card {
  --qm-month-action-height:44px;
+ --qm-month-card-padding:clamp(6px,1.25vw,12px);
+ --qm-month-card-radius:clamp(10px,2vw,17px);
  display:grid;
  grid-template-columns:minmax(0,1fr);
  grid-template-rows:auto repeat(2,minmax(var(--qm-month-action-height),1fr));
  align-items:center;
  gap:clamp(4px,1vw,8px);
  min-width:0;
- padding:clamp(6px,1.25vw,12px);
+ padding:var(--qm-month-card-padding);
  border:1px solid color-mix(in srgb,var(--qm-month-tint) 78%,#68808c);
- border-radius:clamp(10px,2vw,17px);
+ border-radius:var(--qm-month-card-radius);
  background:linear-gradient(150deg,#fff,var(--qm-month-tint));
  color:#173b50;
  box-shadow:0 2px 5px #183e5510;
  text-align:center;
 }
 .qm-month-card h4 {
- margin:0 0 2px;
- color:#102e48;
+ margin:calc(-1 * var(--qm-month-card-padding)) calc(-1 * var(--qm-month-card-padding)) 0;
+ padding:var(--qm-month-card-padding) 4px 2px;
+ border-radius:calc(var(--qm-month-card-radius) - 1px) calc(var(--qm-month-card-radius) - 1px) 0 0;
+ background:#173e5a;
+ color:#fff;
  font-size:clamp(1rem,4.2vw,1.42rem);
  font-weight:900;
  line-height:1.15;
@@ -186,7 +191,7 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 @media(max-height:640px) {
  .qm-dialog--calendar .qm-dialog__header {gap:3px;padding-block:6px}
  .qm-dialog--calendar .qm-dialog__footer {padding-top:6px}
- .qm-month-card {--qm-month-action-height:36px;gap:4px;padding:5px}
+ .qm-month-card {--qm-month-action-height:36px;--qm-month-card-padding:5px;gap:4px}
  .qm-month-card h4 {font-size:clamp(.95rem,3.1vw,1.12rem)}
 }
 .qm-monthly-data-actions,.qm-monthly-print {display:grid;gap:12px}

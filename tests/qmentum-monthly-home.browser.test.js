@@ -72,19 +72,23 @@ test('monthly home and single-modal navigation across viewport sizes',async()=>{
     return {centered:Math.abs(year.left+year.width/2-header.left-header.width/2)<1,
      fillsBody:calendar.getBoundingClientRect().height>=available-2,
      colors:new Set(months.map(node=>getComputedStyle(node).backgroundImage)).size,
+     stripeColors:[...new Set(months.map(node=>getComputedStyle(node.querySelector('h4')).backgroundColor))],
      invalidCards:months.flatMap(node=>{
       const [heading,data,indicators]=node.children;
       const card=node.getBoundingClientRect(),title=heading.getBoundingClientRect();
+      const cardStyle=getComputedStyle(node);
       const entry=data.getBoundingClientRect(),results=indicators.getBoundingClientRect();
       const tolerance=1;
       const valid=node.scrollWidth<=node.clientWidth+tolerance&&!node.matches('button,a,[role="button"]')
+       &&Math.abs(title.left-card.left-parseFloat(cardStyle.borderLeftWidth))<tolerance
+       &&Math.abs(card.right-title.right-parseFloat(cardStyle.borderRightWidth))<tolerance
        &&title.bottom<=entry.top+tolerance&&entry.bottom<=results.top+tolerance
        &&entry.height>=36-tolerance&&results.height>=36-tolerance&&results.bottom<=card.bottom+tolerance;
       return valid?[]:[{month:heading.textContent,clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,
        title: title.toJSON(),data:entry.toJSON(),indicators:results.toJSON(),card:card.toJSON()}];
      })};
    });
-   assert.deepEqual(layout,{centered:true,fillsBody:true,colors:12,invalidCards:[]},name);
+   assert.deepEqual(layout,{centered:true,fillsBody:true,colors:12,stripeColors:['rgb(23, 62, 90)'],invalidCards:[]},name);
    await page.getByRole('heading',{name:'Novembro',exact:true}).click();
    assert.equal(await page.locator('.qm-dialog--calendar[open]').count(),1,name);
    await openMonth(page,11,'data');
