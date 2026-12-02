@@ -46,7 +46,8 @@ const dataSource = readFileSync(new URL('../src/data.js', import.meta.url), 'utf
 const functionStart = dataSource.indexOf('export async function saveUserProfile(');
 const functionEnd = dataSource.indexOf('\n}', functionStart);
 assert.ok(functionStart >= 0 && functionEnd > functionStart, 'saveUserProfile deve existir no código real');
-const saveSource = dataSource.slice(functionStart, functionEnd + 2).replace('export ', '') + '\nglobalThis.saveUserProfile = saveUserProfile;';
+const permissionIdsStart = dataSource.indexOf('const managedUserPermissionIds =');
+const saveSource = dataSource.slice(permissionIdsStart, functionEnd + 2).replace('export ', '') + '\nglobalThis.saveUserProfile = saveUserProfile;';
 const plain = (value) => structuredClone(value);
 
 function profileInput(overrides = {}) {

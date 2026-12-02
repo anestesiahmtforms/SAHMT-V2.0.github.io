@@ -5806,12 +5806,13 @@ function sessionChanged(next) {
   const reconnectReports=profileRevalidated?['events','labels','checklist'].filter(kind=>['offline','error'].includes(liveReports.get?.(kind)?.snapshot().state)):[];
   const previousPresentation = JSON.stringify([session.status, session.user?.uid, session.profile?.displayName, session.profile?.sigla, session.profile?.role, session.profile?.active, session.profile?.access, Object.entries(session.profile?.permissions || {}).sort(([left], [right]) => left.localeCompare(right))]);
   const nextPresentation = JSON.stringify([next.status, next.user?.uid, next.profile?.displayName, next.profile?.sigla, next.profile?.role, next.profile?.active, next.profile?.access, Object.entries(next.profile?.permissions || {}).sort(([left], [right]) => left.localeCompare(right))]);
-  const presentationWithoutGeneralReads = (value) => JSON.stringify([value.status, value.user?.uid, value.profile?.displayName, value.profile?.sigla, value.profile?.role, value.profile?.active, value.profile?.access, Object.entries(value.profile?.permissions || {}).filter(([key]) => !GENERAL_READ_PERMISSIONS.includes(key)).sort(([left], [right]) => left.localeCompare(right))]);
+  const generalReadPermissions = ['trainingsRead', 'notificationsRead'];
+  const presentationWithoutGeneralReads = (value) => JSON.stringify([value.status, value.user?.uid, value.profile?.displayName, value.profile?.sigla, value.profile?.role, value.profile?.active, value.profile?.access, Object.entries(value.profile?.permissions || {}).filter(([key]) => !generalReadPermissions.includes(key)).sort(([left], [right]) => left.localeCompare(right))]);
   const onlyGeneralReadGrant = session.status === 'signed-in' && next.status === 'signed-in' &&
     Boolean(session.user?.uid) && session.profile?.active === true && session.profile?.access === true &&
     presentationWithoutGeneralReads(session) === presentationWithoutGeneralReads(next) &&
-    GENERAL_READ_PERMISSIONS.some((key) => session.profile?.permissions?.[key] !== true && next.profile?.permissions?.[key] === true) &&
-    GENERAL_READ_PERMISSIONS.every((key) => session.profile?.permissions?.[key] === next.profile?.permissions?.[key] || next.profile?.permissions?.[key] === true);
+    generalReadPermissions.some((key) => session.profile?.permissions?.[key] !== true && next.profile?.permissions?.[key] === true) &&
+    generalReadPermissions.every((key) => session.profile?.permissions?.[key] === next.profile?.permissions?.[key] || next.profile?.permissions?.[key] === true);
   const preserveCurrentModule = !modeChanged && onlyGeneralReadGrant && !refreshManagementMenu && !['home', 'training'].includes(currentRoute());
   const unchangedPresentation = previousPresentation === nextPresentation;
   const userChanged = session.user?.uid !== next.user?.uid;

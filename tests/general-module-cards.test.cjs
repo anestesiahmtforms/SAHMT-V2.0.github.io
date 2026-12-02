@@ -489,10 +489,10 @@ test('troca de usuário e revogação não transportam a liberação para outra 
   assert.deepEqual(h.navigations, ['home']);
 });
 
-test('troca de tela encerra observação de treinamentos e consulta administrativa sem trocar a identidade',async()=>{
- const session=approved({},'administrador_app'),h=renderHarness(session);let documents=0,inspection=0;
- h.context.cleanupDocumentTraining=()=>documents++;h.context.cleanupUserInspection=()=>inspection++;
- await h.context.runRender();assert.equal(documents,1);assert.equal(inspection,1);assert.equal(h.context.cleanupDocumentTraining,null);assert.equal(h.context.cleanupUserInspection,null);assert.equal(session.user.uid,'pessoa-ficticia');
+test('troca de tela encerra observação de treinamentos e o módulo aberto sem trocar a identidade',async()=>{
+ const session=approved({},'administrador_app'),h=renderHarness(session);let documents=0,module=0;
+ h.context.cleanupDocumentTraining=()=>documents++;h.context.cleanupCurrentModule=()=>module++;
+ await h.context.runRender();assert.equal(documents,1);assert.equal(module,1);assert.equal(h.context.cleanupDocumentTraining,null);assert.equal(h.context.cleanupCurrentModule,null);assert.equal(session.user.uid,'pessoa-ficticia');
 });
 
 test('todas as rotas de desempenho exigem administrador mesmo com liberação individual',()=>{
