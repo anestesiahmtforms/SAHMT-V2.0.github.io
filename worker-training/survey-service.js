@@ -12,7 +12,7 @@ const validId=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
 const validUid=uid=>typeof uid==='string'&&/^[-A-Za-z0-9_.@+:%]{1,128}$/.test(uid);
 const folders={climate:'consultas/pesquisas/clima',stress:'consultas/pesquisas/estresse',epidemiological:'consultas/epidemiologico'};
 const kinds={epidemiological:{cycleCollection:'epidemiologicalCycles',responseCollection:'epidemiologicalResponses',version:'1.0',validate:validateCompleteEpidemiologicalSubmission},climate:{cycleCollection:'climateCycles',responseCollection:'climateResponses',version:climateVersion,validate:climateInput},stress:{cycleCollection:'stressCycles',responseCollection:'stressResponses',version:stressVersion,validate:stressInput}};
-export function createSurveyService({profileStore,responseStore,performanceProfileStore=profileStore,uuid=()=>crypto.randomUUID().replaceAll('-',''),reportReaderEmail,performanceEnabled=false,checkPerformance=async()=>{},checkSurvey=async()=>{},vaccinationCatalogEnabled=false,verifyInvitation,now=Date.now}={}) {
+export function createSurveyService({profileStore,responseStore,performanceProfileStore=profileStore,uuid=()=>crypto.randomUUID().replaceAll('-',''),reportReaderEmail,performanceEnabled=false,checkPerformance=async()=>{},checkSurvey=async()=>{},vaccinationCatalogEnabled=false,peopleParticipationEnabled=false,verifyInvitation,now=Date.now}={}) {
   if(!profileStore?.get||!responseStore?.transaction)throw Error('SURVEY_STORE_REQUIRED');
   async function activeProfile(identity,registry=profileStore){
     if(!validUid(identity?.uid)||identity.emailVerified!==true||identity.provider!=='google.com'||typeof identity.email!=='string'||!identity.email.includes('@'))fail('SURVEY_UNAUTHENTICATED',401);
@@ -31,8 +31,9 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
   }
   async function execute(action,input,identity){
     if(action==='ADMIN_PARTICIPATION'){
-      const survey='epidemiological';
-      if(!exact(input,['survey','cycle'])||input.survey!==survey||input.cycle!==CYCLE)fail('SURVEY_INVALID_INPUT');
+      if(!exact(input,['survey','cycle'])||!Object.hasOwn(kinds,input.survey)||input.cycle!==CYCLE||
+        input.survey!=='epidemiological'&&!peopleParticipationEnabled)fail('SURVEY_INVALID_INPUT');
+      const {survey}=input;
       if(!(await activeProfile(identity)).administrator)fail('SURVEY_FORBIDDEN',403);
       const records=await responseStore.list('surveyParticipation',[
         {field:'survey',op:'EQUAL',value:survey},

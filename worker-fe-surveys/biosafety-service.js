@@ -36,14 +36,32 @@ export function createFeBiosafetyService({store,obligationAdminStore=null,checkF
     try{await checkFolder(folder,tx);return true;}
     catch(error){if(error.code==='VAC_FOLDER_DISABLED'||error.code==='FOLDER_DISABLED')return false;throw error;}
   }
-  async function completion(tx,uid,year,email){
-    const record=await tx.get('occupationalVaccinations',uid+'_'+year);
-    if(!record||record.uid!==uid||record.year!==year||(Object.hasOwn(record,'email')&&emailKey(record.email)!==email)||
+  function recordCompletion(record,uid,year,email){
+    if(!record||record.uid!==uid||record.year!==year||(email!==undefined&&Object.hasOwn(record,'email')&&emailKey(record.email)!==email)||
        !Number.isSafeInteger(record.version)||record.version<1)return {completed:false};
     try{
       validateVaccinationInput({year,awareness:record.awareness,truth:record.truth,states:record.states,declaration:record.declaration,expectedVersion:record.version});
     }catch{return {completed:false};}
     return {completed:true,...(Number.isSafeInteger(record.createdAt)&&record.createdAt>0?{completedAt:record.createdAt}:{})};
+  }
+  async function completion(tx,uid,year,email){
+    return recordCompletion(await tx.get('occupationalVaccinations',uid+'_'+year),uid,year,email);
+  }
+  async function adminParticipation(input,identity){
+    const email=verifiedEmail(identity);
+    if(!exact(input,['year'])||!VACCINATION_YEARS.includes(input.year))fail('VAC_INVALID_INPUT',400);
+    const adminStore=obligationAdminStore||store;
+    const checkAdmin=async()=>{
+      const profile=await adminStore.get('users',identity.uid);
+      if(!active(profile,identity.uid,email)||!isVaccinationAdmin(profile))fail('VAC_FORBIDDEN');
+    };
+    await checkAdmin();
+    const {year}=input;
+    const records=await store.list('occupationalVaccinations',[{field:'year',op:'EQUAL',value:year}],1000);
+    const completedUids=records.filter(record=>validUid(record.uid)&&record.id===`${record.uid}_${year}`&&
+      recordCompletion(record,record.uid,year).completed).map(record=>record.uid);
+    await checkAdmin();
+    return {cycle:String(year),completedUids};
   }
   async function obligations(action,input,identity){
     const email=verifiedEmail(identity),catalog=action==='OBLIGATION_CATALOG',eligibility=action==='OBLIGATION_ELIGIBILITY';
@@ -102,6 +120,7 @@ export function createFeBiosafetyService({store,obligationAdminStore=null,checkF
       if(input?.kind==='dosimetry')fail('DOSIMETRY_MOVED_TO_FK',410);
       if (!input || !Object.hasOwn(services,input.kind) || Object.keys(input).length!==2 ||
           !input.payload || typeof input.payload!=='object' || Array.isArray(input.payload)) fail('VAC_INVALID_INPUT',400);
+      if(input.kind==='vaccination'&&action==='ADMIN_PARTICIPATION')return adminParticipation(input.payload,identity);
       if(input.kind==='vaccination'&&actions.has(action))return obligations(action,input.payload,identity);
       return services[input.kind].execute(action,input.payload,identity);
     }

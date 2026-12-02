@@ -2027,6 +2027,11 @@ async function loadModule(route) {
         renderAccountActions:administration?.renderProfile,
         registrationCurrent:adminCurrent,
         readEpidemiologicalParticipation:registrationRequest?()=>registrationRequest('ADMIN_PARTICIPATION',{},'epidemiological'):null,
+        readParticipation:adminCurrent()?async activity=>{
+          const {readPeopleParticipation}=await import('./people-participation.js');
+          if(!adminCurrent())throw Error('PEOPLE_PARTICIPATION_SESSION');
+          return readPeopleParticipation(activity,{user:session.user,isCurrent:adminCurrent});
+        }:null,
         readRegistrationFiles:registrationRequest?subjectUid=>registrationRequest('LIST_SUBJECT',{uid:subjectUid},'drive'):null,
         contactFailed:contactsResult.status==='rejected',profilesFailed:profilesResult.status==='rejected',
         occurrenceGrantAccess,

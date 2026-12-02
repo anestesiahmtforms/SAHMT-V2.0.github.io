@@ -3,6 +3,7 @@ import {MEMBER_CATEGORIES,administrativeProfileGroup} from './member-categories.
 import {renderProfessionalRegistration} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {isSystemOwnerEmail} from './system-account-exclusions.js';
+import {PEOPLE_ACTIVITIES} from './people-participation.js';
 
 const text=value=>typeof value==='string'?value.trim():'';
 const address=value=>{
@@ -53,7 +54,7 @@ function fieldList(rows){
  return fields.length?`<dl class="people-fields">${fields.map(([label,value])=>`<div><dt>${h(label)}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`:'';
 }
 
-function personCard({contact,profile,name,email},index,roleLabel,showRegistration,showEpidemiological,renderAccountActions){
+function personCard({contact,profile,name,email},index,roleLabel,showRegistration,showEpidemiological,showParticipation,renderAccountActions){
  const categories=Array.isArray(profile?.memberCategories)?profile.memberCategories.map(key=>MEMBER_CATEGORIES[key]):[];
  const search=[name,email,contact?.sigla,profile?.sigla,profile?.uid,roleLabel(profile?.role),...categories].filter(Boolean).join(' ');
  return `<li data-people-card data-people-search="${h(searchText(search))}">
@@ -76,6 +77,10 @@ function personCard({contact,profile,name,email},index,roleLabel,showRegistratio
    <summary>Cadastro Epidemiológico <span class="people-registration__status" data-registration-status>Consultando…</span></summary>
    <div data-person-epidemiological-record aria-live="polite"></div>
   </details>`:''}
+  ${showParticipation?Object.entries(PEOPLE_ACTIVITIES).map(([activity,title])=>`<details class="people-registration" data-people-activity="${activity}" data-person-index="${index}">
+   <summary>${title} <span class="people-registration__status" data-registration-status>Consultando…</span></summary>
+   <div data-people-activity-record></div>
+  </details>`).join(''):''}
   ${profile?renderAccountActions?.(profile)||'':''}
  </li>`;
 }
@@ -88,7 +93,7 @@ const peopleGroups=[
 
 const searchText=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR');
 
-function renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation,renderAccountActions){
+function renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation,readParticipation,renderAccountActions){
  if(!rows.length)return '<p class="empty-state">Nenhuma pessoa encontrada nas fontes consultadas.</p>';
  const unassigned='SEM_GRUPO';
  const order=[...peopleGroups,[unassigned,'Sem grupo definido'],['ADMINISTRADOR','Administradores']];
@@ -97,7 +102,8 @@ function renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologic
   const role=text(row.contact?.role).toLowerCase().replace(/\s+/g,' ');
   const group=administrativeProfileGroup(row.profile)||peopleGroups.find(([, , roles])=>roles.includes(role))?.[0]||unassigned;
   groups.get(group).push(personCard(row,index,roleLabel,
-   registrationRequest&&row.canLinkProfessional,readEpidemiologicalParticipation&&row.profile&&row.canLinkProfessional,renderAccountActions));
+   registrationRequest&&row.canLinkProfessional,readEpidemiologicalParticipation&&row.profile&&row.canLinkProfessional,
+   readParticipation&&hasParticipationIdentity(row),renderAccountActions));
  });
  return order.map(([id,label])=>{
   const cards=groups.get(id);
@@ -109,12 +115,17 @@ function renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologic
  }).join('');
 }
 
-export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest,readRegistrationFiles,readEpidemiologicalParticipation,readTeamEntry,occurrenceGrantAccess,contactFailed=false,profilesFailed=false,isCurrent,registrationCurrent=isCurrent,roleLabel,renderAccountActions}) {
+function hasParticipationIdentity(row){
+ return row.canLinkProfessional&&Boolean(row.profile);
+}
+
+export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest,readRegistrationFiles,readEpidemiologicalParticipation,readParticipation,readTeamEntry,occurrenceGrantAccess,contactFailed=false,profilesFailed=false,isCurrent,registrationCurrent=isCurrent,roleLabel,renderAccountActions}) {
  const rows=combinePeople(contacts,profiles);
  const partial=[contactFailed&&'Contatos',profilesFailed&&'Contas do app'].filter(Boolean);
  host.innerHTML=`${partial.length?`<p role="status">${h(partial.join(' e '))} · consulta indisponível.</p>`:''}
  ${rows.length?'<label class="people-search">Buscar pessoas<input type="search" data-people-filter placeholder="Nome, sigla, e-mail ou categoria"></label><p data-people-no-match class="empty-state" hidden>Nenhuma pessoa encontrada.</p>':''}
- ${renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation,renderAccountActions)}`;
+ ${readParticipation&&rows.some(hasParticipationIdentity)?'<button type="button" class="secondary-button" data-people-refresh-participation>ATUALIZAR STATUS DE PARTICIPAÇÃO</button>':''}
+ ${renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation,readParticipation,renderAccountActions)}`;
  const filter=host.querySelector?.('[data-people-filter]');
  filter?.addEventListener('input',()=>{
   const term=searchText(filter.value.trim());
@@ -271,8 +282,54 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
   details.addEventListener('toggle',()=>{if(details.open)void refreshEpidemiological();});
  }
  void refreshEpidemiological();
+ if(readParticipation)mountPeopleParticipation(host,rows,readParticipation,registrationCurrent);
  if(refreshPanels.length||epidemiologicalPanels.length)watchRegistrationChanges(
   ()=>Promise.all([...refreshPanels.map(refresh=>refresh()),refreshEpidemiological()]),
   {isCurrent:()=>host.isConnected&&registrationCurrent(),document:host.ownerDocument}
  );
+}
+
+function mountPeopleParticipation(host,rows,readParticipation,isCurrent){
+ const refresh=host.querySelector?.('[data-people-refresh-participation]');
+ if(!refresh)return;
+ const panels=Array.from(host.querySelectorAll('[data-people-activity]'),details=>({
+  details,uid:rows[Number(details.dataset.personIndex)].profile.uid,
+  activity:details.dataset.peopleActivity,
+  status:details.querySelector('[data-registration-status]'),
+  target:details.querySelector('[data-people-activity-record]')
+ }));
+ const stateLabels={complete:'Realizado',pending:'Pendente',unknown:'Status indisponível'};
+ const setState=({details,status,target},state,cycle)=>{
+  details.dataset.registrationState=state;
+  status.textContent=stateLabels[state];
+  target.innerHTML=fieldList([['Ciclo',cycle],['Registro de participação',{
+   complete:'Envio confirmado',pending:'Nenhum envio registrado',unknown:'Não foi possível confirmar a participação.'
+  }[state]]]);
+ };
+ async function load(){
+  if(!isCurrent()||refresh.disabled)return;
+  refresh.disabled=true;
+  refresh.textContent='CONSULTANDO PARTICIPAÇÃO…';
+  try{
+   await Promise.all(Object.keys(PEOPLE_ACTIVITIES).map(async activity=>{
+    const activityPanels=panels.filter(panel=>panel.activity===activity);
+    try{
+     const {cycle,completedUids}=await readParticipation(activity);
+     if(typeof cycle!=='string'||!/^\d{4}$/.test(cycle)||!Array.isArray(completedUids)||
+      completedUids.some(uid=>typeof uid!=='string'||!uid))throw Error('PEOPLE_PARTICIPATION_INVALID');
+     const completed=new Set(completedUids);
+     if(isCurrent())for(const panel of activityPanels)setState(panel,completed.has(panel.uid)?'complete':'pending',cycle);
+    }catch{
+     if(isCurrent())for(const panel of activityPanels)setState(panel,'unknown');
+    }
+   }));
+  }finally{
+   if(isCurrent()){
+    refresh.disabled=false;
+    refresh.textContent='ATUALIZAR STATUS DE PARTICIPAÇÃO';
+   }
+  }
+ }
+ refresh.addEventListener('click',()=>void load());
+ void load();
 }

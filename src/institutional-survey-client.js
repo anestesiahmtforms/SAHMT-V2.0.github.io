@@ -8,7 +8,7 @@ export async function callInstitutionalSurvey({uid,isCurrent,survey,action,respo
   if(!valid())throw Error('SURVEY_SESSION_CHANGED');
   const token=await auth.currentUser.getIdToken();
   if(!valid())throw Error('SURVEY_SESSION_CHANGED');
-  if(!['BOOTSTRAP','SUBMIT','GET_PERFORMANCE','FK_AGGREGATE','OBLIGATION_STATUS'].includes(action))throw Error('SURVEY_ACTION_INVALID');
+  if(!['BOOTSTRAP','SUBMIT','GET_PERFORMANCE','FK_AGGREGATE','OBLIGATION_STATUS','ADMIN_PARTICIPATION'].includes(action))throw Error('SURVEY_ACTION_INVALID');
   const checkingProgress=action==='OBLIGATION_STATUS';
   const input=action==='GET_PERFORMANCE'?{}:{survey,cycle:'2026',...(action==='SUBMIT'?{response}:{}),
     ...(checkingProgress&&survey==='epidemiological'?registrationConvocationScope(affiliation):{})};
@@ -24,7 +24,7 @@ export async function callInstitutionalSurvey({uid,isCurrent,survey,action,respo
   }
   const data=await result.json();
   if(!valid())throw Error('SURVEY_SESSION_CHANGED');
-  if(action==='GET_PERFORMANCE'||action==='FK_AGGREGATE')return data;
+  if(action==='GET_PERFORMANCE'||action==='FK_AGGREGATE'||action==='ADMIN_PARTICIPATION')return data;
   if(checkingProgress&&typeof data.completed==='boolean')return {
     completed:data.completed, available:data.unavailable!==true||data.reason==='SURVEY_CYCLE_CLOSED'
   };

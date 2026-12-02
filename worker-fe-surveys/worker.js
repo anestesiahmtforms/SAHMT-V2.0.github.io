@@ -46,7 +46,7 @@ function buildSurveyService(env){
   }
   runtimes.set(env,createSurveyService({profileStore,responseStore,performanceProfileStore:responseStore,
    verifyInvitation:verifyRegistrationInvitation,
-   checkSurvey,vaccinationCatalogEnabled:true,
+   checkSurvey,vaccinationCatalogEnabled:true,peopleParticipationEnabled:true,
    performanceEnabled:true,checkPerformance:()=>assertFeFolderReadable('desempenho/fe',getAccessToken),
    reportReaderEmail:env.REPORT_READER_EMAIL}));
  }

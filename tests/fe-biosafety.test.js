@@ -157,3 +157,15 @@ test('vaccination convocation lists an active form and reports only annual compl
  assert.deepEqual(await request('vaccination','OBLIGATION_STATUS',{...survey,cycle:'2027'}),{completed:false});
  assert.deepEqual(await store.list('occupationalVaccinationProofs'),[]);
 });
+
+
+test('FE vaccination participation includes all eligible groups for the requested year and returns only UIDs',async()=>{
+ const {request,store}=await fixture();
+ await request('vaccination','SAVE',input,'team');
+ await request('vaccination','SAVE',input,'resident');
+ await request('vaccination','SAVE',{...input,year:2027},'substitute');
+ store.seed('occupationalVaccinations','invalid_2026',{...input,uid:'invalid',truth:false,version:1});
+ await assert.rejects(request('vaccination','ADMIN_PARTICIPATION',{year:2026},'team'),{code:'VAC_FORBIDDEN'});
+ assert.deepEqual(await request('vaccination','ADMIN_PARTICIPATION',{year:2026},'admin'),{cycle:'2026',completedUids:['team','resident']});
+ assert.deepEqual(await request('vaccination','ADMIN_PARTICIPATION',{year:2027},'admin'),{cycle:'2027',completedUids:['substitute']});
+});
