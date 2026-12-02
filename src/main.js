@@ -154,11 +154,6 @@ const labels = {
   people: ['Pessoas', 'Contatos, cadastros e gestão de usuários'],
   offline: ['Acesso', 'Conexão e acesso aos projetos']
 };
-const userRoles = [
-  ['coordenador', 'Coordenador'], ['conselho_diretor', 'Conselho Diretor'], ['gestor', 'Gestor Operacional'],
-  ['anestesiologista', 'Anestesiologista'], ['residente', 'Residente'], ['temporario', 'Temporário'],
-  ['administrador_app', 'Administrador do App']
-];
 const userPermissions = [
   ['scheduleRead', 'Consultar escala'], ['scheduleWrite', 'Liberar siglas na escala'],
   ['eventsRead', 'Consultar eventos'], ['eventsWrite', 'Registrar eventos'], ['eventsManage', 'Lançar e editar eventos da Escala'], ['eventsCatalogManage', 'Gerenciar catálogo de Eventos'],
@@ -1991,11 +1986,6 @@ async function loadModule(route) {
         const {callRegistrationApi}=await import('./registration-client.js');
         return callRegistrationApi({uid,isCurrent:adminCurrent,kind,action,input});
       }:null;
-      const readTeamEntry=adminCurrent()&&import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true'?async subjectUid=>{
-        const [{readFunctionalTeamOverview},{auth:faAuth}]=await Promise.all([import('./functional-client.js'),import('./firebase-auth.js')]);
-        const result=await readFunctionalTeamOverview({faAuth,uid,subjectUid,isCurrent:adminCurrent});
-        return result.teamJoinedOn;
-      }:null;
       const directory=document.createElement('section');
       content.replaceChildren(directory);
       let profiles=profilesResult.value||[];
@@ -2014,7 +2004,8 @@ async function loadModule(route) {
         return enabled;
       }:null;
       const administration=canManage()?await preparePeopleAdministration({
-        content,profiles,isCurrent:canManage
+        content,profiles,isCurrent:canManage,
+        readPushStatus:communicationAdminSession(session)?readPeoplePushStatus:undefined
       }):null;
       if(!current())return;
       const participationReaders=adminCurrent()?{
@@ -2032,13 +2023,12 @@ async function loadModule(route) {
           return callInstitutionalSurvey({uid,isCurrent:adminCurrent,survey,action:'ADMIN_PARTICIPATION'});
         }]))
       }:{};
-      mountPeopleDirectory(directory,{contacts,profiles,registrationRequest,readTeamEntry,isCurrent:current,
+      mountPeopleDirectory(directory,{contacts,profiles,registrationRequest,isCurrent:current,
         renderAccountActions:administration?.renderProfile,
         registrationCurrent:adminCurrent,
         participationReaders,
         contactFailed:contactsResult.status==='rejected',profilesFailed:profilesResult.status==='rejected',
-        occurrenceGrantAccess,
-        roleLabel:role=>userRoles.find(([id])=>id===role)?.[1]||role
+        occurrenceGrantAccess
       });
       administration?.bind();
       if(!can('peopleManage')||!operationalRouteActivityAllowed('people'))return;
@@ -2238,7 +2228,17 @@ async function loadOfflineView(target) {
   target.querySelector('[data-google-project-access]')?.addEventListener('click',()=>googleAccessPanel?.open());
 }
 
-async function preparePeopleAdministration({content,profiles,isCurrent}) {
+async function readPeoplePushStatus(subjectUid,isCurrent) {
+  const {createCommunicationClient}=await import('./communication-client.js');
+  if(!isCurrent()||!communicationAdminSession(session))return null;
+  const client=createCommunicationClient({isCurrent});
+  try{
+    const {items}=await client.request('PUSH_TEAM_STATUS',{uids:[subjectUid],includeOtherGroups:true});
+    return items?.find(item=>item.uid===subjectUid)?.active??null;
+  }finally{client.dispose();}
+}
+
+async function preparePeopleAdministration({content,profiles,isCurrent,readPushStatus}) {
     const [{readUserAppUpdates,saveUserPermissions},{latestPwaInstallation}]=await Promise.all([
       import('./fi-admin-data.js'),import('./app-installation-status.js')
     ]);
@@ -2256,7 +2256,7 @@ async function preparePeopleAdministration({content,profiles,isCurrent}) {
       const cohortSummary = firstLoginCohortAdminUiEnabled && can('admin') ? `<small>Primeiro login: ${cohort}${profile.firstLoginCohort ? '' : ' · não classificado'}</small>` : '';
       const fhControl=can('labelsManage')&&(typeof operationalRouteActivityAllowed!=='function'||operationalRouteActivityAllowed('labels'))?`<details class="fh-label-permissions" data-fh-profile="${escapeHtml(profile.uid)}"><summary>Permissões de Etiquetas · FH</summary><fieldset><legend>Acesso independente em FH</legend>${[['labelsRead','Consultar etiquetas'],['labelsWrite','Registrar e editar etiquetas'],['labelsManage','Administrar Etiquetas e permissões']].map(([key,title])=>`<label class="permission-option"><input type="checkbox" data-fh-label-permission="${key}" disabled><span>${title}</span></label>`).join('')}</fieldset><button type="button" class="secondary-button" data-save-fh-label-permissions="${escapeHtml(profile.uid)}" disabled>Salvar permissões em FH</button><small role="status" data-fh-permission-status></small></details>`:'';
       const initialStatus=can('admin')?'Aguardando consulta':'Disponível para administradores';
-      return `<details class="people-account-actions" data-admin-user-row="${escapeHtml(profile.uid)}"><summary>Gerenciar usuário</summary><dl class="people-pwa-status" aria-live="polite"><div><dt>Última conexão com o PWA</dt><dd data-pwa-last-seen>${initialStatus}</dd></div><div><dt>Versão atual do PWA</dt><dd data-pwa-version>—</dd></div></dl><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small>${cohortSummary}</div><div class="admin-user-actions">${editControl}</div><div data-user-editor-slot></div>${cohortControl}${fhControl}</details>`;
+      return `<details class="people-account-actions" data-admin-user-row="${escapeHtml(profile.uid)}"><summary class="people-manage-trigger">Gerenciar usuário</summary><dl class="people-pwa-status" aria-live="polite"><div><dt>Última conexão com o PWA</dt><dd data-pwa-last-seen>${initialStatus}</dd></div><div><dt>Versão atual do PWA</dt><dd data-pwa-version>—</dd></div><div><dt>Push</dt><dd data-people-push>${readPushStatus?'Aguardando consulta':'Status indisponível'}</dd></div></dl><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small>${cohortSummary}</div><div class="admin-user-actions">${editControl}</div><div data-user-editor-slot></div>${cohortControl}${fhControl}</details>`;
     };
 
     function bind(){
@@ -2266,6 +2266,22 @@ async function preparePeopleAdministration({content,profiles,isCurrent}) {
         if(!profile)return;
         const lastSeen=row.querySelector('[data-pwa-last-seen]');
         const version=row.querySelector('[data-pwa-version]');
+        const push=row.querySelector('[data-people-push]');
+        let checkingPush=false;
+        if(readPushStatus)row.addEventListener('toggle',async()=>{
+          if(!row.open||checkingPush||!isCurrent())return;
+          checkingPush=true;
+          push.dataset.pushState='unknown';
+          push.textContent='Consultando…';
+          try{
+            const active=await readPushStatus(profile.uid,isCurrent);
+            if(!isCurrent())return;
+            push.dataset.pushState=active===true?'active':active===false?'inactive':'unknown';
+            push.textContent=active===true?'Ativado':active===false?'Não ativado':'Status indisponível';
+          }catch{
+            if(isCurrent())push.textContent='Status indisponível';
+          }finally{checkingPush=false;}
+        });
         let reading=false;
         row.addEventListener('toggle',async()=>{
           if(!row.open||reading||!isCurrent()||!can('admin'))return;

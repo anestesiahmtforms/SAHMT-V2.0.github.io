@@ -46,6 +46,7 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
    {uid:'member',deviceId:'00000001-0000-8000-8000-000000000001',target:'FA',platform:'Android',displayMode:'standalone',appVersion:'V2.9',loadedRelease:290,lastSeenAt:Date.parse('2026-11-15T12:30:00Z')},
    {uid:'member',deviceId:'00000003-0000-4000-8000-000000000003',target:'FB',platform:'Android',displayMode:'standalone',appVersion:'V2.8',loadedRelease:280,lastSeenAt:Date.parse('2026-11-17T12:30:00Z')},
   ]:[]};}
+  if(input.action==='push'){reads.push(input);value={active:input.uid==='member'};}
   if(input.action==='saveProfile')profileChanges.push(input.profile);
   res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));
  });}};
@@ -68,8 +69,14 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
   assert.equal(await page.getByText('Consultar como usuário',{exact:true}).count(),0);
   await page.getByRole('searchbox').fill('alvaro');
   assert.equal(await page.locator('[data-people-card]:visible').count(),1);
-  await page.locator('[data-people-card]:visible summary').filter({hasText:'Gerenciar usuário'}).click();
   const card=page.locator('[data-people-card]:visible');
+  assert.equal((await card.innerText()).trim(),'Álvaro FA');
+  assert.equal(await card.locator('.people-manage-trigger').isVisible(),false);
+  await card.locator('.people-card-name').click();
+  assert.equal(await card.locator('[data-people-push]').isVisible(),false);
+  await card.locator('.people-manage-trigger').click();
+  await card.getByText('Ativado',{exact:true}).waitFor();
+  assert.equal(await card.locator('[data-people-push]').getAttribute('data-push-state'),'active');
   await card.getByText('13/11/2026, 09:30:45',{exact:true}).waitFor();
   assert.equal(await card.locator('[data-pwa-version]').innerText(),'V2.2');
   await card.getByRole('button',{name:'Editar',exact:true}).click();
@@ -84,7 +91,9 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
   assert.ok(reads.every(read=>read.target==='FA'));
   assert.deepEqual(reads.filter(read=>read.action==='read').map(read=>read.uid),['member']);
   await page.getByRole('searchbox').fill('beatriz');
-  await page.locator('[data-people-card]:visible').getByText('Gerenciar usuário',{exact:true}).click();
+  await card.locator('.people-card-name').click();
+  await card.locator('.people-manage-trigger').click();
+  await card.getByText('Não ativado',{exact:true}).waitFor();
   await page.getByText('Sem conexão registrada',{exact:true}).waitFor();
   const before=reads.length;await page.evaluate(()=>sessionStorage.setItem('control-fixture-role','anestesiologista'));
   await page.goto(origin+base+'?fixture=denied#/app-updates-control');await page.waitForURL(origin+base+'?fixture=denied#/home');

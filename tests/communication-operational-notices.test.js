@@ -208,6 +208,11 @@ test('ativação é solicitada só aos efetivos e o controle administrativo reto
  assert.equal((await f.call('INBOX',request,person)).pushEnrollment,false);
  assert.equal((await f.call('INBOX',{...request,pushEnrollmentDeviceId:'87654321-1234-4321-1234-123456789abc'},person)).pushEnrollment,true);
  assert.deepEqual((await f.call('PUSH_TEAM_STATUS',{uids},admin)).items,[{uid:person.sourceUid,active:true},{uid:other.sourceUid,active:null}]);
+ await f.call('REGISTER_DEVICE',{token:other.uid+'t'.repeat(70),deviceId},other);
+ assert.deepEqual((await f.call('PUSH_TEAM_STATUS',{uids,includeOtherGroups:true},admin)).items,
+  [{uid:person.sourceUid,active:true},{uid:other.sourceUid,active:true}]);
+ await assert.rejects(f.call('PUSH_TEAM_STATUS',{uids,includeOtherGroups:true},person),{code:'COMM_FORBIDDEN'});
+ await assert.rejects(f.call('PUSH_TEAM_STATUS',{uids,includeOtherGroups:'true'},admin),{code:'COMM_INVALID_INPUT'});
 });
 
 test('entrega antecipada exige reserva válida do aparelho e do próprio aviso',async()=>{

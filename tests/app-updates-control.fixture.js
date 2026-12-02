@@ -38,7 +38,7 @@ async function loadModule(route){
  if(!isCurrent())return;
  const controls=document.createElement('section'),directory=document.createElement('section');
  host.replaceChildren(controls,directory);
- const administration=await preparePeopleAdministration({content:host,controls,profiles,assignments,isCurrent});
+ const administration=await preparePeopleAdministration({content:host,profiles,isCurrent,readPushStatus:async uid=>(await api('push',{uid})).active});
  if(!isCurrent())return;
  mountPeopleDirectory(directory,{contacts:[],profiles,isCurrent,roleLabel:()=>'',renderAccountActions:administration.renderProfile});
  administration.bind();

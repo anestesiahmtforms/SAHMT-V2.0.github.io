@@ -24,8 +24,8 @@ test('Pessoas groups the directory in display order and keeps contacts without a
  assert.deepEqual([...host.innerHTML.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map(match=>match[1]),
   ['Efetivos','Residentes','Substitutos']);
  assert.deepEqual([...host.innerHTML.matchAll(/<strong>([^<]+)<\/strong>/g)].map(match=>match[1]),
-  ['AA · Ana','BB · Bruno','CC · Caio','Élio','ZZ · Zélia','Davi']);
- assert.deepEqual([...host.innerHTML.matchAll(/data-person="(\d+)"/g)].map(match=>Number(match[1])),[0,1,2,4,5,3]);
+  ['Ana','Bruno','Caio','Élio','Zélia','Davi']);
+ assert.doesNotMatch(host.innerHTML,/Informações pessoais|@example\.test/);
 });
 const names=['listContactCatalog','syncEventMemberDirectory','saveContact','updateContactRegistrationFields'];
 test('Pessoas shows per-account participation with a date within the cycle card and retries each source',async()=>{
@@ -81,21 +81,20 @@ test('Pessoas shows per-account participation with a date within the cycle card 
  assert.match(panels[1].target.innerHTML,/Data e hora indisponíveis/);
 });
 test('Cadastro Profissional displays only status and cycle with completion time',async()=>{
- const contactFields={},professionalFields={},calls=[];
+ const professionalFields={},calls=[];
  const panel=(dataset,target)=>{
   const status={};
   const details={dataset,status,open:true,querySelector:selector=>selector==='[data-registration-status]'?status:target};
   details.addEventListener=(event,handler)=>{if(event==='toggle')details.toggle=handler;};
   return details;
  };
- const personal=panel({person:'0'},contactFields);
  const professional=panel({personRegistration:'0'},professionalFields);
  const pending=panel({personRegistration:'1'},{});
  const ambiguous=panel({personRegistration:'2'},{});
  let poll;
  const appWindow=Object.assign(new EventTarget(),{Event,setInterval:callback=>{poll=callback;return 1;},clearInterval(){}});
  const ownerDocument=Object.assign(new EventTarget(),{defaultView:appWindow,visibilityState:'visible'});
- const host={isConnected:true,ownerDocument,querySelectorAll:selector=>({'[data-person]':[personal],'[data-person-registration]':[professional,pending,ambiguous]})[selector]||[]};
+ const host={isConnected:true,ownerDocument,querySelectorAll:selector=>({'[data-person-registration]':[professional,pending,ambiguous]})[selector]||[]};
  const email='ana@example.test';
  let completedAt='01/12/2026, 10:22:03';
  mountPeopleDirectory(host,{
@@ -103,7 +102,6 @@ test('Cadastro Profissional displays only status and cycle with completion time'
    {sigla:'BB',name:'Bia',email:'bia@example.test'},
    {sigla:'CC',name:'Caio',email:'caio@example.test'}],
   profiles:[{uid:'ana',email,active:true,access:true}],
-  readTeamEntry:async()=> '2024-02-20',
   registrationRequest:async(action,input)=>{
    calls.push([action,input]);
    if(action==='LIST')return {cycle:'2026',rows:[{uid:'record-ana',email,completedAt},
@@ -112,9 +110,9 @@ test('Cadastro Profissional displays only status and cycle with completion time'
   },
   isCurrent:()=>true,roleLabel:role=>role
  });
- assert.match(host.innerHTML,/<div data-person-fk><\/div>\s*<\/details>\s*<details class="people-registration"[^>]*>\s*<summary>Cadastro Profissional /);
- await personal.toggle();
- assert.match(contactFields.innerHTML,/Entrada na equipe/);
+ assert.match(host.innerHTML,/<summary class="people-card-name"><strong>Ana<\/strong><\/summary>/);
+ assert.match(host.innerHTML,/<summary>Cadastro Profissional /);
+ assert.doesNotMatch(host.innerHTML,/Entrada na equipe|Informações pessoais|ana@example\.test|111/);
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(calls,[['LIST',{includeDocumentStatus:true}]]);
  assert.deepEqual([professional,pending,ambiguous].map(({dataset,status})=>[dataset.registrationState,status.textContent]),

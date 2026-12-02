@@ -372,13 +372,16 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   return devices.some(device=>(!deviceId||device.deviceId===deviceId)&&Number.isFinite(device.updatedAt)&&device.updatedAt>=now()-30*86400000);
  }
  async function pushTeamStatus(input){
-  if(Object.keys(input).length!==1||!Array.isArray(input.uids)||!input.uids.length||input.uids.length>8||
+  const {includeOtherGroups=false}=input;
+  if(typeof includeOtherGroups!=='boolean'||Object.keys(input).some(key=>!['uids','includeOtherGroups'].includes(key))||
+     !Array.isArray(input.uids)||!input.uids.length||input.uids.length>8||
      new Set(input.uids).size!==input.uids.length)throw fail('COMM_INVALID_INPUT');
   const uids=input.uids.map(id);
   const profiles=await store.getMany('users',uids);
   const items=await Promise.all(profiles.map(async (profile,index)=>{
    const uid=uids[index];
-   return {uid,active:profile?.uid===uid&&isEffective(profile)?await hasActivePush(uid):null};
+   const eligible=includeOtherGroups?activeProfile(profile)&&!isSystemOwnerEmail(profile?.email):isEffective(profile);
+   return {uid,active:profile?.uid===uid&&eligible?await hasActivePush(uid):null};
   }));
   return {items};
  }

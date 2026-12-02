@@ -19,6 +19,9 @@ test('Pessoas centers the administration heading and retains category group filt
   await page.locator('[data-people-card]').first().waitFor();
   assert.deepEqual(await page.locator('[data-people-group] h3').allTextContents(),['Residentes','Administradores']);
   const admin=page.locator('[data-people-group]').last();
+  assert.equal(await admin.locator('h3').evaluate(el=>getComputedStyle(el).textAlign),'center');
+  assert.equal(await admin.getByText('Gerenciar usuário',{exact:true}).isVisible(),false);
+  await admin.locator('.people-card-name').click();
   await admin.getByText('Gerenciar usuário',{exact:true}).click();
   await admin.getByText('Última conexão com o PWA',{exact:true}).waitFor();
   await page.getByRole('searchbox').fill('residentes');

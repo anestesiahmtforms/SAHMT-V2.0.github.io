@@ -61,3 +61,33 @@ body:has(.fi-admin-dialog[open]){overflow:hidden}
 .people-permission-form{padding:0}
 .people-permission-form fieldset{min-inline-size:0}
 .people-permission-form .permission-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr))}
+
+[data-people-group]>h3{text-align:center;text-transform:uppercase}
+.people-directory>li[data-people-card]{padding:0}
+.people-directory .people-card{margin:0}
+.people-directory .people-card-name{
+ display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;min-height:48px;
+ padding:11px 14px;border-radius:12px;color:#143858;font-size:.91rem;line-height:1.35;
+}
+.people-directory summary.people-card-name::after{
+ content:"";flex:none;width:8px;height:8px;margin-inline-start:auto;
+ border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);
+}
+.people-directory .people-card[open]>.people-card-name{background:#edf4f8;border-radius:12px 12px 0 0}
+.people-directory .people-card[open]>.people-card-name::after{transform:rotate(225deg)}
+.people-card-body{display:grid;gap:8px;padding:11px 12px 12px}
+.people-directory .people-card-body>details{margin:0}
+.people-directory .people-account-actions{padding:0;border:0;background:#edf4f8}
+.people-directory .people-account-actions[open]{padding:0 10px 10px}
+.people-directory .people-manage-trigger{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;width:100%;
+ min-height:44px;padding:8px 12px;border-radius:8px;background:#16466d;color:#fff;font-weight:850;
+}
+.people-directory .people-manage-trigger::after{
+ content:"+";font-size:1.1rem;line-height:1;
+}
+.people-directory .people-account-actions[open]>.people-manage-trigger{margin-bottom:10px}
+.people-directory .people-account-actions[open]>.people-manage-trigger::after{content:"−"}
+.people-directory summary:is(.people-card-name,.people-manage-trigger):focus-visible{outline:2px solid #337cbc;outline-offset:2px}
+.people-pwa-status [data-push-state="active"]{color:#176831}
+.people-pwa-status [data-push-state="inactive"]{color:#805508}
