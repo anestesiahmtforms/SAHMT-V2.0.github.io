@@ -32,7 +32,7 @@ const button=(id,label)=>`<button type="button" class="secondary-button" data-qm
 /** UI accepts an injected repository for local, synthetic browser checks. Production passes FC only. */
 export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=>true,drafts=createDraftStore(),openCalendarOnMount=false}={}) {
  let disposed=false,busy=false,sequence=0,modal=null,opener=null,listScroll=0,indicatorOpener=null,mode=null,backAction=null,printCleanup=null,calendarSelected=false,inputs=emptyInputs(),dirty=false,rows=[],record=null,defs=null;
- let calendarFlow=false,monthlyPreview=null;
+ let calendarFlow=false,calendarAction=null,monthlyPreview=null;
  const context=await repo.open();if(!isCurrent())return ()=>{};
  if(!context.units.length)throw Error('QMENTUM_PERMISSION_DENIED');
  const today=new Date(),localToday=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
@@ -48,7 +48,20 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  const selectDate=value=>{date=value;if(record?.status!=='CLOSED'&&value!==(record?.referenceDate||null)){dirty=true;remember();}};
  const run=async task=>{if(busy||!current())return;busy=true;const frozen=[...root.querySelectorAll('input,select,button'),...(modal?.querySelectorAll('input,select,textarea,button')||[])].map(node=>[node,node.disabled]);frozen.forEach(([node])=>node.disabled=true);try{await task();}catch(error){if(current())status(message(error));}finally{busy=false;frozen.forEach(([node,disabled])=>{if(node.isConnected)node.disabled=disabled;});}};
  const result=()=>calculateMonth(inputs,defs,{inputVersion:record?.version||0,calculatedAt:record?.updatedAt?.toDate?.().toISOString()||null});
- const paintCards=()=>{const grid=modal?.querySelector('.qm-grid');if(!grid)return;const scroll=grid.scrollTop;grid.innerHTML=QMENTUM_INDICATORS.map(d=>`<button class="qm-indicator" data-qm-indicator="${d.id}" type="button"><span class="qm-indicator__code">${d.id}</span><span class="qm-indicator__name">${e(d.name)}</span><span class="qm-indicator__result">${resultCard(record?.results?.[d.id])}</span></button>`).join('');grid.scrollTop=scroll;};
+ const paintCards=()=>{
+  const grid=modal?.querySelector('.qm-grid');if(!grid)return;
+  const scroll=grid.scrollTop;
+  const previousMonths=MONTHS.slice(0,month-1).map((label,index)=>({label,results:rows.find(row=>row.month===index+1)?.results}));
+  grid.innerHTML=QMENTUM_INDICATORS.map(d=>{
+   const history=previousMonths.length?`<span class="qm-indicator__history"><span class="qm-indicator__history-label">Meses anteriores</span>
+    <span class="qm-indicator__history-values">${previousMonths.map(({label,results})=>{
+     const ratio=results?.[d.id]?.ratio;
+     return `<span class="qm-indicator__history-month"><span>${label}</span><b${ratio==null?' aria-label="Sem resultado"':''}>${percent(ratio)}</b></span>`;
+    }).join('')}</span></span>`:'';
+   return `<button class="qm-indicator" data-qm-indicator="${d.id}" type="button"><span class="qm-indicator__code">${d.id}</span><span class="qm-indicator__name">${e(d.name)}</span><span class="qm-indicator__result">${resultCard(record?.results?.[d.id])}</span>${history}</button>`;
+  }).join('');
+  grid.scrollTop=scroll;
+ };
  const paintOverview=()=>{root.querySelector('[data-qm-home-overview]').innerHTML=renderMonthlyOverview(dirty?{...record,inputs}:record,{year,month});root.querySelector('[data-qm-draft]').hidden=!dirty;};
  const tools=()=>`<nav class="qm-tools" aria-label="Ferramentas QMENTUM"><select class="qm-tools-menu" aria-label="Ações do módulo"><option value="">Entrada, painel e ferramentas…</option><option value="entry">Entrada mensal</option><option value="dashboard">Painel / exportar</option><option value="history">Histórico</option>${manager?'<option value="import">Importar XLSX</option><option value="config">Definições / metas</option>':''}</select>${button('entry','Entrada mensal')}${button('dashboard','Painel / exportar')}${button('history','Histórico')}${manager?button('import','Importar XLSX')+button('config','Definições / metas'):''}</nav>`;
  root.innerHTML=`<section class="qm-module" aria-label="Registro e análise de indicadores"><div class="qm-controls"><label>Unidade<select id="qm-unit">${context.units.map(u=>`<option value="${e(u.unitId)}">${e(u.name)}</option>`).join('')}</select></label><label>MÊS<input id="qm-date" type="month" min="1900-01" max="2200-12" value="${periodKey(year,month)}"></label></div><p class="qm-module-status" role="status" aria-live="polite"></p><div class="qm-overview-scroll"><p class="qm-notice" data-qm-draft hidden>Rascunho nesta janela. Salve no FC para confirmar as alterações.</p><div data-qm-home-overview></div></div><div class="qm-home-actions">${manager?'<div class="qm-entry-actions">'+button('entry','Entrada manual')+(repo.prints?button('prints','Entrada por prints'):'')+'</div>':''}${button('indicators','INDICADORES OBRIGATÓRIOS QMENTUM')}</div></section>`;
@@ -96,48 +109,57 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   printCleanup=mountQmentumPrintInput(modal.querySelector('[data-qm-print-host]'),{unitId,period:selected.period,client:repo.prints,isCurrent:()=>current()&&mode==='prints',onSaved:()=>{void run(async()=>{await load({unitId:selected.unitId,year:selected.year,month:selected.month});if(current()){dismiss();notice('Importação conferida e confirmada no FC.');}});}});
  };
  const openTool=action=>{switch(action){case 'entry':return renderEntry();case 'prints':return printInput();case 'dashboard':return dashboard();case 'history':return history();case 'config':if(manager)return config();break;case 'import':if(manager)return importer();break;}};
+ const calendarBack=()=>renderCalendar(true);
  const renderCalendar=(restore=false)=>{
   calendarFlow=true;
   mode='calendar';
   const initialYear=Math.max(FIRST_INDICATOR_YEAR,year);
   show('Ano dos indicadores QMENTUM',`<div class="qm-calendar" role="group" aria-label="Meses de ${initialYear}">${FULL_MONTHS.map((name,index)=>
-   `<button type="button" class="qm-month-button" data-qm-month="${index+1}">${name}</button>`).join('')}</div>`,
+   `<div class="qm-month-card" data-qm-month="${index+1}"><h4>${name}</h4>
+    <button type="button" class="qm-month-action qm-month-action--data" data-qm-month-action="data" aria-label="Dados de ${name}">Dados</button>
+    <button type="button" class="qm-month-action qm-month-action--indicators" data-qm-month-action="indicators" aria-label="Indicadores de ${name}">Indicadores</button>
+   </div>`).join('')}</div>`,
    {back:dismiss,showPeriod:false,calendarYear:initialYear});
   const yearPicker=modal.querySelector('[data-qm-year]');
   const calendar=modal.querySelector('.qm-calendar');
   yearPicker.onchange=()=>calendar.setAttribute('aria-label',`Meses de ${yearPicker.value}`);
   calendar.onclick=ev=>{
-   const target=ev.target.closest('[data-qm-month]');
+   const target=ev.target.closest('[data-qm-month-action]');
    if(!target)return;
    run(async()=>{
-    const selectedYear=Number(yearPicker.value),selectedMonth=Number(target.dataset.qmMonth);
+    const selectedYear=Number(yearPicker.value),selectedMonth=Number(target.closest('[data-qm-month]').dataset.qmMonth);
     if(year!==selectedYear||month!==selectedMonth){
      if(!remember()||!await load({year:selectedYear,month:selectedMonth}))return;
      monthlyPreview=null;
     }
     calendarSelected=true;
-    renderMonthlyBanner();
+    calendarAction=target.dataset.qmMonthAction;
+    if(calendarAction==='data')renderMonthlyData();
+    else renderIndicators();
    });
   };
-  if(restore&&year===initialYear)calendar.querySelector(`[data-qm-month="${month}"]`)?.focus({preventScroll:true});
- };
- const renderMonthlyBanner=()=>{
-  mode='month';
-  const label=`${FULL_MONTHS[month-1].toUpperCase()} - ${year}`;
-  const canRead=manager&&record?.status!=='CLOSED';
-  const reviewDraft=canRead&&dirty?button('review-month','Conferir dados preenchidos'):'';
-  show(label,`<div class="qm-monthly-banner-actions">${canRead?button('read-month','ENTRADA DE DADOS'):''}${reviewDraft}${button('view-month','INDICADORES OBRIGATÓRIOS QMENTUM')}</div><div data-monthly-print-host hidden></div>`,{back:()=>renderCalendar(true)});
-  function openMonthlyTool(task){
-   if(!modal.querySelector('[data-print-root][aria-busy="true"]'))run(task);
+  if(restore&&year===initialYear&&calendarAction){
+   calendar.querySelector(`[data-qm-month="${month}"] [data-qm-month-action="${calendarAction}"]`)?.focus();
   }
-  modal.querySelector('[data-qm-action="review-month"]')?.addEventListener('click',()=>openMonthlyTool(renderEntry));
-  const open=modal.querySelector('[data-qm-action="read-month"]');
-  if(open)open.onclick=()=>{
-   const host=modal.querySelector('[data-monthly-print-host]');
-   if(!host.hidden)return;
-   host.hidden=false;
-   const selectedPeriod=periodKey(year,month);
-   mountMonthlyPrints(host,{period:selectedPeriod,isCurrent:()=>current()&&mode==='month'&&host.isConnected,
+ };
+ const renderMonthlyData=()=>{
+  mode='month-data';
+  const canReadPrints=manager&&record?.status!=='CLOSED';
+  show(`Dados · ${competenceLabel()}`,`<div class="qm-monthly-data-actions">${button('entry','Manual')}
+   <button type="button" class="secondary-button" data-qm-action="read-month" aria-expanded="false" aria-controls="qm-month-print" ${canReadPrints?'':'disabled'}>Print</button>
+   </div><div id="qm-month-print" hidden></div>`,{back:calendarBack});
+  const host=modal.querySelector('#qm-month-print');
+  modal.querySelector('[data-qm-action="entry"]').onclick=()=>{
+   if(!host.querySelector('[aria-busy="true"]'))run(()=>renderEntry(renderMonthlyData));
+  };
+  const print=modal.querySelector('[data-qm-action="read-month"]');
+  if(!canReadPrints)return;
+  print.onclick=()=>{
+   if(host.querySelector('[aria-busy="true"]'))return;
+   host.hidden=!host.hidden;
+   print.setAttribute('aria-expanded',String(!host.hidden));
+   if(host.hidden)return;
+   if(!host.firstElementChild)mountMonthlyPrints(host,{period:periodKey(year,month),isCurrent:()=>current()&&mode==='month-data'&&host.isConnected,
     onRead:preview=>{
      if(preview.period!==periodKey(year,month)||record?.status==='CLOSED')return;
      const source=`Leitura dos prints (${preview.period}): Bloco / Hemodinâmica ${preview.block}; Endoscopia ${preview.endoscopy}.`;
@@ -156,15 +178,14 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
      monthlyPreview={...preview,changed};
      dirty=true;
      remember();
-     renderEntry();
+     renderEntry(renderMonthlyData);
      status('Campos preenchidos. Confira a prévia e salve no FC para confirmar.');
     }});
    host.querySelector('input')?.focus();
   };
-  modal.querySelector('[data-qm-action="view-month"]').onclick=()=>openMonthlyTool(()=>renderIndicators());
  };
  const renderIndicators=(restore=false)=>{
-  mode='indicators';show('INDICADORES OBRIGATÓRIOS QMENTUM',`${tools()}<div class="qm-grid" aria-label="18 indicadores"></div>`,{selection:true,back:calendarFlow?renderMonthlyBanner:null});paintCards();
+  mode='indicators';show('INDICADORES OBRIGATÓRIOS QMENTUM',`${tools()}<div class="qm-grid" aria-label="18 indicadores"></div>`,{selection:true,back:calendarFlow?calendarBack:null});paintCards();
   modal.querySelector('.qm-grid').scrollTop=listScroll;
   modal.addEventListener('click',ev=>{const target=ev.target.closest('button');if(!target)return;if(target.dataset.qmIndicator){indicatorOpener=target.dataset.qmIndicator;listScroll=modal.querySelector('.qm-grid').scrollTop;run(()=>renderIndicator(indicatorOpener));}else if(target.dataset.qmAction)run(()=>openTool(target.dataset.qmAction));});
   modal.querySelector('.qm-tools-menu').onchange=ev=>{const action=ev.target.value;ev.target.value='';run(()=>openTool(action));};
@@ -226,7 +247,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   const keys=[d.numerator,d.denominator,...(['QM15','QM16'].includes(id)?[id==='QM15'?'followed48':'followed30',id==='QM15'?'pending48':'pending30']:[])];
   show(`${id} · ${d.name}`,`<div class="qm-result">${resultCard(r)}</div>${monthlyChart(series,{target:r.targetValidated?r.target:null})}${performanceChart(r,previous)}<section class="qm-analysis" aria-label="Análise automática">${analysis.paragraphs.map(p=>`<p>${e(p)}</p>`).join('')}</section>${button('quarterly','ANÁLISE CRÍTICA TRIMESTRAL E PLANO DE MELHORIA')}${editing(keys)}${id==='QM14'?check('uniqueEventProceduresConfirmed','Confirmei que o numerador conta procedimentos únicos, não episódios de eventos.'):''}${['QM15','QM16'].includes(id)?check(id==='QM15'?'attribution48':'attribution30','Atribuição à anestesia validada e coorte identificada pela competência do procedimento.'):''}${saveActions()}<details><summary>Memória de cálculo e legado</summary><p>${e(d.numeratorLabel)} / ${e(FIELD_LABELS[d.denominator])}. Regra: ${e(d.rule==='complement'?'1 − N/D':'N/D')}. ${e(d.source)}</p><p>Legado: ${percent(inputs.legacyRates[id]?.value)}. Recalculado: ${percent(r.ratio)}. Estado: ${e(RESULT_LABELS[r.status])}.</p><p>Critério: ${e(defs.items[id].criterion||'Validação institucional pendente')}.</p></details>`);bindEditor();modal.querySelector('[data-qm-action="quarterly"]').onclick=()=>run(()=>quarterly(id));
  };
- const renderEntry=()=>{
+ const renderEntry=(back=calendarFlow?calendarBack:null)=>{
   mode='entry';
   const totals=productionTotals(inputs.counts);
   const fromCalendar=calendarFlow;
@@ -237,10 +258,10 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    check('techniqueUniverseConfirmed','Universo das categorias anestésicas conferido (técnicas podem se sobrepor).')}${
    check('uniqueEventProceduresConfirmed','Eventos: procedimentos únicos confirmados.')}${
    check('attribution48','Coorte de 48h e atribuição validadas.')}${
-   check('attribution30','Coorte de 30 dias e atribuição validadas.')}<p>Procedimentos anestésicos: ${totals.anestheticTotal??'pendente'}; bloqueios legados (sem raquianestesia): ${totals.legacyBlocks??'pendente'}. Procedimentos anestésicos e cirúrgicos são totais independentes. Na ausência do total explícito, os registros anteriores mantêm seu agrupamento histórico.</p>${preview?'':saveActions()}<details><summary>Condições para fechamento</summary><p>Todos os 18 indicadores precisam estar calculados com definição aprovada ou não aplicáveis. Taxas apenas informadas, inconsistências e seguimento pendente bloqueiam o fechamento. Dados ficam imutáveis até reabertura por gestor com motivo.</p></details>`,{back:calendarFlow?renderMonthlyBanner:null});
+   check('attribution30','Coorte de 30 dias e atribuição validadas.')}<p>Procedimentos anestésicos: ${totals.anestheticTotal??'pendente'}; bloqueios legados (sem raquianestesia): ${totals.legacyBlocks??'pendente'}. Procedimentos anestésicos e cirúrgicos são totais independentes. Na ausência do total explícito, os registros anteriores mantêm seu agrupamento histórico.</p>${preview?'':saveActions()}<details><summary>Condições para fechamento</summary><p>Todos os 18 indicadores precisam estar calculados com definição aprovada ou não aplicáveis. Taxas apenas informadas, inconsistências e seguimento pendente bloqueiam o fechamento. Dados ficam imutáveis até reabertura por gestor com motivo.</p></details>`,{back});
   bindEditor();
  };
- const refreshModal=()=>{if(getIndicator(mode))renderIndicator(mode);else if(mode==='entry')renderEntry();};
+ const refreshModal=()=>{if(getIndicator(mode))renderIndicator(mode);else if(mode==='entry')renderEntry(backAction);};
  const persist=async(action='SAVE',reason='')=>{
   if(action!=='SAVE'&&dirty)throw Error('QMENTUM_SAVE_BEFORE_REVIEW');
   const saved=await repo.save({unitId,year,month,inputs:clone(inputs),baseVersion:record?.version||0,definitionVersion:defs.version,referenceDate:date,action,reason});if(!current())return;
