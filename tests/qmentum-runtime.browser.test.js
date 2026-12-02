@@ -9,7 +9,7 @@ test('failed unit, period and definition loads preserve the prior scope and draf
  try {
   await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port,base=server.config.base;
   const engine=process.env.QMENTUM_BROWSER==='webkit'?webkit:chromium;
-  browser=await engine.launch({headless:true,...(process.env.QMENTUM_BROWSER_CHANNEL?{channel:process.env.QMENTUM_BROWSER_CHANNEL}:{})});const page=await browser.newPage();
+  browser=await engine.launch({headless:true,...(process.env.QMENTUM_BROWSER_CHANNEL?{channel:process.env.QMENTUM_BROWSER_CHANNEL}:{}),...(process.env.SAHMT_TEST_BROWSER_PATH?{executablePath:process.env.SAHMT_TEST_BROWSER_PATH}:{})});const page=await browser.newPage();
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.goto(origin+base+'tests/fixtures/qmentum-runtime.html');
   await page.evaluate(async base=>{
@@ -29,11 +29,10 @@ test('failed unit, period and definition loads preserve the prior scope and draf
   },base);
   const openIndicator=async()=>{
    await page.locator('[data-qm-action="indicators"]').click();
-   await page.getByRole('button',{name:'Novembro',exact:true}).click();
-   await page.locator('[data-qm-action="view-month"]').click();
+   await page.getByRole('button',{name:'Indicadores de Novembro',exact:true}).click();
    await page.locator('[data-qm-indicator="QM01"]').click();
   };
-  const returnHome=async()=>{for(let navigation=0;navigation<4;navigation++)await page.locator('[data-qm-close]').click();};
+  const returnHome=async()=>{for(let navigation=0;navigation<3;navigation++)await page.locator('[data-qm-close]').click();};
   await openIndicator();
   const originalDate=await page.locator('[data-date]').inputValue();
   await page.locator('[data-count="techniqueChanges"]').fill('7');

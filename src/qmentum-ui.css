@@ -29,6 +29,27 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 .qm-grid{grid-auto-rows:max-content}.qm-indicator{display:flex;flex-direction:column;height:auto;min-height:180px}
 .qm-indicator:focus-visible,.qm-dialog button:focus-visible{outline:3px solid #d2a343;outline-offset:3px}.qm-indicator:disabled{opacity:.6;cursor:not-allowed}
 .qm-indicator__name{font-weight:850;font-size:1rem;overflow-wrap:anywhere}.qm-indicator__code{color:#f4d89c;font-size:.82rem;font-weight:900}.qm-indicator__result{display:grid;gap:3px;font-size:.78rem}.qm-indicator__result strong{font-size:1.25rem}.qm-indicator__result small{color:#e5eef4}
+.qm-indicator__history {
+ display:grid;
+ gap:5px;
+ width:100%;
+ margin-top:4px;
+ padding-top:8px;
+ border-top:1px solid #abc6d65e;
+}
+.qm-indicator__history-label {color:#e5eef4;font-size:.73rem;font-weight:750}
+.qm-indicator__history-values {display:grid;grid-template-columns:repeat(auto-fit,minmax(45px,1fr));gap:4px}
+.qm-indicator__history-month {
+ display:grid;
+ justify-items:center;
+ gap:2px;
+ min-width:0;
+ padding:4px 2px;
+ border-radius:7px;
+ background:#ecf5fa15;
+ font-size:.71rem;
+}
+.qm-indicator__history-month b {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .qm-dialog{position:fixed;inset:0;margin:auto;width:min(960px,calc(100vw - 20px));height:min(900px,calc(100dvh - 20px));max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:0;border:2px solid #fff;border-radius:22px;background:linear-gradient(145deg,#fffaf0,#edf3f5);color:var(--ink);overflow:hidden;box-shadow:0 20px 65px #001b3580}
 .qm-dialog[open]{display:flex;flex-direction:column}.qm-dialog::backdrop{background:#041c30d1;backdrop-filter:blur(3px)}
 .qm-dialog__header,.qm-dialog__footer{padding:13px 18px;flex:none;background:#f2eddf}.qm-dialog__header{border-bottom:1px solid #c7d7de}.qm-dialog__header h3{font-size:clamp(1rem,3.6vw,1.35rem);line-height:1.3;margin:0;overflow-wrap:anywhere}.qm-dialog__header small{display:block;margin-top:5px;font-size:.76rem}
@@ -84,23 +105,52 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
  flex:1 0 auto;
  display:grid;
  grid-template-columns:repeat(3,minmax(0,1fr));
- grid-auto-rows:minmax(44px,1fr);
+ grid-auto-rows:minmax(min-content,1fr);
  gap:clamp(6px,1.3vw,12px);
 }
-.qm-calendar .qm-month-button {
+.qm-month-card {
+ display:grid;
+ grid-template-rows:auto repeat(2,1fr);
+ align-items:center;
+ gap:clamp(4px,1vw,8px);
  min-width:0;
- min-height:44px;
- padding:5px 3px;
+ padding:clamp(6px,1.25vw,12px);
  border:1px solid color-mix(in srgb,var(--qm-month-tint) 78%,#68808c);
  border-radius:clamp(10px,2vw,17px);
  background:linear-gradient(150deg,#fff,var(--qm-month-tint));
  color:#173b50;
  box-shadow:0 2px 5px #183e5510;
- font-size:clamp(.76rem,2.15vw,1.08rem);
- font-weight:800;
+ text-align:center;
 }
-.qm-calendar .qm-month-button:hover:not(:disabled) {filter:brightness(.97)}
-.qm-calendar .qm-month-button:disabled {opacity:.6;cursor:wait}
+.qm-month-card h4 {
+ margin:0 0 2px;
+ font-size:clamp(.85rem,2.5vw,1.22rem);
+ font-weight:850;
+ line-height:1.15;
+}
+.qm-month-action {
+ min-width:0;
+ min-height:44px;
+ padding:4px 3px;
+ border:1px solid;
+ border-radius:999px;
+ font:inherit;
+ font-size:clamp(.71rem,2vw,.98rem);
+ font-weight:800;
+ line-height:1.1;
+}
+.qm-month-action--data {
+ background:#fff0bd;
+ border-color:#cfac53;
+ color:#604811;
+}
+.qm-month-action--indicators {
+ background:#d9ecfc;
+ border-color:#8cb5d3;
+ color:#17476b;
+}
+.qm-month-action:hover:not(:disabled) {filter:brightness(.95)}
+.qm-month-action:disabled {opacity:.6;cursor:wait}
 .qm-calendar [data-qm-month="1"] {--qm-month-tint:#d7edfa}
 .qm-calendar [data-qm-month="2"] {--qm-month-tint:#eedcf3}
 .qm-calendar [data-qm-month="3"] {--qm-month-tint:#d8f1e8}
@@ -116,11 +166,18 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 @media(min-width:680px) {
  .qm-calendar {grid-template-columns:repeat(4,minmax(0,1fr))}
 }
-.qm-monthly-banner-actions,.qm-monthly-print {
- display:grid;
- gap:12px;
+@media(min-width:680px) and (max-height:520px) {
+ .qm-calendar {grid-template-columns:repeat(6,minmax(0,1fr))}
 }
-.qm-monthly-banner-actions>.secondary-button,.qm-monthly-print>.secondary-button {
+@media(max-height:640px) {
+ .qm-dialog--calendar .qm-dialog__header {gap:3px;padding-block:6px}
+ .qm-dialog--calendar .qm-dialog__footer {padding-top:6px}
+ .qm-month-card {gap:4px;padding:5px}
+ .qm-month-action {min-height:36px}
+}
+.qm-monthly-data-actions,.qm-monthly-print {display:grid;gap:12px}
+.qm-monthly-data-actions {grid-template-columns:repeat(2,minmax(0,1fr))}
+.qm-monthly-data-actions>.secondary-button,.qm-monthly-print>.secondary-button {
  min-height:46px;
 }
 .qm-monthly-print {
