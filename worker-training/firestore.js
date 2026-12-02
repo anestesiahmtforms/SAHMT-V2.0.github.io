@@ -57,13 +57,22 @@ export function createFirestoreStore({projectId=TRAINING_PROJECT,getAccessToken,
   if(records.size!==names.length)throw fail('TRAINING_STORE_UNAVAILABLE');
   return names.map(key=>records.get(key));
  }
- async function list(collection,filters=[],limit=500,transaction){
+ async function listDocuments(collection,filters=[],limit=500,transaction){
   if(!safe(collection)||!Array.isArray(filters)||!Number.isInteger(limit)||limit<1||limit>1000)throw fail('TRAINING_STORE_QUERY_INVALID',400);
   const clauses=filters.map(f=>{if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(f.field)||!['EQUAL','ARRAY_CONTAINS'].includes(f.op))throw fail('TRAINING_STORE_QUERY_INVALID',400);return {fieldFilter:{field:{fieldPath:f.field},op:f.op,value:encode(f.value)}};});
   const data=await request(':runQuery',{structuredQuery:{from:[{collectionId:collection}],...(clauses.length?{where:clauses.length===1?clauses[0]:{compositeFilter:{op:'AND',filters:clauses}}}:{}),limit},...(transaction?{transaction}:{})});
-  const documents=(data||[]).filter(x=>x.document).map(x=>({id:x.document.name.split('/').at(-1),...decodeFields(x.document.fields||{})}));
+  const documents=(data||[]).filter(x=>x.document).map(x=>x.document);
   if(documents.length===limit)throw fail('TRAINING_STORE_QUERY_TRUNCATED');
   return documents;
+ }
+ const listedRecord=document=>({id:document.name.split('/').at(-1),...decodeFields(document.fields||{})});
+ async function list(collection,filters,limit,transaction){
+  return (await listDocuments(collection,filters,limit,transaction)).map(listedRecord);
+ }
+ async function listWithCreateTime(collection,filters,limit){
+  return (await listDocuments(collection,filters,limit)).map(document=>({
+   id:document.name.split('/').at(-1),record:decodeFields(document.fields||{}),createdAt:Date.parse(document.createTime)
+  }));
  }
  async function transaction(callback){
   for(let attempt=0;attempt<4;attempt++){
@@ -97,5 +106,5 @@ export function createFirestoreStore({projectId=TRAINING_PROJECT,getAccessToken,
   const data=await request('/yearEndSchedules/2026-2027/'+kind+'/'+encodeURIComponent(uid));
   return data?decodeFields(data.fields||{}):null;
  }
- return {get,getMany,list,transaction,getYearEndRecord};
+ return {get,getMany,list,listWithCreateTime,transaction,getYearEndRecord};
 }

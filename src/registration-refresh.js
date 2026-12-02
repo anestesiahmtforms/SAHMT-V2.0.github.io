@@ -17,7 +17,7 @@ export function announceRegistrationChange(appWindow = globalThis.window) {
  }
 }
 
-export function watchRegistrationChanges(refresh, {isCurrent, document:doc = globalThis.document} = {}) {
+export function watchRegistrationChanges(refresh, {isCurrent, document:doc = globalThis.document, intervalMs=refreshIntervalMs} = {}) {
  const appWindow = doc?.defaultView;
  if (!appWindow) return () => {};
  const channel = openChannel(appWindow);
@@ -37,7 +37,7 @@ export function watchRegistrationChanges(refresh, {isCurrent, document:doc = glo
   }
  }
  const tick = () => check().catch(() => {});
- const timer = appWindow.setInterval(tick, refreshIntervalMs);
+ const timer = appWindow.setInterval(tick, intervalMs);
  channel?.addEventListener('message', tick);
  appWindow.addEventListener(changedEvent, tick);
  appWindow.addEventListener('online', tick);

@@ -74,7 +74,28 @@ export function createProfessionalRegistrationService({store,drive,verifyInvitat
   if(professionalObligationActions.has(action))return registrationObligation(store,action,input,identity,checkAvailability);
   const profile=await registrationActor(store,identity);const ownId=identity.uid+'_'+REGISTRATION_CYCLE;
   if(action==='LIST'){
-   if(!exact(input,[]))fail('REGISTRATION_INVALID_INPUT');await registrationActor(store,identity,{admin:true});const rows=await store.list('professionalRegistrations',[{field:'cycle',op:'EQUAL',value:REGISTRATION_CYCLE}],1000);await registrationActor(store,identity,{admin:true});return {rows:rows.map(r=>({uid:r.uid,email:r.email,fullName:r.answers?.fullName||'',group:r.group,version:r.version,updatedAt:r.updatedAt}))};
+   const includeDocuments=input?.includeDocumentStatus===true;
+   if(!exact(input,includeDocuments?['includeDocumentStatus']:[]))fail('REGISTRATION_INVALID_INPUT');
+   await registrationActor(store,identity,{admin:true});
+   const [rows,attachments]=await Promise.all([
+    store.list('professionalRegistrations',[{field:'cycle',op:'EQUAL',value:REGISTRATION_CYCLE}],1000),
+    includeDocuments?Promise.all([store.list('professionalRegistrationFiles',[{field:'status',op:'EQUAL',value:'STORED'}],1000),
+     store.list('userCategories',[],1000)]).catch(()=>null):null
+   ]);
+   const output=rows.map(r=>({uid:r.uid,email:r.email,fullName:r.answers?.fullName||'',group:r.group,version:r.version,updatedAt:r.updatedAt}));
+   if(attachments){
+    const [files,assignments]=attachments;
+    const categories=new Map(assignments.map(row=>[row.id,row]));
+    const documented=new Set(files.filter(file=>file.status==='STORED').map(file=>JSON.stringify([file.uid,file.email])));
+    await Promise.all(output.map(async row=>{
+     if(!validUid(row.uid)||typeof row.email!=='string'||row.group!=='team')return;
+     const email=row.email.trim().toLowerCase(),assignment=categories.get(await institutionalAssignmentKey(email));
+     if(assignedInstitutionalGroup(assignment,{uid:row.uid,email})==='team')
+      row.documentsPending=!documented.has(JSON.stringify([row.uid,email]));
+    }));
+   }
+   await registrationActor(store,identity,{admin:true});
+   return {rows:output};
   }
   if(action==='DETAIL'){
    if(!exact(input,['uid'])||!/^[-A-Za-z0-9_.@+:%]{1,128}$/.test(input.uid))fail('REGISTRATION_INVALID_INPUT');await registrationActor(store,identity,{admin:true});const record=await store.get('professionalRegistrations',input.uid+'_'+REGISTRATION_CYCLE);if(record&&(record.uid!==input.uid||record.cycle!==REGISTRATION_CYCLE))fail('REGISTRATION_UNAVAILABLE',503);await registrationActor(store,identity,{admin:true});return {record};

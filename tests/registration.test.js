@@ -59,6 +59,25 @@ test('professional registration can be called by administrators and verifies onl
 });
 export async function fixture(category='EFETIVO'){const store=vaccinationMemoryStore();store.seed('users',identity.uid,{uid:identity.uid,email:identity.email,active:true,access:true});store.seed('userCategories',await institutionalAssignmentKey(identity.email),{schemaVersion:1,identityStatus:'LINKED',uid:identity.uid,email:identity.email,memberCategories:[category]});return store;}
 
+test('administrative professional document status follows confirmed uploads for the linked team only',async()=>{
+ const store=await fixture();
+ const admin={...identity,uid:'admin-documents',email:'admin-documents@example.invalid'};
+ store.seed('users',admin.uid,{uid:admin.uid,email:admin.email,role:'administrador_app',active:true,access:true});
+ const service=createProfessionalRegistrationService({store,now:()=>42});
+ const input={includeDocumentStatus:true};
+ await service.execute('SAVE',{expectedVersion:0,truth:true,answers:professionalAnswers()},identity);
+ await assert.rejects(service.execute('LIST',input,identity),{code:'REGISTRATION_FORBIDDEN'});
+ assert.equal((await service.execute('LIST',{},admin)).rows[0].documentsPending,undefined);
+ assert.equal((await service.execute('LIST',input,admin)).rows[0].documentsPending,true);
+ const receipt={uid:identity.uid,email:identity.email,subject:'CV',name:'private-file.pdf'};
+ store.seed('professionalRegistrationFiles','pending-proof',{...receipt,status:'PENDING'});
+ assert.equal((await service.execute('LIST',input,admin)).rows[0].documentsPending,true);
+ store.seed('professionalRegistrationFiles','confirmed-proof',{...receipt,status:'STORED'});
+ const result=await service.execute('LIST',input,admin);
+ assert.equal(result.rows[0].documentsPending,false);
+ assert.doesNotMatch(JSON.stringify(result),/private-file/);
+});
+
 test('an active substitute can open and save the professional form once',async()=>{
  const store=await fixture('SUBSTITUTO');
  const service=createProfessionalRegistrationService({store,
@@ -207,25 +226,31 @@ test('a complete epidemiological submission earns one point in FE and a partial 
  assert.equal((await responseStore.list('fePerformanceAwards')).length,1);
  assert.equal((await responseStore.list('epidemiologicalComments')).length,0);
 });
-test('administrative epidemiological status includes previous submissions without reading answers',async()=>{
+test('administrative survey status includes submission dates without reading answers or returning times',async()=>{
  const profileStore=await fixture(),store=vaccinationMemoryStore();
  const admin={...identity,uid:'admin-status',email:'admin@example.invalid'};
  profileStore.seed('users',admin.uid,{...admin,active:true,access:true,permissions:{admin:true}});
  const list=store.list;
  const reads=[];
- store.list=(collection,...args)=>{reads.push(collection);return list(collection,...args);};
+ store.listWithCreateTime=async(collection,...args)=>{
+  reads.push(collection);
+  return (await list(collection,...args)).map(({id,...record})=>({id,record,createdAt:Date.parse('2026-12-02T01:59:55Z')}));
+ };
  const service=createSurveyService({profileStore,responseStore:store});
  const action='ADMIN_PARTICIPATION',input={survey:'epidemiological',cycle:'2026'};
  const ledger={uid:identity.uid,...input,completed:true};
  store.seed('surveyParticipation',identity.uid+'_epidemiological_2026',ledger);
  store.seed('surveyParticipation',identity.uid+'_climate_2026',{...ledger,survey:'climate'});
+ store.seed('surveyParticipation','other_stress_2026',{...ledger,uid:'other',survey:'stress'});
  store.seed('surveyParticipation','old_epidemiological_2025',{...ledger,uid:'old',cycle:'2025'});
  store.seed('epidemiologicalCycles','2026',{status:'closed'});
  await assert.rejects(service.execute(action,input,identity),{code:'SURVEY_FORBIDDEN'});
- await assert.rejects(service.execute(action,{...input,survey:'climate'},admin),{code:'SURVEY_INVALID_INPUT'});
+ await assert.rejects(service.execute(action,{...input,survey:'unsupported'},admin),{code:'SURVEY_INVALID_INPUT'});
  assert.deepEqual(reads,[]);
- assert.deepEqual(await service.execute(action,input,admin),{cycle:'2026',completedUids:[identity.uid]});
- assert.deepEqual(reads,['surveyParticipation']);
+ for(const [survey,uid] of [['epidemiological',identity.uid],['climate',identity.uid],['stress','other']]){
+  assert.deepEqual(await service.execute(action,{...input,survey},admin),{cycle:'2026',completedUids:[uid],completionDates:{[uid]:'01/12/2026'}});
+ }
+ assert.deepEqual(reads,Array(3).fill('surveyParticipation'));
  store.seed('surveyParticipation',identity.uid+'_epidemiological_2026',{...ledger,responseId:'private'});
  await assert.rejects(service.execute(action,input,admin),{code:'SURVEY_PARTICIPATION_INVALID'});
 });

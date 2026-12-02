@@ -53,7 +53,15 @@ function fieldList(rows){
  return fields.length?`<dl class="people-fields">${fields.map(([label,value])=>`<div><dt>${h(label)}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`:'';
 }
 
-function personCard({contact,profile,name,email},index,roleLabel,showRegistration,showEpidemiological,renderAccountActions){
+const participationLabels={
+ epidemiological:'Cadastro Epidemiológico',
+ vaccination:'Meu Histórico Vacinal',
+ climate:'Pesquisa de Clima Organizacional',
+ stress:'Avaliação de Estresse e Fadiga'
+};
+const pendingDocumentsBadge='<span class="people-documents-pending" data-documents-pending hidden>Documentos pendentes</span>';
+
+function personCard({contact,profile,name,email},index,roleLabel,showRegistration,participationKinds,renderAccountActions){
  const categories=Array.isArray(profile?.memberCategories)?profile.memberCategories.map(key=>MEMBER_CATEGORIES[key]):[];
  const search=[name,email,contact?.sigla,profile?.sigla,profile?.uid,roleLabel(profile?.role),...categories].filter(Boolean).join(' ');
  return `<li data-people-card data-people-search="${h(searchText(search))}">
@@ -69,13 +77,13 @@ function personCard({contact,profile,name,email},index,roleLabel,showRegistratio
    <div data-person-fk></div>
   </details>
   ${showRegistration?`<details class="people-registration" data-person-registration="${index}">
-   <summary>Cadastro Profissional <span class="people-registration__status" data-registration-status>Consultando…</span></summary>
+   <summary>Cadastro Profissional <span class="people-registration__status" data-registration-status>Consultando…</span>${pendingDocumentsBadge}</summary>
    <div data-person-fc aria-live="polite"></div>
   </details>`:''}
-  ${showEpidemiological?`<details class="people-registration" data-person-epidemiological="${index}">
-   <summary>Cadastro Epidemiológico <span class="people-registration__status" data-registration-status>Consultando…</span></summary>
-   <div data-person-epidemiological-record aria-live="polite"></div>
-  </details>`:''}
+  ${participationKinds.map(kind=>`<details class="people-registration" data-person-participation="${kind}" data-participation-person="${index}">
+   <summary>${participationLabels[kind]} <span class="people-registration__status" data-registration-status>Consultando…</span>${kind==='vaccination'?pendingDocumentsBadge:''}</summary>
+   <div data-participation-record aria-live="polite"></div>
+  </details>`).join('')}
   ${profile?renderAccountActions?.(profile)||'':''}
  </li>`;
 }
@@ -88,7 +96,7 @@ const peopleGroups=[
 
 const searchText=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR');
 
-function renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation,renderAccountActions){
+function renderPeopleGroups(rows,roleLabel,registrationRequest,participationKinds,renderAccountActions){
  if(!rows.length)return '<p class="empty-state">Nenhuma pessoa encontrada nas fontes consultadas.</p>';
  const unassigned='SEM_GRUPO';
  const order=[...peopleGroups,[unassigned,'Sem grupo definido'],['ADMINISTRADOR','Administradores']];
@@ -97,7 +105,7 @@ function renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologic
   const role=text(row.contact?.role).toLowerCase().replace(/\s+/g,' ');
   const group=administrativeProfileGroup(row.profile)||peopleGroups.find(([, , roles])=>roles.includes(role))?.[0]||unassigned;
   groups.get(group).push(personCard(row,index,roleLabel,
-   registrationRequest&&row.canLinkProfessional,readEpidemiologicalParticipation&&row.profile&&row.canLinkProfessional,renderAccountActions));
+   registrationRequest&&row.canLinkProfessional,row.profile&&row.canLinkProfessional?participationKinds:[],renderAccountActions));
  });
  return order.map(([id,label])=>{
   const cards=groups.get(id);
@@ -109,12 +117,13 @@ function renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologic
  }).join('');
 }
 
-export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest,readRegistrationFiles,readEpidemiologicalParticipation,readTeamEntry,occurrenceGrantAccess,contactFailed=false,profilesFailed=false,isCurrent,registrationCurrent=isCurrent,roleLabel,renderAccountActions}) {
+export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest,readRegistrationFiles,participationReaders={},readTeamEntry,occurrenceGrantAccess,contactFailed=false,profilesFailed=false,isCurrent,registrationCurrent=isCurrent,roleLabel,renderAccountActions}) {
  const rows=combinePeople(contacts,profiles);
+ const participationKinds=Object.keys(participationLabels).filter(kind=>typeof participationReaders[kind]==='function');
  const partial=[contactFailed&&'Contatos',profilesFailed&&'Contas do app'].filter(Boolean);
  host.innerHTML=`${partial.length?`<p role="status">${h(partial.join(' e '))} · consulta indisponível.</p>`:''}
  ${rows.length?'<label class="people-search">Buscar pessoas<input type="search" data-people-filter placeholder="Nome, sigla, e-mail ou categoria"></label><p data-people-no-match class="empty-state" hidden>Nenhuma pessoa encontrada.</p>':''}
- ${renderPeopleGroups(rows,roleLabel,registrationRequest,readEpidemiologicalParticipation,renderAccountActions)}`;
+ ${renderPeopleGroups(rows,roleLabel,registrationRequest,participationKinds,renderAccountActions)}`;
  const filter=host.querySelector?.('[data-people-filter]');
  filter?.addEventListener('input',()=>{
   const term=searchText(filter.value.trim());
@@ -131,7 +140,7 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
   host.querySelector('[data-people-no-match]').hidden=visible>0;
  });
  let catalogRequest;
- const registrations=()=>catalogRequest||=(registrationRequest('LIST',{}).then(({rows})=>{
+ const registrations=()=>catalogRequest||=(registrationRequest('LIST',{includeDocumentStatus:true}).then(({rows})=>{
   if(!Array.isArray(rows))throw Error('PEOPLE_FC_LIST');
   return uniqueBy(rows,row=>address(row.email));
  }).finally(()=>{catalogRequest=null;}));
@@ -184,6 +193,7 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
   const row=rows[Number(details.dataset.personRegistration)];
   const target=details.querySelector('[data-person-fc]');
   const status=details.querySelector('[data-registration-status]');
+  const documents=details.querySelector('[data-documents-pending]');
   const setStatus=(state,label)=>{
    if(!registrationCurrent())return;
    if(details.dataset.registrationState!==state)details.dataset.registrationState=state;
@@ -195,9 +205,11 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
     if(entry===null)setStatus('unknown','Vínculo ambíguo');
     else if(entry)setStatus('complete','Preenchido');
     else setStatus('pending','Não preenchido');
+    if(registrationCurrent()&&documents)documents.hidden=entry?.documentsPending!==true;
     return entry;
    }catch(error){
     setStatus('unknown','Status indisponível');
+    if(registrationCurrent()&&documents)documents.hidden=true;
     throw error;
    }
   };
@@ -236,43 +248,51 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
   details.addEventListener('toggle',()=>refreshPanel({openOnly:true}));
   return refreshPanel;
  });
- const epidemiologicalPanels=Array.from(host.querySelectorAll('[data-person-epidemiological]'),details=>({
-  details,uid:rows[Number(details.dataset.personEpidemiological)].profile.uid,
-  status:details.querySelector('[data-registration-status]'),
-  target:details.querySelector('[data-person-epidemiological-record]')
- }));
- let participationRequest;
- function refreshEpidemiological(){
-  if(!epidemiologicalPanels.length||!registrationCurrent())return;
-  return participationRequest||=(async()=>{
+ const refreshParticipation=participationKinds.flatMap(kind=>{
+  const panels=Array.from(host.querySelectorAll(`[data-person-participation="${kind}"]`),details=>({
+   details,uid:rows[Number(details.dataset.participationPerson)].profile.uid,
+   status:details.querySelector('[data-registration-status]'),
+   target:details.querySelector('[data-participation-record]'),
+   documents:kind==='vaccination'?details.querySelector('[data-documents-pending]'):null
+  }));
+  if(!panels.length)return [];
+  let request;
+  function refresh(){
+   if(!registrationCurrent())return;
+   return request||=(async()=>{
    try{
-    const {cycle,completedUids}=await readEpidemiologicalParticipation();
+    const {cycle,completedUids,completionDates,pendingDocumentUids}=await participationReaders[kind]();
     if(typeof cycle!=='string'||!/^\d{4}$/.test(cycle)||!Array.isArray(completedUids)||
-      completedUids.some(uid=>typeof uid!=='string'||!uid))throw Error('PEOPLE_EPIDEMIOLOGICAL_LIST');
+      completedUids.some(uid=>typeof uid!=='string'||!uid))throw Error('PEOPLE_PARTICIPATION_LIST');
     if(!registrationCurrent())return;
     const completed=new Set(completedUids);
-    for(const {details,uid,status,target} of epidemiologicalPanels){
+    const pendingDocuments=new Set(Array.isArray(pendingDocumentUids)?pendingDocumentUids:[]);
+    for(const {details,uid,status,target,documents} of panels){
      const confirmed=completed.has(uid);
      details.dataset.registrationState=confirmed?'complete':'pending';
      status.textContent=confirmed?'Realizado':'Pendente';
-     target.innerHTML=fieldList([['Ciclo',cycle],['Registro de participação',confirmed?'Envio confirmado':'Nenhum envio registrado']]);
+     if(documents)documents.hidden=!confirmed||!pendingDocuments.has(uid);
+     const date=confirmed&&completionDates&&Object.hasOwn(completionDates,uid)?formatDisplayDate(completionDates[uid]):'';
+     target.innerHTML=`<dl class="people-fields"><div><dt>Ciclo</dt><dd>${h(cycle)}</dd>${
+      confirmed?`<dd>${h(date||'Data indisponível')}</dd>`:''}</div></dl>`;
     }
    }catch{
     if(!registrationCurrent())return;
-    for(const {details,status,target} of epidemiologicalPanels){
+    for(const {details,status,target,documents} of panels){
      details.dataset.registrationState='unknown';
      status.textContent='Status indisponível';
+     if(documents)documents.hidden=true;
      target.textContent='Não foi possível consultar a participação. Feche e reabra para tentar novamente.';
     }
    }
-  })().finally(()=>{participationRequest=null;});
- }
- for(const {details} of epidemiologicalPanels){
-  details.addEventListener('toggle',()=>{if(details.open)void refreshEpidemiological();});
- }
- void refreshEpidemiological();
- if(refreshPanels.length||epidemiologicalPanels.length)watchRegistrationChanges(
-  ()=>Promise.all([...refreshPanels.map(refresh=>refresh()),refreshEpidemiological()]),
-  {isCurrent:()=>host.isConnected&&registrationCurrent(),document:host.ownerDocument}
+   })().finally(()=>{request=null;});
+  }
+  for(const {details} of panels)details.addEventListener('toggle',()=>{if(details.open)void refresh();});
+  void refresh();
+  return [refresh];
+ });
+ if(refreshPanels.length||refreshParticipation.length)watchRegistrationChanges(
+  ()=>Promise.all([...refreshPanels,...refreshParticipation].map(refresh=>refresh())),
+  {isCurrent:()=>host.isConnected&&registrationCurrent(),document:host.ownerDocument,intervalMs:300_000}
  );
 }

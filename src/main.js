@@ -2023,10 +2023,25 @@ async function loadModule(route) {
         content,controls,profiles,assignments:categoryLoadFailed?[]:assignments,categoryLoadFailed,isCurrent:canManage
       }):null;
       if(!current())return;
+      const participationReaders=adminCurrent()?{
+        epidemiological:()=>registrationRequest('ADMIN_PARTICIPATION',{},'epidemiological'),
+        vaccination:async()=>{
+          const [{createVaccinationClient},{vaccinationDefaultYear}]=await Promise.all([
+            import('./vaccination-client.js'),import('./vaccination-domain.js')
+          ]);
+          const client=await createVaccinationClient({uid},{isCurrent:adminCurrent});
+          try{return await client.api('ADMIN_PARTICIPATION',{survey:'vaccination',cycle:String(vaccinationDefaultYear())});}
+          finally{client.dispose();}
+        },
+        ...Object.fromEntries(['climate','stress'].map(survey=>[survey,async()=>{
+          const {callInstitutionalSurvey}=await import('./institutional-survey-client.js');
+          return callInstitutionalSurvey({uid,isCurrent:adminCurrent,survey,action:'ADMIN_PARTICIPATION'});
+        }]))
+      }:{};
       mountPeopleDirectory(directory,{contacts,profiles,registrationRequest,readTeamEntry,isCurrent:current,
         renderAccountActions:administration?.renderProfile,
         registrationCurrent:adminCurrent,
-        readEpidemiologicalParticipation:registrationRequest?()=>registrationRequest('ADMIN_PARTICIPATION',{},'epidemiological'):null,
+        participationReaders,
         readRegistrationFiles:registrationRequest?subjectUid=>registrationRequest('LIST_SUBJECT',{uid:subjectUid},'drive'):null,
         contactFailed:contactsResult.status==='rejected',profilesFailed:profilesResult.status==='rejected',
         occurrenceGrantAccess,

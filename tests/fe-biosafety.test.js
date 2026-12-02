@@ -88,6 +88,26 @@ test('FE vaccination detail returns the selected team member’s record for one 
  }
 });
 
+test('administrative vaccination participation returns only status and original submission dates',async()=>{
+ const {request,store}=await fixture(),selection={survey:'vaccination',cycle:'2026'};
+ const {record}=await request('vaccination','SAVE',{...input,notes:'Synthetic confidential note'});
+ await request('vaccination','SAVE',{...input,year:2027},'substitute');
+ store.seed('occupationalVaccinations','resident_2026',{...record,uid:'resident',email:principal('resident').email,version:0});
+ store.listWithCreateTime=async(collection,filters)=>{
+  assert.equal(collection,'occupationalVaccinations');
+  return (await store.list(collection,filters)).map(({id,...record})=>({id,record,createdAt:Date.parse('2026-11-15T00:00:00Z')}));
+ };
+ await assert.rejects(request('vaccination','ADMIN_PARTICIPATION',selection),{code:'VAC_FORBIDDEN'});
+ assert.deepEqual(await request('vaccination','ADMIN_PARTICIPATION',selection,'admin'),{
+  cycle:'2026',completedUids:['team'],completionDates:{team:'14/11/2026'},pendingDocumentUids:['team']
+ });
+ await request('documents','UPLOAD',{context:'VACCINATION',year:2026,subject:'mmr',requestId:'12345678-1234-4234-8234-123456789012',
+  mimeType:'application/pdf',dataBase64:Buffer.from('%PDF-1.7\n%%EOF').toString('base64')});
+ assert.deepEqual(await request('vaccination','ADMIN_PARTICIPATION',selection,'admin'),{
+  cycle:'2026',completedUids:['team'],completionDates:{team:'14/11/2026'},pendingDocumentUids:[]
+ });
+});
+
 test('FE vaccination detail denies callers without fresh admin access and targets outside the linked team',async()=>{
  const {request,store}=await fixture(),selection={year:2026,uid:'team'};
  for(const uid of ['team','resident','substitute']){

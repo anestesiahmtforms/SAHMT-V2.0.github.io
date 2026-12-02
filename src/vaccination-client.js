@@ -1,4 +1,5 @@
 import {deployment} from './deployment-context.js';
+import {announceRegistrationChange} from './registration-refresh.js';
 
 const feEndpoint='https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/biosafety';
 const manualEndpoint='https://sahmt-html-training.anestesiahmtforms.workers.dev/v1/biosafety-manual';
@@ -47,6 +48,8 @@ async function createClient(user,auth,project,isCurrent,request){
    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body),credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:controller.signal});
    if(!valid())throw Error('Sua sessão mudou. Entre novamente.');const data=await r.json();
    if(!r.ok)throw Object.assign(Error(messages[data.code]||(r.status===401?'Entre novamente para continuar.':r.status===503?'O serviço está indisponível. Tente novamente em instantes.':'Não foi possível concluir a operação. Confira os dados e tente novamente.')),{code:data.code,status:r.status});
+   if(kind==='vaccination'&&action==='SAVE'&&data.record?.uid===user.uid||
+      kind==='documents'&&action==='UPLOAD'&&data.document?.status==='STORED')announceRegistrationChange();
    return data;
   }catch(e){if(e.name==='AbortError'||e instanceof TypeError)throw Error('Não foi possível confirmar a operação. Confira sua conexão e tente novamente.');throw e;}
   finally{clearTimeout(timer);pending.delete(controller);}

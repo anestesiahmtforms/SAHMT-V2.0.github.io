@@ -4,9 +4,10 @@ import {createVaccinationProofService} from './vaccination-proofs.js';
 import {SURVEY_ACTIVITIES} from '../communication/obligations.js';
 import {VACCINATION_YEARS,vaccinationCatalogYear,validateVaccinationInput,isVaccinationAdmin} from '../src/vaccination-domain.js';
 import {awardUpdatedVaccinations} from './vaccination-performance.js';
+import {formatDisplayDate} from '../src/date-format.js';
 
 const folder = 'consultas/biosseguranca/vacinacao';
-const actions=new Set(['OBLIGATION_CATALOG','OBLIGATION_ELIGIBILITY','OBLIGATION_STATUS']);
+const actions=new Set(['OBLIGATION_CATALOG','OBLIGATION_ELIGIBILITY','OBLIGATION_STATUS','ADMIN_PARTICIPATION']);
 const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
 const emailKey=value=>typeof value==='string'&&/^\S+@\S+\.\S+$/.test(value.trim())&&value.length<=254?value.trim().toLowerCase():null;
 const validUid=uid=>typeof uid==='string'&&/^[A-Za-z0-9_.@+:%-]{1,128}$/.test(uid)&&uid!=='.'&&uid!=='..';
@@ -36,8 +37,7 @@ export function createFeBiosafetyService({store,obligationAdminStore=null,checkF
     try{await checkFolder(folder,tx);return true;}
     catch(error){if(error.code==='VAC_FOLDER_DISABLED'||error.code==='FOLDER_DISABLED')return false;throw error;}
   }
-  async function completion(tx,uid,year,email){
-    const record=await tx.get('occupationalVaccinations',uid+'_'+year);
+  function vaccinationCompletion(record,uid,year,email){
     if(!record||record.uid!==uid||record.year!==year||(Object.hasOwn(record,'email')&&emailKey(record.email)!==email)||
        !Number.isSafeInteger(record.version)||record.version<1)return {completed:false};
     try{
@@ -45,22 +45,54 @@ export function createFeBiosafetyService({store,obligationAdminStore=null,checkF
     }catch{return {completed:false};}
     return {completed:true,...(Number.isSafeInteger(record.createdAt)&&record.createdAt>0?{completedAt:record.createdAt}:{})};
   }
+  async function completion(tx,uid,year,email){
+    return vaccinationCompletion(await tx.get('occupationalVaccinations',uid+'_'+year),uid,year,email);
+  }
   async function obligations(action,input,identity){
     const email=verifiedEmail(identity),catalog=action==='OBLIGATION_CATALOG',eligibility=action==='OBLIGATION_ELIGIBILITY';
+    const participation=action==='ADMIN_PARTICIPATION';
     const year=Number(input.cycle);
     if(!exact(input,catalog?[]:eligibility?['survey','cycle','recipients']:['survey','cycle'])||
       !catalog&&(input.survey!=='vaccination'||input.cycle!==String(year)||!VACCINATION_YEARS.includes(year))||
       eligibility&&(!Array.isArray(input.recipients)||input.recipients.length>8||
         input.recipients.some(r=>!exact(r,['uid','email'])||!validUid(r.uid)||!emailKey(r.email))||
         new Set(input.recipients.map(r=>r.uid)).size!==input.recipients.length))fail('VAC_INVALID_INPUT',400);
-    const administrative=catalog||eligibility;
+    const administrative=catalog||eligibility||participation;
     const confirmAdmin=profile=>{
       if(!active(profile,identity.uid,email)||!isVaccinationAdmin(profile))fail('VAC_FORBIDDEN');
     };
-    if(administrative&&obligationAdminStore)confirmAdmin(await obligationAdminStore.get('users',identity.uid));
+    const authorizeAdmin=async tx=>confirmAdmin(await (obligationAdminStore||tx).get('users',identity.uid));
+    if(participation){
+      await authorizeAdmin(store);
+      const filters=[{field:'year',op:'EQUAL',value:year}];
+      const [records,proofs]=await Promise.all([
+        store.listWithCreateTime('occupationalVaccinations',filters,1000),
+        store.list('feVaccinationProofs',filters,1000).catch(()=>null)
+      ]);
+      const completions=records.flatMap(({id,record,createdAt})=>{
+        const savedEmail=emailKey(record.email);
+        if(!validUid(record.uid)||id!==record.uid+'_'+year||Object.hasOwn(record,'email')&&!savedEmail)return [];
+        const result=vaccinationCompletion(record,record.uid,year,savedEmail);
+        return result.completed?[{uid:record.uid,savedEmail,date:formatDisplayDate(result.completedAt??createdAt)||null}]:[];
+      });
+      const uploaded=new Map();
+      for(const proof of proofs||[]){
+       const address=emailKey(proof.email);
+       if(!address||!validUid(proof.uid)||proof.year!==year||proof.id!==proof.uid+'_'+proof.requestId||
+          !Number.isSafeInteger(proof.parts)||proof.parts<1||!Number.isSafeInteger(proof.uploadedAt)||proof.uploadedAt<1)continue;
+       if(!uploaded.has(proof.uid))uploaded.set(proof.uid,new Set());
+       uploaded.get(proof.uid).add(address);
+      }
+      const pendingDocumentUids=proofs?completions.filter(({uid,savedEmail})=>
+       !uploaded.has(uid)||savedEmail&&!uploaded.get(uid).has(savedEmail)).map(({uid})=>uid):null;
+      await authorizeAdmin(store);
+      return {cycle:input.cycle,completedUids:completions.map(({uid})=>uid),
+       completionDates:Object.fromEntries(completions.map(({uid,date})=>[uid,date])),pendingDocumentUids};
+    }
+    if(administrative&&obligationAdminStore)await authorizeAdmin(store);
     return store.transaction(async tx=>{
       if(administrative){
-        if(!obligationAdminStore)confirmAdmin(await tx.get('users',identity.uid));
+        if(!obligationAdminStore)await authorizeAdmin(tx);
       }else{
         await checkMember(tx,identity,await tx.get('users',identity.uid));
         const result=await completion(tx,identity.uid,year,email);
