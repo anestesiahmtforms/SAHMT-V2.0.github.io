@@ -109,8 +109,10 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
  gap:clamp(6px,1.3vw,12px);
 }
 .qm-month-card {
+ --qm-month-action-height:44px;
  display:grid;
- grid-template-rows:auto repeat(2,1fr);
+ grid-template-columns:minmax(0,1fr);
+ grid-template-rows:auto repeat(2,minmax(var(--qm-month-action-height),1fr));
  align-items:center;
  gap:clamp(4px,1vw,8px);
  min-width:0;
@@ -127,10 +129,13 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
  font-size:clamp(.85rem,2.5vw,1.22rem);
  font-weight:850;
  line-height:1.15;
+ overflow-wrap:anywhere;
 }
 .qm-month-action {
+ box-sizing:border-box;
+ width:100%;
  min-width:0;
- min-height:44px;
+ min-height:var(--qm-month-action-height);
  padding:4px 3px;
  border:1px solid;
  border-radius:999px;
@@ -138,6 +143,7 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
  font-size:clamp(.71rem,2vw,.98rem);
  font-weight:800;
  line-height:1.1;
+ overflow-wrap:anywhere;
 }
 .qm-month-action--data {
  background:#fff0bd;
@@ -172,8 +178,7 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 @media(max-height:640px) {
  .qm-dialog--calendar .qm-dialog__header {gap:3px;padding-block:6px}
  .qm-dialog--calendar .qm-dialog__footer {padding-top:6px}
- .qm-month-card {gap:4px;padding:5px}
- .qm-month-action {min-height:36px}
+ .qm-month-card {--qm-month-action-height:36px;gap:4px;padding:5px}
 }
 .qm-monthly-data-actions,.qm-monthly-print {display:grid;gap:12px}
 .qm-monthly-data-actions {grid-template-columns:repeat(2,minmax(0,1fr))}
