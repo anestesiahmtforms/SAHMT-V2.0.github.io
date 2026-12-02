@@ -1,5 +1,6 @@
 import {resolveScheduleSiglas, weekdayForDate} from './schedule-view.js';
 import {isValidDateKey} from './schedule-date.js';
+import {skipChecklistFirstSplitPosition} from './checklist-rotation-core.js';
 
 function normalizePerson(value = '') {
   return String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toUpperCase();
@@ -47,6 +48,7 @@ export function resolveChecklistResponsibility({schedule = {}, day, vacations = 
   let selected = null;
   for (const [index, item] of positions.entries()) {
     const token = typeof item === 'string' ? item : item?.sigla || item?.name || item?.label || '';
+    if (index === 0 && skipChecklistFirstSplitPosition(token, vacationSiglas)) continue;
     const available = resolveScheduleSiglas(token, weekday).filter((sigla) => !vacationSiglas.has(sigla) && !replaced.has(sigla));
     if (available.length) { selected = {sigla: available[0], sourceSigla: String(token).trim().toUpperCase(), position: index + 1}; break; }
   }

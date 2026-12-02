@@ -8,19 +8,19 @@ const contacts = [
   {sigla: 'LH', name: 'Lia Horta', email: 'lia@example.invalid'}
 ];
 
-test('seleciona a primeira posição e a primeira sigla disponível na ordem V1', () => {
+test('seleciona a posição 2 se a primeira sigla da posição 1 dividida está de férias', () => {
   const result = resolveChecklistResponsibility({
     day: '2026-09-22',
     schedule: {assignments: ['AD/CR', 'LH']},
     vacations: [{start: '2026-09-22', end: '2026-09-25', siglas: ['AD']}],
     contacts,
-    profiles: [{uid: 'uid-cr', sigla: 'CR', displayName: 'Caio R.', email: 'caio@example.invalid'}]
+    profiles: [{uid: 'uid-lh', sigla: 'LH', displayName: 'Lia H.', email: 'lia@example.invalid'}]
   });
-  assert.equal(result.sigla, 'CR');
-  assert.equal(result.sourceSigla, 'AD/CR');
-  assert.equal(result.position, 1);
-  assert.equal(result.responsibleUid, 'uid-cr');
-  assert.equal(result.name, 'Caio Ramos');
+  assert.equal(result.sigla, 'LH');
+  assert.equal(result.sourceSigla, 'LH');
+  assert.equal(result.position, 2);
+  assert.equal(result.responsibleUid, 'uid-lh');
+  assert.equal(result.name, 'Lia Horta');
 });
 
 test('remove o membro substituído e ignora ATRASO e SUPORTE', () => {
@@ -89,12 +89,16 @@ test('validador do Apps Script mantém a mesma sequência de responsáveis', asy
   const {readFileSync} = await import('node:fs');
   const {runInNewContext} = await import('node:vm');
   const source = readFileSync(new URL('../apps-script-v2/ChecklistValidation.gs', import.meta.url), 'utf8');
+  const shared = readFileSync(new URL('../apps-script-v2/ChecklistRotationCore.gs', import.meta.url), 'utf8');
   const context = {};
-  runInNewContext(source, context);
+  runInNewContext(shared + '\n' + source, context);
   const input = {day: '2026-09-22', schedule: {positions: ['AD', 'CR', 'LH', 'LA']}, contacts,
     vacations: [{active: true, siglas: ['AD']}],
     events: [{date: '2026-09-22', active: true, memberStatus: 'CR', eventType: 'Pessoal', substitute: 'Outro membro'}]};
   assert.equal(context.selectChecklistResponsible_(input).position, 3);
   assert.equal(context.selectChecklistResponsible_(input).sigla, 'LH');
   assert.equal(context.selectChecklistResponsible_({...input, vacations: [{siglas: ['AD', 'LH']}]}).position, 4);
+  const split = {day: input.day, schedule: {positions: ['AD-CR', 'LH']}, vacations: input.vacations, events: [], contacts};
+  assert.equal(context.selectChecklistResponsible_(split).sigla, 'LH');
+  assert.equal(context.selectChecklistResponsible_(split).position, 2);
 });

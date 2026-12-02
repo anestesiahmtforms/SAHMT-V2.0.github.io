@@ -263,6 +263,7 @@ function selectChecklistResponsible_({schedule, day, vacations, events, contacts
   for (let i = 0; i < positions.length; i++) {
     const item = positions[i];
     const token = typeof item === 'string' ? item : item && (item.sigla || item.name || item.label) || '';
+    if (i === 0 && skipChecklistFirstSplitPosition(token, away)) continue;
     const available = checklistSiglas_(token, weekday).filter(function (sigla) { return !away.has(sigla) && !replaced.has(sigla); });
     if (available.length) return {ok: true, sigla: available[0], position: i + 1};
   }

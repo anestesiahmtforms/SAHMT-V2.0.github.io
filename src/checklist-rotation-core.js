@@ -4,6 +4,7 @@ const DC_ALIASES_BY_WEEKDAY = Object.freeze({
 });
 const DC_FALLBACK = Object.freeze(['AD', 'CR', 'LA', 'LH']);
 const ROTATION_TOKEN = /^(?:[A-Z]{2}|L2)(?:[/-](?:[A-Z]{2}|L2))*$/;
+const ROTATION_SPLIT_TOKEN = /^([A-Z]{2}|L2)[/-]([A-Z]{2}|L2)$/;
 const ROTATION_EVENT_ID = /^[A-Za-z0-9_-]{1,200}$/;
 
 function normalizeRotationWeekday(value = '') {
@@ -55,6 +56,12 @@ function parseRotationEvent(marker, weekday) {
   return parseRotationSiglas(member, weekday, {support: true});
 }
 
+// In an explicit split, the second sigla is assigned to the afternoon.
+export function skipChecklistFirstSplitPosition(token, vacationSiglas) {
+  const [, morning, afternoon] = String(token || '').split('(')[0].trim().toUpperCase().match(ROTATION_SPLIT_TOKEN) || [];
+  return !!morning && morning !== afternoon && morning !== 'DC' && afternoon !== 'DC' && vacationSiglas.has(morning);
+}
+
 /** Canonical rotation calculation shared with the generated Apps Script source. */
 export function resolveChecklistRotationCore({schedule = null, day, vacations = [], truncated = false} = {}) {
   const unavailable = reason => ({sigla: null, position: null, complete: false, reason});
@@ -100,7 +107,8 @@ export function resolveChecklistRotationCore({schedule = null, day, vacations = 
     if (members === null) return unavailable('Há um destaque de evento que precisa ser conferido.');
     members.forEach(member => excluded.add(member));
   }
-  const position = ordered.find(item => item.siglas.some(member => !excluded.has(member)));
+  const skipFirst = skipChecklistFirstSplitPosition(positions[0].sigla, away);
+  const position = ordered.find(item => (!skipFirst || item.position !== 1) && item.siglas.some(member => !excluded.has(member)));
   if (!position) return {sigla: null, position: null, complete: true, reason: 'Nenhuma sigla disponível no rodízio desta escala.'};
   return {sigla: position.siglas.find(member => !excluded.has(member)), position: 1, complete: true,
     reason: 'Primeira posição efetivamente ocupada no rodízio da escala.'};
