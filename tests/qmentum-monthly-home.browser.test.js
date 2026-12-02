@@ -125,7 +125,8 @@ test('monthly home and single-modal navigation across viewport sizes',async()=>{
    assert.equal(await page.locator('#qm-date').inputValue(),'2026-06',name);
    await page.locator('#qm-date').fill('2026-08');await page.locator('#qm-date').dispatchEvent('change');
    await page.waitForFunction(()=>document.querySelector('.qm-module-status')?.textContent.includes('Agosto'));
-   assert.match(await page.locator('[data-qm-overview]').innerText(),/Sem dados|Sem registro|Não informado/i,name);
+   assert.equal(await page.locator('#qm-overview-title').textContent(),'Agosto de 2026',name);
+   assert.match(await page.locator('[data-qm-overview] header p').textContent(),/Sem informações registradas/,name);
    assert.equal(await page.locator('[data-qm-overview] [data-state="value"]').count(),0,name);
    await page.getByRole('button',{name:'Entrada manual',exact:true}).click();
    assert.equal(await page.locator('[data-date]').inputValue(),'2026-08-01',name);
