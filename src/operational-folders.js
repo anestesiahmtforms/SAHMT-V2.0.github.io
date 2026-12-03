@@ -1,4 +1,5 @@
 import {MANAGEMENT_AREA_SEED} from './management-seed.js';
+import {QMENTUM_TITLE} from './qmentum-catalog.js';
 import {folderReadable} from '../server/folder-read-policy.js';
 
 export const operationalFolders = Object.freeze({
@@ -17,7 +18,7 @@ export const operationalFolders = Object.freeze({
  'indicadores':'Indicadores SAHMT',
  'registros':'Registros',
  'registros/ocorrencias':'Ocorrências',
- 'registros/qmentum':'REGISTRO E ANÁLISE DE INDICADORES',
+ 'registros/qmentum':QMENTUM_TITLE,
  'consultas':'PESQUISAS - SAHMT',
  'consultas/pesquisas':'Pesquisas institucionais',
  'consultas/pesquisas/clima':'Pesquisa de clima',

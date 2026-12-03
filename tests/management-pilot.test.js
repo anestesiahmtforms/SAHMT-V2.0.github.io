@@ -157,7 +157,7 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
  assert.equal(h.dialog.dataset.panel,'records');
  assert.equal(h.heading.textContent,'REGISTROS DE INDICADORES');
  assert.deepEqual([...h.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),
-  ['REGISTRO E ANÁLISE DE INDICADORES','INDICADORES DO PLANEJAMENTO ESTRATÉGICO',
+  ['INDICADORES OBRIGATÓRIOS','INDICADORES DO PLANEJAMENTO ESTRATÉGICO',
    'INDICADORES DAS ROPS','OUTROS INDICADORES - SAHMT']);
  clickItem(h,0);
  assert.deepEqual(h.navigations,['qmentum']);

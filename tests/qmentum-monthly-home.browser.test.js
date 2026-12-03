@@ -38,7 +38,7 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    page.on('pageerror',error=>errors.push(error.message));
    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
    await fixture(page,base);
-   assert.equal(await page.getByRole('heading',{level:1,name:'REGISTRO E ANÁLISE DE INDICADORES'}).count(),1,name);
+   assert.equal(await page.getByRole('heading',{level:1,name:'INDICADORES OBRIGATÓRIOS'}).count(),1,name);
    const year=page.locator('#qm-year');
    assert.equal(await year.inputValue(),'2026',name);
    assert.equal(await page.getByText('Ferramentas',{exact:true}).count(),0,name);
@@ -69,7 +69,9 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    const colors=await chart.locator('[data-state="value"] i').evaluateAll(bars=>bars.map(bar=>getComputedStyle(bar).backgroundColor));
    assert.equal(new Set(colors).size,3,name);
    const cardBox=await first.boundingBox();
-   const analysisBox=await first.locator('.qm-analysis-button').boundingBox();
+   const analysisButton=first.getByRole('button',{name:/^ANÁLISE DO INDICADOR: /});
+   assert.equal(await analysisButton.innerText(),'ANÁLISE DO INDICADOR',name);
+   const analysisBox=await analysisButton.boundingBox();
    assert.ok(Math.abs(cardBox.x+cardBox.width/2-analysisBox.x-analysisBox.width/2)<1,name);
    assert.deepEqual(await first.locator('.qm-annual-month').allTextContents(),['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov'],name);
    assert.deepEqual(await first.locator('.qm-annual-value').allTextContents(),['0,01%','0,02%','0,03%','0,04%','0,05%','0,06%','—','—','—','—','—'],name);

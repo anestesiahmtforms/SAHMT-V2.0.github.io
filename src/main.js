@@ -1,4 +1,5 @@
 import {formatDisplayDate, formatDisplayDateTime} from './date-format.js';
+import {QMENTUM_TITLE} from './qmentum-catalog.js';
 import {homeScheduleCache} from './home-entry-cache.js';
 import {operationalFolderPolicy, operationalFolderPolicyEnabled, operationalFolderRouteAllowed, operationalRouteActivityAllowed, operationalContentAllowed, watchOperationalFolderPolicy, setOperationalFolderSession, operationalFolderState} from './operational-folder-runtime.js';
 import {createConsultationsAccessReader} from './governance-consultations-access.js';
@@ -145,7 +146,7 @@ const labels = {
   'management-hub': ['Governança', 'Áreas de governança'],
   functional: ['Funcional', 'Sua situação funcional na equipe'],
   'year-end-schedule': ['ESCALA FINAL DE ANO', 'Confirme suas escolhas de plantão e grupo de trabalho.'],
-  qmentum: ['REGISTRO E ANÁLISE DE INDICADORES', 'Indicadores institucionais por unidade e competência'],
+  qmentum: [QMENTUM_TITLE, 'Indicadores institucionais por unidade e competência'],
   'fg-performance': ['Desempenho FG', 'Checklist'],
   'fc-performance': ['Desempenho FC', 'Pontuação das ações em FC'],
   checklist: ['Checklist', 'Acompanhar operações'],
@@ -1730,10 +1731,10 @@ async function loadModule(route) {
       const [{getIndicatorsAuth,getIndicatorsFirestore,waitForIndicatorsSession},{waitForFcModuleSession},{createQmentumRepository},{mountQmentumModule}]=await Promise.all([import('./fc-module-firebase.js'),import('./fc-module-session.js'),import('./qmentum-data.js'),import('./qmentum-ui.js')]);
       if(!current())return;
       const fcAuth=getIndicatorsAuth(),db=getIndicatorsFirestore();if(!fcAuth||!db)throw Error('FC_MODULE_CONFIG_REQUIRED');
-      const auth=await waitForFcModuleSession(content,{auth:fcAuth,sourceUid:uid,title:'Registro e Análise de Indicadores',isCurrent:current,restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});if(!auth||!current())return;
+      const auth=await waitForFcModuleSession(content,{auth:fcAuth,sourceUid:uid,title:QMENTUM_TITLE,isCurrent:current,restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});if(!auth||!current())return;
       const cleanup=await mountQmentumModule(content,{uid,isCurrent:current,repository:createQmentumRepository({db,auth,uid,isCurrent:current})});
       if(current())cleanupCurrentModule=cleanup;else cleanup?.();
-    }catch(error){if(current())content.innerHTML='<p class="empty-state" role="status">Registro e Análise de Indicadores aguarda conexão ao Firebase Registros, configuração de unidade ou permissões. Nenhuma alteração foi realizada.</p>';}
+    }catch(error){if(current())content.innerHTML='<p class="empty-state" role="status">O módulo de indicadores obrigatórios aguarda conexão ao Firebase Registros, configuração de unidade ou permissões. Nenhuma alteração foi realizada.</p>';}
     return;
   }
   if (['management', 'training'].includes(route) && !canOpenRestrictedModule(route)) {
