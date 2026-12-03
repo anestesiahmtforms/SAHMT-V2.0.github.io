@@ -109,84 +109,85 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   target?.focus({preventScroll:true});
  };
  const close=()=>{if(busy||modal?.querySelector('[aria-busy="true"]')){status('Aguarde a conclusão da operação.');return;}if(!remember())return;(backAction||dismiss)();};
- const show=(title,body,{back=null,showPeriod=true,quarterMenu=false}={})=>{
-  printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=document.createElement('dialog');modal.className=quarterMenu?'qm-quarter-menu':'qm-dialog';modal.setAttribute('aria-labelledby','qm-dialog-title');
+ const show=(title,body,{back=null,showPeriod=true,banner=false,iconLabel=null}={})=>{
+  printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=document.createElement('dialog');modal.className=banner?'qm-banner':'qm-dialog';modal.setAttribute('aria-labelledby','qm-dialog-title');
   backAction=back||dismiss;
   const subtitle=showPeriod?`<small>${e(unitLabel())} · ${competenceLabel()} · ${record?.status||'Rascunho'} · Definição v${defs.version}</small>`:'';
-  const icon=quarterMenu?'<span class="qm-quarter-menu__icon" aria-hidden="true">📊</span>':'';
-  const closeIcon=quarterMenu?'<button type="button" class="qm-quarter-menu__close" data-qm-close aria-label="Fechar">×</button>':'';
-  const footer=quarterMenu?'':'<footer class="qm-dialog__footer"><button type="button" class="secondary-button" data-qm-close>VOLTAR</button></footer>';
+  const icon=iconLabel?`<span class="qm-banner__icon" aria-hidden="true">${e(iconLabel)}</span>`:'';
+  const closeIcon=banner?'<button type="button" class="qm-banner__close" data-qm-close aria-label="Fechar">×</button>':'';
+  const footer=banner?'':'<footer class="qm-dialog__footer"><button type="button" class="secondary-button" data-qm-close>VOLTAR</button></footer>';
   modal.innerHTML=`<header class="qm-dialog__header"><h3 id="qm-dialog-title" tabindex="-1">${icon}${e(title)}</h3>${subtitle}${closeIcon}</header><div class="qm-dialog__body">${body}<p class="qm-status" role="status" aria-live="polite"></p></div>${footer}`;
-  document.body.append(modal);modal.querySelector('[data-qm-close]').onclick=close;modal.addEventListener('cancel',ev=>{ev.preventDefault();close();});modal.showModal();modal.querySelector('h3').focus();
+  document.body.append(modal);modal.querySelector('[data-qm-close]').onclick=close;modal.addEventListener('cancel',ev=>{ev.preventDefault();close();});modal.showModal();modal.querySelector('h3').focus({preventScroll:true});
  };
  const printInput=()=>{
   if(!manager||!repo.prints)return;if(dirty){status('Salve o rascunho atual antes de importar os prints.');return;}
-  mode='prints';const selected={unitId,year,month,period:periodKey(year,month)};show('ENTRADA POR PRINTS','<div data-qm-print-host></div>',{back:renderMonthlyData});
+  mode='prints';const selected={unitId,year,month,period:periodKey(year,month)};show('ENTRADA POR PRINTS','<div data-qm-print-host></div>',{back:returnToEntry});
   printCleanup=mountQmentumPrintInput(modal.querySelector('[data-qm-print-host]'),{unitId,period:selected.period,client:repo.prints,isCurrent:()=>current()&&mode==='prints',onSaved:()=>{void run(async()=>{await load({unitId:selected.unitId,year:selected.year,month:selected.month});if(current()){dismiss();notice('Importação conferida e confirmada no FC.');}});}});
  };
  const openTool=action=>{switch(action){case 'prints':return printInput();case 'dashboard':return dashboard();case 'history':return history();case 'config':if(manager)return config();break;case 'import':if(manager)return importer();break;}};
+ const returnToEntry=()=>renderEntrySelection(month);
  const renderEntrySelection=(selectedMonth=year===todayYear?todayMonth:month)=>{
   mode='entry-selection';
-  show('Entrada de dados',`<div class="qm-form-grid">
+  show('Entrada de dados',`<div class="qm-entry-period">
    <label class="qm-field">Ano<input data-entry-year value="${year}" readonly></label>
    <label class="qm-field">Mês<select data-entry-month>${FULL_MONTHS.map((label,index)=>`<option value="${index+1}"${selectedMonth===index+1?' selected':''}>${label}</option>`).join('')}</select></label>
-  </div><div class="qm-actions">${button('continue-entry','Selecionar mês')}</div>`,{showPeriod:false});
-  modal.querySelector('[data-qm-action="continue-entry"]').onclick=()=>run(async()=>{
-   const selected=Number(modal.querySelector('[data-entry-month]').value);
-   if(!remember()||selected!==month&&!await load({month:selected}))return;
-   monthlyPreview=null;
-   renderMonthlyData();
-  });
+  </div><div class="qm-banner__actions">
+   ${button('manual-entry','Entrada Manual')}
+   ${button('scan-image','Escanear Imagem')}
+  </div><details class="qm-entry-options"><summary>Histórico e outras opções</summary><div class="qm-actions">
+   ${button('history','Histórico')}${button('dashboard','Painel e exportação')}
+   ${manager?button('import','Importar XLSX')+button('config','Definições e metas'):''}
+   ${manager&&repo.prints?button('prints','Importação histórica de imagens'):''}
+  </div></details>`,{showPeriod:false,banner:true});
+  const monthSelect=modal.querySelector('[data-entry-month]');
+  const scan=modal.querySelector('[data-qm-action="scan-image"]');
+  const updateScan=()=>{scan.disabled=!manager||rows.find(row=>row.month===Number(monthSelect.value))?.status==='CLOSED';};
+  monthSelect.onchange=updateScan;
+  updateScan();
+  modal.querySelectorAll('[data-qm-action]').forEach(node=>node.onclick=()=>run(async()=>{
+   const selected=Number(monthSelect.value);
+   if(!remember())return;
+   if(selected!==month){
+    if(!await load({month:selected}))return;
+    monthlyPreview=null;
+   }
+   const action=node.dataset.qmAction;
+   if(action==='manual-entry')return renderEntry();
+   if(action==='scan-image'){
+    if(manager&&record?.status!=='CLOSED')return renderImageScanner();
+    status('A leitura de imagens está indisponível nesta competência.');
+    return;
+   }
+   return openTool(action);
+  }).finally(()=>{if(monthSelect.isConnected)updateScan();}));
  };
- const renderMonthlyData=()=>{
-  mode='month-data';
-  const canReadPrints=manager&&record?.status!=='CLOSED';
-  show(`Dados · ${competenceLabel()}`,`<div class="qm-monthly-data-actions">${button('entry','Entrada manual')}
-   <button type="button" class="secondary-button" data-qm-action="read-month" aria-expanded="false" aria-controls="qm-month-print" ${canReadPrints?'':'disabled'}>Leitor de imagem</button>
-   </div><div id="qm-month-print" hidden></div>
-   <details><summary>Histórico e outras opções</summary><div class="qm-actions">
-    ${button('history','Histórico')}${button('dashboard','Painel e exportação')}
-    ${manager?button('import','Importar XLSX')+button('config','Definições e metas'):''}
-    ${manager&&repo.prints?button('prints','Importação histórica de imagens'):''}
-   </div></details>`,{back:()=>renderEntrySelection(month)});
+ const renderImageScanner=()=>{
+  mode='scan-image';
+  const period=periodKey(year,month);
+  show('Escanear Imagem','<div id="qm-month-print"></div>',{back:returnToEntry});
   const host=modal.querySelector('#qm-month-print');
-  modal.querySelector('[data-qm-action="entry"]').onclick=()=>{
-   if(!host.querySelector('[aria-busy="true"]'))run(()=>renderEntry(renderMonthlyData));
-  };
-  modal.querySelectorAll('details [data-qm-action]').forEach(node=>node.onclick=()=>{
-   if(!host.querySelector('[aria-busy="true"]'))void run(()=>openTool(node.dataset.qmAction));
-  });
-  const print=modal.querySelector('[data-qm-action="read-month"]');
-  if(!canReadPrints)return;
-  print.onclick=()=>{
-   if(host.querySelector('[aria-busy="true"]'))return;
-   host.hidden=!host.hidden;
-   print.setAttribute('aria-expanded',String(!host.hidden));
-   if(host.hidden)return;
-   if(!host.firstElementChild)mountMonthlyPrints(host,{period:periodKey(year,month),isCurrent:()=>current()&&mode==='month-data'&&host.isConnected,
-    onRead:preview=>{
-     if(preview.period!==periodKey(year,month)||record?.status==='CLOSED')return;
-     const source=`Leitura dos prints (${preview.period}): Bloco / Hemodinâmica ${preview.block}; Endoscopia ${preview.endoscopy}.`;
-     const prefix=`Leitura dos prints (${preview.period}): `;
-     const priorComment=inputs.comment.split('\n').filter(line=>!line.startsWith(prefix)).join('\n').trimEnd();
-     const comment=priorComment?`${priorComment}\n${source}`:source;
-     if(comment.length>2000)throw Error('Reduza o texto de Fonte, justificativa ou exceções antes de preencher pelos prints.');
-     const changed=Object.keys(preview.counts).filter(key=>
-      inputs.counts[key]!=null&&inputs.counts[key]!==preview.counts[key]||inputs.notApplicable.includes(key));
-     for(const [key,value] of Object.entries(preview.counts)){
-      if(inputs.counts[key]!==value||inputs.notApplicable.includes(key))inputs.origins[key]='MANUAL';
-      inputs.counts[key]=value;
-     }
-     inputs.notApplicable=inputs.notApplicable.filter(key=>!Object.hasOwn(preview.counts,key));
-     inputs.comment=comment;
-     monthlyPreview={...preview,changed};
-     dirty=true;
-     remember();
-     renderEntry(renderMonthlyData);
-     status('Campos preenchidos. Confira a prévia e salve no FC para confirmar.');
-    }});
-   host.querySelector('input')?.focus();
-  };
+  mountMonthlyPrints(host,{period,isCurrent:()=>current()&&mode==='scan-image'&&host.isConnected,
+   onRead:preview=>{
+    if(preview.period!==periodKey(year,month)||record?.status==='CLOSED')return;
+    const source=`Leitura dos prints (${preview.period}): Bloco / Hemodinâmica ${preview.block}; Endoscopia ${preview.endoscopy}.`;
+    const prefix=`Leitura dos prints (${preview.period}): `;
+    const priorComment=inputs.comment.split('\n').filter(line=>!line.startsWith(prefix)).join('\n').trimEnd();
+    const comment=priorComment?`${priorComment}\n${source}`:source;
+    if(comment.length>2000)throw Error('Reduza o texto de Fonte, justificativa ou exceções antes de preencher pelos prints.');
+    const changed=Object.keys(preview.counts).filter(key=>
+     inputs.counts[key]!=null&&inputs.counts[key]!==preview.counts[key]||inputs.notApplicable.includes(key));
+    for(const [key,value] of Object.entries(preview.counts)){
+     if(inputs.counts[key]!==value||inputs.notApplicable.includes(key))inputs.origins[key]='MANUAL';
+     inputs.counts[key]=value;
+    }
+    inputs.notApplicable=inputs.notApplicable.filter(key=>!Object.hasOwn(preview.counts,key));
+    inputs.comment=comment;
+    monthlyPreview={...preview,changed};
+    dirty=true;
+    remember();
+    renderEntry();
+    status('Campos preenchidos. Confira a prévia e salve no FC para confirmar.');
+   }});
  };
  const field=key=>`<label class="qm-field">${e(FIELD_LABELS[key])}<select data-state="${key}" ${record?.status==='CLOSED'?'disabled':''} aria-label="Estado de ${e(FIELD_LABELS[key])}"><option value="VALUE" ${inputs.counts[key]!=null?'selected':''}>Informado (inclusive zero)</option><option value="MISSING" ${inputs.counts[key]==null&&!inputs.notApplicable.includes(key)?'selected':''}>Não informado</option><option value="NA" ${inputs.notApplicable.includes(key)?'selected':''}>Não aplicável</option></select><input type="number" min="0" max="10000000" step="1" inputmode="numeric" data-count="${key}" value="${inputs.counts[key]??''}" ${record?.status==='CLOSED'||inputs.notApplicable.includes(key)?'disabled':''}><small>Origem: ${e(inputs.origins[key]||'UNINFORMED')}</small></label>`;
  const check=(key,label)=>`<label class="qm-checkbox"><input type="checkbox" data-confirm="${key}" ${inputs[key]?'checked':''} ${record?.status==='CLOSED'?'disabled':''}>${label}</label>`;
@@ -238,14 +239,14 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  };
  const renderIndicator=id=>{
   mode='quarter-menu';
-  show('Análises trimestrais',`<div class="qm-quarter-menu__months">
+  show('Análises trimestrais',`<div class="qm-quarter-menu__months qm-banner__actions">
    ${[1,2,3,4].map(quarter=>`<button type="button" class="secondary-button" data-qm-quarter="${quarter}">${FULL_MONTHS[quarter*3-1].toUpperCase()}</button>`).join('')}
-  </div>`,{showPeriod:false,quarterMenu:true});
+  </div>`,{showPeriod:false,banner:true,iconLabel:'📊'});
   modal.querySelectorAll('[data-qm-quarter]').forEach(node=>{
    node.onclick=()=>run(()=>quarterly(id,Number(node.dataset.qmQuarter),year));
   });
  };
- const renderEntry=(back=renderMonthlyData)=>{
+ const renderEntry=(back=returnToEntry)=>{
   mode='entry';
   const totals=productionTotals(inputs.counts);
   const title=`${FULL_MONTHS[month-1].toUpperCase()} - ${year}`;
@@ -276,13 +277,13 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   });
   modal.querySelectorAll('[data-qm-action]').forEach(node=>node.onclick=()=>run(async()=>{const action=node.dataset.qmAction;if(action==='save')return persist();if(['review','close'].includes(action))return persist(action.toUpperCase());if(['reopen','rebase'].includes(action)){const reason=window.prompt('Justificativa obrigatória (mínimo 8 caracteres):');if(reason!==null)await persist(action.toUpperCase(),reason);}}));
  };
- const history=async()=>{mode='history';const versions=await repo.history(unitId,year,month);if(!current())return;const draft=drafts.read(scope());show('Histórico de versões',`<p>Últimas 30 versões imutáveis. Cada gravação mantém entradas, fontes, resultados e definição utilizada.</p>${draft?'<p class="qm-notice">Há rascunho local. Exporte-o antes de descartar ou reconciliar.</p>'+button('draft','Baixar rascunho')+button('discard','Descartar rascunho local'):''}${versions.map(v=>`<details><summary>Versão ${v.version} · ${e(v.status)} · ${e(v.action)}</summary><p>Definição ${v.definitionVersion}; referência ${e(formatDisplayDate(v.referenceDate))}; ${e(v.reason||'Sem motivo adicional')}. ${e(v.inputs.comment)}</p><p>Autor autenticado registrado na auditoria. Importação: ${v.importHash?'sim':'não'}.</p><table><thead><tr><th>Indicador</th><th>N/D</th><th>Recalculado</th><th>Legado</th></tr></thead><tbody>${QMENTUM_INDICATORS.map(d=>`<tr><td>${e(d.name)}</td><td>${v.results[d.id].N??'—'}/${v.results[d.id].D??'—'}</td><td>${percent(v.results[d.id].ratio)}</td><td>${percent(v.inputs.legacyRates[d.id]?.value)}</td></tr>`).join('')}</tbody></table></details>`).join('')||'<p>Nenhum registro nesta competência.</p>'}`,{back:renderMonthlyData});modal.querySelector('[data-qm-action="draft"]')?.addEventListener('click',()=>download('qmentum-rascunho.json',JSON.stringify(draft,null,2),'application/json'));modal.querySelector('[data-qm-action="discard"]')?.addEventListener('click',()=>run(async()=>{drafts.remove(scope());dirty=false;await load();await history();}));};
- const dashboard=()=>{mode='dashboard';show('Painel de resultados',`<div class="qm-form-grid"><label class="qm-field">Mês inicial<select data-from>${MONTHS.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('')}</select></label><label class="qm-field">Mês final<select data-to>${MONTHS.map((m,i)=>`<option value="${i+1}" ${i+1===month?'selected':''}>${m}</option>`).join('')}</select></label><label class="qm-field">Indicador<select data-filter><option value="ALL">Todos</option>${QMENTUM_INDICATORS.map(d=>`<option value="${d.id}">${e(d.name)}</option>`).join('')}</select></label></div><div data-summary></div>${button('export','Exportar resultados CSV')}`,{back:renderMonthlyData});
+ const history=async()=>{mode='history';const versions=await repo.history(unitId,year,month);if(!current())return;const draft=drafts.read(scope());show('Histórico de versões',`<p>Últimas 30 versões imutáveis. Cada gravação mantém entradas, fontes, resultados e definição utilizada.</p>${draft?'<p class="qm-notice">Há rascunho local. Exporte-o antes de descartar ou reconciliar.</p>'+button('draft','Baixar rascunho')+button('discard','Descartar rascunho local'):''}${versions.map(v=>`<details><summary>Versão ${v.version} · ${e(v.status)} · ${e(v.action)}</summary><p>Definição ${v.definitionVersion}; referência ${e(formatDisplayDate(v.referenceDate))}; ${e(v.reason||'Sem motivo adicional')}. ${e(v.inputs.comment)}</p><p>Autor autenticado registrado na auditoria. Importação: ${v.importHash?'sim':'não'}.</p><table><thead><tr><th>Indicador</th><th>N/D</th><th>Recalculado</th><th>Legado</th></tr></thead><tbody>${QMENTUM_INDICATORS.map(d=>`<tr><td>${e(d.name)}</td><td>${v.results[d.id].N??'—'}/${v.results[d.id].D??'—'}</td><td>${percent(v.results[d.id].ratio)}</td><td>${percent(v.inputs.legacyRates[d.id]?.value)}</td></tr>`).join('')}</tbody></table></details>`).join('')||'<p>Nenhum registro nesta competência.</p>'}`,{back:returnToEntry});modal.querySelector('[data-qm-action="draft"]')?.addEventListener('click',()=>download('qmentum-rascunho.json',JSON.stringify(draft,null,2),'application/json'));modal.querySelector('[data-qm-action="discard"]')?.addEventListener('click',()=>run(async()=>{drafts.remove(scope());dirty=false;await load();await history();}));};
+ const dashboard=()=>{mode='dashboard';show('Painel de resultados',`<div class="qm-form-grid"><label class="qm-field">Mês inicial<select data-from>${MONTHS.map((m,i)=>`<option value="${i+1}">${m}</option>`).join('')}</select></label><label class="qm-field">Mês final<select data-to>${MONTHS.map((m,i)=>`<option value="${i+1}" ${i+1===month?'selected':''}>${m}</option>`).join('')}</select></label><label class="qm-field">Indicador<select data-filter><option value="ALL">Todos</option>${QMENTUM_INDICATORS.map(d=>`<option value="${d.id}">${e(d.name)}</option>`).join('')}</select></label></div><div data-summary></div>${button('export','Exportar resultados CSV')}`,{back:returnToEntry});
   const selected=()=>rows.filter(r=>r.month>=Number(modal.querySelector('[data-from]').value)&&r.month<=Number(modal.querySelector('[data-to]').value));
   const paint=()=>{const list=selected(),filter=modal.querySelector('[data-filter]').value,from=Number(modal.querySelector('[data-from]').value),to=Number(modal.querySelector('[data-to]').value),subset=QMENTUM_INDICATORS.filter(d=>filter==='ALL'||filter===d.id);modal.querySelector('[data-summary]').innerHTML=`<p>${list.length} competências presentes em ${Math.max(0,to-from+1)} selecionadas. Completude: ${list.reduce((s,r)=>s+Object.values(r.results).filter(x=>['VALID','NOT_APPLICABLE'].includes(x.status)).length,0)}/${Math.max(0,to-from+1)*18} indicadores calculados ou não aplicáveis.</p><table><thead><tr><th>Indicador</th><th>N / D</th><th>Agregado ponderado</th></tr></thead><tbody>${subset.map(d=>{const a=aggregateResults(Array.from({length:Math.max(0,to-from+1)},(_,i)=>list.find(r=>r.month===from+i)?.results[d.id]||{indicatorId:d.id,status:'PENDING'}));return `<tr><td>${e(d.name)}</td><td>${a.N??'—'} / ${a.D??'—'}</td><td>${percent(a.ratio)} · ${e(RESULT_LABELS[a.status])}</td></tr>`;}).join('')}</tbody></table><h4>Produção anestésica registrada — ${year}</h4>${Array.from({length:12},(_,i)=>{const row=rows.find(r=>r.month===i+1),total=row?productionTotals(row.inputs.counts).anestheticTotal:null,max=Math.max(1,...rows.map(r=>productionTotals(r.inputs.counts).anestheticTotal||0));return `<div class="qm-production-bar"><span>${MONTHS[i]}</span><i style="width:${total===null?0:total/max*100}%"></i><span>${total??'—'}</span></div>`;}).join('')}<p>Total anestésico do relatório quando informado; períodos anteriores preservam o agrupamento histórico. Seguimentos pendentes: 48h ${list.reduce((s,r)=>s+(r.inputs.counts.pending48||0),0)}; 30 dias ${list.reduce((s,r)=>s+(r.inputs.counts.pending30||0),0)}. Campos vazios permanecem não informados.</p>`;};
   modal.querySelectorAll('select').forEach(node=>node.onchange=paint);modal.querySelector('[data-qm-action="export"]').onclick=()=>download('qmentum-resultados.csv',exportQmentumCsv(selected(),unitLabel()),'text/csv;charset=utf-8');paint();};
- const config=()=>{mode='config';const next=clone(context.definitions);next.version++;next.reason='';show('Definições e metas institucionais',`<p class="qm-notice">Aprovação de definições não comprova acreditação. Metas da planilha 95%/98% continuam pendentes até revisão institucional. Perfis coletor/revisor/gestor e unidades são concedidos no servidor; esta tela não concede acesso.</p><label class="qm-field">Vigência<input type="month" data-valid value="${periodKey(year,month)}"></label><label class="qm-field">Justificativa da nova versão<textarea data-reason maxlength="1000"></textarea></label>${QMENTUM_INDICATORS.map(d=>{const c=next.items[d.id];return `<section class="qm-config-item" data-definition="${d.id}"><h4>${e(d.name)}</h4><p>${e(d.rule)} · ${e(FIELD_LABELS[d.denominator])}. ${e(d.source)}</p><label class="qm-field">Critério institucional<textarea data-criterion maxlength="1500">${e(c.criterion)}</textarea></label><label class="qm-checkbox"><input type="checkbox" data-approved ${c.approved?'checked':''}>Definição revisada e aprovada</label><label class="qm-field">Meta (%) — vazio: sem meta<input type="number" min="0" max="100" step="any" data-target value="${c.target===null?'':c.target*100}"></label><label class="qm-field">Origem da meta<select data-target-source><option value="NONE" ${c.targetSource==='NONE'?'selected':''}>Não definida</option><option value="WORKSHEET" ${c.targetSource==='WORKSHEET'?'selected':''}>Planilha</option><option value="INSTITUTION" ${c.targetSource==='INSTITUTION'?'selected':''}>Instituição</option></select></label><label class="qm-checkbox"><input type="checkbox" data-target-valid ${c.targetValidated?'checked':''}>Meta validada</label></section>`;}).join('')}${button('definitions','Salvar nova versão de definições')}`,{back:renderMonthlyData});modal.querySelector('[data-qm-action="definitions"]').onclick=()=>run(async()=>{next.validFrom=modal.querySelector('[data-valid]').value;next.reason=modal.querySelector('[data-reason]').value;modal.querySelectorAll('[data-definition]').forEach(node=>{const c=next.items[node.dataset.definition],raw=node.querySelector('[data-target]').value;c.criterion=node.querySelector('[data-criterion]').value;c.approved=node.querySelector('[data-approved]').checked;c.target=raw===''?null:Number(raw)/100;c.targetSource=node.querySelector('[data-target-source]').value;c.targetValidated=node.querySelector('[data-target-valid]').checked;});await repo.publishDefinition(next);if(!current())return;context.definitions=next;status(`Definição v${next.version} salva. Competências anteriores preservam sua versão até atualização explícita em rascunho.`);});};
- const importer=async()=>{mode='import';const lib=await import('./qmentum-import.js');if(!current())return;let book,bytes,preview,staged=false;show('Importação histórica — prévia sem escrita',`<p class="qm-notice">A fonte original foi confirmada como 2026. Outros arquivos exigem confirmação explícita de ano. Nenhum valor existente será sobrescrito. Julho a dezembro vazios não serão convertidos em zeros.</p><label class="qm-field">Arquivo XLSX<input type="file" accept=".xlsx" data-file></label><label class="qm-field">Ano confirmado do histórico<input type="number" min="1900" max="2200" step="1" data-import-year placeholder="Obrigatório para preparar no FC"></label><p>Unidade selecionada: ${e(unitLabel())}.</p><label class="qm-checkbox"><input type="checkbox" data-backup>Baixei e preservei a cópia original e o mapa de células.</label><div class="qm-actions">${button('preview','Analisar / atualizar prévia')}${button('backup','Baixar cópia e mapa')}${button('stage','Preparar lote no FC')}${button('activate','Ativar meses sem conflito')}</div><div data-preview></div>`,{back:renderMonthlyData});
+ const config=()=>{mode='config';const next=clone(context.definitions);next.version++;next.reason='';show('Definições e metas institucionais',`<p class="qm-notice">Aprovação de definições não comprova acreditação. Metas da planilha 95%/98% continuam pendentes até revisão institucional. Perfis coletor/revisor/gestor e unidades são concedidos no servidor; esta tela não concede acesso.</p><label class="qm-field">Vigência<input type="month" data-valid value="${periodKey(year,month)}"></label><label class="qm-field">Justificativa da nova versão<textarea data-reason maxlength="1000"></textarea></label>${QMENTUM_INDICATORS.map(d=>{const c=next.items[d.id];return `<section class="qm-config-item" data-definition="${d.id}"><h4>${e(d.name)}</h4><p>${e(d.rule)} · ${e(FIELD_LABELS[d.denominator])}. ${e(d.source)}</p><label class="qm-field">Critério institucional<textarea data-criterion maxlength="1500">${e(c.criterion)}</textarea></label><label class="qm-checkbox"><input type="checkbox" data-approved ${c.approved?'checked':''}>Definição revisada e aprovada</label><label class="qm-field">Meta (%) — vazio: sem meta<input type="number" min="0" max="100" step="any" data-target value="${c.target===null?'':c.target*100}"></label><label class="qm-field">Origem da meta<select data-target-source><option value="NONE" ${c.targetSource==='NONE'?'selected':''}>Não definida</option><option value="WORKSHEET" ${c.targetSource==='WORKSHEET'?'selected':''}>Planilha</option><option value="INSTITUTION" ${c.targetSource==='INSTITUTION'?'selected':''}>Instituição</option></select></label><label class="qm-checkbox"><input type="checkbox" data-target-valid ${c.targetValidated?'checked':''}>Meta validada</label></section>`;}).join('')}${button('definitions','Salvar nova versão de definições')}`,{back:returnToEntry});modal.querySelector('[data-qm-action="definitions"]').onclick=()=>run(async()=>{next.validFrom=modal.querySelector('[data-valid]').value;next.reason=modal.querySelector('[data-reason]').value;modal.querySelectorAll('[data-definition]').forEach(node=>{const c=next.items[node.dataset.definition],raw=node.querySelector('[data-target]').value;c.criterion=node.querySelector('[data-criterion]').value;c.approved=node.querySelector('[data-approved]').checked;c.target=raw===''?null:Number(raw)/100;c.targetSource=node.querySelector('[data-target-source]').value;c.targetValidated=node.querySelector('[data-target-valid]').checked;});await repo.publishDefinition(next);if(!current())return;context.definitions=next;status(`Definição v${next.version} salva. Competências anteriores preservam sua versão até atualização explícita em rascunho.`);});};
+ const importer=async()=>{mode='import';const lib=await import('./qmentum-import.js');if(!current())return;let book,bytes,preview,staged=false;show('Importação histórica — prévia sem escrita',`<p class="qm-notice">A fonte original foi confirmada como 2026. Outros arquivos exigem confirmação explícita de ano. Nenhum valor existente será sobrescrito. Julho a dezembro vazios não serão convertidos em zeros.</p><label class="qm-field">Arquivo XLSX<input type="file" accept=".xlsx" data-file></label><label class="qm-field">Ano confirmado do histórico<input type="number" min="1900" max="2200" step="1" data-import-year placeholder="Obrigatório para preparar no FC"></label><p>Unidade selecionada: ${e(unitLabel())}.</p><label class="qm-checkbox"><input type="checkbox" data-backup>Baixei e preservei a cópia original e o mapa de células.</label><div class="qm-actions">${button('preview','Analisar / atualizar prévia')}${button('backup','Baixar cópia e mapa')}${button('stage','Preparar lote no FC')}${button('activate','Ativar meses sem conflito')}</div><div data-preview></div>`,{back:returnToEntry});
   const paint=(plan=[])=>{modal.querySelector('[data-preview]').innerHTML=`<p>${preview.months.filter(m=>m.hasInput).length} meses com entradas; ${preview.divergences.length} divergências; ano ${preview.year??'pendente'}. Estado ${staged?'STAGED':preview.status}.</p><table><thead><tr><th>Mês</th><th>Entradas</th><th>Ação</th></tr></thead><tbody>${preview.months.map(m=>`<tr><td>${MONTHS[m.month-1]}</td><td>${m.hasInput?'Presentes':'Ausentes'}</td><td>${e(plan.find(p=>p.month===m.month)?.status||'Sem ativação')}</td></tr>`).join('')}</tbody></table><details><summary>Divergências (${preview.divergences.length})</summary>${preview.divergences.map(d=>`<p>${MONTHS[d.month-1]} ${e(getIndicator(d.indicatorId)?.name||'Indicador')}: legado ${percent(d.legacy)} / recalculado ${percent(d.recalculated)} · ${e(RESULT_LABELS[d.status])}.</p>`).join('')}</details>`;};
   modal.querySelectorAll('[data-qm-action]').forEach(node=>node.onclick=()=>run(async()=>{const action=node.dataset.qmAction;
    if(action==='preview'){const file=modal.querySelector('[data-file]').files[0];if(!file){status('Selecione um XLSX.');return;}if(file.size>5*1024*1024)throw Error('QMENTUM_XLSX_SIZE');bytes=new Uint8Array(await file.arrayBuffer());book=lib.parseQmentumWorkbook(bytes);const raw=modal.querySelector('[data-import-year]').value;preview=lib.prepareQmentumImport(book,{hash:await lib.fileHash(bytes),unitId,year:raw===''?null:Number(raw),definitions:context.definitions});staged=false;if(raw===''&&preview.year)modal.querySelector('[data-import-year]').value=String(preview.year);modal.querySelector('[data-backup]').checked=false;paint();status('Prévia local pronta. Confira ano, unidade e divergências antes de preparar o lote.');return;}

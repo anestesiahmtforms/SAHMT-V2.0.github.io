@@ -23,7 +23,6 @@ async function fixture(page,base,options={}) {
 const openEntry=async(page,month)=>{
  await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).click();
  await page.locator('[data-entry-month]').selectOption(String(month));
- await page.getByRole('button',{name:'Selecionar mês',exact:true}).click();
 };
 const close=page=>page.locator('[data-qm-close]').click();
 
@@ -49,6 +48,17 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    const center=controlsBox.x+controlsBox.width/2;
    assert.ok(Math.abs(yearBox.x+yearBox.width/2-center)<1,name);
    assert.ok(Math.abs(entryBox.x+entryBox.width/2-center)<1&&entryBox.y>yearBox.y+yearBox.height,name);
+   await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).click();
+   const entryBanner=page.getByRole('dialog',{name:'Entrada de dados'});
+   const entryBounds=await entryBanner.boundingBox();
+   assert.ok(Math.abs(entryBounds.x+entryBounds.width/2-width/2)<1&&Math.abs(entryBounds.y+entryBounds.height/2-height/2)<1,name);
+   for(const selector of ['h3','.qm-entry-period','.qm-banner__actions']){
+    const bounds=await entryBanner.locator(selector).boundingBox();
+    assert.ok(Math.abs(bounds.x+bounds.width/2-width/2)<1,name);
+   }
+   for(const label of ['Entrada Manual','Escanear Imagem'])
+    assert.equal(await entryBanner.getByRole('button',{name:label,exact:true}).isVisible(),true,name);
+   await close(page);
    assert.equal(await page.locator('.qm-indicator').count(),18,name);
    assert.equal(await page.locator('[data-qm-month]').count(),0,name);
    const first=page.locator('[data-qm-card="QM01"]');
@@ -83,7 +93,7 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    await page.locator('[data-qm-indicator="QM18"]').click();
    const analysis=page.locator('dialog[open]');
    assert.equal(await analysis.getByRole('heading',{name:'Análises trimestrais',exact:true}).count(),1,name);
-   assert.equal(await analysis.locator('.qm-quarter-menu__icon').isVisible(),true,name);
+   assert.equal(await analysis.locator('.qm-banner__icon').isVisible(),true,name);
    if(name==='iphone')await page.screenshot({path:'.local-preview/qmentum/quarter-banner-iphone.png'});
    const months=['MARÇO','JUNHO','SETEMBRO','DEZEMBRO'];
    assert.deepEqual((await analysis.innerText()).split(/\s+/).filter(Boolean),['📊','Análises','trimestrais','×',...months],name);
@@ -129,30 +139,33 @@ test('year selection and the shared entry modal keep each month isolated',async(
   assert.equal(await page.locator('[data-entry-month]').inputValue(),'11');
   await close(page);
   await openEntry(page,6);
-  await page.getByRole('button',{name:'Entrada manual',exact:true}).click();
+  await page.getByRole('button',{name:'Entrada Manual',exact:true}).click();
   assert.equal(await page.locator('[data-state="anestheticProcedures"]').inputValue(),'MISSING');
-  await close(page);await close(page);await close(page);
+  await close(page);await close(page);
   await openEntry(page,8);
-  await page.getByRole('button',{name:'Leitor de imagem',exact:true}).click();
+  await page.getByRole('button',{name:'Escanear Imagem',exact:true}).click();
   assert.equal(await page.locator('[data-monthly-print]').count(),4);
   await page.getByRole('button',{name:'Executar leitura dos prints',exact:true}).click();
   assert.equal(await page.locator('[data-monthly-errors] li').count(),4);
   assert.equal(await page.evaluate(()=>window.monthly.writes.length),0);
-  await page.getByRole('button',{name:'Entrada manual',exact:true}).click();
+  await close(page);
+  assert.equal(await page.locator('[data-entry-month]').inputValue(),'8');
+  await page.getByRole('button',{name:'Entrada Manual',exact:true}).click();
   assert.equal(await page.locator('[data-date]').inputValue(),'2026-08-01');
   await page.locator('[data-count="surgical"]').fill('1000');
   await page.locator('[data-count="techniqueChanges"]').fill('0');
   await page.locator('[data-qm-action="save"]').click();
   await page.waitForFunction(()=>window.monthly.writes.length===1&&document.querySelector('.qm-status')?.textContent.includes('salva no FC'));
   assert.deepEqual(await page.evaluate(()=>{const w=window.monthly.writes[0];return [w.unitId,w.year,w.month,w.inputs.counts.techniqueChanges];}),['synthetic-a',2026,8,0]);
-  await close(page);await close(page);await close(page);
+  await close(page);await close(page);
   const august=page.locator('[data-qm-card="QM01"] [data-qm-column="8"]');
   assert.equal(await august.getAttribute('data-state'),'zero');
   assert.equal(await august.locator('.qm-annual-value').innerText(),'0,00%');
   await page.locator('#qm-year').selectOption('2027');
   await page.getByText('Nenhuma competência disponível neste ano.').first().waitFor();
   await openEntry(page,2);
-  assert.equal(await page.locator('#qm-dialog-title').innerText(),'Dados · Fevereiro de 2027');
+  await page.getByRole('button',{name:'Entrada Manual',exact:true}).click();
+  assert.equal(await page.locator('#qm-dialog-title').innerText(),'FEVEREIRO - 2027');
   await close(page);await close(page);
   await page.locator('#qm-year').selectOption('2026');
   await page.locator('[data-qm-card="QM01"] [data-qm-column="8"][data-state="zero"]').waitFor();
@@ -161,11 +174,17 @@ test('year selection and the shared entry modal keep each month isolated',async(
   await page.getByRole('button',{name:'Importação histórica de imagens',exact:true}).click();
   await page.getByRole('heading',{name:'ENTRADA POR PRINTS'}).waitFor();
   await close(page);
-  await page.getByRole('heading',{name:'Dados · Agosto de 2026'}).waitFor();
-  await close(page);await close(page);
+  await page.getByRole('heading',{name:'Entrada de dados'}).waitFor();
+  assert.equal(await page.locator('[data-entry-month]').inputValue(),'8');
+  await close(page);
+  await fixture(page,base,{closedMonth:6});
+  await openEntry(page,6);
+  assert.equal(await page.getByRole('button',{name:'Escanear Imagem',exact:true}).isEnabled(),false);
+  await page.locator('[data-entry-month]').selectOption('7');
+  assert.equal(await page.getByRole('button',{name:'Escanear Imagem',exact:true}).isEnabled(),true);
   await fixture(page,base,{role:'collector',withPrints:true});
   await openEntry(page,11);
-  assert.equal(await page.getByRole('button',{name:'Leitor de imagem',exact:true}).isEnabled(),false);
-  assert.equal(await page.getByRole('button',{name:'Entrada manual',exact:true}).isEnabled(),true);
+  assert.equal(await page.getByRole('button',{name:'Escanear Imagem',exact:true}).isEnabled(),false);
+  assert.equal(await page.getByRole('button',{name:'Entrada Manual',exact:true}).isEnabled(),true);
  }finally{await browser?.close();await server.close();}
 });

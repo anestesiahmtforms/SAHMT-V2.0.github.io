@@ -6,7 +6,7 @@ import {quarterFacts} from '../../src/qmentum-quarterly.js';
 import {renderQmentumShell} from '../../src/qmentum-shell.js';
 import '../../src/styles.css';
 
-export async function mountMonthlyFixture(root,{role='manager',withLatest=true,withPrints=false,legacy=false}={}) {
+export async function mountMonthlyFixture(root,{role='manager',withLatest=true,withPrints=false,legacy=false,closedMonth=null}={}) {
  const definitions=initialDefinitions();
  Object.values(definitions.items).forEach(d=>{d.approved=true;d.criterion='Synthetic monthly UI definition';});
  const rows=Array.from({length:6},(_,i)=>{
@@ -14,7 +14,7 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
   for(const key of COUNT_KEYS){inputs.counts[key]=10000+month;inputs.origins[key]='IMPORTED';}
   inputs.counts.techniqueChanges=month;inputs.counts.headache=month;
   if(legacy){delete inputs.counts.anestheticProcedures;delete inputs.origins.anestheticProcedures;}
-  return {unitId:'synthetic-a',year:2026,month,period:periodKey(2026,month),version:1,status:'DRAFT',definitionVersion:1,referenceDate:periodKey(2026,month)+'-17',inputs};
+  return {unitId:'synthetic-a',year:2026,month,period:periodKey(2026,month),version:1,status:month===closedMonth?'CLOSED':'DRAFT',definitionVersion:1,referenceDate:periodKey(2026,month)+'-17',inputs};
  });
  const other=structuredClone(rows[0]);other.unitId='synthetic-b';other.year=2025;other.month=9;other.period='2025-09';other.referenceDate='2025-09-13';rows.push(other);
  const state={rows,writes:[],quarterlyReads:[],latestReads:[],failedYear:null,failedUnit:null,failedDefinition:false};
