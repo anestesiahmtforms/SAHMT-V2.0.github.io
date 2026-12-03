@@ -35,7 +35,8 @@ test('failed unit, year and definition loads preserve the prior scope and draft'
    for(let level=0;level<2;level++)await page.locator('[data-qm-close]').click();
   };
   await openEditor();
-  const originalDate=await page.locator('[data-date]').inputValue();
+  const originalTitle=await page.locator('#qm-dialog-title').innerText();
+  const originalDate=await page.evaluate(()=>window.runtime.period+'-01');
   await page.locator('[data-count="techniqueChanges"]').fill('7');
   await returnHome();
   const originalYear=await page.locator('#qm-year').inputValue();
@@ -48,6 +49,7 @@ test('failed unit, year and definition loads preserve the prior scope and draft'
   await page.locator('[data-qm-action="save"]').click();
   await page.waitForFunction(()=>window.runtime.writes.length===1&&!document.querySelector('[data-qm-action="save"]').disabled);
   assert.equal(await page.evaluate(()=>window.runtime.writes[0].unitId),'unit-a');
+  assert.equal(await page.evaluate(()=>window.runtime.writes[0].referenceDate),originalDate);
   await page.locator('[data-count="techniqueChanges"]').fill('9');
   const nextYear=await page.evaluate(()=>{window.runtime.failedYear=window.runtime.year+1;return window.runtime.failedYear;});
   await returnHome();
@@ -55,7 +57,7 @@ test('failed unit, year and definition loads preserve the prior scope and draft'
   await page.waitForFunction(()=>document.querySelector('.qm-module-status').textContent.includes('Não foi possível'));
   assert.equal(await page.locator('#qm-year').inputValue(),originalYear);
   await openEditor();
-  assert.equal(await page.locator('[data-date]').inputValue(),originalDate);
+  assert.equal(await page.locator('#qm-dialog-title').innerText(),originalTitle);
   assert.equal(await page.locator('[data-count="techniqueChanges"]').inputValue(),'9');
   await returnHome();
   await page.evaluate(()=>{window.runtime.failedYear=null;window.runtime.failedDefinition=true;});
