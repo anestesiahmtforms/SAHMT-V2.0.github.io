@@ -61,7 +61,6 @@ test('FC to Home remains usable with delayed reads, rapid reentry and pending lo
   await page.waitForSelector('.app-shell--home',{timeout:3000});
   assert.equal(await page.locator('dialog[open]').count(),0);
   assert.equal(await page.evaluate(()=>[...window.fcFixture.drafts.values()][0]?.inputs.counts.techniqueChanges),7);
-  await page.locator('.brand[data-route="home"]').click();
 
   // Pending initial FC data also cannot prevent leaving by the common Home control.
   await page.evaluate(()=>location.hash='#/qmentum');
