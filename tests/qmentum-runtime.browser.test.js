@@ -29,11 +29,10 @@ test('failed unit, year and definition loads preserve the prior scope and draft'
   },base);
   const openEditor=async()=>{
    await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).click();
-   await page.getByRole('button',{name:'Selecionar mês',exact:true}).click();
-   await page.getByRole('button',{name:'Entrada manual',exact:true}).click();
+   await page.getByRole('button',{name:'Entrada Manual',exact:true}).click();
   };
   const returnHome=async()=>{
-   for(let level=0;level<3;level++)await page.locator('[data-qm-close]').click();
+   for(let level=0;level<2;level++)await page.locator('[data-qm-close]').click();
   };
   await openEditor();
   const originalDate=await page.locator('[data-date]').inputValue();
