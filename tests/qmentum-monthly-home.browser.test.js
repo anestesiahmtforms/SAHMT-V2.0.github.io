@@ -80,18 +80,23 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    await page.locator('[data-qm-indicator="QM18"]').scrollIntoViewIfNeeded();
    const scroll=await page.locator('.qm-grid').evaluate(node=>node.scrollTop);
    await page.locator('[data-qm-indicator="QM18"]').click();
-   assert.equal(await page.locator('#qm-dialog-title').innerText(),'Efetividade do Protocolo de Cirurgia Segura',name);
    const analysis=page.locator('dialog[open]');
-   assert.equal(await analysis.locator('.qm-dialog__header small').count(),0,name);
-   assert.ok(await analysis.locator('.qm-dialog__body > :first-child').evaluate(node=>node.matches('.qm-monthly-chart')),name);
-   assert.equal(await analysis.locator('.qm-monthly-row').count(),12,name);
-   assert.doesNotMatch(await analysis.getByRole('region',{name:'Análise automática'}).innerText(),/Resultado:/,name);
-   await page.locator('[data-qm-action="quarterly"]').click();
-   await page.locator('[data-quarter]').waitFor();
-   assert.equal(await page.locator('dialog[open]').count(),1,name);
-   await close(page);
-   assert.equal(await page.locator('#qm-dialog-title').innerText(),'Efetividade do Protocolo de Cirurgia Segura',name);
-   await close(page);
+   assert.equal(await analysis.getByRole('heading',{name:'Análises trimestrais',exact:true}).count(),1,name);
+   assert.equal(await analysis.locator('.qm-quarter-menu__icon').isVisible(),true,name);
+   const months=['MARÇO','JUNHO','SETEMBRO','DEZEMBRO'];
+   assert.deepEqual((await analysis.innerText()).split(/\s+/).filter(Boolean),['📊','Análises','trimestrais','×',...months],name);
+   assert.equal(await analysis.getByRole('button').count(),5,name);
+   for(const [index,label] of months.entries()){
+    await analysis.getByRole('button',{name:label,exact:true}).click();
+    await analysis.getByText(`${index+1}º trimestre · 2026`,{exact:true}).waitFor();
+    assert.equal(await analysis.getByText('Efetividade do Protocolo de Cirurgia Segura',{exact:true}).count(),1,name);
+    assert.equal(await analysis.getByText('Análise trimestral sintética.',{exact:true}).count(),index===0?1:0,name);
+    await close(page);
+    await analysis.getByRole('heading',{name:'Análises trimestrais',exact:true}).waitFor();
+   }
+   assert.deepEqual(await page.evaluate(()=>window.monthly.quarterlyReads),
+    [1,2,3,4].map(quarter=>['synthetic-a',2026,quarter,'QM18']),name);
+   await analysis.getByRole('button',{name:'Fechar',exact:true}).click();
    assert.ok(Math.abs(await page.locator('.qm-grid').evaluate(node=>node.scrollTop)-scroll)<2,name);
    assert.equal(await page.evaluate(()=>document.activeElement.dataset.qmIndicator),'QM18',name);
    assert.deepEqual(errors,[],name);

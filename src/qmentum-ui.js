@@ -1,12 +1,10 @@
 import {formatDisplayDate, formatDisplayDateTime} from './date-format.js';
 import {localDateKey} from './schedule-date.js';
 import './qmentum-ui.css';
-import './qmentum-monthly-bars.css';
 import {QMENTUM_INDICATORS,COUNT_KEYS,FIELD_LABELS,emptyInputs,getIndicator} from './qmentum-catalog.js';
 import {calculateMonth,monthlySeries,productionTotals,aggregateResults,periodKey,percent,RESULT_LABELS} from './qmentum-engine.js';
 import {createDraftStore} from './qmentum-data.js';
-import {escapeQ as e,MONTHS,annualColumnChart,monthlyChart,performanceChart,exportQmentumCsv} from './qmentum-charts.js';
-import {analysisFor} from './qmentum-references.js';
+import {escapeQ as e,MONTHS,annualColumnChart,exportQmentumCsv} from './qmentum-charts.js';
 import {quarterFacts,sameAnalysisFacts} from './qmentum-quarterly.js';
 import {mountQmentumPrintInput} from './qmentum-print-ui.js';
 import {monthlyPrintSummary,mountMonthlyPrints} from './qmentum-monthly-print-ui.js';
@@ -47,9 +45,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  const notice=text=>{const node=root.querySelector('.qm-module-status');if(node)node.textContent=text;};
  const status=text=>{const node=modal?.querySelector('.qm-status');if(node)node.textContent=text;else notice(text);};
  const remember=()=>{if(dirty)try{drafts.save(scope(),{inputs,baseVersion:record?.version||0,referenceDate:date});}catch{status('Não foi possível guardar o rascunho local. Mantenha esta janela aberta e salve no FC.');return false;}return true;};
- const selectDate=value=>{date=value;if(record?.status!=='CLOSED'&&value!==(record?.referenceDate||null)){dirty=true;remember();}};
  const run=async task=>{if(busy||!current())return;busy=true;const frozen=[...root.querySelectorAll('input,select,button'),...(modal?.querySelectorAll('input,select,textarea,button')||[])].map(node=>[node,node.disabled]);frozen.forEach(([node])=>node.disabled=true);try{await task();}catch(error){if(current())status(message(error));}finally{busy=false;frozen.forEach(([node,disabled])=>{if(node.isConnected)node.disabled=disabled;});}};
- const result=()=>calculateMonth(inputs,defs,{inputVersion:record?.version||0,calculatedAt:record?.updatedAt?.toDate?.().toISOString()||null});
  const paintCards=()=>{
   const grid=root.querySelector('.qm-grid');
   const scroll=grid.scrollTop;
@@ -100,7 +96,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    notice(conflict?'Há um rascunho de outra versão. Abra o Histórico para reconciliá-lo.':dirty?'Há um rascunho local nesta competência.':'');
    return true;
   } catch(error) {
-   if(current()&&ticket===sequence){unitControl.value=unitId;yearControl.value=String(year);const control=modal?.querySelector('[data-date]');if(control)control.value=date;}
+   if(current()&&ticket===sequence){unitControl.value=unitId;yearControl.value=String(year);}
    throw error;
   }
  };
@@ -113,11 +109,14 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   target?.focus({preventScroll:true});
  };
  const close=()=>{if(busy||modal?.querySelector('[aria-busy="true"]')){status('Aguarde a conclusão da operação.');return;}if(!remember())return;(backAction||dismiss)();};
- const show=(title,body,{back=null,showPeriod=true}={})=>{
-  printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=document.createElement('dialog');modal.className='qm-dialog';modal.setAttribute('aria-labelledby','qm-dialog-title');
+ const show=(title,body,{back=null,showPeriod=true,quarterMenu=false}={})=>{
+  printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=document.createElement('dialog');modal.className=quarterMenu?'qm-dialog qm-quarter-menu':'qm-dialog';modal.setAttribute('aria-labelledby','qm-dialog-title');
   backAction=back||dismiss;
   const subtitle=showPeriod?`<small>${e(unitLabel())} · ${competenceLabel()} · ${record?.status||'Rascunho'} · Definição v${defs.version}</small>`:'';
-  modal.innerHTML=`<header class="qm-dialog__header"><h3 id="qm-dialog-title" tabindex="-1">${e(title)}</h3>${subtitle}</header><div class="qm-dialog__body">${body}<p class="qm-status" role="status" aria-live="polite"></p></div><footer class="qm-dialog__footer"><button type="button" class="secondary-button" data-qm-close>VOLTAR</button></footer>`;
+  const icon=quarterMenu?'<span class="qm-quarter-menu__icon" aria-hidden="true">📊</span>':'';
+  const closeIcon=quarterMenu?'<button type="button" class="qm-quarter-menu__close" data-qm-close aria-label="Fechar">×</button>':'';
+  const footer=quarterMenu?'':'<footer class="qm-dialog__footer"><button type="button" class="secondary-button" data-qm-close>VOLTAR</button></footer>';
+  modal.innerHTML=`<header class="qm-dialog__header"><h3 id="qm-dialog-title" tabindex="-1">${icon}${e(title)}</h3>${subtitle}${closeIcon}</header><div class="qm-dialog__body">${body}<p class="qm-status" role="status" aria-live="polite"></p></div>${footer}`;
   document.body.append(modal);modal.querySelector('[data-qm-close]').onclick=close;modal.addEventListener('cancel',ev=>{ev.preventDefault();close();});modal.showModal();modal.querySelector('h3').focus();
  };
  const printInput=()=>{
@@ -191,14 +190,14 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  };
  const field=key=>`<label class="qm-field">${e(FIELD_LABELS[key])}<select data-state="${key}" ${record?.status==='CLOSED'?'disabled':''} aria-label="Estado de ${e(FIELD_LABELS[key])}"><option value="VALUE" ${inputs.counts[key]!=null?'selected':''}>Informado (inclusive zero)</option><option value="MISSING" ${inputs.counts[key]==null&&!inputs.notApplicable.includes(key)?'selected':''}>Não informado</option><option value="NA" ${inputs.notApplicable.includes(key)?'selected':''}>Não aplicável</option></select><input type="number" min="0" max="10000000" step="1" inputmode="numeric" data-count="${key}" value="${inputs.counts[key]??''}" ${record?.status==='CLOSED'||inputs.notApplicable.includes(key)?'disabled':''}><small>Origem: ${e(inputs.origins[key]||'UNINFORMED')}</small></label>`;
  const check=(key,label)=>`<label class="qm-checkbox"><input type="checkbox" data-confirm="${key}" ${inputs[key]?'checked':''} ${record?.status==='CLOSED'?'disabled':''}>${label}</label>`;
- const editing=(keys,{fixedPeriod=false}={})=>`<label class="qm-field">DATA / COMPETÊNCIA<input type="date" data-date value="${date}" min="1900-01-01" max="2200-12-31" ${fixedPeriod||record?.status==='CLOSED'?'disabled':''}></label><p class="qm-notice">Um registro por unidade e mês. Alterar um denominador compartilhado recalcula os indicadores que o utilizam, sem somar um segundo lançamento.</p><div class="qm-form-grid">${[...new Set(keys)].map(field).join('')}</div><label class="qm-field">Fonte, justificativa ou exceções<textarea data-comment maxlength="2000" ${record?.status==='CLOSED'?'disabled':''}>${e(inputs.comment)}</textarea></label>`;
+ const editing=keys=>`<label class="qm-field">DATA / COMPETÊNCIA<input type="date" data-date value="${date}" min="1900-01-01" max="2200-12-31" disabled></label><p class="qm-notice">Um registro por unidade e mês. Alterar um denominador compartilhado recalcula os indicadores que o utilizam, sem somar um segundo lançamento.</p><div class="qm-form-grid">${[...new Set(keys)].map(field).join('')}</div><label class="qm-field">Fonte, justificativa ou exceções<textarea data-comment maxlength="2000" ${record?.status==='CLOSED'?'disabled':''}>${e(inputs.comment)}</textarea></label>`;
  const saveActions=()=>`<div class="qm-actions">${record?.status!=='CLOSED'?button('save','Salvar rascunho no FC'):''}${reviewer&&record?.status==='DRAFT'?button('review','Revisar'):''}${reviewer&&record?.status==='REVIEWED'?button('close','Fechar competência'):''}${manager&&record?.status==='CLOSED'?button('reopen','Reabrir com motivo'):''}${manager&&record?.status==='DRAFT'&&defs.version!==context.definitions.version?button('rebase','Aplicar definição vigente'):''}</div>`;
- const quarterly=async(id,selectedQuarter=Math.ceil(month/3),selectedYear=year,returnTo=null)=>{
+ const quarterly=async(id,selectedQuarter,selectedYear)=>{
   mode='quarterly';let facts=null,versions=[];
   const data=await repo.year(unitId,selectedYear);
   const prior=await repo.year(unitId,selectedYear-1);
   if(!current())return;
-  try{facts=quarterFacts({rows:[...data,...prior],indicatorId:id,year:selectedYear,quarter:selectedQuarter});}catch(error){if(error.message!=='QMENTUM_QUARTER_NOT_ENDED')throw error;}
+  try{facts=quarterFacts({rows:[...data,...prior],indicatorId:id,year:selectedYear,quarter:selectedQuarter,now});}catch(error){if(error.message!=='QMENTUM_QUARTER_NOT_ENDED')throw error;}
   if(repo.quarterlyAnalyses)versions=await repo.quarterlyAnalyses(unitId,selectedYear,selectedQuarter,id);
   if(!current())return;
   const latest=versions.find(v=>v.status==='GENERATED_PENDING_REVIEW'||v.status==='REVIEWED');
@@ -207,17 +206,15 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   const canPreAnalyze=latest?.status==='GENERATED_PENDING_REVIEW'&&!stale;
   const participationRows=(canParticipate||canPreAnalyze)&&repo.participations?await repo.participations(unitId,latest.id):[];
   if(!current())return;
-  const locked=returnTo?' disabled':'';
-  show('ANÁLISE CRÍTICA TRIMESTRAL E PLANO DE MELHORIA',`<p><strong>${e(getIndicator(id)?.name)}</strong></p><div class="qm-form-grid"><label class="qm-field">Ano<input data-quarter-year type="number" min="1900" max="2200" value="${selectedYear}"${locked}></label><label class="qm-field">Trimestre<select data-quarter${locked}>${[1,2,3,4].map(q=>`<option ${q===selectedQuarter?'selected':''} value="${q}">${q}º trimestre</option>`).join('')}</select></label></div><p>Cobertura: ${facts?.coverage??0}/3 meses · ${!facts?'Trimestre ainda não encerrado':facts.status==='NO_DATA'?'Sem dados':facts.status==='COMPLETE'?'Completa':'Parcial / qualidade dos dados'}.</p><p>${!latest?'Análise aguardando configuração, evidências ou cota gratuita.':stale?'Análise anterior desatualizada; aguardando reprocessamento.':latest.reviewed?'Análise gerada por IA — revisada':'Análise gerada por IA — pendente de revisão'}</p>${latest&&!stale?`<section class="qm-ai-analysis">${latest.paragraphs.slice(0,2).map(p=>`<p>${e(p)}</p>`).join('')}</section>`:''}<details><summary>Histórico de análises (${versions.length})</summary>${versions.map(v=>`<p>${e(v.status)} · ${e(formatDisplayDateTime(v.generatedAt))}${v.signature===latest?.signature?' · versão exibida':''}</p>`).join('')}</details>${reviewer&&latest&&!stale&&!latest.reviewed?button('review-analysis','CONFIRMAR REVISÃO DA ANÁLISE'):''}${button('back-indicator',returnTo?'VOLTAR À LISTA':'VOLTAR AO INDICADOR')}`,{back:returnTo||(()=>renderIndicator(id))});
-  const reload=()=>quarterly(id,selectedQuarter,selectedYear,returnTo);
-  const update=()=>run(()=>quarterly(id,Number(modal.querySelector('[data-quarter]').value),Number(modal.querySelector('[data-quarter-year]').value),returnTo));
+  show('ANÁLISE CRÍTICA TRIMESTRAL E PLANO DE MELHORIA',`<p><strong>${e(getIndicator(id)?.name)}</strong></p><p>${selectedQuarter}º trimestre · ${selectedYear}</p><p>Cobertura: ${facts?.coverage??0}/3 meses · ${!facts?'Trimestre ainda não encerrado':facts.status==='NO_DATA'?'Sem dados':facts.status==='COMPLETE'?'Completa':'Parcial / qualidade dos dados'}.</p><p>${!latest?'Análise aguardando configuração, evidências ou cota gratuita.':stale?'Análise anterior desatualizada; aguardando reprocessamento.':latest.reviewed?'Análise gerada por IA — revisada':'Análise gerada por IA — pendente de revisão'}</p>${latest&&!stale?`<section class="qm-ai-analysis">${latest.paragraphs.slice(0,2).map(p=>`<p>${e(p)}</p>`).join('')}</section>`:''}<details><summary>Histórico de análises (${versions.length})</summary>${versions.map(v=>`<p>${e(v.status)} · ${e(formatDisplayDateTime(v.generatedAt))}${v.signature===latest?.signature?' · versão exibida':''}</p>`).join('')}</details>${reviewer&&latest&&!stale&&!latest.reviewed?button('review-analysis','CONFIRMAR REVISÃO DA ANÁLISE'):''}`,{back:()=>renderIndicator(id),showPeriod:false});
+  const reload=()=>quarterly(id,selectedQuarter,selectedYear);
   if(canPreAnalyze&&repo.participate){
    const prior=participationRows.find(p=>p.actorUid===uid&&p.modality==='PRE_ANALYSIS');
    const section=document.createElement('section');
    section.className='qm-participation';
    section.innerHTML=prior?'<p role="status">'+(prior.status==='CONFIRMED'?'Participação na pré-análise confirmada.':'Participação na pré-análise enviada para validação.')+'</p>':
     button('pre-analysis','REGISTRAR PARTICIPAÇÃO NA PRÉ-ANÁLISE');
-   modal.querySelector('[data-qm-action="back-indicator"]').before(section);
+   modal.querySelector('.qm-status').before(section);
    const action=section.querySelector('button');
    if(action)action.onclick=()=>run(async()=>{
     await repo.participate({unitId,analysisId:latest.id,signature:latest.signature,modality:'PRE_ANALYSIS'});
@@ -227,7 +224,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   if(canParticipate&&repo.participate){
    const own=participationRows.filter(p=>p.actorUid===uid),ack=own.find(p=>p.modality==='ACKNOWLEDGEMENT'),suggestion=own.find(p=>p.modality==='SUGGESTION');
    const section=document.createElement('section');section.className='qm-participation';section.innerHTML=`<h3>CIÊNCIA E PARTICIPAÇÃO</h3><p>Ciência: 1 ponto. Sugestão aprovada: mais 2 pontos. Total acumulável: 3 pontos por análise. Sem pontuação duplicada.</p>${ack?`<p>Ciência: ${e(ack.status==='CONFIRMED'?'confirmada · 1 ponto':'aguardando validação')}.</p>`:button('ack-analysis','DAR CIÊNCIA — 1 PONTO')}${suggestion?`<p>Sugestão: ${e(({PENDING:'aguardando validação',AWAITING_APPROVAL:'aguardando aprovação',APPROVED:'aprovada · 2 pontos',REJECTED:'não aprovada',BLOCKED:'revisão necessária'})[suggestion.status]||'aguardando validação')}.</p>`:`<label class="qm-field">Sugestão de melhoria<textarea data-qm-suggestion maxlength="2000" rows="3" placeholder="Descreva sua sugestão (mínimo 8 caracteres)"></textarea></label>${button('suggest-analysis','ENVIAR SUGESTÃO — 2 PONTOS SE APROVADA')}`}<div data-qm-suggestion-reviews></div>`;
-   modal.querySelector('[data-qm-action="back-indicator"]').before(section);
+   modal.querySelector('.qm-status').before(section);
    const send=(modality,suggestion='')=>run(async()=>{await repo.participate({unitId,analysisId:latest.id,signature:latest.signature,modality,suggestion});await reload();status('Participação enviada. A pontuação depende da validação no servidor.');});
    section.querySelector('[data-qm-action="ack-analysis"]')?.addEventListener('click',()=>send('ACKNOWLEDGEMENT'));
    section.querySelector('[data-qm-action="suggest-analysis"]')?.addEventListener('click',()=>send('SUGGESTION',section.querySelector('[data-qm-suggestion]').value));
@@ -238,13 +235,15 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    }
   }
   modal.querySelector('[data-qm-action="review-analysis"]')?.addEventListener('click',()=>run(async()=>{const reason=window.prompt('Justificativa da revisão (mínimo 8 caracteres):');if(reason===null)return;await repo.requestAnalysisReview({unitId,analysisId:latest.id,signature:latest.signature,reason});status('Revisão enviada para validação no servidor. Ainda não marcada como revisada.');}));
-  modal.querySelector('[data-quarter]').onchange=update;modal.querySelector('[data-quarter-year]').onchange=update;
-  modal.querySelector('[data-qm-action="back-indicator"]').onclick=close;
  };
  const renderIndicator=id=>{
-  mode=id;const d=getIndicator(id),r=result()[id],series=monthlySeries(rows,id,year),previous=rows.find(x=>x.month===month-1)?.results[id],analysis=analysisFor(r,previous);
-  const keys=[d.numerator,d.denominator,...(['QM15','QM16'].includes(id)?[id==='QM15'?'followed48':'followed30',id==='QM15'?'pending48':'pending30']:[])];
-  show(d.name,`${monthlyChart(series,{target:r.targetValidated?r.target:null})}${performanceChart(r,previous)}<section class="qm-analysis" aria-label="Análise automática">${analysis.paragraphs.map(p=>`<p>${e(p)}</p>`).join('')}</section>${button('quarterly','ANÁLISE CRÍTICA TRIMESTRAL E PLANO DE MELHORIA')}${editing(keys)}${id==='QM14'?check('uniqueEventProceduresConfirmed','Confirmei que o numerador conta procedimentos únicos, não episódios de eventos.'):''}${['QM15','QM16'].includes(id)?check(id==='QM15'?'attribution48':'attribution30','Atribuição à anestesia validada e coorte identificada pela competência do procedimento.'):''}${saveActions()}<details><summary>Memória de cálculo e legado</summary><p>${e(d.numeratorLabel)} / ${e(FIELD_LABELS[d.denominator])}. Regra: ${e(d.rule==='complement'?'1 − N/D':'N/D')}. ${e(d.source)}</p><p>Legado: ${percent(inputs.legacyRates[id]?.value)}. Recalculado: ${percent(r.ratio)}. Estado: ${e(RESULT_LABELS[r.status])}.</p><p>Critério: ${e(defs.items[id].criterion||'Validação institucional pendente')}.</p></details>`,{showPeriod:false});bindEditor();modal.querySelector('[data-qm-action="quarterly"]').onclick=()=>run(()=>quarterly(id));
+  mode='quarter-menu';
+  show('Análises trimestrais',`<div class="qm-quarter-menu__months">
+   ${[1,2,3,4].map(quarter=>`<button type="button" class="secondary-button" data-qm-quarter="${quarter}">${FULL_MONTHS[quarter*3-1].toUpperCase()}</button>`).join('')}
+  </div>`,{showPeriod:false,quarterMenu:true});
+  modal.querySelectorAll('[data-qm-quarter]').forEach(node=>{
+   node.onclick=()=>run(()=>quarterly(id,Number(node.dataset.qmQuarter),year));
+  });
  };
  const renderEntry=(back=renderMonthlyData)=>{
   mode='entry';
@@ -252,14 +251,14 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   const title=`${FULL_MONTHS[month-1].toUpperCase()} - ${year}`;
   const preview=monthlyPreview?.period===periodKey(year,month)?monthlyPreview:null;
   const note=preview?.changed.length?`<p class="qm-notice">Os prints alteraram no formulário: ${preview.changed.map(key=>e(FIELD_LABELS[key])).join(', ')}.</p>`:'';
-  show(title,`${preview?monthlyPrintSummary(preview)+note+saveActions():''}${editing(COUNT_KEYS,{fixedPeriod:true})}${
+  show(title,`${preview?monthlyPrintSummary(preview)+note+saveActions():''}${editing(COUNT_KEYS)}${
    check('techniqueUniverseConfirmed','Universo das categorias anestésicas conferido (técnicas podem se sobrepor).')}${
    check('uniqueEventProceduresConfirmed','Eventos: procedimentos únicos confirmados.')}${
    check('attribution48','Coorte de 48h e atribuição validadas.')}${
    check('attribution30','Coorte de 30 dias e atribuição validadas.')}<p>Procedimentos anestésicos: ${totals.anestheticTotal??'pendente'}; bloqueios legados (sem raquianestesia): ${totals.legacyBlocks??'pendente'}. Procedimentos anestésicos e cirúrgicos são totais independentes. Na ausência do total explícito, os registros anteriores mantêm seu agrupamento histórico.</p>${preview?'':saveActions()}<details><summary>Condições para fechamento</summary><p>Todos os 18 indicadores precisam estar calculados com definição aprovada ou não aplicáveis. Taxas apenas informadas, inconsistências e seguimento pendente bloqueiam o fechamento. Dados ficam imutáveis até reabertura por gestor com motivo.</p></details>`,{back});
   bindEditor();
  };
- const refreshModal=()=>{if(getIndicator(mode))renderIndicator(mode);else if(mode==='entry')renderEntry(backAction);};
+ const refreshModal=()=>{if(mode==='entry')renderEntry(backAction);};
  const persist=async(action='SAVE',reason='')=>{
   if(action!=='SAVE'&&dirty)throw Error('QMENTUM_SAVE_BEFORE_REVIEW');
   const saved=await repo.save({unitId,year,month,inputs:clone(inputs),baseVersion:record?.version||0,definitionVersion:defs.version,referenceDate:date,action,reason});if(!current())return;
@@ -275,7 +274,6 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    else if(node.dataset.confirm)inputs[node.dataset.confirm]=node.checked;else if(node.matches('[data-comment]'))inputs.comment=node.value;else return;
    dirty=true;remember();status('Rascunho local. Salve no FC para atualizar gráficos e histórico.');
   });
-  modal.querySelector('[data-date]').onchange=ev=>run(async()=>{const value=ev.target.value;if(!value)return;if(!remember())return;const [y,m]=value.split('-').map(Number);periodKey(y,m);if(y===year&&m===month){selectDate(value);return;}if(await load({year:y,month:m})){selectDate(value);refreshModal();}});
   modal.querySelectorAll('[data-qm-action]').forEach(node=>node.onclick=()=>run(async()=>{const action=node.dataset.qmAction;if(action==='save')return persist();if(['review','close'].includes(action))return persist(action.toUpperCase());if(['reopen','rebase'].includes(action)){const reason=window.prompt('Justificativa obrigatória (mínimo 8 caracteres):');if(reason!==null)await persist(action.toUpperCase(),reason);}}));
  };
  const history=async()=>{mode='history';const versions=await repo.history(unitId,year,month);if(!current())return;const draft=drafts.read(scope());show('Histórico de versões',`<p>Últimas 30 versões imutáveis. Cada gravação mantém entradas, fontes, resultados e definição utilizada.</p>${draft?'<p class="qm-notice">Há rascunho local. Exporte-o antes de descartar ou reconciliar.</p>'+button('draft','Baixar rascunho')+button('discard','Descartar rascunho local'):''}${versions.map(v=>`<details><summary>Versão ${v.version} · ${e(v.status)} · ${e(v.action)}</summary><p>Definição ${v.definitionVersion}; referência ${e(formatDisplayDate(v.referenceDate))}; ${e(v.reason||'Sem motivo adicional')}. ${e(v.inputs.comment)}</p><p>Autor autenticado registrado na auditoria. Importação: ${v.importHash?'sim':'não'}.</p><table><thead><tr><th>Indicador</th><th>N/D</th><th>Recalculado</th><th>Legado</th></tr></thead><tbody>${QMENTUM_INDICATORS.map(d=>`<tr><td>${e(d.name)}</td><td>${v.results[d.id].N??'—'}/${v.results[d.id].D??'—'}</td><td>${percent(v.results[d.id].ratio)}</td><td>${percent(v.inputs.legacyRates[d.id]?.value)}</td></tr>`).join('')}</tbody></table></details>`).join('')||'<p>Nenhum registro nesta competência.</p>'}`,{back:renderMonthlyData});modal.querySelector('[data-qm-action="draft"]')?.addEventListener('click',()=>download('qmentum-rascunho.json',JSON.stringify(draft,null,2),'application/json'));modal.querySelector('[data-qm-action="discard"]')?.addEventListener('click',()=>run(async()=>{drafts.remove(scope());dirty=false;await load();await history();}));};
@@ -303,11 +301,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   if(!target)return;
   opener=target;
   if(target.dataset.qmAction==='entry')void run(()=>renderEntrySelection());
-  else if(target.dataset.qmIndicator)void run(async()=>{
-   const lastMonth=lastChartMonth(year);
-   const analysisMonth=Math.max(0,...rows.filter(row=>row.month<=lastMonth).map(row=>row.month))||lastMonth||1;
-   if(analysisMonth===month||remember()&&await load({month:analysisMonth}))renderIndicator(target.dataset.qmIndicator);
-  });
+  else if(target.dataset.qmIndicator)void run(()=>renderIndicator(target.dataset.qmIndicator));
  });
  yearControl.onchange=()=>run(async()=>{if(remember())await load({year:Number(yearControl.value),latestMonth:true});else yearControl.value=String(year);});
  unitControl.onchange=()=>run(async()=>{if(remember())await load({unitId:unitControl.value,latestMonth:true});else unitControl.value=unitId;});

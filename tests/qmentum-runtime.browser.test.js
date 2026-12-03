@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {chromium,webkit} from 'playwright';
 
-test('failed unit, period and definition loads preserve the prior scope and draft',async()=>{
+test('failed unit, year and definition loads preserve the prior scope and draft',async()=>{
  const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});
  let browser;
  try {
@@ -27,9 +27,15 @@ test('failed unit, period and definition loads preserve the prior scope and draf
    const drafts={read:s=>structuredClone(state.drafts.get(key(s))||null),save:(s,value)=>state.drafts.set(key(s),structuredClone(value)),remove:s=>state.drafts.delete(key(s))};
    window.runtime=state;window.runtime.cleanup=await mountQmentumModule(document.querySelector('#root'),{repository:repo,uid:'synthetic-runtime',drafts,now:new Date('2026-11-20T12:00:00-03:00')});
   },base);
-  const openIndicator=()=>page.locator('[data-qm-indicator="QM01"]').click();
-  const returnHome=()=>page.locator('[data-qm-close]').click();
-  await openIndicator();
+  const openEditor=async()=>{
+   await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).click();
+   await page.getByRole('button',{name:'Selecionar mês',exact:true}).click();
+   await page.getByRole('button',{name:'Entrada manual',exact:true}).click();
+  };
+  const returnHome=async()=>{
+   for(let level=0;level<3;level++)await page.locator('[data-qm-close]').click();
+  };
+  await openEditor();
   const originalDate=await page.locator('[data-date]').inputValue();
   await page.locator('[data-count="techniqueChanges"]').fill('7');
   await returnHome();
@@ -38,15 +44,18 @@ test('failed unit, period and definition loads preserve the prior scope and draf
   await page.locator('#qm-unit').selectOption('unit-b');
   await page.waitForFunction(()=>document.querySelector('.qm-module-status').textContent.includes('Não foi possível'));
   assert.equal(await page.locator('#qm-unit').inputValue(),'unit-a');
-  await openIndicator();
+  await openEditor();
   assert.equal(await page.locator('[data-count="techniqueChanges"]').inputValue(),'7');
   await page.locator('[data-qm-action="save"]').click();
   await page.waitForFunction(()=>window.runtime.writes.length===1&&!document.querySelector('[data-qm-action="save"]').disabled);
   assert.equal(await page.evaluate(()=>window.runtime.writes[0].unitId),'unit-a');
   await page.locator('[data-count="techniqueChanges"]').fill('9');
   const nextYear=await page.evaluate(()=>{window.runtime.failedYear=window.runtime.year+1;return window.runtime.failedYear;});
-  await page.locator('[data-date]').fill(nextYear+'-02-10');await page.locator('[data-date]').dispatchEvent('change');
-  await page.waitForFunction(()=>document.querySelector('.qm-status').textContent.includes('Não foi possível'));
+  await returnHome();
+  await page.locator('#qm-year').selectOption(String(nextYear));
+  await page.waitForFunction(()=>document.querySelector('.qm-module-status').textContent.includes('Não foi possível'));
+  assert.equal(await page.locator('#qm-year').inputValue(),originalYear);
+  await openEditor();
   assert.equal(await page.locator('[data-date]').inputValue(),originalDate);
   assert.equal(await page.locator('[data-count="techniqueChanges"]').inputValue(),'9');
   await returnHome();
@@ -54,7 +63,7 @@ test('failed unit, period and definition loads preserve the prior scope and draf
   await page.locator('#qm-year').selectOption(String(nextYear));
   await page.waitForFunction(()=>document.querySelector('.qm-module-status').textContent.includes('Não foi possível'));
   assert.equal(await page.locator('#qm-year').inputValue(),originalYear);
-  await openIndicator();
+  await openEditor();
   assert.equal(await page.locator('[data-count="techniqueChanges"]').inputValue(),'9');
   const draft=await page.evaluate(()=>[...window.runtime.drafts].map(([key,value])=>({key,count:value.inputs.counts.techniqueChanges})));
   assert.deepEqual(draft,[{key:'synthetic-runtime:unit-a:'+originalDate.slice(0,7),count:9}]);
