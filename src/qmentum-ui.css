@@ -133,20 +133,36 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 .app-shell--qmentum .qm-shell-identity .identity-card__user-row{min-width:0;margin:0;gap:5px}
 .app-shell--qmentum .qm-shell-identity .identity-card__user{font-size:.72rem;text-align:end;overflow-wrap:anywhere}
 
-.qm-quarter-menu{width:min(420px,calc(100vw - 20px));height:auto}
-.qm-quarter-menu .qm-dialog__header{
- position:relative;padding:18px 54px;background:#153e5d;color:#fff;text-align:center;
+.qm-quarter-menu{
+ width:min(480px,calc(100vw - 24px));height:auto;overflow:auto;
+ border:1px solid #769caf;border-radius:24px;
+ background:linear-gradient(145deg,#214d6b,#112f49 80%);color:#fff;
 }
-.qm-quarter-menu .qm-dialog__header h3{font-size:clamp(1.15rem,5vw,1.5rem);font-weight:850}
+.qm-quarter-menu .qm-dialog__header{
+ position:relative;padding:clamp(18px,4vw,26px) 54px 0;
+ border:0;background:transparent;text-align:center;
+}
+.qm-quarter-menu .qm-dialog__header h3{
+ color:inherit;font-size:clamp(1.2rem,5vw,1.65rem);font-weight:850;text-wrap:balance;
+}
 .qm-quarter-menu__icon{
- display:grid;place-items:center;width:40px;height:40px;margin:0 auto 8px;border-radius:10px;
- background:#dceaf4;color:#153e5d;font-size:1.6rem;
+ display:grid;place-items:center;width:44px;height:44px;margin:0 auto 10px;border-radius:12px;
+ background:#e2eef6;color:#153e5d;font-size:1.55rem;
 }
 .qm-quarter-menu__close{
- position:absolute;inset:6px 6px auto auto;width:44px;height:44px;border:0;border-radius:9px;
+ position:absolute;inset:8px 8px auto auto;width:44px;height:44px;border:0;border-radius:10px;
  background:transparent;color:inherit;font:inherit;font-size:1.55rem;cursor:pointer;
 }
 .qm-quarter-menu__close:hover{background:#ffffff26}
+.qm-quarter-menu .qm-dialog__body{
+ flex:none;overflow:visible;width:100%;max-width:410px;margin-inline:auto;
+ padding:clamp(14px,4vw,22px) clamp(14px,4vw,26px) clamp(18px,5vw,28px);
+}
 .qm-quarter-menu__months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.qm-quarter-menu__months button{width:100%;min-height:48px;margin:0;letter-spacing:.035em}
+.qm-quarter-menu__months button{
+ width:100%;min-height:48px;margin:0;padding:8px 5px;border:1px solid #c2d7e5;border-radius:10px;
+ background:#edf5fa;color:#153e5d;font-size:clamp(.74rem,3.2vw,.88rem);letter-spacing:.03em;
+}
+.qm-quarter-menu__months button:not(:disabled):hover{background:#d3e8f5}
+.qm-quarter-menu__months button:disabled{opacity:.65;cursor:wait}
 .qm-quarter-menu .qm-status:empty{margin:0;min-height:0}

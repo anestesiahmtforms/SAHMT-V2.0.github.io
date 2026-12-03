@@ -86,6 +86,13 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    const months=['MARÇO','JUNHO','SETEMBRO','DEZEMBRO'];
    assert.deepEqual((await analysis.innerText()).split(/\s+/).filter(Boolean),['📊','Análises','trimestrais','×',...months],name);
    assert.equal(await analysis.getByRole('button').count(),5,name);
+   const banner=await analysis.boundingBox();
+   const heading=await analysis.getByRole('heading',{name:'Análises trimestrais'}).boundingBox();
+   const grid=await analysis.locator('.qm-quarter-menu__months').boundingBox();
+   const bannerCenter=banner.x+banner.width/2;
+   assert.ok(Math.abs(bannerCenter-width/2)<1&&Math.abs(banner.y+banner.height/2-height/2)<1,name);
+   assert.ok(Math.abs(heading.x+heading.width/2-bannerCenter)<1&&Math.abs(grid.x+grid.width/2-bannerCenter)<1,name);
+   assert.ok(grid.y>heading.y+heading.height&&grid.y+grid.height<banner.y+banner.height,name);
    for(const [index,label] of months.entries()){
     await analysis.getByRole('button',{name:label,exact:true}).click();
     await analysis.getByText(`${index+1}º trimestre · 2026`,{exact:true}).waitFor();
