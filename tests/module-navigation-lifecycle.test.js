@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {QMENTUM_TITLE} from '../src/qmentum-catalog.js';
 
 const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -9,6 +10,7 @@ const deferred=()=>{let resolve;const promise=new Promise(done=>resolve=done);re
 const moduleCode=source.slice(source.indexOf('async function loadModule(route)'),source.indexOf("  if (['management', 'training'].includes(route) && !canOpenRestrictedModule(route))"))+'}';
 function moduleFixture(){
  const mounts=[],auth={currentUser:{uid:'one'}},ctx=vm.createContext({
+  QMENTUM_TITLE,
   session:{status:'signed-in',user:{uid:'one'}},evaluationModuleGeneration:1,cleanupCurrentModule:null,
   route:'qmentum',content:{isConnected:true},currentRoute:()=>ctx.route,canOpenRestrictedModule:()=>true,
   document:{querySelector:()=>ctx.content},navigate:()=>{},
