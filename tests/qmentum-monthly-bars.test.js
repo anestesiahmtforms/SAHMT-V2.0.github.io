@@ -16,7 +16,7 @@ test('barras mensais apresentam os 12 meses em ordem com percentuais HTML legív
  const monthlyRows=rows(tree);
  assert.equal(monthlyRows.length,12);
  assert.deepEqual(monthlyRows.map(row=>text(findAll(row,node=>hasClass(node,'qm-monthly-month'))[0])),['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']);
- assert.deepEqual(monthlyRows.slice(0,3).map(row=>text(findAll(row,node=>hasClass(node,'qm-monthly-value'))[0])),['0,00%','12,3456%','100,00%']);
+ assert.deepEqual(monthlyRows.slice(0,3).map(row=>text(findAll(row,node=>hasClass(node,'qm-monthly-value'))[0])),['0,00%','12,35%','100,00%']);
  assert.equal(findAll(tree,node=>node.tagName==='svg').length,0);
  assert.equal(findAll(tree,node=>node.tagName==='ol').length,1);
  assert.equal(findAll(monthlyRows[1],node=>hasClass(node,'qm-monthly-fill')).map(node=>attr(node,'style')).join(''),'width:12.3456%');

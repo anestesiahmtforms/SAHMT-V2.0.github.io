@@ -44,7 +44,14 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    assert.equal(await page.locator('[data-qm-month]').count(),0,name);
    const first=page.locator('[data-qm-card="QM01"]');
    assert.equal(await first.evaluate(node=>node.matches('button,a,[role="button"],[tabindex]')),false,name);
-   assert.doesNotMatch(await first.innerText(),/QM01/);
+   assert.doesNotMatch(await first.innerText(),/QM01|Evolução mensal|Junho de 2026|Meta/);
+   const chart=first.locator('figure[aria-label="Evolução mensal"]');
+   assert.equal(await chart.count(),1,name);
+   const colors=await chart.locator('[data-state="value"] i').evaluateAll(bars=>bars.map(bar=>getComputedStyle(bar).backgroundColor));
+   assert.equal(new Set(colors).size,3,name);
+   const cardBox=await first.boundingBox();
+   const analysisBox=await first.locator('.qm-analysis-button').boundingBox();
+   assert.ok(Math.abs(cardBox.x+cardBox.width/2-analysisBox.x-analysisBox.width/2)<1,name);
    assert.deepEqual(await first.locator('.qm-annual-month').allTextContents(),['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov'],name);
    assert.deepEqual(await first.locator('.qm-annual-value').allTextContents(),['0,01%','0,02%','0,03%','0,04%','0,05%','0,06%','—','—','—','—','—'],name);
    assert.equal(await first.locator('[data-state="missing"]').count(),5,name);
