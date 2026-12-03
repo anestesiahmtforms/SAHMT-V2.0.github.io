@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8'),router=readFileSync(new URL('../src/router.js',import.meta.url),'utf8'),hub=readFileSync(new URL('../src/governance-navigation.js',import.meta.url),'utf8');
 test('QMENTUM opens directly from Registros and is absent from Clinical Coordination',()=>{
  assert.doesNotMatch(main,/qmentum-open/);
- assert.match(hub,/label:'REGISTRO E ANÁLISE DE INDICADORES',icon:'indicators',route:'qmentum',access:'qmentum'/);
+ assert.match(hub,/label:QMENTUM_TITLE,icon:'indicators',route:'qmentum',access:'qmentum'/);
  assert.doesNotMatch(hub,/label:'Indicadores Qmentum'|indicators:\{title:/);
  assert.match(main,/filter\(\(\[route\]\)\s*=>\s*!\[[^\]]*'qmentum'[^\]]*\]\.includes\(route\)/);
  assert.match(router,/'qmentum'/);

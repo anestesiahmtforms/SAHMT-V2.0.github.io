@@ -1,4 +1,5 @@
 import {ropIndicatorAreas} from './rop-indicator-catalog.js';
+import {QMENTUM_TITLE} from './qmentum-catalog.js';
 
 const paths={
  groups:'M3 7h18v14H3zM7 7V3h10v4M7 12h10M7 16h7',
@@ -54,7 +55,7 @@ export const governancePanels={
  ]},
  communication:{title:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',parent:'home'},
  records:{title:'REGISTROS DE INDICADORES',icon:'records',parent:'home',items:[
-  {label:'REGISTRO E ANÁLISE DE INDICADORES',icon:'indicators',route:'qmentum',access:'qmentum'},
+  {label:QMENTUM_TITLE,icon:'indicators',route:'qmentum',access:'qmentum'},
   {label:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',panel:'strategicIndicators',access:'records'},
   {label:'INDICADORES DAS ROPS',icon:'indicators',panel:'ropIndicators',access:'records'},
   {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}

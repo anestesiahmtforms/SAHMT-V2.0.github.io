@@ -1,7 +1,7 @@
 import {formatDisplayDate, formatDisplayDateTime} from './date-format.js';
 import {localDateKey} from './schedule-date.js';
 import './qmentum-ui.css';
-import {QMENTUM_INDICATORS,FIELD_LABELS,emptyInputs,getIndicator} from './qmentum-catalog.js';
+import {QMENTUM_TITLE,QMENTUM_INDICATORS,FIELD_LABELS,emptyInputs,getIndicator} from './qmentum-catalog.js';
 import {calculateMonth,monthlySeries,productionTotals,aggregateResults,periodKey,percent,RESULT_LABELS} from './qmentum-engine.js';
 import {createDraftStore} from './qmentum-data.js';
 import {escapeQ as e,MONTHS,annualColumnChart,exportQmentumCsv} from './qmentum-charts.js';
@@ -59,11 +59,11 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   grid.innerHTML=QMENTUM_INDICATORS.map(indicator=>`<article class="qm-indicator" data-qm-card="${indicator.id}">
    <h2 class="qm-indicator__name">${e(indicator.name)}</h2>
    ${annualColumnChart(monthlySeries(rows,indicator.id,year),lastMonth)}
-   <button type="button" class="qm-analysis-button" data-qm-indicator="${indicator.id}" aria-label="Análise de indicador: ${e(indicator.name)}">ANÁLISE DE INDICADOR</button>
+   <button type="button" class="qm-analysis-button" data-qm-indicator="${indicator.id}" aria-label="ANÁLISE DO INDICADOR: ${e(indicator.name)}">ANÁLISE DO INDICADOR</button>
   </article>`).join('');
   grid.scrollTop=scroll;
  };
- root.innerHTML=`<section class="qm-module" aria-label="Registro e análise de indicadores">
+ root.innerHTML=`<section class="qm-module" aria-label="${e(QMENTUM_TITLE)}">
   <div class="qm-controls">
    <label class="qm-field qm-year-field">Ano<select id="qm-year" aria-label="Escolher ano">${yearOptions}</select></label>
    ${button('entry','ENTRADA DE DADOS')}
