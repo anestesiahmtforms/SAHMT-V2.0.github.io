@@ -138,6 +138,7 @@ const labelAiEnabled = import.meta.env.VITE_LABEL_AI_ENABLED === 'true' &&
 const firstLoginCohortAdminUiEnabled = deployment.target === 'FA' && firstLoginCohortAdminEnabled();
 const fiAdminControlEnabled=import.meta.env.VITE_FI_ADMIN_ENABLED==='true';
 const fiPilotEnabled=import.meta.env.VITE_FI_PILOT_ENABLED==='true';
+const qmentumTeamEnabled=import.meta.env.VITE_QMENTUM_TEAM_ENABLED==='true';
 const labels = {
   communications: ['CENTRAL DE COMUNICAÇÃO', 'Comunicação institucional'],
   events: ['Operacional', 'Eventos, escala e férias'],
@@ -765,7 +766,7 @@ function loginView() {
 function moduleCards() {
   const permissionFor = {events: ['eventsRead', 'eventsWrite', 'eventsCatalogManage'], labels: ['labelsRead', 'labelsWrite', 'labelsManage'], management: ['admin'], checklist: ['checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage'], training: ['trainingsRead', 'trainingsManage'], people: ['peopleManage'], admin: ['usersManage']};
   const commonUserActive = session.status === 'signed-in' && session.profile?.active === true && session.profile?.access === true;
-  const commonModules = commonUserActive ? ['schedule', 'management', ...(typeof fhLabelsEnabled !== 'undefined' && fhLabelsEnabled ? ['labels'] : []), ...(typeof fgChecklistEnabled !== 'undefined' && fgChecklistEnabled ? ['checklist'] : []), ...(import.meta.env.VITE_QMENTUM_TEAM_ENABLED==='true'?['qmentum-team']:[])] : [];
+  const commonModules = commonUserActive ? ['schedule', 'management', ...(typeof fhLabelsEnabled !== 'undefined' && fhLabelsEnabled ? ['labels'] : []), ...(typeof fgChecklistEnabled !== 'undefined' && fgChecklistEnabled ? ['checklist'] : []), ...(typeof qmentumTeamEnabled !== 'undefined' && qmentumTeamEnabled?['qmentum-team']:[])] : [];
   const moduleIcons = {schedule: 'assets/modules/home-calendar.svg', labels: 'assets/modules/home-lens.svg', occurrences: 'assets/modules/home-occurrences.svg', management: 'assets/modules/home-brain-light.svg', checklist: 'assets/modules/home-qr.svg'};
   const homeOrder = ['checklist','schedule','labels','occurrences','management','qmentum-team'];
   return [...Object.entries(labels), ['schedule', ['Escala diária', 'Consultar escala e eventos do dia']]].filter(([route]) => !['events', 'people', 'admin', 'qmentum', 'fg-performance', 'fc-performance'].includes(route)
@@ -1724,7 +1725,7 @@ async function loadModule(route) {
     return;
   }
   if(route === 'qmentum-team'){
-    if(import.meta.env.VITE_QMENTUM_TEAM_ENABLED!=='true')return;
+    if(typeof qmentumTeamEnabled==='undefined'||!qmentumTeamEnabled)return;
     const uid=session.user?.uid,generation=evaluationModuleGeneration;
     const current=()=>generation===evaluationModuleGeneration&&content?.isConnected&&currentRoute()===route&&
       session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
