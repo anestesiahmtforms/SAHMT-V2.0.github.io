@@ -1993,16 +1993,6 @@ async function loadModule(route) {
         try{profiles=mergeMemberCategoryAssignments(profiles,assignmentsResult.value);}
         catch{/* Keep the membership information already in the profiles. */}
       }
-      const occurrenceGrantAccess=adminCurrent()?async (kind,subjectUid,enabled)=>{
-        const [{getIndicatorsAuth,getIndicatorsFirestore,waitForIndicatorsSession},{createOccurrenceRepository}]=await Promise.all([
-          import('./fc-module-firebase.js'),import('./occurrence-data.js')
-        ]);
-        if(!adminCurrent()||!await waitForIndicatorsSession({isCurrent:adminCurrent})||!adminCurrent())throw Error('OCCURRENCE_SESSION_INVALID');
-        const repository=createOccurrenceRepository({db:getIndicatorsFirestore(),auth:getIndicatorsAuth(),isCurrent:adminCurrent});
-        if(enabled===undefined)return repository.getGrant({uid,subjectUid,kind});
-        await repository.saveGrant({uid,subjectUid,kind,enabled});
-        return enabled;
-      }:null;
       const administration=canManage()?await preparePeopleAdministration({
         content,profiles,isCurrent:canManage,
         readPushStatus:communicationAdminSession(session)?readPeoplePushStatus:undefined
@@ -2027,8 +2017,7 @@ async function loadModule(route) {
         renderAccountActions:administration?.renderProfile,
         registrationCurrent:adminCurrent,
         participationReaders,
-        contactFailed:contactsResult.status==='rejected',profilesFailed:profilesResult.status==='rejected',
-        occurrenceGrantAccess
+        contactFailed:contactsResult.status==='rejected',profilesFailed:profilesResult.status==='rejected'
       });
       administration?.bind();
       if(!can('peopleManage')||!operationalRouteActivityAllowed('people'))return;

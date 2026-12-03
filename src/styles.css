@@ -2139,8 +2139,6 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 .occurrence-ai-pane textarea{font-size:16px}
 .occurrence-followup [data-admin-analyses] dl{padding:10px;border:1px solid #bfd0d9;border-radius:10px}
 .occurrence-privacy-note{margin:0 0 14px}
-.people-occurrence-grant{display:grid;justify-items:start;gap:8px;margin-top:16px}
-.people-occurrence-grant h4,.people-occurrence-grant p{margin:0}
 .occurrence-module-status{flex:0 0 auto;margin:0;color:#1762a1;font-size:.85rem}
 .occurrence-module-status:empty,.occurrence-category-status:empty{display:none}
 .occurrence-menu{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--occurrences-gap,8px);min-width:0;padding:2px 3px 6px}
