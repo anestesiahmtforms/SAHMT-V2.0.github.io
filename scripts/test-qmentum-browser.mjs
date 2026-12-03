@@ -41,13 +41,27 @@ try {
    assert.equal(await page.getByRole('spinbutton',{name,exact:true}).getAttribute('data-count'),numerator);
   }
   checks+=4+QMENTUM_INDICATORS.length;
-  await page.locator('[data-count="safeSurgeryCompliant"]').fill('98');await page.locator('[data-count="safeSurgeryEligible"]').fill('100');await page.locator('[data-qm-action="save"]').click();
-  await page.waitForFunction(()=>document.querySelector('.qm-status')?.textContent.includes('salva no FC'));assert.equal(await page.evaluate(()=>window.qmentumPreview.rows.length),1);checks++;
+  assert.deepEqual(await page.locator('[data-count]').evaluateAll(nodes=>nodes.map(node=>node.dataset.count)),[
+   'surgical','anestheticProcedures','diabetes','toxicity','sedation','general','regional','spinal','epidural','local','support',
+   ...QMENTUM_INDICATORS.map(({numerator})=>numerator)
+  ]);
+  assert.equal(await page.getByRole('heading',{name:'Técnicas anestésicas aplicadas'}).evaluate(node=>getComputedStyle(node).textAlign),'center');
+  assert.equal(await page.getByRole('heading',{name:'Indicadores',exact:true}).count(),1);
+  assert.doesNotMatch(await page.locator('dialog').innerText(),/Salvar rascunho no FC|Fonte, justificativa ou exceções|Condições para fechamento/);
+  const procedures=page.getByRole('spinbutton',{name:'Procedimentos cirúrgicos',exact:true});
+  const background=()=>procedures.evaluate(node=>getComputedStyle(node).backgroundColor);
+  assert.equal(await background(),'rgb(255, 240, 239)');
+  await procedures.fill('0');assert.equal(await background(),'rgb(233, 246, 237)');
+  await procedures.clear();assert.equal(await procedures.getAttribute('data-filled'),'false');
+  await procedures.fill('100');
+  await page.locator('[data-count="safeSurgeryCompliant"]').fill('98');
   const original=await header.locator('h3').innerText();
-  await closeEntry();await openEntry();
+  await page.locator('dialog [data-qm-close]').click();
+  await page.getByText(/Competência salva no FC/).waitFor();
+  assert.equal(await page.evaluate(()=>window.qmentumPreview.rows.length),1);checks+=8;
+  await page.locator('[data-qm-close]').click();await openEntry();
   assert.equal(await page.locator('[data-count="safeSurgeryCompliant"]').inputValue(),'98');
   assert.equal(await header.locator('h3').innerText(),original);checks+=2;
-  assert.equal(await page.locator('[data-count]').count(),await page.evaluate(()=>Object.keys(window.qmentumPreview.emptyInputs().counts).length));checks++;
   await page.locator('[data-count="general"]').fill('15');await closeEntry();await openEntry();
   assert.equal(await page.locator('[data-count="general"]').inputValue(),'15');checks++;
   await page.setViewportSize({width,height:Math.max(380,Math.round(height*.6))});const small=await page.locator('[data-qm-close]').boundingBox();assert.ok(small.y+small.height<=Math.max(380,Math.round(height*.6))+1);checks++;

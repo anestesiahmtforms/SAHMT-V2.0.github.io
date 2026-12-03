@@ -154,10 +154,10 @@ test('year selection and the shared entry modal keep each month isolated',async(
   assert.equal(await page.locator('#qm-dialog-title').innerText(),'AGOSTO - 2026');
   await page.locator('[data-count="surgical"]').fill('1000');
   await page.locator('[data-count="techniqueChanges"]').fill('0');
-  await page.locator('[data-qm-action="save"]').click();
+  await page.locator('dialog [data-qm-close]').click();
   await page.waitForFunction(()=>window.monthly.writes.length===1&&document.querySelector('.qm-status')?.textContent.includes('salva no FC'));
   assert.deepEqual(await page.evaluate(()=>{const w=window.monthly.writes[0];return [w.unitId,w.year,w.month,w.referenceDate,w.inputs.counts.techniqueChanges];}),['synthetic-a',2026,8,'2026-08-01',0]);
-  await close(page);await close(page);
+  await close(page);
   const august=page.locator('[data-qm-card="QM01"] [data-qm-column="8"]');
   assert.equal(await august.getAttribute('data-state'),'zero');
   assert.equal(await august.locator('.qm-annual-value').innerText(),'0,00%');
@@ -179,10 +179,10 @@ test('year selection and the shared entry modal keep each month isolated',async(
   await page.getByRole('button',{name:'Entrada Manual',exact:true}).click();
   assert.equal(await page.locator('#qm-dialog-title').innerText(),'FEVEREIRO - 2027');
   await page.locator('[data-count="surgical"]').fill('2000');
-  await page.locator('[data-qm-action="save"]').click();
+  await page.locator('dialog [data-qm-close]').click();
   await page.waitForFunction(()=>window.monthly.writes.length===2&&document.querySelector('.qm-status')?.textContent.includes('salva no FC'));
   assert.deepEqual(await page.evaluate(()=>window.monthly.writes.map(w=>[w.year,w.month,w.referenceDate])),[[2026,8,'2026-08-01'],[2027,2,'2027-02-01']]);
-  await close(page);await close(page);
+  await close(page);
   assert.equal(await page.locator('#qm-year').inputValue(),'2027');
   await page.getByText('Nenhuma competência disponível neste ano.').first().waitFor();
   await page.locator('#qm-year').selectOption('2026');
