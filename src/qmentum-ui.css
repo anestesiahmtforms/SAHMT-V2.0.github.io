@@ -13,8 +13,8 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 .app-shell--qmentum #module-content{flex:1;min-height:0;overflow:hidden;margin:0}
 .app-shell--qmentum .qm-home-button{flex:none;min-height:44px;width:100%;margin:0}
 .qm-module{height:100%;min-height:0;display:flex;flex-direction:column;gap:8px}
-.qm-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:end;flex:none}
-.qm-controls label{flex:1;min-width:100px;display:grid;gap:3px;font-size:.8rem;font-weight:800}
+.qm-controls{display:grid;justify-items:center;gap:8px;flex:none}
+.qm-controls label{min-width:100px;display:grid;gap:3px;font-size:.8rem;font-weight:800}
 .qm-controls input,.qm-controls select{width:100%;min-height:42px;border-radius:9px;border:1px solid #b9ccd5;padding:6px;background:#fff;color:var(--ink)}
 .qm-tools{display:flex;flex-wrap:wrap;gap:5px;flex:none}.qm-tools button{flex:1;min-width:85px;min-height:40px;font-size:.75rem;padding:6px}
 .qm-module-status{margin:0;font-size:.8rem;line-height:1.3;flex:none}.qm-module-status:empty{display:none}
@@ -81,18 +81,15 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 .app-shell--qmentum .qm-shell-title::after{
  content:"";position:absolute;inset:auto 0 0;margin-inline:auto;width:54px;height:2px;background:#4d8597;
 }
-.qm-controls{gap:8px;align-items:end}
 .qm-controls [hidden]{display:none}
-.qm-controls .qm-year-field{flex:0 0 min(100px,30%);min-width:0}
+.qm-controls .qm-year-field{width:min(100%,112px);min-width:0;text-align:center}
 .qm-controls #qm-year{
  background:#e4edf3;border-color:#a6c0d0;color:#123755;font-weight:850;font-variant-numeric:tabular-nums;
 }
 .qm-controls [data-qm-action="entry"]{
- flex:1 1 135px;min-height:42px;margin:0;background:#143b59;color:#fff;border:1px solid #2d5c79;
+ min-height:42px;margin:0;background:#143b59;color:#fff;border:1px solid #2d5c79;
  font-size:.82rem;letter-spacing:.045em;
 }
-.qm-tools-field{align-self:start;flex:none;min-width:min(100%,225px)}
-.qm-tools-field select{min-height:36px;padding-block:3px;background:#f0f5f7}
 .qm-grid{
  flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;
  align-content:start;gap:12px;padding:3px 4px 14px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
@@ -105,14 +102,19 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 .qm-module .qm-indicator__name{margin:0;font-size:clamp(1rem,2.4vw,1.16rem);line-height:1.24;color:inherit;overflow-wrap:anywhere}
 .qm-annual-chart{margin:0;padding:10px;border:1px solid #d0dee6;border-radius:12px;background:#fff}
 .qm-annual-columns{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px 3px;list-style:none;margin:0;padding:0}
-.qm-annual-columns li{display:grid;grid-template-rows:auto 42px auto;justify-items:center;align-items:end;min-width:0;gap:3px}
-.qm-annual-value{font-size:clamp(.61rem,1.35vw,.72rem);line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;color:#143851;overflow-wrap:anywhere}
+.qm-annual-columns li{display:grid;grid-template-rows:1fr auto;justify-items:center;align-items:end;min-width:0;gap:3px}
+.qm-annual-value{font-size:clamp(.61rem,1.35vw,.72rem);line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;color:#143851;text-align:center;max-width:100%;overflow-wrap:anywhere}
 .qm-annual-month{font-size:.71rem;font-weight:750;color:#36566b}
-.qm-annual-track{display:flex;align-items:end;justify-content:center;width:100%;height:42px;border-bottom:1px solid #b7c9d4}
-.qm-annual-track i{display:block;width:52%;height:var(--qm-column-height);border-radius:4px 4px 0 0;background:#6e9fb7}
+.qm-annual-track{
+ --qm-column-max-height:42px;
+ display:flex;flex-direction:column;align-items:center;justify-content:flex-end;align-self:stretch;gap:3px;
+ width:100%;min-height:calc(var(--qm-column-max-height) + 1.1rem);border-bottom:1px solid #b7c9d4;
+}
+.qm-annual-track i{display:block;width:52%;height:max(.84px,calc(var(--qm-column-max-height) * var(--qm-column-weight)));flex:none;border-radius:4px 4px 0 0;background:#6e9fb7}
 .qm-annual-columns li[data-tone="medium"] i{background:#377995}
 .qm-annual-columns li[data-tone="high"] i{background:#1c527d}
 .qm-annual-columns li[data-state="zero"] i{height:2px;background:#6e9fb7}
+.qm-annual-columns li[data-state="missing"] i{display:none}
 .qm-annual-columns li[data-state="missing"] .qm-annual-value{color:#5a7282}
 .qm-annual-empty{font-size:.8rem;color:#36566b}
 .qm-analysis-button{

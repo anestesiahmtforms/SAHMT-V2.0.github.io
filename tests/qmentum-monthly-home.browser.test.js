@@ -39,7 +39,15 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
    await fixture(page,base);
    assert.equal(await page.getByRole('heading',{level:1,name:'REGISTRO E ANÁLISE DE INDICADORES'}).count(),1,name);
-   assert.equal(await page.locator('#qm-year').inputValue(),'2026',name);
+   const year=page.locator('#qm-year');
+   assert.equal(await year.inputValue(),'2026',name);
+   assert.equal(await page.getByText('Ferramentas',{exact:true}).count(),0,name);
+   const controlsBox=await page.locator('.qm-controls').boundingBox();
+   const yearBox=await year.boundingBox();
+   const entryBox=await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).boundingBox();
+   const center=controlsBox.x+controlsBox.width/2;
+   assert.ok(Math.abs(yearBox.x+yearBox.width/2-center)<1,name);
+   assert.ok(Math.abs(entryBox.x+entryBox.width/2-center)<1&&entryBox.y>yearBox.y+yearBox.height,name);
    assert.equal(await page.locator('.qm-indicator').count(),18,name);
    assert.equal(await page.locator('[data-qm-month]').count(),0,name);
    const first=page.locator('[data-qm-card="QM01"]');
@@ -55,7 +63,15 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    assert.deepEqual(await first.locator('.qm-annual-month').allTextContents(),['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov'],name);
    assert.deepEqual(await first.locator('.qm-annual-value').allTextContents(),['0,01%','0,02%','0,03%','0,04%','0,05%','0,06%','—','—','—','—','—'],name);
    assert.equal(await first.locator('[data-state="missing"]').count(),5,name);
-   assert.ok(await first.locator('[data-qm-column="1"] i').evaluate(bar=>bar.getBoundingClientRect().height)>0,name);
+   const columns=await chart.locator('[data-state="value"]').evaluateAll(items=>items.map(item=>{
+    const bar=item.querySelector('i').getBoundingClientRect();
+    const value=item.querySelector('.qm-annual-value').getBoundingClientRect();
+    const month=item.querySelector('.qm-annual-month').getBoundingClientRect();
+    return {height:bar.height,labelGap:bar.top-value.bottom,monthGap:month.top-bar.bottom};
+   }));
+   assert.ok(columns[0].height>0&&columns[0].height<columns.at(-1).height,name);
+   assert.ok(columns.every(column=>column.labelGap>=0&&column.labelGap<=4),name);
+   assert.ok(columns.every(column=>column.monthGap===columns[0].monthGap),name);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name);
    const exitButton=await page.locator('.qm-home-button').boundingBox();assert.ok(exitButton.y>=0&&exitButton.y+exitButton.height<=height+1,name);
    if(name==='mobile')await page.screenshot({path:'.local-preview/qmentum/annual-design-mobile.png'});
@@ -120,9 +136,13 @@ test('year selection and the shared entry modal keep each month isolated',async(
   await close(page);await close(page);
   await page.locator('#qm-year').selectOption('2026');
   await page.locator('[data-qm-card="QM01"] [data-qm-column="8"][data-state="zero"]').waitFor();
-  await page.locator('[data-qm-tool]').selectOption('prints');
+  await openEntry(page,8);
+  await page.getByText('Histórico e outras opções',{exact:true}).click();
+  await page.getByRole('button',{name:'Importação histórica de imagens',exact:true}).click();
   await page.getByRole('heading',{name:'ENTRADA POR PRINTS'}).waitFor();
   await close(page);
+  await page.getByRole('heading',{name:'Dados · Agosto de 2026'}).waitFor();
+  await close(page);await close(page);
   await fixture(page,base,{role:'collector',withPrints:true});
   await openEntry(page,11);
   assert.equal(await page.getByRole('button',{name:'Leitor de imagem',exact:true}).isEnabled(),false);
