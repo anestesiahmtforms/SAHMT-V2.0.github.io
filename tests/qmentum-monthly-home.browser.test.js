@@ -70,7 +70,7 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    assert.equal(new Set(colors).size,3,name);
    const cardBox=await first.boundingBox();
    const analysisButton=first.getByRole('button',{name:/^ANÁLISE DO INDICADOR: /});
-   assert.equal(await analysisButton.innerText(),'ANÁLISE DO INDICADOR',name);
+   assert.equal(await analysisButton.textContent(),'ANÁLISE DO INDICADOR',name);
    const analysisBox=await analysisButton.boundingBox();
    assert.ok(Math.abs(cardBox.x+cardBox.width/2-analysisBox.x-analysisBox.width/2)<1,name);
    assert.deepEqual(await first.locator('.qm-annual-month').allTextContents(),['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov'],name);
