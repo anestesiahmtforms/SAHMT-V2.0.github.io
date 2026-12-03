@@ -25,7 +25,7 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 .qm-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:13px}.qm-field{display:grid;gap:5px;font-size:.84rem;font-weight:800;min-width:0}.qm-field input,.qm-field select,.qm-field textarea,.qm-dialog input[type=file]{width:100%;box-sizing:border-box;min-height:44px;border:1px solid #aabfcb;border-radius:10px;background:#fff;color:var(--ink);padding:9px;font:inherit;font-size:16px}.qm-field small{font-size:.72rem;font-weight:400;overflow-wrap:anywhere}.qm-dialog textarea{min-height:70px}.qm-checkbox{display:flex;gap:8px;align-items:start;margin:10px 0;font-size:.83rem}.qm-checkbox input{width:20px;height:20px;flex:none}
 .qm-actions{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0}.qm-actions button{min-height:44px;flex:1}
 .qm-chart{margin:18px 0;padding:14px;border-radius:15px;background:#fff;border:1px solid #d7e3e8;max-width:100%;overflow:hidden}.qm-chart figcaption,.qm-chart h4{font-weight:900;margin:0 0 9px}.qm-chart svg{display:block;width:100%;height:auto;max-width:100%;font:12px sans-serif;color:#193b53}.qm-chart svg text{fill:currentColor}.qm-chart small{display:block;font-size:.75rem}
-.qm-dialog table{width:100%;border-collapse:collapse;font-size:.78rem;table-layout:fixed;overflow-wrap:anywhere}.qm-dialog th,.qm-dialog td{padding:7px 4px;border-bottom:1px solid #d7e3e8;text-align:left;vertical-align:top}.qm-dialog details{margin-block:12px}.qm-dialog summary{font-weight:850;cursor:pointer;min-height:32px}.qm-analysis p{font-size:.88rem;line-height:1.65}.qm-references li{font-size:.78rem;margin-block:7px;overflow-wrap:anywhere}.qm-notice{padding:10px;border-left:4px solid #ae7923;background:#fff1d3;font-size:.82rem;line-height:1.5}.qm-status{min-height:1.5em;font-size:.84rem;font-weight:750;line-height:1.4}.qm-config-item{padding:12px;margin:12px 0;border:1px solid #c3d3db;border-radius:12px}.qm-production-bar{display:grid;grid-template-columns:100px minmax(0,1fr) 55px;gap:5px;align-items:center;font-size:.8rem;margin-block:8px}.qm-production-bar i{background:#127a80;display:block;min-height:14px}
+.qm-dialog table{width:100%;border-collapse:collapse;font-size:.78rem;table-layout:fixed;overflow-wrap:anywhere}.qm-dialog th,.qm-dialog td{padding:7px 4px;border-bottom:1px solid #d7e3e8;text-align:left;vertical-align:top}.qm-dialog details{margin-block:12px}.qm-dialog summary{font-weight:850;cursor:pointer;min-height:32px}.qm-references li{font-size:.78rem;margin-block:7px;overflow-wrap:anywhere}.qm-notice{padding:10px;border-left:4px solid #ae7923;background:#fff1d3;font-size:.82rem;line-height:1.5}.qm-status{min-height:1.5em;font-size:.84rem;font-weight:750;line-height:1.4}.qm-config-item{padding:12px;margin:12px 0;border:1px solid #c3d3db;border-radius:12px}.qm-production-bar{display:grid;grid-template-columns:100px minmax(0,1fr) 55px;gap:5px;align-items:center;font-size:.8rem;margin-block:8px}.qm-production-bar i{background:#127a80;display:block;min-height:14px}
 .qm-ai-analysis p{font-size:1rem;line-height:1.5;overflow-wrap:anywhere;white-space:normal}
 @media(max-width:420px){.qm-tools button{min-width:75px}.qm-controls label{min-width:90px}.qm-dialog__header,.qm-dialog__body,.qm-dialog__footer{padding:11px}.app-shell--qmentum .brand img{width:32px;height:32px}.qm-dialog{width:calc(100vw - 12px);max-width:calc(100vw - 12px)}}
 
@@ -132,3 +132,21 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 .app-shell--qmentum .qm-shell-identity .brand img{width:25px;height:25px}
 .app-shell--qmentum .qm-shell-identity .identity-card__user-row{min-width:0;margin:0;gap:5px}
 .app-shell--qmentum .qm-shell-identity .identity-card__user{font-size:.72rem;text-align:end;overflow-wrap:anywhere}
+
+.qm-quarter-menu{width:min(420px,calc(100vw - 20px));height:auto}
+.qm-quarter-menu .qm-dialog__header{
+ position:relative;padding:18px 54px;background:#153e5d;color:#fff;text-align:center;
+}
+.qm-quarter-menu .qm-dialog__header h3{font-size:clamp(1.15rem,5vw,1.5rem);font-weight:850}
+.qm-quarter-menu__icon{
+ display:grid;place-items:center;width:40px;height:40px;margin:0 auto 8px;border-radius:10px;
+ background:#dceaf4;color:#153e5d;font-size:1.6rem;
+}
+.qm-quarter-menu__close{
+ position:absolute;inset:6px 6px auto auto;width:44px;height:44px;border:0;border-radius:9px;
+ background:transparent;color:inherit;font:inherit;font-size:1.55rem;cursor:pointer;
+}
+.qm-quarter-menu__close:hover{background:#ffffff26}
+.qm-quarter-menu__months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.qm-quarter-menu__months button{width:100%;min-height:48px;margin:0;letter-spacing:.035em}
+.qm-quarter-menu .qm-status:empty{margin:0;min-height:0}

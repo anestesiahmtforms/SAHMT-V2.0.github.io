@@ -1,7 +1,8 @@
 // Entirely synthetic UI fixture. No institutional values, Firebase or remote writes.
 import {mountQmentumModule} from '../../src/qmentum-ui.js';
 import {emptyInputs,initialDefinitions,COUNT_KEYS} from '../../src/qmentum-catalog.js';
-import {periodKey} from '../../src/qmentum-engine.js';
+import {calculateMonth,periodKey} from '../../src/qmentum-engine.js';
+import {quarterFacts} from '../../src/qmentum-quarterly.js';
 import {renderQmentumShell} from '../../src/qmentum-shell.js';
 import '../../src/styles.css';
 
@@ -16,15 +17,22 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
   return {unitId:'synthetic-a',year:2026,month,period:periodKey(2026,month),version:1,status:'DRAFT',definitionVersion:1,referenceDate:periodKey(2026,month)+'-17',inputs};
  });
  const other=structuredClone(rows[0]);other.unitId='synthetic-b';other.year=2025;other.month=9;other.period='2025-09';other.referenceDate='2025-09-13';rows.push(other);
- const state={rows,writes:[],latestReads:[],failedYear:null,failedUnit:null,failedDefinition:false};
+ const state={rows,writes:[],quarterlyReads:[],latestReads:[],failedYear:null,failedUnit:null,failedDefinition:false};
+ const now=new Date('2026-11-20T12:00:00-03:00');
  const repository={
   open:async()=>({access:{role},units:[{unitId:'synthetic-a',name:'Synthetic A'},{unitId:'synthetic-b',name:'Synthetic B'}],definitions}),
   year:async(unitId,year)=>{
    if(state.failedUnit===unitId||state.failedYear===year)throw Error('Synthetic failed load');
-   return structuredClone(rows.filter(r=>r.unitId===unitId&&r.year===year).map(r=>({...r,definitionVersion:state.failedDefinition?2:1})));
+   return structuredClone(rows.filter(r=>r.unitId===unitId&&r.year===year).map(r=>({...r,definitionVersion:state.failedDefinition?2:1,results:calculateMonth(r.inputs,definitions,{inputVersion:r.version,calculatedAt:null})})));
   },
   definition:async version=>{if(version===2)throw Error('Synthetic failed definition');return structuredClone(definitions);},
   history:async()=>[],
+  quarterlyAnalyses:async(unitId,year,quarter,indicatorId)=>{
+   state.quarterlyReads.push([unitId,year,quarter,indicatorId]);
+   if(year!==2026||quarter!==1)return [];
+   const facts=quarterFacts({rows:await repository.year(unitId,year),indicatorId,year,quarter,now});
+   return [{facts,status:'REVIEWED',reviewed:true,paragraphs:['Análise trimestral sintética.','Plano de melhoria sintético.']}];
+  },
   save:async command=>{
    state.writes.push(structuredClone(command));
    const index=rows.findIndex(r=>r.unitId===command.unitId&&r.year===command.year&&r.month===command.month);
@@ -42,6 +50,6 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
  };
  const drafts={read:()=>null,save:()=>{},remove:()=>{}};
  root.innerHTML=renderQmentumShell({baseUrl:import.meta.env.BASE_URL,displayName:'Synthetic monthly UI'});
- state.cleanup=await mountQmentumModule(root.querySelector('#module-content'),{repository,uid:'synthetic-monthly-ui',drafts,now:new Date('2026-11-20T12:00:00-03:00')});
+ state.cleanup=await mountQmentumModule(root.querySelector('#module-content'),{repository,uid:'synthetic-monthly-ui',drafts,now});
  return state;
 }
