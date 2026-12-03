@@ -1,6 +1,50 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // FOLDER_READ_POLICY_V1: source-local read gate, with an exception for active app administrators.
+    // Missing control document preserves bootstrap behavior; malformed policy denies.
+    function folderReadPolicyValid_(policy) {
+      return policy.schemaVersion == 1 && policy.revision is int && policy.revision >= 1 && policy.disabled is list;
+    }
+    function folderReadAllowed_(ancestors) {
+      let path = /databases/$(database)/documents/runtimePolicy/folders;
+      return (activeUser() && profile().get('uid', '') == request.auth.uid && (profile().get('role', '') == 'administrador_app' || profile().get('permissions', {}).get('admin', false) == true)) || (!exists(path) || (folderReadPolicyValid_(get(path).data) && !get(path).data.disabled.hasAny(ancestors)));
+    }
+    match /runtimePolicy/folders {
+      allow get: if activeUser();
+      allow list, write: if false;
+    }
+    // MEMBER_CATEGORIES_V1: descriptive membership, never an automatic grant.
+    function memberCategoryActive_() {
+      let p = /databases/$(database)/documents/users/$(request.auth.uid);
+      return request.auth != null && exists(p) && get(p).data.uid == request.auth.uid &&
+        get(p).data.active == true && get(p).data.access == true;
+    }
+    function memberCategoryAdmin_() {
+      let p = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return memberCategoryActive_() && (p.role == 'administrador_app' ||
+        p.get('permissions', {}).get('admin', false) == true || p.get('permissions', {}).get('usersManage', false) == true);
+    }
+    match /userCategories/{id} {
+      allow read: if memberCategoryActive_() && (memberCategoryAdmin_() ||
+        (resource.data.uid == request.auth.uid && request.auth.token.get('email_verified', false) == true &&
+         resource.data.email == request.auth.token.get('email', '').lower()));
+      allow write: if false;
+    }
+    match /userCategoryDefinitions/{id} {
+      allow read: if memberCategoryActive_();
+      allow write: if false;
+    }
+    // END_MEMBER_CATEGORIES_V1
+
+    function scheduleFolderReadAllowed_() {
+      let path = /databases/$(database)/documents/runtimePolicy/folders;
+      let policy = exists(path) ? get(path).data : {'schemaVersion': 1, 'revision': 1, 'disabled': []};
+      let disabled = policy.disabled;
+      return !exists(path) || (folderReadPolicyValid_(policy) && !disabled.hasAny(['operacao', 'operacao/escala']) &&
+        (!disabled.hasAny(['operacao/eventos']) || resource.data.get('highlights', {}).get('events', []).size() == 0) &&
+        (!disabled.hasAny(['operacao/escala/ferias']) || resource.data.get('vacationLabel', '') == '')) || isAdmin();
+    }
     function signedIn() { return request.auth != null; }
     function profilePath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
     function hasProfile() { return signedIn() && exists(profilePath()); }
@@ -51,6 +95,7 @@ service cloud.firestore {
     match /evaluationGovernanceRevisions/{id} { allow read: if evaluationOwn(resource.data); allow write: if false; }
     match /evaluationParticipations/{id} { allow read: if evaluationOwn(resource.data) || (activeUser() && (resource.data.managerUid == request.auth.uid || can('managementManage') || (can('qualityManage') && resource.data.areaIds.hasAny(['area-gestao-da-qualidade'])))); allow write: if false; }
     match /evaluationLinks/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /evaluationTrainingAttempts/{id} { allow read: if evaluationOwn(resource.data); allow write: if false; }
     match /evaluationRequests/{id} {
       function evaluationId(value) { return value is string && value.matches('^[A-Za-z0-9_-]{1,200}$'); }
       function evaluationText(value, minimum, maximum) { return value is string && value.size() >= minimum && value.size() <= maximum; }
@@ -126,7 +171,7 @@ service cloud.firestore {
       allow create: if validEvaluationRequest(request.resource.data, id);
       allow update, delete: if false;
     }
-    match /checklistResponsibilities/{day} { allow read: if checklistAccess(); allow write: if false; }
+    match /checklistResponsibilities/{day} { allow read: if folderReadAllowed_(['operacao', 'operacao/checklist']) && (checklistAccess()); allow write: if false; }
     function qualityManageArea(areaId) { return can('qualityManage') && areaId == 'area-gestao-da-qualidade'; }
     function assignedDocumentAreaManager(areaId) {
       let path = /databases/$(database)/documents/managementAreas/$(areaId);
@@ -188,11 +233,6 @@ service cloud.firestore {
 
     function actorIsSelf() { return signedIn() && request.resource.data.createdByUid == request.auth.uid; }
     function updateActorIsSelf() { return signedIn() && request.resource.data.updatedByUid == request.auth.uid; }
-
-
-
-
-
     function activeManagementArea(areaId) {
       let path = /databases/$(database)/documents/managementAreas/$(areaId);
       return areaId is string && areaId.matches('^[^/]{1,128}$') && exists(path) && get(path).data.active == true;
@@ -213,6 +253,43 @@ service cloud.firestore {
           : !getAfter(interactionPath).data.keys().hasAny(['pointsStatus', 'pointsClaimed']));
     }
 
+
+
+    // BEGIN_TARGETED_APP_UPDATES_V3
+    match /users/{uid} {
+      function validAppUpdateRequest_() {
+        let r = request.resource.data.appUpdateRequest;
+        return r == null || (r is map &&
+          r.keys().hasAll(['id', 'target', 'minimumRelease', 'requestedByUid', 'requestedAt']) &&
+          r.keys().hasOnly(['id', 'target', 'minimumRelease', 'requestedByUid', 'requestedAt']) &&
+          r.id is string && r.id.matches('^[a-zA-Z0-9_-]{16,80}$') && r.target == 'FA' &&
+          r.minimumRelease is int && r.minimumRelease > 0 && r.minimumRelease <= 9007199254740991 &&
+          r.requestedByUid == request.auth.uid && r.requestedAt == request.time);
+      }
+      allow update: if isAdmin() && request.resource.data.uid == uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['appUpdateRequest']) &&
+        request.resource.data.keys().hasAny(['appUpdateRequest']) && validAppUpdateRequest_();
+      match /appInstallations/{installation} {
+        function validAppInstallation_() {
+          let d = request.resource.data;
+          let r = get(/databases/$(database)/documents/users/$(uid)).data.get('appUpdateRequest', null);
+          return d.keys().hasAll(['uid', 'deviceId', 'target', 'platform', 'loadedRelease', 'confirmedRequestId', 'lastSeenAt']) &&
+            d.keys().hasOnly(['uid', 'deviceId', 'target', 'platform', 'displayMode', 'appVersion', 'loadedRelease', 'confirmedRequestId', 'lastSeenAt']) &&
+            d.uid == uid && d.deviceId is string && d.deviceId.matches('^[a-f0-9-]{36}$') &&
+            installation == d.deviceId + '_FA' && d.target == 'FA' &&
+            (!d.keys().hasAny(['displayMode']) || d.displayMode in ['standalone', 'browser']) &&
+            (!d.keys().hasAny(['appVersion']) || (d.appVersion is string && d.appVersion.matches('^V[0-9]{1,3}[.][0-9]{1,6}$'))) &&
+            d.platform in ['Android', 'iOS', 'Windows', 'macOS', 'Outro'] &&
+            d.loadedRelease is int && d.loadedRelease > 0 && d.loadedRelease <= 9007199254740991 &&
+            d.lastSeenAt == request.time && d.confirmedRequestId is string &&
+            (d.confirmedRequestId == '' || (r != null && d.confirmedRequestId == r.id && d.loadedRelease >= r.minimumRelease));
+        }
+        allow read: if activeUser() && (request.auth.uid == uid || isAdmin());
+        allow create, update: if activeUser() && request.auth.uid == uid && validAppInstallation_();
+        allow delete: if false;
+      }
+    }
+    // END_TARGETED_APP_UPDATES_V3
 
     match /users/{uid} {
       function validNotificationRead(data, uid, notificationId) {
@@ -246,13 +323,13 @@ service cloud.firestore {
       }
       function validUserProfile(data, uid) {
         return data.keys().hasAll(['uid', 'email', 'displayName', 'sigla', 'phone', 'active', 'access', 'role', 'permissions', 'createdAt', 'updatedAt']) &&
-          data.keys().hasOnly(['uid', 'email', 'displayName', 'sigla', 'phone', 'active', 'access', 'role', 'permissions', 'createdAt', 'updatedAt', 'firstLoginCohort']) &&
+          data.keys().hasOnly(['uid', 'email', 'displayName', 'sigla', 'phone', 'active', 'access', 'role', 'permissions', 'createdAt', 'updatedAt', 'firstLoginCohort', 'appUpdateRequest']) &&
           validFirstLoginCohort(data) &&
           data.uid == uid && data.email is string && data.email.size() > 0 && data.email.size() <= 200 &&
           data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
           data.sigla is string && data.sigla.size() <= 20 && data.phone is string && data.phone.size() <= 40 &&
           data.active is bool && data.access is bool && data.role in ['coordenador', 'conselho_diretor', 'gestor', 'anestesiologista', 'residente', 'temporario', 'administrador_app'] &&
-          data.permissions is map && data.permissions.keys().hasOnly(['checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage', 'labelsRead', 'labelsWrite', 'labelsManage', 'eventsRead', 'eventsWrite', 'eventsCatalogManage', 'scheduleRead', 'scheduleWrite', 'trainingsRead', 'trainingsManage', 'managementRead', 'managementManage', 'managementActivityWrite', 'managementIndicatorsRead', 'managementIndicatorsWrite', 'managementPlansManage', 'documentsManage', 'qualityManage', 'equipmentManage', 'peopleManage', 'financeRead', 'financeWrite', 'financeManage', 'notificationsRead', 'notificationsManage', 'occurrencesRead', 'occurrencesWrite', 'occurrencesAuditRead', 'usersManage', 'admin']) &&
+          data.permissions is map && data.permissions.keys().hasOnly(['checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage', 'labelsRead', 'labelsWrite', 'labelsManage', 'eventsRead', 'eventsWrite', 'eventsManage', 'eventsCatalogManage', 'scheduleRead', 'scheduleWrite', 'trainingsRead', 'trainingsManage', 'managementModuleEnabled', 'performanceModuleEnabled', 'managementRead', 'managementManage', 'managementActivityWrite', 'managementIndicatorsRead', 'managementIndicatorsWrite', 'managementPlansManage', 'documentsManage', 'qualityManage', 'equipmentManage', 'peopleManage', 'financeRead', 'financeWrite', 'financeManage', 'notificationsRead', 'notificationsManage', 'occurrencesRead', 'occurrencesWrite', 'occurrencesAuditRead', 'usersManage', 'admin']) &&
           data.createdAt is timestamp && data.updatedAt is timestamp;
       }
       function hasUserManagementPrivilege(data) {
@@ -263,12 +340,12 @@ service cloud.firestore {
       function mayManageUser(uid) {
         return request.auth.uid != uid && can('usersManage') && validUserProfile(request.resource.data, uid) &&
           (!hasUserManagementPrivilege(request.resource.data) || isAdmin()) &&
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['firstLoginCohort']);
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['firstLoginCohort', 'appUpdateRequest']);
       }
 
       allow read: if signedIn() && (request.auth.uid == uid || can('usersManage'));
       allow create: if can('usersManage') && validUserProfile(request.resource.data, uid) &&
-        firstLoginCohortDefaultOnCreate(request.resource.data) &&
+        firstLoginCohortDefaultOnCreate(request.resource.data) && !request.resource.data.keys().hasAny(['appUpdateRequest']) &&
         (!hasUserManagementPrivilege(request.resource.data) || isAdmin());
       allow update: if mayManageUser(uid) || adminFirstLoginCohortUpdate(uid) || (activeUser() && request.auth.uid == uid && request.resource.data.uid == uid &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt']));
@@ -283,14 +360,6 @@ service cloud.firestore {
     }
 
     match /accessRequests/{uid} {
-      function validAccessRequest(data, uid) {
-        return data.keys().hasAll(['uid', 'email', 'displayName', 'status', 'createdAt']) &&
-          data.keys().hasOnly(['uid', 'email', 'displayName', 'status', 'createdAt']) &&
-          data.uid == uid && data.email is string && data.email.size() > 0 && data.email.size() <= 200 &&
-          data.email == request.auth.token.email && request.auth.token.email_verified == true &&
-          data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
-          data.status == 'PENDING' && data.createdAt == request.time;
-      }
       function validAccessRequestApproval(uid) {
         let profileAfter = getAfter(/databases/$(database)/documents/users/$(uid)).data;
         return can('usersManage') && resource.data.uid == uid && resource.data.status == 'PENDING' &&
@@ -301,7 +370,7 @@ service cloud.firestore {
       }
 
       allow read: if signedIn() && (request.auth.uid == uid || can('usersManage'));
-      allow create: if signedIn() && request.auth.uid == uid && !hasProfile() && validAccessRequest(request.resource.data, uid);
+      allow create: if false;
       allow update: if validAccessRequestApproval(uid);
       allow delete: if false;
     }
@@ -348,7 +417,7 @@ service cloud.firestore {
           data.version is int && data.version > 0;
       }
 
-      allow read: if can('labelsRead') || can('labelsWrite') || can('labelsManage') || can('eventsRead') || can('eventsWrite');
+      allow read: if folderReadAllowed_(['operacao', 'operacao/etiquetas']) && (can('labelsRead') || can('labelsWrite') || can('labelsManage') || can('eventsRead') || can('eventsWrite'));
       allow create: if can('labelsManage') && validLabelStaffCatalog(request.resource.data) &&
         request.resource.data.createdByUid == request.auth.uid && request.resource.data.updatedByUid == request.auth.uid &&
         request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time && request.resource.data.version == 1;
@@ -369,7 +438,7 @@ service cloud.firestore {
           data.createdAt is timestamp && data.updatedAt == request.time && data.version is int && data.version > 0;
       }
 
-      allow read: if can('eventsRead') || can('eventsWrite') || can('eventsCatalogManage');
+      allow read: if folderReadAllowed_(['operacao', 'operacao/eventos']) && (can('eventsRead') || can('eventsWrite') || can('eventsCatalogManage'));
       allow create: if can('eventsCatalogManage') && validEventCatalog(request.resource.data, catalogId) &&
         request.resource.data.createdByUid == request.auth.uid && request.resource.data.createdAt == request.time &&
         request.resource.data.version == 1;
@@ -378,6 +447,13 @@ service cloud.firestore {
         request.resource.data.version == resource.data.version + 1 &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payers', 'creditors', 'updatedByUid', 'updatedAt', 'version']);
       allow delete: if false;
+    }
+    function managementFolderOpen_(record) {
+      let path = /databases/$(database)/documents/runtimePolicy/folders;
+      let policy = exists(path) ? get(path).data : {'schemaVersion': 1, 'revision': 1, 'disabled': []};
+      return (folderReadPolicyValid_(policy) && policy.disabled.size() == 0) ||
+        isAdmin() || (folderReadPolicyValid_(policy) && record.get('managementAreaId', '') != '' &&
+          !policy.disabled.hasAny(['gestao', 'gestao/' + record.managementAreaId]));
     }
     match /managementAreas/{areaId} {
       function managementAccess() {
@@ -455,7 +531,7 @@ service cloud.firestore {
           request.resource.data.version == resource.data.get('version', 0) + 1;
       }
 
-      allow read: if can('scheduleRead') || can('scheduleWrite') || can('eventsRead') || can('eventsWrite') || can('checklistSign');
+      allow read: if scheduleFolderReadAllowed_() && (can('scheduleRead') || can('scheduleWrite') || can('eventsRead') || can('eventsWrite') || can('checklistSign'));
       allow create: if false;
       allow update: if validScheduleHighlightUpdate(scheduleId) || validScheduleEventHighlightUpdate(scheduleId);
       allow delete: if false;
@@ -476,7 +552,7 @@ service cloud.firestore {
           data.createdAt is timestamp && data.updatedAt is timestamp;
       }
 
-      allow read: if ((can('scheduleRead') || can('scheduleWrite')) && resource.data.active == true) || can('peopleManage');
+      allow read: if folderReadAllowed_(['operacao', 'operacao/pessoas']) && (((can('scheduleRead') || can('scheduleWrite')) && resource.data.active == true) || can('peopleManage'));
       allow create: if can('peopleManage') && validContact(request.resource.data, sigla) &&
         request.resource.data.createdByUid == request.auth.uid;
       allow update: if can('peopleManage') && resource.data.sigla == sigla &&
@@ -494,7 +570,7 @@ service cloud.firestore {
           data.updatedByUid == request.auth.uid && data.updatedAt == request.time;
       }
 
-      allow read: if can('eventsRead') || can('eventsWrite') || can('checklistSign');
+      allow read: if folderReadAllowed_(['operacao', 'operacao/pessoas']) && (can('eventsRead') || can('eventsWrite') || can('checklistSign'));
       allow create, update: if can('peopleManage') && validEventMember(request.resource.data, sigla);
       allow delete: if false;
     }
@@ -510,7 +586,7 @@ service cloud.firestore {
           data.createdAt is timestamp && data.updatedAt is timestamp;
       }
 
-      allow read: if ((can('scheduleRead') || can('checklistSign')) && resource.data.active == true) || can('scheduleWrite');
+      allow read: if folderReadAllowed_(['operacao', 'operacao/escala', 'operacao/escala/ferias']) && (((can('scheduleRead') || can('checklistSign')) && resource.data.active == true) || can('scheduleWrite'));
       allow create: if can('scheduleWrite') && validVacation(request.resource.data, vacationId);
       allow update: if can('scheduleWrite') && resource.data.id == vacationId &&
         request.resource.data.createdByUid == resource.data.createdByUid &&
@@ -615,7 +691,7 @@ service cloud.firestore {
             (data.get('memberSigla', '') == profile().sigla || data.get('scheduleSigla', '') == profile().sigla))));
       }
 
-      allow read: if eventRecordReadAccess(resource.data);
+      allow read: if folderReadAllowed_(['operacao', 'operacao/eventos']) && (eventRecordReadAccess(resource.data));
       allow create: if can('eventsWrite') && actorIsSelf() && request.resource.data.updatedByUid == request.auth.uid &&
         validEventRecord(request.resource.data, eventId, false);
       allow update: if can('eventsWrite') && can('admin') && updateActorIsSelf() &&
@@ -627,7 +703,7 @@ service cloud.firestore {
         validEventRecord(request.resource.data, eventId, true);
       allow delete: if false;
       match /history/{version} {
-        allow read: if exists(/databases/$(database)/documents/events/$(eventId)) && eventRecordReadAccess(get(/databases/$(database)/documents/events/$(eventId)).data);
+        allow read: if folderReadAllowed_(['operacao', 'operacao/eventos']) && (exists(/databases/$(database)/documents/events/$(eventId)) && eventRecordReadAccess(get(/databases/$(database)/documents/events/$(eventId)).data));
         allow create: if can('eventsWrite') && can('admin') && validEventHistoryEntry(request.resource.data, eventId, version);
         allow update, delete: if false;
       }
@@ -706,7 +782,7 @@ service cloud.firestore {
           (exists(existingPath) && siglas == get(existingPath).data.staffSiglas);
       }
 
-      allow read: if labelRecordAccess();
+      allow read: if folderReadAllowed_(['operacao', 'operacao/etiquetas']) && (labelRecordAccess());
       allow create: if (can('labelsWrite') || can('labelsManage')) && actorIsSelf() && validLabelRecord(request.resource.data, labelId);
       allow update: if (can('labelsWrite') || can('labelsManage')) && updateActorIsSelf() &&
         (labelActorAccess(resource.data) || can('labelsManage')) &&
@@ -717,7 +793,7 @@ service cloud.firestore {
         validLabelRecord(request.resource.data, labelId);
       allow delete: if false;
       match /history/{version} {
-        allow read: if exists(/databases/$(database)/documents/labels/$(labelId)) && labelHistoryAccess(labelId);
+        allow read: if folderReadAllowed_(['operacao', 'operacao/etiquetas']) && (exists(/databases/$(database)/documents/labels/$(labelId)) && labelHistoryAccess(labelId));
         allow create: if (can('labelsWrite') || can('labelsManage')) && validLabelHistoryEntry(request.resource.data, labelId, version);
         allow update, delete: if false;
       }
@@ -740,10 +816,18 @@ service cloud.firestore {
            validStationMaintenanceDate(value.electricalAnnual) &&
            validStationMaintenanceDate(value.calibrationSemiannual));
       }
+      function stationTitleEditor() {
+        return request.auth.token.keys().hasAll(['email', 'email_verified']) &&
+          request.auth.token.email is string && request.auth.token.email_verified == true &&
+          request.auth.token.email.lower() in ['wx2064@gmail.com', 'marcio.henrique82@gmail.com',
+            'anestesiahmtforms@gmail.com', 'anestesiahmtforms2@gmail.com', 'anestesiahmtforms3@gmail.com',
+            'anestesiahmtforms4@gmail.com', 'anestesiahmtforms5@gmail.com'];
+      }
       function validStation(data, stationId) {
         return data.keys().hasAll(['id', 'name', 'qrCode', 'order', 'active', 'createdByUid', 'createdAt', 'updatedByUid', 'updatedAt', 'version']) &&
-          data.keys().hasOnly(['id', 'name', 'qrCode', 'start', 'end', 'order', 'active', 'maintenance', 'maintenanceCalibrationPeriod', 'createdByUid', 'createdAt', 'updatedByUid', 'updatedAt', 'version']) &&
+          data.keys().hasOnly(['id', 'name', 'functionLabel', 'qrCode', 'start', 'end', 'order', 'active', 'maintenance', 'maintenanceCalibrationPeriod', 'createdByUid', 'createdAt', 'updatedByUid', 'updatedAt', 'version']) &&
           data.id == stationId && data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+          (!data.keys().hasAny(['functionLabel']) || (data.functionLabel is string && data.functionLabel.size() > 0 && data.functionLabel.size() <= 120)) &&
           data.qrCode is string && data.qrCode.size() > 0 && data.qrCode.size() <= 300 &&
           (!data.keys().hasAny(['start']) || validIsoDay(data.start)) &&
           (!data.keys().hasAny(['end']) || validIsoDay(data.end)) &&
@@ -756,15 +840,17 @@ service cloud.firestore {
           data.updatedByUid == request.auth.uid && data.updatedAt is timestamp && data.version is int && data.version >= 1;
       }
 
-      allow read: if checklistAccess();
+      allow read: if folderReadAllowed_(['operacao', 'operacao/checklist']) && (checklistAccess());
       allow create: if can('checklistManage') && validStation(request.resource.data, stationId) &&
+        (!request.resource.data.keys().hasAny(['functionLabel']) || stationTitleEditor()) &&
         request.resource.data.createdByUid == request.auth.uid && request.resource.data.updatedByUid == request.auth.uid &&
         request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time && request.resource.data.version == 1;
       allow update: if can('checklistManage') && validStation(request.resource.data, stationId) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['functionLabel']) || stationTitleEditor()) &&
         request.resource.data.createdByUid == resource.data.createdByUid && request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedByUid == request.auth.uid && request.resource.data.updatedAt == request.time &&
         request.resource.data.version == resource.data.version + 1 &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'qrCode', 'start', 'end', 'order', 'active', 'maintenance', 'maintenanceCalibrationPeriod', 'updatedByUid', 'updatedAt', 'version']);
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'functionLabel', 'qrCode', 'start', 'end', 'order', 'active', 'maintenance', 'maintenanceCalibrationPeriod', 'updatedByUid', 'updatedAt', 'version']);
       allow delete: if false;
     }
     match /checklists/{checklistId} {
@@ -791,13 +877,13 @@ service cloud.firestore {
           data.responsibleUid == null && data.responsibleName == null && data.responsibleEmail == null;
       }
 
-      allow read: if checklistAccess();
+      allow read: if folderReadAllowed_(['operacao', 'operacao/checklist']) && (checklistAccess());
       allow create: if can('checklistWrite') && validChecklistRecord(request.resource.data, checklistId);
       allow update: if false;
       allow delete: if false;
     }
     match /checklistSignatures/{signatureId} {
-      allow read: if can('checklistRead');
+      allow read: if folderReadAllowed_(['operacao', 'operacao/checklist']) && (can('checklistRead'));
       allow write: if false;
     }
     match /checklistSignatureRequests/{requestId} {
@@ -810,24 +896,20 @@ service cloud.firestore {
           data.justification is string && data.justification.size() >= 8 && data.justification.size() <= 500 &&
           request.auth.token.email_verified == true && can('checklistSign');
         let acknowledgementFields = data.keys().hasAll(['recordKind', 'signerName', 'acknowledgedAt', 'rotationSigla', 'rotationPosition']) &&
-          data.keys().hasOnly(['id', 'day', 'revision', 'signerUid', 'signerName', 'declaration', 'justification', 'status', 'recordKind', 'acknowledgedAt', 'rotationSigla', 'rotationPosition']) &&
-          requestId == data.day + '_' + request.auth.uid &&
+          data.keys().hasOnly(['id', 'day', 'revision', 'signerUid', 'signerName', 'signerSigla', 'declaration', 'justification', 'status', 'recordKind', 'acknowledgedAt', 'rotationSigla', 'rotationPosition']) &&
+          requestId == data.day && data.signerSigla is string && data.signerSigla.size() <= 20 && data.signerSigla == profile().get('sigla', '') &&
           data.signerName is string && data.signerName.size() > 0 && data.signerName.size() <= 120 && data.signerName == profile().displayName &&
           data.recordKind == 'ACKNOWLEDGEMENT' && data.justification == 'Declaro que tomei ciência das informações deste relatório.' &&
           data.status == 'PENDING_VALIDATION' && data.acknowledgedAt == request.time &&
           ((data.rotationSigla == null && data.rotationPosition == null) ||
             (data.rotationSigla is string && data.rotationSigla.matches('^(?:[A-Z]{2}|L2)$') &&
              data.rotationPosition is int && data.rotationPosition >= 1 && data.rotationPosition <= 30));
-        let legacyFields = data.keys().hasAll(['requestedAt']) &&
-          data.keys().hasOnly(['id', 'day', 'revision', 'signerUid', 'declaration', 'justification', 'status', 'requestedAt']) &&
-          requestId == data.day + '_' + data.revision + '_' + request.auth.uid &&
-          data.status == 'PENDING_VALIDATION' && data.requestedAt == request.time;
-        return common && (acknowledgement ? acknowledgementFields : legacyFields);
+        return common && acknowledgement && acknowledgementFields;
       }
 
-      allow get: if signedIn() && (!exists(/databases/$(database)/documents/checklistSignatureRequests/$(requestId)) ||
-        resource.data.signerUid == request.auth.uid || can('checklistManage'));
-      allow list: if can('checklistManage');
+      allow get: if folderReadAllowed_(['operacao', 'operacao/checklist']) && (signedIn() && (!exists(/databases/$(database)/documents/checklistSignatureRequests/$(requestId)) ||
+        (validIsoDay(requestId) && checklistAccess()) || resource.data.signerUid == request.auth.uid || can('checklistManage')));
+      allow list: if folderReadAllowed_(['operacao', 'operacao/checklist']) && (can('checklistManage'));
       allow create: if validChecklistSignatureRequest(request.resource.data, requestId);
       allow update, delete: if false;
     }
@@ -1053,7 +1135,7 @@ service cloud.firestore {
         return base && (started || completed || cancelled);
       }
 
-      allow read: if activityAccess(resource.data.managementAreaId);
+      allow read: if managementFolderOpen_(resource.data) && activityAccess(resource.data.managementAreaId);
       allow create: if (can('managementActivityWrite') || qualityManageArea(request.resource.data.managementAreaId)) && validManagementActivity(request.resource.data, activityId);
       allow update: if (can('managementActivityWrite') || can('managementManage') || qualityManageArea(resource.data.managementAreaId)) && validManagementActivityTransition(activityId);
       allow delete: if false;
@@ -1088,7 +1170,7 @@ service cloud.firestore {
       function activityInteractionAccess(activityId, interactionUid) {
         let activityPath = /databases/$(database)/documents/activities/$(activityId);
         let activity = get(activityPath).data;
-        return activeUser() && exists(activityPath) && activity.active == true &&
+        return activeUser() && exists(activityPath) && activity.active == true && managementFolderOpen_(activity) &&
           (interactionUid == request.auth.uid || can('managementRead') || activity.createdByUid == request.auth.uid ||
            (activity.responsibleUids is list && activity.responsibleUids.hasAny([request.auth.uid])) ||
            (activity.participantUids is list && activity.participantUids.hasAny([request.auth.uid])) || qualityManageArea(activity.managementAreaId));
@@ -1132,10 +1214,10 @@ service cloud.firestore {
            (activity.participantUids is list && activity.participantUids.hasAny([request.auth.uid])) || qualityManageArea(activity.managementAreaId));
       }
 
-      allow get: if exists(/databases/$(database)/documents/activityScoreReviews/$(reviewId))
+      allow get: if (resource == null || managementFolderOpen_(resource.data)) && exists(/databases/$(database)/documents/activityScoreReviews/$(reviewId))
         ? activityParticipantAccess(resource.data.activityId)
         : activityParticipantAccess(reviewId);
-      allow list: if activeUser() && activityPointsReviewer(resource.data.managementAreaId);
+      allow list: if managementFolderOpen_(resource.data) && activeUser() && activityPointsReviewer(resource.data.managementAreaId);
       allow create: if activeUser() && validActivityScoreReview(request.resource.data, reviewId);
       allow update, delete: if false;
     }
@@ -1176,7 +1258,7 @@ service cloud.firestore {
           data.createdAt == request.time && data.updatedAt == request.time;
       }
 
-      allow read: if indicatorAccess(resource.data.managementAreaId);
+      allow read: if managementFolderOpen_(resource.data) && indicatorAccess(resource.data.managementAreaId);
       allow create: if (can('managementIndicatorsWrite') || qualityManageArea(request.resource.data.managementAreaId)) && validManagementIndicator(request.resource.data, indicatorId);
       allow update, delete: if false;
     }
@@ -1199,7 +1281,7 @@ service cloud.firestore {
           data.notes is string && data.notes.size() <= 800 && data.createdByUid == request.auth.uid && data.createdAt == request.time;
       }
 
-      allow read: if indicatorAccess(get(/databases/$(database)/documents/indicators/$(resource.data.indicatorId)).data.managementAreaId);
+      allow read: if managementFolderOpen_(get(/databases/$(database)/documents/indicators/$(resource.data.indicatorId)).data) && indicatorAccess(get(/databases/$(database)/documents/indicators/$(resource.data.indicatorId)).data.managementAreaId);
       allow create: if (can('managementIndicatorsWrite') || qualityManageArea(get(/databases/$(database)/documents/indicators/$(request.resource.data.indicatorId)).data.managementAreaId)) && validIndicatorMeasurement(request.resource.data, measurementId);
       allow update, delete: if false;
     }
@@ -1227,7 +1309,7 @@ service cloud.firestore {
            (resource.data.status == 'IN_PROGRESS' && request.resource.data.status == 'COMPLETED' && request.resource.data.completedAt == request.time));
       }
 
-      allow read: if actionPlanAccess(resource.data.managementAreaId);
+      allow read: if managementFolderOpen_(resource.data) && actionPlanAccess(resource.data.managementAreaId);
       allow create: if (can('managementPlansManage') || qualityManageArea(request.resource.data.managementAreaId)) && validActionPlan(request.resource.data, planId);
       allow update: if (can('managementPlansManage') || qualityManageArea(resource.data.managementAreaId)) && validActionPlanTransition(planId);
       allow delete: if false;
@@ -1267,7 +1349,7 @@ service cloud.firestore {
           request.resource.data.createdAt == resource.data.createdAt;
       }
 
-      allow read: if actionPlanAccess(get(/databases/$(database)/documents/actionPlans/$(resource.data.planId)).data.managementAreaId) || (signedIn() && resource.data.responsibleUids is list && resource.data.responsibleUids.hasAny([request.auth.uid]));
+      allow read: if managementFolderOpen_(get(/databases/$(database)/documents/actionPlans/$(resource.data.planId)).data) && (actionPlanAccess(get(/databases/$(database)/documents/actionPlans/$(resource.data.planId)).data.managementAreaId) || (signedIn() && resource.data.responsibleUids is list && resource.data.responsibleUids.hasAny([request.auth.uid])));
       allow create: if (can('managementPlansManage') || qualityPlanManage(request.resource.data.planId)) && validActionPlanItem(request.resource.data, itemId);
       allow update: if (can('managementPlansManage') || qualityPlanManage(resource.data.planId)) && validActionPlanItemTransition(itemId);
       allow delete: if false;
@@ -1287,7 +1369,7 @@ service cloud.firestore {
           data.updatedByUid == request.auth.uid && data.updatedAt == request.time && data.version is int && data.version >= 1;
       }
 
-      allow read: if can('documentsManage') || can('managementRead') || qualityManageArea(resource.data.managementAreaId);
+      allow read: if managementFolderOpen_(resource.data) && (can('documentsManage') || can('managementRead') || qualityManageArea(resource.data.managementAreaId));
       allow create: if managementDocumentManage(request.resource.data.managementAreaId) && activeManagementArea(request.resource.data.managementAreaId) &&
         validManagementDocument(request.resource.data, documentId) && request.resource.data.version == 1 &&
         request.resource.data.publishedAt == request.time && request.resource.data.createdAt == request.time &&
@@ -1346,7 +1428,7 @@ service cloud.firestore {
       }
 
       allow get: if resource == null && (can('documentsManage') || assignedDocumentAreaManager('area-gestao-de-documentos'));
-      allow read: if resource != null && (managementDocumentManage(resource.data.managementAreaId) ||
+      allow read: if resource != null && managementFolderOpen_(resource.data) && (managementDocumentManage(resource.data.managementAreaId) ||
         (can('managementRead') && resource.data.active == true && documentGroupAccess(resource.data.audienceGroup)));
       allow create: if managementDocumentManage(request.resource.data.managementAreaId) && activeManagementArea(request.resource.data.managementAreaId) &&
         validScopedManagementDocument(request.resource.data, documentId) && request.resource.data.version == 1 &&
@@ -1387,7 +1469,7 @@ service cloud.firestore {
              getAfter(eventPath).data.createdAt == request.time));
       }
 
-      allow read: if can('equipmentManage');
+      allow read: if managementFolderOpen_(resource.data) && can('equipmentManage');
       allow create: if can('equipmentManage') && validEquipment(request.resource.data, equipmentId) &&
         activeManagementArea(request.resource.data.managementAreaId) && request.resource.data.status == 'OPERATIONAL' &&
         request.resource.data.active == true && request.resource.data.lastEventId == null && request.resource.data.lastEventAt == null &&
@@ -1417,7 +1499,7 @@ service cloud.firestore {
           ((data.type == 'STATUS_CHANGE' && data.toStatus != data.fromStatus) || (data.type == 'INCIDENT' && data.toStatus == data.fromStatus));
       }
 
-      allow read: if can('equipmentManage');
+      allow read: if managementFolderOpen_(resource.data) && can('equipmentManage');
       allow create: if validEquipmentEventCreate(eventId);
       allow update, delete: if false;
     }
@@ -1444,7 +1526,7 @@ service cloud.firestore {
            (resource.data.status == 'IN_PROGRESS' && data.status == 'COMPLETED' && data.completedAt == request.time));
       }
 
-      allow read: if can('equipmentManage');
+      allow read: if managementFolderOpen_(resource.data) && can('equipmentManage');
       allow create: if can('equipmentManage') && validMaintenanceRecord(request.resource.data, recordId) &&
         request.resource.data.status == 'OPEN' && request.resource.data.completedAt == null && request.resource.data.version == 1 &&
         request.resource.data.createdAt == request.time && request.resource.data.equipmentId is string &&
@@ -1497,6 +1579,24 @@ service cloud.firestore {
         request.resource.data.createdByUid == resource.data.createdByUid && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if false;
     }
+    // ANESTHETIC_PORTE_CATALOG_V1
+    match /anestheticPorteCatalog/hm {
+      function hasCatalogAffiliation(email) {
+        let id = hashing.sha256('"' + email + '"').toHexString().lower();
+        let path = /databases/$(database)/documents/userCategories/$(id);
+        return !exists(path) || !get(path).data.get('memberCategories', []).hasAny([
+          'RESIDENTE', 'RESIDENTE_1', 'RESIDENTE_2', 'RESIDENTE_3', 'SUBSTITUTO'
+        ]);
+      }
+      allow get: if activeUser() && request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '') is string && request.auth.token.get('email', '') != '' &&
+        profile().get('uid', '') == request.auth.uid &&
+        profile().get('email', '').lower() == request.auth.token.email.lower() &&
+        hasCatalogAffiliation(request.auth.token.email.lower()) &&
+        folderReadAllowed_(['consultas', 'consultas/pesquisas']);
+      allow list, write: if false;
+    }
+
     match /auditLogs/{auditId} {
       allow read: if can('admin');
       allow write: if false;
@@ -1504,88 +1604,7 @@ service cloud.firestore {
     match /{document=**} {
       allow read, write: if false;
     }
-    // BEGIN OCCURRENCES_FA_V1
-    match /{occurrenceCollection}/{reportId} {
-    function occurrenceDomainActive_() {
-      let path = /databases/$(database)/documents/occurrenceRuntime/faConsolidation;
-      return exists(path) && get(path).data.status == 'ACTIVE';
-    }
-    function occurrence_signedFromFa() { return database == '(default)' && activeUser() && profile().uid == request.auth.uid && occurrenceDomainActive_(); }
-    function occurrence_canCatalog() { return occurrence_signedFromFa(); }
-    function occurrence_canWrite() { return occurrence_signedFromFa(); }
-    function occurrence_canRead() { return occurrence_signedFromFa() && profile().permissions.keys().hasAny(['occurrencesRead']) && profile().permissions.occurrencesRead == true; }
-    function occurrence_canAudit() { return occurrence_signedFromFa() && profile().permissions.keys().hasAny(['occurrencesAuditRead']) && profile().permissions.occurrencesAuditRead == true; }
-    function occurrence_reportPath(id) { return /databases/$(database)/documents/occurrenceReports/$(id); }
-    function occurrence_auditPath(id) { return /databases/$(database)/documents/occurrenceAudit/$(id); }
-    function occurrence_scorePath(id) { return /databases/$(database)/documents/occurrenceScoreClaims/$(id); }
-    function occurrence_canReadReport(id) {
-      return occurrence_canRead() || (occurrence_canWrite() && resource == null) ||
-        (occurrence_canWrite() && exists(occurrence_auditPath(id)) && get(occurrence_auditPath(id)).data.uid == request.auth.uid);
-    }
-    function occurrence_canReadPrivate(id) {
-      return occurrence_canAudit() || (occurrence_canWrite() && resource == null) ||
-        (occurrence_canWrite() && resource.data.uid == request.auth.uid);
-    }
-    function occurrence_validReport(reportId, data) {
-      return data.keys().hasOnly(['schemaVersion','id','formId','formTitle','occurredOn','occurrence','description',
-          'classification','details','anonymous','authorLabel','pointsClaimed','pointsStatus','createdAt']) &&
-        data.keys().hasAll(['schemaVersion','id','formId','formTitle','occurredOn','occurrence','description',
-          'classification','details','anonymous','authorLabel','pointsClaimed','pointsStatus','createdAt']) &&
-        data.schemaVersion == 1 && data.id == reportId &&
-        data.formId in ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10'] &&
-        data.formTitle is string && data.formTitle.size() > 0 && data.formTitle.size() <= 180 &&
-        data.classification is map && data.classification.keys().size() <= 4 &&
-        data.details is map && data.details.keys().size() <= 20 &&
-        data.anonymous is bool && data.authorLabel is string && data.authorLabel.size() > 0 && data.authorLabel.size() <= 120 &&
-        (data.anonymous == true ? data.authorLabel == 'Anônimo' : data.authorLabel != 'Anônimo') &&
-        data.pointsClaimed == 2 && data.pointsStatus == 'PENDING_VALIDATION' && data.createdAt == request.time &&
-        (data.formId == 'F10' ? data.occurredOn == null && data.occurrence == null && data.description == null :
-          data.occurredOn is string && data.occurredOn.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
-          data.occurrence is string && data.occurrence.size() > 0 && data.occurrence.size() <= 180 &&
-          data.description is string && data.description.size() > 0 && data.description.size() <= 5000);
-    }
-    function occurrence_validAudit(reportId, data) {
-      return data.keys().hasOnly(['schemaVersion','reportId','uid','formId','anonymous','createdAt']) &&
-        data.keys().hasAll(['schemaVersion','reportId','uid','formId','anonymous','createdAt']) &&
-        data.schemaVersion == 1 && data.reportId == reportId && data.uid == request.auth.uid &&
-        data.formId in ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10'] &&
-        data.anonymous is bool && data.createdAt == request.time;
-    }
-    function occurrence_validScoreClaim(reportId, data) {
-      return data.keys().hasOnly(['schemaVersion','id','source','sourceId','originProjectId','uid','formId','points','status','createdAt']) &&
-        data.keys().hasAll(['schemaVersion','id','source','sourceId','originProjectId','uid','formId','points','status','createdAt']) &&
-        data.schemaVersion == 1 && data.id == reportId && data.source == 'REGISTRO_OCORRENCIA' &&
-        data.sourceId == reportId && data.originProjectId == 'sahmt-17a16' && data.uid == request.auth.uid &&
-        data.formId in ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10'] &&
-        data.points == 2 && data.status == 'PENDING_VALIDATION' && data.createdAt == request.time;
-    }
-    function occurrence_pairedAfter(reportId) {
-      let report = getAfter(occurrence_reportPath(reportId)).data;
-      let audit = getAfter(occurrence_auditPath(reportId)).data;
-      let claim = getAfter(occurrence_scorePath(reportId)).data;
-      return report.id == reportId && report.createdAt == request.time &&
-        audit.reportId == reportId && audit.uid == request.auth.uid && audit.formId == report.formId &&
-        audit.anonymous == report.anonymous && audit.createdAt == request.time &&
-        claim.id == reportId && claim.sourceId == reportId && claim.uid == request.auth.uid &&
-        claim.formId == report.formId && claim.points == 2 && claim.status == 'PENDING_VALIDATION' &&
-        claim.createdAt == request.time;
-    }
 
-
-      allow get: if (occurrenceCollection == 'occurrenceCatalogs' && reportId == 'current' && occurrence_canCatalog()) ||
-        (occurrenceCollection == 'occurrenceReports' && occurrence_canReadReport(reportId)) ||
-        (occurrenceCollection in ['occurrenceAudit','occurrenceScoreClaims'] && occurrence_canReadPrivate(reportId));
-      allow list: if request.query.limit != null && request.query.limit <= 50 &&
-        ((occurrenceCollection == 'occurrenceReports' && occurrence_canRead()) ||
-         (occurrenceCollection in ['occurrenceAudit','occurrenceScoreClaims'] && occurrence_canAudit()));
-      allow create: if occurrence_canWrite() &&
-        ((occurrenceCollection == 'occurrenceReports' && !exists(occurrence_reportPath(reportId)) && occurrence_validReport(reportId, request.resource.data)) ||
-         (occurrenceCollection == 'occurrenceAudit' && !exists(occurrence_auditPath(reportId)) && occurrence_validAudit(reportId, request.resource.data)) ||
-         (occurrenceCollection == 'occurrenceScoreClaims' && !exists(occurrence_scorePath(reportId)) && occurrence_validScoreClaim(reportId, request.resource.data))) &&
-        occurrence_pairedAfter(reportId);
-      allow update, delete: if false;
-    }
-    // END OCCURRENCES_FA_V1
 
 // BEGIN QMENTUM_FA
     match /qmentumAccess/{uid} {
@@ -1607,8 +1626,32 @@ function qmentumUnits_3_qmMember() { let a=qmentumUnits_3_qmAccess();return qmen
 function qmentumUnits_3_qmSigned() { return database == '(default)' && activeUser() && profile().uid == request.auth.uid; }
 function qmentumUnits_3_qmEnabled() { return get(/databases/$(database)/documents/qmentumConfig/current).data.enabled == true; }
 function qmentumUnits_3_qmUnit(unit) { return qmentumUnits_3_qmMember() && unit in qmentumUnits_3_qmAccess().units && get(/databases/$(database)/documents/qmentumUnits/$(unit)).data.active == true; }
+function qmentumUnits_3_qmManager() { return qmentumUnits_3_qmMember() && qmentumUnits_3_qmAccess().role == 'manager'; }
 
       allow get: if qmentumUnits_3_qmMember() && unit in qmentumUnits_3_qmAccess().units;allow list,write: if false;
+      match /teamAnalyses/{analysis} {
+function qmentumUnits_4_qmTeamParticipant(unit) {
+      return qmentumUnits_3_qmSigned() && qmentumUnits_4_qmTeamEnabled() && qmentumUnits_3_qmEnabled() && get(/databases/$(database)/documents/qmentumUnits/$(unit)).data.active == true;
+    }
+function qmentumUnits_4_qmTeamEnabled() { return get(/databases/$(database)/documents/qmentumConfig/current).data.get('teamAnalysisEnabled',false) == true; }
+
+        allow get: if qmentumUnits_4_qmTeamParticipant(unit);
+        allow list,write: if false;
+        match /private/management {
+function qmentumUnits_5_qmTeamAdmin() {
+      return profile().role == 'administrador_app' || profile().get('permissions',{}).get('admin',false) == true;
+    }
+
+          allow get: if qmentumUnits_3_qmUnit(unit) && qmentumUnits_4_qmTeamEnabled() && (qmentumUnits_5_qmTeamAdmin() || qmentumUnits_3_qmManager());
+          allow list,write: if false;
+        }
+        match /receipts/{uid} {
+
+
+          allow get: if qmentumUnits_4_qmTeamParticipant(unit) && request.auth.uid == uid;
+          allow list,write: if false;
+        }
+      }
       match /months/{period} {
 
 
@@ -1717,12 +1760,18 @@ function qmentumUnits_3_qmUnit(unit) { return qmentumUnits_3_qmMember() && unit 
     }
 
     match /qmentumWriteRequests/{id} {
+      function teamAllowed(d) {
+        let cfg=get(/databases/$(database)/documents/qmentumConfig/current).data;
+        return d.operation == 'TEAM_ANALYSIS' && cfg.enabled == true && cfg.get('teamAnalysisEnabled',false) == true &&
+          get(/databases/$(database)/documents/qmentumUnits/$(d.payload.unitId)).data.active == true;
+      }
       function allowed(d) {
         let a=get(/databases/$(database)/documents/qmentumAccess/$(request.auth.uid)).data;
-        return database == '(default)' && activeUser() && profile().uid == request.auth.uid && a.uid == request.auth.uid && a.active == true && a.role in ['collector','reviewer','manager'] &&
+        return database == '(default)' && activeUser() && profile().uid == request.auth.uid &&
+          (teamAllowed(d) && d.payload.command in ['VOTE','ACK'] || a.uid == request.auth.uid && a.active == true && a.role in ['collector','reviewer','manager'] &&
           get(/databases/$(database)/documents/qmentumConfig/current).data.enabled == true &&
-          (d.operation == 'PUBLISH_DEFINITION' && a.role == 'manager' || d.operation == 'SAVE_MONTH' && d.payload.unitId in a.units &&
-            get(/databases/$(database)/documents/qmentumUnits/$(d.payload.unitId)).data.active == true);
+          (d.operation == 'PUBLISH_DEFINITION' && a.role == 'manager' || d.payload.unitId in a.units &&
+            (teamAllowed(d) || d.operation == 'SAVE_MONTH' && get(/databases/$(database)/documents/qmentumUnits/$(d.payload.unitId)).data.active == true)));
       }
       allow get: if activeUser() && (resource == null || resource.data.actorUid == request.auth.uid);
       allow list,update,delete: if false;
@@ -1730,6 +1779,17 @@ function qmentumUnits_3_qmUnit(unit) { return qmentumUnits_3_qmMember() && unit 
         request.resource.data.actorUid == request.auth.uid && request.resource.data.payloadHash.matches('^[a-f0-9]{64}$') &&
         id == request.auth.uid+'_'+request.resource.data.payloadHash && request.resource.data.payload is map &&
         request.resource.data.status == 'PENDING' && request.resource.data.createdAt == request.time && allowed(request.resource.data);
+    }
+
+    match /qmentumTeamDirectory/{entry} {
+      function allowedTeamDirectory() {
+        let cfg=get(/databases/$(database)/documents/qmentumConfig/current).data;
+        return database == '(default)' && activeUser() && profile().uid == request.auth.uid &&
+          cfg.enabled == true && cfg.get('teamAnalysisEnabled',false) == true;
+      }
+      allow get: if allowedTeamDirectory();
+      allow list: if allowedTeamDirectory() && request.query.limit != null && request.query.limit <= 40;
+      allow write: if false;
     }
 
 // END QMENTUM_FA

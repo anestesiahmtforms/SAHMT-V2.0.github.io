@@ -22,12 +22,14 @@ function qmScoreCycleId_(analysis) {
 function qmWriteApply_(id,uid) {
   qmWriteAssertFc_();
   const request=qmServerGet_('qmentumWriteRequests/'+id);
-  if(!request||request.actorUid!==uid||!['SAVE_MONTH','PUBLISH_DEFINITION'].includes(request.operation))throw Error('QMENTUM_PERMISSION_DENIED');
+  if(!request||request.actorUid!==uid||!['SAVE_MONTH','PUBLISH_DEFINITION','TEAM_ANALYSIS'].includes(request.operation))throw Error('QMENTUM_PERMISSION_DENIED');
   const profile=qmServerGet_('users/'+uid),grant=qmServerGet_('qmentumAccess/'+uid),config=qmServerGet_('qmentumConfig/current');
   // Re-check current authorization even when returning an idempotent receipt.
-  if(!profile||profile.uid!==uid||profile.active!==true||profile.access!==true||!grant||grant.uid!==uid||grant.active!==true||!['collector','reviewer','manager'].includes(grant.role)||!config||config.enabled!==true)throw Error('QMENTUM_PERMISSION_DENIED');
+  if(!profile||profile.uid!==uid||profile.active!==true||profile.access!==true||!config||config.enabled!==true)throw Error('QMENTUM_PERMISSION_DENIED');
+  if(request.operation!=='TEAM_ANALYSIS'&&(!grant||grant.uid!==uid||grant.active!==true||!['collector','reviewer','manager'].includes(grant.role)))throw Error('QMENTUM_PERMISSION_DENIED');
   const hash=sha256Hex_(QmentumCore.qmentumCanonical({operation:request.operation,payload:request.payload}));
   if(id!==uid+'_'+hash||request.payloadHash!==hash)throw Error('QMENTUM_INPUT_INVALID');
+  if(request.operation==='TEAM_ANALYSIS')return qmWriteTeamAnalysis_(id,request,uid,profile,grant,config);
   if(request.status==='CONFIRMED')return request.confirmedVersion;
   if(request.status!=='PENDING')throw Error('QMENTUM_REQUEST_STATE_INVALID');
   const p=request.payload;let unit=null,current=null,definitions=null,importBatch=null,path;

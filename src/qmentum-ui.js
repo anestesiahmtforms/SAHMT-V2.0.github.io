@@ -8,6 +8,8 @@ import {escapeQ as e,MONTHS,annualColumnChart,exportQmentumCsv} from './qmentum-
 import {quarterFacts,sameAnalysisFacts} from './qmentum-quarterly.js';
 import {mountQmentumPrintInput} from './qmentum-print-ui.js';
 import {monthlyPrintSummary,mountMonthlyPrints} from './qmentum-monthly-print-ui.js';
+import {resolveTeamBallots,teamAnalysisButtons} from './qmentum-team-analysis.js';
+import {bindTeamAnalysis,teamAnalysisView} from './qmentum-team-ui.js';
 
 const clone=x=>structuredClone(x);
 const indicatorNamesByCount=new Map(QMENTUM_INDICATORS.map(({numerator,name})=>[numerator,name]));
@@ -28,7 +30,12 @@ const message=error=>({
  QMENTUM_REVIEW_DENIED:'A revisão exige perfil autorizado, rascunho salvo e ausência de inconsistências.',QMENTUM_SAVE_BEFORE_REVIEW:'Clique em Voltar para salvar as alterações antes da revisão.',
  QMENTUM_COUNT_INVALID:'Preencha contagens inteiras de 0 a 10 milhões; vazio não equivale a zero.',QMENTUM_DEFINITION_INVALID:'Confira vigência, critérios, metas e justificativa da definição.',
  QMENTUM_IMPORT_CONFLICT:'Importação bloqueada: já existe uma competência neste período.',QMENTUM_IMPORT_NOT_STAGED:'Prepare o lote e preserve sua cópia antes da ativação.',
- QMENTUM_REQUIRED_SHEET_MISSING:'A planilha deve conter ANESTESIAS, TAXA (com espaço final) e OUTROS INDICADORES.',QMENTUM_REBASE_DENIED:'A atualização de definição exige gestor, rascunho salvo e justificativa.'
+ QMENTUM_REQUIRED_SHEET_MISSING:'A planilha deve conter ANESTESIAS, TAXA (com espaço final) e OUTROS INDICADORES.',QMENTUM_REBASE_DENIED:'A atualização de definição exige gestor, rascunho salvo e justificativa.',
+ QMENTUM_FREE_TIER_REQUIRED:'A geração por IA ainda não está habilitada para esta análise.',
+ QMENTUM_AI_QUOTA:'Limite diário de geração atingido.',QMENTUM_TEAM_PHASE_INVALID:'A etapa mudou. Reabra a análise.',
+ QMENTUM_TEAM_RESOLUTION_REQUIRED:'Resolva as pendências da votação.',QMENTUM_TEAM_RESOLUTION_INVALID:'Confira a alternativa e a justificativa.',
+ QMENTUM_TEAM_ACTION_RECORD_INVALID:'Informe o prazo e as tratativas realizadas.',
+ QMENTUM_TEAM_ALREADY_SUBMITTED:'Sua resposta já foi registrada.',QMENTUM_QUARTER_NOT_ENDED:'O trimestre ainda não foi encerrado.'
 }[error?.message]||'Não foi possível concluir. Confira a conexão, o acesso ao FC e os campos. Nenhum erro bruto foi registrado.');
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 const button=(id,label)=>`<button type="button" class="secondary-button" data-qm-action="${id}">${label}</button>`;
@@ -276,7 +283,47 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   }
   modal.querySelector('[data-qm-action="review-analysis"]')?.addEventListener('click',()=>run(async()=>{const reason=window.prompt('Justificativa da revisão (mínimo 8 caracteres):');if(reason===null)return;await repo.requestAnalysisReview({unitId,analysisId:latest.id,signature:latest.signature,reason});status('Revisão enviada para validação no servidor. Ainda não marcada como revisada.');}));
  };
+ const renderTeamQuarter=async(id,quarter,selectedYear,view=null,corrections={})=>{
+  const key={unitId,year:selectedYear,quarter,indicatorId:id};
+  const data=await repo.teamAnalysis(key);
+  if(!current())return;
+  const {summary,receipt,management}=data||{};
+  const admin=context.access.admin===true,name=getIndicator(id).name;
+  const title=quarterTitle(quarter,selectedYear);
+  const back=()=>renderTeamQuarter(id,quarter,selectedYear);
+  if(!view){
+   const colors=teamAnalysisButtons({phase:summary?.phase,canCompleteAction:admin||manager,acknowledged:receipt?.acknowledged});
+   show(title,`<div class="qm-banner__actions">
+    <button type="button" class="secondary-button" data-team-view="team" data-team-tone="${colors.team||''}">ANÁLISE DA EQUIPE</button>
+    <button type="button" class="secondary-button" data-team-view="result" data-team-tone="${colors.result||''}">RESULTADO FINAL</button>
+   </div>`,{showPeriod:false,banner:true,headingDetail:name,back:()=>renderIndicator(id,selectedYear)});
+   modal.querySelectorAll('[data-team-view]').forEach(node=>node.onclick=()=>run(()=>renderTeamQuarter(id,quarter,selectedYear,node.dataset.teamView)));
+   return;
+  }
+  if(view==='result'&&!summary)return quarterly(id,quarter,selectedYear);
+  const render=()=>{
+   const body=teamAnalysisView({view,name,summary,receipt,management,admin,manager,corrections});
+   show(view==='team'?'ANÁLISE DA EQUIPE':'RESULTADO FINAL',`<div class="qm-team-form">${body}</div>`,
+    {showPeriod:false,centerTitle:true,headingDetail:`${title} · ${name}`,back:()=>run(back)});
+   bindTeamAnalysis({modal,summary,onCommand:(command,payload)=>run(async()=>{
+    if(command==='RESOLVE'){
+     const {pending}=resolveTeamBallots(summary.analysis,management.counts,corrections);
+     const candidate={...corrections,[pending[0].item]:payload};
+     resolveTeamBallots(summary.analysis,management.counts,candidate);
+     corrections=candidate;
+     render();
+     return;
+    }
+    if(command==='CONFIRM_TALLY')payload.corrections=corrections;
+    if(summary&&!['VOTE','ACK'].includes(command))payload.version=summary.version;
+    await repo.writeTeamAnalysis({...key,command,...payload});
+    if(current())await renderTeamQuarter(id,quarter,selectedYear,['ACK','OPEN_ACK','CLOSE_ACK'].includes(command)?'result':view);
+   })});
+  };
+  render();
+ };
  const renderQuarterActions=(id,selectedQuarter,selectedYear)=>{
+  if(context.teamAnalysisEnabled)return run(()=>renderTeamQuarter(id,selectedQuarter,selectedYear));
   mode='quarter-actions';
   show(quarterTitle(selectedQuarter,selectedYear),`<div class="qm-banner__actions">
    <button type="button" class="secondary-button" data-qm-action="quarter-team" disabled>ANÁLISE DA EQUIPE</button>

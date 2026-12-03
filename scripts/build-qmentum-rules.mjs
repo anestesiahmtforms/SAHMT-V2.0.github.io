@@ -10,11 +10,30 @@ const fragment=`
     function qmMember() { let a=qmAccess();return qmSigned() && a.uid == request.auth.uid && a.active == true && a.role in ['collector','reviewer','manager'] && qmEnabled(); }
     function qmUnit(unit) { return qmMember() && unit in qmAccess().units && get(/databases/$(database)/documents/qmentumUnits/$(unit)).data.active == true; }
     function qmManager() { return qmMember() && qmAccess().role == 'manager'; }
+    function qmTeamAdmin() {
+      return profile().role == 'administrador_app' || profile().get('permissions',{}).get('admin',false) == true;
+    }
+    function qmTeamEnabled() { return get(/databases/$(database)/documents/qmentumConfig/current).data.get('teamAnalysisEnabled',false) == true; }
+    function qmTeamParticipant(unit) {
+      return qmSigned() && qmTeamEnabled() && qmEnabled() && get(/databases/$(database)/documents/qmentumUnits/$(unit)).data.active == true;
+    }
     match /qmentumAccess/{uid} { allow get: if qmSigned() && request.auth.uid == uid; allow list,write: if false; }
     match /qmentumConfig/current { allow get: if qmSigned() && qmAccess().active == true && qmAccess().uid == request.auth.uid;allow list,write: if false; }
     match /qmentumDefinitions/{version} { allow get: if qmMember();allow list,write: if false; }
     match /qmentumUnits/{unit} {
       allow get: if qmMember() && unit in qmAccess().units;allow list,write: if false;
+      match /teamAnalyses/{analysis} {
+        allow get: if qmTeamParticipant(unit);
+        allow list,write: if false;
+        match /private/management {
+          allow get: if qmUnit(unit) && qmTeamEnabled() && (qmTeamAdmin() || qmManager());
+          allow list,write: if false;
+        }
+        match /receipts/{uid} {
+          allow get: if qmTeamParticipant(unit) && request.auth.uid == uid;
+          allow list,write: if false;
+        }
+      }
       match /months/{period} {
         allow get: if qmUnit(unit);allow list: if qmUnit(unit) && request.query.limit != null && request.query.limit <= 12;allow write: if false;
         match /history/{version} { allow get: if qmUnit(unit);allow list: if qmUnit(unit) && request.query.limit != null && request.query.limit <= 30;allow write: if false; }
@@ -125,12 +144,18 @@ if(participationBlocks.length!==2)throw Error('QMENTUM_PARTICIPATION_SCOPE_INVAL
 const uniqueParticipation=participationBlocks[0].replaceAll('participant(', 'qmParticipationMember(').replaceAll('manager(', 'qmParticipationManager(')+'    match /qmentumParticipationReviews/'+participationBlocks[1].replaceAll('participant(', 'qmReviewMember(').replaceAll('manager(', 'qmReviewManager(');
 const commandRules=`
     match /qmentumWriteRequests/{id} {
+      function teamAllowed(d) {
+        let cfg=get(/databases/$(database)/documents/qmentumConfig/current).data;
+        return d.operation == 'TEAM_ANALYSIS' && cfg.enabled == true && cfg.get('teamAnalysisEnabled',false) == true &&
+          get(/databases/$(database)/documents/qmentumUnits/$(d.payload.unitId)).data.active == true;
+      }
       function allowed(d) {
         let a=get(/databases/$(database)/documents/qmentumAccess/$(request.auth.uid)).data;
-        return database == '(default)' && activeUser() && profile().uid == request.auth.uid && a.uid == request.auth.uid && a.active == true && a.role in ['collector','reviewer','manager'] &&
+        return database == '(default)' && activeUser() && profile().uid == request.auth.uid &&
+          (teamAllowed(d) && d.payload.command in ['VOTE','ACK'] || a.uid == request.auth.uid && a.active == true && a.role in ['collector','reviewer','manager'] &&
           get(/databases/$(database)/documents/qmentumConfig/current).data.enabled == true &&
-          (d.operation == 'PUBLISH_DEFINITION' && a.role == 'manager' || d.operation == 'SAVE_MONTH' && d.payload.unitId in a.units &&
-            get(/databases/$(database)/documents/qmentumUnits/$(d.payload.unitId)).data.active == true);
+          (d.operation == 'PUBLISH_DEFINITION' && a.role == 'manager' || d.payload.unitId in a.units &&
+            (teamAllowed(d) || d.operation == 'SAVE_MONTH' && get(/databases/$(database)/documents/qmentumUnits/$(d.payload.unitId)).data.active == true)));
       }
       allow get: if activeUser() && (resource == null || resource.data.actorUid == request.auth.uid);
       allow list,update,delete: if false;
@@ -140,11 +165,23 @@ const commandRules=`
         request.resource.data.status == 'PENDING' && request.resource.data.createdAt == request.time && allowed(request.resource.data);
     }
 `;
-let qmentumRules=scopeQmentumFragment(fragment)+analysisRules+uniqueParticipation+commandRules;
+const teamDirectoryRules=`
+    match /qmentumTeamDirectory/{entry} {
+      function allowedTeamDirectory() {
+        let cfg=get(/databases/$(database)/documents/qmentumConfig/current).data;
+        return database == '(default)' && activeUser() && profile().uid == request.auth.uid &&
+          cfg.enabled == true && cfg.get('teamAnalysisEnabled',false) == true;
+      }
+      allow get: if allowedTeamDirectory();
+      allow list: if allowedTeamDirectory() && request.query.limit != null && request.query.limit <= 40;
+      allow write: if false;
+    }
+`;
+let qmentumRules=scopeQmentumFragment(fragment)+analysisRules+uniqueParticipation+commandRules+teamDirectoryRules;
 if(base.includes('function fcRecordsFolderOpen_(')){
   qmentumRules=qmentumRules.replace(/(allow [a-z, ]+: if )(?!false\s*;)([^;]+);/g,
     (_,prefix,condition)=>prefix+"fcRecordsFolderOpen_('registros/qmentum') && ("+condition+");");
 }
-const output=base.slice(0,position)+'\n// BEGIN QMENTUM_FA\n'+qmentumRules+'\n// END QMENTUM_FA\n'+base.slice(position);
+const output=(base.slice(0,position)+'\n// BEGIN QMENTUM_FA\n'+qmentumRules+'\n// END QMENTUM_FA\n'+base.slice(position)).trimEnd()+'\n';
 await writeFile(args.length?args[3]:new URL('../firestore.qmentum.rules',import.meta.url),output);
 console.log('QMENTUM_RULES_PREPARED_LOCAL');

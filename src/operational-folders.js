@@ -81,6 +81,7 @@ const routes = Object.freeze({
  functional:'funcional',
  occurrences:'registros/ocorrencias',
  qmentum:'registros/qmentum',
+ 'qmentum-team':'registros/qmentum',
  'year-end-schedule':'consultas/escala-final-de-ano',
  'fb-performance':'desempenho/fb',
  'fc-performance':'desempenho/fc',
