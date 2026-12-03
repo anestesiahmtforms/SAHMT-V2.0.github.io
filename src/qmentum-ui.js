@@ -32,6 +32,7 @@ const message=error=>({
 }[error?.message]||'Não foi possível concluir. Confira a conexão, o acesso ao FC e os campos. Nenhum erro bruto foi registrado.');
 function download(name,data,type){const url=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 const button=(id,label)=>`<button type="button" class="secondary-button" data-qm-action="${id}">${label}</button>`;
+const quarterTitle=(quarter,year)=>`${quarter}º TRIMESTRE ${year}`;
 
 /** UI accepts an injected repository for local, synthetic browser checks. Production passes FC only. */
 export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=>true,drafts=createDraftStore(),now=new Date()}={}) {
@@ -128,14 +129,15 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   }
   if(remember())(backAction||dismiss)();
  };
- const show=(title,body,{back=null,showPeriod=true,banner=false,iconLabel=null,centerTitle=false}={})=>{
+ const show=(title,body,{back=null,showPeriod=true,banner=false,iconLabel=null,centerTitle=false,headingDetail=''}={})=>{
   printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=document.createElement('dialog');modal.className=banner?'qm-banner':'qm-dialog';modal.setAttribute('aria-labelledby','qm-dialog-title');
   backAction=back||dismiss;
   const subtitle=showPeriod?`<small>${e(unitLabel())} · ${competenceLabel()} · ${record?.status||'Rascunho'} · Definição v${defs.version}</small>`:'';
   const icon=iconLabel?`<span class="qm-banner__icon" aria-hidden="true">${e(iconLabel)}</span>`:'';
   const closeIcon=banner?'<button type="button" class="qm-banner__close" data-qm-close aria-label="Fechar">×</button>':'';
   const footer=banner?'':'<footer class="qm-dialog__footer"><button type="button" class="secondary-button" data-qm-close>VOLTAR</button></footer>';
-  modal.innerHTML=`<header class="qm-dialog__header${centerTitle?' qm-dialog__header--centered':''}"><h3 id="qm-dialog-title" tabindex="-1">${icon}${e(title)}</h3>${subtitle}${closeIcon}</header><div class="qm-dialog__body">${body}<p class="qm-status" role="status" aria-live="polite"></p></div>${footer}`;
+  const detail=headingDetail?` <span class="qm-banner__heading-detail">${e(headingDetail)}</span>`:'';
+  modal.innerHTML=`<header class="qm-dialog__header${centerTitle?' qm-dialog__header--centered':''}"><h3 id="qm-dialog-title" tabindex="-1">${icon}${e(title)}${detail}</h3>${subtitle}${closeIcon}</header><div class="qm-dialog__body">${body}<p class="qm-status" role="status" aria-live="polite"></p></div>${footer}`;
   document.body.append(modal);modal.querySelector('[data-qm-close]').onclick=close;modal.addEventListener('cancel',ev=>{ev.preventDefault();close();});modal.showModal();modal.querySelector('h3').focus({preventScroll:true});
  };
  const printInput=()=>{
@@ -244,7 +246,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   const canPreAnalyze=latest?.status==='GENERATED_PENDING_REVIEW'&&!stale;
   const participationRows=(canParticipate||canPreAnalyze)&&repo.participations?await repo.participations(unitId,latest.id):[];
   if(!current())return;
-  show('ANÁLISE CRÍTICA TRIMESTRAL E PLANO DE MELHORIA',`<p><strong>${e(getIndicator(id)?.name)}</strong></p><p>${selectedQuarter}º trimestre · ${selectedYear}</p><p>Cobertura: ${facts?.coverage??0}/3 meses · ${!facts?'Trimestre ainda não encerrado':facts.status==='NO_DATA'?'Sem dados':facts.status==='COMPLETE'?'Completa':'Parcial / qualidade dos dados'}.</p><p>${!latest?'Análise aguardando configuração, evidências ou cota gratuita.':stale?'Análise anterior desatualizada; aguardando reprocessamento.':latest.reviewed?'Análise gerada por IA — revisada':'Análise gerada por IA — pendente de revisão'}</p>${latest&&!stale?`<section class="qm-ai-analysis">${latest.paragraphs.slice(0,2).map(p=>`<p>${e(p)}</p>`).join('')}</section>`:''}<details><summary>Histórico de análises (${versions.length})</summary>${versions.map(v=>`<p>${e(v.status)} · ${e(formatDisplayDateTime(v.generatedAt))}${v.signature===latest?.signature?' · versão exibida':''}</p>`).join('')}</details>${reviewer&&latest&&!stale&&!latest.reviewed?button('review-analysis','CONFIRMAR REVISÃO DA ANÁLISE'):''}`,{back:()=>renderIndicator(id),showPeriod:false});
+  show('ANÁLISE CRÍTICA TRIMESTRAL E PLANO DE MELHORIA',`<p><strong>${e(getIndicator(id)?.name)}</strong></p><p>${selectedQuarter}º trimestre · ${selectedYear}</p><p>Cobertura: ${facts?.coverage??0}/3 meses · ${!facts?'Trimestre ainda não encerrado':facts.status==='NO_DATA'?'Sem dados':facts.status==='COMPLETE'?'Completa':'Parcial / qualidade dos dados'}.</p><p>${!latest?'Análise aguardando configuração, evidências ou cota gratuita.':stale?'Análise anterior desatualizada; aguardando reprocessamento.':latest.reviewed?'Análise gerada por IA — revisada':'Análise gerada por IA — pendente de revisão'}</p>${latest&&!stale?`<section class="qm-ai-analysis">${latest.paragraphs.slice(0,2).map(p=>`<p>${e(p)}</p>`).join('')}</section>`:''}<details><summary>Histórico de análises (${versions.length})</summary>${versions.map(v=>`<p>${e(v.status)} · ${e(formatDisplayDateTime(v.generatedAt))}${v.signature===latest?.signature?' · versão exibida':''}</p>`).join('')}</details>${reviewer&&latest&&!stale&&!latest.reviewed?button('review-analysis','CONFIRMAR REVISÃO DA ANÁLISE'):''}`,{back:()=>renderQuarterActions(id,selectedQuarter,selectedYear),showPeriod:false});
   const reload=()=>quarterly(id,selectedQuarter,selectedYear);
   if(canPreAnalyze&&repo.participate){
    const prior=participationRows.find(p=>p.actorUid===uid&&p.modality==='PRE_ANALYSIS');
@@ -274,13 +276,21 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   }
   modal.querySelector('[data-qm-action="review-analysis"]')?.addEventListener('click',()=>run(async()=>{const reason=window.prompt('Justificativa da revisão (mínimo 8 caracteres):');if(reason===null)return;await repo.requestAnalysisReview({unitId,analysisId:latest.id,signature:latest.signature,reason});status('Revisão enviada para validação no servidor. Ainda não marcada como revisada.');}));
  };
- const renderIndicator=id=>{
+ const renderQuarterActions=(id,selectedQuarter,selectedYear)=>{
+  mode='quarter-actions';
+  show(quarterTitle(selectedQuarter,selectedYear),`<div class="qm-banner__actions">
+   <button type="button" class="secondary-button" data-qm-action="quarter-team" disabled>ANÁLISE DA EQUIPE</button>
+   ${button('quarter-result','RESULTADO FINAL')}
+  </div>`,{showPeriod:false,banner:true,headingDetail:getIndicator(id).name,back:()=>renderIndicator(id,selectedYear)});
+  modal.querySelector('[data-qm-action="quarter-result"]').onclick=()=>run(()=>quarterly(id,selectedQuarter,selectedYear));
+ };
+ const renderIndicator=(id,selectedYear=year)=>{
   mode='quarter-menu';
-  show('Análises trimestrais',`<div class="qm-quarter-menu__months qm-banner__actions">
-   ${[1,2,3,4].map(quarter=>`<button type="button" class="secondary-button" data-qm-quarter="${quarter}">${FULL_MONTHS[quarter*3-1].toUpperCase()}</button>`).join('')}
-  </div>`,{showPeriod:false,banner:true,iconLabel:'📊'});
+  show('Análises trimestrais',`<div class="qm-banner__actions">
+   ${[1,2,3,4].map(quarter=>`<button type="button" class="secondary-button" data-qm-quarter="${quarter}">${quarterTitle(quarter,selectedYear)}</button>`).join('')}
+  </div>`,{showPeriod:false,banner:true,iconLabel:'📊',headingDetail:getIndicator(id).name});
   modal.querySelectorAll('[data-qm-quarter]').forEach(node=>{
-   node.onclick=()=>run(()=>quarterly(id,Number(node.dataset.qmQuarter),year));
+   node.onclick=()=>renderQuarterActions(id,Number(node.dataset.qmQuarter),selectedYear);
   });
  };
  const renderEntry=(back=returnToEntry)=>{

@@ -18,7 +18,7 @@ try {
   assert.ok(layout.scroll<=height+1,`${label}: page must not scroll`);assert.equal(layout.horizontal,false);assert.ok(layout.home<=height&&layout.panel>40);checks+=3;
   await page.screenshot({path:`.local-preview/qmentum/${label}-page.png`});
   await page.locator('[data-qm-indicator="QM18"]').scrollIntoViewIfNeeded();const scroll=await page.locator('.qm-grid').evaluate(n=>n.scrollTop);await page.locator('[data-qm-indicator="QM18"]').click();
-  const quarterBanner=page.getByRole('dialog',{name:'Análises trimestrais'});
+  const quarterBanner=page.getByRole('dialog',{name:/^Análises trimestrais /});
   await quarterBanner.waitFor();
   const bounds=await quarterBanner.boundingBox();assert.ok(bounds.y>=0&&bounds.x>=0&&bounds.y+bounds.height<=height+1&&bounds.x+bounds.width<=width+1);checks++;
   assert.equal(await quarterBanner.locator('[data-qm-quarter]').count(),4);checks++;
@@ -69,13 +69,16 @@ try {
   const lines=await page.evaluate(()=>{const el=document.createElement('section');el.className='qm-ai-analysis';const text=('Dados agregados exigem revisão institucional e acompanhamento pela coordenação clínica. ').repeat(4).slice(0,340);el.innerHTML='<p></p><p></p>';el.querySelectorAll('p').forEach(p=>p.textContent=text);document.querySelector('.qm-dialog__body').append(el);return [...el.querySelectorAll('p')].map(p=>Math.round(p.getBoundingClientRect().height/parseFloat(getComputedStyle(p).lineHeight)));});
   assert.ok(lines.every(n=>n<=15),label+': AI paragraphs exceed 15 standard lines');checks++;
   await closeEntry();
-  await page.locator('[data-qm-indicator="QM01"]').click();await page.getByRole('button',{name:'MARÇO',exact:true}).click();
+  await page.locator('[data-qm-indicator="QM01"]').click();await page.getByRole('button',{name:/^1º TRIMESTRE \d{4}$/}).click();
+  await page.getByRole('button',{name:'RESULTADO FINAL',exact:true}).click();
   await page.getByText(/1º trimestre ·/).waitFor();assert.equal(await page.locator('dialog[open]').count(),1);checks++;
+  await page.locator('[data-qm-close]').click();await page.getByRole('button',{name:'RESULTADO FINAL',exact:true}).waitFor();
   await page.locator('[data-qm-close]').click();await quarterBanner.waitFor();checks++;
   await page.locator('[data-qm-close]').click();
   await page.evaluate(()=>window.qmentumPreview.enableParticipation());
   await page.locator('#qm-year').selectOption('2026');
-  await page.locator('[data-qm-indicator="QM01"]').click();await page.getByRole('button',{name:'MARÇO',exact:true}).click();
+  await page.locator('[data-qm-indicator="QM01"]').click();await page.getByRole('button',{name:'1º TRIMESTRE 2026',exact:true}).click();
+  await page.getByRole('button',{name:'RESULTADO FINAL',exact:true}).click();
   await page.waitForSelector('[data-qm-action="ack-analysis"]');
   await page.locator('[data-qm-action="ack-analysis"]').click();await page.waitForFunction(()=>document.querySelector('.qm-participation')?.textContent.includes('confirmada · 1 ponto'));assert.equal(await page.locator('[data-qm-action="ack-analysis"]').count(),0);checks++;
   await page.locator('[data-qm-suggestion]').fill('Sugestão local sintética de melhoria.');await page.locator('[data-qm-action="suggest-analysis"]').click();await page.waitForFunction(()=>document.querySelector('.qm-participation')?.textContent.includes('aguardando aprovação'));assert.equal(await page.locator('[data-qm-action="suggest-analysis"]').count(),0);checks++;
