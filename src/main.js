@@ -2019,7 +2019,7 @@ async function loadModule(route) {
         participationReaders,
         contactFailed:contactsResult.status==='rejected',profilesFailed:profilesResult.status==='rejected'
       });
-      administration?.bind();
+      cleanupCurrentModule=administration?.bind()||null;
       if(!can('peopleManage')||!operationalRouteActivityAllowed('people'))return;
       content.insertAdjacentHTML('beforeend','<button class="secondary-button" type="button" id="sync-event-members">Atualizar siglas de Eventos</button><p id="event-members-sync-status" class="record-meta" role="status" aria-live="polite"></p>');
       content.querySelector('#sync-event-members').addEventListener('click',async event=>{
@@ -2228,7 +2228,7 @@ async function readPeoplePushStatus(subjectUid,isCurrent) {
 }
 
 async function preparePeopleAdministration({content,profiles,isCurrent,readPushStatus}) {
-    const [{readUserAppUpdates,saveUserPermissions},{latestPwaInstallation}]=await Promise.all([
+    const [{readUserAppUpdates,saveUserPermissions,watchAppInstallations},{latestAppConnection}]=await Promise.all([
       import('./fi-admin-data.js'),import('./app-installation-status.js')
     ]);
     if(!isCurrent())return null;
@@ -2245,16 +2245,20 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
       const cohortSummary = firstLoginCohortAdminUiEnabled && can('admin') ? `<small>Primeiro login: ${cohort}${profile.firstLoginCohort ? '' : ' · não classificado'}</small>` : '';
       const fhControl=can('labelsManage')&&(typeof operationalRouteActivityAllowed!=='function'||operationalRouteActivityAllowed('labels'))?`<details class="fh-label-permissions" data-fh-profile="${escapeHtml(profile.uid)}"><summary>Permissões de Etiquetas · FH</summary><fieldset><legend>Acesso independente em FH</legend>${[['labelsRead','Consultar etiquetas'],['labelsWrite','Registrar e editar etiquetas'],['labelsManage','Administrar Etiquetas e permissões']].map(([key,title])=>`<label class="permission-option"><input type="checkbox" data-fh-label-permission="${key}" disabled><span>${title}</span></label>`).join('')}</fieldset><button type="button" class="secondary-button" data-save-fh-label-permissions="${escapeHtml(profile.uid)}" disabled>Salvar permissões em FH</button><small role="status" data-fh-permission-status></small></details>`:'';
       const initialStatus=can('admin')?'Aguardando consulta':'Disponível para administradores';
-      return `<details class="people-account-actions" data-admin-user-row="${escapeHtml(profile.uid)}"><summary class="people-manage-trigger">Gerenciar usuário</summary><dl class="people-pwa-status" aria-live="polite"><div><dt>Última conexão com o PWA</dt><dd data-pwa-last-seen>${initialStatus}</dd></div><div><dt>Versão atual do PWA</dt><dd data-pwa-version>—</dd></div><div><dt>Push</dt><dd data-people-push>${readPushStatus?'Aguardando consulta':'Status indisponível'}</dd></div></dl><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small>${cohortSummary}</div><div class="admin-user-actions">${editControl}</div><div data-user-editor-slot></div>${cohortControl}${fhControl}</details>`;
+      return `<details class="people-account-actions" data-admin-user-row="${escapeHtml(profile.uid)}"><summary class="people-manage-trigger">Gerenciar usuário</summary><dl class="people-pwa-status" aria-live="polite"><div><dt>Última conexão com o PWA</dt><dd data-pwa-last-seen>${initialStatus}</dd></div><div><dt>Versão atual do PWA</dt><dd data-pwa-version>—</dd></div><div><dt>Último acesso pelo navegador</dt><dd data-browser-last-seen>${initialStatus}</dd><dd data-browser-version hidden></dd></div><div><dt>Push</dt><dd data-people-push>${readPushStatus?'Aguardando consulta':'Status indisponível'}</dd></div></dl><p class="record-meta" data-people-connection-status role="status" hidden></p><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small>${cohortSummary}</div><div class="admin-user-actions">${editControl}</div><div data-user-editor-slot></div>${cohortControl}${fhControl}</details>`;
     };
 
     function bind(){
+      const stopWatching=[];
       const profilesByUid=new Map(profiles.map(profile=>[profile.uid,profile]));
       content.querySelectorAll('[data-admin-user-row]').forEach(row=>{
         const profile=profilesByUid.get(row.dataset.adminUserRow);
         if(!profile)return;
         const lastSeen=row.querySelector('[data-pwa-last-seen]');
         const version=row.querySelector('[data-pwa-version]');
+        const browserLastSeen=row.querySelector('[data-browser-last-seen]');
+        const browserVersion=row.querySelector('[data-browser-version]');
+        const connectionStatus=row.querySelector('[data-people-connection-status]');
         const push=row.querySelector('[data-people-push]');
         let checkingPush=false;
         if(readPushStatus)row.addEventListener('toggle',async()=>{
@@ -2271,22 +2275,60 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
             if(isCurrent())push.textContent='Status indisponível';
           }finally{checkingPush=false;}
         });
-        let reading=false;
-        row.addEventListener('toggle',async()=>{
-          if(!row.open||reading||!isCurrent()||!can('admin'))return;
-          reading=true;
-          lastSeen.textContent='Consultando…';
+        const card=row.closest('.people-card');
+        const canObserve=()=>isCurrent()&&row.isConnected&&row.open&&card?.open&&can('admin');
+        let watching=false,stopDevices=null,connectionGeneration=0;
+        const stopConnection=()=>{
+          watching=false;
+          connectionGeneration++;
+          stopDevices?.();
+          stopDevices=null;
+        };
+        const refreshConnection=async()=>{
+          if(!canObserve()){stopConnection();return;}
+          if(watching)return;
+          watching=true;
+          const ticket=++connectionGeneration,actorUid=session.user.uid;
+          const currentConnection=()=>ticket===connectionGeneration&&canObserve()&&session.user.uid===actorUid;
+          const showIssue=text=>{
+            connectionStatus.textContent=text;
+            connectionStatus.hidden=!text;
+          };
+          const paint=devices=>{
+            if(!currentConnection())return;
+            const installed=latestAppConnection(devices,deployment.target,'standalone');
+            const browser=latestAppConnection(devices,deployment.target,'browser');
+            const format=connection=>connection?formatDisplayDateTime(connection.lastSeenAt,{seconds:true}):'Sem conexão registrada';
+            lastSeen.textContent=format(installed);
+            version.textContent=installed?deviceVersionLabel(installed.device):'—';
+            browserLastSeen.textContent=format(browser);
+            browserVersion.textContent=browser?'Versão: '+deviceVersionLabel(browser.device):'';
+            browserVersion.hidden=!browser;
+            showIssue('');
+          };
+          lastSeen.textContent=browserLastSeen.textContent='Consultando…';
           version.textContent='—';
+          browserVersion.hidden=true;
+          showIssue('');
           try{
-            const {devices}=await readUserAppUpdates(session.user.uid,profile.uid);
-            if(!isCurrent()||!can('admin'))return;
-            const latest=latestPwaInstallation(devices,deployment.target);
-            lastSeen.textContent=latest?formatDisplayDateTime(latest.lastSeenAt,{seconds:true}):'Sem conexão registrada';
-            if(latest)version.textContent=deviceVersionLabel(latest.device);
+            const {devices}=await readUserAppUpdates(actorUid,profile.uid);
+            if(!currentConnection())return;
+            paint(devices);
+            stopDevices=watchAppInstallations(actorUid,profile.uid,paint,()=>{
+              if(!currentConnection())return;
+              stopConnection();
+              showIssue('Atualização ao vivo indisponível. Feche e reabra o cartão para consultar novamente.');
+            });
           }catch{
-            if(isCurrent()&&can('admin'))lastSeen.textContent='Consulta indisponível';
-          }finally{reading=false;}
-        });
+            if(!currentConnection())return;
+            stopConnection();
+            if(lastSeen.textContent==='Consultando…')lastSeen.textContent=browserLastSeen.textContent='Consulta indisponível';
+            showIssue('Feche e reabra o cartão para consultar novamente.');
+          }
+        };
+        row.addEventListener('toggle',refreshConnection);
+        card?.addEventListener('toggle',refreshConnection);
+        stopWatching.push(stopConnection);
         const edit=row.querySelector('[data-edit-user]');
         const slot=row.querySelector('[data-user-editor-slot]');
         edit?.addEventListener('click',()=>{
@@ -2394,6 +2436,7 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
           button.disabled = false;
         }
       }));
+      return ()=>stopWatching.forEach(stop=>stop());
     }
     return {renderProfile,bind};
 }
