@@ -1,5 +1,5 @@
 import {getIndicator} from './qmentum-catalog.js';
-import {percent,RESULT_LABELS,compareResults} from './qmentum-engine.js';
+import {RESULT_LABELS,compareResults} from './qmentum-engine.js';
 export const escapeQ=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const MONTHS=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const chartPercentFormatter=new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2});
@@ -41,7 +41,6 @@ export function performanceChart(current,previous) {
  const other=target??previous.ratio;
  return `<figure class="qm-chart"><figcaption>Performance — ${target===null?'comparação histórica':'meta vigente'}</figcaption><svg viewBox="0 0 560 115" role="img" aria-label="Resultado ${chartPercent(current.ratio)}; ${target===null?'anterior':'meta'} ${chartPercent(other)}"><text x="0" y="20">Atual</text><rect x="95" y="5" width="${current.ratio*320}" height="25" fill="#127a80"/><text x="420" y="23">${chartPercent(current.ratio)}</text><text x="0" y="65">${target===null?'Anterior':'Meta'}</text><rect x="95" y="47" width="${other*320}" height="25" fill="#956915"/><text x="420" y="65">${chartPercent(other)}</text></svg><p>Atual: ${current.N}/${current.D}. ${target===null?`Anterior: ${previous.N}/${previous.D}. Variação: ${comparison.points.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} p.p.`:`Meta: ${chartPercent(target)}; origem ${escapeQ(current.targetSource)}.`}</p></figure>`;
 }
-export function resultCard(result){return `<strong>${percent(result?.ratio)}</strong><span>N ${result?.N??'—'} / D ${result?.D??'—'}</span><small>${escapeQ(RESULT_LABELS[result?.status]||'Sem dados')} · Meta ${percent(result?.target)}</small>`;}
 export function exportQmentumCsv(months,unitLabel) {
  const rows=[['Unidade','Ano','Mês','Indicador','Numerador','Denominador','Razão','Estado','Fonte','Versão da definição','Versão da entrada','Meta','Meta validada','Legado']];
  for(const month of months)for(const result of Object.values(month.results))rows.push([unitLabel,month.year,month.month,getIndicator(result.indicatorId)?.name??result.indicatorId,result.N,result.D,result.ratio,RESULT_LABELS[result.status],result.sourceMode,result.definitionVersion,month.version,result.target,result.targetValidated,month.inputs.legacyRates[result.indicatorId]?.value??null]);
