@@ -54,10 +54,8 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   const grid=root.querySelector('.qm-grid');
   const scroll=grid.scrollTop;
   const lastMonth=lastChartMonth(year);
-  const latest=rows.filter(row=>row.month<=lastMonth).reduce((current,row)=>!current||row.month>current.month?row:current,null);
   grid.innerHTML=QMENTUM_INDICATORS.map(indicator=>`<article class="qm-indicator" data-qm-card="${indicator.id}">
    <h2 class="qm-indicator__name">${e(indicator.name)}</h2>
-   ${latest?`<div class="qm-indicator__result"><span class="qm-indicator__reference">${FULL_MONTHS[latest.month-1]} de ${year}</span>${resultCard(latest.results[indicator.id])}</div>`:''}
    ${annualColumnChart(monthlySeries(rows,indicator.id,year),lastMonth)}
    <button type="button" class="qm-analysis-button" data-qm-indicator="${indicator.id}" aria-label="Análise de indicador: ${e(indicator.name)}">ANÁLISE DE INDICADOR</button>
   </article>`).join('');
