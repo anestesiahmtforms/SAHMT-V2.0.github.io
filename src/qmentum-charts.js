@@ -1,6 +1,27 @@
+import {getIndicator} from './qmentum-catalog.js';
 import {percent,RESULT_LABELS,compareResults} from './qmentum-engine.js';
 export const escapeQ=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const MONTHS=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+export function annualColumnChart(series,lastMonth) {
+ const months=series.slice(0,lastMonth);
+ if(!months.length)return '<p class="qm-annual-empty">Nenhuma competência disponível neste ano.</p>';
+ const values=months.map(({result})=>Number.isFinite(result?.ratio)&&result.ratio>=0?result.ratio:null);
+ const maximum=Math.max(...values,0);
+ return `<figure class="qm-annual-chart">
+  <figcaption>Evolução mensal</figcaption>
+  <ol class="qm-annual-columns">${months.map(({month,result},index)=>{
+   const ratio=values[index],label=MONTHS[month-1];
+   const state=ratio===null?'missing':ratio===0?'zero':'value';
+   const height=ratio>0?Math.max(2,ratio/maximum*100):0;
+   const detail=ratio===null?RESULT_LABELS[result?.status]||'Sem dados':percent(ratio);
+   return `<li data-qm-column="${month}" data-state="${state}" aria-label="${label}: ${escapeQ(detail)}">
+    <span class="qm-annual-value">${percent(ratio)}</span>
+    <span class="qm-annual-track" aria-hidden="true"><i style="--qm-column-height:${height}%"></i></span>
+    <span class="qm-annual-month">${label}</span>
+   </li>`;
+  }).join('')}</ol>
+ </figure>`;
+}
 export function monthlyChart(series,{title='Evolução mensal',target=null}={}) {
  const months=MONTHS.map((label,index)=>({label,result:series.find(item=>item.month===index+1)?.result??null}));
  return `<figure class="qm-chart qm-monthly-chart"><figcaption>${escapeQ(title)}</figcaption>${target!==null?`<p class="qm-monthly-target">Meta: ${escapeQ(percent(target))}</p>`:''}<ol class="qm-monthly-bars" aria-label="${escapeQ(title)}: resultados de janeiro a dezembro">${months.map(({label,result})=>{
@@ -19,7 +40,7 @@ export function performanceChart(current,previous) {
 export function resultCard(result){return `<strong>${percent(result?.ratio)}</strong><span>N ${result?.N??'—'} / D ${result?.D??'—'}</span><small>${escapeQ(RESULT_LABELS[result?.status]||'Sem dados')} · Meta ${percent(result?.target)}</small>`;}
 export function exportQmentumCsv(months,unitLabel) {
  const rows=[['Unidade','Ano','Mês','Indicador','Numerador','Denominador','Razão','Estado','Fonte','Versão da definição','Versão da entrada','Meta','Meta validada','Legado']];
- for(const month of months)for(const result of Object.values(month.results))rows.push([unitLabel,month.year,month.month,result.indicatorId,result.N,result.D,result.ratio,RESULT_LABELS[result.status],result.sourceMode,result.definitionVersion,month.version,result.target,result.targetValidated,month.inputs.legacyRates[result.indicatorId]?.value??null]);
+ for(const month of months)for(const result of Object.values(month.results))rows.push([unitLabel,month.year,month.month,getIndicator(result.indicatorId)?.name??result.indicatorId,result.N,result.D,result.ratio,RESULT_LABELS[result.status],result.sourceMode,result.definitionVersion,month.version,result.target,result.targetValidated,month.inputs.legacyRates[result.indicatorId]?.value??null]);
  const cell=value=>{const raw=String(value??'');return '"'+(/^[=+@-]/.test(raw)?"'"+raw:raw).replaceAll('"','""')+'"';};
  return '\uFEFF'+rows.map(row=>row.map(cell).join(';')).join('\r\n');
 }

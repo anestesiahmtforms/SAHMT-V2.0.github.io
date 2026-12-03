@@ -54,7 +54,7 @@ export const governancePanels={
  ]},
  communication:{title:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',parent:'home'},
  records:{title:'REGISTROS DE INDICADORES',icon:'records',parent:'home',items:[
-  {label:'INDICADORES OBRIGATÓRIOS QMENTUM',icon:'indicators',route:'qmentum',access:'qmentum'},
+  {label:'REGISTRO E ANÁLISE DE INDICADORES',icon:'indicators',route:'qmentum',access:'qmentum'},
   {label:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',panel:'strategicIndicators',access:'records'},
   {label:'INDICADORES DAS ROPS',icon:'indicators',panel:'ropIndicators',access:'records'},
   {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}

@@ -7,8 +7,8 @@ test('FC to Home remains usable with delayed reads, rapid reentry and pending lo
  const base='/SAHMT-V2.0.github.io/';
  const stubs={
   'firebase-app.js':'export const firebaseConfigured=false,app=null,appCheckReady=Promise.resolve(null);',
-  'auth.js':`const user={uid:'fc-navigation-fixture',email:'fixture@example.test',displayName:'Teste FC'};
-   export function watchSession(fn){fn({status:'signed-in',user,offline:false,profile:{uid:user.uid,displayName:user.displayName,active:true,access:true,role:'administrador_app',permissions:{admin:true,scheduleRead:true,occurrencesRead:true,occurrencesWrite:true}}});return()=>{};}
+  'auth.js':`const user={uid:'fc-navigation-fixture',email:'fixture@example.test',emailVerified:true,displayName:'Teste FC'};
+   export function watchSession(fn){fn({status:'signed-in',user,offline:false,profile:{uid:user.uid,email:user.email,displayName:user.displayName,active:true,access:true,role:'administrador_app',permissions:{admin:true,scheduleRead:true,occurrencesRead:true,occurrencesWrite:true}}});return()=>{};}
    export async function retryAuthenticatedProfile(){}export async function signInGoogle(){}export async function signOutGlobal(){return true;}`,
   'data-lite.js':`export async function readAppFeatures(){return {management:true,trainings:true,occurrences:true};}export async function readSchedule(){return null;}export async function listActiveContacts(){return [];}export async function listVacationsForDate(){return [];}`,
   'data.js':`export async function syncQueuedOperations(){return {};}export async function listUnsentChecklistTransfers(){return [];}export async function flushOperationalSheetDelivery(){}export async function listModuleRecords(){return [];}export async function getAppFeatures(){return {};}`,
@@ -39,15 +39,16 @@ test('FC to Home remains usable with delayed reads, rapid reentry and pending lo
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.goto(origin+base+'tests/fc-home.html#/qmentum');
-  await page.waitForFunction(()=>window.fcFixture?.requests[0]?.open);
-  const goHome=async()=>{await page.locator('.brand[data-route="home"]').click();await page.waitForSelector('#schedule-date',{timeout:3000});assert.equal(new URL(page.url()).hash,'#/home');};
+  await page.waitForFunction(()=>window.fcFixture?.requests[0]?.open,null,{timeout:10000}).catch(async error=>{
+   throw new Error('Falha ao abrir o painel: '+await page.locator('body').innerText()+' '+errors.join(' '),{cause:error});
+  });
+  const goHome=async()=>{await page.locator('.brand[data-route="home"]').click();await page.waitForSelector('.app-shell--home',{timeout:3000});assert.equal(new URL(page.url()).hash,'#/home');};
   await goHome();
   await page.evaluate(()=>location.hash='#/qmentum');
   await page.waitForFunction(()=>window.fcFixture.requests[1]?.open);
   await page.evaluate(()=>window.fcFixture.requests[1].open());
   await page.waitForFunction(()=>window.fcFixture.requests[1].year);
   await page.evaluate(()=>window.fcFixture.requests[1].year());
-  await page.getByRole('button',{name:'INDICADORES OBRIGATÓRIOS QMENTUM',exact:true}).click();
   await page.waitForSelector('[data-qm-indicator="QM01"]');
   // An older opening finishes after reentry. It must not seize the new page's cleanup.
   await page.evaluate(()=>window.fcFixture.requests[0].open());
@@ -57,7 +58,7 @@ test('FC to Home remains usable with delayed reads, rapid reentry and pending lo
   await page.locator('[data-count="techniqueChanges"]').fill('7');
   // Browser/PWA back can change the route while a top-layer dialog is open.
   await page.evaluate(()=>location.hash='#/home');
-  await page.waitForSelector('#schedule-date',{timeout:3000});
+  await page.waitForSelector('.app-shell--home',{timeout:3000});
   assert.equal(await page.locator('dialog[open]').count(),0);
   assert.equal(await page.evaluate(()=>[...window.fcFixture.drafts.values()][0]?.inputs.counts.techniqueChanges),7);
   await page.locator('.brand[data-route="home"]').click();
@@ -70,7 +71,7 @@ test('FC to Home remains usable with delayed reads, rapid reentry and pending lo
   await goHome();
   await page.evaluate(()=>window.fcFixture.requests[2].year());
   await page.waitForTimeout(100);
-  assert.equal(await page.locator('#schedule-date').count(),1);
+  assert.equal(await page.locator('.app-shell--home').count(),1);
   assert.equal(await page.locator('dialog[open]').count(),0);
   await page.evaluate(()=>location.hash='#/occurrences');
   await page.locator('[data-occurrence-open="registration"]').click();

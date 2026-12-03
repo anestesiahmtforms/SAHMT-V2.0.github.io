@@ -42,6 +42,6 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
  };
  const drafts={read:()=>null,save:()=>{},remove:()=>{}};
  root.innerHTML=renderQmentumShell({baseUrl:import.meta.env.BASE_URL,displayName:'Synthetic monthly UI'});
- state.cleanup=await mountQmentumModule(root.querySelector('#module-content'),{repository,uid:'synthetic-monthly-ui',drafts});
+ state.cleanup=await mountQmentumModule(root.querySelector('#module-content'),{repository,uid:'synthetic-monthly-ui',drafts,now:new Date('2026-11-20T12:00:00-03:00')});
  return state;
 }

@@ -25,19 +25,15 @@ test('failed unit, period and definition loads preserve the prior scope and draf
    };
    const key=s=>[s.uid,s.unitId,s.period].join(':');
    const drafts={read:s=>structuredClone(state.drafts.get(key(s))||null),save:(s,value)=>state.drafts.set(key(s),structuredClone(value)),remove:s=>state.drafts.delete(key(s))};
-   window.runtime=state;window.runtime.cleanup=await mountQmentumModule(document.querySelector('#root'),{repository:repo,uid:'synthetic-runtime',drafts});
+   window.runtime=state;window.runtime.cleanup=await mountQmentumModule(document.querySelector('#root'),{repository:repo,uid:'synthetic-runtime',drafts,now:new Date('2026-11-20T12:00:00-03:00')});
   },base);
-  const openIndicator=async()=>{
-   await page.locator('[data-qm-action="indicators"]').click();
-   await page.getByRole('button',{name:'Indicadores de Novembro',exact:true}).click();
-   await page.locator('[data-qm-indicator="QM01"]').click();
-  };
-  const returnHome=async()=>{for(let navigation=0;navigation<3;navigation++)await page.locator('[data-qm-close]').click();};
+  const openIndicator=()=>page.locator('[data-qm-indicator="QM01"]').click();
+  const returnHome=()=>page.locator('[data-qm-close]').click();
   await openIndicator();
   const originalDate=await page.locator('[data-date]').inputValue();
   await page.locator('[data-count="techniqueChanges"]').fill('7');
   await returnHome();
-  const originalMonth=await page.locator('#qm-date').inputValue();
+  const originalYear=await page.locator('#qm-year').inputValue();
   await page.evaluate(()=>window.runtime.failedUnit='unit-b');
   await page.locator('#qm-unit').selectOption('unit-b');
   await page.waitForFunction(()=>document.querySelector('.qm-module-status').textContent.includes('Não foi possível'));
@@ -55,9 +51,9 @@ test('failed unit, period and definition loads preserve the prior scope and draf
   assert.equal(await page.locator('[data-count="techniqueChanges"]').inputValue(),'9');
   await returnHome();
   await page.evaluate(()=>{window.runtime.failedYear=null;window.runtime.failedDefinition=true;});
-  await page.locator('#qm-date').fill(nextYear+'-02');await page.locator('#qm-date').dispatchEvent('change');
+  await page.locator('#qm-year').selectOption(String(nextYear));
   await page.waitForFunction(()=>document.querySelector('.qm-module-status').textContent.includes('Não foi possível'));
-  assert.equal(await page.locator('#qm-date').inputValue(),originalMonth);
+  assert.equal(await page.locator('#qm-year').inputValue(),originalYear);
   await openIndicator();
   assert.equal(await page.locator('[data-count="techniqueChanges"]').inputValue(),'9');
   const draft=await page.evaluate(()=>[...window.runtime.drafts].map(([key,value])=>({key,count:value.inputs.counts.techniqueChanges})));
