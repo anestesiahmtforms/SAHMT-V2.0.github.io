@@ -1,6 +1,7 @@
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import {QMENTUM_INDICATORS} from '../src/qmentum-catalog.js';
 const {chromium,webkit}=createRequire(import.meta.url)('playwright');
 const base=process.env.QMENTUM_PREVIEW_URL||'http://127.0.0.1:5184/SAHMT-V2.0.github.io/tests/fixtures/qmentum-preview.html';
 const url=new URL(base);assert.ok(['127.0.0.1','localhost'].includes(url.hostname),'Local preview only');
@@ -31,12 +32,21 @@ try {
   };
   const closeEntry=async()=>{for(let i=0;i<2;i++)await page.locator('[data-qm-close]').click();};
   await openEntry();
+  const header=page.locator('dialog .qm-dialog__header');
+  assert.equal(await header.locator('small').count(),0);
+  assert.equal(await header.locator('h3').evaluate(node=>getComputedStyle(node).textAlign),'center');
+  assert.equal(await page.locator('dialog input[type="date"], dialog select').count(),0);
+  assert.doesNotMatch(await page.locator('dialog').innerText(),/Um registro por unidade|Origem:|DATA \/ COMPETÊNCIA/);
+  for(const {name,numerator} of QMENTUM_INDICATORS){
+   assert.equal(await page.getByRole('spinbutton',{name,exact:true}).getAttribute('data-count'),numerator);
+  }
+  checks+=4+QMENTUM_INDICATORS.length;
   await page.locator('[data-count="safeSurgeryCompliant"]').fill('98');await page.locator('[data-count="safeSurgeryEligible"]').fill('100');await page.locator('[data-qm-action="save"]').click();
   await page.waitForFunction(()=>document.querySelector('.qm-status')?.textContent.includes('salva no FC'));assert.equal(await page.evaluate(()=>window.qmentumPreview.rows.length),1);checks++;
-  const original=await page.locator('[data-date]').inputValue();assert.ok(await page.locator('[data-date]').isDisabled());checks++;
+  const original=await header.locator('h3').innerText();
   await closeEntry();await openEntry();
   assert.equal(await page.locator('[data-count="safeSurgeryCompliant"]').inputValue(),'98');
-  assert.equal(await page.locator('[data-date]').inputValue(),original);checks+=2;
+  assert.equal(await header.locator('h3').innerText(),original);checks+=2;
   assert.equal(await page.locator('[data-count]').count(),await page.evaluate(()=>Object.keys(window.qmentumPreview.emptyInputs().counts).length));checks++;
   await page.locator('[data-count="general"]').fill('15');await closeEntry();await openEntry();
   assert.equal(await page.locator('[data-count="general"]').inputValue(),'15');checks++;

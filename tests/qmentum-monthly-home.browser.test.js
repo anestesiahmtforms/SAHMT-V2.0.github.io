@@ -140,7 +140,7 @@ test('year selection and the shared entry modal keep each month isolated',async(
   await close(page);
   await openEntry(page,6);
   await page.getByRole('button',{name:'Entrada Manual',exact:true}).click();
-  assert.equal(await page.locator('[data-state="anestheticProcedures"]').inputValue(),'MISSING');
+  assert.equal(await page.locator('[data-count="anestheticProcedures"]').inputValue(),'');
   await close(page);await close(page);
   await openEntry(page,8);
   await page.getByRole('button',{name:'Escanear Imagem',exact:true}).click();
@@ -151,12 +151,12 @@ test('year selection and the shared entry modal keep each month isolated',async(
   await close(page);
   assert.equal(await page.locator('[data-entry-month]').inputValue(),'8');
   await page.getByRole('button',{name:'Entrada Manual',exact:true}).click();
-  assert.equal(await page.locator('[data-date]').inputValue(),'2026-08-01');
+  assert.equal(await page.locator('#qm-dialog-title').innerText(),'AGOSTO - 2026');
   await page.locator('[data-count="surgical"]').fill('1000');
   await page.locator('[data-count="techniqueChanges"]').fill('0');
   await page.locator('[data-qm-action="save"]').click();
   await page.waitForFunction(()=>window.monthly.writes.length===1&&document.querySelector('.qm-status')?.textContent.includes('salva no FC'));
-  assert.deepEqual(await page.evaluate(()=>{const w=window.monthly.writes[0];return [w.unitId,w.year,w.month,w.inputs.counts.techniqueChanges];}),['synthetic-a',2026,8,0]);
+  assert.deepEqual(await page.evaluate(()=>{const w=window.monthly.writes[0];return [w.unitId,w.year,w.month,w.referenceDate,w.inputs.counts.techniqueChanges];}),['synthetic-a',2026,8,'2026-08-01',0]);
   await close(page);await close(page);
   const august=page.locator('[data-qm-card="QM01"] [data-qm-column="8"]');
   assert.equal(await august.getAttribute('data-state'),'zero');
@@ -178,11 +178,10 @@ test('year selection and the shared entry modal keep each month isolated',async(
   assert.equal(await page.locator('[data-entry-month]').inputValue(),'2');
   await page.getByRole('button',{name:'Entrada Manual',exact:true}).click();
   assert.equal(await page.locator('#qm-dialog-title').innerText(),'FEVEREIRO - 2027');
-  assert.equal(await page.locator('[data-date]').inputValue(),'2027-02-01');
   await page.locator('[data-count="surgical"]').fill('2000');
   await page.locator('[data-qm-action="save"]').click();
   await page.waitForFunction(()=>window.monthly.writes.length===2&&document.querySelector('.qm-status')?.textContent.includes('salva no FC'));
-  assert.deepEqual(await page.evaluate(()=>window.monthly.writes.map(w=>[w.year,w.month])),[[2026,8],[2027,2]]);
+  assert.deepEqual(await page.evaluate(()=>window.monthly.writes.map(w=>[w.year,w.month,w.referenceDate])),[[2026,8,'2026-08-01'],[2027,2,'2027-02-01']]);
   await close(page);await close(page);
   assert.equal(await page.locator('#qm-year').inputValue(),'2027');
   await page.getByText('Nenhuma competência disponível neste ano.').first().waitFor();
