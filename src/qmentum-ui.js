@@ -13,7 +13,10 @@ const clone=x=>structuredClone(x);
 const FULL_MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const FIRST_INDICATOR_YEAR=2026;
 const LAST_INDICATOR_YEAR=2200;
-const indicatorYears=Array.from({length:LAST_INDICATOR_YEAR-FIRST_INDICATOR_YEAR+1},(_,index)=>FIRST_INDICATOR_YEAR+index);
+const yearOptions=Array.from({length:LAST_INDICATOR_YEAR-FIRST_INDICATOR_YEAR+1},(_,index)=>{
+ const year=FIRST_INDICATOR_YEAR+index;
+ return `<option value="${year}">${year}</option>`;
+}).join('');
 const message=error=>({
  QMENTUM_WRITE_BUSY:'O servidor está concluindo outra operação. Seu rascunho foi preservado; tente salvar novamente.',QMENTUM_WRITE_UNAVAILABLE:'Não foi possível confirmar o salvamento. Seu rascunho está preservado; tente novamente para conferir a mesma solicitação, sem duplicá-la.',QMENTUM_WRITE_DISABLED:'O salvamento do QMENTUM ainda não está habilitado.',QMENTUM_WRITE_CONFIG_REQUIRED:'O canal de salvamento do QMENTUM ainda não está configurado.',
  QMENTUM_PERMISSION_DENIED:'Seu acesso ao QMENTUM ou à unidade não está liberado.',QMENTUM_CONFIG_REQUIRED:'A configuração institucional do QMENTUM ainda não está liberada no FC.',
@@ -59,7 +62,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  };
  root.innerHTML=`<section class="qm-module" aria-label="Registro e análise de indicadores">
   <div class="qm-controls">
-   <label class="qm-field qm-year-field">Ano<select id="qm-year" aria-label="Escolher ano">${indicatorYears.map(option=>`<option value="${option}">${option}</option>`).join('')}</select></label>
+   <label class="qm-field qm-year-field">Ano<select id="qm-year" aria-label="Escolher ano">${yearOptions}</select></label>
    ${button('entry','ENTRADA DE DADOS')}
    <label class="qm-field"${context.units.length===1?' hidden':''}>Unidade<select id="qm-unit">${context.units.map(unit=>`<option value="${e(unit.unitId)}">${e(unit.name)}</option>`).join('')}</select></label>
   </div>
@@ -129,7 +132,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  const renderEntrySelection=(selectedMonth=year===todayYear?todayMonth:month)=>{
   mode='entry-selection';
   show('Entrada de dados',`<div class="qm-entry-period">
-   <label class="qm-field">Ano<input data-entry-year value="${year}" readonly></label>
+   <label class="qm-field">Ano<select data-entry-year aria-label="Ano">${yearOptions}</select></label>
    <label class="qm-field">Mês<select data-entry-month>${FULL_MONTHS.map((label,index)=>`<option value="${index+1}"${selectedMonth===index+1?' selected':''}>${label}</option>`).join('')}</select></label>
   </div><div class="qm-banner__actions">
    ${button('manual-entry','Entrada Manual')}
@@ -139,16 +142,21 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    ${manager?button('import','Importar XLSX')+button('config','Definições e metas'):''}
    ${manager&&repo.prints?button('prints','Importação histórica de imagens'):''}
   </div></details>`,{showPeriod:false,banner:true});
+  const yearSelect=modal.querySelector('[data-entry-year]');
+  yearSelect.value=String(year);
   const monthSelect=modal.querySelector('[data-entry-month]');
   const scan=modal.querySelector('[data-qm-action="scan-image"]');
-  const updateScan=()=>{scan.disabled=!manager||rows.find(row=>row.month===Number(monthSelect.value))?.status==='CLOSED';};
-  monthSelect.onchange=updateScan;
+  const updateScan=()=>{
+   const selectedClosedMonth=Number(yearSelect.value)===year&&rows.some(row=>row.month===Number(monthSelect.value)&&row.status==='CLOSED');
+   scan.disabled=!manager||selectedClosedMonth;
+  };
+  yearSelect.onchange=monthSelect.onchange=updateScan;
   updateScan();
   modal.querySelectorAll('[data-qm-action]').forEach(node=>node.onclick=()=>run(async()=>{
-   const selected=Number(monthSelect.value);
+   const selectedYear=Number(yearSelect.value),selectedMonth=Number(monthSelect.value);
    if(!remember())return;
-   if(selected!==month){
-    if(!await load({month:selected}))return;
+   if(selectedYear!==year||selectedMonth!==month){
+    if(!await load({year:selectedYear,month:selectedMonth}))return;
     monthlyPreview=null;
    }
    const action=node.dataset.qmAction;
@@ -159,7 +167,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
     return;
    }
    return openTool(action);
-  }).finally(()=>{if(monthSelect.isConnected)updateScan();}));
+  }).finally(()=>{if(yearSelect.isConnected)updateScan();}));
  };
  const renderImageScanner=()=>{
   mode='scan-image';
