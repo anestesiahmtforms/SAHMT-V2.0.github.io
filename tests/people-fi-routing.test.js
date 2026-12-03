@@ -11,13 +11,13 @@ test('Pessoas groups the directory in display order and keeps contacts without a
  const host={querySelectorAll:()=>[]};
  const contacts=[
   {sigla:'ZZ',name:'Zélia',role:'R3'},
-  {sigla:'BB',name:'Bruno',role:'Residente R3'},
-  {sigla:'AA',name:'Ana',role:'Substituto',email:'ana@example.test'},
+  {sigla:'BB',name:'Bruno',role:'Residente R3',email:'bruno@example.test',phone:'(00) 90000-0001'},
+  {sigla:'AA',name:'Ana',role:'Substituto',email:'ana@example.test',phone:'(00) 90000-0002'},
   {sigla:'CC',name:'Caio',role:'Residente'}
  ];
  const profiles=[
   {uid:'ana',email:'ana@example.test',memberCategories:['EFETIVO','GESTOR']},
-  {uid:'davi',email:'davi@example.test',displayName:'Davi',memberCategories:['SUBSTITUTO']},
+  {uid:'davi',email:'davi@example.test',phone:'(00) 90000-0003',displayName:'Davi',memberCategories:['SUBSTITUTO']},
   {uid:'elio',email:'elio@example.test',displayName:'Élio',memberCategories:['RESIDENTE_2']}
  ];
  mountPeopleDirectory(host,{contacts,profiles,roleLabel:role=>role});
@@ -25,7 +25,16 @@ test('Pessoas groups the directory in display order and keeps contacts without a
   ['Efetivos','Residentes','Substitutos']);
  assert.deepEqual([...host.innerHTML.matchAll(/<strong>([^<]+)<\/strong>/g)].map(match=>match[1]),
   ['Ana','Bruno','Caio','Élio','Zélia','Davi']);
- assert.doesNotMatch(host.innerHTML,/Informações pessoais|@example\.test/);
+ const cards=host.innerHTML.match(/<li\b[\s\S]*?<\/li>/g);
+ const htmlFor=name=>cards.find(card=>card.includes(`<strong>${name}</strong>`));
+ assert.doesNotMatch(htmlFor('Ana'),/E-mail|Telefone|ana@example\.test|90000-0002/);
+ assert.match(htmlFor('Bruno'),/<dt>E-mail<\/dt><dd>bruno@example\.test<\/dd>/);
+ assert.match(htmlFor('Bruno'),/<dt>Telefone<\/dt><dd>\(00\) 90000-0001<\/dd>/);
+ assert.match(htmlFor('Davi'),/<dt>E-mail<\/dt><dd>davi@example\.test<\/dd>/);
+ assert.match(htmlFor('Davi'),/<dt>Telefone<\/dt><dd>\(00\) 90000-0003<\/dd>/);
+ assert.match(htmlFor('Élio'),/<dt>E-mail<\/dt><dd>elio@example\.test<\/dd>/);
+ assert.match(htmlFor('Élio'),/<dt>Telefone<\/dt><dd>Não informado<\/dd>/);
+ assert.match(htmlFor('Zélia'),/<dt>E-mail<\/dt><dd>Não informado<\/dd>/);
 });
 const names=['listContactCatalog','syncEventMemberDirectory','saveContact','updateContactRegistrationFields'];
 test('Pessoas shows per-account participation with a date within the cycle card and retries each source',async()=>{
