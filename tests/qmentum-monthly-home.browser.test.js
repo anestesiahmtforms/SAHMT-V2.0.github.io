@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {mkdir} from 'node:fs/promises';
-import {chromium,webkit} from 'playwright';
+import {chromium,devices,webkit} from 'playwright';
 
 const engine=process.env.QMENTUM_BROWSER==='webkit'?webkit:chromium;
 const launchOptions={
@@ -10,7 +10,7 @@ const launchOptions={
  ...(process.env.QMENTUM_BROWSER_CHANNEL?{channel:process.env.QMENTUM_BROWSER_CHANNEL}:{}),
  ...(process.env.SAHMT_TEST_BROWSER_PATH?{executablePath:process.env.SAHMT_TEST_BROWSER_PATH}:{})
 };
-const viewports=[['mobile',390,844],['tablet',768,1024],['desktop',1440,1000],['compact',320,568],['landscape',740,430]];
+const viewports=[['iphone',440,894],['mobile',390,844],['tablet',768,1024],['desktop',1440,1000],['compact',320,568],['landscape',740,430]];
 
 async function fixture(page,base,options={}) {
  await page.goto(base+'tests/fixtures/qmentum-runtime.html');
@@ -34,7 +34,8 @@ test('the annual indicator panel opens directly with read-only charts and dedica
   await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+server.config.base;
   browser=await engine.launch(launchOptions);
   for(const [name,width,height] of viewports){
-   const page=await browser.newPage({viewport:{width,height}}),errors=[];
+   const mobileContext=name==='iphone'&&engine===webkit?devices['iPhone 15 Pro Max']:{};
+   const page=await browser.newPage({...mobileContext,viewport:{width,height}}),errors=[];
    page.on('pageerror',error=>errors.push(error.message));
    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
    await fixture(page,base);
@@ -83,6 +84,7 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    const analysis=page.locator('dialog[open]');
    assert.equal(await analysis.getByRole('heading',{name:'Análises trimestrais',exact:true}).count(),1,name);
    assert.equal(await analysis.locator('.qm-quarter-menu__icon').isVisible(),true,name);
+   if(name==='iphone')await page.screenshot({path:'.local-preview/qmentum/quarter-banner-iphone.png'});
    const months=['MARÇO','JUNHO','SETEMBRO','DEZEMBRO'];
    assert.deepEqual((await analysis.innerText()).split(/\s+/).filter(Boolean),['📊','Análises','trimestrais','×',...months],name);
    assert.equal(await analysis.getByRole('button').count(),5,name);
@@ -92,6 +94,8 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    const bannerCenter=banner.x+banner.width/2;
    assert.ok(Math.abs(bannerCenter-width/2)<1&&Math.abs(banner.y+banner.height/2-height/2)<1,name);
    assert.ok(Math.abs(heading.x+heading.width/2-bannerCenter)<1&&Math.abs(grid.x+grid.width/2-bannerCenter)<1,name);
+   assert.ok(banner.y+banner.height-(grid.y+grid.height)<40,name);
+   assert.equal(await analysis.getByRole('heading').evaluate(node=>getComputedStyle(node).outlineStyle),'none',name);
    assert.ok(grid.y>heading.y+heading.height&&grid.y+grid.height<banner.y+banner.height,name);
    for(const [index,label] of months.entries()){
     await analysis.getByRole('button',{name:label,exact:true}).click();

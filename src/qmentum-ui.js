@@ -110,7 +110,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  };
  const close=()=>{if(busy||modal?.querySelector('[aria-busy="true"]')){status('Aguarde a conclusão da operação.');return;}if(!remember())return;(backAction||dismiss)();};
  const show=(title,body,{back=null,showPeriod=true,quarterMenu=false}={})=>{
-  printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=document.createElement('dialog');modal.className=quarterMenu?'qm-dialog qm-quarter-menu':'qm-dialog';modal.setAttribute('aria-labelledby','qm-dialog-title');
+  printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=document.createElement('dialog');modal.className=quarterMenu?'qm-quarter-menu':'qm-dialog';modal.setAttribute('aria-labelledby','qm-dialog-title');
   backAction=back||dismiss;
   const subtitle=showPeriod?`<small>${e(unitLabel())} · ${competenceLabel()} · ${record?.status||'Rascunho'} · Definição v${defs.version}</small>`:'';
   const icon=quarterMenu?'<span class="qm-quarter-menu__icon" aria-hidden="true">📊</span>':'';
