@@ -55,7 +55,15 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    assert.deepEqual(await first.locator('.qm-annual-month').allTextContents(),['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov'],name);
    assert.deepEqual(await first.locator('.qm-annual-value').allTextContents(),['0,01%','0,02%','0,03%','0,04%','0,05%','0,06%','—','—','—','—','—'],name);
    assert.equal(await first.locator('[data-state="missing"]').count(),5,name);
-   assert.ok(await first.locator('[data-qm-column="1"] i').evaluate(bar=>bar.getBoundingClientRect().height)>0,name);
+   const columns=await chart.locator('[data-state="value"]').evaluateAll(items=>items.map(item=>{
+    const bar=item.querySelector('i').getBoundingClientRect();
+    const value=item.querySelector('.qm-annual-value').getBoundingClientRect();
+    const month=item.querySelector('.qm-annual-month').getBoundingClientRect();
+    return {height:bar.height,labelGap:bar.top-value.bottom,monthGap:month.top-bar.bottom};
+   }));
+   assert.ok(columns[0].height>0&&columns[0].height<columns.at(-1).height,name);
+   assert.ok(columns.every(column=>column.labelGap>=0&&column.labelGap<=4),name);
+   assert.ok(columns.every(column=>column.monthGap===columns[0].monthGap),name);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name);
    const exitButton=await page.locator('.qm-home-button').boundingBox();assert.ok(exitButton.y>=0&&exitButton.y+exitButton.height<=height+1,name);
    if(name==='mobile')await page.screenshot({path:'.local-preview/qmentum/annual-design-mobile.png'});

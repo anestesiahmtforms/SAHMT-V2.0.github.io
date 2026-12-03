@@ -14,12 +14,13 @@ export function annualColumnChart(series,lastMonth) {
    const ratio=values[index],label=MONTHS[month-1];
    const state=ratio===null?'missing':ratio===0?'zero':'value';
    const weight=ratio>0?ratio/maximum:0;
-   const height=weight>0?Math.max(2,weight*100):0;
    const tone=weight>2/3?'high':weight>1/3?'medium':'low';
    const detail=ratio===null?RESULT_LABELS[result?.status]||'Sem dados':chartPercent(ratio);
    return `<li data-qm-column="${month}" data-state="${state}" data-tone="${tone}" aria-label="${label}: ${escapeQ(detail)}">
-    <span class="qm-annual-value">${chartPercent(ratio)}</span>
-    <span class="qm-annual-track" aria-hidden="true"><i style="--qm-column-height:${height}%"></i></span>
+    <span class="qm-annual-track">
+     <span class="qm-annual-value">${chartPercent(ratio)}</span>
+     <i aria-hidden="true" style="--qm-column-weight:${weight}"></i>
+    </span>
     <span class="qm-annual-month">${label}</span>
    </li>`;
   }).join('')}</ol>
