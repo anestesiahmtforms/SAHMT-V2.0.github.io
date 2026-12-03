@@ -8,7 +8,7 @@ import {COMMUNICATION_LIMITS,communicationUsagePeriod} from '../src/communicatio
 import {isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 import {createObligationService} from './obligation-service.js';
 import {ACTIVITY_SCORES} from './history-service.js';
-import {OBLIGATION_HOUR,activityEdition,activityEditionKey,effectiveObligationDueAt,keepActivityScore,obligationScoreStatus,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
+import {OBLIGATION_HOUR,activityEdition,activityEditionKey,effectiveObligationDueAt,keepActivityScore,obligationScoreStatus,sameObligation,validObligationHours,validateObligation,reconcileDecemberSurveyScore} from '../communication/obligations.js';
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const counters=()=>({published:0,sent:0,devices:0,accepted:0,failed:0,unknown:0,categories:{}});
 const actorData=a=>({uid:a.uid,sourceUid:a.sourceUid,email:a.email});
@@ -537,7 +537,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    if(!isEffective(subject))throw fail('COMM_FORBIDDEN',403);
    if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
    const [scores,overdue]=await Promise.all([store.activityScores(subject.uid),obligations.overdueScores([subject.uid],now())]);
-   return {uid:subject.uid,items:[...scores,...overdue].map(({uid:_uid,...score})=>score)};
+   return {uid:subject.uid,items:[...scores.map(score=>reconcileDecemberSurveyScore(score,now())),...overdue].map(({uid:_uid,...score})=>score)};
   }
   if(action==='ACTIVITY_RANKING'){
    if(Object.keys(input).some(key=>key!=='group')||
@@ -555,7 +555,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    ]);
    const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:row.displayName?.trim()||'Nome não cadastrado',
     institutionalGroup:row.institutionalGroup,items:[]}]));
-   for(const {uid,...score} of [...scores,...overdue])entries.get(uid)?.items.push(score);
+   for(const {uid,...score} of [...scores.map(score=>reconcileDecemberSurveyScore(score,now())),...overdue])entries.get(uid)?.items.push(score);
    return {people:[...entries.values()]};
   }
   if(action==='ACTIVITY_SCORES'){
@@ -566,7 +566,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
     !input.cursor&&obligations?obligations.execute('PENDING_ACTIVITIES',{},a):null
    ]);
    const items=new Map();
-   for(const {kind,activityId,edition,title,deadlineAt,completedAt,status} of results){
+   for(const {kind,activityId,edition,title,deadlineAt,completedAt,status} of results.map(score=>reconcileDecemberSurveyScore(score,now()))){
     const activity={kind,id:activityId,...(kind==='TRAINING'?{version:edition}:{cycle:edition})};
     keepActivityScore(items,activityEditionKey(activity),{kind,activityId,edition,title,deadlineAt,completedAt,status});
    }
@@ -603,7 +603,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const key=id(input.id),m=await store.get('communicationMessages',key);
    if(m&&m.status!=='archived'){
     const result=history?await history.detail({id:key}):{message:m,recipients:[],recipientsRecorded:false,syncPending:false};
-    if(m.activity)result.message={...result.message,dueAt:effectiveObligationDueAt(m)};
+    if(m.activity)result.message={...result.message,dueAt:effectiveObligationDueAt(m,undefined,now())};
     const dispatch=await store.get('communicationDispatches',key);
     if(dispatch)result.message={...result.message,pushStatus:dispatch.status==='completed'?('Aceitos pelo provedor: '+(dispatch.accepted||0)+' · Falhas: '+(dispatch.failed||0)):'Processamento: '+dispatch.status};
     return result;
@@ -655,7 +655,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const rows=await store.page('communicationMessages',{cursor:input.cursor||'',limit:PAGE_SIZE,publishedBefore:now()});
    const items=rows.flatMap(m=>{
     const sender=communicationSenderRole(m.createdBy?.email);
-    return sender?[{id:m.id,title:m.title,message:m.message,category:m.category,publishAt:m.publishAt,audienceType:m.audienceType,audienceValue:history?m.audienceValue:m.audienceType==='GROUP'?m.audienceValue:'',sender,...(history?{senderEmail:m.createdBy?.email||'',activity:m.activity||null,...(m.activity?{dueAt:effectiveObligationDueAt(m)}:{}),recipientsRecorded:Boolean(m.history&&!m.historyLegacy),historyRow:m.history?.messageRow}: {})}]:[];
+    return sender?[{id:m.id,title:m.title,message:m.message,category:m.category,publishAt:m.publishAt,audienceType:m.audienceType,audienceValue:history?m.audienceValue:m.audienceType==='GROUP'?m.audienceValue:'',sender,...(history?{senderEmail:m.createdBy?.email||'',activity:m.activity||null,...(m.activity?{dueAt:effectiveObligationDueAt(m,undefined,now())}:{}),recipientsRecorded:Boolean(m.history&&!m.historyLegacy),historyRow:m.history?.messageRow}: {})}]:[];
    });
    const last=rows.at(-1);
    let cursor=rows.length===PAGE_SIZE?`${last.publishAt}|${last.id}`:null;

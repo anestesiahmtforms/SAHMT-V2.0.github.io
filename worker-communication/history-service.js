@@ -1,12 +1,21 @@
 import {createHash} from 'node:crypto';
 import {id,fail} from '../communication/domain.js';
 import {historyMessageRow,historyRecipientRow,historyEventRow} from '../communication/history.js';
-import {activityEdition,activityEditionKey,effectiveObligationDueAt,OBLIGATION_LATE_POINTS,obligationScoreStatus} from '../communication/obligations.js';
+import {activityEdition,activityEditionKey,effectiveObligationDueAt,OBLIGATION_LATE_POINTS,obligationScoreStatus,decemberSurveyReopening,reconcileDecemberSurveyScore} from '../communication/obligations.js';
 export const ACTIVITY_SCORES='communicationActivityScores';
 export const activityScoreId=(uid,activity)=>createHash('sha256').update(JSON.stringify([uid,activityEditionKey(activity)])).digest('hex');
-export async function recordActivityScore(tx,uid,activity,{deadlineAt,completedAt,status}){
+export async function recordActivityScore(tx,uid,activity,{deadlineAt,completedAt,status,asOf}){
  const key=activityScoreId(uid,activity),existing=await tx.get(ACTIVITY_SCORES,key);
- if(!existing||existing.status!=='LATE'&&status==='LATE'){
+ const corrected=existing&&reconcileDecemberSurveyScore(existing,asOf);
+ const reopening=decemberSurveyReopening(activity,asOf);
+ if(existing&&reopening&&corrected.status==='COMPLETED'){
+  if(existing.status!==corrected.status||existing.deadlineAt!==corrected.deadlineAt){
+   const {id:_recordId,...record}=corrected;
+   tx.set(ACTIVITY_SCORES,key,record);
+  }
+  return;
+ }
+ if(!existing||reopening&&status==='COMPLETED'||!reopening&&existing.status!=='LATE'&&status==='LATE'){
   tx.set(ACTIVITY_SCORES,key,{uid,kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),title:activity.title,
    deadlineAt,completedAt,status});
  }
@@ -24,7 +33,7 @@ export function createCommunicationHistory({store,drive,pushQueue,now=Date.now,y
   const counter=await nextCounter(tx),binding={year,messageRow:counter.nextMessageRow++,recipientStart:counter.nextRecipientRow,recipientCount:recipients.length};counter.nextRecipientRow+=recipients.length;
   if(counter.nextMessageRow>200001||counter.nextRecipientRow>200001)throw fail('COMM_HISTORY_CAPACITY',409);
   const snapshot={messageId:message.id,binding,version:1,syncVersion:0,legacy,items:recipients.map(r=>({uid:id(r.uid),email:r.email||'',displayName:r.displayName||'',institutionalGroup:r.institutionalGroup||'',readAt:null,completedAt:null,sourceCompletedAt:null,score:null,status:'PENDING'}))};
-  const job={...pending(message.id),legacy,events:[event(counter,message.id,legacy?'LEGACY_IMPORTED':'PUBLISHED','',{audienceType:message.audienceType,audienceValue:message.audienceValue,recipientCount:legacy?null:recipients.length,...(message.hasActivity?{dueAt:effectiveObligationDueAt(message)}:{})})]};
+  const job={...pending(message.id),legacy,events:[event(counter,message.id,legacy?'LEGACY_IMPORTED':'PUBLISHED','',{audienceType:message.audienceType,audienceValue:message.audienceValue,recipientCount:legacy?null:recipients.length,...(message.hasActivity?{dueAt:effectiveObligationDueAt(message,undefined,now())}:{})})]};
   writeCounter(tx,counter);tx.create('communicationMessageRecipients',message.id,snapshot);tx.create('communicationHistoryPending',message.id,job);return binding;
  }
  async function mark(input,uid,type,evidence){
@@ -43,12 +52,12 @@ export function createCommunicationHistory({store,drive,pushQueue,now=Date.now,y
     const activity=message.activity;
     if(message.hasActivity&&activity){
      const status=obligationScoreStatus(message,person,person.confirmedAt);
-     const deadlineAt=effectiveObligationDueAt(message,person.sourceCompletedAt??undefined);
+     const deadlineAt=effectiveObligationDueAt(message,person.sourceCompletedAt??undefined,person.confirmedAt);
      if(status==='LATE'){
       person.late=true;
       person.deadlineAtCompletion=deadlineAt;
      }
-     await recordActivityScore(tx,uid,activity,{deadlineAt,completedAt:person.completedAt,status});
+     await recordActivityScore(tx,uid,activity,{deadlineAt,completedAt:person.completedAt,status,asOf:person.confirmedAt});
     }
    }
    const work=job?.done===true?pending(key):job||pending(key);if(work.events.length>=500)throw fail('COMM_HISTORY_CAPACITY',409);
@@ -62,7 +71,11 @@ export function createCommunicationHistory({store,drive,pushQueue,now=Date.now,y
  async function detail(input){
   const key=exactId(input),[message,snapshot,job]=await Promise.all([store.get('communicationMessages',key),store.get('communicationMessageRecipients',key),store.get('communicationHistoryPending',key)]);
   if(!message)throw fail('COMM_NOT_FOUND',404);
-  return {message,recipients:snapshot?.items||[],recipientsRecorded:Boolean(snapshot&&!snapshot.legacy),syncPending:Boolean(job&&job.done!==true)||(snapshot?snapshot.syncVersion!==snapshot.version:false),serverNow:now()};
+  const recipients=(snapshot?.items||[]).map(row=>{
+   if(!decemberSurveyReopening(message?.activity,now())||!row.late||obligationScoreStatus(message,row,now())!=='COMPLETED')return row;
+   return {...row,late:false,deadlineAtCompletion:effectiveObligationDueAt(message,undefined,now())};
+  });
+  return {message,recipients,recipientsRecorded:Boolean(snapshot&&!snapshot.legacy),syncPending:Boolean(job&&job.done!==true)||(snapshot?snapshot.syncVersion!==snapshot.version:false),serverNow:now()};
  }
  async function compact(messageId){
   return store.transaction(async tx=>{
@@ -74,9 +87,10 @@ export function createCommunicationHistory({store,drive,pushQueue,now=Date.now,y
    if(!message?.history||!Number.isSafeInteger(message.historyArchiveAfter)||message.historyArchiveAfter>now()||
       !snapshot||snapshot.version!==snapshot.syncVersion||job?.done!==true)return false;
    if(message.hasActivity&&message.status!=='cancelled'&&snapshot.items.some(item=>item.status==='PENDING'))return false;
-   const lateRecipientUids=snapshot.items.filter(item=>item.late===true).map(item=>item.uid);
+   const lateRecipientUids=snapshot.items.filter(item=>item.late===true&&
+    obligationScoreStatus(message,item,now())==='LATE').map(item=>item.uid);
    tx.set('communicationMessages',messageId,{id:messageId,status:'archived',history:message.history,firstPublishedAt:message.firstPublishedAt??null,
-    ...(message.hasActivity?{dueAt:effectiveObligationDueAt(message),activityTitle:message.activity?.title||message.title}: {}),
+    ...(message.hasActivity?{dueAt:effectiveObligationDueAt(message,undefined,now()),activityTitle:message.activity?.title||message.title}: {}),
     ...(lateRecipientUids.length?{lateRecipientUids}:{})});
    tx.set('communicationMessageRecipients',messageId,{messageId,archived:true});
    return true;
@@ -163,7 +177,7 @@ export function createCommunicationHistory({store,drive,pushQueue,now=Date.now,y
    const [message,snapshot,job,counter]=await Promise.all([tx.get('communicationMessages',key),tx.get('communicationMessageRecipients',key),tx.get('communicationHistoryPending',key),nextCounter(tx)]);
    if(!message?.hasActivity||!snapshot)throw fail('COMM_NOT_FOUND',404);
    if(message.status!=='published'||!snapshot.items.some(person=>person.status==='PENDING'))throw fail('COMM_NOT_CURRENT',409);
-   const previousDueAt=effectiveObligationDueAt(message);
+   const previousDueAt=effectiveObligationDueAt(message,undefined,now());
    if(previousDueAt!==expectedDueAt)throw fail('COMM_ACTIVITY_DEADLINE_CHANGED',409);
    const work=job?.done===true?pending(key):job||pending(key);
    if(work.events.length>=500)throw fail('COMM_HISTORY_CAPACITY',409);

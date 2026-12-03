@@ -300,3 +300,26 @@ test('o reenvio do Cadastro Profissional para a Equipe respeita o novo prazo de 
   assert.equal(await panel(page).isVisible(),false);
  }finally{await page.close();}
 });
+
+test('as atividades reabertas ficam acessíveis antes da expansão em 4 de dezembro',async()=>{
+ const page=await pageFor({viewport:{width:390,height:844}});
+ try{
+  await page.evaluate(async()=>{
+   banner.cleanup();
+   fixture.now=Date.parse('2026-12-04T05:59:00-03:00');
+   fixture.items=[{id:'reopened-climate',publishAt:Date.parse('2026-11-30T12:00:00-03:00'),
+    dueAt:Date.parse('2026-12-01T18:00:00-03:00'),
+    activity:{kind:'SURVEY',id:'climate',title:'Pesquisa de Clima Organizacional',cycle:'2026'}}];
+   window.mount('december-participant');
+   await banner.refresh();
+  });
+  assert.equal(await panel(page).getAttribute('data-stage'),'0');
+  assert.equal(await panel(page).getAttribute('data-blocking'),'false');
+  assert.equal(await panel(page).locator('[data-deadline]').isVisible(),false);
+  assert.equal(await panel(page).getByRole('button',{name:/Pesquisa de Clima/}).isEnabled(),true);
+  await page.evaluate(async()=>{fixture.now=Date.parse('2026-12-04T06:00:00-03:00');await banner.refresh();});
+  assert.equal(await panel(page).getAttribute('data-stage'),'4');
+  assert.equal(await panel(page).locator('[data-deadline]').isVisible(),true);
+  assert.match(await panel(page).locator('[data-deadline]').textContent(),/07\/12\/2026, 18:00/);
+ }finally{await page.close();}
+});

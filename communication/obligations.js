@@ -7,6 +7,26 @@ export const OBLIGATION_LATE_POINTS=-1;
 export const OBLIGATION_SCORING_START_AT=Date.parse('2026-11-29T00:00:00-03:00');
 const registrationLockAt=Date.parse('2026-11-27T00:00:00-03:00');
 export const SURVEY_ACTIVITIES=Object.freeze({professional:'Cadastro Profissional - SAHMT',epidemiological:'Cadastro Epidemiológico SAHMT',climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse e Fadiga',vaccination:'Meu Histórico Vacinal'});
+export const DECEMBER_SURVEY_REOPENING = Object.freeze({
+ appliesFrom: Date.parse('2026-12-02T00:00:00-03:00'),
+ bannerExpandsAt: Date.parse('2026-12-04T06:00:00-03:00'),
+ dueAt: Date.parse('2026-12-07T18:00:00-03:00')
+});
+export function decemberSurveyReopening(activity,asOf){
+ return asOf>=DECEMBER_SURVEY_REOPENING.appliesFrom&&activity?.kind==='SURVEY'&&activity.cycle==='2026'&&Object.hasOwn(SURVEY_ACTIVITIES,activity.id)
+  ?DECEMBER_SURVEY_REOPENING:null;
+}
+export function obligationDeadlinePassed(item,time,dueAt=effectiveObligationDueAt(item,undefined,time),asOf=time){
+ return decemberSurveyReopening(item.activity,asOf)?time>dueAt:time>=dueAt;
+}
+export function reconcileDecemberSurveyScore(score,asOf){
+ const reopening=decemberSurveyReopening({kind:score.kind,id:score.activityId,cycle:score.edition},asOf);
+ if(!reopening)return score;
+ if(score.status==='LATE'&&Number.isSafeInteger(score.completedAt)&&score.completedAt>0&&score.completedAt<=reopening.dueAt){
+  return {...score,status:'COMPLETED',deadlineAt:reopening.dueAt};
+ }
+ return {...score,deadlineAt:reopening.dueAt};
+}
 export function registrationConvocationGroup(activity,audience){
  if(activity?.kind!=='SURVEY'||activity.cycle!=='2026'||!['professional','epidemiological'].includes(activity.id))return null;
  if(audience==='institutional-substitute')return 'substitute';
@@ -20,35 +40,38 @@ export function validObligationHours(hours,startsAt){
  return Number.isSafeInteger(hours)&&hours>0&&Number.isFinite(new Date(startsAt+hours*OBLIGATION_HOUR).getTime());
 }
 export const obligationDueAt=({publishAt,dueAt})=>Number.isSafeInteger(dueAt)&&dueAt>publishAt&&Number.isFinite(new Date(dueAt).getTime())?dueAt:publishAt+DEFAULT_OBLIGATION_DAYS*OBLIGATION_DAY;
-export function legacyRegistrationDeadline(item){
- if(item.deadlineAdjusted||item.activityDeadlineHistory?.length)return null;
+export function legacyRegistrationDeadline(item,asOf=Date.now()){
+ if(decemberSurveyReopening(item.activity,asOf)||item.deadlineAdjusted||item.activityDeadlineHistory?.length)return null;
  const activity=item.activity;
  return activity?.kind==='SURVEY'&&activity.id==='professional'&&activity.cycle==='2026'&&
   item.publishAt<registrationLockAt&&!registrationConvocationAffiliation(item)&&
   !registrationConvocationGroup(activity,item.audienceValue)?registrationLockAt:null;
 }
-export function effectiveObligationDueAt(item,completedAt){
+export function effectiveObligationDueAt(item,completedAt,asOf=Date.now()){
+ const reopening=decemberSurveyReopening(item.activity,asOf);
+ if(reopening)return reopening.dueAt;
  if(completedAt!==undefined&&item.activityDeadlineHistory?.length){
   const revision=item.activityDeadlineHistory.findLast(entry=>entry.from<=completedAt);
   return (revision||item.activityDeadlineHistory[0]).dueAt;
  }
- return legacyRegistrationDeadline(item)??obligationDueAt(item);
+ return legacyRegistrationDeadline(item,asOf)??obligationDueAt(item);
 }
 export const activityEdition=activity=>activity.version??activity.cycle;
 export const activityEditionKey=activity=>JSON.stringify([activity.kind,activity.id,activityEdition(activity)]);
 export function obligationScoreStatus(message,recipient,serverNow){
  if(recipient.status==='COMPLETED'&&recipient.completedAt>0){
-  if(recipient.late===true)return 'LATE';
-  const time=recipient.sourceCompletedAt;
+  const reopening=decemberSurveyReopening(message.activity,serverNow);
+  if(recipient.late===true&&!reopening)return 'LATE';
+  const time=recipient.sourceCompletedAt??(reopening?recipient.completedAt:null);
   if(Number.isSafeInteger(time)&&time>0){
-   const dueAt=effectiveObligationDueAt(message,time);
-   if(dueAt>=OBLIGATION_SCORING_START_AT&&time>=dueAt)return 'LATE';
+   const dueAt=effectiveObligationDueAt(message,time,serverNow);
+   if(dueAt>=OBLIGATION_SCORING_START_AT&&obligationDeadlinePassed(message,time,dueAt,serverNow))return 'LATE';
   }
   return 'COMPLETED';
  }
  if(recipient.status==='PENDING'&&message.status==='published'&&message.publishAt<=serverNow){
-  const dueAt=effectiveObligationDueAt(message);
-  if(dueAt>=OBLIGATION_SCORING_START_AT&&serverNow>=dueAt)return 'OVERDUE';
+  const dueAt=effectiveObligationDueAt(message,undefined,serverNow);
+  if(dueAt>=OBLIGATION_SCORING_START_AT&&obligationDeadlinePassed(message,serverNow,dueAt))return 'OVERDUE';
  }
  return null;
 }

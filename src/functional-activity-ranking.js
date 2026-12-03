@@ -1,7 +1,7 @@
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime} from './date-format.js';
-import {activityEditionKey,keepActivityScore,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
+import {activityEditionKey,decemberSurveyReopening,keepActivityScore,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
 
 export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTITUTO:'Substitutos'};
 export const activityRuleId=activity=>activity.kind+'-'+encodeURIComponent(activity.id);
@@ -26,7 +26,9 @@ export function summarizeActivityScore(base,items,rules){
   for(const row of items){
     const activity=toRankedActivity(row),key=activityEditionKey(activity);
     const credit=credits.get(activityCreditKey(row));
-    const onTime=credit?.kind==='SURVEY'&&Number.isSafeInteger(credit.earnedAt)&&credit.earnedAt<row.deadlineAt;
+    const reopening=decemberSurveyReopening(activity,row.deadlineAt);
+    const onTime=credit?.kind==='SURVEY'&&Number.isSafeInteger(credit.earnedAt)&&
+      (reopening&&row.deadlineAt===reopening.dueAt?credit.earnedAt<=row.deadlineAt:credit.earnedAt<row.deadlineAt);
     const status=row.status==='OVERDUE'&&onTime?'COMPLETED':row.status;
     keepActivityScore(activities,key,{...row,status,points:activityScorePoints(activity,status,rules),
       ...(row.completedAt===null&&onTime?{completedAt:credit.earnedAt}:{})});

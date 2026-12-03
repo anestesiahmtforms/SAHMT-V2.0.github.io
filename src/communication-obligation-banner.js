@@ -1,4 +1,4 @@
-import {effectiveObligationDueAt,legacyRegistrationDeadline,obligationStage,OBLIGATION_SCORING_START_AT,registrationConvocationAffiliation,registrationConvocationScope,validateObligation} from '../communication/obligations.js';
+import {decemberSurveyReopening,obligationDeadlinePassed,effectiveObligationDueAt,legacyRegistrationDeadline,obligationStage,OBLIGATION_SCORING_START_AT,registrationConvocationAffiliation,registrationConvocationScope,validateObligation} from '../communication/obligations.js';
 import {activityBreadcrumb} from './communication-activity-selection.js';
 import {APP_UPDATE_LOCK_EVENT} from './app-updates.js';
 import {isAppUpdateRequired} from './router.js';
@@ -10,7 +10,7 @@ function restoredActivity(item,serverNow){
  if(typeof item?.id!=='string'||!item.id||item.id.length>120||
   !Number.isSafeInteger(item.publishAt)||item.publishAt<0||item.publishAt>serverNow)return null;
  try{
-  return {id:item.id,publishAt:item.publishAt,dueAt:effectiveObligationDueAt(item),activity:validateObligation(item.activity),
+  return {id:item.id,publishAt:item.publishAt,dueAt:effectiveObligationDueAt(item,undefined,serverNow),activity:validateObligation(item.activity),
    ...(item.deadlineAdjusted===true?{deadlineAdjusted:true}:{}),
    ...registrationConvocationScope(registrationConvocationAffiliation(item)),completed:item.completed===true};
  }catch{return null;}
@@ -31,9 +31,17 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
  const listen=(target,type,fn,options)=>{target.addEventListener(type,fn,options);listeners.push(()=>target.removeEventListener(type,fn,options));};
  const alive=()=>{if(disposed)return false;if(!uid||!isCurrent()){cleanup();return false;}return true;};
  const registrationNow=()=>serverNow===null?0:serverNow+Math.floor(win.performance.now()-confirmedAt);
- const mandatoryRegistration=()=>items.find(item=>legacyRegistrationDeadline(item)&&registrationNow()>=legacyRegistrationDeadline(item));
+ const reopeningFor=activity=>decemberSurveyReopening(activity,registrationNow());
+ const legacyDeadline=item=>legacyRegistrationDeadline(item,registrationNow());
+ const dueFor=item=>effectiveObligationDueAt(item,undefined,registrationNow());
+ const mandatoryRegistration=()=>items.find(item=>legacyDeadline(item)&&registrationNow()>=legacyDeadline(item));
  const stage=()=>items.length&&serverNow!==null?Math.max(...items.map(item=>{
-  const registrationLockAt=legacyRegistrationDeadline(item);
+  const reopening=reopeningFor(item.activity);
+  if(reopening){
+   const now=registrationNow();
+   return obligationDeadlinePassed(item,now)?5:now>=reopening.bannerExpandsAt?4:0;
+  }
+  const registrationLockAt=legacyDeadline(item);
   if(!registrationLockAt)return obligationStage(item.publishAt,registrationNow(),item.dueAt);
   if(registrationNow()>=registrationLockAt)return 5;
   return Math.min(4,obligationStage(item.publishAt,serverNow,registrationLockAt));
@@ -59,7 +67,9 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
  }
  function scheduleRefresh(){
   win.clearTimeout(refreshTimer);
-  const deadlines=items.map(item=>effectiveObligationDueAt(item)-registrationNow()).filter(value=>value>0);
+  const now=registrationNow();
+  const deadlines=items.flatMap(item=>[dueFor(item),reopeningFor(item.activity)?.bannerExpandsAt])
+   .map(value=>value-now).filter(value=>value>0);
   if(!items.length&&!error)return;
   const remaining=Math.min(...deadlines,60_000);
   refreshTimer=win.setTimeout(()=>{
@@ -138,17 +148,19 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
    button.disabled=item.completed||interacting>0||Boolean(required&&required.id!==item.id);
    button.textContent=activity.title+' · '+status;
    row.append(button);
+   const reopening=reopeningFor(activity);
+   if(reopening&&registrationNow()<reopening.bannerExpandsAt)row.dataset.reopeningCompact='true';
    if(item.completed)return row;
    const path=doc.createElement('p'),deadline=doc.createElement('p');
    path.dataset.path='';
    path.textContent=item.message?.match(/^Caminho no app: (Home › [^\r\n]+)$/m)?.[1]||activityBreadcrumb(activity);
    deadline.dataset.deadline='';
-   const dueAt=effectiveObligationDueAt(item);
+   const dueAt=dueFor(item);
    deadline.textContent='Prazo: '+new Date(dueAt).toLocaleString('pt-BR',{
     timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'
    })+'.';
    row.append(path,deadline);
-   if(dueAt>=OBLIGATION_SCORING_START_AT&&registrationNow()>=dueAt){
+   if(dueAt>=OBLIGATION_SCORING_START_AT&&obligationDeadlinePassed(item,registrationNow(),dueAt)){
     const late=doc.createElement('p');
     late.textContent='Prazo encerrado. −1 ponto no ranking.';
     row.append(late);
@@ -167,8 +179,10 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
    if(item.id===focusedId&&!button.disabled)queueMicrotask(()=>{if(button.isConnected&&!node.hidden)button.focus({preventScroll:true});});
    return row;
   }));
+  const compactReopening=items.map(item=>reopeningFor(item.activity)).find(window=>window&&registrationNow()<window.bannerExpandsAt);
   find('[data-status]').textContent=error||(required?'Preencha e salve o Cadastro Profissional para liberar o acesso ao aplicativo.':
-   stage()===5?'Conclua as atividades obrigatórias vencidas para liberar a navegação.':'');
+   stage()===5?'Conclua as atividades obrigatórias vencidas para liberar a navegação.':
+   compactReopening?'Atividades valem pontos até 07/12/2026 às 18h.':'');
   node.dataset.stage=String(stage());
   host();
  }
@@ -192,7 +206,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
     const missing=[...omitted.slice(start),...omitted.slice(0,start)].slice(0,4);
     omittedCursor=start+missing.length;
     const listed=[...live.values()].sort(activityOrder);
-    const selected=mandatoryRegistration()||items.find(item=>item.id===activeId)||items.find(item=>legacyRegistrationDeadline(item))||
+    const selected=mandatoryRegistration()||items.find(item=>item.id===activeId)||items.find(item=>legacyDeadline(item))||
      (listed.length?listed[verificationCursor++%listed.length]:null);
     if(selected&&!missing.includes(selected))missing.push(selected);
     for(const item of missing){

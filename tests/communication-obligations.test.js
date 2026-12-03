@@ -39,3 +39,25 @@ test('activity validation rejects impossible thresholds and arbitrary source ide
  assert.deepEqual(api.validateObligation(survey),survey);
  assert.throws(()=>api.validateObligation({...survey,minimumScore:1}),{code:'COMM_INVALID_ACTIVITY'});
 });
+
+test('the five December 2026 surveys forgive earlier lateness and include 18h exactly',()=>{
+ const {appliesFrom,bannerExpandsAt,dueAt}=api.DECEMBER_SURVEY_REOPENING;
+ assert.equal(new Date(bannerExpandsAt).toISOString(),'2026-12-04T09:00:00.000Z');
+ assert.equal(new Date(dueAt).toISOString(),'2026-12-07T21:00:00.000Z');
+ const previouslyLate=Date.parse('2026-12-01T15:00:00Z');
+ const oldDueAt=previouslyLate-3600000, pending={status:'PENDING'};
+ for(const id of Object.keys(api.SURVEY_ACTIVITIES)){
+  const message={activity:{kind:'SURVEY',cycle:'2026',id},status:'published',publishAt:oldDueAt-3600000,dueAt:oldDueAt,
+   activityDeadlineHistory:[{from:oldDueAt-3600000,dueAt:oldDueAt}]};
+  const delivered=(at,late=false)=>({status:'COMPLETED',completedAt:at,sourceCompletedAt:at,late});
+  assert.equal(api.obligationScoreStatus(message,delivered(previouslyLate,true),appliesFrom-1),'LATE');
+  assert.equal(api.obligationScoreStatus(message,delivered(previouslyLate,true),appliesFrom),'COMPLETED');
+  assert.equal(api.obligationScoreStatus(message,pending,dueAt),null);
+  assert.equal(api.obligationScoreStatus(message,delivered(dueAt),dueAt),'COMPLETED');
+  assert.equal(api.obligationScoreStatus(message,pending,dueAt+1),'OVERDUE');
+  assert.equal(api.obligationScoreStatus(message,delivered(dueAt+1),dueAt+1),'LATE');
+  const score={kind:'SURVEY',activityId:id,edition:'2026',completedAt:previouslyLate,status:'LATE'};
+  assert.deepEqual(api.reconcileDecemberSurveyScore(score,appliesFrom),{...score,deadlineAt:dueAt,status:'COMPLETED'});
+  assert.equal(api.reconcileDecemberSurveyScore({...score,edition:'2027'},appliesFrom).status,'LATE');
+ }
+});

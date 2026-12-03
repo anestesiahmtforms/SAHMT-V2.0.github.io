@@ -64,5 +64,7 @@ test('delivery time fixes the score at the cutoff, through deadline changes, rep
  await h.consume({messageId:'event-1'});
  f.setClock(deadline+8*86400000);
  assert.equal(await h.compact('event-1'),true);
- assert.deepEqual((await f.store.get('communicationMessages','event-1')).lateRecipientUids,['two']);
+ const archived=await f.store.get('communicationMessages','event-1');
+ assert.equal(archived.lateRecipientUids,undefined);
+ assert.equal(archived.dueAt,Date.parse('2026-12-07T18:00:00-03:00'));
 });

@@ -100,7 +100,7 @@ export function createObligationService({store,source,history,saveActivity,resol
   for(const [i,message] of messages.entries()){
    const activity=validateObligation(message.activity);
    if(!Array.isArray(snapshots[i]?.items))throw unavailable();
-   const deadlineAt=effectiveObligationDueAt(message);
+   const deadlineAt=effectiveObligationDueAt(message,undefined,serverNow);
    for(const row of snapshots[i].items){
     if(row.status==='PENDING'&&subjects.has(row.uid)){
      items.push({uid:row.uid,kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),
@@ -168,7 +168,7 @@ export function createObligationService({store,source,history,saveActivity,resol
     const row=ownRow(snapshots[n],ids[n],actor.sourceUid);
     if(row.status!=='PENDING'||message.status!=='published'||message.publishAt>serverNow)continue;
     const activity=validateObligation(message.activity);
-    items.push({id:message.id,title:message.title,message:message.message,publishAt:message.publishAt,dueAt:effectiveObligationDueAt(message),...(message.activityDeadlineHistory?.length?{deadlineAdjusted:true}:{}),activity,status:'PENDING',
+    items.push({id:message.id,title:message.title,message:message.message,publishAt:message.publishAt,dueAt:effectiveObligationDueAt(message,undefined,serverNow),...(message.activityDeadlineHistory?.length?{deadlineAdjusted:true}:{}),activity,status:'PENDING',
      ...registrationConvocationScope(message.audienceType==='GROUP'&&registrationConvocationGroup(activity,message.audienceValue))});
    }
    items.sort((a,b)=>a.publishAt-b.publishAt||a.id.localeCompare(b.id));return {items,serverNow};

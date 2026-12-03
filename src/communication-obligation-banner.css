@@ -24,3 +24,6 @@
 @media(max-width:360px){.communication-obligation:not([data-blocking="true"]) .communication-obligation__content{padding:8px}}
 @media(max-height:400px){.communication-obligation [data-path]{display:none}.communication-obligation[data-blocking="true"] .communication-obligation__content{padding:8px}}
 .communication-obligation[hidden]{display:none}
+
+.communication-obligation [data-reopening-compact] :is([data-path],[data-deadline]){display:none}
+.communication-obligation[data-stage="4"]:not([data-active="true"]) .communication-obligation__content{max-height:75dvh;overflow:auto}
