@@ -63,10 +63,14 @@ function cycleCard(cycle,confirmed,completion) {
   confirmed?`<dd>${h(date||'Data e hora indisponíveis')}</dd>`:''}</div></dl>`;
 }
 
-function personCard({profile,name},index,showRegistration,participationKinds,renderAccountActions){
+function personCard({contact,profile,email,name},index,{showContact,showRegistration,participationKinds,renderAccountActions}){
  const categories=Array.isArray(profile?.memberCategories)?profile.memberCategories.map(key=>MEMBER_CATEGORIES[key]):[];
  const displayName=h(name||'Nome não informado');
  const search=h(searchText([name,...categories].filter(Boolean).join(' ')));
+ const contactInfo=showContact?`<dl class="people-fields">
+   <div><dt>E-mail</dt><dd>${h(email||'Não informado')}</dd></div>
+   <div><dt>Telefone</dt><dd>${h(text(contact?.phone)||text(profile?.phone)||'Não informado')}</dd></div>
+  </dl>`:'';
  const accountActions=profile?renderAccountActions?.(profile)||'':'';
  const participation=participationKinds.map(kind=>`<details class="people-registration" data-person-participation="${kind}" data-participation-person="${index}">
    <summary>${participationLabels[kind]} <span class="people-registration__status" data-registration-status>Consultando…</span>${kind==='vaccination'?pendingDocumentsBadge:''}</summary>
@@ -76,7 +80,7 @@ function personCard({profile,name},index,showRegistration,participationKinds,ren
    <summary>Cadastro Profissional <span class="people-registration__status" data-registration-status>Consultando…</span>${pendingDocumentsBadge}</summary>
    <div data-person-fc aria-live="polite"></div>
   </details>`:'';
- const contents=accountActions+professional+participation;
+ const contents=contactInfo+accountActions+professional+participation;
  return `<li data-people-card data-people-search="${search}">${contents
   ?`<details class="people-card"><summary class="people-card-name"><strong>${displayName}</strong></summary><div class="people-card-body">${contents}</div></details>`
   :`<div class="people-card-name"><strong>${displayName}</strong></div>`}</li>`;
@@ -98,8 +102,12 @@ function renderPeopleGroups(rows,registrationRequest,participationKinds,renderAc
  rows.forEach((row,index)=>{
   const role=text(row.contact?.role).toLowerCase().replace(/\s+/g,' ');
   const group=administrativeProfileGroup(row.profile)||peopleGroups.find(([, , roles])=>roles.includes(role))?.[0]||unassigned;
-  groups.get(group).push(personCard(row,index,
-   registrationRequest&&row.canLinkProfessional,row.profile&&row.canLinkProfessional?participationKinds:[],renderAccountActions));
+  groups.get(group).push(personCard(row,index,{
+   showContact:group==='RESIDENTE'||group==='SUBSTITUTO',
+   showRegistration:registrationRequest&&row.canLinkProfessional,
+   participationKinds:row.profile&&row.canLinkProfessional?participationKinds:[],
+   renderAccountActions
+  }));
  });
  return order.map(([id,label])=>{
   const cards=groups.get(id);
