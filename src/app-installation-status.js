@@ -9,10 +9,10 @@ function installationTimestamp(value) {
   return Number.isFinite(timestamp) && timestamp > 0 && timestamp <= 8.64e15 ? timestamp : 0;
 }
 
-export function latestPwaInstallation(devices, target) {
+export function latestAppConnection(devices, target, displayMode) {
   let latest = null;
   for (const device of devices) {
-    if (device.target !== target || device.displayMode !== 'standalone' || isReconnectionReceipt(device)) continue;
+    if (device.target !== target || device.displayMode !== displayMode || isReconnectionReceipt(device)) continue;
     const lastSeenAt = installationTimestamp(device.lastSeenAt);
     if (lastSeenAt > (latest?.lastSeenAt ?? 0)) latest = {device, lastSeenAt};
   }

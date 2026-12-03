@@ -41,10 +41,12 @@ async function loadModule(route){
  const administration=await preparePeopleAdministration({content:host,profiles,isCurrent,readPushStatus:async uid=>(await api('push',{uid})).active});
  if(!isCurrent())return;
  mountPeopleDirectory(directory,{contacts:[],profiles,isCurrent,roleLabel:()=>'',renderAccountActions:administration.renderProfile});
- administration.bind();
+ cleanupCurrentModule=administration.bind();
 }
+const connectionListeners=new Map();
 const fixtureAdminData=async()=>({
  readUserAppUpdates:(_,uid)=>api('read',{uid}),
+ watchAppInstallations:(_,uid,paint)=>{connectionListeners.set(uid,paint);return()=>connectionListeners.delete(uid);},
  saveUserPermissions:(uid,changes)=>api('saveProfile',{profile:{uid,changes}})
 });
 
@@ -52,4 +54,8 @@ async function api(action,input={}){
   const response=await fetch('/__control-updates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:deployment.target,action,...input})});
   if(!response.ok)throw Error('unavailable');return response.json();
 }
-window.controlFixture={target:deployment.target,cutover:deployment.externalManagementEnabled};
+window.controlFixture={
+ target:deployment.target,cutover:deployment.externalManagementEnabled,
+ peopleConnections:()=>[...connectionListeners.keys()],
+ publishConnections:(uid,devices)=>connectionListeners.get(uid)?.(devices)
+};

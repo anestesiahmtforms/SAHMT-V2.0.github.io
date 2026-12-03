@@ -79,6 +79,20 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
   assert.equal(await card.locator('[data-people-push]').getAttribute('data-push-state'),'active');
   await card.getByText('13/11/2026, 09:30:45',{exact:true}).waitFor();
   assert.equal(await card.locator('[data-pwa-version]').innerText(),'V2.2');
+  assert.equal(await card.locator('[data-browser-last-seen]').innerText(),'14/11/2026, 12:00:00');
+  assert.equal(await card.locator('[data-browser-version]').innerText(),'Versão: V2.1');
+  assert.deepEqual(await page.evaluate(()=>window.controlFixture.peopleConnections()),['member']);
+  await page.evaluate(()=>window.controlFixture.publishConnections('member',[
+   {uid:'member',deviceId:'00000001-0000-4000-8000-000000000001',target:'FA',platform:'Android',displayMode:'standalone',appVersion:'V2.2',loadedRelease:200,lastSeenAt:Date.parse('2026-11-13T12:30:45Z')},
+   {uid:'member',deviceId:'00000002-0000-4000-8000-000000000002',target:'FA',platform:'iOS',displayMode:'browser',appVersion:'V3.50',loadedRelease:350,lastSeenAt:Date.parse('2026-12-03T17:05:06Z')},
+  ]));
+  await card.getByText('Versão: V3.50',{exact:true}).waitFor();
+  assert.equal(await card.locator('[data-browser-last-seen]').innerText(),'03/12/2026, 14:05:06');
+  assert.equal(await card.locator('[data-pwa-version]').innerText(),'V2.2');
+  await card.locator('.people-card-name').click();
+  await page.waitForFunction(()=>window.controlFixture.peopleConnections().length===0);
+  await card.locator('.people-card-name').click();
+  await page.waitForFunction(()=>window.controlFixture.peopleConnections().includes('member'));
   await card.getByRole('button',{name:'Editar',exact:true}).click();
   const editor=card.locator('.people-permission-form');
   assert.deepEqual(await editor.locator('input').evaluateAll(inputs=>inputs.map(input=>[input.name,input.value])),
@@ -89,12 +103,12 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
   await profileSaved;
   assert.deepEqual(profileChanges,[{uid:'member',changes:{scheduleRead:true}}]);
   assert.ok(reads.every(read=>read.target==='FA'));
-  assert.deepEqual(reads.filter(read=>read.action==='read').map(read=>read.uid),['member']);
+  assert.deepEqual(reads.filter(read=>read.action==='read').map(read=>read.uid),['member','member']);
   await page.getByRole('searchbox').fill('beatriz');
   await card.locator('.people-card-name').click();
   await card.locator('.people-manage-trigger').click();
   await card.getByText('Não ativado',{exact:true}).waitFor();
-  await page.getByText('Sem conexão registrada',{exact:true}).waitFor();
+  await card.locator('[data-pwa-last-seen]').getByText('Sem conexão registrada',{exact:true}).waitFor();
   const before=reads.length;await page.evaluate(()=>sessionStorage.setItem('control-fixture-role','anestesiologista'));
   await page.goto(origin+base+'?fixture=denied#/app-updates-control');await page.waitForURL(origin+base+'?fixture=denied#/home');
   assert.equal(await page.locator('[data-people-card]').count(),0);assert.equal(reads.length,before);
