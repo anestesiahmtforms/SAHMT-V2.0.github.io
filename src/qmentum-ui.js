@@ -31,8 +31,7 @@ const message=error=>({
  QMENTUM_COUNT_INVALID:'Preencha contagens inteiras de 0 a 10 milhões; vazio não equivale a zero.',QMENTUM_DEFINITION_INVALID:'Confira vigência, critérios, metas e justificativa da definição.',
  QMENTUM_IMPORT_CONFLICT:'Importação bloqueada: já existe uma competência neste período.',QMENTUM_IMPORT_NOT_STAGED:'Prepare o lote e preserve sua cópia antes da ativação.',
  QMENTUM_REQUIRED_SHEET_MISSING:'A planilha deve conter ANESTESIAS, TAXA (com espaço final) e OUTROS INDICADORES.',QMENTUM_REBASE_DENIED:'A atualização de definição exige gestor, rascunho salvo e justificativa.',
- QMENTUM_FREE_TIER_REQUIRED:'A geração por IA ainda não está habilitada para esta análise.',
- QMENTUM_AI_QUOTA:'Limite diário de geração atingido.',QMENTUM_TEAM_PHASE_INVALID:'A etapa mudou. Reabra a análise.',
+ QMENTUM_TEAM_PHASE_INVALID:'A etapa mudou. Reabra a análise.',
  QMENTUM_TEAM_RESOLUTION_REQUIRED:'Resolva as pendências da votação.',QMENTUM_TEAM_RESOLUTION_INVALID:'Confira a alternativa e a justificativa.',
  QMENTUM_TEAM_ACTION_RECORD_INVALID:'Informe o prazo e as tratativas realizadas.',
  QMENTUM_TEAM_ALREADY_SUBMITTED:'Sua resposta já foi registrada.',QMENTUM_QUARTER_NOT_ENDED:'O trimestre ainda não foi encerrado.'

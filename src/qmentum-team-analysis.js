@@ -52,6 +52,80 @@ export function teamAnalysisPrompt({unitId, facts, previousFinal}) {
  };
 }
 
+const teamMonth = new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'});
+const teamNumber = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
+const teamRate = new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:4});
+const monthLabel = month => teamMonth.format(new Date(Date.UTC(2026,month-1,1)));
+const validRate = result => result?.status==='VALID' && Number.isFinite(result.rate);
+const rateLabel = result => teamRate.format(result.rate);
+
+export function buildInternalTeamAnalysis(input) {
+ const {data}=teamAnalysisPrompt(input);
+ const {months,aggregate,previous,previousFinal,indicator}=data;
+ const targetValues=[...new Set(months.map(m=>m.target).filter(Number.isFinite))];
+ const target=targetValues.length===1?targetValues[0]:null;
+ const valid=months.filter(validRate);
+ const complete=valid.length===months.length&&validRate(aggregate);
+ const attained=complete&&target!==null&&(indicator.direction==='higher'?aggregate.rate>=target:aggregate.rate<=target);
+ const comparison=Number.isFinite(input.facts.comparison)&&validRate(aggregate)&&validRate(previous?.aggregate);
+ const delta=comparison?input.facts.comparison:0;
+ const unfavorable=comparison&&(indicator.direction==='higher'?delta<0:delta>0);
+ const monthly=months.map(month=>{
+  const label=monthLabel(month.month);
+  const count=Number.isFinite(month.numerator)&&Number.isFinite(month.denominator)
+   ? ` (${teamNumber.format(month.numerator)}/${teamNumber.format(month.denominator)})`:'';
+  if(Number.isFinite(month.rate)){
+   const quality=month.status==='VALID'?'':month.status==='INFORMED'?' informada':' provisória';
+   return `${label} ${rateLabel(month)}${quality}${count}`;
+  }
+  if(month.status==='NOT_APPLICABLE')return `${label} sem casos elegíveis ou não aplicável${count}`;
+  if(month.status==='INCONSISTENT')return `${label} com dados inconsistentes${count}`;
+  return `${label} com dados insuficientes para calcular a taxa${count}`;
+ }).join(', ');
+ const quarterly=validRate(aggregate)?`Taxa do trimestre: ${rateLabel(aggregate)}.`:'Taxa consolidada do trimestre indisponível.';
+ const goal=target===null?'Meta validada única indisponível para o trimestre.':
+  `Meta: ${teamRate.format(target)}${complete?(attained?' (atingida)':' (não atingida)'):''}.`;
+ const change=comparison?`Trimestre anterior: ${rateLabel(previous.aggregate)}. Variação de ${teamNumber.format(delta*100)} pontos percentuais.`:
+  'Comparação entre os trimestres indisponível com os registros atuais.';
+ const pending=!previousFinal?.actionRecorded?'sem ação registrada no trimestre anterior':
+  !previousFinal.completed?'sem conclusão registrada da ação anterior':
+  !comparison?'sem taxas trimestrais comparáveis':null;
+ const effect=pending?`Eficácia não verificável: ${pending}. ${change}`:
+  `${change} ${delta===0?'A taxa permaneceu estável.':unfavorable?'A evolução foi desfavorável.':'A evolução foi favorável.'} A variação isolada não permite atribuir o resultado à ação.`;
+ const noIssue=attained&&comparison&&!unfavorable;
+ const opportunities=[
+  !complete ? 'Completude: faltam taxas válidas para consolidar o trimestre.':
+   target!==null&&!attained?'Desempenho: a taxa trimestral ficou fora da meta vigente.':
+   'Consistência: conferir a distribuição das ocorrências entre os três meses.',
+  !comparison ? 'Comparabilidade: conferir as bases do trimestre e do período anterior.':
+   unfavorable?'Tendência: investigar a variação desfavorável frente ao trimestre anterior.':
+   'Rastreabilidade: conferir os registros que sustentam a evolução do indicador.',
+  noIssue?'Não foi identificado problema ou oportunidade de melhoria: a meta foi atingida e não houve piora frente ao trimestre anterior.':
+   pending?`Verificação das ações: ${pending}.`:'Seguimento: verificar a execução e a evidência de acompanhamento da ação anterior.'
+ ];
+ const problemIds=noIssue?['A','B']:['A','B','C'];
+ return validateTeamAnalysis({
+  analysis:`${monthly[0].toLocaleUpperCase('pt-BR')}${monthly.slice(1)}. ${quarterly} ${goal} ${change}`,
+  effectiveness:effect,
+  problem:opportunities.map((text,index)=>({text,kind:index===2&&noIssue?noProblem:'PROBLEM'})),
+  cause:[
+   {text:'Hipótese A: registros do período podem estar incompletos ou sem conferência de origem.',problemIds},
+   {text:'Hipótese B: a aplicação dos critérios de inclusão ou a conferência do denominador pode ter variado entre os meses.',problemIds},
+   {text:'Hipótese C: as tratativas e sua verificação podem não estar documentadas de modo a permitir comparação.',problemIds}
+  ],
+  priority:[
+   {text:'Priorizar a completude dos registros pela quantidade de meses ou campos afetados.',causeId:'A'},
+   {text:'Priorizar a consistência do cálculo pelo impacto das divergências no numerador e no denominador.',causeId:'B'},
+   {text:'Priorizar a rastreabilidade pelo impacto da falta de evidências sobre a verificação da ação.',causeId:'C'}
+  ],
+  action:[
+   {text:'Conferir os registros mensais com a fonte e registrar as pendências e correções verificadas.',causeId:'A'},
+   {text:'Recalcular o indicador com os critérios vigentes e documentar as divergências encontradas.',causeId:'B'},
+   {text:'Registrar a ação, o prazo e a evidência de execução, com conferência do resultado na próxima análise trimestral.',causeId:'C'}
+  ]
+ });
+}
+
 export function validateTeamAnalysis(value) {
  if (!hasOnly(value, ['analysis', 'effectiveness', ...TEAM_ITEMS]) ||
      !validText(value.analysis, 2000) || !validText(value.effectiveness, 2000)) {

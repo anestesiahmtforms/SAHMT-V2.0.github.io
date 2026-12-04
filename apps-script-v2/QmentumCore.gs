@@ -25,6 +25,7 @@ var QmentumCore = (() => {
     aiPayload: () => aiPayload,
     analysisInputSignature: () => analysisInputSignature,
     applyTeamOperation: () => applyTeamOperation,
+    buildInternalTeamAnalysis: () => buildInternalTeamAnalysis,
     calculateMonth: () => calculateMonth,
     evidenceUsable: () => evidenceUsable,
     periodKey: () => periodKey,
@@ -336,6 +337,67 @@ var QmentumCore = (() => {
       ].join("\n"),
       data
     };
+  }
+  var teamMonth = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
+  var teamNumber = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+  var teamRate = new Intl.NumberFormat("pt-BR", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  var monthLabel = (month) => teamMonth.format(new Date(Date.UTC(2026, month - 1, 1)));
+  var validRate = (result) => result?.status === "VALID" && Number.isFinite(result.rate);
+  var rateLabel = (result) => teamRate.format(result.rate);
+  function buildInternalTeamAnalysis(input) {
+    const { data } = teamAnalysisPrompt(input);
+    const { months, aggregate, previous, previousFinal, indicator } = data;
+    const targetValues = [...new Set(months.map((m) => m.target).filter(Number.isFinite))];
+    const target = targetValues.length === 1 ? targetValues[0] : null;
+    const valid = months.filter(validRate);
+    const complete = valid.length === months.length && validRate(aggregate);
+    const attained = complete && target !== null && (indicator.direction === "higher" ? aggregate.rate >= target : aggregate.rate <= target);
+    const comparison = Number.isFinite(input.facts.comparison) && validRate(aggregate) && validRate(previous?.aggregate);
+    const delta = comparison ? input.facts.comparison : 0;
+    const unfavorable = comparison && (indicator.direction === "higher" ? delta < 0 : delta > 0);
+    const monthly = months.map((month) => {
+      const label = monthLabel(month.month);
+      const count = Number.isFinite(month.numerator) && Number.isFinite(month.denominator) ? ` (${teamNumber.format(month.numerator)}/${teamNumber.format(month.denominator)})` : "";
+      if (Number.isFinite(month.rate)) {
+        const quality = month.status === "VALID" ? "" : month.status === "INFORMED" ? " informada" : " provis\xF3ria";
+        return `${label} ${rateLabel(month)}${quality}${count}`;
+      }
+      if (month.status === "NOT_APPLICABLE") return `${label} sem casos eleg\xEDveis ou n\xE3o aplic\xE1vel${count}`;
+      if (month.status === "INCONSISTENT") return `${label} com dados inconsistentes${count}`;
+      return `${label} com dados insuficientes para calcular a taxa${count}`;
+    }).join(", ");
+    const quarterly = validRate(aggregate) ? `Taxa do trimestre: ${rateLabel(aggregate)}.` : "Taxa consolidada do trimestre indispon\xEDvel.";
+    const goal = target === null ? "Meta validada \xFAnica indispon\xEDvel para o trimestre." : `Meta: ${teamRate.format(target)}${complete ? attained ? " (atingida)" : " (n\xE3o atingida)" : ""}.`;
+    const change = comparison ? `Trimestre anterior: ${rateLabel(previous.aggregate)}. Varia\xE7\xE3o de ${teamNumber.format(delta * 100)} pontos percentuais.` : "Compara\xE7\xE3o entre os trimestres indispon\xEDvel com os registros atuais.";
+    const pending = !previousFinal?.actionRecorded ? "sem a\xE7\xE3o registrada no trimestre anterior" : !previousFinal.completed ? "sem conclus\xE3o registrada da a\xE7\xE3o anterior" : !comparison ? "sem taxas trimestrais compar\xE1veis" : null;
+    const effect = pending ? `Efic\xE1cia n\xE3o verific\xE1vel: ${pending}. ${change}` : `${change} ${delta === 0 ? "A taxa permaneceu est\xE1vel." : unfavorable ? "A evolu\xE7\xE3o foi desfavor\xE1vel." : "A evolu\xE7\xE3o foi favor\xE1vel."} A varia\xE7\xE3o isolada n\xE3o permite atribuir o resultado \xE0 a\xE7\xE3o.`;
+    const noIssue = attained && comparison && !unfavorable;
+    const opportunities = [
+      !complete ? "Completude: faltam taxas v\xE1lidas para consolidar o trimestre." : target !== null && !attained ? "Desempenho: a taxa trimestral ficou fora da meta vigente." : "Consist\xEAncia: conferir a distribui\xE7\xE3o das ocorr\xEAncias entre os tr\xEAs meses.",
+      !comparison ? "Comparabilidade: conferir as bases do trimestre e do per\xEDodo anterior." : unfavorable ? "Tend\xEAncia: investigar a varia\xE7\xE3o desfavor\xE1vel frente ao trimestre anterior." : "Rastreabilidade: conferir os registros que sustentam a evolu\xE7\xE3o do indicador.",
+      noIssue ? "N\xE3o foi identificado problema ou oportunidade de melhoria: a meta foi atingida e n\xE3o houve piora frente ao trimestre anterior." : pending ? `Verifica\xE7\xE3o das a\xE7\xF5es: ${pending}.` : "Seguimento: verificar a execu\xE7\xE3o e a evid\xEAncia de acompanhamento da a\xE7\xE3o anterior."
+    ];
+    const problemIds = noIssue ? ["A", "B"] : ["A", "B", "C"];
+    return validateTeamAnalysis({
+      analysis: `${monthly[0].toLocaleUpperCase("pt-BR")}${monthly.slice(1)}. ${quarterly} ${goal} ${change}`,
+      effectiveness: effect,
+      problem: opportunities.map((text, index) => ({ text, kind: index === 2 && noIssue ? noProblem : "PROBLEM" })),
+      cause: [
+        { text: "Hip\xF3tese A: registros do per\xEDodo podem estar incompletos ou sem confer\xEAncia de origem.", problemIds },
+        { text: "Hip\xF3tese B: a aplica\xE7\xE3o dos crit\xE9rios de inclus\xE3o ou a confer\xEAncia do denominador pode ter variado entre os meses.", problemIds },
+        { text: "Hip\xF3tese C: as tratativas e sua verifica\xE7\xE3o podem n\xE3o estar documentadas de modo a permitir compara\xE7\xE3o.", problemIds }
+      ],
+      priority: [
+        { text: "Priorizar a completude dos registros pela quantidade de meses ou campos afetados.", causeId: "A" },
+        { text: "Priorizar a consist\xEAncia do c\xE1lculo pelo impacto das diverg\xEAncias no numerador e no denominador.", causeId: "B" },
+        { text: "Priorizar a rastreabilidade pelo impacto da falta de evid\xEAncias sobre a verifica\xE7\xE3o da a\xE7\xE3o.", causeId: "C" }
+      ],
+      action: [
+        { text: "Conferir os registros mensais com a fonte e registrar as pend\xEAncias e corre\xE7\xF5es verificadas.", causeId: "A" },
+        { text: "Recalcular o indicador com os crit\xE9rios vigentes e documentar as diverg\xEAncias encontradas.", causeId: "B" },
+        { text: "Registrar a a\xE7\xE3o, o prazo e a evid\xEAncia de execu\xE7\xE3o, com confer\xEAncia do resultado na pr\xF3xima an\xE1lise trimestral.", causeId: "C" }
+      ]
+    });
   }
   function validateTeamAnalysis(value) {
     if (!hasOnly(value, ["analysis", "effectiveness", ...TEAM_ITEMS]) || !validText(value.analysis, 2e3) || !validText(value.effectiveness, 2e3)) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
- resolveTeamBallots, tallyTeamBallots, teamAnalysisButtons, teamAnalysisPrompt, teamScoreDeltas,
+ buildInternalTeamAnalysis, resolveTeamBallots, tallyTeamBallots, teamAnalysisButtons, teamAnalysisPrompt, teamScoreDeltas,
  validateTeamActionRecord, validateTeamAnalysis, validateTeamBallot
 } from '../src/qmentum-team-analysis.js';
 
@@ -59,6 +59,33 @@ test('model output must have three distinct alternatives and valid links', () =>
  const duplicate = modelResult();
  duplicate.action[1].text = duplicate.action[0].text.toUpperCase();
  assert.throws(()=>validateTeamAnalysis(duplicate),/CONTENT_INVALID/);
+});
+
+test('internal assembly handles confirmed zero, clinical direction and a verified preceding action', () => {
+ const rate={N:0,D:50,ratio:0,status:'VALID',target:0.01,targetValidated:true};
+ const facts={indicatorId:'QM01',quarter:1,year:2027,
+  months:[1,2,3].map(month=>({month,result:rate})),aggregate:{...rate,D:150},
+  previous:{year:2026,quarter:4,aggregate:{N:3,D:150,ratio:0.02,status:'VALID'}},comparison:-0.02};
+ const previousFinal={unitId:'unit-a',indicatorId:'QM01',year:2026,quarter:4,action:'Ação trimestral',completed:true};
+ const analysis=buildInternalTeamAnalysis({unitId:'unit-a',facts,previousFinal});
+ assert.match(analysis.analysis,/Janeiro 0,00% \(0\/50\)/);
+ assert.match(analysis.analysis,/Meta: 1,00% \(atingida\)/);
+ assert.match(analysis.effectiveness,/evolução foi favorável/);
+ assert.equal(analysis.problem[2].kind,'NO_PROBLEM');
+ assert.equal(analysis.action.length,3);
+});
+
+test('internal assembly keeps incomplete figures distinct and does not assert an absent comparison', () => {
+ const facts={indicatorId:'QM01',year:2026,quarter:1,
+  months:[{month:1,result:null},{month:2,result:{N:null,D:null,ratio:0.03,status:'INFORMED'}},
+   {month:3,result:{N:0,D:0,ratio:null,status:'NOT_APPLICABLE'}}],
+  aggregate:{ratio:null,status:'PENDING'},previous:null,comparison:null};
+ const analysis=buildInternalTeamAnalysis({facts});
+ assert.match(analysis.analysis,/Janeiro com dados insuficientes/);
+ assert.match(analysis.analysis,/fevereiro 3,00% informada/);
+ assert.match(analysis.analysis,/março sem casos elegíveis/);
+ assert.match(analysis.effectiveness,/Eficácia não verificável/);
+ assert.ok(analysis.problem.every(option=>option.kind==='PROBLEM'));
 });
 
 test('the no-problem option ends the ballot and the result at item 3', () => {
