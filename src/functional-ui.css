@@ -158,13 +158,13 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
 }
 .functional-tile:disabled { cursor: not-allowed; opacity: .75; }
 .functional-tile[data-response-status="complete"] {
-  --folder-border: #0d5637;
-  --folder-background: linear-gradient(155deg, #19774d, #0d5b3a);
-  --folder-text: #fff;
+  --folder-border: #397c57;
+  --folder-background: linear-gradient(155deg, #80c99b, #64b487);
+  --folder-text: #163c29;
   border-color: var(--folder-border);
   background: var(--folder-background);
   color: var(--folder-text);
-  box-shadow: 0 4px 0 #093f28, 0 7px 12px #183f3d35, inset 0 1px 0 #ffffff30;
+  box-shadow: 0 4px 0 #4a8d67, 0 7px 12px #183f3d26, inset 0 1px 0 #ffffff50;
 }
 .functional-tile[data-response-status="complete"] .functional-tile-icon {
   background: #ffffff30;
