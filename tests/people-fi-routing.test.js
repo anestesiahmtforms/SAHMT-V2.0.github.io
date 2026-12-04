@@ -47,7 +47,7 @@ test('Pessoas shows per-account participation with a date within the cycle card 
  const sources=Object.fromEntries(['epidemiological','vaccination','climate','stress'].map(kind=>[kind,makePanels()]));
  const panels=sources.epidemiological;
  const host={querySelectorAll:selector=>sources[/^\[data-person-participation="(\w+)"\]$/.exec(selector)?.[1]]||[]};
- let completedUids=['ana'],unavailable=false;
+ let completedUids=['ana'],unavailable=false,pendingDocumentUids=['bia'];
  mountPeopleDirectory(host,{contacts:[],profiles:[
   {uid:'ana',email:'ana@example.test',displayName:'Ana'},
   {uid:'bia',email:'bia@example.test',displayName:'Bia'}
@@ -57,7 +57,7 @@ test('Pessoas shows per-account participation with a date within the cycle card 
    if(unavailable)throw Error('offline');
    return {cycle:'2026',completedUids,completionDates:{ana:'01/12/2026, 22:59:55'}};
   },
-  vaccination:async()=>({cycle:'2026',completedUids:['bia'],completionDates:{bia:'15/11/2026, 12:30:16'},pendingDocumentUids:['bia']}),
+  vaccination:async()=>({cycle:'2026',completedUids:['bia'],completionDates:{bia:'15/11/2026, 12:30:16'},pendingDocumentUids}),
   climate:async()=>({cycle:'2026',completedUids:[],completionDates:{}}),
   stress:async()=>({cycle:'2026',completedUids:['ana'],completionDates:{ana:'01/11/2026, 10:54:10'}})
  }});
@@ -65,12 +65,13 @@ test('Pessoas shows per-account participation with a date within the cycle card 
  await settled();
  assert.match(host.innerHTML,/Cadastro Epidemiológico/);
  for(const label of ['Meu Histórico Vacinal','Pesquisa de Clima Organizacional','Avaliação de Estresse e Fadiga'])assert.ok(host.innerHTML.includes(label));
- assert.deepEqual(panels.map(({dataset})=>dataset.registrationState),['complete','pending']);
- assert.deepEqual(sources.vaccination.map(({dataset})=>dataset.registrationState),['pending','complete']);
+ assert.deepEqual(panels.map(({dataset})=>dataset.registrationState),['complete','unanswered']);
+ assert.deepEqual(sources.vaccination.map(({dataset})=>dataset.registrationState),['unanswered','incomplete']);
  assert.deepEqual(sources.vaccination.map(({documents})=>documents.hidden),[true,false]);
  assert.ok(sources.stress.every(({documents})=>documents.hidden));
- assert.deepEqual(sources.climate.map(({dataset})=>dataset.registrationState),['pending','pending']);
- assert.equal(sources.stress[0].status.textContent,'Realizado');
+ assert.deepEqual(sources.climate.map(({dataset})=>dataset.registrationState),['unanswered','unanswered']);
+ assert.equal(sources.stress[0].status.textContent,'Completo');
+ assert.match(host.innerHTML,/>Incompleto<\/span>/);
  panels[0].open=true;
  panels[0].toggle();
  await settled();
@@ -81,7 +82,19 @@ test('Pessoas shows per-account participation with a date within the cycle card 
  panels[0].toggle();
  await settled();
  assert.deepEqual(panels.map(({dataset})=>dataset.registrationState),['unknown','unknown']);
- assert.equal(sources.vaccination[1].status.textContent,'Realizado');
+ assert.equal(sources.vaccination[1].dataset.registrationState,'incomplete');
+ const vaccination=sources.vaccination[1];
+ vaccination.open=true;
+ pendingDocumentUids=null;
+ vaccination.toggle();
+ await settled();
+ assert.equal(vaccination.dataset.registrationState,'unknown');
+ assert.equal(vaccination.documents.hidden,true);
+ pendingDocumentUids=[];
+ vaccination.toggle();
+ await settled();
+ assert.equal(vaccination.dataset.registrationState,'complete');
+ assert.equal(vaccination.documents.hidden,true);
  unavailable=false;
  completedUids=['ana','bia'];
  panels[0].toggle();
@@ -105,7 +118,7 @@ test('Cadastro Profissional displays only status and cycle with completion time'
  const ownerDocument=Object.assign(new EventTarget(),{defaultView:appWindow,visibilityState:'visible'});
  const host={isConnected:true,ownerDocument,querySelectorAll:selector=>({'[data-person-registration]':[professional,pending,ambiguous]})[selector]||[]};
  const email='ana@example.test';
- let completedAt='01/12/2026, 10:22:03';
+ let completedAt='01/12/2026, 10:22:03',documentsPending=true;
  mountPeopleDirectory(host,{
   contacts:[{sigla:'AA',name:'Ana',phone:'111',email},
    {sigla:'BB',name:'Bia',email:'bia@example.test'},
@@ -113,7 +126,7 @@ test('Cadastro Profissional displays only status and cycle with completion time'
   profiles:[{uid:'ana',email,active:true,access:true}],
   registrationRequest:async(action,input)=>{
    calls.push([action,input]);
-   if(action==='LIST')return {cycle:'2026',rows:[{uid:'record-ana',email,completedAt},
+   if(action==='LIST')return {cycle:'2026',rows:[{uid:'record-ana',email,completedAt,documentsPending},
     {uid:'caio-1',email:'caio@example.test'},{uid:'caio-2',email:'caio@example.test'}]};
    assert.fail('Pessoas must never request professional details or documents');
   },
@@ -125,15 +138,18 @@ test('Cadastro Profissional displays only status and cycle with completion time'
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(calls,[['LIST',{includeDocumentStatus:true}]]);
  assert.deepEqual([professional,pending,ambiguous].map(({dataset,status})=>[dataset.registrationState,status.textContent]),
-  [['complete','Realizado'],['pending','Pendente'],['unknown','Vínculo ambíguo']]);
+  [['incomplete',''],['unanswered','Não realizado'],['unknown','Vínculo ambíguo']]);
  await professional.toggle();
  assert.deepEqual(calls,[['LIST',{includeDocumentStatus:true}],['LIST',{includeDocumentStatus:true}]]);
  assert.match(professionalFields.innerHTML,/<dt>Ciclo<\/dt><dd>2026<\/dd><dd>01\/12\/2026, 10:22:03<\/dd>/);
  assert.doesNotMatch(professionalFields.innerHTML,/111|Entrada na equipe|Diploma/);
  completedAt='01/12/2026, 10:33:03';
+ documentsPending=false;
  announceRegistrationChange(appWindow);
  await new Promise(resolve=>setImmediate(resolve));
  assert.match(professionalFields.innerHTML,/10:33:03/);
+ assert.equal(professional.dataset.registrationState,'complete');
+ assert.equal(professional.status.textContent,'Completo');
  completedAt='01/12/2026, 10:44:04';
  await poll();
  assert.match(professionalFields.innerHTML,/10:44:04/);
