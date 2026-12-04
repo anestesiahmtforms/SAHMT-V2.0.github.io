@@ -15,13 +15,13 @@ test('the Functional professional entry loads complete records for the owner or 
  const person={uid:'member',email:'member@example.invalid'},calls=[];
  const record={uid:person.uid,email:person.email,answers:{fullName:'Pessoa Sintética',formation:['TEA'],motherName:'Mãe Sintética'}};
  const files=[{name:'cv.pdf',subject:'CV',status:'STORED'}];
- let selectedRecord=record,driveError=false;
+ let selectedRecord=record,driveError=false,confirmedFiles=files;
  const source=readFileSync(new URL('../src/functional-results.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'');
  const context=vm.createContext({fcProfessionalRegistrationEnabled:true,
   callRegistrationApi:async options=>{calls.push(options);
    if(['BOOTSTRAP','DETAIL'].includes(options.action))return {record:selectedRecord};
    if(driveError)throw Error('NOT_AVAILABLE');
-   return {files};
+   return {files:confirmedFiles};
   }});
  vm.runInContext(source,context);
  const load=(subjectUid,administrator=false)=>context.loadFunctionalResult({key:'professionalRegistration',uid:person.uid,subjectUid,administrator,
@@ -50,6 +50,15 @@ test('the Functional professional entry loads complete records for the owner or 
  assert.deepEqual(calls.map(({kind,action,input})=>[kind,action,input.uid]),[
   ['professional','DETAIL','other'],['drive','LIST_SUBJECT','other']
  ]);
+ const completion=()=>context.loadFunctionalResponseStatus({key:'professionalRegistration',uid:person.uid,
+  subjectUid:'other',administrator:true,faAuth:{currentUser:person},isCurrent:()=>true});
+ assert.equal(await completion(),true);
+ confirmedFiles=[];
+ assert.equal(await completion(),false);
+ driveError=true;
+ assert.equal(await completion(),null);
+ selectedRecord=null;
+ assert.equal(await completion(),false);
 });
 
 test('FK connects from the FA credential while an unrelated restoration is stalled',async()=>{
@@ -160,6 +169,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const choose=value=>listeners.get('change')({target:{value,matches:s=>s==='[data-fk-subject]'}});
  const show=key=>listeners.get('click')({target:{closest:selector=>selector==='[data-fk-'+key+']'?button:null}});
  const context=vm.createContext({renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true'},
+  functionalResponseTopics:[],watchRegistrationChanges:()=>()=>{},
   buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
   communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},

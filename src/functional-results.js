@@ -49,6 +49,23 @@ export async function loadFunctionalResult({key,year,uid,subjectUid,administrato
   }finally{client.dispose();}
 }
 
+export const functionalResponseTopics=Object.freeze(['professionalRegistration','vaccination',...surveys]);
+
+export async function loadFunctionalResponseStatus({key,uid,subjectUid,administrator,faAuth,isCurrent}){
+  if(subjectUid!==uid&&!administrator)return null;
+  if(surveys.includes(key)){
+    const own=subjectUid===uid;
+    const result=await callInstitutionalSurvey({uid,isCurrent,authClient:faAuth,survey:key,
+      action:own?'OBLIGATION_STATUS':'ADMIN_PARTICIPATION'});
+    if(own)return result.available===true?result.completed:null;
+    return Array.isArray(result.completedUids)?result.completedUids.includes(subjectUid):null;
+  }
+  if(key!=='professionalRegistration'&&key!=='vaccination')return null;
+  const {record,files}=await loadFunctionalResult({key,year:resultYears(key)[0],uid,subjectUid,administrator,faAuth,isCurrent});
+  if(!record)return false;
+  return Array.isArray(files)?files.length>0:null;
+}
+
 const retiredProfessionalLabels={
   filiation:'Filiação anterior',
   crmState:'UF do CRM',

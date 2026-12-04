@@ -37,7 +37,7 @@ export function watchRegistrationChanges(refresh, {isCurrent, document:doc = glo
   }
  }
  const tick = () => check().catch(() => {});
- const timer = appWindow.setInterval(tick, intervalMs);
+ const timer = intervalMs>0?appWindow.setInterval(tick, intervalMs):null;
  channel?.addEventListener('message', tick);
  appWindow.addEventListener(changedEvent, tick);
  appWindow.addEventListener('online', tick);
@@ -45,7 +45,7 @@ export function watchRegistrationChanges(refresh, {isCurrent, document:doc = glo
  function stop() {
   if (stopped) return;
   stopped = true;
-  appWindow.clearInterval(timer);
+  if(timer!==null)appWindow.clearInterval(timer);
   channel?.close();
   appWindow.removeEventListener(changedEvent, tick);
   appWindow.removeEventListener('online', tick);

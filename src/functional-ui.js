@@ -11,7 +11,7 @@ import {refreshFunctionalOverview,readFunctionalTeamOverview,readFunctionalActiv
 import {listFunctionalTeam} from './functional-access.js';
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
 import {operationalContentAllowed,operationalFolderState} from './operational-folder-runtime.js';
-import {loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
+import {functionalResponseTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
@@ -55,15 +55,22 @@ const sourceIcons = {
 };
 const sourceIcon = key => '<svg class="functional-tile-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+(sourceIcons[key]||sourceIcons.professionalRegistration)+'"/></svg>';
 
-function sourceCards(sources,performanceAllowed) {
+function responseStatusLabel(status) {
+  return status==='complete'?'Completo':status==='incomplete'?'Incompleto':'';
+}
+
+function sourceCards(sources,performanceAllowed,responseStatuses) {
   const keys = Object.keys(sourceLabels).filter(key=>key!=='performance'||performanceAllowed);
   const states = {READY:'Dados sincronizados', PREPARING:'Em preparação', SESSION_REQUIRED:'Autenticação necessária', UNAVAILABLE:'Temporariamente indisponível'};
   return '<div class="functional-source-grid">' + keys.map(key => {
     const value = sources[key]??{state:'PREPARING'};
     const state=operationalFolderState(sourceFolders[key]);
-    return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" aria-controls="fk-detail"'+' data-folder-state="'+(state||'')+'"'+'>'
+    const responseStatus=responseStatuses[key]&&operationalContentAllowed(sourceFolders[key])?responseStatuses[key]:'';
+    const label=responseStatusLabel(responseStatus);
+    return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" aria-controls="fk-detail" data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
       + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>'+escapeHtml(states[value.state]||'Consultar pontuação')+'</small>':'')+'</span>'
-      + '<span class="functional-chevron" aria-hidden="true">›</span></button></div>';
+      + '<span class="functional-chevron" aria-hidden="true">›</span>'
+      + '<span class="functional-response-status"'+(label?'':' hidden')+'>'+label+'</span></button></div>';
   }).join('') + '</div>';
 }
 
@@ -101,6 +108,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   let contributionTotal=null,contributions=null,contributionsFailed=false,contributionsLoading=false;
   let stopRanking=()=>{},stopPerformance=()=>{},performanceRevision=0;
   let resultRequest=0,cleanupDosimetry=()=>{},stopRegistrationWatch=()=>{};
+  let responseStatuses={},topicsOpened=false,stopResponseWatch=()=>{},responseRevision=0;
   let subjectRevision = 0, selection = '', roster = [], loadingRoster = false, ownSources = {}, ownStatus = '', ownRecognition = 'Sua dedicação e seu trabalho fazem a diferença na nossa equipe.', ownPerformance = {state:'UNREAD'};
   const functionalDialog=root.closest('.functional-dialog');
   const header=functionalDialog?.querySelector('[data-fk-header]');
@@ -115,7 +123,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   const paint = markup => { if (current() && root?.isConnected) root.innerHTML = markup; };
   const cleanup = () => {
     if (disposed) return;
-    disposed = true;stopPerformance();stopRanking();stopObligationScores();cleanupDosimetry();stopRegistrationWatch();
+    disposed = true;stopPerformance();stopRanking();stopObligationScores();cleanupDosimetry();stopRegistrationWatch();stopResponseWatch();
     if(detailDialog?.open)detailDialog.close();
     showOwner('');
     showRecognition('');
@@ -176,7 +184,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     showOwner(displayName||'Meu perfil');
     showRecognition(ownRecognition);
     paint('<div class="functional-intro-actions" data-fk-intro><button class="secondary-button" type="button" data-fk-open-topics>Entrar nos tópicos funcionais</button></div>'
-      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+selector+'<div data-fk-sources>'+(rankingOnly?'':sourceCards(ownSources,effectiveMember))+'</div>'
+      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+selector+'<div data-fk-sources>'+(rankingOnly?'':sourceCards(ownSources,effectiveMember,responseStatuses))+'</div>'
       + '<p class="functional-status" data-fk-refresh-status role="status">'+ownStatus+'</p>'
       + '</section><dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">'
       + '<header><span class="functional-detail-icon" data-fk-detail-icon></span><h2 id="fk-detail-title" tabindex="-1" autofocus></h2></header>'
@@ -241,7 +249,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const host=root.querySelector('[data-fk-sources]');
     if(host){
       const focused = host.ownerDocument?.activeElement?.dataset.fkSource;
-      host.innerHTML=sources?sourceCards(sources,effectiveMember||Boolean(selection)):'';
+      host.innerHTML=sources?sourceCards(sources,effectiveMember||Boolean(selection),responseStatuses):'';
       if(focused)host.querySelector('[data-fk-source="'+focused+'"]')?.focus({preventScroll:true});
     }
     const status=root.querySelector('[data-fk-refresh-status]');
@@ -489,6 +497,39 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     topics.hidden=false;
     showEntryHeader(false);
     topicsTitle?.focus({preventScroll:true});
+    if(!rankingOnly&&!topicsOpened){
+      topicsOpened=true;
+      stopResponseWatch=watchRegistrationChanges(refreshResponseStatuses,{
+        isCurrent:ownSession,document:root.ownerDocument,intervalMs:0
+      });
+      void refreshResponseStatuses();
+    }
+  }
+
+  async function refreshResponseStatuses() {
+    if(!topicsOpened||!visibleSources||!ownSession())return;
+    const revision=++responseRevision,subjectUid=selection||uid;
+    const current=()=>ownSession()&&revision===responseRevision&&(selection||uid)===subjectUid;
+    await Promise.all(functionalResponseTopics.map(async key=>{
+      const isCurrent=()=>current()&&operationalContentAllowed(sourceFolders[key]);
+      if(!isCurrent())return;
+      let completed;
+      try{
+        completed=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid,administrator,faAuth,isCurrent}),20000,'FK_RESPONSE_STATUS_TIMEOUT');
+      }catch{
+        completed=null;
+      }
+      if(!isCurrent())return;
+      const status=completed===true?'complete':completed===false?'incomplete':'';
+      responseStatuses[key]=status;
+      const card=root.querySelector('[data-fk-source="'+key+'"]');
+      const badge=card?.querySelector('.functional-response-status');
+      if(badge){
+        card.dataset.responseStatus=status;
+        badge.textContent=responseStatusLabel(status);
+        badge.hidden=!status;
+      }
+    }));
   }
 
   async function openTeamPicker(button) {
@@ -525,13 +566,15 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const member=roster.find(row=>row.uid===value);
     if(value&&!member)return;
     const revision=++subjectRevision;
+    responseRevision++;
+    responseStatuses={};
     selection=value;
     if(detailDialog?.open)detailDialog.close();
     showOwner(member?.name||displayName||'Meu perfil');
     const pickerButton=root.querySelector('[data-fk-team]');
     if(pickerButton)pickerButton.textContent=member?member.name+' · Trocar integrante':'Selecionar integrante da Equipe';
     showRecognition(member?'':ownRecognition);
-    if(!member){renderOverview(ownSources,ownStatus);return;}
+    if(!member){renderOverview(ownSources,ownStatus);void refreshResponseStatuses();return;}
     renderOverview(null,'Carregando perfil funcional…');
     const isSelected=()=>ownSession()&&revision===subjectRevision;
     try {
@@ -539,6 +582,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(!isSelected())return;
       showRecognition(recognition);
       renderOverview({...profile?.sources,performance:performanceSource(performance,member.uid)},profile?'':'Este integrante ainda não tem um perfil funcional salvo.');
+      void refreshResponseStatuses();
     } catch (error) {
       if(!isSelected())return;
       renderOverview(null,error?.message==='FK_TEAM_ACCESS_DENIED'
