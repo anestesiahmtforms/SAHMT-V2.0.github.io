@@ -157,7 +157,8 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   box-shadow: 0 4px 0 #a88c54, 0 7px 12px #54391324, inset 0 1px 0 #fff;
 }
 .functional-tile:disabled { cursor: not-allowed; opacity: .75; }
-.functional-tile:is([data-response-status="complete"], [data-response-status="incomplete"]) {
+.functional-tile:is([data-response-status="complete"], [data-response-status="incomplete"]),
+.people-directory .people-registration:is([data-registration-state="complete"], [data-registration-state="incomplete"]) {
   --folder-border: #397c57;
   --folder-background: linear-gradient(155deg, #80c99b, #64b487);
   --folder-text: #163c29;
@@ -169,7 +170,8 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
 .functional-tile:is([data-response-status="complete"], [data-response-status="incomplete"]) .functional-tile-icon {
   background: #ffffff30;
 }
-.functional-tile[data-response-status="unanswered"] {
+.functional-tile[data-response-status="unanswered"],
+.people-directory .people-registration[data-registration-state="unanswered"] {
   --folder-border: #b45b61;
   --folder-background: linear-gradient(155deg, #f1b7b9, #e69b9f);
   --folder-text: #592329;
@@ -186,7 +188,8 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   font-weight: 750;
   line-height: 1.2;
 }
-.functional-tile[data-response-status="incomplete"] .functional-response-status {
+.functional-tile[data-response-status="incomplete"] .functional-response-status,
+.people-registration[data-registration-state="incomplete"] .people-documents-pending {
   background: #ffe7a1;
   color: #604400;
 }

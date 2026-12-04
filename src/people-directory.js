@@ -53,8 +53,15 @@ const participationLabels={
  climate:'Pesquisa de Clima Organizacional',
  stress:'Avaliação de Estresse e Fadiga'
 };
-const pendingDocumentsBadge='<span class="people-documents-pending" data-documents-pending hidden>Documentos pendentes</span>';
+const pendingDocumentsBadge='<span class="people-documents-pending" data-documents-pending hidden>Incompleto</span>';
+const participationStatusLabels={complete:'Completo',incomplete:'',unanswered:'Não realizado',unknown:'Status indisponível'};
 const validCycle=cycle=>typeof cycle==='string'&&/^\d{4}$/.test(cycle);
+
+function setParticipationState({details,status,documents},state,label=participationStatusLabels[state]) {
+ details.dataset.registrationState=state;
+ status.textContent=label;
+ if(documents)documents.hidden=state!=='incomplete';
+}
 
 function cycleCard(cycle,confirmed,completion) {
  const date=typeof completion==='string'&&/^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}:\d{2}$/.test(completion)
@@ -155,20 +162,17 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
     if(!validCycle(cycle)||!Array.isArray(rows))throw Error('PEOPLE_FC_LIST');
     if(!registrationCurrent())return;
     const entries=uniqueBy(rows,row=>address(row.email));
-    for(const {details,email,target,status,documents} of professionalPanels){
-     const entry=entries.get(email);
-     details.dataset.registrationState=entry===null?'unknown':entry?'complete':'pending';
-     status.textContent=entry===null?'Vínculo ambíguo':entry?'Realizado':'Pendente';
-     if(documents)documents.hidden=entry?.documentsPending!==true;
-     target.innerHTML=cycleCard(cycle,Boolean(entry),entry?.completedAt);
+    for(const panel of professionalPanels){
+     const entry=entries.get(panel.email);
+     if(entry===null)setParticipationState(panel,'unknown','Vínculo ambíguo');
+     else setParticipationState(panel,entry?.documentsPending===true?'incomplete':entry?'complete':'unanswered');
+     panel.target.innerHTML=cycleCard(cycle,Boolean(entry),entry?.completedAt);
     }
    }catch{
     if(!registrationCurrent())return;
-    for(const {details,target,status,documents} of professionalPanels){
-     details.dataset.registrationState='unknown';
-     status.textContent='Status indisponível';
-     if(documents)documents.hidden=true;
-     target.textContent='Não foi possível consultar a participação. Feche e reabra para tentar novamente.';
+    for(const panel of professionalPanels){
+     setParticipationState(panel,'unknown');
+     panel.target.textContent='Não foi possível consultar a participação. Feche e reabra para tentar novamente.';
     }
    }
   })().finally(()=>{professionalRequest=null;});
@@ -193,22 +197,22 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
       completedUids.some(uid=>typeof uid!=='string'||!uid))throw Error('PEOPLE_PARTICIPATION_LIST');
     if(!registrationCurrent())return;
     const completed=new Set(completedUids);
-    const pendingDocuments=new Set(Array.isArray(pendingDocumentUids)?pendingDocumentUids:[]);
-    for(const {details,uid,status,target,documents} of panels){
+    const documentsChecked=Array.isArray(pendingDocumentUids);
+    const pendingDocuments=new Set(documentsChecked?pendingDocumentUids:[]);
+    for(const panel of panels){
+     const {uid,target}=panel;
      const confirmed=completed.has(uid);
-     details.dataset.registrationState=confirmed?'complete':'pending';
-     status.textContent=confirmed?'Realizado':'Pendente';
-     if(documents)documents.hidden=!confirmed||!pendingDocuments.has(uid);
+     if(confirmed&&kind==='vaccination'&&!documentsChecked)
+      setParticipationState(panel,'unknown','Realizado · comprovantes indisponíveis');
+     else setParticipationState(panel,!confirmed?'unanswered':pendingDocuments.has(uid)?'incomplete':'complete');
      const completion=completionDates&&Object.hasOwn(completionDates,uid)?completionDates[uid]:null;
      target.innerHTML=cycleCard(cycle,confirmed,completion);
     }
    }catch{
     if(!registrationCurrent())return;
-    for(const {details,status,target,documents} of panels){
-     details.dataset.registrationState='unknown';
-     status.textContent='Status indisponível';
-     if(documents)documents.hidden=true;
-     target.textContent='Não foi possível consultar a participação. Feche e reabra para tentar novamente.';
+    for(const panel of panels){
+     setParticipationState(panel,'unknown');
+     panel.target.textContent='Não foi possível consultar a participação. Feche e reabra para tentar novamente.';
     }
    }
    })().finally(()=>{request=null;});
