@@ -158,6 +158,7 @@ jobs:
         run: node scripts/prepare-app-publication.mjs
       - name: Build PWA
         env:
+          VITE_QMENTUM_TEAM_ENABLED: ${{ vars.VITE_QMENTUM_TEAM_ENABLED || 'false' }}
           VITE_FI_EVENTS_ENABLED: 'false'
           VITE_FOLDER_POLICY_ENABLED: 'true'
           VITE_FI_ADMIN_ENABLED: ${{ vars.VITE_FI_ADMIN_ENABLED || 'false' }}

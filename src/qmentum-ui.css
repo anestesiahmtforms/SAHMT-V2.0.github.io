@@ -178,6 +178,20 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 .qm-banner__actions button:not(:disabled):hover{background:#d3e8f5}
 .qm-banner__actions button:disabled{opacity:.65;cursor:wait}
 .qm-banner__actions button[data-qm-action="quarter-team"]:disabled{cursor:default}
+.qm-banner__actions button[data-team-tone="RED"],.qm-banner__actions button[data-team-tone="RED"]:not(:disabled):hover{background:#f9d4d3;border-color:#be676a;color:#701e27}
+.qm-banner__actions button[data-team-tone="YELLOW"],.qm-banner__actions button[data-team-tone="YELLOW"]:not(:disabled):hover{background:#fff0c2;border-color:#c8952e;color:#624516}
+.qm-banner__actions button[data-team-tone="GREEN"],.qm-banner__actions button[data-team-tone="GREEN"]:not(:disabled):hover{background:#d9f0dc;border-color:#609369;color:#215530}
+.qm-team-meta{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px}
+.qm-team-meta dt,.qm-team-form legend{font-weight:750}
+.qm-team-meta dd{margin:0;overflow-wrap:anywhere}
+.qm-team-form fieldset{min-width:0;margin:0 0 12px;border:1px solid #bcced9;border-radius:10px;padding:8px 12px}
+.qm-team-form fieldset[hidden]{display:none}
+.qm-team-form fieldset label{display:flex;gap:8px;align-items:baseline;padding:8px 0}
+.qm-team-form .qm-field{margin:10px 0}
+.qm-team-template{margin-top:12px}.qm-team-template summary{cursor:pointer;font-weight:750}
+.qm-team-directory{display:grid;gap:10px;max-width:720px;margin-inline:auto}
+.qm-team-directory button{text-align:left;white-space:normal}
+.qm-team-directory small{display:block;margin-top:4px}
 .qm-banner .qm-status:empty{margin:0;min-height:0}
 
 .qm-entry-period{

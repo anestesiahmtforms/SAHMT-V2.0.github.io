@@ -138,6 +138,7 @@ const labelAiEnabled = import.meta.env.VITE_LABEL_AI_ENABLED === 'true' &&
 const firstLoginCohortAdminUiEnabled = deployment.target === 'FA' && firstLoginCohortAdminEnabled();
 const fiAdminControlEnabled=import.meta.env.VITE_FI_ADMIN_ENABLED==='true';
 const fiPilotEnabled=import.meta.env.VITE_FI_PILOT_ENABLED==='true';
+const qmentumTeamEnabled=import.meta.env.VITE_QMENTUM_TEAM_ENABLED==='true';
 const labels = {
   communications: ['CENTRAL DE COMUNICAÇÃO', 'Comunicação institucional'],
   events: ['Operacional', 'Eventos, escala e férias'],
@@ -147,6 +148,7 @@ const labels = {
   functional: ['Funcional', 'Sua situação funcional na equipe'],
   'year-end-schedule': ['ESCALA FINAL DE ANO', 'Confirme suas escolhas de plantão e grupo de trabalho.'],
   qmentum: [QMENTUM_TITLE, 'Indicadores institucionais por unidade e competência'],
+  'qmentum-team': ['ANÁLISES DE INDICADORES', 'Análise da equipe e ciência'],
   'fg-performance': ['Desempenho FG', 'Checklist'],
   'fc-performance': ['Desempenho FC', 'Pontuação das ações em FC'],
   checklist: ['Checklist', 'Acompanhar operações'],
@@ -764,9 +766,9 @@ function loginView() {
 function moduleCards() {
   const permissionFor = {events: ['eventsRead', 'eventsWrite', 'eventsCatalogManage'], labels: ['labelsRead', 'labelsWrite', 'labelsManage'], management: ['admin'], checklist: ['checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage'], training: ['trainingsRead', 'trainingsManage'], people: ['peopleManage'], admin: ['usersManage']};
   const commonUserActive = session.status === 'signed-in' && session.profile?.active === true && session.profile?.access === true;
-  const commonModules = commonUserActive ? ['schedule', 'management', ...(typeof fhLabelsEnabled !== 'undefined' && fhLabelsEnabled ? ['labels'] : []), ...(typeof fgChecklistEnabled !== 'undefined' && fgChecklistEnabled ? ['checklist'] : [])] : [];
+  const commonModules = commonUserActive ? ['schedule', 'management', ...(typeof fhLabelsEnabled !== 'undefined' && fhLabelsEnabled ? ['labels'] : []), ...(typeof fgChecklistEnabled !== 'undefined' && fgChecklistEnabled ? ['checklist'] : []), ...(typeof qmentumTeamEnabled !== 'undefined' && qmentumTeamEnabled?['qmentum-team']:[])] : [];
   const moduleIcons = {schedule: 'assets/modules/home-calendar.svg', labels: 'assets/modules/home-lens.svg', occurrences: 'assets/modules/home-occurrences.svg', management: 'assets/modules/home-brain-light.svg', checklist: 'assets/modules/home-qr.svg'};
-  const homeOrder = ['checklist','schedule','labels','occurrences','management'];
+  const homeOrder = ['checklist','schedule','labels','occurrences','management','qmentum-team'];
   return [...Object.entries(labels), ['schedule', ['Escala diária', 'Consultar escala e eventos do dia']]].filter(([route]) => !['events', 'people', 'admin', 'qmentum', 'fg-performance', 'fc-performance'].includes(route)
     && !['training', 'management-hub'].includes(route)
     && (route === 'occurrences' ? hasOccurrencePermission() :
@@ -775,7 +777,7 @@ function moduleCards() {
     .sort(([a], [b]) => homeOrder.indexOf(a) - homeOrder.indexOf(b)).map(([route, [title, subtitle]]) => {
     const folderState=typeof operationalFolderState==='function'?operationalFolderState(operationalRouteFolder(route)):null;
     return `<button class="module-card" data-route="${route === 'management' ? 'management-hub' : route}" aria-description="${escapeHtml(subtitle)}" data-folder-state="${folderState||''}"${typeof operationalFolderRouteAllowed==='function'&&!operationalFolderRouteAllowed(route==='management'?'management-hub':route)?' disabled aria-disabled="true"':route === 'management' && !canUseGovernanceHub(session) && !canUseVacationModule(session) ? ' disabled aria-disabled="true" title="Governança temporariamente indisponível para este perfil"' : ''}>
-    ${moduleIcons[route] ? `<img class="module-icon" src="${import.meta.env.BASE_URL}${moduleIcons[route]}" alt="" width="40" height="40" loading="lazy" decoding="async">` : `<span class="module-mark" aria-hidden="true">${{training:'DE',people:'PS',admin:'AD'}[route]}</span>`}
+    ${moduleIcons[route] ? `<img class="module-icon" src="${import.meta.env.BASE_URL}${moduleIcons[route]}" alt="" width="40" height="40" loading="lazy" decoding="async">` : `<span class="module-mark" aria-hidden="true">${{training:'DE',people:'PS',admin:'AD','qmentum-team':'AI'}[route]}</span>`}
     <span><strong>${title}</strong><small>${subtitle}</small></span><span class="arrow" aria-hidden="true">›</span>
   </button>`;}).join('');
 }
@@ -1720,6 +1722,21 @@ async function loadModule(route) {
       const cleanup=mountFcPerformanceModule(content,{isCurrent:current,repository:createFcPerformanceRepository({db,auth,uid,isCurrent:current})});
       if(current())cleanupCurrentModule=cleanup;else cleanup();
     }catch(error){if(current())content.innerHTML='<p class="empty-state" role="status">Não foi possível confirmar seu acesso ao Desempenho FC. Reconecte sua conta Google.</p>';}
+    return;
+  }
+  if(route === 'qmentum-team'){
+    if(typeof qmentumTeamEnabled==='undefined'||!qmentumTeamEnabled)return;
+    const uid=session.user?.uid,generation=evaluationModuleGeneration;
+    const current=()=>generation===evaluationModuleGeneration&&content?.isConnected&&currentRoute()===route&&
+      session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
+    try{
+      const [{getIndicatorsAuth,getIndicatorsFirestore,waitForIndicatorsSession},{waitForFcModuleSession},{createQmentumRepository},{mountTeamAnalysisDirectory}]=await Promise.all([import('./fc-module-firebase.js'),import('./fc-module-session.js'),import('./qmentum-data.js'),import('./qmentum-team-directory.js')]);
+      if(!current())return;
+      const auth=await waitForFcModuleSession(content,{auth:getIndicatorsAuth(),sourceUid:uid,title:'Análises de indicadores',isCurrent:current,restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});
+      if(!auth||!current())return;
+      const cleanup=await mountTeamAnalysisDirectory(content,{repository:createQmentumRepository({db:getIndicatorsFirestore(),auth,uid,isCurrent:current}),isCurrent:current});
+      if(current())cleanupCurrentModule=cleanup;else cleanup();
+    }catch(_){if(current())content.innerHTML='<p role="status">Não foi possível carregar as análises dos indicadores.</p>';}
     return;
   }
   if(route === 'qmentum'){

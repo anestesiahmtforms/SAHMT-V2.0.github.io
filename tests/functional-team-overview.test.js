@@ -84,7 +84,7 @@ test('FK consolidates daily at 02:00 Brasília and ignores the retired weekly tr
  assert.equal(calls,1);
 });
 
-function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false}={}){
+function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false}={}){
  const requests=[],writes=[];
  const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
  const scriptProperties=new Map();
@@ -149,6 +149,10 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   ];
   data.functionalScoringRules=[['indicator-analysis',{points:4,version:2,revisions:[],updatedAt:'2026-11-25T00:00:00Z'}]];
  }
+ if(indicatorRounds)data.qmentumScoreEvents.push(
+  ['team_credit',{recipientUids:[uid],rule:'indicator-team-team-credit',reference:'2026_1_QM01',createdAt:updatedAt}],
+  ['ack_debit',{recipientUids:[uid,'different-user'],rule:'indicator-team-ack-debit',reference:'2026_1_QM01',createdAt:updatedAt}]
+ );
  if(adjusted){
    const key=['indicators','qmentumParticipations/part',0];
    data.functionalContributionScores.push([env.sha256Hex_(JSON.stringify(key)),{uid,source:'indicators',cents:0}]);
@@ -290,6 +294,14 @@ test('FK includes all three indicator events using defaults and the Central revi
  assert.equal(fc.total,9);
  assert.equal(fc.complete,true);
  assert.deepEqual(Array.from(fc.entries,row=>row.points),[3,1,4,1]);
+});
+
+test('FK applies a round’s signed score only to its listed recipients',()=>{
+ const f=performanceFixture({indicatorRounds:true});
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const row=f.writes.find(write=>write.update.name.endsWith('/functionalPerformanceDetails/member'));
+ const fc=f.env.decodeFirestoreFields_(row.update.fields).sections.find(section=>section.source==='FC');
+ assert.deepEqual(Array.from(fc.entries.filter(entry=>entry.reference==='2026_1_QM01'),entry=>entry.points).sort(),[-1,1]);
 });
 
 test('FK credits each distinct confirmed optional proof to effective members without exposing document details',()=>{

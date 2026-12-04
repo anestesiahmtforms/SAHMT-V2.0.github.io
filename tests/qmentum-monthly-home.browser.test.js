@@ -26,6 +26,101 @@ const openEntry=async(page,month)=>{
 };
 const close=page=>page.locator('[data-qm-close]').click();
 
+test('users without registry management can give acknowledgement from the team directory',async()=>{
+ const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ try{
+  await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+server.config.base;
+  browser=await engine.launch(launchOptions);
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  await page.goto(base+'tests/fixtures/qmentum-runtime.html');
+  await page.evaluate(async base=>{
+   const {mountTeamAnalysisDirectory}=await import(base+'src/qmentum-team-directory.js');
+   const entry={unitId:'synthetic-a',unitName:'Unidade sintética',year:2026,quarter:1,indicatorId:'QM01'};
+   const result={meta:{...entry,target:null},analysis:'Análise sintética.',effectiveness:'Eficácia não verificável.',choices:{},action:null};
+   let acknowledged=false;
+   await mountTeamAnalysisDirectory(document.querySelector('#root'),{isCurrent:()=>true,repository:{
+    teamDirectory:async()=>({entries:[entry],next:null}),
+    teamAnalysis:async(_,options)=>{
+     if(!options.participantOnly)throw Error('Missing participant scope');
+     return {summary:{phase:'ACK_OPEN',meta:result.meta,result},receipt:{acknowledged},manager:false};
+    },
+    writeTeamAnalysis:async({command,unitId})=>{
+     if(command!=='ACK'||unitId!==entry.unitId||acknowledged)throw Error('Invalid acknowledgement');
+     acknowledged=true;
+    }
+   }});
+  },base);
+  await page.getByRole('button',{name:/Taxa de mudança de técnica anestésica/}).click();
+  const dialog=page.locator('dialog[open]');
+  const button=name=>dialog.getByRole('button',{name,exact:true});
+  assert.equal(await button('RESULTADO FINAL').getAttribute('data-team-tone'),'YELLOW');
+  await button('RESULTADO FINAL').click();
+  assert.equal(await button('ENCERRAR CIÊNCIA').count(),0);
+  await button('DAR CIÊNCIA').click();
+  await dialog.getByText('Ciência registrada.',{exact:true}).waitFor();
+  await button('VOLTAR').click();
+  assert.equal(await button('RESULTADO FINAL').getAttribute('data-team-tone'),'GREEN');
+ }finally{await browser?.close();await server.close();}
+});
+
+test('team analysis opens acknowledgement after completion and records one credit or debit per participant',async()=>{
+ const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ try{
+  await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port;
+  browser=await engine.launch(launchOptions);
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  await fixture(page,origin+server.config.base,{team:true});
+  const dialog=page.locator('dialog[open]');
+  const button=name=>dialog.getByRole('button',{name,exact:true});
+  await page.locator('[data-qm-indicator="QM01"]').click();
+  await button('1º TRIMESTRE 2026').click();
+  await button('ANÁLISE DA EQUIPE').click();
+  await dialog.getByText('USAR MODELO DO CHATGPT',{exact:true}).click();
+  assert.match(await dialog.getByLabel('Prompt com dados fictícios').inputValue(),/Exemplo fictício/);
+  const template={cause:['Causa A','Causa B','Causa C'],priority:['Prioridade A','Prioridade B','Prioridade C'],
+   action:['Revisar formulário A','Revisar formulário B','Revisar formulário C']};
+  await dialog.getByLabel('Resposta do ChatGPT em JSON').fill(JSON.stringify(template));
+  await button('CARREGAR MODELO').click();
+  await button('MONTAR COM O MODELO').waitFor();
+  assert.equal(await page.evaluate(()=>window.monthly.team),undefined);
+  await button('MONTAR COM O MODELO').click();
+  await button('FINALIZAR ANÁLISE').waitFor();
+  await close(page);
+  assert.equal(await button('ANÁLISE DA EQUIPE').getAttribute('data-team-tone'),'RED');
+  await button('ANÁLISE DA EQUIPE').click();
+  for(const option of ['Problema A','Causa A','Prioridade A','Revisar formulário A']){
+   await dialog.getByRole('radio',{name:option,exact:true}).check();
+  }
+  await button('ENVIAR').click();
+  await dialog.getByText('Resposta enviada.',{exact:true}).waitFor();
+  await button('FINALIZAR ANÁLISE').click();
+  await dialog.getByLabel('Prazo para execução').fill('2026-07-01');
+  await dialog.getByLabel('Tratativas realizadas').fill('Versão revisada e conferida.');
+  await button('REGISTRAR RESULTADO').click();
+  await dialog.getByText('Votação encerrada.',{exact:true}).waitFor();
+  await close(page);
+  assert.equal(await button('RESULTADO FINAL').getAttribute('data-team-tone'),'RED');
+  await button('RESULTADO FINAL').click();
+  await button('FINALIZAR AÇÃO E ABRIR CIÊNCIA').click();
+  await button('DAR CIÊNCIA').waitFor();
+  await close(page);
+  assert.equal(await button('RESULTADO FINAL').getAttribute('data-team-tone'),'YELLOW');
+  await button('RESULTADO FINAL').click();
+  await button('DAR CIÊNCIA').click();
+  await dialog.getByText('Ciência registrada.',{exact:true}).waitFor();
+  await close(page);
+  assert.equal(await button('RESULTADO FINAL').getAttribute('data-team-tone'),'GREEN');
+  await button('RESULTADO FINAL').click();
+  await button('ENCERRAR CIÊNCIA').click();
+  await button('ENCERRAR CIÊNCIA').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>window.monthly.team.phase),'CLOSED');
+  assert.deepEqual(await page.evaluate(()=>window.monthly.teamScores.map(({stage,points})=>[stage,points])),
+   [['team',1],['team',-1],['ack',1],['ack',-1]]);
+ }finally{await browser?.close();await server.close();}
+});
+
 test('the annual indicator panel opens directly with read-only charts and dedicated analysis buttons',async()=>{
  await mkdir('.local-preview/qmentum',{recursive:true});
  const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;

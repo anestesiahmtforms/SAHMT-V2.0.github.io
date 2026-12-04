@@ -607,6 +607,12 @@ var FK_INDICATOR_RULES_={
   'indicator-analysis':{points:2,label:'Análise crítica de indicador'},
   'indicator-pre':{points:1,label:'Participação na pré-análise de indicador'}
 };
+var FK_TEAM_INDICATOR_RULES_={
+  'indicator-team-team-credit':{points:1,label:'Participação na análise do indicador'},
+  'indicator-team-team-debit':{points:-1,label:'Ausência na análise do indicador'},
+  'indicator-team-ack-credit':{points:1,label:'Ciência da análise final do indicador'},
+  'indicator-team-ack-debit':{points:-1,label:'Ciência pendente da análise final do indicador'}
+};
 var FK_CONSOLIDATED_RULE_IDS_=['check-credit','check-debit','delay-debit','event-report','event-pre','event-final',
   'indicator-final','document-read','document-exam'].concat(Object.keys(FK_INDICATOR_RULES_));
 
@@ -809,7 +815,7 @@ function fkScoreEntry_(source,row,refs) {
         reference='GR '+evidence.reportId.slice(3).padStart(3,'0');
       }else if(/^F(?:0[1-9]|10)$/.test(evidence.formId||''))reference=evidence.formId;
     }else if(value.sourceType==='QMENTUM_SCORE_EVENT'){
-      label=FK_INDICATOR_RULES_[value.rule].label;reference=value.reference;
+      label=(FK_INDICATOR_RULES_[value.rule]||FK_TEAM_INDICATOR_RULES_[value.rule]).label;reference=value.reference;
     }else if(value.sourceType==='QMENTUM_PARTICIPATION'){
       label=kind==='SUGGESTION'?'Contribuição em indicador':'Ciência de análise de indicador';
       if(typeof evidence.indicatorId==='string'&&/^[A-Za-z0-9_.-]{1,80}$/.test(evidence.indicatorId))reference=evidence.indicatorId;
@@ -1066,7 +1072,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     query(sources[3][0],'fgPerformanceLedger',['uid','day','delta','reason','createdAt'],{limit:4001}),
     query(sources[4][0],'fjPerformanceLedger',['uid','date','day','type','points','createdAt','eventVersion'],{limit:4001})
   ];
-  var indicatorInput=query(sources[1][0],'qmentumScoreEvents',['uid','rule','reference','createdAt'],{limit:4001});
+  var indicatorInput=query(sources[1][0],'qmentumScoreEvents',['uid','recipientUids','rule','reference','createdAt'],{limit:4001});
   var professionalProofs=query(sources[1][0],'professionalRegistrationFiles',['uid','digest','status','uploadedAt'],{
     limit:4001,where:{fieldFilter:{field:{fieldPath:'status'},op:'EQUAL',value:{stringValue:'STORED'}}}
   });
@@ -1148,16 +1154,24 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   fkAddProofPoints_(ledgers[1],records(professionalProofs,4000),totals,Date.parse(readTime));
   fkAddProofPoints_(ledgers[2],records(vaccinationProofs,4000),totals,Date.parse(readTime));
   records(indicatorInput,4000).forEach(function(row){
-    var d=row.value,rule=FK_INDICATOR_RULES_[d.rule];
-    if(!Object.hasOwn(FK_INDICATOR_RULES_,d.rule)||typeof fkScoreDate_(d.createdAt)!=='number'||
-      typeof d.uid!=='string'||typeof d.reference!=='string'||!/^[-A-Za-z0-9_.]{1,80}$/.test(d.reference))
+    var d=row.value,grouped=Object.hasOwn(FK_TEAM_INDICATOR_RULES_,d.rule),rule=grouped?FK_TEAM_INDICATOR_RULES_[d.rule]:FK_INDICATOR_RULES_[d.rule];
+    var members=grouped?d.recipientUids:[d.uid];
+    if((!grouped&&!Object.hasOwn(FK_INDICATOR_RULES_,d.rule))||typeof fkScoreDate_(d.createdAt)!=='number'||
+      !Array.isArray(members)||!members.length||members.length>240||new Set(members).size!==members.length||
+      members.some(function(uid){return typeof uid!=='string'||!uid;})||
+      typeof d.reference!=='string'||!/^[-A-Za-z0-9_.]{1,80}$/.test(d.reference))
       throw new Error('FK_INDICATOR_SCORE_INVALID');
-    if(!totals.has(d.uid))return;
     var fc=ledgers[1];
-    fc.totals.set(d.uid,(fc.totals.get(d.uid)||0)+rule.points);
-    totals.set(d.uid,totals.get(d.uid)+rule.points);
     if(!fc.rows)throw new Error('FK_SCORING_LEDGER_UNAVAILABLE');
-    fc.rows.push(Object.assign({},row,{value:Object.assign({},d,{category:'PERFORMANCE',points:rule.points,sourceType:'QMENTUM_SCORE_EVENT'})}));
+    members.forEach(function(uid){
+      if(!totals.has(uid))return;
+      fc.totals.set(uid,(fc.totals.get(uid)||0)+rule.points);
+      totals.set(uid,totals.get(uid)+rule.points);
+      fc.rows.push({id:grouped?row.id+'_'+uid:row.id,createdAt:row.createdAt,value:{
+        uid:uid,rule:d.rule,createdAt:d.createdAt,reference:d.reference,
+        category:'PERFORMANCE',points:rule.points,sourceType:'QMENTUM_SCORE_EVENT'
+      }});
+    });
   });
   var fbCredits=ledgers[0].rows;
   if(fbCredits===null){

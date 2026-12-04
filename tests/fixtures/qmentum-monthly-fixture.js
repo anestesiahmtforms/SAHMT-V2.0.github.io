@@ -3,10 +3,12 @@ import {mountQmentumModule} from '../../src/qmentum-ui.js';
 import {emptyInputs,initialDefinitions,COUNT_KEYS} from '../../src/qmentum-catalog.js';
 import {calculateMonth,periodKey} from '../../src/qmentum-engine.js';
 import {quarterFacts} from '../../src/qmentum-quarterly.js';
+import {validateTeamAnalysis} from '../../src/qmentum-team-analysis.js';
+import {applyTeamOperation,projectTeamState,startTeamAnalysis} from '../../src/qmentum-team-workflow.js';
 import {renderQmentumShell} from '../../src/qmentum-shell.js';
 import '../../src/styles.css';
 
-export async function mountMonthlyFixture(root,{role='manager',withLatest=true,withPrints=false,legacy=false,closedMonth=null}={}) {
+export async function mountMonthlyFixture(root,{role='manager',withLatest=true,withPrints=false,legacy=false,closedMonth=null,team=false}={}) {
  const definitions=initialDefinitions();
  Object.values(definitions.items).forEach(d=>{d.approved=true;d.criterion='Synthetic monthly UI definition';});
  const rows=Array.from({length:6},(_,i)=>{
@@ -19,8 +21,9 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
  const other=structuredClone(rows[0]);other.unitId='synthetic-b';other.year=2025;other.month=9;other.period='2025-09';other.referenceDate='2025-09-13';rows.push(other);
  const state={rows,writes:[],quarterlyReads:[],latestReads:[],failedYear:null,failedUnit:null,failedDefinition:false};
  const now=new Date('2026-11-20T12:00:00-03:00');
+ const uid='synthetic-monthly-ui',absent='synthetic-absent';
  const repository={
-  open:async()=>({access:{role},units:[{unitId:'synthetic-a',name:'Synthetic A'},{unitId:'synthetic-b',name:'Synthetic B'}],definitions}),
+  open:async()=>({access:{role,admin:team&&role==='manager'},units:[{unitId:'synthetic-a',name:'Synthetic A'},{unitId:'synthetic-b',name:'Synthetic B'}],definitions,teamAnalysisEnabled:team}),
   year:async(unitId,year)=>{
    if(state.failedUnit===unitId||state.failedYear===year)throw Error('Synthetic failed load');
    return structuredClone(rows.filter(r=>r.unitId===unitId&&r.year===year).map(r=>({...r,definitionVersion:state.failedDefinition?2:1,results:calculateMonth(r.inputs,definitions,{inputVersion:r.version,calculatedAt:null})})));
@@ -41,6 +44,36 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
    return saved;
   }
  };
+ if(team){
+  const ids=['A','B','C'];
+  const roster=[uid,absent];
+  const analysis=validateTeamAnalysis({analysis:'Análise sintética do trimestre.',effectiveness:'Eficácia não verificável.',
+   problem:ids.map(id=>({text:`Problema ${id}`,kind:'PROBLEM'})),
+   cause:ids.map(id=>({text:`Causa ${id}`,problemIds:[id]})),
+   priority:ids.map(id=>({text:`Prioridade ${id}`,causeId:id})),
+   action:ids.map(id=>({text:`Revisar formulário ${id}`,causeId:id}))});
+  state.teamScores=[];
+  repository.teamAnalysis=async()=>{
+   if(!state.team)return null;
+   const {publicView,management}=projectTeamState(state.team);
+   return {summary:publicView,management,receipt:{voted:Object.hasOwn(state.team.ballots,uid),acknowledged:state.team.acknowledgements.includes(uid)}};
+  };
+  repository.writeTeamAnalysis=async payload=>{
+   if(payload.command==='GENERATE'){
+    const {indicatorId,year,quarter}=payload;
+    const choices=structuredClone(analysis);
+    if(payload.template)for(const item of ['cause','priority','action']){
+     choices[item].forEach((option,index)=>{option.text=payload.template[item][index];});
+    }
+    state.team=startTeamAnalysis({analysis:choices,meta:{indicatorId,year,quarter,target:null},roster,uid,now});
+   }else{
+    const result=applyTeamOperation({current:state.team,uid,admin:role==='manager',manager:role==='manager',command:payload.command,payload,roster,now});
+    state.team=result.state;
+    state.teamScores.push(...result.scores);
+   }
+   return {version:state.team.version};
+  };
+ }
  if(withPrints){state.printCalls=[];repository.prints={scan:async payload=>{state.printCalls.push(payload);return{candidates:[{period:'2026-08',status:'NEW'}]};},preview:async()=>{throw Error('SYNTHETIC_UNUSED');},apply:async()=>{throw Error('SYNTHETIC_UNUSED');}};}
  if(withLatest)repository.latest=async unitId=>{
   state.latestReads.push(unitId);
@@ -50,6 +83,6 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
  };
  const drafts={read:()=>null,save:()=>{},remove:()=>{}};
  root.innerHTML=renderQmentumShell({baseUrl:import.meta.env.BASE_URL,displayName:'Synthetic monthly UI'});
- state.cleanup=await mountQmentumModule(root.querySelector('#module-content'),{repository,uid:'synthetic-monthly-ui',drafts,now});
+ state.cleanup=await mountQmentumModule(root.querySelector('#module-content'),{repository,uid,drafts,now});
  return state;
 }

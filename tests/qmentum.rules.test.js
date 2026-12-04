@@ -16,6 +16,33 @@ const port=Number(portText);
 let env;const defs=initialDefinitions();
 before(async()=>{assert.ok(host&&Number.isInteger(port)&&port>0,`Invalid FIRESTORE_EMULATOR_HOST: ${emulatorHost}`);env=await initializeTestEnvironment({projectId:'demo-sahmt-qmentum',firestore:{host,port,rules:await readFile(process.env.SAHMT_FIRESTORE_RULES_FILE||new URL('../firestore.qmentum.rules',import.meta.url),'utf8')}});});
 after(async()=>env?.cleanup());
+test('active users without a registry grant can access team rounds and submit only their own claims',async()=>{
+ await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  const base='qmentumUnits/unit-a/teamAnalyses/2026_1_QM01';
+  await Promise.all([
+   setDoc(doc(db,'users/participant'),{uid:'participant',active:true,access:true,role:'usuario',permissions:{}}),
+   setDoc(doc(db,'qmentumConfig/current'),{enabled:true,definitionVersion:1,teamAnalysisEnabled:true}),
+   setDoc(doc(db,base),{phase:'ACK_OPEN'}),setDoc(doc(db,base+'/private/state'),{secret:true}),
+   setDoc(doc(db,base+'/private/management'),{}),setDoc(doc(db,base+'/receipts/manager'),{acknowledged:true}),
+   setDoc(doc(db,'qmentumTeamDirectory/item'),{phase:'ACK_OPEN',updatedAt:new Date()})
+  ]);
+ });
+ const db=env.authenticatedContext('participant',claims).firestore();
+ const base='qmentumUnits/unit-a/teamAnalyses/2026_1_QM01';
+ await assertSucceeds(getDocs(query(collection(db,'qmentumTeamDirectory'),limit(40))));
+ await assertSucceeds(getDoc(doc(db,base)));
+ await assertSucceeds(getDoc(doc(db,base+'/receipts/participant')));
+ for(const path of [base+'/receipts/manager',base+'/private/state',base+'/private/management','qmentumUnits/unit-a/months/2026-01']){
+  await assertFails(getDoc(doc(db,path)));
+ }
+ const request=(command,hash)=>setDoc(doc(db,'qmentumWriteRequests','participant_'+hash),{
+  actorUid:'participant',payloadHash:hash,operation:'TEAM_ANALYSIS',payload:{command,unitId:'unit-a'},status:'PENDING',createdAt:serverTimestamp()
+ });
+ await assertSucceeds(request('ACK','d'.repeat(64)));
+ await assertFails(request('CLOSE_ACK','e'.repeat(64)));
+ await assertFails(setDoc(doc(db,base+'/receipts/participant'),{acknowledged:true}));
+});
 beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await Promise.all([setDoc(doc(db,'qmentumConfig/current'),{enabled:true,definitionVersion:1}),setDoc(doc(db,'qmentumDefinitions/1'),defs),setDoc(doc(db,'qmentumUnits/unit-a'),{unitId:'unit-a',name:'Unidade sintética',active:true}),...['collector','reviewer','manager'].map(role=>setDoc(doc(db,'qmentumAccess',role),{uid:role,active:true,role,units:['unit-a']})),...['collector','reviewer','manager'].map(uid=>setDoc(doc(db,'users',uid),{uid,active:true,access:true,role:'usuario',permissions:{}}))]);});});
 const dbFor=role=>env.authenticatedContext(role,claims).firestore();
 function repository(role,isCurrent=()=>true){

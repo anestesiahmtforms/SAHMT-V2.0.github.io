@@ -5,4 +5,5 @@ new vm.Script(source);await writeFile('apps-script-v2/QmentumCore.gs',source);
 new vm.Script(await readFile('apps-script-v2/QmentumQuarterly.gs','utf8'));
 new vm.Script(await readFile('apps-script-v2/QmentumParticipation.gs','utf8'));
 new vm.Script(await readFile('apps-script-v2/QmentumWrite.gs','utf8'));
+new vm.Script(await readFile('apps-script-v2/QmentumTeamAnalysis.gs','utf8'));
 console.log('QMENTUM_BACKEND_LOCAL_PREPARED');

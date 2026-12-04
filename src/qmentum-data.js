@@ -37,14 +37,14 @@ export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,firestor
   const p=await read('users',uid);if(!p||p.uid!==uid||p.active!==true||p.access!==true)throw Error('QMENTUM_PERMISSION_DENIED');
   const a=await read('qmentumAccess',uid);
   if(!a||a.active!==true||a.uid!==uid||!['collector','reviewer','manager'].includes(a.role)||!Array.isArray(a.units)||a.units.length>20||a.units.some(u=>!unitPattern.test(u))||unitId!==null&&!a.units.includes(unitId))throw Error('QMENTUM_PERMISSION_DENIED');
-  return a;
+  return {...a,admin:p.role==='administrador_app'||p.permissions?.admin===true};
  };
  const open=async()=>{
   const a=await access();const units=(await Promise.all(a.units.map(id=>read('qmentumUnits',id)))).filter(u=>u?.active===true);
   const config=await read('qmentumConfig','current');
   if(config?.enabled!==true||!Number.isSafeInteger(config.definitionVersion))throw Error('QMENTUM_CONFIG_REQUIRED');
   const definitions=await definition(config.definitionVersion);
-  return {access:a,units,definitions};
+  return {access:a,units,definitions,teamAnalysisEnabled:config.teamAnalysisEnabled===true};
  };
  const printClient=createQmentumPrintClient({auth,uid,isCurrent,endpoint:writeEndpoint});
  const printCall=operation=>async payload=>{const grant=await access(payload?.unitId);if(grant.role!=='manager')throw Error('QMENTUM_PERMISSION_DENIED');const result=await printClient[operation](payload);ensure();return result;};
@@ -119,7 +119,31 @@ export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,firestor
   const id=participationId(participation.analysisId,participation.actorUid,'SUGGESTION'),target=ref('qmentumParticipationReviews',id);
   await api.runTransaction(db,async tx=>{if((await tx.get(target)).exists())return;ensure();tx.set(target,{participationId:id,unitId,actorUid:uid,decision,reason:reason.trim(),status:'PENDING',createdAt:api.serverTimestamp()});});ensure();
  };
- return {open,access,month,year,latest,history,save,prints,stageImport,publishDefinition,quarterlyAnalyses,requestAnalysisReview,participate,participations,reviewSuggestion,definition:async version=>{await access();const config=await read('qmentumConfig','current');if(config?.enabled!==true)throw Error('QMENTUM_CONFIG_REQUIRED');return definition(version);}};
+ const teamAnalysis=async({unitId,year,quarter,indicatorId},{participantOnly=false}={})=>{
+  const grant=participantOnly?await read('qmentumAccess',uid):await access(unitId);
+  const manager=grant?.active===true&&grant.role==='manager'&&grant.units?.includes(unitId);
+  const admin=!participantOnly&&grant?.admin===true;
+  const path=['qmentumUnits',unitId,'teamAnalyses',
+   [year,quarter,indicatorId].join('_')];
+  const summary=await read(...path);
+  if(!summary)return null;
+  const [receipt,management]=await Promise.all([
+   read(...path,'receipts',uid),admin||manager?read(...path,'private','management'):null
+  ]);
+  return {summary,receipt,management,manager};
+ };
+ const writeTeamAnalysis=async payload=>{
+  if(!['VOTE','ACK'].includes(payload.command))await access(payload.unitId);
+  return sendCommand('TEAM_ANALYSIS',payload);
+ };
+ const teamDirectory=async(cursor)=>{
+  ensure();
+  const snapshot=await api.getDocsFromServer(api.query(api.collection(db,'qmentumTeamDirectory'),
+   api.orderBy('updatedAt','desc'),...(cursor?[api.startAfter(cursor)]:[]),api.limit(40)));
+  ensure();
+  return {entries:snapshot.docs.map(row=>row.data()),next:snapshot.docs.length===40?snapshot.docs.at(-1):null};
+ };
+ return {open,access,month,year,latest,history,save,prints,stageImport,publishDefinition,quarterlyAnalyses,requestAnalysisReview,participate,participations,reviewSuggestion,teamAnalysis,writeTeamAnalysis,teamDirectory,definition:async version=>{await access();const config=await read('qmentumConfig','current');if(config?.enabled!==true)throw Error('QMENTUM_CONFIG_REQUIRED');return definition(version);}};
 }
 
 export function createDraftStore() {
