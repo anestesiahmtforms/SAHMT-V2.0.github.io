@@ -33,6 +33,20 @@ test('FC performance refuses all Firestore HTTP targets outside its fixed projec
  assert.throws(()=>f.context.evaluationDocumentsUrl_(':commit','sahmt-gestao-5ae66'),/FC_PERFORMANCE_PROJECT_DENIED/);
  for(const outside of ['sahmt-17a16','sahmt-gestao-5ae66'])assert.throws(()=>f.context.fcAssertFirestoreDestination_(base+':commit',{method:'post',payload:JSON.stringify({writes:[{update:{name:`projects/${outside}/databases/(default)/documents/evaluationAwards/id`}}]})}),/FC_PERFORMANCE_PROJECT_DENIED/);
 });
+test('FC commits the team directory and the ranking signal only in the team analysis scope',()=>{
+ const {context}=setup(),prefix=`projects/${project}/databases/(default)/documents`;
+ const url=`https://firestore.googleapis.com/v1/${prefix}:commit`;
+ const commit=(...paths)=>context.fcAssertFirestoreDestination_(url,{method:'post',payload:JSON.stringify({
+  writes:paths.map(path=>({update:{name:prefix+'/'+path}}))
+ })});
+ const directory='qmentumTeamDirectory/'+'a'.repeat(64);
+ const team=work=>context.fcRunQmentumTransport_('registros/analises-indicadores',work);
+ assert.throws(()=>commit(directory),/FC_PERFORMANCE_COLLECTION_DENIED/);
+ assert.throws(()=>commit('rankingSignals/current'),/FC_PERFORMANCE_COLLECTION_DENIED/);
+ assert.equal(team(()=>commit(directory,'qmentumWriteRequests/request','rankingSignals/current')),true);
+ assert.throws(()=>team(()=>commit('rankingSignals/other')),/FC_PERFORMANCE_COLLECTION_DENIED/);
+ assert.throws(()=>team(()=>commit('qmentumTeamDirectory/other')),/FC_PERFORMANCE_COLLECTION_DENIED/);
+});
 test('FC performance refuses other-station award modalities even in trusted shared kernel',()=>{
  const f=setup();for(const input of [{category:'GOVERNANCE'},{category:'PERFORMANCE',sourceType:'CHECKLIST',modality:'CHECKLIST'},{category:'PERFORMANCE',sourceType:'FA_OCCURRENCE_VERIFIED',modality:'OCCURRENCE'}])assert.throws(()=>f.context.fcPerformanceAssertAward_(input),/SOURCE_DENIED/);
  assert.equal(f.context.fcPerformanceAssertAward_({category:'PERFORMANCE',sourceType:'FC_OCCURRENCE_VERIFIED',modality:'OCCURRENCE',evidence:{sourceProjectId:project}}),undefined);
@@ -79,6 +93,20 @@ test('the trusted occurrence scorer does not depend on the visibility of perform
  assert.throws(ledger,/FC_PERFORMANCE_FOLDER_DISABLED/);
  disabled=['registros/ocorrencias'];
  assert.throws(()=>ctx.fcRunOccurrenceScoring_(ledger),/FC_PERFORMANCE_FOLDER_DISABLED/);
+});
+
+test('the internal team commit can read runtime with regular records paused',()=>{
+ let disabled=['registros/qmentum','registros/ocorrencias','desempenho/fc'];
+ const ctx=vm.createContext({firestoreFieldsToJs_:fields=>fields,firestoreRequest_:()=>({fields:{schemaVersion:1,revision:2,disabled}})});
+ vm.runInContext(source,ctx);
+ const base=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
+ const runtime=`${base}/fcPerformanceRuntime/state`;
+ const team=work=>ctx.fcRunQmentumTransport_('registros/analises-indicadores',work);
+ assert.throws(()=>ctx.fcAssertPerformanceFolder_(runtime),/FC_PERFORMANCE_FOLDER_DISABLED/);
+ assert.doesNotThrow(()=>team(()=>ctx.fcAssertPerformanceFolder_(runtime)));
+ assert.throws(()=>team(()=>ctx.fcAssertPerformanceFolder_(`${base}/fcPerformanceAwards/other`)),/FC_PERFORMANCE_FOLDER_DISABLED/);
+ disabled=['registros/analises-indicadores'];
+ assert.throws(()=>team(()=>ctx.fcAssertPerformanceFolder_(runtime)),/FC_PERFORMANCE_FOLDER_DISABLED/);
 });
 
 test('FC transport adapter inserts the folder check before fetching performance content',()=>{
