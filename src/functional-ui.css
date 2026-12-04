@@ -169,15 +169,26 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
 .functional-tile:is([data-response-status="complete"], [data-response-status="incomplete"]) .functional-tile-icon {
   background: #ffffff30;
 }
-.functional-tile[data-response-status="incomplete"] .functional-response-status {
+.functional-tile[data-response-status="unanswered"] {
+  --folder-border: #b45b61;
+  --folder-background: linear-gradient(155deg, #f1b7b9, #e69b9f);
+  --folder-text: #592329;
+  border-color: var(--folder-border);
+  background: var(--folder-background);
+  color: var(--folder-text);
+  box-shadow: 0 4px 0 #b45b61, 0 7px 12px #59232926, inset 0 1px 0 #ffffff50;
+}
+.functional-tile:is([data-response-status="incomplete"], [data-response-status="unanswered"]) .functional-response-status {
   grid-column: 1 / -1;
   padding: 4px 8px;
   border-radius: 6px;
-  background: #ffe7a1;
-  color: #604400;
   font-size: .8rem;
   font-weight: 750;
   line-height: 1.2;
+}
+.functional-tile[data-response-status="incomplete"] .functional-response-status {
+  background: #ffe7a1;
+  color: #604400;
 }
 .functional-tile:focus-visible { outline: 3px solid #1d6c59; outline-offset: 3px; }
 .functional-tile strong, .functional-tile small { display: block; }

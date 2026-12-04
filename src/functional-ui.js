@@ -55,9 +55,7 @@ const sourceIcons = {
 };
 const sourceIcon = key => '<svg class="functional-tile-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+(sourceIcons[key]||sourceIcons.professionalRegistration)+'"/></svg>';
 
-function responseStatusLabel(status) {
-  return status==='complete'?'Completo':status==='incomplete'?'Incompleto':'';
-}
+const responseStatusLabels={complete:'Completo',incomplete:'Incompleto',unanswered:'Não realizado'};
 
 function sourceCards(sources,performanceAllowed,responseStatuses) {
   const keys = Object.keys(sourceLabels).filter(key=>key!=='performance'||performanceAllowed);
@@ -66,7 +64,7 @@ function sourceCards(sources,performanceAllowed,responseStatuses) {
     const value = sources[key]??{state:'PREPARING'};
     const state=operationalFolderState(sourceFolders[key]);
     const responseStatus=responseStatuses[key]&&operationalContentAllowed(sourceFolders[key])?responseStatuses[key]:'';
-    const label=responseStatusLabel(responseStatus);
+    const label=responseStatusLabels[responseStatus]||'';
     return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" aria-controls="fk-detail" data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
       + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>'+escapeHtml(states[value.state]||'Consultar pontuação')+'</small>':'')+'</span>'
       + '<span class="functional-chevron" aria-hidden="true">›</span>'
@@ -513,20 +511,17 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     await Promise.all(functionalResponseTopics.map(async key=>{
       const isCurrent=()=>current()&&operationalContentAllowed(sourceFolders[key]);
       if(!isCurrent())return;
-      let completed;
+      let status='';
       try{
-        completed=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid,administrator,faAuth,isCurrent}),20000,'FK_RESPONSE_STATUS_TIMEOUT');
-      }catch{
-        completed=null;
-      }
+        status=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid,administrator,faAuth,isCurrent}),20000,'FK_RESPONSE_STATUS_TIMEOUT')||'';
+      }catch{/* Leave the status neutral if the source could not be checked. */}
       if(!isCurrent())return;
-      const status=completed===true?'complete':completed===false?'incomplete':'';
       responseStatuses[key]=status;
       const card=root.querySelector('[data-fk-source="'+key+'"]');
       const badge=card?.querySelector('.functional-response-status');
       if(badge){
         card.dataset.responseStatus=status;
-        badge.textContent=responseStatusLabel(status);
+        badge.textContent=responseStatusLabels[status]||'';
         badge.classList.toggle('sr-only',status==='complete');
         badge.hidden=!status;
       }

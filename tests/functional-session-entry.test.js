@@ -52,13 +52,13 @@ test('the Functional professional entry loads complete records for the owner or 
  ]);
  const completion=()=>context.loadFunctionalResponseStatus({key:'professionalRegistration',uid:person.uid,
   subjectUid:'other',administrator:true,faAuth:{currentUser:person},isCurrent:()=>true});
- assert.equal(await completion(),true);
+ assert.equal(await completion(),'complete');
  confirmedFiles=[];
- assert.equal(await completion(),false);
+ assert.equal(await completion(),'incomplete');
  driveError=true;
  assert.equal(await completion(),null);
  selectedRecord=null;
- assert.equal(await completion(),false);
+ assert.equal(await completion(),'unanswered');
 });
 
 test('FK connects from the FA credential while an unrelated restoration is stalled',async()=>{

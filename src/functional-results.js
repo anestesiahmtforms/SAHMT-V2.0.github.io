@@ -37,14 +37,14 @@ export async function loadFunctionalResult({key,year,uid,subjectUid,administrato
     if(!current())throw Error('FK_SESSION_CHANGED');
     const {record=null}=registration;
     const email=user.email?.trim().toLowerCase();
-    if(record&&(record.uid!==subjectUid||(own&&(!email||record.email!==email))))return {record:null};
+    if(record&&(record.uid!==subjectUid||(own&&(!email||record.email!==email))))return {record:null,unavailable:true};
     return {record,files:Array.isArray(receipts?.files)?receipts.files:null};
   }
   if(key!=='vaccination')throw Error('FK_SOURCE_INVALID');
   const client=await createFunctionalOccupationalReader(faAuth.currentUser,{isCurrent,auth:faAuth});
   try{
     const {record,files}=await client.read(year,subjectUid);
-    if(record&&(record.uid!==subjectUid||record.year!==year))return {record:null};
+    if(record&&(record.uid!==subjectUid||record.year!==year))return {record:null,unavailable:true};
     return {record,files:Array.isArray(files)?files:null};
   }finally{client.dispose();}
 }
@@ -57,13 +57,16 @@ export async function loadFunctionalResponseStatus({key,uid,subjectUid,administr
     const own=subjectUid===uid;
     const result=await callInstitutionalSurvey({uid,isCurrent,authClient:faAuth,survey:key,
       action:own?'OBLIGATION_STATUS':'ADMIN_PARTICIPATION'});
-    if(own)return result.available===true?result.completed:null;
-    return Array.isArray(result.completedUids)?result.completedUids.includes(subjectUid):null;
+    const completed=own
+      ?(result.available===true?result.completed:null)
+      :(Array.isArray(result.completedUids)?result.completedUids.includes(subjectUid):null);
+    return completed===true?'complete':completed===false?'unanswered':null;
   }
   if(key!=='professionalRegistration'&&key!=='vaccination')return null;
-  const {record,files}=await loadFunctionalResult({key,year:resultYears(key)[0],uid,subjectUid,administrator,faAuth,isCurrent});
-  if(!record)return false;
-  return Array.isArray(files)?files.length>0:null;
+  const {record,files,unavailable}=await loadFunctionalResult({key,year:resultYears(key)[0],uid,subjectUid,administrator,faAuth,isCurrent});
+  if(unavailable)return null;
+  if(!record)return 'unanswered';
+  return Array.isArray(files)?(files.length?'complete':'incomplete'):null;
 }
 
 const retiredProfessionalLabels={
