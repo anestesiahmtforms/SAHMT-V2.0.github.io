@@ -20,12 +20,18 @@
 }
 .functional-dialog::backdrop { background: #0c2f49b8; }
 body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none; }
-.functional-dialog[aria-labelledby="fk-topics-title"] {
-  height: min(calc(100svh - 24px), 720px);
+.functional-dialog[open][aria-labelledby="fk-topics-title"] {
+  display: flex;
+  flex-direction: column;
+  height: min(calc(100dvh - 2 * max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom))), 720px);
   overscroll-behavior: none;
 }
+.functional-dialog[aria-labelledby="fk-topics-title"] > :is(.functional-topics-title, footer) {
+  flex: none;
+}
 .functional-dialog[aria-labelledby="fk-topics-title"] > .functional-dialog-content {
-  overscroll-behavior: none;
+  flex: 1 1 0;
+  overflow-y: auto;
   touch-action: pan-y pinch-zoom;
 }
 .functional-dialog-content {
@@ -160,6 +166,27 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   background: #fff9;
 }
 .functional-chevron { justify-self: center; font-size: 1.35rem; }
+@media (min-width: 360px) {
+  [data-fk-topics] .functional-source-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-fk-topics] .functional-source {
+    display: flex;
+  }
+  [data-fk-topics] .functional-tile {
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 8px;
+    padding-inline: 8px;
+    font-size: .875rem;
+  }
+  [data-fk-topics] .functional-tile-icon {
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    padding: 4px;
+  }
+  [data-fk-topics] .functional-chevron { display: none; }
+}
 .functional-detail {
   position: fixed;
   inset: 0;
