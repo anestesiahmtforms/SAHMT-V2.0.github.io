@@ -12,6 +12,7 @@ const FC_PERFORMANCE_SOURCES_ = Object.freeze(['users', 'occurrenceReports', 'oc
   'qmentumImprovementActions', 'qmentumAnalysisReviewRequests', 'qmentumQuarterlyQuota', 'qmentumWriteRequests','qmentumScoreEvents']);
 let fcOccurrenceScoring_ = false;
 let fcQmentumTransportFolder_ = null;
+const FC_QMENTUM_TEAM_FOLDER_ = 'registros/analises-indicadores';
 
 function fcRunQmentumTransport_(folder,work) {
   const previous=fcQmentumTransportFolder_;
@@ -47,9 +48,15 @@ function fcAssertPerformanceFolder_(url, options) {
     return '/' + source.collectionId + '/';
   }));
   const folders = [];
-  if (paths.some(path => /\/fcPerformance[A-Za-z]+(?:\/|$)/.test(path))) {
-    folders.push('registros/ocorrencias');
-    if (!fcOccurrenceScoring_) folders.push('desempenho/fc', 'registros/qmentum');
+  for (const path of paths) {
+    if (!/\/fcPerformance[A-Za-z]+(?:\/|$)/.test(path)) continue;
+    if (fcQmentumTransportFolder_ === FC_QMENTUM_TEAM_FOLDER_ && url === path &&
+        path.endsWith('/documents/fcPerformanceRuntime/state') && String(options?.method || 'get').toLowerCase() === 'get') {
+      folders.push(FC_QMENTUM_TEAM_FOLDER_);
+    } else {
+      folders.push('registros/ocorrencias');
+      if (!fcOccurrenceScoring_) folders.push('desempenho/fc', 'registros/qmentum');
+    }
   }
   if (paths.some(path => /\/qmentum[A-Za-z]+(?:\/|$)/.test(path))) folders.push(fcQmentumTransportFolder_||'registros/qmentum');
   if (paths.some(path => /\/occurrence[A-Za-z]+(?:\/|$)/.test(path))) folders.push('registros/ocorrencias');
@@ -88,7 +95,10 @@ function fcAssertFirestoreDestination_(url, options) {
     }));
     documentNames.forEach(function(name){
       if(typeof name!=='string'||name.indexOf(prefix)!==0||/(?:\/\.\.?\/|%2e|%2f|%5c|\\)/i.test(name))throw Error('FC_PERFORMANCE_PROJECT_DENIED');
-      fcPerformanceCollection_(name.slice(prefix.length).split('/')[0]);
+      const path=name.slice(prefix.length);
+      if (fcQmentumTransportFolder_ === FC_QMENTUM_TEAM_FOLDER_ &&
+          (/^qmentumTeamDirectory\/[a-f0-9]{64}$/.test(path) || path === 'rankingSignals/current')) return;
+      fcPerformanceCollection_(path.split('/')[0]);
     });
   }
   if (method !== 'get' && /(?:documents:commit|documents:batchWrite)(?:\?|$)/.test(url)) fcPerformanceRuntime_();

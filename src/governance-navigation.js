@@ -55,7 +55,7 @@ export const governancePanels={
  ]},
  communication:{title:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',parent:'home'},
  records:{title:'REGISTROS DE INDICADORES',icon:'records',parent:'home',items:[
-  {label:QMENTUM_TITLE,icon:'indicators',route:'qmentum',access:'qmentum'},
+  {label:QMENTUM_TITLE,icon:'indicators',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
   {label:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',panel:'strategicIndicators',access:'records'},
   {label:'INDICADORES DAS ROPS',icon:'indicators',panel:'ropIndicators',access:'records'},
   {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}
@@ -123,6 +123,7 @@ export const governancePanels={
 
 export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',strategicIndicators:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',enquetes:'consultas',consultations:'consultas',tools:'consultas/pesquisas',neuroaxis:'consultas/pesquisas',frail:'consultas/pesquisas',anestheticPorte:'consultas/pesquisas',mallampati:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};
 for(const {id} of strategicIndicators)governancePanelFolders[id]=governancePanelFolders.strategicIndicators;
+governancePanelFolders['qmentum-team']='registros/analises-indicadores';
 for(const area of ropIndicatorAreas){
  governancePanelFolders['rop-area-'+area.id]='registros';
  for(const [id] of area.items)governancePanelFolders['rop-'+id]='registros';

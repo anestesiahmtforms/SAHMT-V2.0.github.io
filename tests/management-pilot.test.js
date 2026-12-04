@@ -151,6 +151,20 @@ test('common users do not see performance and deep links cannot open paused subp
 test('Governança header uses the existing Diamond seal while concentrating performance inside Indicators',()=>{
  const h=hub({groups:true,performance:true,records:true,results:true,surveys:true,qmentum:true});assert.equal(h.heading.textContent,'Governança');assert.ok(h.root.innerHTML.includes('</header><div class="management-hub-content-panel">'));assert.match(h.headingIcon.innerHTML,/img[^>]+selo-qga-accredited-qmentum-diamond\.png[^>]+alt="Diamond Qmentum"/);assert.equal((h.body.innerHTML.match(/data-hub-item=/g)||[]).length,4);
 });
+test('the same mandatory-indicators entry gives participants access to their team analyses',()=>{
+ const folderAllowed=id=>id!=='registros/qmentum';
+ const participant=hub({qmentumTeam:true,inactiveFolderNavigation:true},'home',null,false,folderAllowed);
+ clickItem(participant,1);
+ assert.equal(participant.dialog.dataset.panel,'records');
+ assert.equal((participant.body.innerHTML.match(/INDICADORES OBRIGATÓRIOS/g)||[]).length,1);
+ assert.match(participant.body.innerHTML,/data-hub-item="0" data-folder-state="active"/);
+ clickItem(participant,0);
+ assert.deepEqual(participant.navigations,['qmentum-team']);
+ const admin=hub({records:true,qmentum:true,qmentumTeam:true},'records');
+ clickItem(admin,0);
+ assert.deepEqual(admin.navigations,['qmentum']);
+});
+
 test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator individually',()=>{
  assert.match(hub({records:true}).body.innerHTML,/REGISTROS DE INDICADORES/);
  const h=hub({records:true,qmentum:true},'indicators');

@@ -148,7 +148,7 @@ const labels = {
   functional: ['Funcional', 'Sua situação funcional na equipe'],
   'year-end-schedule': ['ESCALA FINAL DE ANO', 'Confirme suas escolhas de plantão e grupo de trabalho.'],
   qmentum: [QMENTUM_TITLE, 'Indicadores institucionais por unidade e competência'],
-  'qmentum-team': ['ANÁLISES DE INDICADORES', 'Análise da equipe e ciência'],
+  'qmentum-team': [QMENTUM_TITLE, 'Análise da equipe e ciência'],
   'fg-performance': ['Desempenho FG', 'Checklist'],
   'fc-performance': ['Desempenho FC', 'Pontuação das ações em FC'],
   checklist: ['Checklist', 'Acompanhar operações'],
@@ -766,9 +766,9 @@ function loginView() {
 function moduleCards() {
   const permissionFor = {events: ['eventsRead', 'eventsWrite', 'eventsCatalogManage'], labels: ['labelsRead', 'labelsWrite', 'labelsManage'], management: ['admin'], checklist: ['checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage'], training: ['trainingsRead', 'trainingsManage'], people: ['peopleManage'], admin: ['usersManage']};
   const commonUserActive = session.status === 'signed-in' && session.profile?.active === true && session.profile?.access === true;
-  const commonModules = commonUserActive ? ['schedule', 'management', ...(typeof fhLabelsEnabled !== 'undefined' && fhLabelsEnabled ? ['labels'] : []), ...(typeof fgChecklistEnabled !== 'undefined' && fgChecklistEnabled ? ['checklist'] : []), ...(typeof qmentumTeamEnabled !== 'undefined' && qmentumTeamEnabled?['qmentum-team']:[])] : [];
+  const commonModules = commonUserActive ? ['schedule', 'management', ...(typeof fhLabelsEnabled !== 'undefined' && fhLabelsEnabled ? ['labels'] : []), ...(typeof fgChecklistEnabled !== 'undefined' && fgChecklistEnabled ? ['checklist'] : [])] : [];
   const moduleIcons = {schedule: 'assets/modules/home-calendar.svg', labels: 'assets/modules/home-lens.svg', occurrences: 'assets/modules/home-occurrences.svg', management: 'assets/modules/home-brain-light.svg', checklist: 'assets/modules/home-qr.svg'};
-  const homeOrder = ['checklist','schedule','labels','occurrences','management','qmentum-team'];
+  const homeOrder = ['checklist','schedule','labels','occurrences','management'];
   return [...Object.entries(labels), ['schedule', ['Escala diária', 'Consultar escala e eventos do dia']]].filter(([route]) => !['events', 'people', 'admin', 'qmentum', 'fg-performance', 'fc-performance'].includes(route)
     && !['training', 'management-hub'].includes(route)
     && (route === 'occurrences' ? hasOccurrencePermission() :
@@ -777,7 +777,7 @@ function moduleCards() {
     .sort(([a], [b]) => homeOrder.indexOf(a) - homeOrder.indexOf(b)).map(([route, [title, subtitle]]) => {
     const folderState=typeof operationalFolderState==='function'?operationalFolderState(operationalRouteFolder(route)):null;
     return `<button class="module-card" data-route="${route === 'management' ? 'management-hub' : route}" aria-description="${escapeHtml(subtitle)}" data-folder-state="${folderState||''}"${typeof operationalFolderRouteAllowed==='function'&&!operationalFolderRouteAllowed(route==='management'?'management-hub':route)?' disabled aria-disabled="true"':route === 'management' && !canUseGovernanceHub(session) && !canUseVacationModule(session) ? ' disabled aria-disabled="true" title="Governança temporariamente indisponível para este perfil"' : ''}>
-    ${moduleIcons[route] ? `<img class="module-icon" src="${import.meta.env.BASE_URL}${moduleIcons[route]}" alt="" width="40" height="40" loading="lazy" decoding="async">` : `<span class="module-mark" aria-hidden="true">${{training:'DE',people:'PS',admin:'AD','qmentum-team':'AI'}[route]}</span>`}
+    ${moduleIcons[route] ? `<img class="module-icon" src="${import.meta.env.BASE_URL}${moduleIcons[route]}" alt="" width="40" height="40" loading="lazy" decoding="async">` : `<span class="module-mark" aria-hidden="true">${{training:'DE',people:'PS',admin:'AD'}[route]}</span>`}
     <span><strong>${title}</strong><small>${subtitle}</small></span><span class="arrow" aria-hidden="true">›</span>
   </button>`;}).join('');
 }
@@ -1603,6 +1603,7 @@ async function loadModule(route) {
       const policy=operationalFolderPolicy();
       return canManageActivity()&&policy?.revision>0&&!policy.pending?operationalFolderAllowed(policy,folder):null;
     };
+    const qmentumTeamAccess=typeof qmentumTeamEnabled!=='undefined'&&qmentumTeamEnabled&&currentHub()&&operationalContentAllowed('registros/analises-indicadores');
     cleanupCurrentModule=mountManagementHub(content,{initialPanel,requiredRegistrationPanel,requiredActivityPanel:requiredActivity?initialPanel:null,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,trainingFolderAvailable:()=>{const policy=operationalFolderPolicy();return !policy||operationalFolderAllowed(policy,'gestao/area-gestao-de-documentos');},onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:session.profile.displayName||session.user.displayName||'Usuário',climateEnabled:climateSurveyEnabled,surveyBase:deployment.faBase+'tools/enquetes/',
       activityAvailability,
       readActivityProgress:async(activity,{isCurrent,signal})=>{
@@ -1661,7 +1662,7 @@ async function loadModule(route) {
         return result;
       },
       isSurveySessionCurrent:()=>currentHub(),
-      access:{fiControl:typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&session.accountMode!=='team'&&can('admin'),inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canBrowseInactiveGovernanceFolder('registros/qmentum')||canOpenRestrictedModule('qmentum'),fcPerformance:canOpenRestrictedModule('fc-performance')},
+      access:{fiControl:typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&session.accountMode!=='team'&&can('admin'),inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
       onNavigate:navigate,onExit:()=>navigate('home'),onPanelChange:panel=>{
         if(!canUseGovernanceHub(session)&&panel==='home'){navigate('home');return;}
         const prefix='#/management-hub'+(panel==='home'?'':'/'+panel);
@@ -5706,7 +5707,7 @@ async function render() {
   if(typeof syncHomeWelcomeMessage==='function')syncHomeWelcomeMessage();
   const profileReconnect=document.querySelector('[data-profile-reconnect]');
   if(profileReconnect)bindProfileRetryControl(profileReconnect);
-  if (!authLimited && ['qmentum','fg-performance','fc-performance'].includes(requestedRoute)) {
+  if (!authLimited && ['qmentum','qmentum-team','fg-performance','fc-performance'].includes(requestedRoute)) {
     app.querySelectorAll('.main-content button[data-route="home"]').forEach(button=>{
       button.removeAttribute('data-route');button.textContent='VOLTAR';
       button.addEventListener('click',()=>['fg-performance'].includes(requestedRoute)?navigate('checklist'):navigate('management-hub',{panel:'records'}));

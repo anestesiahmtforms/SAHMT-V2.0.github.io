@@ -18,7 +18,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  const pollsAllowed=()=>access.surveyDirectory===true||panels.enquetes.items.some(itemAllowed);
  const consultationsAllowed=()=>panels.consultations.items.some(item=>access[item.access]===true);
  const menuAccess={
-  records:()=>access.records===true||access.clientSatisfaction===true,
+  records:()=>access.records===true||access.clientSatisfaction===true||access.qmentumTeam===true,
   surveys:()=>pollsAllowed()||consultationsAllowed()||toolsAllowed(),
   enquetes:pollsAllowed,
   consultations:consultationsAllowed,
@@ -28,6 +28,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
   anestheticPorte:toolsAllowed,
   mallampati:toolsAllowed
  };
+ const resolveItem=item=>item?.participantRoute&&access.qmentumTeam===true&&access[item.access]!==true
+  ?{...item,route:item.participantRoute,access:'qmentumTeam'}:item;
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
  const panelFolderAllowed=name=>name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/pesquisas'))&&
@@ -138,7 +140,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
    }
   }
   dialog.querySelector('[data-hub-heading-icon]').innerHTML=panel==='home'?'<img class="management-hub-diamond" src="'+assetBase+'assets/selo-qga-accredited-qmentum-diamond.png" alt="Diamond Qmentum" width="88" height="88" decoding="async">':icon(spec.icon);
-  body.innerHTML=spec.items?'<div class="management-hub-grid">'+spec.items.map((item,index)=>{
+  body.innerHTML=spec.items?'<div class="management-hub-grid">'+spec.items.map((entry,index)=>{
+   const item=resolveItem(entry);
    if(item.access==='functional'&&access.functional!==true)return '';
    if(item.access==='groups'&&!itemNavigable(item))return '';
    if(item.access==='communication'&&!communicationAllowed)return '';
@@ -317,7 +320,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  };
  const click=event=>{
   const button=event.target.closest('[data-hub-item]');if(!button||button.disabled)return;
-  const item=panels[panel].items?.[Number(button.dataset.hubItem)];
+  const item=resolveItem(panels[panel].items?.[Number(button.dataset.hubItem)]);
   if(!item||!itemNavigable(item))return;
   if(item.panel){panel=item.panel;render();}else if(item.route)onNavigate(item.route);
  };
