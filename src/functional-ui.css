@@ -23,14 +23,16 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
 .functional-dialog[open][aria-labelledby="fk-topics-title"] {
   display: flex;
   flex-direction: column;
-  height: min(calc(100dvh - 2 * max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom))), 720px);
+  width: min(calc(100% - 2 * max(12px, env(safe-area-inset-left), env(safe-area-inset-right))), 600px);
+  height: fit-content;
+  max-height: calc(100dvh - 2 * max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom)));
   overscroll-behavior: none;
 }
 .functional-dialog[aria-labelledby="fk-topics-title"] > :is(.functional-topics-title, footer) {
   flex: none;
 }
 .functional-dialog[aria-labelledby="fk-topics-title"] > .functional-dialog-content {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   overflow-y: auto;
   touch-action: pan-y pinch-zoom;
 }
@@ -50,6 +52,7 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
 }
 .functional-dialog > footer button { width: 100%; min-height: 44px; }
 .functional-page { display: grid; gap: 14px; }
+[data-fk-sources]:empty { display: none; }
 .functional-topics-title {
   grid-row: 1;
   display: flex;
