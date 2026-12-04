@@ -556,15 +556,16 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     openSource='ranking';
     const current=()=>ownSession()&&detailDialog.open&&openSource==='ranking'&&ticket===resultRequest;
     const title=detailDialog.querySelector('#fk-detail-title');
-    title.textContent='Desempenho em Atividades';
+    title.textContent='Desempenho';
     title.removeAttribute('data-folder-state');
     title.setAttribute('data-fk-ranking-title','');
     detailDialog.querySelector('[data-fk-detail-icon]').innerHTML=sourceIcon('performance');
     const body=detailDialog.querySelector('[data-fk-detail-body]');
     body.innerHTML='<div class="functional-ranking-groups"></div><div data-ranking-results aria-live="polite"></div>'+
-      '<dialog class="functional-detail functional-activity-banner" aria-label="Atividades pontuadas">'+
-      '<div class="functional-detail-body" data-activity-banner></div><footer><form method="dialog">'+
-      '<button class="functional-detail-back" type="submit">Voltar à classificação</button></form></footer></dialog>';
+      '<dialog class="functional-detail functional-activity-banner" aria-labelledby="fk-activity-title">'+
+      '<header><h2 id="fk-activity-title" tabindex="-1" autofocus>Desempenho</h2></header>'+
+      '<div class="functional-detail-body" data-activity-banner tabindex="0"></div>'+
+      '<footer><form method="dialog"><button class="functional-detail-back" type="submit">Voltar</button></form></footer></dialog>';
     panel=body.querySelector('dialog');
     const result=body.querySelector('[data-ranking-results]');
     const buttons=body.querySelector('.functional-ranking-groups');
@@ -584,16 +585,21 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       buttons.append(button);
     }
     result.onclick=async event=>{
-      const uid=event.target.closest('[data-fk-activity-person]')?.dataset.fkActivityPerson;
-      const person=uid&&rows.find(row=>row.uid===uid);
+      const trigger=event.target.closest('[data-fk-activity-person]');
+      const subjectUid=trigger?.dataset.fkActivityPerson;
+      const person=subjectUid&&rows.find(row=>row.uid===subjectUid);
       if(!person||!current())return;
       const target=++detailRequest,group=selected;
       const content=panel.querySelector('[data-activity-banner]');
       const heading='<h3>'+escapeHtml(person.name)+'</h3>';
       content.innerHTML=heading+'<p role="status">Carregando atividades…</p>';
       panel.showModal();
+      content.scrollTop=0;
+      panel.addEventListener('close',()=>{
+        if(current()&&!panel.open&&trigger.isConnected)trigger.focus({preventScroll:true});
+      },{once:true});
       try{
-        const data=await readFunctionalActivityRanking({faAuth,uid:faAuth.currentUser.uid,group,subjectUid:uid,isCurrent:current});
+        const data=await readFunctionalActivityRanking({faAuth,uid:faAuth.currentUser.uid,group,subjectUid,isCurrent:current});
         if(current()&&panel.open&&target===detailRequest)
           content.innerHTML=heading+renderRankingActivityDetails(person,data.sections);
       }catch{

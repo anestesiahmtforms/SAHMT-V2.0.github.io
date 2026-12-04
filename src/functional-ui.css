@@ -322,7 +322,18 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   font-weight: 700;
   padding: .55rem .75rem;
 }
+/* Keep the heading and return control outside the activity list's scroll area. */
+.functional-detail:has(> header [data-fk-ranking-title]),
+.functional-activity-banner {
+  height: min(740px, calc(100dvh - 2 * max(14px, env(safe-area-inset-top), env(safe-area-inset-bottom))));
+}
 .functional-activity-banner { width: min(42rem, calc(100% - 2rem)); }
+.functional-activity-banner > header { justify-content: center; text-align: center; }
+.functional-detail:has(> header [data-fk-ranking-title]) > .functional-detail-body,
+.functional-activity-banner > .functional-detail-body {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
 .functional-performance-actions { display: grid; gap: .75rem; }
 .functional-score-band {
   align-items: center;
