@@ -1629,6 +1629,7 @@ function qmentumUnits_3_qmUnit(unit) { return qmentumUnits_3_qmMember() && unit 
 function qmentumUnits_3_qmManager() { return qmentumUnits_3_qmMember() && qmentumUnits_3_qmAccess().role == 'manager'; }
 
       allow get: if qmentumUnits_3_qmMember() && unit in qmentumUnits_3_qmAccess().units;allow list,write: if false;
+
       match /teamAnalyses/{analysis} {
 function qmentumUnits_4_qmTeamParticipant(unit) {
       return qmentumUnits_3_qmSigned() && qmentumUnits_4_qmTeamEnabled() && qmentumUnits_3_qmEnabled() && get(/databases/$(database)/documents/qmentumUnits/$(unit)).data.active == true;
@@ -1652,6 +1653,7 @@ function qmentumUnits_5_qmTeamAdmin() {
           allow list,write: if false;
         }
       }
+
       match /months/{period} {
 
 
