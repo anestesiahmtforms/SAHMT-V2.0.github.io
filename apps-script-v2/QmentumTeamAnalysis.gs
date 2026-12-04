@@ -20,7 +20,8 @@ function qmTeamGenerate_(job, previous) {
   const fresh=qmServerFacts_(job);
   const prior=previous?.result?{...previous.meta,unitId:job.unitId,
     action:previous.result.choices.action?.text??null,completed:previous.result.action?.completed===true}:null;
-  const analysis=QmentumCore.buildInternalTeamAnalysis({unitId:job.unitId,facts:fresh.facts,previousFinal:prior});
+  const analysis=QmentumCore.buildInternalTeamAnalysis({unitId:job.unitId,facts:fresh.facts,previousFinal:prior,
+    template:job.template});
   if(prior?.action)analysis.effectiveness='Ação registrada no trimestre anterior: '+prior.action+'\n'+analysis.effectiveness;
   const target=[...new Set(fresh.facts.months.filter(m=>m.result?.targetValidated).map(m=>m.result.target))];
   const periods=[{year:job.year,quarter:job.quarter},job.quarter===1?{year:job.year-1,quarter:4}:{year:job.year,quarter:job.quarter-1}];

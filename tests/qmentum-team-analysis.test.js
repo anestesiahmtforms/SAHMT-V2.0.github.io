@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
  buildInternalTeamAnalysis, resolveTeamBallots, tallyTeamBallots, teamAnalysisButtons, teamAnalysisPrompt, teamScoreDeltas,
- validateTeamActionRecord, validateTeamAnalysis, validateTeamBallot
+ validateTeamActionRecord, validateTeamAnalysis, validateTeamBallot, validateTeamTemplate, TEAM_TEMPLATE_PROMPT
 } from '../src/qmentum-team-analysis.js';
 
 const modelResult = () => ({
@@ -86,6 +86,21 @@ test('internal assembly keeps incomplete figures distinct and does not assert an
  assert.match(analysis.analysis,/março sem casos elegíveis/);
  assert.match(analysis.effectiveness,/Eficácia não verificável/);
  assert.ok(analysis.problem.every(option=>option.kind==='PROBLEM'));
+});
+
+test('optional ChatGPT template supplies only generic choices and is validated before use', () => {
+ assert.match(TEAM_TEMPLATE_PROMPT,/Exemplo fictício/);
+ const template={cause:['Hipótese A','Hipótese B','Hipótese C'],priority:['Critério A','Critério B','Critério C'],
+  action:['Conferir os meses','Revisar a contagem','Registrar as tratativas']};
+ const facts={indicatorId:'QM01',year:2026,quarter:1,months:[1,2,3].map(month=>({month,result:null})),
+  aggregate:{ratio:null,status:'PENDING'},previous:null,comparison:null};
+ const internal=buildInternalTeamAnalysis({facts});
+ const imported=buildInternalTeamAnalysis({facts,template});
+ assert.equal(imported.analysis,internal.analysis);
+ assert.equal(imported.effectiveness,internal.effectiveness);
+ assert.deepEqual(imported.problem,internal.problem);
+ assert.equal(imported.action[1].text,'Revisar a contagem');
+ assert.throws(()=>validateTeamTemplate({...template,action:['Orientar a equipe',...template.action.slice(1)]}),/TEMPLATE_INVALID/);
 });
 
 test('the no-problem option ends the ballot and the result at item 3', () => {

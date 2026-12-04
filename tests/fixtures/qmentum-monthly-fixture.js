@@ -61,7 +61,11 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
   repository.writeTeamAnalysis=async payload=>{
    if(payload.command==='GENERATE'){
     const {indicatorId,year,quarter}=payload;
-    state.team=startTeamAnalysis({analysis,meta:{indicatorId,year,quarter,target:null},roster,uid,now});
+    const choices=structuredClone(analysis);
+    if(payload.template)for(const item of ['cause','priority','action']){
+     choices[item].forEach((option,index)=>{option.text=payload.template[item][index];});
+    }
+    state.team=startTeamAnalysis({analysis:choices,meta:{indicatorId,year,quarter,target:null},roster,uid,now});
    }else{
     const result=applyTeamOperation({current:state.team,uid,admin:role==='manager',manager:role==='manager',command:payload.command,payload,roster,now});
     state.team=result.state;

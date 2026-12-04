@@ -344,6 +344,22 @@ var QmentumCore = (() => {
   var monthLabel = (month) => teamMonth.format(new Date(Date.UTC(2026, month - 1, 1)));
   var validRate = (result) => result?.status === "VALID" && Number.isFinite(result.rate);
   var rateLabel = (result) => teamRate.format(result.rate);
+  var TEAM_TEMPLATE_PROMPT = [
+    "Prepare um modelo gen\xE9rico para o FORM GQL017, usado em an\xE1lises trimestrais de indicadores.",
+    "Exemplo fict\xEDcio: 1 ocorr\xEAncia em 100 procedimentos em um m\xEAs, 0 em 100 no segundo e falta de dados no terceiro.",
+    "Sugira hip\xF3teses de auditoria sobre completude, crit\xE9rios de contagem e registro das a\xE7\xF5es. N\xE3o proponha condutas cl\xEDnicas.",
+    "Retorne somente JSON com tr\xEAs listas: cause, priority e action. Cada lista precisa ter exatamente tr\xEAs textos na ordem A, B e C.",
+    "Na mesma posi\xE7\xE3o, a prioridade deve identificar o crit\xE9rio para investigar aquela causa, e a a\xE7\xE3o deve tratar aquela causa.",
+    "Comece cada a\xE7\xE3o com um verbo execut\xE1vel, como Conferir, Registrar ou Revisar. Inclua como verificar sua execu\xE7\xE3o.",
+    "Use frases breves que possam ser reutilizadas. N\xE3o inclua os n\xFAmeros fict\xEDcios nos textos. N\xE3o invente achados, metas ou resultados."
+  ].join("\n");
+  function validateTeamTemplate(value) {
+    const keys = ["cause", "priority", "action"];
+    if (!hasOnly(value, keys) || !keys.every((key) => Array.isArray(value[key]) && value[key].length === 3 && value[key].every((text) => validText(text, 500)) && new Set(value[key].map(fingerprint)).size === 3) || value.action.some((text) => /^(orientar|reorientar|advertir|alcançar|melhorar|garantir|aumentar|reduzir)\b/iu.test(text.trim()))) {
+      throw Error("QMENTUM_TEAM_TEMPLATE_INVALID");
+    }
+    return Object.fromEntries(keys.map((key) => [key, value[key].map((text) => text.trim())]));
+  }
   function buildInternalTeamAnalysis(input) {
     const { data } = teamAnalysisPrompt(input);
     const { months, aggregate, previous, previousFinal, indicator } = data;
@@ -378,7 +394,7 @@ var QmentumCore = (() => {
       noIssue ? "N\xE3o foi identificado problema ou oportunidade de melhoria: a meta foi atingida e n\xE3o houve piora frente ao trimestre anterior." : pending ? `Verifica\xE7\xE3o das a\xE7\xF5es: ${pending}.` : "Seguimento: verificar a execu\xE7\xE3o e a evid\xEAncia de acompanhamento da a\xE7\xE3o anterior."
     ];
     const problemIds = noIssue ? ["A", "B"] : ["A", "B", "C"];
-    return validateTeamAnalysis({
+    const model = {
       analysis: `${monthly[0].toLocaleUpperCase("pt-BR")}${monthly.slice(1)}. ${quarterly} ${goal} ${change}`,
       effectiveness: effect,
       problem: opportunities.map((text, index) => ({ text, kind: index === 2 && noIssue ? noProblem : "PROBLEM" })),
@@ -397,7 +413,14 @@ var QmentumCore = (() => {
         { text: "Recalcular o indicador com os crit\xE9rios vigentes e documentar as diverg\xEAncias encontradas.", causeId: "B" },
         { text: "Registrar a a\xE7\xE3o, o prazo e a evid\xEAncia de execu\xE7\xE3o, com confer\xEAncia do resultado na pr\xF3xima an\xE1lise trimestral.", causeId: "C" }
       ]
-    });
+    };
+    if (input.template) {
+      const template = validateTeamTemplate(input.template);
+      model.cause = model.cause.map((row, index) => ({ ...row, text: template.cause[index] }));
+      model.priority = model.priority.map((row, index) => ({ ...row, text: template.priority[index] }));
+      model.action = model.action.map((row, index) => ({ ...row, text: template.action[index] }));
+    }
+    return validateTeamAnalysis(model);
   }
   function validateTeamAnalysis(value) {
     if (!hasOnly(value, ["analysis", "effectiveness", ...TEAM_ITEMS]) || !validText(value.analysis, 2e3) || !validText(value.effectiveness, 2e3)) {

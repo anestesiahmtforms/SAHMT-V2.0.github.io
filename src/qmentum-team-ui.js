@@ -1,6 +1,6 @@
 import {escapeQ as e} from './qmentum-charts.js';
 import {percent} from './qmentum-engine.js';
-import {resolveTeamBallots,TEAM_ITEMS} from './qmentum-team-analysis.js';
+import {resolveTeamBallots,TEAM_ITEMS,TEAM_TEMPLATE_PROMPT,validateTeamTemplate} from './qmentum-team-analysis.js';
 
 const items={
  problem:'3- Identificação do Problema',
@@ -40,7 +40,15 @@ const teamForm=analysis=>TEAM_ITEMS.map((item,index)=>`<fieldset data-team-item=
 
 export function teamAnalysisView({view, name, summary, receipt, management, admin, manager, corrections={}}){
  if(!summary)return view==='team'
-  ? (admin?btn('GENERATE','MONTAR ANÁLISE'):'<p>Sem análise da equipe para este trimestre.</p>')
+  ? (admin?btn('GENERATE','MONTAR ANÁLISE')+`<details class="qm-team-template"><summary>USAR MODELO DO CHATGPT</summary>
+      <label class="qm-field">Prompt com dados fictícios<textarea data-team-prompt rows="7" readonly>${e(TEAM_TEMPLATE_PROMPT)}</textarea></label>
+      <button type="button" class="secondary-button" data-team-copy>COPIAR PROMPT</button>
+      <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Abrir ChatGPT</a>
+      <label class="qm-field">Resposta do ChatGPT em JSON<textarea data-team-template rows="4" required></textarea></label>
+      ${btn('IMPORT_TEMPLATE','CARREGAR MODELO')}
+      <div data-team-template-preview hidden></div>
+      <button type="button" class="secondary-button" data-team-confirm-template hidden>MONTAR COM O MODELO</button>
+      </details>`:'<p>Sem análise da equipe para este trimestre.</p>')
   : '<p>Sem resultado final para este trimestre.</p>';
  const {phase,analysis,meta,result}=summary;
  if(view==='team'){
@@ -86,8 +94,36 @@ export function bindTeamAnalysis({modal,summary,onCommand}){
   }
  };
  modal.querySelectorAll('input[name="problem"]').forEach(node=>node.addEventListener('change',update));
+ const copy=input('[data-team-copy]');
+ if(copy)copy.onclick=async()=>{
+  const field=input('[data-team-prompt]');
+  try{await navigator.clipboard.writeText(field.value);copy.textContent='PROMPT COPIADO';}
+  catch{field.focus();field.select();}
+ };
+ const templateField=input('[data-team-template]');
+ const preview=input('[data-team-template-preview]');
+ const confirm=input('[data-team-confirm-template]');
+ if(templateField)templateField.oninput=()=>{
+  templateField.setCustomValidity('');
+  preview.hidden=true;
+  confirm.hidden=true;
+ };
  modal.querySelectorAll('[data-team-command]').forEach(node=>node.onclick=()=>{
   const command=node.dataset.teamCommand;
+  if(command==='IMPORT_TEMPLATE'){
+   const field=input('[data-team-template]');
+   try{
+    const value=field.value.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,'$1');
+    const template=validateTeamTemplate(JSON.parse(value));
+    preview.innerHTML=['cause','priority','action'].map(item=>itemSection(items[item],
+     `<ol>${template[item].map(text=>`<li>${e(text)}</li>`).join('')}</ol>`)).join('');
+    preview.hidden=false;
+    confirm.hidden=false;
+    confirm.onclick=()=>onCommand('GENERATE',{template});
+    confirm.focus();
+   }catch(_){field.setCustomValidity('Cole uma resposta JSON no formato do prompt.');field.reportValidity();}
+   return;
+  }
   const fields=command==='VOTE'?'fieldset:not([hidden]) input':
    command==='RESOLVE'?'[data-team-choice],[data-team-justification]':
    ['CONFIRM_TALLY','OPEN_ACK'].includes(command)?'[data-team-deadline],[data-team-treatments]':null;

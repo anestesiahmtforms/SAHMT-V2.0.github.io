@@ -58,6 +58,25 @@ const teamRate = new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionD
 const monthLabel = month => teamMonth.format(new Date(Date.UTC(2026,month-1,1)));
 const validRate = result => result?.status==='VALID' && Number.isFinite(result.rate);
 const rateLabel = result => teamRate.format(result.rate);
+export const TEAM_TEMPLATE_PROMPT = [
+ 'Prepare um modelo genérico para o FORM GQL017, usado em análises trimestrais de indicadores.',
+ 'Exemplo fictício: 1 ocorrência em 100 procedimentos em um mês, 0 em 100 no segundo e falta de dados no terceiro.',
+ 'Sugira hipóteses de auditoria sobre completude, critérios de contagem e registro das ações. Não proponha condutas clínicas.',
+ 'Retorne somente JSON com três listas: cause, priority e action. Cada lista precisa ter exatamente três textos na ordem A, B e C.',
+ 'Na mesma posição, a prioridade deve identificar o critério para investigar aquela causa, e a ação deve tratar aquela causa.',
+ 'Comece cada ação com um verbo executável, como Conferir, Registrar ou Revisar. Inclua como verificar sua execução.',
+ 'Use frases breves que possam ser reutilizadas. Não inclua os números fictícios nos textos. Não invente achados, metas ou resultados.'
+].join('\n');
+
+export function validateTeamTemplate(value){
+ const keys=['cause','priority','action'];
+ if(!hasOnly(value,keys)||!keys.every(key=>Array.isArray(value[key])&&value[key].length===3&&
+   value[key].every(text=>validText(text,500))&&new Set(value[key].map(fingerprint)).size===3)||
+   value.action.some(text=>/^(orientar|reorientar|advertir|alcançar|melhorar|garantir|aumentar|reduzir)\b/iu.test(text.trim()))){
+  throw Error('QMENTUM_TEAM_TEMPLATE_INVALID');
+ }
+ return Object.fromEntries(keys.map(key=>[key,value[key].map(text=>text.trim())]));
+}
 
 export function buildInternalTeamAnalysis(input) {
  const {data}=teamAnalysisPrompt(input);
@@ -104,7 +123,7 @@ export function buildInternalTeamAnalysis(input) {
    pending?`Verificação das ações: ${pending}.`:'Seguimento: verificar a execução e a evidência de acompanhamento da ação anterior.'
  ];
  const problemIds=noIssue?['A','B']:['A','B','C'];
- return validateTeamAnalysis({
+ const model={
   analysis:`${monthly[0].toLocaleUpperCase('pt-BR')}${monthly.slice(1)}. ${quarterly} ${goal} ${change}`,
   effectiveness:effect,
   problem:opportunities.map((text,index)=>({text,kind:index===2&&noIssue?noProblem:'PROBLEM'})),
@@ -123,7 +142,14 @@ export function buildInternalTeamAnalysis(input) {
    {text:'Recalcular o indicador com os critérios vigentes e documentar as divergências encontradas.',causeId:'B'},
    {text:'Registrar a ação, o prazo e a evidência de execução, com conferência do resultado na próxima análise trimestral.',causeId:'C'}
   ]
- });
+ };
+ if(input.template){
+  const template=validateTeamTemplate(input.template);
+  model.cause=model.cause.map((row,index)=>({...row,text:template.cause[index]}));
+  model.priority=model.priority.map((row,index)=>({...row,text:template.priority[index]}));
+  model.action=model.action.map((row,index)=>({...row,text:template.action[index]}));
+ }
+ return validateTeamAnalysis(model);
 }
 
 export function validateTeamAnalysis(value) {
