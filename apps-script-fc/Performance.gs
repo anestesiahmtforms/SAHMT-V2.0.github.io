@@ -11,6 +11,13 @@ const FC_PERFORMANCE_SOURCES_ = Object.freeze(['users', 'occurrenceReports', 'oc
   'qmentumParticipations', 'qmentumParticipationReviews', 'qmentumQuarterlyJobs', 'qmentumEvidence',
   'qmentumImprovementActions', 'qmentumAnalysisReviewRequests', 'qmentumQuarterlyQuota', 'qmentumWriteRequests','qmentumScoreEvents']);
 let fcOccurrenceScoring_ = false;
+let fcQmentumTransportFolder_ = null;
+
+function fcRunQmentumTransport_(folder,work) {
+  const previous=fcQmentumTransportFolder_;
+  fcQmentumTransportFolder_=folder;
+  try{return work();}finally{fcQmentumTransportFolder_=previous;}
+}
 
 function fcRunOccurrenceScoring_(work) {
   const previous = fcOccurrenceScoring_;
@@ -44,7 +51,7 @@ function fcAssertPerformanceFolder_(url, options) {
     folders.push('registros/ocorrencias');
     if (!fcOccurrenceScoring_) folders.push('desempenho/fc', 'registros/qmentum');
   }
-  if (paths.some(path => /\/qmentum[A-Za-z]+(?:\/|$)/.test(path))) folders.push('registros/qmentum');
+  if (paths.some(path => /\/qmentum[A-Za-z]+(?:\/|$)/.test(path))) folders.push(fcQmentumTransportFolder_||'registros/qmentum');
   if (paths.some(path => /\/occurrence[A-Za-z]+(?:\/|$)/.test(path))) folders.push('registros/ocorrencias');
   if (folders.length) fcRequireFolders_(folders);
 }

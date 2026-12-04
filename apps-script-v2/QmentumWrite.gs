@@ -21,8 +21,13 @@ function qmScoreCycleId_(analysis) {
 }
 function qmWriteApply_(id,uid) {
   qmWriteAssertFc_();
-  const request=qmServerGet_('qmentumWriteRequests/'+id);
+  const inFolder=typeof fcRunQmentumTransport_==='function'?fcRunQmentumTransport_:function(_,work){return work();};
+  const request=inFolder('registros',function(){return qmServerGet_('qmentumWriteRequests/'+id);});
   if(!request||request.actorUid!==uid||!['SAVE_MONTH','PUBLISH_DEFINITION','TEAM_ANALYSIS'].includes(request.operation))throw Error('QMENTUM_PERMISSION_DENIED');
+  const folder=request.operation==='TEAM_ANALYSIS'?'registros/analises-indicadores':'registros/qmentum';
+  return inFolder(folder,function(){return qmWriteApplyScoped_(id,uid,request);});
+}
+function qmWriteApplyScoped_(id,uid,request) {
   const profile=qmServerGet_('users/'+uid),grant=qmServerGet_('qmentumAccess/'+uid),config=qmServerGet_('qmentumConfig/current');
   // Re-check current authorization even when returning an idempotent receipt.
   if(!profile||profile.uid!==uid||profile.active!==true||profile.access!==true||!config||config.enabled!==true)throw Error('QMENTUM_PERMISSION_DENIED');

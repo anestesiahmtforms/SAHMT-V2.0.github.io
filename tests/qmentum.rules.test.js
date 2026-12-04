@@ -23,6 +23,7 @@ test('active users without a registry grant can access team rounds and submit on
   await Promise.all([
    setDoc(doc(db,'users/participant'),{uid:'participant',active:true,access:true,role:'usuario',permissions:{}}),
    setDoc(doc(db,'qmentumConfig/current'),{enabled:true,definitionVersion:1,teamAnalysisEnabled:true}),
+   setDoc(doc(db,'runtimePolicy/folders'),{schemaVersion:1,revision:2,disabled:['registros/qmentum']}),
    setDoc(doc(db,base),{phase:'ACK_OPEN'}),setDoc(doc(db,base+'/private/state'),{secret:true}),
    setDoc(doc(db,base+'/private/management'),{}),setDoc(doc(db,base+'/receipts/manager'),{acknowledged:true}),
    setDoc(doc(db,'qmentumTeamDirectory/item'),{phase:'ACK_OPEN',updatedAt:new Date()})
@@ -42,6 +43,12 @@ test('active users without a registry grant can access team rounds and submit on
  await assertSucceeds(request('ACK','d'.repeat(64)));
  await assertFails(request('CLOSE_ACK','e'.repeat(64)));
  await assertFails(setDoc(doc(db,base+'/receipts/participant'),{acknowledged:true}));
+ if(process.env.SAHMT_FIRESTORE_RULES_FILE?.endsWith('firestore.fc.rules')){
+  await env.withSecurityRulesDisabled(context=>setDoc(doc(context.firestore(),'runtimePolicy/folders'),
+   {schemaVersion:1,revision:3,disabled:['registros/qmentum','registros/analises-indicadores']}));
+  await assertFails(getDoc(doc(db,base)));
+  await assertFails(getDocs(query(collection(db,'qmentumTeamDirectory'),limit(40))));
+ }
 });
 beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{const db=c.firestore();await Promise.all([setDoc(doc(db,'qmentumConfig/current'),{enabled:true,definitionVersion:1}),setDoc(doc(db,'qmentumDefinitions/1'),defs),setDoc(doc(db,'qmentumUnits/unit-a'),{unitId:'unit-a',name:'Unidade sintética',active:true}),...['collector','reviewer','manager'].map(role=>setDoc(doc(db,'qmentumAccess',role),{uid:role,active:true,role,units:['unit-a']})),...['collector','reviewer','manager'].map(uid=>setDoc(doc(db,'users',uid),{uid,active:true,access:true,role:'usuario',permissions:{}}))]);});});
 const dbFor=role=>env.authenticatedContext(role,claims).firestore();

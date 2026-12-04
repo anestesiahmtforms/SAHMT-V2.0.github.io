@@ -22,6 +22,7 @@ const fragment=`
     match /qmentumDefinitions/{version} { allow get: if qmMember();allow list,write: if false; }
     match /qmentumUnits/{unit} {
       allow get: if qmMember() && unit in qmAccess().units;allow list,write: if false;
+      // TEAM_FOLDER_BEGIN
       match /teamAnalyses/{analysis} {
         allow get: if qmTeamParticipant(unit);
         allow list,write: if false;
@@ -34,6 +35,7 @@ const fragment=`
           allow list,write: if false;
         }
       }
+      // TEAM_FOLDER_END
       match /months/{period} {
         allow get: if qmUnit(unit);allow list: if qmUnit(unit) && request.query.limit != null && request.query.limit <= 12;allow write: if false;
         match /history/{version} { allow get: if qmUnit(unit);allow list: if qmUnit(unit) && request.query.limit != null && request.query.limit <= 30;allow write: if false; }
@@ -177,11 +179,17 @@ const teamDirectoryRules=`
       allow write: if false;
     }
 `;
-let qmentumRules=scopeQmentumFragment(fragment)+analysisRules+uniqueParticipation+commandRules+teamDirectoryRules;
-if(base.includes('function fcRecordsFolderOpen_(')){
-  qmentumRules=qmentumRules.replace(/(allow [a-z, ]+: if )(?!false\s*;)([^;]+);/g,
-    (_,prefix,condition)=>prefix+"fcRecordsFolderOpen_('registros/qmentum') && ("+condition+");");
-}
+const fcPolicy=base.includes('function fcRecordsFolderOpen_(');
+const teamFolder='registros/analises-indicadores';
+const registryFolder='registros/qmentum';
+const guard=(source,folder)=>fcPolicy?source.replace(/(allow [a-z, ]+: if )(?!false\s*;)([^;]+);/g,
+  (_,prefix,condition)=>prefix+`fcRecordsFolderOpen_('${folder}') && (${condition});`):source;
+const [beforeTeam,teamAndAfter]=scopeQmentumFragment(fragment).split('      // TEAM_FOLDER_BEGIN');
+const [team,afterTeam]=teamAndAfter.split('      // TEAM_FOLDER_END');
+const commands=fcPolicy?commandRules
+ .replace('allow get: if activeUser()',`allow get: if fcRecordsFolderOpen_(resource == null ? 'registros' : (resource.data.operation == 'TEAM_ANALYSIS' ? '${teamFolder}' : '${registryFolder}')) && activeUser()`)
+ .replace('allow create: if request.resource',`allow create: if fcRecordsFolderOpen_(request.resource.data.operation == 'TEAM_ANALYSIS' ? '${teamFolder}' : '${registryFolder}') && request.resource`):commandRules;
+const qmentumRules=guard(beforeTeam,registryFolder)+guard(team,teamFolder)+guard(afterTeam+analysisRules+uniqueParticipation,registryFolder)+commands+guard(teamDirectoryRules,teamFolder);
 const output=(base.slice(0,position)+'\n// BEGIN QMENTUM_FA\n'+qmentumRules+'\n// END QMENTUM_FA\n'+base.slice(position)).trimEnd()+'\n';
 await writeFile(args.length?args[3]:new URL('../firestore.qmentum.rules',import.meta.url),output);
 console.log('QMENTUM_RULES_PREPARED_LOCAL');

@@ -629,29 +629,31 @@ function qmentumUnits_3_qmUnit(unit) { return qmentumUnits_3_qmMember() && unit 
 function qmentumUnits_3_qmManager() { return qmentumUnits_3_qmMember() && qmentumUnits_3_qmAccess().role == 'manager'; }
 
       allow get: if fcRecordsFolderOpen_('registros/qmentum') && (qmentumUnits_3_qmMember() && unit in qmentumUnits_3_qmAccess().units);allow list,write: if false;
+
       match /teamAnalyses/{analysis} {
 function qmentumUnits_4_qmTeamParticipant(unit) {
       return qmentumUnits_3_qmSigned() && qmentumUnits_4_qmTeamEnabled() && qmentumUnits_3_qmEnabled() && get(/databases/$(database)/documents/qmentumUnits/$(unit)).data.active == true;
     }
 function qmentumUnits_4_qmTeamEnabled() { return get(/databases/$(database)/documents/qmentumConfig/current).data.get('teamAnalysisEnabled',false) == true; }
 
-        allow get: if fcRecordsFolderOpen_('registros/qmentum') && (qmentumUnits_4_qmTeamParticipant(unit));
+        allow get: if fcRecordsFolderOpen_('registros/analises-indicadores') && (qmentumUnits_4_qmTeamParticipant(unit));
         allow list,write: if false;
         match /private/management {
 function qmentumUnits_5_qmTeamAdmin() {
       return profile().role == 'administrador_app' || profile().get('permissions',{}).get('admin',false) == true;
     }
 
-          allow get: if fcRecordsFolderOpen_('registros/qmentum') && (qmentumUnits_3_qmUnit(unit) && qmentumUnits_4_qmTeamEnabled() && (qmentumUnits_5_qmTeamAdmin() || qmentumUnits_3_qmManager()));
+          allow get: if fcRecordsFolderOpen_('registros/analises-indicadores') && (qmentumUnits_3_qmUnit(unit) && qmentumUnits_4_qmTeamEnabled() && (qmentumUnits_5_qmTeamAdmin() || qmentumUnits_3_qmManager()));
           allow list,write: if false;
         }
         match /receipts/{uid} {
 
 
-          allow get: if fcRecordsFolderOpen_('registros/qmentum') && (qmentumUnits_4_qmTeamParticipant(unit) && request.auth.uid == uid);
+          allow get: if fcRecordsFolderOpen_('registros/analises-indicadores') && (qmentumUnits_4_qmTeamParticipant(unit) && request.auth.uid == uid);
           allow list,write: if false;
         }
       }
+
       match /months/{period} {
 
 
@@ -774,12 +776,12 @@ function qmentumUnits_5_qmTeamAdmin() {
           (d.operation == 'PUBLISH_DEFINITION' && a.role == 'manager' || d.payload.unitId in a.units &&
             (teamAllowed(d) || d.operation == 'SAVE_MONTH' && get(/databases/$(database)/documents/qmentumUnits/$(d.payload.unitId)).data.active == true)));
       }
-      allow get: if fcRecordsFolderOpen_('registros/qmentum') && (activeUser() && (resource == null || resource.data.actorUid == request.auth.uid));
+      allow get: if fcRecordsFolderOpen_(resource == null ? 'registros' : (resource.data.operation == 'TEAM_ANALYSIS' ? 'registros/analises-indicadores' : 'registros/qmentum')) && activeUser() && (resource == null || resource.data.actorUid == request.auth.uid);
       allow list,update,delete: if false;
-      allow create: if fcRecordsFolderOpen_('registros/qmentum') && (request.resource.data.keys().hasOnly(['actorUid','payloadHash','operation','payload','status','createdAt']) &&
+      allow create: if fcRecordsFolderOpen_(request.resource.data.operation == 'TEAM_ANALYSIS' ? 'registros/analises-indicadores' : 'registros/qmentum') && request.resource.data.keys().hasOnly(['actorUid','payloadHash','operation','payload','status','createdAt']) &&
         request.resource.data.actorUid == request.auth.uid && request.resource.data.payloadHash.matches('^[a-f0-9]{64}$') &&
         id == request.auth.uid+'_'+request.resource.data.payloadHash && request.resource.data.payload is map &&
-        request.resource.data.status == 'PENDING' && request.resource.data.createdAt == request.time && allowed(request.resource.data));
+        request.resource.data.status == 'PENDING' && request.resource.data.createdAt == request.time && allowed(request.resource.data);
     }
 
     match /qmentumTeamDirectory/{entry} {
@@ -788,8 +790,8 @@ function qmentumUnits_5_qmTeamAdmin() {
         return database == '(default)' && activeUser() && profile().uid == request.auth.uid &&
           cfg.enabled == true && cfg.get('teamAnalysisEnabled',false) == true;
       }
-      allow get: if fcRecordsFolderOpen_('registros/qmentum') && (allowedTeamDirectory());
-      allow list: if fcRecordsFolderOpen_('registros/qmentum') && (allowedTeamDirectory() && request.query.limit != null && request.query.limit <= 40);
+      allow get: if fcRecordsFolderOpen_('registros/analises-indicadores') && (allowedTeamDirectory());
+      allow list: if fcRecordsFolderOpen_('registros/analises-indicadores') && (allowedTeamDirectory() && request.query.limit != null && request.query.limit <= 40);
       allow write: if false;
     }
 
