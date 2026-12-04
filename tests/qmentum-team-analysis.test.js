@@ -37,14 +37,15 @@ test('prompt uses the preceding quarter, preserves zero and excludes unrelated f
    {month:1,result:{N:0,D:24,ratio:0,status:'VALID',targetValidated:true,target:0.01}},
    {month:2,result:null},{month:3,result:null}
   ],
-  aggregate:{ratio:null}, previous:null, uid:'private'
+  aggregate:{ratio:null,comment:'private'}, previous:{aggregate:{ratio:0.01,comment:'private'}}, uid:'private'
  };
  const previousFinal = {unitId:'unit-a',indicatorId:'QM01',year:2026,quarter:4,action:'Registrar divergências',completed:true,treatments:'private',uid:'private'};
  const {instruction,data} = teamAnalysisPrompt({unitId:'unit-a',facts,previousFinal});
  assert.match(instruction,/FORM GQL017/);
  assert.equal(data.months[0].rate,0);
  assert.equal(data.months[1].rate,null);
- assert.equal(data.previousFinal.action,previousFinal.action);
+ assert.equal(data.previousFinal.actionRecorded,true);
+ assert.equal(Object.hasOwn(data.previousFinal,'action'),false);
  assert.equal(JSON.stringify(data).includes('private'),false);
  assert.equal(teamAnalysisPrompt({unitId:'unit-a',facts,previousFinal:{...previousFinal,quarter:3}}).data.previousFinal,null);
  assert.equal(teamAnalysisPrompt({unitId:'unit-b',facts,previousFinal}).data.previousFinal,null);

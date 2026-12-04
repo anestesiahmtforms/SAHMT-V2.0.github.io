@@ -63,7 +63,9 @@ function qmTeamGenerate_(job, previous) {
       currentDocument:{exists:false}};
   }));
   if(previous)guards.push(qmTeamGuard_(previous));
-  return {analysis:QmentumCore.validateTeamAnalysis(output),target:target.length===1?target[0]:null,guards};
+  const analysis=QmentumCore.validateTeamAnalysis(output);
+  if(prior?.action)analysis.effectiveness='Ação registrada no trimestre anterior: '+prior.action+'\n'+analysis.effectiveness;
+  return {analysis:analysis,target:target.length===1?target[0]:null,guards:guards};
 }
 
 function qmTeamGuard_(doc) {
