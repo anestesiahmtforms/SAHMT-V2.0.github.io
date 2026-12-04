@@ -70,7 +70,7 @@ function sourceCards(sources,performanceAllowed,responseStatuses) {
     return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" aria-controls="fk-detail" data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
       + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>'+escapeHtml(states[value.state]||'Consultar pontuação')+'</small>':'')+'</span>'
       + '<span class="functional-chevron" aria-hidden="true">›</span>'
-      + '<span class="functional-response-status"'+(label?'':' hidden')+'>'+label+'</span></button></div>';
+      + '<span class="functional-response-status'+(responseStatus==='complete'?' sr-only':'')+'"'+(label?'':' hidden')+'>'+label+'</span></button></div>';
   }).join('') + '</div>';
 }
 
@@ -527,6 +527,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(badge){
         card.dataset.responseStatus=status;
         badge.textContent=responseStatusLabel(status);
+        badge.classList.toggle('sr-only',status==='complete');
         badge.hidden=!status;
       }
     }));
