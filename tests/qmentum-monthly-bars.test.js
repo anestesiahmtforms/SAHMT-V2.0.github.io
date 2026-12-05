@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseFragment} from 'parse5';
-import {monthlyChart} from '../src/qmentum-charts.js';
+import {annualColumnChart,indicatorRate,monthlyChart} from '../src/qmentum-charts.js';
+import {QMENTUM_INDICATORS} from '../src/qmentum-catalog.js';
 
 const attr=(node,name)=>node.attrs?.find(item=>item.name===name)?.value;
 const hasClass=(node,name)=>(attr(node,'class')||'').split(/\s+/).includes(name);
@@ -71,4 +72,24 @@ test('título e proveniência são texto escapado e não podem inserir elementos
  assert.equal(text(findAll(tree,node=>node.tagName==='figcaption')[0]),'Mensal <img src=x>');
  assert.equal(findAll(tree,node=>node.tagName==='img'||node.tagName==='script').length,0);
  assert.match(text(tree),/<script>x<\/script>/);
+});
+
+test('as cores seguem os oito indicadores em que uma taxa maior é melhor',()=>{
+ const higher=new Set(['QM03','QM07','QM11','QM12','QM13','QM14','QM17','QM18']);
+ for(const indicator of QMENTUM_INDICATORS){
+  const ratios=[0,.2,1/3,.5,2/3,1,null];
+  const series=ratios.map((ratio,index)=>({month:index+1,result:result({ratio})}));
+  const chart=parseFragment(annualColumnChart(series,series.length,indicator.direction));
+  const columns=findAll(chart,node=>attr(node,'data-qm-column')!==undefined);
+  const [low,high]=higher.has(indicator.id)?['red','green']:['green','red'];
+  const colors=[low,low,low,'yellow','yellow',high,undefined];
+  assert.deepEqual(columns.map(node=>attr(node,'data-qm-rate-band')),colors,indicator.name);
+  assert.notEqual(attr(columns[0],'style'),attr(columns[1],'style'),indicator.name);
+  assert.equal(attr(columns[0],'data-state'),'zero');
+  assert.equal(attr(columns.at(-1),'data-state'),'missing');
+  assert.deepEqual(ratios.map(ratio=>{
+   const rate=parseFragment(indicatorRate(ratio,indicator.direction));
+   return attr(rate.childNodes[0],'data-qm-rate-band');
+  }),colors,indicator.name);
+ }
 });

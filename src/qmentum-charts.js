@@ -1,10 +1,27 @@
 import {getIndicator} from './qmentum-catalog.js';
-import {RESULT_LABELS,compareResults} from './qmentum-engine.js';
+import {RESULT_LABELS,compareResults,percent} from './qmentum-engine.js';
 export const escapeQ=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const MONTHS=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const chartPercentFormatter=new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2});
 const chartPercent=value=>value==null?'—':chartPercentFormatter.format(value);
-export function annualColumnChart(series,lastMonth) {
+const ratePalette=[
+ {name:'red',hue:4,saturation:62,lightness:48,ink:'#8b2926',label:'faixa visual desfavorável'},
+ {name:'yellow',hue:43,saturation:88,lightness:52,ink:'#765307',label:'faixa visual intermediária'},
+ {name:'green',hue:148,saturation:52,lightness:39,ink:'#175c3b',label:'faixa visual favorável'}
+];
+function ratePresentation(ratio,direction) {
+ if(!Number.isFinite(ratio)||ratio<0||ratio>1||!['higher','lower'].includes(direction))return null;
+ const band=ratio>2/3?2:ratio>1/3?1:0;
+ const fraction=ratio*3-band, reversed=direction==='lower';
+ const {name,hue,saturation,lightness,ink,label}=ratePalette[reversed?2-band:band];
+ const shade=lightness+(reversed?1-fraction:fraction)*10;
+ return {label,attributes:` data-qm-rate-band="${name}" style="--qm-rate-fill:hsl(${hue}, ${saturation}%, ${shade.toFixed(4)}%);--qm-rate-ink:${ink}"`};
+}
+export function indicatorRate(ratio,direction) {
+ const appearance=ratePresentation(ratio,direction);
+ return appearance?`<span class="qm-rate-value"${appearance.attributes} title="${appearance.label}">${percent(ratio)}</span>`:percent(ratio);
+}
+export function annualColumnChart(series,lastMonth,direction) {
  const months=series.slice(0,lastMonth);
  if(!months.length)return '<p class="qm-annual-empty">Nenhuma competência disponível neste ano.</p>';
  const values=months.map(({result})=>Number.isFinite(result?.ratio)&&result.ratio>=0?result.ratio:null);
@@ -14,9 +31,9 @@ export function annualColumnChart(series,lastMonth) {
    const ratio=values[index],label=MONTHS[month-1];
    const state=ratio===null?'missing':ratio===0?'zero':'value';
    const weight=ratio>0?ratio/maximum:0;
-   const tone=weight>2/3?'high':weight>1/3?'medium':'low';
+   const appearance=ratePresentation(ratio,direction??getIndicator(result?.indicatorId)?.direction);
    const detail=ratio===null?RESULT_LABELS[result?.status]||'Sem dados':chartPercent(ratio);
-   return `<li data-qm-column="${month}" data-state="${state}" data-tone="${tone}" aria-label="${label}: ${escapeQ(detail)}">
+   return `<li data-qm-column="${month}" data-state="${state}"${appearance?.attributes??''} aria-label="${label}: ${escapeQ(detail)}${appearance?` · ${appearance.label}`:''}">
     <span class="qm-annual-track">
      <span class="qm-annual-value">${chartPercent(ratio)}</span>
      <i aria-hidden="true" style="--qm-column-weight:${weight}"></i>
