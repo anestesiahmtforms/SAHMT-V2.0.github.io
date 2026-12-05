@@ -42,7 +42,7 @@ function contributionPath(item){
 export function mountFiContributions(host,{request,readScores,saveScore,current}){
  const sources=Object.entries(contributionSources);
  host.innerHTML='<nav class="fi-contribution-sources" aria-label="Pastas de contribuições">'+
-  sources.map(([key,label])=>'<button type="button" class="secondary-button fi-contribution-folder-button" data-source="'+key+
+  sources.map(([key,label])=>'<button type="button" class="fi-contribution-folder-button" data-source="'+key+
     '" aria-pressed="false" aria-controls="fi-contribution-'+key+'">'+folderLabel(label)+'</button>').join('')+
   '</nav>'+sources.map(([key,label])=>'<section id="fi-contribution-'+key+'" aria-label="'+esc(label)+'" hidden>'+
     '<div class="fi-contribution-tree"></div><p data-contribution-status role="status"></p>'+
