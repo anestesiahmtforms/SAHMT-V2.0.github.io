@@ -63,7 +63,8 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   const rops=page.getByRole('button',{name:'ROPs',exact:true});
   await page.waitForFunction(()=>document.querySelector('[data-ht="folder"][aria-label="ROPs"]')?.dataset.activityState==='red');
   assert.equal(await rops.getAttribute('aria-description'),'Treinamento não iniciado');
-  assert.match(await rops.evaluate(el=>getComputedStyle(el).backgroundImage),/230, 155, 159/);
+  assert.equal(await rops.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(230, 155, 159)');
+  assert.equal(await rops.locator('.ht-folder-progress').textContent(),'Não iniciado');
   assert.equal(await page.locator('.ht-head h2').textContent(),'GESTÃO DE DOCUMENTOS');
   assert.equal(await page.locator('.ht-breadcrumb, .ht-head p, .ht-folder-toolbar p').count(),0);
   assert.equal(await page.locator('.ht-navigation-book').count(),4);
@@ -165,11 +166,16 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   const securityFolder=page.getByRole('button',{name:'Segurança',exact:true});
   assert.equal(await securityFolder.getAttribute('data-activity-state'),'yellow');
   assert.equal(await securityFolder.getAttribute('aria-description'),'Treinamento incompleto');
+  assert.equal(await securityFolder.locator('.ht-folder-progress').textContent(),'Incompleto');
   await securityFolder.click();
   await page.getByRole('button',{name:'ROP demonstrativa de teste',exact:true}).click();
   await page.frameLocator('.ht-content-frame').getByText('Texto do treinamento.').waitFor();
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.action==='CONTENT').length),2);
   assert.ok(await page.evaluate(()=>window.calls.filter(c=>c.action==='OPEN').length)>=2);
+  await page.evaluate(()=>window.mount('admin',true));
+  await page.waitForFunction(()=>document.querySelector('[data-ht="folder"][aria-label="ROPs"]')?.dataset.activityState==='green');
+  assert.equal(await rops.getAttribute('data-folder-state'),'inactive');
+  assert.equal(await rops.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(128, 201, 155)');
   await page.evaluate(()=>window.mount('manager'));
   await enterFolder();
   await page.locator('[data-ht="edit"][data-id="rop-01"]').click();
@@ -217,7 +223,7 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   await page.waitForFunction(()=>document.querySelector('[data-folder-enabled="false"]'));
   const adminFolder=page.getByRole('button',{name:'Protocolos',exact:true});
   assert.equal(await adminFolder.isDisabled(),false);
-  assert.equal(await adminFolder.getAttribute('aria-description'),null);
+  assert.equal(await adminFolder.getAttribute('aria-description'),'Pasta inativa');
   assert.equal(await adminFolder.getAttribute('data-folder-state'),'inactive');
   assert.equal(await page.locator('.ht-head h2').textContent(),'GESTÃO DE DOCUMENTOS','admin control changes access without navigating');
   await adminFolder.click();

@@ -41,11 +41,11 @@ export async function createHtmlTrainingClient(user) {
       }).catch(()=>{if(!disposed)offline();});
       return ()=>{disposed=true;unsubscribe?.();globalThis.removeEventListener?.('offline',offline);};
     },
-    async api(action,input) {
+    async api(action,input,{signal}={}) {
       if (!valid()) throw Object.assign(new Error('Sua sessão mudou. Entre novamente.'),{code:'SESSION_CHANGED'});
       const token = await auth.currentUser.getIdToken();
       if (!valid()) throw Object.assign(new Error('Sua sessão mudou.'),{code:'SESSION_CHANGED'});
-      const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({action,input}),cache:'no-store',credentials:'omit'});
+      const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({action,input}),cache:'no-store',credentials:'omit',signal});
       if (!valid()) throw Object.assign(new Error('Sua sessão mudou.'),{code:'SESSION_CHANGED'});
       const data = await response.json();
       if(!response.ok&&folderErrorMessages[data.code])throw Object.assign(new Error(folderErrorMessages[data.code]),{code:data.code,status:response.status});
@@ -67,7 +67,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   }
   let alive=true, revision=0, api=providedApi, valid=()=>true, auditCleanup=null, unsubscribe=null, busy=false, operationId=0;
   let catalog=[], inactiveTrainings=[], active=null, state=null, questions=[], content=null, editor=null, mode='catalog', error='', notice='', folderPath=[], readIndex=0, confirm=false, answers={}, suggestion='', submitRequest=null, editorParent='catalog';
-  const uid=user?.uid, activityStates=new Map();
+  const uid=user?.uid, activityStates=new Map(),progressRequests=new Map();
   let requestedTraining=initialTrainingId;
   let areaInactive=false,restrictedNavigationAllowed=false;
   let progressGeneration=0,folderAccess=initialTrainingFolderAccess,folderControlAvailable=false,folderPaths=[],folderIndexReady=true;
@@ -79,6 +79,8 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   const contentAllowed=training=>pathAllowed(trainingAccessPath(training));
   const folderInactive=path=>areaInactive||isAreaInactive()||!trainingPathAllowed(folderAccess,path);
   const folderState=path=>folderInactive(path)?'inactive':'active';
+  const canCheckProgress=training=>training.status==='PUBLISHED'&&contentAllowed(training)
+    &&(accessAdmin()||!folderInactive(trainingAccessPath(training)));
   const titleTint=path=>' data-folder-state="'+folderState(path)+'"';
   const canSelectActivity=training=>Boolean(activitySelection&&training?.status==='PUBLISHED'&&contentAllowed(training)&&trainingPathAllowed(folderAccess,trainingAccessPath(training)));
   const navigationAllowed=path=>path[0]!=='Documentos administrativos'||path[1]!=='Acesso restrito'||accessAdmin()||restrictedNavigationAllowed;
@@ -87,9 +89,9 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     const folders=level.folders.filter(folder=>navigationAllowed(folder.path)).map(folder=>({...folder,materials:[]}));
     const byName=new Map(folders.map(folder=>[folder.name,folder]));
     for(const training of catalog){
-      if(training.status!=='PUBLISHED')continue;
+      if(!canCheckProgress(training))continue;
       const path=trainingAccessPath(training);
-      if(folderInactive(path)||!navigationAllowed(path)||!folderPath.every((part,i)=>part===path[i]))continue;
+      if(!navigationAllowed(path)||!folderPath.every((part,i)=>part===path[i]))continue;
       byName.get(path[folderPath.length])?.materials.push(training);
     }
     return {...level,folders};
@@ -102,41 +104,69 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     version:training.version,activity:htmlTrainingActivityState(training,state,uid)
   });
   const folderActivity=folder=>htmlTrainingFolderActivityState(folder.materials.map(activityFor));
+  const folderCaption={red:'Não iniciado',yellow:'Incompleto',green:'Concluído',unknown:'Consultando…'};
+  function readTrainingProgress(training,token) {
+    const prior=progressRequests.get(training.id);
+    if(prior?.token===token&&prior.version===training.version)return prior.request;
+    const pending={token,version:training.version};
+    pending.request=call('OPEN',{trainingId:training.id},token,{signal:AbortSignal.timeout?.(15000)})
+      .finally(()=>{if(progressRequests.get(training.id)===pending)progressRequests.delete(training.id);});
+    progressRequests.set(training.id,pending);
+    return pending.request;
+  }
   function refreshVisibleActivities(){
     const token=revision,generation=++progressGeneration;
     const level=folderLevel();
     const documents=new Map(Array.from(root.querySelectorAll('[data-ht="open"]'),button=>[button.dataset.id,button]));
     const folders=new Map(Array.from(root.querySelectorAll('[data-ht="folder"]'),button=>[button.dataset.folder,button]));
     const folderByDocument=new Map(level.folders.flatMap(folder=>folder.materials.map(training=>[training.id,folder])));
-    const visible=[...level.trainings.filter(t=>t.status==='PUBLISHED'&&!folderInactive(trainingAccessPath(t))),
+    const visible=[...level.trainings.filter(canCheckProgress),
       ...level.folders.flatMap(folder=>folder.materials)].filter(training=>activityFor(training).color==='unknown');
     const validProgress=()=>current(token)&&mode==='catalog'&&generation===progressGeneration;
     const paint=(button,activity,statusSelector)=>{
       if(!button)return;
       button.dataset.activityState=activity.color;
       button.setAttribute('aria-description',activity.label);
-      if(statusSelector){
-        const status=button.querySelector(statusSelector);
-        if(status)status.textContent=activity.label;
+      const status=button.querySelector(statusSelector);
+      if(status)status.textContent=statusSelector==='.ht-folder-progress'
+        ?folderCaption[activity.color]:activity.label;
+      if(statusSelector==='.ht-document-status'){
         const icon=button.querySelector('.ht-document-chevron');
         if(icon)icon.textContent=activity.complete?'✓':'↗';
       }
     };
-    void hydrateHtmlTrainingActivities({trainings:visible,isCurrent:validProgress,read:t=>call('OPEN',{trainingId:t.id},token),
+    const updateFolder=training=>{
+      const folder=folderByDocument.get(training.id);
+      if(!folder)return;
+      const button=folders.get(JSON.stringify(folder.path)),activity=folderActivity(folder);
+      paint(button,activity,'.ht-folder-progress');
+      if(activity.color==='unknown'&&folder.materials.some(item=>activityFor(item).unavailable)){
+        const status=button?.querySelector('.ht-folder-progress');
+        if(status)status.textContent='Progresso indisponível';
+        button?.setAttribute('aria-description','Não foi possível confirmar todo o progresso desta pasta.');
+      }
+    };
+    const unavailable=training=>{
+      activityStates.set(training.id,{version:training.version,activity:{...unconfirmedTrainingActivity,unavailable:true}});
+      paint(documents.get(training.id),activityFor(training),'.ht-document-status');
+      updateFolder(training);
+    };
+    void hydrateHtmlTrainingActivities({trainings:visible,isCurrent:validProgress,read:t=>readTrainingProgress(t,token),
       onResult(training,result){
-        if(result.training?.version!==training.version||result.training.id!==training.id||result.state?.uid!==uid)return;
+        if(result.training?.version!==training.version||result.training.id!==training.id||result.state?.uid!==uid){
+          unavailable(training);return;
+        }
         rememberActivity(training,result.state);
         paint(documents.get(training.id),activityFor(training),'.ht-document-status');
-        const folder=folderByDocument.get(training.id);
-        if(folder)paint(folders.get(JSON.stringify(folder.path)),folderActivity(folder));
-      }});
+        updateFolder(training);
+      },onError:unavailable});
   }
   const current = token => alive && root.isConnected && token===revision && user?.uid===uid && valid();
   const stop = () => {stopReading();alive=false;revision++;progressGeneration++;activityStates.clear();unsubscribe?.();unsubscribePolicy?.();auditCleanup?.();auditCleanup=null;root.classList.remove('html-trainings','ht-reading','ht-catalog-view','ht-navigation-view','ht-leaf-catalog');root.removeAttribute('aria-busy');root.replaceChildren();if(banner){banner.replaceWith(...banner.childNodes);dialog.classList.remove('management-area-dialog--document-library','management-area-dialog--catalog-banner','management-area-dialog--leaf-banner');}};
-  async function call(action,input={},token=revision) {
+  async function call(action,input={},token=revision,options) {
     if(!current(token))throw Object.assign(new Error('Sua sessão mudou. Entre novamente.'),{code:'SESSION_CHANGED'});
     if(watchingPolicy&&!confirmedPolicy)throw Object.assign(new Error('Aguardando a confirmação de acesso às pastas.'),{code:'STALE_RESPONSE'});
-    const result=await api(action,input);
+    const result=await api(action,input,options);
     if(!current(token)) throw Object.assign(new Error('Resposta de sessão encerrada.'),{code:'STALE_RESPONSE'});
     return result;
   }
@@ -185,7 +215,8 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     const book='<span class="ht-book-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5C8 2 4 3 2 4v16c3-2 7-2 10 0 3-2 7-2 10 0V4c-2-1-6-2-10 1Zm0 0v15M6 8h3M6 12h3m6-4h3m-3 4h3"/></svg></span>';
     const folders=level.folders.map(folder=>{
       const activity=folderActivity(folder);
-      const entry=folderButton(folder.path,`${book}<span class="ht-folder-copy"><strong>${h(folder.name)}</strong></span><span class="ht-folder-arrow" aria-hidden="true">›</span>`,`class="ht-folder ht-navigation-book" aria-label="${h(folder.name)}"${activity?` data-activity-state="${activity.color}" aria-description="${h(activity.label)}"`:''}`);
+      const caption=activity?folderCaption[activity.color]:folderInactive(folder.path)?'Pasta inativa':'Sem treinamento';
+      const entry=folderButton(folder.path,`${book}<span class="ht-folder-copy"><strong>${h(folder.name)}</strong><small class="ht-folder-progress">${h(caption)}</small></span><span class="ht-folder-arrow" aria-hidden="true">›</span>`,`class="ht-folder ht-navigation-book" aria-label="${h(folder.name)}" aria-description="${h(activity?.label||caption)}"${activity?` data-activity-state="${activity.color}"`:''}`);
       if(!accessAdmin())return entry;
        return `<div class="ht-navigation-card">${entry}${trainingFolderToggle(folder.path)}</div>`;
     }).join('');

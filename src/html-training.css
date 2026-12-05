@@ -109,7 +109,7 @@
 @media(max-width:650px){.html-trainings :is(.ht-browser-grid,.ht-navigation-card)>button.ht-navigation-book{gap:12px;padding:18px 12px 20px 27px}.ht-navigation-book::before{width:14px}.ht-navigation-book::after{left:15px}.ht-navigation-book .ht-folder-arrow{width:18px;height:18px;right:7px;top:7px;font-size:1.05rem}}
 @media(prefers-reduced-motion:reduce){.html-trainings :is(.ht-browser-grid,.ht-navigation-card)>button.ht-navigation-book{transition:none}}
 
-.html-trainings button:is(.ht-document-folder,.ht-navigation-book)[data-activity-state]:not([data-folder-state="inactive"]){
+.html-trainings button:is(.ht-document-folder,.ht-navigation-book)[data-activity-state]:not([data-folder-state="inactive"][data-activity-state="unknown"]){
  --folder-background:linear-gradient(145deg,var(--folder-light),var(--folder-mid));
  --folder-border:var(--folder-edge);
  --folder-text:var(--folder-ink);
@@ -128,14 +128,17 @@
 .html-trainings button:is(.ht-document-folder,.ht-navigation-book)[data-activity-state="unknown"]{
  --folder-deep:#7c969e;--folder-mid:#dce8ed;--folder-light:#f4f8fa;--folder-edge:#a0b6be;--folder-ink:#3c575f;
 }
-.html-trainings :is(.ht-browser-grid,.ht-navigation-card)>button.ht-navigation-book[data-activity-state]:not([data-folder-state="inactive"]){
+.html-trainings :is(.ht-browser-grid,.ht-navigation-card)>button.ht-navigation-book[data-activity-state]:not([data-folder-state="inactive"][data-activity-state="unknown"]){
+ --folder-background:var(--folder-mid);
  background:var(--folder-background);
  border-color:var(--folder-edge);
 }
-.ht-navigation-book[data-activity-state]:not([data-folder-state="inactive"])::before{
+.ht-navigation-book[data-activity-state]:not([data-folder-state="inactive"][data-activity-state="unknown"])::before{
  border-color:var(--folder-edge);
  background:linear-gradient(90deg,var(--folder-edge),var(--folder-mid));
 }
+.ht-navigation-book .ht-folder-copy{gap:3px}
+.ht-navigation-book .ht-folder-progress{font-weight:700;color:inherit;line-height:1.2}
 
 .ht-catalog-view .ht-head{margin:0 0 8px;padding:0 0 10px;background:transparent!important}.ht-catalog-view .ht-head h2{font-size:clamp(1.1rem,3vw,1.4rem)}
 .ht-catalog-view .ht-browser-grid{flex:0 1 auto;grid-template-rows:none;grid-auto-rows:auto;align-content:start;gap:16px;padding:6px 4px 12px}
