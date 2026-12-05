@@ -61,17 +61,34 @@ body:has(.fi-admin-dialog[open]){overflow:hidden}
 .people-permission-form .permission-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr))}
 
 [data-people-group]>h3{text-align:center;text-transform:uppercase}
+[data-people-group="EFETIVO"]{
+ --people-group-background:#183d68;
+ --people-group-text:#fff;
+}
+[data-people-group="RESIDENTE"]{
+ --people-group-background:#20563e;
+ --people-group-text:#fff;
+}
+[data-people-group="SUBSTITUTO"]{
+ --people-group-background:#e8b742;
+ --people-group-text:#3b2906;
+}
+:is([data-people-group="EFETIVO"],[data-people-group="RESIDENTE"],[data-people-group="SUBSTITUTO"])>h3{
+ padding:.65rem .8rem;border-radius:10px;
+ background:var(--people-group-background);color:var(--people-group-text);
+}
 .people-directory>li[data-people-card]{padding:0}
 .people-directory .people-card{margin:0}
 .people-directory .people-card-name{
  display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;min-height:48px;
- padding:11px 14px;border-radius:12px;color:#143858;font-size:.91rem;line-height:1.35;
+ padding:11px 14px;border-radius:12px;font-size:.91rem;line-height:1.35;overflow-wrap:anywhere;
+ background:var(--people-group-background,transparent);color:var(--people-group-text,#143858);
 }
 .people-directory summary.people-card-name::after{
  content:"";flex:none;width:8px;height:8px;margin-inline-start:auto;
  border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);
 }
-.people-directory .people-card[open]>.people-card-name{background:#edf4f8;border-radius:12px 12px 0 0}
+.people-directory .people-card[open]>.people-card-name{background:var(--people-group-background,#edf4f8);border-radius:12px 12px 0 0}
 .people-directory .people-card[open]>.people-card-name::after{transform:rotate(225deg)}
 .people-card-body{display:grid;gap:8px;padding:11px 12px 12px}
 .people-directory .people-card-body>details{margin:0}

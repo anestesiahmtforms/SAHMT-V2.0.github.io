@@ -119,7 +119,7 @@ function renderPeopleGroups(rows,registrationRequest,participationKinds,renderAc
  return order.map(([id,label])=>{
   const cards=groups.get(id);
   if(!cards.length)return '';
-  return `<section data-people-group aria-labelledby="people-group-${id}">
+  return `<section data-people-group="${id}" aria-labelledby="people-group-${id}">
    <h3 id="people-group-${id}">${label}</h3>
    <ul class="record-list people-directory">${cards.join('')}</ul>
   </section>`;
