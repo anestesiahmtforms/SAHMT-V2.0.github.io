@@ -161,8 +161,11 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    assert.doesNotMatch(await first.innerText(),/QM01|Evolução mensal|Junho de 2026|Meta/);
    const chart=first.locator('figure[aria-label="Evolução mensal"]');
    assert.equal(await chart.count(),1,name);
-   const colors=await chart.locator('[data-state="value"] i').evaluateAll(bars=>bars.map(bar=>getComputedStyle(bar).backgroundColor));
-   assert.equal(new Set(colors).size,3,name);
+   assert.equal(await chart.locator('[data-state="value"][data-qm-rate-band="green"]').count(),6,name);
+   assert.equal(await chart.locator('[data-state="missing"][data-qm-rate-band]').count(),0,name);
+   const betterWhenHigh=page.locator('[data-qm-card="QM07"] [data-state="value"][data-qm-rate-band="green"] i');
+   assert.equal(await betterWhenHigh.count(),6,name);
+   assert.match(await betterWhenHigh.first().evaluate(bar=>getComputedStyle(bar).backgroundColor),/^rgb\(/,name);
    const cardBox=await first.boundingBox();
    const analysisButton=first.getByRole('button',{name:/^ANÁLISE DO INDICADOR: /});
    assert.equal(await analysisButton.textContent(),'ANÁLISE DO INDICADOR',name);
