@@ -9,8 +9,9 @@ const ratePalette=[
  {name:'yellow',hue:43,saturation:88,lightness:52,ink:'#765307',label:'faixa visual intermediária'},
  {name:'green',hue:148,saturation:52,lightness:39,ink:'#175c3b',label:'faixa visual favorável'}
 ];
+const validRate=ratio=>Number.isFinite(ratio)&&ratio>=0&&ratio<=1;
 function ratePresentation(ratio,direction) {
- if(!Number.isFinite(ratio)||ratio<0||ratio>1||!['higher','lower'].includes(direction))return null;
+ if(!validRate(ratio)||!['higher','lower'].includes(direction))return null;
  const band=ratio>2/3?2:ratio>1/3?1:0;
  const fraction=ratio*3-band, reversed=direction==='lower';
  const {name,hue,saturation,lightness,ink,label}=ratePalette[reversed?2-band:band];
@@ -26,16 +27,21 @@ export function annualColumnChart(series,lastMonth,direction) {
  if(!months.length)return '<p class="qm-annual-empty">Nenhuma competência disponível neste ano.</p>';
  const values=months.map(({result})=>Number.isFinite(result?.ratio)&&result.ratio>=0?result.ratio:null);
  const maximum=Math.max(...values,0);
+ const displayedRates=values.map(chartPercent);
+ const orderedRates=[...new Set(values.filter(validRate).sort((a,b)=>a-b).map(chartPercent))];
  return `<figure class="qm-annual-chart" aria-label="Evolução mensal">
   <ol class="qm-annual-columns">${months.map(({month,result},index)=>{
    const ratio=values[index],label=MONTHS[month-1];
    const state=ratio===null?'missing':ratio===0?'zero':'value';
    const weight=ratio>0?ratio/maximum:0;
-   const appearance=ratePresentation(ratio,direction??getIndicator(result?.indicatorId)?.direction);
-   const detail=ratio===null?RESULT_LABELS[result?.status]||'Sem dados':chartPercent(ratio);
-   return `<li data-qm-column="${month}" data-state="${state}"${appearance?.attributes??''} aria-label="${label}: ${escapeQ(detail)}${appearance?` · ${appearance.label}`:''}">
+   const displayedRate=displayedRates[index];
+   const relative=validRate(ratio)&&orderedRates.length>1;
+   const colorValue=relative?orderedRates.indexOf(displayedRate)/(orderedRates.length-1):ratio;
+   const appearance=ratePresentation(colorValue,direction??getIndicator(result?.indicatorId)?.direction);
+   const detail=ratio===null?RESULT_LABELS[result?.status]||'Sem dados':displayedRate;
+   return `<li data-qm-column="${month}" data-state="${state}"${appearance?.attributes??''} aria-label="${label}: ${escapeQ(detail)}${appearance?` · ${appearance.label}${relative?' no ano selecionado':''}`:''}">
     <span class="qm-annual-track">
-     <span class="qm-annual-value">${chartPercent(ratio)}</span>
+     <span class="qm-annual-value">${displayedRate}</span>
      <i aria-hidden="true" style="--qm-column-weight:${weight}"></i>
     </span>
     <span class="qm-annual-month">${label}</span>

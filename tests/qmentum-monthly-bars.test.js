@@ -82,7 +82,7 @@ test('as cores seguem os oito indicadores em que uma taxa maior é melhor',()=>{
   const chart=parseFragment(annualColumnChart(series,series.length,indicator.direction));
   const columns=findAll(chart,node=>attr(node,'data-qm-column')!==undefined);
   const [low,high]=higher.has(indicator.id)?['red','green']:['green','red'];
-  const colors=[low,low,low,'yellow','yellow',high,undefined];
+  const colors=[low,low,'yellow','yellow',high,high,undefined];
   assert.deepEqual(columns.map(node=>attr(node,'data-qm-rate-band')),colors,indicator.name);
   assert.notEqual(attr(columns[0],'style'),attr(columns[1],'style'),indicator.name);
   assert.equal(attr(columns[0],'data-state'),'zero');
@@ -90,6 +90,18 @@ test('as cores seguem os oito indicadores em que uma taxa maior é melhor',()=>{
   assert.deepEqual(ratios.map(ratio=>{
    const rate=parseFragment(indicatorRate(ratio,indicator.direction));
    return attr(rate.childNodes[0],'data-qm-rate-band');
-  }),colors,indicator.name);
+  }),[low,low,low,'yellow','yellow',high,undefined],indicator.name);
  }
+});
+
+test('taxas próximas ganham cores distintas e empates visíveis recebem a mesma cor',()=>{
+ const ratios=[.0001,.000100001,.0002,.0003,.0004,null];
+ const series=ratios.map((ratio,index)=>({month:index+1,result:result({ratio})}));
+ const colors=(direction,lastMonth=series.length)=>{
+  const chart=parseFragment(annualColumnChart(series,lastMonth,direction));
+  return findAll(chart,node=>attr(node,'data-qm-column')!==undefined).map(node=>attr(node,'data-qm-rate-band'));
+ };
+ assert.deepEqual(colors('lower'),['green','green','green','yellow','red',undefined]);
+ assert.deepEqual(colors('higher'),['red','red','red','yellow','green',undefined]);
+ assert.deepEqual(colors('lower',2),['green','green']);
 });
