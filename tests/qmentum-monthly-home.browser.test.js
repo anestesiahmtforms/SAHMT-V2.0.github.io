@@ -161,11 +161,13 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    assert.doesNotMatch(await first.innerText(),/QM01|Evolução mensal|Junho de 2026|Meta/);
    const chart=first.locator('figure[aria-label="Evolução mensal"]');
    assert.equal(await chart.count(),1,name);
-   assert.equal(await chart.locator('[data-state="value"][data-qm-rate-band="green"]').count(),6,name);
+   const bands=await chart.locator('[data-state="value"]').evaluateAll(items=>items.map(item=>item.dataset.qmRateBand));
+   assert.deepEqual(bands,['green','green','yellow','yellow','red','red'],name);
    assert.equal(await chart.locator('[data-state="missing"][data-qm-rate-band]').count(),0,name);
-   const betterWhenHigh=page.locator('[data-qm-card="QM07"] [data-state="value"][data-qm-rate-band="green"] i');
-   assert.equal(await betterWhenHigh.count(),6,name);
-   assert.match(await betterWhenHigh.first().evaluate(bar=>getComputedStyle(bar).backgroundColor),/^rgb\(/,name);
+   const fills=await chart.locator('[data-state="value"] i').evaluateAll(bars=>bars.map(bar=>getComputedStyle(bar).backgroundColor));
+   assert.equal(new Set(fills).size,6,name);
+   const betterWhenHigh=page.locator('[data-qm-card="QM11"] [data-state="value"]');
+   assert.deepEqual(await betterWhenHigh.evaluateAll(items=>items.map(item=>item.dataset.qmRateBand)),bands,name);
    const cardBox=await first.boundingBox();
    const analysisButton=first.getByRole('button',{name:/^ANÁLISE DO INDICADOR: /});
    assert.equal(await analysisButton.textContent(),'ANÁLISE DO INDICADOR',name);

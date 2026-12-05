@@ -76,7 +76,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    ${button('entry','ENTRADA DE DADOS')}
    <label class="qm-field"${context.units.length===1?' hidden':''}>Unidade<select id="qm-unit">${context.units.map(unit=>`<option value="${e(unit.unitId)}">${e(unit.name)}</option>`).join('')}</select></label>
   </div>
-  <p class="qm-color-guide">Verde, amarelo e vermelho indicam faixas visuais em terços de 0% a 100%, conforme o sentido de cada indicador.</p>
+  <p class="qm-color-guide">As cores comparam os meses de cada indicador no ano selecionado. Verde, amarelo e vermelho indicam as faixas favorável, intermediária e desfavorável.</p>
   <p class="qm-module-status" role="status" aria-live="polite"></p>
   <div class="qm-grid" aria-label="Indicadores" tabindex="0"></div>
  </section>`;
