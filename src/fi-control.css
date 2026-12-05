@@ -244,3 +244,41 @@ html:has(.fi-folder-dialog[open]){overflow:hidden}
 .fi-contribution-grade [role="status"]:empty,
 .fi-contributions [data-contribution-status]:empty { display: none; }
 .fi-contribution-reviewed { margin-bottom: 0; color: #245e45; }
+
+.fi-admin-dialog[open]:has([data-fi-planning]) {
+ width: min(92vw, 620px);
+ height: fit-content;
+ max-height: min(92dvh, 760px);
+ grid-template-rows: auto minmax(0, auto) auto;
+}
+.fi-admin-dialog:has([data-fi-planning]) > header :is(.eyebrow, h1) { text-align: center; }
+.fi-admin-dialog:has([data-fi-planning]) > footer button { width: 100%; }
+.fi-planning-form { display: grid; gap: .9rem; }
+.fi-planning-form [hidden], .fi-planning-form [role="status"]:empty { display: none; }
+.fi-planning-fields { display: grid; gap: .75rem; }
+.fi-planning-fields > div { display: grid; gap: .3rem; min-width: 0; }
+.fi-planning-fields label { text-align: center; font-weight: 700; }
+.fi-planning-fields :is(select, input) {
+ box-sizing: border-box;
+ width: 100%;
+ min-width: 0;
+ min-height: 44px;
+ padding: .45rem .7rem;
+ border: 1px solid #8ba6b6;
+ border-radius: .6rem;
+ background: #fff;
+ color: inherit;
+ font: inherit;
+}
+.fi-planning-form fieldset {
+ min-width: 0;
+ margin: 0;
+ padding: .85rem;
+ border: 1px solid #abc2ce;
+ border-radius: .75rem;
+}
+.fi-planning-form legend { padding-inline: .4rem; font-weight: 700; }
+.fi-planning-form button { min-height: 44px; width: 100%; }
+.fi-planning-form fieldset > button { margin-top: .7rem; }
+.fi-planning-form p { margin: 0; overflow-wrap: anywhere; }
+.fi-planning-form [data-planning-preview] { margin-top: .6rem; }

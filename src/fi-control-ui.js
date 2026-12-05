@@ -12,7 +12,8 @@ export function renderFiControl({profile={},pilot=false,searchOnly=false,showFol
  if(!searchOnly&&!admin(profile))return `<section class="fi-control"><p>Acesso reservado a administradores.</p>${back}</section>`;
  const title=searchOnly?'Buscar no ecossistema':'Central Administrativa';
  const hasFolderAdmin=!searchOnly&&!pilot&&showFolderAdmin;
- const navigation=!searchOnly&&!pilot?'<button type="button" data-fi-nav="people">Pessoas</button>'+(hasFolderAdmin?'<button type="button" data-fi-folder-open aria-haspopup="dialog" aria-controls="fi-folder-dialog">Controle de pastas</button>':'')+(scoreAdministrator?'<button type="button" data-fi-scoring>Central de pontuação</button><button type="button" data-fi-contributions>Contribuições da Equipe</button>':'') : '';
+ const navigation=!searchOnly&&!pilot?'<button type="button" data-fi-nav="people">Pessoas</button>'+
+  '<button type="button" data-fi-planning-route="gestao">GESTÃO</button><button type="button" data-fi-planning-route="acoes">AÇÕES</button>'+(hasFolderAdmin?'<button type="button" data-fi-folder-open aria-haspopup="dialog" aria-controls="fi-folder-dialog">Controle de pastas</button>':'')+(scoreAdministrator?'<button type="button" data-fi-scoring>Central de pontuação</button><button type="button" data-fi-contributions>Contribuições da Equipe</button>':'') : '';
  const search=searchOnly||pilot?`<section class="fi-control-panel"><h2>Pesquisar no app</h2><p>Digite palavras-chave ou faça uma pergunta, como “Qual minha posição na escala amanhã?”. A pesquisa respeita a disponibilidade das pastas e suas permissões.</p><form data-fi-search><label>O que você procura?<input name="query" type="search" maxlength="1000" required autocomplete="off" placeholder="Ex.: protocolo de segurança"></label><button type="submit">Pesquisar</button></form><p data-fi-status role="status" aria-live="polite"></p><div data-fi-results></div></section>`:'';
  const folderDialog=hasFolderAdmin?`<dialog id="fi-folder-dialog" class="fi-folder-dialog" data-fi-folder-dialog aria-labelledby="fi-folder-title">
   <header class="fi-folder-header"><p>Central Administrativa</p><h2 id="fi-folder-title" tabindex="-1" autofocus>Controle de pastas</h2></header>
@@ -75,6 +76,9 @@ export function mountFiControl(host,{request,isCurrent=()=>true,onNavigate=()=>{
  });
  host.querySelector('[data-fi-scoring]')?.addEventListener('click',()=>{if(current())location.hash='#/fi-control/pontuacao';});
  host.querySelector('[data-fi-contributions]')?.addEventListener('click',()=>{if(current())location.hash='#/fi-control/contribuicoes';});
+ for(const button of host.querySelectorAll('[data-fi-planning-route]')){
+  button.addEventListener('click',()=>{if(current())location.hash='#/fi-control/'+button.dataset.fiPlanningRoute;});
+ }
  const closeFolders=()=>{
   if(!current())return;
   if(functionalFolder)location.hash='#/fi-control/pastas';else onNavigate('management-hub');
