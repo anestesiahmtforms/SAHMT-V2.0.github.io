@@ -8,6 +8,8 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {let resolve,reject; const promise = new Promise((a,b) => {resolve = a;reject=b;}); return {promise,resolve,reject};};
 async function harness({kind='events',pendingRead}={}) {
   const {createReportRuntime}=await import('../src/report-runtime.js');
+  const {isValidDateKey}=await import('../src/schedule-date.js');
+  const {checklistScoringDayExemption}=await import('../fg-performance/daily-transfer.js');
   const {scheduleReleaseIdentity}=await import('../src/communication-operational-notices.js');
   const {mergeReportPendingRecords}=await import('../src/report-pending.js');
   const nodes=new Map(), subscriptions=[], paints=[], stops=[], pendingReads=[], timers=new Map();
@@ -34,7 +36,7 @@ async function harness({kind='events',pendingRead}={}) {
     eventReportMode:'daily',labelReportMode:'daily',checklistReportMode:'daily',eventReportCursor:null,labelReportCursor:null,
     eventReportSourceRecords:[],eventReportStale:false,loadedEventReportRecords:[],loadedLabelRecords:[],checklistReportContext:null,
     navigator:{onLine:true}, document:{querySelector:selector=>nodes.get(selector)||null,createElement:()=>element({dataset:{}})},
-    todayInputValue:()=> '2026-10-02', escapeHtml:String, createReportRuntime, mergeReportPendingRecords,
+    todayInputValue:()=> '2026-10-02', escapeHtml:String, createReportRuntime, mergeReportPendingRecords, isValidDateKey, checklistScoringDayExemption,
     listUnsettledOperations:async uid=>{pendingReads.push(uid);return pendingRead?pendingRead.promise:[];},
     startupReports:{takeLive:()=>null,clear(){},holdLive(){}},
     fakeSubscribe:(module,scope,hooks)=>{const index=subscriptions.length;subscriptions.push({kind:module,scope,hooks});return()=>stops.push(index);},
@@ -64,6 +66,29 @@ function confirmedRotation(scope) {
   return {key:scope.key,ready:true,current:true,fromCache:false,hasPendingWrites:false,
     rotation:{name:'Escalado fictício',sigla:'AA',position:1}};
 }
+
+test('relatório diário mostra Checklist por demanda em fins de semana e nos feriados cadastrados',async()=>{
+  const h=await harness({kind:'checklist'});
+  h.ctx.todayInputValue=()=> '2026-12-31';
+  const dateInput=h.nodes.get('#checklist-report-day'), status={textContent:'',classList:{
+    classes:new Set(),toggle(name,active){if(active)this.classes.add(name);else this.classes.delete(name);}
+  }};
+  h.nodes.set('#checklist-rotation-name',status);
+  const color='checklist-rotation-name--by-demand';
+  try {
+    for(const day of ['2026-12-05','2026-12-06','2026-11-20','2026-04-03','2025-08-15','2026-12-08','2026-12-09']){
+      dateInput.value=day;
+      const open=h.ctx.startReportLive('checklist');await settle();
+      const {scope}=h.subscriptions.at(-1);
+      h.ctx.testReports.setRotation(confirmedRotation(scope));
+      h.ctx.updateChecklistResponsibilityUI();
+      const onDemand=day!=='2026-12-09';
+      assert.equal(status.textContent,onDemand?'Checklist por demanda':'Escalado fictício',day);
+      assert.equal(status.classList.classes.has(color),onDemand,day);
+      h.ctx.closeReportLive('checklist');assert.equal(await open,false);
+    }
+  } finally {h.close();}
+});
 
 test('integração main: dia A → B descarta A atrasado e encerra o listener antes de consultar B',async()=>{
   const h=await harness();

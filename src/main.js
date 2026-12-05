@@ -55,6 +55,7 @@ import {createYearEndStartup,installYearEndFloatingBanner,YEAR_END_STARTUP_ENABL
 const climateSurveyEnabled = import.meta.env.VITE_CLIMATE_SURVEY_ENABLED === 'true';
 import {canManageManagementDocuments} from './document-access.js';
 import {checklistDayMode, checklistConferenceReadiness, resolveChecklistDayRecord, summarizeChecklistDay, summarizeChecklistMonth} from './checklist-date.js';
+import {checklistScoringDayExemption} from '../fg-performance/daily-transfer.js';
 import {mountOfflineOperationalDashboard, offlineOperationalDashboardMarkup, offlineOperationalCacheId, readOfflineOperationalSnapshot, writeOfflineOperationalSnapshot} from './offline-operational-snapshot.js';
 import {bindOfflineOperationalReports} from './offline-report-ui.js';
 import {cacheOfflineScheduleImages, offlineScheduleGalleryMarkup} from './offline-schedule.js';
@@ -455,14 +456,20 @@ function checklistConferenceCanOpen(scope) {
     !conference.fromCache && !conference.hasPendingWrites;
 }
 function checklistScienceDeadlinePassed(scope){return typeof fgChecklistEnabled!=='undefined'&&fgChecklistEnabled&&!isChecklistScienceOpen(scope.day);}
+const checklistByDemandLabel = 'Checklist por demanda';
+function checklistReportByDemand(day) {
+  return isValidDateKey(day) && checklistScoringDayExemption(day) !== null;
+}
 function updateChecklistResponsibilityUI() {
   const state = reportStates.get('checklist'), scope = state?.scope;
   if (!scope || scope.warm || !reportScopeCurrent(scope) || scope.mode !== 'daily') return;
   const name = document.querySelector('#checklist-rotation-name');
   const rotation = checklistRotationLive?.key === scope.key ? checklistRotationLive : null;
   if (name) {
+    const byDemand = checklistReportByDemand(scope.day);
     const selected = rotation?.rotation;
-    name.textContent = selected?.name
+    name.classList.toggle('checklist-rotation-name--by-demand', byDemand);
+    name.textContent = byDemand ? checklistByDemandLabel : selected?.name
       ? selected.name + (!rotation.current ? ' · aguardando atualização' : '')
       : rotation?.ready || rotation?.error ? (rotation.reason || 'Escalado indisponível para esta data.') : 'Consultando escala…';
   }
@@ -2545,7 +2552,8 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
           ? 'Cadastre ao menos uma estação vigente antes de revisar o relatório.'
           : '';
     const canPrepareSignature = dayMode === 'today' && applicableStations.length > 0 && conferenceReadiness.ready && !pendingChecklistWrites && !result.historyIncomplete && !result.truncated;
-    const signatureMarkup = `<footer class="checklist-confirmation-footer"><div class="checklist-rotation-summary"><span>ESCALADO</span><strong id="checklist-rotation-name" role="status" aria-live="polite">Consultando escala…</strong></div><div class="checklist-confirmation-actions"><button class="secondary-button checklist-confirmation-button" id="checklist-signature-prepare" type="button" disabled><span>CONFERÊNCIA DO PRECEPTOR</span><strong id="checklist-conference-signer" hidden></strong></button></div></footer><dialog class="checklist-confirmation-dialog" id="checklist-confirmation-dialog" aria-labelledby="checklist-confirmation-title"><header><h3 id="checklist-confirmation-title" tabindex="-1">CONFERÊNCIA DO PRECEPTOR</h3></header><p class="checklist-preceptor-name"><strong id="checklist-preceptor-name"></strong></p><p id="checklist-signature-status" class="record-meta" role="status" aria-live="polite">${signatureUnavailableReason}</p><div id="checklist-signature-preview"></div><footer class="checklist-confirmation-dialog__footer"><form method="dialog"><button class="secondary-button" type="submit">VOLTAR</button></form></footer></dialog>`;
+    const byDemand = checklistReportByDemand(day);
+    const signatureMarkup = `<footer class="checklist-confirmation-footer"><div class="checklist-rotation-summary"><span>ESCALADO</span><strong id="checklist-rotation-name"${byDemand ? ' class="checklist-rotation-name--by-demand"' : ''} role="status" aria-live="polite">${byDemand ? checklistByDemandLabel : 'Consultando escala…'}</strong></div><div class="checklist-confirmation-actions"><button class="secondary-button checklist-confirmation-button" id="checklist-signature-prepare" type="button" disabled><span>CONFERÊNCIA DO PRECEPTOR</span><strong id="checklist-conference-signer" hidden></strong></button></div></footer><dialog class="checklist-confirmation-dialog" id="checklist-confirmation-dialog" aria-labelledby="checklist-confirmation-title"><header><h3 id="checklist-confirmation-title" tabindex="-1">CONFERÊNCIA DO PRECEPTOR</h3></header><p class="checklist-preceptor-name"><strong id="checklist-preceptor-name"></strong></p><p id="checklist-signature-status" class="record-meta" role="status" aria-live="polite">${signatureUnavailableReason}</p><div id="checklist-signature-preview"></div><footer class="checklist-confirmation-dialog__footer"><form method="dialog"><button class="secondary-button" type="submit">VOLTAR</button></form></footer></dialog>`;
     reconcileReportMarkup(content, `<div class="checklist-daily-layout"><div class="checklist-daily-notices">${result.recordsUnavailable ? '<p class="sync-state">Arsenais salvos neste aparelho. Os registros deste dia ainda não estão disponíveis; a conferência aguarda validação.</p>' : result.stale ? '<p class="sync-state">Sem conexão: exibindo os registros salvos neste aparelho.</p>' : ''}${result.historyIncomplete && !result.recordsUnavailable ? '<p class="sync-state">Sem conexão: o catálogo mudou desde a última consulta; algumas heranças podem estar ausentes.</p>' : ''}${dayMode === 'history' ? '<p class="sync-state">Data histórica: consulta somente; registros são feitos no Checklist de hoje.</p>' : ''}${summaryCards}</div>${stationGrid}${signatureMarkup}</div>`, {preserveSelectors: ['#checklist-confirmation-dialog[open]']});
     content.querySelectorAll('[data-checklist-select]').forEach((button) => button.onclick = () => {
       if (!reportScopeCurrent(scope)) return;
