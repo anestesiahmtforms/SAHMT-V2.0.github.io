@@ -60,6 +60,10 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
     await page.getByRole('button',{name:'Segurança',exact:true}).click();
   };
   await page.getByRole('button',{name:'Protocolos',exact:true}).waitFor();
+  const rops=page.getByRole('button',{name:'ROPs',exact:true});
+  await page.waitForFunction(()=>document.querySelector('[data-ht="folder"][aria-label="ROPs"]')?.dataset.activityState==='red');
+  assert.equal(await rops.getAttribute('aria-description'),'Treinamento não iniciado');
+  assert.match(await rops.evaluate(el=>getComputedStyle(el).backgroundImage),/230, 155, 159/);
   assert.equal(await page.locator('.ht-head h2').textContent(),'GESTÃO DE DOCUMENTOS');
   assert.equal(await page.locator('.ht-breadcrumb, .ht-head p, .ht-folder-toolbar p').count(),0);
   assert.equal(await page.locator('.ht-navigation-book').count(),4);
@@ -146,7 +150,7 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   await page.getByRole('button',{name:'Li esta seção e desejo continuar'}).click();
   await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Confirmar ciência e ir à avaliação'}).click();
   assert.equal(await page.locator('fieldset').count(),5);
-  for(let i=0;i<5;i++)await page.locator(`[name="q${i}"][value="a"]`).check();
+  for(let i=0;i<5;i++)await page.locator(`[name="q${i}"][value="${i<3?'a':'b'}"]`).check();
   await page.getByRole('button',{name:'Continuar para sugestões'}).click();
   await page.getByLabel('Sua sugestão').fill('Sugestão de teste');await page.getByRole('button',{name:'Revisar envio final'}).click();
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.action==='SUBMIT').length),0);
@@ -157,6 +161,11 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.action==='SUBMIT').length),1);
   await page.locator('#root').getByRole('button',{name:'VOLTAR',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('[data-ht="open"][data-id="rop-01"]')?.dataset.activityState==='green');
+  assert.equal(await page.evaluate(()=>window.trainingBack()),true);
+  const securityFolder=page.getByRole('button',{name:'Segurança',exact:true});
+  assert.equal(await securityFolder.getAttribute('data-activity-state'),'yellow');
+  assert.equal(await securityFolder.getAttribute('aria-description'),'Treinamento incompleto');
+  await securityFolder.click();
   await page.getByRole('button',{name:'ROP demonstrativa de teste',exact:true}).click();
   await page.frameLocator('.ht-content-frame').getByText('Texto do treinamento.').waitFor();
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.action==='CONTENT').length),2);

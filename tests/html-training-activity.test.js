@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {htmlTrainingActivityState,loadHtmlTrainingDocument,hydrateHtmlTrainingActivities} from '../src/html-training-activity.js';
+import {htmlTrainingActivityState,htmlTrainingFolderActivityState,loadHtmlTrainingDocument,hydrateHtmlTrainingActivities,unconfirmedTrainingActivity} from '../src/html-training-activity.js';
 
 const training={id:'document',version:2,maxScore:5};
 const attempt=(overrides={})=>({trainingVersion:2,acknowledgedAt:10,completedAt:20,score:5,maxScore:5,suggestion:'Sugestão enviada',...overrides});
@@ -10,10 +10,21 @@ test('unstarted documents are red and a started reading is yellow',()=>{
   assert.equal(color(state()).color,'red');
   assert.equal(color(state({run:{trainingVersion:2,stage:'READING',readCount:0}})).color,'yellow');
 });
-test('green requires reading, a submitted assessment with the maximum grade, and a nonblank suggestion',()=>{
-  const ready=color(state({attempts:[attempt()],suggestionDecision:null}));
+test('green requires reading, at least 60 percent, and a nonblank suggestion',()=>{
+  const ready=color(state({attempts:[attempt({score:3})],suggestionDecision:null}));
   assert.equal(ready.color,'green');assert.equal(ready.complete,true);
-  for(const changed of [{suggestion:''},{suggestion:'  '},{score:4.99},{score:0},{maxScore:0},{acknowledgedAt:null},{completedAt:null}])assert.notEqual(color(state({attempts:[attempt(changed)]})).color,'green');
+  for(const changed of [{suggestion:''},{suggestion:'  '},{score:2.99},{score:0},{score:6},{maxScore:0},{acknowledgedAt:null},{completedAt:null}])assert.notEqual(color(state({attempts:[attempt(changed)]})).color,'green');
+  assert.equal(color(state({attempts:[attempt({score:2.99})]})).label,'Nota abaixo de 60%');
+});
+test('folders reflect all authorized training statuses and keep unconfirmed progress neutral',()=>{
+  const red=color(state()),green=color(state({attempts:[attempt()]})),yellow=color(state({attempts:[attempt({score:2})]}));
+  assert.equal(htmlTrainingFolderActivityState([]),null);
+  assert.equal(htmlTrainingFolderActivityState([red,red]).color,'red');
+  assert.equal(htmlTrainingFolderActivityState([green,green]).color,'green');
+  assert.equal(htmlTrainingFolderActivityState([green,red]).color,'yellow');
+  assert.equal(htmlTrainingFolderActivityState([yellow,red]).color,'yellow');
+  assert.equal(htmlTrainingFolderActivityState([red,unconfirmedTrainingActivity]).color,'unknown');
+  assert.equal(htmlTrainingFolderActivityState([green,unconfirmedTrainingActivity]).color,'unknown');
 });
 test('manual suggestion points do not gate completion and the best current-version grade is preserved',()=>{
   assert.equal(color(state({attempts:[attempt()],suggestionDecision:{points:0}})).color,'green');
