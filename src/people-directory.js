@@ -98,17 +98,21 @@ const peopleGroups=[
  ['RESIDENTE','Residentes',['residente','residentes','r1','r2','r3','residente 1','residente 2','residente 3','residente r1','residente r2','residente r3']],
  ['SUBSTITUTO','Substitutos',['substituto','substituta']]
 ];
+export const peopleDirectoryGroups=[...peopleGroups,['SEM_GRUPO','Sem grupo definido'],['ADMINISTRADOR','Administradores']];
+
+export function peopleDirectoryGroup({profile,contact}){
+ const role=text(contact?.role).toLowerCase().replace(/\s+/g,' ');
+ return administrativeProfileGroup(profile)||peopleGroups.find(([, , roles])=>roles.includes(role))?.[0]||'SEM_GRUPO';
+}
 
 const searchText=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR');
 
 function renderPeopleGroups(rows,registrationRequest,participationKinds,renderAccountActions){
  if(!rows.length)return '<p class="empty-state">Nenhuma pessoa encontrada nas fontes consultadas.</p>';
- const unassigned='SEM_GRUPO';
- const order=[...peopleGroups,[unassigned,'Sem grupo definido'],['ADMINISTRADOR','Administradores']];
+ const order=peopleDirectoryGroups;
  const groups=new Map(order.map(([id])=>[id,[]]));
  rows.forEach((row,index)=>{
-  const role=text(row.contact?.role).toLowerCase().replace(/\s+/g,' ');
-  const group=administrativeProfileGroup(row.profile)||peopleGroups.find(([, , roles])=>roles.includes(role))?.[0]||unassigned;
+  const group=peopleDirectoryGroup(row);
   groups.get(group).push(personCard(row,index,{
    showContact:group==='RESIDENTE'||group==='SUBSTITUTO',
    showRegistration:registrationRequest&&row.canLinkProfessional,
