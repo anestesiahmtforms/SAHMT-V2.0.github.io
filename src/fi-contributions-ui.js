@@ -1,8 +1,10 @@
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {pointLabel} from './functional-activity-ranking.js';
+import {OCCURRENCE_FORMS,OCCURRENCE_GROUPS,getOccurrenceForm,occurrenceHospitalNumber,occurrenceProtocol} from './occurrence-schema.js';
+import {formatDisplayDateTime} from './date-format.js';
 
 export const contributionSources = {
- occurrences:'Registros de ocorrências',
+ occurrences:'Análises de ocorrências',
  indicators:'Indicadores – SAHMT',
  documents:'Gestão de Documentos',
  evaluations:'Avaliações de documentos'
@@ -21,7 +23,7 @@ export function contributionCard(item,grade=null){
    '<blockquote>'+esc(item.text)+'</blockquote>'+form+'</article>';
 }
 
-const folderLabel=name=>'<span>'+esc(name)+'</span><small data-folder-status></small>';
+const folderLabel=name=>'<span>'+esc(name)+'</span> <small data-folder-status></small>';
 
 function folderState({control,total,pending},complete){
  const state=pending?'pending':total&&complete?'scored':'neutral';
@@ -30,13 +32,37 @@ function folderState({control,total,pending},complete){
   pending+' '+(pending===1?'pendente':'pendentes'):state==='scored'?'Pontuadas':'';
 }
 
-function contributionPath(item){
+const folderPart=(id,label)=>({key:'folder:'+id,label});
+const occurrenceBranches={app:'Análise de ocorrências - SAHMT',hospital:'Análise de ocorrências - NSP'};
+
+export function contributionPath(source,item){
  const origin=item.origin;
- const folders=Array.isArray(origin?.folders)?origin.folders:[];
- return [
-  ...folders.map(({id,label})=>({key:'folder:'+id,label})),
-  {key:'item:'+(origin?.id||item.reference||item.title||item.id),label:origin?.label||item.title}
- ];
+ const folders=(origin?.folders??[]).map(({id,label})=>folderPart(id,label));
+ let label=origin?.label||item.title;
+ const id=origin?.id||item.reference||item.title||item.id;
+ const occurrence=origin?.occurrence;
+ if(source==='occurrences'&&occurrence){
+  const branch=occurrenceBranches[occurrence.origin];
+  if(branch)folders.push(folderPart(occurrence.origin,branch));
+  const form=getOccurrenceForm(occurrence.formId);
+  const group=form&&OCCURRENCE_GROUPS.find(group=>group.id===form.group);
+  if(group){
+   folders.push(folderPart(group.id,group.title));
+   if(OCCURRENCE_FORMS.filter(candidate=>candidate.group===group.id).length>1)
+    folders.push(folderPart(form.id,form.title));
+  }
+  const hospitalNumber=occurrenceHospitalNumber(occurrence.hospitalNumber);
+  const protocol=occurrence.origin==='app'||occurrence.origin==='hospital'&&hospitalNumber
+   ?occurrenceProtocol({...occurrence,hospitalNumber}):'';
+  if(protocol)label=protocol+' · '+label;
+ }
+ if(source==='indicators'&&folders.length>1&&origin?.label){
+  folders.push(folderPart('quarterly','Análises trimestrais'),folderPart('period:'+origin.label,origin.label));
+  const analysisDate=formatDisplayDateTime(origin.analysisDate);
+  label='Análise crítica trimestral e plano de melhoria · '+(analysisDate||id.split('/').at(-1).slice(0,12));
+ }
+ if(source==='evaluations')folders.push(folderPart('activities','Atividades e formulários'));
+ return [...folders,{key:'item:'+id,label}];
 }
 
 export function mountFiContributions(host,{request,readScores,saveScore,current}){
@@ -45,33 +71,66 @@ export function mountFiContributions(host,{request,readScores,saveScore,current}
   sources.map(([key,label])=>'<button type="button" class="fi-contribution-folder-button" data-source="'+key+
     '" aria-pressed="false" aria-controls="fi-contribution-'+key+'">'+folderLabel(label)+'</button>').join('')+
   '</nav>'+sources.map(([key,label])=>'<section id="fi-contribution-'+key+'" aria-label="'+esc(label)+'" hidden>'+
-    '<div class="fi-contribution-tree"></div><p data-contribution-status role="status"></p>'+
+    '<nav class="fi-contribution-address" aria-label="Caminho da atividade"></nav>'+
+    '<h2 class="fi-contribution-level" tabindex="-1"></h2><div class="fi-contribution-tree"></div>'+
+    '<p data-contribution-status role="status"></p>'+
     '<button type="button" class="secondary-button fi-contribution-more" hidden>Carregar mais</button></section>').join('');
  const doc=host.ownerDocument;
  let selected;
  const roots=new Map(sources.map(([key])=>{
   const control=host.querySelector('[data-source="'+key+'"]');
   const panel=host.querySelector('#fi-contribution-'+key);
-  return [key,{control,panel,container:panel.querySelector('.fi-contribution-tree'),
+  return [key,{control,panel,label:contributionSources[key],container:panel.querySelector('.fi-contribution-tree'),
+   address:panel.querySelector('.fi-contribution-address'),heading:panel.querySelector('.fi-contribution-level'),
    status:panel.querySelector('[role="status"]'),more:panel.querySelector('.fi-contribution-more'),
    children:new Map(),nodes:[],seen:new Set(),total:0,pending:0,cursor:null,complete:false,loading:false}];
  }));
+ function openLevel(root,node,focus=true){
+  if(root.active)root.active.container.hidden=true;
+  root.active=node;
+  node.container.hidden=false;
+  root.heading.textContent=node.label;
+  const chain=[];
+  for(let level=node;level;level=level.parent)chain.unshift(level);
+  const links=doc.createElement('ol');
+  for(const level of chain){
+   const li=doc.createElement('li');
+   if(level===node){
+    li.textContent=level.label;
+    li.setAttribute('aria-current','location');
+   }else{
+    const button=doc.createElement('button');
+    button.type='button';
+    button.textContent=level.label;
+    button.onclick=()=>openLevel(root,level);
+    li.append(button);
+   }
+   links.append(li);
+  }
+  root.address.replaceChildren(links);
+  if(focus)root.heading.focus();
+ }
  function folder(parent,{key,label},root){
   const existing=parent.children.get(key);
   if(existing)return existing;
-  const details=doc.createElement('details');
-  details.className='fi-contribution-folder';
-  details.innerHTML='<summary class="fi-contribution-folder-button">'+folderLabel(label)+'</summary>'+
-   '<div class="fi-contribution-tree"></div>';
-  const node={control:details.firstElementChild,container:details.lastElementChild,children:new Map(),total:0,pending:0};
-  parent.container.append(details);
+  const control=doc.createElement('button');
+  control.className='fi-contribution-folder-button';
+  control.type='button';
+  control.innerHTML=folderLabel(label);
+  const container=doc.createElement('div');
+  container.className='fi-contribution-tree';
+  container.hidden=true;
+  const node={control,container,label,parent,children:new Map(),total:0,pending:0};
+  control.onclick=()=>openLevel(root,node);
+  parent.container.append(control);
+  root.status.before(container);
   parent.children.set(key,node);
   root.nodes.push(node);
   return node;
  }
  function append(item,grade,source,root){
   const chain=[root];
-  for(const part of contributionPath(item))chain.push(folder(chain.at(-1),part,root));
+  for(const part of contributionPath(source,item))chain.push(folder(chain.at(-1),part,root));
   for(const node of chain){
    node.total++;
    if(item.nativePoints===null&&!grade)node.pending++;
@@ -145,9 +204,10 @@ export function mountFiContributions(host,{request,readScores,saveScore,current}
    control.setAttribute('aria-pressed',String(key===source));
    panel.hidden=key!==source;
   }
+  const root=roots.get(source);
+  openLevel(root,root);
   void load(source);
  }
- select('occurrences');
  for(const [source,{control,more}] of roots){
   control.onclick=()=>select(source);
   more.onclick=()=>void load(source);

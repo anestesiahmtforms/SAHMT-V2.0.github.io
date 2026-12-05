@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFiContributionReader} from '../worker-fi-control/contributions.js';
 import {createFiStore,FI_PROJECTS} from '../worker-fi-control/store.js';
-import {contributionCard} from '../src/fi-contributions-ui.js';
+import {contributionCard,contributionPath} from '../src/fi-contributions-ui.js';
 import {renderFiControl} from '../src/fi-control-ui.js';
 import {buildActivityRanking} from '../src/functional-activity-ranking.js';
 
@@ -17,18 +17,22 @@ test('central fetches only one source page, resolves themes and authors in one b
     {path:'occurrenceFollowups/case/ethicalPollResponses/bia',data:{comment:'  '}}
    ];
   },
-  async getMany(keys){calls.push(keys);return [{title:'Protocolo de confirmação'},{uid:'ana',displayName:'Ana'}];}
+  async getMany(keys){calls.push(keys);return [{title:'Protocolo de confirmação',origin:'app',formId:'F03',sequence:12},{uid:'ana',displayName:'Ana'}];}
  };
  const read=createFiContributionReader({stores:{FC},people:{}});
  await assert.rejects(read({email:'outro@gmail.com'},{source:'occurrences'}),{code:'FI_FORBIDDEN'});
  assert.equal(calls.length,0);
  const result=await read(actor,{source:'occurrences'});
+ assert.deepEqual(contributionPath('occurrences',result.items[0]).map(part=>part.label),[
+  'Análise de ocorrências - SAHMT','Notificação de Incidente Assistencial',
+  'Notificação de Incidentes Assistenciais','GRA 012 · Protocolo de confirmação'
+ ]);
  assert.deepEqual(calls[1],[['occurrenceFollowups','case'],['users','ana']]);
  assert.equal(calls[0][1].limit,16);
  assert.equal(result.nextCursor,null);
  assert.deepEqual(result.items.map(({id,...item})=>[id.length,item]),[[64,{
   uid:'ana',title:'Protocolo de confirmação',name:'Ana',text:'Revisar o protocolo',nativePoints:null,at:23,reference:'case',
-  origin:{id:'occurrenceFollowups/case',label:'Protocolo de confirmação',folders:[]}
+  origin:{id:'occurrenceFollowups/case',label:'Protocolo de confirmação',folders:[],occurrence:{origin:'app',formId:'F03',sequence:12,hospitalNumber:''}}
  }]]);
 });
 
@@ -59,8 +63,12 @@ test('indicator contributions resolve the unit and indicator before the analysis
  };
  const {items}=await createFiContributionReader({stores:{FC},people:{}})(actor,{source:'indicators'});
  assert.equal(items[0].nativePoints,0);
- assert.deepEqual(items[0].origin,{id:'qmentumUnits/u1/quarterlyAnalyses/a1',label:'2º trimestre de 2026',
+ assert.deepEqual(items[0].origin,{id:'qmentumUnits/u1/quarterlyAnalyses/a1',label:'2º trimestre de 2026',analysisDate:null,
   folders:[{id:'u1',label:'Unidade A'},{id:'QM18',label:'Efetividade do Protocolo de Cirurgia Segura'}]});
+ assert.deepEqual(contributionPath('indicators',items[0]).map(part=>part.label),[
+  'Unidade A','Efetividade do Protocolo de Cirurgia Segura','Análises trimestrais','2º trimestre de 2026',
+  'Análise crítica trimestral e plano de melhoria · a1'
+ ]);
 });
 
 test('a paginated collection-group query projects fields and never accepts a cursor outside its source',async()=>{
