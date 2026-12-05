@@ -7,6 +7,8 @@ const sortLabel=row=>row.name||row.title||row.description||row.id;
 export async function mountFiManagementPlanning(host,{mode,store,current}){
  const action=mode==='acoes';
  host.innerHTML='<form class="fi-planning-form"><div class="fi-planning-fields">'+
+  '<div><label for="fi-planning-user">Usuário</label><select id="fi-planning-user" name="responsibleUser" aria-describedby="fi-planning-user-status" disabled></select>'+
+  '<p id="fi-planning-user-status" role="status"></p><button type="button" class="secondary-button" data-planning-users-retry hidden>Recarregar usuários</button></div>'+
   '<div><label for="fi-planning-area">Área</label><select id="fi-planning-area" name="area" required disabled></select></div>'+
   (action?'<div><label for="fi-planning-plan">Plano de ação</label><select id="fi-planning-plan" name="plan" required disabled></select></div>':'')+
   '<div><label for="fi-planning-record">'+(action?'Ação':'Atividade')+' delegada</label><select id="fi-planning-record" name="record" required disabled></select></div></div>'+
@@ -15,23 +17,48 @@ export async function mountFiManagementPlanning(host,{mode,store,current}){
   '<div><label for="fi-planning-periodicity">Periodicidade</label><select id="fi-planning-periodicity" name="periodicity" required>'+Object.entries(managementPeriods).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')+'</select></div>'+
   '<div><label for="fi-planning-dueAt">Prazo</label><input id="fi-planning-dueAt" name="dueAt" type="date" required></div></div>'+
   '<p data-planning-preview></p><button type="submit" class="primary-button">SALVAR</button></fieldset>'+
-  '<button type="button" class="secondary-button" data-planning-retry hidden>Tentar novamente</button><p role="status" aria-live="polite"></p></form>';
- const form=host.querySelector('form'),{area,plan,record,periodicity,dueAt}=form.elements;
+  '<button type="button" class="secondary-button" data-planning-retry hidden>Tentar novamente</button><p data-planning-status role="status"></p></form>';
+ const form=host.querySelector('form'),{responsibleUser,area,plan,record,periodicity,dueAt}=form.elements;
  const schedule=form.querySelector('fieldset'),edit=form.querySelector('[data-planning-edit]');
- const status=form.querySelector('[role="status"]'),preview=form.querySelector('[data-planning-preview]');
+ const status=form.querySelector('[data-planning-status]'),preview=form.querySelector('[data-planning-preview]');
+ const userStatus=form.querySelector('#fi-planning-user-status'),userRetry=form.querySelector('[data-planning-users-retry]');
  const retry=form.querySelector('[data-planning-retry]');
  let generation=0,items=new Map(),saving=false;
+ let recordsLoaded=false;
+ const option=(text,value)=>{
+  const node=host.ownerDocument.createElement('option');
+  node.textContent=text;
+  node.value=value;
+  return node;
+ };
  const setOptions=(control,rows=[])=>{
   if(!control)return;
-  const option=(text,value)=>{
-   const node=host.ownerDocument.createElement('option');
-   node.textContent=text;
-   node.value=value;
-   return node;
-  };
   control.replaceChildren(option(placeholder,''),...rows.map(row=>option(sortLabel(row),row.id)));
   control.disabled=rows.length===0;
  };
+ const loadUsers=async()=>{
+  userRetry.hidden=true;
+  responsibleUser.disabled=true;
+  responsibleUser.replaceChildren(option('Todos os usuários',''));
+  userStatus.textContent='Carregando usuários…';
+  try{
+   const groups=await store.users();
+   if(!current())return;
+   for(const {label,users} of groups){
+    const group=host.ownerDocument.createElement('optgroup');
+    group.label=label;
+    group.append(...users.map(({id,name})=>option(name,id)));
+    responsibleUser.append(group);
+   }
+   responsibleUser.disabled=saving||!groups.length;
+   userStatus.textContent=groups.length?'':'Nenhum usuário encontrado.';
+  }catch{
+   if(!current())return;
+   userStatus.textContent='Não foi possível carregar os usuários.';
+   userRetry.hidden=false;
+  }
+ };
+ userRetry.onclick=loadUsers;
  const showSchedule=visible=>{
   schedule.hidden=!visible;
   schedule.disabled=!visible||saving;
@@ -52,7 +79,7 @@ export async function mountFiManagementPlanning(host,{mode,store,current}){
   preview.textContent=dates.length?'Próximos prazos previstos · '+dates.join(' · '):'';
   preview.hidden=dates.length===0;
  };
- const load=async(control,read,empty,apply=()=>{})=>{
+ const load=async(control,read,empty,apply=rows=>rows)=>{
   const ticket=++generation;
   setOptions(control);
   retry.hidden=true;
@@ -60,9 +87,9 @@ export async function mountFiManagementPlanning(host,{mode,store,current}){
   try{
    const rows=await read();
    if(!current()||ticket!==generation)return;
-   setOptions(control,rows);
-   apply(rows);
-   status.textContent=rows.length?'':empty;
+   const options=apply(rows);
+   setOptions(control,options);
+   status.textContent=options.length?'':typeof empty==='function'?empty():empty;
   }catch{
    if(!current()||ticket!==generation)return;
    status.textContent='Não foi possível carregar. Confira a conexão e tente novamente.';
@@ -70,9 +97,17 @@ export async function mountFiManagementPlanning(host,{mode,store,current}){
    retry.onclick=()=>void load(control,read,empty,apply);
   }
  };
- const loadRecords=read=>load(record,read,action?'Nenhuma ação delegada em aberto neste plano.':'Nenhuma atividade delegada em aberto nesta área.',
-  rows=>{items=new Map(rows.map(row=>[row.id,row]));});
+ const visibleRecords=()=>[...items.values()].filter(row=>!responsibleUser.value||row.responsibleUids?.includes(responsibleUser.value));
+ const emptyRecords=()=>responsibleUser.value
+  ?(action?'Nenhuma ação delegada em aberto para este usuário no plano.':'Nenhuma atividade delegada em aberto para este usuário na área.')
+  :(action?'Nenhuma ação delegada em aberto neste plano.':'Nenhuma atividade delegada em aberto nesta área.');
+ const loadRecords=read=>load(record,read,emptyRecords,rows=>{
+  recordsLoaded=true;
+  items=new Map(rows.map(row=>[row.id,row]));
+  return visibleRecords();
+ });
  const clearRecords=()=>{
+  recordsLoaded=false;
   items=new Map();
   setOptions(record);
   setRecord();
@@ -96,6 +131,18 @@ export async function mountFiManagementPlanning(host,{mode,store,current}){
   const planId=plan.value;
   if(planId)void loadRecords(()=>store.actions(planId));
  };
+ responsibleUser.onchange=()=>{
+  if(!recordsLoaded)return;
+  const previous=record.value;
+  const rows=visibleRecords();
+  setOptions(record,rows);
+  if(previous&&rows.some(row=>row.id===previous)){
+   record.value=previous;
+   return;
+  }
+  status.textContent=rows.length?'':emptyRecords();
+  setRecord();
+ };
  record.onchange=()=>{status.textContent='';setRecord();};
  edit.onclick=()=>{
   if(!items.has(record.value))return;
@@ -110,6 +157,7 @@ export async function mountFiManagementPlanning(host,{mode,store,current}){
   const input={mode,areaId:area.value,planId:plan?.value,id:selected.id,version:selected.version??0,dueAt:dueAt.value,periodicity:periodicity.value};
   saving=true;
   for(const control of [area,plan,record,edit,schedule].filter(Boolean))control.disabled=true;
+  responsibleUser.disabled=true;
   status.textContent='Salvando…';
   try{
    const updated=await store.save(input);
@@ -122,10 +170,13 @@ export async function mountFiManagementPlanning(host,{mode,store,current}){
     'O servidor não autorizou salvar o prazo e a periodicidade.':error.message||'Não foi possível salvar.';
   }finally{
    saving=false;
-   if(current())for(const control of [area,plan,record,edit,schedule].filter(Boolean))control.disabled=false;
+   if(current()){
+    for(const control of [area,plan,record,edit,schedule].filter(Boolean))control.disabled=false;
+    responsibleUser.disabled=responsibleUser.options.length<2;
+   }
   }
  };
  setOptions(record);
  setOptions(plan);
- await load(area,()=>store.areas(),'Nenhuma área de Gestão disponível.');
+ await Promise.all([loadUsers(),load(area,()=>store.areas(),'Nenhuma área de Gestão disponível.')]);
 }

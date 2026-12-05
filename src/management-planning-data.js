@@ -3,6 +3,9 @@ import {managementDatabase} from './management-domain-store.js';
 import {assertOnlineOperation} from './online-only.js';
 import {isValidDateKey} from './schedule-date.js';
 import {managementPeriods,isDelegatedManagementRecord} from './management-planning.js';
+import {withinDeadline} from './async-deadline.js';
+import {mergeMemberCategoryAssignments} from './member-categories.js';
+import {combinePeople,peopleDirectoryGroup,peopleDirectoryGroups} from './people-directory.js';
 
 const openPlan=plan=>['OPEN','IN_PROGRESS'].includes(plan?.status);
 const validId=id=>typeof id==='string'&&id.length>0&&id.length<=128&&!/[\/]/.test(id)&&id!=='.'&&id!=='..';
@@ -17,6 +20,30 @@ export function createManagementPlanningStore({uid,current}){
   return result.docs.map(snapshot=>({...snapshot.data(),id:snapshot.id}));
  }
  return {
+  async users(){
+   const {listUserProfiles,listContactCatalog,listMemberCategoryAssignments}=await import('./fi-admin-data.js');
+   const [profilesResult,contactsResult,assignmentsResult]=await Promise.allSettled([
+    listUserProfiles(),
+    withinDeadline(()=>listContactCatalog({uid}),{timeoutMs:4000}),
+    withinDeadline(listMemberCategoryAssignments,{timeoutMs:4000})
+   ]);
+   if(profilesResult.status==='rejected')throw profilesResult.reason;
+   let profiles=profilesResult.value;
+   if(assignmentsResult.status==='fulfilled'){
+    try{profiles=mergeMemberCategoryAssignments(profiles,assignmentsResult.value);}
+    catch{/* The profile categories remain available if the assignment catalog is inconsistent. */}
+   }
+   const people=combinePeople(contactsResult.value||[],profiles);
+   const groups=new Map(peopleDirectoryGroups.map(([id,label])=>[id,{label,users:[]}]));
+   const seen=new Set();
+   for(const person of people){
+    const id=person.profile?.uid;
+    if(!id||seen.has(id))continue;
+    seen.add(id);
+    groups.get(peopleDirectoryGroup(person)).users.push({id,name:person.name||'Nome não informado'});
+   }
+   return [...groups.values()].filter(group=>group.users.length);
+  },
   areas:async()=>sorted((await list('managementAreas','active',true)),'name'),
   activities:async areaId=>sorted((await list('activities','managementAreaId',areaId)).filter(row=>isDelegatedManagementRecord(row)),'title'),
   plans:async areaId=>sorted((await list('actionPlans','managementAreaId',areaId)).filter(openPlan),'title'),
