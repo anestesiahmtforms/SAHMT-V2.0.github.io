@@ -27,7 +27,8 @@ test('central fetches only one source page, resolves themes and authors in one b
  assert.equal(calls[0][1].limit,16);
  assert.equal(result.nextCursor,null);
  assert.deepEqual(result.items.map(({id,...item})=>[id.length,item]),[[64,{
-  uid:'ana',title:'Protocolo de confirmação',name:'Ana',text:'Revisar o protocolo',nativePoints:null,at:23,reference:'case'
+  uid:'ana',title:'Protocolo de confirmação',name:'Ana',text:'Revisar o protocolo',nativePoints:null,at:23,reference:'case',
+  origin:{id:'occurrenceFollowups/case',label:'Protocolo de confirmação',folders:[]}
  }]]);
 });
 
@@ -35,12 +36,31 @@ test('two document suggestions become two distinct cards and prior native score 
  const FB={
   async page(){return [{path:'htmlTrainingStates/training_ana',data:{trainingId:'training',uid:'ana',
    attempts:[{suggestion:'Primeira',completedAt:10},{suggestion:'Segunda',completedAt:30}],suggestionDecision:{points:2,decidedAt:20}}}];},
-  async getMany(){return [{title:'Documento A'},null];}
+  async getMany(){return [{title:'Documento A',folderPath:['Protocolos','Protocolos do SAHMT','Especialidade']},null];}
  };
  const read=createFiContributionReader({stores:{FB},people:{getMany:async()=>[{uid:'ana',displayName:'Ana'}]}});
  const result=await read(actor,{source:'documents'});
  assert.notEqual(result.items[0].id,result.items[1].id);
+ assert.deepEqual(result.items.map(({origin})=>origin),Array(2).fill({
+  id:'htmlTrainings/training',label:'Documento A',
+  folders:['Protocolos','Protocolos do SAHMT','Especialidade'].map(label=>({id:label,label}))
+ }));
  assert.deepEqual(result.items.map(item=>[item.name,item.text,item.nativePoints]),[['Ana','Primeira',2],['Ana','Segunda',null]]);
+});
+
+test('indicator contributions resolve the unit and indicator before the analysis item',async()=>{
+ const FC={
+  async page(){return [{path:'qmentumParticipations/p1',data:{unitId:'u1',analysisId:'a1',
+   actorUid:'ana',suggestion:'Ajustar coleta',createdAt:100,status:'REJECTED'}}];},
+  async getMany(keys){
+   assert.deepEqual(keys,[['qmentumUnits/u1/quarterlyAnalyses','a1'],['users','ana'],['qmentumUnits','u1']]);
+   return [{title:'Revisão',indicatorId:'QM18',quarter:2,year:2026},{uid:'ana',name:'Ana'},{name:'Unidade A'}];
+  }
+ };
+ const {items}=await createFiContributionReader({stores:{FC},people:{}})(actor,{source:'indicators'});
+ assert.equal(items[0].nativePoints,0);
+ assert.deepEqual(items[0].origin,{id:'qmentumUnits/u1/quarterlyAnalyses/a1',label:'2º trimestre de 2026',
+  folders:[{id:'u1',label:'Unidade A'},{id:'QM18',label:'Efetividade do Protocolo de Cirurgia Segura'}]});
 });
 
 test('a paginated collection-group query projects fields and never accepts a cursor outside its source',async()=>{

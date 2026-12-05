@@ -1,4 +1,6 @@
 import {fiError} from './store.js';
+import {trainingAccessPath,validTrainingFolderPath} from '../src/html-training-folders.js';
+import {getIndicator} from '../src/qmentum-catalog.js';
 
 export const contributionCollections = {
  FC:['ethicalPollResponses','occurrenceFollowups','qmentumParticipations','qmentumUnits','users'],
@@ -25,7 +27,7 @@ function extracts(source,{path,data}){
   const {unitId,analysisId,actorUid,status}=data;
   if(!segment(unitId)||!segment(analysisId))return [];
   return [{uid:actorUid,theme:['qmentumUnits/'+unitId+'/quarterlyAnalyses',analysisId],text:clean(data.suggestion,2000),
-   at:data.createdAt,reference:analysisId.slice(0,12),nativePoints:status==='APPROVED'?2:status==='REJECTED'?0:null}];
+   at:data.createdAt,reference:analysisId.slice(0,12),unitId,nativePoints:status==='APPROVED'?2:status==='REJECTED'?0:null}];
  }
  if(source==='evaluations'){
   const {activityId,uid,suggestion}=data;
@@ -49,6 +51,24 @@ function extracts(source,{path,data}){
  return suggestions;
 }
 
+function contributionOrigin(source,item,theme,unit,title){
+ const id=item.theme.join('/');
+ if(source==='documents'&&theme){
+  const path=trainingAccessPath(theme);
+  const folders=validTrainingFolderPath(path)?path.map(label=>({id:label,label})):[];
+  return {id,label:title,folders};
+ }
+ if(source==='indicators'){
+  const indicatorId=clean(theme?.indicatorId,30);
+  const folders=[{id:item.unitId,label:clean(unit?.name,160)||'Unidade · '+item.unitId}];
+  if(indicatorId)folders.push({id:indicatorId,label:getIndicator(indicatorId)?.name||'Indicador '+indicatorId});
+  const period=Number.isInteger(theme?.year)&&Number.isInteger(theme?.quarter)
+   ?theme.quarter+'º trimestre de '+theme.year:null;
+  return {id,label:period||title,folders};
+ }
+ return {id,label:title,folders:[]};
+}
+
 export function createFiContributionReader({stores,people}){
  return async (actor,input)=>{
   if(actor.email!=='wx2064@gmail.com')throw fiError('FI_FORBIDDEN',403);
@@ -58,8 +78,11 @@ export function createFiContributionReader({stores,people}){
   const candidates=rows.flatMap(row=>extracts(input.source,row).filter(item=>segment(item.uid)&&item.text).map(item=>({...item,path:row.path})));
   const themes=[...new Map(candidates.map(item=>[item.theme.join('/'),item.theme])).values()];
   const authors=[...new Set(candidates.map(item=>item.uid))];
-  const values=await store.getMany([...themes,...authors.map(uid=>['users',uid])],['title','indicatorId','year','quarter','uid','displayName','name']);
+  const units=[...new Set(candidates.map(item=>item.unitId).filter(Boolean))];
+  const values=await store.getMany([...themes,...authors.map(uid=>['users',uid]),...units.map(unitId=>['qmentumUnits',unitId])],
+   ['title','indicatorId','year','quarter','uid','displayName','name','folderPath','category','subcategory']);
   const themeDocs=new Map(themes.map((key,index)=>[key.join('/'),values[index]]));
+  const unitDocs=new Map(units.map((id,index)=>[id,values[themes.length+authors.length+index]]));
   const names=new Map(authors.map((uid,index)=>{
    const profile=values[index+themes.length];
    return [uid,profile?.uid===uid?clean(profile.displayName||profile.name,160):''];
@@ -80,6 +103,7 @@ export function createFiContributionReader({stores,people}){
      ({occurrences:'Ocorrência',indicators:'Análise de indicador',documents:'Documento',evaluations:'Avaliação de documento'})[input.source]+' · '+item.reference);
    return {id:await awardId([input.source,item.path,item.index??0]),uid:item.uid,title,
     name:names.get(item.uid)||'Participante sem nome cadastrado',text:item.text,
+    origin:contributionOrigin(input.source,item,theme,unitDocs.get(item.unitId),title),
     nativePoints:item.nativePoints??null,at:Number.isFinite(item.at)?item.at:null,
     ...(input.source==='occurrences'?{reference:item.reference}:{})};
   }));

@@ -1,3 +1,4 @@
+@import './fi-admin-dialog.css';
 .fi-control{max-width:1060px;margin:auto;padding:16px;color:var(--text,#173447)}.fi-control-heading{padding:24px 0}.fi-control-heading h1{font-size:clamp(1.5rem,4vw,2.3rem);line-height:1.15;margin:8px 0}.fi-control-kicker{font-size:.75rem;font-weight:700;letter-spacing:.14em;color:#326b79}.fi-control-navigation{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px}.fi-control button,.fi-control a{min-height:44px}.fi-control button:not(:where(.management-hub-button)){border:1px solid #b4ccd0;border-radius:10px;padding:10px 16px;background:#eef6f7;color:#123f4b;font:inherit;cursor:pointer}.fi-control button[type=submit]{background:#164f60;color:white;border-color:#164f60}.fi-control button:disabled{opacity:.5;cursor:wait}.fi-control-panel{border:1px solid #d1e0e3;border-radius:16px;padding:20px;margin-bottom:20px;background:#fff}.fi-control-panel h2{font-size:1.2rem;margin-top:0}.fi-control form{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}.fi-control label{display:grid;gap:6px;flex:1;min-width:190px}.fi-control input{box-sizing:border-box;width:100%;min-height:46px;border:1px solid #a9bfc7;border-radius:9px;padding:10px;font:inherit}.fi-result{padding:18px 0;border-top:1px solid #e0eaed}.fi-result h3{font-size:1.05rem;margin:0 0 8px}.fi-result p,.fi-answer p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}.fi-result a{display:inline-flex;align-items:center;color:#124e60;font-weight:600}.fi-readonly{display:inline-block;padding:5px 9px;border-radius:8px;background:#fff3d5;color:#694d12;font-size:.8rem}.fi-muted{color:#536d77;font-size:.9rem}.fi-answer{background:#edf6f4;padding:16px;border-radius:10px}.fi-control :focus-visible{outline:3px solid #459bb4;outline-offset:3px}@media(max-width:560px){.fi-control{padding:10px}.fi-control-panel{padding:15px}.fi-control form button{width:100%}.fi-control-navigation button{flex:1 1 44%}}
 .fi-control-heading {
   display: flex;
@@ -139,15 +140,62 @@ html:has(.fi-folder-dialog[open]){overflow:hidden}
   border-color: #164f60;
   font-weight: 700;
 }
-.fi-contribution-sources {
- display: flex;
- flex-wrap: wrap;
- gap: .45rem;
- margin-bottom: 1rem;
+/* Keep the contribution banner compact while allowing its folder tree to scroll. */
+.fi-admin-dialog[open]:has([data-contribution-host]) {
+ width: min(94vw, 800px);
+ height: fit-content;
+ max-height: min(92dvh, 850px);
+ grid-template-rows: auto minmax(0, auto) auto;
 }
-.fi-contribution-sources [aria-pressed="true"] {
- background: #153b59;
- color: #fff;
+.fi-admin-dialog:has([data-contribution-host]) > header :is(.eyebrow, h1) { text-align: center; }
+.fi-admin-dialog:has([data-contribution-host]) > footer button { width: 100%; }
+.fi-contributions [hidden] { display: none; }
+.fi-contribution-sources {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ grid-auto-rows: 1fr;
+ gap: .5rem;
+}
+.fi-contribution-sources button { width: 100%; }
+.fi-contributions > section { margin-top: .75rem; }
+.fi-contribution-tree { display: grid; gap: .4rem; }
+.fi-contribution-folder { min-width: 0; }
+.fi-contribution-folder > .fi-contribution-tree {
+ margin-top: .35rem;
+ padding-block-start: .25rem;
+ border-block-start: 1px solid #d1e0e3;
+}
+.fi-contributions .fi-contribution-folder-button {
+ box-sizing: border-box;
+ min-width: 0;
+ min-height: 44px;
+ padding: .6rem .75rem;
+ border: 1px solid #a5beca;
+ border-radius: .65rem;
+ background: #edf5f7;
+ color: #173b50;
+ font-weight: 700;
+ cursor: pointer;
+ overflow-wrap: anywhere;
+}
+.fi-contribution-sources .fi-contribution-folder-button small { display: block; }
+.fi-contribution-folder-button small { margin-inline-start: .35rem; color: inherit; font-weight: 600; }
+.fi-contribution-folder-button small:empty { display: none; }
+.fi-contributions .fi-contribution-folder-button[data-contribution-state="pending"] {
+ background: #f9dfde;
+ border-color: #bd6a6b;
+ color: #782f31;
+}
+.fi-contributions .fi-contribution-folder-button[data-contribution-state="scored"] {
+ background: #dff1e2;
+ border-color: #66a37b;
+ color: #245b3c;
+}
+.fi-contribution-sources [aria-pressed="true"],
+.fi-contribution-folder[open] > summary { box-shadow: inset 0 0 0 1px currentColor; }
+.fi-contribution-more { width: 100%; min-height: 44px; }
+@media (max-width: 340px) {
+ .fi-contribution-sources { grid-template-columns: minmax(0, 1fr); }
 }
 .fi-contribution-card {
  margin: 0 0 .75rem;

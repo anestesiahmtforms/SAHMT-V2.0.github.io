@@ -21,29 +21,81 @@ export function contributionCard(item,grade=null){
    '<blockquote>'+esc(item.text)+'</blockquote>'+form+'</article>';
 }
 
+const folderLabel=name=>'<span>'+esc(name)+'</span><small data-folder-status></small>';
+
+function folderState({control,total,pending},complete){
+ const state=pending?'pending':total&&complete?'scored':'neutral';
+ control.dataset.contributionState=state;
+ control.querySelector('[data-folder-status]').textContent=pending?
+  pending+' '+(pending===1?'pendente':'pendentes'):state==='scored'?'Pontuadas':'';
+}
+
+function contributionPath(item){
+ const origin=item.origin;
+ const folders=Array.isArray(origin?.folders)?origin.folders:[];
+ return [
+  ...folders.map(({id,label})=>({key:'folder:'+id,label})),
+  {key:'item:'+(origin?.id||item.reference||item.title||item.id),label:origin?.label||item.title}
+ ];
+}
+
 export function mountFiContributions(host,{request,readScores,saveScore,current}){
- host.innerHTML='<nav class="fi-contribution-sources" aria-label="Módulos">'+
-  Object.entries(contributionSources).map(([key,label])=>'<button type="button" class="secondary-button" data-source="'+key+'" aria-pressed="false">'+label+'</button>').join('')+
-  '</nav><div data-contribution-cards></div><p data-contribution-status role="status"></p>'+
-  '<button type="button" class="secondary-button" data-contribution-more hidden>Carregar mais</button>';
- const cards=host.querySelector('[data-contribution-cards]'), status=host.querySelector('[data-contribution-status]');
- const more=host.querySelector('[data-contribution-more]'), sources=[...host.querySelectorAll('[data-source]')];
- const pages=new Map();
- let active='',loading=false,ticket=0;
- function append(item,grade,source){
-  cards.insertAdjacentHTML('beforeend',contributionCard(item,grade));
-  const form=cards.lastElementChild.querySelector('form');
+ const sources=Object.entries(contributionSources);
+ host.innerHTML='<nav class="fi-contribution-sources" aria-label="Pastas de contribuições">'+
+  sources.map(([key,label])=>'<button type="button" class="secondary-button fi-contribution-folder-button" data-source="'+key+
+    '" aria-pressed="false" aria-controls="fi-contribution-'+key+'">'+folderLabel(label)+'</button>').join('')+
+  '</nav>'+sources.map(([key,label])=>'<section id="fi-contribution-'+key+'" aria-label="'+esc(label)+'" hidden>'+
+    '<div class="fi-contribution-tree"></div><p data-contribution-status role="status"></p>'+
+    '<button type="button" class="secondary-button fi-contribution-more" hidden>Carregar mais</button></section>').join('');
+ const doc=host.ownerDocument;
+ let selected;
+ const roots=new Map(sources.map(([key])=>{
+  const control=host.querySelector('[data-source="'+key+'"]');
+  const panel=host.querySelector('#fi-contribution-'+key);
+  return [key,{control,panel,container:panel.querySelector('.fi-contribution-tree'),
+   status:panel.querySelector('[role="status"]'),more:panel.querySelector('.fi-contribution-more'),
+   children:new Map(),nodes:[],seen:new Set(),total:0,pending:0,cursor:null,complete:false,loading:false}];
+ }));
+ function folder(parent,{key,label},root){
+  const existing=parent.children.get(key);
+  if(existing)return existing;
+  const details=doc.createElement('details');
+  details.className='fi-contribution-folder';
+  details.innerHTML='<summary class="fi-contribution-folder-button">'+folderLabel(label)+'</summary>'+
+   '<div class="fi-contribution-tree"></div>';
+  const node={control:details.firstElementChild,container:details.lastElementChild,children:new Map(),total:0,pending:0};
+  parent.container.append(details);
+  parent.children.set(key,node);
+  root.nodes.push(node);
+  return node;
+ }
+ function append(item,grade,source,root){
+  const chain=[root];
+  for(const part of contributionPath(item))chain.push(folder(chain.at(-1),part,root));
+  for(const node of chain){
+   node.total++;
+   if(item.nativePoints===null&&!grade)node.pending++;
+  }
+  const container=chain.at(-1).container;
+  container.insertAdjacentHTML('beforeend',contributionCard(item,grade));
+  const form=container.lastElementChild.querySelector('form');
   if(!form)return;
   const button=form.querySelector('button'), input=form.elements.points, message=form.querySelector('[role="status"]');
   form.onsubmit=async event=>{
    event.preventDefault();
-   if(!current()||active!==source||button.disabled||!form.reportValidity())return;
+   if(!current()||root.panel.hidden||button.disabled||!form.reportValidity())return;
    const points=input.valueAsNumber;
    input.disabled=button.disabled=true;
    try{
+    const hadGrade=Boolean(grade);
     grade=await saveScore(item,source,points,grade?.version??0);
-    pages.get(source).grades.set(item.id,grade);
     if(!current())return;
+    if(!hadGrade){
+     for(const node of chain){
+      node.pending--;
+      folderState(node,root.complete);
+     }
+    }
     button.textContent='Atualizar nota';
     message.textContent='Registrada · '+pointLabel(grade.cents/100);
    }catch(error){
@@ -52,55 +104,53 @@ export function mountFiContributions(host,{request,readScores,saveScore,current}
    }finally{input.disabled=button.disabled=false;}
   };
  }
- async function load(){
-  const source=active,state=pages.get(source),generation=ticket;
-  if(loading||!current())return;
-  loading=true;
-  more.hidden=true;
-  status.textContent='Carregando contribuições…';
+ async function load(source){
+  const root=roots.get(source);
+  if(root.loading||root.complete||!current())return;
+  root.loading=true;
+  root.more.hidden=true;
+  root.status.textContent='Carregando contribuições…';
   try{
-   const {items,nextCursor}=await request('contributions.list',{source,cursor:state.cursor});
-   if(!current()||generation!==ticket)return;
-   const grades=await readScores(items.filter(item=>item.nativePoints===null).map(item=>item.id));
-   if(!current()||generation!==ticket)return;
-   for(const [id,grade] of grades)state.grades.set(id,grade);
-   for(const item of items){
-    state.items.push(item);
-    append(item,state.grades.get(item.id),source);
+   const {items,nextCursor}=await request('contributions.list',{source,cursor:root.cursor});
+   if(!current())return;
+   if(nextCursor&&nextCursor===root.cursor)throw Error('CONTRIBUTION_CURSOR_INVALID');
+   const page=items.filter(item=>!root.seen.has(item.id));
+   const ids=page.filter(item=>item.nativePoints===null).map(item=>item.id);
+   const grades=ids.length?await readScores(ids):new Map();
+   if(!current())return;
+   for(const item of page){
+    if(root.seen.has(item.id))continue;
+    root.seen.add(item.id);
+    append(item,grades.get(item.id),source,root);
    }
-   state.cursor=nextCursor;
-   state.loaded=true;
-   status.textContent=state.items.length?'':nextCursor?'Nenhuma contribuição nesta página.':'Nenhuma contribuição registrada.';
-   more.textContent='Carregar mais';
-   more.hidden=!nextCursor;
+   root.cursor=nextCursor;
+   root.complete=!nextCursor;
+   for(const node of [root,...root.nodes])folderState(node,root.complete);
+   root.status.textContent=nextCursor?'Há mais registros para consultar.':root.total?'':'Nenhuma contribuição registrada.';
+   root.more.textContent='Carregar mais';
+   root.more.hidden=root.complete;
+   if(nextCursor&&selected===source)queueMicrotask(()=>{if(selected===source)void load(source);});
   }catch{
-   if(current()&&generation===ticket){
-    status.textContent='Não foi possível carregar as contribuições deste módulo.';
-    more.textContent='Tentar novamente';
-    more.hidden=false;
+   if(current()){
+    root.status.textContent='Não foi possível carregar as contribuições deste módulo.';
+    root.more.textContent='Tentar novamente';
+    root.more.hidden=false;
    }
-  }finally{if(generation===ticket)loading=false;}
+  }finally{root.loading=false;}
  }
  function select(source){
-  if(!current()||source===active)return;
-  active=source;
-  ticket++;
-  loading=false;
-  cards.replaceChildren();
-  status.textContent='';
-  for(const button of sources)button.setAttribute('aria-pressed',String(button.dataset.source===source));
-  const cached=pages.get(source);
-  if(!cached?.loaded){
-   if(!cached)pages.set(source,{items:[],grades:new Map(),cursor:null});
-   void load();
-   return;
+  if(!current())return;
+  selected=source;
+  for(const [key,{control,panel}] of roots){
+   control.setAttribute('aria-pressed',String(key===source));
+   panel.hidden=key!==source;
   }
-  for(const item of cached.items)append(item,cached.grades.get(item.id),source);
-  more.textContent='Carregar mais';
-  more.hidden=!cached.cursor;
-  if(!cached.items.length)status.textContent=cached.cursor?'Nenhuma contribuição nesta página.':'Nenhuma contribuição registrada.';
+  void load(source);
  }
- for(const button of sources)button.onclick=()=>select(button.dataset.source);
- more.onclick=()=>void load();
  select('occurrences');
+ for(const [source,{control,more}] of roots){
+  control.onclick=()=>select(source);
+  more.onclick=()=>void load(source);
+  void load(source);
+ }
 }
