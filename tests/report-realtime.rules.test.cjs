@@ -48,10 +48,13 @@ if (!process.env.FIRESTORE_EMULATOR_HOST) {
   });
   beforeEach(async () => {
     // The emulator may briefly fail a reset while a cancelled watch stream drains.
-    // Retry only that explicit internal 500; authorization and report failures still fail immediately.
+    // Retry only internal or cancelled resets; authorization and report failures still fail immediately.
     for (let attempt = 0; ; attempt++) {
       try {await environment.clearFirestore(); break;} catch (error) {
-        if (attempt >= 2 || !/\"code\":500/.test(String(error.message))) throw error;
+        const detail = String(error.message);
+        const retryableReset = /"code":500/.test(detail) ||
+          (/"code":499/.test(detail) && detail.includes('call already cancelled'));
+        if (attempt >= 2 || !retryableReset) throw error;
         measures.fixtureResetRetries = (measures.fixtureResetRetries || 0) + 1;
         await new Promise(resolve => setTimeout(resolve, 300));
       }
