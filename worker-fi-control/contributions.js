@@ -53,6 +53,13 @@ function extracts(source,{path,data}){
 
 function contributionOrigin(source,item,theme,unit,title){
  const id=item.theme.join('/');
+ if(source==='occurrences'&&theme){
+  const origin=['app','hospital'].includes(theme.origin)?theme.origin:null;
+  const formId=clean(theme.formId,12);
+  const sequence=Number.isSafeInteger(theme.sequence)&&theme.sequence>0?theme.sequence:null;
+  const hospitalNumber=clean(theme.hospitalNumber,12);
+  return {id,label:title,folders:[],occurrence:{origin,formId,sequence,hospitalNumber}};
+ }
  if(source==='documents'&&theme){
   const path=trainingAccessPath(theme);
   const folders=validTrainingFolderPath(path)?path.map(label=>({id:label,label})):[];
@@ -64,7 +71,7 @@ function contributionOrigin(source,item,theme,unit,title){
   if(indicatorId)folders.push({id:indicatorId,label:getIndicator(indicatorId)?.name||'Indicador '+indicatorId});
   const period=Number.isInteger(theme?.year)&&Number.isInteger(theme?.quarter)
    ?theme.quarter+'º trimestre de '+theme.year:null;
-  return {id,label:period||title,folders};
+  return {id,label:period||title,folders,analysisDate:theme?.generatedAt??null};
  }
  return {id,label:title,folders:[]};
 }
@@ -79,8 +86,10 @@ export function createFiContributionReader({stores,people}){
   const themes=[...new Map(candidates.map(item=>[item.theme.join('/'),item.theme])).values()];
   const authors=[...new Set(candidates.map(item=>item.uid))];
   const units=[...new Set(candidates.map(item=>item.unitId).filter(Boolean))];
-  const values=await store.getMany([...themes,...authors.map(uid=>['users',uid]),...units.map(unitId=>['qmentumUnits',unitId])],
-   ['title','indicatorId','year','quarter','uid','displayName','name','folderPath','category','subcategory']);
+  const fields=['title','indicatorId','year','quarter','uid','displayName','name','folderPath','category','subcategory'];
+  if(input.source==='occurrences')fields.push('origin','formId','sequence','hospitalNumber');
+  if(input.source==='indicators')fields.push('generatedAt');
+  const values=await store.getMany([...themes,...authors.map(uid=>['users',uid]),...units.map(unitId=>['qmentumUnits',unitId])],fields);
   const themeDocs=new Map(themes.map((key,index)=>[key.join('/'),values[index]]));
   const unitDocs=new Map(units.map((id,index)=>[id,values[themes.length+authors.length+index]]));
   const names=new Map(authors.map((uid,index)=>{
