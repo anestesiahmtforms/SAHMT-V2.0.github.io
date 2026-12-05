@@ -152,7 +152,9 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const intro={hidden:false},topics={hidden:true},tenure={hidden:true},duration={},topicsTitle={hidden:true,focus(){this.focused=true;}};
  const listeners=new Map(),recognition={hidden:true},teamStatus={},select={disabled:true,focus(){}},owner={};
  const picker={hidden:true,querySelector:s=>s==='[data-fk-subject]'?select:teamStatus};
- const rankingPanel={open:false,close(){this.open=false;}};
+ const activityContent={innerHTML:'',scrollTop:0};
+ const rankingPanel={open:false,showModal(){this.open=true;},close(){this.open=false;this.onClose?.();this.onClose=null;},
+  addEventListener(key,fn){if(key==='close')this.onClose=fn;},querySelector:key=>key==='[data-activity-banner]'?activityContent:null};
  const rankingButtons={children:[],append(child){this.children.push(child);}},rankingResults={},rankRefresh={},entriesMore={};
  const button={setAttribute(){},focus(){}},detailBody={innerHTML:'',querySelector(key){return {'[data-performance-history]':entriesMore,'.functional-ranking-groups':rankingButtons,'[data-ranking-results]':rankingResults,'[data-ranking-refresh]':rankRefresh,'dialog':rankingPanel}[key];},replaceChildren(){this.innerHTML='';rankingButtons.children=[];}},detailTitle={setAttribute(_name,value){this.folderState=value;},removeAttribute(){this.folderState='';}},detailIcon={replaceChildren(){}};
  const detail={open:false,showModal(){this.open=true;},close(){this.open=false;this.onClose?.();},
@@ -279,7 +281,8 @@ test('activity ranking gives effective members all groups and reloads confirmed 
  const cleanup=await f.run();
  try{
   f.show('ranking');await turn();
-  assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
+  assert.equal(f.detailTitle.textContent,'Desempenho');
+  assert.match(f.detailBody.innerHTML,/<dialog[^>]*aria-labelledby="fk-activity-title">\s*<header><h2[^>]*>Desempenho<\/h2><\/header>[\s\S]*<footer><form method="dialog"><button[^>]*>Voltar<\/button><\/form><\/footer><\/dialog>/);
   assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Efetivos','Residentes','Substitutos']);
   f.rankingButtons.children[1].onclick();await turn();
   assert.match(f.rankingResults.innerHTML,/Ana.*7 pontos/);
