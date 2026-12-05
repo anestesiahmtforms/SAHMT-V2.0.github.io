@@ -5,7 +5,7 @@ import { escapeHtml as h, canManageTraining, isTrainingAdmin, readerDocument } f
 import { mountTrainingAudit } from './html-training-audit.js';
 import {trainingCategories,trainingFolderLevel,trainingPathAllowed,trainingAccessPath,validTrainingFolderPath,parseTrainingFolderAccess} from './html-training-folders.js';
 import {renderTrainingDocumentCard} from './html-training-card.js';
-import {htmlTrainingActivityState, loadHtmlTrainingDocument, hydrateHtmlTrainingActivities} from './html-training-activity.js';
+import {htmlTrainingActivityState,htmlTrainingFolderActivityState,unconfirmedTrainingActivity,loadHtmlTrainingDocument,hydrateHtmlTrainingActivities} from './html-training-activity.js';
 import {mountReadingTracker} from './html-training-reading.js';
 
 const categories = trainingCategories;
@@ -84,18 +84,52 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   const navigationAllowed=path=>path[0]!=='Documentos administrativos'||path[1]!=='Acesso restrito'||accessAdmin()||restrictedNavigationAllowed;
   const folderLevel=()=>{
     const level=trainingFolderLevel([...catalog.filter(contentAllowed),...inactiveTrainings],folderPath,accessAdmin()?folderPaths:[]);
-    return {...level,folders:level.folders.filter(folder=>navigationAllowed(folder.path))};
+    const folders=level.folders.filter(folder=>navigationAllowed(folder.path)).map(folder=>({...folder,materials:[]}));
+    const byName=new Map(folders.map(folder=>[folder.name,folder]));
+    for(const training of catalog){
+      if(training.status!=='PUBLISHED')continue;
+      const path=trainingAccessPath(training);
+      if(folderInactive(path)||!navigationAllowed(path)||!folderPath.every((part,i)=>part===path[i]))continue;
+      byName.get(path[folderPath.length])?.materials.push(training);
+    }
+    return {...level,folders};
   };
-  const activityFor=training=>{const entry=activityStates.get(training.id);return htmlTrainingActivityState(training,entry?.version===training.version?entry.state:null,uid);};
+  const activityFor=training=>{
+    const entry=activityStates.get(training.id);
+    return entry?.version===training.version?entry.activity:unconfirmedTrainingActivity;
+  };
+  const rememberActivity=(training,state)=>activityStates.set(training.id,{
+    version:training.version,activity:htmlTrainingActivityState(training,state,uid)
+  });
+  const folderActivity=folder=>htmlTrainingFolderActivityState(folder.materials.map(activityFor));
   function refreshVisibleActivities(){
     const token=revision,generation=++progressGeneration;
     const level=folderLevel();
-    const visible=level.trainings.filter(t=>t.status==='PUBLISHED'&&contentAllowed(t));
+    const documents=new Map(Array.from(root.querySelectorAll('[data-ht="open"]'),button=>[button.dataset.id,button]));
+    const folders=new Map(Array.from(root.querySelectorAll('[data-ht="folder"]'),button=>[button.dataset.folder,button]));
+    const folderByDocument=new Map(level.folders.flatMap(folder=>folder.materials.map(training=>[training.id,folder])));
+    const visible=[...level.trainings.filter(t=>t.status==='PUBLISHED'&&!folderInactive(trainingAccessPath(t))),
+      ...level.folders.flatMap(folder=>folder.materials)].filter(training=>activityFor(training).color==='unknown');
     const validProgress=()=>current(token)&&mode==='catalog'&&generation===progressGeneration;
-    const paint=(training,activity)=>{for(const b of root.querySelectorAll('[data-ht="open"]'))if(b.dataset.id===training.id){b.dataset.activityState=activity.color;b.setAttribute('aria-description',activity.label);const status=b.querySelector('.ht-document-status');if(status)status.textContent=activity.label;const icon=b.querySelector('.ht-document-chevron');if(icon)icon.textContent=activity.complete?'✓':'↗';}};
+    const paint=(button,activity,statusSelector)=>{
+      if(!button)return;
+      button.dataset.activityState=activity.color;
+      button.setAttribute('aria-description',activity.label);
+      if(statusSelector){
+        const status=button.querySelector(statusSelector);
+        if(status)status.textContent=activity.label;
+        const icon=button.querySelector('.ht-document-chevron');
+        if(icon)icon.textContent=activity.complete?'✓':'↗';
+      }
+    };
     void hydrateHtmlTrainingActivities({trainings:visible,isCurrent:validProgress,read:t=>call('OPEN',{trainingId:t.id},token),
-      onResult(training,result){if(result.training.version!==training.version)return;activityStates.set(training.id,{version:training.version,state:result.state});paint(training,activityFor(training));},
-      onError(training){activityStates.delete(training.id);paint(training,{...htmlTrainingActivityState(training),label:'Atividades ainda não confirmadas'});}});
+      onResult(training,result){
+        if(result.training?.version!==training.version||result.training.id!==training.id||result.state?.uid!==uid)return;
+        rememberActivity(training,result.state);
+        paint(documents.get(training.id),activityFor(training),'.ht-document-status');
+        const folder=folderByDocument.get(training.id);
+        if(folder)paint(folders.get(JSON.stringify(folder.path)),folderActivity(folder));
+      }});
   }
   const current = token => alive && root.isConnected && token===revision && user?.uid===uid && valid();
   const stop = () => {stopReading();alive=false;revision++;progressGeneration++;activityStates.clear();unsubscribe?.();unsubscribePolicy?.();auditCleanup?.();auditCleanup=null;root.classList.remove('html-trainings','ht-reading','ht-catalog-view','ht-navigation-view','ht-leaf-catalog');root.removeAttribute('aria-busy');root.replaceChildren();if(banner){banner.replaceWith(...banner.childNodes);dialog.classList.remove('management-area-dialog--document-library','management-area-dialog--catalog-banner','management-area-dialog--leaf-banner');}};
@@ -128,7 +162,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     if(busy){revision++;operationId++;busy=false;if(mode==='opening'||mode==='participant'){mode='catalog';active=null;state=null;content=null;}render();if(mode==='catalog')refreshVisibleActivities();return true;}
     if(mode==='editor'){mode=editorParent;editor=null;error='';render();if(mode==='catalog')refreshVisibleActivities();return true;}
     if(mode==='select-activity'){active=null;mode='catalog';render();refreshVisibleActivities();return true;}
-    if(mode!=='catalog'&&mode!=='denied'){onActivityExit();void perform(loadCatalog);return true;}
+    if(mode!=='catalog'&&mode!=='denied'){onActivityExit();void perform(()=>loadCatalog({keepProgress:true}));return true;}
     if(mode==='catalog'&&folderPath.length){folderPath=folderPath.slice(0,-1);render();refreshVisibleActivities();return true;}
     if(activitySelection){activitySelection.cancel();return true;}
     return false;
@@ -150,7 +184,8 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
       button('folder',label,'data-folder="'+h(JSON.stringify(path))+'" data-folder-enabled="'+!folderInactive(path)+'"'+titleTint(path)+' '+extra);
     const book='<span class="ht-book-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5C8 2 4 3 2 4v16c3-2 7-2 10 0 3-2 7-2 10 0V4c-2-1-6-2-10 1Zm0 0v15M6 8h3M6 12h3m6-4h3m-3 4h3"/></svg></span>';
     const folders=level.folders.map(folder=>{
-      const entry=folderButton(folder.path,`${book}<span class="ht-folder-copy"><strong>${h(folder.name)}</strong></span><span class="ht-folder-arrow" aria-hidden="true">›</span>`,`class="ht-folder ht-navigation-book" aria-label="${h(folder.name)}"`);
+      const activity=folderActivity(folder);
+      const entry=folderButton(folder.path,`${book}<span class="ht-folder-copy"><strong>${h(folder.name)}</strong></span><span class="ht-folder-arrow" aria-hidden="true">›</span>`,`class="ht-folder ht-navigation-book" aria-label="${h(folder.name)}"${activity?` data-activity-state="${activity.color}" aria-description="${h(activity.label)}"`:''}`);
       if(!accessAdmin())return entry;
        return `<div class="ht-navigation-card">${entry}${trainingFolderToggle(folder.path)}</div>`;
     }).join('');
@@ -182,7 +217,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   function participation(){
     const run=state?.run, attempts=state?.attempts?.length||0;
     let view='';
-    if(!run || run.stage==='COMPLETED')view=attempts?`<section class="ht-panel"><h3>Resultado registrado</h3><p>A maior nota é preservada. Para a pasta ficar verde, conclua leitura, avaliação e sugestão e alcance a nota máxima.</p>${attempts<2?button('begin','Iniciar segunda tentativa'):'<p>As duas tentativas deste treinamento foram concluídas.</p>'}</section>`:error?`<section class="ht-panel">${button('begin','Retomar registro da leitura')}</section>`:'<p class="ht-muted" role="status">Preparando o registro da leitura…</p>';
+    if(!run || run.stage==='COMPLETED')view=attempts?`<section class="ht-panel"><h3>Resultado registrado</h3><p>A maior nota é preservada. Para a pasta ficar verde, conclua a leitura, obtenha pelo menos 60% na avaliação e envie uma sugestão.</p>${attempts<2?button('begin','Iniciar segunda tentativa'):'<p>As duas tentativas deste treinamento foram concluídas.</p>'}</section>`:error?`<section class="ht-panel">${button('begin','Retomar registro da leitura')}</section>`:'<p class="ht-muted" role="status">Preparando o registro da leitura…</p>';
     else if(run.stage==='READING')view='';
     else if(run.stage==='ACK')view=`<section class="ht-panel"><h3>Ciência da leitura</h3><p>Você percorreu todas as seções. Este registro não comprova compreensão do conteúdo.</p><label class="ht-check"><input type="checkbox" name="ack"> Declaro ciência da leitura integral deste treinamento.</label>${button('ack','Confirmar ciência e ir à avaliação')}</section>`;
     else if(run.stage==='QUIZ')view=`<form class="ht-panel" data-quiz><span class="ht-eyebrow">AVALIAÇÃO · CINCO QUESTÕES</span><h3>Responda antes de continuar</h3>${questions.map((q,i)=>`<fieldset class="ht-question"><legend>${i+1}. ${h(q.stem)} <small>(${h(q.points)} ponto(s))</small></legend>${q.options.map(o=>`<label class="ht-option"><input type="radio" name="${h(q.id)}" value="${h(o.id)}" ${answers[q.id]===o.id?'checked':''} required>${h(o.text)}</label>`).join('')}</fieldset>`).join('')}${button('quiz','Continuar para sugestões')}</form>`;
@@ -222,7 +257,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     root.classList.toggle('ht-reading',mode==='participant'&&Boolean(content?.sections?.length));
     root.classList.toggle('ht-catalog-view',mode==='catalog');
     root.classList.toggle('ht-navigation-view',mode==='catalog'&&(folderPath.length<=1||folderLevel().folders.length>0));
-    if(mode==='participant'&&active&&state)activityStates.set(active.id,{version:active.version,state});
+    if(mode==='participant'&&active&&state?.uid===uid)rememberActivity(active,state);
     const selectionAction=canSelectActivity(active)?button('select-activity','USAR NESTA CONVOCAÇÃO'):'';
     root.innerHTML=top()+(error?`<p class="ht-error" role="alert">${h(error)}</p>`:'')+(notice?`<p class="ht-notice" role="status">${h(notice)}</p>`:'')+(mode==='catalog'?catalogue():mode==='select-activity'?selectionAction:mode==='participant'?participation():mode==='editor'&&editor?editorView():mode==='opening'?'<p class="ht-notice" role="status">Abrindo o texto do documento…</p>':'');
     if(mode==='participant'&&content?.sections?.length){
@@ -252,14 +287,15 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     renderBusy();
     scheduleCompactLabels();
   }
-  function resetCatalog(){
-    stopReading();revision++;progressGeneration++;activityStates.clear();
+  function resetCatalog({keepProgress=false}={}){
+    stopReading();revision++;progressGeneration++;
+    if(!keepProgress)activityStates.clear();
     catalog=[];inactiveTrainings=[];active=null;content=null;editor=null;questions=[];state=null;readingPlan=null;
     answers={};suggestion='';submitRequest=null;mode='catalog';error='';notice='';
     auditCleanup?.();auditCleanup=null;
   }
-  async function loadCatalog(){
-    resetCatalog();render();
+  async function loadCatalog(options){
+    resetCatalog(options);render();
     const res=await call('LIST',{},revision);
     const access=res.folderAccess||initialTrainingFolderAccess;
     if(watchingPolicy&&access.version!==confirmedPolicy?.version)return;

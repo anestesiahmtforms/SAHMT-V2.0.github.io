@@ -1,6 +1,6 @@
 /** Personal presentation comes only from authorized server state, never local storage. */
 export function htmlTrainingActivityState(training, state, uid) {
-  const empty={color:'red',label:'Não iniciado',reading:false,assessment:false,suggestion:false,perfect:false,complete:false};
+  const empty={color:'red',label:'Não iniciado',reading:false,assessment:false,suggestion:false,complete:false};
   if(!state||!uid||state.uid!==uid||state.trainingId&&state.trainingId!==training.id)return empty;
   const attempts=Array.isArray(state.attempts)?state.attempts:[];
   const completed=attempts.filter(a=>a.trainingVersion===training.version&&Number.isFinite(a.completedAt)&&a.completedAt>0);
@@ -8,11 +8,22 @@ export function htmlTrainingActivityState(training, state, uid) {
   const reading=completed.some(a=>Number.isFinite(a.acknowledgedAt)&&a.acknowledgedAt>0)||Boolean(run?.acknowledgedAt);
   const assessment=completed.some(a=>Number.isFinite(a.score))||Boolean(run&&['SUGGESTIONS','COMPLETED'].includes(run.stage)&&run.answers&&Object.keys(run.answers).length===5);
   const suggestion=completed.some(a=>typeof a.suggestion==='string'&&a.suggestion.trim().length>0);
-  const perfect=completed.some(a=>Number.isFinite(a.score)&&Number.isFinite(a.maxScore)&&a.maxScore>0&&a.maxScore===training.maxScore&&Math.abs(a.score-a.maxScore)<1e-8);
-  const complete=reading&&assessment&&suggestion&&perfect;
+  const passed=completed.some(a=>Number.isFinite(a.score)&&Number.isFinite(a.maxScore)&&a.maxScore>0
+    &&a.maxScore===training.maxScore&&a.score<=a.maxScore&&a.score>=a.maxScore*.6);
+  const complete=reading&&assessment&&suggestion&&passed;
   const started=attempts.length>0||Boolean(state.run)||reading||assessment||suggestion;
-  const label=complete?'Concluído · nota máxima':!started?'Não iniciado':!reading?'Leitura em andamento':!assessment?'Avaliação pendente':!suggestion?'Sugestão pendente':!perfect?'Nota abaixo da máxima':'Em andamento';
-  return {color:complete?'green':started?'yellow':'red',label,reading,assessment,suggestion,perfect,complete};
+  const label=complete?'Concluído':!started?'Não iniciado':!reading?'Leitura em andamento':!assessment?'Avaliação pendente':!suggestion?'Sugestão pendente':'Nota abaixo de 60%';
+  return {color:complete?'green':started?'yellow':'red',label,reading,assessment,suggestion,complete};
+}
+
+export const unconfirmedTrainingActivity=Object.freeze({color:'unknown',label:'Progresso ainda não confirmado',complete:false});
+
+export function htmlTrainingFolderActivityState(activities) {
+  if(!activities.length)return null;
+  const colors=new Set(activities.map(activity=>activity.color));
+  if(colors.has('yellow')||(colors.has('green')&&colors.has('red')))return {color:'yellow',label:'Treinamento incompleto'};
+  if(colors.has('unknown'))return unconfirmedTrainingActivity;
+  return colors.has('green')?{color:'green',label:'Treinamento concluído'}:{color:'red',label:'Treinamento não iniciado'};
 }
 
 /** Metadata and text are independently authorized and can travel in parallel. */
