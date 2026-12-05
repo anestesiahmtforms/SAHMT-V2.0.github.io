@@ -55,7 +55,7 @@ import {createYearEndStartup,installYearEndFloatingBanner,YEAR_END_STARTUP_ENABL
 const climateSurveyEnabled = import.meta.env.VITE_CLIMATE_SURVEY_ENABLED === 'true';
 import {canManageManagementDocuments} from './document-access.js';
 import {checklistDayMode, checklistConferenceReadiness, resolveChecklistDayRecord, summarizeChecklistDay, summarizeChecklistMonth} from './checklist-date.js';
-import {checklistScoringDayExemption} from '../fg-performance/daily-transfer.js';
+import {checklistScoringDayExemption} from './checklist-calendar.js';
 import {mountOfflineOperationalDashboard, offlineOperationalDashboardMarkup, offlineOperationalCacheId, readOfflineOperationalSnapshot, writeOfflineOperationalSnapshot} from './offline-operational-snapshot.js';
 import {bindOfflineOperationalReports} from './offline-report-ui.js';
 import {cacheOfflineScheduleImages, offlineScheduleGalleryMarkup} from './offline-schedule.js';
