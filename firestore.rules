@@ -1083,6 +1083,18 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     match /activities/{activityId} {
+      function validDelegatedActivitySchedule() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let priorVersion = before.get('version', 0);
+        return isAdmin() &&
+          before.responsibleUids is list && before.responsibleUids.size() > 0 &&
+          before.createdByUid is string && !before.responsibleUids.hasOnly([before.createdByUid]) &&
+          priorVersion is int && priorVersion >= 0 && after.version == priorVersion + 1 &&
+          after.diff(before).affectedKeys().hasOnly(['dueAt', 'periodicity', 'version', 'updatedByUid', 'updatedAt']) &&
+          validIsoDay(after.dueAt) && after.periodicity in ['ONCE', 'DAILY', 'WEEKLY', 'FORTNIGHTLY', 'MONTHLY', 'QUARTERLY', 'YEARLY'] &&
+          after.updatedByUid == request.auth.uid && after.updatedAt == request.time;
+      }
       function validScoredManagementActivity(data) {
         let rulePath = /databases/$(database)/documents/scoringRules/management-task-completion-v1;
         let rule = get(rulePath).data;
@@ -1138,6 +1150,9 @@ service cloud.firestore {
       allow read: if managementFolderOpen_(resource.data) && activityAccess(resource.data.managementAreaId);
       allow create: if (can('managementActivityWrite') || qualityManageArea(request.resource.data.managementAreaId)) && validManagementActivity(request.resource.data, activityId);
       allow update: if (can('managementActivityWrite') || can('managementManage') || qualityManageArea(resource.data.managementAreaId)) && validManagementActivityTransition(activityId);
+      allow update: if validDelegatedActivitySchedule() && resource.data.id == activityId &&
+        resource.data.active == true && resource.data.status in ['OPEN', 'IN_PROGRESS'] &&
+        activeManagementArea(resource.data.managementAreaId);
       allow delete: if false;
     }
     match /activityInteractions/{interactionId} {
@@ -1315,6 +1330,24 @@ service cloud.firestore {
       allow delete: if false;
     }
     match /actionPlanItems/{itemId} {
+      function validDelegatedActionSchedule() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let priorVersion = before.get('version', 0);
+        return isAdmin() &&
+          before.responsibleUids is list && before.responsibleUids.size() > 0 &&
+          before.createdByUid is string && !before.responsibleUids.hasOnly([before.createdByUid]) &&
+          priorVersion is int && priorVersion >= 0 && after.version == priorVersion + 1 &&
+          after.diff(before).affectedKeys().hasOnly(['dueAt', 'periodicity', 'version', 'updatedByUid', 'updatedAt']) &&
+          validIsoDay(after.dueAt) && after.periodicity in ['ONCE', 'DAILY', 'WEEKLY', 'FORTNIGHTLY', 'MONTHLY', 'QUARTERLY', 'YEARLY'] &&
+          after.updatedByUid == request.auth.uid && after.updatedAt == request.time;
+      }
+      function openActionPlanForScheduling(planId) {
+        let path = /databases/$(database)/documents/actionPlans/$(planId);
+        let plan = get(path).data;
+        return exists(path) && plan.status in ['OPEN', 'IN_PROGRESS'] &&
+          activeManagementArea(plan.managementAreaId);
+      }
       function qualityPlanManage(planId) {
         let planPath = /databases/$(database)/documents/actionPlans/$(planId);
         return exists(planPath) && qualityManageArea(get(planPath).data.managementAreaId);
@@ -1352,6 +1385,8 @@ service cloud.firestore {
       allow read: if managementFolderOpen_(get(/databases/$(database)/documents/actionPlans/$(resource.data.planId)).data) && (actionPlanAccess(get(/databases/$(database)/documents/actionPlans/$(resource.data.planId)).data.managementAreaId) || (signedIn() && resource.data.responsibleUids is list && resource.data.responsibleUids.hasAny([request.auth.uid])));
       allow create: if (can('managementPlansManage') || qualityPlanManage(request.resource.data.planId)) && validActionPlanItem(request.resource.data, itemId);
       allow update: if (can('managementPlansManage') || qualityPlanManage(resource.data.planId)) && validActionPlanItemTransition(itemId);
+      allow update: if validDelegatedActionSchedule() && resource.data.id == itemId && resource.data.status == 'OPEN' &&
+        openActionPlanForScheduling(resource.data.planId);
       allow delete: if false;
     }
     match /documents/{documentId} {

@@ -2088,3 +2088,45 @@ test('Eventos: usuário sem administração cria pela escala e confirma reenvio 
   await seedProfiles([accessProfile('other-events-user', {eventsWrite: true}, {sigla: 'CD'})]);
   await assertFails(getDocFromServer(doc(other, 'events', requestId)));
 });
+
+test('Central planning only updates deadlines and recurrence for delegated open records', async () => {
+  const administrator = 'planning-admin';
+  const member = 'planning-member';
+  await seedProfiles([accessProfile(administrator, {admin: true}), accessProfile(member, {managementActivityWrite: true, managementPlansManage: true})]);
+  await testEnvironment.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'managementAreas', 'planning-area'), {active: true});
+    await setDoc(doc(db, 'actionPlans', 'planning-plan'), {managementAreaId: 'planning-area', status: 'IN_PROGRESS'});
+    const entry = {status: 'OPEN', active: true, createdByUid: administrator, responsibleUids: [member], version: 1, dueAt: null};
+    for (const [type, scope] of [['activities', {managementAreaId: 'planning-area'}], ['actionPlanItems', {planId: 'planning-plan'}]]) {
+      for (const [id, values] of [['delegated', {}], ['own', {responsibleUids: [administrator]}], ['completed', {status: 'COMPLETED'}]]) {
+        await setDoc(doc(db, type, id), {...entry, ...scope, ...values, id});
+      }
+    }
+  });
+  const adminDb = testEnvironment.authenticatedContext(administrator).firestore();
+  const memberDb = testEnvironment.authenticatedContext(member).firestore();
+  for (const [name, field, value, size] of [
+    ['managementAreas', 'active', true, 1],
+    ['activities', 'managementAreaId', 'planning-area', 3],
+    ['actionPlans', 'managementAreaId', 'planning-area', 1],
+    ['actionPlanItems', 'planId', 'planning-plan', 3]
+  ]) {
+    const matches = await assertSucceeds(getDocs(query(collection(adminDb, name), where(field, '==', value))));
+    assert.equal(matches.size, size);
+  }
+  for (const type of ['activities', 'actionPlanItems']) {
+    const target = doc(adminDb, type, 'delegated');
+    const change = {dueAt: '2027-01-31', periodicity: 'MONTHLY', version: 2, updatedByUid: administrator, updatedAt: serverTimestamp()};
+    await assertFails(updateDoc(doc(memberDb, type, 'delegated'), {...change, updatedByUid: member}));
+    await assertFails(updateDoc(doc(adminDb, type, 'completed'), change));
+    await assertFails(updateDoc(doc(adminDb, type, 'own'), change));
+    await assertFails(updateDoc(target, {...change, responsibleUids: [administrator]}));
+    await assertFails(updateDoc(target, {...change, dueAt: '2027-04-31'}));
+    await assertFails(updateDoc(target, {...change, periodicity: 'OTHER'}));
+    await assertSucceeds(updateDoc(target, change));
+    await assertFails(updateDoc(target, {...change, periodicity: 'WEEKLY'}));
+    const saved = (await assertSucceeds(getDoc(target))).data();
+    assert.deepEqual([saved.dueAt, saved.periodicity, saved.version, saved.responsibleUids], ['2027-01-31', 'MONTHLY', 2, [member]]);
+  }
+});

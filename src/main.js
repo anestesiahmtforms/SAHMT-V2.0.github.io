@@ -21,6 +21,7 @@ import {mergeMemberCategoryAssignments} from './member-categories.js';
 import {withinDeadline} from './async-deadline.js';
 import './management-cards.css';
 import {managementAreaIcon} from './management-area-icons.js';
+import {managementPeriods} from './management-planning.js';
 import './training-state.css';
 import {trainingActivityId, trainingParticipationState, paintTrainingButton} from './training-participation-state.js';
 import {renderCatalogFolders} from './catalog-folders.js';
@@ -3861,7 +3862,7 @@ async function loadManagementAreaActivities(area) {
       const itemRows = items.length ? `<ul class="action-plan-item-list">${items.map((item) => {
         const responsibleUids = Array.isArray(item.responsibleUids) ? item.responsibleUids : [];
         const responsible = responsibleUids.includes(session.user.uid);
-        return `<li><span>${escapeHtml(item.description)}${item.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(item.dueAt))}` : ''}</span><small>${item.status === 'COMPLETED' ? 'Concluída' : `${responsibleUids.length} responsável(is)`}</small>${item.status === 'OPEN' && responsible ? `<button class="secondary-button" type="button" data-plan-item-complete="${escapeHtml(item.id)}">Concluir ação</button>` : ''}</li>`;
+        return `<li><span>${escapeHtml(item.description)}${item.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(item.dueAt))}` : ''}${Object.hasOwn(managementPeriods,item.periodicity) ? ` · ${managementPeriods[item.periodicity]}` : ''}</span><small>${item.status === 'COMPLETED' ? 'Concluída' : `${responsibleUids.length} responsável(is)`}</small>${item.status === 'OPEN' && responsible ? `<button class="secondary-button" type="button" data-plan-item-complete="${escapeHtml(item.id)}">Concluir ação</button>` : ''}</li>`;
       }).join('')}</ul>` : '<small class="record-meta">Nenhuma ação detalhada adicionada.</small>';
       const itemForm = can('managementPlansManage') && plan.responsibleUid === session.user.uid && plan.status !== 'COMPLETED' ? `<form class="action-plan-item-form" data-plan-item-form="${escapeHtml(plan.id)}"><label>Próxima ação<input name="description" required maxlength="500" placeholder="Descreva uma ação objetiva"></label><label>Prazo<input name="dueAt" type="date"></label><label>UIDs dos responsáveis · até 20 membros desta área<textarea name="responsibleUids" rows="2" maxlength="2600">${escapeHtml(session.user.uid)}</textarea></label><button class="secondary-button" type="submit">Adicionar ação</button></form>` : '';
       return `<li><strong>${escapeHtml(plan.title)}</strong>${plan.description ? `<small>${escapeHtml(plan.description)}</small>` : ''}<small class="record-meta">${escapeHtml(plan.status)} · ${escapeHtml(plan.priority)}${plan.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(plan.dueAt))}` : ''} · ${items.length} ação(ões)</small>${itemRows}${itemForm}${action}</li>`;
@@ -3895,7 +3896,7 @@ async function loadManagementAreaActivities(area) {
       const interactions = canReadConversation ? `<details class="activity-interactions" data-activity-interactions="${escapeHtml(item.id)}" data-read-all="${canReadConversation}"><summary>Interações${participant && !responsible ? ' · Participante' : ''} · Ver ou comentar</summary><ul class="activity-interaction-list"><li class="loading">Carregando quando abrir…</li></ul><form class="activity-interaction-form"><label>Comentário<textarea name="content" rows="2" maxlength="1000" required></textarea></label><button class="secondary-button" type="submit">Enviar comentário</button></form></details>` : '';
       const assigneeCount = Array.isArray(item.responsibleUids) ? item.responsibleUids.length : 0;
       const participantCount = Array.isArray(item.participantUids) ? item.participantUids.length : 0;
-      return `<li><strong>${escapeHtml(item.title || 'Atividade')}</strong>${item.description ? `<small>${escapeHtml(item.description)}</small>` : ''}<small class="record-meta">${overdue ? 'Atrasada' : escapeHtml(item.status || 'OPEN')}${item.priority ? ` · ${escapeHtml(item.priority)}` : ''}${item.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(item.dueAt))}` : ''}${assigneeCount > 1 ? ` · Equipe responsável: ${assigneeCount}` : ''}${participantCount ? ` · Participantes: ${participantCount}` : ''}</small>${evidenceNote}${scoreReviewLabel ? `<small class="record-meta">${scoreReviewLabel}</small>${scoreReviewNote}` : ''}${action}${reviewAction}${cancelAction}${interactions}</li>`;
+      return `<li><strong>${escapeHtml(item.title || 'Atividade')}</strong>${item.description ? `<small>${escapeHtml(item.description)}</small>` : ''}<small class="record-meta">${overdue ? 'Atrasada' : escapeHtml(item.status || 'OPEN')}${item.priority ? ` · ${escapeHtml(item.priority)}` : ''}${item.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(item.dueAt))}` : ''}${Object.hasOwn(managementPeriods,item.periodicity) ? ` · ${managementPeriods[item.periodicity]}` : ''}${assigneeCount > 1 ? ` · Equipe responsável: ${assigneeCount}` : ''}${participantCount ? ` · Participantes: ${participantCount}` : ''}</small>${evidenceNote}${scoreReviewLabel ? `<small class="record-meta">${scoreReviewLabel}</small>${scoreReviewNote}` : ''}${action}${reviewAction}${cancelAction}${interactions}</li>`;
     }).join('')}</ul>` : '<p class="empty-state">Nenhuma atividade nesta área.</p>'}`;
     if (area.id === 'area-gestao-de-equipamentos' && can('equipmentManage')) {
       const {mountEquipmentManager} = await import('./equipment.js');
@@ -5558,6 +5559,19 @@ async function render() {
     app.innerHTML='<main class="main-content'+(searchOnly?'':' fi-control-stage')+'"><div id="fi-control-content"><p role="status">'+(searchOnly?'Abrindo a pesquisa…':'Abrindo a Central Administrativa…')+'</p></div></main>';
     try{
       const page=location.hash.split('/')[2];
+      if(!pilot&&!searchOnly&&['gestao','acoes'].includes(page)){
+        const [{mountFiManagementPlanning},{createManagementPlanningStore}]=await Promise.all([
+          import('./fi-management-planning-ui.js'),import('./management-planning-data.js'),import('./fi-control.css')
+        ]);
+        if(!isCurrent())return;
+        app.innerHTML=renderFiAdminDialog({title:page==='gestao'?'GESTÃO':'AÇÕES',displayName:session.profile.displayName,
+          body:'<section data-fi-planning></section>'});
+        const host=app.querySelector('[data-fi-planning]');
+        const live=()=>isCurrent()&&host.isConnected;
+        cleanupCurrentModule=mountFiAdminDialog(app.querySelector('dialog'),{isCurrent,onExit:()=>navigate('fi-control')});
+        await mountFiManagementPlanning(host,{mode:page,store:createManagementPlanningStore({uid,current:live}),current:live});
+        return;
+      }
       if (!pilot&&!searchOnly&&page==='contribuicoes'){
         if(!scoreAdministrator){navigate('fi-control');return;}
         const [{mountFiContributions},{fiControlRequest},{waitForGoogleProjectSession},scores]=await Promise.all([

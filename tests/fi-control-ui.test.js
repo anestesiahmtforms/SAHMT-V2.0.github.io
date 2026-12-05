@@ -45,3 +45,12 @@ test('search shows the total and reveals later matches from the same response',(
  assert.match(more,/Material 23</);
  assert.doesNotMatch(more,/data-fi-more/);
 });
+
+test('Central Administrativa exposes Gestão and Ações only in the administrative view',()=>{
+ const profile={permissions:{admin:true}};
+ const html=renderFiControl({profile});
+ assert.match(html,/data-fi-planning-route="gestao">GESTÃO<\/button>/);
+ assert.match(html,/data-fi-planning-route="acoes">AÇÕES<\/button>/);
+ for(const options of [{profile:{}},{profile,pilot:true},{profile,searchOnly:true}])
+  assert.doesNotMatch(renderFiControl(options),/data-fi-planning-route/);
+});
