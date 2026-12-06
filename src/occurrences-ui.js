@@ -175,7 +175,7 @@ export function occurrenceFormMarkup(form, catalogs = {}, displayName = '') {
     ${form.noGeneralInformation?'':`<label class="occurrence-field"><span>Autor</span><input value="${escape(displayName)}" readonly aria-describedby="occurrence-author-note"></label>`}
     ${generalInputs}
     </div></section>`;
-  const privacy=`<section class="occurrence-privacy"><label class="occurrence-anonymous"><input type="checkbox" name="anonymous"><span>Realizar registro anônimo</span></label><small id="occurrence-author-note">O nome do autor fica oculto no acompanhamento. O modo anônimo também oculta o nome no registro original.</small></section>`;
+  const privacy=`<section class="occurrence-privacy"><label class="occurrence-anonymous"><input type="checkbox" name="anonymous"><span>Realizar registro anônimo</span></label><small id="occurrence-author-note">O nome do autor de um registro identificado fica visível na análise para administradores. O modo anônimo oculta o nome também no registro original.</small></section>`;
   const classification=sections.classification.length?`<section class="occurrence-form-section"><h4>Classificação</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(sections.classification,catalogs,form.actionFollowup)}</div></section>`:'';
   const details=sections.details;
   const additional=details.length?`<section class="occurrence-form-section"><h4>Dados do formulário</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(details,catalogs,form.actionFollowup)}</div></section>`:'';
