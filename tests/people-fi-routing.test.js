@@ -182,6 +182,30 @@ test('Cadastro Profissional displays only status and cycle with completion time'
  await new Promise(resolve=>setImmediate(resolve));
  assert.match(professionalFields.innerHTML,/10:45:04/);
 });
+test('Cadastro Profissional applies participation colors to residents and substitutes without a document requirement',async()=>{
+ const profiles=[
+  ['Ana','RESIDENTE',true],
+  ['Bia','SUBSTITUTO',true],
+  ['Caio','EFETIVO',true],
+  ['Davi','SUBSTITUTO',false]
+ ].map(([displayName,category,completed],index)=>({
+  uid:String(index),email:displayName.toLowerCase()+'@example.test',displayName,memberCategories:[category],completed
+ }));
+ const cards=profiles.map((_,index)=>{
+  const label={},status={},target={},documents={hidden:true};
+  const panel={dataset:{personRegistration:String(index)},querySelector:selector=>({
+   '[data-registration-status]':status,'[data-person-fc]':target,'[data-documents-pending]':documents
+  })[selector],addEventListener(){}};
+  return {dataset:{peopleCard:String(index)},panel,label,querySelector:()=>label,querySelectorAll:()=>[panel]};
+ });
+ const host={querySelectorAll:selector=>({
+  '[data-people-card]':cards,'[data-person-registration]':cards.map(card=>card.panel)
+ })[selector]||[]};
+ mountPeopleDirectory(host,{contacts:[],profiles,isCurrent:()=>true,
+  registrationRequest:async()=>({cycle:'2026',rows:profiles.filter(profile=>profile.completed).map(({uid,email})=>({uid,email}))})});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(cards.map(card=>card.dataset.peopleActivityState),['complete','complete','unknown','unanswered']);
+});
 const code=names.map(name=>{const start=source.indexOf('export async function '+name+'(');const end=source.indexOf('\nexport ',start+1);return source.slice(start,end).replace('export ','');}).join('\n');
 function fixture({deny=false,missing=false,failCommit=false}={}){
  const calls=[],reads=[],writes=[],mirrors=[],fi={project:'FJ'},fa={project:'FA'};
