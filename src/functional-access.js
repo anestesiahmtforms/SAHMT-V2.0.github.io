@@ -59,12 +59,12 @@ export async function listFunctionalTeam() {
   const members = new Map();
   for (const assignment of assignments) {
     const profile = byUid.get(assignment.uid);
-    if (profile && normalizeEmail(profile.email) &&
-        assignedInstitutionalGroup(assignment, profile) === 'team') {
-      members.set(profile.uid, {uid: profile.uid, name: profile.displayName?.trim() || profile.sigla?.trim() || 'Nome não cadastrado'});
+    const group=assignedInstitutionalGroup(assignment,profile);
+    if (group) {
+      members.set(profile.uid, {uid: profile.uid, group, name: profile.displayName?.trim() || profile.sigla?.trim() || 'Nome não cadastrado'});
     }
   }
-  return [...members.values()].sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
+  return [...members.values()];
 }
 
 /** Checks the FA roster category before showing or opening the individual FK module. */

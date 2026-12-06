@@ -177,7 +177,10 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   onAuthStateChanged:(_auth,callback)=>{authChanged=callback;return()=>{};},
   getFunctionalAuth:()=>auth,getFunctionalFirestore:()=>({}),waitForGoogleProjectSession:async()=>connected,
   googleProjectAuth:{snapshot:()=>({targets:{FK:fkState}})},
-  readFunctionalActivityRanking:nativeRanking,readFunctionalTeamOverview:readTeam,listFunctionalTeam:async()=>[{uid:'ana',name:'Ana'},{uid:'bia',name:'Bia'}],
+  readFunctionalActivityRanking:nativeRanking,readFunctionalTeamOverview:readTeam,listFunctionalTeam:async()=>[
+   {uid:'bia',name:'Bia',group:'substitute'},{uid:'zelia',name:'Zélia',group:'resident'},
+   {uid:'ana',name:'Ana',group:'team'},{uid:'alvaro',name:'Álvaro',group:'resident'}
+  ],
   refreshFunctionalOverview:refresh,refreshFunctionalRanking:async()=>{updates.push('consolidar');return 'FK_PERFORMANCE_SYNCED';},operationalContentAllowed:folderAllowed,operationalFolderState:id=>folderAllowed(id)?'active':'inactive',doc:(_db,...path)=>path.join('/'),
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
@@ -370,6 +373,7 @@ test('administrator selection clears the previous profile and ignores responses 
   assert.match(f.root.innerHTML,/data-fk-dose-admin>Atualizar histórico de dosimetria/);
   f.openPicker();await turn();
   assert.match(f.select.innerHTML,/<option value="ana">Ana<\/option>/);
+  assert.match(f.select.innerHTML,/<optgroup label="Efetivos">.*<optgroup label="Residentes"><option value="alvaro">Álvaro<\/option><option value="zelia">Zélia<\/option><\/optgroup><optgroup label="Substitutos"><option value="bia">Bia<\/option>/);
   const first=f.choose('ana');
   assert.equal(f.sources.innerHTML,'');
   assert.equal(f.recognition.hidden,true);
