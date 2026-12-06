@@ -11,6 +11,7 @@ export function renderFiControl({profile={},pilot=false,searchOnly=false,showFol
  const back=searchOnly?'<button type="button" data-fi-nav="home">Voltar à Home</button>':'<button type="button" data-fi-nav="management-hub">Voltar</button>';
  if(!searchOnly&&!admin(profile))return `<section class="fi-control"><p>Acesso reservado a administradores.</p>${back}</section>`;
  const title=searchOnly?'Buscar no ecossistema':'Central Administrativa';
+ const userName=profile.displayName?.trim()||'Usuário';
  const hasFolderAdmin=!searchOnly&&!pilot&&showFolderAdmin;
  const navigation=!searchOnly&&!pilot?'<button type="button" data-fi-nav="people">Pessoas</button>'+
   '<button type="button" data-fi-planning-route="gestao">GESTÃO</button><button type="button" data-fi-planning-route="acoes">AÇÕES</button>'+(hasFolderAdmin?'<button type="button" data-fi-folder-open aria-haspopup="dialog" aria-controls="fi-folder-dialog">Controle de pastas</button>':'')+(scoreAdministrator?'<button type="button" data-fi-scoring>Central de pontuação</button><button type="button" data-fi-contributions>Contribuições da Equipe</button>':'') : '';
@@ -20,7 +21,7 @@ export function renderFiControl({profile={},pilot=false,searchOnly=false,showFol
   <div class="fi-folder-scroll" data-fi-folder-admin></div>
   <footer class="fi-folder-footer"><button type="button" ${folderBackToRoot?'data-fi-folder-back':'data-fi-nav="management-hub"'}><span aria-hidden="true">←</span> <span>Voltar</span></button></footer>
  </dialog>`:'';
- if(!searchOnly)return `<section class="fi-control fi-control--center${pilot?'':' fi-control--menu'}" aria-labelledby="fi-control-title"><header class="fi-control-heading">${pilot?'<span class="fi-control-kicker">SAHMT · PILOTO FI</span>':''}<h1 id="fi-control-title">${title}</h1></header><div class="fi-control-center-content">${navigation?`<nav class="fi-control-navigation" aria-label="Navegação">${navigation}</nav>`:''}${folderDialog}${search}</div><footer class="fi-control-center-footer">${back}</footer></section>`;
+ if(!searchOnly)return `<section class="fi-control fi-control--center${pilot?'':' fi-control--menu'}" aria-labelledby="fi-control-title"><header class="fi-control-heading">${pilot?'<span class="fi-control-kicker">SAHMT · PILOTO FI</span>':''}<h1 id="fi-control-title">${title}</h1><p class="fi-control-user">${esc(userName)}</p></header><div class="fi-control-center-content">${navigation?`<nav class="fi-control-navigation" aria-label="Navegação">${navigation}</nav>`:''}${folderDialog}${search}</div><footer class="fi-control-center-footer">${back}</footer></section>`;
  return `<section class="fi-control"><header class="fi-control-heading"><div><span class="fi-control-kicker">SAHMT · PESQUISA</span><h1>${title}</h1></div></header><nav class="fi-control-navigation" aria-label="Navegação">${back}</nav>${search}</section>`;
 }
 const isSearchPartial=data=>data?.coverage?.some(r=>r.status==='UNAVAILABLE')===true;

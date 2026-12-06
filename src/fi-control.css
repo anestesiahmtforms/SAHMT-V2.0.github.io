@@ -118,6 +118,11 @@ html:has(.fi-folder-dialog[open]){overflow:hidden}
   padding: 0;
   text-align: center;
 }
+.fi-control-user {
+  margin: 4px 0 0;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
 .fi-control--center .fi-control-navigation {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
