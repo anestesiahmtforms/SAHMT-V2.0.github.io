@@ -50,15 +50,18 @@ test('the Functional professional entry loads complete records for the owner or 
  assert.deepEqual(calls.map(({kind,action,input})=>[kind,action,input.uid]),[
   ['professional','DETAIL','other'],['drive','LIST_SUBJECT','other']
  ]);
- const completion=()=>context.loadFunctionalResponseStatus({key:'professionalRegistration',uid:person.uid,
-  subjectUid:'other',administrator:true,faAuth:{currentUser:person},isCurrent:()=>true});
+ const completion=subjectGroup=>context.loadFunctionalResponseStatus({key:'professionalRegistration',uid:person.uid,
+  subjectUid:'other',subjectGroup,administrator:true,faAuth:{currentUser:person},isCurrent:()=>true});
  assert.equal(await completion(),'complete');
  confirmedFiles=[];
  assert.equal(await completion(),'incomplete');
+ assert.equal(await completion('resident'),'complete');
+ assert.equal(await completion('substitute'),'complete');
  driveError=true;
  assert.equal(await completion(),null);
  selectedRecord=null;
  assert.equal(await completion(),'unanswered');
+ assert.equal(await completion('resident'),'unanswered');
 });
 
 test('FK connects from the FA credential while an unrelated restoration is stalled',async()=>{
@@ -365,7 +368,7 @@ test('administrator selection clears the previous profile and ignores responses 
  const ana=deferred(),own=deferred(),calls=[];
  const f=ui({administrator:true,refresh:()=>own.promise,readTeam:({subjectUid})=>{
   calls.push(subjectUid);
-  return subjectUid==='ana'?ana.promise:Promise.resolve({snapshot:{uid:'bia',sources:{vaccination:{state:'READY'}}},recognition:'Mensagem da Bia',performance:{uid:'bia',total:12.5,percentage:81,updatedAt:Date.now()}});
+  return subjectUid==='ana'?ana.promise:Promise.resolve({snapshot:null,recognition:'Mensagem da Bia',performance:{uid:'bia',total:12.5,percentage:81,updatedAt:Date.now()}});
  }});
  const cleanup=await f.run();
  try{
@@ -378,6 +381,7 @@ test('administrator selection clears the previous profile and ignores responses 
   assert.equal(f.sources.innerHTML,'');
   assert.equal(f.recognition.hidden,true);
   await f.choose('bia');assert.deepEqual(calls,['ana','bia']);
+  assert.equal(f.status.textContent,'');
   assert.equal(f.owner.textContent,'Bia');assert.equal(f.button.textContent,'Bia · Trocar integrante');assert.equal(f.recognition.textContent,'Mensagem da Bia');assert.match(f.sources.innerHTML,/Histórico Vacinal/);
   ana.resolve({snapshot:{uid:'ana',sources:{dosimetry:{state:'READY'}}},recognition:'Mensagem da Ana'});
   own.resolve();await first;await turn();
