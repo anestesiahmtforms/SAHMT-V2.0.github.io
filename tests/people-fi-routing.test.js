@@ -46,8 +46,14 @@ test('Pessoas shows per-account participation with a date within the cycle card 
  });
  const sources=Object.fromEntries(['epidemiological','vaccination','climate','stress'].map(kind=>[kind,makePanels()]));
  const panels=sources.epidemiological;
- const host={querySelectorAll:selector=>sources[/^\[data-person-participation="(\w+)"\]$/.exec(selector)?.[1]]||[]};
+ const cards=[1,0].map(index=>{
+  const label={};
+  return {dataset:{peopleCard:String(index)},label,querySelector:()=>label,
+   querySelectorAll:()=>Object.values(sources).map(panels=>panels[index])};
+ });
+ const host={querySelectorAll:selector=>selector==='[data-people-card]'?cards:sources[/^\[data-person-participation="(\w+)"\]$/.exec(selector)?.[1]]||[]};
  let completedUids=['ana'],unavailable=false,pendingDocumentUids=['bia'];
+ let vaccinatedUids=['bia'],climateUids=[],stressUids=['ana'];
  mountPeopleDirectory(host,{contacts:[],profiles:[
   {uid:'ana',email:'ana@example.test',displayName:'Ana'},
   {uid:'bia',email:'bia@example.test',displayName:'Bia'}
@@ -57,9 +63,9 @@ test('Pessoas shows per-account participation with a date within the cycle card 
    if(unavailable)throw Error('offline');
    return {cycle:'2026',completedUids,completionDates:{ana:'01/12/2026, 22:59:55'}};
   },
-  vaccination:async()=>({cycle:'2026',completedUids:['bia'],completionDates:{bia:'15/11/2026, 12:30:16'},pendingDocumentUids}),
-  climate:async()=>({cycle:'2026',completedUids:[],completionDates:{}}),
-  stress:async()=>({cycle:'2026',completedUids:['ana'],completionDates:{ana:'01/11/2026, 10:54:10'}})
+  vaccination:async()=>({cycle:'2026',completedUids:vaccinatedUids,completionDates:{bia:'15/11/2026, 12:30:16'},pendingDocumentUids}),
+  climate:async()=>({cycle:'2026',completedUids:climateUids,completionDates:{}}),
+  stress:async()=>({cycle:'2026',completedUids:stressUids,completionDates:{ana:'01/11/2026, 10:54:10'}})
  }});
  const settled=()=>new Promise(resolve=>setImmediate(resolve));
  await settled();
@@ -71,6 +77,7 @@ test('Pessoas shows per-account participation with a date within the cycle card 
  assert.ok(sources.stress.every(({documents})=>documents.hidden));
  assert.deepEqual(sources.climate.map(({dataset})=>dataset.registrationState),['unanswered','unanswered']);
  assert.equal(sources.stress[0].status.textContent,'Completo');
+ assert.deepEqual(cards.map(card=>card.dataset.peopleActivityState),['unanswered','unanswered']);
  assert.match(host.innerHTML,/>Incompleto<\/span>/);
  panels[0].open=true;
  panels[0].toggle();
@@ -101,6 +108,19 @@ test('Pessoas shows per-account participation with a date within the cycle card 
  await settled();
  assert.deepEqual(panels.map(({dataset})=>dataset.registrationState),['complete','complete']);
  assert.match(panels[1].target.innerHTML,/Data e hora indisponíveis/);
+ vaccinatedUids=climateUids=stressUids=['ana','bia'];
+ pendingDocumentUids=['bia'];
+ for(const kind of ['vaccination','climate','stress']){
+  sources[kind][0].open=true;
+  sources[kind][0].toggle();
+ }
+ await settled();
+ assert.deepEqual(cards.map(card=>card.dataset.peopleActivityState),['incomplete','complete']);
+ assert.deepEqual(cards.map(card=>card.label.textContent),['Atividades incompletas','Todas as atividades completas']);
+ unavailable=true;
+ panels[0].toggle();
+ await settled();
+ assert.deepEqual(cards.map(card=>card.dataset.peopleActivityState),['unknown','unknown']);
 });
 test('Cadastro Profissional displays only status and cycle with completion time',async()=>{
  const professionalFields={},calls=[];
@@ -132,7 +152,7 @@ test('Cadastro Profissional displays only status and cycle with completion time'
   },
   isCurrent:()=>true,roleLabel:role=>role
  });
- assert.match(host.innerHTML,/<summary class="people-card-name"><strong>Ana<\/strong><\/summary>/);
+ assert.match(host.innerHTML,/<summary class="people-card-name" aria-describedby="people-activity-label-0"><strong>Ana<\/strong><\/summary>/);
  assert.match(host.innerHTML,/<summary>Cadastro Profissional /);
  assert.doesNotMatch(host.innerHTML,/Entrada na equipe|Informações pessoais|ana@example\.test|111/);
  await new Promise(resolve=>setImmediate(resolve));
