@@ -187,7 +187,7 @@ export function mountOccurrenceFollowup(host,{
     const pending=render(occurrenceProtocol(entry),'<p role="status">Abrindo ocorrência…</p>',()=>records(true));
     try{
       const {entry:promptSource,original}=await repository.readOccurrenceFollowup({uid,id:entry.id,
-        includeOriginal:!entry.analysisStarted&&!entry.analysisClosed});
+        includeOriginal:true});
       if(!pending())return;
       if(!promptSource)throw Error('OCCURRENCE_RECORD_NOT_FOUND');
       detail(entry,editor,promptSource,original);
@@ -200,9 +200,16 @@ export function mountOccurrenceFollowup(host,{
     const label=occurrenceProtocol(entry);
     const sahmt=entry.origin==='app';
     const mayShowOriginal=!sahmt||isAdministrator()&&!entry.analysisStarted&&!entry.analysisClosed;
-    const report=sahmt&&entry.analysisClosed?'':descriptionMarkup(mayShowOriginal?promptSource:entry,original);
+    const report=sahmt&&entry.analysisClosed?'':descriptionMarkup(mayShowOriginal?promptSource:entry,mayShowOriginal?original:undefined);
+    // Keep identity separate from the redacted description, questionnaire and AI context.
+    const authorLabel=sahmt&&isAdministrator()
+      ? original?.anonymous===true?'Anônimo'
+        : original?.anonymous===false&&typeof original.authorLabel==='string'&&original.authorLabel.trim()
+          ? original.authorLabel.trim():'Não disponível'
+      : '';
+    const author=authorLabel?'<p data-occurrence-author><strong>Autor do registro:</strong> '+escape(authorLabel)+'</p>':'';
     const questionnaire='<div data-occurrence-questionnaire></div>';
-    const current=render(label,(entry.analysisClosed===true?questionnaire+report:report+questionnaire)+
+    const current=render(label,author+(entry.analysisClosed===true?questionnaire+report:report+questionnaire)+
       '<div data-occurrence-ai-panel></div>',()=>records(true));
     heading.classList.toggle('occurrence-hospital-heading',entry.origin==='hospital');
     const promptPanel=body.querySelector('[data-occurrence-ai-panel]');
@@ -237,7 +244,9 @@ export function mountOccurrenceFollowup(host,{
       onResultPublished:resultAt=>{
         promptActions.hidden=true;promptPanel.replaceChildren();
         if(sahmt){
-          body.prepend(body.querySelector('[data-occurrence-questionnaire]'));
+          const author=body.querySelector('[data-occurrence-author]');
+          const questionnaire=body.querySelector('[data-occurrence-questionnaire]');
+          if(author)author.after(questionnaire);else body.prepend(questionnaire);
           entry.resultAt=resultAt;entry.acknowledged=false;onChainChanged?.();
         }
       },
