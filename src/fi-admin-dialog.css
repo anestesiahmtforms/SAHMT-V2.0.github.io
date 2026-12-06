@@ -80,9 +80,9 @@ body:has(.fi-admin-dialog[open]){overflow:hidden}
 }
 .people-directory>li[data-people-card]{padding:0}
 :root {
- --member-effective-name:#12488c;
- --member-resident-name:#17613a;
- --member-substitute-name:#755500;
+ --member-effective-name:#0044a3;
+ --member-resident-name:#006329;
+ --member-substitute-name:#805600;
 }
 optgroup { --member-name-color:initial; }
 :is([data-member-group="EFETIVO"],[data-member-group="team"]),
@@ -98,15 +98,32 @@ select:has(> optgroup:is([data-member-group="SUBSTITUTO"],[data-member-group="su
  --member-name-color:var(--member-substitute-name);
 }
 .people-directory [data-member-group] .people-card-name > strong,
-[data-member-name][data-member-group],
+[data-member-name][data-member-group]:not([data-member-group=""]),
 select:has(> optgroup[data-member-group] > option:checked) {
  color:var(--member-name-color,inherit);
+ font-weight:800;
 }
-optgroup[data-member-group] > option { color:var(--member-name-color,CanvasText); }
+optgroup[data-member-group],
+optgroup[data-member-group] > option {
+ color:var(--member-name-color,CanvasText);
+ font-weight:800;
+}
+@supports (appearance:base-select) {
+ select:has(> optgroup[data-member-group]),
+ select:has(> optgroup[data-member-group])::picker(select) {
+  appearance:base-select;
+ }
+ select:has(> optgroup[data-member-group])::picker(select) {
+  background-color:#fff;
+  color:#183a47;
+  max-block-size:min(55dvh,24rem);
+  overflow:auto;
+ }
+}
 .functional-person {
- --member-effective-name:#9dccff;
- --member-resident-name:#9ce6ac;
- --member-substitute-name:#ffdc72;
+ --member-effective-name:#99d3ff;
+ --member-resident-name:#7bf09a;
+ --member-substitute-name:#ffda42;
 }
 .people-directory>[data-people-activity-state="complete"]{
  --people-name-background:#d9f1df;
