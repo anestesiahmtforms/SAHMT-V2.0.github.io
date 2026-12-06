@@ -34,7 +34,7 @@ export function createManagementPlanningStore({uid,current}){
     catch{/* The profile categories remain available if the assignment catalog is inconsistent. */}
    }
    const people=combinePeople(contactsResult.value||[],profiles);
-   const groups=new Map(peopleDirectoryGroups.map(([id,label])=>[id,{label,users:[]}]));
+   const groups=new Map(peopleDirectoryGroups.map(([id,label])=>[id,{id,label,users:[]}]));
    const seen=new Set();
    for(const person of people){
     const id=person.profile?.uid;

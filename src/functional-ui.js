@@ -462,9 +462,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
   }
 
-  function showOwner(name) {
+  function showOwner(name,group=activityGroup) {
     if(!owner)return;
     owner.textContent=name;
+    owner.setAttribute('data-member-name','');
+    owner.setAttribute('data-member-group',group||'');
     owner.hidden=!name;
   }
 
@@ -548,7 +550,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const groups=Object.entries({team:'Efetivos',resident:'Residentes',substitute:'Substitutos'});
       select.innerHTML='<option value="">Meu perfil</option>'+groups.map(([group,label])=>{
         const members=roster.filter(member=>member.group===group).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
-        return members.length?'<optgroup label="'+label+'">'+members.map(member=>
+        return members.length?'<optgroup label="'+label+'" data-member-group="'+group+'">'+members.map(member=>
           '<option value="'+escapeHtml(member.uid)+'">'+escapeHtml(member.name)+'</option>').join('')+'</optgroup>':'';
       }).join('');
       select.disabled=false;
@@ -571,9 +573,13 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     responseStatuses={};
     selection=value;
     if(detailDialog?.open)detailDialog.close();
-    showOwner(member?.name||displayName||'Meu perfil');
+    showOwner(member?.name||displayName||'Meu perfil',member?.group||activityGroup);
     const pickerButton=root.querySelector('[data-fk-team]');
-    if(pickerButton)pickerButton.textContent=member?member.name+' · Trocar integrante':'Selecionar integrante da Equipe';
+    if(pickerButton){
+      pickerButton.textContent=member?member.name+' · Trocar integrante':'Selecionar integrante da Equipe';
+      pickerButton.setAttribute('data-member-name','');
+      pickerButton.setAttribute('data-member-group',member?.group||'');
+    }
     showRecognition(member?'':ownRecognition);
     if(!member){renderOverview(ownSources,ownStatus);void refreshResponseStatuses();return;}
     renderOverview(null,'Carregando perfil funcional…');
@@ -634,7 +640,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(!person||!current())return;
       const target=++detailRequest,group=selected;
       const content=panel.querySelector('[data-activity-banner]');
-      const heading='<h3>'+escapeHtml(person.name)+'</h3>';
+      const heading='<h3 data-member-name data-member-group="'+escapeHtml(group)+'">'+escapeHtml(person.name)+'</h3>';
       content.innerHTML=heading+'<p role="status">Carregando atividades…</p>';
       panel.showModal();
       try{

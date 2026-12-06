@@ -77,7 +77,7 @@ export function renderActivityRanking(rows,group){
       '<button type="button" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+
       esc('Ver atividades de '+person.name+' · '+pointLabel(person.total))+'">'+esc(pointLabel(person.total))+'</button>';
     return '<li'+(index<5&&person.total!==null?' class="functional-activity-featured"':'')+'>'+
-      '<strong>'+esc(person.name)+'</strong>'+points+'</li>';
+      '<strong data-member-name data-member-group="'+esc(group)+'">'+esc(person.name)+'</strong>'+points+'</li>';
   }).join('')+'</ol>';
 }
 

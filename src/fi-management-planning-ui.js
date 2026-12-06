@@ -44,9 +44,10 @@ export async function mountFiManagementPlanning(host,{mode,store,current}){
   try{
    const groups=await store.users();
    if(!current())return;
-   for(const {label,users} of groups){
+   for(const {id,label,users} of groups){
     const group=host.ownerDocument.createElement('optgroup');
     group.label=label;
+    group.dataset.memberGroup=id;
     group.append(...users.map(({id,name})=>option(name,id)));
     responsibleUser.append(group);
    }
