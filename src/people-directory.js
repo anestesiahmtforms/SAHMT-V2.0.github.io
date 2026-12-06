@@ -2,6 +2,7 @@ import {formatDisplayDateTime} from './date-format.js';
 import {MEMBER_CATEGORIES,administrativeProfileGroup} from './member-categories.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {isSystemOwnerEmail} from './system-account-exclusions.js';
+import {institutionalGroup} from './institutional-group.js';
 
 const text=value=>typeof value==='string'?value.trim():'';
 const address=value=>{
@@ -84,7 +85,7 @@ function cycleCard(cycle,confirmed,completion) {
   confirmed?`<dd>${h(date||'Data e hora indisponíveis')}</dd>`:''}</div></dl>`;
 }
 
-function personCard({contact,profile,email,name},index,{showContact,showRegistration,participationKinds,renderAccountActions}){
+function personCard({contact,profile,email,name},index,{group,showContact,showRegistration,participationKinds,renderAccountActions}){
  const categories=Array.isArray(profile?.memberCategories)?profile.memberCategories.map(key=>MEMBER_CATEGORIES[key]):[];
  const displayName=h(name||'Nome não informado');
  const search=h(searchText([name,...categories].filter(Boolean).join(' ')));
@@ -103,7 +104,8 @@ function personCard({contact,profile,email,name},index,{showContact,showRegistra
   </details>`:'';
  const contents=contactInfo+accountActions+professional+participation;
  const activityLabelId=professional||participation?`people-activity-label-${index}`:'';
- return `<li data-people-card="${index}" data-people-search="${search}">${contents
+ const nameGroup=institutionalGroup(profile?.memberCategories)||group;
+ return `<li data-people-card="${index}" data-member-group="${nameGroup}" data-people-search="${search}">${contents
   ?`<details class="people-card"><summary class="people-card-name"${activityLabelId?` aria-describedby="${activityLabelId}"`:''}><strong>${displayName}</strong></summary><div class="people-card-body">${contents}</div></details>${activityLabelId?`<span class="sr-only" id="${activityLabelId}" data-people-activity-label>Consultando situação das atividades</span>`:''}`
   :`<div class="people-card-name"><strong>${displayName}</strong></div>`}</li>`;
 }
@@ -129,6 +131,7 @@ function renderPeopleGroups(rows,registrationRequest,participationKinds,renderAc
  rows.forEach((row,index)=>{
   const group=peopleDirectoryGroup(row);
   groups.get(group).push(personCard(row,index,{
+   group,
    showContact:group==='RESIDENTE'||group==='SUBSTITUTO',
    showRegistration:registrationRequest&&row.canLinkProfessional,
    participationKinds:row.profile&&row.canLinkProfessional?participationKinds:[],

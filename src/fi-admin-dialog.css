@@ -79,6 +79,35 @@ body:has(.fi-admin-dialog[open]){overflow:hidden}
  background:var(--people-group-background);color:var(--people-group-text);
 }
 .people-directory>li[data-people-card]{padding:0}
+:root {
+ --member-effective-name:#12488c;
+ --member-resident-name:#17613a;
+ --member-substitute-name:#755500;
+}
+optgroup { --member-name-color:initial; }
+:is([data-member-group="EFETIVO"],[data-member-group="team"]),
+select:has(> optgroup:is([data-member-group="EFETIVO"],[data-member-group="team"]) > option:checked) {
+ --member-name-color:var(--member-effective-name);
+}
+:is([data-member-group="RESIDENTE"],[data-member-group="resident"]),
+select:has(> optgroup:is([data-member-group="RESIDENTE"],[data-member-group="resident"]) > option:checked) {
+ --member-name-color:var(--member-resident-name);
+}
+:is([data-member-group="SUBSTITUTO"],[data-member-group="substitute"]),
+select:has(> optgroup:is([data-member-group="SUBSTITUTO"],[data-member-group="substitute"]) > option:checked) {
+ --member-name-color:var(--member-substitute-name);
+}
+.people-directory [data-member-group] .people-card-name > strong,
+[data-member-name][data-member-group],
+select:has(> optgroup[data-member-group] > option:checked) {
+ color:var(--member-name-color,inherit);
+}
+optgroup[data-member-group] > option { color:var(--member-name-color,CanvasText); }
+.functional-person {
+ --member-effective-name:#9dccff;
+ --member-resident-name:#9ce6ac;
+ --member-substitute-name:#ffdc72;
+}
 .people-directory>[data-people-activity-state="complete"]{
  --people-name-background:#d9f1df;
  --people-name-text:#214d32;

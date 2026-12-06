@@ -28,7 +28,7 @@ export function communicationRecipientOptions(users,{selected='',placeholder='Se
     const members=groups.get(category.id)?.users||[];
     if(!members.length)return '';
     members.sort((a,b)=>collator.compare(name(a),name(b))||String(a.uid).localeCompare(String(b.uid)));
-    return `<optgroup label="${category.label}">${members.map(user=>`<option value="${esc(user.uid)}"${user.uid===selected?' selected':''}>${esc(name(user))}</option>`).join('')}</optgroup>`;
+    return `<optgroup label="${category.label}" data-member-group="${category.id}">${members.map(user=>`<option value="${esc(user.uid)}"${user.uid===selected?' selected':''}>${esc(name(user))}</option>`).join('')}</optgroup>`;
   }).join('');
   return `<option value="">${users.length?esc(placeholder):'Nenhum destinatário disponível'}</option>${content}`;
 }

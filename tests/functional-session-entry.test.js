@@ -153,7 +153,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const updates=[],paths=[],auth={currentUser:{uid:person.uid}},sources={innerHTML:''},status={textContent:''};
  let recovery=0,retries=0,reads=0,authChanged;
  const intro={hidden:false},topics={hidden:true},tenure={hidden:true},duration={},topicsTitle={hidden:true,focus(){this.focused=true;}};
- const listeners=new Map(),recognition={hidden:true},teamStatus={},select={disabled:true,focus(){}},owner={};
+ const listeners=new Map(),recognition={hidden:true},teamStatus={},select={disabled:true,focus(){}},owner={setAttribute(name,value){this[name]=value;}};
  const picker={hidden:true,querySelector:s=>s==='[data-fk-subject]'?select:teamStatus};
  const rankingPanel={open:false,close(){this.open=false;}};
  const rankingButtons={children:[],append(child){this.children.push(child);}},rankingResults={},rankRefresh={},entriesMore={};
@@ -376,13 +376,14 @@ test('administrator selection clears the previous profile and ignores responses 
   assert.match(f.root.innerHTML,/data-fk-dose-admin>Atualizar histórico de dosimetria/);
   f.openPicker();await turn();
   assert.match(f.select.innerHTML,/<option value="ana">Ana<\/option>/);
-  assert.match(f.select.innerHTML,/<optgroup label="Efetivos">.*<optgroup label="Residentes"><option value="alvaro">Álvaro<\/option><option value="zelia">Zélia<\/option><\/optgroup><optgroup label="Substitutos"><option value="bia">Bia<\/option>/);
+  assert.match(f.select.innerHTML,/<optgroup label="Efetivos" data-member-group="team">.*<optgroup label="Residentes" data-member-group="resident"><option value="alvaro">Álvaro<\/option><option value="zelia">Zélia<\/option><\/optgroup><optgroup label="Substitutos" data-member-group="substitute"><option value="bia">Bia<\/option>/);
   const first=f.choose('ana');
   assert.equal(f.sources.innerHTML,'');
   assert.equal(f.recognition.hidden,true);
   await f.choose('bia');assert.deepEqual(calls,['ana','bia']);
   assert.equal(f.status.textContent,'');
   assert.equal(f.owner.textContent,'Bia');assert.equal(f.button.textContent,'Bia · Trocar integrante');assert.equal(f.recognition.textContent,'Mensagem da Bia');assert.match(f.sources.innerHTML,/Histórico Vacinal/);
+  assert.equal(f.owner['data-member-group'],'substitute');
   ana.resolve({snapshot:{uid:'ana',sources:{dosimetry:{state:'READY'}}},recognition:'Mensagem da Ana'});
   own.resolve();await first;await turn();
   f.openSource('performance');

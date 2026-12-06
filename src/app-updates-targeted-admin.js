@@ -208,7 +208,7 @@ export async function openAppUpdatePanel({actorUid, target, isCurrent, root = do
         const push = id === 'EFETIVO' && target === 'FA' && readPushStatuses
           ? `<p class="app-update-user__push" data-user-push="${escape(user.uid)}">Push: conferindo…</p>`
           : '';
-        return `<article class="app-update-user" data-update-user data-search="${escape(searchText([name, info].join(' ')))}"><strong>${escape(name || 'Nome não cadastrado')}</strong><small>${escape(info)}</small>${push}<div data-user-devices="${escape(user.uid)}">Aguardando consulta…</div><button type="button" class="secondary-button" data-panel-user="${escape(user.uid)}">ATUALIZAÇÃO INDIVIDUAL</button></article>`;
+        return `<article class="app-update-user" data-update-user data-search="${escape(searchText([name, info].join(' ')))}"><strong data-member-name data-member-group="${id}">${escape(name || 'Nome não cadastrado')}</strong><small>${escape(info)}</small>${push}<div data-user-devices="${escape(user.uid)}">Aguardando consulta…</div><button type="button" class="secondary-button" data-panel-user="${escape(user.uid)}">ATUALIZAÇÃO INDIVIDUAL</button></article>`;
       }).join('');
       return `<section data-update-group aria-labelledby="app-update-group-${id}"><h3 id="app-update-group-${id}">${title}</h3>${cards}</section>`;
     }).join('');
