@@ -170,7 +170,9 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
  const cards=new Map(Array.from(host.querySelectorAll('[data-people-card]'),card=>[Number(card.dataset.peopleCard),card]));
  const professionalPanels=Array.from(host.querySelectorAll('[data-person-registration]'),details=>{
   const index=Number(details.dataset.personRegistration);
-  return {card:cards.get(index),details,email:rows[index].email,
+  const person=rows[index];
+  const group=peopleDirectoryGroup(person);
+  return {card:cards.get(index),details,email:person.email,checksDocuments:group!=='RESIDENTE'&&group!=='SUBSTITUTO',
    target:details.querySelector('[data-person-fc]'),status:details.querySelector('[data-registration-status]'),
    documents:details.querySelector('[data-documents-pending]')};
  });
@@ -186,7 +188,7 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
     for(const panel of professionalPanels){
      const entry=entries.get(panel.email);
      if(entry===null)setParticipationState(panel,'unknown','Vínculo ambíguo');
-     else if(entry&&typeof entry.documentsPending!=='boolean')setParticipationState(panel,'unknown','Realizado · documentos indisponíveis');
+     else if(entry&&panel.checksDocuments&&typeof entry.documentsPending!=='boolean')setParticipationState(panel,'unknown','Realizado · documentos indisponíveis');
      else setParticipationState(panel,entry?.documentsPending===true?'incomplete':entry?'complete':'unanswered');
      panel.target.innerHTML=cycleCard(cycle,Boolean(entry),entry?.completedAt);
     }
