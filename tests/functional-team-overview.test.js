@@ -1,3 +1,4 @@
+import {functionalDeploymentConfig} from './helpers/functional-deployment-config.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -7,8 +8,38 @@ import {createFunctionalAuthWorker} from '../worker-functional-auth/worker.js';
 
 const source=readFileSync(new URL('../apps-script-functional/Gateway.gs',import.meta.url),'utf8');
 
+test('FK reads the FA authentication key from project settings before contacting Firebase',()=>{
+ let key=null,lookup;
+ const scope={
+  PropertiesService:{getScriptProperties:()=>({getProperty(name){assert.equal(name,'FA_API_KEY');return key;}})},
+  UrlFetchApp:{fetch(url){lookup=new URL(url);return {getResponseCode:()=>403};}}
+ };
+ vm.runInNewContext(source,scope);scope.fkConfig_=functionalDeploymentConfig;
+ assert.throws(()=>scope.authorizeFaUser_('x'.repeat(120)),/FK_CONFIG_UNAVAILABLE/);
+ assert.equal(lookup,undefined);
+ key='fixture + key';
+ assert.throws(()=>scope.authorizeFaUser_('x'.repeat(120)),/FK_AUTH_DENIED/);
+ assert.equal(lookup.searchParams.get('key'),key);
+ assert.doesNotMatch(source,/AIza[0-9A-Za-z_-]{35}/);
+});
+
+test('FK loads deployment identities from private settings and rejects missing configuration',()=>{
+ let configuration=null;
+ const scope={PropertiesService:{getScriptProperties:()=>({getProperty(name){
+  assert.equal(name,'FK_DEPLOYMENT_CONFIG');
+  return configuration;
+ }})}};
+ vm.runInNewContext(source,scope);
+ assert.throws(()=>scope.fkSetting_('fkProject'),/FK_CONFIG_UNAVAILABLE/);
+ configuration=JSON.stringify(functionalDeploymentConfig);
+ assert.equal(scope.fkSetting_('fkProject'),'fixture-fk');
+ assert.throws(()=>scope.fkSetting_('unknown'),/FK_CONFIG_UNAVAILABLE/);
+ assert.equal(scope.fkIsSharedMailbox_('shared6@example.invalid'),true);
+ assert.equal(scope.fkIsSharedMailbox_('shared7@example.invalid'),false);
+});
+
 test('activity ranking enforces group scope before reading any score document',()=>{
- const scope={};vm.runInNewContext(source,scope);
+ const scope={};vm.runInNewContext(source,scope);scope.fkConfig_=functionalDeploymentConfig;
  for(const affiliation of ['resident','substitute']){
   scope.authorizeFaUser_=(_token,activityRanking)=>{assert.equal(activityRanking,true);return {affiliation};};
   scope.getFkSnapshotAccessToken_=()=>{throw Error('SCORE_STORE_REACHED');};
@@ -44,7 +75,7 @@ test('the worker forwards only the authorized activity group and selected profil
 });
 
 test('FK details reproduce the consolidated ledger and keep occurrence contents out of the profile',()=>{
- const env={};vm.runInNewContext(source,env);
+ const env={};vm.runInNewContext(source,env);env.fkConfig_=functionalDeploymentConfig;
  const uid='member',date='2026-11-24T16:45:00.000Z',submittedAt=Date.parse(date);
  const row=(id,fields)=>({id,value:{uid,...fields}});
  const occurrence=row('award-one',{category:'PERFORMANCE',sourceType:'FC_OCCURRENCE_VERIFIED',sourceId:'original',
@@ -95,7 +126,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock(){}})},
   UrlFetchApp:{fetchAll:input=>input.map(({url,...options})=>respond(url,options)),fetch:respond}
  };
- vm.runInNewContext(source,env);
+ vm.runInNewContext(source,env);env.fkConfig_=functionalDeploymentConfig;
  env.getFkSnapshotAccessToken_=()=> 'synthetic';
  env.sha256Hex_=value=>value===JSON.stringify(email)?'assignment-id':createHash('sha256').update(value).digest('hex');
  const document=(name,value)=>({name,createTime:updatedAt,fields:env.toFirestoreFields_(value)});
@@ -367,7 +398,7 @@ test('FK rejects an unrecognized FG rule before optional lookups or publication'
  assert.equal(f.requests.some(({url})=>url.endsWith(':batchGet')),false);
 });
 
-test('FK administrative lookup checks the actor and active effective assignment before reading a single profile',()=>{
+test('FK administrative lookup checks the actor and linked institutional affiliation before reading a single profile',()=>{
  const requests=[];
  const env={UrlFetchApp:{fetchAll(input){return input.map(({url,...options})=>this.fetch(url,options));},fetch(url,options){
   requests.push([url,options.method]);
@@ -376,7 +407,7 @@ test('FK administrative lookup checks the actor and active effective assignment 
   return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({fields:{uid:{stringValue:'person'},schemaVersion:{integerValue:'1'},
    updatedAt:{integerValue:'1'},sources:{mapValue:{fields:{}}}}})};
  }}};
- vm.runInNewContext(source,env);
+ vm.runInNewContext(source,env);env.fkConfig_=functionalDeploymentConfig;
  env.getFkSnapshotAccessToken_=()=> 'synthetic';
  env.sha256Hex_=()=> 'roster-id';
  env.readFaDocument_=(_token,path)=>path==='users/person'?{uid:'person',email:'person@example.test',active:true,access:true}:assignment;
@@ -386,7 +417,7 @@ test('FK administrative lookup checks the actor and active effective assignment 
   assert.throws(()=>env.readTeamOverview_('login','person'),/FK_AUTH_DENIED/);
  }
  env.authorizeFaUser_=()=>({group:'ADMINISTRADOR',administrator:true});
- for(const categories of [['RESIDENTE_1'],['SUBSTITUTO'],['EFETIVO','SUBSTITUTO']]){
+ for(const categories of [[],['GESTOR'],['EFETIVO','SUBSTITUTO']]){
   assignment.memberCategories=categories;
   assert.throws(()=>env.readTeamOverview_('login','person'),/FK_TEAM_MEMBER_DENIED/);
  }
@@ -398,6 +429,10 @@ test('FK administrative lookup checks the actor and active effective assignment 
  assert.equal(overview.teamJoinedOn,'2019-09-01');
  assert.deepEqual(requests.map(([url,method])=>[url.split('/documents/').at(-1),method]),
   [['functionalProfiles/person','get'],['functionalRecognition/person','get'],['functionalPerformance/person','get']]);
+ for(const categories of [['RESIDENTE'],['RESIDENTE_1'],['SUBSTITUTO']]){
+  assignment.memberCategories=categories;
+  assert.equal(env.readTeamOverview_('login','person').snapshot.uid,'person');
+ }
 });
 
 test('FK worker signs the selected UID and rejects a mismatched result',async()=>{

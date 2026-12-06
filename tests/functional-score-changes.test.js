@@ -1,3 +1,4 @@
+import {functionalDeploymentConfig} from './helpers/functional-deployment-config.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -21,7 +22,7 @@ test('score check skips unchanged sources and retries until a changed snapshot c
   let changes=false,attempts=0,locked=false;
   const scope={LockService:{getUserLock:()=>({tryLock:()=>{locked=true;return true;},releaseLock:()=>{locked=false;}})},
     PropertiesService:{getScriptProperties:()=>({getProperty:()=>String(Date.now()-60_000)})}};
-  vm.runInNewContext(gateway,scope);
+  vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
   scope.fkScoresChanged_=()=>changes;
   scope.consolidateTeamPerformance_=(force,cutoff)=>{
     assert.equal(locked,true);assert.equal(force,true);assert.ok(Number.isSafeInteger(cutoff));
@@ -53,13 +54,13 @@ test('Firestore markers detect committed revisions, including changes without a 
       ?[{document:{name:'confirmed'}}]:[{readTime:input.readTime}]);
     return {getResponseCode:()=>unavailable?403:200,getContentText:()=>JSON.stringify(rows)};
   })}};
-  vm.runInNewContext(gateway,scope);
+  vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
   scope.getFkSnapshotAccessToken_=()=> 'synthetic';
   assert.equal(scope.fkScoresChanged_(before,cutoff),false);
   initialPublication=true;
   assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   initialPublication=false;
-  for(const project of ['indicadores---sahmt','outros-48120','sahmt-checklist-fg','sahmt-escala-fj']){
+  for(const project of ['fixture-fc','fixture-fe','fixture-fg','fixture-fj']){
     changedProject=project;
     assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   }
