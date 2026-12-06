@@ -1,12 +1,23 @@
 /** Standalone FK writer and FA-authorized functional snapshot gateway. */
-var FK_PROJECT_ = 'sahmt-funcional-fk';
-var FA_PROJECT_ = 'sahmt-17a16';
-var FA_API_KEY_ = 'AIzaSyDg7plEPhaIieyDP3z462gxG9cY_OQCzvA';
-var FK_SIGNER_ = 'fk-functional-token-signer@sahmt-funcional-fk.iam.gserviceaccount.com';
 var FK_ALLOWED_SOURCES_ = ['performance','professionalRegistration','epidemiological','fe','climateSurvey',
   'stressFatigue','biosafetyManual','vaccination','dosimetry'];
-var FK_ADMIN_EMAIL_ = 'wx2064@gmail.com';
-var FK_MANAGER_EMAIL_ = 'marcio.henrique82@gmail.com';
+
+var fkConfig_;
+
+function fkSetting_(name) {
+  if (!fkConfig_) {
+    try { fkConfig_ = JSON.parse(PropertiesService.getScriptProperties().getProperty('FK_DEPLOYMENT_CONFIG')); }
+    catch (_) { throw new Error('FK_CONFIG_UNAVAILABLE'); }
+  }
+  var value = fkConfig_ && Object.hasOwn(fkConfig_, name) ? fkConfig_[name] : null;
+  if (typeof value !== 'string' || !value.trim() || value.trim() !== value) throw new Error('FK_CONFIG_UNAVAILABLE');
+  return value;
+}
+
+function fkIsSharedMailbox_(email) {
+  var prefix = fkSetting_('sharedMailboxPrefix'), domain = fkSetting_('sharedMailboxDomain');
+  return email === prefix + domain || ['2','3','4','5','6'].some(function(n) { return email === prefix + n + domain; });
+}
 
 function doPost(event) {
   try {
@@ -36,7 +47,7 @@ function functionalFolderPolicy_(idToken,operation,input) {
   if(!['INSPECT','PUBLISH'].includes(operation)||!input||Array.isArray(input)||typeof input!=='object')throw new Error('FK_FOLDER_POLICY_INPUT');
   var access=authorizeFaUser_(idToken);
   if(access.administrator!==true)throw new Error('FK_FOLDER_POLICY_FORBIDDEN');
-  var path='https://firestore.googleapis.com/v1/projects/'+FK_PROJECT_+'/databases/(default)/documents/runtimePolicy/folders';
+  var path='https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents/runtimePolicy/folders';
   var token=getFkSnapshotAccessToken_();
   function read(){
     var response=UrlFetchApp.fetch(path,{method:'get',headers:{Authorization:'Bearer '+token},muteHttpExceptions:true});
@@ -92,7 +103,9 @@ function enableFunctionalFolderBranch_(disabled,id) {
 
 function authorizeFaUser_(idToken, activityRanking) {
   if (typeof idToken !== 'string' || idToken.length < 100 || idToken.length > 10000) throw new Error('FK_AUTH_DENIED');
-  var identityResponse = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FA_API_KEY_, {
+  var faApiKey = PropertiesService.getScriptProperties().getProperty('FA_API_KEY');
+  if (!faApiKey || !faApiKey.trim()) throw new Error('FK_CONFIG_UNAVAILABLE');
+  var identityResponse = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(faApiKey.trim()), {
     method: 'post', contentType: 'application/json', payload: JSON.stringify({ idToken: idToken }), muteHttpExceptions: true
   });
   if (identityResponse.getResponseCode() !== 200) throw new Error('FK_AUTH_DENIED');
@@ -113,10 +126,10 @@ function authorizeFaUser_(idToken, activityRanking) {
   }
 
   var permissions, group;
-  if (email === FK_ADMIN_EMAIL_) {
+  if (email === fkSetting_('adminEmail')) {
     group = 'ADMINISTRADOR';
     permissions = FK_ALLOWED_SOURCES_;
-  } else if (email === FK_MANAGER_EMAIL_ && profile.role === 'gestor') {
+  } else if (email === fkSetting_('managerEmail') && profile.role === 'gestor') {
     group = 'GESTOR';
     var managerPermissions = profile.permissions || {};
     var allowed = [];
@@ -147,8 +160,8 @@ function readActivityRanking_(input) {
   var access=authorizeFaUser_(input.faIdToken,true);
   if(access.affiliation!=='team'&&access.affiliation!==input.group)throw Error('FK_AUTH_DENIED');
   var token=getFkSnapshotAccessToken_();
-  var readerToken=getFkSnapshotAccessToken_('fk-performance-reader@'+FK_PROJECT_+'.iam.gserviceaccount.com');
-  var root='https://firestore.googleapis.com/v1/projects/'+FK_PROJECT_+'/databases/(default)/documents';
+  var readerToken=getFkSnapshotAccessToken_(fkSetting_('reader'));
+  var root='https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents';
   var options={headers:{Authorization:'Bearer '+token},muteHttpExceptions:true};
   function get(path){
     var response=UrlFetchApp.fetch(root+'/'+path,options);
@@ -228,7 +241,7 @@ function submitFunctionalSurvey_(payload) {
   var response = validateFunctionalSurveyResponse_(payload.survey, payload.response);
   var uid = access.uid, survey = payload.survey, cycle = payload.cycle;
   var participationId = uid + '_' + survey + '_' + cycle;
-  var documentRoot = 'projects/' + FK_PROJECT_ + '/databases/(default)/documents/';
+  var documentRoot = 'projects/' + fkSetting_('fkProject') + '/databases/(default)/documents/';
   var writes = [];
   writes.push(createOnlyWrite_(documentRoot + 'surveyParticipation/' + participationId, {
     uid:uid, survey:survey, cycle:cycle, completed:true
@@ -247,7 +260,7 @@ function submitFunctionalSurvey_(payload) {
   }));
   writes.push({update:{name:documentRoot+'rankingSignals/current',fields:{}},
     updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]});
-  var result = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + FK_PROJECT_
+  var result = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + fkSetting_('fkProject')
     + '/databases/(default)/documents:commit', {
       method:'post', contentType:'application/json',
       headers:{Authorization:'Bearer ' + getFkSnapshotAccessToken_()},
@@ -264,7 +277,7 @@ function submitFunctionalSurvey_(payload) {
 /** FK owns this gate; the FA runtime policy is never consulted for FK activities. */
 function assertFunctionalFolderEnabled_(access,folderId) {
   if(access&&access.administrator)return;
-  var response=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+FK_PROJECT_+'/databases/(default)/documents/runtimePolicy/folders',{
+  var response=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents/runtimePolicy/folders',{
     method:'get',headers:{Authorization:'Bearer '+getFkSnapshotAccessToken_()},muteHttpExceptions:true});
   if(response.getResponseCode()===404)throw new Error('FK_FOLDER_DISABLED');
   if(response.getResponseCode()!==200)throw new Error('FK_FOLDER_POLICY_UNAVAILABLE');
@@ -401,9 +414,9 @@ function readTeamOverview_(idToken, subjectUid) {
   if (!subject || subject.uid !== subjectUid || !email || subject.active !== true || subject.access !== true)
     throw new Error('FK_TEAM_MEMBER_DENIED');
   var assignment = readFaDocument_(idToken, 'userCategories/' + sha256Hex_(JSON.stringify(email)));
-  if (!isEffectiveAssignment_(assignment, subjectUid, email)) throw new Error('FK_TEAM_MEMBER_DENIED');
+  if (!fkInstitutionalGroup_(assignment, subjectUid, email)) throw new Error('FK_TEAM_MEMBER_DENIED');
 
-  var root = 'https://firestore.googleapis.com/v1/projects/' + FK_PROJECT_ + '/databases/(default)/documents/';
+  var root = 'https://firestore.googleapis.com/v1/projects/' + fkSetting_('fkProject') + '/databases/(default)/documents/';
   var options = {method:'get', headers:{Authorization:'Bearer ' + getFkSnapshotAccessToken_()}, muteHttpExceptions:true};
   var responses = UrlFetchApp.fetchAll([
     Object.assign({url:root + 'functionalProfiles/' + encodeURIComponent(subjectUid)}, options),
@@ -432,8 +445,8 @@ function readTeamOverview_(idToken, subjectUid) {
 
 function writeOwnSnapshot_(snapshot) {
   validateSnapshot_(snapshot);
-  var root='projects/'+FK_PROJECT_+'/databases/(default)/documents/';
-  var response = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+FK_PROJECT_+
+  var root='projects/'+fkSetting_('fkProject')+'/databases/(default)/documents/';
+  var response = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+
     '/databases/(default)/documents:commit',{method:'post',contentType:'application/json',
       headers:{Authorization:'Bearer '+getFkSnapshotAccessToken_()},
       payload:JSON.stringify({writes:[{update:{name:root+'functionalProfiles/'+encodeURIComponent(snapshot.uid),
@@ -442,7 +455,7 @@ function writeOwnSnapshot_(snapshot) {
 }
 
 function readFaDocument_(idToken, path) {
-  var url = 'https://firestore.googleapis.com/v1/projects/' + FA_PROJECT_
+  var url = 'https://firestore.googleapis.com/v1/projects/' + fkSetting_('faProject')
     + '/databases/(default)/documents/' + path.split('/').map(encodeURIComponent).join('/');
   var response = UrlFetchApp.fetch(url, {method:'get', headers:{Authorization:'Bearer ' + idToken}, muteHttpExceptions:true});
   if (response.getResponseCode() !== 200) return null;
@@ -452,7 +465,7 @@ function readFaDocument_(idToken, path) {
 
 function signFkJwt_(payload, principal) {
   var signUrl = 'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/'
-    + encodeURIComponent(principal || FK_SIGNER_) + ':signJwt';
+    + encodeURIComponent(principal || fkSetting_('writer')) + ':signJwt';
   var signed;
   try {
     signed = UrlFetchApp.fetch(signUrl, {method:'post', contentType:'application/json',
@@ -483,7 +496,7 @@ function signFkJwt_(payload, principal) {
 /** FK snapshot operations use the narrowly scoped service account. */
 function getFkSnapshotAccessToken_(principal) {
   var now = Math.floor(Date.now() / 1000);
-  var assertion = signFkJwt_({iss:principal || FK_SIGNER_, scope:'https://www.googleapis.com/auth/datastore',
+  var assertion = signFkJwt_({iss:principal || fkSetting_('writer'), scope:'https://www.googleapis.com/auth/datastore',
     aud:'https://oauth2.googleapis.com/token', iat:now, exp:now + 3600}, principal);
   var response = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
     method:'post', contentType:'application/x-www-form-urlencoded',
@@ -669,7 +682,7 @@ function fkRestoreFbScoreEvidence_(ledger,totals,rules,token,readTime,effectiveF
     if(path){paths.add(path);candidates.push({row:row,path:path,html:html});}
   });
   if(!paths.size)return;
-  var docs=fkReadScoreDocuments_('sahmt-gestao-5ae66',Array.from(paths),
+  var docs=fkReadScoreDocuments_(fkSetting_('fbProject'),Array.from(paths),
     ['activityId','uid','trainingId','attempts','suggestionDecision','sourceType','sourceId','points'],token,readTime);
   candidates.forEach(function(item){
     var d=item.row.value, evidence=docs.get(item.path);
@@ -716,7 +729,7 @@ function fkContributionGrades_(ledgers,totals,token,readTime){
       if(key)ids.add(sha256Hex_(JSON.stringify(key)));
     });
   });
-  var documents=fkReadScoreDocuments_(FK_PROJECT_,Array.from(ids,function(id){return 'functionalContributionScores/'+id;}),
+  var documents=fkReadScoreDocuments_(fkSetting_('fkProject'),Array.from(ids,function(id){return 'functionalContributionScores/'+id;}),
     ['uid','source','cents'],token,readTime);
   var grades=new Map();
   ids.forEach(function(id){
@@ -906,8 +919,8 @@ function fkPerformanceReferences_(team,fbRows,fcRows,fbRevision,headers,readTime
         muteHttpExceptions:true,contentType:'application/json',payload:JSON.stringify({documents:Array.from(names.keys()),mask:{fieldPaths:fieldPaths},readTime:readTime})}});
     }
   }
-  enqueue('sahmt-gestao-5ae66',training,['title']);
-  enqueue('indicadores---sahmt',[...occurrences,...claims],['origin','sequence','uid','createdAt']);
+  enqueue(fkSetting_('fbProject'),training,['title']);
+  enqueue(fkSetting_('fcProject'),[...occurrences,...claims],['origin','sequence','uid','createdAt']);
   if(!batches.length)return refs;
   try {
     var responses=UrlFetchApp.fetchAll(batches.map(function(batch){return batch.request;}));
@@ -946,20 +959,20 @@ function syncTeamPerformance_(scheduled) {
 function fkScoresChanged_(previous,cutoff) {
   var readTime=new Date(cutoff).toISOString();
   var sources=[
-    ['sahmt-gestao-5ae66',['fbPerformanceReference/team']],
-    ['indicadores---sahmt',['fcPerformanceReference/team','rankingSignals/current']],
-    ['outros-48120',['fePerformanceReference/current','rankingSignals/current']],
-    ['sahmt-checklist-fg',['rankingSignals/current']],
-    ['sahmt-escala-fj',['rankingSignals/current']],
-    [FK_PROJECT_,['rankingSignals/current']]
+    [fkSetting_('fbProject'),['fbPerformanceReference/team']],
+    [fkSetting_('fcProject'),['fcPerformanceReference/team','rankingSignals/current']],
+    [fkSetting_('feProject'),['fePerformanceReference/current','rankingSignals/current']],
+    [fkSetting_('fgProject'),['rankingSignals/current']],
+    [fkSetting_('fjProject'),['rankingSignals/current']],
+    [fkSetting_('fkProject'),['rankingSignals/current']]
   ];
   var writer=getFkSnapshotAccessToken_();
-  var runtimeUrl='https://firestore.googleapis.com/v1/projects/'+FK_PROJECT_+
+  var runtimeUrl='https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+
     '/databases/(default)/documents/functionalPerformanceRuntime/current?readTime='+encodeURIComponent(readTime);
   var runtimeResult=UrlFetchApp.fetch(runtimeUrl,{headers:{Authorization:'Bearer '+writer},muteHttpExceptions:true});
   if(runtimeResult.getResponseCode()===404)return true;
   if(runtimeResult.getResponseCode()!==200)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE_RUNTIME');
-  var reader=getFkSnapshotAccessToken_('fk-performance-reader@'+FK_PROJECT_+'.iam.gserviceaccount.com');
+  var reader=getFkSnapshotAccessToken_(fkSetting_('reader'));
   function request(root,method,body,access) {
     return {url:'https://firestore.googleapis.com/v1/'+root+':'+method,method:'post',
       headers:{Authorization:'Bearer '+access},contentType:'application/json',muteHttpExceptions:true,
@@ -968,16 +981,16 @@ function fkScoresChanged_(previous,cutoff) {
   var probes=sources.map(function(source){
     var root='projects/'+source[0]+'/databases/(default)/documents';
     return request(root,'batchGet',{documents:source[1].map(function(path){return root+'/'+path;}),
-      mask:{fieldPaths:['updatedAt']}},source[0]===FK_PROJECT_?writer:reader);
+      mask:{fieldPaths:['updatedAt']}},source[0]===fkSetting_('fkProject')?writer:reader);
   });
   ['functionalScoringRules','functionalContributionTotals','functionalContributionScores'].forEach(function(collection){
-    probes.push(request('projects/'+FK_PROJECT_+'/databases/(default)/documents','runQuery',{structuredQuery:{
+    probes.push(request('projects/'+fkSetting_('fkProject')+'/databases/(default)/documents','runQuery',{structuredQuery:{
       from:[{collectionId:collection}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
       where:{fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN',value:{timestampValue:new Date(previous).toISOString()}}}
     }},reader));
   });
   // Older producers already timestamp their confirmed ledger entries.
-  [['indicadores---sahmt','qmentumScoreEvents'],['sahmt-checklist-fg','fgPerformanceLedger']].forEach(function(source){
+  [[fkSetting_('fcProject'),'qmentumScoreEvents'],[fkSetting_('fgProject'),'fgPerformanceLedger']].forEach(function(source){
     probes.push(request('projects/'+source[0]+'/databases/(default)/documents','runQuery',{structuredQuery:{
       from:[{collectionId:source[1]}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
       where:{fieldFilter:{field:{fieldPath:'createdAt'},op:'GREATER_THAN',value:{timestampValue:new Date(previous).toISOString()}}}
@@ -1021,15 +1034,15 @@ function syncChangedScores_() {
 function consolidateTeamPerformance_(scheduled,cutoff) {
   var lastRun = Number(PropertiesService.getScriptProperties().getProperty('FK_PERFORMANCE_UPDATED_AT') || 0);
   if (!scheduled && Date.now() - lastRun < 50 * 60 * 1000) return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
-  var token = getFkSnapshotAccessToken_('fk-performance-reader@' + FK_PROJECT_ + '.iam.gserviceaccount.com');
+  var token = getFkSnapshotAccessToken_(fkSetting_('reader'));
   var headers = {Authorization:'Bearer ' + token};
   var readTime = new Date(cutoff || Date.now() - 10000).toISOString();
   var sources = [
-    ['sahmt-gestao-5ae66','fbPerformance','total','current','team'],
-    ['indicadores---sahmt','fcPerformance','performanceTotal','state','team'],
-    ['outros-48120','fePerformance','total','current','current'],
-    ['sahmt-checklist-fg','fgPerformance','points','state',null],
-    ['sahmt-escala-fj','fjPerformance','total',null,null]
+    [fkSetting_('fbProject'),'fbPerformance','total','current','team'],
+    [fkSetting_('fcProject'),'fcPerformance','performanceTotal','state','team'],
+    [fkSetting_('feProject'),'fePerformance','total','current','current'],
+    [fkSetting_('fgProject'),'fgPerformance','points','state',null],
+    [fkSetting_('fjProject'),'fjPerformance','total',null,null]
   ];
   var requests = [];
   function base(project) {
@@ -1046,8 +1059,8 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     requests.push({url:base(project)+'/'+path+'?readTime='+encodeURIComponent(readTime),method:'get',headers:headers,muteHttpExceptions:true});
     return requests.length-1;
   }
-  query(FA_PROJECT_,'users',['uid','email','active','access']);
-  query(FA_PROJECT_,'userCategories',['uid','email','schemaVersion','identityStatus','memberCategories']);
+  query(fkSetting_('faProject'),'users',['uid','email','active','access']);
+  query(fkSetting_('faProject'),'userCategories',['uid','email','schemaVersion','identityStatus','memberCategories']);
   var inputs = sources.map(function(source){
     var project=source[0], prefix=source[1], rows=requests.length;
     query(project,prefix+'Summaries',['uid',source[2],'revision','status','performanceRevision']);
@@ -1059,7 +1072,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   query(sources[2][0],'fePerformanceAwards',['uid','survey','cycle','category','points','createdAt'],{limit:2001});
   var fkWriter=getFkSnapshotAccessToken_();
   var fkSurveyAwards=requests.length;
-  var fkAwardRequest=queryRequest(FK_PROJECT_,'functionalPerformanceAwards',
+  var fkAwardRequest=queryRequest(fkSetting_('fkProject'),'functionalPerformanceAwards',
     ['uid','survey','cycle','category','points'],{limit:2001});
   requests.push(fkAwardRequest);
   var performanceFilter={fieldFilter:{field:{fieldPath:'category'},op:'EQUAL',value:{stringValue:'PERFORMANCE'}}};
@@ -1102,7 +1115,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   var assignments=new Map(records(1).map(function(row){return [row.id,row.value];}));
   var groups=new Map(records(0).flatMap(function(row){
     var p=row.value,email=normalizeEmail_(p.email);
-    if(p.uid!==row.id||p.active!==true||p.access!==true||!email||/^anestesiahmtforms[2-6]?@gmail\.com$/.test(email))return [];
+    if(p.uid!==row.id||p.active!==true||p.access!==true||!email||fkIsSharedMailbox_(email))return [];
     var group=fkInstitutionalGroup_(assignments.get(sha256Hex_(JSON.stringify(email))),p.uid,email);
     return group?[[p.uid,group]]:[];
   }));
@@ -1186,7 +1199,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     fbCredits=records(index,4000);
   }
   var refs=fkPerformanceReferences_(team,ledgers[0].rows,ledgers[1].rows,fbRevision,headers,readTime);
-  var rules=fkScoringRevisions_(fkReadScoreDocuments_(FK_PROJECT_,FK_CONSOLIDATED_RULE_IDS_.map(function(id){
+  var rules=fkScoringRevisions_(fkReadScoreDocuments_(fkSetting_('fkProject'),FK_CONSOLIDATED_RULE_IDS_.map(function(id){
     return 'functionalScoringRules/'+id;
   }),['points','version','updatedAt','revisions'],fkWriter,readTime));
   fkRestoreFbScoreEvidence_(ledgers[0],totals,rules,token,readTime,fbEffectiveFrom);
@@ -1205,7 +1218,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   var last=PropertiesService.getScriptProperties();
   var updatedAt=Date.parse(readTime);
   if(updatedAt<=Number(last.getProperty('FK_PERFORMANCE_UPDATED_AT')||0))return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
-  var root='projects/'+FK_PROJECT_+'/databases/(default)/documents/';
+  var root='projects/'+fkSetting_('fkProject')+'/databases/(default)/documents/';
   var batches=[],writes=[],batchSize=0,publish=[];
   function addWrites(group){
     var size=JSON.stringify(group).length;
@@ -1272,7 +1285,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   batches.push(publish);
   var writerHeaders={Authorization:'Bearer '+fkWriter};
   batches.forEach(function(batch){
-    var result=UrlFetchApp.fetch(base(FK_PROJECT_)+':commit',{method:'post',headers:writerHeaders,contentType:'application/json',
+    var result=UrlFetchApp.fetch(base(fkSetting_('fkProject'))+':commit',{method:'post',headers:writerHeaders,contentType:'application/json',
       payload:JSON.stringify({writes:batch}),muteHttpExceptions:true});
     if(result.getResponseCode()!==200)throw new Error('FK_PERFORMANCE_WRITE_FAILED');
   });
@@ -1290,7 +1303,7 @@ function functionalDosimetry_(idToken,input){
   if(!(access.administrator&&access.uid===input.subjectUid)){var assignment=readFaDocument_(idToken,'userCategories/'+sha256Hex_(JSON.stringify(email)));if(!isEffectiveAssignment_(assignment,input.subjectUid,email))throw new Error('FK_TEAM_MEMBER_DENIED');}
   assertFunctionalFolderEnabled_(access,'funcional/biosseguranca/dosimetria');
   return {actor:access,email:email};}
- var authorized=authorize(),root='projects/'+FK_PROJECT_+'/databases/(default)/documents/';
+ var authorized=authorize(),root='projects/'+fkSetting_('fkProject')+'/databases/(default)/documents/';
  var response=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/'+root+'occupationalDosimetry/'+input.subjectUid+'_'+input.year,{method:'get',headers:{Authorization:'Bearer '+getFkSnapshotAccessToken_()},muteHttpExceptions:true});
  if(response.getResponseCode()!==200&&response.getResponseCode()!==404)throw new Error('FK_DOSIMETRY_UNAVAILABLE');
  var record=response.getResponseCode()===200?decodeFirestoreFields_(JSON.parse(response.getContentText()).fields||{}):null;
@@ -1300,7 +1313,7 @@ function functionalDosimetry_(idToken,input){
 }
 
 function functionalDosimetryRoster_(idToken) {
-  var root='https://firestore.googleapis.com/v1/projects/'+FA_PROJECT_+'/databases/(default)/documents';
+  var root='https://firestore.googleapis.com/v1/projects/'+fkSetting_('faProject')+'/databases/(default)/documents';
   var responses=UrlFetchApp.fetchAll(['users','userCategories'].map(function(collection){return {url:root+':runQuery',method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+idToken},muteHttpExceptions:true,
     payload:JSON.stringify({structuredQuery:{from:[{collectionId:collection}],limit:401}})};}));
   var records=responses.map(function(response){if(response.getResponseCode()!==200)throw new Error('FK_DOSIMETRY_UNAVAILABLE');var rows=JSON.parse(response.getContentText()).filter(function(r){return r.document;});if(rows.length>=401)throw new Error('FK_DOSIMETRY_LIMIT');return rows.map(function(r){return Object.assign({id:r.document.name.split('/').pop()},decodeFirestoreFields_(r.document.fields||{}));});});
@@ -1309,7 +1322,7 @@ function functionalDosimetryRoster_(idToken) {
 }
 function functionalDosimetryBatchGet_(names, token) {
   var result={};if(!names.length)return result;
-  var response=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+FK_PROJECT_+'/databases/(default)/documents:batchGet',{method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+token},payload:JSON.stringify({documents:names}),muteHttpExceptions:true});
+  var response=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents:batchGet',{method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+token},payload:JSON.stringify({documents:names}),muteHttpExceptions:true});
   if(response.getResponseCode()!==200)throw new Error('FK_DOSIMETRY_UNAVAILABLE');
   var rows=JSON.parse(response.getContentText());if(!Array.isArray(rows)||rows.length!==names.length)throw new Error('FK_DOSIMETRY_UNAVAILABLE');
   rows.forEach(function(r){var name=r.found&&r.found.name||r.missing;if(names.indexOf(name)<0||Object.prototype.hasOwnProperty.call(result,name))throw new Error('FK_DOSIMETRY_UNAVAILABLE');result[name]=r.found?{record:decodeFirestoreFields_(r.found.fields||{}),updateTime:r.found.updateTime}:null;});return result;
@@ -1332,7 +1345,7 @@ function functionalDosimetryImport_(idToken,input) {
   var access=authorizeFaUser_(idToken);if(!access.administrator)throw new Error('FK_AUTH_DENIED');
   var roster=functionalDosimetryRoster_(idToken),byUid=Object.create(null);roster.forEach(function(p){byUid[p.uid]=p;});
   if(!roster.length)throw new Error('FK_TEAM_MEMBER_DENIED');
-  var root='projects/'+FK_PROJECT_+'/databases/(default)/documents/';
+  var root='projects/'+fkSetting_('fkProject')+'/databases/(default)/documents/';
   var token=getFkSnapshotAccessToken_(),paths=[];roster.forEach(function(p){paths.push(root+'occupationalDosimetryBindings/'+p.uid,root+'occupationalDosimetry/'+p.uid+'_'+input.year);});
   var documents=functionalDosimetryBatchGet_(paths,token),nameMap=Object.create(null);
   roster.forEach(function(p){var d=documents[root+'occupationalDosimetryBindings/'+p.uid],binding=d&&d.record;
@@ -1362,7 +1375,7 @@ function functionalDosimetryImport_(idToken,input) {
   var fresh=authorizeFaUser_(idToken);if(!fresh.administrator||fresh.uid!==access.uid)throw new Error('FK_AUTH_DENIED');
   var latest=functionalDosimetryRoster_(idToken);input.rows.forEach(function(r){var p=latest.filter(function(p){return p.uid===r.uid&&p.email===byUid[r.uid].email;});if(p.length!==1)throw new Error('FK_TEAM_MEMBER_DENIED');});
   if(writes.length){writes.push(createOnlyWrite_(root+'occupationalDosimetryImports/'+batchId,{schemaVersion:1,year:input.year,issuedOn:input.issuedOn,actorUid:access.uid,createdAt:at,sourceFingerprint:input.sourceFingerprint,fileName:input.fileName,records:changed}));
-    var response=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+FK_PROJECT_+'/databases/(default)/documents:commit',{method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+token},payload:JSON.stringify({writes:writes}),muteHttpExceptions:true});
+    var response=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents:commit',{method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+token},payload:JSON.stringify({writes:writes}),muteHttpExceptions:true});
     if(response.getResponseCode()===409||response.getResponseCode()===400&&/FAILED_PRECONDITION|ABORTED/.test(response.getContentText()))throw new Error('FK_DOSIMETRY_CONFLICT');
     if(response.getResponseCode()<200||response.getResponseCode()>=300)throw new Error('FK_DOSIMETRY_WRITE_FAILED');}
   return {code:'FK_DOSIMETRY_IMPORTED',year:input.year,updated:changed,unchanged:input.rows.length-changed};
