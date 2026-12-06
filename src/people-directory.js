@@ -55,12 +55,26 @@ const participationLabels={
 };
 const pendingDocumentsBadge='<span class="people-documents-pending" data-documents-pending hidden>Incompleto</span>';
 const participationStatusLabels={complete:'Completo',incomplete:'',unanswered:'Não realizado',unknown:'Status indisponível'};
+const peopleActivityLabels={
+ complete:'Todas as atividades completas',
+ incomplete:'Atividades incompletas',
+ unanswered:'Há atividades não realizadas',
+ unknown:'Situação geral das atividades indisponível'
+};
 const validCycle=cycle=>typeof cycle==='string'&&/^\d{4}$/.test(cycle);
 
-function setParticipationState({details,status,documents},state,label=participationStatusLabels[state]) {
+function setParticipationState({card,details,status,documents},state,label=participationStatusLabels[state]) {
  details.dataset.registrationState=state;
  status.textContent=label;
  if(documents)documents.hidden=state!=='incomplete';
+ if(!card)return;
+ const states=Array.from(card.querySelectorAll('[data-person-registration], [data-person-participation]'),panel=>panel.dataset.registrationState);
+ let overall='unknown';
+ if(states.includes('unanswered'))overall='unanswered';
+ else if(states.length&&states.every(value=>value==='complete'||value==='incomplete'))
+  overall=states.includes('incomplete')?'incomplete':'complete';
+ card.dataset.peopleActivityState=overall;
+ card.querySelector('[data-people-activity-label]').textContent=peopleActivityLabels[overall];
 }
 
 function cycleCard(cycle,confirmed,completion) {
@@ -88,8 +102,9 @@ function personCard({contact,profile,email,name},index,{showContact,showRegistra
    <div data-person-fc aria-live="polite"></div>
   </details>`:'';
  const contents=contactInfo+accountActions+professional+participation;
- return `<li data-people-card data-people-search="${search}">${contents
-  ?`<details class="people-card"><summary class="people-card-name"><strong>${displayName}</strong></summary><div class="people-card-body">${contents}</div></details>`
+ const activityLabelId=professional||participation?`people-activity-label-${index}`:'';
+ return `<li data-people-card="${index}" data-people-search="${search}">${contents
+  ?`<details class="people-card"><summary class="people-card-name"${activityLabelId?` aria-describedby="${activityLabelId}"`:''}><strong>${displayName}</strong></summary><div class="people-card-body">${contents}</div></details>${activityLabelId?`<span class="sr-only" id="${activityLabelId}" data-people-activity-label>Consultando situação das atividades</span>`:''}`
   :`<div class="people-card-name"><strong>${displayName}</strong></div>`}</li>`;
 }
 
@@ -152,11 +167,13 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
   }
   host.querySelector('[data-people-no-match]').hidden=visible>0;
  });
- const professionalPanels=Array.from(host.querySelectorAll('[data-person-registration]'),details=>({
-  details,email:rows[Number(details.dataset.personRegistration)].email,
-  target:details.querySelector('[data-person-fc]'),status:details.querySelector('[data-registration-status]'),
-  documents:details.querySelector('[data-documents-pending]')
- }));
+ const cards=new Map(Array.from(host.querySelectorAll('[data-people-card]'),card=>[Number(card.dataset.peopleCard),card]));
+ const professionalPanels=Array.from(host.querySelectorAll('[data-person-registration]'),details=>{
+  const index=Number(details.dataset.personRegistration);
+  return {card:cards.get(index),details,email:rows[index].email,
+   target:details.querySelector('[data-person-fc]'),status:details.querySelector('[data-registration-status]'),
+   documents:details.querySelector('[data-documents-pending]')};
+ });
  let professionalRequest;
  function refreshProfessional(){
   if(!professionalPanels.length||!registrationCurrent())return;
@@ -169,6 +186,7 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
     for(const panel of professionalPanels){
      const entry=entries.get(panel.email);
      if(entry===null)setParticipationState(panel,'unknown','Vínculo ambíguo');
+     else if(entry&&typeof entry.documentsPending!=='boolean')setParticipationState(panel,'unknown','Realizado · documentos indisponíveis');
      else setParticipationState(panel,entry?.documentsPending===true?'incomplete':entry?'complete':'unanswered');
      panel.target.innerHTML=cycleCard(cycle,Boolean(entry),entry?.completedAt);
     }
@@ -184,12 +202,13 @@ export function mountPeopleDirectory(host,{contacts,profiles,registrationRequest
  for(const {details} of professionalPanels)details.addEventListener('toggle',()=>{if(details.open)return refreshProfessional();});
  void refreshProfessional();
  const refreshParticipation=participationKinds.flatMap(kind=>{
-  const panels=Array.from(host.querySelectorAll(`[data-person-participation="${kind}"]`),details=>({
-   details,uid:rows[Number(details.dataset.participationPerson)].profile.uid,
-   status:details.querySelector('[data-registration-status]'),
-   target:details.querySelector('[data-participation-record]'),
-   documents:kind==='vaccination'?details.querySelector('[data-documents-pending]'):null
-  }));
+  const panels=Array.from(host.querySelectorAll(`[data-person-participation="${kind}"]`),details=>{
+   const index=Number(details.dataset.participationPerson);
+   return {card:cards.get(index),details,uid:rows[index].profile.uid,
+    status:details.querySelector('[data-registration-status]'),
+    target:details.querySelector('[data-participation-record]'),
+    documents:kind==='vaccination'?details.querySelector('[data-documents-pending]'):null};
+  });
   if(!panels.length)return [];
   let request;
   function refresh(){
