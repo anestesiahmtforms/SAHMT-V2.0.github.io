@@ -187,7 +187,7 @@ export function mountOccurrenceFollowup(host,{
     const pending=render(occurrenceProtocol(entry),'<p role="status">Abrindo ocorrência…</p>',()=>records(true));
     try{
       const {entry:promptSource,original}=await repository.readOccurrenceFollowup({uid,id:entry.id,
-        includeOriginal:true});
+        includeOriginal:!entry.responsesClosedAt&&!entry.analysisClosed});
       if(!pending())return;
       if(!promptSource)throw Error('OCCURRENCE_RECORD_NOT_FOUND');
       detail(entry,editor,promptSource,original);
@@ -202,7 +202,8 @@ export function mountOccurrenceFollowup(host,{
     const mayShowOriginal=!sahmt||isAdministrator()&&!entry.analysisStarted&&!entry.analysisClosed;
     const report=sahmt&&entry.analysisClosed?'':descriptionMarkup(mayShowOriginal?promptSource:entry,mayShowOriginal?original:undefined);
     // Keep identity separate from the redacted description, questionnaire and AI context.
-    const authorLabel=sahmt&&isAdministrator()
+    const authorLabel=sahmt&&isAdministrator()&&!entry.responsesClosedAt&&!entry.analysisClosed&&
+      !promptSource.responsesClosedAt&&!promptSource.analysisClosed
       ? original?.anonymous===true?'Anônimo'
         : original?.anonymous===false&&typeof original.authorLabel==='string'&&original.authorLabel.trim()
           ? original.authorLabel.trim():'Não disponível'
@@ -232,11 +233,15 @@ export function mountOccurrenceFollowup(host,{
           onChainChanged?.();
         }
       },
-      onResponsesClosed:()=>{closePromptInteraction?.();if(sahmt)onChainChanged?.();},
+      onResponsesClosed:()=>{
+        closePromptInteraction?.();
+        if(sahmt){body.querySelector('[data-occurrence-author]')?.remove();onChainChanged?.();}
+      },
       onResultDraft:()=>{
         if(sahmt){
           closePromptInteraction?.();
           promptActions.hidden=true;
+          body.querySelector('[data-occurrence-author]')?.remove();
           const report=body.querySelector('.occurrence-followup-report');
           if(report)report.hidden=true;
         }
@@ -244,9 +249,8 @@ export function mountOccurrenceFollowup(host,{
       onResultPublished:resultAt=>{
         promptActions.hidden=true;promptPanel.replaceChildren();
         if(sahmt){
-          const author=body.querySelector('[data-occurrence-author]');
-          const questionnaire=body.querySelector('[data-occurrence-questionnaire]');
-          if(author)author.after(questionnaire);else body.prepend(questionnaire);
+          body.querySelector('[data-occurrence-author]')?.remove();
+          body.prepend(body.querySelector('[data-occurrence-questionnaire]'));
           entry.resultAt=resultAt;entry.acknowledged=false;onChainChanged?.();
         }
       },
