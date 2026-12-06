@@ -613,8 +613,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     detailDialog.querySelector('[data-fk-detail-icon]').innerHTML=sourceIcon('performance');
     const body=detailDialog.querySelector('[data-fk-detail-body]');
     body.innerHTML='<div class="functional-ranking-groups"></div><div data-ranking-results aria-live="polite"></div>'+
-      '<dialog class="functional-detail functional-activity-banner" aria-label="Atividades pontuadas">'+
-      '<div class="functional-detail-body" data-activity-banner></div><footer><form method="dialog">'+
+      '<dialog class="functional-detail functional-activity-banner" aria-labelledby="fk-activity-banner-title" aria-describedby="fk-activity-banner-name">'+
+      '<header><h2 id="fk-activity-banner-title" tabindex="-1" autofocus>Desempenho em Atividades</h2>'+
+      '<p id="fk-activity-banner-name" data-member-name></p></header>'+
+      '<div class="functional-detail-body" data-activity-banner role="region" aria-label="Atividades pontuadas" tabindex="0"></div><footer><form method="dialog">'+
       '<button class="functional-detail-back" type="submit">Voltar à classificação</button></form></footer></dialog>';
     panel=body.querySelector('dialog');
     const result=body.querySelector('[data-ranking-results]');
@@ -640,16 +642,19 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(!person||!current())return;
       const target=++detailRequest,group=selected;
       const content=panel.querySelector('[data-activity-banner]');
-      const heading='<h3 data-member-name data-member-group="'+escapeHtml(group)+'">'+escapeHtml(person.name)+'</h3>';
-      content.innerHTML=heading+'<p role="status">Carregando atividades…</p>';
+      const name=panel.querySelector('#fk-activity-banner-name');
+      name.textContent=person.name;
+      name.setAttribute('data-member-group',group);
+      content.innerHTML='<p role="status">Carregando atividades…</p>';
       panel.showModal();
+      content.scrollTop=0;
       try{
         const data=await readFunctionalActivityRanking({faAuth,uid:faAuth.currentUser.uid,group,subjectUid:uid,isCurrent:current});
         if(current()&&panel.open&&target===detailRequest)
-          content.innerHTML=heading+renderRankingActivityDetails(person,data.sections);
+          content.innerHTML=renderRankingActivityDetails(person,data.sections);
       }catch{
         if(current()&&panel.open&&target===detailRequest)
-          content.innerHTML=heading+renderRankingActivityDetails(person)+'<p>O extrato consolidado está indisponível neste momento.</p>';
+          content.innerHTML=renderRankingActivityDetails(person)+'<p>O extrato consolidado está indisponível neste momento.</p>';
       }
     };
     detailDialog.showModal();
