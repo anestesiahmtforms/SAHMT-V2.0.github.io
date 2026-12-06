@@ -155,7 +155,9 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const intro={hidden:false},topics={hidden:true},tenure={hidden:true},duration={},topicsTitle={hidden:true,focus(){this.focused=true;}};
  const listeners=new Map(),recognition={hidden:true},teamStatus={},select={disabled:true,focus(){}},owner={setAttribute(name,value){this[name]=value;}};
  const picker={hidden:true,querySelector:s=>s==='[data-fk-subject]'?select:teamStatus};
- const rankingPanel={open:false,close(){this.open=false;}};
+ const activityName={setAttribute(name,value){this[name]=value;}},activityBody={scrollTop:120};
+ const rankingPanel={open:false,showModal(){this.open=true;},close(){this.open=false;},
+  querySelector:key=>({'#fk-activity-banner-name':activityName,'[data-activity-banner]':activityBody})[key]};
  const rankingButtons={children:[],append(child){this.children.push(child);}},rankingResults={},rankRefresh={},entriesMore={};
  const button={setAttribute(){},focus(){}},detailBody={innerHTML:'',querySelector(key){return {'[data-performance-history]':entriesMore,'.functional-ranking-groups':rankingButtons,'[data-ranking-results]':rankingResults,'[data-ranking-refresh]':rankRefresh,'dialog':rankingPanel}[key];},replaceChildren(){this.innerHTML='';rankingButtons.children=[];}},detailTitle={setAttribute(_name,value){this.folderState=value;},removeAttribute(){this.folderState='';}},detailIcon={replaceChildren(){}};
  const detail={open:false,showModal(){this.open=true;},close(){this.open=false;this.onClose?.();},
@@ -188,7 +190,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
- return {emit,live,tick:()=>timers.forEach(fn=>fn()),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,paths,rankRefresh,rankingButtons,rankingResults,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
+ return {emit,live,tick:()=>timers.forEach(fn=>fn()),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,paths,rankRefresh,rankingButtons,rankingResults,rankingPanel,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
 }
 
 test('a non-effective user cannot open individual performance from a saved FK profile',async()=>{
@@ -278,7 +280,8 @@ test('activity ranking gives effective members all groups and reloads confirmed 
  let total=7;
  const requested=[];
  const people=[{uid:'ana',name:'Ana',institutionalGroup:'resident',items:[]}];
- const f=ui({rankingPeople:people,nativeRanking:async({group})=>{
+ const f=ui({rankingPeople:people,nativeRanking:async({group,subjectUid})=>{
+  if(subjectUid)return {sections:[{source:'FC',entries:[{label:'Atividade pontuada',points:3}]}]};
   requested.push(group);
   return {rows:[{uid:'ana',institutionalGroup:'resident',total,obligationCredits:[]}],rules:[],totals:[]};
  }});
@@ -292,6 +295,16 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   total=8;f.tick();await turn();
   assert.match(f.rankingResults.innerHTML,/Ana.*8 pontos/);
   assert.deepEqual(requested,['team','resident','resident']);
+  assert.match(f.detailBody.innerHTML,/<header><h2[^>]*>Desempenho em Atividades<\/h2><p id="fk-activity-banner-name"[^>]*><\/p><\/header><div[^>]*data-activity-banner[^>]*><\/div><footer><form method="dialog">.*Voltar à classificação/);
+  await f.rankingResults.onclick({target:{closest:()=>({dataset:{fkActivityPerson:'ana'}})}});
+  assert.equal(f.rankingPanel.open,true);
+  assert.equal(f.activityName.textContent,'Ana');
+  assert.equal(f.activityName['data-member-group'],'resident');
+  assert.equal(f.activityBody.scrollTop,0);
+  assert.match(f.activityBody.innerHTML,/Atividade pontuada/);
+  f.rankingPanel.close();
+  assert.equal(f.detail.open,true);
+  assert.equal(f.rankingButtons.children[1].textContent,'Residentes');
   f.detail.close();f.tick();await turn();
   assert.equal(requested.length,3);
  }finally{cleanup();}

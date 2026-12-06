@@ -455,6 +455,32 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   padding: .55rem .75rem;
 }
 .functional-activity-banner { width: min(42rem, calc(100% - 2rem)); }
+/* The app shell sets overflow:auto on dialogs. Keep scrolling inside the activity list. */
+.app-shell dialog.functional-activity-banner[open] { overflow: hidden !important; }
+.functional-activity-banner > header {
+  display: grid;
+  gap: .25rem;
+  padding-block: 10px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  background: #ecf5f3;
+  color: #18383e;
+}
+.functional-activity-banner > header > p { margin: 0; font-weight: 800; }
+.app-shell dialog.functional-activity-banner > .functional-detail-body {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #527d77 #ecf5f3;
+  scrollbar-gutter: stable;
+}
+.app-shell dialog.functional-activity-banner > .functional-detail-body::-webkit-scrollbar {
+  display: block !important;
+  width: 8px !important;
+}
+.functional-activity-banner > .functional-detail-body::-webkit-scrollbar-thumb {
+  background: #527d77;
+  border-radius: 8px;
+}
 .functional-performance-actions { display: grid; gap: .75rem; }
 .functional-score-band {
   align-items: center;
