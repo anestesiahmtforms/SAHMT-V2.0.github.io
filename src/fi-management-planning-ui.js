@@ -7,7 +7,7 @@ const sortLabel=row=>row.name||row.title||row.description||row.id;
 export async function mountFiManagementPlanning(host,{mode,store,current}){
  const action=mode==='acoes';
  host.innerHTML='<form class="fi-planning-form"><div class="fi-planning-fields">'+
-  '<div><label for="fi-planning-user">Usuário</label><select id="fi-planning-user" name="responsibleUser" aria-describedby="fi-planning-user-status" disabled></select>'+
+  '<div><label for="fi-planning-user">'+(action?'RESPONSÁVEL':'GESTOR')+'</label><select id="fi-planning-user" name="responsibleUser" aria-describedby="fi-planning-user-status" disabled></select>'+
   '<p id="fi-planning-user-status" role="status"></p><button type="button" class="secondary-button" data-planning-users-retry hidden>Recarregar usuários</button></div>'+
   '<div><label for="fi-planning-area">Área</label><select id="fi-planning-area" name="area" required disabled></select></div>'+
   (action?'<div><label for="fi-planning-plan">Plano de ação</label><select id="fi-planning-plan" name="plan" required disabled></select></div>':'')+
