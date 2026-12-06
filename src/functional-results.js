@@ -51,7 +51,7 @@ export async function loadFunctionalResult({key,year,uid,subjectUid,administrato
 
 export const functionalResponseTopics=Object.freeze(['professionalRegistration','vaccination',...surveys]);
 
-export async function loadFunctionalResponseStatus({key,uid,subjectUid,administrator,faAuth,isCurrent}){
+export async function loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent}){
   if(subjectUid!==uid&&!administrator)return null;
   if(surveys.includes(key)){
     const own=subjectUid===uid;
@@ -66,6 +66,7 @@ export async function loadFunctionalResponseStatus({key,uid,subjectUid,administr
   const {record,files,unavailable}=await loadFunctionalResult({key,year:resultYears(key)[0],uid,subjectUid,administrator,faAuth,isCurrent});
   if(unavailable)return null;
   if(!record)return 'unanswered';
+  if(key==='professionalRegistration'&&(subjectGroup==='resident'||subjectGroup==='substitute'))return 'complete';
   return Array.isArray(files)?(files.length?'complete':'incomplete'):null;
 }
 

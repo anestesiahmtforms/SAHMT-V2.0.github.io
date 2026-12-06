@@ -507,13 +507,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   async function refreshResponseStatuses() {
     if(!topicsOpened||!visibleSources||!ownSession())return;
     const revision=++responseRevision,subjectUid=selection||uid;
+    const subjectGroup=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
     const current=()=>ownSession()&&revision===responseRevision&&(selection||uid)===subjectUid;
     await Promise.all(functionalResponseTopics.map(async key=>{
       const isCurrent=()=>current()&&operationalContentAllowed(sourceFolders[key]);
       if(!isCurrent())return;
       let status='';
       try{
-        status=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid,administrator,faAuth,isCurrent}),20000,'FK_RESPONSE_STATUS_TIMEOUT')||'';
+        status=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent}),20000,'FK_RESPONSE_STATUS_TIMEOUT')||'';
       }catch{/* Leave the status neutral if the source could not be checked. */}
       if(!isCurrent())return;
       responseStatuses[key]=status;
@@ -581,7 +582,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const {snapshot:profile,recognition,performance}=await readFunctionalTeamOverview({faAuth,uid,subjectUid:member.uid,isCurrent:isSelected});
       if(!isSelected())return;
       showRecognition(recognition);
-      renderOverview({...profile?.sources,performance:performanceSource(performance,member.uid)},profile?'':'Este integrante ainda não tem um perfil funcional salvo.');
+      renderOverview({...profile?.sources,performance:performanceSource(performance,member.uid)},'');
       void refreshResponseStatuses();
     } catch (error) {
       if(!isSelected())return;
