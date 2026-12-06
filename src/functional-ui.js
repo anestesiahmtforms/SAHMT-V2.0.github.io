@@ -544,8 +544,12 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const members=await listFunctionalTeam();
       if(!ownSession())return;
       roster=members;
-      select.innerHTML='<option value="">Meu perfil</option>'+roster.map(member=>
-        '<option value="'+escapeHtml(member.uid)+'">'+escapeHtml(member.name)+'</option>').join('');
+      const groups=Object.entries({team:'Efetivos',resident:'Residentes',substitute:'Substitutos'});
+      select.innerHTML='<option value="">Meu perfil</option>'+groups.map(([group,label])=>{
+        const members=roster.filter(member=>member.group===group).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+        return members.length?'<optgroup label="'+label+'">'+members.map(member=>
+          '<option value="'+escapeHtml(member.uid)+'">'+escapeHtml(member.name)+'</option>').join('')+'</optgroup>':'';
+      }).join('');
       select.disabled=false;
       status.textContent=roster.length?'':'Nenhum integrante ativo da Equipe foi encontrado.';
       if(!picker.hidden)select.focus();
