@@ -135,8 +135,9 @@ export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now}
           body,redirect:'follow',signal:AbortSignal.timeout(30000)});
         if (!response.ok) throw Error('UPSTREAM_REJECTED');
         const result = await response.json();
-        const expected = {TASKS:'TASKS',ADMIN:'ADMIN',PUBLISH:'PUBLISHED',SUBMIT:'SAVED',RESULT:'RESULT',SELF_REPORT:'SELF_REPORT',MEDIANS:'MEDIANS'};
-        if (result.code === 'FK_EVALUATION_' + expected[input.input.operation]) return Response.json(result,{headers});
+        const operation = input.input.operation;
+        const expected = {PUBLISH:'PUBLISHED',SUBMIT:'SAVED'}[operation] || operation;
+        if (result.code === 'FK_EVALUATION_' + expected) return Response.json(result,{headers});
         const errors = {FK_AUTH_DENIED:403,FK_FOLDER_DISABLED:403,FK_EVALUATION_INPUT:400,FK_EVALUATION_CONFLICT:409,FK_EVALUATION_MANAGERS_NOT_CONFIGURED:503};
         if (Object.hasOwn(errors,result.code)) return Response.json({code:result.code},{status:errors[result.code],headers});
       } catch {}

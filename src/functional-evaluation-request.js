@@ -7,8 +7,11 @@ export function validFunctionalEvaluationRequest(input) {
   switch (input.operation) {
     case 'TASKS':
     case 'ADMIN':
-    case 'SELF_REPORT':
+    case 'LEADERSHIP':
       return keys === 1;
+    case 'SELF_REPORT':
+      return keys === 1 || keys === 2 && groups.includes(input.group);
+    case 'AVERAGES':
     case 'MEDIANS':
       return keys === 2 && groups.includes(input.group);
     case 'RESULT':
@@ -18,10 +21,11 @@ export function validFunctionalEvaluationRequest(input) {
         input.reviewers.length === 3 && new Set(input.reviewers).size === 3 &&
         input.reviewers.every(uid => typeof uid === 'string' && id.test(uid));
     case 'SUBMIT':
-      return keys === 6 && groups.includes(input.group) &&
+      return keys === 6 && (groups.includes(input.group) && ['manager', 'self'].includes(input.kind) ||
+        input.group === 'leadership' && input.kind === 'leadership') &&
         typeof input.campaign === 'string' && /^[a-f0-9]{32}$/.test(input.campaign) &&
         typeof input.subjectUid === 'string' && id.test(input.subjectUid) &&
-        ['manager', 'self'].includes(input.kind) && Array.isArray(input.answers) &&
+        Array.isArray(input.answers) &&
         input.answers.length === 5 && input.answers.every(score => Number.isInteger(score) && score >= 1 && score <= 4);
     default:
       return false;

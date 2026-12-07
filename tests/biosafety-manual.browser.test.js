@@ -33,10 +33,8 @@ test('Gestão de Pessoas abre o menu compacto com Desempenho Funcional primeiro 
   const launcher=page.getByRole('button',{name:'NOVA ATIVIDADE',exact:true});
   const menu=page.getByRole('navigation',{name:'Atividades de Gestão de Pessoas'});
   const banner=page.getByRole('dialog',{name:'GESTÃO DE PESSOAS'});
-  assert.equal(await launcher.getAttribute('aria-expanded'),'false');
-  assert.equal(await menu.isVisible(),false);
-  await launcher.click();
-  assert.equal(await launcher.getAttribute('aria-expanded'),'true');
+  assert.equal(await launcher.count(),0);
+  assert.equal(await menu.isVisible(),true);
   assert.deepEqual(await menu.locator('a,button').allTextContents(),
    ['DESEMPENHO FUNCIONAL','MANUAL DE BIOSSEGURANÇA - HMT','ATIVIDADES DA ÁREA']);
   assert.equal(await menu.getByRole('link').getAttribute('href'),'#/functional-evaluation/gestao');
@@ -52,7 +50,6 @@ test('Gestão de Pessoas abre o menu compacto com Desempenho Funcional primeiro 
  await menuClick(page,'ATIVIDADES DA ÁREA');
  await page.getByText('Atividades de Gestão de Pessoas preservadas',{exact:true}).waitFor();
  await page.goto(base+'?peopleActivities&regular');
- await page.getByRole('button',{name:'NOVA ATIVIDADE',exact:true}).click();
  assert.equal(await page.getByRole('link',{name:'DESEMPENHO FUNCIONAL',exact:true}).count(),0);
  await page.getByRole('button',{name:'MANUAL DE BIOSSEGURANÇA - HMT',exact:true}).waitFor();
 }));

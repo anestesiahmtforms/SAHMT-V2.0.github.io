@@ -80,9 +80,8 @@
 .management-area-dialog--people-menu .management-area-dialog__body > .quick-form,
 .management-area-dialog--people-manual .management-area-dialog__body > .quick-form { display: none; }
 .management-area-dialog--people-menu #management-area-detail { display: grid; gap: 8px; border: 0; padding: 0; background: transparent; }
-#management-people-items:not([hidden]) { display: grid; gap: 8px; }
+#management-people-items { display: grid; gap: 8px; }
 #management-people-items .management-vaccination-launch { display: block; border: 0; margin: 0; padding: 0; background: transparent; }
-.management-area-dialog--people-menu [data-people-activities],
 #management-people-items :is(a,button) {
   display: flex;
   align-items: center;

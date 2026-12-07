@@ -16,7 +16,7 @@ import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseSt
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
-import {renderFunctionalTotalPerformance} from './functional-total-performance.js';
+import {normalizePercentage,renderFunctionalTotalPerformance} from './functional-total-performance.js';
 import './functional-total-performance.css';
 
 let activeFunctionalMountCleanup = null;
@@ -119,7 +119,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   const tenure=header?.querySelector('[data-fk-tenure]');
   const duration=header?.querySelector('[data-fk-duration]');
   let ownJoinedOn;
-  let evaluationMedian=null,evaluationUnavailable=false,evaluationRevision=0;
+  let evaluationPercentage=null,evaluationUnavailable=false,evaluationRevision=0;
   const current = () => !disposed && isCurrent() && faAuth?.currentUser?.uid === uid;
   const ownSession = () => current() && getFunctionalAuth()?.currentUser?.uid === uid;
   const paint = markup => { if (current() && root?.isConnected) root.innerHTML = markup; };
@@ -299,7 +299,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(performanceView==='total'){
       body.innerHTML=renderFunctionalTotalPerformance({
         activityPercentage:base?.percentage,
-        functionalPercentage:evaluationMedian===null?null:evaluationMedian*25,
+        functionalPercentage:evaluationPercentage,
         activityReference:base?formatDisplayDateTime(base.updatedAt):'',
         activityState:value.state==='UNREAD'?'loading':value.state==='UNAVAILABLE'?'unavailable':'pending',
         canOpenFunctional:canOpenFunctionalAssessment(),
@@ -542,14 +542,13 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     try {
       const result=await requestFunctionalEvaluation({faAuth,uid,input:{operation:'RESULT',subjectUid},isCurrent});
       if(!isCurrent())return;
-      const median=result.median;
-      evaluationMedian=result.uid===subjectUid&&Number.isFinite(median)&&median>=1&&median<=4?median:null;
+      evaluationPercentage=result.uid===subjectUid?normalizePercentage(result.percentage):null;
     } catch {
       if(!isCurrent())return;
       evaluationUnavailable=true;
     }
     if(source==='functionalAssessment'){
-      detailDialog.querySelector('[data-fk-detail-body]').innerHTML=renderFunctionalEvaluationScore(evaluationMedian,evaluationUnavailable);
+      detailDialog.querySelector('[data-fk-detail-body]').innerHTML=renderFunctionalEvaluationScore(evaluationPercentage,evaluationUnavailable);
     }else renderSourceDetail();
   }
 
@@ -675,7 +674,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(!ownSession()||!detailDialog||detailDialog.open||!hasSource('performance'))return;
     openSource='performance';
     performanceView=view;
-    evaluationMedian=null;evaluationUnavailable=false;
+    evaluationPercentage=null;evaluationUnavailable=false;
     const title=detailDialog.querySelector('#fk-detail-title');
     title.textContent=view==='activities'?'Desempenho em Atividades':sourceLabels.performance;
     title.setAttribute('data-folder-state',operationalFolderState(sourceFolders.performance)||'');
@@ -875,7 +874,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const group=member?.group||activityGroup;
       const needsSelection=administrator&&!selection&&!['team','substitute'].includes(group);
       const body=detailDialog.querySelector('[data-fk-detail-body]');
-      evaluationMedian=null;evaluationUnavailable=false;
+      evaluationPercentage=null;evaluationUnavailable=false;
       body.innerHTML=evaluationEnabled&&!needsSelection?'<p role="status">Consultando o Desempenho Funcional…</p>':
         functionalAssessmentMarkup(member?.name||(!needsSelection?displayName||'Meu perfil':''),needsSelection);
       detailDialog.showModal();

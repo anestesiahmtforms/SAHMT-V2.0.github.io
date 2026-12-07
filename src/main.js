@@ -2223,7 +2223,7 @@ async function loadModule(route) {
         if(restoredArea&&evaluationCurrent()){
           selectedManagementAreaId=restoredArea.id;
           if(areaDialog&&!areaDialog.open)areaDialog.showModal();
-          await loadManagementAreaActivities(restoredArea,{peopleExpanded:location.hash.split('/')[3]==='atividades'});
+          await loadManagementAreaActivities(restoredArea);
         }
       }
     } else {
@@ -3783,7 +3783,7 @@ async function shareReportPdf(kind) {
   }
 }
 
-async function loadManagementAreaActivities(area, {peopleRecords=false, peopleExpanded=false}={}) {
+async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
   cleanupDocumentTraining?.(); cleanupDocumentTraining=null;
   const detail = document.querySelector('#management-area-detail');
   const loadId = ++managementActivityLoad;
@@ -3836,11 +3836,11 @@ async function loadManagementAreaActivities(area, {peopleRecords=false, peopleEx
   }
   if(peopleArea){
     const current=()=>loadId===managementActivityLoad&&detail.isConnected&&session.user?.uid===requestUid&&session.status==='signed-in';
-    const showMenu=()=>{void loadManagementAreaActivities(area,{peopleExpanded:true});};
+    const showMenu=()=>{void loadManagementAreaActivities(area);};
     if(!peopleRecords){
-      const canEvaluate=functionalEvaluationEnabled&&session.accountMode!=='team'&&session.user?.emailVerified===true&&can('admin');
+      const canEvaluate=functionalEvaluationEnabled&&session.accountMode!=='team'&&session.user?.emailVerified===true;
       cleanupDocumentTraining=mountPeopleActivityMenu(detail,{
-        evaluationHref:canEvaluate?deployment.faBase+'#/functional-evaluation/gestao':'',expanded:peopleExpanded,current,
+        evaluationHref:canEvaluate?deployment.faBase+'#/functional-evaluation/gestao':'',current,
         onRecords:()=>{void loadManagementAreaActivities(area,{peopleRecords:true});},
         onManualOpen:()=>{
           areaDialog.classList.remove('management-area-dialog--people-menu');
@@ -3848,7 +3848,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false, peopleEx
         },
         onManualBack:showMenu,manualOptions:{user:session.user,profile:session.profile,folderAllowed:operationalContentAllowed,folderState:operationalFolderState}
       });
-      detail.querySelector('[data-people-activities]')?.focus({preventScroll:true});
+      detail.querySelector('#management-people-items :is(a,button)')?.focus({preventScroll:true});
       return;
     }
     cleanupDocumentTraining=Object.assign(()=>{},{goBack:()=>{if(!current())return false;showMenu();return true;}});
@@ -5580,21 +5580,21 @@ async function render() {
   }
   const requestedRoute = currentRoute();
   if (!authLimited && requestedRoute==='functional-evaluation') {
-    const evaluationAdmin=location.hash==='#/functional-evaluation/gestao';
+    const fromManagement=location.hash==='#/functional-evaluation/gestao';
     if (deployment.target!=='FA'||!functionalEvaluationEnabled||session.accountMode==='team'||
-        session.profile?.active!==true||session.profile?.access!==true||(evaluationAdmin&&!can('admin'))) {
+        session.profile?.active!==true||session.profile?.access!==true) {
       navigate('home');return;
     }
     const uid=session.user.uid;
     const isCurrent=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
-    app.innerHTML='<main class="main-content'+(evaluationAdmin?' functional-evaluation-stage':'')+'"><section class="panel functional-evaluation'+(evaluationAdmin?' functional-evaluation--banner':'')+'" aria-labelledby="functional-evaluation-title"><header><h1 id="functional-evaluation-title">DESEMPENHO FUNCIONAL</h1></header>'+
+    app.innerHTML='<main class="main-content functional-evaluation-stage"><section class="panel functional-evaluation functional-evaluation--banner" aria-labelledby="functional-evaluation-title"><header><h1 id="functional-evaluation-title">DESEMPENHO FUNCIONAL</h1></header>'+
       '<div class="functional-evaluation-body"><p data-evaluation-status role="status">Carregando…</p><div data-evaluation-panel></div></div><footer><a class="secondary-button" href="'+
-      (evaluationAdmin?escapeHtml(deployment.fbBase+peopleActivitiesHash):'#/home')+'">Voltar</a></footer></section></main>';
+      (fromManagement?escapeHtml(deployment.fbBase+peopleActivitiesHash):'#/home')+'">Voltar</a></footer></section></main>';
     try {
       const [{mountFunctionalEvaluation},{requestFunctionalEvaluation},{auth}]=await Promise.all([
         import('./functional-evaluation-ui.js'),import('./functional-client.js'),import('./firebase-auth.js'),import('./functional-evaluation.css')]);
       if (!isCurrent()) return;
-      cleanupCurrentModule=mountFunctionalEvaluation(app.querySelector('.functional-evaluation'),{admin:evaluationAdmin,isCurrent,displayName:session.profile.displayName||session.user.displayName||'Meu perfil',
+      cleanupCurrentModule=mountFunctionalEvaluation(app.querySelector('.functional-evaluation'),{isCurrent,
         request:input=>requestFunctionalEvaluation({faAuth:auth,uid,input,isCurrent})});
     } catch {
       if (isCurrent()) app.querySelector('[data-evaluation-status]').textContent='Não foi possível abrir o Desempenho Funcional.';
@@ -5835,7 +5835,7 @@ async function render() {
         void Promise.all([import('./functional-client.js'),import('./firebase-auth.js')]).then(async ([{requestFunctionalEvaluation},{auth}])=>{
           if(!isCurrent())return;
           const result=await requestFunctionalEvaluation({faAuth:auth,uid,input:{operation:'TASKS'},isCurrent});
-          if(isCurrent())evaluationNotice.hidden=!(result.tasks?.length||result.selfEligible||result.managerSlot);
+          if(isCurrent())evaluationNotice.hidden=!(result.tasks?.length||result.selfEligible||result.canReadGroup);
         }).catch(()=>{});
       }
       if(bannerRoot&&uid&&communicationFeatureEnabled&&session.profile?.active===true&&session.profile?.access===true){

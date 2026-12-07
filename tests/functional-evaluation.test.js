@@ -1,4 +1,4 @@
-import {createHmac} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -22,6 +22,7 @@ function fixture() {
   const context = vm.createContext({
 
     authorizeFaUser_: uid => ({uid,administrator:uid === 'francisco',affiliation:roster.find(person => person.uid === uid)?.group}),
+    sha256Hex_: text => createHash('sha256').update(text).digest('hex'),
     assertFunctionalFolderEnabled_() {},
     fkSetting_: () => 'fake',
     getFkSnapshotAccessToken_: () => 'fake-token',
@@ -45,21 +46,22 @@ function fixture() {
   });
   vm.runInContext(script,context);
   context.functionalEvaluationRoster_ = () => roster;
+  context.fkEvaluationLeadershipProfiles_ = uids => uids.map(uid => reviewers.find(person => person.uid === uid)).filter(Boolean);
   const act = (uid,operation,input={}) => JSON.parse(JSON.stringify(context.functionalEvaluation_(uid,{operation,...input})));
   const chosen = ['leonardo','adriano','marcio'];
   docs.set('projects/fake/databases/(default)/documents/functionalEvaluationConfig/managers',
-    {record:{schemaVersion:1,managerUids:chosen},updateTime:'configuration'});
+    {record:{schemaVersion:1,managerUids:chosen,coordinatorUid:'francisco'},updateTime:'configuration'});
   return {
     act,docs,chosen,
     retryNextWrite:() => {retry = true;},
     publish:group => act('francisco','PUBLISH',{group,reviewers:chosen}),
     task:(uid,subjectUid,kind='manager') => act(uid,'TASKS').tasks.find(task => task.subjectUid === subjectUid && task.kind === kind),
-    submit:(uid,{name,managerSlot,...task},score) => act(uid,'SUBMIT',{...task,answers:Array(5).fill(score)}),
-    median:uid => act(uid,'RESULT',{subjectUid:uid}).median
+    submit:(uid,{name,managerSlot,self,...task},score) => act(uid,'SUBMIT',{...task,answers:Array(5).fill(score)}),
+    percentage:uid => act(uid,'RESULT',{subjectUid:uid}).percentage
   };
 }
 
-test('Efetivos recebem autoavaliação separada e a mediana publicada vem das três notas',() => {
+test('Efetivos recebem autoavaliação separada e a média publicada vem das três notas',() => {
   const f = fixture();
   assert.throws(() => f.act('ana','PUBLISH',{group:'team',reviewers:f.chosen}),/FK_AUTH_DENIED/);
   assert.throws(() => f.act('francisco','PUBLISH',{group:'team',reviewers:['marcio','duda','adriano']}),/FK_EVALUATION_INPUT/);
@@ -79,7 +81,7 @@ test('Efetivos recebem autoavaliação separada e a mediana publicada vem das tr
   assert.deepEqual(f.act('ana','TASKS').tasks.map(({kind,subjectUid}) => [kind,subjectUid]),[['self','ana']]);
   assert.throws(() => f.act('ana','SELF_REPORT'),/FK_AUTH_DENIED/);
   assert.throws(() => f.act('duda','MEDIANS',{group:'team'}),/FK_AUTH_DENIED/);
-  assert.deepEqual(f.act('marcio','MEDIANS',{group:'team'}).members,[{name:'Ana',median:null},{name:'Bia',median:null}]);
+  assert.deepEqual(f.act('marcio','AVERAGES',{group:'team'}).members,[{name:'Ana',percentage:null},{name:'Bia',percentage:null}]);
   assert.deepEqual(f.act('duda','TASKS').tasks,[]);
   const ballot = f.task('marcio','ana');
   assert.throws(() => f.submit('duda',ballot,4),/FK_AUTH_DENIED/);
@@ -89,13 +91,14 @@ test('Efetivos recebem autoavaliação separada e a mediana publicada vem das tr
   f.submit('marcio',ballot,4);
   f.submit('marcio',ballot,1);
   f.submit('leonardo',f.task('leonardo','ana'),2);
-  assert.equal(f.median('ana'),null);
+  assert.equal(f.percentage('ana'),null);
   f.submit('adriano',f.task('adriano','ana'),2);
-  assert.equal(f.median('ana'),2);
+  const averagePercentage = 40 / 15 * 25;
+  assert.equal(f.percentage('ana'),averagePercentage);
   f.submit('ana',f.task('ana','ana','self'),1);
-  assert.equal(f.median('ana'),2);
+  assert.equal(f.percentage('ana'),averagePercentage);
   assert.throws(() => f.act('marcio','RESULT',{subjectUid:'ana'}),/FK_AUTH_DENIED/);
-  assert.deepEqual(f.act('leonardo','MEDIANS',{group:'team'}).members,[{name:'Ana',median:2},{name:'Bia',median:null}]);
+  assert.deepEqual(f.act('leonardo','AVERAGES',{group:'team'}).members,[{name:'Ana',percentage:averagePercentage},{name:'Bia',percentage:null}]);
   assert.deepEqual(f.act('adriano','SELF_REPORT').members,[{name:'Ana',answers:[1,1,1,1,1]},{name:'Bia',answers:null}]);
   assert.deepEqual(f.act('francisco','SELF_REPORT').members,f.act('adriano','SELF_REPORT').members);
   const receipts = [...f.docs].filter(([path]) => path.includes('/functionalEvaluationReceipts/'));
@@ -109,16 +112,53 @@ test('Efetivos recebem autoavaliação separada e a mediana publicada vem das tr
   assert.equal([...f.docs.values()].some(({record}) => Object.hasOwn(record,'sum')||Object.hasOwn(record,'totals')),false);
 });
 
-test('Substitutos recebem a mediana dos gestores e residentes ficam fora da rodada',() => {
+test('Substitutos respondem à própria autoavaliação e residentes ficam fora da rodada',() => {
   const f = fixture();
   f.publish('substitute');
-  assert.deepEqual(f.act('caio','TASKS').tasks,[]);
+  assert.deepEqual(f.act('caio','TASKS').tasks.map(({kind,subjectUid})=>[kind,subjectUid]),[['self','caio']]);
+  f.submit('caio',f.task('caio','caio','self'),2);
+  assert.deepEqual(f.act('francisco','SELF_REPORT',{group:'substitute'}).members,[{name:'Caio',answers:[2,2,2,2,2]}]);
+  assert.throws(() => f.act('caio','SELF_REPORT',{group:'substitute'}),/FK_AUTH_DENIED/);
   for (const uid of f.chosen) f.submit(uid,f.task(uid,'caio'),4);
-  assert.equal(f.median('caio'),4);
-  assert.equal(f.median('duda'),null);
+  assert.equal(f.percentage('caio'),100);
+  assert.equal(f.percentage('duda'),null);
   f.publish('substitute');
-  assert.equal(f.median('caio'),4);
-  assert.match(renderFunctionalEvaluationScore(4),/4,00 de 4/);
+  assert.equal(f.percentage('caio'),100);
+  assert.match(renderFunctionalEvaluationScore(100),/100%/);
+});
+
+test('somente os três gestores e o coordenador podem avaliar a liderança, inclusive a si mesmos',() => {
+  const f = fixture();
+  assert.throws(()=>f.act('ana','LEADERSHIP'),/FK_AUTH_DENIED/);
+  assert.equal(f.act('ana','TASKS').canReviewLeadership,false);
+  assert.equal(f.act('francisco','TASKS').managerSlot,0);
+  const tasks = f.act('francisco','LEADERSHIP').tasks;
+  assert.equal(tasks.length,4);
+  assert.deepEqual(tasks.filter(task=>task.self).map(task=>task.subjectUid),['francisco']);
+  const self = tasks.find(task=>task.self);
+  assert.throws(()=>f.submit('ana',self,4),/FK_AUTH_DENIED/);
+  assert.throws(()=>f.submit('francisco',{...self,subjectUid:'ana'},4),/FK_AUTH_DENIED/);
+  f.submit('francisco',self,4);
+  f.submit('francisco',self,1);
+  assert.equal(f.act('francisco','LEADERSHIP').tasks.length,3);
+  for (const uid of f.chosen) {
+    const own = f.act(uid,'LEADERSHIP').tasks.find(task=>task.self);
+    assert.equal(own.subjectUid,uid);
+    f.submit(uid,own,3);
+    f.submit(uid,f.act(uid,'LEADERSHIP').tasks.find(task=>task.subjectUid==='francisco'),2);
+  }
+  assert.equal(f.percentage('francisco'),null);
+  assert.equal(f.docs.size,8);
+});
+
+test('duas avaliações antigas registradas como totais são aproveitadas na média',() => {
+  const f = fixture();
+  f.publish('team');
+  for (const uid of f.chosen.slice(0,2)) f.submit(uid,f.task(uid,'ana'),2);
+  const [path,tally] = [...f.docs].find(([path])=>path.includes('/functionalEvaluationTallies/'));
+  f.docs.set(path,{...tally,record:{totals:[10,10]}});
+  f.submit(f.chosen[2],f.task(f.chosen[2],'ana'),4);
+  assert.equal(f.percentage('ana'),40/15*25);
 });
 
 test('o contrato recusa notas inválidas e campos extras',() => {
@@ -127,7 +167,11 @@ test('o contrato recusa notas inválidas e campos extras',() => {
   assert.equal(validFunctionalEvaluationRequest({...input,email:'unexpected'}),false);
   assert.equal(validFunctionalEvaluationRequest({...input,answers:[1,2,'3',4,1]}),false);
   assert.equal(validFunctionalEvaluationRequest({operation:'SELF_REPORT'}),true);
-  assert.equal(validFunctionalEvaluationRequest({operation:'SELF_REPORT',group:'team'}),false);
-  assert.equal(validFunctionalEvaluationRequest({operation:'MEDIANS',group:'team'}),true);
-  assert.equal(validFunctionalEvaluationRequest({operation:'MEDIANS',group:'resident'}),false);
+  assert.equal(validFunctionalEvaluationRequest({operation:'SELF_REPORT',group:'substitute'}),true);
+  assert.equal(validFunctionalEvaluationRequest({operation:'SELF_REPORT',invalid:'team'}),false);
+  assert.equal(validFunctionalEvaluationRequest({operation:'AVERAGES',group:'team'}),true);
+  assert.equal(validFunctionalEvaluationRequest({operation:'AVERAGES',group:'resident'}),false);
+  assert.equal(validFunctionalEvaluationRequest({operation:'LEADERSHIP'}),true);
+  assert.equal(validFunctionalEvaluationRequest({...input,group:'leadership',kind:'leadership'}),true);
+  assert.equal(validFunctionalEvaluationRequest({...input,group:'leadership',kind:'manager'}),false);
 });

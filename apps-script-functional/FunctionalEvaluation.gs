@@ -1,10 +1,11 @@
 var FK_EVALUATION_GROUPS_ = ['team', 'substitute'];
+var FK_EVALUATION_COORDINATOR_ = 'wx2064@gmail.com';
 
 function functionalEvaluation_(idToken, input) {
   var actor = authorizeFaUser_(idToken, 'evaluation');
   assertFunctionalFolderEnabled_(actor, 'funcional/desempenho');
   var operation = input && input.operation;
-  if (!['ADMIN','PUBLISH','TASKS','RESULT','SUBMIT','SELF_REPORT','MEDIANS'].includes(operation)) throw Error('FK_EVALUATION_INPUT');
+  if (!['ADMIN','PUBLISH','TASKS','RESULT','SUBMIT','SELF_REPORT','MEDIANS','AVERAGES','LEADERSHIP'].includes(operation)) throw Error('FK_EVALUATION_INPUT');
   if (['ADMIN','PUBLISH'].includes(operation) && !actor.administrator) throw Error('FK_AUTH_DENIED');
 
   var project = fkSetting_('fkProject');
@@ -56,32 +57,64 @@ function functionalEvaluation_(idToken, input) {
       affiliation = fkInstitutionalGroup_(readFaDocument_(idToken, 'userCategories/' + sha256Hex_(JSON.stringify(email))), uid, email);
     }
     var result = FK_EVALUATION_GROUPS_.includes(affiliation) ? record(read([resultPath(affiliation, uid)])[0]) : null;
-    return {code:'FK_EVALUATION_RESULT', uid:uid, median:result && result.group === affiliation && Number.isFinite(result.median) ? result.median : null};
+    var average = result && result.group === affiliation ? fkEvaluationAverage_(result) : null;
+    return {code:'FK_EVALUATION_RESULT', uid:uid, percentage:average === null ? null : average * 25,
+      median:result && result.group === affiliation && Number.isFinite(result.median) ? result.median : null};
   }
 
-  if (['ADMIN','PUBLISH','TASKS','SELF_REPORT','MEDIANS'].includes(operation)) {
-    var configuration = record(read(['functionalEvaluationConfig/managers'])[0]);
-    var managerUids = fkEvaluationManagerUids_(configuration);
-    var managerSlot = managerUids.indexOf(actor.uid) + 1;
+  var configuration = record(read(['functionalEvaluationConfig/managers'])[0]);
+  var managerUids = fkEvaluationManagerUids_(configuration);
+  var managerSlot = managerUids.indexOf(actor.uid) + 1;
+  var selfEligible = FK_EVALUATION_GROUPS_.includes(actor.affiliation);
+  var coordinatorUid = configuration && configuration.coordinatorUid;
+  var canReviewLeadership = managerSlot > 0 || actor.administrator && actor.uid === coordinatorUid;
+
+  function leadership() {
+    if (!canReviewLeadership) throw Error('FK_AUTH_DENIED');
+    if (managerUids.length !== 3 || !/^[A-Za-z0-9_-]{1,128}$/.test(coordinatorUid || '') || managerUids.includes(coordinatorUid))
+      throw Error('FK_EVALUATION_MANAGERS_NOT_CONFIGURED');
+    var uids = managerUids.concat(coordinatorUid);
+    return {uids:uids, id:sha256Hex_(JSON.stringify(['functional-leadership-v1',managerUids.slice().sort(),coordinatorUid])).slice(0,32)};
   }
-  if (operation === 'SELF_REPORT' || operation === 'MEDIANS') {
+
+  if (operation === 'LEADERSHIP') {
+    var cycle = leadership();
+    var people = fkEvaluationLeadershipProfiles_(cycle.uids, coordinatorUid);
+    var receipts = read(people.map(function(person) { return receiptPath(cycle.id, person.uid, 'leadership'); }));
+    return {code:'FK_EVALUATION_LEADERSHIP', tasks:people.filter(function(_, index) { return !receipts[index]; }).map(function(person) {
+      return {subjectUid:person.uid, name:person.name, self:person.uid === actor.uid, kind:'leadership', group:'leadership', campaign:cycle.id};
+    })};
+  }
+  if (operation === 'SELF_REPORT' || operation === 'AVERAGES' || operation === 'MEDIANS') {
     if (!actor.administrator && !managerSlot) throw Error('FK_AUTH_DENIED');
     var selfReport = operation === 'SELF_REPORT';
-    var group = selfReport ? 'team' : input.group;
+    var group = selfReport && input.group === undefined ? 'team' : input.group;
     if (!FK_EVALUATION_GROUPS_.includes(group)) throw Error('FK_EVALUATION_INPUT');
     var campaign = record(read([campaignPath(group)])[0]);
     var members = campaign ? campaign.members : [];
     var scores = read(members.map(function(member) {
       return selfReport ? receiptPath(campaign.id, member.uid, 'self', member.uid) : tallyPath(campaign.id, member.uid);
     }));
-    return {code:selfReport ? 'FK_EVALUATION_SELF_REPORT' : 'FK_EVALUATION_MEDIANS', group:group,
+    var legacyAverages = Object.create(null);
+    if (operation === 'AVERAGES') {
+      var legacyMembers = members.filter(function(_, index) {
+        var tally = record(scores[index]);
+        return tally && tally.complete === true && fkEvaluationAverage_(tally) === null;
+      });
+      read(legacyMembers.map(function(member) { return resultPath(group, member.uid); })).forEach(function(doc, index) {
+        legacyAverages[legacyMembers[index].uid] = fkEvaluationAverage_(record(doc));
+      });
+    }
+    return {code:'FK_EVALUATION_' + operation, group:group,
       members:members.map(function(member, index) {
         var score = record(scores[index]);
         var answers = score && score.answers;
         var valid = Array.isArray(answers) && answers.length === 5 &&
           answers.every(function(answer) { return Number.isInteger(answer) && answer >= 1 && answer <= 4; });
-        return selfReport ? {name:member.name,answers:valid ? answers : null} :
-          {name:member.name,median:score && score.complete === true && Number.isFinite(score.median) ? score.median : null};
+        if (selfReport) return {name:member.name,answers:valid ? answers : null};
+        if (operation === 'MEDIANS') return {name:member.name,median:score && score.complete === true && Number.isFinite(score.median) ? score.median : null};
+        var average = score && score.complete === true ? fkEvaluationAverage_(score) ?? legacyAverages[member.uid] ?? null : null;
+        return {name:member.name,percentage:average === null ? null : average * 25};
       })};
   }
   if (operation === 'ADMIN' || operation === 'PUBLISH') {
@@ -97,9 +130,10 @@ function functionalEvaluation_(idToken, input) {
         var completed = tallies.filter(function(tally) { return record(tally) && record(tally).complete === true; }).length;
         return {group:group, members:members, total:tallies.length, completed:completed};
       });
-      return {code:'FK_EVALUATION_ADMIN', groups:groups, canReadGroup:true, reviewers:reviewersReady ? reviewers.map(function(person) {
+      return {code:'FK_EVALUATION_ADMIN', groups:groups, canPublish:true, canReadGroup:true, canReviewLeadership:canReviewLeadership,
+        managerSlot:managerSlot, reviewers:reviewersReady ? reviewers.map(function(person) {
         return {uid:person.uid,name:person.name,email:person.email,manager:person.uid};
-      }) : [], selfEligible:actor.affiliation === 'team', tasks:pendingAssignments(campaigns),
+      }) : [], selfEligible:selfEligible, tasks:pendingAssignments(campaigns),
         previewMembers:roster.filter(function(person) { return FK_EVALUATION_GROUPS_.includes(person.group); })
           .map(function(person) { return {name:person.name,group:person.group}; })};
     }
@@ -122,10 +156,10 @@ function functionalEvaluation_(idToken, input) {
 
   function assignments(campaign) {
     if (!campaign) return [];
-    var tasks = campaign.reviewers.includes(actor.uid) ? campaign.members.map(function(person) {
+    var tasks = managerSlot && campaign.reviewers.includes(actor.uid) ? campaign.members.map(function(person) {
       return {subjectUid:person.uid,name:person.name,kind:'manager',campaign:campaign.id,group:campaign.group};
     }) : [];
-    var self = campaign.group === 'team' && actor.affiliation === 'team' &&
+    var self = campaign.group === actor.affiliation && selfEligible &&
       campaign.members.find(function(person) { return person.uid === actor.uid; });
     if (self) tasks.push({subjectUid:self.uid,name:self.name,kind:'self',campaign:campaign.id,group:campaign.group});
     return tasks;
@@ -142,23 +176,32 @@ function functionalEvaluation_(idToken, input) {
     return tasks.filter(function(_, index) { return !receipts[index]; });
   }
   if (operation === 'TASKS') {
-    return {code:'FK_EVALUATION_TASKS', managerSlot:managerSlot, canReadGroup:actor.administrator || managerSlot > 0, selfEligible:actor.affiliation === 'team',
-      tasks:pendingAssignments(read(FK_EVALUATION_GROUPS_.map(campaignPath)))};
+    return {code:'FK_EVALUATION_TASKS', managerSlot:managerSlot, canPublish:actor.administrator, canReviewLeadership:canReviewLeadership,
+      canReadGroup:actor.administrator || managerSlot > 0, selfEligible:selfEligible,
+      tasks:selfEligible || managerSlot ? pendingAssignments(read(FK_EVALUATION_GROUPS_.map(campaignPath))) : []};
   }
 
-  if (!FK_EVALUATION_GROUPS_.includes(input.group) || !Array.isArray(input.answers) || input.answers.length !== 5 ||
+  if (!Array.isArray(input.answers) || input.answers.length !== 5 ||
       !input.answers.every(function(value) { return Number.isInteger(value) && value >= 1 && value <= 4; }))
     throw Error('FK_EVALUATION_INPUT');
+  function saveQuestionnaire(receipt) {
+    if (read([receipt])[0] || commit([createOnlyWrite_(root + receipt, {completed:true,answers:input.answers})]) || read([receipt])[0])
+      return {code:'FK_EVALUATION_SAVED'};
+    throw Error('FK_EVALUATION_CONFLICT');
+  }
+  if (input.group === 'leadership') {
+    var cycle = leadership();
+    if (input.kind !== 'leadership' || input.campaign !== cycle.id || !cycle.uids.includes(input.subjectUid) ||
+        !fkEvaluationLeadershipProfiles_([input.subjectUid], coordinatorUid).length) throw Error('FK_AUTH_DENIED');
+    return saveQuestionnaire(receiptPath(cycle.id, input.subjectUid, 'leadership'));
+  }
+  if (!FK_EVALUATION_GROUPS_.includes(input.group)) throw Error('FK_EVALUATION_INPUT');
   var active = record(read([campaignPath(input.group)])[0]);
   if (!active || active.id !== input.campaign) throw Error('FK_EVALUATION_CONFLICT');
   if (!assignments(active).some(function(task) { return task.subjectUid === input.subjectUid && task.kind === input.kind; }))
     throw Error('FK_AUTH_DENIED');
   var receipt = receiptPath(active.id, input.subjectUid, input.kind);
-  if (input.kind === 'self') {
-    if (read([receipt])[0] || commit([createOnlyWrite_(root + receipt, {completed:true,answers:input.answers})]) || read([receipt])[0])
-      return {code:'FK_EVALUATION_SAVED'};
-    throw Error('FK_EVALUATION_CONFLICT');
-  }
+  if (input.kind === 'self') return saveQuestionnaire(receipt);
   var target = tallyPath(active.id, input.subjectUid);
   var ballot = input.answers.reduce(function(sum,score) { return sum + score; }, 0);
   for (var attempt = 0; attempt < 4; attempt++) {
@@ -166,21 +209,39 @@ function functionalEvaluation_(idToken, input) {
     if (docs[0]) return {code:'FK_EVALUATION_SAVED'};
     var tally = record(docs[1]);
     if (tally && tally.complete) throw Error('FK_EVALUATION_CONFLICT');
-    var totals = !tally ? [] : Array.isArray(tally.totals) ? tally.totals : tally.count === 1 ? [tally.sum] : null;
-    // Prior three-reviewer totals cannot be reconstructed from two anonymous sums.
-    if (!totals || totals.length > 2 || !totals.every(function(value) { return Number.isInteger(value) && value >= 5 && value <= 20; }))
+    var totals = tally && tally.totals;
+    var count = !tally ? 0 : Array.isArray(totals) ? totals.length : tally.count;
+    var sum = !tally ? 0 : Array.isArray(totals) ? totals.reduce(function(total, value) { return total + value; },0) : tally.sum;
+    if (!Number.isInteger(count) || count < 0 || count > 2 || !Number.isInteger(sum) || sum < count * 5 || sum > count * 20 ||
+        Array.isArray(totals) && !totals.every(function(value) { return Number.isInteger(value) && value >= 5 && value <= 20; }))
       throw Error('FK_EVALUATION_CONFLICT');
-    totals = totals.concat(ballot).sort(function(left,right) { return left - right; });
-    var complete = totals.length === 3;
-    var median = complete ? totals[1] / 5 : null;
+    count++;
+    sum += ballot;
+    var complete = count === 3;
+    var average = complete ? sum / 15 : null;
     var writes = [
       createOnlyWrite_(root + receipt, {completed:true}),
-      write(target, complete ? {complete:true,median:median} : {totals:totals}, docs[1])
+      write(target, complete ? {complete:true,average:average} : {count:count,sum:sum}, docs[1])
     ];
-    if (complete) writes.push(write(resultPath(input.group, input.subjectUid), {group:input.group,median:median}, docs[2]));
+    if (complete) writes.push(write(resultPath(input.group, input.subjectUid), {group:input.group,average:average}, docs[2]));
     if (commit(writes)) return {code:'FK_EVALUATION_SAVED'};
   }
   throw Error('FK_EVALUATION_CONFLICT');
+}
+
+function fkEvaluationAverage_(record) {
+  return record && Number.isFinite(record.average) && record.average >= 1 && record.average <= 4 ? record.average : null;
+}
+
+function fkEvaluationLeadershipProfiles_(uids, coordinatorUid) {
+  var reader = getFkSnapshotAccessToken_(fkSetting_('reader'));
+  return uids.map(function(uid) {
+    var profile = readFaDocument_(reader, 'users/' + uid);
+    var email = normalizeEmail_(profile && profile.email);
+    if (!profile || profile.uid !== uid || profile.active !== true || profile.access !== true || !email ||
+        fkIsSharedMailbox_(email) || uid === coordinatorUid && email !== FK_EVALUATION_COORDINATOR_) return null;
+    return {uid:uid,name:String(profile.displayName || profile.name || profile.sigla || email).slice(0,180)};
+  }).filter(Boolean);
 }
 
 function fkEvaluationManagerUids_(configuration) {

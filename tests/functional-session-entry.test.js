@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore,activityScoreLabel,toRankedActivity} from '../src/functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {renderFunctionalEvaluationScore} from '../src/functional-evaluation-ui.js';
-import {renderFunctionalTotalPerformance} from '../src/functional-total-performance.js';
+import {normalizePercentage,renderFunctionalTotalPerformance} from '../src/functional-total-performance.js';
 import {escapeNoticeHtml} from '../src/communication-notice-text.js';
 import {createGoogleProjectAuth} from '../src/google-project-auth-core.js';
 const person={uid:'same-uid',providerData:[{providerId:'google.com',uid:'same-google'}]};
@@ -201,14 +201,14 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const context=vm.createContext({obligationModule,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
   functionalResponseTopics:responseTopics,functionalSurveyTopics:['climate','stress','epidemiological'],
   loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
-  buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
+  buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
   communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
   scoreRulesModule:{...scoreContext,readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
   onAuthStateChanged:(_auth,callback)=>{authChanged=callback;return()=>{};},
   getFunctionalAuth:()=>auth,getFunctionalFirestore:()=>({}),waitForGoogleProjectSession:async()=>connected,
   googleProjectAuth:{snapshot:()=>({targets:{FK:fkState}})},
-  renderFunctionalEvaluationScore,requestFunctionalEvaluation:async({input})=>({uid:input.subjectUid,median:assessment??null}),
+  renderFunctionalEvaluationScore,requestFunctionalEvaluation:async({input})=>({uid:input.subjectUid,percentage:assessment===undefined?null:assessment*25}),
   readFunctionalActivityRanking:nativeRanking,readFunctionalTeamOverview:readTeam,listFunctionalTeam:async()=>[
    {uid:'bia',name:'Bia',group:'substitute'},{uid:'zelia',name:'Zélia',group:'resident'},
    {uid:'ana',name:'Ana',group:'team'},{uid:'alvaro',name:'Álvaro',group:'resident'}
@@ -288,13 +288,13 @@ test('a saved FK profile opens without Apps Script refresh or eager performance 
  }finally{cleanup();}
 });
 
-test('Desempenho Funcional shows only the median of the managers',async()=>{
+test('Desempenho Funcional displays the same average percentage in the assessment and final performance',async()=>{
  const f=ui({assessment:3.25});
  const cleanup=await f.run();
  try{
   f.show('open-topics');
   f.openSource('functionalAssessment');await turn();
-  assert.match(f.detailBody.innerHTML,/Desempenho Funcional <strong>3,25 de 4<\/strong>/);
+  assert.match(f.detailBody.innerHTML,/Desempenho Funcional <strong>81,25%<\/strong>/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Gestor operacional|Autoavaliação/);
   f.detail.close();
   f.openSource('performance');await turn();
