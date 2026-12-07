@@ -1,7 +1,8 @@
 import {formatCalendarDuration,formatDisplayDateTime} from './date-format.js';
 import {mountFunctionalDosimetryImport} from './functional-dosimetry-import.js';
 import {mountFunctionalDosimetry} from './functional-dosimetry.js';
-import {requestFunctionalDosimetry} from './functional-client.js';
+import {renderFunctionalEvaluationScore} from './functional-evaluation-ui.js';
+import {requestFunctionalDosimetry,requestFunctionalEvaluation} from './functional-client.js';
 import {onAuthStateChanged} from 'firebase/auth';
 import {doc, getDocFromServer, onSnapshot} from 'firebase/firestore';
 import {getFunctionalFirestore} from './functional-firebase.js';
@@ -116,6 +117,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   const tenure=header?.querySelector('[data-fk-tenure]');
   const duration=header?.querySelector('[data-fk-duration]');
   let ownJoinedOn;
+  let evaluationAverage=null,evaluationUnavailable=false,evaluationRevision=0;
   const current = () => !disposed && isCurrent() && faAuth?.currentUser?.uid === uid;
   const ownSession = () => current() && getFunctionalAuth()?.currentUser?.uid === uid;
   const paint = markup => { if (current() && root?.isConnected) root.innerHTML = markup; };
@@ -182,7 +184,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     showOwner(displayName||'Meu perfil');
     showRecognition(ownRecognition);
     paint('<div class="functional-intro-actions" data-fk-intro><button class="secondary-button" type="button" data-fk-open-topics>Entrar nos tópicos funcionais</button></div>'
-      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+selector+'<div data-fk-sources>'+(rankingOnly?'':sourceCards(ownSources,effectiveMember,responseStatuses))+'</div>'
+      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+selector+
+      (rankingOnly&&activityGroup==='substitute'&&import.meta.env.VITE_FK_EVALUATION_ENABLED==='true'?'<div data-fk-evaluation-score></div>':'')+'<div data-fk-sources>'+(rankingOnly?'':sourceCards(ownSources,effectiveMember,responseStatuses))+'</div>'
       + '<p class="functional-status" data-fk-refresh-status role="status">'+ownStatus+'</p>'
       + '</section><dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">'
       + '<header><span class="functional-detail-icon" data-fk-detail-icon></span><h2 id="fk-detail-title" tabindex="-1" autofocus></h2></header>'
@@ -191,7 +194,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     detailDialog=root.querySelector('#fk-detail');
     detailDialog?.addEventListener('close',()=>{
       if(detailDialog.open)return;
-      resultRequest++;cleanupDosimetry();cleanupDosimetry=()=>{};
+      resultRequest++;evaluationRevision++;cleanupDosimetry();cleanupDosimetry=()=>{};
       stopRanking();stopRanking=()=>{};stopPerformance();stopPerformance=()=>{};
       stopObligationScores();stopObligationScores=()=>{};
       scorecard=null;scorecardFailed=false;
@@ -297,9 +300,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       ?pointLabel((needsMerge?summary.total:base.total)+contributionTotal):'Aguardando pontuação';
     const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
     const assessment=group==='team'||group==='substitute'
-      ?'<section class="functional-score-panel" aria-label="Desempenho Funcional">'+
-        '<div class="functional-score-band">Desempenho Funcional <strong>Sem avaliação</strong></div>'+
-        '<p>A média será exibida após a avaliação da equipe.</p></section>':'';
+      ?renderFunctionalEvaluationScore(evaluationAverage,evaluationUnavailable):'';
     body.innerHTML='<div class="functional-performance-actions">'+
       '<button type="button" class="functional-score-band" data-fk-ranking>Desempenho em Atividades <strong>'+escapeHtml(currentTotal)+'</strong></button>'+
       '<div>'+details+activities+(summary?scorecard.render(summary.activities):'')+reviews+'</div>'+
@@ -493,6 +494,22 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     functionalDialog?.setAttribute('aria-labelledby',show?'functional-title':'fk-topics-title');
   }
 
+  async function readEvaluationScore(subjectUid, host) {
+    if(import.meta.env.VITE_FK_EVALUATION_ENABLED!=='true')return;
+    const revision=++evaluationRevision;
+    const isCurrent=()=>ownSession()&&revision===evaluationRevision&&(selection||uid)===subjectUid;
+    try {
+      const result=await requestFunctionalEvaluation({faAuth,uid,input:{operation:'RESULT',subjectUid},isCurrent});
+      if(!isCurrent())return;
+      evaluationAverage=result.uid===subjectUid?result.average:null;
+    } catch {
+      if(!isCurrent())return;
+      evaluationUnavailable=true;
+    }
+    if(host)host.innerHTML=renderFunctionalEvaluationScore(evaluationAverage,evaluationUnavailable);
+    else if(detailDialog?.open&&openSource==='performance')renderSourceDetail();
+  }
+
   function openTopics() {
     const intro=root.querySelector('[data-fk-intro]');
     const topics=root.querySelector('[data-fk-topics]');
@@ -501,6 +518,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     topics.hidden=false;
     showEntryHeader(false);
     topicsTitle?.focus({preventScroll:true});
+    const evaluationHost=topics.querySelector?.('[data-fk-evaluation-score]');
+    if(evaluationHost)void readEvaluationScore(uid,evaluationHost);
     if(!rankingOnly&&!topicsOpened){
       topicsOpened=true;
       stopResponseWatch=watchRegistrationChanges(refreshResponseStatuses,{
@@ -742,7 +761,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
           request:input=>requestFunctionalDosimetry({faAuth,uid,input,isCurrent:current})});
         return;
       }
-      if(key==='performance')renderSourceDetail();
+      if(key==='performance'){
+        evaluationAverage=null;evaluationUnavailable=false;
+        renderSourceDetail();
+      }
       else{
         const years=resultYears(key);
         detailDialog.querySelector('[data-fk-detail-body]').innerHTML=(years.length
@@ -751,6 +773,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       }
       detailDialog.showModal();
       if(key==='performance'){
+        const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
+        if(group==='team'||group==='substitute')void readEvaluationScore(selection||uid);
         watchPerformance();
         void openPerformanceEntries();
         void openObligationScores();

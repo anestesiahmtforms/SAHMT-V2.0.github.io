@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from '../src/functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
+import {renderFunctionalEvaluationScore} from '../src/functional-evaluation-ui.js';
 import {createGoogleProjectAuth} from '../src/google-project-auth-core.js';
 const person={uid:'same-uid',providerData:[{providerId:'google.com',uid:'same-google'}]};
 const deferred=()=>{let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j;});return {promise,resolve,reject};};
@@ -132,7 +133,7 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(authChanged,null);
 });
 
-function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},scoreDocs=new Map(),rankingPeople=[],now=Date.now}={}){
+function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},scoreDocs=new Map(),rankingPeople=[],now=Date.now,assessment}={}){
  const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
@@ -173,7 +174,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const openPicker=()=>listeners.get('click')({target:{closest:s=>s==='[data-fk-team]'?button:null}});
  const choose=value=>listeners.get('change')({target:{value,matches:s=>s==='[data-fk-subject]'}});
  const show=key=>listeners.get('click')({target:{closest:selector=>selector==='[data-fk-'+key+']'?button:null}});
- const context=vm.createContext({renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true'},
+ const context=vm.createContext({renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
   functionalResponseTopics:[],watchRegistrationChanges:()=>()=>{},
   buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
@@ -182,6 +183,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   onAuthStateChanged:(_auth,callback)=>{authChanged=callback;return()=>{};},
   getFunctionalAuth:()=>auth,getFunctionalFirestore:()=>({}),waitForGoogleProjectSession:async()=>connected,
   googleProjectAuth:{snapshot:()=>({targets:{FK:fkState}})},
+  renderFunctionalEvaluationScore,requestFunctionalEvaluation:async({input})=>({uid:input.subjectUid,average:assessment??null}),
   readFunctionalActivityRanking:nativeRanking,readFunctionalTeamOverview:readTeam,listFunctionalTeam:async()=>[
    {uid:'bia',name:'Bia',group:'substitute'},{uid:'zelia',name:'Zélia',group:'resident'},
    {uid:'ana',name:'Ana',group:'team'},{uid:'alvaro',name:'Álvaro',group:'resident'}
@@ -214,6 +216,18 @@ test('a saved FK profile opens without Apps Script refresh or eager performance 
   assert.deepEqual(f.paths,[`functionalProfiles/${person.uid}`,`functionalRecognition/${person.uid}`]);
   f.openSource('performance');await turn();
   assert.equal(f.paths.filter(path=>path===`functionalPerformance/${person.uid}`).length,1);
+ }finally{cleanup();}
+});
+
+test('Desempenho Funcional shows only the final average alongside the separate activity score',async()=>{
+ const f=ui({assessment:3.25});
+ const cleanup=await f.run();
+ try{
+  f.show('open-topics');
+  f.openSource('performance');await turn();
+  assert.match(f.detailBody.innerHTML,/Desempenho Funcional <strong>3,25 de 4<\/strong>/);
+  assert.match(f.detailBody.innerHTML,/Desempenho em Atividades/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Gestor operacional|Autoavaliação/);
  }finally{cleanup();}
 });
 

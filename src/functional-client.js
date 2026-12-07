@@ -58,3 +58,8 @@ export async function requestFunctionalFolderPolicy({faAuth,uid,operation,input=
  if(!['FK_FOLDER_POLICY_READY','FK_FOLDER_POLICY_UPDATED'].includes(result?.code))throw Error('FK_FOLDER_POLICY_UNAVAILABLE');
  return result;
 }
+
+export function requestFunctionalEvaluation({faAuth,uid,input,isCurrent=()=>true,fetchImpl=fetch}={}) {
+  const endpoint=refreshEndpoint&&new URL('evaluation',refreshEndpoint);
+  return requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input:{input}});
+}

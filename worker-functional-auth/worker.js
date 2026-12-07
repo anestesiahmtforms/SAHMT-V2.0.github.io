@@ -1,4 +1,5 @@
 import {isValidDateKey} from '../src/schedule-date.js';
+import {validFunctionalEvaluationRequest} from '../src/functional-evaluation-request.js';
 
 const MAX_BODY = 20000;
 const PERFORMANCE_CRON = '0 5 * * *';
@@ -42,7 +43,7 @@ export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now}
     const headers = cors(origin, env || {});
     const url = new URL(request.url);
     const route = url.pathname;
-    if (!['/v1/functional/refresh','/v1/functional/survey','/v1/functional/team-overview','/v1/functional/dosimetry','/v1/functional/folders','/v1/functional/ranking-refresh','/v1/functional/activity-ranking'].includes(route)) return Response.json({code:'NOT_FOUND'}, {status:404,headers});
+    if (!['/v1/functional/refresh','/v1/functional/survey','/v1/functional/team-overview','/v1/functional/dosimetry','/v1/functional/folders','/v1/functional/ranking-refresh','/v1/functional/activity-ranking','/v1/functional/evaluation'].includes(route)) return Response.json({code:'NOT_FOUND'}, {status:404,headers});
     if (request.method === 'OPTIONS') return new Response(null, {status:origin === env.FK_AUTH_ORIGIN ? 204 : 403,headers});
     if (request.method !== 'POST' || origin !== env.FK_AUTH_ORIGIN) return Response.json({code:'REQUEST_REJECTED'}, {status:403,headers});
     if (!env.APPS_SCRIPT_URL || !env.FK_HMAC_SECRET || env.FK_HMAC_SECRET.length < 32)
@@ -123,6 +124,23 @@ export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now}
           result.record!==null&&(result.record?.uid!==result.uid||result.record?.year!==result.year||!Array.isArray(result.record.values)||result.record.values.length!==12))throw Error();
         return Response.json({uid:result.uid,year:result.year,record:result.record},{headers});
       }catch{return Response.json({code:'FK_DOSIMETRY_UNAVAILABLE'},{status:503,headers});}
+    }
+    if (route === '/v1/functional/evaluation') {
+      if (!validToken || Object.keys(input).length !== 2 || !validFunctionalEvaluationRequest(input.input))
+        return Response.json({code:'REQUEST_INVALID'}, {status:400,headers});
+      try {
+        const body = await signedEnvelope({action:'FUNCTIONAL_EVALUATION',faIdToken:input.faIdToken,input:input.input},env.FK_HMAC_SECRET,clock());
+        input.faIdToken = '';
+        const response = await fetchImpl(env.APPS_SCRIPT_URL,{method:'POST',headers:{'Content-Type':'application/json'},
+          body,redirect:'follow',signal:AbortSignal.timeout(30000)});
+        if (!response.ok) throw Error('UPSTREAM_REJECTED');
+        const result = await response.json();
+        const expected = {TASKS:'TASKS',ADMIN:'ADMIN',PUBLISH:'PUBLISHED',SUBMIT:'SAVED',RESULT:'RESULT'};
+        if (result.code === 'FK_EVALUATION_' + expected[input.input.operation]) return Response.json(result,{headers});
+        const errors = {FK_AUTH_DENIED:403,FK_FOLDER_DISABLED:403,FK_EVALUATION_INPUT:400,FK_EVALUATION_CONFLICT:409,FK_EVALUATION_MANAGERS_NOT_CONFIGURED:503};
+        if (Object.hasOwn(errors,result.code)) return Response.json({code:result.code},{status:errors[result.code],headers});
+      } catch {}
+      return Response.json({code:'FK_EVALUATION_UNAVAILABLE'},{status:503,headers});
     }
     if (route === '/v1/functional/survey') {
       const keys=['faIdToken','action','survey','cycle','response'];
