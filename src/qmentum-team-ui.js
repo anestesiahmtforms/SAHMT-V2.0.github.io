@@ -1,6 +1,7 @@
 import {escapeQ as e} from './qmentum-charts.js';
 import {percent} from './qmentum-engine.js';
 import {resolveTeamBallots,TEAM_ITEMS,TEAM_TEMPLATE_PROMPT,validateTeamTemplate} from './qmentum-team-analysis.js';
+import {currentAnalysisReference,analysisReferenceTargetLabel} from './qmentum-analysis-reference.js';
 
 const items={
  problem:'3- Identificação do Problema',
@@ -11,11 +12,18 @@ const items={
 const btn=(command,label)=>`<button type="button" class="secondary-button" data-team-command="${command}">${label}</button>`;
 const itemSection=(name,content)=>`<section><h4>${name}</h4>${content}</section>`;
 const number=(votes)=>`${votes} ${votes===1?'voto':'votos'}`;
-const header=(name,meta)=>`<dl class="qm-team-meta">
+const referenceDescription=reference=>`${e(analysisReferenceTargetLabel(reference))}<br><small>${e(reference.shortLabel||reference.originLabel||'Referência registrada')}${reference.adoptedOn?` · adotada em ${e(reference.adoptedOn.split('-').reverse().join('/'))}`:''}${reference.referenceVersion?` · versão ${e(reference.referenceVersion)}`:''}</small>`;
+const header=(name,meta)=>{
+ const current=currentAnalysisReference(meta.indicatorId),recorded=meta.reference;
+ const same=recorded&&current&&['target','targetInclusive','direction','origin','referenceVersion','adoptedOn'].every(key=>recorded[key]===current[key]);
+ const historical=recorded?referenceDescription(recorded):meta.target==null?'Sem meta registrada na análise histórica':`${percent(meta.target)} (registro histórico; comparador não registrado)`;
+ return `<dl class="qm-team-meta">
  <dt>Indicador</dt><dd>${e(name)}</dd>
- <dt>Meta</dt><dd>${meta.target==null?'Meta não cadastrada para o período':percent(meta.target)}</dd>
+ ${current?`<dt>Meta de referência atual${same?' e usada nesta análise':''}</dt><dd>${referenceDescription(current)}</dd>`:''}
+ ${same?'':`<dt>Meta registrada nesta análise</dt><dd>${historical}</dd>`}
  <dt>Período analisado</dt><dd>${meta.quarter}º TRIMESTRE ${meta.year}</dd>
  <dt>Equipe de análise</dt><dd>Serviço de anestesiologia Hospital Madre Teresa - SAHMT</dd></dl>`;
+};
 const paragraphs=analysis=>itemSection('1- Análise do item',`<p>${e(analysis.analysis)}</p>`)+
  itemSection('2- Verificação de eficácia das ações implantadas',`<p>${e(analysis.effectiveness)}</p>`);
 const actionForm=(action={})=>`<label class="qm-field">Prazo para execução<input type="date" data-team-deadline value="${e(action.deadline||'')}" required></label>

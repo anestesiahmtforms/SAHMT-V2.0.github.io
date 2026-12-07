@@ -206,7 +206,7 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 .management-hub-dialog[data-indicator-panel] .management-hub-body{overflow:auto}
 .management-hub-dialog[data-indicator-panel="menu"] .management-hub-grid{flex:none;grid-auto-rows:minmax(56px,auto);padding-bottom:10px}
 .management-hub-dialog[data-indicator-panel="menu"] .management-hub-button{height:auto;min-height:56px}
-.management-hub-dialog[data-panel^="rop-"] input{box-sizing:border-box;width:100%;min-width:0;min-height:40px;padding:6px 8px;border:1px solid #9eb6c2;border-radius:8px;color:inherit;font:inherit}
+.management-hub-dialog[data-panel^="rop-"]:not([data-rop-dashboard]) input{box-sizing:border-box;width:100%;min-width:0;min-height:40px;padding:6px 8px;border:1px solid #9eb6c2;border-radius:8px;color:inherit;font:inherit}
 .management-hub-dialog[data-panel^="strategic-"] .management-hub-header h2{font-size:clamp(.95rem,4vw,1.3rem);letter-spacing:.03em}
 
 .management-hub-dialog:is([data-panel="enquetes"], [data-panel="consultations"], [data-panel="tools"], [data-panel="anestheticPorte"], [data-panel="neuroaxis"])[open] {

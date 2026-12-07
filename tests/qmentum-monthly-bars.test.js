@@ -2,7 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseFragment} from 'parse5';
 import {annualColumnChart,indicatorRate,monthlyChart} from '../src/qmentum-charts.js';
-import {QMENTUM_INDICATORS} from '../src/qmentum-catalog.js';
+import {QMENTUM_INDICATORS,emptyInputs,initialDefinitions} from '../src/qmentum-catalog.js';
+import {calculateMonth,monthlySeries} from '../src/qmentum-engine.js';
+import {benchmarkForIndicator} from '../src/qmentum-benchmarks.js';
 
 const attr=(node,name)=>node.attrs?.find(item=>item.name===name)?.value;
 const hasClass=(node,name)=>(attr(node,'class')||'').split(/\s+/).includes(name);
@@ -74,34 +76,163 @@ test('título e proveniência são texto escapado e não podem inserir elementos
  assert.match(text(tree),/<script>x<\/script>/);
 });
 
-test('as cores seguem os oito indicadores em que uma taxa maior é melhor',()=>{
+test('as colunas dos dezoito indicadores usam a mesma faixa numérica de 50% e 100% da meta',()=>{
  const higher=new Set(['QM03','QM07','QM11','QM12','QM13','QM14','QM17','QM18']);
  for(const indicator of QMENTUM_INDICATORS){
-  const ratios=[0,.2,1/3,.5,2/3,1,null];
+  const isHigher=higher.has(indicator.id),target=isHigher?.9:.1;
+  const ratios=isHigher?[0,.449,.45,.89,.9,.901,null]:[0,.049,.05,.09,.1,.101,null];
   const series=ratios.map((ratio,index)=>({month:index+1,result:result({ratio})}));
-  const chart=parseFragment(annualColumnChart(series,series.length,indicator.direction));
+  const chart=parseFragment(annualColumnChart(series,series.length,indicator.direction,{benchmark:{target}}));
   const columns=findAll(chart,node=>attr(node,'data-qm-column')!==undefined);
-  const [low,high]=higher.has(indicator.id)?['red','green']:['green','red'];
-  const colors=[low,low,'yellow','yellow',high,high,undefined];
+  const colors=['green','green','yellow','yellow','yellow','red',undefined];
   assert.deepEqual(columns.map(node=>attr(node,'data-qm-rate-band')),colors,indicator.name);
-  assert.notEqual(attr(columns[0],'style'),attr(columns[1],'style'),indicator.name);
   assert.equal(attr(columns[0],'data-state'),'zero');
   assert.equal(attr(columns.at(-1),'data-state'),'missing');
+  assert.equal(findAll(chart,node=>attr(node,'data-qm-threshold')==='limit').length,ratios.length);
+  assert.equal(findAll(chart,node=>attr(node,'data-qm-threshold')==='half').length,ratios.length);
   assert.deepEqual(ratios.map(ratio=>{
-   const rate=parseFragment(indicatorRate(ratio,indicator.direction));
+   const rate=parseFragment(indicatorRate(ratio,indicator.direction,target));
    return attr(rate.childNodes[0],'data-qm-rate-band');
-  }),[low,low,low,'yellow','yellow',high,undefined],indicator.name);
+  }),colors,indicator.name);
  }
 });
 
-test('taxas próximas ganham cores distintas e empates visíveis recebem a mesma cor',()=>{
- const ratios=[.0001,.000100001,.0002,.0003,.0004,null];
+test('cores dependem de valores não arredondados e não mudam ao incluir outro mês',()=>{
+ const ratios=[.0001,.000149999,.00015,.0003,.0004,null];
  const series=ratios.map((ratio,index)=>({month:index+1,result:result({ratio})}));
- const colors=(direction,lastMonth=series.length)=>{
-  const chart=parseFragment(annualColumnChart(series,lastMonth,direction));
+ const colors=(lastMonth=series.length)=>{
+  const chart=parseFragment(annualColumnChart(series,lastMonth,'lower',{benchmark:{target:.0003}}));
   return findAll(chart,node=>attr(node,'data-qm-column')!==undefined).map(node=>attr(node,'data-qm-rate-band'));
  };
- assert.deepEqual(colors('lower'),['green','green','green','yellow','red',undefined]);
- assert.deepEqual(colors('higher'),['red','red','red','yellow','green',undefined]);
- assert.deepEqual(colors('lower',2),['green','green']);
+ assert.deepEqual(colors(),['green','green','yellow','yellow','red',undefined]);
+ assert.deepEqual(colors(2),['green','green']);
+});
+
+test('ausência de limite e metas não validadas mantêm colunas neutras',()=>{
+ const series=[{month:1,result:result({ratio:.01,target:.1,targetValidated:false,targetSource:'WORKSHEET'})}];
+ for(const options of [undefined,{benchmark:{target:null}}]){
+  const chart=parseFragment(annualColumnChart(series,1,'lower',options));
+  assert.equal(findAll(chart,node=>attr(node,'data-qm-rate-band')!==undefined).length,0);
+  assert.equal(findAll(chart,node=>attr(node,'data-qm-threshold')!==undefined).length,0);
+  assert.match(text(chart),/Limite aceitável: não definido/);
+ }
+});
+
+test('o limite permanece visível acima da maior coluna e taxas raras não viram zero',()=>{
+ const chart=parseFragment(annualColumnChart([{month:1,result:result({ratio:.0000016})}],1,'lower',{benchmark:{target:.00001}}));
+ assert.equal(text(findAll(chart,node=>hasClass(node,'qm-annual-value'))[0]),'0,00016%');
+ const marker=findAll(chart,node=>attr(node,'data-qm-threshold')==='limit')[0];
+ const markerWeight=Number(attr(marker,'style').split(':')[1]);
+ const bar=findAll(chart,node=>node.tagName==='i')[0];
+ const barWeight=Number(attr(bar,'style').split(':')[1]);
+ assert.ok(markerWeight>barWeight&&markerWeight<1);
+});
+
+test('meta de 100% usa metade em 50% e igualdade numérica amarela',()=>{
+ const chart=parseFragment(annualColumnChart([.49,.5,.999,1].map((ratio,index)=>({month:index+1,result:result({ratio})})),4,'higher',{benchmark:{target:1}}));
+ assert.deepEqual(findAll(chart,node=>attr(node,'data-qm-column')!==undefined).map(node=>attr(node,'data-qm-rate-band')),['green','yellow','yellow','yellow']);
+ assert.equal(findAll(chart,node=>attr(node,'data-qm-threshold')==='limit').length,4);
+ assert.equal(findAll(chart,node=>attr(node,'data-qm-threshold')==='half').length,4);
+ assert.match(text(chart),/50% da meta: 50,00%/);
+});
+
+test('meta zero mantém zero verde e qualquer valor positivo vermelho',()=>{
+ const chart=parseFragment(annualColumnChart([0,.0001].map((ratio,index)=>({month:index+1,result:result({ratio})})),2,'lower',{benchmark:{target:0}}));
+ assert.deepEqual(findAll(chart,node=>attr(node,'data-qm-column')!==undefined).map(node=>attr(node,'data-qm-rate-band')),['green','red']);
+ assert.equal(findAll(chart,node=>attr(node,'data-qm-threshold')==='half').length,0);
+});
+
+test('a referência tem fonte acessível e conteúdo escapado',()=>{
+ const benchmark={target:.1,originLabel:'Meta <img>',criterion:'Critério <script>',sources:[{title:'Fonte <svg>',url:'https://example.org/ref?a=1&b=2'},{title:'Inválida',url:'javascript:alert(1)'}]};
+ const chart=parseFragment(annualColumnChart([{month:1,result:result()}],1,'lower',{benchmark}));
+ assert.equal(findAll(chart,node=>node.tagName==='a').length,1);
+ assert.equal(findAll(chart,node=>['img','script','svg'].includes(node.tagName)).length,0);
+ assert.match(text(chart),/Critério <script>/);
+});
+
+test('o fluxo real colore taxas calculadas sem aprovação e taxas informadas sem aprovar registros',()=>{
+ for(const status of ['PROVISIONAL','INFORMED']){
+  const definitions=initialDefinitions();
+  const months=[4,6,11].map((count,index)=>{
+   const inputs=emptyInputs();
+   if(status==='INFORMED')inputs.informedRates.QM01=count/1000;
+   else{inputs.counts.surgical=1000;inputs.counts.techniqueChanges=count;}
+   return {year:2026,month:index+1,inputs,results:calculateMonth(inputs,definitions)};
+  });
+  const before=structuredClone({definitions,months});
+  const chart=parseFragment(annualColumnChart(monthlySeries(months,'QM01',2026),4,'lower',{benchmark:benchmarkForIndicator('QM01')}));
+  const columns=findAll(chart,node=>attr(node,'data-qm-column')!==undefined);
+  assert.deepEqual(columns.map(node=>attr(node,'data-qm-rate-band')),['green','yellow','red',undefined],status);
+  assert.equal(attr(columns[3],'data-state'),'missing');
+  assert.deepEqual(months.map(month=>month.results.QM01.status),[status,status,status]);
+  assert.deepEqual({definitions,months},before);
+  assert.match(attr(columns[0],'aria-label'),status==='PROVISIONAL'?/Definição pendente/:/Taxa informada/);
+  assert.match(text(chart),/comparação numérica/);
+  assert.doesNotMatch(attr(columns[0],'aria-label'),/favorável|aprovada/);
+ }
+});
+
+test('cada competência conserva seu limite, sem espalhar uma validação a outro mês',()=>{
+ const chart=parseFragment(annualColumnChart([
+  {month:1,result:result({ratio:.06}),benchmark:{target:.1,definitionVersion:1,validFrom:'2026-01'}},
+  {month:2,result:result({ratio:.06}),benchmark:{target:.2,definitionVersion:2,validFrom:'2026-02'}},
+  {month:3,result:result({ratio:.06}),benchmark:{target:null}}
+ ],3,'lower',{benchmark:{target:null}}));
+ const columns=findAll(chart,node=>attr(node,'data-qm-column')!==undefined);
+ assert.deepEqual(columns.map(node=>attr(node,'data-qm-rate-band')),['yellow','green',undefined]);
+ assert.match(text(chart),/Limites conforme a competência/);
+ assert.match(text(chart),/definição 1.*vigência 2026-01/);
+ assert.equal(findAll(columns[2],node=>attr(node,'data-qm-threshold')!==undefined).length,0);
+ const recorded=parseFragment(annualColumnChart([
+  {month:1,result:result({ratio:.06,target:.1,targetValidated:true,targetSource:'INSTITUTION'})},
+  {month:2,result:result({ratio:.06,target:.1,targetValidated:false,targetSource:'INSTITUTION'})}
+ ],2,'lower'));
+ assert.deepEqual(findAll(recorded,node=>attr(node,'data-qm-column')!==undefined).map(node=>attr(node,'data-qm-rate-band')),['yellow',undefined]);
+});
+
+test('precisão distingue metade do limite e não apresenta conformidade incompleta como 100%',()=>{
+ const chart=parseFragment(annualColumnChart([{month:1,result:result({ratio:.00006})}],1,'lower',{benchmark:{target:.0001}}));
+ assert.match(text(chart),/Limite máximo: ≤ 0,01%/);
+ assert.match(text(chart),/50% da meta: 0,005%/);
+ const incomplete=parseFragment(indicatorRate(.9999999,'higher',1));
+ assert.equal(text(incomplete),'99,99999%');
+ assert.equal(attr(incomplete.childNodes[0],'data-qm-rate-band'),'yellow');
+ const nearHalf=parseFragment(indicatorRate(.00019996,'lower',.0004));
+ assert.equal(text(nearHalf),'0,019996%');
+ assert.equal(attr(nearHalf.childNodes[0],'data-qm-rate-band'),'green');
+});
+
+test('a faixa numérica mantém igualdade amarela e preserva o comparador estrito da fonte',()=>{
+ const benchmark={target:.03,targetInclusive:false};
+ const ratios=[.0149,.015,.029999,.03,.031];
+ const chart=parseFragment(annualColumnChart(ratios.map((ratio,index)=>({month:index+1,result:result({ratio})})),5,'lower',{benchmark}));
+ const columns=findAll(chart,node=>attr(node,'data-qm-column')!==undefined);
+ assert.deepEqual(columns.map(node=>attr(node,'data-qm-rate-band')),['green','yellow','yellow','yellow','red']);
+ assert.match(text(chart),/Limite máximo: < 3,00%/);
+ assert.match(text(chart),/igualdade.*amarela/);
+ assert.equal(text(findAll(columns[2],node=>hasClass(node,'qm-annual-value'))[0]),'2,9999%');
+ const higher=parseFragment(indicatorRate(.95,'higher',.95,{inclusive:false}));
+ assert.equal(attr(higher.childNodes[0],'data-qm-rate-band'),'yellow');
+});
+
+test('comparadores diferentes preservam a fonte sem mudar a mesma faixa numérica',()=>{
+ const chart=parseFragment(annualColumnChart([
+  {month:1,result:result({ratio:.03}),benchmark:{target:.03,targetInclusive:true}},
+  {month:2,result:result({ratio:.03}),benchmark:{target:.03,targetInclusive:false}}
+ ],2,'lower'));
+ assert.deepEqual(findAll(chart,node=>attr(node,'data-qm-column')!==undefined).map(node=>attr(node,'data-qm-rate-band')),['yellow','yellow']);
+ assert.match(text(chart),/Limites conforme a competência/);
+ assert.match(text(chart),/Jan: ≤ 3,00%/);
+ assert.match(text(chart),/Fev: < 3,00%/);
+});
+
+test('a referência adotada é identificada como comparação corrente, com fonte e adaptação',()=>{
+ const reference=benchmarkForIndicator('QM05');
+ const chart=parseFragment(annualColumnChart([{month:1,result:result({ratio:0,definitionVersion:1}),benchmark:reference}],1,'lower'));
+ assert.match(text(chart),/Meta SAHMT/);
+ assert.match(text(chart),/adaptação institucional/i);
+ assert.match(text(chart),/Referência adotada em 07\/12\/2026, aplicada à comparação de todo o período/);
+ assert.match(text(chart),/dados e as definições históricas permanecem preservados/);
+ assert.ok(findAll(chart,node=>node.tagName==='a').length>0);
+ assert.doesNotMatch(text(chart),/vigência 2026-01/);
 });

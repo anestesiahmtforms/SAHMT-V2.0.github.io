@@ -1,0 +1,54 @@
+@import './qmentum-ui.css';
+
+.management-hub-dialog[data-indicator-panel]:is([data-panel="strategicIndicators"],[data-rop-dashboard="overview"]){
+ width:min(94vw,1040px);height:calc(100dvh - 2 * var(--hub-edge));
+ max-height:min(980px,calc(100dvh - 2 * var(--hub-edge)));
+}
+.management-hub-dialog[data-indicator-panel]:is([data-panel^="strategic-"],[data-rop-dashboard="detail"]){
+ width:min(94vw,720px);height:calc(100dvh - 2 * var(--hub-edge));
+ max-height:min(900px,calc(100dvh - 2 * var(--hub-edge)));
+}
+.management-hub-dialog[data-indicator-panel]:is([data-panel="strategicIndicators"],[data-panel^="strategic-"],[data-rop-dashboard]) .management-hub-content-panel{
+ height:100%;min-height:0;
+}
+.management-hub-dialog[data-indicator-panel]:is([data-panel="strategicIndicators"],[data-panel^="strategic-"],[data-rop-dashboard]) .management-hub-body{
+ display:block;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;
+}
+.management-hub-dialog:is([data-panel="strategicIndicators"],[data-rop-dashboard="overview"]) .management-hub-header h2{
+ font-size:clamp(.95rem,3.5vw,1.4rem);letter-spacing:.04em;line-height:1.2;
+}
+.management-hub-dialog[data-rop-dashboard="detail"] .management-hub-header h2{
+ font-size:clamp(.95rem,4vw,1.3rem);letter-spacing:.03em;
+}
+.strategic-indicators{display:flex;flex-direction:column;gap:12px;min-width:0;padding-bottom:6px}
+.strategic-year-controls{grid-template-columns:minmax(0,112px)}
+.strategic-year-controls--entry{grid-template-columns:minmax(0,112px) minmax(0,180px)}
+.strategic-year-controls [data-strategic-year]{height:44px}
+.strategic-year-controls .strategic-entry-button{align-self:end;height:44px;min-height:44px;width:100%;min-width:0;margin:0;padding:8px;background:#143b59;color:#fff;border:1px solid #2d5c79;font-size:.82rem;letter-spacing:.045em}
+.strategic-indicator-notice{margin:0;color:#36566b;font-size:.82rem;line-height:1.45}
+.strategic-indicator-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.strategic-indicator-title{margin:0;font-size:clamp(1rem,2.4vw,1.16rem);line-height:1.25;color:#15364e;overflow-wrap:anywhere}
+.strategic-indicator-pending{margin:0;padding:9px 11px;border-left:3px solid #9a7228;border-radius:4px;background:#fff2d7;color:#614512;font-weight:750;font-size:.82rem;line-height:1.4}
+.strategic-indicator-definition{padding:12px;border:1px solid #bdcfd9;border-radius:12px;background:#fff;overflow-wrap:anywhere;font-size:.9rem;line-height:1.5}
+.strategic-indicator-definition h3{margin:0 0 10px;font-size:1rem}
+.strategic-indicator-definition p{margin:8px 0}
+.strategic-indicator-definition dl{margin:10px 0;display:grid;gap:5px}
+.strategic-indicator-definition dt{font-weight:800}
+.strategic-indicator-definition dd{margin:0 0 7px}
+.strategic-indicator-formula{font-weight:750}
+.strategic-entry form{display:flex;flex-direction:column;gap:14px;min-width:0}
+.strategic-entry .qm-field{font-size:.86rem;line-height:1.4}
+.strategic-entry textarea{width:100%;box-sizing:border-box;min-width:0;min-height:86px;padding:9px;border:1px solid #aabfcb;border-radius:10px;font:inherit;font-size:16px;resize:vertical}
+.strategic-entry select{max-width:100%}
+.strategic-entry-status{margin:0;min-height:1.4em;color:#8b2926;font-size:.86rem;line-height:1.4}
+.strategic-entry-save{min-height:44px;margin:0}
+@media(max-width:650px){.strategic-indicator-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:355px){
+ .strategic-indicator-grid .qm-indicator{padding:10px}.strategic-indicators .qm-annual-chart{padding:8px}
+ .strategic-year-controls--entry{grid-template-columns:88px minmax(0,180px)}
+ .strategic-year-controls .qm-year-field{width:88px;min-width:0}
+}
+
+.rop-area-navigation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.rop-area-navigation button{min-height:44px;min-width:0;margin:0;padding:9px;font-size:.8rem;line-height:1.35;overflow-wrap:anywhere}
+@media(max-width:650px){.rop-area-navigation{grid-template-columns:repeat(2,minmax(0,1fr))}}

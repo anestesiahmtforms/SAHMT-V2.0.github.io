@@ -20,7 +20,7 @@ export async function processQuarterlyJob({id,store,provider,hash,now=Date.now()
   const text=await provider.generate(payload,{proof,maxOutputTokens:600,timeoutMs:30000});
   const paragraphs=validateAiText(text,payload),fresh=await store.currentFacts(job);
   if(analysisInputSignature(fresh,hash)!==job.signature){await store.obsolete(job,lease);return {code:'QMENTUM_JOB_OBSOLETE'};}
-  await store.publish(job,lease,{paragraphs,facts,signature:job.signature,evidenceVersion:evidence.version,evidenceSources:evidence.sources,
+  await store.publish(job,lease,{paragraphs,facts,reference:payload.reference,signature:job.signature,evidenceVersion:evidence.version,evidenceSources:evidence.sources,
    provider:provider.name,model:provider.model,promptVersion:'qmentum-pt-1',status:'GENERATED_PENDING_REVIEW',generatedAt:now,reviewed:false});
   return {code:'QMENTUM_AI_GENERATED_PENDING_REVIEW'};
  }catch(error){

@@ -4,9 +4,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from '../src/functional-activity-ranking.js';
+import {buildActivityRanking,pointLabel,rankingGroups,renderActivityDirectory,renderRankingActivityDetails,summarizeActivityScore,activityScoreLabel,toRankedActivity} from '../src/functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {renderFunctionalEvaluationScore} from '../src/functional-evaluation-ui.js';
+import {renderFunctionalTotalPerformance} from '../src/functional-total-performance.js';
+import {escapeNoticeHtml} from '../src/communication-notice-text.js';
 import {createGoogleProjectAuth} from '../src/google-project-auth-core.js';
 const person={uid:'same-uid',providerData:[{providerId:'google.com',uid:'same-google'}]};
 const deferred=()=>{let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j;});return {promise,resolve,reject};};
@@ -133,11 +135,13 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(authChanged,null);
 });
 
-function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},scoreDocs=new Map(),rankingPeople=[],now=Date.now,assessment}={}){
+function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},obligationItems=[],scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now,assessment}={}){
  const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
-  .replaceAll("import('./functional-score-rules.js')",'Promise.resolve(scoreRulesModule)');
+  .replaceAll("import('./functional-obligation-scores.js')",'Promise.resolve(obligationModule)')
+  .replaceAll("import('./functional-score-rules.js')",'Promise.resolve(scoreRulesModule)')
+  .replace("    detailDialog=root.querySelector('#fk-detail');","    detailDialog=root.querySelector('#fk-detail');\n    root.__testOpenDetailedActivities=()=>switchDetail(()=>openPerformanceView('activities'));");
   const live=new Map(),timers=new Map();
  const emit=(path,values,metadata={})=>{
   const docs=Object.entries(values).map(([id,data])=>({id,data:()=>data}));
@@ -151,7 +155,26 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  }};
  const scoreContext=vm.createContext({...firestore,getFunctionalFirestore:()=>({})});
  vm.runInContext(scoreSource,scoreContext);
- const updates=[],paths=[],auth={currentUser:{uid:person.uid}},sources={innerHTML:''},status={textContent:''};
+ const cards=new Map();
+ const renderedHost=()=>{
+  let markup='';
+  return {get innerHTML(){return markup;},set innerHTML(value){
+   markup=value;
+   cards.clear();
+   for(const match of value.matchAll(/<button\b[^>]*data-fk-source="([^"]+)"[^>]*>/g)){
+    const responseStatus=/data-response-status="([^"]*)"/.exec(match[0])?.[1]||'';
+    const badge={hidden:!responseStatus,textContent:'',classList:{toggle(){}}};
+    cards.set(match[1],{dataset:{fkSource:match[1],responseStatus},focus(){},
+     querySelector:selector=>selector==='.functional-response-status'?badge:null});
+   }
+  }};
+ };
+ const updates=[],paths=[],auth={currentUser:{uid:person.uid}},sources=renderedHost(),status={textContent:''};
+ const obligationModule=vm.createContext({esc:escapeNoticeHtml,formatDisplayDateTime,activityScoreLabel,summarizeActivityScore,toRankedActivity,
+  loadOwnActivityRules:async()=>{},
+  createCommunicationClient:()=>({request:async(_action,input)=>{updates.push('scorecard');return {uid:input.subjectUid||person.uid,items:obligationItems};},dispose(){}})
+ });
+ vm.runInContext(readFileSync(new URL('../src/functional-obligation-scores.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,''),obligationModule);
  let recovery=0,retries=0,reads=0,authChanged;
  const intro={hidden:false},topics={hidden:true},tenure={hidden:true},duration={},topicsTitle={hidden:true,focus(){this.focused=true;}};
  const listeners=new Map(),recognition={hidden:true},teamStatus={},select={disabled:true,focus(){}},owner={setAttribute(name,value){this[name]=value;}};
@@ -160,23 +183,25 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const rankingPanel={open:false,showModal(){this.open=true;},close(){this.open=false;},
   querySelector:key=>({'#fk-activity-banner-name':activityName,'[data-activity-banner]':activityBody})[key]};
  const rankingButtons={children:[],append(child){this.children.push(child);}},rankingResults={},rankRefresh={},entriesMore={};
- const button={setAttribute(){},focus(){}},detailBody={innerHTML:'',querySelector(key){return {'[data-performance-history]':entriesMore,'.functional-ranking-groups':rankingButtons,'[data-ranking-results]':rankingResults,'[data-ranking-refresh]':rankRefresh,'dialog':rankingPanel}[key];},replaceChildren(){this.innerHTML='';rankingButtons.children=[];}},detailTitle={setAttribute(_name,value){this.folderState=value;},removeAttribute(){this.folderState='';}},detailIcon={replaceChildren(){}};
- const detail={open:false,showModal(){this.open=true;},close(){this.open=false;this.onClose?.();},
-  addEventListener(key,fn){if(key==='close')this.onClose=fn;},
+ const activityEntry={focus(){this.focused=true;}},button={setAttribute(){},focus(){}},detailBody={innerHTML:'',querySelector(key){return {'[data-performance-history]':entriesMore,'.functional-ranking-groups':rankingButtons,'[data-ranking-results]':rankingResults,'[data-ranking-refresh]':rankRefresh,'dialog':rankingPanel}[key];},replaceChildren(){this.innerHTML='';rankingButtons.children=[];}},detailTitle={setAttribute(_name,value){this.folderState=value;},removeAttribute(){this.folderState='';}},detailIcon={replaceChildren(){}};
+ const closeListeners=[];
+ const detail={open:false,showModal(){this.open=true;},close(){if(!this.open)return;this.open=false;for(const entry of [...closeListeners]){if(entry.once)closeListeners.splice(closeListeners.indexOf(entry),1);entry.fn();}},
+  addEventListener(key,fn,options){if(key==='close')closeListeners.push({fn,once:options?.once===true});},
   querySelector:key=>({'[data-fk-detail-body]':detailBody,'#fk-detail-title':detailTitle,'[data-fk-detail-icon]':detailIcon})[key]};
  const openSource=key=>listeners.get('click')({target:{closest:s=>s==='[data-fk-source]'?{dataset:{fkSource:key}}:null}});
  const retryButton={addEventListener:(_event,listener)=>{retryButton.click=listener;}};
  const hosts={'#fk-detail':detail,'[data-fk-sources]':sources,'[data-fk-refresh-status]':status,'[data-fk-owner]':owner,'[data-fk-recognition]':recognition,'[data-fk-picker]':picker,'[data-fk-retry]':retryButton,'[data-fk-intro]':intro,'[data-fk-topics]':topics,'#fk-topics-title':topicsTitle,'[data-fk-team]':button,
-  '[data-fk-tenure]':tenure,'[data-fk-duration]':duration,'[data-fk-open-topics]':button};
+  '[data-fk-tenure]':tenure,'[data-fk-duration]':duration,'[data-fk-open-topics]':button,'[data-fk-activities]':activityEntry};
  const header={querySelector:s=>hosts[s],hidden:false};
  const shell={querySelector:selector=>selector==='[data-fk-header]'?header:hosts[selector],setAttribute(_name,value){this.labelledBy=value;}};
- const root={ownerDocument:{createElement:()=>({setAttribute(){}})},isConnected:true,innerHTML:'',addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key),querySelector:s=>hosts[s],closest:()=>shell};
+ const root=Object.assign(renderedHost(),{ownerDocument:{createElement:()=>({setAttribute(){}})},isConnected:true,addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key),querySelector:s=>hosts[s]??cards.get(/^\[data-fk-source="([^"]+)"\]$/.exec(s)?.[1]),closest:()=>shell});
  const openPicker=()=>listeners.get('click')({target:{closest:s=>s==='[data-fk-team]'?button:null}});
  const choose=value=>listeners.get('change')({target:{value,matches:s=>s==='[data-fk-subject]'}});
  const show=key=>listeners.get('click')({target:{closest:selector=>selector==='[data-fk-'+key+']'?button:null}});
- const context=vm.createContext({renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
-  functionalResponseTopics:[],watchRegistrationChanges:()=>()=>{},
-  buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,document:{createElement:()=>({setAttribute(){}})},
+ const context=vm.createContext({obligationModule,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
+  functionalResponseTopics:responseTopics,functionalSurveyTopics:['climate','stress','epidemiological'],
+  loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
+  buildActivityRanking,pointLabel,rankingGroups,renderActivityDirectory,renderRankingActivityDetails,renderFunctionalPerformanceDetails,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
   communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
   scoreRulesModule:{...scoreContext,readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
@@ -192,7 +217,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
- return {emit,live,tick:()=>timers.forEach(fn=>fn()),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,paths,rankRefresh,rankingButtons,rankingResults,rankingPanel,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
+ return {emit,live,tick:()=>timers.forEach(fn=>fn()),card:key=>cards.get(key),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,activityEntry,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,openDetailedActivities:()=>root.__testOpenDetailedActivities(),updates,paths,rankRefresh,rankingButtons,rankingResults,rankingPanel,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
 }
 
 test('a non-effective user cannot open individual performance from a saved FK profile',async()=>{
@@ -200,10 +225,54 @@ test('a non-effective user cannot open individual performance from a saved FK pr
  const cleanup=await f.run();
  try{
   assert.doesNotMatch(f.root.innerHTML,/data-fk-source="performance"/);
+  assert.doesNotMatch(f.root.innerHTML,/data-fk-source="functionalAssessment"/);
   f.openSource('performance');await turn();
+  assert.equal(f.detail.open,false);
+  f.openSource('functionalAssessment');await turn();
   assert.equal(f.detail.open,false);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformance')));
  }finally{cleanup();}
+});
+
+test('functional assessment has a direct entry for effective members and administrators before selecting a member',async()=>{
+ for(const options of [{effectiveMember:true},{administrator:true,effectiveMember:false}]){
+  const f=ui(options),cleanup=await f.run();
+  try{
+   f.show('open-topics');await turn();
+   assert.match(f.root.innerHTML,/data-fk-source="functionalAssessment"/);
+   const paths=[...f.paths];
+   f.openSource('functionalAssessment');await turn();
+   assert.equal(f.detail.open,true);
+   assert.equal(f.detailTitle.textContent,'Desempenho Funcional');
+   assert.match(f.detailBody.innerHTML,/Em preparação/);
+   assert.match(f.detailBody.innerHTML,/ainda não está disponível para preenchimento/);
+   assert.doesNotMatch(f.detailBody.innerHTML,/Sem avaliação|<form|<input|PONTOS TOTAIS ADQUIRIDOS/);
+   assert.deepEqual(f.paths,paths);
+   assert.equal(f.live.size,0);
+   if(options.administrator)assert.match(f.detailBody.innerHTML,/Selecionar integrante da Equipe/);
+   else assert.match(f.detailBody.innerHTML,/Pessoa autenticada/);
+   f.detail.close();
+   assert.equal(f.detailBody.innerHTML,'');
+  }finally{cleanup();}
+ }
+});
+
+test('the functional assessment entry preserves folder and ranking-only restrictions',async()=>{
+ for(const options of [
+  {folderAllowed:id=>id!=='funcional/desempenho'},
+  {effectiveMember:false,activityGroup:'substitute',rankingOnly:true},
+  {effectiveMember:false,activityGroup:'resident',rankingOnly:true}
+ ]){
+  const f=ui(options),cleanup=await f.run();
+  try{
+   f.openSource('functionalAssessment');await turn();
+   assert.doesNotMatch(f.detailBody.innerHTML,/ainda não está disponível para preenchimento/);
+   if(options.rankingOnly){
+    assert.doesNotMatch(f.root.innerHTML,/data-fk-source="functionalAssessment"/);
+    assert.equal(f.detail.open,false);
+   }else assert.match(f.detailBody.innerHTML,/operational-folder-directory/);
+  }finally{cleanup();}
+ }
 });
 
 test('a saved FK profile opens without Apps Script refresh or eager performance reads',async()=>{
@@ -219,15 +288,132 @@ test('a saved FK profile opens without Apps Script refresh or eager performance 
  }finally{cleanup();}
 });
 
-test('Desempenho Funcional shows only the final average alongside the separate activity score',async()=>{
+test('Desempenho Funcional shows only the final average of the managers',async()=>{
  const f=ui({assessment:3.25});
  const cleanup=await f.run();
  try{
   f.show('open-topics');
-  f.openSource('performance');await turn();
+  f.openSource('functionalAssessment');await turn();
   assert.match(f.detailBody.innerHTML,/Desempenho Funcional <strong>3,25 de 4<\/strong>/);
-  assert.match(f.detailBody.innerHTML,/Desempenho em Atividades/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Gestor operacional|Autoavaliação/);
+  f.detail.close();
+  f.openSource('performance');await turn();
+  assert.match(f.detailBody.innerHTML,/81,25%/);
+ }finally{cleanup();}
+});
+
+test('the total view shows the confirmed activity percentage and waits for a real functional assessment without reading the statement',async()=>{
+ const uid=person.uid,updatedAt=Date.now();let contributionReads=0;
+ const scoreDocs=new Map([[`functionalPerformance/${uid}`,{uid,total:25,percentage:81,updatedAt}]]);
+ const f=ui({scoreDocs,contributionHistory:async()=>{contributionReads++;throw Error('not expected');}}),cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  assert.equal(f.detailTitle.textContent,'DESEMPENHO FINAL');
+  assert.match(f.detailBody.innerHTML,/DESEMPENHO EM ATIVIDADES[\s\S]*81%/);
+  assert.match(f.detailBody.innerHTML,/DESEMPENHO FUNCIONAL[\s\S]*Aguardando avaliação/);
+  assert.match(f.detailBody.innerHTML,/SEU DESEMPENHO FINAL[\s\S]*data-fk-final data-tone="pending"/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Atividades pontuadas|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|25 pontos/);
+  assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformanceDetails')));
+  assert.equal(contributionReads,0);
+  assert.deepEqual(f.updates,[]);
+  f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:30,percentage:90,updatedAt:updatedAt+1}},{fromCache:true});
+  assert.match(f.detailBody.innerHTML,/81%/);
+  f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:10,percentage:40,updatedAt:updatedAt+2}});
+  assert.match(f.detailBody.innerHTML,/DESEMPENHO EM ATIVIDADES[\s\S]*40%/);
+  assert.match(f.detailBody.innerHTML,/data-fk-final data-tone="pending"/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/81%|data-fk-final data-tone="low"/);
+  f.openSource('functionalAssessment');await turn();
+  assert.equal(f.detailTitle.textContent,'Desempenho Funcional');
+  assert.match(f.detailBody.innerHTML,/ainda não está disponível para preenchimento/);
+  assert.equal(f.live.size,0);
+ }finally{cleanup();}
+});
+
+test('opening activities from DESEMPENHO FINAL keeps the dialog open on iOS',async()=>{
+ const f=ui({rankingPeople:[{uid:'ana',name:'Ana',institutionalGroup:'team',items:[]}]});
+ const cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  assert.equal(f.detail.open,true);
+  f.show('activities');await turn();
+  assert.equal(f.detail.open,true);
+  assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
+  assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);
+  assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Efetivos','Residentes','Substitutos']);
+ }finally{cleanup();}
+});
+
+test('the direct activities entry contains native entries, reconciled obligations and contributions without duplicate summary points',async()=>{
+ const uid=person.uid,updatedAt=Date.now();let contributionReads=0;
+ const credit={kind:'SURVEY',activityId:'climate',edition:'2026',points:1,earnedAt:updatedAt-1000};
+ const scoreDocs=new Map([
+  [`functionalPerformance/${uid}`,{uid,total:4,percentage:80,updatedAt,obligationCredits:[credit]}],
+  [`functionalPerformanceDetails/${uid}`,{uid,updatedAt,sections:[
+   {source:'FE',complete:true,entries:[{label:'Crédito já substituído',when:updatedAt,points:1,credit}]},
+   {source:'FG',complete:true,entries:[{label:'Checklist diário concluído',when:updatedAt,points:3}]}
+  ]}]
+ ]);
+ const obligationItems=[{kind:'SURVEY',activityId:'climate',edition:'2026',status:'COMPLETED',title:'Pesquisa obrigatória concluída',completedAt:updatedAt-1000,deadlineAt:updatedAt}];
+ const f=ui({scoreDocs,obligationItems,contributionHistory:async(_uid,_after,onTotal)=>{
+  contributionReads++;onTotal(2.5);return {total:2.5,rows:[{title:'Material revisado',points:2.5}],next:null};
+ }}),cleanup=await f.run();
+ try{
+  f.openDetailedActivities();await turn();
+  assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
+  assert.match(f.detailBody.innerHTML,/Atividades pontuadas[\s\S]*Checklist diário concluído/);
+  assert.match(f.detailBody.innerHTML,/Atividades obrigatórias[\s\S]*Pesquisa obrigatória concluída/);
+  assert.match(f.detailBody.innerHTML,/Contribuições da Equipe[\s\S]*Material revisado[\s\S]*2,5 pontos/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Crédito já substituído|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|SEU DESEMPENHO FINAL/);
+  assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);
+  assert.equal(contributionReads,1);
+  f.detail.close();
+  assert.equal(f.live.size,0);
+  assert.equal(f.activityEntry.focused,true);
+  f.openSource('performance');await turn();
+  assert.match(f.detailBody.innerHTML,/80%/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Material revisado|Checklist diário concluído/);
+  assert.equal(contributionReads,1);
+ }finally{cleanup();}
+});
+
+test('switching from total to activities discards a late summary response from the previous view',async()=>{
+ const uid=person.uid,updatedAt=Date.now(),pending=deferred();
+ const scoreDocs=new Map([[`functionalPerformance/${uid}`,pending.promise]]);
+ const f=ui({scoreDocs}),cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  assert.match(f.detailBody.innerHTML,/Carregando/);
+  scoreDocs.set(`functionalPerformance/${uid}`,{uid,total:8,percentage:60,updatedAt:updatedAt+1});
+  scoreDocs.set(`functionalPerformanceDetails/${uid}`,{uid,updatedAt:updatedAt+1,sections:[{source:'FC',complete:true,entries:[{label:'Lançamento atual',points:8,when:updatedAt+1}]}]});
+  f.openDetailedActivities();await turn();
+  pending.resolve({uid,total:1,percentage:99,updatedAt});await turn();
+  assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
+  assert.match(f.detailBody.innerHTML,/Lançamento atual/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/99%|SEU DESEMPENHO FINAL/);
+  assert.equal(f.live.size,1);
+ }finally{pending.resolve({uid,total:1,percentage:99,updatedAt});cleanup();}
+});
+
+test('an administrator without team affiliation selects an effective member before opening the direct statement',async()=>{
+ const uid='ana',updatedAt=Date.now();let rankingCalls=0;
+ const scoreDocs=new Map([[`functionalPerformanceDetails/${uid}`,{uid,updatedAt,sections:[{source:'FC',complete:true,entries:[{label:'Atividade da Ana',points:2,when:updatedAt}]}]}]]);
+ const f=ui({administrator:true,effectiveMember:false,scoreDocs,nativeRanking:async()=>{rankingCalls++;throw Error('not authorized');},
+  readTeam:async({subjectUid})=>({snapshot:{uid:subjectUid,sources:{}},recognition:null,performance:{uid:subjectUid,total:2,percentage:50,updatedAt}})
+ }),cleanup=await f.run();
+ try{
+  f.openDetailedActivities();await turn();
+  assert.match(f.detailBody.innerHTML,/Selecione um integrante/);
+  assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformance')));
+  f.show('choose-subject');await turn();
+  assert.equal(f.detail.open,false);
+  await f.choose(uid);f.openDetailedActivities();await turn();
+  assert.match(f.detailBody.innerHTML,/Atividade da Ana/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Consultar atividades por grupo/);
+  assert.equal(rankingCalls,0);
+  f.detail.close();await f.choose('bia');f.openDetailedActivities();await turn();
+  assert.match(f.detailBody.innerHTML,/Selecione um integrante efetivo/);
+  assert.ok(!f.paths.some(path=>path.includes('/bia')));
+  assert.equal(rankingCalls,0);
  }finally{cleanup();}
 });
 
@@ -250,7 +436,7 @@ test('a paged performance history reads one page at a time',async()=>{
  ]);
  const f=ui({scoreDocs}),cleanup=await f.run();
  try{
-  f.openSource('performance');await turn();
+  f.openDetailedActivities();await turn();
   const pageReads=()=>f.paths.filter(path=>path.includes('/pages/'));
   assert.equal(pageReads().length,1);
   assert.match(f.detailBody.innerHTML,/Lançamento 0/);
@@ -262,7 +448,7 @@ test('a paged performance history reads one page at a time',async()=>{
  }finally{cleanup();}
 });
 
-test('the confirmed total renders while the consolidated entry list and contribution history are still pending',async()=>{
+test('the activity statement loads independently of pending contribution history without repeating summary points',async()=>{
  const updatedAt=Date.now(),uid=person.uid,detail=deferred(),history=deferred();
  const scoreDocs=new Map([
   [`functionalPerformance/${uid}`,{uid,total:3,percentage:75,updatedAt}],
@@ -274,13 +460,13 @@ test('the confirmed total renders while the consolidated entry list and contribu
  }});
  const cleanup=await f.run();
  try{
-  f.openSource('performance');await turn();
-  assert.match(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS[\s\S]*5,25/);
+  f.openDetailedActivities();await turn();
+  assert.doesNotMatch(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|SEU DESEMPENHO FINAL/);
   assert.match(f.detailBody.innerHTML,/Carregando atividades pontuadas/);
   history.reject(Error('unavailable'));
   detail.resolve({uid,updatedAt,sections:[{source:'FC',complete:true,entries:[{label:'Lançamento consolidado',points:3}]}]});
   await turn();
-  assert.match(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS[\s\S]*5,25/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|SEU DESEMPENHO FINAL/);
   assert.match(f.detailBody.innerHTML,/Lançamento consolidado/);
   assert.match(f.detailBody.innerHTML,/Histórico das contribuições indisponível/);
  }finally{
@@ -288,6 +474,20 @@ test('the confirmed total renders while the consolidated entry list and contribu
   detail.resolve({uid,updatedAt,sections:[]});
   history.resolve({total:2.25,rows:[],next:null});
  }
+});
+
+test('Desempenho em Atividades opens Consultar atividades por grupo without individual scores',async()=>{
+ const f=ui({rankingPeople:[{uid:'ana',name:'Ana',institutionalGroup:'team',items:[]}],
+  nativeRanking:async()=>({rows:[],rules:[],totals:[]})});
+ const cleanup=await f.run();
+ try{
+  f.show('activities');await turn();
+  assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
+  assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);
+  assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Efetivos','Residentes','Substitutos']);
+  assert.match(f.rankingResults.innerHTML,/Consultar atividades pontuadas de Ana/);
+  assert.doesNotMatch(f.rankingResults.innerHTML,/Ver atividades|PONTOS TOTAIS ADQUIRIDOS|SEU DESEMPENHO FINAL/);
+ }finally{cleanup();}
 });
 
 test('activity ranking gives effective members all groups and reloads confirmed scoped scores',async()=>{
@@ -304,12 +504,15 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   f.show('ranking');await turn();
   assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
   assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Efetivos','Residentes','Substitutos']);
+  assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);
   f.rankingButtons.children[1].onclick();await turn();
-  assert.match(f.rankingResults.innerHTML,/Ana.*7 pontos/);
+  assert.match(f.rankingResults.innerHTML,/Consultar atividades pontuadas de Ana/);
+  assert.doesNotMatch(f.rankingResults.innerHTML,/7 pontos|functional-activity-featured/);
   total=8;f.tick();await turn();
-  assert.match(f.rankingResults.innerHTML,/Ana.*8 pontos/);
+  assert.match(f.rankingResults.innerHTML,/Consultar atividades pontuadas de Ana/);
+  assert.doesNotMatch(f.rankingResults.innerHTML,/8 pontos|functional-activity-featured/);
   assert.deepEqual(requested,['team','resident','resident']);
-  assert.match(f.detailBody.innerHTML,/<header><h2[^>]*>Desempenho em Atividades<\/h2><p id="fk-activity-banner-name"[^>]*><\/p><\/header><div[^>]*data-activity-banner[^>]*><\/div><footer><form method="dialog">.*Voltar à classificação/);
+  assert.match(f.detailBody.innerHTML,/<header><h2[^>]*>Atividades pontuadas<\/h2><p id="fk-activity-banner-name"[^>]*><\/p><\/header><div[^>]*data-activity-banner[^>]*><\/div><footer><form method="dialog">.*Voltar aos integrantes/);
   await f.rankingResults.onclick({target:{closest:()=>({dataset:{fkActivityPerson:'ana'}})}});
   assert.equal(f.rankingPanel.open,true);
   assert.equal(f.activityName.textContent,'Ana');
@@ -328,7 +531,7 @@ test('a resident sees only the resident group and opens no individual profile',a
  const f=ui({effectiveMember:false,activityGroup:'resident',rankingOnly:true});
  const cleanup=await f.run();
  try{
-  f.show('ranking');await turn();
+  f.show('activities');await turn();
   assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Residentes']);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalProfiles')));
  }finally{cleanup();}
@@ -341,12 +544,13 @@ test('a confirmed replacement performance summary refreshes the open detail and 
   [root+'/pages/'+stamp+'-0',pending.promise]]);
  const f=ui({administrator:true,scoreDocs}),cleanup=await f.run();
  try{
-  f.openSource('performance');await turn();
+  f.openDetailedActivities();await turn();
   scoreDocs.set(root,{uid,updatedAt:stamp+1,sections:[{source:'FC',complete:true,entries:[{label:'Atualizado',points:8}]}]});
   f.emit('functionalPerformance/'+uid,{[uid]:{...score,total:8,updatedAt:stamp+1}});
   await turn();
   pending.resolve({uid,updatedAt:stamp,source:'FC',entries:[{label:'Antigo',points:3}]});await turn();
-  assert.match(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS<\/span><strong>8<\/strong>/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS/);
+  assert.match(f.detailBody.innerHTML,/8 pontos/);
   assert.match(f.detailBody.innerHTML,/Atualizado/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Antigo/);
  }finally{cleanup();}
@@ -365,7 +569,7 @@ test('FK renders its profile before a slow refresh resolves',async()=>{
  const gate=deferred(),f=ui({refresh:()=>gate.promise});const cleanup=await f.run();
  assert.doesNotMatch(f.root.innerHTML,/data-fk-team|data-fk-survey|Biossegurança/);
  assert.deepEqual([...f.root.innerHTML.matchAll(/data-fk-source="([^"]+)"/g)].map(m=>m[1]),
-  ['performance','professionalRegistration','dosimetry','vaccination','climate','stress','epidemiological','notifications']);
+  ['performance','functionalAssessment','professionalRegistration','dosimetry','vaccination','climate','stress','epidemiological','notifications']);
  assert.equal(f.root.innerHTML.match(/data-fk-source="([^"]+)"/)?.[1],'performance');
  assert.match(f.root.innerHTML,/aria-haspopup="dialog"/);
  assert.match(f.root.innerHTML,/data-fk-topics hidden/);
@@ -415,15 +619,19 @@ test('administrator selection clears the previous profile and ignores responses 
   own.resolve();await first;await turn();
   f.openSource('performance');
   assert.equal(f.detail.open,true);
-  assert.equal(f.detailTitle.textContent,'Desempenho');
+  assert.equal(f.detailTitle.textContent,'DESEMPENHO FINAL');
   await turn();
-  assert.match(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS[\s\S]*12,5[\s\S]*data-tone="high">81%[\s\S]*Margens de avaliação/);
-  assert.match(f.detailBody.innerHTML,/Desempenho em Atividades <strong>12,5 pontos<\/strong>/);
-  assert.match(f.detailBody.innerHTML,/Desempenho Funcional <strong>Sem avaliação<\/strong>/);
+  assert.match(f.detailBody.innerHTML,/DESEMPENHO EM ATIVIDADES[\s\S]*81%/);
+  assert.match(f.detailBody.innerHTML,/data-fk-final data-tone="pending"/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/12,5 pontos|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação/);
+  assert.match(f.detailBody.innerHTML,/DESEMPENHO FUNCIONAL[\s\S]*Aguardando avaliação/);
   assert.match(f.sources.innerHTML,/Histórico Vacinal/);
   assert.equal(f.recognition.textContent,'Mensagem da Bia');
   f.detail.close();
   assert.equal(f.detailBody.innerHTML,'');
+  f.openSource('functionalAssessment');await turn();
+  assert.match(f.detailBody.innerHTML,/<strong>Integrante:<\/strong> Bia/);
+  f.detail.close();
   await f.choose('');assert.equal(f.owner.textContent,'Pessoa autenticada');assert.equal(f.recognition.textContent,'Mensagem própria');assert.match(f.sources.innerHTML,/Cadastro Profissional/);
  }finally{cleanup();}
 });
@@ -487,4 +695,69 @@ test('inactive functional subfolder opens its status without launching a result 
  assert.equal(f.detailTitle.textContent,'Cadastro Profissional');
  assert.doesNotMatch(f.detailBody.innerHTML,/data-fk-result|Consultando/);
  cleanup();
+});
+
+for(const administrator of [false,true]){
+ test('completed climate and stress participation stays visible after folder closure for '+(administrator?'the administrator':'an effective member'),async()=>{
+  const pendingProfile=deferred(),checked=[];
+  const f=ui({administrator,initialReadFails:true,refresh:()=>pendingProfile.promise,
+   folderAllowed:id=>administrator||!id.startsWith('funcional/pesquisas-institucionais/'),
+   responseTopics:['climate','stress'],readResponseStatus:async request=>{
+    checked.push([request.key,request.subjectUid]);
+    return 'complete';
+   }});
+  const cleanup=await f.run();
+  try{
+   f.show('open-topics');await turn();
+   for(const key of ['climate','stress'])assert.equal(f.card(key).dataset.responseStatus,'complete');
+   assert.deepEqual(checked,[['climate',person.uid],['stress',person.uid]]);
+   pendingProfile.resolve({uid:person.uid,sources:{}});await turn();
+   for(const key of ['climate','stress'])assert.equal(f.card(key).dataset.responseStatus,'complete');
+  }finally{
+   pendingProfile.resolve({uid:person.uid,sources:{}});
+   cleanup();
+  }
+ });
+}
+
+test('closed survey folders show only confirmed participation and keep their content blocked',async()=>{
+ const checked=[];
+ const f=ui({folderAllowed:id=>!id.startsWith('funcional/pesquisas-institucionais/')&&id!=='funcional/cadastro-profissional',
+  responseTopics:['climate','stress','professionalRegistration'],readResponseStatus:async({key})=>{
+   checked.push(key);
+   if(key==='stress')throw Error('SOURCE_UNAVAILABLE');
+   return 'unanswered';
+  }});
+ const cleanup=await f.run();
+ try{
+  f.show('open-topics');await turn();
+  assert.equal(f.card('climate').dataset.responseStatus,'unanswered');
+  assert.equal(f.card('stress').dataset.responseStatus,'');
+  assert.deepEqual(checked,['climate','stress']);
+  f.openSource('climate');await turn();
+  assert.equal(f.detail.open,true);
+  assert.equal(f.detailTitle.folderState,'inactive');
+  assert.doesNotMatch(f.detailBody.innerHTML,/data-fk-result|Consultando/);
+ }finally{cleanup();}
+});
+
+test('late survey participation from a previous selected profile cannot overwrite the current profile',async()=>{
+ const pendingAna=deferred();
+ const f=ui({administrator:true,folderAllowed:id=>!id.startsWith('funcional/pesquisas-institucionais/'),
+  responseTopics:['climate','stress'],readResponseStatus:({subjectUid})=>
+   subjectUid==='ana'?pendingAna.promise:Promise.resolve('unanswered')});
+ const cleanup=await f.run();
+ try{
+  f.show('open-topics');await turn();
+  f.openPicker();await turn();
+  await f.choose('ana');await turn();
+  await f.choose('bia');await turn();
+  for(const key of ['climate','stress'])assert.equal(f.card(key).dataset.responseStatus,'unanswered');
+  pendingAna.resolve('complete');await turn();
+  assert.equal(f.owner.textContent,'Bia');
+  for(const key of ['climate','stress'])assert.equal(f.card(key).dataset.responseStatus,'unanswered');
+ }finally{
+  pendingAna.resolve('complete');
+  cleanup();
+ }
 });

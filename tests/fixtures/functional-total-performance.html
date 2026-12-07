@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <title>Desempenho total — teste do componente</title>
+</head>
+<body>
+ <main class="app-shell">
+  <dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">
+   <header><span class="functional-detail-icon" data-fk-detail-icon><svg class="functional-tile-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 16v-4m5 4V8m5 8V4"></path></svg></span><h2 id="fk-detail-title" tabindex="-1" autofocus>DESEMPENHO TOTAL</h2></header>
+   <div class="functional-detail-body" data-fk-detail-body id="root"></div>
+   <footer><form method="dialog"><button class="functional-detail-back" type="submit">Voltar</button></form></footer>
+  </dialog>
+ </main>
+ <script type="module">
+  import '../../src/styles.css';
+  import '../../src/functional-ui.css';
+  import '../../src/functional-total-performance.css';
+  import {renderFunctionalTotalPerformance} from '../../src/functional-total-performance.js';
+  const root=document.querySelector('#root');
+  window.functionalActions=[];
+  window.renderFunctionalTotalFixture=options=>{root.innerHTML=renderFunctionalTotalPerformance(options);};
+  root.addEventListener('click',event=>{
+   const button=event.target.closest('button');
+   if(button?.hasAttribute('data-fk-activities'))window.functionalActions.push('activities');
+   if(button?.dataset.fkSource==='functionalAssessment')window.functionalActions.push('functionalAssessment');
+  });
+  window.renderFunctionalTotalFixture({});
+  document.querySelector('dialog').showModal();
+ </script>
+</body>
+</html>

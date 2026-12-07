@@ -1632,6 +1632,16 @@ async function loadModule(route) {
         return openClientSatisfactionRepository({uid,isCurrent:()=>currentHub()&&isCurrent(),
           administrator:!participantOnly&&can('admin')});
       },
+      openRopRepository:async isCurrent=>{
+        const {openRopIndicatorRepository}=await import('./rop-indicator-repository.js');
+        return openRopIndicatorRepository({uid,isCurrent:()=>currentHub()&&isCurrent(),
+          administrator:!participantOnly&&can('admin')});
+      },
+      openStrategicRepository:async isCurrent=>{
+        const {openStrategicIndicatorRepository}=await import('./strategic-indicator-repository.js');
+        return openStrategicIndicatorRepository({uid,isCurrent:()=>currentHub()&&isCurrent(),
+          administrator:!participantOnly&&can('admin')});
+      },
       createYearEndRepository:async isCurrent=>{const {openYearEndScheduleRepository}=await import('./year-end-schedule-firebase.js');return openYearEndScheduleRepository({uid,isCurrent:()=>currentHub()&&isCurrent(),participantOnly});},
       performVacations:async(action,input,signal)=>{
         if(participantOnly&&action!=='LOAD')throw Error('VACATIONS_FORBIDDEN');

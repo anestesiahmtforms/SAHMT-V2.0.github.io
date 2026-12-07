@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildActivityRanking,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore} from '../src/functional-activity-ranking.js';
+import {buildActivityRanking,renderActivityDirectory,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore} from '../src/functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -10,6 +10,39 @@ const row=(activityId,status,overrides={})=>({activityId,kind:'SURVEY',edition:'
   status,deadlineAt:deadline,completedAt:status==='OVERDUE'?null:deadline-1,...overrides});
 const person=(uid,name,institutionalGroup,items=[])=>({uid,name,institutionalGroup,items});
 const credit={kind:'SURVEY',activityId:'epidemiological',edition:'2026',points:1,earnedAt:deadline-1};
+
+test('activity directory lists the selected group alphabetically without totals or ranking emphasis',()=>{
+ const rows=[
+  {uid:'zelia',name:'Zélia',group:'EFETIVO',total:999},
+  {uid:'ana',name:'Ana',group:'EFETIVO',total:null},
+  {uid:'bia',name:'Bia',group:'RESIDENTE',total:888},
+  {uid:'alvaro',name:'Álvaro',group:'EFETIVO',total:777}
+ ];
+ const original=structuredClone(rows),html=renderActivityDirectory(rows,'EFETIVO');
+ assert.deepEqual([...html.matchAll(/data-fk-activity-person="([^"]+)"/g)].map(match=>match[1]),['alvaro','ana','zelia']);
+ assert.equal((html.match(/class="functional-activity-person-name"/g)||[]).length,3);
+ assert.match(html,/aria-label="Consultar atividades pontuadas de Ana"/);
+ assert.doesNotMatch(html,/Bia|999|888|777|pontos|Aguardando consolidação|functional-activity-featured|<ol/);
+ assert.match(html,/data-activity-group="EFETIVO"/);
+ assert.match(html,/background-color:#eaf4ff/);
+ assert.match(html,/<h4 class="functional-group-card-title">Efetivos<\/h4>/);
+ assert.deepEqual(rows,original);
+});
+
+test('activity directory escapes names and identities and reports an empty group',()=>{
+ const html=renderActivityDirectory([{uid:'a"<&',name:'Ana <script> & "Bia"',group:'RESIDENTE',total:12}],'RESIDENTE');
+ assert.match(html,/data-fk-activity-person="a&quot;&lt;&amp;"/);
+ assert.match(html,/aria-label="Consultar atividades pontuadas de Ana &lt;script&gt; &amp; &quot;Bia&quot;"/);
+ assert.match(html,/>Ana &lt;script&gt; &amp; &quot;Bia&quot;<\/button>/);
+ assert.doesNotMatch(html,/<script>|12 pontos/);
+ assert.equal(renderActivityDirectory([],'SUBSTITUTO'),'<p>Nenhum integrante cadastrado neste grupo.</p>');
+ assert.equal(renderActivityDirectory([{uid:'a',name:'Ana',group:'RESIDENTE'}],'EFETIVO'),'<p>Nenhum integrante cadastrado neste grupo.</p>');
+ assert.match(html,/data-activity-group="RESIDENTE"/);
+ assert.match(html,/background-color:#eaf8ef/);
+ const substitutes=renderActivityDirectory([{uid:'s',name:'Substituto',group:'SUBSTITUTO'}],'SUBSTITUTO');
+ assert.match(substitutes,/data-activity-group="SUBSTITUTO"/);
+ assert.match(substitutes,/background-color:#fff7d9/);
+});
 
 test('ranking and performance reuse the consolidated total and count each native and mandatory activity only once',()=>{
   const base={total:15,obligationCredits:[credit],occurrencePoints:5};
@@ -77,6 +110,20 @@ test('the functional breakdown lists counted activities and avoids duplicate man
   ]},summary.replacedCredits);
   assert.match(markup,/Atividades pontuadas[\s\S]*Registro de ocorrência[\s\S]*GRA 002[\s\S]*24\/11\/2026[\s\S]*\+3 pontos/);
   assert.doesNotMatch(markup,/Cadastro Epidemiológico/);
+});
+
+test('each scoring topic renders a separate pastel card without changing activity points',()=>{
+ const subject={activities:new Map(),replacedCredits:new Set()};
+ const html=renderRankingActivityDetails(subject,[
+  {source:'FC',entries:[{label:'Registro conferido',when:'2026-12-01',points:3}]},
+  {source:'FG',entries:[{label:'Checklist realizado',when:'2026-12-02',points:1}]},
+  {source:'FE',entries:[{label:'Pesquisa respondida',when:'2026-12-03',points:2}]}
+ ]);
+ assert.equal((html.match(/class="functional-performance-entries functional-score-topic-card"/g)||[]).length,3);
+ assert.deepEqual([...html.matchAll(/data-score-card-color="(\d+)"/g)].map(match=>match[1]),['0','1','2']);
+ assert.match(html,/Registro conferido[\s\S]*3 pontos/);
+ assert.match(html,/Checklist realizado[\s\S]*1 ponto/);
+ assert.match(html,/Pesquisa respondida[\s\S]*2 pontos/);
 });
 
 test('individual scores read the parent rule only when there is no exact rule',async()=>{

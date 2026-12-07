@@ -1,5 +1,6 @@
 import {ropIndicatorAreas} from './rop-indicator-catalog.js';
 import {QMENTUM_TITLE} from './qmentum-catalog.js';
+import {STRATEGIC_INDICATORS as strategicIndicators} from './strategic-indicator-catalog.js';
 
 const paths={
  groups:'M3 7h18v14H3zM7 7V3h10v4M7 12h10M7 16h7',
@@ -23,25 +24,7 @@ const otherIndicators=[
  ['pesquisa-politica-comunicacao','Pesquisa da Política de Comunicação','surveys'],
  ['plano-de-seguranca-do-paciente','Plano de Segurança do Paciente','records']
 ];
-const strategicIndicators=[
- ['controle-de-narcoticos','% Adesão à ROP de Controle de Narcóticos'],
- ['abreviaturas-perigosas','% Adesão a ROP Abreviaturas Perigosas'],
- ['transferencia-de-informacao','Conformidade de auditoria: Protocolo de Transferência de Informação nas Transições do Cuidado'],
- ['seguranca-cirurgica','Conformidade de auditoria: Protocolo de Segurança na Assistência Cirúrgica'],
- ['protocolo-de-identificacao','Conformidade de Auditoria: Protocolo de Identificação'],
- ['sbar-anestesico','% Adesão a ROP Transferência de Informação - SBAR Anestésico'],
- ['educacao-continuada','% Adesão ao Programa de Educação Continuada'],
- ['reunioes-clinicas','% Participação da Equipe nas Reuniões Clínicas da Anestesiologia'],
- ['absenteismo-dos-clientes','Índice de Absenteísmo dos Clientes'],
- ['encaixe-no-ambulatorio','% Encaixe no Ambulatório'],
- ['retorno-no-ambulatorio','Taxa de Retorno no Ambulatório'],
- ['ocupacao-das-agendas','Taxa de Ocupação das Agendas'],
- ['politica-de-comunicacao','% Percepção Positiva da Política de Comunicação'],
- ['reunioes-com-faturamento','Cumprimento do Cronograma de Reuniões com os Serviços de Faturamento'],
- ['eventos-da-anestesiologia','% Participação da Equipe nos Eventos da Anestesiologia'],
- ['reunioes-administrativas','% Participação da Equipe nas Reuniões Administrativas da Anestesiologia'],
- ['faturamento','% Faturamento']
-].map(([id,title])=>({id:'strategic-'+id,title:'ANEST - '+title}));
+
 
 export const governancePanels={
  home:{title:'Governança',icon:'groups',items:[
@@ -63,7 +46,7 @@ export const governancePanels={
  ropIndicators:{title:'INDICADORES DAS ROPS',icon:'indicators',parent:'records',access:'records',
   items:ropIndicatorAreas.map(({id,title})=>({label:title,icon:'indicators',panel:'rop-area-'+id,access:'records'}))},
  ...Object.fromEntries(ropIndicatorAreas.flatMap(area=>[
-  ['rop-area-'+area.id,{title:area.title,icon:'indicators',parent:'ropIndicators',access:'records',
+  ['rop-area-'+area.id,{title:area.title,icon:'indicators',parent:'ropIndicators',access:'records',ropAreaId:area.id,
    items:area.items.map(([id,title])=>({label:title,icon:'indicators',panel:'rop-'+id,access:'records'}))}],
   ...area.items.map(([id,title])=>['rop-'+id,{title,icon:'indicators',parent:'rop-area-'+area.id,access:'records',ropId:id,area:area.title}])
  ])),
@@ -81,7 +64,7 @@ export const governancePanels={
  strategicIndicators:{title:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',parent:'records',access:'records',
   items:strategicIndicators.map(({id,title})=>({label:title,icon:'indicators',panel:id,access:'records'}))},
  ...Object.fromEntries(strategicIndicators.map(({id,title})=>[id,{
-  title,icon:'indicators',parent:'strategicIndicators',access:'records',message:'O formulário de registro deste indicador será disponibilizado aqui.'
+  title,icon:'indicators',parent:'strategicIndicators',access:'records'
  }])),
  results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',message:'Os indicadores consolidados do SAHMT serão exibidos nesta área.'},
  surveys:{title:'PESQUISAS - SAHMT',icon:'surveys',parent:'home',items:[

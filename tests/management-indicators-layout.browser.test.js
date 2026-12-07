@@ -17,8 +17,8 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
     'export async function openRopIndicatorRepository(){return {load:async()=>null};}'}));
   }}]
  });
- const css=(await Promise.all(['styles','management-hub','client-satisfaction-2026','fe-performance'].map(file=>
-  readFile(new URL('../src/'+file+'.css',import.meta.url),'utf8')))).join('\n');
+ const css=(await Promise.all(['styles','management-hub','client-satisfaction-2026','fe-performance','qmentum-ui','strategic-indicator-ui'].map(file=>
+  readFile(new URL('../src/'+file+'.css',import.meta.url),'utf8')))).join('\n').replace("@import './qmentum-ui.css';",'');
  const browser=await chromium.launch({headless:true,
   ...(process.env.SAHMT_TEST_BROWSER_PATH?{executablePath:process.env.SAHMT_TEST_BROWSER_PATH}:{})});
  try {
@@ -53,9 +53,9 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
    assert.equal(await page.locator('[data-hub-item]').count(),6);
    await page.getByRole('button',{name:'Comunicação',exact:true}).click();
    await check('rop-area-comunicacao');
-   assert.equal(await page.locator('[data-hub-item]').count(),7);
+   assert.equal(await page.locator('[data-rop-card]').count(),7);
    await page.getByRole('button',{name:/pacientes internados/}).click();
-   await page.getByLabel('Competência').waitFor();
+   await page.locator('[data-rop-detail]').waitFor();
    await check('rop-conciliacao-internados');
    for(let step=0;step<3;step++)await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
    await page.getByRole('button',{name:'OUTROS INDICADORES - SAHMT',exact:true}).click();

@@ -2,6 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import vm f
 const wrapper=readFileSync(new URL('../apps-script-v2/QmentumQuarterly.gs',import.meta.url),'utf8');
 const write=readFileSync(new URL('../apps-script-v2/QmentumWrite.gs',import.meta.url),'utf8');
 const core=readFileSync(new URL('../apps-script-v2/QmentumCore.gs',import.meta.url),'utf8');
+const team=readFileSync(new URL('../apps-script-v2/QmentumTeamAnalysis.gs',import.meta.url),'utf8');
 test('Apps Script starts disabled, with no trigger or external call on file loading or disabled execution',()=>{
  let calls=0;const context=vm.createContext({Intl,URL,Date,Map,Set,TextEncoder,SAHMT_V2_CONFIG:{projectId:'sahmt-17a16',databaseId:'(default)'},sahmtV2Properties_:()=>({getProperty:()=>null}),UrlFetchApp:{fetch:()=>{calls++;throw Error('NO_NETWORK');}}});
  vm.runInContext(core+'\n'+wrapper,context);
@@ -36,4 +37,37 @@ test('backend rejects a different database before any write',()=>{
 test('generated V8 core contains the same deterministic 18-indicator calculator',()=>{
  const c=vm.createContext({Intl,Date,Map,Set});vm.runInContext(core,c);assert.equal(typeof c.QmentumCore.calculateMonth,'function');assert.equal(typeof c.QmentumCore.quarterlyPlan,'function');
  assert.equal(c.QmentumCore.saoPauloPeriod(Date.parse('2027-01-01T01:00:00Z')).year,2026);
+});
+test('new team generation persists the adopted reference without changing source facts',()=>{
+ const result={N:3,D:100,ratio:.03,status:'VALID',target:.95,targetValidated:true,targetSource:'WORKSHEET'};
+ const facts={indicatorId:'QM05',year:2026,quarter:3,months:[7,8,9].map(month=>({month,result:{...result}})),
+  aggregate:{...result,N:9,D:300},previous:null,comparison:null};
+ const before=structuredClone(facts),writes=[];
+ const c=vm.createContext({Intl,Date,Map,Set,sha256Hex_:()=> 'synthetic-directory'});
+ vm.runInContext(core+'\n'+team,c);
+ c.qmServerFacts_=()=>({facts,rows:[]});
+ c.qmServerUrl_=suffix=>'https://firestore.googleapis.com/v1/projects/synthetic/databases/(default)/documents'+suffix;
+ const unit={unitId:'synthetic-unit',active:true,name:'Unidade sintética',_name:'units/synthetic',_updateTime:'t1'};
+ c.qmServerGet_=path=>path==='qmentumUnits/synthetic-unit'?unit:null;
+ c.qmTeamRoster_=()=>({uids:['synthetic-admin'],guards:[]});
+ c.qmServerWrite_=(path,data)=>({path,data});
+ c.qmServerCommit_=items=>writes.push(...items);
+ c.qmServerClean_=value=>({...value});
+ const profile={uid:'synthetic-admin',role:'administrador_app',_name:'users/admin',_updateTime:'t1'};
+ const grant={uid:'synthetic-admin',active:true,role:'manager',units:['synthetic-unit'],_name:'access/admin',_updateTime:'t1'};
+ const config={teamAnalysisEnabled:true,_name:'config/current',_updateTime:'t1'};
+ const request={status:'PENDING',payload:{unitId:'synthetic-unit',indicatorId:'QM05',year:2026,quarter:3,command:'GENERATE'}};
+ assert.equal(c.qmWriteTeamAnalysis_('synthetic-request',request,'synthetic-admin',profile,grant,config),1);
+ const saved=writes.find(write=>write.path?.endsWith('/private/state')).data;
+ assert.equal(saved.meta.target,.03);
+ assert.equal(saved.meta.targetInclusive,false);
+ assert.ok(saved.meta.reference,'a referência usada deve ser armazenada com a análise');
+ assert.equal(saved.meta.reference.referenceVersion,'international-targets-2026-12-07');
+ assert.equal(saved.meta.reference.adoptedOn,'2026-12-07');
+ assert.equal(saved.meta.reference.targetInclusive,false);
+ assert.ok(saved.meta.reference.sources.some(source=>source.url.includes('DossieValor2025')));
+ assert.match(saved.analysis.analysis,/inferior a 3,00% \(não atingida\)/);
+ const publicView=writes.find(write=>write.path==='qmentumUnits/synthetic-unit/teamAnalyses/2026_3_QM05').data;
+ assert.deepEqual(publicView.meta,saved.meta);
+ assert.deepEqual(facts,before);
 });

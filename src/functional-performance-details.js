@@ -20,7 +20,7 @@ export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new 
         (row.reference?'<span> · '+esc(row.reference)+'</span>':'')+
         (date?'<small>'+esc(date)+'</small>':'')+'</div><strong class="functional-entry-points">'+esc(points)+'</strong></li>';
     }).join('');
-    return ['<section><h4>'+sourceLabels[source]+'</h4>'+
+    return ['<section class="functional-score-topic-card" data-score-card-color="'+({FB:1,FC:0,FE:4,FG:2,FJ:3}[source]??5)+'" style="'+({FB:'background-color:#ebf8f0;border-color:#b8e2c9;border-left-color:#267c4c',FC:'background-color:#edf7ff;border-color:#bddcf4;border-left-color:#246b9a',FE:'background-color:#fff0f5;border-color:#efc2d3;border-left-color:#a34771',FG:'background-color:#fff5e9;border-color:#f2d5ae;border-left-color:#9c6029',FJ:'background-color:#f4efff;border-color:#d9c8f5;border-left-color:#7355a2'}[source]||'background-color:#edf9fa')+'"><h4>'+sourceLabels[source]+'</h4>'+
       (items?'<ul>'+items+'</ul>':'')+
       (!complete?'<p>Há lançamentos deste módulo aguardando conferência.</p>':'')+'</section>'];
   });

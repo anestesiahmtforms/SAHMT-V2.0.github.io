@@ -2,11 +2,14 @@ import {bindSurveySession,surveyDraftScope,SURVEY_FE_ORIGIN} from './survey-sess
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
 import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders} from './governance-navigation.js';
 import './management-hub.css';
+import {renderStrategicOverview,renderStrategicIndicator,strategicIndicatorYear,createStrategicIndicatorController} from './strategic-indicator-ui.js';
+import './strategic-indicator-ui.css';
+import {renderRopOverview,renderRopIndicator,createRopIndicatorController} from './rop-indicator-ui.js';
 import './fe-performance.css';
 import './client-satisfaction-2026.css';
 
 // Surveys reuse the authenticated app session; only broad affiliation goes to FE.
-export function mountManagementHub(root,{readActivityProgress=null,access={},initialPanel='home',requiredRegistrationPanel=null,requiredActivityPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,surveyBase=null,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,openClientSatisfaction=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null}={}){
+export function mountManagementHub(root,{readActivityProgress=null,access={},initialPanel='home',requiredRegistrationPanel=null,requiredActivityPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,surveyBase=null,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,openClientSatisfaction=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null,now=new Date(),openStrategicRepository=null,openRopRepository=null}={}){
  access={...access,professional:access.professional??access.surveys,communication:communicationAllowed,
   participantSurveys:climateEnabled&&access.participantSurveys===true,fePerformance:climateEnabled&&access.institutionalSurveys===true&&access.fePerformance===true};
  if(['institutional','general','biosafety','dosimetryHistory'].includes(initialPanel))initialPanel='enquetes';
@@ -49,6 +52,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  let cleanupYearEnd=()=>{},cleanupSurvey=()=>{},cleanupRegistration=()=>{},cleanupIndicators=()=>{},renderId=0,disposed=false,panel=Object.hasOwn(panels,initialPanel)&&(panelAllowed(initialPanel)||invitedRegistration(initialPanel))?initialPanel:'home';
  root.innerHTML='<dialog class="management-hub-dialog" aria-labelledby="management-hub-title"><header class="management-hub-header"><div data-hub-heading-icon></div><div class="management-hub-user-row identity-card__user-row"><div class="management-hub-user" data-hub-user></div><div data-hub-sync></div></div><h2 id="management-hub-title" tabindex="-1"></h2><div data-hub-activity-actions></div></header><div class="management-hub-content-panel"><section class="management-hub-body" data-hub-body></section><footer class="management-hub-footer"><button class="secondary-button" type="button" data-hub-back></button></footer></div></dialog>';
  const dialog=root.querySelector('dialog'),body=dialog.querySelector('[data-hub-body]'),back=dialog.querySelector('[data-hub-back]');
+ let strategicYear=null,strategicController=null,ropYear=null,ropController=null,ropLeafOrigin=null;
+ const isRopPanel=name=>name==='ropIndicators'||Boolean(panels[name]?.ropAreaId)||Boolean(panels[name]?.ropId);
  const activityStatus=new Map();
  const appWindow=root.ownerDocument.defaultView;
  let surveyHash;
@@ -98,7 +103,10 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
   activityRequest?.abort();
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
-  if(panel==='ropIndicators'||panel.startsWith('rop-area-')||spec.ropId||spec.parent==='otherIndicators'||
+  const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
+  const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
+  if(ropView)dialog.dataset.ropDashboard=spec.ropId?'detail':'overview';else delete dialog.dataset.ropDashboard;
+  if(strategicView||panel==='ropIndicators'||panel.startsWith('rop-area-')||spec.ropId||spec.parent==='otherIndicators'||
      ['otherIndicators','clientSatisfaction','clientSatisfaction2026'].includes(panel)){
    dialog.dataset.indicatorPanel=spec.items?'menu':'detail';
   }else delete dialog.dataset.indicatorPanel;
@@ -163,6 +171,23 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
    dialog.querySelector('#management-hub-title').focus({preventScroll:true});
    return;
   }
+  if(strategicView||ropView){
+   const controller=ropView?ropController:strategicController,firstYear=ropView?2000:2026;
+   const year=strategicIndicatorYear(ropView?ropYear:strategicYear,now,firstYear),options={year,now,...controller?.props(year)};
+   body.innerHTML=controller?.entryOpen?controller.renderEntry():ropView
+    ?spec.ropId?renderRopIndicator({...options,indicatorId:spec.ropId}):renderRopOverview({...options,areaId:spec.ropAreaId||null})
+    :panel==='strategicIndicators'?renderStrategicOverview(options):renderStrategicIndicator({...options,indicatorId:panel});
+   if(controller?.entryOpen)dialog.querySelector('#management-hub-title').textContent=ropView?'Entrada de dados — indicadores das ROPs':'Entrada de dados — planejamento estratégico';
+   const yearSelect=body.querySelector('[data-strategic-year]');
+   if(yearSelect)yearSelect.onchange=()=>{
+    const year=Number(yearSelect.value);
+    if(!Number.isInteger(year)||year<firstYear||year>2099)return;
+    if(ropView)ropYear=year;else strategicYear=year;
+    render();body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
+   };
+   const indicatorId=ropView?spec.ropId||(spec.ropAreaId?panels[spec.items[0].panel].ropId:null):panel==='strategicIndicators'?null:panel;
+   controller?.bind(body,{year,indicatorId});
+  }
   if(panel==='communication'&&communicationAllowed&&panelFolderAllowed('communication')&&openCommunication){
    body.innerHTML='<div data-comm-host></div>';
    const host=body.querySelector('[data-comm-host]'),current=()=>!disposed&&ticket===renderId&&panel==='communication'&&isSurveySessionCurrent();
@@ -204,16 +229,6 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
    void import('./client-satisfaction-2026.js').then(({mountClientSatisfaction})=>{
     if(current())return mountClientSatisfaction(body,{openRepository:openClientSatisfaction,current});
    }).catch(()=>{if(current())body.textContent='Resultado indisponível. Volte e tente novamente.';});
-  }
-  if(spec.ropId){
-   body.innerHTML='<p role="status">Carregando o registro…</p>';
-   const current=()=>!disposed&&ticket===renderId&&isSurveySessionCurrent()&&panelFolderAllowed(panel);
-   void import('./rop-indicator-ui.js').then(({mountRopIndicator})=>{
-    if(current())return mountRopIndicator(body,{area:spec.area,current,openRepository:async isCurrent=>{
-     const {openRopIndicatorRepository}=await import('./rop-indicator-repository.js');
-     return openRopIndicatorRepository({uid:performanceUid,ropId:spec.ropId,isCurrent});
-    }});
-   }).catch(()=>{if(current())body.textContent='Registro indisponível. Volte e tente novamente.';});
   }
   if(panel==='anestheticPorte'&&toolsAllowed()){
    body.innerHTML='<p role="status">Carregando tabela…</p>';
@@ -289,10 +304,24 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
    void import('./registration-ui.js').then(({mountInstitutionalRegistration})=>{if(disposed||ticket!==renderId||panel!==activePanel)return;cleanupRegistration=mountInstitutionalRegistration(body,{request:performRegistration,isCurrent:()=>!disposed&&ticket===renderId&&panel===activePanel&&isSurveySessionCurrent()});}).catch(()=>{if(!disposed&&ticket===renderId)body.innerHTML='<p role="alert">Não foi possível preparar o cadastro. Volte e tente novamente.</p>';});
   }
   if(panel!=='professional'&&surveyForPanel(panel)&&!profilePanelAllowed(panel))body.replaceChildren();
-  back.textContent=selectionEntry()? 'VOLTAR À CONVOCAÇÃO':spec.parent?'VOLTAR':'HOME';body.scrollTop=0;onPanelChange(panel);
+  back.textContent=(isRopPanel(panel)?ropController:strategicController)?.entryOpen?'VOLTAR AO PAINEL':selectionEntry()? 'VOLTAR À CONVOCAÇÃO':spec.parent?'VOLTAR':'HOME';body.scrollTop=0;onPanelChange(panel);
   surveyHash=appWindow.location.hash;
   dialog.querySelector('#management-hub-title').focus({preventScroll:true});
  };
+ if(openStrategicRepository)strategicController=createStrategicIndicatorController({
+  openRepository:openStrategicRepository,now,onChange:()=>{
+   const restoreYear=root.ownerDocument.activeElement?.hasAttribute?.('data-strategic-year');
+   render();if(restoreYear)body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
+  },
+  isCurrent:()=>!disposed&&isSurveySessionCurrent()&&(panel==='strategicIndicators'||panels[panel]?.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel)
+ });
+ if(openRopRepository)ropController=createRopIndicatorController({
+  openRepository:openRopRepository,now,onChange:()=>{
+   const restoreYear=root.ownerDocument.activeElement?.hasAttribute?.('data-strategic-year');
+   render();if(restoreYear)body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
+  },
+  isCurrent:()=>!disposed&&isSurveySessionCurrent()&&isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel)
+ });
  const finishSurvey=()=>{
   const activity=progressKey(panel);
   if(activity)activityStatus.set(activity,{value:'complete',checkedAt:Date.now()});
@@ -304,21 +333,32 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  };
  const selectionEntry=()=>surveySelection&&['enquetes','surveys'].includes(panel);
  const goBack=()=>{
+  const controller=isRopPanel(panel)?ropController:strategicController;
+  if(controller?.entryOpen){if(controller.closeEntry()){render();body.querySelector('[data-strategic-entry]')?.focus({preventScroll:true});}return;}
   if(selectionEntry()&&isSurveySessionCurrent()){surveySelection.cancel();return;}
   const activity=progressKey(panel);
   if(activity)activityStatus.delete(activity);
-  const parent=panels[panel].parent;
+  const fromRop=Boolean(panels[panel].ropId),parent=fromRop&&ropLeafOrigin?ropLeafOrigin:panels[panel].parent;
   if(parent){
    const previous=panel;
    panel=parent;
    render();
-   if(parent==='strategicIndicators'||parent.startsWith('rop-area-')){
+   const indicatorButton=fromRop?body.querySelector('[data-indicator-open="'+previous+'"]'):null;
+   if(fromRop)ropLeafOrigin=null;
+   if(indicatorButton)indicatorButton.focus();
+   else if(parent==='strategicIndicators'||parent==='ropIndicators'||parent.startsWith('rop-area-')){
     const index=panels[parent].items.findIndex(item=>item.panel===previous);
     body.querySelector('[data-hub-item="'+index+'"]')?.focus();
    }
   }else onExit();
  };
  const click=event=>{
+  const indicatorButton=event.target.closest('[data-indicator-open]');
+  if(indicatorButton&&!indicatorButton.disabled){
+   const destination=indicatorButton.dataset.indicatorOpen;
+   if(!(panel==='ropIndicators'||panels[panel].ropAreaId)||!panels[destination]?.ropId||!profilePanelAllowed(destination)||!panelFolderAllowed(destination))return;
+   ropLeafOrigin=panel;panel=destination;render();return;
+  }
   const button=event.target.closest('[data-hub-item]');if(!button||button.disabled)return;
   const item=resolveItem(panels[panel].items?.[Number(button.dataset.hubItem)]);
   if(!item||!itemNavigable(item))return;
@@ -334,7 +374,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  const close=()=>{if(!disposed)onExit();};
  body.addEventListener('click',click);back.addEventListener('click',backClick);dialog.addEventListener('cancel',cancel);dialog.addEventListener('close',close);
  render();if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
- const cleanup=()=>{disposed=true;activityRequest?.abort();renderId++;cleanupYearEnd();cleanupRegistration();cleanupIndicators();cleanupSurvey();body.removeEventListener('click',click);back.removeEventListener('click',backClick);dialog.removeEventListener('cancel',cancel);dialog.removeEventListener('close',close);if(dialog.open&&typeof dialog.close==='function')dialog.close();root.replaceChildren();};
+ const cleanup=()=>{disposed=true;strategicController?.dispose();ropController?.dispose();activityRequest?.abort();renderId++;cleanupYearEnd();cleanupRegistration();cleanupIndicators();cleanupSurvey();body.removeEventListener('click',click);back.removeEventListener('click',backClick);dialog.removeEventListener('cancel',cancel);dialog.removeEventListener('close',close);if(dialog.open&&typeof dialog.close==='function')dialog.close();root.replaceChildren();};
  cleanup.canPreserveSurveyView=()=>!disposed&&dialog.open&&dialog.dataset.surveyView==='questions'&&
   participantSurveyPanels.includes(panel)&&appWindow.location.hash===surveyHash&&isSurveySessionCurrent()&&
   (panelFolderAllowed(panel)||folderState(panelFolders[panel])===null);

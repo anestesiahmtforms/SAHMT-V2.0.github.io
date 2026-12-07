@@ -1,5 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
 import {renderOperationalFolderDirectory} from '../src/operational-folder-directory.js';
+import {renderStrategicOverview,renderStrategicIndicator,strategicIndicatorYear,createStrategicIndicatorController} from '../src/strategic-indicator-ui.js';
+import {renderRopOverview,renderRopIndicator,createRopIndicatorController} from '../src/rop-indicator-ui.js';
 import {canUseManagementPilot,canUseGovernanceHub} from '../src/management-pilot.js';
 import {professionalProgress,vaccinationProgress} from '../src/governance-activity-progress.js';
 const pilot=()=>({status:'signed-in',user:{uid:'synthetic',email:'wx2901@gmail.com',emailVerified:true},profile:{uid:'synthetic',email:'wx2901@gmail.com',active:true,access:true,role:'temporario',permissions:{}}});
@@ -37,11 +39,26 @@ import {governanceIcon as icon,governancePanels as panels,governancePanelFolders
 
 function hub(access={},initialPanel='home',syncStatusElement=null,climateEnabled=false,folderAllowed=()=>true){
  const syncHost={append(element){this.child=element;}},handlers={},heading={focus(){},setAttribute(_name,value){this.folderState=value;}},headingIcon={innerHTML:''},body={innerHTML:'',scrollTop:0,querySelector:()=>null,addEventListener:(n,fn)=>handlers[n]=fn},back={addEventListener:(n,fn)=>handlers['back-'+n]=fn},dialog={dataset:{},querySelector:s=>s==='[data-comm-origin]'?null:s==='[data-hub-sync]'?syncHost:s==='[data-hub-body]'?body:s==='[data-hub-back]'?back:s==='#management-hub-title'?heading:s==='[data-hub-heading-icon]'?headingIcon:{},addEventListener(){},showModal(){}},root={ownerDocument:{defaultView:{location:{hash:'#/management-hub'}}},querySelector:()=>dialog};
- const navigations=[],ctx=vm.createContext({icon,panels,panelFolders,renderOperationalFolderDirectory,consolidatedPerformanceFolders:['desempenho/sahmt'],operationalContentAllowed:()=>true});vm.runInContext(readFileSync(new URL('../src/management-hub.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replace(/^export /gm,''),ctx);ctx.mountManagementHub(root,{access,initialPanel,communicationAllowed:access.communication===true,syncStatusElement,climateEnabled,folderAllowed,onExit(){navigations.push('home');},onNavigate:route=>navigations.push(route)});return {dialog,body,handlers,navigations,heading,headingIcon,root,back,syncHost};
+ const navigations=[],ctx=vm.createContext({icon,panels,panelFolders,renderOperationalFolderDirectory,renderStrategicOverview,renderStrategicIndicator,strategicIndicatorYear,createStrategicIndicatorController,renderRopOverview,renderRopIndicator,createRopIndicatorController,consolidatedPerformanceFolders:['desempenho/sahmt'],operationalContentAllowed:()=>true});vm.runInContext(readFileSync(new URL('../src/management-hub.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replace(/^export /gm,''),ctx);ctx.mountManagementHub(root,{access,initialPanel,communicationAllowed:access.communication===true,syncStatusElement,climateEnabled,folderAllowed,onExit(){navigations.push('home');},onNavigate:route=>navigations.push(route)});return {dialog,body,handlers,navigations,heading,headingIcon,root,back,syncHost};
 }
 function clickItem(view, index) {
  view.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?{disabled:false,dataset:{hubItem:String(index)}}:null}});
 }
+function clickRopIndicator(view,id) {
+ view.handlers.click({target:{closest:selector=>selector==='[data-indicator-open]'?{disabled:false,dataset:{indicatorOpen:'rop-'+id}}:null}});
+}
+
+test('inactive ROP directory retains its existing leaf return focus without rendering charts',()=>{
+ const view=hub({records:true},'ropIndicators',null,false,id=>id!=='registros');
+ clickItem(view,0);clickItem(view,0);
+ assert.equal(view.dialog.dataset.panel,'rop-responsabilizacao-qualidade');
+ assert.doesNotMatch(view.body.innerHTML,/data-rop-detail|data-qm-column/);
+ let focused=false;
+ view.body.querySelector=selector=>selector==='[data-hub-item="0"]'?{focus(){focused=true;}}:null;
+ view.handlers['back-click']();
+ assert.equal(view.dialog.dataset.panel,'rop-area-cultura');
+ assert.equal(focused,true);
+});
 
 test('Pesquisas shows climate and stress for authorized participants',()=>{
  const released=hub({institutionalSurveys:true,participantSurveys:true},'enquetes',null,true);
@@ -178,8 +195,13 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
  clickItem(h,1);
  assert.equal(h.dialog.dataset.panel,'strategicIndicators');
  const items=panels.strategicIndicators.items;
- const labels=[...h.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]);
+ const labels=[...h.body.innerHTML.matchAll(/data-strategic-title>([^<]+)/g)].map(match=>match[1]);
  assert.equal(labels.length,17);
+ assert.equal((h.body.innerHTML.match(/data-strategic-card=/g)||[]).length,17);
+ assert.equal((h.body.innerHTML.match(/data-qm-limit-state="defined"/g)||[]).length,14);
+ assert.equal((h.body.innerHTML.match(/data-strategic-pending/g)||[]).length,3);
+ assert.equal((h.body.innerHTML.match(/data-state="missing"/g)||[]).length,17*12);
+ assert.doesNotMatch(h.body.innerHTML,/data-state="zero"|data-qm-rate-band/);
  assert.equal(new Set(items.map(item=>item.panel)).size,17);
  assert.equal(labels[0],'ANEST - % Adesão à ROP de Controle de Narcóticos');
  assert.equal(labels[11],'ANEST - Taxa de Ocupação das Agendas');
@@ -189,7 +211,9 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
   assert.equal(h.dialog.dataset.panel,item.panel);
   assert.equal(h.heading.textContent,labels[index]);
   assert.equal(panelFolders[item.panel],'registros');
-  assert.match(h.body.innerHTML,/O formulário de registro deste indicador será disponibilizado aqui/);
+  assert.match(h.body.innerHTML,/data-strategic-detail/);
+  assert.match(h.body.innerHTML,/Fórmula de cálculo/);
+  assert.equal((h.body.innerHTML.match(/data-state="missing"/g)||[]).length,12);
   h.handlers['back-click']();
   assert.equal(h.dialog.dataset.panel,'strategicIndicators');
  }
@@ -203,8 +227,16 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
  assert.equal(hub({records:true},'strategicIndicators').dialog.dataset.panel,'strategicIndicators');
  assert.equal(hub({},'strategicIndicators').dialog.dataset.panel,'home');
  assert.equal(hub({},items[0].panel).dialog.dataset.panel,'home');
+ const inactive=hub({records:true,inactiveFolderNavigation:true},'strategicIndicators',null,false,id=>id!=='registros');
+ assert.equal((inactive.body.innerHTML.match(/data-hub-item=/g)||[]).length,17);
+ assert.doesNotMatch(inactive.body.innerHTML,/data-strategic-card|data-qm-column/);
+ clickItem(inactive,0);
+ assert.doesNotMatch(inactive.body.innerHTML,/data-strategic-detail|data-qm-column/);
  clickItem(h,2);
  assert.equal(h.dialog.dataset.panel,'ropIndicators');
+ assert.equal((h.body.innerHTML.match(/data-rop-card=/g)||[]).length,22);
+ assert.equal((h.body.innerHTML.match(/data-qm-limit-state="defined"/g)||[]).length,22);
+ assert.equal((h.body.innerHTML.match(/data-state="missing"/g)||[]).length,22*12);
  const areas=panels.ropIndicators.items;
  assert.equal(areas.length,6);
  assert.deepEqual(areas.map(({panel})=>panels[panel].items.length),[4,7,4,4,2,1]);
@@ -212,10 +244,13 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
  for(const [areaIndex,{panel}] of areas.entries()){
   clickItem(h,areaIndex);
   assert.equal(h.dialog.dataset.panel,panel);
+  assert.equal((h.body.innerHTML.match(/data-rop-card=/g)||[]).length,panels[panel].items.length);
   for(const [itemIndex,item] of panels[panel].items.entries()){
-   clickItem(h,itemIndex);
+   clickRopIndicator(h,panels[item.panel].ropId);
    assert.equal(h.dialog.dataset.panel,item.panel);
    assert.equal(h.heading.textContent,item.label);
+   assert.match(h.body.innerHTML,/data-rop-detail/);
+   assert.match(h.body.innerHTML,/Fórmula de cálculo/);
    ids.add(panels[item.panel].ropId);
    h.handlers['back-click']();
    assert.equal(h.dialog.dataset.panel,panel);
@@ -223,6 +258,9 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
   h.handlers['back-click']();
  }
  assert.equal(ids.size,22);
+ clickRopIndicator(h,'responsabilizacao-qualidade');
+ assert.equal(h.dialog.dataset.panel,'rop-responsabilizacao-qualidade');
+ h.handlers['back-click']();assert.equal(h.dialog.dataset.panel,'ropIndicators');
 });
 
 test('client satisfaction is discoverable to the team and returns one banner at a time',()=>{

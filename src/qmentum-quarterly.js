@@ -1,5 +1,6 @@
 import {QMENTUM_IDS,getIndicator} from './qmentum-catalog.js';
 import {aggregateResults,calculateMonth} from './qmentum-engine.js';
+import {currentAnalysisReference,analysisTargetAttained} from './qmentum-analysis-reference.js';
 export {calculateMonth};
 export const QUARTERLY_VERSION='quarterly-fa-1';
 const canonical=x=>x&&typeof x==='object'?Array.isArray(x)?'['+x.map(canonical).join(',')+']':'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}':JSON.stringify(x);
@@ -37,10 +38,12 @@ export function evidenceUsable(evidence,now=Date.now()){
 }
 export function aiPayload(facts,evidence){
  const d=getIndicator(facts.indicatorId);
+ const reference=currentAnalysisReference(facts.indicatorId);
  // Explicit allowlist: no units, authors, UIDs, free-text comments or records.
- return {indicator:{code:d.id,name:d.name,rule:d.rule,direction:d.direction},period:{year:facts.year,quarter:facts.quarter},coverage:facts.coverage,status:facts.status,
-  months:facts.months.map(m=>({month:m.month,N:m.result?.N??null,D:m.result?.D??null,ratio:m.result?.ratio??null,status:m.result?.status||'PENDING',target:m.result?.targetValidated?m.result.target:null,pending:m.result?.pending||[]})),
-  aggregate:facts.aggregate,previous:facts.previous,comparison:facts.comparison,
+ return {indicator:{code:d.id,name:d.name,rule:d.rule,direction:d.direction},period:{year:facts.year,quarter:facts.quarter},coverage:facts.coverage,status:facts.status,reference,
+  referenceInterpretation:'Referência atual aplicada aos dados do período, sem substituir a definição histórica. Respeitar targetInclusive e targetAttained; null não permite conclusão de desempenho. Referência observada adotada não é limite clínico universal. Escrever inferior a ou superior a para comparadores estritos.',
+  months:facts.months.map(m=>({month:m.month,N:m.result?.N??null,D:m.result?.D??null,ratio:m.result?.ratio??null,status:m.result?.status||'PENDING',target:reference.target,targetInclusive:reference.targetInclusive,targetAttained:analysisTargetAttained(m.result,reference),pending:m.result?.pending||[]})),
+  aggregate:{...facts.aggregate,targetAttained:analysisTargetAttained(facts.aggregate,reference)},previous:facts.previous,comparison:facts.comparison,
   evidence:evidence.sources.map(s=>({title:s.title,url:s.url,summary:s.summary})),evidenceVersion:evidence.version};
 }
 export function validateAiText(output,payload){
