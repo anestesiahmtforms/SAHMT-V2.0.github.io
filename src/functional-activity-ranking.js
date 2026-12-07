@@ -72,9 +72,18 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
 export function renderActivityDirectory(rows,group){
   const people=rows.filter(person=>person.group===group).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
   if(!people.length)return '<p>Nenhum integrante cadastrado neste grupo.</p>';
-  return '<ul class="functional-activity-cards functional-activity-directory">'+people.map(person=>
+  const palettes={
+    EFETIVO:{label:'Efetivos',background:'#eaf4ff',border:'#99c7f2',accent:'#19598c'},
+    RESIDENTE:{label:'Residentes',background:'#eaf8ef',border:'#9cd7ae',accent:'#226a40'},
+    SUBSTITUTO:{label:'Substitutos',background:'#fff7d9',border:'#ecd17c',accent:'#816007'}
+  };
+  const palette=palettes[group];
+  const style='background-color:'+palette.background+';border:2px solid '+palette.border+';border-left:6px solid '+palette.accent+';color:#223547;';
+  return '<section class="functional-group-card" data-activity-group="'+esc(group)+'" style="'+style+'">'+
+    '<h4 class="functional-group-card-title">'+esc(palette.label)+'</h4>'+
+    '<ul class="functional-activity-cards functional-activity-directory">'+people.map(person=>
     '<li><button type="button" class="functional-activity-person-name" data-member-name data-member-group="'+esc(group)+'" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+
-    esc('Consultar atividades pontuadas de '+person.name)+'">'+esc(person.name)+'</button></li>').join('')+'</ul>';
+    esc('Consultar atividades pontuadas de '+person.name)+'">'+esc(person.name)+'</button></li>').join('')+'</ul></section>';
 }
 
 export function renderActivityRanking(rows,group){
