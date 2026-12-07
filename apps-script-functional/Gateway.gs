@@ -116,11 +116,14 @@ function authorizeFaUser_(idToken, activityRanking) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid || '') || !email || authUser.emailVerified !== true || authUser.disabled === true)
     throw new Error('FK_AUTH_DENIED');
 
-  var profile = readFaDocument_(idToken, 'users/' + uid);
+  var evaluationDocuments = activityRanking === 'evaluation' ? readFaDocuments_(idToken, [
+    'users/' + uid, 'userCategories/' + sha256Hex_(JSON.stringify(email))
+  ]) : null;
+  var profile = evaluationDocuments ? evaluationDocuments[0] : readFaDocument_(idToken, 'users/' + uid);
   if (!profile || profile.uid !== uid || normalizeEmail_(profile.email) !== email || profile.active !== true || profile.access !== true)
     throw new Error('FK_AUTH_DENIED');
   if(activityRanking){
-    var assignment=readFaDocument_(idToken,'userCategories/'+sha256Hex_(JSON.stringify(email)));
+    var assignment=evaluationDocuments ? evaluationDocuments[1] : readFaDocument_(idToken,'userCategories/'+sha256Hex_(JSON.stringify(email)));
     var affiliation=fkInstitutionalGroup_(assignment,uid,email);
     if (activityRanking === 'evaluation') {
       if (fkIsSharedMailbox_(email)) throw Error('FK_AUTH_DENIED');
@@ -281,10 +284,10 @@ function submitFunctionalSurvey_(payload) {
 }
 
 /** FK owns this gate; the FA runtime policy is never consulted for FK activities. */
-function assertFunctionalFolderEnabled_(access,folderId) {
+function assertFunctionalFolderEnabled_(access,folderId,token) {
   if(access&&access.administrator)return;
   var response=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents/runtimePolicy/folders',{
-    method:'get',headers:{Authorization:'Bearer '+getFkSnapshotAccessToken_()},muteHttpExceptions:true});
+    method:'get',headers:{Authorization:'Bearer '+(token||getFkSnapshotAccessToken_())},muteHttpExceptions:true});
   if(response.getResponseCode()===404)throw new Error('FK_FOLDER_DISABLED');
   if(response.getResponseCode()!==200)throw new Error('FK_FOLDER_POLICY_UNAVAILABLE');
   var policy=decodeFirestoreFields_(JSON.parse(response.getContentText()).fields||{});
@@ -460,13 +463,27 @@ function writeOwnSnapshot_(snapshot) {
   if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) throw new Error('FK_FIRESTORE_WRITE_FAILED');
 }
 
-function readFaDocument_(idToken, path) {
-  var url = 'https://firestore.googleapis.com/v1/projects/' + fkSetting_('faProject')
+function faDocumentUrl_(path) {
+  return 'https://firestore.googleapis.com/v1/projects/' + fkSetting_('faProject')
     + '/databases/(default)/documents/' + path.split('/').map(encodeURIComponent).join('/');
-  var response = UrlFetchApp.fetch(url, {method:'get', headers:{Authorization:'Bearer ' + idToken}, muteHttpExceptions:true});
+}
+
+function decodeFaDocument_(response) {
   if (response.getResponseCode() !== 200) return null;
   var document = JSON.parse(response.getContentText());
   return decodeFirestoreFields_(document.fields || {});
+}
+
+function readFaDocument_(idToken, path) {
+  return decodeFaDocument_(UrlFetchApp.fetch(faDocumentUrl_(path), {
+    method:'get', headers:{Authorization:'Bearer ' + idToken}, muteHttpExceptions:true
+  }));
+}
+
+function readFaDocuments_(idToken, paths) {
+  return UrlFetchApp.fetchAll(paths.map(function(path) {
+    return {url:faDocumentUrl_(path), method:'get', headers:{Authorization:'Bearer ' + idToken}, muteHttpExceptions:true};
+  })).map(decodeFaDocument_);
 }
 
 function signFkJwt_(payload, principal) {

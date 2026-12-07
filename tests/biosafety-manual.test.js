@@ -30,3 +30,17 @@ test('manual route uses FB authentication, no-store responses and an explicit de
  const request=()=>new Request('https://worker.test/v1/biosafety-manual',{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json',Authorization:'Bearer synthetic'},body:JSON.stringify({action:'GET_MANUAL',input:{}})});
  assert.equal((await worker.fetch(request(),{})).status,503);const result=await worker.fetch(request(),{BIOSAFETY_MANUAL_ENABLED:'true',FB_WEB_API_KEY:'fb-key'});assert.equal(result.status,200);assert.equal(result.headers.get('Cache-Control'),'no-store');
 });
+
+test('manual permissions follow Gestão de Documentos and the Outros folder',async()=>{
+ const {store,service}=await fixture();
+ const policy=disabled=>({schemaVersion:1,revision:1,disabled});
+ store.seed('runtimePolicy','folders',policy(['gestao/area-gestao-de-pessoas']));
+ assert.equal((await service.execute('GET_MANUAL',{},identity)).html,html);
+ store.seed('runtimePolicy','folders',policy(['gestao/area-gestao-de-documentos']));
+ await assert.rejects(service.execute('GET_MANUAL',{},identity),e=>e.code==='MANUAL_FOLDER_DISABLED');
+ store.seed('runtimePolicy','folders',policy([]));
+ store.seed('htmlTrainingSettings','folders',{version:1,disabled:['["Outros Documentos Institucionais"]']});
+ await assert.rejects(service.execute('GET_MANUAL',{},identity),e=>e.code==='MANUAL_FOLDER_DISABLED');
+ store.seed('users',identity.uid,{...identity,active:true,access:true,role:'administrador_app'});
+ assert.equal((await service.execute('GET_MANUAL',{},identity)).html,html);
+});

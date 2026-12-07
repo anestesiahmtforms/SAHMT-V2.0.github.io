@@ -44,7 +44,7 @@ function vaccinationRuntime(env){
  return runtime.vaccination??=folderGuard(runtime,createVaccinationService({store:runtime.store,adminDriveFolderUrl:env.PROFESSIONAL_DRIVE_FOLDER_URL}),'VAC',biosafetyFolder+'/vacinacao');
 }
 function dosimetryRuntime(env){const runtime=sharedRuntime(env);return runtime.dosimetry??=folderGuard(runtime,createDosimetryService({store:runtime.store}),'DOSIMETRY',biosafetyFolder+'/dosimetria');}
-function manualRuntime(env){const runtime=sharedRuntime(env);return runtime.manual??=folderGuard(runtime,createBiosafetyManualService({store:runtime.store}),'MANUAL',biosafetyFolder+'/manual');}
+function manualRuntime(env){const runtime=sharedRuntime(env);return runtime.manual??=createBiosafetyManualService({store:runtime.store});}
 function registrationDriveRuntime(env){const runtime=sharedRuntime(env);if(!runtime.registrationDrive){let config;try{config=JSON.parse(env.REGISTRATION_DRIVE_CLIENT_JSON||'null');}catch{}runtime.registrationDrive=createRegistrationDrive({store:runtime.store,clientConfig:config,encryptionKey:env.REGISTRATION_DRIVE_KEY});}return runtime.registrationDrive;}
 function folderGuard(runtime,service,prefix,folder='consultas/cadastro-profissional') {
  async function check(folderId,identity) {

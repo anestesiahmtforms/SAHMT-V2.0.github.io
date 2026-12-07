@@ -19,6 +19,8 @@ const roster = [...reviewers,{uid:'ana',name:'Ana',group:'team'},{uid:'bia',name
 function fixture() {
   const docs = new Map();
   let version = 0, campaign = 0, retry = false;
+  const readBatches = [];
+  let secretReads = 0;
   const context = vm.createContext({
 
     authorizeFaUser_: uid => ({uid,administrator:uid === 'francisco',affiliation:roster.find(person => person.uid === uid)?.group}),
@@ -26,10 +28,13 @@ function fixture() {
     assertFunctionalFolderEnabled_() {},
     fkSetting_: () => 'fake',
     getFkSnapshotAccessToken_: () => 'fake-token',
-    functionalDosimetryBatchGet_: names => Object.fromEntries(names.map(name => [name,docs.get(name) || null])),
+    functionalDosimetryBatchGet_: names => {
+      readBatches.push(names.map(name=>name.split('/').at(-2)));
+      return Object.fromEntries(names.map(name => [name,docs.get(name) || null]));
+    },
     createOnlyWrite_: (name,fields) => ({update:{name,fields},currentDocument:{exists:false}}),
     toFirestoreFields_: fields => fields,
-    PropertiesService:{getScriptProperties:() => ({getProperty:() => 'fake-key'})},
+    PropertiesService:{getScriptProperties:() => ({getProperty:() => {secretReads++;return 'fake-key';}})},
     Utilities:{
       getUuid:() => String(++campaign).padStart(32,'0'),
       computeHmacSha256Signature:(data,key) => Array.from(createHmac('sha256',key).update(data).digest())
@@ -52,7 +57,7 @@ function fixture() {
   docs.set('projects/fake/databases/(default)/documents/functionalEvaluationConfig/managers',
     {record:{schemaVersion:1,managerUids:chosen,coordinatorUid:'francisco'},updateTime:'configuration'});
   return {
-    act,docs,chosen,
+    act,docs,chosen,readBatches,secretReads:()=>secretReads,
     retryNextWrite:() => {retry = true;},
     publish:group => act('francisco','PUBLISH',{group,reviewers:chosen}),
     task:(uid,subjectUid,kind='manager') => act(uid,'TASKS').tasks.find(task => task.subjectUid === subjectUid && task.kind === kind),
@@ -110,6 +115,17 @@ test('Efetivos recebem autoavaliação separada e a média publicada vem das tr�
     assert.deepEqual(Object.keys(record).sort(),record.answers ? ['answers','completed'] : ['completed']);
   }
   assert.equal([...f.docs.values()].some(({record}) => Object.hasOwn(record,'sum')||Object.hasOwn(record,'totals')),false);
+});
+
+test('o menu lê configuração e rodadas juntas e prepara os recibos com uma única leitura da chave',() => {
+  const f=fixture();
+  f.publish('team');
+  f.publish('substitute');
+  f.readBatches.length=0;
+  assert.equal(f.act('marcio','TASKS').tasks.length,3);
+  assert.deepEqual(Array.from(f.readBatches[0]),['functionalEvaluationConfig','functionalEvaluationCampaigns','functionalEvaluationCampaigns']);
+  assert.equal(f.readBatches.length,2);
+  assert.equal(f.secretReads(),1);
 });
 
 test('Substitutos respondem à própria autoavaliação e residentes ficam fora da rodada',() => {

@@ -7,7 +7,6 @@ var FK_EVALUATION_REVIEWERS_ = 3;
 
 function functionalEvaluation_(idToken, input) {
   var actor = authorizeFaUser_(idToken, 'evaluation');
-  assertFunctionalFolderEnabled_(actor, 'funcional/desempenho');
   var operation = input && input.operation;
   if (!['ADMIN','PUBLISH','TASKS','RESULT','SUBMIT','SELF_REPORT','MEDIANS','AVERAGES','LEADERSHIP'].includes(operation)) throw Error('FK_EVALUATION_INPUT');
   if (['ADMIN','PUBLISH'].includes(operation) && !actor.administrator) throw Error('FK_AUTH_DENIED');
@@ -15,6 +14,8 @@ function functionalEvaluation_(idToken, input) {
   var project = fkSetting_('fkProject');
   var root = 'projects/' + project + '/databases/(default)/documents/';
   var token = getFkSnapshotAccessToken_();
+  assertFunctionalFolderEnabled_(actor, 'funcional/desempenho',token);
+  var receiptKey;
   function read(paths) {
     var results = [];
     for (var start = 0; start < paths.length; start += 200) {
@@ -43,9 +44,9 @@ function functionalEvaluation_(idToken, input) {
   function resultPath(group, uid) { return 'functionalEvaluationResults/' + group + '_' + uid; }
   function record(doc) { return doc ? doc.record : null; }
   function receiptPath(campaign, subject, kind, reviewerUid) {
-    var key = PropertiesService.getScriptProperties().getProperty('FK_HMAC_SECRET');
-    if (!key) throw Error('FK_CONFIG_UNAVAILABLE');
-    var digest = Utilities.computeHmacSha256Signature(JSON.stringify(['functional-evaluation-v1', campaign, subject, kind, reviewerUid || actor.uid]), key);
+    if (!receiptKey) receiptKey = PropertiesService.getScriptProperties().getProperty('FK_HMAC_SECRET');
+    if (!receiptKey) throw Error('FK_CONFIG_UNAVAILABLE');
+    var digest = Utilities.computeHmacSha256Signature(JSON.stringify(['functional-evaluation-v1', campaign, subject, kind, reviewerUid || actor.uid]), receiptKey);
     return 'functionalEvaluationReceipts/' + digest.map(function(byte) { return ('0' + (byte & 255).toString(16)).slice(-2); }).join('');
   }
 
@@ -66,7 +67,8 @@ function functionalEvaluation_(idToken, input) {
       median:result && result.group === affiliation && Number.isFinite(result.median) ? result.median : null};
   }
 
-  var configuration = record(read(['functionalEvaluationConfig/managers'])[0]);
+  var initial = read(['functionalEvaluationConfig/managers'].concat(operation === 'TASKS' ? FK_EVALUATION_GROUPS_.map(campaignPath) : []));
+  var configuration = record(initial[0]);
   var managerUids = fkEvaluationManagerUids_(configuration);
   var managerSlot = managerUids.indexOf(actor.uid) + 1;
   var selfEligible = FK_EVALUATION_GROUPS_.includes(actor.affiliation);
@@ -83,9 +85,10 @@ function functionalEvaluation_(idToken, input) {
 
   if (operation === 'LEADERSHIP') {
     var cycle = leadership();
-    var people = fkEvaluationLeadershipProfiles_(cycle.uids.filter(function(uid) { return uid !== actor.uid; }), coordinatorUid);
-    var receipts = read(people.map(function(person) { return receiptPath(cycle.id, person.uid, 'leadership'); }));
-    return {code:'FK_EVALUATION_LEADERSHIP', tasks:people.filter(function(_, index) { return !receipts[index]; }).map(function(person) {
+    var eligibleUids = cycle.uids.filter(function(uid) { return uid !== actor.uid; });
+    var receipts = read(eligibleUids.map(function(uid) { return receiptPath(cycle.id, uid, 'leadership'); }));
+    var people = fkEvaluationLeadershipProfiles_(eligibleUids.filter(function(_, index) { return !receipts[index]; }), coordinatorUid);
+    return {code:'FK_EVALUATION_LEADERSHIP', tasks:people.map(function(person) {
       return {subjectUid:person.uid, name:person.name, kind:'leadership', group:'leadership', campaign:cycle.id};
     })};
   }
@@ -182,7 +185,7 @@ function functionalEvaluation_(idToken, input) {
   if (operation === 'TASKS') {
     return {code:'FK_EVALUATION_TASKS', managerSlot:managerSlot, canPublish:actor.administrator, canReviewLeadership:canReviewLeadership,
       canReadGroup:actor.administrator || managerSlot > 0, selfEligible:selfEligible,
-      tasks:selfEligible || managerSlot ? pendingAssignments(read(FK_EVALUATION_GROUPS_.map(campaignPath))) : []};
+      tasks:selfEligible || managerSlot ? pendingAssignments(initial.slice(1)) : []};
   }
 
   if (!Array.isArray(input.answers) || input.answers.length !== FK_EVALUATION_QUESTIONS_ ||
@@ -248,9 +251,10 @@ function fkEvaluationPercentage_(average) {
 }
 
 function fkEvaluationLeadershipProfiles_(uids, coordinatorUid) {
+  if (!uids.length) return [];
   var reader = getFkSnapshotAccessToken_(fkSetting_('reader'));
-  return uids.map(function(uid) {
-    var profile = readFaDocument_(reader, 'users/' + uid);
+  return readFaDocuments_(reader, uids.map(function(uid) { return 'users/' + uid; })).map(function(profile, index) {
+    var uid = uids[index];
     var email = normalizeEmail_(profile && profile.email);
     if (!profile || profile.uid !== uid || profile.active !== true || profile.access !== true || !email ||
         fkIsSharedMailbox_(email) || uid === coordinatorUid && email !== FK_EVALUATION_COORDINATOR_) return null;

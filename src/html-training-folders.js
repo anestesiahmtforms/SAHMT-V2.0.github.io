@@ -20,7 +20,8 @@ export function parseTrainingFolderAccess(value){
  return {version:value.version,disabled:[...value.disabled]};
 }
 const controlledCategories=['Protocolos','Diretrizes','ROPs','Documentos administrativos'];
-export const trainingCategories=Object.freeze([...controlledCategories,'Outros Documentos Institucionais']);
+export const otherInstitutionalDocuments='Outros Documentos Institucionais';
+export const trainingCategories=Object.freeze([...controlledCategories,otherInstitutionalDocuments]);
 export const initialTrainingFolderAccess=Object.freeze({version:0,disabled:Object.freeze(controlledCategories.map(category=>JSON.stringify([category])))});
 const folderOrder={Protocolos:['Protocolos do SAHMT','Protocolos da Instituição'],ROPs:['Cultura de segurança','Comunicação','Uso de medicamentos','Vida profissional / Força de Trabalho','Controle de Infecção','Avaliação de riscos'],'Documentos administrativos':['Acesso restrito','Acesso geral']};
 const within=(path,parent)=>parent.every((part,index)=>path[index]===part);

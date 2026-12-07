@@ -13,7 +13,7 @@ export async function createVaccinationClient(user,{isCurrent=()=>true,auth}={})
 }
 
 export async function createBiosafetyManualClient(user){
- if(deployment.target!=='FB'||deployment.projectId!=='sahmt-gestao-5ae66')throw Error('O manual está disponível em Gestão de Pessoas.');
+ if(deployment.target!=='FB'||deployment.projectId!=='sahmt-gestao-5ae66')throw Error('O manual está disponível em Gestão de Documentos.');
  const {auth}=await import('./firebase-auth.js');
  return createClient(user,auth,'sahmt-gestao-5ae66',()=>true,(_kind,action,input)=>({
   url:manualEndpoint,body:{action,input}

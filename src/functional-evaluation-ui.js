@@ -12,7 +12,7 @@ const pointsFormat = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
 const titles = {
   self:'AUTOAVALIAÇÃO',
   individual:'AVALIAÇÃO INDIVIDUAL',
-  leadership:'AVALIAÇÃO DA COORDENAÇÃO E GESTORES ADMINISTRATIVOS',
+  leadership:'AVALIAÇÃO DOS GESTORES ADMINISTRATIVOS',
   averages:'MÉDIA INDIVIDUAL'
 };
 
@@ -26,13 +26,13 @@ export function renderFunctionalEvaluationScore(percentage, unavailable = false)
 
 function adminForm(data) {
   const open = data.groups.filter(group => group.members > 0 && group.total === group.completed);
-  return '<details><summary>Rodadas de avaliação</summary><ul>' + data.groups.map(({group,total,completed,members}) =>
+  return '<ul>' + data.groups.map(({group,total,completed,members}) =>
     '<li><strong>' + esc(groups[group]) + '</strong> · ' + (total ? completed + ' de ' + total + ' avaliações consolidadas' : members + ' integrantes ativos') + '</li>').join('') + '</ul>' +
     (data.reviewers.length !== 3 ? '<p>As três contas dos gestores precisam estar ativas para publicar uma rodada.</p>' :
       !open.length ? '<p>Nenhum grupo está disponível para uma nova rodada.</p>' :
       '<form data-evaluation-publish><label>Grupo<select name="group" required><option value="">Selecione</option>' +
       open.map(({group,members}) => '<option value="' + group + '">' + groups[group] + ' · ' + members + ' integrantes</option>').join('') + '</select></label>' +
-      '<button type="submit" class="primary-button">Publicar questionário</button></form>') + '</details>';
+      '<button type="submit" class="primary-button">Publicar questionário</button></form>');
 }
 
 function questionnaire(people,self) {
@@ -74,6 +74,8 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
   let busy = false;
   let revision = 0;
   let reportGroup = 'team';
+  let leadershipLoad;
+  let adminData;
   const live = () => active && isCurrent();
   const status = host.querySelector('[data-evaluation-status]');
   const panel = host.querySelector('[data-evaluation-panel]');
@@ -91,6 +93,35 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     return 'Não foi possível acessar o Desempenho Funcional. Tente novamente.';
   }
 
+  function leadershipTasks() {
+    if (leadershipLoad && Date.now() - leadershipLoad.at < 30000) return leadershipLoad.promise;
+    const load = {at:Date.now()};
+    load.promise = request({operation:'LEADERSHIP'}).catch(error => {
+      if (leadershipLoad === load) leadershipLoad = null;
+      throw error;
+    });
+    leadershipLoad = load;
+    return load.promise;
+  }
+
+  async function loadAdmin(details) {
+    if (!live() || !details?.open || !details.matches('[data-evaluation-rounds]')) return;
+    const target = details.querySelector('[data-evaluation-admin]');
+    if (target.getAttribute('aria-busy') === 'true') return;
+    target.setAttribute('aria-busy','true');
+    target.innerHTML = '<p role="status">Carregando rodadas…</p>';
+    try {
+      const result = await request({operation:'ADMIN'});
+      if (!live() || !target.isConnected) return;
+      adminData = result;
+      target.innerHTML = adminForm(result);
+    } catch (error) {
+      if (live() && target.isConnected) target.textContent = errorMessage(error);
+    } finally {
+      target.removeAttribute('aria-busy');
+    }
+  }
+
   async function loadPanel() {
     const target = panel.querySelector('[data-evaluation-report],[data-evaluation-leadership]');
     if (!target) return;
@@ -98,10 +129,9 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     const selectedView = view;
     const leadership = selectedView === 'leadership';
     const self = selectedView === 'self';
-    const input = leadership ? {operation:'LEADERSHIP'} : {operation:self ? 'SELF_REPORT' : 'AVERAGES',group:reportGroup};
     target.innerHTML = '<p role="status">Carregando…</p>';
     try {
-      const result = await request(input);
+      const result = await (leadership ? leadershipTasks() : request({operation:self ? 'SELF_REPORT' : 'AVERAGES',group:reportGroup}));
       if (!live() || ticket !== revision || !target.isConnected) return;
       if (leadership) {
         formTasks = result.tasks;
@@ -123,7 +153,8 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
       const options = views();
       panel.innerHTML = options.length ? '<nav class="functional-evaluation-actions" aria-label="Avaliações">' + options.map(key =>
         '<button type="button" data-evaluation-view="' + key + '">' + titles[key] + '</button>').join('') + '</nav>' +
-        (data.canPublish ? adminForm(data) : '') : '<p>Desempenho Funcional indisponível para esta conta.</p>';
+        (data.canPublish ? '<details data-evaluation-rounds><summary>Rodadas de avaliação</summary><div data-evaluation-admin></div></details>' : '') :
+        '<p>Desempenho Funcional indisponível para esta conta.</p>';
       if (focus) panel.querySelector('[data-evaluation-view]')?.focus();
       return;
     }
@@ -146,14 +177,13 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
 
   async function load(message='') {
     try {
-      let result = await request({operation:'TASKS'});
-      if (!live()) return;
-      if (result.canPublish) result = await request({operation:'ADMIN'});
+      const result = await request({operation:'TASKS'});
       if (!live()) return;
       data = result;
       if (view && !views().includes(view)) view = null;
       render();
       status.textContent = message;
+      if (result.canReviewLeadership) void leadershipTasks().catch(() => {});
     } catch (error) {
       if (!live()) return;
       status.textContent = [message,errorMessage(error)].filter(Boolean).join(' ');
@@ -186,6 +216,10 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     fieldset.disabled = fieldset.hidden = event.target.value === '';
   }
 
+  function toggleRounds(event) {
+    void loadAdmin(event.target);
+  }
+
   async function submit(event) {
     event.preventDefault();
     if (!live() || busy) return;
@@ -196,7 +230,8 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     const publishing = form.matches('[data-evaluation-publish]');
     let input;
     if (publishing) {
-      input = {operation:'PUBLISH',group:values.get('group'),reviewers:data.reviewers.map(person => person.uid)};
+      if (!adminData) return;
+      input = {operation:'PUBLISH',group:values.get('group'),reviewers:adminData.reviewers.map(person => person.uid)};
     } else {
       const subject = values.get('subject');
       const task = view === 'self' ? formTasks[0] : subject ? formTasks[Number(subject)] : null;
@@ -209,7 +244,17 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     status.textContent = publishing ? 'Publicando questionário…' : 'Enviando questionário…';
     try {
       await request(input);
-      if (live()) await load(publishing ? 'Questionário publicado.' : 'Questionário enviado.');
+      if (!live()) return;
+      if (publishing) {
+        adminData = null;
+        await load('Questionário publicado.');
+      } else if (input.kind === 'leadership') {
+        leadershipLoad = {at:Date.now(),promise:Promise.resolve({tasks:formTasks.filter(task => task.subjectUid !== input.subjectUid)})};
+        render();
+        status.textContent = 'Questionário enviado.';
+      } else {
+        await load('Questionário enviado.');
+      }
     } catch (error) {
       if (live()) status.textContent = errorMessage(error);
     } finally {
@@ -220,12 +265,14 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
 
   panel.addEventListener('click',action);
   panel.addEventListener('change',selectSubject);
+  panel.addEventListener('toggle',toggleRounds,true);
   panel.addEventListener('submit',submit);
   void load();
   return () => {
     active = false;
     panel.removeEventListener('click',action);
     panel.removeEventListener('change',selectSubject);
+    panel.removeEventListener('toggle',toggleRounds,true);
     panel.removeEventListener('submit',submit);
   };
 }

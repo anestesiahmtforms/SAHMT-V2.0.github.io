@@ -3794,7 +3794,6 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
   const peopleArea=deployment.target==='FB'&&area.id==='area-gestao-de-pessoas';
   const areaAllowed=typeof operationalContentAllowed!=='function'||operationalContentAllowed('gestao/'+area.id);
   areaDialog?.classList.toggle('management-area-dialog--people-menu',peopleArea&&areaAllowed&&!peopleRecords);
-  areaDialog?.classList.remove('management-area-dialog--people-manual');
   const title=areaDialog?.querySelector('#management-area-dialog-title');
   if(title){
     title.textContent=peopleArea?'GESTÃO DE PESSOAS':'ÁREA DE GESTÃO';
@@ -3810,6 +3809,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
       const [,,,required,trainingId]=(globalThis.location?.hash||'').split('/');
       cleanupDocumentTraining = mountHtmlTrainings(detail, {
         user:session.user,profile:session.profile,
+        showBiosafetyManual:true,
         activitySelection:session.user.emailVerified===true&&session.accountMode!=='team'&&can('admin')?activitySelectionFor(session.user,'TRAINING'):null,
         initialTrainingId:required==='required'&&trainingId?decodeURIComponent(trainingId):'',
         isAreaInactive:()=>typeof operationalFolderState==='function'&&operationalFolderState('gestao/'+area.id)==='inactive',
@@ -3841,12 +3841,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
       const canEvaluate=functionalEvaluationEnabled&&session.accountMode!=='team'&&session.user?.emailVerified===true;
       cleanupDocumentTraining=mountPeopleActivityMenu(detail,{
         evaluationHref:canEvaluate?deployment.faBase+'#/functional-evaluation/gestao':'',current,
-        onRecords:()=>{void loadManagementAreaActivities(area,{peopleRecords:true});},
-        onManualOpen:()=>{
-          areaDialog.classList.remove('management-area-dialog--people-menu');
-          areaDialog.classList.add('management-area-dialog--people-manual');
-        },
-        onManualBack:showMenu,manualOptions:{user:session.user,profile:session.profile,folderAllowed:operationalContentAllowed,folderState:operationalFolderState}
+        onRecords:()=>{void loadManagementAreaActivities(area,{peopleRecords:true});}
       });
       detail.querySelector('#management-people-items :is(a,button)')?.focus({preventScroll:true});
       return;
