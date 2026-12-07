@@ -20,7 +20,7 @@ export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new 
         (row.reference?'<span> · '+esc(row.reference)+'</span>':'')+
         (date?'<small>'+esc(date)+'</small>':'')+'</div><strong class="functional-entry-points">'+esc(points)+'</strong></li>';
     }).join('');
-    return ['<section><h4>'+sourceLabels[source]+'</h4>'+
+    return ['<section class="functional-score-topic-card" data-score-card-color="'+({FB:1,FC:0,FE:4,FG:2,FJ:3}[source]??5)+'"><h4>'+sourceLabels[source]+'</h4>'+
       (items?'<ul>'+items+'</ul>':'')+
       (!complete?'<p>Há lançamentos deste módulo aguardando conferência.</p>':'')+'</section>'];
   });
