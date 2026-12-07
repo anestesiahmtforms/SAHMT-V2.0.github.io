@@ -459,11 +459,12 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   f.show('ranking');await turn();
   assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
   assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Efetivos','Residentes','Substitutos']);
+  assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);
   f.rankingButtons.children[1].onclick();await turn();
-  assert.match(f.rankingResults.innerHTML,/Ana.*Ver atividades/);
+  assert.match(f.rankingResults.innerHTML,/Consultar atividades pontuadas de Ana/);
   assert.doesNotMatch(f.rankingResults.innerHTML,/7 pontos|functional-activity-featured/);
   total=8;f.tick();await turn();
-  assert.match(f.rankingResults.innerHTML,/Ana.*Ver atividades/);
+  assert.match(f.rankingResults.innerHTML,/Consultar atividades pontuadas de Ana/);
   assert.doesNotMatch(f.rankingResults.innerHTML,/8 pontos|functional-activity-featured/);
   assert.deepEqual(requested,['team','resident','resident']);
   assert.match(f.detailBody.innerHTML,/<header><h2[^>]*>Atividades pontuadas<\/h2><p id="fk-activity-banner-name"[^>]*><\/p><\/header><div[^>]*data-activity-banner[^>]*><\/div><footer><form method="dialog">.*Voltar aos integrantes/);
