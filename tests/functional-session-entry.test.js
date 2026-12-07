@@ -446,6 +446,20 @@ test('the activity statement loads independently of pending contribution history
  }
 });
 
+test('Desempenho em Atividades opens Consultar atividades por grupo without individual scores',async()=>{
+ const f=ui({rankingPeople:[{uid:'ana',name:'Ana',institutionalGroup:'team',items:[]}],
+  nativeRanking:async()=>({rows:[],rules:[],totals:[]})});
+ const cleanup=await f.run();
+ try{
+  f.show('activities');await turn();
+  assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
+  assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);
+  assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Efetivos','Residentes','Substitutos']);
+  assert.match(f.rankingResults.innerHTML,/Consultar atividades pontuadas de Ana/);
+  assert.doesNotMatch(f.rankingResults.innerHTML,/Ver atividades|PONTOS TOTAIS ADQUIRIDOS|SEU DESEMPENHO FINAL/);
+ }finally{cleanup();}
+});
+
 test('activity ranking gives effective members all groups and reloads confirmed scoped scores',async()=>{
  let total=7;
  const requested=[];
@@ -487,7 +501,7 @@ test('a resident sees only the resident group and opens no individual profile',a
  const f=ui({effectiveMember:false,activityGroup:'resident',rankingOnly:true});
  const cleanup=await f.run();
  try{
-  f.openDetailedActivities();await turn();
+  f.show('activities');await turn();
   assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Residentes']);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalProfiles')));
  }finally{cleanup();}
