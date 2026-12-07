@@ -32,6 +32,39 @@ const captionText=async(card,context)=>{
  return caption.textContent();
 };
 
+test('provisional and informed monthly rates use the numeric color bands without approving or writing data',async()=>{
+ const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ try{
+  await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+server.config.base;
+  browser=await engine.launch(launchOptions);
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  for(const informedOnly of [false,true]){
+   const stateLabel=informedOnly?'Taxa informada (sem contagens)':'Definição pendente';
+   await fixture(page,base,{definitionsApproved:false,informedOnly});
+   const before=await page.evaluate(()=>({rows:window.monthly.rows,definitions:window.monthly.definitions}));
+   assert.ok(Object.values(before.definitions.items).every(definition=>definition.approved===false),stateLabel);
+   if(informedOnly)assert.ok(before.rows.every(row=>Object.values(row.inputs.counts).every(count=>count===null)),stateLabel);
+   const card=page.locator('[data-qm-card="QM01"]');
+   assert.match(await captionText(card,stateLabel),/1,00%/);
+   const columns=card.locator('[data-state="value"]');
+   const expected=informedOnly?['green','yellow','yellow','yellow','red','red']:['green','green','yellow','yellow','red','red'];
+   assert.deepEqual(await columns.evaluateAll(items=>items.map(item=>item.dataset.qmRateBand)),expected,stateLabel);
+   assert.ok((await columns.evaluateAll(items=>items.map(item=>item.getAttribute('aria-label')))).every(label=>label.includes(stateLabel)),stateLabel);
+   const fills=await columns.locator('i').evaluateAll(bars=>bars.map(bar=>getComputedStyle(bar).backgroundColor));
+   assert.equal(new Set(fills).size,3,stateLabel);
+   assert.equal(await card.locator('[data-state="missing"]').count(),5,stateLabel);
+   assert.equal(await card.locator('[data-state="missing"][data-qm-rate-band]').count(),0,stateLabel);
+   if(informedOnly){
+    assert.equal(await card.locator('[data-qm-column="2"] .qm-annual-value').textContent(),'0,50%');
+    assert.equal(await card.locator('[data-qm-column="4"] .qm-annual-value').textContent(),'1,00%');
+   }
+   assert.deepEqual(await page.evaluate(()=>({rows:window.monthly.rows,definitions:window.monthly.definitions})),before,stateLabel);
+   assert.deepEqual(await page.evaluate(()=>window.monthly.writes),[],stateLabel);
+  }
+ }finally{await browser?.close();await server.close();}
+});
+
 test('published references supersede legacy and future targets without rewriting historical records',async()=>{
  const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
  try{
@@ -220,9 +253,9 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    assert.match(airwayCaption,/observada/i,name);
    const safeSurgery=page.locator('[data-qm-card="QM18"]');
    assert.match(await captionText(safeSurgery,name),/Limite mínimo: ≥ 100,00%/,name);
-   assert.equal(await safeSurgery.locator('[data-state="value"][data-qm-rate-band="green"]').count(),6,name);
+   assert.equal(await safeSurgery.locator('[data-state="value"][data-qm-rate-band="yellow"]').count(),6,name);
    const betterWhenHigh=page.locator('[data-qm-card="QM11"] [data-state="value"]');
-   assert.deepEqual(await betterWhenHigh.evaluateAll(items=>items.map(item=>item.dataset.qmRateBand)),bands,name);
+   assert.deepEqual(await betterWhenHigh.evaluateAll(items=>items.map(item=>item.dataset.qmRateBand)),['red','red','red','red','yellow','yellow'],name);
    await page.locator('.qm-grid').evaluate(node=>{node.scrollTop=0;});
    const cardBox=await first.boundingBox();
    const analysisButton=first.getByRole('button',{name:/^ANÁLISE DO INDICADOR: /});

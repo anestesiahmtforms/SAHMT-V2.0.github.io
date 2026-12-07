@@ -55,21 +55,19 @@ Não foram escolhidos os outros comparadores Einstein: hipotermia **<30%** corre
 
 ## Regras de comparação e cores
 
-Usar proporções entre 0 e 1 e comparar sem arredondar previamente o resultado. Preservar os operadores da matriz. Quando a fonte apresenta apenas um benchmark ou percentual observado, o operador inclusivo é a decisão de adoção registrada aqui.
+Por orientação reiterada do usuário, os **18 gráficos usam a mesma comparação numérica visual**, sem inverter as cores nos indicadores em que maior é melhor. Usar proporções entre 0 e 1, com resultado e meta na mesma escala, e comparar sem arredondar previamente. Na tabela abaixo, L é o valor numérico da meta.
 
-| Regra | Verde | Amarelo | Vermelho |
+| Regra visual | Verde | Amarelo | Vermelho |
 |---|---|---|---|
-| Menor melhor, limite estrito L>0: QM05, QM06, QM09 | resultado < L/2 | L/2 ≤ resultado < L | resultado ≥ L |
-| Menor melhor, limite inclusivo L>0: QM01, QM02, QM04, QM10 | resultado < L/2 | L/2 ≤ resultado ≤ L | resultado > L |
-| Maior melhor, piso M<1: QM03, QM11, QM12, QM14, QM17 | resultado > (1+M)/2 | M ≤ resultado ≤ (1+M)/2 | resultado < M |
-| Meta de zero: QM08, QM15, QM16 | resultado = 0 | não aplicável | resultado > 0 |
-| Meta de 100%: QM07, QM13, QM18 | resultado = 1 | não aplicável | resultado < 1 |
+| Qualquer meta L>0, independentemente do sentido clínico | resultado < L/2 | L/2 ≤ resultado ≤ L | resultado > L |
+| Exceção de meta zero: QM08, QM15, QM16 | resultado = 0 | não aplicável | resultado > 0 |
+| Aplicação à meta de 100%: QM07, QM13, QM18 | resultado < 50% | 50% ≤ resultado ≤ 100% | resultado > 100%; valores acima de 100% são inválidos e não recebem barra nem cor |
 
-Na regra de maior melhor, a metade se aplica à tolerância de falha 1−M, não à adesão. Igualdade na metade permanece amarela. Igualdade ao limite estrito é vermelha; igualdade ao limite inclusivo permanece amarela quando há faixa intermediária.
+Igualdade à metade da meta e igualdade à própria meta ficam amarelas, **inclusive quando a publicação usa o operador estrito “<”**. As cores indicam apenas a posição numérica do valor. Os operadores, o sentido clínico (↑/↓), os critérios normativos e as análises permanecem separados e inalterados: verde não certifica cumprimento clínico, e amarelo em 100% não indica descumprimento da adesão integral. Quando a fonte apresenta apenas um benchmark ou percentual observado, o operador inclusivo da matriz continua sendo a decisão de adoção clínica registrada aqui.
 
 ## Dados completos e interpretação clínica
 
-**Meta numérica não transforma falta de dados em bom desempenho.** Sem denominador elegível, campo informado, seguimento necessário ou atribuição causal validada, o resultado permanece sem classificação. Zero intoxicações não significa 100% de manejo efetivo; seguimento incompleto não prova ausência de mortalidade ou cefaleia.
+**A cor numérica não valida o dado nem conclui o cumprimento da meta clínica.** Resultados `PROVISIONAL` e `INFORMED` com taxa numérica disponível e válida recebem a mesma cor da regra visual, preservando seu estado, origem e pendências. Sem taxa, com valor inválido ou sem casos elegíveis, o gráfico permanece sem barra e sem cor. A comparação não supre contagens ausentes, revisão da definição, seguimento ou atribuição causal. Zero intoxicações não significa 100% de manejo efetivo; seguimento incompleto não prova ausência de mortalidade ou cefaleia.
 
 As metas de zero são objetivos de comparação e revisão dos eventos. Um resultado vermelho não determina culpa, evitabilidade ou inadequação do atendimento. Mudança de técnica e encaminhamento à UTI podem representar resgate apropriado; sua notificação deve ser preservada. A OMS recomenda interpretar dados de incidentes considerando limitações de notificação e utilizar os registros para aprendizagem. [WHO-REPORT]
 

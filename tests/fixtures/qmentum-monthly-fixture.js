@@ -8,9 +8,9 @@ import {applyTeamOperation,projectTeamState,startTeamAnalysis} from '../../src/q
 import {renderQmentumShell} from '../../src/qmentum-shell.js';
 import '../../src/styles.css';
 
-export async function mountMonthlyFixture(root,{role='manager',withLatest=true,withPrints=false,legacy=false,closedMonth=null,team=false,futureDefinition=false}={}) {
+export async function mountMonthlyFixture(root,{role='manager',withLatest=true,withPrints=false,legacy=false,closedMonth=null,team=false,futureDefinition=false,definitionsApproved=true,informedOnly=false}={}) {
  const definitions=initialDefinitions();
- Object.values(definitions.items).forEach(d=>{d.approved=true;d.criterion='Synthetic monthly UI definition';});
+ Object.values(definitions.items).forEach(d=>{d.approved=definitionsApproved;d.criterion=definitionsApproved?'Synthetic monthly UI definition':'';});
  // Deliberately different synthetic legacy targets verify that adopted references take priority.
  Object.assign(definitions.items.QM01,{target:.0004,targetValidated:true,targetSource:'INSTITUTION'});
  Object.assign(definitions.items.QM11,{target:.9996,targetValidated:true,targetSource:'INSTITUTION'});
@@ -23,11 +23,17 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
   const month=i+1,inputs=emptyInputs();
   for(const key of COUNT_KEYS){inputs.counts[key]=10000+month;inputs.origins[key]='IMPORTED';}
   inputs.counts.techniqueChanges=month*25;inputs.counts.headache=Math.round(month*37.5);
+  if(informedOnly){
+   // A percentage-only report with two percentage decimals, including exact half/limit boundaries.
+   const results=calculateMonth(inputs,definitions);
+   for(const [id,result] of Object.entries(results))inputs.informedRates[id]=result.ratio===null?null:Number(result.ratio.toFixed(4));
+   for(const key of COUNT_KEYS){inputs.counts[key]=null;inputs.origins[key]='UNINFORMED';}
+  }
   if(legacy){delete inputs.counts.anestheticProcedures;delete inputs.origins.anestheticProcedures;}
   return {unitId:'synthetic-a',year:2026,month,period:periodKey(2026,month),version:1,status:month===closedMonth?'CLOSED':'DRAFT',definitionVersion:1,referenceDate:periodKey(2026,month)+'-17',inputs};
  });
  const other=structuredClone(rows[0]);other.unitId='synthetic-b';other.year=2025;other.month=9;other.period='2025-09';other.referenceDate='2025-09-13';rows.push(other);
- const state={rows,writes:[],quarterlyReads:[],latestReads:[],failedYear:null,failedUnit:null,failedDefinition:false};
+ const state={rows,definitions,writes:[],quarterlyReads:[],latestReads:[],failedYear:null,failedUnit:null,failedDefinition:false};
  const now=new Date('2026-11-20T12:00:00-03:00');
  const uid='synthetic-monthly-ui',absent='synthetic-absent';
  const repository={
