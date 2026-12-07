@@ -23,6 +23,9 @@ test('activity directory lists the selected group alphabetically without totals 
  assert.equal((html.match(/class="functional-activity-person-name"/g)||[]).length,3);
  assert.match(html,/aria-label="Consultar atividades pontuadas de Ana"/);
  assert.doesNotMatch(html,/Bia|999|888|777|pontos|Aguardando consolidação|functional-activity-featured|<ol/);
+ assert.match(html,/data-activity-group="EFETIVO"/);
+ assert.match(html,/background-color:#eaf4ff/);
+ assert.match(html,/<h4 class="functional-group-card-title">Efetivos<\/h4>/);
  assert.deepEqual(rows,original);
 });
 
@@ -34,6 +37,11 @@ test('activity directory escapes names and identities and reports an empty group
  assert.doesNotMatch(html,/<script>|12 pontos/);
  assert.equal(renderActivityDirectory([],'SUBSTITUTO'),'<p>Nenhum integrante cadastrado neste grupo.</p>');
  assert.equal(renderActivityDirectory([{uid:'a',name:'Ana',group:'RESIDENTE'}],'EFETIVO'),'<p>Nenhum integrante cadastrado neste grupo.</p>');
+ assert.match(html,/data-activity-group="RESIDENTE"/);
+ assert.match(html,/background-color:#eaf8ef/);
+ const substitutes=renderActivityDirectory([{uid:'s',name:'Substituto',group:'SUBSTITUTO'}],'SUBSTITUTO');
+ assert.match(substitutes,/data-activity-group="SUBSTITUTO"/);
+ assert.match(substitutes,/background-color:#fff7d9/);
 });
 
 test('ranking and performance reuse the consolidated total and count each native and mandatory activity only once',()=>{
