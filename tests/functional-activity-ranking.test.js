@@ -104,6 +104,20 @@ test('the functional breakdown lists counted activities and avoids duplicate man
   assert.doesNotMatch(markup,/Cadastro Epidemiológico/);
 });
 
+test('each scoring topic renders a separate pastel card without changing activity points',()=>{
+ const subject={activities:new Map(),replacedCredits:new Set()};
+ const html=renderRankingActivityDetails(subject,[
+  {source:'FC',entries:[{label:'Registro conferido',when:'2026-12-01',points:3}]},
+  {source:'FG',entries:[{label:'Checklist realizado',when:'2026-12-02',points:1}]},
+  {source:'FE',entries:[{label:'Pesquisa respondida',when:'2026-12-03',points:2}]}
+ ]);
+ assert.equal((html.match(/class="functional-performance-entries functional-score-topic-card"/g)||[]).length,3);
+ assert.deepEqual([...html.matchAll(/data-score-card-color="(\d+)"/g)].map(match=>match[1]),['0','1','2']);
+ assert.match(html,/Registro conferido[\s\S]*3 pontos/);
+ assert.match(html,/Checklist realizado[\s\S]*1 ponto/);
+ assert.match(html,/Pesquisa respondida[\s\S]*2 pontos/);
+});
+
 test('individual scores read the parent rule only when there is no exact rule',async()=>{
   const source=readFileSync(new URL('../src/functional-score-rules.js',import.meta.url),'utf8')
     .replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'');
