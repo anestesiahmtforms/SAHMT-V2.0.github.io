@@ -25,6 +25,12 @@ const openEntry=async(page,month)=>{
  await page.locator('[data-entry-month]').selectOption(String(month));
 };
 const close=page=>page.locator('[data-qm-close]').click();
+const captionText=async(card,context)=>{
+ const caption=card.locator('.qm-benchmark-caption');
+ await caption.scrollIntoViewIfNeeded();
+ assert.equal(await caption.isVisible(),true,context);
+ return caption.textContent();
+};
 
 test('published references supersede legacy and future targets without rewriting historical records',async()=>{
  const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
@@ -35,11 +41,11 @@ test('published references supersede legacy and future targets without rewriting
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await fixture(page,base,{futureDefinition:true});
   const local=page.locator('[data-qm-card="QM01"]');
-  assert.match(await local.locator('.qm-benchmark-caption').innerText(),/Limite máximo: ≤ 1,00%/);
+  assert.match(await captionText(local,'QM01 current reference'),/Limite máximo: ≤ 1,00%/);
   assert.deepEqual(await local.locator('[data-state="value"]').evaluateAll(items=>items.map(item=>item.dataset.qmRateBand)),['green','green','yellow','yellow','red','red']);
   assert.match(await local.locator('[data-qm-column="7"] [data-qm-threshold="limit"]').getAttribute('title'),/≤ 1,00%/);
   const adopted=page.locator('[data-qm-card="QM05"]');
-  assert.match(await adopted.locator('.qm-benchmark-caption').innerText(),/Limite máximo: < 3,00%/);
+  assert.match(await captionText(adopted,'QM05 current reference'),/Limite máximo: < 3,00%/);
   assert.equal(await adopted.locator('[data-qm-reference-adopted]').getAttribute('data-qm-reference-adopted'),'2026-12-07');
   await adopted.locator('summary').click();
   assert.match(await adopted.locator('.qm-benchmark-details').innerText(),/aplicada à comparação de todo o período/);
@@ -190,12 +196,13 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    for(const label of ['Entrada Manual','Escanear Imagem'])
     assert.equal(await entryBanner.getByRole('button',{name:label,exact:true}).isVisible(),true,name);
    await close(page);
+   await page.locator('dialog[open]').waitFor({state:'detached'});
    assert.equal(await page.locator('.qm-indicator').count(),18,name);
    assert.equal(await page.locator('[data-qm-month]').count(),0,name);
    const first=page.locator('[data-qm-card="QM01"]');
    assert.equal(await first.evaluate(node=>node.matches('button,a,[role="button"],[tabindex]')),false,name);
    assert.doesNotMatch(await first.innerText(),/QM01|Evolução mensal|Junho de 2026/);
-   assert.match(await first.locator('.qm-benchmark-caption').innerText(),/Limite máximo: ≤ 1,00%/);
+   assert.match(await captionText(first,name),/Limite máximo: ≤ 1,00%/,name);
    assert.equal(await page.locator('[data-qm-limit-state="undefined"]').count(),0,name);
    assert.equal(await page.locator('[data-qm-reference-adopted]').count(),18,name);
    const chart=first.locator('figure[aria-label="Evolução mensal"]');
@@ -208,13 +215,15 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    assert.equal(await chart.locator('[data-qm-threshold="limit"]').count(),11,name);
    assert.equal(await chart.locator('[data-qm-threshold="half"]').count(),11,name);
    const airway=page.locator('[data-qm-card="QM02"]');
-   assert.match(await airway.locator('.qm-benchmark-caption').innerText(),/Limite máximo: ≤ 0,74%/);
-   assert.match(await airway.locator('.qm-benchmark-caption').innerText(),/observada/i);
+   const airwayCaption=await captionText(airway,name);
+   assert.match(airwayCaption,/Limite máximo: ≤ 0,74%/,name);
+   assert.match(airwayCaption,/observada/i,name);
    const safeSurgery=page.locator('[data-qm-card="QM18"]');
-   assert.match(await safeSurgery.locator('.qm-benchmark-caption').innerText(),/Limite mínimo: ≥ 100,00%/);
+   assert.match(await captionText(safeSurgery,name),/Limite mínimo: ≥ 100,00%/,name);
    assert.equal(await safeSurgery.locator('[data-state="value"][data-qm-rate-band="green"]').count(),6,name);
    const betterWhenHigh=page.locator('[data-qm-card="QM11"] [data-state="value"]');
    assert.deepEqual(await betterWhenHigh.evaluateAll(items=>items.map(item=>item.dataset.qmRateBand)),bands,name);
+   await page.locator('.qm-grid').evaluate(node=>{node.scrollTop=0;});
    const cardBox=await first.boundingBox();
    const analysisButton=first.getByRole('button',{name:/^ANÁLISE DO INDICADOR: /});
    assert.equal(await analysisButton.textContent(),'ANÁLISE DO INDICADOR',name);
