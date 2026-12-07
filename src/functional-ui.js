@@ -26,7 +26,7 @@ const waitWithTimeout = (promise, milliseconds, code) => {
 };
 
 const sourceLabels = Object.freeze({
-  performance: 'Desempenho',
+  performance: 'DESEMPENHO FINAL',
   functionalAssessment: 'Desempenho Funcional',
   professionalRegistration: 'Cadastro Profissional',
   dosimetry: 'Dosimetria',
