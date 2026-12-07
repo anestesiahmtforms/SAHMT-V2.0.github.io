@@ -140,7 +140,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
   .replaceAll("import('./functional-obligation-scores.js')",'Promise.resolve(obligationModule)')
   .replaceAll("import('./functional-score-rules.js')",'Promise.resolve(scoreRulesModule)')
-  .replace('  function openActivities() {','  root.__testOpenDetailedActivities=()=>switchDetail(()=>openPerformanceView("activities"));\n  function openActivities() {');
+  .replace("    detailDialog=root.querySelector('#fk-detail');","    detailDialog=root.querySelector('#fk-detail');\n    root.__testOpenDetailedActivities=()=>switchDetail(()=>openPerformanceView('activities'));");
   const live=new Map(),timers=new Map();
  const emit=(path,values,metadata={})=>{
   const docs=Object.entries(values).map(([id,data])=>({id,data:()=>data}));
