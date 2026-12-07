@@ -213,10 +213,54 @@ test('a non-effective user cannot open individual performance from a saved FK pr
  const cleanup=await f.run();
  try{
   assert.doesNotMatch(f.root.innerHTML,/data-fk-source="performance"/);
+  assert.doesNotMatch(f.root.innerHTML,/data-fk-source="functionalAssessment"/);
   f.openSource('performance');await turn();
+  assert.equal(f.detail.open,false);
+  f.openSource('functionalAssessment');await turn();
   assert.equal(f.detail.open,false);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformance')));
  }finally{cleanup();}
+});
+
+test('functional assessment has a direct entry for effective members and administrators before selecting a member',async()=>{
+ for(const options of [{effectiveMember:true},{administrator:true,effectiveMember:false}]){
+  const f=ui(options),cleanup=await f.run();
+  try{
+   f.show('open-topics');await turn();
+   assert.match(f.root.innerHTML,/data-fk-source="functionalAssessment"/);
+   const paths=[...f.paths];
+   f.openSource('functionalAssessment');await turn();
+   assert.equal(f.detail.open,true);
+   assert.equal(f.detailTitle.textContent,'Desempenho Funcional');
+   assert.match(f.detailBody.innerHTML,/Em preparação/);
+   assert.match(f.detailBody.innerHTML,/ainda não está disponível para preenchimento/);
+   assert.doesNotMatch(f.detailBody.innerHTML,/Sem avaliação|<form|<input|PONTOS TOTAIS ADQUIRIDOS/);
+   assert.deepEqual(f.paths,paths);
+   assert.equal(f.live.size,0);
+   if(options.administrator)assert.match(f.detailBody.innerHTML,/Selecionar integrante da Equipe/);
+   else assert.match(f.detailBody.innerHTML,/Pessoa autenticada/);
+   f.detail.close();
+   assert.equal(f.detailBody.innerHTML,'');
+  }finally{cleanup();}
+ }
+});
+
+test('the functional assessment entry preserves folder and ranking-only restrictions',async()=>{
+ for(const options of [
+  {folderAllowed:id=>id!=='funcional/desempenho'},
+  {effectiveMember:false,activityGroup:'substitute',rankingOnly:true},
+  {effectiveMember:false,activityGroup:'resident',rankingOnly:true}
+ ]){
+  const f=ui(options),cleanup=await f.run();
+  try{
+   f.openSource('functionalAssessment');await turn();
+   assert.doesNotMatch(f.detailBody.innerHTML,/ainda não está disponível para preenchimento/);
+   if(options.rankingOnly){
+    assert.doesNotMatch(f.root.innerHTML,/data-fk-source="functionalAssessment"/);
+    assert.equal(f.detail.open,false);
+   }else assert.match(f.detailBody.innerHTML,/operational-folder-directory/);
+  }finally{cleanup();}
+ }
 });
 
 test('a saved FK profile opens without Apps Script refresh or eager performance reads',async()=>{
@@ -366,7 +410,7 @@ test('FK renders its profile before a slow refresh resolves',async()=>{
  const gate=deferred(),f=ui({refresh:()=>gate.promise});const cleanup=await f.run();
  assert.doesNotMatch(f.root.innerHTML,/data-fk-team|data-fk-survey|Biossegurança/);
  assert.deepEqual([...f.root.innerHTML.matchAll(/data-fk-source="([^"]+)"/g)].map(m=>m[1]),
-  ['performance','professionalRegistration','dosimetry','vaccination','climate','stress','epidemiological','notifications']);
+  ['performance','functionalAssessment','professionalRegistration','dosimetry','vaccination','climate','stress','epidemiological','notifications']);
  assert.equal(f.root.innerHTML.match(/data-fk-source="([^"]+)"/)?.[1],'performance');
  assert.match(f.root.innerHTML,/aria-haspopup="dialog"/);
  assert.match(f.root.innerHTML,/data-fk-topics hidden/);
@@ -420,11 +464,14 @@ test('administrator selection clears the previous profile and ignores responses 
   await turn();
   assert.match(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS[\s\S]*12,5[\s\S]*data-tone="high">81%[\s\S]*Margens de avaliação/);
   assert.match(f.detailBody.innerHTML,/Desempenho em Atividades <strong>12,5 pontos<\/strong>/);
-  assert.match(f.detailBody.innerHTML,/Desempenho Funcional <strong>Sem avaliação<\/strong>/);
+  assert.match(f.detailBody.innerHTML,/Desempenho Funcional <strong>Em preparação<\/strong>/);
   assert.match(f.sources.innerHTML,/Histórico Vacinal/);
   assert.equal(f.recognition.textContent,'Mensagem da Bia');
   f.detail.close();
   assert.equal(f.detailBody.innerHTML,'');
+  f.openSource('functionalAssessment');await turn();
+  assert.match(f.detailBody.innerHTML,/<strong>Integrante:<\/strong> Bia/);
+  f.detail.close();
   await f.choose('');assert.equal(f.owner.textContent,'Pessoa autenticada');assert.equal(f.recognition.textContent,'Mensagem própria');assert.match(f.sources.innerHTML,/Cadastro Profissional/);
  }finally{cleanup();}
 });

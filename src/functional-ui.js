@@ -27,6 +27,7 @@ const waitWithTimeout = (promise, milliseconds, code) => {
 
 const sourceLabels = Object.freeze({
   performance: 'Desempenho',
+  functionalAssessment: 'Desempenho Funcional',
   professionalRegistration: 'Cadastro Profissional',
   dosimetry: 'Dosimetria',
   vaccination: 'Histórico Vacinal',
@@ -37,6 +38,7 @@ const sourceLabels = Object.freeze({
 });
 const sourceFolders = Object.freeze({
   performance:'funcional/desempenho',
+  functionalAssessment:'funcional/desempenho',
   professionalRegistration:'funcional/cadastro-profissional',
   vaccination:'funcional/biosseguranca/vacinacao',
   dosimetry:'funcional/biosseguranca/dosimetria',
@@ -49,6 +51,7 @@ const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&am
 
 const sourceIcons = {
   performance: 'M4 20h16M7 16v-4m5 4V8m5 8V4',
+  functionalAssessment: 'M9 4h6v4H9zM9 6H5v15h14V6h-4M8 14l3 3 5-6',
   professionalRegistration: 'M5 4h14v16H5zM8 9h8m-8 4h8m-8 4h5',
   vaccination: 'M12 5v14M5 12h14',
   dosimetry: 'M4 13h4l2-6 4 10 2-4h4',
@@ -60,8 +63,8 @@ const responseStatusLabels={complete:'Completo',incomplete:'Incompleto',unanswer
 // content still requires the folder permission checked by the topic handler.
 const responseStatusAllowed=key=>functionalSurveyTopics.includes(key)||operationalContentAllowed(sourceFolders[key]);
 
-function sourceCards(sources,performanceAllowed,responseStatuses) {
-  const keys = Object.keys(sourceLabels).filter(key=>key!=='performance'||performanceAllowed);
+function sourceCards(sources,performanceAllowed,responseStatuses,assessmentAllowed=false) {
+  const keys = Object.keys(sourceLabels).filter(key=>key==='performance'?performanceAllowed:key==='functionalAssessment'?assessmentAllowed:true);
   const states = {READY:'Dados sincronizados', PREPARING:'Em preparação', SESSION_REQUIRED:'Autenticação necessária', UNAVAILABLE:'Temporariamente indisponível'};
   return '<div class="functional-source-grid">' + keys.map(key => {
     const value = sources[key]??{state:'PREPARING'};
@@ -69,10 +72,19 @@ function sourceCards(sources,performanceAllowed,responseStatuses) {
     const responseStatus=responseStatuses[key]&&responseStatusAllowed(key)?responseStatuses[key]:'';
     const label=responseStatusLabels[responseStatus]||'';
     return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" aria-controls="fk-detail" data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
-      + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>'+escapeHtml(states[value.state]||'Consultar pontuação')+'</small>':'')+'</span>'
+      + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>'+escapeHtml(states[value.state]||'Consultar pontuação')+'</small>':key==='functionalAssessment'?'<small>Em preparação</small>':'')+'</span>'
       + '<span class="functional-chevron" aria-hidden="true">›</span>'
       + '<span class="functional-response-status'+(responseStatus==='complete'?' sr-only':'')+'"'+(label?'':' hidden')+'>'+label+'</span></button></div>';
   }).join('') + '</div>';
+}
+
+function functionalAssessmentMarkup(subjectName='',needsSelection=false) {
+  return '<section class="functional-score-panel" aria-label="Desempenho Funcional">'+
+    '<div class="functional-score-band">Desempenho Funcional <strong>Em preparação</strong></div>'+
+    (subjectName?'<p><strong>Integrante:</strong> '+escapeHtml(subjectName)+'</p>':'')+
+    '<p>O formulário de avaliação funcional ainda não está disponível para preenchimento.</p>'+
+    (needsSelection?'<p>Use “Selecionar integrante da Equipe” nos tópicos funcionais para escolher o perfil que deseja consultar.</p>':'')+
+    '</section>';
 }
 
 const pointsFormat = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
@@ -185,7 +197,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     showOwner(displayName||'Meu perfil');
     showRecognition(ownRecognition);
     paint('<div class="functional-intro-actions" data-fk-intro><button class="secondary-button" type="button" data-fk-open-topics>Entrar nos tópicos funcionais</button></div>'
-      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+selector+'<div data-fk-sources>'+(rankingOnly?'':sourceCards(ownSources,effectiveMember,responseStatuses))+'</div>'
+      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+selector+'<div data-fk-sources>'+(rankingOnly?'':sourceCards(ownSources,effectiveMember,responseStatuses,canOpenFunctionalAssessment()))+'</div>'
       + '<p class="functional-status" data-fk-refresh-status role="status">'+ownStatus+'</p>'
       + '</section><dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">'
       + '<header><span class="functional-detail-icon" data-fk-detail-icon></span><h2 id="fk-detail-title" tabindex="-1" autofocus></h2></header>'
@@ -250,7 +262,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const host=root.querySelector('[data-fk-sources]');
     if(host){
       const focused = host.ownerDocument?.activeElement?.dataset.fkSource;
-      host.innerHTML=sources?sourceCards(sources,effectiveMember||Boolean(selection),responseStatuses):'';
+      host.innerHTML=sources?sourceCards(sources,effectiveMember||Boolean(selection),responseStatuses,canOpenFunctionalAssessment()):'';
       if(focused)host.querySelector('[data-fk-source="'+focused+'"]')?.focus({preventScroll:true});
     }
     const status=root.querySelector('[data-fk-refresh-status]');
@@ -262,7 +274,15 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   function hasSource(key) {
-    return visibleSources&&Object.hasOwn(sourceFolders,key)&&(key!=='performance'||effectiveMember||Boolean(selection));
+    return visibleSources&&Object.hasOwn(sourceFolders,key)&&(key!=='performance'||effectiveMember||Boolean(selection))&&
+      (key!=='functionalAssessment'||canOpenFunctionalAssessment());
+  }
+
+  function canOpenFunctionalAssessment() {
+    if(rankingOnly)return false;
+    if(administrator&&!selection)return true;
+    const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
+    return group==='team'||(administrator&&group==='substitute');
   }
 
   function renderSourceDetail(){
@@ -300,9 +320,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       ?pointLabel((needsMerge?summary.total:base.total)+contributionTotal):'Aguardando pontuação';
     const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
     const assessment=group==='team'||group==='substitute'
-      ?'<section class="functional-score-panel" aria-label="Desempenho Funcional">'+
-        '<div class="functional-score-band">Desempenho Funcional <strong>Sem avaliação</strong></div>'+
-        '<p>A média será exibida após a avaliação da equipe.</p></section>':'';
+      ?functionalAssessmentMarkup():'';
     body.innerHTML='<div class="functional-performance-actions">'+
       '<button type="button" class="functional-score-band" data-fk-ranking>Desempenho em Atividades <strong>'+escapeHtml(currentTotal)+'</strong></button>'+
       '<div>'+details+activities+(summary?scorecard.render(summary.activities):'')+reviews+'</div>'+
@@ -733,6 +751,13 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       detailDialog.querySelector('[data-fk-detail-icon]').innerHTML=sourceIcon(key);
       if(!operationalContentAllowed(sourceFolders[key])){
         detailDialog.querySelector('[data-fk-detail-body]').innerHTML=renderOperationalFolderDirectory(sourceFolders[key],{folderState:operationalFolderState,heading:false});
+        detailDialog.showModal();
+        return;
+      }
+      if(key==='functionalAssessment'){
+        const member=selection?roster.find(row=>row.uid===selection):null;
+        detailDialog.querySelector('[data-fk-detail-body]').innerHTML=functionalAssessmentMarkup(
+          member?.name||(effectiveMember?displayName||'Meu perfil':''),administrator&&!selection&&!effectiveMember);
         detailDialog.showModal();
         return;
       }

@@ -498,5 +498,5 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   text-align: start;
 }
 .functional-score-band strong { white-space: nowrap; }
-.functional-score-panel > .functional-score-band { cursor: default; padding-block: .75rem; }
+.functional-score-panel > .functional-score-band { cursor: default; flex-wrap: wrap; padding-block: .75rem; }
 .functional-score-panel > p { margin: .65rem 0 0; }
