@@ -313,6 +313,20 @@ test('the total view shows the confirmed activity percentage and waits for a rea
  }finally{cleanup();}
 });
 
+test('opening activities from DESEMPENHO FINAL keeps the dialog open on iOS',async()=>{
+ const f=ui({rankingPeople:[{uid:'ana',name:'Ana',institutionalGroup:'team',items:[]}]});
+ const cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  assert.equal(f.detail.open,true);
+  f.show('activities');await turn();
+  assert.equal(f.detail.open,true);
+  assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
+  assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);
+  assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Efetivos','Residentes','Substitutos']);
+ }finally{cleanup();}
+});
+
 test('the direct activities entry contains native entries, reconciled obligations and contributions without duplicate summary points',async()=>{
  const uid=person.uid,updatedAt=Date.now();let contributionReads=0;
  const credit={kind:'SURVEY',activityId:'climate',edition:'2026',points:1,earnedAt:updatedAt-1000};
