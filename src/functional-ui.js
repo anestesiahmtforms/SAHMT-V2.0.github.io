@@ -672,8 +672,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
 
   function openActivities() {
     const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
-    if(group==='team'&&!rankingOnly)openPerformanceView('activities');
-    else if(activityGroup)void openRanking({initialGroup:group,subjectUid:selection||uid});
+    if(activityGroup)void openRanking({initialGroup:group});
     else if(administrator)openPerformanceView('activities');
   }
 
@@ -692,7 +691,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     title.setAttribute('data-fk-ranking-title','');
     detailDialog.querySelector('[data-fk-detail-icon]').innerHTML=sourceIcon('performance');
     const body=detailDialog.querySelector('[data-fk-detail-body]');
-    body.innerHTML='<div class="functional-ranking-groups"></div><div data-ranking-results aria-live="polite"></div>'+
+    body.innerHTML='<h3>Consultar atividades por grupo</h3><div class="functional-ranking-groups"></div><div data-ranking-results aria-live="polite"></div>'+
       '<dialog class="functional-detail functional-activity-banner" aria-labelledby="fk-activity-banner-title" aria-describedby="fk-activity-banner-name">'+
       '<header><h2 id="fk-activity-banner-title" tabindex="-1" autofocus>Atividades pontuadas</h2>'+
       '<p id="fk-activity-banner-name" data-member-name></p></header>'+
