@@ -106,7 +106,7 @@ export function renderRankingActivityDetails(person, sections=[]){
   }
   for(const row of person.activities.values())add(row.kind,row.title,row.completedAt??row.deadlineAt,row.points);
   if(!grouped.size)return '<p>Nenhuma atividade pontuada disponível.</p>';
-  return [...grouped].map(([theme,entries])=>'<section class="functional-performance-entries"><h4>'+esc(theme)+'</h4><ul>'+
+  return [...grouped].map(([theme,entries],index)=>'<section class="functional-performance-entries functional-score-topic-card" data-score-card-color="'+(index%6)+'"><h4>'+esc(theme)+'</h4><ul>'+
     entries.sort((a,b)=>(Number(b.when)||Date.parse(b.when)||0)-(Number(a.when)||Date.parse(a.when)||0)).map(entry=>{
       const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
         ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
