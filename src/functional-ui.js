@@ -295,11 +295,15 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       contributionsFailed?'<p role="status">'+(contributionTotal===null?'Pontuação':'Histórico')+' das contribuições indisponível no momento.</p>':'';
     const currentTotal=base&&(!needsMerge||summary)&&contributionTotal!==null
       ?pointLabel((needsMerge?summary.total:base.total)+contributionTotal):'Aguardando pontuação';
+    const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
+    const assessment=group==='team'||group==='substitute'
+      ?'<section class="functional-score-panel" aria-label="Desempenho Funcional">'+
+        '<div class="functional-score-band">Desempenho Funcional <strong>Sem avaliação</strong></div>'+
+        '<p>A média será exibida após a avaliação da equipe.</p></section>':'';
     body.innerHTML='<div class="functional-performance-actions">'+
       '<button type="button" class="functional-score-band" data-fk-ranking>Desempenho em Atividades <strong>'+escapeHtml(currentTotal)+'</strong></button>'+
-      '<details class="functional-score-panel" open><summary class="functional-score-band">Desempenho Funcional <strong>'+escapeHtml(currentTotal)+'</strong></summary>'+
-      '<div>'+details+activities+(summary?scorecard.render(summary.activities):'')+reviews+'</div></details>'+
-      '<button type="button" class="secondary-button" disabled>Avaliação do Desempenho Funcional</button></div>';
+      '<div>'+details+activities+(summary?scorecard.render(summary.activities):'')+reviews+'</div>'+
+      assessment+'</div>';
     const more=contributions?.next&&body.querySelector('[data-contribution-history]');
     if(more)more.onclick=async()=>{more.disabled=true;await openContributionHistory(true);more.disabled=false;};
     const moreEntries=hasMorePerformance&&body.querySelector('[data-performance-history]');
