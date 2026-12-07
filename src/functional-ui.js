@@ -535,7 +535,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   function renderAssessment(markup) {
-    const questionnaireLink=evaluationEnabled&&personalAccount&&!selection&&['team','substitute'].includes(activityGroup)
+    const questionnaireLink=evaluationEnabled&&personalAccount&&!selection&&activityGroup==='team'
       ? '<p><a class="secondary-button" href="#/functional-evaluation">Abrir questionários</a></p>' : '';
     detailDialog.querySelector('[data-fk-detail-body]').innerHTML=markup+questionnaireLink;
   }

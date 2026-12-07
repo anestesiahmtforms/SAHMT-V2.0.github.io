@@ -1595,6 +1595,8 @@ async function loadModule(route) {
     const requiredActivity=location.hash.includes('/required/')?activeObligationId():null;
     const affiliation=await readOwnInstitutionalGroup(session.user).catch(()=>null);
     if(!currentHub())return;
+    const peopleManagement=typeof functionalEvaluationEnabled!=='undefined'&&functionalEvaluationEnabled&&
+      deployment.target==='FA'&&!participantOnly&&affiliation==='team';
     const epidemiologicalAllowed=affiliation==='team';
     const groupRegistrations=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
     const surveyParticipant=epidemiologicalAllowed||groupRegistrations;
@@ -1682,8 +1684,8 @@ async function loadModule(route) {
         return result;
       },
       isSurveySessionCurrent:()=>currentHub(),
-      access:{fiControl:typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&session.accountMode!=='team'&&can('admin'),inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
-      onNavigate:navigate,onExit:()=>navigate('home'),onPanelChange:panel=>{
+      access:{peopleManagement,fiControl:typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&session.accountMode!=='team'&&can('admin'),inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
+      onNavigate:route=>navigate(route,route==='functional-evaluation'?{panel:'pessoas'}:undefined),onExit:()=>navigate('home'),onPanelChange:panel=>{
         if(!canUseGovernanceHub(session)&&panel==='home'){navigate('home');return;}
         const prefix='#/management-hub'+(panel==='home'?'':'/'+panel);
         if(!location.hash.startsWith(prefix+'/required/')){
@@ -3836,6 +3838,14 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
   }
   if(peopleArea){
     const current=()=>loadId===managementActivityLoad&&detail.isConnected&&session.user?.uid===requestUid&&session.status==='signed-in';
+    detail.innerHTML='<p role="status">Verificando acesso à Gestão de Pessoas…</p>';
+    const affiliation=await import('./functional-access.js').then(({readOwnInstitutionalGroup})=>readOwnInstitutionalGroup(session.user)).catch(()=>null);
+    if(!current())return;
+    if(affiliation!=='team'||session.accountMode==='team'){
+      if(activityForm)activityForm.hidden=true;
+      detail.innerHTML='<p class="empty-state">Gestão de Pessoas está disponível para os efetivos.</p>';
+      return;
+    }
     const showMenu=()=>{void loadManagementAreaActivities(area);};
     if(!peopleRecords){
       const canEvaluate=functionalEvaluationEnabled&&session.accountMode!=='team'&&session.user?.emailVerified===true;
@@ -5576,6 +5586,7 @@ async function render() {
   const requestedRoute = currentRoute();
   if (!authLimited && requestedRoute==='functional-evaluation') {
     const fromManagement=location.hash==='#/functional-evaluation/gestao';
+    const fromPeoplePanel=location.hash==='#/functional-evaluation/pessoas';
     if (deployment.target!=='FA'||!functionalEvaluationEnabled||session.accountMode==='team'||
         session.profile?.active!==true||session.profile?.access!==true) {
       navigate('home');return;
@@ -5584,7 +5595,7 @@ async function render() {
     const isCurrent=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
     app.innerHTML='<main class="main-content functional-evaluation-stage"><section class="panel functional-evaluation functional-evaluation--banner" aria-labelledby="functional-evaluation-title"><header><h1 id="functional-evaluation-title">DESEMPENHO FUNCIONAL</h1></header>'+
       '<div class="functional-evaluation-body"><p data-evaluation-status role="status">Carregando…</p><div data-evaluation-panel></div></div><footer><a class="secondary-button" href="'+
-      (fromManagement?escapeHtml(deployment.fbBase+peopleActivitiesHash):'#/functional')+'">Voltar</a></footer></section></main>';
+      (fromManagement?escapeHtml(deployment.fbBase+peopleActivitiesHash):fromPeoplePanel?'#/management-hub/peopleManagement':'#/functional')+'">Voltar</a></footer></section></main>';
     try {
       const [{mountFunctionalEvaluation},{requestFunctionalEvaluation},{auth}]=await Promise.all([
         import('./functional-evaluation-ui.js'),import('./functional-client.js'),import('./firebase-auth.js'),import('./functional-evaluation.css')]);

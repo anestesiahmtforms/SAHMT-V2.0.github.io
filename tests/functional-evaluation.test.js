@@ -13,17 +13,18 @@ const reviewers = [
   {uid:'leonardo',name:'Avaliador de Teste B',manager:'leonardo'},
   {uid:'adriano',name:'Avaliador de Teste C',manager:'adriano'}
 ];
-const roster = [...reviewers,{uid:'ana',name:'Ana',group:'team'},{uid:'bia',name:'Bia',group:'team'},
+const roster = [...reviewers.map(person=>({...person,group:'team'})),{uid:'ana',name:'Ana',group:'team'},{uid:'bia',name:'Bia',group:'team'},
   {uid:'caio',name:'Caio',group:'substitute'},{uid:'duda',name:'Duda',group:'resident'}];
 
-function fixture() {
+function fixture({affiliations={}}={}) {
   const docs = new Map();
   let version = 0, campaign = 0, retry = false;
   const readBatches = [];
   let secretReads = 0;
   const context = vm.createContext({
 
-    authorizeFaUser_: uid => ({uid,administrator:uid === 'francisco',affiliation:roster.find(person => person.uid === uid)?.group}),
+    authorizeFaUser_: uid => ({uid,administrator:uid === 'francisco',
+      affiliation:affiliations[uid] ?? roster.find(person => person.uid === uid)?.group}),
     sha256Hex_: text => createHash('sha256').update(text).digest('hex'),
     assertFunctionalFolderEnabled_() {},
     fkSetting_: () => 'fake',
@@ -50,7 +51,7 @@ function fixture() {
     }}
   });
   vm.runInContext(script,context);
-  context.functionalEvaluationRoster_ = () => roster;
+  context.functionalEvaluationRoster_ = () => roster.map(person=>({...person,group:affiliations[person.uid]??person.group}));
   context.fkEvaluationLeadershipProfiles_ = uids => uids.map(uid => reviewers.find(person => person.uid === uid)).filter(Boolean);
   const act = (uid,operation,input={}) => JSON.parse(JSON.stringify(context.functionalEvaluation_(uid,{operation,...input})));
   const chosen = ['leonardo','adriano','marcio'];
@@ -82,11 +83,11 @@ test('Efetivos recebem autoavaliação separada e a média publicada vem das tr�
   assert.equal(f.act('duda','TASKS').selfEligible,false);
   f.publish('team');
   assert.throws(() => f.publish('team'),/FK_EVALUATION_CONFLICT/);
-  assert.deepEqual(f.act('marcio','TASKS').tasks.map(task => [task.subjectUid,task.managerSlot]),[['ana',3],['bia',3]]);
+  assert.deepEqual(f.act('marcio','TASKS').tasks.filter(task=>['ana','bia'].includes(task.subjectUid)).map(task => [task.subjectUid,task.managerSlot]),[['ana',3],['bia',3]]);
   assert.deepEqual(f.act('ana','TASKS').tasks.map(({kind,subjectUid}) => [kind,subjectUid]),[['self','ana']]);
   assert.throws(() => f.act('ana','SELF_REPORT'),/FK_AUTH_DENIED/);
   assert.throws(() => f.act('duda','MEDIANS',{group:'team'}),/FK_AUTH_DENIED/);
-  assert.deepEqual(f.act('marcio','AVERAGES',{group:'team'}).members,[{name:'Ana',percentage:null},{name:'Bia',percentage:null}]);
+  assert.deepEqual(f.act('marcio','AVERAGES',{group:'team'}).members.filter(person=>['Ana','Bia'].includes(person.name)),[{name:'Ana',percentage:null},{name:'Bia',percentage:null}]);
   assert.deepEqual(f.act('duda','TASKS').tasks,[]);
   const ballot = f.task('marcio','ana');
   assert.throws(() => f.submit('duda',ballot,4),/FK_AUTH_DENIED/);
@@ -103,8 +104,8 @@ test('Efetivos recebem autoavaliação separada e a média publicada vem das tr�
   f.submit('ana',f.task('ana','ana','self'),1);
   assert.equal(f.percentage('ana'),averagePercentage);
   assert.throws(() => f.act('marcio','RESULT',{subjectUid:'ana'}),/FK_AUTH_DENIED/);
-  assert.deepEqual(f.act('leonardo','AVERAGES',{group:'team'}).members,[{name:'Ana',percentage:averagePercentage},{name:'Bia',percentage:null}]);
-  assert.deepEqual(f.act('adriano','SELF_REPORT').members,[{name:'Ana',answers:[1,1,1,1,1]},{name:'Bia',answers:null}]);
+  assert.deepEqual(f.act('leonardo','AVERAGES',{group:'team'}).members.filter(person=>['Ana','Bia'].includes(person.name)),[{name:'Ana',percentage:averagePercentage},{name:'Bia',percentage:null}]);
+  assert.deepEqual(f.act('adriano','SELF_REPORT').members.filter(person=>['Ana','Bia'].includes(person.name)),[{name:'Ana',answers:[1,1,1,1,1]},{name:'Bia',answers:null}]);
   assert.deepEqual(f.act('francisco','SELF_REPORT').members,f.act('adriano','SELF_REPORT').members);
   const receipts = [...f.docs].filter(([path]) => path.includes('/functionalEvaluationReceipts/'));
   assert.equal(receipts.length,4);
@@ -122,18 +123,22 @@ test('o menu lê configuração e rodadas juntas e prepara os recibos com uma ú
   f.publish('team');
   f.publish('substitute');
   f.readBatches.length=0;
-  assert.equal(f.act('marcio','TASKS').tasks.length,3);
+  assert.equal(f.act('marcio','TASKS').tasks.length,8);
   assert.deepEqual(Array.from(f.readBatches[0]),['functionalEvaluationConfig','functionalEvaluationCampaigns','functionalEvaluationCampaigns']);
   assert.equal(f.readBatches.length,2);
   assert.equal(f.secretReads(),1);
 });
 
-test('Substitutos respondem à própria autoavaliação e residentes ficam fora da rodada',() => {
+test('substitutos recebem avaliações e veem a própria média sem poder enviar respostas',() => {
   const f = fixture();
   f.publish('substitute');
-  assert.deepEqual(f.act('caio','TASKS').tasks.map(({kind,subjectUid})=>[kind,subjectUid]),[['self','caio']]);
-  f.submit('caio',f.task('caio','caio','self'),2);
-  assert.deepEqual(f.act('francisco','SELF_REPORT',{group:'substitute'}).members,[{name:'Caio',answers:[2,2,2,2,2]}]);
+  const managerTask=f.task(f.chosen[0],'caio');
+  const access=f.act('caio','TASKS');
+  assert.equal(access.selfEligible,false);
+  assert.deepEqual(access.tasks,[]);
+  assert.throws(() => f.submit('caio',{...managerTask,kind:'self'},2),/FK_AUTH_DENIED/);
+  assert.throws(() => f.submit('caio',managerTask,2),/FK_AUTH_DENIED/);
+  assert.throws(() => f.act('francisco','SELF_REPORT',{group:'substitute'}),/FK_EVALUATION_INPUT/);
   assert.throws(() => f.act('caio','SELF_REPORT',{group:'substitute'}),/FK_AUTH_DENIED/);
   for (const uid of f.chosen) f.submit(uid,f.task(uid,'caio'),4);
   assert.equal(f.percentage('caio'),100);
@@ -141,6 +146,22 @@ test('Substitutos respondem à própria autoavaliação e residentes ficam fora 
   f.publish('substitute');
   assert.equal(f.percentage('caio'),100);
   assert.match(renderFunctionalEvaluationScore(100),/100%/);
+});
+
+test('uma antiga função de gestor não autoriza avaliar após mudança para Substitutos',() => {
+  const affiliations={};
+  const f=fixture({affiliations});
+  f.publish('substitute');
+  affiliations.marcio='substitute';
+  assert.throws(()=>f.publish('team'),/FK_EVALUATION_MANAGERS_NOT_CONFIGURED/);
+  const task=f.task('leonardo','caio');
+  const access=f.act('marcio','TASKS');
+  assert.equal(access.managerSlot,0);
+  assert.equal(access.canReviewLeadership,false);
+  assert.equal(access.canReadGroup,false);
+  assert.deepEqual(access.tasks,[]);
+  assert.throws(()=>f.act('marcio','LEADERSHIP'),/FK_AUTH_DENIED/);
+  assert.throws(()=>f.submit('marcio',task,4),/FK_AUTH_DENIED/);
 });
 
 test('os três gestores e o coordenador podem avaliar os demais, com autoresposta rejeitada no servidor',() => {

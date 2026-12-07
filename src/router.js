@@ -20,7 +20,8 @@ export async function navigate(route, {panel} = {}) {
   if (!routes.has(route)||isAppUpdateRequired()) return;
   const generation=++navigationGeneration,sourceHash=location.hash;
   const isCurrent=()=>generation===navigationGeneration&&location.hash===sourceHash&&!isAppUpdateRequired();
-  const suffix = route === 'management-hub' && ['records', 'strategicIndicators', 'indicators', 'results', 'surveys', 'enquetes', 'consultations', 'institutional', 'general', 'tools', 'neuroaxis', 'frail', 'anestheticPorte', 'mallampati', 'vacations2027'].includes(panel) ? '/' + panel : '';
+  const suffix = route === 'management-hub' && ['records', 'strategicIndicators', 'indicators', 'results', 'surveys', 'enquetes', 'consultations', 'institutional', 'general', 'tools', 'neuroaxis', 'frail', 'anestheticPorte', 'mallampati', 'vacations2027', 'peopleManagement'].includes(panel)
+    ? '/' + panel : route === 'functional-evaluation' && panel === 'pessoas' ? '/pessoas' : '';
   if (deployment.target === 'FB' && !['management','training'].includes(route)) {
     rememberModuleNavigation(deployment.faBase);
     location.assign(deployment.faBase + '#/' + route + suffix); return;

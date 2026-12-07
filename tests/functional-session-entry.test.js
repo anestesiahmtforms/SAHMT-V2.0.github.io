@@ -304,14 +304,15 @@ test('Desempenho Funcional displays the same average percentage in the assessmen
 
 test('the questionnaire entry remains inside Functional for eligible personal accounts',async()=>{
  for(const [group,personalAccount] of [['team',true],['substitute',true],['team',false]]){
+  const canQuestionnaire=personalAccount&&group==='team';
   const f=ui({assessment:null,activityGroup:group,personalAccount,effectiveMember:group==='team',rankingOnly:group==='substitute'});
   const cleanup=await f.run();
   try{
    f.show('open-topics');
    f.openSource('functionalAssessment');
-   assert.equal(f.detailBody.innerHTML.includes('href="#/functional-evaluation"'),personalAccount);
+   assert.equal(f.detailBody.innerHTML.includes('href="#/functional-evaluation"'),canQuestionnaire);
    await turn();
-   assert.equal(f.detailBody.innerHTML.includes('href="#/functional-evaluation"'),personalAccount);
+   assert.equal(f.detailBody.innerHTML.includes('href="#/functional-evaluation"'),canQuestionnaire);
   }finally{cleanup();}
  }
 });

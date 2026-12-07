@@ -31,10 +31,14 @@ export const governancePanels={
   {label:'PESQUISAS - SAHMT',icon:'surveys',panel:'surveys',access:'surveys'},
   {label:'REGISTROS DE INDICADORES',icon:'records',panel:'records',access:'records'},
   {label:'FUNCIONAL',icon:'professional',route:'functional',access:'functional'},
+  {label:'GESTÃO DE PESSOAS',icon:'groups',panel:'peopleManagement',access:'peopleManagement'},
   {label:'INDICADORES - SAHMT',icon:'results',panel:'results',access:'results'},
   {label:'Grupos de Gestão',icon:'groups',route:'management',access:'groups',className:'management-hub-button--wide'},
   {label:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',panel:'communication',access:'communication',className:'management-hub-button--wide'},
   {label:'CENTRAL ADMINISTRATIVA E IA',icon:'groups',route:'fi-control',access:'fiControl',className:'management-hub-button--wide'}
+ ]},
+ peopleManagement:{title:'GESTÃO DE PESSOAS',icon:'groups',parent:'home',items:[
+  {label:'DESEMPENHO FUNCIONAL',icon:'performance',route:'functional-evaluation',access:'peopleManagement'}
  ]},
  communication:{title:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',parent:'home'},
  records:{title:'REGISTROS DE INDICADORES',icon:'records',parent:'home',items:[

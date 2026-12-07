@@ -131,7 +131,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     const self = selectedView === 'self';
     target.innerHTML = '<p role="status">Carregando…</p>';
     try {
-      const result = await (leadership ? leadershipTasks() : request({operation:self ? 'SELF_REPORT' : 'AVERAGES',group:reportGroup}));
+      const result = await (leadership ? leadershipTasks() : request({operation:self ? 'SELF_REPORT' : 'AVERAGES',group:self?'team':reportGroup}));
       if (!live() || ticket !== revision || !target.isConnected) return;
       if (leadership) {
         formTasks = result.tasks;
@@ -167,9 +167,9 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
       (view === 'individual' || self && data.selfEligible ? questionnaire(formTasks,self) : '') +
       (view === 'leadership' ? '<div data-evaluation-leadership></div>' : '') +
       (report ? '<section class="functional-evaluation-report-panel" aria-label="' + (self ? 'Autoavaliações recebidas' : 'Resultados do grupo') + '">' +
-        (self ? '<h3>Autoavaliações recebidas</h3>' : '') +
-        '<label>Grupo<select data-evaluation-group>' + Object.entries(groups).map(([id,name]) =>
-          '<option value="' + id + '"' + (reportGroup === id ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></label>' +
+        (self ? '<h3>Autoavaliações dos efetivos</h3>' :
+          '<label>Grupo<select data-evaluation-group>' + Object.entries(groups).map(([id,name]) =>
+            '<option value="' + id + '"' + (reportGroup === id ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></label>') +
         '<div data-evaluation-report aria-live="polite"></div></section>' : '');
     if (focus) panel.querySelector('[data-evaluation-form-title]')?.focus();
     void loadPanel();

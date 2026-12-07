@@ -9,7 +9,10 @@ function functionalEvaluation_(idToken, input) {
   var actor = authorizeFaUser_(idToken, 'evaluation');
   var operation = input && input.operation;
   if (!['ADMIN','PUBLISH','TASKS','RESULT','SUBMIT','SELF_REPORT','MEDIANS','AVERAGES','LEADERSHIP'].includes(operation)) throw Error('FK_EVALUATION_INPUT');
-  if (['ADMIN','PUBLISH'].includes(operation) && !actor.administrator) throw Error('FK_AUTH_DENIED');
+  var selfEligible = actor.affiliation === 'team';
+  var canPublish = selfEligible && actor.administrator;
+  if (['ADMIN','PUBLISH'].includes(operation) && !canPublish) throw Error('FK_AUTH_DENIED');
+  if (operation === 'SUBMIT' && !selfEligible) throw Error('FK_AUTH_DENIED');
 
   var project = fkSetting_('fkProject');
   var root = 'projects/' + project + '/databases/(default)/documents/';
@@ -52,7 +55,7 @@ function functionalEvaluation_(idToken, input) {
 
   if (operation === 'RESULT') {
     var uid = input.subjectUid;
-    if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || (uid !== actor.uid && !actor.administrator))
+    if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || (uid !== actor.uid && !canPublish))
       throw Error('FK_AUTH_DENIED');
     var affiliation = actor.affiliation;
     if (uid !== actor.uid) {
@@ -70,10 +73,9 @@ function functionalEvaluation_(idToken, input) {
   var initial = read(['functionalEvaluationConfig/managers'].concat(operation === 'TASKS' ? FK_EVALUATION_GROUPS_.map(campaignPath) : []));
   var configuration = record(initial[0]);
   var managerUids = fkEvaluationManagerUids_(configuration);
-  var managerSlot = managerUids.indexOf(actor.uid) + 1;
-  var selfEligible = FK_EVALUATION_GROUPS_.includes(actor.affiliation);
+  var managerSlot = selfEligible ? managerUids.indexOf(actor.uid) + 1 : 0;
   var coordinatorUid = configuration && configuration.coordinatorUid;
-  var canReviewLeadership = managerSlot > 0 || actor.administrator && actor.uid === coordinatorUid;
+  var canReviewLeadership = managerSlot > 0 || canPublish && actor.uid === coordinatorUid;
 
   function leadership() {
     if (!canReviewLeadership) throw Error('FK_AUTH_DENIED');
@@ -93,10 +95,10 @@ function functionalEvaluation_(idToken, input) {
     })};
   }
   if (operation === 'SELF_REPORT' || operation === 'AVERAGES' || operation === 'MEDIANS') {
-    if (!actor.administrator && !managerSlot) throw Error('FK_AUTH_DENIED');
+    if (!canPublish && !managerSlot) throw Error('FK_AUTH_DENIED');
     var selfReport = operation === 'SELF_REPORT';
     var group = selfReport && input.group === undefined ? 'team' : input.group;
-    if (!FK_EVALUATION_GROUPS_.includes(group)) throw Error('FK_EVALUATION_INPUT');
+    if (!FK_EVALUATION_GROUPS_.includes(group) || selfReport && group !== 'team') throw Error('FK_EVALUATION_INPUT');
     var campaign = record(read([campaignPath(group)])[0]);
     var members = campaign ? campaign.members : [];
     var scores = read(members.map(function(member) {
@@ -126,7 +128,9 @@ function functionalEvaluation_(idToken, input) {
   }
   if (operation === 'ADMIN' || operation === 'PUBLISH') {
     var roster = functionalEvaluationRoster_(idToken);
-    var reviewers = managerUids.map(function(uid) { return roster.find(function(person) { return person.uid === uid; }); });
+    var reviewers = managerUids.map(function(uid) {
+      return roster.find(function(person) { return person.uid === uid && person.group === 'team'; });
+    });
     var reviewersReady = reviewers.length === 3 && reviewers.every(Boolean);
     if (operation === 'ADMIN') {
       var campaigns = read(FK_EVALUATION_GROUPS_.map(campaignPath));
@@ -183,8 +187,8 @@ function functionalEvaluation_(idToken, input) {
     return tasks.filter(function(_, index) { return !receipts[index]; });
   }
   if (operation === 'TASKS') {
-    return {code:'FK_EVALUATION_TASKS', managerSlot:managerSlot, canPublish:actor.administrator, canReviewLeadership:canReviewLeadership,
-      canReadGroup:actor.administrator || managerSlot > 0, selfEligible:selfEligible,
+    return {code:'FK_EVALUATION_TASKS', managerSlot:managerSlot, canPublish:canPublish, canReviewLeadership:canReviewLeadership,
+      canReadGroup:canPublish || managerSlot > 0, selfEligible:selfEligible,
       tasks:selfEligible || managerSlot ? pendingAssignments(initial.slice(1)) : []};
   }
 

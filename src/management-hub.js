@@ -16,11 +16,12 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  if(initialPanel==='indicators')initialPanel='records';
  const toolsAllowed=()=>access.institutionalSurveys===true;
  const participantSurveyPanels=['climateForm','stressForm'];
- const restrictedPanels=new Set(['professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati']);
+ const restrictedPanels=new Set(['professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati','peopleManagement']);
  const surveyForPanel=name=>surveySelection?.surveyForPanel(name);
  const pollsAllowed=()=>access.surveyDirectory===true||panels.enquetes.items.some(itemAllowed);
  const consultationsAllowed=()=>panels.consultations.items.some(item=>access[item.access]===true);
  const menuAccess={
+  peopleManagement:()=>access.peopleManagement===true&&folderAllowed('gestao/area-gestao-de-pessoas'),
   records:()=>access.records===true||access.clientSatisfaction===true||access.qmentumTeam===true,
   surveys:()=>pollsAllowed()||consultationsAllowed()||toolsAllowed(),
   enquetes:pollsAllowed,
@@ -151,7 +152,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
   body.innerHTML=spec.items?'<div class="management-hub-grid">'+spec.items.map((entry,index)=>{
    const item=resolveItem(entry);
    if(item.access==='functional'&&access.functional!==true)return '';
-   if(item.access==='groups'&&!itemNavigable(item))return '';
+   if(['groups','peopleManagement'].includes(item.access)&&!itemNavigable(item))return '';
    if(item.access==='communication'&&!communicationAllowed)return '';
    if(item.access==='fiControl'&&access.fiControl!==true)return '';
    if(['surveys','enquetes','consultations','tools'].includes(panel)&&!itemNavigable(item))return '';
