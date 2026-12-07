@@ -31,9 +31,10 @@ async function tokenForOwner(){
 
 try{
   const token=await tokenForOwner();
-  const [project,content,deployments,localSource,localManifest,workerConfig]=await Promise.all([
+  const [project,content,deployments,localSource,evaluationSource,localManifest,workerConfig]=await Promise.all([
     request(api,token),request(api+'/content',token),request(api+'/deployments',token),
     readFile(new URL('../apps-script-functional/Gateway.gs',import.meta.url),'utf8'),
+    readFile(new URL('../apps-script-functional/FunctionalEvaluation.gs',import.meta.url),'utf8'),
     readFile(new URL('../apps-script-functional/appsscript.json',import.meta.url),'utf8'),
     readFile(new URL('../worker-functional-auth/wrangler.toml',import.meta.url),'utf8')
   ]);
@@ -46,22 +47,25 @@ try{
   const deployment=candidates[0],config=deployment.deploymentConfig||{};
   demand(config.scriptId===scriptId&&Number.isInteger(config.versionNumber)&&config.manifestFileName,
     'FK_WEB_APP_DEPLOYMENT_INVALID');
-  const code=content.files?.find(file=>file.name==='Gateway'&&file.type==='SERVER_JS');
-  const manifest=content.files?.find(file=>file.name==='appsscript'&&file.type==='JSON');
-  demand(code&&manifest&&content.files.length===2,'FK_APPS_SCRIPT_FILES_UNEXPECTED');
-  const desired=localSource.replace(/^\uFEFF/,'').replaceAll('\r\n','\n').trimEnd();
-  const current=String(code.source||'').replaceAll('\r\n','\n').trimEnd();
-  const manifestText=localManifest.replace(/^\uFEFF/,'').replaceAll('\r\n','\n').trimEnd();
-  const currentManifest=String(manifest.source||'').replaceAll('\r\n','\n').trimEnd();
+  const normalizeSource=source=>String(source||'').replace(/^\uFEFF/,'').replaceAll('\r\n','\n').trimEnd();
+  const files=[
+    {name:'appsscript',type:'JSON',source:normalizeSource(localManifest)},
+    {name:'Gateway',type:'SERVER_JS',source:normalizeSource(localSource)},
+    {name:'FunctionalEvaluation',type:'SERVER_JS',source:normalizeSource(evaluationSource)}
+  ];
+  const existing=content.files||[];
+  const matches=(left,right)=>left.name===right.name&&left.type===right.type;
+  demand(files.slice(0,2).every(file=>existing.some(remote=>matches(file,remote)))&&
+    existing.every(remote=>files.some(file=>matches(file,remote))),'FK_APPS_SCRIPT_FILES_UNEXPECTED');
+  const same=({name,type,source})=>existing.some(remote=>matches({name,type},remote)&&normalizeSource(remote.source)===source);
+  const current=existing.find(file=>file.name==='Gateway').source||'';
   const summary={scriptId,projectTitle:project.title,owner,workerUrlMatched:true,deploymentId:deployment.deploymentId,
-    liveVersion:config.versionNumber,sourceAlreadyCurrent:current===desired,manifestAlreadyCurrent:currentManifest===manifestText,
+    liveVersion:config.versionNumber,sourceAlreadyCurrent:files.slice(1).every(same),manifestAlreadyCurrent:same(files[0]),
     customLoginCodeStillPresent:/AUTH_SESSION|signInWithCustomToken|createFkCustomToken_/.test(current)};
   if(!apply){
     console.log(JSON.stringify({code:summary.sourceAlreadyCurrent?'FK_APPS_SCRIPT_CURRENT':'FK_APPS_SCRIPT_UPDATE_REQUIRED',...summary}));
   }else{
-    await request(api+'/content',token,{method:'PUT',body:{scriptId,files:[
-      {name:'appsscript',type:'JSON',source:manifestText},{name:'Gateway',type:'SERVER_JS',source:desired}
-    ]}});
+    await request(api+'/content',token,{method:'PUT',body:{scriptId,files}});
     const version=await request(api+'/versions',token,{method:'POST',body:{description:process.env.SAHMT_FK_RELEASE_MESSAGE || 'Atualização do Apps Script do Funcional FK'}});
     demand(Number.isInteger(version.versionNumber)&&version.versionNumber>config.versionNumber,'FK_APPS_SCRIPT_VERSION_INVALID');
     const deploymentConfig={scriptId,versionNumber:version.versionNumber,manifestFileName:config.manifestFileName,

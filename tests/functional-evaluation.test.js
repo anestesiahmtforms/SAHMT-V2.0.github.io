@@ -8,10 +8,10 @@ import {renderFunctionalEvaluationScore} from '../src/functional-evaluation-ui.j
 
 const script = readFileSync(new URL('../apps-script-functional/FunctionalEvaluation.gs',import.meta.url),'utf8');
 const reviewers = [
-  {uid:'francisco', name:'Francisco Tadeu', manager:'francisco'},
-  {uid:'marcio',name:'Márcio Henrique',manager:'marcio'},
-  {uid:'leonardo',name:'Leonardo Carvalho',manager:'leonardo'},
-  {uid:'adriano',name:'Adriano Almeida',manager:'adriano'}
+  {uid:'francisco', name:'Administrador de Teste', manager:'francisco'},
+  {uid:'marcio',name:'Avaliador de Teste A',manager:'marcio'},
+  {uid:'leonardo',name:'Avaliador de Teste B',manager:'leonardo'},
+  {uid:'adriano',name:'Avaliador de Teste C',manager:'adriano'}
 ];
 const roster = [...reviewers,{uid:'ana',name:'Ana',group:'team'},{uid:'bia',name:'Bia',group:'team'},
   {uid:'caio',name:'Caio',group:'substitute'},{uid:'duda',name:'Duda',group:'resident'}];
