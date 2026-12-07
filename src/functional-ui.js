@@ -738,7 +738,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
           content.innerHTML=renderRankingActivityDetails(person)+'<p>O extrato consolidado está indisponível neste momento.</p>';
       }
     }
-    detailDialog.showModal();
+    if(!detailDialog.open)detailDialog.showModal();
     const timer=setInterval(()=>{if(!root.ownerDocument.hidden&&!panel.open)void load(true);},activityRankingRefreshMs);
     stopRanking=()=>{clearInterval(timer);client?.dispose();if(panel.open)panel.close();};
     try{
@@ -820,7 +820,13 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   function onFunctionalClick(event) {
     if(ownSession()&&event.target.closest('[data-fk-open-topics]')){openTopics();return;}
     if(event.target.closest('[data-fk-activities]')&&(activityGroup||administrator)&&ownSession()){
-      switchDetail(openActivities);
+      // When coming from DESEMPENHO FINAL, reuse its open dialog. On iOS,
+      // closing and waiting for the native close event can leave this action inert.
+      if(detailDialog?.open&&openSource==='performance'&&Object.hasOwn({team:1,resident:1,substitute:1},activityGroup)){
+        stopPerformance();stopPerformance=()=>{};
+        stopObligationScores();stopObligationScores=()=>{};
+        openActivities();
+      }else switchDetail(openActivities);
       return;
     }
     if(event.target.closest('[data-fk-ranking]')&&activityGroup&&ownSession()){
