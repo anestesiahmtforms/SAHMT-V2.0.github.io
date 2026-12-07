@@ -404,6 +404,8 @@ test('administrator selection clears the previous profile and ignores responses 
   assert.equal(f.detailTitle.textContent,'Desempenho');
   await turn();
   assert.match(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS[\s\S]*12,5[\s\S]*data-tone="high">81%[\s\S]*Margens de avaliação/);
+  assert.match(f.detailBody.innerHTML,/Desempenho em Atividades <strong>12,5 pontos<\/strong>/);
+  assert.match(f.detailBody.innerHTML,/Desempenho Funcional <strong>Sem avaliação<\/strong>/);
   assert.match(f.sources.innerHTML,/Histórico Vacinal/);
   assert.equal(f.recognition.textContent,'Mensagem da Bia');
   f.detail.close();
