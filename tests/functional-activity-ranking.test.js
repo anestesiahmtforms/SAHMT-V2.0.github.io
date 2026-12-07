@@ -20,8 +20,8 @@ test('activity directory lists the selected group alphabetically without totals 
  ];
  const original=structuredClone(rows),html=renderActivityDirectory(rows,'EFETIVO');
  assert.deepEqual([...html.matchAll(/data-fk-activity-person="([^"]+)"/g)].map(match=>match[1]),['alvaro','ana','zelia']);
- assert.equal((html.match(/>Ver atividades<\/button>/g)||[]).length,3);
- assert.match(html,/aria-label="Ver atividades de Ana"/);
+ assert.equal((html.match(/class="functional-activity-person-name"/g)||[]).length,3);
+ assert.match(html,/aria-label="Consultar atividades pontuadas de Ana"/);
  assert.doesNotMatch(html,/Bia|999|888|777|pontos|Aguardando consolidação|functional-activity-featured|<ol/);
  assert.deepEqual(rows,original);
 });
@@ -29,8 +29,8 @@ test('activity directory lists the selected group alphabetically without totals 
 test('activity directory escapes names and identities and reports an empty group',()=>{
  const html=renderActivityDirectory([{uid:'a"<&',name:'Ana <script> & "Bia"',group:'RESIDENTE',total:12}],'RESIDENTE');
  assert.match(html,/data-fk-activity-person="a&quot;&lt;&amp;"/);
- assert.match(html,/aria-label="Ver atividades de Ana &lt;script&gt; &amp; &quot;Bia&quot;"/);
- assert.match(html,/>Ana &lt;script&gt; &amp; &quot;Bia&quot;<\/strong>/);
+ assert.match(html,/aria-label="Consultar atividades pontuadas de Ana &lt;script&gt; &amp; &quot;Bia&quot;"/);
+ assert.match(html,/>Ana &lt;script&gt; &amp; &quot;Bia&quot;<\/button>/);
  assert.doesNotMatch(html,/<script>|12 pontos/);
  assert.equal(renderActivityDirectory([],'SUBSTITUTO'),'<p>Nenhum integrante cadastrado neste grupo.</p>');
  assert.equal(renderActivityDirectory([{uid:'a',name:'Ana',group:'RESIDENTE'}],'EFETIVO'),'<p>Nenhum integrante cadastrado neste grupo.</p>');
