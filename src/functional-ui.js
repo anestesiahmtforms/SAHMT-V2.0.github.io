@@ -672,7 +672,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
 
   function openActivities() {
     const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
-    if(activityGroup)void openRanking({initialGroup:group});
+    if(group==='team'&&!rankingOnly)openPerformanceView('activities');
+    else if(activityGroup)void openRanking({initialGroup:group,subjectUid:selection||uid});
     else if(administrator)openPerformanceView('activities');
   }
 
