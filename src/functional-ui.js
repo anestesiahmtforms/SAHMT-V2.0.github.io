@@ -1,7 +1,8 @@
 import {formatCalendarDuration,formatDisplayDateTime} from './date-format.js';
 import {mountFunctionalDosimetryImport} from './functional-dosimetry-import.js';
 import {mountFunctionalDosimetry} from './functional-dosimetry.js';
-import {requestFunctionalDosimetry} from './functional-client.js';
+import {renderFunctionalEvaluationScore} from './functional-evaluation-ui.js';
+import {requestFunctionalDosimetry,requestFunctionalEvaluation} from './functional-client.js';
 import {onAuthStateChanged} from 'firebase/auth';
 import {doc, getDocFromServer, onSnapshot} from 'firebase/firestore';
 import {getFunctionalFirestore} from './functional-firebase.js';
@@ -65,14 +66,16 @@ const responseStatusLabels={complete:'Completo',incomplete:'Incompleto',unanswer
 // content still requires the folder permission checked by the topic handler.
 const responseStatusAllowed=key=>functionalSurveyTopics.includes(key)||operationalContentAllowed(sourceFolders[key]);
 
-function sourceCards(sources,performanceAllowed,responseStatuses,assessmentAllowed=false) {
-  const keys = Object.keys(sourceLabels).filter(key=>key==='performance'?performanceAllowed:key==='functionalAssessment'?assessmentAllowed:true);
+const evaluationEnabled=import.meta.env.VITE_FK_EVALUATION_ENABLED==='true';
+
+function sourceCards(sources,performanceAllowed,responseStatuses,assessmentAllowed=false,assessmentOnly=false) {
+  const keys = (assessmentOnly?['functionalAssessment']:Object.keys(sourceLabels)).filter(key=>key==='performance'?performanceAllowed:key==='functionalAssessment'?assessmentAllowed:true);
   return '<div class="functional-source-grid">' + keys.map(key => {
     const state=operationalFolderState(sourceFolders[key]);
     const responseStatus=responseStatuses[key]&&responseStatusAllowed(key)?responseStatuses[key]:'';
     const label=responseStatusLabels[responseStatus]||'';
     return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" aria-controls="fk-detail" data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
-      + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>Atividades e avaliação funcional</small>':key==='functionalAssessment'?'<small>Em preparação</small>':'')+'</span>'
+      + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>Atividades e avaliação funcional</small>':key==='functionalAssessment'&&!evaluationEnabled?'<small>Em preparação</small>':'')+'</span>'
       + '<span class="functional-chevron" aria-hidden="true">›</span>'
       + '<span class="functional-response-status'+(responseStatus==='complete'?' sr-only':'')+'"'+(label?'':' hidden')+'>'+label+'</span></button></div>';
   }).join('') + '</div>';
@@ -116,6 +119,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   const tenure=header?.querySelector('[data-fk-tenure]');
   const duration=header?.querySelector('[data-fk-duration]');
   let ownJoinedOn;
+  let evaluationAverage=null,evaluationUnavailable=false,evaluationRevision=0;
   const current = () => !disposed && isCurrent() && faAuth?.currentUser?.uid === uid;
   const ownSession = () => current() && getFunctionalAuth()?.currentUser?.uid === uid;
   const paint = markup => { if (current() && root?.isConnected) root.innerHTML = markup; };
@@ -182,7 +186,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     showOwner(displayName||'Meu perfil');
     showRecognition(ownRecognition);
     paint('<div class="functional-intro-actions" data-fk-intro><button class="secondary-button" type="button" data-fk-open-topics>Entrar nos tópicos funcionais</button></div>'
-      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+selector+'<div data-fk-sources>'+(rankingOnly?'':sourceCards(ownSources,administrator||effectiveMember,responseStatuses,canOpenFunctionalAssessment()))+'</div>'
+      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+selector+'<div data-fk-sources>' +sourceCards(ownSources,administrator||effectiveMember,responseStatuses,canOpenFunctionalAssessment(),rankingOnly)+'</div>'
       + '<p class="functional-status" data-fk-refresh-status role="status">'+ownStatus+'</p>'
       + '</section><dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">'
       + '<header><span class="functional-detail-icon" data-fk-detail-icon></span><h2 id="fk-detail-title" tabindex="-1" autofocus></h2></header>'
@@ -191,7 +195,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     detailDialog=root.querySelector('#fk-detail');
     detailDialog?.addEventListener('close',()=>{
       if(detailDialog.open)return;
-      resultRequest++;cleanupDosimetry();cleanupDosimetry=()=>{};
+      resultRequest++;evaluationRevision++;cleanupDosimetry();cleanupDosimetry=()=>{};
       stopRanking();stopRanking=()=>{};stopPerformance();stopPerformance=()=>{};
       stopObligationScores();stopObligationScores=()=>{};
       scorecard=null;scorecardFailed=false;
@@ -266,10 +270,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   function canOpenFunctionalAssessment() {
-    if(rankingOnly)return false;
-    if(administrator&&!selection)return true;
+    if(administrator&&!selection&&!rankingOnly)return true;
     const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
-    return group==='team'||(administrator&&group==='substitute');
+    return !rankingOnly&&group==='team'||group==='substitute'&&(evaluationEnabled||administrator&&!rankingOnly);
   }
 
   function renderSourceDetail(){
@@ -295,9 +298,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(performanceView==='total'){
       body.innerHTML=renderFunctionalTotalPerformance({
         activityPercentage:base?.percentage,
-        // The functional assessment has no confirmed result source yet.
-        // Its future adapter must supply a finalized score for this subject.
-        functionalPercentage:null,
+        functionalPercentage:evaluationAverage===null?null:evaluationAverage*25,
         activityReference:base?formatDisplayDateTime(base.updatedAt):'',
         activityState:value.state==='UNREAD'?'loading':value.state==='UNAVAILABLE'?'unavailable':'pending',
         canOpenFunctional:canOpenFunctionalAssessment(),
@@ -532,6 +533,25 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     functionalDialog?.setAttribute('aria-labelledby',show?'functional-title':'fk-topics-title');
   }
 
+  async function readEvaluationScore(subjectUid, source) {
+    if(!evaluationEnabled)return;
+    const revision=++evaluationRevision;
+    const isCurrent=()=>ownSession()&&detailDialog.open&&openSource===source&&
+      revision===evaluationRevision&&(selection||uid)===subjectUid;
+    try {
+      const result=await requestFunctionalEvaluation({faAuth,uid,input:{operation:'RESULT',subjectUid},isCurrent});
+      if(!isCurrent())return;
+      const average=result.average;
+      evaluationAverage=result.uid===subjectUid&&Number.isFinite(average)&&average>=1&&average<=4?average:null;
+    } catch {
+      if(!isCurrent())return;
+      evaluationUnavailable=true;
+    }
+    if(source==='functionalAssessment'){
+      detailDialog.querySelector('[data-fk-detail-body]').innerHTML=renderFunctionalEvaluationScore(evaluationAverage,evaluationUnavailable);
+    }else renderSourceDetail();
+  }
+
   function openTopics() {
     const intro=root.querySelector('[data-fk-intro]');
     const topics=root.querySelector('[data-fk-topics]');
@@ -654,6 +674,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(!ownSession()||!detailDialog||detailDialog.open||!hasSource('performance'))return;
     openSource='performance';
     performanceView=view;
+    evaluationAverage=null;evaluationUnavailable=false;
     const title=detailDialog.querySelector('#fk-detail-title');
     title.textContent=view==='activities'?'Desempenho em Atividades':sourceLabels.performance;
     title.setAttribute('data-folder-state',operationalFolderState(sourceFolders.performance)||'');
@@ -661,7 +682,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     renderSourceDetail();
     detailDialog.showModal();
     const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
-    if(!operationalContentAllowed(sourceFolders.performance)||group!=='team')return;
+    if(!operationalContentAllowed(sourceFolders.performance))return;
+    if(view==='total'&&['team','substitute'].includes(group))void readEvaluationScore(selection||uid,'performance');
+    if(group!=='team')return;
     watchPerformance();
     if(view==='activities'){
       void openPerformanceEntries();
@@ -791,9 +814,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     if(key==='functionalAssessment'){
       const member=selection?roster.find(row=>row.uid===selection):null;
-      detailDialog.querySelector('[data-fk-detail-body]').innerHTML=functionalAssessmentMarkup(
-        member?.name||(effectiveMember?displayName||'Meu perfil':''),administrator&&!selection&&!effectiveMember);
+      const group=member?.group||activityGroup;
+      const needsSelection=administrator&&!selection&&!['team','substitute'].includes(group);
+      const body=detailDialog.querySelector('[data-fk-detail-body]');
+      evaluationAverage=null;evaluationUnavailable=false;
+      body.innerHTML=evaluationEnabled&&!needsSelection?'<p role="status">Consultando o Desempenho Funcional…</p>':
+        functionalAssessmentMarkup(member?.name||(!needsSelection?displayName||'Meu perfil':''),needsSelection);
       detailDialog.showModal();
+      if(!needsSelection)void readEvaluationScore(selection||uid,'functionalAssessment');
       return;
     }
     if(key==='dosimetry'){

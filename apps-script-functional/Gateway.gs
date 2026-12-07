@@ -32,6 +32,7 @@ function doPost(event) {
     if (payload.action === 'FUNCTIONAL_FOLDER_POLICY') return json_(functionalFolderPolicy_(payload.faIdToken,payload.operation,payload.input));
     if (payload.action === 'FUNCTIONAL_DOSIMETRY_IMPORT' && Object.keys(payload).length === 3) return json_(functionalDosimetryImport_(payload.faIdToken, payload.input));
     if (payload.action === 'FUNCTIONAL_DOSIMETRY' && Object.keys(payload).length === 3) return json_(functionalDosimetry_(payload.faIdToken, payload.input));
+    if (payload.action === 'FUNCTIONAL_EVALUATION' && Object.keys(payload).length === 3) return json_(functionalEvaluation_(payload.faIdToken, payload.input));
     if (payload.action === 'FUNCTIONAL_SURVEY_SUBMIT') return json_(submitFunctionalSurvey_(payload));
     throw new Error('FK_ACTION_INVALID');
   } catch (error) {
@@ -121,6 +122,11 @@ function authorizeFaUser_(idToken, activityRanking) {
   if(activityRanking){
     var assignment=readFaDocument_(idToken,'userCategories/'+sha256Hex_(JSON.stringify(email)));
     var affiliation=fkInstitutionalGroup_(assignment,uid,email);
+    if (activityRanking === 'evaluation') {
+      if (fkIsSharedMailbox_(email)) throw Error('FK_AUTH_DENIED');
+      return {uid:uid, affiliation:affiliation, administrator:email === fkSetting_('adminEmail') &&
+        (profile.role === 'administrador_app' || (profile.permissions || {}).admin === true)};
+    }
     if(!affiliation)throw Error('FK_AUTH_DENIED');
     return {uid:uid,affiliation:affiliation};
   }
@@ -1312,20 +1318,24 @@ function functionalDosimetry_(idToken,input){
  return {code:'FK_DOSIMETRY_READY',uid:input.subjectUid,year:input.year,record:record?{uid:record.uid,year:record.year,values:record.values,version:record.version||0,issuedOn:record.issuedOn}:null};
 }
 
-function functionalDosimetryRoster_(idToken) {
+function fkReadFaRoster_(idToken, errorPrefix) {
   var root='https://firestore.googleapis.com/v1/projects/'+fkSetting_('faProject')+'/databases/(default)/documents';
   var responses=UrlFetchApp.fetchAll(['users','userCategories'].map(function(collection){return {url:root+':runQuery',method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+idToken},muteHttpExceptions:true,
     payload:JSON.stringify({structuredQuery:{from:[{collectionId:collection}],limit:401}})};}));
-  var records=responses.map(function(response){if(response.getResponseCode()!==200)throw new Error('FK_DOSIMETRY_UNAVAILABLE');var rows=JSON.parse(response.getContentText()).filter(function(r){return r.document;});if(rows.length>=401)throw new Error('FK_DOSIMETRY_LIMIT');return rows.map(function(r){return Object.assign({id:r.document.name.split('/').pop()},decodeFirestoreFields_(r.document.fields||{}));});});
+  return responses.map(function(response){if(response.getResponseCode()!==200)throw new Error(errorPrefix+'_UNAVAILABLE');var rows=JSON.parse(response.getContentText()).filter(function(r){return r.document;});if(rows.length>=401)throw new Error(errorPrefix+'_LIMIT');return rows.map(function(r){return Object.assign(decodeFirestoreFields_(r.document.fields||{}),{id:r.document.name.split('/').pop()});});});
+}
+function functionalDosimetryRoster_(idToken) {
+  var records=fkReadFaRoster_(idToken, 'FK_DOSIMETRY');
   var assignments=Object.create(null);records[1].forEach(function(a){if(a.uid)assignments[a.uid]=a;});
   return records[0].filter(function(p){return p.uid===p.id&&p.active===true&&p.access===true&&isEffectiveAssignment_(assignments[p.uid],p.uid,normalizeEmail_(p.email));}).map(function(p){return {uid:p.uid,email:normalizeEmail_(p.email),name:String(p.displayName||p.name||p.sigla||p.email)};});
 }
-function functionalDosimetryBatchGet_(names, token) {
+function functionalDosimetryBatchGet_(names, token, errorCode) {
+  errorCode = errorCode || 'FK_DOSIMETRY_UNAVAILABLE';
   var result={};if(!names.length)return result;
   var response=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents:batchGet',{method:'post',contentType:'application/json',headers:{Authorization:'Bearer '+token},payload:JSON.stringify({documents:names}),muteHttpExceptions:true});
-  if(response.getResponseCode()!==200)throw new Error('FK_DOSIMETRY_UNAVAILABLE');
-  var rows=JSON.parse(response.getContentText());if(!Array.isArray(rows)||rows.length!==names.length)throw new Error('FK_DOSIMETRY_UNAVAILABLE');
-  rows.forEach(function(r){var name=r.found&&r.found.name||r.missing;if(names.indexOf(name)<0||Object.prototype.hasOwnProperty.call(result,name))throw new Error('FK_DOSIMETRY_UNAVAILABLE');result[name]=r.found?{record:decodeFirestoreFields_(r.found.fields||{}),updateTime:r.found.updateTime}:null;});return result;
+  if(response.getResponseCode()!==200)throw new Error(errorCode);
+  var rows=JSON.parse(response.getContentText());if(!Array.isArray(rows)||rows.length!==names.length)throw new Error(errorCode);
+  rows.forEach(function(r){var name=r.found&&r.found.name||r.missing;if(names.indexOf(name)<0||Object.prototype.hasOwnProperty.call(result,name))throw new Error(errorCode);result[name]=r.found?{record:decodeFirestoreFields_(r.found.fields||{}),updateTime:r.found.updateTime}:null;});return result;
 }
 function functionalDosimetryImport_(idToken,input) {
   function invalid(){throw new Error('FK_DOSIMETRY_INPUT_INVALID');}

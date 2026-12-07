@@ -1,0 +1,13 @@
+.functional-evaluation {
+  max-width: 42rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+}
+.functional-evaluation form, .functional-evaluation [data-evaluation-questions]:not([hidden]) {
+  display: grid;
+  gap: 1rem;
+}
+.functional-evaluation label { display: grid; gap: .35rem; min-width: 0; }
+.functional-evaluation select { width: 100%; }
+.functional-evaluation ul { margin-block: 1rem; padding-inline-start: 1.4rem; }
+.functional-evaluation footer { margin-top: 1.5rem; }

@@ -1,7 +1,7 @@
 import {deployment} from './deployment-context.js';
 import {rememberModuleNavigation,rememberManagementReturn} from './module-navigation.js';
 import {repairAppFiles,staleModuleFailure} from './app-repair.js';
-const routes = new Set(['fi-control', 'fi-search', 'communications', 'home', 'schedule', 'events', 'labels', 'management-hub', 'functional', 'year-end-schedule', 'management', 'qmentum', 'qmentum-team', 'fg-performance', 'fc-performance', 'checklist', 'training', 'occurrences', 'people', 'offline']);
+const routes = new Set(['fi-control', 'fi-search', 'communications', 'home', 'schedule', 'events', 'labels', 'management-hub', 'functional', 'functional-evaluation', 'year-end-schedule', 'management', 'qmentum', 'qmentum-team', 'fg-performance', 'fc-performance', 'checklist', 'training', 'occurrences', 'people', 'offline']);
 let navigationGeneration=0;
 const canonicalRoute=route=>route==='events'?'schedule':['admin','app-updates-control'].includes(route)?'people':route;
 export function isAppUpdateRequired(doc=globalThis.document) {

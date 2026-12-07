@@ -193,6 +193,7 @@ jobs:
           VITE_FD_PERFORMANCE_ENABLED: ${{ vars.VITE_FD_PERFORMANCE_ENABLED || 'true' }}
           VITE_FE_PERFORMANCE_ENABLED: ${{ vars.VITE_FE_PERFORMANCE_ENABLED || 'true' }}
           VITE_FK_FUNCTIONAL_ENABLED: 'true'
+          VITE_FK_EVALUATION_ENABLED: ${{ vars.VITE_FK_EVALUATION_ENABLED || 'true' }}
           VITE_FK_AUTH_ORIGIN: 'https://sahmt-functional-auth-fk.sahmt-v2.workers.dev'
           VITE_FK_REFRESH_ENDPOINT: 'https://sahmt-functional-auth-fk.sahmt-v2.workers.dev/v1/functional/refresh'
           VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED: 'true'
