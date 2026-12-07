@@ -141,8 +141,10 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    const yearBox=await year.boundingBox();
    const entryBox=await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).boundingBox();
    const center=controlsBox.x+controlsBox.width/2;
-   assert.ok(Math.abs(yearBox.x+yearBox.width/2-center)<1,name);
-   assert.ok(Math.abs(entryBox.x+entryBox.width/2-center)<1&&entryBox.y>yearBox.y+yearBox.height,name);
+   assert.ok(yearBox.x+yearBox.width<entryBox.x,name);
+   assert.ok(Math.abs(yearBox.y-entryBox.y)<1&&Math.abs(yearBox.height-entryBox.height)<1,name);
+   assert.ok(Math.abs((yearBox.x+entryBox.x+entryBox.width)/2-center)<1,name);
+   assert.equal(await page.locator('.qm-color-guide').count(),0,name);
    await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).click();
    const entryBanner=page.getByRole('dialog',{name:'Entrada de dados'});
    const entryBounds=await entryBanner.boundingBox();
