@@ -7,7 +7,7 @@ export function mountPeopleActivityMenu(root, {
 }) {
   root.innerHTML = '<button class="primary-button" type="button" data-people-activities aria-controls="management-people-items" aria-expanded="false">NOVA ATIVIDADE</button>' +
     '<nav id="management-people-items" aria-label="Atividades de Gestão de Pessoas" hidden>' +
-    (evaluationHref ? '<a class="secondary-button" data-people-evaluation>AVALIAÇÃO FUNCIONAL</a>' : '') +
+    (evaluationHref ? '<a class="secondary-button" data-people-evaluation>DESEMPENHO FUNCIONAL</a>' : '') +
     '<div data-people-manual></div>' +
     '<button class="secondary-button" type="button" data-people-records>ATIVIDADES DA ÁREA</button></nav>';
   const launcher = root.querySelector('[data-people-activities]');

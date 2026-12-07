@@ -1131,7 +1131,7 @@ function shellView() {
       </article>` : ''}
       ${route === 'home' ? `<section class="modules-section">
         ${typeof communicationFeatureEnabled!=='undefined'&&communicationFeatureEnabled&&session.status==='signed-in'&&profile.active===true&&profile.access===true ? '<div class="comm-home-notices" data-comm-home-notices aria-live="polite"></div>' : ''}
-        ${typeof functionalEvaluationEnabled!=='undefined'&&functionalEvaluationEnabled&&deployment.target==='FA'&&session.accountMode!=='team'&&session.status==='signed-in'&&profile.active===true&&profile.access===true ? '<div data-functional-evaluation-notice hidden><a class="secondary-button" href="#/functional-evaluation">Responder à Avaliação Funcional</a></div>' : ''}
+        ${typeof functionalEvaluationEnabled!=='undefined'&&functionalEvaluationEnabled&&deployment.target==='FA'&&session.accountMode!=='team'&&session.status==='signed-in'&&profile.active===true&&profile.access===true ? '<div data-functional-evaluation-notice hidden><a class="secondary-button" href="#/functional-evaluation">Desempenho Funcional</a></div>' : ''}
         <div class="module-grid">${moduleCards()}</div>
         ${typeof communicationFeatureEnabled!=='undefined'&&communicationFeatureEnabled&&session.status==='signed-in'&&profile.active===true&&profile.access===true ? '<button type="button" class="secondary-button comm-inbox-shortcut" data-route="communications"><span class="comm-inbox-shortcut__icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M7 9h10 M7 13h6"/></svg></span><span>MENSAGENS RECEBIDAS</span></button>' : ''}
       </section>` : ''}
@@ -5587,17 +5587,17 @@ async function render() {
     }
     const uid=session.user.uid;
     const isCurrent=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
-    app.innerHTML='<main class="main-content'+(evaluationAdmin?' functional-evaluation-stage':'')+'"><section class="panel functional-evaluation'+(evaluationAdmin?' functional-evaluation--banner':'')+'" aria-labelledby="functional-evaluation-title"><header><h1 id="functional-evaluation-title">Avaliação Funcional</h1></header>'+
+    app.innerHTML='<main class="main-content'+(evaluationAdmin?' functional-evaluation-stage':'')+'"><section class="panel functional-evaluation'+(evaluationAdmin?' functional-evaluation--banner':'')+'" aria-labelledby="functional-evaluation-title"><header><h1 id="functional-evaluation-title">DESEMPENHO FUNCIONAL</h1></header>'+
       '<div class="functional-evaluation-body"><p data-evaluation-status role="status">Carregando…</p><div data-evaluation-panel></div></div><footer><a class="secondary-button" href="'+
       (evaluationAdmin?escapeHtml(deployment.fbBase+peopleActivitiesHash):'#/home')+'">Voltar</a></footer></section></main>';
     try {
       const [{mountFunctionalEvaluation},{requestFunctionalEvaluation},{auth}]=await Promise.all([
         import('./functional-evaluation-ui.js'),import('./functional-client.js'),import('./firebase-auth.js'),import('./functional-evaluation.css')]);
       if (!isCurrent()) return;
-      cleanupCurrentModule=mountFunctionalEvaluation(app.querySelector('.functional-evaluation'),{admin:evaluationAdmin,isCurrent,
+      cleanupCurrentModule=mountFunctionalEvaluation(app.querySelector('.functional-evaluation'),{admin:evaluationAdmin,isCurrent,displayName:session.profile.displayName||session.user.displayName||'Meu perfil',
         request:input=>requestFunctionalEvaluation({faAuth:auth,uid,input,isCurrent})});
     } catch {
-      if (isCurrent()) app.querySelector('[data-evaluation-status]').textContent='Não foi possível abrir a Avaliação Funcional.';
+      if (isCurrent()) app.querySelector('[data-evaluation-status]').textContent='Não foi possível abrir o Desempenho Funcional.';
     }
     return;
   }
@@ -5835,7 +5835,7 @@ async function render() {
         void Promise.all([import('./functional-client.js'),import('./firebase-auth.js')]).then(async ([{requestFunctionalEvaluation},{auth}])=>{
           if(!isCurrent())return;
           const result=await requestFunctionalEvaluation({faAuth:auth,uid,input:{operation:'TASKS'},isCurrent});
-          if(isCurrent())evaluationNotice.hidden=!result.tasks?.length;
+          if(isCurrent())evaluationNotice.hidden=!(result.tasks?.length||result.selfEligible||result.managerSlot);
         }).catch(()=>{});
       }
       if(bannerRoot&&uid&&communicationFeatureEnabled&&session.profile?.active===true&&session.profile?.access===true){

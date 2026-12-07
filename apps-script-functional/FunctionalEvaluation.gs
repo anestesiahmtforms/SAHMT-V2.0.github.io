@@ -4,7 +4,7 @@ function functionalEvaluation_(idToken, input) {
   var actor = authorizeFaUser_(idToken, 'evaluation');
   assertFunctionalFolderEnabled_(actor, 'funcional/desempenho');
   var operation = input && input.operation;
-  if (!['ADMIN','PUBLISH','TASKS','RESULT','SUBMIT'].includes(operation)) throw Error('FK_EVALUATION_INPUT');
+  if (!['ADMIN','PUBLISH','TASKS','RESULT','SUBMIT','SELF_REPORT','MEDIANS'].includes(operation)) throw Error('FK_EVALUATION_INPUT');
   if (['ADMIN','PUBLISH'].includes(operation) && !actor.administrator) throw Error('FK_AUTH_DENIED');
 
   var project = fkSetting_('fkProject');
@@ -37,10 +37,10 @@ function functionalEvaluation_(idToken, input) {
   function tallyPath(campaign, uid) { return 'functionalEvaluationTallies/' + campaign + '_' + uid; }
   function resultPath(group, uid) { return 'functionalEvaluationResults/' + group + '_' + uid; }
   function record(doc) { return doc ? doc.record : null; }
-  function receiptPath(campaign, subject, kind) {
+  function receiptPath(campaign, subject, kind, reviewerUid) {
     var key = PropertiesService.getScriptProperties().getProperty('FK_HMAC_SECRET');
     if (!key) throw Error('FK_CONFIG_UNAVAILABLE');
-    var digest = Utilities.computeHmacSha256Signature(JSON.stringify(['functional-evaluation-v1', campaign, subject, kind, actor.uid]), key);
+    var digest = Utilities.computeHmacSha256Signature(JSON.stringify(['functional-evaluation-v1', campaign, subject, kind, reviewerUid || actor.uid]), key);
     return 'functionalEvaluationReceipts/' + digest.map(function(byte) { return ('0' + (byte & 255).toString(16)).slice(-2); }).join('');
   }
 
@@ -56,29 +56,56 @@ function functionalEvaluation_(idToken, input) {
       affiliation = fkInstitutionalGroup_(readFaDocument_(idToken, 'userCategories/' + sha256Hex_(JSON.stringify(email))), uid, email);
     }
     var result = FK_EVALUATION_GROUPS_.includes(affiliation) ? record(read([resultPath(affiliation, uid)])[0]) : null;
-    return {code:'FK_EVALUATION_RESULT', uid:uid, average:result && result.group === affiliation ? result.average : null};
+    return {code:'FK_EVALUATION_RESULT', uid:uid, median:result && result.group === affiliation && Number.isFinite(result.median) ? result.median : null};
   }
 
-  if (operation === 'ADMIN' || operation === 'PUBLISH') {
+  if (['ADMIN','PUBLISH','TASKS','SELF_REPORT','MEDIANS'].includes(operation)) {
     var configuration = record(read(['functionalEvaluationConfig/managers'])[0]);
-    var roster = functionalEvaluationRoster_(idToken, configuration);
-    var reviewers = roster.filter(function(person) { return person.manager; });
+    var managerUids = fkEvaluationManagerUids_(configuration);
+    var managerSlot = managerUids.indexOf(actor.uid) + 1;
+  }
+  if (operation === 'SELF_REPORT' || operation === 'MEDIANS') {
+    if (!actor.administrator && !managerSlot) throw Error('FK_AUTH_DENIED');
+    var selfReport = operation === 'SELF_REPORT';
+    var group = selfReport ? 'team' : input.group;
+    if (!FK_EVALUATION_GROUPS_.includes(group)) throw Error('FK_EVALUATION_INPUT');
+    var campaign = record(read([campaignPath(group)])[0]);
+    var members = campaign ? campaign.members : [];
+    var scores = read(members.map(function(member) {
+      return selfReport ? receiptPath(campaign.id, member.uid, 'self', member.uid) : tallyPath(campaign.id, member.uid);
+    }));
+    return {code:selfReport ? 'FK_EVALUATION_SELF_REPORT' : 'FK_EVALUATION_MEDIANS', group:group,
+      members:members.map(function(member, index) {
+        var score = record(scores[index]);
+        var answers = score && score.answers;
+        var valid = Array.isArray(answers) && answers.length === 5 &&
+          answers.every(function(answer) { return Number.isInteger(answer) && answer >= 1 && answer <= 4; });
+        return selfReport ? {name:member.name,answers:valid ? answers : null} :
+          {name:member.name,median:score && score.complete === true && Number.isFinite(score.median) ? score.median : null};
+      })};
+  }
+  if (operation === 'ADMIN' || operation === 'PUBLISH') {
+    var roster = functionalEvaluationRoster_(idToken);
+    var reviewers = managerUids.map(function(uid) { return roster.find(function(person) { return person.uid === uid; }); });
+    var reviewersReady = reviewers.length === 3 && reviewers.every(Boolean);
     if (operation === 'ADMIN') {
-      var groups = read(FK_EVALUATION_GROUPS_.map(campaignPath)).map(function(doc, index) {
+      var campaigns = read(FK_EVALUATION_GROUPS_.map(campaignPath));
+      var groups = campaigns.map(function(doc, index) {
         var group = FK_EVALUATION_GROUPS_[index], campaign = record(doc);
         var members = roster.filter(function(person) { return person.group === group; }).length;
         var tallies = campaign ? read(campaign.members.map(function(member) { return tallyPath(campaign.id, member.uid); })) : [];
         var completed = tallies.filter(function(tally) { return record(tally) && record(tally).complete === true; }).length;
         return {group:group, members:members, total:tallies.length, completed:completed};
       });
-      return {code:'FK_EVALUATION_ADMIN', groups:groups, reviewers:reviewers.map(function(person) {
-        return {uid:person.uid,name:person.name,email:person.email,manager:person.manager};
-      })};
+      return {code:'FK_EVALUATION_ADMIN', groups:groups, canReadGroup:true, reviewers:reviewersReady ? reviewers.map(function(person) {
+        return {uid:person.uid,name:person.name,email:person.email,manager:person.uid};
+      }) : [], selfEligible:actor.affiliation === 'team', tasks:pendingAssignments(campaigns),
+        previewMembers:roster.filter(function(person) { return FK_EVALUATION_GROUPS_.includes(person.group); })
+          .map(function(person) { return {name:person.name,group:person.group}; })};
     }
-    if (!FK_EVALUATION_GROUPS_.includes(input.group) || !Array.isArray(input.reviewers) || input.reviewers.length !== 3)
-      throw Error('FK_EVALUATION_INPUT');
-    var selected = input.reviewers.map(function(uid) { return reviewers.find(function(person) { return person.uid === uid; }); });
-    if (selected.some(function(person) { return !person; }) || new Set(selected.map(function(person) { return person.manager; })).size !== 3)
+    if (!reviewersReady) throw Error('FK_EVALUATION_MANAGERS_NOT_CONFIGURED');
+    if (!FK_EVALUATION_GROUPS_.includes(input.group) || !Array.isArray(input.reviewers) ||
+        input.reviewers.length !== 3 || input.reviewers.some(function(uid, index) { return uid !== managerUids[index]; }))
       throw Error('FK_EVALUATION_INPUT');
     var path = campaignPath(input.group), previous = read([path])[0], current = record(previous);
     if (current && !read(current.members.map(function(member) { return tallyPath(current.id, member.uid); }))
@@ -88,7 +115,7 @@ function functionalEvaluation_(idToken, input) {
       .map(function(person) { return {uid:person.uid,name:person.name}; });
     if (!members.length) throw Error('FK_EVALUATION_INPUT');
     var campaignId = Utilities.getUuid().replace(/-/g, '').toLowerCase();
-    if (!commit([write(path, {id:campaignId, group:input.group, members:members, reviewers:input.reviewers}, previous)]))
+    if (!commit([write(path, {id:campaignId, group:input.group, members:members, reviewers:managerUids}, previous)]))
       throw Error('FK_EVALUATION_CONFLICT');
     return {code:'FK_EVALUATION_PUBLISHED'};
   }
@@ -103,10 +130,20 @@ function functionalEvaluation_(idToken, input) {
     if (self) tasks.push({subjectUid:self.uid,name:self.name,kind:'self',campaign:campaign.id,group:campaign.group});
     return tasks;
   }
-  if (operation === 'TASKS') {
-    var tasks = read(FK_EVALUATION_GROUPS_.map(campaignPath)).flatMap(function(doc) { return assignments(record(doc)); });
+  function pendingAssignments(campaigns) {
+    var tasks = campaigns.flatMap(function(doc) {
+      var campaign = record(doc);
+      return assignments(campaign).map(function(task) {
+        if (task.kind === 'manager') task.managerSlot = managerSlot || campaign.reviewers.indexOf(actor.uid) + 1;
+        return task;
+      });
+    });
     var receipts = read(tasks.map(function(task) { return receiptPath(task.campaign, task.subjectUid, task.kind); }));
-    return {code:'FK_EVALUATION_TASKS', tasks:tasks.filter(function(_, index) { return !receipts[index]; })};
+    return tasks.filter(function(_, index) { return !receipts[index]; });
+  }
+  if (operation === 'TASKS') {
+    return {code:'FK_EVALUATION_TASKS', managerSlot:managerSlot, canReadGroup:actor.administrator || managerSlot > 0, selfEligible:actor.affiliation === 'team',
+      tasks:pendingAssignments(read(FK_EVALUATION_GROUPS_.map(campaignPath)))};
   }
 
   if (!FK_EVALUATION_GROUPS_.includes(input.group) || !Array.isArray(input.answers) || input.answers.length !== 5 ||
@@ -123,32 +160,37 @@ function functionalEvaluation_(idToken, input) {
     throw Error('FK_EVALUATION_CONFLICT');
   }
   var target = tallyPath(active.id, input.subjectUid);
-  var expected = 3;
+  var ballot = input.answers.reduce(function(sum,score) { return sum + score; }, 0);
   for (var attempt = 0; attempt < 4; attempt++) {
     var docs = read([receipt, target, resultPath(input.group, input.subjectUid)]);
     if (docs[0]) return {code:'FK_EVALUATION_SAVED'};
-    var tally = record(docs[1]) || {count:0, sum:0};
-    if (tally.complete || tally.count >= expected) throw Error('FK_EVALUATION_CONFLICT');
-    var count = tally.count + 1;
-    var sum = tally.sum + input.answers.reduce(function(total, score) { return total + score; }, 0);
-    var complete = count === expected;
+    var tally = record(docs[1]);
+    if (tally && tally.complete) throw Error('FK_EVALUATION_CONFLICT');
+    var totals = !tally ? [] : Array.isArray(tally.totals) ? tally.totals : tally.count === 1 ? [tally.sum] : null;
+    // Prior three-reviewer totals cannot be reconstructed from two anonymous sums.
+    if (!totals || totals.length > 2 || !totals.every(function(value) { return Number.isInteger(value) && value >= 5 && value <= 20; }))
+      throw Error('FK_EVALUATION_CONFLICT');
+    totals = totals.concat(ballot).sort(function(left,right) { return left - right; });
+    var complete = totals.length === 3;
+    var median = complete ? totals[1] / 5 : null;
     var writes = [
       createOnlyWrite_(root + receipt, {completed:true}),
-      write(target, complete ? {complete:true} : {count:count, sum:sum}, docs[1])
+      write(target, complete ? {complete:true,median:median} : {totals:totals}, docs[1])
     ];
-    if (complete) writes.push(write(resultPath(input.group, input.subjectUid), {group:input.group, average:sum / (5 * expected)}, docs[2]));
+    if (complete) writes.push(write(resultPath(input.group, input.subjectUid), {group:input.group,median:median}, docs[2]));
     if (commit(writes)) return {code:'FK_EVALUATION_SAVED'};
   }
   throw Error('FK_EVALUATION_CONFLICT');
 }
 
-function functionalEvaluationRoster_(idToken, configuration) {
-  var managerUids = configuration && configuration.schemaVersion === 1 && configuration.managerUids;
-  if (!Array.isArray(managerUids) || managerUids.length !== 3 || new Set(managerUids).size !== 3 ||
-      managerUids.some(function(uid) { return typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid); }))
-    throw Error('FK_EVALUATION_MANAGERS_NOT_CONFIGURED');
+function fkEvaluationManagerUids_(configuration) {
+  var uids = configuration && configuration.schemaVersion === 1 && configuration.managerUids;
+  return Array.isArray(uids) && uids.length === 3 && new Set(uids).size === 3 &&
+    uids.every(function(uid) { return typeof uid === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(uid); }) ? uids : [];
+}
+
+function functionalEvaluationRoster_(idToken) {
   var records = fkReadFaRoster_(idToken, 'FK_EVALUATION');
-  var adminEmail = fkSetting_('adminEmail');
   var assignments = Object.create(null);
   records[1].forEach(function(assignment) { assignments[assignment.id] = assignment; });
   return records[0].filter(function(profile) {
@@ -157,9 +199,7 @@ function functionalEvaluationRoster_(idToken, configuration) {
   }).map(function(profile) {
     var email = normalizeEmail_(profile.email);
     var name = String(profile.displayName || profile.name || profile.sigla || email).slice(0, 180);
-    var administrator = email === adminEmail && (profile.role === 'administrador_app' || (profile.permissions || {}).admin === true);
-    var manager = administrator || managerUids.includes(profile.uid) ? profile.uid : null;
-    return {uid:profile.uid, name:name, email:email, manager:manager,
+    return {uid:profile.uid, name:name, email:email,
       group:fkInstitutionalGroup_(assignments[sha256Hex_(JSON.stringify(email))], profile.uid, email)};
   }).sort(function(left, right) { return left.name.localeCompare(right.name, 'pt-BR'); });
 }

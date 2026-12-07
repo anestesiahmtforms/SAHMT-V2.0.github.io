@@ -7,7 +7,10 @@ export function validFunctionalEvaluationRequest(input) {
   switch (input.operation) {
     case 'TASKS':
     case 'ADMIN':
+    case 'SELF_REPORT':
       return keys === 1;
+    case 'MEDIANS':
+      return keys === 2 && groups.includes(input.group);
     case 'RESULT':
       return keys === 2 && typeof input.subjectUid === 'string' && id.test(input.subjectUid);
     case 'PUBLISH':

@@ -119,7 +119,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   const tenure=header?.querySelector('[data-fk-tenure]');
   const duration=header?.querySelector('[data-fk-duration]');
   let ownJoinedOn;
-  let evaluationAverage=null,evaluationUnavailable=false,evaluationRevision=0;
+  let evaluationMedian=null,evaluationUnavailable=false,evaluationRevision=0;
   const current = () => !disposed && isCurrent() && faAuth?.currentUser?.uid === uid;
   const ownSession = () => current() && getFunctionalAuth()?.currentUser?.uid === uid;
   const paint = markup => { if (current() && root?.isConnected) root.innerHTML = markup; };
@@ -189,7 +189,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       + '<section class="functional-page" data-fk-topics hidden>'+activityButton+selector+'<div data-fk-sources>' +sourceCards(ownSources,administrator||effectiveMember,responseStatuses,canOpenFunctionalAssessment(),rankingOnly)+'</div>'
       + '<p class="functional-status" data-fk-refresh-status role="status">'+ownStatus+'</p>'
       + '</section><dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">'
-      + '<header><span class="functional-detail-icon" data-fk-detail-icon></span><h2 id="fk-detail-title" tabindex="-1" autofocus></h2></header>'
+      + '<header><span class="functional-detail-icon" data-fk-detail-icon></span><h2 id="fk-detail-title" tabindex="-1" autofocus></h2><p data-ranking-person-name data-member-name hidden></p></header>'
       + '<div class="functional-detail-body" data-fk-detail-body></div>'
       + '<footer><form method="dialog"><button class="functional-detail-back" type="submit">Voltar</button></form></footer></dialog>');
     detailDialog=root.querySelector('#fk-detail');
@@ -206,7 +206,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const returnToActivities=key==='performance'&&performanceView==='activities'||key==='ranking';
       openSource='';
       performanceView='total';
-      detailDialog.classList.remove('functional-ranking-chooser');
+      detailDialog.classList.remove('functional-ranking-chooser','functional-ranking-list','functional-ranking-person','functional-activity-banner');
       detailDialog.querySelector('#fk-detail-title').removeAttribute('data-fk-ranking-title');
       detailDialog.querySelector('[data-fk-detail-body]').replaceChildren();
       if(key&&ownSession())root.querySelector(returnToActivities?'[data-fk-activities]':'[data-fk-source="'+key+'"]')?.focus({preventScroll:true});
@@ -299,7 +299,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(performanceView==='total'){
       body.innerHTML=renderFunctionalTotalPerformance({
         activityPercentage:base?.percentage,
-        functionalPercentage:evaluationAverage===null?null:evaluationAverage*25,
+        functionalPercentage:evaluationMedian===null?null:evaluationMedian*25,
         activityReference:base?formatDisplayDateTime(base.updatedAt):'',
         activityState:value.state==='UNREAD'?'loading':value.state==='UNAVAILABLE'?'unavailable':'pending',
         canOpenFunctional:canOpenFunctionalAssessment(),
@@ -542,14 +542,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     try {
       const result=await requestFunctionalEvaluation({faAuth,uid,input:{operation:'RESULT',subjectUid},isCurrent});
       if(!isCurrent())return;
-      const average=result.average;
-      evaluationAverage=result.uid===subjectUid&&Number.isFinite(average)&&average>=1&&average<=4?average:null;
+      const median=result.median;
+      evaluationMedian=result.uid===subjectUid&&Number.isFinite(median)&&median>=1&&median<=4?median:null;
     } catch {
       if(!isCurrent())return;
       evaluationUnavailable=true;
     }
     if(source==='functionalAssessment'){
-      detailDialog.querySelector('[data-fk-detail-body]').innerHTML=renderFunctionalEvaluationScore(evaluationAverage,evaluationUnavailable);
+      detailDialog.querySelector('[data-fk-detail-body]').innerHTML=renderFunctionalEvaluationScore(evaluationMedian,evaluationUnavailable);
     }else renderSourceDetail();
   }
 
@@ -675,7 +675,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(!ownSession()||!detailDialog||detailDialog.open||!hasSource('performance'))return;
     openSource='performance';
     performanceView=view;
-    evaluationAverage=null;evaluationUnavailable=false;
+    evaluationMedian=null;evaluationUnavailable=false;
     const title=detailDialog.querySelector('#fk-detail-title');
     title.textContent=view==='activities'?'Desempenho em Atividades':sourceLabels.performance;
     title.setAttribute('data-folder-state',operationalFolderState(sourceFolders.performance)||'');
@@ -702,7 +702,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   function openRanking() {
     const ids={team:'EFETIVO',resident:'RESIDENTE',substitute:'SUBSTITUTO'};
     if(!Object.hasOwn(ids,activityGroup))return;
-    let selected='', rows=[], request=0, detailRequest=0, client, clientPromise;
+    let selected='', rows=[], request=0, detailRequest=0, client, clientPromise, showingPerson=false, savedScroll=0, memberButton;
     const ticket=++resultRequest;
     openSource='ranking';
     const current=()=>ownSession()&&detailDialog.open&&openSource==='ranking'&&ticket===resultRequest;
@@ -713,63 +713,102 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     detailDialog.classList.add('functional-ranking-chooser');
     detailDialog.querySelector('[data-fk-detail-icon]').innerHTML=sourceIcon('performance');
     const body=detailDialog.querySelector('[data-fk-detail-body]');
-    body.innerHTML='<h3>Consultar atividades por grupo</h3><div class="functional-ranking-groups"></div>'+
-      '<dialog class="functional-detail functional-ranking-list" data-ranking-list aria-labelledby="fk-ranking-list-title">'+
-      '<header><h2 id="fk-ranking-list-title" tabindex="-1" autofocus></h2></header>'+
-      '<div class="functional-detail-body" data-ranking-results aria-live="polite"></div>'+
-      '<footer><form method="dialog"><button class="functional-detail-back" type="submit">Voltar aos grupos</button></form></footer></dialog>'+
-      '<dialog class="functional-detail functional-activity-banner" data-ranking-person aria-labelledby="fk-activity-banner-title" aria-describedby="fk-activity-banner-name">'+
-      '<header><h2 id="fk-activity-banner-title" tabindex="-1" autofocus>Atividades pontuadas</h2>'+
-      '<p id="fk-activity-banner-name" data-member-name></p></header>'+
-      '<div class="functional-detail-body" data-activity-banner role="region" aria-label="Atividades pontuadas" tabindex="0"></div><footer><form method="dialog">'+
-      '<button class="functional-detail-back" type="submit">Voltar aos integrantes</button></form></footer></dialog>';
-    const groupPanel=body.querySelector('[data-ranking-list]');
-    const groupTitle=groupPanel.querySelector('#fk-ranking-list-title');
-    const result=groupPanel.querySelector('[data-ranking-results]');
-    const panel=body.querySelector('[data-ranking-person]');
-    const listing=()=>current()&&groupPanel.open;
+    body.innerHTML='<section data-ranking-chooser><h3>Consultar atividades por grupo</h3><div class="functional-ranking-groups"></div></section>'+
+      '<section data-ranking-results aria-live="polite" hidden></section>'+
+      '<section data-activity-banner aria-live="polite" hidden></section>';
+    const chooser=body.querySelector('[data-ranking-chooser]');
+    const result=body.querySelector('[data-ranking-results]');
+    const content=body.querySelector('[data-activity-banner]');
+    const name=detailDialog.querySelector('[data-ranking-person-name]');
+    const back=detailDialog.querySelector('.functional-detail-back');
+    const listing=()=>current()&&selected!=='';
     const buttons=body.querySelector('.functional-ranking-groups');
+    let groupButton;
+    function returnToGroups(event){
+      if(!listing())return;
+      event.preventDefault();
+      if(showingPerson){
+        showingPerson=false;
+        detailRequest++;
+        name.textContent='';
+        name.hidden=true;
+        content.replaceChildren();
+        content.hidden=true;
+        result.hidden=false;
+        detailDialog.classList.remove('functional-ranking-person','functional-activity-banner');
+        detailDialog.classList.add('functional-ranking-list');
+        title.textContent='Classificação · '+rankingGroups[ids[selected]];
+        back.textContent='Voltar aos grupos';
+        body.scrollTop=savedScroll;
+        memberButton?.focus({preventScroll:true});
+        return;
+      }
+      request++;
+      selected='';
+      rows=[];
+      result.replaceChildren();
+      result.hidden=true;
+      chooser.hidden=false;
+      detailDialog.classList.remove('functional-ranking-list');
+      detailDialog.classList.add('functional-ranking-chooser');
+      title.textContent='Desempenho em Atividades';
+      title.removeAttribute('data-member-group');
+      back.textContent='Voltar';
+      body.scrollTop=0;
+      groupButton?.focus({preventScroll:true});
+    }
+    back.addEventListener('click',returnToGroups);
+    detailDialog.addEventListener('cancel',returnToGroups);
     for(const [group,id] of Object.entries(ids)){
       const button=root.ownerDocument.createElement('button');
       button.type='button';
       button.className='secondary-button';
       button.textContent=rankingGroups[id];
       button.disabled=activityGroup!=='team'&&activityGroup!==group;
-      button.setAttribute('aria-haspopup','dialog');
       button.onclick=()=>{
-        if(button.disabled||!current()||groupPanel.open)return;
+        if(button.disabled||!current()||selected)return;
+        groupButton=button;
         selected=group;
         rows=[];
-        groupTitle.textContent='Classificação · '+rankingGroups[id];
-        groupTitle.setAttribute('data-member-group',group);
+        chooser.hidden=true;
+        result.hidden=false;
+        detailDialog.classList.remove('functional-ranking-chooser');
+        detailDialog.classList.add('functional-ranking-list');
+        title.textContent='Classificação · '+rankingGroups[id];
+        title.setAttribute('data-member-group',group);
+        back.textContent='Voltar aos grupos';
         result.textContent='Carregando pontuação…';
-        result.scrollTop=0;
-        groupPanel.showModal();
+        body.scrollTop=0;
+        title.focus({preventScroll:true});
         void load();
       };
       buttons.append(button);
     }
-    groupPanel.addEventListener('close',()=>{
-      if(groupPanel.open)return;
-      request++;
-      rows=[];
-    });
     result.onclick=event=>{
-      const targetUid=event.target.closest('[data-fk-activity-person]')?.dataset.fkActivityPerson;
-      return openRankedPerson(targetUid&&rows.find(row=>row.uid===targetUid));
+      const button=event.target.closest('[data-fk-activity-person]');
+      const targetUid=button?.dataset.fkActivityPerson;
+      return openRankedPerson(targetUid&&rows.find(row=>row.uid===targetUid),button);
     };
 
-    async function openRankedPerson(person){
-      if(!person||!listing()||panel.open)return;
+    async function openRankedPerson(person,button){
+      if(!person||!listing()||showingPerson)return;
       const target=++detailRequest,group=selected;
-      const content=panel.querySelector('[data-activity-banner]');
-      const name=panel.querySelector('#fk-activity-banner-name');
+      showingPerson=true;
+      memberButton=button;
+      savedScroll=body.scrollTop;
+      result.hidden=true;
+      content.hidden=false;
       name.textContent=person.name;
       name.setAttribute('data-member-group',group);
+      name.hidden=false;
+      title.textContent='Atividades pontuadas';
+      back.textContent='Voltar aos integrantes';
+      detailDialog.classList.remove('functional-ranking-list');
+      detailDialog.classList.add('functional-ranking-person','functional-activity-banner');
       content.innerHTML='<p role="status">Carregando atividades…</p>';
-      panel.showModal();
-      content.scrollTop=0;
-      const isCurrent=()=>listing()&&panel.open&&target===detailRequest&&selected===group;
+      body.scrollTop=0;
+      title.focus({preventScroll:true});
+      const isCurrent=()=>listing()&&showingPerson&&target===detailRequest&&selected===group;
       try{
         const data=await readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent});
         if(isCurrent())content.innerHTML=renderRankingActivityDetails(person,data.sections);
@@ -779,12 +818,16 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     if(!detailDialog.open)detailDialog.showModal();
     else title.focus({preventScroll:true});
-    const timer=setInterval(()=>{if(!root.ownerDocument.hidden&&listing()&&!panel.open)void load(true);},activityRankingRefreshMs);
+    const timer=setInterval(()=>{if(!root.ownerDocument.hidden&&listing()&&!showingPerson)void load(true);},activityRankingRefreshMs);
     stopRanking=()=>{
       clearInterval(timer);
       client?.dispose();
-      if(panel.open)panel.close();
-      if(groupPanel.open)groupPanel.close();
+      name.textContent='';
+      name.hidden=true;
+      back.removeEventListener('click',returnToGroups);
+      detailDialog.removeEventListener('cancel',returnToGroups);
+      back.textContent='Voltar';
+      title.removeAttribute('data-member-group');
     };
     async function load(background=false){
       if(!listing())return;
@@ -802,7 +845,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
           readFunctionalActivityRanking({faAuth,uid,group,isCurrent}),
           client.request('ACTIVITY_RANKING',{group})
         ]);
-        if(!isCurrent()||background&&panel.open)return;
+        if(!isCurrent()||background&&showingPerson)return;
         const roster=ff.people.filter(person=>person.institutionalGroup===group);
         const performance=new Map(native.rows.map(row=>[row.uid,row]));
         const rules=new Map(native.rules.map(row=>[row.documentId,row]));
@@ -832,7 +875,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const group=member?.group||activityGroup;
       const needsSelection=administrator&&!selection&&!['team','substitute'].includes(group);
       const body=detailDialog.querySelector('[data-fk-detail-body]');
-      evaluationAverage=null;evaluationUnavailable=false;
+      evaluationMedian=null;evaluationUnavailable=false;
       body.innerHTML=evaluationEnabled&&!needsSelection?'<p role="status">Consultando o Desempenho Funcional…</p>':
         functionalAssessmentMarkup(member?.name||(!needsSelection?displayName||'Meu perfil':''),needsSelection);
       detailDialog.showModal();

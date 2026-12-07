@@ -451,8 +451,8 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   .score-rule-row { grid-template-columns: minmax(0, 1fr); }
   .score-rule-row button { justify-self: end; }
 }
-.app-shell dialog:is(.functional-ranking-chooser,.functional-ranking-list)[open],
-dialog:is(.functional-ranking-chooser,.functional-ranking-list)[open] {
+.app-shell dialog:is(.functional-ranking-chooser,.functional-ranking-list,.functional-ranking-person)[open],
+dialog:is(.functional-ranking-chooser,.functional-ranking-list,.functional-ranking-person)[open] {
   position: fixed;
   inset: 0 !important;
   width: min(100% - 24px, var(--ranking-width, 28rem)) !important;
@@ -462,8 +462,11 @@ dialog:is(.functional-ranking-chooser,.functional-ranking-list)[open] {
   margin: auto !important;
   overflow: hidden !important;
 }
-.functional-ranking-list { --ranking-width: 36rem; }
+.functional-ranking-list, .functional-ranking-person { --ranking-width: 36rem; }
 .functional-ranking-list > header { justify-content: center; padding: 12px; text-align: center; }
+.functional-ranking-list .functional-detail-icon, .functional-ranking-person .functional-detail-icon { display: none; }
+.functional-ranking-list [data-fk-ranking-title] { font-size: clamp(1.1rem, 4vw, 1.45rem); }
+[data-ranking-chooser][hidden], [data-ranking-results][hidden], [data-activity-banner][hidden], [data-ranking-person-name][hidden] { display: none; }
 .functional-ranking-chooser .functional-detail-icon { display: none; }
 .functional-ranking-chooser [data-fk-ranking-title] { font-size: clamp(1.05rem, 3.8vw, 1.35rem); }
 .functional-ranking-chooser > .functional-detail-body { padding: 12px; }

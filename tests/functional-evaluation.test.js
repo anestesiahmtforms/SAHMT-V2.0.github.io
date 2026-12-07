@@ -46,25 +46,40 @@ function fixture() {
   vm.runInContext(script,context);
   context.functionalEvaluationRoster_ = () => roster;
   const act = (uid,operation,input={}) => JSON.parse(JSON.stringify(context.functionalEvaluation_(uid,{operation,...input})));
-  const chosen = ['marcio','leonardo','adriano'];
+  const chosen = ['leonardo','adriano','marcio'];
+  docs.set('projects/fake/databases/(default)/documents/functionalEvaluationConfig/managers',
+    {record:{schemaVersion:1,managerUids:chosen},updateTime:'configuration'});
   return {
     act,docs,chosen,
     retryNextWrite:() => {retry = true;},
     publish:group => act('francisco','PUBLISH',{group,reviewers:chosen}),
     task:(uid,subjectUid,kind='manager') => act(uid,'TASKS').tasks.find(task => task.subjectUid === subjectUid && task.kind === kind),
-    submit:(uid,{name,...task},score) => act(uid,'SUBMIT',{...task,answers:Array(5).fill(score)}),
-    average:uid => act(uid,'RESULT',{subjectUid:uid}).average
+    submit:(uid,{name,managerSlot,...task},score) => act(uid,'SUBMIT',{...task,answers:Array(5).fill(score)}),
+    median:uid => act(uid,'RESULT',{subjectUid:uid}).median
   };
 }
 
-test('Efetivos recebem autoavaliação separada e a média publicada vem dos três gestores',() => {
+test('Efetivos recebem autoavaliação separada e a mediana publicada vem das três notas',() => {
   const f = fixture();
   assert.throws(() => f.act('ana','PUBLISH',{group:'team',reviewers:f.chosen}),/FK_AUTH_DENIED/);
   assert.throws(() => f.act('francisco','PUBLISH',{group:'team',reviewers:['marcio','duda','adriano']}),/FK_EVALUATION_INPUT/);
+  assert.throws(() => f.act('francisco','PUBLISH',{group:'team',reviewers:[...f.chosen].reverse()}),/FK_EVALUATION_INPUT/);
+  const settings=f.act('francisco','ADMIN');
+  assert.deepEqual(settings.reviewers.map(person => person.uid),f.chosen);
+  assert.ok(settings.previewMembers.some(person => person.name==='Ana'));
+  assert.deepEqual(settings.tasks,[]);
+  assert.equal(f.act('leonardo','TASKS').managerSlot,1);
+  assert.equal(f.act('adriano','TASKS').managerSlot,2);
+  assert.equal(f.act('marcio','TASKS').managerSlot,3);
+  assert.equal(f.act('ana','TASKS').selfEligible,true);
+  assert.equal(f.act('duda','TASKS').selfEligible,false);
   f.publish('team');
   assert.throws(() => f.publish('team'),/FK_EVALUATION_CONFLICT/);
-  assert.deepEqual(f.act('marcio','TASKS').tasks.map(task => task.subjectUid),['ana','bia']);
+  assert.deepEqual(f.act('marcio','TASKS').tasks.map(task => [task.subjectUid,task.managerSlot]),[['ana',3],['bia',3]]);
   assert.deepEqual(f.act('ana','TASKS').tasks.map(({kind,subjectUid}) => [kind,subjectUid]),[['self','ana']]);
+  assert.throws(() => f.act('ana','SELF_REPORT'),/FK_AUTH_DENIED/);
+  assert.throws(() => f.act('duda','MEDIANS',{group:'team'}),/FK_AUTH_DENIED/);
+  assert.deepEqual(f.act('marcio','MEDIANS',{group:'team'}).members,[{name:'Ana',median:null},{name:'Bia',median:null}]);
   assert.deepEqual(f.act('duda','TASKS').tasks,[]);
   const ballot = f.task('marcio','ana');
   assert.throws(() => f.submit('duda',ballot,4),/FK_AUTH_DENIED/);
@@ -73,13 +88,16 @@ test('Efetivos recebem autoavaliação separada e a média publicada vem dos tr�
   f.retryNextWrite();
   f.submit('marcio',ballot,4);
   f.submit('marcio',ballot,1);
-  f.submit('leonardo',f.task('leonardo','ana'),3);
-  assert.equal(f.average('ana'),null);
+  f.submit('leonardo',f.task('leonardo','ana'),2);
+  assert.equal(f.median('ana'),null);
   f.submit('adriano',f.task('adriano','ana'),2);
-  assert.equal(f.average('ana'),3);
+  assert.equal(f.median('ana'),2);
   f.submit('ana',f.task('ana','ana','self'),1);
-  assert.equal(f.average('ana'),3);
+  assert.equal(f.median('ana'),2);
   assert.throws(() => f.act('marcio','RESULT',{subjectUid:'ana'}),/FK_AUTH_DENIED/);
+  assert.deepEqual(f.act('leonardo','MEDIANS',{group:'team'}).members,[{name:'Ana',median:2},{name:'Bia',median:null}]);
+  assert.deepEqual(f.act('adriano','SELF_REPORT').members,[{name:'Ana',answers:[1,1,1,1,1]},{name:'Bia',answers:null}]);
+  assert.deepEqual(f.act('francisco','SELF_REPORT').members,f.act('adriano','SELF_REPORT').members);
   const receipts = [...f.docs].filter(([path]) => path.includes('/functionalEvaluationReceipts/'));
   assert.equal(receipts.length,4);
   assert.equal(receipts.filter(([, {record}]) => record.answers).length,1);
@@ -88,18 +106,18 @@ test('Efetivos recebem autoavaliação separada e a média publicada vem dos tr�
     assert.equal(record.completed,true);
     assert.deepEqual(Object.keys(record).sort(),record.answers ? ['answers','completed'] : ['completed']);
   }
-  assert.equal([...f.docs.values()].some(({record}) => Object.hasOwn(record,'sum')),false);
+  assert.equal([...f.docs.values()].some(({record}) => Object.hasOwn(record,'sum')||Object.hasOwn(record,'totals')),false);
 });
 
-test('Substitutos recebem a média dos três gestores e residentes ficam fora da rodada',() => {
+test('Substitutos recebem a mediana dos gestores e residentes ficam fora da rodada',() => {
   const f = fixture();
   f.publish('substitute');
   assert.deepEqual(f.act('caio','TASKS').tasks,[]);
   for (const uid of f.chosen) f.submit(uid,f.task(uid,'caio'),4);
-  assert.equal(f.average('caio'),4);
-  assert.equal(f.average('duda'),null);
+  assert.equal(f.median('caio'),4);
+  assert.equal(f.median('duda'),null);
   f.publish('substitute');
-  assert.equal(f.average('caio'),4);
+  assert.equal(f.median('caio'),4);
   assert.match(renderFunctionalEvaluationScore(4),/4,00 de 4/);
 });
 
@@ -108,4 +126,8 @@ test('o contrato recusa notas inválidas e campos extras',() => {
   assert.equal(validFunctionalEvaluationRequest(input),true);
   assert.equal(validFunctionalEvaluationRequest({...input,email:'unexpected'}),false);
   assert.equal(validFunctionalEvaluationRequest({...input,answers:[1,2,'3',4,1]}),false);
+  assert.equal(validFunctionalEvaluationRequest({operation:'SELF_REPORT'}),true);
+  assert.equal(validFunctionalEvaluationRequest({operation:'SELF_REPORT',group:'team'}),false);
+  assert.equal(validFunctionalEvaluationRequest({operation:'MEDIANS',group:'team'}),true);
+  assert.equal(validFunctionalEvaluationRequest({operation:'MEDIANS',group:'resident'}),false);
 });

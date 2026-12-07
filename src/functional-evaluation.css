@@ -39,3 +39,22 @@
 .functional-evaluation--banner ul { margin-block: 4px 12px; }
 .functional-evaluation--banner footer { display: grid; margin: 0; }
 .functional-evaluation--banner footer a { text-align: center; }
+.functional-evaluation-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.functional-evaluation-actions button { min-height: 44px; padding: 7px; font-size: .84rem; line-height: 1.2; }
+.functional-evaluation-actions button:disabled { cursor: default; opacity: .5; }
+.functional-evaluation-form-header { display: grid; gap: 8px; margin-block: 8px 12px; }
+.functional-evaluation-form-header h2 { margin: 0; font-size: 1rem; }
+.functional-evaluation [data-evaluation-questions] { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.functional-evaluation [data-evaluation-questions] legend { margin-block-end: 8px; font-weight: 750; }
+.functional-evaluation [data-evaluation-questions]:disabled select { opacity: 1; }
+.functional-evaluation-report-panel { margin-top: 12px; }
+.functional-evaluation-report-panel h3 { margin: 0 0 6px; font-size: 1rem; }
+.functional-evaluation-report { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.functional-evaluation-report :is(th,td) { border-bottom: 1px solid #cbdcde; padding: 8px 4px; text-align: start; }
+.functional-evaluation-report td { font-variant-numeric: tabular-nums; }
+.functional-evaluation [data-evaluation-report] .functional-self-report { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.functional-self-report li { border: 1px solid #cbdcde; border-radius: 8px; padding: 8px; }
+.functional-self-report summary { cursor: pointer; font-weight: 700; }
+.functional-self-report dl { margin: 6px 0 0; }
+.functional-self-report dl div { margin-top: 6px; }
+.functional-self-report dd { margin: 0; }
