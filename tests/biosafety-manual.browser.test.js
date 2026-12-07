@@ -25,3 +25,38 @@ test('session change removes the complete manual and denied access never mounts 
  const page=await browser.newPage();await menu(page);await page.getByRole('button',{name:'MANUAL DE BIOSSEGURANÇA - HMT',exact:true}).click();await page.frameLocator('iframe').getByRole('heading',{name:'Manual de demonstração',exact:true}).waitFor();await page.evaluate(()=>window.invalidate());await page.getByText('Sua sessão mudou. Entre novamente para consultar o manual.',{exact:true}).waitFor();assert.equal(await page.locator('iframe').count(),0);
  await menu(page,'&manualDenied');await page.getByRole('button',{name:'MANUAL DE BIOSSEGURANÇA - HMT',exact:true}).click();await page.getByText('Sua sessão mudou. Entre novamente para consultar o manual.',{exact:true}).waitFor();assert.equal(await page.locator('iframe').count(),0);
 }));
+test('Gestão de Pessoas abre o menu compacto com Avaliação Funcional primeiro e mantém o Manual',()=>run(async browser=>{
+ const page=await browser.newPage();
+ for(const width of [320,390,1440]){
+  await page.setViewportSize({width,height:800});
+  await page.goto(base+'?peopleActivities');
+  const launcher=page.getByRole('button',{name:'NOVA ATIVIDADE',exact:true});
+  const menu=page.getByRole('navigation',{name:'Atividades de Gestão de Pessoas'});
+  const banner=page.getByRole('dialog',{name:'GESTÃO DE PESSOAS'});
+  assert.equal(await launcher.getAttribute('aria-expanded'),'false');
+  assert.equal(await menu.isVisible(),false);
+  await launcher.click();
+  assert.equal(await launcher.getAttribute('aria-expanded'),'true');
+  assert.deepEqual(await menu.locator('a,button').allTextContents(),
+   ['AVALIAÇÃO FUNCIONAL','MANUAL DE BIOSSEGURANÇA - HMT','ATIVIDADES DA ÁREA']);
+  assert.equal(await menu.getByRole('link').getAttribute('href'),'#/functional-evaluation/gestao');
+  const box=await banner.boundingBox();
+  assert.ok(box.height<325);
+  assert.ok(Math.abs(box.x+box.width/2-width/2)<2);
+  assert.ok(Math.abs(box.y+box.height/2-400)<2);
+  assert.equal(await page.getByText('Formulário existente').isVisible(),false);
+ }
+ await menuClick(page,'MANUAL DE BIOSSEGURANÇA - HMT');
+ await page.frameLocator('iframe').getByRole('heading',{name:'Manual de demonstração',exact:true}).waitFor();
+ await page.getByRole('button',{name:'VOLTAR PARA GESTÃO DE PESSOAS',exact:true}).click();
+ await menuClick(page,'ATIVIDADES DA ÁREA');
+ await page.getByText('Atividades de Gestão de Pessoas preservadas',{exact:true}).waitFor();
+ await page.goto(base+'?peopleActivities&regular');
+ await page.getByRole('button',{name:'NOVA ATIVIDADE',exact:true}).click();
+ assert.equal(await page.getByRole('link',{name:'AVALIAÇÃO FUNCIONAL',exact:true}).count(),0);
+ await page.getByRole('button',{name:'MANUAL DE BIOSSEGURANÇA - HMT',exact:true}).waitFor();
+}));
+
+function menuClick(page,name){
+ return page.getByRole('navigation',{name:'Atividades de Gestão de Pessoas'}).getByRole('button',{name,exact:true}).click();
+}

@@ -67,8 +67,8 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   assert.equal(await rops.locator('.ht-folder-progress').textContent(),'Não iniciado');
   assert.equal(await page.locator('.ht-head h2').textContent(),'GESTÃO DE DOCUMENTOS');
   assert.equal(await page.locator('.ht-breadcrumb, .ht-head p, .ht-folder-toolbar p').count(),0);
-  assert.equal(await page.locator('.ht-navigation-book').count(),4);
-  for(const [label,title] of [['Protocolos','PROTOCOLOS'],['Diretrizes','DIRETRIZES'],['ROPs','ROPs'],['Documentos administrativos','Documentos Administrativos']]){
+  assert.equal(await page.locator('.ht-navigation-book').count(),5);
+  for(const [label,title] of [['Protocolos','PROTOCOLOS'],['Diretrizes','DIRETRIZES'],['ROPs','ROPs'],['Documentos administrativos','Documentos Administrativos'],['Outros Documentos Institucionais','OUTROS DOCUMENTOS INSTITUCIONAIS']]){
     await page.getByRole('button',{name:label,exact:true}).click();
     assert.equal(await page.locator('.ht-head h2').textContent(),title);
     assert.equal(await page.locator('.ht-head h2').evaluate(el=>getComputedStyle(el).textAlign),'center');
@@ -80,7 +80,7 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   assert.ok(Math.abs(banner.width-1366*.9)<2&&banner.height<450,'navigation uses 90% width with content-sized height');
   assert.ok(Math.abs(banner.y+banner.height/2-500)<2,'desktop banner is vertically centered');
   const desktopCards=await page.locator('.ht-browser-grid').evaluate(grid=>[...grid.children].map(card=>({width:card.getBoundingClientRect().width,height:card.getBoundingClientRect().height})));
-  assert.equal(desktopCards.length,4);
+  assert.equal(desktopCards.length,5);
   assert.ok(Math.max(...desktopCards.map(card=>card.width))-Math.min(...desktopCards.map(card=>card.width))<2);
   assert.ok(Math.max(...desktopCards.map(card=>card.height))-Math.min(...desktopCards.map(card=>card.height))<2);
   await page.screenshot({path:'.local-preview/html-training-uniform-grid-desktop.png',fullPage:true});

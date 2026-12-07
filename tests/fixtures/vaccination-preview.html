@@ -22,6 +22,28 @@ if(new URL(location.href).searchParams.has('hub')){
  const {mountManagementHub}=await import('/src/management-hub.js');
  const cleanup=mountManagementHub(root,{access:{surveys:true,institutionalSurveys:true,biosafety:true,professional:true,epidemiological:true},initialPanel:'biosafety',displayName:profile.displayName,isSurveySessionCurrent:()=>valid,onExit:()=>{},
   openOccupationalHistory:async(host,panel,isCurrent,onBack)=>(panel==='vaccinationHistory'?mountVaccination:mountDosimetry)(host,{user,profile,onBack,clientFactory:async()=>client})});
+}else if(new URL(location.href).searchParams.has('peopleActivities')){
+ const {mountPeopleActivityMenu}=await import('/src/management-people-activities.js');
+ root.classList.add('app-shell');
+ root.innerHTML='<dialog class="management-area-dialog management-area-dialog--people-menu" aria-labelledby="people-title"><header class="management-area-dialog__header"><h2 id="people-title">GESTÃO DE PESSOAS</h2></header><div class="management-area-dialog__body"><details class="quick-form" open><summary>Formulário existente</summary><p>Formulário da atividade</p></details><section id="management-area-detail" class="management-area-detail"></section></div><footer class="management-area-dialog__footer"><button type="button">VOLTAR</button></footer></dialog>';
+ const dialog=root.querySelector('dialog'),detail=root.querySelector('#management-area-detail');
+ let cleanup;
+ const menu=(expanded=false)=>{
+  cleanup?.();
+  dialog.classList.add('management-area-dialog--people-menu');
+  dialog.classList.remove('management-area-dialog--people-manual');
+  cleanup=mountPeopleActivityMenu(detail,{
+   expanded,current:()=>valid,
+   evaluationHref:new URL(location.href).searchParams.has('regular')?'':'#/functional-evaluation/gestao',
+   onRecords:()=>{cleanup();detail.textContent='Atividades de Gestão de Pessoas preservadas';},
+   onManualOpen:()=>{dialog.classList.remove('management-area-dialog--people-menu');dialog.classList.add('management-area-dialog--people-manual');},
+   onManualBack:()=>menu(true),
+   manualOptions:{user,profile,loadManualModule:async()=>({mountBiosafetyManual:(host,args)=>mountBiosafetyManual(host,{...args,clientFactory:async()=>client})})}
+  });
+ };
+ menu();
+ dialog.querySelector('footer button').onclick=()=>{if(!cleanup.goBack())dialog.close();};
+ dialog.showModal();
 }else if(new URL(location.href).searchParams.has('entry')){
  const {mountVaccinationEntry}=await import('/src/vaccination-entry.js');
  let cleanup;const back=()=>{cleanup?.();root.textContent='Atividades de Gestão de Pessoas preservadas';};

@@ -5,8 +5,9 @@ const item=(id,category,subcategory='')=>({id,title:id,category,subcategory});
 const catalog=[item('one','Protocolos','Protocolos do SAHMT'),item('two','Protocolos','Protocolos da Instituição'),item('guide','Diretrizes'),item('risk','ROPs','Avaliação de riscos'),item('general','Documentos administrativos','Acesso geral'),item('restricted','Documentos administrativos','Acesso restrito')];
 test('folder roots follow the supplied outline with only authorized catalog counts',()=>{
  const root=trainingFolderLevel(catalog);
- assert.deepEqual(root.folders.map(f=>f.name),['Protocolos','Diretrizes','ROPs','Documentos administrativos']);
- assert.deepEqual(root.folders.map(f=>f.count),[2,1,1,2]);assert.deepEqual(root.trainings,[]);
+ assert.deepEqual(root.folders.map(f=>f.name),['Protocolos','Diretrizes','ROPs','Documentos administrativos','Outros Documentos Institucionais']);
+ assert.deepEqual(root.folders.map(f=>f.count),[2,1,1,2,0]);assert.deepEqual(root.trainings,[]);
+ assert.deepEqual(trainingFolderLevel(catalog,['Outros Documentos Institucionais']),{path:['Outros Documentos Institucionais'],folders:[],trainings:[]});
  const common=trainingFolderLevel(catalog.filter(t=>t.id!=='restricted'),['Documentos administrativos']);
  assert.equal(common.folders.find(f=>f.name==='Acesso restrito').count,0);
  assert.equal(JSON.stringify(common).includes('"id":"restricted"'),false);

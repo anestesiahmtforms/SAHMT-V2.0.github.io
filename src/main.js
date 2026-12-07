@@ -7,7 +7,7 @@ import {isChecklistScienceOpen} from './checklist-science-clock.js';
 import {createAccountMode} from './account-mode.js';
 import {canUseVacationModule} from './vacations-2027-domain.js';
 import {fbPerformanceEnabled,fbPerformanceReleaseEnabled} from './fb-performance-client.js';
-import {mountVaccinationEntry} from './vaccination-entry.js';
+import {mountPeopleActivityMenu, peopleActivitiesHash} from './management-people-activities.js';
 import {discardLegacyOfflineData} from './discard-legacy-offline-data.js';
 import './styles.css';
 import {operationalFolderAllowed, operationalRouteFolder, operationalFolders} from './operational-folders.js';
@@ -2223,7 +2223,7 @@ async function loadModule(route) {
         if(restoredArea&&evaluationCurrent()){
           selectedManagementAreaId=restoredArea.id;
           if(areaDialog&&!areaDialog.open)areaDialog.showModal();
-          await loadManagementAreaActivities(restoredArea);
+          await loadManagementAreaActivities(restoredArea,{peopleExpanded:location.hash.split('/')[3]==='atividades'});
         }
       }
     } else {
@@ -3783,19 +3783,25 @@ async function shareReportPdf(kind) {
   }
 }
 
-async function loadManagementAreaActivities(area) {
+async function loadManagementAreaActivities(area, {peopleRecords=false, peopleExpanded=false}={}) {
   cleanupDocumentTraining?.(); cleanupDocumentTraining=null;
   const detail = document.querySelector('#management-area-detail');
   const loadId = ++managementActivityLoad;
   const requestUid = session.user?.uid;
   if (!detail) return;
   if (!area) { detail.innerHTML = '<p class="empty-state">Selecione uma área.</p>'; return; }
-  if(typeof operationalFolderState==='function'){
-    const title=detail.closest?.('.management-area-dialog')?.querySelector('#management-area-dialog-title');
-    title?.setAttribute('data-folder-state',operationalFolderState('gestao/'+area.id)||'');
+  const areaDialog=detail.closest?.('.management-area-dialog');
+  const peopleArea=deployment.target==='FB'&&area.id==='area-gestao-de-pessoas';
+  const areaAllowed=typeof operationalContentAllowed!=='function'||operationalContentAllowed('gestao/'+area.id);
+  areaDialog?.classList.toggle('management-area-dialog--people-menu',peopleArea&&areaAllowed&&!peopleRecords);
+  areaDialog?.classList.remove('management-area-dialog--people-manual');
+  const title=areaDialog?.querySelector('#management-area-dialog-title');
+  if(title){
+    title.textContent=peopleArea?'GESTÃO DE PESSOAS':'ÁREA DE GESTÃO';
+    if(typeof operationalFolderState==='function')title.setAttribute('data-folder-state',operationalFolderState('gestao/'+area.id)||'');
   }
-  const activityForm=detail.closest?.('.management-area-dialog')?.querySelector('[data-module-form]');
-  if(activityForm)activityForm.hidden=typeof operationalContentAllowed==='function'&&!operationalContentAllowed('gestao/'+area.id);
+  const activityForm=areaDialog?.querySelector('[data-module-form]');
+  if(activityForm)activityForm.hidden=!areaAllowed;
   if (deployment.target === 'FB' && area.id === 'area-gestao-de-documentos') {
     detail.innerHTML = '<p class="loading" role="status">Carregando treinamentos…</p>';
     try {
@@ -3822,13 +3828,32 @@ async function loadManagementAreaActivities(area) {
     }
     return;
   }
-  if(typeof operationalContentAllowed==='function'&&!operationalContentAllowed('gestao/'+area.id)){
+  if(!areaAllowed){
     detail.innerHTML=renderOperationalFolderDirectory('gestao/'+area.id,{heading:false,folderState:operationalFolderState});
     const form=detail.closest('.management-area-dialog')?.querySelector('[data-module-form]');
     if(form)form.hidden=true;
     return;
   }
-  detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">ATIVIDADES</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">Nova atividade</button>' : ''}</header><p class="loading">Carregando atividades…</p>`;
+  if(peopleArea){
+    const current=()=>loadId===managementActivityLoad&&detail.isConnected&&session.user?.uid===requestUid&&session.status==='signed-in';
+    const showMenu=()=>{void loadManagementAreaActivities(area,{peopleExpanded:true});};
+    if(!peopleRecords){
+      const canEvaluate=functionalEvaluationEnabled&&session.accountMode!=='team'&&session.user?.emailVerified===true&&can('admin');
+      cleanupDocumentTraining=mountPeopleActivityMenu(detail,{
+        evaluationHref:canEvaluate?deployment.faBase+'#/functional-evaluation/gestao':'',expanded:peopleExpanded,current,
+        onRecords:()=>{void loadManagementAreaActivities(area,{peopleRecords:true});},
+        onManualOpen:()=>{
+          areaDialog.classList.remove('management-area-dialog--people-menu');
+          areaDialog.classList.add('management-area-dialog--people-manual');
+        },
+        onManualBack:showMenu,manualOptions:{user:session.user,profile:session.profile,folderAllowed:operationalContentAllowed,folderState:operationalFolderState}
+      });
+      detail.querySelector('[data-people-activities]')?.focus({preventScroll:true});
+      return;
+    }
+    cleanupDocumentTraining=Object.assign(()=>{},{goBack:()=>{if(!current())return false;showMenu();return true;}});
+  }
+  detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">ATIVIDADES</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">'+(peopleArea?'Criar atividade':'Nova atividade')+'</button>' : ''}</header><p class="loading">Carregando atividades…</p>`;
   detail.querySelector('#new-area-activity')?.addEventListener('click', () => {
     const form = document.querySelector('#activity-area');
     if (form) form.value = area.id;
@@ -3890,7 +3915,7 @@ async function loadManagementAreaActivities(area) {
     const equipmentView = area.id === 'area-gestao-de-equipamentos'
       ? can('equipmentManage') ? '<div id="equipment-management-root"></div>' : '<section class="equipment-manager"><h4>Equipamentos</h4><p class="empty-state">Esta área exige a permissão Gerenciar equipamentos.</p></section>'
       : '';
-    detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">${activities.length} ATIVIDADE(S)</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">Nova atividade</button>' : ''}</header>${assignmentEditor}${scoringRuleForm}${indicatorForm}${planForm}${documentsView}${documentOptions.htmlTrainingOnly ? '' : documentForm}${equipmentView}${indicatorsView}${plansView}${activities.length ? `<ul class="record-list">${activities.map((item) => {
+    detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">${activities.length} ATIVIDADE(S)</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">'+(peopleArea?'Criar atividade':'Nova atividade')+'</button>' : ''}</header>${assignmentEditor}${scoringRuleForm}${indicatorForm}${planForm}${documentsView}${documentOptions.htmlTrainingOnly ? '' : documentForm}${equipmentView}${indicatorsView}${plansView}${activities.length ? `<ul class="record-list">${activities.map((item) => {
       const responsible = item.responsibleUids?.includes(session.user.uid);
       const scoreReview = scoreReviewByActivity.get(item.id);
       const action = responsible && item.status === 'OPEN' ? `<button class="secondary-button" type="button" data-activity-id="${escapeHtml(item.id)}" data-next-status="IN_PROGRESS">Iniciar</button>` :
@@ -4232,19 +4257,7 @@ async function loadManagementAreaActivities(area) {
     detail.innerHTML = `<p class="empty-state">Não foi possível carregar as atividades. ${escapeHtml(error.message || '')}</p>`;
   }
 
-  if(deployment.target==='FB'&&area.id==='area-gestao-de-pessoas'&&loadId===managementActivityLoad&&detail.isConnected&&session.user?.uid===requestUid){
-    if(functionalEvaluationEnabled&&session.status==='signed-in'&&
-       session.accountMode!=='team'&&session.user?.emailVerified===true&&can('admin')){
-      detail.insertAdjacentHTML('afterbegin','<div class="management-people-actions"><a class="secondary-button" href="'+
-        escapeHtml(deployment.faBase+'#/functional-evaluation/gestao')+'">AVALIAÇÃO FUNCIONAL</a></div>');
-    }
-    let previousCleanup=cleanupDocumentTraining;
-    const entryCleanup=mountVaccinationEntry(detail,{manualOnly:true,user:session.user,profile:session.profile,folderAllowed:operationalContentAllowed,folderState:operationalFolderState,
-      valid:()=>loadId===managementActivityLoad&&detail.isConnected&&session.user?.uid===requestUid&&session.status==='signed-in',
-      onOpen:()=>{previousCleanup?.();previousCleanup=null;},onBack:()=>{void loadManagementAreaActivities(area);}});
-    const cleanup=()=>{previousCleanup?.();previousCleanup=null;entryCleanup();};
-    cleanup.goBack=()=>entryCleanup.goBack();cleanupDocumentTraining=cleanup;
-  }
+
 }
 
 async function loadActivityInteractions(panel, activityId) {
@@ -5574,9 +5587,9 @@ async function render() {
     }
     const uid=session.user.uid;
     const isCurrent=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
-    app.innerHTML='<main class="main-content"><section class="panel functional-evaluation" aria-labelledby="functional-evaluation-title"><h1 id="functional-evaluation-title">Avaliação Funcional</h1>'+
-      '<p data-evaluation-status role="status">Carregando…</p><div data-evaluation-panel></div><footer><a class="secondary-button" href="'+
-      (evaluationAdmin?escapeHtml(deployment.fbBase+'#/management/area-gestao-de-pessoas'):'#/home')+'">Voltar</a></footer></section></main>';
+    app.innerHTML='<main class="main-content'+(evaluationAdmin?' functional-evaluation-stage':'')+'"><section class="panel functional-evaluation'+(evaluationAdmin?' functional-evaluation--banner':'')+'" aria-labelledby="functional-evaluation-title"><header><h1 id="functional-evaluation-title">Avaliação Funcional</h1></header>'+
+      '<div class="functional-evaluation-body"><p data-evaluation-status role="status">Carregando…</p><div data-evaluation-panel></div></div><footer><a class="secondary-button" href="'+
+      (evaluationAdmin?escapeHtml(deployment.fbBase+peopleActivitiesHash):'#/home')+'">Voltar</a></footer></section></main>';
     try {
       const [{mountFunctionalEvaluation},{requestFunctionalEvaluation},{auth}]=await Promise.all([
         import('./functional-evaluation-ui.js'),import('./functional-client.js'),import('./firebase-auth.js'),import('./functional-evaluation.css')]);

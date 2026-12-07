@@ -64,3 +64,43 @@
 @media(max-width:600px){.biosafety-grid .biosafety-choice.biosafety-book{min-height:146px;grid-template-columns:44px minmax(0,1fr) 22px;gap:12px;padding:20px 16px 22px 34px}.biosafety-book .document-action-icon{width:44px;height:48px;padding:8px}.biosafety-book>span:first-of-type{font-size:.9rem;letter-spacing:.01em}.biosafety-book>span:last-child{width:22px;height:22px}}
 @media(max-width:360px){.biosafety-grid .biosafety-choice.biosafety-book{grid-template-columns:40px minmax(0,1fr);padding-right:14px}.biosafety-book .document-action-icon{width:40px;height:44px}.biosafety-book>span:last-child{display:none}}
 @media(prefers-reduced-motion:reduce){.biosafety-grid .biosafety-choice.biosafety-book{transition:none}}
+.management-area-dialog.management-area-dialog--people-menu {
+  inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+         max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  width: min(27rem, calc(100% - 24px));
+  max-width: calc(100% - 24px);
+  height: fit-content;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 10px;
+  gap: 8px;
+}
+.management-area-dialog--people-menu .management-area-dialog__header { justify-content: center; padding: 2px 0 5px; text-align: center; }
+.management-area-dialog--people-menu .management-area-dialog__body { scrollbar-gutter: auto; }
+.management-area-dialog--people-menu .management-area-dialog__body > .quick-form,
+.management-area-dialog--people-manual .management-area-dialog__body > .quick-form { display: none; }
+.management-area-dialog--people-menu #management-area-detail { display: grid; gap: 8px; border: 0; padding: 0; background: transparent; }
+#management-people-items:not([hidden]) { display: grid; gap: 8px; }
+#management-people-items .management-vaccination-launch { display: block; border: 0; margin: 0; padding: 0; background: transparent; }
+.management-area-dialog--people-menu [data-people-activities],
+#management-people-items :is(a,button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: .85rem;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
+#management-people-items .management-vaccination-launch button { gap: 6px; }
+#management-people-items .management-vaccination-launch .document-action-icon { width: 18px; height: 18px; }
+#management-people-items [data-people-evaluation] {
+  background: #e3f1f5;
+  color: #153d54;
+  border-color: #77a6b8;
+  text-decoration: none;
+}
+.management-area-dialog--people-menu .management-area-dialog__footer { padding: 5px 0 0; }

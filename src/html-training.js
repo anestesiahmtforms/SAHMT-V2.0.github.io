@@ -3,13 +3,12 @@ import './html-training.css';
 import { deployment } from './deployment-context.js';
 import { escapeHtml as h, canManageTraining, isTrainingAdmin, readerDocument } from './html-training-model.js';
 import { mountTrainingAudit } from './html-training-audit.js';
-import {trainingCategories,trainingFolderLevel,trainingPathAllowed,trainingAccessPath,validTrainingFolderPath,parseTrainingFolderAccess} from './html-training-folders.js';
+import {trainingCategories,trainingFolderLevel,trainingPathAllowed,trainingAccessPath,validTrainingFolderPath,parseTrainingFolderAccess,initialTrainingFolderAccess} from './html-training-folders.js';
 import {renderTrainingDocumentCard} from './html-training-card.js';
 import {htmlTrainingActivityState,htmlTrainingFolderActivityState,unconfirmedTrainingActivity,loadHtmlTrainingDocument,hydrateHtmlTrainingActivities} from './html-training-activity.js';
 import {mountReadingTracker} from './html-training-reading.js';
 
 const categories = trainingCategories;
-const initialTrainingFolderAccess=Object.freeze({version:0,disabled:Object.freeze(categories.map(category=>JSON.stringify([category])))});
 const folderErrorMessages={FOLDER_INDEX_REQUIRED:'O controle de pastas precisa ser atualizado pelo administrador. Seu acesso ao conteúdo permanece suspenso até essa atualização.',FOLDER_INDEX_TOO_LARGE:'O acervo excede o limite desta preparação. O administrador precisa organizar a migração antes de desativar pastas.'};
 const uuid = () => globalThis.crypto.randomUUID();
 const button = (action, label, extra='') => `<button type="button" data-ht="${action}" ${extra}>${label}</button>`;
@@ -200,7 +199,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   function renderBusy(){root.setAttribute('aria-busy',String(busy));root.querySelectorAll('button[data-ht]').forEach(b=>{if(!b.dataset.locked)b.disabled=busy&&b.dataset.ht!=='back';});}
   function top(){
     if(mode==='catalog'){
-      const titles={Protocolos:'PROTOCOLOS',Diretrizes:'DIRETRIZES',ROPs:'ROPs','Documentos administrativos':'Documentos Administrativos'};
+      const titles={Protocolos:'PROTOCOLOS',Diretrizes:'DIRETRIZES',ROPs:'ROPs','Documentos administrativos':'Documentos Administrativos','Outros Documentos Institucionais':'OUTROS DOCUMENTOS INSTITUCIONAIS'};
       const title=folderPath.length>1?folderPath.at(-1):folderPath.length?(titles[folderPath[0]]||folderPath[0]):'GESTÃO DE DOCUMENTOS';
       const activation=folderPath.length&&accessAdmin()?trainingFolderToggle(folderPath,true):'';
       return `<header class="ht-head"><div><h2${titleTint(folderPath)}>${h(title)}</h2></div>${activation}${activitySelection&&!folderPath.length?button('cancel-activity','VOLTAR À CONVOCAÇÃO','class="ht-secondary"'):''}</header>`;
@@ -224,7 +223,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
       ?renderTrainingDocumentCard(t,{compact:leaf,canManage:canManageTraining(t,user,profile),activity:activityFor(t),folderState:folderState(trainingAccessPath(t))})
       :renderTrainingDocumentCard(t,{compact:leaf,inactive:true})).join('');
     const count=level.folders.length+visible.length;
-    const grid=count?`<div class="ht-browser-grid ht-folders${visible.length?' ht-catalog':''}${leaf?' ht-compact-documents':''}" style="--ht-grid-rows:${Math.ceil(count/2)};--ht-document-count:${Math.max(1,visible.length)};--ht-document-rows:${Math.max(1,Math.ceil(visible.length/2))}" role="group" aria-label="Pastas e documentos">${folders}${documents}</div>`:'<div class="ht-empty"><h3>Nenhum documento disponível nesta pasta</h3><p>Somente os materiais autorizados para seu perfil aparecem aqui.</p></div>';
+    const grid=count?`<div class="ht-browser-grid ht-folders${!folderPath.length?' ht-root-folders':''}${visible.length?' ht-catalog':''}${leaf?' ht-compact-documents':''}" style="--ht-grid-rows:${Math.ceil(count/2)};--ht-document-count:${Math.max(1,visible.length)};--ht-document-rows:${Math.max(1,Math.ceil(visible.length/2))}" role="group" aria-label="Pastas e documentos">${folders}${documents}</div>`:'<div class="ht-empty"><h3>Nenhum documento disponível nesta pasta</h3><p>Somente os materiais autorizados para seu perfil aparecem aqui.</p></div>';
     const preparation=accessAdmin()&&!folderIndexReady
       ?'<p class="ht-notice">Prepare o controle de pastas para liberar a desativação.</p>'+button('build-folder-index','Preparar controle de pastas','class="ht-secondary"')
       :'';

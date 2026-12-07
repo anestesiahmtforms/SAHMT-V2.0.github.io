@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {staleModuleFailure} from '../src/app-repair.js';
 
 const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8').replaceAll('\r\n','\n');
-const start=main.indexOf('async function loadManagementAreaActivities(area) {');
+const start=main.indexOf('async function loadManagementAreaActivities(area,');
 const end=main.indexOf('  detail.innerHTML = `<header',start);
 assert.ok(start>=0&&end>start);
 const source=main.slice(start,end).replace("await import('./html-training.js')",'await loadTrainingModule()')+'\n}';

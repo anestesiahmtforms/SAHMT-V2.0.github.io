@@ -11,3 +11,31 @@
 .functional-evaluation select { width: 100%; }
 .functional-evaluation ul { margin-block: 1rem; padding-inline-start: 1.4rem; }
 .functional-evaluation footer { margin-top: 1.5rem; }
+.functional-evaluation-stage {
+  display: grid;
+  width: 100%;
+  max-width: none;
+  align-content: center;
+  justify-items: center;
+  min-height: 100dvh;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+           max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: #173f57;
+}
+.functional-evaluation--banner {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  width: min(100%, 35rem);
+  max-height: calc(100dvh - 24px);
+  padding: clamp(14px, 3vw, 20px);
+  border-radius: 20px;
+  background: linear-gradient(145deg, #fffaf0, #e6eff2);
+}
+.functional-evaluation--banner h1 { margin: 0; text-align: center; font-size: clamp(1.1rem, 4vw, 1.5rem); }
+.functional-evaluation--banner .functional-evaluation-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.functional-evaluation--banner [data-evaluation-status]:empty { margin: 0; }
+.functional-evaluation--banner form { gap: 10px; }
+.functional-evaluation--banner ul { margin-block: 4px 12px; }
+.functional-evaluation--banner footer { display: grid; margin: 0; }
+.functional-evaluation--banner footer a { text-align: center; }

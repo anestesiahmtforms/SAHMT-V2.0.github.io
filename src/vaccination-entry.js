@@ -1,5 +1,5 @@
 /** Keep existing activities until the professional opens Biossegurança. */
-export function mountVaccinationEntry(root,{user,profile,manualOnly=false,folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'inactive',valid=()=>true,onOpen=()=>{},onBack=()=>{},loadModule=()=>import('./vaccination.js'),loadDosimetryModule=()=>import('./dosimetry.js'),loadManualModule=()=>import('./biosafety-manual.js')}={}){
+export function mountVaccinationEntry(root,{user,profile,manualOnly=false,launcherHost=root,folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'inactive',valid=()=>true,onOpen=()=>{},onBack=()=>{},loadModule=()=>import('./vaccination.js'),loadDosimetryModule=()=>import('./dosimetry.js'),loadManualModule=()=>import('./biosafety-manual.js')}={}){
  const folder='gestao/area-gestao-de-pessoas/biosseguranca';
  const childFolder={vaccination:folder+'/vacinacao',dosimetry:folder+'/dosimetria',manual:folder+'/manual'};
  let disposed=false,active=null,loading=false,stage='entry',generation=0;
@@ -14,7 +14,7 @@ export function mountVaccinationEntry(root,{user,profile,manualOnly=false,folder
   launcher.disabled=manualOnly;
  }
  launcher.setAttribute('data-folder-state',folderState(manualOnly?childFolder.manual:folder)||'');
- root.prepend(section);
+ launcherHost.prepend(section);
  const live=()=>!disposed&&root.isConnected&&valid();
  function menu(){
   if(!live())return;generation++;active?.();active=null;stage='menu';loading=false;

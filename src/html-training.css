@@ -208,3 +208,9 @@
  .management-area-dialog--leaf-banner .management-area-dialog__footer{padding-top:4px}
  .management-area-dialog--leaf-banner .management-area-dialog__footer button{min-height:32px;padding:5px 10px}
 }
+
+@media (min-width: 651px) {
+  .management-document-banner .ht-catalog-view .ht-root-folders {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
