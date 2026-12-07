@@ -347,6 +347,36 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
 .functional-performance-entries li + li { border-top: 1px solid #8996a644; }
 .functional-performance-entries small { display: block; }
 .functional-entry-points { white-space: nowrap; }
+/* Pastel cards distinguish activity point sources without dark fills. */
+.functional-score-topic-card {
+  --score-card-bg: #edf7ff;
+  --score-card-border: #bddcf4;
+  --score-card-accent: #246b9a;
+  padding: .85rem 1rem;
+  margin: .75rem 0;
+  border: 1px solid var(--score-card-border);
+  border-left: 4px solid var(--score-card-accent);
+  border-radius: .85rem;
+  background: var(--score-card-bg);
+  color: #263747;
+  box-shadow: 0 2px 7px rgba(18, 41, 55, .05);
+}
+.functional-score-topic-card[data-score-card-color="1"] { --score-card-bg: #ebf8f0; --score-card-border: #b8e2c9; --score-card-accent: #267c4c; }
+.functional-score-topic-card[data-score-card-color="2"] { --score-card-bg: #fff5e9; --score-card-border: #f2d5ae; --score-card-accent: #9c6029; }
+.functional-score-topic-card[data-score-card-color="3"] { --score-card-bg: #f4efff; --score-card-border: #d9c8f5; --score-card-accent: #7355a2; }
+.functional-score-topic-card[data-score-card-color="4"] { --score-card-bg: #fff0f5; --score-card-border: #efc2d3; --score-card-accent: #a34771; }
+.functional-score-topic-card[data-score-card-color="5"] { --score-card-bg: #edf9fa; --score-card-border: #bde5e8; --score-card-accent: #277b84; }
+.functional-score-topic-card h4 { color: var(--score-card-accent); margin: 0 0 .45rem; font-weight: 800; }
+.functional-score-topic-card ul { list-style: none; margin: 0; padding: 0; }
+.functional-score-topic-card li { display: flex; align-items: baseline; justify-content: space-between; gap: .65rem; padding: .55rem 0; }
+.functional-score-topic-card li + li { border-top: 1px solid var(--score-card-border); }
+.functional-score-topic-card small { display: block; color: #425666; }
+.functional-score-topic-card .functional-entry-points { color: #263747; font-weight: 800; }
+@media (max-width: 480px) {
+  .functional-score-topic-card { padding: .75rem; }
+  .functional-score-topic-card li { align-items: flex-start; flex-wrap: wrap; }
+}
+
 .functional-scoring-form :is(input, select) { width: 100%; min-width: 0; }
 .functional-scoring-form fieldset[hidden] { display: none; }
 .fi-admin-dialog:has([data-score-host]) > header :is(.eyebrow, h1) {
