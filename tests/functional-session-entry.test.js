@@ -291,7 +291,7 @@ test('the total view shows the confirmed activity percentage and waits for a rea
  const f=ui({scoreDocs,contributionHistory:async()=>{contributionReads++;throw Error('not expected');}}),cleanup=await f.run();
  try{
   f.openSource('performance');await turn();
-  assert.equal(f.detailTitle.textContent,'DESEMPENHO TOTAL');
+  assert.equal(f.detailTitle.textContent,'DESEMPENHO FINAL');
   assert.match(f.detailBody.innerHTML,/DESEMPENHO EM ATIVIDADES[\s\S]*81%/);
   assert.match(f.detailBody.innerHTML,/DESEMPENHO FUNCIONAL[\s\S]*Aguardando avaliação/);
   assert.match(f.detailBody.innerHTML,/SEU DESEMPENHO FINAL[\s\S]*data-fk-final data-tone="pending"/);
@@ -573,7 +573,7 @@ test('administrator selection clears the previous profile and ignores responses 
   own.resolve();await first;await turn();
   f.openSource('performance');
   assert.equal(f.detail.open,true);
-  assert.equal(f.detailTitle.textContent,'DESEMPENHO TOTAL');
+  assert.equal(f.detailTitle.textContent,'DESEMPENHO FINAL');
   await turn();
   assert.match(f.detailBody.innerHTML,/DESEMPENHO EM ATIVIDADES[\s\S]*81%/);
   assert.match(f.detailBody.innerHTML,/data-fk-final data-tone="pending"/);
