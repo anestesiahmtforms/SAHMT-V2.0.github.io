@@ -1,20 +1,20 @@
 import {getIndicator} from './qmentum-catalog.js';
 import {RESULT_LABELS,compareResults,percent} from './qmentum-engine.js';
-import {classifyChartBand,classifyThreshold,validRatio,validatedTarget} from './qmentum-thresholds.js';
+import {classifyChartBand,classifyThreshold,validChartRatio,validRatio,validatedTarget} from './qmentum-thresholds.js';
 export const escapeQ=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const MONTHS=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const chartPercentFormatter=new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2});
-const chartPercent=(value,{direction=null,target=null,inclusive=true,boundary=false}={})=>{
- if(!validRatio(value))return '—';
+const chartPercent=(value,{direction=null,target=null,inclusive=true,boundary=false,allowOverflow=false}={})=>{
+ if(!validChartRatio(value,{allowOverflow}))return '—';
  const classification=classifyThreshold(value,direction,target,{inclusive});
- const visual=classifyChartBand(value,target);
+ const visual=classifyChartBand(value,target,{allowOverflow});
  const minimumDigits=value>0&&value<.00005?Math.max(2,1-Math.floor(Math.log10(value*100))):2;
  // Preserve a nonzero rate, incomplete compliance, and the visible side of a cutoff.
  for(let digits=boundary?Math.max(12,minimumDigits):minimumDigits;digits<=18;digits++){
   const rounded=Number(value.toFixed(digits+2));
-  if(value>0&&rounded===0||value<1&&rounded===1)continue;
+  if(value>0&&rounded===0||value!==1&&rounded===1)continue;
   if(classification&&classifyThreshold(rounded,direction,target,{inclusive})?.band!==classification.band)continue;
-  if(visual&&classifyChartBand(rounded,target)?.band!==visual.band)continue;
+  if(visual&&classifyChartBand(rounded,target,{allowOverflow})?.band!==visual.band)continue;
   return new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:digits}).format(value);
  }
  return chartPercentFormatter.format(value);
@@ -24,8 +24,8 @@ const ratePalette={
  yellow:{fill:'#e9b52d',ink:'#765307',label:'amarelo: de 50% até 100% da meta'},
  green:{fill:'#329866',ink:'#175c3b',label:'verde: abaixo de 50% da meta'}
 };
-function ratePresentation(ratio,target) {
- const classification=classifyChartBand(ratio,target);
+function ratePresentation(ratio,target,options={}) {
+ const classification=classifyChartBand(ratio,target,options);
  if(!classification)return null;
  const {band}=classification,{fill,ink}=ratePalette[band];
  const label=target===0&&band==='green'?'verde: valor zero para meta zero':ratePalette[band].label;
@@ -39,25 +39,27 @@ export function indicatorRate(ratio,direction,target=null,{inclusive=true}={}) {
 const targetComparison=(direction,inclusive)=>direction==='higher'?(inclusive?'≥':'>'):(inclusive?'≤':'<');
 const targetLabel=(target,direction,inclusive=true)=>`${targetComparison(direction,inclusive)} ${chartPercent(target,{boundary:true})}`;
 const adoptionDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.split('-').reverse().join('/'):value;
-function benchmarkNotes(benchmark,target,direction,{varying=false,inclusive=true,unreviewed=false,months=[],currentReference=false}={}) {
+function benchmarkNotes(benchmark,target,direction,{varying=false,inclusive=true,unreviewed=false,months=[],currentReference=false,resultLabels=RESULT_LABELS}={}) {
  const colorRule=target===null&&!varying?'As colunas ficam neutras enquanto não houver referência numérica aplicável.':
   target===0&&!varying?'Meta zero: valor zero em verde; qualquer valor positivo em vermelho.':
    'Cores pela comparação numérica: verde abaixo de 50% da meta; amarelo de 50% até 100% da meta; vermelho acima de 100% da meta. A igualdade numérica à meta permanece amarela. A mesma regra visual vale para todos os indicadores; o sentido clínico e o comparador da referência são critérios separados.';
  const sources=(benchmark?.sources||[]).filter(source=>/^https:\/\//.test(source.url||''));
+ const unreviewedKinds=resultLabels===RESULT_LABELS?'Taxas informadas e resultados com definição pendente':'Taxas informadas e contagens registradas';
  return `<details class="qm-benchmark-details"><summary>Referência e critério</summary>
   ${benchmark?.originLabel?`<p>${escapeQ(benchmark.originLabel)}</p>`:''}
   ${currentReference?`<p>Referência adotada em ${escapeQ(adoptionDate(benchmark.adoptedOn))}, aplicada à comparação de todo o período exibido. Os dados e as definições históricas permanecem preservados.</p>`:''}
   ${benchmark?.criterion?`<p>${escapeQ(benchmark.criterion)}</p>`:''}
   <p>${escapeQ(colorRule)}</p>
   ${target!==null||varying?'<p>Linha contínua: meta de referência. Linha tracejada: 50% da meta.</p>':''}
-  ${unreviewed?'<p>Taxas informadas e resultados com definição pendente recebem cores pela comparação numérica. O estado do dado permanece identificado; a cor não aprova os registros.</p>':''}
+  ${unreviewed?`<p>${unreviewedKinds} recebem cores pela comparação numérica. O estado do dado permanece identificado; a cor não aprova os registros.</p>`:''}
   ${varying?`<p>Cada mês usa a referência da sua competência.</p><ul>${months.map(({month,benchmark:reference})=>`<li>${MONTHS[month-1]}: ${reference.target===null?'sem limite':escapeQ(targetLabel(reference.target,direction,reference.targetInclusive))} · ${escapeQ(reference.originLabel||'Meta validada')}${reference.definitionVersion?` · definição ${escapeQ(reference.definitionVersion)}`:''}${reference.validFrom?` · vigência ${escapeQ(reference.validFrom)}`:''}</li>`).join('')}</ul>`:''}
   ${sources.length?`<ul>${sources.map(source=>`<li><a href="${escapeQ(source.url)}" target="_blank" rel="noopener noreferrer">${escapeQ(source.title)}</a></li>`).join('')}</ul>`:''}
  </details>`;
 }
-export function annualColumnChart(series,lastMonth,direction,{benchmark=null}={}) {
+export function annualColumnChart(series,lastMonth,direction,{benchmark=null,allowOverflow=false,resultLabels=RESULT_LABELS}={}) {
  const months=series.slice(0,lastMonth);
  if(!months.length)return '<p class="qm-annual-empty">Nenhuma competência disponível neste ano.</p>';
+ const labels={...RESULT_LABELS,...resultLabels};
  direction=direction??getIndicator(months.find(item=>item.result?.indicatorId)?.result.indicatorId)?.direction;
  const references=months.map(item=>{
   const reference=item.benchmark??benchmark??{target:validatedTarget(item.result),originLabel:'Meta institucional validada'};
@@ -67,9 +69,10 @@ export function annualColumnChart(series,lastMonth,direction,{benchmark=null}={}
  const varying=targets.length>1,target=varying?null:references[0].target,inclusive=references[0].targetInclusive;
  const thresholds=references.map(reference=>classifyChartBand(0,reference.target));
  const halfBoundary=varying?null:thresholds[0]?.halfBoundary??null;
- const values=months.map(({result})=>validRatio(result?.ratio)?result.ratio:null);
- const maximum=Math.max(...values,...thresholds.flatMap(threshold=>threshold?[threshold.target,threshold.halfBoundary]:[]),0)*1.15||1;
- const displayedRates=values.map((value,index)=>chartPercent(value,{direction,target:references[index].target,inclusive:references[index].targetInclusive}));
+ const values=months.map(({result})=>validChartRatio(result?.ratio,{allowOverflow})?result.ratio:null);
+ const maximum=Math.max(...values,...thresholds.flatMap(threshold=>threshold?[threshold.target,threshold.halfBoundary]:[]),0)||1;
+ const plotWeight=value=>value/maximum/1.15;
+ const displayedRates=values.map((value,index)=>chartPercent(value,{direction,target:references[index].target,inclusive:references[index].targetInclusive,allowOverflow}));
  const limitText=(value,accepted=true)=>`Limite ${direction==='higher'?'mínimo':'máximo'}: ${targetLabel(value,direction,accepted)}`;
  const limitLabel=varying?'Limites conforme a competência':target===null?'Limite aceitável: não definido':limitText(target,inclusive);
  const origins=[...new Set(references.map(reference=>reference.originLabel).filter(Boolean))];
@@ -80,16 +83,16 @@ export function annualColumnChart(series,lastMonth,direction,{benchmark=null}={}
   <ol class="qm-annual-columns">${months.map(({month,result},index)=>{
    const ratio=values[index],label=MONTHS[month-1];
    const state=ratio===null?'missing':ratio===0?'zero':'value';
-   const weight=ratio>0?ratio/maximum:0;
+   const weight=ratio>0?plotWeight(ratio):0;
    const displayedRate=displayedRates[index];
    const reference=references[index],threshold=thresholds[index];
-   const appearance=['VALID','PROVISIONAL','INFORMED'].includes(result?.status)?ratePresentation(ratio,reference.target):null;
+   const appearance=['VALID','PROVISIONAL','INFORMED'].includes(result?.status)?ratePresentation(ratio,reference.target,{allowOverflow}):null;
    const markers=threshold?[
     {kind:'limit',value:threshold.target,label:limitText(threshold.target,reference.targetInclusive)},
     ...(threshold.halfBoundary!==threshold.target?[{kind:'half',value:threshold.halfBoundary,label:`50% da meta: ${chartPercent(threshold.halfBoundary,{boundary:true})}`}]:[])
-   ].map(marker=>`<span class="qm-annual-limit qm-annual-limit--${marker.kind}" data-qm-threshold="${marker.kind}" style="--qm-threshold-weight:${marker.value/maximum}" title="${escapeQ(marker.label)}" aria-hidden="true"></span>`).join(''):'';
-   const detail=ratio===null?RESULT_LABELS[result?.status]||'Sem dados':displayedRate;
-   const validation=ratio!==null&&result?.status!=='VALID'?` · ${RESULT_LABELS[result?.status]||'Dados não validados'}`:'';
+   ].map(marker=>`<span class="qm-annual-limit qm-annual-limit--${marker.kind}" data-qm-threshold="${marker.kind}" style="--qm-threshold-weight:${plotWeight(marker.value)}" title="${escapeQ(marker.label)}" aria-hidden="true"></span>`).join(''):'';
+   const detail=ratio===null?labels[result?.status]||'Sem dados':displayedRate;
+   const validation=ratio!==null&&result?.status!=='VALID'?` · ${labels[result?.status]||'Dados não validados'}`:'';
    return `<li data-qm-column="${month}" data-state="${state}"${appearance?.attributes??''} aria-label="${label}: ${escapeQ(detail+validation)}${appearance?` · ${appearance.label}`:''}${varying&&reference.target!==null?` · ${escapeQ(limitText(reference.target,reference.targetInclusive))}`:''}">
     <span class="qm-annual-track">
      ${markers}
@@ -98,7 +101,7 @@ export function annualColumnChart(series,lastMonth,direction,{benchmark=null}={}
     </span>
     <span class="qm-annual-month">${label}</span>
    </li>`;
-  }).join('')}</ol>${benchmarkNotes(notes,target,direction,{varying,inclusive,currentReference,unreviewed:months.some(({result})=>validRatio(result?.ratio)&&result?.status!=='VALID'),months:months.map((item,index)=>({...item,benchmark:references[index]}))})}
+  }).join('')}</ol>${benchmarkNotes(notes,target,direction,{varying,inclusive,currentReference,resultLabels,unreviewed:months.some(({result})=>validChartRatio(result?.ratio,{allowOverflow})&&result?.status!=='VALID'),months:months.map((item,index)=>({...item,benchmark:references[index]}))})}
  </figure>`;
 }
 export function monthlyChart(series,{title='Evolução mensal',target=null}={}) {

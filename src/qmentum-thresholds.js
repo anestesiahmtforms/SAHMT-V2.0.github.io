@@ -1,9 +1,12 @@
 /** A proportion remains unrounded until it is presented to the user. */
 export const validRatio=value=>Number.isFinite(value)&&value>=0&&value<=1;
 
+/** Capacity charts can explicitly allow totals above their planned denominator. */
+export const validChartRatio=(value,options={})=>Number.isFinite(value)&&value>=0&&(value<=1||options?.allowOverflow===true);
+
 /** Visual bands requested for every chart, separate from clinical attainment. */
-export function classifyChartBand(ratio,target) {
- if(!validRatio(ratio)||!validRatio(target))return null;
+export function classifyChartBand(ratio,target,options={}) {
+ if(!validChartRatio(ratio,options)||!validRatio(target))return null;
  const halfBoundary=target/2;
  const band=target===0?(ratio===0?'green':'red'):
   ratio>target?'red':ratio<halfBoundary?'green':'yellow';

@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+import {chromium,webkit} from 'playwright';
+
+const engine=process.env.SAHMT_BROWSER_ENGINE==='webkit'||process.env.QMENTUM_BROWSER==='webkit'?webkit:chromium;
+const launchOptions={headless:true,
+ ...(process.env.QMENTUM_BROWSER_CHANNEL?{channel:process.env.QMENTUM_BROWSER_CHANNEL}:{}),
+ ...(process.env.SAHMT_TEST_BROWSER_PATH?{executablePath:process.env.SAHMT_TEST_BROWSER_PATH}:{})
+};
+async function fixture(page,base,options={}) {
+ await page.goto(base+'tests/fixtures/strategic-indicators.html');
+ await page.evaluate(async({base,options})=>{
+  const {mountStrategicFixture}=await import(base+'tests/fixtures/strategic-indicators-fixture.js');
+  window.strategic=mountStrategicFixture(document.querySelector('#root'),options);
+ },{base,options});
+}
+async function preview(run) {
+ const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ try{
+  browser=await engine.launch(launchOptions);
+  await server.listen();
+  const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+server.config.base;
+  await run({browser,origin,base});
+ }finally{await browser?.close();await server.close();}
+}
+
+test('strategic overview shows seventeen empty charts, fourteen references and three pending targets',{timeout:60000},async()=>{
+ await preview(async({browser,origin,base})=>{
+  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:1440,height:1000}]){
+   const page=await browser.newPage({viewport}),errors=[];
+   page.on('pageerror',error=>errors.push(error.message));
+   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+   await fixture(page,base);
+   const dialog=page.locator('.management-hub-dialog'),cards=page.locator('[data-strategic-card]');
+   assert.equal(await dialog.getAttribute('data-panel'),'strategicIndicators');
+   assert.equal(await page.locator('dialog[open]').count(),1);
+   assert.equal(await cards.count(),17);
+   assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2026');
+   assert.equal(await page.locator('[data-qm-limit-state="defined"]').count(),14);
+   assert.equal(await page.locator('[data-strategic-pending]').count(),3);
+   assert.equal(await page.locator('[data-qm-threshold="limit"]').count(),14*12);
+   assert.equal(await page.locator('[data-qm-threshold="half"]').count(),14*12);
+   assert.equal(await page.locator('[data-state="missing"]').count(),17*12);
+   assert.equal(await page.locator('[data-state="zero"],[data-state="value"],[data-qm-rate-band]').count(),0);
+   assert.ok((await page.locator('.qm-annual-track i').evaluateAll(bars=>bars.map(bar=>getComputedStyle(bar).display))).every(display=>display==='none'));
+   for(const id of ['strategic-encaixe-no-ambulatorio','strategic-retorno-no-ambulatorio','strategic-faturamento']){
+    const pending=page.locator(`[data-strategic-card="${id}"]`);
+    assert.equal(await pending.locator('[data-strategic-pending]').textContent(),'Meta aguardando proposta do SAHMT');
+    assert.equal(await pending.locator('[data-qm-threshold]').count(),0);
+   }
+   const first=cards.first();
+   assert.deepEqual(await first.locator('.qm-annual-month').allTextContents(),['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']);
+   await first.locator('.qm-annual-chart').scrollIntoViewIfNeeded();
+   const marker=first.locator('[data-qm-threshold="limit"]').first();
+   assert.equal(await marker.isVisible(),true);
+   assert.equal(await marker.evaluate(node=>getComputedStyle(node).borderTopWidth),'1px');
+   const metrics=await dialog.evaluate(node=>{
+    const bounds=node.getBoundingClientRect(),footer=node.querySelector('footer').getBoundingClientRect(),body=node.querySelector('[data-hub-body]');
+    return {left:bounds.left,right:bounds.right,top:bounds.top,bottom:bounds.bottom,footerBottom:footer.bottom,bodyHeight:body.clientHeight,overflow:document.documentElement.scrollWidth>innerWidth};
+   });
+   assert.ok(metrics.left>=0&&metrics.right<=viewport.width+1&&metrics.top>=0&&metrics.bottom<=viewport.height+1,JSON.stringify({viewport,metrics}));
+   assert.ok(metrics.footerBottom<=viewport.height+1&&metrics.bodyHeight>70&&!metrics.overflow,JSON.stringify({viewport,metrics}));
+   await page.locator('[data-strategic-year]').selectOption('2027');
+   assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2027');
+   assert.match(await page.locator('[data-strategic-period]').textContent(),/2027/);
+   assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-year')),true);
+   await first.getByRole('button',{name:/^Ver indicador: /}).click();
+   assert.equal(await page.locator('[data-strategic-detail]').count(),1);
+   assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2027');
+   assert.equal(await page.getByRole('heading',{name:'Fórmula de cálculo',exact:true}).count(),1);
+   assert.equal(await page.locator('[data-qm-column]').count(),12);
+   assert.equal(await page.locator('dialog[open]').count(),1);
+   await page.locator('[data-hub-back]').click();
+   assert.equal(await cards.count(),17);
+   assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2027');
+   assert.equal(await page.evaluate(()=>document.activeElement.dataset.hubItem),'0');
+   assert.deepEqual(await page.evaluate(()=>window.strategic.operations),[]);
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
+ });
+});
+
+test('strategic charts respect profile and folder access while inactive navigation remains available',{timeout:30000},async()=>{
+ await preview(async({browser,origin,base})=>{
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  await fixture(page,base,{records:false});
+  assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-panel'),'home');
+  assert.equal(await page.locator('[data-strategic-card],[data-strategic-detail]').count(),0);
+  await fixture(page,base,{inactive:true,browseInactive:true,withRepository:true});
+  assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-panel'),'strategicIndicators');
+  assert.equal(await page.locator('[data-hub-item]').count(),17);
+  assert.equal(await page.locator('[data-strategic-card],[data-qm-column]').count(),0);
+  await page.locator('[data-hub-item="0"]').click();
+  assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-panel'),'strategic-controle-de-narcoticos');
+  assert.equal(await page.locator('[data-strategic-detail],[data-qm-column]').count(),0);
+  await page.locator('[data-hub-back]').click();
+  assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-panel'),'strategicIndicators');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.hubItem),'0');
+  assert.deepEqual(await page.evaluate(()=>window.strategic.operations),[]);
+  assert.equal(await page.evaluate(()=>window.strategic.openCount),0);
+ });
+});
+
+test('monthly data entry confirms one record, preserves other indicators and retains failed drafts',{timeout:45000},async()=>{
+ await preview(async({browser,origin,base})=>{
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  const other={indicatorId:'strategic-abreviaturas-perigosas',year:2026,month:1,version:3,input:{mode:'COUNTS',numerator:8,denominator:10,percentage:null,notes:'Registro anterior'}};
+  await fixture(page,base,{withRepository:true,rows:[other]});
+  const entry=page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true});
+  await entry.waitFor();
+  await page.locator('[data-strategic-year]').selectOption('2027');
+  await entry.waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-year')),true);
+  await page.locator('[data-strategic-year]').selectOption('2026');
+  await entry.waitFor();
+  for(const width of [320,390]){
+   await page.setViewportSize({width,height:844});
+   const yearBox=await page.locator('[data-strategic-year]').boundingBox(),entryBox=await entry.boundingBox();
+   assert.ok(Math.abs(yearBox.y-entryBox.y)<1&&Math.abs(yearBox.height-entryBox.height)<1);
+   assert.ok(await entry.evaluate(node=>node.scrollWidth<=node.clientWidth&&node.scrollHeight<=node.clientHeight));
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await entry.click();
+  assert.equal(await page.locator('dialog[open]').count(),1);
+  await page.locator('[data-strategic-month]').selectOption('1');
+  await page.locator('[data-strategic-input="numerator"]').fill('4');
+  await page.locator('[data-strategic-input="denominator"]').fill('10');
+  await page.locator('[data-strategic-save]').click();
+  await page.locator('[data-strategic-data-entry]').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>window.strategic.operations.length),1);
+  assert.deepEqual(await page.evaluate(id=>window.strategic.rows.find(row=>row.indicatorId===id),other.indicatorId),other);
+  const card=page.locator('[data-strategic-card="strategic-controle-de-narcoticos"]');
+  assert.equal(await card.locator('[data-qm-column="1"]').getAttribute('data-qm-rate-band'),'green');
+  assert.equal(await card.locator('[data-qm-column="1"] .qm-annual-value').textContent(),'40,00%');
+  assert.match(await card.locator('[data-qm-column="1"]').getAttribute('aria-label'),/Contagens informadas/);
+  await entry.click();
+  await page.locator('[data-strategic-mode]').selectOption('RATE');
+  await page.locator('[data-strategic-input="percentage"]').fill('50');
+  await page.evaluate(()=>{window.strategic.failWrites=true;});
+  await page.locator('[data-strategic-save]').click();
+  await page.getByText(/Não foi possível confirmar o salvamento/).waitFor();
+  assert.equal(await page.locator('[data-strategic-input="percentage"]').inputValue(),'50');
+  assert.equal(await page.evaluate(()=>window.strategic.operations.length),1);
+  await page.evaluate(()=>{window.strategic.failWrites=false;});
+  await page.locator('[data-strategic-save]').click();
+  await page.locator('[data-strategic-data-entry]').waitFor({state:'detached'});
+  assert.equal(await card.locator('[data-qm-column="1"]').getAttribute('data-qm-rate-band'),'yellow');
+  assert.equal(await card.locator('[data-qm-column="1"] .qm-annual-value').textContent(),'50,00%');
+  await entry.click();
+  await page.locator('[data-strategic-indicator]').selectOption('strategic-faturamento');
+  assert.equal(await page.locator('[data-strategic-save]').isDisabled(),true);
+  assert.equal(await page.locator('[data-strategic-input]').count(),0);
+  await page.locator('[data-hub-back]').click();
+  assert.equal(await page.locator('[data-strategic-overview]').count(),1);
+  assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-entry')),true);
+  assert.equal(await page.evaluate(()=>window.strategic.openCount),1);
+  assert.equal(await page.evaluate(()=>window.strategic.operations.length),2);
+  await fixture(page,base,{withRepository:true,canWrite:false,rows:[other]});
+  await page.locator('[data-strategic-card="strategic-abreviaturas-perigosas"] [data-state="value"]').waitFor();
+  assert.equal(await page.locator('[data-strategic-entry]').count(),0);
+  assert.equal(await page.locator('[data-strategic-card]').count(),17);
+ });
+});

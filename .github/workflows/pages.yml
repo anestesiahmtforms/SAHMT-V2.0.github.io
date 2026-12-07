@@ -119,7 +119,7 @@ jobs:
         run: |
           node --test tests/qmentum-fc-migration-verification.test.js tests/fc-source-retirement-rules.test.js
           npm run build:fc-module-rules
-          npx firebase emulators:exec --config firebase.fc.test.json --project demo-sahmt-fc-modules --only firestore --non-interactive "node --test --test-force-exit --test-concurrency=1 tests/qmentum.rules.test.js tests/fc-occurrence.rules.test.js tests/fc-performance.rules.test.js"
+          npx firebase emulators:exec --config firebase.fc.test.json --project demo-sahmt-fc-modules --only firestore --non-interactive "node --test --test-force-exit --test-concurrency=1 tests/qmentum.rules.test.js tests/fc-occurrence.rules.test.js tests/fc-performance.rules.test.js tests/strategic-indicator.rules.test.js tests/rop-indicator.rules.test.js"
       - name: Run training repetition and continuation regression
         run: node --test tests/training-participation-state.test.js tests/forms-evaluation.test.js
       - name: Validate HTML training, privacy, scoring and ROP audits
