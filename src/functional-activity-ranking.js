@@ -73,9 +73,8 @@ export function renderActivityDirectory(rows,group){
   const people=rows.filter(person=>person.group===group).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
   if(!people.length)return '<p>Nenhum integrante cadastrado neste grupo.</p>';
   return '<ul class="functional-activity-cards functional-activity-directory">'+people.map(person=>
-    '<li><strong data-member-name data-member-group="'+esc(group)+'">'+esc(person.name)+'</strong>'+
-    '<button type="button" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+
-    esc('Ver atividades de '+person.name)+'">Ver atividades</button></li>').join('')+'</ul>';
+    '<li><button type="button" class="functional-activity-person-name" data-member-name data-member-group="'+esc(group)+'" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+
+    esc('Consultar atividades pontuadas de '+person.name)+'">'+esc(person.name)+'</button></li>').join('')+'</ul>';
 }
 
 export function renderActivityRanking(rows,group){
