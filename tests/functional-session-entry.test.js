@@ -135,7 +135,7 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(authChanged,null);
 });
 
-function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},obligationItems=[],scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now,assessment}={}){
+function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,personalAccount=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},obligationItems=[],scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now,assessment}={}){
  const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
@@ -217,7 +217,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
- return {emit,live,tick:()=>timers.forEach(fn=>fn()),card:key=>cards.get(key),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,activityEntry,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,openDetailedActivities:()=>root.__testOpenDetailedActivities(),updates,paths,rankRefresh,rankingButtons,rankingResults,rankingChooser,rankingBack,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
+ return {emit,live,tick:()=>timers.forEach(fn=>fn()),card:key=>cards.get(key),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,activityEntry,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,openDetailedActivities:()=>root.__testOpenDetailedActivities(),updates,paths,rankRefresh,rankingButtons,rankingResults,rankingChooser,rankingBack,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,personalAccount,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
 }
 
 test('a non-effective user cannot open individual performance from a saved FK profile',async()=>{
@@ -300,6 +300,20 @@ test('Desempenho Funcional displays the same average percentage in the assessmen
   f.openSource('performance');await turn();
   assert.match(f.detailBody.innerHTML,/81,25%/);
  }finally{cleanup();}
+});
+
+test('the questionnaire entry remains inside Functional for eligible personal accounts',async()=>{
+ for(const [group,personalAccount] of [['team',true],['substitute',true],['team',false]]){
+  const f=ui({assessment:null,activityGroup:group,personalAccount,effectiveMember:group==='team',rankingOnly:group==='substitute'});
+  const cleanup=await f.run();
+  try{
+   f.show('open-topics');
+   f.openSource('functionalAssessment');
+   assert.equal(f.detailBody.innerHTML.includes('href="#/functional-evaluation"'),personalAccount);
+   await turn();
+   assert.equal(f.detailBody.innerHTML.includes('href="#/functional-evaluation"'),personalAccount);
+  }finally{cleanup();}
+ }
 });
 
 test('the total view shows the confirmed activity percentage and waits for a real functional assessment without reading the statement',async()=>{

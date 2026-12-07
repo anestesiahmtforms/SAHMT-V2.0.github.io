@@ -97,7 +97,7 @@ function performanceSource(score,uid) {
 }
 
 export async function mountFunctionalModule(root, {uid, displayName = '', faAuth, administrator = false, effectiveMember = false, activityGroup = effectiveMember ? 'team' : null, rankingOnly = false, isCurrent = () => true,
-  onSessionRequired = () => {}, onRetry = () => {}} = {}) {
+  personalAccount = false, onSessionRequired = () => {}, onRetry = () => {}} = {}) {
   let disposed = false;
   let stopAuth = () => {};
   let detailDialog, openSource = '', visibleSources = null;
@@ -534,6 +534,12 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     functionalDialog?.setAttribute('aria-labelledby',show?'functional-title':'fk-topics-title');
   }
 
+  function renderAssessment(markup) {
+    const questionnaireLink=evaluationEnabled&&personalAccount&&!selection&&['team','substitute'].includes(activityGroup)
+      ? '<p><a class="secondary-button" href="#/functional-evaluation">Abrir questionários</a></p>' : '';
+    detailDialog.querySelector('[data-fk-detail-body]').innerHTML=markup+questionnaireLink;
+  }
+
   async function readEvaluationScore(subjectUid, source) {
     if(!evaluationEnabled)return;
     const revision=++evaluationRevision;
@@ -548,7 +554,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       evaluationUnavailable=true;
     }
     if(source==='functionalAssessment'){
-      detailDialog.querySelector('[data-fk-detail-body]').innerHTML=renderFunctionalEvaluationScore(evaluationPercentage,evaluationUnavailable);
+      renderAssessment(renderFunctionalEvaluationScore(evaluationPercentage,evaluationUnavailable));
     }else renderSourceDetail();
   }
 
@@ -873,10 +879,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const member=selection?roster.find(row=>row.uid===selection):null;
       const group=member?.group||activityGroup;
       const needsSelection=administrator&&!selection&&!['team','substitute'].includes(group);
-      const body=detailDialog.querySelector('[data-fk-detail-body]');
       evaluationPercentage=null;evaluationUnavailable=false;
-      body.innerHTML=evaluationEnabled&&!needsSelection?'<p role="status">Consultando o Desempenho Funcional…</p>':
-        functionalAssessmentMarkup(member?.name||(!needsSelection?displayName||'Meu perfil':''),needsSelection);
+      renderAssessment(evaluationEnabled&&!needsSelection?'<p role="status">Consultando o Desempenho Funcional…</p>':
+        functionalAssessmentMarkup(member?.name||(!needsSelection?displayName||'Meu perfil':''),needsSelection));
       detailDialog.showModal();
       if(!needsSelection)void readEvaluationScore(selection||uid,'functionalAssessment');
       return;

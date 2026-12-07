@@ -1131,7 +1131,6 @@ function shellView() {
       </article>` : ''}
       ${route === 'home' ? `<section class="modules-section">
         ${typeof communicationFeatureEnabled!=='undefined'&&communicationFeatureEnabled&&session.status==='signed-in'&&profile.active===true&&profile.access===true ? '<div class="comm-home-notices" data-comm-home-notices aria-live="polite"></div>' : ''}
-        ${typeof functionalEvaluationEnabled!=='undefined'&&functionalEvaluationEnabled&&deployment.target==='FA'&&session.accountMode!=='team'&&session.status==='signed-in'&&profile.active===true&&profile.access===true ? '<div data-functional-evaluation-notice hidden><a class="secondary-button" href="#/functional-evaluation">Desempenho Funcional</a></div>' : ''}
         <div class="module-grid">${moduleCards()}</div>
         ${typeof communicationFeatureEnabled!=='undefined'&&communicationFeatureEnabled&&session.status==='signed-in'&&profile.active===true&&profile.access===true ? '<button type="button" class="secondary-button comm-inbox-shortcut" data-route="communications"><span class="comm-inbox-shortcut__icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M7 9h10 M7 13h6"/></svg></span><span>MENSAGENS RECEBIDAS</span></button>' : ''}
       </section>` : ''}
@@ -1599,10 +1598,11 @@ async function loadModule(route) {
     const epidemiologicalAllowed=affiliation==='team';
     const groupRegistrations=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
     const surveyParticipant=epidemiologicalAllowed||groupRegistrations;
-    // Resident and substitute surveys do not need to connect to the vacation or functional modules.
-    const [consultationsAllowed,functionalAccess]=groupRegistrations?[false,{allowed:false}]:await Promise.all([
-      can('admin')||readConsultationsAccess({uid,email:session.user.email,isCurrent:currentHub}).catch(()=>false),
-      functionalEnabled?getFunctionalAccess(session):{allowed:false}
+    const functionalForSubstitute=affiliation==='substitute'&&!participantOnly&&
+      typeof functionalEvaluationEnabled!=='undefined'&&functionalEvaluationEnabled;
+    const [consultationsAllowed,functionalAccess]=await Promise.all([
+      !groupRegistrations&&(can('admin')||readConsultationsAccess({uid,email:session.user.email,isCurrent:currentHub}).catch(()=>false)),
+      functionalEnabled&&(!groupRegistrations||functionalForSubstitute)?getFunctionalAccess(session):{allowed:false}
     ]);
     if(!currentHub())return;
     const professionalAllowed=consultationsAllowed||epidemiologicalAllowed||groupRegistrations;
@@ -1709,7 +1709,7 @@ async function loadModule(route) {
       await readOwnInstitutionalGroup(session.user).catch(()=>null);
     const effectiveMember=activityGroup==='team';
     if(!isCurrent())return;
-    const cleanup=await mountFunctionalModule(content,{uid,displayName:session.profile.displayName||session.user.displayName,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,isCurrent,
+    const cleanup=await mountFunctionalModule(content,{uid,displayName:session.profile.displayName||session.user.displayName,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:session.accountMode!=='team',isCurrent,
       onRetry:()=>{if(isCurrent())void render();},onSessionRequired:()=>{
       if(!isCurrent())return;
       notice='Confirme sua conta na entrada do SAHMT para recuperar o acesso automático aos módulos.';
@@ -5589,7 +5589,7 @@ async function render() {
     const isCurrent=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
     app.innerHTML='<main class="main-content functional-evaluation-stage"><section class="panel functional-evaluation functional-evaluation--banner" aria-labelledby="functional-evaluation-title"><header><h1 id="functional-evaluation-title">DESEMPENHO FUNCIONAL</h1></header>'+
       '<div class="functional-evaluation-body"><p data-evaluation-status role="status">Carregando…</p><div data-evaluation-panel></div></div><footer><a class="secondary-button" href="'+
-      (fromManagement?escapeHtml(deployment.fbBase+peopleActivitiesHash):'#/home')+'">Voltar</a></footer></section></main>';
+      (fromManagement?escapeHtml(deployment.fbBase+peopleActivitiesHash):'#/functional')+'">Voltar</a></footer></section></main>';
     try {
       const [{mountFunctionalEvaluation},{requestFunctionalEvaluation},{auth}]=await Promise.all([
         import('./functional-evaluation-ui.js'),import('./functional-client.js'),import('./firebase-auth.js'),import('./functional-evaluation.css')]);
@@ -5829,15 +5829,6 @@ async function render() {
       if(!current())return;
       const bannerRoot=document.querySelector('[data-comm-home-notices]');
       const uid=session.user?.uid;
-      const evaluationNotice=document.querySelector('[data-functional-evaluation-notice]');
-      if(evaluationNotice&&uid){
-        const isCurrent=()=>current()&&evaluationNotice.isConnected&&session.status==='signed-in'&&session.user?.uid===uid;
-        void Promise.all([import('./functional-client.js'),import('./firebase-auth.js')]).then(async ([{requestFunctionalEvaluation},{auth}])=>{
-          if(!isCurrent())return;
-          const result=await requestFunctionalEvaluation({faAuth:auth,uid,input:{operation:'TASKS'},isCurrent});
-          if(isCurrent())evaluationNotice.hidden=!(result.tasks?.length||result.selfEligible||result.canReadGroup);
-        }).catch(()=>{});
-      }
       if(bannerRoot&&uid&&communicationFeatureEnabled&&session.profile?.active===true&&session.profile?.access===true){
         const isCurrent=()=>current()&&currentRoute()==='home'&&session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
         try{
