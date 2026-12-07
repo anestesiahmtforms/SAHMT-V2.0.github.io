@@ -39,9 +39,43 @@
 .functional-evaluation--banner ul { margin-block: 4px 12px; }
 .functional-evaluation--banner footer { display: grid; margin: 0; }
 .functional-evaluation--banner footer a { text-align: center; }
-.functional-evaluation-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.functional-evaluation-actions button { min-height: 44px; padding: 7px; font-size: .84rem; line-height: 1.2; }
-.functional-evaluation-actions button:disabled { cursor: default; opacity: .5; }
+.functional-evaluation-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  padding: 4px 4px 9px;
+}
+.functional-evaluation-actions button {
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 1px solid #437388;
+  border-radius: 12px;
+  background: linear-gradient(170deg, #295e72, #173f57 72%);
+  color: #fff;
+  box-shadow: 0 4px 0 #102d3d, 0 7px 11px #163d5233, inset 0 1px 0 #ffffff40;
+  font-size: .86rem;
+  font-weight: 750;
+  line-height: 1.3;
+  white-space: normal;
+  transition: box-shadow .15s ease, transform .15s ease;
+}
+@media (hover: hover) {
+  .functional-evaluation-actions button:hover {
+    background: linear-gradient(170deg, #316c7f, #1b465e 72%);
+  }
+}
+.functional-evaluation-actions button:focus-visible {
+  outline: 2px solid #9d571d;
+  outline-offset: 3px;
+}
+.functional-evaluation-actions button:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #102d3d, 0 3px 5px #163d5233, inset 0 1px 0 #ffffff40;
+}
+@media (prefers-reduced-motion: reduce) {
+  .functional-evaluation-actions button { transition: none; }
+}
 .functional-evaluation-form-header { display: grid; gap: 8px; margin-block: 8px 12px; }
 .functional-evaluation-form-header h2 { margin: 0; font-size: 1rem; }
 .functional-evaluation [data-evaluation-questions] { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
@@ -52,6 +86,7 @@
 .functional-evaluation-report { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .functional-evaluation-report :is(th,td) { border-bottom: 1px solid #cbdcde; padding: 8px 4px; text-align: start; }
 .functional-evaluation-report td { font-variant-numeric: tabular-nums; }
+.functional-evaluation-report td small { display: block; }
 .functional-evaluation [data-evaluation-report] .functional-self-report { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .functional-self-report li { border: 1px solid #cbdcde; border-radius: 8px; padding: 8px; }
 .functional-self-report summary { cursor: pointer; font-weight: 700; }

@@ -56,7 +56,7 @@ function fixture() {
     retryNextWrite:() => {retry = true;},
     publish:group => act('francisco','PUBLISH',{group,reviewers:chosen}),
     task:(uid,subjectUid,kind='manager') => act(uid,'TASKS').tasks.find(task => task.subjectUid === subjectUid && task.kind === kind),
-    submit:(uid,{name,managerSlot,self,...task},score) => act(uid,'SUBMIT',{...task,answers:Array(5).fill(score)}),
+    submit:(uid,{name,managerSlot,...task},score) => act(uid,'SUBMIT',{...task,answers:Array.isArray(score)?score:Array(5).fill(score)}),
     percentage:uid => act(uid,'RESULT',{subjectUid:uid}).percentage
   };
 }
@@ -93,7 +93,7 @@ test('Efetivos recebem autoavaliação separada e a média publicada vem das tr�
   f.submit('leonardo',f.task('leonardo','ana'),2);
   assert.equal(f.percentage('ana'),null);
   f.submit('adriano',f.task('adriano','ana'),2);
-  const averagePercentage = 40 / 15 * 25;
+  const averagePercentage = 40 / 15 * 5 * 5;
   assert.equal(f.percentage('ana'),averagePercentage);
   f.submit('ana',f.task('ana','ana','self'),1);
   assert.equal(f.percentage('ana'),averagePercentage);
@@ -127,28 +127,28 @@ test('Substitutos respondem à própria autoavaliação e residentes ficam fora 
   assert.match(renderFunctionalEvaluationScore(100),/100%/);
 });
 
-test('somente os três gestores e o coordenador podem avaliar a liderança, inclusive a si mesmos',() => {
+test('os três gestores e o coordenador podem avaliar os demais, com autoresposta rejeitada no servidor',() => {
   const f = fixture();
   assert.throws(()=>f.act('ana','LEADERSHIP'),/FK_AUTH_DENIED/);
   assert.equal(f.act('ana','TASKS').canReviewLeadership,false);
   assert.equal(f.act('francisco','TASKS').managerSlot,0);
   const tasks = f.act('francisco','LEADERSHIP').tasks;
-  assert.equal(tasks.length,4);
-  assert.deepEqual(tasks.filter(task=>task.self).map(task=>task.subjectUid),['francisco']);
-  const self = tasks.find(task=>task.self);
-  assert.throws(()=>f.submit('ana',self,4),/FK_AUTH_DENIED/);
-  assert.throws(()=>f.submit('francisco',{...self,subjectUid:'ana'},4),/FK_AUTH_DENIED/);
-  f.submit('francisco',self,4);
-  f.submit('francisco',self,1);
-  assert.equal(f.act('francisco','LEADERSHIP').tasks.length,3);
+  assert.deepEqual(tasks.map(task=>task.subjectUid),f.chosen);
+  assert.throws(()=>f.submit('ana',tasks[0],4),/FK_AUTH_DENIED/);
+  assert.throws(()=>f.submit('francisco',{...tasks[0],subjectUid:'ana'},4),/FK_AUTH_DENIED/);
+  assert.throws(()=>f.submit('francisco',{...tasks[0],subjectUid:'francisco'},4),/FK_AUTH_DENIED/);
+  f.submit('francisco',tasks[0],4);
+  f.submit('francisco',tasks[0],1);
+  assert.equal(f.act('francisco','LEADERSHIP').tasks.length,2);
   for (const uid of f.chosen) {
-    const own = f.act(uid,'LEADERSHIP').tasks.find(task=>task.self);
-    assert.equal(own.subjectUid,uid);
-    f.submit(uid,own,3);
-    f.submit(uid,f.act(uid,'LEADERSHIP').tasks.find(task=>task.subjectUid==='francisco'),2);
+    const options = f.act(uid,'LEADERSHIP').tasks;
+    assert.deepEqual(options.map(task=>task.subjectUid),[...f.chosen.filter(manager=>manager!==uid),'francisco']);
+    const coordinator = options.find(task=>task.subjectUid==='francisco');
+    assert.throws(()=>f.submit(uid,{...coordinator,subjectUid:uid},3),/FK_AUTH_DENIED/);
+    f.submit(uid,coordinator,2);
   }
   assert.equal(f.percentage('francisco'),null);
-  assert.equal(f.docs.size,8);
+  assert.equal(f.docs.size,5);
 });
 
 test('duas avaliações antigas registradas como totais são aproveitadas na média',() => {
@@ -158,7 +158,15 @@ test('duas avaliações antigas registradas como totais são aproveitadas na mé
   const [path,tally] = [...f.docs].find(([path])=>path.includes('/functionalEvaluationTallies/'));
   f.docs.set(path,{...tally,record:{totals:[10,10]}});
   f.submit(f.chosen[2],f.task(f.chosen[2],'ana'),4);
-  assert.equal(f.percentage('ana'),40/15*25);
+  assert.equal(f.percentage('ana'),40/15*5*5);
+});
+
+test('a média usa as somas dos cinco itens em cada ficha e o máximo é vinte pontos',() => {
+  const f = fixture();
+  f.publish('team');
+  const answers = [[4,4,4,4,4],[4,4,3,3,2],[1,2,3,2,1]];
+  for (const [index,uid] of f.chosen.entries()) f.submit(uid,f.task(uid,'ana'),answers[index]);
+  assert.equal(f.percentage('ana'),75);
 });
 
 test('o contrato recusa notas inválidas e campos extras',() => {

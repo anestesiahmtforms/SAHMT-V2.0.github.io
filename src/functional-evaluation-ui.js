@@ -7,6 +7,8 @@ const questions = [
   'Compromisso com a equipe', 'Educação continuada'
 ];
 const scale = ['Sem compromisso', 'Pouco compromisso', 'Compromissado', 'Muito compromissado'];
+const maximumPoints = questions.length * scale.length;
+const pointsFormat = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
 const titles = {
   self:'AUTOAVALIAÇÃO',
   individual:'AVALIAÇÃO INDIVIDUAL',
@@ -38,7 +40,7 @@ function questionnaire(people,self) {
   const subject = self ? '<p><strong>' + esc(people[0].name) + '</strong></p>' :
     '<label>Usuário<select name="subject" required><option value="">Selecione</option>' +
     people.map((person,index) => '<option value="' + index + '">' + esc(person.name +
-      (person.self ? ' · Minha autoavaliação' : groups[person.group] ? ' · ' + groups[person.group] : '')) + '</option>').join('') + '</select></label>';
+      (groups[person.group] ? ' · ' + groups[person.group] : '')) + '</option>').join('') + '</select></label>';
   return '<form data-evaluation-ballot autocomplete="off">' + subject +
     '<fieldset data-evaluation-questions' + (self ? '' : ' hidden disabled') + '><legend>Perguntas</legend>' +
     questions.map((question,index) => '<label>' + question + '<select name="score' + index + '" required><option value="">Selecione a nota</option>' +
@@ -51,7 +53,9 @@ function reportMarkup(members,self) {
     if (!members.length) return '<p>Nenhuma rodada publicada para este grupo.</p>';
     return '<table class="functional-evaluation-report"><thead><tr><th scope="col">Integrante</th><th scope="col">Média</th></tr></thead><tbody>' +
       members.map(member => '<tr><th scope="row">' + esc(member.name) + '</th><td>' +
-        (normalizePercentage(member.percentage) === null ? 'Aguardando as três avaliações' : formatPerformancePercentage(member.percentage)) +
+        (normalizePercentage(member.percentage) === null ? 'Aguardando as três avaliações' :
+          '<strong>' + formatPerformancePercentage(member.percentage) + '</strong><small>' +
+          pointsFormat.format(member.percentage * maximumPoints / 100) + ' de ' + maximumPoints + ' pontos</small>') +
         '</td></tr>').join('') + '</tbody></table>';
   }
   const responses = members.filter(member => member.answers);
@@ -118,7 +122,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     if (view === null) {
       const options = views();
       panel.innerHTML = options.length ? '<nav class="functional-evaluation-actions" aria-label="Avaliações">' + options.map(key =>
-        '<button type="button" class="secondary-button" data-evaluation-view="' + key + '">' + titles[key] + '</button>').join('') + '</nav>' +
+        '<button type="button" data-evaluation-view="' + key + '">' + titles[key] + '</button>').join('') + '</nav>' +
         (data.canPublish ? adminForm(data) : '') : '<p>Desempenho Funcional indisponível para esta conta.</p>';
       if (focus) panel.querySelector('[data-evaluation-view]')?.focus();
       return;
