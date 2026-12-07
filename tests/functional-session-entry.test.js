@@ -132,7 +132,7 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(authChanged,null);
 });
 
-function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},scoreDocs=new Map(),rankingPeople=[],now=Date.now}={}){
+function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now}={}){
  const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
@@ -150,7 +150,21 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  }};
  const scoreContext=vm.createContext({...firestore,getFunctionalFirestore:()=>({})});
  vm.runInContext(scoreSource,scoreContext);
- const updates=[],paths=[],auth={currentUser:{uid:person.uid}},sources={innerHTML:''},status={textContent:''};
+ const cards=new Map();
+ const renderedHost=()=>{
+  let markup='';
+  return {get innerHTML(){return markup;},set innerHTML(value){
+   markup=value;
+   cards.clear();
+   for(const match of value.matchAll(/<button\b[^>]*data-fk-source="([^"]+)"[^>]*>/g)){
+    const responseStatus=/data-response-status="([^"]*)"/.exec(match[0])?.[1]||'';
+    const badge={hidden:!responseStatus,textContent:'',classList:{toggle(){}}};
+    cards.set(match[1],{dataset:{fkSource:match[1],responseStatus},focus(){},
+     querySelector:selector=>selector==='.functional-response-status'?badge:null});
+   }
+  }};
+ };
+ const updates=[],paths=[],auth={currentUser:{uid:person.uid}},sources=renderedHost(),status={textContent:''};
  let recovery=0,retries=0,reads=0,authChanged;
  const intro={hidden:false},topics={hidden:true},tenure={hidden:true},duration={},topicsTitle={hidden:true,focus(){this.focused=true;}};
  const listeners=new Map(),recognition={hidden:true},teamStatus={},select={disabled:true,focus(){}},owner={setAttribute(name,value){this[name]=value;}};
@@ -169,12 +183,13 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   '[data-fk-tenure]':tenure,'[data-fk-duration]':duration,'[data-fk-open-topics]':button};
  const header={querySelector:s=>hosts[s],hidden:false};
  const shell={querySelector:selector=>selector==='[data-fk-header]'?header:hosts[selector],setAttribute(_name,value){this.labelledBy=value;}};
- const root={ownerDocument:{createElement:()=>({setAttribute(){}})},isConnected:true,innerHTML:'',addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key),querySelector:s=>hosts[s],closest:()=>shell};
+ const root=Object.assign(renderedHost(),{ownerDocument:{createElement:()=>({setAttribute(){}})},isConnected:true,addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key),querySelector:s=>hosts[s]??cards.get(/^\[data-fk-source="([^"]+)"\]$/.exec(s)?.[1]),closest:()=>shell});
  const openPicker=()=>listeners.get('click')({target:{closest:s=>s==='[data-fk-team]'?button:null}});
  const choose=value=>listeners.get('change')({target:{value,matches:s=>s==='[data-fk-subject]'}});
  const show=key=>listeners.get('click')({target:{closest:selector=>selector==='[data-fk-'+key+']'?button:null}});
  const context=vm.createContext({renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true'},
-  functionalResponseTopics:[],watchRegistrationChanges:()=>()=>{},
+  functionalResponseTopics:responseTopics,functionalSurveyTopics:['climate','stress','epidemiological'],
+  loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
   buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
   communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
@@ -190,7 +205,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
- return {emit,live,tick:()=>timers.forEach(fn=>fn()),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,paths,rankRefresh,rankingButtons,rankingResults,rankingPanel,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
+ return {emit,live,tick:()=>timers.forEach(fn=>fn()),card:key=>cards.get(key),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,paths,rankRefresh,rankingButtons,rankingResults,rankingPanel,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
 }
 
 test('a non-effective user cannot open individual performance from a saved FK profile',async()=>{
@@ -473,4 +488,69 @@ test('inactive functional subfolder opens its status without launching a result 
  assert.equal(f.detailTitle.textContent,'Cadastro Profissional');
  assert.doesNotMatch(f.detailBody.innerHTML,/data-fk-result|Consultando/);
  cleanup();
+});
+
+for(const administrator of [false,true]){
+ test('completed climate and stress participation stays visible after folder closure for '+(administrator?'the administrator':'an effective member'),async()=>{
+  const pendingProfile=deferred(),checked=[];
+  const f=ui({administrator,initialReadFails:true,refresh:()=>pendingProfile.promise,
+   folderAllowed:id=>administrator||!id.startsWith('funcional/pesquisas-institucionais/'),
+   responseTopics:['climate','stress'],readResponseStatus:async request=>{
+    checked.push([request.key,request.subjectUid]);
+    return 'complete';
+   }});
+  const cleanup=await f.run();
+  try{
+   f.show('open-topics');await turn();
+   for(const key of ['climate','stress'])assert.equal(f.card(key).dataset.responseStatus,'complete');
+   assert.deepEqual(checked,[['climate',person.uid],['stress',person.uid]]);
+   pendingProfile.resolve({uid:person.uid,sources:{}});await turn();
+   for(const key of ['climate','stress'])assert.equal(f.card(key).dataset.responseStatus,'complete');
+  }finally{
+   pendingProfile.resolve({uid:person.uid,sources:{}});
+   cleanup();
+  }
+ });
+}
+
+test('closed survey folders show only confirmed participation and keep their content blocked',async()=>{
+ const checked=[];
+ const f=ui({folderAllowed:id=>!id.startsWith('funcional/pesquisas-institucionais/')&&id!=='funcional/cadastro-profissional',
+  responseTopics:['climate','stress','professionalRegistration'],readResponseStatus:async({key})=>{
+   checked.push(key);
+   if(key==='stress')throw Error('SOURCE_UNAVAILABLE');
+   return 'unanswered';
+  }});
+ const cleanup=await f.run();
+ try{
+  f.show('open-topics');await turn();
+  assert.equal(f.card('climate').dataset.responseStatus,'unanswered');
+  assert.equal(f.card('stress').dataset.responseStatus,'');
+  assert.deepEqual(checked,['climate','stress']);
+  f.openSource('climate');await turn();
+  assert.equal(f.detail.open,true);
+  assert.equal(f.detailTitle.folderState,'inactive');
+  assert.doesNotMatch(f.detailBody.innerHTML,/data-fk-result|Consultando/);
+ }finally{cleanup();}
+});
+
+test('late survey participation from a previous selected profile cannot overwrite the current profile',async()=>{
+ const pendingAna=deferred();
+ const f=ui({administrator:true,folderAllowed:id=>!id.startsWith('funcional/pesquisas-institucionais/'),
+  responseTopics:['climate','stress'],readResponseStatus:({subjectUid})=>
+   subjectUid==='ana'?pendingAna.promise:Promise.resolve('unanswered')});
+ const cleanup=await f.run();
+ try{
+  f.show('open-topics');await turn();
+  f.openPicker();await turn();
+  await f.choose('ana');await turn();
+  await f.choose('bia');await turn();
+  for(const key of ['climate','stress'])assert.equal(f.card(key).dataset.responseStatus,'unanswered');
+  pendingAna.resolve('complete');await turn();
+  assert.equal(f.owner.textContent,'Bia');
+  for(const key of ['climate','stress'])assert.equal(f.card(key).dataset.responseStatus,'unanswered');
+ }finally{
+  pendingAna.resolve('complete');
+  cleanup();
+ }
 });

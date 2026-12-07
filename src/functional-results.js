@@ -9,7 +9,7 @@ import {createFunctionalOccupationalReader} from './vaccination-client.js';
 import {DOSIMETRY_YEARS} from './dosimetry-domain.js';
 import {VACCINES,VACCINATION_DECLARATIONS,VACCINATION_STATUSES,VACCINATION_YEARS} from './vaccination-domain.js';
 
-const surveys=['climate','stress','epidemiological'];
+export const functionalSurveyTopics=Object.freeze(['climate','stress','epidemiological']);
 const h=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const colors=['#24736a','#659bb1','#b0762a','#705493','#b45463','#367eaa','#778549','#64696e'];
 
@@ -20,7 +20,7 @@ export function resultYears(key){
 }
 
 export async function loadFunctionalResult({key,year,uid,subjectUid,administrator=false,faAuth,isCurrent}){
-  if(surveys.includes(key))return callInstitutionalSurvey({uid,isCurrent,authClient:faAuth,survey:key,action:'FK_AGGREGATE'});
+  if(functionalSurveyTopics.includes(key))return callInstitutionalSurvey({uid,isCurrent,authClient:faAuth,survey:key,action:'FK_AGGREGATE'});
   if(key==='notifications')return {pending:true};
   if(key==='dosimetry'){const result=await requestFunctionalDosimetry({faAuth,uid,isCurrent,input:{operation:'GET',subjectUid,year}});return {record:result.record?{...result.record,months:dosimetryMonths(result.record.values)}:null};}
   const own=subjectUid===uid;
@@ -49,11 +49,11 @@ export async function loadFunctionalResult({key,year,uid,subjectUid,administrato
   }finally{client.dispose();}
 }
 
-export const functionalResponseTopics=Object.freeze(['professionalRegistration','vaccination',...surveys]);
+export const functionalResponseTopics=Object.freeze(['professionalRegistration','vaccination',...functionalSurveyTopics]);
 
 export async function loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent}){
   if(subjectUid!==uid&&!administrator)return null;
-  if(surveys.includes(key)){
+  if(functionalSurveyTopics.includes(key)){
     const own=subjectUid===uid;
     const result=await callInstitutionalSurvey({uid,isCurrent,authClient:faAuth,survey:key,
       action:own?'OBLIGATION_STATUS':'ADMIN_PARTICIPATION'});
@@ -182,7 +182,7 @@ function pie({label,slices}){
 }
 
 export function renderFunctionalResult(key,result){
-  if(surveys.includes(key)){
+  if(functionalSurveyTopics.includes(key)){
     if(result.status==='OPEN')return '<p>Pesquisa em andamento. As estatísticas coletivas serão exibidas após o encerramento e a publicação do relatório.</p>';
     if(result.status!=='READY')return '<p>O relatório coletivo aguarda publicação.</p>';
     return '<p>Resultados coletivos por grupo</p>'+result.groups.map(group=>'<section class="functional-survey-result"><h3>'+h(group.label)+'</h3>'

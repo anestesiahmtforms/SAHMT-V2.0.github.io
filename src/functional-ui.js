@@ -11,7 +11,7 @@ import {refreshFunctionalOverview,readFunctionalTeamOverview,readFunctionalActiv
 import {listFunctionalTeam} from './functional-access.js';
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
 import {operationalContentAllowed,operationalFolderState} from './operational-folder-runtime.js';
-import {functionalResponseTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
+import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
@@ -56,6 +56,9 @@ const sourceIcons = {
 const sourceIcon = key => '<svg class="functional-tile-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+(sourceIcons[key]||sourceIcons.professionalRegistration)+'"/></svg>';
 
 const responseStatusLabels={complete:'Completo',incomplete:'Incompleto',unanswered:'Não realizado'};
+// Participation receipts remain valid after a survey closes. Opening its
+// content still requires the folder permission checked by the topic handler.
+const responseStatusAllowed=key=>functionalSurveyTopics.includes(key)||operationalContentAllowed(sourceFolders[key]);
 
 function sourceCards(sources,performanceAllowed,responseStatuses) {
   const keys = Object.keys(sourceLabels).filter(key=>key!=='performance'||performanceAllowed);
@@ -63,7 +66,7 @@ function sourceCards(sources,performanceAllowed,responseStatuses) {
   return '<div class="functional-source-grid">' + keys.map(key => {
     const value = sources[key]??{state:'PREPARING'};
     const state=operationalFolderState(sourceFolders[key]);
-    const responseStatus=responseStatuses[key]&&operationalContentAllowed(sourceFolders[key])?responseStatuses[key]:'';
+    const responseStatus=responseStatuses[key]&&responseStatusAllowed(key)?responseStatuses[key]:'';
     const label=responseStatusLabels[responseStatus]||'';
     return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" aria-controls="fk-detail" data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
       + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>'+escapeHtml(states[value.state]||'Consultar pontuação')+'</small>':'')+'</span>'
@@ -516,7 +519,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const subjectGroup=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
     const current=()=>ownSession()&&revision===responseRevision&&(selection||uid)===subjectUid;
     await Promise.all(functionalResponseTopics.map(async key=>{
-      const isCurrent=()=>current()&&operationalContentAllowed(sourceFolders[key]);
+      const isCurrent=()=>current()&&responseStatusAllowed(key);
       if(!isCurrent())return;
       let status='';
       try{
