@@ -92,6 +92,19 @@ export function renderActivityRanking(rows,group){
 const activityThemes={TRAINING:'Educação Continuada',SURVEY:'Pesquisas',FB:'Gestão e Educação Continuada',
   FC:'Registros e Indicadores',FE:'Pesquisas',FG:'Checklist Diário',FJ:'Escala',CONTRIBUTION:'Contribuições da Equipe'};
 
+const activityCardColors=[
+  ['#edf7ff','#bddcf4','#246b9a'],
+  ['#ebf8f0','#b8e2c9','#267c4c'],
+  ['#fff5e9','#f2d5ae','#9c6029'],
+  ['#f4efff','#d9c8f5','#7355a2'],
+  ['#fff0f5','#efc2d3','#a34771'],
+  ['#edf9fa','#bde5e8','#277b84']
+];
+const activityCardStyle=index=>{
+  const [background,border,accent]=activityCardColors[index%activityCardColors.length];
+  return 'background-color:'+background+';border:1px solid '+border+';border-left:4px solid '+accent+';border-radius:14px;padding:14px 16px;margin:12px 0;color:#263747;';
+};
+
 export function renderRankingActivityDetails(person, sections=[]){
   const grouped=new Map();
   function add(source,name,when,points){
@@ -106,7 +119,7 @@ export function renderRankingActivityDetails(person, sections=[]){
   }
   for(const row of person.activities.values())add(row.kind,row.title,row.completedAt??row.deadlineAt,row.points);
   if(!grouped.size)return '<p>Nenhuma atividade pontuada disponível.</p>';
-  return [...grouped].map(([theme,entries],index)=>'<section class="functional-performance-entries functional-score-topic-card" data-score-card-color="'+(index%6)+'"><h4>'+esc(theme)+'</h4><ul>'+
+  return [...grouped].map(([theme,entries],index)=>'<section class="functional-performance-entries functional-score-topic-card" data-score-card-color="'+(index%6)+'" style="'+activityCardStyle(index)+'"><h4>'+esc(theme)+'</h4><ul>'+
     entries.sort((a,b)=>(Number(b.when)||Date.parse(b.when)||0)-(Number(a.when)||Date.parse(a.when)||0)).map(entry=>{
       const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
         ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
