@@ -60,7 +60,8 @@ function functionalEvaluation_(idToken, input) {
   }
 
   if (operation === 'ADMIN' || operation === 'PUBLISH') {
-    var roster = functionalEvaluationRoster_(idToken);
+    var configuration = record(read(['functionalEvaluationConfig/managers'])[0]);
+    var roster = functionalEvaluationRoster_(idToken, configuration);
     var reviewers = roster.filter(function(person) { return person.manager; });
     if (operation === 'ADMIN') {
       var groups = read(FK_EVALUATION_GROUPS_.map(campaignPath)).map(function(doc, index) {
@@ -141,16 +142,13 @@ function functionalEvaluation_(idToken, input) {
   throw Error('FK_EVALUATION_CONFLICT');
 }
 
-function functionalEvaluationRoster_(idToken) {
-  var records = fkReadFaRoster_(idToken, 'FK_EVALUATION');
-  var property = PropertiesService.getScriptProperties().getProperty('FK_EVALUATION_MANAGER_EMAILS');
-  var managerEmails;
-  try { managerEmails = JSON.parse(property || '[]'); } catch (_) { throw Error('FK_EVALUATION_UNAVAILABLE'); }
-  var adminEmail = fkSetting_('adminEmail');
-  if (!Array.isArray(managerEmails) || managerEmails.length !== 3 ||
-      managerEmails.some(function(email) { return typeof email !== 'string' || normalizeEmail_(email) !== email ||
-        !/^[^\s@]+@[^\s@]+$/.test(email) || email === adminEmail; }) || new Set(managerEmails).size !== 3)
+function functionalEvaluationRoster_(idToken, configuration) {
+  var managerUids = configuration && configuration.schemaVersion === 1 && configuration.managerUids;
+  if (!Array.isArray(managerUids) || managerUids.length !== 3 || new Set(managerUids).size !== 3 ||
+      managerUids.some(function(uid) { return typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid); }))
     throw Error('FK_EVALUATION_MANAGERS_NOT_CONFIGURED');
+  var records = fkReadFaRoster_(idToken, 'FK_EVALUATION');
+  var adminEmail = fkSetting_('adminEmail');
   var assignments = Object.create(null);
   records[1].forEach(function(assignment) { assignments[assignment.id] = assignment; });
   return records[0].filter(function(profile) {
@@ -159,8 +157,8 @@ function functionalEvaluationRoster_(idToken) {
   }).map(function(profile) {
     var email = normalizeEmail_(profile.email);
     var name = String(profile.displayName || profile.name || profile.sigla || email).slice(0, 180);
-    var manager = email === adminEmail && (profile.role === 'administrador_app' || (profile.permissions || {}).admin === true)
-      || managerEmails.includes(email) ? email : null;
+    var administrator = email === adminEmail && (profile.role === 'administrador_app' || (profile.permissions || {}).admin === true);
+    var manager = administrator || managerUids.includes(profile.uid) ? profile.uid : null;
     return {uid:profile.uid, name:name, email:email, manager:manager,
       group:fkInstitutionalGroup_(assignments[sha256Hex_(JSON.stringify(email))], profile.uid, email)};
   }).sort(function(left, right) { return left.name.localeCompare(right.name, 'pt-BR'); });

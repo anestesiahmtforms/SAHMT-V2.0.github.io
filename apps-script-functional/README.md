@@ -23,6 +23,6 @@ From this directory, authenticate `clasp` as the FK owner, then run `clasp push`
 
 ## Avaliação Funcional
 
-Configure a propriedade privada `FK_EVALUATION_MANAGER_EMAILS` com um array JSON dos três e-mails institucionais verificados dos gestores autorizados além do administrador. O administrador já é identificado pelo `adminEmail` existente. Ao publicar em Gestão de Pessoas, ele atribui três contas distintas aos papéis da rodada.
+Configure o documento privado `functionalEvaluationConfig/managers` no Firestore do FK com `schemaVersion: 1` e `managerUids`, um array de três UIDs confirmados no cadastro ativo de FA. O administrador já é identificado pelo `adminEmail` existente. Ao publicar em Gestão de Pessoas, ele atribui três contas distintas aos papéis da rodada.
 
-Atualize primeiro a implantação existente do Apps Script e o Worker de autenticação FK. Em seguida, habilite a variável de repositório `VITE_FK_EVALUATION_ENABLED=true` e publique as versões FA e FB pelo fluxo de Pages. O código usa a conta de serviço do FK com as permissões de leitura, criação e atualização já utilizadas pelo módulo.
+Atualize primeiro a implantação existente do Apps Script e o Worker de autenticação FK. Em seguida, publique as versões FA e FB pelo fluxo de Pages. A variável de repositório `VITE_FK_EVALUATION_ENABLED` permite suspender a interface. O código usa a conta de serviço do FK com as permissões de leitura, criação e atualização já utilizadas pelo módulo.
