@@ -1,0 +1,78 @@
+.functional-total-performance,
+.functional-total-performance * { box-sizing: border-box; }
+.functional-total-performance {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+  width: 100%;
+  color: #183f3d;
+  overflow-wrap: anywhere;
+}
+.functional-total-actions { display: grid; gap: 12px; min-width: 0; }
+.functional-total-subject { margin: 0; color: #405c57; font-size: .9rem; font-weight: 700; line-height: 1.4; text-align: center; }
+.functional-total-performance .functional-total-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 82px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid #a6c5b8;
+  border-radius: 15px;
+  background: linear-gradient(155deg, #fffef8, #e2eee8);
+  color: #183f3d;
+  box-shadow: 0 3px 0 #729687, inset 0 1px 0 #fff;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.functional-total-link-copy { display: grid; gap: 6px; min-width: 0; }
+.functional-total-link-copy > strong { font-size: .92rem; line-height: 1.3; letter-spacing: .025em; }
+.functional-total-link-value { color: #405c57; font-size: .88rem; line-height: 1.35; }
+.functional-total-link-value[data-state="ready"] { color: #183f3d; font-size: 1.2rem; font-weight: 850; font-variant-numeric: tabular-nums; }
+.functional-total-chevron { font-size: 1.8rem; line-height: 1; }
+.functional-total-link:focus-visible { outline: 3px solid #1762a1; outline-offset: 3px; }
+.functional-total-link:disabled { cursor: not-allowed; background: #e8eeea; box-shadow: none; }
+.functional-total-link:disabled .functional-total-chevron { opacity: .35; }
+.functional-total-summary { display: grid; justify-items: center; gap: 12px; min-width: 0; text-align: center; }
+.functional-total-summary > h3 { margin: 0; color: #183f3d; font-size: clamp(1rem, 4.5vw, 1.25rem); line-height: 1.3; letter-spacing: .04em; }
+.functional-total-orb {
+  --functional-orb-fill: #e4e9ee;
+  --functional-orb-ink: #40515e;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  width: min(100%, 224px);
+  max-width: 100%;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 22px;
+  border: 1px solid #00000018;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 22%, #ffffff24, transparent 60%), var(--functional-orb-fill);
+  color: var(--functional-orb-ink);
+  box-shadow: inset 0 2px 4px #ffffff42, inset 0 -12px 20px #00000018, 0 8px 18px #183f3d24;
+}
+.functional-total-orb[data-tone="low"] { --functional-orb-fill: #b4232a; --functional-orb-ink: #fff; }
+.functional-total-orb[data-tone="medium"] { --functional-orb-fill: #f0c33c; --functional-orb-ink: #3b2b00; }
+.functional-total-orb[data-tone="high"] { --functional-orb-fill: #146c43; --functional-orb-ink: #fff; }
+.functional-total-orb-value { max-width: 100%; font-size: clamp(2.6rem, 9vw, 3rem); line-height: 1.05; font-weight: 850; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.functional-total-orb[data-tone="pending"] .functional-total-orb-value { font-size: 1.12rem; line-height: 1.4; white-space: normal; }
+.functional-total-orb-band { font-size: .82rem; line-height: 1.25; font-weight: 700; }
+.functional-total-formula,
+.functional-total-waiting,
+.functional-total-reference { max-width: 48ch; margin: 0; color: #405c57; font-size: .85rem; line-height: 1.5; }
+.functional-total-waiting { font-size: .82rem; }
+.functional-total-reference { padding-top: 4px; font-size: .78rem; }
+.functional-total-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px 12px; max-width: 100%; margin: 0; padding: 0; list-style: none; color: #304c45; font-size: .78rem; line-height: 1.4; }
+.functional-total-legend > li { display: inline-flex; align-items: center; gap: 5px; }
+.functional-total-legend > li > span { width: 10px; height: 10px; flex: none; border: 1px solid #00000025; border-radius: 50%; }
+.functional-total-legend > [data-tone="low"] > span { background: #b4232a; }
+.functional-total-legend > [data-tone="medium"] > span { background: #f0c33c; }
+.functional-total-legend > [data-tone="high"] > span { background: #146c43; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildActivityRanking,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore} from '../src/functional-activity-ranking.js';
+import {buildActivityRanking,renderActivityDirectory,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore} from '../src/functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -10,6 +10,31 @@ const row=(activityId,status,overrides={})=>({activityId,kind:'SURVEY',edition:'
   status,deadlineAt:deadline,completedAt:status==='OVERDUE'?null:deadline-1,...overrides});
 const person=(uid,name,institutionalGroup,items=[])=>({uid,name,institutionalGroup,items});
 const credit={kind:'SURVEY',activityId:'epidemiological',edition:'2026',points:1,earnedAt:deadline-1};
+
+test('activity directory lists the selected group alphabetically without totals or ranking emphasis',()=>{
+ const rows=[
+  {uid:'zelia',name:'Zélia',group:'EFETIVO',total:999},
+  {uid:'ana',name:'Ana',group:'EFETIVO',total:null},
+  {uid:'bia',name:'Bia',group:'RESIDENTE',total:888},
+  {uid:'alvaro',name:'Álvaro',group:'EFETIVO',total:777}
+ ];
+ const original=structuredClone(rows),html=renderActivityDirectory(rows,'EFETIVO');
+ assert.deepEqual([...html.matchAll(/data-fk-activity-person="([^"]+)"/g)].map(match=>match[1]),['alvaro','ana','zelia']);
+ assert.equal((html.match(/>Ver atividades<\/button>/g)||[]).length,3);
+ assert.match(html,/aria-label="Ver atividades de Ana"/);
+ assert.doesNotMatch(html,/Bia|999|888|777|pontos|Aguardando consolidação|functional-activity-featured|<ol/);
+ assert.deepEqual(rows,original);
+});
+
+test('activity directory escapes names and identities and reports an empty group',()=>{
+ const html=renderActivityDirectory([{uid:'a"<&',name:'Ana <script> & "Bia"',group:'RESIDENTE',total:12}],'RESIDENTE');
+ assert.match(html,/data-fk-activity-person="a&quot;&lt;&amp;"/);
+ assert.match(html,/aria-label="Ver atividades de Ana &lt;script&gt; &amp; &quot;Bia&quot;"/);
+ assert.match(html,/>Ana &lt;script&gt; &amp; &quot;Bia&quot;<\/strong>/);
+ assert.doesNotMatch(html,/<script>|12 pontos/);
+ assert.equal(renderActivityDirectory([],'SUBSTITUTO'),'<p>Nenhum integrante cadastrado neste grupo.</p>');
+ assert.equal(renderActivityDirectory([{uid:'a',name:'Ana',group:'RESIDENTE'}],'EFETIVO'),'<p>Nenhum integrante cadastrado neste grupo.</p>');
+});
 
 test('ranking and performance reuse the consolidated total and count each native and mandatory activity only once',()=>{
   const base={total:15,obligationCredits:[credit],occurrencePoints:5};
