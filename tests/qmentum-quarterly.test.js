@@ -40,15 +40,38 @@ test('AI receives aggregates only and strict evidence/text validation fails clos
  assert.deepEqual(validateAiText({analysis:'Dados agregados disponíveis para revisão institucional.',action:'Responsável pela qualidade: revisar a coleta no próximo trimestre.'},p).length,2);
  for(const text of ['texto com taxa 99,99 não confirmada','Texto com\nnovo parágrafo','x'.repeat(341),'Texto com https://example.invalid'])assert.throws(()=>validateAiText({analysis:text,action:'Revisar os dados no próximo trimestre.'},p));
 });
+test('new AI payloads use the current strict reference without changing historical signatures',()=>{
+ const current=structuredClone(facts);current.indicatorId='QM05';
+ for(const month of current.months){month.result.ratio=.03;month.result.target=.95;month.result.targetValidated=true;}
+ current.aggregate={N:9,D:300,ratio:.03,status:'VALID'};
+ const before=structuredClone(current),signature=analysisInputSignature(current,hash);
+ const payload=aiPayload(current,evidence);
+ assert.ok(payload.reference,'a referência atual deve acompanhar o payload');
+ assert.equal(payload.reference.target,.03);
+ assert.equal(payload.reference.targetInclusive,false);
+ assert.equal(payload.reference.origin,'ADOPTED_INTERNATIONAL_TARGET');
+ assert.equal(payload.reference.referenceVersion,'international-targets-2026-12-07');
+ assert.equal(payload.reference.adoptedOn,'2026-12-07');
+ assert.ok(payload.months.every(month=>month.target===.03&&month.targetInclusive===false&&month.targetAttained===false));
+ assert.equal(payload.aggregate.targetAttained,false);
+ assert.doesNotThrow(()=>validateAiText({analysis:'A taxa de 3,00% não atende à meta inferior a 3,00%.',action:'Revisar o critério e a completude dos registros.'},payload));
+ assert.deepEqual(current,before);
+ assert.equal(analysisInputSignature(current,hash),signature);
+});
 function fixture(patch={}){
- let calls=0,published=0,deferred=[],obsolete=0;const job={id:'job',unitId:'synthetic-unit',signature:analysisInputSignature(facts,hash),status:'QUEUED',nextAt:0,lockUntil:0,attempts:0};
- const store={getJob:async()=>job,currentFacts:async()=>facts,evidence:async()=>evidence,claimAndReserve:async()=>({id:'lease'}),freeTierProof:async()=>({projectId:'sahmt-17a16',billingEnabled:false,termsAccepted:true,accountModelVerified:true,expiresAt:now+10000}),publish:async()=>published++,defer:async(_j,c)=>deferred.push(c),obsolete:async()=>obsolete++,...patch};
+ let calls=0,published=0,deferred=[],obsolete=0;const publishedValues=[],job={id:'job',unitId:'synthetic-unit',signature:analysisInputSignature(facts,hash),status:'QUEUED',nextAt:0,lockUntil:0,attempts:0};
+ const store={getJob:async()=>job,currentFacts:async()=>facts,evidence:async()=>evidence,claimAndReserve:async()=>({id:'lease'}),freeTierProof:async()=>({projectId:'sahmt-17a16',billingEnabled:false,termsAccepted:true,accountModelVerified:true,expiresAt:now+10000}),publish:async(_job,_lease,value)=>{published++;publishedValues.push(value);},defer:async(_j,c)=>deferred.push(c),obsolete:async()=>obsolete++,...patch};
  const provider={name:'synthetic',model:'synthetic',generate:async()=>{calls++;return {analysis:'Dados agregados disponíveis para revisão institucional.',action:'Responsável pela qualidade: revisar a coleta no próximo trimestre.'};}};
- return {job,store,provider,get calls(){return calls;},get published(){return published;},deferred,get obsolete(){return obsolete;}};
+ return {job,store,provider,get calls(){return calls;},get published(){return published;},publishedValues,deferred,get obsolete(){return obsolete;}};
 }
 test('dry-run sends nothing; generated result persists once and skips completed work',async()=>{
  const f=fixture();assert.equal((await processQuarterlyJob({...f,id:'job',now,hash,dryRun:true})).code,'QMENTUM_QUARTER_DRY_RUN');assert.equal(f.calls,0);
  assert.equal((await processQuarterlyJob({...f,id:'job',now,hash})).code,'QMENTUM_AI_GENERATED_PENDING_REVIEW');assert.equal(f.published,1);
+ assert.ok(f.publishedValues[0].reference,'a referência usada deve ser preservada na nova análise');
+ assert.equal(f.publishedValues[0].reference.target,.01);
+ assert.equal(f.publishedValues[0].reference.referenceVersion,'international-targets-2026-12-07');
+ assert.deepEqual(f.publishedValues[0].facts,facts);
+ assert.equal(f.publishedValues[0].signature,analysisInputSignature(facts,hash));
  f.job.status='GENERATED';await processQuarterlyJob({...f,id:'job',now,hash});assert.equal(f.calls,1);
 });
 test('quota, concurrent leases, missing evidence and no-billing proof block external calls',async()=>{

@@ -23,7 +23,7 @@ function qmTeamGenerate_(job, previous) {
   const analysis=QmentumCore.buildInternalTeamAnalysis({unitId:job.unitId,facts:fresh.facts,previousFinal:prior,
     template:job.template});
   if(prior?.action)analysis.effectiveness='Ação registrada no trimestre anterior: '+prior.action+'\n'+analysis.effectiveness;
-  const target=[...new Set(fresh.facts.months.filter(m=>m.result?.targetValidated).map(m=>m.result.target))];
+  const reference=QmentumCore.currentAnalysisReference(job.indicatorId);
   const periods=[{year:job.year,quarter:job.quarter},job.quarter===1?{year:job.year-1,quarter:4}:{year:job.year,quarter:job.quarter-1}];
   const guards=periods.flatMap(period=>[1,2,3].map(offset=>{
     const month=(period.quarter-1)*3+offset;
@@ -33,7 +33,7 @@ function qmTeamGenerate_(job, previous) {
       currentDocument:{exists:false}};
   }));
   if(previous)guards.push(qmTeamGuard_(previous));
-  return {analysis:analysis,target:target.length===1?target[0]:null,guards:guards};
+  return {analysis:analysis,target:reference.target,reference:reference,guards:guards};
 }
 
 function qmTeamGuard_(doc) {
@@ -70,7 +70,8 @@ function qmWriteTeamAnalysis_(id, request, uid, profile, grant, config) {
     const generated=qmTeamGenerate_(p,prior);
     writes.push(...generated.guards);
     state=QmentumCore.startTeamAnalysis({analysis:generated.analysis,
-      meta:{indicatorId:p.indicatorId,year:p.year,quarter:p.quarter,target:generated.target},roster:roster.uids,uid:uid,now:now});
+      meta:{indicatorId:p.indicatorId,year:p.year,quarter:p.quarter,target:generated.target,
+        targetInclusive:generated.reference.targetInclusive,reference:generated.reference},roster:roster.uids,uid:uid,now:now});
   }else{
     if(!previous||!summary)throw Error('QMENTUM_TEAM_PHASE_INVALID');
     if(p.command==='OPEN_ACK'&&!admin&&!manager)throw Error('QMENTUM_PERMISSION_DENIED');

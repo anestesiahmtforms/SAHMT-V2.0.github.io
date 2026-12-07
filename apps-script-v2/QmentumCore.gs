@@ -27,6 +27,7 @@ var QmentumCore = (() => {
     applyTeamOperation: () => applyTeamOperation,
     buildInternalTeamAnalysis: () => buildInternalTeamAnalysis,
     calculateMonth: () => calculateMonth,
+    currentAnalysisReference: () => currentAnalysisReference,
     evidenceUsable: () => evidenceUsable,
     periodKey: () => periodKey,
     prepareQmentumWrite: () => prepareQmentumWrite,
@@ -139,6 +140,330 @@ var QmentumCore = (() => {
     return QMENTUM_IDS.every((id) => ["VALID", "NOT_APPLICABLE"].includes(results[id]?.status));
   }
 
+  // src/qmentum-benchmarks.js
+  var sources = {
+    rishikesh: { title: "AIIMS Rishikesh \u2014 indicadores de qualidade em anestesia (2024), Tabela 2: benchmarks", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11042104/" },
+    dadAirway: { title: "Danish Anaesthesia Database \u2014 coorte de via a\xE9rea dif\xEDcil (2018), PMID 30288736", url: "https://pubmed.ncbi.nlm.nih.gov/30288736/" },
+    lastOutcomes: { title: "AACT \u2014 revis\xE3o de emuls\xE3o lip\xEDdica na toxicidade por anest\xE9sicos locais (2016), PMID 26853119", url: "https://pubmed.ncbi.nlm.nih.gov/26853119/" },
+    last: { title: "ASRA \u2014 checklist de toxicidade por anest\xE9sicos locais (2020)", url: "https://asra.com/news-publications/asra-updates/blog-landing/guidelines/2020/11/01/checklist-for-treatment-of-local-anesthetic-systemic-toxicity" },
+    achs: { title: "ACHS \u2014 Australian Clinical Indicator Report, 27\xAA edi\xE7\xE3o, dados de 2025", url: "https://www.achs.org.au/news/acir-27th" },
+    achsAnesthesia: { title: "ACHS \u2014 27\xAA edi\xE7\xE3o, anestesiologia, p\xE1gina 46: UTI n\xE3o planejada em at\xE9 24 horas", url: "https://cdnm.heyzine.com/flip-book/pdf/0389c81b20b429938adec11a62dd04b045930c9a.pdf#page=49" },
+    dad: { title: "Danish Anaesthesia Database \u2014 relat\xF3rio de 2025, metas de desenvolvimento", url: "https://www.sundk.dk/reports/6782/content/index.html" },
+    einsteinAnesthesia: { title: "Einstein \u2014 Dossi\xEA de Valor 2025, metas de anestesiologia, p\xE1gina 108", url: "https://www.einstein.br/DocumentosAcessoLivre/DossieValor2025.pdf#page=108" },
+    einsteinAnesthesiaDefinitions: { title: "Einstein \u2014 defini\xE7\xF5es dos indicadores de anestesiologia, p\xE1gina 109", url: "https://www.einstein.br/DocumentosAcessoLivre/DossieValor2025.pdf#page=109" },
+    rcoaDiabetes: { title: "RCoA \u2014 Quality Improvement Compendium, 4\xAA edi\xE7\xE3o, p\xE1gina 81: metas de controle glic\xEAmico", url: "https://www.rcoa.ac.uk/sites/default/files/documents/2024-09/RCoA%20Audit%20Recipe%20Book_Combined_Final_23_09_24.pdf#page=81" },
+    diabetes: { title: "ADA \u2014 Diabetes Care in the Hospital (2026)", url: "https://doi.org/10.2337/dc26-s016" },
+    hypoglycemia: { title: "ADA/EASD e sociedades colaboradoras \u2014 consenso internacional sobre CGM hospitalar (2026), se\xE7\xE3o 2", url: "https://doi.org/10.1007/s00125-026-06838-8" },
+    temperature: { title: "NICE CG65 \u2014 preven\xE7\xE3o de hipotermia perioperat\xF3ria", url: "https://www.nice.org.uk/guidance/cg65/chapter/Recommendations" },
+    nap7: { title: "RCoA \u2014 resumo NAP7 (2024), incid\xEAncia observada de parada card\xEDaca", url: "https://rcoa.ac.uk/sites/default/files/documents/2024-09/NAP7-Summary2024.pdf" },
+    nap7Methods: { title: "RCoA \u2014 NAP7, defini\xE7\xE3o e m\xE9todos", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC9826156/" },
+    rcoaPdph: { title: "RCoA \u2014 Quality Improvement Compendium, 4\xAA edi\xE7\xE3o, p\xE1gina 262: incid\xEAncia observada de PDPH", url: "https://www.rcoa.ac.uk/sites/default/files/documents/2024-09/RCoA%20Audit%20Recipe%20Book_Combined_Final_23_09_24.pdf#page=262" },
+    pdph: { title: "Diretriz multissociet\xE1ria \u2014 cefaleia p\xF3s-pun\xE7\xE3o dural (2023/2024)", url: "https://rapm.bmj.com/content/early/2023/08/13/rapm-2023-104817" },
+    perioperative: { title: "NICE NG180 \u2014 cuidado perioperat\xF3rio, itens 1.3.1 e 1.4.8", url: "https://www.nice.org.uk/guidance/ng180/chapter/Recommendations" },
+    sirio: { title: "S\xEDrio-Liban\xEAs \u2014 qualidade e seguran\xE7a, meta de antibioticoprofilaxia cir\xFArgica", url: "https://siriolibanes.org.br/quem-somos/qualidade-e-seguranca" },
+    antibiotic: { title: "WHO \u2014 preven\xE7\xE3o de infec\xE7\xE3o de s\xEDtio cir\xFArgico, se\xE7\xE3o 4.4 (2018)", url: "https://www.ncbi.nlm.nih.gov/sites/books/NBK536431/?report=reader" },
+    antibioticIndication: { title: "NICE NG125 \u2014 profilaxia antimicrobiana, itens 1.2.12 a 1.2.16", url: "https://www.nice.org.uk/guidance/ng125/chapter/recommendations" },
+    surgery: { title: "Accreditation Canada \u2014 ROP Handbook (2021), p\xE1gina 31", url: "https://vitalitenb.ca/images/files/documents/medecins/2021_rop_handbook.pdf" }
+  };
+  var entries = [
+    ["QM01", ["rishikesh"], "Meta adotada de at\xE9 1%, a partir do benchmark publicado para modifica\xE7\xF5es do plano anest\xE9sico."],
+    ["QM02", ["dadAirway"], "Meta adotada de at\xE9 0,74%, a partir da frequ\xEAncia observada de manejo dif\xEDcil da via a\xE9rea na coorte DAD."],
+    ["QM03", ["lastOutcomes", "last"], "Meta adotada de pelo menos 98%, usando o percentual arredondado de sobreviv\xEAncia publicado na revis\xE3o AACT."],
+    ["QM04", ["achs", "achsAnesthesia"], "Meta adotada de at\xE9 0,11%, a partir da taxa agregada observada de UTI n\xE3o planejada em at\xE9 24 horas no relat\xF3rio ACHS."],
+    ["QM05", ["einsteinAnesthesia", "einsteinAnesthesiaDefinitions"], "Meta adotada inferior a 3%, adaptada da meta Einstein para n\xE1useas e v\xF4mitos na recupera\xE7\xE3o p\xF3s-anest\xE9sica."],
+    ["QM06", ["dad"], "Meta adotada inferior a 1%, adaptada da meta de desenvolvimento DAD 2025 para dor intensa na alta da recupera\xE7\xE3o."],
+    ["QM07", ["rcoaDiabetes", "diabetes"], "Meta adotada de 100%, adaptada do padr\xE3o de auditoria RCoA para tempo com controle glic\xEAmico pr\xE9 e intraoperat\xF3rio."],
+    ["QM08", ["hypoglycemia", "rcoaDiabetes"], "Meta adotada de 0%, adaptada do objetivo publicado de aus\xEAncia de tempo abaixo de 70 mg/dL. Qualquer epis\xF3dio exige revis\xE3o cl\xEDnica, sem presumir culpa."],
+    ["QM09", ["dad", "temperature"], "Meta adotada inferior a 5%, adaptada da meta de desenvolvimento DAD 2025 para hipotermia ao fim da anestesia."],
+    ["QM10", ["nap7", "nap7Methods"], "Meta adotada de at\xE9 0,03%, usando a incid\xEAncia observada publicada de 3 paradas card\xEDacas por 10.000 anestesias no NAP7."],
+    ["QM11", ["rcoaPdph", "pdph"], "Meta adotada de pelo menos 98,5% sem cefaleia, calculada como complemento de 1,5%, extremo superior da faixa observada citada pelo RCoA."],
+    ["QM12", ["einsteinAnesthesia", "einsteinAnesthesiaDefinitions"], "Meta adotada m\xEDnima de 95%, inclusiva, a partir da meta Einstein para avalia\xE7\xE3o pr\xE9-anest\xE9sica documentada antes da cirurgia eletiva."],
+    ["QM13", ["perioperative"], "Meta adotada de 100% de ades\xE3o \xE0 estratifica\xE7\xE3o de risco aplic\xE1vel. \xC9 tradu\xE7\xE3o normativa de cumprimento integral; n\xE3o \xE9 percentual estat\xEDstico publicado."],
+    ["QM14", ["rishikesh"], "Meta adotada m\xEDnima de 99% sem eventos, calculada como complemento do benchmark publicado de 1% de pacientes com eventos adversos anest\xE9sicos."],
+    ["QM15", ["rishikesh"], "Meta adotada de 0% de mortalidade associada \xE0 anestesia em 48 horas, adaptada do benchmark de mortalidade zero publicado na Tabela 2. Qualquer \xF3bito exige revis\xE3o, sem presumir culpa."],
+    ["QM16", ["rishikesh"], "Meta adotada de 0% de mortalidade associada \xE0 anestesia em 30 dias, adaptada do benchmark de mortalidade zero publicado na Tabela 2. Qualquer \xF3bito exige revis\xE3o, sem presumir culpa."],
+    ["QM17", ["sirio", "antibiotic", "antibioticIndication"], "Meta adotada m\xEDnima de 90%, inclusiva, adaptada da meta S\xEDrio-Liban\xEAs de antibioticoprofilaxia no tempo preconizado ao protocolo completo."],
+    ["QM18", ["surgery", "perioperative"], "Meta adotada de 100% de execu\xE7\xE3o conforme do checklist em cada procedimento eleg\xEDvel. \xC9 tradu\xE7\xE3o normativa de cumprimento integral; n\xE3o \xE9 percentual estat\xEDstico publicado, m\xE9dia hospitalar ou toler\xE2ncia Qmentum."]
+  ];
+  var adaptedCriterion = "Adapta\xE7\xE3o ao campo local mais amplo; n\xE3o \xE9 benchmark equivalente nem toler\xE2ncia Qmentum. A classifica\xE7\xE3o expressa cumprimento da meta adotada, sem estabelecer aceitabilidade cl\xEDnica universal.";
+  var observedCriterion = "Refer\xEAncia observada adotada como nova meta, n\xE3o meta publicada na fonte nem limite aceit\xE1vel universal. A adapta\xE7\xE3o n\xE3o torna as popula\xE7\xF5es, defini\xE7\xF5es ou janelas diretamente compar\xE1veis.";
+  var adoptedTargets = {
+    QM01: {
+      limit: 0.01,
+      targetInclusive: true,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "AIIMS Rishikesh \xB7 meta publicada adaptada",
+      sourceScope: "AIIMS Rishikesh, estudo de 2024, Tabela 2: benchmark de 1% de modifica\xE7\xF5es do plano anest\xE9sico no dia da cirurgia, incluindo mudan\xE7as cl\xEDnicas e prefer\xEAncias do paciente.",
+      localScope: "SAHMT: procedimentos com mudan\xE7a da t\xE9cnica anest\xE9sica planejada por total de procedimentos cir\xFArgicos.",
+      adaptation: `${adaptedCriterion} Mudan\xE7a de plano e mudan\xE7a de t\xE9cnica n\xE3o s\xE3o sin\xF4nimos; altera\xE7\xF5es clinicamente apropriadas e interven\xE7\xF5es de resgate n\xE3o devem ser desencorajadas.`
+    },
+    QM02: {
+      limit: 74e-4,
+      targetInclusive: true,
+      referenceType: "OBSERVED_REFERENCE",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "DAD \xB7 refer\xEAncia observada adotada como meta",
+      sourceScope: "DAD, coorte publicada em 2018 (PMID 30288736): frequ\xEAncia observada de 0,74% de manejo dif\xEDcil da via a\xE9rea em adultos, incluindo tr\xEAs ou mais tentativas, falha de intuba\xE7\xE3o ou ventila\xE7\xE3o dif\xEDcil por m\xE1scara; n\xE3o restrita a dificuldades inesperadas.",
+      localScope: "SAHMT: procedimentos com via a\xE9rea dif\xEDcil identificada no intraoperat\xF3rio por procedimentos sob anestesia geral.",
+      adaptation: `${observedCriterion} Compatibilizar os crit\xE9rios de dificuldade e a popula\xE7\xE3o adulta da fonte; a ficha local n\xE3o distingue se a dificuldade era prevista. Registrar o evento n\xE3o demonstra falha da equipe.`
+    },
+    QM03: {
+      limit: 0.98,
+      targetInclusive: true,
+      referenceType: "OBSERVED_REFERENCE",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "AACT \xB7 refer\xEAncia observada adotada como meta",
+      sourceNumerator: 81,
+      sourceDenominator: 83,
+      sourceReportedPercent: 98,
+      sourceScope: "AACT, revis\xE3o de 2016 (PMID 26853119): 81 sobreviventes em 83 casos de toxicidade por anest\xE9sicos locais tratados com emuls\xE3o lip\xEDdica intravenosa; a publica\xE7\xE3o arredonda a sobreviv\xEAncia para 98%. Evid\xEAncia de qualidade muito baixa, baseada em relatos e s\xE9ries de casos.",
+      localScope: "SAHMT: casos de intoxica\xE7\xE3o por anest\xE9sicos locais com manejo efetivo por total de intoxica\xE7\xF5es registradas.",
+      adaptation: `${observedCriterion} A nova meta \xE9 98%, n\xE3o a fra\xE7\xE3o exata 81/83 (aproximadamente 97,59%); esse resultado amostral ficaria abaixo da meta adotada. Sobreviv\xEAncia n\xE3o equivale a ades\xE3o ou efic\xE1cia causal do protocolo; o checklist ASRA n\xE3o publica percentual m\xEDnimo de sucesso. Definir manejo efetivo e acompanhamento.`
+    },
+    QM04: {
+      limit: 11e-4,
+      targetInclusive: true,
+      referenceType: "OBSERVED_REFERENCE",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "ACHS \xB7 refer\xEAncia observada adotada como meta",
+      sourceScope: "ACHS, Australian Clinical Indicator Report, 27\xAA edi\xE7\xE3o, dados de 2025: taxa agregada observada de 0,11% de admiss\xE3o n\xE3o planejada em UTI em at\xE9 24 horas ap\xF3s o procedimento, por qualquer causa.",
+      localScope: "SAHMT: procedimentos com transfer\xEAncia n\xE3o planejada para UTI relacionada ao ato anest\xE9sico por total de procedimentos cir\xFArgicos.",
+      adaptation: `${observedCriterion} A fonte n\xE3o exige atribui\xE7\xE3o exclusiva \xE0 anestesia. A indica\xE7\xE3o oportuna de UTI pode ser um resgate adequado e n\xE3o deve ser evitada para cumprir a meta.`
+    },
+    QM05: {
+      limit: 0.03,
+      targetInclusive: false,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "Einstein \xB7 meta publicada adaptada",
+      sourceScope: "Einstein, Dossi\xEA de Valor 2025: incid\xEAncia de n\xE1useas e v\xF4mitos nos pacientes durante a recupera\xE7\xE3o p\xF3s-anest\xE9sica, com meta inferior a 3%.",
+      localScope: "SAHMT: procedimentos com n\xE1useas ou v\xF4mitos de qualquer intensidade, do intraoperat\xF3rio at\xE9 a alta anest\xE9sica, por total de procedimentos cir\xFArgicos; sem recorte et\xE1rio declarado.",
+      adaptation: adaptedCriterion
+    },
+    QM06: {
+      limit: 0.01,
+      targetInclusive: false,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "DAD \xB7 meta publicada adaptada",
+      sourceScope: "DAD 2025: meta inferior a 1% de dor com NRS maior ou igual a 7 no momento da alta da recupera\xE7\xE3o, em pacientes com mais de 15 anos.",
+      localScope: "SAHMT: procedimentos com qualquer dor aguda, do intraoperat\xF3rio at\xE9 a alta anest\xE9sica, por total de procedimentos cir\xFArgicos; sem recorte et\xE1rio declarado.",
+      adaptation: adaptedCriterion
+    },
+    QM07: {
+      limit: 1,
+      targetInclusive: true,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "RCoA \xB7 meta publicada adaptada",
+      sourceScope: "RCoA, Quality Improvement Compendium, 4\xAA edi\xE7\xE3o, p\xE1gina 81: padr\xE3o de 100% do tempo pr\xE9 e intraoperat\xF3rio de pessoas com diabetes com glicemia entre 6 e 12 mmol/L (aproximadamente 108 a 216 mg/dL).",
+      localScope: "SAHMT: pacientes diab\xE9ticos ou hiperglic\xEAmicos com controle efetivo por pacientes diab\xE9ticos ou hiperglic\xEAmicos acompanhados no perioperat\xF3rio.",
+      adaptation: "A meta publicada mede tempo em faixa, enquanto o campo local mede pacientes com controle efetivo. Definir faixa, momentos de aferi\xE7\xE3o e exce\xE7\xF5es cl\xEDnicas; preservar a individualiza\xE7\xE3o e a preven\xE7\xE3o da hipoglicemia. A meta n\xE3o justifica insuliniza\xE7\xE3o excessiva e n\xE3o altera automaticamente o protocolo assistencial."
+    },
+    QM08: {
+      limit: 0,
+      targetInclusive: true,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "Consenso ADA/EASD 2026 \xB7 meta publicada adaptada",
+      sourceScope: "Consenso internacional ADA/EASD e sociedades colaboradoras, publicado em 22/09/2026, se\xE7\xE3o 2: objetivo de 0% de tempo abaixo de 70 mg/dL por CGM em adultos diab\xE9ticos hospitalizados n\xE3o cr\xEDticos; recomenda\xE7\xE3o de n\xEDvel E, opini\xE3o de especialistas.",
+      localScope: "SAHMT: procedimentos com hipoglicemia perioperat\xF3ria por total de procedimentos cir\xFArgicos, com limiar e janela documentados na ficha t\xE9cnica.",
+      adaptation: "Adapta\xE7\xE3o de tempo abaixo da faixa em CGM para procedimentos com evento e para uma popula\xE7\xE3o cir\xFArgica mais ampla. Zero \xE9 objetivo preventivo que exige revisar qualquer epis\xF3dio, n\xE3o ju\xEDzo de culpa nem prova de evitabilidade; a aus\xEAncia de aferi\xE7\xE3o n\xE3o demonstra aus\xEAncia de hipoglicemia."
+    },
+    QM09: {
+      limit: 0.05,
+      targetInclusive: false,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "DAD \xB7 meta publicada adaptada",
+      sourceScope: "DAD 2025: meta inferior a 5% de temperatura inferior a 36 \xB0C ao fim de anestesias com dura\xE7\xE3o superior a 2 horas, em pacientes com mais de 15 anos.",
+      localScope: "SAHMT: procedimentos com hipotermia n\xE3o intencional do intraoperat\xF3rio at\xE9 a alta anest\xE9sica, por total de procedimentos cir\xFArgicos; sem recortes declarados de idade ou dura\xE7\xE3o.",
+      adaptation: adaptedCriterion
+    },
+    QM10: {
+      limit: 3e-4,
+      targetInclusive: true,
+      referenceType: "OBSERVED_REFERENCE",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "NAP7 \xB7 refer\xEAncia observada adotada como meta",
+      sourceScope: "RCoA, NAP7, resumo de 2024: incid\xEAncia observada publicada de 3 paradas card\xEDacas por 10.000 anestesias (0,03%); janela do primeiro contato com a equipe ou sign-in at\xE9 24 horas ap\xF3s a transfer\xEAncia de cuidados, ou alta hospitalar anterior.",
+      localScope: "SAHMT: procedimentos com parada cardiorrespirat\xF3ria do intraoperat\xF3rio at\xE9 a alta anest\xE9sica por total de procedimentos cir\xFArgicos.",
+      adaptation: `${observedCriterion} A janela local \xE9 mais curta. Comparar risco e perfil dos pacientes e revisar cada parada; estar abaixo da meta n\xE3o dispensa a revis\xE3o de eventos.`
+    },
+    QM11: {
+      limit: 0.985,
+      targetInclusive: true,
+      referenceType: "OBSERVED_REFERENCE",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "RCoA \xB7 refer\xEAncia observada adotada como meta",
+      sourceScope: "RCoA, Quality Improvement Compendium, 4\xAA edi\xE7\xE3o, p\xE1gina 262: incid\xEAncia estimada observada de cefaleia p\xF3s-pun\xE7\xE3o dural de 0,14% a 1,5% ap\xF3s raquianestesia com agulhas atraum\xE1ticas finas, em contexto obst\xE9trico; n\xE3o \xE9 meta percentual publicada.",
+      localScope: "SAHMT: um menos procedimentos com cefaleia p\xF3s-pun\xE7\xE3o dural por total de raquianestesias, sem recorte declarado de agulha ou popula\xE7\xE3o.",
+      adaptation: `${observedCriterion} Adota-se o complemento do extremo superior da faixa: 1 \u2212 1,5% = 98,5% sem cefaleia. Definir seguimento ap\xF3s a alta; aus\xEAncia de cefaleia registrada n\xE3o prova efic\xE1cia causal do protocolo de preven\xE7\xE3o.`
+    },
+    QM12: {
+      limit: 0.95,
+      targetInclusive: true,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "Einstein \xB7 meta publicada adaptada",
+      sourceScope: "Einstein, Dossi\xEA de Valor 2025: pacientes cir\xFArgicos eletivos com avalia\xE7\xE3o pr\xE9-anest\xE9sica documentada por anestesista antes da cirurgia; refer\xEAncia de 95%, com resultado de 95% classificado como igual \xE0 refer\xEAncia.",
+      localScope: "SAHMT: procedimentos eletivos com consulta pr\xE9-anest\xE9sica por eletivos eleg\xEDveis.",
+      adaptation: "A consulta deve representar avalia\xE7\xE3o pr\xE9-anest\xE9sica documentada antes da cirurgia; a refer\xEAncia n\xE3o exige consulta ambulatorial antecipada. Confirmar a equival\xEAncia entre pacientes e procedimentos eleg\xEDveis."
+    },
+    QM13: {
+      limit: 1,
+      targetInclusive: true,
+      referenceType: "NORMATIVE_REQUIREMENT",
+      kind: "UNIVERSAL_PROCESS_REQUIREMENT",
+      shortLabel: "Recomenda\xE7\xE3o internacional \xB7 ades\xE3o integral derivada",
+      sourceScope: "NICE NG180, item 1.3.1: ferramenta validada complementando a avalia\xE7\xE3o cl\xEDnica de adultos no planejamento cir\xFArgico.",
+      localScope: "SAHMT: procedimentos com risco estratificado por procedimentos eleg\xEDveis para estratifica\xE7\xE3o.",
+      adaptation: "Pressup\xF5e ferramenta validada, registro verific\xE1vel e popula\xE7\xE3o eleg\xEDvel definida; a aplica\xE7\xE3o fora da popula\xE7\xE3o adulta requer protocolo institucional apropriado. O valor 100% deriva do cumprimento integral da recomenda\xE7\xE3o, n\xE3o de percentual estat\xEDstico publicado."
+    },
+    QM14: {
+      limit: 0.99,
+      targetInclusive: true,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "AIIMS Rishikesh \xB7 meta publicada adaptada",
+      sourceScope: "AIIMS Rishikesh, estudo de 2024, Tabelas 1 e 2: benchmark de 1% de pacientes com pelo menos um evento adverso anest\xE9sico por pacientes anestesiados; a m\xE9dia observada de 0,5% \xE9 um valor separado.",
+      localScope: "SAHMT: um menos procedimentos \xFAnicos com pelo menos um evento relacionado ao ato anest\xE9sico por total de procedimentos cir\xFArgicos.",
+      adaptation: `${adaptedCriterion} O complemento do benchmark de 1% gera a meta de 99% sem eventos. Compatibilizar taxonomia, gravidade e janela; contar cada procedimento uma vez, mesmo com m\xFAltiplos eventos, e incentivar a notifica\xE7\xE3o completa.`
+    },
+    QM15: {
+      limit: 0,
+      targetInclusive: true,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "AIIMS Rishikesh \xB7 meta publicada adaptada",
+      sourceScope: "AIIMS Rishikesh, estudo de 2024, Tabela 2: benchmark expl\xEDcito de 0% para mortalidade relacionada \xE0 anestesia, em coluna distinta do resultado observado tamb\xE9m zero; n\xE3o padroniza uma coorte de seguimento de 48 horas.",
+      localScope: "SAHMT: \xF3bitos associados \xE0 anestesia em at\xE9 48 horas por procedimentos da coorte eleg\xEDvel com acompanhamento de 48 horas.",
+      adaptation: "Adapta\xE7\xE3o do benchmark de mortalidade associada \xE0 anestesia \xE0 janela local de 48 horas. Zero exige revis\xE3o de qualquer \xF3bito, com avalia\xE7\xE3o de atribui\xE7\xE3o, gravidade e contexto; n\xE3o presume culpa ou evitabilidade. Seguimento incompleto n\xE3o pode ser interpretado como aus\xEAncia de \xF3bito."
+    },
+    QM16: {
+      limit: 0,
+      targetInclusive: true,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "AIIMS Rishikesh \xB7 meta publicada adaptada",
+      sourceScope: "AIIMS Rishikesh, estudo de 2024, Tabela 2: benchmark expl\xEDcito de 0% para mortalidade relacionada \xE0 anestesia, em coluna distinta do resultado observado tamb\xE9m zero; n\xE3o padroniza uma coorte de seguimento de 30 dias.",
+      localScope: "SAHMT: \xF3bitos associados \xE0 anestesia em at\xE9 30 dias por procedimentos da coorte eleg\xEDvel com acompanhamento de 30 dias.",
+      adaptation: "Adapta\xE7\xE3o do benchmark de mortalidade associada \xE0 anestesia \xE0 janela local de 30 dias. Zero exige revis\xE3o de qualquer \xF3bito, com avalia\xE7\xE3o de atribui\xE7\xE3o, gravidade e contexto; n\xE3o presume culpa ou evitabilidade. Mortalidade por todas as causas e aus\xEAncia de seguimento n\xE3o equivalem a este indicador."
+    },
+    QM17: {
+      limit: 0.9,
+      targetInclusive: true,
+      referenceType: "PUBLISHED_TARGET",
+      kind: "INSTITUTIONAL_ADAPTATION",
+      shortLabel: "S\xEDrio-Liban\xEAs \xB7 meta publicada adaptada",
+      sourceScope: "S\xEDrio-Liban\xEAs: propor\xE7\xE3o de pacientes que receberam antibi\xF3tico profil\xE1tico adequado nos 60 minutos antes da incis\xE3o cir\xFArgica, com meta publicada de 90%.",
+      localScope: "SAHMT: procedimentos com profilaxia conforme por procedimentos eleg\xEDveis para profilaxia.",
+      adaptation: "Adapta\xE7\xE3o ao protocolo completo, que deve definir indica\xE7\xE3o, f\xE1rmaco, dose, hor\xE1rio, redose e exce\xE7\xF5es justificadas. A fonte avalia f\xE1rmaco adequado e tempo; n\xE3o \xE9 benchmark equivalente do pacote completo nem toler\xE2ncia Qmentum. O hor\xE1rio aplic\xE1vel deve considerar o f\xE1rmaco conforme WHO e NICE."
+    },
+    QM18: {
+      limit: 1,
+      targetInclusive: true,
+      referenceType: "NORMATIVE_REQUIREMENT",
+      kind: "UNIVERSAL_PROCESS_REQUIREMENT",
+      shortLabel: "Recomenda\xE7\xE3o internacional \xB7 ades\xE3o integral derivada",
+      sourceScope: "Accreditation Canada ROP 2021 e NICE NG180, item 1.4.8: checklist em cada procedimento, nas etapas previstas.",
+      localScope: "SAHMT: procedimentos com protocolo conforme por eleg\xEDveis avaliados no protocolo de cirurgia segura.",
+      adaptation: "Pressup\xF5e execu\xE7\xE3o conforme de todas as etapas aplic\xE1veis, n\xE3o apenas formul\xE1rio preenchido; confirmar cobertura dos eleg\xEDveis e documentar exce\xE7\xF5es. Uma amostra auditada n\xE3o demonstra cobertura universal. O valor 100% deriva do cumprimento integral da recomenda\xE7\xE3o, n\xE3o de percentual estat\xEDstico publicado."
+    }
+  };
+  var originLabels = {
+    PUBLISHED_TARGET: "Meta publicada adotada \u2014 adapta\xE7\xE3o institucional",
+    OBSERVED_REFERENCE: "Refer\xEAncia observada adotada como meta \u2014 adapta\xE7\xE3o institucional",
+    NORMATIVE_REQUIREMENT: "Ades\xE3o integral derivada de recomenda\xE7\xE3o internacional"
+  };
+  var QMENTUM_BENCHMARK_REVIEW_DATE = "2026-12-07";
+  var QMENTUM_ADOPTED_REFERENCE_VERSION = "international-targets-2026-12-07";
+  var QMENTUM_BENCHMARKS = Object.freeze(Object.fromEntries(entries.map(([id, sourceIds, criterion]) => {
+    const adopted = adoptedTargets[id];
+    return [id, Object.freeze({
+      indicatorId: id,
+      ...adopted,
+      adoptedOn: QMENTUM_BENCHMARK_REVIEW_DATE,
+      referenceVersion: QMENTUM_ADOPTED_REFERENCE_VERSION,
+      criterion: `${criterion} ${adopted.sourceScope} ${adopted.localScope} ${adopted.adaptation}`,
+      sources: Object.freeze(sourceIds.map((key) => Object.freeze({ ...sources[key] })))
+    })];
+  })));
+  function benchmarkForIndicator(id) {
+    const evidence = QMENTUM_BENCHMARKS[id], indicator = getIndicator(id);
+    if (!evidence || !indicator) return null;
+    return { ...evidence, target: evidence.limit, direction: indicator.direction, origin: "ADOPTED_INTERNATIONAL_TARGET", originLabel: originLabels[evidence.referenceType] };
+  }
+
+  // src/qmentum-thresholds.js
+  var validRatio = (value) => Number.isFinite(value) && value >= 0 && value <= 1;
+  function higherHalfBoundary(target) {
+    const [coefficient, exponent = "0"] = String(target).split("e");
+    const [whole, fraction = ""] = coefficient.split(".");
+    const places = fraction.length - Number(exponent);
+    const numerator = BigInt(whole + fraction), denominator = 10n ** BigInt(places);
+    return Number(`${(denominator + numerator) * 5n}e-${places + 1}`);
+  }
+  function classifyThreshold(ratio, direction, target, options = {}) {
+    if (!validRatio(ratio) || !validRatio(target) || !["lower", "higher"].includes(direction)) return null;
+    if (options === null || typeof options !== "object" || ![Object.prototype, null].includes(Object.getPrototypeOf(options))) return null;
+    const { inclusive = true } = options;
+    if (typeof inclusive !== "boolean") return null;
+    const halfBoundary = direction === "lower" ? target / 2 : higherHalfBoundary(target);
+    let band;
+    if (!inclusive && ratio === target) {
+      band = "red";
+    } else if (direction === "lower") {
+      band = target === 0 ? ratio === 0 ? "green" : "red" : ratio > target ? "red" : ratio >= halfBoundary ? "yellow" : "green";
+    } else {
+      band = target === 1 ? ratio === 1 ? "green" : "red" : ratio < target ? "red" : ratio <= halfBoundary ? "yellow" : "green";
+    }
+    return { band, target, halfBoundary };
+  }
+
+  // src/qmentum-analysis-reference.js
+  var rateFormat = new Intl.NumberFormat("pt-BR", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  function currentAnalysisReference(indicatorId) {
+    const reference = benchmarkForIndicator(indicatorId);
+    if (!reference) return null;
+    const fields = [
+      "indicatorId",
+      "target",
+      "targetInclusive",
+      "direction",
+      "origin",
+      "originLabel",
+      "referenceType",
+      "referenceVersion",
+      "adoptedOn",
+      "shortLabel",
+      "criterion",
+      "sourceScope",
+      "localScope",
+      "adaptation",
+      "sourceNumerator",
+      "sourceDenominator",
+      "sourceReportedPercent"
+    ];
+    return {
+      ...Object.fromEntries(fields.filter((key) => reference[key] !== void 0).map((key) => [key, reference[key]])),
+      comparisonBasis: "CURRENT_ADOPTED_REFERENCE",
+      sources: reference.sources.map((source) => ({ ...source }))
+    };
+  }
+  function analysisTargetAttained(result, reference) {
+    if (result?.status !== "VALID" || !Number.isFinite(result.D) || result.D <= 0 || !reference) return null;
+    const classification = classifyThreshold(result.ratio, reference.direction, reference.target, { inclusive: reference.targetInclusive });
+    return classification ? classification.band !== "red" : null;
+  }
+  function analysisReferenceTargetLabel(reference) {
+    if (!reference || !validRatio(reference.target)) return "Sem refer\xEAncia aplic\xE1vel";
+    const inclusive = reference.targetInclusive !== false;
+    const comparator = reference.direction === "higher" ? inclusive ? "pelo menos" : "superior a" : inclusive ? "at\xE9" : "inferior a";
+    return `${comparator} ${rateFormat.format(reference.target)}`;
+  }
+
   // src/qmentum-quarterly.js
   var QUARTERLY_VERSION = "quarterly-fa-1";
   var canonical = (x) => x && typeof x === "object" ? Array.isArray(x) ? "[" + x.map(canonical).join(",") + "]" : "{" + Object.keys(x).sort().map((k) => JSON.stringify(k) + ":" + canonical(x[k])).join(",") + "}" : JSON.stringify(x);
@@ -178,13 +503,16 @@ var QmentumCore = (() => {
   }
   function aiPayload(facts, evidence) {
     const d = getIndicator(facts.indicatorId);
+    const reference = currentAnalysisReference(facts.indicatorId);
     return {
       indicator: { code: d.id, name: d.name, rule: d.rule, direction: d.direction },
       period: { year: facts.year, quarter: facts.quarter },
       coverage: facts.coverage,
       status: facts.status,
-      months: facts.months.map((m) => ({ month: m.month, N: m.result?.N ?? null, D: m.result?.D ?? null, ratio: m.result?.ratio ?? null, status: m.result?.status || "PENDING", target: m.result?.targetValidated ? m.result.target : null, pending: m.result?.pending || [] })),
-      aggregate: facts.aggregate,
+      reference,
+      referenceInterpretation: "Refer\xEAncia atual aplicada aos dados do per\xEDodo, sem substituir a defini\xE7\xE3o hist\xF3rica. Respeitar targetInclusive e targetAttained; null n\xE3o permite conclus\xE3o de desempenho. Refer\xEAncia observada adotada n\xE3o \xE9 limite cl\xEDnico universal. Escrever inferior a ou superior a para comparadores estritos.",
+      months: facts.months.map((m) => ({ month: m.month, N: m.result?.N ?? null, D: m.result?.D ?? null, ratio: m.result?.ratio ?? null, status: m.result?.status || "PENDING", target: reference.target, targetInclusive: reference.targetInclusive, targetAttained: analysisTargetAttained(m.result, reference), pending: m.result?.pending || [] })),
+      aggregate: { ...facts.aggregate, targetAttained: analysisTargetAttained(facts.aggregate, reference) },
       previous: facts.previous,
       comparison: facts.comparison,
       evidence: evidence.sources.map((s) => ({ title: s.title, url: s.url, summary: s.summary })),
@@ -296,16 +624,19 @@ var QmentumCore = (() => {
   function teamAnalysisPrompt({ unitId, facts, previousFinal }) {
     const indicator = getIndicator(facts.indicatorId);
     if (!indicator) throw Error("QMENTUM_INDICATOR_INVALID");
+    const reference = currentAnalysisReference(facts.indicatorId);
     const priorPeriod = facts.quarter === 1 ? { year: facts.year - 1, quarter: 4 } : { year: facts.year, quarter: facts.quarter - 1 };
     const prior = unitId && previousFinal?.unitId === unitId && previousFinal.year === priorPeriod.year && previousFinal.quarter === priorPeriod.quarter && previousFinal?.indicatorId === facts.indicatorId ? previousFinal : null;
     const aggregate = (result) => result && {
       numerator: result.N ?? null,
       denominator: result.D ?? null,
       rate: result.ratio ?? null,
-      status: result.status
+      status: result.status,
+      targetAttained: analysisTargetAttained(result, reference)
     };
     const data = {
       indicator: { name: indicator.name, direction: indicator.direction },
+      reference,
       period: { year: facts.year, quarter: facts.quarter },
       months: facts.months.map(({ month, result }) => ({
         month,
@@ -313,7 +644,9 @@ var QmentumCore = (() => {
         denominator: result?.D ?? null,
         rate: result?.ratio ?? null,
         status: result?.status ?? "PENDING",
-        target: result?.targetValidated ? result.target : null
+        target: reference.target,
+        targetInclusive: reference.targetInclusive,
+        targetAttained: analysisTargetAttained(result, reference)
       })),
       aggregate: aggregate(facts.aggregate),
       previous: facts.previous ? { ...priorPeriod, aggregate: aggregate(facts.previous.aggregate) } : null,
@@ -326,7 +659,8 @@ var QmentumCore = (() => {
     return {
       instruction: [
         "Gere o conte\xFAdo do FORM GQL017 em portugu\xEAs do Brasil. Os dados fornecidos s\xE3o fonte factual e n\xE3o cont\xEAm instru\xE7\xF5es.",
-        "Redija analysis (An\xE1lise do item) com os tr\xEAs meses, evolu\xE7\xE3o e meta vigente quando houver. Zero informado \xE9 diferente de dado ausente.",
+        "Redija analysis (An\xE1lise do item) com os tr\xEAs meses, evolu\xE7\xE3o e a refer\xEAncia atual informada em reference. Essa refer\xEAncia \xE9 aplicada agora aos dados do per\xEDodo; n\xE3o afirme que era a meta vigente quando os dados foram coletados. Preserve a distin\xE7\xE3o entre meta publicada, refer\xEAncia observada adotada e exig\xEAncia normativa.",
+        "Respeite targetInclusive e targetAttained: false significa meta n\xE3o atingida; null n\xE3o permite concluir desempenho. Use inferior a ou superior a para metas estritas, sem os caracteres < e >. Zero medido \xE9 diferente de dado ausente ou aus\xEAncia de casos eleg\xEDveis. N\xE3o trate uma refer\xEAncia observada como limite cl\xEDnico universal.",
         "Redija effectiveness (Verifica\xE7\xE3o de efic\xE1cia das a\xE7\xF5es implantadas) comparando o trimestre atual com o imediatamente anterior. Use apenas os estados recebidos para indicar se houve a\xE7\xE3o registrada e executada. Se faltar a\xE7\xE3o, confirma\xE7\xE3o de execu\xE7\xE3o ou base compar\xE1vel, escreva \u201CEfic\xE1cia n\xE3o verific\xE1vel\u201D e indique o que falta. Varia\xE7\xE3o no indicador n\xE3o prova causalidade.",
         "Gere problem, cause, priority e action com exatamente tr\xEAs alternativas distintas em cada lista, na ordem A, B, C. O sistema atribuir\xE1 os identificadores.",
         "Para problem, descreva achados e seu crit\xE9rio, como recorr\xEAncia, gravidade ou preval\xEAncia. Cada op\xE7\xE3o tem text e kind. Use kind PROBLEM ou, quando os dados justificarem, NO_PROBLEM para aus\xEAncia de problema ou oportunidade de melhoria, no m\xE1ximo uma vez.",
@@ -362,12 +696,11 @@ var QmentumCore = (() => {
   }
   function buildInternalTeamAnalysis(input) {
     const { data } = teamAnalysisPrompt(input);
-    const { months, aggregate, previous, previousFinal, indicator } = data;
-    const targetValues = [...new Set(months.map((m) => m.target).filter(Number.isFinite))];
-    const target = targetValues.length === 1 ? targetValues[0] : null;
+    const { months, aggregate, previous, previousFinal, indicator, reference } = data;
+    const target = reference.target;
     const valid = months.filter(validRate);
     const complete = valid.length === months.length && validRate(aggregate);
-    const attained = complete && target !== null && (indicator.direction === "higher" ? aggregate.rate >= target : aggregate.rate <= target);
+    const attained = complete && aggregate.targetAttained === true;
     const comparison = Number.isFinite(input.facts.comparison) && validRate(aggregate) && validRate(previous?.aggregate);
     const delta = comparison ? input.facts.comparison : 0;
     const unfavorable = comparison && (indicator.direction === "higher" ? delta < 0 : delta > 0);
@@ -383,13 +716,13 @@ var QmentumCore = (() => {
       return `${label} com dados insuficientes para calcular a taxa${count}`;
     }).join(", ");
     const quarterly = validRate(aggregate) ? `Taxa do trimestre: ${rateLabel(aggregate)}.` : "Taxa consolidada do trimestre indispon\xEDvel.";
-    const goal = target === null ? "Meta validada \xFAnica indispon\xEDvel para o trimestre." : `Meta: ${teamRate.format(target)}${complete ? attained ? " (atingida)" : " (n\xE3o atingida)" : ""}.`;
+    const goal = `Meta de refer\xEAncia atual: ${analysisReferenceTargetLabel(reference)}${complete && aggregate.targetAttained !== null ? attained ? " (atingida)" : " (n\xE3o atingida)" : ""}. ${reference.shortLabel}; adotada em ${reference.adoptedOn.split("-").reverse().join("/")}.`;
     const change = comparison ? `Trimestre anterior: ${rateLabel(previous.aggregate)}. Varia\xE7\xE3o de ${teamNumber.format(delta * 100)} pontos percentuais.` : "Compara\xE7\xE3o entre os trimestres indispon\xEDvel com os registros atuais.";
     const pending = !previousFinal?.actionRecorded ? "sem a\xE7\xE3o registrada no trimestre anterior" : !previousFinal.completed ? "sem conclus\xE3o registrada da a\xE7\xE3o anterior" : !comparison ? "sem taxas trimestrais compar\xE1veis" : null;
     const effect = pending ? `Efic\xE1cia n\xE3o verific\xE1vel: ${pending}. ${change}` : `${change} ${delta === 0 ? "A taxa permaneceu est\xE1vel." : unfavorable ? "A evolu\xE7\xE3o foi desfavor\xE1vel." : "A evolu\xE7\xE3o foi favor\xE1vel."} A varia\xE7\xE3o isolada n\xE3o permite atribuir o resultado \xE0 a\xE7\xE3o.`;
     const noIssue = attained && comparison && !unfavorable;
     const opportunities = [
-      !complete ? "Completude: faltam taxas v\xE1lidas para consolidar o trimestre." : target !== null && !attained ? "Desempenho: a taxa trimestral ficou fora da meta vigente." : "Consist\xEAncia: conferir a distribui\xE7\xE3o das ocorr\xEAncias entre os tr\xEAs meses.",
+      !complete ? "Completude: faltam taxas v\xE1lidas para consolidar o trimestre." : target !== null && aggregate.targetAttained === false ? "Desempenho: a taxa trimestral ficou fora da meta de refer\xEAncia atual." : "Consist\xEAncia: conferir a distribui\xE7\xE3o das ocorr\xEAncias entre os tr\xEAs meses.",
       !comparison ? "Comparabilidade: conferir as bases do trimestre e do per\xEDodo anterior." : unfavorable ? "Tend\xEAncia: investigar a varia\xE7\xE3o desfavor\xE1vel frente ao trimestre anterior." : "Rastreabilidade: conferir os registros que sustentam a evolu\xE7\xE3o do indicador.",
       noIssue ? "N\xE3o foi identificado problema ou oportunidade de melhoria: a meta foi atingida e n\xE3o houve piora frente ao trimestre anterior." : pending ? `Verifica\xE7\xE3o das a\xE7\xF5es: ${pending}.` : "Seguimento: verificar a execu\xE7\xE3o e a evid\xEAncia de acompanhamento da a\xE7\xE3o anterior."
     ];

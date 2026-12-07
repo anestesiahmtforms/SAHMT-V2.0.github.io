@@ -4,6 +4,7 @@ import {
  buildInternalTeamAnalysis, resolveTeamBallots, tallyTeamBallots, teamAnalysisButtons, teamAnalysisPrompt, teamScoreDeltas,
  validateTeamActionRecord, validateTeamAnalysis, validateTeamBallot, validateTeamTemplate, TEAM_TEMPLATE_PROMPT
 } from '../src/qmentum-team-analysis.js';
+import {teamAnalysisView} from '../src/qmentum-team-ui.js';
 
 const modelResult = () => ({
  analysis: 'Os registros do período indicam oscilação na taxa.',
@@ -69,10 +70,85 @@ test('internal assembly handles confirmed zero, clinical direction and a verifie
  const previousFinal={unitId:'unit-a',indicatorId:'QM01',year:2026,quarter:4,action:'Ação trimestral',completed:true};
  const analysis=buildInternalTeamAnalysis({unitId:'unit-a',facts,previousFinal});
  assert.match(analysis.analysis,/Janeiro 0,00% \(0\/50\)/);
- assert.match(analysis.analysis,/Meta: 1,00% \(atingida\)/);
+ assert.match(analysis.analysis,/Meta de referência atual: até 1,00% \(atingida\)/);
  assert.match(analysis.effectiveness,/evolução foi favorável/);
  assert.equal(analysis.problem[2].kind,'NO_PROBLEM');
  assert.equal(analysis.action.length,3);
+});
+
+const referenceFacts=(indicatorId,ratio,{status='VALID',D=100}={})=>{
+ const result={N:ratio===null?0:ratio*D,D,ratio,status,target:.95,targetValidated:true,targetSource:'WORKSHEET'};
+ return {indicatorId,year:2026,quarter:3,months:[7,8,9].map(month=>({month,result:{...result}})),
+  aggregate:{...result,N:result.N*3,D:D*3},previous:null,comparison:null};
+};
+
+test('new team prompts use the current adopted reference, preserving the source facts',()=>{
+ const facts=referenceFacts('QM05',.03),before=structuredClone(facts);
+ const {data}=teamAnalysisPrompt({facts});
+ assert.ok(data.reference,'a referência usada deve acompanhar os dados');
+ assert.equal(data.reference.target,.03);
+ assert.equal(data.reference.targetInclusive,false);
+ assert.equal(data.reference.origin,'ADOPTED_INTERNATIONAL_TARGET');
+ assert.equal(data.reference.referenceVersion,'international-targets-2026-12-07');
+ assert.equal(data.reference.adoptedOn,'2026-12-07');
+ assert.equal(data.reference.comparisonBasis,'CURRENT_ADOPTED_REFERENCE');
+ assert.ok(data.reference.sources.some(source=>source.url.includes('DossieValor2025')));
+ assert.ok(data.reference.criterion.includes(data.reference.adaptation));
+ assert.ok(data.months.every(month=>month.target===.03&&month.targetInclusive===false&&month.targetAttained===false));
+ assert.equal(data.aggregate.targetAttained,false);
+ assert.deepEqual(facts,before);
+});
+
+test('internal analyses apply strict targets without adding markup rejected by validation',()=>{
+ const atLimit=buildInternalTeamAnalysis({facts:referenceFacts('QM05',.03)});
+ assert.match(atLimit.analysis,/Meta de referência atual: inferior a 3,00% \(não atingida\)/);
+ assert.match(atLimit.analysis,/Einstein/);
+ assert.match(atLimit.analysis,/07\/12\/2026/);
+ assert.doesNotMatch(atLimit.analysis,/[<>]/);
+ assert.ok(atLimit.problem.every(option=>option.kind==='PROBLEM'));
+ const below=buildInternalTeamAnalysis({facts:referenceFacts('QM05',.029)});
+ assert.match(below.analysis,/inferior a 3,00% \(atingida\)/);
+ const inclusive=buildInternalTeamAnalysis({facts:referenceFacts('QM17',.90)});
+ assert.match(inclusive.analysis,/pelo menos 90,00% \(atingida\)/);
+});
+
+test('zero targets assess measured zero but never classify missing or inapplicable results',()=>{
+ const zero=buildInternalTeamAnalysis({facts:referenceFacts('QM08',0)});
+ assert.match(zero.analysis,/até 0,00% \(atingida\)/);
+ const event=buildInternalTeamAnalysis({facts:referenceFacts('QM08',.01)});
+ assert.match(event.analysis,/até 0,00% \(não atingida\)/);
+ for(const options of [{status:'NOT_APPLICABLE',D:0},{status:'INFORMED',D:100}]){
+  const facts=referenceFacts('QM08',options.D===0?null:0,options);
+  assert.equal(teamAnalysisPrompt({facts}).data.aggregate.targetAttained,null);
+  assert.doesNotMatch(buildInternalTeamAnalysis({facts}).analysis,/\((?:não )?atingida\)/);
+ }
+});
+
+test('team view separates the recorded historical target from the current reference',()=>{
+ for(const target of [.05,null]){
+  const summary={phase:'CLOSED',analysis:modelResult(),meta:{indicatorId:'QM05',year:2026,quarter:1,target}};
+  const before=structuredClone(summary);
+  const html=teamAnalysisView({view:'team',name:'Indicador sintético',summary});
+  assert.match(html,/Meta de referência atual/);
+  assert.match(html,/inferior a 3,00%/);
+  assert.match(html,/Meta registrada nesta análise/);
+  assert.match(html,target===null?/Sem meta registrada na análise histórica/:/5,00%.*comparador não registrado/);
+  assert.doesNotMatch(html,/Meta não cadastrada para o período/);
+  assert.deepEqual(summary,before);
+ }
+});
+
+test('a saved reference remains visible when its version differs from the current reference',()=>{
+ const reference={indicatorId:'QM05',target:.04,targetInclusive:true,direction:'lower',origin:'ADOPTED_INTERNATIONAL_TARGET',
+  originLabel:'Referência anterior',shortLabel:'Referência anterior',referenceVersion:'previous-reference',adoptedOn:'2026-01-01'};
+ const summary={phase:'CLOSED',analysis:modelResult(),meta:{indicatorId:'QM05',year:2026,quarter:1,target:.04,reference}};
+ const before=structuredClone(summary);
+ const html=teamAnalysisView({view:'team',name:'Indicador sintético',summary});
+ assert.match(html,/até 4,00%/);
+ assert.match(html,/previous-reference/);
+ assert.match(html,/inferior a 3,00%/);
+ assert.match(html,/international-targets-2026-12-07/);
+ assert.deepEqual(summary,before);
 });
 
 test('internal assembly keeps incomplete figures distinct and does not assert an absent comparison', () => {
