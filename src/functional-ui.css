@@ -451,6 +451,41 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   .score-rule-row { grid-template-columns: minmax(0, 1fr); }
   .score-rule-row button { justify-self: end; }
 }
+.functional-group-card {
+  box-sizing: border-box;
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin: 14px 0;
+  box-shadow: 0 2px 8px rgba(26,53,73,.07);
+}
+.functional-group-card-title {
+  margin: 0 0 12px;
+  color: #223547;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.functional-group-card .functional-activity-directory {
+  margin: 0;
+  grid-template-columns: minmax(0,1fr);
+  gap: 9px;
+}
+.functional-group-card .functional-activity-directory > li {
+  box-sizing: border-box;
+  background: rgba(255,255,255,.78);
+  border: 1px solid rgba(39,71,83,.18);
+  min-block-size: 48px;
+  padding: 5px;
+  grid-template-columns: minmax(0,1fr);
+}
+.functional-group-card .functional-activity-person-name {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 10px;
+  color: #223547;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
 .functional-activity-cards {
   display: grid;
   gap: .75rem;
