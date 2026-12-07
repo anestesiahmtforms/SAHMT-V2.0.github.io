@@ -139,7 +139,8 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
   .replaceAll("import('./functional-obligation-scores.js')",'Promise.resolve(obligationModule)')
-  .replaceAll("import('./functional-score-rules.js')",'Promise.resolve(scoreRulesModule)');
+  .replaceAll("import('./functional-score-rules.js')",'Promise.resolve(scoreRulesModule)')
+  .replace('  function openActivities() {','  root.__testOpenDetailedActivities=()=>switchDetail(()=>openPerformanceView("activities"));\n  function openActivities() {');
   const live=new Map(),timers=new Map();
  const emit=(path,values,metadata={})=>{
   const docs=Object.entries(values).map(([id,data])=>({id,data:()=>data}));
@@ -214,7 +215,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
- return {emit,live,tick:()=>timers.forEach(fn=>fn()),card:key=>cards.get(key),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,activityEntry,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,updates,paths,rankRefresh,rankingButtons,rankingResults,rankingPanel,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
+ return {emit,live,tick:()=>timers.forEach(fn=>fn()),card:key=>cards.get(key),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,activityEntry,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,openDetailedActivities:()=>root.__testOpenDetailedActivities(),updates,paths,rankRefresh,rankingButtons,rankingResults,rankingPanel,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
 }
 
 test('a non-effective user cannot open individual performance from a saved FK profile',async()=>{
@@ -327,7 +328,7 @@ test('the direct activities entry contains native entries, reconciled obligation
   contributionReads++;onTotal(2.5);return {total:2.5,rows:[{title:'Material revisado',points:2.5}],next:null};
  }}),cleanup=await f.run();
  try{
-  f.show('activities');await turn();
+  f.openDetailedActivities();await turn();
   assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
   assert.match(f.detailBody.innerHTML,/Atividades pontuadas[\s\S]*Checklist diário concluído/);
   assert.match(f.detailBody.innerHTML,/Atividades obrigatórias[\s\S]*Pesquisa obrigatória concluída/);
@@ -354,7 +355,7 @@ test('switching from total to activities discards a late summary response from t
   assert.match(f.detailBody.innerHTML,/Carregando/);
   scoreDocs.set(`functionalPerformance/${uid}`,{uid,total:8,percentage:60,updatedAt:updatedAt+1});
   scoreDocs.set(`functionalPerformanceDetails/${uid}`,{uid,updatedAt:updatedAt+1,sections:[{source:'FC',complete:true,entries:[{label:'Lançamento atual',points:8,when:updatedAt+1}]}]});
-  f.show('activities');await turn();
+  f.openDetailedActivities();await turn();
   pending.resolve({uid,total:1,percentage:99,updatedAt});await turn();
   assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
   assert.match(f.detailBody.innerHTML,/Lançamento atual/);
@@ -370,16 +371,16 @@ test('an administrator without team affiliation selects an effective member befo
   readTeam:async({subjectUid})=>({snapshot:{uid:subjectUid,sources:{}},recognition:null,performance:{uid:subjectUid,total:2,percentage:50,updatedAt}})
  }),cleanup=await f.run();
  try{
-  f.show('activities');await turn();
+  f.openDetailedActivities();await turn();
   assert.match(f.detailBody.innerHTML,/Selecione um integrante/);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformance')));
   f.show('choose-subject');await turn();
   assert.equal(f.detail.open,false);
-  await f.choose(uid);f.show('activities');await turn();
+  await f.choose(uid);f.openDetailedActivities();await turn();
   assert.match(f.detailBody.innerHTML,/Atividade da Ana/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Consultar atividades por grupo/);
   assert.equal(rankingCalls,0);
-  f.detail.close();await f.choose('bia');f.show('activities');await turn();
+  f.detail.close();await f.choose('bia');f.openDetailedActivities();await turn();
   assert.match(f.detailBody.innerHTML,/Selecione um integrante efetivo/);
   assert.ok(!f.paths.some(path=>path.includes('/bia')));
   assert.equal(rankingCalls,0);
@@ -405,7 +406,7 @@ test('a paged performance history reads one page at a time',async()=>{
  ]);
  const f=ui({scoreDocs}),cleanup=await f.run();
  try{
-  f.show('activities');await turn();
+  f.openDetailedActivities();await turn();
   const pageReads=()=>f.paths.filter(path=>path.includes('/pages/'));
   assert.equal(pageReads().length,1);
   assert.match(f.detailBody.innerHTML,/Lançamento 0/);
@@ -429,7 +430,7 @@ test('the activity statement loads independently of pending contribution history
  }});
  const cleanup=await f.run();
  try{
-  f.show('activities');await turn();
+  f.openDetailedActivities();await turn();
   assert.doesNotMatch(f.detailBody.innerHTML,/PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|SEU DESEMPENHO FINAL/);
   assert.match(f.detailBody.innerHTML,/Carregando atividades pontuadas/);
   history.reject(Error('unavailable'));
@@ -486,7 +487,7 @@ test('a resident sees only the resident group and opens no individual profile',a
  const f=ui({effectiveMember:false,activityGroup:'resident',rankingOnly:true});
  const cleanup=await f.run();
  try{
-  f.show('activities');await turn();
+  f.openDetailedActivities();await turn();
   assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Residentes']);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalProfiles')));
  }finally{cleanup();}
@@ -499,7 +500,7 @@ test('a confirmed replacement performance summary refreshes the open detail and 
   [root+'/pages/'+stamp+'-0',pending.promise]]);
  const f=ui({administrator:true,scoreDocs}),cleanup=await f.run();
  try{
-  f.show('activities');await turn();
+  f.openDetailedActivities();await turn();
   scoreDocs.set(root,{uid,updatedAt:stamp+1,sections:[{source:'FC',complete:true,entries:[{label:'Atualizado',points:8}]}]});
   f.emit('functionalPerformance/'+uid,{[uid]:{...score,total:8,updatedAt:stamp+1}});
   await turn();
