@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {buildActivityRanking,pointLabel,rankingGroups,renderActivityDirectory,renderRankingActivityDetails,summarizeActivityScore,activityScoreLabel,toRankedActivity} from '../src/functional-activity-ranking.js';
+import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore,activityScoreLabel,toRankedActivity} from '../src/functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {renderFunctionalEvaluationScore} from '../src/functional-evaluation-ui.js';
 import {renderFunctionalTotalPerformance} from '../src/functional-total-performance.js';
@@ -183,9 +183,13 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const rankingPanel={open:false,showModal(){this.open=true;},close(){this.open=false;},
   querySelector:key=>({'#fk-activity-banner-name':activityName,'[data-activity-banner]':activityBody})[key]};
  const rankingButtons={children:[],append(child){this.children.push(child);}},rankingResults={},rankRefresh={},entriesMore={};
- const activityEntry={focus(){this.focused=true;}},button={setAttribute(){},focus(){}},detailBody={innerHTML:'',querySelector(key){return {'[data-performance-history]':entriesMore,'.functional-ranking-groups':rankingButtons,'[data-ranking-results]':rankingResults,'[data-ranking-refresh]':rankRefresh,'dialog':rankingPanel}[key];},replaceChildren(){this.innerHTML='';rankingButtons.children=[];}},detailTitle={setAttribute(_name,value){this.folderState=value;},removeAttribute(){this.folderState='';}},detailIcon={replaceChildren(){}};
+ const groupTitle={setAttribute(){}},groupHandlers={};
+ const groupPanel={open:false,showModal(){this.open=true;},close(){this.open=false;groupHandlers.close?.();},
+  addEventListener(key,fn){groupHandlers[key]=fn;},
+  querySelector:key=>({'#fk-ranking-list-title':groupTitle,'[data-ranking-results]':rankingResults})[key]};
+ const activityEntry={focus(){this.focused=true;}},button={setAttribute(){},focus(){}},detailBody={innerHTML:'',querySelector(key){return {'[data-performance-history]':entriesMore,'.functional-ranking-groups':rankingButtons,'[data-ranking-results]':rankingResults,'[data-ranking-refresh]':rankRefresh,'[data-ranking-person]':rankingPanel,'[data-ranking-list]':groupPanel}[key];},replaceChildren(){this.innerHTML='';rankingButtons.children=[];}},detailTitle={focus(){},setAttribute(_name,value){this.folderState=value;},removeAttribute(){this.folderState='';}},detailIcon={replaceChildren(){}};
  const closeListeners=[];
- const detail={open:false,showModal(){this.open=true;},close(){if(!this.open)return;this.open=false;for(const entry of [...closeListeners]){if(entry.once)closeListeners.splice(closeListeners.indexOf(entry),1);entry.fn();}},
+ const detail={classList:{add(){},remove(){}},open:false,showModal(){this.open=true;},close(){if(!this.open)return;this.open=false;for(const entry of [...closeListeners]){if(entry.once)closeListeners.splice(closeListeners.indexOf(entry),1);entry.fn();}},
   addEventListener(key,fn,options){if(key==='close')closeListeners.push({fn,once:options?.once===true});},
   querySelector:key=>({'[data-fk-detail-body]':detailBody,'#fk-detail-title':detailTitle,'[data-fk-detail-icon]':detailIcon})[key]};
  const openSource=key=>listeners.get('click')({target:{closest:s=>s==='[data-fk-source]'?{dataset:{fkSource:key}}:null}});
@@ -201,7 +205,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const context=vm.createContext({obligationModule,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
   functionalResponseTopics:responseTopics,functionalSurveyTopics:['climate','stress','epidemiological'],
   loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
-  buildActivityRanking,pointLabel,rankingGroups,renderActivityDirectory,renderRankingActivityDetails,renderFunctionalPerformanceDetails,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
+  buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
   communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
   scoreRulesModule:{...scoreContext,readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
@@ -217,7 +221,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
- return {emit,live,tick:()=>timers.forEach(fn=>fn()),card:key=>cards.get(key),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,activityEntry,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,openDetailedActivities:()=>root.__testOpenDetailedActivities(),updates,paths,rankRefresh,rankingButtons,rankingResults,rankingPanel,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
+ return {emit,live,tick:()=>timers.forEach(fn=>fn()),card:key=>cards.get(key),root,shell,header,button,sources,status,owner,recognition,intro,topics,tenure,duration,topicsTitle,activityEntry,show,select,openPicker,choose,detail,detailBody,detailTitle,openSource,openDetailedActivities:()=>root.__testOpenDetailedActivities(),updates,paths,rankRefresh,rankingButtons,rankingResults,rankingPanel,groupPanel,groupTitle,activityName,activityBody,entriesMore,run:()=>context.mountFunctionalModule(root,{uid:person.uid,faAuth:auth,administrator,effectiveMember,activityGroup,rankingOnly,displayName:'Pessoa autenticada',onSessionRequired:()=>recovery++,onRetry:()=>retries++}),recovery:()=>recovery,retries:()=>retries,retryButton,changeFkUser:uid=>authChanged({uid})};
 }
 
 test('a non-effective user cannot open individual performance from a saved FK profile',async()=>{
@@ -476,7 +480,7 @@ test('the activity statement loads independently of pending contribution history
  }
 });
 
-test('Desempenho em Atividades opens Consultar atividades por grupo without individual scores',async()=>{
+test('Desempenho em Atividades opens a chooser before reading any classification',async()=>{
  const f=ui({rankingPeople:[{uid:'ana',name:'Ana',institutionalGroup:'team',items:[]}],
   nativeRanking:async()=>({rows:[],rules:[],totals:[]})});
  const cleanup=await f.run();
@@ -485,8 +489,14 @@ test('Desempenho em Atividades opens Consultar atividades por grupo without indi
   assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
   assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);
   assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Efetivos','Residentes','Substitutos']);
-  assert.match(f.rankingResults.innerHTML,/Consultar atividades pontuadas de Ana/);
-  assert.doesNotMatch(f.rankingResults.innerHTML,/Ver atividades|PONTOS TOTAIS ADQUIRIDOS|SEU DESEMPENHO FINAL/);
+  assert.equal(f.groupPanel.open,false);
+  assert.equal(f.rankingResults.innerHTML,undefined);
+  assert.doesNotMatch(f.updates.join(','),/FF/);
+  f.rankingButtons.children[0].onclick();await turn();
+  assert.equal(f.groupPanel.open,true);
+  assert.equal(f.groupTitle.textContent,'Classificação · Efetivos');
+  assert.match(f.rankingResults.innerHTML,/Ana[\s\S]*Aguardando consolidação/);
+  assert.doesNotMatch(f.rankingResults.innerHTML,/functional-ranking-points/);
  }finally{cleanup();}
 });
 
@@ -506,12 +516,11 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Efetivos','Residentes','Substitutos']);
   assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);
   f.rankingButtons.children[1].onclick();await turn();
-  assert.match(f.rankingResults.innerHTML,/Consultar atividades pontuadas de Ana/);
-  assert.doesNotMatch(f.rankingResults.innerHTML,/7 pontos|functional-activity-featured/);
+  assert.equal(f.groupTitle.textContent,'Classificação · Residentes');
+  assert.match(f.rankingResults.innerHTML,/1º.*Ana.*functional-ranking-points">7 pontos/);
   total=8;f.tick();await turn();
-  assert.match(f.rankingResults.innerHTML,/Consultar atividades pontuadas de Ana/);
-  assert.doesNotMatch(f.rankingResults.innerHTML,/8 pontos|functional-activity-featured/);
-  assert.deepEqual(requested,['team','resident','resident']);
+  assert.match(f.rankingResults.innerHTML,/1º.*Ana.*functional-ranking-points">8 pontos/);
+  assert.deepEqual(requested,['resident','resident']);
   assert.match(f.detailBody.innerHTML,/<header><h2[^>]*>Atividades pontuadas<\/h2><p id="fk-activity-banner-name"[^>]*><\/p><\/header><div[^>]*data-activity-banner[^>]*><\/div><footer><form method="dialog">.*Voltar aos integrantes/);
   await f.rankingResults.onclick({target:{closest:()=>({dataset:{fkActivityPerson:'ana'}})}});
   assert.equal(f.rankingPanel.open,true);
@@ -521,18 +530,26 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   assert.match(f.activityBody.innerHTML,/Atividade pontuada/);
   f.rankingPanel.close();
   assert.equal(f.detail.open,true);
-  assert.equal(f.rankingButtons.children[1].textContent,'Residentes');
+  assert.equal(f.groupPanel.open,true);
+  f.groupPanel.close();f.tick();await turn();
+  assert.equal(f.detail.open,true);
+  assert.equal(requested.length,2);
+  f.rankingButtons.children[1].onclick();await turn();
+  assert.equal(requested.length,3);
   f.detail.close();f.tick();await turn();
+  assert.equal(f.groupPanel.open,false);
   assert.equal(requested.length,3);
  }finally{cleanup();}
 });
 
-test('a resident sees only the resident group and opens no individual profile',async()=>{
+test('a resident can open only their authorized group and opens no individual profile',async()=>{
  const f=ui({effectiveMember:false,activityGroup:'resident',rankingOnly:true});
  const cleanup=await f.run();
  try{
   f.show('activities');await turn();
-  assert.deepEqual(f.rankingButtons.children.map(button=>button.textContent),['Residentes']);
+  assert.deepEqual(f.rankingButtons.children.filter(button=>!button.disabled).map(button=>button.textContent),['Residentes']);
+  f.rankingButtons.children[0].onclick();await turn();
+  assert.equal(f.groupPanel.open,false);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalProfiles')));
  }finally{cleanup();}
 });

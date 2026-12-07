@@ -69,32 +69,21 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
   }).sort((a,b)=>(b.total??-Infinity)-(a.total??-Infinity)||a.name.localeCompare(b.name,'pt-BR'));
 }
 
-export function renderActivityDirectory(rows,group){
-  const people=rows.filter(person=>person.group===group).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
-  if(!people.length)return '<p>Nenhum integrante cadastrado neste grupo.</p>';
-  const palettes={
-    EFETIVO:{label:'Efetivos',background:'#eaf4ff',border:'#99c7f2',accent:'#19598c'},
-    RESIDENTE:{label:'Residentes',background:'#eaf8ef',border:'#9cd7ae',accent:'#226a40'},
-    SUBSTITUTO:{label:'Substitutos',background:'#fff7d9',border:'#ecd17c',accent:'#816007'}
-  };
-  const palette=palettes[group];
-  const style='background-color:'+palette.background+';border:2px solid '+palette.border+';border-left:6px solid '+palette.accent+';color:#223547;';
-  return '<section class="functional-group-card" data-activity-group="'+esc(group)+'" style="'+style+'">'+
-    '<h4 class="functional-group-card-title">'+esc(palette.label)+'</h4>'+
-    '<ul class="functional-activity-cards functional-activity-directory">'+people.map(person=>
-    '<li><button type="button" class="functional-activity-person-name" data-member-name data-member-group="'+esc(group)+'" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+
-    esc('Consultar atividades pontuadas de '+person.name)+'">'+esc(person.name)+'</button></li>').join('')+'</ul></section>';
-}
-
 export function renderActivityRanking(rows,group){
-  const people=rows.filter(person=>person.group===group);
+  const people=rows.filter(person=>person.group===group).sort((a,b)=>
+    (Number.isFinite(b.total)?b.total:-Infinity)-(Number.isFinite(a.total)?a.total:-Infinity)||
+    a.name.localeCompare(b.name,'pt-BR'));
   if(!people.length)return '<p>Nenhum integrante cadastrado neste grupo.</p>';
-  return '<ol class="functional-activity-cards">'+people.map((person,index)=>{
-    const points=person.total===null?'<span>Aguardando consolidação</span>':
-      '<button type="button" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+
-      esc('Ver atividades de '+person.name+' · '+pointLabel(person.total))+'">'+esc(pointLabel(person.total))+'</button>';
-    return '<li'+(index<5&&person.total!==null?' class="functional-activity-featured"':'')+'>'+
-      '<strong data-member-name data-member-group="'+esc(group)+'">'+esc(person.name)+'</strong>'+points+'</li>';
+  return '<ol class="functional-activity-ranking" role="list" data-activity-group="'+esc(group)+'">'+people.map((person,index)=>{
+    const confirmed=Number.isFinite(person.total);
+    const points=confirmed?pointLabel(person.total):'Aguardando consolidação';
+    const position=confirmed?(index+1)+'º':'—';
+    const label=(confirmed?position+' lugar, ':'')+person.name+', '+points+'. Consultar atividades pontuadas';
+    return '<li><button type="button" class="functional-ranking-member" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+esc(label)+'">'+
+      '<span class="functional-ranking-position" aria-hidden="true">'+position+'</span>'+
+      '<span class="functional-ranking-name" data-member-name data-member-group="'+esc(group)+'">'+esc(person.name)+'</span>'+
+      '<span class="'+(confirmed?'functional-ranking-points':'functional-ranking-pending')+'">'+esc(points)+'</span>'+
+      '</button></li>';
   }).join('')+'</ol>';
 }
 

@@ -451,74 +451,48 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   .score-rule-row { grid-template-columns: minmax(0, 1fr); }
   .score-rule-row button { justify-self: end; }
 }
-.functional-group-card {
-  box-sizing: border-box;
-  border-radius: 16px;
-  padding: 14px 16px;
-  margin: 14px 0;
-  box-shadow: 0 2px 8px rgba(26,53,73,.07);
+.app-shell dialog:is(.functional-ranking-chooser,.functional-ranking-list)[open],
+dialog:is(.functional-ranking-chooser,.functional-ranking-list)[open] {
+  position: fixed;
+  inset: 0 !important;
+  width: min(100% - 24px, var(--ranking-width, 28rem)) !important;
+  height: fit-content !important;
+  max-width: min(100% - 24px, var(--ranking-width, 28rem)) !important;
+  max-height: min(100dvh - 24px, 42rem) !important;
+  margin: auto !important;
+  overflow: hidden !important;
 }
-.functional-group-card-title {
-  margin: 0 0 12px;
-  color: #223547;
-  font-size: 1.1rem;
-  font-weight: 800;
-}
-.functional-group-card .functional-activity-directory {
-  margin: 0;
-  grid-template-columns: minmax(0,1fr);
-  gap: 9px;
-}
-.functional-group-card .functional-activity-directory > li {
-  box-sizing: border-box;
-  background: rgba(255,255,255,.78);
-  border: 1px solid rgba(39,71,83,.18);
-  min-block-size: 48px;
-  padding: 5px;
-  grid-template-columns: minmax(0,1fr);
-}
-.functional-group-card .functional-activity-person-name {
-  display: block;
+.functional-ranking-list { --ranking-width: 36rem; }
+.functional-ranking-list > header { justify-content: center; padding: 12px; text-align: center; }
+.functional-ranking-chooser .functional-detail-icon { display: none; }
+.functional-ranking-chooser [data-fk-ranking-title] { font-size: clamp(1.05rem, 3.8vw, 1.35rem); }
+.functional-ranking-chooser > .functional-detail-body { padding: 12px; }
+.functional-ranking-chooser h3 { margin: 0 0 10px; text-align: center; font-size: .95rem; }
+.functional-ranking-chooser .functional-ranking-groups { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.functional-ranking-chooser .functional-ranking-groups button { min-height: 44px; padding: 6px 10px; font-size: .9rem; line-height: 1.25; }
+.functional-ranking-list > .functional-detail-body { padding: 10px; overflow-y: auto; }
+.functional-activity-ranking { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.functional-ranking-member {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
   width: 100%;
   min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid #c6d9d6;
   border-radius: 10px;
-  color: #223547;
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-.functional-activity-cards {
-  display: grid;
-  gap: .75rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  list-style: none;
-  margin: 1rem 0;
-  padding: 0;
-}
-.functional-activity-cards > li {
-  align-items: center;
-  background: var(--clinical-surface, Canvas);
-  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-  border-radius: .95rem;
-  display: grid;
-  gap: .65rem;
-  grid-template-columns: 1fr auto;
-  min-block-size: 4rem;
-  padding: .85rem 1rem;
-}
-.functional-activity-cards > .functional-activity-featured {
-  border-inline-start: .3rem solid #c69436;
-  background: color-mix(in srgb, #c69436 13%, Canvas);
-}
-.functional-activity-cards button {
-  background: color-mix(in srgb, #17756d 13%, Canvas);
-  border: 1px solid color-mix(in srgb, #17756d 45%, transparent);
-  border-radius: 2rem;
-  color: CanvasText;
-  cursor: pointer;
+  background: #fff;
+  color: #18383e;
   font: inherit;
-  font-weight: 700;
-  padding: .55rem .75rem;
+  text-align: start;
+  cursor: pointer;
 }
+.functional-ranking-member:focus-visible { outline: 2px solid #28766d; outline-offset: -2px; }
+.functional-ranking-position { color: #36575c; font-weight: 800; text-align: center; }
+.functional-ranking-name { font-weight: 750; overflow-wrap: anywhere; }
+.functional-ranking-points { color: #a21b23; font-weight: 850; white-space: nowrap; }
+.functional-ranking-pending { max-width: 9ch; color: #536a6e; font-size: .75rem; }
 .functional-activity-banner { width: min(42rem, calc(100% - 2rem)); }
 /* The app shell sets overflow:auto on dialogs. Keep scrolling inside the activity list. */
 .app-shell dialog.functional-activity-banner[open] { overflow: hidden !important; }

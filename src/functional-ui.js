@@ -14,7 +14,7 @@ import {renderOperationalFolderDirectory} from './operational-folder-directory.j
 import {operationalContentAllowed,operationalFolderState} from './operational-folder-runtime.js';
 import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
-import {buildActivityRanking,pointLabel,rankingGroups,renderActivityDirectory,renderRankingActivityDetails} from './functional-activity-ranking.js';
+import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
 import {renderFunctionalTotalPerformance} from './functional-total-performance.js';
 import './functional-total-performance.css';
@@ -206,6 +206,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const returnToActivities=key==='performance'&&performanceView==='activities'||key==='ranking';
       openSource='';
       performanceView='total';
+      detailDialog.classList.remove('functional-ranking-chooser');
       detailDialog.querySelector('#fk-detail-title').removeAttribute('data-fk-ranking-title');
       detailDialog.querySelector('[data-fk-detail-body]').replaceChildren();
       if(key&&ownSession())root.querySelector(returnToActivities?'[data-fk-activities]':'[data-fk-source="'+key+'"]')?.focus({preventScroll:true});
@@ -694,17 +695,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   function openActivities() {
-    const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
-    if(activityGroup)void openRanking({initialGroup:group});
+    if(activityGroup)void openRanking();
     else if(administrator)openPerformanceView('activities');
   }
 
-  async function openRanking({initialGroup=activityGroup,subjectUid=''}={}) {
+  function openRanking() {
     const ids={team:'EFETIVO',resident:'RESIDENTE',substitute:'SUBSTITUTO'};
     if(!Object.hasOwn(ids,activityGroup))return;
-    const groups=activityGroup==='team'?Object.keys(ids):[activityGroup];
-    let selected=groups.includes(initialGroup)?initialGroup:activityGroup, rows=[], request=0, detailRequest=0, panel, client;
-    let requestedSubject=subjectUid;
+    let selected='', rows=[], request=0, detailRequest=0, client, clientPromise;
     const ticket=++resultRequest;
     openSource='ranking';
     const current=()=>ownSession()&&detailDialog.open&&openSource==='ranking'&&ticket===resultRequest;
@@ -712,38 +710,57 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     title.textContent='Desempenho em Atividades';
     title.removeAttribute('data-folder-state');
     title.setAttribute('data-fk-ranking-title','');
+    detailDialog.classList.add('functional-ranking-chooser');
     detailDialog.querySelector('[data-fk-detail-icon]').innerHTML=sourceIcon('performance');
     const body=detailDialog.querySelector('[data-fk-detail-body]');
-    body.innerHTML='<h3>Consultar atividades por grupo</h3><div class="functional-ranking-groups"></div><div data-ranking-results aria-live="polite"></div>'+
-      '<dialog class="functional-detail functional-activity-banner" aria-labelledby="fk-activity-banner-title" aria-describedby="fk-activity-banner-name">'+
+    body.innerHTML='<h3>Consultar atividades por grupo</h3><div class="functional-ranking-groups"></div>'+
+      '<dialog class="functional-detail functional-ranking-list" data-ranking-list aria-labelledby="fk-ranking-list-title">'+
+      '<header><h2 id="fk-ranking-list-title" tabindex="-1" autofocus></h2></header>'+
+      '<div class="functional-detail-body" data-ranking-results aria-live="polite"></div>'+
+      '<footer><form method="dialog"><button class="functional-detail-back" type="submit">Voltar aos grupos</button></form></footer></dialog>'+
+      '<dialog class="functional-detail functional-activity-banner" data-ranking-person aria-labelledby="fk-activity-banner-title" aria-describedby="fk-activity-banner-name">'+
       '<header><h2 id="fk-activity-banner-title" tabindex="-1" autofocus>Atividades pontuadas</h2>'+
       '<p id="fk-activity-banner-name" data-member-name></p></header>'+
       '<div class="functional-detail-body" data-activity-banner role="region" aria-label="Atividades pontuadas" tabindex="0"></div><footer><form method="dialog">'+
       '<button class="functional-detail-back" type="submit">Voltar aos integrantes</button></form></footer></dialog>';
-    panel=body.querySelector('dialog');
-    const result=body.querySelector('[data-ranking-results]');
+    const groupPanel=body.querySelector('[data-ranking-list]');
+    const groupTitle=groupPanel.querySelector('#fk-ranking-list-title');
+    const result=groupPanel.querySelector('[data-ranking-results]');
+    const panel=body.querySelector('[data-ranking-person]');
+    const listing=()=>current()&&groupPanel.open;
     const buttons=body.querySelector('.functional-ranking-groups');
-    for(const group of groups){
+    for(const [group,id] of Object.entries(ids)){
       const button=root.ownerDocument.createElement('button');
       button.type='button';
       button.className='secondary-button';
-      button.textContent=rankingGroups[ids[group]];
-      button.setAttribute('aria-pressed',String(group===selected));
+      button.textContent=rankingGroups[id];
+      button.disabled=activityGroup!=='team'&&activityGroup!==group;
+      button.setAttribute('aria-haspopup','dialog');
       button.onclick=()=>{
-        if(selected===group)return;
+        if(button.disabled||!current()||groupPanel.open)return;
         selected=group;
         rows=[];
-        for(const item of buttons.children)item.setAttribute('aria-pressed',String(item===button));
+        groupTitle.textContent='Classificação · '+rankingGroups[id];
+        groupTitle.setAttribute('data-member-group',group);
+        result.textContent='Carregando pontuação…';
+        result.scrollTop=0;
+        groupPanel.showModal();
         void load();
       };
       buttons.append(button);
     }
+    groupPanel.addEventListener('close',()=>{
+      if(groupPanel.open)return;
+      request++;
+      rows=[];
+    });
     result.onclick=event=>{
       const targetUid=event.target.closest('[data-fk-activity-person]')?.dataset.fkActivityPerson;
       return openRankedPerson(targetUid&&rows.find(row=>row.uid===targetUid));
     };
+
     async function openRankedPerson(person){
-      if(!person||!current())return;
+      if(!person||!listing()||panel.open)return;
       const target=++detailRequest,group=selected;
       const content=panel.querySelector('[data-activity-banner]');
       const name=panel.querySelector('#fk-activity-banner-name');
@@ -752,50 +769,48 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       content.innerHTML='<p role="status">Carregando atividades…</p>';
       panel.showModal();
       content.scrollTop=0;
+      const isCurrent=()=>listing()&&panel.open&&target===detailRequest&&selected===group;
       try{
-        const data=await readFunctionalActivityRanking({faAuth,uid:faAuth.currentUser.uid,group,subjectUid:person.uid,isCurrent:current});
-        if(current()&&panel.open&&target===detailRequest)
-          content.innerHTML=renderRankingActivityDetails(person,data.sections);
+        const data=await readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent});
+        if(isCurrent())content.innerHTML=renderRankingActivityDetails(person,data.sections);
       }catch{
-        if(current()&&panel.open&&target===detailRequest)
-          content.innerHTML=renderRankingActivityDetails(person)+'<p>O extrato consolidado está indisponível neste momento.</p>';
+        if(isCurrent())content.innerHTML=renderRankingActivityDetails(person)+'<p>O extrato consolidado está indisponível neste momento.</p>';
       }
     }
     if(!detailDialog.open)detailDialog.showModal();
-    const timer=setInterval(()=>{if(!root.ownerDocument.hidden&&!panel.open)void load(true);},activityRankingRefreshMs);
-    stopRanking=()=>{clearInterval(timer);client?.dispose();if(panel.open)panel.close();};
-    try{
-      const {createCommunicationClient}=await import('./communication-client.js');
-      if(!current())return;
-      client=createCommunicationClient({isCurrent:current});
-      await load();
-    }catch{
-      if(current())result.textContent='Não foi possível carregar a pontuação.';
-    }
-
+    else title.focus({preventScroll:true});
+    const timer=setInterval(()=>{if(!root.ownerDocument.hidden&&listing()&&!panel.open)void load(true);},activityRankingRefreshMs);
+    stopRanking=()=>{
+      clearInterval(timer);
+      client?.dispose();
+      if(panel.open)panel.close();
+      if(groupPanel.open)groupPanel.close();
+    };
     async function load(background=false){
-      if(!client||!current())return;
+      if(!listing())return;
       const revision=++request,group=selected;
-      if(!background)result.textContent='Carregando pontuação…';
+      const isCurrent=()=>listing()&&revision===request&&group===selected;
       try{
+        if(!client){
+          clientPromise??=import('./communication-client.js').then(({createCommunicationClient})=>{
+            if(current())client=createCommunicationClient({isCurrent:current});
+          }).finally(()=>{clientPromise=null;});
+          await clientPromise;
+          if(!isCurrent())return;
+        }
         const [native,ff]=await Promise.all([
-          readFunctionalActivityRanking({faAuth,uid,group,isCurrent:current}),
+          readFunctionalActivityRanking({faAuth,uid,group,isCurrent}),
           client.request('ACTIVITY_RANKING',{group})
         ]);
-        if(!current()||revision!==request)return;
+        if(!isCurrent()||background&&panel.open)return;
         const roster=ff.people.filter(person=>person.institutionalGroup===group);
         const performance=new Map(native.rows.map(row=>[row.uid,row]));
         const rules=new Map(native.rules.map(row=>[row.documentId,row]));
         const contributions=new Map(native.totals.map(row=>[row.uid,row.cents/100]));
         rows=buildActivityRanking(roster,performance,rules,contributions);
-        result.innerHTML=renderActivityDirectory(rows,ids[group]);
-        if(requestedSubject){
-          const person=rows.find(row=>row.uid===requestedSubject);
-          requestedSubject='';
-          if(person)await openRankedPerson(person);
-        }
+        result.innerHTML=renderActivityRanking(rows,ids[group]);
       }catch{
-        if(current()&&revision===request&&!background)result.textContent='Não foi possível carregar a pontuação.';
+        if(isCurrent()&&!background)result.textContent='Não foi possível carregar a pontuação.';
       }
     }
   }
