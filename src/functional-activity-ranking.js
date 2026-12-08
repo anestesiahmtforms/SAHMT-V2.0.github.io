@@ -1,15 +1,18 @@
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime} from './date-format.js';
-import {activityEditionKey,decemberSurveyReopening,keepActivityScore,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
+import {activityEditionKey,decemberSurveyReopening,isFunctionalSelfEvaluation,keepActivityScore,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
 
 export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTITUTO:'Substitutos'};
 export const activityRuleId=activity=>activity.kind+'-'+encodeURIComponent(activity.id);
 export const toRankedActivity=({kind,activityId,edition})=>({kind,id:activityId,
   ...(kind==='TRAINING'?{version:edition}:{cycle:edition})});
 
-export const activityScorePoints=(activity,status,rules)=>
-  status==='LATE'||status==='OVERDUE'?OBLIGATION_LATE_POINTS:rules.get(activityRuleId(activity))?.points??rules.get(activity.kind)?.points??1;
+export function activityScorePoints(activity,status,rules){
+  if(status==='LATE'||status==='OVERDUE')return OBLIGATION_LATE_POINTS;
+  if(isFunctionalSelfEvaluation(activity))return 1;
+  return rules.get(activityRuleId(activity))?.points??rules.get(activity.kind)?.points??1;
+}
 
 const pointsFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
 export const pointLabel=points=>pointsFormat.format(points)+(Math.abs(points)===1?' ponto':' pontos');

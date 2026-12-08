@@ -8,6 +8,7 @@ const questions = [
 ];
 const scale = ['Sem compromisso', 'Pouco compromisso', 'Compromissado', 'Muito compromissado'];
 const maximumPoints = questions.length * scale.length;
+const localYear = () => Number(new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'America/Sao_Paulo'}).format());
 const pointsFormat = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
 const titles = {
   self:'AUTOAVALIAÇÃO',
@@ -66,14 +67,15 @@ function reportMarkup(members,self) {
       esc(scale[member.answers[index]-1]) + '</dd></div>').join('') + '</dl></details></li>').join('') + '</ul>';
 }
 
-export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) {
+export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requiredCampaign='',onSelfSubmitted=()=>{}}={}) {
   let active = true;
   let data;
-  let view = null;
+  let view = requiredCampaign ? 'self' : null;
   let formTasks = [];
   let busy = false;
   let revision = 0;
   let reportGroup = 'team';
+  let selectedYear;
   let leadershipLoad;
   let adminData;
   const live = () => active && isCurrent();
@@ -129,9 +131,10 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     const selectedView = view;
     const leadership = selectedView === 'leadership';
     const self = selectedView === 'self';
+    const own = self && !data.canReadGroup;
     target.innerHTML = '<p role="status">Carregando…</p>';
     try {
-      const result = await (leadership ? leadershipTasks() : request({operation:self ? 'SELF_REPORT' : 'AVERAGES',group:self?'team':reportGroup}));
+      const result = await (leadership ? leadershipTasks() : request({operation:self ? 'SELF_REPORT' : 'AVERAGES',year:selectedYear,...(own ? {own:true} : {group:self?'team':reportGroup})}));
       if (!live() || ticket !== revision || !target.isConnected) return;
       if (leadership) {
         formTasks = result.tasks;
@@ -159,15 +162,23 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
       return;
     }
     const self = view === 'self';
-    const report = view === 'averages' || self && data.canReadGroup;
+    const acceptsResponses = Boolean(requiredCampaign) || selectedYear === data.year;
+    const report = !requiredCampaign && (view === 'averages' || self && (data.canReadGroup || !acceptsResponses && data.selfEligible));
+    const reportTitle = self ? (data.canReadGroup ? 'Autoavaliações dos efetivos' : 'Minha autoavaliação') : 'Resultados do grupo';
+    const years = requiredCampaign ? [selectedYear] :
+      Array.from({length:data.year-data.firstYear+1},(_,index)=>data.year-index);
     formTasks = view === 'individual' ? data.tasks.filter(task => task.kind === 'manager') :
-      self ? data.tasks.filter(task => task.kind === 'self') : [];
+      self ? data.tasks.filter(task => task.kind === 'self' && (!requiredCampaign || task.campaign === requiredCampaign)) : [];
     panel.innerHTML = '<header class="functional-evaluation-form-header"><h2 tabindex="-1" data-evaluation-form-title>' + titles[view] +
-      '</h2><button type="button" class="secondary-button" data-evaluation-back>Voltar às avaliações</button></header>' +
-      (view === 'individual' || self && data.selfEligible ? questionnaire(formTasks,self) : '') +
-      (view === 'leadership' ? '<div data-evaluation-leadership></div>' : '') +
-      (report ? '<section class="functional-evaluation-report-panel" aria-label="' + (self ? 'Autoavaliações recebidas' : 'Resultados do grupo') + '">' +
-        (self ? '<h3>Autoavaliações dos efetivos</h3>' :
+      '</h2>' + (requiredCampaign ? '' : '<button type="button" class="secondary-button" data-evaluation-back>Voltar às avaliações</button>') + '</header>' +
+      '<label>Ano<select data-evaluation-year' + (requiredCampaign || busy ? ' disabled' : '') + '>' +
+        years.map(year=>'<option value="' + year + '"' + (year === selectedYear ? ' selected' : '') + '>' + year + '</option>').join('') +
+      '</select></label>' +
+      (acceptsResponses && (view === 'individual' || self && data.selfEligible) ? questionnaire(formTasks,self) : '') +
+      (acceptsResponses && view === 'leadership' ? '<div data-evaluation-leadership></div>' : '') +
+      (!acceptsResponses && view !== 'averages' ? '<p>O envio de questionários está disponível para o ano atual.</p>' : '') +
+      (report ? '<section class="functional-evaluation-report-panel" aria-label="' + reportTitle + '">' +
+        (self ? '<h3>' + reportTitle + '</h3>' :
           '<label>Grupo<select data-evaluation-group>' + Object.entries(groups).map(([id,name]) =>
             '<option value="' + id + '"' + (reportGroup === id ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></label>') +
         '<div data-evaluation-report aria-live="polite"></div></section>' : '');
@@ -177,13 +188,14 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
 
   async function load(message='') {
     try {
-      const result = await request({operation:'TASKS'});
+      const result = await request({operation:'TASKS',...(requiredCampaign ? {campaign:requiredCampaign} : {})});
       if (!live()) return;
-      data = result;
+      data = {...result,year:result.year??localYear(),firstYear:result.firstYear??2026};
+      selectedYear = requiredCampaign ? data.campaignYear??data.year : selectedYear??data.year;
       if (view && !views().includes(view)) view = null;
       render();
       status.textContent = message;
-      if (result.canReviewLeadership) void leadershipTasks().catch(() => {});
+      if (!requiredCampaign && result.canReviewLeadership) void leadershipTasks().catch(() => {});
     } catch (error) {
       if (!live()) return;
       status.textContent = [message,errorMessage(error)].filter(Boolean).join(' ');
@@ -198,6 +210,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     const button = event.target.closest('[data-evaluation-view]');
     if (button && data && views().includes(button.dataset.evaluationView)) {
       view = button.dataset.evaluationView;
+      selectedYear = data.year;
     } else if (event.target.closest('[data-evaluation-back]')) view = null;
     else return;
     status.textContent = '';
@@ -205,6 +218,15 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
   }
 
   function selectSubject(event) {
+    if (event.target.matches('[data-evaluation-year]')) {
+      if (!busy && !requiredCampaign) {
+        selectedYear = Number(event.target.value);
+        status.textContent = '';
+        render();
+        panel.querySelector('[data-evaluation-year]')?.focus();
+      }
+      return;
+    }
     if (event.target.matches('[data-evaluation-group]')) {
       reportGroup = event.target.value;
       void loadPanel();
@@ -241,10 +263,13 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     }
     busy = true;
     button.disabled = true;
+    const yearField = panel.querySelector('[data-evaluation-year]');
+    if (yearField) yearField.disabled = true;
     status.textContent = publishing ? 'Publicando questionário…' : 'Enviando questionário…';
     try {
       await request(input);
       if (!live()) return;
+      if (input.kind === 'self') onSelfSubmitted();
       if (publishing) {
         adminData = null;
         await load('Questionário publicado.');
@@ -260,6 +285,8 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true}={}) 
     } finally {
       busy = false;
       if (live() && button.isConnected) button.disabled = false;
+      const currentYearField = panel.querySelector('[data-evaluation-year]');
+      if (live() && currentYearField && !requiredCampaign) currentYearField.disabled = false;
     }
   }
 

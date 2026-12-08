@@ -18,7 +18,7 @@ const roster = [...reviewers.map(person=>({...person,group:'team'})),{uid:'ana',
 
 function fixture({affiliations={}}={}) {
   const docs = new Map();
-  let version = 0, campaign = 0, retry = false;
+  let version = 0, campaign = 0, retry = false, year = 2026;
   const readBatches = [];
   let secretReads = 0;
   const context = vm.createContext({
@@ -26,6 +26,14 @@ function fixture({affiliations={}}={}) {
     authorizeFaUser_: uid => ({uid,administrator:uid === 'francisco',
       affiliation:affiliations[uid] ?? roster.find(person => person.uid === uid)?.group}),
     sha256Hex_: text => createHash('sha256').update(text).digest('hex'),
+    normalizeEmail_: value=>String(value||'').toLowerCase(),
+    fkIsSharedMailbox_: ()=>false,
+    fkInstitutionalGroup_: (assignment,uid,email)=>assignment?.uid===uid&&assignment.email===email?assignment.group:null,
+    readFaDocuments_: (_token,paths)=>paths.map(path=>{
+      const person=roster.find(row=>path==='users/'+row.uid||
+        path==='userCategories/'+createHash('sha256').update(JSON.stringify(row.uid+'@example.invalid')).digest('hex'));
+      return person?{...person,email:person.uid+'@example.invalid',group:affiliations[person.uid]??person.group,active:true,access:true}:null;
+    }),
     assertFunctionalFolderEnabled_() {},
     fkSetting_: () => 'fake',
     getFkSnapshotAccessToken_: () => 'fake-token',
@@ -37,6 +45,7 @@ function fixture({affiliations={}}={}) {
     toFirestoreFields_: fields => fields,
     PropertiesService:{getScriptProperties:() => ({getProperty:() => {secretReads++;return 'fake-key';}})},
     Utilities:{
+      formatDate:()=>String(year),
       getUuid:() => String(++campaign).padStart(32,'0'),
       computeHmacSha256Signature:(data,key) => Array.from(createHmac('sha256',key).update(data).digest())
     },
@@ -46,7 +55,7 @@ function fixture({affiliations={}}={}) {
       const conflict = retry || writes.some(({update,currentDocument}) => currentDocument.exists === false
         ? docs.has(update.name) : docs.get(update.name)?.updateTime !== currentDocument.updateTime);
       retry = false;
-      if (!conflict) for (const {update} of writes) docs.set(update.name,{record:update.fields,updateTime:String(++version)});
+      if (!conflict) for (const {update} of writes) docs.set(update.name,{record:update.fields,updateTime:new Date(1796680000000+(++version)).toISOString()});
       return {getResponseCode:() => conflict ? 409 : 200};
     }}
   });
@@ -59,6 +68,7 @@ function fixture({affiliations={}}={}) {
     {record:{schemaVersion:1,managerUids:chosen,coordinatorUid:'francisco'},updateTime:'configuration'});
   return {
     act,docs,chosen,readBatches,secretReads:()=>secretReads,
+    setYear:value=>{year=value;},
     retryNextWrite:() => {retry = true;},
     publish:group => act('francisco','PUBLISH',{group,reviewers:chosen}),
     task:(uid,subjectUid,kind='manager') => act(uid,'TASKS').tasks.find(task => task.subjectUid === subjectUid && task.kind === kind),
@@ -118,6 +128,33 @@ test('Efetivos recebem autoavaliação separada e a média publicada vem das tr�
   assert.equal([...f.docs.values()].some(({record}) => Object.hasOwn(record,'sum')||Object.hasOwn(record,'totals')),false);
 });
 
+test('ao virar o ano, novas rodadas e avaliações dos gestores preservam o histórico separado',()=>{
+  const f=fixture();
+  f.publish('team');
+  const oldSelf=f.task('ana','ana','self');
+  const oldManager=f.task('marcio','ana');
+  const oldLeadership=f.act('marcio','LEADERSHIP').tasks[0];
+  f.submit('marcio',oldLeadership,3);
+  for(const manager of f.chosen) f.submit(manager,f.task(manager,'ana'),4);
+  assert.equal(f.percentage('ana'),100);
+  f.setYear(2027);
+  assert.equal(f.act('ana','TASKS').year,2027);
+  assert.deepEqual(f.act('ana','TASKS').tasks,[]);
+  assert.equal(f.percentage('ana'),null);
+  f.publish('team');
+  assert.notEqual(f.task('ana','ana','self').campaign,oldSelf.campaign);
+  assert.notEqual(f.act('marcio','LEADERSHIP').tasks[0].campaign,oldLeadership.campaign);
+  assert.equal(f.act('ana','TASKS',{campaign:oldSelf.campaign}).campaignYear,2026);
+  assert.throws(()=>f.submit('marcio',oldManager,4),/FK_EVALUATION_CONFLICT/);
+  assert.equal(f.submit('ana',oldSelf,3).code,'FK_EVALUATION_SAVED');
+  assert.deepEqual(f.act('francisco','SELF_REPORT',{year:2026}).members.find(member=>member.name==='Ana').answers,[3,3,3,3,3]);
+  assert.deepEqual(f.act('ana','SELF_REPORT',{year:2026,own:true}).members,[{name:'Ana',answers:[3,3,3,3,3]}]);
+  assert.throws(()=>f.act('caio','SELF_REPORT',{year:2026,own:true}),/FK_AUTH_DENIED/);
+  assert.equal(f.act('francisco','AVERAGES',{group:'team',year:2026}).members.find(member=>member.name==='Ana').percentage,100);
+  assert.equal(f.act('francisco','AVERAGES',{group:'team',year:2027}).members.find(member=>member.name==='Ana').percentage,null);
+  assert.throws(()=>f.act('francisco','AVERAGES',{group:'team',year:2028}),/FK_EVALUATION_INPUT/);
+});
+
 test('o menu lê configuração e rodadas juntas e prepara os recibos com uma única leitura da chave',() => {
   const f=fixture();
   f.publish('team');
@@ -127,6 +164,26 @@ test('o menu lê configuração e rodadas juntas e prepara os recibos com uma ú
   assert.deepEqual(Array.from(f.readBatches[0]),['functionalEvaluationConfig','functionalEvaluationCampaigns','functionalEvaluationCampaigns']);
   assert.equal(f.readBatches.length,2);
   assert.equal(f.secretReads(),1);
+});
+
+test('convocação lista só a rodada dos efetivos e confirma a própria entrega sem expor respostas',()=>{
+ const f=fixture();
+ assert.deepEqual(f.act('francisco','CONVOCATION_CATALOG').items,[]);
+ f.publish('team');f.publish('substitute');
+ const [activity]=f.act('francisco','CONVOCATION_CATALOG').items;
+ const campaign=activity.cycle;
+ const recipients=['ana','caio','duda'].map(uid=>({uid,email:uid+'@example.invalid'}));
+ assert.equal(activity.id,'functional-self-evaluation');
+ assert.deepEqual(f.act('francisco','CONVOCATION_ELIGIBILITY',{campaign,recipients}).eligibleUids,['ana']);
+ assert.throws(()=>f.act('ana','CONVOCATION_ELIGIBILITY',{campaign,recipients}),/FK_AUTH_DENIED/);
+ assert.throws(()=>f.act('caio','CONVOCATION_STATUS',{campaign}),/FK_AUTH_DENIED/);
+ assert.equal(f.act('ana','CONVOCATION_STATUS',{campaign}).completed,false);
+ f.submit('ana',f.task('ana','ana','self'),2);
+ const result=f.act('ana','CONVOCATION_STATUS',{campaign});
+ assert.equal(result.completed,true);
+ assert(Number.isSafeInteger(result.completedAt));
+ assert.deepEqual(Object.keys(result).sort(),['code','completed','completedAt']);
+ assert.equal(f.act('bia','CONVOCATION_STATUS',{campaign}).completed,false);
 });
 
 test('substitutos recebem avaliações e veem a própria média sem poder enviar respostas',() => {

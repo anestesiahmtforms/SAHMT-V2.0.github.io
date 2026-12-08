@@ -1,6 +1,7 @@
 import {deployment} from './deployment-context.js';
 import {trainingActivityRoute} from './training-activity-route.js';
 import {validTrainingFolderPath} from './html-training-folders.js';
+import {isFunctionalSelfEvaluation} from '../communication/obligations.js';
 
 const storageKey = 'sahmt-communication-activity-selection';
 const maxAge = 30 * 60 * 1000;
@@ -19,6 +20,8 @@ export function activityDestination(activity, messageId) {
   if (!activity?.id || !messageId) return null;
   const suffix = '/' + encodeURIComponent(messageId);
   if (activity.kind === 'TRAINING') return {base: deployment.fbBase, hash: trainingActivityRoute(activity.id) + suffix};
+  if (isFunctionalSelfEvaluation(activity) && /^[a-f0-9]{32}$/.test(activity.cycle))
+    return {base: deployment.faBase, hash: '#/functional-evaluation/pessoas/required' + suffix + '?campaign=' + activity.cycle};
   if (activity.kind === 'SURVEY' && Object.hasOwn(surveyActivityPanels, activity.id)) {
     return {base: deployment.faBase, hash: '#/management-hub/' + surveyActivityPanels[activity.id] + '/required' + suffix + (activity.id === 'vaccination' ? '?year=' + encodeURIComponent(activity.cycle) : '')};
   }
@@ -30,6 +33,7 @@ export function activityBreadcrumb(activity) {
   const folders = validTrainingFolderPath(activity.folderPath) ? activity.folderPath : [];
   const section = activity.kind === 'TRAINING'
     ? ['Grupos de Gestão', 'Gestão de Documentos', ...folders]
+    : isFunctionalSelfEvaluation(activity) ? ['Grupos de Gestão', 'Gestão de Pessoas']
     : ['PESQUISAS - SAHMT', 'PESQUISAS'];
   return ['Home', 'Governança', ...section, activity.title].join(' › ');
 }

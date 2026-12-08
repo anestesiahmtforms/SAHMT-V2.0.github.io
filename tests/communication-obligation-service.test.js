@@ -37,6 +37,16 @@ test('preview fixes authoritative metadata and audience; rejects client recipien
  await assert.rejects(h.execute('PREVIEW_ACTIVITY',{activity,audience:'ALL',recipients:[{uid:'foreign'}]}),{code:'COMM_INVALID_INPUT'});
  await assert.rejects(h.preview({...activity,minimumScore:6,maxScore:999}),{code:'COMM_INVALID_ACTIVITY'});
 });
+test('convocação da autoavaliação só aceita a Equipe e mantém o identificador da rodada',async()=>{
+ const h=fixture(),survey={kind:'SURVEY',id:'functional-self-evaluation',title:'Autoavaliação do Desempenho Funcional',cycle:'a'.repeat(32)};
+ h.setCards([survey]);
+ await assert.rejects(h.execute('PREVIEW_ACTIVITY',{activity:survey,audience:'ALL'}),{code:'COMM_INVALID_AUDIENCE'});
+ await assert.rejects(h.execute('PREVIEW_ACTIVITY',{activity:survey,audience:'institutional-substitute'}),{code:'COMM_INVALID_AUDIENCE'});
+ const {previewId}=await h.execute('PREVIEW_ACTIVITY',{activity:survey,audience:'institutional-team'});
+ await h.execute('CREATE_ACTIVITY',{id:'activity-self',previewId,title:'Autoavaliação',description:'Preencha o questionário',confirmed:true});
+ const pending=await h.execute('PENDING_ACTIVITIES',{},person);
+ assert.deepEqual(pending.items[0].activity,survey);
+});
 test('preview ownership, expiry, version changes and changed audience fail before publication',async()=>{
  for(const mutation of ['owner','expiry','audience','version','eligibility']){
   const h=fixture(),p=await h.preview();

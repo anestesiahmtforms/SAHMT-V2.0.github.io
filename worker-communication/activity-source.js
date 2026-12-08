@@ -1,16 +1,17 @@
 import {Buffer} from 'node:buffer';
 import {GOOGLE_PROJECT_CONFIG} from '../src/google-project-auth-config.js';
 import {validTrainingFolderPath} from '../src/html-training-folders.js';
-import {registrationConvocationAffiliation,registrationConvocationScope,validateObligation} from '../communication/obligations.js';
+import {FUNCTIONAL_SELF_EVALUATION_ID,isFunctionalSelfEvaluation,registrationConvocationAffiliation,registrationConvocationScope,validateObligation} from '../communication/obligations.js';
 
 const sources=Object.freeze({
  TRAINING:{project:'FB',header:'X-SAHMT-FB-Authorization',url:'https://sahmt-html-training.anestesiahmtforms2.workers.dev/v1/training'},
  SURVEY:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/institutional-surveys'},
  VACCINATION:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/biosafety'},
- PROFESSIONAL:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-html-training.anestesiahmtforms.workers.dev/v1/professional-registration'}
+ PROFESSIONAL:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-html-training.anestesiahmtforms.workers.dev/v1/professional-registration'},
+ FUNCTIONAL_EVALUATION:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-functional-auth-fk.sahmt-v2.workers.dev/v1/functional/evaluation'}
 });
 const fcProfessional=Object.freeze({project:'FC',header:'X-SAHMT-FC-Authorization',url:'https://sahmt-fc-integration.anestesiahmtforms3.workers.dev/v1/professional-registration'});
-const surveySources={professional:'PROFESSIONAL',vaccination:'VACCINATION'};
+const surveySources={professional:'PROFESSIONAL',vaccination:'VACCINATION',[FUNCTIONAL_SELF_EVALUATION_ID]:'FUNCTIONAL_EVALUATION'};
 const sourceFor=activity=>activity.kind==='SURVEY'?(Object.hasOwn(surveySources,activity.id)?surveySources[activity.id]:'SURVEY'):activity.kind;
 const failure=(code,status=503)=>Object.assign(Error(code),{code,status});
 const invalid=()=>failure('COMM_INVALID_ACTIVITY',400);
@@ -47,15 +48,20 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
   if(!authenticated.has(source.project))authenticated.set(source.project,authenticate(source));
   const authorization=await authenticated.get(source.project);
   let response,data;
-  try{response=await fetchImpl(source.url,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json',Origin:'https://anestesiahmtforms.github.io'},body:JSON.stringify({action,input:sourceKey==='VACCINATION'?{kind:'vaccination',payload:input}:input}),redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});data=await boundedJson(response);}catch{throw failure('COMM_SOURCE_UNAVAILABLE');}
+  const functional=sourceKey==='FUNCTIONAL_EVALUATION';
+  const body=functional?{faIdToken:authorization.slice(7),input:{operation:action,...input}}:
+   {action,input:sourceKey==='VACCINATION'?{kind:'vaccination',payload:input}:input};
+  try{response=await fetchImpl(source.url,{method:'POST',headers:{...(functional?{}:{Authorization:authorization}),'Content-Type':'application/json',Origin:'https://anestesiahmtforms.github.io'},body:JSON.stringify(body),redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});data=await boundedJson(response);}catch{throw failure('COMM_SOURCE_UNAVAILABLE');}
   if(!response.ok)throw failure(response.status===401?'COMM_SOURCE_SESSION_INVALID':response.status===403?'COMM_SOURCE_FORBIDDEN':'COMM_SOURCE_UNAVAILABLE',response.status===401?401:response.status===403?403:503);
   if(!data||typeof data!=='object'||Array.isArray(data))throw failure('COMM_SOURCE_UNAVAILABLE');
+  if(functional&&data.code!=='FK_EVALUATION_'+action)throw failure('COMM_SOURCE_UNAVAILABLE');
   return data;
  }
- function checked(activity){const value=validateObligation(activity);if(value.kind==='SURVEY'&&value.id!=='vaccination'&&value.cycle!=='2026')throw invalid();return value;}
- const inputFor=activity=>activity.kind==='TRAINING'?{trainingId:activity.id,version:activity.version,minimumScore:activity.minimumScore}:{survey:activity.id,cycle:activity.cycle};
+ function checked(activity){const value=validateObligation(activity);if(value.kind==='SURVEY'&&value.id!=='vaccination'&&!isFunctionalSelfEvaluation(value)&&value.cycle!=='2026')throw invalid();return value;}
+ const inputFor=activity=>activity.kind==='TRAINING'?{trainingId:activity.id,version:activity.version,minimumScore:activity.minimumScore}:
+  isFunctionalSelfEvaluation(activity)?{campaign:activity.cycle}:{survey:activity.id,cycle:activity.cycle};
  async function readCatalog(kind,sourceKey){
-   const result=await call(sourceKey,'OBLIGATION_CATALOG',sourceKey==='SURVEY'?{includeVaccination:true}:{});
+   const result=await call(sourceKey,sourceKey==='FUNCTIONAL_EVALUATION'?'CONVOCATION_CATALOG':'OBLIGATION_CATALOG',sourceKey==='SURVEY'?{includeVaccination:true}:{});
    if(!Array.isArray(result.items)||result.items.length>1000)throw failure('COMM_SOURCE_UNAVAILABLE');
    const items=result.items.map(item=>{
     if(item?.kind!==kind||sourceFor(item)!==sourceKey&&!(sourceKey==='SURVEY'&&item.id==='vaccination'))throw failure('COMM_SOURCE_UNAVAILABLE');
@@ -78,7 +84,7 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
     return {items:result.items.filter(item=>item.id===activityId)};
    }
    if(kind!=='SURVEY')throw invalid();
-   const keys=['SURVEY','PROFESSIONAL'];
+   const keys=['SURVEY','PROFESSIONAL','FUNCTIONAL_EVALUATION'];
    const results=await Promise.allSettled(keys.map(key=>readCatalog('SURVEY',key)));
    if(results.every(result=>result.status==='rejected'))throw results[0].reason;
    const unavailableSources=results.flatMap((result,index)=>result.status==='rejected'
@@ -93,7 +99,7 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
    // Keep source transactions and Worker subrequest budgets bounded per batch.
    for(let offset=0;offset<recipients.length;offset+=8){
     const batch=recipients.slice(offset,offset+8).map(({uid,email})=>({uid,email:email.trim().toLowerCase()}));
-    const result=await call(sourceFor(value),'OBLIGATION_ELIGIBILITY',{...inputFor(value),recipients:batch,...registrationConvocationScope(registrationConvocationAffiliation(scope))});
+    const result=await call(sourceFor(value),isFunctionalSelfEvaluation(value)?'CONVOCATION_ELIGIBILITY':'OBLIGATION_ELIGIBILITY',{...inputFor(value),recipients:batch,...registrationConvocationScope(registrationConvocationAffiliation(scope))});
     if(!Array.isArray(result.eligibleUids)||!Array.isArray(result.excluded))throw failure('COMM_SOURCE_UNAVAILABLE');
     const returned=[...result.eligibleUids,...result.excluded.map(r=>r?.uid)];
     if(returned.length!==batch.length||new Set(returned).size!==batch.length||returned.some(uid=>!batch.some(r=>r.uid===uid))||result.excluded.some(r=>typeof r.reason!=='string'||!/^[A-Z0-9_]{1,90}$/.test(r.reason)))throw failure('COMM_SOURCE_UNAVAILABLE');
@@ -102,7 +108,7 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
    return {eligibleUids,excluded};
   },
   async completion({activity,...scope}={}){
-   const value=checked(activity),result=await call(sourceFor(value),'OBLIGATION_STATUS',{...inputFor(value),...registrationConvocationScope(registrationConvocationAffiliation(scope))});
+   const value=checked(activity),result=await call(sourceFor(value),isFunctionalSelfEvaluation(value)?'CONVOCATION_STATUS':'OBLIGATION_STATUS',{...inputFor(value),...registrationConvocationScope(registrationConvocationAffiliation(scope))});
    if(typeof result.completed!=='boolean')throw failure('COMM_SOURCE_UNAVAILABLE');
    if(result.completed){
     if(value.kind==='SURVEY')return {completed:true,...(Number.isSafeInteger(result.completedAt)&&result.completedAt>0?{completedAt:result.completedAt}:{})};

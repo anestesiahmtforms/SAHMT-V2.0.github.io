@@ -5458,7 +5458,9 @@ function activeObligationId(){
   const id=parts.at(-1);
   const training=parts.length===6&&parts[1]==='management'&&parts[2]==='area-gestao-de-documentos'&&parts[3]==='required';
   const survey=parts.length===5&&parts[1]==='management-hub'&&Object.values(surveyActivityPanels).includes(parts[2])&&parts[3]==='required';
-  return (training||survey)&&/^activity-[a-zA-Z0-9-]{1,100}$/.test(id)?id:null;
+  const evaluation=parts.length===5&&parts[1]==='functional-evaluation'&&parts[2]==='pessoas'&&parts[3]==='required'&&
+    /^[a-f0-9]{32}$/.test(new URLSearchParams(hash.split('?')[1]).get('campaign')||'');
+  return (training||survey||evaluation)&&/^activity-[a-zA-Z0-9-]{1,100}$/.test(id)?id:null;
 }
 
 function syncObligationBanner(){
@@ -5586,7 +5588,8 @@ async function render() {
   const requestedRoute = currentRoute();
   if (!authLimited && requestedRoute==='functional-evaluation') {
     const fromManagement=location.hash==='#/functional-evaluation/gestao';
-    const fromPeoplePanel=location.hash==='#/functional-evaluation/pessoas';
+    const requiredCampaign=activeObligationId()?new URLSearchParams(location.hash.split('?')[1]).get('campaign'):'';
+    const fromPeoplePanel=location.hash==='#/functional-evaluation/pessoas'||Boolean(requiredCampaign);
     if (deployment.target!=='FA'||!functionalEvaluationEnabled||session.accountMode==='team'||
         session.profile?.active!==true||session.profile?.access!==true) {
       navigate('home');return;
@@ -5600,7 +5603,8 @@ async function render() {
       const [{mountFunctionalEvaluation},{requestFunctionalEvaluation},{auth}]=await Promise.all([
         import('./functional-evaluation-ui.js'),import('./functional-client.js'),import('./firebase-auth.js'),import('./functional-evaluation.css')]);
       if (!isCurrent()) return;
-      cleanupCurrentModule=mountFunctionalEvaluation(app.querySelector('.functional-evaluation'),{isCurrent,
+      cleanupCurrentModule=mountFunctionalEvaluation(app.querySelector('.functional-evaluation'),{isCurrent,requiredCampaign,
+        onSelfSubmitted:()=>window.dispatchEvent(new Event('communication:activity-completed')),
         request:input=>requestFunctionalEvaluation({faAuth:auth,uid,input,isCurrent})});
     } catch {
       if (isCurrent()) app.querySelector('[data-evaluation-status]').textContent='Não foi possível abrir o Desempenho Funcional.';

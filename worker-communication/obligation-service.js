@@ -1,7 +1,7 @@
 import {Buffer} from 'node:buffer';
 import {createHash} from 'node:crypto';
 import {BUILTIN_GROUPS,fail,id,text} from '../communication/domain.js';
-import {DEFAULT_OBLIGATION_DAYS,OBLIGATION_HOUR,activityEdition,effectiveObligationDueAt,obligationScoreStatus,registrationConvocationGroup,registrationConvocationScope,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
+import {DEFAULT_OBLIGATION_DAYS,OBLIGATION_HOUR,activityEdition,effectiveObligationDueAt,isFunctionalSelfEvaluation,obligationScoreStatus,registrationConvocationGroup,registrationConvocationScope,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
 
 const PREVIEWS='communicationActivityPreviews',MESSAGES='communicationMessages',RECIPIENTS='communicationMessageRecipients',INDEX='communicationObligationIndex';
 const exact=(value,keys,optional=[])=>value&&typeof value==='object'&&!Array.isArray(value)&&keys.every(k=>Object.hasOwn(value,k))&&Object.keys(value).every(k=>keys.includes(k)||optional.includes(k));
@@ -57,6 +57,7 @@ export function createObligationService({store,source,history,saveActivity,resol
   return validateObligation(requested.kind==='TRAINING'?{kind:item.kind,id:item.id,title:item.title,version:item.version,maxScore:item.maxScore,minimumScore:requested.minimumScore}:{kind:item.kind,id:item.id,title:item.title,cycle:item.cycle});
  }
  async function eligible(activity,recipients,audience){
+  if(isFunctionalSelfEvaluation(activity)&&audience!=='institutional-team')throw fail('COMM_INVALID_AUDIENCE',400);
   const result=await source.eligibility({activity,recipients,...registrationConvocationScope(registrationConvocationGroup(activity,audience))});
   if(!Array.isArray(result?.eligibleUids)||!Array.isArray(result.excluded))throw fail('COMM_SOURCE_UNAVAILABLE',503);
   const ids=[...result.eligibleUids,...result.excluded.map(r=>r?.uid)];
@@ -202,6 +203,7 @@ export function createObligationService({store,source,history,saveActivity,resol
    const confirmedAt=clock();
    if(activity.kind==='TRAINING'&&(!Number.isSafeInteger(result.completedAt)||result.completedAt<=0||result.completedAt>confirmedAt||!Number.isFinite(result.score)||result.score<activity.minimumScore||result.score>activity.maxScore))throw fail('COMM_SOURCE_UNAVAILABLE',503);
    const sourceCompletedAt=Number.isSafeInteger(result.completedAt)&&result.completedAt>0&&result.completedAt<=confirmedAt?result.completedAt:null;
+   if(isFunctionalSelfEvaluation(activity)&&sourceCompletedAt===null)throw fail('COMM_SOURCE_UNAVAILABLE',503);
    await history.markCompletion({id:messageId},actor.sourceUid,{completedAt:sourceCompletedAt??confirmedAt,score:activity.kind==='TRAINING'?result.score:null,sourceCompletedAt,confirmedAt});
    const saved=ownRow(await store.get(RECIPIENTS,messageId),messageId,actor.sourceUid);
    if(saved.status!=='COMPLETED')return {id:messageId,completed:false,unavailable:true,reason:'ACTIVITY_CANCELLED',serverNow:clock()};

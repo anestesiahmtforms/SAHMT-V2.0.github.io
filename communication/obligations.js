@@ -7,6 +7,8 @@ export const OBLIGATION_LATE_POINTS=-1;
 export const OBLIGATION_SCORING_START_AT=Date.parse('2026-11-29T00:00:00-03:00');
 const registrationLockAt=Date.parse('2026-11-27T00:00:00-03:00');
 export const SURVEY_ACTIVITIES=Object.freeze({professional:'Cadastro Profissional - SAHMT',epidemiological:'Cadastro Epidemiológico SAHMT',climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse e Fadiga',vaccination:'Meu Histórico Vacinal'});
+export const FUNCTIONAL_SELF_EVALUATION_ID='functional-self-evaluation';
+export const isFunctionalSelfEvaluation=activity=>activity?.kind==='SURVEY'&&activity.id===FUNCTIONAL_SELF_EVALUATION_ID;
 export const DECEMBER_SURVEY_REOPENING = Object.freeze({
  appliesFrom: Date.parse('2026-12-02T00:00:00-03:00'),
  bannerExpandsAt: Date.parse('2026-12-04T06:00:00-03:00'),
@@ -17,7 +19,8 @@ export function decemberSurveyReopening(activity,asOf){
   ?DECEMBER_SURVEY_REOPENING:null;
 }
 export function obligationDeadlinePassed(item,time,dueAt=effectiveObligationDueAt(item,undefined,time),asOf=time){
- return decemberSurveyReopening(item.activity,asOf)?time>dueAt:time>=dueAt;
+ const inclusive=isFunctionalSelfEvaluation(item.activity)||decemberSurveyReopening(item.activity,asOf);
+ return inclusive?time>dueAt:time>=dueAt;
 }
 export function reconcileDecemberSurveyScore(score,asOf){
  const reopening=decemberSurveyReopening({kind:score.kind,id:score.activityId,cycle:score.edition},asOf);
@@ -90,6 +93,8 @@ export function validateObligation(value){
  if(!value||Array.isArray(value)||typeof value!=='object'||Object.keys(value).length!==keys.length||!keys.every(k=>Object.hasOwn(value,k))||!identifier(value.id)||typeof value.title!=='string'||!value.title.trim()||value.title.length>240)throw fail('COMM_INVALID_ACTIVITY');
  if(value.kind==='TRAINING'){
   if(!Number.isSafeInteger(value.version)||value.version<1||![value.minimumScore,value.maxScore].every(v=>Number.isFinite(v)&&v>0&&v<=1000)||value.minimumScore>value.maxScore)throw fail('COMM_INVALID_ACTIVITY');
+ }else if(isFunctionalSelfEvaluation(value)){
+  if(typeof value.cycle!=='string'||!/^[a-f0-9]{32}$/.test(value.cycle))throw fail('COMM_INVALID_ACTIVITY');
  }else if(value.kind!=='SURVEY'||!Object.hasOwn(SURVEY_ACTIVITIES,value.id)||!/^20\d{2}$/.test(value.cycle)||value.id==='vaccination'&&!VACCINATION_YEARS.includes(Number(value.cycle)))throw fail('COMM_INVALID_ACTIVITY');
  return Object.fromEntries(keys.map(k=>[k,value[k]]));
 }

@@ -49,6 +49,7 @@ test('professional activity uses its FA endpoint and is selectable when FE is un
   calls.push(url);
   if(url.includes('accounts:lookup'))return Response.json({users:[{localId:identity.uid,email:actor.email,emailVerified:true,providerUserInfo:[{providerId:'google.com',rawId:actor.googleUid}]}]});
   if(url.includes('sahmt-fe-surveys'))return Response.json({}, {status:503});
+  if(url.includes('sahmt-functional-auth-fk'))return Response.json({code:'FK_EVALUATION_CONVOCATION_CATALOG',items:[]});
   assert.equal(url,'https://sahmt-html-training.anestesiahmtforms.workers.dev/v1/professional-registration');
   const {action,input}=JSON.parse(options.body);
   if(action==='OBLIGATION_CATALOG')return Response.json({items:[professional]});
@@ -59,6 +60,30 @@ test('professional activity uses its FA endpoint and is selectable when FE is un
  assert.deepEqual(await source.catalog({kind:'SURVEY',activityId:'professional'}),{items:[professional]});
  assert.deepEqual(await source.completion({activity:professional}),{completed:true});
  assert.equal(calls.filter(url=>url.includes('accounts:lookup')).length,1);
+});
+test('autoavaliação usa a rodada vigente e encaminha só o token FA e metadados ao Funcional',async()=>{
+ const survey={kind:'SURVEY',id:'functional-self-evaluation',title:'Autoavaliação do Desempenho Funcional',cycle:'a'.repeat(32)};
+ const recipient={uid:'person',email:'person@example.invalid'};
+ const endpoint='https://sahmt-functional-auth-fk.sahmt-v2.workers.dev/v1/functional/evaluation';
+ const authorization=token('sahmt-17a16');
+ const operations=[];
+ const source=createActivitySource({actor,headers:{'X-SAHMT-FA-Authorization':authorization},fetchImpl:async(url,options)=>{
+  if(url.includes('accounts:lookup'))return Response.json({users:[{localId:identity.uid,email:actor.email,emailVerified:true,providerUserInfo:[{providerId:'google.com',rawId:actor.googleUid}]}]});
+  assert.equal(url,endpoint);
+  const {faIdToken,input}=JSON.parse(options.body);
+  assert.equal(faIdToken,authorization.slice(7));
+  assert.equal(options.headers.Authorization,undefined);
+  operations.push(input);
+  const code='FK_EVALUATION_'+input.operation;
+  if(input.operation==='CONVOCATION_CATALOG')return Response.json({code,items:[survey]});
+  if(input.operation==='CONVOCATION_ELIGIBILITY')return Response.json({code,eligibleUids:[recipient.uid],excluded:[]});
+  return Response.json({code,completed:true,completedAt:42});
+ }});
+ assert.deepEqual(await source.catalog({kind:'SURVEY',activityId:survey.id}),{items:[survey]});
+ assert.deepEqual(await source.eligibility({activity:survey,recipients:[recipient]}),{eligibleUids:[recipient.uid],excluded:[]});
+ assert.deepEqual(await source.completion({activity:survey}),{completed:true,completedAt:42});
+ assert.deepEqual(operations,[{operation:'CONVOCATION_CATALOG'},{operation:'CONVOCATION_ELIGIBILITY',campaign:survey.cycle,recipients:[recipient]},
+  {operation:'CONVOCATION_STATUS',campaign:survey.cycle}]);
 });
 test('the FC cutover verifies and forwards a native FC token for professional completion',async()=>{
  const calls=[];

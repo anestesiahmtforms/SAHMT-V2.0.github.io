@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildActivityRanking,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore} from '../src/functional-activity-ranking.js';
+import {FUNCTIONAL_SELF_EVALUATION_ID,obligationScoreStatus} from '../communication/obligations.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
@@ -55,6 +56,20 @@ test('ranking and performance reuse the consolidated total and count each native
   assert.doesNotMatch(renderActivityRanking(ranked,'RESIDENTE'),/Efetivo|Bia/);
   const override=new Map([['SURVEY',{points:3}],['SURVEY-professional',{points:5}]]);
   assert.equal(summarizeActivityScore(base,items,override).total,22);
+});
+
+test('a autoavaliação pontua uma vez mesmo com regra geral diferente, usando o horário real da entrega',()=>{
+  const edition='a'.repeat(32);
+  const activity={kind:'SURVEY',id:FUNCTIONAL_SELF_EVALUATION_ID,cycle:edition};
+  const message={activity,publishAt:deadline-3600000,dueAt:deadline,status:'published'};
+  const evidence={status:'COMPLETED',completedAt:deadline,sourceCompletedAt:deadline};
+  assert.equal(obligationScoreStatus(message,evidence,deadline+1000),'COMPLETED');
+  assert.equal(obligationScoreStatus(message,{...evidence,sourceCompletedAt:deadline+1},deadline+1000),'LATE');
+  const completed=row(activity.id,'COMPLETED',{edition,completedAt:deadline});
+  const rules=new Map([['SURVEY',{points:4}],['SURVEY-'+activity.id,{points:5}]]);
+  const summary=summarizeActivityScore({total:12,obligationCredits:[]},[completed,completed],rules);
+  assert.equal(summary.total,13);
+  assert.equal(summary.activities.size,1);
 });
 
 test('pending and delivered late cost one point and replace native survey credit once it reaches the consolidation',()=>{

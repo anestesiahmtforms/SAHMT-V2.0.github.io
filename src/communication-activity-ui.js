@@ -1,5 +1,5 @@
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
-import {DEFAULT_OBLIGATION_DAYS, validObligationHours} from '../communication/obligations.js';
+import {DEFAULT_OBLIGATION_DAYS, FUNCTIONAL_SELF_EVALUATION_ID, isFunctionalSelfEvaluation, validObligationHours} from '../communication/obligations.js';
 import {communicationRecipientOptions} from './communication-recipient-directory.js';
 import {activityBreadcrumb, activityDestination} from './communication-activity-selection.js';
 
@@ -34,6 +34,7 @@ function messageWithActivityLink(description,activity,messageId,origin){
 export function activityDescription(activity) {
   if (!activity) return '';
   if(activity.kind==='TRAINING')return `${activity.title} · Versão ${activity.version} · Nota mínima ${activity.minimumScore} de ${activity.maxScore}`;
+  if(isFunctionalSelfEvaluation(activity))return `${activity.title} · Efetivos · +1 ponto em Desempenho em Atividades por envio no prazo`;
   const completion=activity.id==='professional'?'Conclusão ao salvar o cadastro':'Conclusão pelo envio aceito das respostas';
   return `${activity.title} · Ciclo ${activity.cycle} · ${completion}`;
 }
@@ -67,7 +68,9 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
   const selectedActivity=()=>catalog.find(item=>activityKey(item)===f.activity.value);
   const remember=()=>{
     const selected=selectedActivity() || (activityKey(state.sourceActivity)===f.activity.value ? state.sourceActivity:null);
-    Object.assign(state,{title:'Atividade',description:'Acesse a atividade selecionada pelo link abaixo.',kind:selected?.kind||'TRAINING',audience:f.audience.value,recipient:f.recipient.value,activityId:selected?.id||'',minimumScore:f.minimumScore.value});
+    if(isFunctionalSelfEvaluation(selected))f.audience.value='institutional-team';
+    const description=isFunctionalSelfEvaluation(selected) ? 'Envie a autoavaliação pelo link abaixo. A entrega dentro do prazo soma 1 ponto em Desempenho em Atividades.' : 'Acesse a atividade selecionada pelo link abaixo.';
+    Object.assign(state,{title:'Atividade',description,kind:selected?.kind||'TRAINING',audience:f.audience.value,recipient:f.recipient.value,activityId:selected?.id||'',minimumScore:f.minimumScore.value});
     state.deadlineAmount=f.deadlineAmount.value;
     state.deadlineUnit=f.deadlineUnit.value;
     if(selected!==state.sourceActivity&&activityKey(selected)!==activityKey(state.sourceActivity))delete state.sourceActivity;
@@ -75,6 +78,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
   const busy=()=>{
     const locked=state.sending||state.sent||Boolean(state.pending);
     for(const element of form.querySelectorAll('input[name],textarea[name],select'))element.disabled=locked||Boolean(state.loading);
+    f.audience.disabled=locked||Boolean(state.loading)||isFunctionalSelfEvaluation(selectedActivity());
     f.recipient.disabled=locked||state.loading||f.audience.value!=='USER'||!f.recipient.options.length||f.recipient.options.length===1;
     f.preview.disabled=locked||state.loading||state.previewing||!selectedActivity();
     form.querySelector('[data-reload-activities]').disabled=locked||state.loading||state.previewing;
@@ -85,6 +89,12 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
   };
   function metadata(){
     const activity=selectedActivity() || state.sourceActivity;
+    const team=f.audience.querySelector('option[value="institutional-team"]');
+    if(team)team.textContent=isFunctionalSelfEvaluation(activity)?'EFETIVOS (EQUIPE)':(audienceOptions.find(option=>option.id==='institutional-team')?.name||'EQUIPE');
+    if(isFunctionalSelfEvaluation(activity)){
+      f.audience.value='institutional-team';
+      form.querySelector('[data-recipient-label]').hidden=true;
+    }
     const training=activity?.kind==='TRAINING';
     form.querySelector('[data-minimum-label]').hidden=!training||!selectedActivity();f.minimumScore.required=training&&Boolean(selectedActivity());
     const link=activityAccessUrl(activity,state.id,root.ownerDocument.location.origin);
@@ -128,7 +138,10 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
       const trainings=results[0].status==='fulfilled'?results[0].value.items||[]:[],surveys=results[1].status==='fulfilled'?results[1].value.items||[]:[];
       catalog=[...trainings,...surveys];
       const options=(items)=>items.map(item=>`<option value="${esc(activityKey(item))}">${esc(item.title)}</option>`).join('');
-      f.activity.innerHTML='<option value="">Selecione uma atividade</option>'+`<optgroup label="Gestão de Documentos">${options(catalog.filter(item=>item.kind==='TRAINING'))}</optgroup>`+`<optgroup label="PESQUISAS - SAHMT">${options(catalog.filter(item=>item.kind==='SURVEY'))}</optgroup>`;
+      f.activity.innerHTML='<option value="">Selecione uma atividade</option>'+
+        `<optgroup label="Gestão de Documentos">${options(trainings)}</optgroup>`+
+        `<optgroup label="PESQUISAS - SAHMT">${options(surveys.filter(item=>!isFunctionalSelfEvaluation(item)))}</optgroup>`+
+        (surveys.some(isFunctionalSelfEvaluation)?`<optgroup label="Gestão de Pessoas">${options(surveys.filter(isFunctionalSelfEvaluation))}</optgroup>`:'');
       const linked=state.sourceActivity;
       const linkedAvailable=catalog.some(item=>activityKey(item)===activityKey(linked));
       if(linked&&!linkedAvailable)f.activity.add(new Option(linked.title,activityKey(linked)));
@@ -137,7 +150,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
       const unavailableSources=results[1].value?.unavailableSources||[];
       const partial=failures.length>0||unavailableSources.length>0;
       const linkedSourceUnavailable=linked&&(results[linked.kind==='TRAINING'?0:1].status==='rejected'||
-        linked.kind==='SURVEY'&&unavailableSources.includes(({professional:'PROFESSIONAL',vaccination:'VACCINATION'})[linked.id]||'SURVEY'));
+        linked.kind==='SURVEY'&&unavailableSources.includes(({professional:'PROFESSIONAL',vaccination:'VACCINATION',[FUNCTIONAL_SELF_EVALUATION_ID]:'FUNCTIONAL_EVALUATION'})[linked.id]||'SURVEY'));
       form.querySelector('[data-recover-activity]').hidden=!failures.some(result=>needsGoogle(result.reason));
       if(linked&&!linkedAvailable)status(linkedSourceUnavailable
         ? 'Link incluído. Não foi possível confirmar a atividade na origem. Atualize a lista para continuar.'
