@@ -6,10 +6,10 @@ import {annualColumnChart} from '../src/qmentum-charts.js';
 
 test('metas institucionais usam os percentuais, comparadores e fontes solicitados',()=>{
  const goals=[
-  ['QM01',.05,'≤'],['QM02',.02,'≤'],['QM03',1,'≥'],['QM04',.003,'<'],
+  ['QM01',.05,'≤'],['QM02',.02,'≤'],['QM03',.99,'>'],['QM04',.003,'<'],
   ['QM05',.20,'<'],['QM06',.20,'≤'],['QM07',.90,'≥'],['QM08',.05,'≤'],
-  ['QM09',.10,'<'],['QM10',.0013,'≤'],['QM11',1,'≥'],['QM12',.95,'>'],
-  ['QM13',1,'≥'],['QM14',.95,'>'],['QM15',1e-7,'≤'],['QM16',1e-7,'≤'],['QM17',.90,'≥']
+  ['QM09',.10,'<'],['QM10',.0013,'≤'],['QM11',.99,'>'],['QM12',.95,'>'],
+  ['QM13',.99,'>'],['QM14',.95,'>'],['QM15',1e-7,'≤'],['QM16',1e-7,'≤'],['QM17',.90,'≥'],['QM18',.95,'≥']
  ];
  for(const [id,target,symbol] of goals){
   const goal=dashboardGoal(id);
@@ -21,6 +21,18 @@ test('metas institucionais usam os percentuais, comparadores e fontes solicitado
   if(['QM15','QM16'].includes(id))assert.match(chart,/0,00001%/);
   assert.ok(chart.includes(goal.targetInclusive?' · Meta atingida':' · Meta não atingida'),id);
  }
- assert.deepEqual(dashboardGoal('QM18'),benchmarkForIndicator('QM18'));
  assert.equal(fastingIndicator.benchmark.target,1);
+});
+
+test('gráficos verdes usam os cortes exatos e exibem o cumprimento do comparador estrito',()=>{
+ const series=[0,.49499999,.495,.98999999,.99,.99000001,1,null].map((ratio,i)=>({month:i+1,result:{status:'VALID',ratio}}));
+ const chart=annualColumnChart(series,8,'higher',{benchmark:dashboardGoal('QM03'),higherIsBetter:true});
+ assert.deepEqual([...chart.matchAll(/data-qm-rate-band="([^"]+)"/g)].map(match=>match[1]),
+  ['red','red','yellow','yellow','green','green','green']);
+ assert.match(chart,/Mai: 99,00% · Meta não atingida · verde/);
+ assert.match(chart,/Jun: 99,000001% · Meta atingida · verde/);
+ assert.match(chart,/50% da meta: 49,50%/);
+ const fastingChart=annualColumnChart(series,8,'higher',{benchmark:fastingIndicator.benchmark,higherIsBetter:true});
+ assert.match(fastingChart,/Meta: = 100,00%/);
+ assert.match(fastingChart,/Jul: 100,00% · Meta atingida · verde/);
 });

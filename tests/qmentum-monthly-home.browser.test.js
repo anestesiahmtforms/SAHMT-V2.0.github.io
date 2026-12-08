@@ -231,6 +231,8 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    await close(page);
    await page.locator('dialog[open]').waitFor({state:'detached'});
    assert.equal(await page.locator('.qm-indicator').count(),19,name);
+   assert.deepEqual(await page.locator('.qm-indicator').evaluateAll(cards=>cards.map(card=>card.dataset.qmCard)),
+    ['QM01','QM02','QM04','QM05','QM06','QM08','QM09','QM10','QM15','QM16','QM03','QM07','QM11','QM12','QM13','QM14','QM17','QM18','fasting'],name);
    assert.equal(await page.locator('[data-qm-month]').count(),0,name);
    const first=page.locator('[data-qm-card="QM01"]');
    assert.equal(await first.evaluate(node=>node.matches('button,a,[role="button"],[tabindex]')),false,name);
@@ -252,10 +254,12 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    assert.match(airwayCaption,/Limite máximo: ≤ 2,00%/,name);
    assert.match(airwayCaption,/institucional/i,name);
    const safeSurgery=page.locator('[data-qm-card="QM18"]');
-   assert.match(await captionText(safeSurgery,name),/Limite mínimo: ≥ 100,00%/,name);
-   assert.equal(await safeSurgery.locator('[data-state="value"][data-qm-rate-band="yellow"]').count(),6,name);
+   assert.match(await captionText(safeSurgery,name),/Limite mínimo: ≥ 95,00%/,name);
+   assert.equal(await safeSurgery.locator('[data-state="value"][data-qm-rate-band="green"]').count(),6,name);
+   assert.equal(await first.evaluate(card=>getComputedStyle(card).backgroundColor),'rgb(173, 205, 224)',name);
+   assert.equal(await safeSurgery.evaluate(card=>getComputedStyle(card).backgroundColor),'rgb(167, 201, 177)',name);
    const betterWhenHigh=page.locator('[data-qm-card="QM11"] [data-state="value"]');
-   assert.deepEqual(await betterWhenHigh.evaluateAll(items=>items.map(item=>item.dataset.qmRateBand)),Array(6).fill('yellow'),name);
+   assert.deepEqual(await betterWhenHigh.evaluateAll(items=>items.map(item=>item.dataset.qmRateBand)),['green','green','yellow','yellow','yellow','yellow'],name);
    await page.locator('.qm-grid').evaluate(node=>{node.scrollTop=0;});
    const cardBox=await first.boundingBox();
    const analysisButton=first.getByRole('button',{name:/^ANÁLISE DO INDICADOR: /});
@@ -432,6 +436,8 @@ test('jejum usa as próprias contagens por competência, separado de cirurgia se
   await page.getByText('Dados de jejum salvos.').waitFor();
   await close(page);
   assert.equal(await card.locator('[data-qm-column="4"] .qm-annual-value').textContent(),'90,00%');
+  assert.equal(await card.locator('[data-qm-column="4"]').getAttribute('data-qm-rate-band'),'yellow');
+  assert.match(await captionText(card,'Jejum'),/Meta: = 100,00%/);
   assert.equal(await card.locator('[data-state="missing"]').count(),10);
   assert.ok(await page.locator('[data-qm-card="QM18"]').count());
   await openEntry(page,4);

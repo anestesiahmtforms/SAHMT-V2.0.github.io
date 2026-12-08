@@ -8,7 +8,8 @@ export const validChartRatio=(value,options={})=>Number.isFinite(value)&&value>=
 export function classifyChartBand(ratio,target,options={}) {
  if(!validChartRatio(ratio,options)||!validRatio(target))return null;
  const halfBoundary=target/2;
- const band=target===0?(ratio===0?'green':'red'):
+ const band=options?.higherIsBetter ? (ratio>=target?'green':ratio>=halfBoundary?'yellow':'red') :
+  target===0?(ratio===0?'green':'red'):
   ratio>target?'red':ratio<halfBoundary?'green':'yellow';
  return {band,target,halfBoundary};
 }

@@ -19,6 +19,11 @@ const TECHNIQUE_ENTRY_KEYS=['sedation','general','regional','spinal','epidural',
 const FULL_MONTHS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const FIRST_INDICATOR_YEAR=2026;
 const LAST_INDICATOR_YEAR=2200;
+const HIGHER_INDICATOR_IDS=['QM03','QM07','QM11','QM12','QM13','QM14','QM17','QM18'];
+const dashboardIndicators=[
+ ...QMENTUM_INDICATORS.filter(indicator=>!HIGHER_INDICATOR_IDS.includes(indicator.id)),
+ ...HIGHER_INDICATOR_IDS.map(getIndicator)
+];
 const yearOptions=Array.from({length:LAST_INDICATOR_YEAR-FIRST_INDICATOR_YEAR+1},(_,index)=>{
  const year=FIRST_INDICATOR_YEAR+index;
  return `<option value="${year}">${year}</option>`;
@@ -65,20 +70,21 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   const grid=root.querySelector('.qm-grid');
   const scroll=grid.scrollTop;
   const lastMonth=lastChartMonth(year);
-  grid.innerHTML=QMENTUM_INDICATORS.map(indicator=>{
+  grid.innerHTML=dashboardIndicators.map(indicator=>{
    // Compare the series with the current dashboard goal.
    const series=monthlySeries(rows,indicator.id,year);
-   return `<article class="qm-indicator" data-qm-card="${indicator.id}">
+   const higherIsBetter=HIGHER_INDICATOR_IDS.includes(indicator.id);
+   return `<article class="qm-indicator" data-qm-card="${indicator.id}" data-qm-colors="${higherIsBetter?'higher':'lower'}">
    <h2 class="qm-indicator__name">${e(indicator.name)}</h2>
-   ${annualColumnChart(series,lastMonth,indicator.direction,{benchmark:dashboardGoal(indicator.id)})}
+   ${annualColumnChart(series,lastMonth,indicator.direction,{benchmark:dashboardGoal(indicator.id),higherIsBetter})}
    <button type="button" class="qm-analysis-button" data-qm-indicator="${indicator.id}" aria-label="ANÁLISE DO INDICADOR: ${e(indicator.name)}">ANÁLISE DO INDICADOR</button>
   </article>`;
-  }).join('')+`<article class="qm-indicator" data-qm-card="fasting">
+  }).join('')+`<article class="qm-indicator" data-qm-card="fasting" data-qm-colors="higher">
    <h2 class="qm-indicator__name">${e(fastingIndicator.name)}</h2>
    ${annualColumnChart(Array.from({length:12},(_,i)=>{
     const value=fastingRows.find(item=>item.month===i+1);
     return {month:i+1,result:value?{ratio:value.assessed?value.withinEightHours/value.assessed:null,status:value.assessed?'VALID':'NOT_APPLICABLE'}:null};
-   }),lastMonth,'higher',{benchmark:fastingIndicator.benchmark})}
+   }),lastMonth,'higher',{benchmark:fastingIndicator.benchmark,higherIsBetter:true})}
    ${button('fasting-entry','Dados mensais de jejum')}
   </article>`;
   grid.scrollTop=scroll;
