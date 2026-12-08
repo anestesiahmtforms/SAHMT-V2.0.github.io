@@ -4,7 +4,7 @@ import {classifyChartBand,classifyThreshold,validChartRatio,validRatio,validated
 export const escapeQ=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const MONTHS=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const chartPercentFormatter=new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2});
-const chartPercent=(value,{direction=null,target=null,inclusive=true,boundary=false,allowOverflow=false}={})=>{
+export const chartPercent=(value,{direction=null,target=null,inclusive=true,boundary=false,allowOverflow=false}={})=>{
  if(!validChartRatio(value,{allowOverflow}))return '—';
  const classification=classifyThreshold(value,direction,target,{inclusive});
  const visual=classifyChartBand(value,target,{allowOverflow});
@@ -49,6 +49,7 @@ function benchmarkNotes(benchmark,target,direction,{varying=false,inclusive=true
   ${benchmark?.originLabel?`<p>${escapeQ(benchmark.originLabel)}</p>`:''}
   ${currentReference?`<p>Referência adotada em ${escapeQ(adoptionDate(benchmark.adoptedOn))}, aplicada à comparação de todo o período exibido. Os dados e as definições históricas permanecem preservados.</p>`:''}
   ${benchmark?.criterion?`<p>${escapeQ(benchmark.criterion)}</p>`:''}
+  ${benchmark?.publicationCriterion?`<details><summary>Referência bibliográfica anterior</summary><p>${escapeQ(benchmark.publicationCriterion)}</p></details>`:''}
   <p>${escapeQ(colorRule)}</p>
   ${target!==null||varying?'<p>Linha contínua: meta de referência. Linha tracejada: 50% da meta.</p>':''}
   ${unreviewed?`<p>${unreviewedKinds} recebem cores pela comparação numérica. O estado do dado permanece identificado; a cor não aprova os registros.</p>`:''}
@@ -77,7 +78,7 @@ export function annualColumnChart(series,lastMonth,direction,{benchmark=null,all
  const limitLabel=varying?'Limites conforme a competência':target===null?'Limite aceitável: não definido':limitText(target,inclusive);
  const origins=[...new Set(references.map(reference=>reference.originLabel).filter(Boolean))];
  const notes={...(varying?benchmark:references[0]),originLabel:origins.length===1?origins[0]:varying?'Referências conforme a competência':benchmark?.originLabel};
- const currentReference=!varying&&notes.origin==='ADOPTED_INTERNATIONAL_TARGET'&&references.every(reference=>reference.referenceVersion===notes.referenceVersion);
+ const currentReference=!varying&&['ADOPTED_INTERNATIONAL_TARGET','INSTITUTIONAL_TARGET'].includes(notes.origin)&&references.every(reference=>reference.referenceVersion===notes.referenceVersion);
  return `<figure class="qm-annual-chart" aria-label="Evolução mensal">
   <figcaption class="qm-benchmark-caption" data-qm-limit-state="${varying?'varying':target===null?'undefined':'defined'}">${escapeQ(limitLabel)}${halfBoundary!==null&&halfBoundary!==target?`<small>50% da meta: ${chartPercent(halfBoundary,{boundary:true})}</small>`:''}${currentReference?`<small data-qm-reference-adopted="${escapeQ(notes.adoptedOn)}">Meta SAHMT · ${escapeQ(notes.shortLabel||'referência adotada')}</small>`:''}</figcaption>
   <ol class="qm-annual-columns">${months.map(({month,result},index)=>{
@@ -87,16 +88,18 @@ export function annualColumnChart(series,lastMonth,direction,{benchmark=null,all
    const displayedRate=displayedRates[index];
    const reference=references[index],threshold=thresholds[index];
    const appearance=['VALID','PROVISIONAL','INFORMED'].includes(result?.status)?ratePresentation(ratio,reference.target,{allowOverflow}):null;
+   const attainment=result?.status==='VALID'&&appearance&&reference.origin==='INSTITUTIONAL_TARGET'
+    ? (classifyThreshold(ratio,direction,reference.target,{inclusive:reference.targetInclusive}).band==='red'?' · Meta não atingida':' · Meta atingida') : '';
    const markers=threshold?[
     {kind:'limit',value:threshold.target,label:limitText(threshold.target,reference.targetInclusive)},
     ...(threshold.halfBoundary!==threshold.target?[{kind:'half',value:threshold.halfBoundary,label:`50% da meta: ${chartPercent(threshold.halfBoundary,{boundary:true})}`}]:[])
    ].map(marker=>`<span class="qm-annual-limit qm-annual-limit--${marker.kind}" data-qm-threshold="${marker.kind}" style="--qm-threshold-weight:${plotWeight(marker.value)}" title="${escapeQ(marker.label)}" aria-hidden="true"></span>`).join(''):'';
-   const detail=ratio===null?labels[result?.status]||'Sem dados':displayedRate;
+   const detail=ratio===null?labels[result?.status]||'Sem dados':displayedRate+attainment;
    const validation=ratio!==null&&result?.status!=='VALID'?` · ${labels[result?.status]||'Dados não validados'}`:'';
    return `<li data-qm-column="${month}" data-state="${state}"${appearance?.attributes??''} aria-label="${label}: ${escapeQ(detail+validation)}${appearance?` · ${appearance.label}`:''}${varying&&reference.target!==null?` · ${escapeQ(limitText(reference.target,reference.targetInclusive))}`:''}">
     <span class="qm-annual-track">
      ${markers}
-     <span class="qm-annual-value">${displayedRate}</span>
+     <span class="qm-annual-value"${attainment?` title="${escapeQ(detail)}"`:''}>${displayedRate}</span>
      <i aria-hidden="true" style="--qm-column-weight:${weight}"></i>
     </span>
     <span class="qm-annual-month">${label}</span>

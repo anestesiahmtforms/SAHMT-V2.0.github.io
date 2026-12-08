@@ -50,6 +50,27 @@ export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,firestor
  const printCall=operation=>async payload=>{const grant=await access(payload?.unitId);if(grant.role!=='manager')throw Error('QMENTUM_PERMISSION_DENIED');const result=await printClient[operation](payload);ensure();return result;};
  const prints={scan:printCall('scan'),preview:printCall('preview'),apply:printCall('apply')};
  const month=async(unitId,year,month)=>{await access(unitId);const d=await read('qmentumUnits',unitId,'months',periodKey(year,month));return d?(await materialize([d]))[0]:null;};
+ const fastingYear=async(unitId,year)=>{
+  ensure();periodKey(year,1);
+  const months=api.collection(db,'qmentumUnits',unitId,'fastingYears',String(year),'months');
+  const snapshot=await api.getDocsFromServer(api.query(months,api.limit(12)));
+  ensure();return snapshot.docs.map(d=>({...d.data(),month:Number(d.id.slice(-2))}));
+ };
+ const saveFasting=async({unitId,year,month,assessed,withinEightHours,baseVersion})=>{
+  await access(unitId);
+  if(![assessed,withinEightHours].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000000)||withinEightHours>assessed)throw Error('QMENTUM_COUNT_INVALID');
+  const path=['qmentumUnits',unitId,'fastingYears',String(year),'months',periodKey(year,month)];
+  await api.runTransaction(db,async tx=>{
+   const target=ref(...path),old=await tx.get(target);
+   ensure();
+   if((old.data()?.version??0)!==baseVersion)throw Error('QMENTUM_VERSION_CONFLICT');
+   const version=baseVersion+1;
+   const next={assessed,withinEightHours,version,updatedBy:uid,updatedAt:api.serverTimestamp()};
+   tx.set(target,next);
+   tx.set(ref(...path,'history',String(version)),next);
+  });
+  ensure();
+ };
  const year=async(unitId,year)=>{
   await access(unitId);periodKey(year,1);
   const response=await api.getDocsFromServer(api.query(api.collection(db,'qmentumUnits',unitId,'months'),api.where('year','==',year),api.orderBy('month','asc'),api.limit(12)));
@@ -143,7 +164,7 @@ export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,firestor
   ensure();
   return {entries:snapshot.docs.map(row=>row.data()),next:snapshot.docs.length===40?snapshot.docs.at(-1):null};
  };
- return {open,access,month,year,latest,history,save,prints,stageImport,publishDefinition,quarterlyAnalyses,requestAnalysisReview,participate,participations,reviewSuggestion,teamAnalysis,writeTeamAnalysis,teamDirectory,definition:async version=>{await access();const config=await read('qmentumConfig','current');if(config?.enabled!==true)throw Error('QMENTUM_CONFIG_REQUIRED');return definition(version);}};
+ return {open,access,month,year,fastingYear,saveFasting,latest,history,save,prints,stageImport,publishDefinition,quarterlyAnalyses,requestAnalysisReview,participate,participations,reviewSuggestion,teamAnalysis,writeTeamAnalysis,teamDirectory,definition:async version=>{await access();const config=await read('qmentumConfig','current');if(config?.enabled!==true)throw Error('QMENTUM_CONFIG_REQUIRED');return definition(version);}};
 }
 
 export function createDraftStore() {

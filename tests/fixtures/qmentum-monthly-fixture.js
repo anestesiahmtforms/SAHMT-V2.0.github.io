@@ -36,7 +36,14 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
  const state={rows,definitions,writes:[],quarterlyReads:[],latestReads:[],failedYear:null,failedUnit:null,failedDefinition:false};
  const now=new Date('2026-11-20T12:00:00-03:00');
  const uid='synthetic-monthly-ui',absent='synthetic-absent';
+ const fasting=new Map();
  const repository={
+  fastingYear:async(unitId,year)=>[...fasting.values()].filter(row=>row.unitId===unitId&&row.year===year),
+  saveFasting:async entry=>{
+   const key=[entry.unitId,entry.year,entry.month].join('/');
+   if((fasting.get(key)?.version??0)!==entry.baseVersion)throw Error('QMENTUM_VERSION_CONFLICT');
+   fasting.set(key,{...entry,version:entry.baseVersion+1});
+  },
   open:async()=>({access:{role,admin:team&&role==='manager'},units:[{unitId:'synthetic-a',name:'Synthetic A'},{unitId:'synthetic-b',name:'Synthetic B'}],definitions:currentDefinitions,teamAnalysisEnabled:team}),
   year:async(unitId,year)=>{
    if(state.failedUnit===unitId||state.failedYear===year)throw Error('Synthetic failed load');

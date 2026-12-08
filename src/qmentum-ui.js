@@ -4,8 +4,8 @@ import './qmentum-ui.css';
 import {QMENTUM_TITLE,QMENTUM_INDICATORS,FIELD_LABELS,emptyInputs,getIndicator} from './qmentum-catalog.js';
 import {calculateMonth,monthlySeries,productionTotals,aggregateResults,periodKey,percent,RESULT_LABELS} from './qmentum-engine.js';
 import {createDraftStore} from './qmentum-data.js';
-import {escapeQ as e,MONTHS,annualColumnChart,exportQmentumCsv,indicatorRate} from './qmentum-charts.js';
-import {benchmarkForIndicator} from './qmentum-benchmarks.js';
+import {escapeQ as e,MONTHS,chartPercent,annualColumnChart,exportQmentumCsv,indicatorRate} from './qmentum-charts.js';
+import {dashboardGoal,fastingIndicator} from './qmentum-institutional-targets.js';
 import {quarterFacts,sameAnalysisFacts} from './qmentum-quarterly.js';
 import {mountQmentumPrintInput} from './qmentum-print-ui.js';
 import {monthlyPrintSummary,mountMonthlyPrints} from './qmentum-monthly-print-ui.js';
@@ -45,6 +45,7 @@ const quarterTitle=(quarter,year)=>`${quarter}º TRIMESTRE ${year}`;
 export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=>true,drafts=createDraftStore(),now=new Date()}={}) {
  let disposed=false,busy=false,sequence=0,modal=null,opener=null,mode=null,backAction=null,printCleanup=null,inputs=emptyInputs(),dirty=false,rows=[],record=null,defs=null;
  let monthlyPreview=null,needsReload=false;
+ let fastingRows=[];
  const context=await repo.open();if(!isCurrent())return ()=>{};
  if(!context.units.length)throw Error('QMENTUM_PERMISSION_DENIED');
  const localToday=localDateKey(now);
@@ -65,14 +66,21 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   const scroll=grid.scrollTop;
   const lastMonth=lastChartMonth(year);
   grid.innerHTML=QMENTUM_INDICATORS.map(indicator=>{
-   // The adopted publication is today's comparison reference for the whole historical series.
+   // Compare the series with the current dashboard goal.
    const series=monthlySeries(rows,indicator.id,year);
    return `<article class="qm-indicator" data-qm-card="${indicator.id}">
    <h2 class="qm-indicator__name">${e(indicator.name)}</h2>
-   ${annualColumnChart(series,lastMonth,indicator.direction,{benchmark:benchmarkForIndicator(indicator.id)})}
+   ${annualColumnChart(series,lastMonth,indicator.direction,{benchmark:dashboardGoal(indicator.id)})}
    <button type="button" class="qm-analysis-button" data-qm-indicator="${indicator.id}" aria-label="ANÁLISE DO INDICADOR: ${e(indicator.name)}">ANÁLISE DO INDICADOR</button>
   </article>`;
-  }).join('');
+  }).join('')+`<article class="qm-indicator" data-qm-card="fasting">
+   <h2 class="qm-indicator__name">${e(fastingIndicator.name)}</h2>
+   ${annualColumnChart(Array.from({length:12},(_,i)=>{
+    const value=fastingRows.find(item=>item.month===i+1);
+    return {month:i+1,result:value?{ratio:value.assessed?value.withinEightHours/value.assessed:null,status:value.assessed?'VALID':'NOT_APPLICABLE'}:null};
+   }),lastMonth,'higher',{benchmark:fastingIndicator.benchmark})}
+   ${button('fasting-entry','Dados mensais de jejum')}
+  </article>`;
   grid.scrollTop=scroll;
  };
  root.innerHTML=`<section class="qm-module" aria-label="${e(QMENTUM_TITLE)}">
@@ -92,7 +100,8 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   let nextMonth=selection.month??month;
   const ticket=++sequence;notice('Carregando competência no FC…');
   try {
-   const data=await repo.year(nextUnit,nextYear);if(!current()||ticket!==sequence)return false;
+   const [data,nextFasting]=await Promise.all([repo.year(nextUnit,nextYear),repo.fastingYear?.(nextUnit,nextYear)??[]]);
+   if(!current()||ticket!==sequence)return false;
    const versions=new Map(knownDefinitions);
    for(const r of data)if(!versions.has(r.definitionVersion))versions.set(r.definitionVersion,await repo.definition(r.definitionVersion));
    if(!current()||ticket!==sequence)return false;
@@ -107,6 +116,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    let conflict=false;
    if(draft){if(draft.baseVersion===(nextRecord?.version||0)&&nextRecord?.status!=='CLOSED'){nextInputs=draft.inputs;nextDate=draft.referenceDate;nextDirty=true;}else conflict=true;}
    unitId=nextUnit;year=nextYear;month=nextMonth;rows=nextRows;record=nextRecord;defs=nextDefs;inputs=nextInputs;dirty=nextDirty;date=nextDate;
+   fastingRows=nextFasting;
    needsReload=false;
    for(const [version,value] of versions)knownDefinitions.set(version,value);
    unitControl.value=unitId;
@@ -165,6 +175,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    <label class="qm-field">Mês<select data-entry-month>${FULL_MONTHS.map((label,index)=>`<option value="${index+1}"${selectedMonth===index+1?' selected':''}>${label}</option>`).join('')}</select></label>
   </div><div class="qm-banner__actions">
    ${button('manual-entry','Entrada Manual')}
+   ${button('fasting-entry','Jejum pré-operatório')}
    ${button('scan-image','Escanear Imagem')}
   </div><details class="qm-entry-options"><summary>Histórico e outras opções</summary><div class="qm-actions">
    ${button('history','Histórico')}${button('dashboard','Painel e exportação')}
@@ -189,6 +200,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
     monthlyPreview=null;
    }
    const action=node.dataset.qmAction;
+   if(action==='fasting-entry')return renderFasting(selectedMonth);
    if(action==='manual-entry')return renderEntry();
    if(action==='scan-image'){
     if(manager&&record?.status!=='CLOSED')return renderImageScanner();
@@ -197,6 +209,30 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    }
    return openTool(action);
   }).finally(()=>{if(yearSelect.isConnected)updateScan();}));
+ };
+ const renderFasting=selected=>{
+  mode='fasting';
+  const stored=fastingRows.find(item=>item.month===selected);
+  const locked=rows.some(item=>item.month===selected&&['REVIEWED','CLOSED'].includes(item.status));
+  show(fastingIndicator.name,`<label class="qm-field">Mês de ${year}<select data-fasting-month>${FULL_MONTHS.map((label,i)=>`<option value="${i+1}"${i+1===selected?' selected':''}>${label}</option>`).join('')}</select></label>
+   <form data-fasting-form><fieldset class="qm-form-grid"${locked?' disabled':''}><legend>Contagens do pré-operatório</legend>
+    <label class="qm-field">Total de pacientes avaliados<input name="assessed" type="number" min="0" max="10000000" step="1" required value="${stored?.assessed??''}"></label>
+    <label class="qm-field">Pacientes com jejum de até 8 horas<input name="withinEightHours" type="number" min="0" max="10000000" step="1" required value="${stored?.withinEightHours??''}"></label>
+   </fieldset>${locked?'<p>Competência revisada ou fechada.</p>':'<button class="secondary-button" type="submit">Salvar dados de jejum</button>'}</form>`,{showPeriod:false});
+  modal.querySelector('[data-fasting-month]').onchange=ev=>renderFasting(Number(ev.target.value));
+  modal.querySelector('[data-fasting-form]').onsubmit=ev=>{
+   ev.preventDefault();
+   const form=ev.currentTarget;
+   const assessed=form.elements.assessed.valueAsNumber,withinEightHours=form.elements.withinEightHours.valueAsNumber;
+   if(withinEightHours>assessed){status('A quantidade com jejum de até 8 horas deve ser menor ou igual ao total avaliado.');return;}
+   void run(async()=>{
+    await repo.saveFasting({unitId,year,month:selected,assessed,withinEightHours,baseVersion:stored?.version??0});
+    if(!current())return;
+    fastingRows=await repo.fastingYear(unitId,year);
+    if(!current())return;
+    paintCards();renderFasting(selected);status('Dados de jejum salvos.');
+   });
+  };
  };
  const renderImageScanner=()=>{
   mode='scan-image';
@@ -421,11 +457,11 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   modal.querySelectorAll('select').forEach(node=>node.onchange=paint);modal.querySelector('[data-qm-action="export"]').onclick=()=>download('qmentum-resultados.csv',exportQmentumCsv(selected(),unitLabel()),'text/csv;charset=utf-8');paint();};
  const config=()=>{
   mode='config';const next=clone(context.definitions);next.version++;next.reason='';
-  show('Definições e metas institucionais',`<p class="qm-notice">Os 18 gráficos utilizam metas definidas a partir das publicações identificadas em Referência e critério. A aprovação da definição confirma como os dados são medidos e não altera a referência de comparação.</p><label class="qm-field">Vigência<input type="month" data-valid value="${periodKey(year,month)}"></label><label class="qm-field">Justificativa da nova versão<textarea data-reason maxlength="1000"></textarea></label>${QMENTUM_INDICATORS.map(d=>{
-   const c=next.items[d.id],reference=benchmarkForIndicator(d.id,c),adopted=reference?.origin==='ADOPTED_INTERNATIONAL_TARGET';
+  show('Definições e metas institucionais',`<p class="qm-notice">Os gráficos exibem as metas vigentes de cada indicador. As publicações de referência estão disponíveis em Referência e critério. A aprovação da definição confirma como os dados são medidos e não altera a referência de comparação.</p><label class="qm-field">Vigência<input type="month" data-valid value="${periodKey(year,month)}"></label><label class="qm-field">Justificativa da nova versão<textarea data-reason maxlength="1000"></textarea></label>${QMENTUM_INDICATORS.map(d=>{
+   const c=next.items[d.id],reference=dashboardGoal(d.id),adopted=Boolean(reference);
    const comparator=adopted?(reference.direction==='higher'?(reference.targetInclusive===false?'>':'≥'):(reference.targetInclusive===false?'<':'≤')):'';
    return `<section class="qm-config-item" data-definition="${d.id}"><h4>${e(d.name)}</h4><p>${e(d.rule)} · ${e(FIELD_LABELS[d.denominator])}. ${e(d.source)}</p>
-    ${adopted?`<p class="qm-notice">Meta SAHMT: <strong>${e(comparator)} ${percent(reference.target)}</strong> · ${e(reference.shortLabel||reference.originLabel)}</p>`:''}
+    ${adopted?`<p class="qm-notice">Meta SAHMT: <strong>${e(comparator)} ${chartPercent(reference.target,{boundary:true})}</strong> · ${e(reference.shortLabel||reference.originLabel)}</p>`:''}
     <label class="qm-field">Critério institucional<textarea data-criterion maxlength="1500">${e(c.criterion)}</textarea></label>
     <label class="qm-checkbox"><input type="checkbox" data-approved ${c.approved?'checked':''}>Definição revisada e aprovada</label>
     ${adopted?'':`<label class="qm-field">Meta (%) — vazio: sem meta<input type="number" min="0" max="100" step="any" data-target value="${c.target===null?'':c.target*100}"></label>
@@ -438,7 +474,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    modal.querySelectorAll('[data-definition]').forEach(node=>{
     const c=next.items[node.dataset.definition];
     c.criterion=node.querySelector('[data-criterion]').value;c.approved=node.querySelector('[data-approved]').checked;
-    if(benchmarkForIndicator(node.dataset.definition,c)?.origin!=='ADOPTED_INTERNATIONAL_TARGET'){
+    if(!dashboardGoal(node.dataset.definition)){
      const raw=node.querySelector('[data-target]').value;
      c.target=raw===''?null:Number(raw)/100;c.targetSource=node.querySelector('[data-target-source]').value;c.targetValidated=node.querySelector('[data-target-valid]').checked;
     }
@@ -465,6 +501,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   if(!target)return;
   opener=target;
   if(target.dataset.qmAction==='entry')void run(()=>renderEntrySelection());
+  else if(target.dataset.qmAction==='fasting-entry')void run(()=>renderFasting(month));
   else if(target.dataset.qmIndicator)void run(()=>renderIndicator(target.dataset.qmIndicator));
  });
  yearControl.onchange=()=>run(async()=>{if(remember())await load({year:Number(yearControl.value),latestMonth:true});else yearControl.value=String(year);});

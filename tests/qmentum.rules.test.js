@@ -198,3 +198,23 @@ test('historical import only stages immutable provenance until a trusted explici
  assert.equal((await repo.month('unit-a',2026,1)).importHash,hash);
  await assertFails(updateDoc(doc(dbFor('manager'),'qmentumUnits/unit-a/imports',hash),{status:'OVERRIDE'}));
 });
+
+test('FC grava jejum com histórico, conflito, validação e isolamento da unidade',
+ {skip:!process.env.SAHMT_FIRESTORE_RULES_FILE?.endsWith('firestore.fc.rules')},async()=>{
+ const repo=repository('collector');
+ const input={unitId:'unit-a',year:2026,month:12,assessed:10,withinEightHours:8,baseVersion:0};
+ await repo.saveFasting(input);
+ const [saved]=await repo.fastingYear('unit-a',2026);
+ assert.equal(saved.withinEightHours,8);
+ assert.equal(saved.version,1);
+ await assert.rejects(repo.saveFasting(input),/VERSION_CONFLICT/);
+ await repo.saveFasting({...input,withinEightHours:10,baseVersion:1});
+ const base='qmentumUnits/unit-a/fastingYears/2026/months/2026-12';
+ const reader=dbFor('collector');
+ assert.equal((await getDoc(doc(reader,base+'/history/1'))).data().withinEightHours,8);
+ await assertFails(getDoc(doc(dbFor('outsider'),base)));
+ await assertFails(updateDoc(doc(reader,base),{withinEightHours:12,version:3}));
+ await assertFails(deleteDoc(doc(reader,base)));
+ await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'qmentumUnits/unit-a/months/2026-12'),{status:'CLOSED'}));
+ await assertFails(repo.saveFasting({...input,baseVersion:2}));
+});

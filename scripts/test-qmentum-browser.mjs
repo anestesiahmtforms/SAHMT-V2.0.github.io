@@ -13,7 +13,7 @@ try {
   const context=await browser.newContext({viewport:{width,height}});await context.route('**/*',route=>new URL(route.request().url()).origin===url.origin?route.continue():route.abort());
   const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(base);await page.waitForSelector('html[data-qmentum-ready="true"]');
-  assert.equal(await page.locator('.qm-indicator').count(),18);assert.ok(await page.locator('[data-qm-column]').count()>0);checks+=2;
+  assert.equal(await page.locator('.qm-indicator').count(),19);assert.ok(await page.locator('[data-qm-column]').count()>0);checks+=2;
   const layout=await page.evaluate(()=>({scroll:document.documentElement.scrollHeight,viewport:innerHeight,horizontal:document.documentElement.scrollWidth>innerWidth,home:document.querySelector('.qm-home-button').getBoundingClientRect().bottom,panel:document.querySelector('.qm-grid').clientHeight}));
   assert.ok(layout.scroll<=height+1,`${label}: page must not scroll`);assert.equal(layout.horizontal,false);assert.ok(layout.home<=height&&layout.panel>40);checks+=3;
   await page.screenshot({path:`.local-preview/qmentum/${label}-page.png`});
