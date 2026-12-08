@@ -3,6 +3,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {firebaseCliAccountToken} from './lib/firebase-cli-account-token.js';
+import {restrictPreviewAccountWrites} from './lib/activity-preview-firestore-rules.js';
 import {openPrivateJson,sealPrivateJson} from './lib/windows-protected-json.js';
 
 const project='sahmt-funcional-fk',owner='anestesiahmtaula@gmail.com',apply=process.argv.includes('--apply');
@@ -17,12 +18,13 @@ async function api(token,path,method='GET',body){
 }
 try{
  const token=await firebaseCliAccountToken(owner),releaseName='/releases/cloud.firestore';
- const [release,candidate]=await Promise.all([api(token,releaseName),readFile(new URL('../firestore.fk.rules',import.meta.url),'utf8')]);
+ const [release,base]=await Promise.all([api(token,releaseName),readFile(new URL('../firestore.fk.rules',import.meta.url),'utf8')]);
+ const candidate=restrictPreviewAccountWrites(base);
  demand(release.rulesetName?.startsWith('projects/'+project+'/rulesets/'),'FK_RULES_RELEASE_INVALID');
  const rules=await api(token,release.rulesetName.slice(('projects/'+project).length));
  demand(rules.source?.files?.length===1,'FK_RULES_MULTIPLE_FILES_UNREVIEWED');
  const live=rules.source.files[0].content,baseline=execFileSync('git',['show','HEAD:firestore.fk.rules'],{encoding:'utf8'});
- demand(normalize(live)===normalize(baseline)||normalize(live)===normalize(candidate),'FK_RULES_LIVE_DRIFT');
+ demand([baseline,restrictPreviewAccountWrites(baseline),candidate].some(content=>normalize(live)===normalize(content)),'FK_RULES_LIVE_DRIFT');
  const summary={project,owner,policyDocument:'runtimePolicy/folders',alreadyCurrent:normalize(live)===normalize(candidate),billingChanged:false};
  if(summary.alreadyCurrent){console.log(JSON.stringify({code:'FK_FOLDER_RULES_CURRENT',...summary}));process.exit(0);}
  if(!apply){console.log(JSON.stringify({code:'FK_FOLDER_RULES_READY',...summary,applyRequired:true}));process.exit(0);}

@@ -13,9 +13,12 @@ import {createDriveClient} from './drive.js';
 import {Buffer} from 'node:buffer';
 import {createSurveyService} from './survey-service.js';
 import {createYearEndStatusService} from './year-end-status-service.js';
+import {isPreviewAccountEmail} from '../src/system-account-exclusions.js';
 
 const origins=['https://anestesiahmtforms.github.io'];
 const fail=(code,status)=>Object.assign(new Error(code),{code,status});
+const previewActions=new Set(['LIST','OPEN','CONTENT','BOOTSTRAP','STATUS','GET_MANUAL','GET_OWN',
+ 'LIST_OWN','LIST_ADMIN','LIST_SUBJECT','DETAIL','REPORT','GET_PERFORMANCE']);
 async function bodyJson(request,max,prefix){
  const length=Number(request.headers.get('Content-Length'));if(length>max)throw fail(prefix+'_INPUT_TOO_LARGE',413);
  const reader=request.body?.getReader();if(!reader)throw fail(prefix+'_INPUT_INVALID',400);
@@ -138,6 +141,7 @@ export function createTrainingWorker({verifyIdentity=verifyTrainingIdentity,buil
    if(retireOccupational&&prefix==='DOCUMENT'&&body.input.context==='VACCINATION')return reply({code:'DOCUMENT_MOVED_TO_FE'},410);
    if(prefix==='REGDRIVE'&&body.action==='CONNECT'&&request.headers.get('X-Requested-With')!=='SAHMT')throw fail('REGDRIVE_FORBIDDEN',403);
    const identity=await verifyIdentity(request.headers.get('Authorization'),{apiKey:route.sourceProject?env.FA_WEB_API_KEY:env.FB_WEB_API_KEY,...(route.sourceProject?{projectId:route.sourceProject}:{})});
+   if(isPreviewAccountEmail(identity.email)&&!previewActions.has(body.action))throw fail(prefix+'_FORBIDDEN',403);
    if(prefix==='DOCUMENT'&&body.action==='UPLOAD'&&env.DOCUMENT_UPLOADS_ENABLED!=='true')throw fail('DOCUMENT_DRIVE_NOT_CONNECTED',503);
    const result=await route.build(env).execute(body.action,body.input,identity);
    return reply(result,200);

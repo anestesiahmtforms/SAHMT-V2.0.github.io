@@ -19,6 +19,11 @@ function fkIsSharedMailbox_(email) {
   return email === prefix + domain || ['2','3','4','5','6'].some(function(n) { return email === prefix + n + domain; });
 }
 
+function fkPreviewAccount_(uid,email) {
+  return ['dpQQwbRSRwUY9pQCTDgjQhGRO5g2','z5PsXmGoWUR6kgcUasZ6gEV6LZs1'].includes(uid) ||
+    ['sahmtbh@gmail.com','wx2901@gmail.com'].includes(normalizeEmail_(email));
+}
+
 function doPost(event) {
   try {
     var envelope = JSON.parse((event && event.postData && event.postData.contents) || '{}');
@@ -127,11 +132,11 @@ function authorizeFaUser_(idToken, activityRanking) {
     var affiliation=fkInstitutionalGroup_(assignment,uid,email);
     if (activityRanking === 'evaluation') {
       if (fkIsSharedMailbox_(email)) throw Error('FK_AUTH_DENIED');
-      return {uid:uid, affiliation:affiliation, administrator:email === fkSetting_('adminEmail') &&
+      return {uid:uid, email:email, affiliation:affiliation, administrator:email === fkSetting_('adminEmail') &&
         (profile.role === 'administrador_app' || (profile.permissions || {}).admin === true)};
     }
     if(!affiliation)throw Error('FK_AUTH_DENIED');
-    return {uid:uid,affiliation:affiliation};
+    return {uid:uid,email:email,affiliation:affiliation};
   }
 
   var permissions, group;
@@ -190,6 +195,7 @@ function readActivityRanking_(input) {
   function equal(field,value){return {fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:{stringValue:value}}};}
   var watermark=get('functionalPerformanceRuntime/current');
   if(input.subjectUid){
+    if(fkPreviewAccount_(input.subjectUid))throw Error('FK_AUTH_DENIED');
     var person=get('functionalPerformance/'+input.subjectUid);
     if(!person||person.uid!==input.subjectUid||person.institutionalGroup!==input.group)throw Error('FK_AUTH_DENIED');
     if(person.updatedAt!==watermark?.updatedAt)throw Error('FK_ACTIVITY_UNAVAILABLE');
@@ -215,7 +221,7 @@ function readActivityRanking_(input) {
     return {code:'FK_ACTIVITY_DETAILS',group:input.group,uid:input.subjectUid,sections:sections};
   }
   var rows=query('functionalPerformance',equal('institutionalGroup',input.group),401)
-    .filter(function(row){return row.updatedAt===watermark?.updatedAt;});
+    .filter(function(row){return row.updatedAt===watermark?.updatedAt&&!fkPreviewAccount_(row.uid,row.email);});
   if(rows.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
   var rules=query('functionalScoringRules',undefined,401);
   var totals=query('functionalContributionTotals',undefined,401);
@@ -244,6 +250,7 @@ function submitFunctionalSurvey_(payload) {
   var allowed = payload && ['climate','stress','epidemiological'].indexOf(payload.survey) !== -1;
   if (!allowed || payload.cycle !== '2026' || typeof payload.faIdToken !== 'string') throw new Error('FK_SURVEY_INPUT_INVALID');
   var access = authorizeFaUser_(payload.faIdToken);
+  if (fkPreviewAccount_(access.uid,access.email)) throw new Error('FK_AUTH_DENIED');
   if (access.group !== 'EQUIPE' && access.group !== 'ADMINISTRADOR') throw new Error('FK_SURVEY_ACCESS_DENIED');
   var surveyFolder={climate:'funcional/pesquisas-institucionais/clima',stress:'funcional/pesquisas-institucionais/estresse-fadiga',epidemiological:'funcional/cadastro-epidemiologico'}[payload.survey];
   assertFunctionalFolderEnabled_(access,surveyFolder);
@@ -1138,7 +1145,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   var assignments=new Map(records(1).map(function(row){return [row.id,row.value];}));
   var groups=new Map(records(0).flatMap(function(row){
     var p=row.value,email=normalizeEmail_(p.email);
-    if(p.uid!==row.id||p.active!==true||p.access!==true||!email||fkIsSharedMailbox_(email))return [];
+    if(p.uid!==row.id||p.active!==true||p.access!==true||!email||fkIsSharedMailbox_(email)||fkPreviewAccount_(p.uid,email))return [];
     var group=fkInstitutionalGroup_(assignments.get(sha256Hex_(JSON.stringify(email))),p.uid,email);
     return group?[[p.uid,group]]:[];
   }));

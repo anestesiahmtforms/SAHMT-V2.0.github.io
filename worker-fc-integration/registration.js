@@ -3,6 +3,7 @@ import {GOOGLE_PROJECT_CONFIG} from '../src/google-project-auth-config.js';
 import {assertConvocationFolderReadable,readFunctionalConvocationPolicy} from '../server/convocation-folder-policy.js';
 import {createFirestoreStore} from '../worker-training/firestore.js';
 import {createServiceTokenProvider, REGISTRATION_PROJECT, verifyTrainingIdentity} from '../worker-training/google-auth.js';
+import {isPreviewAccountEmail} from '../src/system-account-exclusions.js';
 import {createProfessionalRegistrationService, professionalObligationActions, registrationActor, registrationAdmin} from '../worker-training/professional-registration-service.js';
 import {createRegistrationDrive} from '../worker-training/registration-drive.js';
 import {verifyRegistrationInvitation} from '../worker-training/registration-invitation.js';
@@ -82,6 +83,8 @@ export function createFcRegistrationHandler({fetchImpl = fetch, verify = verifyT
    const identity = await verify(request.headers.get('Authorization'),{
     apiKey:GOOGLE_PROJECT_CONFIG.FC.config.apiKey,projectId:REGISTRATION_PROJECT,fetchImpl
    });
+   if(isPreviewAccountEmail(identity.email)&&!['BOOTSTRAP','DETAIL','LIST','LIST_OWN','LIST_SUBJECT'].includes(body.action))
+    throw fail('REGISTRATION_FORBIDDEN',403);
    if (!runtimes.has(env)) runtimes.set(env,build(env,fetchImpl));
    const {store,professional,drive,checkAvailability=policy=>assertConvocationFolderReadable(policy,folder)} = runtimes.get(env);
    if (!isDrive && !professionalObligationActions.has(body.action))

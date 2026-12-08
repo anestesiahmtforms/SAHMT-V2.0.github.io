@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {activityEditionKey} from '../communication/obligations.js';
 import {readOverdueObligationScores} from './obligation-service.js';
-import {isSystemOwnerEmail} from '../src/system-account-exclusions.js';
+import {isPreviewAccountEmail,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 
 export const MONTHLY_PENDING_PENALTIES='communicationMonthlyPendingPenalties';
 const firstMonth='2027-01';
@@ -33,7 +33,7 @@ export async function captureMonthlyPendingPenalties(store,{month,cutoff}){
  const candidates=[...byMember.keys()].sort();
  const profiles=(await Promise.all(Array.from({length:Math.ceil(candidates.length/100)},(_,i)=>
   store.getMany('users',candidates.slice(i*100,i*100+100),{readTime})))).flat();
- const entries=profiles.filter(user=>user?.active===true&&user.uid===user.id&&user.access===true&&!isSystemOwnerEmail(user.email))
+ const entries=profiles.filter(user=>user?.active===true&&user.uid===user.id&&user.access===true&&!isSystemOwnerEmail(user.email)&&!isPreviewAccountEmail(user.email))
   .map(user=>({uid:user.uid,keys:[...byMember.get(user.uid)].sort()}));
  await store.transaction(async tx=>{
   if(!await tx.get(MONTHLY_PENDING_PENALTIES,month))tx.create(MONTHLY_PENDING_PENALTIES,month,{cutoff,entries});

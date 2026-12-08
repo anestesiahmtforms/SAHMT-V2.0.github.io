@@ -1,5 +1,6 @@
 import {Buffer} from 'node:buffer';
 import {createHash} from 'node:crypto';
+import {isPreviewAccountEmail} from '../src/system-account-exclusions.js';
 import {BUILTIN_GROUPS,fail,id,text} from '../communication/domain.js';
 import {DEFAULT_OBLIGATION_DAYS,OBLIGATION_HOUR,activityEdition,effectiveObligationDueAt,isFunctionalSelfEvaluation,obligationScoreStatus,registrationConvocationGroup,registrationConvocationScope,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
 
@@ -116,6 +117,10 @@ export function createObligationService({store,source,history,saveActivity,resol
  function evidence(row){return {completed:true,completedAt:row.completedAt,sourceCompletedAt:row.sourceCompletedAt??null,score:row.score??null};}
  async function execute(action,input={},actor){
   id(actor?.sourceUid);const serverNow=clock();
+  if(isPreviewAccountEmail(actor.email)){
+   if(action==='PENDING_ACTIVITIES'&&exact(input,[]))return {items:[],serverNow};
+   if(action==='VERIFY_ACTIVITY'||action==='REGISTRATION_INVITATION')throw fail('COMM_FORBIDDEN',403);
+  }
   if(action==='ACTIVITY_CATALOG'){
    if(!exact(input,['kind'])||!['TRAINING','SURVEY'].includes(input.kind))throw fail('COMM_INVALID_INPUT');
    return source.catalog({kind:input.kind});

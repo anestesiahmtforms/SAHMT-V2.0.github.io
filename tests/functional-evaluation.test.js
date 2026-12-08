@@ -16,12 +16,13 @@ const reviewers = [
 const roster = [...reviewers.map(person=>({...person,group:'team'})),{uid:'ana',name:'Ana',group:'team'},{uid:'bia',name:'Bia',group:'team'},
   {uid:'caio',name:'Caio',group:'substitute'},{uid:'duda',name:'Duda',group:'resident'}];
 
-function fixture({affiliations={},inactive=[]}={}) {
+function fixture({affiliations={},inactive=[],extraPeople=[]}={}) {
+  const people=[...roster,...extraPeople];
   const reviewerEmails={francisco:'wx2064@gmail.com',marcio:'marcio.henrique82@gmail.com',
     adriano:'adrianonevesdealmeida1966@gmail.com',leonardo:'bovino3.lf@gmail.com'};
-  const accountEmail=uid=>reviewerEmails[uid]??uid+'@example.invalid';
+  const accountEmail=uid=>reviewerEmails[uid]??extraPeople.find(person=>person.uid===uid)?.email??uid+'@example.invalid';
   const categoryId=email=>createHash('sha256').update(JSON.stringify(email)).digest('hex');
-  const profiles=roster.map(person=>({...person,id:person.uid,email:accountEmail(person.uid),
+  const profiles=people.map(person=>({...person,id:person.uid,email:accountEmail(person.uid),
     active:!inactive.includes(person.uid),access:true}));
   const categories=()=>profiles.map(person=>({id:categoryId(person.email),uid:person.uid,email:person.email,
     group:affiliations[person.uid]??person.group}));
@@ -35,11 +36,12 @@ function fixture({affiliations={},inactive=[]}={}) {
   let secretReads = 0;
   const context = vm.createContext({
 
-    authorizeFaUser_: uid => ({uid,administrator:uid === 'francisco',
-      affiliation:affiliations[uid] ?? roster.find(person => person.uid === uid)?.group}),
+    authorizeFaUser_: uid => ({uid,email:accountEmail(uid),administrator:uid === 'francisco',
+      affiliation:affiliations[uid] ?? people.find(person => person.uid === uid)?.group}),
     sha256Hex_: text => createHash('sha256').update(text).digest('hex'),
     normalizeEmail_: value=>String(value||'').toLowerCase(),
     fkIsSharedMailbox_: ()=>false,
+    fkPreviewAccount_: (uid,email)=>uid==='test-account'||['sahmtbh@gmail.com','wx2901@gmail.com'].includes(email),
     fkInstitutionalGroup_: (assignment,uid,email)=>assignment?.uid===uid&&assignment.email===email?assignment.group:null,
     readFaDocument_: readFaDocument,
     readFaDocuments_: (token,paths)=>paths.map(path=>readFaDocument(token,path)),
@@ -290,6 +292,27 @@ test('exige vínculo elegível e acesso ativo ao listar e no momento de enviar',
   affiliations.ana='resident';
   assert.throws(()=>f.submit('francisco',task,4),/FK_AUTH_DENIED/);
   assert.ok(f.act('francisco','LEADERSHIP').tasks.every(person=>person.subjectUid!=='ana'));
+});
+
+test('exclui a conta de teste mesmo em rodadas existentes e preserva homônimos', () => {
+  const f=fixture({extraPeople:[
+    {uid:'test-account',name:'SAHMT',email:'sahmtbh@gmail.com',group:'team'},
+    {uid:'other-sahmt',name:'SAHMT',group:'team'}
+  ]});
+  f.publish('team');
+  const campaign=[...f.docs.entries()].find(([path])=>path.endsWith('/functionalEvaluationCampaigns/team'))[1].record;
+  assert.ok(campaign.members.some(member=>member.uid==='other-sahmt'));
+  assert.ok(campaign.members.every(member=>member.uid!=='test-account'));
+  campaign.members.push({uid:'test-account',name:'Conta de teste'});
+  assert.equal(f.act('francisco','AVERAGES',{group:'team'}).members.some(member=>member.name==='Conta de teste'),false);
+  assert.equal(f.task('marcio','test-account'),undefined);
+  assert.throws(()=>f.submit('marcio',{...f.task('marcio','ana'),subjectUid:'test-account'},4),/FK_AUTH_DENIED/);
+  const leadership=f.act('marcio','LEADERSHIP').tasks;
+  assert.ok(leadership.some(task=>task.subjectUid==='other-sahmt'));
+  assert.ok(leadership.every(task=>task.subjectUid!=='test-account'));
+  assert.throws(()=>f.submit('marcio',{...leadership[0],subjectUid:'test-account'},4),/FK_AUTH_DENIED/);
+  assert.throws(()=>f.act('test-account','TASKS'),/FK_AUTH_DENIED/);
+  assert.equal(f.percentage('test-account'),null);
 });
 
 test('Média Individual apresenta as notas administrativas na ordem exigida apenas ao coordenador',() => {

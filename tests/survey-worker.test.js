@@ -1,6 +1,19 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createTrainingWorker} from '../worker-training/worker.js';import {verifyTrainingIdentity} from '../worker-training/google-auth.js';import {createFirestoreStore} from '../worker-training/firestore.js';
 const origin='https://anestesiahmtforms.github.io';
+test('perfis de teste consultam o formulário, mas não registram respostas',async()=>{
+ const calls=[];
+ for(const email of ['sahmtbh@gmail.com','wx2901@gmail.com']){
+  const worker=createTrainingWorker({verifyIdentity:async()=>({uid:'preview',email}),
+   buildSurveyService:()=>({execute:async action=>{calls.push(action);return {group:'resident'};}})});
+  const request=action=>new Request('https://worker.test/v1/institutional-surveys',{method:'POST',
+   headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({action,input:{}})});
+  const env={INSTITUTIONAL_SURVEYS_ENABLED:'true'};
+  assert.equal((await worker.fetch(request('BOOTSTRAP'),env)).status,200);
+  assert.equal((await worker.fetch(request('SUBMIT'),env)).status,403);
+ }
+ assert.deepEqual(calls,['BOOTSTRAP','BOOTSTRAP']);
+});
 test('only survey route selects FA issuer and key; caller cannot choose its project',async()=>{
  const calls=[];const worker=createTrainingWorker({verifyIdentity:async(header,options)=>{calls.push(options);assert.equal(header,'Bearer synthetic');return {uid:'synthetic'};},buildSurveyService:()=>({execute:async(action,input)=>{assert.equal(action,'BOOTSTRAP');assert.deepEqual(input,{survey:'stress',cycle:'2026'});return {group:'resident',alreadyResponded:false};}})});
  const request=body=>new Request('https://worker.test/v1/institutional-surveys',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer synthetic'},body:JSON.stringify(body)});

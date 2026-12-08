@@ -14,6 +14,7 @@ function functionalEvaluation_(idToken, input) {
   var operation = input && input.operation;
   if (!['ADMIN','PUBLISH','TASKS','RESULT','SUBMIT','SELF_REPORT','MEDIANS','AVERAGES','LEADERSHIP',
     'CONVOCATION_CATALOG','CONVOCATION_ELIGIBILITY','CONVOCATION_STATUS'].includes(operation)) throw Error('FK_EVALUATION_INPUT');
+  if (fkEvaluationTestAccount_(actor.uid, actor.email) && operation !== 'RESULT') throw Error('FK_AUTH_DENIED');
   var currentYear = Number(Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy'));
   var year = input.year === undefined ? currentYear : input.year;
   if (!Number.isInteger(year) || year < FK_EVALUATION_FIRST_YEAR_ || year > currentYear) throw Error('FK_EVALUATION_INPUT');
@@ -57,6 +58,9 @@ function functionalEvaluation_(idToken, input) {
   function tallyPath(campaign, uid) { return 'functionalEvaluationTallies/' + campaign + '_' + uid; }
   function resultPath(group, uid) { return 'functionalEvaluationResults/' + group + '_' + uid + yearSuffix(year); }
   function record(doc) { return doc ? doc.record : null; }
+  function campaignMembers(campaign) {
+    return campaign ? campaign.members.filter(function(member) { return !fkEvaluationTestAccount_(member.uid); }) : [];
+  }
   function receiptPath(campaign, subject, kind, reviewerUid) {
     if (!receiptKey) receiptKey = PropertiesService.getScriptProperties().getProperty('FK_HMAC_SECRET');
     if (!receiptKey) throw Error('FK_CONFIG_UNAVAILABLE');
@@ -83,7 +87,7 @@ function functionalEvaluation_(idToken, input) {
         return {code:code,completed:true,completedAt:completedAt};
       }
       var activeTeam = selfCampaign(input.campaign,currentCampaign);
-      var available = activeTeam && activeTeam.members.some(function(person) { return person.uid === actor.uid; });
+      var available = campaignMembers(activeTeam).some(function(person) { return person.uid === actor.uid; });
       return available ? {code:code,completed:false} : {code:code,completed:false,unavailable:true,reason:'ACTIVITY_UNAVAILABLE'};
     }
     if (currentCampaign?.id !== input.campaign) throw Error('FK_EVALUATION_CONFLICT');
@@ -93,8 +97,10 @@ function functionalEvaluation_(idToken, input) {
           return !person || typeof person.uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(person.uid) ||
             typeof person.email !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(person.email) || person.email.length > 254;
         })) throw Error('FK_EVALUATION_INPUT');
+    var availableMembers = new Set(campaignMembers(currentCampaign).map(function(member) { return member.uid; }));
     var candidates = input.recipients.filter(function(person) {
-      return currentCampaign.members.some(function(member) { return member.uid === person.uid; });
+      return !fkEvaluationTestAccount_(person.uid, person.email) &&
+        availableMembers.has(person.uid);
     });
     var paths = candidates.flatMap(function(person) {
       return ['users/' + person.uid,'userCategories/' + sha256Hex_(JSON.stringify(normalizeEmail_(person.email)))];
@@ -124,11 +130,14 @@ function functionalEvaluation_(idToken, input) {
     var uid = input.subjectUid;
     if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || (uid !== actor.uid && !canPublish))
       throw Error('FK_AUTH_DENIED');
+    if (fkEvaluationTestAccount_(uid, uid === actor.uid ? actor.email : null))
+      return {code:'FK_EVALUATION_RESULT', uid:uid, percentage:null, median:null};
     var affiliation = actor.affiliation;
     if (uid !== actor.uid) {
       var profile = readFaDocument_(idToken, 'users/' + uid);
       if (!profile || profile.uid !== uid || profile.active !== true || profile.access !== true) throw Error('FK_AUTH_DENIED');
       var email = normalizeEmail_(profile.email);
+      if (fkEvaluationTestAccount_(uid, email)) return {code:'FK_EVALUATION_RESULT', uid:uid, percentage:null, median:null};
       affiliation = fkInstitutionalGroup_(readFaDocument_(idToken, 'userCategories/' + sha256Hex_(JSON.stringify(email))), uid, email);
     }
     var result = FK_EVALUATION_GROUPS_.includes(affiliation) ? record(read([resultPath(affiliation, uid)])[0]) : null;
@@ -156,7 +165,6 @@ function functionalEvaluation_(idToken, input) {
   function leadershipRoster(reader) {
     var eligible = functionalEvaluationRoster_(reader).filter(function(person) {
       return FK_EVALUATION_GROUPS_.includes(person.group) &&
-        String(person.name || '').trim().toUpperCase() !== 'SAHMT' &&
         (person.uid !== coordinatorUid || person.email === FK_EVALUATION_COORDINATOR_);
     });
     return FK_EVALUATION_GROUPS_.flatMap(function(group) {
@@ -210,7 +218,7 @@ function functionalEvaluation_(idToken, input) {
     var group = selfReport && input.group === undefined ? 'team' : input.group;
     if (!FK_EVALUATION_GROUPS_.includes(group) || selfReport && group !== 'team') throw Error('FK_EVALUATION_INPUT');
     var campaign = record(read([campaignPath(group,year)])[0]);
-    var members = campaign ? campaign.members : [];
+    var members = campaignMembers(campaign);
     if (ownReport) members = members.filter(function(member) { return member.uid === actor.uid; });
     var scores = read(members.map(function(member) {
       return selfReport ? receiptPath(campaign.id, member.uid, 'self', member.uid) : tallyPath(campaign.id, member.uid);
@@ -251,7 +259,7 @@ function functionalEvaluation_(idToken, input) {
       var groups = campaigns.map(function(doc, index) {
         var group = FK_EVALUATION_GROUPS_[index], campaign = record(doc);
         var members = roster.filter(function(person) { return person.group === group; }).length;
-        var tallies = campaign ? read(campaign.members.map(function(member) { return tallyPath(campaign.id, member.uid); })) : [];
+        var tallies = read(campaignMembers(campaign).map(function(member) { return tallyPath(campaign.id, member.uid); }));
         var completed = tallies.filter(function(tally) { return record(tally) && record(tally).complete === true; }).length;
         return {group:group, members:members, total:tallies.length, completed:completed};
       });
@@ -267,7 +275,7 @@ function functionalEvaluation_(idToken, input) {
         input.reviewers.length !== 3 || input.reviewers.some(function(uid, index) { return uid !== managerUids[index]; }))
       throw Error('FK_EVALUATION_INPUT');
     var path = currentCampaignPath(input.group), previous = read([path])[0], current = record(previous);
-    if (current && !read(current.members.map(function(member) { return tallyPath(current.id, member.uid); }))
+    if (current && !read(campaignMembers(current).map(function(member) { return tallyPath(current.id, member.uid); }))
         .every(function(tally) { return record(tally) && record(tally).complete === true; }))
       throw Error('FK_EVALUATION_CONFLICT');
     var members = roster.filter(function(person) { return person.group === input.group; })
@@ -281,11 +289,12 @@ function functionalEvaluation_(idToken, input) {
 
   function assignments(campaign) {
     if (!campaign) return [];
-    var tasks = managerSlot && campaign.reviewers.includes(actor.uid) ? campaign.members.map(function(person) {
+    var people = campaignMembers(campaign);
+    var tasks = managerSlot && campaign.reviewers.includes(actor.uid) ? people.map(function(person) {
       return {subjectUid:person.uid,name:person.name,kind:'manager',campaign:campaign.id,group:campaign.group};
     }) : [];
     var self = campaign.group === actor.affiliation && selfEligible &&
-      campaign.members.find(function(person) { return person.uid === actor.uid; });
+      people.find(function(person) { return person.uid === actor.uid; });
     if (self) tasks.push({subjectUid:self.uid,name:self.name,kind:'self',campaign:campaign.id,group:campaign.group});
     return tasks;
   }
@@ -396,9 +405,13 @@ function fkCanReceiveLeadershipEvaluation_(uid, coordinatorUid) {
   var profile = readFaDocument_(reader, 'users/' + uid);
   var email = normalizeEmail_(profile && profile.email);
   if (!profile || profile.uid !== uid || profile.active !== true || profile.access !== true || !email ||
-      fkIsSharedMailbox_(email) || uid === coordinatorUid && email !== FK_EVALUATION_COORDINATOR_) return false;
+      fkIsSharedMailbox_(email) || fkEvaluationTestAccount_(uid,email) || uid === coordinatorUid && email !== FK_EVALUATION_COORDINATOR_) return false;
   var category = readFaDocument_(reader, 'userCategories/' + sha256Hex_(JSON.stringify(email)));
   return FK_EVALUATION_GROUPS_.includes(fkInstitutionalGroup_(category,uid,email));
+}
+
+function fkEvaluationTestAccount_(uid, email) {
+  return fkPreviewAccount_(uid,email);
 }
 
 function fkEvaluationManagerUids_(configuration) {
@@ -413,7 +426,8 @@ function functionalEvaluationRoster_(idToken) {
   records[1].forEach(function(assignment) { assignments[assignment.id] = assignment; });
   return records[0].filter(function(profile) {
     return typeof profile.uid === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(profile.uid) && profile.id === profile.uid &&
-      normalizeEmail_(profile.email) && profile.active === true && profile.access === true && !fkIsSharedMailbox_(normalizeEmail_(profile.email));
+      normalizeEmail_(profile.email) && profile.active === true && profile.access === true && !fkIsSharedMailbox_(normalizeEmail_(profile.email)) &&
+      !fkEvaluationTestAccount_(profile.uid, profile.email);
   }).map(function(profile) {
     var email = normalizeEmail_(profile.email);
     var name = String(profile.displayName || profile.name || profile.sigla || email).slice(0, 180);

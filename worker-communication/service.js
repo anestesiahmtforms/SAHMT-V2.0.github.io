@@ -5,7 +5,7 @@ import {FF,adminIdentity,activeProfile,id,text,fail,validateMessage,isCurrentMes
 import {assignedInstitutionalGroup} from '../src/institutional-group.js';
 import {communicationSenderRole,operationalNoticeIdentity,urgentNoticeInput,RELEASE_NOTICE,scheduleReleaseIdentity} from '../src/communication-operational-notices.js';
 import {COMMUNICATION_LIMITS,communicationUsagePeriod} from '../src/communication-usage.js';
-import {isSystemOwnerEmail} from '../src/system-account-exclusions.js';
+import {isPreviewAccountEmail,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 import {createObligationService} from './obligation-service.js';
 import {monthlyPendingScoreRows} from './monthly-pending-penalties.js';
 import {ACTIVITY_SCORES} from './history-service.js';
@@ -50,7 +50,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   return {day:period.day,resetsAt:period.resetsAt,operations:{used,limit:COMMUNICATION_LIMITS.dailyOperations,reads,changes,unclassified:Math.max(0,used-reads-changes)},publications:{used:published,limit:COMMUNICATION_LIMITS.dailyPublications,remaining:Math.max(0,COMMUNICATION_LIMITS.dailyPublications-published)},minuteLimit:COMMUNICATION_LIMITS.minuteOperations};
  }
  async function audience(m,p,localUid){
-  if(isSystemOwnerEmail(p?.email))return false;
+  if(isSystemOwnerEmail(p?.email)||m.activity&&isPreviewAccountEmail(p?.email))return false;
   if(m.history&&!m.historyLegacy){const snapshot=await store.get('communicationMessageRecipients',m.id);return activeProfile(p)&&snapshot?.items?.some(item=>item.uid===localUid)===true;}
   if(m.audienceType==='GROUP'){
    if(BUILTIN_GROUPS.some(g=>g.id===m.audienceValue))return activeProfile(p)&&p.institutionalGroup===m.audienceValue.slice('institutional-'.length);
@@ -73,14 +73,14 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const people=await historyDrive.readRecipients({start:message.recipientStart,count:message.recipientCount});
   return people.find(person=>person.uid===uid)?.readAt||null;
  }
- async function individualInbox(uid,cursor,unreadOnly){
+ async function individualInbox(uid,cursor,unreadOnly,previewAccount){
   if(typeof cursor!=='string')throw fail('COMM_INVALID_INPUT');
   let rows,next,readTimes=[];
   if(cursor.startsWith('archive:')){
    if(!historyDrive)return {items:[],cursor:null,hasUnread:false};
    const result=await historyDrive.readMessages({before:Number(cursor.slice(8)),limit:20,filters:{individual:uid}});
    const documents=await store.getMany('communicationMessages',result.items.map(m=>m.id));
-   rows=result.items.filter((m,index)=>individual(m,uid)&&['archived','cancelled'].includes(documents[index]?.status));
+   rows=result.items.filter((m,index)=>individual(m,uid)&&(!previewAccount||!m.activity)&&['archived','cancelled'].includes(documents[index]?.status));
    next=result.cursor?'archive:'+result.cursor:null;
    const stored=await personalReceipts(uid,rows);
    const archived=rows.filter((m,index)=>m.recipientsRecorded&&!stored[index]?.readAt&&m.recipientCount===1);
@@ -88,7 +88,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    readTimes=rows.map((m,index)=>stored[index]?.readAt||receipts.get(m.id)||null);
   }else{
    const page=await store.page('communicationMessages',{cursor,limit:PAGE_SIZE,publishedBefore:now()});
-   rows=page.filter(m=>individual(m,uid));
+   rows=page.filter(m=>individual(m,uid)&&(!previewAccount||!m.activity));
    const [stored,snapshots]=await Promise.all([personalReceipts(uid,rows),store.getMany('communicationMessageRecipients',rows.map(m=>m.id))]);
    readTimes=rows.map((m,index)=>snapshots[index]?.items?.find(person=>person.uid===uid)?.readAt||stored[index]?.readAt||null);
    const last=page.at(-1);
@@ -178,7 +178,8 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   if(!prior||Number(prior.releaseAt)<releaseAt)tx.set('communicationReleaseInboxes',uid,{messageId,releaseAt});
  }
  const obligations=history&&activitySource?createObligationService({
-  store,source:activitySource,history,resolveRecipients,now,uuid,
+  store,source:activitySource,history,now,uuid,
+  resolveRecipients:async selection=>(await resolveRecipients(selection)).filter(person=>!isPreviewAccountEmail(person.email)),
   saveActivity:(input,a)=>saveMessage({
    id:input.id,version:0,message:{
     title:input.title,message:input.description,category:'ENQUETES E CONSULTAS',priority:'HIGH',
@@ -367,7 +368,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   }
   return {items,cursor:rows.length>8?users.at(-1)?.id||null:null};
  }
- const isEffective=profile=>activeProfile(profile)&&profile.institutionalGroup==='team'&&!isSystemOwnerEmail(profile.email);
+ const isEffective=profile=>activeProfile(profile)&&profile.institutionalGroup==='team'&&!isSystemOwnerEmail(profile.email)&&!isPreviewAccountEmail(profile.email);
  async function hasActivePush(sourceUid,deviceId=''){
   const devices=await store.page('communicationDevices',{limit:6,filters:[['sourceUid',sourceUid],['active',true]],fields:['deviceId','updatedAt']});
   return devices.some(device=>(!deviceId||device.deviceId===deviceId)&&Number.isFinite(device.updatedAt)&&device.updatedAt>=now()-30*86400000);
@@ -520,6 +521,10 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   if(action==='SENT_MESSAGES'&&!communicationSenderRole(a.email))throw fail('COMM_FORBIDDEN',403);
   // Validate authorization before accessing directory, rate records or messages.
   const ownProfile=await profile(a.uid,a.email);a={...a,sourceUid:ownProfile.uid};
+  if(isPreviewAccountEmail(a.email)){
+   if(action==='PENDING_ACTIVITIES'&&Object.keys(input).length===0)return {items:[],serverNow:now()};
+   if(['VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action))throw fail('COMM_FORBIDDEN',403);
+  }
   // Catalog lookups only read publication metadata. They do not need the
   // shared Firestore write reservation used by recipient previews and sends.
   if(action==='ACTIVITY_CATALOG'){
@@ -551,7 +556,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    if(!groups.length||(input.group&&!groups.includes(input.group)))throw fail('COMM_FORBIDDEN',403);
    const visibleGroups=input.group?[input.group]:groups;
    const list=Promise.all(visibleGroups.map(group=>store.eligibleRecipients(group))).then(groups=>groups.flat())
-    .then(profiles=>profiles.filter(row=>row.uid===row.id&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
+    .then(profiles=>profiles.filter(row=>row.uid===row.id&&!isSystemOwnerEmail(row.email)&&!isPreviewAccountEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
    const savedScores=store.activityScores();
    const [people,scores,overdue,monthly]=await Promise.all([
     list,savedScores,list.then(rows=>obligations.overdueScores(rows.map(row=>row.uid),now())),savedScores.then(rows=>monthlyPendingScoreRows(store,null,rows))
@@ -629,7 +634,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   if(action==='PUSH_TEAM_STATUS')return pushTeamStatus(input);
   if(action==='REGISTER_DEVICE'||action==='DISABLE_DEVICE')return device(input,a,action==='REGISTER_DEVICE');
   if(action==='INBOX'){
-   if(input.individual===true)return individualInbox(a.sourceUid,input.cursor||'',input.unreadOnly===true);
+   if(input.individual===true)return individualInbox(a.sourceUid,input.cursor||'',input.unreadOnly===true,isPreviewAccountEmail(a.email));
    const recent=input.recent===true;
    const rows=await store.page('communicationMessages',{cursor:input.cursor||'',limit:5,...(recent?{publishedBefore:now()}:{filters:[['status','published']]})}),items=[];
    if(!input.cursor&&!(recent&&input.chronological===true)){const pointer=await store.get('communicationReleaseInboxes',a.sourceUid);if(pointer?.messageId){const release=await store.get('communicationMessages',id(pointer.messageId));if(release?.audienceType==='USER'&&release.audienceValue===a.sourceUid&&isCurrentMessage(release,now()))items.push(release);}}

@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 import {createObligationService,OBLIGATION_BANNER_DISMISSALS} from '../worker-communication/obligation-service.js';
 import {captureMonthlyPendingPenalties,monthlyPendingWindow,monthlyPendingScoreRows} from '../worker-communication/monthly-pending-penalties.js';
 
+test('perfis de teste não recebem pendências nem confirmam atividades existentes',async()=>{
+ const h=fixture();await h.create();
+ for(const email of ['sahmtbh@gmail.com','wx2901@gmail.com']){
+  const tester={...person,email};
+  assert.deepEqual(await h.execute('PENDING_ACTIVITIES',{},tester),{items:[],serverNow:NOW});
+  await assert.rejects(h.execute('VERIFY_ACTIVITY',{id:'activity-one'},tester),{code:'COMM_FORBIDDEN'});
+ }
+ assert.equal(h.calls.completion,0);
+});
+
 test('limpa somente os avisos escolhidos, mantendo a atividade de cada membro verificável',async()=>{
  const h=fixture();await h.create();
  h.store.data.set(OBLIGATION_BANNER_DISMISSALS+'/person',{ids:['activity-one']});

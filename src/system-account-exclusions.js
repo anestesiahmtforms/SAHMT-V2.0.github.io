@@ -10,3 +10,9 @@ const SYSTEM_OWNER_EMAILS=new Set([
 export function isSystemOwnerEmail(value){
  return typeof value==='string'&&SYSTEM_OWNER_EMAILS.has(value.trim().toLowerCase());
 }
+
+const PREVIEW_ACCOUNT_EMAILS=new Set(['sahmtbh@gmail.com','wx2901@gmail.com']);
+
+export function isPreviewAccountEmail(value){
+ return typeof value==='string'&&PREVIEW_ACCOUNT_EMAILS.has(value.trim().toLowerCase());
+}
