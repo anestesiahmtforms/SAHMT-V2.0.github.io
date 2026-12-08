@@ -310,3 +310,29 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
  .management-hub-dialog[data-panel="vaccinationHistory"] .management-hub-header .management-hub-icon{width:19px;height:19px}
  .management-hub-dialog[data-panel="vaccinationHistory"] .management-hub-header h2{min-height:26px}
 }
+
+
+.management-hub-dialog[data-panel="managementGroups"] {
+  inset: 0;
+  width: min(92vw, 680px);
+  height: fit-content;
+  max-height: min(680px, calc(100dvh - 2 * var(--hub-edge)));
+}
+.management-hub-dialog[data-panel="managementGroups"][open] { gap: 8px; }
+.management-hub-dialog[data-panel="managementGroups"] .management-hub-header {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+  min-height: 0;
+  padding: 8px 10px;
+}
+.management-hub-dialog[data-panel="managementGroups"] :is([data-hub-heading-icon], .management-hub-user-row) { display: none; }
+.management-hub-dialog[data-panel="managementGroups"] .management-hub-content-panel { height: auto; }
+.management-hub-dialog[data-panel="managementGroups"] .management-hub-body {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-bottom: 14px;
+}
+.management-hub-dialog[data-panel="managementGroups"] .management-hub-grid {
+  flex: none;
+  grid-auto-rows: minmax(56px, auto);
+}

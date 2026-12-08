@@ -54,8 +54,10 @@ function questionnaire(people,self) {
   return '<form data-evaluation-ballot autocomplete="off">' + subject +
     '<fieldset data-evaluation-questions' + (self ? '' : ' hidden disabled') + '><legend>Comportamentos no período avaliado</legend>' +
     (self ? '' : '<p>A média considera os itens observados. Registre pelo menos uma nota.</p>') +
-    questions.map((question,index) => '<label><strong>' + question.title + '</strong><span>' + (self ? question.self : question.reviewer) +
-      '</span><select aria-label="' + question.title + '" name="score' + index + '" required><option value="">Selecione a frequência</option>' +
+    questions.map((question,index) => '<label class="functional-evaluation-question">' +
+      '<span class="functional-evaluation-question__number" aria-hidden="true">' + (index + 1) + '</span>' +
+      '<strong>' + question.title + '</strong><span class="functional-evaluation-question__prompt">' + (self ? question.self : question.reviewer) +
+      '</span><select aria-label="Pergunta ' + (index + 1) + ' · ' + question.title + '" name="score' + index + '" required><option value="">Selecione a frequência</option>' +
       scale.map((label,score) => '<option value="' + (score + 1) + '">' + (score + 1) + ' · ' + label + '</option>').join('') +
       (self ? '' : '<option value="0">' + unobservedLabel + '</option>') + '</select></label>').join('') +
     '<button type="submit" class="primary-button">Enviar questionário</button></fieldset></form>';

@@ -99,3 +99,57 @@
   text-decoration: none;
 }
 .management-area-dialog--people-menu .management-area-dialog__footer { padding: 5px 0 0; }
+
+
+body:has(.management-groups-dialog[open]) { overflow: hidden; }
+.management-groups-dialog {
+  --groups-edge: max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  position: fixed;
+  inset: 0;
+  width: min(92vw, 680px);
+  max-height: min(680px, calc(100dvh - 2 * var(--groups-edge)));
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e0cfa4;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #fffdf6, #e6edf0);
+  color: #143254;
+  box-shadow: 0 18px 44px #00132670;
+}
+.management-groups-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.management-groups-dialog::backdrop {
+  background: #031a2de0;
+  backdrop-filter: blur(7px);
+}
+.management-groups-header {
+  padding: 14px 16px;
+  border-bottom: 1px solid #e0cfa4;
+  background: linear-gradient(145deg, #2777ad, #0d3257);
+  color: white;
+  text-align: center;
+}
+.management-groups-header h1 {
+  margin: 0;
+  font-size: clamp(1.15rem, 4.5vw, 1.6rem);
+  font-weight: 900;
+  letter-spacing: .06em;
+}
+.management-groups-header h1:focus { outline: none; }
+.management-groups-scroll {
+  min-height: 0;
+  padding: 12px clamp(10px, 3vw, 20px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.management-groups-footer {
+  padding: 10px 16px 14px;
+  border-top: 1px solid #d8cba8;
+  background: linear-gradient(145deg, #fffaf0, #e3e9e9);
+}
+.management-groups-footer button { width: 100%; min-height: 44px; margin: 0; }

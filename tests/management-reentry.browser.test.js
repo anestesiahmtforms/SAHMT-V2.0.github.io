@@ -63,6 +63,22 @@ try{
   mode=i===0?'success':i===3?'hang-blocked':'hang';
   await page.getByRole('button',{name:'Grupos de Gestão',exact:true}).click();await page.waitForURL('**/gestao/**');
   await page.waitForSelector('[data-management-area]');
+  if(i===0){
+   const banner=page.getByRole('dialog',{name:'GRUPOS DE GESTÃO',exact:true});
+   await banner.getByRole('heading',{name:'GRUPOS DE GESTÃO',exact:true}).waitFor();
+   const layout=async()=>banner.evaluate(dialog=>{
+    const rect=dialog.getBoundingClientRect(),scroll=dialog.querySelector('.management-groups-scroll'),footer=dialog.querySelector('footer');
+    return {centerY:rect.y+rect.height/2,viewport:innerHeight,scrolls:scroll.scrollHeight>scroll.clientHeight,footerY:footer.getBoundingClientRect().y,scrollTop:scroll.scrollTop};
+   });
+   const initial=await layout();
+   assert.ok(Math.abs(initial.centerY-initial.viewport/2)<=2);
+   assert.equal(initial.scrolls,true);
+   await banner.locator('.management-groups-scroll').evaluate(scroll=>scroll.scrollTop=scroll.scrollHeight);
+   const scrolled=await layout();
+   assert.ok(scrolled.scrollTop>0);
+   assert.equal(scrolled.footerY,initial.footerY);
+   await banner.locator('.management-groups-scroll').evaluate(scroll=>scroll.scrollTop=0);
+  }
   if(i>0){
    await page.waitForFunction(()=>document.querySelector('#outbox-status')?.textContent.includes('VERIFICANDO CONEXÃO'));
    assert.match(await page.locator('[data-management-area]').first().innerText(),/local/);

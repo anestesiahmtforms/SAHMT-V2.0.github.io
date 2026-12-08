@@ -93,3 +93,52 @@
 .functional-self-report dl { margin: 6px 0 0; }
 .functional-self-report dl div { margin-top: 6px; }
 .functional-self-report dd { margin: 0; }
+
+
+.functional-evaluation label.functional-evaluation-question {
+  grid-template-columns: 2.2rem minmax(0, 1fr);
+  gap: .45rem .7rem;
+  align-items: start;
+  padding: clamp(.7rem, 3vw, 1rem);
+  border: 1px solid #cfdae0;
+  border-radius: 15px;
+  background: #fffefb;
+  color: #173f57;
+  box-shadow: 0 3px 9px #173f5712;
+}
+.functional-evaluation-question__number {
+  display: grid;
+  grid-row: 1 / span 2;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid #12364a;
+  border-radius: 10px;
+  background: linear-gradient(140deg, #356b87, #173f57);
+  color: #fff;
+  font-size: .9rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+.functional-evaluation-question strong {
+  grid-column: 2;
+  align-self: center;
+  font-size: 1rem;
+  line-height: 1.25;
+}
+.functional-evaluation-question__prompt {
+  grid-column: 2;
+  color: #3b5261;
+  font-size: .9rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.functional-evaluation-question select {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  margin-top: .25rem;
+}
+.functional-evaluation-question:focus-within {
+  border-color: #4b859f;
+  box-shadow: 0 0 0 2px #4b859f40;
+}

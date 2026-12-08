@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
+import {effectiveModeProfile} from '../src/account-mode.js';
 import {canEditChecklistStationTitle} from '../src/checklist-display.js';
 const source=await readFile(new URL('../src/data.js',import.meta.url),'utf8'),main=await readFile(new URL('../src/main.js',import.meta.url),'utf8');
 function section(start,end){const a=source.indexOf(start),b=source.indexOf(end,a+1);assert.ok(a>=0&&b>a);return source.slice(a,b).replaceAll('export ','');}
@@ -29,12 +30,20 @@ test('FG replay is idempotent and rejects different content with the same reques
   await assert.rejects(f.c.commitOperationalMutationOnce('checklists',{condition:'NAO'},'u','same'),error=>error.code==='stale-version');
 });
 test('Checklist permissions come from the matching FG profile while central revocation still blocks access',()=>{
-  const c=vm.createContext({fgChecklistEnabled:true,session:{user:{uid:'u'},profile:{active:true,access:true,permissions:{checklistWrite:true}},checklistProfile:{uid:'u',active:true,access:true,permissions:{checklistRead:true}}}});
-  vm.runInContext(main.slice(main.indexOf('function can(permission)'),main.indexOf('// Individual release')),c);
+  const c=vm.createContext({effectiveModeProfile,fgChecklistEnabled:true,session:{user:{uid:'u'},profile:{active:true,access:true,permissions:{checklistWrite:true}},checklistProfile:{uid:'u',active:true,access:true,permissions:{checklistRead:true}}}});
+  const can=main.slice(main.indexOf('function can(permission)'),main.indexOf('// Individual release'));
+  const identity=main.indexOf('function checklistIdentityProfile()');
+  vm.runInContext(can+main.slice(identity,main.indexOf('\n}',identity)+2),c);
   assert.equal(c.can('checklistWrite'),false);assert.equal(c.can('checklistRead'),true);
   c.session.profile.permissions.checklistRead=false;assert.equal(c.can('checklistRead'),true);
   c.session.user.uid='new-user';assert.equal(c.can('checklistRead'),false);c.session.user.uid='u';
   c.session.profile.active=false;assert.equal(c.can('checklistRead'),false);
+  c.session.profile.active=true;
+  c.session.checklistProfile.role='administrador_app';
+  assert.equal(c.can('checklistManage'),true);
+  c.session.accountMode='team';
+  assert.equal(c.can('checklistRead'),true);
+  assert.equal(c.can('checklistManage'),false);
 });
 test('Home keeps Checklist visible while its destination access check is pending',()=>{
   const c=vm.createContext({fgChecklistEnabled:true,labels:{checklist:['CHECKLIST','Arsenais']},session:{status:'signed-in',profile:{active:true,access:true}},can:()=>false,featureEnabledForRoute:()=>true,appFeatures:{},escapeHtml:String});
