@@ -65,9 +65,14 @@ function benchmarkNotes(benchmark,target,direction,{varying=false,higherIsBetter
   ${sources.length?`<ul>${sources.map(source=>`<li><a href="${escapeQ(source.url)}" target="_blank" rel="noopener noreferrer">${escapeQ(source.title)}</a></li>`).join('')}</ul>`:''}
  </details>`;
 }
-export function annualColumnChart(series,lastMonth,direction,{benchmark=null,allowOverflow=false,higherIsBetter=false,resultLabels=RESULT_LABELS}={}) {
+export function annualColumnChart(series,lastMonth,direction,{benchmark=null,allowOverflow=false,higherIsBetter=false,resultLabels=RESULT_LABELS,technicalSheetId=null}={}) {
  const months=series.slice(0,lastMonth);
- if(!months.length)return '<p class="qm-annual-empty">Nenhuma competência disponível neste ano.</p>';
+ const sheetLink=technicalSheetId&&/^[A-Za-z0-9_-]+$/.test(technicalSheetId)
+  ?`<a class="qm-technical-sheet" href="https://drive.google.com/file/d/${technicalSheetId}/view" target="_blank" rel="noopener noreferrer" aria-label="Ficha Técnica (PDF, abre em nova aba)">Ficha Técnica</a>`:'';
+ if(!months.length){
+  const empty='<p class="qm-annual-empty">Nenhuma competência disponível neste ano.</p>';
+  return sheetLink?`<div class="qm-benchmark-with-sheet">${empty}${sheetLink}</div>`:empty;
+ }
  const labels={...RESULT_LABELS,...resultLabels};
  direction=direction??getIndicator(months.find(item=>item.result?.indicatorId)?.result.indicatorId)?.direction;
  const references=months.map(item=>{
@@ -89,7 +94,10 @@ export function annualColumnChart(series,lastMonth,direction,{benchmark=null,all
  const notes={...(varying?benchmark:references[0]),originLabel:origins.length===1?origins[0]:varying?'Referências conforme a competência':benchmark?.originLabel};
  const currentReference=!varying&&['ADOPTED_INTERNATIONAL_TARGET','INSTITUTIONAL_TARGET'].includes(notes.origin)&&references.every(reference=>reference.referenceVersion===notes.referenceVersion);
  return `<figure class="qm-annual-chart" aria-label="Evolução mensal">
-  <figcaption class="qm-benchmark-caption" data-qm-limit-state="${varying?'varying':target===null?'undefined':'defined'}">${escapeQ(limitLabel)}${halfBoundary!==null&&halfBoundary!==target?`<small>50% da meta: ${chartPercent(halfBoundary,{boundary:true})}</small>`:''}${currentReference?`<small data-qm-reference-adopted="${escapeQ(notes.adoptedOn)}">Meta SAHMT · ${escapeQ(notes.shortLabel||'referência adotada')}</small>`:''}</figcaption>
+  <figcaption class="qm-benchmark-caption${sheetLink?' qm-benchmark-with-sheet':''}" data-qm-limit-state="${varying?'varying':target===null?'undefined':'defined'}">
+   <div>${escapeQ(limitLabel)}${halfBoundary!==null&&halfBoundary!==target?`<small>50% da meta: ${chartPercent(halfBoundary,{boundary:true})}</small>`:''}${currentReference?`<small data-qm-reference-adopted="${escapeQ(notes.adoptedOn)}">Meta SAHMT · ${escapeQ(notes.shortLabel||'referência adotada')}</small>`:''}</div>
+   ${sheetLink}
+  </figcaption>
   <ol class="qm-annual-columns">${months.map(({month,result},index)=>{
    const ratio=values[index],label=MONTHS[month-1];
    const state=ratio===null?'missing':ratio===0?'zero':'value';

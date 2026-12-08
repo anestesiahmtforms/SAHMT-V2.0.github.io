@@ -6,6 +6,7 @@ import {calculateMonth,monthlySeries,productionTotals,aggregateResults,periodKey
 import {createDraftStore} from './qmentum-data.js';
 import {escapeQ as e,MONTHS,chartPercent,annualColumnChart,exportQmentumCsv,indicatorRate} from './qmentum-charts.js';
 import {dashboardGoal,fastingIndicator} from './qmentum-institutional-targets.js';
+import {QMENTUM_TECHNICAL_SHEETS} from './qmentum-technical-sheets.js';
 import {quarterFacts,sameAnalysisFacts} from './qmentum-quarterly.js';
 import {mountQmentumPrintInput} from './qmentum-print-ui.js';
 import {monthlyPrintSummary,mountMonthlyPrints} from './qmentum-monthly-print-ui.js';
@@ -76,7 +77,9 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    const higherIsBetter=HIGHER_INDICATOR_IDS.includes(indicator.id);
    return `<article class="qm-indicator" data-qm-card="${indicator.id}" data-qm-colors="${higherIsBetter?'higher':'lower'}">
    <h2 class="qm-indicator__name">${e(indicator.name)}</h2>
-   ${annualColumnChart(series,lastMonth,indicator.direction,{benchmark:dashboardGoal(indicator.id),higherIsBetter})}
+   ${annualColumnChart(series,lastMonth,indicator.direction,{
+    benchmark:dashboardGoal(indicator.id),higherIsBetter,technicalSheetId:QMENTUM_TECHNICAL_SHEETS[indicator.id]
+   })}
    <button type="button" class="qm-analysis-button" data-qm-indicator="${indicator.id}" aria-label="ANÁLISE DO INDICADOR: ${e(indicator.name)}">ANÁLISE DO INDICADOR</button>
   </article>`;
   }).join('')+`<article class="qm-indicator" data-qm-card="fasting" data-qm-colors="higher">

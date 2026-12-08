@@ -445,3 +445,34 @@ test('jejum usa as próprias contagens por competência, separado de cirurgia se
   assert.equal(await page.getByLabel('Total de pacientes avaliados').inputValue(),'20');
  }finally{await browser?.close();await server.close();}
 });
+
+test('abre as fichas técnicas vinculadas em outra aba e mantém acesso em anos sem dados',async()=>{
+ const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ try{
+  await server.listen();const base='http://127.0.0.1:'+server.httpServer.address().port+server.config.base;
+  browser=await engine.launch(launchOptions);
+  const context=await browser.newContext({viewport:{width:360,height:760}});
+  const page=await context.newPage();
+  const pdfUrl='https://drive.google.com/file/d/1tqlIXDnWLLqM_oSVpSeSwp883113xgpH/view';
+  await context.route('https://drive.google.com/file/d/**',route=>route.fulfill({contentType:'text/plain',body:'Prévia externa'}));
+  await fixture(page,base);
+  assert.equal(await page.locator('.qm-benchmark-caption .qm-technical-sheet').count(),16);
+  const missing=['QM08','QM18','fasting'];
+  for(const id of missing)assert.equal(await page.locator('[data-qm-card="'+id+'"] a.qm-technical-sheet').count(),0,id);
+  const card=page.locator('[data-qm-card="QM01"]');
+  const link=card.getByRole('link',{name:/Ficha Técnica/});
+  assert.equal(await link.getAttribute('href'),pdfUrl);
+  const placement=await link.evaluate(node=>{
+   const linkBox=node.getBoundingClientRect(),textBox=node.previousElementSibling.getBoundingClientRect();
+   return {beside:linkBox.left>=textBox.right,aligned:Math.abs(linkBox.top-textBox.top)<2};
+  });
+  assert.deepEqual(placement,{beside:true,aligned:true});
+  const [opened]=await Promise.all([page.waitForEvent('popup'),link.click()]);
+  await opened.waitForURL(pdfUrl);
+  assert.ok(page.url().startsWith(base));
+  await opened.close();
+  await page.locator('#qm-year').selectOption('2027');
+  await card.getByText('Nenhuma competência disponível neste ano.').waitFor();
+  assert.equal(await link.getAttribute('href'),pdfUrl);
+ }finally{await browser?.close();await server.close();}
+});
