@@ -7,6 +7,7 @@ import {escapeNoticeHtml as escape} from './communication-notice-text.js';
 import {mountOccurrenceQuestionnaire} from './occurrence-questionnaire-ui.js';
 import {bindOccurrencePromptActions} from './occurrence-ai-ui.js';
 import {occurrenceAnalysisState,occurrenceChainState,setOccurrenceAnalysisState} from './occurrence-analysis-state.js';
+import {occurrenceTopicLabel, occurrenceSubtopicMarker} from './occurrence-navigation-labels.js';
 
 const dateLabel = (value,kind) => kind === 'date' ? formatDisplayDate(value) : value;
 const labelFor = entry => entry.title || getOccurrenceForm(entry.formId)?.title || 'Ocorrência';
@@ -114,9 +115,10 @@ export function mountOccurrenceFollowup(host,{
   }
 
   function categories() {
-    const title=OCCURRENCE_GROUPS.find(item=>item.id===group).title;
+    const title=occurrenceTopicLabel(OCCURRENCE_GROUPS.find(item=>item.id===group));
     const current=render(title,'<div class="occurrence-followup-list">'+groupForms().map(form=>
-      '<button type="button" class="occurrence-form-launch" data-followup-form="'+form.id+'">'+escape(form.title)+'</button>'
+      '<button type="button" class="occurrence-form-launch" data-followup-form="'+form.id+'">'+
+      '<span>'+occurrenceSubtopicMarker(form)+escape(form.title)+'</span></button>'
     ).join('')+'</div>',groups);
     const buttons=[...body.querySelectorAll('[data-followup-form]')];
     for(const button of buttons)button.addEventListener('click',()=>{

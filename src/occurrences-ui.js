@@ -5,6 +5,7 @@ import {withinDeadline} from './async-deadline.js';
 import {mountOccurrenceFollowup} from './occurrence-followup-ui.js';
 import {readOccurrenceChain,setOccurrenceAnalysisState} from './occurrence-analysis-state.js';
 import {showOccurrenceConfirmation} from './occurrence-confirmation.js';
+import {occurrenceTopicLabel, occurrenceSubtopicMarker} from './occurrence-navigation-labels.js';
 
 const FORM_ORDER = Object.freeze({A:['F01','F02','F03','F04','F05','F06','F07'],B:['F08'],C:['F09'],D:['F10']});
 const ICONS = Object.freeze({
@@ -126,14 +127,14 @@ export function occurrenceModuleAccess(permissions = {}) {
 
 export function occurrenceGroupMarkup() {
   const icons={A:'care',B:'ethics',C:'privacy',D:'checklist'};
-  return OCCURRENCE_GROUPS.map(group => `<button type="button" class="occurrence-group" data-occurrence-group="${group.id}" aria-haspopup="dialog">${iconMarkup(icons[group.id])}<span class="occurrence-button-label">${escape(group.title.toLocaleUpperCase('pt-BR'))}</span><span class="occurrence-group__arrow" aria-hidden="true">›</span></button>`).join('');
+  return OCCURRENCE_GROUPS.map(group => `<button type="button" class="occurrence-group" data-occurrence-group="${group.id}" aria-haspopup="dialog">${iconMarkup(icons[group.id])}<span class="occurrence-button-label">${escape(occurrenceTopicLabel(group).toLocaleUpperCase('pt-BR'))}</span><span class="occurrence-group__arrow" aria-hidden="true">›</span></button>`).join('');
 }
 
 export function occurrenceCategoryMarkup(groupId,{canWrite=true}={}) {
   const group=OCCURRENCE_GROUPS.find(item=>item.id===groupId);
   if(!group)return '';
-  return `<dialog class="occurrence-dialog occurrence-category-dialog" aria-labelledby="occurrence-category-title"><div class="occurrence-dialog__form"><header class="occurrence-dialog__header"><h3 id="occurrence-category-title" tabindex="-1" autofocus>${escape(group.title.toLocaleUpperCase('pt-BR'))}</h3></header><div class="occurrence-dialog__body"><div class="occurrence-group__items" style="--occurrence-options:${FORM_ORDER[group.id].length}">${FORM_ORDER[group.id].map(id => {
-    const form=getOccurrenceForm(id); return `<button type="button" class="occurrence-form-launch" data-occurrence-form="${id}" ${canWrite?'':'disabled'}>${iconMarkup(FORM_ICONS[id])}<span class="occurrence-button-label">${escape(form.title.toLocaleUpperCase('pt-BR'))}</span></button>`;
+  return `<dialog class="occurrence-dialog occurrence-category-dialog" aria-labelledby="occurrence-category-title"><div class="occurrence-dialog__form"><header class="occurrence-dialog__header"><h3 id="occurrence-category-title" tabindex="-1" autofocus>${escape(occurrenceTopicLabel(group).toLocaleUpperCase('pt-BR'))}</h3></header><div class="occurrence-dialog__body"><div class="occurrence-group__items" style="--occurrence-options:${FORM_ORDER[group.id].length}">${FORM_ORDER[group.id].map(id => {
+    const form=getOccurrenceForm(id); return `<button type="button" class="occurrence-form-launch" data-occurrence-form="${id}" ${canWrite?'':'disabled'}>${iconMarkup(FORM_ICONS[id])}<span class="occurrence-button-label">${occurrenceSubtopicMarker(form)}${escape(form.title.toLocaleUpperCase('pt-BR'))}</span></button>`;
   }).join('')}</div><p class="occurrence-category-status" role="status" aria-live="polite"></p></div><footer class="occurrence-dialog__footer occurrence-dialog__footer--single"><button type="button" class="secondary-button" data-occurrence-group-cancel>VOLTAR</button></footer></div></dialog>`;
 }
 
