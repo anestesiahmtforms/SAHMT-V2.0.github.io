@@ -34,7 +34,7 @@ function messageWithActivityLink(description,activity,messageId,origin){
 export function activityDescription(activity) {
   if (!activity) return '';
   if(activity.kind==='TRAINING')return `${activity.title} · Versão ${activity.version} · Nota mínima ${activity.minimumScore} de ${activity.maxScore}`;
-  if(isFunctionalSelfEvaluation(activity))return `${activity.title} · Efetivos · +1 ponto em Desempenho em Atividades por envio no prazo`;
+  if(isFunctionalSelfEvaluation(activity))return `${activity.title} · EQUIPE · +1 ponto em Desempenho em Atividades por envio no prazo`;
   const completion=activity.id==='professional'?'Conclusão ao salvar o cadastro':'Conclusão pelo envio aceito das respostas';
   return `${activity.title} · Ciclo ${activity.cycle} · ${completion}`;
 }
