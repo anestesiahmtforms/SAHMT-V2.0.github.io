@@ -5,6 +5,7 @@ function evaluationApplyChecklistTransfer_(day,responsibleUid,signerUid,signatur
   const email=String(signer&&signer.email||'').trim().toLowerCase();
   const assignment=signerUid!==responsibleUid&&!checklistScoringDayExemption(day)?evaluationGet_('userCategories',sha256Hex_(JSON.stringify(email)),transaction):null;
   const plan=planChecklistDailyPerformance({day:day,signatureId:signatureId,signer:signer,scheduled:scheduled,assignment:assignment,acknowledgedAt:options.acknowledgedAt,previous:previous});
+  if(plan.changed&&options.legacyScoringRule===true)plan.receipt.rule='FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2';
   if(plan.changed && !checklistScoringDayExemption(day)){
     const debit=evaluationGet_('fgPerformanceLedger',day+'_debit',transaction);
     if(debit && debit.reason==='PRECEPTOR_DEADLINE'){

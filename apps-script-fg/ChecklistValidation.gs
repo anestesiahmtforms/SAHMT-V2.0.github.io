@@ -82,7 +82,11 @@ function validateChecklistSignatureRequest_(request, options) {
     };
     let transfer;
     try {
-      transfer = evaluationApplyChecklistTransfer_(current.day, snapshot.responsible.responsibleUid, current.signerUid, signatureId, {transaction: transaction, acknowledgedAt:signature.acknowledgedAt});
+      transfer = evaluationApplyChecklistTransfer_(current.day, snapshot.responsible.responsibleUid, current.signerUid, signatureId, {
+        transaction:transaction,
+        acknowledgedAt:options.legacyScoringRule===true?null:signature.acknowledgedAt,
+        legacyScoringRule:options.legacyScoringRule===true
+      });
     }
     catch (error) {
       if (error.status) throw error;
