@@ -17,6 +17,7 @@ const roster = [...reviewers.map(person=>({...person,group:'team'})),{uid:'ana',
   {uid:'caio',name:'Caio',group:'substitute'},{uid:'duda',name:'Duda',group:'resident'}];
 
 function fixture({affiliations={}}={}) {
+  const accountEmail=uid=>uid==='francisco'?'wx2064@gmail.com':uid+'@example.invalid';
   const docs = new Map();
   let version = 0, campaign = 0, retry = false, year = 2026;
   const readBatches = [];
@@ -31,8 +32,8 @@ function fixture({affiliations={}}={}) {
     fkInstitutionalGroup_: (assignment,uid,email)=>assignment?.uid===uid&&assignment.email===email?assignment.group:null,
     readFaDocuments_: (_token,paths)=>paths.map(path=>{
       const person=roster.find(row=>path==='users/'+row.uid||
-        path==='userCategories/'+createHash('sha256').update(JSON.stringify(row.uid+'@example.invalid')).digest('hex'));
-      return person?{...person,email:person.uid+'@example.invalid',group:affiliations[person.uid]??person.group,active:true,access:true}:null;
+        path==='userCategories/'+createHash('sha256').update(JSON.stringify(accountEmail(row.uid))).digest('hex'));
+      return person?{...person,email:accountEmail(person.uid),group:affiliations[person.uid]??person.group,active:true,access:true}:null;
     }),
     assertFunctionalFolderEnabled_() {},
     fkSetting_: () => 'fake',
@@ -60,8 +61,7 @@ function fixture({affiliations={}}={}) {
     }}
   });
   vm.runInContext(script,context);
-  context.functionalEvaluationRoster_ = () => roster.map(person=>({...person,group:affiliations[person.uid]??person.group}));
-  context.fkEvaluationLeadershipProfiles_ = uids => uids.map(uid => reviewers.find(person => person.uid === uid)).filter(Boolean);
+  context.functionalEvaluationRoster_ = () => roster.map(person=>({...person,email:accountEmail(person.uid),group:affiliations[person.uid]??person.group}));
   const act = (uid,operation,input={}) => JSON.parse(JSON.stringify(context.functionalEvaluation_(uid,{operation,...input})));
   const chosen = ['leonardo','adriano','marcio'];
   docs.set('projects/fake/databases/(default)/documents/functionalEvaluationConfig/managers',
@@ -255,13 +255,17 @@ test('os três gestores e o coordenador podem avaliar os demais, com autorespost
   assert.equal(f.act('francisco','LEADERSHIP').tasks.length,2);
   for (const uid of f.chosen) {
     const options = f.act(uid,'LEADERSHIP').tasks;
-    assert.deepEqual(options.map(task=>task.subjectUid),[...f.chosen.filter(manager=>manager!==uid),'francisco']);
+    assert.deepEqual(options.map(task=>task.subjectUid).sort(),[...f.chosen.filter(manager=>manager!==uid),'francisco','ana','bia'].sort());
+    const effective=options.find(task=>task.subjectUid==='ana');
+    for(const subjectUid of ['caio','duda','sem-cadastro'])assert.throws(()=>f.submit(uid,{...effective,subjectUid},3),/FK_AUTH_DENIED/);
+    f.submit(uid,effective,4);
+    assert.equal(f.act(uid,'LEADERSHIP').tasks.some(task=>task.subjectUid==='ana'),false);
     const coordinator = options.find(task=>task.subjectUid==='francisco');
     assert.throws(()=>f.submit(uid,{...coordinator,subjectUid:uid},3),/FK_AUTH_DENIED/);
     f.submit(uid,coordinator,2);
   }
   assert.equal(f.percentage('francisco'),null);
-  assert.equal(f.docs.size,5);
+  assert.equal(f.docs.size,8);
 });
 
 test('duas avaliações antigas registradas como totais são aproveitadas na média',() => {
