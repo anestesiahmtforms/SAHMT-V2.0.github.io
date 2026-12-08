@@ -2,11 +2,20 @@ import {escapeHtml as esc} from './html-training-model.js';
 import {formatPerformancePercentage,normalizePercentage} from './functional-total-performance.js';
 
 const groups = {team:'Efetivos', substitute:'Substitutos'};
-const questions = [
+const legacyQuestions = [
   'Responsabilidade com o trabalho', 'Ética nos relacionamentos', 'Espírito de equipe',
   'Compromisso com a equipe', 'Educação continuada'
 ];
-const scale = ['Sem compromisso', 'Pouco compromisso', 'Compromissado', 'Muito compromissado'];
+const legacyScale = ['Sem compromisso', 'Pouco compromisso', 'Compromissado', 'Muito compromissado'];
+const questions = [
+  {title:'Responsabilidade com o trabalho', self:'Cumpro as responsabilidades assumidas e aviso com antecedência quando há algum impedimento?', reviewer:'Cumpre as responsabilidades assumidas e avisa com antecedência quando há algum impedimento?'},
+  {title:'Ética e respeito', self:'Mantenho uma postura respeitosa e profissional, inclusive em situações de pressão ou divergência?', reviewer:'Mantém uma postura respeitosa e profissional, inclusive em situações de pressão ou divergência?'},
+  {title:'Colaboração com a equipe', self:'Compartilho informações importantes e ofereço apoio aos colegas quando necessário?', reviewer:'Compartilha informações importantes e oferece apoio aos colegas quando necessário?'},
+  {title:'Iniciativa para melhorar o serviço e a segurança', self:'Sinalizo riscos e contribuo para resolver problemas ou melhorar as rotinas do serviço?', reviewer:'Sinaliza riscos e contribui para resolver problemas ou melhorar as rotinas do serviço?'},
+  {title:'Educação continuada', self:'Aplico no trabalho o que aprendo nas capacitações e atualizações profissionais?', reviewer:'Aplica no trabalho o que aprende nas capacitações e atualizações profissionais?'}
+];
+const scale = ['Raramente', 'Às vezes', 'Na maioria das vezes', 'De forma consistente'];
+const unobservedLabel = 'Não tive oportunidade de observar';
 const maximumPoints = questions.length * scale.length;
 const localYear = () => Number(new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'America/Sao_Paulo'}).format());
 const pointsFormat = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
@@ -43,9 +52,12 @@ function questionnaire(people,self) {
     people.map((person,index) => '<option value="' + index + '">' + esc(person.name +
       (groups[person.group] ? ' · ' + groups[person.group] : '')) + '</option>').join('') + '</select></label>';
   return '<form data-evaluation-ballot autocomplete="off">' + subject +
-    '<fieldset data-evaluation-questions' + (self ? '' : ' hidden disabled') + '><legend>Perguntas</legend>' +
-    questions.map((question,index) => '<label>' + question + '<select name="score' + index + '" required><option value="">Selecione a nota</option>' +
-      scale.map((label,score) => '<option value="' + (score + 1) + '">' + (score + 1) + ' · ' + label + '</option>').join('') + '</select></label>').join('') +
+    '<fieldset data-evaluation-questions' + (self ? '' : ' hidden disabled') + '><legend>Comportamentos no período avaliado</legend>' +
+    (self ? '' : '<p>A média considera os itens observados. Registre pelo menos uma nota.</p>') +
+    questions.map((question,index) => '<label><strong>' + question.title + '</strong><span>' + (self ? question.self : question.reviewer) +
+      '</span><select aria-label="' + question.title + '" name="score' + index + '" required><option value="">Selecione a frequência</option>' +
+      scale.map((label,score) => '<option value="' + (score + 1) + '">' + (score + 1) + ' · ' + label + '</option>').join('') +
+      (self ? '' : '<option value="0">' + unobservedLabel + '</option>') + '</select></label>').join('') +
     '<button type="submit" class="primary-button">Enviar questionário</button></fieldset></form>';
 }
 
@@ -61,10 +73,14 @@ function reportMarkup(members,self) {
   }
   const responses = members.filter(member => member.answers);
   if (!responses.length) return '<p>Nenhuma autoavaliação enviada neste grupo.</p>';
-  return '<ul class="functional-self-report">' + responses.map(member =>
-    '<li><details><summary>' + esc(member.name) + '</summary><dl>' +
-    questions.map((question,index) => '<div><dt>' + question + '</dt><dd>' + esc(member.answers[index]) + ' · ' +
-      esc(scale[member.answers[index]-1]) + '</dd></div>').join('') + '</dl></details></li>').join('') + '</ul>';
+  return '<ul class="functional-self-report">' + responses.map(member => {
+    const revised = member.questionnaireVersion === 2;
+    const labels = revised ? questions.map(question=>question.title) : legacyQuestions;
+    const responsesScale = revised ? scale : legacyScale;
+    return '<li><details><summary>' + esc(member.name) + '</summary><dl>' +
+      labels.map((label,index) => '<div><dt>' + label + '</dt><dd>' + esc(member.answers[index]) + ' · ' +
+        esc(responsesScale[member.answers[index]-1]) + '</dd></div>').join('') + '</dl></details></li>';
+  }).join('') + '</ul>';
 }
 
 export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requiredCampaign='',onSelfSubmitted=()=>{}}={}) {
@@ -259,7 +275,12 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
       const task = view === 'self' ? formTasks[0] : subject ? formTasks[Number(subject)] : null;
       if (!task) return;
       const {group,campaign,subjectUid,kind} = task;
-      input = {operation:'SUBMIT',group,campaign,subjectUid,kind,answers:questions.map((_,index) => Number(values.get('score' + index)))};
+      const answers = questions.map((_,index) => Number(values.get('score' + index)));
+      if (!answers.some(score=>score>0)) {
+        status.textContent = 'Registre pelo menos uma nota para enviar a avaliação.';
+        return;
+      }
+      input = {operation:'SUBMIT',group,campaign,subjectUid,kind,answers,questionnaireVersion:2};
     }
     busy = true;
     button.disabled = true;

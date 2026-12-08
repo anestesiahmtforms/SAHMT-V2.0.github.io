@@ -4,6 +4,8 @@ var FK_EVALUATION_QUESTIONS_ = 5;
 var FK_EVALUATION_MAX_ANSWER_ = 4;
 var FK_EVALUATION_MAX_POINTS_ = FK_EVALUATION_QUESTIONS_ * FK_EVALUATION_MAX_ANSWER_;
 var FK_EVALUATION_REVIEWERS_ = 3;
+// Common denominator for the mean of one to five observed answers.
+var FK_EVALUATION_SCORE_UNITS_ = 60;
 var FK_EVALUATION_FIRST_YEAR_ = 2026;
 
 function functionalEvaluation_(idToken, input) {
@@ -187,7 +189,8 @@ function functionalEvaluation_(idToken, input) {
         var answers = score && score.answers;
         var valid = Array.isArray(answers) && answers.length === FK_EVALUATION_QUESTIONS_ &&
           answers.every(function(answer) { return Number.isInteger(answer) && answer >= 1 && answer <= FK_EVALUATION_MAX_ANSWER_; });
-        if (selfReport) return {name:member.name,answers:valid ? answers : null};
+        if (selfReport) return {name:member.name,answers:valid ? answers : null,
+          ...(valid && score.questionnaireVersion === 2 ? {questionnaireVersion:2} : {})};
         if (operation === 'MEDIANS') return {name:member.name,median:score && score.complete === true && Number.isFinite(score.median) ? score.median : null};
         var average = score && score.complete === true ? fkEvaluationAverage_(score) ?? legacyAverages[member.uid] ?? null : null;
         return {name:member.name,percentage:fkEvaluationPercentage_(average)};
@@ -262,11 +265,18 @@ function functionalEvaluation_(idToken, input) {
       canReadGroup:canPublish || managerSlot > 0, selfEligible:selfEligible, tasks:tasks};
   }
 
-  if (!Array.isArray(input.answers) || input.answers.length !== FK_EVALUATION_QUESTIONS_ ||
-      !input.answers.every(function(value) { return Number.isInteger(value) && value >= 1 && value <= FK_EVALUATION_MAX_ANSWER_; }))
+  var revised = input.questionnaireVersion === 2;
+  var minimum = revised && input.kind !== 'self' ? 0 : 1;
+  if (input.questionnaireVersion !== undefined && !revised || !Array.isArray(input.answers) ||
+      input.answers.length !== FK_EVALUATION_QUESTIONS_ ||
+      !input.answers.every(function(value) { return Number.isInteger(value) && value >= minimum && value <= FK_EVALUATION_MAX_ANSWER_; }))
     throw Error('FK_EVALUATION_INPUT');
+  var observed = input.answers.filter(function(value) { return value > 0; });
+  if (!observed.length) throw Error('FK_EVALUATION_INPUT');
   function saveQuestionnaire(receipt) {
-    if (read([receipt])[0] || commit([createOnlyWrite_(root + receipt, {completed:true,answers:input.answers})]) || read([receipt])[0])
+    var fields = {completed:true,answers:input.answers};
+    if (revised) fields.questionnaireVersion = 2;
+    if (read([receipt])[0] || commit([createOnlyWrite_(root + receipt, fields)]) || read([receipt])[0])
       return {code:'FK_EVALUATION_SAVED'};
     throw Error('FK_EVALUATION_CONFLICT');
   }
@@ -285,7 +295,8 @@ function functionalEvaluation_(idToken, input) {
   var receipt = receiptPath(active.id, input.subjectUid, input.kind);
   if (input.kind === 'self') return saveQuestionnaire(receipt);
   var target = tallyPath(active.id, input.subjectUid);
-  var ballot = input.answers.reduce(function(sum,score) { return sum + score; }, 0);
+  var ballot = observed.reduce(function(sum,score) { return sum + score; }, 0) *
+    (FK_EVALUATION_SCORE_UNITS_ / observed.length);
   for (var attempt = 0; attempt < 4; attempt++) {
     var docs = read([receipt, target, resultPath(input.group, input.subjectUid)]);
     if (docs[0]) return {code:'FK_EVALUATION_SAVED'};
@@ -293,21 +304,22 @@ function functionalEvaluation_(idToken, input) {
     if (tally && tally.complete) throw Error('FK_EVALUATION_CONFLICT');
     var totals = tally && tally.totals;
     var count = !tally ? 0 : Array.isArray(totals) ? totals.length : tally.count;
-    var sum = !tally ? 0 : Array.isArray(totals) ? totals.reduce(function(total, value) { return total + value; },0) : tally.sum;
-    if (!Number.isInteger(count) || count < 0 || count >= FK_EVALUATION_REVIEWERS_ || !Number.isInteger(sum) ||
-        sum < count * FK_EVALUATION_QUESTIONS_ || sum > count * FK_EVALUATION_MAX_POINTS_ ||
+    var legacySum = Array.isArray(totals) ? totals.reduce(function(total, value) { return total + value; },0) : tally?.sum;
+    var sumUnits = !tally ? 0 : tally.sumUnits ?? (legacySum * (FK_EVALUATION_SCORE_UNITS_ / FK_EVALUATION_QUESTIONS_));
+    if (!Number.isInteger(count) || count < 0 || count >= FK_EVALUATION_REVIEWERS_ || !Number.isInteger(sumUnits) ||
+        sumUnits < count * FK_EVALUATION_SCORE_UNITS_ || sumUnits > count * FK_EVALUATION_SCORE_UNITS_ * FK_EVALUATION_MAX_ANSWER_ ||
         Array.isArray(totals) && !totals.every(function(value) {
           return Number.isInteger(value) && value >= FK_EVALUATION_QUESTIONS_ && value <= FK_EVALUATION_MAX_POINTS_;
         }))
       throw Error('FK_EVALUATION_CONFLICT');
     count++;
-    sum += ballot;
+    sumUnits += ballot;
     var complete = count === FK_EVALUATION_REVIEWERS_;
     // Preserve the stored average per question. The report converts it to points on the 20-point scale.
-    var average = complete ? sum / (FK_EVALUATION_REVIEWERS_ * FK_EVALUATION_QUESTIONS_) : null;
+    var average = complete ? sumUnits / (FK_EVALUATION_REVIEWERS_ * FK_EVALUATION_SCORE_UNITS_) : null;
     var writes = [
       createOnlyWrite_(root + receipt, {completed:true}),
-      write(target, complete ? {complete:true,average:average} : {count:count,sum:sum}, docs[1])
+      write(target, complete ? {complete:true,average:average} : {count:count,sumUnits:sumUnits}, docs[1])
     ];
     if (complete) writes.push(write(resultPath(input.group, input.subjectUid), {group:input.group,average:average}, docs[2]));
     if (commit(writes)) return {code:'FK_EVALUATION_SAVED'};

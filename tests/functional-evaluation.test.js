@@ -277,3 +277,23 @@ test('o contrato recusa notas inválidas e campos extras',() => {
   assert.equal(validFunctionalEvaluationRequest({...input,group:'leadership',kind:'leadership'}),true);
   assert.equal(validFunctionalEvaluationRequest({...input,group:'leadership',kind:'manager'}),false);
 });
+
+test('itens sem observação preservam o peso de cada gestor e o máximo de vinte pontos',()=>{
+  const f=fixture();
+  f.publish('team');
+  const submit=(uid,kind,answers)=>{
+    const {name,managerSlot,...task}=f.task(uid,'ana',kind);
+    const input={operation:'SUBMIT',...task,questionnaireVersion:2,answers};
+    assert.equal(validFunctionalEvaluationRequest(input),answers.some(Boolean)&&(kind!=='self'||answers.every(Boolean)));
+    return f.act(uid,'SUBMIT',input);
+  };
+  assert.throws(()=>submit('ana','self',[4,4,4,4,0]),/FK_EVALUATION_INPUT/);
+  assert.throws(()=>submit('marcio','manager',[0,0,0,0,0]),/FK_EVALUATION_INPUT/);
+  submit('marcio','manager',[4,0,4,0,4]);
+  f.submit('leonardo',f.task('leonardo','ana'),2);
+  assert.equal(f.percentage('ana'),null);
+  submit('adriano','manager',[3,4,0,0,0]);
+  assert.equal(f.percentage('ana'),(4+2+3.5)/3*25);
+  submit('ana','self',[3,3,3,3,3]);
+  assert.equal(f.act('francisco','SELF_REPORT').members.find(person=>person.name==='Ana').questionnaireVersion,2);
+});

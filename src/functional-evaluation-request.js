@@ -36,12 +36,13 @@ export function validFunctionalEvaluationRequest(input) {
         input.reviewers.length === 3 && new Set(input.reviewers).size === 3 &&
         input.reviewers.every(uid => typeof uid === 'string' && id.test(uid));
     case 'SUBMIT':
-      return keys === 6 && (groups.includes(input.group) && ['manager', 'self'].includes(input.kind) ||
+      return (keys === 6 && input.questionnaireVersion === undefined || keys === 7 && input.questionnaireVersion === 2) && (groups.includes(input.group) && ['manager', 'self'].includes(input.kind) ||
         input.group === 'leadership' && input.kind === 'leadership') &&
         typeof input.campaign === 'string' && campaignId.test(input.campaign) &&
         typeof input.subjectUid === 'string' && id.test(input.subjectUid) &&
         Array.isArray(input.answers) &&
-        input.answers.length === 5 && input.answers.every(score => Number.isInteger(score) && score >= 1 && score <= 4);
+        input.answers.length === 5 && input.answers.some(score=>score>0) &&
+        input.answers.every(score => Number.isInteger(score) && score >= (input.questionnaireVersion === 2 && input.kind !== 'self' ? 0 : 1) && score <= 4);
     default:
       return false;
   }
