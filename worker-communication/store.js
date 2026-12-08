@@ -89,11 +89,14 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   const rows=Array.isArray(result)?result:[result],value=rows.find(row=>row.result?.aggregateFields?.published)?.result.aggregateFields.published;
   const count=Number(value?.integerValue);if(!Number.isSafeInteger(count)||count<0)throw fail('COMM_STORE_UNAVAILABLE',503);return count;
  }
- async function getMany(c,keys){
+ async function getAt(c,k,readTime){
+  return (await getMany(c,[k],{readTime}))[0];
+ }
+ async function getMany(c,keys,{readTime}={}){
   if(source)throw fail('COMM_SOURCE_DENIED',403);
   if(!Array.isArray(keys)||keys.length>100)throw fail('COMM_INVALID_INPUT');
   if(!keys.length)return [];
-  const names=keys.map(k=>name+'/'+path(c,k)),rows=await request(':batchGet',{documents:names}),map=new Map();
+  const names=keys.map(k=>name+'/'+path(c,k)),rows=await request(':batchGet',{documents:names,...(readTime?{readTime}:{})}),map=new Map();
   for(const r of rows){if(r.found)map.set(r.found.name,decodeFields(r.found.fields||{}));else if(r.missing)map.set(r.missing,null);}
   if(names.some(n=>!map.has(n)))throw fail('COMM_STORE_UNAVAILABLE',503);
   return names.map((n,i)=>map.get(n)?{...map.get(n),id:keys[i]}:null);
@@ -107,6 +110,16 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   const data=await request(':runQuery',{structuredQuery:query});
   const rows=data.filter(row=>row.document).map(({document})=>({...decodeFields(document.fields||{}),id:document.name.split('/').at(-1)}));
   if(rows.length>200)throw fail('COMM_AUDIENCE_LIMIT',409);
+  return rows;
+ }
+ async function monthlyPendingPenalties(){
+  const collection='communicationMonthlyPendingPenalties',rows=[];
+  let cursor='';
+  do{
+   const batch=await page(collection,{limit:21,cursor,fields:['cutoff','entries']});
+   rows.push(...batch);
+   cursor=batch.length===21?batch.at(-1).id:'';
+  }while(cursor);
   return rows;
  }
  async function activityScores(uid){
@@ -136,5 +149,5 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   }});
   return data.filter(row=>row.document).map(({document})=>document.name.split('/').at(-1));
  }
- return {get,getMany,page,eligibleRecipients,activityScores,historyDue,listUserAppInstallations,transaction,countPublished,assertAvailable,checklistRotationInputs};
+ return {get,getAt,getMany,page,eligibleRecipients,activityScores,monthlyPendingPenalties,historyDue,listUserAppInstallations,transaction,countPublished,assertAvailable,checklistRotationInputs};
 }

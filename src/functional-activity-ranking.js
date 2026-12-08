@@ -8,7 +8,8 @@ export const activityRuleId=activity=>activity.kind+'-'+encodeURIComponent(activ
 export const toRankedActivity=({kind,activityId,edition})=>({kind,id:activityId,
   ...(kind==='TRAINING'?{version:edition}:{cycle:edition})});
 
-export function activityScorePoints(activity,status,rules){
+export function activityScorePoints(activity,status,rules,pendingCount){
+  if(status==='MONTHLY_PENDING')return (Number.isSafeInteger(pendingCount)&&pendingCount>0?pendingCount:0)*OBLIGATION_LATE_POINTS;
   if(status==='LATE'||status==='OVERDUE')return OBLIGATION_LATE_POINTS;
   if(isFunctionalSelfEvaluation(activity))return 1;
   return rules.get(activityRuleId(activity))?.points??rules.get(activity.kind)?.points??1;
@@ -16,7 +17,7 @@ export function activityScorePoints(activity,status,rules){
 
 const pointsFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
 export const pointLabel=points=>pointsFormat.format(points)+(Math.abs(points)===1?' ponto':' pontos');
-export const activityScoreLabel=status=>({LATE:'Entregue após o prazo',OVERDUE:'Pendente após o prazo',COMPLETED:'Concluída'})[status];
+export const activityScoreLabel=status=>({LATE:'Entregue após o prazo',OVERDUE:'Pendente após o prazo',COMPLETED:'Concluída',MONTHLY_PENDING:'Pendências no início do mês'})[status];
 
 export function activityCreditKey({kind,activityId,edition}){
   // FB issues a single native acknowledgement per training, across versions.
@@ -33,7 +34,7 @@ export function summarizeActivityScore(base,items,rules){
     const onTime=credit?.kind==='SURVEY'&&Number.isSafeInteger(credit.earnedAt)&&
       (reopening&&row.deadlineAt===reopening.dueAt?credit.earnedAt<=row.deadlineAt:credit.earnedAt<row.deadlineAt);
     const status=row.status==='OVERDUE'&&onTime?'COMPLETED':row.status;
-    keepActivityScore(activities,key,{...row,status,points:activityScorePoints(activity,status,rules),
+    keepActivityScore(activities,key,{...row,status,points:activityScorePoints(activity,status,rules,row.pendingCount),
       ...(row.completedAt===null&&onTime?{completedAt:credit.earnedAt}:{})});
   }
   const replacedCredits=new Set();
@@ -58,16 +59,15 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
     const snapshot=performance.get(person.uid);
     const base=snapshot?.institutionalGroup===person.institutionalGroup||
       (group==='EFETIVO'&&snapshot?.institutionalGroup===undefined)?snapshot:null;
-    const summary=summarizeActivityScore(base,person.items,rules);
+    const rows=base&&!Array.isArray(base.obligationCredits)
+      ?person.items.filter(row=>row.kind==='MONTHLY') : person.items;
+    const summary=summarizeActivityScore(base,rows,rules);
     const contributionPoints=contributionTotals.get(person.uid)??0;
     summary.total=Number((summary.total+contributionPoints).toFixed(2));
     summary.contributionPoints=contributionPoints;
     summary.occurrencePoints=Number.isFinite(base?.occurrencePoints)?base.occurrencePoints:0;
     summary.performanceUpdatedAt=base?.updatedAt;
     if(group==='EFETIVO'&&!base)return [{...summary,uid:person.uid,name:person.name,group,total:null}];
-    if(base&&!Array.isArray(base.obligationCredits)){
-      return [{...summary,uid:person.uid,name:person.name,group,total:Number((base.total+contributionPoints).toFixed(2)),otherPoints:base.total,activities:new Map()}];
-    }
     return [{...summary,uid:person.uid,name:person.name,group}];
   }).sort((a,b)=>(b.total??-Infinity)-(a.total??-Infinity)||a.name.localeCompare(b.name,'pt-BR'));
 }
@@ -90,7 +90,7 @@ export function renderActivityRanking(rows,group){
   }).join('')+'</ol>';
 }
 
-const activityThemes={TRAINING:'Educação Continuada',SURVEY:'Pesquisas',FB:'Gestão e Educação Continuada',
+const activityThemes={MONTHLY:'Atividades obrigatórias',TRAINING:'Educação Continuada',SURVEY:'Pesquisas',FB:'Gestão e Educação Continuada',
   FC:'Registros e Indicadores',FE:'Pesquisas',FG:'Checklist Diário',FJ:'Escala',CONTRIBUTION:'Contribuições da Equipe'};
 
 const activityCardColors=[

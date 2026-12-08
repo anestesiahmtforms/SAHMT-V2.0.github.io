@@ -1,6 +1,49 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createObligationService} from '../worker-communication/obligation-service.js';
+import {createObligationService,OBLIGATION_BANNER_DISMISSALS} from '../worker-communication/obligation-service.js';
+import {captureMonthlyPendingPenalties,monthlyPendingWindow,monthlyPendingScoreRows} from '../worker-communication/monthly-pending-penalties.js';
+
+test('limpa somente os avisos escolhidos, mantendo a atividade de cada membro verificável',async()=>{
+ const h=fixture();await h.create();
+ h.store.data.set(OBLIGATION_BANNER_DISMISSALS+'/person',{ids:['activity-one']});
+ assert.deepEqual(await h.execute('PENDING_ACTIVITIES',{},person),{items:[],dismissedIds:['activity-one'],serverNow:NOW});
+ h.setCompletion({completed:true,completedAt:NOW,score:5});
+ assert.equal((await h.execute('VERIFY_ACTIVITY',{id:'activity-one'},person)).completed,true);
+});
+
+test('desconto mensal considera o início do dia 1 em São Paulo e cobra uma vez por atividade vencida distinta',async()=>{
+ const cutoff=Date.parse('2027-01-01T00:00:00-03:00');
+ assert.deepEqual(monthlyPendingWindow(cutoff+15*60000),{month:'2027-01',cutoff});
+ for(const time of [cutoff-1,cutoff+3600000,Date.parse('2026-12-01T00:00:00-03:00')])assert.equal(monthlyPendingWindow(time),null);
+ const h=fixture();const {store}=h;
+ const ids=['activity-overdue-one','activity-overdue-two','activity-overdue-repeat','activity-not-due'];
+ const member=(uid,status='PENDING')=>({uid,status});
+ for(const [i,key] of ids.entries()){
+  store.data.set('communicationMessages/'+key,{id:key,activity:i===1?{...activity,id:'other-training'}:activity,publishAt:cutoff-86400000,dueAt:i<3?cutoff-1:cutoff+1,status:'published',hasActivity:true});
+  store.data.set('communicationMessageRecipients/'+key,{messageId:key,items:[member('person'),member('inactive'),member('done','COMPLETED'),...(i===3?[member('within-deadline')]:[])]});
+ }
+ const people=['person','inactive','done','within-deadline'];
+ for(const uid of people)store.data.set('users/'+uid,{id:uid,uid,active:uid!=='inactive',access:true,email:uid+'@example.invalid'});
+ store.data.set('communicationObligationIndex/current',{entries:people.map(uid=>({uid,ids}))});
+ store.getAt=(collection,key,readTime)=>{
+  assert.equal(readTime,new Date(cutoff).toISOString());
+  return store.get(collection,key);
+ };
+ await captureMonthlyPendingPenalties(store,monthlyPendingWindow(cutoff));
+ store.data.set('communicationObligationIndex/current',{entries:[]});
+ await captureMonthlyPendingPenalties(store,monthlyPendingWindow(cutoff+900000));
+ const saved=await store.get('communicationMonthlyPendingPenalties','2027-01');
+ assert.equal(saved.cutoff,cutoff);
+ assert.deepEqual(saved.entries.map(({uid,keys})=>[uid,keys.length]),[['person',2]]);
+ store.monthlyPendingPenalties=async()=>[{id:'2027-01',...saved}];
+ const [charge]=await monthlyPendingScoreRows(store,'person');
+ assert.equal(charge.status,'MONTHLY_PENDING');
+ assert.equal(charge.pendingCount,2);
+ assert.deepEqual(await monthlyPendingScoreRows(store,'inactive'),[]);
+ const receipt={uid:'person',kind:'TRAINING',activityId:activity.id,edition:activity.version,completedAt:cutoff-1000};
+ assert.equal((await monthlyPendingScoreRows(store,'person',[receipt]))[0].pendingCount,1);
+ assert.equal((await monthlyPendingScoreRows(store,'person',[{...receipt,completedAt:cutoff+1}]))[0].pendingCount,2);
+});
 
 const NOW=Date.parse('2026-11-15T12:00:00Z');
 const actor={uid:'ff-admin',sourceUid:'admin',email:'admin@example.invalid'};

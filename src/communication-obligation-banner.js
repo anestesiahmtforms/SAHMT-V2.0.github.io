@@ -4,7 +4,6 @@ import {APP_UPDATE_LOCK_EVENT} from './app-updates.js';
 import {isAppUpdateRequired} from './router.js';
 import './communication-obligation-banner.css';
 
-const isProfessional=item=>item?.activity?.kind==='SURVEY'&&item.activity.id==='professional';
 const activityOrder=(a,b)=>a.publishAt-b.publishAt||a.id.localeCompare(b.id);
 function restoredActivity(item,serverNow){
  if(typeof item?.id!=='string'||!item.id||item.id.length>120||
@@ -110,19 +109,16 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
   const target=modals.at(-1)||root;
   if(node.parentElement!==target){restoreInert();node.remove();target.append(node);}
   const required=mandatoryRegistration();
-  const editingProfessional=target.closest('dialog:modal[data-panel="professional"]')&&
-    (required||items.some(item=>item.id===activeId&&isProfessional(item)));
-  const editingEpidemiological=target.closest('dialog:modal[data-panel="epidemiological"]')&&
-    items.some(item=>item.id===activeId&&item.activity?.kind==='SURVEY'&&item.activity.id==='epidemiological');
-  const editingRegistration=Boolean(editingProfessional||editingEpidemiological);
+  const editingRegistration=Boolean(required&&target.closest('dialog:modal[data-panel="professional"]'));
   const updatingAccess=target.matches('dialog.ecosystem-access-update');
   const active=items.some(item=>item.id===activeId);
-  blocking=!updatingAccess&&Boolean(required?!editingRegistration:stage()===5&&!active&&!interacting);
+  const editing=active||interacting>0||editingRegistration;
+  blocking=!updatingAccess&&!editing&&Boolean(required||stage()===5);
   node.dataset.blocking=String(blocking);
   node.dataset.active=String(!blocking&&(active||interacting>0));
   handle.tabIndex=blocking?-1:0;
   if(blocking){node.style.left='0px';node.style.top='0px';}
-  node.hidden=editingRegistration||updatingAccess;
+  node.hidden=editing||updatingAccess;
   if(node.hidden){
    if(typeof node.hidePopover==='function'&&node.matches(':popover-open'))node.hidePopover();
    restoreInert();
@@ -145,7 +141,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
    button.type='button';
    button.dataset.open=item.id;
    button.dataset.state=item.completed?'completed':'pending';
-   button.disabled=item.completed||interacting>0||Boolean(required&&required.id!==item.id);
+   button.disabled=item.completed||interacting>0;
    button.textContent=activity.title+' · '+status;
    row.append(button);
    const reopening=reopeningFor(activity);
@@ -180,7 +176,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
    return row;
   }));
   const compactReopening=items.map(item=>reopeningFor(item.activity)).find(window=>window&&registrationNow()<window.bannerExpandsAt);
-  find('[data-status]').textContent=error||(required?'Preencha e salve o Cadastro Profissional para liberar o acesso ao aplicativo.':
+  find('[data-status]').textContent=error||(required?'Selecione uma atividade obrigatória para preencher.':
    stage()===5?'Conclua as atividades obrigatórias vencidas para liberar a navegação.':
    compactReopening?'Atividades valem pontos até 07/12/2026 às 18h.':'');
   node.dataset.stage=String(stage());
@@ -195,9 +191,10 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
     confirmedClock(pending.serverNow);
     if(!Array.isArray(pending.items))throw Error('COMM_INVALID_PENDING');
     const live=new Map(pending.items.filter(item=>item?.activity&&typeof item.id==='string'&&Number.isSafeInteger(item.publishAt)&&item.publishAt>=0&&!['COMPLETED','CANCELLED'].includes(item.status)).map(item=>[item.id,item]));
-    const known=new Map(items.map(item=>[item.id,item]));
+    const dismissed=new Set(Array.isArray(pending.dismissedIds)?pending.dismissedIds:[]);
+    const known=new Map(items.filter(item=>!dismissed.has(item.id)).map(item=>[item.id,item]));
     for(const [id,item] of live)known.set(id,item);
-    completed=completed.filter(item=>!live.has(item.id));
+    completed=completed.filter(item=>!live.has(item.id)&&!dismissed.has(item.id));
     items=[...known.values()].sort(activityOrder);
     error='';persistActivities();render();
     // Check omitted rows individually. An empty list is not a completion receipt.
@@ -206,7 +203,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
     const missing=[...omitted.slice(start),...omitted.slice(0,start)].slice(0,4);
     omittedCursor=start+missing.length;
     const listed=[...live.values()].sort(activityOrder);
-    const selected=mandatoryRegistration()||items.find(item=>item.id===activeId)||items.find(item=>legacyDeadline(item))||
+    const selected=items.find(item=>item.id===activeId)||mandatoryRegistration()||items.find(item=>legacyDeadline(item))||
      (listed.length?listed[verificationCursor++%listed.length]:null);
     if(selected&&!missing.includes(selected))missing.push(selected);
     for(const item of missing){
@@ -235,11 +232,16 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
  }
  async function openActivity(id){
   if(!alive()||interacting||isAppUpdateRequired(doc))return;
-  const item=items.find(value=>value.id===id),required=mandatoryRegistration();
-  if(!item||required&&required.id!==id)return;
+  const item=items.find(value=>value.id===id);
+  if(!item)return;
+  const previous=activeId;
+  activeId=id;
   error='';interacting++;position=null;render();
   try{await onOpenActivity(item);}
-  catch{if(alive())error='Não foi possível abrir a atividade. Tente novamente.';}
+  catch{if(alive()){
+   if(activeId===id)activeId=previous;
+   error='Não foi possível abrir a atividade. Tente novamente.';
+  }}
   finally{interacting--;if(alive())render();}
  }
  listen(list,'click',event=>{

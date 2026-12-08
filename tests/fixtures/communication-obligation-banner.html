@@ -11,7 +11,7 @@ window.fixture={now:published,items:[{id:'old',title:'Atividade',message:'Acesse
 const f=window.fixture;
 f.fail=new URL(location.href).searchParams.has('offline');
 f.empty=new URL(location.href).searchParams.has('empty');
-window.mount=(uid='synthetic-user')=>window.banner=mountCommunicationObligationBanner({uid,isCurrent:()=>f.current,client:{async request(action,input){f.calls.push({action,input});if(f.hold)await new Promise(resolve=>f.release=resolve);if(f.fail)throw Error('SOURCE_OFFLINE');if(action==='PENDING_ACTIVITIES')return {items:f.empty?[]:f.items.filter(x=>!f.completed.includes(x.id)),serverNow:f.now};
+window.mount=(uid='synthetic-user')=>window.banner=mountCommunicationObligationBanner({uid,isCurrent:()=>f.current,client:{async request(action,input){f.calls.push({action,input});if(f.hold)await new Promise(resolve=>f.release=resolve);if(f.fail)throw Error('SOURCE_OFFLINE');if(action==='PENDING_ACTIVITIES')return {items:f.empty?[]:f.items.filter(x=>!f.completed.includes(x.id)&&!f.dismissed?.includes(x.id)),dismissedIds:f.dismissed??[],serverNow:f.now};
  const completed=f.completed.includes(input.id);
  return {completed,serverNow:f.now,unavailable:f.unavailable,reason:!completed&&!f.items.some(item=>item.id===input.id)?'ACTIVITY_CANCELLED':undefined};
 }},onOpenActivity:item=>{f.opens.push(item.id);window.banner.setActivityActive(item.id);const dialog=document.querySelector('#native');if(item.activity.id==='professional'){f.destination=activityDestination(item.activity,item.id);dialog.dataset.panel='professional';}if(item.activity.id==='epidemiological'){

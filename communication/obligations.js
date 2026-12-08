@@ -78,7 +78,7 @@ export function obligationScoreStatus(message,recipient,serverNow){
  }
  return null;
 }
-const scorePriority=Object.freeze({OVERDUE:1,COMPLETED:2,LATE:3});
+const scorePriority=Object.freeze({OVERDUE:1,COMPLETED:2,LATE:3,MONTHLY_PENDING:1});
 export function keepActivityScore(items,key,value){
  if(!items.has(key)||scorePriority[value.status]>scorePriority[items.get(key).status])items.set(key,value);
 }

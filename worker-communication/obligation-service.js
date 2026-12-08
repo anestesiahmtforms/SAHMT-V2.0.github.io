@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {BUILTIN_GROUPS,fail,id,text} from '../communication/domain.js';
 import {DEFAULT_OBLIGATION_DAYS,OBLIGATION_HOUR,activityEdition,effectiveObligationDueAt,isFunctionalSelfEvaluation,obligationScoreStatus,registrationConvocationGroup,registrationConvocationScope,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
 
+export const OBLIGATION_BANNER_DISMISSALS='communicationObligationBannerDismissals';
 const PREVIEWS='communicationActivityPreviews',MESSAGES='communicationMessages',RECIPIENTS='communicationMessageRecipients',INDEX='communicationObligationIndex';
 const exact=(value,keys,optional=[])=>value&&typeof value==='object'&&!Array.isArray(value)&&keys.every(k=>Object.hasOwn(value,k))&&Object.keys(value).every(k=>keys.includes(k)||optional.includes(k));
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -39,6 +40,31 @@ function ownRow(snapshot,messageId,uid){
  if(!['PENDING','COMPLETED','CANCELLED'].includes(rows[0].status))throw unavailable();
  return rows[0];
 }
+
+export async function readOverdueObligationScores(store,uids,serverNow,{readTime}={}){
+  const subjects=uids===null?null:new Set(uids);
+  const index=indexChecked(await (readTime?store.getAt(INDEX,'current',readTime):store.get(INDEX,'current')));
+  const ids=[...new Set(index.entries.filter(entry=>!subjects||subjects.has(entry.uid)).flatMap(entry=>entry.ids))];
+  const read=async(collection,keys)=>(await Promise.all(
+   Array.from({length:Math.ceil(keys.length/50)},(_,i)=>store.getMany(collection,keys.slice(i*50,i*50+50),{readTime}))
+  )).flat();
+  const messages=(await read(MESSAGES,ids)).filter(message=>message?.hasActivity&&
+   obligationScoreStatus(message,{status:'PENDING'},serverNow)==='OVERDUE');
+  const snapshots=await read(RECIPIENTS,messages.map(message=>message.id));
+  const items=[];
+  for(const [i,message] of messages.entries()){
+   const activity=validateObligation(message.activity);
+   if(!Array.isArray(snapshots[i]?.items))throw unavailable();
+   const deadlineAt=effectiveObligationDueAt(message,undefined,serverNow);
+   for(const row of snapshots[i].items){
+    if(row.status==='PENDING'&&(!subjects||subjects.has(row.uid))){
+     items.push({uid:row.uid,kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),
+      title:activity.title,deadlineAt,completedAt:null,status:'OVERDUE'});
+    }
+   }
+  }
+  return items;
+ }
 
 /** Parent authenticates the FF profile/admin and admits the operation before calling execute. */
 export function createObligationService({store,source,history,saveActivity,resolveRecipients,now=Date.now,uuid=()=>crypto.randomUUID()}={}){
@@ -87,30 +113,6 @@ export function createObligationService({store,source,history,saveActivity,resol
   });
  }
  function previewOwned(preview,actor){if(!preview||preview.sourceUid!==actor.sourceUid)throw fail('COMM_FORBIDDEN',403);}
- async function overdueScores(uids,serverNow){
-  const subjects=new Set(uids);
-  const index=indexChecked(await store.get(INDEX,'current'));
-  const ids=[...new Set(index.entries.filter(entry=>subjects.has(entry.uid)).flatMap(entry=>entry.ids))];
-  const read=async(collection,keys)=>(await Promise.all(
-   Array.from({length:Math.ceil(keys.length/100)},(_,i)=>store.getMany(collection,keys.slice(i*100,i*100+100)))
-  )).flat();
-  const messages=(await read(MESSAGES,ids)).filter(message=>message?.hasActivity&&
-   obligationScoreStatus(message,{status:'PENDING'},serverNow)==='OVERDUE');
-  const snapshots=await read(RECIPIENTS,messages.map(message=>message.id));
-  const items=[];
-  for(const [i,message] of messages.entries()){
-   const activity=validateObligation(message.activity);
-   if(!Array.isArray(snapshots[i]?.items))throw unavailable();
-   const deadlineAt=effectiveObligationDueAt(message,undefined,serverNow);
-   for(const row of snapshots[i].items){
-    if(row.status==='PENDING'&&subjects.has(row.uid)){
-     items.push({uid:row.uid,kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),
-      title:activity.title,deadlineAt,completedAt:null,status:'OVERDUE'});
-    }
-   }
-  }
-  return items;
- }
  function evidence(row){return {completed:true,completedAt:row.completedAt,sourceCompletedAt:row.sourceCompletedAt??null,score:row.score??null};}
  async function execute(action,input={},actor){
   id(actor?.sourceUid);const serverNow=clock();
@@ -159,20 +161,24 @@ export function createObligationService({store,source,history,saveActivity,resol
   if(action==='PENDING_ACTIVITIES'){
    if(!exact(input,[]))throw fail('COMM_INVALID_INPUT');
    const index=indexChecked(await store.get(INDEX,'current')),ids=index.entries.find(e=>e.uid===actor.sourceUid)?.ids||[];
-   if(!ids.length)return {items:[],serverNow};
-   const [messages,snapshots]=await Promise.all([store.getMany(MESSAGES,ids),store.getMany(RECIPIENTS,ids)]);
+   const dismissal=await store.get(OBLIGATION_BANNER_DISMISSALS,actor.sourceUid);
+   const dismissedIds=Array.isArray(dismissal?.ids)?dismissal.ids:[];
+   const visibleIds=ids.filter(id=>!dismissedIds.includes(id));
+   const cleared=dismissedIds.length?{dismissedIds}:{};
+   if(!visibleIds.length)return {items:[],serverNow,...cleared};
+   const [messages,snapshots]=await Promise.all([store.getMany(MESSAGES,visibleIds),store.getMany(RECIPIENTS,visibleIds)]);
    const items=[];
-   for(let n=0;n<ids.length;n++){
+   for(let n=0;n<visibleIds.length;n++){
     const message=messages[n];
     if(message?.status==='archived')continue;
-    if(!message||message.id!==ids[n]||message.hasActivity!==true)throw unavailable();
-    const row=ownRow(snapshots[n],ids[n],actor.sourceUid);
+    if(!message||message.id!==visibleIds[n]||message.hasActivity!==true)throw unavailable();
+    const row=ownRow(snapshots[n],visibleIds[n],actor.sourceUid);
     if(row.status!=='PENDING'||message.status!=='published'||message.publishAt>serverNow)continue;
     const activity=validateObligation(message.activity);
     items.push({id:message.id,title:message.title,message:message.message,publishAt:message.publishAt,dueAt:effectiveObligationDueAt(message,undefined,serverNow),...(message.activityDeadlineHistory?.length?{deadlineAdjusted:true}:{}),activity,status:'PENDING',
      ...registrationConvocationScope(message.audienceType==='GROUP'&&registrationConvocationGroup(activity,message.audienceValue))});
    }
-   items.sort((a,b)=>a.publishAt-b.publishAt||a.id.localeCompare(b.id));return {items,serverNow};
+   items.sort((a,b)=>a.publishAt-b.publishAt||a.id.localeCompare(b.id));return {items,serverNow,...cleared};
   }
   if(action==='REGISTRATION_INVITATION'){
    if(!exact(input,['id','survey','cycle','email'])||typeof input.email!=='string'||input.email!==actor.email)
@@ -224,5 +230,5 @@ export function createObligationService({store,source,history,saveActivity,resol
   }
   throw fail('COMM_INVALID_ACTION');
  }
- return Object.freeze({execute,reserveIndex,overdueScores});
+ return Object.freeze({execute,reserveIndex,overdueScores:(uids,serverNow)=>readOverdueObligationScores(store,uids,serverNow)});
 }

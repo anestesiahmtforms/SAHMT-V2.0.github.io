@@ -7,6 +7,7 @@ import {communicationSenderRole,operationalNoticeIdentity,urgentNoticeInput,RELE
 import {COMMUNICATION_LIMITS,communicationUsagePeriod} from '../src/communication-usage.js';
 import {isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 import {createObligationService} from './obligation-service.js';
+import {monthlyPendingScoreRows} from './monthly-pending-penalties.js';
 import {ACTIVITY_SCORES} from './history-service.js';
 import {OBLIGATION_HOUR,activityEdition,activityEditionKey,effectiveObligationDueAt,keepActivityScore,obligationScoreStatus,sameObligation,validObligationHours,validateObligation,reconcileDecemberSurveyScore} from '../communication/obligations.js';
 const digest=v=>createHash('sha256').update(v).digest('hex');
@@ -536,8 +537,9 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    }
    if(!isEffective(subject))throw fail('COMM_FORBIDDEN',403);
    if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
-   const [scores,overdue]=await Promise.all([store.activityScores(subject.uid),obligations.overdueScores([subject.uid],now())]);
-   return {uid:subject.uid,items:[...scores.map(score=>reconcileDecemberSurveyScore(score,now())),...overdue].map(({uid:_uid,...score})=>score)};
+   const savedScores=store.activityScores(subject.uid);
+   const [scores,overdue,monthly]=await Promise.all([savedScores,obligations.overdueScores([subject.uid],now()),savedScores.then(rows=>monthlyPendingScoreRows(store,subject.uid,rows))]);
+   return {uid:subject.uid,items:[...scores.map(score=>reconcileDecemberSurveyScore(score,now())),...overdue,...monthly].map(({uid:_uid,...score})=>score)};
   }
   if(action==='ACTIVITY_RANKING'){
    if(Object.keys(input).some(key=>key!=='group')||
@@ -550,12 +552,13 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const visibleGroups=input.group?[input.group]:groups;
    const list=Promise.all(visibleGroups.map(group=>store.eligibleRecipients(group))).then(groups=>groups.flat())
     .then(profiles=>profiles.filter(row=>row.uid===row.id&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
-   const [people,scores,overdue]=await Promise.all([
-    list,store.activityScores(),list.then(rows=>obligations.overdueScores(rows.map(row=>row.uid),now()))
+   const savedScores=store.activityScores();
+   const [people,scores,overdue,monthly]=await Promise.all([
+    list,savedScores,list.then(rows=>obligations.overdueScores(rows.map(row=>row.uid),now())),savedScores.then(rows=>monthlyPendingScoreRows(store,null,rows))
    ]);
    const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:row.displayName?.trim()||'Nome não cadastrado',
     institutionalGroup:row.institutionalGroup,items:[]}]));
-   for(const {uid,...score} of [...scores.map(score=>reconcileDecemberSurveyScore(score,now())),...overdue])entries.get(uid)?.items.push(score);
+   for(const {uid,...score} of [...scores.map(score=>reconcileDecemberSurveyScore(score,now())),...overdue,...monthly])entries.get(uid)?.items.push(score);
    return {people:[...entries.values()]};
   }
   if(action==='ACTIVITY_SCORES'){

@@ -136,10 +136,14 @@ test('120h blocks general controls while the selected activity stays usable',asy
   assert.equal(await page.locator('#route').evaluate(el=>el.inert),true);
   await page.evaluate(()=>document.querySelector('#general').click());assert.equal(await page.evaluate(()=>fixture.general),0);
   await panel(page).getByRole('button',{name:'Treinamento seguro · Pendente'}).click();
-  assert.equal(await panel(page).getAttribute('data-blocking'),'false');
+  await panel(page).waitFor({state:'hidden'});
+  assert.equal(await page.locator('#route').evaluate(el=>el.inert),false);
   await page.locator('#activity-control').click();assert.equal(await page.evaluate(()=>fixture.submitted),1);
+  await page.evaluate(()=>{fixture.completed=['old'];window.dispatchEvent(new Event('communication:activity-completed'));});
+  await page.waitForFunction(()=>document.querySelector('[data-open="old"]')?.dataset.state==='completed');
+  await panel(page).waitFor();
   await page.evaluate(()=>{document.querySelector('#native').close();banner.setActivityActive(null);});
-  await page.waitForFunction(()=>document.querySelector('[data-obligation-banner]')?.dataset.blocking==='true');
+  await panel(page).getByRole('button',{name:/Pesquisa de Clima.*Pendente/}).waitFor();
   await page.evaluate(async()=>{fixture.completed=['old','new'];await banner.refresh();});
   assert.equal(await panel(page).count(),0);assert.equal(await page.locator('#route').evaluate(el=>el.inert),false);
  }finally{await page.close();}
@@ -153,6 +157,18 @@ test('source failure preserves pending state and recovers; confirmed completion 
   await page.evaluate(async()=>{fixture.unavailable=false;fixture.completed.push('old');window.dispatchEvent(new Event('communication:activity-completed'));});
   await panel(page).getByRole('button',{name:'Treinamento seguro · Concluída'}).waitFor();
   await page.evaluate(async()=>{fixture.completed.push('new');await banner.refresh();});assert.equal(await panel(page).count(),0);
+ }finally{await page.close();}
+});
+
+test('a limpeza dos avisos remove itens já armazenados no aparelho e permite avisos futuros',async()=>{
+ const page=await pageFor();try{
+  await panel(page).getByRole('button',{name:/Treinamento seguro.*Pendente/}).waitFor();
+  await page.evaluate(async()=>{fixture.dismissed=['old'];await banner.refresh();});
+  assert.equal(await panel(page).locator('[data-open="old"]').count(),0);
+  await panel(page).getByRole('button',{name:/Pesquisa de Clima.*Pendente/}).waitFor();
+  await page.evaluate(async()=>{fixture.dismissed.push('new');await banner.refresh();});
+  assert.equal(await panel(page).count(),0);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('sahmt:activity-obligations:v1:synthetic-user')),null);
  }finally{await page.close();}
 });
 
@@ -206,11 +222,11 @@ test('sexta-feira bloqueia a navegação até confirmar o Cadastro Profissional'
   await page.clock.runFor(550);
   const banner=panel(page);
   assert.equal(await banner.getAttribute('data-blocking'),'true');
-  assert.equal(await banner.locator('[data-open]:enabled').getAttribute('data-open'),item.id);
+  assert.deepEqual(await banner.locator('[data-open]:enabled').evaluateAll(buttons=>buttons.map(button=>button.dataset.open).sort()),[item.id,'old']);
   const bounds=await banner.boundingBox();
   assert.equal(bounds.width,390);
   assert.equal(bounds.height,844);
-  await page.evaluate(()=>{banner.setActivityActive('old');document.querySelector('#general').click();});
+  await page.evaluate(()=>document.querySelector('#general').click());
   assert.equal(await page.evaluate(()=>fixture.general),0);
   await banner.getByRole('button',{name:'Cadastro Profissional - SAHMT · Pendente'}).click();
   await banner.waitFor({state:'hidden'});
@@ -226,6 +242,7 @@ test('sexta-feira bloqueia a navegação até confirmar o Cadastro Profissional'
   await page.evaluate(()=>{
    document.querySelector('#save-feedback').close();
    document.querySelector('#native').close();
+   banner.setActivityActive(null);
   });
   await banner.waitFor();
   assert.equal(await banner.getAttribute('data-blocking'),'true');

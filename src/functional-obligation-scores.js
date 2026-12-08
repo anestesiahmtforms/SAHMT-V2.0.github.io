@@ -28,7 +28,7 @@ export function renderFunctionalObligationScores(activities){
   return '<section class="functional-obligation-scores" data-obligation-scores><h3>Atividades obrigatórias</h3>'+
     (ordered.length?'<ul>'+ordered.map(row=>{
       const points=pointsFormat.format(row.points)+' '+(Math.abs(row.points)===1?'ponto':'pontos');
-      const date=(row.completedAt?'Entrega em ':'Prazo encerrado em ')+formatDisplayDateTime(row.completedAt||row.deadlineAt);
+      const date=(row.status==='MONTHLY_PENDING'?'Apuração em ':row.completedAt?'Entrega em ':'Prazo encerrado em ')+formatDisplayDateTime(row.completedAt||row.deadlineAt);
       return '<li><strong>'+esc(row.title)+'</strong> · '+activityScoreLabel(row.status)+' · '+points+'<small>'+esc(date)+'</small></li>';
     }).join('')+'</ul>':'<p>Nenhuma atividade obrigatória pontuada.</p>')+'</section>';
 }

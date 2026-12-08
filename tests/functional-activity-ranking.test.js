@@ -90,6 +90,14 @@ test('pending and delivered late cost one point and replace native survey credit
   assert.equal(summarizeActivityScore({total:14,obligationCredits:[]},[row('epidemiological','LATE')],rules).total,13);
 });
 
+test('um desconto mensal adicional é contado para cada mês mesmo após a atividade ser concluída',()=>{
+ const prior=row('monthly-pending-activities','MONTHLY_PENDING',{kind:'MONTHLY',edition:'2027-01',completedAt:null,pendingCount:3});
+ const next={...prior,edition:'2027-02',pendingCount:1};
+ const summary=summarizeActivityScore({total:12,obligationCredits:[]},[prior,prior,next,row('treino','COMPLETED',{kind:'TRAINING',edition:1})],new Map());
+ assert.equal(summary.total,9);
+ assert.equal(summary.activities.size,3);
+});
+
 test('consolidated native points and communication credits are combined for residents and substitutes',()=>{
   const people=[person('r','Residente','resident',[row('epidemiological','COMPLETED')]),
     person('s','Substituto','substitute'),person('m','Transferido','substitute')];

@@ -6,6 +6,7 @@ import {COMMUNICATION_LIMITS} from '../src/communication-usage.js';
 import {createActivitySource} from './activity-source.js';
 import {createCommunicationHistoryDrive} from './history-drive.js';
 import {createCommunicationHistory} from './history-service.js';
+import {captureMonthlyPendingPenalties,monthlyPendingWindow} from './monthly-pending-penalties.js';
 import {checklistConferenceWindow} from './checklist-conference-schedule.js';
 const ORIGIN='https://anestesiahmtforms.github.io';
 function limitedFetch(action){let calls=0;return async (url,options)=>{
@@ -103,6 +104,7 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
  return {
   async execute(...args){await store.assertAvailable();const result=await service.execute(...args);await store.assertAvailable();return result;},
   async consumePush(...args){await store.assertAvailable();return service.consumePush(...args);},
+  async captureMonthlyPendingPenalties(window){return captureMonthlyPendingPenalties(store,window);},
   async recoverHistory(){
    if(!history)return;
    await store.assertAvailable();
@@ -161,6 +163,8 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
    const tasks=[];
    if(env.FF_HISTORY_SPREADSHEET_ID)tasks.push(service.recoverHistory());
    if(day)tasks.push(service.sendChecklistConference(day));
+   const month=monthlyPendingWindow(timestamp);
+   if(month)tasks.push(service.captureMonthlyPendingPenalties(month));
    const results=await Promise.allSettled(tasks),failed=results.find(result=>result.status==='rejected');
    if(failed)throw failed.reason;
   }
