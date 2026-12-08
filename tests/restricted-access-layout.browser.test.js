@@ -150,10 +150,16 @@ test('administrador consulta as três notas administrativas em porcentagem e o t
   await page.route('**/src/functional-client.js*',route=>route.fulfill({contentType:'application/javascript',body:`
    export async function requestFunctionalEvaluation({input}){
     const admin=new URL(location.href).searchParams.get('account')==='mode-owner';
-    if(input.operation==='TASKS')return {year:2027,firstYear:2026,canReadGroup:true,canPublish:admin,tasks:[]};
+    if(input.operation==='TASKS')return {year:2027,firstYear:2026,canReadGroup:true,canPublish:admin,canReviewLeadership:true,tasks:[]};
+    if(input.operation==='LEADERSHIP')return {tasks:[
+     {name:'Substituto de teste',subjectGroup:'substitute',subjectUid:'substitute',kind:'leadership',group:'leadership',campaign:'demo'},
+     {name:'Pessoa avaliada',subjectGroup:'team',subjectUid:'member',kind:'leadership',group:'leadership',campaign:'demo'}
+    ]};
+    if(input.operation==='AVERAGES'&&input.group==='substitute')return {members:[{name:'Substituto de teste',percentage:75}]};
     if(input.operation==='AVERAGES')return {members:[{name:'Pessoa avaliada',percentage:75}],...(admin?{
      leadershipMembers:input.year===2027?[
-      {name:'Pessoa avaliada',percentages:[100,50,75],ownSlot:-1,total:75},
+      {name:'Substituto de teste',subjectGroup:'substitute',percentages:[75,50,100],ownSlot:-1,total:75},
+      {name:'Pessoa avaliada',subjectGroup:'team',percentages:[100,50,75],ownSlot:-1,total:75},
       {name:'Gestor de teste',percentages:[100,null,80],ownSlot:1,total:90},
       {name:'Pessoa com nota pendente',percentages:[75,null,null],ownSlot:-1,total:null}
      ]:[{name:'Pessoa avaliada',percentages:[null,null,null],ownSlot:-1,total:null}]
@@ -164,11 +170,22 @@ test('administrador consulta as três notas administrativas em porcentagem e o t
    await page.goto(preview.url+'?account='+account+'#/management-hub');
    await page.getByRole('dialog',{name:'Governança'}).waitFor();
    await page.evaluate(()=>{location.hash='#/functional-evaluation/pessoas';});
+   await page.getByRole('button',{name:'AVALIAÇÃO DOS GESTORES ADMINISTRATIVOS E OPERACIONAL',exact:true}).click();
+   const subject=page.getByRole('combobox',{name:'Usuário'});
+   assert.equal(await page.locator('[data-evaluation-group]').count(),0);
+   await subject.locator('optgroup[label="Substitutos"]').waitFor({state:'attached'});
+   assert.deepEqual(await subject.locator('optgroup').evaluateAll(groups=>groups.map(group=>group.label)),['Efetivos','Substitutos']);
+   await subject.selectOption({label:'Substituto de teste'});
+   assert.equal(await subject.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 243, 210)');
+   await page.getByRole('combobox',{name:/Pergunta 1/}).waitFor();
+   await page.getByRole('button',{name:'Voltar',exact:true}).click();
    await page.getByRole('button',{name:'MÉDIA INDIVIDUAL',exact:true}).click();
+   assert.equal(await page.locator('[data-evaluation-group]').count(),0);
    const report=page.getByRole('region',{name:'Notas dos gestores administrativos'});
    if(account!=='mode-owner'){
     await page.getByRole('columnheader',{name:'Média',exact:true}).waitFor();
     assert.equal(await report.count(),0);
+    assert.equal(await page.locator('tbody[data-subject-group="substitute"] th[scope="row"]').textContent(),'Substituto de teste');
     continue;
    }
    await report.waitFor();
@@ -176,6 +193,10 @@ test('administrador consulta as três notas administrativas em porcentagem e o t
     ['Integrante','Nota 1Gestor operacional','Nota 2Adriano','Nota 3Leonardo','TotalMédia calculada']);
    assert.deepEqual(await report.getByRole('row').filter({hasText:'Pessoa avaliada'}).getByRole('cell').allTextContents(),
     ['100%','50%','75%','75%']);
+   const substitute=report.getByRole('row').last();
+   assert.equal(await substitute.getByRole('rowheader').textContent(),'Substituto de teste');
+   assert.deepEqual(await substitute.getByRole('cell').allTextContents(),['75%','50%','100%','75%']);
+   assert.equal(await substitute.evaluate(row=>getComputedStyle(row.parentElement).backgroundColor),'rgb(255, 243, 210)');
    assert.equal(await report.getByLabel('Não se aplica ao próprio gestor').count(),1);
    assert.equal(await report.getByText('Pendente',{exact:true}).count(),1);
    assert.ok(await report.evaluate(node=>node.scrollWidth>node.clientWidth));

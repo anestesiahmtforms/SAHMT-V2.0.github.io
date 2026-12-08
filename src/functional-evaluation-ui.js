@@ -22,7 +22,7 @@ const pointsFormat = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
 const titles = {
   self:'AUTOAVALIAÇÃO',
   individual:'AVALIAÇÃO INDIVIDUAL',
-  leadership:'AVALIAÇÃO DOS GESTORES ADMINISTRATIVOS',
+  leadership:'AVALIAÇÃO DOS GESTORES ADMINISTRATIVOS E OPERACIONAL',
   averages:'MÉDIA INDIVIDUAL'
 };
 
@@ -45,12 +45,21 @@ function adminForm(data) {
       '<button type="submit" class="primary-button">Publicar questionário</button></form>');
 }
 
-function questionnaire(people,self) {
+function questionnaire(people,self,grouped=false) {
   if (!people.length) return '<p>Nenhum questionário pendente.</p>';
+  const options = people.map((person,index) => ({
+    group:person.subjectGroup ?? 'team',
+    markup:'<option value="' + index + '">' + esc(person.name +
+      (groups[person.group] ? ' · ' + groups[person.group] : '')) + '</option>'
+  }));
+  const subjectOptions = grouped ? Object.entries(groups).map(([group,label]) => {
+    const members = options.filter(option=>option.group===group);
+    return members.length ? '<optgroup label="' + label + '" data-subject-group="' + group + '">' +
+      members.map(option=>option.markup).join('') + '</optgroup>' : '';
+  }).join('') : options.map(option=>option.markup).join('');
   const subject = self ? '<p><strong>' + esc(people[0].name) + '</strong></p>' :
     '<label>Usuário<select name="subject" required><option value="">Selecione</option>' +
-    people.map((person,index) => '<option value="' + index + '">' + esc(person.name +
-      (groups[person.group] ? ' · ' + groups[person.group] : '')) + '</option>').join('') + '</select></label>';
+    subjectOptions + '</select></label>';
   return '<form data-evaluation-ballot autocomplete="off">' + subject +
     '<fieldset data-evaluation-questions' + (self ? '' : ' hidden disabled') + '><legend>Comportamentos no período avaliado</legend>' +
     (self ? '' : '<p>A média considera os itens observados. Registre pelo menos uma nota.</p>') +
@@ -63,15 +72,23 @@ function questionnaire(people,self) {
     '<button type="submit" class="primary-button">Enviar questionário</button></fieldset></form>';
 }
 
+function groupedScoreRows(members,renderRow,columnCount) {
+  const team = members.filter(member=>member.subjectGroup!=='substitute');
+  const substitutes = members.filter(member=>member.subjectGroup==='substitute');
+  return '<tbody>' + team.map(renderRow).join('') + '</tbody>' +
+    (substitutes.length ? '<tbody data-subject-group="substitute"><tr><th scope="rowgroup" colspan="' + columnCount +
+      '">Substitutos</th></tr>' + substitutes.map(renderRow).join('') + '</tbody>' : '');
+}
+
 function reportMarkup(members,self) {
   if (!self) {
     if (!members.length) return '<p>Nenhuma rodada publicada para este grupo.</p>';
-    return '<table class="functional-evaluation-report"><thead><tr><th scope="col">Integrante</th><th scope="col">Média</th></tr></thead><tbody>' +
-      members.map(member => '<tr><th scope="row">' + esc(member.name) + '</th><td>' +
+    return '<table class="functional-evaluation-report"><thead><tr><th scope="col">Integrante</th><th scope="col">Média</th></tr></thead>' +
+      groupedScoreRows(members,member => '<tr><th scope="row">' + esc(member.name) + '</th><td>' +
         (normalizePercentage(member.percentage) === null ? 'Aguardando as três avaliações' :
           '<strong>' + formatPerformancePercentage(member.percentage) + '</strong><small>' +
           pointsFormat.format(member.percentage * maximumPoints / 100) + ' de ' + maximumPoints + ' pontos</small>') +
-        '</td></tr>').join('') + '</tbody></table>';
+        '</td></tr>',2) + '</table>';
   }
   const responses = members.filter(member => member.answers);
   if (!responses.length) return '<p>Nenhuma autoavaliação enviada neste grupo.</p>';
@@ -86,19 +103,19 @@ function reportMarkup(members,self) {
 }
 
 function leadershipReport(members) {
-  if (!members.length) return '<p>Nenhum efetivo ativo disponível para avaliação.</p>';
+  if (!members.length) return '<p>Nenhum integrante ativo disponível para avaliação.</p>';
   const managers = ['Gestor operacional','Adriano','Leonardo'];
+  const row = member=>'<tr><th scope="row">' + esc(member.name) + '</th>' +
+    managers.map((_,index)=>member.ownSlot===index
+      ? '<td><span aria-label="Não se aplica ao próprio gestor" title="Não se aplica ao próprio gestor">—</span></td>'
+      : '<td>' + formatPerformancePercentage(member.percentages?.[index]) + '</td>').join('') +
+    '<td><strong>' + (normalizePercentage(member.total)===null?'Pendente':formatPerformancePercentage(member.total)) + '</strong></td></tr>';
   return '<div class="functional-evaluation-score-scroll" role="region" aria-label="Notas dos gestores administrativos" tabindex="0">' +
     '<table class="functional-evaluation-report functional-evaluation-manager-scores">' +
-    '<caption>Avaliação dos Gestores Administrativos</caption><thead><tr><th scope="col">Integrante</th>' +
+    '<caption>Avaliação dos Gestores Administrativos e Operacional</caption><thead><tr><th scope="col">Integrante</th>' +
     managers.map((name,index)=>'<th scope="col">Nota ' + (index+1) + '<small>' + name + '</small></th>').join('') +
-    '<th scope="col">Total<small>Média calculada</small></th></tr></thead><tbody>' +
-    members.map(member=>'<tr><th scope="row">' + esc(member.name) + '</th>' +
-      managers.map((_,index)=>member.ownSlot===index
-        ? '<td><span aria-label="Não se aplica ao próprio gestor" title="Não se aplica ao próprio gestor">—</span></td>'
-        : '<td>' + formatPerformancePercentage(member.percentages?.[index]) + '</td>').join('') +
-      '<td><strong>' + (normalizePercentage(member.total)===null?'Pendente':formatPerformancePercentage(member.total)) + '</strong></td></tr>').join('') +
-    '</tbody></table></div><p class="functional-evaluation-score-note">O total aparece após o envio das notas aplicáveis. Para um gestor avaliado, o total usa as duas notas dos colegas.</p>';
+    '<th scope="col">Total<small>Média calculada</small></th></tr></thead>' + groupedScoreRows(members,row,5) +
+    '</table></div><p class="functional-evaluation-score-note">O total aparece após o envio das notas aplicáveis. Para um gestor avaliado, o total usa as duas notas dos colegas.</p>';
 }
 
 export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requiredCampaign='',participantOnly=false,onSelfSubmitted=()=>{}}={}) {
@@ -108,7 +125,6 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
   let formTasks = [];
   let busy = false;
   let revision = 0;
-  let reportGroup = 'team';
   let selectedYear;
   let leadershipLoad;
   let adminData;
@@ -170,11 +186,17 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
     const own = self && !data.canReadGroup;
     target.innerHTML = '<p role="status">Carregando…</p>';
     try {
-      const result = await (leadership ? leadershipTasks() : request({operation:self ? 'SELF_REPORT' : 'AVERAGES',year:selectedYear,...(own ? {own:true} : {group:self?'team':reportGroup})}));
+      const year = selectedYear;
+      const result = await (leadership ? leadershipTasks() :
+        self ? request({operation:'SELF_REPORT',year,...(own ? {own:true} : {group:'team'})}) :
+          Promise.all(Object.keys(groups).map(group=>request({operation:'AVERAGES',year,group}))).then(([team,substitutes])=>({
+            ...team,
+            members:[...team.members,...substitutes.members.map(member=>({...member,subjectGroup:'substitute'}))]
+          })));
       if (!live() || ticket !== revision || !target.isConnected) return;
       if (leadership) {
         formTasks = result.tasks;
-        target.innerHTML = questionnaire(formTasks,false);
+        target.innerHTML = questionnaire(formTasks,false,true);
       } else if (!self && data.canPublish && Array.isArray(result.leadershipMembers)) {
         target.innerHTML = leadershipReport(result.leadershipMembers) +
           (result.members.length ? '<details><summary>Avaliações individuais das rodadas publicadas</summary>' + reportMarkup(result.members,false) + '</details>' : '');
@@ -205,7 +227,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
     const self = view === 'self';
     const acceptsResponses = Boolean(requiredCampaign) || selectedYear === data.year;
     const report = !requiredCampaign && (view === 'averages' || self && (data.canReadGroup || !acceptsResponses && data.selfEligible));
-    const reportTitle = self ? (data.canReadGroup ? 'Autoavaliações dos efetivos' : 'Minha autoavaliação') : 'Resultados do grupo';
+    const reportTitle = self ? (data.canReadGroup ? 'Autoavaliações dos efetivos' : 'Minha autoavaliação') : 'Resultados das avaliações';
     const years = requiredCampaign ? [selectedYear] :
       Array.from({length:data.year-data.firstYear+1},(_,index)=>data.year-index);
     formTasks = view === 'individual' ? data.tasks.filter(task => task.kind === 'manager') :
@@ -228,8 +250,6 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
       (acceptsResponses && view === 'leadership' ? '<div data-evaluation-leadership></div>' : '') +
       (!acceptsResponses && view !== 'averages' ? '<p>O envio de questionários está disponível para o ano atual.</p>' : '') +
       (report && !self ? '<section class="functional-evaluation-report-panel" aria-label="' + reportTitle + '">' +
-        '<label>Grupo<select data-evaluation-group>' + Object.entries(groups).map(([id,name]) =>
-            '<option value="' + id + '"' + (reportGroup === id ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></label>' +
         '<div data-evaluation-report aria-live="polite"></div></section>' : '');
     if (focus) panel.querySelector('[data-evaluation-form-title]')?.focus();
     void loadPanel();
@@ -282,11 +302,6 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
         render();
         panel.querySelector('[data-evaluation-year]')?.focus();
       }
-      return;
-    }
-    if (event.target.matches('[data-evaluation-group]')) {
-      reportGroup = event.target.value;
-      void loadPanel();
       return;
     }
     if (!event.target.matches('[name="subject"]')) return;

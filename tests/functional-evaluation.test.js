@@ -80,7 +80,7 @@ function fixture({affiliations={},inactive=[]}={}) {
     retryNextWrite:() => {retry = true;},
     publish:group => act('francisco','PUBLISH',{group,reviewers:chosen}),
     task:(uid,subjectUid,kind='manager') => act(uid,'TASKS').tasks.find(task => task.subjectUid === subjectUid && task.kind === kind),
-    submit:(uid,{name,managerSlot,...task},score) => act(uid,'SUBMIT',{...task,answers:Array.isArray(score)?score:Array(5).fill(score)}),
+    submit:(uid,{name,managerSlot,subjectGroup,...task},score) => act(uid,'SUBMIT',{...task,answers:Array.isArray(score)?score:Array(5).fill(score)}),
     percentage:uid => act(uid,'RESULT',{subjectUid:uid}).percentage
   };
 }
@@ -248,7 +248,7 @@ test('uma antiga função de gestor não autoriza avaliar após mudança para Su
   assert.throws(()=>f.submit('marcio',task,4),/FK_AUTH_DENIED/);
 });
 
-test('os três gestores e o coordenador avaliam todos os efetivos ativos, exceto a si mesmos',() => {
+test('os três gestores e o coordenador avaliam efetivos e substitutos ativos, exceto a si mesmos',() => {
   const f = fixture();
   assert.throws(()=>f.act('ana','LEADERSHIP'),/FK_AUTH_DENIED/);
   assert.equal(f.act('ana','TASKS').canReviewLeadership,false);
@@ -258,9 +258,16 @@ test('os três gestores e o coordenador avaliam todos os efetivos ativos, exceto
   const effectiveUids = ['francisco',...f.chosen,'ana','bia'];
   for (const uid of ['francisco',...f.chosen]) {
     const options = f.act(uid,'LEADERSHIP').tasks;
-    assert.deepEqual(options.map(task=>task.subjectUid).sort(),effectiveUids.filter(person=>person!==uid).sort());
+    assert.deepEqual(options.filter(task=>task.subjectGroup==='team').map(task=>task.subjectUid).sort(),effectiveUids.filter(person=>person!==uid).sort());
+    const substitute=options.at(-1);
+    assert.equal(substitute.subjectUid,'caio');
+    assert.equal(substitute.subjectGroup,'substitute');
+    assert.throws(()=>f.act('caio','LEADERSHIP'),/FK_AUTH_DENIED/);
+    assert.throws(()=>f.submit('caio',substitute,4),/FK_AUTH_DENIED/);
+    assert.equal(f.submit(uid,substitute,3).code,'FK_EVALUATION_SAVED');
+    assert.ok(f.act(uid,'LEADERSHIP').tasks.every(task=>task.subjectUid!=='caio'));
     const effective=options.find(task=>task.subjectUid==='ana');
-    for(const subjectUid of [uid,'caio','duda','sem-cadastro'])assert.throws(()=>f.submit(uid,{...effective,subjectUid},3),/FK_AUTH_DENIED/);
+    for(const subjectUid of [uid,'duda','sem-cadastro'])assert.throws(()=>f.submit(uid,{...effective,subjectUid},3),/FK_AUTH_DENIED/);
     assert.equal(f.submit(uid,effective,4).code,'FK_EVALUATION_SAVED');
     assert.equal(f.submit(uid,effective,1).code,'FK_EVALUATION_SAVED');
     assert.equal(f.act(uid,'LEADERSHIP').tasks.length,effectiveUids.length-2);
@@ -268,10 +275,10 @@ test('os três gestores e o coordenador avaliam todos os efetivos ativos, exceto
     if(uid!=='francisco')f.submit(uid,options.find(task=>task.subjectUid==='francisco'),2);
   }
   assert.equal(f.percentage('francisco'),null);
-  assert.equal(f.docs.size,8);
+  assert.equal(f.docs.size,12);
 });
 
-test('exige vínculo efetivo e acesso ativo ao listar e no momento de enviar',() => {
+test('exige vínculo elegível e acesso ativo ao listar e no momento de enviar',() => {
   const affiliations={};
   const f=fixture({affiliations,inactive:['bia']});
   for(const reviewer of ['francisco',...f.chosen]){
@@ -280,7 +287,7 @@ test('exige vínculo efetivo e acesso ativo ao listar e no momento de enviar',()
     assert.throws(()=>f.submit(reviewer,{...options[0],subjectUid:'bia'},4),/FK_AUTH_DENIED/);
   }
   const task=f.act('francisco','LEADERSHIP').tasks.find(person=>person.subjectUid==='ana');
-  affiliations.ana='substitute';
+  affiliations.ana='resident';
   assert.throws(()=>f.submit('francisco',task,4),/FK_AUTH_DENIED/);
   assert.ok(f.act('francisco','LEADERSHIP').tasks.every(person=>person.subjectUid!=='ana'));
 });
@@ -299,13 +306,19 @@ test('Média Individual apresenta as notas administrativas na ordem exigida apen
   submit('francisco','ana',1);
   submit('adriano','ana',[2,2,0,0,0],true);
   submit('leonardo','ana',3);
-  assert.deepEqual(report('Ana'),{name:'Ana',percentages:[100,50,75],ownSlot:-1,total:75});
+  assert.deepEqual(report('Ana'),{name:'Ana',subjectGroup:'team',percentages:[100,50,75],ownSlot:-1,total:75});
   submit('marcio','adriano',4);
   submit('leonardo','adriano',2);
-  assert.deepEqual(report('Avaliador de Teste C'),{name:'Avaliador de Teste C',percentages:[100,null,50],ownSlot:1,total:75});
+  assert.deepEqual(report('Avaliador de Teste C'),{name:'Avaliador de Teste C',subjectGroup:'team',percentages:[100,null,50],ownSlot:1,total:75});
   for(const uid of f.chosen)assert.equal(f.act(uid,'AVERAGES',{group:'team'}).leadershipMembers,undefined);
   assert.throws(()=>f.act('ana','AVERAGES',{group:'team'}),/FK_AUTH_DENIED/);
+  submit('marcio','caio',3);
+  submit('adriano','caio',2);
+  submit('leonardo','caio',4);
+  const completeReport=f.act('francisco','AVERAGES',{group:'team'}).leadershipMembers;
+  assert.deepEqual(completeReport.at(-1),{name:'Caio',subjectGroup:'substitute',percentages:[75,50,100],ownSlot:-1,total:75});
   assert.equal(f.act('francisco','AVERAGES',{group:'substitute'}).leadershipMembers,undefined);
+  assert.equal(f.act('marcio','AVERAGES',{group:'substitute'}).leadershipMembers,undefined);
   f.setYear(2027);
   assert.equal(report('Ana',2026).total,75);
   assert.equal(report('Ana',2027).total,null);

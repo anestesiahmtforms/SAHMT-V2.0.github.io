@@ -65,6 +65,13 @@
   width: min(100%, 24rem);
   justify-self: center;
 }
+.functional-evaluation-body [data-subject-group="substitute"],
+.functional-evaluation-body [data-subject-group="substitute"] option,
+.functional-evaluation-body [name="subject"]:has([data-subject-group="substitute"] option:checked) {
+  background-color: #fff3d2;
+  color: #753900;
+}
+.functional-evaluation-report th[scope="rowgroup"] { background-color: #f6dfaa; }
 .functional-evaluation-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

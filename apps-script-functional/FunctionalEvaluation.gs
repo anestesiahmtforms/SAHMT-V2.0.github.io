@@ -154,9 +154,12 @@ function functionalEvaluation_(idToken, input) {
   }
 
   function leadershipRoster(reader) {
-    return functionalEvaluationRoster_(reader).filter(function(person) {
-      return person.group === 'team' &&
+    var eligible = functionalEvaluationRoster_(reader).filter(function(person) {
+      return FK_EVALUATION_GROUPS_.includes(person.group) &&
         (person.uid !== coordinatorUid || person.email === FK_EVALUATION_COORDINATOR_);
+    });
+    return FK_EVALUATION_GROUPS_.flatMap(function(group) {
+      return eligible.filter(function(person) { return person.group === group; });
     });
   }
 
@@ -187,7 +190,7 @@ function functionalEvaluation_(idToken, input) {
       var submitted = percentages.filter(function(value) { return value !== null; });
       var required = orderedUids.length - (ownSlot >= 0 ? 1 : 0);
       var total = submitted.length === required ? submitted.reduce(function(sum, value) { return sum + value; }, 0) / required : null;
-      return {name:person.name, percentages:percentages, ownSlot:ownSlot, total:total};
+      return {name:person.name, subjectGroup:person.group, percentages:percentages, ownSlot:ownSlot, total:total};
     });
   }
 
@@ -196,7 +199,7 @@ function functionalEvaluation_(idToken, input) {
     var people = leadershipRoster(getFkSnapshotAccessToken_(fkSetting_('reader'))).filter(function(person) { return person.uid !== actor.uid; });
     var receipts = read(people.map(function(person) { return receiptPath(campaign,person.uid,'leadership'); }));
     return {code:'FK_EVALUATION_LEADERSHIP', tasks:people.filter(function(_,index) { return !receipts[index]; }).map(function(person) {
-      return {subjectUid:person.uid, name:person.name, kind:'leadership', group:'leadership', campaign:campaign};
+      return {subjectUid:person.uid, name:person.name, subjectGroup:person.group, kind:'leadership', group:'leadership', campaign:campaign};
     })};
   }
   if (operation === 'SELF_REPORT' || operation === 'AVERAGES' || operation === 'MEDIANS') {
@@ -394,7 +397,7 @@ function fkCanReceiveLeadershipEvaluation_(uid, coordinatorUid) {
   if (!profile || profile.uid !== uid || profile.active !== true || profile.access !== true || !email ||
       fkIsSharedMailbox_(email) || uid === coordinatorUid && email !== FK_EVALUATION_COORDINATOR_) return false;
   var category = readFaDocument_(reader, 'userCategories/' + sha256Hex_(JSON.stringify(email)));
-  return fkInstitutionalGroup_(category,uid,email) === 'team';
+  return FK_EVALUATION_GROUPS_.includes(fkInstitutionalGroup_(category,uid,email));
 }
 
 function fkEvaluationManagerUids_(configuration) {
