@@ -16,8 +16,17 @@ const reviewers = [
 const roster = [...reviewers.map(person=>({...person,group:'team'})),{uid:'ana',name:'Ana',group:'team'},{uid:'bia',name:'Bia',group:'team'},
   {uid:'caio',name:'Caio',group:'substitute'},{uid:'duda',name:'Duda',group:'resident'}];
 
-function fixture({affiliations={}}={}) {
+function fixture({affiliations={},inactive=[]}={}) {
   const accountEmail=uid=>uid==='francisco'?'wx2064@gmail.com':uid+'@example.invalid';
+  const categoryId=email=>createHash('sha256').update(JSON.stringify(email)).digest('hex');
+  const profiles=roster.map(person=>({...person,id:person.uid,email:accountEmail(person.uid),
+    active:!inactive.includes(person.uid),access:true}));
+  const categories=()=>profiles.map(person=>({id:categoryId(person.email),uid:person.uid,email:person.email,
+    group:affiliations[person.uid]??person.group}));
+  const readFaDocument=(_token,path)=>{
+    const [collection,id]=path.split('/');
+    return (collection==='users'?profiles:categories()).find(row=>row.id===id)??null;
+  };
   const docs = new Map();
   let version = 0, campaign = 0, retry = false, year = 2026;
   const readBatches = [];
@@ -30,11 +39,9 @@ function fixture({affiliations={}}={}) {
     normalizeEmail_: value=>String(value||'').toLowerCase(),
     fkIsSharedMailbox_: ()=>false,
     fkInstitutionalGroup_: (assignment,uid,email)=>assignment?.uid===uid&&assignment.email===email?assignment.group:null,
-    readFaDocuments_: (_token,paths)=>paths.map(path=>{
-      const person=roster.find(row=>path==='users/'+row.uid||
-        path==='userCategories/'+createHash('sha256').update(JSON.stringify(accountEmail(row.uid))).digest('hex'));
-      return person?{...person,email:accountEmail(person.uid),group:affiliations[person.uid]??person.group,active:true,access:true}:null;
-    }),
+    readFaDocument_: readFaDocument,
+    readFaDocuments_: (token,paths)=>paths.map(path=>readFaDocument(token,path)),
+    fkReadFaRoster_: ()=>[profiles,categories()],
     assertFunctionalFolderEnabled_() {},
     fkSetting_: () => 'fake',
     getFkSnapshotAccessToken_: () => 'fake-token',
@@ -61,7 +68,6 @@ function fixture({affiliations={}}={}) {
     }}
   });
   vm.runInContext(script,context);
-  context.functionalEvaluationRoster_ = () => roster.map(person=>({...person,email:accountEmail(person.uid),group:affiliations[person.uid]??person.group}));
   const act = (uid,operation,input={}) => JSON.parse(JSON.stringify(context.functionalEvaluation_(uid,{operation,...input})));
   const chosen = ['leonardo','adriano','marcio'];
   docs.set('projects/fake/databases/(default)/documents/functionalEvaluationConfig/managers',
@@ -240,32 +246,41 @@ test('uma antiga função de gestor não autoriza avaliar após mudança para Su
   assert.throws(()=>f.submit('marcio',task,4),/FK_AUTH_DENIED/);
 });
 
-test('os três gestores e o coordenador podem avaliar os demais, com autoresposta rejeitada no servidor',() => {
+test('os três gestores e o coordenador avaliam todos os efetivos ativos, exceto a si mesmos',() => {
   const f = fixture();
   assert.throws(()=>f.act('ana','LEADERSHIP'),/FK_AUTH_DENIED/);
   assert.equal(f.act('ana','TASKS').canReviewLeadership,false);
   assert.equal(f.act('francisco','TASKS').managerSlot,0);
   const tasks = f.act('francisco','LEADERSHIP').tasks;
-  assert.deepEqual(tasks.map(task=>task.subjectUid),f.chosen);
   assert.throws(()=>f.submit('ana',tasks[0],4),/FK_AUTH_DENIED/);
-  assert.throws(()=>f.submit('francisco',{...tasks[0],subjectUid:'ana'},4),/FK_AUTH_DENIED/);
-  assert.throws(()=>f.submit('francisco',{...tasks[0],subjectUid:'francisco'},4),/FK_AUTH_DENIED/);
-  f.submit('francisco',tasks[0],4);
-  f.submit('francisco',tasks[0],1);
-  assert.equal(f.act('francisco','LEADERSHIP').tasks.length,2);
-  for (const uid of f.chosen) {
+  const effectiveUids = ['francisco',...f.chosen,'ana','bia'];
+  for (const uid of ['francisco',...f.chosen]) {
     const options = f.act(uid,'LEADERSHIP').tasks;
-    assert.deepEqual(options.map(task=>task.subjectUid).sort(),[...f.chosen.filter(manager=>manager!==uid),'francisco','ana','bia'].sort());
+    assert.deepEqual(options.map(task=>task.subjectUid).sort(),effectiveUids.filter(person=>person!==uid).sort());
     const effective=options.find(task=>task.subjectUid==='ana');
-    for(const subjectUid of ['caio','duda','sem-cadastro'])assert.throws(()=>f.submit(uid,{...effective,subjectUid},3),/FK_AUTH_DENIED/);
-    f.submit(uid,effective,4);
+    for(const subjectUid of [uid,'caio','duda','sem-cadastro'])assert.throws(()=>f.submit(uid,{...effective,subjectUid},3),/FK_AUTH_DENIED/);
+    assert.equal(f.submit(uid,effective,4).code,'FK_EVALUATION_SAVED');
+    assert.equal(f.submit(uid,effective,1).code,'FK_EVALUATION_SAVED');
+    assert.equal(f.act(uid,'LEADERSHIP').tasks.length,effectiveUids.length-2);
     assert.equal(f.act(uid,'LEADERSHIP').tasks.some(task=>task.subjectUid==='ana'),false);
-    const coordinator = options.find(task=>task.subjectUid==='francisco');
-    assert.throws(()=>f.submit(uid,{...coordinator,subjectUid:uid},3),/FK_AUTH_DENIED/);
-    f.submit(uid,coordinator,2);
+    if(uid!=='francisco')f.submit(uid,options.find(task=>task.subjectUid==='francisco'),2);
   }
   assert.equal(f.percentage('francisco'),null);
   assert.equal(f.docs.size,8);
+});
+
+test('exige vínculo efetivo e acesso ativo ao listar e no momento de enviar',() => {
+  const affiliations={};
+  const f=fixture({affiliations,inactive:['bia']});
+  for(const reviewer of ['francisco',...f.chosen]){
+    const options=f.act(reviewer,'LEADERSHIP').tasks;
+    assert.ok(options.every(task=>task.subjectUid!=='bia'));
+    assert.throws(()=>f.submit(reviewer,{...options[0],subjectUid:'bia'},4),/FK_AUTH_DENIED/);
+  }
+  const task=f.act('francisco','LEADERSHIP').tasks.find(person=>person.subjectUid==='ana');
+  affiliations.ana='substitute';
+  assert.throws(()=>f.submit('francisco',task,4),/FK_AUTH_DENIED/);
+  assert.ok(f.act('francisco','LEADERSHIP').tasks.every(person=>person.subjectUid!=='ana'));
 });
 
 test('duas avaliações antigas registradas como totais são aproveitadas na média',() => {
