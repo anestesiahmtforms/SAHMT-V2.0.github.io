@@ -6,7 +6,7 @@ import {calculateMonth,monthlySeries,productionTotals,aggregateResults,periodKey
 import {createDraftStore} from './qmentum-data.js';
 import {escapeQ as e,MONTHS,chartPercent,annualColumnChart,exportQmentumCsv,indicatorRate} from './qmentum-charts.js';
 import {dashboardGoal,fastingIndicator} from './qmentum-institutional-targets.js';
-import {QMENTUM_TECHNICAL_SHEETS} from './qmentum-technical-sheets.js';
+import {qmentumTechnicalSheetUrl} from './qmentum-technical-sheets.js';
 import {quarterFacts,sameAnalysisFacts} from './qmentum-quarterly.js';
 import {mountQmentumPrintInput} from './qmentum-print-ui.js';
 import {monthlyPrintSummary,mountMonthlyPrints} from './qmentum-monthly-print-ui.js';
@@ -78,7 +78,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    return `<article class="qm-indicator" data-qm-card="${indicator.id}" data-qm-colors="${higherIsBetter?'higher':'lower'}">
    <h2 class="qm-indicator__name">${e(indicator.name)}</h2>
    ${annualColumnChart(series,lastMonth,indicator.direction,{
-    benchmark:dashboardGoal(indicator.id),higherIsBetter,technicalSheetId:QMENTUM_TECHNICAL_SHEETS[indicator.id]
+    benchmark:dashboardGoal(indicator.id),higherIsBetter,technicalSheetUrl:qmentumTechnicalSheetUrl(indicator.id)
    })}
    <button type="button" class="qm-analysis-button" data-qm-indicator="${indicator.id}" aria-label="ANÁLISE DO INDICADOR: ${e(indicator.name)}">ANÁLISE DO INDICADOR</button>
   </article>`;
@@ -87,7 +87,9 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    ${annualColumnChart(Array.from({length:12},(_,i)=>{
     const value=fastingRows.find(item=>item.month===i+1);
     return {month:i+1,result:value?{ratio:value.assessed?value.withinEightHours/value.assessed:null,status:value.assessed?'VALID':'NOT_APPLICABLE'}:null};
-   }),lastMonth,'higher',{benchmark:fastingIndicator.benchmark,higherIsBetter:true})}
+   }),lastMonth,'higher',{
+    benchmark:fastingIndicator.benchmark,higherIsBetter:true,technicalSheetUrl:qmentumTechnicalSheetUrl('fasting')
+   })}
    ${button('fasting-entry','Dados mensais de jejum')}
   </article>`;
   grid.scrollTop=scroll;

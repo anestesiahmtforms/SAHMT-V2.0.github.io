@@ -437,7 +437,7 @@ test('jejum usa as próprias contagens por competência, separado de cirurgia se
   await close(page);
   assert.equal(await card.locator('[data-qm-column="4"] .qm-annual-value').textContent(),'90,00%');
   assert.equal(await card.locator('[data-qm-column="4"]').getAttribute('data-qm-rate-band'),'yellow');
-  assert.match(await captionText(card,'Jejum'),/Meta: = 100,00%/);
+  assert.match(await captionText(card,'Jejum'),/Limite mínimo: ≥ 95,00%/);
   assert.equal(await card.locator('[data-state="missing"]').count(),10);
   assert.ok(await page.locator('[data-qm-card="QM18"]').count());
   await openEntry(page,4);
@@ -456,8 +456,8 @@ test('abre as fichas técnicas vinculadas em outra aba e mantém acesso em anos 
   const pdfUrl='https://drive.google.com/file/d/1tqlIXDnWLLqM_oSVpSeSwp883113xgpH/view';
   await context.route('https://drive.google.com/file/d/**',route=>route.fulfill({contentType:'text/plain',body:'Prévia externa'}));
   await fixture(page,base);
-  assert.equal(await page.locator('.qm-benchmark-caption .qm-technical-sheet').count(),16);
-  const missing=['QM08','QM18','fasting'];
+  assert.equal(await page.locator('.qm-benchmark-caption .qm-technical-sheet').count(),17);
+  const missing=['QM08','QM18'];
   for(const id of missing)assert.equal(await page.locator('[data-qm-card="'+id+'"] a.qm-technical-sheet').count(),0,id);
   const card=page.locator('[data-qm-card="QM01"]');
   const link=card.getByRole('link',{name:/Ficha Técnica/});
@@ -471,6 +471,14 @@ test('abre as fichas técnicas vinculadas em outra aba e mantém acesso em anos 
   await opened.waitForURL(pdfUrl);
   assert.ok(page.url().startsWith(base));
   await opened.close();
+  const fastingLink=page.locator('[data-qm-card="fasting"]').getByRole('link',{name:/Ficha Técnica/});
+  const fastingPdf=await fastingLink.getAttribute('href');
+  assert.equal(new URL(fastingPdf,base).href,base+'assets/qmentum/ficha-tecnica-jejum-pre-operatorio.pdf');
+  assert.equal(await fastingLink.getAttribute('target'),'_blank');
+  const response=await context.request.get(new URL(fastingPdf,base).href);
+  assert.equal(response.status(),200);
+  assert.match(response.headers()['content-type'],/^application\/pdf/);
+  assert.equal((await response.body()).toString('ascii',0,5),'%PDF-');
   await page.locator('#qm-year').selectOption('2027');
   await card.getByText('Nenhuma competência disponível neste ano.').waitFor();
   assert.equal(await link.getAttribute('href'),pdfUrl);

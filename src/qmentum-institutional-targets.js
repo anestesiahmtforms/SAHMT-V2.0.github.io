@@ -38,7 +38,7 @@ export function dashboardGoal(id) {
 export const fastingIndicator = {
  name:'Pacientes em pré-operatório com jejum de até 8 horas',
  benchmark:{
-  target:1, targetInclusive:true, exactTarget:true, direction:'higher', origin:'INSTITUTIONAL_TARGET',
+  target:.95, targetInclusive:true, direction:'higher', origin:'INSTITUTIONAL_TARGET',
   adoptedOn:'2026-12-08', referenceVersion:'sahmt-targets-2026-12-08',
   shortLabel:'Jejum de até 8 horas', originLabel:'Meta definida pelo SAHMT',
   criterion:'Proporção de pacientes avaliados no pré-operatório com jejum de até 8 horas.'

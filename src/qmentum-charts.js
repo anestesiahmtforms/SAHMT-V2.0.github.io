@@ -65,10 +65,11 @@ function benchmarkNotes(benchmark,target,direction,{varying=false,higherIsBetter
   ${sources.length?`<ul>${sources.map(source=>`<li><a href="${escapeQ(source.url)}" target="_blank" rel="noopener noreferrer">${escapeQ(source.title)}</a></li>`).join('')}</ul>`:''}
  </details>`;
 }
-export function annualColumnChart(series,lastMonth,direction,{benchmark=null,allowOverflow=false,higherIsBetter=false,resultLabels=RESULT_LABELS,technicalSheetId=null}={}) {
+const technicalSheetPath=/^(?:https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/view|\/(?:[\w.-]+\/)*assets\/qmentum\/[\w-]+\.pdf)$/;
+export function annualColumnChart(series,lastMonth,direction,{benchmark=null,allowOverflow=false,higherIsBetter=false,resultLabels=RESULT_LABELS,technicalSheetUrl=null}={}) {
  const months=series.slice(0,lastMonth);
- const sheetLink=technicalSheetId&&/^[A-Za-z0-9_-]+$/.test(technicalSheetId)
-  ?`<a class="qm-technical-sheet" href="https://drive.google.com/file/d/${technicalSheetId}/view" target="_blank" rel="noopener noreferrer" aria-label="Ficha Técnica (PDF, abre em nova aba)">Ficha Técnica</a>`:'';
+ const sheetLink=typeof technicalSheetUrl==='string'&&technicalSheetPath.test(technicalSheetUrl)
+  ?`<a class="qm-technical-sheet" href="${escapeQ(technicalSheetUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Ficha Técnica (PDF, abre em nova aba)">Ficha Técnica</a>`:'';
  if(!months.length){
   const empty='<p class="qm-annual-empty">Nenhuma competência disponível neste ano.</p>';
   return sheetLink?`<div class="qm-benchmark-with-sheet">${empty}${sheetLink}</div>`:empty;

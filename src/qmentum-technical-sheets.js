@@ -1,5 +1,5 @@
 // Individual PDF files in the institutional Google Drive folder.
-export const QMENTUM_TECHNICAL_SHEETS=Object.freeze({
+const driveSheetIds=Object.freeze({
  QM01:'1tqlIXDnWLLqM_oSVpSeSwp883113xgpH',
  QM02:'1ySTfCrmevDZkxYGwmufWJxXcUNk8oYiV',
  QM03:'1QAfCYrbzCOOycr3btQZ-CcqoO01SCdFo',
@@ -17,3 +17,8 @@ export const QMENTUM_TECHNICAL_SHEETS=Object.freeze({
  QM16:'1NBk500G7EwhlXpJlz6e3VAjqgc63tBy9',
  QM17:'1ISkUR17ny6mU9D7y0pfwuy6JXN33r5gf'
 });
+
+export function qmentumTechnicalSheetUrl(indicatorId) {
+ if(indicatorId==='fasting')return import.meta.env.BASE_URL+'assets/qmentum/ficha-tecnica-jejum-pre-operatorio.pdf';
+ return Object.hasOwn(driveSheetIds,indicatorId)?`https://drive.google.com/file/d/${driveSheetIds[indicatorId]}/view`:null;
+}

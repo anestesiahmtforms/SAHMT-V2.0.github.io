@@ -21,7 +21,7 @@ test('metas institucionais usam os percentuais, comparadores e fontes solicitado
   if(['QM15','QM16'].includes(id))assert.match(chart,/0,00001%/);
   assert.ok(chart.includes(goal.targetInclusive?' · Meta atingida':' · Meta não atingida'),id);
  }
- assert.equal(fastingIndicator.benchmark.target,1);
+ assert.equal(fastingIndicator.benchmark.target,.95);
 });
 
 test('gráficos verdes usam os cortes exatos e aceitam 99% nas metas inclusivas',()=>{
@@ -32,7 +32,9 @@ test('gráficos verdes usam os cortes exatos e aceitam 99% nas metas inclusivas'
  assert.match(chart,/Mai: 99,00% · Meta atingida · verde/);
  assert.match(chart,/Jun: 99,00% · Meta atingida · verde/);
  assert.match(chart,/50% da meta: 49,50%/);
- const fastingChart=annualColumnChart(series,8,'higher',{benchmark:fastingIndicator.benchmark,higherIsBetter:true});
- assert.match(fastingChart,/Meta: = 100,00%/);
- assert.match(fastingChart,/Jul: 100,00% · Meta atingida · verde/);
+ const fastingSeries=[.94999,.95].map((ratio,index)=>({month:index+1,result:{status:'VALID',ratio}}));
+ const fastingChart=annualColumnChart(fastingSeries,2,'higher',{benchmark:fastingIndicator.benchmark,higherIsBetter:true});
+ assert.match(fastingChart,/Limite mínimo: ≥ 95,00%/);
+ assert.match(fastingChart,/Jan: 94,999% · Meta não atingida · amarelo/);
+ assert.match(fastingChart,/Fev: 95,00% · Meta atingida · verde/);
 });
