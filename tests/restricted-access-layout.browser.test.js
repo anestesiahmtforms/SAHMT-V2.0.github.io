@@ -150,7 +150,7 @@ test('administrador consulta as três notas administrativas em porcentagem e o t
   await page.route('**/src/functional-client.js*',route=>route.fulfill({contentType:'application/javascript',body:`
    export async function requestFunctionalEvaluation({input}){
     const admin=new URL(location.href).searchParams.get('account')==='mode-owner';
-    if(input.operation==='TASKS')return {year:2027,firstYear:2026,canReadGroup:true,canPublish:admin,canReviewLeadership:true,tasks:[]};
+    if(input.operation==='TASKS')return {year:2027,firstYear:2026,canReadGroup:true,canPublish:admin,canReviewLeadership:true,managerSlot:admin?0:1,tasks:[]};
     if(input.operation==='LEADERSHIP')return {tasks:[
      {name:'Substituto de teste',subjectGroup:'substitute',subjectUid:'substitute',kind:'leadership',group:'leadership',campaign:'demo'},
      {name:'Pessoa avaliada',subjectGroup:'team',subjectUid:'member',kind:'leadership',group:'leadership',campaign:'demo'}
@@ -170,7 +170,10 @@ test('administrador consulta as três notas administrativas em porcentagem e o t
    await page.goto(preview.url+'?account='+account+'#/management-hub');
    await page.getByRole('dialog',{name:'Governança'}).waitFor();
    await page.evaluate(()=>{location.hash='#/functional-evaluation/pessoas';});
-   await page.getByRole('button',{name:'AVALIAÇÃO DOS GESTORES ADMINISTRATIVOS E OPERACIONAL',exact:true}).click();
+   const leadership=page.getByRole('button',{name:'AVALIAÇÃO DOS GESTORES ADMINISTRATIVOS E OPERACIONAL',exact:true});
+   await leadership.waitFor();
+   assert.equal(await page.getByRole('button',{name:'AVALIAÇÃO INDIVIDUAL',exact:true}).count(),0);
+   await leadership.click();
    const subject=page.getByRole('combobox',{name:'Usuário'});
    assert.equal(await page.locator('[data-evaluation-group]').count(),0);
    await subject.locator('optgroup[label="Substitutos"]').waitFor({state:'attached'});
@@ -181,27 +184,29 @@ test('administrador consulta as três notas administrativas em porcentagem e o t
    await page.getByRole('button',{name:'Voltar',exact:true}).click();
    await page.getByRole('button',{name:'MÉDIA INDIVIDUAL',exact:true}).click();
    assert.equal(await page.locator('[data-evaluation-group]').count(),0);
-   const report=page.getByRole('region',{name:'Notas dos gestores administrativos'});
+   const report=page.getByRole('region',{name:'Resultados das avaliações'});
+   const cards=report.locator('.functional-score-card:visible');
+   await cards.first().waitFor();
    if(account!=='mode-owner'){
-    await page.getByRole('columnheader',{name:'Média',exact:true}).waitFor();
-    assert.equal(await report.count(),0);
-    assert.equal(await page.locator('tbody[data-subject-group="substitute"] th[scope="row"]').textContent(),'Substituto de teste');
+    assert.equal(await report.locator('.functional-score-card__grades').count(),0);
+    assert.equal(await report.locator('[data-score-group="substitute"] h4').textContent(),'Substituto de teste');
     continue;
    }
-   await report.waitFor();
-   assert.deepEqual((await report.locator('th[scope="col"]').allTextContents()).map(text=>text.replace(/\s+/g,' ').trim()),
-    ['Integrante','Nota 1Gestor operacional','Nota 2Adriano','Nota 3Leonardo','TotalMédia calculada']);
-   assert.deepEqual(await report.getByRole('row').filter({hasText:'Pessoa avaliada'}).getByRole('cell').allTextContents(),
-    ['100%','50%','75%','75%']);
-   const substitute=report.getByRole('row').last();
-   assert.equal(await substitute.getByRole('rowheader').textContent(),'Substituto de teste');
-   assert.deepEqual(await substitute.getByRole('cell').allTextContents(),['75%','50%','100%','75%']);
-   assert.equal(await substitute.evaluate(row=>getComputedStyle(row.parentElement).backgroundColor),'rgb(255, 243, 210)');
-   assert.equal(await report.getByLabel('Não se aplica ao próprio gestor').count(),1);
-   assert.equal(await report.getByText('Pendente',{exact:true}).count(),1);
-   assert.ok(await report.evaluate(node=>node.scrollWidth>node.clientWidth));
+   const member=cards.filter({has:page.getByRole('heading',{name:'Pessoa avaliada',exact:true})});
+   assert.deepEqual(await member.locator('.functional-score-card__grades dt').allTextContents(),
+    ['Nota 1Gestor operacional','Nota 2Adriano','Nota 3Leonardo']);
+   assert.deepEqual(await member.locator('.functional-score-card__grades dd').allTextContents(),['100%','50%','75%']);
+   assert.equal(await member.locator('.functional-score-card__mean dd').textContent(),'75%');
+   const substitute=cards.last();
+   assert.equal(await substitute.getByRole('heading').textContent(),'Substituto de teste');
+   assert.deepEqual(await substitute.locator('.functional-score-card__grades dd').allTextContents(),['75%','50%','100%']);
+   assert.equal(await substitute.locator('.functional-score-card__mean dd').textContent(),'75%');
+   assert.equal(await substitute.locator('.functional-score-card__grades div').first().evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 241, 205)');
+   assert.equal(await report.getByText('Não se aplica',{exact:true}).count(),1);
+   assert.equal(await report.locator('.functional-score-card__mean dd').getByText('Pendente',{exact:true}).count(),1);
+   assert.ok(await report.evaluate(node=>node.scrollWidth<=node.clientWidth));
    await page.getByRole('combobox',{name:'Ano',exact:true}).selectOption('2026');
-   await report.getByText('Pendente',{exact:true}).waitFor();
+   await report.locator('.functional-score-card__mean dd').getByText('Pendente',{exact:true}).waitFor();
   }
  }finally{await browser?.close();await preview.close();}
 });

@@ -23,7 +23,6 @@ const pointsFormat = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
 const managers = ['Gestor operacional','Adriano','Leonardo'];
 const titles = {
   self:'AUTOAVALIAÇÃO',
-  individual:'AVALIAÇÃO INDIVIDUAL',
   leadership:'AVALIAÇÃO DOS GESTORES ADMINISTRATIVOS E OPERACIONAL',
   averages:'MÉDIA INDIVIDUAL'
 };
@@ -38,8 +37,9 @@ export function renderFunctionalEvaluationScore(percentage, unavailable = false)
 
 function adminForm(data) {
   const open = data.groups.filter(group => group.members > 0 && group.total === group.completed);
+  const completedLabel = data.autoEvaluationOnly ? 'autoavaliações enviadas' : 'avaliações consolidadas';
   return '<ul>' + data.groups.map(({group,total,completed,members}) =>
-    '<li><strong>' + esc(groups[group]) + '</strong> · ' + (total ? completed + ' de ' + total + ' avaliações consolidadas' : members + ' integrantes ativos') + '</li>').join('') + '</ul>' +
+    '<li><strong>' + esc(groups[group]) + '</strong> · ' + (total ? completed + ' de ' + total + ' ' + completedLabel : members + ' integrantes ativos') + '</li>').join('') + '</ul>' +
     (data.reviewers.length !== 3 ? '<p>As três contas dos gestores precisam estar ativas para publicar uma rodada.</p>' :
       !open.length ? '<p>Nenhum grupo está disponível para uma nova rodada.</p>' :
       '<form data-evaluation-publish><label>Grupo<select name="group" required><option value="">Selecione</option>' +
@@ -130,7 +130,6 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
   const exit = host.querySelector('footer a');
   const views = () => [
     (data.selfEligible || data.canReadGroup) && 'self',
-    data.managerSlot > 0 && 'individual',
     data.canReviewLeadership && 'leadership',
     data.canReadGroup && 'averages'
   ].filter(Boolean);
@@ -195,7 +194,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
       } else if (!self && data.canPublish && Array.isArray(result.leadershipMembers)) {
         target.innerHTML = scoreCards(result.leadershipMembers,true) +
           (result.leadershipMembers.length ? '<p class="functional-evaluation-score-note">O total usa as três notas dos gestores. Para um gestor avaliado, usa as duas notas dos colegas.</p>' : '') +
-          (result.members.length ? '<details class="functional-evaluation-round-scores"><summary>Avaliações individuais das rodadas publicadas</summary>' + scoreCards(result.members) + '</details>' : '');
+          (result.members.length ? '<details class="functional-evaluation-round-scores"><summary>Histórico das rodadas anteriores</summary>' + scoreCards(result.members) + '</details>' : '');
       } else {
         target.innerHTML = self ? selfReportMarkup(result.members) : scoreCards(result.members);
       }
@@ -215,7 +214,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
       const options = views();
       panel.innerHTML = options.length ? '<nav class="functional-evaluation-actions" aria-label="Avaliações">' + options.map(key =>
         '<button type="button" data-evaluation-view="' + key + '">' + titles[key] + '</button>').join('') + '</nav>' +
-        (data.canPublish ? '<details data-evaluation-rounds><summary>Rodadas de avaliação</summary><div data-evaluation-admin></div></details>' : '') :
+        (data.canPublish ? '<details data-evaluation-rounds><summary>Rodadas de autoavaliação</summary><div data-evaluation-admin></div></details>' : '') :
         '<p>Desempenho Funcional indisponível para esta conta.</p>';
       if (focus) panel.querySelector('[data-evaluation-view]')?.focus();
       return;
@@ -228,10 +227,8 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
     const lastYear = Math.min(data.year + futureYears,2099);
     const years = requiredCampaign ? [selectedYear] :
       Array.from({length:lastYear-data.firstYear+1},(_,index)=>data.firstYear+index);
-    formTasks = view === 'individual' ? data.tasks.filter(task => task.kind === 'manager') :
-      self ? data.tasks.filter(task => task.kind === 'self' && (!requiredCampaign || task.campaign === requiredCampaign)) : [];
-    const ballot = acceptsResponses && (view === 'individual' || self && data.selfEligible)
-      ? questionnaire(formTasks,self) : '';
+    formTasks = self ? data.tasks.filter(task => task.kind === 'self' && (!requiredCampaign || task.campaign === requiredCampaign)) : [];
+    const ballot = acceptsResponses && self && data.selfEligible ? questionnaire(formTasks,true) : '';
     const selfReport = self && report
       ? '<div class="functional-evaluation-self-report"><h3 id="evaluation-responses-title">' + reportTitle + '</h3>' +
         '<div class="functional-evaluation-responses" role="region" aria-labelledby="evaluation-responses-title" tabindex="0" data-evaluation-report aria-live="polite"></div></div>'

@@ -16,7 +16,7 @@ const reviewers = [
 const roster = [...reviewers.map(person=>({...person,group:'team'})),{uid:'ana',name:'Ana',group:'team'},{uid:'bia',name:'Bia',group:'team'},
   {uid:'caio',name:'Caio',group:'substitute'},{uid:'duda',name:'Duda',group:'resident'}];
 
-function fixture({affiliations={},inactive=[],extraPeople=[]}={}) {
+function fixture({affiliations={},inactive=[],extraPeople=[],individualRetired=false}={}) {
   const people=[...roster,...extraPeople];
   const reviewerEmails={francisco:'wx2064@gmail.com',marcio:'marcio.henrique82@gmail.com',
     adriano:'adrianonevesdealmeida1966@gmail.com',leonardo:'bovino3.lf@gmail.com'};
@@ -75,7 +75,7 @@ function fixture({affiliations={},inactive=[],extraPeople=[]}={}) {
   const act = (uid,operation,input={}) => JSON.parse(JSON.stringify(context.functionalEvaluation_(uid,{operation,...input})));
   const chosen = ['leonardo','adriano','marcio'];
   docs.set('projects/fake/databases/(default)/documents/functionalEvaluationConfig/managers',
-    {record:{schemaVersion:1,managerUids:chosen,coordinatorUid:'francisco'},updateTime:'configuration'});
+    {record:{schemaVersion:1,managerUids:chosen,coordinatorUid:'francisco',individualManagerEvaluationsRetired:individualRetired},updateTime:'configuration'});
   return {
     act,docs,chosen,readBatches,secretReads:()=>secretReads,
     setYear:value=>{year=value;},
@@ -355,6 +355,33 @@ test('duas avaliações antigas registradas como totais são aproveitadas na mé
   f.docs.set(path,{...tally,record:{totals:[10,10]}});
   f.submit(f.chosen[2],f.task(f.chosen[2],'ana'),4);
   assert.equal(f.percentage('ana'),40/15*5*5);
+});
+
+test('notas recuperadas são contabilizadas no fluxo dos gestores e no desempenho funcional',()=>{
+  const f=fixture({individualRetired:true});
+  assert.throws(()=>f.publish('substitute'),/FK_EVALUATION_INPUT/);
+  f.publish('team');
+  const admin=f.act('francisco','ADMIN');
+  assert.equal(admin.autoEvaluationOnly,true);
+  assert.deepEqual(admin.groups.map(group=>group.group),['team']);
+  assert.ok(f.act('marcio','TASKS').tasks.every(task=>task.kind==='self'));
+  const campaign=f.docs.get('projects/fake/databases/(default)/documents/functionalEvaluationCampaigns/team').record.id;
+  assert.throws(()=>f.submit('marcio',{group:'team',campaign,subjectUid:'ana',kind:'manager'},4),/FK_AUTH_DENIED/);
+
+  const task=uid=>f.act(uid,'LEADERSHIP').tasks.find(person=>person.subjectUid==='ana');
+  const digest=createHmac('sha256','fake-key').update(JSON.stringify(['functional-evaluation-v1',task('marcio').campaign,'ana','leadership','marcio'])).digest('hex');
+  const path='projects/fake/databases/(default)/documents/functionalEvaluationReceipts/'+digest;
+  f.docs.set(path,{record:{completed:true,scoreSource:'individual-2026',scoreUnits:192}});
+  assert.equal(task('marcio'),undefined);
+  assert.equal(f.percentage('ana'),null);
+  f.submit('adriano',task('adriano'),4);
+  f.submit('leonardo',task('leonardo'),2);
+  const result=f.act('francisco','AVERAGES',{group:'team'}).leadershipMembers.find(person=>person.name==='Ana');
+  assert.deepEqual(result.percentages,[80,100,50]);
+  assert.equal(f.percentage('ana'),result.total);
+  assert.deepEqual(f.act('marcio','AVERAGES',{group:'team'}).members.find(person=>person.name==='Ana'),{name:'Ana',percentage:result.total});
+  f.setYear(2027);
+  assert.equal(f.percentage('ana'),null);
 });
 
 test('a média usa as somas dos cinco itens em cada ficha e o máximo é vinte pontos',() => {
