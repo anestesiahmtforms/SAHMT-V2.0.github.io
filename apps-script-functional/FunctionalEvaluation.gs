@@ -156,6 +156,7 @@ function functionalEvaluation_(idToken, input) {
   function leadershipRoster(reader) {
     var eligible = functionalEvaluationRoster_(reader).filter(function(person) {
       return FK_EVALUATION_GROUPS_.includes(person.group) &&
+        String(person.name || '').trim().toUpperCase() !== 'SAHMT' &&
         (person.uid !== coordinatorUid || person.email === FK_EVALUATION_COORDINATOR_);
     });
     return FK_EVALUATION_GROUPS_.flatMap(function(group) {
