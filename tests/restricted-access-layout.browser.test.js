@@ -34,3 +34,56 @@ test('Pesquisas fits all five buttons and the footer on phone and desktop',{time
   }
  }finally{await browser?.close();await preview.close();}
 });
+
+test('Efetivo percorre os três banners compactos até a autoavaliação e volta',{timeout:90000},async()=>{
+ const preview=await createYearEndStartupPreview({activeGovernance:true,functionalEvaluation:true});
+ let browser;
+ try{
+  preview.release();
+  browser=await chromium.launch({headless:true,...(process.env.CI?{}:{channel:'msedge'})});
+  const page=await browser.newPage();
+  page.setDefaultTimeout(10000);
+  for(const viewport of [{width:360,height:640},{width:1280,height:900}]){
+   await page.setViewportSize(viewport);
+   await page.goto(preview.url+'#/management-hub');
+   const button=name=>page.getByRole('button',{name,exact:true});
+   await button('Grupos de Gestão').click();
+   const check=async(selector,action)=>{
+    const banner=page.locator(selector);
+    const item=banner.getByRole('button',{name:action,exact:true});
+    await item.waitFor();
+    const box=await banner.boundingBox();
+    assert.ok(Math.abs(box.x+box.width/2-viewport.width/2)<2);
+    assert.ok(Math.abs(box.y+box.height/2-viewport.height/2)<2);
+    assert.ok(box.height<240&&box.width<=435,JSON.stringify(box));
+    assert.equal(await banner.locator('[data-hub-item], [data-evaluation-view]').count(),1);
+    return item;
+   };
+   const groups=page.locator('dialog[data-panel="managementGroups"]');
+   const people=await check('dialog[data-panel="managementGroups"]','GESTÃO DE PESSOAS');
+   const initial=(await groups.boundingBox()).height;
+   await groups.locator('.management-hub-grid').evaluate(grid=>grid.append(grid.firstElementChild.cloneNode(true)));
+   assert.ok((await groups.boundingBox()).height>=initial+44);
+   await groups.locator('.management-hub-grid').evaluate(grid=>{
+    for(let n=0;n<20;n++)grid.append(grid.firstElementChild.cloneNode(true));
+   });
+   const scroll=groups.locator('.management-hub-body'),footer=groups.locator('footer');
+   const before=await footer.boundingBox();
+   assert.ok(await scroll.evaluate(body=>{body.scrollTop=body.scrollHeight;return body.scrollTop>0;}));
+   assert.deepEqual(await footer.boundingBox(),before);
+   await groups.locator('.management-hub-grid').evaluate(grid=>grid.replaceChildren(grid.firstElementChild));
+   await people.click();
+   await (await check('dialog[data-panel="peopleManagement"]','DESEMPENHO FUNCIONAL')).click();
+   await (await check('.functional-evaluation--banner','AUTOAVALIAÇÃO')).click();
+   await page.getByRole('combobox',{name:/Pergunta 1/}).waitFor();
+   await button('Voltar').click();
+   await button('AUTOAVALIAÇÃO').waitFor();
+   await page.getByRole('link',{name:'Voltar',exact:true}).click();
+   await button('DESEMPENHO FUNCIONAL').waitFor();
+   await button('VOLTAR').click();
+   await button('GESTÃO DE PESSOAS').waitFor();
+   await button('VOLTAR').click();
+   await button('Grupos de Gestão').waitFor();
+  }
+ }finally{await browser?.close();await preview.close();}
+});

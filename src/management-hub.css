@@ -312,27 +312,55 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 }
 
 
-.management-hub-dialog[data-panel="managementGroups"] {
+.management-hub-dialog:is([data-panel="managementGroups"], [data-panel="peopleManagement"]) {
   inset: 0;
-  width: min(92vw, 680px);
+  width: min(92vw, 27rem);
   height: fit-content;
-  max-height: min(680px, calc(100dvh - 2 * var(--hub-edge)));
+  max-height: calc(100dvh - 2 * var(--hub-edge));
+  padding: clamp(12px, 3vw, 18px);
+  border: 1px solid #f4ebd3;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #fffaf0, #e6eff2);
+  box-shadow: 0 16px 40px #00132670;
 }
-.management-hub-dialog[data-panel="managementGroups"][open] { gap: 8px; }
-.management-hub-dialog[data-panel="managementGroups"] .management-hub-header {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto;
+.management-hub-dialog:is([data-panel="managementGroups"], [data-panel="peopleManagement"])[open] { gap: 10px; }
+.management-hub-dialog:is([data-panel="managementGroups"], [data-panel="peopleManagement"]) .management-hub-header {
+  display: block;
   min-height: 0;
-  padding: 8px 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
-.management-hub-dialog[data-panel="managementGroups"] :is([data-hub-heading-icon], .management-hub-user-row) { display: none; }
-.management-hub-dialog[data-panel="managementGroups"] .management-hub-content-panel { height: auto; }
-.management-hub-dialog[data-panel="managementGroups"] .management-hub-body {
+.management-hub-dialog:is([data-panel="managementGroups"], [data-panel="peopleManagement"]) .management-hub-header h2 {
+  min-height: 0;
+  padding: 5px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #173f57;
+  font-size: clamp(1.05rem, 4vw, 1.35rem);
+  letter-spacing: .045em;
+}
+.management-hub-dialog:is([data-panel="managementGroups"], [data-panel="peopleManagement"]) :is([data-hub-heading-icon], .management-hub-user-row) { display: none; }
+.management-hub-dialog:is([data-panel="managementGroups"], [data-panel="peopleManagement"]) .management-hub-content-panel {
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.management-hub-dialog:is([data-panel="managementGroups"], [data-panel="peopleManagement"]) .management-hub-body {
   overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding-bottom: 14px;
+  padding: 5px 5px 12px;
+  background: none;
 }
-.management-hub-dialog[data-panel="managementGroups"] .management-hub-grid {
+.management-hub-dialog:is([data-panel="managementGroups"], [data-panel="peopleManagement"]) .management-hub-grid {
   flex: none;
-  grid-auto-rows: minmax(56px, auto);
+  grid-auto-rows: minmax(52px, auto);
+}
+.management-hub-dialog:is([data-panel="managementGroups"], [data-panel="peopleManagement"]) .management-hub-footer {
+  padding: 4px 5px 6px;
+  border: 0;
+  background: none;
 }

@@ -2,7 +2,7 @@ import {createServer} from 'vite';
 import {validateYearEndChoices} from '../../src/year-end-schedule.js';
 import {emptyYearEndTotals,changeYearEndTotals} from '../../src/year-end-schedule-totals.js';
 
-export async function createYearEndStartupPreview({holdAuthentication=false,statusFailures=0,requireSecondaryConnect=false,homeModulesEnabled=false,activeGovernance=false}={}){
+export async function createYearEndStartupPreview({holdAuthentication=false,statusFailures=0,requireSecondaryConnect=false,homeModulesEnabled=false,activeGovernance=false,functionalEvaluation=false}={}){
  const base='/SAHMT-V2.0.github.io/',records=new Map(),held=[],requests=[];
  let hold=true,failSave=true,authHeld=holdAuthentication;const authWaiters=[];
  const stubs={
@@ -31,6 +31,7 @@ export async function createYearEndStartupPreview({holdAuthentication=false,stat
    return {uid,open:async()=>{const p=await api('open');access={...p,isAdmin:!participantOnly&&p.isAdmin};return access;},readOwn:()=>api('read'),subscribe(callback,onError){let active=true;Promise.all([api('read'),api('totals'),access.isAdmin?api('rows'):Promise.resolve([])]).then(([own,totals,rows])=>{if(active)callback({own,totals,rows,fromCache:false});},e=>{if(active)onError(e);});return()=>{active=false;};},save:input=>api('save',input)};
   }`
  };
+ if(functionalEvaluation)stubs['functional-client.js']=`export async function requestFunctionalEvaluation(){return {year:2026,firstYear:2026,selfEligible:true,tasks:[{kind:'self',campaign:'demo',name:'Pessoa de conferência',subjectUid:'team',group:'team'}]};}`;
  if(activeGovernance)stubs['operational-folder-runtime.js']=`export const operationalFolderPolicyEnabled=false,operationalFolderPolicy=()=>null,operationalFolderRouteAllowed=()=>true,operationalRouteActivityAllowed=()=>true,operationalContentAllowed=()=>true,operationalFolderState=()=>'active';export function watchOperationalFolderPolicy(){return()=>{}}export function setOperationalFolderSession(){}export function operationalFolderNotice(){return ''}export function assertOperationalContentAllowed(){return true}export function subscribeOperationalFolderPolicy(){return()=>{}}`;
  const plugin={name:'year-end-startup-preview',enforce:'pre',load(id){const match=id.replaceAll('\\','/').match(/\/src\/([^/?]+\.js)$/);if(match&&stubs[match[1]])return stubs[match[1]];},configureServer(server){server.middlewares.use(async(req,res,next)=>{
   const path=req.url?.split('?')[0];
@@ -61,7 +62,7 @@ export async function createYearEndStartupPreview({holdAuthentication=false,stat
   }catch(error){res.statusCode=400;res.end(JSON.stringify({code:error.code||error.message}));}
  });}};
  const server=await createServer({configFile:false,base,cacheDir:'.local-preview/vite-year-end-startup',optimizeDeps:{noDiscovery:true,entries:[]},
-  define:{__SAHMT_DEPLOYMENT__:JSON.stringify({target:'FA',externalManagementEnabled:false}),'import.meta.env.VITE_GOOGLE_PROJECT_AUTH_ENABLED':JSON.stringify('false'),'import.meta.env.VITE_CLIMATE_SURVEY_ENABLED':JSON.stringify('true'),...(homeModulesEnabled?{'import.meta.env.VITE_FG_CHECKLIST_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_FH_LABELS_ENABLED':JSON.stringify('true')}:{})},plugins:[plugin],server:{host:'127.0.0.1',port:0,strictPort:false}});
+  define:{__SAHMT_DEPLOYMENT__:JSON.stringify({target:'FA',externalManagementEnabled:false}),'import.meta.env.VITE_GOOGLE_PROJECT_AUTH_ENABLED':JSON.stringify('false'),'import.meta.env.VITE_CLIMATE_SURVEY_ENABLED':JSON.stringify('true'),...(functionalEvaluation?{'import.meta.env.VITE_FK_EVALUATION_ENABLED':JSON.stringify('true')}:{}),...(homeModulesEnabled?{'import.meta.env.VITE_FG_CHECKLIST_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_FH_LABELS_ENABLED':JSON.stringify('true')}:{})},plugins:[plugin],server:{host:'127.0.0.1',port:0,strictPort:false}});
  const release=()=>{hold=false;for(const resolve of held.splice(0))resolve();};
  const releaseAuthentication=()=>{authHeld=false;for(const resolve of authWaiters.splice(0))resolve();};
  try{await server.listen();}catch(error){release();await server.close();throw error;}
