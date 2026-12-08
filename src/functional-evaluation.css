@@ -71,7 +71,6 @@
   background-color: #fff3d2;
   color: #753900;
 }
-.functional-evaluation-report th[scope="rowgroup"] { background-color: #f6dfaa; }
 .functional-evaluation-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -133,30 +132,88 @@
 .functional-evaluation [data-evaluation-questions] legend { margin: 0 auto 8px; font-weight: 750; }
 .functional-evaluation [data-evaluation-questions]:disabled select { opacity: 1; }
 .functional-evaluation-report-panel { margin-top: 12px; }
-.functional-evaluation-report-panel h3 { margin: 0 0 6px; font-size: 1rem; }
-.functional-evaluation-report { width: 100%; border-collapse: collapse; font-size: .9rem; }
-.functional-evaluation-report :is(th,td) { border-bottom: 1px solid #cbdcde; padding: 8px 4px; text-align: start; }
-.functional-evaluation-report td { font-variant-numeric: tabular-nums; }
-.functional-evaluation-report td small { display: block; }
-.functional-evaluation-score-scroll {
-  overflow-x: auto;
-  margin-top: .85rem;
-  border: 1px solid #bdced8;
-  border-radius: .75rem;
+.functional-score-group {
+  --score-ink: #173f57;
+  --score-accent: #267786;
+  --score-surface: #edf6f7;
+  --score-border: #bbd4d9;
+  margin-block: 1rem;
+  color: var(--score-ink);
+  text-align: start;
+}
+.functional-score-group[data-score-group="substitute"] {
+  --score-ink: #5d3613;
+  --score-accent: #a45d19;
+  --score-surface: #fff1cd;
+  --score-border: #e7c587;
+}
+.functional-score-group h3 { margin: 0 0 .6rem; font-size: 1.05rem; }
+.functional-evaluation ul.functional-score-cards {
+  display: grid;
+  gap: .8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.functional-score-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--score-border);
+  border-inline-start: 4px solid var(--score-accent);
+  border-radius: 1rem;
   background: #fff;
+  box-shadow: 0 2px 0 var(--score-border), 0 5px 14px #173f5712;
 }
-.functional-evaluation-manager-scores { min-width: 27rem; }
-.functional-evaluation-manager-scores caption {
-  padding: .75rem;
-  background: #173f57;
+.functional-score-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  padding: .85rem;
+  background: linear-gradient(115deg, var(--score-surface), #fff 86%);
+}
+.functional-score-card__header h4 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(.95rem, 3.8vw, 1.15rem);
+  line-height: 1.22;
+}
+.functional-score-card__mean {
+  flex-shrink: 0;
+  min-width: 5.5rem;
+  margin: 0;
+  padding: .45rem .6rem;
+  border-radius: .65rem;
+  background: var(--score-ink);
   color: #fff;
-  font-weight: 800;
+  text-align: center;
 }
-.functional-evaluation-manager-scores thead { background: #eff5f6; }
-.functional-evaluation-manager-scores :is(th,td) { padding: .55rem; vertical-align: top; }
-.functional-evaluation-manager-scores :is(th,td):not(:first-child) { text-align: center; white-space: nowrap; }
-.functional-evaluation-manager-scores th small { display: block; font-weight: 500; }
-.functional-evaluation-score-note { margin: .55rem 0 1rem; font-size: .85rem; }
+.functional-score-card__mean dt { font-size: .72rem; font-weight: 700; }
+.functional-score-card__mean dd { margin: .12rem 0 0; font-size: 1.2rem; font-weight: 850; line-height: 1.15; }
+.functional-score-card__mean[data-score-state="pending"] { background: var(--score-surface); color: var(--score-ink); }
+.functional-score-card__mean[data-score-state="pending"] dd { font-size: .85rem; }
+.functional-score-card__grades {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .35rem;
+  margin: 0;
+  padding: .6rem .65rem .7rem;
+}
+.functional-score-card__grades div {
+  padding: .4rem .2rem;
+  border-radius: .55rem;
+  background: var(--score-surface);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.functional-score-card__grades dt { font-size: .75rem; font-weight: 780; }
+.functional-score-card__grades small { display: block; font-size: .68rem; font-weight: 500; }
+.functional-score-card__grades dd { margin: .3rem 0 0; font-size: .9rem; font-weight: 760; line-height: 1.2; }
+.functional-score-card dd { font-variant-numeric: tabular-nums; }
+.functional-score-card__points { margin: 0; padding: 0 .85rem .75rem; font-size: .85rem; }
+.functional-evaluation-score-note { margin: .75rem 0 1rem; font-size: .85rem; text-align: start; }
+.functional-evaluation-round-scores summary { cursor: pointer; font-weight: 700; text-align: start; }
 .functional-evaluation [data-evaluation-report] .functional-self-report { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .functional-evaluation-self-report,
 .functional-evaluation-own {
