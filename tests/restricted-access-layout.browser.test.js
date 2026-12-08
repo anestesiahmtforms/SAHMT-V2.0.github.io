@@ -87,3 +87,53 @@ test('Efetivo percorre os três banners compactos até a autoavaliação e volta
   }
  }finally{await browser?.close();await preview.close();}
 });
+
+test('consulta às autoavaliações rola separadamente do questionário pessoal',{timeout:60000},async()=>{
+ const preview=await createYearEndStartupPreview({activeGovernance:true,functionalEvaluation:true});
+ let browser;
+ try{
+  preview.release();
+  browser=await chromium.launch({headless:true,...(process.env.CI?{}:{channel:'msedge'})});
+  const page=await browser.newPage();
+  page.setDefaultTimeout(8000);
+  await page.route('**/src/functional-client.js*',route=>route.fulfill({contentType:'application/javascript',body:`
+   export async function requestFunctionalEvaluation({input}){
+    if(input.operation==='TASKS')return {year:2027,firstYear:2026,selfEligible:true,canReadGroup:true,
+     tasks:[{kind:'self',name:'Gestora de teste',group:'team'}]};
+    if(input.operation==='SELF_REPORT'&&input.group==='team'){
+     return {members:input.year===2027?Array.from({length:18},(_,i)=>({
+      name:'Efetivo '+(i+1),questionnaireVersion:2,answers:[4,3,2,1,4]
+     })):[]};
+    }
+    throw Error('Operação inesperada');
+   }`}));
+  for(const viewport of [{width:360,height:640},{width:1280,height:900}]){
+   await page.setViewportSize(viewport);
+   await page.goto(preview.url+'#/management-hub');
+   for(const name of ['Grupos de Gestão','GESTÃO DE PESSOAS','DESEMPENHO FUNCIONAL']){
+    await page.getByRole('button',{name,exact:true}).click();
+   }
+   await page.getByRole('button',{name:'AUTOAVALIAÇÃO',exact:true}).click();
+   const report=page.getByRole('region',{name:'Autoavaliações dos efetivos'});
+   const last=report.locator('summary').last();
+   await last.waitFor();
+   assert.equal(await report.locator('summary').count(),18);
+   assert.equal(await report.locator('form').count(),0);
+   assert.equal(await page.locator('.functional-evaluation-own select[name^="score"]').count(),5);
+   await report.locator('summary').first().click();
+   const footer=page.locator('.functional-evaluation footer');
+   const initial=await footer.boundingBox();
+   await report.focus();
+   await page.keyboard.press('End');
+   await last.click();
+   await report.locator('details[open]').last().locator('dd').last().scrollIntoViewIfNeeded();
+   assert.equal(await report.locator('details[open]').count(),2);
+   assert.equal(await report.locator('details[open]').last().locator('dd').count(),5);
+   assert.ok(await report.evaluate(el=>el.scrollTop>0&&el.scrollWidth<=el.clientWidth+1));
+   assert.deepEqual(await footer.boundingBox(),initial);
+   await page.getByRole('combobox',{name:'Ano',exact:true}).selectOption('2026');
+   await report.getByText('Nenhuma autoavaliação enviada neste grupo.').waitFor();
+   assert.equal(await report.locator('details').count(),0);
+  }
+ }finally{await browser?.close();await preview.close();}
+});

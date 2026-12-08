@@ -191,18 +191,26 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
       Array.from({length:data.year-data.firstYear+1},(_,index)=>data.year-index);
     formTasks = view === 'individual' ? data.tasks.filter(task => task.kind === 'manager') :
       self ? data.tasks.filter(task => task.kind === 'self' && (!requiredCampaign || task.campaign === requiredCampaign)) : [];
+    const ballot = acceptsResponses && (view === 'individual' || self && data.selfEligible)
+      ? questionnaire(formTasks,self) : '';
+    const selfReport = self && report
+      ? '<div class="functional-evaluation-self-report"><h3 id="evaluation-responses-title">' + reportTitle + '</h3>' +
+        '<div class="functional-evaluation-responses" role="region" aria-labelledby="evaluation-responses-title" tabindex="0" data-evaluation-report aria-live="polite"></div></div>'
+      : '';
     panel.innerHTML = '<header class="functional-evaluation-form-header"><h2 tabindex="-1" data-evaluation-form-title>' + titles[view] +
       '</h2>' +
       '<label><span id="evaluation-year-label">Ano</span><select aria-labelledby="evaluation-year-label" data-evaluation-year' + (requiredCampaign || busy ? ' disabled' : '') + '>' +
         years.map(year=>'<option value="' + year + '"' + (year === selectedYear ? ' selected' : '') + '>' + year + '</option>').join('') +
       '</select></label></header>' +
-      (acceptsResponses && (view === 'individual' || self && data.selfEligible) ? questionnaire(formTasks,self) : '') +
+      selfReport +
+      (selfReport && ballot
+        ? '<section class="functional-evaluation-own"><h3>Minha autoavaliação</h3>' + ballot + '</section>'
+        : ballot) +
       (acceptsResponses && view === 'leadership' ? '<div data-evaluation-leadership></div>' : '') +
       (!acceptsResponses && view !== 'averages' ? '<p>O envio de questionários está disponível para o ano atual.</p>' : '') +
-      (report ? '<section class="functional-evaluation-report-panel" aria-label="' + reportTitle + '">' +
-        (self ? '<h3>' + reportTitle + '</h3>' :
-          '<label>Grupo<select data-evaluation-group>' + Object.entries(groups).map(([id,name]) =>
-            '<option value="' + id + '"' + (reportGroup === id ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></label>') +
+      (report && !self ? '<section class="functional-evaluation-report-panel" aria-label="' + reportTitle + '">' +
+        '<label>Grupo<select data-evaluation-group>' + Object.entries(groups).map(([id,name]) =>
+            '<option value="' + id + '"' + (reportGroup === id ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></label>' +
         '<div data-evaluation-report aria-live="polite"></div></section>' : '');
     if (focus) panel.querySelector('[data-evaluation-form-title]')?.focus();
     void loadPanel();

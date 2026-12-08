@@ -132,10 +132,42 @@
 .functional-evaluation-report td { font-variant-numeric: tabular-nums; }
 .functional-evaluation-report td small { display: block; }
 .functional-evaluation [data-evaluation-report] .functional-self-report { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
-.functional-self-report li { border: 1px solid #cbdcde; border-radius: 8px; padding: 8px; }
-.functional-self-report summary { cursor: pointer; font-weight: 700; }
-.functional-self-report dl { margin: 6px 0 0; }
-.functional-self-report dl div { margin-top: 6px; }
+.functional-evaluation-self-report,
+.functional-evaluation-own {
+  margin-block: 1rem;
+  padding: clamp(.75rem, 2vw, 1rem);
+  border: 1px solid #c3d5dc;
+  border-radius: 1rem;
+  background: #fffefb;
+  color: #173f57;
+}
+.functional-evaluation-self-report h3,
+.functional-evaluation-own h3 {
+  margin: 0 0 .65rem;
+  font-size: 1.05rem;
+}
+.functional-evaluation-responses {
+  max-height: min(45dvh, 26rem);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-color: #537986 #e1ebee;
+  padding: .25rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.functional-evaluation-body {
+  scrollbar-color: #537986 #e1ebee;
+}
+.functional-evaluation-responses:focus-visible {
+  outline: 2px solid #216079;
+  outline-offset: 1px;
+}
+.functional-evaluation-responses > p { margin: .5rem; }
+.functional-self-report li { border: 1px solid #cbdcde; border-radius: .65rem; background: #f3f8f9; }
+.functional-self-report summary { min-height: 44px; padding: .7rem; cursor: pointer; font-weight: 700; }
+.functional-self-report dl { margin: 0; padding: 0 .8rem .75rem; }
+.functional-self-report dl div { padding: .5rem 0; border-top: 1px solid #d6e3e7; }
+.functional-self-report dt { font-weight: 650; }
 .functional-self-report dd { margin: 0; }
 
 
