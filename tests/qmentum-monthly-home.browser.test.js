@@ -456,9 +456,8 @@ test('abre as fichas técnicas vinculadas em outra aba e mantém acesso em anos 
   const pdfUrl='https://drive.google.com/file/d/1tqlIXDnWLLqM_oSVpSeSwp883113xgpH/view';
   await context.route('https://drive.google.com/file/d/**',route=>route.fulfill({contentType:'text/plain',body:'Prévia externa'}));
   await fixture(page,base);
-  assert.equal(await page.locator('.qm-benchmark-caption .qm-technical-sheet').count(),17);
-  const missing=['QM08','QM18'];
-  for(const id of missing)assert.equal(await page.locator('[data-qm-card="'+id+'"] a.qm-technical-sheet').count(),0,id);
+  assert.equal(await page.locator('.qm-benchmark-caption .qm-technical-sheet').count(),18);
+  assert.equal(await page.locator('[data-qm-card="QM08"] a.qm-technical-sheet').count(),0);
   const card=page.locator('[data-qm-card="QM01"]');
   const link=card.getByRole('link',{name:/Ficha Técnica/});
   assert.equal(await link.getAttribute('href'),pdfUrl);
@@ -471,14 +470,17 @@ test('abre as fichas técnicas vinculadas em outra aba e mantém acesso em anos 
   await opened.waitForURL(pdfUrl);
   assert.ok(page.url().startsWith(base));
   await opened.close();
-  const fastingLink=page.locator('[data-qm-card="fasting"]').getByRole('link',{name:/Ficha Técnica/});
-  const fastingPdf=await fastingLink.getAttribute('href');
-  assert.equal(new URL(fastingPdf,base).href,base+'assets/qmentum/ficha-tecnica-jejum-pre-operatorio.pdf');
-  assert.equal(await fastingLink.getAttribute('target'),'_blank');
-  const response=await context.request.get(new URL(fastingPdf,base).href);
-  assert.equal(response.status(),200);
-  assert.match(response.headers()['content-type'],/^application\/pdf/);
-  assert.equal((await response.body()).toString('ascii',0,5),'%PDF-');
+  const localSheets={QM18:'ficha-tecnica-cirurgia-segura.pdf',fasting:'ficha-tecnica-jejum-pre-operatorio.pdf'};
+  for(const [id,file] of Object.entries(localSheets)){
+   const sheet=page.locator('[data-qm-card="'+id+'"]').getByRole('link',{name:/Ficha Técnica/});
+   const pdfUrl=new URL(await sheet.getAttribute('href'),base).href;
+   assert.equal(pdfUrl,base+'assets/qmentum/'+file);
+   assert.equal(await sheet.getAttribute('target'),'_blank');
+   const response=await context.request.get(pdfUrl);
+   assert.equal(response.status(),200);
+   assert.match(response.headers()['content-type'],/^application\/pdf/);
+   assert.equal((await response.body()).toString('ascii',0,5),'%PDF-');
+  }
   await page.locator('#qm-year').selectOption('2027');
   await card.getByText('Nenhuma competência disponível neste ano.').waitFor();
   assert.equal(await link.getAttribute('href'),pdfUrl);

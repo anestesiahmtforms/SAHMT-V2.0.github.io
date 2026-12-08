@@ -18,7 +18,12 @@ const driveSheetIds=Object.freeze({
  QM17:'1ISkUR17ny6mU9D7y0pfwuy6JXN33r5gf'
 });
 
+const localSheetFiles=Object.freeze({
+ QM18:'ficha-tecnica-cirurgia-segura.pdf',
+ fasting:'ficha-tecnica-jejum-pre-operatorio.pdf'
+});
+
 export function qmentumTechnicalSheetUrl(indicatorId) {
- if(indicatorId==='fasting')return import.meta.env.BASE_URL+'assets/qmentum/ficha-tecnica-jejum-pre-operatorio.pdf';
+ if(Object.hasOwn(localSheetFiles,indicatorId))return import.meta.env.BASE_URL+'assets/qmentum/'+localSheetFiles[indicatorId];
  return Object.hasOwn(driveSheetIds,indicatorId)?`https://drive.google.com/file/d/${driveSheetIds[indicatorId]}/view`:null;
 }
