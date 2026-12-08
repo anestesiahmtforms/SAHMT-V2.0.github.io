@@ -99,6 +99,8 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
   const live = () => active && isCurrent();
   const status = host.querySelector('[data-evaluation-status]');
   const panel = host.querySelector('[data-evaluation-panel]');
+  const back = host.querySelector('[data-evaluation-back]');
+  const exit = host.querySelector('footer a');
   const views = () => [
     (data.selfEligible || data.canReadGroup) && 'self',
     data.managerSlot > 0 && 'individual',
@@ -170,6 +172,8 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
 
   function render(focus=false) {
     revision++;
+    back.hidden = view === null || Boolean(requiredCampaign);
+    exit.hidden = !back.hidden;
     if (view === null) {
       const options = views();
       panel.innerHTML = options.length ? '<nav class="functional-evaluation-actions" aria-label="Avaliações">' + options.map(key =>
@@ -188,10 +192,10 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
     formTasks = view === 'individual' ? data.tasks.filter(task => task.kind === 'manager') :
       self ? data.tasks.filter(task => task.kind === 'self' && (!requiredCampaign || task.campaign === requiredCampaign)) : [];
     panel.innerHTML = '<header class="functional-evaluation-form-header"><h2 tabindex="-1" data-evaluation-form-title>' + titles[view] +
-      '</h2>' + (requiredCampaign ? '' : '<button type="button" class="secondary-button" data-evaluation-back>Voltar às avaliações</button>') + '</header>' +
-      '<label>Ano<select data-evaluation-year' + (requiredCampaign || busy ? ' disabled' : '') + '>' +
+      '</h2>' +
+      '<label><span id="evaluation-year-label">Ano</span><select aria-labelledby="evaluation-year-label" data-evaluation-year' + (requiredCampaign || busy ? ' disabled' : '') + '>' +
         years.map(year=>'<option value="' + year + '"' + (year === selectedYear ? ' selected' : '') + '>' + year + '</option>').join('') +
-      '</select></label>' +
+      '</select></label></header>' +
       (acceptsResponses && (view === 'individual' || self && data.selfEligible) ? questionnaire(formTasks,self) : '') +
       (acceptsResponses && view === 'leadership' ? '<div data-evaluation-leadership></div>' : '') +
       (!acceptsResponses && view !== 'averages' ? '<p>O envio de questionários está disponível para o ano atual.</p>' : '') +
@@ -229,10 +233,18 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
     if (button && data && views().includes(button.dataset.evaluationView)) {
       view = button.dataset.evaluationView;
       selectedYear = data.year;
-    } else if (event.target.closest('[data-evaluation-back]')) view = null;
-    else return;
+    } else return;
     status.textContent = '';
     render(true);
+  }
+
+  function returnToList() {
+    if (!live() || busy) return;
+    const previousView = view;
+    view = null;
+    status.textContent = '';
+    render();
+    panel.querySelector('[data-evaluation-view="' + previousView + '"]')?.focus();
   }
 
   function selectSubject(event) {
@@ -286,6 +298,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
     }
     busy = true;
     button.disabled = true;
+    back.disabled = true;
     const yearField = panel.querySelector('[data-evaluation-year]');
     if (yearField) yearField.disabled = true;
     status.textContent = publishing ? 'Publicando questionário…' : 'Enviando questionário…';
@@ -307,12 +320,14 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
       if (live()) status.textContent = errorMessage(error);
     } finally {
       busy = false;
+      back.disabled = false;
       if (live() && button.isConnected) button.disabled = false;
       const currentYearField = panel.querySelector('[data-evaluation-year]');
       if (live() && currentYearField && !requiredCampaign) currentYearField.disabled = false;
     }
   }
 
+  back.addEventListener('click',returnToList);
   panel.addEventListener('click',action);
   panel.addEventListener('change',selectSubject);
   panel.addEventListener('toggle',toggleRounds,true);
@@ -320,6 +335,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
   void load();
   return () => {
     active = false;
+    back.removeEventListener('click',returnToList);
     panel.removeEventListener('click',action);
     panel.removeEventListener('change',selectSubject);
     panel.removeEventListener('toggle',toggleRounds,true);

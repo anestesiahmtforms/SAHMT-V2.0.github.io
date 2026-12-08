@@ -20,7 +20,7 @@
   min-height: 100dvh;
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
            max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-  background: #173f57;
+  background: radial-gradient(ellipse at top, #235c70, #163c53 65%);
 }
 .functional-evaluation--banner {
   display: grid;
@@ -38,7 +38,30 @@
 .functional-evaluation--banner form { gap: 10px; }
 .functional-evaluation--banner ul { margin-block: 4px 12px; }
 .functional-evaluation--banner footer { display: grid; margin: 0; }
-.functional-evaluation--banner footer a { text-align: center; }
+.functional-evaluation--banner footer .secondary-button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  text-decoration: none;
+  box-shadow: 0 2px 0 #acc2cb;
+}
+.functional-evaluation-body { text-align: center; }
+.functional-evaluation-body select {
+  min-height: 44px;
+  min-width: 0;
+  padding: .45rem .7rem;
+  border: 1px solid #9eb8c4;
+  border-radius: .65rem;
+  background-color: white;
+  color: #173f57;
+  font: inherit;
+  text-align: center;
+  text-align-last: center;
+}
+.functional-evaluation-body [name="subject"] {
+  width: min(100%, 24rem);
+  justify-self: center;
+}
 .functional-evaluation-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -76,10 +99,28 @@
 @media (prefers-reduced-motion: reduce) {
   .functional-evaluation-actions button { transition: none; }
 }
-.functional-evaluation-form-header { display: grid; gap: 8px; margin-block: 8px 12px; }
-.functional-evaluation-form-header h2 { margin: 0; font-size: 1rem; }
+.functional-evaluation-form-header {
+  display: grid;
+  justify-items: center;
+  gap: .85rem;
+  margin: .25rem 0 1rem;
+  padding: clamp(.9rem, 3vw, 1.4rem);
+  border-radius: 1rem;
+  background: linear-gradient(120deg, #173f57, #206474);
+  color: white;
+}
+.functional-evaluation-form-header h2 {
+  margin: 0;
+  max-width: 26ch;
+  color: inherit;
+  font-size: clamp(1.05rem, 4vw, 1.4rem);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.functional-evaluation-form-header label { width: min(100%, 9rem); font-weight: 700; }
+.functional-evaluation-form-header select { font-variant-numeric: tabular-nums; }
 .functional-evaluation [data-evaluation-questions] { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
-.functional-evaluation [data-evaluation-questions] legend { margin-block-end: 8px; font-weight: 750; }
+.functional-evaluation [data-evaluation-questions] legend { margin: 0 auto 8px; font-weight: 750; }
 .functional-evaluation [data-evaluation-questions]:disabled select { opacity: 1; }
 .functional-evaluation-report-panel { margin-top: 12px; }
 .functional-evaluation-report-panel h3 { margin: 0 0 6px; font-size: 1rem; }
@@ -96,9 +137,9 @@
 
 
 .functional-evaluation label.functional-evaluation-question {
-  grid-template-columns: 2.2rem minmax(0, 1fr);
-  gap: .45rem .7rem;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: .5rem;
   padding: clamp(.7rem, 3vw, 1rem);
   border: 1px solid #cfdae0;
   border-radius: 15px;
@@ -108,7 +149,6 @@
 }
 .functional-evaluation-question__number {
   display: grid;
-  grid-row: 1 / span 2;
   place-items: center;
   width: 2.2rem;
   height: 2.2rem;
@@ -121,13 +161,12 @@
   font-variant-numeric: tabular-nums;
 }
 .functional-evaluation-question strong {
-  grid-column: 2;
-  align-self: center;
   font-size: 1rem;
   line-height: 1.25;
 }
 .functional-evaluation-question__prompt {
-  grid-column: 2;
+  max-width: 48ch;
+  text-wrap: pretty;
   color: #3b5261;
   font-size: .9rem;
   font-weight: 500;

@@ -5600,7 +5600,7 @@ async function render() {
     const isCurrent=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
     app.innerHTML='<main class="main-content functional-evaluation-stage"><section class="panel functional-evaluation functional-evaluation--banner" aria-labelledby="functional-evaluation-title"><header><h1 id="functional-evaluation-title">DESEMPENHO FUNCIONAL</h1></header>'+
       '<div class="functional-evaluation-body"><p data-evaluation-status role="status">Carregando…</p><div data-evaluation-panel></div></div><footer><a class="secondary-button" href="'+
-      (fromManagement?escapeHtml(deployment.fbBase+peopleActivitiesHash):fromPeoplePanel?'#/management-hub/peopleManagement':'#/functional')+'">Voltar</a></footer></section></main>';
+      (requiredCampaign?'#/functional-evaluation/pessoas':fromManagement?escapeHtml(deployment.fbBase+peopleActivitiesHash):fromPeoplePanel?'#/management-hub/peopleManagement':'#/functional')+'">Voltar</a><button type="button" class="secondary-button" data-evaluation-back hidden>Voltar</button></footer></section></main>';
     try {
       const [{mountFunctionalEvaluation},{requestFunctionalEvaluation},{auth}]=await Promise.all([
         import('./functional-evaluation-ui.js'),import('./functional-client.js'),import('./firebase-auth.js'),import('./functional-evaluation.css')]);
