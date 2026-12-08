@@ -108,6 +108,36 @@ test('a numeração FC é consecutiva em gravações concorrentes e o contador n
  assert.equal((await getDocFromServer(doc(db,'occurrenceSequences','app'))).data().last,2);
 });
 
+test('GRA categories start independently and cannot be skipped or dropped after cutover',async()=>{
+ const db=google(uid),counter=doc(db,'occurrenceSequences','app');
+ await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'occurrenceSequences','app'),
+  {last:19,reportId:id,categoryLast:{F08:3}}));
+ const makeRepository=transform=>createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},
+  auth:{currentUser:{uid}},notifyScore:async()=>{},firestore:{doc:(_,name,key,...path)=>doc(db,name,key,...path),getDocFromServer,
+   runTransaction:(_,callback)=>runTransaction(db,tx=>callback({
+    get:ref=>tx.get(ref),set:(ref,data)=>tx.set(ref,transform?transform(ref,data):data)
+   }))}});
+ const input={uid,formId:'F10',displayName:'Autor sintético',catalogs,
+  values:{sourceSector:catalogs.SETORES_55[0],destinationSector:catalogs.SETORES_55[1],
+   patientOrAttendance:'012345',immediateAction:'Ação sintética',eventClassification,...patientValues,...actionValues}};
+ const ids=[2,3,4].map(n=>'10000000-0000-4000-8000-00000000000'+n);
+ const copyCounter=(ref,data)=>ref.path==='occurrenceSequences/app';
+ await assert.rejects(makeRepository((ref,data)=>copyCounter(ref,data)?{last:data.last,reportId:data.reportId}:data)
+  .save({...input,recordId:ids[0]}),{message:'OCCURRENCE_PERMISSION_DENIED'});
+ await assert.rejects(makeRepository((ref,data)=>copyCounter(ref,data)?{...data,categoryLast:{F08:3,F10:2}}:data)
+  .save({...input,recordId:ids[0]}),{message:'OCCURRENCE_PERMISSION_DENIED'});
+ const repository=makeRepository();
+ const first=await repository.save({...input,recordId:ids[0]});
+ const ethical=await repository.save({...input,recordId:ids[1],formId:'F08',values:{
+  eventDate:'2026-12-08',occurrence:'Dilema sintético',description:'Descrição sintética',
+  attendance:'123456',occurrenceSector:catalogs.SETORES_55[0],eventClassification,...patientValues
+ }});
+ const second=await repository.save({...input,recordId:ids[2],anonymous:true});
+ assert.deepEqual([first.protocol,ethical.protocol,second.protocol],['GRA4 001','GRA2 004','GRA4 002']);
+ assert.equal((await repository.save({...input,recordId:ids[0]})).protocol,first.protocol);
+ assert.deepEqual((await getDocFromServer(counter)).data().categoryLast,{F08:4,F10:2});
+});
+
 test('FC recusa notificações sem classificação válida e igual no registro e no acompanhamento',async()=>{
  const db=google(uid);
  const input={uid,recordId:id,formId:'F10',displayName:'Autor sintético',catalogs,

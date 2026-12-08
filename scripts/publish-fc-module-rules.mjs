@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {firebaseCliAccountToken} from './lib/firebase-cli-account-token.js';
 import {createFaRuleReleaseClient} from './lib/fa-rule-release-client.js';
 import {createPrivateJsonProtector} from './lib/windows-protected-json.js';
+import {restrictPreviewAccountWrites} from './lib/activity-preview-firestore-rules.js';
 
 const PROJECT='indicadores---sahmt';
 const demand=(ok,code)=>{if(!ok)throw Error(code);};
@@ -19,7 +20,8 @@ async function main(){
  const client=createFaRuleReleaseClient({projectId:PROJECT,accessToken:token});
  const previous=await client.read();
  const current=previous.rules.source.files[0].content;
- const candidate=await readFile(new URL('../firestore.fc.rules',import.meta.url),'utf8');
+ const source=await readFile(new URL('../firestore.fc.rules',import.meta.url),'utf8');
+ const candidate=current.includes('function mayWriteLiveActivities_(')?restrictPreviewAccountWrites(source):source;
  const collections=[...new Set([...current.matchAll(/match \/([^/{$]+)\//g)].map(match=>match[1]))];
  demand(collections.every(name=>candidate.includes('match /'+name+'/')),'FC_RULES_EXISTING_COLLECTION_DROPPED');
  const directory=resolve(process.env.LOCALAPPDATA,'SAHMT','qmentum-fc-migration');

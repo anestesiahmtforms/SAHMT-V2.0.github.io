@@ -1,6 +1,6 @@
 import {formatDisplayDate} from './date-format.js';
 import {isValidDateKey,localDateKey,shiftDateKey} from './schedule-date.js';
-import {getOccurrenceForm,occurrenceProtocol,occurrenceOrderedInputFields,occurrenceActionFollowupFields,OCCURRENCE_ETHICAL_REVIEW_LIMIT,
+import {getOccurrenceForm,occurrenceProtocol,isOccurrenceAppProtocol,occurrenceOrderedInputFields,occurrenceActionFollowupFields,OCCURRENCE_ETHICAL_REVIEW_LIMIT,
   OCCURRENCE_PRIVATE_FIELDS} from './occurrence-schema.js';
 import {formatOccurrenceAnalysisExport,normalizeOccurrencePreparationQuestions,OCCURRENCE_IMPROVEMENT_OPTION_LIMIT,
   OCCURRENCE_IMPROVEMENT_QUESTION,OCCURRENCE_SAFETY_MIN_QUESTIONS,OCCURRENCE_SAFETY_MAX_QUESTIONS,
@@ -240,13 +240,14 @@ function readJson(text) {
   return JSON.parse(json);
 }
 
-export function readPreparationDraft(text,protocol,questionnairePublished,formId) {
+export function readPreparationDraft(text,protocol,questionnairePublished,formId,legacyProtocol) {
   const value=readJson(text);
-  if(value?.protocolo!==protocol)throw new Error('OCCURRENCE_DRAFT_PROTOCOL');
+  if(value?.protocolo!==protocol && (!legacyProtocol||value?.protocolo!==legacyProtocol))
+    throw new Error('OCCURRENCE_DRAFT_PROTOCOL');
   if(typeof value.descricao!=='string'||!value.descricao.trim()||value.descricao.length>5000) {
     throw new Error('OCCURRENCE_DRAFT_INVALID');
   }
-  const requireThree=protocol.startsWith('GRA ')&&formId!=='F08';
+  const requireThree=isOccurrenceAppProtocol(protocol)&&formId!=='F08';
   const questions=questionnairePublished?null:normalizeOccurrencePreparationQuestions(value.perguntas,formId,
     {requireThreeImprovementOptions:requireThree});
   const description=requireThree&&questions?withOccurrenceImprovementActions(value.descricao,questions.at(-1).options)
@@ -278,9 +279,10 @@ function readSahmtAnalysisDraft(value,plan){
   return {text:result,dueDate:plan.dueDate};
 }
 
-export function readAnalysisDraft(text,protocol,plan) {
+export function readAnalysisDraft(text,protocol,plan,legacyProtocol) {
   const value=readJson(text);
-  if(value?.protocolo!==protocol)throw new Error('OCCURRENCE_DRAFT_PROTOCOL');
+  if(value?.protocolo!==protocol && (!legacyProtocol||value?.protocolo!==legacyProtocol))
+    throw new Error('OCCURRENCE_DRAFT_PROTOCOL');
   if(plan)return readSahmtAnalysisDraft(value,plan);
   if(typeof value.resultado!=='string'||!value.resultado.trim()||value.resultado.length>OCCURRENCE_ETHICAL_REVIEW_LIMIT) {
     throw new Error('OCCURRENCE_DRAFT_INVALID');

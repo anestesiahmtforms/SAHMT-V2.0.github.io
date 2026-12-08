@@ -57,8 +57,10 @@ function contributionOrigin(source,item,theme,unit,title){
   const origin=['app','hospital'].includes(theme.origin)?theme.origin:null;
   const formId=clean(theme.formId,12);
   const sequence=Number.isSafeInteger(theme.sequence)&&theme.sequence>0?theme.sequence:null;
+  const categorySequence=theme.categorySequence;
   const hospitalNumber=clean(theme.hospitalNumber,12);
-  return {id,label:title,folders:[],occurrence:{origin,formId,sequence,hospitalNumber}};
+  return {id,label:title,folders:[],occurrence:{origin,formId,sequence,hospitalNumber,
+   ...(Number.isSafeInteger(categorySequence)&&categorySequence>0?{categorySequence}:{})}};
  }
  if(source==='documents'&&theme){
   const path=trainingAccessPath(theme);
@@ -87,7 +89,7 @@ export function createFiContributionReader({stores,people}){
   const authors=[...new Set(candidates.map(item=>item.uid))];
   const units=[...new Set(candidates.map(item=>item.unitId).filter(Boolean))];
   const fields=['title','indicatorId','year','quarter','uid','displayName','name','folderPath','category','subcategory'];
-  if(input.source==='occurrences')fields.push('origin','formId','sequence','hospitalNumber');
+  if(input.source==='occurrences')fields.push('origin','formId','sequence','categorySequence','hospitalNumber');
   if(input.source==='indicators')fields.push('generatedAt');
   const values=await store.getMany([...themes,...authors.map(uid=>['users',uid]),...units.map(unitId=>['qmentumUnits',unitId])],fields);
   const themeDocs=new Map(themes.map((key,index)=>[key.join('/'),values[index]]));

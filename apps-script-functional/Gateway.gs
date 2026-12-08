@@ -853,7 +853,9 @@ function fkScoreEntry_(source,row,refs) {
       var occurrence=refs.occurrence.get(evidence.reportId),claim=refs.claim.get(value.sourceId);
       if(claim&&claim.uid===value.uid)when=fkScoreDate_(claim.createdAt)||when;
       if(occurrence?.origin==='app'&&Number.isSafeInteger(occurrence.sequence)&&occurrence.sequence>0){
-        reference='GRA '+String(occurrence.sequence).padStart(3,'0');
+        var category={F01:'1A',F02:'1B',F03:'1C',F04:'1D',F05:'1E',F06:'1F',F07:'1G',F08:'2',F09:'3',F10:'4'}[occurrence.formId];
+        var classified=category&&Number.isSafeInteger(occurrence.categorySequence)&&occurrence.categorySequence>0;
+        reference='GRA'+(classified?category:'')+' '+String(classified?occurrence.categorySequence:occurrence.sequence).padStart(3,'0');
       }else if(occurrence?.origin==='hospital'&&/^gr-[1-9]\d{0,11}$/.test(evidence.reportId||'')){
         reference='GR '+evidence.reportId.slice(3).padStart(3,'0');
       }else if(/^F(?:0[1-9]|10)$/.test(evidence.formId||''))reference=evidence.formId;
@@ -950,7 +952,7 @@ function fkPerformanceReferences_(team,fbRows,fcRows,fbRevision,headers,readTime
     }
   }
   enqueue(fkSetting_('fbProject'),training,['title']);
-  enqueue(fkSetting_('fcProject'),[...occurrences,...claims],['origin','sequence','uid','createdAt']);
+  enqueue(fkSetting_('fcProject'),[...occurrences,...claims],['origin','formId','sequence','categorySequence','uid','createdAt']);
   if(!batches.length)return refs;
   try {
     var responses=UrlFetchApp.fetchAll(batches.map(function(batch){return batch.request;}));

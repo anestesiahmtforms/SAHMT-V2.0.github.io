@@ -202,8 +202,21 @@ export function occurrenceOrderedInputFields(form) {
   });
 }
 
-export function occurrenceAppProtocol(sequence) {
+export const OCCURRENCE_GRA_CLASSES = Object.freeze({
+  F01:'1A', F02:'1B', F03:'1C', F04:'1D', F05:'1E', F06:'1F', F07:'1G',
+  F08:'2', F09:'3', F10:'4'
+});
+
+export function occurrenceAppProtocol(sequence, formId, categorySequence) {
+  const category = OCCURRENCE_GRA_CLASSES[formId];
+  if (category && Number.isSafeInteger(categorySequence) && categorySequence > 0) {
+    return `GRA${category} ${String(categorySequence).padStart(3,'0')}`;
+  }
   return Number.isSafeInteger(sequence) && sequence > 0 ? `GRA ${String(sequence).padStart(3,'0')}` : '';
+}
+
+export function isOccurrenceAppProtocol(protocol) {
+  return /^GRA(?:1[A-G]|[234])? \d{3,}$/.test(protocol);
 }
 
 export const OCCURRENCE_REGISTRATION_POINTS = 3;
@@ -228,7 +241,8 @@ export function occurrenceHospitalNumber(value) {
 }
 
 export function occurrenceProtocol(entry) {
-  return entry.origin === 'hospital' ? `GR ${entry.hospitalNumber.padStart(3,'0')}` : occurrenceAppProtocol(entry.sequence);
+  return entry.origin === 'hospital' ? `GR ${entry.hospitalNumber.padStart(3,'0')}`
+    : occurrenceAppProtocol(entry.sequence,entry.formId,entry.categorySequence);
 }
 
 export function readOccurrenceAnalysis(values) {

@@ -71,7 +71,7 @@ const begin=output.indexOf(marker);
 const end=output.indexOf('    match /indicators/',begin);
 if(begin<0||end<0)throw Error('FC_RECORDS_RULE_SCOPE_MISSING');
 const occurrenceRules=output.slice(begin,end).replace('validReport(reportId, request.resource.data) && pairedAfter(reportId);',
-  "validReport(reportId, request.resource.data) && pairedAfter(reportId) &&\n        (!request.resource.data.keys().hasAny(['sequence']) || validOccurrenceNumber(reportId,request.resource.data));")
+  "validReport(reportId, request.resource.data) && pairedAfter(reportId) &&\n        (request.resource.data.keys().hasAny(['sequence']) ? validOccurrenceNumber(reportId,request.resource.data) : validLegacyOccurrenceNumber(request.resource.data));")
   .replace('allow get: if canReadReport(reportId);','allow get: if occurrenceAdministrator();')
   .replace('allow list: if canRead() && request.query.limit != null && request.query.limit <= 50;',
     'allow list: if occurrenceAdministrator() && request.query.limit != null && request.query.limit <= 50;')
@@ -80,7 +80,7 @@ const occurrenceRules=output.slice(begin,end).replace('validReport(reportId, req
 output=output.slice(0,begin)+folderRules+occurrenceRules+output.slice(end);
 output=output.replace(/    function canRead(?:Report\(id\)|\(\)) \{[^}]+\}\n/g,'');
 output=output.replace("'anonymous','authorLabel','pointsClaimed','pointsStatus','createdAt']) &&",
-  "'anonymous','authorLabel','pointsClaimed','pointsStatus','createdAt','sequence']) &&");
+  "'anonymous','authorLabel','pointsClaimed','pointsStatus','createdAt','sequence','categorySequence']) &&");
 output=output.replace("data.pointsClaimed == 2 && data.pointsStatus == 'PENDING_VALIDATION'",
     "(data.anonymous ? data.pointsClaimed == 0 && data.pointsStatus == 'NOT_APPLICABLE' :\n          data.pointsClaimed == 3 && data.pointsStatus == 'PENDING_VALIDATION')")
   .replace('data.points == 2 && data.status','data.points == 3 && data.status')

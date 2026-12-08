@@ -41,10 +41,11 @@
       let published = entry.get('analysisClosed',false);
       return entry.origin == 'app' && card.id == id && card.origin == 'app' &&
         card.formId == entry.formId && card.sequence == entry.sequence &&
+        card.get('categorySequence',null) == entry.get('categorySequence',null) &&
         card.analysisStarted == opened && card.analysisClosed == published &&
         card.responsesClosedAt == (entry.get('responsesClosedAt',null) != null) &&
         card.preparedDescription == (opened ? entry.get('preparedDescription','') : '') &&
-        card.keys().hasOnly(['id','origin','formId','sequence','analysisStarted','responsesClosedAt','analysisClosed','preparedDescription','resultAt']) &&
+        card.keys().hasOnly(['id','origin','formId','sequence','categorySequence','analysisStarted','responsesClosedAt','analysisClosed','preparedDescription','resultAt']) &&
         (published ? card.resultAt == getAfter(occurrenceResultPath(id)).data.updatedAt :
           !card.keys().hasAny(['resultAt']));
     }
@@ -64,18 +65,35 @@
       let counter = getAfter(occurrenceCounterPath()).data;
       let entry = getAfter(occurrenceFollowupPath(id)).data;
       return data.sequence is int && data.sequence > 0 && counter.last == data.sequence && counter.reportId == id &&
-        entry.id == id && entry.origin == 'app' && entry.sequence == data.sequence && entry.createdAt == request.time;
+        entry.id == id && entry.origin == 'app' && entry.sequence == data.sequence && entry.createdAt == request.time &&
+        entry.get('categorySequence',null) == data.get('categorySequence',null);
     }
-    function validOccurrenceCounter(data, next) {
+    function validLegacyOccurrenceNumber(data) {
+      let counter = occurrenceCounterPath();
+      return !data.keys().hasAny(['sequence','categorySequence']) &&
+        (!existsAfter(counter) || !getAfter(counter).data.keys().hasAny(['categoryLast']));
+    }
+    function validOccurrenceCategoryAdvance(data, previous, report) {
+      let categories = previous.get('categoryLast',null);
+      return categories == null
+        ? !data.keys().hasAny(['categoryLast']) && !report.keys().hasAny(['categorySequence'])
+        : data.categoryLast is map &&
+          data.categoryLast.diff(categories).affectedKeys().hasOnly([report.formId]) &&
+          report.categorySequence is int && report.categorySequence > 0 &&
+          report.categorySequence == categories.get(report.formId,0) + 1 &&
+          data.categoryLast.get(report.formId,0) == report.categorySequence;
+    }
+    function validOccurrenceCounter(data, next, previous) {
       let report = getAfter(reportPath(data.reportId)).data;
-      return data.keys().hasOnly(['last','reportId']) && data.last is int && data.last == next &&
+      return data.keys().hasOnly(['last','reportId','categoryLast']) && data.last is int && data.last == next &&
         data.reportId is string && data.reportId.matches('^[A-Fa-f0-9-]{36}$') &&
-        !exists(reportPath(data.reportId)) && report.createdAt == request.time && report.sequence == data.last;
+        !exists(reportPath(data.reportId)) && report.createdAt == request.time && report.sequence == data.last &&
+        validOccurrenceCategoryAdvance(data,previous,report);
     }
     match /occurrenceSequences/app {
       allow get: if canWrite() && fcRecordsFolderOpen_('registros/ocorrencias');
-      allow create: if canWrite() && fcRecordsFolderOpen_('registros/ocorrencias') && validOccurrenceCounter(request.resource.data,1);
-      allow update: if canWrite() && fcRecordsFolderOpen_('registros/ocorrencias') && validOccurrenceCounter(request.resource.data,resource.data.last+1);
+      allow create: if canWrite() && fcRecordsFolderOpen_('registros/ocorrencias') && validOccurrenceCounter(request.resource.data,1,{});
+      allow update: if canWrite() && fcRecordsFolderOpen_('registros/ocorrencias') && validOccurrenceCounter(request.resource.data,resource.data.last+1,resource.data);
       allow list, delete: if false;
     }
     function occurrenceText(value,max) {
@@ -89,7 +107,7 @@
     }
     function validOccurrenceFollowup(id,data) {
       return data.keys().hasAll(['schemaVersion','id','origin','formId','occurredOn','title','description','classification','details','createdAt']) &&
-        data.keys().hasOnly(['schemaVersion','id','origin','formId','occurredOn','title','description','classification','details','createdAt','sequence','hospitalNumber']) &&
+        data.keys().hasOnly(['schemaVersion','id','origin','formId','occurredOn','title','description','classification','details','createdAt','sequence','categorySequence','hospitalNumber']) &&
         data.schemaVersion == 1 && data.id == id &&
         data.formId in ['F01','F02','F03','F04','F05','F06','F07','F08','F09','F10'] &&
         data.classification is map && data.details is map &&
@@ -104,11 +122,12 @@
       let report = getAfter(reportPath(id)).data;
       return data.origin == 'app' && !data.keys().hasAny(['hospitalNumber']) &&
         report.createdAt == request.time && report.sequence == data.sequence && report.formId == data.formId &&
+        report.get('categorySequence',null) == data.get('categorySequence',null) &&
         report.details.eventClassification == data.details.eventClassification &&
         report.occurredOn == data.occurredOn && getAfter(auditPath(id)).data.uid == request.auth.uid;
     }
     function validHospitalOccurrenceFollowup(id,data) {
-      return data.origin == 'hospital' && !data.keys().hasAny(['sequence']) &&
+      return data.origin == 'hospital' && !data.keys().hasAny(['sequence','categorySequence']) &&
         data.hospitalNumber is string && data.hospitalNumber.matches('^[1-9][0-9]{0,11}$') &&
         id == 'gr-' + data.hospitalNumber &&
         getAfter(occurrenceHospitalAuditPath(id)).data.createdAt == request.time;

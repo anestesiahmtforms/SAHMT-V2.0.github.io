@@ -4,7 +4,7 @@ import {firebaseCliAccountToken} from './lib/firebase-cli-account-token.js';
 const project='indicadores---sahmt';
 const database='projects/'+project+'/databases/(default)';
 const api='https://firestore.googleapis.com/v1/'+database+'/documents';
-const masks='mask.fieldPaths='+['id','origin','formId','sequence','analysisStarted','responsesClosedAt',
+const masks='mask.fieldPaths='+['id','origin','formId','sequence','categorySequence','analysisStarted','responsesClosedAt',
   'analysisClosed','preparedDescription'].join('&mask.fieldPaths=');
 const apply=process.argv.includes('--apply');
 const booleanValue=value=>({booleanValue:value});
@@ -46,6 +46,7 @@ async function main(){
         !/^[1-9]\d*$/.test(entry.sequence?.integerValue))throw Error('FC_OCCURRENCE_CARDS_INVALID_SOURCE');
       const opened=entry.analysisStarted?.booleanValue===true,published=entry.analysisClosed?.booleanValue===true;
       const fields={id:entry.id,origin:entry.origin,formId:entry.formId,sequence:entry.sequence,
+        ...(entry.categorySequence?{categorySequence:entry.categorySequence}:{}),
         analysisStarted:booleanValue(opened),analysisClosed:booleanValue(published),
         responsesClosedAt:booleanValue(Boolean(entry.responsesClosedAt?.timestampValue)),
         preparedDescription:stringValue(opened?entry.preparedDescription?.stringValue??'':'')};

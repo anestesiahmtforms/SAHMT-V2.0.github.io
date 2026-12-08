@@ -1,4 +1,4 @@
-import {occurrenceProtocol} from './occurrence-schema.js';
+import {isOccurrenceAppProtocol,occurrenceAppProtocol,occurrenceProtocol} from './occurrence-schema.js';
 import {escapeNoticeHtml as escape} from './communication-notice-text.js';
 import {buildPreparationPrompt,prepareOccurrenceAnalysis,readPreparationDraft,readAnalysisDraft} from './occurrence-ai-prompts.js';
 
@@ -6,7 +6,7 @@ const shortcutUrl='shortcuts://run-shortcut?name='+encodeURIComponent('SAHMT Oco
 
 function draftErrorMessage(error,{formId,protocol,fallback='Confira se o JSON retornado segue o formato solicitado no prompt.'}){
   switch(error.message){
-    case 'OCCURRENCE_IMPROVEMENT_VOTE_INVALID':return protocol.startsWith('GRA ')
+    case 'OCCURRENCE_IMPROVEMENT_VOTE_INVALID':return isOccurrenceAppProtocol(protocol)
       ?'Use três ações distintas na última pergunta.':'Use duas ou três ações distintas na última pergunta.';
     case 'OCCURRENCE_PREPARATION_QUESTION_COUNT_INVALID':return formId==='F08'?'Inclua as quatro perguntas do roteiro IDEA.'
       :'Inclua de cinco a dez perguntas, contando a votação final.';
@@ -90,13 +90,14 @@ export function bindOccurrencePromptActions(footer,host,{
 }) {
   const protocol=occurrenceProtocol(entry);
   const sahmt=entry.origin==='app';
+  const legacyProtocol=sahmt?occurrenceAppProtocol(entry.sequence):'';
   const promptEntry=()=>({...original,...entry});
   const modes={
     preparation:{
       label:'PREPARAR OCORRÊNCIA',
       prepare:async()=>buildPreparationPrompt(promptEntry(),hasQuestionnaire(),await readPreparationContext(sahmt&&entry.formId!=='F08')),
       async stage(text,target) {
-        const draft=readPreparationDraft(text,protocol,hasQuestionnaire(),entry.formId);
+        const draft=readPreparationDraft(text,protocol,hasQuestionnaire(),entry.formId,legacyProtocol);
         return draft.questions ? stagePreparation(draft,target) : stageDescription(draft.description);
       },
       success:'Rascunho carregado. Revise a preparação antes de publicar.'
@@ -107,7 +108,7 @@ export function bindOccurrencePromptActions(footer,host,{
         const [responses,context]=await Promise.all([readResponses(),readPreparationContext(true)]);
         return prepareOccurrenceAnalysis(promptEntry(),responses,context);
       },
-      stage:(text,_target,plan)=>stageResult(readAnalysisDraft(text,protocol,plan)),
+      stage:(text,_target,plan)=>stageResult(readAnalysisDraft(text,protocol,plan,legacyProtocol)),
       success:'Rascunho carregado em Resultado da análise pelo serviço. Revise antes de publicar.'
     }
   };

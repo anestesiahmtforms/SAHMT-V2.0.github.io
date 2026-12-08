@@ -195,19 +195,28 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
           const ownClaim=priorScore.data()?.uid===uid&&priorScore.data()?.sourceId===recordId;
           if (priorCard.exists() && priorAudit.data()?.uid===uid && priorAudit.data()?.anonymous===anonymous &&
             priorCard.data()?.formId===formId && (anonymous?!priorScore.exists()||ownClaim:ownClaim)) {
-            return {status:'already-saved',sequence:priorCard.data().sequence};
+            const {sequence,categorySequence}=priorCard.data();
+            return {status:'already-saved',sequence,categorySequence};
           }
           throw new Error('OCCURRENCE_RECONCILIATION_REQUIRED');
         }
         const counter = await transaction.get(sequenceRef);
-        const sequence = counter.exists() ? counter.data().last + 1 : 1;
+        const previous=counter.data();
+        const sequence = counter.exists() ? previous.last + 1 : 1;
         if (!occurrenceAppProtocol(sequence)) throw new Error('OCCURRENCE_RECONCILIATION_REQUIRED');
+        const categoryLast=previous?.categoryLast;
+        if(categoryLast!==undefined&&!plain(categoryLast))throw new Error('OCCURRENCE_RECONCILIATION_REQUIRED');
+        const categorySequence=categoryLast && (categoryLast[formId] ?? 0) + 1;
+        if(categoryLast && (!Number.isSafeInteger(categorySequence)||categorySequence<1))
+          throw new Error('OCCURRENCE_RECONCILIATION_REQUIRED');
+        const numbers=categoryLast?{sequence,categorySequence}:{sequence};
         if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
-        transaction.set(sequenceRef, {last:sequence,reportId:recordId});
-        transaction.set(reportRef, {...report,sequence});
-        transaction.set(followupRef,{schemaVersion:1,id:recordId,origin:'app',formId,sequence,
+        transaction.set(sequenceRef, {last:sequence,reportId:recordId,
+          ...(categoryLast?{categoryLast:{...categoryLast,[formId]:categorySequence}}:{})});
+        transaction.set(reportRef, {...report,...numbers});
+        transaction.set(followupRef,{schemaVersion:1,id:recordId,origin:'app',formId,...numbers,
           occurredOn:report.occurredOn,...safe,createdAt:api.serverTimestamp()});
-        transaction.set(api.doc(db,CARDS,recordId),{id:recordId,origin:'app',formId,sequence,
+        transaction.set(api.doc(db,CARDS,recordId),{id:recordId,origin:'app',formId,...numbers,
           analysisStarted:false,responsesClosedAt:false,analysisClosed:false,preparedDescription:''});
         if(Object.keys(preparation).length) {
           transaction.set(api.doc(db,FOLLOWUPS,recordId,'preparationContext','current'),{
@@ -217,11 +226,12 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
         }
         transaction.set(auditRef, audit);
         if(!anonymous)transaction.set(scoreRef,scoreClaim);
-        return {status:'saved',sequence};
+        return {status:'saved',...numbers};
       });
       if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
       if(!anonymous)sendScore(recordId,uid);
-      return Object.freeze({status:result.status,id:recordId,protocol:occurrenceAppProtocol(result.sequence),pointsStatus});
+      const protocol=occurrenceAppProtocol(result.sequence,formId,result.categorySequence);
+      return Object.freeze({status:result.status,id:recordId,protocol,pointsStatus});
     } catch (error) {
       if (['OCCURRENCE_SESSION_CHANGED','OCCURRENCE_RECONCILIATION_REQUIRED'].includes(error?.message)) throw error;
       if (error?.code === 'permission-denied') throw new Error('OCCURRENCE_PERMISSION_DENIED');
