@@ -19,6 +19,7 @@ const driveSheetIds=Object.freeze({
 });
 
 const localSheetFiles=Object.freeze({
+ QM08:'ficha-tecnica-hipoglicemia-perioperatoria.pdf',
  QM18:'ficha-tecnica-cirurgia-segura.pdf',
  fasting:'ficha-tecnica-jejum-pre-operatorio.pdf'
 });

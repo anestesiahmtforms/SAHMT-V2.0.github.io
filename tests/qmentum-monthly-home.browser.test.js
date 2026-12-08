@@ -456,8 +456,7 @@ test('abre as fichas técnicas vinculadas em outra aba e mantém acesso em anos 
   const pdfUrl='https://drive.google.com/file/d/1tqlIXDnWLLqM_oSVpSeSwp883113xgpH/view';
   await context.route('https://drive.google.com/file/d/**',route=>route.fulfill({contentType:'text/plain',body:'Prévia externa'}));
   await fixture(page,base);
-  assert.equal(await page.locator('.qm-benchmark-caption .qm-technical-sheet').count(),18);
-  assert.equal(await page.locator('[data-qm-card="QM08"] a.qm-technical-sheet').count(),0);
+  assert.equal(await page.locator('.qm-benchmark-caption .qm-technical-sheet').count(),19);
   const card=page.locator('[data-qm-card="QM01"]');
   const link=card.getByRole('link',{name:/Ficha Técnica/});
   assert.equal(await link.getAttribute('href'),pdfUrl);
@@ -470,7 +469,11 @@ test('abre as fichas técnicas vinculadas em outra aba e mantém acesso em anos 
   await opened.waitForURL(pdfUrl);
   assert.ok(page.url().startsWith(base));
   await opened.close();
-  const localSheets={QM18:'ficha-tecnica-cirurgia-segura.pdf',fasting:'ficha-tecnica-jejum-pre-operatorio.pdf'};
+  const localSheets={
+   QM08:'ficha-tecnica-hipoglicemia-perioperatoria.pdf',
+   QM18:'ficha-tecnica-cirurgia-segura.pdf',
+   fasting:'ficha-tecnica-jejum-pre-operatorio.pdf'
+  };
   for(const [id,file] of Object.entries(localSheets)){
    const sheet=page.locator('[data-qm-card="'+id+'"]').getByRole('link',{name:/Ficha Técnica/});
    const pdfUrl=new URL(await sheet.getAttribute('href'),base).href;
