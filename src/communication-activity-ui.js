@@ -90,7 +90,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
   function metadata(){
     const activity=selectedActivity() || state.sourceActivity;
     const team=f.audience.querySelector('option[value="institutional-team"]');
-    if(team)team.textContent=isFunctionalSelfEvaluation(activity)?'EFETIVOS (EQUIPE)':(audienceOptions.find(option=>option.id==='institutional-team')?.name||'EQUIPE');
+    if(team)team.textContent=isFunctionalSelfEvaluation(activity)?'EQUIPE':(audienceOptions.find(option=>option.id==='institutional-team')?.name||'EQUIPE');
     if(isFunctionalSelfEvaluation(activity)){
       f.audience.value='institutional-team';
       form.querySelector('[data-recipient-label]').hidden=true;
