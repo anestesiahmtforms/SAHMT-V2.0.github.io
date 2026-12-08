@@ -131,6 +131,25 @@
 .functional-evaluation-report :is(th,td) { border-bottom: 1px solid #cbdcde; padding: 8px 4px; text-align: start; }
 .functional-evaluation-report td { font-variant-numeric: tabular-nums; }
 .functional-evaluation-report td small { display: block; }
+.functional-evaluation-score-scroll {
+  overflow-x: auto;
+  margin-top: .85rem;
+  border: 1px solid #bdced8;
+  border-radius: .75rem;
+  background: #fff;
+}
+.functional-evaluation-manager-scores { min-width: 27rem; }
+.functional-evaluation-manager-scores caption {
+  padding: .75rem;
+  background: #173f57;
+  color: #fff;
+  font-weight: 800;
+}
+.functional-evaluation-manager-scores thead { background: #eff5f6; }
+.functional-evaluation-manager-scores :is(th,td) { padding: .55rem; vertical-align: top; }
+.functional-evaluation-manager-scores :is(th,td):not(:first-child) { text-align: center; white-space: nowrap; }
+.functional-evaluation-manager-scores th small { display: block; font-weight: 500; }
+.functional-evaluation-score-note { margin: .55rem 0 1rem; font-size: .85rem; }
 .functional-evaluation [data-evaluation-report] .functional-self-report { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .functional-evaluation-self-report,
 .functional-evaluation-own {

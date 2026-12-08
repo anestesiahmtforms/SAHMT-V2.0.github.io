@@ -1,5 +1,6 @@
 var FK_EVALUATION_GROUPS_ = ['team', 'substitute'];
 var FK_EVALUATION_COORDINATOR_ = 'wx2064@gmail.com';
+var FK_EVALUATION_REPORT_MANAGER_EMAILS_ = ['marcio.henrique82@gmail.com', 'adrianonevesdealmeida1966@gmail.com', 'bovino3.lf@gmail.com'];
 var FK_EVALUATION_QUESTIONS_ = 5;
 var FK_EVALUATION_MAX_ANSWER_ = 4;
 var FK_EVALUATION_MAX_POINTS_ = FK_EVALUATION_QUESTIONS_ * FK_EVALUATION_MAX_ANSWER_;
@@ -143,21 +144,56 @@ function functionalEvaluation_(idToken, input) {
   var coordinatorUid = configuration && configuration.coordinatorUid;
   var canReviewLeadership = managerSlot > 0 || canPublish && actor.uid === coordinatorUid;
 
-  function leadershipCampaign() {
+  function leadershipCampaign(period) {
     if (!canReviewLeadership) throw Error('FK_AUTH_DENIED');
     if (managerUids.length !== 3 || !/^[A-Za-z0-9_-]{1,128}$/.test(coordinatorUid || '') || managerUids.includes(coordinatorUid))
       throw Error('FK_EVALUATION_MANAGERS_NOT_CONFIGURED');
     var identity = ['functional-leadership-v1',managerUids.slice().sort(),coordinatorUid];
-    if (currentYear !== FK_EVALUATION_FIRST_YEAR_) identity.push(currentYear);
+    if (period !== FK_EVALUATION_FIRST_YEAR_) identity.push(period);
     return sha256Hex_(JSON.stringify(identity)).slice(0,32);
   }
 
-  if (operation === 'LEADERSHIP') {
-    var campaign = leadershipCampaign();
-    var people = functionalEvaluationRoster_(getFkSnapshotAccessToken_(fkSetting_('reader'))).filter(function(person) {
-      return person.uid !== actor.uid && person.group === 'team' &&
+  function leadershipRoster(reader) {
+    return functionalEvaluationRoster_(reader).filter(function(person) {
+      return person.group === 'team' &&
         (person.uid !== coordinatorUid || person.email === FK_EVALUATION_COORDINATOR_);
     });
+  }
+
+  function leadershipAverages(period) {
+    var campaign = leadershipCampaign(period);
+    var reader = getFkSnapshotAccessToken_(fkSetting_('reader'));
+    var reviewers = readFaDocuments_(reader, managerUids.map(function(uid) { return 'users/' + uid; }));
+    var orderedUids = FK_EVALUATION_REPORT_MANAGER_EMAILS_.map(function(email) {
+      var index = reviewers.findIndex(function(profile, i) {
+        return profile && profile.uid === managerUids[i] && normalizeEmail_(profile.email) === email;
+      });
+      if (index < 0) throw Error('FK_EVALUATION_MANAGERS_NOT_CONFIGURED');
+      return managerUids[index];
+    });
+    var members = leadershipRoster(reader);
+    var paths = members.flatMap(function(person) {
+      return orderedUids.filter(function(uid) { return uid !== person.uid; }).map(function(uid) {
+        return receiptPath(campaign, person.uid, 'leadership', uid);
+      });
+    });
+    var scores = read(paths), index = 0;
+    return members.map(function(person) {
+      var ownSlot = orderedUids.indexOf(person.uid);
+      var percentages = orderedUids.map(function(uid) {
+        if (uid === person.uid) return null;
+        return fkLeadershipReceiptPercentage_(record(scores[index++]));
+      });
+      var submitted = percentages.filter(function(value) { return value !== null; });
+      var required = orderedUids.length - (ownSlot >= 0 ? 1 : 0);
+      var total = submitted.length === required ? submitted.reduce(function(sum, value) { return sum + value; }, 0) / required : null;
+      return {name:person.name, percentages:percentages, ownSlot:ownSlot, total:total};
+    });
+  }
+
+  if (operation === 'LEADERSHIP') {
+    var campaign = leadershipCampaign(currentYear);
+    var people = leadershipRoster(getFkSnapshotAccessToken_(fkSetting_('reader'))).filter(function(person) { return person.uid !== actor.uid; });
     var receipts = read(people.map(function(person) { return receiptPath(campaign,person.uid,'leadership'); }));
     return {code:'FK_EVALUATION_LEADERSHIP', tasks:people.filter(function(_,index) { return !receipts[index]; }).map(function(person) {
       return {subjectUid:person.uid, name:person.name, kind:'leadership', group:'leadership', campaign:campaign};
@@ -186,6 +222,8 @@ function functionalEvaluation_(idToken, input) {
       });
     }
     return {code:'FK_EVALUATION_' + operation, group:group,
+      ...(operation === 'AVERAGES' && group === 'team' && canPublish && actor.uid === coordinatorUid && managerUids.length === FK_EVALUATION_REVIEWERS_
+        ? {leadershipMembers:leadershipAverages(year)} : {}),
       members:members.map(function(member, index) {
         var score = record(scores[index]);
         var answers = score && score.answers;
@@ -283,7 +321,7 @@ function functionalEvaluation_(idToken, input) {
     throw Error('FK_EVALUATION_CONFLICT');
   }
   if (input.group === 'leadership') {
-    var campaign = leadershipCampaign();
+    var campaign = leadershipCampaign(currentYear);
     if (input.kind !== 'leadership' || input.campaign !== campaign || input.subjectUid === actor.uid ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(input.subjectUid || '') ||
         !fkCanReceiveLeadershipEvaluation_(input.subjectUid, coordinatorUid)) throw Error('FK_AUTH_DENIED');
@@ -338,6 +376,15 @@ function fkEvaluationPercentage_(average) {
   if (average === null) return null;
   var averagePoints = average * FK_EVALUATION_QUESTIONS_;
   return averagePoints * (100 / FK_EVALUATION_MAX_POINTS_);
+}
+
+function fkLeadershipReceiptPercentage_(receipt) {
+  var answers = receipt && receipt.answers;
+  var minimum = receipt?.questionnaireVersion === 2 ? 0 : 1;
+  if (receipt?.completed !== true || !Array.isArray(answers) || answers.length !== FK_EVALUATION_QUESTIONS_ ||
+      !answers.every(function(answer) { return Number.isInteger(answer) && answer >= minimum && answer <= FK_EVALUATION_MAX_ANSWER_; })) return null;
+  var observed = answers.filter(function(answer) { return answer > 0; });
+  return observed.length ? fkEvaluationPercentage_(observed.reduce(function(sum, answer) { return sum + answer; }, 0) / observed.length) : null;
 }
 
 function fkCanReceiveLeadershipEvaluation_(uid, coordinatorUid) {

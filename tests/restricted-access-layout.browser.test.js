@@ -137,3 +137,50 @@ test('consulta às autoavaliações rola separadamente do questionário pessoal'
   }
  }finally{await browser?.close();await preview.close();}
 });
+
+
+test('administrador consulta as três notas administrativas em porcentagem e o total',{timeout:60000},async()=>{
+ const preview=await createYearEndStartupPreview({activeGovernance:true,functionalEvaluation:true});
+ let browser;
+ try{
+  preview.release();
+  browser=await chromium.launch({headless:true,...(process.env.CI?{}:{channel:'msedge'})});
+  const page=await browser.newPage({viewport:{width:360,height:640}});
+  page.setDefaultTimeout(10000);
+  await page.route('**/src/functional-client.js*',route=>route.fulfill({contentType:'application/javascript',body:`
+   export async function requestFunctionalEvaluation({input}){
+    const admin=new URL(location.href).searchParams.get('account')==='mode-owner';
+    if(input.operation==='TASKS')return {year:2027,firstYear:2026,canReadGroup:true,canPublish:admin,tasks:[]};
+    if(input.operation==='AVERAGES')return {members:[{name:'Pessoa avaliada',percentage:75}],...(admin?{
+     leadershipMembers:input.year===2027?[
+      {name:'Pessoa avaliada',percentages:[100,50,75],ownSlot:-1,total:75},
+      {name:'Gestor de teste',percentages:[100,null,80],ownSlot:1,total:90},
+      {name:'Pessoa com nota pendente',percentages:[75,null,null],ownSlot:-1,total:null}
+     ]:[{name:'Pessoa avaliada',percentages:[null,null,null],ownSlot:-1,total:null}]
+    }:{})};
+    throw Error('Operação inesperada');
+   }`}));
+  for(const account of ['mode-owner','team']){
+   await page.goto(preview.url+'?account='+account+'#/management-hub');
+   await page.getByRole('dialog',{name:'Governança'}).waitFor();
+   await page.evaluate(()=>{location.hash='#/functional-evaluation/pessoas';});
+   await page.getByRole('button',{name:'MÉDIA INDIVIDUAL',exact:true}).click();
+   const report=page.getByRole('region',{name:'Notas dos gestores administrativos'});
+   if(account!=='mode-owner'){
+    await page.getByRole('columnheader',{name:'Média',exact:true}).waitFor();
+    assert.equal(await report.count(),0);
+    continue;
+   }
+   await report.waitFor();
+   assert.deepEqual((await report.locator('th[scope="col"]').allTextContents()).map(text=>text.replace(/\s+/g,' ').trim()),
+    ['Integrante','Nota 1Gestor operacional','Nota 2Adriano','Nota 3Leonardo','TotalMédia calculada']);
+   assert.deepEqual(await report.getByRole('row').filter({hasText:'Pessoa avaliada'}).getByRole('cell').allTextContents(),
+    ['100%','50%','75%','75%']);
+   assert.equal(await report.getByLabel('Não se aplica ao próprio gestor').count(),1);
+   assert.equal(await report.getByText('Pendente',{exact:true}).count(),1);
+   assert.ok(await report.evaluate(node=>node.scrollWidth>node.clientWidth));
+   await page.getByRole('combobox',{name:'Ano',exact:true}).selectOption('2026');
+   await report.getByText('Pendente',{exact:true}).waitFor();
+  }
+ }finally{await browser?.close();await preview.close();}
+});

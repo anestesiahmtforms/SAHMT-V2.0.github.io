@@ -17,7 +17,9 @@ const roster = [...reviewers.map(person=>({...person,group:'team'})),{uid:'ana',
   {uid:'caio',name:'Caio',group:'substitute'},{uid:'duda',name:'Duda',group:'resident'}];
 
 function fixture({affiliations={},inactive=[]}={}) {
-  const accountEmail=uid=>uid==='francisco'?'wx2064@gmail.com':uid+'@example.invalid';
+  const reviewerEmails={francisco:'wx2064@gmail.com',marcio:'marcio.henrique82@gmail.com',
+    adriano:'adrianonevesdealmeida1966@gmail.com',leonardo:'bovino3.lf@gmail.com'};
+  const accountEmail=uid=>reviewerEmails[uid]??uid+'@example.invalid';
   const categoryId=email=>createHash('sha256').update(JSON.stringify(email)).digest('hex');
   const profiles=roster.map(person=>({...person,id:person.uid,email:accountEmail(person.uid),
     active:!inactive.includes(person.uid),access:true}));
@@ -281,6 +283,32 @@ test('exige vínculo efetivo e acesso ativo ao listar e no momento de enviar',()
   affiliations.ana='substitute';
   assert.throws(()=>f.submit('francisco',task,4),/FK_AUTH_DENIED/);
   assert.ok(f.act('francisco','LEADERSHIP').tasks.every(person=>person.subjectUid!=='ana'));
+});
+
+test('Média Individual apresenta as notas administrativas na ordem exigida apenas ao coordenador',() => {
+  const f=fixture();
+  const submit=(from,to,answers,revised=false)=>{
+    const task=f.act(from,'LEADERSHIP').tasks.find(person=>person.subjectUid===to);
+    f.submit(from,{...task,...(revised?{questionnaireVersion:2}:{})},answers);
+  };
+  const report=(name,year=2026)=>f.act('francisco','AVERAGES',{group:'team',year}).leadershipMembers.find(member=>member.name===name);
+  assert.equal(report('Ana').total,null);
+  submit('marcio','ana',4);
+  assert.deepEqual(report('Ana').percentages,[100,null,null]);
+  assert.equal(report('Ana').total,null);
+  submit('francisco','ana',1);
+  submit('adriano','ana',[2,2,0,0,0],true);
+  submit('leonardo','ana',3);
+  assert.deepEqual(report('Ana'),{name:'Ana',percentages:[100,50,75],ownSlot:-1,total:75});
+  submit('marcio','adriano',4);
+  submit('leonardo','adriano',2);
+  assert.deepEqual(report('Avaliador de Teste C'),{name:'Avaliador de Teste C',percentages:[100,null,50],ownSlot:1,total:75});
+  for(const uid of f.chosen)assert.equal(f.act(uid,'AVERAGES',{group:'team'}).leadershipMembers,undefined);
+  assert.throws(()=>f.act('ana','AVERAGES',{group:'team'}),/FK_AUTH_DENIED/);
+  assert.equal(f.act('francisco','AVERAGES',{group:'substitute'}).leadershipMembers,undefined);
+  f.setYear(2027);
+  assert.equal(report('Ana',2026).total,75);
+  assert.equal(report('Ana',2027).total,null);
 });
 
 test('duas avaliações antigas registradas como totais são aproveitadas na média',() => {

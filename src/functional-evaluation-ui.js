@@ -85,6 +85,22 @@ function reportMarkup(members,self) {
   }).join('') + '</ul>';
 }
 
+function leadershipReport(members) {
+  if (!members.length) return '<p>Nenhum efetivo ativo disponível para avaliação.</p>';
+  const managers = ['Gestor operacional','Adriano','Leonardo'];
+  return '<div class="functional-evaluation-score-scroll" role="region" aria-label="Notas dos gestores administrativos" tabindex="0">' +
+    '<table class="functional-evaluation-report functional-evaluation-manager-scores">' +
+    '<caption>Avaliação dos Gestores Administrativos</caption><thead><tr><th scope="col">Integrante</th>' +
+    managers.map((name,index)=>'<th scope="col">Nota ' + (index+1) + '<small>' + name + '</small></th>').join('') +
+    '<th scope="col">Total<small>Média calculada</small></th></tr></thead><tbody>' +
+    members.map(member=>'<tr><th scope="row">' + esc(member.name) + '</th>' +
+      managers.map((_,index)=>member.ownSlot===index
+        ? '<td><span aria-label="Não se aplica ao próprio gestor" title="Não se aplica ao próprio gestor">—</span></td>'
+        : '<td>' + formatPerformancePercentage(member.percentages?.[index]) + '</td>').join('') +
+      '<td><strong>' + (normalizePercentage(member.total)===null?'Pendente':formatPerformancePercentage(member.total)) + '</strong></td></tr>').join('') +
+    '</tbody></table></div><p class="functional-evaluation-score-note">O total aparece após o envio das notas aplicáveis. Para um gestor avaliado, o total usa as duas notas dos colegas.</p>';
+}
+
 export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requiredCampaign='',participantOnly=false,onSelfSubmitted=()=>{}}={}) {
   let active = true;
   let data;
@@ -159,6 +175,9 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
       if (leadership) {
         formTasks = result.tasks;
         target.innerHTML = questionnaire(formTasks,false);
+      } else if (!self && data.canPublish && Array.isArray(result.leadershipMembers)) {
+        target.innerHTML = leadershipReport(result.leadershipMembers) +
+          (result.members.length ? '<details><summary>Avaliações individuais das rodadas publicadas</summary>' + reportMarkup(result.members,false) + '</details>' : '');
       } else {
         target.innerHTML = reportMarkup(result.members,self);
       }
