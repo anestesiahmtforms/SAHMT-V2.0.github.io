@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {GENERAL_READ_PERMISSIONS, withGeneralReadPermissions} from '../src/general-access.js';
 import {FIRST_LOGIN_COHORTS} from '../src/management-first-login-cohort.js';
-import {createAccountMode} from '../src/account-mode.js';
+import {createAccountMode,effectiveModeProfile} from '../src/account-mode.js';
 
 test('only the verified administrator can use the team view without changing the authenticated profile', () => {
   const uid = 'mode-test';
@@ -18,6 +18,15 @@ test('only the verified administrator can use the team view without changing the
   const team = mode.select('team');
   assert.equal(team.user, admin.user);
   assert.equal(team.profile.sigla, 'FR');
+  assert.equal(team.profile.role, 'anestesiologista');
+  const profile={role:'administrador_app',permissions:{admin:true,labelsWrite:false,checklistManage:true}};
+  const operational=effectiveModeProfile(profile,'checklist');
+  const labels=effectiveModeProfile(profile,'labels');
+  assert.equal(operational.permissions.checklistSign,true);
+  assert.equal(operational.permissions.checklistManage,undefined);
+  assert.equal(labels.permissions.labelsRead,true);
+  assert.equal(labels.permissions.labelsManage,undefined);
+  assert.equal(labels.permissions.labelsWrite,undefined);
   assert.equal(team.profile.permissions.checklistSign, true);
   assert.equal(team.profile.permissions.admin, undefined);
   assert.equal(team.profile.permissions.scheduleWrite, undefined);

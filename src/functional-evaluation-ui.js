@@ -83,7 +83,7 @@ function reportMarkup(members,self) {
   }).join('') + '</ul>';
 }
 
-export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requiredCampaign='',onSelfSubmitted=()=>{}}={}) {
+export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requiredCampaign='',participantOnly=false,onSelfSubmitted=()=>{}}={}) {
   let active = true;
   let data;
   let view = requiredCampaign ? 'self' : null;
@@ -204,7 +204,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
 
   async function load(message='') {
     try {
-      const result = await request({operation:'TASKS',...(requiredCampaign ? {campaign:requiredCampaign} : {})});
+      const result = await request({operation:'TASKS',...(requiredCampaign ? {campaign:requiredCampaign} : {}),...(participantOnly ? {participantOnly:true} : {})});
       if (!live()) return;
       data = {...result,year:result.year??localYear(),firstYear:result.firstYear??2026};
       selectedYear = requiredCampaign ? data.campaignYear??data.year : selectedYear??data.year;

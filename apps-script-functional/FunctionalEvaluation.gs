@@ -16,8 +16,9 @@ function functionalEvaluation_(idToken, input) {
   var currentYear = Number(Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy'));
   var year = input.year === undefined ? currentYear : input.year;
   if (!Number.isInteger(year) || year < FK_EVALUATION_FIRST_YEAR_ || year > currentYear) throw Error('FK_EVALUATION_INPUT');
+  var participantOnly = operation === 'TASKS' && input.participantOnly === true;
   var selfEligible = actor.affiliation === 'team';
-  var canPublish = selfEligible && actor.administrator;
+  var canPublish = selfEligible && actor.administrator && !participantOnly;
   if (['ADMIN','PUBLISH','CONVOCATION_CATALOG','CONVOCATION_ELIGIBILITY'].includes(operation) && !canPublish) throw Error('FK_AUTH_DENIED');
   if (operation === 'SUBMIT' && !selfEligible) throw Error('FK_AUTH_DENIED');
 
@@ -138,7 +139,7 @@ function functionalEvaluation_(idToken, input) {
   var initial = read(['functionalEvaluationConfig/managers'].concat(operation === 'TASKS' ? FK_EVALUATION_GROUPS_.map(currentCampaignPath) : []));
   var configuration = record(initial[0]);
   var managerUids = fkEvaluationManagerUids_(configuration);
-  var managerSlot = selfEligible ? managerUids.indexOf(actor.uid) + 1 : 0;
+  var managerSlot = selfEligible && !participantOnly ? managerUids.indexOf(actor.uid) + 1 : 0;
   var coordinatorUid = configuration && configuration.coordinatorUid;
   var canReviewLeadership = managerSlot > 0 || canPublish && actor.uid === coordinatorUid;
 

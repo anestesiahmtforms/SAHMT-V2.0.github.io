@@ -7,8 +7,11 @@ export function validFunctionalEvaluationRequest(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
   const keys = Object.keys(input).length;
   switch (input.operation) {
-    case 'TASKS':
-      return keys === 1 || keys === 2 && typeof input.campaign === 'string' && campaignId.test(input.campaign);
+    case 'TASKS': {
+      const participant = input.participantOnly === true;
+      return keys === 1 + Number(participant) || keys === 2 + Number(participant) &&
+        typeof input.campaign === 'string' && campaignId.test(input.campaign);
+    }
     case 'ADMIN':
     case 'LEADERSHIP':
     case 'CONVOCATION_CATALOG':

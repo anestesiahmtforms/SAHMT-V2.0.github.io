@@ -73,9 +73,8 @@ export async function getFunctionalAccess(session) {
   if (session?.status !== 'signed-in' || !user?.uid || profile?.uid !== user.uid
     || profile?.active !== true || profile?.access !== true) return Object.freeze({allowed: false, code: 'PROFILE_INACTIVE'});
   const email = normalizeEmail(user.email);
-  if (user.emailVerified === true && normalizeEmail(profile.email) === ADMIN_EMAIL && email === ADMIN_EMAIL)
-    return Object.freeze({allowed: true, group: 'ADMINISTRADOR', admin: session.accountMode !== 'team' &&
-      (profile.role === 'administrador_app' || profile.permissions?.admin === true)});
+  if (session.accountMode !== 'team' && user.emailVerified === true && normalizeEmail(profile.email) === ADMIN_EMAIL && email === ADMIN_EMAIL)
+    return Object.freeze({allowed: true, group: 'ADMINISTRADOR', admin: (profile.role === 'administrador_app' || profile.permissions?.admin === true)});
   if (user.emailVerified === true && normalizeEmail(profile.email) === MANAGER_EMAIL && email === MANAGER_EMAIL
     && profile.role === 'gestor')
     return Object.freeze({allowed: true, group: 'GESTOR', admin: false});

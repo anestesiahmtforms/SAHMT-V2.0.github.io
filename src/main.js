@@ -4,7 +4,7 @@ import {homeScheduleCache} from './home-entry-cache.js';
 import {operationalFolderPolicy, operationalFolderPolicyEnabled, operationalFolderRouteAllowed, operationalRouteActivityAllowed, operationalContentAllowed, watchOperationalFolderPolicy, setOperationalFolderSession, operationalFolderState} from './operational-folder-runtime.js';
 import {createConsultationsAccessReader} from './governance-consultations-access.js';
 import {isChecklistScienceOpen} from './checklist-science-clock.js';
-import {createAccountMode} from './account-mode.js';
+import {createAccountMode,effectiveModeProfile} from './account-mode.js';
 import {canUseVacationModule} from './vacations-2027-domain.js';
 import {fbPerformanceEnabled,fbPerformanceReleaseEnabled} from './fb-performance-client.js';
 import {mountPeopleActivityMenu, peopleActivitiesHash} from './management-people-activities.js';
@@ -802,12 +802,12 @@ function managementUtilityCards() {
 
 function can(permission) {
   if (['checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage'].includes(permission) && typeof fgChecklistEnabled !== 'undefined' && fgChecklistEnabled) {
-    const moduleProfile = session.checklistProfile;
+    const moduleProfile = checklistIdentityProfile();
     if (session.profile?.active !== true || session.profile?.access !== true || moduleProfile?.active !== true || moduleProfile?.access !== true || moduleProfile.uid !== session.user?.uid) return false;
     return moduleProfile.role === 'administrador_app' || moduleProfile.permissions?.admin === true || moduleProfile.permissions?.[permission] === true;
   }
   if (['labelsRead', 'labelsWrite', 'labelsManage'].includes(permission) && typeof fhLabelsEnabled !== 'undefined' && fhLabelsEnabled) {
-    const moduleProfile = session.labelProfile;
+    const moduleProfile = session.accountMode==='team'?effectiveModeProfile(session.labelProfile,'labels'):session.labelProfile;
     if (session.profile?.active !== true || session.profile?.access !== true || moduleProfile?.active !== true || moduleProfile?.access !== true) return false;
     return (moduleProfile.permissions?.[permission] ?? moduleProfile.permissions?.admin) === true;
   }
@@ -839,7 +839,7 @@ function canBrowseInactiveGovernanceFolder(folder) {
 }
 
 function canManageChecklistPermissions() {
-  const profile=session.checklistProfile;
+  const profile=checklistIdentityProfile();
   return typeof fgChecklistEnabled!=='undefined'&&fgChecklistEnabled&&session.profile?.active===true&&session.profile?.access===true&&
     profile?.uid===session.user?.uid&&profile?.active===true&&profile?.access===true&&
     (profile.role==='administrador_app'||profile.permissions?.admin===true);
@@ -847,7 +847,9 @@ function canManageChecklistPermissions() {
 
 function checklistIdentityProfile() {
   if (typeof fgChecklistEnabled==='undefined'||!fgChecklistEnabled) return session.profile;
-  return session.checklistProfile?.uid===session.user?.uid?session.checklistProfile:null;
+  const profile=session.checklistProfile;
+  if(profile?.uid!==session.user?.uid)return null;
+  return session.accountMode==='team'?effectiveModeProfile(profile,'checklist'):profile;
 }
 
 function vacationRankMarkup(sigla, classes, position) {
@@ -931,7 +933,7 @@ function fitSchedulePositionGrid(container) {
 
 function canManageScheduleEvents() {
   if(typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed('events'))return false;
-  return featureEnabledForRoute('events', appFeatures) && scheduleReleaseIdentity(session.profile, session.user);
+  return featureEnabledForRoute('events', appFeatures) && scheduleReleaseIdentity(session.profile, session.user, session.accountMode);
 }
 
 function canEditScheduleEvents() {
@@ -940,11 +942,11 @@ function canEditScheduleEvents() {
 
 function canReadScheduleEvents() {
   if(typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed('events'))return false;
-  return featureEnabledForRoute('events', appFeatures) && (can('eventsRead') || can('eventsWrite') || scheduleReleaseIdentity(session.profile, session.user));
+  return featureEnabledForRoute('events', appFeatures) && (can('eventsRead') || can('eventsWrite') || scheduleReleaseIdentity(session.profile, session.user, session.accountMode));
 }
 
 function renderSchedulePositionGrid(scheduleView, {mode = 'home', schedule = {}, eventsWritable = false} = {}) {
-  const seesAllReleases = scheduleReleaseIdentity(session.profile, session.user);
+  const seesAllReleases = scheduleReleaseIdentity(session.profile, session.user, session.accountMode);
   const highlightedSiglas = new Set(mode === 'home' ? visibleScheduleReleaseSiglas(schedule.highlights?.siglas, session.profile?.sigla, seesAllReleases) : []);
   const releaseTimes = mode === 'home' ? schedule.highlights?.releaseTimes || {} : {};
   const isAdmin = can('admin');
@@ -1104,7 +1106,7 @@ function shellView() {
     body:(notice?`<p class="notice" role="status">${escapeHtml(notice)}</p>`:'')+'<div id="module-content" class="module-content"><p class="loading">Carregando informações…</p></div>'
   });
   const profile = session.profile;
-  const modeSelector = route === 'home' && session.accountMode ? `<label class="account-mode">Modo de uso <select data-account-mode><option value="administrator"${session.accountMode === 'administrator' ? ' selected' : ''}>ADMINISTRADOR</option><option value="team"${session.accountMode === 'team' ? ' selected' : ''}>EQUIPE</option></select></label>` : '';
+  const modeSelector = route === 'home' && session.accountMode ? `<label class="account-mode">Modo de uso <select data-account-mode><option value="administrator"${session.accountMode === 'administrator' ? ' selected' : ''}>ADMINISTRADOR</option><option value="team"${session.accountMode === 'team' ? ' selected' : ''}>EFETIVOS</option></select></label>` : '';
   const title = route === 'home' ? 'SAHMT' : labels[route]?.[0] || 'SAHMT';
   const checklistVisual = route === 'checklist' ? `<div class="checklist-visual-frame"><figure class="checklist-visual"><figcaption>Arsenal Anestésico</figcaption><img src="${import.meta.env.BASE_URL}assets/carrinho-anestesia-checklist-v2.jpg" alt="Arsenal anestésico com indicadores dos itens de verificação" loading="lazy" decoding="async"></figure></div>` : '';
   const utilityCards = route === 'management' ? managementUtilityCards() : '';
@@ -1206,7 +1208,7 @@ async function loadSchedule() {
         date: selectedDate,
         groupSiglas: position.siglas,
         highlightedSiglas: Array.isArray(schedule.highlights?.siglas) ? schedule.highlights.siglas : [],
-        canRelease: scheduleReleaseIdentity(session.profile, session.user),
+        canRelease: scheduleReleaseIdentity(session.profile, session.user, session.accountMode),
         onRelease: () => void render()
       });
     }));
@@ -1454,7 +1456,7 @@ function showScheduleContacts(contacts, context = {}) {
   const releaseToday = context.date === localDateKey();
   const releaseAlerts = typeof communicationFeatureEnabled !== 'undefined' && communicationFeatureEnabled && releaseToday && context.canRelease;
   const requestReleaseNotice = async (sigla, actorUid) => {
-    const isCurrent = () => session.user?.uid === actorUid && scheduleReleaseIdentity(session.profile, session.user);
+    const isCurrent = () => session.user?.uid === actorUid && scheduleReleaseIdentity(session.profile, session.user, session.accountMode);
     let client;
     try {
       const {createCommunicationClient} = await import('./communication-client.js');
@@ -1487,7 +1489,7 @@ function showScheduleContacts(contacts, context = {}) {
   content.innerHTML = `<h3 id="schedule-contact-heading">${records.length > 1 ? 'Contatos vinculados' : escapeHtml(records[0]?.name || 'Contato')}</h3><p class="schedule-release-status" data-release-status role="status" aria-live="polite"></p>${cards || '<p class="empty-state">Nenhum contato encontrado para esta sigla.</p>'}`;
   content.querySelectorAll('[data-release-notice-sigla]').forEach(button => button.addEventListener('click', async () => {
     const status = content.querySelector('[data-release-status]');
-    if (!scheduleReleaseIdentity(session.profile, session.user) || context.date !== localDateKey()) return;
+    if (!scheduleReleaseIdentity(session.profile, session.user, session.accountMode) || context.date !== localDateKey()) return;
     const uid = session.user.uid;
     button.disabled = true;
     if (status) status.textContent = 'Conferindo aviso de liberação…';
@@ -1498,7 +1500,7 @@ function showScheduleContacts(contacts, context = {}) {
   }));
   content.querySelectorAll('[data-release-sigla]').forEach((button) => button.addEventListener('click', async () => {
     const status = content.querySelector('[data-release-status]');
-    if (!scheduleReleaseIdentity(session.profile, session.user)) return;
+    if (!scheduleReleaseIdentity(session.profile, session.user, session.accountMode)) return;
     if (context.date !== localDateKey()) {
       button.disabled = true;
       if (status) status.textContent = 'A liberação está disponível apenas na escala de hoje.';
@@ -1510,7 +1512,7 @@ function showScheduleContacts(contacts, context = {}) {
     if (status) status.textContent = 'Salvando…';
     try {
       const {setScheduleSiglaRelease} = await import('./data.js');
-      if (session.user?.uid !== actorUid || !scheduleReleaseIdentity(session.profile, session.user)) return;
+      if (session.user?.uid !== actorUid || !scheduleReleaseIdentity(session.profile, session.user, session.accountMode)) return;
       const updated = await setScheduleSiglaRelease(context.date, button.dataset.releaseSigla, marked, {
         groupSiglas: context.groupSiglas,
         tokenSigla: context.sigla,
@@ -1596,7 +1598,7 @@ async function loadModule(route) {
     const affiliation=await readOwnInstitutionalGroup(session.user).catch(()=>null);
     if(!currentHub())return;
     const peopleManagement=typeof functionalEvaluationEnabled!=='undefined'&&functionalEvaluationEnabled&&
-      deployment.target==='FA'&&!participantOnly&&affiliation==='team';
+      deployment.target==='FA'&&affiliation==='team';
     const epidemiologicalAllowed=affiliation==='team';
     const groupRegistrations=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
     const surveyParticipant=epidemiologicalAllowed||groupRegistrations;
@@ -1711,7 +1713,7 @@ async function loadModule(route) {
       await readOwnInstitutionalGroup(session.user).catch(()=>null);
     const effectiveMember=activityGroup==='team';
     if(!isCurrent())return;
-    const cleanup=await mountFunctionalModule(content,{uid,displayName:session.profile.displayName||session.user.displayName,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:session.accountMode!=='team',isCurrent,
+    const cleanup=await mountFunctionalModule(content,{uid,displayName:session.profile.displayName||session.user.displayName,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:true,isCurrent,
       onRetry:()=>{if(isCurrent())void render();},onSessionRequired:()=>{
       if(!isCurrent())return;
       notice='Confirme sua conta na entrada do SAHMT para recuperar o acesso automático aos módulos.';
@@ -5590,7 +5592,7 @@ async function render() {
     const fromManagement=location.hash==='#/functional-evaluation/gestao';
     const requiredCampaign=activeObligationId()?new URLSearchParams(location.hash.split('?')[1]).get('campaign'):'';
     const fromPeoplePanel=location.hash==='#/functional-evaluation/pessoas'||Boolean(requiredCampaign);
-    if (deployment.target!=='FA'||!functionalEvaluationEnabled||session.accountMode==='team'||
+    if (deployment.target!=='FA'||!functionalEvaluationEnabled||
         session.profile?.active!==true||session.profile?.access!==true) {
       navigate('home');return;
     }
@@ -5603,7 +5605,7 @@ async function render() {
       const [{mountFunctionalEvaluation},{requestFunctionalEvaluation},{auth}]=await Promise.all([
         import('./functional-evaluation-ui.js'),import('./functional-client.js'),import('./firebase-auth.js'),import('./functional-evaluation.css')]);
       if (!isCurrent()) return;
-      cleanupCurrentModule=mountFunctionalEvaluation(app.querySelector('.functional-evaluation'),{isCurrent,requiredCampaign,
+      cleanupCurrentModule=mountFunctionalEvaluation(app.querySelector('.functional-evaluation'),{isCurrent,requiredCampaign,participantOnly:session.accountMode==='team',
         onSelfSubmitted:()=>window.dispatchEvent(new Event('communication:activity-completed')),
         request:input=>requestFunctionalEvaluation({faAuth:auth,uid,input,isCurrent})});
     } catch {

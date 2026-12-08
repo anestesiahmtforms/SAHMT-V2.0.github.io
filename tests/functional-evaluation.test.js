@@ -128,6 +128,25 @@ test('Efetivos recebem autoavaliação separada e a média publicada vem das tr�
   assert.equal([...f.docs.values()].some(({record}) => Object.hasOwn(record,'sum')||Object.hasOwn(record,'totals')),false);
 });
 
+test('modo Efetivos limita a avaliação à própria autoavaliação, inclusive para administradores e gestores',()=>{
+  const f=fixture();
+  f.publish('team');
+  f.publish('substitute');
+  for(const uid of ['francisco','marcio']){
+    const operation={operation:'TASKS',participantOnly:true};
+    assert.equal(validFunctionalEvaluationRequest(operation),true);
+    const effective=f.act(uid,'TASKS',{participantOnly:true});
+    assert.equal(effective.canPublish,false);
+    assert.equal(effective.canReadGroup,false);
+    assert.equal(effective.canReviewLeadership,false);
+    assert.equal(effective.managerSlot,0);
+    assert.deepEqual(effective.tasks.map(({kind,subjectUid})=>[kind,subjectUid]),[['self',uid]]);
+  }
+  assert.equal(f.act('francisco','TASKS').canPublish,true);
+  assert.equal(f.act('marcio','TASKS').managerSlot,3);
+  assert.equal(validFunctionalEvaluationRequest({operation:'TASKS',participantOnly:false}),false);
+});
+
 test('ao virar o ano, novas rodadas e avaliações dos gestores preservam o histórico separado',()=>{
   const f=fixture();
   f.publish('team');

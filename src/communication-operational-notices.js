@@ -11,7 +11,7 @@ export function communicationSenderRole(email){
 }
 export const RELEASE_NOTICE=Object.freeze({title:'LIBERAÇÃO',message:'Você está Liberado! O SAHMT agradece por sua dedicação. BOM DESCANSO! 🤜🤛.'});
 
-export const scheduleReleaseIdentity=(profile,user)=>activeProfile(profile)&&user?.emailVerified===true&&(profile.role==='administrador_app'||profile.permissions?.admin===true||operationalNoticeIdentity(user));
+export const scheduleReleaseIdentity=(profile,user,mode)=>mode!=='team'&&activeProfile(profile)&&user?.emailVerified===true&&(profile.role==='administrador_app'||profile.permissions?.admin===true||operationalNoticeIdentity(user));
 
 export function releaseNoticeFeedback(result,sigla=''){
  const label=sigla?` para ${sigla}`:'',published=result.alreadySent?`O aviso desta liberação${label} já está publicado.`:`Aviso de liberação${label} publicado.`;
