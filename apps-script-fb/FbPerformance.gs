@@ -55,7 +55,28 @@ function ativarDesempenhoFbV1(){
   const report={code:'FB_PERFORMANCE_ACTIVE',effectiveFrom:runtime.effectiveFrom,triggers:1,historyImported:0,automaticExternalSync:false};console.log(JSON.stringify(report));return report;
  }finally{lock.releaseLock();}
 }
-function fbPerformanceEnsureTrigger_(){if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='executarDesempenhoFbV1'))ScriptApp.newTrigger('executarDesempenhoFbV1').timeBased().everyMinutes(15).create();}
+function fbPerformanceEnsureTrigger_(){
+ const handler='executarDesempenhoFbV1',key='FB_PERFORMANCE_HOURLY_TRIGGER_ID';
+ const props=PropertiesService.getScriptProperties();
+ const previous=ScriptApp.getProjectTriggers().filter(trigger=>trigger.getHandlerFunction()===handler);
+ if(previous.length===1&&previous[0].getUniqueId()===props.getProperty(key))return;
+ const hourly=ScriptApp.newTrigger(handler).timeBased().everyHours(1).create();
+ try{props.setProperty(key,hourly.getUniqueId());}
+ catch(error){ScriptApp.deleteTrigger(hourly);throw error;}
+ previous.forEach(trigger=>ScriptApp.deleteTrigger(trigger));
+}
+
+function reagendarDesempenhoFb60Minutos(){
+ fbPerformanceIdentity_();
+ const lock=LockService.getScriptLock();if(!lock.tryLock(1000))throw Error('FB_BUSY');
+ try{
+  const doc=fbPerformanceHttp_('/fbPerformanceRuntime/current');
+  const state=doc&&fbPerformanceFields_(doc.fields);
+  if(state?.enabled!==true||state.mode!=='FB_ONLY'||state.projectId!==FB_PERFORMANCE.project)throw Error('FB_RUNTIME_CONFLICT');
+  fbPerformanceEnsureTrigger_();
+  const result={code:'FB_PERFORMANCE_HOURLY',intervalMinutes:60};console.log(JSON.stringify(result));return result;
+ }finally{lock.releaseLock();}
+}
 function instalarDesempenhoFbV1(){
  fbPerformanceIdentity_();
  const script=DriveApp.getFileById(ScriptApp.getScriptId()),folder=DriveApp.getFolderById(FB_PERFORMANCE.folder);

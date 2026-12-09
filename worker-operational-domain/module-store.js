@@ -43,8 +43,9 @@ export function createModuleStore({station, getAccessToken, fetchImpl = fetch, s
   async function get(collection, id, transaction) {
     return (await getMany([[collection,id]],transaction))[0];
   }
-  async function listPending({scoreFj=false}={}) {
-    const statuses = station === 'FJ' && scoreFj ? ['PENDING','SCORE_PENDING'] : 'PENDING';
+  async function listPending({scoreFj=false,scoreOnly=false,stageScores=false}={}) {
+    if (station === 'FJ' && scoreOnly) return listPendingCollection('eventProjectionOutbox','SCORE_PENDING',10);
+    const statuses = station === 'FJ' && scoreFj && !stageScores ? ['PENDING','SCORE_PENDING'] : 'PENDING';
     const queued = await listPendingCollection('eventProjectionOutbox', statuses, boundedSchedule?2:10);
     return station === 'FI' ? queued : [...queued, ...await listPendingCollection('eventProjections', 'WAITING_SCHEDULE', boundedSchedule?1:10)];
   }

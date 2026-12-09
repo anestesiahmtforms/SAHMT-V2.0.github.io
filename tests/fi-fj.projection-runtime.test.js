@@ -108,6 +108,30 @@ test('FJ waits to score an absence when the scoring flag is disabled', async () 
   assert.equal(store.documents.has('eventProjections/event'), false);
 });
 
+test('FJ keeps the Escala current while only the hourly job scores staged events',async()=>{
+  const store=memoryStore();
+  queueScore(store,'event-2',{...event,updatedByUid:'member',eventType:'ATRASO',delayMultiple:1});
+  await drainEventProjections({station:'FJ',store,scoreFj:true,stageScores:true});
+  assert.equal(store.documents.get('eventProjectionOutbox/event-2').status,'SCORE_PENDING');
+  assert.equal(store.documents.has('eventProjections/event'),true);
+  assert.equal(store.documents.has('fjPerformanceLedger/event'),false);
+  await drainEventProjections({station:'FJ',store,scoreFj:true,scoreOnly:true});
+  assert.equal(store.documents.get('fjPerformanceLedger/event').points,-1);
+  assert.equal(store.documents.get('eventProjectionOutbox/event-2').status,'DONE');
+});
+
+test('FJ stages a reviewed absence for the hourly job without projecting a second event',async()=>{
+  const store=memoryStore();
+  queueScore(store,'event-2-absence-score',{...event,eventType:'Ausência'},'ABSENCE_SCORE_REVIEW');
+  store.documents.set('absenceScoreReviews/event',{eventVersion:2,date:event.date,memberSigla:'BB',points:-1});
+  await drainEventProjections({station:'FJ',store,scoreFj:true,stageScores:true});
+  assert.equal(store.documents.get('eventProjectionOutbox/event-2-absence-score').status,'SCORE_PENDING');
+  assert.equal(store.documents.has('fjPerformanceLedger/event'),false);
+  await drainEventProjections({station:'FJ',store,scoreFj:true,scoreOnly:true});
+  assert.equal(store.documents.get('fjPerformanceLedger/event').points,-1);
+  assert.equal(store.documents.has('eventProjections/event'),false);
+});
+
 test('FJ caps the scheduled backlog and reserves a rollback request when the budget is reached', async () => {
   const calls=[];
   const store=createModuleStore({station:'FJ',getAccessToken:async()=>'synthetic',scheduledRequestLimit:3,

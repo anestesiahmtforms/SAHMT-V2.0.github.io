@@ -2,13 +2,13 @@ import {test} from 'node:test';import assert from 'node:assert/strict';import vm
 import {guardCentralFcDeclaration,FC_CENTRAL_GUARDED_FUNCTIONS} from '../scripts/lib/fc-central-cutover.js';
 const source=await readFile(new URL('../apps-script-fc/PerformanceActivation.gs',import.meta.url),'utf8');
 function fixture({active='anestesiahmtforms3@gmail.com',early=false,triggerFailure=false}={}){
- const props=new Map([['FC_EXPECTED_SCRIPT_ID','fc-script'],['FC_INTEGRATION_ENABLED','false'],['FC_PERFORMANCE_ENABLED','false']]),triggers=[];
+ const props=new Map([['FC_EXPECTED_SCRIPT_ID','fc-script'],['FC_INTEGRATION_ENABLED','false'],['FC_PERFORMANCE_ENABLED','false']]),triggers=[];let sequence=0;
  const runtime={centralStoppedAt:new Date(Date.now()-480000),effectiveFrom:new Date(Date.now()-(early?120000:60000)),centralStopProofSha256:'a'.repeat(64)};
- const store={getProperty:k=>props.get(k)||null,setProperties:values=>{for(const [k,v]of Object.entries(values))props.set(k,v);}};
+ const store={getProperty:k=>props.get(k)||null,setProperty:(key,value)=>props.set(key,value),setProperties:values=>{for(const [k,v]of Object.entries(values))props.set(k,v);}};
  const c=vm.createContext({Date,console:{log(){}},SAHMT_FC_EXECUTOR_EMAIL:'anestesiahmtforms3@gmail.com',FC_PERFORMANCE_PROJECT_:'indicadores---sahmt',
   sahmtV2Properties_:()=>store,Session:{getEffectiveUser:()=>({getEmail:()=> 'anestesiahmtforms3@gmail.com'}),getActiveUser:()=>({getEmail:()=>active})},
   DriveApp:{getFileById:()=>({getOwner:()=>({getEmail:()=> 'anestesiahmtforms3@gmail.com'})})},
-  ScriptApp:{getScriptId:()=> 'fc-script',getProjectTriggers:()=>triggers,newTrigger:handler=>({timeBased:()=>({everyMinutes:minutes=>({create:()=>{if(triggerFailure)throw Error('SYNTHETIC_TRIGGER_QUOTA');assert.equal(minutes,15);const t={getHandlerFunction:()=>handler};triggers.push(t);return t;}})})}),deleteTrigger:t=>triggers.splice(triggers.indexOf(t),1)},
+  ScriptApp:{getScriptId:()=> 'fc-script',getProjectTriggers:()=>triggers,newTrigger:handler=>({timeBased:()=>({everyHours:hours=>({create:()=>{if(triggerFailure)throw Error('SYNTHETIC_TRIGGER_QUOTA');assert.equal(hours,1);const id=String(++sequence),t={getHandlerFunction:()=>handler,getUniqueId:()=>id};triggers.push(t);return t;}})})}),deleteTrigger:t=>triggers.splice(triggers.indexOf(t),1)},
   evaluationGet_:()=>runtime,fcPerformanceValidateRuntime_:value=>value});vm.runInContext(source,c);return{c,props,triggers,runtime};
 }
 test('activation requires interactive FC owner, central drain and no unrelated triggers',()=>{
