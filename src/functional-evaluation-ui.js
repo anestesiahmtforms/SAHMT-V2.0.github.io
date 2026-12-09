@@ -75,16 +75,26 @@ function questionnaire(people,self,grouped=false) {
 }
 
 function selfReportMarkup(members) {
-  const responses = members.filter(member => member.answers);
-  if (!responses.length) return '<p>Nenhuma autoavaliação enviada neste grupo.</p>';
-  return '<ul class="functional-self-report">' + responses.map(member => {
-    const revised = member.questionnaireVersion === 2;
-    const labels = revised ? questions.map(question=>question.title) : legacyQuestions;
-    const responsesScale = revised ? scale : legacyScale;
-    return '<li><details><summary>' + esc(member.name) + '</summary><dl>' +
-      labels.map((label,index) => '<div><dt>' + label + '</dt><dd>' + esc(member.answers[index]) + ' · ' +
-        esc(responsesScale[member.answers[index]-1]) + '</dd></div>').join('') + '</dl></details></li>';
-  }).join('') + '</ul>';
+  const responses = members.filter(member => Array.isArray(member.answers));
+  const pending = members.filter(member => !Array.isArray(member.answers));
+  const completedMarkup = responses.length
+    ? '<ul class="functional-self-report">' + responses.map(member => {
+      const revised = member.questionnaireVersion === 2;
+      const labels = revised ? questions.map(question=>question.title) : legacyQuestions;
+      const responsesScale = revised ? scale : legacyScale;
+      return '<li><details><summary>' + esc(member.name) + '</summary><dl>' +
+        labels.map((label,index) => '<div><dt>' + label + '</dt><dd>' + esc(member.answers[index]) + ' · ' +
+          esc(responsesScale[member.answers[index]-1]) + '</dd></div>').join('') + '</dl></details></li>';
+    }).join('') + '</ul>'
+    : '<p>Nenhuma autoavaliação enviada neste grupo.</p>';
+  const pendingMarkup = pending.length
+    ? '<section class="functional-self-pending" aria-label="Autoavaliações pendentes">' +
+      '<h4>Pendentes (' + pending.length + ')</h4>' +
+      '<ul class="functional-self-pending__list">' + pending.map(member =>
+        '<li><strong>' + esc(member.name) + '</strong><span>Pendente</span></li>').join('') +
+      '</ul></section>'
+    : '';
+  return completedMarkup + pendingMarkup;
 }
 
 function scoreCards(members,showManagerScores=false) {
