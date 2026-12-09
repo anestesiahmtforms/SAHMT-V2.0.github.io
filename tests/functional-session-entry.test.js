@@ -234,25 +234,17 @@ test('a non-effective user cannot open individual performance from a saved FK pr
  }finally{cleanup();}
 });
 
-test('functional assessment has a direct entry for effective members and administrators before selecting a member',async()=>{
+test('functional topics show only Desempenho Final without the redundant assessment button',async()=>{
  for(const options of [{effectiveMember:true},{administrator:true,effectiveMember:false}]){
   const f=ui(options),cleanup=await f.run();
   try{
    f.show('open-topics');await turn();
-   assert.match(f.root.innerHTML,/data-fk-source="functionalAssessment"/);
-   const paths=[...f.paths];
-   f.openSource('functionalAssessment');await turn();
+   assert.match(f.root.innerHTML,/data-fk-source="performance"/);
+   assert.doesNotMatch(f.root.innerHTML,/data-fk-source="functionalAssessment"/);
+   f.openSource('performance');await turn();
    assert.equal(f.detail.open,true);
-   assert.equal(f.detailTitle.textContent,'Desempenho Funcional');
-   assert.match(f.detailBody.innerHTML,/Em preparação/);
-   assert.match(f.detailBody.innerHTML,/ainda não está disponível para preenchimento/);
-   assert.doesNotMatch(f.detailBody.innerHTML,/Sem avaliação|<form|<input|PONTOS TOTAIS ADQUIRIDOS/);
-   assert.deepEqual(f.paths,paths);
-   assert.equal(f.live.size,0);
-   if(options.administrator)assert.match(f.detailBody.innerHTML,/Selecionar integrante da Equipe/);
-   else assert.match(f.detailBody.innerHTML,/Pessoa autenticada/);
+   assert.equal(f.detailTitle.textContent,'DESEMPENHO FINAL');
    f.detail.close();
-   assert.equal(f.detailBody.innerHTML,'');
   }finally{cleanup();}
  }
 });
@@ -598,7 +590,7 @@ test('FK renders its profile before a slow refresh resolves',async()=>{
  const gate=deferred(),f=ui({refresh:()=>gate.promise});const cleanup=await f.run();
  assert.doesNotMatch(f.root.innerHTML,/data-fk-team|data-fk-survey|Biossegurança/);
  assert.deepEqual([...f.root.innerHTML.matchAll(/data-fk-source="([^"]+)"/g)].map(m=>m[1]),
-  ['performance','functionalAssessment','professionalRegistration','dosimetry','vaccination','climate','stress','epidemiological','notifications']);
+  ['performance','professionalRegistration','dosimetry','vaccination','climate','stress','epidemiological','notifications']);
  assert.equal(f.root.innerHTML.match(/data-fk-source="([^"]+)"/)?.[1],'performance');
  assert.match(f.root.innerHTML,/aria-haspopup="dialog"/);
  assert.match(f.root.innerHTML,/data-fk-topics hidden/);
