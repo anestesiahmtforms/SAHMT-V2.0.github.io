@@ -28,7 +28,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
     :[],next:'next'},
    readAnalysis:async()=>null,listAnalyses:async({id})=>({entries:id==='gr-1'?
      [{analysis:{problem:'Linha um.\\nLinha dois.',cause:'Causa',review:'Revisão',correction:'Correção',plan:'Plano'}}]:[],next:null}),
-   descriptionAccess:async()=>window.canEditDescription===true,saveDescription:async(input)=>{window.descriptionEdit=input;return input.description;},
+   graAccess:async()=>false,descriptionAccess:async()=>window.canEditDescription===true,saveDescription:async(input)=>{window.descriptionEdit=input;return input.description;},
    readOccurrenceFollowup:async({id})=>({entry:{id,formId:id==='flow-case'?'F10':'F08',origin:'app',title:'Registro administrativo',
      description:'Relato original privado',details:{},classification:{}}}),
    readPreparationContext:async({includeClinical})=>includeClinical?{age:'Oito meses'}:{},
@@ -84,6 +84,17 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
    }});
   },engine==='webkit');
   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());await page.goto(origin+'/fixture');
+  const importedWord=await page.evaluate(async()=>{
+   const {occurrenceWord,importOccurrenceWord}=await import('/src/occurrence-documents.js');
+   const record={id:'word-fixture',origin:'app',formId:'F08',sequence:1,categorySequence:1};
+   const questions=Array.from({length:4},(_,index)=>['PERGUNTA: O que você sugere no item '+(index+1)+'?',
+    'A) Revisar a orientação','B) Manter a orientação']).flat();
+   const bytes=occurrenceWord('Pré-análise',[{heading:'PROTOCOLO: GRA2 001',lines:['RELATO','Relato sintético.',...questions]}]);
+   const draft=await importOccurrenceWord(new File([bytes],'GRA2-001.docx'),[record],'preparation');
+   if(!draft.documentBytes.length)throw Error('Word de publicação ausente');
+   return {text:draft.text,count:draft.questions.length,options:draft.questions[0].options};
+  });
+  assert.deepEqual(importedWord,{text:'Relato sintético.',count:4,options:['Revisar a orientação','Manter a orientação']});
   const recordsMenu=page.getByRole('button',{name:'REGISTROS DE OCORRÊNCIAS',exact:true});
   const analysesMenu=page.getByRole('button',{name:'ANÁLISES DE OCORRÊNCIAS',exact:true});
   const menuBack=page.locator('.occurrences-home-button');

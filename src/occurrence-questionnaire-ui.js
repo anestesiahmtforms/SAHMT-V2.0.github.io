@@ -6,8 +6,9 @@ import {OCCURRENCE_COMMENT_LIMIT,OCCURRENCE_OPTION_LIMIT,OCCURRENCE_PROMPT_LIMIT
   normalizeOccurrencePreparationQuestions,withOccurrenceImprovementActions} from './occurrence-questionnaire.js';
 import {OCCURRENCE_ETHICAL_REVIEW_LIMIT} from './occurrence-schema.js';
 import {showOccurrenceConfirmation} from './occurrence-confirmation.js';
+import {graDeadlineLabel,mountGraDocumentDownload,mountGraFinalDocumentTools} from './occurrence-document-workflow-ui.js';
 
-function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,canInteract,isWriting,setWriting,questionnaireRevision}) {
+function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,canInteract,isWriting,setWriting,questionnaireRevision,inline=false}) {
   const total=questions.length;
   const answers=Array(total).fill(0);
   let step=0,comment='';
@@ -25,7 +26,10 @@ function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,
       const submitted=await repository.readOccurrenceResponse({uid,id});
       if (!isCurrent()) return;
       if (submitted) confirmed();
-      else if (canInteract()) showStep(false);
+      else if (canInteract()) {
+        if(inline)showDocumentQuestions();
+        else showStep(false);
+      }
       else status.textContent='O envio de respostas está indisponível neste momento.';
     } catch {
       if (!isCurrent()) return;
@@ -64,21 +68,44 @@ function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,
       answers[step]=Number(form.elements.answer.value);
       if (!last){step++;showStep();return;}
       comment=form.elements.comment.value;
-      setWriting(true);
-      controls.disabled=true;
-      status.textContent='Enviando resposta…';
-      try {
-        await repository.submitOccurrenceResponse({uid,id,answers:[...answers],comment,questionnaireRevision});
-        if(isCurrent())confirmed();
-      } catch(error) {
-        if(isCurrent())status.textContent=error.message==='OCCURRENCE_INTERACTION_CHANGED'
-          ?'A página mudou. Reabra a ocorrência para responder à versão atual.'
-          :'Não foi possível confirmar a resposta. Tente novamente.';
-      } finally {
-        setWriting(false);
-        if(isCurrent())controls.disabled=false;
-      }
+      await submit(controls);
     });
+  }
+  async function submit(controls) {
+    setWriting(true);
+    controls.disabled=true;
+    status.textContent='Enviando resposta…';
+    try {
+      await repository.submitOccurrenceResponse({uid,id,answers:[...answers],comment,questionnaireRevision});
+      if(isCurrent())confirmed();
+    } catch(error) {
+      if(isCurrent())status.textContent=error.message==='OCCURRENCE_INTERACTION_CHANGED'
+        ?'A página mudou. Reabra a ocorrência para responder à versão atual.'
+        :error.message==='OCCURRENCE_DEADLINE_PASSED'?'O prazo de resposta terminou.'
+          :'Não foi possível confirmar a resposta. Tente novamente.';
+    } finally {
+      setWriting(false);
+      if(isCurrent())controls.disabled=false;
+    }
+  }
+  function showDocumentQuestions() {
+    status.textContent='';
+    content.innerHTML='<form><fieldset>'+questions.map(({prompt,options},index)=>
+      '<fieldset class="occurrence-poll-question"><legend><small>PERGUNTA '+(index+1)+' DE '+total+'</small>'+
+      '<strong>'+escape(prompt)+'</strong></legend>'+options.map((option,n)=>
+        '<label class="occurrence-poll-option"><input type="radio" name="question'+index+'" value="'+(n+1)+
+        '" required><span>'+escape(option)+'</span></label>').join('')+'</fieldset>').join('')+
+      '<label class="occurrence-field"><span>Opiniões e propostas (opcional)</span><textarea name="comment" rows="3" maxlength="'+
+      OCCURRENCE_COMMENT_LIMIT+'"></textarea></label><button class="primary-button" type="submit">ENVIAR RESPOSTA</button></fieldset></form>';
+    const form=content.querySelector('form');
+    form.onsubmit=event=>{
+      event.preventDefault();
+      if(!isCurrent()||isWriting())return;
+      if(!canInteract()){status.textContent='O envio de respostas está indisponível neste momento.';return;}
+      questions.forEach((question,index)=>{answers[index]=Number(form.elements['question'+index].value);});
+      comment=form.elements.comment.value;
+      void submit(form.firstElementChild);
+    };
   }
   void load();
 }
@@ -129,12 +156,16 @@ function bindOccurrenceResult(panel,{
 
   function renderPublished() {
     body.innerHTML='<h4>RESULTADO DA ANÁLISE PELO SERVIÇO</h4>'+preview(published)+
+      (published.hasDocument?'<div data-final-word></div>':'')+
       '<div class="occurrence-result-actions"><button type="button" class="primary-button" disabled data-occurrence-ack>'+
       (sahmt?'DAR CIÊNCIA':'CIÊNCIA')+'</button>'+
       (!sahmt&&canEdit&&!entry.eventClosed?
         '<button type="button" class="secondary-button" data-occurrence-result-edit>EDITAR ANÁLISE FINAL</button>'+
         '<button type="button" class="secondary-button" data-occurrence-finalize>FINALIZAR ANÁLISE</button>':'')+'</div>';
     const ack=body.querySelector('[data-occurrence-ack]');
+    if(published.hasDocument)mountGraDocumentDownload(body.querySelector('[data-final-word]'),{
+      repository,uid,entry,stage:'final',current:isCurrent
+    });
     if(sahmt){
       resultActions.replaceChildren(ack);
       resultActions.hidden=false;
@@ -435,13 +466,16 @@ function bindQuestionnaireEditor(panel,{repository,uid,id,entry,isCurrent,isWrit
 export function mountOccurrenceQuestionnaire(host,options) {
   const {repository,uid,id,entry,editor,isCurrent,isWriting,setWriting,onEditorReady,onPrepared}=options;
   host.innerHTML='<div data-interaction-actions hidden></div><p data-interaction-status role="status"></p><div data-questionnaire-editor></div>'+
+    '<div data-preparation-word></div>'+
     '<section class="occurrence-followup-analysis" data-ethical-poll></section>'+
+    '<section data-gra-final-tools></section>'+
     '<section class="occurrence-poll-result" data-ethical-poll-result hidden></section>';
   const config=host.querySelector('[data-questionnaire-editor]');
   const response=host.querySelector('[data-ethical-poll]');
   const result=host.querySelector('[data-ethical-poll-result]');
   const interaction=options.interactionActions??host.querySelector('[data-interaction-actions]');
   const interactionStatus=host.querySelector('[data-interaction-status]');
+  const documentHost=host.querySelector('[data-preparation-word]'),finalTools=host.querySelector('[data-gra-final-tools]');
   const sahmt=entry.origin==='app';
   interaction.innerHTML='<div class="occurrence-result-actions">'+
     '<button class="secondary-button" type="button" data-interaction-edit>EDITAR PÁGINA DE INTERAÇÃO</button>'+
@@ -462,8 +496,19 @@ export function mountOccurrenceQuestionnaire(host,options) {
   function showResponse(questions,questionnaireRevision=0) {
     if(entry.analysisClosed!==true){
       if(entry.responsesClosedAt)response.innerHTML='<p role="status">Respostas da equipe encerradas.</p>';
-      else mountOccurrenceResponse(response,{...options,questions,questionnaireRevision,isCurrent:()=>isCurrent()&&!entry.responsesClosedAt&&!entry.analysisClosed});
+      else if(published?.responsesUntil<=Date.now())response.innerHTML='<p role="status">O prazo de resposta terminou.</p>';
+      else mountOccurrenceResponse(response,{...options,questions,questionnaireRevision,inline:published?.hasDocument,
+        isCurrent:()=>isCurrent()&&!entry.responsesClosedAt&&!entry.analysisClosed});
     }
+  }
+  function showFinalTools() {
+    if(!sahmt||!entry.responsesClosedAt||entry.analysisClosed||!options.canInteract())return;
+    mountGraFinalDocumentTools(finalTools,{
+      entry,repository,uid,current:()=>isCurrent()&&options.canInteract(),
+      readResponses:()=>readOccurrenceResponses({...options,questions:published?.questions??[]}),
+      onPublished:()=>{entry.analysisClosed=true;},
+      onComplete:options.onWordPublished
+    });
   }
   async function editInteraction(description) {
     if(!published||!isCurrent()||isWriting()||entry.responsesClosedAt||entry.analysisClosed)return false;
@@ -487,6 +532,10 @@ export function mountOccurrenceQuestionnaire(host,options) {
   }));
   interaction.querySelector('[data-interaction-close]').addEventListener('click',async()=>{
     if(!isCurrent()||isWriting()||entry.responsesClosedAt)return;
+    if(published?.responsesUntil>Date.now()){
+      interactionStatus.textContent='A interação encerra no prazo indicado.';
+      return;
+    }
     setWriting(true);
     interactionStatus.textContent='Encerrando interação…';
     try {
@@ -498,6 +547,7 @@ export function mountOccurrenceQuestionnaire(host,options) {
       response.innerHTML='<p role="status">Respostas da equipe encerradas.</p>';
       interactionStatus.textContent='';
       options.onResponsesClosed?.();
+      showFinalTools();
     } catch {
       if(isCurrent())interactionStatus.textContent='Não foi possível encerrar a interação. Tente novamente.';
     } finally {setWriting(false);}
@@ -514,6 +564,13 @@ export function mountOccurrenceQuestionnaire(host,options) {
       published=questionnaire;
       if(questions) {
         interaction.hidden=!canEdit||!!entry.responsesClosedAt||entry.analysisClosed===true;
+        if(published.hasDocument&&!entry.analysisClosed){
+          documentHost.innerHTML='<p><strong>Prazo de resposta</strong> '+escape(graDeadlineLabel(published.responsesUntil))+
+            ' (horário de Brasília)</p><div data-download></div>';
+          mountGraDocumentDownload(documentHost.querySelector('[data-download]'),{repository,uid,entry,stage:'preparation',current:isCurrent});
+          interaction.querySelector('[data-interaction-edit]').hidden=true;
+          interaction.querySelector('[data-interaction-close]').textContent='ENCERRAR INTERAÇÃO';
+        }
         showResponse(questions,revision);
       }
       else if(canEdit&&entry.analysisClosed!==true) {
@@ -530,10 +587,11 @@ export function mountOccurrenceQuestionnaire(host,options) {
           bindQuestionnaireEditor(target,options,savePreparation,null,{review:true})(draft)
           :bindQuestionnaireEditor(config,options,savePreparation);
       } else if(entry.analysisClosed!==true)response.innerHTML='<p>Questionário ainda não publicado.</p>';
+      if(canEdit)showFinalTools();
       if(canEdit&&entry.analysisClosed!==true)onEditorReady?.({
         hasQuestionnaire:()=>Boolean(published),
         readResponses:()=>readOccurrenceResponses({...options,questions:published?.questions??[]}),
-        stageDescription:editInteraction,
+        stageDescription:description=>!published?.hasDocument&&editInteraction(description),
         stagePreparation:(draft,target)=>stagePreparation?.(draft,target),stageResult
       });
     } catch {

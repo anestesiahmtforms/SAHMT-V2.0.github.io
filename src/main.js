@@ -5617,10 +5617,22 @@ async function render() {
         ]);
         if(!isCurrent())return;
         app.innerHTML=renderFiAdminDialog({title:page==='gestao'?'GESTÃO':'AÇÕES',displayName:session.profile.displayName,
-          body:'<section data-fi-planning></section>'});
+          body:'<section data-fi-planning></section>'+(page==='acoes'?'<section data-fi-gra-actions></section>':'')});
         const host=app.querySelector('[data-fi-planning]');
         const live=()=>isCurrent()&&host.isConnected;
         cleanupCurrentModule=mountFiAdminDialog(app.querySelector('dialog'),{isCurrent,onExit:()=>navigate('fi-control')});
+        const graActions=app.querySelector('[data-fi-gra-actions]');
+        if(graActions)void (async()=>{
+          try{
+            const [fc,{createOccurrenceRepository},{mountGraActions}]=await Promise.all([
+              import('./fc-module-firebase.js'),import('./occurrence-data.js'),import('./occurrence-document-workflow-ui.js')
+            ]);
+            if(!live()||!await fc.waitForIndicatorsSession({isCurrent:live})||!live())return;
+            mountGraActions(graActions,{uid,current:live,repository:createOccurrenceRepository({
+              auth:fc.getIndicatorsAuth(),db:fc.getIndicatorsFirestore(),isCurrent:live
+            })});
+          }catch{if(live())graActions.textContent='Não foi possível abrir as ações propostas nas GRAs.';}
+        })();
         await mountFiManagementPlanning(host,{mode:page,store:createManagementPlanningStore({uid,current:live}),current:live});
         return;
       }

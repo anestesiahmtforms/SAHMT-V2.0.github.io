@@ -306,6 +306,10 @@ html:has(.fi-folder-dialog[open]){overflow:hidden}
 .fi-admin-dialog:has([data-fi-planning]) > header :is(.eyebrow, h1) { text-align: center; }
 .fi-admin-dialog:has([data-fi-planning]) > footer button { width: 100%; }
 .fi-planning-form { display: grid; gap: .9rem; }
+[data-fi-gra-actions]:not(:empty) { margin-top: 1.3rem; padding-top: 1rem; border-top: 1px solid #bfd0d9; }
+[data-gra-actions] { display: grid; gap: .7rem; }
+[data-gra-actions] article { padding: .8rem 1rem; border: 1px solid #bfd0d9; border-radius: .75rem; }
+[data-gra-actions] :is(h4,ol) { margin: .35rem 0; }
 .fi-planning-form [hidden], .fi-planning-form [role="status"]:empty { display: none; }
 .fi-planning-fields { display: grid; gap: .75rem; }
 .fi-planning-fields > div { display: grid; gap: .3rem; min-width: 0; }

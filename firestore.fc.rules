@@ -120,8 +120,17 @@ service cloud.firestore {
     function occurrenceGrantPath(uid) {
       return /databases/$(database)/documents/occurrenceHospitalGrants/$(uid);
     }
+    function occurrenceAdminProfile(data) {
+      let permissions = data.get('permissions',{});
+      return data.get('role','') == 'administrador_app' ||
+        (permissions is map && permissions.get('admin',false) == true);
+    }
     function occurrenceAdministrator() {
-      return activeUser() && (profile().get('role','') == 'administrador_app' || profileCan('admin'));
+      return activeUser() && occurrenceAdminProfile(profile());
+    }
+    function canManageGra() {
+      let grant = /databases/$(database)/documents/occurrenceGraGrants/$(request.auth.uid);
+      return activeUser() && (occurrenceAdminProfile(profile()) || get(grant).data.enabled == true);
     }
     function canRegisterHospitalOccurrence() {
       return occurrenceAdministrator() || (activeUser() && exists(occurrenceGrantPath(request.auth.uid)) &&
@@ -135,7 +144,7 @@ service cloud.firestore {
         (exists(grant) && get(grant).data.enabled == true));
     }
     function canManageOccurrence(id) {
-      return id.matches('^gr-[1-9][0-9]{0,11}$') ? canEditOccurrenceDescription() : occurrenceAdministrator();
+      return id.matches('^gr-[1-9][0-9]{0,11}$') ? canEditOccurrenceDescription() : canManageGra();
     }
     function occurrenceCardPath(id) {
       return /databases/$(database)/documents/occurrenceAnalysisCards/$(id);
@@ -164,7 +173,7 @@ service cloud.firestore {
       allow list: if activeUser() && request.query.limit != null && request.query.limit <= 30;
       allow create: if canWrite() && getAfter(occurrenceFollowupPath(id)).data.createdAt == request.time &&
         validOccurrenceCard(id,request.resource.data,getAfter(occurrenceFollowupPath(id)).data);
-      allow update: if occurrenceAdministrator() &&
+      allow update: if canManageGra() &&
         validOccurrenceCard(id,request.resource.data,getAfter(occurrenceFollowupPath(id)).data);
       allow delete: if false;
     }
@@ -337,16 +346,17 @@ service cloud.firestore {
         occurrenceText(analysis.review,3000) && occurrenceText(analysis.correction,3000) && occurrenceText(analysis.plan,3000);
     }
     match /occurrenceFollowups/{id} {
-      allow get: if activeUser() && (id.matches('^gr-[1-9][0-9]{0,11}$') || occurrenceAdministrator());
-      allow list: if activeUser() && (resource.data.origin == 'hospital' || occurrenceAdministrator()) &&
+      allow get: if activeUser() && (id.matches('^gr-[1-9][0-9]{0,11}$') || canManageGra());
+      allow list: if activeUser() && (resource.data.origin == 'hospital' || canManageGra()) &&
         request.query.limit != null && request.query.limit <= 30;
       allow create: if fcRecordsFolderOpen_('registros/ocorrencias') && validOccurrenceFollowup(id,request.resource.data) &&
         occurrenceCardMatches(id,request.resource.data) &&
         ((request.resource.data.origin == 'app' && canWrite() && validAppOccurrenceFollowup(id,request.resource.data)) ||
           (request.resource.data.origin == 'hospital' && canRegisterHospitalOccurrence() && validHospitalOccurrenceFollowup(id,request.resource.data)));
       allow update: if canManageOccurrence(id) && occurrenceCardMatches(id,request.resource.data) && (
-        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['preparedDescription']) &&
-          resource.data.get('analysisStarted',false) && !resource.data.get('analysisClosed',false) &&
+        (resource.data.get('analysisStarted',false) && !resource.data.get('analysisClosed',false) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['preparedDescription']) &&
+          !exists(graDocumentPath(id,'preparation')) &&
           resource.data.get('responsesClosedAt',null) == null && occurrenceText(request.resource.data.preparedDescription,5000)) ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['analysisStarted','preparedDescription']) &&
           !resource.data.get('analysisStarted',false) && request.resource.data.analysisStarted == true &&
@@ -354,7 +364,8 @@ service cloud.firestore {
           getAfter(occurrenceQuestionnairePath(id)).data.publishedAt == request.time) ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['responsesClosedAt']) &&
           resource.data.get('analysisStarted',false) && !resource.data.get('analysisClosed',false) &&
-          resource.data.get('responsesClosedAt',null) == null && request.resource.data.responsesClosedAt == request.time) ||
+          resource.data.get('responsesClosedAt',null) == null && request.resource.data.responsesClosedAt == request.time &&
+          occurrenceResponseDeadlinePassed(id)) ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['analysisClosed']) &&
           request.resource.data.analysisClosed == true &&
           !resource.data.get('eventClosed',false) && getAfter(occurrenceResultPath(id)).data.updatedAt == request.time) ||
@@ -419,7 +430,8 @@ service cloud.firestore {
       }
       match /ethicalPollResponses/{uid} {
         allow get: if activeUser() && request.auth.uid == uid && exists(occurrenceFollowupPath(id));
-        allow list: if canManageOccurrence(id) && request.query.limit != null && request.query.limit <= 30;
+        allow list: if canManageOccurrence(id) && occurrenceResponseDeadlinePassed(id) &&
+          request.query.limit != null && request.query.limit <= 30;
         allow create: if activeUser() && request.auth.uid == uid && fcRecordsFolderOpen_('registros/ocorrencias') &&
           exists(occurrenceFollowupPath(id)) && !getAfter(occurrenceFollowupPath(id)).data.get('analysisClosed',false) &&
           (id.matches('^gr-[1-9][0-9]{0,11}$') || getAfter(occurrenceFollowupPath(id)).data.get('analysisStarted',false)) &&
@@ -434,15 +446,18 @@ service cloud.firestore {
             get(occurrenceFollowupPath(id)).data.get('responsesClosedAt',null) is timestamp) &&
           !get(occurrenceFollowupPath(id)).data.get('eventClosed',false) &&
           getAfter(occurrenceFollowupPath(id)).data.analysisClosed == true &&
-          (id.matches('^gr-[1-9][0-9]{0,11}$') ||
+          ((id.matches('^gr-[1-9][0-9]{0,11}$') && !request.resource.data.get('hasDocument',false)) ||
             (!get(occurrenceFollowupPath(id)).data.get('analysisClosed',false) &&
-              request.resource.data.diff(get(occurrenceResultDraftPath(id)).data).affectedKeys().hasOnly(['updatedAt']))) &&
+              (request.resource.data.get('hasDocument',false) ? !exists(occurrenceResultPath(id)) &&
+                getAfter(graDocumentPath(id,'final')).data.publishedAt == request.time :
+                request.resource.data.diff(get(occurrenceResultDraftPath(id)).data).affectedKeys().hasOnly(['updatedAt'])))) &&
           validOccurrenceResultText(request.resource.data);
         allow delete: if false;
       }
       match /analysisResultDraft/current {
-        allow get: if occurrenceAdministrator();
-        allow create, update: if occurrenceAdministrator() && get(occurrenceFollowupPath(id)).data.origin == 'app' &&
+        allow get: if canManageGra();
+        allow create, update: if canManageGra() && !request.resource.data.keys().hasAny(['hasDocument']) &&
+          get(occurrenceFollowupPath(id)).data.origin == 'app' &&
           get(occurrenceFollowupPath(id)).data.get('responsesClosedAt',null) is timestamp &&
           !get(occurrenceFollowupPath(id)).data.get('analysisClosed',false) && validOccurrenceResultText(request.resource.data);
         allow delete: if false;
@@ -457,10 +472,34 @@ service cloud.firestore {
           (resource == null || resource.data.resultAt != request.resource.data.resultAt);
         allow list, delete: if false;
       }
+      match /graDocuments/{stage} {
+        allow get: if activeUser() && fcRecordsFolderOpen_('registros/ocorrencias') &&
+          ((stage == 'preparation' && get(occurrenceFollowupPath(id)).data.get('analysisStarted',false)) ||
+           (stage == 'final' && get(occurrenceFollowupPath(id)).data.get('analysisClosed',false)));
+        allow create: if canManageGra() &&
+          getAfter(occurrenceFollowupPath(id)).data.origin == 'app' &&
+          validGraDocument(request.resource.data) &&
+          ((stage == 'preparation' && getAfter(occurrenceQuestionnairePath(id)).data.publishedAt == request.time &&
+            getAfter(occurrenceQuestionnairePath(id)).data.responsesUntil is timestamp) ||
+           (stage == 'final' && getAfter(occurrenceResultPath(id)).data.updatedAt == request.time &&
+            getAfter(occurrenceResultPath(id)).data.hasDocument == true));
+        allow list, update, delete: if false;
+      }
+    }
+    function graDocumentPath(id,stage) {
+      return /databases/$(database)/documents/occurrenceFollowups/$(id)/graDocuments/$(stage);
+    }
+    function validGraDocument(data) {
+      return data.keys().hasOnly(['content','publishedAt']) && data.publishedAt == request.time &&
+        data.content is bytes && data.content.size() >= 8 && data.content.size() <= 716800;
+    }
+    function occurrenceResponseDeadlinePassed(id) {
+      let path = occurrenceQuestionnairePath(id);
+      return !exists(path) || request.time >= get(path).data.get('responsesUntil',request.time);
     }
     function validOccurrenceResultText(data) {
       let date = data.get('dueDate','2000-01-01');
-      return data.keys().hasOnly(['text','updatedAt','dueDate']) && date is string &&
+      return data.keys().hasOnly(['text','updatedAt','dueDate','hasDocument']) && data.get('hasDocument',false) is bool && date is string &&
         date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$') &&
         occurrenceText(data.text,20000) && data.updatedAt == request.time;
     }
@@ -517,8 +556,22 @@ service cloud.firestore {
         options is list && options.size() >= 2 && options.size() <= 5;
     }
     function validOccurrenceQuestionnaire(id,data) {
-      return data.keys().hasOnly(['questions','publishedAt','canRevise']) && data.publishedAt == request.time &&
-        data.get('canRevise',false) is bool && validOccurrenceQuestionItems(id,data.questions);
+      let deadline = data.get('responsesUntil',request.time);
+      return data.publishedAt == request.time &&
+        (deadline == request.time
+          ? data.keys().hasOnly(['questions','publishedAt','canRevise']) && data.get('canRevise',false) is bool &&
+            validOccurrenceQuestionItems(id,data.questions)
+          : data.keys().hasOnly(['questions','publishedAt','canRevise','responsesUntil']) &&
+            data.get('canRevise',false) == false && deadline is timestamp && deadline > request.time &&
+            getAfter(graDocumentPath(id,'preparation')).data.publishedAt == request.time &&
+            validGraWordQuestions(id,data.questions));
+    }
+    function validGraWordQuestions(id,questions) {
+      let ethical = getAfter(occurrenceFollowupPath(id)).data.formId == 'F08';
+      return questions is list && questions.size() == (ethical ? 4 : 5) &&
+        validSafetyQuestion(questions[0]) && validSafetyQuestion(questions[1]) &&
+        validSafetyQuestion(questions[2]) && validSafetyQuestion(questions[3]) &&
+        (ethical || (validSafetyQuestion(questions[4]) && questions[4].options.size() == 3));
     }
     function validOccurrenceQuestionItems(id,questions) {
       let ethical = getAfter(occurrenceFollowupPath(id)).data.formId == 'F08';
@@ -554,6 +607,7 @@ service cloud.firestore {
       let questionnaire = getAfter(occurrenceQuestionnairePath(id)).data;
       let questions = questionnaire.questions;
       return data.keys().hasOnly(['answers','comment','submittedAt','questionnaireRevision']) &&
+        request.time < questionnaire.get('responsesUntil',request.time + duration.value(1,'s')) &&
         (!questionnaire.get('canRevise',false) || questionnaire.get('lockedAt',null) is timestamp) &&
         data.get('questionnaireRevision',0) == questionnaire.get('revision',0) &&
         answers is list && answers.size() == questions.size() &&
@@ -590,6 +644,39 @@ service cloud.firestore {
       allow create, update: if occurrenceAdministrator() && request.resource.data.keys().hasOnly(['enabled','updatedAt','updatedBy']) &&
         request.resource.data.enabled is bool && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == request.auth.uid;
       allow list, delete: if false;
+    }
+    match /occurrenceGraGrants/{uid} {
+      allow get: if activeUser() && (request.auth.uid == uid || occurrenceAdministrator());
+      allow create, update: if occurrenceAdministrator() && request.resource.data.keys().hasOnly(['enabled','updatedAt','updatedBy']) &&
+        request.resource.data.enabled is bool && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == request.auth.uid;
+      allow list, delete: if false;
+    }
+    function validGraActions(id,data) {
+      let entry = getAfter(occurrenceCardPath(id)).data;
+      let actions = data.actions;
+      return data.keys().hasOnly(['id','formId','sequence','categorySequence','actions','dueDate','publishedAt']) &&
+        data.id == id && data.formId == entry.formId && data.sequence == entry.sequence &&
+        data.get('categorySequence',null) == entry.get('categorySequence',null) &&
+        entry.analysisClosed && entry.resultAt == request.time && data.publishedAt == request.time &&
+        data.get('dueDate',null) == getAfter(occurrenceResultPath(id)).data.get('dueDate',null) &&
+        getAfter(occurrenceResultPath(id)).data.get('hasDocument',false) &&
+        actions is list && actions.size() >= 1 && actions.size() <= 8 &&
+        occurrenceText(actions[0],500) &&
+        (actions.size() <= 1 || occurrenceText(actions[1],500)) &&
+        (actions.size() <= 2 || occurrenceText(actions[2],500)) &&
+        (actions.size() <= 3 || occurrenceText(actions[3],500)) &&
+        (actions.size() <= 4 || occurrenceText(actions[4],500)) &&
+        (actions.size() <= 5 || occurrenceText(actions[5],500)) &&
+        (actions.size() <= 6 || occurrenceText(actions[6],500)) &&
+        (actions.size() <= 7 || occurrenceText(actions[7],500));
+    }
+    match /occurrencePublishedActions/{id} {
+      allow get: if canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias');
+      allow list: if canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias') &&
+        request.query.limit != null && request.query.limit <= 30;
+      allow create: if canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias') &&
+        validGraActions(id,request.resource.data);
+      allow update, delete: if false;
     }
 
 

@@ -8,6 +8,7 @@ import {mountOccurrenceQuestionnaire} from './occurrence-questionnaire-ui.js';
 import {bindOccurrencePromptActions} from './occurrence-ai-ui.js';
 import {occurrenceAnalysisState,occurrenceChainState,setOccurrenceAnalysisState} from './occurrence-analysis-state.js';
 import {occurrenceTopicLabel, occurrenceSubtopicMarker} from './occurrence-navigation-labels.js';
+import {mountGraGroupDocuments,mountGraManagerAccess} from './occurrence-document-workflow-ui.js';
 
 const dateLabel = (value,kind) => kind === 'date' ? formatDisplayDate(value) : value;
 const labelFor = entry => entry.title || getOccurrenceForm(entry.formId)?.title || 'Ocorrência';
@@ -48,7 +49,7 @@ export function mountOccurrenceFollowup(host,{
   const interactionActions=host.querySelector('[data-followup-interaction]');
   const resultActions=host.querySelector('[data-followup-result]');
   let revision=0,group='',origin='app',formId='',shown=pageSize,back=()=>dialog.close(),writing=false;
-  let overview=null,overviewRequest=null;
+  let overview=null,overviewRequest=null,graEditor=Promise.resolve(false);
   const groupForms=()=>OCCURRENCE_FORMS.filter(form=>form.group===group);
   function render(title,markup,nextBack) {
     const version=++revision;
@@ -92,9 +93,12 @@ export function mountOccurrenceFollowup(host,{
 
   function groups() {
     const current=render(originTitles[origin],
-      '<div class="occurrence-followup-list">'+groupsMarkup()+'</div><p role="status" data-followup-status></p>',
+      '<div class="occurrence-followup-list">'+groupsMarkup()+'</div><p role="status" data-followup-status></p>'+
+        '<div data-gra-access></div>',
       ()=>dialog.close());
     heading.classList.toggle('occurrence-hospital-heading',origin==='hospital');
+    if(origin==='app'&&isAdministrator()&&canInteract())
+      mountGraManagerAccess(body.querySelector('[data-gra-access]'),{repository,uid,current});
     const buttons=[...body.querySelectorAll('[data-occurrence-group]')];
     for(const button of buttons)button.addEventListener('click',()=>{
       group=button.dataset.occurrenceGroup;
@@ -119,18 +123,32 @@ export function mountOccurrenceFollowup(host,{
     const current=render(title,'<div class="occurrence-followup-list">'+groupForms().map(form=>
       '<button type="button" class="occurrence-form-launch" data-followup-form="'+form.id+'">'+
       '<span>'+occurrenceSubtopicMarker(form)+escape(form.title)+'</span></button>'
-    ).join('')+'</div>',groups);
+    ).join('')+'</div><div data-gra-group-tools></div>',groups);
     const buttons=[...body.querySelectorAll('[data-followup-form]')];
     for(const button of buttons)button.addEventListener('click',()=>{
       formId=button.dataset.followupForm;
       records();
     });
-    void getOverview().then(items=>{
+    void Promise.all([getOverview(),graEditor]).then(([items,canEdit])=>{
       if(!current())return;
       for(const button of buttons) {
         setOccurrenceAnalysisState(button,occurrenceChainState(items.filter(entry=>entry.formId===button.dataset.followupForm),origin),origin);
       }
+      if(origin==='app'&&canEdit&&canInteract())
+        showGroupTools(items.filter(entry=>getOccurrenceForm(entry.formId)?.group===group),current,categories);
     }).catch(()=>{});
+  }
+
+  function showGroupTools(items,current,reopen) {
+    mountGraGroupDocuments(body.querySelector('[data-gra-group-tools]'),{
+      items,repository,uid,current:()=>current()&&canInteract(),
+      onPublished:entry=>{
+        entry.analysisStarted=true;
+        overview=null;
+        onChainChanged?.();
+      },
+      onComplete:()=>{if(current())reopen();}
+    });
   }
 
   function records(resume=false) {
@@ -139,11 +157,12 @@ export function mountOccurrenceFollowup(host,{
       '<div class="occurrence-followup-list" data-followup-entries></div>'+
       '<p role="status" data-followup-status></p><div class="occurrence-followup-list">'+
       '<button type="button" class="secondary-button" data-followup-more hidden>CARREGAR MAIS</button>'+
-      '<button type="button" class="secondary-button" data-followup-refresh>ATUALIZAR REGISTROS</button></div>',groupForms().length===1?groups:categories);
+      '<button type="button" class="secondary-button" data-followup-refresh>ATUALIZAR REGISTROS</button></div>'+
+      '<div data-gra-group-tools></div>',groupForms().length===1?groups:categories);
     const list=body.querySelector('[data-followup-entries]'),status=body.querySelector('[data-followup-status]'),
       more=body.querySelector('[data-followup-more]'),refresh=body.querySelector('[data-followup-refresh]');
     let found=[],loading=false;
-    const editorAccess=()=>origin==='app'?Promise.resolve(isAdministrator()):canShowHospital()
+    const editorAccess=()=>origin==='app'?(isAdministrator()?Promise.resolve(true):graEditor):canShowHospital()
       ?repository.descriptionAccess({uid}).catch(()=>false):Promise.resolve(false);
     let editor=editorAccess();
     function showEntries(canEdit=false) {
@@ -170,6 +189,7 @@ export function mountOccurrenceFollowup(host,{
         found=items.filter(entry=>entry.formId===formId);
         if(force)shown=pageSize;
         showEntries(canEdit);
+        if(origin==='app'&&canEdit&&canInteract())showGroupTools(found,current,()=>records(true));
       } catch {
         if(current())status.textContent='Não foi possível consultar as ocorrências.';
       } finally {loading=false;refresh.disabled=false;}
@@ -184,11 +204,14 @@ export function mountOccurrenceFollowup(host,{
   }
 
   async function openDetail(entry,editor,current) {
-    if(entry.origin!=='app'||!isAdministrator()){detail(entry,editor,entry);return;}
+    if(entry.origin!=='app'){detail(entry,editor,entry);return;}
+    const canEdit=await editor;
+    if(!current())return;
+    if(!canEdit){detail(entry,editor,entry);return;}
     const pending=render(occurrenceProtocol(entry),'<p role="status">Abrindo ocorrência…</p>',()=>records(true));
     try{
       const {entry:promptSource,original}=await repository.readOccurrenceFollowup({uid,id:entry.id,
-        includeOriginal:!entry.responsesClosedAt&&!entry.analysisClosed});
+        includeOriginal:isAdministrator()&&!entry.responsesClosedAt&&!entry.analysisClosed});
       if(!pending())return;
       if(!promptSource)throw Error('OCCURRENCE_RECORD_NOT_FOUND');
       detail(entry,editor,promptSource,original);
@@ -201,7 +224,8 @@ export function mountOccurrenceFollowup(host,{
     const label=occurrenceProtocol(entry);
     const sahmt=entry.origin==='app';
     const mayShowOriginal=!sahmt||isAdministrator()&&!entry.analysisStarted&&!entry.analysisClosed;
-    const report=sahmt&&entry.analysisClosed?'':descriptionMarkup(mayShowOriginal?promptSource:entry,mayShowOriginal?original:undefined);
+    const report=sahmt&&entry.analysisClosed?'':descriptionMarkup(
+      !sahmt||!entry.analysisStarted?promptSource:entry,mayShowOriginal?original:undefined);
     // Keep identity separate from the redacted description, questionnaire and AI context.
     const authorLabel=sahmt&&isAdministrator()&&!entry.responsesClosedAt&&!entry.analysisClosed&&
       !promptSource.responsesClosedAt&&!promptSource.analysisClosed
@@ -223,6 +247,11 @@ export function mountOccurrenceFollowup(host,{
       interactionActions:sahmt?interactionActions:null,resultActions,
       confirmationHost:host,
       isCurrent:current,canInteract,isWriting,setWriting:value=>{writing=value;},
+      onWordPublished:()=>{
+        overview=null;
+        onChainChanged?.();
+        records(true);
+      },
       onPrepared:()=>{
         const description=body.querySelector('[data-occurrence-description]');
         description.textContent=entry.preparedDescription;
@@ -277,6 +306,9 @@ export function mountOccurrenceFollowup(host,{
     origin=source==='hospital'?'hospital':'app';
     overview=null;
     overviewRequest=null;
+    graEditor=origin==='app'&&canShowHospital()
+      ?isAdministrator()?Promise.resolve(true):repository.graAccess({uid}).catch(()=>false)
+      :Promise.resolve(false);
     dialog.showModal();
     groups();
   };

@@ -2,10 +2,12 @@ import {readFile} from 'node:fs/promises';
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {collection,doc,getDoc,getDocFromServer,getDocs,limit,query,runTransaction,serverTimestamp,setDoc,updateDoc,writeBatch} from 'firebase/firestore';
+import {Bytes,Timestamp,collection,doc,getDoc,getDocFromServer,getDocs,limit,query,runTransaction,serverTimestamp,setDoc,updateDoc,writeBatch} from 'firebase/firestore';
 import {OCCURRENCE_CATALOG_SPECS} from '../src/occurrence-schema.js';
 import {GRA_001_QUESTIONS,OCCURRENCE_IMPROVEMENT_QUESTION} from '../src/occurrence-questionnaire.js';
 import {createOccurrenceRepository} from '../src/occurrence-data.js';
+import {occurrenceWord} from '../src/occurrence-documents.js';
+import {restrictPreviewAccountWrites} from '../scripts/lib/activity-preview-firestore-rules.js';
 
 const emulatorHost=process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:18493';
 const [host,portText]=emulatorHost.split(':');
@@ -21,7 +23,11 @@ const fixtureAdmin='fixture-admin';
 const analysisParticipants='Serviço de Anestesiologia';
 const actionValues={chartDisclosure:'Não se aplica (Evento sem envolver o paciente)',patientFactors:'Nenhum',taskFactors:'Nenhum',
  individualFactors:'Nenhum',teamFactors:'Nenhuma',workEnvironmentFactors:'Nenhuma'};
-before(async()=>{assert.ok(host&&Number.isInteger(port)&&port>0,`Invalid FIRESTORE_EMULATOR_HOST: ${emulatorHost}`);env=await initializeTestEnvironment({projectId:project,firestore:{host,port,rules:await readFile(new URL('../firestore.fc.rules',import.meta.url),'utf8')}});});
+before(async()=>{
+ assert.ok(host&&Number.isInteger(port)&&port>0,`Invalid FIRESTORE_EMULATOR_HOST: ${emulatorHost}`);
+ const source=await readFile(new URL('../firestore.fc.rules',import.meta.url),'utf8');
+ env=await initializeTestEnvironment({projectId:project,firestore:{host,port,rules:restrictPreviewAccountWrites(source)}});
+});
 after(async()=>env?.cleanup());
 beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{
  const db=c.firestore();await Promise.all([
@@ -32,6 +38,53 @@ beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisab
   setDoc(doc(db,'occurrenceCatalogs/current'),{schemaVersion:1,catalogs})
  ]);
 });});
+test('GRA Word respeita autorização, prazo e publicação atômica de resultado e ações',async()=>{
+ const manager='gra-manager',reader='reader-synthetic',late='unauthorized-synthetic',protocol='GRA2 001';
+ const parent=db=>doc(db,'occurrenceFollowups',id);
+ const config=db=>doc(db,parent(db).path,'analysisQuestionnaire','current');
+ const attachment=(db,stage)=>doc(db,parent(db).path,'graDocuments',stage);
+ const actions=db=>doc(db,'occurrencePublishedActions',id);
+ await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  await Promise.all([
+   setDoc(doc(db,'users',manager),{uid:manager,active:true,access:true}),
+   setDoc(parent(db),{id,formId:'F08',sequence:7,categorySequence:1,origin:'app'}),
+   setDoc(card(db),cardData(id,'F08',7,{categorySequence:1}))
+  ]);
+ });
+ const managerDb=google(manager),readerDb=google(reader),lateDb=google(late),adminDb=google(fixtureAdmin);
+ const publisher=createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},auth:{currentUser:{uid:manager}},
+  firestore:{doc:(_, ...path)=>doc(managerDb,...path),getDocFromServer,runTransaction:(_,callback)=>runTransaction(managerDb,callback)}});
+ const bytes=occurrenceWord('Pré-análise',[{heading:protocol,lines:['Relato sintético']}]);
+ const deadline=Date.now()+120000;
+ await assertFails(getDoc(parent(readerDb)));
+ await assertFails(getDoc(attachment(readerDb,'preparation')));
+ await assertFails(setDoc(doc(managerDb,'occurrenceGraGrants',manager),{enabled:true,updatedBy:manager,updatedAt:serverTimestamp()}));
+ await assertSucceeds(setDoc(doc(adminDb,'occurrenceGraGrants',manager),{enabled:true,updatedBy:fixtureAdmin,updatedAt:serverTimestamp()}));
+ await assertSucceeds(getDoc(parent(managerDb)));
+ await assertFails(setDoc(attachment(managerDb,'preparation'),{content:Bytes.fromUint8Array(bytes),publishedAt:serverTimestamp()}));
+ await publisher.publishOccurrenceQuestionnaire({uid:manager,id,description:'Relato sintético',questions:GRA_001_QUESTIONS,documentBytes:bytes,responsesUntil:deadline});
+ assert.deepEqual((await assertSucceeds(getDoc(attachment(readerDb,'preparation')))).data().content.toUint8Array(),bytes);
+ await assertFails(getDoc(parent(readerDb)));
+ await assertFails(getDoc(attachment(readerDb,'final')));
+ await assert.rejects(publisher.closeOccurrenceResponses({uid:manager,id}),{message:'OCCURRENCE_DEADLINE_PENDING'});
+ const response=(db,uid)=>doc(db,parent(db).path,'ethicalPollResponses',uid);
+ const responseData=()=>({answers:[1,2,3,4],comment:'Comentário sintético',submittedAt:serverTimestamp()});
+ await assertSucceeds(setDoc(response(readerDb,reader),responseData()));
+ const listing=db=>getDocs(query(collection(db,parent(db).path,'ethicalPollResponses'),limit(30)));
+ await assertFails(listing(managerDb));
+ await assertFails(getDoc(actions(readerDb)));
+ await env.withSecurityRulesDisabled(context=>updateDoc(config(context.firestore()),{responsesUntil:Timestamp.fromMillis(Date.now()-60000)}));
+ await assertFails(setDoc(response(lateDb,late),responseData()));
+ assert.equal((await assertSucceeds(listing(managerDb))).size,1);
+ await assertFails(listing(readerDb));
+ await publisher.closeOccurrenceResponses({uid:manager,id});
+ await publisher.publishGraFinal({uid:manager,id,documentBytes:bytes,text:'Conclusão sintética',actions:['Ação sintética'],dueDate:'2027-03-01'});
+ assert.equal((await assertSucceeds(getDoc(card(readerDb)))).data().analysisClosed,true);
+ await assertSucceeds(getDoc(attachment(readerDb,'final')));
+ assert.deepEqual((await assertSucceeds(getDoc(actions(managerDb)))).data().actions,['Ação sintética']);
+ await assertFails(getDoc(actions(readerDb)));
+});
 test('FC Google user reads only own profile and an authorized writer commits paired occurrence records',async()=>{
  const db=google(uid);await assertSucceeds(getDoc(doc(db,'users',uid)));await assertFails(getDoc(doc(db,'users','reader-synthetic')));
  await assertSucceeds(getDoc(doc(db,'occurrenceCatalogs/current')));
