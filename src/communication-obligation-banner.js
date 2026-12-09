@@ -21,6 +21,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
  let disposed=false,items=[],completed=[],activeId=null,serverNow=null,error='',inFlight=null,position=null,drag=null,blocking=false,interacting=0,completionPending=false;
  let confirmedAt=win.performance.now(),refreshTimer;
  let omittedCursor=0,verificationCursor=0;
+ const verifiedCompletedIds=new Set();
  const cacheKey='sahmt:activity-obligations:v1:'+uid;
  const legacyCacheKey='sahmt:professional-obligation:2026:'+uid;
  const inertBefore=new Map(),modals=[],listeners=[];
@@ -190,13 +191,13 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
     const pending=await client.request('PENDING_ACTIVITIES',{});if(!alive())return;
     confirmedClock(pending.serverNow);
     if(!Array.isArray(pending.items))throw Error('COMM_INVALID_PENDING');
-    const live=new Map(pending.items.filter(item=>item?.activity&&typeof item.id==='string'&&Number.isSafeInteger(item.publishAt)&&item.publishAt>=0&&!['COMPLETED','CANCELLED'].includes(item.status)).map(item=>[item.id,item]));
+    const live=new Map(pending.items.filter(item=>item?.activity&&typeof item.id==='string'&&Number.isSafeInteger(item.publishAt)&&item.publishAt>=0&&!verifiedCompletedIds.has(item.id)&&!['COMPLETED','CANCELLED'].includes(item.status)).map(item=>[item.id,item]));
     const dismissed=new Set(Array.isArray(pending.dismissedIds)?pending.dismissedIds:[]);
-    const known=new Map(items.filter(item=>!dismissed.has(item.id)).map(item=>[item.id,item]));
+    const known=new Map(items.filter(item=>!dismissed.has(item.id)&&!verifiedCompletedIds.has(item.id)).map(item=>[item.id,item]));
     for(const [id,item] of live)known.set(id,item);
     completed=completed.filter(item=>!live.has(item.id)&&!dismissed.has(item.id));
     items=[...known.values()].sort(activityOrder);
-    error='';persistActivities();render();
+    error='';
     // Check omitted rows individually. An empty list is not a completion receipt.
     const omitted=items.filter(item=>!live.has(item.id));
     const start=omitted.length?omittedCursor%omitted.length:0;
@@ -212,6 +213,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
       if(!alive())return;
       confirmedClock(receipt.serverNow);
       if(receipt.completed===true||receipt.reason==='ACTIVITY_CANCELLED'){
+       verifiedCompletedIds.add(item.id);
        items=items.filter(value=>value.id!==item.id);
        if(receipt.completed===true&&item.activity.kind==='TRAINING')completed.push({...item,completed:true});
        if(!items.length)completed=[];
@@ -267,7 +269,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
  listen(doc,'visibilitychange',()=>{if(doc.visibilityState==='visible')void refresh();});
  const observer=new MutationObserver(records=>{if(!alive())return;for(const record of records){if(record.type==='attributes'&&record.target.matches('dialog')){const index=modals.indexOf(record.target);if(index>=0)modals.splice(index,1);if(record.target.matches(':modal'))modals.push(record.target);}}const relevant=records.some(record=>record.type==='attributes'||[...record.addedNodes,...record.removedNodes].some(el=>el!==node&&!node.contains(el)));if(relevant){if(node.isConnected)host();else if(items.length||error)render();}});
  observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
- function cleanup(){if(disposed)return;disposed=true;win.clearTimeout(refreshTimer);observer.disconnect();for(const remove of listeners)remove();restoreInert();node.remove();items=[];completed=[];serverNow=null;activeId=null;position=drag=null;blocking=false;}
+ function cleanup(){if(disposed)return;disposed=true;win.clearTimeout(refreshTimer);observer.disconnect();for(const remove of listeners)remove();restoreInert();node.remove();items=[];completed=[];verifiedCompletedIds.clear();serverNow=null;activeId=null;position=drag=null;blocking=false;}
  function setActivityActive(idOrNull){
   if(!alive()||activeId===idOrNull)return;
   activeId=idOrNull||null;
