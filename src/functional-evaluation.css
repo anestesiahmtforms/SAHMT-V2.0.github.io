@@ -299,3 +299,10 @@
   border-color: #4b859f;
   box-shadow: 0 0 0 2px #4b859f40;
 }
+
+/* Pendentes da autoavaliação: últimos na lista, em amarelo, até o envio. */
+.functional-evaluation .functional-self-pending { margin-top: 1rem; }
+.functional-evaluation .functional-self-pending h4 { margin: 0 0 .5rem; }
+.functional-evaluation .functional-self-pending__list { display: grid; gap: .4rem; list-style: none; margin: 0; padding: 0; }
+.functional-evaluation .functional-self-pending__list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; padding: .7rem .85rem; border: 1px solid #e4b949; border-radius: .65rem; background: #fff1b8; color: #493b14; }
+.functional-evaluation .functional-self-pending__list span { font-size: .85rem; font-weight: 700; }
