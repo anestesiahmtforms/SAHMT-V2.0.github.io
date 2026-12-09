@@ -100,19 +100,27 @@ async function deferFjScore(store,item,projectedVersion,error) {
   });
 }
 
-export async function drainEventProjections({station, store, secret, fetchImpl = fetch, scoreFj = false} = {}) {
+export async function drainEventProjections({station, store, secret, fetchImpl = fetch, scoreFj = false, scoreOnly = false, stageScores = false} = {}) {
   try{await assertProjectionFoldersReadable(store);}
   catch(error){if(error.code==='DOMAIN_FOLDER_DISABLED')return {station,completed:0,failed:0,paused:true};throw error;}
   if (station === 'FI') requireSecret(secret);
-  const items = await store.listPending({scoreFj}); let completed = 0, failed = 0;
+  const items = await store.listPending({scoreFj,scoreOnly,stageScores}); let completed = 0, failed = 0;
   const existingScores = [], newScores = [];
   for (const item of items) {
     try {
       if (station === 'FJ' && item.collection === 'eventProjectionOutbox' &&
           (item.data.kind === absenceReviewKind || item.data.status === 'SCORE_PENDING')) {
-        if (scoreFj) existingScores.push({item,version:item.data.processedVersion});
+        if (scoreFj && stageScores && item.data.status === 'PENDING') {
+          await store.transaction(async tx=>{
+            await assertProjectionFoldersReadable(tx);
+            const current=(await tx.get('eventProjectionOutbox',item.id))?.data;
+            if(current?.status==='PENDING'&&current.kind===absenceReviewKind&&current.version===item.data.version&&current.eventId===item.data.eventId)
+              tx.stageFjScore(item.id,current.version);
+          });
+        } else if (scoreFj && !stageScores) existingScores.push({item,version:item.data.processedVersion});
         continue;
       }
+      if (scoreOnly) continue;
       await assertProjectionFoldersReadable(store);
       if (station === 'FJ' && item.collection !== 'eventProjectionOutbox') await applyEventProjection(item.data, store);
       else if (station === 'FI' || station === 'FJ') {
@@ -146,7 +154,7 @@ export async function drainEventProjections({station, store, secret, fetchImpl =
             !['APPLIED', 'ALREADY_APPLIED', 'WAITING_SCHEDULE'].includes(reply.status)) throw fail('DOMAIN_PROJECTION_DELIVERY_UNAVAILABLE');
         }
         if (station === 'FJ' && scoreFj) {
-          newScores.push({item,version:reply.version});
+          if (!stageScores) newScores.push({item,version:reply.version});
           continue;
         }
         await store.transaction(async transaction => {
@@ -174,7 +182,8 @@ export async function drainEventProjections({station, store, secret, fetchImpl =
   }
   // Finish the schedule work first so unavailable contact and performance
   // data never keep another schedule item from being projected in this batch.
-  for (const {item,version} of [...existingScores,...newScores].slice(0,scoresPerTick)) {
+  const scores=[...existingScores,...newScores];
+  for (const {item,version} of scoreOnly?scores:scores.slice(0,scoresPerTick)) {
     try {
       await settleFjScore(store,item,version);
       completed++;

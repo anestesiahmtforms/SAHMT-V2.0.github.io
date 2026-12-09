@@ -21,9 +21,9 @@ function ativarChecklistFG(){
     ScriptApp.getProjectTriggers().forEach(function(trigger){if(['receberChecklistFG','validarCienciaChecklistFG'].includes(trigger.getHandlerFunction()))ScriptApp.deleteTrigger(trigger);});
     ScriptApp.newTrigger('receberChecklistFG').timeBased().everyMinutes(5).create();
     const clock=instalarApuracaoChecklistFG_(),pull=receberChecklistFG();
-    const receipt={station:'FG',spreadsheetId:OSC.sheetId,activatedAt:new Date(),finalDeltaSha256:proof.finalDeltaSha256,incrementalPullMinutes:5,scoringSchedule:'00:00',scoringTimezone:'America/Sao_Paulo',nextScoringAt:clock.dueAt,immediateAcknowledgement:true,performanceRule:'FG_DAILY_ACKNOWLEDGEMENT_V3'};
+    const receipt={station:'FG',spreadsheetId:OSC.sheetId,activatedAt:new Date(),finalDeltaSha256:proof.finalDeltaSha256,incrementalPullMinutes:5,scoringIntervalMinutes:clock.intervalMinutes,immediateAcknowledgement:true,performanceRule:'FG_DAILY_ACKNOWLEDGEMENT_V3'};
     firestoreRequest_(firestoreDocumentsUrl_(':commit'),{method:'post',contentType:'application/json',payload:JSON.stringify({writes:[{update:{name:firestoreDocumentName_('migrationControl','apps-script-activation'),fields:firestoreFieldsFromJs_(receipt)}}]})});
-    const result={code:'FG_CHECKLIST_INDEPENDENTE_ATIVO',spreadsheetId:OSC.sheetId,preparation:activated.code,received:pull.received||0,scoringSchedule:'00:00',performance:'DESEMPENHO_FG',incrementalPullMinutes:5};
+    const result={code:'FG_CHECKLIST_INDEPENDENTE_ATIVO',spreadsheetId:OSC.sheetId,preparation:activated.code,received:pull.received||0,scoringIntervalMinutes:clock.intervalMinutes,performance:'DESEMPENHO_FG',incrementalPullMinutes:5};
     console.log(JSON.stringify(result));return result;
   }catch(error){
     props.setProperty('FG_CUTOVER_ENABLED','NO');props.setProperty(OSC.enabled,'NO');

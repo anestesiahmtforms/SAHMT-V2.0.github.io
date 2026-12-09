@@ -7,7 +7,7 @@ import {createFunctionalAuthWorker} from '../worker-functional-auth/worker.js';
 
 const gateway=readFileSync(new URL('../apps-script-functional/Gateway.gs',import.meta.url),'utf8');
 
-test('worker checks for score changes separately from the unconditional recovery',async()=>{
+test('one hourly cron checks changed scores and performs full recovery at 02:00 Brasília',async()=>{
   const actions=[];
   const worker=createFunctionalAuthWorker({fetchImpl:async(_url,{body})=>{
     actions.push(JSON.parse(JSON.parse(body).payload).action);
@@ -15,6 +15,9 @@ test('worker checks for score changes separately from the unconditional recovery
   }});
   const env={APPS_SCRIPT_URL:'https://example.test',FK_HMAC_SECRET:'x'.repeat(32)};
   for(const cron of ['*/2 * * * *','0 5 * * *','50 2 * * SUN'])await worker.scheduled({cron},env);
+  assert.deepEqual(actions,[]);
+  await worker.scheduled({cron:'0 * * * *',scheduledTime:Date.parse('2026-12-09T04:00:00Z')},env);
+  await worker.scheduled({cron:'0 * * * *',scheduledTime:Date.parse('2026-12-09T05:00:00Z')},env);
   assert.deepEqual(actions,['SYNC_CHANGED_SCORES','SYNC_TEAM_PERFORMANCE']);
 });
 
