@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {OCCURRENCE_FORMS} from '../src/occurrence-schema.js';
 import {prepareOccurrenceAnalysis,buildPreparationPrompt,readAnalysisDraft,readPreparationDraft} from '../src/occurrence-ai-prompts.js';
 import {OCCURRENCE_IMPROVEMENT_QUESTION} from '../src/occurrence-questionnaire.js';
+import {occurrenceAnalysisState,occurrenceChainState,readOccurrenceChain,setOccurrenceAnalysisState} from '../src/occurrence-analysis-state.js';
 import {occurrenceFieldMarkup,occurrenceFormMarkup,occurrenceGroupMarkup,occurrenceCategoryMarkup,occurrenceModuleAccess,loadOccurrenceCatalogForSession,occurrenceCatalogErrorMessage,createOccurrenceSessionGate,submitOccurrenceWithFallback,occurrenceWriteFailureMessage} from '../src/occurrences-ui.js';
 
 const report={origin:'app',sequence:4,formId:'F03',description:'Relato sintético',details:{attendance:'IDENTIFICADOR NÃO EXPORTÁVEL'}};
@@ -10,6 +11,31 @@ const improvementQuestions=[
  ...Array.from({length:4},(_,index)=>({prompt:'Pergunta '+index,options:['Primeira','Segunda']})),
  {prompt:OCCURRENCE_IMPROVEMENT_QUESTION,options:['Revisar protocolo','Melhorar comunicação','Rever supervisão']}
 ];
+
+test('pastas GRA usam a pendência mais urgente, e a análise final fica verde antes da ciência',async()=>{
+ const pending={origin:'app'};
+ const inProgress={...pending,analysisStarted:true};
+ const closedResponses={...inProgress,responsesClosedAt:1};
+ const complete={...inProgress,analysisClosed:true,acknowledged:false};
+ const button={dataset:{},setAttribute(){}};
+ for(const [records,stage] of [
+  [[],undefined],[[complete],'complete'],[[complete,closedResponses],'in-progress'],
+  [[complete,inProgress,pending],'new']
+ ]){
+  setOccurrenceAnalysisState(button,occurrenceChainState(records,'app'),'app');
+  assert.equal(button.dataset.graStage,stage);
+ }
+ setOccurrenceAnalysisState(button,occurrenceAnalysisState(complete),'app');
+ assert.equal(button.dataset.analysisState,'awaiting-acknowledgement');
+ assert.equal(button.dataset.graStage,'complete');
+ const pages=[{entries:[inProgress],next:'next'},{entries:[pending],next:null}];
+ const state=await readOccurrenceChain({listFollowups:async({includeAcknowledgements})=>{
+  assert.equal(includeAcknowledgements,false);
+  return pages.shift();
+ }},'exemplo','app');
+ assert.equal(state,'awaiting-preparation');
+ assert.equal(occurrenceChainState([{origin:'hospital',analysisClosed:true}],'hospital'),'pending');
+});
 
 test('preparo do SAHMT enumera o formulário na ordem do registro e preserva o método IDEA',()=>{
  const clinical=buildPreparationPrompt({...report,title:'Evento sintético',occurredOn:'2026-11-25',

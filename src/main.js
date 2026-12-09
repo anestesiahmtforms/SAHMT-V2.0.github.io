@@ -5516,7 +5516,7 @@ async function updateHomeOccurrenceState(isCurrent) {
     if(!current()||!await fc.waitForIndicatorsSession({isCurrent:current})||!current())return;
     const repository=createOccurrenceRepository({db:fc.getIndicatorsFirestore(),auth:fc.getIndicatorsAuth(),isCurrent:current});
     const state=await readOccurrenceChain(repository,uid,'app');
-    if(current())setOccurrenceAnalysisState(button,state);
+    if(current())setOccurrenceAnalysisState(button,state,'app');
   } catch {}
 }
 

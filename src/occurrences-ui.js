@@ -279,12 +279,21 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
   const host=root.querySelector('[data-occurrence-dialog-host]');
   const moduleStatus=root.querySelector('.occurrence-module-status');
   const analysisButtons=[...root.querySelectorAll('[data-occurrence-followup]')];
+  const analysesMenuButton=root.querySelector('[data-occurrence-open="analysis"]');
+  const appAnalysis=analysisButtons.find(button=>button.dataset.occurrenceFollowup==='app');
   let analysisRefresh=0;
+  function setGraMenuState(state) {
+    if(appAnalysis)setOccurrenceAnalysisState(appAnalysis,state,'app');
+    if(analysesMenuButton)setOccurrenceAnalysisState(analysesMenuButton,state,'app');
+  }
   function refreshAnalysisButtons() {
     const refresh=++analysisRefresh;
     for(const button of analysisButtons) {
-      void readOccurrenceChain(repository,uid,button.dataset.occurrenceFollowup).then(state=>{
-        if(isCurrent()&&refresh===analysisRefresh)setOccurrenceAnalysisState(button,state);
+      const origin=button.dataset.occurrenceFollowup;
+      void readOccurrenceChain(repository,uid,origin).then(state=>{
+        if(!isCurrent()||refresh!==analysisRefresh)return;
+        if(origin==='app')setGraMenuState(state);
+        else setOccurrenceAnalysisState(button,state,origin);
       }).catch(()=>{});
     }
   }
@@ -364,8 +373,7 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
         await submitOccurrenceWithFallback({repository,input,isCurrent});
         if(!isCurrent())return;pendingRecordId=null;
         moduleStatus.textContent='';
-        const appAnalysis=analysisButtons.find(button=>button.dataset.occurrenceFollowup==='app');
-        if(appAnalysis&&appAnalysis.dataset.analysisState!=='pre-analysis')setOccurrenceAnalysisState(appAnalysis,'awaiting-preparation');
+        if(appAnalysis)setGraMenuState('awaiting-preparation');
         refreshAnalysisButtons();
         status.textContent='';
         dialog.close('saved');formElement.reset();formElement.dataset.dirty='false';

@@ -512,7 +512,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     });
     return next;
   };
-  const listFollowups = async ({uid,formId,origin,after} = {}) => {
+  const listFollowups = async ({uid,formId,origin,after,includeAcknowledgements=true} = {}) => {
     const {user} = await requirePermission(uid);
     if ((origin!==undefined&&!['app','hospital'].includes(origin)) || (formId !== undefined && !getOccurrenceForm(formId))) throw new Error('OCCURRENCE_INPUT_INVALID');
     const pageSize = 30;
@@ -523,7 +523,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     const page = await api.getDocsFromServer(api.query(api.collection(db,origin==='hospital'?FOLLOWUPS:CARDS),...criteria));
     if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
     const entries=page.docs.map(doc=>doc.data());
-    if(origin!=='hospital'){
+    if(origin!=='hospital'&&includeAcknowledgements){
       await Promise.all(entries.filter(entry=>entry.resultAt).map(async entry=>{
         try{
           const receipt=await api.getDocFromServer(analysisRef(entry.id,'analysisAcknowledgements',uid));

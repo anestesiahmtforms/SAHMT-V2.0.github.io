@@ -88,6 +88,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   const analysesMenu=page.getByRole('button',{name:'ANÁLISES DE OCORRÊNCIAS',exact:true});
   const menuBack=page.locator('.occurrences-home-button');
   await recordsMenu.waitFor();
+  await analysesMenu.locator('xpath=self::*[@data-gra-stage="new"]').waitFor();
   assert.equal(await page.getByText(/Auditoria restrita|Registro autenticado/).count(),0);
   assert.equal(await page.evaluate(()=>window.auditReads),0);
   for(const viewport of [{width:320,height:300},{width:320,height:440},{width:390,height:844},
@@ -108,7 +109,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
    assert.ok(layout.width<=672&&layout.buttonsVisible,hint);
    assert.deepEqual(layout.icons,[true,true],hint);
    assert.match(layout.backgrounds[0],/rgb\(245, 212, 124\)/,hint);
-   assert.match(layout.backgrounds[1],/rgb\(184, 218, 244\)/,hint);
+   assert.match(layout.backgrounds[1],/rgb\(244, 185, 180\)/,hint);
    await analysesMenu.click();
    assert.equal(await page.locator('.occurrence-analysis-menu button:visible').count(),2);
    assert.equal(await page.locator('.occurrence-groups button:visible').count(),0);
@@ -244,7 +245,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await analysesMenu.click();
   const appLaunch=page.getByRole('button',{name:'ANÁLISE DE OCORRÊNCIAS - SAHMT'});
   const hospitalLaunch=page.getByRole('button',{name:'ANÁLISE DE OCORRÊNCIAS - NSP'});
-  await appLaunch.locator('xpath=self::*[@data-analysis-state="pre-analysis"]').waitFor();
+  await appLaunch.locator('xpath=self::*[@data-gra-stage="new"]').waitFor();
   await appLaunch.click();
   const followup=page.getByRole('dialog',{name:'OCORRÊNCIAS - SAHMT'});
   const hospitalFollowup=page.getByRole('dialog',{name:'OCORRÊNCIAS - NÚCLEO DE SEGURANÇA'});
@@ -267,7 +268,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   assert.equal(await followup.locator('[data-occurrence-group]').count(),4);
   assert.equal(await followup.getByRole('button',{name:'OCORRÊNCIAS - NÚCLEO DE SEGURANÇA'}).count(),0);
   const appEthics=followup.locator('[data-occurrence-group="B"]');
-  await appEthics.locator('xpath=self::*[@data-analysis-state="pre-analysis"]').waitFor();
+  await appEthics.locator('xpath=self::*[@data-gra-stage="new"]').waitFor();
   for(const group of ['A','C','D']){
    await followup.locator('[data-occurrence-group="'+group+'"]').click();
    await checkFollowupBanner();
@@ -414,10 +415,10 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await followupBanner.getByRole('button',{name:'GRA 002 · Dilema de teste'})
     .locator('xpath=self::*[@data-analysis-state="preparing"][@disabled]').waitFor();
   const pollRecord=followupBanner.getByRole('button',{name:'GRA 001 · Enquete de teste'});
-  await pollRecord.locator('xpath=self::*[@data-analysis-state="pre-analysis"]').waitFor();
+  await pollRecord.locator('xpath=self::*[@data-analysis-state="pre-analysis"][@data-gra-stage="in-progress"]').waitFor();
   assert.deepEqual(await followupBanner.locator('[data-followup-record] strong').allTextContents(),
    ['GRA 003','GRA 002','GRA 001']);
-  assert.match(await pollRecord.evaluate(element=>getComputedStyle(element).backgroundImage),/244, 185, 180/);
+  assert.match(await pollRecord.evaluate(element=>getComputedStyle(element).backgroundImage),/249, 218, 134/);
   await pollRecord.click();
   const poll=followupBanner.locator('[data-ethical-poll]');
   for(const [index,count] of [5,5,4,4].entries()){
@@ -484,7 +485,8 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await back.click();
   await page.evaluate(()=>window.isOccurrenceAdmin=false);
   await page.getByRole('button',{name:'ATUALIZAR REGISTROS'}).click();
-  await pollRecord.locator('xpath=self::*[@data-analysis-state="awaiting-acknowledgement"]').waitFor();
+  await pollRecord.locator('xpath=self::*[@data-analysis-state="awaiting-acknowledgement"][@data-gra-stage="complete"]').waitFor();
+  assert.match(await pollRecord.evaluate(element=>getComputedStyle(element).backgroundImage),/183, 221, 198/);
   await pollRecord.click();
   await followupBanner.locator('.occurrence-poll-final-text').waitFor();
   assert.equal(await resultButton.count(),0);

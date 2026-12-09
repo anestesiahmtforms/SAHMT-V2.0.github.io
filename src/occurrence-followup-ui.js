@@ -107,7 +107,7 @@ export function mountOccurrenceFollowup(host,{
       if(!current())return;
       for(const button of buttons) {
         const theme=button.dataset.occurrenceGroup;
-        setOccurrenceAnalysisState(button,occurrenceChainState(items.filter(entry=>getOccurrenceForm(entry.formId)?.group===theme),origin));
+        setOccurrenceAnalysisState(button,occurrenceChainState(items.filter(entry=>getOccurrenceForm(entry.formId)?.group===theme),origin),origin);
       }
     }).catch(()=>{
       if(current())body.querySelector('[data-followup-status]').textContent='Não foi possível consultar a situação das análises.';
@@ -128,7 +128,7 @@ export function mountOccurrenceFollowup(host,{
     void getOverview().then(items=>{
       if(!current())return;
       for(const button of buttons) {
-        setOccurrenceAnalysisState(button,occurrenceChainState(items.filter(entry=>entry.formId===button.dataset.followupForm),origin));
+        setOccurrenceAnalysisState(button,occurrenceChainState(items.filter(entry=>entry.formId===button.dataset.followupForm),origin),origin);
       }
     }).catch(()=>{});
   }
@@ -153,8 +153,7 @@ export function mountOccurrenceFollowup(host,{
         '</strong> · '+escape(labelFor(entry))+'</span></button>').join('');
       for(const [index,button] of [...list.querySelectorAll('button')].entries()) {
         const state=occurrenceAnalysisState(found[index]);
-        setOccurrenceAnalysisState(button,state);
-        if(origin==='app')button.dataset.sahmtRecord='';
+        setOccurrenceAnalysisState(button,state,origin);
         button.disabled=state==='preparing'&&!canEdit;
       }
       status.textContent=found.length?'':'Nenhuma ocorrência registrada neste tema.';

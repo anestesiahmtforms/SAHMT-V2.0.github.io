@@ -1,20 +1,33 @@
 const labels={
   pending:'Ocorrências aguardando encerramento',
   clear:'Sem pendências em análise',
+  empty:'Nenhuma GRA nesta pasta',
   preparing:'Aguardando preparação',
   open:'Em análise',
   'responses-closed':'Respostas encerradas',
   published:'Resultado publicado',
   'awaiting-acknowledgement':'Resultado disponível para ciência',
   acknowledged:'Ciência registrada',
-  'pre-analysis':'Pré-análise aberta à equipe',
-  'awaiting-preparation':'Aguardando preparação ou análise final',
+  'pre-analysis':'Pré-análise publicada, análise final pendente',
+  'awaiting-preparation':'Aguardando publicação da pré-análise',
   finalized:'Evento finalizado'
 };
 
-export function setOccurrenceAnalysisState(button,state) {
+const graStages={
+  preparing:'new',
+  'awaiting-preparation':'new',
+  'pre-analysis':'in-progress',
+  'responses-closed':'in-progress',
+  'awaiting-acknowledgement':'complete',
+  acknowledged:'complete',
+  clear:'complete'
+};
+
+export function setOccurrenceAnalysisState(button,state,origin) {
   button.dataset.analysisState=state;
   button.setAttribute('aria-description',labels[state]);
+  if(origin==='app'&&graStages[state])button.dataset.graStage=graStages[state];
+  else delete button.dataset.graStage;
 }
 
 export function occurrenceAnalysisState(entry) {
@@ -32,21 +45,23 @@ export function occurrenceAnalysisState(entry) {
 export function occurrenceChainState(records,origin) {
   if(origin==='app'){
     const states=records.map(occurrenceAnalysisState);
-    if(states.includes('pre-analysis'))return 'pre-analysis';
-    return states.some(state=>state!=='acknowledged')?'awaiting-preparation':'clear';
+    if(!states.length)return 'empty';
+    if(states.includes('preparing'))return 'awaiting-preparation';
+    if(states.some(state=>state==='pre-analysis'||state==='responses-closed'))return 'pre-analysis';
+    return 'clear';
   }
   return records.some(entry=>entry.eventClosed!==true)?'pending':'clear';
 }
 
 export async function readOccurrenceChain(repository,uid,origin) {
   let after=null;
-  let waiting=false;
+  let aggregate=origin==='app'?'empty':'clear';
   do {
-    const page=await repository.listFollowups({uid,origin,after});
+    const page=await repository.listFollowups({uid,origin,after,includeAcknowledgements:false});
     const state=occurrenceChainState(page.entries,origin);
-    if(state==='pending'||state==='pre-analysis')return state;
-    if(state==='awaiting-preparation')waiting=true;
+    if(state==='pending'||state==='awaiting-preparation')return state;
+    if(state==='pre-analysis'||(aggregate==='empty'&&state==='clear'))aggregate=state;
     after=page.next;
   } while(after);
-  return waiting?'awaiting-preparation':'clear';
+  return aggregate;
 }
