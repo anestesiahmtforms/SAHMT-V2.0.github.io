@@ -69,7 +69,8 @@ const responseStatusAllowed=key=>functionalSurveyTopics.includes(key)||operation
 const evaluationEnabled=import.meta.env.VITE_FK_EVALUATION_ENABLED==='true';
 
 function sourceCards(sources,performanceAllowed,responseStatuses,assessmentAllowed=false,assessmentOnly=false) {
-  const keys = (assessmentOnly?['functionalAssessment']:Object.keys(sourceLabels)).filter(key=>key==='performance'?performanceAllowed:key==='functionalAssessment'?assessmentAllowed:true);
+  const keys = (assessmentOnly?[]:Object.keys(sourceLabels)).filter(key=>key!=='functionalAssessment'&&(key==='performance'?performanceAllowed:true))
+    .sort((a,b)=>Number(responseStatuses[a]==='complete')-Number(responseStatuses[b]==='complete'));
   return '<div class="functional-source-grid">' + keys.map(key => {
     const state=operationalFolderState(sourceFolders[key]);
     const responseStatus=responseStatuses[key]&&responseStatusAllowed(key)?responseStatuses[key]:'';
@@ -598,6 +599,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         badge.hidden=!status;
       }
     }));
+    // Keep completed (green) activities last even after asynchronous status updates.
+    if(current()&&visibleSources)renderOverview(visibleSources,root.querySelector('[data-fk-refresh-status]')?.textContent||'');
   }
 
   async function openTeamPicker(button) {
