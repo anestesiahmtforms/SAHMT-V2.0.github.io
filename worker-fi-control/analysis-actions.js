@@ -1,5 +1,6 @@
 import {fiError} from './store.js';
 import {occurrenceProtocol} from '../src/occurrence-schema.js';
+import {isValidDateKey} from '../src/schedule-date.js';
 
 export const analysisActionSources=['occurrencePublishedActions','occurrencePublishedHospitalActions','qmentumImprovementActions'];
 const workflow='functionalAnalysisActions';
@@ -92,7 +93,7 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
    const states=await fk.getMany(ids.map(id=>[workflow,id]));
    const selected=candidates.flatMap((item,index)=>{
     const state=states[index];
-    return canManage(access,item,state,actor.uid)?[{...item,id:ids[index],managerUid:state?.managerUid??null,
+    return canManage(access,item,state,actor.uid)?[{...item,dueDate:state?.dueDate??item.dueDate,id:ids[index],managerUid:state?.managerUid??null,
      responsibleUid:state?.responsibleUid??null,points:state?.points??null,version:state?.version??0}]:[];
    });
    const uids=[...new Set(selected.flatMap(item=>[item.managerUid,item.responsibleUid]).filter(validId))];
@@ -116,10 +117,16 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
     .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
   }
   const {command,version,value}=input;
+  const gra=item.source==='occurrencePublishedActions';
+  const graAssignment=gra&&command==='ASSIGN';
+  const dated=graAssignment&&value!==null&&typeof value==='object';
+  if(dated&&(Object.keys(value).length!==2||!validId(value.uid)||typeof value.dueDate!=='string'||!isValidDateKey(value.dueDate)))
+   throw fiError('FI_INPUT_INVALID',400);
+  const fieldValue=dated?value.uid:value;
   const pointsInCents=command==='COMPLETE'&&Number.isFinite(value)?Math.round(value*100):null;
   if(Object.keys(input).length!==6||!Number.isSafeInteger(version)||version<0||
     !['MANAGER','ASSIGN','COMPLETE'].includes(command)||
-    (command==='COMPLETE'?(pointsInCents===null||pointsInCents<200||pointsInCents>100000||Math.abs(pointsInCents-value*100)>1e-6):!validId(value)))
+    (command==='COMPLETE'?(pointsInCents===null||pointsInCents<(gra?100:200)||pointsInCents>100000||Math.abs(pointsInCents-value*100)>1e-6):!validId(fieldValue)))
    throw fiError('FI_INPUT_INVALID',400);
   if(command==='MANAGER'&&!access.admin)throw fiError('FI_FORBIDDEN',403);
   return fk.transaction(async tx=>{
@@ -127,7 +134,10 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
    const freshAccess=await accessFor(actor,admin);
    if(!canManage(freshAccess,item,state,actor.uid)||!await sourceOpen(item.source))throw fiError('FI_FORBIDDEN',403);
    const field={MANAGER:'managerUid',ASSIGN:'responsibleUid',COMPLETE:'points'}[command];
-   if(state?.[field]===value&&state.version===version+1)return state;
+   const existingDeadline=state?.dueDate??item.dueDate;
+   const dueDate=dated?value.dueDate:existingDeadline;
+   if(graAssignment&&(typeof dueDate!=='string'||!isValidDateKey(dueDate)))throw fiError('FI_INPUT_INVALID',400);
+   if(state?.[field]===fieldValue&&state.version===version+1&&(!graAssignment||existingDeadline===dueDate))return state;
    if(state?.points!=null||(state?.version??0)!==version)throw fiError('FI_ACTION_CHANGED',409);
    const timestamp=now(),next={...state,id:item.id,source:item.source,reference:item.reference,index:item.index,
     updatedBy:actor.uid,updatedAt:timestamp,version:version+1};
@@ -135,8 +145,9 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
     if(!sourceAuthorized(await managerAccess(fc,value),item))throw fiError('FI_ACTION_MANAGER_NOT_ELIGIBLE',400);
     next.managerUid=value;
    }else if(command==='ASSIGN'){
-    if(!active(await people.get('users',value),value))throw fiError('FI_ACTION_MEMBER_NOT_ELIGIBLE',400);
-    next.responsibleUid=value;
+    if(!active(await people.get('users',fieldValue),fieldValue))throw fiError('FI_ACTION_MEMBER_NOT_ELIGIBLE',400);
+    next.responsibleUid=fieldValue;
+    if(graAssignment)next.dueDate=dueDate;
    }else{
     const uid=state?.responsibleUid;
     if(uid===actor.uid)throw fiError('FI_ACTION_SELF_REVIEW',400);

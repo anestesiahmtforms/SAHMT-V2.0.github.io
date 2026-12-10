@@ -7,16 +7,20 @@ import {renderFiControl} from '../src/fi-control-ui.js';
 import {buildActivityRanking} from '../src/functional-activity-ranking.js';
 
 const actor={email:'wx2064@gmail.com'};
-test('occurrence suggestions allow one point or cancellation from the same card',()=>{
- const item={nativePoints:null,title:'Ocorrência A',name:'Ana',text:'Revisar o protocolo'};
+test('all editable contribution sources allow a chosen score starting at zero and display zero as graded',()=>{
+ const item={nativePoints:null,title:'Ocorrência A',name:'Ana',text:'Revisar o protocolo',origin:{occurrence:{origin:'app'}}};
  const pending=contributionCard(item,null,'occurrences');
- assert.match(pending,/value="1"[^>]*>Atribuir 1 ponto/);
- assert.match(pending,/value="0"[^>]*>Anular pontuação/);
- assert.doesNotMatch(pending,/type="number"/);
- const scored=contributionCard(item,{cents:100},'occurrences');
- assert.match(scored,/Registrada · 1 ponto/);
- assert.match(scored,/Anular pontuação/);
- assert.match(contributionCard(item,null,'evaluations'),/type="number"/);
+ assert.match(pending,/type="number" min="0" max="1000" step="0.01"/);
+ const scored=contributionCard(item,{cents:325},'occurrences');
+ assert.match(scored,/value="3.25"/);
+ const hospital=contributionCard({...item,origin:{occurrence:{origin:'hospital'}}},null,'occurrences');
+ assert.match(hospital,/type="number" min="0" max="1000"/);
+ for(const source of ['occurrences','indicators','evaluations']){
+  const graded=contributionCard(item,{cents:0},source);
+  assert.match(graded,/type="number" min="0" max="1000"/);
+  assert.match(graded,/value="0"/);
+  assert.match(graded,/Registrada · 0 pontos/);
+ }
  assert.doesNotMatch(contributionCard(item,null,'documents'),/type="number"/);
 });
 
@@ -40,6 +44,9 @@ test('a designated GRA manager sees only eligible GRA suggestions and their curr
  await assert.rejects(list(manager,{source:'indicators'}),{code:'FI_FORBIDDEN'});
  documents.set('occurrenceGraGrants/manager',{enabled:false});
  await assert.rejects(list(manager,{source:'occurrences'}),{code:'FI_FORBIDDEN'});
+ const admin={uid:'admin',email:'admin@example.test',profile:{permissions:{admin:true}}};
+ assert.deepEqual((await list(admin,{source:'occurrences'})).items.map(item=>item.text),['closed']);
+ await assert.rejects(list(admin,{source:'documents'}),{code:'FI_FORBIDDEN'});
 });
 
 test('GRA review uses the existing grade id and atomically approves, retries and cancels only the suggestion',async()=>{
@@ -63,13 +70,13 @@ test('GRA review uses the existing grade id and atomically approves, retries and
  }};
  const [{id}]=(await createFiContributionReader({stores:{FC},people:{}})(actor,{source:'occurrences'})).items;
  const review=createGraContributionReviewer({fc:FC,fk,now:()=>200});
- const input={reference:'gra-1',uid:'member',points:1,version:0};
- assert.deepEqual(await review(manager,input),{cents:100,version:1});
- assert.deepEqual(await review(manager,input),{cents:100,version:1});
- assert.equal(data.get(totalKey).cents,475);
+ const input={reference:'gra-1',uid:'member',points:3.25,version:0};
+ assert.deepEqual(await review(manager,input),{cents:325,version:1});
+ assert.deepEqual(await review(manager,input),{cents:325,version:1});
+ assert.equal(data.get(totalKey).cents,700);
  assert.equal(data.get(`functionalContributionScores/${id}`).updatedBy,'manager');
  await assert.rejects(review(manager,{...input,points:0}),{code:'CONTRIBUTION_SCORE_CHANGED'});
- await assert.rejects(review(manager,{...input,points:2}),{code:'FI_INPUT_INVALID'});
+ for(const points of [-1,1.001,1000.01,'1',null])await assert.rejects(review(manager,{...input,points}),{code:'FI_INPUT_INVALID'});
  await assert.rejects(review(manager,{...input,reference:'gr-8'}),{code:'FI_INPUT_INVALID'});
  await assert.rejects(review(manager,{...input,uid:'missing'}),{code:'FI_CONTRIBUTION_NOT_FOUND'});
  assert.deepEqual(await review(manager,{...input,points:0,version:1}),{cents:0,version:2});
@@ -77,6 +84,9 @@ test('GRA review uses the existing grade id and atomically approves, retries and
  grant=false;
  await assert.rejects(review(manager,{...input,version:2}),{code:'FI_FORBIDDEN'});
  assert.equal(data.get(totalKey).cents,375);
+ const admin={uid:'admin',email:'admin@example.test',profile:{role:'administrador_app'}};
+ assert.deepEqual(await review(admin,{...input,points:1000,version:2}),{cents:100000,version:3});
+ assert.equal(data.get(totalKey).cents,100375);
 });
 
 test('GRA reviewers can open Contribuições da Equipe without other administrative controls',()=>{
@@ -107,6 +117,7 @@ test('central fetches only one source page, resolves themes and authors in one b
  ]);
  assert.deepEqual(calls[1],[['occurrenceFollowups','case'],['users','ana']]);
  assert.equal(calls[0][1].limit,16);
+ assert.deepEqual(calls[0][1].fields,['comment','submittedAt']);
  assert.equal(result.nextCursor,null);
  assert.deepEqual(result.items.map(({id,...item})=>[id.length,item]),[[64,{
   uid:'ana',title:'Protocolo de confirmação',name:'Ana',text:'Revisar o protocolo',nativePoints:null,at:23,reference:'case',
@@ -135,7 +146,7 @@ test('both training attempts share one suggestion card, native score and optimis
  assert.match(markup,/Tentativa 1/);
  assert.match(markup,/Tentativa 2/);
  assert.equal((markup.match(/name="points"/g)||[]).length,1);
- assert.match(markup,/max="2"/);
+ assert.match(markup,/min="0" max="2"/);
 });
 
 test('indicator contributions resolve the unit and indicator before the analysis item',async()=>{

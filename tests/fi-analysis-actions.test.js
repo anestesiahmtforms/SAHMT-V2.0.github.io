@@ -59,8 +59,8 @@ test('concluding an assigned action grants the chosen amount once and saves the 
  const {service,ledger,fail}=fixture();
  await update(service,admin,gra,'MANAGER','manager',0);
  await assert.rejects(update(service,manager,gra,'COMPLETE',2,1),{code:'FI_ACTION_MEMBER_NOT_ELIGIBLE'});
- await assert.rejects(update(service,manager,gra,'COMPLETE',1,1),{code:'FI_INPUT_INVALID'});
- await update(service,manager,gra,'ASSIGN','executor',1);
+ await assert.rejects(update(service,manager,gra,'COMPLETE',0.99,1),{code:'FI_INPUT_INVALID'});
+ await update(service,manager,gra,'ASSIGN',{uid:'executor',dueDate:'2027-03-01'},1);
  fail(true);
  await assert.rejects(update(service,manager,gra,'COMPLETE',3,2),/COMMIT_INTERRUPTED/);
  assert.equal(ledger.get('functionalContributionTotals/executor').cents,175);
@@ -84,4 +84,30 @@ test('source closure, grant revocation and self-review block delegated scoring',
  source.delete('runtimePolicy/folders');
  source.delete('qmentumAccess/manager');
  await assert.rejects(update(service,manager,quarter,'ASSIGN','executor',2),{code:'FI_FORBIDDEN'});
+});
+
+test('GRA assignments record the selected deadline and reject stale date updates',async()=>{
+ const {service,source}=fixture();
+ await assert.rejects(update(service,admin,gra,'ASSIGN','executor',0),{code:'FI_INPUT_INVALID'});
+ source.get('occurrencePublishedActions/gra-report').dueDate='2027-03-02';
+ const legacy=await update(service,admin,gra,'ASSIGN','executor',0);
+ assert.equal(legacy.dueDate,'2027-03-02');
+ const assign=dueDate=>update(service,admin,gra,'ASSIGN',{uid:'executor',dueDate},1);
+ await assert.rejects(assign('2027-02-29'),{code:'FI_INPUT_INVALID'});
+ const updated=await assign('2027-03-05');
+ assert.deepEqual(await assign('2027-03-05'),updated);
+ await assert.rejects(assign('2027-03-06'),{code:'FI_ACTION_CHANGED'});
+ assert.equal((await list(service,admin,gra.source)).items[0].dueDate,'2027-03-05');
+});
+
+test('GRA accepts one point once while indicator actions retain the two-point minimum',async()=>{
+ const {service,source,ledger}=fixture();
+ source.get('occurrencePublishedActions/gra-report').dueDate='2027-03-04';
+ await update(service,admin,gra,'ASSIGN','executor',0);
+ const receipt=await update(service,admin,gra,'COMPLETE',1,1);
+ assert.equal(receipt.points,1);
+ assert.deepEqual(await update(service,admin,gra,'COMPLETE',1,1),receipt);
+ assert.equal(ledger.get('functionalContributionTotals/executor').cents,275);
+ await update(service,admin,quarter,'ASSIGN','executor',0);
+ await assert.rejects(update(service,admin,quarter,'COMPLETE',1,1),{code:'FI_INPUT_INVALID'});
 });

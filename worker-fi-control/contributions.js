@@ -17,6 +17,7 @@ const questionnaire=id=>['occurrenceFollowups/'+id+'/analysisQuestionnaire','cur
 
 export async function canReviewGraContributions(actor,fc){
  if(!segment(actor.uid))return false;
+ if(actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true)return true;
  const [profile,grant]=await fc.getMany([['users',actor.uid],['occurrenceGraGrants',actor.uid]],['uid','email','active','access','enabled']);
  return profile?.uid===actor.uid&&profile.active===true&&profile.access===true&&
   clean(profile.email,254).toLowerCase()===actor.email&&grant?.enabled===true;
@@ -31,15 +32,17 @@ function canReadManagedGra(theme,question,now){
 export function createGraContributionReviewer({fc,fk,now=Date.now}){
  return async (actor,input)=>{
   const {reference,uid,points,version}=input;
+  const cents=Number.isFinite(points)?Math.round(points*100):NaN;
   if(Object.keys(input).length!==4||!graReference(reference)||!segment(uid)||uid.length>128||
-    ![0,1].includes(points)||!Number.isSafeInteger(version)||version<0)throw fiError('FI_INPUT_INVALID',400);
+    !Number.isSafeInteger(cents)||points<0||points>1000||Math.abs(points*100-cents)>1e-6||
+    !Number.isSafeInteger(version)||version<0)throw fiError('FI_INPUT_INVALID',400);
   if(!await canReviewGraContributions(actor,fc))throw fiError('FI_FORBIDDEN',403);
   const source='occurrences',parent='occurrenceFollowups/'+reference;
   const [theme,question,response]=await fc.getMany([['occurrenceFollowups',reference],questionnaire(reference),[parent+'/ethicalPollResponses',uid]],
    ['origin','responsesUntil','comment','submittedAt']);
   if(!canReadManagedGra(theme,question,now())||!clean(response?.comment,2000)||!Number.isFinite(response?.submittedAt))
    throw fiError('FI_CONTRIBUTION_NOT_FOUND',404);
-  const id=await awardId([source,parent+'/ethicalPollResponses/'+uid,0]),cents=points*100;
+  const id=await awardId([source,parent+'/ethicalPollResponses/'+uid,0]);
   return fk.transaction(async tx=>{
    const [before,total]=await tx.getMany([[scoreCollection,id],[totalCollection,uid]]);
    if(!await canReviewGraContributions(actor,fc))throw fiError('FI_FORBIDDEN',403);

@@ -39,15 +39,20 @@ export function mountFiAnalysisActions(host,{request,current,administrator}){
 
  function renderCard(item){
   const {source,reference,index}=item;
+  const gra=source==='occurrencePublishedActions';
+  const minimumPoints=gra?1:2;
   const identity={source,reference,index};
   const card=doc.createElement('article');
   card.className='fi-contribution-card';
   card.innerHTML=`<h4>${esc(item.label)}</h4><p>${esc(item.description)}</p>`+
-   (item.dueDate?`<p>Prazo ${esc(formatDisplayDate(item.dueDate))}</p>`:'')+
+   '<p data-action-deadline hidden></p>'+
    '<div data-action-controls></div><p role="status"></p>';
   const controls=card.querySelector('[data-action-controls]'),message=card.querySelector('[role="status"]');
   let state=item;
   function show(people){
+   const deadline=card.querySelector('[data-action-deadline]');
+   deadline.hidden=!state.dueDate;
+   deadline.textContent=state.dueDate?'Prazo '+formatDisplayDate(state.dueDate):'';
    if(state.points!==null&&state.points!==undefined){
     const name=people?.find(person=>person.uid===state.responsibleUid)?.name??state.responsibleName;
     controls.textContent='Concluída · '+pointLabel(state.points)+(name?' · '+name:'');
@@ -68,11 +73,12 @@ export function mountFiAnalysisActions(host,{request,current,administrator}){
     };
     return;
    }
-   const assignment=(label,name,caption)=>`<label>${label}<select name="${name}" required></select></label>`+
+   const assignment=(label,name,caption,fields='')=>`<label>${label}<select name="${name}" required></select></label>`+fields+
     `<button class="secondary-button" type="submit">${caption}</button>`;
    controls.innerHTML=(administrator?`<form data-command="MANAGER">${assignment('Gestor indicado','manager','Salvar gestor')}</form>`:'')+
-    `<form data-command="ASSIGN">${assignment('Responsável pela execução','responsible','Salvar responsável')}</form>`+
-    (state.responsibleUid?'<form data-command="COMPLETE"><label>Pontos pela ação concluída<input type="number" name="points" value="2" min="2" max="1000" step="0.01" required></label>'+
+    `<form data-command="ASSIGN">${assignment('Responsável pela execução','responsible','Salvar responsável',gra?
+      '<label>Prazo para execução<input type="date" name="dueDate" required></label>':'')}</form>`+
+    (state.responsibleUid?`<form data-command="COMPLETE"><label>Pontos pela ação concluída<input type="number" name="points" value="${minimumPoints}" min="${minimumPoints}" max="1000" step="0.01" required></label>`+
       '<button class="primary-button" type="submit">Confirmar conclusão e lançar pontos</button></form>':'');
    for(const [name,uid] of [['manager',state.managerUid],['responsible',state.responsibleUid]]){
     const select=controls.querySelector(`[name="${name}"]`);
@@ -81,16 +87,19 @@ export function mountFiAnalysisActions(host,{request,current,administrator}){
     for(const person of people)select.add(new Option(person.name,person.uid));
     select.value=uid??'';
    }
+   if(gra)controls.querySelector('[name="dueDate"]').value=state.dueDate??'';
    for(const form of controls.querySelectorAll('form'))form.onsubmit=async event=>{
     event.preventDefault();
     if(!current()||!form.reportValidity())return;
     const input=form.querySelector('select,input');
-    const command=form.dataset.command,value=command==='COMPLETE'?input.valueAsNumber:input.value;
+    const command=form.dataset.command;
+    let value=command==='COMPLETE'?input.valueAsNumber:input.value;
+    if(command==='ASSIGN'&&gra)value={uid:input.value,dueDate:form.elements.dueDate.value};
     const interactive=[...controls.querySelectorAll('button,select,input')];
     interactive.forEach(control=>{control.disabled=true;});
     message.textContent='Salvando…';
     try{
-     state=await request('actions.update',{...identity,command,value,version:state.version});
+     state={...state,...await request('actions.update',{...identity,command,value,version:state.version})};
      if(current()){
       message.textContent=command==='COMPLETE'?'Pontuação registrada.':'Designação salva.';
       show(people);

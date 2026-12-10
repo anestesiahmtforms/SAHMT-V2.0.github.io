@@ -14,12 +14,11 @@ export function contributionCard(item,grade=null,source){
  const prior=item.nativePoints;
  const occurrence=source==='occurrences';
  const training=item.trainingReview;
- const status='<span role="status">'+esc(grade?(occurrence&&grade.cents===0?'Pontuação anulada':'Registrada · '+pointLabel(grade.cents/100)):
+ const status='<span role="status">'+esc(grade?'Registrada · '+pointLabel(grade.cents/100):
   occurrence?'Aguardando avaliação':'')+'</span>';
- const actions=occurrence?
-   '<button type="submit" name="points" value="1" class="secondary-button">Atribuir 1 ponto</button>'+
-   '<button type="submit" name="points" value="0" class="secondary-button">Anular pontuação</button>':
-   '<label>Nota de desempenho (pontos)<input name="points" type="number" min="0" max="1000" step="0.01" required '+
+ const gra=occurrence&&item.origin?.occurrence?.origin==='app';
+ const actions=
+   '<label>'+(gra?'Pontos pela sugestão':'Nota de desempenho (pontos)')+'<input name="points" type="number" min="0" max="1000" step="0.01" required '+
    (grade?'value="'+grade.cents/100+'"':'placeholder="0"')+'></label>'+
    '<button type="submit" class="secondary-button">'+(grade?'Atualizar nota':'Salvar nota')+'</button>';
  const form=training?'<form class="fi-contribution-grade"><label>Pontuação total das sugestões<input name="points" type="number" min="0" max="2" step="0.01" required value="'+esc(prior??0)+'"></label>'+
@@ -157,7 +156,7 @@ export function mountFiContributions(host,{request,readScores,saveScore,current,
   form.onsubmit=async event=>{
    event.preventDefault();
    if(!current()||root.panel.hidden||buttons[0].disabled||!form.reportValidity())return;
-   const points=input?.valueAsNumber??Number(event.submitter?.value);
+   const points=input.valueAsNumber;
    if(!Number.isFinite(points))return;
    buttons.forEach(button=>{button.disabled=true;});
    if(input)input.disabled=true;
@@ -173,7 +172,7 @@ export function mountFiContributions(host,{request,readScores,saveScore,current,
      }
     }
     if(input)buttons[0].textContent='Atualizar nota';
-    message.textContent=source==='occurrences'&&grade.cents===0?'Pontuação anulada':'Registrada · '+pointLabel(grade.cents/100);
+    message.textContent='Registrada · '+pointLabel(grade.cents/100);
    }catch(error){
     if(current())message.textContent=error.message==='CONTRIBUTION_SCORE_CHANGED'||error.code==='VERSION_CONFLICT'?
      'O registro mudou. Reabra o painel antes de editar.':error.code==='SELF_REVIEW'?
