@@ -785,6 +785,7 @@ function fkConfiguredPoints_(source,row,refs,rules) {
   if(!Number.isFinite(original)||!original)return original;
   var id,scale=1,at=fkScoreDate_(d.scoredAt)||fkScoreDate_(d.createdAt)||fkScoreDate_(row.createdAt);
   if(source==='FG'){
+    if(d.rule==='FG_DAILY_ACKNOWLEDGEMENT_V4'&&Number.isSafeInteger(d.ruleVersion)&&d.ruleVersion>0)return original;
     id=original>0?'check-credit':'check-debit'; scale=original>0?1:-1;
   }else if(source==='FJ'&&d.type==='atraso'&&Number.isInteger(d.eventVersion)&&Number.isInteger(original)&&original>=-6&&original<0){
     id='delay-debit'; scale=original;
@@ -871,7 +872,12 @@ function fkScoreEntry_(source,row,refs) {
     if(['epidemiological','climate','stress'].includes(value.survey)&&/^20\d{2}$/.test(value.cycle)&&
        row.id===[value.uid,value.survey,value.cycle].join('_'))credit={kind:'SURVEY',activityId:value.survey,edition:value.cycle};
   }else if(source==='FG'){
-    label=points>0?'Conferência do Checklist':value.reason==='PRECEPTOR_DEADLINE'?'Conferência do Checklist fora do prazo':'Pendência de conferência do Checklist';
+    label={CHECKLIST_LATE_COMPENSATION:'Compensação por conferência tardia do escalado',
+      CHECKLIST_INCIDENT_REVERSAL:'Estorno de ausência ou atraso no Checklist',
+      CHECKLIST_INCIDENT:'Ausência ou atraso registrado no Checklist',
+      CHECKLIST_SUBSTITUTION:'Conferência do Checklist por outro integrante',
+      PRECEPTOR_DEADLINE:'Conferência do Checklist fora do prazo'}[value.reason]||
+      (points>0?'Conferência do Checklist':'Pendência de conferência do Checklist');
     when=fkScoreDate_(value.day)||when;
   }else{
     label={atraso:'Atraso na escala',falta:'Ausência na escala',ausencia:'Ausência na escala'}[value.type]||'Lançamento de escala';
@@ -1114,7 +1120,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     query(sources[1][0],'fcPerformanceAwards',['uid','category','sourceType','sourceId','modality','points','updatedAt',
       'evidence.reportId','evidence.formId','evidence.indicatorId'],{limit:4001,where:performanceFilter}),
     feAwards,
-    query(sources[3][0],'fgPerformanceLedger',['uid','day','delta','reason','createdAt'],{limit:4001}),
+    query(sources[3][0],'fgPerformanceLedger',['uid','day','delta','reason','rule','ruleVersion','createdAt'],{limit:4001}),
     query(sources[4][0],'fjPerformanceLedger',['uid','date','day','type','points','createdAt','eventVersion'],{limit:4001})
   ];
   var indicatorInput=query(sources[1][0],'qmentumScoreEvents',['uid','recipientUids','rule','reference','createdAt'],{limit:4001});

@@ -23,7 +23,7 @@ export async function boundedJson(response, maximum = 32768) {
 
 // Signature and account state are checked by Firebase, with the FA API key.
 // Decoding claims is only an early rejection; it never establishes identity.
-export async function verifyFaSession(authorization, {apiKey, fetchImpl = fetch, now = Date.now} = {}) {
+export async function verifyFaSession(authorization, {apiKey, fetchImpl = fetch, now = Date.now, googleActor = false} = {}) {
   const denied = () => fail('DOMAIN_SESSION_INVALID', 401);
   if (!apiKey) throw fail('DOMAIN_CONFIG_REQUIRED');
   if (!/^Bearer [A-Za-z0-9_.-]{50,16000}$/.test(authorization || '')) throw denied();
@@ -47,7 +47,9 @@ export async function verifyFaSession(authorization, {apiKey, fetchImpl = fetch,
       Number(user.validSince || 0) > claims.auth_time || !user.email ||
       String(user.email).toLowerCase() !== String(claims.email || '').toLowerCase() ||
       Boolean(user.emailVerified) !== Boolean(claims.email_verified)) throw denied();
-  return {uid: user.localId, email: user.email.toLowerCase(), emailVerified: user.emailVerified === true, authTime: claims.auth_time};
+  if (googleActor && claims.firebase?.sign_in_provider !== 'google.com') throw denied();
+  return {uid: user.localId, email: user.email.toLowerCase(), emailVerified: user.emailVerified === true, authTime: claims.auth_time,
+    ...(googleActor ? {name:String(user.displayName || '').slice(0,120)} : {})};
 }
 
 export function serviceIdentity(credentials, station, {fetchImpl = fetch, now = Date.now} = {}) {

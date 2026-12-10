@@ -17,7 +17,7 @@ export const SAHMT_PERFORMANCE_SOURCE_MANIFEST=Object.freeze({
  FC:Object.freeze({category:'RECORDS',runtime:'fcPerformanceRuntime/state',reference:'fcPerformanceReference/team',entries:'fcPerformanceAwards',summaries:'fcPerformanceSummaries',kind:'CONFIRMED_AWARD_SNAPSHOT'}),
  FE:Object.freeze({category:'SURVEYS',runtime:'fePerformanceRuntime/current',entries:'fePerformanceAwards',summaries:'fePerformanceSummaries',kind:'IMMUTABLE_PARTICIPATION_AWARD'})
 });
-const fields={users:['uid','active','access','sigla'],fgPerformanceLedger:['uid','points','delta','sourceType','sourceProjectId','createdAt','day'],fgPerformanceSummaries:['uid','points'],fbPerformanceAwards:['uid','category','modality','points','sourceProjectId','updatedAt','revision'],fbPerformanceSummaries:['uid','total','revision'],fcPerformanceAwards:['uid','category','modality','points','updatedAt'],fcPerformanceSummaries:['uid','status','performanceTotal','performanceRevision'],fePerformanceAwards:['uid','category','points','survey','cycle','createdAt'],fePerformanceSummaries:['uid','total'],events:['eventType','memberSigla','delayMultiple','date','createdAt','active','status']};
+const fields={users:['uid','active','access','sigla'],fgPerformanceLedger:['uid','points','delta','sourceType','sourceProjectId','createdAt','day','rule','ruleVersion'],fgPerformanceSummaries:['uid','points'],fbPerformanceAwards:['uid','category','modality','points','sourceProjectId','updatedAt','revision'],fbPerformanceSummaries:['uid','total','revision'],fcPerformanceAwards:['uid','category','modality','points','updatedAt'],fcPerformanceSummaries:['uid','status','performanceTotal','performanceRevision'],fePerformanceAwards:['uid','category','points','survey','cycle','createdAt'],fePerformanceSummaries:['uid','total'],events:['eventType','memberSigla','delayMultiple','date','createdAt','active','status']};
 fields.fbPerformanceAwards.push('activityId','awardVersion','correctionSupported');
 fields.fbPerformanceLedger=['awardId','uid','category','awardVersion','createdAt','revision'];
 fields.fcPerformanceLedger=['awardId','uid','category','awardVersion','createdAt'];
@@ -121,7 +121,7 @@ export function createSahmtPerformanceSources({getAccessToken,fetchImpl=fetch,fe
   if(source==='FI'&&(!fiPolicy||fiPolicy.rule!=='ATRASO_V1'||!Number.isFinite(timestamp(fiPolicy.effectiveFrom))||timestamp(fiPolicy.effectiveFrom)<=0||timestamp(fiPolicy.effectiveFrom)>=ctx.ms||!dateKey(fiPolicy.cutoffDay)||fiPolicy.cutoffDay>new Date(ctx.ms-3*3600000).toISOString().slice(0,10)))fail(source,'POLICY');
   const mapped=identities(source,members),runtime=manifest.runtime?await get(ctx,source,manifest.runtime):null;let effectiveFrom=0;
   if(source==='FG'){
-   effectiveFrom=timestamp(runtime?.activatedAt);if(runtime?.status!=='ACTIVE'||runtime.projectId!==SAHMT_PERFORMANCE_PROJECTS.FG||runtime.rule!=='FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2'||!Number.isFinite(effectiveFrom)||effectiveFrom>=ctx.ms)fail(source,'ACTIVATION');
+   effectiveFrom=timestamp(runtime?.activatedAt);if(runtime?.status!=='ACTIVE'||runtime.projectId!==SAHMT_PERFORMANCE_PROJECTS.FG||!['FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2','FG_DAILY_ACKNOWLEDGEMENT_V3'].includes(runtime.rule)||!Number.isFinite(effectiveFrom)||effectiveFrom>=ctx.ms)fail(source,'ACTIVATION');
   }else if(source!=='FI'){
    effectiveFrom=timestamp(runtime?.effectiveFrom);if(runtime?.schemaVersion!==1||runtime.projectId!==SAHMT_PERFORMANCE_PROJECTS[source]||runtime.enabled!==true||!Number.isFinite(effectiveFrom)||effectiveFrom>=ctx.ms)fail(source,'ACTIVATION');
    if(source==='FB'&&runtime.mode!=='FB_ONLY')fail(source,'ACTIVATION');
@@ -160,7 +160,15 @@ export function createSahmtPerformanceSources({getAccessToken,fetchImpl=fetch,fe
    if(knownInactive.has(entry.uid)&&!mapped.has(entry.uid))continue;
    if(!mapped.has(entry.uid)&&!periodStart)fail(source,'IDENTITY');
    const at=timestamp(source==='FG'||source==='FE'?entry.createdAt:entry.updatedAt);if(!Number.isFinite(at)||at<effectiveFrom||at>=ctx.ms)fail(source,'CUTOFF');
-   let points=entry.points;if(!point(points)||source==='FG'&&(![-1,1].includes(entry.delta)||points!==entry.delta||entry.sourceType!=='CHECKLIST'||entry.sourceProjectId!==SAHMT_PERFORMANCE_PROJECTS.FG))fail(source,'POINT_CONTRACT');
+   let points=entry.points;
+   if(!point(points))fail(source,'POINT_CONTRACT');
+   if(source==='FG'){
+    const versioned=entry.rule==='FG_DAILY_ACKNOWLEDGEMENT_V4';
+    const validDelta=versioned
+      ? Number.isSafeInteger(entry.ruleVersion)&&entry.ruleVersion>0&&Number.isInteger(entry.delta)&&entry.delta!==0&&Math.abs(entry.delta)<=1000
+      : [-1,1].includes(entry.delta);
+    if(!validDelta||points!==entry.delta||entry.sourceType!=='CHECKLIST'||entry.sourceProjectId!==SAHMT_PERFORMANCE_PROJECTS.FG)fail(source,'POINT_CONTRACT');
+   }
    if(source!=='FG'&&entry.category!=='PERFORMANCE')fail(source,'POINT_CONTRACT');
    if(source==='FB'&&(entry.sourceProjectId!==SAHMT_PERFORMANCE_PROJECTS.FB||!['ACKNOWLEDGEMENT','TEST','SUGGESTION','MANAGEMENT_TASK','TRAINING_ACCESS','TRAINING_COMPLETION'].includes(entry.modality)))fail(source,'POINT_CONTRACT');
    if(source==='FC'&&!['OCCURRENCE','ACKNOWLEDGEMENT','SUGGESTION'].includes(entry.modality))fail(source,'POINT_CONTRACT');

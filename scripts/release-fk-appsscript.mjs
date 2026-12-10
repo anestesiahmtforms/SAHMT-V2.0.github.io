@@ -1,6 +1,7 @@
 // Upload FK's standalone Apps Script source and update only its existing Worker-linked deployment.
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {execFileSync} from 'node:child_process';
 
 const scriptId='1j2gEzrWUxS5ktin4e38LG_ocLG2bHeP_vHl0lIua2aYA-pX1n2iz5hQr';
 const owner='anestesiahmtaula@gmail.com';
@@ -59,15 +60,34 @@ try{
     existing.every(remote=>files.some(file=>matches(file,remote))),'FK_APPS_SCRIPT_FILES_UNEXPECTED');
   const same=({name,type,source})=>existing.some(remote=>matches({name,type},remote)&&normalizeSource(remote.source)===source);
   const current=existing.find(file=>file.name==='Gateway').source||'';
+  const live=await request(api+'/content?versionNumber='+config.versionNumber,token);
+  const sameFiles=(expected,actual)=>expected.length===actual.length&&expected.every(file=>
+    actual.some(remote=>matches(file,remote)&&normalizeSource(file.source)===normalizeSource(remote.source)));
+  const paths={appsscript:'appsscript.json',Gateway:'Gateway.gs',FunctionalEvaluation:'FunctionalEvaluation.gs'};
+  const liveDrift=files.filter(file=>{
+    const deployed=live.files.find(remote=>matches(file,remote));
+    if(!deployed||normalizeSource(deployed.source)===file.source)return false;
+    const source=execFileSync('git',['show','origin/main:apps-script-functional/'+paths[file.name]],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+    return normalizeSource(deployed.source)!==normalizeSource(source);
+  }).map(file=>file.name);
+  const headDrift=existing.filter(file=>!files.some(candidate=>matches(file,candidate)&&normalizeSource(file.source)===candidate.source)&&
+    !live.files.some(remote=>matches(file,remote)&&normalizeSource(file.source)===normalizeSource(remote.source))).map(file=>file.name);
+  const liveCurrent=sameFiles(files,live.files);
   const summary={scriptId,projectTitle:project.title,owner,workerUrlMatched:true,deploymentId:deployment.deploymentId,
     liveVersion:config.versionNumber,sourceAlreadyCurrent:files.slice(1).every(same),manifestAlreadyCurrent:same(files[0]),
-    customLoginCodeStillPresent:/AUTH_SESSION|signInWithCustomToken|createFkCustomToken_/.test(current)};
+    liveDrift,headDrift,customLoginCodeStillPresent:/AUTH_SESSION|signInWithCustomToken|createFkCustomToken_/.test(current)};
   if(!apply){
-    console.log(JSON.stringify({code:summary.sourceAlreadyCurrent?'FK_APPS_SCRIPT_CURRENT':'FK_APPS_SCRIPT_UPDATE_REQUIRED',...summary}));
+    console.log(JSON.stringify({code:liveCurrent?'FK_APPS_SCRIPT_CURRENT':'FK_APPS_SCRIPT_UPDATE_REQUIRED',...summary}));
+  }else if(liveCurrent){
+    console.log(JSON.stringify({code:'FK_APPS_SCRIPT_CURRENT',...summary}));
   }else{
+    demand(!liveDrift.length&&!headDrift.length,'FK_APPS_SCRIPT_RELEASE_DRIFT');
+    demand(sameFiles(existing,(await request(api+'/content',token)).files),'FK_APPS_SCRIPT_CONCURRENT_EDIT');
     await request(api+'/content',token,{method:'PUT',body:{scriptId,files}});
+    demand(sameFiles(files,(await request(api+'/content',token)).files),'FK_APPS_SCRIPT_CONTENT_READBACK_FAILED');
     const version=await request(api+'/versions',token,{method:'POST',body:{description:process.env.SAHMT_FK_RELEASE_MESSAGE || 'Atualização do Apps Script do Funcional FK'}});
     demand(Number.isInteger(version.versionNumber)&&version.versionNumber>config.versionNumber,'FK_APPS_SCRIPT_VERSION_INVALID');
+    demand(sameFiles(files,(await request(api+'/content?versionNumber='+version.versionNumber,token)).files),'FK_APPS_SCRIPT_VERSION_CONTENT_MISMATCH');
     const deploymentConfig={scriptId,versionNumber:version.versionNumber,manifestFileName:config.manifestFileName,
       description:config.description||'SAHMT Funcional FK - snapshots e pesquisas'};
     const updated=await request(api+'/deployments/'+encodeURIComponent(deployment.deploymentId),token,

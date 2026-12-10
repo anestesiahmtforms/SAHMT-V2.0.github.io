@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import vm from 'node:vm';
 import {planChecklistDailyPerformance} from '../fg-performance/daily-transfer.js';
-const files=['Config.gs','PerformancePlan.gs','Firestore.gs','Performance.gs','ChecklistValidation.gs','ChecklistRotationCore.gs','Runtime.gs'];
+const files=['Config.gs','PerformancePlan.gs','Firestore.gs','Performance.gs','ChecklistValidation.gs','ChecklistRotationCore.gs','Runtime.gs','ScoringRules.gs','ScoringRecovery.gs'];
 const source=(await Promise.all(files.map(name=>readFile(new URL('../apps-script-fg/'+name,import.meta.url),'utf8')))).join('\n');
 const plain=value=>JSON.parse(JSON.stringify(value));
 const day='2026-11-06',signatureId=day+'_'+'b'.repeat(64);
@@ -39,6 +39,103 @@ test('trusted FG acceptance commits signature, daily receipt, +1 and -1 together
   assert.ok(decoded.some(w=>w.path==='checklistSignatures/'+signatureId&&w.data.snapshotValid===true));
   assert.ok(decoded.some(w=>w.path==='fgPerformanceReceipts/'+day));
   assert.ok(decoded.some(w=>w.path==='checklistSignatureRequests/'+day&&w.data.status==='VALIDATED'&&w.data.pointsAwarded===1&&w.data.responsibleAdjustment===-1));
+});
+
+const publishedRule={version:2,effectiveDay:day,ownCredit:2,substituteCredit:3,debit:4,
+  ownCutoff:'11:00:00',closeTime:'23:59',exemptWeekends:true,exemptNational:true,extraHolidays:[]};
+
+test('publish validates version order and resolves the right rule by service date',()=>{
+  const f=fixture(),created=[];
+  f.context.fgInstallScoringRecovery_=()=>{};
+  f.context.evaluationWrite_=(collection,id,data)=>({collection,id,data});
+  f.context.checklistSourceTransaction_=fn=>{
+    const result=fn('synthetic-transaction');
+    for(const {collection,id,data} of result.writes){
+      const path=collection+'/'+id;
+      if(collection==='fgScoringVersions')created.push(data);
+      f.rows.set(path,{...f.rows.get(path),...data,_updateTime:'updated'});
+    }
+    return result.result;
+  };
+  f.context.evaluationQuery_=(collection,filters)=>collection==='fgScoringVersions'
+    ? created.filter(row=>filters.every(filter=>filter.op==='LESS_THAN_OR_EQUAL'
+      ? row.effectiveDay<=filter.value.stringValue : row.effectiveDay<filter.value.stringValue))
+      .sort((a,b)=>b.effectiveDay.localeCompare(a.effectiveDay)) : [];
+  const {version,...body}=publishedRule;
+  const publish=(revision,effectiveDay)=>f.context.fgScoringRulesCommand_('rules-publish','synthetic-admin',
+    {...body,revision,effectiveDay,justification:'Teste de vigência da regra'});
+  assert.equal(publish(0,day).code,'FG_RULE_DATE');
+  assert.equal(publish(0,'2026-11-08').data.revision,1);
+  assert.equal(publish(0,'2026-11-10').code,'FG_RULE_CONFLICT');
+  assert.equal(publish(1,'2026-11-09').data.revision,2);
+  assert.equal(f.context.fgScoringRuleForDay_(day,'tx'),null);
+  assert.equal(f.context.fgScoringRuleForDay_('2026-11-08','tx').version,1);
+  assert.equal(f.context.fgScoringRuleForDay_('2026-11-10','tx').version,2);
+  f.rows.delete('fgScoringVersions/2026-11-08');
+  assert.throws(()=>f.context.fgScoringRuleForDay_('2026-11-08','tx'),/FG_RULE_UNAVAILABLE/);
+});
+
+function versionedFixture(options){
+  const f=fixture(options);
+  f.context.fgScoringRuleForDay_=()=>publishedRule;
+  f.context.fgScoringCutoff_=(_day,_rule,closing)=>new Date(closing?'2026-11-07T03:00:00Z':'2026-11-06T14:00:00Z');
+  return f;
+}
+
+function writtenLedgers(f){
+  return plain(f.commits[0].filter(w=>w.update.name.includes('/fgPerformanceLedger/'))
+    .map(w=>f.context.firestoreFieldsToJs_(w.update.fields)));
+}
+
+test('the trusted acceptance applies the published substitution credit and debit with one version',()=>{
+  const f=versionedFixture();
+  assert.equal(f.context.validateChecklistSignatureRequest_({id:day},{scienceOnly:true}),'VALIDATED');
+  assert.deepEqual(writtenLedgers(f).map(v=>[v.uid,v.delta,v.ruleVersion]),[['author',3,2],['scheduled',-4,2]]);
+  const request=f.commits[0].find(w=>w.update.name.endsWith('/checklistSignatureRequests/'+day));
+  const row=f.context.firestoreFieldsToJs_(request.update.fields);
+  assert.equal(row.pointsAwarded,3);
+  assert.equal(row.responsibleAdjustment,-4);
+});
+
+test('the final minute allows a late self conference to offset the actual existing debit',()=>{
+  const f=versionedFixture({self:true});
+  f.request.acknowledgedAt=new Date('2026-11-07T02:59:59.999Z');
+  f.rows.set('fgScoringIncidents/'+day,{uid:'scheduled',status:'ACTIVE',outcome:'APPLIED'});
+  f.rows.set('fgPerformanceLedger/'+day+'_debit',{uid:'scheduled',delta:-4,reason:'CHECKLIST_INCIDENT',ruleVersion:2});
+  assert.equal(f.context.validateChecklistSignatureRequest_({id:day},{scienceOnly:true}),'VALIDATED');
+  assert.deepEqual(writtenLedgers(f).map(v=>[v.uid,v.delta,v.reason]),[['scheduled',4,'CHECKLIST_LATE_COMPENSATION']]);
+});
+
+test('substitution preserves an existing debit unless the incident already reversed it',()=>{
+  for(const corrected of [false,true]){
+    const f=versionedFixture();
+    f.rows.set('fgScoringIncidents/'+day,{uid:'scheduled',status:corrected?'CORRECTED':'ACTIVE',outcome:'APPLIED'});
+    f.rows.set('fgPerformanceLedger/'+day+'_debit',{uid:'scheduled',delta:-4,reason:'CHECKLIST_INCIDENT',ruleVersion:2});
+    if(corrected)f.rows.set('fgPerformanceLedger/'+day+'_incident_reversal',{uid:'scheduled',delta:4,ruleVersion:2});
+    assert.equal(f.context.validateChecklistSignatureRequest_({id:day},{scienceOnly:true}),'VALIDATED');
+    assert.deepEqual(writtenLedgers(f).map(v=>[v.uid,v.delta]),corrected?[['author',3],['scheduled',-4]]:[['author',3]]);
+  }
+});
+
+test('the hourly recovery revisits registered events with a persisted cursor and never closes an empty day',()=>{
+  const f=fixture(),processed=[],cursors=new Map();
+  f.context.sahmtV2Properties_=()=>({
+    getProperty:key=>key==='FG_CUTOVER_ENABLED'?'YES':cursors.get(key),
+    setProperty:(key,value)=>cursors.set(key,value),deleteProperty:key=>cursors.delete(key)
+  });
+  f.context.LockService={getUserLock:()=>({waitLock(){},releaseLock(){}})};
+  const pending=Array.from({length:22},(_,n)=>({
+    id:'2026-11-'+String(n+1).padStart(2,'0'),recordKind:'ACKNOWLEDGEMENT',acknowledgedAt:new Date('2026-11-06T15:00:00Z')
+  })).map(row=>({...row,day:row.id}));
+  f.context.evaluationQuery_=(collection,_filters,_order,limit,_fields,_tx,after)=>collection==='checklistSignatureRequests'
+    ?pending.filter(row=>!after||row.id>after).slice(0,limit)
+    :[{id:day,day,status:'ACTIVE'}];
+  f.context.validateChecklistSignatureRequest_=({id})=>processed.push(id);
+  f.context.fgScoringRetryIncident_=id=>processed.push('incident/'+id);
+  f.context.apurarDiaEncerradoChecklistFG_=()=>assert.fail('Recovery cannot debit an unregistered absence');
+  assert.equal(f.context.recuperarPendenciasPontuacaoChecklistFG().acknowledgements,20);
+  assert.equal(f.context.recuperarPendenciasPontuacaoChecklistFG().acknowledgements,2);
+  assert.equal(new Set(processed.filter(id=>!id.startsWith('incident/'))).size,22);
 });
 test('scheduled authors and authors outside Equipe validate without awarding points',()=>{
   for(const input of [{self:true},{categories:['RESIDENTE_1']},{categories:['SUBSTITUTO']}]){

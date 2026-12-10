@@ -1,6 +1,6 @@
 /** FG transaction boundary. FI/FJ are read-only inputs and never write targets. */
 const FG_EXTERNAL_COLLECTIONS = Object.freeze({scheduleDays:'sahmt-escala-fj',vacations:'sahmt-escala-fj',events:'sahmt-escala-fj',contacts:'sahmt-escala-fj',userCategories:'sahmt-17a16'});
-const FG_WRITABLE_COLLECTIONS = Object.freeze(['checklistSignatureRequests','checklistSignatures','checklistResponsibilities','checklistScienceRuntime','fgPerformanceRuntime','fgPerformanceReceipts','fgPerformanceLedger','fgPerformanceSummaries']);
+const FG_WRITABLE_COLLECTIONS = Object.freeze(['checklistSignatureRequests','checklistSignatures','checklistResponsibilities','checklistScienceRuntime','fgPerformanceRuntime','fgPerformanceReceipts','fgPerformanceLedger','fgPerformanceSummaries','fgScoringControl','fgScoringVersions','fgScoringPublic','fgScoringIncidents']);
 const FG_TRANSACTIONS = new Map();
 function fgCheckId_(id){if(typeof id!=='string'||!id||id.length>200||/[\s/\x00-\x1f]/.test(id)||['.','..'].includes(id))throw Error('FG_DOCUMENT_ID_INVALID');}
 function fgCanonical_(value){
@@ -47,12 +47,17 @@ function evaluationGet_(collection,id,transaction,fields){
   if(rows[0].found&&rows[0].found.name===name)return evaluationDocument_(rows[0].found);
   throw Error('FG_DOCUMENT_READ_SCOPE');
 }
-function evaluationQuery_(collection,filters,order,maximum,fields,transaction){
+function evaluationQuery_(collection,filters,order,maximum,fields,transaction,afterId){
   if(!/^[A-Za-z][A-Za-z0-9]{1,80}$/.test(collection)||!Number.isSafeInteger(maximum)||maximum<1||maximum>1001)throw Error('FG_QUERY_SCOPE');
   const query={from:[{collectionId:collection}],limit:maximum};filters=filters||[];order=order||[];
   if(filters.length===1)query.where={fieldFilter:filters[0]};
   if(filters.length>1)query.where={compositeFilter:{op:'AND',filters:filters.map(function(filter){return {fieldFilter:filter};})}};
   if(order.length)query.orderBy=order.map(function(item){return {field:{fieldPath:item.fieldPath},direction:item.direction};});
+  if(afterId){
+    fgCheckId_(afterId);
+    if(FG_EXTERNAL_COLLECTIONS[collection]||order.length!==1||order[0].fieldPath!=='__name__'||order[0].direction!=='ASCENDING')throw Error('FG_QUERY_CURSOR_INVALID');
+    query.startAt={values:[{referenceValue:firestoreDocumentName_(collection,afterId)}],before:false};
+  }
   if(fields&&fields.length)query.select={fields:fields.map(function(field){return {fieldPath:field};})};
   const rows=fgRead_(collection,':runQuery',{structuredQuery:query},transaction),project=FG_EXTERNAL_COLLECTIONS[collection]||SAHMT_V2_CONFIG.projectId;
   const prefix='projects/'+project+'/databases/(default)/documents/'+collection+'/';

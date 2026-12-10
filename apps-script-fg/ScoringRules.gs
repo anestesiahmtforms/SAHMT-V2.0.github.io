@@ -1,0 +1,118 @@
+const FG_SCORING_RULE_ID='checklist-daily-conference';
+const FG_SCORING_RULE_PAGE=8;
+
+function fgScoringCutoff_(day,rule,close=false){
+  const time=close?rule.closeTime+':00':rule.ownCutoff;
+  const instant=Utilities.parseDate(day+' '+time,'America/Sao_Paulo','yyyy-MM-dd HH:mm:ss');
+  return close?new Date(instant.getTime()+60000):instant;
+}
+
+function fgScoringRuleValues_(data){
+  if(!data||!isValidDateKey(data.effectiveDay)||
+    ![data.ownCredit,data.substituteCredit,data.debit].every(function(value){return Number.isInteger(value)&&value>=0&&value<=1000;})||
+    !/^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(data.ownCutoff)||
+    !/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(data.closeTime)||
+    data.ownCutoff>=data.closeTime+':59'||
+    typeof data.exemptWeekends!=='boolean'||typeof data.exemptNational!=='boolean'||
+    !Array.isArray(data.extraHolidays)||data.extraHolidays.length>40||
+    new Set(data.extraHolidays).size!==data.extraHolidays.length||
+    data.extraHolidays.some(function(value){return typeof value!=='string'||!isValidDateKey('2000-'+value);}))return null;
+  return {effectiveDay:data.effectiveDay,ownCredit:data.ownCredit,substituteCredit:data.substituteCredit,
+    debit:data.debit,ownCutoff:data.ownCutoff,closeTime:data.closeTime,exemptWeekends:data.exemptWeekends,
+    exemptNational:data.exemptNational,extraHolidays:data.extraHolidays.slice().sort()};
+}
+
+function fgScoringVersions_(before,operator,limit,transaction){
+  const filters=before?[firestoreFilter_('effectiveDay',operator,{stringValue:before})]:[];
+  return evaluationQuery_('fgScoringVersions',filters,[{fieldPath:'effectiveDay',direction:'DESCENDING'}],limit,null,transaction);
+}
+
+function fgScoringRuleForDay_(day,transaction){
+  const state=evaluationGet_('fgScoringControl',FG_SCORING_RULE_ID,transaction);
+  if(!state||state.firstDay===null||day<state.firstDay)return null;
+  const days=Array.isArray(state.effectiveDays)?state.effectiveDays:[];
+  let index=days.length-1;
+  while(index>=0&&days[index]>day)index--;
+  const version=index>=0?evaluationGet_('fgScoringVersions',days[index],transaction):null;
+  const values=version&&fgScoringRuleValues_(version);
+  if(!values||version.version!==index+1||values.effectiveDay!==days[index]||days.length!==state.version){
+    const error=Error('FG_RULE_UNAVAILABLE');
+    error.status=503;
+    throw error;
+  }
+  return {...values,version:version.version};
+}
+
+function fgScoringRulesPage_(state,day,before,transaction){
+  const rows=fgScoringVersions_(before,'LESS_THAN',FG_SCORING_RULE_PAGE+1,transaction);
+  const versions=rows.slice(0,FG_SCORING_RULE_PAGE).map(function(row){
+    return {...fgScoringRuleValues_(row),version:row.version,justification:row.justification,
+      publishedAt:row.publishedAt,publishedBy:row.publishedBy};
+  });
+  const active=fgScoringRuleForDay_(day,transaction);
+  return {day,revision:state?.revision??0,draft:state?.draft??null,versions,active,
+    nextBefore:rows.length>FG_SCORING_RULE_PAGE?versions[versions.length-1].effectiveDay:null};
+}
+
+function fgScoringPreview_(rule){
+  const day=rule.effectiveDay;
+  const scheduled={uid:'escalado',email:'escalado@example.test',active:true,access:true};
+  const signer={uid:'colega',email:'colega@example.test',active:true,access:true};
+  const assignment={schemaVersion:1,identityStatus:'LINKED',uid:signer.uid,email:signer.email,memberCategories:['EFETIVO']};
+  const simulationRule={...rule,version:1,exemptWeekends:false,exemptNational:false,extraHolidays:[]};
+  const data={day:day,signatureId:'simulacao',scheduled:scheduled,acknowledgedAt:fgScoringCutoff_(day,rule),rule:simulationRule};
+  const own=planChecklistDailyPerformance({...data,signer:scheduled});
+  const substitution=planChecklistDailyPerformance({...data,signer:signer,assignment:assignment});
+  return [
+    {label:'Escalado confere no prazo',points:own.entries[0]?.points||0},
+    {label:'Integrante efetivo autorizado substitui o escalado',points:substitution.entries.find(function(row){return row.uid===signer.uid;})?.points||0},
+    {label:'Débito do escalado na substituição ou registro validado',points:substitution.entries.find(function(row){return row.uid===scheduled.uid;})?.points||0},
+    {label:'Compensação ao conferir após atraso já debitado',points:rule.debit},
+    {label:'Saldo do escalado após compensação',points:0},
+    {label:'Dia isento ou conferência por outro grupo',points:0}
+  ];
+}
+
+function fgScoringRulesCommand_(action,actorUid,data){
+  const day=checklistSaoPauloDay_();
+  const code=function(value){return {code:value,data:null};};
+  if(action==='rules-read'){
+    if(data.before!==undefined&&!isValidDateKey(data.before))return code('FG_RULE_INVALID');
+    return {code:'FG_RULES_READ',data:fgScoringRulesPage_(evaluationGet_('fgScoringControl',FG_SCORING_RULE_ID),day,data.before)};
+  }
+  const publish=action==='rules-publish';
+  const effectiveDay=data.effectiveDay||(!publish?day:'');
+  const rule=fgScoringRuleValues_({...data,effectiveDay});
+  if(!rule)return code('FG_RULE_INVALID');
+  if(action==='rules-preview')return {code:'FG_RULES_PREVIEW',data:{examples:fgScoringPreview_(rule)}};
+  const justification=typeof data.justification==='string'?data.justification.trim():'';
+  if(!Number.isSafeInteger(data.revision)||data.revision<0||
+    ((publish||justification)&&justification.length<8)||justification.length>200)return code('FG_RULE_INVALID');
+  if(!publish&&action!=='rules-draft')return code('FG_RULE_INVALID');
+  const saved=checklistSourceTransaction_(function(transaction){
+    const state=evaluationGet_('fgScoringControl',FG_SCORING_RULE_ID,transaction);
+    const prior=state||{revision:0,firstDay:null,version:0,latestDay:null,effectiveDays:[]};
+    const unchanged=function(error){return {writes:[],result:error};};
+    if(prior.revision!==data.revision)return unchanged('FG_RULE_CONFLICT');
+    if(publish&&(rule.effectiveDay<=checklistSaoPauloDay_()||rule.effectiveDay<=prior.latestDay))return unchanged('FG_RULE_DATE');
+    if(publish) fgInstallScoringRecovery_();
+    const revision=prior.revision+1;
+    const next={revision,firstDay:prior.firstDay,latestDay:prior.latestDay,version:prior.version,effectiveDays:prior.effectiveDays,
+      draft:{...rule,effectiveDay:data.effectiveDay||'',revision,justification,updatedBy:actorUid},updatedBy:actorUid};
+    const writes=[];
+    if(publish){
+      next.firstDay=prior.firstDay||rule.effectiveDay;
+      next.latestDay=rule.effectiveDay;
+      next.version++;
+      next.effectiveDays=prior.effectiveDays.concat(rule.effectiveDay);
+      next.draft=null;
+      writes.push(evaluationWrite_('fgScoringVersions',rule.effectiveDay,
+        {...rule,version:next.version,justification,publishedBy:actorUid},null,['publishedAt']));
+      writes.push(evaluationWrite_('fgScoringPublic',rule.effectiveDay,{...rule,version:next.version},null,[]));
+    }
+    writes.push(evaluationWrite_('fgScoringControl',FG_SCORING_RULE_ID,next,state,['updatedAt']));
+    return {writes,result:publish?'FG_RULES_PUBLISHED':'FG_RULES_DRAFT_SAVED'};
+  });
+  if(saved==='FG_RULE_CONFLICT'||saved==='FG_RULE_DATE')return code(saved);
+  return {code:saved,data:fgScoringRulesPage_(evaluationGet_('fgScoringControl',FG_SCORING_RULE_ID),day)};
+}

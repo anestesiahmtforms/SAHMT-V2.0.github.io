@@ -46,6 +46,15 @@ test('FG signed debits map only the explicit cross-project UID',async()=>{
  const f=fixture(),r=await f.create().loadSource(f.input);
  assert.deepEqual(r.rows,[{id:'FG:debit',uid:'fd-person',category:'OPERATIONS',source:'FG',points:-1,createdAt:at,label:'Checklist'}]);assert.equal(r.readsByProject.FG,4);
 });
+test('Indicadores reconcile the signed value of a published Checklist rule',async()=>{
+ const f=fixture();
+ f.put('fgPerformanceRuntime','state',{...f.data.get('fgPerformanceRuntime/state'),rule:'FG_DAILY_ACKNOWLEDGEMENT_V3'});
+ f.put('fgPerformanceLedger','debit',{...f.data.get('fgPerformanceLedger/debit'),points:-4,delta:-4,
+  rule:'FG_DAILY_ACKNOWLEDGEMENT_V4',ruleVersion:1});
+ f.put('fgPerformanceSummaries',f.uid,{uid:f.uid,points:-4});
+ const result=await f.create().loadSource(f.input);
+ assert.equal(result.rows[0].points,-4);
+});
 test('FB counts a frozen current award once, never adding its overwritten ledger projection',async()=>{
  const f=fixture('FB');f.put('fbPerformanceLedger','old',{points:999});const r=await f.create().loadSource(f.input);
  assert.equal(r.rows.length,1);assert.equal(r.rows[0].points,4);assert.equal(r.rows[0].category,'MANAGEMENT');assert.ok(!JSON.stringify(f.calls).includes('fbPerformanceLedger'));

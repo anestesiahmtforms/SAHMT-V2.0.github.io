@@ -1,4 +1,5 @@
 import {assertOperationalContentAllowed} from './operational-folder-runtime.js';
+const serviceDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
 const validUid=value=>typeof value==='string'&&/^[^\s/]{1,128}$/.test(value);
 const pending=()=>Object.assign(new Error('A pontuação de FG ainda está aguardando confirmação.'),{code:'FG_PERFORMANCE_PENDING'});
 const supportedRules=new Set(['FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2','FG_DAILY_ACKNOWLEDGEMENT_V3']);
@@ -15,16 +16,21 @@ export async function loadFgPerformance({database,sdk,uid,subjectUid=uid,isCurre
   if(!isCurrent())throw pending();
   const member=team.find(p=>p.uid===subjectUid);
   if(!member)throw Object.assign(new Error('Profissional indisponível em FG.'),{code:'FG_PERFORMANCE_SUBJECT_UNAVAILABLE'});
-  const [summaryDoc,ledgerRows]=await Promise.all([
+  const day=serviceDay.format(new Date());
+  const [summaryDoc,ledgerRows,ruleRows]=await Promise.all([
     getDoc(doc(database,'fgPerformanceSummaries',subjectUid)),
-    getDocs(query(collection(database,'fgPerformanceLedger'),where('uid','==',subjectUid),orderBy('createdAt','desc'),limit(200)))
+    getDocs(query(collection(database,'fgPerformanceLedger'),where('uid','==',subjectUid),orderBy('createdAt','desc'),limit(200))),
+    getDocs(query(collection(database,'fgScoringPublic'),where('effectiveDay','<=',day),orderBy('effectiveDay','desc'),limit(1)))
   ]);
   if(!isCurrent())throw pending();
   const confirmed=summaryDoc.exists()?summaryDoc.data():{uid:subjectUid,points:0};
   if(confirmed.uid!==subjectUid||!Number.isSafeInteger(confirmed.points))throw pending();
   const ledger=ledgerRows.docs.map(document=>({...document.data(),id:document.id}));
-  if(ledger.some(row=>row.uid!==subjectUid||![-1,1].includes(row.delta)||row.sourceType!=='CHECKLIST'||row.sourceProjectId!=='sahmt-checklist-fg'))throw pending();
-  return {summary:{...member,total:confirmed.points},team,ledger,effectiveFrom:activatedAt.toISOString()};
+  if(ledger.some(row=>row.uid!==subjectUid||row.sourceType!=='CHECKLIST'||row.sourceProjectId!=='sahmt-checklist-fg'||
+    (row.rule==='FG_DAILY_ACKNOWLEDGEMENT_V4'
+      ? !Number.isSafeInteger(row.ruleVersion)||row.ruleVersion<1||!Number.isInteger(row.delta)||!row.delta||Math.abs(row.delta)>1000
+      : ![-1,1].includes(row.delta))))throw pending();
+  return {summary:{...member,total:confirmed.points},team,ledger,effectiveFrom:activatedAt.toISOString(),rule:ruleRows.docs[0]?.data()??null};
 
   async function loadDirectory(){
     const snapshot=await getDocs(query(collection(database,'users'),where('active','==',true),where('access','==',true),limit(401)));

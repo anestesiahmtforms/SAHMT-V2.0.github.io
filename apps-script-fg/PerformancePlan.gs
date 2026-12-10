@@ -38,12 +38,12 @@ function goodFridayKey(year) {
   return friday.toISOString().slice(0, 10);
 }
 
-function checklistScoringDayExemption(day) {
+function checklistScoringDayExemption(day, rule) {
   if (!isValidDateKey(day)) throw new Error('FG_PERFORMANCE_DAY_INVALID');
   const weekday = new Date(day + 'T12:00:00Z').getUTCDay();
-  if (weekday === 0 || weekday === 6) return 'WEEKEND';
-  if (['08-15', '12-08'].includes(day.slice(5))) return 'LOCAL_HOLIDAY';
-  if (nationalFixedHolidays.includes(day.slice(5)) || goodFridayKey(Number(day.slice(0, 4))) === day) return 'NATIONAL_HOLIDAY';
+  if ((rule?.exemptWeekends ?? true) && (weekday === 0 || weekday === 6)) return 'WEEKEND';
+  if ((rule?.extraHolidays ?? ['08-15', '12-08']).includes(day.slice(5))) return 'LOCAL_HOLIDAY';
+  if ((rule?.exemptNational ?? true) && (nationalFixedHolidays.includes(day.slice(5)) || goodFridayKey(Number(day.slice(0, 4))) === day)) return 'NATIONAL_HOLIDAY';
   return null;
 }
 
@@ -56,7 +56,7 @@ function validProfile(profile) {
 /** Plan only from a server-validated acknowledgement and scheduled identity.
  * The caller commits the daily receipt and both entries in one transaction.
  */
-function planChecklistDailyPerformance({day,signatureId,signer,scheduled,assignment,acknowledgedAt=null,previous=null}) {
+function planChecklistDailyPerformance({day,signatureId,signer,scheduled,assignment,acknowledgedAt=null,previous=null,rule=null}) {
   if (!isValidDateKey(day)) throw new Error('FG_PERFORMANCE_DAY_INVALID');
   if (typeof signatureId !== 'string' || !/^[^\s/]{1,200}$/.test(signatureId)) throw new Error('FG_PERFORMANCE_SIGNATURE_INVALID');
   if (!validProfile(signer)) throw new Error('FG_SIGNER_INVALID');
@@ -70,8 +70,12 @@ function planChecklistDailyPerformance({day,signatureId,signer,scheduled,assignm
     return {changed:false,receipt:previous,entries:[]};
   }
 
-  const exemption = checklistScoringDayExemption(day);
-  if (exemption) return {changed:true,receipt:{schemaVersion:1,...identity,outcome:'NON_SCORING_DAY',exemption,rule:'FG_DAILY_ACKNOWLEDGEMENT_V3'},entries:[]};
+  const recordedRule=rule?{rule:'FG_DAILY_ACKNOWLEDGEMENT_V4',ruleVersion:rule.version}:{rule:'FG_DAILY_ACKNOWLEDGEMENT_V3'};
+  const exemption = checklistScoringDayExemption(day,rule);
+  if (exemption) return {changed:true,receipt:{schemaVersion:1,...identity,outcome:'NON_SCORING_DAY',exemption,...recordedRule},entries:[]};
+  if(rule && (acknowledgedAt===null || new Date(acknowledgedAt)>=fgScoringCutoff_(day,rule,true))){
+    return {changed:true,receipt:{schemaVersion:1,...identity,outcome:'AFTER_SCORING_CLOSE',...recordedRule},entries:[]};
+  }
 
   let outcome = 'SCHEDULED_USER_ACKNOWLEDGEMENT';
   const entries = [];
@@ -79,8 +83,10 @@ function planChecklistDailyPerformance({day,signatureId,signer,scheduled,assignm
     const instant = new Date(acknowledgedAt).getTime();
     const start = Date.parse(day+'T00:00:00-03:00');
     if (!Number.isFinite(instant) || instant < start || instant >= start + 86400000) throw Error('FG_ACKNOWLEDGEMENT_TIME_INVALID');
-    if (instant <= start + 11 * 3600000) entries.push({id:day+'_credit',uid:signer.uid,points:1,day,signatureId});
-    else outcome = 'SCHEDULED_LATE_NEUTRAL';
+    if (instant <= (rule?fgScoringCutoff_(day,rule).getTime():start+11*3600000)) {
+      const points=rule?.ownCredit??1;
+      if(points)entries.push({id:day+'_credit',uid:signer.uid,points,day,signatureId});
+    } else outcome = 'SCHEDULED_LATE_NEUTRAL';
   }
   if (signer.uid !== scheduled.uid) {
     if (assignment?.schemaVersion !== 1 || assignment.identityStatus !== 'LINKED' ||
@@ -90,16 +96,15 @@ function planChecklistDailyPerformance({day,signatureId,signer,scheduled,assignm
     outcome = 'AUTHOR_OUTSIDE_TEAM';
     if (assignedInstitutionalGroup(assignment, signer) === 'team') {
       outcome = 'TRANSFER';
-      entries.push(
-        {id:day+'_credit',uid:signer.uid,points:1,day,signatureId},
-        {id:day+'_debit',uid:scheduled.uid,points:-1,day,signatureId}
-      );
+      const credit=rule?.substituteCredit??1,debit=rule?.debit??1;
+      if(credit)entries.push({id:day+'_credit',uid:signer.uid,points:credit,day,signatureId});
+      if(debit)entries.push({id:day+'_debit',uid:scheduled.uid,points:-debit,day,signatureId});
     }
   }
 
   return {
     changed:true,
-    receipt:{schemaVersion:1,...identity,outcome,rule:'FG_DAILY_ACKNOWLEDGEMENT_V3'},
+    receipt:{schemaVersion:1,...identity,outcome,...recordedRule},
     entries
   };
 }

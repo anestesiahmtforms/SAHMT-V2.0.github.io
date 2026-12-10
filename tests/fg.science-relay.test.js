@@ -12,6 +12,73 @@ const mac=payload=>createHmac('sha256',secret).update('SAHMT_SHEET_V1\n'+payload
 const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
 const decode=value=>JSON.parse(Buffer.from(value,'base64url').toString());
 
+test('administrative messages bind the verified administrator, command and data to signed request and response',async()=>{
+  const rules=await readFile(new URL('../firestore.fk.rules',import.meta.url),'utf8');
+  const email=rules.match(/request\.auth\.token\.email == '([^']+)'/)[1];
+  const origin='https://app.example',action='rules-read',data={cursor:'older'};
+  const env={ALLOWED_ORIGINS:origin,MODULE_STATION:'FG',MODULE_PROJECT_ID:'sahmt-checklist-fg',MODULE_CUTOVER_ACTIVE:'true',FG_SCIENCE_WEBHOOK_URL:url,FG_SCORING_SHARED_SECRET:secret};
+  const send=(body)=>new Request(origin+'/v1/science/settle',{method:'POST',headers:{Origin:origin},body:JSON.stringify(body)});
+  const name='Administrador',uid='admin';
+  const commands=[];
+  let stopped=null;
+  let profile={uid,email,active:true,access:true,permissions:{checklistManage:true}};
+  const native=vm.createContext({Date,fgNativeOwner_(){},sahmtV2Properties_:()=>({getProperty:()=>secret}),ospJson_:value=>value,
+    checklistScienceAssertOperator_(){if(stopped==='FG_NOT_ACTIVE')throw Error(stopped);},
+    sahmtRequireFolders_(folders){
+      assert.deepEqual(Array.from(folders),['operacao/checklist/desempenho']);
+      if(stopped==='CONTROLE_PASTA_DESATIVADA')throw Error(stopped);
+    },
+    ospMac_:mac,ospEqual_:(a,b)=>a===b,ospReply_:(nonce,code)=>{const payload=encode({v:1,nonce,code}); return {payload,mac:mac(payload)};},
+    Utilities:{Charset:{UTF_8:'UTF-8'},base64EncodeWebSafe:value=>Buffer.from(value).toString('base64url'),base64DecodeWebSafe:value=>Buffer.from(value,'base64url'),newBlob:data=>({getDataAsString:()=>data.toString()})},
+    evaluationGet_:(collection,id)=>collection==='users'&&id===uid?profile:null,
+    evaluationActiveProfile_:(row,id)=>row?.uid===id&&row.active&&row.access,
+    fgScoringRulesCommand_:(action,actor,data)=>{commands.push([action,actor,data.cursor]);return {code:'RULES_READ',data:{title:'x'.repeat(4000)}};}
+  });
+  vm.runInContext(await readFile(new URL('../apps-script-fg/ScienceWebhook.gs',import.meta.url),'utf8'),native);
+  const verify=async()=>({uid,name,email,emailVerified:true});
+  const relay=input=>callFgScienceWebhook({...input,fetchImpl:async(_url,opts)=>{
+    const envelope=JSON.parse(opts.body),message=decode(envelope.payload);
+    assert.equal(envelope.mac,mac(envelope.payload));assert.equal(message.uid,uid);assert.equal(message.email,email);assert.equal(message.name,name);
+    assert.deepEqual(message.data,data);
+    return Response.json(native.fgScienceHttp_({postData:{contents:opts.body}}));
+  }});
+  const request=()=>send({action,data});
+  for(const actor of [{uid,email,emailVerified:false},{uid,email:'other@example.test',emailVerified:true}]){
+    assert.equal((await relayFgScience(request(),env,{verify:async()=>actor,relay})).status,403);
+  }
+  assert.equal((await relayFgScience(send({action,data,uid}),env,{verify,relay})).status,400);
+  assert.equal((await relayFgScience(send({action:'unregistered',data}),env,{verify,relay})).status,400);
+  const result=await relayFgScience(request(),env,{verify,relay});
+  assert.equal(result.status,200);assert.equal((await result.json()).data.title.length,4000);
+  for(const [code,status] of [['FG_NOT_ACTIVE',503],['CONTROLE_PASTA_DESATIVADA',403]]){
+    stopped=code;
+    const blocked=await relayFgScience(request(),env,{verify,relay});
+    assert.equal(blocked.status,status);
+    assert.equal((await blocked.json()).code,code);
+  }
+  stopped=null;
+  profile={...profile,permissions:{}};
+  assert.equal((await relayFgScience(request(),env,{verify,relay})).status,403);
+  for(const changes of [{uid:'unrelated'},{email:'other@example.test'},{active:false},{access:false}]){
+    profile={uid,email,active:true,access:true,role:'administrador_app',...changes};
+    assert.equal((await relayFgScience(request(),env,{verify,relay})).status,403);
+  }
+  assert.deepEqual(commands,[[action,uid,data.cursor]]);
+});
+
+test('administrative relay rejects replies with the wrong command, nonce or signature',async()=>{
+  const action='incident-read';
+  for(const fault of ['command','nonce','signature']){
+    const fetchImpl=async(_url,options)=>{
+      const message=decode(JSON.parse(options.body).payload);
+      const payload=encode({v:1,nonce:fault==='nonce'?'b'.repeat(32):message.nonce,
+        action:fault==='command'?'incident-correct':action,code:'INCIDENT_READ',data:{}});
+      return Response.json({payload,mac:fault==='signature'?'0'.repeat(64):mac(payload)});
+    };
+    await assert.rejects(callFgScienceWebhook({url,secret,action,uid:'admin',data:{},fetchImpl}),/FG_SCIENCE_REPLY/);
+  }
+});
+
 test('signed relay rejects non-Google redirects and accepts a verified response for the same request',async()=>{
   let expected;
   const fetchImpl=async(location,options)=>{

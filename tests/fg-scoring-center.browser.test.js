@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+
+test('Checklist editor simulates a draft, saves a revision and displays confirmed future publication',async()=>{
+  const browser=await chromium.launch({channel:'msedge',headless:true});
+  try{
+    const page=await browser.newPage();
+    await page.route('https://fixture.test/**',async route=>{
+      const name=new URL(route.request().url()).pathname.slice(1);
+      if(!name)return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><section></section>'});
+      if(!['fg-scoring-center.js','communication-notice-text.js'].includes(name))return route.abort();
+      await route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../src/'+name,import.meta.url),'utf8')});
+    });
+    await page.goto('https://fixture.test/');
+    await page.evaluate(async()=>{
+      const {mountChecklistRules}=await import('/fg-scoring-center.js');
+      const data={day:'2026-12-09',versions:[],draft:null,revision:3};
+      window.calls=[];
+      await mountChecklistRules(document.querySelector('section'),'operator',new Map(),()=>true,async(uid,action,config)=>{
+        window.calls.push({uid,action,config});
+        if(action==='rules-preview')return {data:{examples:[{label:'<b>Substituição</b>',points:7}]}};
+        if(action==='rules-draft'){data.revision++;data.draft={...config,revision:data.revision};}
+        if(action==='rules-publish'){
+          data.versions=[{...config,version:3,publishedBy:'operador',publishedAt:'2026-12-09'}];
+          data.draft=null;data.nextBefore=config.effectiveDay;data.revision++;
+        }
+        if(action==='rules-read'&&config.before){
+          const first=config.before==='2026-12-10';
+          const effectiveDay=first?'2026-12-08':'2026-12-01';
+          return {data:{...data,nextBefore:first?effectiveDay:null,versions:[{...data.versions[0],version:first?2:1,effectiveDay}]}};
+        }
+        return {data};
+      });
+    });
+    await page.getByLabel('Crédito do substituto efetivo').fill('7');
+    await page.getByRole('button',{name:'Simular regras'}).click();
+    assert.match(await page.locator('[data-examples]').innerText(),/<b>Substituição<\/b> · 7/);
+    await page.getByLabel('Início da vigência em São Paulo').fill('2026-12-10');
+    await page.getByLabel('Justificativa').fill('Nova vigência');
+    await page.getByRole('button',{name:'Salvar rascunho'}).click();
+    await page.getByRole('heading',{name:'Editar rascunho salvo'}).waitFor();
+    await page.getByRole('button',{name:'Publicar versão'}).click();
+    await page.getByText('Publicação confirmada pelo serviço de Checklist.').waitFor();
+    await page.locator('summary').click();
+    assert.match(await page.locator('details').innerText(),/Versão 3 · 10\/12\/2026 · Agendada/);
+    assert.match(await page.locator('details').innerText(),/Versão 2 · 08\/12\/2026 · Vigente/);
+    await page.getByLabel('Justificativa').fill('Edição em curso');
+    await page.getByRole('button',{name:'Carregar versões anteriores'}).click();
+    await page.getByRole('heading',{name:'Versão 1 · 01/12/2026 · Encerrada'}).waitFor();
+    assert.equal(await page.getByLabel('Justificativa').inputValue(),'Edição em curso');
+    const calls=await page.evaluate(()=>window.calls);
+    assert.equal(calls.find(c=>c.action==='rules-draft').config.revision,3);
+    const publish=calls.find(c=>c.action==='rules-publish');
+    assert.equal(publish.config.revision,4);
+    assert.equal(publish.config.ownCutoff,'11:00:00');
+  }finally{await browser.close();}
+});

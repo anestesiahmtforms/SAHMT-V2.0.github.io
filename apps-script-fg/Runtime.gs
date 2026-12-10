@@ -35,6 +35,11 @@ function validarCienciaChecklistFG(event){
     const cutoff=fgClaimScoringClock_(event);if(!cutoff)return {code:'FG_APURACAO_SOMENTE_2359'};
     const deadlineOnly=Utilities.formatDate(cutoff,'America/Sao_Paulo','HH:mm:ss')==='11:00:01';
     const day=Utilities.formatDate(new Date(cutoff.getTime()-1),'America/Sao_Paulo','yyyy-MM-dd');
+    if(fgScoringRuleForDay_(day)){
+      fgInstallScoringRecovery_();
+      fgRetireLegacyScoringClock_();
+      return {code:'FG_APURACAO_POR_REGISTRO',day:day};
+    }
     const exemption=checklistScoringDayExemption(day);
     if(exemption){
       const result={code:'FG_APURACAO_DISPENSADA',day:day,reason:exemption};

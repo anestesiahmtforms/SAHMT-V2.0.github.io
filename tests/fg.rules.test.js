@@ -54,6 +54,18 @@ test('clients cannot forge signatures, performance receipts, points, summaries o
   await seed('fgPerformanceLedger/own',{uid:'member',points:1});await seed('fgPerformanceLedger/other',{uid:'other',points:-1});
   await assertSucceeds(getDoc(doc(db(),'fgPerformanceLedger/own')));await assertFails(getDoc(doc(db(),'fgPerformanceLedger/other')));
 });
+test('Checklist members can read published rules without accessing administrative records or editing rules',async()=>{
+  const effectiveDay=day();
+  const publicPath='fgScoringPublic/'+effectiveDay;
+  await seed(publicPath,{effectiveDay,version:1,ownCredit:1,substituteCredit:1,debit:1});
+  await assertSucceeds(getDoc(doc(db(),publicPath)));
+  await assertFails(updateDoc(doc(db(),publicPath),{debit:99}));
+  await assertFails(getDoc(doc(db('member',{moduleStation:'FH'}),publicPath)));
+  for(const path of ['fgScoringControl/checklist-daily-conference','fgScoringVersions/'+effectiveDay,'fgScoringIncidents/'+effectiveDay]){
+    await seed(path,{justification:'Registro administrativo'});
+    await assertFails(getDoc(doc(db(),path)));
+  }
+});
 test('FG administrators change only another users Checklist permissions, preserving identity and all other grants',async()=>{
   await seed('users/admin',{...profile,uid:'admin',email:'admin@example.test',role:'administrador_app',permissions:{admin:true}});
   const grants={checklistRead:true,checklistWrite:false,checklistSign:true,checklistManage:false};
