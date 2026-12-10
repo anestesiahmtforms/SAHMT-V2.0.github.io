@@ -5,7 +5,7 @@ export const scoringSections = [
     ['delay-debit','Débito por múltiplo de atraso',-1],['absence-debit','Débito sugerido na revisão de ausência',-12]]},
   {title:'Registros de ocorrências',note:'Registro anônimo vale 0. Sugestão na análise pela equipe vale 1 ponto quando aprovada em Contribuições da Equipe. A pontuação da sugestão pode ser anulada no mesmo painel.',items:[
     ['event-report','Registro identificado',3],['event-pre','Resposta à análise pela equipe',1],['event-final','Ciência da análise final',1]]},
-  {title:'Enquetes e consultas',note:'Consultar escalas ou férias vale 0. Uma pesquisa pode ter um valor próprio.',items:[
+  {title:'Enquetes e consultas',note:'Clima, Estresse e Cadastro Epidemiológico valem 1 ponto por participação aceita da equipe, uma vez por edição. Na convocação obrigatória, vale o prazo definido na publicação ou, na ausência de prazo, cinco dias. Na reabertura dos cadastros e pesquisas do ciclo 2026, o prazo foi 7 de dezembro às 18h, inclusive, no horário de Brasília. A autoavaliação funcional segue o prazo da sua convocação. A entrega no prazo vale a pontuação configurada, sem duplicar o crédito pela pesquisa. Cada atividade vencida vale −1, inclusive se for entregue em atraso. A partir de janeiro de 2027, cada atividade ainda vencida e pendente à meia-noite do primeiro dia do mês gera −1 adicional. A entrega comprovada até o corte mensal dispensa esse desconto. Consultar escalas ou férias vale 0.',items:[
     ['SURVEY','Valor padrão por pesquisa respondida',1]]},
   {title:'Registros de indicadores',note:'Pontuação do gestor indicado para o tema.',items:[
     ['indicator-input','Entrada de registros',1],['indicator-analysis','Análise crítica do indicador',2]]},
