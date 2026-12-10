@@ -2105,6 +2105,24 @@ async function loadModule(route) {
       const reportDialog = document.querySelector('#checklist-report-dialog');
       reportDialog?.addEventListener('close', () => { checklistReportOpen = false; closeReportLive('checklist'); stopChecklistQrScanner(false); });
       const reportDay = document.querySelector('#checklist-report-day');
+      const dayControl=document.querySelector('#checklist-day-control');
+      if(dayControl&&fgChecklistEnabled&&session.accountMode!=='team'&&session.user?.emailVerified===true&&
+        session.user.email?.trim().toLowerCase()==='wx2064@gmail.com'&&(can('checklistManage')||canManageChecklistPermissions())){
+        const host=document.createElement('section'),uid=session.user.uid;
+        dayControl.after(host);
+        dayControl.refreshScoringIncident=async day=>{
+          host.hidden=checklistReportMode!=='daily';
+          if(host.hidden||host.dataset.day===day)return;
+          host.dataset.day=day;host.replaceChildren();
+          const current=()=>host.isConnected&&host.dataset.day===day&&reportDay.value===day&&
+            session.user?.uid===uid&&checklistReportMode==='daily'&&checklistReportOpen&&currentRoute()==='checklist';
+          try{
+            const [{mountFgScoringIncident},{requestFgScoring}]=await Promise.all([import('./fg-scoring-incident.js'),import('./fg-scoring-client.js')]);
+            if(current())mountFgScoringIncident(host,uid,day,requestFgScoring,current);
+            else if(host.dataset.day===day)delete host.dataset.day;
+          }catch{if(current()){host.textContent='Não foi possível carregar o registro administrativo.';delete host.dataset.day;}}
+        };
+      }
       const updateDayControls = (day) => {
         const value = day && day <= todayInputValue() ? day : todayInputValue();
         if (reportDay) reportDay.value = value;
@@ -2235,6 +2253,7 @@ async function loadModule(route) {
 }
 
 async function loadChecklistView(stations) {
+  if(checklistReportMode==='monthly')document.querySelector('#checklist-day-control')?.refreshScoringIncident?.();
   if (checklistReportMode === 'monthly') return loadMonthlyChecklist(stations);
   return loadDailyChecklist(stations);
 }
@@ -2506,6 +2525,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
   const content = document.querySelector('#module-content');
   if (!content) return;
   const day = suppliedDay || document.querySelector('#checklist-report-day')?.value || todayInputValue();
+  void document.querySelector('#checklist-day-control')?.refreshScoringIncident?.(day);
   const dayMode = checklistDayMode(day, todayInputValue());
   if (dayMode === 'invalid') return;
   if (dayMode === 'future') {

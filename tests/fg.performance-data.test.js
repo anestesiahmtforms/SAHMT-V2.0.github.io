@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadFgPerformance} from '../src/fg-performance-data.js';
 import {fgPerformanceMarkup} from '../src/fg-performance-ui.js';
-function fixture({active=true,incomplete=false,rule='FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2'}={}){
+function fixture({active=true,incomplete=false,rule='FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2',configured=null,ledger=[]}={}){
   const database={station:'FG'},reads=[];
   const rows=values=>({docs:values.map(value=>({id:value.uid||value.id,data:()=>value}))});
   const sdk={doc:(db,path,id)=>{assert.equal(db,database);return {path,id};},collection:(db,path)=>{assert.equal(db,database);return {path};},query:(ref,...filters)=>({...ref,filters}),where:(...args)=>args,orderBy:(...args)=>args,limit:n=>n,
@@ -15,7 +15,8 @@ function fixture({active=true,incomplete=false,rule='FG_DAILY_TEAM_ACKNOWLEDGEME
       reads.push(ref.path+'[]');
       if(ref.path==='users')return rows([{uid:'u',displayName:'Member <script>',active:true,access:true},{uid:'v',displayName:'Outro integrante',active:true,access:true},
         ...(incomplete?Array.from({length:399},(_,n)=>({uid:'extra'+n,active:true,access:true})):[])]);
-      if(ref.path==='fgPerformanceSummaries'||ref.path==='fgPerformanceLedger')return rows([]);
+      if(ref.path==='fgPerformanceLedger')return rows(ledger);
+      if(ref.path==='fgScoringPublic')return rows(configured?[configured]:[]);
       throw Error('UNEXPECTED_COLLECTION');
     }};
   return {database,sdk,reads};
@@ -35,9 +36,22 @@ test('incomplete directories and changed sessions reject the result',async()=>{
 test('FG accepts the current daily rule and changing the selected person avoids directory and summary collection queries',async()=>{
   const f=fixture({rule:'FG_DAILY_ACKNOWLEDGEMENT_V3'});
   const first=await loadFgPerformance({...f,uid:'u'});
-  assert.deepEqual(f.reads,['fgPerformanceRuntime','users[]','fgPerformanceSummaries','fgPerformanceLedger[]']);
+  assert.deepEqual(f.reads,['fgPerformanceRuntime','users[]','fgPerformanceSummaries','fgPerformanceLedger[]','fgScoringPublic[]']);
   f.reads.length=0;
   const next=await loadFgPerformance({...f,uid:'u',subjectUid:'v',directory:first.team});
   assert.equal(next.summary.total,2);
-  assert.deepEqual(f.reads,['fgPerformanceRuntime','fgPerformanceSummaries','fgPerformanceLedger[]']);
+  assert.deepEqual(f.reads,['fgPerformanceRuntime','fgPerformanceSummaries','fgPerformanceLedger[]','fgScoringPublic[]']);
+});
+
+test('FG shows a configured adjustment and the published rule instead of legacy values',async()=>{
+  const configured={version:1,effectiveDay:'2026-11-08',ownCredit:3,substituteCredit:2,debit:4,ownCutoff:'10:00:00',closeTime:'23:59',
+    exemptWeekends:true,exemptNational:false,extraHolidays:[]};
+  const ledger=[{uid:'u',day:'2026-11-09',delta:4,sourceType:'CHECKLIST',sourceProjectId:'sahmt-checklist-fg',
+    reason:'CHECKLIST_LATE_COMPENSATION',ruleVersion:1,rule:'FG_DAILY_ACKNOWLEDGEMENT_V4'}];
+  const data=await loadFgPerformance({...fixture({configured,ledger}),uid:'u'});
+  assert.equal(data.ledger[0].delta,4);
+  const html=fgPerformanceMarkup(data);
+  assert.match(html,/Compensação por conferência tardia/);
+  assert.match(html,/10:00:00/);
+  assert.doesNotMatch(html,/Se ninguém der ciência/);
 });

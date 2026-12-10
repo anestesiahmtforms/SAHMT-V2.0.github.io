@@ -208,6 +208,7 @@ service cloud.firestore {
     match /checklistResponsibilities/{day} { allow read: if folderReadAllowed_(['operacao', 'operacao/checklist']) && (moduleSession() && (checklistAccess())); allow write: if moduleSession() && (false); }
 
     match /fgPerformanceReceipts/{day} { allow read: if folderReadAllowed_(['operacao', 'operacao/checklist', 'operacao/checklist/desempenho']) && (moduleSession() && checklistAccess()); allow write: if false; }
+    match /fgScoringPublic/{day} { allow read: if folderReadAllowed_(['operacao', 'operacao/checklist', 'operacao/checklist/desempenho']) && moduleSession() && checklistAccess(); allow write: if false; }
     match /fgPerformanceLedger/{id} { allow read: if folderReadAllowed_(['operacao', 'operacao/checklist', 'operacao/checklist/desempenho']) && (moduleSession() && checklistAccess() && (resource.data.uid == request.auth.uid || isAdmin())); allow write: if false; }
     match /fgPerformanceSummaries/{uid} { allow read: if folderReadAllowed_(['operacao', 'operacao/checklist', 'operacao/checklist/desempenho']) && (moduleSession() && checklistAccess()); allow write: if false; }
     match /fgPerformanceRuntime/{id} { allow read: if folderReadAllowed_(['operacao', 'operacao/checklist', 'operacao/checklist/desempenho']) && (moduleSession() && checklistAccess() && id == 'state'); allow write: if false; }

@@ -115,7 +115,7 @@ test('FK consolidates daily at 02:00 Brasília and ignores the retired weekly tr
  assert.equal(calls,1);
 });
 
-function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false}={}){
+function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false,versionedChecklist=false}={}){
  const requests=[],writes=[];
  const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
  const scriptProperties=new Map();
@@ -184,6 +184,12 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   ['team_credit',{recipientUids:[uid],rule:'indicator-team-team-credit',reference:'2026_1_QM01',createdAt:updatedAt}],
   ['ack_debit',{recipientUids:[uid,'different-user'],rule:'indicator-team-ack-debit',reference:'2026_1_QM01',createdAt:updatedAt}]
  );
+ if(versionedChecklist){
+  data.fgPerformanceSummaries[0][1].points=4;
+  data.fgPerformanceLedger[0][1]={uid,delta:4,day:'2026-11-23',rule:'FG_DAILY_ACKNOWLEDGEMENT_V4',
+   ruleVersion:1,reason:'CHECKLIST_LATE_COMPENSATION',createdAt:updatedAt};
+  data.functionalScoringRules.push(['check-credit',{points:2,version:1,updatedAt:'2026-11-22T00:00:00Z',revisions:[]}]);
+ }
  if(adjusted){
    const key=['indicators','qmentumParticipations/part',0];
    data.functionalContributionScores.push([env.sha256Hex_(JSON.stringify(key)),{uid,source:'indicators',cents:0}]);
@@ -314,6 +320,17 @@ test('FK accepts confirmed FG V3 summaries and ledger entries',()=>{
  assert.equal(fg.total,1);
  assert.equal(fg.complete,true);
  assert.equal(fg.entries[0].points,1);
+});
+
+test('FK keeps the applied versioned Checklist value and its reason even with a legacy Central override',()=>{
+ const f=performanceFixture({versionedChecklist:true});
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const detail=f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith('/functionalPerformanceDetails/member')).update.fields);
+ const fg=detail.sections.find(section=>section.source==='FG');
+ assert.equal(fg.total,4);
+ assert.equal(fg.complete,true);
+ assert.equal(fg.entries[0].points,4);
+ assert.match(fg.entries[0].label,/Compensação/);
 });
 
 test('FK includes all three indicator events using defaults and the Central revision in force',()=>{

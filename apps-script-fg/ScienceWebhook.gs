@@ -1,4 +1,28 @@
 const FG_SCIENCE_SECRET_PROPERTY='FG_SCIENCE_HMAC_SECRET';
+const FG_SCIENCE_ADMIN_ACTIONS_=['rules-read','rules-draft','rules-publish','rules-preview','incident-read','incident-record','incident-correct'];
+
+function fgScienceAdministrativeReply_(request,secret){
+  if(!/^[^/\s\x00-\x1f]{1,128}$/.test(request.uid||'')||request.email!=='wx2064@gmail.com'||
+    !request.data||typeof request.data!=='object'||Array.isArray(request.data))return ospReply_(request.nonce,'FG_WEBHOOK_DENIED',secret);
+  const profile=evaluationGet_('users',request.uid),permissions=profile?.permissions||{};
+  if(!evaluationActiveProfile_(profile,request.uid)||String(profile.email||'').toLowerCase()!==request.email||
+    !(profile.role==='administrador_app'||permissions.admin===true||permissions.checklistManage===true))return ospReply_(request.nonce,'FG_WEBHOOK_DENIED',secret);
+  let result;
+  try{
+    result=request.action.indexOf('rules-')===0
+      ?fgScoringRulesCommand_(request.action,request.uid,request.data)
+      :fgScoringIncidentCommand_(request.action,request.uid,request.data);
+  }catch(error){
+    if(!['FG_INCIDENT_INVALID','FG_INCIDENT_REASON_INVALID','FG_INCIDENT_ALREADY_EXISTS','FG_INCIDENT_ALREADY_SIGNED',
+      'FG_INCIDENT_OUTSIDE_WINDOW','FG_INCIDENT_NOT_FOUND','FG_INCIDENT_LEDGER_REVIEW','FG_INCIDENT_ACCESS_DENIED',
+      'FG_INCIDENT_RULE_UNAVAILABLE','FG_RULE_UNAVAILABLE'].includes(error.message))throw error;
+    result={code:error.message,data:null};
+  }
+  if(!result||!/^[A-Z_]{4,40}$/.test(result.code||''))throw Error('FG_SCORING_RESULT');
+  const payload=Utilities.base64EncodeWebSafe(JSON.stringify({v:1,nonce:request.nonce,action:request.action,code:result.code,data:result.data??null}),Utilities.Charset.UTF_8).replace(/=+$/,'');
+  if(payload.length>130000)throw Error('FG_SCORING_RESULT_LIMIT');
+  return ospJson_({payload:payload,mac:ospMac_(payload,secret)});
+}
 
 function configurarRecepcaoCienciaFG_(){
   fgNativeOwner_();
@@ -10,11 +34,11 @@ function configurarRecepcaoCienciaFG_(){
 function fgScienceHttp_(event){
   const secret=sahmtV2Properties_().getProperty(FG_SCIENCE_SECRET_PROPERTY);
   const raw=event?.postData?.contents;
-  if(!/^[A-Za-z0-9_-]{43}$/.test(secret||'')||typeof raw!=='string'||raw.length>2048)return ospJson_({code:'FG_WEBHOOK_DENIED'});
+  if(!/^[A-Za-z0-9_-]{43}$/.test(secret||'')||typeof raw!=='string'||raw.length>25000)return ospJson_({code:'FG_WEBHOOK_DENIED'});
   let request;
   try{
     const envelope=JSON.parse(raw);
-    if(!/^[A-Za-z0-9_-]{1,1500}$/.test(envelope?.payload||'')||!ospEqual_(ospMac_(envelope.payload,secret),envelope.mac))throw Error('FG_WEBHOOK_MAC');
+    if(!/^[A-Za-z0-9_-]{1,24576}$/.test(envelope?.payload||'')||!ospEqual_(ospMac_(envelope.payload,secret),envelope.mac))throw Error('FG_WEBHOOK_MAC');
     request=JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(envelope.payload)).getDataAsString('UTF-8'));
     const now=Date.now();
     if(request.v!==1||request.aud!=='fg-science'||!/^[a-f0-9]{32}$/.test(request.nonce||'')||
@@ -23,6 +47,7 @@ function fgScienceHttp_(event){
   try{
     fgNativeOwner_();
     if(request.action==='probe')return ospReply_(request.nonce,'FG_WEBHOOK_CALENDAR_READY',secret);
+    if(FG_SCIENCE_ADMIN_ACTIONS_.includes(request.action))return fgScienceAdministrativeReply_(request,secret);
     if(request.action!=='settle'||!isValidDateKey(request.day)||!/^[^/\s\x00-\x1f]{1,128}$/.test(request.uid||''))throw Error('FG_WEBHOOK_SCOPE');
     const activation=checklistScienceAssertOperator_();
     const day=request.day;

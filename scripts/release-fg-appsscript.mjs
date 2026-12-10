@@ -43,7 +43,8 @@ try{
     'FG_APPS_SCRIPT_PRODUCTION_DEPLOYMENT_INVALID');
   const liveVersion=deployment.deploymentConfig.versionNumber;
   const existing=content.files.map(({name,type,source})=>({name,type,source}));
-  const changes=await Promise.all(['Firestore','ChecklistValidation','Performance','ScoringRecovery'].map(async name=>({
+  const changes=await Promise.all(['Firestore','ChecklistValidation','Performance','PerformancePlan','Runtime','ScienceWebhook',
+    'ScoringRules','ScoringIncident','ScoringRecovery'].map(async name=>({
     name,type:'SERVER_JS',source:normalize(await readFile(new URL('../apps-script-fg/'+name+'.gs',import.meta.url),'utf8'))
   })));
   const equivalent=(local,remote)=>remote?.type===local.type&&normalize(remote.source)===local.source;
@@ -60,7 +61,7 @@ try{
     const readback=await request(api+'/content',token);
     demand(changes.every(local=>equivalent(local,readback.files.find(remote=>remote.name===local.name))),
       'FG_APPS_SCRIPT_CONTENT_READBACK_FAILED');
-    const version=await request(api+'/versions',token,{method:'POST',body:{description:'Checklist FG · recuperação da pontuação pendente'}});
+    const version=await request(api+'/versions',token,{method:'POST',body:{description:'Checklist FG · regras versionadas e recuperação de pontuação'}});
     demand(Number.isInteger(version.versionNumber)&&version.versionNumber>liveVersion,'FG_APPS_SCRIPT_VERSION_INVALID');
     const deploymentConfig={scriptId,versionNumber:version.versionNumber,manifestFileName:deployment.deploymentConfig.manifestFileName,
       description:deployment.deploymentConfig.description||'Checklist FG'};

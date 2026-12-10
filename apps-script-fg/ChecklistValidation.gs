@@ -84,6 +84,8 @@ function validateChecklistSignatureRequest_(request, options) {
     try {
       transfer = evaluationApplyChecklistTransfer_(current.day, snapshot.responsible.responsibleUid, current.signerUid, signatureId, {
         transaction:transaction,
+        responsible:snapshot.responsible,
+        revision:snapshot.revision,
         acknowledgedAt:options.legacyScoringRule===true?null:signature.acknowledgedAt,
         legacyScoringRule:options.legacyScoringRule===true
       });
@@ -97,7 +99,7 @@ function validateChecklistSignatureRequest_(request, options) {
     transfer.writes.push(projectionWrite);
     transfer.writes.push(evaluationWrite_('checklistSignatureRequests', current.id, {
       status: 'VALIDATED', finalSignatureId: signatureId, pointsAwarded: transfer.credit || 0,
-      responsibleAdjustment: applied ? -1 : 0, evaluationStatus: transfer.status, validationMessage: ''
+      responsibleAdjustment: transfer.versioned ? transfer.debit : (applied ? -1 : 0), evaluationStatus: transfer.status, validationMessage: ''
     }, current, ['validatedAt']));
     return {writes: transfer.writes, result: 'VALIDATED'};
   });
