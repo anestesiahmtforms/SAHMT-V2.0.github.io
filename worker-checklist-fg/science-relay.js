@@ -19,15 +19,31 @@ export async function callFgScienceWebhook({url,secret,action,day,uid,email,name
   const actorData=administrative?{email,name,data}:{};
   const payload=Buffer.from(JSON.stringify({v:1,aud:'fg-science',action,day,uid,...actorData,nonce,issuedAt:Date.now()})).toString('base64url');
   const signal=AbortSignal.timeout(25000);
-  let response=await fetchImpl(url+'?action=fg-science-v1',{method:'POST',redirect:'manual',signal,
-    headers:{'Content-Type':'application/json'},body:JSON.stringify({payload,mac:sign(payload,secret)})});
+  let response;
+  try{
+    response=await fetchImpl(url+'?action=fg-science-v1',{method:'POST',redirect:'manual',signal,
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({payload,mac:sign(payload,secret)})});
+  }catch{throw Error('FG_SCIENCE_UPSTREAM_CONNECT');}
   if(response.status===302||response.status===303){
     const location=new URL(response.headers.get('Location'));
     await response.body?.cancel();
     if(location.origin!=='https://script.googleusercontent.com'||location.pathname!=='/macros/echo')throw Error('FG_SCIENCE_REDIRECT');
-    response=await fetchImpl(location,{redirect:'error',signal});
+    try{
+      response=await fetchImpl(location.href,{redirect:'manual',signal:AbortSignal.timeout(18000)});
+      if([301,302,303,307,308].includes(response.status)){
+        const next=new URL(response.headers.get('Location'),location);
+        await response.body?.cancel();
+        if(next.origin!=='https://script.googleusercontent.com'||next.pathname!=='/macros/echo')throw Error('FG_SCIENCE_REDIRECT');
+        response=await fetchImpl(next.href,{redirect:'error',signal:AbortSignal.timeout(10000)});
+      }
+    }
+    catch{throw Error('FG_SCIENCE_UPSTREAM_RESULT');}
   }
-  if(!response.ok){await response.body?.cancel();throw Error('FG_SCIENCE_UNAVAILABLE');}
+  if(!response.ok){
+    const refused=response.status===403;
+    await response.body?.cancel();
+    throw Error(refused?'FG_SCIENCE_UPSTREAM_FORBIDDEN':'FG_SCIENCE_UNAVAILABLE');
+  }
   const reply=await boundedJson(response,administrative?131072:4096);
   if(typeof reply.payload!=='string'||reply.payload.length>(administrative?130000:2048)||!/^[A-Za-z0-9_-]+$/.test(reply.payload)||!/^[a-f0-9]{64}$/.test(reply.mac||'')||
       !timingSafeEqual(Buffer.from(sign(reply.payload,secret)),Buffer.from(reply.mac)))throw Error('FG_SCIENCE_REPLY');
@@ -47,6 +63,7 @@ export async function relayFgScience(request,env,{verify=verifyFaSession,relay=c
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(request.method!=='POST')return json('FG_SCIENCE_METHOD',405);
   if(env.MODULE_STATION!=='FG'||env.MODULE_PROJECT_ID!=='sahmt-checklist-fg'||env.MODULE_CUTOVER_ACTIVE!=='true')return json('FG_SCIENCE_INACTIVE',503);
+  let adminVerified=false;
   try{
     const body=await boundedJson(request,16384);
     if(!object(body))return json('FG_SCIENCE_INPUT',400);
@@ -57,6 +74,7 @@ export async function relayFgScience(request,env,{verify=verifyFaSession,relay=c
     if(!actor.emailVerified)return json('FG_SCIENCE_DENIED',403);
     if(administrative){
       if(actor.email!==scoringAdminEmail)return json('FG_SCIENCE_DENIED',403);
+      adminVerified=true;
       const result=await relay({url:env.FG_SCIENCE_WEBHOOK_URL,secret:env.FG_SCORING_SHARED_SECRET,action:body.action,data:body.data,uid:actor.uid,email:actor.email,name:actor.name});
       if(result.code==='FG_WEBHOOK_DENIED')return json('FG_SCIENCE_DENIED',403);
       if(result.code==='CONTROLE_PASTA_DESATIVADA')return json(result.code,403);
@@ -72,5 +90,10 @@ export async function relayFgScience(request,env,{verify=verifyFaSession,relay=c
     if(['VALIDATED','DUPLICATE','NEEDS_REVIEW','REJECTED','OUTSIDE_RELEASE'].includes(code))return json(code,200);
     if(code==='FG_WEBHOOK_DENIED')return json('FG_SCIENCE_DENIED',403);
     return json('FG_SCIENCE_RETRY',503);
-  }catch(error){return json('FG_SCIENCE_UNAVAILABLE',[400,401,403,413].includes(error.status)?error.status:503);}
+  }catch(error){
+    const code=adminVerified&&['FG_SCIENCE_CONFIG','FG_SCIENCE_REDIRECT','FG_SCIENCE_REPLY','DOMAIN_RESPONSE_INVALID','FG_SCIENCE_UPSTREAM_FORBIDDEN'].includes(error.message)
+      ?error.message:adminVerified&&/^FG_SCIENCE_UPSTREAM_(CONNECT|RESULT)$/.test(error.message)
+      ?error.message:'FG_SCIENCE_UNAVAILABLE';
+    return json(code,[400,401,403,413].includes(error.status)?error.status:503);
+  }
 }

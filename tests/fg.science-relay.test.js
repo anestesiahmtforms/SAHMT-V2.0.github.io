@@ -95,6 +95,33 @@ test('signed relay rejects non-Google redirects and accepts a verified response 
   await assert.rejects(callFgScienceWebhook({url,secret,action:'probe',fetchImpl:async()=>new Response(null,{status:302,headers:{Location:'https://example.test/macros/echo'}})}),/FG_SCIENCE_REDIRECT/);
 });
 
+test('the relay accepts a second Google echo hop and refuses any foreign target',async()=>{
+  const first='https://script.googleusercontent.com/macros/echo?step=1';
+  const second='https://script.googleusercontent.com/macros/echo?step=2';
+  for(const location of [second,'https://example.test/macros/echo']){
+    let nonce;
+    const visited=[];
+    const fetchImpl=async(address,options)=>{
+      visited.push(address);
+      if(options.method==='POST'){
+        nonce=decode(JSON.parse(options.body).payload).nonce;
+        return new Response(null,{status:302,headers:{Location:first}});
+      }
+      if(address===first){
+        assert.equal(options.redirect,'manual');
+        return new Response(null,{status:302,headers:{Location:location}});
+      }
+      assert.equal(address,second);
+      const payload=encode({v:1,nonce,code:'FG_WEBHOOK_CALENDAR_READY'});
+      return Response.json({payload,mac:mac(payload)});
+    };
+    const probe=callFgScienceWebhook({url,secret,action:'probe',fetchImpl});
+    if(location===second)assert.equal(await probe,'FG_WEBHOOK_CALENDAR_READY');
+    else await assert.rejects(probe,/FG_SCIENCE_UPSTREAM_RESULT/);
+    assert.ok(!visited.includes('https://example.test/macros/echo'));
+  }
+});
+
 test('public relay derives the signer only from FA and never scores a forged request',async()=>{
   const origin='https://anestesiahmtforms.github.io';
   const env={ALLOWED_ORIGINS:origin,MODULE_STATION:'FG',MODULE_PROJECT_ID:'sahmt-checklist-fg',MODULE_CUTOVER_ACTIVE:'true',FG_SCIENCE_WEBHOOK_URL:url,FG_SCORING_SHARED_SECRET:secret};
