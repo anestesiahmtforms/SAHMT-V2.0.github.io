@@ -795,6 +795,10 @@ function fkConfiguredPoints_(source,row,refs,rules) {
     if(fkVersionedScheduleEntry_(d))return original;
     id='delay-debit'; scale=original;
   }else if(source==='FC'){
+    // FC has already split the three-point budget among distinct reporters.
+    if(d.sourceType==='FC_OCCURRENCE_VERIFIED'&&d.evidence?.poolId)return original;
+    if(['FC_OCCURRENCE_ANALYSIS','FC_OCCURRENCE_ACKNOWLEDGEMENT'].includes(d.sourceType)&&
+       /^[A-Fa-f0-9-]{36}$/.test(d.evidence?.reportId||''))return original;
     id={FC_OCCURRENCE_VERIFIED:'event-report',FA_OCCURRENCE_VERIFIED:'event-report',
       FC_OCCURRENCE_ANALYSIS:'event-pre',FC_OCCURRENCE_ACKNOWLEDGEMENT:'event-final'}[d.sourceType];
     if(id&&refs.claim.get(d.sourceId)?.uid===d.uid)at=fkScoreDate_(refs.claim.get(d.sourceId).createdAt)||at;
@@ -953,7 +957,8 @@ function fkPerformanceReferences_(team,fbRows,fcRows,fbRevision,headers,readTime
     if(!eligible.has(value.uid)||value.category!=='PERFORMANCE'||!Number.isFinite(value.points)||value.points===0||
        !Object.prototype.hasOwnProperty.call(FK_OCCURRENCE_SCORE_LABELS_,value.sourceType))return;
     reference(occurrences,'occurrenceFollowups',value.evidence?.reportId,'occurrence',1000);
-    reference(claims,'occurrenceScoreClaims',value.sourceId,'claim',4000);
+    if(value.sourceType!=='FC_OCCURRENCE_VERIFIED'||!value.evidence?.poolId)
+      reference(claims,'occurrenceScoreClaims',value.sourceId,'claim',4000);
   });
   function enqueue(project,paths,fieldPaths) {
     var prefix='projects/'+project+'/databases/(default)/documents',entries=Array.from(paths);
@@ -1124,7 +1129,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     query(sources[0][0],'fbPerformanceAwards',['uid','activityId','creditScopeId','category','modality','points','revision','updatedAt',
       'scoredAt','maxScore','contributionPath','contributionIndex'],{limit:4001,where:performanceFilter}),
     query(sources[1][0],'fcPerformanceAwards',['uid','category','sourceType','sourceId','modality','points','updatedAt',
-      'evidence.reportId','evidence.formId','evidence.indicatorId'],{limit:4001,where:performanceFilter}),
+      'evidence.reportId','evidence.formId','evidence.indicatorId','evidence.poolId'],{limit:4001,where:performanceFilter}),
     feAwards,
     query(sources[3][0],'fgPerformanceLedger',['uid','day','delta','reason','rule','ruleVersion','createdAt'],{limit:4001}),
     query(sources[4][0],'fjPerformanceLedger',['uid','date','day','type','points','createdAt','eventVersion','rule','ruleVersion','scoredAt'],{limit:4001})

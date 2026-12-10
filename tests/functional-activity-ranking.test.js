@@ -40,6 +40,19 @@ test('activity ranking escapes names and identities and reports an empty group',
  assert.equal(renderActivityRanking([{uid:'a',name:'Ana',group:'RESIDENTE'}],'EFETIVO'),'<p>Nenhum integrante cadastrado neste grupo.</p>');
 });
 
+test('a parcela de GRA menor que um centésimo mantém a precisão no ranking',()=>{
+ const members=[person('ana','Ana','team'),person('bia','Bia','team')];
+ const performance=new Map([['ana',{institutionalGroup:'team',total:0.0075,obligationCredits:[]}],
+  ['bia',{institutionalGroup:'team',total:0.008,obligationCredits:[]}]]);
+ const ranked=buildActivityRanking(members,performance,new Map(),new Map([['ana',1],['bia',1]]));
+ assert.deepEqual(ranked.map(({uid,total})=>[uid,total]),[['bia',1.008],['ana',1.0075]]);
+ assert.match(renderActivityRanking(ranked,'EFETIVO'),/1,0075 pontos/);
+ const details=renderFunctionalPerformanceDetails({sections:[
+  {source:'FC',complete:true,entries:[{label:'Registro de ocorrência',points:0.0075}]}
+ ]});
+ assert.match(details,/\+0,0075 pontos/);
+});
+
 test('ranking and performance reuse the consolidated total and count each native and mandatory activity only once',()=>{
   const base={total:15,obligationCredits:[credit],occurrencePoints:5};
   const performance=new Map([['e',base]]);

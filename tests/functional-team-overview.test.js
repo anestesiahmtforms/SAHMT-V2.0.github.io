@@ -115,7 +115,7 @@ test('FK consolidates daily at 02:00 Brasília and ignores the retired weekly tr
  assert.equal(calls,1);
 });
 
-function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false,versionedChecklist=false,versionedSchedule=false}={}){
+function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false,versionedChecklist=false,versionedSchedule=false,pooledOccurrences=false}={}){
  const requests=[],writes=[];
  const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
  const scriptProperties=new Map();
@@ -147,6 +147,27 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   data.fcPerformanceAwards.push(['award-two',{...fcAward,sourceId:'claim-two',points:2}],
     ['award-analysis',{...fcAward,sourceType:'FC_OCCURRENCE_ANALYSIS',sourceId:'claim-analysis',points:1}]);
   data.fcPerformanceSummaries[0][1].performanceTotal=6;
+ }
+ if(pooledOccurrences){
+  const poolId='10000000-0000-4000-8000-000000000001';
+  const reportId='10000000-0000-4000-8000-000000000002';
+  const second='second-reporter',secondEmail=second+'@example.test';
+  data.users.push([second,{uid:second,email:secondEmail,active:true,access:true}]);
+  data.userCategories.push([env.sha256Hex_(JSON.stringify(secondEmail)),{
+   uid:second,email:secondEmail,schemaVersion:1,identityStatus:'LINKED',memberCategories:['EFETIVO']
+  }]);
+  const scoringRule=points=>({points,version:1,updatedAt:'2026-11-01T00:00:00Z',revisions:[]});
+  data.functionalScoringRules.push(['event-report',scoringRule(3)],['event-pre',scoringRule(2)],['event-final',scoringRule(0)]);
+  data.fcPerformanceSummaries[0][1].performanceTotal=3.5;
+  data.fcPerformanceSummaries.push([second,{uid:second,performanceTotal:1.5,performanceRevision:4,status:'CONFIRMED'}]);
+  data.fcPerformanceAwards=[
+   ['member-share',{...fcAward,points:1.5,updatedAt,evidence:{...fcAward.evidence,poolId}}],
+   ['second-share',{...fcAward,uid:second,sourceId:'claim-two',points:1.5,updatedAt,evidence:{...fcAward.evidence,poolId}}],
+   ['member-reply',{...fcAward,sourceType:'FC_OCCURRENCE_ANALYSIS',sourceId:'analysis',updatedAt,points:1,
+    evidence:{...fcAward.evidence,reportId}}],
+   ['member-ack',{...fcAward,sourceType:'FC_OCCURRENCE_ACKNOWLEDGEMENT',sourceId:'ack',updatedAt,points:1,
+    evidence:{...fcAward.evidence,reportId}}]
+  ];
  }
  if(allGroups){
   for(const [id,memberCategories,points] of [['resident',['RESIDENTE_2'],9],['substitute',['SUBSTITUTO','GESTOR'],2],['ambiguous',['RESIDENTE','SUBSTITUTO'],3]]){
@@ -239,7 +260,13 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
    const {from,where,select}=body.structuredQuery,target=from[0].collectionId;
    if(fbOverflow&&target==='fbPerformanceAwards'&&where.fieldFilter)return json(Array.from({length:4001},(_,i)=>({document:document(prefix+target+'/'+i,fbAward)})));
    assert.ok(select.fields.length);
-   return json((data[target]||[]).map(([id,value])=>({document:document(prefix+target+'/'+id,value)})));
+   return json((data[target]||[]).map(([id,value])=>{
+    if(pooledOccurrences&&target==='fcPerformanceAwards'&&!select.fields.some(field=>field.fieldPath==='evidence.poolId')){
+     const {poolId,...evidence}=value.evidence;
+     value={...value,evidence};
+    }
+    return {document:document(prefix+target+'/'+id,value)};
+   }));
   }
   const collection=url.split('/documents/')[1].split('/')[0];
   const runtime={projectId:project,enabled:true,effectiveFrom:'2026-11-01T00:00:00.000Z'};
@@ -266,6 +293,21 @@ test('the administrator refresh consolidates distinct occurrence credits once an
  const completedRequests=requests.length;
  assert.equal(env.refreshTeamPerformance_('admin').code,'FK_PERFORMANCE_ALREADY_CURRENT');
  assert.equal(requests.length,completedRequests);
+});
+
+test('FK preserves two occurrence shares of 1.5 and adds participation and acknowledgement once',()=>{
+ const {env,requests,writes}=performanceFixture({pooledOccurrences:true});
+ assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const summaries=writes.filter(row=>row.update.name.includes('/functionalPerformance/'))
+  .map(row=>env.decodeFirestoreFields_(row.update.fields));
+ assert.equal(summaries.reduce((total,person)=>total+person.occurrencePoints,0),3);
+ assert.deepEqual(summaries.map(person=>[person.uid,person.occurrencePoints]),[['member',1.5],['second-reporter',1.5]]);
+ const detail=writes.find(row=>row.update.name.endsWith('/functionalActivityDetails/member'));
+ const occurrence=env.decodeFirestoreFields_(detail.update.fields).sections.find(section=>section.source==='FC');
+ assert.deepEqual(Array.from(occurrence.entries,entry=>[entry.label,entry.points]),[
+  ['Registro de ocorrência',1.5],['Análise pela equipe',1],['Ciência da análise final',1]
+ ]);
+ assert.equal(requests.some(({body})=>body?.structuredQuery?.select?.fields.some(field=>field.fieldPath==='evidence.poolId')),true);
 });
 
 test('the ranking worker forwards the administrator refresh with the caller token and surfaces pending FC scores',async()=>{

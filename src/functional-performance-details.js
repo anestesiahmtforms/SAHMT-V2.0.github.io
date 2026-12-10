@@ -4,7 +4,7 @@ import {activityCreditKey} from './functional-activity-ranking.js';
 
 const sourceLabels=Object.freeze({FB:'Gestão e treinamentos',FC:'Registros e indicadores',FE:'Pesquisas',
   FG:'Checklist diário',FJ:'Escala diária'});
-const formatter=new Intl.NumberFormat('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:2});
+const formatter=new Intl.NumberFormat('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:6});
 const order=value=>typeof value==='number'?value:Date.parse(value)||0;
 
 export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new Set(),{hasMore=false}={}){

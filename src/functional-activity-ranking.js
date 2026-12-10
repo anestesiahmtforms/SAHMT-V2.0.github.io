@@ -15,7 +15,7 @@ export function activityScorePoints(activity,status,rules,pendingCount){
   return rules.get(activityRuleId(activity))?.points??rules.get(activity.kind)?.points??1;
 }
 
-const pointsFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
+const pointsFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
 export const pointLabel=points=>pointsFormat.format(points)+(Math.abs(points)===1?' ponto':' pontos');
 export const activityScoreLabel=status=>({LATE:'Entregue após o prazo',OVERDUE:'Pendente após o prazo',COMPLETED:'Concluída',MONTHLY_PENDING:'Pendências no início do mês'})[status];
 
@@ -48,7 +48,7 @@ export function summarizeActivityScore(base,items,rules){
     }
     activityPoints+=row.points;
   }
-  const total=Number((otherPoints+activityPoints).toFixed(2));
+  const total=Number((otherPoints+activityPoints).toFixed(6));
   return {total,otherPoints,activities,replacedCredits};
 }
 
@@ -63,7 +63,7 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
       ?person.items.filter(row=>row.kind==='MONTHLY') : person.items;
     const summary=summarizeActivityScore(base,rows,rules);
     const contributionPoints=contributionTotals.get(person.uid)??0;
-    summary.total=Number((summary.total+contributionPoints).toFixed(2));
+    summary.total=Number((summary.total+contributionPoints).toFixed(6));
     summary.contributionPoints=contributionPoints;
     summary.occurrencePoints=Number.isFinite(base?.occurrencePoints)?base.occurrencePoints:0;
     summary.performanceUpdatedAt=base?.updatedAt;
