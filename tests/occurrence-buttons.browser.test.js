@@ -147,11 +147,12 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
    assert.ok(Math.abs(formBounds.y+formBounds.height/2-422)<=1, id);
    const maximumHeight=await formDialog.evaluate(element=>parseFloat(getComputedStyle(element).maxHeight));
    assert.ok(formBounds.height<=Math.min(844,maximumHeight)+1, JSON.stringify({id,formBounds,maximumHeight}));
-   const controls=formDialog.locator('input[name]:not([name=anonymous]),select,textarea');
+   const controls=formDialog.locator('input[name]:not([name=anonymous]),select:not([name=scoreTheme]),textarea');
    assert.ok(await controls.count());
    assert.equal(await controls.locator('xpath=self::*[not(@required)]').count(),0,id);
    const names=await controls.evaluateAll(elements=>elements.map(element=>element.name));
    assert.deepEqual(names,occurrenceOrderedInputFields(getOccurrenceForm(id)).map(item=>item.id),id);
+   assert.equal(await formDialog.getByLabel('Tema para pontuação').inputValue(),id);
    const eventClassification=formDialog.getByLabel(/Classificação do evento/);
    assert.deepEqual(await eventClassification.locator('option:not([value=""])').allTextContents(),[
     'Circunstância de Risco','Evento Adverso Grave','Evento Adverso Leve','Evento Adverso Moderado',
@@ -177,7 +178,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
      'individualFactors','teamFactors','workEnvironmentFactors',
      ...(names.includes('eventPeriod')?['eventPeriod']:[]),'chartDisclosure'],id);
     const finalControls=await formDialog.locator('input[name],select,textarea').evaluateAll(elements=>elements.map(element=>element.name));
-    assert.deepEqual(finalControls.slice(-2),['chartDisclosure','anonymous'],id);
+    assert.deepEqual(finalControls.slice(-3),['chartDisclosure','scoreTheme','anonymous'],id);
     assert.equal(await formDialog.getByLabel(/Descreva sintomas observados e suas ações para o cuidado/).count(),1,id);
     const disclosure=formDialog.getByLabel(/Disclosure com registro em prontuário/);
     assert.deepEqual(await disclosure.locator('option:not([value=""])').allTextContents(),

@@ -94,7 +94,7 @@ export function mountOccurrenceFollowup(host,{
   function groups() {
     const current=render(originTitles[origin],
       '<div class="occurrence-followup-list">'+groupsMarkup()+'</div><p role="status" data-followup-status></p>'+
-        '<div data-gra-access></div>',
+        '<div data-gra-group-tools></div><div data-gra-access></div>',
       ()=>dialog.close());
     heading.classList.toggle('occurrence-hospital-heading',origin==='hospital');
     if(origin==='app'&&isAdministrator()&&canInteract())
@@ -107,12 +107,13 @@ export function mountOccurrenceFollowup(host,{
       formId=forms[0].id;
       records();
     });
-    void getOverview().then(items=>{
+    void Promise.all([getOverview(),graEditor]).then(([items,canEdit])=>{
       if(!current())return;
       for(const button of buttons) {
         const theme=button.dataset.occurrenceGroup;
         setOccurrenceAnalysisState(button,occurrenceChainState(items.filter(entry=>getOccurrenceForm(entry.formId)?.group===theme),origin),origin);
       }
+      if(origin==='app'&&(canEdit||isAdministrator())&&canInteract())showGroupTools(items,current,groups,true);
     }).catch(()=>{
       if(current())body.querySelector('[data-followup-status]').textContent='Não foi possível consultar a situação das análises.';
     });
@@ -139,9 +140,9 @@ export function mountOccurrenceFollowup(host,{
     }).catch(()=>{});
   }
 
-  function showGroupTools(items,current,reopen) {
+  function showGroupTools(items,current,reopen,all=false) {
     mountGraGroupDocuments(body.querySelector('[data-gra-group-tools]'),{
-      items,repository,uid,current:()=>current()&&canInteract(),
+      items,repository,uid,all,current:()=>current()&&canInteract(),
       onPublished:entry=>{
         entry.analysisStarted=true;
         overview=null;

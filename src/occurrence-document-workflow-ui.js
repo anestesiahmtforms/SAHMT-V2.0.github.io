@@ -21,7 +21,7 @@ export function mountGraDocumentDownload(host,{repository,uid,entry,stage,curren
   };
 }
 
-export function openGraWordImport(host,{records,stage,repository,uid,current,onPublished,onComplete}) {
+export function openGraWordImport(host,{records,stage,repository,uid,current,onPublished,onComplete,requirePlan=false}) {
   const final=stage==='final',dialog=document.createElement('dialog');
   dialog.className='occurrence-dialog occurrence-category-dialog';
   dialog.setAttribute('aria-label',final?'Publicar análise final':'Publicar análise pela equipe');
@@ -60,17 +60,18 @@ export function openGraWordImport(host,{records,stage,repository,uid,current,onP
       if(!approved){
         if(file.files.length>20)throw Error('Selecione até 20 arquivos por envio.');
         drafts=[];
-        for(const document of file.files)drafts.push(await importOccurrenceWord(document,records,stage));
+        for(const document of file.files)drafts.push(await importOccurrenceWord(document,records,stage,{requirePlan}));
         if(!alive())return;
         if(new Set(drafts.map(d=>d.entry.id)).size!==drafts.length)throw Error('Há mais de um arquivo para o mesmo protocolo.');
         review.innerHTML=drafts.map(({entry,text,questions,actions})=>'<article><h4>'+escape(occurrenceProtocol(entry))+
           '</h4><p class="occurrence-poll-final-text">'+escape(text)+'</p>'+
-          questions.map(({prompt,options})=>'<p><strong>'+escape(prompt)+'</strong></p><ul>'+
-            options.map(option=>'<li>'+escape(option)+'</li>').join('')+'</ul>').join('')+
-          (actions.length?'<h5>Ações propostas</h5><ul>'+actions.map(action=>'<li>'+escape(action)+'</li>').join('')+'</ul>':'')+
+          questions.map(({prompt,options})=>'<p><strong>'+escape(prompt)+'</strong></p>'+
+            (options.length?'<ul>'+options.map(option=>'<li>'+escape(option)+'</li>').join('')+'</ul>':'')).join('')+
+          (actions.length?'<h5>'+(actions.length===1?'Plano de ação':'Ações propostas')+'</h5><ul>'+
+            actions.map(action=>'<li>'+escape(action)+'</li>').join('')+'</ul>':'')+
           '</article>').join('');
         review.hidden=false;approved=true;button.textContent='PUBLICAR PARA A EQUIPE';
-        status.textContent=final?'Confira a análise e as ações antes de publicar.':
+        status.textContent=final?'Confira a análise e o plano de ação antes de publicar.':
           'Confira se o texto pode ser compartilhado e se o questionário está correto.';
         return;
       }
@@ -78,10 +79,11 @@ export function openGraWordImport(host,{records,stage,repository,uid,current,onP
       const failures=[];
       for(const draft of drafts){
         if(!alive())break;
-        const {entry,text,questions,documentBytes,actions}=draft,id=entry.id;
+        const {entry,text,questions,documentBytes,actions,responseMode}=draft,id=entry.id;
         try {
           if(final)await repository.publishGraFinal({uid,id,documentBytes,text,actions,dueDate:due.value});
-          else await repository.publishOccurrenceQuestionnaire({uid,id,documentBytes,description:text,questions,responsesUntil:deadline});
+          else await repository.publishOccurrenceQuestionnaire({uid,id,documentBytes,description:text,questions,
+            responsesUntil:deadline,responseMode});
           onPublished(entry);
         } catch {failures.push(draft);}
       }
@@ -91,7 +93,7 @@ export function openGraWordImport(host,{records,stage,repository,uid,current,onP
       status.textContent='Publicação pendente para '+failures.map(d=>occurrenceProtocol(d.entry)).join(', ')+'. Confira a conexão ou reabra a GRA.';
     }catch(error){
       if(alive())status.textContent=error.message.startsWith('OCCURRENCE_')
-        ?'Confira as perguntas e alternativas conforme o modelo Word.' :error.message;
+        ?'Confira as perguntas conforme o modelo Word.' :error.message;
     }finally{running=false;if(alive())button.disabled=close.disabled=file.disabled=due.disabled=false;}
   };
   dialog.showModal();
@@ -100,39 +102,53 @@ export function openGraWordImport(host,{records,stage,repository,uid,current,onP
 const graPrompt=[
   'Prepare rascunhos de análise pela equipe das notificações GRA do documento anexado, para revisão por um gestor.',
   'Entregue um arquivo Word (.docx) por GRA. A primeira linha de cada arquivo deve ser PROTOCOLO: seguida do identificador exato do registro. Depois, em linhas próprias, escreva RELATO, o texto da análise pela equipe e o questionário.',
-  'Use quatro perguntas em GRA2 (Dilema Ético) e cinco nos demais grupos. Comece cada pergunta com PERGUNTA: e escreva de duas a cinco opções em linhas separadas, no formato A), B), C). Nos grupos com cinco perguntas, a última deve propor exatamente três ações de melhoria para priorização.',
-  'Mantenha as perguntas neutras e as opções distintas. Use apenas os fatos do registro e indique o que permanece a confirmar. Preserve o sentido sem expor nomes, prontuários ou outros dados que identifiquem pacientes ou profissionais.',
-  'O relato deve ter até 5.000 caracteres. Cada pergunta pode ter até 300 caracteres e cada opção até 300. Entregue os arquivos para conferência humana, sem publicar.'
+  'Escreva três perguntas abertas, cada uma em uma linha que começa com PERGUNTA ABERTA:. Pergunte como a equipe entende a ocorrência, quais impactos identifica e que ação propõe como oportunidade de melhoria.',
+  'Use os fatos do registro e sinalize lacunas. Escreva perguntas neutras, para resposta em texto livre. Preserve o sentido sem expor nomes, prontuários ou outros dados que identifiquem pacientes ou profissionais.',
+  'O relato deve ter até 5.000 caracteres e cada pergunta até 500. Entregue os arquivos para conferência humana.'
 ].join('\n\n');
 
-export function mountGraGroupDocuments(host,{items,repository,uid,current,onPublished,onComplete}) {
+const synthesisPrompt=[
+  'Prepare uma análise final em um único Word (.docx) para esta GRA a partir das respostas anexadas. Reproduza o protocolo na primeira linha no formato PROTOCOLO: GRA…',
+  'Sob ANÁLISE FINAL, sintetize o que a maioria entendeu sobre a ocorrência, os impactos apontados e a oportunidade de melhoria. Conte cada resposta individual uma vez por tema, indique a quantidade de respostas e registre divergências relevantes. Quando não houver maioria, informe isso.',
+  'Sob PLANO DE AÇÃO, apresente um único plano em um parágrafo de até 500 caracteres, com o resultado esperado e uma forma de verificar a execução. Baseie a proposta nas contribuições da equipe, sinalize limitações e preserve a privacidade.'
+].join('\n\n');
+
+async function copyPrompt(prompt,name,status,current) {
+  try{
+    await navigator.clipboard.writeText(prompt);
+    if(current())status.textContent='Prompt copiado. Leve ao chat junto com o Word revisado.';
+  }catch{
+    if(current())downloadOccurrenceFile(prompt,name,'text/plain;charset=utf-8');
+  }
+}
+
+export function mountGraGroupDocuments(host,{items,repository,uid,current,onPublished,onComplete,all=false}) {
   const pending=items.filter(item=>!item.analysisStarted&&!item.analysisClosed);
   host.innerHTML='<div class="occurrence-result-actions">'+
-    '<button type="button" class="secondary-button" data-export-group '+(!items.length?'disabled':'')+'>BAIXAR REGISTROS EM WORD</button>'+
+    '<button type="button" class="secondary-button" data-export-group '+(!items.length?'disabled':'')+'>'+
+      (all?'BAIXAR TODOS OS REGISTROS EM WORD':'BAIXAR REGISTROS EM WORD')+'</button>'+
     '<button type="button" class="secondary-button" data-gra-prompt>COPIAR PROMPT PARA IA</button>'+
     '<button type="button" class="primary-button" data-import-group '+(!pending.length?'disabled':'')+'>IMPORTAR ANÁLISES PELA EQUIPE</button></div>'+
     '<p role="status"></p>';
   const status=host.querySelector('[role=status]');
-  host.querySelector('[data-gra-prompt]').onclick=async()=>{
-    try{
-      await navigator.clipboard.writeText(graPrompt);
-      if(current())status.textContent='Prompt copiado. Anexe ao chat somente o Word revisado, com as GRAs que deseja preparar.';
-    }catch{
-      if(current())downloadOccurrenceFile(graPrompt,'prompt-analise-pela-equipe-gra.txt','text/plain;charset=utf-8');
-    }
-  };
+  host.querySelector('[data-gra-prompt]').onclick=()=>void copyPrompt(graPrompt,'prompt-analise-pela-equipe-gra.txt',status,current);
   host.querySelector('[data-export-group]').onclick=async event=>{
     const button=event.currentTarget;button.disabled=true;status.textContent='Preparando documento…';
     try{
       const sections=[];
-      for(const item of items){
+      const readSection=async item=>{
         const [{entry},context]=await Promise.all([
           repository.readOccurrenceFollowup({uid,id:item.id}),
           repository.readPreparationContext({uid,id:item.id,formId:item.formId})
         ]);
-        if(!current())return;
         if(!entry)throw Error('OCCURRENCE_RECORD_NOT_FOUND');
-        sections.push(occurrenceReportSection(entry,context));
+        return occurrenceReportSection(entry,context);
+      };
+      for(let index=0;index<items.length;index+=6){
+        const batch=await Promise.all(items.slice(index,index+6).map(readSection));
+        if(!current())return;
+        sections.push(...batch);
+        status.textContent='Preparando Word: '+sections.length+' de '+items.length+' ocorrências.';
       }
       downloadOccurrenceFile(occurrenceWord('Registros para preparação das GRAs',sections),'registros-gra.docx');
       status.textContent='';
@@ -144,10 +160,13 @@ export function mountGraGroupDocuments(host,{items,repository,uid,current,onPubl
   };
 }
 
-export function mountGraFinalDocumentTools(host,{entry,repository,uid,current,readResponses,onPublished,onComplete}) {
+export function mountGraFinalDocumentTools(host,{entry,repository,uid,current,readResponses,onPublished,onComplete,requirePlan}) {
   host.innerHTML='<div class="occurrence-result-actions"><button type="button" class="secondary-button" data-export-responses>'+
-    'BAIXAR RESPOSTAS EM WORD</button><button type="button" class="primary-button" data-import-result>'+
+    'BAIXAR RESPOSTAS EM WORD</button><button type="button" class="secondary-button" data-gra-synthesis>'+
+    'COPIAR PROMPT DE SÍNTESE</button><button type="button" class="primary-button" data-import-result>'+
     'IMPORTAR ANÁLISE FINAL</button></div><p role="status"></p>';
+  host.querySelector('[data-gra-synthesis]').onclick=()=>void copyPrompt(synthesisPrompt,'prompt-sintese-gra.txt',
+    host.querySelector('[role=status]'),current);
   host.querySelector('[data-export-responses]').onclick=async event=>{
     const button=event.currentTarget,status=host.querySelector('[role=status]');
     button.disabled=true;
@@ -158,7 +177,7 @@ export function mountGraFinalDocumentTools(host,{entry,repository,uid,current,re
     finally{if(current())button.disabled=false;}
   };
   host.querySelector('[data-import-result]').onclick=()=>openGraWordImport(host,{
-    records:[entry],stage:'final',repository,uid,current,onPublished,onComplete
+    records:[entry],stage:'final',repository,uid,current,onPublished,onComplete,requirePlan
   });
 }
 

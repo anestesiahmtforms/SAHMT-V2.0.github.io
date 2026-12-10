@@ -8,6 +8,12 @@ export const OCCURRENCE_OPTION_LIMIT = 5;
 export const OCCURRENCE_PROMPT_LIMIT = 500;
 export const OCCURRENCE_OPTION_TEXT_LIMIT = 300;
 export const OCCURRENCE_COMMENT_LIMIT = 2000;
+export const OCCURRENCE_OPEN_QUESTION_COUNT = 3;
+export const OCCURRENCE_OPEN_PROMPTS = Object.freeze([
+  'Como você entende a ocorrência descrita?',
+  'Quais impactos ocorreram ou poderiam ocorrer?',
+  'Que ação você propõe para melhorar o processo?'
+]);
 export const OCCURRENCE_IMPROVEMENT_QUESTION = 'Qual ação de melhoria deve ser priorizada?';
 export const OCCURRENCE_IMPROVEMENT_OPTION_LIMIT = 3;
 
@@ -61,6 +67,17 @@ export function normalizeOccurrenceQuestions(questions) {
     throw new Error('OCCURRENCE_QUESTIONNAIRE_INVALID');
   }
   return questions.map(({prompt,options})=>({prompt:prompt.trim(),options:options.map(text=>text.trim())}));
+}
+
+export function normalizeOccurrenceOpenQuestions(questions) {
+  if(!Array.isArray(questions)||questions.length!==OCCURRENCE_OPEN_QUESTION_COUNT||
+    questions.some(question=>typeof question?.prompt!=='string'||!question.prompt.trim()||
+      question.prompt.trim().length>OCCURRENCE_PROMPT_LIMIT||!Array.isArray(question.options)||question.options.length))
+    throw new Error('OCCURRENCE_OPEN_QUESTIONS_INVALID');
+  const cleaned=questions.map(({prompt})=>({prompt:prompt.trim(),options:[]}));
+  if(new Set(cleaned.map(({prompt})=>prompt.toLocaleLowerCase('pt-BR'))).size!==cleaned.length)
+    throw new Error('OCCURRENCE_OPEN_QUESTIONS_INVALID');
+  return cleaned;
 }
 
 export function normalizeOccurrencePreparationQuestions(questions, formId, {requireThreeImprovementOptions=false}={}) {

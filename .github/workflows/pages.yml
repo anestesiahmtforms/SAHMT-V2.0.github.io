@@ -131,7 +131,7 @@ jobs:
       - name: Run FA consolidation safety tests
         run: node scripts/test-fa-consolidation.mjs
       - name: Run unified FA Occurrences unit tests
-        run: node --test tests/occurrence-schema.test.js tests/occurrence-data.test.js tests/occurrence-ui.test.js tests/occurrence-fa-store.test.js tests/occurrence-fa-rules-builder.test.js tests/occurrence-worker-fa.test.js tests/evaluation-occurrence-delivery.test.js tests/occurrence-score-transport.test.js
+        run: node --test tests/occurrence-schema.test.js tests/occurrence-data.test.js tests/occurrence-ui.test.js tests/occurrence-open-analysis.test.js tests/occurrence-score-window.test.js tests/occurrence-fa-store.test.js tests/occurrence-fa-rules-builder.test.js tests/occurrence-worker-fa.test.js tests/evaluation-occurrence-delivery.test.js tests/occurrence-score-transport.test.js
       - name: Verify legacy FA Occurrences rules fixture
         run: npx firebase emulators:exec --config firebase.fa-consolidation.integration.test.json --project demo-sahmt-v2 --only firestore --non-interactive "node --test tests/occurrence-fa.rules.test.js"
       - name: Run management destination Rules tests

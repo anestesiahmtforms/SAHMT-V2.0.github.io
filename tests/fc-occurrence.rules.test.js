@@ -85,6 +85,45 @@ test('GRA Word respeita autorização, prazo e publicação atômica de resultad
  assert.deepEqual((await assertSucceeds(getDoc(actions(managerDb)))).data().actions,['Ação sintética']);
  await assertFails(getDoc(actions(readerDb)));
 });
+test('GRA aberta recebe texto uma vez e publica um plano único depois do prazo',async()=>{
+ const reader='reader-synthetic',late='unauthorized-synthetic';
+ const parent=db=>doc(db,'occurrenceFollowups',id);
+ const config=db=>doc(db,parent(db).path,'analysisQuestionnaire','current');
+ const response=(db,person)=>doc(db,parent(db).path,'ethicalPollResponses',person);
+ await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  await Promise.all([
+   setDoc(parent(db),{id,formId:'F08',sequence:7,categorySequence:1,origin:'app'}),
+   setDoc(card(db),cardData(id,'F08',7,{categorySequence:1}))
+  ]);
+ });
+ const adminDb=google(fixtureAdmin),readerDb=google(reader),lateDb=google(late);
+ const repository=(db,uid)=>createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},auth:{currentUser:{uid}},
+  notifyScore:async()=>{},firestore:{doc:(_, ...path)=>doc(db,...path),getDocFromServer,runTransaction:(_,callback)=>runTransaction(db,callback)}});
+ const publisher=repository(adminDb,fixtureAdmin),participant=repository(readerDb,reader);
+ const documentBytes=occurrenceWord('Análise pela equipe',[{heading:'GRA2 001',lines:['Relato sintético']}]);
+ const questions=['Qual seu entendimento?','Que impactos percebe?','O que pode ser melhorado?'].map(prompt=>({prompt,options:[]}));
+ await publisher.publishOccurrenceQuestionnaire({uid:fixtureAdmin,id,description:'Relato sintético',questions,responseMode:'open',
+  documentBytes,responsesUntil:Date.now()+120000});
+ assert.equal((await participant.readOccurrenceQuestionnaire({uid:reader,id})).responseMode,'open');
+ const answers=['A equipe poderia ter confirmado antes.','Houve atraso.','Revisar a passagem de plantão.'];
+ await assertFails(setDoc(response(readerDb,reader),{answers:[' ','B','C'],comment:'',submittedAt:serverTimestamp()}));
+ await assertFails(setDoc(response(readerDb,reader),{answers:[1,2,3],comment:'',submittedAt:serverTimestamp()}));
+ assert.equal(await participant.submitOccurrenceResponse({uid:reader,id,answers}),'submitted');
+ assert.equal(await participant.submitOccurrenceResponse({uid:reader,id,answers}),'already-submitted');
+ assert.deepEqual((await getDoc(response(readerDb,reader))).data().answers,answers);
+ assert.equal((await getDoc(doc(readerDb,'occurrenceScoreClaims','analysis-'+id+'_'+reader))).data().points,1);
+ await env.withSecurityRulesDisabled(context=>updateDoc(config(context.firestore()),{responsesUntil:Timestamp.fromMillis(Date.now()-60000)}));
+ await assertFails(setDoc(response(lateDb,late),{answers,comment:'',submittedAt:serverTimestamp()}));
+ await publisher.closeOccurrenceResponses({uid:fixtureAdmin,id});
+ const final={uid:fixtureAdmin,id,documentBytes,text:'Conclusão sintética'};
+ await assert.rejects(publisher.publishGraFinal({...final,actions:['Ação 1','Ação 2']}));
+ await publisher.publishGraFinal({...final,actions:['Revisar a passagem de plantão.']});
+ const published=await participant.readOccurrenceResult({uid:reader,id});
+ assert.deepEqual(published.actions,['Revisar a passagem de plantão.']);
+ await participant.acknowledgeOccurrence({uid:reader,id,resultAt:published.updatedAt});
+ assert.equal((await getDoc(doc(readerDb,'occurrenceScoreClaims','ack-'+id+'_'+reader))).data().points,1);
+});
 test('FC Google user reads only own profile and an authorized writer commits paired occurrence records',async()=>{
  const db=google(uid);await assertSucceeds(getDoc(doc(db,'users',uid)));await assertFails(getDoc(doc(db,'users','reader-synthetic')));
  await assertSucceeds(getDoc(doc(db,'occurrenceCatalogs/current')));
@@ -116,6 +155,46 @@ test('an anonymous occurrence is recorded without creating a score claim',async(
  await assertFails(save(true));
  await assertSucceeds(save(false));
  assert.equal((await assertSucceeds(getDoc(doc(db,'occurrenceScoreClaims',id)))).exists(),false);
+});
+test('notificações concorrentes do mesmo tema geram uma só pontuação por usuário em três meses',async()=>{
+ const db=google(uid),otherUid='reader-synthetic',otherDb=google(otherUid);
+ const makeRepository=(db,uid)=>createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},
+  auth:{currentUser:{uid}},notifyScore:async()=>{},firestore:{doc:(_, ...path)=>doc(db,...path),getDocFromServer,
+   runTransaction:(_,callback)=>runTransaction(db,callback)}});
+ const repository=makeRepository(db,uid),other=makeRepository(otherDb,otherUid);
+ const data={uid,formId:'F10',displayName:'Autor sintético',catalogs,
+  values:{sourceSector:catalogs.SETORES_55[0],destinationSector:catalogs.SETORES_55[1],scoreTheme:'ATRASOS',
+   patientOrAttendance:'012345',immediateAction:'Ação sintética',eventClassification,...patientValues,...actionValues}};
+ const record=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+ const window=doc(db,'occurrenceScoreWindows',uid,'themes','ATRASOS');
+ await env.withSecurityRulesDisabled(context=>setDoc(doc(context.firestore(),'occurrenceRuntime','thematicScoring'),{enabled:true}));
+ const simultaneous=await Promise.all([1,2].map(n=>repository.save({...data,recordId:record(n)})));
+ assert.deepEqual(simultaneous.map(result=>result.pointsStatus).sort(),['PENDING_VALIDATION','WINDOW_ALREADY_SCORED']);
+ const repeated=simultaneous.find(result=>result.pointsStatus==='WINDOW_ALREADY_SCORED');
+ const anchor=(await getDoc(window)).data();
+ assert.equal((await getDoc(doc(db,'occurrenceScoreClaims',repeated.id))).exists(),false);
+ const retry=await repository.save({...data,recordId:repeated.id});
+ assert.equal(retry.status,'already-saved');
+ assert.equal(retry.pointsStatus,'WINDOW_ALREADY_SCORED');
+ assert.deepEqual((await getDoc(window)).data(),anchor);
+ assert.equal((await repository.save({...data,recordId:record(3),values:{
+  ...data.values,scoreTheme:'DOCUMENTACAO'}})).pointsStatus,'PENDING_VALIDATION');
+ assert.equal((await other.save({...data,uid:otherUid,recordId:record(4)})).pointsStatus,'PENDING_VALIDATION');
+ await assertFails(getDoc(doc(otherDb,window.path)));
+ await assertFails(updateDoc(window,{startedAt:serverTimestamp(),reportId:record(2)}));
+ await env.withSecurityRulesDisabled(context=>updateDoc(doc(context.firestore(),window.path),{
+  startedAt:Timestamp.fromMillis(Date.now()-120*86400000)
+ }));
+ assert.equal((await repository.save({...data,recordId:record(5)})).pointsStatus,'PENDING_VALIDATION');
+ assert.equal((await getDoc(window)).data().reportId,record(5));
+ const legacy=writeBatch(db),legacyId=record(6);
+ legacy.set(doc(db,'occurrenceReports',legacyId),{schemaVersion:1,id:legacyId,formId:'F10',formTitle:'Sintético',occurredOn:null,
+  occurrence:null,description:null,classification:{},details:{},anonymous:false,authorLabel:'Autor',pointsClaimed:3,
+  pointsStatus:'PENDING_VALIDATION',createdAt:serverTimestamp()});
+ legacy.set(doc(db,'occurrenceAudit',legacyId),{schemaVersion:1,reportId:legacyId,uid,formId:'F10',anonymous:false,createdAt:serverTimestamp()});
+ legacy.set(doc(db,'occurrenceScoreClaims',legacyId),{schemaVersion:1,id:legacyId,source:'REGISTRO_OCORRENCIA',
+  sourceId:legacyId,uid,formId:'F10',points:3,status:'PENDING_VALIDATION',createdAt:serverTimestamp()});
+ await assertFails(legacy.commit());
 });
 test('FC allows approved users to read the catalog while reports stay private and payloads must be valid',async()=>{
  const db=google('unauthorized-synthetic');await assertSucceeds(getDoc(doc(db,'occurrenceCatalogs/current')));

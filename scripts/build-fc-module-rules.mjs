@@ -1,6 +1,7 @@
 import {readFile, writeFile} from 'node:fs/promises';
 import {addMemberCategoryRules} from './lib/member-category-rules.js';
 import {OCCURRENCE_EVENT_CLASSIFICATIONS,OCCURRENCE_FORMS,OCCURRENCE_PRIVATE_FIELDS} from '../src/occurrence-schema.js';
+import {OCCURRENCE_SHARED_SCORE_THEMES} from '../src/occurrence-score-window.js';
 import {OCCURRENCE_COMMENT_LIMIT,OCCURRENCE_QUESTION_COUNT,OCCURRENCE_SAFETY_MIN_QUESTIONS,OCCURRENCE_SAFETY_MAX_QUESTIONS,
   OCCURRENCE_IMPROVEMENT_OPTION_LIMIT,OCCURRENCE_OPTION_LIMIT,OCCURRENCE_PROMPT_LIMIT,
   OCCURRENCE_OPTION_TEXT_LIMIT} from '../src/occurrence-questionnaire.js';
@@ -80,12 +81,16 @@ const occurrenceRules=output.slice(begin,end).replace('validReport(reportId, req
 output=output.slice(0,begin)+folderRules+occurrenceRules+output.slice(end);
 output=output.replace(/    function canRead(?:Report\(id\)|\(\)) \{[^}]+\}\n/g,'');
 output=output.replace("'anonymous','authorLabel','pointsClaimed','pointsStatus','createdAt']) &&",
-  "'anonymous','authorLabel','pointsClaimed','pointsStatus','createdAt','sequence','categorySequence']) &&");
+  "'anonymous','authorLabel','pointsClaimed','pointsStatus','createdAt','sequence','categorySequence','scoreTheme']) &&");
+output=output.replace("data.keys().hasOnly(['schemaVersion','reportId','uid','formId','anonymous','createdAt'])",
+  "data.keys().hasOnly(['schemaVersion','reportId','uid','formId','anonymous','createdAt','pointsStatus'])");
 output=output.replace("data.pointsClaimed == 2 && data.pointsStatus == 'PENDING_VALIDATION'",
-    "(data.anonymous ? data.pointsClaimed == 0 && data.pointsStatus == 'NOT_APPLICABLE' :\n          data.pointsClaimed == 3 && data.pointsStatus == 'PENDING_VALIDATION')")
+    "(data.anonymous ? data.pointsClaimed == 0 && data.pointsStatus == 'NOT_APPLICABLE' && !data.keys().hasAny(['scoreTheme']) :\n"+
+    "          (data.pointsClaimed == 3 && data.pointsStatus == 'PENDING_VALIDATION') ||\n"+
+    "          (data.pointsClaimed == 0 && data.pointsStatus == 'WINDOW_ALREADY_SCORED'))")
   .replace('data.points == 2 && data.status','data.points == 3 && data.status')
   .replace('      let claim = getAfter(scorePath(reportId)).data;\n','')
-  .replace('        claim.id == reportId && claim.sourceId == reportId',`        (report.anonymous ? !existsAfter(scorePath(reportId)) : pairedScoreAfter(reportId, report));
+  .replace('        claim.id == reportId && claim.sourceId == reportId',`        (report.anonymous ? !existsAfter(scorePath(reportId)) : pairedOccurrenceRegistration(reportId, report, audit));
     }
     function pairedScoreAfter(reportId, report) {
       let claim = getAfter(scorePath(reportId)).data;
@@ -111,6 +116,7 @@ const optionChecks=Array.from({length:OCCURRENCE_OPTION_LIMIT},(_,index)=>{
   return index<2?check:`(options.size() <= ${index} || ${check})`;
 }).join(' &&\n        ');
 const followupRules=(await readFile('scripts/occurrence-followup.fc.rules.inc','utf8'))
+  .replace('OCCURRENCE_SHARED_SCORE_THEMES',JSON.stringify(Object.keys(OCCURRENCE_SHARED_SCORE_THEMES)))
   .replace('OCCURRENCE_FOLLOWUP_FORM_FIELDS',formFields)
   .replaceAll('OCCURRENCE_QUESTION_COUNT',OCCURRENCE_QUESTION_COUNT)
   .replace('OCCURRENCE_SAFETY_MIN_QUESTIONS',OCCURRENCE_SAFETY_MIN_QUESTIONS)

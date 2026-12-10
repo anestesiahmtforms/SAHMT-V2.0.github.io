@@ -105,6 +105,48 @@
       allow update: if canWrite() && fcRecordsFolderOpen_('registros/ocorrencias') && validOccurrenceCounter(request.resource.data,resource.data.last+1,resource.data);
       allow list, delete: if false;
     }
+    function registrationScoreWindowPath(uid,theme) {
+      return /databases/$(database)/documents/occurrenceScoreWindows/$(uid)/themes/$(theme);
+    }
+    function registrationScoreWindowExpired(startedAt) {
+      let offset = duration.value(3,'h');
+      let started = startedAt - offset;
+      let today = request.time - offset;
+      let months = (today.year() - started.year()) * 12 + today.month() - started.month();
+      let upcomingMonth = today.month() % 12 + 1;
+      let upcomingYear = today.year() + (upcomingMonth == 1 ? 1 : 0);
+      let lastDay = (timestamp.date(upcomingYear,upcomingMonth,1) - duration.value(1,'d')).day();
+      let due = started.day() < lastDay ? started.day() : lastDay;
+      return months > 3 || (months == 3 &&
+        (today.day() > due || (today.day() == due && today.time() >= started.time())));
+    }
+    function pairedOccurrenceRegistration(id,report,audit) {
+      let theme = report.get('scoreTheme','');
+      let window = registrationScoreWindowPath(request.auth.uid,theme == '' ? report.formId : theme);
+      let activePolicy = /databases/$(database)/documents/occurrenceRuntime/thematicScoring;
+      return theme == ''
+        ? !report.keys().hasAny(['scoreTheme']) && !exists(activePolicy) && pairedScoreAfter(id,report)
+        : (theme == report.formId || theme in OCCURRENCE_SHARED_SCORE_THEMES) &&
+          (report.pointsClaimed == 3
+            ? getAfter(window).data.reportId == id && getAfter(window).data.startedAt == request.time &&
+              pairedScoreAfter(id,report)
+            : audit.get('pointsStatus','') == 'WINDOW_ALREADY_SCORED' &&
+              exists(window) && !registrationScoreWindowExpired(get(window).data.startedAt) && !existsAfter(scorePath(id)));
+    }
+    function validRegistrationScoreWindow(theme,data) {
+      let report = getAfter(reportPath(data.reportId)).data;
+      return data.keys().hasOnly(['reportId','startedAt']) && data.startedAt == request.time &&
+        data.reportId is string && data.reportId.matches('^[A-Fa-f0-9-]{36}$') &&
+        report.scoreTheme == theme && report.createdAt == request.time && report.pointsClaimed == 3 &&
+        getAfter(auditPath(data.reportId)).data.uid == request.auth.uid;
+    }
+    match /occurrenceScoreWindows/{uid}/themes/{theme} {
+      allow get: if activeUser() && request.auth.uid == uid;
+      allow create: if canWrite() && request.auth.uid == uid && validRegistrationScoreWindow(theme,request.resource.data);
+      allow update: if canWrite() && request.auth.uid == uid && registrationScoreWindowExpired(resource.data.startedAt) &&
+        validRegistrationScoreWindow(theme,request.resource.data);
+      allow list, delete: if false;
+    }
     function occurrenceText(value,max) {
       return value is string && value.size() <= max && value.matches('(?s).*\\S.*');
     }
@@ -255,6 +297,7 @@
                 getAfter(graDocumentPath(id,'final')).data.publishedAt == request.time :
                 request.resource.data.diff(get(occurrenceResultDraftPath(id)).data).affectedKeys().hasOnly(['updatedAt'])))) &&
           validOccurrenceResultText(request.resource.data) &&
+          validOpenGraFinal(id,request.resource.data) &&
           (resource == null ? (request.resource.data.get('actions',[]).size() == 0 ||
             getAfter(occurrencePublishedActionPath(id)).data.actions == request.resource.data.actions) :
             request.resource.data.get('actions',[]) == resource.data.get('actions',[]));
@@ -302,6 +345,12 @@
     function occurrenceResponseDeadlinePassed(id) {
       let path = occurrenceQuestionnairePath(id);
       return !exists(path) || request.time >= get(path).data.get('responsesUntil',request.time);
+    }
+    function validOpenGraFinal(id,data) {
+      let path = occurrenceQuestionnairePath(id);
+      return id.matches('^gr-[1-9][0-9]{0,11}$') || !exists(path) ||
+        get(path).data.get('responseMode','choice') != 'open' ||
+        (data.get('hasDocument',false) && data.get('actions',[]).size() == 1);
     }
     function validOccurrenceResultText(data) {
       let date = data.get('dueDate','2000-01-01');
@@ -365,10 +414,19 @@
         (deadline == request.time
           ? data.keys().hasOnly(['questions','publishedAt','canRevise']) && data.get('canRevise',false) is bool &&
             validOccurrenceQuestionItems(id,data.questions)
-          : data.keys().hasOnly(['questions','publishedAt','canRevise','responsesUntil']) &&
+          : data.keys().hasOnly(['questions','publishedAt','canRevise','responsesUntil','responseMode']) &&
             data.get('canRevise',false) == false && deadline is timestamp && deadline > request.time &&
             getAfter(graDocumentPath(id,'preparation')).data.publishedAt == request.time &&
-            validGraWordQuestions(id,data.questions));
+            (data.get('responseMode','choice') == 'open' ? validGraOpenQuestions(data.questions) :
+              data.get('responseMode','choice') == 'choice' && validGraWordQuestions(id,data.questions)));
+    }
+    function validGraOpenQuestion(question) {
+      return question.keys().hasOnly(['prompt','options']) && question.options == [] &&
+        occurrenceText(question.prompt,500);
+    }
+    function validGraOpenQuestions(questions) {
+      return questions is list && questions.size() == 3 &&
+        validGraOpenQuestion(questions[0]) && validGraOpenQuestion(questions[1]) && validGraOpenQuestion(questions[2]);
     }
     function validGraWordQuestions(id,questions) {
       let ethical = getAfter(occurrenceFollowupPath(id)).data.formId == 'F08';
@@ -403,8 +461,11 @@
         (!questionnaire.get('canRevise',false) || questionnaire.get('lockedAt',null) is timestamp) &&
         data.get('questionnaireRevision',0) == questionnaire.get('revision',0) &&
         answers is list && answers.size() == questions.size() &&
-        answers.size() >= OCCURRENCE_QUESTION_COUNT && answers.size() <= OCCURRENCE_SAFETY_MAX_QUESTIONS &&
-        OCCURRENCE_ANSWER_CHECKS &&
+        (questionnaire.get('responseMode','choice') == 'open'
+          ? answers.size() == 3 && occurrenceText(answers[0],2000) && occurrenceText(answers[1],2000) &&
+            occurrenceText(answers[2],2000)
+          : answers.size() >= OCCURRENCE_QUESTION_COUNT && answers.size() <= OCCURRENCE_SAFETY_MAX_QUESTIONS &&
+            OCCURRENCE_ANSWER_CHECKS) &&
         data.comment is string && data.comment.size() <= OCCURRENCE_COMMENT_LIMIT &&
         data.submittedAt == request.time;
     }

@@ -8,8 +8,10 @@ import {OCCURRENCE_ETHICAL_REVIEW_LIMIT} from './occurrence-schema.js';
 import {showOccurrenceConfirmation} from './occurrence-confirmation.js';
 import {graDeadlineLabel,mountGraDocumentDownload,mountGraFinalDocumentTools} from './occurrence-document-workflow-ui.js';
 
-function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,canInteract,isWriting,setWriting,questionnaireRevision,inline=false}) {
+function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,canInteract,isWriting,setWriting,
+  questionnaireRevision,inline=false,responseMode}) {
   const total=questions.length;
+  const open=responseMode==='open';
   const answers=Array(total).fill(0);
   let step=0,comment='';
   section.innerHTML='<h4>ABORDAGEM</h4><div data-ethical-poll-content></div><p role="status" data-ethical-poll-status></p>';
@@ -92,25 +94,31 @@ function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,
     status.textContent='';
     content.innerHTML='<form><fieldset>'+questions.map(({prompt,options},index)=>
       '<fieldset class="occurrence-poll-question"><legend><small>PERGUNTA '+(index+1)+' DE '+total+'</small>'+
-      '<strong>'+escape(prompt)+'</strong></legend>'+options.map((option,n)=>
+      '<strong id="gra-prompt-'+index+'">'+escape(prompt)+'</strong></legend>'+
+      (open?'<label class="occurrence-field"><textarea aria-labelledby="gra-prompt-'+index+'" name="question'+index+
+        '" rows="4" maxlength="'+OCCURRENCE_COMMENT_LIMIT+'" required></textarea></label>':options.map((option,n)=>
         '<label class="occurrence-poll-option"><input type="radio" name="question'+index+'" value="'+(n+1)+
-        '" required><span>'+escape(option)+'</span></label>').join('')+'</fieldset>').join('')+
-      '<label class="occurrence-field"><span>Opiniões e propostas (opcional)</span><textarea name="comment" rows="3" maxlength="'+
-      OCCURRENCE_COMMENT_LIMIT+'"></textarea></label><button class="primary-button" type="submit">ENVIAR RESPOSTA</button></fieldset></form>';
+        '" required><span>'+escape(option)+'</span></label>').join(''))+'</fieldset>').join('')+
+      '<label class="occurrence-field"><span>'+(open?'Sugestões (opcional)':'Opiniões e propostas (opcional)')+
+      '</span><textarea name="comment" rows="3" maxlength="'+OCCURRENCE_COMMENT_LIMIT+
+      '"></textarea></label><button class="primary-button" type="submit">ENVIAR RESPOSTA</button></fieldset></form>';
     const form=content.querySelector('form');
     form.onsubmit=event=>{
       event.preventDefault();
       if(!isCurrent()||isWriting())return;
       if(!canInteract()){status.textContent='O envio de respostas está indisponível neste momento.';return;}
-      questions.forEach((question,index)=>{answers[index]=Number(form.elements['question'+index].value);});
-      comment=form.elements.comment.value;
+      const fields=questions.map((_,index)=>form.elements['question'+index]);
+      const empty=open&&fields.find(field=>!field.value.trim());
+      if(empty){status.textContent='Responda às três perguntas para enviar.';empty.focus();return;}
+      fields.forEach((field,index)=>{answers[index]=open?field.value.trim():Number(field.value);});
+      comment=form.elements.comment?.value??'';
       void submit(form.firstElementChild);
     };
   }
   void load();
 }
 
-async function readOccurrenceResponses({repository,uid,id,questions,isCurrent}) {
+async function readOccurrenceResponses({repository,uid,id,questions,responseMode,isCurrent}) {
   async function readAll(list) {
     const entries=[];
     let cursor=null;
@@ -124,9 +132,9 @@ async function readOccurrenceResponses({repository,uid,id,questions,isCurrent}) 
   }
   const [entries,legacy]=await Promise.all([
     questions.length?readAll(repository.listOccurrenceResponses):[],
-    readAll(repository.listAnalyses)
+    responseMode==='open'?[]:readAll(repository.listAnalyses)
   ]);
-  return {questions,entries,legacy};
+  return {questions,entries,legacy,responseMode};
 }
 
 function bindOccurrenceResult(panel,{
@@ -151,7 +159,8 @@ function bindOccurrenceResult(panel,{
   }
 
   const preview=({text,dueDate,actions=[]})=>'<p class="occurrence-poll-final-text">'+escape(text)+'</p>'+
-    (actions.length?'<h5>Ações propostas</h5><ol>'+actions.map(action=>'<li>'+escape(action)+'</li>').join('')+'</ol>':'')+
+    (actions.length===1?'<h5>Plano de ação</h5><p>'+escape(actions[0])+'</p>':actions.length?
+      '<h5>Ações propostas</h5><ol>'+actions.map(action=>'<li>'+escape(action)+'</li>').join('')+'</ol>':'')+
     (dueDate?'<p><strong>Prazo da ação de melhoria</strong> <time datetime="'+escape(dueDate)+'">'+
       escape(formatDisplayDate(dueDate))+'</time></p>':'');
 
@@ -506,6 +515,7 @@ export function mountOccurrenceQuestionnaire(host,options) {
       if(entry.responsesClosedAt)response.innerHTML='<p role="status">Respostas da equipe encerradas.</p>';
       else if(published?.responsesUntil<=Date.now())response.innerHTML='<p role="status">O prazo de resposta terminou.</p>';
       else mountOccurrenceResponse(response,{...options,questions,questionnaireRevision,inline:published?.hasDocument,
+        responseMode:published?.responseMode,
         isCurrent:()=>isCurrent()&&!entry.responsesClosedAt&&!entry.analysisClosed});
     }
   }
@@ -513,7 +523,8 @@ export function mountOccurrenceQuestionnaire(host,options) {
     if(!sahmt||!entry.responsesClosedAt||entry.analysisClosed||!options.canInteract())return;
     mountGraFinalDocumentTools(finalTools,{
       entry,repository,uid,current:()=>isCurrent()&&options.canInteract(),
-      readResponses:()=>readOccurrenceResponses({...options,questions:published?.questions??[]}),
+      readResponses:()=>readOccurrenceResponses({...options,questions:published?.questions??[],responseMode:published?.responseMode}),
+      requirePlan:published?.responseMode==='open',
       onPublished:()=>{entry.analysisClosed=true;},
       onComplete:options.onWordPublished
     });
@@ -596,7 +607,7 @@ export function mountOccurrenceQuestionnaire(host,options) {
           :bindQuestionnaireEditor(config,options,savePreparation);
       } else if(entry.analysisClosed!==true)response.innerHTML='<p>Questionário ainda não publicado.</p>';
       if(canEdit)showFinalTools();
-      if(canEdit&&entry.analysisClosed!==true)onEditorReady?.({
+      if(canEdit&&entry.analysisClosed!==true&&published?.responseMode!=='open')onEditorReady?.({
         hasQuestionnaire:()=>Boolean(published),
         readResponses:()=>readOccurrenceResponses({...options,questions:published?.questions??[]}),
         stageDescription:description=>!published?.hasDocument&&editInteraction(description),

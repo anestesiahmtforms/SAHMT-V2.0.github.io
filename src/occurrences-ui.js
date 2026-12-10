@@ -6,6 +6,7 @@ import {mountOccurrenceFollowup} from './occurrence-followup-ui.js';
 import {readOccurrenceChain,setOccurrenceAnalysisState} from './occurrence-analysis-state.js';
 import {showOccurrenceConfirmation} from './occurrence-confirmation.js';
 import {occurrenceTopicLabel, occurrenceSubtopicMarker} from './occurrence-navigation-labels.js';
+import {OCCURRENCE_SHARED_SCORE_THEMES} from './occurrence-score-window.js';
 
 const FORM_ORDER = Object.freeze({A:['F01','F02','F03','F04','F05','F06','F07'],B:['F08'],C:['F09'],D:['F10']});
 const ICONS = Object.freeze({
@@ -177,10 +178,14 @@ export function occurrenceFormMarkup(form, catalogs = {}, displayName = '') {
     ${generalInputs}
     </div></section>`;
   const privacy=`<section class="occurrence-privacy"><label class="occurrence-anonymous"><input type="checkbox" name="anonymous"><span>Realizar registro anônimo</span></label><small id="occurrence-author-note">O nome do autor de um registro identificado fica visível apenas durante a preparação e análise pela equipe para administradores. O modo anônimo oculta o nome também no registro original.</small></section>`;
+  const scoring=`<label class="occurrence-field"><span>Tema para pontuação</span><select name="scoreTheme" required>
+    <option value="${form.id}">Tema desta categoria</option>
+    ${Object.entries(OCCURRENCE_SHARED_SCORE_THEMES).map(([id,label])=>`<option value="${id}">${escape(label)}</option>`).join('')}
+    </select><small>Por usuário, o primeiro registro de cada tema vale 3 pontos a cada três meses.</small></label>`;
   const classification=sections.classification.length?`<section class="occurrence-form-section"><h4>Classificação</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(sections.classification,catalogs,form.actionFollowup)}</div></section>`:'';
   const details=sections.details;
   const additional=details.length?`<section class="occurrence-form-section"><h4>Dados do formulário</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(details,catalogs,form.actionFollowup)}</div></section>`:'';
-  return `<dialog class="occurrence-dialog occurrence-registration-form" aria-labelledby="occurrence-form-title"><form class="occurrence-dialog__form" novalidate><header class="occurrence-dialog__header"><h3 id="occurrence-form-title" tabindex="-1" autofocus>${escape(form.title.toLocaleUpperCase('pt-BR'))}</h3></header><div class="occurrence-dialog__body"><p class="occurrence-privacy-note">No texto do relato, evite nomes e outros dados que identifiquem pessoas. O relato será disponibilizado à equipe.</p>${general}${classification}${additional}${privacy}<p class="occurrence-form-status" role="status" aria-live="polite"></p></div><footer class="occurrence-dialog__footer"><button type="button" class="secondary-button" data-occurrence-cancel>VOLTAR</button><button type="submit" class="primary-button" data-occurrence-save>SALVAR</button></footer></form></dialog>`;
+  return `<dialog class="occurrence-dialog occurrence-registration-form" aria-labelledby="occurrence-form-title"><form class="occurrence-dialog__form" novalidate><header class="occurrence-dialog__header"><h3 id="occurrence-form-title" tabindex="-1" autofocus>${escape(form.title.toLocaleUpperCase('pt-BR'))}</h3></header><div class="occurrence-dialog__body"><p class="occurrence-privacy-note">No texto do relato, evite nomes e outros dados que identifiquem pessoas. O relato será disponibilizado à equipe.</p>${general}${classification}${additional}${scoring}${privacy}<p class="occurrence-form-status" role="status" aria-live="polite"></p></div><footer class="occurrence-dialog__footer"><button type="button" class="secondary-button" data-occurrence-cancel>VOLTAR</button><button type="submit" class="primary-button" data-occurrence-save>SALVAR</button></footer></form></dialog>`;
 }
 
 const recoverableCatalogErrors = new Set(['OCCURRENCE_SESSION_INVALID', 'OCCURRENCE_PERMISSION_DENIED',
@@ -370,9 +375,10 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
       }
       saving=true;saveButton.disabled=true;if(cancelButton)cancelButton.disabled=true;saveButton.textContent='SALVANDO…';status.textContent='';
       try {pendingRecordId ||= idGenerator();const input={uid,displayName,anonymous:formElement.elements.anonymous.checked,formId,values,recordId:pendingRecordId,catalogs};
-        await submitOccurrenceWithFallback({repository,input,isCurrent});
+        const saved=await submitOccurrenceWithFallback({repository,input,isCurrent});
         if(!isCurrent())return;pendingRecordId=null;
-        moduleStatus.textContent='';
+        moduleStatus.textContent=saved.pointsStatus==='WINDOW_ALREADY_SCORED'?
+          'Ocorrência registrada. Este tema já pontuou nos últimos três meses.':'';
         if(appAnalysis)setGraMenuState('awaiting-preparation');
         refreshAnalysisButtons();
         status.textContent='';
