@@ -407,6 +407,24 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   margin: .75rem 0;
   line-height: 1.45;
 }
+.score-fixed-rules {
+  margin: .75rem 0 0;
+  padding: 0 .75rem;
+  border: 1px solid #9dbbb6;
+  border-radius: .65rem;
+  background: #fff;
+}
+.score-fixed-rules > div { padding: .65rem 0; }
+.score-fixed-rules > div + div { border-top: 1px solid #c6d9d6; }
+.score-fixed-rules dt { color: #173f4b; font-weight: 700; }
+.score-fixed-rules dd { margin: .2rem 0 0; }
+.score-rule-settings { margin-block-start: .75rem; }
+.score-rule-settings > summary {
+  padding: .55rem 0;
+  color: #173f4b;
+  cursor: pointer;
+  font-weight: 700;
+}
 .score-rule-row,
 .score-sections .functional-scoring-form {
   margin: .75rem 0 0;

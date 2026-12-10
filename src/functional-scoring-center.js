@@ -59,13 +59,23 @@ export async function mountScoringCenter(body, client, uid, current) {
     input.oninput=()=>status.textContent='';
     section.append(form);
   }
-  const sections=scoringSections.map(({title,note,items},i)=>{
+  const sections=scoringSections.map(({title,note,items,fixedItems,settingsTitle},i)=>{
     const section=addSection((i+1)+'. '+title,i<2?'':note);
     if(i<2){
       for(const [id] of items)rendered.add(id);
       return section;
     }
-    for(const [id,label,value] of items)row(section,id,title,label,value);
+    if(fixedItems){
+      section.insertAdjacentHTML('beforeend','<dl class="score-fixed-rules">'+fixedItems.map(([label,value])=>
+        '<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>');
+    }
+    const settings=settingsTitle?document.createElement('details'):section;
+    if(settingsTitle){
+      settings.className='score-rule-settings';
+      settings.innerHTML='<summary>'+esc(settingsTitle)+'</summary>';
+      section.append(settings);
+    }
+    for(const [id,label,value] of items)row(settings,id,title,label,value);
     return section;
   });
   const reviewButton=document.createElement('button');
