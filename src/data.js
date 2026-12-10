@@ -1551,12 +1551,16 @@ export async function updateEventRecord(eventId, input, uid, expectedVersion, re
   } catch (error) {
     if (error.code === 'stale-version') throw error;
     try {
-      if (await confirmCommittedEventEdit(eventId, updates, uid, requestId, expectedVersion + 1)) return {id: eventId, pendingFirestore: false, alreadyCommitted: true};
+      if (await confirmCommittedEventEdit(eventId, updates, uid, requestId, expectedVersion + 1)) {
+        dispatchOperationalEventScore(uid,eventId,expectedVersion+1);
+        return {id: eventId, pendingFirestore: false, alreadyCommitted: true};
+      }
     } catch {}
     if (!['unavailable', 'deadline-exceeded', 'network-request-failed'].includes(error.code) && navigator.onLine) throw error;
     throw unconfirmedWrite(error,requestId);
   }
   if(!unchanged && !operationalModuleEnabled('FJ'))void globalThis.sahmtMirrorConfirmedSource?.('events/'+eventId);
+  if(!unchanged)dispatchOperationalEventScore(uid,eventId,expectedVersion+1);
   return {id: eventId, pendingFirestore: false, unchanged};
 }
 
@@ -2419,6 +2423,11 @@ function stageEventProjection(batch, database, eventId, version, uid) {
   });
 }
 
+function dispatchOperationalEventScore(uid,eventId,version){
+  if(operationalModuleEnabled('FJ'))void import('./fj-score-dispatch.js')
+    .then(({dispatchFjScore})=>dispatchFjScore(uid,eventId,version)).catch(()=>{});
+}
+
 function canonicalValue(value) {
   if (value instanceof Date) return {$timestamp: value.getTime()};
   if (value && typeof value.toMillis === 'function') return {$timestamp: value.toMillis()};
@@ -2469,6 +2478,7 @@ async function sendOperationalRecordInFirestore(collectionName, data, {uid, requ
   buildRecordBatch(batch, {collectionName, data, uid, requestId}, targetDb);
   try {
     await batch.commit();
+    if(collectionName==='events')dispatchOperationalEventScore(uid,requestId,1);
     return {id: requestId, pendingFirestore: false};
   } catch (error) {
     try {
@@ -2514,6 +2524,7 @@ async function createScheduledEvent(data, {uid, requestId}) {
     const targetDb = await operationalDatabase('FJ', uid), batch = writeBatch(targetDb);
     buildRecordBatch(batch, {collectionName: 'events', data, uid, requestId}, targetDb);
     await batch.commit();
+    dispatchOperationalEventScore(uid,requestId,1);
     return {id: requestId, pendingFirestore: false, projectionQueued: true};
   }
   const scheduleRef = doc(db, 'scheduleDays', day);

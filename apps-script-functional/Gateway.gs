@@ -780,6 +780,10 @@ function fkContributionKey_(source,d) {
   return null;
 }
 
+function fkVersionedScheduleEntry_(value) {
+  return value.rule==='FJ_DAILY_EVENTS_V1'&&Number.isSafeInteger(value.ruleVersion)&&value.ruleVersion>0;
+}
+
 function fkConfiguredPoints_(source,row,refs,rules) {
   var d=row.value,original=source==='FG'?d.delta:d.points;
   if(!Number.isFinite(original)||!original)return original;
@@ -788,6 +792,7 @@ function fkConfiguredPoints_(source,row,refs,rules) {
     if(d.rule==='FG_DAILY_ACKNOWLEDGEMENT_V4'&&Number.isSafeInteger(d.ruleVersion)&&d.ruleVersion>0)return original;
     id=original>0?'check-credit':'check-debit'; scale=original>0?1:-1;
   }else if(source==='FJ'&&d.type==='atraso'&&Number.isInteger(d.eventVersion)&&Number.isInteger(original)&&original>=-6&&original<0){
+    if(fkVersionedScheduleEntry_(d))return original;
     id='delay-debit'; scale=original;
   }else if(source==='FC'){
     id={FC_OCCURRENCE_VERIFIED:'event-report',FA_OCCURRENCE_VERIFIED:'event-report',
@@ -882,6 +887,7 @@ function fkScoreEntry_(source,row,refs) {
   }else{
     label={atraso:'Atraso na escala',falta:'Ausência na escala',ausencia:'Ausência na escala'}[value.type]||'Lançamento de escala';
     when=fkScoreDate_(value.date)||fkScoreDate_(value.day)||when;
+    if(fkVersionedScheduleEntry_(value))when=fkScoreDate_(value.scoredAt)||when;
   }
   return Object.assign({label:label,points:points,when:when},reference?{reference:reference}:{},credit?{credit:credit}:{});
 }
@@ -1121,7 +1127,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
       'evidence.reportId','evidence.formId','evidence.indicatorId'],{limit:4001,where:performanceFilter}),
     feAwards,
     query(sources[3][0],'fgPerformanceLedger',['uid','day','delta','reason','rule','ruleVersion','createdAt'],{limit:4001}),
-    query(sources[4][0],'fjPerformanceLedger',['uid','date','day','type','points','createdAt','eventVersion'],{limit:4001})
+    query(sources[4][0],'fjPerformanceLedger',['uid','date','day','type','points','createdAt','eventVersion','rule','ruleVersion','scoredAt'],{limit:4001})
   ];
   var indicatorInput=query(sources[1][0],'qmentumScoreEvents',['uid','recipientUids','rule','reference','createdAt'],{limit:4001});
   var professionalProofs=query(sources[1][0],'professionalRegistrationFiles',['uid','digest','status','uploadedAt'],{

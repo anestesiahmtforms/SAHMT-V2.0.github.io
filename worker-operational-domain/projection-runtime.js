@@ -89,6 +89,22 @@ async function settleFjScore(store, item, projectedVersion) {
   });
 }
 
+export async function scoreFjFromActor(store,{eventId,version,review,uid}){
+  const itemId=eventId+'-'+version+(review?'-absence-score':'');
+  return store.transaction(async tx=>{
+    await assertProjectionFoldersReadable(tx);
+    const keys=[['eventProjectionOutbox',itemId],['events',eventId],['fjPerformanceLedger',eventId]];
+    const [outbox,source,ledger]=tx.getMany?await tx.getMany(keys):await Promise.all(keys.map(key=>tx.get(...key)));
+    const queued=outbox?.data,current=source?.data;
+    if(!queued||queued.actorUid!==uid||queued.eventId!==eventId||queued.version!==version||
+      (queued.kind??null)!==(review?absenceReviewKind:null))throw fail('DOMAIN_FJ_SCORE_DENIED',403);
+    if(current?.version!==version||!['PENDING','SCORE_PENDING'].includes(queued.status))
+      return {code:'DOMAIN_FJ_SCORE_ALREADY_PROCESSED'};
+    await applyFjScore(tx,eventId,current,ledger?.data);
+    return {code:'DOMAIN_FJ_SCORE_CONFIRMED'};
+  });
+}
+
 async function deferFjScore(store,item,projectedVersion,error) {
   await store.transaction(async tx=>{
     await assertProjectionFoldersReadable(tx);
@@ -100,7 +116,7 @@ async function deferFjScore(store,item,projectedVersion,error) {
   });
 }
 
-export async function drainEventProjections({station, store, secret, fetchImpl = fetch, scoreFj = false} = {}) {
+export async function drainEventProjections({station, store, secret, fetchImpl = fetch, scoreFj = false, queueFjScore = scoreFj} = {}) {
   try{await assertProjectionFoldersReadable(store);}
   catch(error){if(error.code==='DOMAIN_FOLDER_DISABLED')return {station,completed:0,failed:0,paused:true};throw error;}
   if (station === 'FI') requireSecret(secret);
@@ -134,7 +150,7 @@ export async function drainEventProjections({station, store, secret, fetchImpl =
           active: source.data.active, scheduleSigla: source.data.scheduleSigla || '', memberSigla: source.data.memberSigla || '',
           actorUid: source.data.updatedByUid || source.data.createdByUid || (source.data.sheetDeleted === true ? 'native:' + station.toLowerCase() + '-sheet' : ''), ...delay});
         let reply;
-        if (station === 'FJ') reply = await applyEventProjection(event, store, scoreFj?item:null);
+        if (station === 'FJ') reply = await applyEventProjection(event, store, queueFjScore?item:null);
         else {
         await assertProjectionFoldersReadable(store);
         const body = JSON.stringify(event);
@@ -145,8 +161,8 @@ export async function drainEventProjections({station, store, secret, fetchImpl =
         if (!response.ok || reply.eventId !== event.eventId || !Number.isSafeInteger(reply.version) || reply.version < event.version ||
             !['APPLIED', 'ALREADY_APPLIED', 'WAITING_SCHEDULE'].includes(reply.status)) throw fail('DOMAIN_PROJECTION_DELIVERY_UNAVAILABLE');
         }
-        if (station === 'FJ' && scoreFj) {
-          newScores.push({item,version:reply.version});
+        if (station === 'FJ' && queueFjScore) {
+          if(scoreFj)newScores.push({item,version:reply.version});
           continue;
         }
         await store.transaction(async transaction => {

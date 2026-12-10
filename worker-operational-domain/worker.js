@@ -1,7 +1,7 @@
 import {DOMAIN_PROJECTS, FA_PROJECT, MODULE_LEASE_SECONDS, boundedJson, canEnterModule, fail, serviceIdentity, verifyFaSession} from './identity.js';
 import {decodeFields} from '../worker-training/firestore.js';
 import {createModuleStore} from './module-store.js';
-import {applyEventProjection, verifyProjectionRequest, drainEventProjections} from './projection-runtime.js';
+import {applyEventProjection, verifyProjectionRequest, drainEventProjections, scoreFjFromActor} from './projection-runtime.js';
 
 export function createOperationalDomainWorker({verify = verifyFaSession, createService = serviceIdentity, createStore = createModuleStore, fetchImpl = fetch} = {}) {
   const storeFor = (env, scheduled=false) => {
@@ -10,12 +10,15 @@ export function createOperationalDomainWorker({verify = verifyFaSession, createS
     return createStore({station: env.MODULE_STATION, getAccessToken: () => service.accessToken(), fetchImpl,
       ...(scheduled && env.MODULE_STATION==='FJ'?{scheduledRequestLimit:44}:{})});
   };
-  return {async scheduled(_controller, env, ctx) {
+  return {async scheduled(controller, env, ctx) {
     if (['FH', 'FG'].includes(env.MODULE_STATION)) return;
     if (env.MODULE_CUTOVER_ACTIVE !== 'true') return;
     if (DOMAIN_PROJECTS[env.MODULE_STATION] !== env.MODULE_PROJECT_ID) throw fail('DOMAIN_CONFIG_REQUIRED');
+    const scoreEnabled=env.FJ_PERFORMANCE_ENABLED==='true';
+    const minuteProjection=env.FJ_SCORE_RECOVERY_HOURLY==='true'&&controller?.cron==='* * * * *';
     ctx.waitUntil(drainEventProjections({station: env.MODULE_STATION, store: storeFor(env,true),
-      secret: env.EVENT_PROJECTION_SHARED_SECRET, scoreFj: env.FJ_PERFORMANCE_ENABLED === 'true', fetchImpl}).then(result => console.log(JSON.stringify({code: 'DOMAIN_PROJECTION_DRAIN', ...result}))));
+      secret: env.EVENT_PROJECTION_SHARED_SECRET, queueFjScore:scoreEnabled,scoreFj:scoreEnabled&&!minuteProjection,
+      fetchImpl}).then(result => console.log(JSON.stringify({code: 'DOMAIN_PROJECTION_DRAIN', ...result}))));
   }, async fetch(request, env) {
     const station = env.MODULE_STATION, projectId = DOMAIN_PROJECTS[station];
     const headers = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin'};
@@ -36,7 +39,8 @@ export function createOperationalDomainWorker({verify = verifyFaSession, createS
     if (!origin || !String(env.ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).includes(origin)) return json({code: 'DOMAIN_ORIGIN_DENIED'}, 403);
     Object.assign(headers, {'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Firebase-AppCheck'});
-    if (path !== '/v1/session') return json({code: 'DOMAIN_NOT_FOUND'}, 404);
+    const scoreRequest=station==='FJ'&&path==='/v1/event-score';
+    if (path !== '/v1/session'&&!scoreRequest) return json({code: 'DOMAIN_NOT_FOUND'}, 404);
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
     if (request.method !== 'POST') return json({code: 'DOMAIN_METHOD_DENIED'}, 405);
     let phase = 'input';
@@ -44,7 +48,10 @@ export function createOperationalDomainWorker({verify = verifyFaSession, createS
       if (!request.headers.get('Content-Type')?.startsWith('application/json')) throw fail('DOMAIN_INPUT_INVALID', 400);
       if (Number(request.headers.get('Content-Length')) > 1024) throw fail('DOMAIN_BODY_LIMIT', 413);
       const body = await boundedJson(request, 1024);
-      if (!body || Array.isArray(body) || Object.keys(body).length) throw fail('DOMAIN_INPUT_INVALID', 400);
+      if(!body||Array.isArray(body)||(scoreRequest
+        ? Object.keys(body).length!==3||!/^[A-Za-z0-9_.@+:%-]{1,140}$/.test(body.eventId||'')||
+          !Number.isSafeInteger(body.version)||body.version<1||typeof body.review!=='boolean'
+        : Object.keys(body).length))throw fail('DOMAIN_INPUT_INVALID',400);
       phase = 'fa-session';
       const actor = await verify(request.headers.get('Authorization'), {apiKey: env.FA_PUBLIC_API_KEY, fetchImpl});
       if (env.MODULE_CUTOVER_ACTIVE !== 'true') throw fail('DOMAIN_MODULE_NOT_ACTIVE');
@@ -81,6 +88,10 @@ export function createOperationalDomainWorker({verify = verifyFaSession, createS
       const document = await boundedJson(response, 65536);
       if (!response.ok) throw fail('DOMAIN_STORE_UNAVAILABLE');
       if (!canEnterModule(decodeFields(document.fields || {}), actor, station)) throw fail('DOMAIN_FORBIDDEN', 403);
+      if(scoreRequest){
+        if(env.FJ_PERFORMANCE_ENABLED!=='true')throw fail('DOMAIN_FJ_SCORE_INACTIVE');
+        return json(await scoreFjFromActor(storeFor(env),{...body,uid:actor.uid}));
+      }
       phase = 'custom-token';
       return json({station, projectId, uid: actor.uid, customToken: service.customToken(actor), expiresIn: MODULE_LEASE_SECONDS});
     } catch (error) {

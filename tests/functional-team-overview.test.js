@@ -115,7 +115,7 @@ test('FK consolidates daily at 02:00 Brasília and ignores the retired weekly tr
  assert.equal(calls,1);
 });
 
-function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false,versionedChecklist=false}={}){
+function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false,versionedChecklist=false,versionedSchedule=false}={}){
  const requests=[],writes=[];
  const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
  const scriptProperties=new Map();
@@ -189,6 +189,16 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   data.fgPerformanceLedger[0][1]={uid,delta:4,day:'2026-11-23',rule:'FG_DAILY_ACKNOWLEDGEMENT_V4',
    ruleVersion:1,reason:'CHECKLIST_LATE_COMPENSATION',createdAt:updatedAt};
   data.functionalScoringRules.push(['check-credit',{points:2,version:1,updatedAt:'2026-11-22T00:00:00Z',revisions:[]}]);
+ }
+ if(versionedSchedule){
+  const base={uid,type:'atraso',date:'2026-11-23',eventVersion:2,createdAt:updatedAt};
+  const current={...base,rule:'FJ_DAILY_EVENTS_V1',ruleVersion:1,scoredAt:'2026-11-27T18:30:00Z'};
+  data.fjPerformanceSummaries[0][1].total=-10;
+  data.fjPerformanceLedger=[
+   ['legacy',{...base,points:-1}],['delay',{...current,points:-2}],['absence',{...current,type:'falta',points:-7}],
+   ['cancelled',{...current,points:0}]
+  ];
+  data.functionalScoringRules.push(['delay-debit',{points:3,version:1,updatedAt:'2026-11-22T00:00:00Z',revisions:[]}]);
  }
  if(adjusted){
    const key=['indicators','qmentumParticipations/part',0];
@@ -331,6 +341,24 @@ test('FK keeps the applied versioned Checklist value and its reason even with a 
  assert.equal(fg.complete,true);
  assert.equal(fg.entries[0].points,4);
  assert.match(fg.entries[0].label,/Compensação/);
+});
+
+test('FK applies the historical schedule multiplier only to legacy entries and keeps the revised event once',()=>{
+ const f=performanceFixture({versionedSchedule:true});
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const detail=f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith('/functionalPerformanceDetails/member')).update.fields);
+ const fj=detail.sections.find(section=>section.source==='FJ');
+ assert.equal(fj.total,-12);
+ assert.equal(fj.complete,true);
+ assert.equal(fj.entries.length,3);
+ const delay=fj.entries.find(entry=>entry.points===-2),absence=fj.entries.find(entry=>entry.points===-7);
+ assert.equal(delay.label,'Atraso na escala');
+ assert.equal(absence.label,'Ausência na escala');
+ assert.equal(delay.when,Date.parse('2026-11-27T18:30:00Z'));
+ assert.equal(fj.entries.find(entry=>entry.points===-3).when,'2026-11-23');
+ const query=f.requests.map(row=>row.body?.structuredQuery).find(q=>q?.from[0].collectionId==='fjPerformanceLedger');
+ const fields=query.select.fields.map(row=>row.fieldPath);
+ for(const key of ['rule','ruleVersion','scoredAt'])assert.ok(fields.includes(key),key);
 });
 
 test('FK includes all three indicator events using defaults and the Central revision in force',()=>{

@@ -44,6 +44,24 @@ function eventRecord(station = 'FI', uid = station === 'FJ' ? 'admin' : 'member'
     status: 'OPEN', active: true, createdByUid: uid, updatedByUid: uid, createdByName: name, updatedByName: name,
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(), version: 1};
 }
+
+test('Escala scoring versions require the scoring administrator and immutable future dates',async()=>{
+  await seed('FJ','users/scorer',{...member,uid:'scorer',email:'wx2064@gmail.com',permissions:{admin:true}});
+  const account=db('FJ','scorer');
+  const path='fjScoringConfig/schedule-events';
+  const today=new Date(Date.now()-3*60*60000).toISOString().slice(0,10);
+  const day=shiftDateKey(today,2);
+  const row={effectiveDay:day,delayDebit:2,absenceDebit:12,justification:'Alteração aprovada',version:1,publishedAt:Date.now(),publishedBy:'scorer'};
+  const config=(revision,versions,draft=null)=>({revision,versions,draft,updatedBy:'scorer',updatedAt:serverTimestamp()});
+  await assertFails(setDoc(doc(db('FJ','admin'),path),config(1,[row])));
+  await assertFails(setDoc(doc(account,path),config(1,[{...row,effectiveDay:today}])));
+  await assertFails(setDoc(doc(account,path),config(1,[{...row,effectiveDay:'2099-02-31'}])));
+  await assertSucceeds(setDoc(doc(account,path),config(1,[row])));
+  await assertFails(getDoc(doc(db('FJ'),path)));
+  await assertFails(setDoc(doc(account,path),config(2,[{...row,delayDebit:8}])));
+  await assertSucceeds(setDoc(doc(account,path),config(2,[row],{effectiveDay:'',delayDebit:1,absenceDebit:12,justification:''})));
+  await assertFails(setDoc(doc(account,'fjPerformanceChanges/change'),{points:-2}));
+});
 test('only destination custom sessions derived from FA may access each module', async () => {
   for (const station of ['FI', 'FJ']) {
     await assertSucceeds(getDoc(doc(db(station), 'users/member')));

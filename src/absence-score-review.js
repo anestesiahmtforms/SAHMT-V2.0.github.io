@@ -2,6 +2,7 @@ import {collection,doc,documentId,getDocFromServer,getDocsFromServer,limit,order
 import {getOperationalModuleDatabase} from './operational-module-firebase.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {getFunctionalFirestore} from './functional-firebase.js';
+import {fjRuleForDay,fjScoringConfigId} from './fj-scoring-policy.js';
 
 const types=['Ausência','Ausencia','Falta','AUSENCIA','FALTA','AUSÊNCIA'];
 const pageSize=12;
@@ -10,6 +11,7 @@ export async function openAbsenceReview(host, uid, current) {
     getOperationalModuleDatabase('FJ',uid,{realtime:true}),
     getDocFromServer(doc(getFunctionalFirestore(),'functionalScoringRules','absence-debit'))
   ]);
+  const config=(await getDocFromServer(doc(db,'fjScoringConfig',fjScoringConfigId))).data();
   if (!current()) return;
   const value=rule.data()?.points;
   const suggested=Number.isInteger(value)&&value>=0&&value<=1000?value:12;
@@ -36,7 +38,8 @@ export async function openAbsenceReview(host, uid, current) {
         const form = document.createElement('form');
         form.className = 'functional-scoring-form';
         form.innerHTML = '<h4>'+esc(event.memberSigla)+' · '+esc(event.date)+'</h4><label>Justificativa da decisão<textarea name="reason" required maxlength="1000"></textarea></label><label>Pontos a lançar<input type="number" step="1" max="0" min="-1000" name="points" required></label><button class="secondary-button">Confirmar decisão</button><p role="status"></p>';
-        form.elements.points.value = -suggested;
+        const scheduledRule=fjRuleForDay(config?.versions??[],event.date);
+        form.elements.points.value = -(scheduledRule?.absenceDebit??suggested);
         form.onsubmit = async e => {
           e.preventDefault();
           if (!current() || form.querySelector('button').disabled) return;
@@ -57,6 +60,8 @@ export async function openAbsenceReview(host, uid, current) {
               });
             });
             if (current()) {form.remove();status.textContent='Decisão registrada. O lançamento será processado pela Escala.';}
+            void import('./fj-score-dispatch.js').then(({dispatchFjScore})=>dispatchFjScore(uid,row.id,event.version,true))
+              .then(code=>{if(current()&&code==='DOMAIN_FJ_SCORE_CONFIRMED')status.textContent='Decisão e pontuação confirmadas pela Escala.';}).catch(()=>{});
           } catch {if(current()){form.querySelector('p').textContent='Não foi possível confirmar. Reabra as pendências para conferir a versão atual.';form.querySelector('button').disabled=false;}}
         };
         list.append(form);

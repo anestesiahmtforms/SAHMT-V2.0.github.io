@@ -9,7 +9,7 @@ export function createModuleStore({station, getAccessToken, fetchImpl = fetch, s
   const fjPerformanceCollections = ['fjPerformanceLedger', 'fjPerformanceSummaries'];
   const boundedSchedule = station === 'FJ' && Number.isFinite(scheduledRequestLimit);
   let requests = 0;
-  if (station === 'FJ') readable.push('absenceScoreReviews', 'contacts', ...fjPerformanceCollections);
+  if (station === 'FJ') readable.push('absenceScoreReviews', 'contacts', 'fjScoringConfig', 'fjPerformanceChanges', ...fjPerformanceCollections);
   const name = (collection, id) => {
     if (!(readable.includes(collection)||collection==='runtimePolicy'&&id==='folders') || (!/^[A-Za-z0-9_.@+:%-]{1,180}$/.test(id || '') || ['.','..'].includes(id))) throw fail('DOMAIN_STORE_PATH_DENIED', 400);
     return prefix + '/' + collection + '/' + id;
@@ -86,6 +86,11 @@ export function createModuleStore({station, getAccessToken, fetchImpl = fetch, s
             if (station !== 'FJ' || !fjPerformanceCollections.includes(collection)) throw fail('DOMAIN_STORE_PATH_DENIED', 403);
             writes.push({update:{name:name(collection,id),fields:encodeFields(value)}, updateTransforms:transform('updatedAt')});
             scoreChanged = true;
+          },
+          appendFjScoreChange(id,value){
+            if(station!=='FJ')throw fail('DOMAIN_STORE_PATH_DENIED',403);
+            writes.push({update:{name:name('fjPerformanceChanges',id),fields:encodeFields(value)},
+              currentDocument:{exists:false},updateTransforms:transform('createdAt')});
           },
           setProjection(id, value) {
             if (station !== 'FJ') throw fail('DOMAIN_STORE_PATH_DENIED', 403);

@@ -13,6 +13,7 @@ test('FJ scores only active delays and absences',()=>{
 });
 
 test('FJ reconciles retries, edits, reassignments and cancellations without double counting',async()=>{
+  const history=new Map();
   const documents = new Map([
     ['contacts/AA',{sigla:'AA',email:'first@example.test'}],
     ['contacts/BB',{sigla:'BB',email:'second@example.test'}]
@@ -20,7 +21,8 @@ test('FJ reconciles retries, edits, reassignments and cancellations without doub
   const tx = {
     async get(collection,id){const data=documents.get(collection+'/'+id);return data?{data}:null;},
     async findFjUsers(email){const id=email.split('@')[0];return [{id,data:{uid:id,active:true,access:true}}];},
-    setFjPerformance(collection,id,data){documents.set(collection+'/'+id,data);}
+    setFjPerformance(collection,id,data){documents.set(collection+'/'+id,data);},
+    appendFjScoreChange(id,data){assert.equal(history.has(id),false);history.set(id,data);}
   };
   const store = {transaction:fn=>fn(tx)};
   const event = {active:true,date:'2026-11-13',memberSigla:'AA',eventType:'ATRASO',delayMultiple:1};
@@ -43,4 +45,26 @@ test('FJ reconciles retries, edits, reassignments and cancellations without doub
   await reconcile({active:false});
   assert.equal(total('second'),0);
   assert.equal(documents.get('fjPerformanceLedger/event').points,0);
+
+  documents.set('fjScoringConfig/schedule-events',{versions:[
+    {version:1,effectiveDay:'2026-12-10',delayDebit:2,absenceDebit:12},
+    {version:2,effectiveDay:'2026-12-20',delayDebit:4,absenceDebit:15}
+  ]});
+  await reconcile({version:2,date:'2026-12-11',delayMultiple:3});
+  assert.equal(total('first'),-6);
+  assert.equal(documents.get('fjPerformanceLedger/event').ruleVersion,1);
+  await reconcile({version:3,date:'2026-12-20',delayMultiple:3});
+  assert.equal(total('first'),-12);
+  assert.equal(documents.get('fjPerformanceLedger/event').ruleVersion,2);
+  await reconcile({version:4,date:'2026-12-09',delayMultiple:3});
+  assert.equal(total('first'),-3);
+  assert.equal(documents.get('fjPerformanceLedger/event').ruleVersion,undefined);
+  documents.set('absenceScoreReviews/event',{memberSigla:'BB',date:'2026-12-20',eventVersion:5,points:0,reviewerUid:'admin'});
+  const revised={version:5,date:'2026-12-20',memberSigla:'BB',eventType:'Ausência'};
+  await reconcile(revised);
+  await reconcile(revised);
+  assert.equal(total('first'),0);
+  assert.equal(documents.get('fjPerformanceLedger/event').ruleVersion,2);
+  assert.equal(history.get('event-5-review').reviewerUid,'admin');
+  assert.equal(history.get('event-5-review').applied.points,0);
 });

@@ -1,11 +1,51 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectionHeaders, verifyProjectionRequest, applyEventProjection, drainEventProjections} from '../worker-operational-domain/projection-runtime.js';
+import {projectionHeaders, verifyProjectionRequest, applyEventProjection, drainEventProjections, scoreFjFromActor} from '../worker-operational-domain/projection-runtime.js';
 import {createOperationalDomainWorker} from '../worker-operational-domain/worker.js';
 import {createModuleStore} from '../worker-operational-domain/module-store.js';
 const secret = 'synthetic'.repeat(8), now = 1800000000000;
 const event = {eventId: 'event', version: 2, date: '2026-11-06', active: true, scheduleSigla: 'AA', memberSigla: 'BB', actorUid: 'member'};
 const body = JSON.stringify(event);
+
+test('the request owner can immediately score the persisted event without consuming its schedule work',async()=>{
+ const store=memoryStore(),rows=store.documents;
+ rows.set('events/event',{...event,eventType:'ATRASO',delayMultiple:3,updatedByUid:'member'});
+ rows.set('eventProjectionOutbox/event-2',{status:'PENDING',eventId:'event',version:2,actorUid:'member'});
+ rows.set('contacts/BB',{sigla:'BB',email:'member@example.test'});
+ const params={eventId:'event',version:2,review:false};
+ await assert.rejects(scoreFjFromActor(store,{...params,uid:'another'}),{code:'DOMAIN_FJ_SCORE_DENIED'});
+ assert.equal(rows.has('fjPerformanceLedger/event'),false);
+ const actor={...params,uid:'member'};
+ await scoreFjFromActor(store,actor);
+ await scoreFjFromActor(store,actor);
+ assert.equal(rows.get('fjPerformanceSummaries/subject').total,-3);
+ assert.equal(rows.get('eventProjectionOutbox/event-2').status,'PENDING');
+});
+
+test('the minute projection leaves score recovery to the hourly invocation',async()=>{
+ const store=memoryStore(),rows=store.documents;
+ rows.set('events/event',{...event,eventType:'ATRASO',delayMultiple:3,updatedByUid:'member'});
+ rows.set('eventProjectionOutbox/event-2',{status:'PENDING',eventId:'event',version:2,actorUid:'member'});
+ rows.set('contacts/BB',{sigla:'BB',email:'member@example.test'});
+ store.listPending=async({scoreFj})=>{
+  const data=rows.get('eventProjectionOutbox/event-2');
+  return data.status==='PENDING'||scoreFj&&data.status==='SCORE_PENDING'?[{id:'event-2',collection:'eventProjectionOutbox',data}]:[];
+ };
+ const worker=createOperationalDomainWorker({createStore:()=>store,createService:()=>({})});
+ const env={MODULE_STATION:'FJ',MODULE_PROJECT_ID:'sahmt-escala-fj',MODULE_CUTOVER_ACTIVE:'true',
+  MODULE_SERVICE_ACCOUNT_JSON:'{}',FJ_PERFORMANCE_ENABLED:'true',FJ_SCORE_RECOVERY_HOURLY:'true'};
+ const run=async cron=>{
+  const tasks=[];
+  await worker.scheduled({cron},env,{waitUntil:task=>tasks.push(task)});
+  await Promise.all(tasks);
+ };
+ await run('* * * * *');
+ assert.equal(rows.get('eventProjectionOutbox/event-2').status,'SCORE_PENDING');
+ assert.equal(rows.has('fjPerformanceLedger/event'),false);
+ await run('0 * * * *');
+ assert.equal(rows.get('eventProjectionOutbox/event-2').status,'DONE');
+ assert.equal(rows.get('fjPerformanceSummaries/subject').total,-3);
+});
 
 function trackReads(store){const calls=[],get=store.get.bind(store),list=store.listPending.bind(store);store.get=async(c,id)=>{calls.push(c+'/'+id);return get(c,id);};store.listPending=async()=>{calls.push('queue');return list();};return calls;}
 test('disabled FI/FJ projection folders stop before queue or source reads and preserve pending entries',async()=>{

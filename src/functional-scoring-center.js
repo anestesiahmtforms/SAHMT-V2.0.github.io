@@ -6,6 +6,8 @@ import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {absenceScoreRoute} from './operational-session-route.js';
 import {mountChecklistRules} from './fg-scoring-center.js';
 import {requestFgScoring} from './fg-scoring-client.js';
+import {mountScheduleRules} from './fj-scoring-center.js';
+import {readFjScoring,saveFjScoring} from './fj-scoring-config.js';
 
 export async function mountScoringCenter(body, client, uid, current) {
   const rules = await readScoreRules();
@@ -58,8 +60,8 @@ export async function mountScoringCenter(body, client, uid, current) {
     section.append(form);
   }
   const sections=scoringSections.map(({title,note,items},i)=>{
-    const section=addSection((i+1)+'. '+title,i===0?'':note);
-    if(i===0){
+    const section=addSection((i+1)+'. '+title,i<2?'':note);
+    if(i<2){
       for(const [id] of items)rendered.add(id);
       return section;
     }
@@ -99,6 +101,7 @@ export async function mountScoringCenter(body, client, uid, current) {
   const feedback=(section,message)=>{const p=document.createElement('p');p.textContent=message;section.append(p);};
   await Promise.all([
     mountChecklistRules(sections[0],uid,rules,current,requestFgScoring),
+    mountScheduleRules(sections[1],uid,rules,current,readFjScoring,saveFjScoring),
     (async()=>{try{const data=await import('./data.js');let rule=await data.getManagementTaskScoringRule();
       if(current())row(sections[6],'management','Gestão','Conclusão de tarefa revisada',rule?.points??10,{save:async points=>{
         rule=await data.saveManagementTaskScoringRule({name:rule?.name??'Conclusão de tarefa',description:rule?.description??'',version:rule?.version??0,active:rule?.active??true,points},uid);

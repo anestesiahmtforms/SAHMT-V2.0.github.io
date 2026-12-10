@@ -5,13 +5,13 @@ import {absenceScoreRoute,bindOperationalSessionRoute,operationalSessionConsumer
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 
-test('FJ opens from the exact absence review page and closes on return to scoring or administration',()=>{
+test('FJ opens for scoring and absence review, then closes on return to administration',()=>{
  const states=[];
  const session={setActive:active=>{states.push(active);return Promise.resolve();}};
- for(const hash of ['#/fi-control','#/fi-control/pontuacao',absenceScoreRoute,'#/fi-control/pontuacao']){
+ for(const hash of ['#/fi-control','#/fi-control/pontuacao',absenceScoreRoute,'#/fi-control']){
   synchronizeOperationalSessionRoute({station:'FJ',session,readRoute:()=>operationalSessionConsumer('fi-control',hash)});
  }
- assert.deepEqual(states,[false,false,true,false]);
+ assert.deepEqual(states,[false,true,true,false]);
 });
 function fixture({signInDelay, exchangeError, claimsOverride, station = 'FJ'} = {}) {
   let clock = 1800000000000, listener;
