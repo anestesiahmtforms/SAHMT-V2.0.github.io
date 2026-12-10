@@ -795,11 +795,13 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     result.onclick=event=>{
       const button=event.target.closest('[data-fk-activity-person]');
       const targetUid=button?.dataset.fkActivityPerson;
-      return openRankedPerson(targetUid&&rows.find(row=>row.uid===targetUid),button);
+      // Only the authenticated member may open their own itemized score history.
+      if(targetUid!==uid)return;
+      return openRankedPerson(rows.find(row=>row.uid===uid),button);
     };
 
     async function openRankedPerson(person,button){
-      if(!person||!listing()||showingPerson)return;
+      if(!person||person.uid!==uid||!listing()||showingPerson)return;
       const target=++detailRequest,group=selected;
       showingPerson=true;
       memberButton=button;
