@@ -5672,7 +5672,7 @@ async function render() {
       }
       if (!pilot&&!searchOnly&&page==='contribuicoes'){
         if(!scoreAdministrator&&!graReviewer){navigate('fi-control');return;}
-        const [{mountFiContributions},{fiControlRequest},{waitForGoogleProjectSession},scores]=await Promise.all([
+        const [{mountFiContributions},{fiControlRequest},{waitForGoogleProjectSession,getGoogleProjectAuth},scores]=await Promise.all([
           import('./fi-contributions-ui.js'),import('./fi-control-client.js'),import('./google-project-auth-runtime.js'),
           import('./functional-contribution-scores.js'),import('./fi-control.css')
         ]);
@@ -5688,8 +5688,18 @@ async function render() {
           if(live())mountFiContributions(host,{
             request:(action,input)=>fiControlRequest(action,input,uid,{signal:controller.signal}),
             readScores:scores.readContributionScores,
-            saveScore:(item,source,points,version)=>scoreAdministrator?scores.saveContributionScore(item,source,points,version,uid,live):
-              fiControlRequest('contributions.review',{reference:item.reference,uid:item.uid,points,version},uid,{signal:controller.signal}),
+            saveScore:async(item,source,points,version,note)=>{
+              if(source==='documents'&&item.trainingReview&&scoreAdministrator){
+                if(!await waitForGoogleProjectSession('FB',{isCurrent:live}))throw Error('FB_SESSION_REQUIRED');
+                const {createHtmlTrainingApi}=await import('./html-training.js');
+                const review=createHtmlTrainingApi(getGoogleProjectAuth('FB'),uid,live);
+                const {state}=await review('REVIEW',{trainingId:item.trainingReview.trainingId,uid:item.uid,expectedVersion:version,points,note},
+                  {signal:controller.signal});
+                return {version:state.version,cents:Math.round(state.suggestionDecision.points*100)};
+              }
+              if(scoreAdministrator)return scores.saveContributionScore(item,source,points,version,uid,live);
+              return fiControlRequest('contributions.review',{reference:item.reference,uid:item.uid,points,version},uid,{signal:controller.signal});
+            },
             graOnly:!scoreAdministrator,
             current:live
           });

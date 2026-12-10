@@ -15,12 +15,27 @@ const button = (action, label, extra='') => `<button type="button" data-ht="${ac
 const field = (name,label,value='',type='text',extra='') => `<label class="ht-field">${h(label)}<input name="${h(name)}" type="${type}" value="${h(value)}" ${extra}></label>`;
 const area = (name,label,value='',extra='') => `<label class="ht-field">${h(label)}<textarea name="${h(name)}" ${extra}>${h(value)}</textarea></label>`;
 
-export async function createHtmlTrainingClient(user) {
-  if (deployment.target !== 'FB' || deployment.projectId !== 'sahmt-gestao-5ae66') throw new Error('Treinamentos disponíveis somente no ambiente FB.');
+export function createHtmlTrainingApi(auth,uid,current=()=>true) {
   const endpoint = String(import.meta.env.VITE_HTML_TRAINING_ENDPOINT || '').trim();
   if (!endpoint) throw new Error('Treinamentos indisponíveis: o serviço HTML ainda não foi configurado neste ambiente.');
   const url = new URL(endpoint);
   if (url.protocol !== 'https:' && !(['localhost','127.0.0.1'].includes(url.hostname) && import.meta.env.DEV)) throw new Error('Endereço do serviço de treinamentos inválido.');
+  const valid = () => current()&&auth?.currentUser?.uid === uid && auth.app?.options?.projectId === 'sahmt-gestao-5ae66';
+  return async (action,input,{signal}={})=>{
+    if (!valid()) throw Object.assign(new Error('Sua sessão mudou. Entre novamente.'),{code:'SESSION_CHANGED'});
+    const user=auth.currentUser,token=await user.getIdToken();
+    if (!valid()||auth.currentUser!==user) throw Object.assign(new Error('Sua sessão mudou.'),{code:'SESSION_CHANGED'});
+    const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({action,input}),cache:'no-store',credentials:'omit',signal});
+    if (!valid()||auth.currentUser!==user) throw Object.assign(new Error('Sua sessão mudou.'),{code:'SESSION_CHANGED'});
+    const data = await response.json();
+    if(!response.ok&&folderErrorMessages[data.code])throw Object.assign(new Error(folderErrorMessages[data.code]),{code:data.code,status:response.status});
+    if (!response.ok) throw Object.assign(new Error(data.message || ({TRAINING_READING_REQUIRED:'Atualize o aplicativo e reabra o documento para validar a leitura completa.',TRAINING_READING_INCOMPLETE:'Percorra todos os trechos e aguarde o tempo de leitura antes de continuar.',TRAINING_READING_SESSION_CHANGED:'A leitura foi aberta em outro acesso. Reabra o documento para continuar aqui.',TRAINING_READING_PLAN_UNAVAILABLE:'A validação deste material está sendo preparada. Tente novamente em instantes.'}[data.code]) || 'Não foi possível concluir a operação.'),{code:data.code || data.error?.code,status:response.status});
+    return data;
+  };
+}
+
+export async function createHtmlTrainingClient(user) {
+  if (deployment.target !== 'FB' || deployment.projectId !== 'sahmt-gestao-5ae66') throw new Error('Treinamentos disponíveis somente no ambiente FB.');
   const [{ auth },{onAuthStateChanged}] = await Promise.all([import('./firebase-auth.js'),import('firebase/auth')]);
   const valid = () => auth?.currentUser?.uid === user.uid && auth.app?.options?.projectId === 'sahmt-gestao-5ae66';
   return {
@@ -40,17 +55,7 @@ export async function createHtmlTrainingClient(user) {
       }).catch(()=>{if(!disposed)offline();});
       return ()=>{disposed=true;unsubscribe?.();globalThis.removeEventListener?.('offline',offline);};
     },
-    async api(action,input,{signal}={}) {
-      if (!valid()) throw Object.assign(new Error('Sua sessão mudou. Entre novamente.'),{code:'SESSION_CHANGED'});
-      const token = await auth.currentUser.getIdToken();
-      if (!valid()) throw Object.assign(new Error('Sua sessão mudou.'),{code:'SESSION_CHANGED'});
-      const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({action,input}),cache:'no-store',credentials:'omit',signal});
-      if (!valid()) throw Object.assign(new Error('Sua sessão mudou.'),{code:'SESSION_CHANGED'});
-      const data = await response.json();
-      if(!response.ok&&folderErrorMessages[data.code])throw Object.assign(new Error(folderErrorMessages[data.code]),{code:data.code,status:response.status});
-      if (!response.ok) throw Object.assign(new Error(data.message || ({TRAINING_READING_REQUIRED:'Atualize o aplicativo e reabra o documento para validar a leitura completa.',TRAINING_READING_INCOMPLETE:'Percorra todos os trechos e aguarde o tempo de leitura antes de continuar.',TRAINING_READING_SESSION_CHANGED:'A leitura foi aberta em outro acesso. Reabra o documento para continuar aqui.',TRAINING_READING_PLAN_UNAVAILABLE:'A validação deste material está sendo preparada. Tente novamente em instantes.'}[data.code]) || 'Não foi possível concluir a operação.'),{code:data.code || data.error?.code,status:response.status});
-      return data;
-    }
+    api:createHtmlTrainingApi(auth,user.uid)
   };
 }
 
@@ -482,7 +487,15 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
         suggestion=root.querySelector('[name=suggestion]')?.value || '';
         if(action==='confirm'){confirm=true;render();return;}
         if(action==='cancel-confirm'){confirm=false;render();return;}
-        submitRequest??=uuid();const res=await call('SUBMIT',{trainingId:active.id,runId:state.run.id,requestId:submitRequest,suggestion});state=res.state;confirm=false;notice=`Tentativa registrada. Pontuação total deste treinamento: ${res.score?.total ?? 'consulte Desempenho'}.`;root.dispatchEvent(new CustomEvent('html-training-score-updated',{bubbles:true,detail:{trainingId:active.id,score:res.score}}));render();return;
+        submitRequest??=uuid();
+        const res=await call('SUBMIT',{trainingId:active.id,runId:state.run.id,requestId:submitRequest,suggestion});
+        state=res.state;confirm=false;
+        const item=res.score?.items?.[active.id];
+        const points=item?[item.acknowledgement,item.test,item.suggestion]:[];
+        notice=points.length&&points.every(Number.isFinite)
+          ?'Tentativa registrada. Pontuação deste treinamento: '+points.reduce((sum,value)=>sum+value,0).toLocaleString('pt-BR',{maximumFractionDigits:2})+'.'
+          :'Tentativa registrada. Consulte a pontuação em Desempenho.';
+        root.dispatchEvent(new CustomEvent('html-training-score-updated',{bubbles:true,detail:{trainingId:active.id,score:res.score}}));render();return;
       }
       if(action==='publish'||action==='draft')return publish(action==='publish'?'PUBLISHED':'DRAFT');
       if(action==='add-section'){collectEditor();editor.sections.push({id:uuid(),title:'Nova seção',html:'<p>Escreva o conteúdo.</p>'});render();return;}

@@ -16,7 +16,8 @@ test('occurrence suggestions allow one point or cancellation from the same card'
  const scored=contributionCard(item,{cents:100},'occurrences');
  assert.match(scored,/Registrada · 1 ponto/);
  assert.match(scored,/Anular pontuação/);
- assert.match(contributionCard(item,null,'documents'),/type="number"/);
+ assert.match(contributionCard(item,null,'evaluations'),/type="number"/);
+ assert.doesNotMatch(contributionCard(item,null,'documents'),/type="number"/);
 });
 
 test('a designated GRA manager sees only eligible GRA suggestions and their current grades',async()=>{
@@ -113,20 +114,28 @@ test('central fetches only one source page, resolves themes and authors in one b
  }]]);
 });
 
-test('two document suggestions become two distinct cards and prior native score appears only once',async()=>{
+test('both training attempts share one suggestion card, native score and optimistic version',async()=>{
  const FB={
-  async page(){return [{path:'htmlTrainingStates/training_ana',data:{trainingId:'training',uid:'ana',
+  async page(){return [{path:'htmlTrainingStates/training_ana',data:{trainingId:'training',uid:'ana',version:4,
    attempts:[{suggestion:'Primeira',completedAt:10},{suggestion:'Segunda',completedAt:30}],suggestionDecision:{points:2,decidedAt:20}}}];},
   async getMany(){return [{title:'Documento A',folderPath:['Protocolos','Protocolos do SAHMT','Especialidade']},null];}
  };
  const read=createFiContributionReader({stores:{FB},people:{getMany:async()=>[{uid:'ana',displayName:'Ana'}]}});
  const result=await read(actor,{source:'documents'});
- assert.notEqual(result.items[0].id,result.items[1].id);
- assert.deepEqual(result.items.map(({origin})=>origin),Array(2).fill({
+ assert.equal(result.items.length,1);
+ assert.deepEqual(result.items.map(({origin})=>origin),[{
   id:'htmlTrainings/training',label:'Documento A',
   folders:['Protocolos','Protocolos do SAHMT','Especialidade'].map(label=>({id:label,label}))
- }));
- assert.deepEqual(result.items.map(item=>[item.name,item.text,item.nativePoints]),[['Ana','Primeira',2],['Ana','Segunda',null]]);
+ }]);
+ const [item]=result.items;
+ assert.equal(item.nativePoints,2);
+ assert.equal(item.trainingReview.version,4);
+ assert.deepEqual(item.suggestions,[{attempt:1,text:'Primeira'},{attempt:2,text:'Segunda'}]);
+ const markup=contributionCard(item,null,'documents');
+ assert.match(markup,/Tentativa 1/);
+ assert.match(markup,/Tentativa 2/);
+ assert.equal((markup.match(/name="points"/g)||[]).length,1);
+ assert.match(markup,/max="2"/);
 });
 
 test('indicator contributions resolve the unit and indicator before the analysis item',async()=>{

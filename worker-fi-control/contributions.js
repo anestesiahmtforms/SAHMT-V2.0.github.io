@@ -60,7 +60,7 @@ const evaluationStatuses=['PENDING','APPROVED','REJECTED'];
 const sourcePlans=Object.freeze({
  occurrences:{station:'FC',collection:'ethicalPollResponses',groupParent:'occurrenceFollowups',fields:['comment','submittedAt']},
  indicators:{station:'FC',collection:'qmentumParticipations',filter:{field:'modality',op:'EQUAL',value:'SUGGESTION'},fields:['analysisId','actorUid','unitId','suggestion','status','createdAt','confirmedPoints','scoreStatus']},
- documents:{station:'FB',collection:'htmlTrainingStates',fields:['trainingId','uid','attempts','suggestionDecision']},
+ documents:{station:'FB',collection:'htmlTrainingStates',fields:['trainingId','uid','version','attempts','suggestionDecision']},
  evaluations:{station:'FB',collection:'evaluationParticipations',filter:{field:'suggestion.status',op:'IN',value:evaluationStatuses},fields:['activityId','uid','suggestion','submittedAt']}
 });
 
@@ -87,16 +87,14 @@ function extracts(source,{path,data}){
   return [{uid,theme:['evaluationActivities',activityId],text,at:data.submittedAt,reference:activityId,nativePoints}];
  }
  if(!segment(data.trainingId)||!Array.isArray(data.attempts))return [];
- const reviewedAt=data.suggestionDecision?.decidedAt;
  const suggestions=data.attempts.slice(0,2).flatMap((attempt,index)=>{
-  const text=clean(attempt?.suggestion,6000);
-  return text?[{uid:data.uid,theme:['htmlTrainings',data.trainingId],text,at:attempt.completedAt,index,reference:data.trainingId}]:[];
+  const suggestion=clean(attempt?.suggestion,6000);
+  return suggestion?[{attempt:index+1,text:suggestion}]:[];
  });
- if(Number.isFinite(data.suggestionDecision?.points)&&suggestions.length){
-  const reviewed=suggestions.filter(item=>item.at<=reviewedAt).at(-1)??suggestions[0];
-  reviewed.nativePoints=data.suggestionDecision.points;
- }
- return suggestions;
+ if(!suggestions.length)return [];
+ return [{uid:data.uid,theme:['htmlTrainings',data.trainingId],text:suggestions[0].text,suggestions,at:data.attempts.at(-1)?.completedAt,
+  nativePoints:data.suggestionDecision?.points??null,reference:data.trainingId,
+  trainingReview:{trainingId:data.trainingId,version:Number.isSafeInteger(data.version)?data.version:0,note:clean(data.suggestionDecision?.note,8000)}}];
 }
 
 function contributionOrigin(source,item,theme,unit,title){
@@ -171,6 +169,7 @@ export function createFiContributionReader({stores,people,fk,now=Date.now}){
     name:names.get(item.uid)||'Participante sem nome cadastrado',text:item.text,
     origin:contributionOrigin(input.source,item,theme,unitDocs.get(item.unitId),title),
     nativePoints:item.nativePoints??null,at:Number.isFinite(item.at)?item.at:null,
+    ...(item.trainingReview?{trainingReview:item.trainingReview,suggestions:item.suggestions}:{}),
     ...(item.nativePending?{nativePending:true}:{}),
     ...(input.source==='occurrences'?{reference:item.reference}:{})};
   }));

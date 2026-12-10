@@ -156,7 +156,7 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   await page.getByLabel('Sua sugestão').fill('Sugestão de teste');await page.getByRole('button',{name:'Revisar envio final'}).click();
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.action==='SUBMIT').length),0);
   await page.getByRole('button',{name:'Confirmar e enviar tentativa'}).click();
-  await page.getByText('Tentativa registrada.',{exact:false}).waitFor();
+  await page.getByText('Tentativa registrada. Pontuação deste treinamento: 4.',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Iniciar segunda tentativa'}).click();
   await page.frameLocator('.ht-content-frame').getByText('Texto do treinamento.').waitFor();
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.action==='SUBMIT').length),1);

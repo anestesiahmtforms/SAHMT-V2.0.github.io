@@ -11,7 +11,7 @@ export const scoringSections = [
     ['indicator-input','Entrada de registros',1],['indicator-analysis','Análise crítica do indicador',2]]},
   {title:'Indicadores – SAHMT',note:'Sugestão aprovada pelo gestor vale 1 ponto. Contribuições da Equipe mostra o valor registrado no indicador.',items:[
     ['indicator-pre','Participação na pré-análise',1],['indicator-final','Ciência da análise final',1]]},
-  {title:'Grupos de gestão',note:'Em Gestão de Documentos, a avaliação distribui pontos conforme a nota. Sugestões e comentários recebem nota individual em Contribuições da Equipe.',items:[
-    ['document-read','Leitura ou visualização completa de vídeo ou foto',1],['document-exam','Avaliação do conteúdo · pontuação máxima',5],['TRAINING','Conclusão de treinamento obrigatório no ranking',1]]},
+  {title:'Grupos de gestão',note:'Nos treinamentos de Gestão de Documentos, o envio final registra a ciência uma vez por pessoa e treinamento. A avaliação usa a maior nota de até duas tentativas. O ranking aplica a pontuação máxima configurada de forma proporcional à nota obtida. As duas tentativas compartilham uma única nota pelas sugestões, limitada a 2 pontos no total por pessoa e treinamento. As duas telas de avaliação consultam a mesma nota. A convocação concluída substitui o crédito de ciência correspondente e preserva a nota da avaliação.',items:[
+    ['document-read','Ciência do treinamento confirmada no envio final',1],['document-exam','Avaliação do conteúdo · pontuação máxima no ranking',5],['TRAINING','Conclusão de treinamento obrigatório no ranking',1]]},
   {title:'Ações de melhoria',note:'O administrador ou o gestor indicado confirma a conclusão em Ações. Ao salvar, atribui 2 pontos ou mais ao responsável pela execução, uma vez por ação. A regra se aplica às ações dos Indicadores e das Ocorrências.',items:[]}
 ];

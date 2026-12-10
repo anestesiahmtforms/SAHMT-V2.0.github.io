@@ -21,7 +21,7 @@ async function api(action,input){
  if(action==='READ'){state.run.readCount++;if(state.run.readCount===2)state.run.stage='ACK';}
  if(action==='ACK'){state.run.acknowledgedAt=Date.now();state.run.stage='QUIZ';}
  if(action==='QUIZ'){state.run.answers=input.answers;state.run.stage='SUGGESTIONS';}
- if(action==='SUBMIT'){const score=q.slice(0,5).filter(question=>state.run.answers[question.id]===question.correctOptionId).length;state.attempts.push({suggestion:input.suggestion,score,maxScore:5,trainingVersion:state.run.trainingVersion,acknowledgedAt:state.run.acknowledgedAt,completedAt:Date.now()});state.bestScore=Math.max(state.bestScore,score);state.ackPoints=1;state.run.stage='COMPLETED';return {state:copy(state),score:{total:score+1}};}
+ if(action==='SUBMIT'){const score=q.slice(0,5).filter(question=>state.run.answers[question.id]===question.correctOptionId).length;state.attempts.push({suggestion:input.suggestion,score,maxScore:5,trainingVersion:state.run.trainingVersion,acknowledgedAt:state.run.acknowledgedAt,completedAt:Date.now()});state.bestScore=Math.max(state.bestScore,score);state.ackPoints=1;state.run.stage='COMPLETED';return {state:copy(state),score:{total:state.bestScore+7,items:{[input.trainingId]:{acknowledgement:1,test:state.bestScore,suggestion:0},'outro-treinamento':{acknowledgement:1,test:5,suggestion:0}}}};}
  if(action==='EDIT')return {training:copy(training),sections:copy(sections.map(s=>({...s,html:'<p>Conteúdo editável</p>'}))),bank:copy(q),auditSchema:copy(schema),suggestions:[{uid:'participant',version:3,attempts:[{suggestion:'Melhorar explicação'}]}]};
  if(action==='PUBLISH'){window.published=copy(input);training.version++;return {training:copy(training)};}
  if(action==='REVIEW')return {state:{},score:{total:6}};

@@ -13,6 +13,7 @@ export const contributionSources = {
 export function contributionCard(item,grade=null,source){
  const prior=item.nativePoints;
  const occurrence=source==='occurrences';
+ const training=item.trainingReview;
  const status='<span role="status">'+esc(grade?(occurrence&&grade.cents===0?'Pontuação anulada':'Registrada · '+pointLabel(grade.cents/100)):
   occurrence?'Aguardando avaliação':'')+'</span>';
  const actions=occurrence?
@@ -21,11 +22,16 @@ export function contributionCard(item,grade=null,source){
    '<label>Nota de desempenho (pontos)<input name="points" type="number" min="0" max="1000" step="0.01" required '+
    (grade?'value="'+grade.cents/100+'"':'placeholder="0"')+'></label>'+
    '<button type="submit" class="secondary-button">'+(grade?'Atualizar nota':'Salvar nota')+'</button>';
- const form=item.nativePending?'<p role="status">Pontuação pendente no módulo de origem.</p>':prior===null?'<form class="fi-contribution-grade">'+actions+status+'</form>':
+ const form=training?'<form class="fi-contribution-grade"><label>Pontuação total das sugestões<input name="points" type="number" min="0" max="2" step="0.01" required value="'+esc(prior??0)+'"></label>'+
+  '<label>Justificativa<textarea name="note" maxlength="8000">'+esc(training.note)+'</textarea></label>'+
+  '<button type="submit" class="secondary-button">'+(prior===null?'Salvar nota':'Atualizar nota')+'</button><span role="status">'+(prior===null?'':'Registrada · '+esc(pointLabel(prior)))+'</span></form>':
+  item.nativePending||source==='documents'&&prior===null?'<p role="status">Pontuação pendente no módulo de origem.</p>':prior===null?'<form class="fi-contribution-grade">'+actions+status+'</form>':
    '<p class="fi-contribution-reviewed">Nota registrada no módulo de origem · '+esc(pointLabel(prior))+'</p>';
+ const suggestions=training?item.suggestions.map(({attempt,text})=>'<h4>Tentativa '+esc(attempt)+'</h4><blockquote>'+esc(text)+'</blockquote>').join(''):
+  '<blockquote>'+esc(item.text)+'</blockquote>';
  return '<article class="fi-contribution-card"><h3>'+esc(item.title)+'</h3>'+
    '<p class="fi-contribution-author">'+esc(item.name)+'</p>'+
-   '<blockquote>'+esc(item.text)+'</blockquote>'+form+'</article>';
+   suggestions+form+'</article>';
 }
 
 const folderLabel=name=>'<span>'+esc(name)+'</span> <small data-folder-status></small>';
@@ -146,6 +152,7 @@ export function mountFiContributions(host,{request,readScores,saveScore,current,
   if(!form)return;
   const buttons=[...form.querySelectorAll('button')];
   const input=form.querySelector('input[name="points"]');
+  const note=form.elements.note;
   const message=form.querySelector('[role="status"]');
   form.onsubmit=async event=>{
    event.preventDefault();
@@ -154,9 +161,10 @@ export function mountFiContributions(host,{request,readScores,saveScore,current,
    if(!Number.isFinite(points))return;
    buttons.forEach(button=>{button.disabled=true;});
    if(input)input.disabled=true;
+   if(note)note.disabled=true;
    try{
-    const hadGrade=Boolean(grade);
-    grade=await saveScore(item,source,points,grade?.version??0);
+    const hadGrade=Boolean(grade)||item.nativePoints!==null;
+    grade=await saveScore(item,source,points,grade?.version??item.trainingReview?.version??0,note?.value);
     if(!current())return;
     if(!hadGrade){
      for(const node of chain){
@@ -167,12 +175,15 @@ export function mountFiContributions(host,{request,readScores,saveScore,current,
     if(input)buttons[0].textContent='Atualizar nota';
     message.textContent=source==='occurrences'&&grade.cents===0?'Pontuação anulada':'Registrada · '+pointLabel(grade.cents/100);
    }catch(error){
-    if(current())message.textContent=error.message==='CONTRIBUTION_SCORE_CHANGED'?
-     'A nota foi alterada. Reabra o painel antes de editar.':error.message==='FI_FORBIDDEN'?
+    if(current())message.textContent=error.message==='CONTRIBUTION_SCORE_CHANGED'||error.code==='VERSION_CONFLICT'?
+     'O registro mudou. Reabra o painel antes de editar.':error.code==='SELF_REVIEW'?
+     'Outro avaliador autorizado deve avaliar suas sugestões.':error.message==='FB_SESSION_REQUIRED'?
+     'Conecte sua conta de Gestão de Documentos para salvar.':error.message==='FI_FORBIDDEN'?
      'Sua autorização para avaliar sugestões de GRA foi removida.':'Não foi possível salvar a nota. Tente novamente.';
    }finally{
     buttons.forEach(button=>{button.disabled=false;});
     if(input)input.disabled=false;
+    if(note)note.disabled=false;
    }
   };
  }
@@ -187,7 +198,7 @@ export function mountFiContributions(host,{request,readScores,saveScore,current,
    if(!current())return;
    if(nextCursor&&nextCursor===root.cursor)throw Error('CONTRIBUTION_CURSOR_INVALID');
    const page=items.filter(item=>!root.seen.has(item.id));
-   const ids=page.filter(item=>item.nativePoints===null).map(item=>item.id);
+   const ids=page.filter(item=>source!=='documents'&&item.nativePoints===null).map(item=>item.id);
    const grades=!graOnly&&ids.length?await readScores(ids):new Map();
    if(!current())return;
    for(const item of page){
