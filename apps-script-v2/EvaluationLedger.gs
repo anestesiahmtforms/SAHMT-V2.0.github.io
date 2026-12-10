@@ -116,9 +116,12 @@ function evaluationPlanAward_(previous, input, options) {
       (options.legacyVerified !== true || input.points < 0 || input.points > 1000)) throw new Error('LEGACY_SCORE_VERIFICATION_REQUIRED');
   if (!options.correction) {
     const occurrencePoints = ['FC_OCCURRENCE_ANALYSIS','FC_OCCURRENCE_ACKNOWLEDGEMENT'].includes(input.sourceType) ? [1] : [2,3];
+    const pooledOccurrence = input.modality === 'OCCURRENCE' && options.verifiedOccurrencePool === true &&
+      input.sourceType === 'FC_OCCURRENCE_VERIFIED' && input.points > 0 && input.points <= 3 &&
+      input.evidence && /^[A-Fa-f0-9-]{36}$/.test(input.evidence.poolId || '');
     const suggestionPoints = input.sourceType === 'QMENTUM_PARTICIPATION' ? [0, 1, 2] : [0, 2];
     const defaults = {ACKNOWLEDGEMENT: [0, 1], SUGGESTION: suggestionPoints, MATERIAL: [0, 1], QUESTIONS: [0, 1], CHECKLIST: [-1, 0, 1], OCCURRENCE: occurrencePoints};
-    if (defaults[input.modality] && !defaults[input.modality].includes(input.points)) throw new Error('Pontuação fora da regra da modalidade.');
+    if (defaults[input.modality] && !defaults[input.modality].includes(input.points) && !pooledOccurrence) throw new Error('Pontuação fora da regra da modalidade.');
     if (input.modality === 'TEST' && (input.points < 0 || !Number.isFinite(input.maxTestScore) || input.maxTestScore < input.points)) throw new Error('Nota corrigida ou máximo não confirmado.');
   }
   if (previous && (previous.uid !== input.uid || previous.category !== input.category || previous.modality !== input.modality ||
@@ -342,7 +345,9 @@ function evaluationApplyAwards_(changes, options) {
     // An administrator may correct an existing historical credit even after access is revoked.
     // A new credit always requires a currently approved identity.
     const historicalCorrection = options.correction && previous;
-    if (!evaluationActiveProfile_(beneficiary, input.uid) && !historicalCorrection) throw new Error('Beneficiário sem perfil ativo e autorizado.');
+    const verifiedReporter = options.verifiedOccurrencePool === true && input.sourceType === 'FC_OCCURRENCE_VERIFIED' &&
+      beneficiary && beneficiary.uid === input.uid;
+    if (!evaluationActiveProfile_(beneficiary, input.uid) && !historicalCorrection && !verifiedReporter) throw new Error('Beneficiário sem perfil ativo e autorizado.');
     const planOptions = Object.assign({}, options);
     if (options.pairedCorrection) {
       planOptions.correction = !!previous;

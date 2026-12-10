@@ -181,7 +181,7 @@ export function occurrenceFormMarkup(form, catalogs = {}, displayName = '') {
   const scoring=`<label class="occurrence-field"><span>Tema para pontuação</span><select name="scoreTheme" required>
     <option value="${form.id}">Tema desta categoria</option>
     ${Object.entries(OCCURRENCE_SHARED_SCORE_THEMES).map(([id,label])=>`<option value="${id}">${escape(label)}</option>`).join('')}
-    </select><small>Por usuário, o primeiro registro de cada tema vale 3 pontos a cada três meses.</small></label>`;
+    </select><small>Os autores do mesmo tema dividem 3 pontos ao fim dos três meses.</small></label>`;
   const classification=sections.classification.length?`<section class="occurrence-form-section"><h4>Classificação</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(sections.classification,catalogs,form.actionFollowup)}</div></section>`:'';
   const details=sections.details;
   const additional=details.length?`<section class="occurrence-form-section"><h4>Dados do formulário</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(details,catalogs,form.actionFollowup)}</div></section>`:'';
@@ -377,8 +377,9 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
       try {pendingRecordId ||= idGenerator();const input={uid,displayName,anonymous:formElement.elements.anonymous.checked,formId,values,recordId:pendingRecordId,catalogs};
         const saved=await submitOccurrenceWithFallback({repository,input,isCurrent});
         if(!isCurrent())return;pendingRecordId=null;
-        moduleStatus.textContent=saved.pointsStatus==='WINDOW_ALREADY_SCORED'?
-          'Ocorrência registrada. Este tema já pontuou nos últimos três meses.':'';
+        moduleStatus.textContent=saved.pointsStatus==='POOL_ALREADY_REGISTERED'?
+          'Ocorrência registrada. Você já participa do rateio deste tema.':saved.pointsStatus==='POOL_PENDING'?
+          'Ocorrência registrada. Sua parcela será calculada no fim da janela de três meses.':'';
         if(appAnalysis)setGraMenuState('awaiting-preparation');
         refreshAnalysisButtons();
         status.textContent='';

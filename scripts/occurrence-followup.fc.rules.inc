@@ -105,47 +105,88 @@
       allow update: if canWrite() && fcRecordsFolderOpen_('registros/ocorrencias') && validOccurrenceCounter(request.resource.data,resource.data.last+1,resource.data);
       allow list, delete: if false;
     }
-    function registrationScoreWindowPath(uid,theme) {
-      return /databases/$(database)/documents/occurrenceScoreWindows/$(uid)/themes/$(theme);
+    function occurrenceThemePolicyActive() {
+      let path = /databases/$(database)/documents/occurrenceRuntime/thematicScoring;
+      return exists(path) && get(path).data.enabled == true;
     }
-    function registrationScoreWindowExpired(startedAt) {
+    function occurrenceThemePath(theme) {
+      return /databases/$(database)/documents/occurrenceScoreThemes/$(theme);
+    }
+    function occurrenceThemePoolPath(poolId) {
+      return /databases/$(database)/documents/occurrenceThemePools/$(poolId);
+    }
+    function occurrenceThemeMemberPath(theme,uid) {
+      return /databases/$(database)/documents/occurrenceScoreThemes/$(theme)/people/$(uid);
+    }
+    function occurrenceSettlementDay(startedAt) {
       let offset = duration.value(3,'h');
-      let started = startedAt - offset;
-      let today = request.time - offset;
-      let months = (today.year() - started.year()) * 12 + today.month() - started.month();
-      let upcomingMonth = today.month() % 12 + 1;
-      let upcomingYear = today.year() + (upcomingMonth == 1 ? 1 : 0);
-      let lastDay = (timestamp.date(upcomingYear,upcomingMonth,1) - duration.value(1,'d')).day();
-      let due = started.day() < lastDay ? started.day() : lastDay;
-      return months > 3 || (months == 3 &&
-        (today.day() > due || (today.day() == due && today.time() >= started.time())));
+      let local = startedAt - offset;
+      let third = local.month() + 3;
+      let month = (third - 1) % 12 + 1;
+      let year = local.year() + (third > 12 ? 1 : 0);
+      let nextMonth = month % 12 + 1;
+      let nextYear = year + (nextMonth == 1 ? 1 : 0);
+      let lastDay = (timestamp.date(nextYear,nextMonth,1) - duration.value(1,'d')).day();
+      return timestamp.date(year,month,local.day() < lastDay ? local.day() : lastDay) + offset;
+    }
+    function occurrenceThemeOpen(startedAt) {
+      return request.time < occurrenceSettlementDay(startedAt) + (startedAt - duration.value(3,'h')).time();
     }
     function pairedOccurrenceRegistration(id,report,audit) {
-      let theme = report.get('scoreTheme','');
-      let window = registrationScoreWindowPath(request.auth.uid,theme == '' ? report.formId : theme);
-      let activePolicy = /databases/$(database)/documents/occurrenceRuntime/thematicScoring;
-      return theme == ''
-        ? !report.keys().hasAny(['scoreTheme']) && !exists(activePolicy) && pairedScoreAfter(id,report)
-        : (theme == report.formId || theme in OCCURRENCE_SHARED_SCORE_THEMES) &&
-          (report.pointsClaimed == 3
-            ? getAfter(window).data.reportId == id && getAfter(window).data.startedAt == request.time &&
-              pairedScoreAfter(id,report)
-            : audit.get('pointsStatus','') == 'WINDOW_ALREADY_SCORED' &&
-              exists(window) && !registrationScoreWindowExpired(get(window).data.startedAt) && !existsAfter(scorePath(id)));
+      return occurrenceThemePolicyActive() ? pairedPooledOccurrence(id,report,audit) :
+        !report.keys().hasAny(['scoreTheme','scorePoolId']) && report.pointsClaimed == 3 && pairedScoreAfter(id,report);
     }
-    function validRegistrationScoreWindow(theme,data) {
-      let report = getAfter(reportPath(data.reportId)).data;
-      return data.keys().hasOnly(['reportId','startedAt']) && data.startedAt == request.time &&
-        data.reportId is string && data.reportId.matches('^[A-Fa-f0-9-]{36}$') &&
-        report.scoreTheme == theme && report.createdAt == request.time && report.pointsClaimed == 3 &&
-        getAfter(auditPath(data.reportId)).data.uid == request.auth.uid;
+    function pairedPooledOccurrence(id,report,audit) {
+      let theme = report.scoreTheme;
+      let window = getAfter(occurrenceThemePath(theme)).data;
+      let member = getAfter(occurrenceThemeMemberPath(theme,request.auth.uid)).data;
+      return (theme == report.formId || theme in OCCURRENCE_SHARED_SCORE_THEMES) &&
+        report.pointsClaimed == 0 && audit.pointsStatus == report.pointsStatus && !existsAfter(scorePath(id)) &&
+        report.scorePoolId == window.poolId && member.poolId == window.poolId && occurrenceThemeOpen(window.startedAt) &&
+        (report.pointsStatus == 'POOL_PENDING' ? member.reportId == id : member.reportId != id);
+    }
+    function validOccurrencePoolReporter(theme,poolId,id) {
+      let report = getAfter(reportPath(id)).data;
+      return report.createdAt == request.time && report.pointsStatus == 'POOL_PENDING' &&
+        report.scoreTheme == theme && report.scorePoolId == poolId && getAfter(auditPath(id)).data.uid == request.auth.uid;
+    }
+    function validOccurrenceThemePointer(theme,data) {
+      return data.keys().hasOnly(['startedAt','poolId']) && data.startedAt == request.time &&
+        validOccurrencePoolReporter(theme,data.poolId,data.poolId) &&
+        getAfter(occurrenceThemePoolPath(data.poolId)).data.startedAt == request.time;
+    }
+    match /occurrenceRuntime/thematicScoring {
+      allow get: if activeUser();
     }
     match /occurrenceScoreWindows/{uid}/themes/{theme} {
-      allow get: if activeUser() && request.auth.uid == uid;
-      allow create: if canWrite() && request.auth.uid == uid && validRegistrationScoreWindow(theme,request.resource.data);
-      allow update: if canWrite() && request.auth.uid == uid && registrationScoreWindowExpired(resource.data.startedAt) &&
-        validRegistrationScoreWindow(theme,request.resource.data);
-      allow list, delete: if false;
+      allow read, write: if false;
+    }
+    match /occurrenceScoreThemes/{theme} {
+      allow get: if activeUser();
+      allow create: if canWrite() && validOccurrenceThemePointer(theme,request.resource.data);
+      allow update: if canWrite() && !occurrenceThemeOpen(resource.data.startedAt) &&
+        validOccurrenceThemePointer(theme,request.resource.data);
+      match /people/{uid} {
+        allow get: if activeUser() && request.auth.uid == uid;
+        allow create, update: if canWrite() && request.auth.uid == uid &&
+          request.resource.data.keys().hasOnly(['poolId','reportId']) &&
+          (resource == null || request.resource.data.poolId != resource.data.poolId) &&
+          validOccurrencePoolReporter(theme,request.resource.data.poolId,request.resource.data.reportId) &&
+          getAfter(occurrenceThemePoolPath(request.resource.data.poolId)).data.reporters[uid] == request.resource.data.reportId;
+      }
+    }
+    match /occurrenceThemePools/{poolId} {
+      allow create: if canWrite() && request.resource.data.keys().hasOnly(['theme','startedAt','settleAt','reporters']) &&
+        request.resource.data.startedAt == request.time &&
+        request.resource.data.settleAt == occurrenceSettlementDay(request.time) &&
+        request.resource.data.reporters.keys().hasOnly([request.auth.uid]) &&
+        validOccurrencePoolReporter(request.resource.data.theme,poolId,request.resource.data.reporters[request.auth.uid]);
+      allow update: if canWrite() && occurrenceThemeOpen(resource.data.startedAt) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reporters']) &&
+        request.resource.data.reporters.diff(resource.data.reporters).addedKeys().hasOnly([request.auth.uid]) &&
+        request.resource.data.reporters.diff(resource.data.reporters).removedKeys().size() == 0 &&
+        request.resource.data.reporters.diff(resource.data.reporters).changedKeys().size() == 0 &&
+        validOccurrencePoolReporter(resource.data.theme,poolId,request.resource.data.reporters[request.auth.uid]);
     }
     function occurrenceText(value,max) {
       return value is string && value.size() <= max && value.matches('(?s).*\\S.*');

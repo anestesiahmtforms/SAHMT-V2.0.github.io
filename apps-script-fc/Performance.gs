@@ -6,7 +6,7 @@ const FC_PERFORMANCE_COLLECTIONS_ = Object.freeze({
   evaluationLedger: 'fcPerformanceLedger', evaluationSummaries: 'fcPerformanceSummaries',
   evaluationReference: 'fcPerformanceReference', evaluationSourceReceipts: 'fcPerformanceSourceReceipts'
 });
-const FC_PERFORMANCE_SOURCES_ = Object.freeze(['users', 'occurrenceReports', 'occurrenceAudit', 'occurrenceScoreClaims',
+const FC_PERFORMANCE_SOURCES_ = Object.freeze(['users', 'occurrenceReports', 'occurrenceAudit', 'occurrenceScoreClaims', 'occurrenceThemePools',
   'occurrenceCatalogs', 'occurrenceRuntime', 'qmentumAccess', 'qmentumConfig', 'qmentumDefinitions', 'qmentumUnits',
   'qmentumParticipations', 'qmentumParticipationReviews', 'qmentumQuarterlyJobs', 'qmentumEvidence',
   'qmentumImprovementActions', 'qmentumAnalysisReviewRequests', 'qmentumQuarterlyQuota', 'qmentumWriteRequests','qmentumScoreEvents']);

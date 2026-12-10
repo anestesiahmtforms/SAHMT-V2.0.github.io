@@ -17,3 +17,45 @@ test('FC scan resets an exhausted page and does not rewrite an excluded historic
  const result=f.c.fcPerformancePendingPage_('qmentumParticipationReviews','PENDING','reviewScanCursor',()=>{throw Error('FC_PERFORMANCE_SOURCE_BEFORE_ACTIVATION');});
  assert.equal(result.excluded,1);assert.equal(f.state.reviewScanCursor,null);assert.equal(f.writes.length,1);assert.equal(f.writes[0].collection,'evaluationRuntime');
 });
+
+test('FC divides a closed theme window once among distinct authors, including a remainder',()=>{
+ const ids=Array.from({length:7},(_,index)=>'10000000-0000-4000-8000-'+String(index+1).padStart(12,'0'));
+ const first=new Date('2026-08-31T15:14:00Z'),deadline=Date.parse('2026-11-30T15:14:00Z');
+ const reporters=Object.fromEntries(ids.map((id,index)=>['uid-'+index,id]));
+ const pool={theme:'ATRASOS',startedAt:first,reporters},id=ids[0],awards=[];
+ const docs=new Map([['occurrenceThemePools/'+id,pool]]);
+ for(const [uid,reportId] of Object.entries(reporters)){
+  docs.set('occurrenceReports/'+reportId,{id:reportId,formId:'F10',anonymous:false,createdAt:first,
+   scorePoolId:id,scoreTheme:'ATRASOS',pointsStatus:'POOL_PENDING',pointsClaimed:0});
+  docs.set('occurrenceAudit/'+reportId,{reportId,uid,formId:'F10',anonymous:false,createdAt:first});
+ }
+ const {c}=fixture([]);
+ Object.assign(c,{
+  evaluationGet_:(collection,id)=>docs.get(collection+'/'+id),
+  sha256Hex_:s=>s,
+  evaluationApplyAwards_:(changes,options)=>{
+   assert.equal(options.verifiedOccurrencePool,true);
+   awards.push(...changes);
+   return {status:'APPLIED',writes:[]};
+  },
+  evaluationWrite_:(collection,id,changes,prior,stamps)=>({collection,id,changes,stamps}),
+  evaluationRunTransaction_:work=>{
+   const plan=work('tx');
+   for(const {collection,id,changes,stamps} of plan.writes){
+    const row=docs.get(collection+'/'+id);
+    Object.assign(row,changes);
+    for(const stamp of stamps)row[stamp]=new Date(deadline);
+   }
+   return plan.result;
+  }
+ });
+ assert.equal(c.fcSettleOccurrenceThemePool_(id,deadline-1),'open');
+ assert.equal(awards.length,0);
+ assert.equal(c.fcSettleOccurrenceThemePool_(id,deadline),'settled');
+ assert.equal(c.fcSettleOccurrenceThemePool_(id,deadline),'settled');
+ assert.equal(awards.length,7);
+ assert.equal(awards.reduce((sum,item)=>sum+Math.round(item.points*100),0),300);
+ assert.deepEqual(awards.map(item=>item.points),[0.43,0.43,0.43,0.43,0.43,0.43,0.42]);
+ assert.equal(docs.get('occurrenceReports/'+id).pointsStatus,'VALIDATED');
+ assert.equal(pool.settleAt,null);
+});

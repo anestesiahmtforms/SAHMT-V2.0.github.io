@@ -156,7 +156,7 @@ test('an anonymous occurrence is recorded without creating a score claim',async(
  await assertSucceeds(save(false));
  assert.equal((await assertSucceeds(getDoc(doc(db,'occurrenceScoreClaims',id)))).exists(),false);
 });
-test('notificações concorrentes do mesmo tema geram uma só pontuação por usuário em três meses',async()=>{
+test('notificações do mesmo tema compartilham um rateio com autores únicos em três meses',async()=>{
  const db=google(uid),otherUid='reader-synthetic',otherDb=google(otherUid);
  const makeRepository=(db,uid)=>createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},
   auth:{currentUser:{uid}},notifyScore:async()=>{},firestore:{doc:(_, ...path)=>doc(db,...path),getDocFromServer,
@@ -166,27 +166,33 @@ test('notificações concorrentes do mesmo tema geram uma só pontuação por us
   values:{sourceSector:catalogs.SETORES_55[0],destinationSector:catalogs.SETORES_55[1],scoreTheme:'ATRASOS',
    patientOrAttendance:'012345',immediateAction:'Ação sintética',eventClassification,...patientValues,...actionValues}};
  const record=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
- const window=doc(db,'occurrenceScoreWindows',uid,'themes','ATRASOS');
+ const window=doc(db,'occurrenceScoreThemes','ATRASOS'),member=doc(db,window.path,'people',uid);
  await env.withSecurityRulesDisabled(context=>setDoc(doc(context.firestore(),'occurrenceRuntime','thematicScoring'),{enabled:true}));
  const simultaneous=await Promise.all([1,2].map(n=>repository.save({...data,recordId:record(n)})));
- assert.deepEqual(simultaneous.map(result=>result.pointsStatus).sort(),['PENDING_VALIDATION','WINDOW_ALREADY_SCORED']);
- const repeated=simultaneous.find(result=>result.pointsStatus==='WINDOW_ALREADY_SCORED');
+ assert.deepEqual(simultaneous.map(result=>result.pointsStatus).sort(),['POOL_ALREADY_REGISTERED','POOL_PENDING']);
+ const repeated=simultaneous.find(result=>result.pointsStatus==='POOL_ALREADY_REGISTERED');
  const anchor=(await getDoc(window)).data();
  assert.equal((await getDoc(doc(db,'occurrenceScoreClaims',repeated.id))).exists(),false);
  const retry=await repository.save({...data,recordId:repeated.id});
  assert.equal(retry.status,'already-saved');
- assert.equal(retry.pointsStatus,'WINDOW_ALREADY_SCORED');
+ assert.equal(retry.pointsStatus,'POOL_ALREADY_REGISTERED');
  assert.deepEqual((await getDoc(window)).data(),anchor);
  assert.equal((await repository.save({...data,recordId:record(3),values:{
-  ...data.values,scoreTheme:'DOCUMENTACAO'}})).pointsStatus,'PENDING_VALIDATION');
- assert.equal((await other.save({...data,uid:otherUid,recordId:record(4)})).pointsStatus,'PENDING_VALIDATION');
- await assertFails(getDoc(doc(otherDb,window.path)));
- await assertFails(updateDoc(window,{startedAt:serverTimestamp(),reportId:record(2)}));
+  ...data.values,scoreTheme:'DOCUMENTACAO'}})).pointsStatus,'POOL_PENDING');
+ assert.equal((await other.save({...data,uid:otherUid,recordId:record(4)})).pointsStatus,'POOL_PENDING');
+ await assertFails(getDoc(doc(otherDb,member.path)));
+ const poolRef=doc(db,'occurrenceThemePools',anchor.poolId);
+ await assertFails(getDoc(poolRef));
+ await assertFails(updateDoc(window,{startedAt:serverTimestamp(),poolId:record(2)}));
+ await env.withSecurityRulesDisabled(async context=>{
+  const pool=(await getDoc(doc(context.firestore(),poolRef.path))).data();
+  assert.deepEqual(pool.reporters,{[uid]:anchor.poolId,[otherUid]:record(4)});
+ });
  await env.withSecurityRulesDisabled(context=>updateDoc(doc(context.firestore(),window.path),{
   startedAt:Timestamp.fromMillis(Date.now()-120*86400000)
  }));
- assert.equal((await repository.save({...data,recordId:record(5)})).pointsStatus,'PENDING_VALIDATION');
- assert.equal((await getDoc(window)).data().reportId,record(5));
+ assert.equal((await repository.save({...data,recordId:record(5)})).pointsStatus,'POOL_PENDING');
+ assert.equal((await getDoc(window)).data().poolId,record(5));
  const legacy=writeBatch(db),legacyId=record(6);
  legacy.set(doc(db,'occurrenceReports',legacyId),{schemaVersion:1,id:legacyId,formId:'F10',formTitle:'Sintético',occurredOn:null,
   occurrence:null,description:null,classification:{},details:{},anonymous:false,authorLabel:'Autor',pointsClaimed:3,

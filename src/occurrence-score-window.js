@@ -18,3 +18,8 @@ export function occurrenceWindowEnd(firstRegistration) {
   return Date.UTC(year,month,day,start.getUTCHours(),start.getUTCMinutes(),start.getUTCSeconds(),
     start.getUTCMilliseconds())+brasiliaOffset;
 }
+
+export function occurrenceSettlementDay(firstRegistration) {
+  const offset=3*60*60*1000;
+  return Math.floor((occurrenceWindowEnd(firstRegistration)-offset)/86400000)*86400000+offset;
+}

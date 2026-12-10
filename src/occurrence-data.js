@@ -1,10 +1,10 @@
-import {Bytes, collection, doc, documentId, getDocFromServer, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, startAfter, where} from 'firebase/firestore';
+import {Bytes, FieldPath, collection, doc, documentId, getDocFromServer, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, startAfter, where} from 'firebase/firestore';
 import {FIREBASE_PROJECTS} from './firebase-projects.js';
 import {OCCURRENCE_CATALOG_SPECS, OCCURRENCE_ETHICAL_REVIEW_LIMIT, OCCURRENCE_PRIVATE_FIELDS,
   OCCURRENCE_REGISTRATION_POINTS, getOccurrenceForm, occurrenceActionFollowupFields, occurrenceAppProtocol,
   occurrenceHospitalNumber, occurrenceProtocol, readOccurrenceAnalysis, validateOccurrenceValues, withOccurrencePatientFields} from './occurrence-schema.js';
 import {isValidDateKey} from './schedule-date.js';
-import {occurrenceScoreTheme,occurrenceWindowEnd} from './occurrence-score-window.js';
+import {occurrenceScoreTheme,occurrenceSettlementDay,occurrenceWindowEnd} from './occurrence-score-window.js';
 import {OCCURRENCE_COMMENT_LIMIT,OCCURRENCE_QUESTION_COUNT,OCCURRENCE_SAFETY_MAX_QUESTIONS,OCCURRENCE_OPTION_LIMIT,
   OCCURRENCE_OPEN_QUESTION_COUNT,normalizeOccurrenceOpenQuestions,normalizeOccurrencePreparationQuestions,
   normalizeOccurrenceQuestions} from './occurrence-questionnaire.js';
@@ -174,7 +174,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
       occurrence:form.noGeneralInformation ? null : values.occurrence.trim(),
       description:form.noGeneralInformation ? null : values.description.trim(),
       classification,details,anonymous,authorLabel:anonymous ? 'Anônimo' : displayName.trim(),
-      ...(theme?{scoreTheme:theme}:{}),createdAt:api.serverTimestamp()});
+      createdAt:api.serverTimestamp()});
     const audit = Object.freeze({schemaVersion:1,reportId:recordId,uid,formId,anonymous,createdAt:api.serverTimestamp()});
     const scoreClaim = Object.freeze({schemaVersion:1,id:recordId,source:'REGISTRO_OCORRENCIA',sourceId:recordId,originProjectId:SOURCE_PROJECT,
       uid,formId,points:OCCURRENCE_REGISTRATION_POINTS,status:'PENDING_VALIDATION',createdAt:api.serverTimestamp()});
@@ -183,7 +183,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     const reportRef = api.doc(db, REPORTS, recordId);
     const auditRef = api.doc(db, AUDIT, recordId);
     const scoreRef = api.doc(db, SCORE_CLAIMS, recordId);
-    const windowRef=theme?api.doc(db,'occurrenceScoreWindows',uid,'themes',theme):null;
+    const policyRef=api.doc(db,'occurrenceRuntime','thematicScoring');
     const sequenceRef = api.doc(db, 'occurrenceSequences', 'app');
     const followupRef = api.doc(db,FOLLOWUPS,recordId);
     const redact = occurrenceRedactor([displayName,user.email,values.attendance,values.patientOrAttendance,values.prescriptionNumber]);
@@ -197,19 +197,31 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
         if (priorAudit.exists() || priorScore.exists()) {
           const priorCard=await transaction.get(cardRef(recordId));
           const ownClaim=priorScore.data()?.uid===uid&&priorScore.data()?.sourceId===recordId;
-          const repeat=priorAudit.data()?.pointsStatus==='WINDOW_ALREADY_SCORED';
+          const status=priorAudit.data()?.pointsStatus;
+          const pooled=['POOL_PENDING','POOL_ALREADY_REGISTERED','WINDOW_ALREADY_SCORED'].includes(status);
           if (priorCard.exists() && priorAudit.data()?.uid===uid && priorAudit.data()?.anonymous===anonymous &&
-            priorCard.data()?.formId===formId && (ownClaim||!priorScore.exists()&&(anonymous||repeat))) {
+            priorCard.data()?.formId===formId && (ownClaim||!priorScore.exists()&&(anonymous||pooled))) {
             const {sequence,categorySequence}=priorCard.data();
-            const pointsStatus=ownClaim?priorScore.data().status:repeat?'WINDOW_ALREADY_SCORED':'NOT_APPLICABLE';
+            const pointsStatus=ownClaim?priorScore.data().status:pooled?status:'NOT_APPLICABLE';
             return {status:'already-saved',sequence,categorySequence,pointsStatus};
           }
           throw new Error('OCCURRENCE_RECONCILIATION_REQUIRED');
         }
-        const [counter,window]=await Promise.all([transaction.get(sequenceRef),windowRef?transaction.get(windowRef):null]);
-        const first=window?.data()?.startedAt;
-        const credit=!anonymous&&(!first||occurrenceWindowEnd(first.toMillis?.()??first.getTime?.())<=Date.now());
-        const pointsStatus=anonymous?'NOT_APPLICABLE':credit?'PENDING_VALIDATION':'WINDOW_ALREADY_SCORED';
+        const [counter,policy]=await Promise.all([transaction.get(sequenceRef),theme?transaction.get(policyRef):null]);
+        const pooled=policy?.data()?.enabled===true;
+        let poolId,join,start,themeRef,memberRef;
+        const now=Date.now();
+        if(pooled){
+          themeRef=api.doc(db,'occurrenceScoreThemes',theme);
+          memberRef=api.doc(db,'occurrenceScoreThemes',theme,'people',uid);
+          const [themeRow,member]=await Promise.all([transaction.get(themeRef),transaction.get(memberRef)]);
+          const window=themeRow.data();
+          start=!window||occurrenceWindowEnd(window.startedAt.toMillis())<=now;
+          poolId=start?recordId:window.poolId;
+          join=member.data()?.poolId!==poolId;
+        }
+        const credit=!anonymous&&!pooled;
+        const pointsStatus=anonymous?'NOT_APPLICABLE':credit?'PENDING_VALIDATION':join?'POOL_PENDING':'POOL_ALREADY_REGISTERED';
         const previous=counter.data();
         const sequence = counter.exists() ? previous.last + 1 : 1;
         if (!occurrenceAppProtocol(sequence)) throw new Error('OCCURRENCE_RECONCILIATION_REQUIRED');
@@ -222,7 +234,8 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
         if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
         transaction.set(sequenceRef, {last:sequence,reportId:recordId,
           ...(categoryLast?{categoryLast:{...categoryLast,[formId]:categorySequence}}:{})});
-        transaction.set(reportRef, {...report,...numbers,pointsClaimed:credit?OCCURRENCE_REGISTRATION_POINTS:0,pointsStatus});
+        transaction.set(reportRef,{...report,...numbers,...(pooled?{scoreTheme:theme,scorePoolId:poolId}:{}),
+          pointsClaimed:credit?OCCURRENCE_REGISTRATION_POINTS:0,pointsStatus});
         transaction.set(followupRef,{schemaVersion:1,id:recordId,origin:'app',formId,...numbers,
           occurredOn:report.occurredOn,...safe,createdAt:api.serverTimestamp()});
         transaction.set(api.doc(db,CARDS,recordId),{id:recordId,origin:'app',formId,...numbers,
@@ -233,10 +246,18 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
             attendance:details.attendance??classification.patientOrAttendance
           });
         }
-        transaction.set(auditRef,pointsStatus==='WINDOW_ALREADY_SCORED'?{...audit,pointsStatus}:audit);
-        if(credit){
-          transaction.set(windowRef,{reportId:recordId,startedAt:api.serverTimestamp()});
-          transaction.set(scoreRef,scoreClaim);
+        transaction.set(auditRef,pooled?{...audit,pointsStatus}:audit);
+        if(credit)transaction.set(scoreRef,scoreClaim);
+        if(join){
+          const poolRef=api.doc(db,'occurrenceThemePools',poolId);
+          transaction.set(memberRef,{poolId,reportId:recordId});
+          if(start){
+            transaction.set(themeRef,{poolId,startedAt:api.serverTimestamp()});
+            transaction.set(poolRef,{theme,startedAt:api.serverTimestamp(),settleAt:new Date(occurrenceSettlementDay(now)),
+              reporters:{[uid]:recordId}});
+          }else{
+            transaction.update(poolRef,new FieldPath('reporters',uid),recordId);
+          }
         }
         return {status:'saved',...numbers,pointsStatus};
       });

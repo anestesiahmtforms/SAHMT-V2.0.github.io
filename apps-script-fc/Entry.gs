@@ -24,6 +24,7 @@ function doGet() {
   return ospJson_({code: 'FC_INTEGRATION_STATUS', station: 'FC', enabled: fcRuntimeCode_() === null,
     teamAnalysisInternalReady: fcRuntimeCode_() === null && typeof qmWriteTeamAnalysis_ === 'function',
     performanceEnabled: sahmtV2Properties_().getProperty('FC_PERFORMANCE_ENABLED') === 'true', performanceMode: 'FC_ONLY',
+    occurrenceThemePooling: typeof fcSettleOccurrenceThemePool_ === 'function',
     executorVerified: String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase() === SAHMT_FC_EXECUTOR_EMAIL,
     scriptVerified: sahmtV2Properties_().getProperty('FC_EXPECTED_SCRIPT_ID') === ScriptApp.getScriptId()});
 }

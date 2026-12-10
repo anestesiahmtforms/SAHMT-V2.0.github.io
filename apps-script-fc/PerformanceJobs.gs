@@ -27,10 +27,92 @@ function processarParticipacoesQmentumV1(){
     participation:fcPerformancePendingPage_('qmentumParticipations','PENDING','participationScanCursor',function(row){qmProcessParticipation_(row.id,false);}),
     reviews:fcPerformancePendingPage_('qmentumParticipationReviews','PENDING','reviewScanCursor',function(row){qmProcessParticipation_(row.id,true);})};
 }
+function fcOccurrencePoolDeadline_(first) {
+  const offset=3*60*60*1000,local=new Date(first.getTime()-offset);
+  const year=local.getUTCFullYear(),month=local.getUTCMonth()+3;
+  const day=Math.min(local.getUTCDate(),new Date(Date.UTC(year,month+1,0)).getUTCDate());
+  return Date.UTC(year,month,day,local.getUTCHours(),local.getUTCMinutes(),local.getUTCSeconds(),local.getUTCMilliseconds())+offset;
+}
+
+function fcOccurrencePoolShares_(reporters) {
+  const authors=Object.keys(reporters).sort();
+  if(!authors.length||authors.some(uid=>!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||
+      !/^[A-Fa-f0-9-]{36}$/.test(reporters[uid])))throw Error('FC_OCCURRENCE_POOL_ROSTER_INVALID');
+  const precision=authors.length<=300?100:1000000,total=3*precision;
+  const base=Math.floor(total/authors.length),remainder=total%authors.length;
+  return authors.map((uid,index)=>({uid,reportId:reporters[uid],points:(base+(index<remainder?1:0))/precision}));
+}
+
+function fcSettleOccurrenceThemePool_(id,now) {
+  if(!/^[A-Fa-f0-9-]{36}$/.test(id))throw Error('FC_OCCURRENCE_POOL_INVALID');
+  return evaluationRunTransaction_(function(tx){
+    const pool=evaluationGet_('occurrenceThemePools',id,tx);
+    if(!pool||pool.settledAt)return {writes:[],result:'settled'};
+    const {theme,startedAt,reporters}=pool;
+    if(!/^(F(?:0[1-9]|10)|ATRASOS|DOCUMENTACAO)$/.test(theme)||
+      !(startedAt instanceof Date)||!reporters||Array.isArray(reporters))throw Error('FC_OCCURRENCE_POOL_INVALID');
+    const deadline=fcOccurrencePoolDeadline_(startedAt);
+    if(now<deadline)return {writes:[],result:'open'};
+    const shares=fcOccurrencePoolShares_(reporters);
+    const hash=sha256Hex_(JSON.stringify(shares)),cursor=pool.settlementCursor??0;
+    if(!Number.isSafeInteger(cursor)||cursor<0||cursor>=shares.length||
+      (pool.settlementRosterHash&&pool.settlementRosterHash!==hash))throw Error('FC_OCCURRENCE_POOL_ROSTER_CHANGED');
+    const page=shares.slice(cursor,cursor+12),nextCursor=cursor+page.length;
+    const reportWrites=[],scope='fc-occurrence-pool-'+id;
+    const changes=page.map(({uid,reportId,points})=>{
+      const report=evaluationGet_('occurrenceReports',reportId,tx,
+        ['id','formId','anonymous','createdAt','scorePoolId','scoreTheme','pointsStatus','pointsClaimed']);
+      const audit=evaluationGet_('occurrenceAudit',reportId,tx,['reportId','uid','formId','anonymous','createdAt']);
+      const time=report?.createdAt?.getTime();
+      if(!report||report.id!==reportId||report.anonymous!==false||report.pointsClaimed!==0||report.pointsStatus!=='POOL_PENDING'||
+        report.scorePoolId!==id||report.scoreTheme!==theme||!/^F(?:0[1-9]|10)$/.test(report.formId)||
+        !Number.isFinite(time)||time<startedAt.getTime()||time>=deadline||
+        !audit||audit.reportId!==reportId||audit.uid!==uid||audit.anonymous!==false||audit.formId!==report.formId||
+        audit.createdAt?.getTime()!==time||evaluationGet_('occurrenceScoreClaims',reportId,tx,['id']))
+        throw Error('FC_OCCURRENCE_POOL_EVIDENCE_INVALID');
+      reportWrites.push(evaluationWrite_('occurrenceReports',reportId,{pointsClaimed:points,pointsStatus:'VALIDATED'},report,[]));
+      return {uid,category:'PERFORMANCE',modality:'OCCURRENCE',creditScopeId:scope,activityId:scope,areaId:'',
+        version:1,points,sourceType:'FC_OCCURRENCE_VERIFIED',sourceId:reportId,
+        sourceFingerprint:sha256Hex_(JSON.stringify([scope,uid,reportId,hash])),
+        evidence:{sourceProjectId:FC_PERFORMANCE_PROJECT_,reportId,formId:report.formId,poolId:id,theme}};
+    });
+    const plan=evaluationApplyAwards_(changes,{transaction:tx,verifiedOccurrencePool:true});
+    if(plan.status==='NEEDS_REVIEW')throw Error('FC_OCCURRENCE_POOL_REVIEW_REQUIRED');
+    const done=nextCursor===shares.length;
+    const patch={settlementRosterHash:hash,settlementCursor:nextCursor,...(done?{settleAt:null}:{})};
+    const progress=evaluationWrite_('occurrenceThemePools',id,patch,pool,done?['settledAt']:[]);
+    return {writes:plan.writes.concat(reportWrites,[progress]),result:done?'settled':'partial'};
+  });
+}
+
+function fcRecoverOccurrenceThemePools_(){
+  const now=Date.now(),state=fcPerformanceRuntime_(),key='occurrencePoolScanCursor';
+  const cursor=state[key]||null;
+  const order=[{fieldPath:'settleAt',direction:'ASCENDING'},{fieldPath:'__name__',direction:'ASCENDING'}];
+  const rows=evaluationQuery_('occurrenceThemePools',[
+    firestoreFilter_('settleAt','GREATER_THAN_OR_EQUAL',{timestampValue:state.effectiveFrom.toISOString()}),
+    firestoreFilter_('settleAt','LESS_THAN_OR_EQUAL',{timestampValue:new Date(now).toISOString()})
+  ],order,4,['settleAt'],null,cursor);
+  if(!rows.length&&!cursor)return {processed:0,pending:0};
+  const result={processed:0,pending:0};
+  rows.forEach(row=>{
+    try{
+      const state=fcSettleOccurrenceThemePool_(row.id,now);
+      result[state==='settled'?'processed':'pending']++;
+    }catch(error){result.pending++;}
+  });
+  const last=rows.at(-1);
+  const next=rows.length===4?{values:[{timestampValue:last.settleAt.toISOString()},
+    {referenceValue:evaluationDocumentName_('occurrenceThemePools',last.id)}],before:false}:null;
+  evaluationRunTransaction_(tx=>({writes:[evaluationWrite_('evaluationRuntime','state',{[key]:next},fcPerformanceRuntime_(tx),[])],result:true}));
+  return result;
+}
+
 function recuperarPontuacoesOcorrenciasFcV1(){
   return fcRunOccurrenceScoring_(function(){
     evaluationOccurrenceAssertOperator_();
-    return {code:'FC_OCCURRENCE_SCORE_RECOVERY',result:fcPerformancePendingPage_('occurrenceScoreClaims','PENDING_VALIDATION','occurrenceScanCursor',function(row){evaluationDeliverOccurrence_(row.id);})};
+    return {code:'FC_OCCURRENCE_SCORE_RECOVERY',result:fcPerformancePendingPage_('occurrenceScoreClaims','PENDING_VALIDATION',
+      'occurrenceScanCursor',function(row){evaluationDeliverOccurrence_(row.id);}),pools:fcRecoverOccurrenceThemePools_()};
   });
 }
 function executarDesempenhoFcV1(){
