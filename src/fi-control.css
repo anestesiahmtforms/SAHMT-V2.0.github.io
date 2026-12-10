@@ -297,7 +297,7 @@ html:has(.fi-folder-dialog[open]){overflow:hidden}
 .fi-contributions [data-contribution-status]:empty { display: none; }
 .fi-contribution-reviewed { margin-bottom: 0; color: #245e45; }
 
-.fi-admin-dialog[open]:has([data-fi-planning]) {
+.fi-admin-dialog[open]:has([data-fi-planning]):not(:has([data-fi-analysis-actions])) {
  width: min(92vw, 620px);
  height: fit-content;
  max-height: min(92dvh, 760px);
