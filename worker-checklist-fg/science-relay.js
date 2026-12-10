@@ -59,6 +59,8 @@ export async function relayFgScience(request,env,{verify=verifyFaSession,relay=c
       if(actor.email!==scoringAdminEmail)return json('FG_SCIENCE_DENIED',403);
       const result=await relay({url:env.FG_SCIENCE_WEBHOOK_URL,secret:env.FG_SCORING_SHARED_SECRET,action:body.action,data:body.data,uid:actor.uid,email:actor.email,name:actor.name});
       if(result.code==='FG_WEBHOOK_DENIED')return json('FG_SCIENCE_DENIED',403);
+      if(result.code==='CONTROLE_PASTA_DESATIVADA')return json(result.code,403);
+      if(result.code==='FG_NOT_ACTIVE')return json(result.code,503);
       if(result.code==='FG_WEBHOOK_RETRY')return json('FG_SCIENCE_RETRY',503);
       if(result.code==='FG_INCIDENT_ACCESS_DENIED')return json(result.code,403);
       if(result.code.endsWith('_UNAVAILABLE'))return json(result.code,503);

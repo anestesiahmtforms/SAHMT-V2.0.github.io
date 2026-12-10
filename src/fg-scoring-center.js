@@ -36,7 +36,9 @@ const ruleErrors={
   FG_RULE_CONFLICT:'A versão salva mudou. Recarregue as regras antes de editar.',
   FG_RULE_INVALID:'A configuração foi recusada. Confira os valores, horários, calendário e justificativa.',
   FG_RULE_DATE:'A data de vigência deve ser futura e posterior à última versão publicada.',
-  FG_RULE_UNAVAILABLE:'O serviço de Checklist está indisponível.'
+  FG_RULE_UNAVAILABLE:'O serviço de Checklist está indisponível.',
+  FG_NOT_ACTIVE:'O serviço de pontuação do Checklist está desativado.',
+  CONTROLE_PASTA_DESATIVADA:'A pasta Desempenho do Checklist está desativada.'
 };
 
 export async function mountChecklistRules(section,uid,legacy,current,request){

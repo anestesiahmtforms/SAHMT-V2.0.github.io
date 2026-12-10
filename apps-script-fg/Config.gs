@@ -78,7 +78,7 @@ function sahmtCollectionFolders_(collection){
   if(collection==='scheduleDays')return ['operacao/escala'];
   if(['contacts','eventMembers','userCategories'].includes(collection))return ['operacao/pessoas'];
   if(['events','eventCatalogs','eventProjectionOutbox','eventProjections'].includes(collection))return ['operacao/eventos'];
-  if(/^fgPerformance/.test(collection))return ['operacao/checklist/desempenho'];
+  if(/^(fgPerformance|fgScoring)/.test(collection)||collection==='rankingSignals')return ['operacao/checklist/desempenho'];
   if(/^checklist|^stations$/.test(collection))return ['operacao/checklist'];
   if(/^label/.test(collection))return ['operacao/etiquetas'];
   return [{FG:'operacao/checklist',FH:'operacao/etiquetas',FI:'operacao/eventos',FJ:'operacao/eventos'}[SAHMT_V2_CONFIG.station]];

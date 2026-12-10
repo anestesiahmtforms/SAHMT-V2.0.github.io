@@ -1,5 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {execFileSync} from 'node:child_process';
 
 const scriptId='1Uz0wbYwRtuRPUVfFgN09S4HM9e5a7QM8D-M9bzZvCI04eRLu5RcDfLJF';
 const editors=['sahmtcheck@gmail.com','anestesiahmtaula@gmail.com'];
@@ -43,25 +44,54 @@ try{
     'FG_APPS_SCRIPT_PRODUCTION_DEPLOYMENT_INVALID');
   const liveVersion=deployment.deploymentConfig.versionNumber;
   const existing=content.files.map(({name,type,source})=>({name,type,source}));
-  const changes=await Promise.all(['Firestore','ChecklistValidation','Performance','PerformancePlan','Runtime','ScienceWebhook',
+  const changes=await Promise.all(['Config','Firestore','ChecklistValidation','Performance','PerformancePlan','Runtime','ScienceWebhook',
     'ScoringRules','ScoringIncident','ScoringRecovery'].map(async name=>({
     name,type:'SERVER_JS',source:normalize(await readFile(new URL('../apps-script-fg/'+name+'.gs',import.meta.url),'utf8'))
   })));
-  const equivalent=(local,remote)=>remote?.type===local.type&&normalize(remote.source)===local.source;
+  const equivalent=(local,remote)=>Boolean(local&&remote&&remote.type===local.type&&normalize(remote.source)===normalize(local.source));
+  const identical=(left,right)=>left.length===right.length&&left.every(file=>equivalent(file,right.find(row=>row.name===file.name)));
   const changed=changes.filter(local=>!equivalent(local,existing.find(remote=>remote.name===local.name)));
-  const files=[...existing.filter(remote=>!changes.some(local=>remote.name===local.name)),...changes];
   const live=await request(api+'/content?versionNumber='+liveVersion,token);
+  const names=new Set(changes.map(file=>file.name));
+  const merged=files=>[...files.filter(file=>!names.has(file.name)).map(({name,type,source})=>({name,type,source})),...changes];
+  const headDrift=[...new Set([...existing,...live.files].map(file=>file.name))]
+    .filter(name=>!names.has(name)&&!equivalent(existing.find(file=>file.name===name),live.files.find(file=>file.name===name)));
+  const liveDrift=changes.filter(file=>{
+    const deployed=live.files.find(remote=>remote.name===file.name);
+    if(!deployed||equivalent(file,deployed))return false;
+    let source='';
+    try{source=execFileSync('git',['show','origin/main:apps-script-fg/'+file.name+'.gs'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});}
+    catch{return true;}
+    return !equivalent({...file,source:normalize(source)},deployed);
+  }).map(file=>file.name);
   const needsRelease=changes.some(local=>!equivalent(local,live.files.find(remote=>remote.name===local.name)));
   const summary={scriptId,projectTitle:project.title,liveVersion,deploymentId,
-    changedFiles:changed.map(file=>file.name),stableWebAppUrl:true};
+    changedFiles:changed.map(file=>file.name),headDrift,liveDrift,stableWebAppUrl:true};
   if(!apply){
     console.log(JSON.stringify({code:needsRelease?'FG_APPS_SCRIPT_UPDATE_READY':'FG_APPS_SCRIPT_CURRENT',...summary}));
   }else if(needsRelease){
-    if(changed.length)await request(api+'/content',token,{method:'PUT',body:{scriptId,files}});
-    const readback=await request(api+'/content',token);
-    demand(changes.every(local=>equivalent(local,readback.files.find(remote=>remote.name===local.name))),
-      'FG_APPS_SCRIPT_CONTENT_READBACK_FAILED');
-    const version=await request(api+'/versions',token,{method:'POST',body:{description:'Checklist FG · regras versionadas e recuperação de pontuação'}});
+    demand(!liveDrift.length,'FG_APPS_SCRIPT_LIVE_DRIFT');
+    const liveCandidate=merged(live.files),editorCandidate=merged(existing);
+    const put=files=>request(api+'/content',token,{method:'PUT',body:{scriptId,files}});
+    const refreshed=await request(api+'/content',token);
+    demand(identical(existing,refreshed.files),'FG_APPS_SCRIPT_CONCURRENT_EDIT');
+    let version,staged=false;
+    try{
+      await put(liveCandidate);
+      staged=true;
+      const readback=await request(api+'/content',token);
+      demand(identical(liveCandidate,readback.files),'FG_APPS_SCRIPT_CONTENT_READBACK_FAILED');
+      version=await request(api+'/versions',token,{method:'POST',body:{description:'Checklist FG · regras versionadas e recuperação de pontuação'}});
+      const snapshot=await request(api+'/content?versionNumber='+version.versionNumber,token);
+      demand(identical(liveCandidate,snapshot.files),'FG_APPS_SCRIPT_VERSION_CONTENT_MISMATCH');
+    }finally{
+      if(staged){
+        const current=await request(api+'/content',token);
+        demand(identical(liveCandidate,current.files),'FG_APPS_SCRIPT_CONCURRENT_EDIT');
+        await put(version?editorCandidate:existing);
+      }
+    }
+    demand(identical(editorCandidate,(await request(api+'/content',token)).files),'FG_APPS_SCRIPT_EDITOR_READBACK_FAILED');
     demand(Number.isInteger(version.versionNumber)&&version.versionNumber>liveVersion,'FG_APPS_SCRIPT_VERSION_INVALID');
     const deploymentConfig={scriptId,versionNumber:version.versionNumber,manifestFileName:deployment.deploymentConfig.manifestFileName,
       description:deployment.deploymentConfig.description||'Checklist FG'};

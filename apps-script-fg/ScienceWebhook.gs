@@ -9,13 +9,15 @@ function fgScienceAdministrativeReply_(request,secret){
     !(profile.role==='administrador_app'||permissions.admin===true||permissions.checklistManage===true))return ospReply_(request.nonce,'FG_WEBHOOK_DENIED',secret);
   let result;
   try{
+    checklistScienceAssertOperator_();
+    sahmtRequireFolders_(['operacao/checklist/desempenho']);
     result=request.action.indexOf('rules-')===0
       ?fgScoringRulesCommand_(request.action,request.uid,request.data)
       :fgScoringIncidentCommand_(request.action,request.uid,request.data);
   }catch(error){
     if(!['FG_INCIDENT_INVALID','FG_INCIDENT_REASON_INVALID','FG_INCIDENT_ALREADY_EXISTS','FG_INCIDENT_ALREADY_SIGNED',
       'FG_INCIDENT_OUTSIDE_WINDOW','FG_INCIDENT_NOT_FOUND','FG_INCIDENT_LEDGER_REVIEW','FG_INCIDENT_ACCESS_DENIED',
-      'FG_INCIDENT_RULE_UNAVAILABLE','FG_RULE_UNAVAILABLE'].includes(error.message))throw error;
+      'FG_INCIDENT_RULE_UNAVAILABLE','FG_RULE_UNAVAILABLE','FG_NOT_ACTIVE','CONTROLE_PASTA_DESATIVADA'].includes(error.message))throw error;
     result={code:error.message,data:null};
   }
   if(!result||!/^[A-Z_]{4,40}$/.test(result.code||''))throw Error('FG_SCORING_RESULT');

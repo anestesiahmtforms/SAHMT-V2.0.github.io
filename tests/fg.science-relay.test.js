@@ -20,8 +20,14 @@ test('administrative messages bind the verified administrator, command and data 
   const send=(body)=>new Request(origin+'/v1/science/settle',{method:'POST',headers:{Origin:origin},body:JSON.stringify(body)});
   const name='Administrador',uid='admin';
   const commands=[];
+  let stopped=null;
   let profile={uid,email,active:true,access:true,permissions:{checklistManage:true}};
   const native=vm.createContext({Date,fgNativeOwner_(){},sahmtV2Properties_:()=>({getProperty:()=>secret}),ospJson_:value=>value,
+    checklistScienceAssertOperator_(){if(stopped==='FG_NOT_ACTIVE')throw Error(stopped);},
+    sahmtRequireFolders_(folders){
+      assert.deepEqual(Array.from(folders),['operacao/checklist/desempenho']);
+      if(stopped==='CONTROLE_PASTA_DESATIVADA')throw Error(stopped);
+    },
     ospMac_:mac,ospEqual_:(a,b)=>a===b,ospReply_:(nonce,code)=>{const payload=encode({v:1,nonce,code}); return {payload,mac:mac(payload)};},
     Utilities:{Charset:{UTF_8:'UTF-8'},base64EncodeWebSafe:value=>Buffer.from(value).toString('base64url'),base64DecodeWebSafe:value=>Buffer.from(value,'base64url'),newBlob:data=>({getDataAsString:()=>data.toString()})},
     evaluationGet_:(collection,id)=>collection==='users'&&id===uid?profile:null,
@@ -44,6 +50,13 @@ test('administrative messages bind the verified administrator, command and data 
   assert.equal((await relayFgScience(send({action:'unregistered',data}),env,{verify,relay})).status,400);
   const result=await relayFgScience(request(),env,{verify,relay});
   assert.equal(result.status,200);assert.equal((await result.json()).data.title.length,4000);
+  for(const [code,status] of [['FG_NOT_ACTIVE',503],['CONTROLE_PASTA_DESATIVADA',403]]){
+    stopped=code;
+    const blocked=await relayFgScience(request(),env,{verify,relay});
+    assert.equal(blocked.status,status);
+    assert.equal((await blocked.json()).code,code);
+  }
+  stopped=null;
   profile={...profile,permissions:{}};
   assert.equal((await relayFgScience(request(),env,{verify,relay})).status,403);
   for(const changes of [{uid:'unrelated'},{email:'other@example.test'},{active:false},{access:false}]){
