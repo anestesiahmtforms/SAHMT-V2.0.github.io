@@ -1593,11 +1593,13 @@ async function loadModule(route) {
     const functionalForSubstitute=affiliation==='substitute'&&!participantOnly&&
       typeof functionalEvaluationEnabled!=='undefined'&&functionalEvaluationEnabled;
     const fiAdministrator=typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&!participantOnly&&can('admin');
-    const [consultationsAllowed,functionalAccess,graReviewer]=await Promise.all([
+    const [consultationsAllowed,functionalAccess,analysisDelegate]=await Promise.all([
       !groupRegistrations&&(can('admin')||readConsultationsAccess({uid,email:session.user.email,isCurrent:currentHub}).catch(()=>false)),
       functionalEnabled&&(!groupRegistrations||functionalForSubstitute)?getFunctionalAccess(session):{allowed:false},
       typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&deployment.target==='FA'&&!fiAdministrator
-        ?import('./fi-control-client.js').then(({readGraContributionAccess})=>readGraContributionAccess(uid)).catch(()=>false):false
+        ?import('./fi-control-client.js').then(({readGraContributionAccess,readAnalysisActionsAccess})=>Promise.all([
+          readGraContributionAccess(uid).catch(()=>false),readAnalysisActionsAccess(uid).catch(()=>false)
+        ])).then(access=>access.some(Boolean)).catch(()=>false):false
     ]);
     if(!currentHub())return;
     const professionalAllowed=consultationsAllowed||epidemiologicalAllowed||groupRegistrations;
@@ -1677,7 +1679,7 @@ async function loadModule(route) {
         return result;
       },
       isSurveySessionCurrent:()=>currentHub(),
-      access:{peopleManagement,fiControl:fiAdministrator||graReviewer,inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
+      access:{peopleManagement,fiControl:fiAdministrator||analysisDelegate,inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
       onNavigate:route=>navigate(route,route==='functional-evaluation'?{panel:'pessoas'}:undefined),onExit:()=>navigate('home'),onPanelChange:panel=>{
         if(!canUseGovernanceHub(session)&&panel==='home'){navigate('home');return;}
         const prefix='#/management-hub'+(panel==='home'?'':'/'+panel);
@@ -5636,33 +5638,36 @@ async function render() {
     app.innerHTML='<main class="main-content'+(searchOnly?'':' fi-control-stage')+'"><div id="fi-control-content"><p role="status">'+(searchOnly?'Abrindo a pesquisa…':'Abrindo a Central Administrativa…')+'</p></div></main>';
     try{
       const page=location.hash.split('/')[2];
-      const graReviewer=!pilot&&!searchOnly&&!scoreAdministrator&&(!fiAdministrator||!page||page==='contribuicoes')&&
-        await import('./fi-control-client.js').then(({readGraContributionAccess})=>readGraContributionAccess(uid)).catch(()=>false);
+      const [graReviewer,analysisActionManager]=await Promise.all([
+        !pilot&&!searchOnly&&!scoreAdministrator&&(!page||page==='contribuicoes')&&
+          import('./fi-control-client.js').then(({readGraContributionAccess})=>readGraContributionAccess(uid)).catch(()=>false),
+        !pilot&&!searchOnly&&!fiAdministrator&&(!page||page==='acoes')&&
+          import('./fi-control-client.js').then(({readAnalysisActionsAccess})=>readAnalysisActionsAccess(uid)).catch(()=>false)
+      ]);
       if(!isCurrent())return;
-      if(!searchOnly&&!fiAdministrator&&(!graReviewer||(page&&page!=='contribuicoes'))){navigate('management-hub');return;}
+      if(!searchOnly&&!fiAdministrator&&!(graReviewer||analysisActionManager)){navigate('management-hub');return;}
       if(!pilot&&!searchOnly&&['gestao','acoes'].includes(page)){
         const [{mountFiManagementPlanning},{createManagementPlanningStore}]=await Promise.all([
           import('./fi-management-planning-ui.js'),import('./management-planning-data.js'),import('./fi-control.css')
         ]);
         if(!isCurrent())return;
         app.innerHTML=renderFiAdminDialog({title:page==='gestao'?'GESTÃO':'AÇÕES',displayName:session.profile.displayName,
-          body:'<section data-fi-planning></section>'+(page==='acoes'?'<section data-fi-gra-actions></section>':'')});
-        const host=app.querySelector('[data-fi-planning]');
-        const live=()=>isCurrent()&&host.isConnected;
-        cleanupCurrentModule=mountFiAdminDialog(app.querySelector('dialog'),{isCurrent,onExit:()=>navigate('fi-control')});
-        const graActions=app.querySelector('[data-fi-gra-actions]');
-        if(graActions)void (async()=>{
+          body:(page==='acoes'?'<section data-fi-analysis-actions></section>':'')+(fiAdministrator?'<section data-fi-planning></section>':'')});
+        const dialog=app.querySelector('dialog'),host=dialog.querySelector('[data-fi-planning]');
+        const controller=new AbortController(),live=()=>isCurrent()&&dialog.isConnected&&!controller.signal.aborted;
+        const close=mountFiAdminDialog(dialog,{isCurrent,onExit:()=>navigate('fi-control')});
+        cleanupCurrentModule=()=>{controller.abort();close();};
+        const analysisActions=dialog.querySelector('[data-fi-analysis-actions]');
+        if(analysisActions)void (async()=>{
           try{
-            const [fc,{createOccurrenceRepository},{mountGraActions}]=await Promise.all([
-              import('./fc-module-firebase.js'),import('./occurrence-data.js'),import('./occurrence-document-workflow-ui.js')
+            const [{fiControlRequest},{mountFiAnalysisActions}]=await Promise.all([
+              import('./fi-control-client.js'),import('./fi-analysis-actions-ui.js')
             ]);
-            if(!live()||!await fc.waitForIndicatorsSession({isCurrent:live})||!live())return;
-            mountGraActions(graActions,{uid,current:live,repository:createOccurrenceRepository({
-              auth:fc.getIndicatorsAuth(),db:fc.getIndicatorsFirestore(),isCurrent:live
-            })});
-          }catch{if(live())graActions.textContent='Não foi possível abrir as ações propostas nas GRAs.';}
+            if(live())mountFiAnalysisActions(analysisActions,{current:live,administrator:fiAdministrator,
+              request:(action,input)=>fiControlRequest(action,input,uid,{signal:controller.signal})});
+          }catch{if(live())analysisActions.textContent='Não foi possível abrir as ações das análises.';}
         })();
-        await mountFiManagementPlanning(host,{mode:page,store:createManagementPlanningStore({uid,current:live}),current:live});
+        if(host)await mountFiManagementPlanning(host,{mode:page,store:createManagementPlanningStore({uid,current:live}),current:live});
         return;
       }
       if (!pilot&&!searchOnly&&page==='contribuicoes'){
@@ -5749,7 +5754,7 @@ async function render() {
         const [{requestFunctionalFolderPolicy},{auth:faAuth}]=await Promise.all([import('./functional-client.js'),import('./firebase-auth.js')]);
         return requestFunctionalFolderPolicy({faAuth,uid,operation:action==='functionalFolders.inspect'?'INSPECT':'PUBLISH',input,isCurrent});
       };
-      cleanupCurrentModule=mountFiControl(host,{request,isCurrent,onNavigate:navigate,profile:fiAdministrator||searchOnly?session.profile:{displayName:session.profile.displayName},pilot,searchOnly,folderAdmin,folderId,openFolders:location.hash.split('/')[2]==='pastas',functionalFolderRequest,scoreAdministrator,graReviewer});
+      cleanupCurrentModule=mountFiControl(host,{request,isCurrent,onNavigate:navigate,profile:fiAdministrator||searchOnly?session.profile:{displayName:session.profile.displayName},pilot,searchOnly,folderAdmin,folderId,openFolders:location.hash.split('/')[2]==='pastas',functionalFolderRequest,scoreAdministrator,graReviewer,analysisActionManager});
     }catch{if(isCurrent()){const host=document.querySelector('#fi-control-content');host.innerHTML='<p role="status">Não foi possível abrir esta tela.</p><button type="button" class="secondary-button">'+(searchOnly?'Voltar à Home':'Voltar à Governança')+'</button>';host.querySelector('button').addEventListener('click',()=>navigate(searchOnly?'home':'management-hub'));}}
     return;
   }

@@ -565,12 +565,17 @@ test('GRA passa por publicação da pré-análise, rascunho privado, liberação
  await assertFails(getDocFromServer(draftRef(delegateDb)));
  await assertFails(getDocFromServer(result(ordinaryDb)));
  assert.equal((await adminPublisher.readOccurrenceResultDraft({uid:admin,id:caseId})).text,text);
- await adminPublisher.saveOccurrenceResultDraft({uid:admin,id:caseId,text:update,expectedText:text});
+ const proposedActions=['Revisar a rotina documentada'];
+ await adminPublisher.saveOccurrenceResultDraft({uid:admin,id:caseId,text:update,expectedText:text,actions:proposedActions});
  await assert.rejects(adminPublisher.releaseOccurrenceResult({uid:admin,id:caseId,expectedText:text,expectedDueDate:''}),
   {message:'OCCURRENCE_RESULT_CHANGED'});
- await adminPublisher.releaseOccurrenceResult({uid:admin,id:caseId,expectedText:update,expectedDueDate:''});
+ await assert.rejects(adminPublisher.releaseOccurrenceResult({uid:admin,id:caseId,expectedText:update,expectedDueDate:''}),
+  {message:'OCCURRENCE_RESULT_CHANGED'});
+ await adminPublisher.releaseOccurrenceResult({uid:admin,id:caseId,expectedText:update,expectedDueDate:'',expectedActions:proposedActions});
  const publication=await repository.readOccurrenceResult({uid:ordinary,id:caseId});
  assert.equal(publication.text,update);
+ assert.deepEqual(publication.actions,proposedActions);
+ assert.deepEqual((await getDocFromServer(doc(adminDb,'occurrencePublishedActions',caseId))).data().actions,proposedActions);
  assert.equal((await assertSucceeds(getDocFromServer(result(otherDb)))).data().text,update);
  assert.equal((await getDocFromServer(card(otherDb,caseId))).data().resultAt.isEqual(publication.updatedAt),true);
  const receipt=(db,person=ordinary)=>doc(db,'occurrenceFollowups',caseId,'analysisAcknowledgements',person);
@@ -593,7 +598,18 @@ test('GRA passa por publicação da pré-análise, rascunho privado, liberação
  assert.equal((await getDocFromServer(card(otherDb,caseId))).data().analysisClosed,true);
  await assertFails(updateDoc(caseRow(delegateDb),{analysisClosed:false}));
  await editor.closeOccurrenceResponses({uid:delegate,id});
- assert.equal(await editor.saveOccurrenceResult({uid:delegate,id,text:'Outro caso',expectedText:'',dueDate:'2026-12-01',expectedDueDate:''}),'Outro caso');
+ await assert.rejects(editor.saveOccurrenceResult({uid:delegate,id,text:'Outro caso',expectedText:'',dueDate:'2026-12-01',
+   expectedDueDate:'',actions:proposedActions}),{code:'permission-denied'});
+ await env.withSecurityRulesDisabled(context=>setDoc(doc(context.firestore(),'runtimePolicy','folders'),{
+   schemaVersion:1,revision:3,disabled:[]
+ }));
+ assert.equal(await editor.saveOccurrenceResult({uid:delegate,id,text:'Outro caso',expectedText:'',dueDate:'2026-12-01',
+  expectedDueDate:'',actions:proposedActions}),'Outro caso');
+ await assertFails(getDocFromServer(doc(ordinaryDb,'occurrencePublishedHospitalActions',id)));
+ await env.withSecurityRulesDisabled(async context=>{
+  const stored=await getDocFromServer(doc(context.firestore(),'occurrencePublishedHospitalActions',id));
+  assert.deepEqual(stored.data().actions,proposedActions);
+ });
  assert.equal((await assertSucceeds(getDocFromServer(result(ordinaryDb,id)))).data().text,'Outro caso');
  assert.equal((await assertSucceeds(getDocFromServer(result(otherDb,id)))).data().text,'Outro caso');
  assert.equal((await repository.readOccurrenceResult({uid:ordinary,id})).dueDate,'2026-12-01');

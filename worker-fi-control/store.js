@@ -70,9 +70,10 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
   }
   throw fiError('FI_STORE_CONFLICT',409);
  }
- async function page(collectionId,{fields,filter,groupParent,cursor,limit}){
+ async function page(collectionId,{fields,filter,groupParent,cursor,limit,recentBy}){
   if(!readOnly||!allowedCollections.includes(collectionId)||!Array.isArray(fields)||!fields.length||
     !fields.every(fieldPath)||!Number.isInteger(limit)||limit<1||limit>30||
+    (recentBy&&(!fieldPath(recentBy)||!fields.includes(recentBy)))||
     (filter&&(!fieldPath(filter.field)||!['EQUAL','IN'].includes(filter.op))))
    throw fiError('FI_STORE_QUERY_INVALID',400);
   const validPath=path=>{
@@ -80,18 +81,23 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
    const parts=path.split('/');
    return parts.length===(groupParent?4:2)&&parts.every(segment)&&parts.at(-2)===collectionId&&(!groupParent||parts[0]===groupParent);
   };
-  if(cursor!==null&&!validPath(cursor))throw fiError('FI_INPUT_INVALID',400);
+  if(cursor!==null&&(recentBy?(!validPath(cursor?.path)||typeof cursor?.at!=='string'||!Number.isFinite(Date.parse(cursor.at))):!validPath(cursor)))
+   throw fiError('FI_INPUT_INVALID',400);
+  const referenceValue=cursor?prefix+'/'+(recentBy?cursor.path:cursor):null;
   const rows=await call(':runQuery',{structuredQuery:{
    from:[{collectionId,allDescendants:!!groupParent}],select:{fields:fields.map(fieldPath=>({fieldPath}))},
    ...(filter?{where:{fieldFilter:{field:{fieldPath:filter.field},op:filter.op,value:encodeFields({v:filter.value}).v}}}:{}),
-   orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],
-   ...(cursor?{startAt:{values:[{referenceValue:prefix+'/'+cursor}],before:false}}:{}),limit
+   orderBy:[...(recentBy?[{field:{fieldPath:recentBy},direction:'DESCENDING'}]:[]),
+    {field:{fieldPath:'__name__'},direction:recentBy?'DESCENDING':'ASCENDING'}],
+   ...(cursor?{startAt:{values:[...(recentBy?[{timestampValue:cursor.at}]:[]),{referenceValue}],before:false}}:{}),limit
   }});
   if(!Array.isArray(rows))throw fiError('FI_STORE_RESPONSE_INVALID');
   return rows.filter(row=>row.document).map(({document})=>{
    const path=document.name?.slice(prefix.length+1);
    if(!document.name?.startsWith(prefix+'/')||!validPath(path))throw fiError('FI_STORE_RESPONSE_INVALID');
-   return {path,data:decodeFields(document.fields||{})};
+   const at=recentBy?document.fields?.[recentBy]?.timestampValue:null;
+   if(recentBy&&(typeof at!=='string'||!Number.isFinite(Date.parse(at))))throw fiError('FI_STORE_RESPONSE_INVALID');
+   return {path,data:decodeFields(document.fields||{}),...(recentBy?{cursor:{path,at}}:{})};
   });
  }
  return Object.freeze({get,getMany:(keys,fields)=>getMany(keys,null,fields),list,transaction,page});

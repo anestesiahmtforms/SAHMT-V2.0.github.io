@@ -306,10 +306,11 @@ html:has(.fi-folder-dialog[open]){overflow:hidden}
 .fi-admin-dialog:has([data-fi-planning]) > header :is(.eyebrow, h1) { text-align: center; }
 .fi-admin-dialog:has([data-fi-planning]) > footer button { width: 100%; }
 .fi-planning-form { display: grid; gap: .9rem; }
-[data-fi-gra-actions]:not(:empty) { margin-top: 1.3rem; padding-top: 1rem; border-top: 1px solid #bfd0d9; }
-[data-gra-actions] { display: grid; gap: .7rem; }
-[data-gra-actions] article { padding: .8rem 1rem; border: 1px solid #bfd0d9; border-radius: .75rem; }
-[data-gra-actions] :is(h4,ol) { margin: .35rem 0; }
+[data-fi-analysis-actions] { display: grid; gap: 1rem; }
+[data-action-cards], [data-action-controls] { display: grid; gap: .7rem; }
+[data-action-controls] form { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem; }
+[data-action-controls] label { display: grid; gap: .3rem; flex: 1 1 12rem; }
+[data-action-controls] :is(select,input) { min-width: 0; min-height: 2.5rem; }
 .fi-planning-form [hidden], .fi-planning-form [role="status"]:empty { display: none; }
 .fi-planning-fields { display: grid; gap: .75rem; }
 .fi-planning-fields > div { display: grid; gap: .3rem; min-width: 0; }

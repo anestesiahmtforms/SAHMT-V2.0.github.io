@@ -13,7 +13,7 @@ function qmParticipationPlan_(participation, review) {
   if (participation.modality==='ACKNOWLEDGEMENT'||participation.modality==='PRE_ANALYSIS') return {status:'CONFIRMED',points:1};
   if (!review) return {status:'AWAITING_APPROVAL',points:0};
   if (review.actorUid===participation.actorUid || ['APPROVE','REJECT'].indexOf(review.decision)<0) throw Error('QMENTUM_SUGGESTION_REVIEW_DENIED');
-  return {status:review.decision==='APPROVE'?'APPROVED':'REJECTED',points:review.decision==='APPROVE'?2:0};
+  return {status:review.decision==='APPROVE'?'APPROVED':'REJECTED',points:review.decision==='APPROVE'?1:0};
 }
 function qmParticipationProfile_(uid,tx) {
   if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid||'') || !tx)throw Error('QMENTUM_PARTICIPATION_ACCESS_REVOKED');
@@ -58,6 +58,7 @@ function qmProcessParticipation_(id,reviewMode) {
     qmParticipationIdentity_(p.actorUid,p.unitId,tx,false);const analysis=qmParticipationAnalysis_(p,tx);
     if(review){if(review.participationId!==id || review.unitId!==p.unitId || typeof review.reason!=='string' || review.reason.trim().length<8)throw Error('QMENTUM_SUGGESTION_REVIEW_DENIED');qmParticipationIdentity_(review.actorUid,p.unitId,tx,true);}
     const plan=qmParticipationPlan_(p,review),writes=[];
+    let points=plan.points;
     if(p.modality==='PRE_ANALYSIS'){
       const scoreId='pre_'+qmScoreCycleId_(analysis)+'_'+p.actorUid;
       if(!evaluationGet_('qmentumScoreEvents',scoreId,tx))
@@ -66,13 +67,15 @@ function qmProcessParticipation_(id,reviewMode) {
       if (qmParticipationUsesIndependentFb_()) {
         writes.push(evaluationWrite_('qmentumScoreOutbox',id,{participationId:id,status:'PENDING',fingerprint:sha256Hex_(evaluationDeliveryCanonical_(award))},null,['createdAt']));
       } else {
-        const applied=evaluationApplyAwards_([award],{transaction:tx});if(applied.status==='NEEDS_REVIEW')throw Error('QMENTUM_SCORE_REVIEW_REQUIRED');writes.push.apply(writes,applied.writes);
+        const applied=evaluationApplyAwards_([award],{transaction:tx});if(applied.status==='NEEDS_REVIEW')throw Error('QMENTUM_SCORE_REVIEW_REQUIRED');
+        points=applied.awards[0].points;
+        writes.push.apply(writes,applied.writes);
       }
     }
     const external=p.modality!=='PRE_ANALYSIS'&&qmParticipationUsesIndependentFb_();
-    writes.push(evaluationWrite_('qmentumParticipations',id,{status:plan.status,confirmedPoints:external||p.modality==='PRE_ANALYSIS'?0:plan.points,scoreStatus:external&&plan.points?'PENDING':'CONFIRMED'},p,['processedAt']));
+    writes.push(evaluationWrite_('qmentumParticipations',id,{status:plan.status,confirmedPoints:external||p.modality==='PRE_ANALYSIS'?0:points,scoreStatus:external&&plan.points?'PENDING':'CONFIRMED'},p,['processedAt']));
     if(review)writes.push(evaluationWrite_('qmentumParticipationReviews',id,{status:'CONFIRMED'},review,['processedAt']));
-    return {writes:writes,result:{code:'QMENTUM_PARTICIPATION_PROCESSED',points:plan.points,status:plan.status}};
+    return {writes:writes,result:{code:'QMENTUM_PARTICIPATION_PROCESSED',points:points,status:plan.status}};
   }, {projectId:SAHMT_EVALUATION_FC});
 }
 function processarParticipacoesQmentumV1(){

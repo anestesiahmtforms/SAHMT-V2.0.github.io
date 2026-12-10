@@ -98,6 +98,13 @@ function qmWriteTeamAnalysis_(id, request, uid, profile, grant, config) {
     writes.push(qmServerWrite_(receiptPath,{voted:Object.hasOwn(state.ballots,uid),
       acknowledged:state.acknowledgements.includes(uid)},receipt));
   }
+  if(p.command==='CONFIRM_TALLY'&&state.choices.action){
+    const actionId=sha256Hex_(summaryPath);
+    writes.push(qmServerWrite_('qmentumImprovementActions/'+actionId,{
+      unitId:p.unitId,indicatorId:p.indicatorId,year:p.year,quarter:p.quarter,
+      description:state.choices.action.text,dueDate:state.action.deadline,publishedAt:now
+    },null));
+  }
   for(const points of [1,-1]){
     const matching=scores.filter(score=>score.points===points);
     if(!matching.length)continue;

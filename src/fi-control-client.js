@@ -31,3 +31,8 @@ export async function readGraContributionAccess(uid){
  const result=await fiControlRequest('contributions.access',{},uid,{signal:AbortSignal.timeout(10000)});
  return result.gra===true;
 }
+
+export async function readAnalysisActionsAccess(uid){
+ const result=await fiControlRequest('actions.access',{},uid,{signal:AbortSignal.timeout(10000)});
+ return result.authorized===true;
+}

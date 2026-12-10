@@ -341,7 +341,22 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
     return row.exists() ? row.data().text : '';
   };
-  const saveEthicalText = async ({uid,ref,text,expectedText,allowEmpty=false,completedRecord,dueDate,expectedDueDate}) => {
+  function resultActions(actions){
+    if(!Array.isArray(actions)||actions.length>8||actions.some(action=>!boundedText(action,500)))throw Error('OCCURRENCE_ACTIONS_INVALID');
+    return actions.map(action=>action.trim());
+  }
+  const sameActions=(left,right)=>left.length===right.length&&left.every((action,index)=>action===right[index]);
+  function writePublishedActions(tx,id,entry,actions,dueDate){
+    if(!actions.length)return;
+    if(!entry)throw Error('OCCURRENCE_RESULT_MISSING');
+    const collection=entry.origin==='hospital'?'occurrencePublishedHospitalActions':'occurrencePublishedActions';
+    tx.set(api.doc(db,collection,id),{id,formId:entry.formId,
+      ...(entry.origin==='hospital'?{hospitalNumber:entry.hospitalNumber}:{sequence:entry.sequence}),
+      ...(entry.categorySequence?{categorySequence:entry.categorySequence}:{}),actions,
+      ...(dueDate?{dueDate}:{}),publishedAt:api.serverTimestamp()});
+  }
+  const saveEthicalText = async ({uid,ref,text,expectedText,allowEmpty=false,completedRecord,dueDate,expectedDueDate,
+    actions,expectedActions,actionReportId}) => {
     if (typeof text !== 'string' || text.trim().length > OCCURRENCE_ETHICAL_REVIEW_LIMIT ||
       (!allowEmpty&&!text.trim()) || typeof expectedText !== 'string') throw new Error('OCCURRENCE_INPUT_INVALID');
     for(const date of [dueDate,expectedDueDate]) {
@@ -351,17 +366,24 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     }
     const {user} = await requirePermission(uid);
     const next = text.trim();
+    const requestedActions=actions===undefined?undefined:resultActions(actions);
     await api.runTransaction(db,async tx => {
       const row = await tx.get(ref);
+      const parent=actionReportId&&!row.exists()&&requestedActions?.length?await tx.get(completedRecord):null;
       if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
       const previous = row.exists() ? row.data() : {};
       const previousDate = previous.dueDate??'';
       const nextDate = dueDate??previousDate;
-      if ((previous.text??'')===next&&previousDate===nextDate) return;
-      if ((previous.text??'')!==expectedText||(expectedDueDate!==undefined&&previousDate!==expectedDueDate)) {
+      const previousActions=previous.actions??[],nextActions=requestedActions??previousActions;
+      if ((previous.text??'')===next&&previousDate===nextDate&&sameActions(previousActions,nextActions)) return;
+      if ((previous.text??'')!==expectedText||(expectedDueDate!==undefined&&previousDate!==expectedDueDate)||
+        (expectedActions&&!sameActions(previousActions,expectedActions))||
+        (actionReportId&&row.exists()&&!sameActions(previousActions,nextActions))) {
         throw new Error('OCCURRENCE_ETHICAL_REVIEW_CHANGED');
       }
-      tx.set(ref,{text:next,updatedAt:api.serverTimestamp(),...(nextDate?{dueDate:nextDate}:{})});
+      tx.set(ref,{text:next,updatedAt:api.serverTimestamp(),...(nextDate?{dueDate:nextDate}:{}),
+        ...(nextActions.length?{actions:nextActions}:{})});
+      if(parent)writePublishedActions(tx,actionReportId,parent.data(),nextActions,nextDate);
       if (completedRecord) tx.update(completedRecord,{analysisClosed:true});
     });
     return next;
@@ -462,6 +484,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     if (!isCurrent()||auth.currentUser!==user) throw new Error('OCCURRENCE_SESSION_CHANGED');
     const row=snapshot.data();
     return row ? {text:row.text,updatedAt:row.updatedAt,...(row.hasDocument?{hasDocument:true}:{}),
+      ...(row.actions?.length?{actions:row.actions}:{}),
       ...(row.dueDate?{dueDate:row.dueDate}:{})} : null;
   };
   const publishGraFinal=async({uid,id,documentBytes,text,actions=[],dueDate=''})=>{
@@ -476,9 +499,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
       tx.set(analysisRef(id,'graDocuments','final'),file);
       tx.set(analysisRef(id,'ethicalPollResult'),{text:text.trim(),hasDocument:true,updatedAt:api.serverTimestamp(),
         ...(dueDate?{dueDate}:{})});
-      if(actions.length)tx.set(api.doc(db,'occurrencePublishedActions',id),{id,formId:entry.formId,sequence:entry.sequence,
-        ...(entry.categorySequence?{categorySequence:entry.categorySequence}:{}),actions:actions.map(action=>action.trim()),
-        ...(dueDate?{dueDate}:{}),publishedAt:api.serverTimestamp()});
+      writePublishedActions(tx,id,entry,resultActions(actions),dueDate);
       tx.update(record,{analysisClosed:true});
       tx.update(cardRef(id),{analysisClosed:true,resultAt:api.serverTimestamp()});
     });
@@ -496,20 +517,21 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     if(!isCurrent()||auth.currentUser!==user)throw new Error('OCCURRENCE_SESSION_CHANGED');
     return row.data()??null;
   };
-  const saveOccurrenceResultDraft=({uid,id,text,dueDate='',expectedText,expectedDueDate}={})=>
-    saveEthicalText({uid,ref:analysisRef(id,'analysisResultDraft'),text,dueDate,expectedText,expectedDueDate});
-  const releaseOccurrenceResult = async ({uid,id,expectedText,expectedDueDate} = {}) => {
+  const saveOccurrenceResultDraft=({uid,id,text,dueDate='',expectedText,expectedDueDate,actions,expectedActions}={})=>
+    saveEthicalText({uid,ref:analysisRef(id,'analysisResultDraft'),text,dueDate,expectedText,expectedDueDate,actions,expectedActions});
+  const releaseOccurrenceResult = async ({uid,id,expectedText,expectedDueDate,expectedActions=[]} = {}) => {
     if(!followupId(id)||!isApp(id)||!await descriptionAccess({uid,id}))throw new Error('OCCURRENCE_PERMISSION_DENIED');
     const record=api.doc(db,FOLLOWUPS,id),draft=analysisRef(id,'analysisResultDraft'),result=analysisRef(id,'ethicalPollResult');
     await api.runTransaction(db,async tx=>{
       const [parent,row]=await Promise.all([tx.get(record),tx.get(draft)]);
       if(!isCurrent()||auth.currentUser?.uid!==uid)throw new Error('OCCURRENCE_SESSION_CHANGED');
       const saved=row.data();
-      if(!saved||saved.text!==expectedText||(saved.dueDate??'')!==expectedDueDate)
+      if(!saved||saved.text!==expectedText||(saved.dueDate??'')!==expectedDueDate||!sameActions(saved.actions??[],expectedActions))
         throw new Error('OCCURRENCE_RESULT_CHANGED');
       if(!parent.data()?.responsesClosedAt)throw new Error('OCCURRENCE_RESPONSES_UNAVAILABLE');
       if(parent.data().analysisClosed===true)return;
       tx.set(result,{...saved,updatedAt:api.serverTimestamp()});
+      writePublishedActions(tx,id,parent.data(),saved.actions??[],saved.dueDate);
       tx.update(record,{analysisClosed:true});
       tx.update(cardRef(id),{analysisClosed:true,resultAt:api.serverTimestamp()});
     });
@@ -543,9 +565,9 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
       if(parent.data()?.eventClosed!==true)tx.update(record,{eventClosed:true});
     });
   };
-  const saveOccurrenceResult = ({uid,id,text,expectedText,dueDate,expectedDueDate} = {}) =>
+  const saveOccurrenceResult = ({uid,id,text,expectedText,dueDate,expectedDueDate,actions} = {}) =>
     saveEthicalText({uid,ref:analysisRef(id,'ethicalPollResult'),text,expectedText,dueDate,expectedDueDate,
-      completedRecord:api.doc(db,FOLLOWUPS,id)});
+      completedRecord:api.doc(db,FOLLOWUPS,id),actions,actionReportId:isApp(id)?undefined:id});
   const saveDescription = async ({uid,id,description,expectedDescription} = {}) => {
     if (!followupId(id) || !boundedText(description,5000) ||
       (expectedDescription !== null && typeof expectedDescription !== 'string')) throw new Error('OCCURRENCE_INPUT_INVALID');

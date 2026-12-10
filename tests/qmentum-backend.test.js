@@ -71,3 +71,28 @@ test('new team generation persists the adopted reference without changing source
  assert.deepEqual(publicView.meta,saved.meta);
  assert.deepEqual(facts,before);
 });
+
+test('confirming the selected action records its administrative source in the same commit',()=>{
+ const commits=[],base='qmentumUnits/sahmt/teamAnalyses/2026_4_QM01',description='Verificar a completude dos registros';
+ const seed={version:2,phase:'TALLY',_name:base+'/private/state',_updateTime:'1'};
+ const c=vm.createContext({Date,sha256Hex_:()=> 'stable-key',QMENTUM_DATA_PROJECT_:'indicadores---sahmt',
+  QmentumCore:{applyTeamOperation:()=>({state:{version:3,phase:'ACTION_PENDING',choices:{action:{text:description}},
+   action:{deadline:'2026-12-20'},meta:{}},scores:[]}),projectTeamState:()=>({publicView:{},management:{}})}});
+ vm.runInContext(team,c);
+ c.qmServerGet_=path=>path==='qmentumUnits/sahmt'?{unitId:'sahmt',active:true,_name:path,_updateTime:'1'}:
+  path.startsWith('qmentumUnits/sahmt/teamAnalyses')?seed:null;
+ c.qmServerClean_=row=>({...row});
+ c.qmServerWrite_=(path,data,previous)=>({path,data,previous});
+ c.qmServerCommit_=writes=>commits.push(writes);
+ const profile={uid:'admin',role:'administrador_app'},grant={uid:'admin',active:true,units:['sahmt'],role:'manager'};
+ const payload={unitId:'sahmt',year:2026,quarter:4,indicatorId:'QM01',command:'CONFIRM_TALLY'};
+ assert.equal(c.qmWriteTeamAnalysis_('proposal',{status:'PENDING',payload},'admin',profile,grant,{teamAnalysisEnabled:true}),3);
+ assert.equal(commits.length,1);
+ const proposal=commits[0].find(write=>write.path==='qmentumImprovementActions/stable-key');
+ assert.equal(proposal.previous,null);
+ assert.equal(proposal.data.description,description);
+ assert.equal(proposal.data.dueDate,'2026-12-20');
+ assert.ok(commits[0].some(write=>write.path==='qmentumWriteRequests/proposal'&&write.data.status==='CONFIRMED'));
+ assert.equal(c.qmWriteTeamAnalysis_('proposal',{status:'CONFIRMED',confirmedVersion:3,payload},'admin',profile,grant,{teamAnalysisEnabled:true}),3);
+ assert.equal(commits.length,1);
+});

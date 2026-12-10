@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createAnalysisActions} from '../worker-fi-control/analysis-actions.js';
+
+const admin={uid:'admin',email:'admin@example.test'};
+const manager={uid:'manager',email:'manager@example.test'};
+const stranger={uid:'stranger',email:'stranger@example.test'};
+const gra={source:'occurrencePublishedActions',reference:'gra-report',index:0};
+const quarter={source:'qmentumImprovementActions',reference:'indicator-action',index:0};
+
+function fixture(){
+ const profiles=new Map([admin,manager,stranger,{uid:'executor',email:'executor@example.test'}].map(user=>
+  [user.uid,{...user,id:user.uid,displayName:user.uid,active:true,access:true}]));
+ const directory={get:async(_collection,id)=>profiles.get(id),getMany:async keys=>keys.map(([,id])=>profiles.get(id)),
+  list:async()=>[...profiles.values()]};
+ const source=new Map([
+  ['occurrencePublishedActions/gra-report',{formId:'F03',sequence:3,actions:['Revisar o registro','Confirmar a revisão'],publishedAt:10}],
+  ['qmentumImprovementActions/indicator-action',{unitId:'unit',indicatorId:'QM01',year:2026,quarter:4,description:'Revisar o indicador',publishedAt:10}],
+  ['occurrenceGraGrants/manager',{enabled:true}],['qmentumAccess/manager',{uid:'manager',active:true,role:'manager',units:['unit']}]
+ ]);
+ const getSource=async(collection,id)=>collection==='users'?profiles.get(id):source.get(`${collection}/${id}`);
+ const fc={get:getSource,getMany:keys=>Promise.all(keys.map(key=>getSource(...key))),
+  page:async collection=>[...source].filter(([path])=>path.startsWith(collection+'/')).map(([path,data])=>({path,data}))};
+ const ledger=new Map([['functionalContributionTotals/executor',{uid:'executor',cents:175}]]);
+ const get=async(collection,id)=>ledger.get(`${collection}/${id}`);
+ const getMany=keys=>Promise.all(keys.map(key=>get(...key)));
+ let failCommit=false;
+ const fk={get,getMany,async transaction(callback){
+  const writes=[];
+  const store=(collection,id,row)=>writes.push([`${collection}/${id}`,structuredClone(row)]);
+  const result=await callback({get,getMany,set:store,create:store});
+  if(failCommit)throw Error('COMMIT_INTERRUPTED');
+  for(const [key,row] of writes)ledger.set(key,row);
+  return result;
+ }};
+ const service=createAnalysisActions({fc,fk,people:directory,now:()=>50});
+ return {ledger,source,service,fail:enabled=>{failCommit=enabled;}};
+}
+
+const update=(service,actor,action,command,value,version)=>service(actor,actor===admin,'actions.update',{...action,command,value,version});
+const list=(service,actor,source)=>service(actor,actor===admin,'actions.list',{source});
+
+test('both sources appear automatically and only an authorized administrator can designate the manager',async()=>{
+ const {service,ledger}=fixture();
+ assert.deepEqual((await list(service,admin,gra.source)).items.map(item=>item.description),['Revisar o registro','Confirmar a revisão']);
+ assert.equal((await list(service,admin,quarter.source)).items[0].label,'QM01 · 4º trimestre de 2026');
+ assert.deepEqual((await list(service,manager,gra.source)).items,[]);
+ await assert.rejects(update(service,stranger,gra,'ASSIGN','executor',0),{code:'FI_FORBIDDEN'});
+ await assert.rejects(update(service,manager,gra,'MANAGER','manager',0),{code:'FI_FORBIDDEN'});
+ await assert.rejects(update(service,admin,quarter,'MANAGER','stranger',0),{code:'FI_ACTION_MANAGER_NOT_ELIGIBLE'});
+ await update(service,admin,gra,'MANAGER','manager',0);
+ await update(service,admin,quarter,'MANAGER','manager',0);
+ assert.deepEqual((await list(service,manager,gra.source)).items.map(item=>item.index),[0]);
+ assert.equal((await list(service,manager,quarter.source)).items[0].managerName,'manager');
+ assert.equal([...ledger.keys()].filter(key=>key.startsWith('functionalContributionScores/')).length,0);
+});
+
+test('concluding an assigned action grants the chosen amount once and saves the receipt with the score',async()=>{
+ const {service,ledger,fail}=fixture();
+ await update(service,admin,gra,'MANAGER','manager',0);
+ await assert.rejects(update(service,manager,gra,'COMPLETE',2,1),{code:'FI_ACTION_MEMBER_NOT_ELIGIBLE'});
+ await assert.rejects(update(service,manager,gra,'COMPLETE',1,1),{code:'FI_INPUT_INVALID'});
+ await update(service,manager,gra,'ASSIGN','executor',1);
+ fail(true);
+ await assert.rejects(update(service,manager,gra,'COMPLETE',3,2),/COMMIT_INTERRUPTED/);
+ assert.equal(ledger.get('functionalContributionTotals/executor').cents,175);
+ fail(false);
+ const completed=await update(service,manager,gra,'COMPLETE',3,2);
+ assert.deepEqual(await update(service,manager,gra,'COMPLETE',3,2),completed);
+ assert.equal(completed.completedBy,'manager');
+ assert.equal(ledger.get('functionalContributionScores/'+completed.id).cents,300);
+ assert.equal(ledger.get('functionalContributionTotals/executor').cents,475);
+ await assert.rejects(update(service,manager,gra,'COMPLETE',4,3),{code:'FI_ACTION_CHANGED'});
+});
+
+test('source closure, grant revocation and self-review block delegated scoring',async()=>{
+ const {service,source}=fixture();
+ await update(service,admin,quarter,'MANAGER','manager',0);
+ await update(service,manager,quarter,'ASSIGN','manager',1);
+ await assert.rejects(update(service,manager,quarter,'COMPLETE',2,2),{code:'FI_ACTION_SELF_REVIEW'});
+ source.set('runtimePolicy/folders',{schemaVersion:1,disabled:['registros']});
+ assert.deepEqual((await list(service,admin,quarter.source)).items,[]);
+ await assert.rejects(update(service,admin,quarter,'COMPLETE',2,2),{code:'FI_FORBIDDEN'});
+ source.delete('runtimePolicy/folders');
+ source.delete('qmentumAccess/manager');
+ await assert.rejects(update(service,manager,quarter,'ASSIGN','executor',2),{code:'FI_FORBIDDEN'});
+});

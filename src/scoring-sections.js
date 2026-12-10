@@ -9,8 +9,9 @@ export const scoringSections = [
     ['SURVEY','Valor padrão por pesquisa respondida',1]]},
   {title:'Registros de indicadores',note:'Pontuação do gestor indicado para o tema.',items:[
     ['indicator-input','Entrada de registros',1],['indicator-analysis','Análise crítica do indicador',2]]},
-  {title:'Indicadores – SAHMT',note:'Comentários da pré-análise recebem nota individual em Contribuições da Equipe.',items:[
+  {title:'Indicadores – SAHMT',note:'Sugestão aprovada pelo gestor vale 1 ponto. Contribuições da Equipe mostra o valor registrado no indicador.',items:[
     ['indicator-pre','Participação na pré-análise',1],['indicator-final','Ciência da análise final',1]]},
   {title:'Grupos de gestão',note:'Em Gestão de Documentos, a avaliação distribui pontos conforme a nota. Sugestões e comentários recebem nota individual em Contribuições da Equipe.',items:[
-    ['document-read','Leitura ou visualização completa de vídeo ou foto',1],['document-exam','Avaliação do conteúdo · pontuação máxima',5],['TRAINING','Conclusão de treinamento obrigatório no ranking',1]]}
+    ['document-read','Leitura ou visualização completa de vídeo ou foto',1],['document-exam','Avaliação do conteúdo · pontuação máxima',5],['TRAINING','Conclusão de treinamento obrigatório no ranking',1]]},
+  {title:'Ações de melhoria',note:'O administrador ou o gestor indicado confirma a conclusão em Ações. Ao salvar, atribui 2 pontos ou mais ao responsável pela execução, uma vez por ação. A regra se aplica às ações dos Indicadores e das Ocorrências.',items:[]}
 ];

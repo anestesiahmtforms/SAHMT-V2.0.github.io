@@ -1,6 +1,6 @@
 import {escapeNoticeHtml as escape} from './communication-notice-text.js';
-import {getOccurrenceForm,occurrenceProtocol} from './occurrence-schema.js';
-import {formatDisplayDate,formatDisplayDateTime} from './date-format.js';
+import {occurrenceProtocol} from './occurrence-schema.js';
+import {formatDisplayDateTime} from './date-format.js';
 import {downloadOccurrenceFile,importOccurrenceWord,occurrenceFinalTemplate,occurrencePreparationTemplate,
   occurrenceReportSection,occurrenceResponseSection,occurrenceWord} from './occurrence-documents.js';
 
@@ -160,30 +160,6 @@ export function mountGraFinalDocumentTools(host,{entry,repository,uid,current,re
   host.querySelector('[data-import-result]').onclick=()=>openGraWordImport(host,{
     records:[entry],stage:'final',repository,uid,current,onPublished,onComplete
   });
-}
-
-export function mountGraActions(host,{repository,uid,current}) {
-  host.innerHTML='<h3>Ações propostas nas GRAs</h3><div data-gra-actions></div><p role="status"></p>'+
-    '<button type="button" class="secondary-button" hidden>CARREGAR MAIS AÇÕES</button>';
-  const list=host.querySelector('[data-gra-actions]'),status=host.querySelector('[role=status]'),more=host.querySelector('button');
-  let next=null;
-  async function load(){
-    more.disabled=true;
-    try{
-      const page=await repository.listGraActions({uid,after:next});
-      if(!current())return;
-      next=page.next;
-      list.insertAdjacentHTML('beforeend',page.entries.map(entry=>'<article><h4>'+escape(occurrenceProtocol(entry))+
-        ' — '+escape(getOccurrenceForm(entry.formId)?.title||'')+'</h4>'+
-        (entry.dueDate?'<p>Prazo '+escape(formatDisplayDate(entry.dueDate))+'</p>':'')+
-        '<ol>'+entry.actions.map(action=>'<li>'+escape(action)+'</li>').join('')+'</ol></article>').join(''));
-      more.hidden=!next;
-      status.textContent=list.childElementCount?'':'Nenhuma ação publicada em GRAs.';
-    }catch{if(current())status.textContent='Não foi possível consultar as ações das GRAs.';}
-    finally{if(current())more.disabled=false;}
-  }
-  more.onclick=load;
-  void load();
 }
 
 export function graDeadlineLabel(ms){return formatDisplayDateTime(new Date(ms));}

@@ -116,7 +116,8 @@ function evaluationPlanAward_(previous, input, options) {
       (options.legacyVerified !== true || input.points < 0 || input.points > 1000)) throw new Error('LEGACY_SCORE_VERIFICATION_REQUIRED');
   if (!options.correction) {
     const occurrencePoints = ['FC_OCCURRENCE_ANALYSIS','FC_OCCURRENCE_ACKNOWLEDGEMENT'].includes(input.sourceType) ? [1] : [2,3];
-    const defaults = {ACKNOWLEDGEMENT: [0, 1], SUGGESTION: [0, 2], MATERIAL: [0, 1], QUESTIONS: [0, 1], CHECKLIST: [-1, 0, 1], OCCURRENCE: occurrencePoints};
+    const suggestionPoints = input.sourceType === 'QMENTUM_PARTICIPATION' ? [0, 1, 2] : [0, 2];
+    const defaults = {ACKNOWLEDGEMENT: [0, 1], SUGGESTION: suggestionPoints, MATERIAL: [0, 1], QUESTIONS: [0, 1], CHECKLIST: [-1, 0, 1], OCCURRENCE: occurrencePoints};
     if (defaults[input.modality] && !defaults[input.modality].includes(input.points)) throw new Error('Pontuação fora da regra da modalidade.');
     if (input.modality === 'TEST' && (input.points < 0 || !Number.isFinite(input.maxTestScore) || input.maxTestScore < input.points)) throw new Error('Nota corrigida ou máximo não confirmado.');
   }
@@ -126,6 +127,10 @@ function evaluationPlanAward_(previous, input, options) {
   if (options.correction && (!previous || options.expectedAwardVersion !== previous.awardVersion || String(input.reason || '').trim().length < 8)) throw new Error('Correção desatualizada ou sem justificativa.');
   if (previous && previous.adminOverride === true && !options.correction && input.points !== previous.points) {
     return {status: 'NEEDS_REVIEW', awardId: id, awardVersion: previous.awardVersion, points: previous.points, changed: false, categoryFields: category};
+  }
+  if (previous && !options.correction && input.modality === 'SUGGESTION' &&
+      input.sourceType === 'QMENTUM_PARTICIPATION' && previous.sourceType === input.sourceType) {
+    return {status: 'DUPLICATE', awardId: id, awardVersion: previous.awardVersion, points: previous.points, changed: false, categoryFields: category};
   }
   if (previous && input.points === previous.points && (previous.adminOverride === true && !options.correction ||
       previous.sourceFingerprint === input.sourceFingerprint && !options.correction && !options.forceAudit)) {

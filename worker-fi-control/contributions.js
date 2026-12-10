@@ -59,7 +59,7 @@ export function createGraContributionReviewer({fc,fk,now=Date.now}){
 const evaluationStatuses=['PENDING','APPROVED','REJECTED'];
 const sourcePlans=Object.freeze({
  occurrences:{station:'FC',collection:'ethicalPollResponses',groupParent:'occurrenceFollowups',fields:['comment','submittedAt']},
- indicators:{station:'FC',collection:'qmentumParticipations',filter:{field:'modality',op:'EQUAL',value:'SUGGESTION'},fields:['analysisId','actorUid','unitId','suggestion','status','createdAt']},
+ indicators:{station:'FC',collection:'qmentumParticipations',filter:{field:'modality',op:'EQUAL',value:'SUGGESTION'},fields:['analysisId','actorUid','unitId','suggestion','status','createdAt','confirmedPoints','scoreStatus']},
  documents:{station:'FB',collection:'htmlTrainingStates',fields:['trainingId','uid','attempts','suggestionDecision']},
  evaluations:{station:'FB',collection:'evaluationParticipations',filter:{field:'suggestion.status',op:'IN',value:evaluationStatuses},fields:['activityId','uid','suggestion','submittedAt']}
 });
@@ -70,10 +70,12 @@ function extracts(source,{path,data}){
   return [{uid,theme:['occurrenceFollowups',reference],text:clean(data.comment,2000),at:data.submittedAt,reference}];
  }
  if(source==='indicators'){
-  const {unitId,analysisId,actorUid,status}=data;
+  const {unitId,analysisId,actorUid,status,confirmedPoints,scoreStatus}=data;
   if(!segment(unitId)||!segment(analysisId))return [];
+  const nativePending=status==='APPROVED'?scoreStatus==='PENDING':status!=='REJECTED';
   return [{uid:actorUid,theme:['qmentumUnits/'+unitId+'/quarterlyAnalyses',analysisId],text:clean(data.suggestion,2000),
-   at:data.createdAt,reference:analysisId.slice(0,12),unitId,nativePoints:status==='APPROVED'?2:status==='REJECTED'?0:null}];
+   at:data.createdAt,reference:analysisId.slice(0,12),unitId,nativePending,
+   nativePoints:status==='APPROVED'&&!nativePending?(confirmedPoints??2):status==='REJECTED'?0:null}];
  }
  if(source==='evaluations'){
   const {activityId,uid,suggestion}=data;
@@ -169,6 +171,7 @@ export function createFiContributionReader({stores,people,fk,now=Date.now}){
     name:names.get(item.uid)||'Participante sem nome cadastrado',text:item.text,
     origin:contributionOrigin(input.source,item,theme,unitDocs.get(item.unitId),title),
     nativePoints:item.nativePoints??null,at:Number.isFinite(item.at)?item.at:null,
+    ...(item.nativePending?{nativePending:true}:{}),
     ...(input.source==='occurrences'?{reference:item.reference}:{})};
   }));
   if(graOnly&&items.length){

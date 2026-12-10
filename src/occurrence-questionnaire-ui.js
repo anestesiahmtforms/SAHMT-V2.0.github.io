@@ -150,7 +150,8 @@ function bindOccurrenceResult(panel,{
     } finally {setWriting(false);if(isCurrent())button.disabled=false;}
   }
 
-  const preview=({text,dueDate})=>'<p class="occurrence-poll-final-text">'+escape(text)+'</p>'+
+  const preview=({text,dueDate,actions=[]})=>'<p class="occurrence-poll-final-text">'+escape(text)+'</p>'+
+    (actions.length?'<h5>Ações propostas</h5><ol>'+actions.map(action=>'<li>'+escape(action)+'</li>').join('')+'</ol>':'')+
     (dueDate?'<p><strong>Prazo da ação de melhoria</strong> <time datetime="'+escape(dueDate)+'">'+
       escape(formatDisplayDate(dueDate))+'</time></p>':'');
 
@@ -216,7 +217,7 @@ function bindOccurrenceResult(panel,{
     });
     const release=resultActions.querySelector('[data-result-release]');
     release.addEventListener('click',()=>void run(release,'Liberando análise final…',async()=>{
-      await repository.releaseOccurrenceResult({uid,id,expectedText:workingDraft.text,expectedDueDate:workingDraft.dueDate??''});
+      await repository.releaseOccurrenceResult({uid,id,expectedText:workingDraft.text,expectedDueDate:workingDraft.dueDate??'',expectedActions:workingDraft.actions??[]});
       if(!isCurrent())return;
       entry.analysisClosed=true;
       published=await repository.readOccurrenceResult({uid,id});
@@ -230,17 +231,19 @@ function bindOccurrenceResult(panel,{
     body.querySelector('h4').focus();
   }
 
-  function renderEditor({text,dueDate=''}) {
+  function renderEditor({text,dueDate='',actions=[]}) {
     body.innerHTML='<form class="occurrence-followup-analysis"><fieldset>'+
       (safetyAnalysis?'<p>Confira as informações antes de publicar o resultado para a equipe.</p>':'')+
       '<label class="occurrence-field"><span>Resultado final</span><textarea name="result" rows="8" required maxlength="'+
       OCCURRENCE_ETHICAL_REVIEW_LIMIT+'"></textarea></label>'+
+      (!published?'<label class="occurrence-field"><span>Ações propostas (uma por linha)</span><textarea name="actions" rows="3" maxlength="4007"></textarea></label>':'')+
       (safetyAnalysis?'<label class="occurrence-field"><span>Prazo da ação de melhoria</span><input name="dueDate" type="date" lang="pt-BR"></label>':'')+
       '<button type="submit" class="primary-button">'+(sahmt?'SALVAR ALTERAÇÕES':'PUBLICAR RESULTADO')+'</button>'+
       (published||workingDraft?'<button type="button" class="secondary-button" data-result-cancel>CANCELAR</button>':'')+'</fieldset></form>';
     const form=body.querySelector('form'),input=form.elements.result,controls=form.querySelector('fieldset');
     const submit=form.querySelector('[type="submit"]');
     input.value=text;
+    if(form.elements.actions)form.elements.actions.value=actions.join('\n');
     if(safetyAnalysis)form.elements.dueDate.value=dueDate;
     if(sahmt){resultActions.hidden=true;resultActions.replaceChildren();}
     input.focus({preventScroll:true});
@@ -251,15 +254,19 @@ function bindOccurrenceResult(panel,{
       event.preventDefault();
       const next=input.value.trim();
       if(!next){status.textContent='Preencha o resultado final.';return;}
+      const proposed=form.elements.actions?.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+      if(proposed&&(proposed.length>8||proposed.some(line=>line.length>500))){
+        status.textContent='Informe até oito ações de até 500 caracteres por linha.';return;
+      }
       if(sahmt){
         void run(submit,'Salvando análise final…',async()=>{
           const nextDate=safetyAnalysis?form.elements.dueDate.value:'';
           controls.disabled=true;
           try {
             await repository.saveOccurrenceResultDraft({uid,id,text:next,dueDate:nextDate,
-              expectedText:workingDraft.text,expectedDueDate:workingDraft.dueDate??''});
+              expectedText:workingDraft.text,expectedDueDate:workingDraft.dueDate??'',actions:proposed,expectedActions:workingDraft.actions??[]});
             if(!isCurrent())return;
-            workingDraft={text:next,dueDate:nextDate};
+            workingDraft={text:next,dueDate:nextDate,actions:proposed??[]};
             renderSahmtDraft();
             status.textContent='Alterações salvas.';
           } finally {controls.disabled=false;}
@@ -270,6 +277,7 @@ function bindOccurrenceResult(panel,{
         controls.disabled=true;
         try {
           await repository.saveOccurrenceResult({uid,id,text:next,expectedText:published?.text??'',
+            actions:proposed,
             ...(safetyAnalysis?{dueDate:form.elements.dueDate.value,expectedDueDate:published?.dueDate??''}:{})});
           if(!isCurrent())return;
           entry.analysisClosed=true;
@@ -305,7 +313,7 @@ function bindOccurrenceResult(panel,{
               expectedDueDate:result?.dueDate??''});
           }finally{setWriting(false);}
           if(!isCurrent())return false;
-          workingDraft={text,dueDate};
+          workingDraft={text,dueDate,actions:result?.actions??[]};
         }else workingDraft=result;
         status.textContent='';
         if(workingDraft)renderSahmtDraft();

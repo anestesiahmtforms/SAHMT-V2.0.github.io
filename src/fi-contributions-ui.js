@@ -21,7 +21,7 @@ export function contributionCard(item,grade=null,source){
    '<label>Nota de desempenho (pontos)<input name="points" type="number" min="0" max="1000" step="0.01" required '+
    (grade?'value="'+grade.cents/100+'"':'placeholder="0"')+'></label>'+
    '<button type="submit" class="secondary-button">'+(grade?'Atualizar nota':'Salvar nota')+'</button>';
- const form=prior===null?'<form class="fi-contribution-grade">'+actions+status+'</form>':
+ const form=item.nativePending?'<p role="status">Pontuação pendente no módulo de origem.</p>':prior===null?'<form class="fi-contribution-grade">'+actions+status+'</form>':
    '<p class="fi-contribution-reviewed">Nota registrada no módulo de origem · '+esc(pointLabel(prior))+'</p>';
  return '<article class="fi-contribution-card"><h3>'+esc(item.title)+'</h3>'+
    '<p class="fi-contribution-author">'+esc(item.name)+'</p>'+

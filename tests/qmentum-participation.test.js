@@ -6,12 +6,12 @@ import {quarterFacts,analysisInputSignature} from '../src/qmentum-quarterly.js';
 const hash=x=>createHash('sha256').update(x).digest('hex'),analysisId=hash('synthetic-analysis');
 const source=readFileSync(new URL('../apps-script-v2/QmentumParticipation.gs',import.meta.url),'utf8');
 const ledger=readFileSync(new URL('../apps-script-v2/EvaluationLedger.gs',import.meta.url),'utf8');
-test('1 + 2 accumulate to 3; missing approval and rejection give zero suggestion credit',()=>{
+test('acknowledgement and approved suggestion each award one point',()=>{
  const c=vm.createContext({});vm.runInContext(source,c);
  assert.equal(c.qmParticipationPlan_({modality:'ACKNOWLEDGEMENT'}).points,1);
  const p={actorUid:'person-a',modality:'SUGGESTION'};
  assert.equal(c.qmParticipationPlan_(p,null).points,0);assert.equal(c.qmParticipationPlan_(p,{actorUid:'manager',decision:'REJECT'}).points,0);
- assert.equal(c.qmParticipationPlan_(p,{actorUid:'manager',decision:'APPROVE'}).points+1,3);
+ assert.equal(c.qmParticipationPlan_(p,{actorUid:'manager',decision:'APPROVE'}).points+1,2);
  assert.throws(()=>c.qmParticipationPlan_(p,{actorUid:'person-a',decision:'APPROVE'}),/REVIEW_DENIED/);
 });
 test('participation keys are stable, separated by modality, identity and analysis',()=>{
@@ -22,11 +22,15 @@ test('participation keys are stable, separated by modality, identity and analysi
 });
 test('existing trusted performance ledger produces separate credits and repeated confirmation is duplicate',()=>{
  const c=vm.createContext({sha256Hex_:hash});vm.runInContext(ledger,c);
- const base={category:'PERFORMANCE',uid:'person-a',creditScopeId:'qmentum-'+analysisId,version:1,sourceFingerprint:analysisId};
- const ack=c.evaluationPlanAward_(null,{...base,modality:'ACKNOWLEDGEMENT',points:1}),suggestion=c.evaluationPlanAward_(null,{...base,modality:'SUGGESTION',points:2});
- assert.notEqual(ack.awardId,suggestion.awardId);assert.equal(ack.ledger.points+suggestion.ledger.points,3);
+ const base={category:'PERFORMANCE',uid:'person-a',creditScopeId:'qmentum-'+analysisId,version:1,sourceFingerprint:analysisId,sourceType:'QMENTUM_PARTICIPATION'};
+ const ack=c.evaluationPlanAward_(null,{...base,modality:'ACKNOWLEDGEMENT',points:1}),suggestion=c.evaluationPlanAward_(null,{...base,modality:'SUGGESTION',points:1});
+ assert.notEqual(ack.awardId,suggestion.awardId);assert.equal(ack.ledger.points+suggestion.ledger.points,2);
  assert.equal(c.evaluationPlanAward_(ack.award,ack.award).changed,false);assert.equal(c.evaluationPlanAward_(suggestion.award,suggestion.award).changed,false);
  assert.throws(()=>c.evaluationPlanAward_(null,{...base,modality:'ACKNOWLEDGEMENT',points:2}));
+ assert.throws(()=>c.evaluationPlanAward_(null,{...base,sourceType:'SUGGESTION_REVIEW',modality:'SUGGESTION',points:1}));
+ const historical=c.evaluationPlanAward_(null,{...base,modality:'SUGGESTION',points:2});
+ const regenerated=c.evaluationPlanAward_(historical.award,{...base,modality:'SUGGESTION',points:1,sourceFingerprint:hash('new revision')});
+ assert.equal(regenerated.changed,false);assert.equal(regenerated.points,2);
 });
 test('backend has no trigger or external call at loading and rejects a nondefault database',()=>{
  const c=vm.createContext({SAHMT_V2_CONFIG:{projectId:'sahmt-17a16',databaseId:'other'}});vm.runInContext(source,c);assert.throws(()=>c.processarParticipacoesQmentumV1(),/FC_REQUIRED/);
@@ -38,7 +42,11 @@ function harness(){
  c.evaluationAssertOperator_=()=>{};c.evaluationGet_=(collection,id)=>structuredClone(store.get(collection+'/'+id)||null);
  c.qmParticipationProfile_=(uid)=>c.evaluationGet_('users',uid);
  c.evaluationWrite_=(collection,id,data)=>({key:collection+'/'+id,data:structuredClone(data)});
- c.evaluationApplyAwards_=(changes)=>{const result=changes.map(a=>{const id=c.evaluationAwardId_(a),plan=c.evaluationPlanAward_(store.get('evaluationAwards/'+id),a);return plan.changed?[{key:'evaluationAwards/'+id,data:plan.award},{key:'evaluationLedger/'+plan.ledger.id,data:plan.ledger}]:[];}).flat();return {status:'APPLIED',writes:result};};
+ c.evaluationApplyAwards_=(changes)=>{
+  const awards=changes.map(award=>c.evaluationPlanAward_(store.get('evaluationAwards/'+c.evaluationAwardId_(award)),award));
+  const writes=awards.flatMap(plan=>plan.changed?[{key:'evaluationAwards/'+plan.awardId,data:plan.award},{key:'evaluationLedger/'+plan.ledger.id,data:plan.ledger}]:[]);
+  return {status:'APPLIED',awards,writes};
+ };
  c.evaluationRunTransaction_=(callback,options)=>{assert.equal(options?.projectId,'indicadores---sahmt');const p=callback('synthetic-transaction');if(abort){abort=false;throw Error('COMMIT_ABORTED');}for(const w of p.writes){store.set(w.key,{...store.get(w.key),...structuredClone(w.data)});writes.push(w);}return p.result;};
  const seed=(path,data)=>store.set(path,structuredClone(data));
  const defs=initialDefinitions(),inputs=emptyInputs();inputs.counts.surgical=100;inputs.counts.techniqueChanges=2;
@@ -51,12 +59,12 @@ function harness(){
  const add=(modality)=>{const id=participationId(analysisId,'person-a',modality);seed('qmentumParticipations/'+id,{unitId:'unit-a',analysisId,signature,actorUid:'person-a',modality,suggestion:modality==='SUGGESTION'?'Sugestão sintética de melhoria':'',status:'PENDING'});return id;};
  return {c,store,seed,add,writes,abort:()=>{abort=true;}};
 }
-test('complete trusted path: acknowledgement, approval, total 3, replay and interrupted commit',()=>{
+test('complete trusted path: acknowledgement, approval, replay and interrupted commit',()=>{
  const h=harness(),ack=h.add('ACKNOWLEDGEMENT'),suggestion=h.add('SUGGESTION');h.abort();assert.throws(()=>h.c.qmProcessParticipation_(ack,false),/COMMIT_ABORTED/);assert.equal(h.writes.length,0);
  assert.equal(h.c.qmProcessParticipation_(ack,false).points,1);assert.equal(h.c.qmProcessParticipation_(ack,false).code,'QMENTUM_PARTICIPATION_DUPLICATE');
  assert.equal(h.c.qmProcessParticipation_(suggestion,false).points,0);h.seed('qmentumParticipationReviews/'+suggestion,{participationId:suggestion,unitId:'unit-a',actorUid:'manager',decision:'APPROVE',reason:'Sugestão pertinente aprovada',status:'PENDING'});
- assert.equal(h.c.qmProcessParticipation_(suggestion,true).points,2);assert.equal(h.c.qmProcessParticipation_(suggestion,true).code,'QMENTUM_PARTICIPATION_DUPLICATE');
- assert.equal([...h.store.entries()].filter(([k])=>k.startsWith('evaluationAwards/')).reduce((n,[,a])=>n+a.points,0),3);
+ assert.equal(h.c.qmProcessParticipation_(suggestion,true).points,1);assert.equal(h.c.qmProcessParticipation_(suggestion,true).code,'QMENTUM_PARTICIPATION_DUPLICATE');
+ assert.equal([...h.store.entries()].filter(([k])=>k.startsWith('evaluationAwards/')).reduce((n,[,a])=>n+a.points,0),2);
  assert.equal([...h.store.keys()].filter(k=>k.startsWith('evaluationLedger/')).length,2);
 });
 test('participation identity reads the FC profile inside an FB award transaction',()=>{
