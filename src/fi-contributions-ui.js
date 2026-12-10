@@ -4,19 +4,24 @@ import {OCCURRENCE_FORMS,OCCURRENCE_GROUPS,getOccurrenceForm,occurrenceHospitalN
 import {formatDisplayDateTime} from './date-format.js';
 
 export const contributionSources = {
- occurrences:'Análises de ocorrências',
+ occurrences:'Análise pela equipe',
  indicators:'Indicadores – SAHMT',
  documents:'Gestão de Documentos',
  evaluations:'Avaliações de documentos'
 };
 
-export function contributionCard(item,grade=null){
+export function contributionCard(item,grade=null,source){
  const prior=item.nativePoints;
- const form=prior===null?'<form class="fi-contribution-grade">'+
+ const occurrence=source==='occurrences';
+ const status='<span role="status">'+esc(grade?(occurrence&&grade.cents===0?'Pontuação anulada':'Registrada · '+pointLabel(grade.cents/100)):
+  occurrence?'Aguardando avaliação':'')+'</span>';
+ const actions=occurrence?
+   '<button type="submit" name="points" value="1" class="secondary-button">Atribuir 1 ponto</button>'+
+   '<button type="submit" name="points" value="0" class="secondary-button">Anular pontuação</button>':
    '<label>Nota de desempenho (pontos)<input name="points" type="number" min="0" max="1000" step="0.01" required '+
    (grade?'value="'+grade.cents/100+'"':'placeholder="0"')+'></label>'+
-   '<button type="submit" class="secondary-button">'+(grade?'Atualizar nota':'Salvar nota')+'</button>'+
-   '<span role="status">'+(grade?'Registrada · '+esc(pointLabel(grade.cents/100)):'')+'</span></form>':
+   '<button type="submit" class="secondary-button">'+(grade?'Atualizar nota':'Salvar nota')+'</button>';
+ const form=prior===null?'<form class="fi-contribution-grade">'+actions+status+'</form>':
    '<p class="fi-contribution-reviewed">Nota registrada no módulo de origem · '+esc(pointLabel(prior))+'</p>';
  return '<article class="fi-contribution-card"><h3>'+esc(item.title)+'</h3>'+
    '<p class="fi-contribution-author">'+esc(item.name)+'</p>'+
@@ -65,8 +70,8 @@ export function contributionPath(source,item){
  return [...folders,{key:'item:'+id,label}];
 }
 
-export function mountFiContributions(host,{request,readScores,saveScore,current}){
- const sources=Object.entries(contributionSources);
+export function mountFiContributions(host,{request,readScores,saveScore,current,graOnly=false}){
+ const sources=Object.entries(contributionSources).filter(([key])=>!graOnly||key==='occurrences');
  host.innerHTML='<nav class="fi-contribution-sources" aria-label="Pastas de contribuições">'+
   sources.map(([key,label])=>'<button type="button" class="fi-contribution-folder-button" data-source="'+key+
     '" aria-pressed="false" aria-controls="fi-contribution-'+key+'">'+folderLabel(label)+'</button>').join('')+
@@ -136,15 +141,19 @@ export function mountFiContributions(host,{request,readScores,saveScore,current}
    if(item.nativePoints===null&&!grade)node.pending++;
   }
   const container=chain.at(-1).container;
-  container.insertAdjacentHTML('beforeend',contributionCard(item,grade));
+  container.insertAdjacentHTML('beforeend',contributionCard(item,grade,source));
   const form=container.lastElementChild.querySelector('form');
   if(!form)return;
-  const button=form.querySelector('button'), input=form.elements.points, message=form.querySelector('[role="status"]');
+  const buttons=[...form.querySelectorAll('button')];
+  const input=form.querySelector('input[name="points"]');
+  const message=form.querySelector('[role="status"]');
   form.onsubmit=async event=>{
    event.preventDefault();
-   if(!current()||root.panel.hidden||button.disabled||!form.reportValidity())return;
-   const points=input.valueAsNumber;
-   input.disabled=button.disabled=true;
+   if(!current()||root.panel.hidden||buttons[0].disabled||!form.reportValidity())return;
+   const points=input?.valueAsNumber??Number(event.submitter?.value);
+   if(!Number.isFinite(points))return;
+   buttons.forEach(button=>{button.disabled=true;});
+   if(input)input.disabled=true;
    try{
     const hadGrade=Boolean(grade);
     grade=await saveScore(item,source,points,grade?.version??0);
@@ -155,12 +164,16 @@ export function mountFiContributions(host,{request,readScores,saveScore,current}
       folderState(node,root.complete);
      }
     }
-    button.textContent='Atualizar nota';
-    message.textContent='Registrada · '+pointLabel(grade.cents/100);
+    if(input)buttons[0].textContent='Atualizar nota';
+    message.textContent=source==='occurrences'&&grade.cents===0?'Pontuação anulada':'Registrada · '+pointLabel(grade.cents/100);
    }catch(error){
     if(current())message.textContent=error.message==='CONTRIBUTION_SCORE_CHANGED'?
-     'A nota foi alterada. Reabra o painel antes de editar.':'Não foi possível salvar a nota. Tente novamente.';
-   }finally{input.disabled=button.disabled=false;}
+     'A nota foi alterada. Reabra o painel antes de editar.':error.message==='FI_FORBIDDEN'?
+     'Sua autorização para avaliar sugestões de GRA foi removida.':'Não foi possível salvar a nota. Tente novamente.';
+   }finally{
+    buttons.forEach(button=>{button.disabled=false;});
+    if(input)input.disabled=false;
+   }
   };
  }
  async function load(source){
@@ -175,12 +188,12 @@ export function mountFiContributions(host,{request,readScores,saveScore,current}
    if(nextCursor&&nextCursor===root.cursor)throw Error('CONTRIBUTION_CURSOR_INVALID');
    const page=items.filter(item=>!root.seen.has(item.id));
    const ids=page.filter(item=>item.nativePoints===null).map(item=>item.id);
-   const grades=ids.length?await readScores(ids):new Map();
+   const grades=!graOnly&&ids.length?await readScores(ids):new Map();
    if(!current())return;
    for(const item of page){
     if(root.seen.has(item.id))continue;
     root.seen.add(item.id);
-    append(item,grades.get(item.id),source,root);
+    append(item,graOnly?item.grade:grades.get(item.id),source,root);
    }
    root.cursor=nextCursor;
    root.complete=!nextCursor;
@@ -211,6 +224,7 @@ export function mountFiContributions(host,{request,readScores,saveScore,current}
  for(const [source,{control,more}] of roots){
   control.onclick=()=>select(source);
   more.onclick=()=>void load(source);
-  void load(source);
+  if(!graOnly)void load(source);
  }
+ if(graOnly)select('occurrences');
 }

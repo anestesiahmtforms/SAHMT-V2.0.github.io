@@ -1,12 +1,89 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFiContributionReader} from '../worker-fi-control/contributions.js';
+import {createFiContributionReader,createGraContributionReviewer} from '../worker-fi-control/contributions.js';
 import {createFiStore,FI_PROJECTS} from '../worker-fi-control/store.js';
 import {contributionCard,contributionPath} from '../src/fi-contributions-ui.js';
 import {renderFiControl} from '../src/fi-control-ui.js';
 import {buildActivityRanking} from '../src/functional-activity-ranking.js';
 
 const actor={email:'wx2064@gmail.com'};
+test('occurrence suggestions allow one point or cancellation from the same card',()=>{
+ const item={nativePoints:null,title:'Ocorrência A',name:'Ana',text:'Revisar o protocolo'};
+ const pending=contributionCard(item,null,'occurrences');
+ assert.match(pending,/value="1"[^>]*>Atribuir 1 ponto/);
+ assert.match(pending,/value="0"[^>]*>Anular pontuação/);
+ assert.doesNotMatch(pending,/type="number"/);
+ const scored=contributionCard(item,{cents:100},'occurrences');
+ assert.match(scored,/Registrada · 1 ponto/);
+ assert.match(scored,/Anular pontuação/);
+ assert.match(contributionCard(item,null,'documents'),/type="number"/);
+});
+
+test('a designated GRA manager sees only eligible GRA suggestions and their current grades',async()=>{
+ const manager={uid:'manager',email:'manager@example.test'};
+ const documents=new Map([
+  ['users/manager',{...manager,active:true,access:true}],['occurrenceGraGrants/manager',{enabled:true}],
+  ['users/member',{uid:'member',displayName:'Integrante'}],
+  ['occurrenceFollowups/closed',{origin:'app',title:'GRA concluída'}],
+  ['occurrenceFollowups/closed/analysisQuestionnaire/current',{responsesUntil:100}],
+  ['occurrenceFollowups/open',{origin:'app'}],['occurrenceFollowups/open/analysisQuestionnaire/current',{responsesUntil:500}],
+  ['occurrenceFollowups/gr-2',{origin:'hospital'}]
+ ]);
+ const FC={page:async()=>['closed','open','gr-2'].map(reference=>({
+  path:`occurrenceFollowups/${reference}/ethicalPollResponses/member`,data:{comment:reference,submittedAt:90}
+ })),getMany:async keys=>keys.map(key=>documents.get(key.join('/')))};
+ const fk={getMany:async keys=>keys.map(()=>({uid:'member',source:'occurrences',cents:100,version:1}))};
+ const list=createFiContributionReader({stores:{FC},fk,now:()=>200});
+ const result=await list(manager,{source:'occurrences'});
+ assert.deepEqual(result.items.map(({text,grade})=>[text,grade]),[['closed',{cents:100,version:1}]]);
+ await assert.rejects(list(manager,{source:'indicators'}),{code:'FI_FORBIDDEN'});
+ documents.set('occurrenceGraGrants/manager',{enabled:false});
+ await assert.rejects(list(manager,{source:'occurrences'}),{code:'FI_FORBIDDEN'});
+});
+
+test('GRA review uses the existing grade id and atomically approves, retries and cancels only the suggestion',async()=>{
+ const manager={uid:'manager',email:'manager@example.test'};
+ let grant=true;
+ const FC={page:async()=>[{path:'occurrenceFollowups/gra-1/ethicalPollResponses/member',data:{comment:'Proposta',submittedAt:90}}],
+  getMany:async keys=>keys.map(([collection,id])=>({
+   'users/manager':{...manager,active:true,access:true},'occurrenceGraGrants/manager':{enabled:grant},
+   'users/member':{uid:'member',displayName:'Integrante'},'occurrenceFollowups/gra-1':{origin:'app'},
+   'occurrenceFollowups/gra-1/analysisQuestionnaire/current':{responsesUntil:100},
+   'occurrenceFollowups/gra-1/ethicalPollResponses/member':{comment:'Proposta',submittedAt:90}
+  })[collection+'/'+id])};
+ const totalKey='functionalContributionTotals/member';
+ const data=new Map([[totalKey,{uid:'member',cents:375}]]);
+ const fk={async transaction(execute){
+  const staged=[];
+  const result=await execute({getMany:async keys=>keys.map(key=>data.get(key.join('/'))),
+   set:(collection,id,row)=>staged.push([`${collection}/${id}`,row])});
+  for(const [key,row] of staged)data.set(key,row);
+  return result;
+ }};
+ const [{id}]=(await createFiContributionReader({stores:{FC},people:{}})(actor,{source:'occurrences'})).items;
+ const review=createGraContributionReviewer({fc:FC,fk,now:()=>200});
+ const input={reference:'gra-1',uid:'member',points:1,version:0};
+ assert.deepEqual(await review(manager,input),{cents:100,version:1});
+ assert.deepEqual(await review(manager,input),{cents:100,version:1});
+ assert.equal(data.get(totalKey).cents,475);
+ assert.equal(data.get(`functionalContributionScores/${id}`).updatedBy,'manager');
+ await assert.rejects(review(manager,{...input,points:0}),{code:'CONTRIBUTION_SCORE_CHANGED'});
+ await assert.rejects(review(manager,{...input,points:2}),{code:'FI_INPUT_INVALID'});
+ await assert.rejects(review(manager,{...input,reference:'gr-8'}),{code:'FI_INPUT_INVALID'});
+ await assert.rejects(review(manager,{...input,uid:'missing'}),{code:'FI_CONTRIBUTION_NOT_FOUND'});
+ assert.deepEqual(await review(manager,{...input,points:0,version:1}),{cents:0,version:2});
+ assert.equal(data.get(totalKey).cents,375);
+ grant=false;
+ await assert.rejects(review(manager,{...input,version:2}),{code:'FI_FORBIDDEN'});
+ assert.equal(data.get(totalKey).cents,375);
+});
+
+test('GRA reviewers can open Contribuições da Equipe without other administrative controls',()=>{
+ const panel=renderFiControl({profile:{displayName:'Gestor'},graReviewer:true});
+ assert.match(panel,/data-fi-contributions/);
+ assert.doesNotMatch(panel,/data-fi-scoring|data-fi-planning-route|data-fi-nav="people"/);
+});
+
 test('central fetches only one source page, resolves themes and authors in one batch, and omits empty comments',async()=>{
  const calls=[];
  const FC={

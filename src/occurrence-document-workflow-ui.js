@@ -8,14 +8,14 @@ const suffix=entry=>occurrenceProtocol(entry).replaceAll(' ','-');
 const fileName=(stage,entry)=>stage+'-'+suffix(entry)+'.docx';
 
 export function mountGraDocumentDownload(host,{repository,uid,entry,stage,current}) {
-  const label=stage==='final'?'Baixar análise final (Word)':'Baixar pré-análise (Word)';
+  const label=stage==='final'?'Baixar análise final (Word)':'Baixar análise pela equipe (Word)';
   host.innerHTML='<button type="button" class="secondary-button">'+label+'</button><small role="status"></small>';
   const button=host.querySelector('button'),status=host.querySelector('small');
   button.onclick=async()=>{
     button.disabled=true;
     try{
       const bytes=await repository.readGraDocument({uid,id:entry.id,stage});
-      if(current())downloadOccurrenceFile(bytes,fileName(stage==='final'?'analise-final':'pre-analise',entry));
+      if(current())downloadOccurrenceFile(bytes,fileName(stage==='final'?'analise-final':'analise-pela-equipe',entry));
     }catch{if(current())status.textContent='Não foi possível baixar o documento.';}
     finally{if(current())button.disabled=false;}
   };
@@ -24,9 +24,9 @@ export function mountGraDocumentDownload(host,{repository,uid,entry,stage,curren
 export function openGraWordImport(host,{records,stage,repository,uid,current,onPublished,onComplete}) {
   const final=stage==='final',dialog=document.createElement('dialog');
   dialog.className='occurrence-dialog occurrence-category-dialog';
-  dialog.setAttribute('aria-label',final?'Publicar análise final':'Publicar pré-análise');
+  dialog.setAttribute('aria-label',final?'Publicar análise final':'Publicar análise pela equipe');
   dialog.innerHTML='<form class="occurrence-dialog__form"><header class="occurrence-dialog__header"><h3>'+
-    (final?'Análise final':'Pré-análise')+'</h3></header><div class="occurrence-dialog__body">'+
+    (final?'Análise final':'Análise pela equipe')+'</h3></header><div class="occurrence-dialog__body">'+
     '<label class="occurrence-field"><span>Arquivo Word (.docx)</span><input name="file" type="file" accept=".docx" required'+(final?'':' multiple')+'></label>'+
     (final?'<label class="occurrence-field"><span>Prazo das ações propostas (opcional)</span><input name="due" type="date"></label>':
       '<label class="occurrence-field"><span>Prazo de resposta (horário de Brasília)</span><input name="due" type="datetime-local" required></label>')+
@@ -45,9 +45,9 @@ export function openGraWordImport(host,{records,stage,repository,uid,current,onP
   dialog.addEventListener('cancel',event=>{if(running)event.preventDefault();});
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   form.querySelector('[data-word-model]').onclick=()=>{
-    const title=final?'Modelo de análise final':'Modelos de pré-análise';
+    const title=final?'Modelo de análise final':'Modelos de análise pela equipe';
     downloadOccurrenceFile(occurrenceWord(title,records.map(final?occurrenceFinalTemplate:occurrencePreparationTemplate)),
-      final?fileName('modelo-analise-final',records[0]):'modelos-pre-analise.docx');
+      final?fileName('modelo-analise-final',records[0]):'modelos-analise-pela-equipe.docx');
     if(!final&&records.length>1)status.textContent='Salve cada GRA em um arquivo Word separado, preservando a linha PROTOCOLO.';
   };
   form.onsubmit=async event=>{
@@ -98,8 +98,8 @@ export function openGraWordImport(host,{records,stage,repository,uid,current,onP
 }
 
 const graPrompt=[
-  'Prepare rascunhos de pré-análise das notificações GRA do documento anexado, para revisão por um gestor.',
-  'Entregue um arquivo Word (.docx) por GRA. A primeira linha de cada arquivo deve ser PROTOCOLO: seguida do identificador exato do registro. Depois, em linhas próprias, escreva RELATO, o texto da pré-análise e o questionário.',
+  'Prepare rascunhos de análise pela equipe das notificações GRA do documento anexado, para revisão por um gestor.',
+  'Entregue um arquivo Word (.docx) por GRA. A primeira linha de cada arquivo deve ser PROTOCOLO: seguida do identificador exato do registro. Depois, em linhas próprias, escreva RELATO, o texto da análise pela equipe e o questionário.',
   'Use quatro perguntas em GRA2 (Dilema Ético) e cinco nos demais grupos. Comece cada pergunta com PERGUNTA: e escreva de duas a cinco opções em linhas separadas, no formato A), B), C). Nos grupos com cinco perguntas, a última deve propor exatamente três ações de melhoria para priorização.',
   'Mantenha as perguntas neutras e as opções distintas. Use apenas os fatos do registro e indique o que permanece a confirmar. Preserve o sentido sem expor nomes, prontuários ou outros dados que identifiquem pacientes ou profissionais.',
   'O relato deve ter até 5.000 caracteres. Cada pergunta pode ter até 300 caracteres e cada opção até 300. Entregue os arquivos para conferência humana, sem publicar.'
@@ -110,7 +110,7 @@ export function mountGraGroupDocuments(host,{items,repository,uid,current,onPubl
   host.innerHTML='<div class="occurrence-result-actions">'+
     '<button type="button" class="secondary-button" data-export-group '+(!items.length?'disabled':'')+'>BAIXAR REGISTROS EM WORD</button>'+
     '<button type="button" class="secondary-button" data-gra-prompt>COPIAR PROMPT PARA IA</button>'+
-    '<button type="button" class="primary-button" data-import-group '+(!pending.length?'disabled':'')+'>IMPORTAR PRÉ-ANÁLISES</button></div>'+
+    '<button type="button" class="primary-button" data-import-group '+(!pending.length?'disabled':'')+'>IMPORTAR ANÁLISES PELA EQUIPE</button></div>'+
     '<p role="status"></p>';
   const status=host.querySelector('[role=status]');
   host.querySelector('[data-gra-prompt]').onclick=async()=>{
@@ -118,7 +118,7 @@ export function mountGraGroupDocuments(host,{items,repository,uid,current,onPubl
       await navigator.clipboard.writeText(graPrompt);
       if(current())status.textContent='Prompt copiado. Anexe ao chat somente o Word revisado, com as GRAs que deseja preparar.';
     }catch{
-      if(current())downloadOccurrenceFile(graPrompt,'prompt-pre-analise-gra.txt','text/plain;charset=utf-8');
+      if(current())downloadOccurrenceFile(graPrompt,'prompt-analise-pela-equipe-gra.txt','text/plain;charset=utf-8');
     }
   };
   host.querySelector('[data-export-group]').onclick=async event=>{

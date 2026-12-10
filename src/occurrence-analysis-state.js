@@ -8,8 +8,8 @@ const labels={
   published:'Resultado publicado',
   'awaiting-acknowledgement':'Resultado disponível para ciência',
   acknowledged:'Ciência registrada',
-  'pre-analysis':'Pré-análise publicada, análise final pendente',
-  'awaiting-preparation':'Aguardando publicação da pré-análise',
+  'pre-analysis':'Análise pela equipe publicada, análise final pendente',
+  'awaiting-preparation':'Aguardando publicação da análise pela equipe',
   finalized:'Evento finalizado'
 };
 

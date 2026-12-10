@@ -67,7 +67,7 @@ test('preparo do SAHMT enumera o formulário na ordem do registro e preserva o m
  assert.match(ethical,/Tratamento das Questões Éticas — IDEA/);
  assert.doesNotMatch(ethical,/itensDoRegistro/);
  const hospital=buildPreparationPrompt({...report,origin:'hospital',hospitalNumber:'1'},false);
- assert.match(hospital,/Pré-análise de ocorrência no contexto anestésico/);
+ assert.match(hospital,/Análise pela equipe sobre uma ocorrência no contexto anestésico/);
  assert.doesNotMatch(hospital,/itensDoRegistro/);
 });
 

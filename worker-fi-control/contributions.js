@@ -3,13 +3,59 @@ import {trainingAccessPath,validTrainingFolderPath} from '../src/html-training-f
 import {getIndicator} from '../src/qmentum-catalog.js';
 
 export const contributionCollections = {
- FC:['ethicalPollResponses','occurrenceFollowups','qmentumParticipations','qmentumUnits','users'],
+ FC:['ethicalPollResponses','occurrenceFollowups','analysisQuestionnaire','occurrenceGraGrants','qmentumParticipations','qmentumUnits','users'],
  FB:['htmlTrainingStates','htmlTrainings','evaluationParticipations','evaluationActivities','users']
 };
 const pageSize=16;
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 const segment=value=>typeof value==='string'&&/^[A-Za-z0-9_.@+:%~-]{1,180}$/.test(value)&&!['.','..'].includes(value);
 const awardId=async keys=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(keys)))),b=>b.toString(16).padStart(2,'0')).join('');
+const graReference=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,180}$/.test(value)&&!/^gr-[1-9][0-9]{0,11}$/.test(value);
+const scoreCollection='functionalContributionScores';
+const totalCollection='functionalContributionTotals';
+const questionnaire=id=>['occurrenceFollowups/'+id+'/analysisQuestionnaire','current'];
+
+export async function canReviewGraContributions(actor,fc){
+ if(!segment(actor.uid))return false;
+ const [profile,grant]=await fc.getMany([['users',actor.uid],['occurrenceGraGrants',actor.uid]],['uid','email','active','access','enabled']);
+ return profile?.uid===actor.uid&&profile.active===true&&profile.access===true&&
+  clean(profile.email,254).toLowerCase()===actor.email&&grant?.enabled===true;
+}
+
+function canReadManagedGra(theme,question,now){
+ if(theme?.origin!=='app')return false;
+ const deadline=question?.responsesUntil;
+ return deadline===undefined||(Number.isFinite(deadline)&&now>=deadline);
+}
+
+export function createGraContributionReviewer({fc,fk,now=Date.now}){
+ return async (actor,input)=>{
+  const {reference,uid,points,version}=input;
+  if(Object.keys(input).length!==4||!graReference(reference)||!segment(uid)||uid.length>128||
+    ![0,1].includes(points)||!Number.isSafeInteger(version)||version<0)throw fiError('FI_INPUT_INVALID',400);
+  if(!await canReviewGraContributions(actor,fc))throw fiError('FI_FORBIDDEN',403);
+  const source='occurrences',parent='occurrenceFollowups/'+reference;
+  const [theme,question,response]=await fc.getMany([['occurrenceFollowups',reference],questionnaire(reference),[parent+'/ethicalPollResponses',uid]],
+   ['origin','responsesUntil','comment','submittedAt']);
+  if(!canReadManagedGra(theme,question,now())||!clean(response?.comment,2000)||!Number.isFinite(response?.submittedAt))
+   throw fiError('FI_CONTRIBUTION_NOT_FOUND',404);
+  const id=await awardId([source,parent+'/ethicalPollResponses/'+uid,0]),cents=points*100;
+  return fk.transaction(async tx=>{
+   const [before,total]=await tx.getMany([[scoreCollection,id],[totalCollection,uid]]);
+   if(!await canReviewGraContributions(actor,fc))throw fiError('FI_FORBIDDEN',403);
+   if(before&&(before.uid!==uid||before.source!==source||!Number.isSafeInteger(before.cents))||
+      total&&(total.uid!==uid||!Number.isSafeInteger(total.cents)))throw fiError('CONTRIBUTION_SCORE_CHANGED',409);
+   if(before?.cents===cents)return {cents,version:before.version};
+   if((before?.version??0)!==version)throw fiError('CONTRIBUTION_SCORE_CHANGED',409);
+   const sum=(total?.cents??0)+cents-(before?.cents??0);
+   if(!Number.isSafeInteger(sum)||sum<0)throw fiError('CONTRIBUTION_SCORE_CHANGED',409);
+   const nextVersion=version+1,updatedAt=now();
+   tx.set(scoreCollection,id,{id,uid,source,title:'Ocorrência · '+reference,cents,version:nextVersion,updatedBy:actor.uid,updatedAt});
+   tx.set(totalCollection,uid,{uid,cents:sum,lastScore:id,updatedAt});
+   return {cents,version:nextVersion};
+  });
+ };
+}
 const evaluationStatuses=['PENDING','APPROVED','REJECTED'];
 const sourcePlans=Object.freeze({
  occurrences:{station:'FC',collection:'ethicalPollResponses',groupParent:'occurrenceFollowups',fields:['comment','submittedAt']},
@@ -78,13 +124,20 @@ function contributionOrigin(source,item,theme,unit,title){
  return {id,label:title,folders:[]};
 }
 
-export function createFiContributionReader({stores,people}){
+export function createFiContributionReader({stores,people,fk,now=Date.now}){
  return async (actor,input)=>{
-  if(actor.email!=='wx2064@gmail.com')throw fiError('FI_FORBIDDEN',403);
   if(!Object.hasOwn(sourcePlans,input.source)||Object.keys(input).some(key=>!['source','cursor'].includes(key)))throw fiError('FI_INPUT_INVALID',400);
+  const graOnly=actor.email!=='wx2064@gmail.com';
+  if(graOnly&&(input.source!=='occurrences'||!await canReviewGraContributions(actor,stores.FC)))throw fiError('FI_FORBIDDEN',403);
   const {station,collection,...query}=sourcePlans[input.source],store=stores[station];
   const rows=await store.page(collection,{...query,cursor:input.cursor??null,limit:pageSize});
-  const candidates=rows.flatMap(row=>extracts(input.source,row).filter(item=>segment(item.uid)&&item.text).map(item=>({...item,path:row.path})));
+  let candidates=rows.flatMap(row=>extracts(input.source,row).filter(item=>segment(item.uid)&&item.text).map(item=>({...item,path:row.path})));
+  if(graOnly){
+   const references=[...new Set(candidates.map(item=>item.reference).filter(graReference))];
+   const gates=await store.getMany(references.flatMap(id=>[['occurrenceFollowups',id],questionnaire(id)]),['origin','responsesUntil']);
+   const allowed=new Set(references.filter((_id,index)=>canReadManagedGra(gates[index*2],gates[index*2+1],now())));
+   candidates=candidates.filter(item=>allowed.has(item.reference));
+  }
   const themes=[...new Map(candidates.map(item=>[item.theme.join('/'),item.theme])).values()];
   const authors=[...new Set(candidates.map(item=>item.uid))];
   const units=[...new Set(candidates.map(item=>item.unitId).filter(Boolean))];
@@ -118,6 +171,14 @@ export function createFiContributionReader({stores,people}){
     nativePoints:item.nativePoints??null,at:Number.isFinite(item.at)?item.at:null,
     ...(input.source==='occurrences'?{reference:item.reference}:{})};
   }));
+  if(graOnly&&items.length){
+   const grades=await fk.getMany(items.map(item=>[scoreCollection,item.id]),['uid','source','cents','version']);
+   items.forEach((item,index)=>{
+    const grade=grades[index];
+    if(grade?.uid===item.uid&&grade.source==='occurrences'&&Number.isSafeInteger(grade.cents)&&Number.isSafeInteger(grade.version))
+     item.grade={cents:grade.cents,version:grade.version};
+   });
+  }
   return {items,nextCursor:rows.length===pageSize?rows.at(-1).path:null};
  };
 }

@@ -643,7 +643,7 @@ function fkScoreDate_(value) {
 }
 
 var FK_OCCURRENCE_SCORE_LABELS_={FC_OCCURRENCE_VERIFIED:'Registro de ocorrência',FA_OCCURRENCE_VERIFIED:'Registro de ocorrência',
-  FC_OCCURRENCE_ANALYSIS:'Pré-análise de ocorrência',FC_OCCURRENCE_ACKNOWLEDGEMENT:'Ciência da análise final'};
+  FC_OCCURRENCE_ANALYSIS:'Análise pela equipe',FC_OCCURRENCE_ACKNOWLEDGEMENT:'Ciência da análise final'};
 
 var FK_INDICATOR_RULES_={
   'indicator-input':{points:1,label:'Entrada de dados de indicador'},

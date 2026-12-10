@@ -1,6 +1,6 @@
 import {encodeFields,decodeFields} from '../worker-training/firestore.js';
 import {boundedJson} from '../worker-operational-domain/identity.js';
-export const FI_PROJECTS=Object.freeze({FA:'sahmt-17a16',FB:'sahmt-gestao-5ae66',FC:'indicadores---sahmt',FE:'outros-48120',FF:'sahmt-comunicacao-ff',FG:'sahmt-checklist-fg',FH:'sahmt-etiquetas-fh',FI:'sahmt-operacional-fi',FJ:'sahmt-escala-fj'});
+export const FI_PROJECTS=Object.freeze({FA:'sahmt-17a16',FB:'sahmt-gestao-5ae66',FC:'indicadores---sahmt',FE:'outros-48120',FF:'sahmt-comunicacao-ff',FG:'sahmt-checklist-fg',FH:'sahmt-etiquetas-fh',FI:'sahmt-operacional-fi',FJ:'sahmt-escala-fj',FK:'sahmt-funcional-fk'});
 export const FI_COLLECTIONS=Object.freeze(['users','contacts','eventMembers','memberCategoryAssignments','appConfig','fiAdminUsers','fiAdminIdentityLinks','fiAdminOutbox','fiAdminAudit','fiAdminUpdateRequests','fiAiBudget','fiAiQuota','fiAiReservations','fiAiRuns','fiSearchRecords','fiControlConfig','fiControlMigrations','fiTechnicalMetrics','fiSourceBudgets','fiControlQuotas']);
 export const fiError=(code,status=503)=>Object.assign(Error(code),{code,status});
 const segment=v=>typeof v==='string'&&v.length>0&&v.length<=180&&!/[\/\s\x00-\x1f]/.test(v)&&v!=='.'&&v!=='..';
@@ -16,7 +16,8 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
   if(value&&typeof value==='object')return {mapValue:{fields:Object.fromEntries(Object.entries(value).map(([k,v])=>[k,encodeWrite(v,previous.mapValue?.fields?.[k]||{},k)]))}};
   return encodeFields({v:value}).v;
  }
- const validCollection=c=>typeof c==='string'&&(allowedCollections.includes(c)||(allowedCollections.includes('users')&&/^users\/[^/\s]{1,128}\/appInstallations$/.test(c))||(projectId===FI_PROJECTS.FC&&allowedCollections.includes('qmentumUnits')&&/^qmentumUnits\/[A-Za-z0-9_-]{1,80}\/(months|quarterlyAnalyses)$/.test(c)));
+ const validCollection=c=>typeof c==='string'&&(allowedCollections.includes(c)||(allowedCollections.includes('users')&&/^users\/[^/\s]{1,128}\/appInstallations$/.test(c))||(projectId===FI_PROJECTS.FC&&allowedCollections.includes('qmentumUnits')&&/^qmentumUnits\/[A-Za-z0-9_-]{1,80}\/(months|quarterlyAnalyses)$/.test(c))||
+  (projectId===FI_PROJECTS.FC&&/^occurrenceFollowups\/[A-Za-z0-9_-]{1,180}\/(?:analysisQuestionnaire|ethicalPollResponses)$/.test(c)&&allowedCollections.includes(c.split('/').at(-1))));
  const name=(c,id)=>{if(!validCollection(c)||!segment(id))throw fiError('FI_STORE_PATH_DENIED',400);return `${prefix}/${c}/${id}`;};
  async function call(suffix,body){
   let response;try{response=await fetchImpl(root+suffix,{method:'POST',headers:{Authorization:'Bearer '+await getAccessToken(),'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'manual',signal:AbortSignal.timeout(20000)});}catch{throw fiError('FI_STORE_UNAVAILABLE');}

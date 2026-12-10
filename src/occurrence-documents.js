@@ -49,7 +49,7 @@ export function occurrenceReportSection(entry,context={}) {
     const value=values[id];
     return typeof value==='string'&&value.trim()?[label+' — '+(id==='eventDate'?formatDisplayDate(value):value)]:[];
   })];
-  if(entry.preparedDescription)lines.push('Pré-análise publicada',entry.preparedDescription);
+  if(entry.preparedDescription)lines.push('Análise pela equipe publicada',entry.preparedDescription);
   return {heading:occurrenceProtocol(entry),lines};
 }
 
@@ -131,7 +131,7 @@ export async function importOccurrenceWord(file,records,stage) {
       (inActions?actions:narrative).push(inActions?line.replace(/^(?:[0-9]+[.)]|[-•])\s+/,''):line);
       continue;
     }
-    if(/^(RELATO|PRE-ANALISE):?$/.test(heading))continue;
+    if(/^(RELATO|PRE-ANALISE|ANALISE PELA EQUIPE):?$/.test(heading))continue;
     if(/^PERGUNTA(?:\s+\d+)?\s*:/i.test(line)){
       questions.push({prompt:line.slice(line.indexOf(':')+1).trim(),options:[]});continue;
     }
@@ -146,7 +146,7 @@ export async function importOccurrenceWord(file,records,stage) {
   }
   const text=narrative.join('\n\n');
   if(!text||text.length>(stage==='final'?20000:5000)||narrative.some(line=>/^Substitua esta linha/i.test(line)))
-    throw Error(stage==='final'?'Preencha o texto da análise final (até 20.000 caracteres).':'Preencha a pré-análise (até 5.000 caracteres).');
+    throw Error(stage==='final'?'Preencha o texto da análise final (até 20.000 caracteres).':'Preencha a análise pela equipe (até 5.000 caracteres).');
   if(actions.length>8||actions.some(action=>!action||action.length>500||/^Substitua esta linha/i.test(action)))
     throw Error('Inclua até oito ações de até 500 caracteres, uma por parágrafo.');
   if(questions.some(question=>/^Digite a pergunta \d+$/i.test(question.prompt))||
@@ -156,7 +156,7 @@ export async function importOccurrenceWord(file,records,stage) {
     throw Error(entry.formId==='F08'?'Inclua 4 perguntas conforme o modelo.':'Inclua 5 perguntas conforme o modelo.');
   const normalized=stage==='final'?[]:normalizeOccurrencePreparationQuestions(questions,entry.formId,
     {requireThreeImprovementOptions:true});
-  const documentBytes=occurrenceWord(stage==='final'?'Análise final':'Pré-análise',[{heading:protocol,
+  const documentBytes=occurrenceWord(stage==='final'?'Análise final':'Análise pela equipe',[{heading:protocol,
     lines:[...narrative,...normalized.flatMap(({prompt,options},index)=>[
       (index+1)+'. '+prompt,...options.map((o,n)=>String.fromCharCode(65+n)+') '+o)
     ]),...(actions.length?['Ações propostas',...actions]:[])]}]);

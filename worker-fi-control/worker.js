@@ -12,12 +12,13 @@ import {createFiSourceProvider,SOURCE_COLLECTIONS} from './sources.js';
 import {createFiReadBudget,createFiRequestQuota} from './read-budget.js';
 import {parseScheduleQuestion} from './personal-schedule.js';
 import {refreshFiCatalogue} from './catalog-index.js';
-import {contributionCollections,createFiContributionReader} from './contributions.js';
+import {canReviewGraContributions,contributionCollections,createFiContributionReader,createGraContributionReviewer} from './contributions.js';
 const origin='https://anestesiahmtforms.github.io';
 const isAdmin=actor=>actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true;
 const publicControlActions=new Set(['search','service.status']);
 const pilotActions=new Set(['search','service.status']);
 const adminReadActions=new Set(['people.list','admin.users.list','admin.categories.list','admin.features.get','updates.users','updates.read']);
+const contributionActions=new Set(['contributions.access','contributions.list','contributions.review']);
 export const pilotAccess=(actor,settings,action,now=Date.now())=>isAdmin(actor)&&pilotActions.has(action)&&
  settings?.schemaVersion===1&&settings.uid===actor.uid&&Number.isSafeInteger(settings.expiresAt)&&settings.expiresAt>now;
 const searchReadPlan=Object.fromEntries(Object.entries({FA:4,FB:650,FJ:430,FH:210,FG:420,FF:105}).map(([alias,limit])=>[FI_PROJECTS[alias],limit]));
@@ -41,10 +42,11 @@ function runtime(env,fetchImpl=fetch){
  });
  const contributionSources=Object.fromEntries(Object.entries(contributionCollections).map(([alias,allowedCollections])=>[alias,
   createFiStore({projectId:FI_PROJECTS[alias],allowedCollections,getAccessToken,fetchImpl,readOnly:true})]));
+ const contributionScores=createFiStore({projectId:FI_PROJECTS.FK,allowedCollections:['functionalContributionScores','functionalContributionTotals'],getAccessToken,fetchImpl});
  const trainingPolicy=createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,allowedCollections:['htmlTrainingSettings'],readOnly:true});
  const policyStore=createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy'],readOnly:true});
  const folders=(administrator=false)=>createFiFolderReader({administrator,readPolicy:()=>policyStore.get('runtimePolicy','folders'),readTrainingPolicy:()=>trainingPolicy.get('htmlTrainingSettings','folders')});
- return {store,sources,projections,folders,contributionSources,lookupAccount};
+ return {store,sources,projections,folders,contributionSources,contributionScores,lookupAccount};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -87,7 +89,16 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     return result;
    }
    if(action==='service.status')return {station:'FI',purpose:'ADMINISTRATIVE_CONTROL_AND_AI',aiEnabled:modelProvider.enabled,monthlyEnabled:false,pilot:!!pilot,...(isAdmin(actor)?{folderManagement:!pilot&&env.FI_FOLDER_MANAGEMENT_ENABLED==='true'}:{} )};
-   if(action==='contributions.list')return createFiContributionReader({stores:rt.contributionSources,people:rt.projections.FA})(actor,input);
+   if(contributionActions.has(action)){
+    const fc=rt.contributionSources.FC,fk=rt.contributionScores;
+    if(action==='contributions.access'){
+     if(Object.keys(input).length)throw fiError('FI_INPUT_INVALID',400);
+     return {gra:await canReviewGraContributions(actor,fc)};
+    }
+    if(action==='contributions.review')return createGraContributionReviewer({fc,fk})(actor,input);
+    if(actor.email==='wx2064@gmail.com'&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
+    return createFiContributionReader({stores:rt.contributionSources,people:rt.projections.FA,fk})(actor,input);
+   }
    if(!adminReadActions.has(action)&&settings.adminWritesEnabled!==true)throw fiError('FI_ADMIN_CUTOVER_PENDING');
    if(action.startsWith('people.'))await guard.assertOpen('operacao/pessoas');
    const result=await admin.execute({actor,action,input});
@@ -113,7 +124,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const actor=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env);
    const body=await boundedJson(request,196608);
    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input'].includes(k))||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
-   if(!publicControlActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
+   if(!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
    if(body.action==='monthly.generate'||body.action==='monthly.list')throw fiError('FI_NOT_FOUND',404);
    let pilot;
    if(pilotRoute){

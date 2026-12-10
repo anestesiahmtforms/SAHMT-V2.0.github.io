@@ -352,11 +352,11 @@ function bindQuestionnaireEditor(panel,{repository,uid,id,entry,isCurrent,isWrit
     '</fieldset>';
   if(review){
     panel.classList.add('occurrence-preparation-dialog--review');
-    panel.setAttribute('aria-label','Pré-análise');
+    panel.setAttribute('aria-label','Análise pela equipe');
   }
   panel.innerHTML=(review?'<div class="occurrence-preparation-content"><article data-preparation-preview></article>':'')+
     '<form class="occurrence-followup-analysis"'+(review?' hidden':'')+'><h4>'+
-    (edit?'EDITAR PÁGINA DE INTERAÇÃO':review?'EDITAR PRÉ-ANÁLISE':'REVISAR PREPARAÇÃO')+'</h4>'+
+    (edit?'EDITAR PÁGINA DE INTERAÇÃO':review?'EDITAR ANÁLISE PELA EQUIPE':'REVISAR PREPARAÇÃO')+'</h4>'+
     '<fieldset><label class="occurrence-field"><span>Descrição para análise da equipe</span>'+
     '<textarea name="description" rows="5" maxlength="5000" required></textarea></label>'+
     '<div class="occurrence-followup-analysis" data-occurrence-question-fields></div>'+
@@ -386,7 +386,7 @@ function bindQuestionnaireEditor(panel,{repository,uid,id,entry,isCurrent,isWrit
     form.hidden=true;
     preview.hidden=false;
     editButton.textContent='EDITAR';
-    preview.innerHTML='<h4 tabindex="-1">PRÉ-ANÁLISE</h4><p class="occurrence-poll-final-text">'+escape(description)+'</p>'+
+    preview.innerHTML='<h4 tabindex="-1">ANÁLISE PELA EQUIPE</h4><p class="occurrence-poll-final-text">'+escape(description)+'</p>'+
       '<ol>'+questions.map(({prompt,options})=>'<li><strong>'+escape(prompt)+'</strong><ul>'+
       options.map(option=>'<li>'+escape(option)+'</li>').join('')+'</ul></li>').join('')+'</ol>';
     preview.querySelector('h4').focus();
@@ -398,7 +398,7 @@ function bindQuestionnaireEditor(panel,{repository,uid,id,entry,isCurrent,isWrit
       status.textContent='';
       preview.hidden=true;
       form.hidden=false;
-      editButton.textContent='VER PRÉ-ANÁLISE';
+      editButton.textContent='VER ANÁLISE PELA EQUIPE';
       form.elements.description.focus();
     });
     publishButton.addEventListener('click',()=>{if(isCurrent()&&!isWriting())form.requestSubmit();});
@@ -409,7 +409,7 @@ function bindQuestionnaireEditor(panel,{repository,uid,id,entry,isCurrent,isWrit
     if(!isCurrent()||isWriting())return;
     const {description,questions:draft}=readDraft();
     if(!form.elements.description.value.trim()){status.textContent='Preencha a descrição para análise.';return;}
-    if(description.length>5000){status.textContent='A pré-análise com as ações deve ter até 5.000 caracteres.';return;}
+    if(description.length>5000){status.textContent='A análise pela equipe com as ações deve ter até 5.000 caracteres.';return;}
     let normalized;
     try {normalized=questionCount?normalizeOccurrencePreparationQuestions(draft,entry.formId,
       {requireThreeImprovementOptions:requireThree}):undefined;}
@@ -480,7 +480,7 @@ export function mountOccurrenceQuestionnaire(host,options) {
   interaction.innerHTML='<div class="occurrence-result-actions">'+
     '<button class="secondary-button" type="button" data-interaction-edit>EDITAR PÁGINA DE INTERAÇÃO</button>'+
     '<button class="secondary-button" type="button" data-interaction-close>'+
-    (sahmt?'FINALIZAR PRÉ-ANÁLISE':'ENCERRAR INTERAÇÃO')+'</button></div>';
+    (sahmt?'FINALIZAR ANÁLISE PELA EQUIPE':'ENCERRAR INTERAÇÃO')+'</button></div>';
   let resultBound=false,published=null,stageResult,stagePreparation;
   function showResult(canEdit) {
     if(!isCurrent()||resultBound)return;

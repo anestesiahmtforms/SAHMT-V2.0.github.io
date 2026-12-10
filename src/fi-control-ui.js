@@ -7,14 +7,18 @@ const passiveLink=value=>{
  if(/^#\/(?:management|schedule|labels|checklist|communications|home)(?:\/[^\s<>"']*)?$/.test(value))return value;
  try{const u=new URL(value);if(u.protocol==='https:'&&!u.username&&!u.password&&['drive.google.com','docs.google.com'].includes(u.hostname)&&/^\/(?:file|document|spreadsheets|presentation)\/d\/[A-Za-z0-9_-]+\/preview$/.test(u.pathname))return u.href;}catch{}return '';
 };
-export function renderFiControl({profile={},pilot=false,searchOnly=false,showFolderAdmin=false,folderBackToRoot=false,scoreAdministrator=false}={}){
+export function renderFiControl({profile={},pilot=false,searchOnly=false,showFolderAdmin=false,folderBackToRoot=false,scoreAdministrator=false,graReviewer=false}={}){
  const back=searchOnly?'<button type="button" data-fi-nav="home">Voltar à Home</button>':'<button type="button" data-fi-nav="management-hub">Voltar</button>';
- if(!searchOnly&&!admin(profile))return `<section class="fi-control"><p>Acesso reservado a administradores.</p>${back}</section>`;
+ if(!searchOnly&&!admin(profile)&&!graReviewer)return `<section class="fi-control"><p>Acesso reservado a administradores.</p>${back}</section>`;
  const title=searchOnly?'Buscar no ecossistema':'Central Administrativa';
  const userName=profile.displayName?.trim()||'Usuário';
  const hasFolderAdmin=!searchOnly&&!pilot&&showFolderAdmin;
- const navigation=!searchOnly&&!pilot?'<button type="button" data-fi-nav="people">Pessoas</button>'+
-  '<button type="button" data-fi-planning-route="gestao">GESTÃO</button><button type="button" data-fi-planning-route="acoes">AÇÕES</button>'+(hasFolderAdmin?'<button type="button" data-fi-folder-open aria-haspopup="dialog" aria-controls="fi-folder-dialog">Controle de pastas</button>':'')+(scoreAdministrator?'<button type="button" data-fi-scoring>Central de pontuação</button><button type="button" data-fi-contributions>Contribuições da Equipe</button>':'') : '';
+ const navigation=!searchOnly&&!pilot?
+  (admin(profile)?'<button type="button" data-fi-nav="people">Pessoas</button>'+
+   '<button type="button" data-fi-planning-route="gestao">GESTÃO</button><button type="button" data-fi-planning-route="acoes">AÇÕES</button>':'')+
+  (hasFolderAdmin?'<button type="button" data-fi-folder-open aria-haspopup="dialog" aria-controls="fi-folder-dialog">Controle de pastas</button>':'')+
+  (scoreAdministrator?'<button type="button" data-fi-scoring>Central de pontuação</button>':'')+
+  (scoreAdministrator||graReviewer?'<button type="button" data-fi-contributions>Contribuições da Equipe</button>':'') : '';
  const search=searchOnly||pilot?`<section class="fi-control-panel"><h2>Pesquisar no app</h2><p>Digite palavras-chave ou faça uma pergunta, como “Qual minha posição na escala amanhã?”. A pesquisa respeita a disponibilidade das pastas e suas permissões.</p><form data-fi-search><label>O que você procura?<input name="query" type="search" maxlength="1000" required autocomplete="off" placeholder="Ex.: protocolo de segurança"></label><button type="submit">Pesquisar</button></form><p data-fi-status role="status" aria-live="polite"></p><div data-fi-results></div></section>`:'';
  const folderDialog=hasFolderAdmin?`<dialog id="fi-folder-dialog" class="fi-folder-dialog" data-fi-folder-dialog aria-labelledby="fi-folder-title">
   <header class="fi-folder-header"><p>Central Administrativa</p><h2 id="fi-folder-title" tabindex="-1" autofocus>Controle de pastas</h2></header>
@@ -55,9 +59,9 @@ export function renderFiResults(data,limit=pageSize){
  const more=visible.length<results.length?'<button type="button" data-fi-more>Ver mais resultados</button>':'';
  return `<p role="status">${summary}</p>${visible.map(r=>{const url=passiveLink(r.url),source=Object.hasOwn(sourceNames,r.source)?sourceNames[r.source]:'';return `<article class="fi-result" tabindex="-1"><h3>${esc(r.title)}</h3>${source?`<p class="fi-muted">${source}</p>`:''}${r.readOnly?'<span class="fi-readonly">Inativo — somente consulta</span>':''}<p>${esc(r.snippet)}</p>${url?`<a href="${esc(url)}"${url.startsWith('https:')?' target="_blank" rel="noopener noreferrer"':''}>Abrir material para consulta</a>`:'<p class="fi-muted">Somente a descrição está disponível neste resultado.</p>'}</article>`;}).join('')}${more}${unique.map(note=>`<p class="fi-muted">${esc(note)}</p>`).join('')}`;
 }
-export function mountFiControl(host,{request,isCurrent=()=>true,onNavigate=()=>{},profile={},pilot=false,searchOnly=false,folderAdmin=null,folderId,openFolders=false,functionalFolderRequest=request,scoreAdministrator=false}){
+export function mountFiControl(host,{request,isCurrent=()=>true,onNavigate=()=>{},profile={},pilot=false,searchOnly=false,folderAdmin=null,folderId,openFolders=false,functionalFolderRequest=request,scoreAdministrator=false,graReviewer=false}){
  const functionalFolder=folderId?.startsWith('funcional')===true;
- host.innerHTML=renderFiControl({profile,pilot,searchOnly,showFolderAdmin:typeof folderAdmin==='function',folderBackToRoot:functionalFolder,scoreAdministrator});let disposed=false,searchGeneration=0;
+ host.innerHTML=renderFiControl({profile,pilot,searchOnly,showFolderAdmin:typeof folderAdmin==='function',folderBackToRoot:functionalFolder,scoreAdministrator,graReviewer});let disposed=false,searchGeneration=0;
  const current=()=>!disposed&&isCurrent(),search=host.querySelector('[data-fi-search]'),status=host.querySelector('[data-fi-status]');
  const resultHost=host.querySelector('[data-fi-results]');
  let found=null,visible=pageSize;

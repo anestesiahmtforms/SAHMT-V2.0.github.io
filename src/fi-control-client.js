@@ -26,3 +26,8 @@ export async function fiControlRequest(action,input,uid,{pilot=false,signal}={})
  }});
  try{return await transport(action,input,signal);}finally{transport.dispose();}
 }
+
+export async function readGraContributionAccess(uid){
+ const result=await fiControlRequest('contributions.access',{},uid,{signal:AbortSignal.timeout(10000)});
+ return result.gra===true;
+}

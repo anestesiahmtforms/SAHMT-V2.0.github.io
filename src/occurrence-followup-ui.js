@@ -29,7 +29,7 @@ function descriptionMarkup(entry,original) {
   if(record.occurredOn)details.unshift(['Data da ocorrência',formatDisplayDate(record.occurredOn)]);
   const description=original?original.description:entry.analysisStarted===true?(entry.preparedDescription??entry.description):entry.description;
   return '<article class="occurrence-followup-report"><h4'+(entry.origin==='hospital'?' class="occurrence-hospital-title"':'')+'>'+
-    escape(entry.origin==='app'&&entry.analysisStarted?'PRÉ-ANÁLISE':original?.occurrence||labelFor(entry))+
+    escape(entry.origin==='app'&&entry.analysisStarted?'ANÁLISE PELA EQUIPE':original?.occurrence||labelFor(entry))+
     '</h4><p data-occurrence-description'+(description?'':' hidden')+'>'+escape(description)+'</p>'+
     '<dl>'+details.map(([label,value])=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(value)+'</dd></div>').join('')+'</dl></article>';
 }
@@ -257,7 +257,7 @@ export function mountOccurrenceFollowup(host,{
         description.textContent=entry.preparedDescription;
         description.hidden=false;
         if(sahmt){
-          body.querySelector('.occurrence-followup-report h4').textContent='PRÉ-ANÁLISE';
+          body.querySelector('.occurrence-followup-report h4').textContent='ANÁLISE PELA EQUIPE';
           body.querySelector('.occurrence-followup-report dl').replaceChildren();
           closePromptInteraction?.();
           onChainChanged?.();

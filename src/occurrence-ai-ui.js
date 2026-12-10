@@ -10,7 +10,7 @@ function draftErrorMessage(error,{formId,protocol,fallback='Confira se o JSON re
       ?'Use três ações distintas na última pergunta.':'Use duas ou três ações distintas na última pergunta.';
     case 'OCCURRENCE_PREPARATION_QUESTION_COUNT_INVALID':return formId==='F08'?'Inclua as quatro perguntas do roteiro IDEA.'
       :'Inclua de cinco a dez perguntas, contando a votação final.';
-    case 'OCCURRENCE_PREPARATION_DESCRIPTION_TOO_LONG':return 'A pré-análise ultrapassou 5.000 caracteres. Peça ao ChatGPT uma versão mais concisa.';
+    case 'OCCURRENCE_PREPARATION_DESCRIPTION_TOO_LONG':return 'A análise pela equipe ultrapassou 5.000 caracteres. Peça ao ChatGPT uma versão mais concisa.';
     case 'OCCURRENCE_ANALYSIS_ITEMS_INVALID':return 'A resposta precisa trazer uma análise para cada item numerado. Execute o atalho novamente.';
     case 'OCCURRENCE_ANALYSIS_DATE_INVALID':return 'Confira o prazo sugerido. Use uma data válida ou deixe o campo vazio.';
     case 'OCCURRENCE_DRAFT_PROTOCOL':return 'O protocolo do rascunho deve ser '+protocol+'.';

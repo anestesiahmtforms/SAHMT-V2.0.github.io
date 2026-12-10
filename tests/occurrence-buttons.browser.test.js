@@ -462,7 +462,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await page.evaluate(()=>window.exportPollPages=true);
   const sahmtAnalysisButton=actionFooter.getByRole('button',{name:'ANÁLISE FINAL',exact:true});
   assert.equal(await sahmtAnalysisButton.isEnabled(),false);
-  await actionFooter.getByRole('button',{name:'FINALIZAR PRÉ-ANÁLISE'}).click();
+  await actionFooter.getByRole('button',{name:'FINALIZAR ANÁLISE PELA EQUIPE'}).click();
   await followupBanner.getByText('Respostas da equipe encerradas.',{exact:true}).waitFor();
   await sahmtAnalysisButton.click();
   const finalLauncher=page.getByRole('dialog',{name:'Análise final',exact:true});
@@ -536,7 +536,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
    protocolo:'GRA 002',descricao:'Pré-análise gerada',perguntas:GRA_001_QUESTIONS
   }));
   await bringResponse.click();
-  const preview=page.getByRole('dialog',{name:'Pré-análise',exact:true});
+  const preview=page.getByRole('dialog',{name:'Análise pela equipe',exact:true});
   await preview.getByText('Pré-análise gerada',{exact:true}).waitFor();
   assert.deepEqual(await preview.getByRole('button').allTextContents(),['EDITAR','PUBLICAR']);
   assert.equal(await preview.getByRole('textbox').count(),0);
@@ -546,7 +546,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   assert.ok(reviewFooter.y+reviewFooter.height<=470);
   await preview.getByRole('button',{name:'EDITAR',exact:true}).click();
   await preview.getByRole('textbox',{name:'Descrição para análise da equipe'}).fill('Pré-análise revisada pela administração');
-  await preview.getByRole('button',{name:'VER PRÉ-ANÁLISE',exact:true}).click();
+  await preview.getByRole('button',{name:'VER ANÁLISE PELA EQUIPE',exact:true}).click();
   await preview.getByText('Pré-análise revisada pela administração',{exact:true}).waitFor();
   await preview.getByRole('button',{name:'PUBLICAR'}).click();
   await preview.waitFor({state:'hidden'});
@@ -558,7 +558,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await pendingRecord.locator('xpath=self::*[@data-analysis-state="pre-analysis"]').click();
   await followupBanner.getByText('Pré-análise revisada pela administração',{exact:true}).waitFor();
   assert.equal(await followupBanner.getByText('Relato original privado',{exact:true}).count(),0);
-  assert.equal(await actionFooter.getByRole('button',{name:'FINALIZAR PRÉ-ANÁLISE'}).count(),0);
+  assert.equal(await actionFooter.getByRole('button',{name:'FINALIZAR ANÁLISE PELA EQUIPE'}).count(),0);
   await back.click();
   await page.evaluate(()=>window.closedOther=true);
   await page.getByRole('button',{name:'ATUALIZAR REGISTROS'}).click();
@@ -590,7 +590,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   const thirdAction=preview.locator('[name="option-4-2"]');
   assert.notEqual(await thirdAction.getAttribute('required'),null);
   await thirdAction.fill('Conferir as barreiras de segurança');
-  await preview.getByRole('button',{name:'VER PRÉ-ANÁLISE'}).click();
+  await preview.getByRole('button',{name:'VER ANÁLISE PELA EQUIPE'}).click();
   await preview.getByRole('button',{name:'PUBLICAR'}).click();
   await preview.waitFor({state:'hidden'});
   const publishedActions=await page.evaluate(()=>({
@@ -603,7 +603,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
    window.exportPollPages=false;
    window.responses['flow-case']={answers:[1,1,1,1,3],comment:'Comentário sobre o contexto'};
   });
-  await actionFooter.getByRole('button',{name:'FINALIZAR PRÉ-ANÁLISE'}).click();
+  await actionFooter.getByRole('button',{name:'FINALIZAR ANÁLISE PELA EQUIPE'}).click();
   await sahmtAnalysisButton.click();
   assert.deepEqual(await finalLauncher.getByRole('button').allTextContents(),['EXECUTAR NO CHATGPT']);
   assert.equal(await finalLauncher.getByRole('textbox').count(),0);
