@@ -195,6 +195,8 @@ function readActivityRanking_(input) {
   function equal(field,value){return {fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:{stringValue:value}}};}
   var watermark=get('functionalPerformanceRuntime/current');
   if(input.subjectUid){
+    // Itemized scores are private: authorization must match the authenticated FA UID.
+    if(input.subjectUid!==access.uid)throw Error('FK_AUTH_DENIED');
     if(fkPreviewAccount_(input.subjectUid))throw Error('FK_AUTH_DENIED');
     var person=get('functionalPerformance/'+input.subjectUid);
     if(!person||person.uid!==input.subjectUid||person.institutionalGroup!==input.group)throw Error('FK_AUTH_DENIED');
