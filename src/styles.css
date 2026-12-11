@@ -2873,3 +2873,6 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 .app-shell--home .module-card>span:nth-of-type(1){grid-template-columns:minmax(0,1fr);min-width:0;overflow:hidden}
 .app-shell--home .module-card strong,.app-shell--home .module-card small{display:block;min-width:0;width:100%;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .app-shell--home .module-card strong{white-space:nowrap}
+
+.checklist-scoring-retry { display:grid; justify-items:center; gap:6px; text-align:center; }
+.checklist-scoring-retry:has(button[hidden]):has(small:empty) { display:none; }
