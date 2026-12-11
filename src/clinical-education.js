@@ -1,4 +1,4 @@
-export function configureClinicalArea(area,detail,form,enabled,api,{institutional=false,onlyInstitutional=false}={}){
+export function configureClinicalArea(area,detail,form,enabled,api,{institutional=false,educationOnly=false}={}){
   const editor=form?.closest('details');
   const footer=area.querySelector(':scope > footer');
   area.querySelector('[data-clinical-education]')?.remove();
@@ -11,7 +11,7 @@ export function configureClinicalArea(area,detail,form,enabled,api,{institutiona
     else detail.before(editor);
   }
   if(!enabled)return;
-  if(editor&&!onlyInstitutional){
+  if(editor&&!educationOnly){
     const create=document.createElement('button');
     create.type='button';
     create.className='primary-button';
@@ -50,7 +50,7 @@ export function configureClinicalArea(area,detail,form,enabled,api,{institutiona
   const options=dialog.querySelector('.clinical-options'),message=dialog.querySelector('p');
   const panel=dialog.querySelector('.clinical-institutional');
   options.firstElementChild.hidden=!institutional;
-  options.lastElementChild.hidden=onlyInstitutional;
+
   let selected=null,controller=null,generation=0;
   host.firstElementChild.onclick=()=>dialog.showModal();
   for(const button of options.children)button.onclick=async()=>{
@@ -59,14 +59,14 @@ export function configureClinicalArea(area,detail,form,enabled,api,{institutiona
     title.textContent=button.textContent;
     options.hidden=true;
     title.focus();
-    if(button!==options.firstElementChild||!api){message.hidden=false;return;}
+    if(!api){message.hidden=false;return;}
     const current=++generation;
     panel.hidden=false;
     panel.textContent='Carregando…';
     dialog.classList.add('is-institutional');
     try{
       const {mountInstitutionalEducation}=await import('./institutional-education.js');
-      if(current===generation&&dialog.isConnected)controller=mountInstitutionalEducation(panel,api);
+      if(current===generation&&dialog.isConnected)controller=mountInstitutionalEducation(panel,api,{team:button===options.lastElementChild});
     }catch{
       if(current===generation)panel.textContent='Não foi possível carregar a seção. Reabra para tentar novamente.';
     }

@@ -689,3 +689,46 @@ test('após liberação o servidor entrega somente dados do próprio usuário e 
   assert.deepEqual(former.items,[]);
   assert.equal((await run('LIST',{},'admin')).annual.people.length,2);
 });
+
+test('Equipe isola cursos e histórico, restringe acesso e libera apenas a participação individual',async()=>{
+  const {run,training,store,area}=clinicalFixture();
+  await run('CREATE',training);
+  await run('TEAM_CREATE',{...training,title:'Oficina',audience:['participant','other']},'admin');
+  const input={id:training.id,version:1,present:['participant']};
+  await run('TEAM_ATTENDANCE',input);
+  await run('TEAM_ATTENDANCE',input);
+  assert.equal((await run('TEAM_LIST')).annual,null);
+  assert.equal((await run('TEAM_LIST')).items[0].title,'Oficina');
+  assert.equal((await run('LIST')).items[0].people[0].at,null);
+  assert.equal((await store.list('clinicalAttendanceHistory')).length,0);
+  assert.equal((await store.list('clinicalTeamAttendanceHistory')).length,1);
+  await assert.rejects(run('TEAM_LIST',{},'participant'),{status:403});
+  await assert.rejects(run('TEAM_ATTENDANCE',{...input,present:[]}),{status:409});
+  area([]);
+  await assert.rejects(run('TEAM_LIST'),{status:403});
+  store.seed('runtimePolicy','folders',{schemaVersion:1,revision:2,disabled:[]});
+  const own=await run('TEAM_LIST',{},'participant');
+  assert.ok(own.items[0].ownAt);
+  assert.doesNotMatch(JSON.stringify(own),/other|people|audience/);
+  assert.equal((await run('TEAM_LIST',{},'other')).items[0].ownAt,null);
+  assert.deepEqual((await run('TEAM_LIST')).items,[]);
+  for(const [op,args] of [['ROSTER',{}],['CREATE',training],['ATTENDANCE',input]])
+    await assert.rejects(run('TEAM_'+op,args,'participant'),{status:403});
+});
+
+test('Equipe calcula por ano e por convite, excluindo datas futuras',async()=>{
+  const {teamParticipation}=await import('../src/institutional-education.js');
+  const p={uid:'one',name:'Pessoa',group:'substitute',at:123};
+  const q={uid:'two',name:'Outra',group:'substitute',at:null};
+  const data={manage:true,today:'2026-12-11',items:[
+    {date:'2026-12-12',people:[q]},
+    {date:'2026-12-11',people:[p,q]},
+    {date:'2026-10-01',people:[p]},
+    {date:'2025-11-11',people:[q]}]};
+  const html=teamParticipation(data);
+  assert.match(html,/Substitutos · 2\/3 · 66,67%/);
+  assert.match(html,/Pessoa<\/strong><span>2\/2 · 100%/);
+  assert.match(html,/2025.*0\/1 · 0%/);
+  const own=teamParticipation({...data,manage:false,items:[{date:data.today,ownAt:123}]});
+  assert.match(own,/Minha participação.*1\/1 · 100%/);
+});

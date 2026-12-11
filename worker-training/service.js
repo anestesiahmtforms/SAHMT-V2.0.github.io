@@ -12,7 +12,7 @@ const C = Object.freeze({ training: 'htmlTrainings', versions: 'htmlTrainingVers
   state: 'htmlTrainingStates', score: 'htmlTrainingScores', pendingScores: 'htmlTrainingPendingScores', audits: 'htmlTrainingAudits', sync: 'htmlTrainingSync' });
 const defaultTrainingFolderAccess=Object.freeze({version:0,disabled:Object.freeze(['Protocolos','Diretrizes','ROPs','Documentos administrativos'].map(category=>JSON.stringify([category])))});
 const managedActions = new Set(['EDIT', 'REVIEW', 'AUDIT_LIST', 'AUDIT_SAVE']);
-const actions = new Set(['CLINICAL_LIST','CLINICAL_CREATE','CLINICAL_ROSTER','CLINICAL_ATTENDANCE','LIST', 'SCORE', 'OPEN', 'CONTENT', 'BEGIN', 'READ', 'ACK', 'QUIZ', 'SUBMIT', 'EDIT', 'PUBLISH', 'REVIEW', 'AUDIT_LIST', 'AUDIT_SAVE', 'SET_FOLDER_ACCESS','BUILD_FOLDER_INDEX','RECONCILE_SCORE','READING_START','READING_PROGRESS','OBLIGATION_CATALOG','OBLIGATION_ELIGIBILITY','OBLIGATION_STATUS']);
+const actions = new Set(['CLINICAL_TEAM_LIST','CLINICAL_TEAM_CREATE','CLINICAL_TEAM_ROSTER','CLINICAL_TEAM_ATTENDANCE','CLINICAL_LIST','CLINICAL_CREATE','CLINICAL_ROSTER','CLINICAL_ATTENDANCE','LIST', 'SCORE', 'OPEN', 'CONTENT', 'BEGIN', 'READ', 'ACK', 'QUIZ', 'SUBMIT', 'EDIT', 'PUBLISH', 'REVIEW', 'AUDIT_LIST', 'AUDIT_SAVE', 'SET_FOLDER_ACCESS','BUILD_FOLDER_INDEX','RECONCILE_SCORE','READING_START','READING_PROGRESS','OBLIGATION_CATALOG','OBLIGATION_ELIGIBILITY','OBLIGATION_STATUS']);
 const admin = profile => profile.role === 'administrador_app' || profile.permissions?.admin === true;
 const manages = (profile, training, uid) => admin(profile) || training.managerUid === uid;
 const navigationCard = training => ({

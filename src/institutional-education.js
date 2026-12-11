@@ -49,7 +49,42 @@ export function renderAnnualReport(report){
       '<p>Não há registro individual vinculado a esta conta em '+year+'.</p>')+'</section>';
 }
 
-export function mountInstitutionalEducation(root,api){
+export function teamParticipation({items,today,manage}){
+  const years=new Map();
+  for(const item of items){
+    if(item.date>today)continue;
+    const year=item.date.slice(0,4);
+    if(!years.has(year))years.set(year,new Map());
+    const groups=years.get(year);
+    const audience=manage?item.people:[{uid:'self',group:'self',at:item.ownAt}];
+    for(const {uid,name,group,at} of audience){
+      if(!groups.has(group))groups.set(group,new Map());
+      const members=groups.get(group);
+      if(!members.has(uid))members.set(uid,{name,present:0,total:0});
+      const row=members.get(uid);
+      row.total++;
+      if(at!=null)row.present++;
+    }
+  }
+  const ratio=({present,total})=>present+'/'+total+' · '+percent(present,total);
+  return [...years.keys()].sort().reverse().map(year=>{
+    const groups=years.get(year);
+    const header='<section class="clinical-annual"><h3>'+(manage?'Participação da equipe':'Minha participação')+' · '+year+'</h3>';
+    if(!manage)return header+'<strong>'+ratio(groups.get('self').get('self'))+'</strong></section>';
+    const sum=rows=>rows.reduce((s,r)=>({present:s.present+r.present,total:s.total+r.total}),{present:0,total:0});
+    const overall=sum([...groups.values()].flatMap(m=>[...m.values()]));
+    return header+'<p><strong>'+ratio(overall)+'</strong> de presenças confirmadas</p>'+
+      '<p>Cada pessoa entra no cálculo apenas nos treinamentos para os quais foi selecionada até hoje.</p>'+
+      Object.entries(labels).map(([key,label])=>{
+        if(!groups.has(key))return '';
+        const rows=[...groups.get(key).values()].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+        return '<details open><summary>'+label+' · '+ratio(sum(rows))+'</summary><ul>'+
+          rows.map(row=>'<li><strong>'+esc(row.name)+'</strong><span>'+ratio(row)+'</span></li>').join('')+'</ul></details>';
+      }).join('')+'</section>';
+  }).join('');
+}
+
+export function mountInstitutionalEducation(root,api,{team=false}={}){
   let disposed=false,screen='list',data,ticket=0,busy=false;
   const show=html=>{
     root.innerHTML=html+'<p role="status"></p>';
@@ -66,7 +101,7 @@ export function mountInstitutionalEducation(root,api){
       status('Salvando…');
     }
     try{
-      const result=await api(action,input);
+      const result=await api(team?action.replace('CLINICAL_','CLINICAL_TEAM_'):action,input);
       if(!disposed&&id===ticket)success(result);
     }catch(error){
       if(disposed||id!==ticket)return;
@@ -89,11 +124,11 @@ export function mountInstitutionalEducation(root,api){
   }
   function renderList(){
     screen='list';
-    show(renderAnnualReport(data.annual)+'<h3>Treinamentos com lista de presença</h3><div class="clinical-toolbar">'+(data.manage?action('create','Cadastrar treinamento'):'')+actionButton()+'</div>'+
+    show((team?'':renderAnnualReport(data.annual))+'<h3>Treinamentos com lista de presença</h3><div class="clinical-toolbar">'+(data.manage?action('create','Cadastrar treinamento'):'')+actionButton()+'</div>'+
       (data.items.length?data.items.map((t,i)=>'<article>'+description(t)+
         (data.manage?progress(t)+action('open-'+i,'Acompanhar participação'):
         '<strong>'+(t.ownAt===null?'Participação pendente':'Participação confirmada em '+stamp(t.ownAt))+'</strong>')+
-        '</article>').join(''):'<p>Nenhum treinamento disponível.</p>'));
+        '</article>').join(''):'<p>Nenhum treinamento disponível.</p>')+(team?teamParticipation(data):''));
   }
   function create(){
     screen='create';

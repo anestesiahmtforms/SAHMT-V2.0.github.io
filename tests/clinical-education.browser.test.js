@@ -42,10 +42,10 @@ test('Coordenação Clínica separa educação e criação, inclusive no celular
     await page.evaluate(()=>window.configure(false));
     assert.equal(await page.locator('[data-clinical-education]').count(),0);
     assert.ok(await page.locator('summary').isVisible());
-    await page.evaluate(()=>window.configure(true,true,{institutional:true,onlyInstitutional:true}));
+    await page.evaluate(()=>window.configure(true,true,{institutional:true,educationOnly:true}));
     assert.equal(await create.count(),0);
     await page.locator('[data-clinical-education] > button').click();
-    assert.deepEqual(await menu.locator('.clinical-options button:visible').allTextContents(),['EDUCAÇÃO CONTINUADA INSTITUCIONAL']);
+    assert.deepEqual(await menu.locator('.clinical-options button:visible').allTextContents(),['EDUCAÇÃO CONTINUADA INSTITUCIONAL','EDUCAÇÃO CONTINUADA EQUIPE']);
     await menu.locator('footer button').click();
     await page.evaluate(()=>{document.querySelector('details').remove();window.configure(true,false,{institutional:false});});
     assert.equal(await create.count(),0);
@@ -76,6 +76,8 @@ test('institucional cadastra e registra presença pelo celular e volta ao menu',
       window.calls=[];
       configureClinicalArea(dialog,dialog.querySelector('section'),null,true,async(action,input)=>{
         calls.push({action,input});
+        if(action==='CLINICAL_TEAM_LIST')return {items:[],manage:true,today:'2026-12-11'};
+        action=action.replace('CLINICAL_TEAM_','CLINICAL_');
         if(action==='CLINICAL_LIST')return {items:[],manage:true,today:'2026-12-11',annual:{year:2026,manage:true,
           courses:Array.from({length:12},(_,i)=>'Curso '+(i+1)),people:[{name:'Participante',group:'team',raw:15,counted:12,credited:12},{name:'Outra pessoa',group:'resident',raw:6,counted:6,credited:6}]}};
 
@@ -106,6 +108,21 @@ test('institucional cadastra e registra presença pelo celular e volta ao menu',
     assert.deepEqual(await page.evaluate(()=>calls.at(-1).input.present),['a']);
     await button('VOLTAR');
     await button('EDUCAÇÃO CONTINUADA EQUIPE');
-    assert.ok(await page.getByText('Nenhum conteúdo disponível nesta seção.').isVisible());
+    await page.getByText('Nenhum treinamento disponível.').waitFor();
+    assert.equal(await page.locator('.clinical-annual').count(),0);
+    await button('Cadastrar treinamento');
+    await page.locator('[name=title]').fill('Oficina da equipe');
+    await button('Selecionar todos');
+    await button('Cadastrar treinamento');
+    await button('Acompanhar participação');
+    await page.locator('[value=b]').check();
+    await button('Salvar presenças');
+    await page.getByText('1 de 2 presentes · 50%').waitFor();
+    assert.deepEqual(await page.locator('.clinical-annual summary').allTextContents(),['Efetivos · 0/1 · 0%','Residentes · 1/1 · 100%']);
+    assert.deepEqual(await page.evaluate(()=>calls.slice(-4).map(c=>c.action)),['CLINICAL_TEAM_LIST','CLINICAL_TEAM_ROSTER','CLINICAL_TEAM_CREATE','CLINICAL_TEAM_ATTENDANCE']);
+    await button('VOLTAR');
+    await button('EDUCAÇÃO CONTINUADA INSTITUCIONAL');
+    await page.locator('.clinical-annual ol').waitFor();
+    assert.equal(await page.getByText('Oficina da equipe').count(),0);
   }finally{await browser.close();}
 });

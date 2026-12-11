@@ -5,7 +5,7 @@ import {isPreviewAccountEmail,isSystemOwnerEmail} from '../src/system-account-ex
 import {fail,identifier,text} from './domain-validation.js';
 
 const areaId='area-coordenacao-clinica';
-const collection='clinicalInstitutionalTrainings';
+
 const invalid=()=>fail('TRAINING_CLINICAL_INVALID');
 const denied=()=>fail('TRAINING_CLINICAL_DENIED',403);
 const email=value=>String(value||'').trim().toLowerCase();
@@ -28,6 +28,10 @@ async function roster(tx){
 }
 
 export async function clinicalEducation(tx,action,input,identity,now){
+  const team=action.startsWith('CLINICAL_TEAM_');
+  const collection=team?'clinicalTeamTrainings':'clinicalInstitutionalTrainings';
+  const history=team?'clinicalTeamAttendanceHistory':'clinicalAttendanceHistory';
+  if(team)action=action.replace('CLINICAL_TEAM_','CLINICAL_');
   const uid=identity.uid;
   const [actor,area,policy]=await Promise.all([tx.get('users',uid),tx.get('managementAreas',areaId),tx.get('runtimePolicy','folders')]);
   if(!active(actor,uid)||!identity.email||email(actor.email)!==email(identity.email)||area?.active!==true||isPreviewAccountEmail(identity.email))denied();
@@ -50,7 +54,7 @@ export async function clinicalEducation(tx,action,input,identity,now){
   if(action==='CLINICAL_LIST'){
     exact([]);
     const rows=await tx.list(collection,manage?[]:[{field:'audience',op:'ARRAY_CONTAINS',value:uid}],1000);
-    const annual=annualView(await tx.get('clinicalAnnualReports',clinicalPolicy.id),manage,uid);
+    const annual=team?null:annualView(await tx.get('clinicalAnnualReports',clinicalPolicy.id),manage,uid);
     return {manage,annual,today:today(now),items:rows.filter(t=>manage||t.people.some(p=>p.uid===uid))
       .sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt).map(view)};
   }
@@ -102,7 +106,7 @@ export async function clinicalEducation(tx,action,input,identity,now){
   if(!changes.length)return view(old);
   if(input.version!==old.version)fail('TRAINING_CLINICAL_CONFLICT',409);
   const next={...old,people,version:old.version+1};
-  tx.create('clinicalAttendanceHistory',id+'_'+next.version,{trainingId:id,actor:uid,at:now,changes,version:next.version});
+  tx.create(history,id+'_'+next.version,{trainingId:id,actor:uid,at:now,changes,version:next.version});
   tx.set(collection,id,next);
   return view(next);
 }
