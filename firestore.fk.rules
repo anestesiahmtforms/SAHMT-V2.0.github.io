@@ -70,8 +70,25 @@ service cloud.firestore {
           d.updatedBy == request.auth.uid && d.updatedAt == request.time &&
           total.lastScore == scoreId && total.updatedAt == request.time;
       }
+      function validAdministrativeAdjustment() {
+        let d = request.resource.data;
+        let total = getAfter(/databases/$(database)/documents/functionalContributionTotals/$(d.uid)).data;
+        let member = get(/databases/$(database)/documents/functionalPerformance/$(d.uid)).data;
+        return scoreId.matches('^[a-f0-9]{64}$') &&
+          d.keys().hasOnly(['id','uid','source','title','theme','reason','cents','version','updatedBy','updatedAt']) &&
+          d.id == scoreId && d.uid.matches('^[A-Za-z0-9_-]{1,128}$') && d.source == 'administrative-adjustment' &&
+          member.uid == d.uid && member.institutionalGroup in ['team','resident','substitute'] && currentPerformance(member) &&
+          d.theme in ['Checklist diário','Escala diária','Registros de ocorrências','Enquetes e atividades obrigatórias',
+            'Registros de indicadores','Indicadores – SAHMT','Grupos de gestão','Ações de melhoria','Tarefas de Gestão',
+            'Comprovantes profissionais e vacinais','Educação Continuada Institucional'] &&
+          d.reason is string && d.reason.size() >= 8 && d.reason.size() <= 140 &&
+          d.title == 'Ajuste administrativo · ' + d.theme + ' · ' + d.reason &&
+          d.cents is int && d.cents != 0 && d.cents >= -100000 && d.cents <= 100000 &&
+          d.updatedBy == request.auth.uid && d.updatedAt == request.time &&
+          total.lastScore == scoreId && total.updatedAt == request.time;
+      }
       allow read: if scoreAdmin() || (signedGoogle() && resource.data.uid == request.auth.uid);
-      allow create: if scoreAdmin() && validScore() && request.resource.data.version == 1;
+      allow create: if scoreAdmin() && request.resource.data.version == 1 && (validScore() || validAdministrativeAdjustment());
       allow update: if scoreAdmin() && validScore() &&
         request.resource.data.uid == resource.data.uid && request.resource.data.source == resource.data.source &&
         request.resource.data.version == resource.data.version + 1;

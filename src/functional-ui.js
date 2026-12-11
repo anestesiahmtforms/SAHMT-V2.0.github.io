@@ -325,8 +325,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     const reviewTopic=(source,color)=>{
       const rows=contributions.rows.filter(row=>contributionActivitySource(row.source)===source);
-      if(!rows.length)return '';
-      return renderScoreTopic(scoreActivityCard(source),rows,renderScoreHistory(rows,row=>'<li><div><strong>'+escapeHtml(row.title)+'</strong>'+
+      const shortcut=source==='ADMINISTRATIVE_ADJUSTMENT'&&administrator?
+        '<p><a href="#/fi-control/pontuacao/ajuste">Lançar ajuste na Central de Pontuação</a></p>':'';
+      if(!rows.length&&!shortcut)return '';
+      return renderScoreTopic(scoreActivityCard(source),rows,shortcut+renderScoreHistory(rows,row=>'<li><div><strong>'+escapeHtml(row.title)+'</strong>'+
         (row.when?'<small>'+escapeHtml(formatDisplayDateTime(row.when))+'</small>':'')+'</div><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>'),color);
     };
     const reviews=contributions

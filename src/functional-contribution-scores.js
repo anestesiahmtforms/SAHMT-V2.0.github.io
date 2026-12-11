@@ -1,4 +1,5 @@
 import {collection,doc,documentId,getDocFromServer,getDocsFromServer,limit,orderBy,query,runTransaction,serverTimestamp,startAfter,where} from 'firebase/firestore';
+import {scoringModuleLinks} from './scoring-activity-links.js';
 import {getFunctionalFirestore} from './functional-firebase.js';
 
 const scores='functionalContributionScores';
@@ -65,4 +66,32 @@ export async function readContributionHistory(uid,after=null,onTotal=()=>{}){
   const at=isAdjustment(source)?(data.activityAt??data.updatedAt):data.updatedAt;
   return {title,source,points:centsDisplay(cents),...(at?{when:at.toMillis?.()??at}:{})};
  }),next:snapshot.docs.length===pageSize?snapshot.docs.at(-1):null};
+}
+
+export async function saveAdministrativeAdjustment({uid,actorUid,theme,points,reason,requestId},current){
+ const cents=Math.round(points*100);
+ if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid||'')||!Object.hasOwn(scoringModuleLinks,theme)||
+    !Number.isFinite(points)||Math.abs(points*100-cents)>1e-6||cents===0||Math.abs(cents)>100000||
+    typeof reason!=='string'||reason.trim().length<8||reason.trim().length>140||
+    !/^[a-f0-9-]{36}$/.test(requestId||''))throw Error('FK_ADJUSTMENT_INVALID');
+ const title='Ajuste administrativo · '+theme+' · '+reason.trim();
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(requestId));
+ const id=Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
+ const db=getFunctionalFirestore(),entry=doc(db,scores,id),total=doc(db,totals,uid);
+ return runTransaction(db,async tx=>{
+  const [saved,aggregate]=await Promise.all([tx.get(entry),tx.get(total)]);
+  if(!current())throw Error('FK_ADJUSTMENT_SESSION_CHANGED');
+  const prior=saved.data(),balance=aggregate.data();
+  if(prior){
+   if(prior.uid!==uid||prior.title!==title||prior.cents!==cents||prior.source!=='administrative-adjustment'||prior.updatedBy!==actorUid)
+    throw Error('FK_ADJUSTMENT_CHANGED');
+   return;
+  }
+  if(balance&&(balance.uid!==uid||!Number.isSafeInteger(balance.cents)))throw Error('FK_ADJUSTMENT_CHANGED');
+  const next=(balance?.cents??0)+cents;
+  if(!Number.isSafeInteger(next))throw Error('FK_ADJUSTMENT_CHANGED');
+  const updatedAt=serverTimestamp();
+  tx.set(entry,{id,uid,source:'administrative-adjustment',theme,reason:reason.trim(),title,cents,version:1,updatedBy:actorUid,updatedAt});
+  tx.set(total,{uid,cents:next,lastScore:id,updatedAt});
+ });
 }

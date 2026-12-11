@@ -5764,7 +5764,13 @@ async function render() {
         cleanupCurrentModule = () => {client.dispose();close();};
         try {
           if (!await waitForGoogleProjectSession('FK',{isCurrent:live})) throw Error('FK_SESSION_REQUIRED');
-          if (live()) await mountScoringCenter(host,client,uid,live);
+          const [{saveAdministrativeAdjustment},{listFunctionalTeam}]=await Promise.all([
+            import('./functional-contribution-scores.js'),import('./functional-access.js')
+          ]);
+          if (live()) await mountScoringCenter(host,client,uid,live,{
+            adjustment:{loadPeople:listFunctionalTeam,save:saveAdministrativeAdjustment},
+            openAdjustment:location.hash.split('/')[3]==='ajuste'
+          });
         } catch {if (live()) host.textContent = 'Regras indisponíveis. Volte à Central Administrativa e tente novamente.';}
         return;
       }

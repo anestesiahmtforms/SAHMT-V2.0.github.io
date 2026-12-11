@@ -1,3 +1,4 @@
+import {mountAdministrativeAdjustment} from './functional-adjustment-form.js';
 import {SURVEY_ACTIVITIES} from '../communication/obligations.js';
 import {activityRuleId,bindScoringActivity,scoreActivityCard,scoringModuleLinks} from './scoring-activity-links.js';
 import {readScoreRules, saveScoreRule} from './functional-score-rules.js';
@@ -9,7 +10,7 @@ import {requestFgScoring} from './fg-scoring-client.js';
 import {mountScheduleRules} from './fj-scoring-center.js';
 import {readFjScoring,saveFjScoring} from './fj-scoring-config.js';
 
-export async function mountScoringCenter(body, client, uid, current) {
+export async function mountScoringCenter(body, client, uid, current, {adjustment,openAdjustment=false}={}) {
   const rules = await readScoreRules();
   if (!current()) return;
   body.innerHTML='<nav class="score-menu" aria-label="Temas de pontuação"></nav>'+
@@ -26,7 +27,7 @@ export async function mountScoringCenter(body, client, uid, current) {
     container.replaceChildren();
     if(current())opener?.focus({preventScroll:true});
   });
-  function addSection(title, note) {
+  function addSection(title, note, onOpen) {
     const section = document.createElement('section');
     section.innerHTML = '<h3 id="score-theme-title" tabindex="-1">'+esc(title)+'</h3>'+(note?'<p>'+esc(note)+'</p>':'');
     const button=document.createElement('button');
@@ -41,6 +42,7 @@ export async function mountScoringCenter(body, client, uid, current) {
       dialog.showModal();
       container.scrollTop=0;
       section.firstElementChild.focus({preventScroll:true});
+      onOpen?.();
     };
     menu.append(button);
     return section;
@@ -122,12 +124,19 @@ export async function mountScoringCenter(body, client, uid, current) {
   for(const [id,title] of Object.entries(SURVEY_ACTIVITIES))row(sections[3], activityRuleId({kind:'SURVEY',id}), 'Pesquisas obrigatórias', title,1,{parent:'SURVEY'});
   const catalogue=addSection('Atividades vinculadas',
     'Novas atividades aparecem aqui quando o módulo de origem as disponibiliza para pontuação. As regras por edição valem para novas conclusões.');
+  let loadAdjustment;
   const adjustments=addSection('Ajuste Administrativo',
-    'Consulte as regras de exibição e apuração dos ajustes administrativos.');
+    'Selecione o integrante e o tema para corrigir a pontuação.',()=>void loadAdjustment?.());
   adjustments.insertAdjacentHTML('beforeend','<dl class="score-fixed-rules">'+
     '<div><dt>Origem</dt><dd>Somente o administrador define o valor de cada ajuste. O valor pode variar de um lançamento para outro, como crédito ou débito.</dd></div>'+
     '<div><dt>Extrato e ranking</dt><dd>O lançamento fica no cartão Ajuste Administrativo em Atividades Pontuadas. O saldo do ranking considera o valor registrado uma única vez.</dd></div>'+
     '<div><dt>Data e hora</dt><dd>O extrato mostra a data e hora da atividade quando informadas. Caso contrário, mostra o horário do lançamento.</dd></div></dl>');
+  if(adjustment){
+    const formHost=document.createElement('div');
+    adjustments.append(formHost);
+    loadAdjustment=mountAdministrativeAdjustment(formHost,{...adjustment,actorUid:uid,isCurrent:current});
+  }
+  if(openAdjustment)menu.lastElementChild.click();
   const catalogStatus=document.createElement('p');
   catalogStatus.setAttribute('role','status');
   catalogStatus.textContent='Consultando os catálogos de origem…';

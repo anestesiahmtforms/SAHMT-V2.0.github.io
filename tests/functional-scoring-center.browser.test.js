@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
 test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos registros anteriores e ao NSP',async()=>{
-  const sources=new Set(['functional-scoring-center.js','scoring-activity-links.js','scoring-sections.js','clinical-annual.js','communication-notice-text.js','functional-ui.css','fi-admin-dialog.css','fi-admin-dialog.js','styles.css']);
+  const sources=new Set(['functional-scoring-center.js','functional-adjustment-form.js','scoring-activity-links.js','scoring-sections.js','clinical-annual.js','communication-notice-text.js','functional-ui.css','fi-admin-dialog.css','fi-admin-dialog.js','styles.css']);
   const stubs={
     '/communication/obligations.js':'export const SURVEY_ACTIVITIES={};',
     '/src/functional-activity-ranking.js':'export const activityRuleId=activity=>activity.id;',
@@ -38,13 +38,17 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     await page.evaluate(async()=>{
       const {mountScoringCenter}=await import('/src/functional-scoring-center.js');
       window.savedRules=[];
+      window.adjustments=[];
       const {renderFiAdminDialog,mountFiAdminDialog}=await import('/src/fi-admin-dialog.js');
       const main=document.querySelector('main');
       main.innerHTML=renderFiAdminDialog({displayName:'Administrador',title:'Central de pontuação',body:'<section data-score-host></section>'});
       mountFiAdminDialog(main.querySelector('dialog'),{onExit:()=>{window.exited=true;}});
       await mountScoringCenter(main.querySelector('[data-score-host]'),{request:async(_action,{kind})=>({items:kind==='TRAINING'?
         [{kind,id:'treinamento-novo',version:2,title:'Novo treinamento'}]:
-        [{kind,id:'vaccination',cycle:'2027',title:'Vacinas do ano'}]})},'admin',()=>true);
+        [{kind,id:'vaccination',cycle:'2027',title:'Vacinas do ano'}]})},'admin',()=>true,{adjustment:{
+        loadPeople:async()=>[{uid:'member',name:'Integrante de teste',group:'resident'}],
+        save:async values=>window.adjustments.push(values)
+      }});
     });
     page.setDefaultTimeout(5000);
     const menu=page.locator('.score-menu-button'),modal=page.locator('.score-theme-dialog');
@@ -146,7 +150,15 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     assert.match(await modal.locator('h3').innerText(),/Ajuste Administrativo/);
     assert.match(await modal.locator('dl').innerText(),/Somente o administrador define o valor/);
     assert.match(await modal.locator('dl').innerText(),/valor registrado uma única vez/);
-    assert.equal(await modal.getByRole('spinbutton').count(),0);
+    await modal.getByLabel('Integrante').selectOption('member');
+    await modal.getByLabel('Tema pontuado').selectOption('Checklist diário');
+    await modal.getByLabel('Ajuste em pontos').fill('-2.75');
+    await modal.getByLabel('Justificativa que aparecerá no extrato').fill('Ajuste confirmado em auditoria');
+    await modal.getByRole('button',{name:'Lançar ajuste'}).click();
+    await modal.getByText(/^Ajuste lançado/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>adjustments.map(({requestId,...entry})=>entry)),[
+      {uid:'member',theme:'Checklist diário',points:-2.75,reason:'Ajuste confirmado em auditoria',actorUid:'admin'}
+    ]);
     await open(3);
     assert.equal(await prior.inputValue(),'5');
     await modal.locator('footer button').click();

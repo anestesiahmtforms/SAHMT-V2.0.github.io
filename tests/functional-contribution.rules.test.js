@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {assertFails,assertSucceeds,initializeTestEnvironment} from '@firebase/rules-unit-testing';
-import {collection,doc,getDoc,getDocs,query,serverTimestamp,where,writeBatch} from 'firebase/firestore';
+import {collection,doc,getDoc,getDocs,query,serverTimestamp,setDoc,where,writeBatch} from 'firebase/firestore';
 
 test('only the scoring administrator can write a grade with its exact total delta',async()=>{
  const env=await initializeTestEnvironment({
@@ -89,5 +89,46 @@ test('a consolidated scoring rule requires a matching immutable revision',async(
   await env.withSecurityRulesDisabled(ctx=>save(ctx.firestore(),{id:'custom-existente',revisions:null}));
   await assertSucceeds(getDoc(doc(owner,'functionalScoringRules','custom-existente')));
   await assertFails(save(owner,{id:'custom-existente',version:2,revisions:null}));
+ }finally{await env.cleanup();}
+});
+
+test('only the administrator can post an immutable themed adjustment with the exact aggregate change',async()=>{
+ const env=await initializeTestEnvironment({projectId:'demo-sahmt-fk-contributions',
+  firestore:{rules:await readFile(new URL('../firestore.fk.rules',import.meta.url),'utf8')}});
+ const token={firebase:{sign_in_provider:'google.com'},email_verified:true};
+ const owner=env.authenticatedContext('owner',{...token,email:'wx2064@gmail.com'}).firestore();
+ const member=env.authenticatedContext('adjustment-member',{...token,email:'member@example.test'}).firestore();
+ const manager=env.authenticatedContext('manager',{...token,email:'manager@example.test',admin:true}).firestore();
+ const stamp=Date.now(),id='d'.repeat(64),theme='Checklist diário',reason='Correção de teste';
+ const score='functionalContributionScores/'+id,total='functionalContributionTotals/adjustment-member';
+ const adjustment=(db,actor,cents,sum,options={},entryId=id)=>{
+  const batch=writeBatch(db),updatedAt=serverTimestamp();
+  batch.set(doc(db,'functionalContributionScores',entryId),{id:entryId,uid:'adjustment-member',source:'administrative-adjustment',theme,reason,
+   title:'Ajuste administrativo · '+theme+' · '+reason,updatedBy:actor,updatedAt,version:1,cents,...options});
+  batch.set(doc(db,total),{uid:'adjustment-member',cents:sum,lastScore:entryId,updatedAt});
+  return batch.commit();
+ };
+ try{
+  await env.withSecurityRulesDisabled(async ctx=>{
+   const db=ctx.firestore();
+   await setDoc(doc(db,'functionalPerformanceRuntime','current'),{updatedAt:stamp});
+   await setDoc(doc(db,'functionalPerformance','adjustment-member'),{uid:'adjustment-member',institutionalGroup:'resident',updatedAt:stamp});
+  });
+  await assertFails(adjustment(member,'adjustment-member',275,275));
+  await assertFails(adjustment(manager,'manager',275,275));
+  await assertFails(adjustment(owner,'owner',0,0));
+  await assertFails(adjustment(owner,'owner',-275,-275,{theme:'Tema não cadastrado'}));
+  await assertFails(adjustment(owner,'owner',-275,-200));
+  await assertSucceeds(adjustment(owner,'owner',-275,-275));
+  await assertFails(adjustment(owner,'owner',100,100,{version:2}));
+  const saved=(await assertSucceeds(getDoc(doc(member,score)))).data();
+  assert.equal(saved.cents,-275);
+  assert.equal(saved.theme,theme);
+  const balance=(await assertSucceeds(getDoc(doc(member,total)))).data();
+  assert.equal(balance.cents,-275);
+  await assertFails(getDoc(doc(manager,score)));
+  await assertSucceeds(adjustment(owner,'owner',125,-150,{},'e'.repeat(64)));
+  assert.equal((await getDoc(doc(member,total))).data().cents,-150);
+  assert.equal((await getDoc(doc(member,score))).data().cents,-275);
  }finally{await env.cleanup();}
 });
