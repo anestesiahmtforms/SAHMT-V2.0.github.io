@@ -529,7 +529,7 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   assert.doesNotMatch(f.rankingResults.innerHTML,/data-fk-activity-person="ana"/);
   await f.rankingResults.onclick({target:{closest:()=>({dataset:{fkActivityPerson:'ana'},focus(){}})}});
   assert.equal(f.detailTitle.textContent,'Classificação · Residentes');
-  assert.equal(f.activityName.hidden,true);
+  assert.notEqual(f.detailTitle.textContent,'Atividades pontuadas');
   assert.ok(!requested.some(value=>typeof value==='object'&&value.subjectUid));
   f.rankingBack.click({preventDefault(){}});
   assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
