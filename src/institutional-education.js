@@ -26,27 +26,57 @@ function checklist(people,attendance=false,locked=false){
 }
 
 const percent=(n,total)=>(100*n/total).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
+// The second 2026 list contains titles only. The signed annual report remains
+// the sole source of attendance and credits.
+export const additional2026=[
+  'Treinamento de hemocomponente',
+  'Metas de segurança do paciente',
+  'Planejamento de alta hospitalar',
+  'TEV',
+  'Protocolo de AVCi',
+  'Protocolo de sepse',
+  'Protocolo de dor torácica',
+  'Medidas de prevenção de IRAS',
+  'Reconciliação medicamentosa',
+  'Uso racional de antibióticos',
+  'Antibioticoprofilaxia',
+  'Registro de disclosure',
+  'Siglas perigosas'
+];
+
 export function renderAnnualReport(report){
   if(!report)return '';
   const {courses,people,year,manage}=report;
   const total=people.reduce((sum,p)=>sum+p.counted,0);
-  const slots=people.length*courses.length;
-  const summary=manage&&slots?'<p><strong>'+percent(total,slots)+' de participação</strong> · '+total+' de '+slots+' participações possíveis entre as '+people.length+' pessoas do relatório.</p>':'';
-  const rows=items=>'<ul>'+items.map(p=>'<li><strong>'+esc(p.name)+'</strong><span>'+p.counted+'/'+courses.length+' · '+percent(p.counted,courses.length)+'</span>'+
-    '<small>'+(p.raw!==p.counted?'Registro original de '+p.raw+' participações. ':'')+
+  const courseCount=courses.length+(report.additional?.length??0);
+  const slots=people.length*courseCount;
+  const additional=report.additional??(year===2026?additional2026:[]);
+  const list=titles=>titles.map(course=>'<li>'+esc(course)+'</li>').join('');
+  const catalog='<section class="clinical-catalog"><h3>Treinamentos · '+year+' <span>'+ (courses.length+additional.length)+'</span></h3>'+
+    '<div tabindex="0" role="region" aria-label="Lista de treinamentos institucionais"><h4>Treinamentos EAD · '+courses.length+'</h4>'+
+    '<ol>'+list(courses)+'</ol>'+(additional.length?'<h4>'+(report.additional?'Treinamentos complementares':'Aguardando dados de participação')+' · '+additional.length+'</h4>'+
+    '<ol start="'+(courses.length+1)+'">'+list(additional)+'</ol>':'')+'</div></section>';
+  const indices=[];
+  const indexRow=(label,n,possible)=>'<li><strong>'+label+'</strong><span>'+n+'/'+possible+' · '+percent(n,possible)+'</span></li>';
+  const rows=items=>'<ul>'+items.map(p=>'<li><strong>'+esc(p.name)+'</strong><span>'+p.counted+'/'+courseCount+' · '+percent(p.counted,courseCount)+'</span>'+
+    '<small>'+(p.raw>courses.length?'Registro original de '+p.raw+' participações. ':'')+
+    (report.additional?'EAD '+(p.counted-(p.additionalCount??0))+'/'+courses.length+' · Complementares '+(p.additionalCount??0)+'/'+additional.length+' · ':'')+
     (p.credited===null?'Crédito pendente de conferência':p.credited+(p.credited===1?' ponto':' pontos'))+'</small></li>').join('')+'</ul>';
-  const groups=Object.entries({...labels,unknown:'Vínculo a conferir'}).map(([key,label])=>{
+  const groups=!manage?'':Object.entries({...labels,unknown:'Vínculo a conferir'}).map(([key,label])=>{
     const members=people.filter(p=>(Object.hasOwn(labels,p.group)?p.group:'unknown')===key)
       .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
     if(!members.length)return '';
-    const n=members.reduce((sum,p)=>sum+p.counted,0),possible=members.length*courses.length;
-    return '<details open><summary>'+label+' · '+percent(n,possible)+'</summary><p>'+members.length+
-      ' pessoas · '+n+' de '+possible+' participações</p>'+rows(members)+'</details>';
+    const n=members.reduce((sum,p)=>sum+p.counted,0),possible=members.length*courseCount;
+    indices.push(indexRow(label,n,possible));
+    return '<details open><summary>'+label+' ('+members.length+')</summary>'+rows(members)+'</details>';
   }).join('');
-  return '<section class="clinical-annual"><h3>Treinamentos EAD · '+year+'</h3><ol>'+
-    courses.map(course=>'<li>'+esc(course)+'</li>').join('')+'</ol><h3>'+(manage?'Participação da equipe':'Minha participação')+'</h3>'+summary+
-    (people.length?(manage?groups:rows(people))+'<p>O relatório anual informa totais individuais, sem discriminar os cursos realizados.</p>':
-      '<p>Não há registro individual vinculado a esta conta em '+year+'.</p>')+'</section>';
+  const summary=manage&&slots?'<section class="clinical-indices"><h4>Índices de participação</h4><ul>'+
+    indices.join('')+indexRow('Total da equipe',total,slots)+'</ul></section>':'';
+  return '<div class="clinical-annual clinical-report">'+catalog+
+    '<section class="clinical-participation"><h3>'+(manage?'Participação da equipe':'Minha participação')+'</h3>'+
+    (people.length?'<p>Índices calculados sobre '+courseCount+' treinamentos com dados de participação.</p>'+
+      (manage?groups+summary:rows(people)):
+      '<p>Não há registro individual vinculado a esta conta em '+year+'.</p>')+'</section></div>';
 }
 
 export function teamParticipation({items,today,manage}){

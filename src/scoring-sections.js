@@ -50,6 +50,6 @@ export const scoringSections = [
   {title:'Educação Continuada Institucional',note:'Coordenação Clínica · EAD 2026. O histórico anual reúne as participações informadas pela instituição. Os lançamentos individuais aparecem em Desempenho em Atividades.',fixedItems:[
     ['Participação em curso institucional',clinicalPolicy.points+' ponto por participação, até '+clinicalPolicy.limit*clinicalPolicy.points+' pontos por pessoa em '+clinicalPolicy.year+'. Sem débito.'],
     ['Índice de participação','Participações computadas divididas por '+clinicalPolicy.limit+'. O relatório preserva a contagem original acima do limite.'],
-    ['Conferência dos créditos','Um lançamento anual por pessoa com vínculo confirmado. Novas listas de presença não duplicam o crédito anual.']
+    ['Conferência dos créditos','Os 12 cursos EAD têm um lançamento consolidado por pessoa. Cada um dos 13 treinamentos complementares gera um crédito único por presença confirmada.']
   ],items:[]}
 ];

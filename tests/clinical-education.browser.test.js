@@ -91,8 +91,18 @@ test('institucional cadastra e registra presença pelo celular e volta ao menu',
     await button('Educação Continuada');
     await button('EDUCAÇÃO CONTINUADA INSTITUCIONAL');
     await page.locator('.clinical-annual').waitFor();
-    assert.equal(await page.locator('.clinical-annual ol li').count(),12);
-    assert.deepEqual(await page.locator('.clinical-annual summary').allTextContents(),['Efetivos · 100%','Residentes · 50%']);
+    assert.equal(await page.locator('.clinical-annual ol li').count(),25);
+    assert.deepEqual(await page.locator('.clinical-annual summary').allTextContents(),['Efetivos (1)','Residentes (1)']);
+    assert.deepEqual(await page.locator('.clinical-indices span').allTextContents(),['12/12 · 100%','6/12 · 50%','18/24 · 75%']);
+    for(const [width,height] of [[1280,800],[320,568]]){
+      await page.setViewportSize({width,height});
+      const catalog=page.locator('.clinical-catalog');
+      const dialog=await page.locator('.clinical-education').boundingBox();
+      assert.ok(Math.abs((await catalog.boundingBox()).height-dialog.height/3)<2);
+      assert.ok(await catalog.locator('[role=region]').evaluate(el=>el.scrollHeight>el.clientHeight&&el.scrollWidth<=el.clientWidth));
+      assert.equal(await catalog.locator('li').last().textContent(),'Siglas perigosas');
+    }
+    assert.equal(await page.locator('.clinical-participation > :last-child').getAttribute('class'),'clinical-indices');
     assert.match(await page.locator('.clinical-annual ul').first().innerText(),/12\/12.*100%[\s\S]*15 participações.*12 pontos/);
     await button('Cadastrar treinamento');
     await page.locator('[name=title]').fill('<b>Teste</b>');
@@ -122,7 +132,8 @@ test('institucional cadastra e registra presença pelo celular e volta ao menu',
     assert.deepEqual(await page.evaluate(()=>calls.slice(-4).map(c=>c.action)),['CLINICAL_TEAM_LIST','CLINICAL_TEAM_ROSTER','CLINICAL_TEAM_CREATE','CLINICAL_TEAM_ATTENDANCE']);
     await button('VOLTAR');
     await button('EDUCAÇÃO CONTINUADA INSTITUCIONAL');
-    await page.locator('.clinical-annual ol').waitFor();
+    await page.locator('.clinical-catalog').waitFor();
+    assert.equal(await page.locator('.clinical-catalog ol').count(),2);
     assert.equal(await page.getByText('Oficina da equipe').count(),0);
   }finally{await browser.close();}
 });

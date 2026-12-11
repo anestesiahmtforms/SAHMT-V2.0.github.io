@@ -104,7 +104,7 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     assert.equal(await management.getByRole('spinbutton').count(),0);
     await open(11);
     const annual=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'11. Educação Continuada Institucional'})});
-    assert.match(await annual.innerText(),/1 ponto por participação, até 12 pontos/);
+    assert.match(await annual.innerText(),/1 ponto por participação, até 25 pontos/);
     await open(10);
     const proofs=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'10. Comprovantes profissionais e vacinais'})});
     assert.match(await proofs.locator('p').innerText(),/0 pontos.*próxima consolidação.*conta uma vez/);

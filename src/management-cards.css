@@ -192,3 +192,21 @@ body:has(.management-groups-dialog[open]) { overflow: hidden; }
 .clinical-annual details { margin:12px 0; }
 .clinical-annual summary { padding:12px; color:#103f53; background:#e1f1f4; border-radius:10px; font-weight:700; cursor:pointer; }
 .clinical-annual details+details summary { background:#edf0fc; }
+
+.management-area-dialog.clinical-education:has(.clinical-report) { height:90dvh; }
+.clinical-report { display:grid; grid-template-rows:30dvh auto; gap:12px; min-width:0; }
+.clinical-report > section { min-width:0; padding:12px; background:#fff; border:1px solid #b8d5dc; border-radius:14px; }
+.clinical-catalog { display:grid; grid-template-rows:auto minmax(0,1fr); gap:6px; }
+.clinical-catalog h3 { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+.clinical-catalog h3 span { background:#095765; color:white; border-radius:20px; padding:3px 10px; font-size:.9rem; }
+.clinical-catalog [role=region] { overflow-y:scroll; scrollbar-gutter:stable; scrollbar-color:#447e88 #e1f1f4; padding-right:6px; border-top:1px solid #c6dadd; }
+.clinical-catalog h4 { color:#095765; padding-top:6px; }
+.clinical-catalog ol { margin:6px 0 12px; }
+.clinical-participation > p { color:#365665; font-size:.9rem; line-height:1.45; }
+.clinical-indices { background:#edf7f7; padding:10px; border-radius:10px; }
+.clinical-indices ul { margin:8px 0 0; }
+.clinical-indices li:last-child { font-weight:bold; color:#095765; }
+@media (max-width:420px) {
+  .clinical-report ul li { grid-template-columns:1fr; }
+  .clinical-report > section { padding:9px; }
+}

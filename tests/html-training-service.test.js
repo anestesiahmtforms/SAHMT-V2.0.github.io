@@ -732,3 +732,22 @@ test('Equipe calcula por ano e por convite, excluindo datas futuras',async()=>{
   const own=teamParticipation({...data,manage:false,items:[{date:data.today,ownAt:123}]});
   assert.match(own,/Minha participação.*1\/1 · 100%/);
 });
+
+test('25 cursos preservam o teto dos 12 iniciais e individualizam as 13 presenças adicionais',async()=>{
+  const {run,store}=clinicalFixture();
+  const id='clinical-ead-2026';
+  const {additional2026,renderAnnualReport}=await import('../src/institutional-education.js');
+  store.seed('clinicalAnnualReports',id,{id,courses:Array.from({length:12},(_,i)=>String(i)),additionalCourses:additional2026,people:[
+    {uid:'participant',name:'A',raw:15,credited:true,additionalAttendance:additional2026.map((_,i)=>i),additionalCredited:true,group:'team'},
+    {uid:'other',name:'B',raw:6,credited:true,additionalAttendance:[],group:'resident'}]});
+  const annual=(await run('LIST')).annual;
+  assert.deepEqual(annual.people.map(p=>[p.counted,p.credited]),[[25,25],[6,6]]);
+  const html=renderAnnualReport(annual);
+  assert.match(html,/31\/50 · 62%/);
+  assert.match(html,/Complementares 0\/13/);
+  assert.doesNotMatch(html,/Aguardando dados/);
+  store.seed('runtimePolicy','folders',{schemaVersion:1,revision:2,disabled:[]});
+  const mine=(await run('LIST',{},'other')).annual;
+  assert.equal(mine.people.length,1);
+  assert.doesNotMatch(renderAnnualReport(mine),/clinical-indices|25\/25/);
+});
