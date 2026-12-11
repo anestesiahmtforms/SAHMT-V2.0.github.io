@@ -41,17 +41,47 @@ test('FK loads deployment identities from private settings and rejects missing c
 test('activity ranking enforces group scope before reading any score document',()=>{
  const scope={};vm.runInNewContext(source,scope);scope.fkConfig_=functionalDeploymentConfig;
  for(const affiliation of ['resident','substitute']){
-  scope.authorizeFaUser_=(_token,activityRanking)=>{assert.equal(activityRanking,true);return {affiliation};};
+  scope.authorizeFaUser_=(_token,activityRanking)=>{assert.equal(activityRanking,true);return {uid:'member',affiliation};};
   scope.getFkSnapshotAccessToken_=()=>{throw Error('SCORE_STORE_REACHED');};
   for(const group of ['team','resident','substitute']){
    const error=group===affiliation?/SCORE_STORE_REACHED/:/FK_AUTH_DENIED/;
    assert.throws(()=>scope.readActivityRanking_({group}),error);
    assert.throws(()=>scope.readActivityRanking_({group,subjectUid:'member'}),error);
+   assert.throws(()=>scope.readActivityRanking_({group,subjectUid:'other'}),/FK_AUTH_DENIED/);
   }
  }
  scope.authorizeFaUser_=()=>({affiliation:'team'});
  for(const group of ['team','resident','substitute'])
   assert.throws(()=>scope.readActivityRanking_({group}),/SCORE_STORE_REACHED/);
+});
+
+test('only the configured administrator with an active administrator profile can inspect another member',()=>{
+ const config={...functionalDeploymentConfig,adminEmail:'wx2064@gmail.com'};
+ const options={email:config.adminEmail,role:'administrador_app',permissions:{},active:true,access:true,emailVerified:true,affiliation:null};
+ const uid='viewer';
+ const scope={
+  PropertiesService:{getScriptProperties:()=>({getProperty:()=>'FA fixture key'})},
+  UrlFetchApp:{fetch:()=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify({users:[{localId:uid,email:options.email,emailVerified:options.emailVerified}]})})}
+ };
+ vm.runInNewContext(source,scope);
+ scope.fkConfig_=config;
+ scope.sha256Hex_=()=> 'category';
+ scope.readFaDocument_=(_token,path)=>path.startsWith('users/')?{uid,...options}:null;
+ scope.fkInstitutionalGroup_=()=>options.affiliation;
+ scope.getFkSnapshotAccessToken_=()=>{throw Error('SCORE_STORE_REACHED');};
+ const read=(group,subjectUid)=>scope.readActivityRanking_({faIdToken:'x'.repeat(120),group,subjectUid});
+ for(const group of ['team','resident','substitute'])assert.throws(()=>read(group,'other'),/SCORE_STORE_REACHED/);
+ options.role='member';options.permissions={admin:true};
+ assert.throws(()=>read('team','other'),/SCORE_STORE_REACHED/);
+ options.email='other@example.invalid';options.affiliation='team';
+ assert.throws(()=>read('team','other'),/FK_AUTH_DENIED/);
+ assert.throws(()=>read('team',uid),/SCORE_STORE_REACHED/);
+ options.email=config.adminEmail;options.permissions={};
+ assert.throws(()=>read('team','other'),/FK_AUTH_DENIED/);
+ options.role='administrador_app';options.active=false;
+ assert.throws(()=>read('team','other'),/FK_AUTH_DENIED/);
+ options.active=true;options.emailVerified=false;
+ assert.throws(()=>read('team','other'),/FK_AUTH_DENIED/);
 });
 
 test('the worker forwards only the authorized activity group and selected profile',async()=>{

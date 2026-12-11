@@ -711,6 +711,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const ids={team:'EFETIVO',resident:'RESIDENTE',substitute:'SUBSTITUTO'};
     if(!Object.hasOwn(ids,activityGroup))return;
     let selected='', rows=[], request=0, detailRequest=0, client, clientPromise, showingPerson=false, savedScroll=0, memberButton;
+    let canInspectAllActivityScores=false;
     const ticket=++resultRequest;
     openSource='ranking';
     const current=()=>ownSession()&&detailDialog.open&&openSource==='ranking'&&ticket===resultRequest;
@@ -754,6 +755,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       request++;
       selected='';
       rows=[];
+      canInspectAllActivityScores=false;
       result.replaceChildren();
       result.hidden=true;
       chooser.hidden=false;
@@ -794,14 +796,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     result.onclick=event=>{
       const button=event.target.closest('[data-fk-activity-person]');
-      const targetUid=button?.dataset.fkActivityPerson;
-      // Only the authenticated member may open their own itemized score history.
-      if(targetUid!==uid)return;
-      return openRankedPerson(rows.find(row=>row.uid===uid),button);
+      if(button)return openRankedPerson(rows.find(row=>row.uid===button.dataset.fkActivityPerson),button);
     };
 
     async function openRankedPerson(person,button){
-      if(!person||person.uid!==uid||!listing()||showingPerson)return;
+      if(!person||(!canInspectAllActivityScores&&person.uid!==uid)||!listing()||showingPerson)return;
       const target=++detailRequest,group=selected;
       showingPerson=true;
       memberButton=button;
@@ -861,7 +860,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const rules=new Map(native.rules.map(row=>[row.documentId,row]));
         const contributions=new Map(native.totals.map(row=>[row.uid,row.cents/100]));
         rows=buildActivityRanking(roster,performance,rules,contributions);
-        result.innerHTML=renderActivityRanking(rows,ids[group],uid);
+        canInspectAllActivityScores=administrator&&native.canInspectAllActivityScores===true;
+        result.innerHTML=renderActivityRanking(rows,ids[group],uid,canInspectAllActivityScores);
       }catch{
         if(isCurrent()&&!background)result.textContent='Não foi possível carregar a pontuação.';
       }

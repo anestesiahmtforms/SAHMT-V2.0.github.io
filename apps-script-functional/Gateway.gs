@@ -127,16 +127,17 @@ function authorizeFaUser_(idToken, activityRanking) {
   var profile = evaluationDocuments ? evaluationDocuments[0] : readFaDocument_(idToken, 'users/' + uid);
   if (!profile || profile.uid !== uid || normalizeEmail_(profile.email) !== email || profile.active !== true || profile.access !== true)
     throw new Error('FK_AUTH_DENIED');
+  var administrator = email === fkSetting_('adminEmail') &&
+    (profile.role === 'administrador_app' || (profile.permissions || {}).admin === true);
   if(activityRanking){
     var assignment=evaluationDocuments ? evaluationDocuments[1] : readFaDocument_(idToken,'userCategories/'+sha256Hex_(JSON.stringify(email)));
     var affiliation=fkInstitutionalGroup_(assignment,uid,email);
     if (activityRanking === 'evaluation') {
       if (fkIsSharedMailbox_(email)) throw Error('FK_AUTH_DENIED');
-      return {uid:uid, email:email, affiliation:affiliation, administrator:email === fkSetting_('adminEmail') &&
-        (profile.role === 'administrador_app' || (profile.permissions || {}).admin === true)};
+      return {uid:uid, email:email, affiliation:affiliation, administrator:administrator};
     }
-    if(!affiliation)throw Error('FK_AUTH_DENIED');
-    return {uid:uid,email:email,affiliation:affiliation};
+    if(!affiliation&&!administrator)throw Error('FK_AUTH_DENIED');
+    return {uid:uid,email:email,affiliation:affiliation,administrator:administrator};
   }
 
   var permissions, group;
@@ -160,7 +161,7 @@ function authorizeFaUser_(idToken, activityRanking) {
     permissions = [];
   }
   return {code:'FK_AUTH_READY', uid:uid, email:email, group:group, permissions:permissions,
-    administrator:group === 'ADMINISTRADOR' && (profile.role === 'administrador_app' || (profile.permissions || {}).admin === true)};
+    administrator:administrator};
 }
 
 function isEffectiveAssignment_(assignment, uid, email) {
@@ -172,7 +173,9 @@ function readActivityRanking_(input) {
      (input.subjectUid!==undefined&&!/^[A-Za-z0-9_-]{1,128}$/.test(input.subjectUid||'')))
     throw Error('FK_ACTIVITY_INPUT_INVALID');
   var access=authorizeFaUser_(input.faIdToken,true);
-  if(access.affiliation!=='team'&&access.affiliation!==input.group)throw Error('FK_AUTH_DENIED');
+  var canInspectAllActivityScores=access.administrator===true;
+  if(!canInspectAllActivityScores&&access.affiliation!=='team'&&access.affiliation!==input.group)throw Error('FK_AUTH_DENIED');
+  if(input.subjectUid!==undefined&&input.subjectUid!==access.uid&&!canInspectAllActivityScores)throw Error('FK_AUTH_DENIED');
   var token=getFkSnapshotAccessToken_();
   var readerToken=getFkSnapshotAccessToken_(fkSetting_('reader'));
   var root='https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents';
@@ -195,8 +198,6 @@ function readActivityRanking_(input) {
   function equal(field,value){return {fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:{stringValue:value}}};}
   var watermark=get('functionalPerformanceRuntime/current');
   if(input.subjectUid){
-    // Itemized scores are private: authorization must match the authenticated FA UID.
-    if(input.subjectUid!==access.uid)throw Error('FK_AUTH_DENIED');
     if(fkPreviewAccount_(input.subjectUid))throw Error('FK_AUTH_DENIED');
     var person=get('functionalPerformance/'+input.subjectUid);
     if(!person||person.uid!==input.subjectUid||person.institutionalGroup!==input.group)throw Error('FK_AUTH_DENIED');
@@ -228,7 +229,7 @@ function readActivityRanking_(input) {
   var rules=query('functionalScoringRules',undefined,401);
   var totals=query('functionalContributionTotals',undefined,401);
   if(rules.length>400||totals.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
-  return {code:'FK_ACTIVITY_RANKING',group:input.group,rows:rows.map(function(row){
+  return {code:'FK_ACTIVITY_RANKING',group:input.group,canInspectAllActivityScores:canInspectAllActivityScores,rows:rows.map(function(row){
     return {uid:row.uid,total:row.total,institutionalGroup:row.institutionalGroup,updatedAt:row.updatedAt,obligationCredits:row.obligationCredits};
   }),rules:rules.map(function(row){return {documentId:row.documentId,points:row.points};}),
   totals:totals.filter(function(row){return rows.some(function(member){return member.uid===row.uid;});})

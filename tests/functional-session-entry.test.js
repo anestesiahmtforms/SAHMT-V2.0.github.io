@@ -544,6 +544,31 @@ test('activity ranking gives effective members all groups and reloads confirmed 
  }finally{cleanup();}
 });
 
+test('an administrator can open another member’s statement when FK grants access',async()=>{
+ const people=[{uid:'ana',name:'Ana',institutionalGroup:'resident',items:[]}];
+ for(const [administrator,canInspectAllActivityScores] of [[true,true],[true,false],[false,true]]){
+  const requests=[];
+  const f=ui({administrator,rankingPeople:people,nativeRanking:async({subjectUid,group})=>{
+   if(subjectUid){
+    requests.push({subjectUid,group});
+    return {sections:[{source:'FC',entries:[{label:'Lançamento individual',points:3}]}]};
+   }
+   return {canInspectAllActivityScores,rows:[{uid:'ana',institutionalGroup:'resident',total:7,obligationCredits:[]}],rules:[],totals:[]};
+  }});
+  const cleanup=await f.run();
+  try{
+   f.show('activities');await turn();
+   f.rankingButtons.children[1].onclick();await turn();
+   const allowed=administrator&&canInspectAllActivityScores;
+   assert.equal(f.rankingResults.innerHTML.includes('data-fk-activity-person="ana"'),allowed);
+   await f.rankingResults.onclick({target:{closest:()=>({dataset:{fkActivityPerson:'ana'},focus(){}})}});
+   assert.deepEqual(requests,allowed?[{subjectUid:'ana',group:'resident'}]:[]);
+   assert.equal(f.detailTitle.textContent,allowed?'Atividades pontuadas':'Classificação · Residentes');
+   if(allowed)assert.match(f.activityBody.innerHTML,/Lançamento individual/);
+  }finally{cleanup();}
+ }
+});
+
 test('a resident can open only their authorized group and opens no individual profile',async()=>{
  const f=ui({effectiveMember:false,activityGroup:'resident',rankingOnly:true});
  const cleanup=await f.run();
