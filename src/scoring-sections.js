@@ -11,7 +11,7 @@ export const scoringSections = [
       ['Registro anônimo','0 pontos'],
       ['Resposta à análise pela equipe','1 ponto por pessoa em cada GRA'],
       ['Ciência da análise final','1 ponto por pessoa em cada GRA'],
-      ['Sugestão na análise pela equipe','0 ou mais pontos, atribuídos em Contribuições da Equipe']
+      ['Sugestão em GRA aprovada','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA, em Contribuições da Equipe. Sem aprovação, vale 0.']
     ],
     settingsTitle:'Ajustes de registros anteriores e do NSP',
     items:[

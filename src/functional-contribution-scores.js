@@ -16,7 +16,7 @@ export async function readContributionScores(ids){
 
 export async function saveContributionScore(item,source,points,version,administratorUid,current){
  const cents=Math.round(points*100);
- if(source==='documents'||!Number.isFinite(points)||Math.abs(points*100-cents)>1e-6||cents<0||cents>100000||item.nativePoints!==null||item.nativePending)
+ if(source==='documents'||source==='occurrences'||!Number.isFinite(points)||Math.abs(points*100-cents)>1e-6||cents<0||cents>100000||item.nativePoints!==null||item.nativePending)
   throw Error('CONTRIBUTION_SCORE_INVALID');
  const db=getFunctionalFirestore(), entry=doc(db,scores,item.id), total=doc(db,totals,item.uid);
  return runTransaction(db,async tx=>{

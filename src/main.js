@@ -5723,8 +5723,9 @@ async function render() {
                   {signal:controller.signal});
                 return {version:state.version,cents:Math.round(state.suggestionDecision.points*100)};
               }
-              if(scoreAdministrator)return scores.saveContributionScore(item,source,points,version,uid,live);
-              return fiControlRequest('contributions.review',{reference:item.reference,uid:item.uid,points,version},uid,{signal:controller.signal});
+              if(source==='occurrences')return fiControlRequest('contributions.review',
+                {reference:item.reference,uid:item.uid,points,version},uid,{signal:controller.signal});
+              return scores.saveContributionScore(item,source,points,version,uid,live);
             },
             graOnly:!scoreAdministrator,
             current:live

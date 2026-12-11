@@ -29,18 +29,27 @@ function canReadManagedGra(theme,question,now){
  return deadline===undefined||(Number.isFinite(deadline)&&now>=deadline);
 }
 
+const graApprovalPolicy='GRA_APPROVAL_V1';
+const isAdmin=actor=>actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true;
+
 export function createGraContributionReviewer({fc,fk,now=Date.now}){
  return async (actor,input)=>{
   const {reference,uid,points,version}=input;
-  const cents=Number.isFinite(points)?Math.round(points*100):NaN;
-  if(Object.keys(input).length!==4||!graReference(reference)||!segment(uid)||uid.length>128||
-    !Number.isSafeInteger(cents)||points<0||points>1000||Math.abs(points*100-cents)>1e-6||
+  if(Object.keys(input).length!==4||!segment(reference)||!segment(uid)||uid.length>128||
+    !Number.isFinite(points)||points<0||points>1000||
     !Number.isSafeInteger(version)||version<0)throw fiError('FI_INPUT_INVALID',400);
+  const cents=Math.round(points*100);
+  if(Math.abs(points*100-cents)>1e-6)throw fiError('FI_INPUT_INVALID',400);
   if(!await canReviewGraContributions(actor,fc))throw fiError('FI_FORBIDDEN',403);
   const source='occurrences',parent='occurrenceFollowups/'+reference;
-  const [theme,question,response]=await fc.getMany([['occurrenceFollowups',reference],questionnaire(reference),[parent+'/ethicalPollResponses',uid]],
+  const themeKey=['occurrenceFollowups',reference];
+  const readProposal=()=>fc.getMany([themeKey,questionnaire(reference),[parent+'/ethicalPollResponses',uid]],
    ['origin','responsesUntil','comment','submittedAt']);
-  if(!canReadManagedGra(theme,question,now())||!clean(response?.comment,2000)||!Number.isFinite(response?.submittedAt))
+  const [theme,question,response]=await readProposal();
+  const gra=theme?.origin==='app'&&graReference(reference);
+  const hospital=theme?.origin==='hospital'&&isAdmin(actor)&&actor.email==='wx2064@gmail.com';
+  if((!gra&&!hospital)||gra&&!canReadManagedGra(theme,question,now())||
+     !clean(response?.comment,2000)||!Number.isFinite(response?.submittedAt))
    throw fiError('FI_CONTRIBUTION_NOT_FOUND',404);
   const id=await awardId([source,parent+'/ethicalPollResponses/'+uid,0]);
   return fk.transaction(async tx=>{
@@ -48,14 +57,19 @@ export function createGraContributionReviewer({fc,fk,now=Date.now}){
    if(!await canReviewGraContributions(actor,fc))throw fiError('FI_FORBIDDEN',403);
    if(before&&(before.uid!==uid||before.source!==source||!Number.isSafeInteger(before.cents))||
       total&&(total.uid!==uid||!Number.isSafeInteger(total.cents)))throw fiError('CONTRIBUTION_SCORE_CHANGED',409);
-   if(before?.cents===cents)return {cents,version:before.version};
+   const previous=before&&{cents:before.cents,version:before.version,...(before.policy?{policy:before.policy}:{})};
+   if(before?.cents===cents)return previous;
+   if(gra&&before&&before.policy!==graApprovalPolicy)throw fiError('FI_CONTRIBUTION_LEGACY',409);
+   if(gra&&cents!==0&&cents!==100)throw fiError('FI_INPUT_INVALID',400);
    if((before?.version??0)!==version)throw fiError('CONTRIBUTION_SCORE_CHANGED',409);
    const sum=(total?.cents??0)+cents-(before?.cents??0);
    if(!Number.isSafeInteger(sum))throw fiError('CONTRIBUTION_SCORE_CHANGED',409);
    const nextVersion=version+1,updatedAt=now();
-   tx.set(scoreCollection,id,{id,uid,source,title:'Ocorrência · '+reference,cents,version:nextVersion,updatedBy:actor.uid,updatedAt});
+   const policy=gra?graApprovalPolicy:null;
+   const title=gra?'Sugestão em GRA · '+reference:'Ocorrência · '+reference;
+   tx.set(scoreCollection,id,{id,uid,source,title,cents,version:nextVersion,updatedBy:actor.uid,updatedAt,...(policy?{policy}:{})});
    tx.set(totalCollection,uid,{uid,cents:sum,lastScore:id,updatedAt});
-   return {cents,version:nextVersion};
+   return {cents,version:nextVersion,...(policy?{policy}:{})};
   });
  };
 }
@@ -177,11 +191,11 @@ export function createFiContributionReader({stores,people,fk,now=Date.now}){
     ...(input.source==='occurrences'?{reference:item.reference}:{})};
   }));
   if(graOnly&&items.length){
-   const grades=await fk.getMany(items.map(item=>[scoreCollection,item.id]),['uid','source','cents','version']);
+   const grades=await fk.getMany(items.map(item=>[scoreCollection,item.id]),['uid','source','cents','version','policy']);
    items.forEach((item,index)=>{
     const grade=grades[index];
     if(grade?.uid===item.uid&&grade.source==='occurrences'&&Number.isSafeInteger(grade.cents)&&Number.isSafeInteger(grade.version))
-     item.grade={cents:grade.cents,version:grade.version};
+     item.grade={cents:grade.cents,version:grade.version,...(grade.policy?{policy:grade.policy}:{})};
    });
   }
   return {items,nextCursor:rows.length===pageSize?rows.at(-1).path:null};

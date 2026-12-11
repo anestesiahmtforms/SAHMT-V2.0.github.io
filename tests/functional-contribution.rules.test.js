@@ -16,7 +16,7 @@ test('only the scoring administrator can write a grade with its exact total delt
  const first='a'.repeat(64), second='b'.repeat(64);
  const scoreRef=(db,id)=>doc(db,'functionalContributionScores',id);
  const totalRef=db=>doc(db,'functionalContributionTotals','member');
- function write(db,id,cents,version,total,updatedBy='owner',source='occurrences'){
+ function write(db,id,cents,version,total,updatedBy='owner',source='indicators'){
   const commit=writeBatch(db),at=serverTimestamp();
   commit.set(scoreRef(db,id),{id,uid:'member',source,title:'Contribuição de teste',cents,version,updatedBy,updatedAt:at});
   if(total!==null)commit.set(totalRef(db),{uid:'member',cents:total,lastScore:id,updatedAt:at});
@@ -25,6 +25,7 @@ test('only the scoring administrator can write a grade with its exact total delt
  try{
   await assertFails(write(member,first,125,1,125,'member'));
   await assertFails(write(owner,first,100,1,100,'owner','documents'));
+  await assertFails(write(owner,first,100,1,100,'owner','occurrences'));
   await assertFails(write(owner,first,125,1,null));
   await assertFails(write(owner,first,125,1,130));
   await assertSucceeds(write(owner,first,125,1,125));
