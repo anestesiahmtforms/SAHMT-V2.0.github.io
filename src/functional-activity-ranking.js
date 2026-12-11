@@ -72,7 +72,7 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
   }).sort((a,b)=>(b.total??-Infinity)-(a.total??-Infinity)||a.name.localeCompare(b.name,'pt-BR'));
 }
 
-export function renderActivityRanking(rows,group){
+export function renderActivityRanking(rows,group,viewerUid=''){
   const people=rows.filter(person=>person.group===group).sort((a,b)=>
     (Number.isFinite(b.total)?b.total:-Infinity)-(Number.isFinite(a.total)?a.total:-Infinity)||
     a.name.localeCompare(b.name,'pt-BR'));
@@ -81,12 +81,14 @@ export function renderActivityRanking(rows,group){
     const confirmed=Number.isFinite(person.total);
     const points=confirmed?pointLabel(person.total):'Aguardando consolidação';
     const position=confirmed?(index+1)+'º':'—';
-    const label=(confirmed?position+' lugar, ':'')+person.name+', '+points+'. Consultar atividades pontuadas';
-    return '<li><button type="button" class="functional-ranking-member" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+esc(label)+'">'+
-      '<span class="functional-ranking-position" aria-hidden="true">'+position+'</span>'+
+    const own=viewerUid!==''&&person.uid===viewerUid;
+    const label=(confirmed?position+' lugar, ':'')+person.name+', '+points+(own?'. Consultar minhas atividades pontuadas':'');
+    const contents='<span class="functional-ranking-position" aria-hidden="true">'+position+'</span>'+
       '<span class="functional-ranking-name" data-member-name data-member-group="'+esc(group)+'">'+esc(person.name)+'</span>'+
-      '<span class="'+(confirmed?'functional-ranking-points':'functional-ranking-pending')+'">'+esc(points)+'</span>'+
-      '</button></li>';
+      '<span class="'+(confirmed?'functional-ranking-points':'functional-ranking-pending')+'">'+esc(points)+'</span>';
+    return own
+      ?'<li><button type="button" class="functional-ranking-member" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+esc(label)+'">'+contents+'</button></li>'
+      :'<li><div class="functional-ranking-member" aria-label="'+esc(label)+'">'+contents+'</div></li>';
   }).join('')+'</ol>';
 }
 
