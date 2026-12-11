@@ -139,6 +139,7 @@ test('conference preparation resolves the trusted escalado and writes a morning 
     evaluationGet_:(collection,uid)=>collection==='users'?{uid,active:true,access:true,permissions:{checklistSign:uid!=='unauthorized'}}:null,
     evaluationActiveProfile_:profile=>profile.active&&profile.access,
     hasChecklistSignPermission_:profile=>profile.permissions.checklistSign,
+    fgEffectiveConferenceSigner_:profile=>profile.uid==='alternate',
     readTrustedChecklistSnapshot_:()=>({responsible:{responsibleUid:'scheduled',sigla:'AA',position:1}}),
     evaluationWrite_:(collection,id,data,_prior,timestamps)=>({collection,id,data,timestamps})
   });
@@ -151,8 +152,9 @@ test('conference preparation resolves the trusted escalado and writes a morning 
   assert.equal(writes[0].data.signatureResponsible.uid,'scheduled');
   assert.equal(writes[0].timestamps[0],'signatureCheckedAt');
   instant++;
+  writes=null;
   assert.equal(context.fgPrepareConference_(day,'alternate'),'FG_CONFERENCE_ALTERNATE');
-  assert.equal(writes.length,0);
+  assert.equal(context.fgPrepareConference_(day,'non-effective'),'FG_WEBHOOK_DENIED');
   assert.equal(context.fgPrepareConference_(day,'scheduled'),'FG_CONFERENCE_SCHEDULED');
-  assert.equal(writes.length,0);
+  assert.equal(writes,null);
 });

@@ -68,6 +68,10 @@ function validateChecklistSignatureRequest_(request, options) {
         current.signerUid !== snapshot.responsible.responsibleUid) {
       return reject('REJECTED', 'Até as 11h, somente o escalado pode assinar a conferência.');
     }
+    if (isAcknowledgement && current.signerUid !== snapshot.responsible.responsibleUid &&
+        !fgEffectiveConferenceSigner_(signer, transaction)) {
+      return reject('REJECTED', 'Após as 11h, além do escalado, somente membros efetivos autorizados podem assinar.');
+    }
     const signatureId = current.day + '_' + snapshot.revision;
     const existing = evaluationGet_('checklistSignatures', signatureId, transaction);
     if (existing) return {writes: [projectionWrite, evaluationWrite_('checklistSignatureRequests', current.id, {
@@ -275,6 +279,13 @@ function checklistSaoPauloDay_() { return Utilities.formatDate(new Date(), 'Amer
 function normalizeChecklistText_(value) { return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toUpperCase(); }
 
 function firestoreFilter_(fieldPath, op, value) { return {field: {fieldPath: fieldPath}, op: op, value: value}; }
+
+function fgEffectiveConferenceSigner_(profile, transaction) {
+  const email = String(profile.email || '').trim().toLowerCase();
+  if (!email) return false;
+  const assignment = evaluationGet_('userCategories', sha256Hex_(JSON.stringify(email)), transaction);
+  return assignedInstitutionalGroup(assignment, profile) === 'team';
+}
 
 function hasChecklistSignPermission_(profile) {
   return profile.role === 'administrador_app' || profile.permissions &&
