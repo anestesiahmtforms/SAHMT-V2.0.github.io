@@ -196,6 +196,8 @@ test('contribution history skips the list without a total but shows explicitly s
   assert.equal(result.total,0);
   assert.equal(result.rows[0].points,0);
   assert.equal(lists,1);
+  Object.assign(score,{source:'checklist-adjustment',cents:-300});
+  assert.equal((await context.readContributionHistory('uid')).rows[0].points,-3);
 });
 
 test('the ranking lists all positions while activity details remain in the separate banner',()=>{
@@ -206,4 +208,15 @@ test('the ranking lists all positions while activity details remain in the separ
  assert.ok(cards.indexOf('Pessoa 6')<cards.indexOf('Pessoa 0'));
  assert.doesNotMatch(cards,/Pesquisa 6/);
  assert.match(renderRankingActivityDetails(ranked[0]),/Pesquisas[\s\S]*Pesquisa 6[\s\S]*29\/11\/2026/);
+});
+
+test('preserva o valor antigo, a herança anterior à exceção e o instante da entrega',()=>{
+  for(const kind of ['SURVEY','TRAINING']){
+    const rules=new Map([[kind,{points:4,updatedAt:200,revisions:[{baseline:true,points:2,updatedAt:100}]}],
+      [kind+'-abc',{points:0,updatedAt:new Date(400).toISOString(),revisions:[{points:5,updatedAt:{toMillis:()=>300}}]}]]);
+    for(const [completedAt,expected] of [[50,2],[199,2],[200,4],[300,5],[400,0]]){
+      assert.equal(summarizeActivityScore(null,[row('abc','COMPLETED',{kind,completedAt})],rules).total,expected);
+    }
+    assert.equal(summarizeActivityScore(null,[row('abc','LATE',{kind})],rules).total,-1);
+  }
 });

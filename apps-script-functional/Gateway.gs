@@ -232,7 +232,16 @@ function readActivityRanking_(input) {
   if(rules.length>400||totals.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
   return {code:'FK_ACTIVITY_RANKING',group:input.group,canInspectAllActivityScores:canInspectAllActivityScores,rows:rows.map(function(row){
     return {uid:row.uid,total:row.total,institutionalGroup:row.institutionalGroup,updatedAt:row.updatedAt,obligationCredits:row.obligationCredits};
-  }),rules:rules.map(function(row){return {documentId:row.documentId,points:row.points};}),
+  }),rules:rules.map(function(row){
+    var result={documentId:row.documentId,points:row.points};
+    if(/^(TRAINING|SURVEY)(-|$)/.test(row.documentId)&&Array.isArray(row.revisions)){
+      result.updatedAt=row.updatedAt;
+      result.revisions=row.revisions.map(function(entry){
+        return {points:entry.points,updatedAt:entry.updatedAt,baseline:entry.baseline===true};
+      });
+    }
+    return result;
+  }),
   totals:totals.filter(function(row){return rows.some(function(member){return member.uid===row.uid;});})
     .map(function(row){return {uid:row.uid,cents:row.cents};})};
 }

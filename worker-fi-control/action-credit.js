@@ -5,7 +5,8 @@ export async function recordActionCredit(tx, {id, uid, cents, title, actorUid, t
   const totals = 'functionalContributionTotals';
   const [prior, total] = await tx.getMany([[scores, id], [totals, uid]]);
   const aggregate = (total?.cents ?? 0) + cents;
-  if (prior || (total && total.uid !== uid) || !Number.isSafeInteger(aggregate) || aggregate < cents) {
+  if (prior || !Number.isSafeInteger(cents) || cents <= 0 ||
+      (total && (total.uid !== uid || !Number.isSafeInteger(total.cents))) || !Number.isSafeInteger(aggregate)) {
     throw fiError('FI_ACTION_CHANGED', 409);
   }
   tx.create(scores, id, {id, uid, source: 'actions', title, cents, version: 1, updatedBy: actorUid, updatedAt: timestamp});

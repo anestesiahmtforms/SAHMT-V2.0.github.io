@@ -23,14 +23,18 @@ export async function saveContributionScore(item,source,points,version,administr
   const [before,aggregate]=await Promise.all([tx.get(entry),tx.get(total)]);
   if(!current())throw Error('CONTRIBUTION_SESSION_CHANGED');
   const previous=before.data();
-  if(previous?.uid&&previous.uid!==item.uid)throw Error('CONTRIBUTION_SCORE_CHANGED');
+  const priorTotal=aggregate.data();
+  if(priorTotal&&(priorTotal.uid!==item.uid||!Number.isSafeInteger(priorTotal.cents)))throw Error('CONTRIBUTION_SCORE_CHANGED');
+  if(previous&&(previous.uid!==item.uid||previous.source!==source||!validScore(previous,item.id)))throw Error('CONTRIBUTION_SCORE_CHANGED');
   // A retry after a lost response must leave the recorded score and total intact.
   if(previous?.cents===cents)return previous;
   if((previous?.version??0)!==version)throw Error('CONTRIBUTION_SCORE_CHANGED');
   const next={id:item.id,uid:item.uid,source,title:item.reference?'Ocorrência · '+item.reference:item.title,
    cents,version:version+1,updatedBy:administratorUid,updatedAt:serverTimestamp()};
+  const nextTotal=(priorTotal?.cents??0)+(cents-(previous?.cents??0));
+  if(!Number.isSafeInteger(nextTotal))throw Error('CONTRIBUTION_SCORE_CHANGED');
   tx.set(entry,next);
-  tx.set(total,{uid:item.uid,cents:(aggregate.data()?.cents??0)+cents-(previous?.cents??0),lastScore:item.id,updatedAt:serverTimestamp()});
+  tx.set(total,{uid:item.uid,cents:nextTotal,lastScore:item.id,updatedAt:serverTimestamp()});
   return next;
  });
 }
@@ -51,7 +55,10 @@ export async function readContributionHistory(uid,after=null,onTotal=()=>{}){
  // Grades and their aggregate are always committed together, including zero grades.
  if(total&&!total.exists())return {total:0,rows:[],next:null};
  const snapshot=await getDocsFromServer(query(collection(db,scores),where('uid','==',uid),orderBy(documentId()),...(after?[startAfter(after)]:[]),limit(pageSize)));
- return {total:points,rows:snapshot.docs.filter(row=>validScore(row.data(),row.id)).map(row=>{
+ return {total:points,rows:snapshot.docs.filter(row=>{
+  const data=row.data();
+  return validScore(data,row.id)||(data.source==='checklist-adjustment'&&data.id===row.id&&Number.isInteger(data.version)&&Number.isSafeInteger(data.cents)&&data.cents<0);
+ }).map(row=>{
   const {title,source,cents}=row.data();
   return {title,source,points:centsDisplay(cents)};
  }),next:snapshot.docs.length===pageSize?snapshot.docs.at(-1):null};

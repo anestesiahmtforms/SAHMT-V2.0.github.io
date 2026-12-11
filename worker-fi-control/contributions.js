@@ -51,7 +51,7 @@ export function createGraContributionReviewer({fc,fk,now=Date.now}){
    if(before?.cents===cents)return {cents,version:before.version};
    if((before?.version??0)!==version)throw fiError('CONTRIBUTION_SCORE_CHANGED',409);
    const sum=(total?.cents??0)+cents-(before?.cents??0);
-   if(!Number.isSafeInteger(sum)||sum<0)throw fiError('CONTRIBUTION_SCORE_CHANGED',409);
+   if(!Number.isSafeInteger(sum))throw fiError('CONTRIBUTION_SCORE_CHANGED',409);
    const nextVersion=version+1,updatedAt=now();
    tx.set(scoreCollection,id,{id,uid,source,title:'Ocorrência · '+reference,cents,version:nextVersion,updatedBy:actor.uid,updatedAt});
    tx.set(totalCollection,uid,{uid,cents:sum,lastScore:id,updatedAt});

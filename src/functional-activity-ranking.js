@@ -8,11 +8,22 @@ export const activityRuleId=activity=>activity.kind+'-'+encodeURIComponent(activ
 export const toRankedActivity=({kind,activityId,edition})=>({kind,id:activityId,
   ...(kind==='TRAINING'?{version:edition}:{cycle:edition})});
 
-export function activityScorePoints(activity,status,rules,pendingCount){
+function pointsAt(rule,completedAt){
+  if(!Array.isArray(rule?.revisions))return rule?.points;
+  const at=Number.isFinite(completedAt)?completedAt:Date.parse(completedAt);
+  for(let i=rule.revisions.length;i>=0;i--){
+    const entry=i===rule.revisions.length?rule:rule.revisions[i];
+    const time=entry.updatedAt;
+    const start=time?.toMillis?.()??(typeof time==='number'?time:Date.parse(time));
+    if(entry.baseline===true||start<=at)return entry.points;
+  }
+}
+
+export function activityScorePoints(activity,status,rules,pendingCount,completedAt){
   if(status==='MONTHLY_PENDING')return (Number.isSafeInteger(pendingCount)&&pendingCount>0?pendingCount:0)*OBLIGATION_LATE_POINTS;
   if(status==='LATE'||status==='OVERDUE')return OBLIGATION_LATE_POINTS;
   if(isFunctionalSelfEvaluation(activity))return 1;
-  return rules.get(activityRuleId(activity))?.points??rules.get(activity.kind)?.points??1;
+  return pointsAt(rules.get(activityRuleId(activity)),completedAt)??pointsAt(rules.get(activity.kind),completedAt)??1;
 }
 
 const pointsFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
@@ -49,8 +60,9 @@ export function summarizeActivityScore(base,items,rules){
     const onTime=credit?.kind==='SURVEY'&&Number.isSafeInteger(credit.earnedAt)&&
       (reopening&&row.deadlineAt===reopening.dueAt?credit.earnedAt<=row.deadlineAt:credit.earnedAt<row.deadlineAt);
     const status=row.status==='OVERDUE'&&onTime?'COMPLETED':row.status;
-    keepActivityScore(activities,key,{...row,status,points:activityScorePoints(activity,status,rules,row.pendingCount),
-      ...(row.completedAt===null&&onTime?{completedAt:credit.earnedAt}:{})});
+    const completedAt=row.completedAt??(onTime?credit.earnedAt:row.completedAt);
+    keepActivityScore(activities,key,{...row,status,completedAt,
+      points:activityScorePoints(activity,status,rules,row.pendingCount,completedAt)});
   }
   const replacedCredits=new Set();
   let otherPoints=base?.total??0,activityPoints=0;

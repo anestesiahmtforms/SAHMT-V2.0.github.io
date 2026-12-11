@@ -60,7 +60,7 @@ test('GRA review uses the existing grade id and atomically approves, retries and
    'occurrenceFollowups/gra-1/ethicalPollResponses/member':{comment:'Proposta',submittedAt:90}
   })[collection+'/'+id])};
  const totalKey='functionalContributionTotals/member';
- const data=new Map([[totalKey,{uid:'member',cents:375}]]);
+ const data=new Map([[totalKey,{uid:'member',cents:-425}]]);
  const fk={async transaction(execute){
   const staged=[];
   const result=await execute({getMany:async keys=>keys.map(key=>data.get(key.join('/'))),
@@ -73,20 +73,20 @@ test('GRA review uses the existing grade id and atomically approves, retries and
  const input={reference:'gra-1',uid:'member',points:3.25,version:0};
  assert.deepEqual(await review(manager,input),{cents:325,version:1});
  assert.deepEqual(await review(manager,input),{cents:325,version:1});
- assert.equal(data.get(totalKey).cents,700);
+ assert.equal(data.get(totalKey).cents,-100);
  assert.equal(data.get(`functionalContributionScores/${id}`).updatedBy,'manager');
  await assert.rejects(review(manager,{...input,points:0}),{code:'CONTRIBUTION_SCORE_CHANGED'});
  for(const points of [-1,1.001,1000.01,'1',null])await assert.rejects(review(manager,{...input,points}),{code:'FI_INPUT_INVALID'});
  await assert.rejects(review(manager,{...input,reference:'gr-8'}),{code:'FI_INPUT_INVALID'});
  await assert.rejects(review(manager,{...input,uid:'missing'}),{code:'FI_CONTRIBUTION_NOT_FOUND'});
  assert.deepEqual(await review(manager,{...input,points:0,version:1}),{cents:0,version:2});
- assert.equal(data.get(totalKey).cents,375);
+ assert.equal(data.get(totalKey).cents,-425);
  grant=false;
  await assert.rejects(review(manager,{...input,version:2}),{code:'FI_FORBIDDEN'});
- assert.equal(data.get(totalKey).cents,375);
+ assert.equal(data.get(totalKey).cents,-425);
  const admin={uid:'admin',email:'admin@example.test',profile:{role:'administrador_app'}};
  assert.deepEqual(await review(admin,{...input,points:1000,version:2}),{cents:100000,version:3});
- assert.equal(data.get(totalKey).cents,100375);
+ assert.equal(data.get(totalKey).cents,99575);
 });
 
 test('GRA reviewers can open Contribuições da Equipe without other administrative controls',()=>{

@@ -18,8 +18,10 @@ export async function loadOwnActivityRules(activities,rules) {
     rules.set(id,row.data()??null);
   }));
   await read(new Set(activities.map(activityRuleId)));
-  await read(new Set(activities.filter(activity=>rules.get(activityRuleId(activity))?.points==null)
-    .map(activity=>activity.kind)));
+  await read(new Set(activities.filter(activity=>{
+    const exact=rules.get(activityRuleId(activity));
+    return exact?.points==null||Array.isArray(exact.revisions);
+  }).map(activity=>activity.kind)));
 }
 
 export async function saveScoreRule(id, rule, uid, version) {
@@ -30,7 +32,13 @@ export async function saveScoreRule(id, rule, uid, version) {
     const saved=prior.data();
     if ((saved?.version ?? 0) !== version) throw Error('RULE_CHANGED');
     const next={...rule, updatedAt: serverTimestamp(), updatedBy: uid, version: version + 1};
-    if(consolidatedRules.has(id)){
+    if(/^(TRAINING|SURVEY)(-|$)/.test(id)){
+      // Before versioning, the saved value applied to all prior receipts.
+      next.revisions=saved?[...(saved.revisions??[]),{
+        points:saved.points,version:saved.version,updatedAt:saved.updatedAt,
+        ...(saved.revisions==null?{baseline:true}:{})
+      }]:[];
+    }else if(consolidatedRules.has(id)){
       next.revisions=saved?.revisions?
         [...saved.revisions,{points:saved.points,version:saved.version,updatedAt:saved.updatedAt}]:[];
     }

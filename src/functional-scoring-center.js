@@ -55,6 +55,9 @@ export async function mountScoringCenter(body, client, uid, current) {
       } catch(error) {status.textContent=error.message==='RULE_CHANGED'?'A regra mudou. Reabra a central antes de editar.':'Não foi possível salvar.';}
       finally{input.disabled=button.disabled=false;}
     };
+    if(/^(TRAINING|SURVEY)(-|$)/.test(id)){
+      form.querySelector('label').append(' Valor válido para entregas a partir do salvamento. As anteriores mantêm a pontuação.');
+    }
     input.defaultValue=input.value;
     input.oninput=()=>status.textContent='';
     section.append(form);

@@ -1,3 +1,4 @@
+import {mountFgScoringIncident} from './fg-scoring-incident.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 
 const amounts=['ownCredit','substituteCredit','debit'];
@@ -73,7 +74,26 @@ export async function mountChecklistRules(section,uid,legacy,current,request){
       panel.firstElementChild.onclick=load;
     }
   }
+  let incidentDate;
   function draw(data){
+    if(!incidentDate){
+      const controls=document.createElement('div');
+      controls.innerHTML='<h4>Ausência ou atraso do Checklist</h4><label>Data do Checklist<input type="date" required></label><div data-incident-controls></div>';
+      section.append(controls);
+      incidentDate=controls.querySelector('input');
+      incidentDate.value=data.day;
+      const host=controls.querySelector('[data-incident-controls]');
+      let revision=0;
+      function selectDay(){
+        const selection=++revision;
+        host.replaceChildren();
+        if(!incidentDate.validity.valid)return;
+        mountFgScoringIncident(host,uid,incidentDate.value,request,()=>current()&&selection===revision);
+      }
+      incidentDate.max=data.day;
+      incidentDate.addEventListener('input',selectDay);
+      selectDay();
+    }
     const {active,ordered,editor}=checklistRulesModel(data,legacy);
     const field=(key,label,type,attrs='')=>'<label>'+label+'<input name="'+key+'" type="'+type+'" '+attrs+'></label>';
     const historyItem=r=>'<h5>Versão '+esc(r.version)+' · '+esc(dateLabel(r.effectiveDay))+' · '+(r.effectiveDay>data.day?'Agendada':r.version===active.version?'Vigente':'Encerrada')+'</h5>'+ruleDetails(r)+'<p>Publicada por '+esc(r.publishedBy)+' · '+esc(r.publishedAt)+'</p><p>'+esc(r.justification)+'</p>';

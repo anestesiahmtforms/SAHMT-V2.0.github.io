@@ -23,7 +23,12 @@ service cloud.firestore {
         let tracked = ruleId in ['check-credit','check-debit','delay-debit','event-report','event-pre','event-final',
           'indicator-input','indicator-analysis','indicator-pre','indicator-final','document-read','document-exam'];
         let history = previous.get('revisions',null);
-        return !('revisions' in d) ? history == null :
+        let activity = ruleId.matches('^(TRAINING|SURVEY)(-.+)?$');
+        return activity ? ('revisions' in d && d.revisions is list && d.revisions.size() <= 1000 &&
+          d.revisions == (previous.size() == 0 ? [] : history == null ?
+            [{'points':previous.points,'version':previous.version,'updatedAt':previous.updatedAt,'baseline':true}] :
+            history.concat([{'points':previous.points,'version':previous.version,'updatedAt':previous.updatedAt}]))) :
+          !('revisions' in d) ? history == null :
           tracked && d.revisions is list && d.revisions.size() <= 1000 &&
           d.revisions == (history == null ? [] : history.concat([
             {'points':previous.points,'version':previous.version,'updatedAt':previous.updatedAt}
@@ -80,7 +85,7 @@ service cloud.firestore {
         let score = getAfter(path).data;
         let oldCents = exists(path) ? get(path).data.cents : 0;
         return d.keys().hasOnly(['uid','cents','lastScore','updatedAt']) &&
-          d.uid == uid && d.lastScore.matches('^[a-f0-9]{64}$') && d.cents is int && d.cents >= 0 &&
+          d.uid == uid && d.lastScore.matches('^[a-f0-9]{64}$') && d.cents is int &&
           d.updatedAt == request.time && score.updatedAt == request.time &&
           score.uid == uid && score.id == d.lastScore &&
           d.cents == previousTotal + score.cents - oldCents;

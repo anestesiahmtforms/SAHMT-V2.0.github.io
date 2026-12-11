@@ -10,7 +10,7 @@ test('Checklist editor simulates a draft, saves a revision and displays confirme
     await page.route('https://fixture.test/**',async route=>{
       const name=new URL(route.request().url()).pathname.slice(1);
       if(!name)return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><section></section>'});
-      if(!['fg-scoring-center.js','communication-notice-text.js'].includes(name))return route.abort();
+      if(!['fg-scoring-center.js','fg-scoring-incident.js','communication-notice-text.js'].includes(name))return route.abort();
       await route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../src/'+name,import.meta.url),'utf8')});
     });
     await page.goto('https://fixture.test/');
@@ -34,6 +34,9 @@ test('Checklist editor simulates a draft, saves a revision and displays confirme
         return {data};
       });
     });
+    await page.getByLabel('Data do Checklist').fill('2026-12-08');
+    await page.getByRole('button',{name:'Registrar ausência ou atraso'}).click();
+    assert.deepEqual(await page.evaluate(()=>window.calls.at(-1)),{uid:'operator',action:'incident-read',config:{day:'2026-12-08'}});
     await page.getByLabel('Crédito do substituto efetivo').fill('7');
     await page.getByRole('button',{name:'Simular regras'}).click();
     assert.match(await page.locator('[data-examples]').innerText(),/<b>Substituição<\/b> · 7/);

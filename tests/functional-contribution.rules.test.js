@@ -35,6 +35,16 @@ test('only the scoring administrator can write a grade with its exact total delt
   assert.equal((await assertSucceeds(getDocs(query(collection(member,'functionalContributionScores'),where('uid','==','member'))))).size,2);
   await assertFails(getDoc(totalRef(stranger)));
   await assertFails(getDoc(scoreRef(stranger,first)));
+  await env.withSecurityRulesDisabled(async ctx=>{
+   const db=ctx.firestore(),batch=writeBatch(db);
+   batch.set(totalRef(db),{uid:'member',cents:-300});
+   await batch.commit();
+  });
+  const third='c'.repeat(64);
+  await assertFails(write(owner,third,-100,1,-400));
+  await assertFails(write(owner,third,200,1,0));
+  await assertSucceeds(write(owner,third,200,1,-100));
+  await assertSucceeds(write(owner,third,500,2,200));
  }finally{await env.cleanup();}
 });
 
@@ -62,5 +72,16 @@ test('a consolidated scoring rule requires a matching immutable revision',async(
   await assertSucceeds(save(owner,{version:3,points:0,revisions:[{points,version,updatedAt}]}));
   await assertFails(save(owner,{version:4,points:5,revisions:null}));
   await assertSucceeds(save(owner,{id:'absence-debit',revisions:null}));
+  const id='SURVEY-example';
+  await env.withSecurityRulesDisabled(async ctx=>{
+   await save(ctx.firestore(),{id,revisions:null});
+  });
+  const prior=(await getDoc(doc(owner,'functionalScoringRules',id))).data();
+  const history=[{points:3,version:1,updatedAt:prior.updatedAt,baseline:true}];
+  await assertFails(save(owner,{id,version:2,revisions:null}));
+  await assertFails(save(owner,{id,version:2,revisions:[]}));
+  await assertSucceeds(save(owner,{id,version:2,points:5,revisions:history}));
+  await assertFails(save(owner,{id,version:3,revisions:history}));
+  await assertSucceeds(save(owner,{id:'TRAINING'}));
  }finally{await env.cleanup();}
 });

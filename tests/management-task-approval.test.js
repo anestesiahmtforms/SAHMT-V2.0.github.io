@@ -91,3 +91,13 @@ test('o crédito exige conclusão autenticada, autorização vigente e pelo meno
   await assert.rejects(tasks.approve(manager, request), {code: 'FI_FORBIDDEN'});
   assert.equal(ledger.size, 1);
 });
+
+test('saldo negativo aceita créditos uma só vez, mesmo sem zerar o débito',async()=>{
+  for(const points of [2,5]){
+    const {tasks,ledger}=fixture();
+    const id='functionalContributionTotals/executor';
+    ledger.set(id,{uid:'executor',cents:-300});
+    await Promise.all([1,2].map(()=>tasks.approve(manager,{activityId,points})));
+    assert.equal(ledger.get(id).cents,(points-3)*100);
+  }
+});
