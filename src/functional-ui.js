@@ -861,7 +861,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const rules=new Map(native.rules.map(row=>[row.documentId,row]));
         const contributions=new Map(native.totals.map(row=>[row.uid,row.cents/100]));
         rows=buildActivityRanking(roster,performance,rules,contributions);
-        result.innerHTML=renderActivityRanking(rows,ids[group]);
+        result.innerHTML=renderActivityRanking(rows,ids[group],uid);
       }catch{
         if(isCurrent()&&!background)result.textContent='Não foi possível carregar a pontuação.';
       }
