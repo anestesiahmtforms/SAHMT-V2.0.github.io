@@ -40,8 +40,8 @@ test('score check skips unchanged sources and retries until a changed snapshot c
 test('Firestore markers detect committed revisions, including changes without a positive total',()=>{
   const before=Date.parse('2026-12-01T15:00:00.000Z');
   const cutoff=before+120_000;
-  let changedProject,changedCollection,manualGrade=false,unavailable=false,initialPublication=false,updatesIncluded=true;
-  const scope={UrlFetchApp:{fetch:()=>({getResponseCode:()=>initialPublication?404:200,getContentText:()=>JSON.stringify({fields:{vaccinationUpdatesIncluded:{booleanValue:updatesIncluded},publishedAt:{timestampValue:new Date(before).toISOString()}}})}),fetchAll:requests=>requests.map(request=>{
+  let changedProject,changedCollection,manualGrade=false,unavailable=false,initialPublication=false,updatesIncluded=true,proofLimit=1;
+  const scope={UrlFetchApp:{fetch:()=>({getResponseCode:()=>initialPublication?404:200,getContentText:()=>JSON.stringify({fields:{vaccinationUpdatesIncluded:{booleanValue:updatesIncluded},proofPointsPerTheme:{integerValue:String(proofLimit)},publishedAt:{timestampValue:new Date(before).toISOString()}}})}),fetchAll:requests=>requests.map(request=>{
     const input=JSON.parse(request.payload);
     assert.equal(input.readTime,new Date(cutoff).toISOString());
     if(input.structuredQuery?.from[0].collectionId==='feVaccinationUpdatedPerformanceAwards')
@@ -62,6 +62,9 @@ test('Firestore markers detect committed revisions, including changes without a 
   updatesIncluded=false;
   assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   updatesIncluded=true;
+  proofLimit=0;
+  assert.equal(scope.fkScoresChanged_(before,cutoff),true);
+  proofLimit=1;
   initialPublication=true;
   assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   initialPublication=false;

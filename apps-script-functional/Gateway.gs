@@ -952,23 +952,23 @@ function fkScoreEntry_(source,row,refs) {
 
 function fkAddProofPoints_(ledger,receipts,totals,cutoff) {
   var professional=ledger.source==='FC';
-  var distinct=new Map();
+  var sourceType=professional?'PROFESSIONAL_REGISTRATION_PROOF':'VACCINATION_PROOF';
+  // Each invocation handles one document theme. Keep its earliest confirmed upload for each member.
+  var firstByMember=new Map();
   receipts.forEach(function(row){
     var receipt=row.value,uploadedAt=receipt.uploadedAt;
     if(!totals.has(receipt.uid)||professional&&receipt.status!=='STORED')return;
     if(!/^[a-f0-9]{64}$/.test(receipt.digest||'')||!Number.isSafeInteger(uploadedAt)||
        uploadedAt<=0||uploadedAt>cutoff)throw new Error('FK_PROOF_RECEIPT_INVALID');
-    // The upload services hash the file with its subject and, for vaccination, its year.
-    var key=receipt.uid+':'+receipt.digest;
-    var first=distinct.get(key);
-    if(!first||uploadedAt<first.uploadedAt)distinct.set(key,{...receipt,sourceCommittedAt:row.sourceCommittedAt});
+    var first=firstByMember.get(receipt.uid);
+    if(!first||uploadedAt<first.value.uploadedAt)firstByMember.set(receipt.uid,row);
   });
-  if(distinct.size&&!ledger.rows)throw new Error('FK_SCORING_LEDGER_UNAVAILABLE');
-  distinct.forEach(function(receipt,key){
-    ledger.rows.push({id:'proof:'+key,sourceCommittedAt:receipt.sourceCommittedAt,value:{uid:receipt.uid,category:'PERFORMANCE',points:1,
-      createdAt:receipt.uploadedAt,sourceType:professional?'PROFESSIONAL_REGISTRATION_PROOF':'VACCINATION_PROOF'}});
-    ledger.totals.set(receipt.uid,(ledger.totals.get(receipt.uid)||0)+1);
-    totals.set(receipt.uid,totals.get(receipt.uid)+1);
+  if(firstByMember.size&&!ledger.rows)throw new Error('FK_SCORING_LEDGER_UNAVAILABLE');
+  firstByMember.forEach(function(row,uid){
+    ledger.rows.push({id:'proof:'+sourceType+':'+uid,sourceCommittedAt:row.sourceCommittedAt,
+      value:{uid:uid,category:'PERFORMANCE',points:1,createdAt:row.value.uploadedAt,sourceType:sourceType}});
+    ledger.totals.set(uid,(ledger.totals.get(uid)||0)+1);
+    totals.set(uid,totals.get(uid)+1);
   });
 }
 
@@ -1122,7 +1122,7 @@ function fkScoresChanged_(previous,cutoff) {
   if(runtimeResult.getResponseCode()===404)return true;
   if(runtimeResult.getResponseCode()!==200)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE_RUNTIME');
   var runtime=decodeFirestoreFields_(JSON.parse(runtimeResult.getContentText()).fields||{});
-  if(runtime.vaccinationUpdatesIncluded!==true||!runtime.publishedAt)return true;
+  if(runtime.vaccinationUpdatesIncluded!==true||runtime.proofPointsPerTheme!==1||!runtime.publishedAt)return true;
   var reader=getFkSnapshotAccessToken_(fkSetting_('reader'));
   function request(root,method,body,access) {
     return {url:'https://firestore.googleapis.com/v1/'+root+':'+method,method:'post',
@@ -1464,7 +1464,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     if(samples[module].batch===updatedAt)samples[module].estimatedCommitAt=estimatedCommitAt;
   });
   // Publish the group summaries and their access watermark in a single commit.
-  publish.push({update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt,vaccinationUpdatesIncluded:true,rankingSamples:samples})},
+  publish.push({update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt,vaccinationUpdatesIncluded:true,proofPointsPerTheme:1,rankingSamples:samples})},
     updateTransforms:[{fieldPath:'publishedAt',setToServerValue:'REQUEST_TIME'}]});
   if(Utilities.newBlob(JSON.stringify({writes:publish})).getBytes().length>8000000)
     throw Error('FK_PERFORMANCE_PUBLICATION_LIMIT');

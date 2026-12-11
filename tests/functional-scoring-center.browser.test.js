@@ -115,10 +115,10 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     assert.match(await annual.innerText(),/1 ponto por participação, até 25 pontos/);
     await open(10);
     const proofs=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'10. Comprovantes profissionais e vacinais'})});
-    assert.match(await proofs.locator('p').innerText(),/0 pontos.*próxima consolidação.*conta uma vez/);
+    assert.match(await proofs.locator('p').innerText(),/0 pontos.*próxima consolidação.*1 ponto por pessoa em cada tema.*envios anteriores/);
     assert.deepEqual(await proofs.locator('dd').allTextContents(),[
-      '1 ponto por comprovante distinto com armazenamento confirmado.',
-      '1 ponto por comprovante distinto confirmado. A verificação de reenvio considera também o ano informado.',
+      'Até 1 ponto por pessoa pelo primeiro envio confirmado no Cadastro Profissional.',
+      'Até 1 ponto por pessoa pelo primeiro envio confirmado no Histórico Vacinal, considerando todos os tipos de vacina e anos.',
       '1 ponto por vacina registrada como atualizada, uma vez por pessoa, vacina e ano. O ranking mostra a atualização separadamente do comprovante.'
     ]);
     await open(6);

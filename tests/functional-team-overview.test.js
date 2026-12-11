@@ -277,13 +277,14 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   const vaccination={uid,digest:'a'.repeat(64),uploadedAt:savedAt,name:'arquivo-sensível.pdf',year:2026,subject:'mmr'};
   const professional={uid,digest:'b'.repeat(64),status:'STORED',uploadedAt:savedAt+1000,subject:'documento'};
   data.feVaccinationProofs=[
+   ['proof-distinct-year-and-vaccine',{...vaccination,digest:'e'.repeat(64),year:2027,subject:'tetanus',uploadedAt:savedAt+3000}],
    ['proof-original',vaccination],
    ['proof-duplicate',{...vaccination,uploadedAt:savedAt+2000}],
    ['unrelated-account',{...vaccination,uid:'substitute'}]
   ];
   data.professionalRegistrationFiles=[
-   ['profession-original',professional],
    ['profession-distinct',{...professional,digest:'c'.repeat(64),uploadedAt:savedAt+3000}],
+   ['profession-original',professional],
    ['pending',{...professional,status:'PENDING',digest:'d'.repeat(64),uploadedAt:null}]
   ];
  }
@@ -538,7 +539,7 @@ test('FK applies a round’s signed score only to its listed recipients',()=>{
  assert.deepEqual(Array.from(fc.entries.filter(entry=>entry.reference==='2026_1_QM01'),entry=>entry.points).sort(),[-1,1]);
 });
 
-test('FK credits each distinct confirmed optional proof to effective members without exposing document details',()=>{
+test('FK caps old and new proof uploads at one credit per member and theme and keeps vaccination updates separate',()=>{
  const f=performanceFixture({proofs:true});
  f.data.feVaccinationUpdatedPerformanceAwards=[['member_vaccination_2026_mmr',{
   uid:'member',survey:'vaccination',cycle:'2026',category:'PERFORMANCE',vaccine:'mmr',points:1,
@@ -548,18 +549,20 @@ test('FK credits each distinct confirmed optional proof to effective members wit
  const find=path=>JSON.parse(JSON.stringify(f.env.decodeFirestoreFields_(
    f.writes.find(row=>row.update.name.endsWith(path)).update.fields)));
  const summary=find('/functionalPerformance/member');
- assert.equal(summary.total,9);
+ assert.equal(summary.total,8);
  assert.deepEqual(summary.obligationCredits.map(row=>row.activityId),['climate','train']);
  const details=find('/functionalPerformanceDetails/member');
  const professional=details.sections.find(section=>section.source==='FC');
  const vaccination=details.sections.find(section=>section.source==='FE');
- assert.equal(professional.total,5);
+ assert.equal(professional.total,4);
  assert.equal(vaccination.total,3);
  assert.equal(professional.complete,true);
  assert.equal(vaccination.complete,true);
- assert.deepEqual(professional.entries.filter(row=>row.label==='Comprovante do Cadastro Profissional').map(row=>row.points),[1,1]);
- const vaccineProof=vaccination.entries.find(row=>row.label==='Comprovante do Histórico Vacinal');
- assert.deepEqual(vaccineProof,{label:'Comprovante do Histórico Vacinal',points:1,when:Date.parse('2026-11-26T15:00:00.000Z')});
+ assert.deepEqual(professional.entries.filter(row=>row.label==='Comprovante do Cadastro Profissional'),
+  [{label:'Comprovante do Cadastro Profissional',points:1,when:Date.parse('2026-11-26T15:00:01.000Z')}]);
+ assert.deepEqual(vaccination.entries.filter(row=>row.label==='Comprovante do Histórico Vacinal'),
+  [{label:'Comprovante do Histórico Vacinal',points:1,when:Date.parse('2026-11-26T15:00:00.000Z')}]);
+ assert.equal(find('/functionalPerformanceRuntime/current').proofPointsPerTheme,1);
  assert.deepEqual(vaccination.entries.filter(row=>row.label==='Atualização vacinal'),
   [{label:'Atualização vacinal',points:1,when:Date.parse('2026-11-26T16:00:00.000Z'),reference:'2026'}]);
  assert.doesNotMatch(JSON.stringify(details),/arquivo-sensível|digest|proof-original|mmr|documento/);

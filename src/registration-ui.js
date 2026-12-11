@@ -178,7 +178,7 @@ export function mountInstitutionalRegistration(root, {request, isCurrent = () =>
    ${Object.entries(ATTACHMENT_SUBJECTS).map(([id,label]) => `<option value="${id}">${escape(label)}</option>`).join('')}</select></label>
    <button class="secondary-button reg-file-picker" type="button" data-reg-choose disabled>Escolher documento/Fotografar documento</button>
    <input type="file" accept="application/pdf,image/*" data-reg-file hidden disabled>
-   <p class="reg-help">Você pode salvar primeiro e enviar os comprovantes depois. Para efetivos, cada comprovante confirmado vale 1 ponto extra em Desempenho.</p>
+   <p class="reg-help">Você pode salvar primeiro e enviar os comprovantes depois. Para efetivos, o primeiro comprovante confirmado no Cadastro Profissional vale 1 ponto em Desempenho. O limite é de 1 ponto no tema.</p>
    <p class="reg-help">PDF até 5 MB. As fotos são convertidas para JPEG, com até 1.600 pixels.</p>
    <div class="reg-notice" data-reg-file-status role="status" aria-live="polite"></div>
    <button class="secondary-button" type="button" data-reg-retry hidden>TENTAR NOVAMENTE</button>
