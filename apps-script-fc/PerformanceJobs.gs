@@ -123,8 +123,10 @@ function executarDesempenhoFcV1(){
   catch(error){if(error.message!=='FC_PERFORMANCE_FOLDER_DISABLED')throw error;occurrences={code:error.message};}
   finally{lock.releaseLock();}
   try{
-    evaluationAssertOperator_();
-    analysisReviews=fcRunQmentumScoring_(validarRevisoesQmentumV1);
+    analysisReviews=fcRunQmentumScoring_(function(){
+      evaluationAssertOperator_();
+      return validarRevisoesQmentumV1();
+    });
   }catch(error){
     if(error.message!=='FC_PERFORMANCE_FOLDER_DISABLED')throw error;
     return {code:'FC_PERFORMANCE_CYCLE',occurrences:occurrences,qmentum:{code:error.message}};

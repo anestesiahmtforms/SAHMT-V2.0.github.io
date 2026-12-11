@@ -18,6 +18,32 @@ test('FC scan resets an exhausted page and does not rewrite an excluded historic
  assert.equal(result.excluded,1);assert.equal(f.state.reviewScanCursor,null);assert.equal(f.writes.length,1);assert.equal(f.writes[0].collection,'evaluationRuntime');
 });
 
+test('the scheduled FC cycle validates and publishes accepted indicator points with the scoring scope',()=>{
+ const {c}=fixture([]);
+ const events=[];
+ let indicatorScoring=false;
+ const step=label=>()=>{
+  assert.equal(indicatorScoring,true,label);
+  events.push(label);
+  return {code:'CONFIRMED'};
+ };
+ Object.assign(c,{
+  console:{log:()=>{}},fcRuntimeCode_:()=>null,sahmtV2Properties_:()=>({getProperty:()=> 'true'}),
+  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
+  recuperarPontuacoesOcorrenciasFcV1:()=>({code:'OCCURRENCES_PROCESSED'}),
+  fcRunQmentumScoring_:work=>{
+   indicatorScoring=true;
+   try{return work();}finally{indicatorScoring=false;}
+  },
+  evaluationAssertOperator_:step('authorize'),
+  validarRevisoesQmentumV1:step('reviews'),
+  processarParticipacoesQmentumV1:step('participations'),
+  evaluationPublishCategorySummary_:step('publish')
+ });
+ assert.equal(c.executarDesempenhoFcV1().code,'FC_PERFORMANCE_CYCLE');
+ assert.deepEqual(events,['authorize','reviews','authorize','participations','publish']);
+});
+
 test('FC divides a closed theme window once among distinct authors, including a remainder',()=>{
  const ids=Array.from({length:7},(_,index)=>'10000000-0000-4000-8000-'+String(index+1).padStart(12,'0'));
  const first=new Date('2026-08-31T15:14:00Z'),deadline=Date.parse('2026-11-30T15:14:00Z');
