@@ -113,7 +113,8 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     assert.match(await proofs.locator('p').innerText(),/0 pontos.*próxima consolidação.*conta uma vez/);
     assert.deepEqual(await proofs.locator('dd').allTextContents(),[
       '1 ponto por comprovante distinto com armazenamento confirmado.',
-      '1 ponto por comprovante distinto confirmado. A verificação de reenvio considera também o ano informado.'
+      '1 ponto por comprovante distinto confirmado. A verificação de reenvio considera também o ano informado.',
+      '1 ponto por vacina registrada como atualizada, uma vez por pessoa, vacina e ano. O ranking mostra a atualização separadamente do comprovante.'
     ]);
     await open(6);
     const indicators=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});

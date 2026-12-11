@@ -349,7 +349,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   }[collection];
   return json({fields:env.toFirestoreFields_(result)});
  }
- return {env,requests,writes};
+ return {env,requests,writes,data};
 }
 
 test('the administrator refresh consolidates distinct occurrence credits once and keeps the recent snapshot on retry',()=>{
@@ -509,22 +509,28 @@ test('FK applies a round’s signed score only to its listed recipients',()=>{
 
 test('FK credits each distinct confirmed optional proof to effective members without exposing document details',()=>{
  const f=performanceFixture({proofs:true});
+ f.data.feVaccinationUpdatedPerformanceAwards=[['member_vaccination_2026_mmr',{
+  uid:'member',survey:'vaccination',cycle:'2026',category:'PERFORMANCE',vaccine:'mmr',points:1,
+  createdAt:Date.parse('2026-11-26T16:00:00.000Z')
+ }]];
  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  const find=path=>JSON.parse(JSON.stringify(f.env.decodeFirestoreFields_(
    f.writes.find(row=>row.update.name.endsWith(path)).update.fields)));
  const summary=find('/functionalPerformance/member');
- assert.equal(summary.total,8);
+ assert.equal(summary.total,9);
  assert.deepEqual(summary.obligationCredits.map(row=>row.activityId),['climate','train']);
  const details=find('/functionalPerformanceDetails/member');
  const professional=details.sections.find(section=>section.source==='FC');
  const vaccination=details.sections.find(section=>section.source==='FE');
  assert.equal(professional.total,5);
- assert.equal(vaccination.total,2);
+ assert.equal(vaccination.total,3);
  assert.equal(professional.complete,true);
  assert.equal(vaccination.complete,true);
  assert.deepEqual(professional.entries.filter(row=>row.label==='Comprovante do Cadastro Profissional').map(row=>row.points),[1,1]);
  const vaccineProof=vaccination.entries.find(row=>row.label==='Comprovante do Histórico Vacinal');
  assert.deepEqual(vaccineProof,{label:'Comprovante do Histórico Vacinal',points:1,when:Date.parse('2026-11-26T15:00:00.000Z')});
+ assert.deepEqual(vaccination.entries.filter(row=>row.label==='Atualização vacinal'),
+  [{label:'Atualização vacinal',points:1,when:Date.parse('2026-11-26T16:00:00.000Z'),reference:'2026'}]);
  assert.doesNotMatch(JSON.stringify(details),/arquivo-sensível|digest|proof-original|mmr|documento/);
  for(const {body} of f.requests){
   const query=body?.structuredQuery;
