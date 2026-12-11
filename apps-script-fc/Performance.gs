@@ -11,6 +11,7 @@ const FC_PERFORMANCE_SOURCES_ = Object.freeze(['users', 'occurrenceReports', 'oc
   'qmentumParticipations', 'qmentumParticipationReviews', 'qmentumQuarterlyJobs', 'qmentumEvidence',
   'qmentumImprovementActions', 'qmentumAnalysisReviewRequests', 'qmentumQuarterlyQuota', 'qmentumWriteRequests','qmentumScoreEvents']);
 let fcOccurrenceScoring_ = false;
+let fcQmentumScoring_ = false;
 let fcQmentumTransportFolder_ = null;
 const FC_QMENTUM_TEAM_FOLDER_ = 'registros/analises-indicadores';
 
@@ -26,10 +27,17 @@ function fcRunOccurrenceScoring_(work) {
   try { return work(); } finally { fcOccurrenceScoring_ = previous; }
 }
 
+function fcRunQmentumScoring_(work) {
+  const previous=fcQmentumScoring_;
+  fcQmentumScoring_=true;
+  try{return work();}finally{fcQmentumScoring_=previous;}
+}
+
 function fcPerformanceCollection_(name) {
   if (name === 'qmentumScoreOutbox') throw Error('FC_PERFORMANCE_FB_DELIVERY_DISABLED');
   if (Object.prototype.hasOwnProperty.call(FC_PERFORMANCE_COLLECTIONS_, name)) return FC_PERFORMANCE_COLLECTIONS_[name];
-  if (Object.values(FC_PERFORMANCE_COLLECTIONS_).includes(name) || FC_PERFORMANCE_SOURCES_.includes(name)) return name;
+  if (Object.values(FC_PERFORMANCE_COLLECTIONS_).includes(name) || FC_PERFORMANCE_SOURCES_.includes(name) ||
+      /^qmentumUnits\/[A-Za-z0-9_-]{1,80}\/(?:months|quarterlyAnalyses)$/.test(name)) return name;
   throw Error('FC_PERFORMANCE_COLLECTION_DENIED');
 }
 
@@ -50,15 +58,18 @@ function fcAssertPerformanceFolder_(url, options) {
   const folders = [];
   for (const path of paths) {
     if (!/\/fcPerformance[A-Za-z]+(?:\/|$)/.test(path)) continue;
-    if (fcQmentumTransportFolder_ === FC_QMENTUM_TEAM_FOLDER_ && url === path &&
+    if (fcQmentumScoring_) {
+      folders.push('registros');
+    } else if (['registros/qmentum',FC_QMENTUM_TEAM_FOLDER_].includes(fcQmentumTransportFolder_) && url === path &&
         path.endsWith('/documents/fcPerformanceRuntime/state') && String(options?.method || 'get').toLowerCase() === 'get') {
-      folders.push(FC_QMENTUM_TEAM_FOLDER_);
+      folders.push(fcQmentumTransportFolder_);
     } else {
       folders.push('registros/ocorrencias');
       if (!fcOccurrenceScoring_) folders.push('desempenho/fc', 'registros/qmentum');
     }
   }
-  if (paths.some(path => /\/qmentum[A-Za-z]+(?:\/|$)/.test(path))) folders.push(fcQmentumTransportFolder_||'registros/qmentum');
+  if (paths.some(path => /\/qmentum[A-Za-z]+(?:\/|$)/.test(path)))
+    folders.push(fcQmentumScoring_?'registros':fcQmentumTransportFolder_||'registros/qmentum');
   if (paths.some(path => /\/occurrence[A-Za-z]+(?:\/|$)/.test(path))) folders.push('registros/ocorrencias');
   if (folders.length) fcRequireFolders_(folders);
 }
@@ -89,10 +100,17 @@ function fcAssertFirestoreDestination_(url, options) {
   if (method === 'delete') throw Error('FC_PERFORMANCE_DELETE_DENIED');
   if (options && options.payload) {
     const payload=JSON.parse(options.payload),prefix='projects/'+FC_PERFORMANCE_PROJECT_+'/databases/(default)/documents/';
-    const documentNames=(payload.documents||[]).concat((payload.writes||[]).map(function(write){
+    const writes=payload.writes||[];
+    const indicatorScore=writes.some(write=>write.currentDocument?.exists===false&&
+      write.update?.name?.startsWith(prefix+'qmentumScoreEvents/'));
+    const documentNames=(payload.documents||[]).concat(writes.map(function(write){
       if(write.delete)throw Error('FC_PERFORMANCE_DELETE_DENIED');
+      if(indicatorScore&&write.update?.name===prefix+'rankingSignals/current'&&
+         Object.keys(write.update.fields||{}).length===0&&
+         write.updateTransforms?.length===1&&write.updateTransforms[0].fieldPath==='updatedAt'&&
+         write.updateTransforms[0].setToServerValue==='REQUEST_TIME')return null;
       return write.update&&write.update.name||write.transform&&write.transform.document||'';
-    }));
+    }).filter(name=>name!==null));
     documentNames.forEach(function(name){
       if(typeof name!=='string'||name.indexOf(prefix)!==0||/(?:\/\.\.?\/|%2e|%2f|%5c|\\)/i.test(name))throw Error('FC_PERFORMANCE_PROJECT_DENIED');
       const path=name.slice(prefix.length);

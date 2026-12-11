@@ -199,7 +199,15 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
    ['analysis_one',{uid,rule:'indicator-analysis',reference:'I01',createdAt:updatedAt}],
    ['pre_one',{uid,rule:'indicator-pre',reference:'I01',createdAt:updatedAt}]
   ];
-  data.functionalScoringRules=[['indicator-analysis',{points:4,version:2,revisions:[],updatedAt:'2026-11-25T00:00:00Z'}]];
+  data.functionalScoringRules=[
+   ['indicator-analysis',{points:4,version:2,revisions:[],updatedAt:'2026-11-25T00:00:00Z'}],
+   ['indicator-final',{points:2,version:1,revisions:[],updatedAt:'2026-11-25T00:00:00Z'}]
+  ];
+  data.fcPerformanceAwards.push(
+   ['indicator-ack',{uid,category:'PERFORMANCE',sourceType:'QMENTUM_PARTICIPATION',modality:'ACKNOWLEDGEMENT',points:1,updatedAt}],
+   ['indicator-suggestion',{uid,category:'PERFORMANCE',sourceType:'QMENTUM_PARTICIPATION',modality:'SUGGESTION',points:1,updatedAt}]
+  );
+  data.fcPerformanceSummaries[0][1].performanceTotal+=2;
  }
  if(indicatorRounds)data.qmentumScoreEvents.push(
   ['team_credit',{recipientUids:[uid],rule:'indicator-team-team-credit',reference:'2026_1_QM01',createdAt:updatedAt}],
@@ -403,15 +411,19 @@ test('FK applies the historical schedule multiplier only to legacy entries and k
  for(const key of ['rule','ruleVersion','scoredAt'])assert.ok(fields.includes(key),key);
 });
 
-test('FK includes all three indicator events using defaults and the Central revision in force',()=>{
+test('FK publishes each individual indicator credit in the Activity Performance total and history',()=>{
  const f=performanceFixture({indicatorEvents:true});
  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  const find=path=>f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith(path)).update.fields);
- assert.equal(find('/functionalPerformance/member').total,11);
+ assert.equal(find('/functionalPerformance/member').total,14);
  const fc=find('/functionalPerformanceDetails/member').sections.find(section=>section.source==='FC');
- assert.equal(fc.total,9);
+ assert.equal(fc.total,12);
  assert.equal(fc.complete,true);
- assert.deepEqual(Array.from(fc.entries,row=>row.points),[3,1,4,1]);
+ const activities=find('/functionalActivityDetails/member').sections.find(section=>section.source==='FC');
+ assert.deepEqual(Object.fromEntries(Array.from(activities.entries,row=>[row.label,row.points])),{
+  'Registro de ocorrência':3,'Entrada de dados de indicador':1,'Análise crítica de indicador':4,
+  'Participação na pré-análise de indicador':1,'Ciência de análise de indicador':2,'Contribuição em indicador':1
+ });
 });
 
 test('FK applies a round’s signed score only to its listed recipients',()=>{

@@ -47,6 +47,23 @@ test('FC commits the team directory and the ranking signal only in the team anal
  assert.throws(()=>team(()=>commit('rankingSignals/other')),/FC_PERFORMANCE_COLLECTION_DENIED/);
  assert.throws(()=>team(()=>commit('qmentumTeamDirectory/other')),/FC_PERFORMANCE_COLLECTION_DENIED/);
 });
+test('FC accepts the indicator event and its ranking signal in the same commit',()=>{
+ const {context}=setup(),prefix=`projects/${project}/databases/(default)/documents`;
+ const signal={update:{name:prefix+'/rankingSignals/current',fields:{}},
+  updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]};
+ const event={update:{name:prefix+'/qmentumScoreEvents/pre_existing'},currentDocument:{exists:false}};
+ const commit=(...writes)=>context.fcAssertFirestoreDestination_('https://firestore.googleapis.com/v1/'+prefix+':commit',
+  {method:'post',payload:JSON.stringify({writes})});
+ assert.equal(commit(event,signal),true);
+ assert.throws(()=>commit(signal),/FC_PERFORMANCE_COLLECTION_DENIED/);
+});
+test('FC resolves the monthly data and quarterly analysis needed to validate an indicator participation',()=>{
+ const {context}=setup();
+ for(const name of ['qmentumUnits/unit-a/months','qmentumUnits/unit-a/quarterlyAnalyses'])
+  assert.equal(context.evaluationCollectionProject_(name),project);
+ for(const name of ['qmentumUnits/unit-a/reviews','qmentumUnits/../months','qmentumUnits/unit-a/months/extra'])
+  assert.throws(()=>context.evaluationCollectionProject_(name),/FC_PERFORMANCE_COLLECTION_DENIED/);
+});
 test('FC performance refuses other-station award modalities even in trusted shared kernel',()=>{
  const f=setup();for(const input of [{category:'GOVERNANCE'},{category:'PERFORMANCE',sourceType:'CHECKLIST',modality:'CHECKLIST'},{category:'PERFORMANCE',sourceType:'FA_OCCURRENCE_VERIFIED',modality:'OCCURRENCE'}])assert.throws(()=>f.context.fcPerformanceAssertAward_(input),/SOURCE_DENIED/);
  assert.equal(f.context.fcPerformanceAssertAward_({category:'PERFORMANCE',sourceType:'FC_OCCURRENCE_VERIFIED',modality:'OCCURRENCE',evidence:{sourceProjectId:project}}),undefined);
@@ -95,6 +112,20 @@ test('the trusted occurrence scorer does not depend on the visibility of perform
  assert.throws(()=>ctx.fcRunOccurrenceScoring_(ledger),/FC_PERFORMANCE_FOLDER_DISABLED/);
 });
 
+test('accepted QMENTUM scoring continues while the internal views are hidden and pauses with Registros',()=>{
+ let disabled=['registros/qmentum','registros/ocorrencias','desempenho/fc'];
+ const ctx=vm.createContext({firestoreFieldsToJs_:fields=>fields,firestoreRequest_:()=>({fields:{schemaVersion:1,revision:2,disabled}})});
+ vm.runInContext(source,ctx);
+ const root=`https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
+ const runtime=()=>ctx.fcAssertPerformanceFolder_(root+'/fcPerformanceRuntime/state');
+ const accepted=()=>ctx.fcAssertPerformanceFolder_(root+'/qmentumParticipations/accepted');
+ assert.throws(accepted,/FC_PERFORMANCE_FOLDER_DISABLED/);
+ assert.doesNotThrow(()=>ctx.fcRunQmentumScoring_(()=>{runtime();accepted();}));
+ assert.throws(accepted,/FC_PERFORMANCE_FOLDER_DISABLED/);
+ disabled=['registros'];
+ assert.throws(()=>ctx.fcRunQmentumScoring_(accepted),/FC_PERFORMANCE_FOLDER_DISABLED/);
+});
+
 test('the internal team commit can read runtime with regular records paused',()=>{
  let disabled=['registros/qmentum','registros/ocorrencias','desempenho/fc'];
  const ctx=vm.createContext({firestoreFieldsToJs_:fields=>fields,firestoreRequest_:()=>({fields:{schemaVersion:1,revision:2,disabled}})});
@@ -107,6 +138,17 @@ test('the internal team commit can read runtime with regular records paused',()=
  assert.throws(()=>team(()=>ctx.fcAssertPerformanceFolder_(`${base}/fcPerformanceAwards/other`)),/FC_PERFORMANCE_FOLDER_DISABLED/);
  disabled=['registros/analises-indicadores'];
  assert.throws(()=>team(()=>ctx.fcAssertPerformanceFolder_(runtime)),/FC_PERFORMANCE_FOLDER_DISABLED/);
+});
+
+test('a monthly indicator review checks its own folder even with the FC performance view hidden',()=>{
+ let disabled=['desempenho/fc','registros/ocorrencias','registros/analises-indicadores'];
+ const ctx=vm.createContext({firestoreFieldsToJs_:fields=>fields,firestoreRequest_:()=>({fields:{schemaVersion:1,revision:2,disabled}})});
+ vm.runInContext(source,ctx);
+ const runtime='https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents/fcPerformanceRuntime/state';
+ const review=()=>ctx.fcRunQmentumTransport_('registros/qmentum',()=>ctx.fcAssertPerformanceFolder_(runtime));
+ assert.doesNotThrow(review);
+ disabled.push('registros/qmentum');
+ assert.throws(review,/FC_PERFORMANCE_FOLDER_DISABLED/);
 });
 
 test('FC transport adapter inserts the folder check before fetching performance content',()=>{

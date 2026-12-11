@@ -19,10 +19,14 @@ export const scoringSections = [
     ]},
   {title:'Enquetes e consultas',note:'Clima, Estresse e Cadastro Epidemiológico valem 1 ponto por participação aceita da equipe, uma vez por edição. Na convocação obrigatória, vale o prazo definido na publicação ou, na ausência de prazo, cinco dias. Na reabertura dos cadastros e pesquisas do ciclo 2026, o prazo foi 7 de dezembro às 18h, inclusive, no horário de Brasília. A autoavaliação funcional segue o prazo da sua convocação. A entrega no prazo vale a pontuação configurada, sem duplicar o crédito pela pesquisa. Cada atividade vencida vale −1, inclusive se for entregue em atraso. A partir de janeiro de 2027, cada atividade ainda vencida e pendente à meia-noite do primeiro dia do mês gera −1 adicional. A entrega comprovada até o corte mensal dispensa esse desconto. Consultar escalas ou férias vale 0.',items:[
     ['SURVEY','Valor padrão por pesquisa respondida',1]]},
-  {title:'Registros de indicadores',note:'Pontuação do gestor indicado para o tema.',items:[
-    ['indicator-input','Entrada de registros',1],['indicator-analysis','Análise crítica do indicador',2]]},
-  {title:'Indicadores – SAHMT',note:'Sugestão aprovada pelo gestor vale 1 ponto. Contribuições da Equipe mostra o valor registrado no indicador.',items:[
-    ['indicator-pre','Participação na pré-análise',1],['indicator-final','Ciência da análise final',1]]},
+  {title:'Registros de indicadores',note:'A entrada pontua para o gestor que preenche o mês manualmente, após a conferência, uma vez por unidade e mês. A análise crítica pontua para o gestor que valida a análise, uma vez por unidade, indicador e trimestre.',items:[
+    ['indicator-input','Entrada mensal conferida',1],['indicator-analysis','Validação da análise crítica',2]]},
+  {title:'Indicadores – SAHMT',note:'As participações individuais confirmadas e os resultados das rodadas em equipe entram em Funcional › Desempenho em Atividades.',fixedItems:[
+    ['Sugestão aprovada pelo gestor','1 ponto. A decisão aparece em Contribuições da Equipe.'],
+    ['Rodada de análise em equipe','+1 para quem participa e −1 para quem não participa, entre as pessoas convocadas. O lançamento ocorre na confirmação do resultado.'],
+    ['Rodada de ciência em equipe','+1 para quem dá ciência e −1 para quem fica pendente, entre as pessoas convocadas. O lançamento ocorre no encerramento da rodada.']
+  ],items:[
+    ['indicator-pre','Participação individual na pré-análise',1],['indicator-final','Ciência individual da análise final',1]]},
   {title:'Grupos de gestão',note:'Nos treinamentos de Gestão de Documentos, o envio final registra a ciência uma vez por pessoa e treinamento. A avaliação usa a maior nota de até duas tentativas. O ranking aplica a pontuação máxima configurada de forma proporcional à nota obtida. As duas tentativas compartilham uma única nota pelas sugestões, limitada a 2 pontos no total por pessoa e treinamento. As duas telas de avaliação consultam a mesma nota. A convocação concluída substitui o crédito de ciência correspondente e preserva a nota da avaliação.',items:[
     ['document-read','Ciência do treinamento confirmada no envio final',1],['document-exam','Avaliação do conteúdo · pontuação máxima no ranking',5],['TRAINING','Conclusão de treinamento obrigatório no ranking',1]]},
   {title:'Ações de melhoria',note:'O administrador ou o gestor indicado confirma a conclusão em Ações e atribui os pontos ao responsável pela execução, uma vez por ação.',fixedItems:[

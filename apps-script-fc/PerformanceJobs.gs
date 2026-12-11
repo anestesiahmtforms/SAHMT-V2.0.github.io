@@ -124,7 +124,7 @@ function executarDesempenhoFcV1(){
   finally{lock.releaseLock();}
   try{
     evaluationAssertOperator_();
-    analysisReviews=validarRevisoesQmentumV1();
+    analysisReviews=fcRunQmentumScoring_(validarRevisoesQmentumV1);
   }catch(error){
     if(error.message!=='FC_PERFORMANCE_FOLDER_DISABLED')throw error;
     return {code:'FC_PERFORMANCE_CYCLE',occurrences:occurrences,qmentum:{code:error.message}};
@@ -132,9 +132,11 @@ function executarDesempenhoFcV1(){
   if(!lock.tryLock(1000))return {code:'FC_PERFORMANCE_BUSY',occurrences:occurrences};
   let result;
   try{
-    evaluationAssertOperator_();
-    result={code:'FC_PERFORMANCE_CYCLE',analysisReviews:analysisReviews,occurrences:occurrences,
-      qmentum:processarParticipacoesQmentumV1(),summary:evaluationPublishCategorySummary_('PERFORMANCE')};
+    result=fcRunQmentumScoring_(function(){
+      evaluationAssertOperator_();
+      return {code:'FC_PERFORMANCE_CYCLE',analysisReviews:analysisReviews,occurrences:occurrences,
+        qmentum:processarParticipacoesQmentumV1(),summary:evaluationPublishCategorySummary_('PERFORMANCE')};
+    });
   }finally{lock.releaseLock();}
   console.log(JSON.stringify(result));return result;
 }

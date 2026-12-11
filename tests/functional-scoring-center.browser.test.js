@@ -60,5 +60,10 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     assert.match(await activeRules.innerText(),/3 pontos por tema/);
     const actions=page.locator('section').filter({has:page.getByRole('heading',{name:'8. Ações de melhoria'})});
     assert.deepEqual(await actions.locator('dd').allTextContents(),['1 ou mais pontos','2 ou mais pontos']);
+    const indicators=page.locator('section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});
+    assert.equal(await indicators.getByLabel('Ciência individual da análise final').inputValue(),'1');
+    const indicatorRules=await indicators.locator('dl').innerText();
+    assert.match(indicatorRules,/Rodada de análise em equipe[\s\S]*\+1 para quem participa e −1 para quem não participa/);
+    assert.match(indicatorRules,/Rodada de ciência em equipe[\s\S]*\+1 para quem dá ciência e −1 para quem fica pendente/);
   }finally{await browser.close();}
 });
