@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {renderScoreTopic,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore,activityScoreLabel,toRankedActivity} from '../src/functional-activity-ranking.js';
+import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore,activityScoreLabel,toRankedActivity} from '../src/functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {renderFunctionalEvaluationScore} from '../src/functional-evaluation-ui.js';
 import {normalizePercentage,renderFunctionalTotalPerformance} from '../src/functional-total-performance.js';
@@ -135,7 +135,7 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(authChanged,null);
 });
 
-function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,personalAccount=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal(0);return {total:0,rows:[],next:null};},obligationItems=[],scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now,assessment}={}){
+function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,personalAccount=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal?.(0);return {total:0,rows:[],next:null};},obligationItems=[],scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now,assessment}={}){
  const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
@@ -170,7 +170,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   }};
  };
  const updates=[],paths=[],auth={currentUser:{uid:person.uid}},sources=renderedHost(),status={textContent:''};
- const obligationModule=vm.createContext({renderScoreTopic,esc:escapeNoticeHtml,formatDisplayDateTime,activityScoreLabel,summarizeActivityScore,toRankedActivity,
+ const obligationModule=vm.createContext({renderScoreHistory,renderScoreTopic,esc:escapeNoticeHtml,formatDisplayDateTime,activityScoreLabel,summarizeActivityScore,toRankedActivity,
   loadOwnActivityRules:async()=>{},
   createCommunicationClient:()=>({request:async(_action,input)=>{updates.push('scorecard');return {uid:input.subjectUid||person.uid,items:obligationItems};},dispose(){}})
  });
@@ -201,7 +201,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const context=vm.createContext({obligationModule,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
   functionalResponseTopics:responseTopics,functionalSurveyTopics:['climate','stress','epidemiological'],
   loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
-  renderScoreTopic,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
+  renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
   communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
   scoreRulesModule:{...scoreContext,readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
@@ -362,7 +362,7 @@ test('the direct activities entry contains native entries, reconciled obligation
  ]);
  const obligationItems=[{kind:'SURVEY',activityId:'climate',edition:'2026',status:'COMPLETED',title:'Pesquisa obrigatória concluída',completedAt:updatedAt-1000,deadlineAt:updatedAt}];
  const f=ui({scoreDocs,obligationItems,contributionHistory:async(_uid,_after,onTotal)=>{
-  contributionReads++;onTotal(2.5);return {total:2.5,rows:[{title:'Material revisado',points:2.5}],next:null};
+  contributionReads++;onTotal?.(2.5);return {total:2.5,rows:[{title:'Material revisado',points:2.5}],next:null};
  }}),cleanup=await f.run();
  try{
   f.openDetailedActivities();await turn();
@@ -434,7 +434,7 @@ test('the first FK profile reuses the snapshot from Apps Script',async()=>{
  }finally{cleanup();}
 });
 
-test('a paged performance history reads one page at a time',async()=>{
+test('a paged performance history computes the card from all pages before displaying it',async()=>{
  const updatedAt=Date.now(),uid=person.uid,root=`functionalPerformanceDetails/${uid}`;
  const scoreDocs=new Map([
   [`functionalPerformance/${uid}`,{uid,total:3,percentage:75,updatedAt}],
@@ -445,12 +445,9 @@ test('a paged performance history reads one page at a time',async()=>{
  try{
   f.openDetailedActivities();await turn();
   const pageReads=()=>f.paths.filter(path=>path.includes('/pages/'));
-  assert.equal(pageReads().length,1);
-  assert.match(f.detailBody.innerHTML,/Lançamento 0/);
-  assert.doesNotMatch(f.detailBody.innerHTML,/Lançamento 1/);
-  f.entriesMore.onclick();await turn();
-  assert.equal(pageReads().length,2);
-  assert.match(f.detailBody.innerHTML,/Lançamento 1/);
+  assert.equal(pageReads().length,3);
+  assert.match(f.detailBody.innerHTML,/Registros e indicadores[\s\S]*3 pontos/);
+  for(const index of [0,1,2])assert.match(f.detailBody.innerHTML,new RegExp('Lançamento '+index));
   assert.equal(f.paths.filter(path=>path===root).length,1);
  }finally{cleanup();}
 });

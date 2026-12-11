@@ -14,7 +14,7 @@ import {renderOperationalFolderDirectory} from './operational-folder-directory.j
 import {operationalContentAllowed,operationalFolderState} from './operational-folder-runtime.js';
 import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
-import {renderScoreTopic,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
+import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
 import {normalizePercentage,renderFunctionalTotalPerformance} from './functional-total-performance.js';
 import './functional-total-performance.css';
@@ -106,8 +106,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   let detailTransition=false;
   let stopObligationScores=()=>{};
   let scorecard=null,scorecardFailed=false;
-  let performanceEntries=null,entriesFailed=false,nextPerformancePage=0,loadingPerformancePages=false;
-  let contributionTotal=null,contributions=null,contributionsFailed=false,contributionsLoading=false;
+  let performanceEntries=null,entriesFailed=false,loadingPerformancePages=false;
+  let contributions=null,contributionsFailed=false,contributionsLoading=false;
   let stopRanking=()=>{},stopPerformance=()=>{},performanceRevision=0;
   let resultRequest=0,cleanupDosimetry=()=>{},stopRegistrationWatch=()=>{};
   let responseStatuses={},topicsOpened=false,stopResponseWatch=()=>{},responseRevision=0;
@@ -200,8 +200,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       stopRanking();stopRanking=()=>{};stopPerformance();stopPerformance=()=>{};
       stopObligationScores();stopObligationScores=()=>{};
       scorecard=null;scorecardFailed=false;
-      performanceEntries=null;entriesFailed=false;nextPerformancePage=0;loadingPerformancePages=false;
-      contributionTotal=null;contributions=null;contributionsFailed=false;contributionsLoading=false;
+      performanceEntries=null;entriesFailed=false;loadingPerformancePages=false;
+      contributions=null;contributionsFailed=false;contributionsLoading=false;
       stopRegistrationWatch();stopRegistrationWatch=()=>{};
       const key=openSource;
       const returnToActivities=key==='performance'&&performanceView==='activities'||key==='ranking';
@@ -315,67 +315,62 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         value.state==='UNAVAILABLE'?'A pontuação consolidada ainda não pôde ser confirmada. Reabra o painel para tentar novamente.':
         'Aguardando a consolidação dos pontos de FB, FC, FE, FG e FJ.')+'</p>';
     let activities='';
-    const hasMorePerformance=base&&performanceEntries?.updatedAt===base.updatedAt&&nextPerformancePage<(performanceEntries.pageCount??0);
     if(base&&(!needsMerge||summary||scorecardFailed)){
       activities=performanceEntries?.updatedAt===base.updatedAt
-        ?renderFunctionalPerformanceDetails(performanceEntries,summary?.replacedCredits,{hasMore:hasMorePerformance})
+        ?renderFunctionalPerformanceDetails(performanceEntries,summary?.replacedCredits)
         :'<p role="status">'+(entriesFailed?'O extrato de atividades está indisponível no momento.':'Carregando atividades pontuadas…')+'</p>';
+      if(entriesFailed)activities+='<button type="button" class="secondary-button" data-performance-history>Tentar carregar o extrato</button>';
     }
-    if(hasMorePerformance)activities+='<button class="secondary-button" type="button" data-performance-history>'+
-      (entriesFailed?'Tentar carregar mais atividades':'Ver mais atividades')+'</button>';
     const reviewTopic=(education,label,color)=>{
       const rows=contributions.rows.filter(row=>/^clinical-ead-\d{4}$/.test(row.source)===education);
       if(!rows.length)return '';
-      return renderScoreTopic(label,rows,'<ul>'+rows.map(row=>'<li><div><strong>'+escapeHtml(row.title)+'</strong>'+
-        (row.when?'<small>'+escapeHtml(formatDisplayDateTime(row.when))+'</small>':'')+'</div><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>').join('')+'</ul>',color);
+      return renderScoreTopic(label,rows,renderScoreHistory(rows,row=>'<li><div><strong>'+escapeHtml(row.title)+'</strong>'+
+        (row.when?'<small>'+escapeHtml(formatDisplayDateTime(row.when))+'</small>':'')+'</div><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>'),color);
     };
-    const reviews=contributions?.rows.length?
-      reviewTopic(true,'Educação Continuada',1)+reviewTopic(false,'Contribuições da Equipe',3)+
-      (contributions.next?'<button class="secondary-button" type="button" data-contribution-history>Ver mais lançamentos</button>':''):
-      contributionsFailed?'<p role="status">'+(contributionTotal===null?'Pontuação':'Histórico')+' das contribuições indisponível no momento.</p>':'';
+    const reviews=contributions
+      ?reviewTopic(true,'Educação Continuada',1)+reviewTopic(false,'Contribuições da Equipe',3)
+      :contributionsFailed?'<p role="status">Histórico das contribuições indisponível no momento.</p>'+
+        '<button type="button" class="secondary-button" data-contribution-history>Tentar carregar o histórico</button>'
+        :'<p role="status">Carregando o histórico das contribuições…</p>';
     body.innerHTML='<div class="functional-performance-actions">'+
       '<p class="functional-activity-owner"><strong>'+escapeHtml(subjectName)+'</strong></p>'+
       status+activities+(summary?scorecard.render(summary.activities):scorecardFailed?'<p role="status">As atividades obrigatórias estão indisponíveis no momento.</p>':'')+reviews+
       (activityGroup?'<button type="button" class="secondary-button" data-fk-ranking>Consultar atividades por grupo</button>':'')+'</div>';
-    const more=contributions?.next&&body.querySelector('[data-contribution-history]');
-    if(more)more.onclick=async()=>{more.disabled=true;await openContributionHistory(true);more.disabled=false;};
-    const moreEntries=hasMorePerformance&&body.querySelector('[data-performance-history]');
-    if(moreEntries){
-      moreEntries.disabled=loadingPerformancePages;
-      moreEntries.onclick=()=>void openPerformanceEntries(true);
-    }
+    const retryContributions=body.querySelector('[data-contribution-history]');
+    if(retryContributions)retryContributions.onclick=()=>void openContributionHistory();
+    const retryEntries=body.querySelector('[data-performance-history]');
+    if(retryEntries)retryEntries.onclick=()=>void openPerformanceEntries();
   }
 
-  async function openContributionHistory(more=false){
+  async function openContributionHistory(){
     if(contributionsLoading)return;
     const selected=selection,subjectUid=selected||uid,ticket=resultRequest;
     const current=()=>ownSession()&&detailDialog.open&&openSource==='performance'&&performanceView==='activities'&&ticket===resultRequest&&selection===selected&&operationalContentAllowed(sourceFolders.performance);
     contributionsLoading=true;
-    let render=!more;
+    contributionsFailed=false;
     try{
       const {readContributionHistory}=await import('./functional-contribution-scores.js');
       if(!current())return;
-      const page=await readContributionHistory(subjectUid,more?contributions.next:null,total=>{
-        if(!current())return;
-        contributionTotal=total;
-        renderSourceDetail();
-      });
-      if(current()){
-        contributions=more?{rows:[...contributions.rows,...page.rows],next:page.next}:page;
-        render=true;
+      const first=await readContributionHistory(subjectUid);
+      if(!current())return;
+      const rows=[...first.rows];
+      let cursor=first.next;
+      while(cursor&&current()){
+        const page=await readContributionHistory(subjectUid,cursor);
+        if(page.next?.id===cursor.id)throw Error('FK_CONTRIBUTION_CURSOR');
+        rows.push(...page.rows);
+        cursor=page.next;
       }
+      if(!current())return;
+      if(Math.round(rows.reduce((sum,row)=>sum+row.points,0)*100)!==Math.round(first.total*100))
+        throw Error('FK_CONTRIBUTION_TOTAL_CHANGED');
+      contributions={rows};
     }catch{
-      if(current()){
-        if(more){
-          const button=detailDialog.querySelector('[data-contribution-history]');
-          if(button)button.textContent='Tentar carregar mais contribuições';
-        }
-        else contributionsFailed=true;
-      }
+      if(current())contributionsFailed=true;
     }finally{
       if(current()){
         contributionsLoading=false;
-        if(render)renderSourceDetail();
+        renderSourceDetail();
       }
     }
   }
@@ -390,7 +385,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       performanceRevision++;
       visibleSources.performance=source;
       if(!selected){ownPerformance=source;ownSources.performance=source;}
-      performanceEntries=null;entriesFailed=false;nextPerformancePage=0;loadingPerformancePages=false;
+      performanceEntries=null;entriesFailed=false;loadingPerformancePages=false;
       renderSourceDetail();
       if(source.data&&performanceView==='activities')void openPerformanceEntries();
     },()=>{});
@@ -409,7 +404,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     renderSourceDetail();
   }
 
-  async function openPerformanceEntries(more=false){
+  async function openPerformanceEntries(){
     if(loadingPerformancePages)return;
     const selected=selection,subjectUid=selected||uid,ticket=resultRequest,revision=performanceRevision;
     const current=()=>revision===performanceRevision&&ownSession()&&detailDialog.open&&openSource==='performance'&&performanceView==='activities'&&ticket===resultRequest&&selection===selected&&operationalContentAllowed(sourceFolders.performance);
@@ -434,32 +429,30 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       return detail;
     }
     loadingPerformancePages=true;
-    if(more)renderSourceDetail();
     try{
-      if(!more){
-        const cached=visibleSources?.performance?.data;
-        let [detail,score]=await Promise.all([readDetail(),cached??readScore()]);
+      const cached=visibleSources?.performance?.data;
+      let [detail,score]=await Promise.all([readDetail(),cached??readScore()]);
+      if(!current())return;
+      if(!detail)throw Error('FK_PERFORMANCE_DETAIL_INVALID');
+      if(!score&&visibleSources.performance?.state==='UNAVAILABLE')return;
+      if(score?.updatedAt>detail.updatedAt)detail=await readDetail();
+      else if(score?.updatedAt!==detail.updatedAt)score=await readScore();
+      if(!current())return;
+      if(!detail||score?.updatedAt!==detail.updatedAt)throw Error('FK_PERFORMANCE_DETAIL_OUTDATED');
+      for(let offset=0;offset<(detail.pageCount??0)&&current();offset+=8){
+        const batch=await Promise.all(Array.from({length:Math.min(8,detail.pageCount-offset)},(_,index)=>
+          getDocFromServer(doc(db,'functionalPerformanceDetails',subjectUid,'pages',detail.updatedAt+'-'+(offset+index)))));
         if(!current())return;
-        if(!detail)throw Error('FK_PERFORMANCE_DETAIL_INVALID');
-        if(!score&&visibleSources.performance?.state==='UNAVAILABLE')return;
-        if(score?.updatedAt>detail.updatedAt)detail=await readDetail();
-        else if(score?.updatedAt!==detail.updatedAt)score=await readScore();
-        if(!current())return;
-        if(!detail||score?.updatedAt!==detail.updatedAt)throw Error('FK_PERFORMANCE_DETAIL_OUTDATED');
-        performanceEntries=detail;
+        for(const document of batch){
+          const page=document.exists()?document.data():null;
+          const section=detail.sections.find(row=>row.source===page?.source);
+          if(page?.uid!==subjectUid||page.updatedAt!==detail.updatedAt||!section||!Array.isArray(page.entries)||!Array.isArray(section.entries))
+            throw Error('FK_PERFORMANCE_DETAIL_INVALID');
+          section.entries.push(...page.entries);
+        }
       }
-      const detail=performanceEntries;
-      if(nextPerformancePage<(detail.pageCount??0)){
-        const id=detail.updatedAt+'-'+nextPerformancePage;
-        const document=await getDocFromServer(doc(db,'functionalPerformanceDetails',subjectUid,'pages',id));
-        if(!current())return;
-        const page=document.exists()?document.data():null;
-        const section=detail.sections.find(row=>row.source===page?.source);
-        if(page?.uid!==subjectUid||page.updatedAt!==detail.updatedAt||!section||!Array.isArray(page.entries)||!Array.isArray(section.entries))
-          throw Error('FK_PERFORMANCE_DETAIL_INVALID');
-        section.entries.push(...page.entries);
-        nextPerformancePage++;
-      }
+      if(!current())return;
+      performanceEntries=detail;
       entriesFailed=false;
     }catch{
       if(current())entriesFailed=true;
@@ -919,6 +912,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   function onFunctionalClick(event) {
+    const scorePage=event.target.closest('[data-score-next]');
+    if(scorePage&&ownSession())return showNextScorePage(scorePage);
     const topic=event.target.closest('.fk-topic-button');
     if(topic&&ownSession())return toggleScoreTopic(topic);
     if(ownSession()&&event.target.closest('[data-fk-open-topics]')){openTopics();return;}

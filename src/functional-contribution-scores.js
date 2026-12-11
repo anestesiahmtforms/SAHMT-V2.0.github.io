@@ -60,7 +60,8 @@ export async function readContributionHistory(uid,after=null,onTotal=()=>{}){
   return validScore(data,row.id)||(data.source==='checklist-adjustment'&&data.id===row.id&&Number.isInteger(data.version)&&Number.isSafeInteger(data.cents)&&data.cents<0);
  }).map(row=>{
   const {title,source,cents}=row.data();
-  const at=row.data().updatedAt;
+  const data=row.data();
+  const at=source==='checklist-adjustment'?(data.activityAt??data.updatedAt):data.updatedAt;
   return {title,source,points:centsDisplay(cents),...(at?{when:at.toMillis?.()??at}:{})};
  }),next:snapshot.docs.length===pageSize?snapshot.docs.at(-1):null};
 }

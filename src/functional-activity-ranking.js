@@ -128,6 +128,38 @@ export function renderActivityRanking(rows,group,viewerUid='',canInspectAllActiv
 }
 
 
+export function scoreHistoryTime(value){
+  return (typeof value==='number'?value:Date.parse(value))||0;
+}
+
+export function renderScoreHistory(entries,renderEntry){
+  const sorted=[...entries].sort((a,b)=>scoreHistoryTime(b.when)-scoreHistoryTime(a.when));
+  if(!sorted.length)return '';
+  const pageSize=20;
+  const pages=[];
+  for(let start=pageSize;start<sorted.length;start+=pageSize)
+    pages.push('<template>'+sorted.slice(start,start+pageSize).map(renderEntry).join('')+'</template>');
+  return '<ul data-score-history>'+sorted.slice(0,pageSize).map(renderEntry).join('')+'</ul>'+
+    (pages.length?'<div data-score-pages>'+pages.join('')+
+     '<button type="button" class="secondary-button" data-score-next>Ver mais lançamentos</button></div>':'');
+}
+
+export function showNextScorePage(button){
+  const pages=button.parentElement;
+  const page=pages.querySelector('template');
+  if(!page)return;
+  const list=pages.previousElementSibling;
+  const first=page.content.firstElementChild;
+  list.append(page.content);
+  page.remove();
+  if(first){
+    first.tabIndex=-1;
+    first.focus({preventScroll:true});
+    first.scrollIntoView({block:'nearest'});
+  }
+  button.hidden=!pages.querySelector('template');
+}
+
 export function renderScoreTopic(theme,entries,html,index){
   const subtotal=entries.reduce((sum,entry)=>sum+entry.points,0);
   return '<section class="functional-performance-entries functional-score-topic-card" data-score-card-color="'+(index%6)+'">'+
@@ -159,12 +191,11 @@ export function renderRankingActivityDetails(person, sections=[]){
   }
   for(const row of person.activities.values())add(row.kind,row.title,row.completedAt??row.deadlineAt,row.points);
   if(!grouped.size)return '<p>Nenhuma atividade pontuada disponível.</p>';
-  return [...grouped].map(([theme,entries],index)=>renderScoreTopic(theme,entries,'<ul>'+
-    entries.sort((a,b)=>(Number(b.when)||Date.parse(b.when)||0)-(Number(a.when)||Date.parse(a.when)||0)).map(entry=>{
+  return [...grouped].map(([theme,entries],index)=>renderScoreTopic(theme,entries,renderScoreHistory(entries,entry=>{
       const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
         ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
         :entry.when?formatDisplayDateTime(entry.when):'';
       return '<li><div><strong>'+esc(entry.name)+'</strong><small>'+esc(date||'Data e hora indisponíveis')+
         '</small></div><strong class="functional-entry-points">'+esc(pointLabel(entry.points))+'</strong></li>';
-    }).join('')+'</ul>',index)).join('');
+    }),index)).join('');
 }

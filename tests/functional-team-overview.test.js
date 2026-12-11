@@ -81,6 +81,37 @@ test('activity ranking keeps rules reachable across catalogue pages',()=>{
  assert.match(requests[1].startAt.values[0].referenceValue,/functionalScoringRules\/SURVEY-fixture399$/);
 });
 
+test('ranking history reads more than 400 contributions at a single Firestore snapshot',()=>{
+ const readTime='2026-12-11T17:00:00Z';
+ const requests=[];
+ const response=value=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(value)});
+ const scope={UrlFetchApp:{fetch(url,options){
+  if(url.endsWith('/functionalPerformanceRuntime/current'))return response({fields:{updatedAt:{integerValue:'17'}}});
+  if(url.endsWith('/functionalPerformance/member'))return response({fields:{uid:{stringValue:'member'},
+   institutionalGroup:{stringValue:'team'},updatedAt:{integerValue:'17'}}});
+  if(url.endsWith('/functionalActivityDetails/member'))return response({fields:{updatedAt:{integerValue:'17'},sections:{arrayValue:{values:[]}}}});
+  const body=JSON.parse(options.payload);
+  requests.push(body);
+  assert.equal(body.structuredQuery.where.fieldFilter.value.stringValue,'member');
+  const offset=body.structuredQuery.startAt?400:0;
+  return response(Array.from({length:offset?5:400},(_,i)=>({readTime,document:{
+    name:'projects/fixture-fk/databases/(default)/documents/functionalContributionScores/id-'+(offset+i),
+    fields:{source:{stringValue:'occurrences'},title:{stringValue:'Registro '+(offset+i)},cents:{integerValue:'100'}}
+  }})));
+ }}};
+ vm.runInNewContext(source,scope);
+ scope.fkConfig_=functionalDeploymentConfig;
+ scope.authorizeFaUser_=()=>({uid:'member',affiliation:'team'});
+ scope.fkPreviewAccount_=()=>false;
+ scope.getFkSnapshotAccessToken_=()=>'fixture-token';
+ const result=scope.readActivityRanking_({group:'team',subjectUid:'member'});
+ assert.equal(result.sections[0].entries.length,405);
+ assert.equal(result.sections[0].entries.at(-1).label,'Registro 404');
+ assert.equal(requests[1].readTime,readTime);
+ assert.match(requests[1].structuredQuery.startAt.values[0].referenceValue,/id-399$/);
+ assert.equal(requests[1].structuredQuery.startAt.before,false);
+});
+
 test('only the configured administrator with an active administrator profile can inspect another member',()=>{
  const config={...functionalDeploymentConfig,adminEmail:'wx2064@gmail.com'};
  const options={email:config.adminEmail,role:'administrador_app',permissions:{},active:true,access:true,emailVerified:true,affiliation:null};

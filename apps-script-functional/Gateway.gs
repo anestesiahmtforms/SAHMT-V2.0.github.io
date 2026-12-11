@@ -186,13 +186,16 @@ function readActivityRanking_(input) {
     if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
     return decodeFirestoreFields_(JSON.parse(response.getContentText()).fields||{});
   }
-  function query(collection,where,limit,after){
+  function query(collection,where,limit,after,snapshot){
     var response=UrlFetchApp.fetch(root+':runQuery',Object.assign({},options,{method:'post',contentType:'application/json',
       headers:{Authorization:'Bearer '+readerToken},
-      payload:JSON.stringify({structuredQuery:{from:[{collectionId:collection}],where:where,limit:limit,
+      payload:JSON.stringify({...(snapshot?.readTime?{readTime:snapshot.readTime}:{}),structuredQuery:{from:[{collectionId:collection}],where:where,limit:limit,
         ...(after?{startAt:{values:[{referenceValue:root.split('/v1/')[1]+'/'+collection+'/'+after}],before:false}}:{})}})}));
     if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
-    return JSON.parse(response.getContentText()).filter(function(row){return row.document;})
+    var rows=JSON.parse(response.getContentText());
+    if(!Array.isArray(rows)||rows.some(function(row){return row.error;}))throw Error('FK_ACTIVITY_UNAVAILABLE');
+    if(snapshot&&!snapshot.readTime) snapshot.readTime=rows[rows.length-1]?.readTime;
+    return rows.filter(function(row){return row.document;})
       .map(function(row){return Object.assign(decodeFirestoreFields_(row.document.fields||{}),
         {documentId:row.document.name.split('/').pop()});});
   }
@@ -217,8 +220,15 @@ function readActivityRanking_(input) {
         sections.push({source:page.source,entries:page.entries});
       });
     }
-    var contributions=query('functionalContributionScores',equal('uid',input.subjectUid),401);
-    if(contributions.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
+    var contributions=[],historyCursor,historySnapshot={};
+    for(var i=0;i<25;i++){
+      var historyPage=query('functionalContributionScores',equal('uid',input.subjectUid),400,historyCursor,historySnapshot);
+      contributions=contributions.concat(historyPage);
+      if(historyPage.length<400)break;
+      var nextHistory=historyPage[historyPage.length-1].documentId;
+      if(historyCursor===nextHistory||!historySnapshot.readTime||i===24)throw Error('FK_ACTIVITY_UNAVAILABLE');
+      historyCursor=nextHistory;
+    }
     var byTopic={CONTRIBUTION:[],CLINICAL_EDUCATION:[]};
     contributions.forEach(function(row){
       var activityAt=row.source==='checklist-adjustment'?fkScoreDate_(row.activityAt):null;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
-import {renderRankingActivityDetails,toggleScoreTopic} from '../src/functional-activity-ranking.js';
+import {renderRankingActivityDetails,showNextScorePage,toggleScoreTopic} from '../src/functional-activity-ranking.js';
 
 const person={activities:new Map([['t',{kind:'TRAINING',title:'Protocolo interno',points:1}]]),replacedCredits:new Set()};
 const ead={label:'Educação Continuada Institucional · EAD 2026 · 12/12 participações',when:'2026-12-11T08:00:00Z',points:12};
@@ -22,7 +22,7 @@ test('o banner central mantém o título e o retorno fixos enquanto os temas abr
   const html=renderRankingActivityDetails(person,[
     {source:'CLINICAL_EDUCATION',entries:[ead]},
     {source:'CONTRIBUTION',entries:[review]},
-    {source:'FG',entries:Array.from({length:35},(_,i)=>({label:'Conferência do preceptor '+i,when:'2026-12-11T08:00:00Z',points:i===0?-1:1}))}
+    {source:'FG',entries:Array.from({length:35},(_,i)=>({label:'Conferência do preceptor '+i,when:Date.parse('2026-12-11T08:00:00Z')+i*60000,points:i===0?-1:1}))}
   ]);
   const browser=await chromium.launch({channel:'msedge',headless:true});
   try{
@@ -32,11 +32,13 @@ test('o banner central mantém o título e o retorno fixos enquanto os temas abr
       '<div class="functional-detail-body"><section data-activity-banner>'+html+'</section></div>'+
       '<footer><form method="dialog"><button class="functional-detail-back">Voltar aos integrantes</button></form></footer></dialog></div>');
     for(const path of ['src/styles.css','src/functional-ui.css'])await page.addStyleTag({path});
-    await page.addScriptTag({content:toggleScoreTopic.toString()});
+    await page.addScriptTag({content:toggleScoreTopic.toString()+"\n"+showNextScorePage.toString()});
     await page.evaluate(()=>{
       document.addEventListener('click',e=>{
         const button=e.target.closest('.fk-topic-button');
         if(button)window.toggleScoreTopic(button);
+        const next=e.target.closest('[data-score-next]');
+        if(next)window.showNextScorePage(next);
       });
     });
     for(const [width,height] of [[320,568],[1280,850]]){
@@ -59,6 +61,17 @@ test('o banner central mantém o título e o retorno fixos enquanto os temas abr
       }));
       assert.deepEqual(await page.locator('header').boundingBox(),head);
       assert.deepEqual(await back.boundingBox(),foot);
+      const card=page.locator('.functional-score-topic-card').filter({has:check});
+      const history=card.locator('[data-score-history] > li');
+      assert.match(await history.first().innerText(),/preceptor 34/);
+      if(width===320){
+        assert.equal(await history.count(),20);
+        assert.match(await history.last().innerText(),/preceptor 15/);
+        await card.getByRole('button',{name:'Ver mais lançamentos'}).click();
+      }
+      assert.equal(await history.count(),35);
+      assert.match(await history.last().innerText(),/preceptor 0/);
+      assert.ok(await check.getByText('33 pontos').isVisible());
       await check.click();
       await back.click();
       assert.equal(await page.locator('dialog').isVisible(),false);
