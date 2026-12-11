@@ -86,7 +86,9 @@ test('signed relay rejects non-Google redirects and accepts a verified response 
       const body=JSON.parse(options.body);assert.equal(body.mac,mac(body.payload));
       expected=decode(body.payload);
       assert.equal(expected.action,'settle');assert.equal(expected.uid,'author');
-      return new Response(null,{status:302,headers:{Location:'https://script.googleusercontent.com/macros/echo?key=fixture'}});
+      const redirect=new Response('redirect',{status:302,headers:{Location:'https://script.googleusercontent.com/macros/echo?key=fixture'}});
+      redirect.body.cancel=async()=>{throw Error('Redirect body closed');};
+      return redirect;
     }
     assert.equal(String(location),'https://script.googleusercontent.com/macros/echo?key=fixture');
     const payload=encode({v:1,code:'VALIDATED',nonce:expected.nonce});return Response.json({payload,mac:mac(payload)});

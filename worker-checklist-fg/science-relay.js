@@ -19,15 +19,19 @@ export async function callFgScienceWebhook({url,secret,action,day,uid,email,name
   const actorData=administrative?{email,name,data}:{};
   const payload=Buffer.from(JSON.stringify({v:1,aud:'fg-science',action,day,uid,...actorData,nonce,issuedAt:Date.now()})).toString('base64url');
   const signal=AbortSignal.timeout(25000);
-  let response=await fetchImpl(url+'?action=fg-science-v1',{method:'POST',redirect:'manual',signal,
-    headers:{'Content-Type':'application/json'},body:JSON.stringify({payload,mac:sign(payload,secret)})});
+  const fetchUpstream=async (target,options,stage)=>{
+    try{return await fetchImpl(target,options);}
+    catch(error){throw Error(signal.aborted?'FG_SCIENCE_TIMEOUT':stage,{cause:error});}
+  };
+  let response=await fetchUpstream(url+'?action=fg-science-v1',{method:'POST',redirect:'manual',signal,
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({payload,mac:sign(payload,secret)})},'FG_SCIENCE_WEBHOOK_FETCH');
   if(response.status===302||response.status===303){
     const location=new URL(response.headers.get('Location'));
-    await response.body?.cancel();
+    await response.body?.cancel().catch(()=>{});
     if(location.origin!=='https://script.googleusercontent.com'||location.pathname!=='/macros/echo')throw Error('FG_SCIENCE_REDIRECT');
-    response=await fetchImpl(location,{redirect:'error',signal});
+    response=await fetchUpstream(location.href,{redirect:'manual',signal},'FG_SCIENCE_REPLY_FETCH');
   }
-  if(!response.ok){await response.body?.cancel();throw Error('FG_SCIENCE_UNAVAILABLE');}
+  if(!response.ok){await response.body?.cancel().catch(()=>{});throw Object.assign(Error('FG_SCIENCE_UPSTREAM_HTTP'),{upstreamStatus:response.status});}
   const reply=await boundedJson(response,administrative?131072:4096);
   if(typeof reply.payload!=='string'||reply.payload.length>(administrative?130000:2048)||!/^[A-Za-z0-9_-]+$/.test(reply.payload)||!/^[a-f0-9]{64}$/.test(reply.mac||'')||
       !timingSafeEqual(Buffer.from(sign(reply.payload,secret)),Buffer.from(reply.mac)))throw Error('FG_SCIENCE_REPLY');
@@ -73,6 +77,16 @@ export async function relayFgScience(request,env,{verify=verifyFaSession,relay=c
     if(preparation&&['FG_CONFERENCE_SCHEDULED','FG_CONFERENCE_WAIT','FG_CONFERENCE_ALTERNATE','OUTSIDE_RELEASE'].includes(code))return json(code,200);
     if(['VALIDATED','DUPLICATE','NEEDS_REVIEW','REJECTED','OUTSIDE_RELEASE'].includes(code))return json(code,200);
     if(code==='FG_WEBHOOK_DENIED')return json('FG_SCIENCE_DENIED',403);
+    console.warn('FG_SCIENCE_UPSTREAM_RETRY');
     return json('FG_SCIENCE_RETRY',503);
-  }catch(error){return json('FG_SCIENCE_UNAVAILABLE',[400,401,403,413].includes(error.status)?error.status:503);}
+  }catch(error){
+    const status=[400,401,403,413].includes(error.status)?error.status:503;
+    if(status===503){
+      const knownReasons=['FG_SCIENCE_CONFIG','FG_SCIENCE_REDIRECT','FG_SCIENCE_UPSTREAM_HTTP','FG_SCIENCE_REPLY','DOMAIN_RESPONSE_INVALID','FG_SCIENCE_WEBHOOK_FETCH','FG_SCIENCE_REPLY_FETCH','FG_SCIENCE_TIMEOUT'];
+      const reason=knownReasons.includes(error.message)?error.message:
+        error.name==='TimeoutError'?'FG_SCIENCE_TIMEOUT':'FG_SCIENCE_REQUEST_FAILED';
+      console.warn(reason,Number.isInteger(error.upstreamStatus)?error.upstreamStatus:undefined);
+    }
+    return json('FG_SCIENCE_UNAVAILABLE',status);
+  }
 }
