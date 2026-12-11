@@ -533,7 +533,7 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   assert.ok(!requested.some(value=>typeof value==='object'&&value.subjectUid));
   f.rankingBack.click({preventDefault(){}});
   assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
-  f.rankingBack.click({preventDefault(){}});f.tick();await turn();
+  f.tick();await turn();
   assert.equal(f.detail.open,true);
   assert.equal(requested.length,2);
   f.rankingButtons.children[1].onclick();await turn();
