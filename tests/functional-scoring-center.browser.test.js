@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
 test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos registros anteriores e ao NSP',async()=>{
-  const sources=new Set(['functional-scoring-center.js','scoring-sections.js','clinical-annual.js','communication-notice-text.js','functional-ui.css']);
+  const sources=new Set(['functional-scoring-center.js','scoring-sections.js','clinical-annual.js','communication-notice-text.js','functional-ui.css','fi-admin-dialog.css','fi-admin-dialog.js','styles.css']);
   const stubs={
     '/communication/obligations.js':'export const SURVEY_ACTIVITIES={};',
     '/src/functional-activity-ranking.js':'export const activityRuleId=activity=>activity.id;',
@@ -26,7 +26,7 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     await page.route('https://fixture.test/**',async route=>{
       const path=new URL(route.request().url()).pathname;
       if(path==='/')return route.fulfill({contentType:'text/html',body:
-        '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/src/functional-ui.css"><main></main>'});
+        '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/src/styles.css"><link rel="stylesheet" href="/src/functional-ui.css"><link rel="stylesheet" href="/src/fi-admin-dialog.css"><main></main>'});
       const name=path.replace(/^\/src\//,'');
       if(sources.has(name))return route.fulfill({contentType:name.endsWith('.css')?'text/css':'text/javascript',
         body:await readFile(new URL('../src/'+name,import.meta.url),'utf8')});
@@ -37,9 +37,45 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     await page.evaluate(async()=>{
       const {mountScoringCenter}=await import('/src/functional-scoring-center.js');
       window.savedRules=[];
-      await mountScoringCenter(document.querySelector('main'),{request:async()=>({items:[]})},'admin',()=>true);
+      const {renderFiAdminDialog,mountFiAdminDialog}=await import('/src/fi-admin-dialog.js');
+      const main=document.querySelector('main');
+      main.innerHTML=renderFiAdminDialog({displayName:'Administrador',title:'Central de pontuação',body:'<section data-score-host></section>'});
+      mountFiAdminDialog(main.querySelector('dialog'),{onExit:()=>{window.exited=true;}});
+      await mountScoringCenter(main.querySelector('[data-score-host]'),{request:async()=>({items:[]})},'admin',()=>true);
     });
-    const occurrences=page.locator('section').filter({has:page.getByRole('heading',{name:'3. Registros de ocorrências'})});
+    page.setDefaultTimeout(5000);
+    const menu=page.locator('.score-menu-button'),modal=page.locator('.score-theme-dialog');
+    assert.equal(await menu.count(),12);
+    const open=async n=>{
+      if(await modal.isVisible())await modal.locator('footer button').click();
+      await menu.nth(n-1).click();
+      assert.equal(await modal.locator('section').count(),1);
+      assert.equal(await modal.locator('h3').textContent(),await menu.nth(n-1).textContent());
+    };
+    for(const [width,height] of [[320,568],[1280,800]]){
+      await page.setViewportSize({width,height});
+      const center=async locator=>{
+        const box=await locator.boundingBox();
+        assert.ok(Math.abs(box.x+box.width/2-width/2)<2&&Math.abs(box.y+box.height/2-height/2)<2);
+      };
+      await center(page.locator('[data-fi-admin-dialog]'));
+      await open(4);
+      await center(modal);
+      const footer=modal.locator('footer'),pos=await footer.boundingBox();
+      await modal.locator('.score-sections').evaluate(el=>el.scrollTop=el.scrollHeight);
+      assert.deepEqual(await footer.boundingBox(),pos);
+      await page.keyboard.press('Escape');
+      await modal.waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(()=>!!window.exited),false);
+      assert.ok(await menu.nth(3).evaluate(el=>document.activeElement===el));
+    }
+    await page.setViewportSize({width:320,height:568});
+    for(let i=1;i<=12;i++){
+      await open(i);
+      assert.ok(await modal.locator('.score-sections').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'tema '+i);
+    }
+    await open(3);
+    const occurrences=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'3. Registros de ocorrências'})});
     const activeRules=occurrences.locator('dl');
     assert.match(await occurrences.locator('p').innerText(),/três meses/);
     assert.deepEqual(await activeRules.locator('dd').allTextContents(),[
@@ -58,29 +94,40 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
       ['event-report',{module:'Ocorrências',activity:'Notificação',points:5},'admin',2]
     ]);
     assert.match(await activeRules.innerText(),/3 pontos por tema/);
-    const actions=page.locator('section').filter({has:page.getByRole('heading',{name:'8. Ações de melhoria'})});
+    await open(8);
+    const actions=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'8. Ações de melhoria'})});
     assert.deepEqual(await actions.locator('dd').allTextContents(),['1 ou mais pontos','2 ou mais pontos']);
-    const management=page.locator('section').filter({has:page.getByRole('heading',{name:'9. Tarefas de Gestão'})});
+    await open(9);
+    const management=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'9. Tarefas de Gestão'})});
     assert.match(await management.locator('p').innerText(),/crédito entra no ranking na aprovação/);
     assert.deepEqual(await management.locator('dd').allTextContents(),['2 ou mais pontos, definidos por quem aprova']);
     assert.equal(await management.getByRole('spinbutton').count(),0);
-    const annual=page.locator('section').filter({has:page.getByRole('heading',{name:'11. Educação Continuada Institucional'})});
+    await open(11);
+    const annual=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'11. Educação Continuada Institucional'})});
     assert.match(await annual.innerText(),/1 ponto por participação, até 12 pontos/);
-    const proofs=page.locator('section').filter({has:page.getByRole('heading',{name:'10. Comprovantes profissionais e vacinais'})});
+    await open(10);
+    const proofs=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'10. Comprovantes profissionais e vacinais'})});
     assert.match(await proofs.locator('p').innerText(),/0 pontos.*próxima consolidação.*conta uma vez/);
     assert.deepEqual(await proofs.locator('dd').allTextContents(),[
       '1 ponto por comprovante distinto com armazenamento confirmado.',
       '1 ponto por comprovante distinto confirmado. A verificação de reenvio considera também o ano informado.'
     ]);
-    const indicators=page.locator('section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});
+    await open(6);
+    const indicators=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});
     assert.equal(await indicators.getByLabel('Ciência individual da análise final').inputValue(),'1');
     const indicatorRules=await indicators.locator('dl').innerText();
     assert.match(indicatorRules,/Rodada de análise em equipe[\s\S]*\+1 para quem participa e −1 para quem não participa/);
     assert.match(indicatorRules,/Rodada de ciência em equipe[\s\S]*\+1 para quem dá ciência e −1 para quem fica pendente/);
-    const surveys=page.locator('section').filter({has:page.getByRole('heading',{name:'4. Enquetes e atividades obrigatórias'})});
+    await open(4);
+    const surveys=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'4. Enquetes e atividades obrigatórias'})});
     assert.equal(await surveys.getByLabel('Valor padrão da enquete obrigatória entregue no prazo').inputValue(),'1');
     const obligations=await surveys.locator('dl').innerText();
     assert.match(obligations,/Autoavaliação funcional no prazo[\s\S]*1 ponto/);
     assert.match(obligations,/Desconto mensal a partir de janeiro de 2027[\s\S]*−1 ponto por atividade obrigatória/);
+    await open(3);
+    assert.equal(await prior.inputValue(),'5');
+    await modal.locator('footer button').click();
+    await page.locator('[data-fi-admin-back]').click();
+    assert.equal(await page.evaluate(()=>window.exited),true);
   }finally{await browser.close();}
 });

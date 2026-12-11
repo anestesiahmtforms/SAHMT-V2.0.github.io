@@ -12,13 +12,37 @@ import {readFjScoring,saveFjScoring} from './fj-scoring-config.js';
 export async function mountScoringCenter(body, client, uid, current) {
   const rules = await readScoreRules();
   if (!current()) return;
-  body.innerHTML = '<div class="score-sections"></div>';
-  const container = body.firstElementChild;
+  body.innerHTML='<nav class="score-menu" aria-label="Temas de pontuação"></nav>'+
+    '<dialog class="score-theme-dialog" aria-labelledby="score-theme-title">'+
+    '<div class="score-sections"></div><footer><button type="button" class="secondary-button">Voltar à Central de Pontuação</button></footer></dialog>';
+  const menu=body.querySelector('.score-menu'),dialog=body.querySelector('.score-theme-dialog');
+  const container=dialog.querySelector('.score-sections');
   const rendered = new Set(), inherited = new Map();
+  let opener;
+  dialog.querySelector('footer button').onclick=()=>dialog.close();
+  dialog.addEventListener('cancel',event=>event.stopPropagation());
+  dialog.addEventListener('close',()=>{
+    if(dialog.open)return;
+    container.replaceChildren();
+    if(current())opener?.focus({preventScroll:true});
+  });
   function addSection(title, note) {
     const section = document.createElement('section');
-    section.innerHTML = '<h3>'+esc(title)+'</h3>'+(note?'<p>'+esc(note)+'</p>':'');
-    container.append(section);
+    section.innerHTML = '<h3 id="score-theme-title" tabindex="-1">'+esc(title)+'</h3>'+(note?'<p>'+esc(note)+'</p>':'');
+    const button=document.createElement('button');
+    button.type='button';
+    button.setAttribute('aria-haspopup','dialog');
+    button.className='score-menu-button';
+    button.textContent=title;
+    button.onclick=()=>{
+      if(!current()||dialog.open)return;
+      opener=button;
+      container.replaceChildren(section);
+      dialog.showModal();
+      container.scrollTop=0;
+      section.firstElementChild.focus({preventScroll:true});
+    };
+    menu.append(button);
     return section;
   }
   function row(section,id,module,activity,initial,{parent,save}={}) {

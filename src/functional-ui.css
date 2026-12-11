@@ -382,27 +382,58 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
 .fi-admin-dialog:has([data-score-host]) > header :is(.eyebrow, h1) {
   text-align: center;
 }
-.score-sections {
-  display: grid;
-  gap: 1.25rem;
+.fi-admin-dialog[open]:has([data-score-host]),dialog.score-theme-dialog[open] {
+  position:fixed !important;
+  inset:0 !important;
+  margin:auto !important;
+  width:min(38rem,calc(100vw - 24px)) !important;
+  max-width:calc(100vw - 24px) !important;
+  height:min(44rem,calc(100dvh - 28px)) !important;
+  max-height:calc(100dvh - 28px) !important;
+  box-sizing:border-box;
+  overflow:hidden !important;
+  padding:0;
+  border:1px solid #8cb8b1;
+  border-radius:18px;
+  background:#f5faf9;
+  color:#173f4b;
+  box-shadow:0 20px 60px #071d3260;
 }
-.score-sections > section {
-  min-width: 0;
-  padding: clamp(.75rem, 2.5vw, 1.25rem);
-  border: 2px solid #578985;
-  border-block-start: 5px solid #28615f;
-  border-radius: 1rem;
-  background: linear-gradient(155deg, #f3faf8, #fff);
-  box-shadow: 0 3px 0 #c0d5cd, 0 7px 16px #173b5014;
+.fi-admin-dialog[open]:has([data-score-host]) > header { padding:10px 14px; }
+.fi-admin-dialog[open]:has([data-score-host]) > footer,
+.score-theme-dialog > footer {
+  display:flex;
+  justify-content:center;
+  border-top:1px solid #c5dbd7;
+  padding:10px 14px max(10px,env(safe-area-inset-bottom));
+  background:#ecf5f3;
 }
+.fi-admin-dialog[open]:has([data-score-host]) > footer > button,
+.score-theme-dialog > footer button { width:100%; max-width:26rem; min-height:44px; white-space:normal; }
+.score-menu { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
+.score-menu-button {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  width:100%; min-height:54px; padding:12px 16px; gap:12px; text-align:left;
+  border:1px solid #b1cfcb; border-left:4px solid #28766d; border-radius:12px;
+  background:#edf8f4; color:#173f4b; font:inherit; font-weight:750; line-height:1.35;
+  white-space:normal; overflow-wrap:anywhere; cursor:pointer;
+}
+.score-menu-button:nth-child(3n+2) { background:#edf7ff; border-color:#bddcf4; border-left-color:#246b9a; }
+.score-menu-button:nth-child(3n) { background:#f4efff; border-color:#d9c8f5; border-left-color:#7355a2; }
+.score-menu-button::after { content:''; width:8px; height:8px; border-top:2px solid; border-right:2px solid; transform:rotate(45deg); }
+.score-menu-button:focus-visible { outline:3px solid #176e73; outline-offset:1px; }
+dialog.score-theme-dialog[open] { display:grid; grid-template-rows:minmax(0,1fr) auto; }
+.score-theme-dialog::backdrop { background:#071d32ae; backdrop-filter:blur(4px); }
+.score-sections { min-height:0; min-width:0; overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere; }
+.score-sections > section { min-width:0; padding:0 14px 14px; }
 .score-sections h3 {
-  margin: 0;
-  padding-block-end: .65rem;
-  border-bottom: 1px solid #a9c7c0;
-  color: #173f4b;
-  font-size: clamp(1.05rem, 2.6vw, 1.35rem);
-  text-align: center;
+  position:sticky; top:0; z-index:2; margin:0 -14px; padding:16px 14px;
+  border-bottom:1px solid #a9c7c0; background:#ecf5f3; color:#173f4b;
+  font-size:clamp(1.05rem,2.6vw,1.35rem); text-align:center;
 }
+.score-sections :is(form,fieldset,input,select,textarea,button) { min-width:0; max-width:100%; box-sizing:border-box; }
+.score-sections button { white-space:normal; }
+.score-sections :is(input,select,textarea,button) { scroll-margin-top:6rem; }
 .score-sections > section > p {
   margin: .75rem 0;
   line-height: 1.45;
