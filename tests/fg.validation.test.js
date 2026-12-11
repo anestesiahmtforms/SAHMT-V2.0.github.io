@@ -148,10 +148,19 @@ test('the hourly recovery revisits registered events with a persisted cursor and
   assert.equal(f.context.recuperarPendenciasPontuacaoChecklistFG().acknowledgements,2);
   assert.equal(new Set(processed.filter(id=>!id.startsWith('incident/'))).size,22);
 });
-test('scheduled authors and authors outside Equipe validate without awarding points',()=>{
-  for(const input of [{self:true},{categories:['RESIDENTE_1']},{categories:['SUBSTITUTO']}]){
-    const f=fixture(input);assert.equal(f.context.validateChecklistSignatureRequest_({id:day},{scienceOnly:true}),'VALIDATED');
-    const paths=f.commits[0].map(w=>w.update.name.split('/documents/')[1]);assert.ok(paths.includes('fgPerformanceReceipts/'+day));assert.ok(!paths.some(p=>p.startsWith('fgPerformanceLedger/')));
+test('FG validates an acknowledgement from the escalado without awarding substitute points',()=>{
+  const f=fixture({self:true});
+  assert.equal(f.context.validateChecklistSignatureRequest_({id:day},{scienceOnly:true}),'VALIDATED');
+  const paths=f.commits[0].map(w=>w.update.name.split('/documents/')[1]);
+  assert.ok(paths.includes('fgPerformanceReceipts/'+day));
+  assert.ok(!paths.some(p=>p.startsWith('fgPerformanceLedger/')));
+});
+
+test('FG rejects substitute signatures from residents and external substitutes',()=>{
+  for(const categories of [['RESIDENTE_1'],['SUBSTITUTO'],['ADMINISTRADOR']]){
+    const f=fixture({categories});
+    assert.equal(f.context.validateChecklistSignatureRequest_({id:day},{scienceOnly:true}),'REJECTED');
+    assert.deepEqual(Array.from(f.commits[0],w=>w.update.name.split('/documents/')[1]),['checklistSignatureRequests/'+day]);
   }
 });
 test('changed report or rotation, revoked authors and invalid membership cannot create points',()=>{
@@ -254,8 +263,8 @@ test('an exempt day closes without reading the schedule or entering a scoring tr
   }
   assert.equal(f.commits.length,0);
 });
-test('native science records a national holiday with no points and no central group lookup',()=>{
-  const f=fixture(),holiday='2026-11-20';
+test('native science records a national holiday signed by the escalado with no points or group lookup',()=>{
+  const f=fixture({self:true}),holiday='2026-11-20';
   f.context.Utilities.formatDate=()=>holiday;
   const request={...f.request,id:holiday,day:holiday,acknowledgedAt:new Date(holiday+'T15:00:00Z')};
   f.rows.set('checklistSignatureRequests/'+holiday,request);
