@@ -204,17 +204,21 @@ async function signatureHarness({checked = true} = {}) {
   const small=()=>({isConnected:true,disabled:false,textContent:'',innerHTML:'',focus(){},replaceChildren(){this.innerHTML='';},querySelector:()=>null,addEventListener(){}});
   for(const selector of ['#checklist-signature-prepare','#checklist-signature-status','#checklist-signature-preview','#checklist-responsible-name','#checklist-preceptor-name','#checklist-confirmation-title']) h.nodes.set(selector,small());
   const dialog=small();dialog.open=false;dialog.showModal=()=>{dialog.open=true;};dialog.close=()=>{dialog.open=false;};h.nodes.set('#checklist-confirmation-dialog',dialog);
+  const close=small();dialog.querySelector=selector=>selector==='form[method=dialog] button'?close:null;
   const content=h.nodes.get('#module-content');content.querySelector=selector=>h.nodes.get(selector)||null;content.querySelectorAll=()=>[];
   Object.assign(h.ctx,{checklistConferenceReadiness,checklistDayMode:()=> 'today', stationIsInDateRange:()=>true,stationIsValidOn:()=>true,summarizeChecklistDay:()=>({}),resolveChecklistDayRecord:()=>null,sortChecklistStationsForDisplay:value=>[...value],
     checklistArsenalFunction:()=>'',checklistArsenalButtonLabel:station=>station.name,interactionDateTime:String,formatRecordDate:String,reconcileReportMarkup:(target,html)=>{target.innerHTML=html;},
+    fgChecklistEnabled:true,isChecklistScienceOpen:()=>true,mockConferencePreparation:{prepareFgConference:async()=> 'FG_CONFERENCE_SCHEDULED'},
     mockSignature:{previewChecklistSignatureRequest:()=>waiting.promise}});
-  const daily=source.slice(source.indexOf('async function loadDailyChecklist('),source.indexOf('function revealChecklistStation(')).replaceAll("await import('./data.js')",'mockSignature');
+  const daily=source.slice(source.indexOf('async function loadDailyChecklist('),source.indexOf('function revealChecklistStation('))
+    .replaceAll("await import('./data.js')",'mockSignature').replace("await import('./fg-science-dispatch.js')",'mockConferencePreparation');
   vm.runInContext(daily,h.ctx);await h.ctx.loadDailyChecklist(stations,scope.day,result,scope);
   return {...h,scope,waiting,prepare:h.nodes.get('#checklist-signature-prepare'),status:h.nodes.get('#checklist-signature-status'),preview:h.nodes.get('#checklist-signature-preview'),dialog};
 }
 
 test('integração main: erro tardio de preview não apaga rascunho nem aviso da revisão nova',async()=>{
   const h=await signatureHarness();const pending=h.prepare.onclick();
+  await settle();
   h.preview.innerHTML='Justificativa preservada';h.ctx.testReports.setContext({conferenceComplete:true,fingerprint:'outra revisão'});
   h.ctx.invalidateChecklistSignature('O relatório mudou. Revise a revisão nova.');
   h.waiting.reject(new Error('Falha da consulta antiga'));await pending;
@@ -223,6 +227,7 @@ test('integração main: erro tardio de preview não apaga rascunho nem aviso da
 
 test('integração main: preview sem ownership não substitui rascunho mesmo na mesma revisão',async()=>{
   const h=await signatureHarness();const pending=h.prepare.onclick();
+  await settle();
   h.dialog._checklistSignatureRequest={};h.preview.innerHTML='Rascunho da consulta nova';h.status.textContent='Consulta nova';
   h.waiting.resolve({requestStatus:'PENDING_VALIDATION'});await pending;
   assert.equal(h.preview.innerHTML,'Rascunho da consulta nova');assert.equal(h.status.textContent,'Consulta nova');h.close();

@@ -2738,7 +2738,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
         }
       }
     };
-    if (prepareSignature) prepareSignature.onclick = () => void prepareChecklistConfirmation();
+    if (prepareSignature) prepareSignature.onclick = () => prepareChecklistConfirmation();
   } catch (error) {
     if (!reportScopeCurrent(scope)) return;
     content.innerHTML = `<p class="empty-state">Não foi possível carregar o checklist. ${escapeHtml(error.message || '')}</p>`;
