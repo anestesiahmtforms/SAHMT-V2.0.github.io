@@ -316,11 +316,13 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         value.state==='UNREAD'?'Carregando pontuação consolidada…':
         value.state==='UNAVAILABLE'?'A pontuação consolidada ainda não pôde ser confirmada. Reabra o painel para tentar novamente.':
         'Aguardando a consolidação dos pontos de FB, FC, FE, FG e FJ.')+'</p>';
-    let activities='';
-    if(base&&(!needsMerge||summary||scorecardFailed)){
-      activities=performanceEntries?.updatedAt===base.updatedAt
-        ?renderFunctionalPerformanceDetails(performanceEntries,summary?.replacedCredits)
-        :'<p role="status">'+(entriesFailed?'O extrato de atividades está indisponível no momento.':'Carregando atividades pontuadas…')+'</p>';
+    const occurrenceContributions=contributions?.rows.filter(row=>contributionActivitySource(row.source)==='OCCURRENCES')??[];
+    const canRenderDetails=base&&(!needsMerge||summary||scorecardFailed);
+    const details=canRenderDetails&&performanceEntries?.updatedAt===base.updatedAt?performanceEntries:null;
+    let activities=details||occurrenceContributions.length
+      ?renderFunctionalPerformanceDetails(details??{sections:[]},summary?.replacedCredits,{occurrenceContributions}):'';
+    if(canRenderDetails&&!details){
+      activities+='<p role="status">'+(entriesFailed?'O extrato de atividades está indisponível no momento.':'Carregando atividades pontuadas…')+'</p>';
       if(entriesFailed)activities+='<button type="button" class="secondary-button" data-performance-history>Tentar carregar o extrato</button>';
     }
     const reviewTopic=(source,color)=>{

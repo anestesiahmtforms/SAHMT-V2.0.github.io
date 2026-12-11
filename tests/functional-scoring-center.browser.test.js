@@ -84,10 +84,11 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     await open(3);
     const occurrences=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'3. Registros de ocorrências'})});
     const activeRules=occurrences.locator('dl');
+    assert.match(await occurrences.locator('.score-source').innerText(),/Ranking: Registros de Ocorrências/);
     assert.match(await occurrences.locator('p').innerText(),/três meses/);
     assert.deepEqual(await activeRules.locator('dd').allTextContents(),[
       '3 pontos por tema, rateados entre os autores','0 pontos','1 ponto por pessoa em cada GRA',
-      '1 ponto por pessoa em cada GRA','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA, em Contribuições da Equipe. Sem aprovação, vale 0.'
+      '1 ponto por pessoa em cada GRA','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Registros de Ocorrências. Sem aprovação, vale 0.'
     ]);
     assert.equal(await occurrences.getByRole('spinbutton').count(),0);
     await occurrences.getByText('Ajustes de registros anteriores e do NSP',{exact:true}).click();

@@ -25,11 +25,19 @@ export function creditActivityRuleIds(activity){
 export const scoreActivityCard=source=>Object.hasOwn(activityCards,source)?activityCards[source]:'Outras atividades';
 
 export function contributionActivitySource(source){
+  if(source==='occurrences')return 'OCCURRENCES';
   if(source==='checklist-adjustment'||source==='administrative-adjustment')return 'ADMINISTRATIVE_ADJUSTMENT';
   return /^clinical-ead-\d{4}$/.test(source)?'CLINICAL_EDUCATION':'CONTRIBUTION';
 }
 
+export function occurrenceActivityEntry(source,label){
+  if(typeof label!=='string')return false;
+  if(source==='FC')return ['Registro de ocorrência','Análise pela equipe','Ciência da análise final'].includes(label);
+  return source==='CONTRIBUTION'&&/^(?:Sugestão em GRA|Ocorrência) · /.test(label);
+}
+
 const activityCards=Object.freeze({
+  OCCURRENCES:'Registros de Ocorrências',
   MONTHLY:'Atividades obrigatórias',TRAINING:'Treinamentos obrigatórios',SURVEY:'Pesquisas',
   FB:'Gestão e treinamentos',CLINICAL_EDUCATION:'Educação Continuada',ADMINISTRATIVE_ADJUSTMENT:'Ajuste Administrativo',
   FC:'Registros e Indicadores',FE:'Pesquisas',FG:'Checklist Diário',FJ:'Escala',
@@ -39,7 +47,7 @@ const activityCards=Object.freeze({
 export const scoringModuleLinks=Object.freeze({
   'Checklist diário':{producer:'Checklist Diário',sources:['FG']},
   'Escala diária':{producer:'Escala Diária e revisão administrativa de ausências',sources:['FJ']},
-  'Registros de ocorrências':{producer:'Ocorrências, análise pela equipe e aprovação de sugestões',sources:['FC','CONTRIBUTION']},
+  'Registros de ocorrências':{producer:'Ocorrências, análise pela equipe e aprovação de sugestões',sources:['OCCURRENCES']},
   'Enquetes e atividades obrigatórias':{producer:'Enquetes e comprovação da entrega da convocação',sources:['FE','MONTHLY']},
   'Registros de indicadores':{producer:'Indicadores, conferência dos dados e validação da análise',sources:['FC']},
   'Indicadores – SAHMT':{producer:'Indicadores, rodadas e revisão de sugestões',sources:['FC','CONTRIBUTION']},

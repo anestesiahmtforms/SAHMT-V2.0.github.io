@@ -5,13 +5,13 @@ export const scoringSections = [
     ['check-credit','Conferência do preceptor',1],['check-debit','Débito do escalado pela conferência',-1]]},
   {title:'Escala diária',note:'O atraso é multiplicado pelo número de ocorrências. Na ausência, o administrador avalia a justificativa e confirma o lançamento.', items:[
     ['delay-debit','Débito por múltiplo de atraso',-1],['absence-debit','Débito sugerido na revisão de ausência',-12]]},
-  {title:'Registros de ocorrências',note:'Nas GRAs do SAHMT, a janela de pontuação começa no primeiro registro identificado do tema. Ao fim de três meses, os autores distintos dividem 3 pontos. Registros repetidos da mesma pessoa no período contam uma vez no rateio.',
+  {title:'Registros de ocorrências',note:'Nas GRAs do SAHMT, a janela de pontuação começa no primeiro registro identificado do tema. Ao fim de três meses, os autores distintos dividem 3 pontos. Registros repetidos da mesma pessoa no período contam uma vez no rateio. Os pontos aparecem no cartão Registros de Ocorrências, em Atividades Pontuadas.',
     fixedItems:[
       ['Registro identificado','3 pontos por tema, rateados entre os autores'],
       ['Registro anônimo','0 pontos'],
       ['Resposta à análise pela equipe','1 ponto por pessoa em cada GRA'],
       ['Ciência da análise final','1 ponto por pessoa em cada GRA'],
-      ['Sugestão em GRA aprovada','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA, em Contribuições da Equipe. Sem aprovação, vale 0.']
+      ['Sugestão em GRA aprovada','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Registros de Ocorrências. Sem aprovação, vale 0.']
     ],
     settingsTitle:'Ajustes de registros anteriores e do NSP',
     items:[

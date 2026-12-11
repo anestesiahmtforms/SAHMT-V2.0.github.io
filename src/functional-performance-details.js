@@ -1,15 +1,27 @@
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime, formatDisplayDate} from './date-format.js';
 import {activityCreditKey,renderScoreHistory,renderScoreTopic} from './functional-activity-ranking.js';
+import {occurrenceActivityEntry,scoreActivityCard} from './scoring-activity-links.js';
 
-const sourceLabels=Object.freeze({FB:'Gestão e treinamentos',FC:'Registros e indicadores',FE:'Pesquisas',
+const sourceLabels=Object.freeze({OCCURRENCES:scoreActivityCard('OCCURRENCES'),FB:'Gestão e treinamentos',FC:'Registros e indicadores',FE:'Pesquisas',
   FG:'Checklist diário',FJ:'Escala diária'});
 const formatter=new Intl.NumberFormat('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:6});
 
-export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new Set(),{hasMore=false}={}){
-  const sections=snapshot.sections.flatMap(({source,entries,complete})=>{
+export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new Set(),{hasMore=false,occurrenceContributions=[]}={}){
+  const occurrenceEntries=occurrenceContributions.map(row=>({...row,label:row.title}));
+  const combined=snapshot.sections.map(section=>{
+    if(section.source!=='FC'||!Array.isArray(section.entries))return section;
+    const entries=section.entries.filter(row=>{
+      if(!occurrenceActivityEntry(section.source,row?.label))return true;
+      occurrenceEntries.push(row);
+      return false;
+    });
+    return {...section,entries};
+  });
+  if(occurrenceEntries.length)combined.push({source:'OCCURRENCES',entries:occurrenceEntries,complete:true});
+  const sections=combined.flatMap(({source,entries,complete})=>{
     if(!Object.hasOwn(sourceLabels,source)||!Array.isArray(entries))return [];
-    const list=entries.filter(row=>Number.isFinite(row?.points)&&row.points!==0&&
+    const list=entries.filter(row=>Number.isFinite(row?.points)&&(source==='OCCURRENCES'||row.points!==0)&&
       (!row.credit||!replacedCredits.has(activityCreditKey(row.credit))));
     if(!list.length&&complete)return [];
     const items=renderScoreHistory(list,row=>{
@@ -22,7 +34,7 @@ export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new 
     });
     return [renderScoreTopic(sourceLabels[source],list,items+
       (!complete?'<p>Há lançamentos deste módulo aguardando conferência.</p>':''),
-      {FB:1,FC:0,FE:4,FG:2,FJ:3}[source]??5)];
+      {OCCURRENCES:5,FB:1,FC:0,FE:4,FG:2,FJ:3}[source]??5)];
   });
   return '<section class="functional-performance-entries"><h3>Atividades pontuadas</h3>'+
     (sections.length?sections.join(''):hasMore?'':'<p>Nenhum outro lançamento de pontos no período consolidado.</p>')+'</section>';

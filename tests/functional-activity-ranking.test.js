@@ -55,6 +55,27 @@ test('a parcela de GRA menor que um centésimo mantém a precisão no ranking',(
  assert.match(details,/\+0,0075 pontos/);
 });
 
+test('occurrence records and approved suggestions share one card in both statement views',()=>{
+ const native={source:'FC',complete:true,entries:[
+  {label:'Registro de ocorrência',reference:'GRA 003',points:0.5,when:deadline-2},
+  {label:'Análise pela equipe',points:1,when:deadline-1},
+  {label:'Ciência da análise final',points:1,when:deadline},
+  {label:'Ciência da análise final do indicador',points:2,when:deadline}
+ ]};
+ const suggestion={title:'Sugestão em GRA · gra-003',points:1,when:deadline+1};
+ const personal=renderFunctionalPerformanceDetails({sections:[native]},new Set(),{occurrenceContributions:[suggestion]});
+ const ranking=renderRankingActivityDetails({activities:new Map(),replacedCredits:new Set()},[native,
+  {source:'CONTRIBUTION',entries:[{...suggestion,label:suggestion.title},{label:'Sugestão em indicador',points:2}]}]);
+ for(const markup of [personal,ranking]){
+  assert.equal(markup.match(/Registros de Ocorrências/g)?.length,1);
+  assert.match(markup,/Registros de Ocorrências<\/span><strong>3,5 pontos/);
+  assert.equal(markup.match(/Sugestão em GRA · gra-003/g)?.length,1);
+  assert.match(markup,/Registros e [Ii]ndicadores<\/span><strong>2 pontos/);
+ }
+ assert.match(personal,/ · GRA 003/);
+ assert.match(ranking,/Contribuições da Equipe<\/span><strong>2 pontos/);
+});
+
 test('ranking and performance reuse the consolidated total and count each native and mandatory activity only once',()=>{
   const base={total:15,obligationCredits:[credit],occurrencePoints:5};
   const performance=new Map([['e',base]]);

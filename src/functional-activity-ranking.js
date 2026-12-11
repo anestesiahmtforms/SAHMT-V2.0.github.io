@@ -3,7 +3,7 @@ import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime} from './date-format.js';
 import {activityEditionKey,decemberSurveyReopening,isFunctionalSelfEvaluation,keepActivityScore,monthlyPendingTitle,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
 
-import {creditActivityRuleIds,scoreActivityCard} from './scoring-activity-links.js';
+import {creditActivityRuleIds,occurrenceActivityEntry,scoreActivityCard} from './scoring-activity-links.js';
 export {activityRuleId} from './scoring-activity-links.js';
 
 export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTITUTO:'Substitutos'};
@@ -176,6 +176,7 @@ export function toggleScoreTopic(button){
 }
 
 function rankingEntrySource(source,entry){
+  if(occurrenceActivityEntry(source,entry.label))return 'OCCURRENCES';
   // Older published versions grouped these entries under Contribuições.
   if(source==='CONTRIBUTION'){
     if(/^Ajuste administrativo · /.test(entry.label))return 'ADMINISTRATIVE_ADJUSTMENT';
