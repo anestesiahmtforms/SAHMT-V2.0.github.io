@@ -3846,7 +3846,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     const actor=session.user;
     configureClinicalArea(areaDialog,detail,activityForm,clinicalArea,
       (action,input)=>clinicalTrainingRequest(actor,loadId,action,input),
-      {institutional:clinicalAccess,onlyInstitutional:!areaAllowed});
+      {institutional:areaAllowed||clinicalAccess,onlyInstitutional:!areaAllowed});
   }
   if (deployment.target === 'FB' && area.id === 'area-gestao-de-documentos') {
     detail.innerHTML = '<p class="loading" role="status">Carregando treinamentos…</p>';

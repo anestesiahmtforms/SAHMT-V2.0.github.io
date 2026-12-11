@@ -591,6 +591,7 @@ function clinicalFixture(){
   const store=memoryStore();
   const area=(managerUids)=>store.seed('managementAreas','area-coordenacao-clinica',{active:true,managerUids});
   area(['manager']);
+  store.seed('runtimePolicy','folders',{schemaVersion:1,revision:1,disabled:['gestao/area-coordenacao-clinica']});
   for(const uid of ['admin','manager','participant','other','inactive']){
     const email=identity(uid).email;
     store.seed('users',uid,{uid,id:uid,email,displayName:uid,active:uid!=='inactive',access:true,role:uid==='admin'?'administrador_app':'member'});
@@ -656,4 +657,35 @@ test('relatório anual preserva o número de origem e só expõe a relação à 
   assert.equal(annual.people[0].raw,15);
   assert.equal(annual.people[0].credited,12);
   assert.equal((await run('LIST',{},'admin')).annual.people[1].credited,6);
+});
+
+test('após liberação o servidor entrega somente dados do próprio usuário e revalida o gestor a cada acesso',async()=>{
+  const {run,area,training,store}=clinicalFixture();
+  const id='clinical-ead-2026';
+  store.seed('clinicalAnnualReports',id,{id,courses:Array.from({length:12},(_,i)=>String(i)),people:[
+    {uid:'participant',name:'Titular',group:'team',raw:6,credited:true},
+    {uid:'other',name:'Colega confidencial',group:'resident',raw:12,credited:true}]});
+  await run('CREATE',{...training,audience:['participant','other']});
+  await run('CREATE',{...training,id:'second',title:'Somente colega',audience:['other']});
+  await run('ATTENDANCE',{id:training.id,version:1,present:['other']});
+  await assert.rejects(run('LIST',{},'participant'),{status:403});
+  store.seed('runtimePolicy','folders',{schemaVersion:1,revision:2,disabled:[]});
+  const own=await run('LIST',{},'participant');
+  assert.equal(own.manage,false);
+  assert.deepEqual(own.annual.people,[{name:'Titular',raw:6,counted:6,credited:6}]);
+  assert.equal(own.items.length,1);
+  assert.equal(own.items[0].ownAt,null);
+  assert.equal(own.items[0].people,undefined);
+  assert.doesNotMatch(JSON.stringify(own),/other|Colega confidencial|Somente colega|audience|resident/);
+  assert.ok((await run('LIST',{},'other')).items.find(x=>x.id===training.id).ownAt);
+  await assert.rejects(run('LIST',{uid:'other'},'participant'),{status:400});
+  await assert.rejects(run('ROSTER',{},'participant'),{status:403});
+  await assert.rejects(run('ATTENDANCE',{id:training.id,version:2,present:[]},'participant'),{status:403});
+  assert.equal((await run('LIST')).annual.people.length,2);
+  area([]);
+  const former=await run('LIST');
+  assert.equal(former.manage,false);
+  assert.deepEqual(former.annual.people,[]);
+  assert.deepEqual(former.items,[]);
+  assert.equal((await run('LIST',{},'admin')).annual.people.length,2);
 });
