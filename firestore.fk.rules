@@ -44,10 +44,10 @@ service cloud.firestore {
       }
       allow list: if scoreAdmin();
       allow get: if scoreAdmin() || (signedGoogle() &&
-        ruleId.matches('^(TRAINING|SURVEY)(-[A-Za-z0-9_.%:@+~-]{1,600})?$') &&
+        ruleId.matches('^(TRAINING|SURVEY)(-[A-Za-z0-9_.%:@+~-]{1,640})?$') &&
         get(/databases/$(database)/documents/functionalProfiles/$(request.auth.uid)).data.uid == request.auth.uid);
-      allow create: if scoreAdmin() && validRule() && request.resource.data.version == 1 && validRevisions(request.resource.data,{});
-      allow update: if scoreAdmin() && validRule() && request.resource.data.version == resource.data.version + 1 &&
+      allow create: if scoreAdmin() && !ruleId.matches('^custom-.*$') && validRule() && request.resource.data.version == 1 && validRevisions(request.resource.data,{});
+      allow update: if scoreAdmin() && !ruleId.matches('^custom-.*$') && validRule() && request.resource.data.version == resource.data.version + 1 &&
         request.resource.data.module == resource.data.module && request.resource.data.activity == resource.data.activity &&
         validRevisions(request.resource.data,resource.data);
     }

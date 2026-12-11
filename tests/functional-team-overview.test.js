@@ -55,6 +55,32 @@ test('activity ranking enforces group scope before reading any score document',(
   assert.throws(()=>scope.readActivityRanking_({group}),/SCORE_STORE_REACHED/);
 });
 
+test('activity ranking keeps rules reachable across catalogue pages',()=>{
+ const requests=[];
+ const scope={UrlFetchApp:{fetch(_url,options){
+  const structured=options?.payload&&JSON.parse(options.payload).structuredQuery;
+  if(!structured)return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({fields:{}})};
+  const collection=structured.from[0].collectionId;
+  let rows=[];
+  if(collection==='functionalScoringRules'){
+   requests.push(structured);
+   const ids=structured.startAt?['TRAINING-new~2']:Array.from({length:400},(_,i)=>'SURVEY-fixture'+String(i).padStart(3,'0'));
+   rows=ids.map(id=>({document:{name:'projects/fixture-fk/databases/(default)/documents/functionalScoringRules/'+id,
+    fields:{points:{integerValue:'2'}}}}));
+  }
+  return {getResponseCode:()=>200,getContentText:()=>JSON.stringify(rows)};
+ }}};
+ vm.runInNewContext(source,scope);
+ scope.fkConfig_=functionalDeploymentConfig;
+ scope.authorizeFaUser_=()=>({uid:'member',affiliation:'team'});
+ scope.getFkSnapshotAccessToken_=()=>'fixture-token';
+ const result=scope.readActivityRanking_({group:'team'});
+ assert.equal(result.rules.length,401);
+ assert.equal(result.rules.at(-1).documentId,'TRAINING-new~2');
+ assert.equal(requests[1].startAt.before,false);
+ assert.match(requests[1].startAt.values[0].referenceValue,/functionalScoringRules\/SURVEY-fixture399$/);
+});
+
 test('only the configured administrator with an active administrator profile can inspect another member',()=>{
  const config={...functionalDeploymentConfig,adminEmail:'wx2064@gmail.com'};
  const options={email:config.adminEmail,role:'administrador_app',permissions:{},active:true,access:true,emailVerified:true,affiliation:null};

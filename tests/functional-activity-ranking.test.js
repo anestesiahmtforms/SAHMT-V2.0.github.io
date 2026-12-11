@@ -163,7 +163,7 @@ test('individual scores read the parent rule only when there is no exact rule',a
   const source=readFileSync(new URL('../src/functional-score-rules.js',import.meta.url),'utf8')
     .replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'');
   const reads=[],stored=new Map([['SURVEY-professional',{points:4}],['SURVEY',{points:2}]]);
-  const context=vm.createContext({activityRuleId:activity=>activity.kind+'-'+activity.id,
+  const context=vm.createContext({creditActivityRuleIds,
     getFunctionalFirestore:()=>({}),doc:(_db,_collection,id)=>id,
     getDocFromServer:async id=>{reads.push(id);return {data:()=>stored.get(id)};}
   });
@@ -219,4 +219,23 @@ test('preserva o valor antigo, a herança anterior à exceção e o instante da 
     }
     assert.equal(summarizeActivityScore(null,[row('abc','LATE',{kind})],rules).total,-1);
   }
+});
+
+import {bindScoringActivity,creditActivityRuleIds} from '../src/scoring-activity-links.js';
+
+test('the producer edition bound in the Central controls only future completions of that exact edition',()=>{
+  const activity={kind:'TRAINING',id:'treino:+',version:2};
+  const link=bindScoringActivity(activity);
+  assert.equal(link.id,'TRAINING-treino%3A%2B~2');
+  const date=1000;
+  const rules=new Map([[link.family,{points:3}],[link.id,{points:5,updatedAt:date,revisions:[]}]]);
+  const rows=[1,2,3].map(edition=>({kind:activity.kind,activityId:activity.id,edition,title:'Treinamento vinculado',
+    status:'COMPLETED',completedAt:edition===3?date+1:date,deadlineAt:date+1000}));
+  assert.deepEqual([...summarizeActivityScore(null,rows,rules).activities.values()].map(row=>row.points),[3,5,3]);
+  assert.equal(summarizeActivityScore(null,[{...rows[1],completedAt:date-1}],rules).total,3);
+  assert.equal(summarizeActivityScore(null,[{...rows[1],status:'LATE',completedAt:date+1}],rules).total,-1);
+  assert.equal(bindScoringActivity({kind:'TRAINING',id:'bad/route',version:2}),null);
+  const survey=bindScoringActivity({kind:'SURVEY',id:'vaccination',cycle:'2026'});
+  assert.equal(survey.id,'SURVEY-vaccination~2026');
+  assert.equal(survey.producer,'Histórico Vacinal');
 });

@@ -84,5 +84,10 @@ test('a consolidated scoring rule requires a matching immutable revision',async(
   await assertSucceeds(save(owner,{id,version:2,points:5,revisions:history}));
   await assertFails(save(owner,{id,version:3,revisions:history}));
   await assertSucceeds(save(owner,{id:'TRAINING'}));
+  await assertSucceeds(save(owner,{id:'TRAINING-exemplo~2'}));
+  await assertFails(save(owner,{id:'custom-livre',revisions:null}));
+  await env.withSecurityRulesDisabled(ctx=>save(ctx.firestore(),{id:'custom-existente',revisions:null}));
+  await assertSucceeds(getDoc(doc(owner,'functionalScoringRules','custom-existente')));
+  await assertFails(save(owner,{id:'custom-existente',version:2,revisions:null}));
  }finally{await env.cleanup();}
 });

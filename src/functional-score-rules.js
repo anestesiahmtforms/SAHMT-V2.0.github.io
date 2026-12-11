@@ -1,6 +1,6 @@
 import {collection, doc, getDocFromServer, getDocsFromServer, runTransaction, serverTimestamp} from 'firebase/firestore';
 import {getFunctionalFirestore} from './functional-firebase.js';
-import {activityRuleId} from './functional-activity-ranking.js';
+import {creditActivityRuleIds} from './scoring-activity-links.js';
 
 const consolidatedRules=new Set(['check-credit','check-debit','delay-debit',
   'event-report','event-pre','event-final','indicator-input','indicator-analysis','indicator-pre',
@@ -17,14 +17,18 @@ export async function loadOwnActivityRules(activities,rules) {
     const row=await getDocFromServer(doc(db,'functionalScoringRules',id));
     rules.set(id,row.data()??null);
   }));
-  await read(new Set(activities.map(activityRuleId)));
-  await read(new Set(activities.filter(activity=>{
-    const exact=rules.get(activityRuleId(activity));
-    return exact?.points==null||Array.isArray(exact.revisions);
-  }).map(activity=>activity.kind)));
+  let pending=activities.map(creditActivityRuleIds);
+  while(pending.length){
+    await read(new Set(pending.map(([id])=>id)));
+    pending=pending.flatMap(([id,...fallback])=>{
+      const exact=rules.get(id);
+      return fallback.length&&(exact?.points==null||Array.isArray(exact.revisions))?[fallback]:[];
+    });
+  }
 }
 
 export async function saveScoreRule(id, rule, uid, version) {
+  if(id.startsWith('custom-'))throw Error('RULE_NOT_LINKED');
   const db = getFunctionalFirestore();
   const ref = doc(db, 'functionalScoringRules', id);
   await runTransaction(db, async tx => {

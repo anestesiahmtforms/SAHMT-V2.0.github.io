@@ -3,8 +3,10 @@ import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime} from './date-format.js';
 import {activityEditionKey,decemberSurveyReopening,isFunctionalSelfEvaluation,keepActivityScore,monthlyPendingTitle,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
 
+import {creditActivityRuleIds,scoreActivityCard} from './scoring-activity-links.js';
+export {activityRuleId} from './scoring-activity-links.js';
+
 export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTITUTO:'Substitutos'};
-export const activityRuleId=activity=>activity.kind+'-'+encodeURIComponent(activity.id);
 export const toRankedActivity=({kind,activityId,edition})=>({kind,id:activityId,
   ...(kind==='TRAINING'?{version:edition}:{cycle:edition})});
 
@@ -23,7 +25,11 @@ export function activityScorePoints(activity,status,rules,pendingCount,completed
   if(status==='MONTHLY_PENDING')return (Number.isSafeInteger(pendingCount)&&pendingCount>0?pendingCount:0)*OBLIGATION_LATE_POINTS;
   if(status==='LATE'||status==='OVERDUE')return OBLIGATION_LATE_POINTS;
   if(isFunctionalSelfEvaluation(activity))return 1;
-  return pointsAt(rules.get(activityRuleId(activity)),completedAt)??pointsAt(rules.get(activity.kind),completedAt)??1;
+  for(const id of creditActivityRuleIds(activity)){
+    const points=pointsAt(rules.get(id),completedAt);
+    if(points!=null)return points;
+  }
+  return 1;
 }
 
 const pointsFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
@@ -121,8 +127,6 @@ export function renderActivityRanking(rows,group,viewerUid='',canInspectAllActiv
   }).join('')+'</ol>';
 }
 
-const activityThemes={MONTHLY:'Atividades obrigatórias',TRAINING:'Treinamentos obrigatórios',SURVEY:'Pesquisas',FB:'Gestão e treinamentos',CLINICAL_EDUCATION:'Educação Continuada',
-  FC:'Registros e Indicadores',FE:'Pesquisas',FG:'Checklist Diário',FJ:'Escala',CONTRIBUTION:'Contribuições da Equipe'};
 
 export function renderScoreTopic(theme,entries,html,index){
   const subtotal=entries.reduce((sum,entry)=>sum+entry.points,0);
@@ -143,7 +147,7 @@ export function renderRankingActivityDetails(person, sections=[]){
   const grouped=new Map();
   function add(source,name,when,points){
     if(!Number.isFinite(points)||!name)return;
-    const theme=activityThemes[source]??'Outras atividades';
+    const theme=scoreActivityCard(source);
     if(!grouped.has(theme))grouped.set(theme,[]);
     grouped.get(theme).push({name,when,points});
   }

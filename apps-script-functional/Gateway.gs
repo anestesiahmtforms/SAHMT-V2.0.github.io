@@ -186,10 +186,11 @@ function readActivityRanking_(input) {
     if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
     return decodeFirestoreFields_(JSON.parse(response.getContentText()).fields||{});
   }
-  function query(collection,where,limit){
+  function query(collection,where,limit,after){
     var response=UrlFetchApp.fetch(root+':runQuery',Object.assign({},options,{method:'post',contentType:'application/json',
       headers:{Authorization:'Bearer '+readerToken},
-      payload:JSON.stringify({structuredQuery:{from:[{collectionId:collection}],where:where,limit:limit}})}));
+      payload:JSON.stringify({structuredQuery:{from:[{collectionId:collection}],where:where,limit:limit,
+        ...(after?{startAt:{values:[{referenceValue:root.split('/v1/')[1]+'/'+collection+'/'+after}],before:false}}:{})}})}));
     if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
     return JSON.parse(response.getContentText()).filter(function(row){return row.document;})
       .map(function(row){return Object.assign(decodeFirestoreFields_(row.document.fields||{}),
@@ -232,9 +233,19 @@ function readActivityRanking_(input) {
   var rows=query('functionalPerformance',equal('institutionalGroup',input.group),401)
     .filter(function(row){return row.updatedAt===watermark?.updatedAt&&!fkPreviewAccount_(row.uid,row.email);});
   if(rows.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
-  var rules=query('functionalScoringRules',undefined,401);
+  var rules=[],cursor;
+  // Keep the default name order so an exclusive document cursor can fetch
+  // more rules even when the catalogue grows beyond a single page.
+  for(var i=0;i<8;i++){
+    var page=query('functionalScoringRules',undefined,400,cursor);
+    rules=rules.concat(page);
+    if(page.length<400)break;
+    var next=page[page.length-1].documentId;
+    if(cursor===next||i===7)throw Error('FK_ACTIVITY_UNAVAILABLE');
+    cursor=next;
+  }
   var totals=query('functionalContributionTotals',undefined,401);
-  if(rules.length>400||totals.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
+  if(totals.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
   return {code:'FK_ACTIVITY_RANKING',group:input.group,canInspectAllActivityScores:canInspectAllActivityScores,rows:rows.map(function(row){
     return {uid:row.uid,total:row.total,institutionalGroup:row.institutionalGroup,updatedAt:row.updatedAt,obligationCredits:row.obligationCredits};
   }),rules:rules.map(function(row){

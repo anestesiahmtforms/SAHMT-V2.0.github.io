@@ -1,5 +1,5 @@
 import {SURVEY_ACTIVITIES} from '../communication/obligations.js';
-import {activityRuleId} from './functional-activity-ranking.js';
+import {activityRuleId,bindScoringActivity,scoreActivityCard,scoringModuleLinks} from './scoring-activity-links.js';
 import {readScoreRules, saveScoreRule} from './functional-score-rules.js';
 import {scoringSections} from './scoring-sections.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
@@ -45,7 +45,7 @@ export async function mountScoringCenter(body, client, uid, current) {
     menu.append(button);
     return section;
   }
-  function row(section,id,module,activity,initial,{parent,save}={}) {
+  function row(section,id,module,activity,initial,{parent,save,binding}={}) {
     if (rendered.has(id)) return;
     rendered.add(id);
     const debit = initial < 0;
@@ -66,7 +66,7 @@ export async function mountScoringCenter(body, client, uid, current) {
       try {
         if(save)await save(points);
         else {
-          const data={module:saved?.module??module,activity:saved?.activity??activity,points};
+          const data={module:saved?.module??module,activity:saved?.activity??activity.slice(0,240),points};
           await saveScoreRule(id,data,uid,version);
           rules.set(id,{...data,version:version+1});
           inherited.delete(id);
@@ -84,10 +84,18 @@ export async function mountScoringCenter(body, client, uid, current) {
     }
     input.defaultValue=input.value;
     input.oninput=()=>status.textContent='';
+    if(binding){
+      const details=document.createElement('small');
+      details.textContent='Origem: '+binding.producer+' · Ranking: '+binding.target;
+      form.append(details);
+    }
     section.append(form);
   }
   const sections=scoringSections.map(({title,note,items,fixedItems,settingsTitle},i)=>{
     const section=addSection((i+1)+'. '+title,i===1?'':note);
+    const link=scoringModuleLinks[title];
+    if(link) section.insertAdjacentHTML('beforeend','<aside class="score-source"><small>Origem: '+esc(link.producer)+
+      ' · Ranking: '+esc(link.sources.map(scoreActivityCard).join(', '))+'</small></aside>');
     if(i<2){
       for(const [id] of items)rendered.add(id);
       return section;
@@ -112,35 +120,72 @@ export async function mountScoringCenter(body, client, uid, current) {
   sections[1].append(reviewButton);
   reviewButton.onclick=()=>{if(current())location.hash=absenceScoreRoute;};
   for(const [id,title] of Object.entries(SURVEY_ACTIVITIES))row(sections[3], activityRuleId({kind:'SURVEY',id}), 'Pesquisas obrigatórias', title,1,{parent:'SURVEY'});
-  const training=(id,title)=>row(sections[6],id,'Treinamentos obrigatórios',title,1,{parent:'TRAINING'});
-  for(const [id,rule] of rules)if(id.startsWith('TRAINING-'))training(id,rule.activity);
-  const extra=addSection('Outras regras cadastradas','');
-  for(const [id,rule] of rules)if(!rendered.has(id))row(extra,id,rule.module,rule.activity,rule.points);
-  extra.insertAdjacentHTML('beforeend','<form class="functional-scoring-form"><label>Módulo<input name="module" required maxlength="100"></label><label>Nova atividade<input name="activity" required maxlength="240"></label><label>Pontos<input name="points" type="number" min="0" max="1000" step="1" required></label><button class="secondary-button">Cadastrar regra</button><small role="status"></small></form>');
-  const create=extra.lastElementChild;
-  create.onsubmit=async e=>{
-    e.preventDefault();
-    const b=create.querySelector('button'),msg=create.querySelector('small');
-    if(!current()||b.disabled||!create.reportValidity())return;
-    const module=create.elements.module.value.trim(),activity=create.elements.activity.value.trim(),points=create.elements.points.valueAsNumber;
-    if(!module||!activity)return;
-    b.disabled=true;
-    try{
-      const key=[module,activity].map(v=>v.normalize('NFC').toLocaleLowerCase('pt-BR'));
-      const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(key)));
-      const id='custom-'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-      if(!current())return;
-      await saveScoreRule(id,{module,activity,points},uid,0);
-      rules.set(id,{module,activity,points,version:1});row(extra,id,module,activity,points);
-      create.reset();msg.textContent='Regra cadastrada.';
-    }catch{msg.textContent='Confira se a regra já existe e tente novamente.';}finally{b.disabled=false;}
-  };
+  const catalogue=addSection('Atividades vinculadas',
+    'Novas atividades aparecem aqui quando o módulo de origem as disponibiliza para pontuação. As regras por edição valem para novas conclusões.');
+  const catalogStatus=document.createElement('p');
+  catalogStatus.setAttribute('role','status');
+  catalogStatus.textContent='Consultando os catálogos de origem…';
+  catalogue.append(catalogStatus);
+  const list=document.createElement('ul');
+  catalogue.append(list);
+  const historical=document.createElement('details');
+  historical.innerHTML='<summary>Regras anteriores e atividades fora do catálogo atual</summary>';
+  catalogue.append(historical);
+  const catalogTypes={SURVEY:{section:sections[3],module:'Enquetes e atividades obrigatórias',edition:'Ciclo'},
+    TRAINING:{section:sections[6],module:'Grupos de gestão',edition:'Versão'}};
+  function registerCatalogue(kind,items){
+    const group=catalogTypes[kind];
+    for(const item of items){
+      const link=bindScoringActivity(item);
+      if(link?.kind!==kind||typeof item.title!=='string'||!item.title.trim()||rendered.has(link.id))continue;
+      const label=item.title+' · '+group.edition+' '+link.edition;
+      const summary=document.createElement('li');
+      summary.textContent=label+' · '+link.producer+' → '+link.target;
+      list.append(summary);
+      if(!link.editable){
+        rendered.add(link.id);
+        summary.append(' · 1 ponto no prazo');
+        continue;
+      }
+      const family=rules.get(link.family);
+      if(family&&!rendered.has(link.family))
+        row(group.section,link.family,group.module,item.title+' · Regra anterior por atividade',1,{parent:kind,binding:link});
+      row(group.section,link.id,group.module,label,1,{parent:rules.has(link.family)?link.family:kind,binding:link});
+    }
+  }
+  async function loadCatalogues(){
+    const kinds=Object.keys(catalogTypes);
+    const results=await Promise.allSettled(kinds.map(kind=>client.request('ACTIVITY_CATALOG',{kind})));
+    if(!current())return;
+    const unavailable=[];
+    results.forEach((result,index)=>{
+      const kind=kinds[index];
+      if(result.status==='rejected'||!Array.isArray(result.value?.items)){
+        unavailable.push(catalogTypes[kind].module);
+        feedback(catalogTypes[kind].section,'Catálogo de origem indisponível.');
+        return;
+      }
+      registerCatalogue(kind,result.value.items);
+      if(result.value.unavailableSources?.length)unavailable.push('parte das atividades de '+catalogTypes[kind].module);
+    });
+    catalogStatus.textContent=unavailable.length?'Catálogo indisponível para '+unavailable.join(', ')+'.':
+      list.childElementCount?'':'Nenhuma atividade disponível nos catálogos consultados.';
+    const previous=[...rules].filter(([id])=>!rendered.has(id));
+    if(previous.length){
+      const historyList=document.createElement('ul');
+      for(const [id,rule] of previous){
+        const item=document.createElement('li');
+        item.textContent=rule.activity+' · '+rule.points+' ponto(s) · '+
+          (id.startsWith('custom-')?'Regra anterior sem vínculo com a origem':'Regra preservada. Atividade fora do catálogo atual.');
+        historyList.append(item);
+      }
+      historical.append(historyList);
+    }else historical.hidden=true;
+  }
   const feedback=(section,message)=>{const p=document.createElement('p');p.textContent=message;section.append(p);};
   await Promise.all([
     mountChecklistRules(sections[0],uid,rules,current,requestFgScoring),
     mountScheduleRules(sections[1],uid,rules,current,readFjScoring,saveFjScoring),
-    (async()=>{try{const catalog=await client.request('ACTIVITY_CATALOG',{kind:'TRAINING'});
-      if(current())for(const item of catalog.items)training(activityRuleId(item),item.title);
-    }catch{if(current())feedback(sections[6],'Acervo de treinamentos indisponível.');}})()
+    loadCatalogues()
   ]);
 }

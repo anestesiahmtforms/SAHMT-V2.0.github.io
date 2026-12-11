@@ -4,13 +4,14 @@ import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
 test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos registros anteriores e ao NSP',async()=>{
-  const sources=new Set(['functional-scoring-center.js','scoring-sections.js','clinical-annual.js','communication-notice-text.js','functional-ui.css','fi-admin-dialog.css','fi-admin-dialog.js','styles.css']);
+  const sources=new Set(['functional-scoring-center.js','scoring-activity-links.js','scoring-sections.js','clinical-annual.js','communication-notice-text.js','functional-ui.css','fi-admin-dialog.css','fi-admin-dialog.js','styles.css']);
   const stubs={
     '/communication/obligations.js':'export const SURVEY_ACTIVITIES={};',
     '/src/functional-activity-ranking.js':'export const activityRuleId=activity=>activity.id;',
     '/src/functional-score-rules.js':`export const readScoreRules=async()=>new Map([
       ['event-report',{module:'Ocorrências',activity:'Notificação',points:4,version:2}],
-      ['event-pre',{module:'Ocorrências',activity:'Análise',points:2,version:1}]
+      ['event-pre',{module:'Ocorrências',activity:'Análise',points:2,version:1}],
+      ['custom-old',{module:'Histórico',activity:'Regra anterior de teste',points:3,version:1}]
     ]);
     export const saveScoreRule=async(...args)=>window.savedRules.push(args);`,
     '/src/operational-session-route.js':'export const absenceScoreRoute="#/ausencias";',
@@ -41,7 +42,9 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
       const main=document.querySelector('main');
       main.innerHTML=renderFiAdminDialog({displayName:'Administrador',title:'Central de pontuação',body:'<section data-score-host></section>'});
       mountFiAdminDialog(main.querySelector('dialog'),{onExit:()=>{window.exited=true;}});
-      await mountScoringCenter(main.querySelector('[data-score-host]'),{request:async()=>({items:[]})},'admin',()=>true);
+      await mountScoringCenter(main.querySelector('[data-score-host]'),{request:async(_action,{kind})=>({items:kind==='TRAINING'?
+        [{kind,id:'treinamento-novo',version:2,title:'Novo treinamento'}]:
+        [{kind,id:'vaccination',cycle:'2027',title:'Vacinas do ano'}]})},'admin',()=>true);
     });
     page.setDefaultTimeout(5000);
     const menu=page.locator('.score-menu-button'),modal=page.locator('.score-theme-dialog');
@@ -124,6 +127,20 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     const obligations=await surveys.locator('dl').innerText();
     assert.match(obligations,/Autoavaliação funcional no prazo[\s\S]*1 ponto/);
     assert.match(obligations,/Desconto mensal a partir de janeiro de 2027[\s\S]*−1 ponto por atividade obrigatória/);
+    await open(12);
+    assert.match(await modal.innerText(),/Novo treinamento · Versão 2 · Gestão de Documentos → Treinamentos obrigatórios/);
+    assert.match(await modal.innerText(),/Vacinas do ano · Ciclo 2027 · Histórico Vacinal → Pesquisas/);
+    await modal.getByText('Regras anteriores e atividades fora do catálogo atual',{exact:true}).click();
+    assert.match(await modal.innerText(),/Regra anterior de teste.*sem vínculo/);
+    assert.equal(await modal.locator('form').count(),0);
+    await open(7);
+    const issued=modal.locator('form').filter({has:page.getByLabel('Novo treinamento · Versão 2',{exact:false})});
+    await issued.getByRole('spinbutton').fill('3');
+    await issued.getByRole('button',{name:'Salvar'}).click();
+    await issued.getByText('Salvo.',{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.savedRules.at(-1)),[
+      'TRAINING-treinamento-novo~2',{module:'Grupos de gestão',activity:'Novo treinamento · Versão 2',points:3},'admin',0
+    ]);
     await open(3);
     assert.equal(await prior.inputValue(),'5');
     await modal.locator('footer button').click();
