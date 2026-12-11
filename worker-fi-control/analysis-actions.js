@@ -125,7 +125,7 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
   const pointsInCents=command==='COMPLETE'&&Number.isFinite(value)?Math.round(value*100):null;
   if(Object.keys(input).length!==6||!Number.isSafeInteger(version)||version<0||
     !['MANAGER','ASSIGN','COMPLETE'].includes(command)||
-    (command==='COMPLETE'?(pointsInCents===null||pointsInCents<(gra?100:200)||pointsInCents>100000||Math.abs(pointsInCents-value*100)>1e-6):!validId(fieldValue)))
+    (command==='COMPLETE'?(pointsInCents===null||pointsInCents<=0||pointsInCents>100000||Math.abs(pointsInCents-value*100)>1e-6):!validId(fieldValue)))
    throw fiError('FI_INPUT_INVALID',400);
   if(command==='MANAGER'&&!access.admin)throw fiError('FI_FORBIDDEN',403);
   return fk.transaction(async tx=>{
@@ -138,6 +138,7 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
    if(graAssignment&&(typeof dueDate!=='string'||!isValidDateKey(dueDate)))throw fiError('FI_INPUT_INVALID',400);
    if(state?.[field]===fieldValue&&state.version===version+1&&(!graAssignment||existingDeadline===dueDate))return state;
    if(state?.points!=null||(state?.version??0)!==version)throw fiError('FI_ACTION_CHANGED',409);
+   if(command==='COMPLETE'&&pointsInCents<200)throw fiError('FI_INPUT_INVALID',400);
    const timestamp=now(),next={...state,id:item.id,source:item.source,reference:item.reference,index:item.index,
     updatedBy:actor.uid,updatedAt:timestamp,version:version+1};
    if(command==='MANAGER'){

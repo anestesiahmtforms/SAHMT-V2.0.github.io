@@ -63,14 +63,20 @@ function validateChecklistSignatureRequest_(request, options) {
         snapshot.responsible.sigla !== current.rotationSigla || snapshot.responsible.position !== current.rotationPosition)) {
       return reject('NEEDS_REVIEW', 'O rodízio mudou após a ciência. O registro foi preservado sem atribuir pontos.');
     }
-    if (isAcknowledgement && current.day === checklistSaoPauloDay_() &&
-        current.acknowledgedAt.getTime() <= Date.parse(current.day + 'T11:00:00-03:00') &&
-        current.signerUid !== snapshot.responsible.responsibleUid) {
-      return reject('REJECTED', 'Até as 11h, somente o escalado pode assinar a conferência.');
+    if (isAcknowledgement) {
+      const window = fgConferenceWindow_(current.day, transaction);
+      if (!fgAcknowledgementOnTime_(current, current.day, window.signatureCloseBefore) && current.id === current.day) {
+        return reject('REJECTED', 'Conferência registrada fora do horário de fechamento definido para o dia.');
+      }
+      const applyOwnCutoff = current.day === checklistSaoPauloDay_() || projection?.signatureOwnUntil instanceof Date;
+      if (applyOwnCutoff && current.acknowledgedAt <= window.signatureOwnUntil &&
+          current.signerUid !== snapshot.responsible.responsibleUid) {
+        return reject('REJECTED', 'Até o horário limite publicado para o dia, somente o escalado pode assinar.');
+      }
     }
     if (isAcknowledgement && current.signerUid !== snapshot.responsible.responsibleUid &&
         !fgEffectiveConferenceSigner_(signer, transaction)) {
-      return reject('REJECTED', 'Após as 11h, além do escalado, somente membros efetivos autorizados podem assinar.');
+      return reject('REJECTED', 'Após o horário limite do escalado, somente o escalado e membros efetivos autorizados podem assinar.');
     }
     const signatureId = current.day + '_' + snapshot.revision;
     const existing = evaluationGet_('checklistSignatures', signatureId, transaction);

@@ -5,25 +5,39 @@ function fgPrepareConference_(day,uid){
   checklistScienceAssertOperator_();
   sahmtRequireFolders_(['operacao/checklist']);
   if(day!==checklistSaoPauloDay_())return 'OUTSIDE_RELEASE';
-  const cutoff=Date.parse(day+'T11:00:00-03:00');
-  if(Date.now()>cutoff){
-    const signer=evaluationGet_('users',uid);
-    if(!evaluationActiveProfile_(signer,uid)||!hasChecklistSignPermission_(signer))return 'FG_WEBHOOK_DENIED';
+  const signer=evaluationGet_('users',uid);
+  if(!evaluationActiveProfile_(signer,uid)||!hasChecklistSignPermission_(signer))return 'FG_WEBHOOK_DENIED';
+  const window=fgConferenceProjection_(day);
+  const now=Date.now();
+  if(now>=window.signatureCloseBefore.getTime())return 'OUTSIDE_RELEASE';
+  if(now>window.signatureOwnUntil.getTime()){
     const snapshot=readTrustedChecklistSnapshot_(day,null,{eventRotation:true,responsibilityOnly:true});
     if(snapshot.responsible.responsibleUid===uid)return 'FG_CONFERENCE_SCHEDULED';
     return fgEffectiveConferenceSigner_(signer)?'FG_CONFERENCE_ALTERNATE':'FG_WEBHOOK_DENIED';
   }
   return checklistSourceTransaction_(function(tx){
-    const signer=evaluationGet_('users',uid,tx);
-    if(!evaluationActiveProfile_(signer,uid)||!hasChecklistSignPermission_(signer))return {writes:[],result:'FG_WEBHOOK_DENIED'};
+    const profile=evaluationGet_('users',uid,tx);
+    if(!evaluationActiveProfile_(profile,uid)||!hasChecklistSignPermission_(profile))return {writes:[],result:'FG_WEBHOOK_DENIED'};
     const snapshot=readTrustedChecklistSnapshot_(day,tx,{eventRotation:true,responsibilityOnly:true});
-    if(snapshot.responsible.responsibleUid!==uid){
-      return {writes:[],result:'FG_CONFERENCE_WAIT'};
-    }
+    if(snapshot.responsible.responsibleUid!==uid)return {writes:[],result:'FG_CONFERENCE_WAIT'};
     const prior=evaluationGet_('checklistResponsibilities',day,tx);
     const {sigla,position}=snapshot.responsible;
     const projection=evaluationWrite_('checklistResponsibilities',day,{day,signatureResponsible:{uid,sigla,position}},prior,['signatureCheckedAt']);
     return {writes:[projection],result:'FG_CONFERENCE_SCHEDULED'};
+  });
+}
+
+function fgConferenceProjection_(day){
+  const hasWindow=function(row){
+    return row?.signatureOwnUntil instanceof Date&&row.signatureCloseBefore instanceof Date;
+  };
+  const existing=evaluationGet_('checklistResponsibilities',day);
+  if(hasWindow(existing))return existing;
+  return checklistSourceTransaction_(function(tx){
+    const prior=evaluationGet_('checklistResponsibilities',day,tx);
+    if(hasWindow(prior))return {writes:[],result:prior};
+    const window=fgConferenceWindow_(day,tx);
+    return {writes:[evaluationWrite_('checklistResponsibilities',day,{day,...window},prior,[])],result:window};
   });
 }
 
@@ -82,8 +96,8 @@ function fgScienceHttp_(event){
     if(request.action!=='settle'||!isValidDateKey(request.day)||!/^[^/\s\x00-\x1f]{1,128}$/.test(request.uid||''))throw Error('FG_WEBHOOK_SCOPE');
     const activation=checklistScienceAssertOperator_();
     const day=request.day;
-    if(day!==checklistSaoPauloDay_())return ospReply_(request.nonce,'OUTSIDE_RELEASE',secret);
-    const cutoff=Utilities.parseDate(fgNextDay_(day)+' 00:00:00','America/Sao_Paulo','yyyy-MM-dd HH:mm:ss');
+    if(day>checklistSaoPauloDay_())return ospReply_(request.nonce,'OUTSIDE_RELEASE',secret);
+    const cutoff=fgConferenceWindow_(day).signatureCloseBefore;
     const acknowledgement=evaluationGet_('checklistSignatureRequests',day);
     if(!fgAcknowledgementOnTime_(acknowledgement,day,cutoff)||acknowledgement.signerUid!==request.uid||
         acknowledgement.acknowledgedAt<activation.activatedAt)return ospReply_(request.nonce,'FG_WEBHOOK_DENIED',secret);

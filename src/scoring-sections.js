@@ -1,7 +1,7 @@
 import {clinicalPolicy} from './clinical-annual.js';
 
 export const scoringSections = [
-  {title:'Checklist diário', note:'Até as 11h, somente o escalado pode assinar a conferência. Depois das 11h e até 23h59, podem assinar o escalado e os demais autorizados. Horário de Brasília.', items:[
+  {title:'Checklist diário', note:'A versão vigente define o horário limite do escalado e o fechamento em horário de Brasília. Após o limite, podem assinar o escalado e membros efetivos autorizados.', items:[
     ['check-credit','Conferência do preceptor',1],['check-debit','Débito do escalado pela conferência',-1]]},
   {title:'Escala diária',note:'O atraso é multiplicado pelo número de ocorrências. Na ausência, o administrador avalia a justificativa e confirma o lançamento.', items:[
     ['delay-debit','Débito por múltiplo de atraso',-1],['absence-debit','Débito sugerido na revisão de ausência',-12]]},
@@ -37,7 +37,7 @@ export const scoringSections = [
   {title:'Grupos de gestão',note:'Nos treinamentos de Gestão de Documentos, o envio final registra a ciência uma vez por pessoa e treinamento. A avaliação usa a maior nota de até duas tentativas. O ranking aplica a pontuação máxima configurada de forma proporcional à nota obtida. As duas tentativas compartilham uma única nota pelas sugestões, limitada a 2 pontos no total por pessoa e treinamento. As duas telas de avaliação consultam a mesma nota. A convocação concluída substitui o crédito de ciência correspondente e preserva a nota da avaliação.',items:[
     ['document-read','Ciência do treinamento confirmada no envio final',1],['document-exam','Avaliação do conteúdo · pontuação máxima no ranking',5],['TRAINING','Conclusão de treinamento obrigatório no ranking',1]]},
   {title:'Ações de melhoria',note:'O administrador ou o gestor indicado confirma a conclusão em Ações e atribui os pontos ao responsável pela execução, uma vez por ação.',fixedItems:[
-    ['Ações propostas nas GRAs','1 ou mais pontos'],
+    ['Ações propostas nas GRAs','2 ou mais pontos'],
     ['Ações dos Indicadores e do NSP','2 ou mais pontos']
   ],items:[]},
   {title:'Tarefas de Gestão',note:'Em Central Administrativa › Ações, o administrador ou gestor autorizado aprova a conclusão de uma tarefa com um único responsável. O crédito entra no ranking na aprovação, uma vez por tarefa.',fixedItems:[

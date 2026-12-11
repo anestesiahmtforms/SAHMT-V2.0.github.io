@@ -120,6 +120,7 @@ test('native receiver validates only the authenticated signer of the persisted c
     fgNextDay_:value=>{assert.equal(value,day);return '2026-11-08';},ospJson_:value=>value,ospMac_:mac,ospEqual_:(a,b)=>a===b,ospReply_:(_nonce,code)=>({code}),
     Utilities:{base64DecodeWebSafe:payload=>Buffer.from(payload,'base64url'),newBlob:data=>({getDataAsString:()=>data.toString()}),parseDate:value=>{assert.equal(value,'2026-11-08 00:00:00');return new Date('2026-11-08T03:00:00Z');}},
     evaluationGet_:(collection,id)=>{assert.equal(collection,'checklistSignatureRequests');assert.equal(id,day);return current;},
+    fgConferenceWindow_:()=>({signatureCloseBefore:new Date('2026-11-08T03:00:00Z')}),
     fgAcknowledgementOnTime_:request=>request===current,
     validateChecklistSignatureRequest_:(request,options)=>{assert.equal(request,current);assert.equal(options.scienceOnly,true);validations++;return 'VALIDATED';}});
   vm.runInContext(source,context);
@@ -134,11 +135,15 @@ test('native receiver validates only the authenticated signer of the persisted c
 
 test('conference preparation resolves the trusted escalado and writes a morning authorization only for that signer',async()=>{
   const source=await readFile(new URL('../apps-script-fg/ScienceWebhook.gs',import.meta.url),'utf8');
-  let instant=Date.parse(day+'T11:00:00-03:00'), writes;
-  const context=vm.createContext({Date:{now:()=>instant,parse:Date.parse},
+  const cutoff=Date.parse(day+'T10:15:00-03:00');
+  const close=Date.parse(day+'T20:01:00-03:00');
+  let instant=cutoff, writes;
+  const TestDate=class extends Date{static now(){return instant;}};
+  const stored={signatureOwnUntil:new TestDate(cutoff),signatureCloseBefore:new TestDate(close)};
+  const context=vm.createContext({Date:TestDate,
     checklistScienceAssertOperator_(){},sahmtRequireFolders_(){},checklistSaoPauloDay_:()=>day,
     checklistSourceTransaction_:work=>{const result=work('tx');writes=result.writes;return result.result;},
-    evaluationGet_:(collection,uid)=>collection==='users'?{uid,active:true,access:true,permissions:{checklistSign:uid!=='unauthorized'}}:null,
+    evaluationGet_:(collection,uid)=>collection==='users'?{uid,active:true,access:true,permissions:{checklistSign:uid!=='unauthorized'}}:stored,
     evaluationActiveProfile_:profile=>profile.active&&profile.access,
     hasChecklistSignPermission_:profile=>profile.permissions.checklistSign,
     fgEffectiveConferenceSigner_:profile=>profile.uid==='alternate',
@@ -159,4 +164,6 @@ test('conference preparation resolves the trusted escalado and writes a morning 
   assert.equal(context.fgPrepareConference_(day,'non-effective'),'FG_WEBHOOK_DENIED');
   assert.equal(context.fgPrepareConference_(day,'scheduled'),'FG_CONFERENCE_SCHEDULED');
   assert.equal(writes,null);
+  instant=close;
+  assert.equal(context.fgPrepareConference_(day,'scheduled'),'OUTSIDE_RELEASE');
 });

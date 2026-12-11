@@ -180,9 +180,10 @@ service cloud.firestore {
     }
     match /checklistSignatureRequests/{requestId} {
       function withinSignatureWindow(data) {
-        let localTime = request.time - duration.value(3, 'h');
-        let cutoff = localTime.date() + duration.value(11, 'h');
-        return localTime > cutoff || scheduledSigner(data);
+        let schedule = get(/databases/$(database)/documents/checklistResponsibilities/$(data.day)).data;
+        return schedule.signatureOwnUntil is timestamp && schedule.signatureCloseBefore is timestamp &&
+          request.time < schedule.signatureCloseBefore &&
+          (request.time > schedule.signatureOwnUntil || scheduledSigner(data));
       }
       function scheduledSigner(data) {
         return exists(/databases/$(database)/documents/checklistResponsibilities/$(data.day)) && recentSignatureAuthorization(data);

@@ -211,7 +211,7 @@ async function signatureHarness({checked = true} = {}) {
     fgChecklistEnabled:true,isChecklistScienceOpen:()=>true,mockConferencePreparation:{prepareFgConference:async()=> 'FG_CONFERENCE_SCHEDULED'},
     mockSignature:{previewChecklistSignatureRequest:()=>waiting.promise}});
   const daily=source.slice(source.indexOf('async function loadDailyChecklist('),source.indexOf('function revealChecklistStation('))
-    .replaceAll("await import('./data.js')",'mockSignature').replace("await import('./fg-science-dispatch.js')",'mockConferencePreparation');
+    .replaceAll("await import('./data.js')",'mockSignature').replaceAll("await import('./fg-science-dispatch.js')",'mockConferencePreparation');
   vm.runInContext(daily,h.ctx);await h.ctx.loadDailyChecklist(stations,scope.day,result,scope);
   return {...h,scope,waiting,prepare:h.nodes.get('#checklist-signature-prepare'),status:h.nodes.get('#checklist-signature-status'),preview:h.nodes.get('#checklist-signature-preview'),dialog};
 }

@@ -470,14 +470,16 @@ function updateChecklistResponsibilityUI() {
   const confirmation = conference?.confirmation;
   const localPending = checklistLocalIntent?.uid === scope.uid && checklistLocalIntent?.day === scope.day;
   const signer = document.querySelector('#checklist-conference-signer');
-  if (signer) { signer.textContent = confirmation?.signerName || (localPending ? checklistLocalIntent.signerName + ' · aguarda revalidação online' : ''); signer.hidden = !confirmation && !localPending; }
+  if (signer) { signer.textContent = confirmation?.signerName ? confirmation.signerName + (confirmation.pending ? ' · pontuação pendente' : confirmation.underReview ? ' · requer revisão' : '') : (localPending ? checklistLocalIntent.signerName + ' · aguarda revalidação online' : ''); signer.hidden = !confirmation && !localPending; }
+  const retry = document.querySelector('#checklist-retry-scoring');
+  if (retry) retry.hidden = !confirmation?.pending || !confirmation?.canRetry || conference.fromCache || conference.hasPendingWrites;
   if (prepare) {
     prepare.classList?.toggle('checklist-confirmation-button--scheduled', confirmation?.kind === 'scheduled');
     prepare.classList?.toggle('checklist-confirmation-button--alternate', confirmation?.kind === 'alternate');
     prepare.classList?.toggle('checklist-confirmation-button--recorded', confirmation?.kind === 'recorded');
     prepare.disabled = checklistScienceDeadlinePassed(scope) || !checklistLocalConferenceCurrent(scope, checklistReportContext?.fingerprint) && (!checklistConferenceCanOpen(scope) || !checklistSignatureCurrent(scope, checklistReportContext?.fingerprint));
     if (confirmation) prepare.title = 'Conferência registrada por ' + confirmation.signerName;
-    else if(checklistScienceDeadlinePassed(scope))prepare.title='Prazo de ciência encerrado às 23h59 (São Paulo).';
+    else if(checklistScienceDeadlinePassed(scope))prepare.title='Prazo de ciência encerrado (horário de Brasília).';
   }
   if (confirmation) {
     const dialog = document.querySelector('#checklist-confirmation-dialog');
@@ -2565,7 +2567,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
           : '';
     const canPrepareSignature = dayMode === 'today' && applicableStations.length > 0 && conferenceReadiness.ready && !pendingChecklistWrites && !result.historyIncomplete && !result.truncated;
     const byDemand = checklistReportByDemand(day);
-    const signatureMarkup = `<footer class="checklist-confirmation-footer"><div class="checklist-rotation-summary"><span>ESCALADO</span><strong id="checklist-rotation-name"${byDemand ? ' class="checklist-rotation-name--by-demand"' : ''} role="status" aria-live="polite">${byDemand ? checklistByDemandLabel : 'Consultando escala…'}</strong></div><div class="checklist-confirmation-actions"><button class="secondary-button checklist-confirmation-button" id="checklist-signature-prepare" type="button" disabled><span>CONFERÊNCIA DO PRECEPTOR</span><strong id="checklist-conference-signer" hidden></strong></button></div></footer><dialog class="checklist-confirmation-dialog" id="checklist-confirmation-dialog" aria-labelledby="checklist-confirmation-title"><header><h3 id="checklist-confirmation-title" tabindex="-1">CONFERÊNCIA DO PRECEPTOR</h3></header><p class="checklist-preceptor-name"><strong id="checklist-preceptor-name"></strong></p><p id="checklist-signature-status" class="record-meta" role="status" aria-live="polite">${signatureUnavailableReason}</p><div id="checklist-signature-preview"></div><footer class="checklist-confirmation-dialog__footer"><form method="dialog"><button class="secondary-button" type="submit">VOLTAR</button></form></footer></dialog>`;
+    const signatureMarkup = `<footer class="checklist-confirmation-footer"><div class="checklist-rotation-summary"><span>ESCALADO</span><strong id="checklist-rotation-name"${byDemand ? ' class="checklist-rotation-name--by-demand"' : ''} role="status" aria-live="polite">${byDemand ? checklistByDemandLabel : 'Consultando escala…'}</strong></div><div class="checklist-confirmation-actions"><button class="secondary-button checklist-confirmation-button" id="checklist-signature-prepare" type="button" disabled><span>CONFERÊNCIA DO PRECEPTOR</span><strong id="checklist-conference-signer" hidden></strong></button><button class="secondary-button" id="checklist-retry-scoring" type="button" hidden>Reprocessar pontuação</button><small id="checklist-retry-scoring-status" role="status"></small></div></footer><dialog class="checklist-confirmation-dialog" id="checklist-confirmation-dialog" aria-labelledby="checklist-confirmation-title"><header><h3 id="checklist-confirmation-title" tabindex="-1">CONFERÊNCIA DO PRECEPTOR</h3></header><p class="checklist-preceptor-name"><strong id="checklist-preceptor-name"></strong></p><p id="checklist-signature-status" class="record-meta" role="status" aria-live="polite">${signatureUnavailableReason}</p><div id="checklist-signature-preview"></div><footer class="checklist-confirmation-dialog__footer"><form method="dialog"><button class="secondary-button" type="submit">VOLTAR</button></form></footer></dialog>`;
     reconcileReportMarkup(content, `<div class="checklist-daily-layout"><div class="checklist-daily-notices">${result.recordsUnavailable ? '<p class="sync-state">Arsenais salvos neste aparelho. Os registros deste dia ainda não estão disponíveis; a conferência aguarda validação.</p>' : result.stale ? '<p class="sync-state">Sem conexão: exibindo os registros salvos neste aparelho.</p>' : ''}${result.historyIncomplete && !result.recordsUnavailable ? '<p class="sync-state">Sem conexão: o catálogo mudou desde a última consulta; algumas heranças podem estar ausentes.</p>' : ''}${dayMode === 'history' ? '<p class="sync-state">Data histórica: consulta somente; registros são feitos no Checklist de hoje.</p>' : ''}${summaryCards}</div>${stationGrid}${signatureMarkup}</div>`, {preserveSelectors: ['#checklist-confirmation-dialog[open]']});
     content.querySelectorAll('[data-checklist-select]').forEach((button) => button.onclick = () => {
       if (!reportScopeCurrent(scope)) return;
@@ -2580,6 +2582,26 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
     };
     updateChecklistResponsibilityUI();
     if (prepareSignature) prepareSignature.title = signatureUnavailableReason || (dayMode !== 'today' ? 'Consulta histórica: a confirmação é feita no dia atual.' : '');
+    const retryScoring = content.querySelector('#checklist-retry-scoring');
+    if (retryScoring) retryScoring.onclick = async () => {
+      const conference = checklistConferenceLive;
+      if (!reportScopeCurrent(scope) || conference?.key !== scope.key || !conference.confirmation?.canRetry || retryScoring.disabled) return;
+      const status = content.querySelector('#checklist-retry-scoring-status');
+      retryScoring.disabled = true;
+      status.textContent = 'Reprocessando a pontuação…';
+      try {
+        const {dispatchFgScience} = await import('./fg-science-dispatch.js');
+        const result = await dispatchFgScience({day, uid});
+        if (reportScopeCurrent(scope) && retryScoring.isConnected) status.textContent =
+          result === 'VALIDATED' || result === 'DUPLICATE' ? 'Apuração concluída. Confira o extrato de pontos.' :
+          result === 'NEEDS_REVIEW' || result === 'REJECTED' ? 'A conferência precisa de revisão.' :
+          'A pontuação ainda está pendente. Tente novamente ou solicite revisão à administração.';
+      } catch {
+        if (reportScopeCurrent(scope) && retryScoring.isConnected) status.textContent = 'Não foi possível consultar a apuração. Tente novamente.';
+      } finally {
+        if (retryScoring.isConnected) retryScoring.disabled = false;
+      }
+    };
     const prepareChecklistConfirmation = async (alternateAccepted = false) => {
       if(checklistScienceDeadlinePassed(scope)){updateChecklistResponsibilityUI();return;}
       if (!canPrepareSignature || !checklistConferenceCanOpen(scope) || !checklistSignatureCurrent(scope, fingerprint)) return;
@@ -2621,7 +2643,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
               notice.append(proceed);
               status.textContent = '';
             } else {
-              status.textContent = 'Até as 11h (horário de Brasília), somente o escalado pode assinar.';
+              status.textContent = 'Até o horário limite publicado (Brasília), somente o escalado pode assinar.';
             }
             previewTarget.append(notice);
             return;
@@ -2696,7 +2718,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
             if (!previewCurrent()) return;
             const sigla = String(result.signerSigla || '').trim().toUpperCase();
             checklistConferenceLive = {key: scope.key, ready: true, fromCache: false, hasPendingWrites: false,
-              confirmation: {signerName: result.signerName, kind: sigla && rotation?.sigla ? (sigla === rotation.sigla ? 'scheduled' : 'alternate') : 'recorded', validated: result.status === 'VALIDATED'}};
+              confirmation: {signerName: result.signerName, kind: sigla && rotation?.sigla ? (sigla === rotation.sigla ? 'scheduled' : 'alternate') : 'recorded', validated: result.status === 'VALIDATED', pending: result.status === 'PENDING_VALIDATION', canRetry: result.signerUid === uid}};
             status.textContent = 'Conferência registrada por ' + result.signerName + '.';
             confirmationDialog.close();
             updateChecklistResponsibilityUI();

@@ -96,7 +96,7 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     assert.match(await activeRules.innerText(),/3 pontos por tema/);
     await open(8);
     const actions=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'8. Ações de melhoria'})});
-    assert.deepEqual(await actions.locator('dd').allTextContents(),['1 ou mais pontos','2 ou mais pontos']);
+    assert.deepEqual(await actions.locator('dd').allTextContents(),['2 ou mais pontos','2 ou mais pontos']);
     await open(9);
     const management=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'9. Tarefas de Gestão'})});
     assert.match(await management.locator('p').innerText(),/crédito entra no ranking na aprovação/);

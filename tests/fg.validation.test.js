@@ -16,7 +16,7 @@ function fixture({self=false,categories=['EFETIVO']}={}){
   const snapshot={fingerprint:request.revision,revision:'b'.repeat(64),snapshot:{date:day},responsible:{responsibleUid:scheduled.uid,responsibleName:scheduled.displayName,responsibleEmail:scheduled.email,sigla:'BB',position:1},missing:0};
   const rows=new Map([['users/'+signer.uid,signer],['users/scheduled',scheduled],['checklistSignatureRequests/'+day,request],['checklistScienceRuntime/state',{enabled:true,release:'fg-checklist-independent-v2',activatedAt:new Date('2026-11-06T14:00:00Z') }]]);
   rows.set('userCategories/'+createHash('sha256').update(JSON.stringify(signer.email)).digest('hex'),assignment);
-  const context=vm.createContext({console,Date,Map,Session:{getEffectiveUser:()=>({getEmail:()=> 'sahmtcheck@gmail.com'})},PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'YES'})},ScriptApp:{getScriptId:()=> '1Uz0wbYwRtuRPUVfFgN09S4HM9e5a7QM8D-M9bzZvCI04eRLu5RcDfLJF'},Utilities:{formatDate:()=>day,computeDigest:(_algorithm,text)=>[...createHash('sha256').update(text).digest()],DigestAlgorithm:{SHA_256:'SHA_256'},Charset:{UTF_8:'UTF_8'}}});
+  const context=vm.createContext({console,Date,Map,Session:{getEffectiveUser:()=>({getEmail:()=> 'sahmtcheck@gmail.com'})},PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'YES'})},ScriptApp:{getScriptId:()=> '1Uz0wbYwRtuRPUVfFgN09S4HM9e5a7QM8D-M9bzZvCI04eRLu5RcDfLJF'},Utilities:{formatDate:()=>day,parseDate:value=>new Date(value.replace(' ','T')+'-03:00'),computeDigest:(_algorithm,text)=>[...createHash('sha256').update(text).digest()],DigestAlgorithm:{SHA_256:'SHA_256'},Charset:{UTF_8:'UTF_8'}}});
   vm.runInContext(source,context);context.oscOwner_=()=>{};
   context.evaluationGet_=(collection,id)=>rows.get(collection+'/'+id)||null;
   const realSnapshot=context.readTrustedChecklistSnapshot_;
@@ -53,6 +53,11 @@ test('FG rejects a non-escalado at 11h without settling the day and accepts them
   accepted.request.acknowledgedAt=new Date(day+'T11:00:00.001-03:00');
   assert.equal(accepted.context.validateChecklistSignatureRequest_({id:day},{scienceOnly:true}),'VALIDATED');
   assert.deepEqual(writtenLedgers(accepted).map(row=>row.points),[1,-1]);
+  const closed=fixture();
+  closed.context.fgScoringRuleForDay_=()=>({...publishedRule,closeTime:'20:00'});
+  closed.request.acknowledgedAt=new Date(day+'T20:01:00-03:00');
+  assert.equal(closed.context.validateChecklistSignatureRequest_({id:day},{scienceOnly:true}),'REJECTED');
+  assert.deepEqual(writtenLedgers(closed),[]);
 });
 
 test('publish validates version order and resolves the right rule by service date',()=>{

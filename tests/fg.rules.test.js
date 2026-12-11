@@ -43,19 +43,18 @@ test('FG preserves imported maintenance delays and allows clearing only reschedu
 });
 test('a shared daily acknowledgement uses trusted identity fields and cannot be replaced by another user',async()=>{
   const request={id:day(),day:day(),revision:'a'.repeat(64),signerUid:'member',signerName:'Member',signerSigla:'AA',declaration:true,justification:'Declaro que tomei ciência das informações deste relatório.',status:'PENDING_VALIDATION',recordKind:'ACKNOWLEDGEMENT',acknowledgedAt:serverTimestamp(),rotationSigla:'BB',rotationPosition:1};
-  await seed('checklistResponsibilities/'+day(),{signatureResponsible:{uid:'member',sigla:'BB',position:1},signatureCheckedAt:new Date()});
+  await seed('checklistResponsibilities/'+day(),{signatureResponsible:{uid:'member',sigla:'BB',position:1},signatureCheckedAt:new Date(),signatureOwnUntil:new Date(0),signatureCloseBefore:new Date(Date.now()+60000)});
   await assertSucceeds(setDoc(doc(db(),'checklistSignatureRequests/'+day()),request));
   await assertSucceeds(getDoc(doc(db('other'),'checklistSignatureRequests/'+day())));
   await assertFails(setDoc(doc(db('other'),'checklistSignatureRequests/'+day()),{...request,signerUid:'other',signerName:'Other',signerSigla:'BB'}));
   await assertFails(setDoc(doc(db(),'checklistSignatureRequests/private-id'),{...request,id:'private-id'}));
   await assertFails(updateDoc(doc(db(),'checklistSignatureRequests/'+day()),{status:'VALIDATED',pointsAwarded:1}));
 });
-test('FG requires the server-confirmed escalado through 11h and accepts other authorized signers afterwards',async()=>{
+test('FG enforces the published cutoff including the boundary and accepts authorized signers afterwards',async()=>{
   const original=(await readFile(new URL('../firestore.fg.rules',import.meta.url),'utf8')).replaceAll('\r\n','\n');
-  for(const [clock,alternateAllowed] of [['13:59:59.999',false],['14:00:00.000',false],['14:00:00.001',true]]){
+  for(const [clock,alternateAllowed] of [['13:14:59.999',false],['13:15:00.000',false],['13:15:00.001',true]]){
     const millis=Date.parse('2026-12-11T'+clock+'Z');
-    const rules=original.replace('function withinSignatureWindow(data) {\n        let localTime = request.time',
-      'function withinSignatureWindow(data) {\n        let localTime = timestamp.value('+millis+')');
+    const rules=original.replace('request.time > schedule.signatureOwnUntil','timestamp.value('+millis+') > schedule.signatureOwnUntil');
     assert.notEqual(rules,original);
     const scoped=await initializeTestEnvironment({projectId:'demo-sahmt-fg-sign-window',firestore:{host:'127.0.0.1',port:8494,rules}});
     try{
@@ -64,8 +63,9 @@ test('FG requires the server-confirmed escalado through 11h and accepts other au
         const admin=c.firestore();
         await setDoc(doc(admin,'users/member'),profile);
         await setDoc(doc(admin,'users/other'),{...profile,uid:'other',displayName:'Other',sigla:'BB'});
-        if(!alternateAllowed)await setDoc(doc(admin,'checklistResponsibilities/'+day()),
-          {signatureResponsible:{uid:'member',sigla:'AA',position:1},signatureCheckedAt:new Date()});
+        await setDoc(doc(admin,'checklistResponsibilities/'+day()),
+          {signatureResponsible:{uid:'member',sigla:'AA',position:1},signatureCheckedAt:new Date(),
+           signatureOwnUntil:new Date('2026-12-11T13:15:00Z'),signatureCloseBefore:new Date(Date.now()+60000)});
       });
       const as=uid=>scoped.authenticatedContext(uid,{email_verified:true,aud:'sahmt-checklist-fg',
         sourceProjectId:'sahmt-17a16',moduleStation:'FG',moduleLeaseExpiresAt:Math.floor(Date.now()/1000)+300,
@@ -113,10 +113,15 @@ test('FG administrators change only another users Checklist permissions, preserv
 test('FG server deadline accepts the final minute and rejects yesterday after midnight in São Paulo',async()=>{
   const original=await readFile(new URL('../firestore.fg.rules',import.meta.url),'utf8');
   for(const [instant,allowed]of [['2026-11-08T02:58:59.999Z',true],['2026-11-08T02:59:59.999Z',true],['2026-11-08T03:00:00Z',false]]){
-    const rules=original.replaceAll('let localTime = request.time -','let localTime = timestamp.value('+Date.parse(instant)+') -');
+    const rules=original.replace('let localTime = request.time -','let localTime = timestamp.value('+Date.parse(instant)+') -')
+      .replace('request.time < schedule.signatureCloseBefore','timestamp.value('+Date.parse(instant)+') < schedule.signatureCloseBefore')
+      .replace('request.time > schedule.signatureOwnUntil','timestamp.value('+Date.parse(instant)+') > schedule.signatureOwnUntil');
     const testEnv=await initializeTestEnvironment({projectId:'demo-sahmt-fg-deadline',firestore:{host:'127.0.0.1',port:8494,rules}});
     try{
-      await testEnv.clearFirestore();await testEnv.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'users/member'),profile));
+      await testEnv.clearFirestore();await testEnv.withSecurityRulesDisabled(async c=>{
+        await setDoc(doc(c.firestore(),'users/member'),profile);
+        await setDoc(doc(c.firestore(),'checklistResponsibilities/2026-11-07'),{signatureOwnUntil:new Date('2026-11-07T14:00:00Z'),signatureCloseBefore:new Date('2026-11-08T03:00:00Z')});
+      });
       const database=testEnv.authenticatedContext('member',{email:'member@example.test',email_verified:true,aud:'sahmt-checklist-fg',sourceProjectId:'sahmt-17a16',moduleStation:'FG',moduleLeaseExpiresAt:Math.floor(Date.now()/1000)+300,firebase:{sign_in_provider:'custom'}}).firestore();
       const request={id:'2026-11-07',day:'2026-11-07',revision:'a'.repeat(64),signerUid:'member',signerName:'Member',signerSigla:'AA',declaration:true,justification:'Declaro que tomei ciência das informações deste relatório.',status:'PENDING_VALIDATION',recordKind:'ACKNOWLEDGEMENT',acknowledgedAt:serverTimestamp(),rotationSigla:'BB',rotationPosition:1};
       const write=setDoc(doc(database,'checklistSignatureRequests/'+'2026-11-07'),request);await (allowed?assertSucceeds(write):assertFails(write));

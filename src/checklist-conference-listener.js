@@ -18,7 +18,9 @@ export function checklistConferenceDisplay({day,uid,ownSigla,signatures=[],reque
     request.declaration!==true||typeof request.signerName!=='string'||!request.signerName.trim())return null;
   const sigla=String(request.signerSigla||(request.signerUid===uid?ownSigla:'')||'').trim().toUpperCase();
   const known=/^(?:[A-Z]{2}|L2)$/.test(sigla)&&/^(?:[A-Z]{2}|L2)$/.test(request.rotationSigla||'');
-  return {signerName:request.signerName.trim(),kind:known?(sigla===request.rotationSigla?'scheduled':'alternate'):'recorded',validated:request.status==='VALIDATED'};
+  return {signerName:request.signerName.trim(),kind:known?(sigla===request.rotationSigla?'scheduled':'alternate'):'recorded',validated:request.status==='VALIDATED',
+    ...(request.status==='PENDING_VALIDATION'?{pending:true,canRetry:request.signerUid===uid}:
+      ['REJECTED','STALE','NEEDS_REVIEW'].includes(request.status)?{underReview:true}:{})};
 }
 
 /** One shared daily acknowledgement and a bounded historical signature query. */

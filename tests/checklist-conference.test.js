@@ -19,7 +19,7 @@ test('conference requires a current confirmed check for every active station',()
   assert.equal(dates.checklistConferenceReadiness(day,[{id:'inactive',active:false}],[]).ready,true);
 });
 test('own acknowledgement immediately shows green for scheduled member and yellow for replacement',()=>{
-  assert.deepEqual(checklistConferenceDisplay({day,uid,ownSigla:'AA',request}),{kind:'scheduled',signerName:'Preceptor de teste',validated:false});
+  assert.deepEqual(checklistConferenceDisplay({day,uid,ownSigla:'AA',request}),{kind:'scheduled',signerName:'Preceptor de teste',validated:false,pending:true,canRetry:true});
   assert.equal(checklistConferenceDisplay({day,uid,ownSigla:'BB',request}).kind,'alternate');
 });
 test('historical confirmation compares stored UIDs, not names or the current schedule',()=>{
@@ -66,14 +66,14 @@ test('all viewers see the same shared signer and color even before scoring valid
   const shared={...request,id:day,signerSigla:'BB'};
   for(const viewer of [uid,'another-viewer','read-only-viewer']) {
     assert.deepEqual(checklistConferenceDisplay({day,uid:viewer,ownSigla:'AA',request:shared}),
-      {signerName:request.signerName,kind:'alternate',validated:false});
+      {signerName:request.signerName,kind:'alternate',validated:false,pending:true,canRetry:viewer===uid});
   }
 });
 
 test('shared acknowledgement remains authoritative if an old private signature differs',()=>{
   const shared={...request,id:day,signerUid:'new-first',signerName:'First shared signer',signerSigla:'BB'};
   assert.deepEqual(checklistConferenceDisplay({day,uid:'viewer',request:shared,signatures:[signature]}),
-    {signerName:'First shared signer',kind:'alternate',validated:false});
+    {signerName:'First shared signer',kind:'alternate',validated:false,pending:true,canRetry:false});
 });
 test('read failure fails closed rather than presenting an empty day as unconfirmed',()=>{
   const h=harness();h.own(null);h.watched[1].error(Error('permission-denied'));

@@ -100,14 +100,16 @@ test('GRA assignments record the selected deadline and reject stale date updates
  assert.equal((await list(service,admin,gra.source)).items[0].dueDate,'2027-03-05');
 });
 
-test('GRA accepts one point once while indicator actions retain the two-point minimum',async()=>{
+test('GRA and Indicator approvals require two points and retries do not duplicate the credit',async()=>{
  const {service,source,ledger}=fixture();
  source.get('occurrencePublishedActions/gra-report').dueDate='2027-03-04';
  await update(service,admin,gra,'ASSIGN','executor',0);
- const receipt=await update(service,admin,gra,'COMPLETE',1,1);
- assert.equal(receipt.points,1);
- assert.deepEqual(await update(service,admin,gra,'COMPLETE',1,1),receipt);
- assert.equal(ledger.get('functionalContributionTotals/executor').cents,275);
+ await assert.rejects(update(service,admin,gra,'COMPLETE',1,1),{code:'FI_INPUT_INVALID'});
+ await assert.rejects(update(service,admin,gra,'COMPLETE',1.99,1),{code:'FI_INPUT_INVALID'});
+ const receipt=await update(service,admin,gra,'COMPLETE',2,1);
+ assert.equal(receipt.points,2);
+ assert.deepEqual(await update(service,admin,gra,'COMPLETE',2,1),receipt);
+ assert.equal(ledger.get('functionalContributionTotals/executor').cents,375);
  await update(service,admin,quarter,'ASSIGN','executor',0);
  await assert.rejects(update(service,admin,quarter,'COMPLETE',1,1),{code:'FI_INPUT_INVALID'});
 });

@@ -7,6 +7,11 @@ function fgScoringCutoff_(day,rule,close=false){
   return close?new Date(instant.getTime()+60000):instant;
 }
 
+function fgConferenceWindow_(day,transaction){
+  const rule=fgScoringRuleForDay_(day,transaction)||{ownCutoff:'11:00:00',closeTime:'23:59'};
+  return {signatureOwnUntil:fgScoringCutoff_(day,rule),signatureCloseBefore:fgScoringCutoff_(day,rule,true)};
+}
+
 function fgScoringRuleValues_(data){
   if(!data||!isValidDateKey(data.effectiveDay)||
     ![data.ownCredit,data.substituteCredit,data.debit].every(function(value){return Number.isInteger(value)&&value>=0&&value<=1000;})||

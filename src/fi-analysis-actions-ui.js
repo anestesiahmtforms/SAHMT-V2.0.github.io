@@ -41,7 +41,7 @@ export function mountFiAnalysisActions(host,{request,current,administrator}){
  function renderCard(item){
   const {source,reference,index}=item;
   const gra=source==='occurrencePublishedActions';
-  const minimumPoints=gra?1:2;
+  const minimumPoints=2;
   const identity={source,reference,index};
   const card=doc.createElement('article');
   card.className='fi-contribution-card';
