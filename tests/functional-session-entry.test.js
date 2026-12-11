@@ -525,16 +525,14 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   assert.match(f.rankingResults.innerHTML,/1º.*Ana.*functional-ranking-points">8 pontos/);
   assert.deepEqual(requested,['resident','resident']);
   assert.match(f.detailBody.innerHTML,/data-activity-banner aria-live="polite" hidden/);
+  // Another member's name and total remain visible, but the detailed statement is private.
+  assert.doesNotMatch(f.rankingResults.innerHTML,/data-fk-activity-person="ana"/);
   await f.rankingResults.onclick({target:{closest:()=>({dataset:{fkActivityPerson:'ana'},focus(){}})}});
-  assert.equal(f.detail.open,true);
-  assert.equal(f.detailTitle.textContent,'Atividades pontuadas');
-  assert.equal(f.activityName.textContent,'Ana');
-  assert.equal(f.activityName['data-member-group'],'resident');
-  assert.equal(f.detailBody.scrollTop,0);
-  assert.match(f.activityBody.innerHTML,/Atividade pontuada/);
-  f.activityBody.replaceChildren=()=>{};
-  f.rankingBack.click({preventDefault(){}});
   assert.equal(f.detailTitle.textContent,'Classificação · Residentes');
+  assert.equal(f.activityName.hidden,true);
+  assert.ok(!requested.some(value=>typeof value==='object'&&value.subjectUid));
+  f.rankingBack.click({preventDefault(){}});
+  assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
   f.rankingBack.click({preventDefault(){}});f.tick();await turn();
   assert.equal(f.detail.open,true);
   assert.equal(requested.length,2);
