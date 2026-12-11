@@ -48,7 +48,7 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     });
     page.setDefaultTimeout(5000);
     const menu=page.locator('.score-menu-button'),modal=page.locator('.score-theme-dialog');
-    assert.equal(await menu.count(),12);
+    assert.equal(await menu.count(),13);
     const open=async n=>{
       if(await modal.isVisible())await modal.locator('footer button').click();
       await menu.nth(n-1).click();
@@ -73,7 +73,7 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
       assert.ok(await menu.nth(3).evaluate(el=>document.activeElement===el));
     }
     await page.setViewportSize({width:320,height:568});
-    for(let i=1;i<=12;i++){
+    for(let i=1;i<=13;i++){
       await open(i);
       assert.ok(await modal.locator('.score-sections').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'tema '+i);
     }
@@ -142,6 +142,11 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     assert.deepEqual(await page.evaluate(()=>window.savedRules.at(-1)),[
       'TRAINING-treinamento-novo~2',{module:'Grupos de gestão',activity:'Novo treinamento · Versão 2',points:3},'admin',0
     ]);
+    await open(13);
+    assert.match(await modal.locator('h3').innerText(),/Ajuste Administrativo/);
+    assert.match(await modal.locator('dl').innerText(),/Somente o administrador define o valor/);
+    assert.match(await modal.locator('dl').innerText(),/valor registrado uma única vez/);
+    assert.equal(await modal.getByRole('spinbutton').count(),0);
     await open(3);
     assert.equal(await prior.inputValue(),'5');
     await modal.locator('footer button').click();

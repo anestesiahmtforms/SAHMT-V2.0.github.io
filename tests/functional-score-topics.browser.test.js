@@ -78,3 +78,15 @@ test('o banner central mantém o título e o retorno fixos enquanto os temas abr
     }
   }finally{await browser.close();}
 });
+
+test('ajustes antigos e novos usam seu próprio cartão sem repetir os créditos',()=>{
+  const html=renderRankingActivityDetails(person,[
+    {source:'CONTRIBUTION',entries:[review,{label:'Ajuste administrativo · Conferência do Checklist',when:Date.parse('2026-12-10T13:00:00Z'),points:-3}]},
+    {source:'ADMINISTRATIVE_ADJUSTMENT',entries:[{label:'Compensação registrada',points:2}]}
+  ]);
+  const cards=html.split('<section').slice(1);
+  const adjusted=cards.find(card=>card.includes('Ajuste Administrativo'));
+  assert.match(adjusted,/-1 ponto[\s\S]*10\/12\/2026.*10:00/);
+  assert.match(adjusted,/Compensação registrada/);
+  assert.doesNotMatch(cards.find(card=>card.includes('Contribuições da Equipe')),/Conferência do Checklist|Compensação registrada/);
+});

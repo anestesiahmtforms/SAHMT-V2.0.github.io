@@ -15,6 +15,7 @@ import {operationalContentAllowed,operationalFolderState} from './operational-fo
 import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
+import {contributionActivitySource,scoreActivityCard} from './scoring-activity-links.js';
 import {renderRankingMonitor} from './functional-ranking-monitor.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
 import {normalizePercentage,renderFunctionalTotalPerformance} from './functional-total-performance.js';
@@ -322,14 +323,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         :'<p role="status">'+(entriesFailed?'O extrato de atividades está indisponível no momento.':'Carregando atividades pontuadas…')+'</p>';
       if(entriesFailed)activities+='<button type="button" class="secondary-button" data-performance-history>Tentar carregar o extrato</button>';
     }
-    const reviewTopic=(education,label,color)=>{
-      const rows=contributions.rows.filter(row=>/^clinical-ead-\d{4}$/.test(row.source)===education);
+    const reviewTopic=(source,color)=>{
+      const rows=contributions.rows.filter(row=>contributionActivitySource(row.source)===source);
       if(!rows.length)return '';
-      return renderScoreTopic(label,rows,renderScoreHistory(rows,row=>'<li><div><strong>'+escapeHtml(row.title)+'</strong>'+
+      return renderScoreTopic(scoreActivityCard(source),rows,renderScoreHistory(rows,row=>'<li><div><strong>'+escapeHtml(row.title)+'</strong>'+
         (row.when?'<small>'+escapeHtml(formatDisplayDateTime(row.when))+'</small>':'')+'</div><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>'),color);
     };
     const reviews=contributions
-      ?reviewTopic(true,'Educação Continuada',1)+reviewTopic(false,'Contribuições da Equipe',3)
+      ?reviewTopic('CLINICAL_EDUCATION',1)+reviewTopic('CONTRIBUTION',3)+reviewTopic('ADMINISTRATIVE_ADJUSTMENT',2)
       :contributionsFailed?'<p role="status">Histórico das contribuições indisponível no momento.</p>'+
         '<button type="button" class="secondary-button" data-contribution-history>Tentar carregar o histórico</button>'
         :'<p role="status">Carregando o histórico das contribuições…</p>';

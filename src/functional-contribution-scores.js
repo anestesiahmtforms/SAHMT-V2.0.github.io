@@ -5,6 +5,7 @@ const scores='functionalContributionScores';
 const totals='functionalContributionTotals';
 const pageSize=20;
 const centsDisplay=cents=>cents/100;
+const isAdjustment=source=>source==='checklist-adjustment'||source==='administrative-adjustment';
 const validScore=(row,id)=>row?.id===id&&Number.isInteger(row.cents)&&row.cents>=0&&row.cents<=100000&&Number.isInteger(row.version);
 
 export async function readContributionScores(ids){
@@ -57,11 +58,11 @@ export async function readContributionHistory(uid,after=null,onTotal=()=>{}){
  const snapshot=await getDocsFromServer(query(collection(db,scores),where('uid','==',uid),orderBy(documentId()),...(after?[startAfter(after)]:[]),limit(pageSize)));
  return {total:points,rows:snapshot.docs.filter(row=>{
   const data=row.data();
-  return validScore(data,row.id)||(data.source==='checklist-adjustment'&&data.id===row.id&&Number.isInteger(data.version)&&Number.isSafeInteger(data.cents)&&data.cents<0);
+  return validScore(data,row.id)||(isAdjustment(data.source)&&data.id===row.id&&Number.isInteger(data.version)&&Number.isSafeInteger(data.cents)&&data.cents<0);
  }).map(row=>{
   const {title,source,cents}=row.data();
   const data=row.data();
-  const at=source==='checklist-adjustment'?(data.activityAt??data.updatedAt):data.updatedAt;
+  const at=isAdjustment(source)?(data.activityAt??data.updatedAt):data.updatedAt;
   return {title,source,points:centsDisplay(cents),...(at?{when:at.toMillis?.()??at}:{})};
  }),next:snapshot.docs.length===pageSize?snapshot.docs.at(-1):null};
 }

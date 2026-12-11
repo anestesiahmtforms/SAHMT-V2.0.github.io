@@ -229,10 +229,11 @@ function readActivityRanking_(input) {
       if(historyCursor===nextHistory||!historySnapshot.readTime||i===24)throw Error('FK_ACTIVITY_UNAVAILABLE');
       historyCursor=nextHistory;
     }
-    var byTopic={CONTRIBUTION:[],CLINICAL_EDUCATION:[]};
+    var byTopic={CONTRIBUTION:[],CLINICAL_EDUCATION:[],ADMINISTRATIVE_ADJUSTMENT:[]};
     contributions.forEach(function(row){
-      var activityAt=row.source==='checklist-adjustment'?fkScoreDate_(row.activityAt):null;
-      var topic=/^clinical-ead-\d{4}$/.test(row.source)?'CLINICAL_EDUCATION':'CONTRIBUTION';
+      var adjustment=row.source==='checklist-adjustment'||row.source==='administrative-adjustment';
+      var activityAt=adjustment?fkScoreDate_(row.activityAt):null;
+      var topic=adjustment?'ADMINISTRATIVE_ADJUSTMENT':/^clinical-ead-\d{4}$/.test(row.source)?'CLINICAL_EDUCATION':'CONTRIBUTION';
       byTopic[topic].push({label:row.title,when:activityAt||row.updatedAt,points:row.cents/100});
     });
     Object.keys(byTopic).forEach(function(topic){

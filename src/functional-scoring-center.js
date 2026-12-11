@@ -122,6 +122,12 @@ export async function mountScoringCenter(body, client, uid, current) {
   for(const [id,title] of Object.entries(SURVEY_ACTIVITIES))row(sections[3], activityRuleId({kind:'SURVEY',id}), 'Pesquisas obrigatórias', title,1,{parent:'SURVEY'});
   const catalogue=addSection('Atividades vinculadas',
     'Novas atividades aparecem aqui quando o módulo de origem as disponibiliza para pontuação. As regras por edição valem para novas conclusões.');
+  const adjustments=addSection('Ajuste Administrativo',
+    'Consulte as regras de exibição e apuração dos ajustes administrativos.');
+  adjustments.insertAdjacentHTML('beforeend','<dl class="score-fixed-rules">'+
+    '<div><dt>Origem</dt><dd>Somente o administrador define o valor de cada ajuste. O valor pode variar de um lançamento para outro, como crédito ou débito.</dd></div>'+
+    '<div><dt>Extrato e ranking</dt><dd>O lançamento fica no cartão Ajuste Administrativo em Atividades Pontuadas. O saldo do ranking considera o valor registrado uma única vez.</dd></div>'+
+    '<div><dt>Data e hora</dt><dd>O extrato mostra a data e hora da atividade quando informadas. Caso contrário, mostra o horário do lançamento.</dd></div></dl>');
   const catalogStatus=document.createElement('p');
   catalogStatus.setAttribute('role','status');
   catalogStatus.textContent='Consultando os catálogos de origem…';

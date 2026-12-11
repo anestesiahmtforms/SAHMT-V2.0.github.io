@@ -1,3 +1,4 @@
+import {contributionActivitySource,scoreActivityCard} from '../src/scoring-activity-links.js';
 import {renderRankingMonitor} from '../src/functional-ranking-monitor.js';
 import {renderOperationalFolderDirectory} from '../src/operational-folder-directory.js';
 import {formatCalendarDuration,formatDisplayDateTime} from '../src/date-format.js';
@@ -202,7 +203,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const context=vm.createContext({obligationModule,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
   functionalResponseTopics:responseTopics,functionalSurveyTopics:['climate','stress','epidemiological'],
   loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
-  renderRankingMonitor,renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
+  contributionActivitySource,scoreActivityCard,renderRankingMonitor,renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
   communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
   scoreRulesModule:{...scoreContext,readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
@@ -363,7 +364,7 @@ test('the direct activities entry contains native entries, reconciled obligation
  ]);
  const obligationItems=[{kind:'SURVEY',activityId:'climate',edition:'2026',status:'COMPLETED',title:'Pesquisa obrigatória concluída',completedAt:updatedAt-1000,deadlineAt:updatedAt}];
  const f=ui({scoreDocs,obligationItems,contributionHistory:async(_uid,_after,onTotal)=>{
-  contributionReads++;onTotal?.(2.5);return {total:2.5,rows:[{title:'Material revisado',points:2.5}],next:null};
+  contributionReads++;onTotal?.(2.5);return {total:-0.5,rows:[{title:'Material revisado',points:2.5},{title:'Conferência corrigida',source:'checklist-adjustment',points:-3}],next:null};
  }}),cleanup=await f.run();
  try{
   f.openDetailedActivities();await turn();
@@ -371,6 +372,7 @@ test('the direct activities entry contains native entries, reconciled obligation
   assert.match(f.detailBody.innerHTML,/Atividades pontuadas[\s\S]*Checklist diário concluído/);
   assert.match(f.detailBody.innerHTML,/Atividades obrigatórias[\s\S]*Pesquisa obrigatória concluída/);
   assert.match(f.detailBody.innerHTML,/Contribuições da Equipe[\s\S]*Material revisado[\s\S]*2,5 pontos/);
+  assert.match(f.detailBody.innerHTML,/Ajuste Administrativo[\s\S]*-3 pontos[\s\S]*Conferência corrigida/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Crédito já substituído|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|SEU DESEMPENHO FINAL/);
   assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);
   assert.equal(contributionReads,1);

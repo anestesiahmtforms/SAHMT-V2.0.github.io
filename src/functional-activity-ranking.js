@@ -175,6 +175,15 @@ export function toggleScoreTopic(button){
   if(!panel.hidden)button.scrollIntoView({block:'nearest'});
 }
 
+function rankingEntrySource(source,entry){
+  // Older published versions grouped these entries under Contribuições.
+  if(source==='CONTRIBUTION'){
+    if(/^Ajuste administrativo · /.test(entry.label))return 'ADMINISTRATIVE_ADJUSTMENT';
+    if(/^Educação Continuada Institucional · EAD \d{4} · \d+\/\d+ participações/.test(entry.label))return 'CLINICAL_EDUCATION';
+  }
+  return entry.credit?.kind??source;
+}
+
 export function renderRankingActivityDetails(person, sections=[]){
   const grouped=new Map();
   function add(source,name,when,points){
@@ -185,9 +194,7 @@ export function renderRankingActivityDetails(person, sections=[]){
   }
   for(const section of sections)for(const entry of section.entries??[]){
     if(!entry.credit||!person.replacedCredits.has(activityCreditKey(entry.credit)))
-      // Older gateways returned annual EAD credits without a separate source.
-      add(section.source==='CONTRIBUTION'&&/^Educação Continuada Institucional · EAD \d{4} · \d+\/\d+ participações/.test(entry.label)
-        ?'CLINICAL_EDUCATION':entry.credit?.kind??section.source,entry.label,entry.when,entry.points);
+      add(rankingEntrySource(section.source,entry),entry.label,entry.when,entry.points);
   }
   for(const row of person.activities.values())add(row.kind,row.title,row.completedAt??row.deadlineAt,row.points);
   if(!grouped.size)return '<p>Nenhuma atividade pontuada disponível.</p>';

@@ -24,9 +24,14 @@ export function creditActivityRuleIds(activity){
 
 export const scoreActivityCard=source=>Object.hasOwn(activityCards,source)?activityCards[source]:'Outras atividades';
 
+export function contributionActivitySource(source){
+  if(source==='checklist-adjustment'||source==='administrative-adjustment')return 'ADMINISTRATIVE_ADJUSTMENT';
+  return /^clinical-ead-\d{4}$/.test(source)?'CLINICAL_EDUCATION':'CONTRIBUTION';
+}
+
 const activityCards=Object.freeze({
   MONTHLY:'Atividades obrigatórias',TRAINING:'Treinamentos obrigatórios',SURVEY:'Pesquisas',
-  FB:'Gestão e treinamentos',CLINICAL_EDUCATION:'Educação Continuada',
+  FB:'Gestão e treinamentos',CLINICAL_EDUCATION:'Educação Continuada',ADMINISTRATIVE_ADJUSTMENT:'Ajuste Administrativo',
   FC:'Registros e Indicadores',FE:'Pesquisas',FG:'Checklist Diário',FJ:'Escala',
   CONTRIBUTION:'Contribuições da Equipe'
 });
