@@ -60,7 +60,7 @@ export async function mountScoringCenter(body, client, uid, current) {
     section.append(form);
   }
   const sections=scoringSections.map(({title,note,items,fixedItems,settingsTitle},i)=>{
-    const section=addSection((i+1)+'. '+title,i<2?'':note);
+    const section=addSection((i+1)+'. '+title,i===1?'':note);
     if(i<2){
       for(const [id] of items)rendered.add(id);
       return section;

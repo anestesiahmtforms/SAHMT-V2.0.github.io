@@ -1,5 +1,5 @@
 export const scoringSections = [
-  {title:'Checklist diário', note:'Dias úteis, exceto feriados. O próprio escalado recebe crédito até as 11h. Depois, a conferência até 23h59 compensa o débito.', items:[
+  {title:'Checklist diário', note:'Até as 11h, somente o escalado pode assinar a conferência. Depois das 11h e até 23h59, podem assinar o escalado e os demais autorizados. Horário de Brasília.', items:[
     ['check-credit','Conferência do preceptor',1],['check-debit','Débito do escalado pela conferência',-1]]},
   {title:'Escala diária',note:'O atraso é multiplicado pelo número de ocorrências. Na ausência, o administrador avalia a justificativa e confirma o lançamento.', items:[
     ['delay-debit','Débito por múltiplo de atraso',-1],['absence-debit','Débito sugerido na revisão de ausência',-12]]},

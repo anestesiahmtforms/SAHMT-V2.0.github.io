@@ -63,6 +63,11 @@ function validateChecklistSignatureRequest_(request, options) {
         snapshot.responsible.sigla !== current.rotationSigla || snapshot.responsible.position !== current.rotationPosition)) {
       return reject('NEEDS_REVIEW', 'O rodízio mudou após a ciência. O registro foi preservado sem atribuir pontos.');
     }
+    if (isAcknowledgement && current.day === checklistSaoPauloDay_() &&
+        current.acknowledgedAt.getTime() <= Date.parse(current.day + 'T11:00:00-03:00') &&
+        current.signerUid !== snapshot.responsible.responsibleUid) {
+      return reject('REJECTED', 'Até as 11h, somente o escalado pode assinar a conferência.');
+    }
     const signatureId = current.day + '_' + snapshot.revision;
     const existing = evaluationGet_('checklistSignatures', signatureId, transaction);
     if (existing) return {writes: [projectionWrite, evaluationWrite_('checklistSignatureRequests', current.id, {

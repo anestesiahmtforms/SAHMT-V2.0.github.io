@@ -1,6 +1,26 @@
 const FG_SCIENCE_SECRET_PROPERTY='FG_SCIENCE_HMAC_SECRET';
 const FG_SCIENCE_ADMIN_ACTIONS_=['rules-read','rules-draft','rules-publish','rules-preview','incident-read','incident-record','incident-correct'];
 
+function fgPrepareConference_(day,uid){
+  checklistScienceAssertOperator_();
+  sahmtRequireFolders_(['operacao/checklist']);
+  if(day!==checklistSaoPauloDay_())return 'OUTSIDE_RELEASE';
+  return checklistSourceTransaction_(function(tx){
+    const signer=evaluationGet_('users',uid,tx);
+    if(!evaluationActiveProfile_(signer,uid)||!hasChecklistSignPermission_(signer))return {writes:[],result:'FG_WEBHOOK_DENIED'};
+    const snapshot=readTrustedChecklistSnapshot_(day,tx,{eventRotation:true,responsibilityOnly:true});
+    const beforeCutoff=Date.now()<=Date.parse(day+'T11:00:00-03:00');
+    if(snapshot.responsible.responsibleUid!==uid){
+      return {writes:[],result:beforeCutoff?'FG_CONFERENCE_WAIT':'FG_CONFERENCE_ALTERNATE'};
+    }
+    if(!beforeCutoff)return {writes:[],result:'FG_CONFERENCE_SCHEDULED'};
+    const prior=evaluationGet_('checklistResponsibilities',day,tx);
+    const {sigla,position}=snapshot.responsible;
+    const projection=evaluationWrite_('checklistResponsibilities',day,{day,signatureResponsible:{uid,sigla,position}},prior,['signatureCheckedAt']);
+    return {writes:[projection],result:'FG_CONFERENCE_SCHEDULED'};
+  });
+}
+
 function fgScienceAdministrativeReply_(request,secret){
   if(!/^[^/\s\x00-\x1f]{1,128}$/.test(request.uid||'')||request.email!=='wx2064@gmail.com'||
     !request.data||typeof request.data!=='object'||Array.isArray(request.data))return ospReply_(request.nonce,'FG_WEBHOOK_DENIED',secret);
@@ -50,6 +70,9 @@ function fgScienceHttp_(event){
     fgNativeOwner_();
     if(request.action==='probe')return ospReply_(request.nonce,'FG_WEBHOOK_CALENDAR_READY',secret);
     if(FG_SCIENCE_ADMIN_ACTIONS_.includes(request.action))return fgScienceAdministrativeReply_(request,secret);
+    if(request.action==='prepare-conference'&&isValidDateKey(request.day)&&/^[^/\s\x00-\x1f]{1,128}$/.test(request.uid||'')){
+      return ospReply_(request.nonce,fgPrepareConference_(request.day,request.uid),secret);
+    }
     if(request.action!=='settle'||!isValidDateKey(request.day)||!/^[^/\s\x00-\x1f]{1,128}$/.test(request.uid||''))throw Error('FG_WEBHOOK_SCOPE');
     const activation=checklistScienceAssertOperator_();
     const day=request.day;

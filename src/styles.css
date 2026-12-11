@@ -1846,6 +1846,8 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 .checklist-confirmation-dialog #checklist-signature-preview{max-height:none;overflow:visible}
 .checklist-confirmation-dialog .checklist-signature-review{display:grid;gap:10px}
 .checklist-confirmation-dialog .checklist-signature-review p{margin:0;font-size:.8rem;line-height:1.35}
+.checklist-conference-advisory{display:grid;gap:12px;padding:14px;border:1px solid #d9b568;border-radius:11px;background:#fff7e2;color:#49340a}
+.checklist-conference-advisory p{margin:0;line-height:1.5}
 .checklist-confirmation-dialog .checklist-preceptor-name{margin:0;text-align:center;font-size:1.05rem;line-height:1.35;overflow-wrap:anywhere}
 .checklist-confirmation-dialog #checklist-signature-status{margin:0;text-align:center}
 .checklist-confirmation-dialog #checklist-signature-status:empty{display:none}

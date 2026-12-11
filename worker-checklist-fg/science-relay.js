@@ -51,8 +51,9 @@ export async function relayFgScience(request,env,{verify=verifyFaSession,relay=c
     const body=await boundedJson(request,16384);
     if(!object(body))return json('FG_SCIENCE_INPUT',400);
     const administrative=scoringActions.has(body.action);
+    const preparation=body.action==='prepare-conference';
     if(administrative?Object.keys(body).length!==2||!object(body.data):
-      Object.keys(body).length!==1||!isValidDateKey(body.day))return json('FG_SCIENCE_INPUT',400);
+      Object.keys(body).length!==(preparation?2:1)||!isValidDateKey(body.day))return json('FG_SCIENCE_INPUT',400);
     const actor=await verify(request.headers.get('Authorization'),{apiKey:env.FA_PUBLIC_API_KEY,googleActor:administrative});
     if(!actor.emailVerified)return json('FG_SCIENCE_DENIED',403);
     if(administrative){
@@ -68,7 +69,8 @@ export async function relayFgScience(request,env,{verify=verifyFaSession,relay=c
       if(result.data===null&&(result.code.startsWith('FG_RULE_')||result.code.startsWith('FG_INCIDENT_')))return json(result.code,422);
       return json(result.code,200,result.data);
     }
-    const code=await relay({url:env.FG_SCIENCE_WEBHOOK_URL,secret:env.FG_SCORING_SHARED_SECRET,action:'settle',day:body.day,uid:actor.uid});
+    const code=await relay({url:env.FG_SCIENCE_WEBHOOK_URL,secret:env.FG_SCORING_SHARED_SECRET,action:preparation?'prepare-conference':'settle',day:body.day,uid:actor.uid});
+    if(preparation&&['FG_CONFERENCE_SCHEDULED','FG_CONFERENCE_WAIT','FG_CONFERENCE_ALTERNATE','OUTSIDE_RELEASE'].includes(code))return json(code,200);
     if(['VALIDATED','DUPLICATE','NEEDS_REVIEW','REJECTED','OUTSIDE_RELEASE'].includes(code))return json(code,200);
     if(code==='FG_WEBHOOK_DENIED')return json('FG_SCIENCE_DENIED',403);
     return json('FG_SCIENCE_RETRY',503);

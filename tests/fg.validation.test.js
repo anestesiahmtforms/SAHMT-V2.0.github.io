@@ -44,6 +44,17 @@ test('trusted FG acceptance commits signature, daily receipt, +1 and -1 together
 const publishedRule={version:2,effectiveDay:day,ownCredit:2,substituteCredit:3,debit:4,
   ownCutoff:'11:00:00',closeTime:'23:59',exemptWeekends:true,exemptNational:true,extraHolidays:[]};
 
+test('FG rejects a non-escalado at 11h without settling the day and accepts them immediately after',()=>{
+  const blocked=fixture();
+  blocked.request.acknowledgedAt=new Date(day+'T11:00:00-03:00');
+  assert.equal(blocked.context.validateChecklistSignatureRequest_({id:day},{scienceOnly:true}),'REJECTED');
+  assert.deepEqual(Array.from(blocked.commits[0],write=>write.update.name.split('/documents/')[1]),['checklistSignatureRequests/'+day]);
+  const accepted=fixture();
+  accepted.request.acknowledgedAt=new Date(day+'T11:00:00.001-03:00');
+  assert.equal(accepted.context.validateChecklistSignatureRequest_({id:day},{scienceOnly:true}),'VALIDATED');
+  assert.deepEqual(writtenLedgers(accepted).map(row=>row.points),[1,-1]);
+});
+
 test('publish validates version order and resolves the right rule by service date',()=>{
   const f=fixture(),created=[];
   f.context.fgInstallScoringRecovery_=()=>{};

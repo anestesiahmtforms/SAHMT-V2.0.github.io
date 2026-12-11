@@ -129,3 +129,30 @@ test('native receiver validates only the authenticated signer of the persisted c
   assert.equal(send('author'),'VALIDATED');
   assert.equal(validations,1);
 });
+
+test('conference preparation resolves the trusted escalado and writes a morning authorization only for that signer',async()=>{
+  const source=await readFile(new URL('../apps-script-fg/ScienceWebhook.gs',import.meta.url),'utf8');
+  let instant=Date.parse(day+'T11:00:00-03:00'), writes;
+  const context=vm.createContext({Date:{now:()=>instant,parse:Date.parse},
+    checklistScienceAssertOperator_(){},sahmtRequireFolders_(){},checklistSaoPauloDay_:()=>day,
+    checklistSourceTransaction_:work=>{const result=work('tx');writes=result.writes;return result.result;},
+    evaluationGet_:(collection,uid)=>collection==='users'?{uid,active:true,access:true,permissions:{checklistSign:uid!=='unauthorized'}}:null,
+    evaluationActiveProfile_:profile=>profile.active&&profile.access,
+    hasChecklistSignPermission_:profile=>profile.permissions.checklistSign,
+    readTrustedChecklistSnapshot_:()=>({responsible:{responsibleUid:'scheduled',sigla:'AA',position:1}}),
+    evaluationWrite_:(collection,id,data,_prior,timestamps)=>({collection,id,data,timestamps})
+  });
+  vm.runInContext(source,context);
+  assert.equal(context.fgPrepareConference_(day,'unauthorized'),'FG_WEBHOOK_DENIED');
+  assert.equal(context.fgPrepareConference_(day,'alternate'),'FG_CONFERENCE_WAIT');
+  assert.equal(writes.length,0);
+  assert.equal(context.fgPrepareConference_(day,'scheduled'),'FG_CONFERENCE_SCHEDULED');
+  assert.equal(writes[0].collection,'checklistResponsibilities');
+  assert.equal(writes[0].data.signatureResponsible.uid,'scheduled');
+  assert.equal(writes[0].timestamps[0],'signatureCheckedAt');
+  instant++;
+  assert.equal(context.fgPrepareConference_(day,'alternate'),'FG_CONFERENCE_ALTERNATE');
+  assert.equal(writes.length,0);
+  assert.equal(context.fgPrepareConference_(day,'scheduled'),'FG_CONFERENCE_SCHEDULED');
+  assert.equal(writes.length,0);
+});

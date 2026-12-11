@@ -179,6 +179,22 @@ service cloud.firestore {
       allow write: if moduleSession() && (false);
     }
     match /checklistSignatureRequests/{requestId} {
+      function withinSignatureWindow(data) {
+        let localTime = request.time - duration.value(3, 'h');
+        let cutoff = localTime.date() + duration.value(11, 'h');
+        return localTime > cutoff || scheduledSigner(data);
+      }
+      function scheduledSigner(data) {
+        return exists(/databases/$(database)/documents/checklistResponsibilities/$(data.day)) && recentSignatureAuthorization(data);
+      }
+      function recentSignatureAuthorization(data) {
+        let path = /databases/$(database)/documents/checklistResponsibilities/$(data.day);
+        let schedule = get(path).data;
+        return schedule.signatureCheckedAt is timestamp &&
+          schedule.signatureCheckedAt <= request.time && request.time - schedule.signatureCheckedAt <= duration.value(10, 'm') &&
+          schedule.signatureResponsible.uid == request.auth.uid && schedule.signatureResponsible.sigla == data.rotationSigla &&
+          schedule.signatureResponsible.position == data.rotationPosition;
+      }
       function validChecklistSignatureRequest(data, requestId) {
         let acknowledgement = data.get('recordKind', '') == 'ACKNOWLEDGEMENT';
         let common = data.keys().hasAll(['id', 'day', 'revision', 'signerUid', 'declaration', 'justification', 'status']) &&
@@ -196,7 +212,7 @@ service cloud.firestore {
           ((data.rotationSigla == null && data.rotationPosition == null) ||
             (data.rotationSigla is string && data.rotationSigla.matches('^(?:[A-Z]{2}|L2)$') &&
              data.rotationPosition is int && data.rotationPosition >= 1 && data.rotationPosition <= 30));
-        return common && acknowledgement && acknowledgementFields;
+        return common && acknowledgement && acknowledgementFields && withinSignatureWindow(data);
       }
 
       allow get: if folderReadAllowed_(['operacao', 'operacao/checklist']) && (moduleSession() && (signedIn() && (!exists(/databases/$(database)/documents/checklistSignatureRequests/$(requestId)) ||

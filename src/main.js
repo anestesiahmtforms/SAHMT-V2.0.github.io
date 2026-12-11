@@ -2599,7 +2599,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
     };
     updateChecklistResponsibilityUI();
     if (prepareSignature) prepareSignature.title = signatureUnavailableReason || (dayMode !== 'today' ? 'Consulta histórica: a confirmação é feita no dia atual.' : '');
-    const prepareChecklistConfirmation = async () => {
+    const prepareChecklistConfirmation = async (alternateAccepted = false) => {
       if(checklistScienceDeadlinePassed(scope)){updateChecklistResponsibilityUI();return;}
       if (!canPrepareSignature || !checklistConferenceCanOpen(scope) || !checklistSignatureCurrent(scope, fingerprint)) return;
       const signerName = checklistIdentityProfile()?.displayName || '';
@@ -2608,6 +2608,8 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
       content.querySelector('#checklist-confirmation-title')?.focus({preventScroll: true});
       const status = content.querySelector('#checklist-signature-status');
       const previewTarget = content.querySelector('#checklist-signature-preview');
+      const close = confirmationDialog.querySelector('form[method=dialog] button');
+      close.textContent = 'VOLTAR';
       previewTarget.replaceChildren();
       const previewToken = confirmationDialog._checklistSignatureRequest = {};
       const signatureErrorMessage = (error, fallback) => /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Unable to preload/i.test(error?.message || '')
@@ -2618,6 +2620,35 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
       status.textContent = 'Preparando a conferência…';
       try {
         if (!signerName.trim()) throw new Error('Seu perfil precisa de um nome para registrar a conferência.');
+        if (fgChecklistEnabled) {
+          const {prepareFgConference} = await import('./fg-science-dispatch.js');
+          const eligibility = await prepareFgConference({day, uid});
+          if (!previewCurrent() || !checklistSignatureCurrent(scope, fingerprint)) return;
+          if (eligibility === 'FG_CONFERENCE_WAIT' || (eligibility === 'FG_CONFERENCE_ALTERNATE' && !alternateAccepted)) {
+            const notice = document.createElement('div');
+            notice.className = 'checklist-conference-advisory';
+            close.textContent = 'FECHAR';
+            const message = document.createElement('p');
+            message.textContent = 'Você poderia realizar esse checklist e atribuir a pontuação correspondente? Talvez uma lembrança prévia ao colega, reforçando a importância do checklist e de suas responsabilidades, também possa ajudá-lo a ficar mais atento e comprometido com essa rotina.';
+            notice.append(message);
+            if (eligibility === 'FG_CONFERENCE_ALTERNATE') {
+              const proceed = document.createElement('button');
+              proceed.className = 'primary-button';
+              proceed.type = 'button';
+              proceed.textContent = 'Continuar para a conferência';
+              proceed.addEventListener('click', () => void prepareChecklistConfirmation(true), {once: true});
+              notice.append(proceed);
+              status.textContent = '';
+            } else {
+              status.textContent = 'Até as 11h (horário de Brasília), somente o escalado pode assinar.';
+            }
+            previewTarget.append(notice);
+            return;
+          }
+          if (eligibility !== 'FG_CONFERENCE_SCHEDULED' && eligibility !== 'FG_CONFERENCE_ALTERNATE') {
+            throw new Error('Não foi possível confirmar quem pode assinar. Feche e reabra a conferência.');
+          }
+        }
         // The Checklist already loaded and precached data.js. Do not depend on
         // another late chunk that may have disappeared after a Pages release.
         const {previewChecklistSignatureRequest: getChecklistSignaturePreview, createChecklistSignatureRequest: signChecklistReport} = await import('./data.js');
@@ -2707,7 +2738,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
         }
       }
     };
-    if (prepareSignature) prepareSignature.onclick = prepareChecklistConfirmation;
+    if (prepareSignature) prepareSignature.onclick = () => void prepareChecklistConfirmation();
   } catch (error) {
     if (!reportScopeCurrent(scope)) return;
     content.innerHTML = `<p class="empty-state">Não foi possível carregar o checklist. ${escapeHtml(error.message || '')}</p>`;
