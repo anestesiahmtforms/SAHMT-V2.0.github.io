@@ -49,3 +49,57 @@ test('Coordenação Clínica separa educação e criação, inclusive no celular
     assert.equal(await menu.isVisible(),false);
   }finally{await browser.close();}
 });
+
+test('institucional cadastra e registra presença pelo celular e volta ao menu',async()=>{
+  const browser=await chromium.launch({channel:'msedge',headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:320,height:568}});
+    await page.route('https://fixture.test/**',async route=>{
+      const file=new URL(route.request().url()).pathname.slice(1);
+      if(!file)return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><div class="app-shell"><dialog class="management-area-dialog"><div class="management-area-dialog__body"><section></section></div><footer></footer></dialog></div>'});
+      if(!['clinical-education.js','institutional-education.js','communication-notice-text.js'].includes(file))return route.abort();
+      await route.fulfill({contentType:'text/javascript',body:await readFile('src/'+file)});
+    });
+    await page.goto('https://fixture.test/');
+    for(const path of ['src/styles.css','src/management-cards.css'])await page.addStyleTag({path});
+    await page.evaluate(async()=>{
+      const {configureClinicalArea}=await import('/clinical-education.js');
+      const dialog=document.querySelector('dialog');
+      dialog.showModal();
+      const people=[{name:'Pessoa A',uid:'a',group:'team'},{name:'Pessoa B',uid:'b',group:'resident'}];
+      window.calls=[];
+      configureClinicalArea(dialog,dialog.querySelector('section'),null,true,async(action,input)=>{
+        calls.push({action,input});
+        if(action==='CLINICAL_LIST')return {items:[],manage:true,today:'2026-12-11',annual:{year:2026,manage:true,
+          courses:Array.from({length:12},(_,i)=>'Curso '+(i+1)),people:[{name:'Participante',group:'team',raw:15,counted:12,credited:12},{name:'Outra pessoa',group:'resident',raw:6,counted:6,credited:6}]}};
+
+        if(action==='CLINICAL_ROSTER')return {people};
+        if(action==='CLINICAL_CREATE')return window.record={...input,version:1,people:people.map(p=>({...p,at:null}))};
+        return {...record,version:2,people:record.people.map(p=>({...p,at:input.present.includes(p.uid)?Date.now():null}))};
+      });
+    });
+    page.setDefaultTimeout(5000);
+    const button=name=>page.getByRole('button',{name,exact:true}).click();
+    await button('Educação Continuada');
+    await button('EDUCAÇÃO CONTINUADA INSTITUCIONAL');
+    await page.locator('.clinical-annual').waitFor();
+    assert.equal(await page.locator('.clinical-annual ol li').count(),12);
+    assert.deepEqual(await page.locator('.clinical-annual summary').allTextContents(),['Efetivos · 100%','Residentes · 50%']);
+    assert.match(await page.locator('.clinical-annual ul').first().innerText(),/12\/12.*100%[\s\S]*15 participações.*12 pontos/);
+    await button('Cadastrar treinamento');
+    await page.locator('[name=title]').fill('<b>Teste</b>');
+    await button('Selecionar todos');
+    await button('Cadastrar treinamento');
+    await page.getByText('0 de 2 presentes',{exact:false}).waitFor();
+    assert.equal(await page.locator('article b').count(),0);
+    await button('Acompanhar participação');
+    await page.locator('[value=a]').check();
+    assert.ok(await page.locator('.clinical-institutional').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await button('Salvar presenças');
+    await page.getByText('1 de 2 presentes · 50%').waitFor();
+    assert.deepEqual(await page.evaluate(()=>calls.at(-1).input.present),['a']);
+    await button('VOLTAR');
+    await button('EDUCAÇÃO CONTINUADA EQUIPE');
+    assert.ok(await page.getByText('Nenhum conteúdo disponível nesta seção.').isVisible());
+  }finally{await browser.close();}
+});

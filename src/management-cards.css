@@ -166,3 +166,29 @@ body:has(.management-groups-dialog[open]) { overflow: hidden; }
 .clinical-education .management-area-dialog__body { scrollbar-gutter:auto; }
 .clinical-options { display:grid; gap:10px; }
 .clinical-options button { width:100%; min-height:52px; padding:12px; white-space:normal; line-height:1.35; }
+
+.management-area-dialog.clinical-education.is-institutional { width:min(94vw,40rem); }
+.clinical-institutional { text-align:left; overflow-wrap:anywhere; padding:3px; }
+.clinical-institutional :is(article,form,fieldset) { display:grid; gap:10px; min-width:0; margin:10px 0; padding:12px; border:1px solid #b8d5dc; border-radius:12px; background:#f7fbfc; }
+.clinical-institutional :is(h3,h4,p) { margin:4px 0; white-space:pre-line; }
+.clinical-institutional progress { width:100%; accent-color:#087977; }
+.clinical-institutional :is(input:not([type=checkbox]),textarea) { display:block; width:100%; box-sizing:border-box; margin-top:4px; font-size:16px; }
+.clinical-institutional fieldset label { display:flex; gap:10px; align-items:center; min-height:44px; cursor:pointer; }
+.clinical-institutional input[type=checkbox] { width:20px; height:20px; flex-shrink:0; }
+.clinical-institutional small { display:block; color:#365665; }
+.clinical-toolbar { display:flex; flex-wrap:wrap; gap:8px; }
+.clinical-toolbar button { flex:1 1 10rem; }
+.clinical-institutional button { white-space:normal; min-height:44px; }
+
+.clinical-annual { padding:6px 0 16px; border-bottom:1px solid #b8d5dc; margin-bottom:16px; }
+.clinical-annual ol { padding-left:1.8rem; }
+.clinical-annual ol li { margin:7px 0; line-height:1.4; }
+.clinical-annual ol li::marker { color:#12636a; font-weight:bold; }
+.clinical-annual ul { list-style:none; padding:0; }
+.clinical-annual ul li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 10px; padding:10px 3px; border-top:1px solid #c6dadd; }
+.clinical-annual ul span { color:#095765; font-variant-numeric:tabular-nums; }
+.clinical-annual ul small { grid-column:1/-1; }
+
+.clinical-annual details { margin:12px 0; }
+.clinical-annual summary { padding:12px; color:#103f53; background:#e1f1f4; border-radius:10px; font-weight:700; cursor:pointer; }
+.clinical-annual details+details summary { background:#edf0fc; }

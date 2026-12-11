@@ -1,4 +1,4 @@
-export function configureClinicalArea(area,detail,form,enabled){
+export function configureClinicalArea(area,detail,form,enabled,api){
   const editor=form?.closest('details');
   const footer=area.querySelector(':scope > footer');
   area.querySelector('[data-clinical-education]')?.remove();
@@ -40,6 +40,7 @@ export function configureClinicalArea(area,detail,form,enabled){
           <button type="button" class="secondary-button">EDUCAÇÃO CONTINUADA INSTITUCIONAL</button>
           <button type="button" class="secondary-button">EDUCAÇÃO CONTINUADA EQUIPE</button>
         </div>
+        <div class="clinical-institutional" hidden></div>
         <p class="empty-state" hidden>Nenhum conteúdo disponível nesta seção.</p>
       </div>
       <footer class="management-area-dialog__footer"><button type="button" class="secondary-button">VOLTAR</button></footer>
@@ -47,17 +48,34 @@ export function configureClinicalArea(area,detail,form,enabled){
   detail.before(host);
   const dialog=host.querySelector('dialog'),title=dialog.querySelector('h2');
   const options=dialog.querySelector('.clinical-options'),message=dialog.querySelector('p');
-  let selected=null;
+  const panel=dialog.querySelector('.clinical-institutional');
+  let selected=null,controller=null,generation=0;
   host.firstElementChild.onclick=()=>dialog.showModal();
-  for(const button of options.children)button.onclick=()=>{
+  for(const button of options.children)button.onclick=async()=>{
     selected=button;
     title.textContent=button.textContent;
     options.hidden=true;
-    message.hidden=false;
     title.focus();
+    if(button!==options.firstElementChild||!api){message.hidden=false;return;}
+    const current=++generation;
+    panel.hidden=false;
+    panel.textContent='Carregando…';
+    dialog.classList.add('is-institutional');
+    try{
+      const {mountInstitutionalEducation}=await import('./institutional-education.js');
+      if(current===generation&&dialog.isConnected)controller=mountInstitutionalEducation(panel,api);
+    }catch{
+      if(current===generation)panel.textContent='Não foi possível carregar a seção. Reabra para tentar novamente.';
+    }
   };
   function back(){
     if(!selected)return dialog.close();
+    if(controller?.back())return;
+    ++generation;
+    controller?.dispose();
+    controller=null;
+    panel.hidden=true;
+    dialog.classList.remove('is-institutional');
     title.textContent='EDUCAÇÃO CONTINUADA';
     message.hidden=true;
     options.hidden=false;

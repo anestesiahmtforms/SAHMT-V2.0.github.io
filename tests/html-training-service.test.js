@@ -586,3 +586,70 @@ test('splitting disabled ancestors requires a complete index but exact activatio
  assert.equal((await h.store.get('htmlTrainingSettings','folders')).version,1);
  assert.deepEqual((await h.exec('SET_FOLDER_ACCESS',{path:['ROPs'],enabled:true,expectedVersion:1},'admin')).folderAccess,{version:2,disabled:[]});
 });
+
+function clinicalFixture(){
+  const store=memoryStore();
+  const area=(managerUids)=>store.seed('managementAreas','area-coordenacao-clinica',{active:true,managerUids});
+  area(['manager']);
+  for(const uid of ['admin','manager','participant','other','inactive']){
+    const email=identity(uid).email;
+    store.seed('users',uid,{uid,id:uid,email,displayName:uid,active:uid!=='inactive',access:true,role:uid==='admin'?'administrador_app':'member'});
+    store.seed('userCategories',uid,{uid,email,schemaVersion:1,identityStatus:'LINKED',memberCategories:['EFETIVO']});
+  }
+  const service=createHtmlTrainingService({store,now:()=>Date.parse('2026-12-11T12:00Z')});
+  const run=(action,input={},uid='manager')=>service.execute('CLINICAL_'+action,input,identity(uid));
+  const training={id:'session-1',title:'Qualidade',description:'Sala 1',date:'2026-12-11',url:'',audience:['participant']};
+  return {store,area,run,training};
+}
+
+test('institucional restringe gestão à coordenação vinculada e ao administrador e protege a lista nominal',async()=>{
+  const {store,area,run,training}=clinicalFixture();
+  assert.equal((await run('ROSTER')).people.length,4);
+  await assert.rejects(run('ROSTER',{},'participant'),{status:403});
+  await assert.rejects(run('CREATE',training,'participant'),{status:403});
+  await run('CREATE',training,'admin');
+  assert.equal((await run('LIST',{},'participant')).items[0].people,undefined);
+  assert.equal((await run('LIST',{},'other')).items.length,0);
+  await assert.rejects(run('LIST',{},'inactive'),{status:403});
+  area([]);
+  await assert.rejects(run('ATTENDANCE',{id:training.id,version:1,present:['participant']}),{status:403});
+  area(['manager']);
+  store.seed('runtimePolicy','folders',{schemaVersion:1,revision:1,disabled:['gestao/area-coordenacao-clinica']});
+  await assert.rejects(run('LIST'),{status:403});
+});
+
+test('institucional mantém registro único, histórico de correção e versão concorrente sem pontos',async()=>{
+  const {run,training,store}=clinicalFixture();
+  const {id}=await run('CREATE',training);
+  await run('CREATE',training);
+  assert.equal((await run('LIST')).items.length,1);
+  const input={id,version:1,present:['participant']};
+  await assert.rejects(run('ATTENDANCE',{...input,present:['other']}),{status:400});
+  await Promise.all([run('ATTENDANCE',input),run('ATTENDANCE',input)]);
+  assert.ok((await run('LIST',{},'participant')).items[0].ownAt);
+  await assert.rejects(run('ATTENDANCE',{id,version:1,present:[]}),{status:409});
+  await run('ATTENDANCE',{id,version:2,present:[]},'admin');
+  assert.equal((await run('LIST',{},'participant')).items[0].ownAt,null);
+  assert.deepEqual((await store.list('clinicalAttendanceHistory')).map(r=>r.actor),['manager','admin']);
+  assert.deepEqual(await store.list('htmlTrainingScores'),[]);
+});
+
+test('institucional recusa links inseguros, pessoas inativas e presença antecipada',async()=>{
+  const {run,training}=clinicalFixture();
+  for(const patch of [{url:'javascript:alert(1)'},{date:'2026-02-30'},{audience:['inactive']},{audience:[]},{points:5}]){
+    await assert.rejects(run('CREATE',{...training,...patch}),{status:400});
+  }
+  const {id}=await run('CREATE',{...training,date:'2026-12-12'});
+  await assert.rejects(run('ATTENDANCE',{id,version:1,present:['participant']}),{status:400});
+});
+
+test('relatório anual preserva o número de origem e só expõe a relação à gestão',async()=>{
+  const {run,store}=clinicalFixture();
+  const id='clinical-ead-2026';
+  store.seed('clinicalAnnualReports',id,{id,courses:Array.from({length:12},(_,i)=>String(i)),people:[
+    {uid:'participant',name:'A',raw:15,credited:true},{uid:'other',name:'B',raw:6,credited:true}]});
+  const own=(await run('LIST',{},'participant')).annual;
+  assert.deepEqual(own.people,[{name:'A',raw:15,counted:12,credited:12}]);
+  assert.equal((await run('LIST')).annual.people.length,2);
+  assert.equal((await run('LIST',{},'admin')).annual.people[1].credited,6);
+});

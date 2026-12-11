@@ -3813,6 +3813,13 @@ async function shareReportPdf(kind) {
   }
 }
 
+async function clinicalTrainingRequest(actor,loadId,action,input){
+  const {createHtmlTrainingClient}=await import('./html-training.js');
+  if(session.user?.uid!==actor.uid||loadId!==managementActivityLoad)throw Error('SESSION_CHANGED');
+  const client=await createHtmlTrainingClient(actor);
+  return client.api(action,input,{signal:AbortSignal.timeout(30000)});
+}
+
 async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
   cleanupDocumentTraining?.(); cleanupDocumentTraining=null;
   const detail = document.querySelector('#management-area-detail');
@@ -3833,7 +3840,9 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
   if(activityForm)activityForm.hidden=!areaAllowed;
   const clinicalArea=area.id==='area-coordenacao-clinica'&&areaAllowed;
   if(clinicalArea||areaDialog?.classList?.contains?.('clinical-area')){
-    configureClinicalArea(areaDialog,detail,activityForm,clinicalArea);
+    const actor=session.user;
+    configureClinicalArea(areaDialog,detail,activityForm,clinicalArea,
+      (action,input)=>clinicalTrainingRequest(actor,loadId,action,input));
   }
   if (deployment.target === 'FB' && area.id === 'area-gestao-de-documentos') {
     detail.innerHTML = '<p class="loading" role="status">Carregando treinamentos…</p>';

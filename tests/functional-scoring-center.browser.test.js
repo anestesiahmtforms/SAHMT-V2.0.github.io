@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
 test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos registros anteriores e ao NSP',async()=>{
-  const sources=new Set(['functional-scoring-center.js','scoring-sections.js','communication-notice-text.js','functional-ui.css']);
+  const sources=new Set(['functional-scoring-center.js','scoring-sections.js','clinical-annual.js','communication-notice-text.js','functional-ui.css']);
   const stubs={
     '/communication/obligations.js':'export const SURVEY_ACTIVITIES={};',
     '/src/functional-activity-ranking.js':'export const activityRuleId=activity=>activity.id;',
@@ -64,6 +64,8 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     assert.match(await management.locator('p').innerText(),/crédito entra no ranking na aprovação/);
     assert.deepEqual(await management.locator('dd').allTextContents(),['2 ou mais pontos, definidos por quem aprova']);
     assert.equal(await management.getByRole('spinbutton').count(),0);
+    const annual=page.locator('section').filter({has:page.getByRole('heading',{name:'11. Educação Continuada Institucional'})});
+    assert.match(await annual.innerText(),/1 ponto por participação, até 12 pontos/);
     const proofs=page.locator('section').filter({has:page.getByRole('heading',{name:'10. Comprovantes profissionais e vacinais'})});
     assert.match(await proofs.locator('p').innerText(),/0 pontos.*próxima consolidação.*conta uma vez/);
     assert.deepEqual(await proofs.locator('dd').allTextContents(),[

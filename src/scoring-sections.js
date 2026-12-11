@@ -1,3 +1,5 @@
+import {clinicalPolicy} from './clinical-annual.js';
+
 export const scoringSections = [
   {title:'Checklist diário', note:'Até as 11h, somente o escalado pode assinar a conferência. Depois das 11h e até 23h59, podem assinar o escalado e os demais autorizados. Horário de Brasília.', items:[
     ['check-credit','Conferência do preceptor',1],['check-debit','Débito do escalado pela conferência',-1]]},
@@ -44,5 +46,10 @@ export const scoringSections = [
   {title:'Comprovantes profissionais e vacinais',note:'O envio é facultativo e a ausência de comprovante vale 0 pontos. Os créditos aparecem no ranking na próxima consolidação do Desempenho Funcional. O reenvio do mesmo arquivo para o mesmo assunto e formato conta uma vez por pessoa em cada módulo.',fixedItems:[
     ['Cadastro Profissional','1 ponto por comprovante distinto com armazenamento confirmado.'],
     ['Histórico Vacinal','1 ponto por comprovante distinto confirmado. A verificação de reenvio considera também o ano informado.']
+  ],items:[]},
+  {title:'Educação Continuada Institucional',note:'Coordenação Clínica · EAD 2026. O histórico anual reúne as participações informadas pela instituição. Os lançamentos individuais aparecem em Desempenho em Atividades.',fixedItems:[
+    ['Participação em curso institucional',clinicalPolicy.points+' ponto por participação, até '+clinicalPolicy.limit*clinicalPolicy.points+' pontos por pessoa em '+clinicalPolicy.year+'. Sem débito.'],
+    ['Índice de participação','Participações computadas divididas por '+clinicalPolicy.limit+'. O relatório preserva a contagem original acima do limite.'],
+    ['Conferência dos créditos','Um lançamento anual por pessoa com vínculo confirmado. Novas listas de presença não duplicam o crédito anual.']
   ],items:[]}
 ];

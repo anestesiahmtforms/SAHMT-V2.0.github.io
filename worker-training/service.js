@@ -1,3 +1,4 @@
+import {clinicalEducation} from './clinical-education.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import { documentGroupsFromAccess, normalizeDocumentAccessEmail } from '../src/document-access.js';
 import {trainingPathAllowed,trainingAccessPath,trainingFolderLevel,validTrainingFolderPath,parseTrainingFolderAccess} from '../src/html-training-folders.js';
@@ -11,7 +12,7 @@ const C = Object.freeze({ training: 'htmlTrainings', versions: 'htmlTrainingVers
   state: 'htmlTrainingStates', score: 'htmlTrainingScores', pendingScores: 'htmlTrainingPendingScores', audits: 'htmlTrainingAudits', sync: 'htmlTrainingSync' });
 const defaultTrainingFolderAccess=Object.freeze({version:0,disabled:Object.freeze(['Protocolos','Diretrizes','ROPs','Documentos administrativos'].map(category=>JSON.stringify([category])))});
 const managedActions = new Set(['EDIT', 'REVIEW', 'AUDIT_LIST', 'AUDIT_SAVE']);
-const actions = new Set(['LIST', 'SCORE', 'OPEN', 'CONTENT', 'BEGIN', 'READ', 'ACK', 'QUIZ', 'SUBMIT', 'EDIT', 'PUBLISH', 'REVIEW', 'AUDIT_LIST', 'AUDIT_SAVE', 'SET_FOLDER_ACCESS','BUILD_FOLDER_INDEX','RECONCILE_SCORE','READING_START','READING_PROGRESS','OBLIGATION_CATALOG','OBLIGATION_ELIGIBILITY','OBLIGATION_STATUS']);
+const actions = new Set(['CLINICAL_LIST','CLINICAL_CREATE','CLINICAL_ROSTER','CLINICAL_ATTENDANCE','LIST', 'SCORE', 'OPEN', 'CONTENT', 'BEGIN', 'READ', 'ACK', 'QUIZ', 'SUBMIT', 'EDIT', 'PUBLISH', 'REVIEW', 'AUDIT_LIST', 'AUDIT_SAVE', 'SET_FOLDER_ACCESS','BUILD_FOLDER_INDEX','RECONCILE_SCORE','READING_START','READING_PROGRESS','OBLIGATION_CATALOG','OBLIGATION_ELIGIBILITY','OBLIGATION_STATUS']);
 const admin = profile => profile.role === 'administrador_app' || profile.permissions?.admin === true;
 const manages = (profile, training, uid) => admin(profile) || training.managerUid === uid;
 const navigationCard = training => ({
@@ -159,6 +160,7 @@ export function createHtmlTrainingService({ store, now = Date.now, uuid = () => 
     const publish = action === 'PUBLISH' ? publication(input) : null;
     const runId = action === 'BEGIN' ? identifier(uuid()) : null;
     return store.transaction(async tx => {
+      if(action.startsWith('CLINICAL_'))return clinicalEducation(tx,action,input,identity,timestamp);
       const auth = await authorize(tx, identity, action);
       if(action.startsWith('OBLIGATION_')){
         const exact=keys=>Object.keys(input).length===keys.length&&keys.every(k=>Object.hasOwn(input,k));
