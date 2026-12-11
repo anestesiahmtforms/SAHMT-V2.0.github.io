@@ -21,8 +21,10 @@ test('activity ranking orders scores descending, breaks ties by name and leaves 
   {uid:'caio',name:'Caio',group:'EFETIVO',total:777},
   {uid:'duda',name:'Duda',group:'EFETIVO',total:-1}
  ];
- const original=structuredClone(rows),html=renderActivityRanking(rows,'EFETIVO');
- assert.deepEqual([...html.matchAll(/data-fk-activity-person="([^"]+)"/g)].map(match=>match[1]),['zelia','alvaro','caio','duda','ana']);
+ const original=structuredClone(rows),html=renderActivityRanking(rows,'EFETIVO','zelia');
+ assert.deepEqual([...html.matchAll(/data-fk-activity-person="([^"]+)"/g)].map(match=>match[1]),['zelia']);
+ assert.match(html,/Álvaro/);
+ assert.doesNotMatch(html,/data-fk-activity-person="alvaro"/);
  assert.match(html,/1º.*Zélia.*functional-ranking-points">999 pontos/);
  assert.match(html,/4º.*Duda.*functional-ranking-points">-1 ponto/);
  assert.match(html,/—.*Ana.*Aguardando consolidação/);
@@ -31,7 +33,7 @@ test('activity ranking orders scores descending, breaks ties by name and leaves 
 });
 
 test('activity ranking escapes names and identities and reports an empty group',()=>{
- const html=renderActivityRanking([{uid:'a"<&',name:'Ana <script> & "Bia"',group:'RESIDENTE',total:12}],'RESIDENTE');
+ const html=renderActivityRanking([{uid:'a"<&',name:'Ana <script> & "Bia"',group:'RESIDENTE',total:12}],'RESIDENTE','a"<&');
  assert.match(html,/data-fk-activity-person="a&quot;&lt;&amp;"/);
  assert.match(html,/Ana &lt;script&gt; &amp; &quot;Bia&quot;, 12 pontos/);
  assert.match(html,/data-activity-group="RESIDENTE"/);
