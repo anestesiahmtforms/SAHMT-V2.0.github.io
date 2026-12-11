@@ -78,6 +78,7 @@ test('rodapé separa rodízio da escala do botão de confirmação, e revisão f
  assert.doesNotMatch(source,/pendingJustification|checklistOutcome/);
  assert.doesNotMatch(source,/A ciência registra a leitura destas informações|Não declara execução das verificações/);
  assert.doesNotMatch(source,/watchChecklistResponsibility\(scope, acceptResponsibility/);
+ assert.doesNotMatch(source,/mountFgScoringIncident|refreshScoringIncident/);
  assert.doesNotMatch(source,/getChecklistDayResponsible\(scope\)/);
  assert.match(source,/checklistSignatureCurrent\(scope,/);
  assert.doesNotMatch(source,/checklistResponsibilityLive\?\.confirmed === true/);
