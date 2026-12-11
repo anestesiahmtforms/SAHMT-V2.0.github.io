@@ -608,13 +608,15 @@ test('institucional restringe gestão à coordenação vinculada e ao administra
   await assert.rejects(run('ROSTER',{},'participant'),{status:403});
   await assert.rejects(run('CREATE',training,'participant'),{status:403});
   await run('CREATE',training,'admin');
-  assert.equal((await run('LIST',{},'participant')).items[0].people,undefined);
-  assert.equal((await run('LIST',{},'other')).items.length,0);
-  await assert.rejects(run('LIST',{},'inactive'),{status:403});
+  for(const uid of ['participant','other','inactive'])await assert.rejects(run('LIST',{},uid),{status:403});
   area([]);
+  await assert.rejects(run('LIST'),{status:403});
   await assert.rejects(run('ATTENDANCE',{id:training.id,version:1,present:['participant']}),{status:403});
   area(['manager']);
   store.seed('runtimePolicy','folders',{schemaVersion:1,revision:1,disabled:['gestao/area-coordenacao-clinica']});
+  assert.equal((await run('LIST')).items.length,1);
+  await assert.rejects(run('LIST',{},'participant'),{status:403});
+  store.seed('runtimePolicy','folders',{schemaVersion:1,revision:2,disabled:['gestao']});
   await assert.rejects(run('LIST'),{status:403});
 });
 
@@ -626,10 +628,10 @@ test('institucional mantém registro único, histórico de correção e versão 
   const input={id,version:1,present:['participant']};
   await assert.rejects(run('ATTENDANCE',{...input,present:['other']}),{status:400});
   await Promise.all([run('ATTENDANCE',input),run('ATTENDANCE',input)]);
-  assert.ok((await run('LIST',{},'participant')).items[0].ownAt);
+  assert.ok((await run('LIST')).items[0].people[0].at);
   await assert.rejects(run('ATTENDANCE',{id,version:1,present:[]}),{status:409});
   await run('ATTENDANCE',{id,version:2,present:[]},'admin');
-  assert.equal((await run('LIST',{},'participant')).items[0].ownAt,null);
+  assert.equal((await run('LIST')).items[0].people[0].at,null);
   assert.deepEqual((await store.list('clinicalAttendanceHistory')).map(r=>r.actor),['manager','admin']);
   assert.deepEqual(await store.list('htmlTrainingScores'),[]);
 });
@@ -648,8 +650,10 @@ test('relatório anual preserva o número de origem e só expõe a relação à 
   const id='clinical-ead-2026';
   store.seed('clinicalAnnualReports',id,{id,courses:Array.from({length:12},(_,i)=>String(i)),people:[
     {uid:'participant',name:'A',raw:15,credited:true},{uid:'other',name:'B',raw:6,credited:true}]});
-  const own=(await run('LIST',{},'participant')).annual;
-  assert.deepEqual(own.people,[{name:'A',raw:15,counted:12,credited:12}]);
-  assert.equal((await run('LIST')).annual.people.length,2);
+  await assert.rejects(run('LIST',{},'participant'),{status:403});
+  const annual=(await run('LIST')).annual;
+  assert.equal(annual.people.length,2);
+  assert.equal(annual.people[0].raw,15);
+  assert.equal(annual.people[0].credited,12);
   assert.equal((await run('LIST',{},'admin')).annual.people[1].credited,6);
 });

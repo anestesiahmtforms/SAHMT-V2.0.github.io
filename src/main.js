@@ -3838,11 +3838,15 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
   }
   const activityForm=areaDialog?.querySelector('[data-module-form]');
   if(activityForm)activityForm.hidden=!areaAllowed;
-  const clinicalArea=area.id==='area-coordenacao-clinica'&&areaAllowed;
+  const isClinical=area.id==='area-coordenacao-clinica';
+  const clinicalAccess=isClinical&&session.accountMode!=='team'&&(can('admin')||
+    (Array.isArray(area.managerUids)&&area.managerUids.includes(requestUid)&&operationalContentAllowed('gestao')));
+  const clinicalArea=isClinical&&(areaAllowed||clinicalAccess);
   if(clinicalArea||areaDialog?.classList?.contains?.('clinical-area')){
     const actor=session.user;
     configureClinicalArea(areaDialog,detail,activityForm,clinicalArea,
-      (action,input)=>clinicalTrainingRequest(actor,loadId,action,input));
+      (action,input)=>clinicalTrainingRequest(actor,loadId,action,input),
+      {institutional:clinicalAccess,onlyInstitutional:!areaAllowed});
   }
   if (deployment.target === 'FB' && area.id === 'area-gestao-de-documentos') {
     detail.innerHTML = '<p class="loading" role="status">Carregando treinamentos…</p>';

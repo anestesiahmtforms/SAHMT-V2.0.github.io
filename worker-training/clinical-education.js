@@ -32,24 +32,23 @@ export async function clinicalEducation(tx,action,input,identity,now){
   const [actor,area,policy]=await Promise.all([tx.get('users',uid),tx.get('managementAreas',areaId),tx.get('runtimePolicy','folders')]);
   if(!active(actor,uid)||!identity.email||email(actor.email)!==email(identity.email)||area?.active!==true||isPreviewAccountEmail(identity.email))denied();
   const admin=actor.role==='administrador_app'||actor.permissions?.admin===true;
-  if(!admin&&policy!==null)assertFolderReadable(policy,'gestao/'+areaId);
-  const manage=admin||(Array.isArray(area.managerUids)&&area.managerUids.includes(uid));
+  // During rollout only this area's assigned managers share the administrator's
+  // institutional training access. The parent Gestão switch still applies.
+  if(!admin){
+    if(!Array.isArray(area.managerUids)||!area.managerUids.includes(uid))denied();
+    if(policy!==null)assertFolderReadable(policy,'gestao');
+  }
   const exact=keys=>{if(Object.keys(input).length!==keys.length||!keys.every(k=>Object.hasOwn(input,k)))invalid();};
   const view=t=>{
     const {id,title,date,description,url}=t;
-    const mine=t.people.find(p=>p.uid===uid);
-    const summary={id,title,date,description,url,ownAt:mine?.at??null};
-    if(!manage)return summary;
-    return {...summary,version:t.version,people:t.people.map(({uid,name,group,at})=>({uid,name,group,at}))};
+    return {id,title,date,description,url,version:t.version,people:t.people.map(({uid,name,group,at})=>({uid,name,group,at}))};
   };
   if(action==='CLINICAL_LIST'){
     exact([]);
-    const rows=await tx.list(collection,manage?[]:[{field:'audience',op:'ARRAY_CONTAINS',value:uid}],1000);
-    const annual=annualView(await tx.get('clinicalAnnualReports',clinicalPolicy.id),manage,uid);
-    return {manage,annual,today:today(now),items:rows.filter(t=>manage||t.people.some(p=>p.uid===uid))
-      .sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt).map(view)};
+    const rows=await tx.list(collection,[],1000);
+    const annual=annualView(await tx.get('clinicalAnnualReports',clinicalPolicy.id),true,uid);
+    return {manage:true,annual,today:today(now),items:rows.sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt).map(view)};
   }
-  if(!manage)denied();
   if(action==='CLINICAL_ROSTER'){
     exact([]);
     return {people:await roster(tx)};

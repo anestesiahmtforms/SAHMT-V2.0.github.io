@@ -13,7 +13,7 @@ test('Coordenação Clínica separa educação e criação, inclusive no celular
     await page.evaluate(async code=>{
       const {configureClinicalArea}=await import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
       const area=document.querySelector('dialog');
-      window.configure=(enable,write=true)=>configureClinicalArea(area,area.querySelector('section'),write?area.querySelector('details form'):null,enable);
+      window.configure=(enable,write=true,access={institutional:true})=>configureClinicalArea(area,area.querySelector('section'),write?area.querySelector('details form'):null,enable,null,access);
       area.showModal();
       window.configure(true);
     },code);
@@ -42,9 +42,15 @@ test('Coordenação Clínica separa educação e criação, inclusive no celular
     await page.evaluate(()=>window.configure(false));
     assert.equal(await page.locator('[data-clinical-education]').count(),0);
     assert.ok(await page.locator('summary').isVisible());
-    await page.evaluate(()=>{document.querySelector('details').remove();window.configure(true,false);});
+    await page.evaluate(()=>window.configure(true,true,{institutional:true,onlyInstitutional:true}));
     assert.equal(await create.count(),0);
     await page.locator('[data-clinical-education] > button').click();
+    assert.deepEqual(await menu.locator('.clinical-options button:visible').allTextContents(),['EDUCAÇÃO CONTINUADA INSTITUCIONAL']);
+    await menu.locator('footer button').click();
+    await page.evaluate(()=>{document.querySelector('details').remove();window.configure(true,false,{institutional:false});});
+    assert.equal(await create.count(),0);
+    await page.locator('[data-clinical-education] > button').click();
+    assert.deepEqual(await menu.locator('.clinical-options button:visible').allTextContents(),['EDUCAÇÃO CONTINUADA EQUIPE']);
     await page.keyboard.press('Escape');
     assert.equal(await menu.isVisible(),false);
   }finally{await browser.close();}
@@ -76,7 +82,7 @@ test('institucional cadastra e registra presença pelo celular e volta ao menu',
         if(action==='CLINICAL_ROSTER')return {people};
         if(action==='CLINICAL_CREATE')return window.record={...input,version:1,people:people.map(p=>({...p,at:null}))};
         return {...record,version:2,people:record.people.map(p=>({...p,at:input.present.includes(p.uid)?Date.now():null}))};
-      });
+      },{institutional:true});
     });
     page.setDefaultTimeout(5000);
     const button=name=>page.getByRole('button',{name,exact:true}).click();

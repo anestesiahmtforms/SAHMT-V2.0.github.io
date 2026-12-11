@@ -1,4 +1,4 @@
-export function configureClinicalArea(area,detail,form,enabled,api){
+export function configureClinicalArea(area,detail,form,enabled,api,{institutional=false,onlyInstitutional=false}={}){
   const editor=form?.closest('details');
   const footer=area.querySelector(':scope > footer');
   area.querySelector('[data-clinical-education]')?.remove();
@@ -11,7 +11,7 @@ export function configureClinicalArea(area,detail,form,enabled,api){
     else detail.before(editor);
   }
   if(!enabled)return;
-  if(editor){
+  if(editor&&!onlyInstitutional){
     const create=document.createElement('button');
     create.type='button';
     create.className='primary-button';
@@ -49,9 +49,12 @@ export function configureClinicalArea(area,detail,form,enabled,api){
   const dialog=host.querySelector('dialog'),title=dialog.querySelector('h2');
   const options=dialog.querySelector('.clinical-options'),message=dialog.querySelector('p');
   const panel=dialog.querySelector('.clinical-institutional');
+  options.firstElementChild.hidden=!institutional;
+  options.lastElementChild.hidden=onlyInstitutional;
   let selected=null,controller=null,generation=0;
   host.firstElementChild.onclick=()=>dialog.showModal();
   for(const button of options.children)button.onclick=async()=>{
+    if(button.hidden)return;
     selected=button;
     title.textContent=button.textContent;
     options.hidden=true;
