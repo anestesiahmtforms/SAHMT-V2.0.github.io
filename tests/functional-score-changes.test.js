@@ -41,7 +41,7 @@ test('Firestore markers detect committed revisions, including changes without a 
   const before=Date.parse('2026-12-01T15:00:00.000Z');
   const cutoff=before+120_000;
   let changedProject,changedCollection,manualGrade=false,unavailable=false,initialPublication=false,updatesIncluded=true;
-  const scope={UrlFetchApp:{fetch:()=>({getResponseCode:()=>initialPublication?404:200,getContentText:()=>JSON.stringify({fields:{vaccinationUpdatesIncluded:{booleanValue:updatesIncluded}}})}),fetchAll:requests=>requests.map(request=>{
+  const scope={UrlFetchApp:{fetch:()=>({getResponseCode:()=>initialPublication?404:200,getContentText:()=>JSON.stringify({fields:{vaccinationUpdatesIncluded:{booleanValue:updatesIncluded},publishedAt:{timestampValue:new Date(before).toISOString()}}})}),fetchAll:requests=>requests.map(request=>{
     const input=JSON.parse(request.payload);
     assert.equal(input.readTime,new Date(cutoff).toISOString());
     if(input.structuredQuery?.from[0].collectionId==='feVaccinationUpdatedPerformanceAwards')
@@ -79,4 +79,13 @@ test('Firestore markers detect committed revisions, including changes without a 
   assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   unavailable=true;
   assert.throws(()=>scope.fkScoresChanged_(before,cutoff),/FK_SCORE_SIGNAL_UNAVAILABLE/);
+});
+
+test('measures only eligible records newly captured in this ranking cutoff',()=>{
+  const scope={};
+  vm.runInNewContext(gateway,scope);
+  const entry=(uid,sourceCommittedAt)=>({value:{uid,points:1},sourceCommittedAt});
+  const sample=scope.fkRankingBatchSamples_([{source:'FG',rows:[entry('eligible',99),entry('eligible',102),
+    entry('eligible',105),entry('other',108),entry('eligible',111)]}],['eligible'],100,110,{});
+  assert.deepEqual(JSON.parse(JSON.stringify(sample)),{FG:{count:2,oldestAt:102,newestAt:105,batch:110}});
 });

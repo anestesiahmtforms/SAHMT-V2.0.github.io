@@ -15,6 +15,7 @@ import {operationalContentAllowed,operationalFolderState} from './operational-fo
 import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
+import {renderRankingMonitor} from './functional-ranking-monitor.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
 import {normalizePercentage,renderFunctionalTotalPerformance} from './functional-total-performance.js';
 import './functional-total-performance.css';
@@ -860,7 +861,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const contributions=new Map(native.totals.map(row=>[row.uid,row.cents/100]));
         rows=buildActivityRanking(roster,performance,rules,contributions);
         canInspectAllActivityScores=administrator&&native.canInspectAllActivityScores===true;
-        result.innerHTML=renderActivityRanking(rows,ids[group],uid,canInspectAllActivityScores);
+        const monitorOpen=result.querySelector?.('.functional-ranking-monitor')?.open;
+        result.innerHTML=renderRankingMonitor(native.rankingMonitor,native.totals)+
+          renderActivityRanking(rows,ids[group],uid,canInspectAllActivityScores);
+        const monitor=result.querySelector?.('.functional-ranking-monitor');
+        if(monitor&&monitorOpen)monitor.open=true;
       }catch{
         if(isCurrent()&&!background)result.textContent='Não foi possível carregar a pontuação.';
       }

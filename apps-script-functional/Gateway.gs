@@ -256,7 +256,10 @@ function readActivityRanking_(input) {
   }
   var totals=query('functionalContributionTotals',undefined,401);
   if(totals.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
-  return {code:'FK_ACTIVITY_RANKING',group:input.group,canInspectAllActivityScores:canInspectAllActivityScores,rows:rows.map(function(row){
+  return {code:'FK_ACTIVITY_RANKING',group:input.group,rankingMonitor:{
+    cutoff:watermark?.updatedAt??null,publishedAt:watermark?.publishedAt??null,samples:watermark?.rankingSamples||{},
+    ...fkRankingCheckState_()
+  },canInspectAllActivityScores:canInspectAllActivityScores,rows:rows.map(function(row){
     return {uid:row.uid,total:row.total,institutionalGroup:row.institutionalGroup,updatedAt:row.updatedAt,obligationCredits:row.obligationCredits};
   }),rules:rules.map(function(row){
     var result={documentId:row.documentId,points:row.points};
@@ -269,7 +272,7 @@ function readActivityRanking_(input) {
     return result;
   }),
   totals:totals.filter(function(row){return rows.some(function(member){return member.uid===row.uid;});})
-    .map(function(row){return {uid:row.uid,cents:row.cents};})};
+    .map(function(row){return {uid:row.uid,cents:row.cents,updatedAt:row.updatedAt};})};
 }
 
 function fkInstitutionalGroup_(assignment, uid, email) {
@@ -957,11 +960,11 @@ function fkAddProofPoints_(ledger,receipts,totals,cutoff) {
     // The upload services hash the file with its subject and, for vaccination, its year.
     var key=receipt.uid+':'+receipt.digest;
     var first=distinct.get(key);
-    if(!first||uploadedAt<first.uploadedAt)distinct.set(key,receipt);
+    if(!first||uploadedAt<first.uploadedAt)distinct.set(key,{...receipt,sourceCommittedAt:row.sourceCommittedAt});
   });
   if(distinct.size&&!ledger.rows)throw new Error('FK_SCORING_LEDGER_UNAVAILABLE');
   distinct.forEach(function(receipt,key){
-    ledger.rows.push({id:'proof:'+key,value:{uid:receipt.uid,category:'PERFORMANCE',points:1,
+    ledger.rows.push({id:'proof:'+key,sourceCommittedAt:receipt.sourceCommittedAt,value:{uid:receipt.uid,category:'PERFORMANCE',points:1,
       createdAt:receipt.uploadedAt,sourceType:professional?'PROFESSIONAL_REGISTRATION_PROOF':'VACCINATION_PROOF'}});
     ledger.totals.set(receipt.uid,(ledger.totals.get(receipt.uid)||0)+1);
     totals.set(receipt.uid,totals.get(receipt.uid)+1);
@@ -981,7 +984,7 @@ function fkAddVaccinationUpdates_(ledger,awards,totals,cutoff) {
     seen.add(key);
     // Distinct from proof uploads and from the survey credit replaced by a convocation.
     ledger.rows.push({id:'vaccination-update:'+key,value:{uid:value.uid,category:'PERFORMANCE',
-      points:value.points,cycle:value.cycle,createdAt:value.createdAt,sourceType:'VACCINATION_UPDATE'}});
+      points:value.points,cycle:value.cycle,createdAt:value.createdAt,sourceType:'VACCINATION_UPDATE'},sourceCommittedAt:row.sourceCommittedAt});
     ledger.totals.set(value.uid,(ledger.totals.get(value.uid)||0)+value.points);
     totals.set(value.uid,totals.get(value.uid)+value.points);
   });
@@ -1072,6 +1075,33 @@ function syncTeamPerformance_(scheduled) {
   finally { lock.releaseLock(); }
 }
 
+function fkRankingCheckState_(){
+  try{return JSON.parse(PropertiesService.getScriptProperties().getProperty('FK_RANKING_CHECK')||'{}');}
+  catch(_){return {};}
+}
+
+function fkRecordRankingCheck_(stage,sources){
+  try{
+    var properties=PropertiesService.getScriptProperties(),previous=fkRankingCheckState_();
+    properties.setProperty('FK_RANKING_CHECK',JSON.stringify({checkedAt:Date.now(),stage:stage,
+      pending:sources||previous.pending||{}}));
+  }catch(_){console.warn('FK_RANKING_MONITOR_WRITE_FAILED');}
+}
+
+function fkRankingBatchSamples_(ledgers,team,previous,cutoff,samples){
+  var eligible=new Set(team);
+  ledgers.forEach(function(ledger){
+    if(!ledger.rows||!previous)return;
+    var observed=ledger.rows.flatMap(function(row){
+      var at=fkScoreDate_(row.sourceCommittedAt);
+      return eligible.has(row.value.uid)&&Number.isFinite(row.value.delta??row.value.points)&&at>previous&&at<=cutoff?[at]:[];
+    });
+    if(observed.length)samples[ledger.source]={count:observed.length,oldestAt:Math.min.apply(null,observed),
+      newestAt:Math.max.apply(null,observed),batch:cutoff};
+  });
+  return samples;
+}
+
 // Read small commit markers at the same consistent time as the ensuing rebuild.
 // Corrections and reversals change the marker even when the net total is zero.
 function fkScoresChanged_(previous,cutoff) {
@@ -1091,7 +1121,7 @@ function fkScoresChanged_(previous,cutoff) {
   if(runtimeResult.getResponseCode()===404)return true;
   if(runtimeResult.getResponseCode()!==200)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE_RUNTIME');
   var runtime=decodeFirestoreFields_(JSON.parse(runtimeResult.getContentText()).fields||{});
-  if(runtime.vaccinationUpdatesIncluded!==true)return true;
+  if(runtime.vaccinationUpdatesIncluded!==true||!runtime.publishedAt)return true;
   var reader=getFkSnapshotAccessToken_(fkSetting_('reader'));
   function request(root,method,body,access) {
     return {url:'https://firestore.googleapis.com/v1/'+root+':'+method,method:'post',
@@ -1106,6 +1136,7 @@ function fkScoresChanged_(previous,cutoff) {
   ['functionalScoringRules','functionalContributionTotals','functionalContributionScores'].forEach(function(collection){
     probes.push(request('projects/'+fkSetting_('fkProject')+'/databases/(default)/documents','runQuery',{structuredQuery:{
       from:[{collectionId:collection}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
+      orderBy:[{field:{fieldPath:'updatedAt'},direction:'ASCENDING'}],
       where:{fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN',value:{timestampValue:new Date(previous).toISOString()}}}
     }},reader));
   });
@@ -1113,15 +1144,22 @@ function fkScoresChanged_(previous,cutoff) {
   [[fkSetting_('fcProject'),'qmentumScoreEvents'],[fkSetting_('fgProject'),'fgPerformanceLedger']].forEach(function(source){
     probes.push(request('projects/'+source[0]+'/databases/(default)/documents','runQuery',{structuredQuery:{
       from:[{collectionId:source[1]}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
+      orderBy:[{field:{fieldPath:'createdAt'},direction:'ASCENDING'}],
       where:{fieldFilter:{field:{fieldPath:'createdAt'},op:'GREATER_THAN',value:{timestampValue:new Date(previous).toISOString()}}}
     }},reader));
   });
   // The FE vaccination producer writes createdAt as integer milliseconds.
   probes.push(request('projects/'+fkSetting_('feProject')+'/databases/(default)/documents','runQuery',{structuredQuery:{
     from:[{collectionId:'feVaccinationUpdatedPerformanceAwards'}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
+    orderBy:[{field:{fieldPath:'createdAt'},direction:'ASCENDING'}],
     where:{fieldFilter:{field:{fieldPath:'createdAt'},op:'GREATER_THAN',value:{integerValue:String(previous)}}}
   }},reader));
-  var changed=false;
+  var changed=false,pending={};
+  function mark(module,at){
+    changed=true;
+    if(Number.isFinite(at))pending[module]=Math.min(at,pending[module]??at);
+  }
+  var modules=['FB','FC','FE','FG','FJ','FK','FK','FK','FK','FC','FG','FE'];
   var labels=['FB','FC','FE','FG','FJ','FK','RULES','TOTALS','GRADES','QMENTUM','CHECKLIST','VACCINATION_UPDATES'];
   UrlFetchApp.fetchAll(probes).forEach(function(response,index){
     if(response.getResponseCode()!==200)
@@ -1132,15 +1170,16 @@ function fkScoresChanged_(previous,cutoff) {
     rows.forEach(function(row){
       if(row.error)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE');
       if(index>=sources.length){
-        if(row.document)changed=true;
+        if(row.document)mark(modules[index],Date.parse(row.document.updateTime||row.document.createTime));
         else if(!row.readTime)throw Error('FK_SCORE_SIGNAL_INVALID');
       }else if(row.found){
         var at=Date.parse(row.found.updateTime);
         if(!Number.isFinite(at))throw Error('FK_SCORE_SIGNAL_INVALID');
-        if(at>previous)changed=true;
+        if(at>previous)mark(modules[index],at);
       }else if(!row.missing || !row.missing.endsWith('/rankingSignals/current'))throw Error('FK_SCORE_SIGNAL_INVALID');
     });
   });
+  fkRecordRankingCheck_(changed?'waiting':'ok',pending);
   return changed;
 }
 
@@ -1153,6 +1192,9 @@ function syncChangedScores_() {
     if(previous>=cutoff || (previous>0 && !fkScoresChanged_(previous,cutoff)))
       return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
     return consolidateTeamPerformance_(true,cutoff);
+  } catch(error){
+    fkRecordRankingCheck_('error');
+    throw error;
   } finally {lock.releaseLock();}
 }
 
@@ -1227,7 +1269,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     var result=read(index);
     if(!Array.isArray(result)||result.some(function(row){return row.error;}))throw new Error('FK_PERFORMANCE_SOURCE_INVALID');
     var rows=result.filter(function(row){return row.document;}).map(function(row){
-      return {id:row.document.name.split('/').pop(),value:decodeFirestoreFields_(row.document.fields||{}),createdAt:row.document.createTime};
+      return {id:row.document.name.split('/').pop(),value:decodeFirestoreFields_(row.document.fields||{}),createdAt:row.document.createTime,sourceCommittedAt:row.document.updateTime};
     });
     if(rows.length>(maximum||400))throw new Error('FK_PERFORMANCE_SOURCE_LIMIT');
     return rows;
@@ -1308,7 +1350,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
       if(!totals.has(uid))return;
       fc.totals.set(uid,(fc.totals.get(uid)||0)+rule.points);
       totals.set(uid,totals.get(uid)+rule.points);
-      fc.rows.push({id:grouped?row.id+'_'+uid:row.id,createdAt:row.createdAt,value:{
+      fc.rows.push({id:grouped?row.id+'_'+uid:row.id,createdAt:row.createdAt,sourceCommittedAt:row.sourceCommittedAt,value:{
         uid:uid,rule:d.rule,createdAt:d.createdAt,reference:d.reference,
         category:'PERFORMANCE',points:rule.points,sourceType:'QMENTUM_SCORE_EVENT'
       }});
@@ -1412,8 +1454,17 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     }
     addWrites([{update:{name:detailPath,fields:detailFields}}]);
   });
+  var samples={};
+  try{samples=JSON.parse(last.getProperty('FK_RANKING_BATCH_SAMPLES')||'{}');}catch(_){}
+  fkRankingBatchSamples_(ledgers,team,lastRun,updatedAt,samples);
+  // Older modules retain the timestamp of their last measured batch.
+  var estimatedCommitAt=Date.now();
+  Object.keys(samples).forEach(function(module){
+    if(samples[module].batch===updatedAt)samples[module].estimatedCommitAt=estimatedCommitAt;
+  });
   // Publish the group summaries and their access watermark in a single commit.
-  publish.push({update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt,vaccinationUpdatesIncluded:true})}});
+  publish.push({update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt,vaccinationUpdatesIncluded:true,rankingSamples:samples})},
+    updateTransforms:[{fieldPath:'publishedAt',setToServerValue:'REQUEST_TIME'}]});
   if(Utilities.newBlob(JSON.stringify({writes:publish})).getBytes().length>8000000)
     throw Error('FK_PERFORMANCE_PUBLICATION_LIMIT');
   if(writes.length)batches.push(writes);
@@ -1423,8 +1474,18 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     var result=UrlFetchApp.fetch(base(fkSetting_('fkProject'))+':commit',{method:'post',headers:writerHeaders,contentType:'application/json',
       payload:JSON.stringify({writes:batch}),muteHttpExceptions:true});
     if(result.getResponseCode()!==200)throw new Error('FK_PERFORMANCE_WRITE_FAILED');
+    if(batch===publish){
+      try{
+        var committedAt=Date.parse(JSON.parse(result.getContentText()).commitTime);
+        if(Number.isFinite(committedAt))Object.values(samples).forEach(function(sample){
+          if(sample.batch===updatedAt)sample.committedAt=committedAt;
+        });
+      }catch(_){}
+    }
   });
   last.setProperty('FK_PERFORMANCE_UPDATED_AT',String(updatedAt));
+  try{last.setProperty('FK_RANKING_BATCH_SAMPLES',JSON.stringify(samples));}catch(_){}
+  fkRecordRankingCheck_('ok',{});
   return {code:'FK_PERFORMANCE_SYNCED',members:team.length};
 }
 

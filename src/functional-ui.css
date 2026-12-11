@@ -628,3 +628,7 @@ dialog#fk-detail.functional-activity-banner[open] {
   .fk-topic-button { padding:10px; font-size:.92rem; gap:7px; }
   .fk-topic-button strong { font-size:.82rem; }
 }
+
+.functional-ranking-monitor { border:1px solid #b8c9d4; border-radius:12px; padding:10px 14px; margin:0 0 12px; }
+.functional-ranking-monitor summary { cursor:pointer; font-weight:650; }
+.functional-ranking-monitor li { display:grid; gap:4px; padding:8px 0; }
