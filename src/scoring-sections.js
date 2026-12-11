@@ -17,8 +17,13 @@ export const scoringSections = [
       ['event-pre','Resposta à análise do NSP',1],
       ['event-final','Ciência da análise final do NSP',1]
     ]},
-  {title:'Enquetes e consultas',note:'Clima, Estresse e Cadastro Epidemiológico valem 1 ponto por participação aceita da equipe, uma vez por edição. Na convocação obrigatória, vale o prazo definido na publicação ou, na ausência de prazo, cinco dias. Na reabertura dos cadastros e pesquisas do ciclo 2026, o prazo foi 7 de dezembro às 18h, inclusive, no horário de Brasília. A autoavaliação funcional segue o prazo da sua convocação. A entrega no prazo vale a pontuação configurada, sem duplicar o crédito pela pesquisa. Cada atividade vencida vale −1, inclusive se for entregue em atraso. A partir de janeiro de 2027, cada atividade ainda vencida e pendente à meia-noite do primeiro dia do mês gera −1 adicional. A entrega comprovada até o corte mensal dispensa esse desconto. Consultar escalas ou férias vale 0.',items:[
-    ['SURVEY','Valor padrão por pesquisa respondida',1]]},
+  {title:'Enquetes e atividades obrigatórias',note:'Clima, Estresse e Cadastro Epidemiológico valem 1 ponto por participação aceita da equipe, uma vez por edição. A convocação obrigatória usa o prazo da publicação ou cinco dias na ausência de prazo. Na reabertura dos cadastros e pesquisas do ciclo 2026, o prazo foi 7 de dezembro às 18h, inclusive, no horário de Brasília. Consultar escalas ou férias vale 0.',fixedItems:[
+    ['Entrega obrigatória no prazo','Vale a pontuação configurada para a atividade. Se já houver crédito pela enquete, o Funcional contabiliza apenas o da convocação.'],
+    ['Autoavaliação funcional no prazo','1 ponto pela entrega dentro do prazo da sua convocação.'],
+    ['Atividade vencida','−1 ponto no vencimento. A entrega em atraso mantém esse desconto.'],
+    ['Desconto mensal a partir de janeiro de 2027','−1 ponto por atividade obrigatória ainda vencida e pendente à meia-noite do dia 1, no horário de Brasília. A entrega comprovada até esse instante evita a cobrança daquele mês.']
+  ],items:[
+    ['SURVEY','Valor padrão da enquete obrigatória entregue no prazo',1]]},
   {title:'Registros de indicadores',note:'A entrada pontua para o gestor que preenche o mês manualmente, após a conferência, uma vez por unidade e mês. A análise crítica pontua para o gestor que valida a análise, uma vez por unidade, indicador e trimestre.',items:[
     ['indicator-input','Entrada mensal conferida',1],['indicator-analysis','Validação da análise crítica',2]]},
   {title:'Indicadores – SAHMT',note:'As participações individuais confirmadas e os resultados das rodadas em equipe entram em Funcional › Desempenho em Atividades.',fixedItems:[

@@ -61,6 +61,8 @@ export function effectiveObligationDueAt(item,completedAt,asOf=Date.now()){
 }
 export const activityEdition=activity=>activity.version??activity.cycle;
 export const activityEditionKey=activity=>JSON.stringify([activity.kind,activity.id,activityEdition(activity)]);
+export const monthlyPendingTitle=count=>count===1?'Desconto mensal por 1 atividade obrigatória pendente':
+ 'Desconto mensal por '+count+' atividades obrigatórias pendentes';
 export function obligationScoreStatus(message,recipient,serverNow){
  if(recipient.status==='COMPLETED'&&recipient.completedAt>0){
   const reopening=decemberSurveyReopening(message.activity,serverNow);

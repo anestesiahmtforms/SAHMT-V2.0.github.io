@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createObligationService,OBLIGATION_BANNER_DISMISSALS} from '../worker-communication/obligation-service.js';
 import {captureMonthlyPendingPenalties,monthlyPendingWindow,monthlyPendingScoreRows} from '../worker-communication/monthly-pending-penalties.js';
+import {summarizeActivityScore} from '../src/functional-activity-ranking.js';
 
 test('perfis de teste não recebem pendências nem confirmam atividades existentes',async()=>{
  const h=fixture();await h.create();
@@ -53,6 +54,38 @@ test('desconto mensal considera o início do dia 1 em São Paulo e cobra uma vez
  const receipt={uid:'person',kind:'TRAINING',activityId:activity.id,edition:activity.version,completedAt:cutoff-1000};
  assert.equal((await monthlyPendingScoreRows(store,'person',[receipt]))[0].pendingCount,1);
  assert.equal((await monthlyPendingScoreRows(store,'person',[{...receipt,completedAt:cutoff+1}]))[0].pendingCount,2);
+});
+
+test('o Funcional desconta somente as atividades sem comprovante até o corte mensal',async()=>{
+ const {store}=fixture();
+ const cutoff=Date.parse('2027-01-01T00:00:00-03:00');
+ const surveyed=['climate','stress'].map(id=>({kind:'SURVEY',id,title:id,cycle:'2026'}));
+ const assigned=[...surveyed,activity];
+ const ids=assigned.map(a=>'activity-'+a.id);
+ for(const [i,id] of ids.entries()){
+  store.data.set('communicationMessages/'+id,{id,activity:assigned[i],publishAt:cutoff-10*86400000,
+   dueAt:cutoff-86400000,status:'published',hasActivity:true});
+  store.data.set('communicationMessageRecipients/'+id,{messageId:id,items:[{uid:'person',status:'PENDING'}]});
+ }
+ store.data.set('communicationObligationIndex/current',{entries:[{uid:'person',ids}]});
+ store.data.set('users/person',{id:'person',uid:'person',active:true,access:true,email:'person@example.invalid'});
+ store.getAt=store.get;
+ await captureMonthlyPendingPenalties(store,monthlyPendingWindow(cutoff));
+ const february=Date.parse('2027-02-01T00:00:00-03:00');
+ await captureMonthlyPendingPenalties(store,monthlyPendingWindow(february));
+ store.monthlyPendingPenalties=async()=>Promise.all(['2027-01','2027-02'].map(async id=>
+  ({id,...await store.get('communicationMonthlyPendingPenalties',id)})));
+ const trainingReceipt={uid:'person',kind:'TRAINING',activityId:activity.id,edition:activity.version,completedAt:cutoff+1};
+ const monthly=await monthlyPendingScoreRows(store,'person',[trainingReceipt]);
+ const obligationCredits=[
+  {kind:'SURVEY',activityId:'climate',edition:'2026',points:1,earnedAt:cutoff},
+  {kind:'SURVEY',activityId:'stress',edition:'2026',points:1,earnedAt:cutoff+1}
+ ];
+ const summary=summarizeActivityScore({total:2,obligationCredits},monthly,new Map());
+ assert.equal(summary.total,0);
+ assert.deepEqual([...summary.activities.values()].map(({edition,points,pendingCount,title})=>[edition,points,pendingCount,title]),[
+  ['2027-01',-2,2,'Desconto mensal por 2 atividades obrigatórias pendentes']
+ ]);
 });
 
 const NOW=Date.parse('2026-11-15T12:00:00Z');

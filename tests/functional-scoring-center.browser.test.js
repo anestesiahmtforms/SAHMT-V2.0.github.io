@@ -65,5 +65,10 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     const indicatorRules=await indicators.locator('dl').innerText();
     assert.match(indicatorRules,/Rodada de análise em equipe[\s\S]*\+1 para quem participa e −1 para quem não participa/);
     assert.match(indicatorRules,/Rodada de ciência em equipe[\s\S]*\+1 para quem dá ciência e −1 para quem fica pendente/);
+    const surveys=page.locator('section').filter({has:page.getByRole('heading',{name:'4. Enquetes e atividades obrigatórias'})});
+    assert.equal(await surveys.getByLabel('Valor padrão da enquete obrigatória entregue no prazo').inputValue(),'1');
+    const obligations=await surveys.locator('dl').innerText();
+    assert.match(obligations,/Autoavaliação funcional no prazo[\s\S]*1 ponto/);
+    assert.match(obligations,/Desconto mensal a partir de janeiro de 2027[\s\S]*−1 ponto por atividade obrigatória/);
   }finally{await browser.close();}
 });

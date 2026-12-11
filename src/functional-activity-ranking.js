@@ -1,7 +1,7 @@
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime} from './date-format.js';
-import {activityEditionKey,decemberSurveyReopening,isFunctionalSelfEvaluation,keepActivityScore,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
+import {activityEditionKey,decemberSurveyReopening,isFunctionalSelfEvaluation,keepActivityScore,monthlyPendingTitle,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
 
 export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTITUTO:'Substitutos'};
 export const activityRuleId=activity=>activity.kind+'-'+encodeURIComponent(activity.id);
@@ -24,10 +24,25 @@ export function activityCreditKey({kind,activityId,edition}){
   return JSON.stringify([kind,activityId,kind==='TRAINING'?null:edition]);
 }
 
+function monthlyActivityAfterSurveyCredits(row,credits){
+  const confirmed=new Set(row.pendingSurveys.map(survey=>activityCreditKey({kind:'SURVEY',...survey})));
+  for(const key of confirmed){
+    const time=credits.get(key)?.earnedAt;
+    if(!Number.isSafeInteger(time)||time<=0||time>row.deadlineAt)confirmed.delete(key);
+  }
+  const pendingCount=Math.max(0,row.pendingCount-confirmed.size);
+  return {...row,pendingCount,title:monthlyPendingTitle(pendingCount)};
+}
+
 export function summarizeActivityScore(base,items,rules){
   const credits=new Map((base?.obligationCredits||[]).map(credit=>[activityCreditKey(credit),credit]));
   const activities=new Map();
-  for(const row of items){
+  for(let row of items){
+    // FF receipts and native survey awards can reach the ranking independently.
+    if(row.status==='MONTHLY_PENDING'&&row.pendingSurveys?.length){
+      row=monthlyActivityAfterSurveyCredits(row,credits);
+      if(!row.pendingCount)continue;
+    }
     const activity=toRankedActivity(row),key=activityEditionKey(activity);
     const credit=credits.get(activityCreditKey(row));
     const reopening=decemberSurveyReopening(activity,row.deadlineAt);
