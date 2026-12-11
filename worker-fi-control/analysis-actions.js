@@ -1,11 +1,10 @@
 import {fiError} from './store.js';
 import {occurrenceProtocol} from '../src/occurrence-schema.js';
 import {isValidDateKey} from '../src/schedule-date.js';
+import {recordActionCredit} from './action-credit.js';
 
 export const analysisActionSources=['occurrencePublishedActions','occurrencePublishedHospitalActions','qmentumImprovementActions'];
 const workflow='functionalAnalysisActions';
-const scores='functionalContributionScores';
-const totals='functionalContributionTotals';
 const pageSize=12;
 const sourceFolders={occurrencePublishedActions:'registros/ocorrencias',occurrencePublishedHospitalActions:'registros/ocorrencias',
  qmentumImprovementActions:'registros/analises-indicadores'};
@@ -152,12 +151,8 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
     const uid=state?.responsibleUid;
     if(uid===actor.uid)throw fiError('FI_ACTION_SELF_REVIEW',400);
     if(!validId(uid)||!active(await people.get('users',uid),uid))throw fiError('FI_ACTION_MEMBER_NOT_ELIGIBLE',400);
-    const [prior,total]=await tx.getMany([[scores,item.id],[totals,uid]]);
-    const cents=pointsInCents,aggregate=(total?.cents??0)+cents;
-    if(prior||(total&&total.uid!==uid)||!Number.isSafeInteger(aggregate)||aggregate<cents)throw fiError('FI_ACTION_CHANGED',409);
     const title='Execução de ação · '+item.label;
-    tx.create(scores,item.id,{id:item.id,uid,source:'actions',title,cents,version:1,updatedBy:actor.uid,updatedAt:timestamp});
-    tx.set(totals,uid,{uid,cents:aggregate,lastScore:item.id,updatedAt:timestamp});
+    await recordActionCredit(tx,{id:item.id,uid,cents:pointsInCents,title,actorUid:actor.uid,timestamp});
     next.completedBy=actor.uid;
     next.completedAt=timestamp;
     next.points=value;

@@ -14,6 +14,7 @@ import {parseScheduleQuestion} from './personal-schedule.js';
 import {refreshFiCatalogue} from './catalog-index.js';
 import {canReviewGraContributions,contributionCollections,createFiContributionReader,createGraContributionReviewer} from './contributions.js';
 import {analysisActionSources,createAnalysisActions} from './analysis-actions.js';
+import {createManagementTaskApproval,managementTaskActions,managementTaskCollections} from './management-task-approval.js';
 const origin='https://anestesiahmtforms.github.io';
 const isAdmin=actor=>actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true;
 const publicControlActions=new Set(['search','service.status']);
@@ -47,10 +48,11 @@ function runtime(env,fetchImpl=fetch){
  const contributionScores=createFiStore({projectId:FI_PROJECTS.FK,allowedCollections:['functionalContributionScores','functionalContributionTotals'],getAccessToken,fetchImpl});
  const analysisSources=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:[...analysisActionSources,'users','occurrenceGraGrants','occurrenceDescriptionGrants','qmentumAccess','runtimePolicy'],getAccessToken,fetchImpl,readOnly:true});
  const analysisScores=createFiStore({projectId:FI_PROJECTS.FK,allowedCollections:['functionalAnalysisActions','functionalContributionScores','functionalContributionTotals'],getAccessToken,fetchImpl});
+ const managementTasks=createFiStore({projectId:FI_PROJECTS.FB,allowedCollections:managementTaskCollections,getAccessToken,fetchImpl,readOnly:true});
  const trainingPolicy=createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,allowedCollections:['htmlTrainingSettings'],readOnly:true});
  const policyStore=createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy'],readOnly:true});
  const folders=(administrator=false)=>createFiFolderReader({administrator,readPolicy:()=>policyStore.get('runtimePolicy','folders'),readTrainingPolicy:()=>trainingPolicy.get('htmlTrainingSettings','folders')});
- return {store,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,lookupAccount};
+ return {store,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,managementTasks,lookupAccount};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -105,7 +107,16 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    }
    if(analysisActions.has(action)){
     const review=createAnalysisActions({fc:rt.analysisSources,fk:rt.analysisScores,people:rt.projections.FA});
-    return review(actor,isAdmin(actor),action,input);
+    const result=await review(actor,isAdmin(actor),action,input);
+    if(action==='actions.access'&&!result.authorized){
+     const tasks=createManagementTaskApproval({fb:rt.managementTasks,fk:rt.analysisScores,people:rt.projections.FA});
+     return {authorized:await tasks.authorized(actor)};
+    }
+    return result;
+   }
+   if(managementTaskActions.has(action)){
+    const tasks=createManagementTaskApproval({fb:rt.managementTasks,fk:rt.analysisScores,people:rt.projections.FA});
+    return tasks[action==='managementTask.list'?'list':'approve'](actor,input);
    }
    if(!adminReadActions.has(action)&&settings.adminWritesEnabled!==true)throw fiError('FI_ADMIN_CUTOVER_PENDING');
    if(action.startsWith('people.'))await guard.assertOpen('operacao/pessoas');
@@ -132,7 +143,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const actor=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env);
    const body=await boundedJson(request,196608);
    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input'].includes(k))||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
-   if(!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
+   if(!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!managementTaskActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
    if(body.action==='monthly.generate'||body.action==='monthly.list')throw fiError('FI_NOT_FOUND',404);
    let pilot;
    if(pilotRoute){

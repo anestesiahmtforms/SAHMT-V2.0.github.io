@@ -60,6 +60,10 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     assert.match(await activeRules.innerText(),/3 pontos por tema/);
     const actions=page.locator('section').filter({has:page.getByRole('heading',{name:'8. Ações de melhoria'})});
     assert.deepEqual(await actions.locator('dd').allTextContents(),['1 ou mais pontos','2 ou mais pontos']);
+    const management=page.locator('section').filter({has:page.getByRole('heading',{name:'9. Tarefas de Gestão'})});
+    assert.match(await management.locator('p').innerText(),/crédito entra no ranking na aprovação/);
+    assert.deepEqual(await management.locator('dd').allTextContents(),['2 ou mais pontos, definidos por quem aprova']);
+    assert.equal(await management.getByRole('spinbutton').count(),0);
     const indicators=page.locator('section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});
     assert.equal(await indicators.getByLabel('Ciência individual da análise final').inputValue(),'1');
     const indicatorRules=await indicators.locator('dl').innerText();

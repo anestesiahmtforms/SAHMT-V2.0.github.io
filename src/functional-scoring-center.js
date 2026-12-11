@@ -112,10 +112,6 @@ export async function mountScoringCenter(body, client, uid, current) {
   await Promise.all([
     mountChecklistRules(sections[0],uid,rules,current,requestFgScoring),
     mountScheduleRules(sections[1],uid,rules,current,readFjScoring,saveFjScoring),
-    (async()=>{try{const data=await import('./data.js');let rule=await data.getManagementTaskScoringRule();
-      if(current())row(sections[6],'management','Gestão','Conclusão de tarefa revisada',rule?.points??10,{save:async points=>{
-        rule=await data.saveManagementTaskScoringRule({name:rule?.name??'Conclusão de tarefa',description:rule?.description??'',version:rule?.version??0,active:rule?.active??true,points},uid);
-      }});}catch{if(current())feedback(sections[6],'Regra de tarefas da Gestão indisponível.');}})(),
     (async()=>{try{const catalog=await client.request('ACTIVITY_CATALOG',{kind:'TRAINING'});
       if(current())for(const item of catalog.items)training(activityRuleId(item),item.title);
     }catch{if(current())feedback(sections[6],'Acervo de treinamentos indisponível.');}})()

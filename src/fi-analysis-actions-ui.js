@@ -1,6 +1,7 @@
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDate} from './date-format.js';
 import {pointLabel} from './functional-activity-ranking.js';
+import {mountManagementTaskApprovals} from './management-task-approval-ui.js';
 
 const sources=[['qmentumImprovementActions','Ações dos Indicadores'],['occurrencePublishedActions','Ações propostas nas GRAs'],
  ['occurrencePublishedHospitalActions','Ações das ocorrências do NSP']];
@@ -114,6 +115,8 @@ export function mountFiAnalysisActions(host,{request,current,administrator}){
 
  host.innerHTML=sources.map(([source,label])=>`<section data-action-source="${source}"><h3>${label}</h3>`+
   '<div data-action-cards></div><p role="status" data-actions-status></p>'+
-  '<button type="button" class="secondary-button" data-actions-more hidden>Carregar mais</button></section>').join('');
+  '<button type="button" class="secondary-button" data-actions-more hidden>Carregar mais</button></section>').join('')+
+  '<section data-management-task-approvals></section>';
  for(const [source] of sources)void load(host.querySelector(`[data-action-source="${source}"]`),source,null);
+ mountManagementTaskApprovals(host.querySelector('[data-management-task-approvals]'),{request,current});
 }

@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createManagementTaskApproval} from '../worker-fi-control/management-task-approval.js';
+import {buildActivityRanking} from '../src/functional-activity-ranking.js';
+
+const manager = {uid: 'manager', email: 'manager@example.test'};
+const activityId = 'task';
+const completedAt = Date.parse('2026-12-10T12:00:00Z');
+
+function fixture() {
+  const profile = (uid, email, permissions = {}) => ({uid, email, permissions, active: true, access: true});
+  const task = {active: true, managementAreaId: 'area', contextId: 'area', contextType: 'MANAGEMENT_AREA',
+    type: 'TASK', status: 'COMPLETED', completedAt, evidenceRequired: false, responsibleUids: ['executor-fb'],
+    pointsEnabled: false, points: 0, scoringRuleId: '', scoringRuleVersion: 0};
+  const completion = {id: 'completion-task', activityId, uid: 'executor-fb', type: 'COMPLETION', createdAt: completedAt,
+    pointsGenerated: 0, pointsClaimed: 0, pointsStatus: 'NOT_APPLICABLE'};
+  const area = {active: true, name: 'Área de Gestão', managerUids: ['manager-fb']};
+  const fbRows = new Map([
+    ['users/manager-fb', profile('manager-fb', manager.email, {managementRead: true})],
+    ['users/executor-fb', profile('executor-fb', 'executor@example.test', {managementManage: true})],
+    ['users/stranger', profile('stranger', 'stranger@example.test', {managementRead: true})],
+    ['activities/task', task], ['managementAreas/area', area], ['activityInteractions/completion-task', completion],
+    ['evaluationRuntime/independentFbCutover', {status: 'ACTIVE', release: 'fb-independent-20261022-v1'}]
+  ]);
+  const fb = {
+    get: async (collection, id) => fbRows.get(collection + '/' + id),
+    getMany: async keys => Promise.all(keys.map(key => fb.get(...key))),
+    list: async (collection, [filter]) => Array.from(fbRows).filter(([path, row]) =>
+      path.startsWith(collection + '/') && (filter.op === 'ARRAY_CONTAINS' ?
+        row[filter.field]?.includes(filter.value) : row[filter.field] === filter.value))
+      .map(([path, row]) => ({id: path.split('/').at(-1), ...row})),
+    page: async () => [{path: 'activities/task', data: task}]
+  };
+  const people = {get: async () => null, list: async () => [
+    {id: 'executor', ...profile('executor', 'executor@example.test')}
+  ]};
+  const ledger = new Map([['functionalContributionTotals/executor', {uid: 'executor', cents: 175}]]);
+  const get = async (collection, id) => ledger.get(collection + '/' + id);
+  let current = Promise.resolve();
+  const fk = {
+    getMany: keys => Promise.all(keys.map(key => get(...key))),
+    transaction(callback) {
+      const execution = current.then(async () => {
+        const writes = [];
+        const set = (collection, id, value) => writes.push([collection + '/' + id, value]);
+        const result = await callback({get, getMany: fk.getMany, set, create: set});
+        for (const [key, value] of writes) ledger.set(key, value);
+        return result;
+      });
+      current = execution.catch(() => {});
+      return execution;
+    }
+  };
+  return {tasks: createManagementTaskApproval({fb, fk, people, now: () => completedAt + 1}), task, completion, area, ledger};
+}
+
+test('uma aprovação pela Gestão credita 2,75 imediatamente no ranking da identidade correta, uma única vez', async () => {
+  const {tasks, ledger} = fixture();
+  assert.equal(await tasks.authorized(manager), true);
+  assert.equal((await tasks.list(manager, {cursor: null})).items[0].points, null);
+  const results = await Promise.all([tasks.approve(manager, {activityId, points: 2.75}),
+    tasks.approve(manager, {activityId, points: 2.75})]);
+  assert.deepEqual(results, [{points: 2.75}, {points: 2.75}]);
+  await assert.rejects(tasks.approve(manager, {activityId, points: 3}), {code: 'FI_ACTION_CHANGED'});
+  const credit = ledger.get('functionalContributionScores/management-task-fb-task');
+  assert.equal(credit.uid, 'executor');
+  assert.equal(credit.cents, 275);
+  assert.equal(credit.source, 'actions');
+  assert.equal((await tasks.list(manager, {})).items[0].points, 2.75);
+  const aggregate = ledger.get('functionalContributionTotals/executor');
+  assert.equal(aggregate.cents, 450);
+  const ranking = buildActivityRanking([{uid: 'executor', name: 'Pessoa', institutionalGroup: 'team', items: []}],
+    new Map([['executor', {institutionalGroup: 'team', total: 20, obligationCredits: []}]]),
+    new Map(), new Map([['executor', aggregate.cents / 100]]));
+  assert.equal(ranking[0].total, 24.5);
+});
+
+test('o crédito exige conclusão autenticada, autorização vigente e pelo menos 2 pontos', async () => {
+  const {tasks, task, completion, area, ledger} = fixture();
+  const request = {activityId, points: 2};
+  assert.deepEqual(await tasks.list({uid: 'stranger', email: 'stranger@example.test'}, {}), {items: [], nextCursor: null});
+  await assert.rejects(tasks.approve({...manager, email: 'executor@example.test'}, request), {code: 'FI_ACTION_SELF_REVIEW'});
+  await assert.rejects(tasks.approve(manager, {...request, points: 1.99}), {code: 'FI_INPUT_INVALID'});
+  completion.createdAt++;
+  await assert.rejects(tasks.approve(manager, request), {code: 'FI_TASK_NOT_REVIEWABLE'});
+  completion.createdAt--;
+  task.pointsEnabled = true;
+  await assert.rejects(tasks.approve(manager, request), {code: 'FI_TASK_NOT_REVIEWABLE'});
+  task.pointsEnabled = false;
+  area.managerUids = [];
+  await assert.rejects(tasks.approve(manager, request), {code: 'FI_FORBIDDEN'});
+  assert.equal(ledger.size, 1);
+});

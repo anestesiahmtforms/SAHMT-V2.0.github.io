@@ -37,5 +37,8 @@ export const scoringSections = [
   {title:'Ações de melhoria',note:'O administrador ou o gestor indicado confirma a conclusão em Ações e atribui os pontos ao responsável pela execução, uma vez por ação.',fixedItems:[
     ['Ações propostas nas GRAs','1 ou mais pontos'],
     ['Ações dos Indicadores e do NSP','2 ou mais pontos']
+  ],items:[]},
+  {title:'Tarefas de Gestão',note:'Em Central Administrativa › Ações, o administrador ou gestor autorizado aprova a conclusão de uma tarefa com um único responsável. O crédito entra no ranking na aprovação, uma vez por tarefa.',fixedItems:[
+    ['Conclusão aprovada','2 ou mais pontos, definidos por quem aprova']
   ],items:[]}
 ];

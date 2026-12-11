@@ -79,6 +79,7 @@ import {MANAGEMENT_AREA_SEED} from './management-seed.js';
 import {FIRST_LOGIN_COHORTS, PROTECTED_FIRST_LOGIN_COHORTS, firstLoginCohortAdminEnabled, firstLoginCohortForDisplay} from './management-first-login-cohort.js';
 
 import {deployment} from './deployment-context.js';
+import {managementTaskIsReviewable} from './management-task-points.js';
 const htmlTrainingConfigured = Boolean(import.meta.env.VITE_HTML_TRAINING_ENDPOINT);
 import {consumeModuleNavigation,consumeManagementReturn,hasManagementReturn,readManagementReturn,rememberManagementReturn,rememberModuleNavigation} from './module-navigation.js';
 import {repairAppFiles, staleModuleFailure} from './app-repair.js';
@@ -1079,7 +1080,7 @@ function actionForm(route) {
   if (route === 'labels' && (can('labelsWrite') || can('labelsManage'))) return `<section class="label-workspace" aria-label="Ações de Etiquetas"><div class="label-action-grid"><button class="primary-button${renderLabelCameraConfirmation() ? ' label-camera--has-status' : ''}" type="button" id="label-camera-open"><span class="label-camera-label">ABRIR CÂMERA</span>${renderLabelCameraConfirmation()}</button><input id="label-image-file" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" tabindex="-1" aria-label="Capturar imagem da etiqueta"><button class="secondary-button${renderLabelManualConfirmation() ? ' label-manual--has-status' : ''}" type="button" id="label-manual-open"><span class="label-action-icon" aria-hidden="true">✍️</span><span>REGISTRO MANUAL</span>${renderLabelManualConfirmation()}</button></div><p id="label-ai-status" class="sr-only" role="status" aria-live="polite">${labelAiEnabled ? 'Abra a câmera e toque em Capturar e Ler Etiqueta.' : 'Leitura por IA desativada. Você pode continuar pelo registro manual.'}</p><dialog class="label-camera-dialog" id="label-camera-dialog" aria-labelledby="label-camera-title"><header><div><h3 id="label-camera-title">CAPTURAR ETIQUETA</h3></div><button class="secondary-button" id="label-camera-close" type="button">Fechar</button></header><p id="label-camera-status" role="status" aria-live="polite">Centralize a etiqueta na moldura.</p><div class="label-camera-stage"><video id="label-camera-video" playsinline muted></video><div class="label-camera-target" aria-hidden="true"><span>Centralize a etiqueta</span></div></div><button class="primary-button" id="label-camera-capture" type="button" disabled>CAPTURAR E LER ETIQUETA</button></dialog></section><dialog class="label-entry-dialog" id="label-entry-dialog" aria-labelledby="label-entry-title"><header><h3 id="label-entry-title">REGISTRO DE ETIQUETA</h3><button class="secondary-button" type="button" id="label-entry-close" aria-label="Fechar registro">Fechar</button></header><form data-module-form="labels" autocomplete="off" novalidate><div class="form-grid"><label class="label-entry-date"><input name="date" type="date" value="${todayInputValue()}" readonly required aria-readonly="true" aria-label="Data da leitura, preenchida automaticamente"></label><label class="label-entry-patient"><span>Nome do Paciente</span><input name="patientName" autocomplete="off" required maxlength="160"></label><label class="label-entry-insurance" data-label-field="insurance"><span>Convênio</span><input name="insurance" maxlength="120"></label><label class="label-entry-attendance"><span>Atendimento</span><input name="encounterCode" inputmode="numeric" required maxlength="80"></label><label class="label-entry-procedure" data-label-field="procedure"><span>Cirurgia</span><input name="procedureCode" inputmode="numeric" maxlength="80"></label><label class="label-entry-type"><span>Tipo</span><select name="type" required><option value="">Selecione</option><option>Particular</option><option>Complementação</option><option>Convênio</option><option>Consulta Pré-anestésica</option><option>SADT</option></select></label><label class="label-entry-creditor"><span>Credor</span><select name="creditor" required><option value="">Selecione</option><option>Caixa</option><option>Plantão</option><option>Plantão/Caixa</option></select></label><label class="label-entry-amount" data-label-field="amount" hidden><span>Valor em Real · opcional</span><input name="amount" inputmode="decimal" placeholder="R$ 0,00" maxlength="32"></label><div class="label-staff-field" data-label-field="staff"><label class="label-staff-heading"><span>PLANTONISTAS</span><input name="staffSiglas" type="text" readonly placeholder="Selecione abaixo" aria-label="Siglas dos plantonistas selecionados" aria-live="polite"></label><div id="label-staff-options" class="label-staff-options" role="group" aria-label="Selecionar plantonistas"></div></div></div><input name="editLabelId" type="hidden"><input name="editLabelVersion" type="hidden"><div class="admin-user-actions"><button class="primary-button" type="submit">Salvar registro</button><button class="secondary-button" id="label-edit-cancel" type="button" hidden>Cancelar edição</button></div><p id="label-form-status" class="record-meta" role="status" aria-live="polite"></p><button class="secondary-button" id="label-conflict-refresh" type="button" hidden>Atualizar relatório para comparar</button></form></dialog>`;  if (route === 'checklist' && (can('checklistRead') || can('checklistWrite') || can('checklistManage'))) return '';
   if (route === 'management' && (can('managementActivityWrite') || can('qualityManage'))) return `<details class="quick-form" open><summary>Nova atividade</summary><form data-module-form="activity">
     <div class="form-grid"><label>Área de Gestão<select name="managementAreaId" id="activity-area" required><option value="">Carregando áreas…</option></select></label><label>Título<input name="title" required maxlength="160"></label>
-    <label>Prazo<input name="dueAt" type="date"></label><label>Prioridade<select name="priority"><option>Normal</option><option>Alta</option><option>Urgente</option></select></label>${can('managementManage') ? '<label>UID(s) de responsáveis da equipe · um por linha<textarea name="responsibleUids" rows="3" maxlength="2600" placeholder="UID Firebase cadastrado como membro da área" required></textarea></label><label>Participantes da equipe · um UID por linha<textarea name="participantUids" rows="2" maxlength="13000" placeholder="Opcional · podem comentar, não iniciar ou concluir"></textarea></label><label class="contact-active-field"><input name="pointsEnabled" type="checkbox"> Pontuar quando o responsável concluir (exige um único responsável)</label>' : ''}</div>
+    <label>Prazo<input name="dueAt" type="date"></label><label>Prioridade<select name="priority"><option>Normal</option><option>Alta</option><option>Urgente</option></select></label>${can('managementManage') ? '<label>UID(s) de responsáveis da equipe · um por linha<textarea name="responsibleUids" rows="3" maxlength="2600" placeholder="UID Firebase cadastrado como membro da área" required></textarea></label><label>Participantes da equipe · um UID por linha<textarea name="participantUids" rows="2" maxlength="13000" placeholder="Opcional · podem comentar, não iniciar ou concluir"></textarea></label>' : ''}</div>
     <label>Descrição<textarea name="description" rows="3" maxlength="1200"></textarea></label><button class="primary-button" type="submit">Criar atividade</button></form></details>`;
 
   return '';
@@ -3881,16 +3882,15 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     document.querySelector('[data-module-form] input[name="title"]')?.focus({preventScroll: true});
   });
   try {
-    const {listManagementActivities, listManagementIndicators, listIndicatorMeasurements, listManagementActionPlans, listManagementActionPlanItems, listManagementDocuments, getManagementTaskScoringRule, listManagementActivityScoreReviews} = await import('./data.js');
+    const {listManagementActivities, listManagementIndicators, listIndicatorMeasurements, listManagementActionPlans, listManagementActionPlanItems, listManagementDocuments, listManagementActivityScoreReviews} = await import('./data.js');
     const canReviewActivityPoints = can('managementManage') || (can('qualityManage') && area.id === 'area-gestao-da-qualidade') ||
       (can('managementRead') && Array.isArray(area.managerUids) && area.managerUids.includes(session.user.uid));
     const managesDocuments = canManageManagementDocuments(session.profile, area, session.user.uid);
-    const [activities, indicators, plans, documents, scoringRule, scoreReviews] = await Promise.all([
+    const [activities, indicators, plans, documents, scoreReviews] = await Promise.all([
       ['managementRead', 'managementActivityWrite'].some(can) ? listManagementActivities(area.id) : Promise.resolve([]),
       ['managementRead', 'managementIndicatorsRead', 'managementIndicatorsWrite'].some(can) ? listManagementIndicators(area.id, {pageSize: 12}) : Promise.resolve([]),
       ['managementRead', 'managementPlansManage'].some(can) ? listManagementActionPlans(area.id, {pageSize: 20}) : Promise.resolve([]),
       area.id !== 'area-gestao-de-documentos' && (['managementRead', 'documentsManage'].some(can) || managesDocuments) ? listManagementDocuments(area.id, {includeInactive: managesDocuments, pageSize: managesDocuments ? 200 : 100, actorUid: session.user.uid}) : Promise.resolve([]),
-      can('managementManage') ? getManagementTaskScoringRule() : Promise.resolve(null),
       canReviewActivityPoints ? listManagementActivityScoreReviews(area.id, {pageSize: 50}) : Promise.resolve([])
     ]);
     const scoreReviewByActivity = new Map(scoreReviews.map((review) => [review.activityId, review]));
@@ -3912,7 +3912,6 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     const indicatorForm = can('managementIndicatorsWrite') ? `<details class="quick-form indicator-create"><summary>Novo indicador</summary><form id="indicator-create-form"><input type="hidden" name="managementAreaId" value="${escapeHtml(area.id)}"><div class="form-grid"><label>Nome<input name="name" required maxlength="120"></label><label>Unidade<input name="unit" maxlength="40" placeholder="%, dias, unidades"></label><label>Meta<input name="target" type="number" step="any" required></label><label>Direção da meta<select name="direction"><option value="MIN">Atingir ou superar</option><option value="MAX">Manter até o limite</option><option value="TARGET">Atingir valor exato</option></select></label><label>Frequência<select name="frequency"><option value="MONTHLY">Mensal</option><option value="WEEKLY">Semanal</option><option value="QUARTERLY">Trimestral</option><option value="YEARLY">Anual</option></select></label></div><label>Descrição<textarea name="description" rows="2" maxlength="500"></textarea></label><button class="primary-button" type="submit">Criar indicador</button></form></details>` : '';
     const planForm = can('managementPlansManage') ? `<details class="quick-form"><summary>Novo plano de ação</summary><form id="action-plan-create-form"><input type="hidden" name="managementAreaId" value="${escapeHtml(area.id)}"><div class="form-grid"><label>Título<input name="title" required maxlength="160"></label><label>Prazo<input name="dueAt" type="date"></label><label>Prioridade<select name="priority"><option>Normal</option><option>Alta</option><option>Urgente</option></select></label></div><label>Descrição<textarea name="description" rows="2" maxlength="1200"></textarea></label><button class="primary-button" type="submit">Criar plano</button></form></details>` : '';
     const assignmentEditor = can('managementManage') ? `<details class="quick-form management-assignment-editor"><summary>Gestores e equipe</summary><p>Vincule contas pelos UIDs Firebase copiados na Administração. Use um UID por linha; nomes e e-mails não são armazenados aqui.</p><form id="management-assignment-form"><input type="hidden" name="version" value="${Number.isInteger(area.version) && area.version >= 0 ? area.version : 0}"><div class="form-grid"><label>UIDs de gestores<textarea name="managerUids" rows="3" maxlength="12999" placeholder="UID Firebase, um por linha">${escapeHtml((Array.isArray(area.managerUids) ? area.managerUids : []).join('\n'))}</textarea></label><label>UIDs da equipe<textarea name="memberUids" rows="3" maxlength="12999" placeholder="UID Firebase, um por linha">${escapeHtml((Array.isArray(area.memberUids) ? area.memberUids : []).join('\n'))}</textarea></label></div><button class="secondary-button" type="submit">Salvar vínculos</button><p class="record-meta" id="management-assignment-status" role="status" aria-live="polite"></p></form></details>` : '';
-    const scoringRuleForm = can('managementManage') ? `<details class="quick-form" id="management-task-scoring"><summary>Pontuação por conclusão</summary><p>Concluir a tarefa não credita pontos automaticamente. Um gestor autorizado revisa cada solicitação; a alteração da regra afeta somente tarefas novas.</p><form id="management-task-scoring-form"><input type="hidden" name="version" value="${Number.isInteger(scoringRule?.version) ? scoringRule.version : 0}"><div class="form-grid"><label>Nome da regra<input name="name" required maxlength="120" value="${escapeHtml(scoringRule?.name || 'Conclusão de tarefa')}"></label><label>Pontos inteiros<input name="points" type="number" min="1" max="1000" step="1" required value="${escapeHtml(scoringRule?.points ?? 10)}"></label><label class="contact-active-field"><input name="active" type="checkbox" ${scoringRule?.active !== false ? 'checked' : ''}> Regra ativa</label></div><label>Descrição<textarea name="description" rows="2" maxlength="500">${escapeHtml(scoringRule?.description || 'Pontos concedidos após revisão independente da conclusão.')}</textarea></label><button class="secondary-button" type="submit">Salvar regra</button><p class="record-meta" id="management-task-scoring-status" role="status" aria-live="polite"></p></form></details>` : '';
     const plansView = `<section class="management-plans"><h4>Planos de ação · ${plans.length}</h4>${planItems.length >= 200 ? '<p class="sync-state">Exibindo até 200 ações detalhadas. Os planos continuam disponíveis.</p>' : ''}${plans.length ? `<ul class="record-list">${plans.map((plan) => {
       const items = itemsByPlan.get(plan.id) || [];
       const action = plan.responsibleUid === session.user.uid && plan.status === 'OPEN' ? `<button class="secondary-button" type="button" data-plan-id="${escapeHtml(plan.id)}" data-next-status="IN_PROGRESS">Iniciar plano</button>` : plan.responsibleUid === session.user.uid && plan.status === 'IN_PROGRESS' ? `<button class="secondary-button" type="button" data-plan-id="${escapeHtml(plan.id)}" data-next-status="COMPLETED">Concluir plano</button>` : '';
@@ -3935,7 +3934,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     const equipmentView = area.id === 'area-gestao-de-equipamentos'
       ? can('equipmentManage') ? '<div id="equipment-management-root"></div>' : '<section class="equipment-manager"><h4>Equipamentos</h4><p class="empty-state">Esta área exige a permissão Gerenciar equipamentos.</p></section>'
       : '';
-    detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">${activities.length} ATIVIDADE(S)</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">'+(peopleArea?'Criar atividade':'Nova atividade')+'</button>' : ''}</header>${assignmentEditor}${scoringRuleForm}${indicatorForm}${planForm}${documentsView}${documentOptions.htmlTrainingOnly ? '' : documentForm}${equipmentView}${indicatorsView}${plansView}${activities.length ? `<ul class="record-list">${activities.map((item) => {
+    detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">${activities.length} ATIVIDADE(S)</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">'+(peopleArea?'Criar atividade':'Nova atividade')+'</button>' : ''}</header>${assignmentEditor}${indicatorForm}${planForm}${documentsView}${documentOptions.htmlTrainingOnly ? '' : documentForm}${equipmentView}${indicatorsView}${plansView}${activities.length ? `<ul class="record-list">${activities.map((item) => {
       const responsible = item.responsibleUids?.includes(session.user.uid);
       const scoreReview = scoreReviewByActivity.get(item.id);
       const action = responsible && item.status === 'OPEN' ? `<button class="secondary-button" type="button" data-activity-id="${escapeHtml(item.id)}" data-next-status="IN_PROGRESS">Iniciar</button>` :
@@ -3943,6 +3942,8 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
       const scoreReviewLabel = ({PENDING_VALIDATION: 'Revisão de pontos aguardando processamento.', APPROVED: 'Pontuação aprovada e creditada.', REJECTED: 'Pontuação recusada.', NEEDS_REVIEW: 'Dados divergentes; solicite reconciliação da Administração.'})[scoreReview?.status] || '';
       const reviewAction = canReviewActivityPoints && !responsible && item.status === 'COMPLETED' && item.pointsEnabled === true && !scoreReview
         ? `<div class="activity-score-review-actions"><small>Pontos aguardam aprovação independente.</small><button class="secondary-button" type="button" data-activity-score-review="${escapeHtml(item.id)}" data-review-decision="APPROVE">Aprovar ${escapeHtml(item.points)} pts</button><button class="text-button" type="button" data-activity-score-review="${escapeHtml(item.id)}" data-review-decision="REJECT">Recusar</button></div>` : '';
+      const taskApproval = deployment.target === 'FB' && canReviewActivityPoints && !responsible && managementTaskIsReviewable(item)
+        ? '<a class="secondary-button" href="' + deployment.faBase + '#/fi-control/acoes">Revisar e pontuar em Ações</a>' : '';
       const scoreReviewNote = scoreReview?.validationMessage || scoreReview?.note ? `<small>${escapeHtml(scoreReview.validationMessage || scoreReview.note)}</small>` : '';
       const canCancel = (item.createdByUid === session.user.uid || can('managementManage')) && ['OPEN', 'IN_PROGRESS'].includes(item.status);
       const cancelAction = canCancel ? `<button class="text-button" type="button" data-cancel-activity="${escapeHtml(item.id)}">Cancelar</button>` : '';
@@ -3953,7 +3954,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
       const interactions = canReadConversation ? `<details class="activity-interactions" data-activity-interactions="${escapeHtml(item.id)}" data-read-all="${canReadConversation}"><summary>Interações${participant && !responsible ? ' · Participante' : ''} · Ver ou comentar</summary><ul class="activity-interaction-list"><li class="loading">Carregando quando abrir…</li></ul><form class="activity-interaction-form"><label>Comentário<textarea name="content" rows="2" maxlength="1000" required></textarea></label><button class="secondary-button" type="submit">Enviar comentário</button></form></details>` : '';
       const assigneeCount = Array.isArray(item.responsibleUids) ? item.responsibleUids.length : 0;
       const participantCount = Array.isArray(item.participantUids) ? item.participantUids.length : 0;
-      return `<li><strong>${escapeHtml(item.title || 'Atividade')}</strong>${item.description ? `<small>${escapeHtml(item.description)}</small>` : ''}<small class="record-meta">${overdue ? 'Atrasada' : escapeHtml(item.status || 'OPEN')}${item.priority ? ` · ${escapeHtml(item.priority)}` : ''}${item.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(item.dueAt))}` : ''}${Object.hasOwn(managementPeriods,item.periodicity) ? ` · ${managementPeriods[item.periodicity]}` : ''}${assigneeCount > 1 ? ` · Equipe responsável: ${assigneeCount}` : ''}${participantCount ? ` · Participantes: ${participantCount}` : ''}</small>${evidenceNote}${scoreReviewLabel ? `<small class="record-meta">${scoreReviewLabel}</small>${scoreReviewNote}` : ''}${action}${reviewAction}${cancelAction}${interactions}</li>`;
+      return `<li><strong>${escapeHtml(item.title || 'Atividade')}</strong>${item.description ? `<small>${escapeHtml(item.description)}</small>` : ''}<small class="record-meta">${overdue ? 'Atrasada' : escapeHtml(item.status || 'OPEN')}${item.priority ? ` · ${escapeHtml(item.priority)}` : ''}${item.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(item.dueAt))}` : ''}${Object.hasOwn(managementPeriods,item.periodicity) ? ` · ${managementPeriods[item.periodicity]}` : ''}${assigneeCount > 1 ? ` · Equipe responsável: ${assigneeCount}` : ''}${participantCount ? ` · Participantes: ${participantCount}` : ''}</small>${evidenceNote}${scoreReviewLabel ? `<small class="record-meta">${scoreReviewLabel}</small>${scoreReviewNote}` : ''}${action}${reviewAction}${taskApproval}${cancelAction}${interactions}</li>`;
     }).join('')}</ul>` : '<p class="empty-state">Nenhuma atividade nesta área.</p>'}`;
     if (area.id === 'area-gestao-de-equipamentos' && can('equipmentManage')) {
       const {mountEquipmentManager} = await import('./equipment.js');
@@ -4196,24 +4197,6 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
           form.after(message);
         }
       });
-    });
-    detail.querySelector('#management-task-scoring-form')?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const button = form.querySelector('[type="submit"]');
-      const status = form.querySelector('#management-task-scoring-status');
-      const values = Object.fromEntries(new FormData(form).entries());
-      try {
-        button.disabled = true;
-        status.textContent = 'Salvando regra…';
-        const {saveManagementTaskScoringRule} = await import('./data.js');
-        await saveManagementTaskScoringRule({...values, active: values.active === 'on'}, session.user.uid);
-        status.textContent = 'Regra salva. Tarefas novas usarão esta versão.';
-        await loadManagementAreaActivities(area);
-      } catch (error) {
-        button.disabled = false;
-        status.textContent = error.message || 'Não foi possível salvar a regra.';
-      }
     });
     detail.querySelectorAll('[data-activity-id]').forEach((button) => button.addEventListener('click', async () => {
       button.disabled = true;
@@ -4613,14 +4596,6 @@ async function bindModuleForm(route) {
         if (!responsibleUids.length) throw new Error('Informe pelo menos um UID responsável cadastrado na equipe da área.');
         const participantUids = can('managementManage') ? parseManagementUids(values.participantUids, {maxItems: 100}) : [];
         if (participantUids.some((uid) => responsibleUids.includes(uid))) throw new Error('Cada pessoa deve ser responsável ou participante; não use o mesmo UID nas duas listas.');
-        const pointsEnabled = can('managementManage') && values.pointsEnabled === 'on';
-        if (pointsEnabled && responsibleUids.length !== 1) throw new Error('A pontuação de conclusão exige um único responsável.');
-        let scoringRule = null;
-        if (pointsEnabled) {
-          const {getManagementTaskScoringRule} = await import('./data.js');
-          scoringRule = await getManagementTaskScoringRule();
-          if (!scoringRule?.active) throw new Error('Configure uma regra de pontuação ativa na área Gestão antes de pontuar atividades.');
-        }
         record = {
           title,
           description: String(values.description || '').trim(),
@@ -4635,10 +4610,10 @@ async function bindModuleForm(route) {
           dueAt: values.dueAt || null,
           completedAt: null,
           evidenceRequired: false,
-          pointsEnabled,
-          points: pointsEnabled ? scoringRule.points : 0,
-          scoringRuleId: pointsEnabled ? scoringRule.id : '',
-          scoringRuleVersion: pointsEnabled ? scoringRule.version : 0,
+          pointsEnabled: false,
+          points: 0,
+          scoringRuleId: '',
+          scoringRuleVersion: 0,
           visibility: 'AREA'
         };
       }
