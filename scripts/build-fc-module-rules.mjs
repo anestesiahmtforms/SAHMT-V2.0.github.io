@@ -87,7 +87,7 @@ output=output.replace("data.keys().hasOnly(['schemaVersion','reportId','uid','fo
 output=output.replace("data.pointsClaimed == 2 && data.pointsStatus == 'PENDING_VALIDATION'",
     "(data.anonymous ? data.pointsClaimed == 0 && data.pointsStatus == 'NOT_APPLICABLE' && !data.keys().hasAny(['scoreTheme']) :\n"+
     "          (data.pointsClaimed == 3 && data.pointsStatus == 'PENDING_VALIDATION') ||\n"+
-    "          (data.pointsClaimed == 0 && data.pointsStatus in ['POOL_PENDING','POOL_ALREADY_REGISTERED']))")
+    "          (data.pointsClaimed == 0 && data.pointsStatus in ['POOL_PENDING','POOL_ALREADY_REGISTERED','MONTHLY_REGISTRATION']))")
   .replace('data.points == 2 && data.status','data.points == 3 && data.status')
   .replace('      let claim = getAfter(scorePath(reportId)).data;\n','')
   .replace('        claim.id == reportId && claim.sourceId == reportId',`        (report.anonymous ? !existsAfter(scorePath(reportId)) : pairedOccurrenceRegistration(reportId, report, audit));

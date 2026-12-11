@@ -133,7 +133,12 @@
       return request.time < occurrenceSettlementDay(startedAt) + (startedAt - duration.value(3,'h')).time();
     }
     function pairedOccurrenceRegistration(id,report,audit) {
-      return occurrenceThemePolicyActive() ? pairedPooledOccurrence(id,report,audit) :
+      let policy = /databases/$(database)/documents/occurrenceRuntime/thematicScoring;
+      return report.pointsStatus == 'MONTHLY_REGISTRATION' ?
+        exists(policy) && get(policy).data.get('monthlyRegistration', false) == true &&
+        audit.pointsStatus == 'MONTHLY_REGISTRATION' && report.pointsClaimed == 0 &&
+        !report.keys().hasAny(['scoreTheme','scorePoolId']) && !existsAfter(scorePath(id)) :
+        occurrenceThemePolicyActive() ? pairedPooledOccurrence(id,report,audit) :
         !report.keys().hasAny(['scoreTheme','scorePoolId']) && report.pointsClaimed == 3 && pairedScoreAfter(id,report);
     }
     function pairedPooledOccurrence(id,report,audit) {

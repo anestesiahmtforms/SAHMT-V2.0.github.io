@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
-test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos registros anteriores e ao NSP',async()=>{
+test('a Central apresenta a regra mensal de registros e preserva os ajustes de análise do NSP',async()=>{
   const sources=new Set(['functional-scoring-center.js','functional-adjustment-form.js','scoring-activity-links.js','scoring-sections.js','clinical-annual.js','communication-notice-text.js','functional-ui.css','fi-admin-dialog.css','fi-admin-dialog.js','styles.css']);
   const stubs={
     '/communication/obligations.js':'export const SURVEY_ACTIVITIES={};',
@@ -84,24 +84,17 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     await open(3);
     const occurrences=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'3. Registros de ocorrências'})});
     const activeRules=occurrences.locator('dl');
-    assert.match(await occurrences.locator('.score-source').innerText(),/Ranking: Registros de Ocorrências/);
-    assert.match(await occurrences.locator('p').innerText(),/três meses/);
+    assert.match(await occurrences.locator('.score-source').innerText(),/Ranking: Registros de Ocorrências, Análises de Ocorrências/);
+    assert.match(await occurrences.locator('p').innerText(),/primeiro ao último dia de cada mês.*4 pontos/);
     assert.deepEqual(await activeRules.locator('dd').allTextContents(),[
-      '3 pontos por tema, rateados entre os autores','0 pontos','1 ponto por pessoa em cada GRA',
-      '1 ponto por pessoa em cada GRA','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Registros de Ocorrências. Sem aprovação, vale 0.'
+      '4 pontos por pessoa no mês. Registros adicionais atualizam a contagem.','0 pontos no mês.','0 pontos',
+      '1 ponto por pessoa em cada GRA','1 ponto por pessoa em cada GRA',
+      '1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Análises de Ocorrências. Sem aprovação, vale 0.'
     ]);
     assert.equal(await occurrences.getByRole('spinbutton').count(),0);
-    await occurrences.getByText('Ajustes de registros anteriores e do NSP',{exact:true}).click();
-    const form=occurrences.locator('form').filter({has:page.getByLabel('Registro identificado anterior ao rateio')});
-    const prior=form.getByRole('spinbutton');
-    assert.equal(await prior.inputValue(),'4');
-    await prior.fill('5');
-    await form.getByRole('button',{name:'Salvar'}).click();
-    await form.getByRole('status').getByText('Salvo.').waitFor();
-    assert.deepEqual(await page.evaluate(()=>window.savedRules),[
-      ['event-report',{module:'Ocorrências',activity:'Notificação',points:5},'admin',2]
-    ]);
-    assert.match(await activeRules.innerText(),/3 pontos por tema/);
+    await occurrences.getByText('Ajustes de análise do NSP',{exact:true}).click();
+    assert.equal(await occurrences.getByRole('spinbutton').count(),2);
+    assert.equal(await occurrences.getByLabel('Registro identificado anterior ao rateio').count(),0);
     await open(8);
     const actions=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'8. Ações de melhoria'})});
     assert.deepEqual(await actions.locator('dd').allTextContents(),['2 ou mais pontos','2 ou mais pontos']);
@@ -161,7 +154,7 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
       {uid:'member',theme:'Checklist diário',points:-2.75,reason:'Ajuste confirmado em auditoria',actorUid:'admin'}
     ]);
     await open(3);
-    assert.equal(await prior.inputValue(),'5');
+    assert.equal(await occurrences.getByLabel('Registro identificado anterior ao rateio').count(),0);
     await modal.locator('footer button').click();
     await page.locator('[data-fi-admin-back]').click();
     assert.equal(await page.evaluate(()=>window.exited),true);

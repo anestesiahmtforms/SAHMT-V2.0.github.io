@@ -391,26 +391,58 @@ test('the administrator refresh consolidates distinct occurrence credits once an
  assert.equal(requests.length,0);
  assert.equal(env.refreshTeamPerformance_('admin').code,'FK_PERFORMANCE_SYNCED');
  const score=env.decodeFirestoreFields_(writes.find(row=>row.update.name.endsWith('/functionalPerformance/member')).update.fields);
- assert.equal(score.total,8);
- assert.equal(score.occurrencePoints,5);
+ assert.equal(score.total,3);
+ assert.equal(score.occurrencePoints,0);
  const completedRequests=requests.length;
  assert.equal(env.refreshTeamPerformance_('admin').code,'FK_PERFORMANCE_ALREADY_CURRENT');
  assert.equal(requests.length,completedRequests);
 });
 
-test('FK preserves two occurrence shares of 1.5 and adds participation and acknowledgement once',()=>{
+test('FK removes both legacy pool shares and preserves analysis participation and acknowledgement',()=>{
  const {env,requests,writes}=performanceFixture({pooledOccurrences:true});
  assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  const summaries=writes.filter(row=>row.update.name.includes('/functionalPerformance/'))
   .map(row=>env.decodeFirestoreFields_(row.update.fields));
- assert.equal(summaries.reduce((total,person)=>total+person.occurrencePoints,0),3);
- assert.deepEqual(summaries.map(person=>[person.uid,person.occurrencePoints]),[['member',1.5],['second-reporter',1.5]]);
+ assert.equal(summaries.reduce((total,person)=>total+person.occurrencePoints,0),0);
+ assert.deepEqual(summaries.map(person=>[person.uid,person.occurrencePoints]),[['member',0],['second-reporter',0]]);
  const detail=writes.find(row=>row.update.name.endsWith('/functionalActivityDetails/member'));
  const occurrence=env.decodeFirestoreFields_(detail.update.fields).sections.find(section=>section.source==='FC');
  assert.deepEqual(Array.from(occurrence.entries,entry=>[entry.label,entry.points]),[
-  ['Registro de ocorrência',1.5],['Análise pela equipe',1],['Ciência da análise final',1]
+  ['Análise pela equipe',1],['Ciência da análise final',1]
  ]);
  assert.equal(requests.some(({body})=>body?.structuredQuery?.select?.fields.some(field=>field.fieldPath==='evidence.poolId')),true);
+});
+
+test('FK gives four points once per Brasília month from unique identified app registrations',()=>{
+ const fixture=performanceFixture({pooledOccurrences:true});
+ const {env,data,writes}=fixture;
+ const audit=(n,createdAt,{uid='member',anonymous=false}={})=>{
+  const id='00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+  return [id,{uid,reportId:id,formId:'F01',anonymous,createdAt}];
+ };
+ data.occurrenceAudit=[
+  audit(1,'2026-12-01T03:00:00.000Z'),audit(2,'2026-12-02T12:00:00.000Z'),
+  audit(3,'2026-12-03T12:00:00.000Z'),audit(4,'2026-12-04T12:00:00.000Z'),
+  audit(5,'2026-12-05T12:00:00.000Z',{anonymous:true}),
+  audit(6,'2026-12-05T13:00:00.000Z',{uid:'second-reporter'}),
+  audit(7,'2026-12-05T14:00:00.000Z',{uid:'second-reporter'})
+ ];
+ assert.equal(env.consolidateTeamPerformance_(true,Date.parse('2026-12-11T18:00:00.000Z')).code,'FK_PERFORMANCE_SYNCED');
+ const find=path=>JSON.parse(JSON.stringify(env.decodeFirestoreFields_(writes.find(row=>row.update.name.endsWith(path)).update.fields)));
+ assert.equal(find('/functionalPerformance/member').occurrencePoints,4);
+ assert.equal(find('/functionalPerformance/second-reporter').occurrencePoints,0);
+ const entries=find('/functionalActivityDetails/member').sections.find(section=>section.source==='FC').entries;
+ assert.deepEqual(entries.filter(entry=>entry.occurrenceMonth),[{label:'Ganho mensal por registros de ocorrências',
+  occurrenceMonth:'2026-12',occurrenceCount:4,points:4,when:Date.parse('2026-12-03T12:00:00.000Z')}]);
+ assert.doesNotMatch(JSON.stringify(entries),/00000000-0000|Registro de ocorrência/);
+ const total=new Map([['member',0]]),ledger={rows:[],totals:new Map()};
+ const days=[
+  audit(8,'2027-01-01T02:00:00.000Z'),audit(9,'2027-01-01T02:59:59.999Z'),audit(10,'2026-12-31T20:00:00.000Z'),
+  audit(11,'2027-01-01T03:00:00.000Z'),audit(12,'2027-01-02T12:00:00.000Z'),audit(13,'2027-01-03T12:00:00.000Z')
+ ];
+ env.fkAddMonthlyOccurrencePoints_(ledger,days.map(([id,value])=>({id,value})),total,Date.parse('2027-01-10T12:00:00.000Z'));
+ assert.equal(total.get('member'),8);
+ assert.deepEqual(ledger.rows.map(row=>[row.value.occurrenceMonth,row.value.occurrenceCount]),[['2026-12',3],['2027-01',3]]);
 });
 
 test('Checklist history shows the recorded acknowledgement time and keeps date-only entries without a signature',()=>{
@@ -443,7 +475,7 @@ test('daily consolidation ranks all three groups and publishes individual perfor
  const scores=writes.filter(row=>row.update.name.includes('/functionalPerformance/'))
   .map(row=>env.decodeFirestoreFields_(row.update.fields));
  assert.deepEqual(scores.map(row=>[row.uid,row.institutionalGroup,row.total,row.percentage,row.occurrencePoints]),[
-  ['member','team',5,100,3],['resident','resident',9,undefined,9],['substitute','substitute',2,undefined,2]
+  ['member','team',2,100,0],['resident','resident',0,undefined,0],['substitute','substitute',0,undefined,0]
  ]);
  assert.deepEqual(writes.filter(row=>row.update.name.includes('/functionalPerformanceDetails/')).map(row=>row.update.name.split('/').pop()),['member']);
  assert.ok(writes.at(-1).update.name.endsWith('/functionalPerformanceRuntime/current'));
@@ -454,7 +486,7 @@ test('FK counts a native survey once when two modules recorded the same particip
  const {env,writes}=performanceFixture({fkSurveys:true});
  assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  const result=env.decodeFirestoreFields_(writes.find(row=>row.update.name.endsWith('/functionalPerformance/member')).update.fields);
- assert.equal(result.total,6);
+ assert.equal(result.total,3);
  assert.deepEqual(Array.from(result.obligationCredits).filter(row=>row.kind==='SURVEY').map(row=>row.activityId),['climate','stress']);
 });
 
@@ -469,11 +501,11 @@ test('FK reads FB awards and referenced metadata only once',()=>{
  assert.deepEqual(names,['htmlTrainings/train','occurrenceFollowups/case','occurrenceScoreClaims/claim']);
  const find=(path)=>f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith(path)).update.fields);
  const summary=JSON.parse(JSON.stringify(find('/functionalPerformance/member')));
- assert.equal(summary.total,5);
+ assert.equal(summary.total,2);
  assert.deepEqual(summary.obligationCredits.map(row=>row.activityId),['climate','train']);
  const detail=JSON.parse(JSON.stringify(find('/functionalPerformanceDetails/member')));
  assert.ok(detail.sections.every(section=>section.complete===true));
- assert.equal(detail.sections[1].entries[0].reference,'GRA 008');
+ assert.equal(detail.sections[1].entries.length,0);
  assert.equal(detail.sections[0].entries[0].reference,'Treinamento');
 });
 
@@ -520,13 +552,13 @@ test('FK publishes each individual indicator credit in the Activity Performance 
  const f=performanceFixture({indicatorEvents:true});
  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  const find=path=>f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith(path)).update.fields);
- assert.equal(find('/functionalPerformance/member').total,14);
+ assert.equal(find('/functionalPerformance/member').total,11);
  const fc=find('/functionalPerformanceDetails/member').sections.find(section=>section.source==='FC');
- assert.equal(fc.total,12);
+ assert.equal(fc.total,9);
  assert.equal(fc.complete,true);
  const activities=find('/functionalActivityDetails/member').sections.find(section=>section.source==='FC');
  assert.deepEqual(Object.fromEntries(Array.from(activities.entries,row=>[row.label,row.points])),{
-  'Registro de ocorrência':3,'Entrada de dados de indicador':1,'Análise crítica de indicador':4,
+  'Entrada de dados de indicador':1,'Análise crítica de indicador':4,
   'Participação na pré-análise de indicador':1,'Ciência de análise de indicador':2,'Contribuição em indicador':1
  });
 });
@@ -549,12 +581,12 @@ test('FK caps old and new proof uploads at one credit per member and theme and k
  const find=path=>JSON.parse(JSON.stringify(f.env.decodeFirestoreFields_(
    f.writes.find(row=>row.update.name.endsWith(path)).update.fields)));
  const summary=find('/functionalPerformance/member');
- assert.equal(summary.total,8);
+ assert.equal(summary.total,5);
  assert.deepEqual(summary.obligationCredits.map(row=>row.activityId),['climate','train']);
  const details=find('/functionalPerformanceDetails/member');
  const professional=details.sections.find(section=>section.source==='FC');
  const vaccination=details.sections.find(section=>section.source==='FE');
- assert.equal(professional.total,4);
+ assert.equal(professional.total,1);
  assert.equal(vaccination.total,3);
  assert.equal(professional.complete,true);
  assert.equal(vaccination.complete,true);
@@ -579,15 +611,14 @@ test('FK keeps the rule in force at the event and removes only the exact native 
  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  const find=path=>f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith(path)).update.fields);
  const detail=find('/functionalPerformanceDetails/member');
- assert.equal(find('/functionalPerformance/member').total,10);
+ assert.equal(find('/functionalPerformance/member').total,4);
  assert.equal(detail.sections.find(section=>section.source==='FG').total,1);
  assert.equal(detail.sections.find(section=>section.source==='FB').total,1);
  const fc=detail.sections.find(section=>section.source==='FC');
- assert.equal(fc.total,8);
+ assert.equal(fc.total,2);
  assert.equal(fc.complete,true);
- assert.equal(fc.entries.length,2);
- assert.equal(fc.entries[0].points,6);
- assert.equal(fc.entries[1].points,2);
+ assert.equal(fc.entries.length,1);
+ assert.equal(fc.entries[0].points,2);
 });
 
 test('FK restores required FB credits with a narrow fallback when its optional ledger exceeds the limit',()=>{
@@ -596,7 +627,7 @@ test('FK restores required FB credits with a narrow fallback when its optional l
  const queries=f.requests.flatMap(({body})=>body?.structuredQuery?.from?.map(({collectionId})=>collectionId)||[]);
  assert.equal(queries.filter(name=>name==='fbPerformanceAwards').length,2);
  const summary=f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith('/functionalPerformance/member')).update.fields);
- assert.equal(summary.total,5);
+ assert.equal(summary.total,2);
  assert.equal(summary.obligationCredits.length,2);
  const detail=f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith('/functionalPerformanceDetails/member')).update.fields);
  assert.equal(detail.sections[0].complete,false);

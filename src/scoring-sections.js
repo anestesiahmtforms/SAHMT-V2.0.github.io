@@ -5,17 +5,17 @@ export const scoringSections = [
     ['check-credit','Conferência do preceptor',1],['check-debit','Débito do escalado pela conferência',-1]]},
   {title:'Escala diária',note:'O atraso é multiplicado pelo número de ocorrências. Na ausência, o administrador avalia a justificativa e confirma o lançamento.', items:[
     ['delay-debit','Débito por múltiplo de atraso',-1],['absence-debit','Débito sugerido na revisão de ausência',-12]]},
-  {title:'Registros de ocorrências',note:'Nas GRAs do SAHMT, a janela de pontuação começa no primeiro registro identificado do tema. Ao fim de três meses, os autores distintos dividem 3 pontos. Registros repetidos da mesma pessoa no período contam uma vez no rateio. Os pontos aparecem no cartão Registros de Ocorrências, em Atividades Pontuadas.',
+  {title:'Registros de ocorrências',note:'A partir de dezembro de 2026, contam os registros identificados feitos no app do primeiro ao último dia de cada mês, no horário de Brasília. Ao completar 3 registros no mês, a pessoa ganha 4 pontos uma única vez. O crédito aparece no cartão Registros de Ocorrências, em Atividades Pontuadas.',
     fixedItems:[
-      ['Registro identificado','3 pontos por tema, rateados entre os autores'],
+      ['3 ou mais registros identificados','4 pontos por pessoa no mês. Registros adicionais atualizam a contagem.'],
+      ['Até 2 registros identificados','0 pontos no mês.'],
       ['Registro anônimo','0 pontos'],
       ['Resposta à análise pela equipe','1 ponto por pessoa em cada GRA'],
       ['Ciência da análise final','1 ponto por pessoa em cada GRA'],
-      ['Sugestão em GRA aprovada','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Registros de Ocorrências. Sem aprovação, vale 0.']
+      ['Sugestão em GRA aprovada','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Análises de Ocorrências. Sem aprovação, vale 0.']
     ],
-    settingsTitle:'Ajustes de registros anteriores e do NSP',
+    settingsTitle:'Ajustes de análise do NSP',
     items:[
-      ['event-report','Registro identificado anterior ao rateio',3],
       ['event-pre','Resposta à análise do NSP',1],
       ['event-final','Ciência da análise final do NSP',1]
     ]},

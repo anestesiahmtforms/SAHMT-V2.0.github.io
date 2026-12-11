@@ -156,6 +156,29 @@ test('an anonymous occurrence is recorded without creating a score claim',async(
  await assertSucceeds(save(false));
  assert.equal((await assertSucceeds(getDoc(doc(db,'occurrenceScoreClaims',id)))).exists(),false);
 });
+test('registros mensais identificados gravam auditoria sem criar crédito individual e permitem repetir o envio',async()=>{
+ const db=google(uid);
+ const repository=createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},
+  auth:{currentUser:{uid}},notifyScore:async()=>assert.fail('Crédito individual não deve ser solicitado'),
+  firestore:{doc:(_, ...path)=>doc(db,...path),getDocFromServer,runTransaction:(_,callback)=>runTransaction(db,callback)}});
+ await env.withSecurityRulesDisabled(context=>setDoc(doc(context.firestore(),'occurrenceRuntime','thematicScoring'),
+  {enabled:true,monthlyRegistration:true}));
+ const data={uid,formId:'F10',displayName:'Autor sintético',catalogs,recordId:id,
+  values:{sourceSector:catalogs.SETORES_55[0],destinationSector:catalogs.SETORES_55[1],patientOrAttendance:'012345',
+   immediateAction:'Ação sintética',eventClassification,...patientValues,...actionValues}};
+ assert.equal((await repository.save(data)).pointsStatus,'MONTHLY_REGISTRATION');
+ assert.equal((await repository.save(data)).status,'already-saved');
+ await env.withSecurityRulesDisabled(async context=>{
+  const scoped=context.firestore();
+  const report=(await getDoc(doc(scoped,'occurrenceReports',id))).data();
+  const audit=(await getDoc(doc(scoped,'occurrenceAudit',id))).data();
+  assert.equal(report.pointsClaimed,0);
+  assert.equal(report.scoreTheme,undefined);
+  assert.equal(audit.pointsStatus,'MONTHLY_REGISTRATION');
+  assert.equal((await getDoc(doc(scoped,'occurrenceScoreClaims',id))).exists(),false);
+ });
+});
+
 test('notificações do mesmo tema compartilham um rateio com autores únicos em três meses',async()=>{
  const db=google(uid),otherUid='reader-synthetic',otherDb=google(otherUid);
  const makeRepository=(db,uid)=>createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},

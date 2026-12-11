@@ -42,7 +42,7 @@ test('activity ranking escapes names and identities and reports an empty group',
  assert.equal(renderActivityRanking([{uid:'a',name:'Ana',group:'RESIDENTE'}],'EFETIVO'),'<p>Nenhum integrante cadastrado neste grupo.</p>');
 });
 
-test('a parcela de GRA menor que um centésimo mantém a precisão no ranking',()=>{
+test('uma pontuação menor que um centésimo mantém a precisão no ranking',()=>{
  const members=[person('ana','Ana','team'),person('bia','Bia','team')];
  const performance=new Map([['ana',{institutionalGroup:'team',total:0.0075,obligationCredits:[]}],
   ['bia',{institutionalGroup:'team',total:0.008,obligationCredits:[]}]]);
@@ -50,14 +50,15 @@ test('a parcela de GRA menor que um centésimo mantém a precisão no ranking',(
  assert.deepEqual(ranked.map(({uid,total})=>[uid,total]),[['bia',1.008],['ana',1.0075]]);
  assert.match(renderActivityRanking(ranked,'EFETIVO'),/1,0075 pontos/);
  const details=renderFunctionalPerformanceDetails({sections:[
-  {source:'FC',complete:true,entries:[{label:'Registro de ocorrência',points:0.0075}]}
+  {source:'FC',complete:true,entries:[{label:'Contribuição em indicador',points:0.0075}]}
  ]});
  assert.match(details,/\+0,0075 pontos/);
 });
 
-test('occurrence records and approved suggestions share one card in both statement views',()=>{
+test('monthly occurrence points are shown separately from analysis and hide retired registration credits',()=>{
  const native={source:'FC',complete:true,entries:[
   {label:'Registro de ocorrência',reference:'GRA 003',points:0.5,when:deadline-2},
+  {label:'Ganho mensal por registros de ocorrências',points:4,when:deadline,occurrenceMonth:'2026-12',occurrenceCount:5},
   {label:'Análise pela equipe',points:1,when:deadline-1},
   {label:'Ciência da análise final',points:1,when:deadline},
   {label:'Ciência da análise final do indicador',points:2,when:deadline}
@@ -68,11 +69,14 @@ test('occurrence records and approved suggestions share one card in both stateme
   {source:'CONTRIBUTION',entries:[{...suggestion,label:suggestion.title},{label:'Sugestão em indicador',points:2}]}]);
  for(const markup of [personal,ranking]){
   assert.equal(markup.match(/Registros de Ocorrências/g)?.length,1);
-  assert.match(markup,/Registros de Ocorrências<\/span><strong>3,5 pontos/);
+  assert.match(markup,/Registros de Ocorrências<\/span><strong>4 pontos/);
+  assert.match(markup,/VOCÊ REALIZOU: 5 OCORRÊNCIAS · 4 pontos/);
+  assert.match(markup,/O SAHMT agradece sua colaboração/);
+  assert.match(markup,/Análises de Ocorrências<\/span><strong>3 pontos/);
   assert.equal(markup.match(/Sugestão em GRA · gra-003/g)?.length,1);
   assert.match(markup,/Registros e [Ii]ndicadores<\/span><strong>2 pontos/);
  }
- assert.match(personal,/ · GRA 003/);
+ assert.doesNotMatch(personal,/GRA 003|\+0,5 pontos/);
  assert.match(ranking,/Contribuições da Equipe<\/span><strong>2 pontos/);
 });
 
@@ -159,10 +163,10 @@ test('training retains the quiz and suggestions while the same native acknowledg
 test('the functional breakdown lists counted activities and avoids duplicate mandatory credit',()=>{
   const summary=summarizeActivityScore({total:4,obligationCredits:[credit]},[row('epidemiological','COMPLETED')],new Map());
   const markup=renderFunctionalPerformanceDetails({sections:[
-    {source:'FC',complete:true,entries:[{label:'Registro de ocorrência',points:3,reference:'GRA 002',when:'2026-11-24'}]},
+    {source:'FC',complete:true,entries:[{label:'Análise pela equipe',points:3,reference:'GRA 002',when:'2026-11-24'}]},
     {source:'FE',complete:true,entries:[{label:'Cadastro Epidemiológico SAHMT',points:1,credit}]}
   ]},summary.replacedCredits);
-  assert.match(markup,/Atividades pontuadas[\s\S]*Registro de ocorrência[\s\S]*GRA 002[\s\S]*24\/11\/2026[\s\S]*\+3 pontos/);
+  assert.match(markup,/Atividades pontuadas[\s\S]*Análise pela equipe[\s\S]*GRA 002[\s\S]*24\/11\/2026[\s\S]*\+3 pontos/);
   assert.doesNotMatch(markup,/Cadastro Epidemiológico/);
 });
 

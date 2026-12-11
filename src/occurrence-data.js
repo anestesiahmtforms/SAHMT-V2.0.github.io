@@ -198,17 +198,19 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
           const priorCard=await transaction.get(cardRef(recordId));
           const ownClaim=priorScore.data()?.uid===uid&&priorScore.data()?.sourceId===recordId;
           const status=priorAudit.data()?.pointsStatus;
+          const monthly=status==='MONTHLY_REGISTRATION';
           const pooled=['POOL_PENDING','POOL_ALREADY_REGISTERED','WINDOW_ALREADY_SCORED'].includes(status);
           if (priorCard.exists() && priorAudit.data()?.uid===uid && priorAudit.data()?.anonymous===anonymous &&
-            priorCard.data()?.formId===formId && (ownClaim||!priorScore.exists()&&(anonymous||pooled))) {
+            priorCard.data()?.formId===formId && (ownClaim||!priorScore.exists()&&(anonymous||monthly||pooled))) {
             const {sequence,categorySequence}=priorCard.data();
-            const pointsStatus=ownClaim?priorScore.data().status:pooled?status:'NOT_APPLICABLE';
+            const pointsStatus=ownClaim?priorScore.data().status:monthly||pooled?status:'NOT_APPLICABLE';
             return {status:'already-saved',sequence,categorySequence,pointsStatus};
           }
           throw new Error('OCCURRENCE_RECONCILIATION_REQUIRED');
         }
         const [counter,policy]=await Promise.all([transaction.get(sequenceRef),theme?transaction.get(policyRef):null]);
-        const pooled=policy?.data()?.enabled===true;
+        const monthly=!anonymous&&policy?.data()?.monthlyRegistration===true;
+        const pooled=!monthly&&policy?.data()?.enabled===true;
         let poolId,join,start,themeRef,memberRef;
         const now=Date.now();
         if(pooled){
@@ -220,8 +222,8 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
           poolId=start?recordId:window.poolId;
           join=member.data()?.poolId!==poolId;
         }
-        const credit=!anonymous&&!pooled;
-        const pointsStatus=anonymous?'NOT_APPLICABLE':credit?'PENDING_VALIDATION':join?'POOL_PENDING':'POOL_ALREADY_REGISTERED';
+        const credit=!anonymous&&!monthly&&!pooled;
+        const pointsStatus=anonymous?'NOT_APPLICABLE':monthly?'MONTHLY_REGISTRATION':credit?'PENDING_VALIDATION':join?'POOL_PENDING':'POOL_ALREADY_REGISTERED';
         const previous=counter.data();
         const sequence = counter.exists() ? previous.last + 1 : 1;
         if (!occurrenceAppProtocol(sequence)) throw new Error('OCCURRENCE_RECONCILIATION_REQUIRED');
@@ -246,7 +248,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
             attendance:details.attendance??classification.patientOrAttendance
           });
         }
-        transaction.set(auditRef,pooled?{...audit,pointsStatus}:audit);
+        transaction.set(auditRef,monthly||pooled?{...audit,pointsStatus}:audit);
         if(credit)transaction.set(scoreRef,scoreClaim);
         if(join){
           const poolRef=api.doc(db,'occurrenceThemePools',poolId);

@@ -6,7 +6,6 @@ import {mountOccurrenceFollowup} from './occurrence-followup-ui.js';
 import {readOccurrenceChain,setOccurrenceAnalysisState} from './occurrence-analysis-state.js';
 import {showOccurrenceConfirmation} from './occurrence-confirmation.js';
 import {occurrenceTopicLabel, occurrenceSubtopicMarker} from './occurrence-navigation-labels.js';
-import {OCCURRENCE_SHARED_SCORE_THEMES} from './occurrence-score-window.js';
 
 const FORM_ORDER = Object.freeze({A:['F01','F02','F03','F04','F05','F06','F07'],B:['F08'],C:['F09'],D:['F10']});
 const ICONS = Object.freeze({
@@ -178,10 +177,7 @@ export function occurrenceFormMarkup(form, catalogs = {}, displayName = '') {
     ${generalInputs}
     </div></section>`;
   const privacy=`<section class="occurrence-privacy"><label class="occurrence-anonymous"><input type="checkbox" name="anonymous"><span>Realizar registro anônimo</span></label><small id="occurrence-author-note">O nome do autor de um registro identificado fica visível apenas durante a preparação e análise pela equipe para administradores. O modo anônimo oculta o nome também no registro original.</small></section>`;
-  const scoring=`<label class="occurrence-field"><span>Tema para pontuação</span><select name="scoreTheme" required>
-    <option value="${form.id}">Tema desta categoria</option>
-    ${Object.entries(OCCURRENCE_SHARED_SCORE_THEMES).map(([id,label])=>`<option value="${id}">${escape(label)}</option>`).join('')}
-    </select><small>Os autores do mesmo tema dividem 3 pontos ao fim dos três meses.</small></label>`;
+  const scoring='<p class="occurrence-privacy-note">Com 3 registros identificados no mesmo mês, você ganha 4 pontos em Desempenho em Atividades.</p>';
   const classification=sections.classification.length?`<section class="occurrence-form-section"><h4>Classificação</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(sections.classification,catalogs,form.actionFollowup)}</div></section>`:'';
   const details=sections.details;
   const additional=details.length?`<section class="occurrence-form-section"><h4>Dados do formulário</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(details,catalogs,form.actionFollowup)}</div></section>`:'';
@@ -377,9 +373,8 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
       try {pendingRecordId ||= idGenerator();const input={uid,displayName,anonymous:formElement.elements.anonymous.checked,formId,values,recordId:pendingRecordId,catalogs};
         const saved=await submitOccurrenceWithFallback({repository,input,isCurrent});
         if(!isCurrent())return;pendingRecordId=null;
-        moduleStatus.textContent=saved.pointsStatus==='POOL_ALREADY_REGISTERED'?
-          'Ocorrência registrada. Você já participa do rateio deste tema.':saved.pointsStatus==='POOL_PENDING'?
-          'Ocorrência registrada. Sua parcela será calculada no fim da janela de três meses.':'';
+        moduleStatus.textContent=saved.pointsStatus==='MONTHLY_REGISTRATION'?
+          'Ocorrência registrada e incluída na contagem do mês.':'';
         if(appAnalysis)setGraMenuState('awaiting-preparation');
         refreshAnalysisButtons();
         status.textContent='';

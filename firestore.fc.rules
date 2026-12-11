@@ -58,7 +58,7 @@ service cloud.firestore {
         (data.anonymous == true ? data.authorLabel == 'Anônimo' : data.authorLabel != 'Anônimo') &&
         (data.anonymous ? data.pointsClaimed == 0 && data.pointsStatus == 'NOT_APPLICABLE' && !data.keys().hasAny(['scoreTheme']) :
           (data.pointsClaimed == 3 && data.pointsStatus == 'PENDING_VALIDATION') ||
-          (data.pointsClaimed == 0 && data.pointsStatus in ['POOL_PENDING','POOL_ALREADY_REGISTERED'])) && data.createdAt == request.time &&
+          (data.pointsClaimed == 0 && data.pointsStatus in ['POOL_PENDING','POOL_ALREADY_REGISTERED','MONTHLY_REGISTRATION'])) && data.createdAt == request.time &&
         (data.formId == 'F10' ? data.occurredOn == null && data.occurrence == null && data.description == null :
           data.occurredOn is string && data.occurredOn.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
           data.occurrence is string && data.occurrence.size() > 0 && data.occurrence.size() <= 180 &&
@@ -241,7 +241,12 @@ service cloud.firestore {
       return request.time < occurrenceSettlementDay(startedAt) + (startedAt - duration.value(3,'h')).time();
     }
     function pairedOccurrenceRegistration(id,report,audit) {
-      return occurrenceThemePolicyActive() ? pairedPooledOccurrence(id,report,audit) :
+      let policy = /databases/$(database)/documents/occurrenceRuntime/thematicScoring;
+      return report.pointsStatus == 'MONTHLY_REGISTRATION' ?
+        exists(policy) && get(policy).data.get('monthlyRegistration', false) == true &&
+        audit.pointsStatus == 'MONTHLY_REGISTRATION' && report.pointsClaimed == 0 &&
+        !report.keys().hasAny(['scoreTheme','scorePoolId']) && !existsAfter(scorePath(id)) :
+        occurrenceThemePolicyActive() ? pairedPooledOccurrence(id,report,audit) :
         !report.keys().hasAny(['scoreTheme','scorePoolId']) && report.pointsClaimed == 3 && pairedScoreAfter(id,report);
     }
     function pairedPooledOccurrence(id,report,audit) {

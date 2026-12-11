@@ -175,8 +175,25 @@ export function toggleScoreTopic(button){
   if(!panel.hidden)button.scrollIntoView({block:'nearest'});
 }
 
+export function monthlyOccurrenceEntry(entry){
+  return entry?.label==='Ganho mensal por registros de ocorrências'&&Number.isFinite(entry.points)&&
+    /^\d{4}-(?:0[1-9]|1[0-2])$/.test(entry.occurrenceMonth)&&
+    Number.isSafeInteger(entry.occurrenceCount)&&entry.occurrenceCount>=3;
+}
+
+export function renderMonthlyOccurrenceHistory(entries){
+  const timeZone='America/Sao_Paulo';
+  const monthKey=new Intl.DateTimeFormat('sv-SE',{timeZone,year:'numeric',month:'2-digit'}).format(new Date());
+  const monthLabel=new Intl.DateTimeFormat('pt-BR',{timeZone,year:'numeric',month:'long'});
+  return renderScoreHistory(entries,entry=>'<li><div><strong>GANHO MENSAL POR REGISTROS DE OCORRÊNCIAS</strong>'+
+    (entry.occurrenceMonth===monthKey?'':'<small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>')+
+    '<p>VOCÊ REALIZOU: '+entry.occurrenceCount+' OCORRÊNCIAS · '+entry.points+' pontos</p>'+
+    '<p><strong>O SAHMT agradece sua colaboração na identificação de oportunidades de melhoria, contribuindo para o fortalecimento da cultura de segurança, da qualidade assistencial e da excelência em nosso trabalho.</strong></p>'+
+    '<p>Juntos, construímos um serviço cada vez mais seguro, eficiente e comprometido com a melhoria contínua.</p></div></li>');
+}
+
 function rankingEntrySource(source,entry){
-  if(occurrenceActivityEntry(source,entry.label))return 'OCCURRENCES';
+  if(occurrenceActivityEntry(source,entry.label))return 'OCCURRENCE_ANALYSIS';
   // Older published versions grouped these entries under Contribuições.
   if(source==='CONTRIBUTION'){
     if(/^Ajuste administrativo · /.test(entry.label))return 'ADMINISTRATIVE_ADJUSTMENT';
@@ -186,7 +203,7 @@ function rankingEntrySource(source,entry){
 }
 
 export function renderRankingActivityDetails(person, sections=[]){
-  const grouped=new Map();
+  const grouped=new Map(),monthly=[];
   function add(source,name,when,points){
     if(!Number.isFinite(points)||!name)return;
     const theme=scoreActivityCard(source);
@@ -194,12 +211,15 @@ export function renderRankingActivityDetails(person, sections=[]){
     grouped.get(theme).push({name,when,points});
   }
   for(const section of sections)for(const entry of section.entries??[]){
-    if(!entry.credit||!person.replacedCredits.has(activityCreditKey(entry.credit)))
+    if(section.source==='FC'&&monthlyOccurrenceEntry(entry))monthly.push(entry);
+    else if(!(section.source==='FC'&&entry.label==='Registro de ocorrência')&&
+      (!entry.credit||!person.replacedCredits.has(activityCreditKey(entry.credit))))
       add(rankingEntrySource(section.source,entry),entry.label,entry.when,entry.points);
   }
   for(const row of person.activities.values())add(row.kind,row.title,row.completedAt??row.deadlineAt,row.points);
-  if(!grouped.size)return '<p>Nenhuma atividade pontuada disponível.</p>';
-  return [...grouped].map(([theme,entries],index)=>renderScoreTopic(theme,entries,renderScoreHistory(entries,entry=>{
+  if(!grouped.size&&!monthly.length)return '<p>Nenhuma atividade pontuada disponível.</p>';
+  const occurrenceCard=monthly.length?renderScoreTopic(scoreActivityCard('OCCURRENCES'),monthly,renderMonthlyOccurrenceHistory(monthly),5):'';
+  return occurrenceCard+[...grouped].map(([theme,entries],index)=>renderScoreTopic(theme,entries,renderScoreHistory(entries,entry=>{
       const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
         ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
         :entry.when?formatDisplayDateTime(entry.when):'';

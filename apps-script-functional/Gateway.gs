@@ -685,6 +685,10 @@ function fkScoreDate_(value) {
   return Number.isSafeInteger(time)&&time>0?time:null;
 }
 
+var FK_OCCURRENCE_MONTHLY_FROM_='2026-12-01T03:00:00.000Z';
+var FK_OCCURRENCE_MONTHLY_POINTS_=4;
+var FK_OCCURRENCE_MONTHLY_POLICY_='MONTHLY_3_REGISTRATIONS_V1';
+var FK_OCCURRENCE_MONTHLY_LABEL_='Ganho mensal por registros de ocorrências';
 var FK_OCCURRENCE_SCORE_LABELS_={FC_OCCURRENCE_VERIFIED:'Registro de ocorrência',FA_OCCURRENCE_VERIFIED:'Registro de ocorrência',
   FC_OCCURRENCE_ANALYSIS:'Análise pela equipe',FC_OCCURRENCE_ACKNOWLEDGEMENT:'Ciência da análise final'};
 
@@ -699,7 +703,7 @@ var FK_TEAM_INDICATOR_RULES_={
   'indicator-team-ack-credit':{points:1,label:'Ciência da análise final do indicador'},
   'indicator-team-ack-debit':{points:-1,label:'Ciência pendente da análise final do indicador'}
 };
-var FK_CONSOLIDATED_RULE_IDS_=['check-credit','check-debit','delay-debit','event-report','event-pre','event-final',
+var FK_CONSOLIDATED_RULE_IDS_=['check-credit','check-debit','delay-debit','event-pre','event-final',
   'indicator-final','document-read','document-exam'].concat(Object.keys(FK_INDICATOR_RULES_));
 
 function fkScoringRevisions_(documents) {
@@ -838,12 +842,10 @@ function fkConfiguredPoints_(source,row,refs,rules) {
     if(fkVersionedScheduleEntry_(d))return original;
     id='delay-debit'; scale=original;
   }else if(source==='FC'){
-    // FC has already split the three-point budget among distinct reporters.
-    if(d.sourceType==='FC_OCCURRENCE_VERIFIED'&&d.evidence?.poolId)return original;
+    if(['FC_OCCURRENCE_VERIFIED','FA_OCCURRENCE_VERIFIED'].includes(d.sourceType))return 0;
     if(['FC_OCCURRENCE_ANALYSIS','FC_OCCURRENCE_ACKNOWLEDGEMENT'].includes(d.sourceType)&&
        /^[A-Fa-f0-9-]{36}$/.test(d.evidence?.reportId||''))return original;
-    id={FC_OCCURRENCE_VERIFIED:'event-report',FA_OCCURRENCE_VERIFIED:'event-report',
-      FC_OCCURRENCE_ANALYSIS:'event-pre',FC_OCCURRENCE_ACKNOWLEDGEMENT:'event-final'}[d.sourceType];
+    id={FC_OCCURRENCE_ANALYSIS:'event-pre',FC_OCCURRENCE_ACKNOWLEDGEMENT:'event-final'}[d.sourceType];
     if(id&&refs.claim.get(d.sourceId)?.uid===d.uid)at=fkScoreDate_(refs.claim.get(d.sourceId).createdAt)||at;
     if(d.sourceType==='QMENTUM_PARTICIPATION'&&d.modality==='ACKNOWLEDGEMENT')id='indicator-final';
     if(d.sourceType==='QMENTUM_SCORE_EVENT'&&Object.hasOwn(FK_INDICATOR_RULES_,d.rule))id=d.rule;
@@ -912,6 +914,8 @@ function fkScoreEntry_(source,row,refs) {
        row.id===['html',value.activityId,value.uid,'ACKNOWLEDGEMENT'].join('_'))credit={kind:'TRAINING',activityId:value.activityId};
     when=fkScoreDate_(value.updatedAt)||when;
   }else if(source==='FC'){
+    if(value.sourceType==='FC_OCCURRENCE_MONTHLY')return {label:FK_OCCURRENCE_MONTHLY_LABEL_,points:points,when:when,
+      occurrenceMonth:value.occurrenceMonth,occurrenceCount:value.occurrenceCount};
     label=FK_OCCURRENCE_SCORE_LABELS_[value.sourceType];
     if(label){
       var occurrence=refs.occurrence.get(evidence.reportId),claim=refs.claim.get(value.sourceId);
@@ -948,6 +952,36 @@ function fkScoreEntry_(source,row,refs) {
     if(fkVersionedScheduleEntry_(value))when=fkScoreDate_(value.scoredAt)||when;
   }
   return Object.assign({label:label,points:points,when:when},reference?{reference:reference}:{},credit?{credit:credit}:{});
+}
+
+function fkAddMonthlyOccurrencePoints_(ledger,records,totals,cutoff) {
+  if(!ledger.rows)throw Error('FK_SCORING_LEDGER_UNAVAILABLE');
+  var monthGroups=new Map(),seen=new Set(),begin=Date.parse(FK_OCCURRENCE_MONTHLY_FROM_);
+  records.sort(function(a,b){return fkScoreDate_(a.value.createdAt)-fkScoreDate_(b.value.createdAt);}).forEach(function(row){
+    var d=row.value;
+    if(d.anonymous!==false||!totals.has(d.uid))return;
+    var when=fkScoreDate_(d.createdAt);
+    if(!/^[A-Fa-f0-9-]{36}$/.test(row.id)||d.reportId!==row.id||
+       !/^F(?:0[1-9]|10)$/.test(d.formId)||!Number.isFinite(when)||when<begin||when>cutoff||seen.has(row.id))
+      throw Error('FK_MONTHLY_OCCURRENCE_RECORD_INVALID');
+    seen.add(row.id);
+    // All eligible months are after Brazil ended daylight saving time.
+    var month=new Date(when-3*60*60*1000).toISOString().slice(0,7),key=d.uid+':'+month;
+    var group=monthGroups.get(key)||{uid:d.uid,month:month,count:0};
+    group.count++;
+    if(group.count===3)group.qualifiedAt=when;
+    group.sourceCommittedAt=row.sourceCommittedAt;
+    monthGroups.set(key,group);
+  });
+  monthGroups.forEach(function(group,key){
+    if(group.count<3)return;
+    var points=FK_OCCURRENCE_MONTHLY_POINTS_;
+    ledger.rows.push({id:'occurrence-month:'+key,sourceCommittedAt:group.sourceCommittedAt,
+      value:{uid:group.uid,category:'PERFORMANCE',points:points,createdAt:group.qualifiedAt,
+        sourceType:'FC_OCCURRENCE_MONTHLY',occurrenceMonth:group.month,occurrenceCount:group.count}});
+    ledger.totals.set(group.uid,(ledger.totals.get(group.uid)||0)+points);
+    totals.set(group.uid,totals.get(group.uid)+points);
+  });
 }
 
 function fkAddProofPoints_(ledger,receipts,totals,cutoff) {
@@ -1122,7 +1156,7 @@ function fkScoresChanged_(previous,cutoff) {
   if(runtimeResult.getResponseCode()===404)return true;
   if(runtimeResult.getResponseCode()!==200)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE_RUNTIME');
   var runtime=decodeFirestoreFields_(JSON.parse(runtimeResult.getContentText()).fields||{});
-  if(runtime.vaccinationUpdatesIncluded!==true||runtime.proofPointsPerTheme!==1||!runtime.publishedAt)return true;
+  if(runtime.vaccinationUpdatesIncluded!==true||runtime.proofPointsPerTheme!==1||runtime.occurrenceRegistrationPolicy!==FK_OCCURRENCE_MONTHLY_POLICY_||!runtime.publishedAt)return true;
   var reader=getFkSnapshotAccessToken_(fkSetting_('reader'));
   function request(root,method,body,access) {
     return {url:'https://firestore.googleapis.com/v1/'+root+':'+method,method:'post',
@@ -1142,7 +1176,8 @@ function fkScoresChanged_(previous,cutoff) {
     }},reader));
   });
   // Older producers already timestamp their confirmed ledger entries.
-  [[fkSetting_('fcProject'),'qmentumScoreEvents'],[fkSetting_('fgProject'),'fgPerformanceLedger']].forEach(function(source){
+  [[fkSetting_('fcProject'),'qmentumScoreEvents'],[fkSetting_('fgProject'),'fgPerformanceLedger'],
+    [fkSetting_('fcProject'),'occurrenceAudit']].forEach(function(source){
     probes.push(request('projects/'+source[0]+'/databases/(default)/documents','runQuery',{structuredQuery:{
       from:[{collectionId:source[1]}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
       orderBy:[{field:{fieldPath:'createdAt'},direction:'ASCENDING'}],
@@ -1160,8 +1195,8 @@ function fkScoresChanged_(previous,cutoff) {
     changed=true;
     if(Number.isFinite(at))pending[module]=Math.min(at,pending[module]??at);
   }
-  var modules=['FB','FC','FE','FG','FJ','FK','FK','FK','FK','FC','FG','FE'];
-  var labels=['FB','FC','FE','FG','FJ','FK','RULES','TOTALS','GRADES','QMENTUM','CHECKLIST','VACCINATION_UPDATES'];
+  var modules=['FB','FC','FE','FG','FJ','FK','FK','FK','FK','FC','FG','FC','FE'];
+  var labels=['FB','FC','FE','FG','FJ','FK','RULES','TOTALS','GRADES','QMENTUM','CHECKLIST','OCCURRENCE_AUDIT','VACCINATION_UPDATES'];
   UrlFetchApp.fetchAll(probes).forEach(function(response,index){
     if(response.getResponseCode()!==200)
       throw Error('FK_SCORE_SIGNAL_UNAVAILABLE_'+labels[index]+(response.getResponseCode()===403?'_FORBIDDEN':''));
@@ -1260,6 +1295,11 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   var vaccinationUpdates=query(sources[2][0],'feVaccinationUpdatedPerformanceAwards',
     ['uid','survey','cycle','vaccine','category','points','createdAt'],{limit:4001});
   var vaccinationProofs=query(sources[2][0],'feVaccinationProofs',['uid','digest','uploadedAt'],{limit:4001});
+  var auditFields=['uid','reportId','formId','anonymous','createdAt'];
+  var auditQuery={limit:501,where:{fieldFilter:{field:{fieldPath:'createdAt'},op:'GREATER_THAN_OR_EQUAL',
+    value:{timestampValue:FK_OCCURRENCE_MONTHLY_FROM_}}},orderBy:[{field:{fieldPath:'createdAt'},direction:'ASCENDING'},
+    {field:{fieldPath:'__name__'},direction:'ASCENDING'}]};
+  var occurrenceAudits=query(sources[1][0],'occurrenceAudit',auditFields,auditQuery);
   var responses=UrlFetchApp.fetchAll(requests);
   function read(index) {
     if(index===null)return null;
@@ -1317,6 +1357,18 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     });
     if(index<=2&&(!Number.isSafeInteger(reference.eligibleCount)||seen.size!==reference.eligibleCount))throw new Error('FK_PERFORMANCE_SOURCE_INCOMPLETE');
   });
+  var monthlyOccurrenceRows=[],auditPage=records(occurrenceAudits,501),pageNumber=0;
+  while(auditPage.length===501){
+    monthlyOccurrenceRows.push.apply(monthlyOccurrenceRows,auditPage.slice(0,500));
+    if(++pageNumber>=30)throw Error('FK_MONTHLY_OCCURRENCE_SOURCE_LIMIT');
+    var previousAudit=auditPage[499],after={before:false,values:[{timestampValue:previousAudit.value.createdAt},
+      {referenceValue:'projects/'+sources[1][0]+'/databases/(default)/documents/occurrenceAudit/'+previousAudit.id}]};
+    var auditRequest=queryRequest(sources[1][0],'occurrenceAudit',auditFields,Object.assign({},auditQuery,{startAt:after}));
+    var auditResponse=responses.push(UrlFetchApp.fetchAll([auditRequest])[0])-1;
+    auditPage=records(auditResponse,501);
+    if(auditPage[0]?.id===previousAudit.id)throw Error('FK_MONTHLY_OCCURRENCE_CURSOR_INVALID');
+  }
+  monthlyOccurrenceRows.push.apply(monthlyOccurrenceRows,auditPage);
   var surveyRows=records(feAwards,2000);
   var ledgers=ledgerInputs.map(function(queryIndex,index){
     return {source:['FB','FC','FE','FG','FJ'][index],rows:index===2?surveyRows:optionalRows(queryIndex,4000),totals:inputs[index].totals,revision:fbRevision};
@@ -1387,6 +1439,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     (rules.has('check-credit')||rules.has('check-debit'))&&!ledgers[3].rows||
     rules.has('delay-debit')&&!ledgers[4].rows)throw new Error('FK_SCORING_LEDGER_UNAVAILABLE');
   fkReconcileScoreRows_(ledgers,refs,rules,grades,totals);
+  fkAddMonthlyOccurrencePoints_(ledgers[1],monthlyOccurrenceRows,totals,Date.parse(readTime));
   var credits=fkObligationCredits_(team,surveyRows,ledgers[0].rows||fbCredits,fbRevision,Date.parse(readTime));
   var maximum=0;
   totals.forEach(function(total,uid){
@@ -1412,7 +1465,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     var detailRecord={uid:uid,updatedAt:updatedAt,sections:detail.get(uid)};
     var records=detailRecord.sections.find(function(section){return section.source==='FC';});
     var occurrencePoints=records.entries.reduce(function(sum,entry){
-      return entry.label===FK_OCCURRENCE_SCORE_LABELS_.FC_OCCURRENCE_VERIFIED?sum+entry.points:sum;
+      return entry.label===FK_OCCURRENCE_MONTHLY_LABEL_?sum+entry.points:sum;
     },0);
     var summary={uid:uid,institutionalGroup:institutionalGroup,total:total,updatedAt:updatedAt,obligationCredits:credits.get(uid)};
     if(records.complete)summary.occurrencePoints=occurrencePoints;
@@ -1422,6 +1475,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
       var safe={label:section.source==='FB'&&entry.reference?entry.label+' · '+entry.reference:entry.label,
         points:entry.points,when:entry.when??null};
       if(entry.credit)safe.credit=entry.credit;
+      if(entry.occurrenceMonth){safe.occurrenceMonth=entry.occurrenceMonth;safe.occurrenceCount=entry.occurrenceCount;}
       return safe;
     })};});
     var activityPath=root+'functionalActivityDetails/'+uid;
@@ -1464,7 +1518,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     if(samples[module].batch===updatedAt)samples[module].estimatedCommitAt=estimatedCommitAt;
   });
   // Publish the group summaries and their access watermark in a single commit.
-  publish.push({update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt,vaccinationUpdatesIncluded:true,proofPointsPerTheme:1,rankingSamples:samples})},
+  publish.push({update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt,vaccinationUpdatesIncluded:true,proofPointsPerTheme:1,occurrenceRegistrationPolicy:FK_OCCURRENCE_MONTHLY_POLICY_,rankingSamples:samples})},
     updateTransforms:[{fieldPath:'publishedAt',setToServerValue:'REQUEST_TIME'}]});
   if(Utilities.newBlob(JSON.stringify({writes:publish})).getBytes().length>8000000)
     throw Error('FK_PERFORMANCE_PUBLICATION_LIMIT');

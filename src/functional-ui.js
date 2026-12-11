@@ -316,7 +316,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         value.state==='UNREAD'?'Carregando pontuação consolidada…':
         value.state==='UNAVAILABLE'?'A pontuação consolidada ainda não pôde ser confirmada. Reabra o painel para tentar novamente.':
         'Aguardando a consolidação dos pontos de FB, FC, FE, FG e FJ.')+'</p>';
-    const occurrenceContributions=contributions?.rows.filter(row=>contributionActivitySource(row.source)==='OCCURRENCES')??[];
+    const occurrenceContributions=contributions?.rows.filter(row=>contributionActivitySource(row.source)==='OCCURRENCE_ANALYSIS')??[];
     const canRenderDetails=base&&(!needsMerge||summary||scorecardFailed);
     const details=canRenderDetails&&performanceEntries?.updatedAt===base.updatedAt?performanceEntries:null;
     let activities=details||occurrenceContributions.length
