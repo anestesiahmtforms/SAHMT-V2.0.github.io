@@ -560,3 +560,40 @@ dialog:is(.functional-ranking-chooser,.functional-ranking-list,.functional-ranki
 .functional-score-band strong { white-space: nowrap; }
 .functional-score-panel > .functional-score-band { cursor: default; flex-wrap: wrap; padding-block: .75rem; }
 .functional-score-panel > p { margin: .65rem 0 0; }
+
+/* Extrato individual: cabeçalho e rodapé permanecem visíveis ao abrir os temas. */
+dialog#fk-detail.functional-activity-banner[open] {
+  position:fixed !important;
+  inset:0 !important;
+  margin:auto !important;
+  width:min(38rem, calc(100vw - 24px)) !important;
+  max-width:calc(100vw - 24px) !important;
+  height:min(42rem, calc(100dvh - 28px)) !important;
+  max-height:calc(100dvh - 28px) !important;
+  overflow:hidden !important;
+  grid-template-rows:auto minmax(0,1fr) auto;
+}
+#fk-detail.functional-activity-banner > header { display:grid; justify-items:center; padding:12px; gap:5px; }
+.functional-activity-banner .functional-detail-icon { display:none; }
+#fk-detail.functional-activity-banner > .functional-detail-body { padding:12px; min-width:0; overflow-y:auto; }
+.functional-activity-banner .functional-score-topic-card { padding:0; margin:0 0 10px; }
+.functional-activity-banner .functional-score-topic-card h4 { margin:0; }
+.fk-topic-button {
+  display:grid; grid-template-columns:minmax(0,1fr) auto 10px; align-items:center;
+  gap:10px; text-align:left; width:100%; min-height:56px; padding:12px 16px;
+  border:0; border-radius:12px; color:var(--score-card-accent); background:transparent;
+  font:inherit; font-weight:750; line-height:1.3; cursor:pointer; white-space:normal;
+}
+.fk-topic-button strong { font-size:.9rem; font-variant-numeric:tabular-nums; color:#213c4c; }
+.fk-topic-button::after { content:''; width:7px; height:7px; border-right:2px solid; border-bottom:2px solid; transform:rotate(45deg); }
+.fk-topic-button[aria-expanded=true]::after { transform:rotate(225deg); }
+.fk-topic-button:focus-visible { outline:3px solid #176e73; outline-offset:-3px; }
+.fk-topic-content { margin:0 12px; border-top:1px solid var(--score-card-border); padding:4px 0; }
+.fk-topic-content[hidden] { display:none!important; }
+.fk-topic-content li > div { min-width:0; }
+.fk-topic-content .functional-entry-points { white-space:nowrap; margin-left:auto; }
+.fk-topic-content [data-obligation-scores] li { display:block; }
+@media(max-width:380px){
+  .fk-topic-button { padding:10px; font-size:.92rem; gap:7px; }
+  .fk-topic-button strong { font-size:.82rem; }
+}

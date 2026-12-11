@@ -121,21 +121,23 @@ export function renderActivityRanking(rows,group,viewerUid='',canInspectAllActiv
   }).join('')+'</ol>';
 }
 
-const activityThemes={MONTHLY:'Atividades obrigatórias',TRAINING:'Educação Continuada',SURVEY:'Pesquisas',FB:'Gestão e Educação Continuada',
+const activityThemes={MONTHLY:'Atividades obrigatórias',TRAINING:'Treinamentos obrigatórios',SURVEY:'Pesquisas',FB:'Gestão e treinamentos',CLINICAL_EDUCATION:'Educação Continuada',
   FC:'Registros e Indicadores',FE:'Pesquisas',FG:'Checklist Diário',FJ:'Escala',CONTRIBUTION:'Contribuições da Equipe'};
 
-const activityCardColors=[
-  ['#edf7ff','#bddcf4','#246b9a'],
-  ['#ebf8f0','#b8e2c9','#267c4c'],
-  ['#fff5e9','#f2d5ae','#9c6029'],
-  ['#f4efff','#d9c8f5','#7355a2'],
-  ['#fff0f5','#efc2d3','#a34771'],
-  ['#edf9fa','#bde5e8','#277b84']
-];
-const activityCardStyle=index=>{
-  const [background,border,accent]=activityCardColors[index%activityCardColors.length];
-  return 'background-color:'+background+';border:1px solid '+border+';border-left:4px solid '+accent+';border-radius:14px;padding:14px 16px;margin:12px 0;color:#263747;';
-};
+export function renderScoreTopic(theme,entries,html,index){
+  const subtotal=entries.reduce((sum,entry)=>sum+entry.points,0);
+  return '<section class="functional-performance-entries functional-score-topic-card" data-score-card-color="'+(index%6)+'">'+
+    '<h4><button type="button" class="fk-topic-button" aria-expanded="false"><span>'+esc(theme)+'</span>'+
+    '<strong>'+esc(pointLabel(Number(subtotal.toFixed(6))))+'</strong></button></h4>'+
+    '<div class="fk-topic-content" hidden>'+html+'</div></section>';
+}
+
+export function toggleScoreTopic(button){
+  const panel=button.parentElement.nextElementSibling;
+  panel.hidden=!panel.hidden;
+  button.setAttribute('aria-expanded',String(!panel.hidden));
+  if(!panel.hidden)button.scrollIntoView({block:'nearest'});
+}
 
 export function renderRankingActivityDetails(person, sections=[]){
   const grouped=new Map();
@@ -147,16 +149,18 @@ export function renderRankingActivityDetails(person, sections=[]){
   }
   for(const section of sections)for(const entry of section.entries??[]){
     if(!entry.credit||!person.replacedCredits.has(activityCreditKey(entry.credit)))
-      add(entry.credit?.kind??section.source,entry.label,entry.when,entry.points);
+      // Older gateways returned annual EAD credits without a separate source.
+      add(section.source==='CONTRIBUTION'&&/^Educação Continuada Institucional · EAD \d{4} · \d+\/\d+ participações/.test(entry.label)
+        ?'CLINICAL_EDUCATION':entry.credit?.kind??section.source,entry.label,entry.when,entry.points);
   }
   for(const row of person.activities.values())add(row.kind,row.title,row.completedAt??row.deadlineAt,row.points);
   if(!grouped.size)return '<p>Nenhuma atividade pontuada disponível.</p>';
-  return [...grouped].map(([theme,entries],index)=>'<section class="functional-performance-entries functional-score-topic-card" data-score-card-color="'+(index%6)+'" style="'+activityCardStyle(index)+'"><h4>'+esc(theme)+'</h4><ul>'+
+  return [...grouped].map(([theme,entries],index)=>renderScoreTopic(theme,entries,'<ul>'+
     entries.sort((a,b)=>(Number(b.when)||Date.parse(b.when)||0)-(Number(a.when)||Date.parse(a.when)||0)).map(entry=>{
       const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
         ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
         :entry.when?formatDisplayDateTime(entry.when):'';
       return '<li><div><strong>'+esc(entry.name)+'</strong><small>'+esc(date||'Data e hora indisponíveis')+
         '</small></div><strong class="functional-entry-points">'+esc(pointLabel(entry.points))+'</strong></li>';
-    }).join('')+'</ul></section>').join('');
+    }).join('')+'</ul>',index)).join('');
 }

@@ -218,10 +218,15 @@ function readActivityRanking_(input) {
     }
     var contributions=query('functionalContributionScores',equal('uid',input.subjectUid),401);
     if(contributions.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
-    sections.push({source:'CONTRIBUTION',entries:contributions.map(function(row){
+    var byTopic={CONTRIBUTION:[],CLINICAL_EDUCATION:[]};
+    contributions.forEach(function(row){
       var activityAt=row.source==='checklist-adjustment'?fkScoreDate_(row.activityAt):null;
-      return {label:row.title,when:activityAt||row.updatedAt,points:row.cents/100};
-    })});
+      var topic=/^clinical-ead-\d{4}$/.test(row.source)?'CLINICAL_EDUCATION':'CONTRIBUTION';
+      byTopic[topic].push({label:row.title,when:activityAt||row.updatedAt,points:row.cents/100});
+    });
+    Object.keys(byTopic).forEach(function(topic){
+      if(byTopic[topic].length)sections.push({source:topic,entries:byTopic[topic]});
+    });
     return {code:'FK_ACTIVITY_DETAILS',group:input.group,uid:input.subjectUid,sections:sections};
   }
   var rows=query('functionalPerformance',equal('institutionalGroup',input.group),401)

@@ -14,7 +14,7 @@ import {renderOperationalFolderDirectory} from './operational-folder-directory.j
 import {operationalContentAllowed,operationalFolderState} from './operational-folder-runtime.js';
 import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
-import {buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
+import {renderScoreTopic,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
 import {normalizePercentage,renderFunctionalTotalPerformance} from './functional-total-performance.js';
 import './functional-total-performance.css';
@@ -323,10 +323,15 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     if(hasMorePerformance)activities+='<button class="secondary-button" type="button" data-performance-history>'+
       (entriesFailed?'Tentar carregar mais atividades':'Ver mais atividades')+'</button>';
+    const reviewTopic=(education,label,color)=>{
+      const rows=contributions.rows.filter(row=>/^clinical-ead-\d{4}$/.test(row.source)===education);
+      if(!rows.length)return '';
+      return renderScoreTopic(label,rows,'<ul>'+rows.map(row=>'<li><div><strong>'+escapeHtml(row.title)+'</strong>'+
+        (row.when?'<small>'+escapeHtml(formatDisplayDateTime(row.when))+'</small>':'')+'</div><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>').join('')+'</ul>',color);
+    };
     const reviews=contributions?.rows.length?
-      '<section class="functional-performance-entries"><h3>Contribuições da Equipe</h3><ul>'+
-      contributions.rows.map(row=>'<li><strong>'+escapeHtml(row.title)+'</strong><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>').join('')+
-      '</ul>'+(contributions.next?'<button class="secondary-button" type="button" data-contribution-history>Ver mais contribuições</button>':'')+'</section>':
+      reviewTopic(true,'Educação Continuada',1)+reviewTopic(false,'Contribuições da Equipe',3)+
+      (contributions.next?'<button class="secondary-button" type="button" data-contribution-history>Ver mais lançamentos</button>':''):
       contributionsFailed?'<p role="status">'+(contributionTotal===null?'Pontuação':'Histórico')+' das contribuições indisponível no momento.</p>':'';
     body.innerHTML='<div class="functional-performance-actions">'+
       '<p class="functional-activity-owner"><strong>'+escapeHtml(subjectName)+'</strong></p>'+
@@ -683,6 +688,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(!ownSession()||!detailDialog||detailDialog.open||!hasSource('performance'))return;
     openSource='performance';
     performanceView=view;
+    if(view==='activities')detailDialog.classList.add('functional-activity-banner');
     evaluationPercentage=null;evaluationUnavailable=false;
     const title=detailDialog.querySelector('#fk-detail-title');
     title.textContent=view==='activities'?'Desempenho em Atividades':sourceLabels.performance;
@@ -913,6 +919,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   function onFunctionalClick(event) {
+    const topic=event.target.closest('.fk-topic-button');
+    if(topic&&ownSession())return toggleScoreTopic(topic);
     if(ownSession()&&event.target.closest('[data-fk-open-topics]')){openTopics();return;}
     if(event.target.closest('[data-fk-activities]')&&(activityGroup||administrator)&&ownSession()){
       // When coming from DESEMPENHO FINAL, reuse its open dialog. On iOS,

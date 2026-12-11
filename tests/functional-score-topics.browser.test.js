@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {renderRankingActivityDetails,toggleScoreTopic} from '../src/functional-activity-ranking.js';
+
+const person={activities:new Map([['t',{kind:'TRAINING',title:'Protocolo interno',points:1}]]),replacedCredits:new Set()};
+const ead={label:'Educação Continuada Institucional · EAD 2026 · 12/12 participações',when:'2026-12-11T08:00:00Z',points:12};
+const review={label:'Sugestão aprovada',points:4};
+test('o extrato anterior também separa o crédito anual sem duplicar ou mover treinamentos obrigatórios',()=>{
+  const html=renderRankingActivityDetails(person,[{source:'CONTRIBUTION',entries:[ead,review]}]);
+  const cards=html.split('<section').slice(1);
+  assert.equal(cards.length,3);
+  assert.match(cards[0],/Educação Continuada<.*12 pontos/);
+  assert.doesNotMatch(cards[0],/Sugestão|Protocolo/);
+  assert.match(cards[1],/Contribuições da Equipe.*4 pontos.*Sugestão/);
+  assert.doesNotMatch(cards[1],/EAD/);
+  assert.match(cards[2],/Treinamentos obrigatórios.*Protocolo interno/);
+  assert.equal(html.split('EAD 2026').length,2);
+});
+
+test('o banner central mantém o título e o retorno fixos enquanto os temas abrem e rolam',async()=>{
+  const html=renderRankingActivityDetails(person,[
+    {source:'CLINICAL_EDUCATION',entries:[ead]},
+    {source:'CONTRIBUTION',entries:[review]},
+    {source:'FG',entries:Array.from({length:35},(_,i)=>({label:'Conferência do preceptor '+i,when:'2026-12-11T08:00:00Z',points:i===0?-1:1}))}
+  ]);
+  const browser=await chromium.launch({channel:'msedge',headless:true});
+  try{
+    const page=await browser.newPage();
+    await page.setContent('<div class="app-shell"><dialog id="fk-detail" class="functional-detail functional-ranking-person functional-activity-banner">'+
+      '<header><h2 data-fk-ranking-title>Atividades pontuadas</h2><p>Nome do integrante</p></header>'+
+      '<div class="functional-detail-body"><section data-activity-banner>'+html+'</section></div>'+
+      '<footer><form method="dialog"><button class="functional-detail-back">Voltar aos integrantes</button></form></footer></dialog></div>');
+    for(const path of ['src/styles.css','src/functional-ui.css'])await page.addStyleTag({path});
+    await page.addScriptTag({content:toggleScoreTopic.toString()});
+    await page.evaluate(()=>{
+      document.addEventListener('click',e=>{
+        const button=e.target.closest('.fk-topic-button');
+        if(button)window.toggleScoreTopic(button);
+      });
+    });
+    for(const [width,height] of [[320,568],[1280,850]]){
+      await page.setViewportSize({width,height});
+      await page.evaluate(()=>document.querySelector('dialog').showModal());
+      const box=await page.locator('dialog').boundingBox();
+      assert.ok(Math.abs(box.x+box.width/2-width/2)<2&&Math.abs(box.y+box.height/2-height/2)<2);
+      const back=page.getByRole('button',{name:'Voltar aos integrantes'});
+      const head=await page.locator('header').boundingBox(),foot=await back.boundingBox();
+      const education=page.getByRole('button',{name:/Educação Continuada.*12 pontos/});
+      await education.click();
+      assert.ok(await page.getByText(ead.label).isVisible());
+      await page.keyboard.press('Enter');
+      assert.equal(await education.getAttribute('aria-expanded'),'false');
+      const check=page.getByRole('button',{name:/Checklist Diário.*33 pontos/});
+      await check.click();
+      assert.ok(await page.locator('.functional-detail-body').evaluate(el=>{
+        el.scrollTop=el.scrollHeight;
+        return el.scrollTop>0&&el.scrollWidth<=el.clientWidth;
+      }));
+      assert.deepEqual(await page.locator('header').boundingBox(),head);
+      assert.deepEqual(await back.boundingBox(),foot);
+      await check.click();
+      await back.click();
+      assert.equal(await page.locator('dialog').isVisible(),false);
+    }
+  }finally{await browser.close();}
+});
