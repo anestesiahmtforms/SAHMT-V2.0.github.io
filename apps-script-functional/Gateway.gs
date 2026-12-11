@@ -219,7 +219,8 @@ function readActivityRanking_(input) {
     var contributions=query('functionalContributionScores',equal('uid',input.subjectUid),401);
     if(contributions.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
     sections.push({source:'CONTRIBUTION',entries:contributions.map(function(row){
-      return {label:row.title,when:row.updatedAt,points:row.cents/100};
+      var activityAt=row.source==='checklist-adjustment'?fkScoreDate_(row.activityAt):null;
+      return {label:row.title,when:activityAt||row.updatedAt,points:row.cents/100};
     })});
     return {code:'FK_ACTIVITY_DETAILS',group:input.group,uid:input.subjectUid,sections:sections};
   }
@@ -845,6 +846,14 @@ function fkReconcileScoreRows_(ledgers,refs,rules,grades,totals) {
   });
 }
 
+function fkChecklistSignatureTime_(signature,day) {
+  if(signature?.snapshotValid!==true||signature.date!==day||!/^\d{4}-\d{2}-\d{2}$/.test(day||''))return null;
+  var start=Date.parse(day+'T00:00:00-03:00');
+  var acknowledged=fkScoreDate_(signature.acknowledgedAt),signed=fkScoreDate_(signature.signedAt);
+  function onDay(time){return typeof time==='number'&&time>=start&&time<start+86400000;}
+  return onDay(acknowledged)?acknowledged:onDay(signed)?signed:null;
+}
+
 function fkScoreEntry_(source,row,refs) {
   var value=row.value,points=source==='FG'?value.delta:value.points;
   if(!Number.isFinite(points)||points===0)return null;
@@ -890,7 +899,7 @@ function fkScoreEntry_(source,row,refs) {
       CHECKLIST_SUBSTITUTION:'Conferência do Checklist por outro integrante',
       PRECEPTOR_DEADLINE:'Conferência do Checklist fora do prazo'}[value.reason]||
       (points>0?'Conferência do Checklist':'Pendência de conferência do Checklist');
-    when=fkScoreDate_(value.day)||when;
+    when=fkChecklistSignatureTime_(refs.checklist?.get('checklistSignatures/'+value.signatureId),value.day)||fkScoreDate_(value.day)||when;
   }else{
     label={atraso:'Atraso na escala',falta:'Ausência na escala',ausencia:'Ausência na escala'}[value.type]||'Lançamento de escala';
     when=fkScoreDate_(value.date)||fkScoreDate_(value.day)||when;
@@ -1134,7 +1143,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     query(sources[1][0],'fcPerformanceAwards',['uid','category','sourceType','sourceId','modality','points','updatedAt',
       'evidence.reportId','evidence.formId','evidence.indicatorId','evidence.poolId'],{limit:4001,where:performanceFilter}),
     feAwards,
-    query(sources[3][0],'fgPerformanceLedger',['uid','day','delta','reason','rule','ruleVersion','createdAt'],{limit:4001}),
+    query(sources[3][0],'fgPerformanceLedger',['uid','day','delta','reason','rule','ruleVersion','createdAt','signatureId'],{limit:4001}),
     query(sources[4][0],'fjPerformanceLedger',['uid','date','day','type','points','createdAt','eventVersion','rule','ruleVersion','scoredAt'],{limit:4001})
   ];
   var indicatorInput=query(sources[1][0],'qmentumScoreEvents',['uid','recipientUids','rule','reference','createdAt'],{limit:4001});
@@ -1251,6 +1260,13 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     fbCredits=records(index,4000);
   }
   var refs=fkPerformanceReferences_(team,ledgers[0].rows,ledgers[1].rows,fbRevision,headers,readTime);
+  var checklistPaths=Array.from(new Set((ledgers[3].rows||[]).map(function(row){return row.value.signatureId;})
+    .filter(function(id){return /^\d{4}-\d{2}-\d{2}_[a-f0-9]{64}$/.test(id||'');})))
+    .map(function(id){return 'checklistSignatures/'+id;});
+  try{
+    refs.checklist=fkReadScoreDocuments_(sources[3][0],checklistPaths,
+      ['date','snapshotValid','acknowledgedAt','signedAt'],token,readTime);
+  }catch{console.warn('FK_CHECKLIST_SIGNATURE_TIMES_UNAVAILABLE');}
   var rules=fkScoringRevisions_(fkReadScoreDocuments_(fkSetting_('fkProject'),FK_CONSOLIDATED_RULE_IDS_.map(function(id){
     return 'functionalScoringRules/'+id;
   }),['points','version','updatedAt','revisions'],fkWriter,readTime));

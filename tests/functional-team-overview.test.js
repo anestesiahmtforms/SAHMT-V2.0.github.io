@@ -145,7 +145,7 @@ test('FK consolidates daily at 02:00 Brasília and ignores the retired weekly tr
  assert.equal(calls,1);
 });
 
-function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false,versionedChecklist=false,versionedSchedule=false,pooledOccurrences=false}={}){
+function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false,versionedChecklist=false,versionedSchedule=false,pooledOccurrences=false,checklistTimes=false}={}){
  const requests=[],writes=[];
  const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
  const scriptProperties=new Map();
@@ -177,6 +177,13 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   data.fcPerformanceAwards.push(['award-two',{...fcAward,sourceId:'claim-two',points:2}],
     ['award-analysis',{...fcAward,sourceType:'FC_OCCURRENCE_ANALYSIS',sourceId:'claim-analysis',points:1}]);
   data.fcPerformanceSummaries[0][1].performanceTotal=6;
+ }
+ if(checklistTimes){
+  const date='2026-11-23', signatureId=date+'_'+ 'a'.repeat(64);
+  data.fgPerformanceLedger[0][1].signatureId=signatureId;
+  data.fgPerformanceLedger.push(['absence',{uid,delta:-1,day:'2026-11-24',reason:'PRECEPTOR_DEADLINE'}]);
+  data.fgPerformanceSummaries[0][1].points=0;
+  data.checklistSignatures=[[signatureId,{date,snapshotValid:true,acknowledgedAt:'2026-11-23T13:21:00Z',signedAt:'2026-11-23T13:23:15Z'}]];
  }
  if(pooledOccurrences){
   const poolId='10000000-0000-4000-8000-000000000001';
@@ -346,6 +353,16 @@ test('FK preserves two occurrence shares of 1.5 and adds participation and ackno
   ['Registro de ocorrência',1.5],['Análise pela equipe',1],['Ciência da análise final',1]
  ]);
  assert.equal(requests.some(({body})=>body?.structuredQuery?.select?.fields.some(field=>field.fieldPath==='evidence.poolId')),true);
+});
+
+test('Checklist history shows the recorded acknowledgement time and keeps date-only entries without a signature',()=>{
+ const {env,writes}=performanceFixture({checklistTimes:true});
+ assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const detail=writes.find(row=>row.update.name.endsWith('/functionalActivityDetails/member'));
+ const checklist=env.decodeFirestoreFields_(detail.update.fields).sections.find(section=>section.source==='FG');
+ assert.deepEqual(Array.from(checklist.entries,row=>[row.points,row.when]),[
+  [1,Date.parse('2026-11-23T13:21:00Z')],[-1,'2026-11-24']
+ ]);
 });
 
 test('the ranking worker forwards the administrator refresh with the caller token and surfaces pending FC scores',async()=>{
