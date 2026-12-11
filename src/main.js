@@ -21,6 +21,7 @@ import './catalog-folders.css';
 import {mergeMemberCategoryAssignments} from './member-categories.js';
 import {withinDeadline} from './async-deadline.js';
 import './management-cards.css';
+import {configureClinicalArea} from './clinical-education.js';
 import {managementAreaIcon} from './management-area-icons.js';
 import {managementPeriods} from './management-planning.js';
 import './training-state.css';
@@ -3830,6 +3831,10 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
   }
   const activityForm=areaDialog?.querySelector('[data-module-form]');
   if(activityForm)activityForm.hidden=!areaAllowed;
+  const clinicalArea=area.id==='area-coordenacao-clinica'&&areaAllowed;
+  if(clinicalArea||areaDialog?.classList?.contains?.('clinical-area')){
+    configureClinicalArea(areaDialog,detail,activityForm,clinicalArea);
+  }
   if (deployment.target === 'FB' && area.id === 'area-gestao-de-documentos') {
     detail.innerHTML = '<p class="loading" role="status">Carregando treinamentos…</p>';
     try {
@@ -3885,7 +3890,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     }
     cleanupDocumentTraining=Object.assign(()=>{},{goBack:()=>{if(!current())return false;showMenu();return true;}});
   }
-  detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">ATIVIDADES</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">'+(peopleArea?'Criar atividade':'Nova atividade')+'</button>' : ''}</header><p class="loading">Carregando atividades…</p>`;
+  detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">ATIVIDADES</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${!clinicalArea&&can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">'+(peopleArea?'Criar atividade':'Nova atividade')+'</button>' : ''}</header><p class="loading">Carregando atividades…</p>`;
   detail.querySelector('#new-area-activity')?.addEventListener('click', () => {
     const form = document.querySelector('#activity-area');
     if (form) form.value = area.id;
@@ -3945,7 +3950,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     const equipmentView = area.id === 'area-gestao-de-equipamentos'
       ? can('equipmentManage') ? '<div id="equipment-management-root"></div>' : '<section class="equipment-manager"><h4>Equipamentos</h4><p class="empty-state">Esta área exige a permissão Gerenciar equipamentos.</p></section>'
       : '';
-    detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">${activities.length} ATIVIDADE(S)</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">'+(peopleArea?'Criar atividade':'Nova atividade')+'</button>' : ''}</header>${assignmentEditor}${indicatorForm}${planForm}${documentsView}${documentOptions.htmlTrainingOnly ? '' : documentForm}${equipmentView}${indicatorsView}${plansView}${activities.length ? `<ul class="record-list">${activities.map((item) => {
+    detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">${activities.length} ATIVIDADE(S)</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${!clinicalArea&&can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">'+(peopleArea?'Criar atividade':'Nova atividade')+'</button>' : ''}</header>${assignmentEditor}${indicatorForm}${planForm}${documentsView}${documentOptions.htmlTrainingOnly ? '' : documentForm}${equipmentView}${indicatorsView}${plansView}${activities.length ? `<ul class="record-list">${activities.map((item) => {
       const responsible = item.responsibleUids?.includes(session.user.uid);
       const scoreReview = scoreReviewByActivity.get(item.id);
       const action = responsible && item.status === 'OPEN' ? `<button class="secondary-button" type="button" data-activity-id="${escapeHtml(item.id)}" data-next-status="IN_PROGRESS">Iniciar</button>` :
