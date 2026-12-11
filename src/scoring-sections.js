@@ -40,5 +40,9 @@ export const scoringSections = [
   ],items:[]},
   {title:'Tarefas de Gestão',note:'Em Central Administrativa › Ações, o administrador ou gestor autorizado aprova a conclusão de uma tarefa com um único responsável. O crédito entra no ranking na aprovação, uma vez por tarefa.',fixedItems:[
     ['Conclusão aprovada','2 ou mais pontos, definidos por quem aprova']
+  ],items:[]},
+  {title:'Comprovantes profissionais e vacinais',note:'O envio é facultativo e a ausência de comprovante vale 0 pontos. Os créditos aparecem no ranking na próxima consolidação do Desempenho Funcional. O reenvio do mesmo arquivo para o mesmo assunto e formato conta uma vez por pessoa em cada módulo.',fixedItems:[
+    ['Cadastro Profissional','1 ponto por comprovante distinto com armazenamento confirmado.'],
+    ['Histórico Vacinal','1 ponto por comprovante distinto confirmado. A verificação de reenvio considera também o ano informado.']
   ],items:[]}
 ];

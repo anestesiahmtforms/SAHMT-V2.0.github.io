@@ -64,6 +64,12 @@ test('a Central apresenta as regras vigentes da GRA e limita os ajustes aos regi
     assert.match(await management.locator('p').innerText(),/crédito entra no ranking na aprovação/);
     assert.deepEqual(await management.locator('dd').allTextContents(),['2 ou mais pontos, definidos por quem aprova']);
     assert.equal(await management.getByRole('spinbutton').count(),0);
+    const proofs=page.locator('section').filter({has:page.getByRole('heading',{name:'10. Comprovantes profissionais e vacinais'})});
+    assert.match(await proofs.locator('p').innerText(),/0 pontos.*próxima consolidação.*conta uma vez/);
+    assert.deepEqual(await proofs.locator('dd').allTextContents(),[
+      '1 ponto por comprovante distinto com armazenamento confirmado.',
+      '1 ponto por comprovante distinto confirmado. A verificação de reenvio considera também o ano informado.'
+    ]);
     const indicators=page.locator('section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});
     assert.equal(await indicators.getByLabel('Ciência individual da análise final').inputValue(),'1');
     const indicatorRules=await indicators.locator('dl').innerText();
