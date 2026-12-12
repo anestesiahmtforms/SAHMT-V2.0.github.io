@@ -89,3 +89,52 @@ test('botões têm navegação por teclado, estados sem zero fictício e bloquei
   assert.match(await page.locator('[data-fk-final]').textContent(),/>60%/);
  });
 });
+
+test('banner de atividades da classificação se ajusta ao conteúdo e mantém o botão Voltar visível',{timeout:30000},async()=>{
+ await preview(async({browser,origin,base})=>{
+  for(const viewport of [{width:320,height:568},{width:1200,height:900}]){
+   const page=await browser.newPage({viewport});
+   await fixture(page,origin,base);
+   await page.evaluate(()=>{
+    const dialog=document.querySelector('#fk-detail');
+    dialog.classList.add('functional-ranking-person','functional-activity-banner');
+    const title=dialog.querySelector('h2');
+    title.setAttribute('data-fk-ranking-title','');
+    title.textContent='Atividades pontuadas';
+    const name=document.createElement('p');
+    name.setAttribute('data-ranking-person-name','');
+    name.textContent='Pessoa integrante do grupo';
+    title.after(name);
+    dialog.querySelector('.functional-detail-back').textContent='Voltar aos integrantes';
+    dialog.querySelector('[data-fk-detail-body]').innerHTML='<section data-activity-banner><p role="status">Carregando atividades…</p></section>';
+   });
+   const dialog=page.locator('#fk-detail'),content=page.locator('[data-activity-banner]');
+   const geometry=()=>dialog.evaluate(node=>{
+    const box=node.getBoundingClientRect();
+    const body=node.querySelector('[data-fk-detail-body]');
+    const footer=node.querySelector('footer').getBoundingClientRect();
+    const content=body.firstElementChild.getBoundingClientRect();
+    return {centerX:box.left+box.width/2,centerY:box.top+box.height/2,height:box.height,
+     footerBottom:footer.bottom,contentCenter:content.left+content.width/2,
+     viewportHeight:body.clientHeight,scrollHeight:body.scrollHeight};
+   });
+   const compact=await geometry();
+   assert.ok(compact.height<240&&compact.scrollHeight===compact.viewportHeight,JSON.stringify(compact));
+   const card='<section class="functional-score-topic-card"><h4><button class="fk-topic-button">Treinamentos - SAHMT</button></h4></section>';
+   await content.evaluate((node,card)=>{node.innerHTML=card.repeat(24);},card);
+   const expanded=await geometry();
+   assert.ok(expanded.height>compact.height&&expanded.scrollHeight>expanded.viewportHeight,JSON.stringify(expanded));
+   for(const state of [compact,expanded]){
+    assert.ok(Math.abs(state.centerX-viewport.width/2)<=1&&Math.abs(state.centerY-viewport.height/2)<=1,JSON.stringify(state));
+    assert.ok(Math.abs(state.contentCenter-state.centerX)<=5&&state.footerBottom<viewport.height,JSON.stringify(state));
+   }
+   await page.locator('[data-fk-detail-body]').evaluate(node=>{node.scrollTop=node.scrollHeight;});
+   assert.ok(await page.locator('[data-fk-detail-body]').evaluate(node=>node.scrollTop>0));
+   assert.deepEqual(await geometry(),expanded);
+   await content.evaluate((node,card)=>{node.innerHTML=card;},card);
+   const single=await geometry();
+   assert.ok(single.height<240&&single.scrollHeight===single.viewportHeight,JSON.stringify(single));
+   await page.close();
+  }
+ });
+});
