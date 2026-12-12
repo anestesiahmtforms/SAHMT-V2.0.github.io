@@ -26,11 +26,26 @@ function fbPerformanceRequireFolders_(){
  if(!Number.isSafeInteger(access.version)||access.version<0||!Array.isArray(access.disabled))throw Error('FB_FOLDER_POLICY_INVALID');
  if(access.disabled.length)throw Error('FB_FOLDER_DISABLED');
 }
-function fbPerformanceRead_(collection,maximum,readTime){
+function fbPerformanceRead_(collection,maximum,readTime,references){
  fbPerformanceRequireFolders_();
  const projection={htmlTrainings:['__name__'],htmlTrainingStates:['uid','trainingId','version','attempts','suggestionDecision'],users:['uid','active','access'],evaluationAwards:['uid','category','modality','points','originalPoints','awardVersion','lastLedgerId','creditScopeId','activityId','areaId','version','updatedAt','sourceType','sourceId','evidence','approvedByUid'],evaluationLedger:['awardId','uid','category','modality','creditScopeId','activityId','version','points','originalPoints','correctedPoints','pointsBefore','awardVersion','correctsId','createdAt','sourceType','sourceId','evidence','approvedByUid'],evaluationFormConfigs:['creditScopeId','version'],scores:['uid','sourceType','ruleId','originProjectId','points','createdAt'],evaluationParticipations:['uid','activityId','creditScopeId','version','status','responseId','submittedAt']};
  if(!Object.prototype.hasOwnProperty.call(projection,collection))throw Error('FB_COLLECTION_DENIED');
- const rows=fbPerformanceHttp_(':runQuery',{...(readTime?{readTime:readTime}:{}),structuredQuery:{from:[{collectionId:collection}],select:{fields:projection[collection].map(fieldPath=>({fieldPath:fieldPath}))},limit:maximum+1}}).filter(row=>row.document).map(row=>Object.assign({id:row.document.name.split('/').pop()},fbPerformanceFields_(row.document.fields||{})));
+ const query={from:[{collectionId:collection}],select:{fields:projection[collection].map(fieldPath=>({fieldPath:fieldPath}))},limit:maximum+1};
+ const read=where=>fbPerformanceHttp_(':runQuery',{...(readTime?{readTime:readTime}:{}),structuredQuery:{...query,...(where?{where:where}:{})}})
+  .filter(row=>row.document).map(row=>Object.assign({id:row.document.name.split('/').pop()},fbPerformanceFields_(row.document.fields||{})));
+ const rows=[];
+ if(references===undefined)rows.push(...read());
+ else{
+  if(!['htmlTrainings','evaluationFormConfigs','scores'].includes(collection)||!Array.isArray(references))throw Error('FB_REFERENCE_SCOPE_DENIED');
+  const ids=Array.from(new Set(references.filter(id=>typeof id==='string'&&id&&!id.includes('/')&&id!=='.'&&id!=='..')));
+  // Keep the old bounded scan for large catalogs rather than multiplying HTTP calls.
+  if(ids.length>60)rows.push(...read());
+  else for(let i=0;i<ids.length;i+=10){
+   if(i)fbPerformanceRequireFolders_();
+   const values=ids.slice(i,i+10).map(id=>({referenceValue:'projects/'+FB_PERFORMANCE.project+'/databases/(default)/documents/'+collection+'/'+id}));
+   rows.push(...read({fieldFilter:{field:{fieldPath:'__name__'},op:'IN',value:{arrayValue:{values:values}}}}));
+  }
+ }
  if(rows.length>maximum)throw Error('FB_BOUNDED_READ_EXCEEDED');return rows;
 }
 function fbPerformanceWrite_(collection,id,value){
@@ -74,8 +89,20 @@ function executarDesempenhoFbV1(){
   const effectiveFrom=Date.parse(runtime&&runtime.effectiveFrom);
   if(!runtime||runtime.enabled!==true||runtime.projectId!==FB_PERFORMANCE.project||runtime.mode!=='FB_ONLY'||!isFinite(effectiveFrom)||Date.now()<effectiveFrom)throw Error('FB_NOT_ACTIVE');
   // Pin every input collection to the same committed Firestore snapshot.
-  const readTime=new Date(Date.now()-1000).toISOString(),read=(collection,maximum)=>fbPerformanceRead_(collection,maximum,readTime);
-  const projection=FbPerformanceDomain.projectFbPerformance({awards:read('evaluationAwards',10000),configs:read('evaluationFormConfigs',500),scores:read('scores',10000),participations:read('evaluationParticipations',10000),ledger:read('evaluationLedger',20000),profiles:read('users',400),htmlStates:read('htmlTrainingStates',10000),htmlTrainings:read('htmlTrainings',500),effectiveFrom:effectiveFrom});
+  const readTime=new Date(Date.now()-1000).toISOString(),read=(collection,maximum,refs)=>fbPerformanceRead_(collection,maximum,readTime,refs);
+  const awards=read('evaluationAwards',10000),ledger=read('evaluationLedger',20000),htmlStates=read('htmlTrainingStates',10000);
+  // Corrected awards depend on the evidence in the first ledger entry.
+  const originals=awards.concat(ledger.filter(row=>row.awardVersion===1));
+  const formIds=originals.filter(row=>row.sourceType==='GOOGLE_FORM').map(row=>row.activityId);
+  const scoreIds=originals.filter(row=>row.sourceType==='VALIDATED_FB_SCORE').map(row=>row.sourceId);
+  const participations=read('evaluationParticipations',10000);
+  if(originals.some(row=>row.sourceType==='SUGGESTION_REVIEW'))
+   participations.forEach(row=>formIds.push(row.activityId));
+  const projection=FbPerformanceDomain.projectFbPerformance({
+   awards:awards,ledger:ledger,profiles:read('users',400),participations:participations,
+   configs:read('evaluationFormConfigs',500,formIds),scores:read('scores',10000,scoreIds),
+   htmlStates:htmlStates,htmlTrainings:read('htmlTrainings',500,htmlStates.map(row=>row.trainingId)),effectiveFrom:effectiveFrom
+  });
   const previous=fbPerformanceHttp_('/fbPerformanceReference/team'),revision=(previous&&fbPerformanceFields_(previous.fields).revision||0)+1,now=Date.now();
   const writes=[];
   projection.awards.forEach(row=>writes.push(fbPerformanceWrite_('fbPerformanceAwards',row.id,Object.assign({},row,{revision:revision}))));
