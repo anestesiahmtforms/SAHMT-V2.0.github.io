@@ -190,7 +190,7 @@ function renderMonthlyOccurrenceHistory(entries){
     '<li><div><strong>Débito mensal por registros de ocorrências</strong><small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>'+
     '<p class="fk-occurrence-count"><strong>'+entry.occurrenceCount+'</strong> '+
     (entry.occurrenceCount===1?'ocorrência computada.':'ocorrências computadas.')+'</p>'+
-    (entry.occurrenceCount<2?'<p class="fk-occurrence-requirement"><strong>VOCÊ PRECISA REGISTRAR NO MINIMO 2 OCORRÊNCIAS PARA REVERTER SEU CRÉDITO</strong></p>':'')+
+    (entry.occurrenceCount<2?'<p class="fk-occurrence-requirement"><strong>Para recuperar seu crédito, é necessário registrar, no mínimo, duas ocorrências.</strong></p>':'')+
     '</div><strong class="functional-entry-points">−4 pontos</strong></li>':
     '<li><div><strong>GANHO MENSAL POR REGISTROS DE OCORRÊNCIAS</strong>'+
     (entry.occurrenceMonth===monthKey?'':'<small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>')+

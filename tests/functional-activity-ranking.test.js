@@ -86,7 +86,7 @@ test('the occurrence card highlights a zero count and the minimum for the credit
  const render=()=>renderFunctionalPerformanceDetails({sections:[{source:'FC',complete:true,entries:[entry]}]});
  const html=render();
  assert.match(html,/fk-occurrence-count"><strong>0<\/strong> ocorrências computadas\./);
- assert.match(html,/fk-occurrence-requirement"><strong>VOCÊ PRECISA REGISTRAR NO MINIMO 2 OCORRÊNCIAS PARA REVERTER SEU CRÉDITO/);
+ assert.match(html,/fk-occurrence-requirement"><strong>Para recuperar seu crédito, é necessário registrar, no mínimo, duas ocorrências./);
  entry.occurrenceCount=2;
  assert.doesNotMatch(render(),/fk-occurrence-requirement/);
 });
