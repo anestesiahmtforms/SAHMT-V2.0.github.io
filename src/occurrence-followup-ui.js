@@ -223,40 +223,37 @@ export function mountOccurrenceFollowup(host,{
 
   async function registrationReview(host,entry,isCurrent){
     if(!host||!repository.readRegistrationReview)return;
-    host.innerHTML='<h4>Validação para a meta mensal</h4><p role="status">Consultando revisão…</p>';
+    host.innerHTML='<h4>Registro para a meta mensal</h4><p role="status">Consultando revisão…</p>';
     const status=host.querySelector('[role="status"]');
     let review;
     try{review=await repository.readRegistrationReview({uid,id:entry.id});}
     catch{if(isCurrent())status.textContent='Não foi possível consultar a revisão.';return;}
     if(!isCurrent())return;
     const showStatus=()=>{
-      const names={APPROVED:'Registro validado para a meta mensal.',ANNULLED:'Registro anulado para a pontuação.'};
-      status.textContent=names[review?.status]??'Aguardando validação para a pontuação.';
+      status.textContent=review?.status==='ANNULLED'?'Registro anulado para a pontuação.':'Registro identificado conta automaticamente para a meta mensal.';
       if(review?.reason)status.textContent+=' Motivo: '+review.reason;
     };
     showStatus();
     if(review?.status==='ANNULLED')return;
     const form=document.createElement('form');
     form.innerHTML='<label>Motivo para anular<textarea name="reason" minlength="5" maxlength="500"></textarea></label>'+
-      '<small>Antes de validar, confira se o mesmo incidente já foi registrado. Ao anular uma duplicata, informe o protocolo original no motivo.</small>'+
-      (review?.status==='APPROVED'?'':'<button type="submit" class="secondary-button" value="APPROVED">Validar registro</button>')+
+      '<small>Ao anular uma duplicata, informe o protocolo original no motivo.</small>'+
       '<button type="submit" class="secondary-button" value="ANNULLED">Anular registro para pontuação</button>';
     host.append(form);
     form.onsubmit=async event=>{
       event.preventDefault();
       if(!isCurrent()||writing||!event.submitter)return;
-      const decision=event.submitter.value,reason=decision==='ANNULLED'?form.elements.reason.value.trim():'';
-      if(decision==='ANNULLED'&&reason.length<5){status.textContent='Informe o motivo da anulação.';return;}
+      const reason=form.elements.reason.value.trim();
+      if(reason.length<5){status.textContent='Informe o motivo da anulação.';return;}
       writing=true;
       const buttons=[...form.querySelectorAll('button')];
       buttons.forEach(button=>button.disabled=true);
       try{
-        await repository.reviewRegistration({uid,id:entry.id,status:decision,reason});
+        await repository.reviewRegistration({uid,id:entry.id,status:'ANNULLED',reason});
         if(isCurrent()){
-          review={status:decision,reason};
+          review={status:'ANNULLED',reason};
           showStatus();
-          if(decision==='ANNULLED')form.remove();
-          else form.querySelector('[value="APPROVED"]')?.remove();
+          form.remove();
         }
       }catch{
         if(isCurrent())status.textContent='Não foi possível confirmar a revisão. Confira se o registro é identificado e se sua autorização está ativa.';

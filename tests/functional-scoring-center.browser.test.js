@@ -88,7 +88,7 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     assert.match(await occurrences.locator('p').innerText(),/primeiro ao último dia de cada mês.*−4 pontos.*\+8 pontos/);
     assert.deepEqual(await activeRules.locator('dd').allTextContents(),[
       'Débito automático de 4 pontos por integrante no ranking.','Crédito único de 8 pontos, com saldo mensal de +4.',
-      'O administrador ou gestor autorizado de GRA valida os registros e pode anulá-los com justificativa. Se a contagem ficar abaixo de 2, o crédito é revertido.','0 pontos',
+      'O administrador ou gestor autorizado de GRA pode anular um registro a qualquer momento, com justificativa. Se a contagem do mês ficar abaixo de 2, o crédito é revertido.','0 pontos',
       '1 ponto por pessoa em cada GRA','1 ponto por pessoa em cada GRA',
       '1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Análises de Ocorrências. Sem aprovação, vale 0.'
     ]);

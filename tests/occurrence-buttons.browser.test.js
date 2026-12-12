@@ -526,8 +526,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await page.getByRole('button',{name:'ATUALIZAR REGISTROS'}).click();
   await pendingRecord.click();
   await followupBanner.getByText('Relato original privado',{exact:true}).waitFor();
-  await followupBanner.getByRole('button',{name:'Validar registro',exact:true}).click();
-  await followupBanner.getByText('Registro validado para a meta mensal.',{exact:true}).waitFor();
+  await followupBanner.getByText('Registro identificado conta automaticamente para a meta mensal.',{exact:true}).waitFor();
   await followupBanner.getByLabel('Motivo para anular').fill('Duplicidade. Protocolo original GRA 001.');
   await followupBanner.getByRole('button',{name:'Anular registro para pontuação',exact:true}).click();
   await followupBanner.getByText(/Registro anulado para a pontuação/).waitFor();

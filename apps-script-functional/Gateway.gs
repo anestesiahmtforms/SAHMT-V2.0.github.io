@@ -690,7 +690,7 @@ var FK_OCCURRENCE_MONTHLY_DEBIT_=-4;
 var FK_OCCURRENCE_MONTHLY_POINTS_=8;
 var FK_OCCURRENCE_MONTHLY_MINIMUM_=2;
 var FK_OCCURRENCE_MONTHLY_DEBIT_LABEL_='Débito mensal por registros de ocorrências';
-var FK_OCCURRENCE_MONTHLY_POLICY_='MONTHLY_2_REVIEWED_REGISTRATIONS_V2';
+var FK_OCCURRENCE_MONTHLY_POLICY_='MONTHLY_2_AUTO_REGISTRATIONS_V3';
 var FK_OCCURRENCE_MONTHLY_LABEL_='Ganho mensal por registros de ocorrências';
 var FK_OCCURRENCE_SCORE_LABELS_={FC_OCCURRENCE_VERIFIED:'Registro de ocorrência',FA_OCCURRENCE_VERIFIED:'Registro de ocorrência',
   FC_OCCURRENCE_ANALYSIS:'Análise pela equipe',FC_OCCURRENCE_ACKNOWLEDGEMENT:'Ciência da análise final'};
@@ -975,13 +975,11 @@ function fkAddMonthlyOccurrencePoints_(ledger,records,reviews,totals,joinedAt,cu
       throw Error('FK_MONTHLY_OCCURRENCE_RECORD_INVALID');
     seen.add(row.id);
     var decision=decisions.get(row.id);
-    if(decision?.status!=='APPROVED')return;
-    var approvedAt=fkScoreDate_(decision.updatedAt);
-    if(!Number.isFinite(approvedAt)||approvedAt<when||approvedAt>cutoff)throw Error('FK_OCCURRENCE_REVIEW_INVALID');
+    if(decision?.status==='ANNULLED')return;
     var month=fkOccurrenceMonth_(when),key=d.uid+':'+month;
-    var group=monthGroups.get(key)||{count:0,approvals:[]};
+    var group=monthGroups.get(key)||{count:0};
     group.count++;
-    group.approvals.push(approvedAt);
+    if(group.count===FK_OCCURRENCE_MONTHLY_MINIMUM_)group.qualifiedAt=when;
     monthGroups.set(key,group);
   });
   function add(uid,month,points,when,count) {
@@ -1000,8 +998,7 @@ function fkAddMonthlyOccurrencePoints_(ledger,records,reviews,totals,joinedAt,cu
       var month=new Date(cursor).toISOString().slice(0,7),group=monthGroups.get(uid+':'+month);
       add(uid,month,FK_OCCURRENCE_MONTHLY_DEBIT_,cursor+10800000,group?.count||0);
       if(group?.count>=FK_OCCURRENCE_MONTHLY_MINIMUM_){
-        group.approvals.sort(function(a,b){return a-b;});
-        add(uid,month,FK_OCCURRENCE_MONTHLY_POINTS_,group.approvals[FK_OCCURRENCE_MONTHLY_MINIMUM_-1],group.count);
+        add(uid,month,FK_OCCURRENCE_MONTHLY_POINTS_,group.qualifiedAt,group.count);
       }
       var date=new Date(cursor);
       cursor=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,1);

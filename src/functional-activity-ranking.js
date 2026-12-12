@@ -188,7 +188,7 @@ function renderMonthlyOccurrenceHistory(entries){
   const monthLabel=new Intl.DateTimeFormat('pt-BR',{timeZone,year:'numeric',month:'long'});
   return renderScoreHistory(entries,entry=>entry.points<0?
     '<li><div><strong>Débito mensal por registros de ocorrências</strong><small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>'+
-    '<p>'+entry.occurrenceCount+' ocorrências validadas. Mínimo para o crédito: 2.</p></div><strong class="functional-entry-points">−4 pontos</strong></li>':
+    '<p>'+entry.occurrenceCount+' ocorrências computadas. Mínimo para o crédito: 2.</p></div><strong class="functional-entry-points">−4 pontos</strong></li>':
     '<li><div><strong>GANHO MENSAL POR REGISTROS DE OCORRÊNCIAS</strong>'+
     (entry.occurrenceMonth===monthKey?'':'<small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>')+
     '<p>VOCÊ REALIZOU: '+entry.occurrenceCount+' OCORRÊNCIAS · '+entry.points+' pontos</p>'+
