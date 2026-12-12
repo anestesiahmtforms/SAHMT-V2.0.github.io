@@ -176,20 +176,31 @@ export function toggleScoreTopic(button){
 }
 
 export function monthlyOccurrenceEntry(entry){
-  return entry?.label==='Ganho mensal por registros de ocorrências'&&Number.isFinite(entry.points)&&
+  return (entry?.points===8&&entry.label==='Ganho mensal por registros de ocorrências'||
+    entry?.points===-4&&entry.label==='Débito mensal por registros de ocorrências')&&
     /^\d{4}-(?:0[1-9]|1[0-2])$/.test(entry.occurrenceMonth)&&
-    Number.isSafeInteger(entry.occurrenceCount)&&entry.occurrenceCount>=3;
+    Number.isSafeInteger(entry.occurrenceCount)&&entry.occurrenceCount>=(entry.points>0?2:0);
 }
 
-export function renderMonthlyOccurrenceHistory(entries){
+function renderMonthlyOccurrenceHistory(entries){
   const timeZone='America/Sao_Paulo';
   const monthKey=new Intl.DateTimeFormat('sv-SE',{timeZone,year:'numeric',month:'2-digit'}).format(new Date());
   const monthLabel=new Intl.DateTimeFormat('pt-BR',{timeZone,year:'numeric',month:'long'});
-  return renderScoreHistory(entries,entry=>'<li><div><strong>GANHO MENSAL POR REGISTROS DE OCORRÊNCIAS</strong>'+
+  return renderScoreHistory(entries,entry=>entry.points<0?
+    '<li><div><strong>Débito mensal por registros de ocorrências</strong><small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>'+
+    '<p>'+entry.occurrenceCount+' ocorrências validadas. Mínimo para o crédito: 2.</p></div><strong class="functional-entry-points">−4 pontos</strong></li>':
+    '<li><div><strong>GANHO MENSAL POR REGISTROS DE OCORRÊNCIAS</strong>'+
     (entry.occurrenceMonth===monthKey?'':'<small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>')+
     '<p>VOCÊ REALIZOU: '+entry.occurrenceCount+' OCORRÊNCIAS · '+entry.points+' pontos</p>'+
     '<p><strong>O SAHMT agradece sua colaboração na identificação de oportunidades de melhoria, contribuindo para o fortalecimento da cultura de segurança, da qualidade assistencial e da excelência em nosso trabalho.</strong></p>'+
     '<p>Juntos, construímos um serviço cada vez mais seguro, eficiente e comprometido com a melhoria contínua.</p></div></li>');
+}
+
+export function renderMonthlyOccurrenceCard(entries){
+  if(!entries.length)return '';
+  const latest=entries.reduce((month,entry)=>entry.occurrenceMonth>month?entry.occurrenceMonth:month,'');
+  return renderScoreTopic(scoreActivityCard('OCCURRENCES'),entries.filter(entry=>entry.occurrenceMonth===latest),
+    renderMonthlyOccurrenceHistory(entries),5);
 }
 
 function rankingEntrySource(source,entry){
@@ -218,8 +229,7 @@ export function renderRankingActivityDetails(person, sections=[]){
   }
   for(const row of person.activities.values())add(row.kind,row.title,row.completedAt??row.deadlineAt,row.points);
   if(!grouped.size&&!monthly.length)return '<p>Nenhuma atividade pontuada disponível.</p>';
-  const occurrenceCard=monthly.length?renderScoreTopic(scoreActivityCard('OCCURRENCES'),monthly,renderMonthlyOccurrenceHistory(monthly),5):'';
-  return occurrenceCard+[...grouped].map(([theme,entries],index)=>renderScoreTopic(theme,entries,renderScoreHistory(entries,entry=>{
+  return renderMonthlyOccurrenceCard(monthly)+[...grouped].map(([theme,entries],index)=>renderScoreTopic(theme,entries,renderScoreHistory(entries,entry=>{
       const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
         ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
         :entry.when?formatDisplayDateTime(entry.when):'';

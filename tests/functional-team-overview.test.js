@@ -207,6 +207,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
  const uid='member',email='member@example.test',updatedAt='2026-11-26T15:00:00.000Z';
  const scriptProperties=new Map();
  const env={
+  Date:class extends Date{static now(){return Date.parse('2026-11-28T18:00:00.000Z');}},
   console:{warn(){}},
   Utilities:{newBlob:text=>({getBytes:()=>Buffer.from(text)})},
   PropertiesService:{getScriptProperties:()=>({getProperty:key=>scriptProperties.get(key),setProperty:(key,value)=>scriptProperties.set(key,value)})},
@@ -413,36 +414,43 @@ test('FK removes both legacy pool shares and preserves analysis participation an
  assert.equal(requests.some(({body})=>body?.structuredQuery?.select?.fields.some(field=>field.fieldPath==='evidence.poolId')),true);
 });
 
-test('FK gives four points once per Brasília month from unique identified app registrations',()=>{
- const fixture=performanceFixture({pooledOccurrences:true});
- const {env,data,writes}=fixture;
+test('monthly review credits two approved occurrences and preserves one debit per eligible member',()=>{
+ const {env,data,writes}=performanceFixture({pooledOccurrences:true});
  const audit=(n,createdAt,{uid='member',anonymous=false}={})=>{
   const id='00000000-0000-4000-8000-'+String(n).padStart(12,'0');
   return [id,{uid,reportId:id,formId:'F01',anonymous,createdAt}];
  };
  data.occurrenceAudit=[
   audit(1,'2026-12-01T03:00:00.000Z'),audit(2,'2026-12-02T12:00:00.000Z'),
-  audit(3,'2026-12-03T12:00:00.000Z'),audit(4,'2026-12-04T12:00:00.000Z'),
-  audit(5,'2026-12-05T12:00:00.000Z',{anonymous:true}),
-  audit(6,'2026-12-05T13:00:00.000Z',{uid:'second-reporter'}),
-  audit(7,'2026-12-05T14:00:00.000Z',{uid:'second-reporter'})
+  audit(3,'2026-12-03T12:00:00.000Z'),audit(4,'2026-12-04T12:00:00.000Z',{anonymous:true}),
+  audit(5,'2026-12-05T13:00:00.000Z',{uid:'second-reporter'}),
+  audit(6,'2026-12-05T14:00:00.000Z',{uid:'second-reporter'})
  ];
+ const review=(entry,status='APPROVED')=>[entry[0],{status,updatedAt:'2026-12-07T12:00:00.000Z'}];
+ data.occurrenceRegistrationReviews=[review(data.occurrenceAudit[0]),review(data.occurrenceAudit[1]),
+  review(data.occurrenceAudit[2],'ANNULLED'),review(data.occurrenceAudit[4])];
  assert.equal(env.consolidateTeamPerformance_(true,Date.parse('2026-12-11T18:00:00.000Z')).code,'FK_PERFORMANCE_SYNCED');
  const find=path=>JSON.parse(JSON.stringify(env.decodeFirestoreFields_(writes.find(row=>row.update.name.endsWith(path)).update.fields)));
  assert.equal(find('/functionalPerformance/member').occurrencePoints,4);
- assert.equal(find('/functionalPerformance/second-reporter').occurrencePoints,0);
+ assert.equal(find('/functionalPerformance/second-reporter').occurrencePoints,-4);
  const entries=find('/functionalActivityDetails/member').sections.find(section=>section.source==='FC').entries;
- assert.deepEqual(entries.filter(entry=>entry.occurrenceMonth),[{label:'Ganho mensal por registros de ocorrências',
-  occurrenceMonth:'2026-12',occurrenceCount:4,points:4,when:Date.parse('2026-12-03T12:00:00.000Z')}]);
+ assert.deepEqual(entries.filter(entry=>entry.occurrenceMonth).map(({points,occurrenceCount,occurrenceMonth})=>[points,occurrenceCount,occurrenceMonth]),
+  [[-4,2,'2026-12'],[8,2,'2026-12']]);
  assert.doesNotMatch(JSON.stringify(entries),/00000000-0000|Registro de ocorrência/);
  const total=new Map([['member',0]]),ledger={rows:[],totals:new Map()};
- const days=[
-  audit(8,'2027-01-01T02:00:00.000Z'),audit(9,'2027-01-01T02:59:59.999Z'),audit(10,'2026-12-31T20:00:00.000Z'),
-  audit(11,'2027-01-01T03:00:00.000Z'),audit(12,'2027-01-02T12:00:00.000Z'),audit(13,'2027-01-03T12:00:00.000Z')
- ];
- env.fkAddMonthlyOccurrencePoints_(ledger,days.map(([id,value])=>({id,value})),total,Date.parse('2027-01-10T12:00:00.000Z'));
+ const days=[audit(7,'2027-01-01T02:00:00.000Z'),audit(8,'2027-01-01T02:59:59.999Z'),
+  audit(9,'2027-01-01T03:00:00.000Z'),audit(10,'2027-01-02T12:00:00.000Z')];
+ const decisions=days.map(([id])=>({id,value:{status:'APPROVED',updatedAt:'2027-01-03T12:00:00.000Z'}}));
+ const toRecords=rows=>rows.map(([id,value])=>({id,value}));
+ const cutoff=Date.parse('2027-01-10T12:00:00.000Z');
+ env.fkAddMonthlyOccurrencePoints_(ledger,toRecords(days),decisions,total,new Map(),cutoff);
  assert.equal(total.get('member'),8);
- assert.deepEqual(ledger.rows.map(row=>[row.value.occurrenceMonth,row.value.occurrenceCount]),[['2026-12',3],['2027-01',3]]);
+ assert.deepEqual(ledger.rows.map(row=>[row.value.points,row.value.occurrenceMonth]),[[-4,'2026-12'],[8,'2026-12'],[-4,'2027-01'],[8,'2027-01']]);
+ decisions[1].value.status='ANNULLED';
+ const recalc=new Map([['member',0]]),reviewedLedger={rows:[],totals:new Map()};
+ env.fkAddMonthlyOccurrencePoints_(reviewedLedger,toRecords(days),decisions,recalc,new Map(),cutoff);
+ assert.equal(recalc.get('member'),0);
+ assert.deepEqual(reviewedLedger.rows.map(row=>row.value.points),[-4,-4,8]);
 });
 
 test('Checklist history shows the recorded acknowledgement time and keeps date-only entries without a signature',()=>{

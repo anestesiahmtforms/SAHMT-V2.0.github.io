@@ -179,6 +179,26 @@ test('registros mensais identificados gravam auditoria sem criar crédito indivi
  });
 });
 
+test('somente administrador ou gestor de GRA pode validar e anular registros identificados',async()=>{
+ const parent=doc(google(fixtureAdmin),'occurrenceRegistrationReviews',id);
+ const manager='reader-synthetic',actor=google(manager);
+ await env.withSecurityRulesDisabled(async c=>{
+  const db=c.firestore(),createdAt=Timestamp.fromDate(new Date('2026-12-01T03:00:00Z'));
+  await setDoc(doc(db,'occurrenceFollowups',id),{id,origin:'app',createdAt});
+  await setDoc(doc(db,'occurrenceAudit',id),{reportId:id,uid,anonymous:false,createdAt});
+  await setDoc(doc(db,'occurrenceGraGrants',manager),{enabled:true});
+ });
+ const approve={id,status:'APPROVED',reason:'',reviewerUid:manager,updatedAt:serverTimestamp()};
+ await assertFails(setDoc(doc(google(uid),parent.path),{...approve,reviewerUid:uid}));
+ await assertSucceeds(setDoc(doc(actor,parent.path),approve));
+ const saved=(await getDoc(parent)).data();
+ await assertFails(setDoc(parent,{id,status:'ANNULLED',reason:'Duplicidade',reviewerUid:fixtureAdmin,updatedAt:serverTimestamp()}));
+ await assertSucceeds(setDoc(parent,{id,status:'ANNULLED',reason:'Duplicidade',reviewerUid:fixtureAdmin,updatedAt:serverTimestamp(),
+  previousApproval:{reviewerUid:manager,updatedAt:saved.updatedAt}}));
+ await assertFails(setDoc(parent,{...approve,reviewerUid:fixtureAdmin}));
+ await assertFails(getDoc(doc(google(uid),parent.path)));
+});
+
 test('notificações do mesmo tema compartilham um rateio com autores únicos em três meses',async()=>{
  const db=google(uid),otherUid='reader-synthetic',otherDb=google(otherUid);
  const makeRepository=(db,uid)=>createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},

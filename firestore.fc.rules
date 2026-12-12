@@ -103,8 +103,9 @@ service cloud.firestore {
     function fcRecordsFolderOpen_(folder) {
       let path = /databases/$(database)/documents/runtimePolicy/folders;
       let policy = exists(path) ? get(path).data : {'schemaVersion': 1, 'revision': 1, 'disabled': []};
-      return (activeUser() && profile().get('uid', '') == request.auth.uid && (profile().get('role', '') == 'administrador_app' || profile().get('permissions', {}).get('admin', false) == true)) || (policy.schemaVersion == 1 && policy.revision is int && policy.revision >= 1 &&
-        policy.disabled is list && !policy.disabled.hasAny(['registros', folder]));
+      return (policy.schemaVersion == 1 && policy.revision is int && policy.revision >= 1 &&
+        policy.disabled is list && !policy.disabled.hasAny(['registros', folder])) ||
+        (activeUser() && (profile().get('role', '') == 'administrador_app' || profile().get('permissions', {}).get('admin', false) == true));
     }
     function occurrenceCounterPath() {
       return /databases/$(database)/documents/occurrenceSequences/app;
@@ -241,13 +242,16 @@ service cloud.firestore {
       return request.time < occurrenceSettlementDay(startedAt) + (startedAt - duration.value(3,'h')).time();
     }
     function pairedOccurrenceRegistration(id,report,audit) {
-      let policy = /databases/$(database)/documents/occurrenceRuntime/thematicScoring;
-      return report.pointsStatus == 'MONTHLY_REGISTRATION' ?
-        exists(policy) && get(policy).data.get('monthlyRegistration', false) == true &&
-        audit.pointsStatus == 'MONTHLY_REGISTRATION' && report.pointsClaimed == 0 &&
-        !report.keys().hasAny(['scoreTheme','scorePoolId']) && !existsAfter(scorePath(id)) :
-        occurrenceThemePolicyActive() ? pairedPooledOccurrence(id,report,audit) :
+      return occurrenceThemePolicyActive() && report.pointsStatus != 'MONTHLY_REGISTRATION' ?
+        pairedPooledOccurrence(id,report,audit) :
+        report.pointsStatus == 'MONTHLY_REGISTRATION' ? pairedMonthlyOccurrence(id,report,audit) :
         !report.keys().hasAny(['scoreTheme','scorePoolId']) && report.pointsClaimed == 3 && pairedScoreAfter(id,report);
+    }
+    function pairedMonthlyOccurrence(id,report,audit) {
+      let policy = /databases/$(database)/documents/occurrenceRuntime/thematicScoring;
+      return exists(policy) && get(policy).data.get('monthlyRegistration', false) == true &&
+        audit.pointsStatus == 'MONTHLY_REGISTRATION' && report.pointsClaimed == 0 &&
+        !report.keys().hasAny(['scoreTheme','scorePoolId']) && !existsAfter(scorePath(id));
     }
     function pairedPooledOccurrence(id,report,audit) {
       let theme = report.scoreTheme;
@@ -255,7 +259,8 @@ service cloud.firestore {
       let member = getAfter(occurrenceThemeMemberPath(theme,request.auth.uid)).data;
       return (theme == report.formId || theme in ["ATRASOS","DOCUMENTACAO"]) &&
         report.pointsClaimed == 0 && audit.pointsStatus == report.pointsStatus && !existsAfter(scorePath(id)) &&
-        report.scorePoolId == window.poolId && member.poolId == window.poolId && occurrenceThemeOpen(window.startedAt) &&
+        report.scorePoolId == window.poolId && member.poolId == window.poolId &&
+        (window.startedAt == request.time || occurrenceThemeOpen(window.startedAt)) &&
         (report.pointsStatus == 'POOL_PENDING' ? member.reportId == id : member.reportId != id);
     }
     function validOccurrencePoolReporter(theme,poolId,id) {
@@ -300,6 +305,32 @@ service cloud.firestore {
         request.resource.data.reporters.diff(resource.data.reporters).removedKeys().size() == 0 &&
         request.resource.data.reporters.diff(resource.data.reporters).changedKeys().size() == 0 &&
         validOccurrencePoolReporter(resource.data.theme,poolId,request.resource.data.reporters[request.auth.uid]);
+    }
+    function validOccurrenceRegistrationReview(id,data) {
+      let report = get(occurrenceFollowupPath(id)).data;
+      let audit = get(auditPath(id)).data;
+      return data.keys().hasOnly(['id','status','reason','reviewerUid','updatedAt','previousApproval']) &&
+        data.keys().hasAll(['id','status','reason','reviewerUid','updatedAt']) &&
+        data.id == id && report.id == id && report.origin == 'app' &&
+        audit.reportId == id && audit.anonymous == false &&
+        report.createdAt >= timestamp.date(2026,12,1) + duration.value(3,'h') &&
+        data.reviewerUid == request.auth.uid && data.updatedAt == request.time &&
+        data.reason is string && data.reason.size() <= 500 &&
+        (data.status == 'APPROVED' && data.reason == '' ||
+          data.status == 'ANNULLED' && data.reason.size() >= 5 && data.reason.matches('(?s).*\\S.*'));
+    }
+    match /occurrenceRegistrationReviews/{id} {
+      allow get: if canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias');
+      allow create: if canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias') &&
+        validOccurrenceRegistrationReview(id,request.resource.data) &&
+        !request.resource.data.keys().hasAny(['previousApproval']);
+      allow update: if canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias') &&
+        resource.data.status == 'APPROVED' && request.resource.data.status == 'ANNULLED' &&
+        validOccurrenceRegistrationReview(id,request.resource.data) &&
+        request.resource.data.previousApproval == {
+          'reviewerUid':resource.data.reviewerUid,'updatedAt':resource.data.updatedAt
+        };
+      allow list, delete: if false;
     }
     function occurrenceText(value,max) {
       return value is string && value.size() <= max && value.matches('(?s).*\\S.*');

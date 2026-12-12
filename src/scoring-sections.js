@@ -5,10 +5,11 @@ export const scoringSections = [
     ['check-credit','Conferência do preceptor',1],['check-debit','Débito do escalado pela conferência',-1]]},
   {title:'Escala diária',note:'O atraso é multiplicado pelo número de ocorrências. Na ausência, o administrador avalia a justificativa e confirma o lançamento.', items:[
     ['delay-debit','Débito por múltiplo de atraso',-1],['absence-debit','Débito sugerido na revisão de ausência',-12]]},
-  {title:'Registros de ocorrências',note:'A partir de dezembro de 2026, contam os registros identificados feitos no app do primeiro ao último dia de cada mês, no horário de Brasília. Ao completar 3 registros no mês, a pessoa ganha 4 pontos uma única vez. O crédito aparece no cartão Registros de Ocorrências, em Atividades Pontuadas.',
+  {title:'Registros de ocorrências',note:'A partir de dezembro de 2026, contam os registros identificados feitos no app do primeiro ao último dia de cada mês, no horário de Brasília. Cada integrante começa com −4 pontos. Ao validar duas ocorrências diferentes do mesmo mês, são creditados +8 pontos uma única vez, com saldo mensal de +4. O crédito aparece no cartão Registros de Ocorrências, em Atividades Pontuadas.',
     fixedItems:[
-      ['3 ou mais registros identificados','4 pontos por pessoa no mês. Registros adicionais atualizam a contagem.'],
-      ['Até 2 registros identificados','0 pontos no mês.'],
+      ['Início do mês','Débito automático de 4 pontos por integrante no ranking.'],
+      ['2 ocorrências diferentes validadas','Crédito único de 8 pontos, com saldo mensal de +4.'],
+      ['Revisão e anulação','O administrador ou gestor autorizado de GRA valida os registros e pode anulá-los com justificativa. Se a contagem ficar abaixo de 2, o crédito é revertido.'],
       ['Registro anônimo','0 pontos'],
       ['Resposta à análise pela equipe','1 ponto por pessoa em cada GRA'],
       ['Ciência da análise final','1 ponto por pessoa em cada GRA'],

@@ -58,7 +58,8 @@ test('uma pontuação menor que um centésimo mantém a precisão no ranking',()
 test('monthly occurrence points are shown separately from analysis and hide retired registration credits',()=>{
  const native={source:'FC',complete:true,entries:[
   {label:'Registro de ocorrência',reference:'GRA 003',points:0.5,when:deadline-2},
-  {label:'Ganho mensal por registros de ocorrências',points:4,when:deadline,occurrenceMonth:'2026-12',occurrenceCount:5},
+  {label:'Débito mensal por registros de ocorrências',points:-4,when:deadline-3,occurrenceMonth:'2026-12',occurrenceCount:5},
+  {label:'Ganho mensal por registros de ocorrências',points:8,when:deadline,occurrenceMonth:'2026-12',occurrenceCount:5},
   {label:'Análise pela equipe',points:1,when:deadline-1},
   {label:'Ciência da análise final',points:1,when:deadline},
   {label:'Ciência da análise final do indicador',points:2,when:deadline}
@@ -70,7 +71,7 @@ test('monthly occurrence points are shown separately from analysis and hide reti
  for(const markup of [personal,ranking]){
   assert.equal(markup.match(/Registros de Ocorrências/g)?.length,1);
   assert.match(markup,/Registros de Ocorrências<\/span><strong>4 pontos/);
-  assert.match(markup,/VOCÊ REALIZOU: 5 OCORRÊNCIAS · 4 pontos/);
+  assert.match(markup,/VOCÊ REALIZOU: 5 OCORRÊNCIAS · 8 pontos/);
   assert.match(markup,/O SAHMT agradece sua colaboração/);
   assert.match(markup,/Análises de Ocorrências<\/span><strong>3 pontos/);
   assert.equal(markup.match(/Sugestão em GRA · gra-003/g)?.length,1);

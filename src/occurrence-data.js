@@ -547,6 +547,28 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
       tx.update(cardRef(id),{analysisClosed:true,resultAt:api.serverTimestamp()});
     });
   };
+  const readRegistrationReview = async ({uid,id})=>{
+    await requirePermission(uid);
+    if(!followupId(id)||!isApp(id))throw Error('OCCURRENCE_INPUT_INVALID');
+    const review=await api.getDocFromServer(api.doc(db,'occurrenceRegistrationReviews',id));
+    if(!isCurrent()||auth.currentUser?.uid!==uid)throw Error('OCCURRENCE_SESSION_CHANGED');
+    return review.data()??null;
+  };
+  const reviewRegistration = async ({uid,id,status,reason=''})=>{
+    if(!followupId(id)||!isApp(id)||!await graAccess({uid}))throw Error('OCCURRENCE_PERMISSION_DENIED');
+    reason=reason.trim();
+    if(!['APPROVED','ANNULLED'].includes(status)||status==='ANNULLED'&&!boundedText(reason,500)||
+      status==='ANNULLED'&&reason.length<5||status==='APPROVED'&&reason)throw Error('OCCURRENCE_INPUT_INVALID');
+    const ref=api.doc(db,'occurrenceRegistrationReviews',id);
+    await api.runTransaction(db,async tx=>{
+      const prior=(await tx.get(ref)).data();
+      if(!isCurrent()||auth.currentUser?.uid!==uid)throw Error('OCCURRENCE_SESSION_CHANGED');
+      if(prior?.status===status)return;
+      if(prior?.status==='ANNULLED')throw Error('OCCURRENCE_REVIEW_CHANGED');
+      tx.set(ref,{id,status,reason,reviewerUid:uid,updatedAt:api.serverTimestamp(),
+        ...(prior?{previousApproval:{reviewerUid:prior.reviewerUid,updatedAt:prior.updatedAt}}:{})});
+    });
+  };
   const listGraActions=async({uid,after}={})=>{
     const {user}=await requirePermission(uid);
     const page=await api.getDocsFromServer(api.query(api.collection(db,'occurrencePublishedActions'),
@@ -759,7 +781,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
   };
 
   return Object.freeze({loadCatalog,save,list,listAudit,listFollowups,readAnalysis,saveAnalysis,listAnalyses,
-    hospitalAccess,saveHospital,descriptionAccess,graAccess,readGraDocument,publishGraFinal,listGraActions,readOccurrenceFollowup,readPreparationContext,readAnalysisAttendance,saveDescription,readEthicalReview,saveEthicalReview,
+    hospitalAccess,saveHospital,descriptionAccess,graAccess,readRegistrationReview,reviewRegistration,readGraDocument,publishGraFinal,listGraActions,readOccurrenceFollowup,readPreparationContext,readAnalysisAttendance,saveDescription,readEthicalReview,saveEthicalReview,
     readOccurrenceResultDraft,saveOccurrenceResultDraft,releaseOccurrenceResult,
     readOccurrenceQuestionnaire,publishOccurrenceQuestionnaire,updateOccurrenceInteraction,readOccurrenceResponse,submitOccurrenceResponse,listOccurrenceResponses,readOccurrenceResult,saveOccurrenceResult,readOccurrenceAcknowledgement,acknowledgeOccurrence,finalizeOccurrence,closeOccurrenceResponses,getGrant,saveGrant,
     clear:()=>{catalogCache=null;}});

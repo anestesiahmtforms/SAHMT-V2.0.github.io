@@ -1,6 +1,6 @@
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime, formatDisplayDate} from './date-format.js';
-import {activityCreditKey,monthlyOccurrenceEntry,renderMonthlyOccurrenceHistory,renderScoreHistory,renderScoreTopic} from './functional-activity-ranking.js';
+import {activityCreditKey,monthlyOccurrenceEntry,renderMonthlyOccurrenceCard,renderScoreHistory,renderScoreTopic} from './functional-activity-ranking.js';
 import {occurrenceActivityEntry,scoreActivityCard} from './scoring-activity-links.js';
 
 const sourceLabels=Object.freeze({OCCURRENCE_ANALYSIS:scoreActivityCard('OCCURRENCE_ANALYSIS'),FB:'Gestão e treinamentos',FC:'Registros e indicadores',FE:'Pesquisas',
@@ -37,7 +37,7 @@ export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new 
       (!complete?'<p>Há lançamentos deste módulo aguardando conferência.</p>':''),
       {OCCURRENCE_ANALYSIS:5,FB:1,FC:0,FE:4,FG:2,FJ:3}[source]??5)];
   });
-  if(monthly.length)sections.unshift(renderScoreTopic(scoreActivityCard('OCCURRENCES'),monthly,renderMonthlyOccurrenceHistory(monthly),5));
+  if(monthly.length)sections.unshift(renderMonthlyOccurrenceCard(monthly));
   return '<section class="functional-performance-entries"><h3>Atividades pontuadas</h3>'+
     (sections.length?sections.join(''):hasMore?'':'<p>Nenhum outro lançamento de pontos no período consolidado.</p>')+'</section>';
 }
