@@ -8,8 +8,9 @@ function fcPerformancePendingPage_(collection, status, cursorKey, process) {
     throw Error('FC_PERFORMANCE_CURSOR_INVALID');
   const rows=evaluationQuery_(collection,[firestoreFilter_('status','EQUAL',{stringValue:status}),
     firestoreFilter_('createdAt','GREATER_THAN_OR_EQUAL',{timestampValue:runtime.effectiveFrom.toISOString()})],
-    [{fieldPath:'createdAt',direction:'ASCENDING'},{fieldPath:'__name__',direction:'ASCENDING'}],5,null,null,cursor);
+    [{fieldPath:'createdAt',direction:'ASCENDING'},{fieldPath:'__name__',direction:'ASCENDING'}],5,['createdAt'],null,cursor);
   const result={processed:0,pending:0,excluded:0};
+  if(!rows.length&&!cursor)return result;
   rows.forEach(function(row){try{process(row);result.processed++;}catch(error){
     if(error.message==='FC_PERFORMANCE_SOURCE_BEFORE_ACTIVATION')result.excluded++;else result.pending++;
   }});

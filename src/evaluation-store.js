@@ -1,5 +1,4 @@
-/** Consolidated store: the existing FA session is the only identity and the
- * default FA database is the only data authority. No secondary auth or lease. */
+// Use the current installation’s Firebase session and database together.
 import {deployment} from './deployment-context.js';
 export async function resolveEvaluationStore({faDb, auth, sdk, target = deployment.target}) {
   if (target !== deployment.target || faDb?.app?.options?.projectId !== deployment.projectId) throw new Error('EVALUATION_STORE_CONFIGURATION_INVALID');

@@ -1,9 +1,5 @@
 /** Dedicated signed receiver. No Firestore reads; trusts only the private Worker HMAC. */
 function doPost(event) {
-  if (event && event.parameter && event.parameter.action === 'qmentum-prints-v1') return qmPrintsHttp_(event);
-  if (event && event.parameter && event.parameter.action === 'qmentum-write-config-v1') return qmWriteConfigureHttp_(event);
-  if (event && event.parameter && event.parameter.action === 'qmentum-write-v1') return qmWriteHttp_(event);
-  if (event && event.parameter && event.parameter.action === 'occurrence-score-v1') return evaluationOccurrenceHttp_(event);
   let request=null,secret=null;
   try {
     const props=sahmtV2Properties_();
@@ -61,13 +57,13 @@ function ospReceive_(doc) {
   if(state.has(key))return 'CONTROLE_REGISTRO_JA_RECEBIDO';
   const fields=firestoreFieldsToJs_(doc.fields);
   if(fields.sheetDeleted||fields.active===false)return 'CONTROLE_REGISTRO_REMOVIDO';
-  const view=oscRows_(book,table),cells=oscRow_(table,doc,oscCatalog_(book,false));
+  const view=oscRows_(book,table),cells=oscRow_(table,doc);
   const existing=view.rows.get(key);
   // Recovery after a row write succeeded but ledger persistence failed.
   if(existing&&!oscEqual_(existing.cells,cells))return 'CONTROLE_CONFLITO_PLANILHA';
-  if(!existing)oscSetRow_(view,table,key,cells);
+  if(!existing)oscSetRow_(view,key,cells);
   state.set(key,{updateTime:doc.updateTime,cells:oscCanonical_(cells),deleted:false});
   oscSaveState_(book,state);
-  if(table.collection==='labels')oscSummary_(book,state);
+  oscSummary_(book,state);
   return 'CONTROLE_REGISTRO_RECEBIDO';
 }

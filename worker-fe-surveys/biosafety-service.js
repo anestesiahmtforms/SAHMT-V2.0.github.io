@@ -123,7 +123,7 @@ export function createFeBiosafetyService({store,obligationAdminStore=null,checkF
   const vaccination = createVaccinationService({
     store,now,authorizeAccess:vaccinationAccess,
     eligibleParticipant:profile=>profile.active===true&&profile.access===true&&institutionalGroup(profile.memberCategories)==='team',
-    onSaved:(tx,record,previous)=>record.category==='Equipe'?awardUpdatedVaccinations(tx,record,previous):undefined
+    onSaved:(tx,record)=>record.category==='Equipe'?awardUpdatedVaccinations(tx,record):undefined
   });
   const documents = createVaccinationProofService({
     store,now,authorize:async(tx,identity,adminOnly)=>vaccinationAccess(tx,identity,await tx.get('users',identity.uid),adminOnly)

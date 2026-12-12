@@ -8,10 +8,7 @@
     "nodejs_compat"
   ],
   "workers_dev": true,
-  "vars": {
-    "INDICATORS_ENABLED": "true",
-    "FD_FIXED_REFRESH_ENABLED": "true"
-  },
+  "vars": {},
   "triggers": {
     "crons": []
   },

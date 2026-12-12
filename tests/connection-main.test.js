@@ -76,3 +76,17 @@ test('offline return does not cache reports and resumes live listeners after onl
  assert.deepEqual(h.opened,['events','labels','checklist']);
  assert.deepEqual(h.localOpened,[]);assert.equal(h.calls.filter(value=>value==='profile').length,1);
 });
+
+test('somente uma avaliação já autorizada e pausada pode manter o rascunho durante a revalidação online',()=>{
+ for(const [online,status,route,preserve,gate] of [
+  [true,'signed-in','training',true,false],[false,'signed-in','training',true,true],
+  [true,'auth-limited','training',true,true],[true,'signed-in','training',false,true],
+  [true,'signed-in','management',true,true]
+ ]){
+  const h=fixture();h.ctx.session.status=status;h.ctx.session.offline=true;
+  h.ctx.navigator.onLine=online;h.ctx.currentRoute=()=>route;
+  h.ctx.cleanupCurrentModule.canPreserveSession=()=>preserve;
+  h.ctx.resumeLocalConnections();
+  assert.equal(h.calls.includes('online-gate'),gate);
+ }
+});

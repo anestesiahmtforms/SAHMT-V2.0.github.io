@@ -39,12 +39,9 @@ export const operationalFolders = Object.freeze({
  'gestao/area-gestao-de-pessoas/biosseguranca':'Biossegurança',
  'gestao/area-gestao-de-pessoas/biosseguranca/manual':'Manual de Biossegurança',
  'desempenho':'Desempenho',
- 'desempenho/fa':'Desempenho FA',
  'desempenho/fb':'Desempenho FB',
  'desempenho/fc':'Desempenho FC',
- 'desempenho/fd':'Desempenho FD',
  'desempenho/fe':'Desempenho FE',
- 'desempenho/sahmt':'Desempenho SAHMT',
  'operacao':'Operação',
  'operacao/checklist':'Checklist',
  'operacao/checklist/desempenho':'Desempenho do Checklist',
@@ -64,17 +61,6 @@ export const functionalFolders=Object.freeze(Object.fromEntries(
 export const functionalFolderRoots=Object.freeze(['funcional']);
 export const initialFunctionalFolderPolicy=Object.freeze({schemaVersion:1,revision:0,disabled:functionalFolderRoots});
 
-export const consolidatedPerformanceFolders = Object.freeze([
- 'desempenho/sahmt',
- 'desempenho/fb',
- 'desempenho/fc',
- 'registros/ocorrencias',
- 'registros/qmentum',
- 'desempenho/fe',
- 'operacao/checklist/desempenho',
- 'operacao/eventos'
-]);
-
 const routes = Object.freeze({
  communications:'comunicacao',
  management:'gestao',
@@ -86,7 +72,6 @@ const routes = Object.freeze({
  'year-end-schedule':'consultas/escala-final-de-ano',
  'fb-performance':'desempenho/fb',
  'fc-performance':'desempenho/fc',
- 'fd-performance':'desempenho/fd',
  'fe-performance':'desempenho/fe',
  checklist:'operacao/checklist',
  'fg-performance':'operacao/checklist/desempenho',

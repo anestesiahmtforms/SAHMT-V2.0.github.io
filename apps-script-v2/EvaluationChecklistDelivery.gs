@@ -15,9 +15,15 @@ function evaluationChecklistDeliveryPayload_(signature, requestId) {
     signatureId: signature.id, requestId: requestId, day: signature.date, revision: signature.revision,
     signerUid: signature.signerUid, responsibleUid: signature.responsibleUid};
 }
+function evaluationChecklistExclusion_() {
+  if (typeof sahmtFgRetired_ === 'function' && sahmtFgRetired_()) return 'FG_SOURCE_MOVED';
+  if (typeof faPerformanceOnly_ === 'function' && faPerformanceOnly_()) return 'FA_ONLY_EXCLUDED';
+  if (typeof fbOnlyCentralEnabled_ === 'function' && fbOnlyCentralEnabled_()) return 'FB_ONLY_EXCLUDED';
+  return null;
+}
 function evaluationQueueChecklistDelivery_(signature, requestId, transaction) {
-  if(typeof faPerformanceOnly_==='function'&&faPerformanceOnly_())return {status:'FA_ONLY_EXCLUDED',writes:[]};
-  if(typeof fbOnlyCentralEnabled_==='function'&&fbOnlyCentralEnabled_())return {status:'FB_ONLY_EXCLUDED',writes:[]};
+  const excluded = evaluationChecklistExclusion_();
+  if (excluded) return {status:excluded,writes:[]};
   const payload = evaluationChecklistDeliveryPayload_(signature, requestId);
   const id = 'checklist-' + sha256Hex_(signature.id);
   const fingerprint = sha256Hex_(evaluationDeliveryCanonical_(payload));
@@ -27,8 +33,8 @@ function evaluationQueueChecklistDelivery_(signature, requestId, transaction) {
     {id: id, status: 'PENDING', payload: payload, fingerprint: fingerprint}, null, ['createdAt', 'updatedAt'])]};
 }
 function evaluationDeliverChecklistEvent_(id, options) {
-  if(typeof faPerformanceOnly_==='function'&&faPerformanceOnly_())return {status:'FA_ONLY_EXCLUDED',pointsAwarded:0};
-  if(typeof fbOnlyCentralEnabled_==='function'&&fbOnlyCentralEnabled_())return {status:'FB_ONLY_EXCLUDED',pointsAwarded:0};
+  const excluded = evaluationChecklistExclusion_();
+  if (excluded) return {status:excluded,pointsAwarded:0};
   options = options || {};
   evaluationProject_();
   if (options.scienceOnly === true) checklistScienceAssertOperator_(); else evaluationAssertOperator_(true);
@@ -72,12 +78,21 @@ function evaluationDeliverChecklistEvent_(id, options) {
   return {status: result.status};
 }
 function evaluationDrainChecklistDeliveries_(options) {
+  const excluded = evaluationChecklistExclusion_();
+  if (excluded) return {status:excluded, delivered:0, pending:null};
   evaluationProject_();
   const result = {status: 'COMPLETE', delivered: 0, pending: 0};
   const events = evaluationQuery_('checklistScoreOutbox', [firestoreFilter_('status', 'EQUAL', {stringValue: 'PENDING'})], [], 20, ['id']);
-  events.forEach(function (event) {
-    try { evaluationDeliverChecklistEvent_(event.id, options); result.delivered++; }
-    catch (_) { result.pending++; result.status = 'PENDING'; }
-  });
+  for (const event of events) {
+    try {
+      const delivery = evaluationDeliverChecklistEvent_(event.id, options);
+      if (delivery.status !== 'APPLIED' && delivery.status !== 'DUPLICATE') {
+        result.status = delivery.status;
+        result.pending = null; // The remainder of the queue has not been checked.
+        break;
+      }
+      result.delivered++;
+    } catch (_) { result.pending++; result.status = 'PENDING'; }
+  }
   return result;
 }

@@ -54,7 +54,8 @@ test('FC to Home remains usable with delayed reads, rapid reentry and pending lo
   await page.evaluate(()=>window.fcFixture.requests[0].open());
   await page.waitForTimeout(100);
   await page.evaluate(()=>window.fcFixture.requests[0].year?.());
-  await page.locator('[data-qm-indicator="QM01"]').click();
+  await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).click();
+  await page.getByRole('button',{name:'Entrada Manual',exact:true}).click();
   await page.locator('[data-count="techniqueChanges"]').fill('7');
   // Browser/PWA back can change the route while a top-layer dialog is open.
   await page.evaluate(()=>location.hash='#/home');

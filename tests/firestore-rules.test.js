@@ -2060,7 +2060,7 @@ test('Eventos: usuário sem administração cria pela escala e confirma reenvio 
   const runtime = new Function(...Object.keys(bindings),
     section('function buildRecordBatch(', 'export async function createOperationalRecord(') +
     section('async function sendOperationalRecordInFirestore(', 'async function createScheduledEvent(') +
-    section('async function createScheduledEvent(', 'const flushPromises =') +
+    section('async function createScheduledEvent(', 'export async function saveChecklistStationMaintenance(') +
     'return {sendOperationalRecordInFirestore, commitOperationalMutationOnce};')(...Object.values(bindings));
   const data = {date: day, memberSigla: 'AB', scheduleSigla: 'AB', memberStatus: 'AB', eventType: 'ATRASO',
     description: '', delayMultiple: 1, substitute: '', shift: '', payer: 'Membro', creditor: 'Equipe', amountToPay: 100, status: 'OPEN'};

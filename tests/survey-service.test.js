@@ -169,3 +169,17 @@ test('climate and stress convocations include residents and substitutes under th
   }
  }
 });
+
+test('FE usa o resumo já lido do participante sem perder o maior total dos demais',async()=>{
+ const {service,responses}=await fixture();
+ await service.execute('SUBMIT',input('climate'),identity);
+ responses.seed('feVaccinationUpdatedPerformanceSummaries',identity.uid,{uid:identity.uid,total:4});
+ responses.seed('feVaccinationUpdatedPerformanceSummaries','other',{uid:'other',total:3});
+ responses.seed('fePerformanceSummaries','other',{uid:'other',total:3});
+ const read=responses.getMany;
+ responses.getMany=(name,ids)=>{assert.deepEqual(ids,['other']);return read(name,ids);};
+ const result=await service.execute('GET_PERFORMANCE',{},identity);
+ assert.equal(result.summary.total,5);
+ assert.equal(result.reference.maxTotal,6);
+ assert.deepEqual(result.awards.map(a=>a.uid),[identity.uid]);
+});

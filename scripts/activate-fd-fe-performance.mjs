@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {firebaseCliAccountToken} from './lib/firebase-cli-account-token.js';
 import {targets,demand,google,protect,report} from './lib/fd-fe-release.js';
 import {encodeFields,decodeFields} from '../worker-training/firestore.js';
-const station=process.argv[2],target=targets[station];demand(target,'RELEASE_STATION_INVALID');
+const station=process.argv[2],target=targets[station];demand(station==='FE'&&target,'RELEASE_STATION_INVALID');
 const cutover=JSON.parse(await readFile('docs/superpowers/reports/2026-11-01-'+station.toLowerCase()+'-cutover.json','utf8'));
 demand(cutover.station===station&&cutover.originalModulePreserved===true,'RELEASE_CUTOVER_REQUIRED');
 const token=await firebaseCliAccountToken(target.email);

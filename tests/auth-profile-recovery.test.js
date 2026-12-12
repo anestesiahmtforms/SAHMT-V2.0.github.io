@@ -50,3 +50,22 @@ test('quota failure does not create a REST retry',async()=>{
  const f=fixture({slow:false});await f.run();await tick();f.watchError({code:'resource-exhausted'});await tick();await tick();
  assert.equal(f.calls,1);assert.equal(f.states.at(-1).offline,true);
 });
+
+test('a cancelled FA profile listener ignores late failures and missing snapshots',async()=>{
+ let next,fail,cancel,reads=0;
+ const states=[];
+ const ctx=vm.createContext({
+  window:{setTimeout(fn){queueMicrotask(fn);return 1;},clearTimeout(){}},
+  fakeImport:async name=>name==='firebase/firestore'?{doc:()=>({}),onSnapshot(_ref,n,f){next=n;fail=f;return ()=>{};}}:{db:{}},
+  isFirestoreCacheFallbackError:()=>true,operationalBackend:{noteFailure(){}},
+  onAuthChangedProfile:async()=>{reads++;}
+ });
+ vm.runInContext(profileCode.slice(profileCode.indexOf('function deferProfileListener(')),ctx);
+ ctx.deferProfileListener({uid:'u'},s=>states.push(s),1,()=>1,fn=>{cancel=fn;});
+ await tick();
+ cancel();
+ fail({code:'unavailable'});
+ await next({exists:()=>false});
+ assert.equal(reads,0);
+ assert.deepEqual(states,[]);
+});

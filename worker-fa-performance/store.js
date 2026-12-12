@@ -1,4 +1,3 @@
-import {assertFirestoreFoldersReadable} from '../server/firestore-folder-policy.js';
 import {decodeFields,encodeFields} from '../worker-training/firestore.js';
 export function createFaPerformanceStore({getAccessToken,fetchImpl=fetch}){
  const root='https://firestore.googleapis.com/v1/projects/sahmt-17a16/databases/(default)/documents';

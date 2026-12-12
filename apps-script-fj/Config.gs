@@ -73,15 +73,11 @@ function sahmtRequireFolders_(ids){
   });
 }
 function sahmtCollectionFolders_(collection){
-  if(['runtimePolicy','migrationControl','users','documentAccessEmails','accessRequests'].includes(collection))return [];
+  if(['runtimePolicy','migrationControl'].includes(collection))return [];
   if(collection==='vacations')return ['operacao/escala/ferias'];
   if(collection==='scheduleDays')return ['operacao/escala'];
-  if(['contacts','eventMembers','userCategories'].includes(collection))return ['operacao/pessoas'];
-  if(['events','eventCatalogs','eventProjectionOutbox','eventProjections'].includes(collection))return ['operacao/eventos'];
-  if(/^fgPerformance/.test(collection))return ['operacao/checklist/desempenho'];
-  if(/^checklist|^stations$/.test(collection))return ['operacao/checklist'];
-  if(/^label/.test(collection))return ['operacao/etiquetas'];
-  return [{FG:'operacao/checklist',FH:'operacao/etiquetas',FI:'operacao/eventos',FJ:'operacao/eventos'}[SAHMT_V2_CONFIG.station]];
+  if(['events','eventProjectionOutbox','operationalSheetArchives'].includes(collection))return ['operacao/eventos'];
+  sahmtFolderFailure_('CONTROLE_RECURSO_INVALIDO',403);
 }
 function sahmtGuardFirestoreRequest_(url,options){
   const suffix=url.slice(firestoreDocumentsUrl_('').length).split('?')[0];

@@ -1,6 +1,6 @@
 # FK Funcional Worker
 
-This Worker belongs to `sahmt-funcional-fk`. It accepts only same-UID custom-token sessions created by the FA-to-FK bridge.
+This Worker belongs to `sahmt-funcional-fk`. The active endpoint is in worker-functional-auth. Authentication uses the Google identity shared with FA.
 
 ## Institutional surveys
 
@@ -10,4 +10,4 @@ Keep FA's `VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED` disabled until the updated App
 
 ## SAHMT performance
 
-The FK Worker schedules one consolidation every day at 02:00 Brasília time (05:00 UTC). The FK Apps Script reads the published performance summaries, scoring evidence, and runtime/reference metadata in FB, FC, FE, FG and FJ, plus the active institutional roster in FA. It writes private documents to `functionalPerformance/{uid}`. The percentage uses the highest combined total in each group (effective members, residents, or substitutes) and is rounded and bounded to 0–100. If the highest total in a group is zero or negative, its percentages are 0. An administrator can also request a refresh from the ranking. A source that has not confirmed its scores prevents the consolidation from publishing a new snapshot.
+The FK Worker has no scheduled triggers. Opening a group ranking or team performance initiates a shared on-demand check. The FK Apps Script reads the published performance summaries, scoring evidence, and runtime/reference metadata in FB, FC, FE, FG and FJ, plus the active institutional roster in FA. It writes private documents to `functionalPerformance/{uid}`. The percentage uses the highest combined total in each group (effective members, residents, or substitutes) and is rounded and bounded to 0–100. If the highest total in a group is zero or negative, its percentages are 0. The administrative refresh endpoint retains its separate authorization and cooldown. A source that has not confirmed its scores prevents the consolidation from publishing a new snapshot.

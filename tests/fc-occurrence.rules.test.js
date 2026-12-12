@@ -189,9 +189,13 @@ test('somente administrador ou gestor de GRA pode validar e anular registros ide
   await setDoc(doc(db,'occurrenceGraGrants',manager),{enabled:true});
  });
  const approve={id,status:'APPROVED',reason:'',reviewerUid:manager,updatedAt:serverTimestamp()};
+ const preview=doc(google(fixtureAdmin,{email:'sahmtbh@gmail.com'}),parent.path);
+ await assertFails(setDoc(preview,{...approve,reviewerUid:fixtureAdmin}));
  await assertFails(setDoc(doc(google(uid),parent.path),{...approve,reviewerUid:uid}));
  await assertSucceeds(setDoc(doc(actor,parent.path),approve));
  const saved=(await getDoc(parent)).data();
+ await assertFails(setDoc(preview,{id,status:'ANNULLED',reason:'Duplicidade',reviewerUid:fixtureAdmin,updatedAt:serverTimestamp(),
+  previousApproval:{reviewerUid:manager,updatedAt:saved.updatedAt}}));
  await assertFails(setDoc(parent,{id,status:'ANNULLED',reason:'Duplicidade',reviewerUid:fixtureAdmin,updatedAt:serverTimestamp()}));
  await assertSucceeds(setDoc(parent,{id,status:'ANNULLED',reason:'Duplicidade',reviewerUid:fixtureAdmin,updatedAt:serverTimestamp(),
   previousApproval:{reviewerUid:manager,updatedAt:saved.updatedAt}}));

@@ -14,7 +14,7 @@ const shell = main.slice(main.indexOf('function shellView()'), main.indexOf('asy
 const content = Array.from({length: 70}, (_, index) => `<article class="user-profile-row"><strong>Pessoa de conferência ${index + 1}</strong><p>Cadastro administrativo para conferir a rolagem.</p><button type="button" class="secondary-button">Editar</button></article>`).join('');
 
 function fixture(route) {
-  const markup = route === 'updates' ? '<main></main>' : vm.runInNewContext(
+  const markup = route === 'updates' ? '<main></main>' : route==='gestao' ? renderFiAdminDialog({title:'GESTÃO',displayName:'Conferência de layout',body:'<section id="module-content" data-fi-planning></section>'}) : vm.runInNewContext(
     (action + shell + '\nshellView();').replaceAll('import.meta.env.BASE_URL', "'/'"), {
       currentRoute: () => route, session: {status:'signed-in',user:{displayName:'Conferência de layout'},profile:{}},
       labels: {people:['Pessoas'],admin:['Administração']}, notice:'', can:() => true, renderFiAdminDialog
@@ -48,13 +48,13 @@ test('the three FI panels scroll internally while the Back footer stays visible 
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     for(const viewport of [{width:1280,height:800},{width:390,height:844},{width:667,height:375}]) {
       await page.setViewportSize(viewport);
-      for(const route of ['people','admin','updates']) {
+      for(const route of ['people','gestao','updates']) {
         await page.goto(origin+'/fi-dialog-fixture?route='+route);await page.waitForFunction(()=>window.fixtureReady);
-        const dialog=page.locator('.fi-admin-dialog[open]'),body=dialog.locator('.fi-admin-dialog__body'),back=dialog.locator('footer button');
+        const dialog=page.locator('.fi-admin-dialog[open]'),body=dialog.locator(route==='updates'?'[data-panel-list]':'.fi-admin-dialog__body'),back=dialog.locator('footer button');
         assert.equal(await dialog.count(),1);
         const before=await back.boundingBox();assert.ok(before.y>=0&&before.y+before.height<=viewport.height);
         await body.evaluate(node=>node.scrollTop=node.scrollHeight);
-        await page.waitForFunction(()=>document.querySelector('.fi-admin-dialog__body').scrollTop>100);
+        assert.ok(await body.evaluate(node=>node.scrollTop>100),route+' scroll '+viewport.width);
         const after=await back.boundingBox();assert.ok(Math.abs(after.y-before.y)<1,'footer must not move with content');
         assert.equal(await page.evaluate(()=>document.scrollingElement.scrollTop),0);
         assert.equal(await dialog.evaluate(node=>node.scrollTop),0);

@@ -133,3 +133,9 @@ test('all dedicated routes complete authenticated signed exchanges and release t
     assert.equal(upstream.some(url=>url.includes('central.example.test')),false);
   }
 });
+
+test('o Worker FC usa a admissão compartilhada sem carregar o fluxo de troca de sessão do broker',async()=>{
+ const {build}=await import('esbuild');
+ const result=await build({entryPoints:['worker-fc-integration/worker.js'],write:false,bundle:true,platform:'browser',format:'esm',external:['node:*']});
+ assert.deepEqual(result.outputFiles[0].text.match(/SECONDARY_AUTH_RETIRED|superviseExchange|disabledBroker/g),null);
+});

@@ -1,6 +1,6 @@
 # Desempenho SAHMT
 
-> **Registro histórico:** este documento descreve o desenho anterior centrado em FD e está superado pela migração em andamento para FK. As rotas de consulta legadas de desempenho foram desativadas no caminho central, e o agregador FK não lê o projeto FB. Não publique uma pontuação FK parcial: a origem FB ainda não possui um exportador aprovado. Nenhuma mudança no projeto ou nos dados de FB faz parte desta migração.
+> **Registro histórico de FD.** Este desenho foi retirado do código local. O FK já integra a FB e consolida o desempenho. Em 12/12/2026 a retirada remota ainda aguardava verificação. Consulte o [registro de migração da Central](central-pontuacao-migracao.md) antes de qualquer publicação. Os procedimentos abaixo descrevem a versão anterior.
 
 O acesso fica em Governança → Indicadores → **DESEMPENHO - SAHMT**. O cabeçalho usa o contêiner existente. A FA encaminha ao painel de FD. Cada pessoa consulta seu próprio saldo e histórico, e o maior total da equipe serve de referência sem identificar outra pessoa.
 

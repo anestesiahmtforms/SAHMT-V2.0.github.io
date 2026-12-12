@@ -14,7 +14,11 @@ test('production training bundle authenticates and reads its catalog in workerd'
  const root=`projects/${project}/databases/(default)/documents`;
  const training={id:'draft',title:'Runtime draft',category:'Protocols',audienceGroup:'GENERAL',managerUid:'',status:'DRAFT',version:1,sectionCount:1,maxScore:5};
  const calls=[];
- const bundle=await build({entryPoints:['worker-training/worker-fb.js'],bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*']});
+ const bundle=await build({entryPoints:['worker-training/worker-fb.js'],metafile:true,bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*']});
+ const inputs=Object.keys(bundle.metafile.inputs);
+ const unrelated=inputs.filter(path=>path.startsWith('worker-fe-surveys/')||
+  /^worker-training\/(?:professional-|registration-|vaccination-|survey-|year-end-|dosimetry-|biosafety-|drive\.)/.test(path));
+ assert.deepEqual(unrelated,[],'the FB deployment must only ship the training service');
  const mf=new Miniflare(convertV4MiniflareOptions({name:'training',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-13',compatibilityFlags:['nodejs_compat'],
   bindings:{HTML_TRAINING_ENABLED:'true',FB_WEB_API_KEY:'synthetic-key',FB_TRAINING_SERVICE_ACCOUNT_JSON:JSON.stringify(credentials)},
   outboundService:async request=>{

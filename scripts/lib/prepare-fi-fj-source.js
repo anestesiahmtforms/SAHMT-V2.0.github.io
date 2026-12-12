@@ -17,7 +17,7 @@ export function prepareSourceCapture(capture,template) {
  };
  for(const [file,name,original] of [
   ['Config','firestoreRequest_','FirestoreRequest'],['ChecklistValidation','getFirestoreDocument_','GetFirestoreDocument'],['ChecklistValidation','queryFirestore_','QueryFirestore'],
-  ['EvaluationLedger','evaluationGet_','EvaluationGet'],['EvaluationLedger','evaluationQuery_','EvaluationQuery'],['FaPerformance','faPerformanceRead_','FaPerformanceRead'],['OperationalContinuitySync','ocsFirestore_','OcsFirestore']
+  ['EvaluationLedger','evaluationGet_','EvaluationGet'],['EvaluationLedger','evaluationQuery_','EvaluationQuery'],['OperationalContinuitySync','ocsFirestore_','OcsFirestore']
  ])patch(file,new RegExp('function '+name+'\\('),'function sahmtFiFjOriginal'+original+'_(');
  patch('ScheduleSourceSync','function publishScheduleSourceToFirestore() {',"function publishScheduleSourceToFirestore() {\n  if (sahmtFiFjRetired_()) throw Error('FI_FJ_SOURCE_MOVED');");
  patch('OperationalSheetControl','  tables: [','  get tables() { return [');

@@ -17,7 +17,7 @@ function fixture({deny = false} = {}) {
     db: {station: 'FA'}
   });
   vm.runInContext(section('function buildRecordBatch(', '\nfunction canonicalValue(') +
-    section('async function createScheduledEvent(', '\nconst flushPromises'), context);
+    section('async function createScheduledEvent(', '\nexport async function saveChecklistStationMaintenance('), context);
   return {context, database, writes, calls};
 }
 

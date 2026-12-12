@@ -11,6 +11,8 @@ const fail=(code,status=400)=>{throw Object.assign(Error(code),{code,status});};
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);
 const validUid=uid=>typeof uid==='string'&&/^[-A-Za-z0-9_.@+:%]{1,128}$/.test(uid);
+const participationValid=(p,uid,survey)=>exact(p,['uid','survey','cycle','completed'])&&
+  p.uid===uid&&p.survey===survey&&p.cycle===CYCLE&&p.completed===true;
 const folders={climate:'consultas/pesquisas/clima',stress:'consultas/pesquisas/estresse',epidemiological:'consultas/epidemiologico'};
 const kinds={epidemiological:{cycleCollection:'epidemiologicalCycles',responseCollection:'epidemiologicalResponses',version:'1.0',validate:validateCompleteEpidemiologicalSubmission},climate:{cycleCollection:'climateCycles',responseCollection:'climateResponses',version:climateVersion,validate:climateInput},stress:{cycleCollection:'stressCycles',responseCollection:'stressResponses',version:stressVersion,validate:stressInput}};
 export function createSurveyService({profileStore,responseStore,performanceProfileStore=profileStore,uuid=()=>crypto.randomUUID().replaceAll('-',''),reportReaderEmail,performanceEnabled=false,checkPerformance=async()=>{},checkSurvey=async()=>{},vaccinationCatalogEnabled=false,verifyInvitation,now=Date.now}={}) {
@@ -40,8 +42,8 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
         {field:'cycle',op:'EQUAL',value:CYCLE}
       ],1000);
       const completions=records.map(({id,record,createdAt})=>{
-        if(!exact(record,['uid','survey','cycle','completed'])||!validUid(record.uid)||
-          id!==`${record.uid}_${survey}_${CYCLE}`||record.survey!==survey||record.cycle!==CYCLE||record.completed!==true)
+        if(!participationValid(record,record?.uid,survey)||!validUid(record.uid)||
+          id!==`${record.uid}_${survey}_${CYCLE}`)
           fail('SURVEY_PARTICIPATION_INVALID',503);
         return [record.uid,formatDisplayDateTime(createdAt,{seconds:true})||null];
       });
@@ -56,7 +58,6 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
       const access=catalog||eligibility?await activeProfile(identity):await authorize(identity,input.survey);
       if((catalog||eligibility)&&!access.administrator)fail('SURVEY_FORBIDDEN',403);
       const titles={climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse e Fadiga',epidemiological:'Cadastro Epidemiológico SAHMT'};
-      const participationValid=(p,uid,survey)=>!p||exact(p,['uid','survey','cycle','completed'])&&p.uid===uid&&p.survey===survey&&p.cycle===CYCLE&&p.completed===true;
       const availability=async(tx,survey)=>{
         try{await checkSurvey(folders[survey],tx);}catch(error){if(error.status===403)return 'SURVEY_FOLDER_DISABLED';throw error;}
         const cycle=await tx.get(kinds[survey].cycleCollection,CYCLE);
@@ -84,7 +85,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
           const {record:p,createdAt}=tx.getWithCreateTime
             ?await tx.getWithCreateTime('surveyParticipation',key)
             :{record:await tx.get('surveyParticipation',key)};
-          if(!participationValid(p,identity.uid,input.survey))fail('SURVEY_PARTICIPATION_INVALID',503);
+          if(p&&!participationValid(p,identity.uid,input.survey))fail('SURVEY_PARTICIPATION_INVALID',503);
           if(p)return {completed:true,...(Number.isSafeInteger(createdAt)&&createdAt>0?{completedAt:createdAt}:{})};
           if(convokedGroup&&access.affiliation!=='team'&&access.affiliation!==convokedGroup)return {completed:false,unavailable:true,reason:'SURVEY_FORBIDDEN'};
           const reason=await availability(tx,input.survey);
@@ -102,7 +103,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
           if(!profile||profile.uid!==uid||profile.email?.trim().toLowerCase()!==email||profile.active!==true||profile.access!==true||!group||!registrationMailboxAllowed(email,input.survey==='epidemiological'?group:null))reason='SOURCE_MEMBER_UNAVAILABLE';
           else{
             const p=await tx.get('surveyParticipation',`${uid}_${input.survey}_${CYCLE}`);
-            if(!participationValid(p,uid,input.survey))fail('SURVEY_PARTICIPATION_INVALID',503);
+            if(p&&!participationValid(p,uid,input.survey))fail('SURVEY_PARTICIPATION_INVALID',503);
             if(!p)reason=!convokedGroup||group==='team'||group===convokedGroup?unavailable:'SURVEY_FORBIDDEN';
           }
           if(reason)excluded.push({uid:recipient.uid,reason});else eligibleUids.push(recipient.uid);
@@ -135,9 +136,11 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
         responseStore.list('feVaccinationUpdatedPerformanceAwards',byUid,200),responseStore.list('feVaccinationUpdatedPerformanceSummaries',[],1000)
       ]);
       if(!(await authorize(identity,undefined,performanceProfileStore)).administrator)await checkPerformance();
-      const totals=vaccinationTotals.length?await responseStore.getMany('fePerformanceSummaries',vaccinationTotals.map(row=>row.uid)):[];
+      const others=vaccinationTotals.filter(row=>row.uid!==identity.uid);
+      const totals=others.length?await responseStore.getMany('fePerformanceSummaries',others.map(row=>row.uid)):[];
       const ownVaccinationTotal=vaccinationTotals.find(row=>row.uid===identity.uid)?.total||0;
-      const maxTotal=Math.max(reference?.maxTotal||0,...vaccinationTotals.map((row,index)=>row.total+(totals[index]?.total||0)));
+      const maxTotal=Math.max(reference?.maxTotal||0,(summary?.total||0)+ownVaccinationTotal,
+        ...others.map((row,index)=>row.total+(totals[index]?.total||0)));
       return {status:'READY',uid:identity.uid,summary:{...summary,uid:identity.uid,total:(summary?.total||0)+ownVaccinationTotal},
         reference:{...reference,maxTotal},awards:[...awards,...vaccinationAwards].sort((a,b)=>b.createdAt-a.createdAt).slice(0,200)};
     }
@@ -158,8 +161,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
       const cycle=await tx.get(kind.cycleCollection,CYCLE);
       if(cycle?.status!=='open'&&!(input.survey==='epidemiological'&&action==='BOOTSTRAP'&&cycle?.status==='closed'))fail('SURVEY_CYCLE_CLOSED',409);
       const participation=await tx.get('surveyParticipation',ledgerKey);
-      if(participation&&!exact(participation,['uid','survey','cycle','completed']))fail('SURVEY_PARTICIPATION_INVALID',503);
-      if(participation&&(participation.uid!==identity.uid||participation.survey!==input.survey||participation.cycle!==CYCLE||participation.completed!==true))fail('SURVEY_PARTICIPATION_INVALID',503);
+      if(participation&&!participationValid(participation,identity.uid,input.survey))fail('SURVEY_PARTICIPATION_INVALID',503);
       if(action==='BOOTSTRAP')return {group,alreadyResponded:!!participation,...(input.survey==='epidemiological'?{canReadReport:identity.email?.toLowerCase()===reportReaderEmail?.toLowerCase(),closed:cycle.status==='closed'}:{})};
       if(participation)return {accepted:true,alreadyResponded:true};
       if(await tx.get(kind.responseCollection,response.submission_id))fail('SURVEY_RESPONSE_ID_REUSED',409);

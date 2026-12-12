@@ -2,11 +2,10 @@ import {VACCINES} from '../src/vaccination-domain.js';
 import {performanceActive} from './performance-award.js';
 
 // Separate ledger excludes the retired completion bonus from FE balances.
-export const VACCINATION_PERFORMANCE_PREFIX='feVaccinationUpdatedPerformance';
+const prefix='feVaccinationUpdatedPerformance';
 export async function awardUpdatedVaccinations(tx,record) {
  const at=record.updatedAt;
  if(!performanceActive(await tx.get('fePerformanceRuntime','current'),at))return;
- const prefix=VACCINATION_PERFORMANCE_PREFIX;
  const candidates=VACCINES.filter(v=>record.states[v.id]==='UPDATED').map(v=>({
   vaccine:v.id,key:record.uid+'_vaccination_'+record.year+'_'+v.id
  }));

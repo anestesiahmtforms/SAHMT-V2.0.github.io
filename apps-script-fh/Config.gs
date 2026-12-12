@@ -73,15 +73,9 @@ function sahmtRequireFolders_(ids){
   });
 }
 function sahmtCollectionFolders_(collection){
-  if(['runtimePolicy','migrationControl','users','documentAccessEmails','accessRequests'].includes(collection))return [];
-  if(collection==='vacations')return ['operacao/escala/ferias'];
-  if(collection==='scheduleDays')return ['operacao/escala'];
-  if(['contacts','eventMembers','userCategories'].includes(collection))return ['operacao/pessoas'];
-  if(['events','eventCatalogs','eventProjectionOutbox','eventProjections'].includes(collection))return ['operacao/eventos'];
-  if(/^fgPerformance/.test(collection))return ['operacao/checklist/desempenho'];
-  if(/^checklist|^stations$/.test(collection))return ['operacao/checklist'];
-  if(/^label/.test(collection))return ['operacao/etiquetas'];
-  return [{FG:'operacao/checklist',FH:'operacao/etiquetas',FI:'operacao/eventos',FJ:'operacao/eventos'}[SAHMT_V2_CONFIG.station]];
+  if(collection==='runtimePolicy'||collection==='migrationControl')return [];
+  if(collection==='labels'||collection==='operationalSheetArchives')return ['operacao/etiquetas'];
+  sahmtFolderFailure_('CONTROLE_RECURSO_INVALIDO',403);
 }
 function sahmtGuardFirestoreRequest_(url,options){
   const suffix=url.slice(firestoreDocumentsUrl_('').length).split('?')[0];
@@ -149,11 +143,6 @@ function firestoreFieldsFromJs_(values) {
   return Object.fromEntries(Object.keys(values).map(function (key) {
     return [key, firestoreValueFromJs_(values[key])];
   }));
-}
-
-function sha256Hex_(value) {
-  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value, Utilities.Charset.UTF_8)
-    .map(function (byte) { return ('0' + ((byte + 256) % 256).toString(16)).slice(-2); }).join('');
 }
 
 function firestoreDocumentName_(collectionId, documentId) {

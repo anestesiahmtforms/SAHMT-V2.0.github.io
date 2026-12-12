@@ -2,18 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {assertOnlineOperation} from '../src/online-only.js';
 import {persistOperationalMutation} from '../src/offline-mutation.js';
 import {mergeReportPendingRecords} from '../src/report-pending.js';
 import {isOfflineOperationAuthorized} from '../src/offline-outbox-policy.js';
 const source = readFileSync(new URL('../src/data.js', import.meta.url), 'utf8');
-test('correção autorizada de etiqueta conserva versão base e rascunho sem conexão', async () => {
-  const queued = [];
-  const ctx = vm.createContext({crypto, persistOperationalMutation, navigator: {onLine: false}, isOfflineRuntimeForced: () => true,
-    enqueueOperation: async operation => queued.push(operation), removeQueuedOperation: () => assert.fail('Não descartar'), mayUseOfflineCache: () => true,
-    updateQueuedOperation: async () => {}, operationalBackend: {noteFailure() {}}, db: {}, doc: () => ({}), runTransaction: () => assert.fail('Não consultar servidor')});
+test('FH exige conexão e não agenda correção de etiqueta offline', async () => {
+  const ctx = vm.createContext({crypto, assertOnlineOperation, persistOperationalMutation,
+    navigator:{onLine:false}, isOfflineRuntimeForced:()=>true,
+    enqueueOperation:()=>assert.fail('Não enfileirar'), operationalDatabase:()=>assert.fail('Não consultar servidor')});
   vm.runInContext(source.slice(source.indexOf('export async function updateLabelRecord('), source.indexOf('export async function listLabelHistory(')).replace('export ', ''), ctx);
-  const result = await ctx.updateLabelRecord('label-fixture', {date: '2026-10-19', patientName: 'Exemplo corrigido'}, 'actor-fixture', 'Pessoa sintética', 2);
-  assert.equal(result.pendingFirestore, true); assert.equal(queued[0].payload.expectedVersion, 2); assert.equal(queued[0].type, 'labelEdits');
+  await assert.rejects(ctx.updateLabelRecord('label-fixture', {date:'2026-10-19'}, 'actor-fixture', 'Pessoa sintética', 2),{code:'online-required'});
 });
 test('edição local de etiqueta exige escrita ou gestão e conflito não substitui o registro aceito', () => {
   const operation = {uid: 'actor', type: 'labelEdits', resourceId: 'label', requestId: 'edit', status: 'awaiting-confirmation', createdAt: 1,

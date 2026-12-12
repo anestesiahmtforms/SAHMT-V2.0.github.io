@@ -2,8 +2,6 @@ import {db as identityDb} from './firebase.js';
 import {loadEvaluationStore} from './evaluation-store.js';
 
 import {deployment} from './deployment-context.js';
-export const managementDataProject = deployment.target;
-export const managementDataGeneration = deployment.generation;
 
 export async function managementDatabase(expectedUid) {
   const {auth} = await import('./firebase-auth.js');
@@ -13,7 +11,7 @@ export async function managementDatabase(expectedUid) {
   return store.db;
 }
 
-// Permissions originate in the existing FA profile; no lease is a user profile.
+// Read the profile from the project selected for this installation.
 export function managementProfileCollection(database) {
   if(database?.app?.options?.projectId !== deployment.projectId)throw new Error('MANAGEMENT_PROJECT_INVALID');
   return 'users';

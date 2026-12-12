@@ -4,7 +4,7 @@ import {createServer} from 'vite';
 import {chromium} from 'playwright';
 import {readFileSync} from 'node:fs';
 import {GOOGLE_PROJECT_CONFIG} from '../src/google-project-auth-config.js';
-test('FA to FB reentry refreshes a cached management catalog and preserves an open activity draft',{timeout:60000},async()=>{
+test('FA to FB reentry waits for server confirmation and preserves an open activity draft',{timeout:60000},async()=>{
 const base='/SAHMT-V2.0.github.io/';
 const profile={uid:'navigation-fixture',email:'fixture@example.test',displayName:'Teste de navegação',active:true,access:true,role:'administrador_app',permissions:{admin:true}};
 const stubs={
@@ -17,7 +17,7 @@ const server=await createServer({configFile:false,base,cacheDir:'.local-preview/
  plugins:[{name:'return-flow-fixture',enforce:'pre',load(id){
   const match=id.replaceAll('\\','/').match(/\/src\/([^/?]+\.js)$/);if(!match)return;
   if(stubs[match[1]])return stubs[match[1]];
-  if(match[1]==='main.js')return readFileSync(id,'utf8').replace('function sessionChanged(next) {',"function sessionChanged(next) {window.fixtureSession={status:next.status,offline:next.offline,validatingProfile:next.validatingProfile};");
+  if(match[1]==='main.js')return readFileSync(id,'utf8').replace('function sessionChanged(next) {',"function sessionChanged(next) {window.fixtureRetry=retryAuthenticatedProfile;window.fixtureSession={status:next.status,offline:next.offline,validatingProfile:next.validatingProfile};");
   if(match[1]==='deployment-context.js')return readFileSync(id,'utf8').replace(/const supplied = .*;/,"const supplied = {target:location.pathname.includes('/gestao/')?'FB':'FA',externalManagementEnabled:true};");
   if(match[1]==='google-project-auth-config.js')return readFileSync(id,'utf8').replace(/export const googleProjectAuthEnabled = .*;/,"export const googleProjectAuthEnabled = !location.pathname.includes('/gestao/');");
  },configureServer(server){server.middlewares.use((req,res,next)=>{
@@ -57,12 +57,25 @@ try{
   }
   return route.abort();
  });
+ const waitForProfileRequest=async()=>{
+  for(let i=0;i<500&&!releaseProfile;i++)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(typeof releaseProfile,'function');
+ };
  await page.goto(origin+base+'#/management-hub');
  await page.waitForSelector('.management-hub-dialog[open]',{timeout:20000});
  for(let i=0;i<4;i++){
-  mode=i===0?'success':i===3?'hang-blocked':'hang';
+  mode=i===1?'hang':'success';
   await page.getByRole('button',{name:'Grupos de Gestão',exact:true}).click();await page.waitForURL('**/gestao/**');
-  await page.waitForSelector('[data-management-area]');
+  if(i===1){
+   await page.waitForFunction(()=>window.fixtureSession?.offline===true);
+   await waitForProfileRequest();
+   assert.equal(await page.locator('[data-management-area]').count(),0);
+   assert.equal(await page.evaluate(()=>window.fixtureCatalogReads||0),0);
+   mode='success';releaseProfile();releaseProfile=null;
+  }
+  const operational=page.locator('[data-management-area="area-gestao-operacional"]');
+  await operational.waitFor();
+  assert.match(await operational.innerText(),/servidor/);
   if(i===0){
    const banner=page.getByRole('dialog',{name:'GRUPOS DE GESTÃO',exact:true});
    await banner.getByRole('heading',{name:'GRUPOS DE GESTÃO',exact:true}).waitFor();
@@ -79,17 +92,21 @@ try{
    assert.equal(scrolled.footerY,initial.footerY);
    await banner.locator('.management-groups-scroll').evaluate(scroll=>scroll.scrollTop=0);
   }
-  if(i>0){
-   await page.waitForFunction(()=>document.querySelector('#outbox-status')?.textContent.includes('VERIFICANDO CONEXÃO'));
-   assert.match(await page.locator('[data-management-area]').first().innerText(),/local/);
-   if(i>=2){
-    await page.locator('[data-management-area]').first().click();
-    await page.waitForSelector('#management-area-dialog[open]');
-    await page.locator('#management-area-dialog form[data-module-form=activity] input[name=title]').fill('Atividade em edição');
-    await page.evaluate(()=>{window.savedDraft=document.querySelector('#management-area-dialog form[data-module-form=activity] input[name=title]');window.savedDialog=document.querySelector('#management-area-dialog');});
-   }
-   while(!releaseProfile)await new Promise(resolve=>setTimeout(resolve,10));
+  if(i>=2){
+   await operational.click();
+   await page.waitForSelector('#management-area-dialog[open]');
+   await page.locator('#management-area-dialog form[data-module-form=activity] input[name=title]').fill('Atividade em edição');
+   mode=i===3?'hang-blocked':'hang';
+   await page.evaluate(()=>{
+    window.savedDraft=document.querySelector('#management-area-dialog form[data-module-form=activity] input[name=title]');
+    window.savedDialog=document.querySelector('#management-area-dialog');
+    window.pendingProfile=window.fixtureRetry();
+   });
+   await waitForProfileRequest();
+   assert.equal(await page.evaluate(()=>window.savedDraft.isConnected),true);
    releaseProfile();releaseProfile=null;
+   await page.evaluate(()=>window.pendingProfile);
+   mode='success';
   }
   if(i===3){
    await page.waitForFunction(()=>window.fixtureSession?.status==='blocked');
@@ -102,17 +119,17 @@ try{
   }
   await page.waitForFunction(()=>window.fixtureSession?.status==='signed-in'&&window.fixtureSession.offline===false,{},{timeout:22000});
   // A server-confirmed profile must update the header even when dialogs survive.
-  await page.waitForFunction(()=>document.querySelector('#outbox-open')?.classList.contains('sync-status-button--synced'),{},{timeout:3000});
+  await page.waitForFunction(()=>document.querySelector('#outbox-status .sync-status-button--synced'),{},{timeout:3000});
   if(i===2){
    assert.equal(await page.locator('#management-area-dialog').evaluate(node=>node.open),true);
    assert.equal(await page.locator('#management-area-dialog form[data-module-form=activity] input[name=title]').inputValue(),'Atividade em edição');
    assert.equal(await page.evaluate(()=>window.savedDraft===document.querySelector('#management-area-dialog form[data-module-form=activity] input[name=title]')),true);
    await page.locator('[data-management-area-back]').click();
   }
-  await page.waitForFunction(()=>document.querySelector('[data-management-area]')?.textContent.includes('servidor'),{},{timeout:3000});
+  await page.waitForFunction(()=>document.querySelector('[data-management-area="area-gestao-operacional"]')?.textContent.includes('servidor'),{},{timeout:3000});
   await page.locator('.management-home-button').click();
   await page.waitForURL('**/#/management-hub');await page.waitForSelector('.management-hub-dialog[open]',{timeout:20000});
-  await page.locator('[data-hub-back]').click();await page.waitForSelector('#schedule-content');
+  await page.locator('[data-hub-back]').click();await page.waitForSelector('.app-shell--home');
   await page.getByRole('button',{name:/Governança/}).click();await page.waitForSelector('.management-hub-dialog[open]');
  }
  assert.deepEqual(errors,[]);assert.ok(reads.some(path=>path.includes('sahmt-gestao-5ae66')));

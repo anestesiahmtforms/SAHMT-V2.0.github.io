@@ -122,3 +122,26 @@ test('FJ seed values cannot become spreadsheet formulas', async () => {
   assert.deepEqual(JSON.parse(script.run(`JSON.stringify(sahmtSafeSeedRow_(['=IMPORTXML("https://example.com")','+1','-2','@x','AA','2026-11-06',17]))`)),
     ['\'=IMPORTXML("https://example.com")', "'+1", "'-2", "'@x", 'AA', '2026-11-06', 17]);
 });
+
+test('FJ conserva a edição de atraso, o arquivo e a fila de projeção sem campos de outros módulos',async()=>{
+ const {context:c,run}=await load('FJ',['OperationalSheetControl.gs','EventsActivation.gs']);
+ const table=c.oscTable_('events');
+ const event={active:true,version:1,eventType:'ATRASO',memberStatus:'Pessoa',date:'2026-12-10',delayMultiple:1,
+  payer:'Pessoa',creditor:'Equipe',amountToPay:null};
+ const current={name:c.oscFullName_('events/demo'),fields:c.firestoreFieldsFromJs_(event),updateTime:'v1'};
+ const plan=c.oscPlanMutation_(table,current,{updateTime:'v1'},{delayMultiple:3},false,'backup',run('new Date()'));
+ assert.equal(plan.after.delayMultiple,3);
+ assert.equal(plan.after.amountToPay,null);
+ assert.equal(plan.after.version,2);
+ assert.equal(Object.hasOwn(plan.after,'lastEditSource'),false);
+ assert.equal(plan.writes[0].update.fields.source.stringValue,'PLANILHA');
+ assert.equal(plan.writes[1].currentDocument.updateTime,'v1');
+ const [queued]=c.oscScheduleWrites_('events/demo',plan.after,run('new Date()'));
+ assert.equal(queued.update.name,c.oscFullName_('eventProjectionOutbox/demo-2'));
+ assert.equal(queued.update.fields.status.stringValue,'PENDING');
+ for(const name of ['events','eventProjectionOutbox','operationalSheetArchives','scheduleDays','vacations'])
+  assert.equal(c.sahmtCollectionFolders_(name).length,1);
+ for(const name of ['labels','checklists','fgPerformanceLedger'])
+  assert.throws(()=>c.sahmtCollectionFolders_(name),/CONTROLE_RECURSO_INVALIDO/);
+ assert.throws(()=>c.oscValidate_(table,{...event,delayMultiple:7}),/CONTROLE_ATRASO_INVALIDO/);
+});

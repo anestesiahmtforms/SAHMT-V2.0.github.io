@@ -15,7 +15,7 @@ after(async()=>env?.cleanup());
 const source=readFileSync(new URL('../src/data.js',import.meta.url),'utf8');
 function client(uid){
   const db=env.authenticatedContext(uid,{email_verified:true}).firestore();
-  const body=source.slice(source.indexOf('function checklistAcknowledgementRequestId('),source.indexOf('function mergeWatchedRanges(')).replaceAll('export ','');
+  const body=source.slice(source.indexOf('function checklistAcknowledgementRequestId('),source.indexOf('function dateSortValue(')).replaceAll('export ','');
   const moduleDatabase=async(station,actor)=>{assert.equal(station,'FG');assert.equal(actor,uid);return db;};
   const submit=new Function('db','doc','runTransaction','serverTimestamp','assertOnlineOperation','operationalDatabase',body+'\nreturn createChecklistSignatureRequest;')(db,doc,runTransaction,serverTimestamp,()=>{},moduleDatabase);
   return {db,submit};

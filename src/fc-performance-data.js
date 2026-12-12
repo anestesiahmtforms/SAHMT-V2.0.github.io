@@ -1,15 +1,15 @@
 export const FC_PERFORMANCE_PROJECT = 'indicadores---sahmt';
 export const fcPerformanceEnabled = import.meta.env?.VITE_FC_PERFORMANCE_ENABLED === 'true';
 const validUid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
-function sessionValid({db,auth,uid,isCurrent}){
+function sessionValid({db,auth,uid,user,isCurrent}){
  return validUid(uid)&&db?.app?.options?.projectId===FC_PERFORMANCE_PROJECT&&auth?.app?.options?.projectId===FC_PERFORMANCE_PROJECT
-  &&auth.currentUser?.uid===uid&&isCurrent();
+  &&auth.currentUser===user&&user?.uid===uid&&isCurrent();
 }
 const profileValid=(profile,uid)=>profile?.uid===uid&&profile.active===true&&profile.access===true;
 
 export function createFcPerformanceRepository({db,auth,uid,firestore,isCurrent=()=>true}={}){
- const binding={db,auth,uid,isCurrent};
  return Object.freeze({watch({onData,onError}={}){
+  const binding={db,auth,uid,user:auth?.currentUser,isCurrent};
   let closed=false;const releases=[],values=new Map(),metadata=new Map();
   const stop=()=>{if(closed)return;closed=true;releases.splice(0).forEach(release=>release());values.clear();metadata.clear();};
   const fail=error=>{if(closed)return;stop();onError?.(error);};
@@ -21,8 +21,8 @@ export function createFcPerformanceRepository({db,auth,uid,firestore,isCurrent=(
    const requests=[
     ['profile',sdk.doc(db,'users',uid),false],['runtime',sdk.doc(db,'fcPerformanceRuntime','state'),false],
     ['reference',sdk.doc(db,'fcPerformanceReference','team'),false],['summary',sdk.doc(db,'fcPerformanceSummaries',uid),false],
-    ...['awards','ledger'].map(kind=>[kind,sdk.query(sdk.collection(db,kind==='awards'?'fcPerformanceAwards':'fcPerformanceLedger'),
-     sdk.where('uid','==',uid),sdk.where('category','==','PERFORMANCE'),sdk.orderBy(kind==='awards'?'updatedAt':'createdAt','desc'),sdk.limit(200)),true])
+    ['ledger',sdk.query(sdk.collection(db,'fcPerformanceLedger'),sdk.where('uid','==',uid),
+     sdk.where('category','==','PERFORMANCE'),sdk.orderBy('createdAt','desc'),sdk.limit(200)),true]
    ];
    for(const [key,ref,list]of requests){
     if(closed)break;
@@ -35,7 +35,7 @@ export function createFcPerformanceRepository({db,auth,uid,firestore,isCurrent=(
       values.set(key,data);metadata.set(key,snapshot.metadata||{});
       if(values.size===requests.length){
        const snapshot={uid,runtime:values.get('runtime'),reference:values.get('reference'),summary:values.get('summary'),
-        awards:values.get('awards'),ledger:values.get('ledger'),
+        ledger:values.get('ledger'),
         fromCache:[...metadata.values()].some(m=>m.fromCache===true),pendingWrites:[...metadata.values()].some(m=>m.hasPendingWrites===true)};
        onData?.(snapshot);
       }

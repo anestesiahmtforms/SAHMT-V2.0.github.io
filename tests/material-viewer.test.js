@@ -47,17 +47,15 @@ test('viewer trigger escapes labels and only carries canonical Google preview de
   assert.equal(renderMaterialViewerTrigger('https://example.invalid/x'), '');
 });
 
-test('Gestão, Desempenho e Treinamentos route Google Drive materials to the in-app viewer', async () => {
-  const [main, performance, training, css, viewer] = await Promise.all([
+test('Gestão e Desempenho abrem materiais do Drive no leitor interno', async () => {
+  const [main, performance, css, viewer] = await Promise.all([
     readFile(new URL('../src/main.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/performance-ui.js', import.meta.url), 'utf8'),
-    readFile(new URL('../src/training.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/styles.css', import.meta.url), 'utf8'),
     readFile(new URL('../src/material-viewer.js', import.meta.url), 'utf8')
   ]);
   assert.match(main, /installMaterialViewer\(document\)/);
   assert.match(performance, /renderMaterialViewerTrigger\(url/);
-  assert.match(training, /renderMaterialViewerTrigger\(activity\.resourceUrl/);
   assert.match(css, /\.material-viewer-dialog\[open\]\{display:grid;grid-template-rows:minmax\(0,1fr\) auto/);
   assert.match(css, /\.material-viewer-dialog iframe\{display:block;width:100%;height:100%/);
   assert.match(viewer, /dialog\.innerHTML = '<iframe title=.*<footer class="material-viewer-dialog__footer"><button[^>]*data-material-viewer-close>FECHAR<\/button><\/footer>'/);

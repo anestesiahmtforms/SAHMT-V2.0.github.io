@@ -7,6 +7,7 @@ import {encodeFields} from '../worker-training/firestore.js';
 
 const run = (store, data, actor='admin') => publishFolderAvailability({store,actor,data});
 const id='operacao/escala';
+const closed=['consultas','desempenho','gestao','indicadores','operacao/checklist/desempenho','registros'];
 const state=(revision,disabled)=>({schemaVersion:1,revision,disabled});
 
 function memory() {
@@ -31,6 +32,7 @@ test('only an active FA administrator can publish registered folder changes',asy
  const store=memory();
  await assert.rejects(run(store,{id,enabled:false,revision:0},'member'),{code:'FOLDER_POLICY_FORBIDDEN'});
  await assert.rejects(run(store,{id:'operacao/unknown',enabled:false,revision:0}),{code:'FOLDER_POLICY_INPUT'});
+ await assert.rejects(run(store,{id:'funcional/biosseguranca',enabled:true,revision:0}),{code:'FOLDER_POLICY_INPUT'});
  assert.deepEqual(store.writes,[]);
 });
 
@@ -44,7 +46,7 @@ test('a partially propagated deactivation blocks the UI and keeps the same pendi
  store.fail(null);
  const recovered=await run(store,{resume:true,revision:1});
  assert.equal(recovered.pending,false);
- assert.deepEqual((await store.read('FJ')).value,state(1,[id]));
+ assert.deepEqual((await store.read('FJ')).value,state(1,[...closed,id].sort()));
 });
 
 test('reactivation keeps the parent blocked in FA until each target acknowledges and preserves children',async()=>{
@@ -59,7 +61,7 @@ test('reactivation keeps the parent blocked in FA until each target acknowledges
  const policy=(await store.read('FA')).value;
  assert.equal(operationalFolderAllowed(policy,id),true);
  assert.equal(operationalFolderAllowed(policy,child),false);
- assert.deepEqual(policy,state(3,[child]));
+ assert.deepEqual(policy,state(3,[...closed,child].sort()));
 });
 
 test('concurrent changes cannot overwrite the same policy revision',async()=>{
@@ -70,7 +72,7 @@ test('concurrent changes cannot overwrite the same policy revision',async()=>{
  ]);
  assert.equal(results.filter(result=>result.status==='fulfilled').length,1);
  assert.equal(results.find(result=>result.status==='rejected').reason.code,'FOLDER_POLICY_CONFLICT');
- assert.equal((await store.read('FA')).value.disabled.length,1);
+ assert.equal((await store.read('FA')).value.disabled.length,closed.length+1);
 });
 
 test('the Worker ignores client-supplied administrator fields and requires a verified FA identity',async()=>{
@@ -113,7 +115,7 @@ test('a failed preparation keeps every healthy replica closed and field order do
   assert.equal(operationalFolderAllowed(record.value,id),false,station);
  }
  const fb=store.records.get('FB');
- fb.value={disabled:[id],revision:2,schemaVersion:1};
+ fb.value={disabled:[...closed,id].sort(),revision:2,schemaVersion:1};
  store.fail(null);
  assert.deepEqual(await run(store,{resume:true,revision:2}),{revision:2,pending:false});
  assert.equal(operationalFolderAllowed((await store.read('FB')).value,id),true);
@@ -137,7 +139,7 @@ test('admin inspection is read only and reports missing, stale, invalid and unav
  assert.equal(states.FG,'missing');assert.equal(states.FB,'different');assert.equal(states.FE,'invalid');assert.equal(states.FJ,'unavailable');assert.equal(states.FF,'current');
  assert.equal(store.writes.length,writes);
 });
-test('initialization establishes an empty revision and rejects preexisting replicas',async()=>{
+test('initialization keeps governance closed and rejects preexisting replicas',async()=>{
  const dirty=memory();
  await dirty.write('FB',state(1,[id]),null);
  await assert.rejects(run(dirty,{initialize:true,revision:0}),{code:'FOLDER_POLICY_CONFLICT'});
@@ -150,7 +152,7 @@ test('initialization establishes an empty revision and rejects preexisting repli
  const result=await inspectFolderPublication({store,actor:'admin'});
  assert.equal(result.initialized,true);
  assert.ok(result.stations.every(row=>row.state==='current'));
- assert.deepEqual((await store.read('FA')).value,state(1,[]));
+ assert.deepEqual((await store.read('FA')).value,state(1,closed));
 });
 
 test('inspection is available through the authenticated administrator endpoint',async()=>{
@@ -189,19 +191,19 @@ test('activating an inherited-disabled subfolder opens its path and preserves ev
 });
 
 test('effective activation clears multiple disabled ancestors and keeps explicitly disabled descendants',async()=>{
- const store=memory(),root='funcional',selected=root+'/biosseguranca',child=selected+'/manual';
+ const store=memory(),root='consultas',selected=root+'/pesquisas',child=selected+'/clima';
  await run(store,{id:child,enabled:false,revision:0});
  await run(store,{id:selected,enabled:false,revision:1});
- await run(store,{id:root,enabled:false,revision:2});
- await run(store,{id:selected,enabled:true,revision:3});
+ assert.equal((await store.read('FA')).value.revision,2);
+ await run(store,{id:selected,enabled:true,revision:2});
  const policy=(await store.read('FA')).value;
  assert.equal(operationalFolderAllowed(policy,root),true);
  assert.equal(operationalFolderAllowed(policy,selected),true);
- assert.equal(operationalFolderAllowed(policy,selected+'/vacinacao'),true);
+ assert.equal(operationalFolderAllowed(policy,selected+'/estresse'),true);
  assert.equal(operationalFolderAllowed(policy,child),false);
  assert.equal(operationalFolderAllowed(policy,root+'/cadastro-profissional'),false);
- assert.equal(operationalFolderAllowed(policy,root+'/pesquisas-institucionais/clima'),false);
- await run(store,{id:child,enabled:true,revision:4});
+ assert.equal(operationalFolderAllowed(policy,root+'/biosseguranca/vacinacao'),false);
+ await run(store,{id:child,enabled:true,revision:3});
  assert.equal(operationalFolderAllowed((await store.read('FA')).value,child),true);
 });
 
@@ -227,11 +229,36 @@ test('child activation remains blocked during failed preparation and resumes wit
 
 
 test('deep effective activation removes every disabled strict ancestor',async()=>{
- const store=memory(),root='funcional',parent=root+'/biosseguranca',selected=parent+'/dosimetria';
- await run(store,{id:root,enabled:false,revision:0});
- await run(store,{id:parent,enabled:false,revision:1});
- await run(store,{id:selected,enabled:true,revision:2});
+ const store=memory(),root='consultas',parent=root+'/pesquisas',selected=parent+'/clima';
+ await run(store,{id:parent,enabled:false,revision:0});
+ await run(store,{id:selected,enabled:true,revision:1});
  const policy=(await store.read('FA')).value;
  for(const id of [root,parent,selected])assert.equal(operationalFolderAllowed(policy,id),true,id);
- for(const id of [root+'/desempenho',parent+'/manual',parent+'/vacinacao'])assert.equal(operationalFolderAllowed(policy,id),false,id);
+ for(const id of [root+'/cadastro-profissional',parent+'/estresse',root+'/biosseguranca/vacinacao'])assert.equal(operationalFolderAllowed(policy,id),false,id);
+});
+
+test('FA no longer publishes a scoring folder but can resume from a historical policy', async () => {
+ const store=memory();
+ store.records.set('FA',{value:state(1,['desempenho/fa']),version:'old'});
+ await assert.rejects(run(store,{id:'desempenho/fa',enabled:true,revision:1}),{code:'FOLDER_POLICY_INPUT'});
+ assert.equal(store.writes.length,0);
+ const result=await run(store,{id,enabled:false,revision:1});
+ assert.equal(result.pending,false);
+ assert.deepEqual(store.records.get('FA').value.disabled,['desempenho/fa',id]);
+});
+
+test('políticas antigas da FD continuam legíveis sem permitir nova publicação das pastas retiradas',async()=>{
+ const store=memory(),old=['desempenho/fd','desempenho/sahmt'];
+ store.records.set('FA',{value:state(1,old),version:'old'});
+ for(const folder of old)await assert.rejects(run(store,{id:folder,enabled:true,revision:1}),{code:'FOLDER_POLICY_INPUT'});
+ assert.equal(store.writes.length,0);
+ assert.equal((await run(store,{id,enabled:false,revision:1})).pending,false);
+ assert.deepEqual(store.records.get('FD').value.disabled,[...old,id]);
+});
+test('liberar FB não reabre os caminhos históricos da FD',async()=>{
+ const store=memory();
+ store.records.set('FA',{value:state(1,['desempenho']),version:'old'});
+ await run(store,{id:'desempenho/fb',enabled:true,revision:1});
+ const disabled=store.records.get('FD').value.disabled;
+ for(const old of ['desempenho/fd','desempenho/sahmt'])assert.ok(disabled.includes(old));
 });

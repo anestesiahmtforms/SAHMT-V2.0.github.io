@@ -186,9 +186,9 @@ test('fechar a câmera durante a preparação da foto cancela a leitura dessa ca
 });
 
 const mainSource = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-const aiBinding = mainSource.slice(mainSource.indexOf('function bindLabelAi('), mainSource.indexOf('function renderTrainingAdminList('))
+const aiBinding = mainSource.slice(mainSource.indexOf('function bindLabelAi('), mainSource.indexOf('function timestampInputDate('))
   .replace("await import('./label-ai.js')", 'mockAi');
-const editorBinding = mainSource.slice(mainSource.indexOf('function beginLabelEdit(item)'), mainSource.indexOf('function exportLabelReport('));
+const editorBinding = mainSource.slice(mainSource.indexOf('function beginLabelEdit(item)'), mainSource.indexOf('function reportTimestamp('));
 
 function createAiHarness({enabled = true, cameraElements = null, extract = async () => ({patientName: 'PACIENTE FICTÍCIO', encounterCode: '12345', type: 'Consulta Pré-anestésica', creditor: 'Caixa', uncertain: []})} = {}) {
   const elements = cameraElements || new Map();

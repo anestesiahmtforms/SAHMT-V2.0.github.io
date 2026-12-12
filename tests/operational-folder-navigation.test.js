@@ -55,3 +55,9 @@ test('inactive directory exposes each nested folder without activity actions and
  assert.match(restricted,/Pública/);
  assert.doesNotMatch(restricted,/Restrita|Segredo/);
 });
+
+test('the performance directory offers current destinations only',()=>{
+ const html=renderOperationalFolderDirectory('desempenho');
+ assert.match(html,/Desempenho FB/);
+ assert.doesNotMatch(html,/Desempenho FA/);
+});

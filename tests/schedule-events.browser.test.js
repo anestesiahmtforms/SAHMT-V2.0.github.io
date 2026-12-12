@@ -63,7 +63,7 @@ test('Escala keeps contact, member choice, entry and reports inside one accessib
       let session={status:'signed-in',user:{uid:'one',email:'marcio.henrique82@gmail.com',emailVerified:true},profile:{role:'gestor',permissions:{eventsRead:true,eventsWrite:true,eventsManage:true}}};
       let appFeatures={},route='schedule',eventReportOpen=false,eventReportMode='daily',scheduleEventContext={},scheduleMemberChoice=null;
       let loadedEventMembers=[{sigla:'AB',name:'Ana'},{sigla:'CD',name:'Carlos'}];
-      let reads=0,closes=0;const todayInputValue=()=> '2026-11-08', currentRoute=()=>route;
+      let reads=0,closes=0;const localDateKey=()=> '2026-11-08', todayInputValue=localDateKey, currentRoute=()=>route;
       const can=p=>session.profile.role==='administrador_app'||session.profile.permissions[p]===true;
       const featureEnabledForRoute=()=>true,escapeHtml=String,contactActionLinks=()=>({phone:'5511999999999',email:'test@example.invalid',whatsApp:'https://example.invalid'});
       const closeReportLive=()=>closes++,loadEventReport=async()=>{reads++;return true},shareReportPdf=()=>{};
@@ -92,7 +92,9 @@ test('Escala keeps contact, member choice, entry and reports inside one accessib
         saves:()=>saves,canManage:()=>canManageScheduleEvents(),edit:()=>beginEventEdit({id:'event-1',date:'2026-10-14',eventType:'ATRASO',memberSigla:'AB',memberStatus:'Ana',delayMultiple:1,payer:'Ana',creditor:'CAIXA DA EQUIPE',amountToPay:200,version:1}),
         scopeCurrent:()=>reportScopeCurrent({kind:'events',uid:'one',permissionKey:'allowed',mode:eventReportMode,day:document.querySelector('#event-report-day').value,month:document.querySelector('#event-report-month').value,targetNode:document.querySelector('#event-report-results')})};
     `});
+    assert.deepEqual(errors,[]);
     await page.locator('#open').click();
+    assert.deepEqual(errors,[]);
     assert.equal(await page.locator('dialog[open]').count(), 1);
     await page.getByRole('link', {name: 'Ligar', exact: true}).waitFor();
     await page.getByRole('button', {name: 'Lançar evento de escala'}).click();

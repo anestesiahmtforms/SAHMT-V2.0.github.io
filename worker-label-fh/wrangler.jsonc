@@ -20,7 +20,7 @@
   "vars": {
     "MODULE_STATION": "FH",
     "MODULE_PROJECT_ID": "sahmt-etiquetas-fh",
-    "MODULE_CUTOVER_ACTIVE": "false",
+    "MODULE_CUTOVER_ACTIVE": "true",
     "FA_PUBLIC_API_KEY": "AIzaSyDg7plEPhaIieyDP3z462gxG9cY_OQCzvA",
     "ALLOWED_ORIGINS": "https://anestesiahmtforms.github.io"
   }

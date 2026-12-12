@@ -64,16 +64,12 @@ function oscDocKey_(doc) {
   if (!/^(events)\/[^/]+$/.test(key)) oscFail_('CONTROLE_RECURSO_INVALIDO');
   return key;
 }
-function oscCatalog_() { return {}; }
-function oscRow_(table, doc, catalog) {
+function oscRow_(table, doc) {
   const f = firestoreFieldsToJs_(doc.fields), key = oscDocKey_(doc);
   const row = table.columns.map(function (c) {
     let v = f[c[0]];
     if (c[2] === 'date') return v ? Utilities.parseDate(String(v), OSC.timezone, 'yyyy-MM-dd') : '';
-    if (c[2] === 'station') return oscSafeText_(catalog[v] || v);
-    if (c[2] === 'list') return oscSafeText_((v || []).join(', '));
     if (c[2] === 'money' || c[2] === 'number') return typeof v === 'number' ? v : '';
-    if (c[0] === 'condition' && v === 'NAO') return 'NÃO';
     return oscSafeText_(v);
   });
   return row.concat([oscSafeText_(f.createdByName || ''), f.createdAt instanceof Date ? f.createdAt : '',
@@ -121,7 +117,7 @@ function oscFormat_(sheet, table) {
   table.columns.forEach(function (c,i) {
     const format = c[2] === 'date' ? 'dd/MM/yyyy' : c[2] === 'money' ? '"R$" #,##0.00' : c[2] === 'number' ? '0' : '@';
     sheet.getRange(2,i+1,sheet.getMaxRows()-1,1).setNumberFormat(format);
-    sheet.setColumnWidth(i+1,['description','occurrence','patientName','memberStatus'].indexOf(c[0]) >= 0 ? 260 : 165);
+    sheet.setColumnWidth(i+1,['description','memberStatus'].indexOf(c[0]) >= 0 ? 260 : 165);
   });
   sheet.getRange(2,table.columns.length+2,sheet.getMaxRows()-1,2).setNumberFormat('dd/MM/yyyy HH:mm');
   sheet.setColumnWidths(table.columns.length+1,4,185);
@@ -146,7 +142,7 @@ function prepararControleOperacionalV1() {
     if (props.getProperty(OSC.ready) === 'YES') return oscResult_('CONTROLE_JA_PREPARADO');
     // Every existing register must be empty for the initial layout migration.
     OSC.tables.forEach(function(t) { const s=book.getSheetByName(t.name); if(s && s.getLastRow()>1) oscFail_('CONTROLE_ABA_JA_PREENCHIDA'); });
-    const started = new Date().toISOString(), catalog = oscCatalog_(book,true), records = {}, all = [];
+    const started = new Date().toISOString(), records = {}, all = [];
     OSC.tables.forEach(function(t) { records[t.collection]=oscList_(t.collection); all.push.apply(all,records[t.collection]); });
     oscBackup_(book,all);
     const state = new Map(), counts = {};
@@ -157,7 +153,7 @@ function prepararControleOperacionalV1() {
       records[t.collection].forEach(function(doc) {
         const f=firestoreFieldsToJs_(doc.fields), key=oscDocKey_(doc);
         if (f.sheetDeleted === true || f.active === false) return;
-        const cells=oscRow_(t,doc,catalog);
+        const cells=oscRow_(t,doc);
         rows.push(cells); state.set(key,{updateTime:doc.updateTime,cells:oscCanonical_(cells),deleted:false});
       });
       const width=oscHeaders_(t).length;
@@ -176,8 +172,6 @@ function prepararControleOperacionalV1() {
     if(editors.length)protection.removeEditors(editors);
     if(protection.canDomainEdit())protection.setDomainEdit(false);
     ledger.hideSheet();
-    oscSummary_(book,state);
-    oscTranslateLegacyHeaders_(book);
     OSC.tables.forEach(function(t) { props.setProperty(OSC.cursor+t.collection,JSON.stringify({timestamp:started})); });
     props.setProperty(OSC.ready,'YES'); props.setProperty(OSC.enabled,'NO');
     return oscResult_('CONTROLE_CARGA_INICIAL_CONCLUIDA', {counts:counts,firestoreWrites:0});
@@ -261,7 +255,7 @@ function oscParseDate_(value) {
   if(!/^\d{4}-\d{2}-\d{2}$/.test(text) || !Number.isFinite(Date.parse(text+'T12:00:00Z')) || new Date(text+'T12:00:00Z').toISOString().slice(0,10)!==text) oscFail_('CONTROLE_DATA_INVALIDA');
   return text;
 }
-function oscEditedFields_(table,cells,baseline,catalog) {
+function oscEditedFields_(table,cells,baseline) {
   const changes={}, count=table.columns.length, normalized=oscCanonical_(cells);
   // No privilege, author, key, version, timestamps or status edits are accepted from cells.
   for(let i=count;i<cells.length;i++) if(i!==count+3 && normalized[i]!==baseline.cells[i]) oscFail_('CONTROLE_COLUNA_TECNICA_ALTERADA');
@@ -270,42 +264,23 @@ function oscEditedFields_(table,cells,baseline,catalog) {
     let v=cells[i];
     if(c[2]==='date') v=oscParseDate_(v);
     else if(c[2]==='money'||c[2]==='number') {
-      if(v===''&&c[0]==='amount') v=null;
-      else if(typeof v!=='number'||!Number.isFinite(v)||v<0) oscFail_('CONTROLE_VALOR_INVALIDO');
-    } else if(c[2]==='station') {
-      const matches=Object.keys(catalog).filter(function(id){return catalog[id]===String(v);});
-      if(matches.length!==1) oscFail_('CONTROLE_ARSENAL_INVALIDO'); v=matches[0];
-    } else if(c[2]==='list') v=String(v).split(',').map(function(x){return x.trim().toUpperCase();}).filter(Boolean);
-    else {v=String(v).trim(); if(/^[=+@]/.test(v)) oscFail_('CONTROLE_FORMULA_NAO_PERMITIDA');}
+      if(typeof v!=='number'||!Number.isFinite(v)||v<0) oscFail_('CONTROLE_VALOR_INVALIDO');
+    } else {v=String(v).trim(); if(/^[=+@]/.test(v)) oscFail_('CONTROLE_FORMULA_NAO_PERMITIDA');}
     if(typeof v==='string'&&v.length>2000) oscFail_('CONTROLE_TEXTO_MUITO_LONGO');
-    if(c[0]==='condition') v=v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
     changes[c[0]]=v;
   });
   return changes;
 }
 function oscValidate_(table,fields) {
   oscParseDate_(fields.date);
-  if(table.collection==='checklists') {
-    if(['SIM','NAO'].indexOf(fields.condition)<0 || !fields.stationId) oscFail_('CONTROLE_CONDICAO_INVALIDA');
-    if(fields.condition==='NAO'&&!String(fields.occurrence||'').trim()) oscFail_('CONTROLE_OCORRENCIA_OBRIGATORIA');
-    fields.status=fields.condition==='SIM'?'COMPLETED':'MAINTENANCE';
-    if(fields.condition==='SIM') fields.occurrence='';
-  } else if(table.collection==='labels') {
-    if(['Particular','Complementação','Convênio','Consulta Pré-anestésica','SADT'].indexOf(fields.type)<0 ||
-      ['Caixa','Plantão','Plantão/Caixa'].indexOf(fields.creditor)<0 || !fields.patientName || String(fields.patientName).length>160 || !fields.encounterCode) oscFail_('CONTROLE_ETIQUETA_INVALIDA');
-    if(fields.amount!=null&&(!Number.isFinite(fields.amount)||fields.amount<0)) oscFail_('CONTROLE_VALOR_INVALIDO');
-    if(!Array.isArray(fields.staffSiglas)||fields.staffSiglas.length>20 || new Set(fields.staffSiglas).size!==fields.staffSiglas.length ||
-      (fields.creditor==='Caixa'?fields.staffSiglas.length!==0:fields.staffSiglas.length===0)) oscFail_('CONTROLE_PLANTONISTAS_INVALIDOS');
-    fields.consultation=fields.type==='Consulta Pré-anestésica';
-  } else {
-    const type=String(fields.eventType||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-    if(['pessoal','ferias','atraso','suporte','gestao','congresso','saude','ausencia','outros'].indexOf(type)<0 ||
-      (type!=='suporte'&&!fields.memberStatus)||!fields.payer||!fields.creditor) oscFail_('CONTROLE_EVENTO_INVALIDO');
-    if(type==='outros'&&!fields.description) oscFail_('CONTROLE_DESCRICAO_OBRIGATORIA');
-    if(['atraso','outros'].indexOf(type)>=0 && (!Number.isInteger(fields.delayMultiple)||fields.delayMultiple<0||fields.delayMultiple>6)) oscFail_('CONTROLE_ATRASO_INVALIDO');
-    if(type!=='atraso'&&(!fields.substitute||!fields.shift)) oscFail_('CONTROLE_SUBSTITUTO_TURNO_OBRIGATORIOS');
-    if(!Number.isFinite(fields.amountToPay)||fields.amountToPay<0) oscFail_('CONTROLE_VALOR_INVALIDO');
-  }
+  if(table.collection!=='events') oscFail_('CONTROLE_RECURSO_INVALIDO');
+  const type=String(fields.eventType||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+  if(['pessoal','ferias','atraso','suporte','gestao','congresso','saude','ausencia','outros'].indexOf(type)<0 ||
+    (type!=='suporte'&&!fields.memberStatus)||!fields.payer||!fields.creditor) oscFail_('CONTROLE_EVENTO_INVALIDO');
+  if(type==='outros'&&!fields.description) oscFail_('CONTROLE_DESCRICAO_OBRIGATORIA');
+  if(['atraso','outros'].indexOf(type)>=0 && (!Number.isInteger(fields.delayMultiple)||fields.delayMultiple<0||fields.delayMultiple>6)) oscFail_('CONTROLE_ATRASO_INVALIDO');
+  if(type!=='atraso'&&(!fields.substitute||!fields.shift)) oscFail_('CONTROLE_SUBSTITUTO_TURNO_OBRIGATORIOS');
+  if(!Number.isFinite(fields.amountToPay)||fields.amountToPay<0) oscFail_('CONTROLE_VALOR_INVALIDO');
   return fields;
 }
 function oscGet_(key) {
@@ -321,7 +296,7 @@ function oscPlanMutation_(table,current,baseline,changes,remove,archiveId,now) {
   const after=remove?{id:key.split('/')[1],active:false,sheetDeleted:true,sheetArchiveId:archiveId,
     deletedAt:now,updatedAt:now,version:(Number(before.version)||1)+1}:
     oscValidate_(table,Object.assign({},before,changes,{updatedAt:now,version:(Number(before.version)||1)+1,lastEditSource:'PLANILHA'}));
-  // A tombstone omits date/createdAt/stationId, so existing report queries exclude it.
+  // A tombstone omits date/createdAt, so existing report queries exclude it.
   // The ID remains occupied, preventing delayed offline creates from resurrecting it.
   const archive={sourceKey:key,sourceUpdateTime:current.updateTime,action:remove?'EXCLUSAO':'EDICAO',
     snapshotJson:JSON.stringify(current),createdAt:now,source:'PLANILHA',actor:'EDITOR_DA_PLANILHA'};
@@ -359,7 +334,7 @@ function oscErrorCode_(error) {
 function oscRun_(mode,event) {
   if(sahmtV2Properties_().getProperty(OSC.enabled)!=='YES')return oscResult_('CONTROLE_DESATIVADO');
   return oscLocked_(function() {
-    const book=oscBook_(), state=oscState_(book), catalog=oscCatalog_(book,false), views={},result={updated:0,removed:0,received:0,conflicts:0};
+    const book=oscBook_(), state=oscState_(book), views={},result={updated:0,removed:0,received:0,conflicts:0};
     OSC.tables.forEach(function(t){views[t.collection]=oscRows_(book,t);views[t.collection].rows.forEach(function(_,key){if(!state.has(key))oscFail_('CONTROLE_LINHA_SEM_ORIGEM');});});
     // Deletion intent only comes from a real row-removal trigger after a complete baseline.
     if(mode==='REMOVE_ROW') {
@@ -371,7 +346,7 @@ function oscRun_(mode,event) {
       const t=oscTable_(key.split('/')[0]), view=views[t.collection], row=view.rows.get(key);
       try {
         if(!row && s.intent!=='DELETE')return; // Missing rows alone cannot authorize deletion.
-        const changes=row?oscEditedFields_(t,row.cells,s,catalog):{}, remove=!row&&s.intent==='DELETE';
+        const changes=row?oscEditedFields_(t,row.cells,s):{}, remove=!row&&s.intent==='DELETE';
         if(!remove&&!Object.keys(changes).length){delete s.error;return;}
         if(row && view.sheet.getRange(row.number,1,1,row.cells.length).getFormulas()[0].some(Boolean)) oscFail_('CONTROLE_FORMULA_NAO_PERMITIDA');
         const updated=oscApply_(book,t,key,s,changes,remove,function(){
@@ -379,7 +354,7 @@ function oscRun_(mode,event) {
           return remove?!latest:Boolean(latest&&oscEqual_(latest.cells,row.cells));
         });
         if(remove){s.deleted=true;delete s.intent;s.updateTime=updated.updateTime;result.removed++;}
-        else { const cells=oscRow_(t,updated,catalog); oscSetRow_(view,t,key,cells); state.set(key,{updateTime:updated.updateTime,cells:oscCanonical_(cells),deleted:false}); result.updated++; }
+        else { const cells=oscRow_(t,updated); oscSetRow_(view,t,key,cells); state.set(key,{updateTime:updated.updateTime,cells:oscCanonical_(cells),deleted:false}); result.updated++; }
         oscSaveState_(book,state);
       } catch(error) {
         result.conflicts++;
@@ -402,13 +377,12 @@ function oscRun_(mode,event) {
         if(old&&old.updateTime===doc.updateTime){next=candidate;return;}
         if(old&&!old.deleted&&(!row||!oscEqual_(row.cells.slice(0,t.columns.length),old.cells.slice(0,t.columns.length)))){blocked=true;return;}
         if(f.sheetDeleted||f.active===false){ if(row){view.sheet.getRange(row.number,1,1,oscHeaders_(t).length).clearContent();view.rows.delete(key);} state.set(key,{updateTime:doc.updateTime,cells:old?old.cells:[],deleted:true}); }
-        else {const cells=oscRow_(t,doc,catalog);oscSetRow_(view,t,key,cells);state.set(key,{updateTime:doc.updateTime,cells:oscCanonical_(cells),deleted:false});result.received++;}
+        else {const cells=oscRow_(t,doc);oscSetRow_(view,t,key,cells);state.set(key,{updateTime:doc.updateTime,cells:oscCanonical_(cells),deleted:false});result.received++;}
         next=candidate;
       });
       oscSaveState_(book,state);
       if(!blocked)p.setProperty(OSC.cursor+t.collection,JSON.stringify(next));
     });
-    oscSummary_(book,state);
     const status=book.getSheetByName('Controle da sincronização')||book.insertSheet('Controle da sincronização');
     status.getRange(1,1,5,2).setValues([['CONTROLE DOS LANÇAMENTOS',''],['Última execução',new Date()],['Atualizações na planilha',result.received],['Alterações enviadas ao banco',result.updated+result.removed],['Pendências de revisão',result.conflicts]]);
     status.getRange(2,2).setNumberFormat('dd/MM/yyyy HH:mm');status.setColumnWidths(1,2,290);
@@ -421,8 +395,6 @@ function oscIncrementalQuery_(table,cursor) {
   else structured.where={fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN_OR_EQUAL',value:{timestampValue:cursor.timestamp}}};
   return {structuredQuery:structured};
 }
-function oscSummary_() {}
-function oscTranslateLegacyHeaders_() {}
 function restaurarUltimaExclusaoPlanilhaV1() {
   oscOwner_();
   return oscLocked_(function(){

@@ -52,24 +52,25 @@ export function createManagementAuthWorker({buildRuntime,buildOperationalRuntime
 
   return Object.freeze({
     async fetch(request, env, context) {
-      if (new URL(request.url).pathname === '/v1/diretrizes/reading') {
+      const {pathname} = new URL(request.url);
+      if (pathname === '/v1/diretrizes/reading') {
         const origin=request.headers.get('Origin');
         const headers={'Cache-Control':'no-store',Vary:'Origin'};
         if(origin==='https://anestesiahmtforms.github.io')Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type'});
         if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
         return Response.json({code:'READING_RETIRED'},{status:410,headers});
       }
-      if (new URL(request.url).pathname === '/v1/qmentum/prints') {
+      if (pathname === '/v1/qmentum/prints') {
         if(env?.QMENTUM_WRITE_ENABLED!=='true'||request.method!=='POST')return relayQmentumPrints(request,env||{});
         try {const runtime=await operationalFor(env);if(runtime.maxRequestMs<55000)return relayQmentumPrints(request,env);return await relayQmentumPrints(request,env,{admitRequest:runtime.admitRequest});}
         catch{return relayQmentumPrints(request,env);}
       }
-      if (new URL(request.url).pathname === '/v1/qmentum/write') {
+      if (pathname === '/v1/qmentum/write') {
         if(env?.QMENTUM_WRITE_ENABLED!=='true'||request.method!=='POST')return relayQmentumWrite(request,env||{});
         try {const runtime=await operationalFor(env);if(runtime.maxRequestMs<55000)return relayQmentumWrite(request,env);return await relayQmentumWrite(request,env,{admitRequest:runtime.admitRequest});}
         catch{return relayQmentumWrite(request,env);}
       }
-      if (new URL(request.url).pathname === '/v1/evaluation/occurrence') {
+      if (pathname === '/v1/evaluation/occurrence') {
         if (env?.OCCURRENCE_SCORING_ENABLED !== 'true' || request.method !== 'POST') return relayOccurrenceScore(request, env || {});
         try {
           const runtime = await operationalFor(env);
@@ -77,13 +78,12 @@ export function createManagementAuthWorker({buildRuntime,buildOperationalRuntime
           return await relayOccurrenceScore(request, env, {admitRequest: runtime.admitRequest});
         } catch { return relayOccurrenceScore(request, env); }
       }
-      if (new URL(request.url).pathname === '/v1/operational-sheets/notify')
+      if (pathname === '/v1/operational-sheets/notify')
         return relayOperationalSheet(request, env);
-      if(env?.MANAGEMENT_SECONDARY_AUTH_RETIRED==='true'&&new URL(request.url).pathname!=='/v1/auth/first-login')return disabled(request);
+      if(env?.MANAGEMENT_SECONDARY_AUTH_RETIRED==='true'&&pathname!=='/v1/auth/first-login')return disabled(request);
       try {
         await runtimeFor(env);
-        const url = new URL(request.url);
-        if (url.pathname === '/v1/auth/first-login') return await firstLoginHandlers.get(env)(request, env, context);
+        if (pathname === '/v1/auth/first-login') return await firstLoginHandlers.get(env)(request, env, context);
         return await handlers.get(env)(request, env, context);
       } catch {
         // No configuration or adapter detail reaches the public endpoint.

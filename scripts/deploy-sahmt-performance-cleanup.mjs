@@ -16,8 +16,10 @@ const source=async raw=>{
 const [processor,scheduler,processorBefore,schedulerBefore,settings,schedulerSettings,schedules]=await Promise.all([
  compile('worker-indicators/worker.js'),compile('worker-fd-scheduler/worker.js'),cf.request('',{raw:true}),cf.schedulerRequest('',{raw:true}),cf.request('/settings'),cf.schedulerRequest('/settings'),cf.schedulerRequest('/schedules')
 ]);
-if(!schedulerSettings.bindings.some(b=>b.name==='FD_INDICATOR_EXECUTOR'&&b.type==='service'&&b.service==='sahmt-indicators'))throw Error('CLEANUP_SCHEDULER_BINDING_INVALID');
-const report={code:'SAHMT_ONLY_READY',processorSha256:hash(processor),schedulerSha256:hash(scheduler),legacyActionsEnabled:false,flagsChanged:false,businessWrites:0};
+// The binding may already have been detached. Refuse unexpected targets.
+const executor=schedulerSettings.bindings.find(b=>b.name==='FD_INDICATOR_EXECUTOR');
+if(executor&&(executor.type!=='service'||executor.service!=='sahmt-indicators'))throw Error('CLEANUP_SCHEDULER_BINDING_INVALID');
+const report={code:'FD_RETIREMENT_READY',processorSha256:hash(processor),schedulerSha256:hash(scheduler),legacyActionsEnabled:false,flagsChanged:false,businessWrites:0};
 if(!process.argv.includes('--apply')){console.log(JSON.stringify(report));process.exit(0);}
 await mkdir('.local-preview/sahmt-platform-retirement',{recursive:true});
 await writeFile('.local-preview/sahmt-platform-retirement/before.dpapi.json',JSON.stringify(await sealPrivateJson({processorBefore,schedulerBefore,settings,schedulerSettings,schedules})));
@@ -37,9 +39,9 @@ for(const [before,after]of [[settings,afterSettings],[schedulerSettings,afterSch
 }
 if(JSON.stringify(afterSchedules)!==JSON.stringify(schedules))throw Error('CLEANUP_SCHEDULE_CHANGED');
 const endpoint='https://sahmt-indicators.anestesiahmtforms4.workers.dev/v1/indicators',guards=[];
-for(const [action,expected]of [['BOOTSTRAP',404],['REFRESH',404],['GET_PERFORMANCE',404],['GET_SAHMT_PERFORMANCE',401]]){
+for(const action of ['BOOTSTRAP','REFRESH','GET_PERFORMANCE','GET_SAHMT_PERFORMANCE']){
  const response=await fetch(endpoint,{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},body:JSON.stringify({action,input:{}}),signal:AbortSignal.timeout(25000)});
- const body=await response.json();if(response.status!==expected)throw Error('CLEANUP_LIVE_GUARD_FAILED_'+action+'_'+response.status);guards.push({action,status:response.status,code:body.code});
+ const body=await response.json();if(response.status!==410||body.code!=='SAHMT_PERFORMANCE_MOVED_TO_FK')throw Error('CLEANUP_LIVE_GUARD_FAILED_'+action+'_'+response.status);guards.push({action,status:response.status,code:body.code});
 }
-const result={...report,code:'SAHMT_ONLY_DEPLOYED',guards,schedulePreserved:true,secretsPreserved:true,obsoleteBindingsRemoved:true,at:new Date().toISOString()};
+const result={...report,code:'FD_RETIREMENT_DEPLOYED',guards,schedulePreserved:true,secretsPreserved:true,obsoleteBindingsRemoved:true,at:new Date().toISOString()};
 await writeFile('.local-preview/sahmt-platform-retirement/deployed.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));

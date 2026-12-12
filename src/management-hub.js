@@ -162,7 +162,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
    if(item.access==='communication'&&!communicationAllowed)return '';
    if(item.access==='fiControl'&&access.fiControl!==true)return '';
    if(['surveys','enquetes','consultations','tools'].includes(panel)&&!itemNavigable(item))return '';
-   if(['performance','faPerformance','fcPerformance'].includes(item.access)&&access[item.access]!==true)return '';
+   if(['performance','fcPerformance'].includes(item.access)&&access[item.access]!==true)return '';
    const state=panelFolderState(item.panel||item.route);
    const allowed=itemNavigable(item);
    return '<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'"'+' data-folder-state="'+(state||'')+'"'+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="management-hub-label">'+(item.route==='training'&&fbPerformanceReleased?'Desempenho FB':item.label)+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>';

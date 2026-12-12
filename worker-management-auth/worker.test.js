@@ -116,3 +116,14 @@ test('a denial from the broker remains sanitized at the Worker edge', async () =
   assert.equal(response.status, 403);
   assert.equal(body.includes(faIdToken), false);
 });
+
+test('a retired FA exchange resolves its route once and never initializes the broker', async () => {
+  const incoming = request();
+  let reads = 0, starts = 0;
+  Object.defineProperty(incoming, 'url', {get() { reads++; return endpoint; }});
+  const app = createManagementAuthWorker({buildRuntime: async () => { starts++; }});
+  const response = await app.fetch(incoming, {MANAGEMENT_SECONDARY_AUTH_RETIRED:'true'});
+  assert.equal(response.status, 503);
+  assert.equal(starts, 0);
+  assert.equal(reads, 1);
+});

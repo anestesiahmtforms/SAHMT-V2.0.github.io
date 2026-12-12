@@ -12,12 +12,13 @@ const wiring=main.slice(main.indexOf('const connectionRecovery=createConnectionL
 const harness=`
 import {createConnectionLifecycle} from '/src/connection-lifecycle.js';
 import {operationalBackend} from '/src/operational-backend.js';
+const app=document.body;
 const session={status:'signed-in',user:{uid:'synthetic-user'},offline:false};
 let onlineValidationRequired=false,forced=false,suspendedReportScopes=[];
 const calls=[],reports=new Map(['events','labels','checklist'].map(kind=>[kind,{kind,key:kind,uid:session.user.uid,warm:false}]));
 const reportStates=new Map(),startupReports={clear(){}},fixtureRuntime={maintainGoogleProjectSessions:async()=>({status:'ready'})};
 const isOfflineRuntimeForced=()=>forced,setOfflineRuntimeMode=value=>forced=value;
-const cleanupCurrentModule={suspend(){calls.push('suspend');},resume(){calls.push('resume');}};
+const cleanupCurrentModule={resumeLocal(){calls.push('resume-local');},suspend(){calls.push('suspend');},resume(){calls.push('resume');}};
 const revalidateOnlineSession=async()=>{session.offline=false;forced=false;};
 const liveReports={get:kind=>reports.has(kind)?{snapshot:()=>({scope:reports.get(kind),state:'server'})}:null,
  setOnline(){},close:kind=>reports.delete(kind),open:(kind,scope)=>{reports.set(kind,scope);calls.push((scope.localOnly?'local:':'server:')+kind);},refresh(){}};
@@ -58,8 +59,10 @@ test('FA → FB → browser Back repeatedly resumes suspended reports without re
    assert.equal(state.calls.filter(value=>value==='suspend').length,cycle);
    for(const kind of ['events','labels','checklist']){
     assert.equal(state.calls.filter(value=>value==='server:'+kind).length,cycle,'one confirmed server subscription per return');
-    const firstLocal=state.calls.indexOf('local:'+kind),firstServer=state.calls.indexOf('server:'+kind);
-    assert.ok(firstLocal>=0&&firstLocal<firstServer,'local content must be available before server confirmation');
+    const departure=state.calls.lastIndexOf('suspend');
+    const local=state.calls.indexOf('resume-local',departure);
+    assert.ok(local>departure&&local<state.calls.lastIndexOf('server:'+kind),'resume the view before reconnecting');
+    assert.equal(state.calls.includes('local:'+kind),false,'never reopen a retired offline report');
    }
   }
   assert.deepEqual(errors,[]);

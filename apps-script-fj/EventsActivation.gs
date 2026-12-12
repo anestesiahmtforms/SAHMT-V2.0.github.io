@@ -15,7 +15,7 @@ function prepararEventosEscalaFJ() {
       documents.forEach(function(doc) {
         const data = firestoreFieldsToJs_(doc.fields || {});
         if (data.active === false || data.sheetDeleted === true) return;
-        const key = oscDocKey_(doc), cells = oscRow_(table, doc, {});
+        const key = oscDocKey_(doc), cells = oscRow_(table, doc);
         const row = view.rows.get(key);
         if (!row || !oscEqual_(row.cells, cells)) throw Error('FJ_EVENTOS_COPIA_DIVERGENTE');
         expected.set(key, true);

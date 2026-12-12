@@ -1,5 +1,7 @@
 # FE performance relay deployment
 
+> **Histórico de 07/11/2026.** O encaminhamento da FE para a FD foi retirado. Os comandos abaixo estão obsoletos. Para a publicação conjunta, consulte o [registro de migração da Central](central-pontuacao-migracao.md).
+
 The relay runs in the existing FE Worker and uses its existing service-account secret. It exposes only fixed performance projections; it does not grant FD Firestore list permissions or expose survey answers.
 
 Both commands below default to read-only remote preflight and bundle compilation:

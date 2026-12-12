@@ -31,5 +31,12 @@ test('FA dependency verification accepts the shared view while rejecting unrelat
   writeFileSync(join(root,'src/view.js'),"import '../src/firebase-project-auth-browser.js';");
   writeFileSync(join(root,'src/firebase-project-auth-browser.js'),'');
   const retired=check();assert.notEqual(retired.status,0);assert.match(retired.stderr,/FA_RETIRED_RUNTIME_REACHABLE/);
+  for (const file of ['offline-operational-snapshot','offline-report-ui','offline-schedule','offline-outbox-policy','offline-readiness','occurrence-outbox-sync']) {
+   writeFileSync(join(root,'src/view.js'),"import './"+file+".js';");
+   writeFileSync(join(root,'src/'+file+'.js'),'');
+   const result=check();
+   assert.notEqual(result.status,0,file);
+   assert.match(result.stderr,/FA_RETIRED_RUNTIME_REACHABLE/);
+  }
  }finally{rmSync(root,{recursive:true,force:true});}
 });

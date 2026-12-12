@@ -211,3 +211,14 @@ test('disabled year end folder denies participants and permits active administra
  }
  await assertSucceeds(getDoc(doc(context('admin'),base+'/summary/totals')));
 });
+
+test('a composição FE impede a gravação por perfil de demonstração mesmo com categoria válida',async()=>{
+ const preview='sahmtbh@gmail.com',key=createHash('sha256').update(JSON.stringify(preview)).digest('hex');
+ await env.withSecurityRulesDisabled(async c=>{
+  await setDoc(doc(c.firestore(),'userCategories',key),{...assignment('one'),email:preview});
+ });
+ const db=context('one',{email:preview});
+ await assertSucceeds(getDoc(totalsRef(db)));
+ await assertFails(confirm(db,'one'));
+ assert.equal((await getDoc(ownRef(context('admin'),'one'))).exists(),false);
+});

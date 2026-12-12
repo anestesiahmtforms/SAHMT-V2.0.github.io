@@ -384,6 +384,8 @@ function applyEvaluationAwardDesired_(input, options) {
 
 function evaluationApplyChecklistTransfer_(day, responsibleUid, signerUid, signatureId, options) {
   options = options || {};
+  const moved = typeof sahmtFgRetired_ === 'function' && sahmtFgRetired_();
+  if (moved && !options.correction) throw new Error('FG_SOURCE_MOVED');
   if (!options.transaction) {
     evaluationAssertOperator_(true);
     return evaluationRunTransaction_(function (transaction) {
@@ -392,6 +394,7 @@ function evaluationApplyChecklistTransfer_(day, responsibleUid, signerUid, signa
     });
   }
   const previous = evaluationGet_('evaluationChecklistTransfers', day, options.transaction);
+  if (moved && !previous) throw new Error('FG_SOURCE_MOVED');
   if (previous && previous.members) Object.keys(previous.members).forEach(function (uid) {
     const id = evaluationAwardId_({uid: uid, category: 'PERFORMANCE', modality: 'CHECKLIST', creditScopeId: 'checklist-' + day, version: 1});
     const award = evaluationGet_('evaluationAwards', id, options.transaction);

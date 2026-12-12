@@ -11,7 +11,7 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
  const [main,router,prefix]=await Promise.all(['src/main.js','src/router.js','tests/app-updates-control.fixture.js'].map(path=>readFile(path,'utf8')));
  const render=main.slice(main.indexOf('async function render() {'),main.indexOf('function renderOnlineGate()'));
  const click=main.slice(main.lastIndexOf("document.addEventListener('click',async event=>{"),main.indexOf('const targetedAppUpdates='));
- const administration=main.slice(main.indexOf('async function preparePeopleAdministration('),main.indexOf('async function loadLabelPermissionDirectory('));
+ const administration=main.slice(main.indexOf('async function preparePeopleAdministration('),main.indexOf('async function loadDailyChecklist('));
  const runtime=prefix+'\n'+router.replace(/^import .*;\r?\n/gm,'').replaceAll('export ','')+'\n'+render+'\n'+click+'\n'+administration+
   "\nwindow.addEventListener('hashchange',()=>render());await render();window.controlFixture.ready=true;";
  const reads=[],profileChanges=[],errors=[];

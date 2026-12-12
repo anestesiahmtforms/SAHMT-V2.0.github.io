@@ -37,7 +37,7 @@ import {reconcileReportMarkup} from './report-dom.js';
 import {firebaseConfigured} from './firebase-app.js';
 import {retryAuthenticatedProfile, signInGoogle, signOutGlobal, watchSession} from './auth.js';
 import {currentRoute, isAppUpdateRequired, navigate, shouldRenderHashChange} from './router.js';
-import {confirmQueuedOperation, discardCachedTrainingProgress, listPendingTrainingProgress, listUnsettledOperations, nextQueuedAttemptAt, operationCounts, pendingTrainingProgressCount, readCachedSchedule, readSafeCache, readFreshSafeCache, removeQueuedOperation, requiresSendConfirmation, retryFailedOperation, retryFailedOperations, retryableFailedOperationCount, writeSafeCache} from './outbox.js';
+import {listUnsettledOperations, readCachedSchedule, readSafeCache, readFreshSafeCache, writeSafeCache} from './outbox.js';
 import {eventAmountToPay, eventFieldRules, validateEventForm} from './event-form.js';
 import {isValidDateKey, localDateKey, scheduleTodayWeekday, shiftDateKey} from './schedule-date.js';
 import {buildScheduleView} from './schedule-view.js';
@@ -59,21 +59,14 @@ const climateSurveyEnabled = import.meta.env.VITE_CLIMATE_SURVEY_ENABLED === 'tr
 import {canManageManagementDocuments} from './document-access.js';
 import {checklistDayMode, checklistConferenceReadiness, resolveChecklistDayRecord, summarizeChecklistDay, summarizeChecklistMonth} from './checklist-date.js';
 import {checklistScoringDayExemption} from './checklist-calendar.js';
-import {mountOfflineOperationalDashboard, offlineOperationalDashboardMarkup, offlineOperationalCacheId, readOfflineOperationalSnapshot, writeOfflineOperationalSnapshot} from './offline-operational-snapshot.js';
-import {bindOfflineOperationalReports} from './offline-report-ui.js';
-import {cacheOfflineScheduleImages, offlineScheduleGalleryMarkup} from './offline-schedule.js';
-import {checklistCacheId, checklistCachedCatalogMatches, operationalReportCacheId} from './offline-report-cache.js';
+import {operationalReportCacheId} from './offline-report-cache.js';
 import {setOfflineRuntimeMode, isOfflineRuntimeForced} from './offline-runtime-mode.js';
 import {isFirestoreCacheFallbackError} from './offline-cache.js';
-import {isOfflineOperationAuthorized} from './offline-outbox-policy.js';
 import {operationalBackend} from './operational-backend.js';
 import {installOperationalDrafts} from './offline-form-drafts.js';
-import {inspectOfflineReadiness, operationalAssetsReady, inspectDeviceStorage} from './offline-readiness.js';
 import {localChecklistConferenceReady} from './offline-checklist-conference.js';
-import {projectPendingSchedule} from './offline-schedule-overlay.js';
-import {resolveChecklistRotation} from './checklist-rotation.js';
 import {subscribeReportWithDeadline} from './report-deadline.js';
-import {saveOperationalDraft, readOperationalDraft, removeOperationalDraft, listOperationalDrafts} from './outbox.js';
+import {saveOperationalDraft, readOperationalDraft, removeOperationalDraft} from './outbox.js';
 import {DEFAULT_APP_FEATURES, featureEnabledForRoute, normalizeAppFeatures} from './feature-flags.js';
 import {contactActionLinks} from './contact-actions.js';
 import {MANAGEMENT_AREA_SEED} from './management-seed.js';
@@ -98,7 +91,6 @@ import {activityDestination,activitySelectionFor,surveyActivityPanels} from './c
 import './communication.css';
 import {loadCommunicationModules,preloadCommunicationModules} from './communication-loader.js';
 import {googleProjectAuthEnabled} from './google-project-auth-config.js';
-import {isSahmtPerformanceAction} from './sahmt-performance-actions.js';
 const app = document.querySelector('#app');
 try {await discardLegacyOfflineData();}
 catch(error){
@@ -107,7 +99,6 @@ catch(error){
   throw error;
 }
 const pendingSyncBanner={reset(){},update(){},pending(){},confirmed(){}};
-let syncNoticeSequence=0;
 installMaterialViewer(document);
 let startupBannerActive = firebaseConfigured && !consumeModuleNavigation();
 const startupReports = createStartupReportCache();
@@ -204,19 +195,15 @@ const operationalDrafts = installOperationalDrafts({getSession: () => session, o
   if (status) status.textContent = 'Conecte-se ao servidor antes de registrar.';
 }});
 let outboxRetryTimer = null;
-let outboxRetryAt = 0;
-let outboxRetryUid = '';
 let onlineValidationRequired = false;
 let selectedManagementAreaId = '';
 let managementActivityLoad = 0;
 let eventReportMode = 'daily';
 let eventReportOpen = false;
-let eventReportLoad = 0;
 let loadedEventReportRecords = [];
 let eventReportSourceRecords = [];
 let eventReportStale = false;
 let eventReportCursor = null;
-let eventReportLoadingMore = false;
 let loadedEventMembers = [];
 let loadedEventCatalog = {payers: [], creditors: []};
 let eventCatalogLoadSequence = 0;
@@ -236,7 +223,6 @@ let labelEntryGeneration = 0;
 let reportPdfPromise = null;
 let checklistReportMode = 'daily';
 let checklistReportOpen = false;
-let checklistReportLoad = 0;
 let checklistReportContext = null;
 let stopChecklistQrScan = null;
 let qrDecoderPromise = null;
@@ -246,9 +232,6 @@ let obligationBannerUid = '';
 let cleanupDocumentTraining = null;
 let evaluationModuleGeneration = 0;
 let cleanupLabelMedia = null;
-let loadedTrainingCatalog = [];
-let loadedLearningActivityCatalog = [];
-let offlineViewMode = 'sync';
 let appFeatures = {...DEFAULT_APP_FEATURES};
 let appFeaturesUid = '';
 let appFeaturesLoadSequence = 0;
@@ -1064,22 +1047,6 @@ function actionForm(route) {
     <p id="event-catalog-stale" class="record-meta" role="status" hidden></p>
     <input name="editEventId" type="hidden"><input name="editEventVersion" type="hidden"><div class="admin-user-actions"><button class="primary-button" type="submit" disabled>Salvar evento</button><button class="secondary-button" id="event-edit-cancel" type="button" hidden>Cancelar edição</button></div><p id="event-form-status" class="record-meta" role="status" aria-live="polite"></p><button class="secondary-button" id="event-conflict-refresh" type="button" hidden>Atualizar relatório para comparar</button></form><footer class="event-launch-footer"><form method="dialog"><button class="secondary-button" id="event-launch-back" type="submit" aria-label="Voltar ao app">Voltar</button></form></footer></dialog>`;
   }
-  if (route === 'training' && can('trainingsManage')) return `<details class="quick-form"><summary>Gerenciar catálogo de treinamentos</summary><form id="training-catalog-form">
-    <div class="form-grid"><label>Título<input name="title" required maxlength="120"></label><label>Link do YouTube<input name="videoUrl" type="url" required maxlength="600" placeholder="https://youtu.be/…"></label>
-    <label>Descrição<input name="description" maxlength="500"></label><label>Pontos de acesso<input name="accessPoints" type="number" min="0" max="1000" step="0.01" value="0" required></label>
-    <label>Pontos de conclusão<input name="completionPoints" type="number" min="0" max="1000" step="0.01" value="0" required></label><label>Ordem<input name="order" type="number" min="0" max="9999" step="1" value="0" required></label>
-    <label class="contact-active-field"><input name="active" type="checkbox" checked> Treinamento ativo</label></div><input name="trainingId" type="hidden">
-    <div class="admin-user-actions"><button class="primary-button" type="submit">Salvar treinamento</button><button class="secondary-button" id="training-edit-cancel" type="button">Novo treinamento</button></div><p id="training-catalog-status" class="record-meta" role="status" aria-live="polite"></p></form>
-    <div id="training-admin-list" class="module-content"><p class="loading">Carregando catálogo…</p></div></details><details class="quick-form"><summary>Gerenciar atividades de aprendizagem</summary><form id="learning-activity-form">
-    <div class="form-grid"><label>Título<input name="title" required maxlength="120"></label><label>Categoria<input name="category" maxlength="60" placeholder="Comunicado, orientação…"></label>
-    <label class="form-span">Descrição<textarea name="description" rows="3" maxlength="500"></textarea></label><label>Tipo de atividade<select name="sourceKind"><option value="EXTERNAL_LINK">Link externo</option><option value="GOOGLE_FORM">Formulário Google · sem validar envio</option><option value="SHEET">Planilha · somente abrir</option><option value="DOCUMENT">Documento do Drive · somente abrir</option><option value="PDF">PDF · somente abrir</option><option value="QUIZ">Quiz externo · sem validar resultado</option><option value="SURVEY">Pesquisa externa · sem validar resposta</option><option value="ACKNOWLEDGEMENT">Ciência SAHMT · sem link</option></select></label><label>Link HTTPS<input name="resourceUrl" type="url" maxlength="600" placeholder="https://…"></label>
-    <label>Conclusão<select name="completionKind"><option value="NONE">Sem conclusão rastreada</option><option value="ACKNOWLEDGEMENT">Confirmar ciência</option></select></label><small class="record-meta form-span">Formulários, documentos, quizzes e pesquisas abrem no serviço de origem; respostas e resultados não são verificados neste fluxo.</small>
-    <label>Público<select name="audienceType"><option value="ALL">Todos</option><option value="ROLE">Função</option><option value="USER">UID específico</option></select></label>
-    <label class="learning-audience-value" hidden>Função ou UID<input name="audienceValue" maxlength="128"></label><label>Começa<input name="startAt" type="date" required value="${todayInputValue()}"></label><label>Termina<input name="endAt" type="date" required value="${todayInputValue()}"></label>
-    <label>Recorrência<select name="recurrenceMode"><option value="ONCE">Uma vez</option><option value="ONCE_PER_VERSION">Uma vez por versão</option></select></label><label>Ordem<input name="order" type="number" min="0" max="9999" step="1" value="0" required></label>
-    <label class="contact-active-field"><input name="showInTraining" type="checkbox" checked> Mostrar em Treinamentos</label><label class="contact-active-field"><input name="active" type="checkbox" checked> Publicada</label></div><input name="activityId" type="hidden">
-    <div class="admin-user-actions"><button class="primary-button" type="submit">Salvar atividade</button><button class="secondary-button" id="learning-activity-reset" type="button">Nova atividade</button></div><p id="learning-activity-status" class="record-meta" role="status" aria-live="polite"></p></form>
-    <div id="learning-activity-admin-list" class="module-content"><p class="loading">Carregando atividades…</p></div></details>`;
   if (route === 'labels' && (can('labelsWrite') || can('labelsManage'))) return `<section class="label-workspace" aria-label="Ações de Etiquetas"><div class="label-action-grid"><button class="primary-button${renderLabelCameraConfirmation() ? ' label-camera--has-status' : ''}" type="button" id="label-camera-open"><span class="label-camera-label">ABRIR CÂMERA</span>${renderLabelCameraConfirmation()}</button><input id="label-image-file" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" tabindex="-1" aria-label="Capturar imagem da etiqueta"><button class="secondary-button${renderLabelManualConfirmation() ? ' label-manual--has-status' : ''}" type="button" id="label-manual-open"><span class="label-action-icon" aria-hidden="true">✍️</span><span>REGISTRO MANUAL</span>${renderLabelManualConfirmation()}</button></div><p id="label-ai-status" class="sr-only" role="status" aria-live="polite">${labelAiEnabled ? 'Abra a câmera e toque em Capturar e Ler Etiqueta.' : 'Leitura por IA desativada. Você pode continuar pelo registro manual.'}</p><dialog class="label-camera-dialog" id="label-camera-dialog" aria-labelledby="label-camera-title"><header><div><h3 id="label-camera-title">CAPTURAR ETIQUETA</h3></div><button class="secondary-button" id="label-camera-close" type="button">Fechar</button></header><p id="label-camera-status" role="status" aria-live="polite">Centralize a etiqueta na moldura.</p><div class="label-camera-stage"><video id="label-camera-video" playsinline muted></video><div class="label-camera-target" aria-hidden="true"><span>Centralize a etiqueta</span></div></div><button class="primary-button" id="label-camera-capture" type="button" disabled>CAPTURAR E LER ETIQUETA</button></dialog></section><dialog class="label-entry-dialog" id="label-entry-dialog" aria-labelledby="label-entry-title"><header><h3 id="label-entry-title">REGISTRO DE ETIQUETA</h3><button class="secondary-button" type="button" id="label-entry-close" aria-label="Fechar registro">Fechar</button></header><form data-module-form="labels" autocomplete="off" novalidate><div class="form-grid"><label class="label-entry-date"><input name="date" type="date" value="${todayInputValue()}" readonly required aria-readonly="true" aria-label="Data da leitura, preenchida automaticamente"></label><label class="label-entry-patient"><span>Nome do Paciente</span><input name="patientName" autocomplete="off" required maxlength="160"></label><label class="label-entry-insurance" data-label-field="insurance"><span>Convênio</span><input name="insurance" maxlength="120"></label><label class="label-entry-attendance"><span>Atendimento</span><input name="encounterCode" inputmode="numeric" required maxlength="80"></label><label class="label-entry-procedure" data-label-field="procedure"><span>Cirurgia</span><input name="procedureCode" inputmode="numeric" maxlength="80"></label><label class="label-entry-type"><span>Tipo</span><select name="type" required><option value="">Selecione</option><option>Particular</option><option>Complementação</option><option>Convênio</option><option>Consulta Pré-anestésica</option><option>SADT</option></select></label><label class="label-entry-creditor"><span>Credor</span><select name="creditor" required><option value="">Selecione</option><option>Caixa</option><option>Plantão</option><option>Plantão/Caixa</option></select></label><label class="label-entry-amount" data-label-field="amount" hidden><span>Valor em Real · opcional</span><input name="amount" inputmode="decimal" placeholder="R$ 0,00" maxlength="32"></label><div class="label-staff-field" data-label-field="staff"><label class="label-staff-heading"><span>PLANTONISTAS</span><input name="staffSiglas" type="text" readonly placeholder="Selecione abaixo" aria-label="Siglas dos plantonistas selecionados" aria-live="polite"></label><div id="label-staff-options" class="label-staff-options" role="group" aria-label="Selecionar plantonistas"></div></div></div><input name="editLabelId" type="hidden"><input name="editLabelVersion" type="hidden"><div class="admin-user-actions"><button class="primary-button" type="submit">Salvar registro</button><button class="secondary-button" id="label-edit-cancel" type="button" hidden>Cancelar edição</button></div><p id="label-form-status" class="record-meta" role="status" aria-live="polite"></p><button class="secondary-button" id="label-conflict-refresh" type="button" hidden>Atualizar relatório para comparar</button></form></dialog>`;  if (route === 'checklist' && (can('checklistRead') || can('checklistWrite') || can('checklistManage'))) return '';
   if (route === 'management' && (can('managementActivityWrite') || can('qualityManage'))) return `<details class="quick-form" open><summary>Nova atividade</summary><form data-module-form="activity">
     <div class="form-grid"><label>Área de Gestão<select name="managementAreaId" id="activity-area" required><option value="">Carregando áreas…</option></select></label><label>Título<input name="title" required maxlength="160"></label>
@@ -1657,7 +1624,6 @@ async function loadModule(route) {
         if(action==='SUBMIT'&&result?.accepted===true)window.dispatchEvent(new Event('communication:activity-completed'));
         return result;
       },
-      performIndicators:async(action,input,signal)=>{const {callSahmtPerformanceApi}=await import('./sahmt-performance-api.js');return callSahmtPerformanceApi({uid,isCurrent:()=>currentHub()&&isSahmtPerformanceAction(action),action,input,signal});},
       openOccupationalHistory:async(host,panel,isCurrent,onBack)=>{
         const vaccination=panel==='vaccinationHistory';
         const module=await(vaccination?import('./vaccination.js'):import('./dosimetry.js'));
@@ -2094,7 +2060,6 @@ async function loadModule(route) {
       // Inactive roots open as folders; active content still follows its own ACL.
       items = MANAGEMENT_AREA_SEED.map(area=>({...area,active:true}));
     } else {
-      loadedTrainingCatalog = [];
       if (route === 'checklist') {
         const uid = session.user.uid;
         const cached = checklistCatalogLive?.uid === uid
@@ -2246,10 +2211,6 @@ async function loadModule(route) {
 async function loadChecklistView(stations) {
   if (checklistReportMode === 'monthly') return loadMonthlyChecklist(stations);
   return loadDailyChecklist(stations);
-}
-
-function canConfirmOfflineOperation(item) {
-  return session.status === 'signed-in' && !session.offline && !onlineValidationRequired && isOfflineOperationAuthorized(item, session.profile, {online: navigator.onLine});
 }
 
 async function loadOfflineView(target) {
@@ -2479,36 +2440,6 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
       return ()=>stopWatching.forEach(stop=>stop());
     }
     return {renderProfile,bind};
-}
-
-async function loadLabelPermissionDirectory(container) {
-  if (!container || currentRoute() !== 'labels' || !can('labelsManage') || !session.user?.uid) return;
-  container.innerHTML = '<p class="loading">Lendo perfis próprios de FH…</p>';
-  try {
-    const {listLabelModuleProfiles, saveLabelModulePermissions} = await import('./data.js');
-    const profiles = await listLabelModuleProfiles({uid: session.user.uid});
-    if (currentRoute() !== 'labels' || !can('labelsManage')) return;
-    container.innerHTML = profiles.length ? profiles.map(profile=>{
-      const own = profile.uid === session.user.uid, permissions=profile.permissions||{};
-      return `<article class="user-profile-row" data-fh-label-user="${escapeHtml(profile.uid)}"><div><strong>${escapeHtml(profile.displayName||profile.email||profile.uid)}</strong><small>${escapeHtml([profile.email,profile.sigla].filter(Boolean).join(' · '))}</small><code>${escapeHtml(profile.uid)}</code></div><fieldset><legend>Permissões em FH</legend>${[['labelsRead','Consultar etiquetas'],['labelsWrite','Registrar e editar etiquetas'],['labelsManage','Administrar Etiquetas e permissões']].map(([key,title])=>`<label class="permission-option"><input type="checkbox" data-fh-label-key="${key}" ${(permissions[key]??permissions.admin)===true?'checked':''} ${own?'disabled':''}><span>${title}</span></label>`).join('')}</fieldset><button type="button" class="secondary-button" data-fh-label-save="${escapeHtml(profile.uid)}" ${own?'disabled':''}>Salvar em FH</button><small data-fh-label-status>${own?'Peça a outro administrador FH para alterar suas permissões.':'As alterações ficam apenas no perfil FH.'}</small></article>`;
-    }).join('') : '<p class="empty-state">Nenhum perfil foi encontrado em FH.</p>';
-    container.querySelectorAll('[data-fh-label-save]').forEach(button=>button.addEventListener('click',async()=>{
-      const uid=button.dataset.fhLabelSave,profile=profiles.find(item=>item.uid===uid),row=button.closest('[data-fh-label-user]');
-      const status=row?.querySelector('[data-fh-label-status]');
-      if(!profile||!row||uid===session.user?.uid||!can('labelsManage'))return;
-      const permissions=Object.fromEntries([...row.querySelectorAll('[data-fh-label-key]')].map(input=>[input.dataset.fhLabelKey,input.checked]));
-      button.disabled=true;if(status)status.textContent='Salvando no FH…';
-      try{
-        await saveLabelModulePermissions({...profile,permissions},session.user.uid);
-        if(currentRoute()==='labels'&&can('labelsManage'))await loadLabelPermissionDirectory(container);
-      }catch(error){
-        if(status)status.textContent=error.code==='permission-denied'?'FH recusou a alteração; confira sua permissão de administrador.':'Não foi possível salvar em FH. Confira a conexão e tente novamente.';
-        button.disabled=false;
-      }
-    }));
-  } catch {
-    container.innerHTML = '<p class="empty-state" role="alert">Não foi possível consultar os perfis e permissões em FH. Atualize a tela e tente novamente.</p>';
-  }
 }
 
 async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, scope = null) {
@@ -3325,13 +3256,6 @@ async function loadEventReport(options = {}) {
   return startReportLive('events', options);
 }
 
-function eventCreatedAtValue(value) {
-  if (typeof value?.toMillis === 'function') return value.toMillis();
-  if (typeof value?.toDate === 'function') return value.toDate().getTime();
-  const date = value ? new Date(value).getTime() : 0;
-  return Number.isFinite(date) ? date : 0;
-}
-
 function renderEventReportRecords({append = false} = {}) {
   const target = document.querySelector('#event-report-results');
   if (!target) return;
@@ -3667,23 +3591,6 @@ function resetLabelEditor({keepOpen = false} = {}) {
     const dialog = document.querySelector('#label-entry-dialog');
     if (dialog?.open) dialog.close();
   }
-}
-
-function exportLabelReport() {
-  const columns = ['Data', 'Nome do Paciente', 'Cirurgia', 'Atendimento', 'Tipo', 'Valor', 'Convênio', 'Credor', 'Plantonistas'];
-  const cell = (value) => {
-    let text = String(value ?? '');
-    if (/^[=+@\-]/.test(text)) text = `'${text}`;
-    return `"${text.replaceAll('"', '""')}"`;
-  };
-  const rows = [columns, ...loadedLabelRecords.map((item) => [formatRecordDate(item.date), item.patientName, item.procedureCode, item.encounterCode, item.type, item.amount ?? '', item.insurance, item.creditor, item.staffSiglas?.join(', ') || ''])];
-  const blob = new Blob(['\ufeff', rows.map((row) => row.map(cell).join(';')).join('\r\n')], {type: 'text/csv;charset=utf-8'});
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `SAHMT-Etiquetas-${labelReportMode === 'daily' ? document.querySelector('#label-report-day')?.value : document.querySelector('#label-report-month')?.value}.csv`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function reportTimestamp(value) {
@@ -4370,11 +4277,6 @@ function indicatorPeriodValue(frequency) {
   return month.slice(0, 7);
 }
 
-function isChecklistDateDifferentFromLocalDay(item, today = todayInputValue()) {
-  const day = item?.payload?.data?.date;
-  return item?.type === 'checklists' && typeof day === 'string' && day !== today;
-}
-
 async function populateSelect(selector, items, prompt) {
   const select = document.querySelector(selector);
   if (!select) return;
@@ -4382,163 +4284,7 @@ async function populateSelect(selector, items, prompt) {
 }
 
 async function bindModuleForm(route) {
-  if (route === 'training') return; // Desempenho owns its request forms; legacy video editors remain preserved below.
-  if (route === 'training' && can('trainingsManage')) {
-    const form = document.querySelector('#training-catalog-form');
-    const status = document.querySelector('#training-catalog-status');
-    const submit = form?.querySelector('[type="submit"]');
-    const reset = () => {
-      form?.reset();
-      if (form) {
-        form.elements.trainingId.value = '';
-        form.elements.accessPoints.value = '0';
-        form.elements.completionPoints.value = '0';
-        form.elements.order.value = '0';
-        form.elements.active.checked = true;
-      }
-      if (submit) submit.textContent = 'Salvar treinamento';
-      if (status) status.textContent = '';
-    };
-    document.querySelector('#training-edit-cancel')?.addEventListener('click', reset);
-    form?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!form || !submit) return;
-      submit.disabled = true;
-      if (status) status.textContent = 'Salvando treinamento…';
-      try {
-        const {saveTrainingCatalogRecord} = await import('./data.js');
-        await saveTrainingCatalogRecord({
-          trainingId: form.elements.trainingId.value,
-          title: form.elements.title.value,
-          description: form.elements.description.value,
-          videoUrl: form.elements.videoUrl.value,
-          accessPoints: form.elements.accessPoints.value,
-          completionPoints: form.elements.completionPoints.value,
-          order: form.elements.order.value,
-          active: form.elements.active.checked
-        }, session.user.uid);
-        notice = 'Treinamento salvo no Firestore.';
-        await render();
-      } catch (error) {
-        if (status) status.textContent = error.code === 'permission-denied'
-          ? 'Seu perfil não tem permissão para gerenciar treinamentos.'
-          : `Não foi possível salvar. ${error.message || ''}`;
-        submit.disabled = false;
-      }
-    });
-    document.querySelectorAll('[data-training-edit]').forEach((button) => button.addEventListener('click', () => {
-      const item = loadedTrainingCatalog.find((record) => record.id === button.dataset.trainingEdit);
-      if (!item || !form) return;
-      for (const name of ['trainingId', 'title', 'description', 'videoUrl', 'accessPoints', 'completionPoints', 'order']) {
-        form.elements[name].value = item[name] ?? '';
-      }
-      form.elements.active.checked = item.active === true;
-      if (submit) submit.textContent = 'Atualizar treinamento';
-      form.closest('details').open = true;
-      form.scrollIntoView({behavior: 'smooth', block: 'center'});
-      form.elements.title.focus({preventScroll: true});
-    }));
-    const activityForm = document.querySelector('#learning-activity-form');
-    const activityStatus = document.querySelector('#learning-activity-status');
-    const activitySubmit = activityForm?.querySelector('[type="submit"]');
-    const setAudienceValue = () => {
-      const wrapper = activityForm?.querySelector('.learning-audience-value');
-      if (wrapper && activityForm) wrapper.hidden = activityForm.elements.audienceType.value === 'ALL';
-    };
-    const setLearningSource = () => {
-      if (!activityForm) return;
-      const kind = activityForm.elements.sourceKind.value;
-      const linked = kind !== 'ACKNOWLEDGEMENT';
-      const completion = activityForm.elements.completionKind;
-      activityForm.elements.resourceUrl.required = linked;
-      activityForm.elements.resourceUrl.disabled = !linked;
-      if (!linked) activityForm.elements.resourceUrl.value = '';
-      completion.querySelector('option[value="ACKNOWLEDGEMENT"]').disabled = kind !== 'EXTERNAL_LINK' && linked;
-      if (!linked) completion.value = 'ACKNOWLEDGEMENT';
-      else if (kind !== 'EXTERNAL_LINK') completion.value = 'NONE';
-    };
-    const resetActivity = () => {
-      activityForm?.reset();
-      if (activityForm) {
-        activityForm.elements.activityId.value = '';
-        activityForm.elements.startAt.value = todayInputValue();
-        activityForm.elements.endAt.value = todayInputValue();
-        activityForm.elements.order.value = '0';
-        activityForm.elements.showInTraining.checked = true;
-        activityForm.elements.active.checked = true;
-        activityForm.elements.audienceType.value = 'ALL';
-      }
-      setAudienceValue();
-      setLearningSource();
-      if (activitySubmit) activitySubmit.textContent = 'Salvar atividade';
-      if (activityStatus) activityStatus.textContent = '';
-    };
-    document.querySelector('#learning-activity-reset')?.addEventListener('click', resetActivity);
-    activityForm?.elements.audienceType.addEventListener('change', setAudienceValue);
-    activityForm?.elements.sourceKind.addEventListener('change', setLearningSource);
-    setAudienceValue();
-    setLearningSource();
-    activityForm?.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!activityForm || !activitySubmit) return;
-      activitySubmit.disabled = true;
-      if (activityStatus) activityStatus.textContent = 'Salvando atividade…';
-      try {
-        const {saveLearningActivity} = await import('./data.js');
-        await saveLearningActivity({
-          id: activityForm.elements.activityId.value,
-          title: activityForm.elements.title.value,
-          description: activityForm.elements.description.value,
-          category: activityForm.elements.category.value,
-          sourceKind: activityForm.elements.sourceKind.value,
-          resourceUrl: activityForm.elements.resourceUrl.value,
-          completionKind: activityForm.elements.completionKind.value,
-          audienceType: activityForm.elements.audienceType.value,
-          audienceValue: activityForm.elements.audienceValue.value,
-          startAt: activityForm.elements.startAt.value,
-          endAt: activityForm.elements.endAt.value,
-          recurrenceMode: activityForm.elements.recurrenceMode.value,
-          order: activityForm.elements.order.value,
-          showInTraining: activityForm.elements.showInTraining.checked,
-          active: activityForm.elements.active.checked
-        }, session.user.uid);
-        notice = 'Atividade de aprendizagem salva no Firestore.';
-        await render();
-      } catch (error) {
-        if (activityStatus) activityStatus.textContent = error.code === 'permission-denied'
-          ? 'Seu perfil não tem permissão para gerenciar atividades de aprendizagem.'
-          : `Não foi possível salvar a atividade. ${error.message || ''}`;
-        activitySubmit.disabled = false;
-      }
-    });
-    document.querySelectorAll('[data-learning-activity-edit]').forEach((button) => button.addEventListener('click', () => {
-      const item = loadedLearningActivityCatalog.find((record) => record.id === button.dataset.learningActivityEdit);
-      if (!item || !activityForm) return;
-      activityForm.elements.activityId.value = item.id;
-      activityForm.elements.title.value = item.title || '';
-      activityForm.elements.description.value = item.description || '';
-      activityForm.elements.category.value = item.category || '';
-      activityForm.elements.sourceKind.value = item.sourceKind || 'EXTERNAL_LINK';
-      activityForm.elements.resourceUrl.value = item.resourceUrl || '';
-      activityForm.elements.completionKind.value = item.completionKind || 'NONE';
-      activityForm.elements.audienceType.value = item.audienceType || 'ALL';
-      activityForm.elements.audienceValue.value = item.audienceValue || '';
-      activityForm.elements.startAt.value = timestampInputDate(item.startAt);
-      activityForm.elements.endAt.value = timestampInputDate(item.endAt);
-      activityForm.elements.recurrenceMode.value = item.recurrenceMode || 'ONCE';
-      activityForm.elements.order.value = String(item.order ?? 0);
-      activityForm.elements.showInTraining.checked = item.showInTraining === true;
-      activityForm.elements.active.checked = item.status === 'ACTIVE';
-      setAudienceValue();
-      setLearningSource();
-      if (activitySubmit) activitySubmit.textContent = 'Atualizar atividade';
-      if (activityStatus) activityStatus.textContent = '';
-      activityForm.closest('details').open = true;
-      activityForm.scrollIntoView({behavior: 'smooth', block: 'center'});
-      activityForm.elements.title.focus({preventScroll: true});
-    }));
-    return;
-  }
+  if (route === 'training') return;
   document.querySelector('[data-module-form]')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -5102,93 +4848,12 @@ function bindLabelAi(workspace, form) {
   };
 }
 
-function renderTrainingAdminList(items) {
-  const target = document.querySelector('#training-admin-list');
-  if (!target) return;
-  target.innerHTML = items.length ? `<ul class="record-list">${items.map((item) => `<li><div class="contact-list-heading"><strong>${escapeHtml(item.title || 'Treinamento')}</strong><button class="secondary-button" type="button" data-training-edit="${escapeHtml(item.id)}">Editar</button></div><small>${item.active === true ? 'Ativo' : 'Inativo'} · ordem ${escapeHtml(item.order ?? '—')} · ${escapeHtml(item.videoId || 'vídeo sem ID reconhecido')}</small></li>`).join('')}</ul>` : '<p class="empty-state">Nenhum treinamento cadastrado. Use o formulário para publicar o primeiro.</p>';
-}
-
-function renderLearningActivityAdminList(items) {
-  const target = document.querySelector('#learning-activity-admin-list');
-  if (!target) return;
-  target.innerHTML = items.length ? `<ul class="record-list">${items.map((item) => `<li><div class="contact-list-heading"><strong>${escapeHtml(item.title || 'Atividade')}</strong><button class="secondary-button" type="button" data-learning-activity-edit="${escapeHtml(item.id)}">Editar</button></div><small>${item.status === 'ACTIVE' ? 'Publicada' : 'Inativa'} · ${escapeHtml(item.sourceKind || 'EXTERNAL_LINK')} · ${escapeHtml(item.audienceType || '')}${item.audienceValue ? ` (${escapeHtml(item.audienceValue)})` : ''} · versão ${escapeHtml(item.version ?? '—')}</small><small class="record-meta">${escapeHtml(item.category || 'Sem categoria')} · ordem ${escapeHtml(item.order ?? '—')}</small></li>`).join('')}</ul>` : '<p class="empty-state">Nenhuma atividade cadastrada. Use o formulário para publicar a primeira.</p>';
-}
-
 function timestampInputDate(value) {
   const date = typeof value?.toDate === 'function' ? value.toDate() : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   const parts = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(date);
   const fields = Object.fromEntries(parts.map(({type, value: part}) => [type, part]));
   return `${fields.year}-${fields.month}-${fields.day}`;
-}
-
-async function loadChecklistStationAdmin() {
-  const form = document.querySelector('#checklist-station-form');
-  const target = document.querySelector('#checklist-station-list');
-  if (!form || !target) return;
-  const status = document.querySelector('#checklist-station-status');
-  const cancel = document.querySelector('#station-edit-cancel');
-  const reset = () => {
-    form.reset();
-    form.elements.stationId.value = '';
-    form.elements.order.value = '0';
-    form.elements.active.checked = true;
-    if (status) status.textContent = '';
-  };
-  cancel?.addEventListener('click', reset);
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const button = form.querySelector('[type="submit"]');
-    button.disabled = true;
-    if (status) status.textContent = 'Salvando estação…';
-    try {
-      const {saveChecklistStation, listModuleRecords} = await import('./data.js');
-      await saveChecklistStation({
-        stationId: form.elements.stationId.value,
-        name: form.elements.name.value,
-        qrCode: form.elements.qrCode.value,
-        start: form.elements.start.value,
-        end: form.elements.end.value,
-        order: Number(form.elements.order.value),
-        active: form.elements.active.checked
-      }, session.user.uid);
-      reset();
-      if (status) status.textContent = 'Estação salva no Firestore.';
-      await refresh();
-      const activeStations = await listModuleRecords('checklist', session.user.uid, {pageSize: 200});
-      await loadChecklistView(activeStations);
-    } catch (error) {
-      if (status) status.textContent = error.code === 'permission-denied'
-        ? 'Seu perfil não tem permissão para manter o catálogo do Checklist.'
-        : error.message || 'Não foi possível salvar a estação.';
-    } finally {
-      if (button.isConnected) button.disabled = false;
-    }
-  });
-  async function refresh() {
-    try {
-      const {listChecklistStations} = await import('./data.js');
-      const stations = await listChecklistStations();
-      target.innerHTML = stations.length ? `<ul class="record-list">${stations.map((station) => `<li><div class="contact-list-heading"><strong>${escapeHtml(station.name || station.id)}</strong><button class="secondary-button" type="button" data-station-edit="${escapeHtml(station.id)}">Editar</button></div><small>${escapeHtml(station.qrCode || '')} · ordem ${escapeHtml(station.order ?? 0)} · ${station.active ? 'Ativa' : 'Inativa'}</small><small class="record-meta">${station.start ? `De ${escapeHtml(formatRecordDate(station.start))}` : 'Sem início'} · ${station.end ? `até ${escapeHtml(formatRecordDate(station.end))}` : 'sem fim'}</small></li>`).join('')}</ul>` : '<p class="empty-state">Nenhuma estação cadastrada. Adicione a primeira estação para iniciar o Checklist.</p>';
-      target.querySelectorAll('[data-station-edit]').forEach((button) => button.addEventListener('click', () => {
-        const station = stations.find((item) => item.id === button.dataset.stationEdit);
-        if (!station) return;
-        form.elements.stationId.value = station.id;
-        form.elements.name.value = station.name || '';
-        form.elements.qrCode.value = station.qrCode || '';
-        form.elements.start.value = station.start || '';
-        form.elements.end.value = station.end || '';
-        form.elements.order.value = String(station.order ?? 0);
-        form.elements.active.checked = station.active === true;
-        if (status) status.textContent = `Editando ${station.name || station.id}.`;
-        form.scrollIntoView({behavior: 'smooth', block: 'center'});
-        form.elements.name.focus({preventScroll: true});
-      }));
-    } catch (error) {
-      target.innerHTML = `<p class="empty-state">Não foi possível carregar o catálogo de estações. ${escapeHtml(error.message || '')}</p>`;
-    }
-  }
-  await refresh();
 }
 
 function bindEventSchedule() {
@@ -5907,7 +5572,6 @@ async function render() {
     sessionChanged(next);
     document.querySelector('[data-account-mode]')?.focus({preventScroll:true});
   });
-  document.querySelector('#outbox-open')?.addEventListener('click', () => navigate('offline'));
   if (authLimited) {
     const unavailable=document.querySelector('#schedule-content')||document.querySelector('#module-content');
     if(unavailable)unavailable.innerHTML='<p class="empty-state">O app abriu pela autenticação Firebase. Os módulos e dados serão liberados somente depois que o Firestore confirmar o perfil.</p>';
@@ -6156,6 +5820,9 @@ window.addEventListener('pageshow', () => {resumeLocalConnections();void connect
 // Local views must remain usable even when online recovery is unavailable.
 function resumeLocalConnections() {
   if(!document.hidden)cleanupCurrentModule?.resumeLocal?.();
+  // An already mounted evaluation pauses via setOnline(false) while its profile is checked.
+  if(navigator.onLine&&session.offline&&session.status==='signed-in'&&
+      cleanupCurrentModule?.canPreserveSession?.(session,session)===true&&currentRoute()==='training')return;
   if(!navigator.onLine||session.offline)renderOnlineGate();
 }
 // Both events can describe the same departure (including the back/forward cache).

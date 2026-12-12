@@ -8,9 +8,8 @@ const path=new URL('../apps-script-v2/FiFjMigration.gs',import.meta.url);
 const source=existsSync(path)?readFileSync(path,'utf8'):'';
 function harness({retired=false,ready=false,publicationEpoch=0}={}) {
  const props=new Map(retired?[['SAHMT_FI_FJ_PRODUCERS_RETIRED','YES']]:[]), calls=[];
- const c={console,Date,SAHMT_V2_CONFIG:{projectId:'sahmt-17a16'},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},Session:{getEffectiveUser:()=>({getEmail:()=> 'anestesiahmtforms@gmail.com'})},ScriptApp:{getScriptId:()=> '1ReIZEXaVspXDYFP3u5g4pJNPKVOsrafNWACmsPVIbgq85Zav9sjkR4bD'},firestoreFieldsToJs_:f=>Object.fromEntries(Object.entries(f).map(([k,v])=>[k,v.stringValue??v.booleanValue??Number(v.integerValue)])),faPerformanceFields_:f=>Object.fromEntries(Object.entries(f).map(([k,v])=>[k,v.timestampValue?Date.parse(v.timestampValue):v.stringValue])),sahmtFiFjOriginalGetFirestoreDocument_: (...a)=>a[0]==='migrationControl'?{phase:ready?'TARGETS_READY':'SOURCE_PRODUCERS_RETIRED',finalDeltaVerified:ready,moduleProjectionsReady:ready,targetProjects:{FI:'sahmt-operacional-fi',FJ:'sahmt-escala-fj'}}:({legacy:a}),sahmtFiFjOriginalFirestoreRequest_:(url,options)=>{calls.push({url,options});return [{readTime:'2026-11-06T00:00:00Z'}];}};
- c.faPerformanceIdentity_=()=>{};
- for(const name of ['QueryFirestore','EvaluationGet','EvaluationQuery','FaPerformanceRead','OcsFirestore']) c['sahmtFiFjOriginal'+name+'_']=(...a)=>({legacy:a});
+ const c={console,Date,SAHMT_V2_CONFIG:{projectId:'sahmt-17a16'},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},Session:{getEffectiveUser:()=>({getEmail:()=> 'anestesiahmtforms@gmail.com'})},ScriptApp:{getScriptId:()=> '1ReIZEXaVspXDYFP3u5g4pJNPKVOsrafNWACmsPVIbgq85Zav9sjkR4bD'},firestoreFieldsToJs_:f=>Object.fromEntries(Object.entries(f).map(([k,v])=>[k,v.stringValue??v.booleanValue??Number(v.integerValue)])),sahmtFiFjOriginalGetFirestoreDocument_: (...a)=>a[0]==='migrationControl'?{phase:ready?'TARGETS_READY':'SOURCE_PRODUCERS_RETIRED',finalDeltaVerified:ready,moduleProjectionsReady:ready,targetProjects:{FI:'sahmt-operacional-fi',FJ:'sahmt-escala-fj'}}:({legacy:a}),sahmtFiFjOriginalFirestoreRequest_:(url,options)=>{calls.push({url,options});return [{readTime:'2026-11-06T00:00:00Z'}];}};
+ for(const name of ['QueryFirestore','EvaluationGet','EvaluationQuery','OcsFirestore']) c['sahmtFiFjOriginal'+name+'_']=(...a)=>({legacy:a});
  vm.createContext(c);vm.runInContext(source.replace('const SAHMT_FI_FJ_PUBLICATION_EPOCH = 0;','const SAHMT_FI_FJ_PUBLICATION_EPOCH = '+publicationEpoch+';'),c);return {c,props,calls,run:s=>vm.runInContext(s,c)};
 }
 test('migration template is present',()=>assert.ok(source.includes('function retirarEscalaEventosFA')));
@@ -65,13 +64,11 @@ test('retirement preserves producers while remote module operations or old submi
   assert.equal(h.props.get('SAHMT_FI_FJ_PRODUCERS_RETIRED'),undefined);assert.equal(h.calls.length,4);
  }
 });
-test('performance uses numeric date decoder and consistent readTime',()=>{const h=harness({retired:true,ready:true});h.c.sahmtFiFjOriginalFirestoreRequest_=(url,options)=>{h.calls.push({url,options});return [{document:{name:'projects/sahmt-operacional-fi/databases/(default)/documents/events/a',fields:{createdAt:{timestampValue:'2026-11-01T00:00:00Z'}}},readTime:'2026-11-06T00:00:00Z'}];};const rows=h.run("faPerformanceRead_('events',10,{readTime:'2026-11-06T00:00:00Z'})");assert.equal(rows[0].createdAt,Date.parse('2026-11-01T00:00:00Z'));assert.equal(JSON.parse(h.calls[0].options.payload).readTime,'2026-11-06T00:00:00Z');});
-test('performance preserves native executor guard before target read',()=>{const h=harness({retired:true,ready:true});h.c.faPerformanceIdentity_=()=>{throw Error('FA_EXECUTOR_MISMATCH');};assert.throws(()=>h.run("faPerformanceRead_('events',10,{})"),/FA_EXECUTOR_MISMATCH/);assert.equal(h.calls.length,0);});
 test('source preparation preserves unrelated files and retires only event sheet table',async()=>{
  const modulePath=new URL('../scripts/lib/prepare-fi-fj-source.js',import.meta.url);
  assert.ok(existsSync(modulePath),'source preparation tool exists');
  const {prepareSourceCapture}=await import(modulePath);
- const names=['Config','ChecklistValidation','EvaluationLedger','FaPerformance','OperationalContinuitySync','OperationalSheetControl','OperationalSheetPush','SparkReportSync','ScheduleSourceSync'];
+ const names=['Config','ChecklistValidation','EvaluationLedger','OperationalContinuitySync','OperationalSheetControl','OperationalSheetPush','SparkReportSync','ScheduleSourceSync'];
  const files=names.map(name=>({name,type:'SERVER_JS',source:readFileSync(new URL('../apps-script-v2/'+name+'.gs',import.meta.url),'utf8')}));
  files.push({name:'appsscript',type:'JSON',source:'{"oauthScopes":["preserve-exact"]}'},{name:'Other',type:'SERVER_JS',source:'function unrelated(){return 42;}\r\n'});
  const capture={station:'FA',scriptId:'1ReIZEXaVspXDYFP3u5g4pJNPKVOsrafNWACmsPVIbgq85Zav9sjkR4bD',ownerEmail:'anestesiahmtforms@gmail.com',files};

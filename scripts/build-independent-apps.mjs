@@ -16,7 +16,7 @@ const shellRelease=publication?.release||Date.now(),appVersion=publication?.appV
 for (const target of faOnly?['FA']:['FA', 'FB']) {
   const env = {...process.env, SAHMT_DEPLOYMENT_TARGET:target, VITE_APP_RELEASE:String(shellRelease)};
   if (target === 'FA') Object.assign(env, {
-    VITE_FC_PERFORMANCE_ENABLED:'false', VITE_FD_PERFORMANCE_ENABLED:'false', VITE_FE_PERFORMANCE_ENABLED:'false'
+    VITE_FC_PERFORMANCE_ENABLED:'false', VITE_FE_PERFORMANCE_ENABLED:'false'
   });
   if (target === 'FB') Object.assign(env, {
     VITE_FK_FUNCTIONAL_ENABLED:'false', VITE_FK_AUTH_ORIGIN:'',

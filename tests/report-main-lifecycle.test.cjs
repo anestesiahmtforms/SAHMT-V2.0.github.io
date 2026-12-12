@@ -9,7 +9,7 @@ const deferred = () => {let resolve,reject; const promise = new Promise((a,b) =>
 async function harness({kind='events',pendingRead}={}) {
   const {createReportRuntime}=await import('../src/report-runtime.js');
   const {isValidDateKey}=await import('../src/schedule-date.js');
-  const {checklistScoringDayExemption}=await import('../fg-performance/daily-transfer.js');
+  const {checklistScoringDayExemption}=await import('../src/checklist-calendar.js');
   const {scheduleReleaseIdentity}=await import('../src/communication-operational-notices.js');
   const {mergeReportPendingRecords}=await import('../src/report-pending.js');
   const nodes=new Map(), subscriptions=[], paints=[], stops=[], pendingReads=[], timers=new Map();

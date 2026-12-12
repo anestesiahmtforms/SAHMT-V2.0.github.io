@@ -251,7 +251,7 @@ test('administradores preservam os cartões sem duplicar os atalhos da Central F
     assert.doesNotMatch(cardMarkup(h, 'management-hub'), /disabled/);
     assert.equal(h.context.canOpenRestrictedModule('training'), true);
     assert.equal(h.ui.managementUtilityCards(), '');
-    assert.match(h.ui.actionForm('training'), /id="training-catalog-form"/);
+    assert.equal(h.ui.actionForm('training'), '');
     assert.equal(h.ui.actionForm('notifications'), '');
   }
 });
@@ -326,7 +326,7 @@ for (const route of ['training']) {
     assert.ok(h.queries.length > 0);
     assert.doesNotMatch(h.content.innerHTML, /ainda não tem acesso/);
     assert.deepEqual(h.navigations, []);
-    if (route === 'training') assert.match(h.ui.actionForm(route), /Gerenciar catálogo de treinamentos/);
+    if (route === 'training') assert.equal(h.ui.actionForm(route), '');
   });
 }
 

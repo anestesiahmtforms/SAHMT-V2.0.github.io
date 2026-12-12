@@ -10,7 +10,7 @@ const reconcileFirebaseSecondarySessions = uid => googleProjectAuthEnabled
   : deployment.target === 'FB' ? Promise.resolve({status:'disabled'}) : import('./firebase-secondary-session-lifecycle.js').then(module => module.reconcileFirebaseSecondarySessions(uid));
 const signOutAllFirebaseProjects = options => googleProjectAuthEnabled || deployment.target === 'FB'
   ? directRuntime().then(module => module.googleProjectAuth.signOutAll()).then(result => result.status === 'complete')
-  : deployment.target === 'FB' ? options.signOutPrimary() : import('./firebase-secondary-session-lifecycle.js').then(module => module.signOutAllFirebaseProjects(options));
+  : import('./firebase-secondary-session-lifecycle.js').then(module => module.signOutAllFirebaseProjects(options));
 import {isManagementFaFirstLoginPending, observeManagementFaFirstLoginAuthUid,
   subscribeManagementFaFirstLoginPending} from './management-fa-first-login-state.js';
 import {createManagementGoogleLogin} from './management-google-login.js';
@@ -28,10 +28,6 @@ function isTemporaryProfileReadFailure(error) {
   return TEMPORARY_PROFILE_READ_CODES.has(code);
 }
 
-function isExplicitProfileAccessDenial(error) {
-  const code=String(error?.code||'').toLowerCase().split('/').pop();
-  return code==='permission-denied'||code==='unauthenticated';
-}
 let authApiPromise = null;
 let firstLoginRuntimePromise = null;
 
@@ -305,7 +301,7 @@ function deferProfileListener(user, onState, currentGeneration, getGeneration, s
       const [{doc, onSnapshot}, {db}] = await Promise.all([import('firebase/firestore'), import('./firebase.js')]);
       if (cancelled || currentGeneration !== getGeneration()) return;
       listenerUnsubscribe = onSnapshot(doc(db, 'users', user.uid), async (latest) => {
-        if (currentGeneration !== getGeneration()) return;
+        if (cancelled || currentGeneration !== getGeneration()) return;
         if (latest.metadata?.fromCache === true || latest.metadata?.hasPendingWrites === true) return;
         if (!latest.exists()) {
           onState({status: 'profile-missing', user});
@@ -316,11 +312,10 @@ function deferProfileListener(user, onState, currentGeneration, getGeneration, s
           onState({status: 'profile-error', user, error: new Error('O UID do perfil não corresponde à identidade autenticada.')});
           return;
         }
-        if (cancelled || currentGeneration !== getGeneration()) return;
         onState({status: updatedProfile.active === true && updatedProfile.access === true ? 'signed-in' : 'blocked', user, profile: profileForPresentation(updatedProfile, user), offline: !navigator.onLine});
         void Promise.resolve().then(()=>!cancelled&&currentGeneration===getGeneration()?cacheProfile(user.uid,updatedProfile):null).catch(()=>{});
       }, (error) => {
-        if (currentGeneration !== getGeneration()) return;
+        if (cancelled || currentGeneration !== getGeneration()) return;
         if (isFirestoreCacheFallbackError(error)) {
           operationalBackend.noteFailure(error, `profile:${user.uid}`);
           // A Watch transport error does not prove REST is unavailable. One

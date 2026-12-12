@@ -93,3 +93,53 @@ test('drain uses bounded FA pending query and skips delivered events',()=>{
   assert.equal(h.ctx.evaluationDrainChecklistDeliveries_().delivered,0);
   const q=h.requests.filter(r=>r.body.structuredQuery?.from[0]?.collectionId==='checklistScoreOutbox');assert.ok(q.every(r=>r.body.structuredQuery.limit===20 && r.url.includes('/sahmt-17a16/')));
 });
+
+test('FA nunca reenvia nem conta itens excluídos do Checklist como entregues',()=>{
+ for(const [flag,reason] of [['sahmtFgRetired_','FG_SOURCE_MOVED'],['faPerformanceOnly_','FA_ONLY_EXCLUDED'],['fbOnlyCentralEnabled_','FB_ONLY_EXCLUDED']]){
+  const h=harness(),e=pending(h),before=h.requests.length;
+  h.ctx[flag]=()=>true;
+  const drain=h.ctx.evaluationDrainChecklistDeliveries_();
+  assert.equal(drain.status,reason);
+  assert.equal(drain.delivered,0);
+  assert.equal(h.ctx.evaluationDeliverChecklistEvent_(e.id).status,reason);
+  assert.equal(h.ctx.evaluationQueueChecklistDelivery_().writes.length,0);
+  assert.equal(h.requests.length,before);
+  assert.equal(h.data('checklistScoreOutbox',e.id).status,'PENDING');
+  assert.equal(h.values('evaluationSourceReceipts').length,0);
+  assert.equal(h.values('evaluationLedger').length,0);
+ }
+});
+
+test('a retirada da origem FG bloqueia inclusive a transferência direta antiga do Checklist',()=>{
+ const h=harness(),e=pending(h);
+ h.ctx.sahmtFgRetired_=()=>true;
+ const before=h.requests.length;
+ assert.throws(()=>h.ctx.evaluationApplyChecklistTransfer_('2026-10-03','fixture-a','fixture-b',e.id),/FG_SOURCE_MOVED/);
+ assert.equal(h.requests.length,before);
+ assert.throws(()=>h.ctx.evaluationApplyChecklistTransfer_('2026-10-03','fixture-a','fixture-b',e.id,{correction:true}),/FG_SOURCE_MOVED/);
+ assert.equal(h.values('evaluationLedger').length,0);
+});
+
+test('a mudança de modo durante a leitura da fila não produz uma entrega fictícia',()=>{
+ const h=harness(),e=pending(h),query=h.ctx.evaluationQuery_;
+ h.ctx.evaluationQuery_=(...args)=>{const rows=query(...args);h.ctx.sahmtFgRetired_=()=>true;return rows;};
+ const result=h.ctx.evaluationDrainChecklistDeliveries_();
+ assert.equal(result.delivered,0);
+ assert.equal(result.status,'FG_SOURCE_MOVED');
+ assert.equal(h.data('checklistScoreOutbox',e.id).status,'PENDING');
+ assert.equal(h.values('evaluationSourceReceipts').length,0);
+});
+
+test('a retirada do Checklist preserva o estorno pareado de uma transferência histórica',()=>{
+ const h=harness(),e=pending(h);
+ h.ctx.evaluationDeliverChecklistEvent_(e.id);
+ const credit=h.values('evaluationAwards').find(a=>a.leg==='CREDIT');
+ h.ctx.sahmtFgRetired_=()=>true;
+ h.seed('users','admin',{...profile('admin'),role:'administrador_app',permissions:{managementManage:true}});
+ h.seed('evaluationRequests','reversal',{id:'reversal',type:'CORRECT_SCORE',status:'PENDING',actorUid:'admin',
+   payload:{awardId:credit.id,category:'PERFORMANCE',expectedAwardVersion:credit.awardVersion,correctedPoints:0,reason:'Estorno histórico autorizado'}});
+ h.ctx.evaluationProcessScoreCorrection_({id:'reversal'});
+ assert.deepEqual(h.values('evaluationAwards').map(a=>a.points),[0,0]);
+ assert.equal(h.values('evaluationLedger').length,4);
+ assert.equal(h.values('evaluationSourceReceipts').length,1);
+});

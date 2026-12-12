@@ -1,30 +1,28 @@
 import {getFirestore} from 'firebase/firestore/lite';
 import {assertOnlineOperation, unconfirmedWrite} from './online-only.js';
-import {managementDataProject, managementDataGeneration, managementDatabase as managementFullDatabase, managementProfileCollection, managementProfileData} from './management-domain-store.js';
+import {managementDatabase as managementFullDatabase, managementProfileCollection, managementProfileData} from './management-domain-store.js';
 import {checklistMaintenanceForWrite, checklistMaintenanceStillReportedOverdue} from './checklist-maintenance.js';
 import {readChecklistQrStation} from './checklist-static.js';
 import {readChecklistStationDay} from './checklist-history.js';
 import {normalizeChecklistStationTitle} from './checklist-display.js';
 import {confirmOperationalSheetDelivery} from './operational-sheet-delivery.js';
-import {and, collection, doc, documentId, getAggregate as getAggregateFromServer, getDoc as getDocFromServer, getDocs as getDocsFromServer, limit, orderBy, or, query, runTransaction, serverTimestamp, setDoc, startAfter, sum, Timestamp, updateDoc, where, writeBatch} from 'firebase/firestore/lite';
+import {and, collection, doc, documentId, getDoc as getDocFromServer, getDocs as getDocsFromServer, limit, orderBy, or, query, runTransaction, serverTimestamp, setDoc, startAfter, updateDoc, where, writeBatch} from 'firebase/firestore/lite';
 import {db, db as identityDb} from './firebase-lite.js';
 import {operationalModuleEnabled, getOperationalModuleDatabase} from './operational-module-firebase.js';
-import {claimQueuedOperationForSend, requiresSendConfirmation, enqueueOperation, listQueuedOperations, listUnsettledOperations, pendingOperationCount, readFreshSafeCache, readSafeCache, removeQueuedOperation, updateCachedTrainingProgress, updateQueuedOperation, writeSafeCache} from './outbox.js';
+import {listUnsettledOperations, readFreshSafeCache, readSafeCache, removeQueuedOperation, writeSafeCache} from './outbox.js';
 import {MANAGEMENT_AREA_SEED} from './management-seed.js';
 import {parseManagementUids} from './management-access.js';
 import {parseCatalogValues, validateEventCatalog} from './event-catalog.js';
 import {normalizeDriveDocumentUrl} from './drive-document.js';
-import {mayQueueOffline, stageOperationalWrite} from './record-write.js';
-import {syncOccurrenceOperation} from './occurrence-outbox-sync.js';
+import {stageOperationalWrite} from './record-write.js';
 import {localDateKey} from './schedule-date.js';
 import {updateScheduleReleaseState, updateScheduleReleaseTimes} from './schedule-release.js';
-import {runKeyedTask} from './keyed-task.js';
 import {DEFAULT_APP_FEATURES, normalizeAppFeatures} from './feature-flags.js';
 import {withGeneralReadPermissions} from './general-access.js';
 import {isSystemOwnerEmail} from './system-account-exclusions.js';
 import {FIRST_LOGIN_COHORTS, PROTECTED_FIRST_LOGIN_COHORTS} from './management-first-login-cohort.js';
 import {DOCUMENT_GROUPS, DOCUMENT_MANAGEMENT_AREA_ID, canManageManagementDocuments, canReconcileManagementDocumentLinks, documentCollectionForWrite, documentGroupsFromAccess, mergeManagementDocuments, normalizeDocumentAccessEmail} from './document-access.js';
-import {isFirestoreCacheFallbackError, readThroughSafeCache} from './offline-cache.js';
+import {readThroughSafeCache} from './offline-cache.js';
 import {isOfflineRuntimeForced} from './offline-runtime-mode.js';
 import {persistOperationalMutation, withOperationalDeadline} from './offline-mutation.js';
 import {operationalBackend} from './operational-backend.js';
@@ -36,14 +34,13 @@ async function operationalDatabase(station, uid) {
 }
 
 const MAX_PAGE_SIZE = 50;
-const SAFE_CACHE_MODULES = new Set(['management', 'checklist', 'training']);
+const SAFE_CACHE_MODULES = new Set(['management', 'checklist']);
 const moduleCollections = Object.freeze({
   events: {name: 'events', order: 'date', direction: 'desc'},
   contacts: {name: 'contacts', order: 'sigla', direction: 'asc'},
   labels: {name: 'labels', order: 'date', direction: 'desc'},
   management: {name: 'managementAreas', order: 'order', direction: 'asc'},
   checklist: {name: 'stations', order: 'order', direction: 'asc'},
-  training: {name: 'trainings', order: 'order', direction: 'asc'},
   notifications: {name: 'notifications', order: 'priority', direction: 'desc'}
 });
 
@@ -134,7 +131,7 @@ export async function listVacationsForDate(day, {pageSize = 100} = {}) {
 }
 
 export async function listModuleRecords(module, uid, {pageSize = MAX_PAGE_SIZE} = {}) {
-  const moduleDb = module === 'events' ? await operationalDatabase('FJ', uid) : module === 'labels' ? await operationalDatabase('FH', uid) : module === 'checklist' ? await operationalDatabase('FG', uid) : ['management','training'].includes(module) ? await managementDatabase(uid) : db;
+  const moduleDb = module === 'events' ? await operationalDatabase('FJ', uid) : module === 'labels' ? await operationalDatabase('FH', uid) : module === 'checklist' ? await operationalDatabase('FG', uid) : module === 'management' ? await managementDatabase(uid) : db;
   const config = moduleCollections[module];
   if (!config) throw new Error('Módulo de dados desconhecido.');
   if (module === 'checklist') return readThroughSafeCache({uid, kind: 'stations', id: 'all', localFirst: true,
@@ -1716,210 +1713,6 @@ export async function getLatestChecklistRecordForStation(stationId, day, {uid, i
   }
 }
 
-export async function listTrainingCatalogForAdmin({pageSize = 100} = {}) {
-  const db = await managementDatabase();
-  const result = await getDocsFromServer(query(
-    collection(db, 'trainings'),
-    orderBy('order', 'asc'),
-    orderBy('title', 'asc'),
-    limit(Math.min(100, Math.max(1, pageSize)))
-  ));
-  return result.docs.map((item) => ({id: item.id, ...item.data()}));
-}
-
-export async function saveTrainingCatalogRecord(input, uid) {
-  assertOnlineOperation();
-  const db = await managementDatabase();
-  if (!uid) throw new Error('A sessão expirou. Entre novamente.');
-  if (!navigator.onLine) throw new Error('Conecte-se para atualizar o catálogo de treinamentos.');
-  const title = String(input.title || '').trim().replace(/\s+/g, ' ');
-  const description = String(input.description || '').trim();
-  let videoId = '';
-  try {
-    const url = new URL(String(input.videoUrl || '').trim());
-    const host = url.hostname.toLowerCase().replace(/^www\./, '');
-    if (url.protocol === 'https:' && ['youtube.com', 'm.youtube.com', 'youtu.be'].includes(host)) {
-      videoId = host === 'youtu.be' ? url.pathname.split('/').filter(Boolean)[0] || '' : url.searchParams.get('v') || url.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]{11})(?:\/|$)/)?.[1] || '';
-    }
-  } catch { /* The validation below reports an invalid URL. */ }
-  const videoUrl = videoId ? `https://www.youtube.com/watch?v=${videoId}` : '';
-  const accessPoints = Number(input.accessPoints);
-  const completionPoints = Number(input.completionPoints);
-  const order = Number(input.order);
-  const trainingId = String(input.trainingId || crypto.randomUUID()).trim();
-  if (!title || title.length > 120 || description.length > 500 || !/^[\w-]{11}$/.test(videoId) ||
-      !Number.isFinite(accessPoints) || accessPoints < 0 || accessPoints > 1000 ||
-      !Number.isFinite(completionPoints) || completionPoints < 0 || completionPoints > 1000 ||
-      !Number.isInteger(order) || order < 0 || order > 9999 || !/^[^/]{1,128}$/.test(trainingId)) {
-    throw new Error('Confira título, link do YouTube, pontos e ordem do treinamento.');
-  }
-  const ref = doc(db, 'trainings', trainingId);
-  return runTransaction(db, async (transaction) => {
-    const current = await transaction.get(ref);
-    const old = current.exists() ? current.data() : null;
-    const record = {
-      id: trainingId,
-      title,
-      description,
-      videoId,
-      videoUrl,
-      accessPoints,
-      completionPoints,
-      order,
-      active: input.active === true,
-      createdByUid: old?.createdByUid || uid,
-      createdAt: old?.createdAt || serverTimestamp(),
-      updatedByUid: uid,
-      updatedAt: serverTimestamp(),
-      version: old ? Math.max(1, Number(old.version) || 1) + 1 : 1
-    };
-    transaction.set(ref, record);
-    return record;
-  });
-}
-
-function learningReceiptId(uid, activityId, recurrenceMode, version) {
-  return recurrenceMode === 'ONCE'
-    ? `${uid}_${activityId}_once`
-    : `${uid}_${activityId}_v${version}`;
-}
-
-function learningAudienceMatches(activity, profile, uid) {
-  if (activity.audienceType === 'ALL') return activity.audienceValue === '';
-  if (activity.audienceType === 'ROLE') return Boolean(profile?.role) && activity.audienceValue === profile.role;
-  return activity.audienceType === 'USER' && activity.audienceValue === uid;
-}
-
-function learningActivityInWindow(activity, now = Date.now()) {
-  return activity.startAt?.toMillis?.() <= now && activity.endAt?.toMillis?.() >= now;
-}
-
-export async function listLearningActivities(profile, uid, {pageSize = 100} = {}) {
-  const db = await managementDatabase();
-  if (!uid) throw new Error('A sessão expirou. Entre novamente.');
-  const take = Math.min(100, Math.max(1, pageSize));
-  const base = [where('status', '==', 'ACTIVE'), where('showInTraining', '==', true)];
-  const requests = [query(collection(db, 'learningActivities'), ...base, where('audienceType', '==', 'ALL'), orderBy('order', 'asc'), limit(take))];
-  if (profile?.role) requests.push(query(collection(db, 'learningActivities'), ...base, where('audienceType', '==', 'ROLE'), where('audienceValue', '==', profile.role), orderBy('order', 'asc'), limit(take)));
-  requests.push(query(collection(db, 'learningActivities'), ...base, where('audienceType', '==', 'USER'), where('audienceValue', '==', uid), orderBy('order', 'asc'), limit(take)));
-  const snapshots = await Promise.all(requests.map((request) => getDocsFromServer(request)));
-  const records = new Map();
-  snapshots.forEach((snapshot) => snapshot.docs.forEach((item) => records.set(item.id, {id: item.id, ...item.data()})));
-  const now = Date.now();
-  return [...records.values()].filter((activity) => activity.status === 'ACTIVE' && activity.showInTraining === true && learningActivityInWindow(activity, now) && learningAudienceMatches(activity, profile, uid))
-    .sort((left, right) => (left.order - right.order) || left.title.localeCompare(right.title, 'pt-BR'));
-}
-
-export async function listLearningActivitiesForAdmin({pageSize = 100} = {}) {
-  const db = await managementDatabase();
-  const result = await getDocsFromServer(query(
-    collection(db, 'learningActivities'),
-    orderBy('order', 'asc'),
-    limit(Math.min(100, Math.max(1, pageSize)))
-  ));
-  return result.docs.map((item) => ({id: item.id, ...item.data()}));
-}
-
-export async function listLearningActivityReceipts(uid, activities) {
-  const db = await managementDatabase();
-  if (!uid) throw new Error('A sessão expirou. Entre novamente.');
-  const activityIds = [...new Set((activities || []).map((activity) => activity.id).filter(Boolean))];
-  const snapshots = await Promise.all(Array.from({length: Math.ceil(activityIds.length / 30)}, (_, index) => {
-    const ids = activityIds.slice(index * 30, index * 30 + 30);
-    return getDocsFromServer(query(collection(db, 'learningActivityReceipts'), where('uid', '==', uid), where('activityId', 'in', ids), limit(100)));
-  }));
-  return snapshots.flatMap((snapshot) => snapshot.docs.map((item) => ({id: item.id, ...item.data()})));
-}
-
-export async function saveLearningActivity(input, uid) {
-  assertOnlineOperation();
-  const db = await managementDatabase();
-  if (!uid) throw new Error('A sessão expirou. Entre novamente.');
-  if (!navigator.onLine) throw new Error('Conecte-se para atualizar as atividades de aprendizagem.');
-  const id = String(input.id || crypto.randomUUID().replaceAll('-', '')).trim();
-  const title = String(input.title || '').trim().replace(/\s+/g, ' ');
-  const description = String(input.description || '').trim();
-  const category = String(input.category || '').trim().replace(/\s+/g, ' ');
-  const audienceType = String(input.audienceType || 'ALL');
-  const audienceValue = audienceType === 'ALL' ? '' : String(input.audienceValue || '').trim();
-  const completionKind = String(input.completionKind || 'NONE');
-  const sourceKind = String(input.sourceKind || 'EXTERNAL_LINK');
-  const recurrenceMode = String(input.recurrenceMode || 'ONCE');
-  const startValue = String(input.startAt || '');
-  const endValue = String(input.endAt || '');
-  let resourceUrl = '';
-  try {
-    if (String(input.resourceUrl || '').trim()) {
-      const url = new URL(String(input.resourceUrl).trim());
-      if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) throw new Error();
-      resourceUrl = url.toString();
-    }
-  } catch { throw new Error('O recurso precisa usar um link HTTPS válido, sem credenciais.'); }
-  const linkedSourceKinds = ['EXTERNAL_LINK', 'GOOGLE_FORM', 'SHEET', 'DOCUMENT', 'PDF', 'QUIZ', 'SURVEY'];
-  const order = Number(input.order);
-  const startAt = new Date(`${startValue}T00:00:00`);
-  const endAt = new Date(`${endValue}T23:59:59.999`);
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !title || title.length > 120 || description.length > 500 || category.length > 60 ||
-      !['ALL', 'ROLE', 'USER'].includes(audienceType) || audienceValue.length > 128 || (audienceType !== 'ALL' && !audienceValue) ||
-      !['NONE', 'ACKNOWLEDGEMENT'].includes(completionKind) ||
-      (sourceKind === 'ACKNOWLEDGEMENT' ? Boolean(resourceUrl) || completionKind !== 'ACKNOWLEDGEMENT' :
-        !linkedSourceKinds.includes(sourceKind) || !resourceUrl || (sourceKind !== 'EXTERNAL_LINK' && completionKind !== 'NONE')) ||
-      resourceUrl.length > 600 ||
-      !['ONCE', 'ONCE_PER_VERSION'].includes(recurrenceMode) || !/^\d{4}-\d{2}-\d{2}$/.test(startValue) || !/^\d{4}-\d{2}-\d{2}$/.test(endValue) ||
-      !Number.isFinite(startAt.getTime()) || !Number.isFinite(endAt.getTime()) || startAt > endAt ||
-      !Number.isInteger(order) || order < 0 || order > 9999) {
-    throw new Error('Confira título, categoria, público, janela, ação, recorrência e ordem.');
-  }
-  if (completionKind === 'ACKNOWLEDGEMENT' && !description) {
-    throw new Error('Descreva a ciência que será solicitada ao usuário.');
-  }
-  const activityRef = doc(db, 'learningActivities', id);
-  return runTransaction(db, async (transaction) => {
-    const current = await transaction.get(activityRef);
-    const old = current.exists() ? current.data() : null;
-    const record = {
-      id, version: old ? Math.max(1, Number(old.version) || 1) + 1 : 1,
-      title, description, category, sourceKind, resourceUrl,
-      showInTraining: input.showInTraining === true,
-      audienceType, audienceValue,
-      startAt: Timestamp.fromDate(startAt), endAt: Timestamp.fromDate(endAt),
-      status: input.active === true ? 'ACTIVE' : 'INACTIVE', completionKind, recurrenceMode, order,
-      createdByUid: old?.createdByUid || uid, createdAt: old?.createdAt || serverTimestamp(),
-      updatedByUid: uid, updatedAt: serverTimestamp()
-    };
-    transaction.set(activityRef, record);
-    queueEvaluationReconciliation(transaction, uid, db);
-    return record;
-  });
-}
-
-export async function acknowledgeLearningActivity(activity, uid) {
-  assertOnlineOperation();
-  const db = await managementDatabase();
-  if (!uid || !activity?.id) throw new Error('Não foi possível identificar a atividade ou a sessão.');
-  if (activity.completionKind !== 'ACKNOWLEDGEMENT' || !['ONCE', 'ONCE_PER_VERSION'].includes(activity.recurrenceMode)) {
-    throw new Error('Esta atividade não aceita confirmação de ciência.');
-  }
-  if (!navigator.onLine) throw new Error('Conecte-se para confirmar a ciência desta atividade.');
-  const receiptId = learningReceiptId(uid, activity.id, activity.recurrenceMode, activity.version);
-  const receiptRef = doc(db, 'learningActivityReceipts', receiptId);
-  const activityRef = doc(db, 'learningActivities', activity.id);
-  return runTransaction(db, async (transaction) => {
-    const [existing, current] = await Promise.all([transaction.get(receiptRef), transaction.get(activityRef)]);
-    if (existing.exists()) return {alreadyAcknowledged: true};
-    if (!current.exists()) throw new Error('Esta atividade não está mais disponível. Atualize a tela.');
-    const published = current.data();
-    if (published.status !== 'ACTIVE' || published.showInTraining !== true || published.version !== activity.version || published.completionKind !== 'ACKNOWLEDGEMENT') {
-      throw new Error('A atividade foi alterada ou encerrada. Atualize a tela antes de confirmar.');
-    }
-    transaction.set(receiptRef, {
-      id: receiptId, activityId: activity.id, activityVersion: published.version,
-      uid, evidenceKind: 'ACKNOWLEDGEMENT', status: 'CONFIRMED', createdAt: serverTimestamp()
-    });
-    return {alreadyAcknowledged: false};
-  });
-}
-
 export async function saveChecklistStation(input, uid) {
   assertOnlineOperation();
   const db = await operationalDatabase('FG', uid);
@@ -2110,10 +1903,6 @@ async function reconcileConfirmedChecklistOutbox(uid, serverRecords, unsettled) 
   });
 }
 
-function checklistSignatureRequestId(day, revision, uid) {
-  return `${day}_${revision}_${uid}`;
-}
-
 function checklistAcknowledgementRequestId(day, uid) {
   return day;
 }
@@ -2174,234 +1963,6 @@ export async function createChecklistSignatureRequest({day, revision, declaratio
     return {id, status: 'PENDING_VALIDATION', alreadyRequested: false, signerUid: uid, signerName: signerName.trim(), signerSigla};
   });
 }
-
-function mergeWatchedRanges(ranges, duration) {
-  const values = ranges.map((range) => {
-    const start = Array.isArray(range) ? range[0] : range?.start;
-    const end = Array.isArray(range) ? range[1] : range?.end;
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start || end > duration + 2) {
-      throw new Error('O progresso do vídeo está fora dos limites válidos.');
-    }
-    return {start, end: Math.min(end, duration)};
-  }).filter(({start, end}) => end > start).sort((a, b) => a.start - b.start);
-  if (values.length > 5000) throw new Error('O progresso do vídeo ficou fragmentado demais. Retome a reprodução para consolidá-lo.');
-  const merged = [];
-  for (const range of values) {
-    const last = merged.at(-1);
-    if (last && range.start <= last.end + 0.25) last.end = Math.max(last.end, range.end);
-    else merged.push({...range});
-  }
-  if (merged.length > 500) throw new Error('O progresso do vídeo ficou fragmentado demais. Retome a reprodução para consolidá-lo.');
-  return merged;
-}
-
-function trainingProgressId(uid, trainingId) { return `${uid}_${trainingId}`; }
-
-export async function startTrainingInFirestore(uid, trainingId) {
-  assertOnlineOperation();
-  const db = await managementDatabase();
-  if (!uid || !trainingId || trainingId.length > 128) throw new Error('Não foi possível identificar o treinamento ou a sessão.');
-  const receiptId = trainingProgressId(uid, trainingId);
-  const receiptRef = doc(db, 'trainingReceipts', receiptId);
-  const trainingRef = doc(db, 'trainings', trainingId);
-  return runTransaction(db, async (transaction) => {
-    const [receiptSnapshot, trainingSnapshot] = await Promise.all([
-      transaction.get(receiptRef), transaction.get(trainingRef)
-    ]);
-    if (receiptSnapshot.exists()) {
-      const receipt = receiptSnapshot.data();
-      if (receipt.uid !== uid || receipt.trainingId !== trainingId || receipt.sourceType !== 'trainingStart') {
-        throw new Error('O recibo de início do treinamento está inconsistente.');
-      }
-      return {started: true, alreadyStarted: true, pointsPending: receipt.accessPointsStatus === 'PENDING_VALIDATION'};
-    }
-    if (!trainingSnapshot.exists() || trainingSnapshot.data().active !== true) throw new Error('Este treinamento não está ativo.');
-    const training = trainingSnapshot.data();
-    const accessPoints = Number(training.accessPoints);
-    const completionPoints = Number(training.completionPoints);
-    if (!Number.isFinite(accessPoints) || accessPoints < 0 || accessPoints > 1000 ||
-        !Number.isFinite(completionPoints) || completionPoints < 0 || completionPoints > 1000 || !Number.isInteger(training.version)) {
-      throw new Error('A configuração deste treinamento não pode ser registrada com segurança.');
-    }
-    transaction.set(receiptRef, {
-      id: receiptId, uid, trainingId, trainingVersion: training.version,
-      accessPointsClaimed: accessPoints, completionPointsClaimed: completionPoints,
-      accessPointsStatus: accessPoints > 0 ? 'PENDING_VALIDATION' : 'NOT_APPLICABLE',
-      sourceType: 'trainingStart', startedAt: serverTimestamp()
-    });
-    return {started: true, alreadyStarted: false, pointsPending: accessPoints > 0};
-  });
-}
-
-export async function completeTrainingInFirestore(uid, trainingId, {ended = false} = {}) {
-  assertOnlineOperation();
-  const db = await managementDatabase();
-  if (!uid || !trainingId || trainingId.length > 128) throw new Error('Não foi possível identificar o treinamento ou a sessão.');
-  if (ended !== true) throw new Error('O player ainda não sinalizou o encerramento do vídeo.');
-  const progressId = trainingProgressId(uid, trainingId);
-  const progressRef = doc(db, 'trainingProgress', progressId);
-  const receiptRef = doc(db, 'trainingReceipts', progressId);
-  const completionId = `complete-${progressId}`;
-  const completionRef = doc(db, 'trainingCompletions', completionId);
-  return runTransaction(db, async (transaction) => {
-    const [progressSnapshot, receiptSnapshot, completionSnapshot] = await Promise.all([
-      transaction.get(progressRef), transaction.get(receiptRef), transaction.get(completionRef)
-    ]);
-    if (!progressSnapshot.exists() || !receiptSnapshot.exists()) throw new Error('Inicie e sincronize o treinamento antes de concluir.');
-    const progress = progressSnapshot.data();
-    const receipt = receiptSnapshot.data();
-    if (progress.uid !== uid || progress.trainingId !== trainingId || receipt.uid !== uid || receipt.trainingId !== trainingId) {
-      throw new Error('O progresso ou o recibo deste treinamento não pertence à sessão atual.');
-    }
-    if (completionSnapshot.exists()) {
-      const completion = completionSnapshot.data();
-      if (completion.uid !== uid || completion.trainingId !== trainingId || completion.sourceType !== 'trainingCompletion' || progress.status !== 'COMPLETED') {
-        throw new Error('O recibo de conclusão está inconsistente. Solicite revisão da Administração.');
-      }
-      return {completed: true, alreadyCompleted: true, pointsAwarded: 0, pointsPending: completion.pointsStatus === 'PENDING_VALIDATION', watchedPercent: completion.watchedPercent};
-    }
-    if (!['STARTED', 'IN_PROGRESS'].includes(progress.status)) throw new Error('Este progresso já foi concluído ou não pode ser alterado.');
-    const duration = Number(progress.duration);
-    const ranges = mergeWatchedRanges(progress.watchedRanges || [], duration);
-    const watchedSeconds = ranges.reduce((total, range) => total + range.end - range.start, 0);
-    const watchedPercent = duration > 0 ? Math.min(100, Math.round(watchedSeconds / duration * 1000) / 10) : 0;
-    if (!Number.isFinite(duration) || duration <= 0 || duration > 86400 || watchedSeconds / duration < 0.95) {
-      throw new Error(`O vídeo precisa registrar pelo menos 95% de reprodução; o progresso atual é ${watchedPercent}%.`);
-    }
-    const points = Number(receipt.completionPointsClaimed);
-    if (!Number.isFinite(points) || points < 0 || points > 1000) throw new Error('O snapshot de pontos deste treinamento está inválido.');
-    const completedAt = serverTimestamp();
-    transaction.update(progressRef, {
-      status: 'COMPLETED', completedAt, completionStatus: 'PENDING_VALIDATION', updatedAt: serverTimestamp()
-    });
-    transaction.set(completionRef, {
-      id: completionId, uid, trainingId, trainingVersion: receipt.trainingVersion,
-      sourceType: 'trainingCompletion', duration, watchedSeconds, watchedPercent, ended: true,
-      points, pointsStatus: points > 0 ? 'PENDING_VALIDATION' : 'NOT_APPLICABLE',
-      validationStatus: 'PENDING_VALIDATION', completedAt
-    });
-    return {completed: true, alreadyCompleted: false, pointsAwarded: 0, pointsPending: points > 0, watchedPercent};
-  });
-}
-
-export async function getMyScoreTotal(uid) {
-  const db = await managementDatabase();
-  if (!uid) throw new Error('A sessão expirou. Entre novamente.');
-  const cache = await readSafeCache(uid, 'scores', 'total');
-  if (!navigator.onLine) return {total: cache?.data?.total ?? null, stale: true};
-  try {
-    const snapshot = await getAggregateFromServer(
-      query(collection(db, 'scores'), where('uid', '==', uid)),
-      {total: sum('points')}
-    );
-    const total = snapshot.data().total ?? 0;
-    await writeSafeCache(uid, 'scores', 'total', {total}).catch(() => {});
-    return {total, stale: false};
-  } catch (error) {
-    if (!mayUseOfflineCache(error)) throw error;
-    return {total: cache?.data?.total ?? null, stale: true};
-  }
-}
-
-export async function listTrainingProgress(uid, {pageSize = 100} = {}) {
-  const db = await managementDatabase();
-  if (!uid) throw new Error('A sessão expirou. Entre novamente.');
-  const cache = await readSafeCache(uid, 'trainingProgress', 'mine');
-  try {
-    const result = await getDocsFromServer(query(
-      collection(db, 'trainingProgress'),
-      where('uid', '==', uid),
-      limit(Math.min(100, Math.max(1, pageSize)))
-    ));
-    const records = result.docs.map((item) => ({id: item.id, ...item.data()}));
-    const pending = new Map((cache?.data?.records || []).filter((item) => item.syncPending).map((item) => [item.id, item]));
-    for (const [id, item] of pending) {
-      const index = records.findIndex((record) => record.id === id);
-      if (index < 0) {
-        records.push(item);
-        continue;
-      }
-      const remote = records[index];
-      const localDuration = Number(item.duration);
-      const remoteDuration = Number(remote.duration);
-      if (Math.abs(localDuration - remoteDuration) > 0.05) {
-        records[index] = {
-          ...item,
-          syncPending: true,
-          syncConflict: true,
-          syncConflictRemote: {
-            duration: remoteDuration,
-            lastPosition: Number(remote.lastPosition) || 0,
-            watchedRanges: Array.isArray(remote.watchedRanges) ? remote.watchedRanges : []
-          },
-          syncError: item.syncError || 'O vídeo deste treinamento mudou. O progresso local foi preservado; revise-o na área Offline antes de descartar ou tentar sincronizar novamente.'
-        };
-        continue;
-      }
-      const latest = dateSortValue(item.updatedAt) >= dateSortValue(remote.updatedAt) ? item : remote;
-      records[index] = {
-        ...remote,
-        ...latest,
-        id,
-        uid,
-        trainingId: item.trainingId,
-        startedAt: remote.startedAt || item.startedAt,
-        completionRequested: item.completionRequested === true || remote.completionRequested === true,
-        duration: localDuration,
-        lastPosition: Math.min(Number(latest.lastPosition) || 0, localDuration),
-        watchedRanges: mergeWatchedRanges([...(remote.watchedRanges || []), ...(item.watchedRanges || [])], localDuration),
-        syncPending: true,
-        syncConflict: false,
-        syncConflictRemote: undefined,
-        syncError: item.syncConflict ? '' : item.syncError || '',
-        syncAttempts: item.syncAttempts || 0
-      };
-    }
-    await writeSafeCache(uid, 'trainingProgress', 'mine', {records});
-    return {records, stale: false};
-  } catch (error) {
-    if (!mayUseOfflineCache(error) || !Array.isArray(cache?.data?.records)) throw error;
-    return {records: cache.data.records.map((item) => ({...item, stale: true})), stale: true};
-  }
-}
-
-export async function saveTrainingProgress(uid, trainingId, {duration, lastPosition, watchedRanges, completionRequested = false} = {}) {
-  assertOnlineOperation();
-  const db = await managementDatabase();
-  if (!uid || !trainingId) throw new Error('Não foi possível identificar o treinamento desta sessão.');
-  duration = Number(duration);
-  lastPosition = Number(lastPosition);
-  if (!Number.isFinite(duration) || duration <= 0 || duration > 86400 || !Number.isFinite(lastPosition) || lastPosition < 0 || lastPosition > duration + 2) {
-    throw new Error('O progresso do vídeo está fora dos limites válidos.');
-  }
-  const inputRanges = mergeWatchedRanges(watchedRanges || [], duration);
-  const id = trainingProgressId(uid, trainingId);
-  const ref = doc(db, 'trainingProgress', id);
-  const commit = async () => runTransaction(db, async (transaction) => {
-    const existing = await transaction.get(ref);
-    const old = existing.exists() ? existing.data() : null;
-    if (old?.status === 'COMPLETED') return {id, ...old, syncPending: false};
-    const ranges = mergeWatchedRanges([...(old?.watchedRanges || []), ...inputRanges], duration);
-    const record = {
-      uid,
-      trainingId,
-      lastPosition,
-      duration,
-      watchedRanges: ranges,
-      status: old ? 'IN_PROGRESS' : 'STARTED',
-      updatedAt: new Date().toISOString()
-    };
-    if (old) transaction.update(ref, {...record, updatedAt: serverTimestamp()});
-    else transaction.set(ref, {...record, startedAt: serverTimestamp(), updatedAt: serverTimestamp()});
-    return {id, ...old, ...record, startedAt: old?.startedAt || new Date().toISOString(), syncPending: false};
-  });
-
-  try{return await withOperationalDeadline(commit);}
-  catch(error){throw unconfirmedWrite(error,id);}
-}
-
-export async function syncPendingTrainingProgress() {return 0;}
-export async function retryTrainingProgress() {throw new Error('O envio posterior foi desativado.');}
 
 function dateSortValue(value) {
   if (typeof value?.toMillis === 'function') return value.toMillis();
@@ -2565,41 +2126,6 @@ async function createScheduledEvent(data, {uid, requestId}) {
   if (result.schedule) await writeSafeCache(uid, 'scheduleDays', day, result.schedule).catch(() => {});
   return {id: result.id, pendingFirestore: result.pendingFirestore};
 }
-
-const flushPromises = new Map();
-function assertQueuedOperationShape(operation, uid) {
-  const invalid = () => Object.assign(
-    new Error('Ação offline inconsistente. Nada foi enviado; revise ou descarte esta ação na área Offline.'),
-    {code: 'invalid-outbox-operation'}
-  );
-  const payload = operation?.payload;
-  const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
-  if (!operation || operation.uid !== uid || typeof operation.requestId !== 'string' || !operation.requestId || !payload) throw invalid();
-
-  if (['events', 'labels', 'checklists', 'activities'].includes(operation.type)) {
-    if (payload.collectionName !== operation.type || operation.resourceId !== operation.requestId || !isRecord(payload.data)) throw invalid();
-    return;
-  }
-  if (operation.type === 'eventEdits') {
-    if (payload.collectionName !== 'events' || !payload.eventId || payload.eventId !== operation.resourceId ||
-        !Number.isInteger(payload.expectedVersion) || payload.expectedVersion < 1 || !isRecord(payload.data)) throw invalid();
-    return;
-  }
-  if (operation.type === 'labelEdits') {
-    if (payload.collectionName !== 'labels' || !payload.labelId || payload.labelId !== operation.resourceId ||
-        !Number.isInteger(payload.expectedVersion) || payload.expectedVersion < 1 || !isRecord(payload.data)) throw invalid();
-    return;
-  }
-  if (operation.type === 'scheduleReleases') {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.day || '') || typeof payload.sigla !== 'string' || !payload.sigla.trim() ||
-        typeof payload.marked !== 'boolean' || operation.resourceId !== `${payload.day}:${payload.sigla}` ||
-        operation.requestId !== scheduleReleaseRequestId(uid, payload)) throw invalid();
-    return;
-  }
-  throw invalid();
-}
-
-export async function flushOutbox() {return 0;}
 
 export async function saveChecklistStationMaintenance(stationId, value, uid) {
   assertOnlineOperation();

@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import http from 'node:http';
-import {readFile} from 'node:fs/promises';import {resolve,extname} from 'node:path';import {build} from 'vite';import {chromium} from 'playwright';
+import {readFile} from 'node:fs/promises';import {resolve,extname,sep} from 'node:path';import {build} from 'vite';import {chromium} from 'playwright';
 import {createSurveyService} from '../worker-training/survey-service.js';import {vaccinationMemoryStore} from './helpers/vaccination-memory-store.js';import {institutionalAssignmentKey} from '../src/institutional-group.js';
 test('existing app session opens embedded FE without another login; simultaneous tabs and later visits cannot submit twice',async()=>{
  const profiles=vaccinationMemoryStore(),responses=vaccinationMemoryStore(),identity={uid:'synthetic-one',email:'one@example.invalid',emailVerified:true,provider:'google.com'};
@@ -9,7 +9,7 @@ test('existing app session opens embedded FE without another login; simultaneous
  const surveyFiles=async(req,res)=>{
   const path=new URL(req.url,'http://local').pathname.replace(/^\/test-surveys/,'');
   const file=resolve(outDir,'.'+(path==='/'?'/index.html':path));
-  if(!file.startsWith(outDir+'/'))throw Error();
+  if(!file.startsWith(outDir+sep))throw Error();
   res.setHeader('Content-Type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'text/plain');res.end(await readFile(file));
  };
  const appServer=http.createServer(async(req,res)=>{try{

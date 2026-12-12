@@ -130,14 +130,9 @@ export function createManagementGatewayResponseNonceClaimer({stateBinding, now =
   };
 }
 
-/**
- * Builds the Worker-facing admission/supervision shell around an injected,
- * server-only broker. The caller must still provide the reviewed FA/FB/FC
- * adapters and credentials; this factory discovers none.
- */
-export function createManagementAuthWorkerRuntime({broker, stateBinding, now = Date.now,
+export function createRequestAdmission({stateBinding, now = Date.now,
   newSlotId = () => globalThis.crypto.randomUUID(), maxConcurrent = 8, maxRequestMs = 20000, cleanupDrainMs = 5000} = {}) {
-  if (!broker || typeof broker.exchange !== 'function' || typeof now !== 'function'
+  if (typeof now !== 'function'
     || typeof newSlotId !== 'function' || !Number.isSafeInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > MAX_SLOTS
     || !Number.isSafeInteger(maxRequestMs) || maxRequestMs < 1 || maxRequestMs > 80000
     || !Number.isSafeInteger(cleanupDrainMs) || cleanupDrainMs < 1 || cleanupDrainMs > 10000
@@ -154,6 +149,17 @@ export function createManagementAuthWorkerRuntime({broker, stateBinding, now = D
       if (released) return; released = true; await callState(stubFor(stateBinding), '/release', {slotId});
     }};
   };
+  return admitRequest;
+}
+
+/**
+ * Builds the Worker-facing admission/supervision shell around an injected,
+ * server-only broker. The caller must still provide the reviewed FA/FB/FC
+ * adapters and credentials; this factory discovers none.
+ */
+export function createManagementAuthWorkerRuntime({broker,maxRequestMs=20000,cleanupDrainMs=5000,...options}={}) {
+  if (!broker || typeof broker.exchange !== 'function') throw new Error('BROKER_RUNTIME_CONFIG_INVALID');
+  const admitRequest=createRequestAdmission({...options,maxRequestMs,cleanupDrainMs});
   const superviseExchange = (completion, {releaseAdmission, executionContext} = {}) => {
     if (!completion || typeof completion.then !== 'function' || typeof executionContext?.waitUntil !== 'function') return false;
     const supervised = Promise.resolve(completion).then(async outcome => {

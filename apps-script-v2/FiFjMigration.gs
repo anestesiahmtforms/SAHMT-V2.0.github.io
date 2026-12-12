@@ -49,7 +49,7 @@ function sahmtFiFjGet_(collection,id,fields) {
   try { return sahmtFiFjDocument_(collection,firestoreRequest_(sahmtFiFjUrl_(collection,'/'+collection+'/'+encodeURIComponent(id))+(mask?'?'+mask:''),{method:'get'})); }
   catch (error) { if (error.status === 404) return null; throw error; }
 }
-function sahmtFiFjQueryRaw_(collection,filters,orderBy,maximum,fields,cursor,readTime) {
+function sahmtFiFjQueryRaw_(collection,filters,orderBy,maximum,fields,cursor) {
   if (!Number.isSafeInteger(maximum) || maximum<1 || maximum>10001) throw Error('FI_FJ_QUERY_LIMIT_INVALID');
   const query = {from:[{collectionId:collection}],limit:maximum}; filters=filters||[];orderBy=orderBy||[];
   if (filters.length===1) query.where={fieldFilter:filters[0]};
@@ -57,8 +57,7 @@ function sahmtFiFjQueryRaw_(collection,filters,orderBy,maximum,fields,cursor,rea
   if(orderBy.length) query.orderBy=orderBy.map(function(o){return {field:{fieldPath:o.fieldPath},direction:o.direction};});
   if(fields && fields.length) query.select={fields:fields.map(function(f){return {fieldPath:f};})};
   if(cursor) query.startAt=cursor;
-  const body={structuredQuery:query};if(readTime)body.readTime=readTime;
-  const response=firestoreRequest_(sahmtFiFjUrl_(collection,':runQuery'),{method:'post',contentType:'application/json',payload:JSON.stringify(body)});
+  const response=firestoreRequest_(sahmtFiFjUrl_(collection,':runQuery'),{method:'post',contentType:'application/json',payload:JSON.stringify({structuredQuery:query})});
   if(!Array.isArray(response)||response.some(function(row){return row.error;}))throw Error('FI_FJ_INPUT_INCOMPLETE');
   response.forEach(function(row){if(row.document)sahmtFiFjDocument_(collection,row.document);});
   if(response.filter(function(row){return row.document;}).length>maximum)throw Error('FI_FJ_INPUT_INCOMPLETE');
@@ -83,15 +82,6 @@ function evaluationGet_(collection,id,transaction,fields) {
 function evaluationQuery_(collection,filters,orderBy,maximum,fields,transaction,cursor) {
   if(!sahmtFiFjReadTarget_(collection))return sahmtFiFjOriginalEvaluationQuery_.apply(null,arguments);
   return sahmtFiFjQueryRaw_(collection,filters,orderBy,maximum||100,fields,cursor).filter(function(r){return r.document;}).map(function(r){return sahmtFiFjDecoded_(r.document,true);});
-}
-function faPerformanceRead_(collection,maximum,snapshot) {
-  if(collection!=='events'||!sahmtFiFjReadTarget_(collection))return sahmtFiFjOriginalFaPerformanceRead_.apply(null,arguments);
-  faPerformanceIdentity_();
-  const response=sahmtFiFjQueryRaw_(collection,[],[],maximum+1,['eventType','delayMultiple','date','memberSigla','active','status','createdAt'],null,snapshot.readTime);
-  if(!response.length)throw Error('FA_INPUT_INCOMPLETE');
-  if(!snapshot.readTime){snapshot.readTime=response[response.length-1].readTime;if(!snapshot.readTime)throw Error('FA_INPUT_INCOMPLETE');}
-  const rows=response.filter(function(r){return r.document;}).map(function(r){return Object.assign(faPerformanceFields_(r.document.fields||{}),{id:r.document.name.split('/').pop(),documentCreatedAt:Date.parse(r.document.createTime)});});
-  if(rows.length>maximum)throw Error('FA_INPUT_INCOMPLETE');return rows;
 }
 function sahmtFiFjIdentity_() {
   if(String(Session.getEffectiveUser().getEmail()).toLowerCase()!=='anestesiahmtforms@gmail.com')throw Error('FI_FJ_OWNER_REQUIRED');

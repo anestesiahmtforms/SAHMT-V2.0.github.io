@@ -14,7 +14,7 @@ const apiPlugin={name:'reading-preview-api',configureServer(server){server.middl
  try{if(req.method!=='POST'||req.headers.origin!==`http://127.0.0.1:${server.httpServer.address().port}`)throw Object.assign(Error('LOCAL_PREVIEW_ONLY'),{status:403});let text='';for await(const chunk of req){text+=chunk;if(text.length>32000)throw Error('TOO_LARGE');}const {action,input}=JSON.parse(text);const result=await service.execute(action,input,who('reader'));res.setHeader('Content-Type','application/json');res.end(JSON.stringify(result));}
  catch(e){res.statusCode=e.status||400;res.setHeader('Content-Type','application/json');res.end(JSON.stringify({code:e.code||e.message}));}
 });}};
-const server=await createServer({configFile:false,root:process.cwd(),plugins:[apiPlugin],define:{__SAHMT_DEPLOYMENT__:JSON.stringify({target:'FB'})},server:{host:'127.0.0.1',port,strictPort:port!==0},optimizeDeps:{noDiscovery:true,entries:[]}});
+const server=await createServer({configFile:false,root:process.cwd(),plugins:[apiPlugin],define:{__SAHMT_DEPLOYMENT__:JSON.stringify({target:'FB'})},server:{host:'127.0.0.1',port,strictPort:port!==0,...(port===0?{watch:null,hmr:false}:{})},optimizeDeps:{noDiscovery:true,entries:[]}});
 try{await server.listen();}catch(error){await server.close();throw error;}
 return {server,store,url:`http://127.0.0.1:${server.httpServer.address().port}/tests/fixtures/reading-control.html`};
 }

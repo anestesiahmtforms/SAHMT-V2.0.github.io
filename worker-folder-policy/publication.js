@@ -4,6 +4,7 @@ import {operationalFolders,initialOperationalFolderPolicy} from '../src/operatio
 export const folderPolicyTargets=Object.freeze(['FG','FH','FI','FJ','FF','FC','FD','FE','FB']);
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 const conflict=()=>fail('FOLDER_POLICY_CONFLICT',409);
+const retiredPerformanceFolders=['desempenho/fa','desempenho/fd','desempenho/sahmt'];
 const ordered=values=>[...new Set(values)].sort();
 // Enabling a child releases its ancestor path while retaining every inactive sibling branch.
 function enableFolderBranch(disabled,id) {
@@ -12,7 +13,7 @@ function enableFolderBranch(disabled,id) {
  for(const ancestor of ancestors){
   if(!disabled.delete(ancestor))continue;
   const branch=ancestor+'/'+id.slice(ancestor.length+1).split('/')[0];
-  for(const sibling of Object.keys(operationalFolders)){
+  for(const sibling of [...Object.keys(operationalFolders),...retiredPerformanceFolders]){
    if(sibling!==branch&&sibling.startsWith(ancestor+'/')&&!sibling.slice(ancestor.length+1).includes('/'))disabled.add(sibling);
   }
  }
@@ -27,7 +28,8 @@ const equals=(left,right)=>JSON.stringify(comparable(left))===JSON.stringify(com
 function validate(policy) {
  // This probe is outside the registry. It checks document shape without evaluating a managed folder.
  assertFolderReadable(policy,'policy-probe');
- if(policy.disabled.some(id=>!Object.hasOwn(operationalFolders,id)))throw fail('FOLDER_POLICY_INVALID',503);
+ // Accept old replicas without exposing the retired folder for new requests.
+ if(policy.disabled.some(id=>!retiredPerformanceFolders.includes(id)&&!Object.hasOwn(operationalFolders,id)))throw fail('FOLDER_POLICY_INVALID',503);
  return policy;
 }
 function parseRequest(input) {

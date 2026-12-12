@@ -30,3 +30,43 @@ test('FH native activation demands a final own-project proof before enabling tri
   if(proof===valid){c.ativarEtiquetasFH();assert.equal(props.get('FH_CUTOVER_ENABLED'),'YES');assert.deepEqual(triggers,['receberEtiquetasFH']);assert.ok(calls.every(x=>x.url.includes('/sahmt-etiquetas-fh/')));}else{assert.throws(()=>c.ativarEtiquetasFH(),/FH_MIGRACAO_NAO_CONFERIDA/);assert.equal(props.size,0);assert.equal(triggers.length,0);assert.equal(calls.length,1);}
  }
 });
+
+test('FH preserves label values and archives edits without adding fields rejected by the PWA',async()=>{
+ const c=vm.createContext({Date,Utilities:{parseDate:v=>new Date(v+'T12:00:00Z')}});
+ vm.runInContext((await Promise.all(['Config.gs','OperationalSheetControl.gs','OperationalSheetPush.gs','Activation.gs','Setup.gs'].map(read))).join('\n'),c);
+ const table=c.oscTable_('labels'),tag={date:'2026-12-12',patientName:'Teste',encounterCode:'123',type:'Particular',
+  creditor:'Plantão',staffSiglas:['AA'],amount:12.5,consultation:false,version:1,active:true};
+ const current={name:c.oscFullName_('labels/demo'),fields:c.firestoreFieldsFromJs_(tag),updateTime:'v1'};
+ const cells=c.oscRow_(table,current),baseline={cells:c.oscCanonical_(cells),updateTime:'v1'};
+ assert.equal(cells[7],12.5);
+ cells[7]=0;cells[8]='aa, bb';
+ const changes=c.oscEditedFields_(table,cells,baseline);
+ const plan=c.oscPlanMutation_(table,current,baseline,changes,false,'backup',new Date());
+ assert.equal(plan.after.amount,0);
+ assert.equal(plan.after.version,2);
+ assert.deepEqual(Array.from(plan.after.staffSiglas),['AA','BB']);
+ assert.equal(Object.hasOwn(plan.after,'lastEditSource'),false);
+ assert.equal(plan.writes.length,2);
+ assert.equal(plan.writes[0].update.fields.source.stringValue,'PLANILHA');
+ assert.equal(plan.writes[1].currentDocument.updateTime,'v1');
+ assert.throws(()=>c.oscValidate_({collection:'events'},tag),/CONTROLE_RECURSO_INVALIDO/);
+ assert.throws(()=>c.oscValidate_(table,{...tag,amount:-1}),/CONTROLE_VALOR_INVALIDO/);
+ assert.throws(()=>c.oscValidate_(table,{...tag,staffSiglas:[]}),/CONTROLE_PLANTONISTAS_INVALIDOS/);
+ const deleted=c.oscPlanMutation_(table,current,baseline,{},true,'backup',new Date());
+ assert.equal(deleted.after.sheetArchiveId,'backup');
+ assert.equal(deleted.after.active,false);
+ assert.equal(deleted.after.patientName,undefined);
+});
+
+test('FH limits sheet queries and commits to its own collections and folder policy',async()=>{
+ const c=vm.createContext({});
+ vm.runInContext(await read('Config.gs'),c);
+ const root=c.firestoreDocumentsUrl_('');
+ const checked=[];
+ c.sahmtRequireFolders_=ids=>checked.push(...ids);
+ c.sahmtGuardFirestoreRequest_(root+':commit',{payload:JSON.stringify({writes:['labels','operationalSheetArchives'].map(key=>({update:{name:c.firestoreDocumentName_(key,'demo')}}))})});
+ assert.deepEqual(checked,['operacao/etiquetas']);
+ for(const collection of ['events','checklists','fgPerformanceLedger','users']){
+  assert.throws(()=>c.sahmtGuardFirestoreRequest_(root+':runQuery',{payload:JSON.stringify({structuredQuery:{from:[{collectionId:collection}]}})}),/CONTROLE_RECURSO_INVALIDO/);
+ }
+});

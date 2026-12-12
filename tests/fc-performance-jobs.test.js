@@ -85,3 +85,10 @@ test('FC divides a closed theme window once among distinct authors, including a 
  assert.equal(docs.get('occurrenceReports/'+id).pointsStatus,'VALIDATED');
  assert.equal(pool.settleAt,null);
 });
+
+test('as filas FC buscam só a data do cursor e uma fila vazia sem cursor não grava no runtime',()=>{
+ const f=fixture([]);
+ const result=f.c.fcPerformancePendingPage_('occurrenceScoreClaims','PENDING_VALIDATION','occurrenceScanCursor',assert.fail);
+ assert.equal(result.processed,0);assert.deepEqual(Array.from(f.queries[0][4]||[]),['createdAt']);
+ assert.equal(f.writes.length,0);
+});

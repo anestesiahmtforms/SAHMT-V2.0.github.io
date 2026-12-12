@@ -76,14 +76,16 @@ jobs:
         run: |
           npm run test:fh
           npm run test:fh-rules
-      - name: Verify isolated FA performance and event corrections
-        run: node --test tests/fa-performance*.test.js
+      - name: Verify FA entry, retired producers and historical reader
+        run: node --test tests/fa-entry-only.test.js tests/fa-routine-retirement.test.js tests/fa-performance-worker.test.js tests/operational-folder-publication.test.js tests/operational-folder-navigation.test.js
       - name: Verify isolated FG Checklist, trusted validation and performance
         run: |
           npm run test:fg
           npm run test:fg-rules
-      - name: Verify consolidated daily SAHMT performance and administrator entries
-        run: npm run test:sahmt-performance
+      - name: Verify FD retirement and FK performance isolation
+        run: |
+          npm run test:sahmt-performance
+          npm run test:fd-rules
       - name: Verify targeted updates and device confirmation security
         run: |
           node --test tests/app-publication.test.js tests/app-updates-control-route.test.js tests/app-updates-targeted.test.js tests/app-updates-admin-lifecycle.test.js
@@ -98,7 +100,7 @@ jobs:
       - name: Run five-project Google authentication regression
         run: npm run test:google-project-auth
       - name: Verify independent FB data and rules contracts
-        run: node --test tests/management-independent-fb.test.js
+        run: node --test tests/management-independent-fb.test.js tests/fb-cleanup.test.js tests/fb-performance-folders.test.js
       - name: Verify independent FB Google access in local emulator
         run: npx firebase emulators:exec --project demo-sahmt-v2 --only firestore "node --test tests/management-independent-fb.rules.test.js"
       - name: Verify online-only operational policy
@@ -190,7 +192,6 @@ jobs:
           VITE_FC_PROFESSIONAL_REGISTRATION: ${{ vars.VITE_FC_PROFESSIONAL_REGISTRATION || 'true' }}
           VITE_FB_PERFORMANCE_ENABLED: ${{ vars.VITE_FB_PERFORMANCE_ENABLED || 'true' }}
           VITE_FC_PERFORMANCE_ENABLED: ${{ vars.VITE_FC_PERFORMANCE_ENABLED || 'true' }}
-          VITE_FD_PERFORMANCE_ENABLED: ${{ vars.VITE_FD_PERFORMANCE_ENABLED || 'true' }}
           VITE_FE_PERFORMANCE_ENABLED: ${{ vars.VITE_FE_PERFORMANCE_ENABLED || 'true' }}
           VITE_FK_FUNCTIONAL_ENABLED: 'true'
           VITE_FK_EVALUATION_ENABLED: ${{ vars.VITE_FK_EVALUATION_ENABLED || 'true' }}

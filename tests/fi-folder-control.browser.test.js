@@ -74,7 +74,7 @@ test('the FI panel publishes independent parent and child settings through the W
   assert.equal(await center.locator('.fi-control-center-footer button').innerText(),'Voltar');
   assert.equal(await center.locator('.fi-control-navigation [data-fi-nav="management-hub"]').count(),0);
   const buttons=center.locator('.fi-control-navigation > button');
-  assert.deepEqual(await buttons.allTextContents(),['Pessoas','Administração','Controle de atualizações','Controle de pastas','Pastas do Funcional FK']);
+  assert.deepEqual(await buttons.allTextContents(),['Pessoas','GESTÃO','AÇÕES','Controle de pastas']);
   for(const width of [320,390,1024]){
    await page.setViewportSize({width,height:680});
    const boxes=await Promise.all((await buttons.all()).map(button=>button.boundingBox()));
@@ -106,7 +106,7 @@ test('the FI panel publishes independent parent and child settings through the W
   assert.match(await dialog.getByRole('link',{name:'Gestão de Documentos'}).getAttribute('href'),/#\/management\/area-gestao-de-documentos$/);
   await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
   await dialog.getByRole('button',{name:'REGISTROS DE INDICADORES',exact:true}).click();
-  assert.deepEqual(await cards(),[...governancePanels.records.items.map(item=>item.label),'Ocorrências']);
+  assert.deepEqual(await cards(),[...governancePanels.records.items.map(item=>item.label),'Ocorrências','Análises de Indicadores']);
   await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
   await dialog.getByRole('button',{name:'PESQUISAS - SAHMT',exact:true}).click();
   assert.deepEqual(await cards(),governancePanels.surveys.items.map(item=>item.label));

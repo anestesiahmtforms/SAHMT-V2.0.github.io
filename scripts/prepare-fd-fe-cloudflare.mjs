@@ -1,8 +1,8 @@
 import {execFileSync} from 'node:child_process';
 import {readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-const specs={FD:{id:'434b7325287b58f36d214c9403819db2',email:'anestesiahmtforms4@gmail.com',subdomain:'anestesiahmtforms4'},FE:{id:'fb3d38f501820ddf90764aadaa94fc89',email:'anestesiahmtforms5@gmail.com',subdomain:'anestesiahmtforms5'}};
-const station=process.argv[2],spec=specs[station];if(!spec)throw Error('STATION_REQUIRED');
+const specs={FE:{id:'fb3d38f501820ddf90764aadaa94fc89',email:'anestesiahmtforms5@gmail.com',subdomain:'anestesiahmtforms5'}};
+const station=process.argv[2],spec=specs[station];if(station!=='FE'||!spec)throw Error('STATION_REQUIRED');
 try{
  const proof=JSON.parse(await readFile('docs/superpowers/reports/2026-11-01-cloudflare-free-confirmation.json','utf8'));
  if(proof.accounts?.[station]!==spec.id||proof.workersFreeConfirmed!==true||proof.paidActionsAllowed!==false)throw Error('FREE_PLAN_CONFIRMATION_REQUIRED');

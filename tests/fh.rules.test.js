@@ -1,4 +1,5 @@
 import {before,beforeEach,after,test} from 'node:test';
+import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import {doc,setDoc,getDoc,updateDoc,writeBatch,serverTimestamp,deleteDoc} from 'firebase/firestore';
@@ -47,4 +48,23 @@ test('FH edits require a matching immutable history entry in the same commit',as
  await assertFails(updateDoc(doc(database,'labels/l1'),updates));
  const commit=(before='Synthetic')=>{const batch=writeBatch(database);batch.update(doc(database,'labels/l1'),updates);batch.set(doc(database,'labels/l1/history/2'),{id:'2',labelId:'l1',version:2,actorUid:'member',actorName:'Member',changedFields:['patientName'],before:{patientName:before},after:{patientName:'Changed'},createdAt:serverTimestamp()});return batch.commit();};
  await assertFails(commit('Forged'));await assertSucceeds(commit());await assertSucceeds(getDoc(doc(database,'labels/l1/history/2')));await assertFails(updateDoc(doc(database,'labels/l1/history/2'),{actorUid:'admin'}));await assertFails(deleteDoc(doc(database,'labels/l1/history/2')));
+});
+
+test('FH permite editar pelo PWA após edição da planilha, mantendo o histórico obrigatório',async()=>{
+ const c=vm.createContext({Date});
+ for(const file of ['Config','OperationalSheetControl']){
+  vm.runInContext(await readFile(new URL('../apps-script-fh/'+file+'.gs',import.meta.url),'utf8'),c);
+ }
+ const now=new Date(),original={...label(),createdAt:now,updatedAt:now};
+ const current={name:c.oscFullName_('labels/l1'),fields:c.firestoreFieldsFromJs_(original),updateTime:'v1'};
+ const plan=c.oscPlanMutation_(c.oscTable_('labels'),current,{updateTime:'v1'},{amount:25},false,'backup',now);
+ await seed('labels/l1',structuredClone(plan.after));
+ const client=db(),ref=doc(client,'labels/l1');
+ const changes={amount:30,version:3,updatedAt:serverTimestamp(),updatedByUid:'member'};
+ await assertFails(updateDoc(ref,changes));
+ const batch=writeBatch(client);
+ batch.update(ref,changes);
+ batch.set(doc(client,'labels/l1/history/3'),{id:'3',labelId:'l1',version:3,actorUid:'member',changedFields:['amount'],
+  before:{amount:25},after:{amount:30},createdAt:serverTimestamp()});
+ await assertSucceeds(batch.commit());
 });

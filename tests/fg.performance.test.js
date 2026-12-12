@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {checklistScoringDayExemption,planChecklistDailyPerformance,planChecklistDailyAbsence} from '../fg-performance/daily-transfer.js';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {checklistScoringDayExemption} from '../src/checklist-calendar.js';
+
+// Exercise the planner actually deployed to FG. Normalize arrays returned across VM realms.
+const fg=vm.createContext({Date,Utilities:{parseDate:value=>new Date(value.replace(' ','T')+'-03:00')}});
+for(const file of ['PerformancePlan','ScoringRules']){
+  vm.runInContext(readFileSync(new URL('../apps-script-fg/'+file+'.gs',import.meta.url),'utf8'),fg);
+}
+const planChecklistDailyPerformance=args=>structuredClone(fg.planChecklistDailyPerformance(args));
+const planChecklistDailyAbsence=args=>structuredClone(fg.planChecklistDailyAbsence(args));
 
 const signer = {uid:'signer',email:'signer@example.test',active:true,access:true};
 const scheduled = {uid:'scheduled',email:'scheduled@example.test',active:true,access:true};
@@ -86,4 +96,19 @@ test('scheduled signer earns credit through 11:00 and nets zero afterwards',()=>
     assert.equal(plan.entries.reduce((sum,row)=>sum+row.points,0),points);
   }
   function dayTime(time){return new Date(input().day+'T'+time+'-03:00');}
+});
+
+test('FG aplica a versão do dia, inclusive o segundo limite e o último minuto de conferência',()=>{
+ const rule={version:3,ownCredit:5,substituteCredit:7,debit:4,ownCutoff:'09:30:00',closeTime:'19:45',
+   exemptNational:false,exemptWeekends:false,extraHolidays:[]};
+ const plan=(time,self,changes={})=>planChecklistDailyPerformance({...input(),signer:self?scheduled:signer,
+    rule:{...rule,...changes},acknowledgedAt:new Date(input().day+'T'+time+'-03:00')});
+ assert.equal(plan('09:30:00',true).entries[0].points,5);
+ assert.equal(plan('09:30:00.001',true).entries.length,0);
+ const transfer=plan('19:45:59.999',false);
+ assert.equal(transfer.receipt.ruleVersion,3);
+ assert.deepEqual(transfer.entries.map(r=>r.points),[7,-4]);
+ assert.equal(plan('19:46:00',false).entries.length,0);
+ assert.equal(plan('15:00:00',false,{substituteCredit:0,debit:0}).entries.length,0);
+ assert.equal(plan('15:00:00',false,{extraHolidays:['11-06']}).receipt.exemption,'LOCAL_HOLIDAY');
 });

@@ -2,7 +2,8 @@ import {readFile,readdir} from 'node:fs/promises';
 import {posix,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
-const retired=new Set(['firebase-project-auth-browser','management-project-auth-auto-connect','management-firebase-app','indicators-firebase-app','management-session-browser','management-lease-access','management-pilot-auth-diagnostics']);
+const retired=new Set(['sahmt-performance-actions','sahmt-performance-api','sahmt-performance-client','sahmt-performance-ui','firebase-project-auth-browser','management-project-auth-auto-connect','management-firebase-app','indicators-firebase-app','management-session-browser','management-lease-access','management-pilot-auth-diagnostics',
+ 'offline-operational-snapshot','offline-report-ui','offline-schedule','offline-outbox-policy','offline-readiness','occurrence-outbox-sync']);
 // Explicit browser-safe shared files only; backend implementations remain excluded.
 const sharedBrowserModules=new Set(['communication/domain.js','communication/obligations.js','server/folder-read-policy.js']);
 const visited=new Set(),pending=['src/main.js'];

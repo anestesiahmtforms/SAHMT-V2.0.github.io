@@ -12,3 +12,7 @@ Dedicated Cloudflare Worker for FK only. It validates the exact FA-to-FK broker 
 FK authentication now uses the same existing Google identity and UID through Firebase Auth. This Worker does not issue or exchange login tokens. `/v1/functional/refresh` saves the user's own functional overview to FK. `/v1/functional/survey` forwards climate, stress/fatigue, and epidemiological submissions to the FK Apps Script, which validates the FA identity and EQUIPE group before writing create-only records to FK Firestore. FE and FB data stores are not queried by this survey path.
 
 `/v1/functional/team-overview` accepts one selected UID and returns that FK profile only after the Apps Script validates the administrator and the selected member’s active Equipe affiliation.
+
+## On-demand ranking
+
+Keep the empty cron list in wrangler.toml to remove old triggers. Deploy the matching Apps Script and client together. Opening a ranking group or team performance requests a guarded check. Reading another statement does not start a new consolidation. Verify the previous scheduled triggers are absent after release.

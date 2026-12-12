@@ -1,5 +1,5 @@
-import {assertFeFolderReadable} from '../worker-fe-surveys/survey-policy.js';
-import {createTrainingWorker} from '../worker-training/worker.js';
+import {assertFeFolderReadable} from './survey-policy.js';
+import {handleRequest} from '../worker-training/request-http.js';
 import {createSurveyService} from '../worker-training/survey-service.js';
 import {createFirestoreStore} from '../worker-training/firestore.js';
 import {feServiceToken} from './auth.js';
@@ -53,10 +53,15 @@ function buildSurveyService(env){
  return runtimes.get(env);
 }
 export function createFeSurveyWorker(options={}){
- const service=createTrainingWorker({buildSurveyService,buildFeBiosafetyService,...options});
- return {fetch(request,env,ctx){
-  if(!['/v1/institutional-surveys','/v1/biosafety'].includes(new URL(request.url).pathname))return Response.json({code:'SURVEY_ROUTE_UNKNOWN'},{status:404,headers:{'Cache-Control':'no-store'}});
-  return service.fetch(request,env,ctx);
+ const routes=new Map([
+  ['/v1/institutional-surveys',{prefix:'SURVEY',max:32*1024,flag:'INSTITUTIONAL_SURVEYS_ENABLED',
+    build:options.buildSurveyService??buildSurveyService,sourceProject:'sahmt-17a16'}],
+  ['/v1/biosafety',{prefix:'VAC',max:8*1024*1024,build:options.buildFeBiosafetyService??buildFeBiosafetyService,sourceProject:'sahmt-17a16'}]
+ ]);
+ return {fetch(request,env={}){
+  const route=routes.get(new URL(request.url).pathname);
+  if(!route)return Response.json({code:'SURVEY_ROUTE_UNKNOWN'},{status:404,headers:{'Cache-Control':'no-store'}});
+  return handleRequest(request,env,route,options.verifyIdentity);
  }};
 }
 export default createFeSurveyWorker();

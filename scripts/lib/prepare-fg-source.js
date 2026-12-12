@@ -5,7 +5,6 @@ export function prepareFgSourceFiles(original,template){
   const patch=(name,from,to)=>{const file=files.find(f=>f.name===name);if(!file||file.source.split(from).length!==2)throw Error('FG_SOURCE_PATCH_'+name.toUpperCase());file.source=file.source.replace(from,to);};
   patch('FiFjMigration','function firestoreRequest_(url,options) {','function firestoreRequest_(url,options) { sahmtFgGuardWrite_(url,options);');
   patch('FiFjMigration','function ocsFirestore_(suffix,options) {',"function ocsFirestore_(suffix,options) { sahmtFgGuardWrite_('https://firestore.googleapis.com/v1/projects/sahmt-17a16/databases/(default)/documents'+suffix,options);");
-  patch('FiFjMigration','function faPerformanceRead_(collection,maximum,snapshot) {',"function faPerformanceRead_(collection,maximum,snapshot) {\n  if(sahmtFgRetired_()&&['checklistSignatures','checklistSignatureRequests'].includes(collection))return [];");
   for(const [file,names]of [
     ['ChecklistValidation',['validatePendingChecklistSignatureRequests','installChecklistValidationTrigger']],
     ['ChecklistScienceRelease',['instalarCienciaChecklistV1','validatePendingChecklistScienceRequests']],

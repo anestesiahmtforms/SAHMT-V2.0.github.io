@@ -120,3 +120,12 @@ test('training attempts preserve owner/admin reads and reject every browser muta
  await assertFails(setDoc(doc(dbFor('admin'),'evaluationTrainingAttempts','fabricated'),{uid:'member'}));
  await assertFails(deleteDoc(doc(dbFor('admin'),'evaluationTrainingAttempts','first')));
 });
+
+test('FA impede a criação de pontos, saldos e reenvios de Checklist pelo cliente',async()=>{
+ for(const uid of ['member','admin']){
+  const db=dbFor(uid);
+  for(const name of ['faPerformanceAwards','faPerformanceLedger','faPerformanceSummaries','faPerformanceReference','faPerformanceRuntime','checklistScoreOutbox','evaluationChecklistTransfers','evaluationSourceReceipts','evaluationAwards','evaluationLedger']){
+   await assertFails(setDoc(doc(db,name,uid),{uid,points:1,status:'PENDING'}));
+  }
+ }
+});

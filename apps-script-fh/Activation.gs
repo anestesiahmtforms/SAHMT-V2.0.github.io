@@ -27,7 +27,7 @@ function reconciliarBaseFinalEtiquetasFH(finalDeltaSha256){
   oscBackup_(book,documents);
   documents.forEach(function(document){const fields=firestoreFieldsToJs_(document.fields),key=oscDocKey_(document);
    if(fields.sheetDeleted===true||fields.active===false)return;
-   const cells=oscRow_(table,document,{});rows.push(cells);state.set(key,{updateTime:document.updateTime,cells:oscCanonical_(cells),deleted:false});
+   const cells=oscRow_(table,document);rows.push(cells);state.set(key,{updateTime:document.updateTime,cells:oscCanonical_(cells),deleted:false});
   });
   const width=oscHeaders_(table).length,sheet=view.sheet;
   if(rows.length+1>sheet.getMaxRows())sheet.insertRowsAfter(sheet.getMaxRows(),rows.length+1-sheet.getMaxRows());

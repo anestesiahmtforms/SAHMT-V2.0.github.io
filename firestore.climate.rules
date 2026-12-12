@@ -2,6 +2,11 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function mayWriteLiveActivities_() {
+      return request.auth == null || (!(request.auth.uid in ['dpQQwbRSRwUY9pQCTDgjQhGRO5g2', 'z5PsXmGoWUR6kgcUasZ6gEV6LZs1']) &&
+        !(request.auth.token.get('email', '') in ['sahmtbh@gmail.com', 'wx2901@gmail.com']));
+    }
+
     // MEMBER_CATEGORIES_V1: descriptive membership, never an automatic grant.
     function memberCategoryActive_() {
       let p = /databases/$(database)/documents/users/$(request.auth.uid);
@@ -109,10 +114,10 @@ service cloud.firestore {
     match /yearEndSchedules/{cycle}/registrations/{uid} {
       allow get: if yearEndFolderOpen_() && cycle == '2026-2027' && (yearEndAdmin() || (yearEndMember() && request.auth.uid == uid));
       allow list: if yearEndFolderOpen_() && cycle == '2026-2027' && yearEndAdmin();
-      allow create: if yearEndFolderOpen_() && cycle == '2026-2027' && yearEndMember() && yearEndWritesReady() && request.auth.uid == uid &&
+      allow create: if mayWriteLiveActivities_() && (yearEndFolderOpen_() && cycle == '2026-2027' && yearEndMember() && yearEndWritesReady() && request.auth.uid == uid &&
         yearEndRecord(request.resource.data, uid) &&
         request.resource.data.createdAt == request.time && yearEndPairedTotals({}, request.resource.data, 1) &&
-        request.resource.data.position == getAfter(/databases/$(database)/documents/yearEndSchedules/2026-2027/summary/totals).data.totalRegistrations;
+        request.resource.data.position == getAfter(/databases/$(database)/documents/yearEndSchedules/2026-2027/summary/totals).data.totalRegistrations);
       allow update, delete: if false;
     }
     match /yearEndSchedules/{cycle}/control/{id} {
@@ -122,8 +127,8 @@ service cloud.firestore {
     match /yearEndSchedules/{cycle}/summary/{id} {
       allow get: if yearEndFolderOpen_() && cycle == '2026-2027' && id == 'totals' && yearEndReader();
       allow list, create, delete: if false;
-      allow update: if yearEndFolderOpen_() && cycle == '2026-2027' && id == 'totals' && yearEndMember() && yearEndWritesReady() &&
-        yearEndPairedRegistration(resource.data, request.resource.data);
+      allow update: if mayWriteLiveActivities_() && (yearEndFolderOpen_() && cycle == '2026-2027' && id == 'totals' && yearEndMember() && yearEndWritesReady() &&
+        yearEndPairedRegistration(resource.data, request.resource.data));
     }
     match /yearEndSchedules/{cycle}/policy/{id} {
       allow get: if yearEndFolderOpen_() && cycle == '2026-2027' && id == 'participation' && yearEndAdmin();
@@ -136,75 +141,7 @@ service cloud.firestore {
     // END_YEAR_END_SCHEDULE_V1
 
 
-    // CLIMATE_FREE_V1: public, schema-validated submission; no raw client reads.
-    function climateOpen() {
-      return exists(/databases/$(database)/documents/climateCycles/2026) &&
-        get(/databases/$(database)/documents/climateCycles/2026).data.status == 'open';
-    }
-    function climateAnswer(v) { return v == 'NA' || (v is int && v >= 1 && v <= 5); }
-    function climateResponse(d) {
-      let a = d.get('answers', {});
-      return d.keys().hasOnly(['survey_cycle', 'survey_version', 'answers', 'group']) &&
-        d.keys().hasAll(['survey_cycle', 'survey_version', 'answers', 'group']) &&
-        d.survey_cycle == '2026' && d.survey_version == '1.4' && a is map &&
-        d.group in ['resident', 'team'] &&
-        (
-          (!a.keys().hasAny(['R01', 'R02', 'R03', 'R04', 'R05']) || d.group == 'resident') &&
-          (!a.keys().hasAny(['T01', 'T02', 'T03', 'T04', 'T05']) || d.group == 'team')) &&
-        a.keys().hasOnly(['Q01', 'Q02', 'Q03', 'Q04', 'Q05', 'Q06', 'Q07', 'Q08', 'Q09', 'Q10', 'Q11', 'Q12', 'Q13', 'Q14', 'Q15', 'Q16', 'Q17', 'Q18', 'Q19', 'Q20', 'Q21', 'Q22', 'Q23', 'Q24', 'Q25', 'Q26', 'Q27', 'Q28', 'Q29', 'Q30', 'Q31', 'Q32', 'R01', 'R02', 'R03', 'R04', 'R05', 'T01', 'T02', 'T03', 'T04', 'T05']) &&
-        (a.get('Q01', 'NA') is int || a.get('Q02', 'NA') is int || a.get('Q03', 'NA') is int || a.get('Q04', 'NA') is int || a.get('Q05', 'NA') is int || a.get('Q06', 'NA') is int || a.get('Q07', 'NA') is int || a.get('Q08', 'NA') is int || a.get('Q09', 'NA') is int || a.get('Q10', 'NA') is int || a.get('Q11', 'NA') is int || a.get('Q12', 'NA') is int || a.get('Q13', 'NA') is int || a.get('Q14', 'NA') is int || a.get('Q15', 'NA') is int || a.get('Q16', 'NA') is int || a.get('Q17', 'NA') is int || a.get('Q18', 'NA') is int || a.get('Q19', 'NA') is int || a.get('Q20', 'NA') is int || a.get('Q21', 'NA') is int || a.get('Q22', 'NA') is int || a.get('Q23', 'NA') is int || a.get('Q24', 'NA') is int || a.get('Q25', 'NA') is int || a.get('Q26', 'NA') is int || a.get('Q27', 'NA') is int || a.get('Q28', 'NA') is int || a.get('Q29', 'NA') is int || a.get('Q30', 'NA') is int || a.get('Q31', 'NA') is int || a.get('Q32', 'NA') is int) &&
-        climateAnswer(a.get('Q01', 'NA')) &&
-        climateAnswer(a.get('Q02', 'NA')) &&
-        climateAnswer(a.get('Q03', 'NA')) &&
-        climateAnswer(a.get('Q04', 'NA')) &&
-        climateAnswer(a.get('Q05', 'NA')) &&
-        climateAnswer(a.get('Q06', 'NA')) &&
-        climateAnswer(a.get('Q07', 'NA')) &&
-        climateAnswer(a.get('Q08', 'NA')) &&
-        climateAnswer(a.get('Q09', 'NA')) &&
-        climateAnswer(a.get('Q10', 'NA')) &&
-        climateAnswer(a.get('Q11', 'NA')) &&
-        climateAnswer(a.get('Q12', 'NA')) &&
-        climateAnswer(a.get('Q13', 'NA')) &&
-        climateAnswer(a.get('Q14', 'NA')) &&
-        climateAnswer(a.get('Q15', 'NA')) &&
-        climateAnswer(a.get('Q16', 'NA')) &&
-        climateAnswer(a.get('Q17', 'NA')) &&
-        climateAnswer(a.get('Q18', 'NA')) &&
-        climateAnswer(a.get('Q19', 'NA')) &&
-        climateAnswer(a.get('Q20', 'NA')) &&
-        climateAnswer(a.get('Q21', 'NA')) &&
-        climateAnswer(a.get('Q22', 'NA')) &&
-        climateAnswer(a.get('Q23', 'NA')) &&
-        climateAnswer(a.get('Q24', 'NA')) &&
-        climateAnswer(a.get('Q25', 'NA')) &&
-        climateAnswer(a.get('Q26', 'NA')) &&
-        climateAnswer(a.get('Q27', 'NA')) &&
-        climateAnswer(a.get('Q28', 'NA')) &&
-        climateAnswer(a.get('Q29', 'NA')) &&
-        climateAnswer(a.get('Q30', 'NA')) &&
-        climateAnswer(a.get('Q31', 'NA')) &&
-        climateAnswer(a.get('Q32', 'NA')) &&
-        climateAnswer(a.get('R01', 'NA')) &&
-        climateAnswer(a.get('R02', 'NA')) &&
-        climateAnswer(a.get('R03', 'NA')) &&
-        climateAnswer(a.get('R04', 'NA')) &&
-        climateAnswer(a.get('R05', 'NA')) &&
-        climateAnswer(a.get('T01', 'NA')) &&
-        climateAnswer(a.get('T02', 'NA')) &&
-        climateAnswer(a.get('T03', 'NA')) &&
-        climateAnswer(a.get('T04', 'NA')) &&
-        climateAnswer(a.get('T05', 'NA')) &&
-        !(a.keys().hasAny(['R01', 'R02', 'R03', 'R04', 'R05']) && a.keys().hasAny(['T01', 'T02', 'T03', 'T04', 'T05']));
-    }
-    function climateCommentValue(v) { return v is string && v.size() <= 1500; }
-    function climateComment(d) {
-      let c = d.get('comments', {});
-      return d.keys().hasOnly(['survey_cycle', 'comments']) &&
-        d.keys().hasAll(['survey_cycle', 'comments']) && d.survey_cycle == '2026' &&
-        c is map && c.size() > 0 && c.keys().hasOnly(['O01', 'O02', 'O03', 'O04', 'O05']) &&
-        climateCommentValue(c.get('O01', '')) && climateCommentValue(c.get('O02', '')) && climateCommentValue(c.get('O03', '')) && climateCommentValue(c.get('O04', '')) && climateCommentValue(c.get('O05', ''));
-    }
+    // CLIMATE_FREE_V1: submissions are validated only on the server.
     function surveyFolderOpen_(folder) {
       let path = /databases/$(database)/documents/runtimePolicy/folders;
       let policy = exists(path) ? get(path).data : {'schemaVersion': 1, 'revision': 1, 'disabled': []};
@@ -212,17 +149,8 @@ service cloud.firestore {
         policy.disabled is list && !policy.disabled.hasAny(['consultas', 'consultas/pesquisas', folder]));
     }
     function climateReader() { return request.auth != null && request.auth.token.get('climateReportReader', false) == true; }
-    match /climateResponses/{id} {
-      allow read, delete: if false;
-      allow create: if false;
-      // Identical retries only. No answer changes; the page retains both random tokens in memory.
-      allow update: if false;
-    }
-    match /climateComments/{id} {
-      allow read, delete: if false;
-      allow create: if false;
-      allow update: if false;
-    }
+    match /climateResponses/{id} { allow read, write: if false; }
+    match /climateComments/{id} { allow read, write: if false; }
     match /climateCycles/{id} { allow read, write: if false; }
     match /climateReports/{id} { allow read: if surveyFolderOpen_('consultas/pesquisas/clima') && climateReader(); allow write: if false; }
     match /climateActionReports/{id} { allow read: if surveyFolderOpen_('consultas/pesquisas/clima') && climateReader(); allow write: if false; }
@@ -233,53 +161,8 @@ service cloud.firestore {
     match /epidemiologicalReports/{id} { allow read, write: if false; }
     // END_CLIMATE_FREE_V1
 
-
-    // STRESS_SURVEY_V1: institutional fatigue index, no client reads of individual answers.
-    function stressOpen() { return exists(/databases/$(database)/documents/stressCycles/2026) && get(/databases/$(database)/documents/stressCycles/2026).data.status == 'open'; }
-    function stressValid(d) {
-      let a = d.get('answers', {});
-      return d.keys().hasOnly(['survey_cycle','survey_version','group','answers','stress_rating']) &&
-        d.keys().hasAll(['survey_cycle','survey_version','group','answers']) &&
-        d.survey_cycle == '2026' && d.survey_version == '1.2' &&
-        d.group in ['team','resident'] && a is map &&
-        a.keys().hasOnly(['S01','S02','S03','S04','S05','S06','S07','S08','S09','S10','S11','S12','S13','S14','S15','S16','S17','S18','S19','S20','S21','S22','S23','S24','S25','S26','S27','S28','S29','S30']) && a.size() == 30 &&
-        (a.get('S01', -1) is int && a.get('S01', -1) >= 0 && a.get('S01', -1) <= 5) &&
-        (a.get('S02', -1) is int && a.get('S02', -1) >= 0 && a.get('S02', -1) <= 5) &&
-        (a.get('S03', -1) is int && a.get('S03', -1) >= 0 && a.get('S03', -1) <= 5) &&
-        (a.get('S04', -1) is int && a.get('S04', -1) >= 0 && a.get('S04', -1) <= 5) &&
-        (a.get('S05', -1) is int && a.get('S05', -1) >= 0 && a.get('S05', -1) <= 5) &&
-        (a.get('S06', -1) is int && a.get('S06', -1) >= 0 && a.get('S06', -1) <= 5) &&
-        (a.get('S07', -1) is int && a.get('S07', -1) >= 0 && a.get('S07', -1) <= 5) &&
-        (a.get('S08', -1) is int && a.get('S08', -1) >= 0 && a.get('S08', -1) <= 5) &&
-        (a.get('S09', -1) is int && a.get('S09', -1) >= 0 && a.get('S09', -1) <= 5) &&
-        (a.get('S10', -1) is int && a.get('S10', -1) >= 0 && a.get('S10', -1) <= 5) &&
-        (a.get('S11', -1) is int && a.get('S11', -1) >= 0 && a.get('S11', -1) <= 5) &&
-        (a.get('S12', -1) is int && a.get('S12', -1) >= 0 && a.get('S12', -1) <= 5) &&
-        (a.get('S13', -1) is int && a.get('S13', -1) >= 0 && a.get('S13', -1) <= 5) &&
-        (a.get('S14', -1) is int && a.get('S14', -1) >= 0 && a.get('S14', -1) <= 5) &&
-        (a.get('S15', -1) is int && a.get('S15', -1) >= 0 && a.get('S15', -1) <= 5) &&
-        (a.get('S16', -1) is int && a.get('S16', -1) >= 0 && a.get('S16', -1) <= 5) &&
-        (a.get('S17', -1) is int && a.get('S17', -1) >= 0 && a.get('S17', -1) <= 5) &&
-        (a.get('S18', -1) is int && a.get('S18', -1) >= 0 && a.get('S18', -1) <= 5) &&
-        (a.get('S19', -1) is int && a.get('S19', -1) >= 0 && a.get('S19', -1) <= 5) &&
-        (a.get('S20', -1) is int && a.get('S20', -1) >= 0 && a.get('S20', -1) <= 5) &&
-        (a.get('S21', -1) is int && a.get('S21', -1) >= 0 && a.get('S21', -1) <= 5) &&
-        (a.get('S22', -1) is int && a.get('S22', -1) >= 0 && a.get('S22', -1) <= 5) &&
-        (a.get('S23', -1) is int && a.get('S23', -1) >= 0 && a.get('S23', -1) <= 5) &&
-        (a.get('S24', -1) is int && a.get('S24', -1) >= 0 && a.get('S24', -1) <= 5) &&
-        (a.get('S25', -1) is int && a.get('S25', -1) >= 0 && a.get('S25', -1) <= 5) &&
-        (a.get('S26', -1) is int && a.get('S26', -1) >= 0 && a.get('S26', -1) <= 5) &&
-        (a.get('S27', -1) is int && a.get('S27', -1) >= 0 && a.get('S27', -1) <= 5) &&
-        (a.get('S28', -1) is int && a.get('S28', -1) >= 0 && a.get('S28', -1) <= 5) &&
-        (a.get('S29', -1) is int && a.get('S29', -1) >= 0 && a.get('S29', -1) <= 5) &&
-        (a.get('S30', -1) is int && a.get('S30', -1) >= 0 && a.get('S30', -1) <= 5) &&
-        (!d.keys().hasAny(['stress_rating']) || (d.stress_rating is int && d.stress_rating >= 0 && d.stress_rating <= 10));
-    }
-    match /stressResponses/{id} {
-      allow read, delete: if false;
-      allow create: if false;
-      allow update: if false;
-    }
+    // STRESS_SURVEY_V1
+    match /stressResponses/{id} { allow read, write: if false; }
     match /stressCycles/{id} { allow read, write: if false; }
     match /stressReports/{id} { allow read: if surveyFolderOpen_('consultas/pesquisas/estresse') && climateReader(); allow write: if false; }
     // END_STRESS_SURVEY_V1
