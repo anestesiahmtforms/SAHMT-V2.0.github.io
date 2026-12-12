@@ -81,6 +81,16 @@ test('monthly occurrence points are shown separately from analysis and hide reti
  assert.match(ranking,/Contribuições da Equipe<\/span><strong>2 pontos/);
 });
 
+test('the occurrence card highlights a zero count and the minimum for the credit',()=>{
+ const entry={label:'Débito mensal por registros de ocorrências',points:-4,when:deadline,occurrenceMonth:'2026-12',occurrenceCount:0};
+ const render=()=>renderFunctionalPerformanceDetails({sections:[{source:'FC',complete:true,entries:[entry]}]});
+ const html=render();
+ assert.match(html,/fk-occurrence-count"><strong>0<\/strong> ocorrências computadas\./);
+ assert.match(html,/fk-occurrence-requirement"><strong>VOCÊ PRECISA REGISTRAR NO MINIMO 2 OCORRÊNCIAS PARA REVERTER SEU CRÉDITO/);
+ entry.occurrenceCount=2;
+ assert.doesNotMatch(render(),/fk-occurrence-requirement/);
+});
+
 test('ranking and performance reuse the consolidated total and count each native and mandatory activity only once',()=>{
   const base={total:15,obligationCredits:[credit],occurrencePoints:5};
   const performance=new Map([['e',base]]);

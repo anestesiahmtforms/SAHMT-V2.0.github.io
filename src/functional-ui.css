@@ -624,6 +624,12 @@ dialog#fk-detail.functional-activity-banner[open] {
 .fk-topic-content li > div { min-width:0; }
 .fk-topic-content .functional-entry-points { white-space:nowrap; margin-left:auto; }
 .fk-topic-content [data-obligation-scores] li { display:block; }
+.fk-topic-content .fk-occurrence-count { margin:8px 0; color:#263747; font-weight:700; }
+.fk-occurrence-count strong { font-size:1.4rem; font-variant-numeric:tabular-nums; }
+.fk-topic-content .fk-occurrence-requirement {
+  margin:8px 0 4px; padding:10px 12px; border-inline-start:4px solid #ac600c; border-radius:6px;
+  background:#fff0cf; color:#633600; font-size:.95rem; line-height:1.45;
+}
 @media(max-width:380px){
   .fk-topic-button { padding:10px; font-size:.92rem; gap:7px; }
   .fk-topic-button strong { font-size:.82rem; }
