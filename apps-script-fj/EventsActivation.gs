@@ -50,15 +50,51 @@ function ativarEventosEscalaFJ() {
     }).sort(function(a,b) { return String(b.fields.createdAt && b.fields.createdAt.timestampValue || '').localeCompare(String(a.fields.createdAt && a.fields.createdAt.timestampValue || '')); });
     if (archives.length) p.setProperty('SAHMT_OPERATIONAL_LAST_DELETION', archives[0].name.split('/').pop());
   }
-  ScriptApp.getProjectTriggers().forEach(function(t) { if (t.getHandlerFunction() === 'receberEventosEscalaFJ') ScriptApp.deleteTrigger(t); });
-  const trigger = ScriptApp.newTrigger('receberEventosEscalaFJ').timeBased().everyMinutes(5).create();
-  p.setProperty('FJ_EVENTS_PULL_TRIGGER_ID', trigger.getUniqueId());
+  configurarAberturaEventosFJ();
   const status = {code:'FJ_EVENTOS_ATIVOS', preparation:result.code, received:receberEventosEscalaFJ().received || 0};
   console.log(JSON.stringify(status));
   return status;
 }
-function receberEventosEscalaFJ() {
+
+// Only the Events workbook is eligible. Install and confirm its replacement
+// before removing the former clock. A repeated migration performs no pull.
+function configurarAberturaEventosFJ() {
   oscOwner_();
-  if (sahmtV2Properties_().getProperty('FJ_EVENTS_CUTOVER_ENABLED') !== 'YES') throw Error('FJ_EVENTOS_MIGRACAO_NAO_CONFERIDA');
+  return oscLocked_(function() {
+    const p=sahmtV2Properties_(), id=OSC.sheetId;
+    if(p.getProperty('FJ_EVENTS_CUTOVER_ENABLED')!=='YES'||p.getProperty(OSC.enabled)!=='YES')
+      throw Error('FJ_EVENTOS_CONTROLE_INATIVO');
+    if(id!=='1tkFlErSuz9iaj-uoR6zcAiGxvH5sT3n2HOAJi331i8Q')throw Error('CONTROLE_DESTINO_INVALIDO');
+    sahmtV2RequirePrivateSpreadsheet_(id);
+    const triggers=ScriptApp.getProjectTriggers();
+    const matches=t=>t.getHandlerFunction()==='abrirEventosEscalaFJ'&&
+      t.getEventType()===ScriptApp.EventType.ON_OPEN&&t.getTriggerSourceId()===id;
+    const installed=triggers.find(matches)||ScriptApp.newTrigger('abrirEventosEscalaFJ').forSpreadsheet(id).onOpen().create();
+    if(!matches(installed))throw Error('FJ_ABERTURA_NAO_CONFIRMADA');
+    p.setProperty('FJ_EVENTS_OPEN_TRIGGER_ID',String(installed.getUniqueId()));
+    if(p.getProperty('FJ_EVENTS_OPEN_TRIGGER_ID')!==String(installed.getUniqueId()))throw Error('FJ_ABERTURA_NAO_CONFIRMADA');
+    triggers.forEach(function(t) {
+      if(t.getHandlerFunction()==='receberEventosEscalaFJ'&&t.getEventType()===ScriptApp.EventType.CLOCK)
+        ScriptApp.deleteTrigger(t);
+    });
+    p.deleteProperty('FJ_EVENTS_PULL_TRIGGER_ID');
+    return oscResult_('FJ_EVENTOS_SOB_DEMANDA',{firestoreReads:0});
+  });
+}
+
+function abrirEventosEscalaFJ(event) {
+  oscOwner_();
+  const p=sahmtV2Properties_();
+  if(!event||!event.source||event.source.getId()!==OSC.sheetId||
+      !event.triggerUid||String(event.triggerUid)!==p.getProperty('FJ_EVENTS_OPEN_TRIGGER_ID')||
+      p.getProperty(OSC.enabled)!=='YES')return;
+  return receberEventosEscalaFJ();
+}
+
+// Keep manual recovery available. Old clock invocations migrate without reading Firestore.
+function receberEventosEscalaFJ(event) {
+  oscOwner_();
+  if(event)return configurarAberturaEventosFJ();
+  if(sahmtV2Properties_().getProperty('FJ_EVENTS_CUTOVER_ENABLED')!=='YES')throw Error('FJ_EVENTOS_MIGRACAO_NAO_CONFERIDA');
   return oscRun_('PULL', null);
 }

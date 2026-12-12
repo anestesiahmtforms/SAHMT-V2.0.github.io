@@ -64,7 +64,9 @@ export async function getOperationalModuleDatabase(station, uid, {realtime = fal
   const instance = await getInstance(station);
   assertOperationalSessionRoute(station,instance);
   const expectedUid = uid || instance.faAuth.currentUser?.uid;
-  await instance.session.ensure(expectedUid);
+  await instance.session.ensure(expectedUid, {
+    recoverFj: station === 'FJ' && ['schedule','events','absence-score-review'].includes(currentRoute())
+  });
   const sdk = realtime ? await import('firebase/firestore') : await import('firebase/firestore/lite');
   assertOperationalSessionRoute(station,instance);
   assertStationReadable(station);
@@ -77,7 +79,9 @@ export async function getOperationalModuleIdToken(station, uid) {
   const instance = await getInstance(station);
   assertOperationalSessionRoute(station,instance);
   const expectedUid = uid || instance.faAuth.currentUser?.uid;
-  const user = await instance.session.ensure(expectedUid);
+  const user = await instance.session.ensure(expectedUid, {
+    recoverFj: station === 'FJ' && ['schedule','events','absence-score-review'].includes(currentRoute())
+  });
   const token = await user.getIdToken();
   assertOperationalSessionRoute(station,instance);
   assertStationReadable(station);

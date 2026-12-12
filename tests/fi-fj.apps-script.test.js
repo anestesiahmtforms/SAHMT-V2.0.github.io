@@ -145,3 +145,56 @@ test('FJ conserva a edição de atraso, o arquivo e a fila de projeção sem cam
   assert.throws(()=>c.sahmtCollectionFolders_(name),/CONTROLE_RECURSO_INVALIDO/);
  assert.throws(()=>c.oscValidate_(table,{...event,delayMultiple:7}),/CONTROLE_ATRASO_INVALIDO/);
 });
+
+// A former clock invocation must only hand off to the spreadsheet open trigger.
+async function pullFixture(){
+ const {context:c}=await load('FJ',['OperationalSheetControl.gs','EventsActivation.gs']);
+ const id='1tkFlErSuz9iaj-uoR6zcAiGxvH5sT3n2HOAJi331i8Q';
+ const props=new Map([['FJ_EVENTS_SPREADSHEET_ID',id],['FJ_EVENTS_CUTOVER_ENABLED','YES'],['SAHMT_OPERATIONAL_SHEETS_ENABLED','YES'],['FJ_EVENTS_PULL_TRIGGER_ID','old']]);
+ const actions=[],trigger=(uid,name,type)=>({getUniqueId:()=>uid,getHandlerFunction:()=>name,getEventType:()=>type,getTriggerSourceId:()=>id});
+ const triggers=[trigger('old','receberEventosEscalaFJ','CLOCK'),trigger('edit','aoEditarRegistrosOperacionaisV1','EDIT'),trigger('menu','abrirMenuEscalaFJ','OPEN')];
+ c.oscOwner_=()=>{}; c.sahmtV2Properties_=()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v),deleteProperty:k=>props.delete(k)});
+ c.oscLocked_=fn=>fn();
+ c.sahmtV2RequirePrivateSpreadsheet_=key=>assert.equal(key,id);
+ c.oscRun_=mode=>actions.push(mode);
+ c.ScriptApp={EventType:{CLOCK:'CLOCK',ON_OPEN:'OPEN'},getProjectTriggers:()=>triggers.slice(),
+  newTrigger:name=>({forSpreadsheet:key=>{assert.equal(key,id);return {onOpen:()=>({create(){
+   const item=trigger('new',name,'OPEN');triggers.push(item);actions.push('create');return item;
+  }})}}}),deleteTrigger:item=>{actions.push('delete:'+item.getUniqueId());triggers.splice(triggers.indexOf(item),1)}};
+ return {c,id,actions,triggers,props};
+}
+
+test('FJ moves only the old events clock to open, without a Firestore pull or duplicate triggers',async()=>{
+ const {c,id,actions,triggers}=await pullFixture();
+ c.receberEventosEscalaFJ({triggerUid:'old'});
+ assert.deepEqual(actions,['create','delete:old']);
+ assert.deepEqual(triggers.map(t=>t.getUniqueId()),['edit','menu','new']);
+ c.receberEventosEscalaFJ({triggerUid:'old'});
+ assert.deepEqual(actions,['create','delete:old']);
+ const open=triggers.at(-1).getHandlerFunction();
+ c[open]({triggerUid:'new',source:{getId:()=>id}});
+ assert.equal(actions.at(-1),'PULL');
+});
+
+test('FJ checks trigger, workbook and enabled state before opening and retains manual recovery',async()=>{
+ const {c,id,actions,triggers,props}=await pullFixture();
+ c.receberEventosEscalaFJ({triggerUid:'old'});
+ const open=triggers.at(-1).getHandlerFunction();
+ actions.length=0;
+ c[open]({triggerUid:'other',source:{getId:()=>id}});
+ c[open]({triggerUid:'new',source:{getId:()=>id+'x'}});
+ props.set('SAHMT_OPERATIONAL_SHEETS_ENABLED','NO');
+ c[open]({triggerUid:'new',source:{getId:()=>id}});
+ assert.deepEqual(actions,[]);
+ props.set('SAHMT_OPERATIONAL_SHEETS_ENABLED','YES');
+ c.receberEventosEscalaFJ();
+ assert.deepEqual(actions,['PULL']);
+});
+
+test('FJ does not delete the existing trigger if creating the on-open handler fails',async()=>{
+ const {c,actions,triggers}=await pullFixture();
+ c.ScriptApp.newTrigger=()=>{throw Error('quota')};
+ assert.throws(()=>c.receberEventosEscalaFJ({triggerUid:'old'}),/quota/);
+ assert.deepEqual(actions,[]);
+ assert.equal(triggers[0].getUniqueId(),'old');
+});

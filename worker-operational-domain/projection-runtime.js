@@ -50,19 +50,24 @@ export async function applyEventProjection(event, store, scoreItem=null) {
     const outbox = readOutbox?.data;
     if (scoreItem && (!outbox || outbox.eventId!==validated.eventId || outbox.version!==scoreItem.data.version || outbox.kind))
       throw fail('DOMAIN_PROJECTION_SOURCE_UNAVAILABLE');
-    const dates = [...new Set([previous?.date, validated.date].filter(Boolean))], schedules = {};
-    if (previous) normalizeProjectionEvent(previous);
-    const scheduleKeys = dates.map(date=>['scheduleDays',date]);
-    const documents = transaction.getMany ? await transaction.getMany(scheduleKeys) : await Promise.all(scheduleKeys.map(key=>transaction.get(...key)));
-    documents.forEach((document,index)=>{if(document)schedules[dates[index]]=document.data;});
-    const plan = planEventProjection({event: validated, previous, schedules});
-    if (plan.status !== 'ALREADY_APPLIED') {
-      for (const update of plan.scheduleUpdates) transaction.patchSchedule(update.date, update);
-      transaction.setProjection(validated.eventId, plan.receipt);
-    }
+    const plan=await projectInTransaction(transaction,validated,previous);
     if(outbox?.status==='PENDING')transaction.stageFjScore(scoreItem.id,plan.receipt.version);
     return {eventId: validated.eventId, version: plan.receipt.version, status: plan.status};
   });
+}
+
+async function projectInTransaction(transaction,validated,previous) {
+  const dates = [...new Set([previous?.date, validated.date].filter(Boolean))], schedules = {};
+  if (previous) normalizeProjectionEvent(previous);
+  const scheduleKeys = dates.map(date=>['scheduleDays',date]);
+  const documents = transaction.getMany ? await transaction.getMany(scheduleKeys) : await Promise.all(scheduleKeys.map(key=>transaction.get(...key)));
+  documents.forEach((document,index)=>{if(document)schedules[dates[index]]=document.data;});
+  const plan = planEventProjection({event: validated, previous, schedules});
+  if (plan.status !== 'ALREADY_APPLIED') {
+    for (const update of plan.scheduleUpdates) transaction.patchSchedule(update.date, update);
+    transaction.setProjection(validated.eventId, plan.receipt);
+  }
+  return plan;
 }
 
 async function settleFjScore(store, item, projectedVersion) {
@@ -89,20 +94,49 @@ async function settleFjScore(store, item, projectedVersion) {
   });
 }
 
+// Only persisted data can change the schedule. An ordinary app submission
+// can now settle the outbox, marker and ledger in one Firestore commit.
+function projectionFromSource(eventId,current,before={},station='FJ') {
+  const delay = current.eventType === 'ATRASO' && Number.isInteger(current.delayMultiple) &&
+    current.delayMultiple >= 1 && current.delayMultiple <= 6 ? {delayMultiple: current.delayMultiple} : {};
+  return normalizeProjectionEvent({eventId,version:current.version,date:current.date||before.date,
+    active:current.active,scheduleSigla:current.scheduleSigla||'',memberSigla:current.memberSigla||'',
+    actorUid:current.updatedByUid||current.createdByUid||(current.sheetDeleted===true?'native:'+station.toLowerCase()+'-sheet':''),...delay});
+}
+
 export async function scoreFjFromActor(store,{eventId,version,review,uid}){
   const itemId=eventId+'-'+version+(review?'-absence-score':'');
-  return store.transaction(async tx=>{
+  let retryProjection=false;
+  const process=projectionOnly=>store.transaction(async tx=>{
+    retryProjection=false;
     await assertProjectionFoldersReadable(tx);
-    const keys=[['eventProjectionOutbox',itemId],['events',eventId],['fjPerformanceLedger',eventId]];
+    const keys=[['eventProjectionOutbox',itemId],['events',eventId]];
+    if(!projectionOnly)keys.push(['fjPerformanceLedger',eventId]);
     const [outbox,source,ledger]=tx.getMany?await tx.getMany(keys):await Promise.all(keys.map(key=>tx.get(...key)));
     const queued=outbox?.data,current=source?.data;
     if(!queued||queued.actorUid!==uid||queued.eventId!==eventId||queued.version!==version||
       (queued.kind??null)!==(review?absenceReviewKind:null))throw fail('DOMAIN_FJ_SCORE_DENIED',403);
     if(current?.version!==version||!['PENDING','SCORE_PENDING'].includes(queued.status))
       return {code:'DOMAIN_FJ_SCORE_ALREADY_PROCESSED'};
-    await applyFjScore(tx,eventId,current,ledger?.data);
+    const project=!review&&queued.status==='PENDING';
+    if(projectionOnly&&!project)return;
+    if(project){
+      const previous=(await tx.get('eventProjections',eventId))?.data||null;
+      const plan=await projectInTransaction(tx,projectionFromSource(eventId,current),previous);
+      if(projectionOnly){tx.stageFjScore(itemId,plan.receipt.version);return;}
+    }
+    try{await applyFjScore(tx,eventId,current,ledger?.data);}
+    catch(error){retryProjection=project;throw error;}
+    tx.completeOutbox(itemId,version);
     return {code:'DOMAIN_FJ_SCORE_CONFIRMED'};
   });
+  try{return await process(false);}
+  catch(error){
+    // The failed transaction was rolled back. Recheck policy, actor and
+    // version before committing just the marker and a durable score retry.
+    if(retryProjection)await process(true);
+    throw error;
+  }
 }
 
 async function deferFjScore(store,item,projectedVersion,error) {
@@ -144,11 +178,7 @@ export async function drainEventProjections({station, store, secret, fetchImpl =
           if (!archiveRoots.some(project => snapshot.name === 'projects/' + project + '/databases/(default)/documents/events/' + item.data.eventId)) throw fail('DOMAIN_PROJECTION_ARCHIVE_INVALID');
           before = decodeFields(snapshot.fields || {});
         }
-        const delay = source.data.eventType === 'ATRASO' && Number.isInteger(source.data.delayMultiple) &&
-          source.data.delayMultiple >= 1 && source.data.delayMultiple <= 6 ? {delayMultiple: source.data.delayMultiple} : {};
-        const event = normalizeProjectionEvent({eventId: item.data.eventId, version: source.data.version, date: source.data.date || before.date,
-          active: source.data.active, scheduleSigla: source.data.scheduleSigla || '', memberSigla: source.data.memberSigla || '',
-          actorUid: source.data.updatedByUid || source.data.createdByUid || (source.data.sheetDeleted === true ? 'native:' + station.toLowerCase() + '-sheet' : ''), ...delay});
+        const event = projectionFromSource(item.data.eventId,source.data,before,station);
         let reply;
         if (station === 'FJ') reply = await applyEventProjection(event, store, queueFjScore?item:null);
         else {

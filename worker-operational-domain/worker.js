@@ -4,22 +4,19 @@ import {createModuleStore} from './module-store.js';
 import {applyEventProjection, verifyProjectionRequest, drainEventProjections, scoreFjFromActor} from './projection-runtime.js';
 
 export function createOperationalDomainWorker({verify = verifyFaSession, createService = serviceIdentity, createStore = createModuleStore, fetchImpl = fetch} = {}) {
-  const storeFor = (env, scheduled=false) => {
+  const storeFor = (env, bounded=false, existingService=null) => {
     let credentials; try {credentials = JSON.parse(env.MODULE_SERVICE_ACCOUNT_JSON || 'null');} catch {throw fail('DOMAIN_CONFIG_REQUIRED');}
-    const service = createService(credentials, env.MODULE_STATION, {fetchImpl});
+    const service = existingService || createService(credentials, env.MODULE_STATION, {fetchImpl});
     return createStore({station: env.MODULE_STATION, getAccessToken: () => service.accessToken(), fetchImpl,
-      ...(scheduled && env.MODULE_STATION==='FJ'?{scheduledRequestLimit:44}:{})});
+      ...(bounded && env.MODULE_STATION==='FJ'?{scheduledRequestLimit:44}:{})});
   };
   return {async scheduled(controller, env, ctx) {
-    if (['FH', 'FG'].includes(env.MODULE_STATION)) return;
+    if (env.MODULE_STATION !== 'FI') return;
     if (env.MODULE_CUTOVER_ACTIVE !== 'true') return;
     if (DOMAIN_PROJECTS[env.MODULE_STATION] !== env.MODULE_PROJECT_ID) throw fail('DOMAIN_CONFIG_REQUIRED');
-    const scoreEnabled=env.FJ_PERFORMANCE_ENABLED==='true';
-    const minuteProjection=env.FJ_SCORE_RECOVERY_HOURLY==='true'&&controller?.cron==='* * * * *';
-    ctx.waitUntil(drainEventProjections({station: env.MODULE_STATION, store: storeFor(env,true),
-      secret: env.EVENT_PROJECTION_SHARED_SECRET, queueFjScore:scoreEnabled,scoreFj:scoreEnabled&&!minuteProjection,
+    ctx.waitUntil(drainEventProjections({station: 'FI', store: storeFor(env),secret: env.EVENT_PROJECTION_SHARED_SECRET,
       fetchImpl}).then(result => console.log(JSON.stringify({code: 'DOMAIN_PROJECTION_DRAIN', ...result}))));
-  }, async fetch(request, env) {
+  }, async fetch(request, env, ctx) {
     const station = env.MODULE_STATION, projectId = DOMAIN_PROJECTS[station];
     const headers = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin'};
     const json = (value, status = 200) => Response.json(value, {status, headers});
@@ -48,10 +45,11 @@ export function createOperationalDomainWorker({verify = verifyFaSession, createS
       if (!request.headers.get('Content-Type')?.startsWith('application/json')) throw fail('DOMAIN_INPUT_INVALID', 400);
       if (Number(request.headers.get('Content-Length')) > 1024) throw fail('DOMAIN_BODY_LIMIT', 413);
       const body = await boundedJson(request, 1024);
-      if(!body||Array.isArray(body)||(scoreRequest
+      const recoverFj=station==='FJ'&&!scoreRequest&&body?.recoverFj===true&&Object.keys(body).length===1;
+      if(!body||typeof body!=='object'||Array.isArray(body)||(scoreRequest
         ? Object.keys(body).length!==3||!/^[A-Za-z0-9_.@+:%-]{1,140}$/.test(body.eventId||'')||
           !Number.isSafeInteger(body.version)||body.version<1||typeof body.review!=='boolean'
-        : Object.keys(body).length))throw fail('DOMAIN_INPUT_INVALID',400);
+        : !recoverFj&&Object.keys(body).length))throw fail('DOMAIN_INPUT_INVALID',400);
       phase = 'fa-session';
       const actor = await verify(request.headers.get('Authorization'), {apiKey: env.FA_PUBLIC_API_KEY, fetchImpl});
       if (env.MODULE_CUTOVER_ACTIVE !== 'true') throw fail('DOMAIN_MODULE_NOT_ACTIVE');
@@ -93,7 +91,17 @@ export function createOperationalDomainWorker({verify = verifyFaSession, createS
         return json(await scoreFjFromActor(storeFor(env),{...body,uid:actor.uid}));
       }
       phase = 'custom-token';
-      return json({station, projectId, uid: actor.uid, customToken: service.customToken(actor), expiresIn: MODULE_LEASE_SECONDS});
+      const customToken=service.customToken(actor);
+      // Trigger recovery only on real, authorized FJ access. No user input
+      // determines the queue contents and no failure blocks the session.
+      if(recoverFj&&env.FJ_PERFORMANCE_ENABLED==='true'&&ctx?.waitUntil){
+        ctx.waitUntil(Promise.resolve().then(()=>drainEventProjections({
+          station,store:storeFor(env,true,service),scoreFj:true
+        })).then(result=>{
+          if(result.failed||result.deferred)console.warn(JSON.stringify({code:'FJ_RECOVERY_INCOMPLETE',...result}));
+        }).catch(()=>console.warn(JSON.stringify({code:'FJ_RECOVERY_DEFERRED'}))));
+      }
+      return json({station, projectId, uid: actor.uid, customToken, expiresIn: MODULE_LEASE_SECONDS});
     } catch (error) {
       const code = /^DOMAIN_[A-Z_]+$/.test(error.code || '') ? error.code : 'DOMAIN_SERVICE_UNAVAILABLE';
       const status = [400, 401, 403, 409, 413, 429, 503].includes(error.status) ? error.status : 503;

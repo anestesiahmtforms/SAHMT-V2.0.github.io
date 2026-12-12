@@ -15,7 +15,7 @@ const fail = code => Object.assign(new Error(code), {code});
 export function createOperationalModuleExchange({station, fetchImpl = globalThis.fetch, getAppCheckToken = async () => null} = {}) {
   const target = OPERATIONAL_MODULE_TARGETS[station];
   if (!target || typeof fetchImpl !== 'function' || typeof getAppCheckToken !== 'function') throw fail('MODULE_BROKER_CONFIG_INVALID');
-  return async ({faIdToken, faUid, signal}) => {
+  return async ({faIdToken, faUid, signal, recoverFj = false}) => {
     if (typeof faIdToken !== 'string' || !faIdToken || faIdToken.length > 16000 || /[\s\x00-\x1f]/.test(faIdToken) ||
         typeof faUid !== 'string' || !faUid || faUid.length > 128 || /[\s/\x00-\x1f]/.test(faUid)) throw fail('MODULE_BROKER_REQUEST_INVALID');
     let reader, response;
@@ -26,7 +26,7 @@ export function createOperationalModuleExchange({station, fetchImpl = globalThis
       if (appCheck !== null && appCheck !== undefined && (typeof appCheck !== 'string' || !appCheck ||
           appCheck.length > 16000 || /[\s\x00-\x1f]/.test(appCheck))) throw fail('MODULE_BROKER_REQUEST_INVALID');
       if (appCheck) headers['X-Firebase-AppCheck'] = appCheck;
-      response = await fetchImpl(target.endpoint, {method: 'POST', headers, body: '{}', signal,
+      response = await fetchImpl(target.endpoint, {method: 'POST', headers, body: station === 'FJ' && recoverFj === true ? JSON.stringify({recoverFj:true}) : '{}', signal,
         mode: 'cors', credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer'});
       if (signal?.aborted) throw fail('MODULE_SOURCE_SESSION_CHANGED');
       const trustedJson=!response.redirected&&response.url===target.endpoint&&

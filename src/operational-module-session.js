@@ -15,10 +15,10 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
       [subscribeSource, exchange, signIn, signOut, now, setTimer, clearTimer].some(value => typeof value !== 'function') ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 60000) throw fail('MODULE_SESSION_CONFIG_INVALID');
   let disposed = false, active = true, generation = 0, observedSource = faAuth.currentUser;
-  let boundSource = null, boundUser = null, leaseUntil = 0, renewal, pending, tail = Promise.resolve();
+  let recoveryRequested = false, boundSource = null, boundUser = null, leaseUntil = 0, renewal, pending, tail = Promise.resolve();
   const controllers = new Set();
   const enqueue = operation => {const work = tail.then(operation); tail = work.catch(() => {}); return work;};
-  const clearLease = () => {leaseUntil = 0; boundUser = null; boundSource = null; clearTimer(renewal); renewal = null;};
+  const clearLease = () => {recoveryRequested = false; leaseUntil = 0; boundUser = null; boundSource = null; clearTimer(renewal); renewal = null;};
   const clearTarget = async () => {if (targetAuth.currentUser) await signOut(targetAuth);};
   const reconcileSource = () => {
     if (observedSource === faAuth.currentUser) return;
@@ -29,15 +29,20 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
   };
   const unsubscribe = subscribeSource(reconcileSource);
 
-  const ensure = (uid, {force = false} = {}) => {
+  const ensure = (uid, {force = false, recoverFj = false} = {}) => {
     reconcileSource();
     const source = faAuth.currentUser, owner = generation;
     if (disposed) return Promise.reject(fail('MODULE_SESSION_DISPOSED'));
     if (!active) return Promise.reject(fail('MODULE_SESSION_INACTIVE'));
     if (!source || typeof uid !== 'string' || !uid || uid !== source.uid) return Promise.reject(fail('MODULE_SOURCE_SESSION_REQUIRED'));
-    if (!force && boundSource === source && boundUser === targetAuth.currentUser && boundUser?.uid === uid && leaseUntil > now() + 30000)
+    const requestRecovery = !force && station === 'FJ' && recoverFj === true && !recoveryRequested;
+    if (!force && !requestRecovery && boundSource === source && boundUser === targetAuth.currentUser && boundUser?.uid === uid && leaseUntil > now() + 30000)
       return Promise.resolve(boundUser);
-    if (pending?.source === source && pending.generation === owner) return pending.promise;
+    if (pending?.source === source && pending.generation === owner) {
+      if (requestRecovery && !pending.requestRecovery)
+        return pending.promise.then(() => {if (owner !== generation) throw fail('MODULE_SOURCE_SESSION_CHANGED'); return ensure(uid, {recoverFj:true});});
+      return pending.promise;
+    }
     const controller = new AbortController(); controllers.add(controller);
     let timer, timedOut = false, phase = 'queued';
     const live = () => active && !disposed && !timedOut && owner === generation && faAuth.currentUser === source;
@@ -55,7 +60,7 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
         phase='source-token';
         const faIdToken = await source.getIdToken(); assertLive();
         phase='exchange';
-        const credential = await exchange({faIdToken, faUid: uid, signal: controller.signal}); assertLive();
+        const credential = await exchange({faIdToken, faUid: uid, recoverFj: requestRecovery, signal: controller.signal}); assertLive();
         if (credential?.uid !== uid || typeof credential.customToken !== 'string' || !credential.customToken ||
             credential.expiresIn !== 300) throw fail('MODULE_SESSION_INVALID');
         phase='target-login';
@@ -68,7 +73,8 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
             claims?.moduleStation !== station || claims?.firebase?.sign_in_provider !== 'custom' ||
             !Number.isSafeInteger(expiry) || expiry * 1000 <= now() + 30000 || expiry * 1000 > now() + 330000)
           throw fail('MODULE_SESSION_INVALID');
-        clearLease(); boundSource = source; boundUser = signedUser; leaseUntil = expiry * 1000;
+        const requested = recoveryRequested || requestRecovery;
+        clearLease(); recoveryRequested = requested; boundSource = source; boundUser = signedUser; leaseUntil = expiry * 1000;
         const renew = async (retry = true) => {
           if (!live() || boundUser !== signedUser) return;
           try {await ensure(uid, {force: true});}
@@ -99,7 +105,7 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
       controller.abort();
       reject(Object.assign(fail('MODULE_SESSION_TIMEOUT'),{phase}));
     }, timeoutMs);});
-    const record = {source, generation: owner};
+    const record = {source, generation: owner, requestRecovery};
     record.promise = Promise.race([work, timeout]).finally(() => {
       clearTimer(timer); controllers.delete(controller); if (pending === record) pending = null;
     });

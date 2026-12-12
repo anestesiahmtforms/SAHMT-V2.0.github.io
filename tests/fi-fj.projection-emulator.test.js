@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {createModuleStore} from '../worker-operational-domain/module-store.js';
-import {applyEventProjection,drainEventProjections} from '../worker-operational-domain/projection-runtime.js';
+import {applyEventProjection,drainEventProjections,scoreFjFromActor} from '../worker-operational-domain/projection-runtime.js';
 import {encodeFields} from '../worker-training/firestore.js';
 import {fiEmulatorPort,assertFiEmulator} from './helpers/fi-emulator-address.js';
 
@@ -92,4 +92,32 @@ test('FJ Firestore atomically confirms a reviewed absence and detects a duplicat
   await run();
   assert.equal((await store.get('fjPerformanceSummaries',uid)).data.total,-12);
   assert.deepEqual(await store.get('scheduleDays',date),scheduleBefore);
+});
+
+test('FJ direct score and event marker commit together and survive a conflict, replay and cancellation',async()=>{
+  const id='demand',date='2026-11-10',uid='operator',target='fj-demand-user';
+  const writes={
+    ['scheduleDays/'+date]:{version:1,date,highlights:{events:[],releaseTimes:{AA:1800000000000}}},
+    ['users/'+target]:{uid:target,email:'demand@example.test',active:true,access:true},
+    'contacts/DD':{active:true,email:'demand@example.test',sigla:'DD'},
+    ['events/'+id]:{version:1,active:true,date,eventType:'ATRASO',delayMultiple:2,scheduleSigla:'AA',memberSigla:'DD',updatedByUid:uid},
+    ['eventProjectionOutbox/'+id+'-1']:{actorUid:uid,version:1,eventId:id,status:'PENDING'}
+  };
+  paths.push(...Object.keys(writes),'eventProjections/'+id,'fjPerformanceSummaries/'+target,'fjPerformanceLedger/'+id,
+    'eventProjectionOutbox/'+id+'-2','rankingSignals/current');
+  for(const [path,value] of Object.entries(writes))await seed(path,encodeFields(value));
+  const submit=version=>scoreFjFromActor(store,{eventId:id,version,review:false,uid});
+  injectConflict=true;
+  const start=commits;
+  await submit(1);
+  await submit(1);
+  assert.equal(commits-start,2);
+  assert.equal((await store.get('fjPerformanceSummaries',target)).data.total,-2);
+  assert.equal((await store.get('eventProjectionOutbox',id+'-1')).data.status,'DONE');
+  assert.deepEqual((await store.get('scheduleDays',date)).data.highlights.events,['EVENTO:AA:DD:ATRASO:2:demand']);
+  await seed('events/'+id,encodeFields({...writes['events/'+id],version:2,active:false}));
+  await seed('eventProjectionOutbox/'+id+'-2',encodeFields({actorUid:uid,version:2,eventId:id,status:'PENDING'}));
+  await submit(2);
+  assert.equal((await store.get('fjPerformanceSummaries',target)).data.total,0);
+  assert.deepEqual((await store.get('scheduleDays',date)).data.highlights,{events:[],releaseTimes:{AA:1800000000000}});
 });

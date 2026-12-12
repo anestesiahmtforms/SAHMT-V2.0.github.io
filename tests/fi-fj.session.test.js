@@ -15,13 +15,14 @@ test('FJ opens for scoring and absence review, then closes on return to administ
 });
 function fixture({signInDelay, exchangeError, claimsOverride, station = 'FJ'} = {}) {
   let clock = 1800000000000, listener;
-  const timers = new Map(), calls = {exchange: 0, signIn: 0, signOut: 0};
+  const recoveries = [], timers = new Map(), calls = {exchange: 0, signIn: 0, signOut: 0};
   const source = uid => ({uid, getIdToken: async () => 'synthetic-fa-proof-' + uid});
   const projectId = {FI:'sahmt-operacional-fi',FJ:'sahmt-escala-fj',FH:'sahmt-etiquetas-fh',FG:'sahmt-checklist-fg'}[station];
   const faAuth = {currentUser: source('alice')}, targetAuth = {currentUser: null, app: {options: {projectId}}};
   const session = createOperationalModuleSession({station, faAuth, targetAuth,
     subscribeSource: callback => {listener = callback; return () => {listener = null;};},
-    exchange: async ({faUid, faIdToken}) => {
+    exchange: async ({faUid, faIdToken, recoverFj}) => {
+      recoveries.push(recoverFj===true);
       calls.exchange++; assert.equal(faIdToken, 'synthetic-fa-proof-' + faUid);
       if (typeof exchangeError === 'function') exchangeError(calls.exchange);
       else if (exchangeError) throw Error('synthetic-provider-body-must-not-escape');
@@ -40,7 +41,7 @@ function fixture({signInDelay, exchangeError, claimsOverride, station = 'FJ'} = 
     now: () => clock, setTimer: (callback, delay) => {const id = Symbol(); timers.set(id, {callback, delay}); return id;},
     clearTimer: id => timers.delete(id)
   });
-  return {session, calls, timers, faAuth, targetAuth, source,
+  return {session, recoveries, calls, timers, faAuth, targetAuth, source,
     advance: milliseconds => {clock += milliseconds;},
     changeSource: user => {faAuth.currentUser = user; listener?.(user);}};
 }
@@ -294,4 +295,19 @@ test('route synchronization also recovers FH and FG without starting unrelated m
   try{assert.ok(await access.getOperationalModuleDatabase(station,'alice'));assert.equal(f.calls.exchange,1);}
   finally{await f.session.dispose();}
  }
+});
+
+test('FJ requests recovery once per visit even after access checks and lease renewal', async()=>{
+  const f=fixture();
+  await f.session.ensure('alice');
+  await f.session.ensure('alice',{recoverFj:true});
+  const renewal=[...f.timers.values()].find(timer=>timer.delay===240000);
+  f.advance(240000);
+  await renewal.callback();
+  await f.session.ensure('alice',{recoverFj:true});
+  assert.deepEqual(f.recoveries,[false,true,false]);
+  await f.session.setActive(false);
+  await f.session.setActive(true);
+  await f.session.ensure('alice',{recoverFj:true});
+  assert.deepEqual(f.recoveries,[false,true,false,true]);
 });

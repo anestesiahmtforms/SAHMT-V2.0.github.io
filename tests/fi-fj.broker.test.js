@@ -67,3 +67,13 @@ test('App Check failure never attempts the exchange in any module',async()=>{
   await assert.rejects(exchange({faIdToken:'synthetic-fa-proof',faUid:'member'}),{code:'MODULE_SESSION_UNAVAILABLE'});assert.equal(calls,0);
  }
 });
+
+test('only explicit FJ access sends a queue request',async()=>{
+  for(const station of ['FI','FJ','FG','FH']){
+    const exchange=createOperationalModuleExchange({station,fetchImpl:async(url,options)=>{
+      assert.deepEqual(JSON.parse(options.body),station==='FJ'?{recoverFj:true}:{});
+      return response(station);
+    }});
+    await exchange({faIdToken:'synthetic-proof',faUid:'member',recoverFj:true});
+  }
+});
