@@ -593,11 +593,15 @@ test('FK applies a round’s signed score only to its listed recipients',()=>{
  assert.deepEqual(Array.from(fc.entries.filter(entry=>entry.reference==='2026_1_QM01'),entry=>entry.points).sort(),[-1,1]);
 });
 
-test('FK caps old and new proof uploads at one credit per member and theme and keeps vaccination updates separate',()=>{
+test('FK awards one point for the first vaccination history and one for the first proof across years',()=>{
  const f=performanceFixture({proofs:true});
+ f.data.occupationalVaccinations=[
+  ['member_2027',{uid:'member',year:2027,version:1,createdAt:Date.parse('2026-11-27T16:00:00Z')}],
+  ['member_2026',{uid:'member',year:2026,version:3,createdAt:Date.parse('2026-11-26T16:00:00Z')}]
+ ];
  f.data.feVaccinationUpdatedPerformanceAwards=[['member_vaccination_2026_mmr',{
   uid:'member',survey:'vaccination',cycle:'2026',category:'PERFORMANCE',vaccine:'mmr',points:1,
-  createdAt:Date.parse('2026-11-26T16:00:00.000Z')
+  createdAt:Date.parse('2026-11-26T16:00:00Z')
  }]];
  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  const find=path=>JSON.parse(JSON.stringify(f.env.decodeFirestoreFields_(
@@ -617,8 +621,8 @@ test('FK caps old and new proof uploads at one credit per member and theme and k
  assert.deepEqual(vaccination.entries.filter(row=>row.label==='Comprovante do Histórico Vacinal'),
   [{label:'Comprovante do Histórico Vacinal',points:1,when:Date.parse('2026-11-26T15:00:00.000Z')}]);
  assert.equal(find('/functionalPerformanceRuntime/current').proofPointsPerTheme,1);
- assert.deepEqual(vaccination.entries.filter(row=>row.label==='Atualização vacinal'),
-  [{label:'Atualização vacinal',points:1,when:Date.parse('2026-11-26T16:00:00.000Z'),reference:'2026'}]);
+ assert.deepEqual(vaccination.entries.filter(row=>row.label==='Meu Histórico Vacinal'),
+  [{label:'Meu Histórico Vacinal',points:1,when:Date.parse('2026-11-26T16:00:00.000Z')}]);
  assert.doesNotMatch(JSON.stringify(details),/arquivo-sensível|digest|proof-original|mmr|documento/);
  for(const {body} of f.requests){
   const query=body?.structuredQuery;

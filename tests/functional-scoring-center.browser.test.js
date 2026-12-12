@@ -112,8 +112,8 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     assert.match(await proofs.locator('p').innerText(),/0 pontos.*próxima consolidação.*1 ponto por pessoa em cada tema.*envios anteriores/);
     assert.deepEqual(await proofs.locator('dd').allTextContents(),[
       'Até 1 ponto por pessoa pelo primeiro envio confirmado no Cadastro Profissional.',
-      'Até 1 ponto por pessoa pelo primeiro envio confirmado no Histórico Vacinal, considerando todos os tipos de vacina e anos.',
-      '1 ponto por vacina registrada como atualizada, uma vez por pessoa, vacina e ano. O ranking mostra a atualização separadamente do comprovante.'
+      '1 ponto por pessoa pelo primeiro registro confirmado, considerando todos os tipos de vacina e anos.',
+      '1 ponto por pessoa pelo primeiro envio confirmado, independentemente do número de arquivos, tipos de vacina ou anos.'
     ]);
     await open(6);
     const indicators=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});

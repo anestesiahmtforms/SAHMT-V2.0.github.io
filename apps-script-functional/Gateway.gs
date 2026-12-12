@@ -906,9 +906,8 @@ function fkScoreEntry_(source,row,refs) {
   if((source==='FC'&&value.sourceType==='PROFESSIONAL_REGISTRATION_PROOF')||
      (source==='FE'&&value.sourceType==='VACCINATION_PROOF')){
     label=source==='FC'?'Comprovante do Cadastro Profissional':'Comprovante do Histórico Vacinal';
-  }else if(source==='FE'&&value.sourceType==='VACCINATION_UPDATE'){
-    label='Atualização vacinal';
-    reference=value.cycle;
+  }else if(source==='FE'&&value.sourceType==='VACCINATION_HISTORY'){
+    label='Meu Histórico Vacinal';
   }else if(source==='FB'){
     label={ACKNOWLEDGEMENT:'Ciência de material',TEST:'Avaliação de conteúdo',SUGGESTION:'Contribuição em Gestão',
       TRAINING_ACCESS:'Acesso a treinamento',TRAINING_COMPLETION:'Conclusão de treinamento',MANAGEMENT_TASK:'Atividade de Gestão'}[kind]||'Atividade de Gestão';
@@ -1038,22 +1037,21 @@ function fkAddProofPoints_(ledger,receipts,totals,cutoff) {
   });
 }
 
-function fkAddVaccinationUpdates_(ledger,awards,totals,cutoff) {
-  var seen=new Set();
-  awards.forEach(function(row){
-    var value=row.value;
+function fkAddVaccinationHistoryPoints_(ledger,records,totals,cutoff) {
+  var firstByMember=new Map();
+  records.forEach(function(row){
+    var value=row.value,when=fkScoreDate_(value.createdAt)||fkScoreDate_(row.createdAt);
     if(!totals.has(value.uid))return;
-    var key=[value.uid,'vaccination',value.cycle,value.vaccine].join('_');
-    if(row.id!==key||value.survey!=='vaccination'||value.category!=='PERFORMANCE'||value.points!==1||
-      !/^20\d{2}$/.test(value.cycle)||!['hepatitisB','tetanus','mmr','influenza'].includes(value.vaccine)||
-      !Number.isSafeInteger(value.createdAt)||value.createdAt<=0||value.createdAt>cutoff||seen.has(key))
-      throw Error('FK_VACCINATION_AWARD_INVALID');
-    seen.add(key);
-    // Distinct from proof uploads and from the survey credit replaced by a convocation.
-    ledger.rows.push({id:'vaccination-update:'+key,value:{uid:value.uid,category:'PERFORMANCE',
-      points:value.points,cycle:value.cycle,createdAt:value.createdAt,sourceType:'VACCINATION_UPDATE'},sourceCommittedAt:row.sourceCommittedAt});
-    ledger.totals.set(value.uid,(ledger.totals.get(value.uid)||0)+value.points);
-    totals.set(value.uid,totals.get(value.uid)+value.points);
+    if(row.id!==value.uid+'_'+value.year||!Number.isSafeInteger(value.version)||value.version<1||
+       !Number.isFinite(when)||when<=0||when>cutoff)throw Error('FK_VACCINATION_HISTORY_INVALID');
+    var first=firstByMember.get(value.uid);
+    if(!first||when<first.when)firstByMember.set(value.uid,{when:when,sourceCommittedAt:row.sourceCommittedAt});
+  });
+  firstByMember.forEach(function(record,uid){
+    ledger.rows.push({id:'vaccination-history:'+uid,sourceCommittedAt:record.sourceCommittedAt,
+      value:{uid:uid,category:'PERFORMANCE',points:1,createdAt:record.when,sourceType:'VACCINATION_HISTORY'}});
+    ledger.totals.set(uid,(ledger.totals.get(uid)||0)+1);
+    totals.set(uid,totals.get(uid)+1);
   });
 }
 
@@ -1189,7 +1187,7 @@ function fkScoresChanged_(previous,cutoff) {
   if(runtimeResult.getResponseCode()===404)return true;
   if(runtimeResult.getResponseCode()!==200)throw Error('FK_SCORE_SIGNAL_UNAVAILABLE_RUNTIME');
   var runtime=decodeFirestoreFields_(JSON.parse(runtimeResult.getContentText()).fields||{});
-  if(runtime.vaccinationUpdatesIncluded!==true||runtime.proofPointsPerTheme!==1||runtime.occurrenceRegistrationPolicy!==FK_OCCURRENCE_MONTHLY_POLICY_||!runtime.publishedAt)return true;
+  if(runtime.vaccinationHistoryPointsPerPerson!==1||runtime.proofPointsPerTheme!==1||runtime.occurrenceRegistrationPolicy!==FK_OCCURRENCE_MONTHLY_POLICY_||!runtime.publishedAt)return true;
   var reader=getFkSnapshotAccessToken_(fkSetting_('reader'));
   function request(root,method,body,access) {
     return {url:'https://firestore.googleapis.com/v1/'+root+':'+method,method:'post',
@@ -1219,11 +1217,11 @@ function fkScoresChanged_(previous,cutoff) {
       where:{fieldFilter:{field:{fieldPath:field},op:'GREATER_THAN',value:{timestampValue:new Date(previous).toISOString()}}}
     }},reader));
   });
-  // The FE vaccination producer writes createdAt as integer milliseconds.
+  // The vaccination service writes updatedAt as integer milliseconds.
   probes.push(request('projects/'+fkSetting_('feProject')+'/databases/(default)/documents','runQuery',{structuredQuery:{
-    from:[{collectionId:'feVaccinationUpdatedPerformanceAwards'}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
-    orderBy:[{field:{fieldPath:'createdAt'},direction:'ASCENDING'}],
-    where:{fieldFilter:{field:{fieldPath:'createdAt'},op:'GREATER_THAN',value:{integerValue:String(previous)}}}
+    from:[{collectionId:'occupationalVaccinations'}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
+    orderBy:[{field:{fieldPath:'updatedAt'},direction:'ASCENDING'}],
+    where:{fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN',value:{integerValue:String(previous)}}}
   }},reader));
   var changed=false,pending={};
   function mark(module,at){
@@ -1231,7 +1229,7 @@ function fkScoresChanged_(previous,cutoff) {
     if(Number.isFinite(at))pending[module]=Math.min(at,pending[module]??at);
   }
   var modules=['FB','FC','FE','FG','FJ','FK','FK','FK','FK','FC','FG','FC','FC','FC','FE'];
-  var labels=['FB','FC','FE','FG','FJ','FK','RULES','TOTALS','GRADES','QMENTUM','CHECKLIST','OCCURRENCE_AUDIT','OCCURRENCE_REVIEW','OCCURRENCE_EXCEPTION','VACCINATION_UPDATES'];
+  var labels=['FB','FC','FE','FG','FJ','FK','RULES','TOTALS','GRADES','QMENTUM','CHECKLIST','OCCURRENCE_AUDIT','OCCURRENCE_REVIEW','OCCURRENCE_EXCEPTION','VACCINATION_HISTORY'];
   UrlFetchApp.fetchAll(probes).forEach(function(response,index){
     if(response.getResponseCode()!==200)
       throw Error('FK_SCORE_SIGNAL_UNAVAILABLE_'+labels[index]+(response.getResponseCode()===403?'_FORBIDDEN':''));
@@ -1327,8 +1325,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   var professionalProofs=query(sources[1][0],'professionalRegistrationFiles',['uid','digest','status','uploadedAt'],{
     limit:4001,where:{fieldFilter:{field:{fieldPath:'status'},op:'EQUAL',value:{stringValue:'STORED'}}}
   });
-  var vaccinationUpdates=query(sources[2][0],'feVaccinationUpdatedPerformanceAwards',
-    ['uid','survey','cycle','vaccine','category','points','createdAt'],{limit:4001});
+  var vaccinationHistory=query(sources[2][0],'occupationalVaccinations',['uid','year','version','createdAt'],{limit:4001});
   var vaccinationProofs=query(sources[2][0],'feVaccinationProofs',['uid','digest','uploadedAt'],{limit:4001});
   var auditFields=['uid','reportId','formId','anonymous','createdAt'];
   var auditQuery={limit:501,where:{fieldFilter:{field:{fieldPath:'createdAt'},op:'GREATER_THAN_OR_EQUAL',
@@ -1441,7 +1438,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
   });
   fkAddProofPoints_(ledgers[1],records(professionalProofs,4000),totals,Date.parse(readTime));
   fkAddProofPoints_(ledgers[2],records(vaccinationProofs,4000),totals,Date.parse(readTime));
-  fkAddVaccinationUpdates_(ledgers[2],records(vaccinationUpdates,4000),totals,Date.parse(readTime));
+  fkAddVaccinationHistoryPoints_(ledgers[2],records(vaccinationHistory,4000),totals,Date.parse(readTime));
   records(indicatorInput,4000).forEach(function(row){
     var d=row.value,grouped=Object.hasOwn(FK_TEAM_INDICATOR_RULES_,d.rule),rule=grouped?FK_TEAM_INDICATOR_RULES_[d.rule]:FK_INDICATOR_RULES_[d.rule];
     var members=grouped?d.recipientUids:[d.uid];
@@ -1571,7 +1568,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     if(samples[module].batch===updatedAt)samples[module].estimatedCommitAt=estimatedCommitAt;
   });
   // Publish the group summaries and their access watermark in a single commit.
-  publish.push({update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt,vaccinationUpdatesIncluded:true,proofPointsPerTheme:1,occurrenceRegistrationPolicy:FK_OCCURRENCE_MONTHLY_POLICY_,rankingSamples:samples})},
+  publish.push({update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt,vaccinationHistoryPointsPerPerson:1,proofPointsPerTheme:1,occurrenceRegistrationPolicy:FK_OCCURRENCE_MONTHLY_POLICY_,rankingSamples:samples})},
     updateTransforms:[{fieldPath:'publishedAt',setToServerValue:'REQUEST_TIME'}]});
   if(Utilities.newBlob(JSON.stringify({writes:publish})).getBytes().length>8000000)
     throw Error('FK_PERFORMANCE_PUBLICATION_LIMIT');

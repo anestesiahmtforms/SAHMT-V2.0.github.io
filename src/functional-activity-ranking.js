@@ -67,6 +67,8 @@ export function summarizeActivityScore(base,items,rules){
       (reopening&&row.deadlineAt===reopening.dueAt?credit.earnedAt<=row.deadlineAt:credit.earnedAt<row.deadlineAt);
     const status=row.status==='OVERDUE'&&onTime?'COMPLETED':row.status;
     const completedAt=row.completedAt??(onTime?credit.earnedAt:row.completedAt);
+    // The confirmed vaccination record supplies the single credit for this theme.
+    if(row.kind==='SURVEY'&&row.activityId==='vaccination'&&status==='COMPLETED')continue;
     keepActivityScore(activities,key,{...row,status,completedAt,
       points:activityScorePoints(activity,status,rules,row.pendingCount,completedAt)});
   }

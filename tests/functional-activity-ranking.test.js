@@ -91,6 +91,13 @@ test('the occurrence card highlights a zero count and the minimum for the credit
  assert.doesNotMatch(render(),/fk-occurrence-requirement/);
 });
 
+test('completed vaccination convocations do not duplicate the vaccination history credit',()=>{
+ const items=['2026','2027'].map(edition=>row('vaccination','COMPLETED',{edition}));
+ const result=summarizeActivityScore({total:2,obligationCredits:[]},items,new Map());
+ assert.equal(result.total,2);
+ assert.equal(result.activities.size,0);
+});
+
 test('ranking and performance reuse the consolidated total and count each native and mandatory activity only once',()=>{
   const base={total:15,obligationCredits:[credit],occurrencePoints:5};
   const performance=new Map([['e',base]]);

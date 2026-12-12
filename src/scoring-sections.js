@@ -46,8 +46,8 @@ export const scoringSections = [
   ],items:[]},
   {title:'Comprovantes profissionais e vacinais',note:'O envio é facultativo e a ausência de comprovante vale 0 pontos. Os créditos aparecem no ranking na próxima consolidação do Desempenho Funcional. O primeiro envio confirmado vale 1 ponto por pessoa em cada tema de documentos. Os demais envios do mesmo tema não geram pontos, mesmo quando são arquivos diferentes. O limite também vale para envios anteriores.',fixedItems:[
     ['Cadastro Profissional','Até 1 ponto por pessoa pelo primeiro envio confirmado no Cadastro Profissional.'],
-    ['Histórico Vacinal','Até 1 ponto por pessoa pelo primeiro envio confirmado no Histórico Vacinal, considerando todos os tipos de vacina e anos.'],
-    ['Atualização vacinal','1 ponto por vacina registrada como atualizada, uma vez por pessoa, vacina e ano. O ranking mostra a atualização separadamente do comprovante.']
+    ['Registro do Histórico Vacinal','1 ponto por pessoa pelo primeiro registro confirmado, considerando todos os tipos de vacina e anos.'],
+    ['Comprovantes do Histórico Vacinal','1 ponto por pessoa pelo primeiro envio confirmado, independentemente do número de arquivos, tipos de vacina ou anos.']
   ],items:[]},
   {title:'Educação Continuada Institucional',note:'Coordenação Clínica · EAD 2026. O histórico anual reúne as participações informadas pela instituição. Os lançamentos individuais aparecem em Desempenho em Atividades.',fixedItems:[
     ['Participação em curso institucional',clinicalPolicy.points+' ponto por participação, até '+clinicalPolicy.limit*clinicalPolicy.points+' pontos por pessoa em '+clinicalPolicy.year+'. Sem débito.'],
