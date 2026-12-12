@@ -215,7 +215,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
    {uid:'bia',name:'Bia',group:'substitute'},{uid:'zelia',name:'Zélia',group:'resident'},
    {uid:'ana',name:'Ana',group:'team'},{uid:'alvaro',name:'Álvaro',group:'resident'}
   ],
-  refreshFunctionalOverview:refresh,refreshFunctionalRanking:async()=>{updates.push('consolidar');return 'FK_PERFORMANCE_SYNCED';},operationalContentAllowed:folderAllowed,operationalFolderState:id=>folderAllowed(id)?'active':'inactive',doc:(_db,...path)=>path.join('/'),
+  refreshFunctionalOverview:refresh,refreshFunctionalRanking:async({checkOnly})=>{updates.push(checkOnly?'verificar':'consolidar');return 'FK_PERFORMANCE_SYNCED';},operationalContentAllowed:folderAllowed,operationalFolderState:id=>folderAllowed(id)?'active':'inactive',doc:(_db,...path)=>path.join('/'),
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
@@ -324,7 +324,7 @@ test('the total view shows the confirmed activity percentage and waits for a rea
   assert.doesNotMatch(f.detailBody.innerHTML,/Atividades pontuadas|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|25 pontos/);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformanceDetails')));
   assert.equal(contributionReads,0);
-  assert.deepEqual(f.updates,[]);
+  assert.deepEqual(f.updates,['verificar']);
   f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:30,percentage:90,updatedAt:updatedAt+1}},{fromCache:true});
   assert.match(f.detailBody.innerHTML,/81%/);
   f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:10,percentage:40,updatedAt:updatedAt+2}});
@@ -525,12 +525,16 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   assert.equal(f.detailTitle.textContent,'Classificação · Residentes');
   assert.match(f.rankingResults.innerHTML,/1º.*Ana.*functional-ranking-points">7 pontos/);
   total=8;f.tick();await turn();
+  assert.deepEqual(requested,['resident']);
+  assert.match(f.rankingResults.innerHTML,/Recarregar lista/);
+  const click={target:{closest:key=>key==='[data-ranking-refresh]'?f.rankRefresh:null}};
+  f.rankingResults.onclick(click);f.rankingResults.onclick(click);await turn();
   assert.match(f.rankingResults.innerHTML,/1º.*Ana.*functional-ranking-points">8 pontos/);
   assert.deepEqual(requested,['resident','resident']);
   assert.match(f.detailBody.innerHTML,/data-activity-banner aria-live="polite" hidden/);
   // Another member's name and total remain visible, but the detailed statement is private.
   assert.doesNotMatch(f.rankingResults.innerHTML,/data-fk-activity-person="ana"/);
-  await f.rankingResults.onclick({target:{closest:()=>({dataset:{fkActivityPerson:'ana'},focus(){}})}});
+  await f.rankingResults.onclick({target:{closest:key=>key==='[data-fk-activity-person]'?{dataset:{fkActivityPerson:'ana'},focus(){}}:null}});
   assert.equal(f.detailTitle.textContent,'Classificação · Residentes');
   assert.notEqual(f.detailTitle.textContent,'Atividades pontuadas');
   assert.ok(!requested.some(value=>typeof value==='object'&&value.subjectUid));
@@ -564,7 +568,7 @@ test('an administrator can open another member’s statement when FK grants acce
    f.rankingButtons.children[1].onclick();await turn();
    const allowed=administrator&&canInspectAllActivityScores;
    assert.equal(f.rankingResults.innerHTML.includes('data-fk-activity-person="ana"'),allowed);
-   await f.rankingResults.onclick({target:{closest:()=>({dataset:{fkActivityPerson:'ana'},focus(){}})}});
+   await f.rankingResults.onclick({target:{closest:key=>key==='[data-fk-activity-person]'?{dataset:{fkActivityPerson:'ana'},focus(){}}:null}});
    assert.deepEqual(requests,allowed?[{subjectUid:'ana',group:'resident'}]:[]);
    assert.equal(f.detailTitle.textContent,allowed?'Atividades pontuadas':'Classificação · Residentes');
    if(allowed)assert.match(f.activityBody.innerHTML,/Lançamento individual/);

@@ -96,7 +96,6 @@ export function mountFiContributions(host,{request,readScores,saveScore,current,
     '<p data-contribution-status role="status"></p>'+
     '<button type="button" class="secondary-button fi-contribution-more" hidden>Carregar mais</button></section>').join('');
  const doc=host.ownerDocument;
- let selected;
  const roots=new Map(sources.map(([key])=>{
   const control=host.querySelector('[data-source="'+key+'"]');
   const panel=host.querySelector('#fi-contribution-'+key);
@@ -229,10 +228,9 @@ export function mountFiContributions(host,{request,readScores,saveScore,current,
    root.cursor=nextCursor;
    root.complete=!nextCursor;
    for(const node of [root,...root.nodes])folderState(node,root.complete);
-   root.status.textContent=nextCursor?'Há mais registros para consultar.':root.total?'':'Nenhuma contribuição registrada.';
+   root.status.textContent=nextCursor?'Exibição parcial. Use Carregar mais para consultar a próxima página.':root.total?'':'Nenhuma contribuição registrada.';
    root.more.textContent='Carregar mais';
    root.more.hidden=root.complete;
-   if(nextCursor&&selected===source)queueMicrotask(()=>{if(selected===source)void load(source);});
   }catch{
    if(current()){
     root.status.textContent='Não foi possível carregar as contribuições deste módulo.';
@@ -243,19 +241,17 @@ export function mountFiContributions(host,{request,readScores,saveScore,current,
  }
  function select(source){
   if(!current())return;
-  selected=source;
   for(const [key,{control,panel}] of roots){
    control.setAttribute('aria-pressed',String(key===source));
    panel.hidden=key!==source;
   }
   const root=roots.get(source);
   openLevel(root,root);
-  void load(source);
+  if(!root.cursor)void load(source);
  }
  for(const [source,{control,more}] of roots){
   control.onclick=()=>select(source);
   more.onclick=()=>void load(source);
-  if(!graOnly)void load(source);
  }
  if(graOnly)select('occurrences');
 }

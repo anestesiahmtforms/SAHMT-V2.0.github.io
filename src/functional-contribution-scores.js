@@ -41,14 +41,6 @@ export async function saveContributionScore(item,source,points,version,administr
  });
 }
 
-export async function readContributionTotals(){
- const snapshot=await getDocsFromServer(collection(getFunctionalFirestore(),totals));
- return new Map(snapshot.docs.flatMap(row=>{
-  const value=row.data();
-  return value.uid===row.id&&Number.isSafeInteger(value.cents)?[[row.id,centsDisplay(value.cents)]]:[];
- }));
-}
-
 export async function readContributionHistory(uid,after=null,onTotal=()=>{}){
  const db=getFunctionalFirestore();
  const total=after?null:await getDocFromServer(doc(db,totals,uid));

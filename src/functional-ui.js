@@ -8,7 +8,7 @@ import {doc, getDocFromServer, onSnapshot} from 'firebase/firestore';
 import {getFunctionalFirestore} from './functional-firebase.js';
 import {getFunctionalAuth} from './functional-firebase.js';
 import {googleProjectAuth,waitForGoogleProjectSession} from './google-project-auth-runtime.js';
-import {refreshFunctionalOverview,readFunctionalTeamOverview,readFunctionalActivityRanking} from './functional-client.js';
+import {refreshFunctionalRanking,refreshFunctionalOverview,readFunctionalTeamOverview,readFunctionalActivityRanking} from './functional-client.js';
 import {listFunctionalTeam} from './functional-access.js';
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
 import {operationalContentAllowed,operationalFolderState} from './operational-folder-runtime.js';
@@ -22,7 +22,6 @@ import {normalizePercentage,renderFunctionalTotalPerformance} from './functional
 import './functional-total-performance.css';
 
 let activeFunctionalMountCleanup = null;
-const activityRankingRefreshMs=120_000;
 const waitWithTimeout = (promise, milliseconds, code) => {
   let timer;
   return Promise.race([Promise.resolve(promise), new Promise((_, reject) => {
@@ -709,6 +708,12 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(view==='total'&&['team','substitute'].includes(group))void readEvaluationScore(selection||uid,'performance');
     if(group!=='team')return;
     watchPerformance();
+    const ticket=resultRequest;
+    const active=()=>ownSession()&&detailDialog.open&&openSource==='performance'&&ticket===resultRequest;
+    void refreshFunctionalRanking({faAuth,uid,checkOnly:true,isCurrent:active}).catch(()=>{
+      if(active())detailDialog.querySelector('[data-fk-detail-body]')?.insertAdjacentHTML?.('beforeend',
+        '<p role="status">Não foi possível verificar novos pontos. Consulte a última publicação disponível.</p>');
+    });
     if(view==='activities'){
       void openPerformanceEntries();
       void openObligationScores();
@@ -809,6 +814,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       buttons.append(button);
     }
     result.onclick=event=>{
+      const refresh=event.target.closest('[data-ranking-refresh]');
+      if(refresh){
+        if(!refresh.disabled&&listing()&&!showingPerson){
+          refresh.disabled=true;
+          void load();
+        }
+        return;
+      }
       const button=event.target.closest('[data-fk-activity-person]');
       if(button)return openRankedPerson(rows.find(row=>row.uid===button.dataset.fkActivityPerson),button);
     };
@@ -841,9 +854,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     if(!detailDialog.open)detailDialog.showModal();
     else title.focus({preventScroll:true});
-    const timer=setInterval(()=>{if(!root.ownerDocument.hidden&&listing()&&!showingPerson)void load(true);},activityRankingRefreshMs);
     stopRanking=()=>{
-      clearInterval(timer);
       client?.dispose();
       name.textContent='';
       name.hidden=true;
@@ -852,7 +863,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       back.textContent='Voltar';
       title.removeAttribute('data-member-group');
     };
-    async function load(background=false){
+    const reloadButton='<button type="button" class="secondary-button" data-ranking-refresh>Recarregar lista</button>';
+    async function load(){
       if(!listing())return;
       const revision=++request,group=selected;
       const isCurrent=()=>listing()&&revision===request&&group===selected;
@@ -868,7 +880,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
           readFunctionalActivityRanking({faAuth,uid,group,isCurrent}),
           client.request('ACTIVITY_RANKING',{group})
         ]);
-        if(!isCurrent()||background&&showingPerson)return;
+        if(!isCurrent()||showingPerson)return;
         const roster=ff.people.filter(person=>person.institutionalGroup===group);
         const performance=new Map(native.rows.map(row=>[row.uid,row]));
         const rules=new Map(native.rules.map(row=>[row.documentId,row]));
@@ -876,12 +888,12 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         rows=buildActivityRanking(roster,performance,rules,contributions);
         canInspectAllActivityScores=administrator&&native.canInspectAllActivityScores===true;
         const monitorOpen=result.querySelector?.('.functional-ranking-monitor')?.open;
-        result.innerHTML=renderRankingMonitor(native.rankingMonitor,native.totals)+
+        result.innerHTML=reloadButton+renderRankingMonitor(native.rankingMonitor,native.totals)+
           renderActivityRanking(rows,ids[group],uid,canInspectAllActivityScores);
         const monitor=result.querySelector?.('.functional-ranking-monitor');
         if(monitor&&monitorOpen)monitor.open=true;
       }catch{
-        if(isCurrent()&&!background)result.textContent='Não foi possível carregar a pontuação.';
+        if(isCurrent())result.innerHTML=reloadButton+'<p>Não foi possível carregar a pontuação.</p>';
       }
     }
   }

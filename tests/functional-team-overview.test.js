@@ -184,22 +184,11 @@ test('FK details reproduce the consolidated ledger and keep occurrence contents 
  assert.doesNotMatch(JSON.stringify(actual),/protected-content|case-one|award-two/);
 });
 
-test('FK consolidates daily at 02:00 Brasília and ignores the retired weekly trigger',async()=>{
+test('FK only serves requests and clears previous Cloudflare schedules',()=>{
  const config=readFileSync(new URL('../worker-functional-auth/wrangler.toml',import.meta.url),'utf8');
- const [daily,changes]=JSON.parse(config.match(/^crons = (\[.+\])$/m)[1]);
- assert.equal(changes,'*/2 * * * *');
- assert.equal(daily,'0 5 * * *');
- let calls=0;
- const worker=createFunctionalAuthWorker({fetchImpl:async(_url,{body})=>{
-  calls++;
-  assert.equal(JSON.parse(JSON.parse(body).payload).action,'SYNC_TEAM_PERFORMANCE');
-  return Response.json({code:'FK_PERFORMANCE_SYNCED'});
- }});
- const env={FK_HMAC_SECRET:'x'.repeat(32),APPS_SCRIPT_URL:'https://example.test/script'};
- await worker.scheduled({cron:'50 2 * * SUN'},env);
- assert.equal(calls,0);
- await worker.scheduled({cron:daily},env);
- assert.equal(calls,1);
+ assert.match(config,/^crons = \[\]$/m);
+ assert.equal(createFunctionalAuthWorker().scheduled,undefined);
+ assert.doesNotMatch(source,/SYNC_TEAM_PERFORMANCE|SYNC_CHANGED_SCORES/);
 });
 
 function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false,versionedChecklist=false,versionedSchedule=false,pooledOccurrences=false,checklistTimes=false}={}){
@@ -490,7 +479,7 @@ test('the ranking worker forwards the administrator refresh with the caller toke
  assert.deepEqual(await response.json(),{code:'FK_PERFORMANCE_FC_PENDING'});
 });
 
-test('daily consolidation ranks all three groups and publishes individual performance only for effective members',()=>{
+test('on-demand consolidation ranks all three groups and publishes individual performance only for effective members',()=>{
  const {env,writes}=performanceFixture({allGroups:true});
  assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_ALREADY_CURRENT');

@@ -2,8 +2,6 @@ import {isValidDateKey} from '../src/schedule-date.js';
 import {validFunctionalEvaluationRequest} from '../src/functional-evaluation-request.js';
 
 const MAX_BODY = 20000;
-const PERFORMANCE_CRON = '0 5 * * *';
-const SCORE_CHANGE_CRON = '*/2 * * * *';
 const hex = bytes => [...new Uint8Array(bytes)].map(value => value.toString(16).padStart(2, '0')).join('');
 
 function cors(origin, env) {
@@ -27,18 +25,7 @@ async function signedEnvelope(payload, secret, now = Date.now(), nonce = crypto.
 }
 
 export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now} = {}) {
-  return Object.freeze({async scheduled(event, env) {
-    if (event.cron !== PERFORMANCE_CRON && event.cron !== SCORE_CHANGE_CRON) return;
-    if (event.cron === SCORE_CHANGE_CRON && Number.isFinite(event.scheduledTime) &&
-        new Date(event.scheduledTime).toISOString().slice(11,16) === '05:00') return;
-    const action=event.cron===PERFORMANCE_CRON?'SYNC_TEAM_PERFORMANCE':'SYNC_CHANGED_SCORES';
-    const body=await signedEnvelope({action},env.FK_HMAC_SECRET,clock());
-    const response=await fetchImpl(env.APPS_SCRIPT_URL,{method:'POST',headers:{'Content-Type':'application/json'},body,redirect:'follow',signal:AbortSignal.timeout(45000)});
-    if(!response.ok)throw Error('FK_PERFORMANCE_SYNC_UNAVAILABLE');
-    const result=await response.json();
-    if(!['FK_PERFORMANCE_SYNCED','FK_PERFORMANCE_ALREADY_CURRENT'].includes(result.code))
-      throw Error(/^FK_[A-Z_]+$/.test(result.code||'')?result.code:'FK_PERFORMANCE_SYNC_UNAVAILABLE');
-  },async fetch(request, env) {
+  return Object.freeze({async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
     const headers = cors(origin, env || {});
     const url = new URL(request.url);
@@ -76,9 +63,10 @@ export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now}
       return Response.json({code:'FK_ACTIVITY_UNAVAILABLE'},{status:503,headers});
     }
     if (route === '/v1/functional/ranking-refresh') {
-      if (!validToken || Object.keys(input).length !== 1) return Response.json({code:'REQUEST_INVALID'},{status:400,headers});
+      const checkOnly=input.checkOnly===true;
+      if (!validToken || Object.keys(input).length !== (checkOnly?2:1)) return Response.json({code:'REQUEST_INVALID'},{status:400,headers});
       try {
-        const body = await signedEnvelope({action:'REFRESH_TEAM_PERFORMANCE',faIdToken:input.faIdToken},env.FK_HMAC_SECRET,clock());
+        const body = await signedEnvelope({action:checkOnly?'CHECK_TEAM_PERFORMANCE':'REFRESH_TEAM_PERFORMANCE',faIdToken:input.faIdToken},env.FK_HMAC_SECRET,clock());
         const response = await fetchImpl(env.APPS_SCRIPT_URL,{method:'POST',headers:{'Content-Type':'application/json'},body,redirect:'follow',signal:AbortSignal.timeout(40000)});
         if (!response.ok) throw Error('UPSTREAM_REJECTED');
         const {code} = await response.json();

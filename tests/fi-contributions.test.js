@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createFiContributionReader,createGraContributionReviewer} from '../worker-fi-control/contributions.js';
 import {createFiStore,FI_PROJECTS} from '../worker-fi-control/store.js';
-import {contributionCard,contributionPath} from '../src/fi-contributions-ui.js';
+import {mountFiContributions,contributionCard,contributionPath} from '../src/fi-contributions-ui.js';
 import {renderFiControl} from '../src/fi-control-ui.js';
 import {buildActivityRanking} from '../src/functional-activity-ranking.js';
 
@@ -236,4 +236,33 @@ test('manual reviews count toward all institutional groups without modifying aut
  const people=[{uid:'ana',name:'Ana',institutionalGroup:'team',items:[]},{uid:'bia',name:'Bia',institutionalGroup:'resident',items:[]}];
  const rows=buildActivityRanking(people,new Map([['ana',{total:6,obligationCredits:[]}]]),new Map(),new Map([['ana',2.25],['bia',1.5]]));
  assert.deepEqual(rows.map(row=>[row.group,row.total,row.contributionPoints]),[['EFETIVO',8.25,2.25],['RESIDENTE',1.5,1.5]]);
+});
+
+test('FI opens only the selected contribution folder and waits for explicit pagination',async()=>{
+ const calls=[],nodes=new Map();
+ function element(){
+   const children=new Map();
+   return {dataset:{},setAttribute(){},append(){},replaceChildren(){},focus(){},querySelector(k){
+     if(!children.has(k))children.set(k,element());
+     return children.get(k);
+   }};
+ }
+ const host={ownerDocument:{createElement:element},querySelector(k){
+   if(!nodes.has(k))nodes.set(k,element());
+   return nodes.get(k);
+ }};
+ mountFiContributions(host,{current:()=>true,request:async(_,input)=>{
+   calls.push(input);
+   return {items:[],nextCursor:input.cursor?null:'next'};
+ },readScores:()=>assert.fail('No grades needed for an empty page')});
+ assert.deepEqual(calls,[]);
+ const show=host.querySelector('[data-source="indicators"]');
+ show.onclick();await new Promise(resolve=>setImmediate(resolve));
+ show.onclick();await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(calls,[{source:'indicators',cursor:null}]);
+ const more=host.querySelector('#fi-contribution-indicators').querySelector('.fi-contribution-more');
+ assert.equal(more.hidden,false);
+ more.onclick();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(more.hidden,true);
+ assert.deepEqual(calls[1],{source:'indicators',cursor:'next'});
 });

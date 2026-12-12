@@ -1,8 +1,7 @@
 import {formatDisplayDateTime} from './date-format.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 
-const monitorInterval=10*60_000;
-const delayLimit=5*60_000;
+const delayLimit=2*60*60_000;
 const modules={
   FB:'Gestão e treinamentos',FC:'Ocorrências e Indicadores',FE:'Enquetes e vacinação',
   FG:'Checklist Diário',FJ:'Escala'
@@ -23,7 +22,7 @@ export function renderRankingMonitor(monitor={},totals=[],now=Date.now()){
   const cutoff=instant(monitor.cutoff);
   const publication=instant(monitor.publishedAt);
   const checked=instant(monitor.checkedAt);
-  const stale=!Number.isFinite(checked)||now-checked>monitorInterval;
+  const stale=!Number.isFinite(checked);
   const latestDirect=totals.reduce((latest,row)=>Math.max(latest,instant(row.updatedAt)||0),0)||NaN;
   const status=monitor.stage==='error'?'A última verificação encontrou uma falha.':
     stale?'Verificação sem confirmação recente.':
@@ -43,14 +42,14 @@ export function renderRankingMonitor(monitor={},totals=[],now=Date.now()){
     return '<li><strong>'+esc(label)+'</strong><span>'+
       (awaiting?(delayed?'<strong>Atraso detectado</strong>':'Atualização pendente')+' · origem sinalizou mudança há '+esc(elapsed(now-pending))+'<br>':'')+
       (measured?esc((approximate?'≈ ':'')+range+' · '+sample.count+' lançamento(s) · '+date(committed))+
-       (committed-oldest>=delayLimit?' · Último lote acima de 5 min':''):'Sem amostra de tempo desde o início da medição')+'</span></li>';
+       (committed-oldest>=delayLimit?' · Intervalo até a consulta superior a 2 h':''):'Sem amostra de tempo desde o início da medição')+'</span></li>';
   }).join('');
   return '<details class="functional-ranking-monitor"><summary>Atualização e tempo dos pontos · '+
     esc(Number.isFinite(publication)?date(publication):date(cutoff))+' · '+esc(status)+'</summary>'+
     '<p>Última publicação do ranking consolidado · '+esc(date(publication))+'</p>'+
     (!Number.isFinite(publication)&&Number.isFinite(cutoff)?'<p>Dados consolidados até '+esc(date(cutoff))+'</p>':'')+
     '<p>Última verificação · '+esc(date(checked))+' · '+esc(status)+'</p>'+
-    '<p>O tempo vai da gravação na origem à publicação no ranking. Mudanças pendentes a partir de 5 minutos são sinalizadas.</p><ul>'+lines+
+    '<p>O tempo vai da gravação na origem à publicação no ranking. Verificação sob demanda. O resultado da verificação pode ser reutilizado por até 2 horas.</p><ul>'+lines+
     '<li><strong>Contribuições, ações e Educação Continuada</strong><span>Crédito e saldo gravados juntos · último lançamento consultado neste grupo · '+esc(date(latestDirect))+'</span></li>'+
     '<li><strong>Convocações e atividades obrigatórias</strong><span>Consulta direta à Comunicação · última leitura · '+esc(date(now))+'</span></li></ul></details>';
 }

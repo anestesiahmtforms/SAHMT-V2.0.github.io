@@ -7,15 +7,15 @@ import {createFunctionalAuthWorker} from '../worker-functional-auth/worker.js';
 
 const gateway=readFileSync(new URL('../apps-script-functional/Gateway.gs',import.meta.url),'utf8');
 
-test('worker checks for score changes separately from the unconditional recovery',async()=>{
-  const actions=[];
-  const worker=createFunctionalAuthWorker({fetchImpl:async(_url,{body})=>{
-    actions.push(JSON.parse(JSON.parse(body).payload).action);
-    return Response.json({code:'FK_PERFORMANCE_ALREADY_CURRENT'});
-  }});
-  const env={APPS_SCRIPT_URL:'https://example.test',FK_HMAC_SECRET:'x'.repeat(32)};
-  for(const cron of ['*/2 * * * *','0 5 * * *','50 2 * * SUN'])await worker.scheduled({cron},env);
-  assert.deepEqual(actions,['SYNC_CHANGED_SCORES','SYNC_TEAM_PERFORMANCE']);
+test('a personal view can request a guarded check without forcing an administrative rebuild',async()=>{
+ const worker=createFunctionalAuthWorker({fetchImpl:async(_url,{body})=>{
+   assert.equal(JSON.parse(JSON.parse(body).payload).action,'CHECK_TEAM_PERFORMANCE');
+   return Response.json({code:'FK_PERFORMANCE_ALREADY_CURRENT'});
+ }});
+ const origin='https://example.test';
+ const res=await worker.fetch(new Request(origin+'/v1/functional/ranking-refresh',{method:'POST',headers:{Origin:origin},
+   body:JSON.stringify({faIdToken:'a'.repeat(120),checkOnly:true})}),{FK_AUTH_ORIGIN:origin,APPS_SCRIPT_URL:origin,FK_HMAC_SECRET:'x'.repeat(32)});
+ assert.equal(res.status,200);
 });
 
 test('score check skips unchanged sources and retries until a changed snapshot commits',()=>{
@@ -92,4 +92,60 @@ test('measures only eligible records newly captured in this ranking cutoff',()=>
   const sample=scope.fkRankingBatchSamples_([{source:'FG',rows:[entry('eligible',99),entry('eligible',102),
     entry('eligible',105),entry('other',108),entry('eligible',111)]}],['eligible'],100,110,{});
   assert.deepEqual(JSON.parse(JSON.stringify(sample)),{FG:{count:2,oldestAt:102,newestAt:105,batch:110}});
+});
+
+test('FK shares one demand check across viewers, retries after failure and recovers only on access',()=>{
+ let now=Date.parse('2026-12-12T15:00:00Z'),checks=0,rebuilds=0,fail=false;
+ const props=new Map([['FK_PERFORMANCE_UPDATED_AT',String(now-60_000)]]);
+ const scope={Date:class extends Date{static now(){return now;}},
+   LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock(){}})},
+   PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})}};
+ vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
+ scope.fkScoresChanged_=()=>{checks++;if(fail)throw Error('PENDING');scope.fkRecordRankingCheck_('ok',{});return false;};
+ scope.consolidateTeamPerformance_=()=>{rebuilds++;return {code:'FK_PERFORMANCE_SYNCED'};};
+ const demand=()=>scope.syncChangedScores_();
+ for(let i=0;i<100;i++)demand();
+ assert.equal(checks,1);
+ now+=7200000;
+ assert.equal(checks,1);
+ fail=true;
+ assert.throws(demand,/PENDING/);
+ now+=599999;
+ assert.throws(demand,/FK_CHECK_RETRY_LATER/);
+ assert.equal(checks,2);
+ now++;fail=false;demand();
+ assert.equal(checks,3);
+ demand();assert.equal(checks,3);
+ now+=86400000;
+ assert.equal(rebuilds,0);
+ demand();assert.equal(rebuilds,1);
+});
+
+test('FK caches only authorized group batches and picks up changes to totals and rules',()=>{
+ const cache=new Map(),time='2026-12-12T14:00:00Z';
+ let batch=17,full=0,delta=0,allowed=true,checks=0;
+ const response=x=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(x)});
+ const scope={CacheService:{getScriptCache:()=>({get:k=>cache.get(k),put:(k,v)=>cache.set(k,v)})},
+ UrlFetchApp:{fetch(url,options){
+   if(url.endsWith('/functionalPerformanceRuntime/current'))return response({fields:{updatedAt:{integerValue:String(batch)}}});
+   const q=JSON.parse(options.payload).structuredQuery,name=q.from[0].collectionId;
+   const incremental=q.where?.fieldFilter?.op==='GREATER_THAN_OR_EQUAL';
+   if(incremental)delta++;else full++;
+   const value=incremental?'5':'1';
+   const fields=name==='functionalScoringRules'?{points:{integerValue:value}}:
+     {uid:{stringValue:'member'},updatedAt:{integerValue:String(batch)},cents:{integerValue:value}};
+   return response([{readTime:time,document:{name:name+'/'+(name==='functionalScoringRules'?'TRAINING':'member'),fields}}]);
+ }}};
+ vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
+ scope.getFkSnapshotAccessToken_=()=> 'fixture';
+ scope.authorizeFaUser_=()=>({affiliation:allowed?'team':'resident'});
+ scope.syncChangedScores_=()=>{checks++;};
+ const open=()=>scope.readActivityRanking_({group:'team'});
+ assert.equal(open().totals[0].cents,1);
+ const again=open();
+ assert.equal(again.rules[0].points,5);assert.equal(again.totals[0].cents,5);
+ assert.equal(full,3);assert.equal(delta,2);
+ allowed=false;assert.throws(open,/FK_AUTH_DENIED/);assert.equal(checks,2);
+ allowed=true;batch++;open();assert.equal(full,6);
+ cache.clear();open();assert.equal(full,9);
 });

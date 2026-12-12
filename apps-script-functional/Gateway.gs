@@ -29,8 +29,10 @@ function doPost(event) {
     var envelope = JSON.parse((event && event.postData && event.postData.contents) || '{}');
     var payload = verifyEnvelope_(envelope);
     if (payload.action === 'READ_ACTIVITY_RANKING') return json_(readActivityRanking_(payload));
-    if (payload.action === 'SYNC_CHANGED_SCORES' && Object.keys(payload).length === 1) return json_(syncChangedScores_());
-    if (payload.action === 'SYNC_TEAM_PERFORMANCE' && Object.keys(payload).length === 1) return json_(syncTeamPerformance_(true));
+    if (payload.action === 'CHECK_TEAM_PERFORMANCE' && Object.keys(payload).length === 2) {
+      authorizeFaUser_(payload.faIdToken,true);
+      return json_(syncChangedScores_());
+    }
     if (payload.action === 'REFRESH_TEAM_PERFORMANCE' && Object.keys(payload).length === 2) return json_(refreshTeamPerformance_(payload.faIdToken));
     if (payload.action === 'SYNC_OVERVIEW') return json_(syncOwnOverview_(payload.faIdToken));
     if (payload.action === 'READ_TEAM_OVERVIEW') return json_(readTeamOverview_(payload.faIdToken, payload.subjectUid));
@@ -176,6 +178,11 @@ function readActivityRanking_(input) {
   var canInspectAllActivityScores=access.administrator===true;
   if(!canInspectAllActivityScores&&access.affiliation!=='team'&&access.affiliation!==input.group)throw Error('FK_AUTH_DENIED');
   if(input.subjectUid!==undefined&&input.subjectUid!==access.uid&&!canInspectAllActivityScores)throw Error('FK_AUTH_DENIED');
+  // Only an authorized group request can initiate a check. Individual statements use the published batch.
+  var checkFailed=false;
+  if(!input.subjectUid){
+    try{syncChangedScores_();}catch(_){checkFailed=true;}
+  }
   var token=getFkSnapshotAccessToken_();
   var readerToken=getFkSnapshotAccessToken_(fkSetting_('reader'));
   var root='https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents';
@@ -194,7 +201,7 @@ function readActivityRanking_(input) {
     if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
     var rows=JSON.parse(response.getContentText());
     if(!Array.isArray(rows)||rows.some(function(row){return row.error;}))throw Error('FK_ACTIVITY_UNAVAILABLE');
-    if(snapshot&&!snapshot.readTime) snapshot.readTime=rows[rows.length-1]?.readTime;
+    if(snapshot&&!snapshot.readTime) snapshot.readTime=rows[0]?.readTime;
     return rows.filter(function(row){return row.document;})
       .map(function(row){return Object.assign(decodeFirestoreFields_(row.document.fields||{}),
         {documentId:row.document.name.split('/').pop()});});
@@ -241,25 +248,60 @@ function readActivityRanking_(input) {
     });
     return {code:'FK_ACTIVITY_DETAILS',group:input.group,uid:input.subjectUid,sections:sections};
   }
-  var rows=query('functionalPerformance',equal('institutionalGroup',input.group),401)
-    .filter(function(row){return row.updatedAt===watermark?.updatedAt&&!fkPreviewAccount_(row.uid,row.email);});
-  if(rows.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
-  var rules=[],cursor;
-  // Keep the default name order so an exclusive document cursor can fetch
-  // more rules even when the catalogue grows beyond a single page.
-  for(var i=0;i<8;i++){
-    var page=query('functionalScoringRules',undefined,400,cursor);
-    rules=rules.concat(page);
-    if(page.length<400)break;
-    var next=page[page.length-1].documentId;
-    if(cursor===next||i===7)throw Error('FK_ACTIVITY_UNAVAILABLE');
-    cursor=next;
+  // A published batch is immutable. Never cache access decisions or personal statements.
+  var batch=watermark?.updatedAt;
+  var prefix='fk-ranking-v1:'+fkSetting_('fkProject')+':'+batch+':';
+  function cached(key){
+    if(!Number.isSafeInteger(batch))return null;
+    try{return JSON.parse(CacheService.getScriptCache().get(prefix+key)||'null');}
+    catch(_){return null;}
   }
-  var totals=query('functionalContributionTotals',undefined,401);
-  if(totals.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
+  function remember(key,value){
+    if(!Number.isSafeInteger(batch))return;
+    try{
+      var json=JSON.stringify(value);
+      if(json.length<32000)CacheService.getScriptCache().put(prefix+key,json,900);
+    }catch(_){}
+  }
+  var rows=cached(input.group);
+  if(!Array.isArray(rows)){
+    rows=query('functionalPerformance',equal('institutionalGroup',input.group),401)
+      .filter(function(row){return row.updatedAt===batch&&!fkPreviewAccount_(row.uid,row.email);});
+    if(rows.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
+    remember(input.group,rows);
+  }
+  // Rules and totals are mutable, with no deletes. Check for edits on each request.
+  // Overlap a minute for FI writers that timestamp just before committing.
+  function catalogue(name,maxPages){
+    var previous=cached(name),snapshot={},all=[],cursor;
+    if(previous&&Array.isArray(previous.rows)&&Number.isFinite(Date.parse(previous.at))){
+      var delta=query(name,{fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN_OR_EQUAL',
+        value:{timestampValue:new Date(Date.parse(previous.at)-60000).toISOString()}}},401,null,snapshot);
+      if(delta.length<401&&snapshot.readTime){
+        var merged=new Map(previous.rows.map(function(row){return [row.documentId,row];}));
+        delta.forEach(function(row){merged.set(row.documentId,row);});
+        if(merged.size>(maxPages===1?400:400*maxPages-1))throw Error('FK_ACTIVITY_UNAVAILABLE');
+        return Array.from(merged.values());
+      }
+      snapshot={};
+    }
+    for(var i=0;i<maxPages;i++){
+      var limit=maxPages===1?401:400;
+      var page=query(name,undefined,limit,cursor,snapshot);
+      all=all.concat(page);
+      if(page.length<limit)break;
+      var next=page[page.length-1].documentId;
+      if(cursor===next||i===maxPages-1)throw Error('FK_ACTIVITY_UNAVAILABLE');
+      cursor=next;
+    }
+    if(snapshot.readTime)remember(name,{rows:all,at:snapshot.readTime});
+    return all;
+  }
+  var rules=catalogue('functionalScoringRules',8);
+  var totals=catalogue('functionalContributionTotals',1);
   return {code:'FK_ACTIVITY_RANKING',group:input.group,rankingMonitor:{
     cutoff:watermark?.updatedAt??null,publishedAt:watermark?.publishedAt??null,samples:watermark?.rankingSamples||{},
-    ...fkRankingCheckState_()
+    ...fkRankingCheckState_(),...(checkFailed?{stage:'error'}:{})
   },canInspectAllActivityScores:canInspectAllActivityScores,rows:rows.map(function(row){
     return {uid:row.uid,total:row.total,institutionalGroup:row.institutionalGroup,updatedAt:row.updatedAt,obligationCredits:row.obligationCredits};
   }),rules:rules.map(function(row){
@@ -1132,11 +1174,11 @@ function refreshTeamPerformance_(idToken) {
   return syncTeamPerformance_();
 }
 
-function syncTeamPerformance_(scheduled) {
+function syncTeamPerformance_() {
   // The web app runs as its deploying owner. Keep the HMAC replay lock independent.
   var lock = LockService.getUserLock();
   if (!lock.tryLock(0)) throw new Error('FK_PERFORMANCE_SYNC_BUSY');
-  try { return consolidateTeamPerformance_(scheduled); }
+  try { return consolidateTeamPerformance_(false); }
   finally { lock.releaseLock(); }
 }
 
@@ -1258,18 +1300,26 @@ function syncChangedScores_() {
   try {
     var previous=Number(PropertiesService.getScriptProperties().getProperty('FK_PERFORMANCE_UPDATED_AT')||0);
     var cutoff=Date.now()-10000;
+    // A shared gate under the owner lock. Elapsed time alone never starts work.
+    var state=fkRankingCheckState_(),age=Date.now()-state.checkedAt;
+    if(state.stage==='error'&&age>=0&&age<10*60*1000)throw Error('FK_CHECK_RETRY_LATER');
+    if(previous>0&&state.stage==='ok'&&state.checkedAt>=previous&&age>=0&&age<2*60*60*1000&&
+       fkOccurrenceMonth_(previous)===fkOccurrenceMonth_(cutoff))
+      return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
+    // Recover missed signals and roster changes on first use after a day.
+    if(!previous||cutoff-previous>=86400000)return consolidateTeamPerformance_(true,cutoff);
     if(previous>=cutoff || (previous>0 && !fkScoresChanged_(previous,cutoff)))
       return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
     return consolidateTeamPerformance_(true,cutoff);
   } catch(error){
-    fkRecordRankingCheck_('error');
+    if(error.message!=='FK_CHECK_RETRY_LATER')fkRecordRankingCheck_('error');
     throw error;
   } finally {lock.releaseLock();}
 }
 
-function consolidateTeamPerformance_(scheduled,cutoff) {
+function consolidateTeamPerformance_(confirmed,cutoff) {
   var lastRun = Number(PropertiesService.getScriptProperties().getProperty('FK_PERFORMANCE_UPDATED_AT') || 0);
-  if (!scheduled && Date.now() - lastRun < 50 * 60 * 1000) return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
+  if (!confirmed && Date.now() - lastRun < 50 * 60 * 1000) return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
   var token = getFkSnapshotAccessToken_(fkSetting_('reader'));
   var headers = {Authorization:'Bearer ' + token};
   var readTime = new Date(cutoff || Date.now() - 10000).toISOString();
