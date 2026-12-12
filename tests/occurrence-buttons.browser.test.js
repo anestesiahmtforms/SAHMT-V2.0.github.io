@@ -30,7 +30,9 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
      [{analysis:{problem:'Linha um.\\nLinha dois.',cause:'Causa',review:'Revisão',correction:'Correção',plan:'Plano'}}]:[],next:null}),
    graAccess:async()=>false,descriptionAccess:async()=>window.canEditDescription===true,saveDescription:async(input)=>{window.descriptionEdit=input;return input.description;},
    readOccurrenceFollowup:async({id})=>({entry:{id,formId:id==='flow-case'?'F10':'F08',origin:'app',title:'Registro administrativo',
-     description:'Relato original privado',details:{},classification:{}}}),
+     description:'Relato original privado',createdAt:{toMillis:()=>Date.parse('2026-12-02T12:00:00Z')},details:{},classification:{}}}),
+   readRegistrationReview:async({id})=>window.reviewLog?.[id]??null,
+   reviewRegistration:async input=>{(window.reviewLog??={})[input.id]=input;},
    readPreparationContext:async({includeClinical})=>includeClinical?{age:'Oito meses'}:{},
    readAnalysisAttendance:async()=> '7319',
    readOccurrenceQuestionnaire:async({id})=>id===${JSON.stringify(GRA_001_RECORD_ID)}?
@@ -147,12 +149,12 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
    assert.ok(Math.abs(formBounds.y+formBounds.height/2-422)<=1, id);
    const maximumHeight=await formDialog.evaluate(element=>parseFloat(getComputedStyle(element).maxHeight));
    assert.ok(formBounds.height<=Math.min(844,maximumHeight)+1, JSON.stringify({id,formBounds,maximumHeight}));
-   const controls=formDialog.locator('input[name]:not([name=anonymous]),select:not([name=scoreTheme]),textarea');
+   const controls=formDialog.locator('input[name]:not([name=anonymous]),select,textarea');
    assert.ok(await controls.count());
    assert.equal(await controls.locator('xpath=self::*[not(@required)]').count(),0,id);
    const names=await controls.evaluateAll(elements=>elements.map(element=>element.name));
    assert.deepEqual(names,occurrenceOrderedInputFields(getOccurrenceForm(id)).map(item=>item.id),id);
-   assert.equal(await formDialog.getByLabel('Tema para pontuação').inputValue(),id);
+   await formDialog.getByText(/Cada mês começa com −4 pontos.*8 pontos/).waitFor();
    const eventClassification=formDialog.getByLabel(/Classificação do evento/);
    assert.deepEqual(await eventClassification.locator('option:not([value=""])').allTextContents(),[
     'Circunstância de Risco','Evento Adverso Grave','Evento Adverso Leve','Evento Adverso Moderado',
@@ -178,7 +180,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
      'individualFactors','teamFactors','workEnvironmentFactors',
      ...(names.includes('eventPeriod')?['eventPeriod']:[]),'chartDisclosure'],id);
     const finalControls=await formDialog.locator('input[name],select,textarea').evaluateAll(elements=>elements.map(element=>element.name));
-    assert.deepEqual(finalControls.slice(-3),['chartDisclosure','scoreTheme','anonymous'],id);
+    assert.deepEqual(finalControls.slice(-2),['chartDisclosure','anonymous'],id);
     assert.equal(await formDialog.getByLabel(/Descreva sintomas observados e suas ações para o cuidado/).count(),1,id);
     const disclosure=formDialog.getByLabel(/Disclosure com registro em prontuário/);
     assert.deepEqual(await disclosure.locator('option:not([value=""])').allTextContents(),
@@ -524,6 +526,12 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await page.getByRole('button',{name:'ATUALIZAR REGISTROS'}).click();
   await pendingRecord.click();
   await followupBanner.getByText('Relato original privado',{exact:true}).waitFor();
+  await followupBanner.getByRole('button',{name:'Validar registro',exact:true}).click();
+  await followupBanner.getByText('Registro validado para a meta mensal.',{exact:true}).waitFor();
+  await followupBanner.getByLabel('Motivo para anular').fill('Duplicidade. Protocolo original GRA 001.');
+  await followupBanner.getByRole('button',{name:'Anular registro para pontuação',exact:true}).click();
+  await followupBanner.getByText(/Registro anulado para a pontuação/).waitFor();
+  assert.equal(await page.evaluate(()=>window.reviewLog['ethical-test'].status),'ANNULLED');
   await actionFooter.getByRole('button',{name:'PREPARAR OCORRÊNCIA'}).click();
   const preparationLauncher=page.getByRole('dialog',{name:'Preparar ocorrência',exact:true});
   assert.deepEqual(await preparationLauncher.getByRole('button').allTextContents(),['EXECUTAR NO CHATGPT']);
@@ -620,7 +628,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await finalLauncher.getByRole('button',{name:'IMPORTAR RESPOSTA DO IPHONE'}).click();
   await finalLauncher.waitFor({state:'hidden'});
   await followupBanner.getByRole('heading',{name:'ANÁLISE FINAL · RASCUNHO'}).waitFor();
-  assert.equal(await followupBanner.getByRole('textbox').count(),0);
+  assert.equal(await followupBanner.locator('[data-occurrence-questionnaire]').getByRole('textbox').count(),0);
   assert.equal(await followupBanner.getByText('Respostas da equipe encerradas.',{exact:true}).isVisible(),false);
   const finalText=await followupBanner.locator('.occurrence-poll-final-text').textContent();
   assert.match(finalText,/Atendimento — 7319/);
