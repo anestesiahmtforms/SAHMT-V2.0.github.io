@@ -121,7 +121,8 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
   reviewButton.textContent='Revisar ausências da Escala';
   sections[1].append(reviewButton);
   reviewButton.onclick=()=>{if(current())location.hash=absenceScoreRoute;};
-  for(const [id,title] of Object.entries(SURVEY_ACTIVITIES))row(sections[3], activityRuleId({kind:'SURVEY',id}), 'Pesquisas obrigatórias', title,1,{parent:'SURVEY'});
+  for(const [id,title] of Object.entries(SURVEY_ACTIVITIES))if(id!=='vaccination')row(sections[3], activityRuleId({kind:'SURVEY',id}), 'Pesquisas obrigatórias', title,1,{parent:'SURVEY'});
+  sections[3].insertAdjacentHTML('beforeend','<p>Os créditos do Meu Histórico Vacinal ficam no cartão Comprovantes profissionais e vacinais.</p>');
   const catalogue=addSection('Atividades vinculadas',
     'Novas atividades aparecem aqui quando o módulo de origem as disponibiliza para pontuação. As regras por edição valem para novas conclusões.');
   let loadAdjustment;
@@ -151,6 +152,7 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
   function registerCatalogue(kind,items){
     const group=catalogTypes[kind];
     for(const item of items){
+      if(kind==='SURVEY'&&item.id==='vaccination')continue;
       const link=bindScoringActivity(item);
       if(link?.kind!==kind||typeof item.title!=='string'||!item.title.trim()||rendered.has(link.id))continue;
       const label=item.title+' · '+group.edition+' '+link.edition;
@@ -185,7 +187,7 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
     });
     catalogStatus.textContent=unavailable.length?'Catálogo indisponível para '+unavailable.join(', ')+'.':
       list.childElementCount?'':'Nenhuma atividade disponível nos catálogos consultados.';
-    const previous=[...rules].filter(([id])=>!rendered.has(id));
+    const previous=[...rules].filter(([id])=>!rendered.has(id)&&!/^SURVEY-vaccination(?:~|$)/.test(id));
     if(previous.length){
       const historyList=document.createElement('ul');
       for(const [id,rule] of previous){

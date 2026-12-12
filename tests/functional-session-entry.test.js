@@ -1,4 +1,4 @@
-import {contributionActivitySource,scoreActivityCard} from '../src/scoring-activity-links.js';
+import {contributionActivitySource,obligationScoreTopic,scoreActivityCard} from '../src/scoring-activity-links.js';
 import {renderRankingMonitor} from '../src/functional-ranking-monitor.js';
 import {renderOperationalFolderDirectory} from '../src/operational-folder-directory.js';
 import {formatCalendarDuration,formatDisplayDateTime} from '../src/date-format.js';
@@ -203,7 +203,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const context=vm.createContext({obligationModule,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
   functionalResponseTopics:responseTopics,functionalSurveyTopics:['climate','stress','epidemiological'],
   loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
-  contributionActivitySource,scoreActivityCard,renderRankingMonitor,renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
+  contributionActivitySource,obligationScoreTopic,scoreActivityCard,renderRankingMonitor,renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
   communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
   scoreRulesModule:{...scoreContext,readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
@@ -370,7 +370,7 @@ test('the direct activities entry contains native entries, reconciled obligation
   f.openDetailedActivities();await turn();
   assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
   assert.match(f.detailBody.innerHTML,/Atividades pontuadas[\s\S]*Checklist diário concluído/);
-  assert.match(f.detailBody.innerHTML,/Atividades obrigatórias[\s\S]*Pesquisa obrigatória concluída/);
+  assert.match(f.detailBody.innerHTML,/Pesquisas - SAHMT[\s\S]*Pesquisa obrigatória concluída/);
   assert.match(f.detailBody.innerHTML,/Contribuições da Equipe[\s\S]*Material revisado[\s\S]*2,5 pontos/);
   assert.match(f.detailBody.innerHTML,/Ajuste Administrativo[\s\S]*-3 pontos[\s\S]*Conferência corrigida/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Crédito já substituído|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|SEU DESEMPENHO FINAL/);
@@ -449,7 +449,7 @@ test('a paged performance history computes the card from all pages before displa
   f.openDetailedActivities();await turn();
   const pageReads=()=>f.paths.filter(path=>path.includes('/pages/'));
   assert.equal(pageReads().length,3);
-  assert.match(f.detailBody.innerHTML,/Registros e indicadores[\s\S]*3 pontos/);
+  assert.match(f.detailBody.innerHTML,/Outros registros[\s\S]*3 pontos/);
   for(const index of [0,1,2])assert.match(f.detailBody.innerHTML,new RegExp('Lançamento '+index));
   assert.equal(f.paths.filter(path=>path===root).length,1);
  }finally{cleanup();}

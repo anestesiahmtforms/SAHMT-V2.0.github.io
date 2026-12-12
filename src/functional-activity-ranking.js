@@ -3,7 +3,7 @@ import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime} from './date-format.js';
 import {activityEditionKey,decemberSurveyReopening,isFunctionalSelfEvaluation,keepActivityScore,monthlyPendingTitle,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
 
-import {creditActivityRuleIds,occurrenceActivityEntry,scoreActivityCard} from './scoring-activity-links.js';
+import {creditActivityRuleIds,obligationScoreTopic,scoreActivityCard,scoreEntryTopic} from './scoring-activity-links.js';
 export {activityRuleId} from './scoring-activity-links.js';
 
 export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTITUTO:'Substitutos'};
@@ -209,13 +209,12 @@ export function renderMonthlyOccurrenceCard(entries){
 }
 
 function rankingEntrySource(source,entry){
-  if(occurrenceActivityEntry(source,entry.label))return 'OCCURRENCE_ANALYSIS';
   // Older published versions grouped these entries under Contribuições.
   if(source==='CONTRIBUTION'){
     if(/^Ajuste administrativo · /.test(entry.label))return 'ADMINISTRATIVE_ADJUSTMENT';
     if(/^Educação Continuada Institucional · EAD \d{4} · \d+\/\d+ participações/.test(entry.label))return 'CLINICAL_EDUCATION';
   }
-  return entry.credit?.kind??source;
+  return scoreEntryTopic(source,entry);
 }
 
 export function renderRankingActivityDetails(person, sections=[]){
@@ -232,7 +231,7 @@ export function renderRankingActivityDetails(person, sections=[]){
       (!entry.credit||!person.replacedCredits.has(activityCreditKey(entry.credit))))
       add(rankingEntrySource(section.source,entry),entry.label,entry.when,entry.points);
   }
-  for(const row of person.activities.values())add(row.kind,row.title,row.completedAt??row.deadlineAt,row.points);
+  for(const row of person.activities.values())add(obligationScoreTopic(row),row.title,row.completedAt??row.deadlineAt,row.points);
   if(!grouped.size&&!monthly.length)return '<p>Nenhuma atividade pontuada disponível.</p>';
   return renderMonthlyOccurrenceCard(monthly)+[...grouped].map(([theme,entries],index)=>renderScoreTopic(theme,entries,renderScoreHistory(entries,entry=>{
       const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)

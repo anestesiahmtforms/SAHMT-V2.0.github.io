@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createFinalActionAcknowledgements} from '../worker-fi-control/final-action-acknowledgements.js';
+import {institutionalAssignmentKey} from '../src/institutional-group.js';
 import {createAnalysisActions} from '../worker-fi-control/analysis-actions.js';
 
 const admin={uid:'admin',email:'admin@example.test'};
@@ -25,7 +27,7 @@ function fixture(){
  const get=async(collection,id)=>ledger.get(`${collection}/${id}`);
  const getMany=keys=>Promise.all(keys.map(key=>get(...key)));
  let failCommit=false;
- const fk={get,getMany,async transaction(callback){
+ const fk={get,getMany,list:async (collection,filters)=>[...ledger].filter(([k,v])=>k.startsWith(collection+'/')&&filters.every(f=>v[f.field]===f.value)).map(([,v])=>v),async transaction(callback){
   const writes=[];
   const store=(collection,id,row)=>writes.push([`${collection}/${id}`,structuredClone(row)]);
   const result=await callback({get,getMany,set:store,create:store});
@@ -34,7 +36,7 @@ function fixture(){
   return result;
  }};
  const service=createAnalysisActions({fc,fk,people:directory,now:()=>50});
- return {ledger,source,service,fail:enabled=>{failCommit=enabled;}};
+ return {ledger,source,service,fk,fc,fail:enabled=>{failCommit=enabled;}};
 }
 
 const update=(service,actor,action,command,value,version)=>service(actor,actor===admin,'actions.update',{...action,command,value,version});
@@ -112,4 +114,30 @@ test('GRA and Indicator approvals require two points and retries do not duplicat
  assert.equal(ledger.get('functionalContributionTotals/executor').cents,375);
  await update(service,admin,quarter,'ASSIGN','executor',0);
  await assert.rejects(update(service,admin,quarter,'COMPLETE',1,1),{code:'FI_INPUT_INVALID'});
+});
+
+test('final action acknowledgement is accessible to the three institutional groups after complete execution',async()=>{
+ const {service,ledger,fk,fc}=fixture(),subject={uid:'participant',email:'participant@example.test'};
+ const assignment={schemaVersion:1,identityStatus:'LINKED',uid:subject.uid,email:subject.email,memberCategories:['RESIDENTE']};
+ const key=await institutionalAssignmentKey(subject.email);
+ const people={get:async (collection,id)=>collection==='userCategories'&&id===key?assignment:null};
+ const review=createFinalActionAcknowledgements({fk,fc,people,now:()=>51});
+ const input={source:gra.source,reference:gra.reference};
+ await assert.rejects(review(stranger,'actions.finalList',{}),{code:'FI_FORBIDDEN'});
+ for(const item of [gra,{...gra,index:1},quarter]){
+  await update(service,admin,item,'ASSIGN',item===quarter?'executor':{uid:'executor',dueDate:'2027-03-01'},0);
+  await update(service,admin,item,'COMPLETE',2,1);
+  if(item===gra)await assert.rejects(review(subject,'actions.acknowledge',input),{code:'FI_ACTION_PENDING'});
+ }
+ assert.equal((await review(subject,'actions.finalList',{})).items.length,2);
+ assert.deepEqual(await review(subject,'actions.acknowledge',input),{acknowledged:true});
+ assert.deepEqual(await review(subject,'actions.acknowledge',input),{acknowledged:true});
+ assert.equal(ledger.get('functionalContributionTotals/participant').cents,100);
+ assert.equal((await review(subject,'actions.finalList',{})).items.filter(item=>item.acknowledged).length,1);
+ for(const group of ['EFETIVO','SUBSTITUTO']){
+  assignment.memberCategories=[group];
+  assert.equal((await review(subject,'actions.finalList',{})).items.length,2);
+ }
+ await review(subject,'actions.acknowledge',{source:quarter.source,reference:quarter.reference});
+ assert.equal(ledger.get('functionalContributionTotals/participant').cents,200);
 });

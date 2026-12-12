@@ -12,8 +12,10 @@ export const scoringSections = [
       ['Revisão e anulação','O administrador ou gestor autorizado de GRA pode anular um registro a qualquer momento, com justificativa. Se a contagem do mês ficar abaixo de 2, o crédito é revertido.'],
       ['Registro anônimo','0 pontos'],
       ['Resposta à análise pela equipe','1 ponto por pessoa em cada GRA'],
-      ['Ciência da análise final','1 ponto por pessoa em cada GRA'],
-      ['Sugestão em GRA aprovada','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Análises de Ocorrências. Sem aprovação, vale 0.']
+      ['Ciência da análise final','1 ponto por pessoa em cada GRA.'],
+      ['Ação de ocorrência executada','O crédito aprovado em Ações aparece no cartão Análise de Ocorrências.'],
+      ['Ciência após cumprimento','1 ponto por pessoa dos três grupos após a aprovação de todas as ações da ocorrência.'],
+      ['Sugestão em GRA aprovada','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Análise de Ocorrências. Sem aprovação, vale 0.']
     ],
     settingsTitle:'Ajustes de análise do NSP',
     items:[
@@ -30,7 +32,9 @@ export const scoringSections = [
   {title:'Registros de indicadores',note:'A entrada pontua para o gestor que preenche o mês manualmente, após a conferência, uma vez por unidade e mês. A análise crítica pontua para o gestor que valida a análise, uma vez por unidade, indicador e trimestre.',items:[
     ['indicator-input','Entrada mensal conferida',1],['indicator-analysis','Validação da análise crítica',2]]},
   {title:'Indicadores – SAHMT',note:'As participações individuais confirmadas e os resultados das rodadas em equipe entram em Funcional › Desempenho em Atividades.',fixedItems:[
-    ['Sugestão aprovada pelo gestor','1 ponto. A decisão aparece em Contribuições da Equipe.'],
+    ['Sugestão aprovada pelo gestor','1 ponto, exibido no cartão Indicadores. A decisão aparece em Contribuições da Equipe.'],
+    ['Execução de ação de indicador','O crédito aprovado em Ações aparece no cartão Indicadores.'],
+    ['Ciência final trimestral','1 ponto por pessoa dos três grupos, por indicador, unidade e trimestre, após a aprovação da ação.'],
     ['Rodada de análise em equipe','+1 para quem participa e −1 para quem não participa, entre as pessoas convocadas. O lançamento ocorre na confirmação do resultado.'],
     ['Rodada de ciência em equipe','+1 para quem dá ciência e −1 para quem fica pendente, entre as pessoas convocadas. O lançamento ocorre no encerramento da rodada.']
   ],items:[

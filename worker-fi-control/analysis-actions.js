@@ -15,7 +15,7 @@ const active=(profile,uid)=>profile?.uid===uid&&profile.active===true&&profile.a
 const text=(value,max)=>typeof value==='string'&&value.trim().length<=max?value.trim():'';
 const digest=async parts=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(parts)))),byte=>byte.toString(16).padStart(2,'0')).join('');
 
-function sourceActions(source,id,row){
+export function sourceActions(source,id,row){
  if(!row||!validId(id)||!Number.isFinite(row.publishedAt))return [];
  const item={source,reference:id,dueDate:row.dueDate??null};
  if(source!=='qmentumImprovementActions'){
@@ -46,7 +46,7 @@ async function managerAccess(fc,uid){
 const sourceAuthorized=(access,item)=>item.source==='occurrencePublishedActions'?access.gra:
  item.source==='occurrencePublishedHospitalActions'?access.hospital:access.units.includes(item.unitId);
 const anyAccess=access=>access.admin||access.gra||access.hospital||access.units.length>0;
-const actionId=item=>digest(['analysis-action',item.source,item.reference,item.index]);
+export const actionId=item=>digest(['analysis-action',item.source,item.reference,item.index]);
 
 export function createAnalysisActions({fc,fk,people,now=Date.now}){
  async function sourceOpen(source){

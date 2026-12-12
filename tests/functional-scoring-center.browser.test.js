@@ -84,13 +84,15 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     await open(3);
     const occurrences=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'3. Registros de ocorrências'})});
     const activeRules=occurrences.locator('dl');
-    assert.match(await occurrences.locator('.score-source').innerText(),/Ranking: Registros de Ocorrências, Análises de Ocorrências/);
+    assert.match(await occurrences.locator('.score-source').innerText(),/Ranking: Registros de Ocorrências, Análise de Ocorrências/);
     assert.match(await occurrences.locator('p').innerText(),/primeiro ao último dia de cada mês.*−4 pontos.*\+8 pontos/);
     assert.deepEqual(await activeRules.locator('dd').allTextContents(),[
       'Débito automático de 4 pontos por integrante no ranking.','Crédito único de 8 pontos, com saldo mensal de +4.',
       'O administrador ou gestor autorizado de GRA pode anular um registro a qualquer momento, com justificativa. Se a contagem do mês ficar abaixo de 2, o crédito é revertido.','0 pontos',
-      '1 ponto por pessoa em cada GRA','1 ponto por pessoa em cada GRA',
-      '1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Análises de Ocorrências. Sem aprovação, vale 0.'
+      '1 ponto por pessoa em cada GRA','1 ponto por pessoa em cada GRA.',
+      'O crédito aprovado em Ações aparece no cartão Análise de Ocorrências.',
+      '1 ponto por pessoa dos três grupos após a aprovação de todas as ações da ocorrência.',
+      '1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Análise de Ocorrências. Sem aprovação, vale 0.'
     ]);
     assert.equal(await occurrences.getByRole('spinbutton').count(),0);
     await occurrences.getByText('Ajustes de análise do NSP',{exact:true}).click();
@@ -128,8 +130,8 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     assert.match(obligations,/Autoavaliação funcional no prazo[\s\S]*1 ponto/);
     assert.match(obligations,/Desconto mensal a partir de janeiro de 2027[\s\S]*−1 ponto por atividade obrigatória/);
     await open(12);
-    assert.match(await modal.innerText(),/Novo treinamento · Versão 2 · Gestão de Documentos → Treinamentos obrigatórios/);
-    assert.match(await modal.innerText(),/Vacinas do ano · Ciclo 2027 · Histórico Vacinal → Pesquisas/);
+    assert.match(await modal.innerText(),/Novo treinamento · Versão 2 · Gestão de Documentos → Treinamentos - SAHMT/);
+    assert.doesNotMatch(await modal.innerText(),/Vacinas do ano · Ciclo 2027/);
     await modal.getByText('Regras anteriores e atividades fora do catálogo atual',{exact:true}).click();
     assert.match(await modal.innerText(),/Regra anterior de teste.*sem vínculo/);
     assert.equal(await modal.locator('form').count(),0);

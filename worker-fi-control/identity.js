@@ -42,7 +42,7 @@ async function verifyAppCheck(token,{fetchImpl,now=Date.now}){
  }catch{throw fiError('FI_APP_CHECK_REQUIRED',403);}
 }
 export function createFiActorVerifier({store,verifySession=verifyFaSession,fetchImpl=fetch,now=Date.now}){
- return async(request,env)=>{
+ return async(request,env,{participant=false}={})=>{
   if(env.FI_REQUIRE_APP_CHECK==='true')await verifyAppCheck(request.headers.get('X-Firebase-AppCheck'),{fetchImpl,now});
   const identity=await verifySession(request.headers.get('Authorization'),{apiKey:env.FA_PUBLIC_API_KEY,fetchImpl,now});
   if(identity.emailVerified!==true)throw fiError('FI_FORBIDDEN',403);
@@ -51,6 +51,7 @@ export function createFiActorVerifier({store,verifySession=verifyFaSession,fetch
   if(!response.ok)throw fiError([401,403,404].includes(response.status)?'FI_FORBIDDEN':'FI_SOURCE_UNAVAILABLE',[401,403,404].includes(response.status)?403:503);
   const document=await boundedJson(response,65536),gate=decodeFields(document.fields||{});
   if(document.name!==path||gate.uid!==identity.uid||email(gate.email)!==identity.email||gate.active!==true||gate.access!==true)throw fiError('FI_FORBIDDEN',403);
+  if(participant)return {uid:identity.uid,email:identity.email,profile:gate};
   const link=await store.get('fiAdminIdentityLinks',identity.uid);
   if(link?.active!==true||link.faUid!==identity.uid||typeof link.fiUid!=='string'||email(link.email)!==identity.email)throw fiError('FI_FORBIDDEN',403);
   const assignmentId=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(identity.email)))).toString('hex');

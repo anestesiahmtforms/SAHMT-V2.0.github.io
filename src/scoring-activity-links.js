@@ -13,7 +13,7 @@ export function bindScoringActivity(activity){
   const producer=activity.kind==='TRAINING'?'Gestão de Documentos':
     ({professional:'Cadastro Profissional',vaccination:'Histórico Vacinal','functional-self-evaluation':'Autoavaliação Funcional'})[activity.id]||'Enquetes';
   return {id:family+'~'+encodeURIComponent(edition),family,edition,producer,kind:activity.kind,
-    target:scoreActivityCard(activity.kind),
+    target:scoreActivityCard(obligationScoreTopic({kind:activity.kind,activityId:activity.id})),
     editable:activity.id!=='functional-self-evaluation'};
 }
 
@@ -24,7 +24,15 @@ export function creditActivityRuleIds(activity){
 
 export const scoreActivityCard=source=>Object.hasOwn(activityCards,source)?activityCards[source]:'Outras atividades';
 
-export function contributionActivitySource(source){
+export function contributionActivitySource(source,title=''){
+  if(source==='occurrence-final-ack'||/^Ciência final após cumprimento da ação de ocorrência · /.test(title))return 'OCCURRENCE_ANALYSIS';
+  if(source==='indicator-final-ack'||/^Ciência final trimestral do indicador · /.test(title))return 'INDICATORS';
+  if(source==='actions'||source==='CONTRIBUTION'){
+    if(/^Execução de ação · (?:GRA[A-Z0-9]*|GR) \d+/.test(title))return 'OCCURRENCE_ANALYSIS';
+    if(/^Execução de ação · QM\d{2}\b/.test(title))return 'INDICATORS';
+  }
+  if(source==='indicators'||source==='CONTRIBUTION'&&/^Sugestão em indicador\b/.test(title))return 'INDICATORS';
+  if(source==='documents')return 'TRAINING';
   if(source==='occurrences')return 'OCCURRENCE_ANALYSIS';
   if(source==='checklist-adjustment'||source==='administrative-adjustment')return 'ADMINISTRATIVE_ADJUSTMENT';
   return /^clinical-ead-\d{4}$/.test(source)?'CLINICAL_EDUCATION':'CONTRIBUTION';
@@ -36,11 +44,33 @@ export function occurrenceActivityEntry(source,label){
   return source==='CONTRIBUTION'&&/^(?:Sugestão em GRA|Ocorrência) · /.test(label);
 }
 
+export function scoreEntryTopic(source,entry){
+  const {label,credit}=entry;
+  if(occurrenceActivityEntry(source,label))return 'OCCURRENCE_ANALYSIS';
+  if(source==='FC'){
+    if(label==='Comprovante do Cadastro Profissional')return 'FE';
+    if(/indicador/i.test(label))return 'INDICATORS';
+    return 'OTHER_RECORDS';
+  }
+  if(source==='FB')return /^(?:Ciência de material|Avaliação de conteúdo|Contribuição em Gestão|Acesso a treinamento|Conclusão de treinamento)\b/.test(label)?'TRAINING':'FB';
+  if(source==='CONTRIBUTION')return contributionActivitySource(source,label);
+  return credit?.kind??source;
+}
+
+export function obligationScoreTopic({kind,activityId}){
+  if(kind==='SURVEY'){
+    if(['vaccination','professional','epidemiological','climate','stress'].includes(activityId))return 'FE';
+    return 'MONTHLY';
+  }
+  return kind;
+}
+
 const activityCards=Object.freeze({
-  OCCURRENCES:'Registros de Ocorrências',OCCURRENCE_ANALYSIS:'Análises de Ocorrências',
-  MONTHLY:'Atividades obrigatórias',TRAINING:'Treinamentos obrigatórios',SURVEY:'Pesquisas',
-  FB:'Gestão e treinamentos',CLINICAL_EDUCATION:'Educação Continuada',ADMINISTRATIVE_ADJUSTMENT:'Ajuste Administrativo',
-  FC:'Registros e Indicadores',FE:'Pesquisas',FG:'Checklist Diário',FJ:'Escala',
+  OCCURRENCES:'Registros de Ocorrências',OCCURRENCE_ANALYSIS:'Análise de Ocorrências',
+  MONTHLY:'Atividades obrigatórias',TRAINING:'Treinamentos - SAHMT',SURVEY:'Atividades obrigatórias',
+  FB:'Gestão',CLINICAL_EDUCATION:'Educação Continuada',ADMINISTRATIVE_ADJUSTMENT:'Ajuste Administrativo',
+  FC:'Indicadores',INDICATORS:'Indicadores',FE:'Pesquisas - SAHMT',
+  OTHER_RECORDS:'Outros registros',FG:'Checklist Diário',FJ:'Escala',
   CONTRIBUTION:'Contribuições da Equipe'
 });
 
@@ -54,6 +84,6 @@ export const scoringModuleLinks=Object.freeze({
   'Grupos de gestão':{producer:'Gestão de Documentos e convocação de treinamentos',sources:['FB','TRAINING']},
   'Ações de melhoria':{producer:'Central Administrativa · Ações',sources:['CONTRIBUTION']},
   'Tarefas de Gestão':{producer:'Central Administrativa · Ações',sources:['CONTRIBUTION']},
-  'Comprovantes profissionais e vacinais':{producer:'Cadastro Profissional e Histórico Vacinal',sources:['FC','FE']},
+  'Comprovantes profissionais e vacinais':{producer:'Cadastro Profissional e Histórico Vacinal',sources:['FE']},
   'Educação Continuada Institucional':{producer:'Coordenação Clínica · Educação Continuada Institucional',sources:['CLINICAL_EDUCATION']}
 });

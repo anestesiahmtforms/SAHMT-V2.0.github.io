@@ -15,7 +15,7 @@ import {operationalContentAllowed,operationalFolderState} from './operational-fo
 import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
-import {contributionActivitySource,scoreActivityCard} from './scoring-activity-links.js';
+import {contributionActivitySource,obligationScoreTopic,scoreActivityCard} from './scoring-activity-links.js';
 import {renderRankingMonitor} from './functional-ranking-monitor.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
 import {normalizePercentage,renderFunctionalTotalPerformance} from './functional-total-performance.js';
@@ -185,11 +185,12 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       + '<select id="fk-team-subject" data-fk-subject disabled><option value="">Meu perfil</option></select><p data-fk-team-status role="status"></p></div>'
       + '<button class="secondary-button" type="button" data-fk-dose-admin>Atualizar histórico de dosimetria</button></div>':'';
     const activityButton=activityGroup||administrator?'<button class="secondary-button" type="button" data-fk-activities>Desempenho em Atividades</button>':'';
+    const finalActions=activityGroup?'<button class="secondary-button" type="button" data-fk-final-actions>Ciência de ações concluídas</button>':'';
     visibleSources=ownSources;
     showOwner(displayName||'Meu perfil');
     showRecognition(ownRecognition);
     paint('<div class="functional-intro-actions" data-fk-intro><button class="secondary-button" type="button" data-fk-open-topics>Entrar nos tópicos funcionais</button></div>'
-      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+selector+'<div data-fk-sources>' +sourceCards(ownSources,administrator||effectiveMember,responseStatuses,canOpenFunctionalAssessment(),rankingOnly)+'</div>'
+      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+finalActions+selector+'<div data-fk-sources>' +sourceCards(ownSources,administrator||effectiveMember,responseStatuses,canOpenFunctionalAssessment(),rankingOnly)+'</div>'
       + '<p class="functional-status" data-fk-refresh-status role="status">'+ownStatus+'</p>'
       + '</section><dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">'
       + '<header><span class="functional-detail-icon" data-fk-detail-icon></span><h2 id="fk-detail-title" tabindex="-1" autofocus></h2><p data-ranking-person-name data-member-name hidden></p></header>'
@@ -206,13 +207,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       contributions=null;contributionsFailed=false;contributionsLoading=false;
       stopRegistrationWatch();stopRegistrationWatch=()=>{};
       const key=openSource;
+      if(key==='finalActions')root.querySelector('[data-fk-final-actions]')?.focus({preventScroll:true});
       const returnToActivities=key==='performance'&&performanceView==='activities'||key==='ranking';
       openSource='';
       performanceView='total';
       detailDialog.classList.remove('functional-ranking-chooser','functional-ranking-list','functional-ranking-person','functional-activity-banner');
       detailDialog.querySelector('#fk-detail-title').removeAttribute('data-fk-ranking-title');
       detailDialog.querySelector('[data-fk-detail-body]').replaceChildren();
-      if(key&&ownSession())root.querySelector(returnToActivities?'[data-fk-activities]':'[data-fk-source="'+key+'"]')?.focus({preventScroll:true});
+      if(key&&key!=='finalActions'&&ownSession())root.querySelector(returnToActivities?'[data-fk-activities]':'[data-fk-source="'+key+'"]')?.focus({preventScroll:true});
     });
     root.addEventListener('click', onFunctionalClick);
     detailDialog?.addEventListener('change',event=>{
@@ -316,17 +318,23 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         value.state==='UNREAD'?'Carregando pontuação consolidada…':
         value.state==='UNAVAILABLE'?'A pontuação consolidada ainda não pôde ser confirmada. Reabra o painel para tentar novamente.':
         'Aguardando a consolidação dos pontos de FB, FC, FE, FG e FJ.')+'</p>';
-    const occurrenceContributions=contributions?.rows.filter(row=>contributionActivitySource(row.source)==='OCCURRENCE_ANALYSIS')??[];
+    const topicContributions=(contributions?.rows??[]).map(row=>({...row,topic:contributionActivitySource(row.source,row.title)}))
+      .filter(row=>['OCCURRENCE_ANALYSIS','INDICATORS','TRAINING'].includes(row.topic));
+    const mandatory=new Map(),obligations=[];
+    for(const [key,row] of summary?.activities??[]){
+      if(obligationScoreTopic(row)==='MONTHLY')mandatory.set(key,row);
+      else obligations.push(row);
+    }
     const canRenderDetails=base&&(!needsMerge||summary||scorecardFailed);
     const details=canRenderDetails&&performanceEntries?.updatedAt===base.updatedAt?performanceEntries:null;
-    let activities=details||occurrenceContributions.length
-      ?renderFunctionalPerformanceDetails(details??{sections:[]},summary?.replacedCredits,{occurrenceContributions}):'';
+    let activities=details||topicContributions.length||obligations.length
+      ?renderFunctionalPerformanceDetails(details??{sections:[]},summary?.replacedCredits,{topicContributions,obligations}):'';
     if(canRenderDetails&&!details){
       activities+='<p role="status">'+(entriesFailed?'O extrato de atividades está indisponível no momento.':'Carregando atividades pontuadas…')+'</p>';
       if(entriesFailed)activities+='<button type="button" class="secondary-button" data-performance-history>Tentar carregar o extrato</button>';
     }
     const reviewTopic=(source,color)=>{
-      const rows=contributions.rows.filter(row=>contributionActivitySource(row.source)===source);
+      const rows=contributions.rows.filter(row=>contributionActivitySource(row.source,row.title)===source);
       const shortcut=source==='ADMINISTRATIVE_ADJUSTMENT'&&administrator?
         '<p><a href="#/fi-control/pontuacao/ajuste">Lançar ajuste na Central de Pontuação</a></p>':'';
       if(!rows.length&&!shortcut)return '';
@@ -340,7 +348,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         :'<p role="status">Carregando o histórico das contribuições…</p>';
     body.innerHTML='<div class="functional-performance-actions">'+
       '<p class="functional-activity-owner"><strong>'+escapeHtml(subjectName)+'</strong></p>'+
-      status+activities+(summary?scorecard.render(summary.activities):scorecardFailed?'<p role="status">As atividades obrigatórias estão indisponíveis no momento.</p>':'')+reviews+
+      status+activities+(summary?scorecard.render(mandatory):scorecardFailed?'<p role="status">As atividades obrigatórias estão indisponíveis no momento.</p>':'')+reviews+
       (activityGroup?'<button type="button" class="secondary-button" data-fk-ranking>Consultar atividades por grupo</button>':'')+'</div>';
     const retryContributions=body.querySelector('[data-contribution-history]');
     if(retryContributions)retryContributions.onclick=()=>void openContributionHistory();
@@ -921,12 +929,59 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     );
   }
 
+  async function openFinalActions(){
+    openSource='finalActions';
+    const body=detailDialog.querySelector('[data-fk-detail-body]');
+    const title=detailDialog.querySelector('#fk-detail-title');
+    title.textContent='Ciência de ações concluídas';
+    title.removeAttribute('data-folder-state');
+    detailDialog.querySelector('[data-fk-detail-icon]').innerHTML='';
+    body.innerHTML='<p role="status">Consultando ações concluídas…</p><ul></ul>';
+    detailDialog.showModal();
+    const ticket=++resultRequest;
+    const current=()=>ownSession()&&detailDialog.open&&openSource==='finalActions'&&ticket===resultRequest;
+    const status=body.querySelector('[role="status"]'),list=body.querySelector('ul');
+    try{
+      const {fiControlRequest}=await import('./fi-control-client.js');
+      const {items}=await fiControlRequest('actions.finalList',{},uid,{signal:AbortSignal.timeout(15000)});
+      if(!current())return;
+      status.textContent=items.length?'Cada ciência vale 1 ponto.':'Nenhuma ação concluída disponível para ciência.';
+      for(const item of items){
+        const line=body.ownerDocument.createElement('li'),name=body.ownerDocument.createElement('p');
+        const button=body.ownerDocument.createElement('button');
+        name.textContent=(item.topic==='indicator'?'Indicador · ':'Ocorrência · ')+item.label+' · Conclusão em '+formatDisplayDateTime(item.completedAt);
+        button.className='secondary-button';
+        button.type='button';
+        button.disabled=item.acknowledged;
+        button.textContent=item.acknowledged?'Ciência registrada · +1 ponto':'Registrar ciência';
+        button.onclick=async()=>{
+          if(!current()||button.disabled)return;
+          button.disabled=true;
+          try{
+            await fiControlRequest('actions.acknowledge',{source:item.source,reference:item.reference},uid,{signal:AbortSignal.timeout(15000)});
+            if(current()){button.textContent='Ciência registrada · +1 ponto';status.textContent='O crédito já foi registrado no ranking.';}
+          }catch{
+            if(current()){button.disabled=false;status.textContent='Não foi possível confirmar a ciência. Tente novamente.';}
+          }
+        };
+        line.append(name,button);
+        list.append(line);
+      }
+    }catch{
+      if(current())status.textContent='Não foi possível consultar as ações concluídas. Reabra o cartão para tentar novamente.';
+    }
+  }
+
   function onFunctionalClick(event) {
     const scorePage=event.target.closest('[data-score-next]');
     if(scorePage&&ownSession())return showNextScorePage(scorePage);
     const topic=event.target.closest('.fk-topic-button');
     if(topic&&ownSession())return toggleScoreTopic(topic);
     if(ownSession()&&event.target.closest('[data-fk-open-topics]')){openTopics();return;}
+    if(event.target.closest('[data-fk-final-actions]')&&activityGroup&&ownSession()){
+      switchDetail(()=>void openFinalActions());
+      return;
+    }
     if(event.target.closest('[data-fk-activities]')&&(activityGroup||administrator)&&ownSession()){
       // When coming from DESEMPENHO FINAL, reuse its open dialog. On iOS,
       // closing and waiting for the native close event can leave this action inert.

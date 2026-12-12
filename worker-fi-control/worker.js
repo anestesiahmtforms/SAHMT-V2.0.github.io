@@ -13,6 +13,7 @@ import {createFiReadBudget,createFiRequestQuota} from './read-budget.js';
 import {parseScheduleQuestion} from './personal-schedule.js';
 import {refreshFiCatalogue} from './catalog-index.js';
 import {canReviewGraContributions,contributionCollections,createFiContributionReader,createGraContributionReviewer} from './contributions.js';
+import {createFinalActionAcknowledgements} from './final-action-acknowledgements.js';
 import {analysisActionSources,createAnalysisActions} from './analysis-actions.js';
 import {createManagementTaskApproval,managementTaskActions,managementTaskCollections} from './management-task-approval.js';
 const origin='https://anestesiahmtforms.github.io';
@@ -22,6 +23,7 @@ const pilotActions=new Set(['search','service.status']);
 const adminReadActions=new Set(['people.list','admin.users.list','admin.categories.list','admin.features.get','updates.users','updates.read']);
 const contributionActions=new Set(['contributions.access','contributions.list','contributions.review']);
 const analysisActions=new Set(['actions.access','actions.list','actions.people','actions.update']);
+const finalActions=new Set(['actions.finalList','actions.acknowledge']);
 export const pilotAccess=(actor,settings,action,now=Date.now())=>isAdmin(actor)&&pilotActions.has(action)&&
  settings?.schemaVersion===1&&settings.uid===actor.uid&&Number.isSafeInteger(settings.expiresAt)&&settings.expiresAt>now;
 const searchReadPlan=Object.fromEntries(Object.entries({FA:4,FB:650,FJ:430,FH:210,FG:420,FF:105}).map(([alias,limit])=>[FI_PROJECTS[alias],limit]));
@@ -47,12 +49,13 @@ function runtime(env,fetchImpl=fetch){
   createFiStore({projectId:FI_PROJECTS[alias],allowedCollections,getAccessToken,fetchImpl,readOnly:true})]));
  const contributionScores=createFiStore({projectId:FI_PROJECTS.FK,allowedCollections:['functionalContributionScores','functionalContributionTotals'],getAccessToken,fetchImpl});
  const analysisSources=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:[...analysisActionSources,'users','occurrenceGraGrants','occurrenceDescriptionGrants','qmentumAccess','runtimePolicy'],getAccessToken,fetchImpl,readOnly:true});
+ const participantGroups=createFiStore({projectId:FI_PROJECTS.FA,allowedCollections:['userCategories'],getAccessToken,fetchImpl,readOnly:true});
  const analysisScores=createFiStore({projectId:FI_PROJECTS.FK,allowedCollections:['functionalAnalysisActions','functionalContributionScores','functionalContributionTotals'],getAccessToken,fetchImpl});
  const managementTasks=createFiStore({projectId:FI_PROJECTS.FB,allowedCollections:managementTaskCollections,getAccessToken,fetchImpl,readOnly:true});
  const trainingPolicy=createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,allowedCollections:['htmlTrainingSettings'],readOnly:true});
  const policyStore=createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy'],readOnly:true});
  const folders=(administrator=false)=>createFiFolderReader({administrator,readPolicy:()=>policyStore.get('runtimePolicy','folders'),readTrainingPolicy:()=>trainingPolicy.get('htmlTrainingSettings','folders')});
- return {store,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,managementTasks,lookupAccount};
+ return {store,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -105,6 +108,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     if(actor.email==='wx2064@gmail.com'&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
     return createFiContributionReader({stores:rt.contributionSources,people:rt.projections.FA,fk})(actor,input);
    }
+   if(finalActions.has(action))return createFinalActionAcknowledgements({fc:rt.analysisSources,fk:rt.analysisScores,people:rt.participantGroups})(actor,action,input);
    if(analysisActions.has(action)){
     const review=createAnalysisActions({fc:rt.analysisSources,fk:rt.analysisScores,people:rt.projections.FA});
     const result=await review(actor,isAdmin(actor),action,input);
@@ -140,10 +144,11 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    if(Number(request.headers.get('Content-Length'))>196608)throw fiError('FI_BODY_LIMIT',413);
    if(pilotRoute?env.FI_PILOT_ENABLED!=='true'||env.FI_REQUIRE_APP_CHECK!=='true':env.FI_CONTROL_ENABLED!=='true')throw fiError('FI_NOT_READY');
    const requestFetch=boundedFetch(fetchImpl),rt=verifyActor&&buildServices?null:runtime(env,requestFetch);
-   const actor=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env);
    const body=await boundedJson(request,196608);
    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input'].includes(k))||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
-   if(!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!managementTaskActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
+   const actor=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,
+    {participant:!pilotRoute&&finalActions.has(body.action)});
+   if(!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!finalActions.has(body.action)&&!managementTaskActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
    if(body.action==='monthly.generate'||body.action==='monthly.list')throw fiError('FI_NOT_FOUND',404);
    let pilot;
    if(pilotRoute){

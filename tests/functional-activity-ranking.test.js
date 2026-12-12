@@ -65,7 +65,7 @@ test('monthly occurrence points are shown separately from analysis and hide reti
   {label:'Ciência da análise final do indicador',points:2,when:deadline}
  ]};
  const suggestion={title:'Sugestão em GRA · gra-003',points:1,when:deadline+1};
- const personal=renderFunctionalPerformanceDetails({sections:[native]},new Set(),{occurrenceContributions:[suggestion]});
+ const personal=renderFunctionalPerformanceDetails({sections:[native]},new Set(),{topicContributions:[{...suggestion,topic:'OCCURRENCE_ANALYSIS'}]});
  const ranking=renderRankingActivityDetails({activities:new Map(),replacedCredits:new Set()},[native,
   {source:'CONTRIBUTION',entries:[{...suggestion,label:suggestion.title},{label:'Sugestão em indicador',points:2}]}]);
  for(const markup of [personal,ranking]){
@@ -73,12 +73,32 @@ test('monthly occurrence points are shown separately from analysis and hide reti
   assert.match(markup,/Registros de Ocorrências<\/span><strong>4 pontos/);
   assert.match(markup,/VOCÊ REALIZOU: 5 OCORRÊNCIAS · 8 pontos/);
   assert.match(markup,/O SAHMT agradece sua colaboração/);
-  assert.match(markup,/Análises de Ocorrências<\/span><strong>3 pontos/);
+  assert.match(markup,/Análise de Ocorrências<\/span><strong>3 pontos/);
   assert.equal(markup.match(/Sugestão em GRA · gra-003/g)?.length,1);
-  assert.match(markup,/Registros e [Ii]ndicadores<\/span><strong>2 pontos/);
+  assert.match(markup,/Indicadores<\/span><strong>[24] pontos/);
  }
  assert.doesNotMatch(personal,/GRA 003|\+0,5 pontos/);
- assert.match(ranking,/Contribuições da Equipe<\/span><strong>2 pontos/);
+ assert.match(ranking,/Indicadores<\/span><strong>4 pontos/);
+});
+
+test('action credits and training, research and indicator activities use their respective cards',()=>{
+ const subject={activities:new Map(),replacedCredits:new Set()};
+ const sections=[
+  {source:'CONTRIBUTION',entries:[
+   {label:'Execução de ação · GRA4 007',points:3},
+   {label:'Ciência final após cumprimento da ação de ocorrência · GRA4 007',points:1},
+   {label:'Execução de ação · QM01 · 4º trimestre de 2026',points:2},
+   {label:'Ciência final trimestral do indicador · QM01 · 4º trimestre de 2026',points:1}
+  ]},
+  {source:'FE',entries:[{label:'Meu Histórico Vacinal',points:1}]},
+  {source:'FB',entries:[{label:'Avaliação de conteúdo · Treinamento',points:3},{label:'Atividade de Gestão',points:2}]}
+ ];
+ const markup=renderRankingActivityDetails(subject,sections);
+ assert.match(markup,/Análise de Ocorrências<\/span><strong>4 pontos/);
+ assert.match(markup,/Indicadores<\/span><strong>3 pontos/);
+ assert.match(markup,/Pesquisas - SAHMT<\/span><strong>1 ponto/);
+ assert.match(markup,/Treinamentos - SAHMT<\/span><strong>3 pontos/);
+ assert.match(markup,/Gestão<\/span><strong>2 pontos/);
 });
 
 test('the occurrence card highlights a zero count and the minimum for the credit',()=>{
@@ -141,7 +161,7 @@ test('pending and delivered late cost one point and replace native survey credit
   const rank=buildActivityRanking([person('e','Profissional','team',items)],new Map([['e',base]]),rules);
   assert.equal(rank[0].total,summary.total);
   const details=renderRankingActivityDetails(rank[0]);
-  assert.match(details,/Pesquisas/);
+  assert.match(details,/Pesquisas - SAHMT/);
   assert.match(details,/29\/11\/2026, 22:30/);
   assert.equal((details.match(/-1 ponto/g)||[]).length,2);
   assert.equal(summarizeActivityScore({total:15,obligationCredits:[credit]},[row('epidemiological','OVERDUE')],rules).total,15);
@@ -250,7 +270,7 @@ test('the ranking lists all positions while activity details remain in the separ
  assert.equal((cards.match(/class="functional-ranking-position"/g)||[]).length,7);
  assert.ok(cards.indexOf('Pessoa 6')<cards.indexOf('Pessoa 0'));
  assert.doesNotMatch(cards,/Pesquisa 6/);
- assert.match(renderRankingActivityDetails(ranked[0]),/Pesquisas[\s\S]*Pesquisa 6[\s\S]*29\/11\/2026/);
+ assert.match(renderRankingActivityDetails(ranked[0]),/Atividades obrigatórias[\s\S]*Pesquisa 6[\s\S]*29\/11\/2026/);
 });
 
 test('preserva o valor antigo, a herança anterior à exceção e o instante da entrega',()=>{
