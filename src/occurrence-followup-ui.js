@@ -286,9 +286,11 @@ export function mountOccurrenceFollowup(host,{
     const promptPanel=body.querySelector('[data-occurrence-ai-panel]');
     let closePromptInteraction;
     const editor=canEdit.then(allowed=>allowed&&current());
-    const canReview=sahmt&&original?.anonymous!==true&&promptSource.createdAt?.toMillis?.()>=Date.parse('2026-12-01T03:00:00Z');
-    if(canReview)void editor.then(allowed=>{
+    if(sahmt&&original?.anonymous!==true)void editor.then(async allowed=>{
       if(!allowed)return;
+      const standard=promptSource.createdAt?.toMillis?.()>=Date.parse('2026-12-01T03:00:00Z');
+      if(!standard&&!await repository.hasRegistrationException?.({uid,id:entry.id}).catch(()=>false))return;
+      if(!current())return;
       const panel=body.querySelector('[data-occurrence-registration-review]');
       if(!panel)return;
       panel.hidden=false;

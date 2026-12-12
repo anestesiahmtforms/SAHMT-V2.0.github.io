@@ -197,6 +197,13 @@
         request.resource.data.reporters.diff(resource.data.reporters).changedKeys().size() == 0 &&
         validOccurrencePoolReporter(resource.data.theme,poolId,request.resource.data.reporters[request.auth.uid]);
     }
+    function occurrenceRegistrationExceptionPath(id) {
+      return /databases/$(database)/documents/occurrenceRegistrationExceptions/$(id);
+    }
+    match /occurrenceRegistrationExceptions/{id} {
+      allow get: if canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias');
+      allow list, create, update, delete: if false;
+    }
     function validOccurrenceRegistrationReview(id,data) {
       let report = get(occurrenceFollowupPath(id)).data;
       let audit = get(auditPath(id)).data;
@@ -204,7 +211,8 @@
         data.keys().hasAll(['id','status','reason','reviewerUid','updatedAt']) &&
         data.id == id && report.id == id && report.origin == 'app' &&
         audit.reportId == id && audit.anonymous == false &&
-        report.createdAt >= timestamp.date(2026,12,1) + duration.value(3,'h') &&
+        (report.createdAt >= timestamp.date(2026,12,1) + duration.value(3,'h') ||
+          exists(occurrenceRegistrationExceptionPath(id)) && get(occurrenceRegistrationExceptionPath(id)).data.uid == audit.uid) &&
         data.reviewerUid == request.auth.uid && data.updatedAt == request.time &&
         data.reason is string && data.reason.size() <= 500 &&
         (data.status == 'APPROVED' && data.reason == '' ||

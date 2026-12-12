@@ -547,6 +547,12 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
       tx.update(cardRef(id),{analysisClosed:true,resultAt:api.serverTimestamp()});
     });
   };
+  const hasRegistrationException = async ({uid,id})=>{
+    await requirePermission(uid);
+    if(!followupId(id)||!isApp(id))return false;
+    const exception=await api.getDocFromServer(api.doc(db,'occurrenceRegistrationExceptions',id));
+    return isCurrent()&&auth.currentUser?.uid===uid&&exception.exists();
+  };
   const readRegistrationReview = async ({uid,id})=>{
     await requirePermission(uid);
     if(!followupId(id)||!isApp(id))throw Error('OCCURRENCE_INPUT_INVALID');
@@ -781,7 +787,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
   };
 
   return Object.freeze({loadCatalog,save,list,listAudit,listFollowups,readAnalysis,saveAnalysis,listAnalyses,
-    hospitalAccess,saveHospital,descriptionAccess,graAccess,readRegistrationReview,reviewRegistration,readGraDocument,publishGraFinal,listGraActions,readOccurrenceFollowup,readPreparationContext,readAnalysisAttendance,saveDescription,readEthicalReview,saveEthicalReview,
+    hospitalAccess,saveHospital,descriptionAccess,graAccess,hasRegistrationException,readRegistrationReview,reviewRegistration,readGraDocument,publishGraFinal,listGraActions,readOccurrenceFollowup,readPreparationContext,readAnalysisAttendance,saveDescription,readEthicalReview,saveEthicalReview,
     readOccurrenceResultDraft,saveOccurrenceResultDraft,releaseOccurrenceResult,
     readOccurrenceQuestionnaire,publishOccurrenceQuestionnaire,updateOccurrenceInteraction,readOccurrenceResponse,submitOccurrenceResponse,listOccurrenceResponses,readOccurrenceResult,saveOccurrenceResult,readOccurrenceAcknowledgement,acknowledgeOccurrence,finalizeOccurrence,closeOccurrenceResponses,getGrant,saveGrant,
     clear:()=>{catalogCache=null;}});

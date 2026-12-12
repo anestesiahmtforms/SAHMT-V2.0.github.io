@@ -690,7 +690,7 @@ var FK_OCCURRENCE_MONTHLY_DEBIT_=-4;
 var FK_OCCURRENCE_MONTHLY_POINTS_=8;
 var FK_OCCURRENCE_MONTHLY_MINIMUM_=2;
 var FK_OCCURRENCE_MONTHLY_DEBIT_LABEL_='Débito mensal por registros de ocorrências';
-var FK_OCCURRENCE_MONTHLY_POLICY_='MONTHLY_2_AUTO_REGISTRATIONS_V3';
+var FK_OCCURRENCE_MONTHLY_POLICY_='MONTHLY_2_AUTO_REGISTRATIONS_V4';
 var FK_OCCURRENCE_MONTHLY_LABEL_='Ganho mensal por registros de ocorrências';
 var FK_OCCURRENCE_SCORE_LABELS_={FC_OCCURRENCE_VERIFIED:'Registro de ocorrência',FA_OCCURRENCE_VERIFIED:'Registro de ocorrência',
   FC_OCCURRENCE_ANALYSIS:'Análise pela equipe',FC_OCCURRENCE_ACKNOWLEDGEMENT:'Ciência da análise final'};
@@ -966,21 +966,30 @@ function fkAddMonthlyOccurrencePoints_(ledger,records,reviews,totals,joinedAt,cu
   if(!ledger.rows)throw Error('FK_SCORING_LEDGER_UNAVAILABLE');
   var monthGroups=new Map(),seen=new Set(),begin=Date.parse(FK_OCCURRENCE_MONTHLY_FROM_);
   var decisions=new Map(reviews.map(function(row){return [row.id,row.value];}));
-  records.sort(function(a,b){return fkScoreDate_(a.value.createdAt)-fkScoreDate_(b.value.createdAt);}).forEach(function(row){
+  records.forEach(function(row){
     var d=row.value;
     if(d.anonymous!==false||!totals.has(d.uid))return;
-    var when=fkScoreDate_(d.createdAt);
+    var when=fkScoreDate_(d.createdAt),exception=row.exception;
     if(!/^[A-Fa-f0-9-]{36}$/.test(row.id)||d.reportId!==row.id||
-       !/^F(?:0[1-9]|10)$/.test(d.formId)||!Number.isFinite(when)||when<begin||when>cutoff||seen.has(row.id))
+       !/^F(?:0[1-9]|10)$/.test(d.formId)||!Number.isFinite(when)||(!exception&&when<begin)||when>cutoff||seen.has(row.id))
       throw Error('FK_MONTHLY_OCCURRENCE_RECORD_INVALID');
     seen.add(row.id);
     var decision=decisions.get(row.id);
     if(decision?.status==='ANNULLED')return;
-    var month=fkOccurrenceMonth_(when),key=d.uid+':'+month;
-    var group=monthGroups.get(key)||{count:0};
-    group.count++;
-    if(group.count===FK_OCCURRENCE_MONTHLY_MINIMUM_)group.qualifiedAt=when;
-    monthGroups.set(key,group);
+    var month=fkOccurrenceMonth_(when);
+    if(exception){
+      var exceptionAt=fkScoreDate_(exception.updatedAt);
+      if(exception.uid!==d.uid||exception.reportId!==row.id||!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(exception.month)||
+         exception.month<=month||exception.month<fkOccurrenceMonth_(begin)||
+         exception.month>fkOccurrenceMonth_(cutoff)||!Number.isFinite(exceptionAt)||exceptionAt<when||exceptionAt>cutoff)
+        throw Error('FK_MONTHLY_OCCURRENCE_EXCEPTION_INVALID');
+      month=exception.month;
+      when=Math.max(when,Date.parse(month+'-01T03:00:00.000Z'),exceptionAt);
+    }
+    var key=d.uid+':'+month;
+    var dates=monthGroups.get(key)||[];
+    dates.push(when);
+    monthGroups.set(key,dates);
   });
   function add(uid,month,points,when,count) {
     ledger.rows.push({id:'occurrence-month:'+uid+':'+month+':'+(points>0?'credit':'debit'),sourceCommittedAt:when,
@@ -995,10 +1004,11 @@ function fkAddMonthlyOccurrencePoints_(ledger,records,reviews,totals,joinedAt,cu
     var from=fkOccurrenceMonth_(Math.max(begin,joinedAt.get(uid)||begin));
     var start=new Date(from+'-01T00:00:00.000Z');
     for(var cursor=start.getTime();new Date(cursor).toISOString().slice(0,7)<=lastMonth;){
-      var month=new Date(cursor).toISOString().slice(0,7),group=monthGroups.get(uid+':'+month);
-      add(uid,month,FK_OCCURRENCE_MONTHLY_DEBIT_,cursor+10800000,group?.count||0);
-      if(group?.count>=FK_OCCURRENCE_MONTHLY_MINIMUM_){
-        add(uid,month,FK_OCCURRENCE_MONTHLY_POINTS_,group.qualifiedAt,group.count);
+      var month=new Date(cursor).toISOString().slice(0,7),dates=monthGroups.get(uid+':'+month)||[];
+      add(uid,month,FK_OCCURRENCE_MONTHLY_DEBIT_,cursor+10800000,dates.length);
+      if(dates.length>=FK_OCCURRENCE_MONTHLY_MINIMUM_){
+        dates.sort(function(a,b){return a-b;});
+        add(uid,month,FK_OCCURRENCE_MONTHLY_POINTS_,dates[FK_OCCURRENCE_MONTHLY_MINIMUM_-1],dates.length);
       }
       var date=new Date(cursor);
       cursor=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,1);
@@ -1200,7 +1210,8 @@ function fkScoresChanged_(previous,cutoff) {
   });
   // Older producers already timestamp their confirmed ledger entries.
   [[fkSetting_('fcProject'),'qmentumScoreEvents'],[fkSetting_('fgProject'),'fgPerformanceLedger'],
-    [fkSetting_('fcProject'),'occurrenceAudit'],[fkSetting_('fcProject'),'occurrenceRegistrationReviews','updatedAt']].forEach(function(source){
+    [fkSetting_('fcProject'),'occurrenceAudit'],[fkSetting_('fcProject'),'occurrenceRegistrationReviews','updatedAt'],
+    [fkSetting_('fcProject'),'occurrenceRegistrationExceptions','updatedAt']].forEach(function(source){
     var field=source[2]||'createdAt';
     probes.push(request('projects/'+source[0]+'/databases/(default)/documents','runQuery',{structuredQuery:{
       from:[{collectionId:source[1]}],select:{fields:[{fieldPath:'__name__'}]},limit:1,
@@ -1219,8 +1230,8 @@ function fkScoresChanged_(previous,cutoff) {
     changed=true;
     if(Number.isFinite(at))pending[module]=Math.min(at,pending[module]??at);
   }
-  var modules=['FB','FC','FE','FG','FJ','FK','FK','FK','FK','FC','FG','FC','FC','FE'];
-  var labels=['FB','FC','FE','FG','FJ','FK','RULES','TOTALS','GRADES','QMENTUM','CHECKLIST','OCCURRENCE_AUDIT','OCCURRENCE_REVIEW','VACCINATION_UPDATES'];
+  var modules=['FB','FC','FE','FG','FJ','FK','FK','FK','FK','FC','FG','FC','FC','FC','FE'];
+  var labels=['FB','FC','FE','FG','FJ','FK','RULES','TOTALS','GRADES','QMENTUM','CHECKLIST','OCCURRENCE_AUDIT','OCCURRENCE_REVIEW','OCCURRENCE_EXCEPTION','VACCINATION_UPDATES'];
   UrlFetchApp.fetchAll(probes).forEach(function(response,index){
     if(response.getResponseCode()!==200)
       throw Error('FK_SCORE_SIGNAL_UNAVAILABLE_'+labels[index]+(response.getResponseCode()===403?'_FORBIDDEN':''));
@@ -1325,6 +1336,7 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     {field:{fieldPath:'__name__'},direction:'ASCENDING'}]};
   var occurrenceAudits=query(sources[1][0],'occurrenceAudit',auditFields,auditQuery);
   var occurrenceReviews=query(sources[1][0],'occurrenceRegistrationReviews',['status','updatedAt'],{limit:15001});
+  var occurrenceExceptions=query(sources[1][0],'occurrenceRegistrationExceptions',['reportId','uid','month','updatedAt'],{limit:501});
   var responses=UrlFetchApp.fetchAll(requests);
   function read(index) {
     if(index===null)return null;
@@ -1396,6 +1408,20 @@ function consolidateTeamPerformance_(scheduled,cutoff) {
     if(auditPage[0]?.id===previousAudit.id)throw Error('FK_MONTHLY_OCCURRENCE_CURSOR_INVALID');
   }
   monthlyOccurrenceRows.push.apply(monthlyOccurrenceRows,auditPage);
+  var exceptions=records(occurrenceExceptions,500);
+  var registeredIds=new Set(monthlyOccurrenceRows.map(function(row){return row.id;}));
+  var exceptionPaths=exceptions.filter(function(row){return !registeredIds.has(row.id);}).map(function(row){
+    if(!/^[A-Fa-f0-9-]{36}$/.test(row.id))throw Error('FK_MONTHLY_OCCURRENCE_EXCEPTION_INVALID');
+    return 'occurrenceAudit/'+row.id;
+  });
+  var exceptionAudits=fkReadScoreDocuments_(sources[1][0],exceptionPaths,auditFields,token,readTime);
+  var exceptionConfig=new Map(exceptions.map(function(row){return [row.id,row.value];}));
+  monthlyOccurrenceRows.forEach(function(row){row.exception=exceptionConfig.get(row.id);});
+  exceptionPaths.forEach(function(path){
+    var value=exceptionAudits.get(path),id=path.slice('occurrenceAudit/'.length);
+    if(!value||value.anonymous!==false)throw Error('FK_MONTHLY_OCCURRENCE_EXCEPTION_INVALID');
+    monthlyOccurrenceRows.push({id:id,value:value,exception:exceptionConfig.get(id)});
+  });
   var surveyRows=records(feAwards,2000);
   var ledgers=ledgerInputs.map(function(queryIndex,index){
     return {source:['FB','FC','FE','FG','FJ'][index],rows:index===2?surveyRows:optionalRows(queryIndex,4000),totals:inputs[index].totals,revision:fbRevision};

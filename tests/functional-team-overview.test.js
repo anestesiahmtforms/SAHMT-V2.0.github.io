@@ -452,6 +452,21 @@ test('two identified records automatically earn eight points and annulment rever
  assert.deepEqual(reviewedLedger.rows.map(row=>row.value.points),[-4,-4,8]);
 });
 
+test('approved November exceptions count in December and respect annulments',()=>{
+ const {env}=performanceFixture();
+ const uid='member',ids=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'];
+ const records=ids.map(id=>({id,value:{uid,reportId:id,formId:'F01',anonymous:false,createdAt:'2026-12-01T00:45:13Z'},
+   exception:{uid,reportId:id,month:'2026-12',updatedAt:'2026-12-11T19:00:00Z'}}));
+ const cutoff=Date.parse('2026-12-11T20:00:00Z');
+ const score=reviews=>{
+  const ledger={rows:[],totals:new Map()},total=new Map([[uid,0]]);
+  env.fkAddMonthlyOccurrencePoints_(ledger,records,reviews,total,new Map(),cutoff);
+  return Array.from(ledger.rows,({value})=>[value.occurrenceMonth,value.points,value.occurrenceCount]);
+ };
+ assert.deepEqual(score([]),[['2026-12',-4,2],['2026-12',8,2]]);
+ assert.deepEqual(score([{id:ids[0],value:{status:'ANNULLED'}}]),[['2026-12',-4,1]]);
+});
+
 test('Checklist history shows the recorded acknowledgement time and keeps date-only entries without a signature',()=>{
  const {env,writes}=performanceFixture({checklistTimes:true});
  assert.equal(env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');

@@ -41,7 +41,7 @@ test('Firestore markers detect committed revisions, including changes without a 
   const before=Date.parse('2026-12-01T15:00:00.000Z');
   const cutoff=before+120_000;
   let changedProject,changedCollection,manualGrade=false,unavailable=false,initialPublication=false,updatesIncluded=true,proofLimit=1;
-  const scope={UrlFetchApp:{fetch:()=>({getResponseCode:()=>initialPublication?404:200,getContentText:()=>JSON.stringify({fields:{vaccinationUpdatesIncluded:{booleanValue:updatesIncluded},proofPointsPerTheme:{integerValue:String(proofLimit)},occurrenceRegistrationPolicy:{stringValue:"MONTHLY_2_AUTO_REGISTRATIONS_V3"},publishedAt:{timestampValue:new Date(before).toISOString()}}})}),fetchAll:requests=>requests.map(request=>{
+  const scope={UrlFetchApp:{fetch:()=>({getResponseCode:()=>initialPublication?404:200,getContentText:()=>JSON.stringify({fields:{vaccinationUpdatesIncluded:{booleanValue:updatesIncluded},proofPointsPerTheme:{integerValue:String(proofLimit)},occurrenceRegistrationPolicy:{stringValue:"MONTHLY_2_AUTO_REGISTRATIONS_V4"},publishedAt:{timestampValue:new Date(before).toISOString()}}})}),fetchAll:requests=>requests.map(request=>{
     const input=JSON.parse(request.payload);
     assert.equal(input.readTime,new Date(cutoff).toISOString());
     if(input.structuredQuery?.from[0].collectionId==='feVaccinationUpdatedPerformanceAwards')
@@ -74,7 +74,7 @@ test('Firestore markers detect committed revisions, including changes without a 
     assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   }
   changedProject=undefined;
-  for(const collection of ['qmentumScoreEvents','fgPerformanceLedger','occurrenceAudit','occurrenceRegistrationReviews','feVaccinationUpdatedPerformanceAwards']){
+  for(const collection of ['qmentumScoreEvents','fgPerformanceLedger','occurrenceAudit','occurrenceRegistrationReviews','occurrenceRegistrationExceptions','feVaccinationUpdatedPerformanceAwards']){
     changedCollection=collection;
     assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   }
