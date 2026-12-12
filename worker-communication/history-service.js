@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {id,fail} from '../communication/domain.js';
 import {historyMessageRow,historyRecipientRow,historyEventRow} from '../communication/history.js';
-import {activityEdition,activityEditionKey,effectiveObligationDueAt,OBLIGATION_LATE_POINTS,obligationScoreStatus,decemberSurveyReopening,reconcileDecemberSurveyScore} from '../communication/obligations.js';
+import {activityEdition,activityEditionKey,effectiveObligationDueAt,obligationScoreStatus,decemberSurveyReopening,reconcileDecemberSurveyScore} from '../communication/obligations.js';
 export const ACTIVITY_SCORES='communicationActivityScores';
 export const activityScoreId=(uid,activity)=>createHash('sha256').update(JSON.stringify([uid,activityEditionKey(activity)])).digest('hex');
 export async function recordActivityScore(tx,uid,activity,{deadlineAt,completedAt,status,asOf}){
@@ -17,7 +17,7 @@ export async function recordActivityScore(tx,uid,activity,{deadlineAt,completedA
  }
  if(!existing||reopening&&status==='COMPLETED'||!reopening&&existing.status!=='LATE'&&status==='LATE'){
   tx.set(ACTIVITY_SCORES,key,{uid,kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),title:activity.title,
-   deadlineAt,completedAt,status});
+   deadlineAt,completedAt,status,...(reopening&&deadlineAt!==reopening.dueAt?{deadlineAdjusted:true}:{})});
  }
 }
 const exactId=input=>{if(!input||Object.keys(input).length!==1)throw fail('COMM_INVALID_INPUT');return id(input.id);};
@@ -62,7 +62,7 @@ export function createCommunicationHistory({store,drive,pushQueue,now=Date.now,y
    }
    const work=job?.done===true?pending(key):job||pending(key);if(work.events.length>=500)throw fail('COMM_HISTORY_CAPACITY',409);
    work.events.push(event(counter,key,type,uid,type==='COMPLETED'?{score:person.score,sourceCompletedAt:person.sourceCompletedAt,confirmedAt:person.confirmedAt,
-    ...(person.late?{late:true,deadlineAtCompletion:person.deadlineAtCompletion,points:OBLIGATION_LATE_POINTS}:{})}:{}));
+    ...(person.late?{late:true,deadlineAtCompletion:person.deadlineAtCompletion}:{})}:{}));
    snapshot.version++;writeCounter(tx,counter);tx.set('communicationMessageRecipients',key,snapshot);tx.set('communicationHistoryPending',key,work);
    return type==='READ'?{recorded:true,readAt:person.readAt}:{completed:true,completedAt:person.completedAt};
   });

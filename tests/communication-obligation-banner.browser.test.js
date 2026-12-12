@@ -338,5 +338,12 @@ test('as atividades reabertas ficam acessíveis antes da expansão em 4 de dezem
   assert.equal(await panel(page).getAttribute('data-stage'),'4');
   assert.equal(await panel(page).locator('[data-deadline]').isVisible(),true);
   assert.match(await panel(page).locator('[data-deadline]').textContent(),/07\/12\/2026, 18:00/);
+  await page.evaluate(async()=>{
+   fixture.now=Date.parse('2026-12-08T10:00:00-03:00');
+   Object.assign(fixture.items[0],{deadlineAdjusted:true,dueAt:Date.parse('2026-12-08T16:00:00-03:00')});
+   await banner.refresh();
+  });
+  assert.equal(await panel(page).getAttribute('data-blocking'),'false');
+  assert.match(await panel(page).locator('[data-deadline]').textContent(),/08\/12\/2026, 16:00/);
  }finally{await page.close();}
 });

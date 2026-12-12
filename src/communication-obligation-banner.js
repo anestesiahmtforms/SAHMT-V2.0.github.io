@@ -159,7 +159,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
    row.append(path,deadline);
    if(dueAt>=OBLIGATION_SCORING_START_AT&&obligationDeadlinePassed(item,registrationNow(),dueAt)){
     const late=doc.createElement('p');
-    late.textContent='Prazo encerrado. −1 ponto no ranking.';
+    late.textContent='Prazo encerrado. Consulte o desconto no Desempenho Funcional.';
     row.append(late);
    }
    if(activity.kind==='TRAINING'){

@@ -34,13 +34,23 @@ function fgScoringVersions_(before,operator,limit,transaction){
 
 function fgScoringRuleForDay_(day,transaction){
   const state=evaluationGet_('fgScoringControl',FG_SCORING_RULE_ID,transaction);
-  if(!state||state.firstDay===null||day<state.firstDay)return null;
-  const days=Array.isArray(state.effectiveDays)?state.effectiveDays:[];
+  // Missing control must never re-enable legacy amounts after a publication.
+  if(!state||state.version===0){
+    if(fgScoringVersions_(null,null,1,transaction).length)throw Object.assign(Error('FG_RULE_UNAVAILABLE'),{status:503});
+    if(!state)return null;
+  }
+  const days=state.effectiveDays;
+  if(!Array.isArray(days)||days.length!==state.version||state.firstDay!==(days[0]??null)||
+     state.latestDay!==(days[days.length-1]??null)||
+     days.some((date,i)=>!isValidDateKey(date)||(i>0&&date<=days[i-1]))){
+    throw Object.assign(Error('FG_RULE_UNAVAILABLE'),{status:503});
+  }
+  if(!days.length||day<state.firstDay)return null;
   let index=days.length-1;
   while(index>=0&&days[index]>day)index--;
   const version=index>=0?evaluationGet_('fgScoringVersions',days[index],transaction):null;
   const values=version&&fgScoringRuleValues_(version);
-  if(!values||version.version!==index+1||values.effectiveDay!==days[index]||days.length!==state.version){
+  if(!values||version.version!==index+1||values.effectiveDay!==days[index]){
     const error=Error('FG_RULE_UNAVAILABLE');
     error.status=503;
     throw error;

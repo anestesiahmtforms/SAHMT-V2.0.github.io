@@ -9,7 +9,7 @@ const reasons={
   CHECKLIST_LATE_COMPENSATION:'Compensação por conferência tardia'
 };
 function ruleSummary(rule){
-  if(!rule)return '<p>Quando outra pessoa da Equipe dá ciência diária, ela recebe 1 ponto e o escalado perde 1 ponto. O escalado recebe 1 ponto até as 11h. Se ele próprio conferir depois das 11h, o saldo do dia é zero.</p><p>O prazo inclui todo o minuto das 23h59 em São Paulo. Se ninguém der ciência, o escalado perde 1 ponto.</p><p>Aos sábados, domingos e feriados nacionais ou locais (15 de agosto e 8 de dezembro), a ciência é registrada sem ganho ou perda de pontos.</p>';
+  if(!rule)return '<p role="status">Regra vigente indisponível. O saldo e os lançamentos confirmados continuam visíveis.</p>';
   const exemptions=[rule.exemptWeekends&&'sábados e domingos',rule.exemptNational&&'feriados nacionais',...rule.extraHolidays.map(date=>date.slice(3)+'/'+date.slice(0,2))].filter(Boolean);
   return '<p>Regra '+esc(rule.version)+' vigente desde '+esc(formatDisplayDate(rule.effectiveDay))+'. O escalado recebe '+esc(rule.ownCredit)+' até '+esc(rule.ownCutoff)+'. Se outro integrante efetivo conferir, recebe '+esc(rule.substituteCredit)+' e o escalado perde '+esc(rule.debit)+'.</p>'+
     '<p>Ausência ou atraso validado gera débito de '+esc(rule.debit)+'. Se o próprio escalado conferir depois de receber o débito, ele é compensado até o fim do minuto das '+esc(rule.closeTime)+' (São Paulo).</p>'+

@@ -8,8 +8,7 @@ import {COMMUNICATION_LIMITS,communicationUsagePeriod} from '../src/communicatio
 import {isPreviewAccountEmail,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 import {createObligationService} from './obligation-service.js';
 import {monthlyPendingScoreRows} from './monthly-pending-penalties.js';
-import {ACTIVITY_SCORES} from './history-service.js';
-import {OBLIGATION_HOUR,activityEdition,activityEditionKey,effectiveObligationDueAt,keepActivityScore,obligationScoreStatus,sameObligation,validObligationHours,validateObligation,reconcileDecemberSurveyScore} from '../communication/obligations.js';
+import {OBLIGATION_HOUR,effectiveObligationDueAt,sameObligation,validObligationHours,validateObligation,reconcileDecemberSurveyScore} from '../communication/obligations.js';
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const counters=()=>({published:0,sent:0,devices:0,accepted:0,failed:0,unknown:0,categories:{}});
 const actorData=a=>({uid:a.uid,sourceUid:a.sourceUid,email:a.email});
@@ -21,7 +20,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const p=rows[0];if(rows.length!==1||!activeProfile(p)||typeof p.uid!=='string'||p.uid!==p.id||p.email!==email||p.ffUid&&p.ffUid!==uid)throw fail('COMM_FORBIDDEN',403);
   return p;
  };
- const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_SCORES','ACTIVITY_SCORECARD','ACTIVITY_RANKING','REGISTRATION_SCORE_SEED','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
+ const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_SCORECARD','ACTIVITY_RANKING','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
  const quota=(code,used,limit,resetsAt)=>Object.assign(fail(code,429),{used,limit,...(resetsAt?{resetsAt}:{})});
  async function admit(a,action){
   const {day,resetsAt}=communicationUsagePeriod(now()),minute=Math.floor(now()/60000),key=digest(a.uid);
@@ -513,9 +512,18 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   }catch(error){await store.transaction(async tx=>{const receipt=await tx.get('communicationPushDeliveries',receiptId);if(receipt?.status==='processing')tx.set('communicationPushDeliveries',receiptId,{...receipt,status:'retry'});}).catch(()=>{});throw error;}
  }
  async function consumePush(input,options){if(input?.kind==='history'){if(!history)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);return history.consume(input);}if(typeof input?.dispatchId==='string'&&!input.dispatchId.startsWith('release-'))return {done:true};if(!pushQueue)throw fail('COMM_PUSH_QUEUE_UNAVAILABLE',503);if(input?.kind==='fanout')return queueFanout(input);if(input?.kind==='device')return queueDevice(input,options);throw fail('COMM_INVALID_INPUT');}
+ async function activityRows(subjectUid,subjects){
+  const asOf=now();
+  const saved=store.activityScores(subjectUid);
+  const [scores,overdue,monthly]=await Promise.all([
+   saved,subjects.then(uids=>obligations.overdueScores(uids,asOf)),
+   saved.then(rows=>monthlyPendingScoreRows(store,subjectUid,rows))
+  ]);
+  return [...scores.map(({id:_id,...score})=>reconcileDecemberSurveyScore(score,asOf)),...overdue,...monthly];
+ }
  return {consumePush,sendChecklistConference,async execute(action,input,a){
   if(!input||Array.isArray(input)||typeof input!=='object')throw fail('COMM_INVALID_INPUT');
-  const regular=new Set(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ','PENDING_ACTIVITIES','ACTIVITY_SCORES','ACTIVITY_SCORECARD','ACTIVITY_RANKING','VERIFY_ACTIVITY','REGISTRATION_INVITATION','REGISTER_DEVICE','DISABLE_DEVICE','SCHEDULE_RELEASE_NOTICE']);
+  const regular=new Set(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ','PENDING_ACTIVITIES','ACTIVITY_SCORECARD','ACTIVITY_RANKING','VERIFY_ACTIVITY','REGISTRATION_INVITATION','REGISTER_DEVICE','DISABLE_DEVICE','SCHEDULE_RELEASE_NOTICE']);
   if(!regular.has(action))admin(a);
   if(!regular.has(action)&&operationalNoticeIdentity(a)&&!['CREATE_EVENT','DIRECTORY','SAVE_MESSAGE'].includes(action))throw fail('COMM_FORBIDDEN',403);
   if(action==='SENT_MESSAGES'&&!communicationSenderRole(a.email))throw fail('COMM_FORBIDDEN',403);
@@ -542,9 +550,8 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    }
    if(!isEffective(subject))throw fail('COMM_FORBIDDEN',403);
    if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
-   const savedScores=store.activityScores(subject.uid);
-   const [scores,overdue,monthly]=await Promise.all([savedScores,obligations.overdueScores([subject.uid],now()),savedScores.then(rows=>monthlyPendingScoreRows(store,subject.uid,rows))]);
-   return {uid:subject.uid,items:[...scores.map(score=>reconcileDecemberSurveyScore(score,now())),...overdue,...monthly].map(({uid:_uid,...score})=>score)};
+   const items=await activityRows(subject.uid,Promise.resolve([subject.uid]));
+   return {uid:subject.uid,items:items.map(({uid:_uid,...score})=>score)};
   }
   if(action==='ACTIVITY_RANKING'){
    if(Object.keys(input).some(key=>key!=='group')||
@@ -557,40 +564,11 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const visibleGroups=input.group?[input.group]:groups;
    const list=Promise.all(visibleGroups.map(group=>store.eligibleRecipients(group))).then(groups=>groups.flat())
     .then(profiles=>profiles.filter(row=>row.uid===row.id&&!isSystemOwnerEmail(row.email)&&!isPreviewAccountEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
-   const savedScores=store.activityScores();
-   const [people,scores,overdue,monthly]=await Promise.all([
-    list,savedScores,list.then(rows=>obligations.overdueScores(rows.map(row=>row.uid),now())),savedScores.then(rows=>monthlyPendingScoreRows(store,null,rows))
-   ]);
+   const [people,items]=await Promise.all([list,activityRows(undefined,list.then(rows=>rows.map(row=>row.uid)))]);
    const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:row.displayName?.trim()||'Nome não cadastrado',
     institutionalGroup:row.institutionalGroup,items:[]}]));
-   for(const {uid,...score} of [...scores.map(score=>reconcileDecemberSurveyScore(score,now())),...overdue,...monthly])entries.get(uid)?.items.push(score);
+   for(const {uid,...score} of items)entries.get(uid)?.items.push(score);
    return {people:[...entries.values()]};
-  }
-  if(action==='ACTIVITY_SCORES'){
-   if(!Object.keys(input).every(key=>key==='cursor')||input.cursor!==undefined&&typeof input.cursor!=='string')throw fail('COMM_INVALID_INPUT');
-   if(!isEffective(ownProfile))throw fail('COMM_FORBIDDEN',403);
-   const [results,pending]=await Promise.all([
-    store.page(ACTIVITY_SCORES,{filters:[['uid',a.sourceUid]],limit:20,cursor:input.cursor||''}),
-    !input.cursor&&obligations?obligations.execute('PENDING_ACTIVITIES',{},a):null
-   ]);
-   const items=new Map();
-   for(const {kind,activityId,edition,title,deadlineAt,completedAt,status} of results.map(score=>reconcileDecemberSurveyScore(score,now()))){
-    const activity={kind,id:activityId,...(kind==='TRAINING'?{version:edition}:{cycle:edition})};
-    keepActivityScore(items,activityEditionKey(activity),{kind,activityId,edition,title,deadlineAt,completedAt,status});
-   }
-   for(const item of pending?.items||[]){
-    const status=obligationScoreStatus({...item,status:'published'},item,pending.serverNow);
-    if(status!=='OVERDUE')continue;
-    const activity=item.activity;
-    keepActivityScore(items,activityEditionKey(activity),{kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),
-     title:activity.title,deadlineAt:item.dueAt,completedAt:null,status});
-   }
-   return {items:[...items.values()],cursor:results.length===20?results.at(-1).id:''};
-  }
-  if(action==='REGISTRATION_SCORE_SEED'){
-   if(Object.keys(input).length)throw fail('COMM_INVALID_INPUT');
-   const seed=await store.get('communicationActivityScoreSeeds','registrations-2026-11-29');
-   return {items:seed?.items||[]};
   }
   if(['PREVIEW_ACTIVITY','CREATE_ACTIVITY','CANCEL_ACTIVITY','UPDATE_ACTIVITY_DEADLINE','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action)){
    if(action==='PENDING_ACTIVITIES'&&!history&&Object.keys(input).length===0)return {items:[],serverNow:now()};

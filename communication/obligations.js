@@ -3,7 +3,6 @@ import {fail} from './domain.js';
 export const OBLIGATION_HOUR=3_600_000;
 export const OBLIGATION_DAY=24*OBLIGATION_HOUR;
 export const DEFAULT_OBLIGATION_DAYS=5;
-export const OBLIGATION_LATE_POINTS=-1;
 export const OBLIGATION_SCORING_START_AT=Date.parse('2026-11-29T00:00:00-03:00');
 const registrationLockAt=Date.parse('2026-11-27T00:00:00-03:00');
 export const SURVEY_ACTIVITIES=Object.freeze({professional:'Cadastro Profissional - SAHMT',epidemiological:'Cadastro Epidemiológico SAHMT',climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse e Fadiga',vaccination:'Meu Histórico Vacinal'});
@@ -24,7 +23,7 @@ export function obligationDeadlinePassed(item,time,dueAt=effectiveObligationDueA
 }
 export function reconcileDecemberSurveyScore(score,asOf){
  const reopening=decemberSurveyReopening({kind:score.kind,id:score.activityId,cycle:score.edition},asOf);
- if(!reopening)return score;
+ if(!reopening||score.deadlineAdjusted===true)return score;
  if(score.status==='LATE'&&Number.isSafeInteger(score.completedAt)&&score.completedAt>0&&score.completedAt<=reopening.dueAt){
   return {...score,status:'COMPLETED',deadlineAt:reopening.dueAt};
  }
@@ -52,7 +51,14 @@ export function legacyRegistrationDeadline(item,asOf=Date.now()){
 }
 export function effectiveObligationDueAt(item,completedAt,asOf=Date.now()){
  const reopening=decemberSurveyReopening(item.activity,asOf);
- if(reopening)return reopening.dueAt;
+ if(reopening){
+  // The first entry is the original publication. Only later edits supersede the reopening.
+  const history=item.activityDeadlineHistory;
+  if(!history&&item.deadlineAdjusted===true)return obligationDueAt(item);
+  const limit=Math.min(completedAt??asOf,asOf);
+  const revision=history?.findLast((entry,index)=>index>0&&entry.from>=reopening.appliesFrom&&entry.from<=limit);
+  return revision?.dueAt??reopening.dueAt;
+ }
  if(completedAt!==undefined&&item.activityDeadlineHistory?.length){
   const revision=item.activityDeadlineHistory.findLast(entry=>entry.from<=completedAt);
   return (revision||item.activityDeadlineHistory[0]).dueAt;

@@ -1,3 +1,5 @@
+import {projectFbPerformance} from '../fb-performance/domain.js';
+import {summarizeActivityScore} from '../src/functional-activity-ranking.js';
 import {functionalDeploymentConfig} from './helpers/functional-deployment-config.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -358,7 +360,9 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
      const {poolId,...evidence}=value.evidence;
      value={...value,evidence};
     }
-    return {document:document(prefix+target+'/'+id,value)};
+    const result=document(prefix+target+'/'+id,value);
+    if(target==='functionalPerformanceAwards'&&data.nativeReceiptTime)result.createTime=data.nativeReceiptTime;
+    return {document:result};
    }));
   }
   const collection=url.split('/documents/')[1].split('/')[0];
@@ -366,7 +370,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   const result={
    fbPerformanceRuntime:{...runtime,mode:'FB_ONLY'},fcPerformanceRuntime:{...runtime,mode:'FC_ONLY',performanceDirty:false,performanceRevision:4},
    fePerformanceRuntime:{...runtime,mode:'FE_ONLY'},fgPerformanceRuntime:{...runtime,status:'ACTIVE',rule:fgRule},
-   fbPerformanceReference:{status:'CONFIRMED',revision:3,eligibleCount:1},
+   fbPerformanceReference:{status:'CONFIRMED',revision:3,eligibleCount:1,confirmedAt:data.fbConfirmedAt??Date.parse(updatedAt)},
    fcPerformanceReference:{performanceStatus:'CONFIRMED',performanceRevision:4,eligibleCount:data.fcPerformanceSummaries.length},fePerformanceReference:{eligibleCount:1}
   }[collection];
   return json({fields:env.toFirestoreFields_(result)});
@@ -400,7 +404,7 @@ test('FK removes both legacy pool shares and preserves analysis participation an
  assert.deepEqual(Array.from(occurrence.entries,entry=>[entry.label,entry.points]),[
   ['Análise pela equipe',1],['Ciência da análise final',1]
  ]);
- assert.equal(requests.some(({body})=>body?.structuredQuery?.select?.fields.some(field=>field.fieldPath==='evidence.poolId')),true);
+ assert.equal(requests.some(({body})=>body?.structuredQuery?.select?.fields.some(field=>field.fieldPath==='evidence.poolId')),false);
 });
 
 test('two identified records automatically earn eight points and annulment reverses the credit',()=>{
@@ -501,7 +505,7 @@ test('FK counts a native survey once when two modules recorded the same particip
  assert.deepEqual(Array.from(result.obligationCredits).filter(row=>row.kind==='SURVEY').map(row=>row.activityId),['climate','stress']);
 });
 
-test('FK reads FB awards and referenced metadata only once',()=>{
+test('FK reads FB metadata once and skips discarded native occurrence references',()=>{
  const f=performanceFixture({fgRule:'FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2'});
  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  const queries=f.requests.flatMap(({body})=>body?.structuredQuery?.from?.map(({collectionId})=>collectionId)||[]);
@@ -509,7 +513,7 @@ test('FK reads FB awards and referenced metadata only once',()=>{
  assert.deepEqual(queries.filter(name=>['occurrenceFollowups','occurrenceScoreClaims','htmlTrainings'].includes(name)),[]);
  const names=f.requests.flatMap(({body})=>body?.documents??[]).map(name=>name.split('/documents/')[1])
    .filter(name=>!name.startsWith('functionalScoringRules/')).sort();
- assert.deepEqual(names,['htmlTrainings/train','occurrenceFollowups/case','occurrenceScoreClaims/claim']);
+ assert.deepEqual(names,['htmlTrainings/train']);
  const find=(path)=>f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith(path)).update.fields);
  const summary=JSON.parse(JSON.stringify(find('/functionalPerformance/member')));
  assert.equal(summary.total,2);
@@ -712,4 +716,426 @@ test('FK worker signs the selected UID and rejects a mismatched result',async()=
  assert.deepEqual(await (await call({faIdToken:token,subjectUid:'person'})).json(),{uid:'person',snapshot:null,recognition:'Mensagem individual',performance:null,teamJoinedOn:'2019-09-01'});
  result.teamJoinedOn='2019-02-29';
  assert.equal((await (await call({faIdToken:token,subjectUid:'person'})).json()).teamJoinedOn,null);
+});
+
+const switchAt='2026-11-25T15:00:00.000Z';
+function centralTrainingFixture(options){
+ const f=performanceFixture(options);
+ f.env.fkConfig_={...functionalDeploymentConfig,centralScoringFrom:switchAt};
+ const at=Date.parse(switchAt),date=offset=>new Date(at+offset).toISOString();
+ for(const [id,points] of Object.entries({'event-pre':2,'event-final':5,'indicator-pre':0,'indicator-final':6,'indicator-input':3,'indicator-analysis':4})){
+  f.data.functionalScoringRules.push([id,{points,version:1,updatedAt:date(-5000),revisions:[]}]);
+ }
+ for(const id of ['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack','TRAINING','SURVEY','obligation-monthly','obligation-late','obligation-self','participation-climate','participation-stress','participation-epidemiological','professional-proof','vaccination-history','vaccination-proof']){
+  f.data.functionalScoringRules.push([id,{points:1,version:1,updatedAt:date(-5000),revisions:[]}]);
+ }
+ const ack=f.data.fbPerformanceAwards[0][1];
+ Object.assign(ack,{scoredAt:at,updatedAt:at+2000});
+ f.data.fbPerformanceAwards.push(['html_train_member_TEST',{...ack,modality:'TEST',points:4,maxScore:5,scoredAt:at+1000}]);
+ f.data.fbPerformanceSummaries[0][1].total=5;
+ f.data.functionalScoringRules.unshift(
+  ['document-read',{points:3,version:2,updatedAt:date(-5000),revisions:[]}],
+  ['document-exam',{points:0,version:4,updatedAt:date(2000),revisions:[
+    {points:7,version:2,updatedAt:date(-5000)},{points:10,version:3,updatedAt:date(1000)}]}]);
+ f.result=path=>f.env.decodeFirestoreFields_(f.writes.find(row=>row.update.name.endsWith('/'+path)).update.fields);
+ return f;
+}
+
+test('Central FB uses the first acknowledgement, best attempt and rule in force, then replaces only the acknowledgement',()=>{
+ const f=centralTrainingFixture(),at=Date.parse(switchAt);
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const base=f.result('functionalPerformance/member');
+ const detail=f.result('functionalActivityDetails/member').sections.find(s=>s.source==='FB');
+ assert.deepEqual(Array.from(detail.entries,e=>[e.points,e.when,e.ruleId,e.ruleVersion]),
+  [[3,at,'document-read',2],[8,at+1000,'document-exam',3]]);
+ assert.equal(base.total,12);
+ const row={kind:'TRAINING',activityId:'train',edition:2,status:'COMPLETED',completedAt:at+2500};
+ const rules=new Map([['TRAINING',{points:1}],['TRAINING-train~2',{points:2,version:1,updatedAt:at+100,revisions:[]}]]);
+ const combined=summarizeActivityScore(base,[row,row],rules);
+ assert.equal(combined.total,11);
+ assert.equal(combined.replacedCredits.size,1);
+ assert.equal(f.result('functionalPerformanceRuntime/current').centralScoringFrom,at);
+});
+
+test('Central FB accepts an explicit zero and restores missing maximum from confirmed attempt evidence',()=>{
+ const f=centralTrainingFixture(),at=Date.parse(switchAt);
+ const exam=f.data.fbPerformanceAwards[1][1];delete exam.maxScore;
+ exam.scoredAt=at+2000;
+ f.data.htmlTrainingStates=[['train_member',{uid:'member',trainingId:'train',attempts:[
+  {acknowledgedAt:at-50,completedAt:at,score:2,maxScore:5},
+  {acknowledgedAt:at+100,completedAt:at+2000,score:4,maxScore:5}]}]];
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ assert.equal(f.result('functionalPerformance/member').total,4);
+ const detail=f.result('functionalPerformanceDetails/member').sections.find(s=>s.source==='FB');
+ assert.equal(detail.complete,true);
+ assert.equal(detail.total,3);
+ assert.equal(detail.entries.find(e=>e.ruleId==='document-exam').points,0);
+});
+
+test('Central FB rejects gaps before committing anything and never silently resumes native scoring',()=>{
+ for(const change of [
+  f=>f.data.functionalScoringRules.splice(1,1),
+  f=>delete f.data.functionalScoringRules[0][1].revisions,
+  f=>f.data.functionalScoringRules[1][1].revisions.reverse(),
+  f=>f.data.functionalScoringRules[1][1].revisions.splice(1,1),
+  f=>f.data.functionalScoringRules[0][1].updatedAt='2026-11-26T00:00:00Z',
+  f=>delete f.data.fbPerformanceAwards[1][1].maxScore,
+  f=>delete f.data.fbPerformanceAwards[0][1].scoredAt,
+  f=>f.data.fbPerformanceAwards[1][1].scoredAt=Date.parse(switchAt)+3000,
+  f=>f.data.fbPerformanceAwards[1][0]='unlinked',
+  f=>f.data.fbPerformanceSummaries[0][1].total=6,
+  f=>f.data.fbConfirmedAt=Date.parse(switchAt)-1,
+  f=>f.env.fkConfig_.centralScoringFrom='invalid'
+ ]){
+  const f=centralTrainingFixture();change(f);
+  assert.throws(()=>f.env.syncTeamPerformance_(),/FK_SCORING_/,String(change));
+  assert.equal(f.writes.length,0);
+ }
+});
+
+test('Central FB keeps the previously applied historical behavior before the cutover and while disabled',()=>{
+ for(const value of [undefined,'2027-01-01T00:00:00.000Z',switchAt]){
+  const f=centralTrainingFixture();
+  if(value)f.env.fkConfig_.centralScoringFrom=value;else delete f.env.fkConfig_.centralScoringFrom;
+  const exam=f.data.fbPerformanceAwards[1][1];
+  exam.scoredAt=Date.parse(switchAt)-10000;delete exam.maxScore;
+  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+  assert.equal(f.result('functionalPerformance/member').total,8);
+ }
+});
+
+test('FB → FK with two attempts across activation keeps the original grade, uses the best attempt time and reconciles duplicates',()=>{
+ const f=centralTrainingFixture(),at=Date.parse(switchAt),uid='member';
+ const snapshot=projectFbPerformance({effectiveFrom:at-10000,profiles:[{id:uid,uid,active:true,access:true}],
+  awards:[],scores:[],ledger:[],configs:[],participations:[],htmlTrainings:[{id:'train'}],
+  htmlStates:[{uid,trainingId:'train',version:2,attempts:[
+   {acknowledgedAt:at-7000,completedAt:at-6000,score:2,maxScore:5},
+   {acknowledgedAt:at,completedAt:at+1000,score:4,maxScore:5}]}]});
+ assert.equal(snapshot.totals.member,5);
+ f.data.fbPerformanceAwards=snapshot.awards.map(({id,...award})=>[id,{...award,revision:3}]);
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const detail=f.result('functionalPerformanceDetails/member').sections.find(s=>s.source==='FB');
+ assert.deepEqual(Array.from(detail.entries,e=>[e.points,e.ruleVersion]),[[1,undefined],[8,3]]);
+ assert.equal(detail.total,9);
+ assert.equal(f.result('functionalPerformance/member').total,10);
+ assert.equal(f.data.fbPerformanceAwards[1][1].points,4);
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_ALREADY_CURRENT');
+ assert.equal(f.writes.filter(w=>w.update.name.endsWith('/functionalPerformance/member')).length,1);
+});
+
+test('a new Central rule cannot double an FB credit or accept a stale score even if a supplied total matches',()=>{
+ for(const duplicate of [true,false]){
+  const f=centralTrainingFixture();
+  if(duplicate){
+    f.data.fbPerformanceAwards.push(f.data.fbPerformanceAwards[0]);
+    f.data.fbPerformanceSummaries[0][1].total++;
+  }else{
+    f.data.fbPerformanceAwards[0][1].scoredAt=Date.parse(switchAt)-1;
+    f.data.fbPerformanceAwards[0][1].updatedAt=Date.parse(switchAt)-5000;
+  }
+  assert.throws(()=>f.env.syncTeamPerformance_(),/FK_SCORING_FB_/);
+  assert.equal(f.writes.length,0);
+ }
+});
+
+test('Central FC aplica as seis regras pela data do evento e conserva GRA, rodadas e sugestões',()=>{
+ const f=centralTrainingFixture(),d=f.data,at=Date.parse(switchAt),uid='member';
+ const iso=n=>new Date(at+n).toISOString();
+ d.functionalScoringRules.find(([id])=>id==='indicator-analysis')[1]={
+  points:9,version:2,updatedAt:iso(10),revisions:[{points:4,version:1,updatedAt:iso(-1)}]};
+ d.qmentumScoreEvents=[
+  ['input',{uid,rule:'indicator-input',reference:'2026-11',createdAt:iso(0)}],
+  ['analysis',{uid,rule:'indicator-analysis',reference:'QM01',createdAt:iso(5)}],
+  ['pre',{uid,rule:'indicator-pre',reference:'QM01',createdAt:iso(10)}],
+  ['round',{recipientUids:[uid],rule:'indicator-team-ack-credit',reference:'QM01',createdAt:iso(10)}]
+ ];
+ for(const [kind,prefix] of [['ANALYSIS','analysis'],['ACKNOWLEDGEMENT','ack']]){
+  const sourceId=prefix+'-gr-2_'+uid;
+  d.occurrenceScoreClaims.push([sourceId,{uid,createdAt:iso(20)}]);
+  d.fcPerformanceAwards.push([prefix,{uid,category:'PERFORMANCE',points:1,modality:'OCCURRENCE',sourceId,
+    sourceType:'FC_OCCURRENCE_'+kind,evidence:{reportId:'gr-2'}}]);
+ }
+ d.fcPerformanceAwards.push(
+  ['gra',{uid,category:'PERFORMANCE',points:1,sourceType:'FC_OCCURRENCE_ANALYSIS',sourceId:'gra',evidence:{reportId:'10000000-0000-4000-8000-000000000001'}}],
+  ['ack-qm',{uid,category:'PERFORMANCE',sourceType:'QMENTUM_PARTICIPATION',modality:'ACKNOWLEDGEMENT',sourceId:'p',points:1}],
+  ['review',{uid,category:'PERFORMANCE',sourceType:'QMENTUM_PARTICIPATION',modality:'SUGGESTION',sourceId:'s',points:1}]);
+ d.fcPerformanceSummaries[0][1].performanceTotal=8;
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const detail=f.result('functionalPerformanceDetails/member').sections.find(s=>s.source==='FC');
+ assert.equal(detail.complete,true);
+ assert.equal(detail.total,3+4+0+6+2+5+3);
+ assert.deepEqual(Object.fromEntries(Array.from(detail.entries).filter(e=>e.ruleId).map(e=>[e.ruleId,[e.points,e.ruleVersion]])),{
+   'indicator-input':[3,1],'indicator-analysis':[4,1],'indicator-pre':[0,1],'indicator-final':[6,1],'event-pre':[2,1],'event-final':[5,1]
+ });
+ assert.equal(detail.entries.find(e=>e.ruleId==='event-pre').when,at+20);
+ const slim=f.result('functionalActivityDetails/member').sections.find(s=>s.source==='FC');
+ assert.equal(slim.entries.filter(e=>e.ruleVersion===1).length,6);
+ assert.equal(f.result('functionalPerformance/member').total,12+detail.total);
+});
+
+test('Central FC bloqueia regras ausentes, lançamentos repetidos e análises sem comprovante antes da gravação',()=>{
+ for(const change of [
+  d=>d.functionalScoringRules.splice(d.functionalScoringRules.findIndex(([id])=>id==='indicator-pre'),1),
+  d=>d.qmentumScoreEvents.push(d.qmentumScoreEvents[0]),
+  d=>d.fcPerformanceSummaries[0][1].performanceTotal++,
+  d=>{d.fcPerformanceAwards.push(d.fcPerformanceAwards[0]);d.fcPerformanceSummaries[0][1].performanceTotal+=3;},
+  d=>d.qmentumScoreEvents[0][1].createdAt='2027-12-01T00:00:00Z',
+  d=>{d.fcPerformanceAwards.push(['miss',{uid:'member',category:'PERFORMANCE',sourceType:'FC_OCCURRENCE_ANALYSIS',sourceId:'analysis-gr-1_member',points:1,evidence:{reportId:'gr-1'}}]);d.fcPerformanceSummaries[0][1].performanceTotal++;}
+ ]){
+  const f=centralTrainingFixture();
+  f.data.qmentumScoreEvents=[['input',{uid:'member',rule:'indicator-input',reference:'QM01',createdAt:switchAt}]];
+  change(f.data);
+  assert.throws(()=>f.env.syncTeamPerformance_(),/FK_SCORING_/);
+  assert.equal(f.writes.length,0);
+ }
+});
+
+test('Central FC separa a data da resposta do processamento posterior e respeita a desativação',()=>{
+ for(const enabled of [true,false]){
+  const f=centralTrainingFixture(),d=f.data,at=Date.parse(switchAt),uid='member';
+  if(!enabled)delete f.env.fkConfig_.centralScoringFrom;
+  const sourceId='analysis-gr-12_member';
+  d.occurrenceScoreClaims.push([sourceId,{uid,createdAt:new Date(at-1).toISOString()}]);
+  d.fcPerformanceAwards.push(['prior',{uid,category:'PERFORMANCE',sourceType:'FC_OCCURRENCE_ANALYSIS',sourceId,points:1,evidence:{reportId:'gr-12'}}]);
+  d.fcPerformanceSummaries[0][1].performanceTotal++;
+  d.qmentumScoreEvents=[['at-cut',{uid,rule:'indicator-input',reference:'QM01',createdAt:switchAt}]];
+  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+  const section=f.result('functionalPerformanceDetails/member').sections.find(s=>s.source==='FC');
+  assert.equal(section.total,5);
+  assert.equal(section.entries.find(e=>e.when===at-1).ruleVersion,undefined);
+  assert.equal(section.entries.find(e=>e.when===at).ruleVersion,enabled?1:undefined);
+ }
+});
+
+test('FA fornece identidade ao ranking e não soma registros históricos em paralelo à FC',()=>{
+ const f=centralTrainingFixture(),d=f.data;
+ d.faPerformanceAwards=[['history',{uid:'member',category:'PERFORMANCE',points:100}]];
+ d.faPerformanceSummaries=[['member',{uid:'member',total:100}]];
+ d.fcPerformanceAwards.push(['legacy',{...d.fcPerformanceAwards[0][1],sourceType:'FA_OCCURRENCE_VERIFIED',points:2}]);
+ d.fcPerformanceSummaries[0][1].performanceTotal+=2;
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ assert.equal(f.result('functionalPerformance/member').total,12);
+ assert.equal(f.result('functionalPerformanceDetails/member').sections.some(s=>s.source==='FA'),false);
+ const calls=JSON.stringify(f.requests);
+ assert.doesNotMatch(calls,/faPerformance|checklistScoreOutbox|evaluationChecklistTransfers/);
+ for(const name of ['users','userCategories'])assert.ok(f.requests.some(r=>r.body?.structuredQuery?.from[0].collectionId===name&&r.url.includes('/projects/'+functionalDeploymentConfig.faProject+'/')));
+});
+
+test('Central recusa cópia de Checklist ou ocorrência no saldo FB mesmo quando a soma fecha',()=>{
+ for(const modality of ['CHECKLIST','OCCURRENCE']){
+  const f=centralTrainingFixture(),d=f.data;
+  d.fbPerformanceAwards.push(['duplicate',{uid:'member',category:'PERFORMANCE',revision:3,points:1,modality}]);
+  d.fbPerformanceSummaries[0][1].total++;
+  assert.throws(()=>f.env.syncTeamPerformance_(),/FK_SCORING_FB_EXTERNAL_CREDIT/);
+  assert.equal(f.writes.length,0);
+ }
+});
+
+test('Central usa o vínculo confirmado na FA e exclui contas sem autorização do ranking',()=>{
+ const f=centralTrainingFixture(),d=f.data;
+ for(const [uid,profile,assignment] of [['inactive',{active:false},{}],['blocked',{access:false},{}],
+   ['wrong-user',{},{uid:'other'}],['pending',{},{identityStatus:'PENDING'}],
+   ['conflict',{},{memberCategories:['RESIDENTE','EFETIVO']}],['preview',{email:'sahmtbh@gmail.com'},{}]]){
+  const email=profile.email||uid+'@example.test';
+  d.users.push([uid,{uid,email,active:true,access:true,...profile}]);
+  d.userCategories.push([f.env.sha256Hex_(JSON.stringify(email)),{uid,email,schemaVersion:1,identityStatus:'LINKED',memberCategories:['EFETIVO'],...assignment}]);
+ }
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const scores=f.writes.map(row=>row.update?.name).filter(path=>path?.includes('/functionalPerformance/'));
+ assert.deepEqual(Array.from(scores,path=>path.split('/').pop()),['member']);
+});
+
+test('Central mantém os valores versionados de FG e FJ uma única vez na presença do histórico FA',()=>{
+ const f=centralTrainingFixture({versionedChecklist:true,versionedSchedule:true}),d=f.data;
+ d.faPerformanceAwards=[
+  ['check',{uid:'member',sourceType:'CHECKLIST',sourceId:'2026-11-23',points:1}],
+  ['delay',{uid:'member',sourceType:'ATRASO',sourceId:'delay',points:-2}]
+ ];
+ d.faPerformanceSummaries=[['member',{uid:'member',total:-1}]];
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const sections=f.result('functionalPerformanceDetails/member').sections;
+ assert.deepEqual(Array.from(sections.find(s=>s.source==='FG').entries,e=>e.points),[4]);
+ assert.deepEqual(Array.from(sections.find(s=>s.source==='FJ').entries,e=>e.points).sort((a,b)=>a-b),[-7,-3,-2]);
+ assert.equal(f.result('functionalPerformance/member').total,12+4-12);
+ assert.doesNotMatch(JSON.stringify(f.requests),/faPerformance/);
+});
+
+test('FD não fornece saldo, lote diário ou ajuste manual para o ranking FK na virada da Central',()=>{
+ for(const enabled of [false,true]){
+  const f=centralTrainingFixture(),d=f.data;
+  if(!enabled)delete f.env.fkConfig_.centralScoringFrom;
+  d.fdPerformanceAwards=[['legacy',{uid:'member',points:200}]];
+  d.sahmtPerformanceSummaries=[['member',{uid:'member',total:200}]];
+  d.sahmtPerformanceManual=[['manual',{uid:'member',points:200}]];
+  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+  const sections=f.result('functionalPerformanceDetails/member').sections;
+  assert.equal(sections.some(section=>section.source==='FD'),false);
+  assert.equal(f.result('functionalPerformance/member').total,12);
+  assert.doesNotMatch(JSON.stringify(f.requests),/rotinas-8a617|fdPerformance|sahmtPerformance|sahmtDaily/);
+ }
+});
+
+test('Central FE concilia os dois canais, usa a primeira entrega e preserva o recibo de zero para a convocação',()=>{
+ const f=centralTrainingFixture({fkSurveys:true,proofs:true}),d=f.data,uid='member',at=Date.parse('2026-11-26T15:00:00Z');
+ d.fePerformanceAwards.push(['member_epidemiological_2026',{uid,survey:'epidemiological',cycle:'2026',category:'PERFORMANCE',points:1}]);
+ d.fePerformanceSummaries[0][1].total=2;
+ d.occupationalVaccinations=[2027,2026].map(year=>[uid+'_'+year,{uid,year,version:1,createdAt:at+year-2026}]);
+ for(const [id,points] of Object.entries({'participation-climate':3,'participation-stress':0,'participation-epidemiological':4,
+   'vaccination-history':6,'vaccination-proof':7,'professional-proof':8})){
+  const rule=d.functionalScoringRules.find(([name])=>name===id)[1];
+  Object.assign(rule,{points:99,version:2,updatedAt:new Date(at+1500).toISOString(),revisions:[{...rule,points}]});
+ }
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const base=f.result('functionalPerformance/member'),sections=f.result('functionalActivityDetails/member').sections;
+ assert.equal(base.total,11+3+4+6+7+8);
+ const runtime=f.result('functionalPerformanceRuntime/current');
+ assert.equal(runtime.feScoringPolicy,'CENTRAL_FE_V1');
+ assert.equal(runtime.proofPointsPerTheme,undefined);
+ assert.equal(runtime.vaccinationHistoryPointsPerPerson,undefined);
+ const entries=sections.flatMap(s=>s.entries).filter(e=>e.ruleId&&/^(participation-|vaccination-|professional-)/.test(e.ruleId));
+ assert.equal(entries.length,6);
+ assert.deepEqual(Object.fromEntries(entries.map(e=>[e.ruleId,[e.points,e.ruleVersion]])),{
+  'participation-climate':[3,1],'participation-stress':[0,1],'participation-epidemiological':[4,1],
+  'vaccination-history':[6,1],'vaccination-proof':[7,1],'professional-proof':[8,1]});
+ assert.equal(base.obligationCredits.filter(c=>c.kind==='SURVEY').length,3);
+ const row={kind:'SURVEY',activityId:'climate',edition:'2026',deadlineAt:at+100,status:'COMPLETED',completedAt:at};
+ const stress={...row,activityId:'stress',status:'OVERDUE',completedAt:null};
+ const merged=summarizeActivityScore(base,[row,row,stress],new Map([['SURVEY',{points:2,version:1,updatedAt:at-1}]]));
+ assert.equal(merged.total,base.total-3+2+2);
+ assert.equal(merged.replacedCredits.size,2);
+ assert.doesNotMatch(JSON.stringify(f.requests),/feVaccinationUpdatedPerformance|climateResponses|stressResponses|epidemiologicalResponses/);
+});
+
+test('Central FE mantém valores históricos antes do corte e aplica a revisão no instante exato',()=>{
+ const f=centralTrainingFixture({proofs:true}),at=Date.parse(switchAt);
+ f.data.feVaccinationProofs[1][1].uploadedAt=at-1;
+ f.data.professionalRegistrationFiles[1][1].uploadedAt=at;
+ for(const [id,d] of f.data.functionalScoringRules)if(id.endsWith('-proof'))d.points=5;
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ assert.equal(f.result('functionalPerformance/member').total,12+1+5);
+});
+
+test('Central FE interrompe a publicação antes de escrever se faltar histórico, identidade, recibo ou conciliação',()=>{
+ for(const change of [
+  d=>d.functionalScoringRules.splice(d.functionalScoringRules.findIndex(([id])=>id==='vaccination-proof'),1),
+  d=>d.fePerformanceAwards[0][0]='invalido',
+  d=>d.fePerformanceAwards.push(d.fePerformanceAwards[0]),
+  d=>d.fePerformanceSummaries[0][1].total++,
+  d=>d.fePerformanceAwards[0][1].survey='unknown',
+  d=>d.functionalPerformanceAwards[1][1].points=3
+ ]){
+  const f=centralTrainingFixture({fkSurveys:true});change(f.data);
+  assert.throws(()=>f.env.syncTeamPerformance_(),/FK_SCORING_(FE_|RULE_REQUIRED)/);
+  assert.equal(f.writes.length,0);
+ }
+});
+
+test('Central FE usa a primeira confirmação entre FE e FK e dispensa regras novas antes da ativação',()=>{
+ for(const active of [false,true]){
+  const f=centralTrainingFixture({fkSurveys:true});
+  if(!active)delete f.env.fkConfig_.centralScoringFrom;
+  f.data.nativeReceiptTime='2026-11-24T15:00:00.000Z';
+  f.data.functionalScoringRules.find(([id])=>id==='participation-climate')[1].points=9;
+  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+  const credits=f.result('functionalPerformance/member').obligationCredits.filter(c=>c.activityId==='climate');
+  assert.equal(credits.length,1);
+  assert.equal(credits[0].points,1);
+  assert.equal(credits[0].earnedAt,Date.parse(active?f.data.nativeReceiptTime:'2026-11-26T15:00:00.000Z'));
+  assert.equal(JSON.stringify(f.requests).includes('functionalScoringRules/participation-climate'),active);
+ }
+});
+
+test('FK exige as regras FF na ativação e aceita o valor já salvo antes do versionamento',()=>{
+ const f=centralTrainingFixture();
+ const defaults=f.data.functionalScoringRules.filter(([id])=>['TRAINING','SURVEY'].includes(id));
+ defaults.forEach(([,r])=>{delete r.revisions;r.version=3;});
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ assert.equal(f.result('functionalPerformance/member').centralScoringFrom,Date.parse(switchAt));
+ assert.equal(f.result('functionalPerformanceRuntime/current').ffScoringPolicy,'CENTRAL_FF_V1');
+ for(const key of ['TRAINING','SURVEY','obligation-late','obligation-self','obligation-monthly']){
+  const missing=centralTrainingFixture();
+  missing.data.functionalScoringRules=missing.data.functionalScoringRules.filter(([id])=>id!==key);
+  assert.throws(()=>missing.env.syncTeamPerformance_(),/FK_SCORING_RULE_REQUIRED/);
+  assert.equal(missing.writes.length,0);
+ }
+});
+
+test('Central FG exige versão e valor válido desde o dia de serviço da ativação, antes de gravar o FK',()=>{
+ for(const patch of [{rule:'FG_DAILY_ACKNOWLEDGEMENT_V3'},{ruleVersion:null},{ruleVersion:0},{ruleVersion:1.5},{day:'2026-11-31'}]){
+  const f=centralTrainingFixture({versionedChecklist:true});
+  Object.assign(f.data.fgPerformanceLedger[0][1],{day:'2026-11-25'},patch);
+  assert.throws(()=>f.env.syncTeamPerformance_(),/FK_SCORING_FG_EVIDENCE_REQUIRED/);
+  assert.equal(f.writes.length,0);
+ }
+ const f=centralTrainingFixture({versionedChecklist:true});
+ f.data.fgPerformanceLedger[0][1].day='2026-11-25';
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ assert.equal(f.result('functionalPerformanceDetails/member').sections.find(s=>s.source==='FG').total,4);
+});
+
+test('FK exige as quatro regras FI antes da ativação conjunta',()=>{
+ for(const key of ['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack']){
+  const f=centralTrainingFixture();
+  f.data.functionalScoringRules=f.data.functionalScoringRules.filter(([id])=>id!==key);
+  assert.throws(()=>f.env.syncTeamPerformance_(),/FK_SCORING_RULE_REQUIRED/);
+  assert.equal(f.writes.length,0);
+ }
+});
+
+test('FJ exige a versão após a virada, preserva meio ponto histórico e não multiplica o débito novamente',()=>{
+ const prepare=()=>{
+  const f=centralTrainingFixture({versionedSchedule:true});
+  const rows=f.data.fjPerformanceLedger;
+  Object.assign(rows[0][1],{points:-0.5,date:'2026-11-10'});
+  for(const [,entry] of rows.slice(1))entry.date='2026-11-25';
+  f.data.fjPerformanceSummaries[0][1].total=-9.5;
+  return f;
+ };
+ const f=prepare();
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ const detail=f.result('functionalPerformanceDetails/member').sections.find(s=>s.source==='FJ');
+ assert.equal(detail.total,-9.5);
+ assert.deepEqual(Array.from(detail.entries,e=>e.points).sort((a,b)=>a-b),[-7,-2,-0.5]);
+ for(const patch of [{ruleVersion:0},{rule:null},{eventVersion:0},{date:'2026-11-31'}]){
+  const invalid=prepare();
+  Object.assign(invalid.data.fjPerformanceLedger[1][1],patch);
+  assert.throws(()=>invalid.env.syncTeamPerformance_(),/FK_SCORING_FJ_EVIDENCE_REQUIRED/);
+  assert.equal(invalid.writes.length,0);
+ }
+});
+
+test('Central FA a FK valida as 13 regras propostas e os três grupos antes de publicar',async()=>{
+ const {scoringSections}=await import('../src/scoring-sections.js');
+ const keys=['participation-climate','participation-stress','participation-epidemiological','professional-proof',
+   'vaccination-history','vaccination-proof','obligation-self','obligation-late','obligation-monthly',
+   'fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack'];
+ const items=scoringSections.flatMap(section=>section.items||[]);
+ function prepare(){
+   const f=centralTrainingFixture({allGroups:true});
+   for(const key of keys){
+     assert.equal(items.filter(([id])=>id===key).length,1,key);
+     const rule=f.data.functionalScoringRules.find(([id])=>id===key)[1];
+     rule.points=key.endsWith('-minimum')?2:1;
+   }
+   return f;
+ }
+ for(const key of keys){
+   const f=prepare();
+   f.data.functionalScoringRules=f.data.functionalScoringRules.filter(([id])=>id!==key);
+   assert.throws(()=>f.env.syncTeamPerformance_(),/FK_SCORING_RULE_REQUIRED/,key);
+   assert.equal(f.writes.length,0,key);
+ }
+ const f=prepare();
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
+ for(const [uid,group] of [['member','team'],['resident','resident'],['substitute','substitute']]){
+   const summary=f.result('functionalPerformance/'+uid);
+   assert.equal(summary.institutionalGroup,group);
+   assert.equal(summary.centralScoringFrom,Date.parse(switchAt));
+   const sections=f.result('functionalActivityDetails/'+uid).sections;
+   assert.equal(sections.flatMap(row=>row.entries).reduce((sum,row)=>sum+row.points,0),summary.total);
+ }
+ assert.equal(f.writes.some(row=>row.update.name.endsWith('/functionalPerformance/ambiguous')),false);
+ const written=f.writes.length;
+ assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_ALREADY_CURRENT');
+ assert.equal(f.writes.length,written);
 });

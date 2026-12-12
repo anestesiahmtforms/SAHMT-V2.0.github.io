@@ -84,7 +84,9 @@ export function createModuleStore({station, getAccessToken, fetchImpl = fetch, s
           },
           setFjPerformance(collection, id, value) {
             if (station !== 'FJ' || !fjPerformanceCollections.includes(collection)) throw fail('DOMAIN_STORE_PATH_DENIED', 403);
-            writes.push({update:{name:name(collection,id),fields:encodeFields(value)}, updateTransforms:transform('updatedAt')});
+            writes.push({update:{name:name(collection,id),fields:encodeFields(value)},
+              updateTransforms:collection==='fjPerformanceLedger'&&value.ruleVersion
+                ?[...transform('updatedAt'),...transform('scoredAt')]:transform('updatedAt')});
             scoreChanged = true;
           },
           appendFjScoreChange(id,value){

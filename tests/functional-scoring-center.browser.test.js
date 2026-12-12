@@ -9,6 +9,8 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     '/communication/obligations.js':'export const SURVEY_ACTIVITIES={};',
     '/src/functional-activity-ranking.js':'export const activityRuleId=activity=>activity.id;',
     '/src/functional-score-rules.js':`export const readScoreRules=async()=>new Map([
+      ['SURVEY',{module:'Enquetes',activity:'Enquete padrão',points:1,version:3,updatedAt:'2026-11-25T15:00:00.000Z'}],
+      ['document-read',{module:'Grupos de gestão',activity:'Ciência',points:0,version:2,revisions:[],updatedAt:'2026-11-25T15:00:00.000Z'}],
       ['event-report',{module:'Ocorrências',activity:'Notificação',points:4,version:2}],
       ['event-pre',{module:'Ocorrências',activity:'Análise',points:2,version:1}],
       ['custom-old',{module:'Histórico',activity:'Regra anterior de teste',points:3,version:1}]
@@ -52,7 +54,13 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     });
     page.setDefaultTimeout(5000);
     const menu=page.locator('.score-menu-button'),modal=page.locator('.score-theme-dialog');
-    assert.equal(await menu.count(),13);
+    assert.equal(await menu.count(),14);
+    const coverage=page.locator('.score-coverage');
+    assert.match(await coverage.locator('summary').textContent(),/2 de 23 cadastradas/);
+    await coverage.locator('summary').click();
+    assert.equal(await coverage.locator('li').count(),21);
+    assert.equal(await coverage.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    await coverage.locator('summary').click();
     const open=async n=>{
       if(await modal.isVisible())await modal.locator('footer button').click();
       await menu.nth(n-1).click();
@@ -77,7 +85,7 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
       assert.ok(await menu.nth(3).evaluate(el=>document.activeElement===el));
     }
     await page.setViewportSize({width:320,height:568});
-    for(let i=1;i<=13;i++){
+    for(let i=1;i<=14;i++){
       await open(i);
       assert.ok(await modal.locator('.score-sections').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'tema '+i);
     }
@@ -91,7 +99,7 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
       'O administrador ou gestor autorizado de GRA pode anular um registro a qualquer momento, com justificativa. Se a contagem do mês ficar abaixo de 2, o crédito é revertido.','0 pontos',
       '1 ponto por pessoa em cada GRA','1 ponto por pessoa em cada GRA.',
       'O crédito aprovado em Ações aparece no cartão Análise de Ocorrências.',
-      '1 ponto por pessoa dos três grupos após a aprovação de todas as ações da ocorrência.',
+      'Após a aprovação de todas as ações, vale o crédito por pessoa definido em Ações de melhoria.',
       '1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Análise de Ocorrências. Sem aprovação, vale 0.'
     ]);
     assert.equal(await occurrences.getByRole('spinbutton').count(),0);
@@ -100,42 +108,75 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     assert.equal(await occurrences.getByLabel('Registro identificado anterior ao rateio').count(),0);
     await open(8);
     const actions=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'8. Ações de melhoria'})});
-    assert.deepEqual(await actions.locator('dd').allTextContents(),['2 ou mais pontos','2 ou mais pontos']);
+    assert.equal(await actions.getByLabel('Mínimo por ação').getAttribute('min'),'1');
     await open(9);
     const management=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'9. Tarefas de Gestão'})});
     assert.match(await management.locator('p').innerText(),/crédito entra no ranking na aprovação/);
-    assert.deepEqual(await management.locator('dd').allTextContents(),['2 ou mais pontos, definidos por quem aprova']);
-    assert.equal(await management.getByRole('spinbutton').count(),0);
+    const minimum=management.getByLabel('Mínimo por tarefa aprovada');
+    assert.equal(await minimum.inputValue(),'');
+    await minimum.fill('4');
+    await management.getByRole('button',{name:'Salvar'}).click();
+    await management.getByText('Salvo.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.savedRules.at(-1)[0]),'fi-task-minimum');
     await open(11);
     const annual=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'11. Educação Continuada Institucional'})});
     assert.match(await annual.innerText(),/1 ponto por participação, até 25 pontos/);
     await open(10);
     const proofs=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'10. Comprovantes profissionais e vacinais'})});
-    assert.match(await proofs.locator('p').innerText(),/0 pontos.*próxima consolidação.*1 ponto por pessoa em cada tema.*envios anteriores/);
-    assert.deepEqual(await proofs.locator('dd').allTextContents(),[
-      'Até 1 ponto por pessoa pelo primeiro envio confirmado no Cadastro Profissional.',
-      '1 ponto por pessoa pelo primeiro registro confirmado, considerando todos os tipos de vacina e anos.',
-      '1 ponto por pessoa pelo primeiro envio confirmado, independentemente do número de arquivos, tipos de vacina ou anos.'
-    ]);
+    assert.match(await proofs.locator('p').innerText(),/0 pontos.*próxima consolidação.*único crédito por tema/);
+    assert.equal(await proofs.getByText(/Sem regra publicada/).count(),3);
+    const firstProof=proofs.getByLabel('Primeiro comprovante do Histórico Vacinal');
+    assert.equal(await firstProof.inputValue(),'');
+    await firstProof.fill('0');
+    await proofs.locator('form').filter({hasText:'Primeiro comprovante do Histórico Vacinal'}).getByRole('button').click();
+    await proofs.getByText('Salvo.',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.savedRules.at(-1)[0]),'vaccination-proof');
+    assert.match(await coverage.locator('summary').textContent(),/4 de 23 cadastradas/);
     await open(6);
     const indicators=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});
-    assert.equal(await indicators.getByLabel('Ciência individual da análise final').inputValue(),'1');
+    assert.equal(await indicators.getByLabel('Ciência individual da análise final').inputValue(),'');
+    assert.equal(await indicators.getByText(/Sem regra publicada/).count(),2);
     const indicatorRules=await indicators.locator('dl').innerText();
     assert.match(indicatorRules,/Rodada de análise em equipe[\s\S]*\+1 para quem participa e −1 para quem não participa/);
     assert.match(indicatorRules,/Rodada de ciência em equipe[\s\S]*\+1 para quem dá ciência e −1 para quem fica pendente/);
     await open(4);
-    const surveys=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'4. Enquetes e atividades obrigatórias'})});
-    assert.equal(await surveys.getByLabel('Valor padrão da enquete obrigatória entregue no prazo').inputValue(),'1');
-    const obligations=await surveys.locator('dl').innerText();
-    assert.match(obligations,/Autoavaliação funcional no prazo[\s\S]*1 ponto/);
-    assert.match(obligations,/Desconto mensal a partir de janeiro de 2027[\s\S]*−1 ponto por atividade obrigatória/);
+    assert.equal(await modal.getByLabel('Participação em Clima Organizacional').inputValue(),'');
+    assert.equal(await modal.getByText(/Sem regra publicada/).count(),3);
     await open(12);
+    assert.match(await modal.innerText(),/sem bônus por antecipação/);
+    const surveys=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'12. Prazos e Convocações — FF'})});
+    assert.equal(await surveys.getByLabel('Valor padrão da enquete obrigatória entregue no prazo').inputValue(),'1');
+    assert.equal(await surveys.getByText(/Sem regra publicada/).count(),4);
+    assert.equal(await surveys.getByLabel('Autoavaliação funcional no prazo').inputValue(),'');
+    const penalty=surveys.locator('form').filter({hasText:'Desconto por atividade vencida'});
+    assert.equal(await penalty.getByRole('spinbutton').getAttribute('max'),'0');
+    await penalty.getByRole('spinbutton').fill('-4');
+    await penalty.getByRole('button').click();
+    await penalty.getByText('Salvo.',{exact:true}).waitFor();
+    const savedPenalty=await page.evaluate(()=>window.savedRules.at(-1));
+    assert.equal(savedPenalty[0],'obligation-late');
+    assert.equal(savedPenalty[1].points,4);
+    assert.equal(await surveys.getByLabel('Desconto mensal por atividade ainda pendente').inputValue(),'');
+    assert.match(await surveys.locator('dl').innerText(),/Desconto mensal a partir de janeiro de 2027/);
+    await open(13);
     assert.match(await modal.innerText(),/Novo treinamento · Versão 2 · Gestão de Documentos → Treinamentos - SAHMT/);
     assert.doesNotMatch(await modal.innerText(),/Vacinas do ano · Ciclo 2027/);
     await modal.getByText('Regras anteriores e atividades fora do catálogo atual',{exact:true}).click();
     assert.match(await modal.innerText(),/Regra anterior de teste.*sem vínculo/);
     assert.equal(await modal.locator('form').count(),0);
     await open(7);
+    const read=modal.locator('form').filter({hasText:'Ciência do treinamento'});
+    assert.equal(await read.getByRole('spinbutton').inputValue(),'0');
+    assert.match(await read.innerText(),/Versão 2.*25\/11\/2026.*12:00/);
+    const exam=modal.locator('form').filter({hasText:'Avaliação do conteúdo'});
+    assert.equal(await exam.getByRole('spinbutton').inputValue(),'');
+    assert.match(await exam.innerText(),/Sem regra publicada/);
+    await exam.getByRole('spinbutton').fill('8');
+    await exam.getByRole('button',{name:'Salvar'}).click();
+    await exam.getByText('Salvo.',{exact:true}).waitFor();
+    assert.match(await exam.innerText(),/Versão 1/);
+    assert.doesNotMatch(await exam.innerText(),/Sem regra publicada/);
+    await open(12);
     const issued=modal.locator('form').filter({has:page.getByLabel('Novo treinamento · Versão 2',{exact:false})});
     await issued.getByRole('spinbutton').fill('3');
     await issued.getByRole('button',{name:'Salvar'}).click();
@@ -143,11 +184,12 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     assert.deepEqual(await page.evaluate(()=>window.savedRules.at(-1)),[
       'TRAINING-treinamento-novo~2',{module:'Grupos de gestão',activity:'Novo treinamento · Versão 2',points:3},'admin',0
     ]);
-    await open(13);
+    await open(14);
     assert.match(await modal.locator('h3').innerText(),/Ajuste Administrativo/);
     assert.match(await modal.locator('dl').innerText(),/Somente o administrador define o valor/);
     assert.match(await modal.locator('dl').innerText(),/valor registrado uma única vez/);
     await modal.getByLabel('Integrante').selectOption('member');
+    assert.equal(await modal.getByLabel('Tema pontuado').locator('option').filter({hasText:'Enquetes e atividades obrigatórias'}).count(),1);
     await modal.getByLabel('Tema pontuado').selectOption('Checklist diário');
     await modal.getByLabel('Ajuste em pontos').fill('-2.75');
     await modal.getByLabel('Justificativa que aparecerá no extrato').fill('Ajuste confirmado em auditoria');

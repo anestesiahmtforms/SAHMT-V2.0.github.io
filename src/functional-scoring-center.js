@@ -19,6 +19,28 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
   const menu=body.querySelector('.score-menu'),dialog=body.querySelector('.score-theme-dialog');
   const container=dialog.querySelector('.score-sections');
   const rendered = new Set(), inherited = new Map();
+  // Reuse the single rules snapshot. FG and FJ have independent versioned stores.
+  const coverage=document.createElement('details');
+  coverage.className='score-coverage';
+  menu.before(coverage);
+  const savedHere=new Set();
+  function updateCoverage(){
+    const required=scoringSections.flatMap(({items,title},index)=>items
+      .filter(([, ,initial])=>initial===null)
+      .map(([id,label])=>({id,label,theme:(index+1)+'. '+title})));
+    const pending=[];
+    for(const {id,label,theme} of required){
+      const rule=rules.get(id);
+      const valid=Number.isInteger(rule?.points)&&rule.points>=(id.startsWith('fi-')?1:0)&&rule.points<=1000&&
+        Number.isSafeInteger(rule.version)&&rule.version>0&&
+        (savedHere.has(id)||Array.isArray(rule.revisions)||(['TRAINING','SURVEY'].includes(id)&&rule.revisions===undefined));
+      if(!valid)pending.push('<li><strong>'+esc(theme)+'</strong> · '+esc(label)+(rule?' — revisar cadastro':' — falta cadastrar')+'</li>');
+    }
+    coverage.innerHTML='<summary>Regras da FK · '+(required.length-pending.length)+' de '+required.length+' cadastradas</summary>'+
+      '<p>A contagem inclui as regras gerais de convocação. Checklist e Escala têm controle próprio. O cadastro não ativa a migração.</p>'+
+      (pending.length?'<ul>'+pending.join('')+'</ul>':'<p>Confira as versões, a vigência e os saldos antes da ativação.</p>');
+  }
+  updateCoverage();
   let opener;
   dialog.querySelector('footer button').onclick=()=>dialog.close();
   dialog.addEventListener('cancel',event=>event.stopPropagation());
@@ -50,15 +72,32 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
   function row(section,id,module,activity,initial,{parent,save,binding}={}) {
     if (rendered.has(id)) return;
     rendered.add(id);
-    const debit = initial < 0;
+    const debit = initial < 0 || id==='obligation-late' || id==='obligation-monthly';
     const saved = rules.get(id);
     const form = document.createElement('form');
     form.className = 'score-rule-row';
     form.innerHTML = '<label>'+esc(activity)+'<input type="number" step="1" required></label><button class="secondary-button">Salvar</button><small role="status"></small>';
     const input=form.querySelector('input'), button=form.querySelector('button'), status=form.querySelector('small');
-    input.min=debit?-1000:id==='management'?1:0;
+    input.min=debit?-1000:['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack'].includes(id)?1:0;
     input.max=debit?0:1000;
-    input.value=(debit?-1:1)*(saved?.points ?? rules.get(parent)?.points ?? Math.abs(initial));
+    const value=saved?.points ?? rules.get(parent)?.points ?? initial;
+    input.value=value==null?'':(debit?-1:1)*Math.abs(value);
+    const versionNote=initial===null?document.createElement('small'):null;
+    if(versionNote){
+      const at=saved?.updatedAt?.toDate?.()??new Date(saved?.updatedAt);
+      const time=Number.isFinite(at.getTime())?at.toLocaleString('pt-BR',{
+        timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'
+      }):null;
+      versionNote.textContent=!saved?'Sem regra publicada. Defina o valor para o ranking.':
+        !Array.isArray(saved.revisions)?'Registro anterior sem histórico de vigência. Confira o valor antes de salvar.':
+        'Versão '+saved.version+(time?' · '+time+' (São Paulo)':'');
+      form.append(versionNote);
+      let guidance=' A alteração vale a partir do salvamento. O histórico será preservado.';
+      if(id.startsWith('fi-'))guidance=id.endsWith('-ack')
+        ?' Até a ativação conjunta, a ciência vale 1 ponto. Depois, vale a regra vigente na confirmação.'
+        :' Até a ativação conjunta, o mínimo é 2. Após a ativação, vale o mínimo vigente na aprovação.';
+      form.querySelector('label').append(guidance);
+    }
     if(parent&&!saved) inherited.set(id,{parent,input});
     form.onsubmit=async event=>{
       event.preventDefault();
@@ -71,6 +110,9 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
           const data={module:saved?.module??module,activity:saved?.activity??activity.slice(0,240),points};
           await saveScoreRule(id,data,uid,version);
           rules.set(id,{...data,version:version+1});
+          if(versionNote)versionNote.textContent='Versão '+(version+1)+' salva. Reabra a Central para consultar o horário do servidor.';
+          savedHere.add(id);
+          updateCoverage();
           inherited.delete(id);
           for(const child of inherited.values())if(child.parent===id&&child.input.value===child.input.defaultValue){
             child.input.value=child.input.defaultValue=String(points);
@@ -81,7 +123,7 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
       } catch(error) {status.textContent=error.message==='RULE_CHANGED'?'A regra mudou. Reabra a central antes de editar.':'Não foi possível salvar.';}
       finally{input.disabled=button.disabled=false;}
     };
-    if(/^(TRAINING|SURVEY)(-|$)/.test(id)){
+    if(!versionNote&&/^(TRAINING|SURVEY)(-|$)/.test(id)){
       form.querySelector('label').append(' Valor válido para entregas a partir do salvamento. As anteriores mantêm a pontuação.');
     }
     input.defaultValue=input.value;
@@ -93,9 +135,8 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
     }
     section.append(form);
   }
-  const sections=scoringSections.map(({title,note,items,fixedItems,settingsTitle},i)=>{
+  const sections=scoringSections.map(({title,note,items,fixedItems,settingsTitle,link=scoringModuleLinks[title]},i)=>{
     const section=addSection((i+1)+'. '+title,i===1?'':note);
-    const link=scoringModuleLinks[title];
     if(link) section.insertAdjacentHTML('beforeend','<aside class="score-source"><small>Origem: '+esc(link.producer)+
       ' · Ranking: '+esc(link.sources.map(scoreActivityCard).join(', '))+'</small></aside>');
     if(i<2){
@@ -121,8 +162,9 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
   reviewButton.textContent='Revisar ausências da Escala';
   sections[1].append(reviewButton);
   reviewButton.onclick=()=>{if(current())location.hash=absenceScoreRoute;};
-  for(const [id,title] of Object.entries(SURVEY_ACTIVITIES))if(id!=='vaccination')row(sections[3], activityRuleId({kind:'SURVEY',id}), 'Pesquisas obrigatórias', title,1,{parent:'SURVEY'});
-  sections[3].insertAdjacentHTML('beforeend','<p>Os créditos do Meu Histórico Vacinal ficam no cartão Comprovantes profissionais e vacinais.</p>');
+  const deadlines=sections[scoringSections.findIndex(({items})=>items.some(([id])=>id==='SURVEY'))];
+  for(const [id,title] of Object.entries(SURVEY_ACTIVITIES))if(id!=='vaccination')row(deadlines, activityRuleId({kind:'SURVEY',id}), 'Pesquisas obrigatórias', title,undefined,{parent:'SURVEY'});
+  deadlines.insertAdjacentHTML('beforeend','<p>Os créditos do Meu Histórico Vacinal ficam no cartão Comprovantes profissionais e vacinais.</p>');
   const catalogue=addSection('Atividades vinculadas',
     'Novas atividades aparecem aqui quando o módulo de origem as disponibiliza para pontuação. As regras por edição valem para novas conclusões.');
   let loadAdjustment;
@@ -147,8 +189,8 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
   const historical=document.createElement('details');
   historical.innerHTML='<summary>Regras anteriores e atividades fora do catálogo atual</summary>';
   catalogue.append(historical);
-  const catalogTypes={SURVEY:{section:sections[3],module:'Enquetes e atividades obrigatórias',edition:'Ciclo'},
-    TRAINING:{section:sections[6],module:'Grupos de gestão',edition:'Versão'}};
+  const catalogTypes={SURVEY:{section:deadlines,module:'Enquetes e atividades obrigatórias',edition:'Ciclo'},
+    TRAINING:{section:deadlines,module:'Grupos de gestão',edition:'Versão'}};
   function registerCatalogue(kind,items){
     const group=catalogTypes[kind];
     for(const item of items){
@@ -161,13 +203,13 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
       list.append(summary);
       if(!link.editable){
         rendered.add(link.id);
-        summary.append(' · 1 ponto no prazo');
+        summary.append(' · Regra de autoavaliação no prazo');
         continue;
       }
       const family=rules.get(link.family);
       if(family&&!rendered.has(link.family))
-        row(group.section,link.family,group.module,item.title+' · Regra anterior por atividade',1,{parent:kind,binding:link});
-      row(group.section,link.id,group.module,label,1,{parent:rules.has(link.family)?link.family:kind,binding:link});
+        row(group.section,link.family,group.module,item.title+' · Regra anterior por atividade',undefined,{parent:kind,binding:link});
+      row(group.section,link.id,group.module,label,undefined,{parent:rules.has(link.family)?link.family:kind,binding:link});
     }
   }
   async function loadCatalogues(){

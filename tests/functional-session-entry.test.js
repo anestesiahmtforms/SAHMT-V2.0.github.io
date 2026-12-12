@@ -1,3 +1,4 @@
+import {isFunctionalSelfEvaluation} from '../communication/obligations.js';
 import {contributionActivitySource,obligationScoreTopic,scoreActivityCard} from '../src/scoring-activity-links.js';
 import {renderRankingMonitor} from '../src/functional-ranking-monitor.js';
 import {renderOperationalFolderDirectory} from '../src/operational-folder-directory.js';
@@ -172,7 +173,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
   }};
  };
  const updates=[],paths=[],auth={currentUser:{uid:person.uid}},sources=renderedHost(),status={textContent:''};
- const obligationModule=vm.createContext({renderScoreHistory,renderScoreTopic,esc:escapeNoticeHtml,formatDisplayDateTime,activityScoreLabel,summarizeActivityScore,toRankedActivity,
+ const obligationModule=vm.createContext({isFunctionalSelfEvaluation,renderScoreHistory,renderScoreTopic,esc:escapeNoticeHtml,formatDisplayDateTime,activityScoreLabel,summarizeActivityScore,toRankedActivity,
   loadOwnActivityRules:async()=>{},
   createCommunicationClient:()=>({request:async(_action,input)=>{updates.push('scorecard');return {uid:input.subjectUid||person.uid,items:obligationItems};},dispose(){}})
  });

@@ -64,6 +64,9 @@ test('a consolidated scoring rule requires a matching immutable revision',async(
   return batch.commit();
  }
  try{
+  const previewUid='dpQQwbRSRwUY9pQCTDgjQhGRO5g2';
+  const preview=env.authenticatedContext(previewUid,{...token,email:'wx2064@gmail.com'}).firestore();
+  await assertFails(save(preview,{id:'fi-action-minimum',points:2,updatedBy:previewUid}));
   await assertSucceeds(save(owner,{revisions:null}));
   await assertFails(save(member,{updatedBy:'member'}));
   await assertSucceeds(save(owner,{version:2}));
@@ -73,6 +76,14 @@ test('a consolidated scoring rule requires a matching immutable revision',async(
   await assertSucceeds(save(owner,{version:3,points:0,revisions:[{points,version,updatedAt}]}));
   await assertFails(save(owner,{version:4,points:5,revisions:null}));
   await assertSucceeds(save(owner,{id:'absence-debit',revisions:null}));
+  for(const key of ['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack']){
+    await assertFails(save(member,{id:key,updatedBy:'member'}));
+    await assertFails(save(owner,{id:key,points:0}));
+    await assertFails(save(owner,{id:key,revisions:null}));
+    await assertSucceeds(save(owner,{id:key,points:2}));
+    await assertFails(save(owner,{id:key,version:2,points:4}));
+    await assertFails(getDoc(doc(member,'functionalScoringRules',key)));
+  }
   const id='SURVEY-example';
   await env.withSecurityRulesDisabled(async ctx=>{
    await save(ctx.firestore(),{id,revisions:null});
@@ -83,6 +94,23 @@ test('a consolidated scoring rule requires a matching immutable revision',async(
   await assertFails(save(owner,{id,version:2,revisions:[]}));
   await assertSucceeds(save(owner,{id,version:2,points:5,revisions:history}));
   await assertFails(save(owner,{id,version:3,revisions:history}));
+  for(const id of ['document-read','document-exam','event-pre','event-final','indicator-input','indicator-analysis','indicator-pre','indicator-final',
+    'participation-climate','participation-stress','participation-epidemiological','professional-proof','vaccination-history','vaccination-proof','obligation-self','obligation-late','obligation-monthly']){
+    await assertFails(save(owner,{id,revisions:null}));
+    await assertFails(save(member,{id,updatedBy:'member'}));
+    await assertSucceeds(save(owner,{id,points:0}));
+    const first=(await getDoc(doc(owner,'functionalScoringRules',id))).data();
+    await assertFails(save(owner,{id,version:2,points:5}));
+    await assertSucceeds(save(owner,{id,version:2,points:5,revisions:[{points:0,version:1,updatedAt:first.updatedAt}]}));
+    await assertFails(save(owner,{id,version:3,revisions:null}));
+  }
+  await assertFails(getDoc(doc(member,'functionalScoringRules','obligation-late')));
+  await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'functionalProfiles','member'),{uid:'member'}));
+  for(const id of ['obligation-self','obligation-late','obligation-monthly']){
+   await assertSucceeds(getDoc(doc(member,'functionalScoringRules',id)));
+  }
+  await assertFails(getDoc(doc(member,'functionalScoringRules','document-read')));
+  await assertFails(getDocs(collection(member,'functionalScoringRules')));
   await assertSucceeds(save(owner,{id:'TRAINING'}));
   await assertSucceeds(save(owner,{id:'TRAINING-exemplo~2'}));
   await assertFails(save(owner,{id:'custom-livre',revisions:null}));
@@ -130,5 +158,38 @@ test('only the administrator can post an immutable themed adjustment with the ex
   await assertSucceeds(adjustment(owner,'owner',125,-150,{},'e'.repeat(64)));
   assert.equal((await getDoc(doc(member,total))).data().cents,-150);
   assert.equal((await getDoc(doc(member,score))).data().cents,-275);
+ }finally{await env.cleanup();}
+});
+
+test('Central integra as 13 regras simuladas sem substituir as versões existentes',async()=>{
+ const {scoringSections}=await import('../src/scoring-sections.js');
+ const env=await initializeTestEnvironment({projectId:'demo-sahmt-fk-central',
+  firestore:{rules:await readFile(new URL('../firestore.fk.rules',import.meta.url),'utf8')}});
+ try{
+  const db=env.authenticatedContext('owner',{firebase:{sign_in_provider:'google.com'},email_verified:true,email:'wx2064@gmail.com'}).firestore();
+  const rules=collection(db,'functionalScoringRules');
+  const original={module:'Treinamento',activity:'Ciência',points:1,version:2,revisions:[]};
+  await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'functionalScoringRules','document-read'),original));
+  const proposed=scoringSections.flatMap(({title,items})=>items.filter(([id])=>/^(participation-|professional-proof|vaccination-|obligation-|fi-)/.test(id))
+   .map(([id,activity])=>({id,module:title,activity,points:id.endsWith('-minimum')?2:1})));
+  assert.equal(proposed.length,13);
+  function write(invalid=false){
+   const batch=writeBatch(db);
+   for(const {id,...data} of proposed)batch.set(doc(rules,id),{...data,version:1,revisions:[],updatedAt:serverTimestamp(),updatedBy:'owner',
+     ...(invalid&&id==='fi-task-minimum'?{points:0}:{})});
+   return batch.commit();
+  }
+  await assertFails(write(true));
+  assert.equal((await getDocs(rules)).size,1);
+  await assertSucceeds(write());
+  await assertFails(write());
+  const after=new Map((await getDocs(rules)).docs.map(d=>[d.id,d.data()]));
+  assert.equal(after.size,14);
+  assert.deepEqual(after.get('document-read'),original);
+  for(const {id,points} of proposed){
+   assert.equal(after.get(id).points,points);
+   assert.equal(after.get(id).version,1);
+   assert.ok(after.get(id).updatedAt.toMillis()>0);
+  }
  }finally{await env.cleanup();}
 });

@@ -23,7 +23,10 @@ try{
  demand(release.rulesetName?.startsWith('projects/'+project+'/rulesets/'),'FK_RULES_RELEASE_INVALID');
  const rules=await api(token,release.rulesetName.slice(('projects/'+project).length));
  demand(rules.source?.files?.length===1,'FK_RULES_MULTIPLE_FILES_UNREVIEWED');
- const live=rules.source.files[0].content,baseline=execFileSync('git',['show','HEAD:firestore.fk.rules'],{encoding:'utf8'});
+ // During a coordinated rollout the checked-out candidate already differs from the published revision.
+ const revision=process.env.FK_RULES_BASE_REVISION||'HEAD';
+ demand(revision==='HEAD'||/^[a-f0-9]{40}$/.test(revision),'FK_RULES_BASE_INVALID');
+ const live=rules.source.files[0].content,baseline=execFileSync('git',['show',revision+':firestore.fk.rules'],{encoding:'utf8'});
  demand([baseline,restrictPreviewAccountWrites(baseline),candidate].some(content=>normalize(live)===normalize(content)),'FK_RULES_LIVE_DRIFT');
  const summary={project,owner,policyDocument:'runtimePolicy/folders',alreadyCurrent:normalize(live)===normalize(candidate),billingChanged:false};
  if(summary.alreadyCurrent){console.log(JSON.stringify({code:'FK_FOLDER_RULES_CURRENT',...summary}));process.exit(0);}

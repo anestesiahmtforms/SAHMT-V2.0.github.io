@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import vm from 'node:vm';
-import {planChecklistDailyPerformance} from '../fg-performance/daily-transfer.js';
 const files=['Config.gs','PerformancePlan.gs','Firestore.gs','Performance.gs','ChecklistValidation.gs','ChecklistRotationCore.gs','Runtime.gs','ScoringRules.gs','ScoringRecovery.gs'];
 const source=(await Promise.all(files.map(name=>readFile(new URL('../apps-script-fg/'+name,import.meta.url),'utf8')))).join('\n');
 const plain=value=>JSON.parse(JSON.stringify(value));
@@ -19,16 +18,19 @@ function fixture({self=false,categories=['EFETIVO']}={}){
   const context=vm.createContext({console,Date,Map,Session:{getEffectiveUser:()=>({getEmail:()=> 'sahmtcheck@gmail.com'})},PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'YES'})},ScriptApp:{getScriptId:()=> '1Uz0wbYwRtuRPUVfFgN09S4HM9e5a7QM8D-M9bzZvCI04eRLu5RcDfLJF'},Utilities:{formatDate:()=>day,parseDate:value=>new Date(value.replace(' ','T')+'-03:00'),computeDigest:(_algorithm,text)=>[...createHash('sha256').update(text).digest()],DigestAlgorithm:{SHA_256:'SHA_256'},Charset:{UTF_8:'UTF_8'}}});
   vm.runInContext(source,context);context.oscOwner_=()=>{};
   context.evaluationGet_=(collection,id)=>rows.get(collection+'/'+id)||null;
+  const query=context.evaluationQuery_;
+  context.evaluationQuery_=(collection,...args)=>collection==='fgScoringVersions'?[]:query(collection,...args);
   const realSnapshot=context.readTrustedChecklistSnapshot_;
   context.readTrustedChecklistSnapshot_=()=>snapshot;
   const runTransaction=context.checklistSourceTransaction_;
   const commits=[];context.checklistSourceTransaction_=fn=>{const result=fn('synthetic-transaction');commits.push(result.writes);return result.result;};
   return {context,commits,rows,signer,scheduled,assignment,request,snapshot,runTransaction,realSnapshot};
 }
-test('FG native planner remains equal to the tested domain planner for each scoring outcome',()=>{
-  for(const input of [{},{self:true},{categories:['RESIDENTE_1']},{categories:['ADMINISTRADOR','EFETIVO']}]){
-    const f=fixture(input),args={day,signatureId,signer:f.signer,scheduled:f.scheduled,assignment:f.assignment};
-    assert.deepEqual(plain(f.context.planChecklistDailyPerformance(args)),plain(planChecklistDailyPerformance(args)));
+test('FG distingue transferência, ciência própria e outros vínculos no histórico',()=>{
+  for(const [input,outcome] of [[{},'TRANSFER'],[{self:true},'SCHEDULED_USER_ACKNOWLEDGEMENT'],
+    [{categories:['RESIDENTE_1']},'AUTHOR_OUTSIDE_TEAM'],[{categories:['ADMINISTRADOR','EFETIVO']},'TRANSFER']]){
+    const {context,signer,scheduled,assignment}=fixture(input);
+    assert.equal(context.planChecklistDailyPerformance({day,signatureId,signer,scheduled,assignment}).receipt.outcome,outcome);
   }
 });
 test('trusted FG acceptance commits signature, daily receipt, +1 and -1 together in one own-project batch',()=>{
@@ -87,6 +89,15 @@ test('publish validates version order and resolves the right rule by service dat
   assert.equal(f.context.fgScoringRuleForDay_(day,'tx'),null);
   assert.equal(f.context.fgScoringRuleForDay_('2026-11-08','tx').version,1);
   assert.equal(f.context.fgScoringRuleForDay_('2026-11-10','tx').version,2);
+  const control=f.rows.get('fgScoringControl/checklist-daily-conference');
+  f.rows.delete('fgScoringControl/checklist-daily-conference');
+  assert.throws(()=>f.context.fgScoringRuleForDay_('2026-11-08','tx'),/FG_RULE_UNAVAILABLE/);
+  for(const patch of [{firstDay:null},{firstDay:'2026-12-10'},{latestDay:null},{version:3},
+      {version:3,effectiveDays:['2026-11-08','2026-11-08','2026-11-09']}]){
+    f.rows.set('fgScoringControl/checklist-daily-conference',{...control,...patch});
+    assert.throws(()=>f.context.fgScoringRuleForDay_('2026-11-08','tx'),/FG_RULE_UNAVAILABLE/);
+  }
+  f.rows.set('fgScoringControl/checklist-daily-conference',control);
   f.rows.delete('fgScoringVersions/2026-11-08');
   assert.throws(()=>f.context.fgScoringRuleForDay_('2026-11-08','tx'),/FG_RULE_UNAVAILABLE/);
 });

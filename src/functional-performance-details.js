@@ -1,6 +1,6 @@
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime, formatDisplayDate} from './date-format.js';
-import {activityCreditKey,activityScoreLabel,monthlyOccurrenceEntry,renderMonthlyOccurrenceCard,renderScoreHistory,renderScoreTopic} from './functional-activity-ranking.js';
+import {centralScoreVersion,activityCreditKey,activityScoreLabel,monthlyOccurrenceEntry,renderMonthlyOccurrenceCard,renderScoreHistory,renderScoreTopic} from './functional-activity-ranking.js';
 import {obligationScoreTopic,scoreActivityCard,scoredActivityCards,scoreEntryTopic} from './scoring-activity-links.js';
 
 const formatter=new Intl.NumberFormat('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:6});
@@ -23,9 +23,10 @@ export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new 
     if(!section.complete)add(section.source==='FC'?'INDICATORS':section.source,[],false);
     for(const entry of section.entries??[]){
       if(section.source==='FC'&&monthlyOccurrenceEntry(entry)){monthly.push(entry);continue;}
-      if(section.source==='FC'&&entry.label==='Registro de ocorrência'||!Number.isFinite(entry.points)||!entry.points||
+      const version=centralScoreVersion(section.source,entry);
+      if(section.source==='FC'&&entry.label==='Registro de ocorrência'||!Number.isFinite(entry.points)||!entry.points&&!version||
          entry.credit&&replacedCredits.has(activityCreditKey(entry.credit)))continue;
-      add(scoreEntryTopic(section.source,entry),[entry]);
+      add(scoreEntryTopic(section.source,entry),[{...entry,centralVersion:version}]);
     }
   }
   for(const row of topicContributions)if(row.points)add(row.topic,[{...row,label:row.title}]);
@@ -40,7 +41,7 @@ export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new 
       return '<li><div><strong>'+esc(row.label)+'</strong>'+
         (row.reference?'<span> · '+esc(row.reference)+'</span>':'')+
         (row.status?'<span> · '+esc(activityScoreLabel(row.status)??'')+'</span>':'')+
-        (date?'<small>'+esc(date)+'</small>':'')+'</div><strong class="functional-entry-points">'+esc(points)+'</strong></li>';
+        (date||row.centralVersion?'<small>'+esc([date,row.centralVersion].filter(Boolean).join(' · '))+'</small>':'')+'</div><strong class="functional-entry-points">'+esc(points)+'</strong></li>';
     });
     return renderScoreTopic(theme,list,items+
       (!complete?'<p>Há lançamentos deste módulo aguardando conferência.</p>':''),

@@ -312,7 +312,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       return;
     }
     const needsMerge=Array.isArray(base?.obligationCredits);
-    const summary=scorecard?.calculate(needsMerge?base:null);
+    let summary;
+    try{summary=scorecard?.calculate(needsMerge?base:null);}
+    catch{scorecardFailed=true;}
     const status=base?'':'<p role="status">'+(
         value.state==='UNREAD'?'Carregando pontuação consolidada…':
         value.state==='UNAVAILABLE'?'A pontuação consolidada ainda não pôde ser confirmada. Reabra o painel para tentar novamente.':
@@ -324,7 +326,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(obligationScoreTopic(row)==='MONTHLY')mandatory.set(key,row);
       else obligations.push(row);
     }
-    const canRenderDetails=base&&(!needsMerge||summary||scorecardFailed);
+    const canRenderDetails=base&&(!needsMerge||summary||scorecardFailed&&!base.centralScoringFrom);
     const details=canRenderDetails&&performanceEntries?.updatedAt===base.updatedAt?performanceEntries:null;
     let activities=renderFunctionalPerformanceDetails(details??{sections:[]},summary?.replacedCredits,{
       available:!!details,topicContributions,obligations
@@ -885,7 +887,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const performance=new Map(native.rows.map(row=>[row.uid,row]));
         const rules=new Map(native.rules.map(row=>[row.documentId,row]));
         const contributions=new Map(native.totals.map(row=>[row.uid,row.cents/100]));
-        rows=buildActivityRanking(roster,performance,rules,contributions);
+        rows=buildActivityRanking(roster,performance,rules,contributions,native.centralScoringFrom);
         canInspectAllActivityScores=administrator&&native.canInspectAllActivityScores===true;
         const monitorOpen=result.querySelector?.('.functional-ranking-monitor')?.open;
         result.innerHTML=reloadButton+renderRankingMonitor(native.rankingMonitor,native.totals)+
@@ -958,7 +960,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const {fiControlRequest}=await import('./fi-control-client.js');
       const {items}=await fiControlRequest('actions.finalList',{},uid,{signal:AbortSignal.timeout(15000)});
       if(!current())return;
-      status.textContent=items.length?'Cada ciência vale 1 ponto.':'Nenhuma ação concluída disponível para ciência.';
+      status.textContent=items.length?'O crédito é registrado uma vez por ciência.':'Nenhuma ação concluída disponível para ciência.';
       for(const item of items){
         const line=body.ownerDocument.createElement('li'),name=body.ownerDocument.createElement('p');
         const button=body.ownerDocument.createElement('button');
@@ -966,13 +968,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         button.className='secondary-button';
         button.type='button';
         button.disabled=item.acknowledged;
-        button.textContent=item.acknowledged?'Ciência registrada · +1 ponto':'Registrar ciência';
+        const caption=(done,points)=>(done?'Ciência registrada':'Registrar ciência')+(Number.isFinite(points)?' · +'+pointLabel(points):'');
+        button.textContent=caption(item.acknowledged,item.points);
         button.onclick=async()=>{
           if(!current()||button.disabled)return;
           button.disabled=true;
           try{
-            await fiControlRequest('actions.acknowledge',{source:item.source,reference:item.reference},uid,{signal:AbortSignal.timeout(15000)});
-            if(current()){button.textContent='Ciência registrada · +1 ponto';status.textContent='O crédito já foi registrado no ranking.';}
+            const receipt=await fiControlRequest('actions.acknowledge',{source:item.source,reference:item.reference},uid,{signal:AbortSignal.timeout(15000)});
+            if(current()){button.textContent=caption(true,receipt.points);status.textContent='O crédito já foi registrado no ranking.';}
           }catch{
             if(current()){button.disabled=false;status.textContent='Não foi possível confirmar a ciência. Tente novamente.';}
           }

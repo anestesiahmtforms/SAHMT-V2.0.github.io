@@ -1,6 +1,6 @@
 import {managementTaskIsReviewable, managementTaskPoints} from '../src/management-task-points.js';
 import {folderReadable} from '../server/folder-read-policy.js';
-import {recordActionCredit} from './action-credit.js';
+import {fiScoringPolicy,recordActionCredit} from './action-credit.js';
 import {fiError} from './store.js';
 
 export const managementTaskCollections = ['activities', 'activityInteractions', 'managementAreas', 'users', 'runtimePolicy', 'evaluationRuntime'];
@@ -71,6 +71,10 @@ export function createManagementTaskApproval({fb, fk, people, now = Date.now}) {
       area: byArea.get(data.managementAreaId)?.name, completedAt: data.completedAt,
       responsibleName: profiles[index]?.displayName || profiles[index]?.name,
       points: states[index]?.points ?? null}));
+    if(items.some(item=>item.points===null)){
+      const policy=await fiScoringPolicy(fk,'fi-task-minimum',now());
+      for(const item of items)if(item.points===null)item.minimumPoints=policy.minimumPoints;
+    }
     return {items, nextCursor: page.length === limit ? page.at(-1).path : null};
   }
 
@@ -104,9 +108,9 @@ export function createManagementTaskApproval({fb, fk, people, now = Date.now}) {
   async function approve(actor, input) {
     const {activityId, points} = input;
     const cents = Math.round(points * 100);
-    const {minimum, maximum} = managementTaskPoints;
+    const {maximum} = managementTaskPoints;
     if (!idValid(activityId) || Object.keys(input).length !== 2 || !Number.isFinite(points) ||
-        cents < minimum * 100 || cents > maximum * 100 || Math.abs(cents - points * 100) > 1e-6) {
+        cents <= 0 || cents > maximum * 100 || Math.abs(cents - points * 100) > 1e-6) {
       throw fiError('FI_INPUT_INVALID', 400);
     }
     const id = stateId(activityId);
@@ -118,9 +122,10 @@ export function createManagementTaskApproval({fb, fk, people, now = Date.now}) {
         throw fiError('FI_ACTION_CHANGED', 409);
       }
       const timestamp = now();
-      await recordActionCredit(tx, {id, uid, cents, title: 'Conclusão de tarefa de Gestão', actorUid: actor.uid, timestamp});
+      const policy=await fiScoringPolicy(tx,'fi-task-minimum',timestamp);
+      await recordActionCredit(tx, {policy, id, uid, cents, title: 'Conclusão de tarefa de Gestão', actorUid: actor.uid, timestamp});
       tx.create(reviews, id, {id, source: 'managementTasks', reference: activityId, responsibleUid: uid,
-        approvedBy: actor.uid, approvedAt: timestamp, points, version: 1});
+        approvedBy: actor.uid, approvedAt: timestamp, points, ...policy, version: 1});
       return {points};
     });
   }

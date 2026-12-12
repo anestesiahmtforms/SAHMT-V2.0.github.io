@@ -308,3 +308,116 @@ test('the producer edition bound in the Central controls only future completions
   assert.equal(survey.id,'SURVEY-vaccination~2026');
   assert.equal(survey.producer,'Histórico Vacinal');
 });
+
+test('os dois extratos exibem a versão da Central e o zero confirmado sem ressuscitar a ciência substituída',()=>{
+ const sections=[{source:'FB',complete:true,entries:[
+  {label:'Ciência de material',points:3,when:deadline,ruleId:'document-read',ruleVersion:2,credit:{kind:'TRAINING',activityId:'course'}},
+  {label:'Avaliação de conteúdo',points:0,when:deadline,ruleId:'document-exam',ruleVersion:4}
+ ]}];
+ const replacedCredits=new Set([JSON.stringify(['TRAINING','course',null])]);
+ for(const html of [renderFunctionalPerformanceDetails({sections},replacedCredits),
+    renderRankingActivityDetails({replacedCredits,activities:new Map()},sections)]){
+  assert.match(html,/Avaliação de conteúdo[\s\S]*Central · versão 4[\s\S]*0 pontos/);
+  assert.doesNotMatch(html,/Ciência de material|Central · versão 2/);
+ }
+});
+
+test('extratos FC mantêm regras da Central com zero sem expor identificadores internos',()=>{
+ const sections=[{source:'FC',complete:true,entries:[{label:'Análise crítica de indicador',ruleId:'indicator-analysis',points:0,ruleVersion:7,when:deadline}]}];
+ for(const html of [renderFunctionalPerformanceDetails({sections}),renderRankingActivityDetails({activities:new Map(),replacedCredits:new Set()},sections)]){
+  assert.match(html,/Análise crítica de indicador[\s\S]*Central · versão 7/);
+  assert.doesNotMatch(html,/indicator-analysis/);
+ }
+});
+
+test('extratos distinguem os créditos de pesquisa, histórico e comprovantes antes e depois da convocação',()=>{
+ const credit={kind:'SURVEY',activityId:'stress',edition:'2026'};
+ const sections=[{source:'FE',complete:true,entries:[
+  {label:'Estresse e Fadiga',ruleId:'participation-stress',points:0,ruleVersion:4,when:deadline,credit},
+  {label:'Meu Histórico Vacinal',ruleId:'vaccination-history',points:2,ruleVersion:5,when:deadline},
+  {label:'Comprovante do Histórico Vacinal',ruleId:'vaccination-proof',points:3,ruleVersion:6,when:deadline}
+ ]},{source:'FC',complete:true,entries:[
+  {label:'Comprovante do Cadastro Profissional',ruleId:'professional-proof',points:8,ruleVersion:7,when:deadline}
+ ]}];
+ for(const replacedCredits of [new Set(),new Set([JSON.stringify(['SURVEY','stress','2026'])])]){
+  for(const html of [renderFunctionalPerformanceDetails({sections},replacedCredits),renderRankingActivityDetails({activities:new Map(),replacedCredits},sections)]){
+   for(const version of [5,6,7])assert.ok(html.includes('Central · versão '+version));
+   assert.equal(html.includes('Central · versão 4'),!replacedCredits.size);
+   assert.doesNotMatch(html,/participation-stress|vaccination-proof|professional-proof/);
+  }
+ }
+});
+
+test('a reabertura de dezembro inclui as 18h e substitui o recibo da edição apenas uma vez',()=>{
+ const due=Date.parse('2026-12-07T18:00:00-03:00');
+ const rules=new Map([['SURVEY',{points:1}],['SURVEY-epidemiological~2026',{points:6}]]);
+ const pending=row('epidemiological','OVERDUE',{deadlineAt:due});
+ for(const [offset,net] of [[-1,6],[0,6],[1,-1]]){
+  const result=summarizeActivityScore({total:4,obligationCredits:[{...credit,points:4,earnedAt:due+offset}]},
+   [pending,pending],rules);
+  assert.equal(result.total,net);
+  assert.equal(result.replacedCredits.size,1);
+ }
+});
+
+test('Central FF aplica vencimento, mês e autoavaliação pela data correta e exibe a versão',()=>{
+ const from=deadline-100,base={centralScoringFrom:from,total:0,obligationCredits:[]};
+ const rules=new Map([
+  ['obligation-late',{points:7,version:2,updatedAt:deadline+1,revisions:[{points:3,version:1,updatedAt:from}]}],
+  ['obligation-monthly',{points:4,version:1,updatedAt:from,revisions:[]}],
+  ['obligation-self',{points:0,version:1,updatedAt:from,revisions:[]}]
+ ]);
+ const late=row('professional','LATE',{completedAt:deadline+20});
+ const items=[late,late,row('professional','OVERDUE'),row(FUNCTIONAL_SELF_EVALUATION_ID,'COMPLETED',{edition:'a'.repeat(32)}),
+  row('monthly-pending-activities','MONTHLY_PENDING',{kind:'MONTHLY',edition:'2027-01',completedAt:null,deadlineAt:deadline+30,pendingCount:2})];
+ const summary=summarizeActivityScore(base,items,rules);
+ assert.equal(summary.total,-11);
+ assert.deepEqual([...summary.activities.values()].map(r=>[r.points,r.ruleVersion]),[[-3,1],[0,1],[-8,1]]);
+ const [group]=buildActivityRanking([person('r','Ana','resident',items)],new Map(),rules,new Map(),from);
+ assert.equal(group.total,summary.total);
+ assert.match(renderRankingActivityDetails(group),/Central · versão 1/);
+ assert.match(renderFunctionalPerformanceDetails({sections:[]},new Set(),{obligations:[summary.activities.values().next().value]}),/Central · versão 1/);
+ assert.equal(summarizeActivityScore(base,[{...late,deadlineAt:from-1}],rules).total,-1);
+ assert.equal(summarizeActivityScore(base,[{...late,deadlineAt:deadline+1}],rules).total,-7);
+});
+
+test('Central FF escolhe edição, atividade e padrão sem inventar pontos ou duplicar a participação',()=>{
+ const from=deadline-100,base={centralScoringFrom:from,total:4,obligationCredits:[{...credit,points:4}]};
+ const rules=new Map([['SURVEY',{points:2,version:3,updatedAt:from-10}],
+  ['SURVEY-epidemiological',{points:3,version:2,updatedAt:from+40,revisions:[]}],
+  ['SURVEY-epidemiological~2026',{points:0,version:1,updatedAt:from+80,revisions:[]}]]);
+ for(const [offset,expected,version] of [[0,2,3],[40,3,2],[80,0,1]]){
+  const item=row('epidemiological','COMPLETED',{completedAt:from+offset});
+  const result=summarizeActivityScore(base,[item,item],rules);
+  assert.equal(result.total,expected);assert.equal(result.replacedCredits.size,1);
+  assert.equal([...result.activities.values()][0].ruleVersion,version);
+ }
+ assert.equal(summarizeActivityScore(base,[row('vaccination','COMPLETED')],rules).total,4);
+ assert.throws(()=>summarizeActivityScore(base,[row('professional','OVERDUE')],rules),/RULE_REQUIRED/);
+ assert.throws(()=>summarizeActivityScore(base,[row('professional','COMPLETED',{completedAt:null})],rules),/EVIDENCE_REQUIRED/);
+ assert.throws(()=>summarizeActivityScore(base,[row('professional','COMPLETED')],new Map()),/RULE_REQUIRED/);
+ rules.set('obligation-late',{points:3,version:4,updatedAt:deadline,revisions:[{points:1,version:1,updatedAt:from}]});
+ assert.throws(()=>summarizeActivityScore(base,[row('professional','OVERDUE')],rules),/RULE_INVALID/);
+});
+
+test('FF não concede bônus por antecipação e ignora cancelamento sem exigir regra de débito',()=>{
+ const from=deadline-100,base={centralScoringFrom:from,total:0,obligationCredits:[]};
+ const rules=new Map([['SURVEY',{points:2,version:1,updatedAt:from,revisions:[]}]]);
+ const early=row('professional','COMPLETED',{completedAt:from});
+ const cancelled=row('climate','CANCELLED',{completedAt:null});
+ assert.equal(summarizeActivityScore(base,[cancelled],rules).total,0);
+ assert.equal(summarizeActivityScore(base,[early,early,cancelled],rules).total,2);
+ assert.equal(summarizeActivityScore(base,[row('professional','COMPLETED')],rules).total,2);
+});
+
+test('a prorrogação da FF respeita o prazo vigente na data comprovada pela origem',()=>{
+ const dueAt=Date.parse('2026-12-07T18:00:00-03:00'),from=dueAt+3600000;
+ const message={activity:{kind:'SURVEY',id:'climate',cycle:'2026'},
+  activityDeadlineHistory:[{from:dueAt-864000000,dueAt:dueAt-86400000},{from,dueAt:from+3600000}]};
+ const status=sourceCompletedAt=>obligationScoreStatus(message,{status:'COMPLETED',completedAt:from+7200000,sourceCompletedAt},from+7200000);
+ assert.equal(status(dueAt),'COMPLETED');
+ assert.equal(status(from-1),'LATE');
+ assert.equal(status(from),'COMPLETED');
+ assert.equal(status(from+3600000),'COMPLETED');
+ assert.equal(status(from+3600001),'LATE');
+});

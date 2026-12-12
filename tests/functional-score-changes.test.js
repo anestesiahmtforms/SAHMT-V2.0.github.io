@@ -66,6 +66,11 @@ test('Firestore markers detect committed revisions, including changes without a 
   proofLimit=0;
   assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   proofLimit=1;
+  scope.fkConfig_={...functionalDeploymentConfig,centralScoringFrom:new Date(cutoff+1).toISOString()};
+  assert.equal(scope.fkScoresChanged_(before,cutoff),false);
+  scope.fkConfig_.centralScoringFrom=new Date(cutoff).toISOString();
+  assert.equal(scope.fkScoresChanged_(before,cutoff),true);
+  scope.fkConfig_=functionalDeploymentConfig;
   initialPublication=true;
   assert.equal(scope.fkScoresChanged_(before,cutoff),true);
   initialPublication=false;
@@ -101,7 +106,7 @@ test('FK shares one demand check across viewers, retries after failure and recov
    LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock(){}})},
    PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})}};
  vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
- scope.fkScoresChanged_=()=>{checks++;if(fail)throw Error('PENDING');scope.fkRecordRankingCheck_('ok',{});return false;};
+ scope.fkScoresChanged_=()=>{checks++;if(fail)throw Error('PENDING');scope.fkRecordRankingCheck_('ok',{},scope.fkCentralScoringFrom_(now-10000));return false;};
  scope.consolidateTeamPerformance_=()=>{rebuilds++;return {code:'FK_PERFORMANCE_SYNCED'};};
  const demand=()=>scope.syncChangedScores_();
  for(let i=0;i<100;i++)demand();
@@ -115,7 +120,17 @@ test('FK shares one demand check across viewers, retries after failure and recov
  assert.equal(checks,2);
  now++;fail=false;demand();
  assert.equal(checks,3);
- demand();assert.equal(checks,3);
+ scope.fkConfig_={...functionalDeploymentConfig,centralScoringFrom:new Date(now-15000).toISOString()};
+ demand();assert.equal(checks,4);
+ props.set('FK_PERFORMANCE_UPDATED_AT',String(now-10000));
+ now+=1000;
+ demand();assert.equal(checks,4);
+ // Changing an already effective date or removing it must bypass the shared cache.
+ scope.fkConfig_={...functionalDeploymentConfig,centralScoringFrom:new Date(now-25000).toISOString()};
+ demand();assert.equal(checks,5);
+ scope.fkConfig_=functionalDeploymentConfig;
+ demand();assert.equal(checks,6);
+ demand();assert.equal(checks,6);
  now+=86400000;
  assert.equal(rebuilds,0);
  demand();assert.equal(rebuilds,1);
@@ -148,4 +163,22 @@ test('FK caches only authorized group batches and picks up changes to totals and
  allowed=false;assert.throws(open,/FK_AUTH_DENIED/);assert.equal(checks,2);
  allowed=true;batch++;open();assert.equal(full,6);
  cache.clear();open();assert.equal(full,9);
+});
+
+test('FK restringe a vigência desta publicação à produção e respeita a reversão explícita',()=>{
+ const at=Date.parse('2026-12-12T19:25:00.000Z');
+ const scope={ScriptApp:{getScriptId:()=>'1j2gEzrWUxS5ktin4e38LG_ocLG2bHeP_vHl0lIua2aYA-pX1n2iz5hQr'}};
+ vm.runInNewContext(gateway,scope);
+ scope.fkConfig_={...functionalDeploymentConfig};
+ assert.equal(scope.fkCentralScoringFrom_(at),null);
+ scope.fkConfig_.fkProject='sahmt-funcional-fk';
+ assert.equal(scope.fkCentralScoringFrom_(at-1),null);
+ assert.equal(scope.fkCentralScoringFrom_(at),at);
+ scope.fkConfig_.centralScoringFrom=false;
+ assert.equal(scope.fkCentralScoringFrom_(at),null);
+ scope.fkConfig_.centralScoringFrom=new Date(at-200).toISOString();
+ assert.equal(scope.fkCentralScoringFrom_(at),at-200);
+ delete scope.fkConfig_.centralScoringFrom;
+ scope.ScriptApp.getScriptId=()=>'development';
+ assert.equal(scope.fkCentralScoringFrom_(at),null);
 });

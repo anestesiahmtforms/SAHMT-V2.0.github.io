@@ -1,7 +1,7 @@
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime} from './date-format.js';
-import {activityEditionKey,decemberSurveyReopening,isFunctionalSelfEvaluation,keepActivityScore,monthlyPendingTitle,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
+import {activityEditionKey,decemberSurveyReopening,isFunctionalSelfEvaluation,keepActivityScore,monthlyPendingTitle} from '../communication/obligations.js';
 
 import {creditActivityRuleIds,obligationScoreTopic,scoreActivityCard,scoredActivityCards,scoreEntryTopic} from './scoring-activity-links.js';
 export {activityRuleId} from './scoring-activity-links.js';
@@ -10,26 +10,48 @@ export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTI
 export const toRankedActivity=({kind,activityId,edition})=>({kind,id:activityId,
   ...(kind==='TRAINING'?{version:edition}:{cycle:edition})});
 
-function pointsAt(rule,completedAt){
-  if(!Array.isArray(rule?.revisions))return rule?.points;
-  const at=Number.isFinite(completedAt)?completedAt:Date.parse(completedAt);
-  for(let i=rule.revisions.length;i>=0;i--){
-    const entry=i===rule.revisions.length?rule:rule.revisions[i];
-    const time=entry.updatedAt;
-    const start=time?.toMillis?.()??(typeof time==='number'?time:Date.parse(time));
-    if(entry.baseline===true||start<=at)return entry.points;
+const legacyLatePoints=-1;
+const ruleTime=value=>value?.toMillis?.()??(typeof value==='number'?value:Date.parse(value));
+
+function revisionAt(rule,at,strict){
+  if(!rule)return;
+  if(!strict&&!Array.isArray(rule.revisions))return rule;
+  if(strict&&rule.revisions!==undefined&&!Array.isArray(rule.revisions))throw Error('FK_OBLIGATION_RULE_INVALID');
+  const entries=[...(rule.revisions??[]),rule];
+  let applied,previous;
+  for(const entry of entries){
+    const start=ruleTime(entry?.updatedAt);
+    if(strict&&(!Number.isSafeInteger(start)||start<=0||!Number.isInteger(entry.points)||entry.points<0||entry.points>1000||
+        !Number.isSafeInteger(entry.version)||entry.version<1||
+        previous&&(start<ruleTime(previous.updatedAt)||entry.version!==previous.version+1||entry.baseline===true)))
+      throw Error('FK_OBLIGATION_RULE_INVALID');
+    if(entry.baseline===true||start<=at)applied=entry;
+    previous=entry;
   }
+  return applied;
 }
 
-export function activityScorePoints(activity,status,rules,pendingCount,completedAt){
-  if(status==='MONTHLY_PENDING')return (Number.isSafeInteger(pendingCount)&&pendingCount>0?pendingCount:0)*OBLIGATION_LATE_POINTS;
-  if(status==='LATE'||status==='OVERDUE')return OBLIGATION_LATE_POINTS;
-  if(isFunctionalSelfEvaluation(activity))return 1;
-  for(const id of creditActivityRuleIds(activity)){
-    const points=pointsAt(rules.get(id),completedAt);
-    if(points!=null)return points;
+function obligationDecision(activity,row,rules,from){
+  const monthly=row.status==='MONTHLY_PENDING';
+  const debit=monthly||row.status==='LATE'||row.status==='OVERDUE';
+  const at=debit?row.deadlineAt:row.completedAt;
+  const count=monthly?row.pendingCount:1;
+  if(from!=null&&(!Number.isSafeInteger(from)||from<=0||!Number.isSafeInteger(at)||at<=0||
+    !Number.isSafeInteger(count)||count<1||!debit&&row.status!=='COMPLETED'))throw Error('FK_OBLIGATION_EVIDENCE_REQUIRED');
+  const active=from!=null&&at>=from;
+  const self=isFunctionalSelfEvaluation(activity);
+  if(!active&&debit)return {points:(Number.isSafeInteger(count)&&count>0?count:0)*legacyLatePoints};
+  if(!active&&self)return {points:1};
+  const ids=monthly?['obligation-monthly']:debit?['obligation-late']:self?['obligation-self']:creditActivityRuleIds(activity);
+  for(const id of ids){
+    const selected=revisionAt(rules.get(id),at,active);
+    if(selected?.points==null)continue;
+    if(!active)return {points:selected.points};
+    return {points:selected.points===0?0:(debit?-count:1)*selected.points,
+      ruleId:id,ruleVersion:selected.version,centralVersion:'Central · versão '+selected.version};
   }
-  return 1;
+  if(active)throw Error('FK_OBLIGATION_RULE_REQUIRED');
+  return {points:1};
 }
 
 const pointsFormat=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
@@ -51,10 +73,11 @@ function monthlyActivityAfterSurveyCredits(row,credits){
   return {...row,pendingCount,title:monthlyPendingTitle(pendingCount)};
 }
 
-export function summarizeActivityScore(base,items,rules){
+export function summarizeActivityScore(base,items,rules,from=base?.centralScoringFrom){
   const credits=new Map((base?.obligationCredits||[]).map(credit=>[activityCreditKey(credit),credit]));
   const activities=new Map();
   for(let row of items){
+    if(row.status==='CANCELLED')continue;
     // FF receipts and native survey awards can reach the ranking independently.
     if(row.status==='MONTHLY_PENDING'&&row.pendingSurveys?.length){
       row=monthlyActivityAfterSurveyCredits(row,credits);
@@ -64,13 +87,13 @@ export function summarizeActivityScore(base,items,rules){
     const credit=credits.get(activityCreditKey(row));
     const reopening=decemberSurveyReopening(activity,row.deadlineAt);
     const onTime=credit?.kind==='SURVEY'&&Number.isSafeInteger(credit.earnedAt)&&
-      (reopening&&row.deadlineAt===reopening.dueAt?credit.earnedAt<=row.deadlineAt:credit.earnedAt<row.deadlineAt);
+      (reopening?credit.earnedAt<=row.deadlineAt:credit.earnedAt<row.deadlineAt);
     const status=row.status==='OVERDUE'&&onTime?'COMPLETED':row.status;
     const completedAt=row.completedAt??(onTime?credit.earnedAt:row.completedAt);
     // The confirmed vaccination record supplies the single credit for this theme.
     if(row.kind==='SURVEY'&&row.activityId==='vaccination'&&status==='COMPLETED')continue;
     keepActivityScore(activities,key,{...row,status,completedAt,
-      points:activityScorePoints(activity,status,rules,row.pendingCount,completedAt)});
+      ...obligationDecision(activity,{...row,status,completedAt},rules,from)});
   }
   const replacedCredits=new Set();
   let otherPoints=base?.total??0,activityPoints=0;
@@ -87,7 +110,7 @@ export function summarizeActivityScore(base,items,rules){
   return {total,otherPoints,activities,replacedCredits};
 }
 
-export function buildActivityRanking(people,performance,rules,contributionTotals=new Map()){
+export function buildActivityRanking(people,performance,rules,contributionTotals=new Map(),from){
   return people.flatMap(person=>{
     const group=recipientCategory(person)?.id;
     if(!group||!Object.hasOwn(rankingGroups,group))return [];
@@ -96,7 +119,7 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
       (group==='EFETIVO'&&snapshot?.institutionalGroup===undefined)?snapshot:null;
     const rows=base&&!Array.isArray(base.obligationCredits)
       ?person.items.filter(row=>row.kind==='MONTHLY') : person.items;
-    const summary=summarizeActivityScore(base,rows,rules);
+    const summary=summarizeActivityScore(base,rows,rules,from);
     const contributionPoints=contributionTotals.get(person.uid)??0;
     summary.total=Number((summary.total+contributionPoints).toFixed(6));
     summary.contributionPoints=contributionPoints;
@@ -217,21 +240,28 @@ function rankingEntrySource(source,entry){
   return scoreEntryTopic(source,entry);
 }
 
+export function centralScoreVersion(source,entry){
+  return (source==='FB'&&['document-read','document-exam'].includes(entry.ruleId)||
+    source==='FC'&&['event-pre','event-final','indicator-input','indicator-analysis','indicator-pre','indicator-final','professional-proof'].includes(entry.ruleId)||
+    source==='FE'&&['participation-climate','participation-stress','participation-epidemiological','vaccination-history','vaccination-proof'].includes(entry.ruleId))&&
+    Number.isSafeInteger(entry.ruleVersion)&&entry.ruleVersion>0?'Central · versão '+entry.ruleVersion:'';
+}
+
 export function renderRankingActivityDetails(person, sections=[], {available=true}={}){
   const grouped=new Map(),monthly=[];
-  function add(source,name,when,points){
+  function add(source,name,when,points,version){
     if(!Number.isFinite(points)||!name)return;
     const theme=scoreActivityCard(source);
     if(!grouped.has(theme))grouped.set(theme,[]);
-    grouped.get(theme).push({name,when,points});
+    grouped.get(theme).push({name,when,points,version});
   }
   for(const section of sections)for(const entry of section.entries??[]){
     if(section.source==='FC'&&monthlyOccurrenceEntry(entry))monthly.push(entry);
     else if(!(section.source==='FC'&&entry.label==='Registro de ocorrência')&&
       (!entry.credit||!person.replacedCredits.has(activityCreditKey(entry.credit))))
-      add(rankingEntrySource(section.source,entry),entry.label,entry.when,entry.points);
+      add(rankingEntrySource(section.source,entry),entry.label,entry.when,entry.points,centralScoreVersion(section.source,entry));
   }
-  for(const row of person.activities.values())add(obligationScoreTopic(row),row.title,row.completedAt??row.deadlineAt,row.points);
+  for(const row of person.activities.values())add(obligationScoreTopic(row),row.title,row.completedAt??row.deadlineAt,row.points,row.centralVersion);
   const occurrenceTheme=scoreActivityCard('OCCURRENCES');
   const occurrenceCard=monthly.length?renderMonthlyOccurrenceCard(monthly):
     renderScoreTopic(occurrenceTheme,[],'',5,{available});
@@ -242,7 +272,7 @@ export function renderRankingActivityDetails(person, sections=[], {available=tru
         const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
           ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
           :entry.when?formatDisplayDateTime(entry.when):'';
-        return '<li><div><strong>'+esc(entry.name)+'</strong><small>'+esc(date||'Data e hora indisponíveis')+
+        return '<li><div><strong>'+esc(entry.name)+'</strong><small>'+esc([date||'Data e hora indisponíveis',entry.version].filter(Boolean).join(' · '))+
           '</small></div><strong class="functional-entry-points">'+esc(pointLabel(entry.points))+'</strong></li>';
     }),index,{available:available||entries.length>0});
   }).join('');

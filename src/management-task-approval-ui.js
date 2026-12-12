@@ -7,9 +7,10 @@ export function mountManagementTaskApprovals(host, {request, current}) {
   const cards = panel.querySelector('[data-task-cards]');
   const status = panel.querySelector('[role="status"]');
   const more = panel.querySelector('button');
-  const {minimum, maximum, step} = managementTaskPoints;
+  const {maximum, step} = managementTaskPoints;
 
   function renderTask(task) {
+    const minimum=task.minimumPoints??managementTaskPoints.minimum;
     const card = host.ownerDocument.createElement('article');
     card.className = 'fi-contribution-card';
     card.innerHTML = '<h4></h4><p></p><div></div><p role="status"></p>';
@@ -41,6 +42,8 @@ export function mountManagementTaskApprovals(host, {request, current}) {
       } catch (error) {
         if (!current()) return;
         message.textContent = ({
+          FI_SCORING_UNAVAILABLE:'A regra de pontuação está indisponível. Nenhum ponto foi lançado.',
+          FI_INPUT_INVALID:'Confira o valor e reabra Ações para consultar o mínimo vigente.',
           FI_ACTION_CHANGED: 'A aprovação já foi registrada. Reabra Ações para consultar.',
           FI_FORBIDDEN: 'Sua autorização para revisar esta tarefa não está ativa.',
           FI_ACTION_MEMBER_NOT_ELIGIBLE: 'O responsável precisa ter acesso ativo ao app.',

@@ -2,19 +2,15 @@ import {collection,doc,documentId,getDocFromServer,getDocsFromServer,limit,order
 import {getOperationalModuleDatabase} from './operational-module-firebase.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {getFunctionalFirestore} from './functional-firebase.js';
-import {fjRuleForDay,fjScoringConfigId} from './fj-scoring-policy.js';
+import {fjPublishedRule,fjScoringConfigId} from './fj-scoring-policy.js';
 
 const types=['Ausência','Ausencia','Falta','AUSENCIA','FALTA','AUSÊNCIA'];
 const pageSize=12;
 export async function openAbsenceReview(host, uid, current) {
-  const [db,rule]=await Promise.all([
-    getOperationalModuleDatabase('FJ',uid,{realtime:true}),
-    getDocFromServer(doc(getFunctionalFirestore(),'functionalScoringRules','absence-debit'))
-  ]);
+  const db=await getOperationalModuleDatabase('FJ',uid,{realtime:true});
   const config=(await getDocFromServer(doc(db,'fjScoringConfig',fjScoringConfigId))).data();
   if (!current()) return;
-  const value=rule.data()?.points;
-  const suggested=Number.isInteger(value)&&value>=0&&value<=1000?value:12;
+  let legacySuggestion;
   host.innerHTML = '<h3>Ausências pendentes de pontuação</h3><div data-rows></div><p role="status"></p><button type="button" data-more>Carregar ausências</button>';
   const list = host.querySelector('[data-rows]'), more = host.querySelector('[data-more]'), status = host.querySelector('[role=status]');
   let cursor;
@@ -39,7 +35,13 @@ export async function openAbsenceReview(host, uid, current) {
         form.className = 'functional-scoring-form';
         form.innerHTML = '<h4>'+esc(event.memberSigla)+' · '+esc(event.date)+'</h4><label>Justificativa da decisão<textarea name="reason" required maxlength="1000"></textarea></label><label>Pontos a lançar<input type="number" step="1" max="0" min="-1000" name="points" required></label><button class="secondary-button">Confirmar decisão</button><p role="status"></p>';
         const scheduledRule=fjRuleForDay(config?.versions??[],event.date);
-        form.elements.points.value = -(scheduledRule?.absenceDebit??suggested);
+        if(!scheduledRule&&legacySuggestion===undefined){
+          const old=await getDocFromServer(doc(getFunctionalFirestore(),'functionalScoringRules','absence-debit'));
+          if(!current())return;
+          const value=old.data()?.points;
+          legacySuggestion=Number.isInteger(value)&&value>=0&&value<=1000?value:12;
+        }
+        form.elements.points.value = -(scheduledRule?.absenceDebit??legacySuggestion);
         form.onsubmit = async e => {
           e.preventDefault();
           if (!current() || form.querySelector('button').disabled) return;

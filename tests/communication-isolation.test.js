@@ -14,7 +14,7 @@ function fixture(){
  ]),calls=[];
  const get=async(c,k)=>structuredClone(data.get(c+'/'+k)||null);
  const page=async(c,{filters=[],cursor='',limit=20}={})=>[...data].filter(([k,v])=>k.startsWith(c+'/')&&k.split('/')[1]>cursor&&filters.every(([f,val])=>v[f]===val)).slice(0,limit).map(([k,v])=>({...structuredClone(v),id:k.split('/')[1]}));
- const store={get,page,getMany:(c,ks)=>Promise.all(ks.map(k=>get(c,k))),countPublished:async()=>0,transaction:async work=>work({get,countPublished:async()=>0,set:(c,k,v)=>data.set(c+'/'+k,v),create:(c,k,v)=>data.set(c+'/'+k,v)})};
+ const store={get,page,eligibleRecipients:async group=>(await page('users')).filter(row=>row.active&&row.access&&(!group||row.institutionalGroup===group)),getMany:(c,ks)=>Promise.all(ks.map(k=>get(c,k))),countPublished:async()=>0,transaction:async work=>work({get,countPublished:async()=>0,set:(c,k,v)=>data.set(c+'/'+k,v),create:(c,k,v)=>data.set(c+'/'+k,v)})};
  const foreign=new Proxy({},{get:(_t,key)=>async()=>{calls.push(key);throw Error('FOREIGN_FIREBASE_FORBIDDEN');}});
  const service=createCommunicationService({store,fa:foreign,fb:foreign,sources:{FC:foreign,FD:foreign,FE:foreign},now:()=>now,uuid:()=>crypto.randomUUID(),recipientEnabled:async()=>true,send:async()=>({status:'accepted'})});
  return {data,calls,execute:(action,input={},identity=actor)=>service.execute(action,input,identity)};

@@ -1,6 +1,11 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function mayWriteLiveActivities_() {
+      return request.auth == null || (!(request.auth.uid in ['dpQQwbRSRwUY9pQCTDgjQhGRO5g2', 'z5PsXmGoWUR6kgcUasZ6gEV6LZs1']) &&
+        !(request.auth.token.get('email', '') in ['sahmtbh@gmail.com', 'wx2901@gmail.com']));
+    }
+
     function signedGoogle() {
       return request.auth != null &&
         request.auth.token.firebase is map &&
@@ -20,15 +25,18 @@ service cloud.firestore {
 
     match /functionalScoringRules/{ruleId} {
       function validRevisions(d, previous) {
-        let tracked = ruleId in ['check-credit','check-debit','delay-debit','event-report','event-pre','event-final',
-          'indicator-input','indicator-analysis','indicator-pre','indicator-final','document-read','document-exam'];
+        let required = ruleId in ['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack','document-read','document-exam','event-pre','event-final','indicator-input',
+          'indicator-analysis','indicator-pre','indicator-final','participation-climate','participation-stress',
+          'participation-epidemiological','professional-proof','vaccination-history','vaccination-proof',
+          'obligation-self','obligation-late','obligation-monthly'];
+        let tracked = required || ruleId in ['check-credit','check-debit','delay-debit','event-report'];
         let history = previous.get('revisions',null);
         let activity = ruleId.matches('^(TRAINING|SURVEY)(-.+)?$');
         return activity ? ('revisions' in d && d.revisions is list && d.revisions.size() <= 1000 &&
           d.revisions == (previous.size() == 0 ? [] : history == null ?
             [{'points':previous.points,'version':previous.version,'updatedAt':previous.updatedAt,'baseline':true}] :
             history.concat([{'points':previous.points,'version':previous.version,'updatedAt':previous.updatedAt}]))) :
-          !('revisions' in d) ? history == null :
+          !('revisions' in d) ? history == null && !required :
           tracked && d.revisions is list && d.revisions.size() <= 1000 &&
           d.revisions == (history == null ? [] : history.concat([
             {'points':previous.points,'version':previous.version,'updatedAt':previous.updatedAt}
@@ -39,17 +47,18 @@ service cloud.firestore {
         return d.keys().hasOnly(['module','activity','points','version','updatedAt','updatedBy','revisions']) &&
           d.module is string && d.module.size() > 0 && d.module.size() <= 100 &&
           d.activity is string && d.activity.size() > 0 && d.activity.size() <= 240 &&
-          d.points is int && d.points >= 0 && d.points <= 1000 &&
+          d.points is int && d.points >= (ruleId in ['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack'] ? 1 : 0) && d.points <= 1000 &&
           d.version is int && d.updatedBy == request.auth.uid && d.updatedAt == request.time;
       }
       allow list: if scoreAdmin();
       allow get: if scoreAdmin() || (signedGoogle() &&
-        ruleId.matches('^(TRAINING|SURVEY)(-[A-Za-z0-9_.%:@+~-]{1,640})?$') &&
+        (ruleId in ['obligation-self','obligation-late','obligation-monthly'] ||
+         ruleId.matches('^(TRAINING|SURVEY)(-[A-Za-z0-9_.%:@+~-]{1,640})?$')) &&
         get(/databases/$(database)/documents/functionalProfiles/$(request.auth.uid)).data.uid == request.auth.uid);
-      allow create: if scoreAdmin() && !ruleId.matches('^custom-.*$') && validRule() && request.resource.data.version == 1 && validRevisions(request.resource.data,{});
-      allow update: if scoreAdmin() && !ruleId.matches('^custom-.*$') && validRule() && request.resource.data.version == resource.data.version + 1 &&
+      allow create: if mayWriteLiveActivities_() && (scoreAdmin() && !ruleId.matches('^custom-.*$') && validRule() && request.resource.data.version == 1 && validRevisions(request.resource.data,{}));
+      allow update: if mayWriteLiveActivities_() && (scoreAdmin() && !ruleId.matches('^custom-.*$') && validRule() && request.resource.data.version == resource.data.version + 1 &&
         request.resource.data.module == resource.data.module && request.resource.data.activity == resource.data.activity &&
-        validRevisions(request.resource.data,resource.data);
+        validRevisions(request.resource.data,resource.data));
     }
 
     match /functionalProfiles/{uid} {
@@ -88,10 +97,10 @@ service cloud.firestore {
           total.lastScore == scoreId && total.updatedAt == request.time;
       }
       allow read: if scoreAdmin() || (signedGoogle() && resource.data.uid == request.auth.uid);
-      allow create: if scoreAdmin() && request.resource.data.version == 1 && (validScore() || validAdministrativeAdjustment());
-      allow update: if scoreAdmin() && validScore() &&
+      allow create: if mayWriteLiveActivities_() && (scoreAdmin() && request.resource.data.version == 1 && (validScore() || validAdministrativeAdjustment()));
+      allow update: if mayWriteLiveActivities_() && (scoreAdmin() && validScore() &&
         request.resource.data.uid == resource.data.uid && request.resource.data.source == resource.data.source &&
-        request.resource.data.version == resource.data.version + 1;
+        request.resource.data.version == resource.data.version + 1);
       allow delete: if false;
     }
 
@@ -109,8 +118,8 @@ service cloud.firestore {
       }
       allow get: if scoreAdmin() || (signedGoogle() && request.auth.uid == uid);
       allow list: if scoreAdmin();
-      allow create: if scoreAdmin() && validTotal(0);
-      allow update: if scoreAdmin() && validTotal(resource.data.cents);
+      allow create: if mayWriteLiveActivities_() && (scoreAdmin() && validTotal(0));
+      allow update: if mayWriteLiveActivities_() && (scoreAdmin() && validTotal(resource.data.cents));
       allow delete: if false;
     }
 

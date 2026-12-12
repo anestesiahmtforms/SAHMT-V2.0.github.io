@@ -6,7 +6,7 @@ const expectedLegacy={MANAGEMENT_TASK:['MANAGEMENT_TASK_COMPLETION','management-
 const participationKey=p=>JSON.stringify([p.uid,p.activityId,p.creditScopeId,p.version,p.responseId]);
 // Caller supplies only records read by the executor from the fixed FB database.
 // Project location alone is not evidence: external awards are also stored in FB.
-export function nativeFbAward(award,{configs,scores,participations,formParticipations,firstLedger,effectiveFrom=Infinity}={}){
+function nativeFbAward(award,{configs,scores,participations,formParticipations,firstLedger,effectiveFrom=Infinity}={}){
  if(!award||award.category!=='PERFORMANCE'||forbidden.has(award.modality)||typeof award.points!=='number'||!Number.isFinite(award.points)||Math.abs(award.points)>1000000||!award.uid||!award.id)return null;
  const original=award.sourceType==='ADMIN_CORRECTION'?firstLedger.get(award.id):award;
  if(!original||original.uid!==award.uid||original.modality!==award.modality)return null;
@@ -15,7 +15,7 @@ export function nativeFbAward(award,{configs,scores,participations,formParticipa
  if(original.sourceType==='GOOGLE_FORM'&&['ACKNOWLEDGEMENT','TEST'].includes(award.modality)){
   const cfg=configs.get(original.activityId);
   const key=participationKey({...award,activityId:original.activityId,responseId:original.sourceId});
-  const participation=formParticipations?.get(key)||[...participations.values()].find(p=>participationKey(p)===key);
+  const participation=formParticipations.get(key);
   verified=!!cfg&&cfg.creditScopeId===award.creditScopeId&&Number.isSafeInteger(cfg.version)&&Number.isSafeInteger(award.version)&&cfg.version>=award.version&&original.evidence?.formId===original.activityId&&original.evidence?.responseId===original.sourceId&&millis(participation?.submittedAt)>=effectiveFrom;
  }else if(original.sourceType==='SUGGESTION_REVIEW'&&award.modality==='SUGGESTION'){
   const p=participations.get(original.sourceId),cfg=p&&configs.get(p.activityId);

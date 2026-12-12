@@ -1,7 +1,7 @@
 import {fiError} from './store.js';
 import {occurrenceProtocol} from '../src/occurrence-schema.js';
 import {isValidDateKey} from '../src/schedule-date.js';
-import {recordActionCredit} from './action-credit.js';
+import {fiScoringPolicy,recordActionCredit} from './action-credit.js';
 
 export const analysisActionSources=['occurrencePublishedActions','occurrencePublishedHospitalActions','qmentumImprovementActions'];
 const workflow='functionalAnalysisActions';
@@ -98,7 +98,9 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
    const uids=[...new Set(selected.flatMap(item=>[item.managerUid,item.responsibleUid]).filter(validId))];
    const profiles=await people.getMany(uids.map(uid=>['users',uid]),['uid','displayName','name']);
    const names=new Map(uids.map((uid,index)=>[uid,profiles[index]?.uid===uid?text(profiles[index].displayName??profiles[index].name,160):'']));
+   const policy=selected.some(item=>item.points==null)?await fiScoringPolicy(fk,'fi-action-minimum',now()):null;
    for(const item of selected){
+    if(item.points==null)item.minimumPoints=policy.minimumPoints;
     item.managerName=names.get(item.managerUid)??'';
     item.responsibleName=names.get(item.responsibleUid)??'';
    }
@@ -138,8 +140,10 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
    if(graAssignment&&(typeof dueDate!=='string'||!isValidDateKey(dueDate)))throw fiError('FI_INPUT_INVALID',400);
    if(state?.[field]===fieldValue&&state.version===version+1&&(!graAssignment||existingDeadline===dueDate))return state;
    if(state?.points!=null||(state?.version??0)!==version)throw fiError('FI_ACTION_CHANGED',409);
-   if(command==='COMPLETE'&&pointsInCents<200)throw fiError('FI_INPUT_INVALID',400);
-   const timestamp=now(),next={...state,id:item.id,source:item.source,reference:item.reference,index:item.index,
+   const timestamp=now();
+   const policy=command==='COMPLETE'?await fiScoringPolicy(tx,'fi-action-minimum',timestamp):null;
+   if(policy&&pointsInCents<policy.minimumPoints*100)throw fiError('FI_INPUT_INVALID',400);
+   const next={...state,id:item.id,source:item.source,reference:item.reference,index:item.index,
     updatedBy:actor.uid,updatedAt:timestamp,version:version+1};
    if(command==='MANAGER'){
     if(!sourceAuthorized(await managerAccess(fc,value),item))throw fiError('FI_ACTION_MANAGER_NOT_ELIGIBLE',400);
@@ -153,7 +157,7 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
     if(uid===actor.uid)throw fiError('FI_ACTION_SELF_REVIEW',400);
     if(!validId(uid)||!active(await people.get('users',uid),uid))throw fiError('FI_ACTION_MEMBER_NOT_ELIGIBLE',400);
     const title='Execução de ação · '+item.label;
-    await recordActionCredit(tx,{id:item.id,uid,cents:pointsInCents,title,actorUid:actor.uid,timestamp});
+    Object.assign(next,await recordActionCredit(tx,{policy,id:item.id,uid,cents:pointsInCents,title,actorUid:actor.uid,timestamp}));
     next.completedBy=actor.uid;
     next.completedAt=timestamp;
     next.points=value;

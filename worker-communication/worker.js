@@ -81,7 +81,6 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
   return true;
  };
  const send=async(token,data)=>{
-  await store.assertAvailable();
   const r=await fetchImpl(`https://fcm.googleapis.com/v1/projects/${FF.projectId}/messages:send`,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+await getToken(),'Content-Type':'application/json'},body:JSON.stringify({message:{token,data:{...data,source:'SAHMT_FF'},webpush:{headers:{TTL:'3600',Urgency:'high'}}}})});
   if(r.status===429||r.status>=500){
    const retryAfter=r.headers.get('Retry-After')||'';
@@ -102,12 +101,10 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
  const activitySource=history&&actor?createActivitySource({fetchImpl,headers,actor,professionalInFc:env.FC_PROFESSIONAL_REGISTRATION_ENABLED==='true'}):null;
  const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource});
  return {
-  async execute(...args){await store.assertAvailable();const result=await service.execute(...args);await store.assertAvailable();return result;},
-  async consumePush(...args){await store.assertAvailable();return service.consumePush(...args);},
+  execute:service.execute,consumePush:service.consumePush,
   async captureMonthlyPendingPenalties(window){return captureMonthlyPendingPenalties(store,window);},
   async recoverHistory(){
    if(!history)return;
-   await store.assertAvailable();
    let verified=false;
    let code='';
    let archiveApi='';

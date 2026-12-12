@@ -2,24 +2,27 @@ import {collection, doc, getDocFromServer, getDocsFromServer, runTransaction, se
 import {getFunctionalFirestore} from './functional-firebase.js';
 import {creditActivityRuleIds} from './scoring-activity-links.js';
 
-const consolidatedRules=new Set(['check-credit','check-debit','delay-debit',
+const consolidatedRules=new Set(['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack','check-credit','check-debit','delay-debit',
   'event-report','event-pre','event-final','indicator-input','indicator-analysis','indicator-pre',
-  'indicator-final','document-read','document-exam']);
+  'indicator-final','document-read','document-exam',
+  'participation-climate','participation-stress','participation-epidemiological','professional-proof','vaccination-history','vaccination-proof',
+  'obligation-self','obligation-late','obligation-monthly']);
 
 export async function readScoreRules() {
   const snapshot = await getDocsFromServer(collection(getFunctionalFirestore(), 'functionalScoringRules'));
   return new Map(snapshot.docs.map(row => [row.id, row.data()]));
 }
 
-export async function loadOwnActivityRules(activities,rules) {
+export async function loadOwnActivityRules(activities,rules,additional=[]) {
   const db=getFunctionalFirestore();
   const read=ids=>Promise.all([...ids].filter(id=>!rules.has(id)).map(async id=>{
     const row=await getDocFromServer(doc(db,'functionalScoringRules',id));
     rules.set(id,row.data()??null);
   }));
   let pending=activities.map(creditActivityRuleIds);
-  while(pending.length){
-    await read(new Set(pending.map(([id])=>id)));
+  while(pending.length||additional.length){
+    await read(new Set([...additional,...pending.map(([id])=>id)]));
+    additional=[];
     pending=pending.flatMap(([id,...fallback])=>{
       const exact=rules.get(id);
       return fallback.length&&(exact?.points==null||Array.isArray(exact.revisions))?[fallback]:[];

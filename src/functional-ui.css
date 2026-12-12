@@ -651,3 +651,8 @@ dialog#fk-detail.functional-activity-banner.functional-ranking-person[open] {
 .functional-ranking-monitor { border:1px solid #b8c9d4; border-radius:12px; padding:10px 14px; margin:0 0 12px; }
 .functional-ranking-monitor summary { cursor:pointer; font-weight:650; }
 .functional-ranking-monitor li { display:grid; gap:4px; padding:8px 0; }
+
+.score-coverage { margin:0 0 12px; padding:12px; color:#164a52; background:#eef8f7; border-radius:10px; overflow-wrap:anywhere; }
+.score-coverage summary { cursor:pointer; font-weight:700; }
+.score-coverage ul { padding-left:20px; }
+.score-coverage li { margin-bottom:8px; }

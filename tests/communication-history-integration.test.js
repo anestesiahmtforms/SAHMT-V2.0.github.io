@@ -4,14 +4,14 @@ import {createCommunicationService} from '../worker-communication/service.js';
 import {createCommunicationHistory} from '../worker-communication/history-service.js';
 import {isCurrentMessage} from '../communication/domain.js';
 const time=1794740400000,admin={uid:'ff-admin',sourceUid:'admin',email:'wx2064@gmail.com',emailVerified:true},person={uid:'ff-one',sourceUid:'one',email:'one@example.test',emailVerified:true};
-function fixture(historyDrive){
+function fixture(historyDrive,now=()=>time){
  const store=communicationMemory(),queue=[];let n=0;
  store.data.set('users/admin',{uid:'admin',email:admin.email,active:true,access:true});
  store.data.set('users/one',{uid:'one',email:person.email,displayName:'Pessoa Um',institutionalGroup:'team',active:true,access:true});
  store.data.set('users/two',{uid:'two',email:'two@example.test',displayName:'Pessoa Dois',institutionalGroup:'resident',active:true,access:true});
- const history=createCommunicationHistory({store,drive:{write:async()=>({saved:true})},pushQueue:{send:async v=>queue.push(v)},now:()=>time});
+ const history=createCommunicationHistory({store,drive:{write:async()=>({saved:true})},pushQueue:{send:async v=>queue.push(v)},now});
  const source={catalog:async()=>({items:[{kind:'SURVEY',id:'climate',cycle:'2026',title:'Clima'}]}),eligibility:async({recipients})=>({eligibleUids:recipients.filter(r=>r.institutionalGroup==='team').map(r=>r.uid),excluded:recipients.filter(r=>r.institutionalGroup!=='team').map(r=>({uid:r.uid,reason:'SURVEY_FORBIDDEN'}))}),completion:async()=>({completed:true})};
- const service=createCommunicationService({store,history,historyDrive,activitySource:source,now:()=>time,uuid:()=>`preview-${++n}`,pushQueue:{send:async v=>queue.push(v)}});
+ const service=createCommunicationService({store,history,historyDrive,activitySource:source,now,uuid:()=>`preview-${++n}`,pushQueue:{send:async v=>queue.push(v)}});
  const call=(action,input={},a=admin)=>service.execute(action,input,a);
  return {store,call,queue};
 }
@@ -48,9 +48,9 @@ test('activity preview, publication, own pending and confirmed completion use re
  assert.equal((await f.call('VERIFY_ACTIVITY',{id:'activity-one'},person)).completed,true);
  assert.equal((await f.call('PENDING_ACTIVITIES',{},person)).items.length,0);
  const detail=await f.call('SENT_DETAIL',{id:'activity-one'});assert.equal(detail.recipients[0].sourceCompletedAt,null);assert.equal(detail.recipients[0].completedAt,time);
- const ownScores=await f.call('ACTIVITY_SCORES',{},person);
+ const ownScores=await f.call('ACTIVITY_SCORECARD',{},person);
  assert.deepEqual(ownScores.items,[{kind:'SURVEY',activityId:'climate',edition:'2026',title:'Clima',deadlineAt:next.dueAt,completedAt:time,status:'COMPLETED'}]);
- assert.deepEqual((await f.call('ACTIVITY_SCORECARD',{},person)).items[0].activityId,'climate');
+ for(const action of ['ACTIVITY_SCORES','REGISTRATION_SCORE_SEED'])await assert.rejects(f.call(action),{code:'COMM_INVALID_ACTION'});
  await assert.rejects(f.call('ACTIVITY_SCORECARD',{subjectUid:'one'},person),{code:'COMM_FORBIDDEN'});
  await assert.rejects(f.call('ACTIVITY_RANKING'),{code:'COMM_FORBIDDEN'});
  const ranking=await f.call('ACTIVITY_RANKING',{},person);
@@ -58,13 +58,13 @@ test('activity preview, publication, own pending and confirmed completion use re
  const team=ranking.people.find(row=>row.uid==='one');
  assert.deepEqual(team.items,(await f.call('ACTIVITY_SCORECARD',{subjectUid:'one'})).items);
  assert.equal(ranking.people.find(row=>row.uid==='two').items.length,0);
- await assert.rejects(f.call('ACTIVITY_SCORES',{uid:'two'},person),{code:'COMM_INVALID_INPUT'});
+ await assert.rejects(f.call('ACTIVITY_SCORECARD',{uid:'two'},person),{code:'COMM_INVALID_INPUT'});
  await assert.rejects(f.call('REGISTRATION_SCORE_SEED',{},person),{code:'COMM_FORBIDDEN'});
  f.store.data.get('users/one').institutionalGroup='resident';
  assert.deepEqual((await f.call('ACTIVITY_RANKING',{},person)).people.map(row=>row.uid).sort(),['one','two']);
  await assert.rejects(f.call('ACTIVITY_RANKING',{group:'team'},person),{code:'COMM_FORBIDDEN'});
  await assert.rejects(f.call('ACTIVITY_RANKING',{group:'substitute'},person),{code:'COMM_FORBIDDEN'});
- await assert.rejects(f.call('ACTIVITY_SCORES',{},person),{code:'COMM_FORBIDDEN'});
+ await assert.rejects(f.call('ACTIVITY_SCORECARD',{},person),{code:'COMM_FORBIDDEN'});
 });
 test('mandatory activity remains active until completion/cancellation rather than ordinary notice expiry',()=>{
  assert.equal(isCurrentMessage({status:'published',publishAt:time,expiresAt:time+100,hasActivity:true,activity:{kind:'SURVEY'}},time+366*86400000),true);
@@ -123,4 +123,28 @@ test('sent summaries show only the intended recipient names and retain archived 
  assert.equal(old.sentAt,time-8000);
  assert.equal(old.recipient,'Nome na data do envio');
  await assert.rejects(f.call('SENT_MESSAGES',{summary:true},person),{code:'COMM_FORBIDDEN'});
+});
+
+test('FF mantém a prorrogação após a reabertura de dezembro no aviso, no extrato e no ranking',async()=>{
+ let clock=Date.parse('2026-12-01T10:00:00-03:00');
+ const f=fixture(undefined,()=>clock),id='activity-extended-survey';
+ const activity={kind:'SURVEY',id:'climate',title:'Clima',cycle:'2026'};
+ const {previewId}=await f.call('PREVIEW_ACTIVITY',{activity,audience:'ALL'});
+ await f.call('CREATE_ACTIVITY',{id,previewId,title:'Pesquisa obrigatória',description:'Responda ao ciclo',confirmed:true});
+ clock=Date.parse('2026-12-07T18:00:00-03:00');
+ const scores=async()=> (await f.call('ACTIVITY_SCORECARD',{},person)).items;
+ assert.equal((await scores()).length,0);
+ clock++;
+ assert.equal((await scores())[0].status,'OVERDUE');
+ const {dueAt}=await f.call('UPDATE_ACTIVITY_DEADLINE',{id,expectedDueAt:clock-1,deadlineHours:6});
+ assert.equal((await scores()).length,0);
+ assert.equal((await f.call('PENDING_ACTIVITIES',{},person)).items[0].dueAt,dueAt);
+ clock=dueAt;
+ await f.call('VERIFY_ACTIVITY',{id},person);
+ clock++;
+ const items=await scores();
+ assert.equal(items.length,1);
+ assert.equal(items[0].deadlineAt,dueAt);
+ assert.equal(items[0].status,'COMPLETED');
+ assert.deepEqual((await f.call('ACTIVITY_RANKING',{},person)).people.find(p=>p.uid==='one').items,items);
 });

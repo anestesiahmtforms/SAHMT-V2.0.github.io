@@ -23,7 +23,7 @@ function fixture(){
  const getSource=async(collection,id)=>collection==='users'?profiles.get(id):source.get(`${collection}/${id}`);
  const fc={get:getSource,getMany:keys=>Promise.all(keys.map(key=>getSource(...key))),
   page:async collection=>[...source].filter(([path])=>path.startsWith(collection+'/')).map(([path,data])=>({path,data}))};
- const ledger=new Map([['functionalContributionTotals/executor',{uid:'executor',cents:175}]]);
+ const ledger=new Map([['functionalPerformanceRuntime/current',{}],['functionalContributionTotals/executor',{uid:'executor',cents:175}]]);
  const get=async(collection,id)=>ledger.get(`${collection}/${id}`);
  const getMany=keys=>Promise.all(keys.map(key=>get(...key)));
  let failCommit=false;
@@ -130,8 +130,8 @@ test('final action acknowledgement is accessible to the three institutional grou
   if(item===gra)await assert.rejects(review(subject,'actions.acknowledge',input),{code:'FI_ACTION_PENDING'});
  }
  assert.equal((await review(subject,'actions.finalList',{})).items.length,2);
- assert.deepEqual(await review(subject,'actions.acknowledge',input),{acknowledged:true});
- assert.deepEqual(await review(subject,'actions.acknowledge',input),{acknowledged:true});
+ assert.deepEqual(await review(subject,'actions.acknowledge',input),{acknowledged:true,points:1});
+ assert.deepEqual(await review(subject,'actions.acknowledge',input),{acknowledged:true,points:1});
  assert.equal(ledger.get('functionalContributionTotals/participant').cents,100);
  assert.equal((await review(subject,'actions.finalList',{})).items.filter(item=>item.acknowledged).length,1);
  for(const group of ['EFETIVO','SUBSTITUTO']){
@@ -140,4 +140,29 @@ test('final action acknowledgement is accessible to the three institutional grou
  }
  await review(subject,'actions.acknowledge',{source:quarter.source,reference:quarter.reference});
  assert.equal(ledger.get('functionalContributionTotals/participant').cents,200);
+});
+
+test('FI exige regra após ativação e separa o crédito das ciências da aprovação',async()=>{
+ const {service,ledger,fk,fc}=fixture(),subject={uid:'participant',email:'participant@example.test'};
+ const assignment={schemaVersion:1,identityStatus:'LINKED',uid:subject.uid,email:subject.email,memberCategories:['EFETIVO']};
+ const people={get:async()=>assignment};
+ const review=createFinalActionAcknowledgements({fk,fc,people,now:()=>51});
+ ledger.set('functionalPerformanceRuntime/current',{centralScoringFrom:20});
+ await update(service,admin,quarter,'ASSIGN','executor',0);
+ await assert.rejects(update(service,admin,quarter,'COMPLETE',2,1),{code:'FI_SCORING_UNAVAILABLE'});
+ assert.equal(ledger.get('functionalContributionTotals/executor').cents,175);
+ for(const [id,points] of [['fi-action-minimum',1],['fi-occurrence-ack',4],['fi-indicator-ack',3]]){
+  ledger.set('functionalScoringRules/'+id,{points,version:1,updatedAt:10,revisions:[]});
+ }
+ assert.equal((await list(service,admin,quarter.source)).items[0].minimumPoints,1);
+ const done=await update(service,admin,quarter,'COMPLETE',1.5,1);
+ assert.equal(done.ruleId,'fi-action-minimum');
+ assert.equal(done.ruleVersion,1);
+ assert.equal((await review(subject,'actions.finalList',{})).items[0].points,3);
+ const input={source:quarter.source,reference:quarter.reference};
+ assert.equal((await review(subject,'actions.acknowledge',input)).points,3);
+ ledger.delete('functionalScoringRules/fi-indicator-ack');
+ assert.equal((await review(subject,'actions.acknowledge',input)).points,3);
+ assert.equal((await review(subject,'actions.finalList',{})).items[0].points,3);
+ assert.equal(ledger.get('functionalContributionTotals/participant').cents,300);
 });

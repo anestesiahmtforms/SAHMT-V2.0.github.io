@@ -1,7 +1,7 @@
 import {normalizeEventType} from '../src/event-form.js';
 import {isValidDateKey} from '../src/schedule-date.js';
 import {fail} from './identity.js';
-import {fjRuleForDay,fjScoringConfigId,fjScoringRule} from '../src/fj-scoring-policy.js';
+import {fjPublishedRule,fjScoringConfigId,fjScoringRule} from '../src/fj-scoring-policy.js';
 
 const absenceType = type => type === 'ausencia' || type === 'falta';
 const noScoreStatuses = ['CANCELED','CANCELLED','CANCELADO','EXCLUIDO','DELETED'];
@@ -27,13 +27,17 @@ export async function applyFjScore(tx, eventId, event, previous) {
   if (version.eventVersion && previous?.eventVersion === version.eventVersion && !absenceType(type)) return;
   const review = absenceType(type) && event?.active === true && !noScoreStatuses.includes(String(event.status).toUpperCase())
     ? (await tx.get('absenceScoreReviews',eventId))?.data : null;
-  const config=event?.active===true&&!noScoreStatuses.includes(String(event.status).toUpperCase())&&(type==='atraso'||absenceType(type))
-    ? (await tx.get('fjScoringConfig',fjScoringConfigId))?.data : null;
-  const rule=config?fjRuleForDay(config.versions,event.date):null;
+  const scoring=event?.active===true&&!noScoreStatuses.includes(String(event.status).toUpperCase())&&(type==='atraso'||absenceType(type));
+  let rule=null;
+  if(scoring){
+    const config=(await tx.get('fjScoringConfig',fjScoringConfigId))?.data;
+    try{rule=fjPublishedRule(config?.versions??[],event.date);}
+    catch{throw fail('DOMAIN_FJ_RULE_UNAVAILABLE',503);}
+  }
   const points = fjEventPoints(event,review,rule);
   if (previous && (previous.eventId!==eventId || typeof previous.uid!=='string' || !Number.isSafeInteger(previous.points*2) ||
       typeof previous.points!=='number' || previous.points>0)) throw fail('DOMAIN_FJ_SUMMARY_INVALID');
-  const confirmedZero=Boolean(rule&&absenceType(type)&&review?.points===0&&currentReview(event,review));
+  const confirmedZero=Boolean(rule&&(type==='atraso'&&rule.delayDebit===0||absenceType(type)&&review?.points===0&&currentReview(event,review)));
   if (!points&&!confirmedZero&&(!previous||previous.points===0)) return;
   let next;
   if (points||confirmedZero) {

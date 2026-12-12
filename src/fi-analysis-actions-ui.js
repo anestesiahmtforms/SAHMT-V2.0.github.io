@@ -6,6 +6,8 @@ import {mountManagementTaskApprovals} from './management-task-approval-ui.js';
 const sources=[['qmentumImprovementActions','Ações dos Indicadores'],['occurrencePublishedActions','Ações propostas nas GRAs'],
  ['occurrencePublishedHospitalActions','Ações das ocorrências do NSP']];
 const messages={
+ FI_SCORING_UNAVAILABLE:'A regra de pontuação está indisponível. Nenhum ponto foi lançado.',
+ FI_INPUT_INVALID:'Confira o valor e reabra Ações para consultar o mínimo vigente.',
  FI_ACTION_CHANGED:'A ação foi alterada. Reabra o painel antes de continuar.',
  FI_ACTION_MANAGER_NOT_ELIGIBLE:'O gestor selecionado precisa ter autorização para esta origem.',
  FI_ACTION_MEMBER_NOT_ELIGIBLE:'Selecione um responsável com acesso ativo.',
@@ -41,7 +43,7 @@ export function mountFiAnalysisActions(host,{request,current,administrator}){
  function renderCard(item){
   const {source,reference,index}=item;
   const gra=source==='occurrencePublishedActions';
-  const minimumPoints=2;
+  const minimumPoints=item.minimumPoints??2;
   const identity={source,reference,index};
   const card=doc.createElement('article');
   card.className='fi-contribution-card';

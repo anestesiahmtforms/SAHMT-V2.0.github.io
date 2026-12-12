@@ -1,9 +1,14 @@
 import {doc,getDocFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {getOperationalModuleDatabase} from './operational-module-firebase.js';
-import {fjScoringConfigId} from './fj-scoring-policy.js';
+import {fjScoringConfigId,fjPublishedRule} from './fj-scoring-policy.js';
 
 const serviceDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
-const state=data=>({revision:0,draft:null,versions:[],...data,day:serviceDay.format(new Date())});
+function state(data){
+  const day=serviceDay.format(new Date());
+  const current={revision:0,draft:null,versions:[],...data,day};
+  fjPublishedRule(current.versions,day);
+  return current;
+}
 const reference=db=>doc(db,'fjScoringConfig',fjScoringConfigId);
 
 export async function readFjScoring(uid){
