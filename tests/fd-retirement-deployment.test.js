@@ -19,17 +19,24 @@ function environment() {
         if(path==='/schedules') state.crons=options.body;
         else {
           const metadata=JSON.parse(await options.body.get('metadata').text());
+          if(state.module)state.module=metadata.main_module;
+          if(state.annotations)state.annotations['workers/triggered_by']='upload';
           state.code=await options.body.get(metadata.main_module).text();
           state.bindings=[...state.bindings.filter(b=>metadata.keep_bindings.includes(b.type)), ...metadata.bindings];
           state.version=(state.version||1)+1;
         }
         return {};
       }
-      if(path==='/settings')return structuredClone({bindings:state.bindings,compatibility_date:'2026-11-02',compatibility_flags:['nodejs_compat']});
+      if(path==='/settings')return structuredClone({bindings:state.bindings,...(state.annotations?{annotations:state.annotations}:{}),compatibility_date:'2026-11-02',compatibility_flags:['nodejs_compat']});
       if(path==='/deployments')return {deployments:[{versions:[{version_id:key+(state.version||1),percentage:state.traffic??100}]}]};
       if(path==='/schedules')return {schedules:structuredClone(state.crons)};
       assert.equal(path,'');
       const form=new FormData();
+      if(state.module){
+        // Preserve LF exactly as returned by the Cloudflare multipart endpoint.
+        return {contentType:'multipart/form-data; boundary=fdexample',
+          content:'--fdexample\r\nContent-Disposition: form-data; name="'+state.module+'"\r\n\r\n'+state.code+'\r\n--fdexample--\r\n'};
+      }
       form.set('index.js',new Blob([state.code],{type:'application/javascript+module'}),'index.js');
       if(state.extra)form.set('other.js','unexpected');
       const raw=new Response(form);
@@ -153,5 +160,33 @@ test('FD refuses unrelated sources in the production allowlist',async()=>{
   const {io,writes}=environment();
   delete io.legacy;
   await assert.rejects(run(io),/FD_UNKNOWN_WORKER/);
+  assert.deepEqual(writes,[]);
+});
+test('FD handles Cloudflare text modules and keeps their names through deployment and restoration',async()=>{
+  for(const fail of [false,true]){
+    const {io,processor,scheduler}=environment();
+    processor.module='worker.js';
+    scheduler.module='index.js';
+    processor.annotations={'workers/triggered_by':'version_upload'};
+    processor.bindings.push({name:'FD_WEB_API_KEY',type:'plain_text',text:'old'},
+      {name:'FE_PERFORMANCE_READ_URL',type:'plain_text',text:'old'});
+    const {plan}=await run(io);
+    if(fail){
+      io.fetchImpl=async()=>new Response(null,{status:503});
+      await assert.rejects(run(io,plan),/GUARD_RESTORED/);
+    }else{
+      assert.equal((await run(io,plan)).code,'FD_RETIREMENT_DEPLOYED');
+    }
+    assert.equal(processor.module,'worker.js');
+    assert.equal(scheduler.module,'index.js');
+    assert.equal(processor.bindings.some(b=>b.name==='FE_PERFORMANCE_READ_URL'),fail);
+    assert.equal(processor.bindings.some(b=>b.name==='FD_WEB_API_KEY'),fail);
+  }
+});
+
+test('FD rejects an unexpected module name even with recognized contents',async()=>{
+  const {io,processor,writes}=environment();
+  processor.module='other.js';
+  await assert.rejects(run(io),/FD_MODULE/);
   assert.deepEqual(writes,[]);
 });

@@ -13,7 +13,7 @@ const requireState=(ok,reason)=>{if(!ok)throw Error('FD_'+reason);};
 const legacyCron='0 5 * * *';
 const executor='FD_INDICATOR_EXECUTOR';
 const retiredVars=new Set(['FD_FIXED_REFRESH_ENABLED','SAHMT_PERFORMANCE_ENABLED','INDICATORS_ENABLED',
-  'FA_WEB_API_KEY','OPERATIONAL_EVENTS_SOURCE_PROJECT','FD_STATION_FORWARD_ENABLED']);
+  'FD_WEB_API_KEY','FE_PERFORMANCE_READ_URL','FA_WEB_API_KEY','OPERATIONAL_EVENTS_SOURCE_PROJECT','FD_STATION_FORWARD_ENABLED']);
 const paths=['/v1/indicators','/v1/fd-scheduled-refresh'];
 const compile=async entry=>(await build({entryPoints:[entry],bundle:true,format:'esm',platform:'node',
   target:'es2022',external:['node:*'],write:false})).outputFiles[0].text;
@@ -25,25 +25,31 @@ async function inspect(api) {
   requireState(versions?.length===1&&versions[0].percentage===100&&versions[0].version_id,'TRAFFIC');
   requireState(raw?.content&&Array.isArray(settings?.bindings)&&Array.isArray(schedule?.schedules),'STATE');
   const parts=await new Response(raw.content,{headers:{'Content-Type':raw.contentType}}).formData();
-  const file=parts.get('index.js');
-  requireState(file&&[...parts.keys()].length===1&&file.type==='application/javascript+module','MODULE');
-  const code=await file.text();
+  const names=[...parts.keys()],module=names[0];
+  requireState(names.length===1&&['index.js','worker.js'].includes(module),'MODULE');
+  const file=parts.get(module);
+  requireState(typeof file==='string'||file?.type==='application/javascript+module','MODULE');
+  const code=typeof file==='string'?file:await file.text();
   requireState(code&&!code.includes('\uFFFD'),'SOURCE');
   const bindings=settings.bindings.toSorted((a,b)=>a.name.localeCompare(b.name));
-  return {version:versions[0].version_id,code,settings:{...settings,bindings},crons:schedule.schedules.map(s=>s.cron)};
+  // Cloudflare regenerates the upload method on each deployment.
+  if(settings.annotations)delete settings.annotations['workers/triggered_by'];
+  return {version:versions[0].version_id,module,code,settings:{...settings,bindings},crons:schedule.schedules.map(s=>s.cron)};
 }
 
 // Rebuilt from 1fef6db427ba9bbec96412b469fd75f72c4387dd using compile() above.
 // Review any different bundle before changing this list. Never trust a digest from the remote alone.
 const legacyBundles=Object.freeze({
-  processor:'e56531750649187babe1c872e2180d114703933cae183cd1d723478d2e34dd41',
+  // The deployed worker.js used worker-indicators as cwd, keepNames and sourcemap:'linked'.
+  processor:['e56531750649187babe1c872e2180d114703933cae183cd1d723478d2e34dd41',
+    '68b27b99c2278570437e1194e1de32d7858bef4d985bdc3c6d16f39027148c98'],
   scheduler:'cd877888dcf365fbddde4a401727526e52af36d01f2c4825106a34badbc4aab1'
 });
 
 function target(before,code,scheduler,legacy) {
   const {settings,crons}=before;
   requireState(!crons.length||(scheduler&&same(crons,[legacyCron])),'UNEXPECTED_CRON');
-  requireState(before.code===code||hash(before.code)===legacy,'UNKNOWN_WORKER');
+  requireState(before.code===code||[legacy].flat().includes(hash(before.code)),'UNKNOWN_WORKER');
   const bindings=settings.bindings.filter(b=>{
     if(b.name===executor){
       requireState(scheduler&&b.type==='service'&&b.service==='sahmt-indicators'&&!b.entrypoint&&
@@ -58,13 +64,13 @@ function target(before,code,scheduler,legacy) {
   return {...before,code,settings:{...settings,bindings},crons:[]};
 }
 
-function upload({code,settings}) {
-  const meta={main_module:'index.js',keep_bindings:['secret_text'],bindings:settings.bindings.filter(b=>b.type!=='secret_text')};
+function upload({module,code,settings}) {
+  const meta={main_module:module,keep_bindings:['secret_text'],bindings:settings.bindings.filter(b=>b.type!=='secret_text')};
   for(const key of ['compatibility_date','compatibility_flags','usage_model','logpush','placement','tags',
     'tail_consumers','observability','limits'])if(settings[key]!=null)meta[key]=settings[key];
   const body=new FormData();
   body.set('metadata',new Blob([JSON.stringify(meta)],{type:'application/json'}));
-  body.set('index.js',new Blob([code],{type:'application/javascript+module'}),'index.js');
+  body.set(module,new Blob([code],{type:'application/javascript+module'}),module);
   return body;
 }
 
