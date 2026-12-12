@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {scoredActivityCards} from '../src/scoring-activity-links.js';
 import {renderRankingActivityDetails,showNextScorePage,toggleScoreTopic} from '../src/functional-activity-ranking.js';
 
 const person={activities:new Map([['t',{kind:'TRAINING',title:'Protocolo interno',points:1}]]),replacedCredits:new Set()};
@@ -9,12 +10,16 @@ const review={label:'Sugestão aprovada',points:4};
 test('o extrato anterior também separa o crédito anual sem duplicar ou mover treinamentos obrigatórios',()=>{
   const html=renderRankingActivityDetails(person,[{source:'CONTRIBUTION',entries:[ead,review]}]);
   const cards=html.split('<section').slice(1);
-  assert.equal(cards.length,3);
-  assert.match(cards[0],/Educação Continuada<.*12 pontos/);
-  assert.doesNotMatch(cards[0],/Sugestão|Protocolo/);
-  assert.match(cards[1],/Contribuições da Equipe.*4 pontos.*Sugestão/);
-  assert.doesNotMatch(cards[1],/EAD/);
-  assert.match(cards[2],/Treinamentos obrigatórios.*Protocolo interno/);
+  assert.equal(cards.length,scoredActivityCards.length);
+  const education=cards.find(card=>card.includes('<span>Educação Continuada</span>'));
+  const contributions=cards.find(card=>card.includes('<span>Contribuições da Equipe</span>'));
+  const training=cards.find(card=>card.includes('<span>Treinamentos - SAHMT</span>'));
+  assert.match(education,/12 pontos/);
+  assert.doesNotMatch(education,/Sugestão|Protocolo/);
+  assert.match(contributions,/4 pontos.*Sugestão/);
+  assert.doesNotMatch(contributions,/EAD/);
+  assert.match(training,/Protocolo interno/);
+  assert.match(cards.find(card=>card.includes('<span>Indicadores</span>')),/0 pontos.*Nenhum lançamento neste cartão/);
   assert.equal(html.split('EAD 2026').length,2);
 });
 
@@ -43,11 +48,11 @@ test('o banner central mantém o título e o retorno fixos enquanto os temas abr
     });
     for(const [width,height] of [[320,568],[1280,850]]){
       await page.setViewportSize({width,height});
+      await page.locator('[data-activity-banner]').evaluate((node,content)=>{node.innerHTML=content;},html);
       await page.evaluate(()=>document.querySelector('dialog').showModal());
       const box=await page.locator('dialog').boundingBox();
       assert.ok(Math.abs(box.x+box.width/2-width/2)<2&&Math.abs(box.y+box.height/2-height/2)<2);
       const back=page.getByRole('button',{name:'Voltar aos integrantes'});
-      const head=await page.locator('header').boundingBox(),foot=await back.boundingBox();
       const education=page.getByRole('button',{name:/Educação Continuada.*12 pontos/});
       await education.click();
       assert.ok(await page.getByText(ead.label).isVisible());
@@ -55,6 +60,8 @@ test('o banner central mantém o título e o retorno fixos enquanto os temas abr
       assert.equal(await education.getAttribute('aria-expanded'),'false');
       const check=page.getByRole('button',{name:/Checklist Diário.*33 pontos/});
       await check.click();
+      const head=await page.locator('header').boundingBox(),foot=await back.boundingBox();
+      assert.ok(foot.y+foot.height<=height);
       assert.ok(await page.locator('.functional-detail-body').evaluate(el=>{
         el.scrollTop=el.scrollHeight;
         return el.scrollTop>0&&el.scrollWidth<=el.clientWidth;
@@ -64,11 +71,9 @@ test('o banner central mantém o título e o retorno fixos enquanto os temas abr
       const card=page.locator('.functional-score-topic-card').filter({has:check});
       const history=card.locator('[data-score-history] > li');
       assert.match(await history.first().innerText(),/preceptor 34/);
-      if(width===320){
-        assert.equal(await history.count(),20);
-        assert.match(await history.last().innerText(),/preceptor 15/);
-        await card.getByRole('button',{name:'Ver mais lançamentos'}).click();
-      }
+      assert.equal(await history.count(),20);
+      assert.match(await history.last().innerText(),/preceptor 15/);
+      await card.getByRole('button',{name:'Ver mais lançamentos'}).click();
       assert.equal(await history.count(),35);
       assert.match(await history.last().innerText(),/preceptor 0/);
       assert.ok(await check.getByText('33 pontos').isVisible());

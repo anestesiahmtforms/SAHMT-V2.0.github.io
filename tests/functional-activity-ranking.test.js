@@ -215,8 +215,14 @@ test('each scoring topic renders a separate pastel card without changing activit
   {source:'FG',entries:[{label:'Checklist realizado',when:'2026-12-02',points:1}]},
   {source:'FE',entries:[{label:'Pesquisa respondida',when:'2026-12-03',points:2}]}
  ]);
- assert.equal((html.match(/class="functional-performance-entries functional-score-topic-card"/g)||[]).length,3);
- assert.deepEqual([...html.matchAll(/data-score-card-color="(\d+)"/g)].map(match=>match[1]),['0','1','2']);
+ const cards=[...html.matchAll(/<button type="button" class="fk-topic-button" aria-expanded="false"><span>([^<]+)<\/span>/g)].map(match=>match[1]);
+ assert.equal(new Set(cards).size,cards.length);
+ for(const name of ['Registros de Ocorrências','Análise de Ocorrências','Atividades obrigatórias',
+   'Treinamentos - SAHMT','Gestão','Educação Continuada','Ajuste Administrativo','Indicadores',
+   'Pesquisas - SAHMT','Checklist Diário','Escala','Contribuições da Equipe'])assert.ok(cards.includes(name),name);
+ assert.match(html,/<span>Treinamentos - SAHMT<\/span><strong>0 pontos<\/strong>/);
+ const pending=renderRankingActivityDetails(subject,[],{available:false});
+ assert.match(pending,/<span>Treinamentos - SAHMT<\/span><strong>Aguardando dados<\/strong>/);
  assert.match(html,/Registro conferido[\s\S]*3 pontos/);
  assert.match(html,/Checklist realizado[\s\S]*1 ponto/);
  assert.match(html,/Pesquisa respondida[\s\S]*2 pontos/);

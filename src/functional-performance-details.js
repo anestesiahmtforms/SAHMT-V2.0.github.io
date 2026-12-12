@@ -1,17 +1,23 @@
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime, formatDisplayDate} from './date-format.js';
 import {activityCreditKey,activityScoreLabel,monthlyOccurrenceEntry,renderMonthlyOccurrenceCard,renderScoreHistory,renderScoreTopic} from './functional-activity-ranking.js';
-import {obligationScoreTopic,scoreActivityCard,scoreEntryTopic} from './scoring-activity-links.js';
+import {obligationScoreTopic,scoreActivityCard,scoredActivityCards,scoreEntryTopic} from './scoring-activity-links.js';
 
 const formatter=new Intl.NumberFormat('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:6});
 
-export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new Set(),{hasMore=false,topicContributions=[],obligations=[]}={}){
+const separateCards=['OCCURRENCES','MONTHLY','CLINICAL_EDUCATION','CONTRIBUTION','ADMINISTRATIVE_ADJUSTMENT'].map(scoreActivityCard);
+const detailsCards=scoredActivityCards.filter(theme=>!separateCards.includes(theme));
+
+export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new Set(),{
+  available=true,topicContributions=[],obligations=[]
+}={}){
   const monthly=[],grouped=new Map();
   function add(source,entries,complete=true){
-    const section=grouped.get(source)??{source,entries:[],complete:true};
+    const theme=scoreActivityCard(source);
+    const section=grouped.get(theme)??{entries:[],complete:true};
     section.entries.push(...entries);
     section.complete&&=complete;
-    grouped.set(source,section);
+    grouped.set(theme,section);
   }
   for(const section of snapshot.sections){
     if(!section.complete)add(section.source==='FC'?'INDICATORS':section.source,[],false);
@@ -24,7 +30,9 @@ export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new 
   }
   for(const row of topicContributions)if(row.points)add(row.topic,[{...row,label:row.title}]);
   for(const row of obligations)add(obligationScoreTopic(row),[{...row,label:row.title,when:row.completedAt??row.deadlineAt}]);
-  const sections=[...grouped.values()].map(({source,entries:list,complete},index)=>{
+  const themes=new Set([...detailsCards,...grouped.keys()]);
+  const sections=[...themes].map((theme,index)=>{
+    const {entries:list,complete}=grouped.get(theme)??{entries:[],complete:true};
     const items=renderScoreHistory(list,row=>{
       const date=typeof row.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(row.when)
         ?formatDisplayDate(row.when)+' · Horário indisponível':formatDisplayDateTime(row.when);
@@ -34,11 +42,11 @@ export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new 
         (row.status?'<span> · '+esc(activityScoreLabel(row.status)??'')+'</span>':'')+
         (date?'<small>'+esc(date)+'</small>':'')+'</div><strong class="functional-entry-points">'+esc(points)+'</strong></li>';
     });
-    return renderScoreTopic(scoreActivityCard(source),list,items+
+    return renderScoreTopic(theme,list,items+
       (!complete?'<p>Há lançamentos deste módulo aguardando conferência.</p>':''),
-      index);
+      index,{available:available||list.length>0});
   });
-  if(monthly.length)sections.unshift(renderMonthlyOccurrenceCard(monthly));
-  return '<section class="functional-performance-entries"><h3>Atividades pontuadas</h3>'+
-    (sections.length?sections.join(''):hasMore?'':'<p>Nenhum outro lançamento de pontos no período consolidado.</p>')+'</section>';
+  sections.unshift(monthly.length?renderMonthlyOccurrenceCard(monthly):
+    renderScoreTopic(scoreActivityCard('OCCURRENCES'),[],'',5,{available}));
+  return '<section class="functional-performance-entries"><h3>Atividades pontuadas</h3>'+sections.join('')+'</section>';
 }

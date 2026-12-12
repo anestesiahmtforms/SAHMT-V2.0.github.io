@@ -3,7 +3,7 @@ import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDateTime} from './date-format.js';
 import {activityEditionKey,decemberSurveyReopening,isFunctionalSelfEvaluation,keepActivityScore,monthlyPendingTitle,OBLIGATION_LATE_POINTS} from '../communication/obligations.js';
 
-import {creditActivityRuleIds,obligationScoreTopic,scoreActivityCard,scoreEntryTopic} from './scoring-activity-links.js';
+import {creditActivityRuleIds,obligationScoreTopic,scoreActivityCard,scoredActivityCards,scoreEntryTopic} from './scoring-activity-links.js';
 export {activityRuleId} from './scoring-activity-links.js';
 
 export const rankingGroups = {EFETIVO:'Efetivos', RESIDENTE:'Residentes', SUBSTITUTO:'Substitutos'};
@@ -162,12 +162,12 @@ export function showNextScorePage(button){
   button.hidden=!pages.querySelector('template');
 }
 
-export function renderScoreTopic(theme,entries,html,index){
+export function renderScoreTopic(theme,entries,html,index,{available=true}={}){
   const subtotal=entries.reduce((sum,entry)=>sum+entry.points,0);
   return '<section class="functional-performance-entries functional-score-topic-card" data-score-card-color="'+(index%6)+'">'+
     '<h4><button type="button" class="fk-topic-button" aria-expanded="false"><span>'+esc(theme)+'</span>'+
-    '<strong>'+esc(pointLabel(Number(subtotal.toFixed(6))))+'</strong></button></h4>'+
-    '<div class="fk-topic-content" hidden>'+html+'</div></section>';
+    '<strong>'+esc(available?pointLabel(Number(subtotal.toFixed(6))):'Aguardando dados')+'</strong></button></h4>'+
+    '<div class="fk-topic-content" hidden>'+(html||(available?'<p>Nenhum lançamento neste cartão.</p>':'<p>O histórico deste cartão ainda não está disponível.</p>'))+'</div></section>';
 }
 
 export function toggleScoreTopic(button){
@@ -217,7 +217,7 @@ function rankingEntrySource(source,entry){
   return scoreEntryTopic(source,entry);
 }
 
-export function renderRankingActivityDetails(person, sections=[]){
+export function renderRankingActivityDetails(person, sections=[], {available=true}={}){
   const grouped=new Map(),monthly=[];
   function add(source,name,when,points){
     if(!Number.isFinite(points)||!name)return;
@@ -232,12 +232,18 @@ export function renderRankingActivityDetails(person, sections=[]){
       add(rankingEntrySource(section.source,entry),entry.label,entry.when,entry.points);
   }
   for(const row of person.activities.values())add(obligationScoreTopic(row),row.title,row.completedAt??row.deadlineAt,row.points);
-  if(!grouped.size&&!monthly.length)return '<p>Nenhuma atividade pontuada disponível.</p>';
-  return renderMonthlyOccurrenceCard(monthly)+[...grouped].map(([theme,entries],index)=>renderScoreTopic(theme,entries,renderScoreHistory(entries,entry=>{
-      const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
-        ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
-        :entry.when?formatDisplayDateTime(entry.when):'';
-      return '<li><div><strong>'+esc(entry.name)+'</strong><small>'+esc(date||'Data e hora indisponíveis')+
-        '</small></div><strong class="functional-entry-points">'+esc(pointLabel(entry.points))+'</strong></li>';
-    }),index)).join('');
+  const occurrenceTheme=scoreActivityCard('OCCURRENCES');
+  const occurrenceCard=monthly.length?renderMonthlyOccurrenceCard(monthly):
+    renderScoreTopic(occurrenceTheme,[],'',5,{available});
+  const themes=new Set([...scoredActivityCards.filter(theme=>theme!==occurrenceTheme),...grouped.keys()]);
+  return occurrenceCard+[...themes].map((theme,index)=>{
+    const entries=grouped.get(theme)??[];
+    return renderScoreTopic(theme,entries,renderScoreHistory(entries,entry=>{
+        const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
+          ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
+          :entry.when?formatDisplayDateTime(entry.when):'';
+        return '<li><div><strong>'+esc(entry.name)+'</strong><small>'+esc(date||'Data e hora indisponíveis')+
+          '</small></div><strong class="functional-entry-points">'+esc(pointLabel(entry.points))+'</strong></li>';
+    }),index,{available:available||entries.length>0});
+  }).join('');
 }

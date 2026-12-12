@@ -372,6 +372,9 @@ test('the direct activities entry contains native entries, reconciled obligation
   assert.match(f.detailBody.innerHTML,/Atividades pontuadas[\s\S]*Checklist diário concluído/);
   assert.match(f.detailBody.innerHTML,/Pesquisas - SAHMT[\s\S]*Pesquisa obrigatória concluída/);
   assert.match(f.detailBody.innerHTML,/Contribuições da Equipe[\s\S]*Material revisado[\s\S]*2,5 pontos/);
+  assert.match(f.detailBody.innerHTML,/<span>Treinamentos - SAHMT<\/span><strong>0 pontos<\/strong>/);
+  assert.match(f.detailBody.innerHTML,/<span>Educação Continuada<\/span><strong>0 pontos<\/strong>/);
+  assert.equal((f.detailBody.innerHTML.match(/<span>Indicadores<\/span>/g)??[]).length,1);
   assert.match(f.detailBody.innerHTML,/Ajuste Administrativo[\s\S]*-3 pontos[\s\S]*Conferência corrigida/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Crédito já substituído|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|SEU DESEMPENHO FINAL/);
   assert.match(f.detailBody.innerHTML,/Consultar atividades por grupo/);

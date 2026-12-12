@@ -327,28 +327,29 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     const canRenderDetails=base&&(!needsMerge||summary||scorecardFailed);
     const details=canRenderDetails&&performanceEntries?.updatedAt===base.updatedAt?performanceEntries:null;
-    let activities=details||topicContributions.length||obligations.length
-      ?renderFunctionalPerformanceDetails(details??{sections:[]},summary?.replacedCredits,{topicContributions,obligations}):'';
+    let activities=renderFunctionalPerformanceDetails(details??{sections:[]},summary?.replacedCredits,{
+      available:!!details,topicContributions,obligations
+    });
     if(canRenderDetails&&!details){
       activities+='<p role="status">'+(entriesFailed?'O extrato de atividades está indisponível no momento.':'Carregando atividades pontuadas…')+'</p>';
       if(entriesFailed)activities+='<button type="button" class="secondary-button" data-performance-history>Tentar carregar o extrato</button>';
     }
     const reviewTopic=(source,color)=>{
-      const rows=contributions.rows.filter(row=>contributionActivitySource(row.source,row.title)===source);
+      const rows=(contributions?.rows??[]).filter(row=>contributionActivitySource(row.source,row.title)===source);
       const shortcut=source==='ADMINISTRATIVE_ADJUSTMENT'&&administrator?
         '<p><a href="#/fi-control/pontuacao/ajuste">Lançar ajuste na Central de Pontuação</a></p>':'';
-      if(!rows.length&&!shortcut)return '';
       return renderScoreTopic(scoreActivityCard(source),rows,shortcut+renderScoreHistory(rows,row=>'<li><div><strong>'+escapeHtml(row.title)+'</strong>'+
-        (row.when?'<small>'+escapeHtml(formatDisplayDateTime(row.when))+'</small>':'')+'</div><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>'),color);
+        (row.when?'<small>'+escapeHtml(formatDisplayDateTime(row.when))+'</small>':'')+'</div><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>'),color,{available:!!contributions});
     };
-    const reviews=contributions
-      ?reviewTopic('CLINICAL_EDUCATION',1)+reviewTopic('CONTRIBUTION',3)+reviewTopic('ADMINISTRATIVE_ADJUSTMENT',2)
-      :contributionsFailed?'<p role="status">Histórico das contribuições indisponível no momento.</p>'+
+    const reviews=reviewTopic('CLINICAL_EDUCATION',1)+reviewTopic('CONTRIBUTION',3)+reviewTopic('ADMINISTRATIVE_ADJUSTMENT',2);
+    const reviewsStatus=contributions?'':contributionsFailed?'<p role="status">Histórico das contribuições indisponível no momento.</p>'+
         '<button type="button" class="secondary-button" data-contribution-history>Tentar carregar o histórico</button>'
         :'<p role="status">Carregando o histórico das contribuições…</p>';
     body.innerHTML='<div class="functional-performance-actions">'+
       '<p class="functional-activity-owner"><strong>'+escapeHtml(subjectName)+'</strong></p>'+
-      status+activities+(summary?scorecard.render(mandatory):scorecardFailed?'<p role="status">As atividades obrigatórias estão indisponíveis no momento.</p>':'')+reviews+
+      status+activities+(summary?scorecard.render(mandatory):renderScoreTopic(scoreActivityCard('MONTHLY'),[],
+        scorecardFailed?'<p>As atividades obrigatórias estão indisponíveis no momento.</p>':'',5,{available:false}))+
+      reviews+reviewsStatus+
       (activityGroup?'<button type="button" class="secondary-button" data-fk-ranking>Consultar atividades por grupo</button>':'')+'</div>';
     const retryContributions=body.querySelector('[data-contribution-history]');
     if(retryContributions)retryContributions.onclick=()=>void openContributionHistory();
@@ -835,7 +836,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const data=await readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent});
         if(isCurrent())content.innerHTML=renderRankingActivityDetails(person,data.sections);
       }catch{
-        if(isCurrent())content.innerHTML=renderRankingActivityDetails(person)+'<p>O extrato consolidado está indisponível neste momento.</p>';
+        if(isCurrent())content.innerHTML=renderRankingActivityDetails(person,[],{available:false})+'<p>O extrato consolidado está indisponível neste momento.</p>';
       }
     }
     if(!detailDialog.open)detailDialog.showModal();

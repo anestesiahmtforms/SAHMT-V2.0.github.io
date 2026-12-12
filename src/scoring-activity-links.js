@@ -74,6 +74,10 @@ const activityCards=Object.freeze({
   CONTRIBUTION:'Contribuições da Equipe'
 });
 
+// Current scoring themes shown even before a member earns their first points.
+export const scoredActivityCards=Object.freeze([...new Set(Object.entries(activityCards)
+  .filter(([source])=>source!=='OTHER_RECORDS').map(([,theme])=>theme))]);
+
 export const scoringModuleLinks=Object.freeze({
   'Checklist diário':{producer:'Checklist Diário',sources:['FG']},
   'Escala diária':{producer:'Escala Diária e revisão administrativa de ausências',sources:['FJ']},
