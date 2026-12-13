@@ -85,7 +85,10 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       const bank = saved ?? {revision: 0, items: []};
       const now = clock();
       let slot = prior;
-      if (action === 'quiz.bank') exact(input);
+      if (action === 'quiz.bank') {
+        if (input?.review === true) exact(input, 'review');
+        else exact(input);
+      }
       else {
         if (input.revision !== bank.revision) changed();
         const reserved = slot && !slot.stopped && slot.until > now;
@@ -138,9 +141,16 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       }
       const items = bank.items.filter(q => q.origin !== 'documents');
       const library = librarySummary(bank.source);
-      const restrictedCount = bank.items.filter(q => q.restricted).length + library.restricted;
+      const restrictedCount = bank.items.filter(q => q.restricted).length;
       const totalQuestions = bank.items.length;
+      // Only the verified administrator may review the original answer keys.
+      const review = canSchedule && (action !== 'quiz.bank' || input.review === true);
+      const documents = review ? bank.items.filter(q => q.origin === 'documents').map(q => ({
+        question:q.question, options:q.options, correct:q.correct, restricted:q.restricted,
+        comment:q.comment ?? '', sourceTitle:q.sourceTitle ?? '', sourceVersion:q.sourceVersion
+      })) : undefined;
       return {revision: bank.revision, items, library, totalQuestions,
+        ...(review ? {documents} : {}),
         totalGeneral: totalQuestions - restrictedCount, totalRestricted: restrictedCount,
         activeCount: bank.items.filter(q => q.active).length, canSchedule, today: dayKey(now),
         slot: slot && !slot.stopped && slot.until > now ? {date: slot.date, start: slot.start, end: slot.end} : null};

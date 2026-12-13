@@ -78,20 +78,93 @@ export async function mount(panel, {signal, isCurrent, request}) {
     fileInput.value = '';
   }
 
-  const reload = () => execute('quiz.bank', {}, '');
+  const reload = () => execute('quiz.bank', {review:true}, '');
   retry.onclick = reload;
+
+  function card(item, original) {
+    const article = make('article', '', 'quiz-question');
+    const header = make('header');
+    header.append(make('span', item.restricted ? 'Somente efetivos' : 'Geral', 'quiz-audience'));
+    if (original) {
+      header.append(make('span', [item.sourceTitle, item.sourceVersion && 'v' + item.sourceVersion]
+        .filter(Boolean).join(' · '), 'quiz-origin'));
+    } else header.append(make('span', item.active ? 'No sorteio' : 'Fora do sorteio'));
+    const options = make('ol');
+    const letter = index => String.fromCharCode(65 + index);
+    const labelled = item.options.every((value, i) => new RegExp('^' + letter(i) + '[.)]\\s+', 'i').test(value));
+    item.options.forEach((value, index) => {
+      const correct = index === item.correct;
+      const row = make('li', '', correct ? 'quiz-correct' : '');
+      row.append(make('strong', letter(index)), make('span', labelled ? value.replace(/^[a-z][.)]\s+/i, '') : value));
+      if (correct) row.append(make('b', '✓ Correta'));
+      options.append(row);
+    });
+    const feedback = make('div', '', 'quiz-comment');
+    feedback.append(make('strong', 'Comentário'), make('p', item.comment ||
+      (original ? 'Sem comentário no documento original.' : 'Sem comentário cadastrado.')));
+    article.append(header, make('h4', item.question), options, feedback);
+    return article;
+  }
+
+  function viewer(rows) {
+    const view = make('section', '', 'quiz-viewer');
+    const search = make('input');
+    search.type = 'search';
+    search.placeholder = 'Buscar por enunciado, alternativa ou comentário';
+    search.setAttribute('aria-label', 'Buscar nas questões');
+    const select = (label, values) => {
+      const field = make('select');
+      field.setAttribute('aria-label', label);
+      for (const value of values) field.append(make('option', value));
+      return field;
+    };
+    const titles = [...new Set(rows.map(q => q.sourceTitle).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'pt-BR'));
+    const source = select('Documento de origem', ['Todos os documentos', ...titles]);
+    const group = select('Público', ['Todos os públicos', 'Gerais', 'Somente efetivos']);
+    const notes = select('Comentários', ['Todos os itens', 'Com comentário', 'Sem comentário']);
+    const filters = make('div', '', 'quiz-filters');
+    filters.append(search, source, group, notes);
+    const nav = make('div', '', 'quiz-nav');
+    const prev = button('Anterior'), next = button('Próxima');
+    const position = make('span');
+    position.setAttribute('aria-live', 'polite');
+    nav.append(prev, position, next);
+    const display = make('div');
+    view.append(filters, nav, display);
+    const fold = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const entries = rows.map(q => ({q, text:fold([q.sourceTitle, q.question, ...q.options, q.comment].join(' '))}));
+    let results, index;
+    function show(i) {
+      index = i;
+      prev.disabled = !i;
+      next.disabled = i + 1 >= results.length;
+      position.textContent = results.length ? (i + 1) + ' de ' + results.length : '0 questões';
+      display.replaceChildren(results.length ? card(results[i].q, true) : make('p', 'Nenhuma questão encontrada. Altere os filtros ou a busca.'));
+    }
+    function filter() {
+      const term = fold(search.value.trim());
+      results = entries.filter(({q, text}) => (!source.selectedIndex || q.sourceTitle === source.value)
+        && (!group.selectedIndex || Boolean(q.restricted) === (group.selectedIndex === 2))
+        && (!notes.selectedIndex || Boolean(q.comment) === (notes.selectedIndex === 1))
+        && text.includes(term));
+      show(0);
+    }
+    prev.onclick = () => show(index - 1);
+    next.onclick = () => show(index + 1);
+    search.oninput = source.onchange = group.onchange = notes.onchange = filter;
+    filter();
+    return view;
+  }
 
   function render(bank) {
     revision = bank.revision;
     const source = make('section', '', 'quiz-source');
     const library = bank.library;
-    source.append(make('h3', 'Gestão de Documentos'),
+    source.append(make('h3', 'Questões da Gestão de Documentos'),
       make('p', library?.documents ? library.documents + ' documentos · ' + library.general + ' questões gerais · ' +
-        library.restricted + ' somente para efetivos.' : 'As questões publicadas ainda não foram copiadas para o banco do Quiz.'),
-      make('p', (bank.totalQuestions ?? (library.general + library.restricted)) + ' questões no banco · ' +
-        (bank.totalGeneral ?? library.general) + ' gerais · ' + (bank.totalRestricted ?? library.restricted) +
-        ' somente para efetivos · ' + (bank.activeCount ?? 0) + ' no sorteio.'),
-      make('p', 'A cópia fica no banco privado da FK. A participação não consulta novamente as questões na Gestão de Documentos. O servidor sorteia uma questão inédita e embaralha as alternativas.'));
+        library.restricted + ' somente para efetivos.' : 'As questões publicadas ainda não foram copiadas para o banco do Quiz.'));
+    if (bank.documents?.length) source.append(viewer(bank.documents));
+    else if (library?.documents && !bank.canSchedule) source.append(make('p', 'A consulta aos gabaritos dos documentos é exclusiva da administração.'));
     if (bank.canSchedule) {
       const sync = button('Atualizar questões de Gestão de Documentos');
       sync.disabled = Boolean(bank.slot);
@@ -163,32 +236,17 @@ export async function mount(panel, {signal, isCurrent, request}) {
     const activeCount = bank.items.filter(item => item.active).length;
     bankPanel.append(make('h3', 'Banco próprio'), make('p', activeCount + ' perguntas disponíveis de ' + bank.items.length + '.'));
     bankPanel.append(model, form);
-    const list = make('div');
     for (const item of [...bank.items].reverse()) {
-      const row = make('details');
-      const status = item.origin === 'documents-generated' && !item.active ? 'Rascunho · ' :
-        item.active ? 'No sorteio · ' : 'Fora do sorteio · ';
-      row.append(make('summary', status + item.question));
-      const options = make('ol');
-      item.options.forEach((option, index) => options.append(make('li', option + (index === item.correct ? ' · Correta' : ''))));
-      row.append(options);
-      if (item.comment) {
-        row.append(make('p', 'Comentário: ' + item.comment));
-        const sourceLabel = [item.sourceTitle, item.sourceSection,
-          item.sourceVersion ? 'versão ' + item.sourceVersion : ''].filter(Boolean).join(' · ');
-        if (sourceLabel) row.append(make('p', 'Fonte: ' + sourceLabel));
-      }
+      const row = card(item, false);
       const toggle = button(item.active ? 'Retirar do sorteio' : 'Incluir no sorteio');
       toggle.disabled = Boolean(bank.slot);
       toggle.onclick = () => execute('quiz.toggle', {id:item.id, active:!item.active, revision},
         item.active ? 'Questão retirada do sorteio.' : 'Questão incluída no sorteio.');
       row.append(toggle);
-      list.append(row);
+      bankPanel.append(row);
     }
-    if (!bank.items.length) list.append(make('p', 'O banco ainda está vazio.'));
-    bankPanel.append(list);
 
-    panel.replaceChildren(source, schedule, notice, retry, bankPanel);
+    panel.replaceChildren(notice, retry, source, schedule, bankPanel);
   }
 
   await reload();

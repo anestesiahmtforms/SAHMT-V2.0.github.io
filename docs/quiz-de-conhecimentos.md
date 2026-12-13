@@ -2,22 +2,17 @@
 
 ## Banco de questões
 
-O Quiz mantém uma cópia privada das questões publicadas em Gestão de Documentos no documento `functionalQuiz/bank` da FK. Na carga inicial auditada em 13/12/2026, foram encontradas 545 perguntas distintas em 66 documentos: 410 gerais e 135 de Documentos Administrativos, restritas aos efetivos. Para ampliar o acervo sem consultar FB nas participações, foram preparadas mais 455 questões com alternativas, comentário e referência à versão/seção de origem: 335 gerais e 120 restritas a efetivos. O total preparado é 1.000 questões: 745 gerais e 255 exclusivas para efetivos.
+O banco privado da FK reúne as questões originais da Gestão de Documentos e mantém separado o banco próprio para importações futuras. Em 13/12/2026, a revisão 3 contém as 545 questões originais de 66 documentos. São 410 gerais e 135 de Documentos Administrativos, reservadas aos efetivos. O banco próprio está vazio. A reversão do lote suplementar preservou identificadores, versões, alternativas e gabaritos.
 
-| Público | Questões copiadas da Gestão de Documentos | Novas questões em rascunho |
-| --- | --- | --- |
-| Efetivos | 410 gerais e 135 de Documentos Administrativos | 335 gerais e 120 restritas; entram após revisão |
-| Residentes | 410 gerais | 335 gerais; entram após revisão |
-| Substitutos | 410 gerais | 335 gerais; entram após revisão |
+Na tela administrativa, a primeira questão aparece aberta. Use **Anterior** e **Próxima** para percorrer a seleção. A busca aceita trechos do enunciado, das alternativas, dos comentários e do título do documento. Os filtros de documento, público e comentário funcionam em conjunto e usam os dados já carregados. A resposta correta tem uma marca de confirmação e a palavra **Correta**. Há 140 comentários originais. Nas outras 405 questões a tela indica a ausência de comentário na fonte.
 
 A classificação restrita é copiada com a pergunta. O servidor só inclui essas perguntas no sorteio quando a identidade institucional da pessoa está vinculada ao grupo efetivo. O gabarito e as alternativas corretas não são enviados antes da resposta; o comentário explicativo e a referência de origem podem ser exibidos depois da tentativa.
 
 1. Na conta administradora, abra **Áreas de Gestão → Coordenação Clínica → Educação Continuada → Quiz de Conhecimentos**.
 2. Use **Atualizar questões de Gestão de Documentos** quando quiser copiar as versões publicadas mais recentes. Esta operação lê a fonte uma vez e grava o conjunto no banco privado da FK. Não inicia nem programa um Quiz.
-3. As 455 questões suplementares entram como rascunhos inativos, com gabarito, comentário e referência para conferência. São perguntas de completar trechos retirados dos materiais; confira o enunciado e as alternativas antes de usar **Incluir no sorteio**.
-4. Para acrescentar outras questões próprias, prepare um JSON com o campo `questions`. Cada item tem `question`, de duas a seis `options` distintas, `correct` (índice começando em zero) e `comment` opcional. Use **Baixar modelo JSON** e **Importar banco próprio**. Cada arquivo pode conter até 250 questões e 180 KB; questões importadas entram ativas. Duplicatas são recusadas.
-5. Confira o banco próprio. Questões copiadas da Gestão de Documentos permanecem ativadas e sua elegibilidade acompanha a classificação de grupo.
-6. Em **Liberação pelo administrador**, escolha o dia, o início e o fim em horário de Brasília e clique em **Ativar neste período**. O banner só aparece no período definido. Atualizar o banco exige encerrar qualquer período ainda vigente.
+3. Para acrescentar outras questões próprias, prepare um JSON com o campo `questions`. Cada item tem `question`, de duas a seis `options` distintas, `correct` (índice começando em zero) e `comment` opcional. Use **Baixar modelo JSON** e **Importar banco próprio**. Cada arquivo pode conter até 250 questões e 180 KB; questões importadas entram ativas. Duplicatas são recusadas.
+4. Confira o banco próprio. Questões copiadas da Gestão de Documentos permanecem ativadas e sua elegibilidade acompanha a classificação de grupo.
+5. Em **Liberação pelo administrador**, escolha o dia, o início e o fim em horário de Brasília e clique em **Ativar neste período**. O banner só aparece no período definido. Atualizar o banco exige encerrar qualquer período ainda vigente.
 
 A FK aceita até 500 questões próprias e limita o documento combinado a 950 KB, abaixo do máximo do Firestore. A sincronização não modifica treinamentos, respostas, pontuações, histórico de tentativas ou a Central de Pontuação. Uma publicação nova só chega ao Quiz quando a administração executar a atualização.
 
@@ -31,7 +26,7 @@ Uma questão usada não volta para a mesma pessoa em períodos futuros. Durante 
 
 A configuração fica em **Central de Pontuação → Quiz de Conhecimentos → Acerto no prazo**. O servidor fixa a versão da regra quando a tentativa começa. Resposta errada ou atrasada vale zero, sem desconto. A mesma tentativa não duplica crédito em reenvios.
 
-O lançamento aparece em **Funcional → Desempenho em Atividades → Quiz de Conhecimentos**. A carga das perguntas não gera pontos nem recalcúla créditos existentes.
+O lançamento aparece em **Funcional → Desempenho em Atividades → Quiz de Conhecimentos**. A carga das perguntas não gera pontos nem recalcula créditos existentes.
 
 ## Leituras e integração
 
@@ -42,5 +37,7 @@ O lançamento aparece em **Funcional → Desempenho em Atividades → Quiz de Co
 - Uma tentativa e sua pontuação permanecem na FK. Atualizar o banco não altera esses registros.
 
 ## Reversão
+
+Para reverter apenas a interface, publique a revisão anterior do PWA antes de restaurar o Worker da FI. A consulta sem o parâmetro de revisão continua compatível com o painel anterior. Preserve a revisão 3 do banco e as atualizações posteriores.
 
 Para interromper o Quiz, desative o período. A versão anterior do Worker e o índice de referências podem ser restaurados se houver problema de publicação. Não apague o banco copiado nem os registros de progresso e crédito durante uma reversão; confira a fonte, a revisão e a contagem antes de repetir uma sincronização.

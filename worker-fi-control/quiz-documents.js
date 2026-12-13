@@ -6,7 +6,7 @@ import {fiError} from './store.js';
 export const libraryKey = ['functionalQuiz', 'library'];
 const policyKey = ['htmlTrainingSettings', 'folders'];
 const indexKey = ['htmlTrainingSettings', 'folderIndex'];
-const fields = ['status', 'category', 'subcategory', 'audienceGroup', 'version', 'folderPath'];
+const fields = ['status', 'category', 'subcategory', 'audienceGroup', 'version', 'folderPath', 'title'];
 const error = () => {throw fiError('QUIZ_SOURCE_CHANGED', 409);};
 const stamp = parts => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const normalized = value => value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('pt-BR');
@@ -18,8 +18,7 @@ function parse(q) {
       q.options.length < 2 || q.options.length > 10 || q.options.some(o => !valid(o.text) || !valid(o.id)) ||
       new Set(q.options.map(o => normalized(o.text))).size !== q.options.length ||
       q.options.filter(o => o.id === q.correctOptionId).length !== 1) error();
-  const comment = typeof q.comment === 'string' && q.comment.trim() && q.comment.length <= 1600
-    ? q.comment.trim() : undefined;
+  const comment = typeof q.comment === 'string' ? q.comment.trim() : '';
   return {id: questionKey(q.stem), question: q.stem, options: q.options.map(o => o.text),
     correct: q.options.findIndex(o => o.id === q.correctOptionId), ...(comment ? {comment} : {})};
 }
@@ -39,7 +38,7 @@ export async function buildLibrary(fb, previous) {
   assertFolderReadable(policy, 'gestao/area-gestao-de-documentos');
   const access = parseTrainingFolderAccess(folders);
   if (!access || index?.complete !== true || !index.cards || !index.entries || !Number.isSafeInteger(index.version)) error();
-  if (previous?.schema === 2 && index.version === previous.indexVersion && access.version === previous.folderVersion) return previous;
+  if (previous?.schema === 3 && index.version === previous.indexVersion && access.version === previous.folderVersion) return previous;
   const ids = Object.keys(index.cards).filter(id => {
     if (index.cards[id]?.status !== 'PUBLISHED') return false;
     if (!index.entries[id]) error();
@@ -63,14 +62,15 @@ export async function buildLibrary(fb, previous) {
       documents++;
       // The training test uses only selectedQuestionIds. The quiz uses the full bank.
       snapshot.bank.forEach((q,position)=>{
-        const key=parse(q).id;
+        const parsed=parse(q), key=parsed.id;
         if (rows.has(key) && (!restricted || rows.get(key).restricted)) return;
-        rows.set(key,{...parse(q),origin:'documents',active:true,stable:stamp([id,q.id]),
+        rows.set(key,{...parsed,origin:'documents',active:true,stable:stamp([id,q.id]),
+          ...(valid(training.title) ? {sourceTitle:training.title.trim()} : {}),
           sourceTraining:id,sourceVersion:training.version,sourceQuestionId:q.id,restricted});
       });
     });
   }
-  const result = {schema:2,indexVersion:index.version,folderVersion:access.version,documents,items:[...rows.values()]};
+  const result = {schema:3,indexVersion:index.version,folderVersion:access.version,documents,items:[...rows.values()]};
   if (new TextEncoder().encode(JSON.stringify(result)).length > 720000) throw fiError('QUIZ_BANK_LIMIT',409);
   return result;
 }

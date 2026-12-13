@@ -199,6 +199,23 @@ function withLibrary(h, kind, {flip=false}={}) {
   return {call,source,index,time:t=>now=t,sync};
 }
 
+test('revisão completa da cópia somente pela administração, com contagens sem duplicação',async()=>{
+  const h=fixture(), {source,sync}=withLibrary(h,'RESIDENTE');
+  source.a[0].comment='Comentário original';
+  await sync();
+  const review=await h.call('bank',{review:true},admin);
+  assert.equal(review.documents.length,3);
+  assert.equal(review.totalGeneral,2);
+  assert.equal(review.totalRestricted,1);
+  const original=review.documents.find(q=>q.restricted);
+  assert.equal(original.question,source.a[0].stem);
+  assert.deepEqual(original.options,['Não','Sim']);
+  assert.equal(original.correct,1);
+  assert.equal(original.comment,source.a[0].comment);
+  assert.equal((await h.call('bank',{review:true},manager)).documents,undefined);
+  await assert.rejects(h.call('bank',{review:true},user),/FORBIDDEN/);
+});
+
 test('acervo copiado para o banco privado, unido às questões próprias e sem expor o gabarito',async()=>{
   const h=fixture(); const {call,sync}=withLibrary(h,'EFETIVO');
   await sync();

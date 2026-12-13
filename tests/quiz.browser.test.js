@@ -20,6 +20,10 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
       window.mountEditor=async()=>{
         area.querySelector('dialog').close();area.close();
         const state={revision:0,items:[],library:{general:410,restricted:135,documents:66},canSchedule:true,today:'2026-12-15',slot:null};
+        state.documents=[
+          {question:'Qual é a primeira letra?',options:['A','B'],correct:0,sourceTitle:'Alfabeto',comment:'O alfabeto começa por A.'},
+          {question:'Qual é a segunda letra?',options:['A','B'],correct:1,sourceTitle:'Letras',restricted:true}
+        ];
         await editor.mount(document.querySelector('#editor'),{signal:new AbortController().signal,isCurrent:()=>true,
           async request(action,data) {
             window.calls.push([action,data]);
@@ -47,6 +51,17 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
     await p.evaluate(()=>window.mountEditor());
     assert(await button('Ativar neste período').isEnabled());
     await p.getByText(/410 questões gerais/).waitFor();
+    const card=p.locator('.quiz-question');
+    assert.equal(await card.locator('h4').textContent(),'Qual é a primeira letra?');
+    assert.equal(await card.locator('li').count(),2);
+    assert.equal(await card.locator('.quiz-correct span').textContent(),'A');
+    assert.equal(await card.locator('.quiz-comment p').textContent(),'O alfabeto começa por A.');
+    await button('Próxima').click();
+    assert.equal(await card.locator('.quiz-comment p').textContent(),'Sem comentário no documento original.');
+    await p.getByLabel('Buscar nas questões').fill('comeca');
+    assert.equal(await card.locator('h4').textContent(),'Qual é a primeira letra?');
+    assert.equal(await p.evaluate(()=>window.calls.length),1);
+    await p.getByLabel('Buscar nas questões').fill('');
     assert.equal(await p.locator('#editor input[type=checkbox]').count(),0);
     await p.getByLabel('Arquivo JSON do banco próprio').setInputFiles({name:'banco.json',mimeType:'application/json',
       buffer:Buffer.from(JSON.stringify({questions:[{question:'Qual o resultado de dois mais dois?',options:['Dois','Três','Quatro','Cinco'],correct:2}]}))});
