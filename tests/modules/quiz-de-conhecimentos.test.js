@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createQuiz} from '../../worker-fi-control/quiz.js';
+import {encodeFields} from '../../worker-training/firestore.js';
 import {createFiControlWorker} from '../../worker-fi-control/worker.js';
 import {contributionActivitySource, scoreActivityCard, scoreEntryTopic} from '../../src/scoring-activity-links.js';
 import {institutionalAssignmentKey} from '../../src/institutional-group.js';
@@ -214,6 +215,27 @@ test('revisão completa da cópia somente pela administração, com contagens se
   assert.equal(original.comment,source.a[0].comment);
   assert.equal((await h.call('bank',{review:true},manager)).documents,undefined);
   await assert.rejects(h.call('bank',{review:true},user),/FORBIDDEN/);
+});
+
+test('comentário do Quiz persiste na mesma versão e só aparece ao responder',async()=>{
+  const h=fixture(), {source,index,sync,call}=withLibrary(h,'EFETIVO');
+  await sync();
+  const rows=h.docs.get('functionalQuiz/bank').items;
+  rows.forEach(q=>{q.comment='Explicação local';});
+  source.b[0].comment='Comentário da fonte';
+  source.b[1].correctOptionId='x';
+  index.version++;
+  await sync();
+  const saved=h.docs.get('functionalQuiz/bank').items;
+  assert.deepEqual(saved.map(q=>q.comment),['Explicação local','Comentário da fonte',undefined]);
+  await h.edit('schedule',windowInput);
+  const {slot}=await call('offer');
+  const challenge=await call('start',{slot});
+  assert(!('feedback' in challenge));
+  assert.doesNotThrow(()=>encodeFields(h.docs.get('functionalQuizProgress/user')));
+  const answer=await call('answer',{attempt:challenge.attempt,choice:challenge.options.indexOf('Sim')});
+  assert.equal(answer.feedback.comment,'Explicação local');
+  assert.equal(answer.points,1);
 });
 
 test('acervo copiado para o banco privado, unido às questões próprias e sem expor o gabarito',async()=>{

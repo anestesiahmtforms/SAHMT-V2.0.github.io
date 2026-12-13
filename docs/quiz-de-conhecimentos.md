@@ -4,7 +4,9 @@
 
 O banco privado da FK reúne as questões originais da Gestão de Documentos e mantém separado o banco próprio para importações futuras. Em 13/12/2026, a revisão 3 contém as 545 questões originais de 66 documentos. São 410 gerais e 135 de Documentos Administrativos, reservadas aos efetivos. O banco próprio está vazio. A reversão do lote suplementar preservou identificadores, versões, alternativas e gabaritos.
 
-Na tela administrativa, a primeira questão aparece aberta. Use **Anterior** e **Próxima** para percorrer a seleção. A busca aceita trechos do enunciado, das alternativas, dos comentários e do título do documento. Os filtros de documento, público e comentário funcionam em conjunto e usam os dados já carregados. A resposta correta tem uma marca de confirmação e a palavra **Correta**. Há 140 comentários originais. Nas outras 405 questões a tela indica a ausência de comentário na fonte.
+Na tela administrativa, a primeira questão aparece aberta. Use **Anterior** e **Próxima** para percorrer a seleção. A busca aceita trechos do enunciado, das alternativas, dos comentários e do título do documento. Os filtros de documento, público e comentário funcionam em conjunto e usam os dados já carregados. A resposta correta tem uma marca de confirmação e a palavra **Correta**.
+
+A revisão 4 mantém 140 comentários originais e acrescenta 405 comentários no Quiz com base nas versões correspondentes de 41 documentos. Uma atualização do catálogo preserva os comentários locais quando a origem, a versão, a questão, o público, as alternativas e o gabarito permanecem iguais. Um comentário publicado na origem tem prioridade. Uma nova versão do documento exige nova conferência dos comentários locais.
 
 A classificação restrita é copiada com a pergunta. O servidor só inclui essas perguntas no sorteio quando a identidade institucional da pessoa está vinculada ao grupo efetivo. O gabarito e as alternativas corretas não são enviados antes da resposta; o comentário explicativo e a referência de origem podem ser exibidos depois da tentativa.
 

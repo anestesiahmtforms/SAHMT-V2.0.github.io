@@ -46,6 +46,7 @@ export async function buildLibrary(fb, previous) {
   }).sort();
   if (ids.length > 300) throw fiError('QUIZ_BANK_LIMIT', 409);
   const meta = await fb.getMany(ids.map(id => ['htmlTrainings',id]),fields);
+  const previousById = new Map((previous?.items ?? []).map(q => [q.id,q]));
   const rows = new Map();
   let documents = 0;
   for (let i=0; i<ids.length; i+=12) {
@@ -64,6 +65,15 @@ export async function buildLibrary(fb, previous) {
       snapshot.bank.forEach((q,position)=>{
         const parsed=parse(q), key=parsed.id;
         if (rows.has(key) && (!restricted || rows.get(key).restricted)) return;
+        // A change elsewhere in the catalog must not erase Quiz explanations.
+        // Never reuse a note across documents, editions or changed answer keys.
+        const prior=previousById.get(key);
+        if (!parsed.comment && valid(prior?.comment) && prior.sourceTraining === id &&
+            prior.sourceVersion === training.version && prior.sourceQuestionId === q.id &&
+            prior.question === parsed.question && prior.correct === parsed.correct &&
+            prior.restricted === restricted && JSON.stringify(prior.options) === JSON.stringify(parsed.options)) {
+          parsed.comment=prior.comment;
+        }
         rows.set(key,{...parsed,origin:'documents',active:true,stable:stamp([id,q.id]),
           ...(valid(training.title) ? {sourceTitle:training.title.trim()} : {}),
           sourceTraining:id,sourceVersion:training.version,sourceQuestionId:q.id,restricted});

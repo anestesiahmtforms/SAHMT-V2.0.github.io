@@ -256,8 +256,10 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       const next = {id: attemptId, slot: slot.id, questionId: selected.id, day: dayKey(start), start,
         commitment: hash([attemptId, order.indexOf(row.correct)]),
         deadline: start + durationMs, order, policy,
-        ...(row.comment ? {feedback:{comment:row.comment,sourceTitle:row.sourceTitle,sourceSection:row.sourceSection,
-          sourceVersion:row.sourceVersion}} : {})};
+        ...(row.comment ? {feedback:{comment:row.comment,
+          ...(row.sourceTitle ? {sourceTitle:row.sourceTitle} : {}),
+          ...(row.sourceSection ? {sourceSection:row.sourceSection} : {}),
+          ...(row.sourceVersion ? {sourceVersion:row.sourceVersion} : {})}} : {})};
       tx.create(...reservation, {slot: slot.id, question: selected.id});
       tx.set(...progress, {uid, used: [...used, selected.id, ...(selected.stable ? [selected.stable] : [])], attempt: next});
       return show(row, next);
