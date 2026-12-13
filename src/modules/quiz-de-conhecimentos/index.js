@@ -17,6 +17,8 @@ export async function mount(panel, {signal, isCurrent, request}) {
   const retry = button('Recarregar banco');
   retry.hidden = true;
   let busy = false, revision, fileInput;
+  const cache = new Map();
+  let selected = '', currentCode = '';
 
   async function execute(action, data, success) {
     if (busy || !isCurrent()) return;
@@ -27,6 +29,14 @@ export async function mount(panel, {signal, isCurrent, request}) {
     try {
       const bank = await request(action, data);
       if (!isCurrent()) return;
+      if (action==='quiz.bank' && data.external) {
+        cache.set(data.external,bank.questions);
+        selected = data.external;
+        render(lastBank);
+        notice.textContent = '';
+        return;
+      }
+      if (action==='quiz.import' && data.external) selected = '';
       render(bank);
       notice.textContent = success;
     } catch (error) {
@@ -60,8 +70,8 @@ export async function mount(panel, {signal, isCurrent, request}) {
       notice.textContent = 'Escolha o arquivo JSON do banco preparado previamente.';
       return;
     }
-    if (file.size > 180000) {
-      notice.textContent = 'O arquivo precisa ter até 180 KB. Divida o banco em arquivos menores.';
+    if (file.size > 600000) {
+      notice.textContent = 'O arquivo precisa ter até 600 KB. Divida o banco em arquivos menores.';
       return;
     }
     let data;
@@ -70,8 +80,16 @@ export async function mount(panel, {signal, isCurrent, request}) {
       notice.textContent = 'O arquivo não contém JSON válido.';
       return;
     }
-    if (!data || !Array.isArray(data.questions) || !data.questions.length || data.questions.length > 250) {
-      notice.textContent = 'O arquivo deve conter de 1 a 250 perguntas no campo questions.';
+    if (Array.isArray(data?.questoes)) {
+      if (!lastBank.canSchedule) {
+        notice.textContent = 'Somente a administração pode importar bancos externos.';
+        return;
+      }
+      await execute('quiz.import',{revision,external:data},'Banco externo importado. Revise e libere as questões antes do sorteio.');
+      return;
+    }
+    if (file.size>180000 || !data || !Array.isArray(data.questions) || !data.questions.length || data.questions.length > 250) {
+      notice.textContent = 'Use o formato externo com metadados e questoes ou o modelo próprio com até 250 perguntas e 180 KB.';
       return;
     }
     await execute('quiz.import', {revision, questions:data.questions}, 'Banco próprio importado e incluído no sorteio.');
@@ -103,10 +121,24 @@ export async function mount(panel, {signal, isCurrent, request}) {
     feedback.append(make('strong', 'Comentário'), make('p', item.comment ||
       (original ? 'Sem comentário no documento original.' : 'Sem comentário cadastrado.')));
     article.append(header, make('h4', item.question), options, feedback);
+    if (item.references) {
+      header.prepend(make('strong',item.code));
+      article.append(make('small',item.sourceTitle),make('strong','Referências originais'),make('p',item.references));
+      for (const note of item.notes) article.append(make('p',note,'quiz-note'));
+      const toggle = button(item.active ? 'Retirar do sorteio' : 'Liberar questão para sorteio');
+      toggle.disabled = Boolean(lastBank.slot);
+      toggle.onclick = () => {
+        if (!item.active && !doc.defaultView.confirm('Confirma a revisão científica e a autorização de reprodução desta questão?')) return;
+        currentCode = item.code;
+        execute('quiz.toggle',{revision,external:selected,id:item.id,active:!item.active,release:!item.active},
+          item.active ? 'Questão retirada do sorteio.' : 'Questão liberada para sorteio.');
+      };
+      article.append(toggle);
+    }
     return article;
   }
 
-  function viewer(rows) {
+  function viewer(rows, external = false) {
     const view = make('section', '', 'quiz-viewer');
     const search = make('input');
     search.type = 'search';
@@ -120,7 +152,8 @@ export async function mount(panel, {signal, isCurrent, request}) {
     };
     const titles = [...new Set(rows.map(q => q.sourceTitle).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'pt-BR'));
     const source = select('Documento de origem', ['Todos os documentos', ...titles]);
-    const group = select('Público', ['Todos os públicos', 'Gerais', 'Somente efetivos']);
+    const group = external ? select('Situação',['Todas as questões','No sorteio','Fora do sorteio']) :
+      select('Público', ['Todos os públicos', 'Gerais', 'Somente efetivos']);
     const notes = select('Comentários', ['Com ou sem comentário', 'Com comentário', 'Sem comentário']);
     const filters = make('div', '', 'quiz-filters');
     filters.append(search, source, group, notes);
@@ -132,19 +165,19 @@ export async function mount(panel, {signal, isCurrent, request}) {
     const display = make('div');
     view.append(filters, nav, display);
     const fold = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-    const entries = rows.map(q => ({q, text:fold([q.sourceTitle, q.question, ...q.options, q.comment].join(' '))}));
+    const entries = rows.map(q => ({q, text:fold([q.code,q.sourceTitle,q.question,...q.options,q.comment,q.references].join(' '))}));
     let results, index;
     function show(i) {
       index = i;
       prev.disabled = !i;
       next.disabled = i + 1 >= results.length;
       position.textContent = results.length ? (i + 1) + ' de ' + results.length : '0 questões';
-      display.replaceChildren(results.length ? card(results[i].q, true) : make('p', 'Nenhuma questão encontrada. Altere os filtros ou a busca.'));
+      display.replaceChildren(results.length ? card(results[i].q, !external) : make('p', 'Nenhuma questão encontrada. Altere os filtros ou a busca.'));
     }
     function filter() {
       const term = fold(search.value.trim());
       results = entries.filter(({q, text}) => (!source.selectedIndex || q.sourceTitle === source.value)
-        && (!group.selectedIndex || Boolean(q.restricted) === (group.selectedIndex === 2))
+        && (!group.selectedIndex || (external ? q.active === (group.selectedIndex === 1) : Boolean(q.restricted) === (group.selectedIndex === 2)))
         && (!notes.selectedIndex || Boolean(q.comment) === (notes.selectedIndex === 1))
         && text.includes(term));
       show(0);
@@ -153,19 +186,58 @@ export async function mount(panel, {signal, isCurrent, request}) {
     next.onclick = () => show(index + 1);
     search.oninput = source.onchange = group.onchange = notes.onchange = filter;
     filter();
+    if (external && currentCode) {
+      show(Math.max(0,results.findIndex(r=>r.q.code===currentCode)));
+      currentCode = '';
+    }
     return view;
   }
 
+  let lastBank;
   function render(bank) {
+    lastBank = bank;
+    retry.hidden = true;
     revision = bank.revision;
-    const source = make('section', '', 'quiz-source');
+    const batches = bank.external ?? [];
+    const current = batches.find(b=>b.id===selected && b.entries && cache.has(b.id));
+    if (!current) selected = '';
+    const cards = make('div','','quiz-banks');
+    const internal = make('section','','quiz-bank-card');
+    const external = make('section','','quiz-bank-card quiz-external');
     const library = bank.library;
+    internal.append(make('h3','Gestão de Documentos'),
+      make('p',((library?.general??0)+(library?.restricted??0))+' questões · '+(library?.documents??0)+' documentos'));
+    if (bank.documents?.length) {
+      const choose = button(current ? 'Ver questões' : 'Em consulta');
+      choose.disabled = !current;
+      choose.onclick = ()=>{selected='';render(bank);};
+      internal.append(choose);
+    }
+    external.append(make('h3','Banco externo'));
+    if (!batches.length) external.append(make('p','Nenhum arquivo externo importado.'));
+    for (const b of batches) {
+      external.append(make('strong',b.title),make('p',b.active+' de '+b.count+' questões liberadas'));
+      if (!bank.canSchedule) continue;
+      const choose = button(selected===b.id ? 'Em consulta' : 'Consultar banco externo');
+      choose.disabled = selected===b.id;
+      choose.onclick = ()=>{
+        if (cache.has(b.id)) {selected=b.id;render(bank);}
+        else execute('quiz.bank',{revision,external:b.id},'');
+      };
+      external.append(choose);
+    }
+    cards.append(internal,external);
+    const source = make('section', '', 'quiz-source');
     source.append(make('h3', 'Questões da Gestão de Documentos'),
       make('p', library?.documents ? library.documents + ' documentos · ' + library.general + ' questões gerais · ' +
         library.restricted + ' somente para efetivos.' : 'As questões publicadas ainda não foram copiadas para o banco do Quiz.'));
-    if (bank.documents?.length) source.append(viewer(bank.documents));
+    if (current) {
+      source.replaceChildren(make('h3',current.title),
+        make('p','Comentários e referências históricos. Confira o texto, a validade científica e a permissão de reprodução ao revisar o banco.'),
+        viewer(cache.get(current.id).map((q,i)=>({...q,...current.entries[i]})),true));
+    } else if (bank.documents?.length) source.append(viewer(bank.documents));
     else if (library?.documents && !bank.canSchedule) source.append(make('p', 'A consulta aos gabaritos dos documentos é exclusiva da administração.'));
-    if (bank.canSchedule) {
+    if (bank.canSchedule && !current) {
       const sync = button('Atualizar questões de Gestão de Documentos');
       sync.disabled = Boolean(bank.slot);
       sync.onclick = () => execute('quiz.sync', {revision}, 'Questões publicadas copiadas para o banco do Quiz.');
@@ -200,8 +272,7 @@ export async function mount(panel, {signal, isCurrent, request}) {
         date.min = bank.today;
         const activate = button('Ativar neste período', 'primary-button');
         activate.type = 'submit';
-        activate.disabled = !bank.items.some(item => item.active) && Boolean(library) &&
-          library.general + library.restricted === 0;
+        activate.disabled = bank.activeCount === 0;
         release.append(make('p', 'Horário de Brasília. O convite aparece durante o período. Depois de tocar em Vamos começar?, a pessoa tem 30 segundos para responder.'), activate);
         release.onsubmit = event => {
           event.preventDefault();
@@ -218,7 +289,7 @@ export async function mount(panel, {signal, isCurrent, request}) {
 
     const bankPanel = make('section', '', 'quiz-bank');
     const form = make('form');
-    const label = make('label', 'Importar arquivo JSON com enunciado, alternativas, índice da correta começando em zero e comentário opcional.');
+    const label = make('label', 'Arquivo JSON. O modelo próprio entra no sorteio. Bancos externos com metadados e questoes entram desativados para revisão.');
     const model = make('a', 'Baixar modelo JSON');
     model.href = (import.meta.env?.BASE_URL ?? '/') + 'quiz-banco-proprio-modelo.json';
     model.download = 'quiz-banco-proprio-modelo.json';
@@ -228,13 +299,14 @@ export async function mount(panel, {signal, isCurrent, request}) {
     fileInput.required = true;
     fileInput.setAttribute('aria-label', 'Arquivo JSON do banco próprio');
     label.append(fileInput);
-    const submit = button('Importar banco próprio', 'primary-button');
+    const submit = button('Importar arquivo JSON', 'primary-button');
     submit.type = 'submit';
     form.append(label, submit);
     form.onsubmit = importBank;
     form.hidden = Boolean(bank.slot);
     const activeCount = bank.items.filter(item => item.active).length;
-    bankPanel.append(make('h3', 'Banco próprio'), make('p', activeCount + ' perguntas disponíveis de ' + bank.items.length + '.'));
+    bankPanel.append(make('h3', 'Importar questões'), make('p', 'Modelo próprio até 180 KB ou banco externo até 600 KB. Máximo de 250 questões por arquivo.'));
+    if (bank.items.length) bankPanel.append(make('p',activeCount+' de '+bank.items.length+' questões próprias disponíveis.'));
     bankPanel.append(model, form);
     for (const item of [...bank.items].reverse()) {
       const row = card(item, false);
@@ -246,7 +318,7 @@ export async function mount(panel, {signal, isCurrent, request}) {
       bankPanel.append(row);
     }
 
-    panel.replaceChildren(notice, retry, source, schedule, bankPanel);
+    panel.replaceChildren(notice, retry, cards, source, schedule, bankPanel);
   }
 
   await reload();

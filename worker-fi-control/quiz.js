@@ -5,8 +5,9 @@ import {isPreviewAccountEmail, isSystemOwnerEmail} from '../src/system-account-e
 import {buildLibrary, librarySummary, questionKey} from './quiz-documents.js';
 import {recordActionCredit} from './action-credit.js';
 import {fiError} from './store.js';
+import {addExternal, approved, candidates, externalEntries, externalKey, externalQuestion, loadExternal, resolveQuestion} from './quiz-external.js';
 
-export const quizActions = new Set(['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.sync', 'quiz.schedule', 'quiz.stop', 'quiz.offer', 'quiz.start', 'quiz.answer']);
+export const quizActions = new Set(['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.sync', 'quiz.schedule', 'quiz.stop', 'quiz.offer', 'quiz.start', 'quiz.answer', 'quiz.feedback']);
 const areaId = 'area-coordenacao-clinica';
 const ruleId = 'fi-quiz-bonus';
 const durationMs = 30000;
@@ -75,7 +76,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
     const canSchedule = admin(user) && admin(actor.profile);
     const scheduling = ['quiz.schedule', 'quiz.stop'].includes(action);
     if (scheduling && !canSchedule) denied();
-    if (action === 'quiz.sync' && !canSchedule) denied();
+    if ((action === 'quiz.sync' || Object.hasOwn(input,'external')) && !canSchedule) denied();
     const beforeSync = action === 'quiz.sync' ? await fk.get(...bankKey) : null;
     const previousSource = beforeSync?.source ? {...beforeSync.source,
       items:beforeSync.items.filter(item => item.origin === 'documents')} : null;
@@ -86,6 +87,14 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       const now = clock();
       let slot = prior;
       if (action === 'quiz.bank') {
+        if (Object.hasOwn(input,'external')) {
+          exact(input, 'external', 'revision');
+          if (input.revision !== bank.revision) changed();
+          const batch = bank.external?.find(b=>b.id===input.external);
+          if (!batch) invalid();
+          const rows = await loadExternal(tx,batch);
+          return {revision:bank.revision, questions:rows.map(externalQuestion)};
+        }
         if (input?.review === true) exact(input, 'review');
         else exact(input);
       }
@@ -94,7 +103,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
         const reserved = slot && !slot.stopped && slot.until > now;
         if (action === 'quiz.schedule') {
           if (reserved) throw fiError('QUIZ_WINDOW_EXISTS', 409);
-          if (!bank.items.some(q => q.active)) throw fiError('QUIZ_EMPTY', 409);
+          if (!bank.items.some(q => q.active) && !externalEntries(bank).some(approved)) throw fiError('QUIZ_EMPTY', 409);
           slot = schedule(input, now);
           const [runtime, scoring, folders] = await tx.getMany([['functionalPerformanceRuntime', 'current'],
             ['functionalScoringRules', ruleId], ['runtimePolicy', 'folders']]);
@@ -108,7 +117,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
           exact(input, 'revision');
           if (reserved) throw fiError('QUIZ_WINDOW_EXISTS', 409);
           const own = bank.items.filter(item => item.origin !== 'documents');
-          const usedIds = new Set(own.map(item => item.id));
+          const usedIds = new Set([...own,...externalEntries(bank)].map(item => item.id));
           for (const item of snapshot.items) {
             const displayedId = item.quizCorrectionHash ? questionKey(item.question) : item.id;
             if (usedIds.has(item.id) || usedIds.has(displayedId)) throw fiError('QUIZ_DUPLICATE', 409);
@@ -119,12 +128,24 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
           bank.source = {schema:snapshot.schema, indexVersion:snapshot.indexVersion, folderVersion:snapshot.folderVersion,
             documents:snapshot.documents, general:librarySummary(snapshot).general, restricted:librarySummary(snapshot).restricted,
             syncedAt:now};
+        } else if (action === 'quiz.import' && Object.hasOwn(input,'external')) {
+          exact(input,'revision','external');
+          if (reserved) throw fiError('QUIZ_WINDOW_EXISTS',409);
+          const {raw,batch} = addExternal(bank,input.external);
+          tx.create(...externalKey(batch.id),{raw,createdAt:now,createdBy:actor.uid});
+        } else if (action === 'quiz.toggle' && Object.hasOwn(input,'external')) {
+          exact(input,'revision','external','id','active','release');
+          if (reserved) throw fiError('QUIZ_WINDOW_EXISTS',409);
+          const batch = bank.external?.find(b=>b.id===input.external);
+          const entry = batch?.entries.find(e=>e.id===input.id);
+          if (!entry || typeof input.active!=='boolean' || input.release!==input.active) invalid();
+          Object.assign(entry,{active:input.active,released:input.release,updatedAt:now,updatedBy:actor.uid});
         } else if (action === 'quiz.import') {
           exact(input, 'revision', 'questions');
           if (reserved) throw fiError('QUIZ_WINDOW_EXISTS', 409);
           if (!Array.isArray(input.questions) || !input.questions.length || input.questions.length > 250) invalid();
           const incoming = input.questions.map(row => ({...newQuestion({...row, revision:0}),origin:'manual',active:true}));
-          const seen = new Set(bank.items.map(q=>q.id));
+          const seen = new Set([...bank.items,...externalEntries(bank)].map(q=>q.id));
           for (const q of bank.items) if (q.quizCorrectionHash) seen.add(questionKey(q.question));
           for (const item of incoming) {
             if (seen.has(item.id)) throw fiError('QUIZ_DUPLICATE', 409);
@@ -148,17 +169,20 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       const items = bank.items.filter(q => q.origin !== 'documents');
       const library = librarySummary(bank.source);
       const restrictedCount = bank.items.filter(q => q.restricted).length;
-      const totalQuestions = bank.items.length;
+      const external = (bank.external ?? []).map(b=>({id:b.id,title:b.title,count:b.entries.length,
+        active:b.entries.filter(approved).length,
+        ...(canSchedule ? {entries:b.entries.map(e=>({id:e.id,code:e.code,active:approved(e)}))} : {})}));
+      const totalQuestions = bank.items.length + externalEntries(bank).length;
       // Only the verified administrator may review the original answer keys.
       const review = canSchedule && (action !== 'quiz.bank' || input.review === true);
       const documents = review ? bank.items.filter(q => q.origin === 'documents').map(q => ({
         question:q.question, options:q.options, correct:q.correct, restricted:q.restricted,
         comment:q.comment ?? '', sourceTitle:q.sourceTitle ?? '', sourceVersion:q.sourceVersion
       })) : undefined;
-      return {revision: bank.revision, items, library, totalQuestions,
+      return {revision: bank.revision, items, library, totalQuestions, external,
         ...(review ? {documents} : {}),
         totalGeneral: totalQuestions - restrictedCount, totalRestricted: restrictedCount,
-        activeCount: bank.items.filter(q => q.active).length, canSchedule, today: dayKey(now),
+        activeCount: bank.items.filter(q => q.active).length + externalEntries(bank).filter(approved).length, canSchedule, today: dayKey(now),
         slot: slot && !slot.stopped && slot.until > now ? {date: slot.date, start: slot.start, end: slot.end} : null};
     });
   }
@@ -167,12 +191,23 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
     if (!quizActions.has(action) || !actor?.uid || actor.profile?.active !== true || actor.profile?.access !== true ||
         isPreviewAccountEmail(actor.email)) denied();
     if (['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.sync', 'quiz.schedule', 'quiz.stop'].includes(action)) return manage(actor, action, input);
-    if (action === 'quiz.answer') exact(input, 'attempt', 'choice');
+    if (action === 'quiz.feedback') exact(input,'attempt');
+    else if (action === 'quiz.answer') exact(input, 'attempt', 'choice');
     else if (action === 'quiz.start') exact(input, 'slot');
     else exact(input);
     if (isSystemOwnerEmail(actor.email)) denied();
     const uid = actor.uid;
     const progress = progressKey(uid);
+    if (action === 'quiz.feedback') {
+      // A timeout needs no bank read or write, even if the window has just closed.
+      const [record,folders] = await fk.getMany([progress,['runtimePolicy','folders']]);
+      assertFolderReadable(folders,'funcional/desempenho');
+      const a = record?.attempt;
+      if (record?.uid!==uid || !a || a.id!==input.attempt) invalid();
+      if (a.result) return a.result;
+      if (receivedAt <= a.deadline) return {state:'waiting',remainingMs:a.deadline-receivedAt+1};
+      return {state:'expired',points:0,feedback:a.feedback};
+    }
     const offer = action === 'quiz.offer';
     // Do not load any roster or individual statement to decide if a bank exists.
     const execute = async tx => {
@@ -221,12 +256,12 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
         return result;
       }
       if (!bank) return {state:'empty'};
-      const pool = bank.items.filter(q => q.active && (!q.restricted || group === 'team'));
+      const pool = [...bank.items.filter(q => q.active && (!q.restricted || group === 'team')), ...candidates(bank)];
       const used = previous?.used ?? [];
       const item = pool.find(q => q.id === attempt?.questionId);
       const show = (q, a) => ({state: 'question', attempt: a.id, question: q.question, points:a.policy.creditPoints,
         options: a.order.map(i => q.options[i]), deadline: a.deadline});
-      if (attempt && !attempt.result && attempt.deadline > now && item) return show(item, attempt);
+      if (attempt && !attempt.result && attempt.deadline > now && item) return show(await resolveQuestion(tx,bank,item), attempt);
       if (attempt || slot.until - now < durationMs) return {state: 'done'};
       const seen = new Set(used);
       const available = pool.filter(q => !seen.has(q.id) && (!q.stable || !seen.has(q.stable)));
@@ -250,7 +285,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
         }
       }
       if (!selected) return {state: 'empty'};
-      const row = selected;
+      const row = await resolveQuestion(tx,bank,selected);
       const order = row.options.map((_, i) => i);
       for (let i = order.length - 1; i > 0; i--) {
         const j = draw(i + 1);
@@ -262,10 +297,12 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       const next = {id: attemptId, slot: slot.id, questionId: selected.id, day: dayKey(start), start,
         commitment: hash([attemptId, order.indexOf(row.correct)]),
         deadline: start + durationMs, order, policy,
-        ...(row.comment ? {feedback:{comment:row.comment,
+        feedback:{answer:row.options[row.correct],choice:order.indexOf(row.correct),
+          ...(row.comment ? {comment:row.comment} : {}),
+          ...(row.references ? {references:row.references,originalLetter:String.fromCharCode(65+row.correct)} : {}),
           ...(row.sourceTitle ? {sourceTitle:row.sourceTitle} : {}),
           ...(row.sourceSection ? {sourceSection:row.sourceSection} : {}),
-          ...(row.sourceVersion ? {sourceVersion:row.sourceVersion} : {})}} : {})};
+          ...(row.sourceVersion ? {sourceVersion:row.sourceVersion} : {})}};
       tx.create(...reservation, {slot: slot.id, question: selected.id});
       tx.set(...progress, {uid, used: [...used, selected.id, ...(selected.stable ? [selected.stable] : [])], attempt: next});
       return show(row, next);

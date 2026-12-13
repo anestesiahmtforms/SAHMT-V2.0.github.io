@@ -20,6 +20,7 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
       window.mountEditor=async()=>{
         area.querySelector('dialog').close();area.close();
         const state={revision:0,items:[],library:{general:410,restricted:135,documents:66},canSchedule:true,today:'2026-12-15',slot:null};
+        state.external=[{id:'ex',title:'Banco de exemplo',count:1,active:1,entries:[{id:'q1',active:true,code:'EX-1'}]}];
         state.documents=[
           {question:'Qual é a primeira letra?',options:['A','B'],correct:0,sourceTitle:'Alfabeto',comment:'O alfabeto começa por A.'},
           {question:'Qual é a segunda letra?',options:['A','B'],correct:1,sourceTitle:'Letras',restricted:true}
@@ -27,6 +28,7 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
         await editor.mount(document.querySelector('#editor'),{signal:new AbortController().signal,isCurrent:()=>true,
           async request(action,data) {
             window.calls.push([action,data]);
+            if(action==='quiz.bank'&&data.external)return {questions:[{question:'Texto externo',options:['Sim','Não'],correct:1,comment:'Histórico.',notes:['Nota original'],references:'Revista',sourceTitle:'Exemplo'}]};
             if(action==='quiz.import')state.items.push(...data.questions.map((q,i)=>({...q,id:String(i+1),active:true})));
             if(action==='quiz.schedule')state.slot=data;
             if(action==='quiz.stop')state.slot=null;
@@ -40,7 +42,9 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
         if(action==='quiz.start'&&window.expireStart)return {state:'done'};
         if(action==='quiz.start')return {state:'question',attempt:'x',question:'Qual o resultado de dois mais dois?',
           points:1,remainingMs:30000,options:['Cinco','Quatro','Três','Dois']};
-        return {state:'correct',points:1};
+        const feedback={answer:'Quatro',choice:1,comment:'Dois mais dois são quatro.',references:'Fonte de teste.'};
+        if(action==='quiz.feedback')return {state:'expired',points:0,feedback};
+        return {state:'correct',points:1,feedback};
       },{now:()=>window.clock});
       window.showBanner=()=>window.banner.show(document.querySelector('#home'),'p',()=>true);
     },code);
@@ -68,10 +72,18 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
     assert.equal(await p.locator('#editor input[type=checkbox]').count(),0);
     await p.getByLabel('Arquivo JSON do banco próprio').setInputFiles({name:'banco.json',mimeType:'application/json',
       buffer:Buffer.from(JSON.stringify({questions:[{question:'Qual o resultado de dois mais dois?',options:['Dois','Três','Quatro','Cinco'],correct:2}]}))});
-    await button('Importar banco próprio').click();
+    await button('Importar arquivo JSON').click();
     await p.waitForFunction(()=>window.calls.some(([action])=>action==='quiz.import'));
     assert.equal(await p.evaluate(()=>Object.keys(window.calls.at(-1)[1]).join(',')),'revision,questions');
     assert.deepEqual(await p.evaluate(()=>window.calls.map(row=>row[0])),['quiz.bank','quiz.import']);
+    await button('Consultar banco externo').click();
+    await p.getByText('Texto externo',{exact:true}).waitFor();
+    await p.getByText('Revista',{exact:true}).waitFor();
+    await button('Ver questões').click();
+    await button('Consultar banco externo').click();
+    assert.equal(await p.evaluate(()=>window.calls.filter(([,d])=>d.external).length),1);
+    await p.setViewportSize({width:320,height:740});
+    assert(await p.locator('#editor').evaluate(node=>node.scrollWidth<=node.clientWidth+1));
     await p.getByLabel('Dia',{exact:true}).fill('2026-12-15');
     await p.getByLabel('Início',{exact:true}).fill('10:00');
     await p.getByLabel('Fim',{exact:true}).fill('12:00');
@@ -95,12 +107,16 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
     assert(await dialog.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
     await button('B · Quatro').click();
     await dialog.getByText(/Acertou! \+1 ponto/).waitFor();
+    await dialog.getByText('Gabarito · B · Quatro').waitFor();
     assert.deepEqual(await p.evaluate(()=>window.calls.at(-1)),['quiz.answer',{attempt:'x',choice:1}]);
     await button('Fechar').click();
     await p.evaluate(()=>{window.banner.reset();window.showBanner();});
     await button('Vamos começar?').click();
     await p.evaluate(()=>{window.clock=30001;});
     await dialog.getByText(/Tempo esgotado/).waitFor();
+    await dialog.getByText('Gabarito · B · Quatro').waitFor();
+    await dialog.getByText(/Dois mais dois são quatro/).waitFor();
+    assert.equal(await p.evaluate(()=>window.calls.filter(([key])=>key==='quiz.feedback').length),1);
     assert.equal(await p.evaluate(()=>window.calls.filter(([key])=>key==='quiz.answer').length),1);
     await button('Fechar').click();
     await p.evaluate(()=>{window.banner.reset();window.expireStart=true;window.clock=0;window.showBanner();});

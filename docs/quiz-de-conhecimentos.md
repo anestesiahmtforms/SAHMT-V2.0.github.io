@@ -14,11 +14,21 @@ A classificação restrita é copiada com a pergunta. O servidor só inclui essa
 
 1. Na conta administradora, abra **Áreas de Gestão → Coordenação Clínica → Educação Continuada → Quiz de Conhecimentos**.
 2. Use **Atualizar questões de Gestão de Documentos** quando quiser copiar as versões publicadas mais recentes. Esta operação lê a fonte uma vez e grava o conjunto no banco privado da FK. Não inicia nem programa um Quiz.
-3. Para acrescentar outras questões próprias, prepare um JSON com o campo `questions`. Cada item tem `question`, de duas a seis `options` distintas, `correct` (índice começando em zero) e `comment` opcional. Use **Baixar modelo JSON** e **Importar banco próprio**. Cada arquivo pode conter até 250 questões e 180 KB; questões importadas entram ativas. Duplicatas são recusadas.
+3. Para acrescentar outras questões próprias, prepare um JSON com o campo `questions`. Cada item tem `question`, de duas a seis `options` distintas, `correct` (índice começando em zero) e `comment` opcional. Use **Baixar modelo JSON** e **Importar arquivo JSON**. Cada arquivo próprio pode conter até 250 questões e 180 KB. Questões próprias entram ativas. Duplicatas são recusadas.
 4. Confira o banco próprio. Questões copiadas da Gestão de Documentos permanecem ativadas e sua elegibilidade acompanha a classificação de grupo.
 5. Em **Liberação pelo administrador**, escolha o dia, o início e o fim em horário de Brasília e clique em **Ativar neste período**. O banner só aparece no período definido. Atualizar o banco exige encerrar qualquer período ainda vigente.
 
-A FK aceita até 500 questões próprias e limita o documento combinado a 950 KB, abaixo do máximo do Firestore. A sincronização não modifica treinamentos, respostas, pontuações, histórico de tentativas ou a Central de Pontuação. Uma publicação nova só chega ao Quiz quando a administração executar a atualização.
+A FK aceita até 500 questões próprias e limita o documento principal a 950 KB. O índice dos bancos externos compartilha esse espaço. A sincronização não modifica treinamentos, respostas, pontuações, histórico de tentativas ou a Central de Pontuação. Uma publicação nova só chega ao Quiz quando a administração executar a atualização.
+
+## Banco externo
+
+A revisão 6 incorporou as duas correções provenientes dos treinamentos. A revisão 7 acrescenta o banco TSA com 93 questões de 1995 e 91 de 1999. As 184 estão liberadas por decisão administrativa. Os campos de revisão e de autorização do arquivo original permanecem como recebidos. Uma liberação não certifica a atualidade científica do material histórico.
+
+Escolha o cartão **Gestão de Documentos** ou **Banco externo**. A administração pode consultar o texto completo, procurar pelo código original, filtrar pela situação, retirar uma questão ou liberá-la individualmente. A liberação de uma questão não agenda uma rodada.
+
+Para novos arquivos externos, use **Importar arquivo JSON** com até 600 KB e 250 questões. Inclua `metadados` com `titulo`, `total_questoes` e `tempo_segundos` igual a 30. Cada item de `questoes` precisa de código `id`, `tipo` igual a `multipla_escolha` ou `multipla_escolha_combinada`, `exige_imagem` falso, `tempo_segundos` igual a 30, `enunciado` completo, `opcoes` com `id` em sequência de A até J e `texto`, `resposta_correta` por letra, `comentario`, `fonte` e `referencias_originais`. Inclua as afirmativas no enunciado das questões combinadas. Os próximos lotes entram fora do sorteio mesmo se o arquivo indicar o contrário. Confira a transcrição, a validação científica e a autorização de reprodução antes de liberar.
+
+Cada arquivo é armazenado em um documento privado identificado pelo resumo SHA-256 do conteúdo. A leitura acontece ao abrir o cartão pela primeira vez na sessão do editor ou ao sortear ou retomar uma questão externa. A navegação local entre questões não consulta o servidor. A resposta contém o texto correto, a letra embaralhada e, para o TSA, a letra original e as referências. Ao expirar, o servidor confere o prazo e devolve o gabarito a partir da tentativa, sem gravar crédito ou reler o banco.
 
 ## Sorteio e participação
 
@@ -41,6 +51,8 @@ O lançamento aparece em **Funcional → Desempenho em Atividades → Quiz de Co
 - Uma tentativa e sua pontuação permanecem na FK. Atualizar o banco não altera esses registros.
 
 ## Reversão
+
+Para retirar o lote TSA, encerre o período, retire apenas a entrada correspondente de `functionalQuiz/bank.external` numa transação com conferência da revisão e incremente a revisão. Preserve o arquivo privado, os demais bancos e o progresso. A cópia protegida da revisão 6 permite conferir a situação anterior.
 
 Para reverter apenas a interface, publique a revisão anterior do PWA antes de restaurar o Worker da FI. A consulta sem o parâmetro de revisão continua compatível com o painel anterior. Preserve a revisão 3 do banco e as atualizações posteriores.
 

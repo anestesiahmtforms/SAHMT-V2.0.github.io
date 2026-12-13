@@ -28,7 +28,9 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
         const delay = Number.isFinite(data.checkAfterMs) && data.checkAfterMs > 0 ? data.checkAfterMs : quietPeriod;
         nextCheck = now() + Math.min(delay, quietPeriod);
       }
-      model = action === 'quiz.start' && data.state === 'done' ? {state:'late'} :
+      model = action === 'quiz.answer' && data.state === 'empty' ? {state:'waiting', attempt:input.attempt, remainingMs:0} :
+        data.state === 'waiting' ? {...data, attempt:input.attempt} :
+        action === 'quiz.start' && data.state === 'done' ? {state:'late'} :
         data.state === 'question' ? {...data, until: now() + data.remainingMs} :
         data.state === 'available' ? {...data, until: now() + data.availableMs} : data;
     }).catch(error => {
@@ -71,7 +73,11 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
     dialog.replaceChildren(head, title);
     dialog.oncancel = event => {event.preventDefault(); dismiss();};
     if (pending) {
-      dialog.append(el('p', pending === 'quiz.answer' ? 'Conferindo sua resposta…' : 'Sorteando a questão…'));
+      dialog.append(el('p', pending === 'quiz.feedback' ? 'Consultando o gabarito…' :
+        pending === 'quiz.answer' ? 'Conferindo sua resposta…' : 'Sorteando a questão…'));
+    } else if (model.state === 'waiting') {
+      dialog.append(el('p','Aguardando o encerramento do tempo…'));
+      view.timer = setTimeout(()=>refresh('quiz.feedback',{attempt:model.attempt}),model.remainingMs+40);
     } else if (model.state === 'available') {
       const remaining = model.until - now();
       if (!Number.isFinite(remaining) || remaining <= 0) return hide();
@@ -101,8 +107,7 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
         if (model !== attempt || pending || !view?.current()) return;
         const left = attempt.until - now();
         if (left <= 0) {
-          model = {state: 'expired'};
-          paint();
+          refresh('quiz.feedback',{attempt:attempt.attempt});
           return;
         }
         countdown.textContent = Math.ceil(left / 1000) + ' s';
@@ -120,15 +125,22 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
         (model.points === 1 ? ' ponto' : ' pontos') + ' em Funcional › Desempenho em Atividades.' :
         model.state === 'incorrect' ? 'Resposta incorreta. Sem desconto de pontos.' : 'Tempo esgotado. Sem desconto de pontos.';
       dialog.append(el('p', result));
+      if (model.feedback?.answer) {
+        const f = model.feedback;
+        dialog.append(el('strong', 'Gabarito · ' + String.fromCharCode(65+f.choice) + ' · ' + f.answer,'quiz-key'));
+        if (f.originalLetter) dialog.append(el('small','Na prova original, a resposta era a alternativa ' + f.originalLetter + '.'));
+      }
       if (model.feedback?.comment) {
         dialog.append(el('p', 'Comentário: ' + model.feedback.comment));
         const source = [model.feedback.sourceTitle, model.feedback.sourceSection,
           model.feedback.sourceVersion ? 'versão ' + model.feedback.sourceVersion : ''].filter(Boolean).join(' · ');
         if (source) dialog.append(el('small', 'Fonte: ' + source));
+        if (model.feedback.references) dialog.append(el('small','Referências originais: ' + model.feedback.references));
       }
       dialog.append(button('Fechar', dismiss, 'primary-button'));
     }
     if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
   }
   function show(root, uid, current, reopening = false) {
     if (uid !== owner) reset();

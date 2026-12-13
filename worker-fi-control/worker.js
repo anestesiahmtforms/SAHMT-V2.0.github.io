@@ -174,10 +174,13 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   if(request.method!=='POST')return json({code:'FI_METHOD_DENIED'},405);
   try{
    if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw fiError('FI_INPUT_INVALID',400);
-   if(Number(request.headers.get('Content-Length'))>196608)throw fiError('FI_BODY_LIMIT',413);
+   const upload=!pilotRoute&&request.headers.get('Content-Type')==='application/json; profile=quiz-import';
+   const bodyLimit=upload?610000:196608;
+   if(Number(request.headers.get('Content-Length'))>bodyLimit)throw fiError('FI_BODY_LIMIT',413);
    if(pilotRoute&&(env.FI_PILOT_ENABLED!=='true'||env.FI_REQUIRE_APP_CHECK!=='true'))throw fiError('FI_NOT_READY');
    const requestFetch=boundedFetch(fetchImpl),rt=verifyActor&&buildServices?null:runtime(env,requestFetch);
-   const body=await boundedJson(request,196608),receivedAt=Date.now();
+   const body=await boundedJson(request,bodyLimit),receivedAt=Date.now();
+   if(upload&&(body?.action!=='quiz.import'||!body.input?.external))throw fiError('FI_INPUT_INVALID',400);
    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input'].includes(k))||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
    const quiz=!pilotRoute&&quizActions.has(body.action);
    if(!pilotRoute&&(quiz?env.FI_QUIZ_ENABLED!=='true'&&env.FI_CONTROL_ENABLED!=='true':env.FI_CONTROL_ENABLED!=='true'))throw fiError('FI_NOT_READY');

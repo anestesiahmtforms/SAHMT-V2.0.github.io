@@ -9,7 +9,8 @@ export function createFiControlRequest({uid,isCurrent=()=>true,getIdToken,getApp
   try{
    const token=await getIdToken();check();const appCheck=await getAppCheckToken();check();
    const endpoint=pilot?FI_CONTROL_ENDPOINT.replace(/control$/,'pilot'):FI_CONTROL_ENDPOINT;
-   const response=await fetchImpl(endpoint,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(appCheck?{'X-Firebase-AppCheck':appCheck}:{})},body:JSON.stringify({action,input})});check();
+   const contentType=action==='quiz.import'&&input.external?'application/json; profile=quiz-import':'application/json';
+   const response=await fetchImpl(endpoint,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':contentType,...(appCheck?{'X-Firebase-AppCheck':appCheck}:{})},body:JSON.stringify({action,input})});check();
    if(!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||''))throw failure('FI_RESPONSE_INVALID');
    const reader=response.body?.getReader();if(!reader)throw failure('FI_RESPONSE_INVALID');let size=0;const parts=[];try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>3*1024*1024)throw failure('FI_RESPONSE_INVALID');parts.push(part.value);}}finally{await reader.cancel().catch(()=>{});}
    check();const bytes=new Uint8Array(size);let pos=0;for(const part of parts){bytes.set(part,pos);pos+=part.length;}const body=JSON.parse(new TextDecoder().decode(bytes));

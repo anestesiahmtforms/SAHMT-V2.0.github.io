@@ -83,6 +83,68 @@ test('banco privado por arquivo, questões únicas e programação exclusiva do 
   await assert.rejects(h.edit('schedule',{...windowInput,points:14}),/INVALID/);
 });
 
+function externalFile() {
+  return {metadados:{titulo:'Banco de demonstração',total_questoes:1,tempo_segundos:30},
+    questoes:[{id:'EX-1',tipo:'multipla_escolha_combinada',exige_imagem:false,tempo_segundos:30,
+      enunciado:'Leia e escolha.\n1. Um\n2. Dois',opcoes:['Uma','Duas','Três','Quatro','Cinco'].map((texto,i)=>({texto,id:'ABCDE'[i]})),
+      resposta_correta:'B',comentario:'Comentário original',fonte:'Teste 1999',referencias_originais:'Obra de teste',
+      ativo:true,permission:true,released:true}]};
+}
+test('banco externo privado não aceita liberação pelo JSON, repetição ou alteração por gestor',async()=>{
+  const h=fixture(),external=externalFile();
+  await assert.rejects(h.edit('import',{external},manager),/FORBIDDEN/);
+  const bad=structuredClone(external);
+  bad.questoes[0].resposta_correta='F';
+  await assert.rejects(h.edit('import',{external:bad}),/INVALID/);
+  const state=await h.edit('import',{external});
+  assert.equal(state.activeCount,0);
+  const b=state.external[0],id=b.entries[0].id;
+  assert.deepEqual(JSON.parse(h.docs.get('functionalQuiz/external-'+b.id).raw),external);
+  await assert.rejects(h.edit('schedule',windowInput),/EMPTY/);
+  await assert.rejects(h.edit('import',{external}),/DUPLICATE/);
+  await assert.rejects(h.add({...question,question:'Leia e escolha. 1. Um 2. Dois'}),/DUPLICATE/);
+  await assert.rejects(h.edit('toggle',{id,active:true}),/INVALID/);
+  await assert.rejects(h.edit('toggle',{external:b.id,id,active:true,release:false}),/INVALID/);
+  await assert.rejects(h.edit('toggle',{external:b.id,id,active:true,release:true},manager),/FORBIDDEN/);
+  await assert.rejects(h.edit('bank',{external:b.id},manager),/FORBIDDEN/);
+  const view=await h.edit('bank',{external:b.id});
+  assert.equal(view.questions[0].references,'Obra de teste');
+  assert.equal(view.questions[0].correct,1);
+  assert.equal((await h.call('bank',{},manager)).external[0].entries,undefined);
+});
+for(const timeout of [true,false]) test('externa liberada, gabarito protegido, expiração e crédito único '+timeout, async()=>{
+  const h=fixture();
+  const b=(await h.edit('import',{external:externalFile()})).external[0];
+  const toggle={external:b.id,id:b.entries[0].id,active:true,release:true};
+  await h.edit('toggle',toggle);
+  assert.equal((await h.edit('sync')).activeCount,1);
+  await h.edit('schedule',windowInput);
+  await assert.rejects(h.edit('toggle',toggle),/WINDOW_EXISTS/);
+  h.calls.length=0;
+  const q=await h.begin();
+  assert.equal(h.calls.filter(k=>k.startsWith('functionalQuiz/external-')).length,1);
+  assert.equal(q.remainingMs,30000);
+  assert.equal(q.feedback,undefined);
+  const data={attempt:q.attempt};
+  await assert.rejects(h.call('feedback',data,manager),/INVALID/);
+  assert.equal((await h.call('feedback',data)).state,'waiting');
+  assert.equal((await h.begin()).attempt,q.attempt);
+  h.calls.length=0;
+  if(timeout)h.clock(start+3600001);
+  const result=timeout ? await h.call('feedback',data) : await h.call('answer',{...data,choice:q.options.indexOf('Duas')});
+  assert.equal(result.state,timeout?'expired':'correct');
+  assert.equal(q.options[result.feedback.choice],'Duas');
+  assert.equal(result.feedback.answer,'Duas');
+  assert.equal(result.feedback.originalLetter,'B');
+  assert.equal(result.feedback.references,'Obra de teste');
+  assert.deepEqual(await h.call('feedback',data),result);
+  assert.deepEqual(h.calls.filter(k=>k.startsWith('functionalQuiz/')),timeout?[]:['functionalQuiz/window']);
+  assert.equal(h.docs.get('functionalContributionTotals/user')?.cents??0,timeout?0:100);
+  h.clock(start+3600010);
+  await h.edit('schedule',{...windowInput,start:'11:00',end:'12:00'});
+  assert.equal((await h.begin()).state,'empty');
+});
+
 test('horário de Brasília, janela exclusiva, fim, últimos segundos e interrupção manual',async()=>{
   const h=fixture();await h.add();h.clock(start-1);await h.edit('schedule',windowInput);
   assert.equal((await h.call('offer')).state,'empty');
@@ -132,7 +194,7 @@ test('exatos 30 segundos, uma única transação de crédito, versão preservada
   h.docs.get('functionalScoringRules/fi-quiz-bonus').points=22;
   h.docs.set('functionalContributionTotals/user',{uid:'user',cents:225});
   const results=await Promise.all([h.call('answer',data),h.call('answer',data)]);
-  assert.deepEqual(results,[{state:'correct',points:1},{state:'correct',points:1}]);
+  assert.deepEqual(results,Array(2).fill({state:'correct',points:1,feedback:{answer:'Quatro',choice:data.choice}}));
   assert.equal(h.docs.get('functionalContributionTotals/user').cents,325);
   const entries=[...h.docs].filter(([key])=>key.startsWith('functionalContributionScores/'));
   assert.equal(entries.length,1);
@@ -145,7 +207,8 @@ test('exatos 30 segundos, uma única transação de crédito, versão preservada
 test('atraso de 1 ms não pontua, mesmo com acerto',async()=>{
   const h=fixture();await h.add();await h.edit('schedule',windowInput);const q=await h.begin();
   h.clock(start+30001);
-  assert.deepEqual(await h.call('answer',{attempt:q.attempt,choice:q.options.indexOf('Quatro')}),{state:'expired',points:0});
+  assert.deepEqual(await h.call('answer',{attempt:q.attempt,choice:q.options.indexOf('Quatro')}),
+    {state:'expired',points:0,feedback:{answer:'Quatro',choice:q.options.indexOf('Quatro')}});
   assert.equal(h.docs.has('functionalContributionTotals/user'),false);
 });
 
@@ -278,7 +341,8 @@ test('acervo copiado para o banco privado, unido às questões próprias e sem e
   const b=await call('start',{slot},manager);
   assert.equal(b.question,'Questão geral');
   assert.notEqual(b.question,a.question);
-  assert.deepEqual(await call('answer',{attempt:a.attempt,choice:a.options.indexOf('Sim')}),{state:'correct',points:1});
+  assert.deepEqual(await call('answer',{attempt:a.attempt,choice:a.options.indexOf('Sim')}),
+    {state:'correct',points:1,feedback:{answer:'Sim',choice:a.options.indexOf('Sim'),sourceVersion:1}});
 });
 
 for (const group of ['RESIDENTE_1','SUBSTITUTO']) test(group+' recebe o acervo geral, sem perguntas administrativas',async()=>{
