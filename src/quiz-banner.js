@@ -28,7 +28,8 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
         const delay = Number.isFinite(data.checkAfterMs) && data.checkAfterMs > 0 ? data.checkAfterMs : quietPeriod;
         nextCheck = now() + Math.min(delay, quietPeriod);
       }
-      model = data.state === 'question' ? {...data, until: now() + data.remainingMs} :
+      model = action === 'quiz.start' && data.state === 'done' ? {state:'late'} :
+        data.state === 'question' ? {...data, until: now() + data.remainingMs} :
         data.state === 'available' ? {...data, until: now() + data.availableMs} : data;
     }).catch(error => {
       if (controller !== request) return;
@@ -75,17 +76,18 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
       const remaining = model.until - now();
       if (!Number.isFinite(remaining) || remaining <= 0) return hide();
       view.timer = setTimeout(() => {model = {state: 'empty'}; hide();}, remaining);
-      dialog.append(el('p', 'Uma tentativa neste período. Você tem ' + model.durationMs / 1000 +
-        ' segundos para acertar e ganhar ' + model.points + (model.points === 1 ? ' ponto.' : ' pontos.')),
-        button('Responder', () => {
+      dialog.append(el('p', 'Responda ao quiz, acerte a pergunta e ganhe pontos na sua Avaliação de Desempenho!'),
+        button('Vamos começar?', () => {
           if (now() < model.until) refresh('quiz.start', {slot: model.slot});
           else hide();
-        }, 'primary-button'), button('Agora não', dismiss));
+        }, 'primary-button'));
     } else if (model.state === 'question') {
       const attempt = model;
       const countdown = el('span', '', 'quiz-time');
       countdown.setAttribute('role', 'timer');
       head.append(countdown);
+      dialog.append(el('p', 'Você tem 30 segundos para responder. Acerto no prazo vale ' + attempt.points +
+        (attempt.points === 1 ? ' ponto.' : ' pontos.')));
       const options = el('div', '', 'quiz-options');
       attempt.options.forEach((option, i) => {
         const select = button(String.fromCharCode(65 + i) + ' · ' + option, () => {
@@ -112,7 +114,8 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
       dialog.append(el('p', 'A conexão foi interrompida. A tentativa mantém o prazo original.'),
         button('Tentar novamente', () => refresh(model.action, model.input)), button('Fechar', dismiss));
     } else {
-      const result = model.state === 'closed' ? 'Este período do Quiz já foi encerrado.' :
+      const result = model.state === 'late' ? 'O período continua aberto, mas não restam 30 segundos para iniciar e responder a uma nova questão.' :
+        model.state === 'closed' ? 'Este período do Quiz já foi encerrado.' :
         model.state === 'correct' ? 'Acertou! +' + model.points +
         (model.points === 1 ? ' ponto' : ' pontos') + ' em Funcional › Desempenho em Atividades.' :
         model.state === 'incorrect' ? 'Resposta incorreta. Sem desconto de pontos.' : 'Tempo esgotado. Sem desconto de pontos.';

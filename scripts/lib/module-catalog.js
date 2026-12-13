@@ -8,7 +8,7 @@ import {scoringSections} from '../../src/scoring-sections.js';
 // or by editing a module manifest alone. No new service is enabled initially.
 const reviewedAdapters = new Map([
   ['quiz-de-conhecimentos', {folder: 'gestao/area-coordenacao-clinica', access: 'members', placement: 'clinical',
-    actions: ['quiz.bank', 'quiz.add', 'quiz.toggle', 'quiz.schedule', 'quiz.stop'], scoreRules: ['fi-quiz-bonus']}]
+    actions: ['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.schedule', 'quiz.stop'], scoreRules: ['fi-quiz-bonus']}]
 ]);
 const centralRules = new Set(scoringSections.flatMap(section => section.items.map(([id]) => id)));
 const fields = ['id', 'title', 'description', 'enabled', 'access', 'folder', 'actions', 'scoreRules', 'placement'];

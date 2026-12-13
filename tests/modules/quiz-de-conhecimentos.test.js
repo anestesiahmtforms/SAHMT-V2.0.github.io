@@ -52,10 +52,7 @@ function fixture() {
   const quiz = createQuiz({fk:store,fb,people,clock:()=>now,draw:n=>n===2?1:0});
   const call = (action,input={},who=user,time=now)=>quiz(who,'quiz.'+action,input,time);
   const edit = (action,input={},who=admin)=>call(action,{...input,revision:docs.get('functionalQuiz/bank')?.revision??0},who);
-  const add = async (q=question) => {
-    const bank = await edit('add',q);
-    await edit('toggle',{id:bank.items.at(-1).id,active:true});
-  };
+  const add = async (...questions) => edit('import',{questions:questions.length?questions:[question]});
   async function begin(who=user) {
     const offer = await call('offer',{},who);
     assert.equal(offer.state,'available');
@@ -64,19 +61,18 @@ function fixture() {
   return {docs,policy,calls,call,edit,add,begin,fb,fk:store,clock:t=>now=t};
 }
 
-test('banco privado, rascunhos, alternativas únicas e programação exclusiva do administrador', async()=>{
+test('banco privado por arquivo, questões únicas e programação exclusiva do administrador', async()=>{
   const h = fixture();
   await assert.rejects(h.call('bank'),/FORBIDDEN/);
   await assert.rejects(h.edit('schedule',windowInput),/QUIZ_EMPTY/);
-  await assert.rejects(h.edit('add',{...question,correct:4}),/INVALID/);
-  await assert.rejects(h.edit('add',{...question,options:['A',' a ','C']}),/INVALID/);
-  const draft=await h.edit('add',question,manager);
-  assert.equal(draft.canSchedule,false);
-  assert.equal(draft.items[0].active,false);
+  await assert.rejects(h.edit('import',{questions:[{...question,correct:4}]}),/INVALID/);
+  await assert.rejects(h.edit('import',{questions:[{...question,options:['A',' a ','C']}]}),/INVALID/);
+  const imported=await h.edit('import',{questions:[question]},manager);
+  assert.equal(imported.canSchedule,false);
+  assert.equal(imported.items[0].active,true);
   await assert.rejects(h.edit('schedule',windowInput,manager),/FORBIDDEN/);
-  await assert.rejects(h.edit('add',question),/DUPLICATE/);
-  await assert.rejects(h.call('toggle',{revision:0,id:draft.items[0].id,active:true},admin),/CHANGED/);
-  await h.edit('toggle',{id:draft.items[0].id,active:true});
+  await assert.rejects(h.edit('import',{questions:[question]},manager),/DUPLICATE/);
+  await assert.rejects(h.call('add',question,admin),/FORBIDDEN/);
   h.calls.length=0;
   assert.deepEqual(await h.call('offer'),{state:'empty'});
   assert.deepEqual(h.calls,['functionalQuiz/window']);
@@ -94,7 +90,9 @@ test('horário de Brasília, janela exclusiva, fim, últimos segundos e interrup
   assert.equal((await h.call('answer',{attempt:q.attempt,choice:q.options.indexOf('Quatro')})).state,'empty');
   assert.equal(h.docs.has('functionalContributionTotals/user'),false);
   h.clock(start+3600000-9999);await h.edit('schedule',{...windowInput,end:'11:01'});
-  h.clock(start+3660000-9999);assert.equal((await h.call('offer',{},manager)).state,'done');
+  h.clock(start+3660000-9999);
+  const nearEnd=await h.call('offer',{},manager);assert.equal(nearEnd.state,'available');assert.equal(nearEnd.availableMs,9999);
+  assert.equal((await h.call('start',{slot:nearEnd.slot},manager)).state,'done');
   h.clock(start+3660000);assert.equal((await h.call('offer',{},manager)).state,'empty');
 });
 
@@ -105,9 +103,13 @@ test('sorteio sem reposição, ordem embaralhada, sem gabarito, retomada e isola
   assert.notEqual(q.question,question.question);
   assert.deepEqual([...q.options].sort(),[...question.options].sort());
   assert.notDeepEqual(q.options,question.options);
-  assert.deepEqual(Object.keys(q).sort(),['state','attempt','question','options','remainingMs'].sort());
-  assert.equal(q.remainingMs,10000);
-  h.clock(start+6500);assert.deepEqual(await h.call('offer'),{...q,remainingMs:3500});
+  assert.deepEqual(Object.keys(q).sort(),['state','attempt','question','points','options','remainingMs'].sort());
+  assert.equal(q.remainingMs,30000);
+  h.clock(start+6500);
+  const resume=await h.call('offer');
+  assert.equal(resume.state,'available');assert.equal(resume.availableMs,23500);
+  const resumed=await h.call('start',{slot:resume.slot});
+  assert.equal(resumed.question,q.question);assert.equal(resumed.remainingMs,23500);
   await assert.rejects(h.call('answer',{attempt:q.attempt,choice:0},manager),/INVALID/);
   await assert.rejects(h.call('answer',{attempt:q.attempt,choice:0,points:1}),/INVALID/);
   const bad = await h.call('answer',{attempt:q.attempt,choice:q.options.indexOf('Três')});
@@ -117,13 +119,14 @@ test('sorteio sem reposição, ordem embaralhada, sem gabarito, retomada e isola
   h.clock(start+3700000);await h.edit('schedule',{...windowInput,start:'11:00',end:'12:00'});
   assert.equal((await h.begin()).question,question.question);
   h.clock(start+7300000);await h.edit('schedule',{...windowInput,start:'12:00',end:'13:00'});
-  assert.equal((await h.call('offer')).state,'empty');
+  const exhausted=await h.call('offer');assert.equal(exhausted.state,'available');
+  assert.equal((await h.call('start',{slot:exhausted.slot})).state,'empty');
 });
 
-test('exatos 10 segundos, uma única transação de crédito, versão preservada e cartão FK', async()=>{
+test('exatos 30 segundos, uma única transação de crédito, versão preservada e cartão FK', async()=>{
   const h=fixture();await h.add();await h.edit('schedule',windowInput);
   const q=await h.begin(),data={attempt:q.attempt,choice:q.options.indexOf('Quatro')};
-  h.clock(start+10000);
+  h.clock(start+30000);
   h.docs.get('functionalScoringRules/fi-quiz-bonus').points=22;
   h.docs.set('functionalContributionTotals/user',{uid:'user',cents:225});
   const results=await Promise.all([h.call('answer',data),h.call('answer',data)]);
@@ -139,7 +142,7 @@ test('exatos 10 segundos, uma única transação de crédito, versão preservada
 
 test('atraso de 1 ms não pontua, mesmo com acerto',async()=>{
   const h=fixture();await h.add();await h.edit('schedule',windowInput);const q=await h.begin();
-  h.clock(start+10001);
+  h.clock(start+30001);
   assert.deepEqual(await h.call('answer',{attempt:q.attempt,choice:q.options.indexOf('Quatro')}),{state:'expired',points:0});
   assert.equal(h.docs.has('functionalContributionTotals/user'),false);
 });
@@ -201,7 +204,9 @@ function withLibrary(h, kind, {flip=false, deny=false}={}) {
 
 test('acervo completo e banco próprio juntos, sem expor o gabarito nem repetir a questão entre pessoas',async()=>{
   const h=fixture(); const {call}=withLibrary(h,'EFETIVO');
-  await h.add(); const bank=await h.edit('schedule',windowInput);
+  await h.add();
+  await assert.rejects(h.edit('import',{questions:[{...question,question:'  QUESTÃO    ADMINISTRATIVA  '}]}),/DUPLICATE/);
+  const bank=await h.edit('schedule',windowInput);
   assert.deepEqual(bank.library,{documents:2,general:2,restricted:1});
   assert.equal(bank.items.length,1);
   assert(!JSON.stringify(bank).includes('Questão administrativa'));
@@ -213,7 +218,6 @@ test('acervo completo e banco próprio juntos, sem expor o gabarito nem repetir 
   assert.equal(b.question,'Questão geral');
   assert.notEqual(b.question,a.question);
   assert.deepEqual(await call('answer',{attempt:a.attempt,choice:a.options.indexOf('Sim')}),{state:'correct',points:1});
-  await assert.rejects(h.edit('add',{...question,question:'  QUESTÃO    ADMINISTRATIVA  '}),/DUPLICATE/);
 });
 
 for (const group of ['RESIDENTE_1','SUBSTITUTO']) test(group+' só recebe gerais, inclusive além das cinco selecionadas, e esgota sem repetir',async()=>{
@@ -224,7 +228,7 @@ for (const group of ['RESIDENTE_1','SUBSTITUTO']) test(group+' só recebe gerais
     time(start+i*3600000);h.clock(start+i*3600000);
     await h.edit('schedule',{date:windowInput.date,start:(10+i)+':00',end:(11+i)+':00'});
     const offer=await call('offer');
-    if(i===3){assert.equal(offer.state,'empty');break;}
+    if(i===3){assert.equal(offer.state,'available');assert.equal((await call('start',{slot:offer.slot})).state,'empty');break;}
     assert.equal(offer.state,'available');
     const next=await call('start',{slot:offer.slot});
     assert.notEqual(next.question,'Questão administrativa');
@@ -265,6 +269,20 @@ test('zero leituras na alternância de janelas, nova verificação só na entrad
   now+=1;await settle();assert.equal(calls,2);
   open();await settle();assert.equal(calls,3);
   banner.reset();open();await settle();assert.equal(calls,4);
+});
+
+test('convite de baixo custo consulta apenas período e progresso, e permanece durante todo o agendamento',async()=>{
+  const h=fixture();await h.add();await h.edit('schedule',windowInput);
+  let fbReads=0;const original=h.fb.getMany;
+  h.fb.getMany=async keys=>{fbReads+=keys.length;return original(keys);};
+  h.calls.length=0;
+  const invite=await h.call('offer');
+  assert.deepEqual(h.calls,['functionalQuiz/window','functionalQuizProgress/user']);
+  assert.equal(fbReads,0);assert.equal(invite.availableMs,3600000);
+  assert.equal(Object.hasOwn(invite,'points'),false);
+  h.clock(start+3600000-1000);
+  const late=await h.call('offer');
+  assert.equal(late.state,'available');assert.equal(late.availableMs,1000);
 });
 
 test('sem rodada, o controle de identidade não precisa ler perfil, permissões nem o banco',async()=>{

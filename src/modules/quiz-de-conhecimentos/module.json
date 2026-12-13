@@ -8,7 +8,7 @@
   "folder": "gestao/area-coordenacao-clinica",
   "actions": [
     "quiz.bank",
-    "quiz.add",
+    "quiz.import",
     "quiz.toggle",
     "quiz.schedule",
     "quiz.stop"

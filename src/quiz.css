@@ -16,12 +16,12 @@
 .quiz-banner button,.quiz-editor button {min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .quiz-options button {text-align:left;justify-content:flex-start;width:100%;padding:10px 13px}
 .quiz-editor {max-width:42rem;margin:auto;overflow-wrap:anywhere}
-.quiz-editor .quiz-choice {display:grid;grid-template-columns:2rem minmax(0,1fr);gap:6px;align-items:center}
-.quiz-editor .quiz-choice input[type=radio] {width:22px;height:22px;accent-color:#006d64}
-.quiz-editor input[type=text],.quiz-editor textarea {min-width:0;width:100%;font-size:1rem}
-.quiz-editor .quiz-controls {display:flex;flex-wrap:wrap;gap:8px}
+.quiz-editor .quiz-bank {display:grid;gap:10px;min-width:0}
+.quiz-editor .quiz-bank>label {display:grid;gap:8px;overflow-wrap:anywhere}
+.quiz-editor .quiz-bank input[type=file] {max-width:100%;font:inherit}
+.quiz-editor .quiz-bank>a {width:fit-content}
 .quiz-editor [hidden] {display:none!important}
-.quiz-editor fieldset,.quiz-editor details {border:1px solid #b4cdd3;border-radius:12px;padding:12px;margin:0 0 8px}
+.quiz-editor details {border:1px solid #b4cdd3;border-radius:12px;padding:12px;margin:0 0 8px}
 .quiz-editor .quiz-release {display:grid;gap:10px;background:#e9f7f5;padding:16px;border-radius:14px;color:#103e45;min-width:0}
 .quiz-release form {grid-template-columns:repeat(2,minmax(0,1fr))}
 .quiz-release :is(label:first-child,p,button) {grid-column:1/-1}

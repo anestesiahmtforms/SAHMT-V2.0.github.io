@@ -6,10 +6,10 @@ import {buildLibrary, libraryKey, librarySummary, liveQuizAccess, questionKey} f
 import {recordActionCredit} from './action-credit.js';
 import {fiError} from './store.js';
 
-export const quizActions = new Set(['quiz.bank', 'quiz.add', 'quiz.toggle', 'quiz.schedule', 'quiz.stop', 'quiz.offer', 'quiz.start', 'quiz.answer']);
+export const quizActions = new Set(['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.schedule', 'quiz.stop', 'quiz.offer', 'quiz.start', 'quiz.answer']);
 const areaId = 'area-coordenacao-clinica';
 const ruleId = 'fi-quiz-bonus';
-const durationMs = 10000;
+const durationMs = 30000;
 const dayKey = at => new Date(at - 3 * 3600000).toISOString().slice(0, 10);
 const bankKey = ['functionalQuiz', 'bank'];
 const slotKey = ['functionalQuiz', 'window'];
@@ -69,7 +69,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
     const canSchedule = admin(user) && admin(actor.profile);
     const scheduling = ['quiz.schedule', 'quiz.stop'].includes(action);
     if (scheduling && !canSchedule) denied();
-    const snapshot = action === 'quiz.schedule' ? await buildLibrary(fb, await fk.get(...libraryKey)) : null;
+    const snapshot = ['quiz.schedule','quiz.import'].includes(action) ? await buildLibrary(fb, await fk.get(...libraryKey)) : null;
     return fk.transaction(async tx => {
       const [saved, prior, current] = await tx.getMany([bankKey, slotKey, libraryKey]);
       const library = snapshot ?? current;
@@ -92,10 +92,17 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
           exact(input, 'revision');
           if (!reserved) changed();
           slot = {...slot, stopped: true};
-        } else if (action === 'quiz.add') {
-          const item = newQuestion(input);
-          if (bank.items.some(q => q.id === item.id) || library?.items.some(q => q.id === item.id)) throw fiError('QUIZ_DUPLICATE', 409);
-          bank.items.push(item);
+        } else if (action === 'quiz.import') {
+          exact(input, 'revision', 'questions');
+          if (reserved) throw fiError('QUIZ_WINDOW_EXISTS', 409);
+          if (!Array.isArray(input.questions) || !input.questions.length || input.questions.length > 250) invalid();
+          const incoming = input.questions.map(row => ({...newQuestion({...row, revision:0}),active:true}));
+          const seen = new Set([...bank.items.map(q=>q.id), ...(library?.items??[]).map(q=>q.id)]);
+          for (const item of incoming) {
+            if (seen.has(item.id)) throw fiError('QUIZ_DUPLICATE', 409);
+            seen.add(item.id);
+          }
+          bank.items.push(...incoming);
         } else {
           exact(input, 'revision', 'id', 'active');
           if (reserved) throw fiError('QUIZ_WINDOW_EXISTS', 409);
@@ -120,7 +127,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
   const run = async (actor, action, input, receivedAt = clock(), checkedWindow) => {
     if (!quizActions.has(action) || !actor?.uid || actor.profile?.active !== true || actor.profile?.access !== true ||
         isPreviewAccountEmail(actor.email)) denied();
-    if (['quiz.bank', 'quiz.add', 'quiz.toggle', 'quiz.schedule', 'quiz.stop'].includes(action)) return manage(actor, action, input);
+    if (['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.schedule', 'quiz.stop'].includes(action)) return manage(actor, action, input);
     if (action === 'quiz.answer') exact(input, 'attempt', 'choice');
     else if (action === 'quiz.start') exact(input, 'slot');
     else exact(input);
@@ -144,9 +151,13 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       if (answer && (!attempt || input.attempt !== attempt.id || !Number.isInteger(input.choice) ||
           input.choice < 0 || input.choice >= attempt.order.length)) invalid();
       if (answer && attempt.result) return attempt.result;
-      if (!answer && (attempt?.result || attempt?.deadline <= now || !attempt && slot.until-now < durationMs)) {
+      if (!answer && (attempt?.result || attempt?.deadline <= now || !offer && !attempt && slot.until-now < durationMs)) {
         return {state:'done',checkAfterMs:slot.until-now};
       }
+      // An invitation needs only the active window and this participant's progress.
+      // Defer roster, document permissions, banks and the scoring rule until they tap Respond.
+      if (offer) return {state:'available', durationMs, slot:slot.id,
+        availableMs:Math.max(0, (attempt ? attempt.deadline : slot.until)-now)};
       const [assignment, [area, clinicalPolicy]] = await Promise.all([
         people.get('userCategories', await institutionalAssignmentKey(actor.email)),
         fb.getMany([['managementAreas', areaId], ['runtimePolicy', 'folders']])
@@ -184,8 +195,8 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       const pool = [...library.items, ...bank.items.filter(q => q.active && !docs.has(q.id))].filter(permits);
       const used = previous?.used ?? [];
       const item = pool.find(q => q.id === attempt?.questionId);
-      const show = (q, a) => ({state: 'question', attempt: a.id, question: q.question,
-        options: a.order.map(i => q.options[i]), ...(offer ? {remainingMs: Math.max(0, a.deadline - clock())} : {deadline: a.deadline})});
+      const show = (q, a) => ({state: 'question', attempt: a.id, question: q.question, points:a.policy.creditPoints,
+        options: a.order.map(i => q.options[i]), deadline: a.deadline});
       if (attempt && !attempt.result && attempt.deadline > now && item) return show(await load(item), attempt);
       if (attempt || slot.until - now < durationMs) return {state: 'done'};
       const seen = new Set(used);
@@ -193,8 +204,6 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       if (!available.length) return {state: 'empty'};
       const [runtime, scoring] = await tx.getMany([['functionalPerformanceRuntime', 'current'], ['functionalScoringRules', ruleId]]);
       const policy = rule(runtime, scoring, clock());
-      if (offer) return {state: 'available', durationMs, points: policy.creditPoints, slot: slot.id,
-        availableMs: Math.max(0, slot.until - durationMs - clock())};
       // Reserve each question for at most one person during the entire round.
       // Independent reservation documents avoid locking one global counter.
       let selected, reservation;
