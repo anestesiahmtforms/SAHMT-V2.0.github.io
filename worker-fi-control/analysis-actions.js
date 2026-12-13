@@ -6,6 +6,31 @@ import {fiScoringPolicy,recordActionCredit} from './action-credit.js';
 export const analysisActionSources=['occurrencePublishedActions','occurrencePublishedHospitalActions','qmentumImprovementActions'];
 const workflow='functionalAnalysisActions';
 const pageSize=12;
+// The FI role can read FK by document key only. Maintain the projection in the
+// same transaction as the approval. The authoritative receipts stay separate.
+const indexKey=['functionalFinalActionIndex','current'];
+export async function finalActionGroups(store){
+ const index=await store.get(...indexKey);
+ if(!index)return [];
+ if(index.schemaVersion!==1||!Array.isArray(index.groups)||!index.groups.every(group=>
+   allowedSource(group?.source)&&validId(group.reference)&&group.done&&
+   Object.entries(group.done).every(([id,at])=>/^[a-f0-9]{64}$/.test(id)&&Number.isSafeInteger(at)&&at>0)))
+  throw fiError('FI_ACTION_INDEX_INVALID');
+ return index.groups;
+}
+
+async function prepareFinalIndex(tx,item,timestamp){
+ const groups=await finalActionGroups(tx);
+ // Keep the existing 400 group limit on listing without blocking approvals.
+ if(groups.length>400)return null;
+ let group=groups.find(g=>g.source===item.source&&g.reference===item.reference);
+ if(!group){
+  group={source:item.source,reference:item.reference,done:{}};
+  groups.push(group);
+ }
+ group.done[item.id]=timestamp;
+ return {schemaVersion:1,groups};
+}
 const sourceFolders={occurrencePublishedActions:'registros/ocorrencias',occurrencePublishedHospitalActions:'registros/ocorrencias',
  qmentumImprovementActions:'registros/analises-indicadores'};
 const allowedSource=source=>analysisActionSources.includes(source);
@@ -157,7 +182,9 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
     if(uid===actor.uid)throw fiError('FI_ACTION_SELF_REVIEW',400);
     if(!validId(uid)||!active(await people.get('users',uid),uid))throw fiError('FI_ACTION_MEMBER_NOT_ELIGIBLE',400);
     const title='Execução de ação · '+item.label;
+    const index=await prepareFinalIndex(tx,item,timestamp);
     Object.assign(next,await recordActionCredit(tx,{policy,id:item.id,uid,cents:pointsInCents,title,actorUid:actor.uid,timestamp}));
+    if(index)tx.set(...indexKey,index);
     next.completedBy=actor.uid;
     next.completedAt=timestamp;
     next.points=value;

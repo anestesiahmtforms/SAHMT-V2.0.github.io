@@ -1,6 +1,6 @@
 import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
 import {fiError} from './store.js';
-import {analysisActionSources,sourceActions,actionId} from './analysis-actions.js';
+import {analysisActionSources,sourceActions,actionId,finalActionGroups} from './analysis-actions.js';
 import {fiScoringPolicy,fiScoringPolicies,recordActionCredit} from './action-credit.js';
 
 const workflow='functionalAnalysisActions',scores='functionalContributionScores';
@@ -32,11 +32,11 @@ export function createFinalActionAcknowledgements({fc,fk,people,now=Date.now}){
   await eligibility(actor);
   if(action==='actions.finalList'){
    if(Object.keys(input).length)throw fiError('FI_INPUT_INVALID',400);
-   const records=await fk.list(workflow,[{field:'completedAt',op:'GREATER_THAN',value:0}],3001);
-   const completed=new Map(records.filter(row=>analysisActionSources.includes(row.source)&&Number.isFinite(row.completedAt)&&row.points>=(row.minimumPoints??2)).map(row=>[row.id,row]));
-   const groups=new Map([...completed.values()].map(({source,reference})=>[referenceKey(source,reference),{source,reference}]));
-   if(groups.size>400)throw fiError('FI_ACTION_LIST_LIMIT',409);
-   const ready=(await lookup([...groups.values()])).filter(item=>item?.ids.every(id=>completed.has(id)));
+   const groups=await finalActionGroups(fk);
+   if(groups.length>400)throw fiError('FI_ACTION_LIST_LIMIT',409);
+   if(!groups.length)return {items:[]};
+   const completed=new Map(groups.flatMap(group=>Object.entries(group.done)));
+   const ready=(await lookup(groups)).filter(item=>item?.ids.every(id=>completed.has(id)));
    const distinct=[...new Map(ready.map(item=>[item.key,item])).values()];
    const ids=await Promise.all(distinct.map(item=>completionId(actor.uid,item.key)));
    const marked=await fk.getMany(ids.map(id=>[scores,id]),['uid','cents']);
@@ -45,7 +45,7 @@ export function createFinalActionAcknowledgements({fc,fk,people,now=Date.now}){
    const amounts=new Map(pending.map((topic,index)=>[topic,policies[index].creditPoints]));
    return {items:distinct.map(({source,reference,label,topic,ids},index)=>({source,reference,label,topic,
      points:marked[index]?.uid===actor.uid?marked[index].cents/100:amounts.get(topic),
-     completedAt:Math.max(...ids.map(id=>completed.get(id).completedAt)),acknowledged:marked[index]?.uid===actor.uid}))
+     completedAt:Math.max(...ids.map(id=>completed.get(id))),acknowledged:marked[index]?.uid===actor.uid}))
     .sort((a,b)=>b.completedAt-a.completedAt)};
   }
   const {source,reference}=input;
@@ -57,7 +57,7 @@ export function createFinalActionAcknowledgements({fc,fk,people,now=Date.now}){
    const [previous,...states]=await tx.getMany([[scores,id],...item.ids.map(key=>[workflow,key])]);
    if(previous?.uid===actor.uid)return {acknowledged:true,points:previous.cents/100};
    await eligibility(actor);
-   if(!states.every(state=>state?.source===source&&state.reference===reference&&Number.isFinite(state.completedAt)&&state.points>=(state.minimumPoints??2)))
+   if(!states.every(state=>state?.source===source&&state.reference===reference&&Number.isFinite(state.completedAt)&&Number.isInteger(state.minimumPoints)&&state.minimumPoints>0&&state.points>=state.minimumPoints))
     throw fiError('FI_ACTION_PENDING',409);
    const prefix=item.topic==='occurrence'?'Ciência final após cumprimento da ação de ocorrência':'Ciência final trimestral do indicador';
    const timestamp=now();

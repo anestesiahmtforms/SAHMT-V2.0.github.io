@@ -29,10 +29,10 @@ function fixture(){
  const get=async(collection,id)=>ledger.get(`${collection}/${id}`);
  const getMany=keys=>Promise.all(keys.map(key=>get(...key)));
  let failCommit=false;
- const fk={get,getMany,list:async (collection,filters)=>[...ledger].filter(([k,v])=>k.startsWith(collection+'/')&&filters.every(f=>f.op==='GREATER_THAN'?v[f.field]>f.value:v[f.field]===f.value)).map(([,v])=>v),async transaction(callback){
+ const fk={get:async(...args)=>structuredClone(await get(...args)),getMany,async transaction(callback){
   const writes=[];
   const store=(collection,id,row)=>writes.push([`${collection}/${id}`,structuredClone(row)]);
-  const result=await callback({get,getMany,set:store,create:store});
+  const result=await callback({get:fk.get,getMany,set:store,create:store});
   if(failCommit)throw Error('COMMIT_INTERRUPTED');
   for(const [key,row] of writes)ledger.set(key,row);
   return result;
@@ -68,10 +68,12 @@ test('concluding an assigned action grants the chosen amount once and saves the 
  fail(true);
  await assert.rejects(update(service,manager,gra,'COMPLETE',3,2),/COMMIT_INTERRUPTED/);
  assert.equal(ledger.get('functionalContributionTotals/executor').cents,175);
+ assert.equal(ledger.has('functionalFinalActionIndex/current'),false);
  fail(false);
  const completed=await update(service,manager,gra,'COMPLETE',3,2);
  assert.deepEqual(await update(service,manager,gra,'COMPLETE',3,2),completed);
  assert.equal(completed.completedBy,'manager');
+ assert.deepEqual(ledger.get('functionalFinalActionIndex/current').groups,[{source:gra.source,reference:gra.reference,done:{[completed.id]:50}}]);
  assert.equal(ledger.get('functionalContributionScores/'+completed.id).cents,300);
  assert.equal(ledger.get('functionalContributionTotals/executor').cents,475);
  await assert.rejects(update(service,manager,gra,'COMPLETE',4,3),{code:'FI_ACTION_CHANGED'});
@@ -126,9 +128,11 @@ test('final action acknowledgement is accessible to the three institutional grou
  const review=createFinalActionAcknowledgements({fk,fc,people,now:()=>51});
  const input={source:gra.source,reference:gra.reference};
  await assert.rejects(review(stranger,'actions.finalList',{}),{code:'FI_FORBIDDEN'});
+ assert.deepEqual(await review(subject,'actions.finalList',{}),{items:[]});
  for(const item of [gra,{...gra,index:1},quarter]){
   await update(service,admin,item,'ASSIGN',item===quarter?'executor':{uid:'executor',dueDate:'2027-03-01'},0);
   await update(service,admin,item,'COMPLETE',2,1);
+  if(item===gra)assert.deepEqual(await review(subject,'actions.finalList',{}),{items:[]});
   if(item===gra)await assert.rejects(review(subject,'actions.acknowledge',input),{code:'FI_ACTION_PENDING'});
  }
  assert.equal((await review(subject,'actions.finalList',{})).items.length,2);

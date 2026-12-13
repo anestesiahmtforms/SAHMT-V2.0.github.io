@@ -158,7 +158,7 @@ test('FI combines access checks and respects both legacy and restricted response
  assert.deepEqual(calls,['actions.access']);
 });
 
-test('FI queries only completed FK actions and reuses transaction reads within one attempt',async()=>{
+test('FI reuses transaction reads within one attempt',async()=>{
  const requests=[],c='functionalAnalysisActions';
  const store=createFiStore({projectId:'sahmt-funcional-fk',allowedCollections:[c],getAccessToken:async()=>'test',
   fetchImpl:async(url,opts)=>{
@@ -167,12 +167,6 @@ test('FI queries only completed FK actions and reuses transaction reads within o
    if(body.documents)return Response.json(body.documents.map(name=>({missing:name})));
    return Response.json(url.endsWith(':beginTransaction')?{transaction:'tx'}:[]);
   }});
- const filter={field:'completedAt',op:'GREATER_THAN',value:0};
- await store.list(c,[filter],3001);
- const query=requests[0].structuredQuery;
- assert.equal(query.where.fieldFilter.op,'GREATER_THAN');
- assert.deepEqual(query.select.fields.map(f=>f.fieldPath),['source','reference','completedAt','points','minimumPoints']);
- await assert.rejects(store.list(c,[{...filter,field:'points'}]),{code:'FI_STORE_QUERY_INVALID'});
  await store.transaction(async tx=>{
   assert.equal(await tx.get(c,'a'),null);
   assert.deepEqual(await tx.getMany([[c,'a'],[c,'b']]),[null,null]);
