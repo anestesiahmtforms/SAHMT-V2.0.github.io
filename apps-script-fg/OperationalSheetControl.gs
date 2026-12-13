@@ -223,7 +223,7 @@ function instalarControleOperacionalCompletoV1() {
 }
 function desativarControleOperacionalV1() {
   oscOwner_(); sahmtV2Properties_().setProperty(OSC.enabled,'NO');
-  ScriptApp.getProjectTriggers().forEach(function(t) { if(OSC.handlers.indexOf(t.getHandlerFunction())>=0) ScriptApp.deleteTrigger(t); });
+  ScriptApp.getProjectTriggers().forEach(function(t) { if(OSC.handlers.indexOf(t.getHandlerFunction())>=0||t.getHandlerFunction()==='aoAbrirChecklistFG') ScriptApp.deleteTrigger(t); });
   return oscResult_('CONTROLE_DESATIVADO_DADOS_PRESERVADOS');
 }
 
@@ -366,7 +366,8 @@ function oscRun_(mode,event) {
       state.forEach(function(s,key){ if(!s.deleted&&!views[key.split('/')[0]].rows.has(key))s.intent='DELETE'; });
       oscSaveState_(book,state);
     }
-    state.forEach(function(s,key) {
+    // Opening the sheet may import changes but cannot authorize outgoing edits.
+    if(mode!=='OPEN')state.forEach(function(s,key) {
       if(s.deleted)return;
       const t=oscTable_(key.split('/')[0]), view=views[t.collection], row=view.rows.get(key);
       try {
@@ -387,26 +388,36 @@ function oscRun_(mode,event) {
         if(row) view.sheet.getRange(row.number,t.columns.length+4).setValue(code);
       }
     });
-    oscSaveState_(book,state);
-    if(mode==='PULL')OSC.tables.forEach(function(t) {
+    if(mode!=='OPEN')oscSaveState_(book,state);
+    if(mode==='PULL'||mode==='OPEN')OSC.tables.forEach(function(t) {
       const p=sahmtV2Properties_(), savedCursor=p.getProperty(OSC.cursor+t.collection);
       if(!savedCursor)oscFail_('CONTROLE_CURSOR_AUSENTE');
-      const cursor=JSON.parse(savedCursor);
-      const query=oscIncrementalQuery_(t,cursor);
-      const incoming=firestoreRequest_(firestoreDocumentsUrl_(':runQuery'),{method:'post',contentType:'application/json',payload:JSON.stringify(query)});
-      let next=cursor, blocked=false;
-      incoming.forEach(function(item) {
-        if(!item.document)return;
-        const doc=item.document,key=oscDocKey_(doc),old=state.get(key),view=views[t.collection],row=view.rows.get(key),f=firestoreFieldsToJs_(doc.fields);
-        const candidate={timestamp:doc.fields.updatedAt.timestampValue,name:doc.name};
-        if(old&&old.updateTime===doc.updateTime){next=candidate;return;}
-        if(old&&!old.deleted&&(!row||!oscEqual_(row.cells.slice(0,t.columns.length),old.cells.slice(0,t.columns.length)))){blocked=true;return;}
-        if(f.sheetDeleted||f.active===false){ if(row){view.sheet.getRange(row.number,1,1,oscHeaders_(t).length).clearContent();view.rows.delete(key);} state.set(key,{updateTime:doc.updateTime,cells:old?old.cells:[],deleted:true}); }
-        else {const cells=oscRow_(t,doc,catalog);oscSetRow_(view,t,key,cells);state.set(key,{updateTime:doc.updateTime,cells:oscCanonical_(cells),deleted:false});result.received++;}
-        next=candidate;
-      });
-      oscSaveState_(book,state);
-      if(!blocked)p.setProperty(OSC.cursor+t.collection,JSON.stringify(next));
+      let cursor=JSON.parse(savedCursor);
+      for(let page=0;page<10;page++){
+        const query=oscIncrementalQuery_(t,cursor);
+        const incoming=firestoreRequest_(firestoreDocumentsUrl_(':runQuery'),{method:'post',contentType:'application/json',payload:JSON.stringify(query)});
+        let next=cursor, blocked=false, changed=false;
+        // Re-read the sheet after the network call before applying incoming changes.
+        if(mode==='OPEN'&&incoming.some(item=>item.document))views[t.collection]=oscRows_(book,t);
+        incoming.forEach(function(item) {
+          if(!item.document)return;
+          const doc=item.document,key=oscDocKey_(doc),old=state.get(key),view=views[t.collection],row=view.rows.get(key),f=firestoreFieldsToJs_(doc.fields);
+          const candidate={timestamp:doc.fields.updatedAt.timestampValue,name:doc.name};
+          if(old&&old.updateTime===doc.updateTime){if(!blocked)next=candidate;return;}
+          if((mode==='OPEN'&&row&&(!old||old.deleted))||old&&!old.deleted&&(!row||!oscEqual_(row.cells.slice(0,t.columns.length),old.cells.slice(0,t.columns.length)))){blocked=true;result.conflicts++;return;}
+          if(f.sheetDeleted||f.active===false){ if(row){view.sheet.getRange(row.number,1,1,oscHeaders_(t).length).clearContent();view.rows.delete(key);} state.set(key,{updateTime:doc.updateTime,cells:old?old.cells:[],deleted:true}); }
+          else {const cells=oscRow_(t,doc,catalog);oscSetRow_(view,t,key,cells);state.set(key,{updateTime:doc.updateTime,cells:oscCanonical_(cells),deleted:false});result.received++;}
+          changed=true;
+          if(!blocked)next=candidate;
+        });
+        if(changed)oscSaveState_(book,state);
+        if(next!==cursor){
+          p.setProperty(OSC.cursor+t.collection,JSON.stringify(next));
+        }
+        if(blocked)break;
+        if(next===cursor||incoming.length<200||mode!=='OPEN')break;
+        cursor=next;
+      }
     });
     oscSummary_(book,state);
     const status=book.getSheetByName('Controle da sincronização')||book.insertSheet('Controle da sincronização');

@@ -64,7 +64,6 @@ test('FG rejects a non-escalado at 11h without settling the day and accepts them
 
 test('publish validates version order and resolves the right rule by service date',()=>{
   const f=fixture(),created=[];
-  f.context.fgInstallScoringRecovery_=()=>{};
   f.context.evaluationWrite_=(collection,id,data)=>({collection,id,data});
   f.context.checklistSourceTransaction_=fn=>{
     const result=fn('synthetic-transaction');

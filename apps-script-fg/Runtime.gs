@@ -36,7 +36,6 @@ function validarCienciaChecklistFG(event){
     const deadlineOnly=Utilities.formatDate(cutoff,'America/Sao_Paulo','HH:mm:ss')==='11:00:01';
     const day=Utilities.formatDate(new Date(cutoff.getTime()-1),'America/Sao_Paulo','yyyy-MM-dd');
     if(fgScoringRuleForDay_(day)){
-      fgInstallScoringRecovery_();
       fgRetireLegacyScoringClock_();
       return {code:'FG_APURACAO_POR_REGISTRO',day:day};
     }

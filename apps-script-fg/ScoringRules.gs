@@ -110,7 +110,6 @@ function fgScoringRulesCommand_(action,actorUid,data){
     const unchanged=function(error){return {writes:[],result:error};};
     if(prior.revision!==data.revision)return unchanged('FG_RULE_CONFLICT');
     if(publish&&(rule.effectiveDay<=checklistSaoPauloDay_()||rule.effectiveDay<=prior.latestDay))return unchanged('FG_RULE_DATE');
-    if(publish) fgInstallScoringRecovery_();
     const revision=prior.revision+1;
     const next={revision,firstDay:prior.firstDay,latestDay:prior.latestDay,version:prior.version,effectiveDays:prior.effectiveDays,
       draft:{...rule,effectiveDay:data.effectiveDay||'',revision,justification,updatedBy:actorUid},updatedBy:actorUid};

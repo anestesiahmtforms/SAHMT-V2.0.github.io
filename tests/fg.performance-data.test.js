@@ -8,6 +8,7 @@ function fixture({active=true,incomplete=false,rule='FG_DAILY_TEAM_ACKNOWLEDGEME
   const sdk={doc:(db,path,id)=>{assert.equal(db,database);return {path,id};},collection:(db,path)=>{assert.equal(db,database);return {path};},query:(ref,...filters)=>({...ref,filters}),where:(...args)=>args,orderBy:(...args)=>args,limit:n=>n,
     getDoc:async ref=>{
       reads.push(ref.path);
+      if(ref.path==='users')return {exists:()=>ref.id==='u',data:()=>({uid:'u',displayName:'Member',active:true,access:true})};
       if(ref.path==='fgPerformanceSummaries')return {exists:()=>ref.id==='v',data:()=>({uid:'v',points:2})};
       return {exists:()=>active,data:()=>({status:'ACTIVE',projectId:'sahmt-checklist-fg',rule,activatedAt:'2026-11-07T19:00:00Z'})};
     },
@@ -55,4 +56,13 @@ test('FG shows a configured adjustment and the published rule instead of legacy 
   assert.match(html,/Compensação por conferência tardia/);
   assert.match(html,/10:00:00/);
   assert.doesNotMatch(html,/Se ninguém der ciência/);
+});
+
+test('FG own summary needs only one profile and loads the team only on request',async()=>{
+ const f=fixture();
+ const result=await loadFgPerformance({...f,uid:'u',personalOnly:true});
+ assert.equal(result.team.length,1);assert.equal(result.team[0].uid,'u');
+ assert.deepEqual(f.reads,['fgPerformanceRuntime','users','fgPerformanceSummaries','fgPerformanceLedger[]','fgScoringPublic[]']);
+ assert.match(fgPerformanceMarkup({...result,personalOnly:true}),/data-fg-directory/);
+ await assert.rejects(loadFgPerformance({...f,uid:'u',subjectUid:'v',personalOnly:true}),/indisponível/);
 });

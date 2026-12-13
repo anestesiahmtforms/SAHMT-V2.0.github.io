@@ -64,6 +64,19 @@ test('administrative messages bind the verified administrator, command and data 
     assert.equal((await relayFgScience(request(),env,{verify,relay})).status,403);
   }
   assert.deepEqual(commands,[[action,uid,data.cursor]]);
+  const recover='recover-scoring';
+  const recoveryRelay=input=>callFgScienceWebhook({...input,fetchImpl:async(_url,opts)=>
+    Response.json(native.fgScienceHttp_({postData:{contents:opts.body}}))});
+  let runs=0;
+  native.fgRecoverOnDemand_=()=>{runs++;return {code:'FG_SCORING_RECOVERY_COMPLETE',retry:0};};
+  const attempt=(data={})=>relayFgScience(send({action:recover,data}),env,{verify,relay:recoveryRelay});
+  profile={uid,email,active:true,access:true,permissions:{checklistManage:true}};
+  assert.equal((await attempt()).status,403);
+  profile.role='administrador_app';
+  assert.equal((await attempt({uid:'other'})).status,400);
+  assert.equal(runs,0);
+  assert.deepEqual(await (await attempt()).json(),{code:'FG_SCORING_RECOVERY_COMPLETE',data:{retry:0,more:false}});
+  assert.equal(runs,1);
 });
 
 test('administrative relay rejects replies with the wrong command, nonce or signature',async()=>{

@@ -3,7 +3,7 @@ import {Buffer} from 'node:buffer';
 import {boundedJson,verifyFaSession} from '../worker-operational-domain/identity.js';
 import {isValidDateKey} from '../src/schedule-date.js';
 
-const scoringActions=new Set(['rules-read','rules-draft','rules-publish','rules-preview','incident-read','incident-record','incident-correct']);
+const scoringActions=new Set(['recover-scoring','rules-read','rules-draft','rules-publish','rules-preview','incident-read','incident-record','incident-correct']);
 const scoringAdminEmail='wx2064@gmail.com';
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 
@@ -61,7 +61,9 @@ export async function relayFgScience(request,env,{verify=verifyFaSession,relay=c
     const actor=await verify(request.headers.get('Authorization'),{apiKey:env.FA_PUBLIC_API_KEY,googleActor:administrative});
     if(!actor.emailVerified)return json('FG_SCIENCE_DENIED',403);
     if(administrative){
-      if(actor.email!==scoringAdminEmail)return json('FG_SCIENCE_DENIED',403);
+      if(body.action==='recover-scoring'){
+        if(Object.keys(body.data).length)return json('FG_SCIENCE_INPUT',400);
+      }else if(actor.email!==scoringAdminEmail)return json('FG_SCIENCE_DENIED',403);
       const result=await relay({url:env.FG_SCIENCE_WEBHOOK_URL,secret:env.FG_SCORING_SHARED_SECRET,action:body.action,data:body.data,uid:actor.uid,email:actor.email,name:actor.name});
       if(result.code==='FG_WEBHOOK_DENIED')return json('FG_SCIENCE_DENIED',403);
       if(result.code==='CONTROLE_PASTA_DESATIVADA')return json(result.code,403);

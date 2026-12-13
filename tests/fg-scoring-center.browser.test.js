@@ -60,3 +60,37 @@ test('Checklist editor simulates a draft, saves a revision and displays confirme
     assert.equal(publish.config.ownCutoff,'11:00:00');
   }finally{await browser.close();}
 });
+
+test('FG performance loads only the current person until the directory is explicitly requested',async()=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:360,height:740}});
+  await page.route('https://fixture.test/**',async route=>{
+   const name=new URL(route.request().url()).pathname.slice(1);
+   if(!name)return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><section></section>'});
+   if(!['fg-performance-ui.js','date-format.js','schedule-date.js'].includes(name))return route.abort();
+   return route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../src/'+name,import.meta.url),'utf8')});
+  });
+  await page.goto('https://fixture.test/');
+  await page.evaluate(async()=>{
+   const {mountFgPerformanceModule}=await import('/fg-performance-ui.js');
+   const team=[{uid:'a',displayName:'Pessoa A'},{uid:'b',displayName:'Pessoa B'}];
+   window.calls=[];
+   window.stopPerformance=mountFgPerformanceModule(document.querySelector('section'),{uid:'a',load:async(uid,options)=>{
+    window.calls.push([uid,options.personalOnly,options.recover,Boolean(options.directory)]);
+    return {summary:{...team.find(p=>p.uid===uid),total:3},personalOnly:options.personalOnly,
+     team:options.personalOnly?team.slice(0,1):team,ledger:[],recoveryPending:window.calls.length===1,effectiveFrom:'2026-11-11T10:00:00Z'};
+   }});
+  });
+  await page.getByText(/Exibindo o saldo confirmado/).waitFor();
+  assert.equal(await page.locator('[data-fg-subject]').count(),0);
+  await page.getByRole('button',{name:'Consultar outro profissional'}).click();
+  await page.locator('[data-fg-subject]').selectOption('b');
+  await page.getByRole('button',{name:'Atualizar'}).click();
+  assert.deepEqual(await page.evaluate(()=>window.calls),[
+   ['a',true,true,false],['a',false,false,false],['b',false,false,true],['b',false,true,false]
+  ]);
+  await page.evaluate(()=>window.stopPerformance());
+  assert.equal(await page.locator('section').innerText(),'');
+ }finally{await browser.close();}
+});

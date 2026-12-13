@@ -13,7 +13,7 @@ function corrigirPontuacaoChecklistFG(){
     return {writes:writes,result:{previousRule:current.rule,changed:current.rule!=='FG_DAILY_ACKNOWLEDGEMENT_V3'}};
   });
 
-  const clock=fgScoringRuleForDay_(checklistSaoPauloDay_())?fgInstallScoringRecovery_():instalarApuracaoChecklistFG_();
+  if(!fgScoringRuleForDay_(checklistSaoPauloDay_()))throw Error('FG_RULE_UNAVAILABLE');
   const activation=checklistScienceAssertOperator_();
   const pending=evaluationQuery_('checklistSignatureRequests',
     [firestoreFilter_('status','EQUAL',{stringValue:'PENDING_VALIDATION'})],[],1001,
@@ -32,22 +32,9 @@ function corrigirPontuacaoChecklistFG(){
   });
   const remaining=eligible.length-batch.length;
   console.log(JSON.stringify({code:'FG_SCORING_REPAIRED',rule:'FG_DAILY_ACKNOWLEDGEMENT_V3',
-    ruleUpdated:result.changed,clockDueAt:clock.dueAt,processed:batch.length,remaining:remaining,outcomes:outcomes}));
+    ruleUpdated:result.changed,scoringSchedule:'ON_DEMAND',processed:batch.length,remaining:remaining,outcomes:outcomes}));
   return {code:'FG_SCORING_REPAIRED',rule:'FG_DAILY_ACKNOWLEDGEMENT_V3',ruleUpdated:result.changed,
-    clockDueAt:clock.dueAt,processed:batch.length,remaining:remaining,outcomes:outcomes};
-}
-
-function fgInstallScoringRecovery_(){
-  fgNativeOwner_();
-  const lock=LockService.getScriptLock();
-  lock.waitLock(10000);
-  try{
-    const name='recuperarPendenciasPontuacaoChecklistFG';
-    const matches=ScriptApp.getProjectTriggers().filter(function(trigger){return trigger.getHandlerFunction()===name;});
-    const active=matches[0]||ScriptApp.newTrigger(name).timeBased().everyHours(1).create();
-    matches.slice(1).forEach(function(trigger){ScriptApp.deleteTrigger(trigger);});
-    return {triggerUid:String(active.getUniqueId()),intervalMinutes:60};
-  }finally{lock.releaseLock();}
+    scoringSchedule:'ON_DEMAND',processed:batch.length,remaining:remaining,outcomes:outcomes};
 }
 
 function fgRetireLegacyScoringClock_(){
@@ -58,7 +45,10 @@ function fgRetireLegacyScoringClock_(){
 }
 
 function recuperarPendenciasPontuacaoChecklistFG(){
-  const activation=checklistScienceAssertOperator_();
+  return fgRecoverOnDemand_(checklistScienceAssertOperator_());
+}
+
+function fgRecoverOnDemand_(activation){
   const lock=LockService.getUserLock();
   lock.waitLock(10000);
   try{
@@ -86,6 +76,6 @@ function fgRetryScoringBatch_(collection,field,status,fields,process,result){
   batch.forEach(function(row){
     try{process(row);}catch(_){result.retry++;}
   });
-  if(batch.length===20)properties.setProperty(key,batch[batch.length-1].id);
+  if(batch.length===20){properties.setProperty(key,batch[batch.length-1].id);result.more=true;}
   else properties.deleteProperty(key);
 }

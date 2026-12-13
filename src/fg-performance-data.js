@@ -3,7 +3,7 @@ const serviceDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',y
 const validUid=value=>typeof value==='string'&&/^[^\s/]{1,128}$/.test(value);
 const pending=()=>Object.assign(new Error('A pontuação de FG ainda está aguardando confirmação.'),{code:'FG_PERFORMANCE_PENDING'});
 const supportedRules=new Set(['FG_DAILY_TEAM_ACKNOWLEDGEMENT_TRANSFER_V2','FG_DAILY_ACKNOWLEDGEMENT_V3']);
-export async function loadFgPerformance({database,sdk,uid,subjectUid=uid,isCurrent=()=>true,directory=null}){
+export async function loadFgPerformance({database,sdk,uid,subjectUid=uid,isCurrent=()=>true,directory=null,personalOnly=false}){
   if(!validUid(uid)||!validUid(subjectUid)||!isCurrent())throw pending();
   const {doc,collection,query,where,orderBy,limit,getDoc,getDocs}=sdk;
   const runtime=await getDoc(doc(database,'fgPerformanceRuntime','state'));
@@ -12,7 +12,7 @@ export async function loadFgPerformance({database,sdk,uid,subjectUid=uid,isCurre
   if(state.status!=='ACTIVE'||state.projectId!=='sahmt-checklist-fg'||!supportedRules.has(state.rule)||!state.activatedAt)throw pending();
   const activatedAt=state.activatedAt.toDate?.()||new Date(state.activatedAt);
   if(!Number.isFinite(activatedAt.getTime()))throw pending();
-  const team=directory??await loadDirectory();
+  const team=directory??(personalOnly?await loadSelf():await loadDirectory());
   if(!isCurrent())throw pending();
   const member=team.find(p=>p.uid===subjectUid);
   if(!member)throw Object.assign(new Error('Profissional indisponível em FG.'),{code:'FG_PERFORMANCE_SUBJECT_UNAVAILABLE'});
@@ -32,6 +32,12 @@ export async function loadFgPerformance({database,sdk,uid,subjectUid=uid,isCurre
       : ![-1,1].includes(row.delta))))throw pending();
   return {summary:{...member,total:confirmed.points},team,ledger,effectiveFrom:activatedAt.toISOString(),rule:ruleRows.docs[0]?.data()??null};
 
+  async function loadSelf(){
+    const row=await getDoc(doc(database,'users',uid));
+    const profile=row.exists()?row.data():null;
+    if(profile?.uid!==uid||!profile.active||!profile.access)throw pending();
+    return [{uid,displayName:profile.displayName||uid}];
+  }
   async function loadDirectory(){
     const snapshot=await getDocs(query(collection(database,'users'),where('active','==',true),where('access','==',true),limit(401)));
     if(snapshot.docs.length>400)throw pending();
@@ -41,9 +47,19 @@ export async function loadFgPerformance({database,sdk,uid,subjectUid=uid,isCurre
     }).sort((a,b)=>a.displayName.localeCompare(b.displayName,'pt-BR'));
   }
 }
-export async function readFgPerformance({uid,subjectUid=uid,isCurrent=()=>true,directory=null}){
+export async function readFgPerformance({uid,subjectUid=uid,isCurrent=()=>true,directory=null,personalOnly=false,recover=false}){
   assertOperationalContentAllowed('operacao/checklist/desempenho');
   const [{getOperationalModuleDatabase},sdk]=await Promise.all([import('./operational-module-firebase.js'),import('firebase/firestore/lite')]);
   const database=await getOperationalModuleDatabase('FG',uid);
-  return loadFgPerformance({database,sdk,uid,subjectUid,isCurrent,directory});
+  let recoveryPending=false;
+  if(recover&&isCurrent()){
+    try{
+      const {requestFgScoring}=await import('./fg-scoring-client.js');
+      if(!isCurrent())throw pending();
+      const result=await requestFgScoring(uid,'recover-scoring');
+      recoveryPending=result.code!=='FG_SCORING_RECOVERY_COMPLETE'||result.data?.retry!==0||result.data?.more===true;
+    }catch{recoveryPending=true;}
+  }
+  const snapshot=await loadFgPerformance({database,sdk,uid,subjectUid,isCurrent,directory,personalOnly});
+  return {...snapshot,personalOnly,recoveryPending};
 }

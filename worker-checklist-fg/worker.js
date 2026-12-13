@@ -1,9 +1,12 @@
-import sessions from '../worker-operational-domain/worker.js';
+import {createSessionHandler} from '../worker-operational-domain/session-handler.js';
 import {relayFgScience} from './science-relay.js';
 
+const session=createSessionHandler();
 export default {
   fetch(request,env){
+    if(env.MODULE_STATION!=='FG'||env.MODULE_PROJECT_ID!=='sahmt-checklist-fg')
+      return Response.json({code:'DOMAIN_CONFIG_REQUIRED'},{status:503,headers:{'Cache-Control':'no-store'}});
     if(new URL(request.url).pathname==='/v1/science/settle')return relayFgScience(request,env);
-    return sessions.fetch(request,env);
+    return session(request,env);
   }
 };

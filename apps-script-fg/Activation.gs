@@ -19,15 +19,15 @@ function ativarChecklistFG(){
     props.setProperty('FG_CUTOVER_ENABLED','YES');
     const activated=ativarControleOperacionalV1();
     ScriptApp.getProjectTriggers().forEach(function(trigger){if(['receberChecklistFG','validarCienciaChecklistFG'].includes(trigger.getHandlerFunction()))ScriptApp.deleteTrigger(trigger);});
-    ScriptApp.newTrigger('receberChecklistFG').timeBased().everyMinutes(5).create();
-    const clock=instalarApuracaoChecklistFG_(),pull=receberChecklistFG();
-    const receipt={station:'FG',spreadsheetId:OSC.sheetId,activatedAt:new Date(),finalDeltaSha256:proof.finalDeltaSha256,incrementalPullMinutes:5,scoringSchedule:'00:00',scoringTimezone:'America/Sao_Paulo',nextScoringAt:clock.dueAt,immediateAcknowledgement:true,performanceRule:'FG_DAILY_ACKNOWLEDGEMENT_V3'};
+    const pull=receberChecklistFG();
+    ativarDemandaChecklistFG();
+    const receipt={station:'FG',spreadsheetId:OSC.sheetId,activatedAt:new Date(),finalDeltaSha256:proof.finalDeltaSha256,incrementalPullMinutes:0,scoringSchedule:'ON_DEMAND',scoringTimezone:'America/Sao_Paulo',immediateAcknowledgement:true,performanceRule:'FG_DAILY_ACKNOWLEDGEMENT_V3'};
     firestoreRequest_(firestoreDocumentsUrl_(':commit'),{method:'post',contentType:'application/json',payload:JSON.stringify({writes:[{update:{name:firestoreDocumentName_('migrationControl','apps-script-activation'),fields:firestoreFieldsFromJs_(receipt)}}]})});
-    const result={code:'FG_CHECKLIST_INDEPENDENTE_ATIVO',spreadsheetId:OSC.sheetId,preparation:activated.code,received:pull.received||0,scoringSchedule:'00:00',performance:'DESEMPENHO_FG',incrementalPullMinutes:5};
+    const result={code:'FG_CHECKLIST_INDEPENDENTE_ATIVO',spreadsheetId:OSC.sheetId,preparation:activated.code,received:pull.received||0,scoringSchedule:'ON_DEMAND',performance:'DESEMPENHO_FG',incrementalPullMinutes:0};
     console.log(JSON.stringify(result));return result;
   }catch(error){
     props.setProperty('FG_CUTOVER_ENABLED','NO');props.setProperty(OSC.enabled,'NO');
-    ScriptApp.getProjectTriggers().forEach(function(trigger){if([...OSC.handlers,'receberChecklistFG','validarCienciaChecklistFG'].includes(trigger.getHandlerFunction()))ScriptApp.deleteTrigger(trigger);});
+    ScriptApp.getProjectTriggers().forEach(function(trigger){if([...OSC.handlers,'aoAbrirChecklistFG','receberChecklistFG','validarCienciaChecklistFG'].includes(trigger.getHandlerFunction()))ScriptApp.deleteTrigger(trigger);});
     throw error;
   }
 }
@@ -52,4 +52,53 @@ function reconciliarBaseFinalChecklistFG_(hash){
     oscSaveState_(book,state);SpreadsheetApp.flush();props.setProperty(OSC.cursor+'checklists',JSON.stringify({timestamp:started}));props.setProperty('FG_FINAL_BASE_RECONCILED',hash);
     console.log(JSON.stringify({code:'FG_FINAL_BASE_RECONCILED',rows:rows.length,firestoreWrites:0}));
   });
+}
+
+// Only the project owner installs the spreadsheet open trigger. Leave the edit
+// and row-change triggers, spreadsheet contents and incremental cursors alone.
+function ativarDemandaChecklistFG(){
+  fgNativeOwner_();
+  const props=sahmtV2Properties_();
+  if(props.getProperty(OSC.enabled)!=='YES'||!props.getProperty(OSC.cursor+'checklists'))throw Error('FG_SHEET_INACTIVE');
+  checklistScienceAssertOperator_();
+  sahmtRequireFolders_(['operacao/checklist/desempenho']);
+  if(!fgScoringRuleForDay_(checklistSaoPauloDay_()))throw Error('FG_RULE_UNAVAILABLE');
+  const book=oscBook_();
+  return oscLocked_(function(){
+    const existing=ScriptApp.getProjectTriggers();
+    const valid=function(t,name,event){
+      return t.getHandlerFunction()===name&&t.getEventType()===event&&t.getTriggerSourceId()===OSC.sheetId;
+    };
+    const ids=JSON.parse(props.getProperty('SAHMT_OPERATIONAL_TRIGGER_IDS')||'[]').map(String);
+    [ScriptApp.EventType.ON_EDIT,ScriptApp.EventType.ON_CHANGE].forEach(function(event,i){
+      if(!existing.some(function(t){return valid(t,OSC.handlers[i+1],event)&&ids.includes(String(t.getUniqueId()));}))
+        throw Error('FG_SHEET_TRIGGERS_INCOMPLETE');
+    });
+    const name='aoAbrirChecklistFG';
+    const opened=existing.filter(function(t){return valid(t,name,ScriptApp.EventType.ON_OPEN);});
+    const selected=opened[0]||ScriptApp.newTrigger(name).forSpreadsheet(book).onOpen().create();
+    if(!valid(selected,name,ScriptApp.EventType.ON_OPEN))throw Error('FG_OPEN_TRIGGER_INVALID');
+    props.setProperty('FG_OPEN_TRIGGER_ID',String(selected.getUniqueId()));
+    const timers=['receberChecklistFG','recuperarPendenciasPontuacaoChecklistFG','validarCienciaChecklistFG'];
+    existing.filter(function(t){return timers.includes(t.getHandlerFunction())&&t.getEventType()===ScriptApp.EventType.CLOCK;})
+      .concat(opened.slice(1)).forEach(function(t){ScriptApp.deleteTrigger(t);});
+    props.deleteProperty(FG_SCORE_CLOCK_PROPERTY);
+    const current=ScriptApp.getProjectTriggers();
+    if(current.filter(function(t){return valid(t,name,ScriptApp.EventType.ON_OPEN);}).length!==1||
+      current.some(function(t){return timers.includes(t.getHandlerFunction())&&t.getEventType()===ScriptApp.EventType.CLOCK;}))
+      throw Error('FG_TRIGGER_REVIEW');
+    console.log('FG_DEMAND_ACTIVE');
+    return {code:'FG_DEMAND_ACTIVE',periodicReads:false};
+  });
+}
+
+function aoAbrirChecklistFG(event){
+  fgNativeOwner_();
+  const p=sahmtV2Properties_(),trigger=p.getProperty('FG_OPEN_TRIGGER_ID');
+  if(!trigger||!event?.triggerUid||String(event.triggerUid)!==trigger||event.source?.getId()!==OSC.sheetId||
+     p.getProperty(OSC.enabled)!=='YES'||p.getProperty('FG_CUTOVER_ENABLED')!=='YES')return;
+  const result=oscRun_('OPEN',event);
+  sahmtRequireFolders_(['operacao/checklist/desempenho']);
+  recuperarPendenciasPontuacaoChecklistFG();
+  return result;
 }

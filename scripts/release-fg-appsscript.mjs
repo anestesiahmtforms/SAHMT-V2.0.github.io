@@ -28,6 +28,7 @@ async function tokenForEditor(){
   demand(response.ok&&value.access_token,'FG_CLASP_SESSION_REFRESH_FAILED');
   const identity=await request('https://www.googleapis.com/oauth2/v2/userinfo',value.access_token);
   demand(editors.includes(identity.email)&&identity.verified_email===true,'FG_APPS_SCRIPT_EDITOR_IDENTITY_MISMATCH');
+  if(apply)demand(identity.email==='sahmtcheck@gmail.com','FG_APPS_SCRIPT_DEPLOY_AS_OWNER');
   return value.access_token;
 }
 
@@ -44,11 +45,13 @@ try{
     'FG_APPS_SCRIPT_PRODUCTION_DEPLOYMENT_INVALID');
   const liveVersion=deployment.deploymentConfig.versionNumber;
   const existing=content.files.map(({name,type,source})=>({name,type,source}));
-  const changes=await Promise.all(['Config','Firestore','ChecklistValidation','Performance','PerformancePlan','Runtime','ScienceWebhook',
+  const changes=await Promise.all(['Activation','OperationalSheetControl','Config','Firestore','ChecklistValidation','Performance','PerformancePlan','Runtime','ScienceWebhook',
     'ScoringRules','ScoringIncident','ScoringRecovery'].map(async name=>({
     name,type:'SERVER_JS',source:normalize(await readFile(new URL('../apps-script-fg/'+name+'.gs',import.meta.url),'utf8'))
   })));
-  const equivalent=(local,remote)=>Boolean(local&&remote&&remote.type===local.type&&normalize(remote.source)===normalize(local.source));
+  // The v15 planner differs from its tracked copy only in the introductory comment.
+  const comparable=file=>file.name==='PerformancePlan'?normalize(file.source).replace(/^\/\/ (?:Generated from the tested FG planner and institutional group functions\.|Authoritative FG planner for historic and versioned checklist entries\.)\n/,''):normalize(file.source);
+  const equivalent=(local,remote)=>Boolean(local&&remote&&remote.type===local.type&&comparable(remote)===comparable(local));
   const identical=(left,right)=>left.length===right.length&&left.every(file=>equivalent(file,right.find(row=>row.name===file.name)));
   const changed=changes.filter(local=>!equivalent(local,existing.find(remote=>remote.name===local.name)));
   const live=await request(api+'/content?versionNumber='+liveVersion,token);
