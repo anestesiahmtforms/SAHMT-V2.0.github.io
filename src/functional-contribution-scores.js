@@ -41,6 +41,24 @@ export async function saveContributionScore(item,source,points,version,administr
  });
 }
 
+// The list already has the aggregate. Query only the selected person's entries.
+export async function readRankedContributions(uid){
+ const db=getFunctionalFirestore();
+ const snapshot=await getDocsFromServer(query(collection(db,scores),where('uid','==',uid)));
+ const topics={CONTRIBUTION:[],CLINICAL_EDUCATION:[],ADMINISTRATIVE_ADJUSTMENT:[]};
+ for(const doc of snapshot.docs){
+  const row=doc.data();
+  if(row.uid!==uid||!Number.isSafeInteger(row.cents))throw Error('FK_ACTIVITY_UNAVAILABLE');
+  const adjusted=isAdjustment(row.source);
+  const topic=adjusted?'ADMINISTRATIVE_ADJUSTMENT':/^clinical-ead-\d{4}$/.test(row.source)?'CLINICAL_EDUCATION':'CONTRIBUTION';
+  const at=row.activityAt?.toMillis?.()??row.activityAt;
+  const time=typeof at==='number'?at:Date.parse(at);
+  const date=adjusted&&(/^\d{4}-\d{2}-\d{2}$/.test(at)?at:Number.isSafeInteger(time)&&time>0&&time);
+  topics[topic].push({label:row.title,when:date||row.updatedAt?.toMillis?.()||row.updatedAt,points:row.cents/100});
+ }
+ return Object.entries(topics).filter(([,entries])=>entries.length).map(([source,entries])=>({source,entries}));
+}
+
 export async function readContributionHistory(uid,after=null,onTotal=()=>{}){
  const db=getFunctionalFirestore();
  const total=after?null:await getDocFromServer(doc(db,totals,uid));

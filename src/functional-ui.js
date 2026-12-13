@@ -728,7 +728,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const ids={team:'EFETIVO',resident:'RESIDENTE',substitute:'SUBSTITUTO'};
     if(!Object.hasOwn(ids,activityGroup))return;
     let selected='', rows=[], request=0, detailRequest=0, client, clientPromise, showingPerson=false, savedScroll=0, memberButton;
-    let canInspectAllActivityScores=false;
+    let canInspectAllActivityScores=false,reading;
     const ticket=++resultRequest;
     openSource='ranking';
     const current=()=>ownSession()&&detailDialog.open&&openSource==='ranking'&&ticket===resultRequest;
@@ -753,6 +753,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     function returnToGroups(event){
       if(!listing())return;
       event.preventDefault();
+      reading?.abort();
       if(showingPerson){
         showingPerson=false;
         detailRequest++;
@@ -807,7 +808,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         result.textContent='Carregando pontuação…';
         body.scrollTop=0;
         title.focus({preventScroll:true});
-        void load();
+        void load(false);
       };
       buttons.append(button);
     }
@@ -846,7 +847,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       title.focus({preventScroll:true});
       const isCurrent=()=>listing()&&showingPerson&&target===detailRequest&&selected===group;
       try{
-        const data=await readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent});
+        reading?.abort();
+        reading=new AbortController();
+        const data=await readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent,fast:true,signal:reading.signal});
         if(isCurrent())content.innerHTML=renderRankingActivityDetails(person,data.sections);
       }catch{
         if(isCurrent())content.innerHTML=renderRankingActivityDetails(person,[],{available:false})+'<p>O extrato consolidado está indisponível neste momento.</p>';
@@ -855,6 +858,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(!detailDialog.open)detailDialog.showModal();
     else title.focus({preventScroll:true});
     stopRanking=()=>{
+      reading?.abort();
       client?.dispose();
       name.textContent='';
       name.hidden=true;
@@ -873,27 +877,43 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       }
       if(isCurrent())return client.request('ACTIVITY_RANKING',{group});
     }
-    async function load(){
+    async function load(force=true){
       if(!listing())return;
       const revision=++request,group=selected;
       const isCurrent=()=>listing()&&revision===request&&group===selected;
       try{
+        reading?.abort();
+        reading=new AbortController();
         const [native,ff]=await Promise.all([
-          readFunctionalActivityRanking({faAuth,uid,group,isCurrent}),
+          readFunctionalActivityRanking({faAuth,uid,group,isCurrent,fast:!force,signal:reading.signal}),
           readCommunication(group,isCurrent)
         ]);
         if(!isCurrent()||showingPerson)return;
         const roster=ff.people.filter(person=>person.institutionalGroup===group);
-        const performance=new Map(native.rows.map(row=>[row.uid,row]));
-        const rules=new Map(native.rules.map(row=>[row.documentId,row]));
-        const contributions=new Map(native.totals.map(row=>[row.uid,row.cents/100]));
-        rows=buildActivityRanking(roster,performance,rules,contributions,native.centralScoringFrom);
-        canInspectAllActivityScores=administrator&&native.canInspectAllActivityScores===true;
-        const monitorOpen=result.querySelector?.('.functional-ranking-monitor')?.open;
-        result.innerHTML=reloadButton+renderRankingMonitor(native.rankingMonitor,native.totals)+
-          renderActivityRanking(rows,ids[group],uid,canInspectAllActivityScores);
-        const monitor=result.querySelector?.('.functional-ranking-monitor');
-        if(monitor&&monitorOpen)monitor.open=true;
+        function display(native){
+          const performance=new Map(native.rows.map(row=>[row.uid,row]));
+          const rules=new Map(native.rules.map(row=>[row.documentId,row]));
+          const contributions=new Map(native.totals.map(row=>[row.uid,row.cents/100]));
+          rows=buildActivityRanking(roster,performance,rules,contributions,native.centralScoringFrom);
+          canInspectAllActivityScores=administrator&&native.canInspectAllActivityScores===true;
+          const monitorOpen=result.querySelector?.('.functional-ranking-monitor')?.open;
+          const confirmed=native.confirmedAt?'<p role="status">Classificação de '+escapeHtml(formatDisplayDateTime(native.confirmedAt))+
+            (native.refreshNeeded?' · Atualizando…':'')+'</p>':'';
+          result.innerHTML=reloadButton+confirmed+renderRankingMonitor(native.rankingMonitor,native.totals)+
+            renderActivityRanking(rows,ids[group],uid,canInspectAllActivityScores);
+          const monitor=result.querySelector?.('.functional-ranking-monitor');
+          if(monitor&&monitorOpen)monitor.open=true;
+        }
+        display(native);
+        if(native.refreshNeeded){
+          const valid=()=>isCurrent()&&!showingPerson;
+          try{
+            const latest=await readFunctionalActivityRanking({faAuth,uid,group,isCurrent:valid});
+            if(valid())display(latest);
+          }catch{
+            if(valid())result.querySelector('[role="status"]').textContent='Não foi possível atualizar. Exibindo a última classificação confirmada.';
+          }
+        }
       }catch{
         if(isCurrent())result.innerHTML=reloadButton+'<p>Não foi possível carregar a pontuação.</p>';
       }

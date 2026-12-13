@@ -1,4 +1,5 @@
 import {createQuiz,quizActions} from './quiz.js';
+import {activityStore,readActivity} from './activity-reading.js';
 import {createFiFolderReader} from './folders.js';
 import {createFolderPolicyStore} from '../worker-folder-policy/worker.js';
 import {inspectFolderPublication,publishFolderAvailability} from '../worker-folder-policy/publication.js';
@@ -64,7 +65,7 @@ function runtime(env,fetchImpl=fetch){
  const trainingPolicy=createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,allowedCollections:['htmlTrainingSettings'],readOnly:true});
  const policyStore=createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy'],readOnly:true});
  const folders=(administrator=false)=>createFiFolderReader({administrator,readPolicy:()=>policyStore.get('runtimePolicy','folders'),readTrainingPolicy:()=>trainingPolicy.get('htmlTrainingSettings','folders')});
- return {store,quiz,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount};
+ return {store,quiz,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -170,7 +171,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Firebase-AppCheck'});
   const pilotRoute=url.pathname==='/v1/pilot';
   if((!pilotRoute&&url.pathname!=='/v1/control')||url.search)return json({code:'FI_NOT_FOUND'},404);
-  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
+  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'Access-Control-Max-Age':'600'}});
   if(request.method!=='POST')return json({code:'FI_METHOD_DENIED'},405);
   try{
    if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw fiError('FI_INPUT_INVALID',400);
@@ -184,7 +185,8 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input'].includes(k))||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
    const quiz=!pilotRoute&&quizActions.has(body.action);
    if(!pilotRoute&&(quiz?env.FI_QUIZ_ENABLED!=='true'&&env.FI_CONTROL_ENABLED!=='true':env.FI_CONTROL_ENABLED!=='true'))throw fiError('FI_NOT_READY');
-   const options=quiz?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   const activity=!pilotRoute&&body.action==='activity.read';
+   const options=quiz||activity?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
     if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);
@@ -193,7 +195,9 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
      return quizWindow && !quizWindow.stopped && quizWindow.until>Date.now();
     };
    }
+   if(activity&&rt)options.onVerified=rt.activity.prepare;
    const actor=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
+   if(activity)return json(await readActivity(actor,body.input,rt.participantGroups,rt.activity));
    if (!actor && options.shouldReadProfile) return json({state:'empty'});
    if(!quiz&&!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!finalActions.has(body.action)&&!managementTaskActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
    if(body.action==='monthly.generate'||body.action==='monthly.list')throw fiError('FI_NOT_FOUND',404);

@@ -22,7 +22,29 @@ export async function refreshFunctionalRanking({faAuth,uid,checkOnly=false,isCur
   return result.code;
 }
 
-export async function readFunctionalActivityRanking({faAuth,uid,group,subjectUid,isCurrent=()=>true,fetchImpl=fetch}={}) {
+export async function readFunctionalActivityRanking({faAuth,uid,group,subjectUid,isCurrent=()=>true,fetchImpl=fetch,fast=false,signal}={}) {
+  if(fast&&group==='team'){
+    const user=faAuth?.currentUser;
+    const check=()=>{
+      if(!uid||user?.uid!==uid||user!==faAuth.currentUser||!isCurrent()||signal?.aborted)throw Error('FK_SESSION_CHANGED');
+    };
+    check();
+    const {fiControlRequest}=await import('./fi-control-client.js');
+    check();
+    const result=await fiControlRequest('activity.read',{group,subjectUid},uid,{signal});
+    check();
+    if(result.group!==group)throw Error('FK_ACTIVITY_UNAVAILABLE');
+    if(subjectUid){
+      if(result.code!=='FK_ACTIVITY_DETAILS'||result.uid!==subjectUid)throw Error('FK_ACTIVITY_UNAVAILABLE');
+      const {readRankedContributions}=await import('./functional-contribution-scores.js');
+      check();
+      const topics=await readRankedContributions(subjectUid);
+      check();
+      return {...result,sections:[...result.sections,...topics]};
+    }
+    if(result.code==='FK_ACTIVITY_RANKING')return result;
+    if(result.code!=='FK_ACTIVITY_RELOAD')throw Error('FK_ACTIVITY_UNAVAILABLE');
+  }
   const endpoint=refreshEndpoint&&new URL('activity-ranking',refreshEndpoint);
   const result=await requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input:{group,subjectUid}});
   if(result.group!==group||(subjectUid?result.code!=='FK_ACTIVITY_DETAILS'||result.uid!==subjectUid:

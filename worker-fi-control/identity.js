@@ -42,10 +42,11 @@ async function verifyAppCheck(token,{fetchImpl,now=Date.now}){
  }catch{throw fiError('FI_APP_CHECK_REQUIRED',403);}
 }
 export function createFiActorVerifier({store,verifySession=verifyFaSession,fetchImpl=fetch,now=Date.now}){
- return async(request,env,{participant=false,googleActor=false,shouldReadProfile}={})=>{
+ return async(request,env,{participant=false,googleActor=false,shouldReadProfile,onVerified}={})=>{
   if(env.FI_REQUIRE_APP_CHECK==='true')await verifyAppCheck(request.headers.get('X-Firebase-AppCheck'),{fetchImpl,now});
   const identity=await verifySession(request.headers.get('Authorization'),{apiKey:env.FA_PUBLIC_API_KEY,fetchImpl,now,googleActor});
   if(identity.emailVerified!==true)throw fiError('FI_FORBIDDEN',403);
+  onVerified?.();
   // The sole early exit is an empty Quiz offer, after token and App Check validation.
   if (participant && shouldReadProfile && !await shouldReadProfile()) return null;
   const path=`projects/${FA}/databases/(default)/documents/users/${identity.uid}`;
