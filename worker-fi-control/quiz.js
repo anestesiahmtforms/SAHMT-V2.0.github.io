@@ -16,15 +16,25 @@ const bankKey = ['functionalQuiz', 'bank'];
 const slotKey = ['functionalQuiz', 'window'];
 const bankByteLimit = 950000;
 const ownQuestionLimit = 500;
+// Windows created before source selection used the combined pool, including manual imports.
+function poolFor(bank, source = 'both') {
+  if (source === 'documents') return bank.items.filter(q => q.active && q.origin === 'documents');
+  if (source === 'external') return candidates(bank);
+  if (source === 'both') return [...bank.items.filter(q => q.active), ...candidates(bank)];
+  invalid();
+}
 function schedule(input, now) {
-  exact(input, 'revision', 'date', 'start', 'end');
+  const explicit = Object.hasOwn(input,'source');
+  exact(input, 'revision', 'date', 'start', 'end', ...(explicit ? ['source'] : []));
+  const source = explicit ? input.source : 'both';
+  if (!['documents','external','both'].includes(source)) invalid();
   if (typeof input.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.date) ||
       ![input.start, input.end].every(value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value))) invalid();
   const stamp = time => Date.parse(input.date + 'T' + time + ':00-03:00');
   const from = stamp(input.start), until = stamp(input.end);
   if (!Number.isSafeInteger(from) || dayKey(from) !== input.date || until - Math.max(now, from) < durationMs ||
       dayKey(until) !== input.date) throw fiError('QUIZ_WINDOW_INVALID', 400);
-  return {id: randomUUID(), date: input.date, start: input.start, end: input.end, from, until};
+  return {id: randomUUID(), source, date: input.date, start: input.start, end: input.end, from, until};
 }
 const isOpen = (slot, now) => slot && !slot.stopped && slot.from <= now && now < slot.until;
 const progressKey = uid => ['functionalQuizProgress', uid];
@@ -103,8 +113,8 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
         const reserved = slot && !slot.stopped && slot.until > now;
         if (action === 'quiz.schedule') {
           if (reserved) throw fiError('QUIZ_WINDOW_EXISTS', 409);
-          if (!bank.items.some(q => q.active) && !externalEntries(bank).some(approved)) throw fiError('QUIZ_EMPTY', 409);
           slot = schedule(input, now);
+          if (!poolFor(bank,slot.source).length) throw fiError('QUIZ_EMPTY', 409);
           const [runtime, scoring, folders] = await tx.getMany([['functionalPerformanceRuntime', 'current'],
             ['functionalScoringRules', ruleId], ['runtimePolicy', 'folders']]);
           assertFolderReadable(folders, 'funcional/desempenho');
@@ -183,7 +193,8 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
         ...(review ? {documents} : {}),
         totalGeneral: totalQuestions - restrictedCount, totalRestricted: restrictedCount,
         activeCount: bank.items.filter(q => q.active).length + externalEntries(bank).filter(approved).length, canSchedule, today: dayKey(now),
-        slot: slot && !slot.stopped && slot.until > now ? {date: slot.date, start: slot.start, end: slot.end} : null};
+        slot: slot && !slot.stopped && slot.until > now ?
+          {date: slot.date, start: slot.start, end: slot.end, source: slot.source ?? 'both'} : null};
     });
   }
 
@@ -256,7 +267,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
         return result;
       }
       if (!bank) return {state:'empty'};
-      const pool = [...bank.items.filter(q => q.active && (!q.restricted || group === 'team')), ...candidates(bank)];
+      const pool = poolFor(bank,slot.source).filter(q => !q.restricted || group === 'team');
       const used = previous?.used ?? [];
       const item = pool.find(q => q.id === attempt?.questionId);
       const show = (q, a) => ({state: 'question', attempt: a.id, question: q.question, points:a.policy.creditPoints,

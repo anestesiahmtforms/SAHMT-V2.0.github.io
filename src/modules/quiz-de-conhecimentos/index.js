@@ -43,7 +43,7 @@ export async function mount(panel, {signal, isCurrent, request}) {
       if (!isCurrent()) return;
       const messages = {
         QUIZ_SOURCE_CHANGED: 'O acervo foi alterado. Confira a publicação na Gestão de Documentos.',
-        QUIZ_EMPTY: 'Inclua questões no banco próprio ou publique documentos com questões.',
+        QUIZ_EMPTY: 'Não há questões liberadas na origem escolhida. Selecione outro banco ou libere questões.',
         QUIZ_WINDOW_INVALID: 'Escolha um período válido com pelo menos 30 segundos restantes.',
         QUIZ_WINDOW_EXISTS: 'Há um período ativado. Encerre-o antes de alterar o banco.',
         QUIZ_DUPLICATE: 'Há uma pergunta repetida no banco próprio ou no acervo publicado.',
@@ -245,9 +245,11 @@ export async function mount(panel, {signal, isCurrent, request}) {
     }
 
     const schedule = make('section', '', 'quiz-release');
+    const origins = {documents:'Gestão de Documentos', external:'Banco externo', both:'Ambos os bancos'};
     schedule.append(make('h3', 'Liberação pelo administrador'));
     if (bank.slot) {
       const slot = bank.slot;
+      schedule.append(make('strong', 'Sorteio · ' + origins[slot.source ?? 'both']));
       schedule.append(make('p', 'Ativado para ' + slot.date.split('-').reverse().join('/') + ', das ' + slot.start +
         ' às ' + slot.end + ' (Brasília). O convite permanece disponível durante todo esse período.'));
       if (bank.canSchedule) {
@@ -270,9 +272,39 @@ export async function mount(panel, {signal, isCurrent, request}) {
         }
         const date = field('Dia', 'date'), start = field('Início', 'time'), end = field('Fim', 'time');
         date.min = bank.today;
+        const previous = panel.querySelector('.quiz-release form');
+        if (previous) {
+          const fields = previous.querySelectorAll('input[type=date],input[type=time]');
+          [date,start,end].forEach((input,i)=>{ input.value = fields[i].value; });
+        }
+        const counts = {
+          documents:(library?.general ?? 0) + (library?.restricted ?? 0),
+          external:batches.reduce((sum,b)=>sum+b.active,0)
+        };
+        const own = bank.items.filter(q=>q.active).length;
+        counts.both = bank.activeCount ?? counts.documents + counts.external + own;
+        const options = make('fieldset','','quiz-sources');
+        options.append(make('legend','Origem das questões'));
+        const preferred = previous?.querySelector('input[name=source]:checked')?.value;
+        for (const [key,name] of Object.entries(origins)) {
+          const label = make('label');
+          const input = make('input');
+          input.type = 'radio';
+          input.name = 'source';
+          input.value = key;
+          input.required = true;
+          input.disabled = counts[key] === 0;
+          input.checked = key === (counts[preferred] ? preferred : 'both') && !input.disabled;
+          input.setAttribute('aria-label',name);
+          label.append(input,make('span',name),make('strong',String(counts[key])));
+          options.append(label);
+        }
+        release.append(options);
+        if (own) release.append(make('p','A opção “Ambos os bancos” inclui também as questões próprias ativas.'));
+        if (library?.restricted) release.append(make('p',library.restricted+' questões da Gestão de Documentos são exclusivas dos efetivos.'));
         const activate = button('Ativar neste período', 'primary-button');
         activate.type = 'submit';
-        activate.disabled = bank.activeCount === 0;
+        activate.disabled = counts.both === 0;
         release.append(make('p', 'Horário de Brasília. O convite aparece durante o período. Depois de tocar em Vamos começar?, a pessoa tem 30 segundos para responder.'), activate);
         release.onsubmit = event => {
           event.preventDefault();
@@ -280,7 +312,9 @@ export async function mount(panel, {signal, isCurrent, request}) {
             notice.textContent = 'O fim deve ser posterior ao início no mesmo dia.';
             return;
           }
-          void execute('quiz.schedule', {revision, date: date.value, start: start.value, end: end.value},
+          const source = options.querySelector('input:checked')?.value;
+          if (!counts[source]) return;
+          void execute('quiz.schedule', {revision, date: date.value, start: start.value, end: end.value, source},
             'Período ativado. O banner fica disponível durante o intervalo escolhido.');
         };
         schedule.append(release);

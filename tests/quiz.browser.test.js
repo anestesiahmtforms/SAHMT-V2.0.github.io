@@ -54,6 +54,9 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
     assert(await p.evaluate(()=>window.opened));
     await p.evaluate(()=>window.mountEditor());
     assert(await button('Ativar neste período').isEnabled());
+    const origin = name=>p.getByRole('radio',{name,exact:true});
+    assert(await origin('Ambos os bancos').isChecked());
+    assert.equal(await p.locator('.quiz-sources label strong').allTextContents().then(a=>a.join(',')),'545,1,546');
     await p.getByText(/410 questões gerais/).waitFor();
     await p.setViewportSize({width:320,height:740});
     assert(await p.locator('#editor').evaluate(node=>node.scrollWidth<=node.clientWidth+1));
@@ -76,6 +79,7 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
     await p.waitForFunction(()=>window.calls.some(([action])=>action==='quiz.import'));
     assert.equal(await p.evaluate(()=>Object.keys(window.calls.at(-1)[1]).join(',')),'revision,questions');
     assert.deepEqual(await p.evaluate(()=>window.calls.map(row=>row[0])),['quiz.bank','quiz.import']);
+    await origin('Banco externo').check();
     await button('Consultar banco externo').click();
     await p.getByText('Texto externo',{exact:true}).waitFor();
     await p.getByText('Revista',{exact:true}).waitFor();
@@ -87,9 +91,17 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
     await p.getByLabel('Dia',{exact:true}).fill('2026-12-15');
     await p.getByLabel('Início',{exact:true}).fill('10:00');
     await p.getByLabel('Fim',{exact:true}).fill('12:00');
+    assert(await origin('Banco externo').isChecked());
+    await button('Ver questões').click();
+    assert(await origin('Banco externo').isChecked());
     assert(await p.locator('#editor').evaluate(node=>node.scrollWidth<=node.clientWidth+1));
     await button('Ativar neste período').click();
+    await p.getByText('Sorteio · Banco externo',{exact:true}).waitFor();
+    assert.equal(await p.evaluate(()=>window.calls.at(-1)[1].source),'external');
     await button('Desativar período').click();
+    assert(await origin('Ambos os bancos').isChecked());
+    await origin('Gestão de Documentos').check();
+    assert(await origin('Gestão de Documentos').isChecked());
     await p.evaluate(()=>{document.querySelector('#editor').remove();window.showBanner();});
     await button('Vamos começar?').waitFor();
     await p.getByText('Responda ao quiz, acerte a pergunta e ganhe pontos na sua Avaliação de Desempenho!').waitFor();

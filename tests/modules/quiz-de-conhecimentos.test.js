@@ -264,6 +264,55 @@ function withLibrary(h, kind, {flip=false}={}) {
   return {call,source,index,time:t=>now=t,sync};
 }
 
+for (const [source,flip,expected] of [
+  ['documents',true,'Questão além da avaliação'],
+  ['external',false,externalFile().questoes[0].enunciado],
+  ['both',false,'Questão geral'],
+  ['both',true,externalFile().questoes[0].enunciado]
+]) test('origem definida pela administração na rodada '+source+' · '+expected,async()=>{
+  const h=fixture(), {sync,call}=withLibrary(h,'RESIDENTE',{flip});
+  await sync();
+  const b=(await h.edit('import',{external:externalFile()})).external[0];
+  await h.edit('toggle',{external:b.id,id:b.entries[0].id,active:true,release:true});
+  await assert.rejects(h.edit('schedule',{...windowInput,source},manager),/FORBIDDEN/);
+  const state=await h.edit('schedule',{...windowInput,source});
+  assert.equal(state.slot.source,source);
+  assert.equal((await h.call('bank',{},admin)).slot.source,source);
+  assert.equal(h.docs.get('functionalQuiz/window').source,source);
+  await assert.rejects(h.edit('schedule',{...windowInput,source:'both'}),/WINDOW_EXISTS/);
+  const {slot}=await call('offer');
+  await assert.rejects(call('start',{slot,source:'both'}),/INVALID/);
+  h.calls.length=0;
+  const a=await call('start',{slot});
+  assert.equal(a.question,expected);
+  assert.equal(h.calls.filter(k=>k.startsWith('functionalQuiz/external-')).length,expected.startsWith('Leia')?1:0);
+  assert.equal((await call('start',{slot})).attempt,a.attempt);
+  if(source==='external'){
+    await h.edit('stop');
+    await h.edit('schedule',{...windowInput,source});
+    assert.equal((await call('start',{slot:(await call('offer')).slot})).state,'empty');
+  }
+});
+
+test('bancos vazios ou desativados, origem inválida e compatibilidade de janelas existentes',async()=>{
+  const h=fixture(), {sync,call}=withLibrary(h,'EFETIVO');
+  await h.add();
+  await assert.rejects(h.edit('schedule',{...windowInput,source:'documents'}),/EMPTY/);
+  await sync();
+  await h.edit('import',{external:externalFile()});
+  await assert.rejects(h.edit('schedule',{...windowInput,source:'external'}),/EMPTY/);
+  for(const source of [null,'','manual','other',true,['both']])
+    await assert.rejects(h.edit('schedule',{...windowInput,source}),/INVALID/);
+  assert.equal(h.docs.has('functionalQuiz/window'),false);
+  await h.edit('schedule',{...windowInput,source:'documents'});
+  assert.equal((await call('start',{slot:(await call('offer')).slot})).question,'Questão administrativa');
+  await h.edit('stop');
+  assert.equal((await h.edit('schedule',windowInput)).slot.source,'both');
+  delete h.docs.get('functionalQuiz/window').source;
+  assert.equal((await h.call('bank',{},admin)).slot.source,'both');
+  assert.equal((await call('start',{slot:(await call('offer')).slot})).question,question.question);
+});
+
 test('revisão completa da cópia somente pela administração, com contagens sem duplicação',async()=>{
   const h=fixture(), {source,sync}=withLibrary(h,'RESIDENTE');
   source.a[0].comment='Comentário original';
