@@ -393,31 +393,28 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
 
   function watchPerformance(){
     const selected=selection,subjectUid=selected||uid,ticket=resultRequest;
-    stopPerformance=onSnapshot(doc(getFunctionalFirestore(),'functionalPerformance',subjectUid),{includeMetadataChanges:true},snapshot=>{
-      if(!ownSession()||!detailDialog.open||openSource!=='performance'||ticket!==resultRequest||selection!==selected||
-        !hasSource('performance')||!operationalContentAllowed(sourceFolders.performance)||snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
-      const source=performanceSource(snapshot.data(),subjectUid);
-      if(source.state===visibleSources.performance?.state&&source.data?.updatedAt===visibleSources.performance?.data?.updatedAt)return;
+    let confirmed=false,stopped=false;
+    function publish(source){
+      clearTimeout(timeout);
+      if(stopped||!ownSession()||!detailDialog.open||openSource!=='performance'||ticket!==resultRequest||selection!==selected||
+        !hasSource('performance')||!operationalContentAllowed(sourceFolders.performance))return;
+      if(confirmed&&source.state===visibleSources.performance?.state&&source.data?.updatedAt===visibleSources.performance?.data?.updatedAt)return;
+      confirmed=true;
       performanceRevision++;
       visibleSources.performance=source;
       if(!selected){ownPerformance=source;ownSources.performance=source;}
       performanceEntries=null;entriesFailed=false;loadingPerformancePages=false;
       renderSourceDetail();
       if(source.data&&performanceView==='activities')void openPerformanceEntries();
-    },()=>{});
-  }
-
-  async function loadPerformanceSummary(){
-    const selected=selection,subjectUid=selected||uid,ticket=resultRequest,revision=performanceRevision;
-    const current=()=>ownSession()&&detailDialog.open&&openSource==='performance'&&performanceView==='total'&&
-      ticket===resultRequest&&selection===selected&&revision===performanceRevision&&operationalContentAllowed(sourceFolders.performance);
-    if(visibleSources.performance?.state==='READY')return;
-    const snapshot=await waitWithTimeout(getDocFromServer(doc(getFunctionalFirestore(),'functionalPerformance',subjectUid)),10000,'FK_PERFORMANCE_TIMEOUT').catch(()=>null);
-    if(!current())return;
-    const source=snapshot?performanceSource(snapshot.exists()?snapshot.data():null,subjectUid):{state:'UNAVAILABLE'};
-    visibleSources.performance=source;
-    if(!selected){ownPerformance=source;ownSources.performance=source;}
-    renderSourceDetail();
+    }
+    // The listener supplies both the first server read and later changes while the panel is open.
+    const unavailable=()=>publish({state:'UNAVAILABLE'});
+    const timeout=setTimeout(unavailable,10000);
+    const unsubscribe=onSnapshot(doc(getFunctionalFirestore(),'functionalPerformance',subjectUid),{includeMetadataChanges:true},snapshot=>{
+      if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
+      publish(performanceSource(snapshot.data(),subjectUid));
+    },unavailable);
+    stopPerformance=()=>{stopped=true;clearTimeout(timeout);unsubscribe();};
   }
 
   async function openPerformanceEntries(){
@@ -446,11 +443,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     loadingPerformancePages=true;
     try{
-      const cached=visibleSources?.performance?.data;
-      let [detail,score]=await Promise.all([readDetail(),cached??readScore()]);
+      let score=visibleSources?.performance?.data;
+      if(!score)return;
+      let detail=await readDetail();
       if(!current())return;
       if(!detail)throw Error('FK_PERFORMANCE_DETAIL_INVALID');
-      if(!score&&visibleSources.performance?.state==='UNAVAILABLE')return;
       if(score?.updatedAt>detail.updatedAt)detail=await readDetail();
       else if(score?.updatedAt!==detail.updatedAt)score=await readScore();
       if(!current())return;
@@ -717,10 +714,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         '<p role="status">Não foi possível verificar novos pontos. Consulte a última publicação disponível.</p>');
     });
     if(view==='activities'){
-      void openPerformanceEntries();
       void openObligationScores();
       void openContributionHistory();
-    }else void loadPerformanceSummary();
+    }
   }
 
   function openActivities() {

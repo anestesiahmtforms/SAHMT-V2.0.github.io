@@ -1,3 +1,4 @@
+import {gzipSync,gunzipSync} from 'node:zlib';
 import {functionalDeploymentConfig} from './helpers/functional-deployment-config.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -140,19 +141,27 @@ test('FK shares one demand check across viewers, retries after failure and recov
 });
 
 test('FK caches only authorized group batches and picks up changes to totals and rules',()=>{
- const cache=new Map(),time='2026-12-12T14:00:00Z';
+ const cache=new Map(),time=Date.parse('2026-12-12T14:00:00Z'),bounds=[],lifetimes=[];
+ let now=time;
  let batch=17,full=0,delta=0,allowed=true,checks=0;
  const response=x=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(x)});
- const scope={CacheService:{getScriptCache:()=>({get:k=>cache.get(k),put:(k,v)=>cache.set(k,v)})},
+ const scope={Date:class extends Date{static now(){return now;}},
+ Utilities:{newBlob:value=>Buffer.from(value),gzip:buf=>({getBytes:()=>gzipSync(buf)}),
+  ungzip:buf=>({getDataAsString:()=>gunzipSync(buf).toString()}),
+  base64Encode:buf=>buf.toString('base64'),base64Decode:value=>Buffer.from(value,'base64')},
+ CacheService:{getScriptCache:()=>({get:k=>cache.get(k),put:(k,v,ttl)=>{cache.set(k,v);lifetimes.push(ttl);}})},
  UrlFetchApp:{fetch(url,options){
    if(url.endsWith('/functionalPerformanceRuntime/current'))return response({fields:{updatedAt:{integerValue:String(batch)}}});
    const q=JSON.parse(options.payload).structuredQuery,name=q.from[0].collectionId;
    const incremental=q.where?.fieldFilter?.op==='GREATER_THAN_OR_EQUAL';
-   if(incremental)delta++;else full++;
+   if(incremental){delta++;bounds.push(Date.parse(q.where.fieldFilter.value.timestampValue));}else full++;
    const value=incremental?'5':'1';
    const fields=name==='functionalScoringRules'?{points:{integerValue:value}}:
      {uid:{stringValue:'member'},updatedAt:{integerValue:String(batch)},cents:{integerValue:value}};
-   return response([{readTime:time,document:{name:name+'/'+(name==='functionalScoringRules'?'TRAINING':'member'),fields}}]);
+   if(name==='functionalPerformance')fields.unused={stringValue:'x'.repeat(33000)};
+   if(name==='functionalScoringRules')fields.metadata={stringValue:'a'.repeat(50000)};
+   if(incremental&&now>time+120000)return response([{readTime:new Date(now).toISOString()}]);
+   return response([{readTime:new Date(now).toISOString(),document:{name:name+'/'+(name==='functionalScoringRules'?'TRAINING':'member'),fields}}]);
  }}};
  vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
  scope.getFkSnapshotAccessToken_=()=> 'fixture';
@@ -160,12 +169,23 @@ test('FK caches only authorized group batches and picks up changes to totals and
  scope.syncChangedScores_=()=>{checks++;};
  const open=()=>scope.readActivityRanking_({group:'team'});
  assert.equal(open().totals[0].cents,1);
- const again=open();
+ const key=name=>[...cache.keys()].find(k=>k.endsWith(':'+batch+':'+name));
+ assert.ok(cache.get(key('team')).length<200);
+ assert.ok(cache.get(key('functionalScoringRules')).startsWith('gz:'));
+ now+=120000;const again=open();
  assert.equal(again.rules[0].points,5);assert.equal(again.totals[0].cents,5);
  assert.equal(full,3);assert.equal(delta,2);
  allowed=false;assert.throws(open,/FK_AUTH_DENIED/);assert.equal(checks,2);
- allowed=true;batch++;open();assert.equal(full,6);
- cache.clear();open();assert.equal(full,9);
+ allowed=true;now+=120000;
+ const merged=open();
+ assert.equal(merged.rules[0].points,5);assert.equal(merged.totals[0].cents,5);
+ assert.deepEqual(bounds,[time-60000,time-60000,time+60000,time+60000]);
+ assert.deepEqual(lifetimes.slice(-2),[660,660]);
+ now=time+900000;open();assert.equal(full,5);
+ batch++;open();assert.equal(full,8);
+ cache.set(key('functionalScoringRules'),'gz:invalid');
+ assert.equal(open().rules[0].points,1);assert.equal(full,9);
+ cache.clear();open();assert.equal(full,12);
 });
 
 test('FK restringe a vigência desta publicação à produção e respeita a reversão explícita',()=>{

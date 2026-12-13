@@ -22,7 +22,7 @@ export function renderRankingMonitor(monitor={},totals=[],now=Date.now()){
   const cutoff=instant(monitor.cutoff);
   const publication=instant(monitor.publishedAt);
   const checked=instant(monitor.checkedAt);
-  const stale=!Number.isFinite(checked);
+  const stale=!Number.isFinite(checked)||checked>now||now-checked>delayLimit;
   const latestDirect=totals.reduce((latest,row)=>Math.max(latest,instant(row.updatedAt)||0),0)||NaN;
   const status=monitor.stage==='error'?'A última verificação encontrou uma falha.':
     stale?'Verificação sem confirmação recente.':

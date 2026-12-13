@@ -153,6 +153,12 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
  const scoreSource=readFileSync(new URL('../src/functional-score-rules.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'');
  const firestore={collection:(_db,name)=>name,doc:(_db,...path)=>path.join('/'),onSnapshot:(path,_options,next)=>{
   live.set(path,next);
+  if(path.startsWith('functionalPerformance/')){
+   paths.push(path);
+   Promise.resolve(scoreDocs.get(path)).then(value=>{
+    if(live.get(path)===next)emit(path,value?{[value.uid]:structuredClone(value)}:{});
+   });
+  }
   if(!path.includes('/'))queueMicrotask(()=>{if(live.get(path)===next)emit(path,{});});
   return ()=>live.delete(path);
  }};
@@ -410,7 +416,7 @@ test('switching from total to activities discards a late summary response from t
 
 test('an administrator without team affiliation selects an effective member before opening the direct statement',async()=>{
  const uid='ana',updatedAt=Date.now();let rankingCalls=0;
- const scoreDocs=new Map([[`functionalPerformanceDetails/${uid}`,{uid,updatedAt,sections:[{source:'FC',complete:true,entries:[{label:'Atividade da Ana',points:2,when:updatedAt}]}]}]]);
+ const scoreDocs=new Map([[`functionalPerformance/${uid}`,{uid,total:2,percentage:50,updatedAt}],[`functionalPerformanceDetails/${uid}`,{uid,updatedAt,sections:[{source:'FC',complete:true,entries:[{label:'Atividade da Ana',points:2,when:updatedAt}]}]}]]);
  const f=ui({administrator:true,effectiveMember:false,scoreDocs,nativeRanking:async()=>{rankingCalls++;throw Error('not authorized');},
   readTeam:async({subjectUid})=>({snapshot:{uid:subjectUid,sources:{}},recognition:null,performance:{uid:subjectUid,total:2,percentage:50,updatedAt}})
  }),cleanup=await f.run();
@@ -812,4 +818,24 @@ test('late survey participation from a previous selected profile cannot overwrit
   pendingAna.resolve('complete');
   cleanup();
  }
+});
+
+test('FK waits for a confirmed summary, opens details once per batch and releases the listener',async()=>{
+ const uid=person.uid,updatedAt=Date.now(),pending=deferred();
+ const path='functionalPerformance/'+uid,root='functionalPerformanceDetails/'+uid;
+ const score={uid,total:1,percentage:22,updatedAt};
+ const scoreDocs=new Map([[path,pending.promise],[root,{uid,updatedAt,sections:[]}]]);
+ const f=ui({administrator:true,scoreDocs}),cleanup=await f.run();
+ try{
+  f.openDetailedActivities();await turn();
+  f.emit(path,{[uid]:score},{fromCache:true});
+  f.emit(path,{[uid]:score},{hasPendingWrites:true});await turn();
+  assert.deepEqual(f.paths.filter(p=>p.startsWith('functionalPerformance')),[path]);
+  pending.resolve(score);await turn();
+  f.emit(path,{[uid]:score});await turn();
+  assert.deepEqual(f.paths.filter(p=>p.startsWith('functionalPerformance')),[path,root]);
+  f.detail.close();await turn();assert.equal(f.live.has(path),false);
+  f.openDetailedActivities();await turn();
+  assert.deepEqual(f.paths.filter(p=>p.startsWith('functionalPerformance')),[path,root,path,root]);
+ }finally{pending.resolve(score);cleanup();}
 });

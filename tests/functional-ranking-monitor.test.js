@@ -14,3 +14,11 @@ test('ranking exposes module delay without treating a quiet module as overdue',(
   assert.match(html,/Escala<\/strong><span>Sem amostra/);
   assert.match(renderRankingMonitor({cutoff},[],publishedAt),/Verificação sem confirmação recente/);
 });
+
+test('an expired or future FK check is never shown as current',()=>{
+ const now=Date.now();
+ for(const checkedAt of [now-7200001,now+60000]){
+  assert.match(renderRankingMonitor({checkedAt},[],now),/sem confirma/);
+  assert.match(renderRankingMonitor({checkedAt,stage:'error'},[],now),/falha/);
+ }
+});

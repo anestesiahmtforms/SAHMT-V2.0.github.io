@@ -250,23 +250,39 @@ function readActivityRanking_(input) {
   }
   // A published batch is immutable. Never cache access decisions or personal statements.
   var batch=watermark?.updatedAt;
-  var prefix='fk-ranking-v1:'+fkSetting_('fkProject')+':'+batch+':';
+  var prefix='fk-ranking-v2:'+fkSetting_('fkProject')+':'+batch+':';
   function cached(key){
     if(!Number.isSafeInteger(batch))return null;
-    try{return JSON.parse(CacheService.getScriptCache().get(prefix+key)||'null');}
-    catch(_){return null;}
+    try{
+      var value=CacheService.getScriptCache().get(prefix+key);
+      if(!value)return null;
+      if(value.startsWith('gz:')){
+        var blob=Utilities.newBlob(Utilities.base64Decode(value.slice(3)),'application/x-gzip');
+        value=Utilities.ungzip(blob).getDataAsString();
+      }
+      return JSON.parse(value);
+    }catch(_){return null;}
   }
-  function remember(key,value){
+  function remember(key,value,ttl){
     if(!Number.isSafeInteger(batch))return;
     try{
       var json=JSON.stringify(value);
-      if(json.length<32000)CacheService.getScriptCache().put(prefix+key,json,900);
+      // Small UTF-8 values fit directly. Bound larger entries by their ASCII encoded size.
+      if(json.length>=32000){
+        json='gz:'+Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(json)).getBytes());
+        if(json.length>98000)return;
+      }
+      CacheService.getScriptCache().put(prefix+key,json,ttl||900);
     }catch(_){}
   }
   var rows=cached(input.group);
   if(!Array.isArray(rows)){
     rows=query('functionalPerformance',equal('institutionalGroup',input.group),401)
-      .filter(function(row){return row.updatedAt===batch&&!fkPreviewAccount_(row.uid,row.email);});
+      .filter(function(row){return row.updatedAt===batch&&!fkPreviewAccount_(row.uid,row.email);})
+      .map(function(row){
+        return {uid:row.uid,total:row.total,institutionalGroup:row.institutionalGroup,
+          updatedAt:row.updatedAt,obligationCredits:row.obligationCredits};
+      });
     if(rows.length>400)throw Error('FK_ACTIVITY_UNAVAILABLE');
     remember(input.group,rows);
   }
@@ -274,14 +290,20 @@ function readActivityRanking_(input) {
   // Overlap a minute for FI writers that timestamp just before committing.
   function catalogue(name,maxPages){
     var previous=cached(name),snapshot={},all=[],cursor;
-    if(previous&&Array.isArray(previous.rows)&&Number.isFinite(Date.parse(previous.at))){
+    var now=Date.now();
+    if(previous&&previous.expiresAt>now&&Array.isArray(previous.rows)&&Number.isFinite(Date.parse(previous.at))){
       var delta=query(name,{fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN_OR_EQUAL',
         value:{timestampValue:new Date(Date.parse(previous.at)-60000).toISOString()}}},401,null,snapshot);
       if(delta.length<401&&snapshot.readTime){
         var merged=new Map(previous.rows.map(function(row){return [row.documentId,row];}));
         delta.forEach(function(row){merged.set(row.documentId,row);});
         if(merged.size>(maxPages===1?400:400*maxPages-1))throw Error('FK_ACTIVITY_UNAVAILABLE');
-        return Array.from(merged.values());
+        all=Array.from(merged.values());
+        // Advance the overlap window without extending the original full snapshot's lifetime.
+        var remaining=Math.floor((previous.expiresAt-Date.now())/1000);
+        if(remaining>0&&Date.parse(snapshot.readTime)>Date.parse(previous.at))
+          remember(name,{rows:all,at:snapshot.readTime,expiresAt:previous.expiresAt},remaining);
+        return all;
       }
       snapshot={};
     }
@@ -294,7 +316,7 @@ function readActivityRanking_(input) {
       if(cursor===next||i===maxPages-1)throw Error('FK_ACTIVITY_UNAVAILABLE');
       cursor=next;
     }
-    if(snapshot.readTime)remember(name,{rows:all,at:snapshot.readTime});
+    if(snapshot.readTime)remember(name,{rows:all,at:snapshot.readTime,expiresAt:now+900000});
     return all;
   }
   var rules=catalogue('functionalScoringRules',8);
