@@ -375,6 +375,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   }[collection];
   return json({fields:env.toFirestoreFields_(result)});
  }
+ env.fkRefreshFb_=()=>env.Date.now()-10000;
  return {env,requests,writes,data};
 }
 

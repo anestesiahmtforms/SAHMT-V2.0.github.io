@@ -1,3 +1,4 @@
+import {createHmac,randomUUID} from 'node:crypto';
 import {assertFbPerformanceReadable} from '../server/fb-performance-folder-policy.js';
 import {createServiceTokenProvider,verifyTrainingIdentity} from '../worker-training/google-auth.js';
 import {createFirestoreStore} from '../worker-training/firestore.js';
@@ -12,7 +13,21 @@ function store(env){
  }
  return runtimes.get(env);
 }
-export function createFbPerformanceWorker({verifyIdentity=verifyTrainingIdentity,getStore=store}={}){return {async fetch(request,env){
+async function refreshFb(env){
+ const key=env.FB_DEMAND_KEY,url=env.FB_DEMAND_URL;
+ if(!/^[0-9a-f]{64}$/.test(key||'')||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url||''))throw Error('FB_DEMAND_CONFIG');
+ const at=Date.now(),nonce=randomUUID();
+ const signature=createHmac('sha256',key).update(['FB_PERFORMANCE_V1','FB',at,nonce].join('|')).digest('base64url');
+ const signal=AbortSignal.timeout(35000);
+ let res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({at,caller:'FB',nonce,signature}),redirect:'manual',signal});
+ if(res.status===302||res.status===303){
+  const location=new URL(res.headers.get('Location'));
+  if(location.origin!=='https://script.googleusercontent.com')throw Error('FB_DEMAND_REDIRECT');
+  res=await fetch(location,{redirect:'error',signal});
+ }
+ if(!res.ok||(await res.json()).code!=='FB_CONFIRMED')throw Error('FB_DEMAND_PENDING');
+}
+export function createFbPerformanceWorker({verifyIdentity=verifyTrainingIdentity,getStore=store,refresh=refreshFb}={}){return {async fetch(request,env){
  const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin',...(request.headers.get('Origin')===ORIGIN?{'Access-Control-Allow-Origin':ORIGIN}:{})};
  const reply=(value,status)=>Response.json(value,{status,headers});
  if(request.headers.get('Origin')!==ORIGIN)return reply({code:'FB_PERFORMANCE_ORIGIN_DENIED'},403);
@@ -25,7 +40,7 @@ export function createFbPerformanceWorker({verifyIdentity=verifyTrainingIdentity
   const reader=request.body?.getReader();if(!reader)return reply({code:'FB_PERFORMANCE_INPUT_INVALID'},400);
   const chunks=[];let length=0;try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>2048)return reply({code:'FB_PERFORMANCE_INPUT_TOO_LARGE'},413);chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}
   const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  if(!body||Object.keys(body).sort().join()!=='action,input'||body.action!=='GET_PERFORMANCE'||!body.input||Object.keys(body.input).sort().join()!=='subjectUid'||!/^[A-Za-z0-9_-]{1,200}$/.test(body.input.subjectUid))return reply({code:'FB_PERFORMANCE_INPUT_INVALID'},400);
+  if(!body||Object.keys(body).sort().join()!=='action,input'||!['GET_PERFORMANCE','REFRESH_PERFORMANCE'].includes(body.action)||!body.input||Object.keys(body.input).sort().join()!=='subjectUid'||!/^[A-Za-z0-9_-]{1,200}$/.test(body.input.subjectUid))return reply({code:'FB_PERFORMANCE_INPUT_INVALID'},400);
   const identity=await verifyIdentity(request.headers.get('Authorization'),{apiKey:env.FB_WEB_API_KEY,projectId:PROJECT});
   const db=getStore(env),profile=await db.get('users',identity.uid),subject=body.input.subjectUid;
   if(profile?.uid!==identity.uid||profile.email?.toLowerCase()!==identity.email||profile.active!==true||profile.access!==true)return reply({code:'FB_PERFORMANCE_FORBIDDEN'},403);
@@ -35,6 +50,7 @@ export function createFbPerformanceWorker({verifyIdentity=verifyTrainingIdentity
   if(!isAdmin(profile))await assertFbPerformanceReadable(db);
   const runtime=await db.get('fbPerformanceRuntime','current');
   if(runtime?.enabled!==true||runtime.projectId!==PROJECT||runtime.schemaVersion!==1||runtime.mode!=='FB_ONLY'||!Number.isFinite(Date.parse(runtime.effectiveFrom))||Date.now()<Date.parse(runtime.effectiveFrom))return reply({code:'FB_PERFORMANCE_PREPARING'},503);
+  if(body.action==='REFRESH_PERFORMANCE')await refresh(env);
   const reference=await db.get('fbPerformanceReference','team'),revision=reference?.revision;
   if(!Number.isSafeInteger(revision)||reference.status!=='CONFIRMED')return reply({code:'FB_PERFORMANCE_PENDING'},503);
   const collection=(suffix)=>'fbPerformance'+suffix;

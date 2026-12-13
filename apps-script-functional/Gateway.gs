@@ -1449,6 +1449,19 @@ function fkScoresChanged_(previous,cutoff) {
   return changed;
 }
 
+// Only a permitted, uncached ranking request reaches FB. The response has no participant data.
+function fkRefreshFb_(){
+  var props=PropertiesService.getScriptProperties(),url=props.getProperty('FB_DEMAND_URL'),key=props.getProperty('FB_DEMAND_KEY');
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url||'')||!/^[a-f0-9]{64}$/.test(key||''))throw Error('FK_FB_DEMAND_CONFIG');
+  var at=Date.now(),nonce=Utilities.getUuid();
+  var message=['FB_PERFORMANCE_V1','FK',at,nonce].join('|');
+  var signature=Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(message,key,Utilities.Charset.UTF_8)).replace(/=+$/,'');
+  var result=UrlFetchApp.fetch(url,{method:'post',contentType:'application/json',muteHttpExceptions:true,
+    payload:JSON.stringify({at:at,caller:'FK',nonce:nonce,signature:signature})});
+  if(result.getResponseCode()!==200||JSON.parse(result.getContentText()).code!=='FB_CONFIRMED')throw Error('FK_PERFORMANCE_FB_PENDING');
+  return Date.now();
+}
+
 function syncChangedScores_() {
   var lock=LockService.getUserLock();
   if(!lock.tryLock(0))throw new Error('FK_PERFORMANCE_SYNC_BUSY');
@@ -1461,6 +1474,7 @@ function syncChangedScores_() {
     if(previous>0&&state.stage==='ok'&&state.checkedAt>=previous&&age>=0&&age<2*60*60*1000&&
        (state.centralScoringFrom??null)===fkCentralScoringFrom_(cutoff)&&fkOccurrenceMonth_(previous)===fkOccurrenceMonth_(cutoff))
       return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
+    cutoff=fkRefreshFb_();
     // Recover missed signals and roster changes on first use after a day.
     if(!previous||cutoff-previous>=86400000)return consolidateTeamPerformance_(true,cutoff);
     if(previous>=cutoff || (previous>0 && !fkScoresChanged_(previous,cutoff)))
@@ -1475,9 +1489,10 @@ function syncChangedScores_() {
 function consolidateTeamPerformance_(confirmed,cutoff) {
   var lastRun = Number(PropertiesService.getScriptProperties().getProperty('FK_PERFORMANCE_UPDATED_AT') || 0);
   if (!confirmed && Date.now() - lastRun < 50 * 60 * 1000) return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
+  if(!cutoff)cutoff=fkRefreshFb_();
   var token = getFkSnapshotAccessToken_(fkSetting_('reader'));
   var headers = {Authorization:'Bearer ' + token};
-  var readTime = new Date(cutoff || Date.now() - 10000).toISOString();
+  var readTime = new Date(cutoff).toISOString();
   var sources = [
     [fkSetting_('fbProject'),'fbPerformance','total','current','team'],
     [fkSetting_('fcProject'),'fcPerformance','performanceTotal','state','team'],

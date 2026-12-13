@@ -100,7 +100,7 @@ jobs:
       - name: Run five-project Google authentication regression
         run: npm run test:google-project-auth
       - name: Verify independent FB data and rules contracts
-        run: node --test tests/management-independent-fb.test.js tests/fb-cleanup.test.js tests/fb-performance-folders.test.js
+        run: node --test tests/management-independent-fb.test.js tests/fb-cleanup.test.js tests/fb-performance-folders.test.js tests/fb-demand.test.js
       - name: Verify independent FB Google access in local emulator
         run: npx firebase emulators:exec --project demo-sahmt-v2 --only firestore "node --test tests/management-independent-fb.rules.test.js"
       - name: Verify online-only operational policy

@@ -60,16 +60,14 @@ function ativarDesempenhoFbV1(){
  fbPerformanceIdentity_();const lock=LockService.getScriptLock();if(!lock.tryLock(1000))throw Error('FB_BUSY');
  try{
   const old=fbPerformanceHttp_('/fbPerformanceRuntime/current');
-  if(old){const r=fbPerformanceFields_(old.fields);if(r.schemaVersion!==1||r.projectId!==FB_PERFORMANCE.project||r.mode!=='FB_ONLY'||r.enabled!==true||!isFinite(Date.parse(r.effectiveFrom)))throw Error('FB_RUNTIME_CONFLICT');fbPerformanceEnsureTrigger_();return {code:'FB_ALREADY_ACTIVE',effectiveFrom:r.effectiveFrom};}
+  if(old){const r=fbPerformanceFields_(old.fields);if(r.schemaVersion!==1||r.projectId!==FB_PERFORMANCE.project||r.mode!=='FB_ONLY'||r.enabled!==true||!isFinite(Date.parse(r.effectiveFrom)))throw Error('FB_RUNTIME_CONFLICT');return {code:'FB_ALREADY_ACTIVE',effectiveFrom:r.effectiveFrom};}
   const cutoverDocument=fbPerformanceHttp_('/fbPerformanceControl/centralCutover'),cutover=cutoverDocument&&fbPerformanceFields_(cutoverDocument.fields||{});
   if(!cutover||cutover.schemaVersion!==1||cutover.status!=='ACTIVE'||cutover.mode!=='FB_ONLY'||!isFinite(Date.parse(cutover.activateNotBefore)))throw Error('FB_CENTRAL_CUTOVER_REQUIRED');
   const runtime={schemaVersion:1,projectId:FB_PERFORMANCE.project,mode:'FB_ONLY',enabled:true,effectiveFrom:new Date(Math.max(Date.now()+1000,Date.parse(cutover.activateNotBefore))).toISOString(),historyImported:0,automaticExternalSync:false};
   const write=fbPerformanceWrite_('fbPerformanceRuntime','current',runtime);write.currentDocument={exists:false};fbPerformanceHttp_(':commit',{writes:[write]});
-  fbPerformanceEnsureTrigger_();
-  const report={code:'FB_PERFORMANCE_ACTIVE',effectiveFrom:runtime.effectiveFrom,triggers:1,historyImported:0,automaticExternalSync:false};console.log(JSON.stringify(report));return report;
+  const report={code:'FB_PERFORMANCE_ACTIVE',effectiveFrom:runtime.effectiveFrom,triggers:0,historyImported:0,automaticExternalSync:false};console.log(JSON.stringify(report));return report;
  }finally{lock.releaseLock();}
 }
-function fbPerformanceEnsureTrigger_(){if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='executarDesempenhoFbV1'))ScriptApp.newTrigger('executarDesempenhoFbV1').timeBased().everyMinutes(15).create();}
 function instalarDesempenhoFbV1(){
  fbPerformanceIdentity_();
  const script=DriveApp.getFileById(ScriptApp.getScriptId()),folder=DriveApp.getFolderById(FB_PERFORMANCE.folder);
@@ -83,13 +81,17 @@ function instalarDesempenhoFbV1(){
 }
 function executarDesempenhoFbV1(){
  fbPerformanceIdentity_();const lock=LockService.getScriptLock();if(!lock.tryLock(1000))return;
- try{
+ try{return fbPerformanceCalculate_();}
+ finally{lock.releaseLock();}
+}
+function fbPerformanceCalculate_(cache){
+  fbPerformanceIdentity_();
   fbPerformanceRequireFolders_();
   const raw=fbPerformanceHttp_('/fbPerformanceRuntime/current'),runtime=raw&&fbPerformanceFields_(raw.fields||{});
   const effectiveFrom=Date.parse(runtime&&runtime.effectiveFrom);
   if(!runtime||runtime.enabled!==true||runtime.projectId!==FB_PERFORMANCE.project||runtime.mode!=='FB_ONLY'||!isFinite(effectiveFrom)||Date.now()<effectiveFrom)throw Error('FB_NOT_ACTIVE');
   // Pin every input collection to the same committed Firestore snapshot.
-  const readTime=new Date(Date.now()-1000).toISOString(),read=(collection,maximum,refs)=>fbPerformanceRead_(collection,maximum,readTime,refs);
+  const readTime=new Date(Date.now()-(cache?0:1000)).toISOString(),read=(collection,maximum,refs)=>fbPerformanceRead_(collection,maximum,readTime,refs);
   const awards=read('evaluationAwards',10000),ledger=read('evaluationLedger',20000),htmlStates=read('htmlTrainingStates',10000);
   // Corrected awards depend on the evidence in the first ledger entry.
   const originals=awards.concat(ledger.filter(row=>row.awardVersion===1));
@@ -104,6 +106,16 @@ function executarDesempenhoFbV1(){
    htmlStates:htmlStates,htmlTrainings:read('htmlTrainings',500,htmlStates.map(row=>row.trainingId)),effectiveFrom:effectiveFrom
   });
   const previous=fbPerformanceHttp_('/fbPerformanceReference/team'),revision=(previous&&fbPerformanceFields_(previous.fields).revision||0)+1,now=Date.now();
+  const properties=cache&&PropertiesService.getScriptProperties();
+  const fingerprint=properties&&fbPerformanceDigest_([runtime.effectiveFrom,projection.totals,projection.awards,projection.ledger]);
+  if(properties&&previous){
+   const ref=fbPerformanceFields_(previous.fields);
+   if(ref.status==='CONFIRMED'&&ref.eligibleCount===projection.eligibleCount&&ref.maxPerformance===projection.maxPerformance&&
+      properties.getProperty('FB_CONFIRMED_OUTPUT')===ref.revision+'|'+fingerprint){
+    cache.put('fb-demand-complete',String(Date.parse(readTime)),60);
+    return {code:'FB_PERFORMANCE_UNCHANGED',revision:ref.revision};
+   }
+  }
   const writes=[];
   projection.awards.forEach(row=>writes.push(fbPerformanceWrite_('fbPerformanceAwards',row.id,Object.assign({},row,{revision:revision}))));
   projection.ledger.forEach(row=>writes.push(fbPerformanceWrite_('fbPerformanceLedger',row.id,Object.assign({},row,{revision:revision}))));
@@ -115,6 +127,43 @@ function executarDesempenhoFbV1(){
   if(finalRuntime.enabled!==true||finalRuntime.mode!==runtime.mode||finalRuntime.projectId!==runtime.projectId||finalRuntime.effectiveFrom!==runtime.effectiveFrom)throw Error('FB_ACTIVATION_CHANGED');
   fbPerformanceRequireFolders_();
   fbPerformanceHttp_(':commit',{writes:[fbPerformanceWrite_('fbPerformanceReference','team',{status:'CONFIRMED',revision:revision,maxPerformance:projection.maxPerformance,eligibleCount:projection.eligibleCount,confirmedAt:now})]});
+  if(properties){
+   properties.setProperty('FB_CONFIRMED_OUTPUT',revision+'|'+fingerprint);
+   cache.put('fb-demand-complete',String(Date.parse(readTime)),60);
+  }
   const report={code:'FB_PERFORMANCE_CYCLE',projectId:FB_PERFORMANCE.project,revision:revision,awards:projection.awards.length,summaries:Object.keys(projection.totals).length,externalOrHistoricalExcluded:projection.excluded};console.log(JSON.stringify(report));return report;
- }finally{lock.releaseLock();}
+}
+
+// The caller can request a refresh only. No participant, source or score is accepted.
+function doPost(event) {
+ const reply=code=>ContentService.createTextOutput(JSON.stringify({code:code})).setMimeType(ContentService.MimeType.JSON);
+ try {
+  const raw=event&&event.postData&&event.postData.contents;
+  if(typeof raw!=='string'||raw.length>512)return reply('DENIED');
+  const body=JSON.parse(raw);
+  if(!body||Object.keys(body).sort().join()!=='at,caller,nonce,signature'||!['FB','FK'].includes(body.caller)||
+     !Number.isSafeInteger(body.at)||Math.abs(Date.now()-body.at)>60000||
+     !/^[a-f0-9-]{36}$/.test(body.nonce)||!/^[A-Za-z0-9_-]{43}$/.test(body.signature))return reply('DENIED');
+  const key=PropertiesService.getScriptProperties().getProperty('FB_DEMAND_'+body.caller);
+  if(!key||key.length!==64)return reply('DENIED');
+  const msg=['FB_PERFORMANCE_V1',body.caller,body.at,body.nonce].join('|');
+  const signature=Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(msg,key,Utilities.Charset.UTF_8)).replace(/=+$/,'');
+  let diff=0;
+  for(let i=0;i<signature.length;i++)diff|=signature.charCodeAt(i)^body.signature.charCodeAt(i);
+  if(diff)return reply('DENIED');
+  const arrival=Date.now(),lock=LockService.getScriptLock();
+  if(!lock.tryLock(12000))return reply('BUSY');
+  try{
+   const cache=CacheService.getScriptCache(),nonce='fb-demand-'+body.nonce;
+   if(cache.get(nonce))return reply('DENIED');
+   cache.put(nonce,'1',150);
+   const last=Number(cache.get('fb-demand-complete'));
+   // Share an overlapping request only if its input snapshot covers this request.
+   if(!Number.isFinite(last)||last<=arrival)fbPerformanceCalculate_(cache);
+   return reply('FB_CONFIRMED');
+  }finally{lock.releaseLock();}
+ }catch(_){return reply('FB_PENDING');}
+}
+function fbPerformanceDigest_(value){
+ return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,JSON.stringify(value),Utilities.Charset.UTF_8));
 }

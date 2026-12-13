@@ -9,8 +9,8 @@ export async function readFbPerformance({auth,subjectUid,isCurrent=()=>true,sign
  const current=()=>operationalContentAllowed('desempenho/fb')&&isCurrent()&&auth?.currentUser===user&&auth.app?.options?.projectId==='sahmt-gestao-5ae66';
  if(!user||!current())throw Error('FB_PERFORMANCE_SESSION_CHANGED');
  const token=await user.getIdToken();if(!current())throw Error('FB_PERFORMANCE_SESSION_CHANGED');
- const timeout=AbortSignal.timeout(20000);
- const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'GET_PERFORMANCE',input:{subjectUid}}),credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:signal?AbortSignal.any([signal,timeout]):timeout});
+ const timeout=AbortSignal.timeout(45000);
+ const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'REFRESH_PERFORMANCE',input:{subjectUid}}),credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:signal?AbortSignal.any([signal,timeout]):timeout});
  if(!current()){await response.body?.cancel();throw Error('FB_PERFORMANCE_SESSION_CHANGED');}
  const value=await response.json();
  if(!current())throw Error('FB_PERFORMANCE_SESSION_CHANGED');
@@ -25,7 +25,7 @@ export function watchFbPerformance({auth,subjectUid,isCurrent,onData,onError}){
   if(['FB_PERFORMANCE_PENDING','FB_PERFORMANCE_PREPARING'].includes(error.backendCode))onData({summary:null,reference:null,awards:[],ledger:[],complete:false,fromCache:true,pendingWrites:false});
   else onError(error);
  }}finally{running=false;}};
- const timer=setInterval(refresh,30000);void refresh();
+ void refresh();
  globalThis.window?.addEventListener('online',refresh);globalThis.document?.addEventListener('visibilitychange',refresh);
- return()=>{controller.abort();clearInterval(timer);globalThis.window?.removeEventListener('online',refresh);globalThis.document?.removeEventListener('visibilitychange',refresh);};
+ return()=>{controller.abort();globalThis.window?.removeEventListener('online',refresh);globalThis.document?.removeEventListener('visibilitychange',refresh);};
 }
