@@ -166,6 +166,11 @@ test('FK caches only authorized group batches and picks up changes to totals and
  vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
  scope.getFkSnapshotAccessToken_=()=> 'fixture';
  scope.authorizeFaUser_=()=>({affiliation:allowed?'team':'resident'});
+ const batches=[];
+ scope.UrlFetchApp.fetchAll=items=>{
+   batches.push(items.length);
+   return items.map(r=>scope.UrlFetchApp.fetch(r.url,r));
+ };
  scope.syncChangedScores_=()=>{checks++;};
  const open=()=>scope.readActivityRanking_({group:'team'});
  assert.equal(open().totals[0].cents,1);
@@ -175,6 +180,7 @@ test('FK caches only authorized group batches and picks up changes to totals and
  now+=120000;const again=open();
  assert.equal(again.rules[0].points,5);assert.equal(again.totals[0].cents,5);
  assert.equal(full,3);assert.equal(delta,2);
+ assert.deepEqual(batches,[3,2]);
  allowed=false;assert.throws(open,/FK_AUTH_DENIED/);assert.equal(checks,2);
  allowed=true;now+=120000;
  const merged=open();

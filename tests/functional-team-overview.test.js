@@ -75,8 +75,17 @@ test('activity ranking keeps rules reachable across catalogue pages',()=>{
  vm.runInNewContext(source,scope);
  scope.fkConfig_=functionalDeploymentConfig;
  scope.authorizeFaUser_=()=>({uid:'member',affiliation:'team'});
- scope.getFkSnapshotAccessToken_=()=>'fixture-token';
+ const credentials=[],batches=[];
+ scope.getFkSnapshotAccessToken_=principal=>{credentials.push(principal);return 'fixture-token';};
+ scope.UrlFetchApp.fetchAll=items=>{
+   batches.push(items.map(r=>JSON.parse(r.payload).structuredQuery.from[0].collectionId));
+   return items.map(r=>scope.UrlFetchApp.fetch(r.url,r));
+ };
  const result=scope.readActivityRanking_({group:'team'});
+ assert.deepEqual(credentials,[functionalDeploymentConfig.reader]);
+ assert.deepEqual(Array.from(batches[0]),['functionalScoringRules','functionalContributionTotals','functionalPerformance']);
+ assert.equal(batches.length,1);
+ assert.deepEqual(requests[0].select.fields.map(f=>f.fieldPath),['points','updatedAt','version','revisions']);
  assert.equal(result.rules.length,401);
  assert.equal(result.rules.at(-1).documentId,'TRAINING-new~2');
  assert.equal(requests[1].startAt.before,false);
@@ -106,7 +115,14 @@ test('ranking history reads more than 400 contributions at a single Firestore sn
  scope.authorizeFaUser_=()=>({uid:'member',affiliation:'team'});
  scope.fkPreviewAccount_=()=>false;
  scope.getFkSnapshotAccessToken_=()=>'fixture-token';
+ const batches=[];
+ scope.UrlFetchApp.fetchAll=items=>{
+   batches.push(Array.from(items,r=>r.url.split('/documents').pop()));
+   return items.map(r=>scope.UrlFetchApp.fetch(r.url,r));
+ };
  const result=scope.readActivityRanking_({group:'team',subjectUid:'member'});
+ assert.deepEqual(batches,[['/functionalPerformanceRuntime/current','/functionalPerformance/member'],['/functionalActivityDetails/member',':runQuery']]);
+ assert.deepEqual(requests[0].structuredQuery.select.fields.map(f=>f.fieldPath),['source','title','activityAt','updatedAt','cents']);
  assert.equal(result.sections[0].entries.length,405);
  assert.equal(result.sections[0].entries.at(-1).label,'Registro 404');
  assert.equal(requests[1].readTime,readTime);
@@ -125,7 +141,10 @@ test('only the configured administrator with an active administrator profile can
  vm.runInNewContext(source,scope);
  scope.fkConfig_=config;
  scope.sha256Hex_=()=> 'category';
- scope.readFaDocument_=(_token,path)=>path.startsWith('users/')?{uid,...options}:null;
+ scope.readFaDocuments_=(_token,paths)=>{
+   assert.deepEqual(Array.from(paths),['users/viewer','userCategories/category']);
+   return [{uid,...options},null];
+ };
  scope.fkInstitutionalGroup_=()=>options.affiliation;
  scope.getFkSnapshotAccessToken_=()=>{throw Error('SCORE_STORE_REACHED');};
  const read=(group,subjectUid)=>scope.readActivityRanking_({faIdToken:'x'.repeat(120),group,subjectUid});

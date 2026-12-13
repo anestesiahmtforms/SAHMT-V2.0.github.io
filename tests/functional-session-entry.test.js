@@ -558,6 +558,32 @@ test('activity ranking gives effective members all groups and reloads confirmed 
  }finally{cleanup();}
 });
 
+test('FK starts with the group selection and shows the confirmed score while the statement loads',async()=>{
+ const statement=deferred(),calls=[];
+ const f=ui({rankingPeople:[{uid:person.uid,name:'Pessoa',institutionalGroup:'team',items:[]}],
+  nativeRanking:async({subjectUid})=>{
+   calls.push(subjectUid||'team');
+   if(subjectUid)return statement.promise;
+   return {rows:[{uid:person.uid,institutionalGroup:'team',total:12,obligationCredits:[]}],rules:[],totals:[]};
+  }});
+ const cleanup=await f.run();
+ try{
+  f.show('ranking');await turn();
+  assert.deepEqual(calls,[]);
+  f.rankingButtons.children[0].onclick();
+  assert.deepEqual(calls,['team']);
+  await turn();
+  const opening=f.rankingResults.onclick({target:{closest:key=>key==='[data-fk-activity-person]'?
+    {dataset:{fkActivityPerson:person.uid},focus(){}}:null}});
+  assert.match(f.activityBody.innerHTML,/12 pontos.*Carregando atividades/);
+  assert.deepEqual(calls,['team',person.uid]);
+  statement.resolve({sections:[{source:'FC',entries:[{label:'Registro confirmado',points:12}]}]});
+  await opening;
+  assert.match(f.activityBody.innerHTML,/Registro confirmado/);
+  assert.doesNotMatch(f.activityBody.innerHTML,/Carregando atividades/);
+ }finally{cleanup();}
+});
+
 test('an administrator can open another member’s statement when FK grants access',async()=>{
  const people=[{uid:'ana',name:'Ana',institutionalGroup:'resident',items:[]}];
  for(const [administrator,canInspectAllActivityScores] of [[true,true],[true,false],[false,true]]){

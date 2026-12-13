@@ -123,16 +123,16 @@ function authorizeFaUser_(idToken, activityRanking) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid || '') || !email || authUser.emailVerified !== true || authUser.disabled === true)
     throw new Error('FK_AUTH_DENIED');
 
-  var evaluationDocuments = activityRanking === 'evaluation' ? readFaDocuments_(idToken, [
+  var accessDocuments = activityRanking ? readFaDocuments_(idToken, [
     'users/' + uid, 'userCategories/' + sha256Hex_(JSON.stringify(email))
   ]) : null;
-  var profile = evaluationDocuments ? evaluationDocuments[0] : readFaDocument_(idToken, 'users/' + uid);
+  var profile = accessDocuments ? accessDocuments[0] : readFaDocument_(idToken, 'users/' + uid);
   if (!profile || profile.uid !== uid || normalizeEmail_(profile.email) !== email || profile.active !== true || profile.access !== true)
     throw new Error('FK_AUTH_DENIED');
   var administrator = email === fkSetting_('adminEmail') &&
     (profile.role === 'administrador_app' || (profile.permissions || {}).admin === true);
   if(activityRanking){
-    var assignment=evaluationDocuments ? evaluationDocuments[1] : readFaDocument_(idToken,'userCategories/'+sha256Hex_(JSON.stringify(email)));
+    var assignment=accessDocuments[1];
     var affiliation=fkInstitutionalGroup_(assignment,uid,email);
     if (activityRanking === 'evaluation') {
       if (fkIsSharedMailbox_(email)) throw Error('FK_AUTH_DENIED');
@@ -183,21 +183,29 @@ function readActivityRanking_(input) {
   if(!input.subjectUid){
     try{syncChangedScores_();}catch(_){checkFailed=true;}
   }
-  var token=getFkSnapshotAccessToken_();
-  var readerToken=getFkSnapshotAccessToken_(fkSetting_('reader'));
+  // Both direct reads and queries use the read-only FK identity for this request.
+  var token=getFkSnapshotAccessToken_(fkSetting_('reader'));
   var root='https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents';
   var options={headers:{Authorization:'Bearer '+token},muteHttpExceptions:true};
-  function get(path){
-    var response=UrlFetchApp.fetch(root+'/'+path,options);
+  function documentRequest(path){return Object.assign({url:root+'/'+path},options);}
+  function documentResult(response){
     if(response.getResponseCode()===404)return null;
     if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
     return decodeFirestoreFields_(JSON.parse(response.getContentText()).fields||{});
   }
-  function query(collection,where,limit,after,snapshot){
-    var response=UrlFetchApp.fetch(root+':runQuery',Object.assign({},options,{method:'post',contentType:'application/json',
-      headers:{Authorization:'Bearer '+readerToken},
-      payload:JSON.stringify({...(snapshot?.readTime?{readTime:snapshot.readTime}:{}),structuredQuery:{from:[{collectionId:collection}],where:where,limit:limit,
-        ...(after?{startAt:{values:[{referenceValue:root.split('/v1/')[1]+'/'+collection+'/'+after}],before:false}}:{})}})}));
+  var projection={
+    functionalPerformance:['uid','email','total','institutionalGroup','updatedAt','obligationCredits'],
+    functionalContributionScores:['source','title','activityAt','updatedAt','cents'],
+    functionalContributionTotals:['uid','cents','updatedAt'],
+    functionalScoringRules:['points','updatedAt','version','revisions']
+  };
+  function queryRequest(collection,where,limit,after,snapshot){
+    var fields=projection[collection].map(function(fieldPath){return {fieldPath:fieldPath};});
+    return Object.assign({url:root+':runQuery'},options,{method:'post',contentType:'application/json',
+      payload:JSON.stringify({...(snapshot?.readTime?{readTime:snapshot.readTime}:{}),structuredQuery:{from:[{collectionId:collection}],select:{fields:fields},where:where,limit:limit,
+        ...(after?{startAt:{values:[{referenceValue:root.split('/v1/')[1]+'/'+collection+'/'+after}],before:false}}:{})}})});
+  }
+  function queryResult(response,snapshot){
     if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
     var rows=JSON.parse(response.getContentText());
     if(!Array.isArray(rows)||rows.some(function(row){return row.error;}))throw Error('FK_ACTIVITY_UNAVAILABLE');
@@ -206,14 +214,26 @@ function readActivityRanking_(input) {
       .map(function(row){return Object.assign(decodeFirestoreFields_(row.document.fields||{}),
         {documentId:row.document.name.split('/').pop()});});
   }
+  function query(collection,where,limit,after,snapshot){
+    var request=queryRequest(collection,where,limit,after,snapshot);
+    var url=request.url;
+    delete request.url;
+    return queryResult(UrlFetchApp.fetch(url,request),snapshot);
+  }
   function equal(field,value){return {fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:{stringValue:value}}};}
-  var watermark=get('functionalPerformanceRuntime/current');
+  var runtimePath='functionalPerformanceRuntime/current',watermark;
   if(input.subjectUid){
     if(fkPreviewAccount_(input.subjectUid))throw Error('FK_AUTH_DENIED');
-    var person=get('functionalPerformance/'+input.subjectUid);
+    var metadata=UrlFetchApp.fetchAll([documentRequest(runtimePath),documentRequest('functionalPerformance/'+input.subjectUid)]);
+    watermark=documentResult(metadata[0]);
+    var person=documentResult(metadata[1]);
     if(!person||person.uid!==input.subjectUid||person.institutionalGroup!==input.group)throw Error('FK_AUTH_DENIED');
     if(person.updatedAt!==watermark?.updatedAt)throw Error('FK_ACTIVITY_UNAVAILABLE');
-    var detail=get('functionalActivityDetails/'+input.subjectUid);
+    // Read private data only after checking the subject, group and published revision.
+    var historyFilter=equal('uid',input.subjectUid);
+    var statements=UrlFetchApp.fetchAll([documentRequest('functionalActivityDetails/'+input.subjectUid),
+      queryRequest('functionalContributionScores',historyFilter,400)]);
+    var detail=documentResult(statements[0]);
     var sections=detail&&detail.updatedAt===person.updatedAt?detail.sections:[];
     if(detail&&detail.updatedAt===person.updatedAt&&detail.pageCount){
       if(!Number.isSafeInteger(detail.pageCount)||detail.pageCount>100)throw Error('FK_ACTIVITY_UNAVAILABLE');
@@ -229,7 +249,8 @@ function readActivityRanking_(input) {
     }
     var contributions=[],historyCursor,historySnapshot={};
     for(var i=0;i<25;i++){
-      var historyPage=query('functionalContributionScores',equal('uid',input.subjectUid),400,historyCursor,historySnapshot);
+      var historyPage=i===0?queryResult(statements[1],historySnapshot):
+        query('functionalContributionScores',historyFilter,400,historyCursor,historySnapshot);
       contributions=contributions.concat(historyPage);
       if(historyPage.length<400)break;
       var nextHistory=historyPage[historyPage.length-1].documentId;
@@ -249,6 +270,7 @@ function readActivityRanking_(input) {
     return {code:'FK_ACTIVITY_DETAILS',group:input.group,uid:input.subjectUid,sections:sections};
   }
   // A published batch is immutable. Never cache access decisions or personal statements.
+  watermark=documentResult(UrlFetchApp.fetch(root+'/'+runtimePath,options));
   var batch=watermark?.updatedAt;
   var prefix='fk-ranking-v2:'+fkSetting_('fkProject')+':'+batch+':';
   function cached(key){
@@ -275,9 +297,22 @@ function readActivityRanking_(input) {
       CacheService.getScriptCache().put(prefix+key,json,ttl||900);
     }catch(_){}
   }
+  // Fetch each catalogue's first page alongside the group on a cache miss.
+  function plan(name,maxPages){
+    var previous=cached(name),now=Date.now();
+    var incremental=previous&&previous.expiresAt>now&&Array.isArray(previous.rows)&&Number.isFinite(Date.parse(previous.at));
+    var filter=incremental?{fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN_OR_EQUAL',
+      value:{timestampValue:new Date(Date.parse(previous.at)-60000).toISOString()}}}:undefined;
+    return {previous:previous,incremental:incremental,now:now,name:name,maxPages:maxPages,
+      request:queryRequest(name,filter,incremental||maxPages===1?401:400)};
+  }
   var rows=cached(input.group);
+  var rulePlan=plan('functionalScoringRules',8),totalPlan=plan('functionalContributionTotals',1);
+  var requests=[rulePlan.request,totalPlan.request];
+  if(!Array.isArray(rows))requests.push(queryRequest('functionalPerformance',equal('institutionalGroup',input.group),401));
+  var results=UrlFetchApp.fetchAll(requests);
   if(!Array.isArray(rows)){
-    rows=query('functionalPerformance',equal('institutionalGroup',input.group),401)
+    rows=queryResult(results[2])
       .filter(function(row){return row.updatedAt===batch&&!fkPreviewAccount_(row.uid,row.email);})
       .map(function(row){
         return {uid:row.uid,total:row.total,institutionalGroup:row.institutionalGroup,
@@ -288,12 +323,10 @@ function readActivityRanking_(input) {
   }
   // Rules and totals are mutable, with no deletes. Check for edits on each request.
   // Overlap a minute for FI writers that timestamp just before committing.
-  function catalogue(name,maxPages){
-    var previous=cached(name),snapshot={},all=[],cursor;
-    var now=Date.now();
-    if(previous&&previous.expiresAt>now&&Array.isArray(previous.rows)&&Number.isFinite(Date.parse(previous.at))){
-      var delta=query(name,{fieldFilter:{field:{fieldPath:'updatedAt'},op:'GREATER_THAN_OR_EQUAL',
-        value:{timestampValue:new Date(Date.parse(previous.at)-60000).toISOString()}}},401,null,snapshot);
+  function catalogue(plan,first){
+    var previous=plan.previous,name=plan.name,maxPages=plan.maxPages,now=plan.now,snapshot={},all=[],cursor;
+    if(plan.incremental){
+      var delta=queryResult(first,snapshot);
       if(delta.length<401&&snapshot.readTime){
         var merged=new Map(previous.rows.map(function(row){return [row.documentId,row];}));
         delta.forEach(function(row){merged.set(row.documentId,row);});
@@ -309,7 +342,7 @@ function readActivityRanking_(input) {
     }
     for(var i=0;i<maxPages;i++){
       var limit=maxPages===1?401:400;
-      var page=query(name,undefined,limit,cursor,snapshot);
+      var page=i===0&&!plan.incremental?queryResult(first,snapshot):query(name,undefined,limit,cursor,snapshot);
       all=all.concat(page);
       if(page.length<limit)break;
       var next=page[page.length-1].documentId;
@@ -319,8 +352,8 @@ function readActivityRanking_(input) {
     if(snapshot.readTime)remember(name,{rows:all,at:snapshot.readTime,expiresAt:now+900000});
     return all;
   }
-  var rules=catalogue('functionalScoringRules',8);
-  var totals=catalogue('functionalContributionTotals',1);
+  var rules=catalogue(rulePlan,results[0]);
+  var totals=catalogue(totalPlan,results[1]);
   return {code:'FK_ACTIVITY_RANKING',group:input.group,centralScoringFrom:watermark?.centralScoringFrom??null,rankingMonitor:{
     cutoff:watermark?.updatedAt??null,publishedAt:watermark?.publishedAt??null,samples:watermark?.rankingSamples||{},
     ...fkRankingCheckState_(),...(checkFailed?{stage:'error'}:{})

@@ -839,7 +839,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       back.textContent='Voltar aos integrantes';
       detailDialog.classList.remove('functional-ranking-list');
       detailDialog.classList.add('functional-ranking-person','functional-activity-banner');
-      content.innerHTML='<p role="status">Carregando atividades…</p>';
+      const summary=Number.isFinite(person.total)
+        ? '<p><strong>'+escapeHtml(pointLabel(person.total))+'</strong> na classificação</p>' : '';
+      content.innerHTML=summary+'<p role="status">Carregando atividades…</p>';
       body.scrollTop=0;
       title.focus({preventScroll:true});
       const isCurrent=()=>listing()&&showingPerson&&target===detailRequest&&selected===group;
@@ -862,21 +864,23 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       title.removeAttribute('data-member-group');
     };
     const reloadButton='<button type="button" class="secondary-button" data-ranking-refresh>Recarregar lista</button>';
+    async function readCommunication(group,isCurrent){
+      if(!client){
+        clientPromise??=import('./communication-client.js').then(({createCommunicationClient})=>{
+          if(current())client=createCommunicationClient({isCurrent:current});
+        }).finally(()=>{clientPromise=null;});
+        await clientPromise;
+      }
+      if(isCurrent())return client.request('ACTIVITY_RANKING',{group});
+    }
     async function load(){
       if(!listing())return;
       const revision=++request,group=selected;
       const isCurrent=()=>listing()&&revision===request&&group===selected;
       try{
-        if(!client){
-          clientPromise??=import('./communication-client.js').then(({createCommunicationClient})=>{
-            if(current())client=createCommunicationClient({isCurrent:current});
-          }).finally(()=>{clientPromise=null;});
-          await clientPromise;
-          if(!isCurrent())return;
-        }
         const [native,ff]=await Promise.all([
           readFunctionalActivityRanking({faAuth,uid,group,isCurrent}),
-          client.request('ACTIVITY_RANKING',{group})
+          readCommunication(group,isCurrent)
         ]);
         if(!isCurrent()||showingPerson)return;
         const roster=ff.people.filter(person=>person.institutionalGroup===group);
