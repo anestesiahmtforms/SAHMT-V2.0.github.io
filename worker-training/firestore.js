@@ -74,6 +74,36 @@ export function createFirestoreStore({projectId=TRAINING_PROJECT,getAccessToken,
    id:document.name.split('/').at(-1),record:decodeFields(document.fields||{}),createdAt:Date.parse(document.createTime)
   }));
  }
+ async function topTotals(collection,limit,after,transaction){
+  if(!safe(collection)||!Number.isInteger(limit)||limit<1||limit>50)throw fail('TRAINING_STORE_QUERY_INVALID',400);
+  const total={fieldPath:'total'};
+  const structuredQuery={
+   from:[{collectionId:collection}],select:{fields:[total]},limit,
+   orderBy:[total,{fieldPath:'__name__'}].map(field=>({field,direction:'DESCENDING'}))
+  };
+  // The document name disambiguates equal totals at a page boundary.
+  if(after)structuredQuery.startAt={before:false,values:[encode(after.total),{referenceValue:name(collection,after.id)}]};
+  const rows=await request(':runQuery',{structuredQuery,transaction});
+  if(!Array.isArray(rows))throw fail('TRAINING_STORE_UNAVAILABLE');
+  return rows.filter(r=>r.document).map(({document})=>{
+   const row=listedRecord(document);
+   if(!safe(row.id)||!Number.isSafeInteger(row.total)||row.total<0)throw fail('TRAINING_STORE_VALUE_INVALID');
+   return row;
+  });
+ }
+ async function readOnly(callback){
+  const {transaction:id}=await request(':beginTransaction',{options:{readOnly:{}}});
+  if(!id)throw fail('TRAINING_STORE_UNAVAILABLE');
+  try{
+   return await callback({
+    get:(c,k)=>get(c,k,id),getMany:(c,keys)=>getMany(c,keys,id),
+    list:(c,filters,limit)=>list(c,filters,limit,id),
+    topTotals:(c,limit,after)=>topTotals(c,limit,after,id)
+   });
+  }finally{
+   await request(':rollback',{transaction:id}).catch(()=>{});
+  }
+ }
  async function transaction(callback){
   for(let attempt=0;attempt<4;attempt++){
    const opened=await request(':beginTransaction',{options:{readWrite:{}}});if(!opened?.transaction)throw fail('TRAINING_STORE_UNAVAILABLE');
@@ -106,5 +136,5 @@ export function createFirestoreStore({projectId=TRAINING_PROJECT,getAccessToken,
   const data=await request('/yearEndSchedules/2026-2027/'+kind+'/'+encodeURIComponent(uid));
   return data?decodeFields(data.fields||{}):null;
  }
- return {get,getMany,list,listWithCreateTime,transaction,getYearEndRecord};
+ return {get,getMany,list,listWithCreateTime,transaction,readOnly,getYearEndRecord};
 }

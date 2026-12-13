@@ -183,3 +183,20 @@ test('FE usa o resumo já lido do participante sem perder o maior total dos dema
  assert.equal(result.reference.maxTotal,6);
  assert.deepEqual(result.awards.map(a=>a.uid),[identity.uid]);
 });
+
+test('FE checks access before reading totals and again before returning the result',async()=>{
+ const {profiles,responses}=await fixture();
+ let reads=0,checks=0,disabled=true;
+ const service=createSurveyService({profileStore:profiles,performanceEnabled:true,
+  responseStore:{...responses,readOnly:fn=>{reads++;return responses.readOnly(fn);}},
+  checkPerformance:async()=>{if(disabled||++checks===2)throw Error('FOLDER_DISABLED');}});
+ await assert.rejects(service.execute('GET_PERFORMANCE',{},identity),/FOLDER_DISABLED/);
+ assert.equal(reads,0);
+ disabled=false;
+ await assert.rejects(service.execute('GET_PERFORMANCE',{},identity),/FOLDER_DISABLED/);
+ assert.equal(reads,1);
+ assert.equal(checks,2);
+ responses.seed('fePerformanceRuntime','current',{enabled:false});
+ assert.equal((await service.execute('GET_PERFORMANCE',{},identity)).status,'PREPARING');
+ assert.equal(reads,1);
+});

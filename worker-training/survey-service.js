@@ -1,3 +1,4 @@
+import {readFePerformance} from '../worker-fe-surveys/performance-read.js';
 import {awardFeParticipation,performanceActive} from '../worker-fe-surveys/performance-award.js';
 import {validateCompleteEpidemiologicalSubmission} from '../src/registration-domain.js';
 import {validateCompleteSubmission as climateInput,VERSION as climateVersion,CYCLE} from '../climate-domain/schema.js';
@@ -129,20 +130,9 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
       if(!(await authorize(identity,undefined,performanceProfileStore)).administrator)await checkPerformance();
       const runtime=await responseStore.get('fePerformanceRuntime','current');
       if(!performanceActive(runtime,now()))return {status:'PREPARING',uid:identity.uid,summary:{uid:identity.uid,total:0},reference:{maxTotal:0},awards:[]};
-      const byUid=[{field:'uid',op:'EQUAL',value:identity.uid}];
-      const [summary,reference,awards,vaccinationAwards,vaccinationTotals]=await Promise.all([
-        responseStore.get('fePerformanceSummaries',identity.uid),responseStore.get('fePerformanceReference','current'),
-        responseStore.list('fePerformanceAwards',byUid,200),
-        responseStore.list('feVaccinationUpdatedPerformanceAwards',byUid,200),responseStore.list('feVaccinationUpdatedPerformanceSummaries',[],1000)
-      ]);
+      const result=await responseStore.readOnly(tx=>readFePerformance(tx,identity.uid));
       if(!(await authorize(identity,undefined,performanceProfileStore)).administrator)await checkPerformance();
-      const others=vaccinationTotals.filter(row=>row.uid!==identity.uid);
-      const totals=others.length?await responseStore.getMany('fePerformanceSummaries',others.map(row=>row.uid)):[];
-      const ownVaccinationTotal=vaccinationTotals.find(row=>row.uid===identity.uid)?.total||0;
-      const maxTotal=Math.max(reference?.maxTotal||0,(summary?.total||0)+ownVaccinationTotal,
-        ...others.map((row,index)=>row.total+(totals[index]?.total||0)));
-      return {status:'READY',uid:identity.uid,summary:{...summary,uid:identity.uid,total:(summary?.total||0)+ownVaccinationTotal},
-        reference:{...reference,maxTotal},awards:[...awards,...vaccinationAwards].sort((a,b)=>b.createdAt-a.createdAt).slice(0,200)};
+      return result;
     }
     if(action==='REPORT'&&exact(input,['survey','cycle'])&&input.survey==='epidemiological'&&input.cycle===CYCLE){if(!identity?.uid||identity.emailVerified!==true||identity.provider!=='google.com'||identity.email?.trim().toLowerCase()!==reportReaderEmail?.toLowerCase())fail('SURVEY_FORBIDDEN',403);const p=await profileStore.get('users',identity.uid);if(!p||p.uid!==identity.uid||p.email?.toLowerCase()!==identity.email.toLowerCase()||p.active!==true||p.access!==true||!(p.role==='administrador_app'||p.permissions?.admin===true))fail('SURVEY_FORBIDDEN',403);const cycle=await responseStore.get('epidemiologicalCycles',CYCLE);const report=cycle?.status==='closed'?await responseStore.get('epidemiologicalReports',CYCLE):null;const fresh=await profileStore.get('users',identity.uid);if(!fresh||fresh.uid!==identity.uid||fresh.email?.toLowerCase()!==identity.email.toLowerCase()||fresh.active!==true||fresh.access!==true||!(fresh.role==='administrador_app'||fresh.permissions?.admin===true))fail('SURVEY_FORBIDDEN',403);return {report:report?.grouping_version===2?report:null};}
     const hasInvitation=input?.survey==='epidemiological'&&Object.hasOwn(input,'invitation');

@@ -11,6 +11,13 @@ export function vaccinationMemoryStore() {
       return [...data.entries()].filter(([k, value]) => k.startsWith(`${c}/`) && filters.every(f => value[f.field] === f.value))
         .map(([k, value]) => ({ id: k.slice(c.length + 1), ...clone(value) }));
     },
+    async readOnly(fn) {
+      return fn({...store, async topTotals(c, limit, after) {
+        const rows = (await store.list(c)).sort((a,b)=>b.total-a.total || (a.id<b.id ? 1 : a.id>b.id ? -1 : 0));
+        const offset = after ? rows.findIndex(row=>row.id===after.id)+1 : 0;
+        return rows.slice(offset,offset+limit).map(({id,total})=>({id,total}));
+      }});
+    },
     set beforeCommit(fn) { beforeCommit = fn; },
     async transaction(fn) {
       for (let retry = 0; retry < 30; retry++) {
