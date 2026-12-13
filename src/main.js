@@ -1963,7 +1963,15 @@ async function loadModule(route) {
       if (dialog?.showModal) dialog.showModal();
       if (form) void operationalDrafts.restore(form, {force: true});
     });
-    await loadLabelStaffCatalog();
+    const entry = document.querySelector('#label-entry-dialog');
+    loadedLabelStaffSiglas = [];
+    if (entry) {
+      const observer = new MutationObserver(() => {
+        if (entry.isConnected && entry.open) void loadLabelStaffCatalog();
+      });
+      observer.observe(entry, {attributes: true, attributeFilter: ['open']});
+      if (entry.open) void loadLabelStaffCatalog();
+    }
     return;
   }
   if (route === 'people') {
@@ -2375,7 +2383,6 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
           });
         });
       });
-      let fhProfiles;
       content.querySelectorAll('[data-fh-profile]').forEach(panel=>{
         const subjectUid=panel.dataset.fhProfile;
         const profile=profilesByUid.get(subjectUid);
@@ -2387,9 +2394,11 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
           if(!panel.open||ready||busy||!isCurrent()||!can('labelsManage'))return;
           busy=true;status.textContent='Consultando permissões em FH…';
           try{
-            const rows=await(fhProfiles||=(import('./fi-admin-data.js').then(({listLabelModuleProfiles})=>listLabelModuleProfiles({uid:session.user.uid})).catch(error=>{fhProfiles=null;throw error;})));
-            if(!isCurrent())return;
-            const permissions=rows.find(row=>row.uid===subjectUid)?.permissions||{};
+            const uid=session.user.uid;
+            const {readLabelModulePermissions}=await import('./fi-admin-data.js');
+            if(!isCurrent()||session.user?.uid!==uid||!can('labelsManage')||!panel.open)return;
+            const permissions=await readLabelModulePermissions({uid,subjectUid})||{};
+            if(!isCurrent()||session.user?.uid!==uid||!can('labelsManage'))return;
             for(const input of inputs){
               input.checked=(permissions[input.dataset.fhLabelPermission]??permissions.admin)===true;
               input.disabled=subjectUid===session.user.uid;
@@ -2407,7 +2416,6 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
             const {saveLabelModulePermissions}=await import('./data.js');
             if(!isCurrent()||!can('labelsManage'))return;
             await saveLabelModulePermissions({...profile,permissions},actorUid);
-            fhProfiles=null;
             if(isCurrent())status.textContent='Permissões salvas em FH.';
           }catch{if(isCurrent())status.textContent='Não foi possível salvar no FH. Confira o acesso e tente novamente.';}
           finally{busy=false;button.disabled=false;inputs.forEach(input=>{input.disabled=false;});}
@@ -4665,28 +4673,39 @@ function populateEventSubstitutes(form) {
 }
 
 async function loadLabelStaffCatalog() {
+  const form = document.querySelector('[data-module-form="labels"]');
+  const options = document.querySelector('#label-staff-options');
   const note = document.querySelector('#label-staff-catalog-note');
+  const uid = session.user?.uid;
+  if (!form || !options || !uid || options.dataset.catalog) return;
+  const current = () => form.isConnected && options.isConnected && session.user?.uid === uid;
+  options.dataset.catalog = 'loading';
+  if (note) note.textContent = 'Consultando plantonistas…';
   try {
     const {listLabelStaffSiglas} = await import('./data.js');
-    loadedLabelStaffSiglas = await listLabelStaffSiglas({uid: session.user.uid});
-    const options = document.querySelector('#label-staff-options');
-    if (options) {
-      options.replaceChildren(...loadedLabelStaffSiglas.map((sigla) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'label-staff-option';
-        button.dataset.sigla = sigla;
-        button.setAttribute('aria-pressed', 'false');
-        button.textContent = sigla;
-        return button;
-      }));
-    }
-    if (note) note.textContent = loadedLabelStaffSiglas.length
+    if (!current()) return;
+    const siglas = await listLabelStaffSiglas({uid});
+    if (!current()) return;
+    loadedLabelStaffSiglas = siglas;
+    const selected = new Set(form.elements.staffSiglas.value.split(',').map(value => value.trim().toUpperCase()));
+    options.replaceChildren(...siglas.map((sigla) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'label-staff-option';
+      button.dataset.sigla = sigla;
+      button.setAttribute('aria-pressed', String(selected.has(sigla)));
+      button.textContent = sigla;
+      return button;
+    }));
+    options.dataset.catalog = 'ready';
+    if (note) note.textContent = siglas.length
       ? 'Toque nas siglas para selecionar um ou mais plantonistas.'
       : 'Nenhuma sigla autorizada está disponível.';
   } catch (error) {
+    if (!current()) return;
+    delete options.dataset.catalog;
     loadedLabelStaffSiglas = [];
-    if (note) note.textContent = `Não foi possível carregar o catálogo autorizado. ${error.message || ''}`;
+    if (note) note.textContent = 'Não foi possível carregar os plantonistas. Feche e reabra o formulário para tentar novamente.';
   }
 }
 
@@ -4722,7 +4741,11 @@ function setLabelStaffSiglas(values) {
   document.querySelectorAll('#label-staff-options button[data-sigla]').forEach((button) => {
     button.setAttribute('aria-pressed', String(selected.has(button.dataset.sigla.toUpperCase())));
   });
-  syncLabelStaffSiglas();
+  const form = document.querySelector('[data-module-form="labels"]');
+  if (form?.elements.staffSiglas) {
+    form.elements.staffSiglas.value = [...selected].join(', ');
+    syncLabelFieldStates(form);
+  }
 }
 
 function updateLabelEntryFields(form) {

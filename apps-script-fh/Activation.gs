@@ -5,10 +5,10 @@ function ativarEtiquetasFH(){
  sahmtV2RequirePrivateSpreadsheet_(OSC.sheetId);const props=sahmtV2Properties_();
  reconciliarBaseFinalEtiquetasFH(proof.finalDeltaSha256);
  props.setProperty('FH_CUTOVER_ENABLED','YES');const activated=ativarControleOperacionalV1();
- ScriptApp.getProjectTriggers().forEach(function(t){if(t.getHandlerFunction()==='receberEtiquetasFH')ScriptApp.deleteTrigger(t);});ScriptApp.newTrigger('receberEtiquetasFH').timeBased().everyMinutes(5).create();
- const pull=receberEtiquetasFH(),receipt={station:'FH',spreadsheetId:OSC.sheetId,activatedAt:new Date(),finalDeltaSha256:proof.finalDeltaSha256,incrementalPullMinutes:5};
+ ativarDemandaEtiquetasFH();
+ const pull=oscRun_('OPEN',null),receipt={station:'FH',spreadsheetId:OSC.sheetId,activatedAt:new Date(),finalDeltaSha256:proof.finalDeltaSha256,incrementalPull:'ON_OPEN',periodicReads:false};
  firestoreRequest_(firestoreDocumentsUrl_(':commit'),{method:'post',contentType:'application/json',payload:JSON.stringify({writes:[{update:{name:firestoreDocumentName_('migrationControl','apps-script-activation'),fields:firestoreFieldsFromJs_(receipt)}}]})});
- const result={code:'FH_ETIQUETAS_INDEPENDENTES_ATIVAS',spreadsheetId:OSC.sheetId,preparation:activated.code,received:pull.received||0,incrementalPullMinutes:5};console.log(JSON.stringify(result));return result;
+ const result={code:'FH_ETIQUETAS_INDEPENDENTES_ATIVAS',spreadsheetId:OSC.sheetId,preparation:activated.code,received:pull.received||0,incrementalPull:'ON_OPEN',periodicReads:false};console.log(JSON.stringify(result));return result;
 }
 function receberEtiquetasFH(){oscOwner_();if(sahmtV2Properties_().getProperty('FH_CUTOVER_ENABLED')!=='YES')throw Error('FH_MIGRACAO_NAO_CONFERIDA');return oscRun_('PULL',null);}
 
@@ -38,4 +38,48 @@ function reconciliarBaseFinalEtiquetasFH(finalDeltaSha256){
   props.setProperty('FH_FINAL_BASE_RECONCILED',finalDeltaSha256);
   console.log(JSON.stringify({code:'FH_BASE_FINAL_RECONCILIADA',rows:rows.length,firestoreWrites:0}));
  });
+}
+
+/** Switch an already reconciled FH sheet without rerunning migration. */
+function ativarDemandaEtiquetasFH(){
+  oscOwner_();
+  const props=sahmtV2Properties_();
+  if(props.getProperty('FH_CUTOVER_ENABLED')!=='YES'||props.getProperty(OSC.enabled)!=='YES'||
+      props.getProperty(OSC.ready)!=='YES')throw Error('FH_CONTROLE_INATIVO');
+  const cursor=JSON.parse(props.getProperty(OSC.cursor+'labels')||'null');
+  if(!cursor||!Number.isFinite(Date.parse(cursor.timestamp)))throw Error('FH_CURSOR_INVALIDO');
+  const book=oscBook_();
+  return oscLocked_(function(){
+    oscRows_(book,oscTable_('labels'));
+    const existing=ScriptApp.getProjectTriggers();
+    const valid=function(t,name,event){
+      return t.getHandlerFunction()===name&&t.getEventType()===event&&t.getTriggerSourceId()===OSC.sheetId;
+    };
+    const ids=JSON.parse(props.getProperty('SAHMT_OPERATIONAL_TRIGGER_IDS')||'[]').map(String);
+    [ScriptApp.EventType.ON_EDIT,ScriptApp.EventType.ON_CHANGE].forEach(function(event,i){
+      if(!existing.some(function(t){return valid(t,OSC.handlers[i+1],event)&&ids.includes(String(t.getUniqueId()));}))
+        throw Error('FH_GATILHOS_INCOMPLETOS');
+    });
+    const name='aoAbrirEtiquetasFH';
+    const opened=existing.filter(function(t){return valid(t,name,ScriptApp.EventType.ON_OPEN);});
+    if(opened.length>1)throw Error('FH_ABERTURA_DUPLICADA');
+    const selected=opened[0]||ScriptApp.newTrigger(name).forSpreadsheet(book).onOpen().create();
+    if(!valid(selected,name,ScriptApp.EventType.ON_OPEN))throw Error('FH_ABERTURA_INVALIDA');
+    props.setProperty('FH_OPEN_TRIGGER_ID',String(selected.getUniqueId()));
+    const clock=function(t){return t.getHandlerFunction()==='receberEtiquetasFH'&&t.getEventType()===ScriptApp.EventType.CLOCK;};
+    existing.filter(clock).forEach(function(t){ScriptApp.deleteTrigger(t);});
+    const after=ScriptApp.getProjectTriggers();
+    if(after.filter(function(t){return valid(t,name,ScriptApp.EventType.ON_OPEN);}).length!==1||after.some(clock))
+      throw Error('FH_REVISAR_GATILHOS');
+    console.log('FH_DEMANDA_ATIVA');
+    return {code:'FH_DEMANDA_ATIVA',periodicReads:false};
+  });
+}
+
+function aoAbrirEtiquetasFH(event){
+  oscOwner_();
+  const props=sahmtV2Properties_(),id=props.getProperty('FH_OPEN_TRIGGER_ID');
+  if(!id||!event?.triggerUid||String(event.triggerUid)!==id||event.source?.getId()!==OSC.sheetId||
+    props.getProperty('FH_CUTOVER_ENABLED')!=='YES'||props.getProperty(OSC.enabled)!=='YES')return;
+  return oscRun_('OPEN',event);
 }

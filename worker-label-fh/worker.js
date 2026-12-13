@@ -1,8 +1,8 @@
-import {createOperationalDomainWorker} from '../worker-operational-domain/worker.js';
+import {createSessionHandler} from '../worker-operational-domain/session-handler.js';
 import {createWorker as createImageWorker} from '../worker-label-ai/worker.js';
 
 /** FH owns both the FA session exchange and the label image reader. */
-export function createLabelsWorker({sessionWorker=createOperationalDomainWorker(),imageWorker=createImageWorker({projectId:'sahmt-etiquetas-fh'})}={}) {
+export function createLabelsWorker({sessionWorker={fetch:createSessionHandler()},imageWorker=createImageWorker({projectId:'sahmt-etiquetas-fh'})}={}) {
  return {async fetch(request,env,ctx){
   if(env?.MODULE_STATION!=='FH'||env.MODULE_PROJECT_ID!=='sahmt-etiquetas-fh')return Response.json({error:{code:'DOMAIN_CONFIG_REQUIRED'}},{status:503,headers:{'Cache-Control':'no-store'}});
   const path=new URL(request.url).pathname;

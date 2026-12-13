@@ -438,13 +438,17 @@ export async function readLabelModuleProfile(uid) {
   return snapshot.exists() && snapshot.data().uid === targetUid ? {id: snapshot.id, ...snapshot.data()} : null;
 }
 
-/** Lists FH module profiles. Firestore rules restrict this to an FH labels administrator. */
-export async function listLabelModuleProfiles({pageSize = 200, uid} = {}) {
-  const actorUid = String(uid || '').trim();
-  if (!/^[^\s/]{1,128}$/.test(actorUid)) throw new Error('UID administrativo inválido.');
-  const moduleDb = await operationalDatabase('FH', actorUid);
-  const snapshot = await getDocsFromServer(query(collection(moduleDb, 'users'), orderBy(documentId()), limit(pageSize)));
-  return snapshot.docs.map(item => ({id: item.id, ...item.data()}));
+/** Read just the selected profile, under the administrator's FH session. */
+export async function readLabelModulePermissions({uid, subjectUid} = {}) {
+  if (![uid, subjectUid].every(value => typeof value === 'string' && /^[^\s/]{1,128}$/.test(value))) {
+    throw new Error('Perfil de Etiquetas inválido.');
+  }
+  const moduleDb = await operationalDatabase('FH', uid);
+  const snapshot = await getDocFromServer(doc(moduleDb, 'users', subjectUid));
+  if (!snapshot.exists()) return null;
+  const data = snapshot.data();
+  if (data.uid !== subjectUid) throw new Error('Perfil de Etiquetas inconsistente.');
+  return data.permissions || {};
 }
 
 /** Writes only Etiquetas permissions in FH; identity and all other permissions stay in their source systems. */

@@ -13,3 +13,11 @@ test('FH wrapper exposes no secrets and gates image processing until activation 
  assert.equal(images,0);assert.equal((await worker.fetch(new Request('https://worker.test/v1/labels/extract'),env)).status,200);assert.equal(images,1);
  assert.equal((await worker.fetch(new Request('https://worker.test/v1/session'),env)).status,200);assert.equal(sessions,1);
 });
+
+test('FH exchanges sessions without loading FI projections or FJ event handling',async()=>{
+ const worker=createLabelsWorker();
+ for(const [path,status] of [['/v1/session',204],['/v1/event-score',404],['/internal/v1/event-projection',404]]){
+  const reply=await worker.fetch(new Request('https://worker.test'+path,{method:'OPTIONS',headers:{Origin:'https://app.test'}}),{...env,ALLOWED_ORIGINS:'https://app.test'});
+  assert.equal(reply.status,status);
+ }
+});

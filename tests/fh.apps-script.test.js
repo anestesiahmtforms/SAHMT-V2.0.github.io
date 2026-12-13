@@ -25,9 +25,9 @@ test('FH native activation demands a final own-project proof before enabling tri
  const source=(await Promise.all(['Config.gs','Activation.gs'].map(read))).join('\n');
  const valid={phase:'TARGET_READY',finalDeltaVerified:true,sourceProducersRetired:true,targetProjectId:'sahmt-etiquetas-fh',finalDeltaSha256:'a'.repeat(64)};
  for(const proof of [{},{...valid,sourceProducersRetired:false},{...valid,targetProjectId:'sahmt-17a16'},valid]){
-  const props=new Map(),calls=[],triggers=[],c=vm.createContext({console,Date,OSC:{sheetId:'synthetic-private-sheet'},oscOwner_(){},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},ScriptApp:{getProjectTriggers:()=>[],newTrigger:name=>({timeBased(){return this;},everyMinutes:n=>{assert.equal(n,5);return {create:()=>triggers.push(name)};}})},ativarControleOperacionalV1:()=>({code:'ACTIVE'}),oscRun_:()=>({received:0})});
-  vm.runInContext(source,c);c.reconciliarBaseFinalEtiquetasFH=hash=>{assert.equal(hash,valid.finalDeltaSha256);};c.sahmtV2RequirePrivateSpreadsheet_=()=>{};c.firestoreFieldsToJs_=x=>x;c.firestoreRequest_=(url,options)=>{calls.push({url,options});return {fields:proof};};
-  if(proof===valid){c.ativarEtiquetasFH();assert.equal(props.get('FH_CUTOVER_ENABLED'),'YES');assert.deepEqual(triggers,['receberEtiquetasFH']);assert.ok(calls.every(x=>x.url.includes('/sahmt-etiquetas-fh/')));}else{assert.throws(()=>c.ativarEtiquetasFH(),/FH_MIGRACAO_NAO_CONFERIDA/);assert.equal(props.size,0);assert.equal(triggers.length,0);assert.equal(calls.length,1);}
+  const props=new Map(),calls=[],triggers=[],c=vm.createContext({console,Date,OSC:{sheetId:'synthetic-private-sheet'},oscOwner_(){},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},ativarControleOperacionalV1:()=>({code:'ACTIVE'}),oscRun_:()=>({received:0})});
+  vm.runInContext(source,c);c.ativarDemandaEtiquetasFH=()=>triggers.push('aoAbrirEtiquetasFH');c.reconciliarBaseFinalEtiquetasFH=hash=>{assert.equal(hash,valid.finalDeltaSha256);};c.sahmtV2RequirePrivateSpreadsheet_=()=>{};c.firestoreFieldsToJs_=x=>x;c.firestoreRequest_=(url,options)=>{calls.push({url,options});return {fields:proof};};
+  if(proof===valid){assert.equal(c.ativarEtiquetasFH().periodicReads,false);assert.equal(props.get('FH_CUTOVER_ENABLED'),'YES');assert.deepEqual(triggers,['aoAbrirEtiquetasFH']);assert.ok(calls.every(x=>x.url.includes('/sahmt-etiquetas-fh/')));}else{assert.throws(()=>c.ativarEtiquetasFH(),/FH_MIGRACAO_NAO_CONFERIDA/);assert.equal(props.size,0);assert.equal(triggers.length,0);assert.equal(calls.length,1);}
  }
 });
 
@@ -69,4 +69,49 @@ test('FH limits sheet queries and commits to its own collections and folder poli
  for(const collection of ['events','checklists','fgPerformanceLedger','users']){
   assert.throws(()=>c.sahmtGuardFirestoreRequest_(root+':runQuery',{payload:JSON.stringify({structuredQuery:{from:[{collectionId:collection}]}})}),/CONTROLE_RECURSO_INVALIDO/);
  }
+});
+
+test('FH installs one owner-checked open trigger before retiring clocks and preserves edit/change and other jobs',async()=>{
+ const props=new Map(),c=vm.createContext({console,OSC:{sheetId:'synthetic-private-sheet',enabled:'enabled',ready:'ready'},oscOwner_(){},oscRows_(){},oscTable_(){}});vm.runInContext(await read('Activation.gs'),c);
+ const tasks=new Map(),events={ON_EDIT:'edit',ON_CHANGE:'change',ON_OPEN:'open',CLOCK:'clock'};
+ const book={getId:()=> 'synthetic-private-sheet'};
+ const add=(name,type,k)=>{const task={getUniqueId:()=>k,getEventType:()=>type,getHandlerFunction:()=>name,getTriggerSourceId:book.getId};tasks.set(k,task);return task;};
+ add('edit','edit','1');add('change','change','2');add('receberEtiquetasFH','clock','3');
+ add('other','clock','5');
+ props.set('SAHMT_OPERATIONAL_TRIGGER_IDS','["1","2"]');props.set('enabled','YES');props.set('ready','YES');props.set('cursor-labels',JSON.stringify({timestamp:'2026-11-12'}));props.set('FH_CUTOVER_ENABLED','YES');
+ c.OSC.handlers=['legacy','edit','change'];c.OSC.cursor='cursor-';
+ c.sahmtV2Properties_=()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v),deleteProperty:k=>props.delete(k)});
+ c.oscBook_=()=>book;c.oscLocked_=fn=>fn();
+ c.ScriptApp={EventType:events,getProjectTriggers:()=>[...tasks.values()],deleteTrigger:t=>tasks.delete(t.getUniqueId()),
+  newTrigger:name=>({forSpreadsheet:b=>{assert.equal(b,book);return {onOpen:()=>({create:()=>add(name,'open','6')})};}})};
+ const create=c.ScriptApp.newTrigger;
+ c.ScriptApp.newTrigger=()=>{throw Error('NO_OPEN')};
+ assert.throws(()=>c.ativarDemandaEtiquetasFH(),/NO_OPEN/);assert.deepEqual([...tasks.keys()],['1','2','3','5']);
+ c.ScriptApp.newTrigger=create;
+ assert.equal(c.ativarDemandaEtiquetasFH().code,'FH_DEMANDA_ATIVA');c.ativarDemandaEtiquetasFH();
+ assert.deepEqual([...tasks.keys()],['1','2','5','6']);assert.equal(JSON.parse(props.get('cursor-labels')).timestamp,'2026-11-12');
+ const calls=[];c.oscRun_=mode=>calls.push(mode);
+ c.aoAbrirEtiquetasFH({source:book,triggerUid:'9'});c.aoAbrirEtiquetasFH({source:{getId:()=> 'other'},triggerUid:'6'});
+ assert.deepEqual(calls,[]);c.aoAbrirEtiquetasFH({source:book,triggerUid:'6'});assert.deepEqual(calls,['OPEN']);
+});
+
+test('opening FH imports the delta without exporting pending sheet edits or advancing past a conflict',async()=>{
+ const code=await readFile(new URL('../apps-script-fh/OperationalSheetControl.gs',import.meta.url),'utf8');
+ const props=new Map([['SAHMT_OPERATIONAL_SHEETS_ENABLED','YES'],['SAHMT_OPERATIONAL_CURSOR_labels','{"timestamp":"original"}']]);
+ const view={rows:new Map([['labels/a',{cells:['edited']}],['labels/b',{cells:['original']}]])};
+ const state=new Map(['a','b'].map(k=>['labels/'+k,{cells:['original'],updateTime:'old'}]));
+ const saved=[],range={setValues(){},setNumberFormat(){}},book={getSheetByName:()=>({getRange:()=>range,setColumnWidths(){}})};
+ const c=vm.createContext({console:{log(){}},Date,Map,JSON});
+ vm.runInContext(code,c);
+ Object.assign(c,{sahmtV2Properties_:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)}),
+  oscLocked_:fn=>fn(),oscBook_:()=>book,oscState_:()=>state,oscSummary_:()=>{},oscRows_:()=>view,
+  oscTable_:()=>assert.fail('must not apply outgoing sheet edits'),oscApply_:()=>assert.fail('no outgoing edit'),
+  firestoreDocumentsUrl_:v=>v,firestoreRequest_:p=>{assert.equal(p,':runQuery');return ['a','b'].map(k=>({
+    document:{name:'labels/'+k,fields:{updatedAt:{timestampValue:'new'}},updateTime:'new'}}));},
+  oscDocKey_:d=>d.name,firestoreFieldsToJs_:v=>v,oscRow_:()=>['new'],oscSetRow_:(_,k)=>saved.push(k),oscSaveState_:()=>{}});
+ const result=c.oscRun_('OPEN',{});
+ assert.equal(result.conflicts,1);assert.equal(result.received,1);assert.deepEqual(saved,['labels/b']);
+ assert.equal(JSON.parse(props.get('SAHMT_OPERATIONAL_CURSOR_labels')).timestamp,'original');
+ view.rows.get('labels/a').cells=['original'];c.oscRun_('OPEN',{});
+ assert.equal(JSON.parse(props.get('SAHMT_OPERATIONAL_CURSOR_labels')).name,'labels/b');
 });

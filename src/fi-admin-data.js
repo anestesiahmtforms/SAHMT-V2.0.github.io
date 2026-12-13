@@ -18,7 +18,7 @@ export const saveUserPermissions=(...args)=>invoke('saveUserPermissions',args);
 export const setFirstLoginCohort=(...args)=>invoke('setFirstLoginCohort',args);
 export const readAppFeatures=(...args)=>invoke('readAppFeatures',args,'./data-lite.js');
 export const saveAppFeatures=(...args)=>invoke('saveAppFeatures',args);
-export const listLabelModuleProfiles=async(...args)=>(await import('./data.js')).listLabelModuleProfiles(...args);
+export const readLabelModulePermissions=async(...args)=>(await import('./data.js')).readLabelModulePermissions(...args);
 export const readUserAppUpdates=(...args)=>invoke('readUserAppUpdates',args,'./app-updates-targeted-firebase.js');
 export const requestUserAppUpdate=(...args)=>invoke('requestUserAppUpdate',args,'./app-updates-targeted-firebase.js');
 export const cancelUserAppUpdate=(...args)=>invoke('cancelUserAppUpdate',args,'./app-updates-targeted-firebase.js');

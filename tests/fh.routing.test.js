@@ -65,3 +65,15 @@ test('FH replay preserves one label and rejects conflicting content for the same
  const data={patientName:'Synthetic'};await c.commitOperationalMutationOnce('labels',data,'u','same');const replay=await c.commitOperationalMutationOnce('labels',data,'u','same');assert.equal(replay.alreadyCommitted,true);assert.equal(writes,1);
  await assert.rejects(c.commitOperationalMutationOnce('labels',{patientName:'Changed'},'u','same'),e=>e.code==='stale-version');assert.equal(writes,1);
 });
+
+test('FH reads the selected permission profile using the actor session, without a directory scan',async()=>{
+ const docs=[],actor='manager',subjectUid='person';
+ const c=vm.createContext({operationalDatabase:async(s,uid)=>{assert.equal(s,'FH');assert.equal(uid,actor);return 'fh';},
+  doc:(db,col,id)=>[db,col,id].join('/'),getDocFromServer:async ref=>{docs.push(ref);return {exists:()=>!ref.endsWith('/new'),data:()=>({uid:subjectUid,permissions:{admin:true,labelsWrite:false}})};}});
+ vm.runInContext(section('export async function readLabelModulePermissions(', '/** Writes only Etiquetas'),c);
+ assert.deepEqual(await c.readLabelModulePermissions({uid:actor,subjectUid}),{admin:true,labelsWrite:false});
+ assert.equal(await c.readLabelModulePermissions({uid:actor,subjectUid:'new'}),null);
+ await assert.rejects(c.readLabelModulePermissions({uid:actor,subjectUid:'wrong'}),/inconsistente/);
+ await assert.rejects(c.readLabelModulePermissions({uid:actor,subjectUid:'x/y'}),/inválido/);
+ assert.deepEqual(docs,['fh/users/person','fh/users/new','fh/users/wrong']);
+});
