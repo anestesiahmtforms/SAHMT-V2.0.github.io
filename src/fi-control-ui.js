@@ -29,6 +29,19 @@ export function renderFiControl({profile={},pilot=false,searchOnly=false,showFol
  if(!searchOnly)return `<section class="fi-control fi-control--center${pilot?'':' fi-control--menu'}" aria-labelledby="fi-control-title"><header class="fi-control-heading">${pilot?'<span class="fi-control-kicker">SAHMT · PILOTO FI</span>':''}<h1 id="fi-control-title">${title}</h1><p class="fi-control-user">${esc(userName)}</p></header><div class="fi-control-center-content">${navigation?`<nav class="fi-control-navigation" aria-label="Navegação">${navigation}</nav>`:''}${folderDialog}${search}</div><footer class="fi-control-center-footer">${back}</footer></section>`;
  return `<section class="fi-control"><header class="fi-control-heading"><div><span class="fi-control-kicker">SAHMT · PESQUISA</span><h1>${title}</h1></div></header><nav class="fi-control-navigation" aria-label="Navegação">${back}</nav>${search}</section>`;
 }
+export async function searchFiSources(request,query,current){
+ const first=await request('search',{query});
+ if(!first.continuation||!current())return first;
+ let next;
+ try{next=await request('search',{query,continuation:first.continuation});}
+ catch(error){
+  if(!current()||['FI_FORBIDDEN','FI_SESSION_CHANGED','FI_FOLDER_POLICY_CHANGED','FI_APP_CHECK_REQUIRED'].includes(error.code))throw error;
+  return first;
+ }
+ return {results:[...first.results,...next.results].sort((a,b)=>b.rank-a.rank||a.id.localeCompare(b.id)),
+  totalMatches:first.totalMatches+next.totalMatches,
+  coverage:[...first.coverage.filter(item=>!item.deferred),...next.coverage]};
+}
 const isSearchPartial=data=>data?.coverage?.some(r=>r.status==='UNAVAILABLE')===true;
 function renderScheduleAnswer(schedule){
  const day=isValidDateKey(schedule.day)?schedule.day:'';
@@ -98,7 +111,7 @@ export function mountFiControl(host,{request,isCurrent=()=>true,onNavigate=()=>{
  search?.addEventListener('submit',async event=>{
   event.preventDefault();if(!current())return;const ticket=++searchGeneration,button=search.querySelector('button');button.disabled=true;status.textContent='Pesquisando conteúdos autorizados…';
   found=null;visible=pageSize;resultHost.replaceChildren();
-  try{const result=await request('search',{query:search.elements.query.value});if(!current()||ticket!==searchGeneration)return;found=result;resultHost.innerHTML=renderFiResults(found,visible);status.textContent=result.schedule?'':isSearchPartial(result)?'Pesquisa parcial. Algumas fontes não puderam ser consultadas.':'Pesquisa concluída.';}
+  try{const result=await searchFiSources(request,search.elements.query.value,()=>current()&&ticket===searchGeneration);if(!current()||ticket!==searchGeneration)return;found=result;resultHost.innerHTML=renderFiResults(found,visible);status.textContent=result.schedule?'':isSearchPartial(result)?'Pesquisa parcial. Algumas fontes não puderam ser consultadas.':'Pesquisa concluída.';}
   catch(error){if(current()&&ticket===searchGeneration)status.textContent=['FI_DAILY_REQUEST_LIMIT','FI_SOURCE_READ_BUDGET'].includes(error.code||error.message)?'O limite diário de consultas foi atingido. Tente novamente amanhã.':'Não foi possível pesquisar. Confira sua conexão e tente novamente.';}
   finally{if(current()&&ticket===searchGeneration)button.disabled=false;}
  });

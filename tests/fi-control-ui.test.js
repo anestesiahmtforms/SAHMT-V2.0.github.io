@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderFiControl,renderFiResults} from '../src/fi-control-ui.js';
+import {renderFiControl,renderFiResults,searchFiSources} from '../src/fi-control-ui.js';
 test('control center keeps administrative commands out of ordinary user view',()=>{
  const delegated={displayName:'<img src=x>',permissions:{peopleManage:true,usersManage:true}};
  const denied=renderFiControl({profile:delegated});assert.match(denied,/Acesso reservado/);assert.doesNotMatch(denied,/data-fi-monthly|data-fi-nav="people"|Pesquisar no app/);
@@ -53,4 +53,23 @@ test('Central Administrativa exposes Gestão and Ações only in the administrat
  assert.match(html,/data-fi-planning-route="acoes">AÇÕES<\/button>/);
  for(const options of [{profile:{}},{profile,pilot:true},{profile,searchOnly:true}])
   assert.doesNotMatch(renderFiControl(options),/data-fi-planning-route/);
+});
+
+test('FI resumes only an interrupted search, merges by relevance and keeps real coverage warnings',async()=>{
+ const first={results:[{id:'FB',rank:1}],totalMatches:1,continuation:{from:'FG',token:'ticket'},
+  coverage:[{status:'UNAVAILABLE',source:'FI',deferred:true},{source:'FH',status:'UNAVAILABLE'}]};
+ const calls=[];
+ const request=async (action,input)=>{
+  calls.push(input);
+  return input.continuation?{results:[{id:'FG',rank:2}],totalMatches:1,coverage:[]}:first;
+ };
+ const result=await searchFiSources(request,'one',()=>true);
+ assert.deepEqual(calls,[{query:'one'},{query:'one',continuation:first.continuation}]);
+ assert.deepEqual(result.results.map(r=>r.id),['FG','FB']);
+ assert.equal(result.totalMatches,2);
+ assert.deepEqual(result.coverage,[first.coverage[1]]);
+ await searchFiSources(request,'two',()=>false);
+ assert.equal(calls.length,3);
+ const rejected=async (_,input)=>{if(input.continuation)throw Object.assign(Error(),{code:'FI_FORBIDDEN'});return first;};
+ await assert.rejects(searchFiSources(rejected,'three',()=>true),{code:'FI_FORBIDDEN'});
 });

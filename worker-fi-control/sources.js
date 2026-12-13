@@ -29,7 +29,7 @@ const own=r=>r.active!==false&&r.deleted!==true&&r.sheetDeleted!==true;
 const version=r=>String(r.version||r.updatedAt||r.createdAt||'1');
 const compact=(...v)=>v.filter(x=>typeof x==='string'&&x.trim()).join(' · ').slice(0,5000);
 function preview(value){try{const u=new URL(value),m=u.pathname.match(/^\/(?:file|document|spreadsheets|presentation)\/d\/([A-Za-z0-9_-]{10,})/);if(u.protocol==='https:'&&!u.username&&!u.password&&m&&['drive.google.com','docs.google.com'].includes(u.hostname))return u.origin+u.pathname.slice(0,u.pathname.indexOf(m[1])+m[1].length)+'/preview';}catch{}return '';}
-export function createFiSourceProvider({stores,indexStore,resolveIdentity,now=Date.now}={}){
+export function createFiSourceProvider({stores,indexStore,resolveIdentity,includeSource=()=>true,now=Date.now}={}){
  const coverage=[];
  async function identity(source,actor){
   if(resolveIdentity)return resolveIdentity(source,actor);
@@ -46,6 +46,7 @@ export function createFiSourceProvider({stores,indexStore,resolveIdentity,now=Da
   coverage.push({source,status:'UNAVAILABLE',...(detail?{detail}:{})});
  }
  async function scope(source,fn){
+  if(!includeSource(source))return [];
   if(!stores[source]){coverage.push({source,status:'NOT_CONFIGURED'});return [];}
   try{const value=await fn(stores[source]);coverage.push({source,status:'AVAILABLE'});return value;}catch(error){unavailable(source,error);return [];}
  }

@@ -174,3 +174,18 @@ test('FI reuses transaction reads within one attempt',async()=>{
  await store.transaction(tx=>tx.get(c,'a'));
  assert.deepEqual(requests.filter(r=>r.documents).map(r=>r.documents.map(p=>p.split('/').at(-1))),[['a'],['b'],['a']]);
 });
+
+test('FI continuation is bound to the user, query, remaining sources and a single use',async()=>{
+ let now=1000;
+ const quota=createFiRequestQuota({store:budgetStore(),dailyLimit:2,userLimit:1,now:()=>now});
+ const issue=await quota.consume('a','one');
+ const token=await issue('FG');
+ for(const args of [['b','one',token],['a','two',token],['a','one',{...token,from:'FJ'}]])
+  await assert.rejects(quota.consume(...args),{code:'FI_INPUT_INVALID'});
+ await quota.consume('a','one',token);
+ await assert.rejects(quota.consume('a','one',token),{code:'FI_INPUT_INVALID'});
+ await assert.rejects(quota.consume('a','two'),{code:'FI_DAILY_REQUEST_LIMIT'});
+ const another=await (await quota.consume('b','two'))('FF');
+ now+=90001;
+ await assert.rejects(quota.consume('b','two',another),{code:'FI_INPUT_INVALID'});
+});

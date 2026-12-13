@@ -51,9 +51,27 @@ export function createFiReadBudget({store,now=Date.now,limit=10000,projectLimits
 }
 export function createFiRequestQuota({store,now=Date.now,dailyLimit=200,userLimit=20}){
  if(![dailyLimit,userLimit].every(v=>Number.isSafeInteger(v)&&v>0))throw fiError('FI_BUDGET_CONFIG_INVALID');
- return {async consume(uid){
+ // Only the Worker knows the nonce. Bind the continuation to one query and
+ // starting source without persisting the query or creating additional documents.
+ const proof=(nonce,query,from)=>hash(JSON.stringify([nonce,query,from]));
+ return {async consume(uid,query,continuation){
   if(typeof uid!=='string'||!uid)throw fiError('FI_ACTOR_REQUIRED',401);
   const today=day(now),globalKey=`${today}_all`,userKey=`${today}_${await hash(uid)}`;
-  await store.transaction(async tx=>{const [global,user]=await tx.getMany([['fiControlQuotas',globalKey],['fiControlQuotas',userKey]]);if((global?.used||0)>=dailyLimit||(user?.used||0)>=userLimit)throw fiError('FI_DAILY_REQUEST_LIMIT',429);tx.set('fiControlQuotas',globalKey,{used:(global?.used||0)+1,updatedAt:now()});tx.set('fiControlQuotas',userKey,{used:(user?.used||0)+1,updatedAt:now()});});
+  if(continuation){
+   return store.transaction(async tx=>{
+    const user=await tx.get('fiControlQuotas',userKey);
+    if(!user?.nonce||user.updatedAt>now()||now()-user.updatedAt>90000||
+      continuation.token!==await proof(user.nonce,query,continuation.from))throw fiError('FI_INPUT_INVALID',400);
+    tx.set('fiControlQuotas',userKey,{used:user.used,updatedAt:user.updatedAt});
+   });
+  }
+  const nonce=crypto.randomUUID();
+  await store.transaction(async tx=>{
+   const [global,user]=await tx.getMany([['fiControlQuotas',globalKey],['fiControlQuotas',userKey]]);
+   if((global?.used||0)>=dailyLimit||(user?.used||0)>=userLimit)throw fiError('FI_DAILY_REQUEST_LIMIT',429);
+   tx.set('fiControlQuotas',globalKey,{used:(global?.used||0)+1,updatedAt:now()});
+   tx.set('fiControlQuotas',userKey,{used:(user?.used||0)+1,updatedAt:now(),nonce});
+  });
+  return async from=>({from,token:await proof(nonce,query,from)});
  }};
 }

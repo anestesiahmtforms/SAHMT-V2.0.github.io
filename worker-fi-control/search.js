@@ -14,7 +14,7 @@ function scoreRecord(record,patterns,phrase){
  const phraseRank=heading===phrase?2:` ${heading} `.includes(` ${phrase} `)?1:0;
  return hits*100+titleHits*2+phraseRank*10000;
 }
-export function createFiSearch({sourceProvider}) {
+export function createFiSearch({sourceProvider,includeRank=false}) {
  return async function search(actor,{query}={}){
   assertActor(actor);
   if(typeof query!=='string'||!query.trim()||query.length>1000)throw Error('QUERY_INVALID');
@@ -35,12 +35,12 @@ export function createFiSearch({sourceProvider}) {
   const coverage=Array.isArray(sourceProvider.coverage)?structuredClone(sourceProvider.coverage):[];
   const results=[],encoder=new TextEncoder();
   let responseBytes=0;
-  for(const {r} of ranked){
+  for(const {r,score:rank} of ranked){
    const text=r.searchText||normalize(r.text);
    const positions=patterns.map(({exact,prefix})=>exact.exec(text)?.index??prefix?.exec(text)?.index).filter(Number.isInteger);
    const offset=positions.length?Math.min(...positions):0,start=Math.max(0,offset-80);
    const end=start+650;
-   const item={id:r.id,source:r.source,kind:r.kind,title:r.title.slice(0,200),snippet:(start?'…':'')+r.text.slice(start,end)+(end<r.text.length?'…':''),url:safeLink(r.url),version:r.version,readOnly:r.active===false||r.folderActive===false,actionsAllowed:false};
+   const item={...(includeRank?{rank}:{}),id:r.id,source:r.source,kind:r.kind,title:r.title.slice(0,200),snippet:(start?'…':'')+r.text.slice(start,end)+(end<r.text.length?'…':''),url:safeLink(r.url),version:r.version,readOnly:r.active===false||r.folderActive===false,actionsAllowed:false};
    responseBytes+=encoder.encode(JSON.stringify(item)).length+1;
    if(responseBytes>2*1024*1024)break;
    results.push(item);

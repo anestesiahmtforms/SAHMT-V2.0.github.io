@@ -34,6 +34,7 @@ function boundedFetch(fetchImpl){
   calls++;
   return fetchImpl(url,options);
  };
+ send.remaining=()=>48-reserved-calls;
  send.reserve=count=>{reserved=count;};
  return send;
 }
@@ -72,7 +73,12 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   const quota=createFiRequestQuota({store:rt.store});
   const readBudget=createFiReadBudget({store:rt.store,projectLimits:{[FI_PROJECTS.FB]:14000}});
   async function boundedSearch(actor,input){
-   await quota.consume(actor.uid);
+   const {query,continuation}=input;
+   if(typeof query!=='string'||query.length>1000||!query.trim())throw fiError('FI_INPUT_INVALID',400);
+   // Worst-case source costs including identity, membership and contact lookups.
+   const costs={FJ:8,FH:4,FG:6,FF:2},order=Object.keys(costs);
+   if(continuation&&!order.includes(continuation.from))throw fiError('FI_INPUT_INVALID',400);
+   const issue=await quota.consume(actor.uid,query,continuation);
    const question=parseScheduleQuestion(input.query);
    if(question){
     // One FJ profile query, one contact query and one date-specific read.
@@ -82,7 +88,9 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
      return {results:[],coverage:[],schedule};
     }finally{await lease.finish().catch(()=>{});}
    }
-   const lease=await readBudget.open(searchReadPlan);
+   const remaining=continuation?order.slice(order.indexOf(continuation.from)):null;
+   const plan=remaining?Object.fromEntries(remaining.map(key=>[FI_PROJECTS[key],searchReadPlan[FI_PROJECTS[key]]])):searchReadPlan;
+   const lease=await readBudget.open(plan);
    // Preserve three calls for settling the read budget and two for permission checks.
    requestFetch.reserve(5);
    try{
@@ -92,8 +100,20 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
      if(collection!=='fiSearchRecords'||id!==catalogIndexId)return rt.store.get(collection,id);
      return getFiCatalogueOnDemand({source:stores.FB,target:rt.store,verifyPolicy:()=>guard.recheck()});
     }};
-    const sourceProvider=createFiSourceProvider({stores,indexStore});
-    return await createFiSearch({sourceProvider})(actor,input);
+    let deferred;
+    const includeSource=key=>{
+     if(remaining)return remaining.includes(key);
+     if(key==='FB')return true;
+     if(!deferred&&requestFetch.remaining()<costs[key])deferred=key;
+     return !deferred;
+    };
+    const sourceProvider=createFiSourceProvider({stores,indexStore,includeSource});
+    const result=await createFiSearch({sourceProvider,includeRank:true})(actor,input);
+    if(deferred){
+     result.continuation=await issue(deferred);
+     result.coverage.push({source:'FI',status:'UNAVAILABLE',deferred:true});
+    }
+    return result;
    }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
   return {async dispatch(actor,action,input){
