@@ -13,8 +13,20 @@ test('abrir a sessão não inicia listeners dos três módulos sem ação do usu
  vm.runInContext(source.slice(start,end),ctx);ctx.preloadStartupReports({uid:'synthetic'});assert.equal(reads,0);
  ctx.preloadStartupReports({uid:'synthetic'},{explicit:true});assert.equal(reads,2);
 });
-test('entrada não agenda pré-carregamento ocioso dos módulos operacionais',()=>{
- assert.doesNotMatch(source,/preloadOperationalDataWhenIdle/);
- assert.match(source,/if\(currentRoute\(\)==='home'\)await loadHome\(\);else await loadSchedule\(\)/);
- assert.doesNotMatch(source,/prepareOfflineEssentials/);
+test('a entrada carrega apenas a rota escolhida, sem preparar os demais painéis',async()=>{
+ assert.doesNotMatch(source,/preloadOperationalDataWhenIdle|prepareOfflineEssentials/);
+ const start=source.indexOf("if (['home','schedule'].includes(currentRoute()))");
+ const end=source.indexOf('void updateOutboxStatus();',start);
+ assert.ok(start>=0&&end>start);
+ const renderRoute=new vm.Script('(async()=>{'+source.slice(start,end)+'})()');
+ for(const route of ['home','schedule','functional','events']){
+  const calls=[];
+  await renderRoute.runInNewContext({
+   currentRoute:()=>route,current:()=>true,session:{},document:{querySelector:()=>null},
+   bindScheduleEventPanels:()=>{},bindModuleForm:async()=>{},
+   loadHome:async()=>calls.push('home'),loadSchedule:async()=>calls.push('schedule'),
+   loadModule:async name=>calls.push(name)
+  });
+  assert.deepEqual(calls,[route]);
+ }
 });

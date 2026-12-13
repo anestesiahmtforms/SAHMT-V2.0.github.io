@@ -583,17 +583,36 @@ test('an administrator can open another member’s statement when FK grants acce
  }
 });
 
-test('a resident can open only their authorized group and opens no individual profile',async()=>{
- const f=ui({effectiveMember:false,activityGroup:'resident',rankingOnly:true});
- const cleanup=await f.run();
- try{
-  f.show('activities');await turn();
-  assert.deepEqual(f.rankingButtons.children.filter(button=>!button.disabled).map(button=>button.textContent),['Residentes']);
-  f.rankingButtons.children[0].onclick();await turn();
-  assert.equal(f.detailTitle.textContent,'Desempenho em Atividades');
-  assert.ok(!f.paths.some(path=>path.startsWith('functionalProfiles')));
- }finally{cleanup();}
-});
+for(const [group,label] of [['resident','Residentes'],['substitute','Substitutos']]){
+ test(group+' ranking combines FK and contributions while restricting the group and statement',async()=>{
+  const calls=[];
+  const rankingPeople=[person.uid,'other'].map(uid=>({uid,name:uid,institutionalGroup:group,items:[]}));
+  const f=ui({effectiveMember:false,activityGroup:group,rankingOnly:true,rankingPeople,
+   nativeRanking:async({group:requested,subjectUid})=>{
+    calls.push([requested,subjectUid]);
+    if(subjectUid)return {sections:[{source:'FC',entries:[{label:'Own activity',points:2}]}]};
+    return {rows:rankingPeople.map(p=>({uid:p.uid,institutionalGroup:group,total:2,obligationCredits:[]})),
+     rules:[],totals:[{uid:person.uid,cents:300}]};
+   }});
+  const cleanup=await f.run();
+  try{
+   f.show('activities');await turn();
+   const buttons=f.rankingButtons.children;
+   assert.deepEqual(buttons.filter(button=>!button.disabled).map(button=>button.textContent),[label]);
+   for(const button of buttons.filter(b=>b.disabled))button.onclick();
+   await turn();assert.deepEqual(calls,[]);
+   buttons.find(b=>!b.disabled).onclick();await turn();
+   assert.match(f.rankingResults.innerHTML,/5 pontos/);
+   assert.doesNotMatch(f.rankingResults.innerHTML,/data-fk-activity-person="other"/);
+   const open=uid=>f.rankingResults.onclick({target:{closest:key=>key==='[data-fk-activity-person]'?
+    {dataset:{fkActivityPerson:uid},focus(){}}:null}});
+   await open('other');assert.deepEqual(calls,[[group,undefined]]);
+   await open(person.uid);assert.deepEqual(calls,[[group,undefined],[group,person.uid]]);
+   assert.match(f.activityBody.innerHTML,/Own activity/);
+   assert.ok(!f.paths.some(path=>path.startsWith('functionalProfiles')));
+  }finally{cleanup();}
+ });
+}
 
 test('a confirmed replacement performance summary refreshes the open detail and discards an old page',async()=>{
  const uid=person.uid,stamp=Date.now(),pending=deferred(),root='functionalPerformanceDetails/'+uid;
