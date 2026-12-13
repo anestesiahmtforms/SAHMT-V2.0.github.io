@@ -13,5 +13,5 @@
     "consumers": [{"queue": "sahmt-ff-push", "max_batch_size": 1, "max_batch_timeout": 1, "max_retries": 5, "dead_letter_queue": "sahmt-ff-push-dead"}]
   },
   "vars": {"COMMUNICATION_ENABLED": "true", "WORKERS_FREE_CONFIRMED": "true"},
-  "triggers": {"crons": ["*/15 * * * *"]}
+  "triggers": {"crons": ["*/15 11 * * *", "*/15 3 1 * *"]}
 }

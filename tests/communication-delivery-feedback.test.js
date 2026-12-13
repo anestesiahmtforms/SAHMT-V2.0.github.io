@@ -6,7 +6,7 @@ import {escapeNoticeHtml as escapeHtml, linkedNoticeText} from '../src/communica
 import {localDateKey} from '../src/schedule-date.js';
 
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-function homeHarness(request,{refreshPushRegistration,storage=new Map(),uid='fixture-rl'}={}){
+function homeHarness(request,{refreshPushRegistration,storage=new Map(),uid='fixture-rl',inboxShortcut}={}){
  const rootEvents=new Map(),documentEvents=new Map(),windowEvents=new Map(),workerEvents=new Map();let clock=10000;
  const root={isConnected:true,innerHTML:'',contains:()=>true,addEventListener:(n,fn)=>rootEvents.set(n,fn),removeEventListener:n=>rootEvents.delete(n),replaceChildren(){this.innerHTML='';}};
  const document={visibilityState:'visible',addEventListener:(n,fn)=>documentEvents.set(n,fn),removeEventListener:n=>documentEvents.delete(n)};
@@ -15,9 +15,9 @@ function homeHarness(request,{refreshPushRegistration,storage=new Map(),uid='fix
  let disposed=false;
  const source=readFileSync(new URL('../src/communication-home-banners.js',import.meta.url),'utf8').replace(/^import .*\r?\n/gm,'').replace('export function mountCommunicationHomeBanners','function mountCommunicationHomeBanners');
  const localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)};
- const mount=vm.runInNewContext(source+'\nmountCommunicationHomeBanners;',{document,window,navigator:{serviceWorker},localStorage,Date:class extends Date{static now(){return clock;}},escapeHtml,linkedNoticeText});
- const cleanup=mount(root,{user:{uid},client:{request,refreshPushRegistration,dispose(){disposed=true;}}});
- return {root,rootEvents,document,documentEvents,windowEvents,workerEvents,cleanup,get disposed(){return disposed;},advance:()=>clock+=3000};
+ const mount=vm.runInNewContext(source+'\nmountCommunicationHomeBanners;',{document,window,navigator:{serviceWorker},localStorage,inboxUnread:()=>undefined,setInboxUnread:()=>{},setInterval:()=>assert.fail('no idle polling'),Date:class extends Date{static now(){return clock;}},escapeHtml,linkedNoticeText});
+ const cleanup=mount(root,{user:{uid},inboxShortcut,client:{request,refreshPushRegistration,dispose(){disposed=true;}}});
+ return {root,rootEvents,document,documentEvents,windowEvents,workerEvents,cleanup,get disposed(){return disposed;},advance:(ms=3000)=>clock+=ms};
 }
 const notice={id:`event-checklist-conference-${localDateKey()}`,status:'published',title:'Conferência do Checklist',message:'Não se esqueça da conferência de hoje.',category:'EVENTO',publishAt:Date.now()};
 
@@ -82,4 +82,19 @@ test('falha ou bloqueio da notificação do sistema não impede o aviso para a H
   handlers.get('push')({data:{json:()=>({data:{source:'SAHMT_FF',communicationId:notice.id,title:notice.title,body:notice.message,route:'home'}})},waitUntil:promise=>completion=promise});
   await completion;assert.equal(messages.length,1);assert.equal(messages[0].type,'NEW_COMMUNICATION');assert.equal(messages[0].communicationId,notice.id);
  }
+});
+
+test('FF Home waits for use, visibility or push, without an idle timer',async()=>{
+ const calls=[],inboxShortcut={dataset:{},setAttribute(){},removeAttribute(){}};
+ const home=homeHarness(async(action,input)=>{calls.push([action,input]);return input.unreadOnly?{hasUnread:false,cursor:null}:{items:[],cursor:null};},{inboxShortcut});
+ await tick();assert.equal(calls.length,2);
+ assert.equal(calls.filter(([,i])=>i.todayChecklist).length,1);
+ home.advance(7200000);await tick();assert.equal(calls.length,2);
+ home.document.visibilityState='hidden';home.documentEvents.get('visibilitychange')();
+ home.windowEvents.get('focus')();await tick();assert.equal(calls.length,2);
+ home.document.visibilityState='visible';home.documentEvents.get('visibilitychange')();home.windowEvents.get('focus')();
+ await tick();assert.equal(calls.length,4);
+ home.workerEvents.get('message')({data:{source:'SAHMT_FF',type:'NEW_COMMUNICATION',communicationId:'event-x'}});
+ await tick();assert.equal(calls.length,5);assert.equal(calls.at(-1)[1].unreadOnly,true);
+ home.cleanup();assert.equal(home.workerEvents.size,0);
 });

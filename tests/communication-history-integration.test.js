@@ -148,3 +148,28 @@ test('FF mantém a prorrogação após a reabertura de dezembro no aviso, no ext
  assert.equal(items[0].status,'COMPLETED');
  assert.deepEqual((await f.call('ACTIVITY_RANKING',{},person)).people.find(p=>p.uid==='one').items,items);
 });
+
+test('FF selects the daily checklist only for its audience and never trusts a supplied recipient',async()=>{
+ const f=fixture(),id='event-checklist-conference-2026-11-15';
+ await f.call('CREATE_EVENT',{id,title:'Conferência',description:'Mensagem individual',audience:'USER',recipient:'one'});
+ const page=f.store.page;
+ let scoped='';
+ f.store.page=(collection,options)=>{
+  if(collection==='communicationMessages'){scoped=options.individualUid;assert.equal(scoped,person.sourceUid);}
+  return page(collection,options);
+ };
+ const mine=await f.call('INBOX',{todayChecklist:true},person);
+ assert.deepEqual(mine.items.map(m=>m.id),[id]);assert.equal(mine.cursor,null);
+ assert.deepEqual((await f.call('INBOX',{todayChecklist:true,uid:'one'},admin)).items,[]);
+ assert.equal((await f.call('INBOX',{individual:true,individualUid:'admin'},person)).hasUnread,true);
+ assert.equal(scoped,'one');
+});
+
+test('FF duplicate daily run stops before reading the FJ schedule and publishing again',async()=>{
+ const store=communicationMemory(),day='2026-11-15',id='event-checklist-conference-'+day;
+ store.data.set('communicationMessages/'+id,{id,status:'published',createdBy:{sourceUid:'automatic-checklist-conference'}});
+ const service=createCommunicationService({store,now:()=>time,scheduleSource:{
+  checklistRotationInputs:()=>assert.fail('duplicate rotation')
+ }});
+ assert.deepEqual(await service.sendChecklistConference(day),{sent:false,alreadySent:true,id});
+});

@@ -107,3 +107,36 @@ test('repetição da fila aguarda 30 segundos sem consumir todas as tentativas i
  await worker.queue({messages:[{body:{},ack:()=>assert.fail('não deve confirmar falha'),retry:options=>attempts.push(options)}]},{COMMUNICATION_ENABLED:'true',WORKERS_FREE_CONFIRMED:'true'});
  assert.deepEqual(attempts,[{delaySeconds:30}]);
 });
+
+test('FF keeps the timed obligations but does not poll history between requests',async()=>{
+ const env={COMMUNICATION_ENABLED:'true',WORKERS_FREE_CONFIRMED:'true',FF_HISTORY_SPREADSHEET_ID:'stub'};
+ const config=JSON.parse(readFileSync(new URL('../worker-communication/wrangler.jsonc',import.meta.url),'utf8'));
+ assert.deepEqual(config.triggers.crons,['*/15 11 * * *','*/15 3 1 * *']);
+ const calls=[];let builds=0;
+ const worker=createCommunicationWorker({buildService:()=>{builds++;return {
+  sendChecklistConference:async day=>calls.push(day),
+  captureMonthlyPendingPenalties:async w=>calls.push(w),
+  recoverHistory:async()=>assert.fail('idle history')
+ };}});
+ const run=iso=>worker.scheduled({scheduledTime:Date.parse(iso)},env);
+ for(const iso of ['2026-12-14T15:00Z','2026-12-12T11:00Z','2026-12-25T11:00Z','2026-12-01T03:00Z','2027-01-01T04:00Z'])await run(iso);
+ assert.equal(builds,0);
+ await run('2026-12-14T11:15Z');await run('2027-01-01T03:45Z');
+ assert.deepEqual(calls,['2026-12-14',{month:'2027-01',cutoff:Date.parse('2027-01-01T03:00Z')}]);
+});
+
+test('FF queues history maintenance only after an authorized first page and never sends a notification for it',async()=>{
+ const jobs=[],work=[];let recovered=0,ack=0;
+ const env={COMMUNICATION_ENABLED:'true',WORKERS_FREE_CONFIRMED:'true',FF_HISTORY_SPREADSHEET_ID:'stub',COMMUNICATION_PUSH_QUEUE:{send:async j=>jobs.push(j)}};
+ const worker=createCommunicationWorker({verify:async()=>({}),buildService:()=>({
+  execute:async (action,input)=>{if(input.deny)throw Object.assign(Error(),{status:403,code:'COMM_FORBIDDEN'});return {items:[]};},
+  recoverHistory:async()=>{recovered++;},consumePush:()=>assert.fail('push')
+ })});
+ const visit=(action,input)=>worker.fetch(new Request('https://worker.test/v1/communication',{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},body:JSON.stringify({action,input})}),env,{waitUntil:p=>work.push(p)});
+ assert.equal((await visit('SENT_MESSAGES',{deny:true})).status,403);
+ await visit('INBOX',{});await visit('SENT_MESSAGES',{cursor:'later'});assert.equal(jobs.length,0);
+ assert.equal((await visit('SENT_MESSAGES',{cursor:''})).status,200);await Promise.all(work);
+ assert.deepEqual(jobs,[{kind:'history-recovery'}]);
+ await worker.queue({messages:[{body:jobs[0],ack:()=>ack++,retry:()=>assert.fail('unexpected retry')}]},env);
+ assert.equal(recovered,1);assert.equal(ack,1);
+});

@@ -127,7 +127,7 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
 }
 export function createCommunicationWorker({verify=verifyCommunicationActor,buildService}={}){
  return {
-  async fetch(request,env){
+  async fetch(request,env,ctx){
    const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'};
    const json=(body,status=200)=>Response.json(body,{status,headers});
    if(request.headers.get('Origin')!==ORIGIN)return json({code:'COMM_ORIGIN_DENIED'},403);
@@ -142,28 +142,36 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
     let body;try{body=await boundedJson(request,16384);}catch(e){throw e.code==='COMM_RESPONSE_LIMIT'?fail('COMM_BODY_LIMIT',413):fail('COMM_INVALID_INPUT');}
     if(!body||typeof body.action!=='string'||Object.keys(body).some(k=>!['action','input'].includes(k)))throw fail('COMM_INVALID_INPUT');
     const fetchImpl=limitedFetch(body.action),actor=await verify(request,{fetchImpl,action:body.action}),service=await runtime(env,fetchImpl,buildService,actor,request.headers);
-    return json(await service.execute(body.action,body.input||{},actor));
+    const result=await service.execute(body.action,body.input||{},actor);
+    // Only an authorized visit to the sent folder requests a maintenance pass.
+    // The queue keeps the archive work outside the request's subrequest budget.
+    if(body.action==='SENT_MESSAGES'&&!body.input?.cursor&&env.FF_HISTORY_SPREADSHEET_ID&&env.COMMUNICATION_PUSH_QUEUE){
+     const enqueue=async()=>{try{await env.COMMUNICATION_PUSH_QUEUE.send({kind:'history-recovery'});}
+      catch{console.warn('COMM_HISTORY_RECOVERY_QUEUE_UNAVAILABLE');}};
+     if(ctx?.waitUntil)ctx.waitUntil(enqueue());else await enqueue();
+    }
+    return json(result);
    }catch(e){const code=/^COMM_[A-Z_]+$/.test(e.code||'')?e.code:'COMM_SERVICE_UNAVAILABLE',details=Object.fromEntries(['used','limit','resetsAt'].filter(key=>Number.isSafeInteger(e[key])&&e[key]>=0).map(key=>[key,e[key]]));return json({code,...details},[400,401,403,404,409,413,429,503].includes(e.status)?e.status:503);}
   },
   async queue(batch,env){
    if(env.COMMUNICATION_ENABLED!=='true'||env.WORKERS_FREE_CONFIRMED!=='true'){for(const message of batch.messages)message.retry({delaySeconds:30});return;}
    try{
     const service=await runtime(env,limitedFetch(),buildService);
-    for(const message of batch.messages){try{await service.consumePush(message.body,{lastAttempt:message.attempts>=6});message.ack();}
+    for(const message of batch.messages){try{
+     if(message.body?.kind==='history-recovery')await service.recoverHistory();
+     else await service.consumePush(message.body,{lastAttempt:message.attempts>=6});
+     message.ack();}
      catch(error){message.retry({delaySeconds:error.retryDelaySeconds||30});}}
    }catch{for(const message of batch.messages)message.retry({delaySeconds:30});}
   },
   async scheduled(event,env){
    if(env.COMMUNICATION_ENABLED!=='true'||env.WORKERS_FREE_CONFIRMED!=='true')return;
    const timestamp=Number(event?.scheduledTime)||Date.now(),day=checklistConferenceWindow(timestamp);
-   const service=await runtime(env,limitedFetch(day?'CHECKLIST_CONFERENCE_AUTO':'SCHEDULE_RELEASE_NOTICE'),buildService,undefined,undefined,{scheduled:true});
-   const tasks=[];
-   if(env.FF_HISTORY_SPREADSHEET_ID)tasks.push(service.recoverHistory());
-   if(day)tasks.push(service.sendChecklistConference(day));
    const month=monthlyPendingWindow(timestamp);
-   if(month)tasks.push(service.captureMonthlyPendingPenalties(month));
-   const results=await Promise.allSettled(tasks),failed=results.find(result=>result.status==='rejected');
-   if(failed)throw failed.reason;
+   if(!day&&!month)return;
+   const service=await runtime(env,limitedFetch(day?'CHECKLIST_CONFERENCE_AUTO':'SCHEDULE_RELEASE_NOTICE'),buildService,undefined,undefined,{scheduled:true});
+   if(day)await service.sendChecklistConference(day);
+   if(month)await service.captureMonthlyPendingPenalties(month);
   }
  };
 }

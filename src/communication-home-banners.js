@@ -69,6 +69,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     try{
       // Leave headroom in FF for the Home checklist and regular user actions.
       for(let page=0;page<10;page++){
+        if(!active()||document.visibilityState==='hidden')return;
         const result=await client.request('INBOX',{individual:true,unreadOnly:true,cursor});
         if(!active()||typeof result.hasUnread!=='boolean')return;
         if(result.hasUnread||!result.cursor){unreadCursor='';unread(result.hasUnread);return;}
@@ -77,6 +78,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
         unreadCursor=cursor;
       }
     }catch{
+      nextUnreadCheck=0;
       // A transient connection failure must not mark messages as seen.
     }finally{
       checkingUnread=false;
@@ -129,7 +131,8 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     const todayStart = Date.parse(`${localDateKey()}T00:00:00-03:00`);
     try {
       do {
-        const result = await client.request('INBOX', {recent: true, chronological: true, cursor});
+        if (!active() || document.visibilityState === 'hidden') return;
+        const result = await client.request('INBOX', {todayChecklist: true, recent: true, chronological: true, cursor});
         if (!active()) return;
         for (const item of result.items || []) {
           if (typeof item?.id === 'string' && !seen.has(item.id)) {
@@ -196,9 +199,11 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
   };
 
   const onResume = () => {
-    if (document.visibilityState === 'hidden' || !active()) return;
+    if (!active()) return;
+    if (document.visibilityState === 'hidden') { nextUnreadCheck=0; lastLoadAt=0; return; }
+    if (lastLoadAt && Date.now() - lastLoadAt <= 2000) return;
     void checkUnread(false);
-    if (Date.now() - lastLoadAt > 2000) void load();
+    void load();
     void client.refreshPushRegistration?.().catch(() => {});
   };
 
@@ -206,13 +211,11 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
   navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage);
   document.addEventListener('visibilitychange', onResume);
   window.addEventListener('focus', onResume);
-  const poll = inboxShortcut ? setInterval(()=>void checkUnread(false),90000) : null;
   const cached=inboxShortcut?inboxUnread(user.uid):undefined;
   if(cached!==undefined)unread(cached);
   onResume();
   return () => {
     disposed = true;
-    if(poll!==null)clearInterval(poll);
     root.removeEventListener('click', onClick);
     navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage);
     document.removeEventListener('visibilitychange', onResume);

@@ -86,7 +86,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const receipts=archived.length?await historyDrive.readIndividualReceipts(archived,uid):new Map();
    readTimes=rows.map((m,index)=>stored[index]?.readAt||receipts.get(m.id)||null);
   }else{
-   const page=await store.page('communicationMessages',{cursor,limit:PAGE_SIZE,publishedBefore:now()});
+   const page=await store.page('communicationMessages',{cursor,limit:PAGE_SIZE,publishedBefore:now(),individualUid:uid});
    rows=page.filter(m=>individual(m,uid)&&(!previewAccount||!m.activity));
    const [stored,snapshots]=await Promise.all([personalReceipts(uid,rows),store.getMany('communicationMessageRecipients',rows.map(m=>m.id))]);
    readTimes=rows.map((m,index)=>snapshots[index]?.items?.find(person=>person.uid===uid)?.readAt||stored[index]?.readAt||null);
@@ -310,6 +310,10 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
  async function sendChecklistConference(day){
   if(typeof scheduleSource.checklistRotationInputs!=='function'||day!==localDateKey(new Date(now())))throw fail('COMM_NOT_CURRENT',409);
   const idValue=`event-checklist-conference-${day}`;
+  // A retry after publication must not read the rotation again or enqueue another notice.
+  const previous=await store.get('communicationMessages',idValue);
+  if(previous?.status==='published'&&previous.createdBy?.sourceUid==='automatic-checklist-conference')
+   return {sent:false,alreadySent:true,id:idValue};
   const inputs=await scheduleSource.checklistRotationInputs(day),selection=resolveChecklistRotationCore({schedule:inputs.schedule,day,vacations:inputs.vacations,truncated:inputs.truncated});
   if(!selection.complete||!selection.sigla)throw fail('COMM_CHECKLIST_ROTATION_UNAVAILABLE',503);
   const people=await store.page('users',{limit:2,filters:[['sigla',selection.sigla],['active',true],['access',true]],fields:['uid','email','displayName','sigla','institutionalGroup','active','access']});
@@ -613,6 +617,12 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   if(action==='REGISTER_DEVICE'||action==='DISABLE_DEVICE')return device(input,a,action==='REGISTER_DEVICE');
   if(action==='INBOX'){
    if(input.individual===true)return individualInbox(a.sourceUid,input.cursor||'',input.unreadOnly===true,isPreviewAccountEmail(a.email));
+   if(input.todayChecklist===true){
+    const key='event-checklist-conference-'+localDateKey(new Date(now()));
+    const message=await store.get('communicationMessages',key);
+    const visible=isCurrentMessage(message,now())&&await audience(message,ownProfile,a.sourceUid);
+    return {items:visible?[message]:[],cursor:null};
+   }
    const recent=input.recent===true;
    const rows=await store.page('communicationMessages',{cursor:input.cursor||'',limit:5,...(recent?{publishedBefore:now()}:{filters:[['status','published']]})}),items=[];
    if(!input.cursor&&!(recent&&input.chronological===true)){const pointer=await store.get('communicationReleaseInboxes',a.sourceUid);if(pointer?.messageId){const release=await store.get('communicationMessages',id(pointer.messageId));if(release?.audienceType==='USER'&&release.audienceValue===a.sourceUid&&isCurrentMessage(release,now()))items.push(release);}}

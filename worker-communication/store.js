@@ -41,7 +41,7 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   const vacations=rows.slice(0,100).map(({document})=>({...decodeFields(document.fields||{}),id:document.name.split('/').at(-1)}));
   return {schedule,vacations,truncated};
  }
- async function page(c,{cursor='',limit=20,filters=[],fields,publishedBefore}={}){
+ async function page(c,{cursor='',limit=20,filters=[],fields,publishedBefore,individualUid}={}){
   if(source)throw fail('COMM_SOURCE_DENIED',403);
   checkCollection(c);if(!Number.isInteger(limit)||limit<1||limit>21)throw fail('COMM_INVALID_INPUT');
   if(publishedBefore!==undefined){
@@ -52,6 +52,10 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
     from:[{collectionId:c}],limit,
     where:{compositeFilter:{op:'AND',filters:[
      {fieldFilter:{field:{fieldPath:'status'},op:'EQUAL',value:{stringValue:'published'}}},
+     ...(individualUid===undefined?[]:[
+      {fieldFilter:{field:{fieldPath:'audienceType'},op:'EQUAL',value:{stringValue:'USER'}}},
+      {fieldFilter:{field:{fieldPath:'audienceValue'},op:'EQUAL',value:{stringValue:id(individualUid)}}}
+     ]),
      {fieldFilter:{field:{fieldPath:'publishAt'},op:'LESS_THAN_OR_EQUAL',value:{integerValue:String(publishedBefore)}}},
     ]}},
     orderBy:[{field:{fieldPath:'publishAt'},direction:'DESCENDING'},{field:{fieldPath:'__name__'},direction:'DESCENDING'}],
