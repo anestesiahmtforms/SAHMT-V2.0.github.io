@@ -18,7 +18,7 @@ test('FC scan resets an exhausted page and does not rewrite an excluded historic
  assert.equal(result.excluded,1);assert.equal(f.state.reviewScanCursor,null);assert.equal(f.writes.length,1);assert.equal(f.writes[0].collection,'evaluationRuntime');
 });
 
-test('the scheduled FC cycle validates and publishes accepted indicator points with the scoring scope',()=>{
+test('the on-demand FC cycle validates and publishes accepted indicator points with the scoring scope',()=>{
  const {c}=fixture([]);
  const events=[];
  let indicatorScoring=false;
@@ -91,4 +91,53 @@ test('as filas FC buscam só a data do cursor e uma fila vazia sem cursor não g
  const result=f.c.fcPerformancePendingPage_('occurrenceScoreClaims','PENDING_VALIDATION','occurrenceScanCursor',assert.fail);
  assert.equal(result.processed,0);assert.deepEqual(Array.from(f.queries[0][4]||[]),['createdAt']);
  assert.equal(f.writes.length,0);
+});
+
+import {relayFcPerformance} from '../worker-fc-integration/performance.js';
+import {requestFcPerformance} from '../src/fc-performance-demand.js';
+import {randomUUID,createHmac} from 'node:crypto';
+const fcUrl='https://sahmt-fc-integration.anestesiahmtforms3.workers.dev/v1/performance/refresh';
+const utility={Charset:{UTF_8:'utf8'},getUuid:randomUUID,computeHmacSha256Signature:(text,k)=>createHmac('sha256',k).update(text).digest(),base64EncodeWebSafe:v=>v.toString('base64url')};
+function demandFixture(){
+ const cache=new Map(),key='x'.repeat(43),fk='b'.repeat(64);
+ const c=vm.createContext({Utilities:utility,ospJson_:v=>v,sahmtV2Properties_:()=>({getProperty:k=>k==='FC_DEMAND_FK'?fk:key}),
+  LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock(){}})},CacheService:{getScriptCache:()=>({get:k=>cache.get(k),put:(k,v)=>cache.set(k,v)})}});
+ vm.runInContext(source,c);let cycles=0;
+ c.executarDesempenhoFcV1=()=>{cycles++;return {code:'FC_PERFORMANCE_CYCLE',summary:{status:'DUPLICATE'}}};
+ return {c,key,fk,cycles:()=>cycles,post:contents=>c.fcDemandHttp_({postData:{contents}})};
+}
+test('authorized FC navigation wakes a bounded cycle once, without client score data or replay',async()=>{
+ const f=demandFixture(),uid='member',email='member@example.test';
+ let denied=true,posted,released=0;
+ const env={OPERATIONAL_SHEETS_HMAC_SECRET:f.key,FC_MODULE_SCRIPT_URL:'https://script.google.com/macros/s/test/exec'};
+ const auth={app:{options:{projectId:'indicadores---sahmt'}},currentUser:{uid,getIdToken:async()=>'synthetic'}};
+ const fetchImpl=(url,opts)=>relayFcPerformance(new Request(url,{...opts,headers:{...opts.headers,Origin:'https://anestesiahmtforms.github.io'}}),env,{
+  verify:async()=>({uid,email}),store:()=>({get:async col=>col==='users'?{uid,email,active:true,access:true}:col==='runtimePolicy'?{schemaVersion:1,revision:1,disabled:denied?['registros']:[]}:null}),
+  admitRequest:async()=>({allowed:true,release:async()=>released++}),
+  fetchImpl:async(url,opts)=>{assert.ok(url.endsWith('?action=fc-performance-v1'));posted=opts.body;return Response.json(f.post(posted));}
+ });
+ const refresh=()=>requestFcPerformance({uid,auth,endpoint:fcUrl,access:'occurrences',isCurrent:()=>true,fetchImpl});
+ assert.equal(await refresh(),false);assert.equal(f.cycles(),0);denied=false;
+ assert.equal(await refresh(),true);assert.equal(released,1);assert.equal(f.cycles(),1);
+ assert.equal(f.post(posted).code,'FC_DENIED');
+ assert.equal(f.post(JSON.stringify({...JSON.parse(posted),points:10})).code,'FC_DENIED');assert.equal(f.cycles(),1);
+ auth.currentUser=null;assert.equal(await refresh(),false);
+});
+test('FK waits for both sources and refuses stale output if FC is busy or has unfinished scores',async()=>{
+ const f=demandFixture(),gateway=await readFile(new URL('../apps-script-functional/Gateway.gs',import.meta.url),'utf8');
+ const scope={Utilities:utility,PropertiesService:{getScriptProperties:()=>({getProperty:k=>k.endsWith('URL')?'https://script.google.com/macros/s/test/exec':f.fk})},
+  UrlFetchApp:{fetchAll:requests=>requests.map((r,i)=>{const result=i?f.post(r.payload):{code:'FB_CONFIRMED'};return {getResponseCode:()=>200,getContentText:()=>JSON.stringify(result)}})}};
+ vm.runInNewContext(gateway,scope);
+ assert.ok(scope.fkRefreshSources_()>0);assert.equal(f.cycles(),1);
+ for(const result of [{code:'FC_PERFORMANCE_BUSY'},{code:'FC_PERFORMANCE_CYCLE',summary:{status:'CONFIRMED'},occurrences:{pools:{pending:1}}}]){
+  f.c.executarDesempenhoFcV1=()=>result;
+  assert.throws(()=>scope.fkRefreshSources_(),/FK_PERFORMANCE_FC_PENDING/);
+ }
+});
+
+test('FC accepts an empty edge stream without accepting caller data',async()=>{
+ for(const [body,expected] of [['',401],['{}',400]]){
+  const req=new Request(fcUrl,{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','X-FC-Access':'occurrences'},body});
+  const res=await relayFcPerformance(req,{},{});assert.equal(res.status,expected);
+ }
 });

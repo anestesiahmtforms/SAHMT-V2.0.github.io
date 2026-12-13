@@ -138,7 +138,7 @@ function executarDesempenhoFcV1(){
     result=fcRunQmentumScoring_(function(){
       evaluationAssertOperator_();
       return {code:'FC_PERFORMANCE_CYCLE',analysisReviews:analysisReviews,occurrences:occurrences,
-        qmentum:processarParticipacoesQmentumV1(),summary:evaluationPublishCategorySummary_('PERFORMANCE')};
+        qmentum:processarParticipacoesQmentumV1(),summary:evaluationPublishCategorySummary_('PERFORMANCE',{reuseEligibilityAudit:true})};
     });
   }finally{lock.releaseLock();}
   console.log(JSON.stringify(result));return result;
@@ -146,4 +146,41 @@ function executarDesempenhoFcV1(){
 function executarCicloQmentumFcV1(){
   if(fcRuntimeCode_())return {code:'FC_INTEGRATION_DISABLED'};
   evaluationAssertOperator_();return executarCicloQmentumV1();
+}
+
+// Signed requests only wake the existing bounded cycle. Scores and actors
+// always come from the committed source records, never from this envelope.
+function fcDemandHttp_(event){
+  const reply=code=>ospJson_({code:code});
+  try{
+    const raw=event&&event.postData&&event.postData.contents;
+    if(typeof raw!=='string'||raw.length>512)return reply('FC_DENIED');
+    const body=JSON.parse(raw);
+    if(!body||Object.keys(body).sort().join()!=='at,caller,nonce,signature'||
+       !['FC','FK'].includes(body.caller)||!Number.isSafeInteger(body.at)||Math.abs(Date.now()-body.at)>90000||
+       typeof body.nonce!=='string'||!/^[a-f0-9-]{36}$/.test(body.nonce)||
+       typeof body.signature!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(body.signature))return reply('FC_DENIED');
+    const props=sahmtV2Properties_(),key=props.getProperty(body.caller==='FK'?'FC_DEMAND_FK':'SAHMT_OPERATIONAL_PUSH_HMAC_SECRET');
+    if(!key||key.length!==(body.caller==='FK'?64:43))return reply('FC_DENIED');
+    const message=['FC_PERFORMANCE_V1',body.caller,body.at,body.nonce].join('|');
+    const signature=Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(message,key,Utilities.Charset.UTF_8)).replace(/=+$/,'');
+    let diff=0;
+    for(let i=0;i<signature.length;i++)diff|=signature.charCodeAt(i)^body.signature.charCodeAt(i);
+    if(diff)return reply('FC_DENIED');
+    const lock=LockService.getUserLock(),arrival=Date.now();
+    if(!lock.tryLock(12000))return reply('FC_BUSY');
+    try{
+      const cache=CacheService.getScriptCache(),nonce='fc-demand-'+body.nonce;
+      if(cache.get(nonce))return reply('FC_DENIED');
+      cache.put(nonce,'1',200);
+      if(Number(cache.get('fc-demand-finished'))>arrival)return reply('FC_CONFIRMED');
+      const started=Date.now(),result=executarDesempenhoFcV1();
+      if(result.code!=='FC_PERFORMANCE_CYCLE'||!['CONFIRMED','DUPLICATE'].includes(result.summary?.status)||
+        result.analysisReviews?.code==='QMENTUM_BUSY')return reply('FC_PENDING');
+      const pages=[result.occurrences?.result,result.occurrences?.pools,result.qmentum?.participation,result.qmentum?.reviews];
+      if(pages.some(p=>p&&p.pending>0))return reply('FC_PENDING');
+      cache.put('fc-demand-finished',String(started),60);
+      return reply('FC_CONFIRMED');
+    }finally{lock.releaseLock();}
+  }catch(_){return reply('FC_PENDING');}
 }

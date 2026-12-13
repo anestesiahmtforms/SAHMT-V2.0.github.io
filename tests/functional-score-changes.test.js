@@ -23,7 +23,7 @@ test('score check skips unchanged sources and retries until a changed snapshot c
   const scope={LockService:{getUserLock:()=>({tryLock:()=>{locked=true;return true;},releaseLock:()=>{locked=false;}})},
     PropertiesService:{getScriptProperties:()=>({getProperty:()=>String(Date.now()-60_000)})}};
   vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
-  scope.fkRefreshFb_=()=>Date.now();
+  scope.fkRefreshSources_=()=>Date.now();
   scope.fkScoresChanged_=()=>changes;
   scope.consolidateTeamPerformance_=(force,cutoff)=>{
     assert.equal(locked,true);assert.equal(force,true);assert.ok(Number.isSafeInteger(cutoff));
@@ -107,12 +107,12 @@ test('FK shares one demand check across viewers, retries after failure and recov
    LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock(){}})},
    PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})}};
  vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
- let fbCalls=0;scope.fkRefreshFb_=()=>{fbCalls++;return now;};
+ let sourceCalls=0;scope.fkRefreshSources_=()=>{sourceCalls++;return now;};
  scope.fkScoresChanged_=()=>{checks++;if(fail)throw Error('PENDING');scope.fkRecordRankingCheck_('ok',{},scope.fkCentralScoringFrom_(now-10000));return false;};
  scope.consolidateTeamPerformance_=()=>{rebuilds++;return {code:'FK_PERFORMANCE_SYNCED'};};
  const demand=()=>scope.syncChangedScores_();
  for(let i=0;i<100;i++)demand();
- assert.equal(fbCalls,1);
+ assert.equal(sourceCalls,1);
  assert.equal(checks,1);
  now+=7200000;
  assert.equal(checks,1);

@@ -1,4 +1,4 @@
-const paths = new Set(['/v1/qmentum/write', '/v1/qmentum/prints', '/v1/evaluation/occurrence']);
+const paths = new Set(['/v1/performance/refresh','/v1/qmentum/write', '/v1/qmentum/prints', '/v1/evaluation/occurrence']);
 const registrationPaths = new Set(['/v1/professional-registration','/v1/registration-drive']);
 export const fcProfessionalRegistrationEnabled = import.meta.env?.VITE_FC_PROFESSIONAL_REGISTRATION === 'true';
 

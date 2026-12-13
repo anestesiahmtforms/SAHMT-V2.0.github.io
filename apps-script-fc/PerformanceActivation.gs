@@ -18,15 +18,12 @@ function ativarDesempenhoFcV1(){
   fcPerformanceInteractiveOwner_();const props=sahmtV2Properties_(),runtime=fcPerformanceValidateRuntime_(evaluationGet_('evaluationRuntime','state'));
   if(!(runtime.centralStoppedAt instanceof Date)||runtime.effectiveFrom.getTime()<runtime.centralStoppedAt.getTime()+420000||
     Date.now()<runtime.effectiveFrom.getTime()||!/^[a-f0-9]{64}$/.test(runtime.centralStopProofSha256||''))throw Error('FC_PERFORMANCE_CUTOVER_NOT_APPROVED');
-  const triggers=ScriptApp.getProjectTriggers();
-  if(triggers.length>1||triggers.some(function(t){return t.getHandlerFunction()!=='executarDesempenhoFcV1';}))throw Error('FC_PERFORMANCE_UNEXPECTED_TRIGGERS');
+  if(ScriptApp.getProjectTriggers().length)throw Error('FC_PERFORMANCE_UNEXPECTED_TRIGGERS');
   const values={FC_PERFORMANCE_ENABLED:'true',FC_INTEGRATION_ENABLED:'true',QMENTUM_WRITE_ENABLED:'true',SAHMT_V2_OCCURRENCE_SCORING_ENABLED:'true',QMENTUM_QUARTERLY_ENABLED:'false'},previous={};
-  Object.keys(values).forEach(function(k){previous[k]=props.getProperty(k)||'false';});let created=null;
+  Object.keys(values).forEach(function(k){previous[k]=props.getProperty(k)||'false';});
   try{
     props.setProperties(values,false);
     Object.keys(values).forEach(function(k){if(props.getProperty(k)!==values[k])throw Error('FC_PERFORMANCE_ACTIVATION_READBACK_FAILED');});
-    if(!triggers.length)created=ScriptApp.newTrigger('executarDesempenhoFcV1').timeBased().everyMinutes(15).create();
-    const actual=ScriptApp.getProjectTriggers();if(actual.length!==1||actual[0].getHandlerFunction()!=='executarDesempenhoFcV1')throw Error('FC_PERFORMANCE_TRIGGER_READBACK_FAILED');
-  }catch(error){props.setProperties(previous,false);if(created)ScriptApp.deleteTrigger(created);throw error;}
-  const result={code:'FC_PERFORMANCE_ACTIVE',station:'FC',mode:'FC_ONLY',effectiveFrom:runtime.effectiveFrom.toISOString(),automaticFbSync:false,historyImported:0,triggers:1,quarterlyAiEnabled:false};console.log(JSON.stringify(result));return result;
+  }catch(error){props.setProperties(previous,false);throw error;}
+  const result={code:'FC_PERFORMANCE_ACTIVE',station:'FC',mode:'FC_ONLY',effectiveFrom:runtime.effectiveFrom.toISOString(),automaticFbSync:false,historyImported:0,triggers:0,quarterlyAiEnabled:false};console.log(JSON.stringify(result));return result;
 }

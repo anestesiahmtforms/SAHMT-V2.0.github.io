@@ -1,3 +1,4 @@
+import {requestFcPerformance} from './fc-performance-demand.js';
 import {Bytes, FieldPath, collection, doc, documentId, getDocFromServer, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, startAfter, where} from 'firebase/firestore';
 import {FIREBASE_PROJECTS} from './firebase-projects.js';
 import {OCCURRENCE_CATALOG_SPECS, OCCURRENCE_ETHICAL_REVIEW_LIMIT, OCCURRENCE_PRIVATE_FIELDS,
@@ -143,6 +144,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     const value = validateOccurrenceCatalogDocument(snapshot.data());
     if (!isCurrent()) throw new Error('OCCURRENCE_SESSION_CHANGED');
     catalogCache = {uid, value};
+    void requestFcPerformance({auth,uid,isCurrent,access:'occurrences'});
     return value;
   };
 

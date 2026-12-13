@@ -45,15 +45,21 @@ async function readInput(request, max) {
  catch { throw fail('REGISTRATION_INVALID_INPUT',400); }
 }
 
-function buildRuntime(env, fetchImpl) {
- let credentials, driveConfig;
+export function createFcStore(env,fetchImpl){
+ let credentials;
  try { credentials = JSON.parse(env.FC_REGISTRATION_SERVICE_ACCOUNT_JSON); }
  catch { throw fail('REGISTRATION_UNAVAILABLE',503); }
  if (credentials?.client_email !== 'registration-worker@' + REGISTRATION_PROJECT + '.iam.gserviceaccount.com')
   throw fail('REGISTRATION_UNAVAILABLE',503);
- try { driveConfig = JSON.parse(env.FC_REGISTRATION_DRIVE_CLIENT_JSON); } catch {}
  const getAccessToken = createServiceTokenProvider({credentials,projectId:REGISTRATION_PROJECT,fetchImpl});
  const store = createFirestoreStore({projectId:REGISTRATION_PROJECT,getAccessToken,fetchImpl});
+ return {store,getAccessToken};
+}
+
+function buildRuntime(env,fetchImpl){
+ const {store,getAccessToken}=createFcStore(env,fetchImpl);
+ let driveConfig;
+ try { driveConfig = JSON.parse(env.FC_REGISTRATION_DRIVE_CLIENT_JSON); } catch {}
  const checkAvailability = policy=>assertConvocationFolderReadable(policy,folder,()=>readFunctionalConvocationPolicy(getAccessToken,fetchImpl));
  const professional = createProfessionalRegistrationService({store,checkAvailability,verifyInvitation:(invitation,scope)=>verifyRegistrationInvitation(invitation,scope,fetchImpl)});
  const drive = createRegistrationDrive({store,fetchImpl,interactive:false,checkAccess:profile=>checkFolder(store,profile,checkAvailability),

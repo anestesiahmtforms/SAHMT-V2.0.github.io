@@ -1450,15 +1450,23 @@ function fkScoresChanged_(previous,cutoff) {
 }
 
 // Only a permitted, uncached ranking request reaches FB. The response has no participant data.
-function fkRefreshFb_(){
-  var props=PropertiesService.getScriptProperties(),url=props.getProperty('FB_DEMAND_URL'),key=props.getProperty('FB_DEMAND_KEY');
-  if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url||'')||!/^[a-f0-9]{64}$/.test(key||''))throw Error('FK_FB_DEMAND_CONFIG');
+function fkPerformanceRequest_(station){
+  var props=PropertiesService.getScriptProperties(),url=props.getProperty(station+'_DEMAND_URL'),key=props.getProperty(station+'_DEMAND_KEY');
+  if(!['FB','FC'].includes(station)||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url||'')||
+     !/^[a-f0-9]{64}$/.test(key||''))throw Error('FK_'+station+'_DEMAND_CONFIG');
   var at=Date.now(),nonce=Utilities.getUuid();
-  var message=['FB_PERFORMANCE_V1','FK',at,nonce].join('|');
+  var message=[station+'_PERFORMANCE_V1','FK',at,nonce].join('|');
   var signature=Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(message,key,Utilities.Charset.UTF_8)).replace(/=+$/,'');
-  var result=UrlFetchApp.fetch(url,{method:'post',contentType:'application/json',muteHttpExceptions:true,
-    payload:JSON.stringify({at:at,caller:'FK',nonce:nonce,signature:signature})});
-  if(result.getResponseCode()!==200||JSON.parse(result.getContentText()).code!=='FB_CONFIRMED')throw Error('FK_PERFORMANCE_FB_PENDING');
+  return {url:url+(station==='FC'?'?action=fc-performance-v1':''),method:'post',contentType:'application/json',muteHttpExceptions:true,
+    payload:JSON.stringify({at:at,caller:'FK',nonce:nonce,signature:signature})};
+}
+
+function fkRefreshSources_(){
+  var stations=['FB','FC'],results=UrlFetchApp.fetchAll(stations.map(fkPerformanceRequest_));
+  stations.forEach(function(station,i){
+    if(results[i]?.getResponseCode()!==200||JSON.parse(results[i].getContentText()).code!==station+'_CONFIRMED')
+      throw Error('FK_PERFORMANCE_'+station+'_PENDING');
+  });
   return Date.now();
 }
 
@@ -1474,7 +1482,7 @@ function syncChangedScores_() {
     if(previous>0&&state.stage==='ok'&&state.checkedAt>=previous&&age>=0&&age<2*60*60*1000&&
        (state.centralScoringFrom??null)===fkCentralScoringFrom_(cutoff)&&fkOccurrenceMonth_(previous)===fkOccurrenceMonth_(cutoff))
       return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
-    cutoff=fkRefreshFb_();
+    cutoff=fkRefreshSources_();
     // Recover missed signals and roster changes on first use after a day.
     if(!previous||cutoff-previous>=86400000)return consolidateTeamPerformance_(true,cutoff);
     if(previous>=cutoff || (previous>0 && !fkScoresChanged_(previous,cutoff)))
@@ -1489,7 +1497,7 @@ function syncChangedScores_() {
 function consolidateTeamPerformance_(confirmed,cutoff) {
   var lastRun = Number(PropertiesService.getScriptProperties().getProperty('FK_PERFORMANCE_UPDATED_AT') || 0);
   if (!confirmed && Date.now() - lastRun < 50 * 60 * 1000) return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
-  if(!cutoff)cutoff=fkRefreshFb_();
+  if(!cutoff)cutoff=fkRefreshSources_();
   var token = getFkSnapshotAccessToken_(fkSetting_('reader'));
   var headers = {Authorization:'Bearer ' + token};
   var readTime = new Date(cutoff).toISOString();

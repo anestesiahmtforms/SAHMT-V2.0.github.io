@@ -14,6 +14,7 @@ function doPost(event) {
   const denied = fcRuntimeCode_();
   if (denied) return ospJson_({code: denied});
   const action = event && event.parameter && event.parameter.action;
+  if (action === 'fc-performance-v1') return fcDemandHttp_(event);
   if (action === 'qmentum-write-v1') return qmWriteHttp_(event);
   if (action === 'qmentum-prints-v1') return qmPrintsHttp_(event);
   if (action === 'occurrence-score-v1') return evaluationOccurrenceHttp_(event);

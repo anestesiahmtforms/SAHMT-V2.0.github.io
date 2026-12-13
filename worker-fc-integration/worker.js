@@ -1,11 +1,13 @@
+import {relayFcPerformance} from './performance.js';
 import {relayQmentumWrite} from '../worker-management-auth/qmentum-write-relay.js';
 import {relayQmentumPrints} from '../worker-management-auth/qmentum-print-relay.js';
 import {relayOccurrenceScore} from '../worker-management-auth/occurrence-score-relay.js';
 import {createRequestAdmission, ManagementBrokerAdmissionState} from '../worker-management-auth/admission-state.js';
-import {createFcRegistrationHandler,isFcRegistrationPath} from './registration.js';
+import {createFcStore,createFcRegistrationHandler,isFcRegistrationPath} from './registration.js';
 
 export {ManagementBrokerAdmissionState as FcIntegrationAdmissionState};
 const routes = new Map([
+  ['/v1/performance/refresh', relayFcPerformance],
   ['/v1/qmentum/write', relayQmentumWrite],
   ['/v1/qmentum/prints', relayQmentumPrints],
   ['/v1/evaluation/occurrence', relayOccurrenceScore]
@@ -30,7 +32,7 @@ export function createFcIntegrationWorker({fetchImpl = globalThis.fetch, registr
     try {
       const admitRequest = createRequestAdmission({stateBinding:env.FC_ADMISSION,
         maxConcurrent:8, maxRequestMs:80000, cleanupDrainMs:10000});
-      return await relay(request, env, {fetchImpl, admitRequest});
+      return await relay(request, env, {fetchImpl, admitRequest,store:()=>createFcStore(env,fetchImpl).store});
     } catch { return fail('FC_INTEGRATION_UNAVAILABLE', 503, request); }
   }});
 }

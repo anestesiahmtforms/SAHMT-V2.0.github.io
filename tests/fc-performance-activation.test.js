@@ -17,10 +17,13 @@ test('activation requires interactive FC owner, central drain and no unrelated t
  const f=fixture();f.triggers.push({getHandlerFunction:()=> 'other-station'});assert.throws(()=>f.c.ativarDesempenhoFcV1(),/UNEXPECTED_TRIGGERS/);assert.equal(f.props.get('FC_PERFORMANCE_ENABLED'),'false');
 });
 test('activation is idempotent and cannot enable automatic FB synchronization or AI',()=>{
- const f=fixture();for(let i=0;i<2;i++){const result=f.c.ativarDesempenhoFcV1();assert.equal(result.automaticFbSync,false);assert.equal(result.historyImported,0);assert.equal(result.quarterlyAiEnabled,false);}assert.equal(f.triggers.length,1);assert.equal(f.props.get('QMENTUM_QUARTERLY_ENABLED'),'false');
+ const f=fixture();for(let i=0;i<2;i++){const result=f.c.ativarDesempenhoFcV1();assert.equal(result.automaticFbSync,false);assert.equal(result.historyImported,0);assert.equal(result.quarterlyAiEnabled,false);}assert.equal(f.triggers.length,0);assert.equal(f.props.get('QMENTUM_QUARTERLY_ENABLED'),'false');
 });
-test('failed scheduler creation restores disabled service properties',()=>{
- const f=fixture({triggerFailure:true});assert.throws(()=>f.c.ativarDesempenhoFcV1(),/SYNTHETIC_TRIGGER_QUOTA/);for(const key of ['FC_PERFORMANCE_ENABLED','FC_INTEGRATION_ENABLED','QMENTUM_WRITE_ENABLED','SAHMT_V2_OCCURRENCE_SCORING_ENABLED'])assert.equal(f.props.get(key),'false');assert.equal(f.triggers.length,0);
+test('activation never installs a timer and refuses an existing clock',()=>{
+ const f=fixture({triggerFailure:true});assert.equal(f.c.ativarDesempenhoFcV1().triggers,0);
+ f.triggers.push({getHandlerFunction:()=> 'executarDesempenhoFcV1'});
+ assert.throws(()=>f.c.ativarDesempenhoFcV1(),/UNEXPECTED_TRIGGERS/);
+ assert.doesNotMatch(source,/timeBased|everyMinutes|newTrigger/);
 });
 test('central FC guards preserve other processing and stop every known FC point/background entry',()=>{
  for(const name of FC_CENTRAL_GUARDED_FUNCTIONS){const c=vm.createContext({fcCentralPerformanceStopped_:()=>false});vm.runInContext(guardCentralFcDeclaration(name,`function ${name}(){return 'existing';}`),c);assert.equal(c[name](),'existing');c.fcCentralPerformanceStopped_=()=>true;

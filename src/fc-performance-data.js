@@ -1,3 +1,4 @@
+import {requestFcPerformance} from './fc-performance-demand.js';
 export const FC_PERFORMANCE_PROJECT = 'indicadores---sahmt';
 export const fcPerformanceEnabled = import.meta.env?.VITE_FC_PERFORMANCE_ENABLED === 'true';
 const validUid=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -18,6 +19,7 @@ export function createFcPerformanceRepository({db,auth,uid,firestore,isCurrent=(
    if(closed)return;assert();const sdk=firestore||await import('firebase/firestore');if(closed)return;assert();
    const profile=await sdk.getDocFromServer(sdk.doc(db,'users',uid));if(closed)return;assert();
    if(!profileValid(profile.exists()?profile.data():null,uid))throw Error('FC_PERFORMANCE_ACCESS_REVOKED');
+   void requestFcPerformance({auth,uid,isCurrent:()=>!closed&&isCurrent(),access:'performance'});
    const requests=[
     ['profile',sdk.doc(db,'users',uid),false],['runtime',sdk.doc(db,'fcPerformanceRuntime','state'),false],
     ['reference',sdk.doc(db,'fcPerformanceReference','team'),false],['summary',sdk.doc(db,'fcPerformanceSummaries',uid),false],
