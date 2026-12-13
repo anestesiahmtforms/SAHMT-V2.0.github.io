@@ -165,7 +165,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
  return {async fetch(request,env){
   const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'},json=(data,status=200)=>Response.json(data,{status,headers});
   const url=new URL(request.url);
-  if(url.pathname==='/health'&&request.method==='GET')return json({station:'FI',projectId:FI_PROJECTS.FI,purpose:'ADMINISTRATIVE_CONTROL_AND_AI',controlEnabled:env.FI_CONTROL_ENABLED==='true',aiEnabled:env.FI_AI_ENABLED==='true'&&!!env.OPENAI_API_KEY,monthlyEnabled:false,pilotEnabled:env.FI_PILOT_ENABLED==='true'});
+  if(url.pathname==='/health'&&request.method==='GET')return json({station:'FI',projectId:FI_PROJECTS.FI,purpose:'ADMINISTRATIVE_CONTROL_AND_AI',controlEnabled:env.FI_CONTROL_ENABLED==='true',quizEnabled:env.FI_QUIZ_ENABLED==='true'||env.FI_CONTROL_ENABLED==='true',aiEnabled:env.FI_AI_ENABLED==='true'&&!!env.OPENAI_API_KEY,monthlyEnabled:false,pilotEnabled:env.FI_PILOT_ENABLED==='true'});
   if(request.headers.get('Origin')!==origin)return json({code:'FI_ORIGIN_DENIED'},403);
   Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Firebase-AppCheck'});
   const pilotRoute=url.pathname==='/v1/pilot';
@@ -175,11 +175,12 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   try{
    if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw fiError('FI_INPUT_INVALID',400);
    if(Number(request.headers.get('Content-Length'))>196608)throw fiError('FI_BODY_LIMIT',413);
-   if(pilotRoute?env.FI_PILOT_ENABLED!=='true'||env.FI_REQUIRE_APP_CHECK!=='true':env.FI_CONTROL_ENABLED!=='true')throw fiError('FI_NOT_READY');
+   if(pilotRoute&&(env.FI_PILOT_ENABLED!=='true'||env.FI_REQUIRE_APP_CHECK!=='true'))throw fiError('FI_NOT_READY');
    const requestFetch=boundedFetch(fetchImpl),rt=verifyActor&&buildServices?null:runtime(env,requestFetch);
    const body=await boundedJson(request,196608),receivedAt=Date.now();
    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input'].includes(k))||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
    const quiz=!pilotRoute&&quizActions.has(body.action);
+   if(!pilotRoute&&(quiz?env.FI_QUIZ_ENABLED!=='true'&&env.FI_CONTROL_ENABLED!=='true':env.FI_CONTROL_ENABLED!=='true'))throw fiError('FI_NOT_READY');
    const options=quiz?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {

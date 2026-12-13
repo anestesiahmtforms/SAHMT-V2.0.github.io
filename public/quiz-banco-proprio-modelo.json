@@ -1,3 +1,10 @@
 {
-  "questions": []
+  "questions": [
+    {
+      "question": "Escreva aqui o enunciado da pergunta.",
+      "options": ["Alternativa A", "Alternativa B", "Alternativa C", "Alternativa D"],
+      "correct": 0,
+      "comment": "Comentário opcional exibido após a resposta."
+    }
+  ]
 }

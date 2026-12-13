@@ -119,7 +119,14 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
         model.state === 'correct' ? 'Acertou! +' + model.points +
         (model.points === 1 ? ' ponto' : ' pontos') + ' em Funcional › Desempenho em Atividades.' :
         model.state === 'incorrect' ? 'Resposta incorreta. Sem desconto de pontos.' : 'Tempo esgotado. Sem desconto de pontos.';
-      dialog.append(el('p', result), button('Fechar', dismiss, 'primary-button'));
+      dialog.append(el('p', result));
+      if (model.feedback?.comment) {
+        dialog.append(el('p', 'Comentário: ' + model.feedback.comment));
+        const source = [model.feedback.sourceTitle, model.feedback.sourceSection,
+          model.feedback.sourceVersion ? 'versão ' + model.feedback.sourceVersion : ''].filter(Boolean).join(' · ');
+        if (source) dialog.append(el('small', 'Fonte: ' + source));
+      }
+      dialog.append(button('Fechar', dismiss, 'primary-button'));
     }
     if (!dialog.open) dialog.showModal();
   }

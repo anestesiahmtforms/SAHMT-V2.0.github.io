@@ -10,6 +10,7 @@
     "quiz.bank",
     "quiz.import",
     "quiz.toggle",
+    "quiz.sync",
     "quiz.schedule",
     "quiz.stop"
   ],

@@ -1,6 +1,5 @@
 import {createHash} from 'node:crypto';
 import {trainingAccessPath, trainingPathAllowed, parseTrainingFolderAccess} from '../src/html-training-folders.js';
-import {documentGroupsFromAccess} from '../src/document-access.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import {fiError} from './store.js';
 
@@ -19,24 +18,28 @@ function parse(q) {
       q.options.length < 2 || q.options.length > 10 || q.options.some(o => !valid(o.text) || !valid(o.id)) ||
       new Set(q.options.map(o => normalized(o.text))).size !== q.options.length ||
       q.options.filter(o => o.id === q.correctOptionId).length !== 1) error();
+  const comment = typeof q.comment === 'string' && q.comment.trim() && q.comment.length <= 1600
+    ? q.comment.trim() : undefined;
   return {id: questionKey(q.stem), question: q.stem, options: q.options.map(o => o.text),
-    correct: q.options.findIndex(o => o.id === q.correctOptionId)};
+    correct: q.options.findIndex(o => o.id === q.correctOptionId), ...(comment ? {comment} : {})};
 }
 
 export function librarySummary(library) {
+  if (library && !Array.isArray(library.items)) return {documents:library.documents ?? 0,
+    general:library.general ?? 0, restricted:library.restricted ?? 0};
   const rows = library?.items ?? [];
   const restricted = rows.filter(item => item.restricted).length;
   return {documents: library?.documents ?? 0, general: rows.length - restricted, restricted};
 }
 
-// Keep only references, eligibility and irreversible identifiers in FK.
-// A new publication changes folderIndex.version. Reuse the same index across visits.
+// Copy the published question text and answer key into the private Quiz bank.
+// A new publication changes folderIndex.version; reuse an unchanged snapshot.
 export async function buildLibrary(fb, previous) {
   const [index, folders, policy] = await fb.getMany([indexKey, policyKey, ['runtimePolicy','folders']]);
   assertFolderReadable(policy, 'gestao/area-gestao-de-documentos');
   const access = parseTrainingFolderAccess(folders);
   if (!access || index?.complete !== true || !index.cards || !index.entries || !Number.isSafeInteger(index.version)) error();
-  if (previous?.schema === 1 && index.version === previous.indexVersion && access.version === previous.folderVersion) return previous;
+  if (previous?.schema === 2 && index.version === previous.indexVersion && access.version === previous.folderVersion) return previous;
   const ids = Object.keys(index.cards).filter(id => {
     if (index.cards[id]?.status !== 'PUBLISHED') return false;
     if (!index.entries[id]) error();
@@ -62,42 +65,12 @@ export async function buildLibrary(fb, previous) {
       snapshot.bank.forEach((q,position)=>{
         const key=parse(q).id;
         if (rows.has(key) && (!restricted || rows.get(key).restricted)) return;
-        rows.set(key,{id:key,stable:stamp([id,q.id]),training:id,version:training.version,position,restricted});
+        rows.set(key,{...parse(q),origin:'documents',active:true,stable:stamp([id,q.id]),
+          sourceTraining:id,sourceVersion:training.version,sourceQuestionId:q.id,restricted});
       });
     });
   }
-  const result = {schema:1,indexVersion:index.version,folderVersion:access.version,documents,items:[...rows.values()]};
+  const result = {schema:2,indexVersion:index.version,folderVersion:access.version,documents,items:[...rows.values()]};
   if (new TextEncoder().encode(JSON.stringify(result)).length > 720000) throw fiError('QUIZ_BANK_LIMIT',409);
   return result;
-}
-
-export async function liveQuizAccess(fb, actor, group, library) {
-  const [grant, folders, index] = await fb.getMany([['documentAccessEmails',actor.email],policyKey,indexKey]);
-  const groups=documentGroupsFromAccess(grant,actor.email);
-  const access=parseTrainingFolderAccess(folders);
-  if (!access || !index?.complete || !index.cards || !index.entries || index.version!==library.indexVersion ||
-      access.version!==library.folderVersion) error();
-  const team=group==='team';
-  const permits = item => {
-    if (item.restricted && !team) return false;
-    if (!item.training) return true;
-    const card=index.cards[item.training], path=index.entries[item.training];
-    return card?.status==='PUBLISHED' && Array.isArray(path) && trainingPathAllowed(access,path)
-      && groups.includes(card.audienceGroup) && (!adminDoc(card,path) || team);
-  };
-  async function load(item) {
-    if (!permits(item)) error();
-    if (!item.training) return item;
-    const id=item.training;
-    const [source, snapshot]=await fb.getMany([['htmlTrainings',id],['htmlTrainingVersions',id+'_v'+item.version]],
-      [...fields,'trainingId','bank']);
-    if (source?.status!=='PUBLISHED' || source.version!==item.version || snapshot?.version!==item.version ||
-        snapshot.trainingId!==id || !groups.includes(source.audienceGroup) ||
-        !trainingPathAllowed(access,trainingAccessPath(source)) || (adminDoc(source,trainingAccessPath(source)) && !team)) error();
-    const q=snapshot.bank?.[item.position];
-    const row=parse(q);
-    if (item.id!==row.id || item.stable!==stamp([id,q.id])) error();
-    return row;
-  }
-  return {permits,load};
 }

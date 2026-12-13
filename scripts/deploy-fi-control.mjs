@@ -51,7 +51,7 @@ try{
  demand(modes.length===1,'FI_DEPLOY_MODE_REQUIRED');
  const pilot=modes[0]==='--apply-pilot',updating=modes[0]==='--update-production',production=updating||modes[0]==='--apply-production';
  const target=JSON.parse(await readFile(config,'utf8'));
- demand(target.name===worker&&target.account_id===account&&['FI_CONTROL_ENABLED','FI_AI_ENABLED'].every(k=>target.vars[k]==='false')&&target.vars.FI_REQUIRE_APP_CHECK==='true','FI_DEPLOY_CONFIG_INVALID');
+ demand(target.name===worker&&target.account_id===account&&['FI_CONTROL_ENABLED','FI_QUIZ_ENABLED','FI_AI_ENABLED'].every(k=>target.vars[k]==='false')&&target.vars.FI_REQUIRE_APP_CHECK==='true','FI_DEPLOY_CONFIG_INVALID');
  const token=await firebaseCliAccountToken(owner);
  const billing=await json(`https://cloudbilling.googleapis.com/v1/projects/${project}/billingInfo`,{token});
  demand(billing.billingEnabled===false,'FI_BILLING_ENABLED');
@@ -92,7 +92,7 @@ try{
  const folderActive=updating&&(await cf(path+'/workers/scripts/'+worker+'/settings')).bindings
   .some(binding=>binding.name==='FI_FOLDER_MANAGEMENT_ENABLED'&&binding.text==='true');
  if(folderActive)demand(has(priorSecrets,'FOLDER_POLICY_SERVICE_ACCOUNT_JSON'),'FI_FOLDER_SECRET_MISSING');
- const overrides=production?['FI_CONTROL_ENABLED:true','FI_AI_ENABLED:true',...(folderActive?['FI_FOLDER_MANAGEMENT_ENABLED:true']:[])]:pilot?['FI_PILOT_ENABLED:true']:[];
+ const overrides=production?['FI_CONTROL_ENABLED:true','FI_QUIZ_ENABLED:true','FI_AI_ENABLED:true',...(folderActive?['FI_FOLDER_MANAGEMENT_ENABLED:true']:[])]:pilot?['FI_PILOT_ENABLED:true']:[];
  run(['deploy','--config',config,...overrides.flatMap(value=>['--var',value])]);
  if(!has(priorSecrets,'FI_SERVICE_ACCOUNT_JSON')){
   stage='STORE_WORKER_CREDENTIAL';
@@ -106,7 +106,7 @@ try{
   try{
    const health=await json(endpoint+'/health');
    const blocked=await fetch(endpoint+'/v1/control',{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},body:'{"action":"search","input":{"query":"teste"}}',redirect:'error',signal:AbortSignal.timeout(10000)});
-   verified=health.projectId===project&&health.controlEnabled===production&&health.aiEnabled===production&&health.monthlyEnabled===false&&health.pilotEnabled===pilot&&blocked.status===(production?403:503)&&(await blocked.json()).code===(production?'FI_APP_CHECK_REQUIRED':'FI_NOT_READY');
+   verified=health.projectId===project&&health.controlEnabled===production&&health.quizEnabled===production&&health.aiEnabled===production&&health.monthlyEnabled===false&&health.pilotEnabled===pilot&&blocked.status===(production?403:503)&&(await blocked.json()).code===(production?'FI_APP_CHECK_REQUIRED':'FI_NOT_READY');
   }catch{}
   if(!verified)await new Promise(resolve=>setTimeout(resolve,2000));
  }
@@ -115,7 +115,7 @@ try{
   const unauthenticated=await fetch(endpoint+'/v1/pilot',{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},body:'{"action":"service.status","input":{}}',redirect:'error',signal:AbortSignal.timeout(10000)});
   demand(unauthenticated.status===403&&(await unauthenticated.json()).code==='FI_APP_CHECK_REQUIRED','FI_PILOT_AUTH_GUARD_FAILED');
  }
- const report={project,worker,endpoint,ruleset,controlEnabled:production,aiEnabled:production,monthlyEnabled:false,pilotEnabled:pilot,firestoreBillingEnabled:false,cloudCredentialInstalled:true,serviceCredentialValidatedLocally:true,source:await readFile('worker-fi-control/worker.js','utf8').then(s=>createHash('sha256').update(s).digest('hex')),at:new Date().toISOString()};
+ const report={project,worker,endpoint,ruleset,controlEnabled:production,quizEnabled:production,aiEnabled:production,monthlyEnabled:false,pilotEnabled:pilot,firestoreBillingEnabled:false,cloudCredentialInstalled:true,serviceCredentialValidatedLocally:true,source:await readFile('worker-fi-control/worker.js','utf8').then(s=>createHash('sha256').update(s).digest('hex')),at:new Date().toISOString()};
  await writeFile(`${directory}/deployment.json`,JSON.stringify(report,null,2)+'\n');
  console.log(JSON.stringify(report));
 }catch(error){

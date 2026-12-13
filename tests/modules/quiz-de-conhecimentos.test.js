@@ -36,7 +36,7 @@ function fixture() {
     serial = work.catch(()=>{});
     return work;
   };
-  const fb = {getMany: async keys => {
+  const fb = {get:async (collection,id)=>collection==='managementAreas'&&id==='area-coordenacao-clinica'?{active:true}:null,getMany: async keys => {
     const index={version:1,complete:true,entries:{},cards:{}},access={version:1,disabled:[]};
     if (!keys.length) return [];
     if (keys[0][0]==='htmlTrainingSettings') return [index,access,policy];
@@ -171,7 +171,7 @@ test('Worker exige identidade Google e usa o horário de entrada do servidor', a
   assert.match(readFileSync('firestore.fk.rules','utf8'),/let required = ruleId in \['fi-quiz-bonus'/);
 });
 
-function withLibrary(h, kind, {flip=false, deny=false}={}) {
+function withLibrary(h, kind, {flip=false}={}) {
   const get=h.fb.getMany;
   const index={complete:true, version:2, entries:{a:['Documentos administrativos'], b:['Protocolos']},
     cards:{a:{status:'PUBLISHED',audienceGroup:'RESTRICTED'},b:{status:'PUBLISHED',audienceGroup:'GENERAL'}}};
@@ -180,10 +180,6 @@ function withLibrary(h, kind, {flip=false, deny=false}={}) {
   const source={a:[quiz('one','Questão administrativa')],b:[quiz('two','Questão geral'),quiz('three','Questão além da avaliação')]};
   h.fb.getMany=async keys=>{
     if (keys[0]?.[0]==='htmlTrainingSettings') return [index,folder,h.policy];
-    if (keys[0]?.[0]==='documentAccessEmails') {
-      const email=keys[0][1];
-      return [{id:email,email,active:true,groups:deny?['GENERAL']:['GENERAL','RESTRICTED']},folder,index];
-    }
     if (keys.length&&keys.every(([c])=>['htmlTrainings','htmlTrainingVersions'].includes(c))) return keys.map(([c,k])=>{
       const id=k.split('_v')[0];
       return c==='htmlTrainings'?{...index.cards[id],folderPath:index.entries[id],category:index.entries[id][0],version:1}:
@@ -199,54 +195,43 @@ function withLibrary(h, kind, {flip=false, deny=false}={}) {
   }};
   const run=createQuiz({fk,fb:h.fb,people,clock:()=>now,draw:n=>flip?n-1:0});
   const call=(action,data={},who=user)=>run(who,'quiz.'+action,data);
-  return {call,source,index,time:t=>now=t};
+  const sync=()=>h.edit('sync');
+  return {call,source,index,time:t=>now=t,sync};
 }
 
-test('acervo completo e banco próprio juntos, sem expor o gabarito nem repetir a questão entre pessoas',async()=>{
-  const h=fixture(); const {call}=withLibrary(h,'EFETIVO');
+test('acervo copiado para o banco privado, unido às questões próprias e sem expor o gabarito',async()=>{
+  const h=fixture(); const {call,sync}=withLibrary(h,'EFETIVO');
+  await sync();
   await h.add();
   await assert.rejects(h.edit('import',{questions:[{...question,question:'  QUESTÃO    ADMINISTRATIVA  '}]}),/DUPLICATE/);
-  const bank=await h.edit('schedule',windowInput);
+  const bank=await h.call('bank',{},admin);
   assert.deepEqual(bank.library,{documents:2,general:2,restricted:1});
   assert.equal(bank.items.length,1);
   assert(!JSON.stringify(bank).includes('Questão administrativa'));
+  const copied=h.docs.get('functionalQuiz/bank').items;
+  assert.equal(copied.filter(item=>item.origin==='documents').length,3);
+  assert.equal(copied.filter(item=>item.origin==='documents'&&item.restricted).length,1);
+  assert(copied.every(item=>item.active));
+  await h.edit('schedule',windowInput);
   const {slot}=await call('offer');
   const a=await call('start',{slot});
   assert.equal(a.question,'Questão administrativa');
-  assert(!('correctOptionId' in a));
+  assert(!('correct' in a));
   const b=await call('start',{slot},manager);
   assert.equal(b.question,'Questão geral');
   assert.notEqual(b.question,a.question);
   assert.deepEqual(await call('answer',{attempt:a.attempt,choice:a.options.indexOf('Sim')}),{state:'correct',points:1});
 });
 
-for (const group of ['RESIDENTE_1','SUBSTITUTO']) test(group+' só recebe gerais, inclusive além das cinco selecionadas, e esgota sem repetir',async()=>{
-  const h=fixture(); const {call,time}=withLibrary(h,group);
-  await h.add();
-  const seen=new Set();
-  for (let i=0;i<4;i++) {
-    time(start+i*3600000);h.clock(start+i*3600000);
-    await h.edit('schedule',{date:windowInput.date,start:(10+i)+':00',end:(11+i)+':00'});
-    const offer=await call('offer');
-    if(i===3){assert.equal(offer.state,'available');assert.equal((await call('start',{slot:offer.slot})).state,'empty');break;}
-    assert.equal(offer.state,'available');
-    const next=await call('start',{slot:offer.slot});
-    assert.notEqual(next.question,'Questão administrativa');
-    assert(!seen.has(next.question));
-    seen.add(next.question);
-  }
-  assert.deepEqual(seen,new Set(['Questão geral','Questão além da avaliação',question.question]));
-});
-
-test('sem autorização documental restrita, nem um efetivo recebe a questão administrativa',async()=>{
-  const h=fixture(); const {call,index}=withLibrary(h,'EFETIVO',{deny:true});
+for (const group of ['RESIDENTE_1','SUBSTITUTO']) test(group+' recebe o acervo geral, sem perguntas administrativas',async()=>{
+  const h=fixture(); const {call,sync}=withLibrary(h,group);
+  await sync();
   await h.edit('schedule',windowInput);
   const {slot}=await call('offer');
   const q=await call('start',{slot});
   assert.equal(q.question,'Questão geral');
-  index.version++;
-  await assert.rejects(call('answer',{attempt:q.attempt,choice:0}),/SOURCE_CHANGED/);
-  assert.equal(h.docs.has('functionalContributionTotals/user'),false);
+  assert(!('correct' in q));
+  assert.equal(h.docs.get('functionalQuiz/bank').items.some(row=>row.restricted&&!row.sourceTraining),false);
 });
 
 import {createQuizBanner} from '../../src/quiz-banner.js';
@@ -297,19 +282,19 @@ test('sem rodada, o controle de identidade não precisa ler perfil, permissões 
   assert.equal(reads,1);
 });
 
-test('encerramento e repetição de resposta não releem os bancos, a versão da FB ou regras de pontuação',async()=>{
-  const h=fixture(); const {call}=withLibrary(h,'EFETIVO');
+test('a cópia do acervo é usada sem reler as questões na FB ao responder',async()=>{
+  const h=fixture(); const {call,sync}=withLibrary(h,'EFETIVO');
+  await sync();
   await h.edit('schedule',windowInput);
   const offer=await call('offer'),q=await call('start',{slot:offer.slot});
-  const original=h.fb.getMany;
-  h.fb.getMany=async keys=>{
-    assert(!keys.some(([collection])=>['htmlTrainingVersions','htmlTrainings'].includes(collection)));
-    return original(keys);
-  };
+  let sourceReads=0;
+  const originalMany=h.fb.getMany,originalGet=h.fb.get;
+  h.fb.getMany=async keys=>{sourceReads+=keys.filter(([collection])=>['htmlTrainingVersions','htmlTrainings','htmlTrainingSettings','documentAccessEmails'].includes(collection)).length;return originalMany(keys);};
+  h.fb.get=async (...args)=>{if(['htmlTrainingVersions','htmlTrainings','htmlTrainingSettings','documentAccessEmails'].includes(args[0]))sourceReads++;return originalGet(...args);};
   h.calls.length=0;
   const data={attempt:q.attempt,choice:q.options.indexOf('Sim')};
   await call('answer',data);
-  assert.equal(h.calls.length,5);
+  assert.equal(sourceReads,0);
   assert.equal(h.calls.some(k=>/bank|library|functionalScoringRules|functionalPerformanceRuntime/.test(k)),false);
   h.calls.length=0;
   await call('answer',data);

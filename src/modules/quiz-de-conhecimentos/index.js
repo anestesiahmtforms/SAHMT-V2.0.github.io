@@ -36,7 +36,7 @@ export async function mount(panel, {signal, isCurrent, request}) {
         QUIZ_EMPTY: 'Inclua questões no banco próprio ou publique documentos com questões.',
         QUIZ_WINDOW_INVALID: 'Escolha um período válido com pelo menos 30 segundos restantes.',
         QUIZ_WINDOW_EXISTS: 'Há um período ativado. Encerre-o antes de alterar o banco.',
-        QUIZ_DUPLICATE: 'O arquivo tem uma pergunta repetida ou que já consta em Gestão de Documentos.',
+        QUIZ_DUPLICATE: 'Há uma pergunta repetida no banco próprio ou no acervo publicado.',
         QUIZ_CHANGED: 'O banco mudou. Recarregue antes de continuar.',
         QUIZ_INPUT_INVALID: 'Confira o arquivo JSON, o enunciado, as alternativas e o índice da resposta correta.',
         QUIZ_BANK_LIMIT: 'O banco atingiu o limite de armazenamento.',
@@ -86,9 +86,18 @@ export async function mount(panel, {signal, isCurrent, request}) {
     const source = make('section', '', 'quiz-source');
     const library = bank.library;
     source.append(make('h3', 'Gestão de Documentos'),
-      make('p', library ? library.documents + ' documentos · ' + library.general + ' questões gerais · ' +
-        library.restricted + ' somente para efetivos.' : 'O acervo será conferido ao ativar.'),
-      make('p', 'As questões publicadas e o banco próprio são consultados no envio. O servidor sorteia uma questão inédita e embaralha as alternativas.'));
+      make('p', library?.documents ? library.documents + ' documentos · ' + library.general + ' questões gerais · ' +
+        library.restricted + ' somente para efetivos.' : 'As questões publicadas ainda não foram copiadas para o banco do Quiz.'),
+      make('p', (bank.totalQuestions ?? (library.general + library.restricted)) + ' questões no banco · ' +
+        (bank.totalGeneral ?? library.general) + ' gerais · ' + (bank.totalRestricted ?? library.restricted) +
+        ' somente para efetivos · ' + (bank.activeCount ?? 0) + ' no sorteio.'),
+      make('p', 'A cópia fica no banco privado da FK. A participação não consulta novamente as questões na Gestão de Documentos. O servidor sorteia uma questão inédita e embaralha as alternativas.'));
+    if (bank.canSchedule) {
+      const sync = button('Atualizar questões de Gestão de Documentos');
+      sync.disabled = Boolean(bank.slot);
+      sync.onclick = () => execute('quiz.sync', {revision}, 'Questões publicadas copiadas para o banco do Quiz.');
+      source.append(sync);
+    }
 
     const schedule = make('section', '', 'quiz-release');
     schedule.append(make('h3', 'Liberação pelo administrador'));
@@ -136,7 +145,7 @@ export async function mount(panel, {signal, isCurrent, request}) {
 
     const bankPanel = make('section', '', 'quiz-bank');
     const form = make('form');
-    const label = make('label', 'Importar arquivo JSON preparado fora do Quiz. Cada pergunta deve ter enunciado, alternativas e o índice da correta começando em zero.');
+    const label = make('label', 'Importar arquivo JSON com enunciado, alternativas, índice da correta começando em zero e comentário opcional.');
     const model = make('a', 'Baixar modelo JSON');
     model.href = (import.meta.env?.BASE_URL ?? '/') + 'quiz-banco-proprio-modelo.json';
     model.download = 'quiz-banco-proprio-modelo.json';
@@ -157,14 +166,23 @@ export async function mount(panel, {signal, isCurrent, request}) {
     const list = make('div');
     for (const item of [...bank.items].reverse()) {
       const row = make('details');
-      row.append(make('summary', (item.active ? 'No sorteio · ' : 'Fora do sorteio · ') + item.question));
+      const status = item.origin === 'documents-generated' && !item.active ? 'Rascunho · ' :
+        item.active ? 'No sorteio · ' : 'Fora do sorteio · ';
+      row.append(make('summary', status + item.question));
       const options = make('ol');
       item.options.forEach((option, index) => options.append(make('li', option + (index === item.correct ? ' · Correta' : ''))));
+      row.append(options);
+      if (item.comment) {
+        row.append(make('p', 'Comentário: ' + item.comment));
+        const sourceLabel = [item.sourceTitle, item.sourceSection,
+          item.sourceVersion ? 'versão ' + item.sourceVersion : ''].filter(Boolean).join(' · ');
+        if (sourceLabel) row.append(make('p', 'Fonte: ' + sourceLabel));
+      }
       const toggle = button(item.active ? 'Retirar do sorteio' : 'Incluir no sorteio');
       toggle.disabled = Boolean(bank.slot);
       toggle.onclick = () => execute('quiz.toggle', {id:item.id, active:!item.active, revision},
         item.active ? 'Questão retirada do sorteio.' : 'Questão incluída no sorteio.');
-      row.append(options, toggle);
+      row.append(toggle);
       list.append(row);
     }
     if (!bank.items.length) list.append(make('p', 'O banco ainda está vazio.'));
