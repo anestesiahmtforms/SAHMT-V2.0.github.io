@@ -42,9 +42,9 @@ async function verifyAppCheck(token,{fetchImpl,now=Date.now}){
  }catch{throw fiError('FI_APP_CHECK_REQUIRED',403);}
 }
 export function createFiActorVerifier({store,verifySession=verifyFaSession,fetchImpl=fetch,now=Date.now}){
- return async(request,env,{participant=false}={})=>{
+ return async(request,env,{participant=false,googleActor=false}={})=>{
   if(env.FI_REQUIRE_APP_CHECK==='true')await verifyAppCheck(request.headers.get('X-Firebase-AppCheck'),{fetchImpl,now});
-  const identity=await verifySession(request.headers.get('Authorization'),{apiKey:env.FA_PUBLIC_API_KEY,fetchImpl,now});
+  const identity=await verifySession(request.headers.get('Authorization'),{apiKey:env.FA_PUBLIC_API_KEY,fetchImpl,now,googleActor});
   if(identity.emailVerified!==true)throw fiError('FI_FORBIDDEN',403);
   const path=`projects/${FA}/databases/(default)/documents/users/${identity.uid}`;
   const response=await fetchImpl('https://firestore.googleapis.com/v1/'+path,{headers:{Authorization:request.headers.get('Authorization'),...(request.headers.get('X-Firebase-AppCheck')?{'X-Firebase-AppCheck':request.headers.get('X-Firebase-AppCheck')}:{})},redirect:'manual',signal:AbortSignal.timeout(15000)});

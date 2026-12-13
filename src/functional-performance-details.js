@@ -5,7 +5,7 @@ import {obligationScoreTopic,scoreActivityCard,scoredActivityCards,scoreEntryTop
 
 const formatter=new Intl.NumberFormat('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:6});
 
-const separateCards=['OCCURRENCES','MONTHLY','CLINICAL_EDUCATION','CONTRIBUTION','ADMINISTRATIVE_ADJUSTMENT'].map(scoreActivityCard);
+const separateCards=['OCCURRENCES','MONTHLY','QUIZ','CLINICAL_EDUCATION','CONTRIBUTION','ADMINISTRATIVE_ADJUSTMENT'].map(scoreActivityCard);
 const detailsCards=scoredActivityCards.filter(theme=>!separateCards.includes(theme));
 
 export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new Set(),{

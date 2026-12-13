@@ -342,7 +342,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       return renderScoreTopic(scoreActivityCard(source),rows,shortcut+renderScoreHistory(rows,row=>'<li><div><strong>'+escapeHtml(row.title)+'</strong>'+
         (row.when?'<small>'+escapeHtml(formatDisplayDateTime(row.when))+'</small>':'')+'</div><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>'),color,{available:!!contributions});
     };
-    const reviews=reviewTopic('CLINICAL_EDUCATION',1)+reviewTopic('CONTRIBUTION',3)+reviewTopic('ADMINISTRATIVE_ADJUSTMENT',2);
+    const reviews=reviewTopic('QUIZ',4)+reviewTopic('CLINICAL_EDUCATION',1)+reviewTopic('CONTRIBUTION',3)+reviewTopic('ADMINISTRATIVE_ADJUSTMENT',2);
     const reviewsStatus=contributions?'':contributionsFailed?'<p role="status">Histórico das contribuições indisponível no momento.</p>'+
         '<button type="button" class="secondary-button" data-contribution-history>Tentar carregar o histórico</button>'
         :'<p role="status">Carregando o histórico das contribuições…</p>';

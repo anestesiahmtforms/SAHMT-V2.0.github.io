@@ -1,0 +1,131 @@
+// One availability check per signed-in visit. No polling, local answers or timers at rest.
+export function createQuizBanner(send, {now = () => performance.now()} = {}) {
+  let owner, view, model, pending, controller;
+  function hide() {
+    if (!view) return;
+    clearTimeout(view.timer);
+    view.dialog.close();
+    view.dialog.remove();
+    view = null;
+  }
+  function reset() {
+    hide();
+    controller?.abort();
+    controller = owner = model = pending = null;
+  }
+  function refresh(action, input = {}) {
+    if (pending || !view?.current()) return;
+    const request = new AbortController();
+    controller = request;
+    pending = action;
+    paint();
+    void send(action, input, owner, {signal: request.signal}).then(data => {
+      if (controller !== request) return;
+      model = data.state === 'question' ? {...data, until: now() + data.remainingMs} :
+        data.state === 'available' ? {...data, until: now() + data.availableMs} : data;
+    }).catch(error => {
+      if (controller !== request) return;
+      if (action === 'quiz.offer' || error.code === 'FI_FORBIDDEN') model = {state: 'empty'};
+      else model = {state: 'retry', action, input};
+    }).finally(() => {
+      if (controller !== request) return;
+      pending = null;
+      if (model?.state === 'empty' && action !== 'quiz.offer') model = {state: 'closed'};
+      paint();
+    });
+  }
+
+  function paint() {
+    if (!view?.current()) return;
+    const {dialog, doc} = view;
+    const el = (tag, text, cls = '') => {
+      const node = doc.createElement(tag);
+      node.className = cls;
+      node.textContent = text;
+      return node;
+    };
+    const button = (name, onClick, cls = 'secondary-button') => {
+      const node = el('button', name, cls);
+      node.type = 'button';
+      node.onclick = onClick;
+      return node;
+    };
+    clearTimeout(view.timer);
+    if (pending === 'quiz.offer') return;
+    if (!model || ['done', 'empty', 'dismissed'].includes(model.state)) return hide();
+    const dismiss = () => {
+      if (!pending) model = {state: 'dismissed'};
+      hide();
+    };
+    const head = el('div', 'EDUCAÇÃO CONTINUADA', 'quiz-kicker');
+    const title = el('h2', 'Quiz de Conhecimentos');
+    title.id = 'quiz-banner-title';
+    dialog.replaceChildren(head, title);
+    dialog.oncancel = event => {event.preventDefault(); dismiss();};
+    if (pending) {
+      dialog.append(el('p', pending === 'quiz.answer' ? 'Conferindo sua resposta…' : 'Sorteando a questão…'));
+    } else if (model.state === 'available') {
+      const remaining = model.until - now();
+      if (!Number.isFinite(remaining) || remaining <= 0) return hide();
+      view.timer = setTimeout(() => {model = {state: 'empty'}; hide();}, remaining);
+      dialog.append(el('p', 'Uma tentativa neste período. Você tem ' + model.durationMs / 1000 +
+        ' segundos para acertar e ganhar ' + model.points + (model.points === 1 ? ' ponto.' : ' pontos.')),
+        button('Responder', () => {
+          if (now() < model.until) refresh('quiz.start', {slot: model.slot});
+          else hide();
+        }, 'primary-button'), button('Agora não', dismiss));
+    } else if (model.state === 'question') {
+      const attempt = model;
+      const countdown = el('span', '', 'quiz-time');
+      countdown.setAttribute('role', 'timer');
+      head.append(countdown);
+      const options = el('div', '', 'quiz-options');
+      attempt.options.forEach((option, i) => {
+        const select = button(String.fromCharCode(65 + i) + ' · ' + option, () => {
+          if (model !== attempt || pending || now() >= attempt.until) return;
+          refresh('quiz.answer', {attempt: attempt.attempt, choice: i});
+        });
+        options.append(select);
+      });
+      dialog.append(el('h3', attempt.question), options);
+      const tick = () => {
+        if (model !== attempt || pending || !view?.current()) return;
+        const left = attempt.until - now();
+        if (left <= 0) {
+          model = {state: 'expired'};
+          paint();
+          return;
+        }
+        countdown.textContent = Math.ceil(left / 1000) + ' s';
+        view.timer = setTimeout(tick, Math.min(250, left));
+      };
+      tick();
+      if (model !== attempt) return;
+    } else if (model.state === 'retry') {
+      dialog.append(el('p', 'A conexão foi interrompida. A tentativa mantém o prazo original.'),
+        button('Tentar novamente', () => refresh(model.action, model.input)), button('Fechar', dismiss));
+    } else {
+      const result = model.state === 'closed' ? 'Este período do Quiz já foi encerrado.' :
+        model.state === 'correct' ? 'Acertou! +' + model.points +
+        (model.points === 1 ? ' ponto' : ' pontos') + ' em Funcional › Desempenho em Atividades.' :
+        model.state === 'incorrect' ? 'Resposta incorreta. Sem desconto de pontos.' : 'Tempo esgotado. Sem desconto de pontos.';
+      dialog.append(el('p', result), button('Fechar', dismiss, 'primary-button'));
+    }
+    if (!dialog.open) dialog.showModal();
+  }
+  function show(root, uid, current, reopening = false) {
+    if (uid !== owner) reset();
+    else hide();
+    if (reopening && !pending && ['empty', 'done', 'available', 'dismissed', 'question'].includes(model?.state)) model = null;
+    owner = uid;
+    const doc = root.ownerDocument;
+    const dialog = doc.createElement('dialog');
+    dialog.className = 'quiz-banner';
+    dialog.setAttribute('aria-labelledby', 'quiz-banner-title');
+    root.append(dialog);
+    view = {dialog, doc, current: () => root.isConnected && current() && owner === uid};
+    if (!model && !pending) refresh('quiz.offer');
+    else if (pending !== 'quiz.offer') paint();
+  }
+  return {show, hide, reset};
+}

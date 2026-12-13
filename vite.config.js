@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {validateAppPublication} from './scripts/lib/app-publication.js';
 import {GOOGLE_PROJECT_CONFIG} from './src/google-project-auth-config.js';
 import {assertGoogleProjectAuthRelease} from './scripts/lib/google-project-auth-release.js';
+import {moduleCatalog} from './scripts/lib/module-catalog.js';
 import {dosimetryOcrAssets} from './scripts/lib/dosimetry-ocr-vite.js';
 
 const target = process.env.SAHMT_DEPLOYMENT_TARGET || 'FA';
@@ -15,7 +16,7 @@ export default defineConfig(({mode,command})=>{
   if(command==='build')assertGoogleProjectAuthRelease({enabled:env.VITE_GOOGLE_PROJECT_AUTH_ENABLED,entries:GOOGLE_PROJECT_CONFIG,target,
     legacyEnabled:['VITE_FIREBASE_PROJECT_AUTH_ENABLED','VITE_FIREBASE_PROJECT_AUTH_AUTO_CONNECT_ENABLED','VITE_MANAGEMENT_FA_FIRST_LOGIN_ENABLED'].some(key=>env[key]==='true')});
   return {
-  plugins: [dosimetryOcrAssets()],
+  plugins: [dosimetryOcrAssets(), moduleCatalog(target)],
   define: {
     __SAHMT_DEPLOYMENT__: JSON.stringify({target, externalManagementEnabled:process.env.SAHMT_FB_CUTOVER === 'true'}),
     ...(publication?{__SAHMT_PUBLISHED_APP_VERSION__:JSON.stringify(publication.appVersion)}:{})

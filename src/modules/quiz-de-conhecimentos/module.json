@@ -1,0 +1,19 @@
+{
+  "id": "quiz-de-conhecimentos",
+  "title": "Quiz de Conhecimentos",
+  "description": "Coordenação Clínica · Educação Continuada",
+  "enabled": true,
+  "access": "members",
+  "placement": "clinical",
+  "folder": "gestao/area-coordenacao-clinica",
+  "actions": [
+    "quiz.bank",
+    "quiz.add",
+    "quiz.toggle",
+    "quiz.schedule",
+    "quiz.stop"
+  ],
+  "scoreRules": [
+    "fi-quiz-bonus"
+  ]
+}

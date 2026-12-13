@@ -76,7 +76,13 @@ test('a consolidated scoring rule requires a matching immutable revision',async(
   await assertSucceeds(save(owner,{version:3,points:0,revisions:[{points,version,updatedAt}]}));
   await assertFails(save(owner,{version:4,points:5,revisions:null}));
   await assertSucceeds(save(owner,{id:'absence-debit',revisions:null}));
-  for(const key of ['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack']){
+  for (const [table,id] of [['functionalQuiz','bank'],['functionalQuiz','window'],['functionalQuizProgress','member']]) {
+    await assertFails(getDoc(doc(member,table,id)));
+    await assertFails(setDoc(doc(member,table,id),{active:true}));
+    await assertFails(getDoc(doc(owner,table,id)));
+    await assertFails(setDoc(doc(owner,table,id),{active:true}));
+  }
+  for(const key of ['fi-quiz-bonus','fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack']){
     await assertFails(save(member,{id:key,updatedBy:'member'}));
     await assertFails(save(owner,{id:key,points:0}));
     await assertFails(save(owner,{id:key,revisions:null}));
@@ -161,7 +167,7 @@ test('only the administrator can post an immutable themed adjustment with the ex
  }finally{await env.cleanup();}
 });
 
-test('Central integra as 13 regras simuladas sem substituir as versões existentes',async()=>{
+test('Central integra as 13 regras originais e o Quiz sem substituir as versões existentes',async()=>{
  const {scoringSections}=await import('../src/scoring-sections.js');
  const env=await initializeTestEnvironment({projectId:'demo-sahmt-fk-central',
   firestore:{rules:await readFile(new URL('../firestore.fk.rules',import.meta.url),'utf8')}});
@@ -172,7 +178,8 @@ test('Central integra as 13 regras simuladas sem substituir as versões existent
   await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'functionalScoringRules','document-read'),original));
   const proposed=scoringSections.flatMap(({title,items})=>items.filter(([id])=>/^(participation-|professional-proof|vaccination-|obligation-|fi-)/.test(id))
    .map(([id,activity])=>({id,module:title,activity,points:id.endsWith('-minimum')?2:1})));
-  assert.equal(proposed.length,13);
+  assert.equal(proposed.length,14);
+  assert.equal(proposed.find(row=>row.id==='fi-quiz-bonus').points,1);
   function write(invalid=false){
    const batch=writeBatch(db);
    for(const {id,...data} of proposed)batch.set(doc(rules,id),{...data,version:1,revisions:[],updatedAt:serverTimestamp(),updatedBy:'owner',
@@ -184,7 +191,7 @@ test('Central integra as 13 regras simuladas sem substituir as versões existent
   await assertSucceeds(write());
   await assertFails(write());
   const after=new Map((await getDocs(rules)).docs.map(d=>[d.id,d.data()]));
-  assert.equal(after.size,14);
+  assert.equal(after.size,15);
   assert.deepEqual(after.get('document-read'),original);
   for(const {id,points} of proposed){
    assert.equal(after.get(id).points,points);

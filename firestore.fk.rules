@@ -25,7 +25,7 @@ service cloud.firestore {
 
     match /functionalScoringRules/{ruleId} {
       function validRevisions(d, previous) {
-        let required = ruleId in ['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack','document-read','document-exam','event-pre','event-final','indicator-input',
+        let required = ruleId in ['fi-quiz-bonus','fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack','document-read','document-exam','event-pre','event-final','indicator-input',
           'indicator-analysis','indicator-pre','indicator-final','participation-climate','participation-stress',
           'participation-epidemiological','professional-proof','vaccination-history','vaccination-proof',
           'obligation-self','obligation-late','obligation-monthly'];
@@ -47,7 +47,7 @@ service cloud.firestore {
         return d.keys().hasOnly(['module','activity','points','version','updatedAt','updatedBy','revisions']) &&
           d.module is string && d.module.size() > 0 && d.module.size() <= 100 &&
           d.activity is string && d.activity.size() > 0 && d.activity.size() <= 240 &&
-          d.points is int && d.points >= (ruleId in ['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack'] ? 1 : 0) && d.points <= 1000 &&
+          d.points is int && d.points >= (ruleId in ['fi-quiz-bonus','fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack'] ? 1 : 0) && d.points <= 1000 &&
           d.version is int && d.updatedBy == request.auth.uid && d.updatedAt == request.time;
       }
       allow list: if scoreAdmin();

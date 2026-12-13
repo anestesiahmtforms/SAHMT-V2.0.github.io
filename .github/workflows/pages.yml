@@ -36,6 +36,8 @@ jobs:
           java-version: '21'
       - name: Install dependencies
         run: npm ci
+      - name: Validate PWA module catalog and contracts
+        run: npm run modules:check
       - name: Install Cloud Functions dependencies
         run: npm ci --prefix functions
       - name: Validate vaccination and private professional documents

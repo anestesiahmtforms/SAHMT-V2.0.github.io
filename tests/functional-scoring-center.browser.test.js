@@ -54,11 +54,11 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     });
     page.setDefaultTimeout(5000);
     const menu=page.locator('.score-menu-button'),modal=page.locator('.score-theme-dialog');
-    assert.equal(await menu.count(),14);
+    assert.equal(await menu.count(),15);
     const coverage=page.locator('.score-coverage');
-    assert.match(await coverage.locator('summary').textContent(),/2 de 23 cadastradas/);
+    assert.match(await coverage.locator('summary').textContent(),/2 de 24 cadastradas/);
     await coverage.locator('summary').click();
-    assert.equal(await coverage.locator('li').count(),21);
+    assert.equal(await coverage.locator('li').count(),22);
     assert.equal(await coverage.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     await coverage.locator('summary').click();
     const open=async n=>{
@@ -85,7 +85,7 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
       assert.ok(await menu.nth(3).evaluate(el=>document.activeElement===el));
     }
     await page.setViewportSize({width:320,height:568});
-    for(let i=1;i<=14;i++){
+    for(let i=1;i<=15;i++){
       await open(i);
       assert.ok(await modal.locator('.score-sections').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'tema '+i);
     }
@@ -131,7 +131,7 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     await proofs.locator('form').filter({hasText:'Primeiro comprovante do Histórico Vacinal'}).getByRole('button').click();
     await proofs.getByText('Salvo.',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.savedRules.at(-1)[0]),'vaccination-proof');
-    assert.match(await coverage.locator('summary').textContent(),/4 de 23 cadastradas/);
+    assert.match(await coverage.locator('summary').textContent(),/4 de 24 cadastradas/);
     await open(6);
     const indicators=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});
     assert.equal(await indicators.getByLabel('Ciência individual da análise final').inputValue(),'');
@@ -159,6 +159,9 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     assert.equal(await surveys.getByLabel('Desconto mensal por atividade ainda pendente').inputValue(),'');
     assert.match(await surveys.locator('dl').innerText(),/Desconto mensal a partir de janeiro de 2027/);
     await open(13);
+    assert.match(await modal.innerText(),/Quiz de Conhecimentos/);
+    assert.equal(await modal.getByRole('spinbutton').getAttribute('min'),'1');
+    await open(14);
     assert.match(await modal.innerText(),/Novo treinamento · Versão 2 · Gestão de Documentos → Treinamentos - SAHMT/);
     assert.doesNotMatch(await modal.innerText(),/Vacinas do ano · Ciclo 2027/);
     await modal.getByText('Regras anteriores e atividades fora do catálogo atual',{exact:true}).click();
@@ -184,7 +187,7 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     assert.deepEqual(await page.evaluate(()=>window.savedRules.at(-1)),[
       'TRAINING-treinamento-novo~2',{module:'Grupos de gestão',activity:'Novo treinamento · Versão 2',points:3},'admin',0
     ]);
-    await open(14);
+    await open(15);
     assert.match(await modal.locator('h3').innerText(),/Ajuste Administrativo/);
     assert.match(await modal.locator('dl').innerText(),/Somente o administrador define o valor/);
     assert.match(await modal.locator('dl').innerText(),/valor registrado uma única vez/);

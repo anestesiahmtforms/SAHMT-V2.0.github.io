@@ -25,6 +25,7 @@ export function creditActivityRuleIds(activity){
 export const scoreActivityCard=source=>Object.hasOwn(activityCards,source)?activityCards[source]:'Outras atividades';
 
 export function contributionActivitySource(source,title=''){
+  if(source==='quiz'||source==='CONTRIBUTION'&&/^Quiz de Conhecimentos · \d{4}-\d{2}-\d{2}$/.test(title))return 'QUIZ';
   if(source==='occurrence-final-ack'||/^Ciência final após cumprimento da ação de ocorrência · /.test(title))return 'OCCURRENCE_ANALYSIS';
   if(source==='indicator-final-ack'||/^Ciência final trimestral do indicador · /.test(title))return 'INDICATORS';
   if(source==='actions'||source==='CONTRIBUTION'){
@@ -68,7 +69,7 @@ export function obligationScoreTopic({kind,activityId}){
 const activityCards=Object.freeze({
   OCCURRENCES:'Registros de Ocorrências',OCCURRENCE_ANALYSIS:'Análise de Ocorrências',
   MONTHLY:'Atividades obrigatórias',TRAINING:'Treinamentos - SAHMT',SURVEY:'Atividades obrigatórias',
-  FB:'Gestão',CLINICAL_EDUCATION:'Educação Continuada',ADMINISTRATIVE_ADJUSTMENT:'Ajuste Administrativo',
+  FB:'Gestão',QUIZ:'Quiz de Conhecimentos',CLINICAL_EDUCATION:'Educação Continuada',ADMINISTRATIVE_ADJUSTMENT:'Ajuste Administrativo',
   FC:'Indicadores',INDICATORS:'Indicadores',FE:'Pesquisas - SAHMT',
   OTHER_RECORDS:'Outros registros',FG:'Checklist Diário',FJ:'Escala',
   CONTRIBUTION:'Contribuições da Equipe'
@@ -89,5 +90,6 @@ export const scoringModuleLinks=Object.freeze({
   'Ações de melhoria':{producer:'Central Administrativa · Ações',sources:['CONTRIBUTION']},
   'Tarefas de Gestão':{producer:'Central Administrativa · Ações',sources:['CONTRIBUTION']},
   'Comprovantes profissionais e vacinais':{producer:'Cadastro Profissional e Histórico Vacinal',sources:['FE']},
+  'Quiz de Conhecimentos':{producer:'Coordenação Clínica · Educação Continuada',sources:['QUIZ']},
   'Educação Continuada Institucional':{producer:'Coordenação Clínica · Educação Continuada Institucional',sources:['CLINICAL_EDUCATION']}
 });

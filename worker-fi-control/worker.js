@@ -1,3 +1,4 @@
+import {createQuiz,quizActions} from './quiz.js';
 import {createFiFolderReader} from './folders.js';
 import {createFolderPolicyStore} from '../worker-folder-policy/worker.js';
 import {inspectFolderPublication,publishFolderAvailability} from '../worker-folder-policy/publication.js';
@@ -54,11 +55,16 @@ function runtime(env,fetchImpl=fetch){
  const analysisSources=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:[...analysisActionSources,'users','occurrenceGraGrants','occurrenceDescriptionGrants','qmentumAccess','runtimePolicy'],getAccessToken,fetchImpl,readOnly:true});
  const participantGroups=createFiStore({projectId:FI_PROJECTS.FA,allowedCollections:['userCategories'],getAccessToken,fetchImpl,readOnly:true});
  const analysisScores=createFiStore({projectId:FI_PROJECTS.FK,allowedCollections:['functionalPerformanceRuntime','functionalScoringRules','functionalAnalysisActions','functionalFinalActionIndex','functionalContributionScores','functionalContributionTotals'],getAccessToken,fetchImpl});
+ const quiz=createQuiz({
+  fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['functionalQuiz','functionalQuizProgress','functionalQuizDraws','runtimePolicy','functionalPerformanceRuntime','functionalScoringRules','functionalContributionScores','functionalContributionTotals']}),
+  fb:createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,readOnly:true,allowedCollections:['managementAreas','users','runtimePolicy','htmlTrainingSettings','htmlTrainings','htmlTrainingVersions','documentAccessEmails']}),
+  people:participantGroups
+ });
  const managementTasks=createFiStore({projectId:FI_PROJECTS.FB,allowedCollections:managementTaskCollections,getAccessToken,fetchImpl,readOnly:true});
  const trainingPolicy=createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,allowedCollections:['htmlTrainingSettings'],readOnly:true});
  const policyStore=createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy'],readOnly:true});
  const folders=(administrator=false)=>createFiFolderReader({administrator,readPolicy:()=>policyStore.get('runtimePolicy','folders'),readTrainingPolicy:()=>trainingPolicy.get('htmlTrainingSettings','folders')});
- return {store,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount};
+ return {store,quiz,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -116,7 +122,8 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     return result;
    }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
-  return {async dispatch(actor,action,input){
+  return {async dispatch(actor,action,input,receivedAt){
+   if(quizActions.has(action))return rt.quiz(actor,action,input,receivedAt);
    if(action==='search'){
     await guard.start();
     const result=await boundedSearch(actor,input);
@@ -170,11 +177,12 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    if(Number(request.headers.get('Content-Length'))>196608)throw fiError('FI_BODY_LIMIT',413);
    if(pilotRoute?env.FI_PILOT_ENABLED!=='true'||env.FI_REQUIRE_APP_CHECK!=='true':env.FI_CONTROL_ENABLED!=='true')throw fiError('FI_NOT_READY');
    const requestFetch=boundedFetch(fetchImpl),rt=verifyActor&&buildServices?null:runtime(env,requestFetch);
-   const body=await boundedJson(request,196608);
+   const body=await boundedJson(request,196608),receivedAt=Date.now();
    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input'].includes(k))||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
+   const quiz=!pilotRoute&&quizActions.has(body.action);
    const actor=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,
-    {participant:!pilotRoute&&finalActions.has(body.action)});
-   if(!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!finalActions.has(body.action)&&!managementTaskActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
+    quiz?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)});
+   if(!quiz&&!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!finalActions.has(body.action)&&!managementTaskActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
    if(body.action==='monthly.generate'||body.action==='monthly.list')throw fiError('FI_NOT_FOUND',404);
    let pilot;
    if(pilotRoute){
@@ -193,7 +201,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     const result=await publishFolderAvailability({store,actor:actor.uid,data:body.input});
     return json(result,result.pending?202:200);
    }
-   return json(await (await createServices(env,rt,requestFetch,pilot,actor)).dispatch(actor,body.action,body.input));
+   return json(await (await createServices(env,rt,requestFetch,pilot,actor)).dispatch(actor,body.action,body.input,receivedAt));
   }catch(error){
    const code=/^[A-Z0-9_]{1,100}$/.test(error.code||error.message||'')?(error.code||error.message):'FI_UNAVAILABLE';
    const status=[400,401,403,404,409,413,429,503].includes(error.status)?error.status:code==='FORBIDDEN'?403:/INVALID|REQUIRED$/.test(code)?400:503;

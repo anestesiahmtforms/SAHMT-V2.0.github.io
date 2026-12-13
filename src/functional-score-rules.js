@@ -2,7 +2,7 @@ import {collection, doc, getDocFromServer, getDocsFromServer, runTransaction, se
 import {getFunctionalFirestore} from './functional-firebase.js';
 import {creditActivityRuleIds} from './scoring-activity-links.js';
 
-const consolidatedRules=new Set(['fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack','check-credit','check-debit','delay-debit',
+const consolidatedRules=new Set(['fi-quiz-bonus','fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack','check-credit','check-debit','delay-debit',
   'event-report','event-pre','event-final','indicator-input','indicator-analysis','indicator-pre',
   'indicator-final','document-read','document-exam',
   'participation-climate','participation-stress','participation-epidemiological','professional-proof','vaccination-history','vaccination-proof',

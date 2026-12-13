@@ -1,3 +1,4 @@
+import {moduleHost} from './module-host.js';
 import {isPreviewAccountEmail} from './system-account-exclusions.js';
 import {formatDisplayDate, formatDisplayDateTime} from './date-format.js';
 import {QMENTUM_TITLE} from './qmentum-catalog.js';
@@ -1066,7 +1067,8 @@ function shellView() {
   });
   const profile = session.profile;
   const modeSelector = route === 'home' && session.accountMode ? `<label class="account-mode">Modo de uso <select data-account-mode><option value="administrator"${session.accountMode === 'administrator' ? ' selected' : ''}>ADMINISTRADOR</option><option value="team"${session.accountMode === 'team' ? ' selected' : ''}>EFETIVOS</option></select></label>` : '';
-  const title = route === 'home' ? 'SAHMT' : labels[route]?.[0] || 'SAHMT';
+  const extension = route.startsWith('modulo/') ? moduleHost.resolve(route, session) : null;
+  const title = route === 'home' ? 'SAHMT' : extension?.title || labels[route]?.[0] || 'SAHMT';
   const checklistVisual = route === 'checklist' ? `<div class="checklist-visual-frame"><figure class="checklist-visual"><figcaption>Arsenal Anestésico</figcaption><img src="${import.meta.env.BASE_URL}assets/carrinho-anestesia-checklist-v2.jpg" alt="Arsenal anestésico com indicadores dos itens de verificação" loading="lazy" decoding="async"></figure></div>` : '';
   const utilityCards = route === 'management' ? managementUtilityCards() : '';
   const managementUtilities = utilityCards ? `<section class="management-utilities" aria-label="Outras áreas de Gestão"><div class="module-grid">${utilityCards}</div></section>` : '';
@@ -1092,10 +1094,11 @@ function shellView() {
       </article>` : ''}
       ${route === 'home' ? `<section class="modules-section">
         ${typeof communicationFeatureEnabled!=='undefined'&&communicationFeatureEnabled&&session.status==='signed-in'&&profile.active===true&&profile.access===true ? '<div class="comm-home-notices" data-comm-home-notices aria-live="polite"></div>' : ''}
-        <div class="module-grid">${moduleCards()}</div>
+        ${typeof moduleHost!=='undefined'&&moduleHost.quizEnabled&&deployment.target==='FA'?'<div data-quiz-banner style="display:contents"></div>':''}
+        <div class="module-grid">${moduleCards()}${typeof moduleHost !== 'undefined' ? moduleHost.cards(session, escapeHtml) : ''}</div>
         ${typeof communicationFeatureEnabled!=='undefined'&&communicationFeatureEnabled&&session.status==='signed-in'&&profile.active===true&&profile.access===true ? '<button type="button" class="secondary-button comm-inbox-shortcut" data-route="communications"><span class="comm-inbox-shortcut__icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M7 9h10 M7 13h6"/></svg></span><span>MENSAGENS RECEBIDAS</span></button>' : ''}
       </section>` : ''}
-    </section>` : `<section class="module-view panel${route === 'events' ? ' module-view--events' : route === 'labels' ? ' module-view--labels' : route === 'checklist' ? ' module-view--checklist' : route === 'management' ? ' module-view--management' : route === 'training' ? ' module-view--training' : route === 'occurrences' ? ' module-view--occurrences' : ''}">${route === 'events' || route === 'labels' || route === 'checklist' || route === 'management' || route === 'training' || route === 'occurrences' ? '' : `<p class="eyebrow">SAHMT</p><h2>${escapeHtml(title)}</h2><p>${escapeHtml(labels[route]?.[1] || 'Área administrativa do SAHMT.')}</p>`}${route === 'checklist' ? checklistCalendar : ''}${route === 'checklist' ? '' : checklistVisual}${route === 'management' ? '<div class="management-menu-scroll" aria-label="Áreas de Gestão">' : ''}${managementUtilities}${eventSchedule}${route === 'checklist' || route === 'labels' || route === 'management' || route === 'training' ? '' : actionForm(route)}${route === 'checklist' ? '' : eventReport}${route === 'checklist' || route === 'labels' ? '' : labelReport}${route === 'checklist' ? `${checklistVisual}${checklistQrLauncher}${checklistReportLaunchers}${checklistReportDialog}` : route === 'labels' ? `${labelAccessPanel}${actionForm(route)}${labelSharePanel}${labelReport}` : '<div id="module-content" class="module-content"><p class="loading">Carregando informações…</p></div>'}${route === 'management' ? '</div>' : ''}${route === 'occurrences' ? '' : `<button class="secondary-button${route === 'events' ? ' events-home-button' : route === 'labels' ? ' labels-home-button' : route === 'checklist' ? ' checklist-home-button' : route === 'management' ? ' management-home-button' : route === 'training' ? ' training-home-button' : ''}" data-route="${route === 'management' || route === 'training' ? 'management-hub' : 'home'}">${route === 'management' || route === 'training' ? 'VOLTAR' : route === 'events' || route === 'checklist' || route === 'labels' ? 'HOME' : 'Voltar para Home'}</button>`}</section>`;
+    </section>` : `<section class="module-view panel${route === 'events' ? ' module-view--events' : route === 'labels' ? ' module-view--labels' : route === 'checklist' ? ' module-view--checklist' : route === 'management' ? ' module-view--management' : route === 'training' ? ' module-view--training' : route === 'occurrences' ? ' module-view--occurrences' : ''}">${route === 'events' || route === 'labels' || route === 'checklist' || route === 'management' || route === 'training' || route === 'occurrences' ? '' : `<p class="eyebrow">SAHMT</p><h2>${escapeHtml(title)}</h2><p>${escapeHtml(extension?.description || labels[route]?.[1] || 'Área administrativa do SAHMT.')}</p>`}${route === 'checklist' ? checklistCalendar : ''}${route === 'checklist' ? '' : checklistVisual}${route === 'management' ? '<div class="management-menu-scroll" aria-label="Áreas de Gestão">' : ''}${managementUtilities}${eventSchedule}${route === 'checklist' || route === 'labels' || route === 'management' || route === 'training' ? '' : actionForm(route)}${route === 'checklist' ? '' : eventReport}${route === 'checklist' || route === 'labels' ? '' : labelReport}${route === 'checklist' ? `${checklistVisual}${checklistQrLauncher}${checklistReportLaunchers}${checklistReportDialog}` : route === 'labels' ? `${labelAccessPanel}${actionForm(route)}${labelSharePanel}${labelReport}` : '<div id="module-content" class="module-content"><p class="loading">Carregando informações…</p></div>'}${route === 'management' ? '</div>' : ''}${route === 'occurrences' ? '' : `<button class="secondary-button${route === 'events' ? ' events-home-button' : route === 'labels' ? ' labels-home-button' : route === 'checklist' ? ' checklist-home-button' : route === 'management' ? ' management-home-button' : route === 'training' ? ' training-home-button' : ''}" data-route="${route === 'management' || route === 'training' ? 'management-hub' : 'home'}">${route === 'management' || route === 'training' ? 'VOLTAR' : route === 'events' || route === 'checklist' || route === 'labels' ? 'HOME' : 'Voltar para Home'}</button>`}</section>`;
   const identityCard = `<div class="identity-card">${route === 'home' ? '' : `<button class="brand" data-route="home" aria-label="Voltar ao início"><img src="${import.meta.env.BASE_URL}assets/sahmt-logo.png" alt=""><span>SAHMT</span></button>`}<div class="identity-card__user-row"><div class="identity-card__user">${escapeHtml(profile.displayName || session.user.displayName || 'Usuário')}</div><div class="sync-pill" id="outbox-status" role="status"></div></div>${session.activityPreview ? '<small>Perfil de teste · Somente consulta</small>' : ''}${modeSelector}${route === 'events' ? '<h2 class="events-header-operational"><span>EVENTOS</span><small>Operacional</small></h2>' : route === 'labels' ? '<h2 class="events-header-operational">ETIQUETAS</h2>' : route === 'checklist' ? '<h2 class="events-header-operational checklist-title">CHECKLIST</h2>' : route === 'training' ? '<h2 class="events-header-operational training-title">DESEMPENHO</h2>' : route === 'management' ? '<h2 class="events-header-operational">GESTÃO</h2>' : route === 'occurrences' ? '<h2 class="events-header-operational occurrences-title">REGISTROS E ANÁLISES DE OCORRÊNCIAS</h2>' : ''}</div>`;
   return `<div class="app-shell${route === 'home' ? ' app-shell--home' : route === 'schedule' ? ' app-shell--schedule' : ''}${route === 'events' ? ' app-shell--events' : route === 'labels' ? ' app-shell--labels' : route === 'checklist' ? ' app-shell--checklist' : route === 'management' ? ' app-shell--management' : route === 'training' ? ' app-shell--training' : route === 'occurrences' ? ' app-shell--occurrences' : ''}">
     ${route === 'home' ? `<div class="home-top-stack"><div class="home-logo-stage" aria-label="Logo animada SAHMT"><span class="home-welcome__orbit home-welcome__orbit--outer"></span><span class="home-welcome__orbit home-welcome__orbit--inner"></span><span class="home-welcome__pulse"></span><img src="${import.meta.env.BASE_URL}assets/sahmt-logo.png" alt="" width="72" height="72"><span class="home-welcome__glint" aria-hidden="true"></span><span class="app-version" data-app-version aria-label="Versão do app ${APP_VERSION}">${APP_VERSION}</span></div><header class="topbar home-identity-topbar">${identityCard}</header></div>` : `<header class="topbar">${identityCard}</header>`}
@@ -1521,6 +1524,12 @@ function showScheduleContacts(contacts, context = {}) {
 
 const readConsultationsAccess=createConsultationsAccessReader({request:async options=>{const {callVacationsApi}=await import('./vacations-2027-client.js');return callVacationsApi(options);}});
 async function loadModule(route) {
+  if (route.startsWith('modulo/')) {
+    const generation = evaluationModuleGeneration;
+    cleanupCurrentModule = moduleHost.open(route, document.querySelector('#module-content'), () => session,
+      () => generation === evaluationModuleGeneration && currentRoute() === route);
+    return;
+  }
   if (route === 'notifications') {navigate('home');return;}
   if(route==='communications'){
     const content=document.querySelector('#module-content'),uid=session.user?.uid,generation=evaluationModuleGeneration;
@@ -3790,7 +3799,12 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     const actor=session.user;
     configureClinicalArea(areaDialog,detail,activityForm,clinicalArea,
       (action,input)=>clinicalTrainingRequest(actor,loadId,action,input),
-      {institutional:areaAllowed||clinicalAccess,educationOnly:!areaAllowed});
+      {institutional:areaAllowed||clinicalAccess,educationOnly:!areaAllowed,
+       openQuiz:clinicalAccess&&deployment.target==='FB'&&typeof moduleHost!=='undefined'&&moduleHost.quizEnabled&&
+         operationalFolderState('gestao/'+area.id)==='active'?()=>{
+           rememberModuleNavigation(deployment.faBase);
+           location.assign(deployment.faBase+'#/modulo/quiz-de-conhecimentos');
+         }:null});
   }
   if (deployment.target === 'FB' && area.id === 'area-gestao-de-documentos') {
     detail.innerHTML = '<p class="loading" role="status">Carregando treinamentos…</p>';
@@ -5271,6 +5285,7 @@ async function render() {
   if(typeof syncObligationBanner==='function')syncObligationBanner();
   globalThis.communicationHomeBannerCleanup?.();
   globalThis.communicationHomeBannerCleanup=null;
+  if (typeof moduleHost !== 'undefined') moduleHost.hideBanner?.();
   if(typeof setOperationalFolderSession==='function')setOperationalFolderSession(session);
   if(cleanupCurrentModule?.updateOccurrenceView?.()||
       (cleanupCurrentModule?.canPreserveSurveyView?.()&&featureEnabledForRoute('management-hub',appFeatures)))return;
@@ -5322,6 +5337,16 @@ async function render() {
     return;
   }
   const requestedRoute = currentRoute();
+  if (!authLimited && requestedRoute.startsWith('modulo/') && !moduleHost.resolve(requestedRoute, session)) {
+    if (moduleHost.pending(requestedRoute) && !session.offline) {
+      app.innerHTML = '<main class="main-content"><p role="status">Verificando acesso ao módulo…</p><button type="button" class="secondary-button">Voltar ao início</button></main>';
+      app.querySelector('button').onclick = () => navigate('home');
+      return;
+    }
+    notice = 'Módulo indisponível. Confira seu acesso e a situação da pasta.';
+    navigate('home');
+    return;
+  }
   if (!authLimited && requestedRoute==='functional-evaluation') {
     const fromManagement=location.hash==='#/functional-evaluation/gestao';
     const requiredCampaign=activeObligationId()?new URLSearchParams(location.hash.split('?')[1]).get('campaign'):'';
@@ -5609,6 +5634,8 @@ async function render() {
   void updateOutboxStatus();
   if (['home','schedule'].includes(currentRoute())) {
     if(currentRoute()==='home'){
+      const quizRoot = document.querySelector('[data-quiz-banner]');
+      if (quizRoot && typeof moduleHost !== 'undefined') moduleHost.showBanner(quizRoot, () => session, current);
       if(typeof updateHomeOccurrenceState==='function')void updateHomeOccurrenceState(current);
       await loadHome();
       if(!current())return;
@@ -5634,7 +5661,7 @@ async function render() {
     if(!current())return;
     await loadModule(route);
     if(!current())return;
-    if (route !== 'events') await bindModuleForm(route);
+    if (route !== 'events' && !route.startsWith('modulo/')) await bindModuleForm(route);
     if(!current())return;
 
   }
@@ -5749,6 +5776,7 @@ function sessionChanged(next) {
   }
   if(userChanged||next.status!=='signed-in')pendingSyncBanner.reset(next.status==='signed-in'?next.user?.uid:'');
   if (userChanged || modeChanged) deniedOperationalModules.clear();
+  if ((userChanged || modeChanged || next.status !== 'signed-in') && typeof moduleHost !== 'undefined') moduleHost.resetBanner?.();
   if (userChanged || next.status === 'signed-out') onlineValidationRequired = false;
   if (userChanged || modeChanged || next.status !== 'signed-in') {
     startupReports.clear(); liveReports.clear('session-changed'); reportPayloads.clear(); reportPaintKeys.clear(); reportStates.clear(); suspendedReportScopes = []; checklistCatalogLive = null; checklistModuleStations = []; checklistResponsibilityLive = null; checklistRotationLive = null; checklistConferenceLive = null; loadedLabelRecords = []; loadedEventReportRecords = []; eventReportSourceRecords = []; checklistReportContext = null;

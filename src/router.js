@@ -2,6 +2,12 @@ import {deployment} from './deployment-context.js';
 import {rememberModuleNavigation,rememberManagementReturn} from './module-navigation.js';
 import {repairAppFiles,staleModuleFailure} from './app-repair.js';
 const routes = new Set(['fi-control', 'fi-search', 'communications', 'home', 'schedule', 'events', 'labels', 'management-hub', 'functional', 'functional-evaluation', 'year-end-schedule', 'management', 'qmentum', 'qmentum-team', 'fg-performance', 'fc-performance', 'checklist', 'training', 'occurrences', 'people', 'offline']);
+export function registerModuleRoutes(paths) {
+  if (deployment.target !== 'FA') return;
+  for (const path of paths) {
+    if (/^modulo\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(path)) routes.add(path);
+  }
+}
 let navigationGeneration=0;
 const canonicalRoute=route=>route==='events'?'schedule':['admin','app-updates-control'].includes(route)?'people':route;
 export function isAppUpdateRequired(doc=globalThis.document) {
@@ -9,7 +15,8 @@ export function isAppUpdateRequired(doc=globalThis.document) {
 }
 
 export function currentRoute() {
-  let route = location.hash.replace(/^#\/?/, '').split('/')[0] || 'home';
+  const path = location.hash.replace(/^#\/?/, '');
+  let route = path.startsWith('modulo/') ? path : path.split('/')[0] || 'home';
   route=canonicalRoute(route);
   if (deployment.target === 'FB') return ['management','training','qmentum','fg-performance', 'fc-performance','people'].includes(route) ? route : 'management';
   return routes.has(route) ? route : 'home';

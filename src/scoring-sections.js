@@ -65,5 +65,8 @@ export const scoringSections = [
     ['obligation-late','Desconto por atividade vencida ou entregue em atraso',null],
     ['obligation-monthly','Desconto mensal por atividade ainda pendente',null],
     ['SURVEY','Valor padrão da enquete obrigatória entregue no prazo',null],
-    ['TRAINING','Conclusão de treinamento obrigatório no ranking',null]]}
+    ['TRAINING','Conclusão de treinamento obrigatório no ranking',null]]},
+  {title:'Quiz de Conhecimentos',note:'O bônus vale por acerto em até 10 segundos. Erros e tempo esgotado não descontam pontos. A versão vigente no início da tentativa determina o crédito.',items:[
+    ['fi-quiz-bonus','Acerto no prazo',null]
+  ]}
 ];

@@ -1,4 +1,4 @@
-export function configureClinicalArea(area,detail,form,enabled,api,{institutional=false,educationOnly=false}={}){
+export function configureClinicalArea(area,detail,form,enabled,api,{institutional=false,educationOnly=false,openQuiz=null}={}){
   const editor=form?.closest('details');
   const footer=area.querySelector(':scope > footer');
   area.querySelector('[data-clinical-education]')?.remove();
@@ -51,9 +51,18 @@ export function configureClinicalArea(area,detail,form,enabled,api,{institutiona
   const panel=dialog.querySelector('.clinical-institutional');
   options.firstElementChild.hidden=!institutional;
 
+  const quiz = openQuiz && document.createElement('button');
+  if (quiz) {
+    quiz.type = 'button';
+    quiz.className = 'secondary-button';
+    quiz.textContent = 'Quiz de Conhecimentos';
+    quiz.onclick = openQuiz;
+    options.append(quiz);
+  }
   let selected=null,controller=null,generation=0;
   host.firstElementChild.onclick=()=>dialog.showModal();
-  for(const button of options.children)button.onclick=async()=>{
+  const teamOption = options.children[1];
+  for(const button of [options.firstElementChild,teamOption])button.onclick=async()=>{
     if(button.hidden)return;
     selected=button;
     title.textContent=button.textContent;
@@ -66,7 +75,7 @@ export function configureClinicalArea(area,detail,form,enabled,api,{institutiona
     dialog.classList.add('is-institutional');
     try{
       const {mountInstitutionalEducation}=await import('./institutional-education.js');
-      if(current===generation&&dialog.isConnected)controller=mountInstitutionalEducation(panel,api,{team:button===options.lastElementChild});
+      if(current===generation&&dialog.isConnected)controller=mountInstitutionalEducation(panel,api,{team:button===teamOption});
     }catch{
       if(current===generation)panel.textContent='Não foi possível carregar a seção. Reabra para tentar novamente.';
     }

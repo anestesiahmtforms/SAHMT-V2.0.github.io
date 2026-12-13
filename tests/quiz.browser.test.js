@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+
+test('Quiz no celular — menu clínico, rascunho, horário manual e banner sem repetição',async()=>{
+  const browser=await chromium.launch({channel:'msedge',headless:true});
+  try {
+    const p=await browser.newPage({viewport:{width:360,height:740}});
+    p.setDefaultTimeout(4500);
+    await p.setContent('<div class="app-shell"><dialog id="area"><div><section></section></div><footer></footer></dialog><div id="editor"></div><div id="home" style="display:contents"></div></div>');
+    for (const path of ['src/styles.css','src/management-cards.css','src/quiz.css']) await p.addStyleTag({path});
+    const code=await Promise.all(['clinical-education','modules/quiz-de-conhecimentos/index','quiz-banner'].map(f=>readFile('src/'+f+'.js','utf8')));
+    await p.evaluate(async sources=>{
+      const [clinical,editor,banners]=await Promise.all(sources.map(code=>import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})))));
+      const area=document.querySelector('#area');
+      clinical.configureClinicalArea(area,area.querySelector('section'),null,true,null,{institutional:true,openQuiz:()=>{window.opened=true;}});
+      area.showModal();
+      window.calls=[];
+      window.mountEditor=async()=>{
+        area.querySelector('dialog').close();area.close();
+        const state={revision:0,items:[],library:{general:410,restricted:135,documents:66},canSchedule:true,today:'2026-12-15',slot:null};
+        await editor.mount(document.querySelector('#editor'),{signal:new AbortController().signal,isCurrent:()=>true,
+          async request(action,data) {
+            window.calls.push([action,data]);
+            if(action==='quiz.add')state.items.push({...data,id:'1',active:false});
+            if(action==='quiz.toggle')state.items[0].active=data.active;
+            if(action==='quiz.schedule')state.slot=data;
+            if(action==='quiz.stop')state.slot=null;
+            return {...state,revision:state.revision++};
+          }});
+      };
+      window.clock=0;
+      window.banner=banners.createQuizBanner(async (action,data)=>{
+        window.calls.push([action,data]);
+        if(action==='quiz.offer')return {state:'available',points:1,durationMs:10000,availableMs:60000,slot:'abc'};
+        if(action==='quiz.start')return {state:'question',attempt:'x',question:'Qual o resultado de dois mais dois?',
+          remainingMs:10000,options:['Cinco','Quatro','Três','Dois']};
+        return {state:'correct',points:1};
+      },{now:()=>window.clock});
+      window.showBanner=()=>window.banner.show(document.querySelector('#home'),'p',()=>true);
+    },code);
+    const button=name=>p.getByRole('button',{name,exact:true});
+    await button('Educação Continuada').click();
+    await button('Quiz de Conhecimentos').click();
+    assert(await p.evaluate(()=>window.opened));
+    await p.evaluate(()=>window.mountEditor());
+    assert(await button('Ativar neste período').isEnabled());
+    await p.getByText(/410 questões gerais/).waitFor();
+    assert.equal(await p.locator('#editor input[type=checkbox]').count(),0);
+    await p.getByLabel('Enunciado').fill('Qual o resultado de dois mais dois?');
+    for (const [i,text] of ['Dois','Três','Quatro','Cinco'].entries()) await p.getByLabel('Alternativa '+String.fromCharCode(i+65),{exact:true}).fill(text);
+    await p.getByLabel('Marcar C como correta').check();
+    await button('Salvar rascunho').click();
+    assert.equal(await p.evaluate(()=>Object.hasOwn(window.calls.at(-1)[1],'restricted')),false);
+    await p.locator('#editor summary').click();
+    await button('Incluir no sorteio').click();
+    assert.deepEqual(await p.evaluate(()=>window.calls.map(row=>row[0])),['quiz.bank','quiz.add','quiz.toggle']);
+    await p.getByLabel('Dia',{exact:true}).fill('2026-12-15');
+    await p.getByLabel('Início',{exact:true}).fill('10:00');
+    await p.getByLabel('Fim',{exact:true}).fill('12:00');
+    assert(await p.locator('#editor').evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+    await button('Ativar neste período').click();
+    await button('Desativar período').click();
+    await p.evaluate(()=>{document.querySelector('#editor').remove();window.showBanner();});
+    await button('Responder').waitFor();
+    await p.evaluate(()=>{window.banner.hide();window.showBanner();});
+    await button('Responder').click();
+    const dialog=p.locator('.quiz-banner');
+    await dialog.getByText('10 s',{exact:true}).waitFor();
+    assert.equal((await p.evaluate(()=>window.calls.filter(([key])=>key==='quiz.offer').length)),1);
+    assert(await dialog.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+    await button('B · Quatro').click();
+    await dialog.getByText(/Acertou! \+1 ponto/).waitFor();
+    assert.deepEqual(await p.evaluate(()=>window.calls.at(-1)),['quiz.answer',{attempt:'x',choice:1}]);
+    await button('Fechar').click();
+    await p.evaluate(()=>{window.banner.reset();window.showBanner();});
+    await button('Responder').click();
+    await p.evaluate(()=>{window.clock=10001;});
+    await dialog.getByText(/Tempo esgotado/).waitFor();
+    assert.equal(await p.evaluate(()=>window.calls.filter(([key])=>key==='quiz.answer').length),1);
+  } finally {await browser.close();}
+});

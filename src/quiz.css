@@ -1,0 +1,30 @@
+.app-shell .quiz-banner {
+  width:min(92vw,28rem); max-height:88dvh; overflow:auto; margin:auto;
+  padding:clamp(16px,4vw,26px); background:#fff; color:#143847; border:0;
+  border-top:5px solid #00786f; border-radius:18px; box-shadow:0 18px 60px #062e4550;
+  text-align:left; overflow-wrap:anywhere;
+}
+.app-shell .quiz-banner[open],.quiz-editor,.quiz-editor form,.quiz-editor fieldset,.quiz-options {
+  display:grid; gap:12px; min-width:0;
+}
+.quiz-banner::backdrop {background:rgb(5 35 55 / 54%)}
+.quiz-banner .quiz-kicker {display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:.73rem;letter-spacing:.06em;font-weight:750;color:#006d64}
+.quiz-banner .quiz-time {min-width:3.35rem;border-radius:16px;background:#d3f5ee;padding:6px;text-align:center;font-size:1rem;font-variant-numeric:tabular-nums}
+.quiz-banner :is(h2,h3,p),.quiz-editor :is(h3,p) {margin:0;line-height:1.36}
+.quiz-banner h2 {font-size:1.25rem}
+.quiz-banner h3 {font-size:1.08rem}
+.quiz-banner button,.quiz-editor button {min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.quiz-options button {text-align:left;justify-content:flex-start;width:100%;padding:10px 13px}
+.quiz-editor {max-width:42rem;margin:auto;overflow-wrap:anywhere}
+.quiz-editor .quiz-choice {display:grid;grid-template-columns:2rem minmax(0,1fr);gap:6px;align-items:center}
+.quiz-editor .quiz-choice input[type=radio] {width:22px;height:22px;accent-color:#006d64}
+.quiz-editor input[type=text],.quiz-editor textarea {min-width:0;width:100%;font-size:1rem}
+.quiz-editor .quiz-controls {display:flex;flex-wrap:wrap;gap:8px}
+.quiz-editor [hidden] {display:none!important}
+.quiz-editor fieldset,.quiz-editor details {border:1px solid #b4cdd3;border-radius:12px;padding:12px;margin:0 0 8px}
+.quiz-editor .quiz-release {display:grid;gap:10px;background:#e9f7f5;padding:16px;border-radius:14px;color:#103e45;min-width:0}
+.quiz-release form {grid-template-columns:repeat(2,minmax(0,1fr))}
+.quiz-release :is(label:first-child,p,button) {grid-column:1/-1}
+.quiz-release input {width:100%;min-width:0;font-size:1rem}
+.quiz-editor summary {cursor:pointer;font-weight:650}
+.quiz-editor [role=status] {color:#005c57;font-weight:600}

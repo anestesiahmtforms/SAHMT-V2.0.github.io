@@ -1,0 +1,223 @@
+import {randomInt, randomUUID, createHash} from 'node:crypto';
+import {assertFolderReadable} from '../server/folder-read-policy.js';
+import {assignedInstitutionalGroup, institutionalAssignmentKey} from '../src/institutional-group.js';
+import {isPreviewAccountEmail, isSystemOwnerEmail} from '../src/system-account-exclusions.js';
+import {buildLibrary, libraryKey, librarySummary, liveQuizAccess, questionKey} from './quiz-documents.js';
+import {recordActionCredit} from './action-credit.js';
+import {fiError} from './store.js';
+
+export const quizActions = new Set(['quiz.bank', 'quiz.add', 'quiz.toggle', 'quiz.schedule', 'quiz.stop', 'quiz.offer', 'quiz.start', 'quiz.answer']);
+const areaId = 'area-coordenacao-clinica';
+const ruleId = 'fi-quiz-bonus';
+const durationMs = 10000;
+const dayKey = at => new Date(at - 3 * 3600000).toISOString().slice(0, 10);
+const bankKey = ['functionalQuiz', 'bank'];
+const slotKey = ['functionalQuiz', 'window'];
+function schedule(input, now) {
+  exact(input, 'revision', 'date', 'start', 'end');
+  if (typeof input.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.date) ||
+      ![input.start, input.end].every(value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value))) invalid();
+  const stamp = time => Date.parse(input.date + 'T' + time + ':00-03:00');
+  const from = stamp(input.start), until = stamp(input.end);
+  if (!Number.isSafeInteger(from) || dayKey(from) !== input.date || until - Math.max(now, from) < durationMs ||
+      dayKey(until) !== input.date) throw fiError('QUIZ_WINDOW_INVALID', 400);
+  return {id: randomUUID(), date: input.date, start: input.start, end: input.end, from, until};
+}
+const isOpen = (slot, now) => slot && !slot.stopped && slot.from <= now && now < slot.until;
+const progressKey = uid => ['functionalQuizProgress', uid];
+const denied = () => { throw fiError('FI_FORBIDDEN', 403); };
+const invalid = () => { throw fiError('QUIZ_INPUT_INVALID', 400); };
+const changed = () => { throw fiError('QUIZ_CHANGED', 409); };
+const normalized = value => value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('pt-BR');
+const hash = values => createHash('sha256').update(JSON.stringify(values)).digest('hex');
+function exact(input, ...keys) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== keys.length ||
+      !keys.every(k => Object.hasOwn(input, k))) invalid();
+}
+function text(value, max) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > max || /[\u0000-\u001f]/u.test(value)) invalid();
+  return value.trim();
+}
+
+function newQuestion(input) {
+  exact(input, 'revision', 'question', 'options', 'correct');
+  const question = text(input.question, 260);
+  if (!Array.isArray(input.options) || input.options.length < 2 || input.options.length > 6 ||
+      !Number.isInteger(input.correct) || input.correct < 0 || input.correct >= input.options.length) invalid();
+  const options = input.options.map(option => text(option, 100));
+  if (new Set(options.map(normalized)).size !== options.length) invalid();
+  return {id: questionKey(question), question, options, correct: input.correct, active: false};
+}
+
+function rule(runtime, row, now) {
+  // New activities can start after the original Central cutover.
+  if (!Number.isSafeInteger(runtime?.centralScoringFrom) || runtime.centralScoringFrom <= 0 || runtime.centralScoringFrom > now ||
+      row?.module !== 'Quiz de Conhecimentos' || !Number.isSafeInteger(row.points) || row.points < 1 || row.points > 1000 ||
+      !Number.isSafeInteger(row.version) || row.version < 1 || !Array.isArray(row.revisions) || row.revisions.length !== row.version - 1 ||
+      !Number.isSafeInteger(row.updatedAt) || row.updatedAt <= 0 || row.updatedAt > now) throw fiError('FI_SCORING_UNAVAILABLE', 503);
+  return {ruleId, ruleVersion: row.version, creditPoints: row.points};
+}
+
+export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt}) {
+  async function manage(actor, action, input) {
+    const [area, user, folders] = await fb.getMany([['managementAreas', areaId], ['users', actor.uid], ['runtimePolicy', 'folders']]);
+    const admin = p => p?.role === 'administrador_app' || p?.permissions?.admin === true;
+    if (area?.active !== true || user?.uid !== actor.uid || user.active !== true || user.access !== true ||
+        user.email?.trim().toLowerCase() !== actor.email || !((admin(user) && admin(actor.profile)) ||
+        (Array.isArray(area.managerUids) && area.managerUids.includes(actor.uid)))) denied();
+    assertFolderReadable(folders, 'gestao/' + areaId);
+    const canSchedule = admin(user) && admin(actor.profile);
+    const scheduling = ['quiz.schedule', 'quiz.stop'].includes(action);
+    if (scheduling && !canSchedule) denied();
+    const snapshot = action === 'quiz.schedule' ? await buildLibrary(fb, await fk.get(...libraryKey)) : null;
+    return fk.transaction(async tx => {
+      const [saved, prior, current] = await tx.getMany([bankKey, slotKey, libraryKey]);
+      const library = snapshot ?? current;
+      const bank = saved ?? {revision: 0, items: []};
+      const now = clock();
+      let slot = prior;
+      if (action === 'quiz.bank') exact(input);
+      else {
+        if (input.revision !== bank.revision) changed();
+        const reserved = slot && !slot.stopped && slot.until > now;
+        if (action === 'quiz.schedule') {
+          if (reserved) throw fiError('QUIZ_WINDOW_EXISTS', 409);
+          if (!library?.items.length && !bank.items.some(q => q.active)) throw fiError('QUIZ_EMPTY', 409);
+          slot = schedule(input, now);
+          const [runtime, scoring, folders] = await tx.getMany([['functionalPerformanceRuntime', 'current'],
+            ['functionalScoringRules', ruleId], ['runtimePolicy', 'folders']]);
+          assertFolderReadable(folders, 'funcional/desempenho');
+          rule(runtime, scoring, clock());
+        } else if (action === 'quiz.stop') {
+          exact(input, 'revision');
+          if (!reserved) changed();
+          slot = {...slot, stopped: true};
+        } else if (action === 'quiz.add') {
+          const item = newQuestion(input);
+          if (bank.items.some(q => q.id === item.id) || library?.items.some(q => q.id === item.id)) throw fiError('QUIZ_DUPLICATE', 409);
+          bank.items.push(item);
+        } else {
+          exact(input, 'revision', 'id', 'active');
+          if (reserved) throw fiError('QUIZ_WINDOW_EXISTS', 409);
+          const item = bank.items.find(q => q.id === input.id);
+          if (!item || typeof input.active !== 'boolean') invalid();
+          item.active = input.active;
+        }
+        if (bank.items.length > 250 || new TextEncoder().encode(JSON.stringify(bank.items)).length > 300000)
+          throw fiError('QUIZ_BANK_LIMIT', 409);
+        bank.revision++;
+        if (snapshot && (current?.indexVersion !== snapshot.indexVersion || current?.folderVersion !== snapshot.folderVersion)) {
+          tx.set(...libraryKey, snapshot);
+        }
+        if (scheduling) tx.set(...slotKey, {...slot, updatedBy: actor.uid, updatedAt: now});
+        tx.set(...bankKey, {...bank, updatedBy: actor.uid, updatedAt: now});
+      }
+      return {revision: bank.revision, items: bank.items, library: librarySummary(library), canSchedule, today: dayKey(now),
+        slot: slot && !slot.stopped && slot.until > now ? {date: slot.date, start: slot.start, end: slot.end} : null};
+    });
+  }
+
+  return async (actor, action, input, receivedAt = clock()) => {
+    if (!quizActions.has(action) || !actor?.uid || actor.profile?.active !== true || actor.profile?.access !== true ||
+        isPreviewAccountEmail(actor.email)) denied();
+    if (['quiz.bank', 'quiz.add', 'quiz.toggle', 'quiz.schedule', 'quiz.stop'].includes(action)) return manage(actor, action, input);
+    if (action === 'quiz.answer') exact(input, 'attempt', 'choice');
+    else if (action === 'quiz.start') exact(input, 'slot');
+    else exact(input);
+    if (isSystemOwnerEmail(actor.email)) denied();
+    const uid = actor.uid;
+    const progress = progressKey(uid);
+    const offer = action === 'quiz.offer';
+    // Do not load any roster or individual statement to decide if a bank exists.
+    const execute = async tx => {
+      const slot = await tx.get(...slotKey);
+      if (!isOpen(slot, action === 'quiz.answer' ? receivedAt : clock())) return {state: 'empty'};
+      if (action === 'quiz.start' && input.slot !== slot.id) return {state: 'empty'};
+      const [bank, library] = await tx.getMany([bankKey, libraryKey]);
+      if (!library || !bank) return {state: 'empty'};
+      const [assignment, [area, clinicalPolicy]] = await Promise.all([
+        people.get('userCategories', await institutionalAssignmentKey(actor.email)),
+        fb.getMany([['managementAreas', areaId], ['runtimePolicy', 'folders']])
+      ]);
+      const group = assignedInstitutionalGroup(assignment, actor);
+      if (area?.active !== true || !group) denied();
+      assertFolderReadable(clinicalPolicy, 'gestao/area-gestao-de-documentos');
+      const {permits,load} = await liveQuizAccess(fb,actor,group,library);
+      const docs = new Set(library.items.map(q=>q.id));
+      const pool = [...library.items, ...bank.items.filter(q => q.active && !docs.has(q.id))].filter(permits);
+      assertFolderReadable(clinicalPolicy, 'gestao/' + areaId);
+      const [folders, previous] = await tx.getMany([['runtimePolicy', 'folders'], progress]);
+      assertFolderReadable(folders, 'funcional/desempenho');
+      if (previous && previous.uid !== uid) denied();
+      const now = clock();
+      const used = previous?.used ?? [];
+      const attempt = previous?.attempt?.slot === slot.id ? previous.attempt : null;
+      const item = pool.find(q => q.id === attempt?.questionId);
+      if (action === 'quiz.answer') {
+        if (!attempt || input.attempt !== attempt.id || !item || !Number.isInteger(input.choice) ||
+            input.choice < 0 || input.choice >= attempt.order.length) invalid();
+        if (attempt.result) return attempt.result;
+        const inTime = receivedAt >= attempt.start && receivedAt <= attempt.deadline;
+        const correct = inTime && attempt.order[input.choice] === (await load(item)).correct;
+        const result = {state: !inTime ? 'expired' : correct ? 'correct' : 'incorrect', points: 0};
+        if (correct) {
+          const id = hash(['quiz', uid, item.id]);
+          await recordActionCredit(tx, {id, uid, title: 'Quiz de Conhecimentos · ' + attempt.day,
+            actorUid: uid, timestamp: now, policy: attempt.policy, source: 'quiz'});
+          result.points = attempt.policy.creditPoints;
+        }
+        tx.set(...progress, {...previous, attempt: {...attempt, result, answeredAt: receivedAt}});
+        return result;
+      }
+      const show = (q, a) => ({state: 'question', attempt: a.id, question: q.question,
+        options: a.order.map(i => q.options[i]), ...(offer ? {remainingMs: Math.max(0, a.deadline - clock())} : {deadline: a.deadline})});
+      if (attempt && !attempt.result && attempt.deadline > now && item) return show(await load(item), attempt);
+      if (attempt || slot.until - now < durationMs) return {state: 'done'};
+      const seen = new Set(used);
+      const available = pool.filter(q => !seen.has(q.id) && (!q.stable || !seen.has(q.stable)));
+      if (!available.length) return {state: 'empty'};
+      const [runtime, scoring] = await tx.getMany([['functionalPerformanceRuntime', 'current'], ['functionalScoringRules', ruleId]]);
+      const policy = rule(runtime, scoring, clock());
+      if (offer) return {state: 'available', durationMs, points: policy.creditPoints, slot: slot.id,
+        availableMs: Math.max(0, slot.until - durationMs - clock())};
+      // Reserve each question for at most one person during the entire round.
+      // Independent reservation documents avoid locking one global counter.
+      let selected, reservation;
+      for (let pass = 0; available.length; pass++) {
+        const samples = [];
+        while (available.length && samples.length < ([1, 4, 20, 100][pass] ?? 350)) {
+          samples.push(available.splice(draw(available.length), 1)[0]);
+        }
+        if (!samples.length) break;
+        const keys = samples.map(q=>['functionalQuizDraws',hash([slot.id, q.id])]);
+        const reserved = await tx.getMany(keys);
+        const free = reserved.findIndex(row=>!row);
+        if (free >= 0) {
+          selected = samples[free]; reservation = keys[free]; break;
+        }
+      }
+      if (!selected) return {state: 'empty'};
+      const row = await load(selected);
+      const order = row.options.map((_, i) => i);
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = draw(i + 1);
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      const start = clock();
+      if (!isOpen(slot, start) || start + durationMs > slot.until) return {state: 'done'};
+      const next = {id: randomUUID(), slot: slot.id, questionId: selected.id, day: dayKey(start), start,
+        deadline: start + durationMs, order, policy};
+      tx.create(...reservation, {slot: slot.id, question: selected.id});
+      tx.set(...progress, {uid, used: [...used, selected.id, ...(selected.stable ? [selected.stable] : [])], attempt: next});
+      return show(row, next);
+    };
+    if (offer) return execute(fk);
+    const result = await fk.transaction(execute);
+    // Commit and transaction retries consume part of the authoritative clock.
+    if (result.state === 'question') {
+      const {deadline, ...payload} = result;
+      return {...payload, remainingMs: Math.max(0, deadline - clock())};
+    }
+    return result;
+  };
+}
