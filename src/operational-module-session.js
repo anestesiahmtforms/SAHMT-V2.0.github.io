@@ -17,12 +17,27 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
   let disposed = false, active = true, generation = 0, observedSource = faAuth.currentUser;
   let recoveryRequested = false, boundSource = null, boundUser = null, leaseUntil = 0, renewal, pending, tail = Promise.resolve();
   const controllers = new Set();
+  // FH needs a live lease only while a real-time report has a subscriber.
+  const labelReports = new Set();
+  let renewReport;
+  function retainLabelReport(uid) {
+    if(station!=='FH'||disposed||!active||!renewReport||!boundUser||boundUser.uid!==uid||
+      boundUser!==targetAuth.currentUser||boundSource!==faAuth.currentUser)throw fail('MODULE_SESSION_INACTIVE');
+    const handle = {};
+    labelReports.add(handle);
+    if(labelReports.size===1) renewal=setTimer(renewReport,Math.max(1000,leaseUntil-now()-60000));
+    return () => {
+      if(!labelReports.delete(handle)||labelReports.size)return;
+      clearTimer(renewal);
+      renewal=null;
+    };
+  }
   const enqueue = operation => {const work = tail.then(operation); tail = work.catch(() => {}); return work;};
-  const clearLease = () => {recoveryRequested = false; leaseUntil = 0; boundUser = null; boundSource = null; clearTimer(renewal); renewal = null;};
+  const clearLease = () => {renewReport=null;recoveryRequested = false; leaseUntil = 0; boundUser = null; boundSource = null; clearTimer(renewal); renewal = null;};
   const clearTarget = async () => {if (targetAuth.currentUser) await signOut(targetAuth);};
   const reconcileSource = () => {
     if (observedSource === faAuth.currentUser) return;
-    observedSource = faAuth.currentUser; generation++; clearLease();
+    observedSource = faAuth.currentUser; generation++; labelReports.clear(); clearLease();
     for (const controller of controllers) controller.abort();
     // Cleanup is queued before any connection requested by the new account.
     void enqueue(clearTarget).catch(() => {});
@@ -76,7 +91,7 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
         const requested = recoveryRequested || requestRecovery;
         clearLease(); recoveryRequested = requested; boundSource = source; boundUser = signedUser; leaseUntil = expiry * 1000;
         const renew = async (retry = true) => {
-          if (!live() || boundUser !== signedUser) return;
+          if (!live() || boundUser !== signedUser || (station==='FH'&&!labelReports.size)) return;
           try {await ensure(uid, {force: true});}
           catch (error) {
             if (station === 'FJ' && retry && live() && boundUser === signedUser &&
@@ -86,7 +101,8 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
             }
           }
         };
-        renewal = setTimer(renew, Math.max(1000, leaseUntil - now() - 60000));
+        if(station==='FH')renewReport=renew;
+        if(station!=='FH'||labelReports.size)renewal = setTimer(renew, Math.max(1000, leaseUntil - now() - 60000));
         return signedUser;
       } catch (error) {
         const code = timedOut ? 'MODULE_SESSION_TIMEOUT' :
@@ -112,18 +128,18 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
     pending = record;
     return record.promise;
   };
-  return Object.freeze({ensure, isActive: () => active && !disposed, setActive(value) {
+  return Object.freeze({ensure, retainLabelReport, isActive: () => active && !disposed, setActive(value) {
     if (typeof value !== 'boolean') throw fail('MODULE_SESSION_ACTIVITY_INVALID');
     if (disposed || value === active) return Promise.resolve();
     active = value;
     if (active) return Promise.resolve();
-    generation++; clearLease();
+    generation++; labelReports.clear(); clearLease();
     for (const controller of controllers) controller.abort();
     // Use the same queue as signin: cleanup must finish before reentry.
     return enqueue(clearTarget);
   }, async dispose() {
     if (!disposed) {
-      disposed = true; generation++; clearLease(); unsubscribe?.();
+      disposed = true; generation++; labelReports.clear(); clearLease(); unsubscribe?.();
       for (const controller of controllers) controller.abort();
     }
     await enqueue(clearTarget);

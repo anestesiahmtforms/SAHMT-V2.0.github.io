@@ -29,8 +29,9 @@ import {operationalBackend} from './operational-backend.js';
 import {reconcileConfirmedChecklistOutbox as reconcileChecklistOutboxSnapshot} from './checklist-outbox-reconcile.js';
 
 async function managementDatabase(uid) {return getFirestore((await managementFullDatabase(uid)).app);}
-async function operationalDatabase(station, uid) {
-  return operationalModuleEnabled(station) ? getOperationalModuleDatabase(station, uid) : identityDb;
+async function operationalDatabase(station, uid, options) {
+  if(options?.permissionPanel&&!operationalModuleEnabled(station))throw new Error('MODULE_SESSION_INACTIVE');
+  return operationalModuleEnabled(station) ? getOperationalModuleDatabase(station, uid, options) : identityDb;
 }
 
 const MAX_PAGE_SIZE = 50;
@@ -430,10 +431,10 @@ export async function saveChecklistModulePermissions(targetUid, permissions, act
 }
 
 /** Reads the independent Etiquetas permission profile in FH using the current FA identity. */
-export async function readLabelModuleProfile(uid) {
+export async function readLabelModuleProfile(uid, {permissionPanel=false} = {}) {
   const targetUid = String(uid || '').trim();
   if (!/^[^\s/]{1,128}$/.test(targetUid)) throw new Error('UID do perfil FH inválido.');
-  const moduleDb = await operationalDatabase('FH', targetUid);
+  const moduleDb = await operationalDatabase('FH', targetUid, {permissionPanel});
   const snapshot = await getDocFromServer(doc(moduleDb, 'users', targetUid));
   return snapshot.exists() && snapshot.data().uid === targetUid ? {id: snapshot.id, ...snapshot.data()} : null;
 }
@@ -443,7 +444,7 @@ export async function readLabelModulePermissions({uid, subjectUid} = {}) {
   if (![uid, subjectUid].every(value => typeof value === 'string' && /^[^\s/]{1,128}$/.test(value))) {
     throw new Error('Perfil de Etiquetas inválido.');
   }
-  const moduleDb = await operationalDatabase('FH', uid);
+  const moduleDb = await operationalDatabase('FH', uid, {permissionPanel:true});
   const snapshot = await getDocFromServer(doc(moduleDb, 'users', subjectUid));
   if (!snapshot.exists()) return null;
   const data = snapshot.data();
@@ -467,7 +468,7 @@ export async function saveLabelModulePermissions(input, actorUid) {
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !displayName || !roleIds.includes(role)) {
     throw new Error('Confira a identidade de destino e selecione outra conta além da sua.');
   }
-  const moduleDb = await operationalDatabase('FH', actor);
+  const moduleDb = await operationalDatabase('FH', actor, {permissionPanel:true});
   const actorSnapshot = await getDocFromServer(doc(moduleDb, 'users', actor));
   const actorProfile = actorSnapshot.exists() ? actorSnapshot.data() : {};
   if (actorProfile.active !== true || actorProfile.access !== true ||

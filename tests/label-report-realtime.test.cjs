@@ -11,7 +11,7 @@ const scope = {from: '2026-10-01', to: '2026-10-31', uid: 'reader-A', sigla: 'FA
 const doc = (id, fields = {}, pending = false) => ({id, metadata: {hasPendingWrites: pending}, data: () => ({id, active: true, date: '2026-10-01', createdByUid: 'reader-A', staffSiglas: ['FA'], version: 1, createdAt: '2026-10-01T12:00:00.000Z', ...fields})});
 const snapshot = (docs, {fromCache = false, hasPendingWrites = false} = {}) => ({docs, metadata: {fromCache, hasPendingWrites}});
 function setup({nullDb = false, throwAt = null, syncError = false, migrated = false, denied = false} = {}) {
-  const listeners = [], reports = [], errors = [], queryArgs = [], moduleCalls = [], moduleDb = {station:'FH'};
+  const releases = [], listeners = [], reports = [], errors = [], queryArgs = [], moduleCalls = [], moduleDb = {station:'FH'};
   const realtimeSdk = {
     collection: (_db, name) => {if(migrated)assert.equal(_db,moduleDb);return {collection: name};}, where: (...args) => ({where: args}), orderBy: (...args) => ({order: args}), limit: size => ({limit: size}),
     query: (...args) => {queryArgs.push(args); return args;},
@@ -23,9 +23,9 @@ function setup({nullDb = false, throwAt = null, syncError = false, migrated = fa
       return () => {listener.stopped = true; listener.stopCount++;};
     }
   };
-  const context = vm.createContext({mockedRealtimeDb: nullDb ? null : {}, realtimeSdk, console, operationalModuleEnabled:s=>migrated&&s==='FH',getOperationalModuleDatabase:async(...args)=>{moduleCalls.push(args);if(denied)throw Error('MODULE_ACCESS_DENIED');return moduleDb;}});
+  const context = vm.createContext({mockedRealtimeDb: nullDb ? null : {}, realtimeSdk, console, operationalModuleEnabled:s=>migrated&&s==='FH',getOperationalModuleDatabase:async(...args)=>{moduleCalls.push(args);if(denied)throw Error('MODULE_ACCESS_DENIED');args[2].onLabelReport(()=>releases.push('release'));return moduleDb;}});
   vm.runInContext(source, context);
-  return {context, listeners, reports, errors, queryArgs, moduleCalls,
+  return {context, listeners, reports, errors, queryArgs, moduleCalls, releases,
     watch: options => context.watchLabelRecords({...scope, ...options}, report => reports.push(report), error => errors.push(error)),
     emit: (index, docs, metadata) => listeners[index].next(snapshot(docs, metadata)),
     last: () => reports.at(-1)};
@@ -164,4 +164,12 @@ test('leitor realtime reutiliza configuração com cache em memória e mantém o
   assert.match(original, /from 'firebase\/firestore\/lite'/); assert.match(original, /export async function listLabelRecords/);
   assert.match(original, /import\('\.\/firebase\.js'\)/); assert.match(original, /import\('firebase\/firestore'\)/);
   assert.match(firebase, /localCache:\s*memoryLocalCache\(\)/); assert.doesNotMatch(original, /localStorage|indexedDB|writeSafeCache|persistentLocalCache/);
+});
+
+test('a report releases the FH lease once on close, error or interrupted listener setup', async()=>{
+  const h=setup({migrated:true});const stop=await h.watch();
+  assert.equal(h.releases.length,0);stop();stop();assert.equal(h.releases.length,1);
+  const failed=setup({migrated:true,throwAt:1});
+  await assert.rejects(failed.watch(),/Setup recusado/);assert.equal(failed.releases.length,1);
+  const immediate=setup({migrated:true,syncError:true});await immediate.watch();assert.equal(immediate.releases.length,1);
 });

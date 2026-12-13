@@ -311,3 +311,35 @@ test('FJ requests recovery once per visit even after access checks and lease ren
   await f.session.ensure('alice',{recoverFj:true});
   assert.deepEqual(f.recoveries,[false,true,false,true]);
 });
+
+test('FH does not renew an idle lease, but retains it for each active report',async()=>{
+ const f=fixture({station:'FH'}),access=accessBoundary(f,()=> 'labels');
+ const read=opts=>access.getOperationalModuleDatabase('FH','alice',opts);
+ const timers=()=>[...f.timers.values()].filter(t=>t.delay===240000);
+ try{
+  await read();assert.equal(timers().length,0);
+  const releases=[];
+  for(let i=0;i<2;i++)await read({realtime:true,onLabelReport:stop=>releases.push(stop)});
+  assert.equal(timers().length,1);assert.equal(f.calls.exchange,1);
+  releases[0]();releases[0]();assert.equal(timers().length,1);
+  const first=timers()[0];f.advance(240000);await first.callback();
+  assert.equal(f.calls.exchange,2);assert.equal(timers().length,1);
+  const last=timers()[0];releases[1]();assert.equal(timers().length,0);
+  await last.callback();assert.equal(f.calls.exchange,2);
+  f.advance(300001);await read();assert.equal(f.calls.exchange,3);assert.equal(timers().length,0);
+ }finally{await f.session.dispose();}
+});
+
+test('Pessoas opens the FH lease only on permission requests, never on entry or for reports',async()=>{
+ const f=fixture({station:'FH'});let route='people';
+ const access=accessBoundary(f,()=>route);
+ try{
+  const read=opts=>access.getOperationalModuleDatabase('FH','alice',opts);
+  await assert.rejects(read(),/MODULE_SESSION_INACTIVE/);
+  await assert.rejects(read({permissionPanel:true,realtime:true}),/MODULE_SESSION_INACTIVE/);
+  assert.equal(f.calls.exchange,0);
+  await read({permissionPanel:true});assert.equal(f.calls.exchange,1);assert.equal(f.timers.size,0);
+  route='home';await assert.rejects(read({permissionPanel:true}),/MODULE_SESSION_INACTIVE/);
+  assert.equal(f.calls.exchange,1);
+ }finally{await f.session.dispose();}
+});

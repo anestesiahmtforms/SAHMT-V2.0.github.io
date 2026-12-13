@@ -88,10 +88,11 @@ export async function watchLabelRecords({from, to, uid, sigla = '', canManage = 
   if (typeof onNext !== 'function') throw new Error('O relatório de etiquetas não está disponível.');
   const page = Math.min(100, labelWatchLimit(pageSize, 50));
   const count = labelWatchLimit(loadedLimit, page);
-  const [realtimeDb, realtime] = await Promise.all([
-    operationalModuleEnabled('FH') ? getOperationalModuleDatabase('FH', uid, {realtime: true}) : import('./firebase.js').then(module => module.db),
-    import('firebase/firestore')
-  ]);
+  const realtime = await import('firebase/firestore');
+  let releaseReport;
+  const realtimeDb = operationalModuleEnabled('FH')
+    ? await getOperationalModuleDatabase('FH', uid, {realtime: true, onLabelReport: release => {releaseReport = release;}})
+    : await import('./firebase.js').then(module => module.db);
   if (!realtimeDb) throw new Error('O Firestore não está disponível para atualizar as etiquetas.');
   const dateFilters = from === to ? [realtime.where('date', '==', from)] : [realtime.where('date', '>=', from), realtime.where('date', '<=', to)];
   const base = [realtime.where('active', '==', true), ...dateFilters];
@@ -101,7 +102,7 @@ export async function watchLabelRecords({from, to, uid, sigla = '', canManage = 
   ];
   const sources = filters.map(() => ({snapshot: null}));
   let closed = false;
-  const unsubscribes = [];
+  const unsubscribes = releaseReport ? [releaseReport] : [];
   let previous = new Map();
   const stop = () => {
     if (closed) return;

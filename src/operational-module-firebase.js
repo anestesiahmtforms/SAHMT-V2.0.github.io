@@ -54,25 +54,34 @@ async function getInstance(station) {
   return instances.get(station);
 }
 
-function assertOperationalSessionRoute(station,instance) {
+function assertOperationalSessionRoute(station,instance,permissionPanel=false) {
+  // A click on FH permissions is the only FH operation available from Pessoas.
+  if(permissionPanel){
+    if(station!=='FH'||currentRoute()!=='people')throw Object.assign(new Error('MODULE_SESSION_INACTIVE'),{code:'MODULE_SESSION_INACTIVE'});
+    void instance.session.setActive(true);
+    return;
+  }
   if(!synchronizeOperationalSessionRoute({station,session:instance.session,readRoute:currentRoute}))
     throw Object.assign(new Error('MODULE_SESSION_INACTIVE'),{code:'MODULE_SESSION_INACTIVE'});
 }
 
 /** Failure to enter a migrated module never falls back to the FA database. */
-export async function getOperationalModuleDatabase(station, uid, {realtime = false} = {}) {
+export async function getOperationalModuleDatabase(station, uid, {realtime = false, permissionPanel = false, onLabelReport} = {}) {
   const instance = await getInstance(station);
-  assertOperationalSessionRoute(station,instance);
+  if(permissionPanel&&realtime)throw new Error('MODULE_SESSION_INACTIVE');
+  assertOperationalSessionRoute(station,instance,permissionPanel);
   const expectedUid = uid || instance.faAuth.currentUser?.uid;
   await instance.session.ensure(expectedUid, {
     recoverFj: station === 'FJ' && ['schedule','events','absence-score-review'].includes(currentRoute())
   });
   const sdk = realtime ? await import('firebase/firestore') : await import('firebase/firestore/lite');
-  assertOperationalSessionRoute(station,instance);
+  assertOperationalSessionRoute(station,instance,permissionPanel);
   assertStationReadable(station);
   if (!instance.session.isActive() || instance.faAuth.currentUser?.uid !== expectedUid || instance.auth.currentUser?.uid !== expectedUid)
     throw Object.assign(new Error('MODULE_SOURCE_SESSION_CHANGED'), {code: 'MODULE_SOURCE_SESSION_CHANGED'});
-  return sdk.getFirestore(instance.app);
+  const database=sdk.getFirestore(instance.app);
+  if(station==='FH'&&realtime&&onLabelReport)onLabelReport(instance.session.retainLabelReport(expectedUid));
+  return database;
 }
 
 export async function getOperationalModuleIdToken(station, uid) {

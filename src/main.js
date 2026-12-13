@@ -2252,7 +2252,7 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
       const protectedCohort = PROTECTED_FIRST_LOGIN_COHORTS.includes(profile.firstLoginCohort);
       const cohortControl = firstLoginCohortAdminUiEnabled && can('admin') ? `<div class="first-login-cohort-controls"><label>Primeiro login<select data-first-login-cohort="${escapeHtml(profile.uid)}" ${protectedCohort ? 'disabled' : ''}>${FIRST_LOGIN_COHORTS.map((value) => `<option value="${value}" ${cohort === value ? 'selected' : ''}>${value}</option>`).join('')}</select></label>${protectedCohort ? '<small>Classificação protegida; não pode ser reclassificada por este painel.</small>' : `<button type="button" class="secondary-button" data-save-first-login-cohort="${escapeHtml(profile.uid)}">Salvar classificação</button>`}<small data-first-login-cohort-status="${escapeHtml(profile.uid)}">A classificação não altera função, permissões, atividade ou acesso.</small></div>` : '';
       const cohortSummary = firstLoginCohortAdminUiEnabled && can('admin') ? `<small>Primeiro login: ${cohort}${profile.firstLoginCohort ? '' : ' · não classificado'}</small>` : '';
-      const fhControl=can('labelsManage')&&(typeof operationalRouteActivityAllowed!=='function'||operationalRouteActivityAllowed('labels'))?`<details class="fh-label-permissions" data-fh-profile="${escapeHtml(profile.uid)}"><summary>Permissões de Etiquetas · FH</summary><fieldset><legend>Acesso independente em FH</legend>${[['labelsRead','Consultar etiquetas'],['labelsWrite','Registrar e editar etiquetas'],['labelsManage','Administrar Etiquetas e permissões']].map(([key,title])=>`<label class="permission-option"><input type="checkbox" data-fh-label-permission="${key}" disabled><span>${title}</span></label>`).join('')}</fieldset><button type="button" class="secondary-button" data-save-fh-label-permissions="${escapeHtml(profile.uid)}" disabled>Salvar permissões em FH</button><small role="status" data-fh-permission-status></small></details>`:'';
+      const fhControl=(can('labelsManage')||(typeof fhLabelsEnabled!=='undefined'&&fhLabelsEnabled&&!session.labelProfileLoaded))&&(typeof operationalRouteActivityAllowed!=='function'||operationalRouteActivityAllowed('labels'))?`<details class="fh-label-permissions" data-fh-profile="${escapeHtml(profile.uid)}"><summary>Permissões de Etiquetas · FH</summary><fieldset><legend>Acesso independente em FH</legend>${[['labelsRead','Consultar etiquetas'],['labelsWrite','Registrar e editar etiquetas'],['labelsManage','Administrar Etiquetas e permissões']].map(([key,title])=>`<label class="permission-option"><input type="checkbox" data-fh-label-permission="${key}" disabled><span>${title}</span></label>`).join('')}</fieldset><button type="button" class="secondary-button" data-save-fh-label-permissions="${escapeHtml(profile.uid)}" disabled>Salvar permissões em FH</button><small role="status" data-fh-permission-status></small></details>`:'';
       const initialStatus=can('admin')?'Aguardando consulta':'Disponível para administradores';
       return `<details class="people-account-actions" data-admin-user-row="${escapeHtml(profile.uid)}"><summary class="people-manage-trigger">Gerenciar usuário</summary><dl class="people-pwa-status" aria-live="polite"><div><dt>Última conexão com o PWA</dt><dd data-pwa-last-seen>${initialStatus}</dd></div><div><dt>Versão atual do PWA</dt><dd data-pwa-version>—</dd></div><div><dt>Último acesso pelo navegador</dt><dd data-browser-last-seen>${initialStatus}</dd><dd data-browser-version hidden></dd></div><div><dt>Push</dt><dd data-people-push>${readPushStatus?'Aguardando consulta':'Status indisponível'}</dd></div></dl><p class="record-meta" data-people-connection-status role="status" hidden></p><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small>${cohortSummary}</div><div class="admin-user-actions">${editControl}</div><div data-user-editor-slot></div>${cohortControl}${fhControl}</details>`;
     };
@@ -2391,10 +2391,18 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
         const inputs=[...panel.querySelectorAll('[data-fh-label-permission]')];
         let ready=false,busy=false;
         panel.addEventListener('toggle',async()=>{
-          if(!panel.open||ready||busy||!isCurrent()||!can('labelsManage'))return;
+          if(!panel.open||ready||busy||!isCurrent())return;
           busy=true;status.textContent='Consultando permissões em FH…';
           try{
             const uid=session.user.uid;
+            if(!session.labelProfileLoaded){
+              const {readLabelModuleProfile}=await import('./data.js');
+              if(!isCurrent()||session.user?.uid!==uid||!panel.open)return;
+              const labelProfile=await readLabelModuleProfile(uid,{permissionPanel:true});
+              if(!isCurrent()||session.user?.uid!==uid)return;
+              session={...session,labelProfile,labelProfileLoaded:true,labelProfileError:''};
+            }
+            if(!can('labelsManage')){status.textContent='Acesso restrito à administração de Etiquetas.';return;}
             const {readLabelModulePermissions}=await import('./fi-admin-data.js');
             if(!isCurrent()||session.user?.uid!==uid||!can('labelsManage')||!panel.open)return;
             const permissions=await readLabelModulePermissions({uid,subjectUid})||{};
