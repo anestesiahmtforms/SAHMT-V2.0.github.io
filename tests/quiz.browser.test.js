@@ -51,6 +51,9 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
     await p.evaluate(()=>window.mountEditor());
     assert(await button('Ativar neste período').isEnabled());
     await p.getByText(/410 questões gerais/).waitFor();
+    await p.setViewportSize({width:320,height:740});
+    assert(await p.locator('#editor').evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+    await p.setViewportSize({width:360,height:740});
     const card=p.locator('.quiz-question');
     assert.equal(await card.locator('h4').textContent(),'Qual é a primeira letra?');
     assert.equal(await card.locator('li').count(),2);
