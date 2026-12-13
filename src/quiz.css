@@ -51,8 +51,8 @@
   .quiz-editor .quiz-nav {font-size:.9rem}
 }
 .quiz-editor .quiz-bank {display:grid;gap:10px;min-width:0}
-.quiz-editor .quiz-bank>label {display:grid;gap:8px;overflow-wrap:anywhere}
-.quiz-editor .quiz-bank input[type=file] {max-width:100%;font:inherit}
+.quiz-editor .quiz-bank form,.quiz-editor .quiz-bank label {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.quiz-editor .quiz-bank input[type=file] {width:100%;min-width:0;max-width:100%;font:inherit}
 .quiz-editor .quiz-bank>a {width:fit-content}
 .quiz-editor [hidden] {display:none!important}
 .quiz-editor .quiz-release {display:grid;gap:10px;background:#e9f7f5;padding:16px;border-radius:14px;color:#103e45;min-width:0}

@@ -110,7 +110,7 @@ export async function mount(panel, {signal, isCurrent, request}) {
     const view = make('section', '', 'quiz-viewer');
     const search = make('input');
     search.type = 'search';
-    search.placeholder = 'Buscar por enunciado, alternativa ou comentário';
+    search.placeholder = 'Buscar nas questões';
     search.setAttribute('aria-label', 'Buscar nas questões');
     const select = (label, values) => {
       const field = make('select');
@@ -121,7 +121,7 @@ export async function mount(panel, {signal, isCurrent, request}) {
     const titles = [...new Set(rows.map(q => q.sourceTitle).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'pt-BR'));
     const source = select('Documento de origem', ['Todos os documentos', ...titles]);
     const group = select('Público', ['Todos os públicos', 'Gerais', 'Somente efetivos']);
-    const notes = select('Comentários', ['Todos os itens', 'Com comentário', 'Sem comentário']);
+    const notes = select('Comentários', ['Com ou sem comentário', 'Com comentário', 'Sem comentário']);
     const filters = make('div', '', 'quiz-filters');
     filters.append(search, source, group, notes);
     const nav = make('div', '', 'quiz-nav');
