@@ -120,14 +120,14 @@ export function catalogSource(items, target) {
 }
 
 export function moduleCatalog(target) {
-  const name = 'virtual:sahmt-modules';
   let root;
   return {
     name: 'sahmt-modules',
     configResolved(config) { root = config.root; },
-    resolveId(id) { if (id === name) return '\0' + name; },
-    load(id) {
-      if (id === '\0' + name) return catalogSource(readModules(root), target);
+    transform(_, id) {
+      if (id.replaceAll('\\', '/') === root.replaceAll('\\', '/') + '/src/module-registry.js') {
+        return {code: catalogSource(readModules(root), target), map: null};
+      }
     }
   };
 }

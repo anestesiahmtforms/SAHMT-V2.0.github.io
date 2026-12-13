@@ -1,7 +1,7 @@
 import {createQuizBanner} from './quiz-banner.js';
 import {fiControlRequest} from './fi-control-client.js';
 import './quiz.css';
-import {registeredModules, quizEnabled} from 'virtual:sahmt-modules';
+import {registeredModules, quizEnabled} from './module-registry.js';
 import {deployment} from './deployment-context.js';
 import {operationalFolderState} from './operational-folder-runtime.js';
 import {registerModuleRoutes} from './router.js';

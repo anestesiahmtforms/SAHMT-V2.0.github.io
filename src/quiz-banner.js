@@ -1,6 +1,7 @@
 // One availability check per signed-in visit. No polling, local answers or timers at rest.
 export function createQuizBanner(send, {now = () => performance.now()} = {}) {
-  let owner, view, model, pending, controller;
+  let owner, view, model, pending, controller, nextCheck = 0;
+  const quietPeriod = 2 * 60 * 60 * 1000;
   function hide() {
     if (!view) return;
     clearTimeout(view.timer);
@@ -12,6 +13,7 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
     hide();
     controller?.abort();
     controller = owner = model = pending = null;
+    nextCheck = 0;
   }
   function refresh(action, input = {}) {
     if (pending || !view?.current()) return;
@@ -21,11 +23,16 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
     paint();
     void send(action, input, owner, {signal: request.signal}).then(data => {
       if (controller !== request) return;
+      if (action === 'quiz.offer') {
+        // An explicit re-entry can reach a newly scheduled start, without a timer.
+        const delay = Number.isFinite(data.checkAfterMs) && data.checkAfterMs > 0 ? data.checkAfterMs : quietPeriod;
+        nextCheck = now() + Math.min(delay, quietPeriod);
+      }
       model = data.state === 'question' ? {...data, until: now() + data.remainingMs} :
         data.state === 'available' ? {...data, until: now() + data.availableMs} : data;
     }).catch(error => {
       if (controller !== request) return;
-      if (action === 'quiz.offer' || error.code === 'FI_FORBIDDEN') model = {state: 'empty'};
+      if (action === 'quiz.offer' || error.code === 'FI_FORBIDDEN') { model = {state: 'empty'}; nextCheck = now() + quietPeriod; }
       else model = {state: 'retry', action, input};
     }).finally(() => {
       if (controller !== request) return;
@@ -52,9 +59,9 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
     };
     clearTimeout(view.timer);
     if (pending === 'quiz.offer') return;
-    if (!model || ['done', 'empty', 'dismissed'].includes(model.state)) return hide();
+    if (!model || ['done', 'empty', 'dismissed', 'later'].includes(model.state)) return hide();
     const dismiss = () => {
-      if (!pending) model = {state: 'dismissed'};
+      if (!pending) model = model?.state === 'available' ? {...model, state: 'later'} : {state: 'dismissed'};
       hide();
     };
     const head = el('div', 'EDUCAÇÃO CONTINUADA', 'quiz-kicker');
@@ -116,7 +123,11 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
   function show(root, uid, current, reopening = false) {
     if (uid !== owner) reset();
     else hide();
-    if (reopening && !pending && ['empty', 'done', 'available', 'dismissed', 'question'].includes(model?.state)) model = null;
+    if (reopening && !pending) {
+      if (model?.state === 'later' && model.until > now()) model = {...model, state: 'available'};
+      if (['available','later'].includes(model?.state) && model.until <= now()) model = {state: 'empty'};
+      if (['empty','done','dismissed'].includes(model?.state) && now() >= nextCheck) model = null;
+    }
     owner = uid;
     const doc = root.ownerDocument;
     const dialog = doc.createElement('dialog');

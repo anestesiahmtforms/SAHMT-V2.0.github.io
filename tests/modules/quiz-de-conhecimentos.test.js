@@ -244,3 +244,59 @@ test('sem autorização documental restrita, nem um efetivo recebe a questão ad
   await assert.rejects(call('answer',{attempt:q.attempt,choice:0}),/SOURCE_CHANGED/);
   assert.equal(h.docs.has('functionalContributionTotals/user'),false);
 });
+
+import {createQuizBanner} from '../../src/quiz-banner.js';
+test('zero leituras na alternância de janelas, nova verificação só na entrada e na abertura programada',async()=>{
+  let calls=0,now=0;
+  const banner=createQuizBanner(async()=>{
+    calls++;
+    return calls===1?{state:'empty',checkAfterMs:900000}:{state:'empty'};
+  },{now:()=>now});
+  const root={isConnected:true,ownerDocument:{createElement(){return {setAttribute(){},close(){},remove(){}};}},append(){}};
+  const open=()=>banner.show(root,'one',()=>true,true);
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  open();open();await settle();
+  assert.equal(calls,1);
+  for(let i=0;i<100;i++){now+=5000;open();}
+  assert.equal(calls,1);
+  now=900000;assert.equal(calls,1);
+  open();await settle();assert.equal(calls,2);
+  now+=7199999;open();assert.equal(calls,2);
+  now+=1;await settle();assert.equal(calls,2);
+  open();await settle();assert.equal(calls,3);
+  banner.reset();open();await settle();assert.equal(calls,4);
+});
+
+test('sem rodada, o controle de identidade não precisa ler perfil, permissões nem o banco',async()=>{
+  const {createFiActorVerifier}=await import('../../worker-fi-control/identity.js');
+  let reads=0,verified=0;
+  const verify=createFiActorVerifier({store:{},verifySession:async()=>{verified++;return {uid:'m',emailVerified:true};},
+    fetchImpl:async()=>{throw Error('PROFILE_SHOULD_NOT_BE_READ');}});
+  const actor=await verify(new Request('https://example.org'),{},{participant:true,googleActor:true,
+    shouldReadProfile:async()=>{reads++;return false;}});
+  assert.equal(actor,null);
+  assert.equal(verified,1);
+  assert.equal(reads,1);
+});
+
+test('encerramento e repetição de resposta não releem os bancos, a versão da FB ou regras de pontuação',async()=>{
+  const h=fixture(); const {call}=withLibrary(h,'EFETIVO');
+  await h.edit('schedule',windowInput);
+  const offer=await call('offer'),q=await call('start',{slot:offer.slot});
+  const original=h.fb.getMany;
+  h.fb.getMany=async keys=>{
+    assert(!keys.some(([collection])=>['htmlTrainingVersions','htmlTrainings'].includes(collection)));
+    return original(keys);
+  };
+  h.calls.length=0;
+  const data={attempt:q.attempt,choice:q.options.indexOf('Sim')};
+  await call('answer',data);
+  assert.equal(h.calls.length,5);
+  assert.equal(h.calls.some(k=>/bank|library|functionalScoringRules|functionalPerformanceRuntime/.test(k)),false);
+  h.calls.length=0;
+  await call('answer',data);
+  assert.deepEqual(h.calls,['functionalQuiz/window','functionalQuizProgress/user']);
+  h.calls.length=0;
+  await call('offer');
+  assert.deepEqual(h.calls,['functionalQuiz/window','functionalQuizProgress/user']);
+});

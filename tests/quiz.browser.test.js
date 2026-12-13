@@ -64,7 +64,12 @@ test('Quiz no celular — menu clínico, rascunho, horário manual e banner sem 
     await button('Desativar período').click();
     await p.evaluate(()=>{document.querySelector('#editor').remove();window.showBanner();});
     await button('Responder').waitFor();
-    await p.evaluate(()=>{window.banner.hide();window.showBanner();});
+    await p.evaluate(()=>{
+      for(let i=0;i<10;i++){
+        window.banner.hide();
+        window.banner.show(document.querySelector('#home'),'p',()=>true,true);
+      }
+    });
     await button('Responder').click();
     const dialog=p.locator('.quiz-banner');
     await dialog.getByText('10 s',{exact:true}).waitFor();

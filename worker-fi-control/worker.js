@@ -122,8 +122,8 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     return result;
    }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
-  return {async dispatch(actor,action,input,receivedAt){
-   if(quizActions.has(action))return rt.quiz(actor,action,input,receivedAt);
+  return {async dispatch(actor,action,input,receivedAt,quizWindow){
+   if(quizActions.has(action))return rt.quiz(actor,action,input,receivedAt,quizWindow);
    if(action==='search'){
     await guard.start();
     const result=await boundedSearch(actor,input);
@@ -180,8 +180,17 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const body=await boundedJson(request,196608),receivedAt=Date.now();
    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input'].includes(k))||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
    const quiz=!pilotRoute&&quizActions.has(body.action);
-   const actor=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,
-    quiz?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)});
+   const options=quiz?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   let quizWindow;
+   if(quiz && body.action==='quiz.offer' && rt) {
+    if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);
+    options.shouldReadProfile=async()=>{
+     quizWindow=await rt.quiz.window();
+     return quizWindow && !quizWindow.stopped && quizWindow.until>Date.now();
+    };
+   }
+   const actor=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
+   if (!actor && options.shouldReadProfile) return json({state:'empty'});
    if(!quiz&&!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!finalActions.has(body.action)&&!managementTaskActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
    if(body.action==='monthly.generate'||body.action==='monthly.list')throw fiError('FI_NOT_FOUND',404);
    let pilot;
@@ -201,7 +210,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     const result=await publishFolderAvailability({store,actor:actor.uid,data:body.input});
     return json(result,result.pending?202:200);
    }
-   return json(await (await createServices(env,rt,requestFetch,pilot,actor)).dispatch(actor,body.action,body.input,receivedAt));
+   return json(await (await createServices(env,rt,requestFetch,pilot,actor)).dispatch(actor,body.action,body.input,receivedAt,quizWindow));
   }catch(error){
    const code=/^[A-Z0-9_]{1,100}$/.test(error.code||error.message||'')?(error.code||error.message):'FI_UNAVAILABLE';
    const status=[400,401,403,404,409,413,429,503].includes(error.status)?error.status:code==='FORBIDDEN'?403:/INVALID|REQUIRED$/.test(code)?400:503;

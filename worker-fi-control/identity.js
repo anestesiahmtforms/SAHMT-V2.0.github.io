@@ -42,10 +42,12 @@ async function verifyAppCheck(token,{fetchImpl,now=Date.now}){
  }catch{throw fiError('FI_APP_CHECK_REQUIRED',403);}
 }
 export function createFiActorVerifier({store,verifySession=verifyFaSession,fetchImpl=fetch,now=Date.now}){
- return async(request,env,{participant=false,googleActor=false}={})=>{
+ return async(request,env,{participant=false,googleActor=false,shouldReadProfile}={})=>{
   if(env.FI_REQUIRE_APP_CHECK==='true')await verifyAppCheck(request.headers.get('X-Firebase-AppCheck'),{fetchImpl,now});
   const identity=await verifySession(request.headers.get('Authorization'),{apiKey:env.FA_PUBLIC_API_KEY,fetchImpl,now,googleActor});
   if(identity.emailVerified!==true)throw fiError('FI_FORBIDDEN',403);
+  // The sole early exit is an empty Quiz offer, after token and App Check validation.
+  if (participant && shouldReadProfile && !await shouldReadProfile()) return null;
   const path=`projects/${FA}/databases/(default)/documents/users/${identity.uid}`;
   const response=await fetchImpl('https://firestore.googleapis.com/v1/'+path,{headers:{Authorization:request.headers.get('Authorization'),...(request.headers.get('X-Firebase-AppCheck')?{'X-Firebase-AppCheck':request.headers.get('X-Firebase-AppCheck')}:{})},redirect:'manual',signal:AbortSignal.timeout(15000)});
   if(!response.ok)throw fiError([401,403,404].includes(response.status)?'FI_FORBIDDEN':'FI_SOURCE_UNAVAILABLE',[401,403,404].includes(response.status)?403:503);

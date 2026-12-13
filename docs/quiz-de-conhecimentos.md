@@ -22,7 +22,7 @@ A Coordenação Clínica credenciada pode preparar o banco. A liberação exige 
 
 ## O que cada participante vê
 
-Na abertura da tela inicial ou na volta ao app, o PWA consulta se existe uma rodada disponível. Sem período ativo, não aparece convite. O app não envia notificações em segundo plano e não consulta o servidor em intervalos. Quem já estava com o app aberto deve voltar à tela inicial em uma nova abertura ou retomar o app.
+Na abertura da tela inicial, o PWA verifica se existe uma rodada disponível. Alternar janelas, redesenhar a tela e navegar pelo app reaproveitam o resultado na mesma sessão. Ao voltar do segundo plano, uma nova consulta só ocorre se chegou o horário informado pelo servidor ou se já se passaram duas horas desde a verificação sem rodada. Sem período ativo, não aparece convite. O app não envia notificações em segundo plano e não consulta o servidor em intervalos. Se o administrador criou uma rodada enquanto o app já estava aberto, uma nova abertura completa ou a atualização da página consulta a programação imediatamente.
 
 A opção **Agora não** dispensa o convite. Ao tocar em **Responder**, o servidor sorteia uma questão ainda não usada por aquela pessoa, embaralha as alternativas e inicia os 10 segundos. O participante escolhe uma alternativa com um toque. O prazo considera o recebimento pelo servidor. A latência da conexão pode reduzir o tempo visível. Uma tentativa iniciada reserva a questão mesmo se o usuário sair ou o tempo esgotar. Reabrir mantém a questão, a ordem e o tempo restante. Quando faltam menos de 10 segundos para o encerramento, o servidor recusa novas tentativas.
 

@@ -117,7 +117,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
     });
   }
 
-  return async (actor, action, input, receivedAt = clock()) => {
+  const run = async (actor, action, input, receivedAt = clock(), checkedWindow) => {
     if (!quizActions.has(action) || !actor?.uid || actor.profile?.active !== true || actor.profile?.access !== true ||
         isPreviewAccountEmail(actor.email)) denied();
     if (['quiz.bank', 'quiz.add', 'quiz.toggle', 'quiz.schedule', 'quiz.stop'].includes(action)) return manage(actor, action, input);
@@ -130,11 +130,23 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
     const offer = action === 'quiz.offer';
     // Do not load any roster or individual statement to decide if a bank exists.
     const execute = async tx => {
-      const slot = await tx.get(...slotKey);
-      if (!isOpen(slot, action === 'quiz.answer' ? receivedAt : clock())) return {state: 'empty'};
+      const slot = offer && checkedWindow ? checkedWindow : await tx.get(...slotKey);
+      const now = clock();
+      if (!isOpen(slot, action === 'quiz.answer' ? receivedAt : now)) {
+        if (offer && slot && !slot.stopped && slot.from > now) return {state:'empty', checkAfterMs:slot.from-now};
+        return {state: 'empty'};
+      }
       if (action === 'quiz.start' && input.slot !== slot.id) return {state: 'empty'};
-      const [bank, library] = await tx.getMany([bankKey, libraryKey]);
-      if (!library || !bank) return {state: 'empty'};
+      const previous = await tx.get(...progress);
+      if (previous && previous.uid !== uid) denied();
+      const attempt = previous?.attempt?.slot === slot.id ? previous.attempt : null;
+      const answer = action === 'quiz.answer';
+      if (answer && (!attempt || input.attempt !== attempt.id || !Number.isInteger(input.choice) ||
+          input.choice < 0 || input.choice >= attempt.order.length)) invalid();
+      if (answer && attempt.result) return attempt.result;
+      if (!answer && (attempt?.result || attempt?.deadline <= now || !attempt && slot.until-now < durationMs)) {
+        return {state:'done',checkAfterMs:slot.until-now};
+      }
       const [assignment, [area, clinicalPolicy]] = await Promise.all([
         people.get('userCategories', await institutionalAssignmentKey(actor.email)),
         fb.getMany([['managementAreas', areaId], ['runtimePolicy', 'folders']])
@@ -142,26 +154,23 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       const group = assignedInstitutionalGroup(assignment, actor);
       if (area?.active !== true || !group) denied();
       assertFolderReadable(clinicalPolicy, 'gestao/area-gestao-de-documentos');
-      const {permits,load} = await liveQuizAccess(fb,actor,group,library);
-      const docs = new Set(library.items.map(q=>q.id));
-      const pool = [...library.items, ...bank.items.filter(q => q.active && !docs.has(q.id))].filter(permits);
       assertFolderReadable(clinicalPolicy, 'gestao/' + areaId);
-      const [folders, previous] = await tx.getMany([['runtimePolicy', 'folders'], progress]);
+      const keys = [['runtimePolicy', 'folders']];
+      // The private attempt fixes the source revision and the answer commitment.
+      // A submission never needs to load the two banks or the training content again.
+      if (!answer) keys.push(bankKey, libraryKey);
+      const [folders, bank, library] = await tx.getMany(keys);
       assertFolderReadable(folders, 'funcional/desempenho');
-      if (previous && previous.uid !== uid) denied();
-      const now = clock();
-      const used = previous?.used ?? [];
-      const attempt = previous?.attempt?.slot === slot.id ? previous.attempt : null;
-      const item = pool.find(q => q.id === attempt?.questionId);
-      if (action === 'quiz.answer') {
-        if (!attempt || input.attempt !== attempt.id || !item || !Number.isInteger(input.choice) ||
-            input.choice < 0 || input.choice >= attempt.order.length) invalid();
-        if (attempt.result) return attempt.result;
+      if (answer) {
+        if (attempt.ref) {
+          const access = await liveQuizAccess(fb,actor,group,attempt);
+          if (!access.permits(attempt.ref)) denied();
+        }
         const inTime = receivedAt >= attempt.start && receivedAt <= attempt.deadline;
-        const correct = inTime && attempt.order[input.choice] === (await load(item)).correct;
+        const correct = inTime && hash([attempt.id, input.choice]) === attempt.commitment;
         const result = {state: !inTime ? 'expired' : correct ? 'correct' : 'incorrect', points: 0};
         if (correct) {
-          const id = hash(['quiz', uid, item.id]);
+          const id = hash(['quiz', uid, attempt.questionId]);
           await recordActionCredit(tx, {id, uid, title: 'Quiz de Conhecimentos · ' + attempt.day,
             actorUid: uid, timestamp: now, policy: attempt.policy, source: 'quiz'});
           result.points = attempt.policy.creditPoints;
@@ -169,6 +178,12 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
         tx.set(...progress, {...previous, attempt: {...attempt, result, answeredAt: receivedAt}});
         return result;
       }
+      if (!library || !bank) return {state:'empty'};
+      const {permits,load} = await liveQuizAccess(fb,actor,group,library);
+      const docs = new Set(library.items.map(q=>q.id));
+      const pool = [...library.items, ...bank.items.filter(q => q.active && !docs.has(q.id))].filter(permits);
+      const used = previous?.used ?? [];
+      const item = pool.find(q => q.id === attempt?.questionId);
       const show = (q, a) => ({state: 'question', attempt: a.id, question: q.question,
         options: a.order.map(i => q.options[i]), ...(offer ? {remainingMs: Math.max(0, a.deadline - clock())} : {deadline: a.deadline})});
       if (attempt && !attempt.result && attempt.deadline > now && item) return show(await load(item), attempt);
@@ -205,7 +220,10 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       }
       const start = clock();
       if (!isOpen(slot, start) || start + durationMs > slot.until) return {state: 'done'};
-      const next = {id: randomUUID(), slot: slot.id, questionId: selected.id, day: dayKey(start), start,
+      const attemptId = randomUUID();
+      const next = {id: attemptId, slot: slot.id, questionId: selected.id, day: dayKey(start), start,
+        commitment: hash([attemptId, order.indexOf(row.correct)]),
+        ...(selected.training ? {ref: selected, indexVersion: library.indexVersion, folderVersion: library.folderVersion} : {}),
         deadline: start + durationMs, order, policy};
       tx.create(...reservation, {slot: slot.id, question: selected.id});
       tx.set(...progress, {uid, used: [...used, selected.id, ...(selected.stable ? [selected.stable] : [])], attempt: next});
@@ -220,4 +238,6 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
     }
     return result;
   };
+  run.window = () => fk.get(...slotKey);
+  return run;
 }
