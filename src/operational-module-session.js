@@ -17,27 +17,28 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
   let disposed = false, active = true, generation = 0, observedSource = faAuth.currentUser;
   let recoveryRequested = false, boundSource = null, boundUser = null, leaseUntil = 0, renewal, pending, tail = Promise.resolve();
   const controllers = new Set();
-  // FH needs a live lease only while a real-time report has a subscriber.
-  const labelReports = new Set();
-  let renewReport;
-  function retainLabelReport(uid) {
-    if(station!=='FH'||disposed||!active||!renewReport||!boundUser||boundUser.uid!==uid||
+  // Point reads in FJ and FH renew on use. Only a live subscription needs a timer.
+  const onDemand = station==='FH'||station==='FJ';
+  const liveReads = new Set();
+  let renewLive;
+  function retainLiveRead(uid) {
+    if(!onDemand||disposed||!active||!renewLive||!boundUser||boundUser.uid!==uid||
       boundUser!==targetAuth.currentUser||boundSource!==faAuth.currentUser)throw fail('MODULE_SESSION_INACTIVE');
     const handle = {};
-    labelReports.add(handle);
-    if(labelReports.size===1) renewal=setTimer(renewReport,Math.max(1000,leaseUntil-now()-60000));
+    liveReads.add(handle);
+    if(liveReads.size===1) renewal=setTimer(renewLive,Math.max(1000,leaseUntil-now()-60000));
     return () => {
-      if(!labelReports.delete(handle)||labelReports.size)return;
+      if(!liveReads.delete(handle)||liveReads.size)return;
       clearTimer(renewal);
       renewal=null;
     };
   }
   const enqueue = operation => {const work = tail.then(operation); tail = work.catch(() => {}); return work;};
-  const clearLease = () => {renewReport=null;recoveryRequested = false; leaseUntil = 0; boundUser = null; boundSource = null; clearTimer(renewal); renewal = null;};
+  const clearLease = () => {renewLive=null;recoveryRequested = false; leaseUntil = 0; boundUser = null; boundSource = null; clearTimer(renewal); renewal = null;};
   const clearTarget = async () => {if (targetAuth.currentUser) await signOut(targetAuth);};
   const reconcileSource = () => {
     if (observedSource === faAuth.currentUser) return;
-    observedSource = faAuth.currentUser; generation++; labelReports.clear(); clearLease();
+    observedSource = faAuth.currentUser; generation++; liveReads.clear(); clearLease();
     for (const controller of controllers) controller.abort();
     // Cleanup is queued before any connection requested by the new account.
     void enqueue(clearTarget).catch(() => {});
@@ -91,18 +92,18 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
         const requested = recoveryRequested || requestRecovery;
         clearLease(); recoveryRequested = requested; boundSource = source; boundUser = signedUser; leaseUntil = expiry * 1000;
         const renew = async (retry = true) => {
-          if (!live() || boundUser !== signedUser || (station==='FH'&&!labelReports.size)) return;
+          if (!live() || boundUser !== signedUser || (onDemand&&!liveReads.size)) return;
           try {await ensure(uid, {force: true});}
           catch (error) {
-            if (station === 'FJ' && retry && live() && boundUser === signedUser &&
+            if (station === 'FJ' && retry && liveReads.size && live() && boundUser === signedUser &&
                 leaseUntil > now() + 5000 && temporaryFailure(error.code)) {
               clearTimer(renewal);
               renewal = setTimer(() => renew(false), 5000);
             }
           }
         };
-        if(station==='FH')renewReport=renew;
-        if(station!=='FH'||labelReports.size)renewal = setTimer(renew, Math.max(1000, leaseUntil - now() - 60000));
+        if(onDemand)renewLive=renew;
+        if(!onDemand||liveReads.size)renewal = setTimer(renew, Math.max(1000, leaseUntil - now() - 60000));
         return signedUser;
       } catch (error) {
         const code = timedOut ? 'MODULE_SESSION_TIMEOUT' :
@@ -128,18 +129,18 @@ export function createOperationalModuleSession({station, faAuth, targetAuth, sub
     pending = record;
     return record.promise;
   };
-  return Object.freeze({ensure, retainLabelReport, isActive: () => active && !disposed, setActive(value) {
+  return Object.freeze({ensure, retainLiveRead, isActive: () => active && !disposed, setActive(value) {
     if (typeof value !== 'boolean') throw fail('MODULE_SESSION_ACTIVITY_INVALID');
     if (disposed || value === active) return Promise.resolve();
     active = value;
     if (active) return Promise.resolve();
-    generation++; labelReports.clear(); clearLease();
+    generation++; liveReads.clear(); clearLease();
     for (const controller of controllers) controller.abort();
     // Use the same queue as signin: cleanup must finish before reentry.
     return enqueue(clearTarget);
   }, async dispose() {
     if (!disposed) {
-      disposed = true; generation++; labelReports.clear(); clearLease(); unsubscribe?.();
+      disposed = true; generation++; liveReads.clear(); clearLease(); unsubscribe?.();
       for (const controller of controllers) controller.abort();
     }
     await enqueue(clearTarget);

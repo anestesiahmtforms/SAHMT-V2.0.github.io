@@ -1,3 +1,7 @@
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {fjPublishedRule,fjScoringConfigId} from '../src/fj-scoring-policy.js';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fjEventPoints,reconcileFjPerformance} from '../worker-operational-domain/fj-performance.js';
@@ -84,4 +88,51 @@ test('FJ reconciles retries, edits, reassignments and cancellations without doub
   await reconcile({version:8,date:'2026-12-10',status:'CANCELLED'});
   assert.equal(total('first'),0);
   assert.equal(history.get('event-8').applied,null);
+});
+
+async function reviewFixture({date='2026-12-13',rule=true,reviewed=false,empty=false}={}){
+ const code=readFileSync(new URL('../src/absence-score-review.js',import.meta.url),'utf8')
+  .replace(/^import .*;$/gm,'').replace('export async function','async function')
+  .replace("import('./fj-score-dispatch.js')",'Promise.resolve({dispatchFjScore:async()=>null})');
+ const forms=[],reads=[],writes=[],leases=[],status={},more={};
+ const host={querySelector:key=>key==='[data-rows]'?{append:f=>forms.push(f),get childElementCount(){return forms.length;}}:key==='[data-more]'?more:status};
+ const event={memberSigla:'AA',version:3,date,active:true,status:'OPEN',eventType:'Falta'};
+ const row={id:'one',ref:'event',data:()=>event};
+ const versions=rule?[{version:1,effectiveDay:'2026-12-10',delayDebit:1,absenceDebit:7}]:[];
+ const context=vm.createContext({fjPublishedRule,fjScoringConfigId,esc:s=>s,
+  getOperationalModuleDatabase:async(station,uid)=>{leases.push([station,uid]);return 'db';},
+  waitForGoogleProjectSession:async()=>true,getFunctionalFirestore:()=>'fk',
+  document:{createElement(){const button={};return {querySelector:()=>button,remove(){},elements:{points:{},reason:{value:'conferido'}}};}},
+  collection:(_,id)=>id,doc:(_,c,id)=>c+'/'+id,query:key=>key,
+  where:()=>null,orderBy:()=>null,documentId:()=>null,limit:()=>null,
+  getDocsFromServer:async key=>{
+   const docs=key==='events'?(empty?[]:[row]):reviewed?[{id:row.id,data:()=>({eventVersion:3})}]:[];
+   return {docs,size:docs.length};
+  },
+  getDocFromServer:async key=>{reads.push(key);return {data:()=>key.startsWith('fjScoringConfig/')?{versions}:{points:8}};},
+  serverTimestamp:()=>1,runTransaction:async(_,fn)=>fn({get:async ref=>ref==='event'?row:{data:()=>null},set:(path,data)=>writes.push([path,data])})
+ });
+ vm.runInContext(code,context);
+ await context.openAbsenceReview(host,'admin',()=>true);
+ return {forms,reads,writes,leases,status};
+}
+test('FJ applies the published absence suggestion and reacquires the session on confirmation',async()=>{
+ const {forms,reads,writes,leases}=await reviewFixture();
+ assert.equal(forms.length,1);
+ assert.equal(forms[0].elements.points.value,-7);
+ assert.deepEqual(reads,['fjScoringConfig/schedule-events']);
+ forms[0].elements.points.valueAsNumber=0;
+ await forms[0].onsubmit({preventDefault(){}});
+ assert.deepEqual(leases,[['FJ','admin'],['FJ','admin']]);
+ assert.equal(writes[0][1].points,0);
+ assert.equal(writes[1][0],'eventProjectionOutbox/one-3-absence-score');
+});
+test('FJ reserves the prior rule for historical dates and skips configuration on empty or reviewed pages',async()=>{
+ const legacy=await reviewFixture({date:'2026-12-09'});
+ assert.equal(legacy.forms[0].elements.points.value,-8);
+ const invalid=await reviewFixture({rule:false});
+ assert.equal(invalid.forms.length,0);
+ assert.equal(invalid.reads.length,1);
+ assert.match(invalid.status.textContent,/regra/i);
+ for(const options of [{empty:true},{reviewed:true}])assert.deepEqual((await reviewFixture(options)).reads,[]);
 });

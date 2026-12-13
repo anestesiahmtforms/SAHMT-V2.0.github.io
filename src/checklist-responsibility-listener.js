@@ -121,8 +121,6 @@ export async function watchChecklistResponsibility(options, onNext, onError) {
   responsibilityScope(options);
   const [sdk, {db}] = await Promise.all([import('firebase/firestore'), import('./firebase.js')]);
   const modules = await import('./operational-module-firebase.js');
-  const scheduleDb = modules.operationalModuleEnabled('FJ')
-    ? await modules.getOperationalModuleDatabase('FJ', options.uid, {realtime: true}) : db;
-  const eventDb = scheduleDb;
-  return createChecklistResponsibilityListener(options, onNext, onError, {sdk, db, scheduleDb, eventDb});
+  return modules.watchFjSchedule(options.uid, db, scheduleDb =>
+    createChecklistResponsibilityListener(options, onNext, onError, {sdk, db, scheduleDb, eventDb: scheduleDb}));
 }

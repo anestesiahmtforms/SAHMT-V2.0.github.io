@@ -24,10 +24,10 @@ function recordChanges(previous, current) {
   return changes;
 }
 
-async function realtimeFirestore(station, uid) {
+async function realtimeFirestore(station, uid, onFjListener) {
   const [{db}, sdk] = await Promise.all([import('./firebase.js'), import('firebase/firestore')]);
   if (!db) throw new Error('O Firestore não está disponível para atualizar o relatório.');
-  return {db: station && operationalModuleEnabled(station) ? await getOperationalModuleDatabase(station, uid, {realtime: true}) : db, sdk};
+  return {db: station && operationalModuleEnabled(station) ? await getOperationalModuleDatabase(station, uid, {realtime: true, onFjListener}) : db, sdk};
 }
 
 function subscribeReport(sdk, scopedQuery, onNext, onError, project) {
@@ -74,22 +74,27 @@ export async function watchEventRecords({from, to, uid, sigla = '', isAdmin = fa
   if (!Number.isSafeInteger(count + page)) throw new Error('Informe um limite válido para acompanhar o relatório.');
   const member = String(sigla || '').trim().toUpperCase();
   const admin = isAdmin === true;
-  const {db, sdk} = await realtimeFirestore('FJ', uid);
-  const base = [sdk.where('active', '==', true), sdk.where('date', '>=', from), sdk.where('date', '<=', to)];
-  // The full SDK requires field filters and an OR filter to be enclosed by one composite AND.
-  const filters = admin ? base : member ? [sdk.and(...base, sdk.or(
-    sdk.where('createdByUid', '==', uid), sdk.where('memberSigla', '==', member), sdk.where('scheduleSigla', '==', member)
-  ))] : [...base, sdk.where('createdByUid', '==', uid)];
-  const scopedQuery = sdk.query(sdk.collection(db, 'events'), ...filters,
-    sdk.orderBy('date', 'desc'), sdk.limit(count + 1));
-  return subscribeReport(sdk, scopedQuery, onNext, onError, snapshot => {
-    const records = snapshot.docs.slice(0, count).map(doc => ({...doc.data(), id: doc.id, hasPendingWrites: doc.metadata?.hasPendingWrites === true}))
-      .filter(record => record.active === true && typeof record.date === 'string' && record.date >= from && record.date <= to &&
-        (admin || record.createdByUid === uid || (member && (record.memberSigla === member || record.scheduleSigla === member))))
-      .sort((left, right) => String(right.date).localeCompare(String(left.date)) || timestampMillis(right.createdAt) - timestampMillis(left.createdAt) || String(left.id).localeCompare(String(right.id)));
-    const hasMore = snapshot.docs.length > count;
-    return {records, hasMore, loadedLimit: count, nextCursor: hasMore ? {live: true, loadedLimit: count, nextLimit: count + page} : null};
-  });
+  let release;
+  const {db, sdk} = await realtimeFirestore('FJ', uid, stop=>{release=stop;});
+  const closeLease=()=>{release?.();release=null;};
+  try {
+    const base = [sdk.where('active', '==', true), sdk.where('date', '>=', from), sdk.where('date', '<=', to)];
+    // The full SDK requires field filters and an OR filter to be enclosed by one composite AND.
+    const filters = admin ? base : member ? [sdk.and(...base, sdk.or(
+      sdk.where('createdByUid', '==', uid), sdk.where('memberSigla', '==', member), sdk.where('scheduleSigla', '==', member)
+    ))] : [...base, sdk.where('createdByUid', '==', uid)];
+    const scopedQuery = sdk.query(sdk.collection(db, 'events'), ...filters,
+      sdk.orderBy('date', 'desc'), sdk.limit(count + 1));
+    const stop=subscribeReport(sdk, scopedQuery, onNext, error=>{closeLease();onError?.(error);}, snapshot => {
+      const records = snapshot.docs.slice(0, count).map(doc => ({...doc.data(), id: doc.id, hasPendingWrites: doc.metadata?.hasPendingWrites === true}))
+        .filter(record => record.active === true && typeof record.date === 'string' && record.date >= from && record.date <= to &&
+          (admin || record.createdByUid === uid || (member && (record.memberSigla === member || record.scheduleSigla === member))))
+        .sort((left, right) => String(right.date).localeCompare(String(left.date)) || timestampMillis(right.createdAt) - timestampMillis(left.createdAt) || String(left.id).localeCompare(String(right.id)));
+      const hasMore = snapshot.docs.length > count;
+      return {records, hasMore, loadedLimit: count, nextCursor: hasMore ? {live: true, loadedLimit: count, nextLimit: count + page} : null};
+    });
+    return ()=>{try{stop();}finally{closeLease();}};
+  } catch(error) {closeLease();throw error;}
 }
 
 /** Includes inactive stations so saved responses retain their catalog and maintenance context. */

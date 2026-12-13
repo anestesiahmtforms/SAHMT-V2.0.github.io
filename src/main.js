@@ -5429,9 +5429,7 @@ async function render() {
       }
       if (!pilot && !searchOnly && page === 'ausencias') {
         if(!scoreAdministrator){navigate('fi-control');return;}
-        const [{openAbsenceReview},{waitForGoogleProjectSession}]=await Promise.all([
-          import('./absence-score-review.js'),import('./google-project-auth-runtime.js'),import('./fi-control.css')
-        ]);
+        const [{openAbsenceReview}]=await Promise.all([import('./absence-score-review.js'),import('./fi-control.css')]);
         if(!isCurrent())return;
         app.innerHTML=renderFiAdminDialog({title:'Revisão de ausências da Escala',displayName:session.profile.displayName,
           body:'<section data-absence-review><p role="status">Carregando ausências…</p></section>'});
@@ -5439,7 +5437,6 @@ async function render() {
         const live=()=>isCurrent()&&host.isConnected&&location.hash==='#/fi-control/ausencias';
         cleanupCurrentModule=mountFiAdminDialog(app.querySelector('dialog'),{isCurrent,onExit:()=>{location.hash='#/fi-control/pontuacao';}});
         try{
-          if(!await waitForGoogleProjectSession('FK',{isCurrent:live}))throw Error('FK_SESSION_REQUIRED');
           if(live())await openAbsenceReview(host,uid,live);
         }catch{if(live())host.textContent='Não foi possível carregar as ausências. Volte e tente novamente.';}
         return;

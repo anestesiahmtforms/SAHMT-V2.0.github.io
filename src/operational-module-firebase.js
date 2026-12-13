@@ -66,7 +66,7 @@ function assertOperationalSessionRoute(station,instance,permissionPanel=false) {
 }
 
 /** Failure to enter a migrated module never falls back to the FA database. */
-export async function getOperationalModuleDatabase(station, uid, {realtime = false, permissionPanel = false, onLabelReport} = {}) {
+export async function getOperationalModuleDatabase(station, uid, {realtime = false, permissionPanel = false, onLabelReport, onFjListener} = {}) {
   const instance = await getInstance(station);
   if(permissionPanel&&realtime)throw new Error('MODULE_SESSION_INACTIVE');
   assertOperationalSessionRoute(station,instance,permissionPanel);
@@ -80,8 +80,20 @@ export async function getOperationalModuleDatabase(station, uid, {realtime = fal
   if (!instance.session.isActive() || instance.faAuth.currentUser?.uid !== expectedUid || instance.auth.currentUser?.uid !== expectedUid)
     throw Object.assign(new Error('MODULE_SOURCE_SESSION_CHANGED'), {code: 'MODULE_SOURCE_SESSION_CHANGED'});
   const database=sdk.getFirestore(instance.app);
-  if(station==='FH'&&realtime&&onLabelReport)onLabelReport(instance.session.retainLabelReport(expectedUid));
+  const subscribe=station==='FH'?onLabelReport:station==='FJ'?onFjListener:null;
+  if(realtime&&subscribe)subscribe(instance.session.retainLiveRead(expectedUid));
   return database;
+}
+
+// Checklist rotation shares the FJ session for the lifetime of its snapshots.
+export async function watchFjSchedule(uid, fallback, subscribe) {
+  if(!operationalModuleEnabled('FJ'))return subscribe(fallback);
+  let release;
+  const db=await getOperationalModuleDatabase('FJ',uid,{realtime:true,onFjListener:stop=>{release=stop;}});
+  try{
+    const stop=subscribe(db);
+    return ()=>{try{stop();}finally{release();}};
+  }catch(error){release();throw error;}
 }
 
 export async function getOperationalModuleIdToken(station, uid) {

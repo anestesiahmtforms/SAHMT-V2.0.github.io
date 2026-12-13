@@ -11,6 +11,7 @@ const source = original.replaceAll('export ', '')
 const scope = {from: '2026-10-01', to: '2026-10-31', uid: 'reader-A', sigla: 'FA', pageSize: 2};
 const doc = (id, fields = {}, pending = false) => ({id, metadata: {hasPendingWrites: pending}, data: () => ({active: true, date: '2026-10-01', createdByUid: 'reader-A', version: 1, createdAt: '2026-10-01T12:00:00.000Z', ...fields})});
 function setup({nullDb = false, throwSetup = false, syncError = false, eventsDb = null} = {}) {
+  const releases=[];
   const listeners = [], reports = [], errors = [], queryArgs = [], databases = [];
   const realtimeSdk = {
     collection: (_db, name) => {databases.push({db: _db, name}); return {collection: name};}, where: (...args) => ({where: args}), or: (...clauses) => ({or: clauses}), and: (...clauses) => ({and: clauses}), orderBy: (...args) => ({order: args}), limit: size => ({limit: size}),
@@ -23,11 +24,11 @@ function setup({nullDb = false, throwSetup = false, syncError = false, eventsDb 
     }
   };
   const context = vm.createContext({mockedRealtimeDb: nullDb ? null : {}, realtimeSdk, console,
-    operationalModuleEnabled: station => station === 'FI' && Boolean(eventsDb),
+    operationalModuleEnabled: station => station === 'FJ' && Boolean(eventsDb),
     getOperationalModuleDatabase: async (station, uid, options) => {
-      assert.equal(station, 'FI'); assert.equal(uid, scope.uid); assert.equal(options.realtime, true); return eventsDb;
+      assert.equal(station, 'FJ'); assert.equal(uid, scope.uid); assert.equal(options.realtime, true); options.onFjListener(()=>releases.push(1));return eventsDb;
     }}); vm.runInContext(source, context);
-  return {context, listeners, reports, errors, queryArgs, databases,
+  return {context, releases, listeners, reports, errors, queryArgs, databases,
     events: options => context.watchEventRecords({...scope, ...options}, result => reports.push(result), error => errors.push(error)),
     stations: () => context.watchChecklistStations(result => reports.push(result), error => errors.push(error)),
     emit: (docs, metadata = {}, index = 0) => listeners[index].next({docs, metadata: {fromCache: false, hasPendingWrites: false, ...metadata}}),
@@ -154,4 +155,17 @@ test('adaptadores reutilizam cache Firestore em memória sem persistir registros
 test('flag admin inválida não transforma consulta comum em consulta ampla', async () => {
   const h = setup(), stop = await h.events({isAdmin: 'false'});
   assert.ok(h.queryArgs[0].some(item => item.and?.some(filter => filter.or))); h.emit([doc('foreign', {createdByUid: 'other'})]); assert.deepEqual(ids(h.last()), []); stop();
+});
+
+test('FJ holds a lease only until the report closes, fails or refuses setup',async()=>{
+ for(const mode of ['stop','syncError','throwSetup']){
+  const h=setup({eventsDb:{},[mode]:true});
+  if(mode==='throwSetup')await assert.rejects(h.events(),/Setup recusado/);
+  else{
+   const stop=await h.events();
+   if(mode==='stop')assert.equal(h.releases.length,0);
+   stop();stop();
+  }
+  assert.equal(h.releases.length,1);
+ }
 });

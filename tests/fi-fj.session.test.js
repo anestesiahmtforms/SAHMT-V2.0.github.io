@@ -51,6 +51,8 @@ test('module sessions reuse only an unexpired lease for the exact FA user and re
   assert.equal((await f.session.ensure('alice')).uid, 'alice');
   assert.equal((await f.session.ensure('alice')).uid, 'alice');
   assert.equal(f.calls.exchange, 1);
+  assert.equal(f.timers.size, 0);
+  f.session.retainLiveRead('alice');
   assert.equal(f.timers.size, 1);
   const renewal = [...f.timers.values()].find(timer => timer.delay === 240000);
   assert.ok(renewal);
@@ -65,6 +67,7 @@ test('FJ keeps its valid lease through a temporary renewal failure and retries a
     if (attempt === 2) throw {code: 'MODULE_SESSION_UNAVAILABLE'};
   }});
   const user = await f.session.ensure('alice');
+  f.session.retainLiveRead('alice');
   f.advance(240000);
   await [...f.timers.values()].find(timer => timer.delay === 240000).callback();
   assert.equal(f.targetAuth.currentUser, user);
@@ -84,6 +87,7 @@ test('FJ immediately clears its valid lease if renewal is refused', async () => 
     if (attempt === 2) throw {code: 'MODULE_ACCESS_DENIED'};
   }});
   await f.session.ensure('alice');
+  f.session.retainLiveRead('alice');
   f.advance(240000);
   await [...f.timers.values()].find(timer => timer.delay === 240000).callback();
   assert.equal(f.targetAuth.currentUser, null);
@@ -150,6 +154,7 @@ test('wrong module, UID or lease claims cannot establish a destination session',
 
 test('returning to Home cancels renewal and reentry requires a fresh exchange',async()=>{
  const f=fixture();await f.session.ensure('alice');
+ f.session.retainLiveRead('alice');
  const lateRenewal=[...f.timers.values()].find(t=>t.delay===240000);
  await f.session.setActive(false);
  assert.equal(f.timers.size,0);assert.equal(f.targetAuth.currentUser,null);
@@ -189,7 +194,7 @@ test('shared schedule dependencies survive direct navigation but unrelated sessi
  for(const station of ['FJ']){
   const f=fixture({station});let route='schedule',update;
   const stop=bindOperationalSessionRoute({station,session:f.session,readRoute:()=>route,subscribe:fn=>{update=fn;return()=>{};}});
-  await f.session.ensure('alice');const timer=[...f.timers.values()].find(t=>t.delay===240000);
+  await f.session.ensure('alice');f.session.retainLiveRead('alice');const timer=[...f.timers.values()].find(t=>t.delay===240000);
   route='events';update();await f.session.ensure('alice');assert.equal(f.calls.exchange,1);
   route='checklist';update();await f.session.ensure('alice');assert.equal(f.calls.exchange,1);
   route='qmentum';update();await timer.callback();
@@ -233,6 +238,7 @@ test('direct route change invalidates a delayed signin before reentry in a share
 
 test('a canceled renewal already queued before route departure cannot refresh the reopened session',async()=>{
  const f=fixture();await f.session.ensure('alice');
+ f.session.retainLiveRead('alice');
  const stale=[...f.timers.values()].find(t=>t.delay===240000);
  await f.session.setActive(false);await f.session.setActive(true);await f.session.ensure('alice');
  assert.equal(f.calls.exchange,2);await stale.callback();assert.equal(f.calls.exchange,2);
@@ -256,7 +262,7 @@ function accessBoundary(f,readRoute){
  let code=file.slice(file.indexOf('function assertOperationalSessionRoute'),file.indexOf('export async function disposeOperationalModuleSessions'));
  code=code.replaceAll('export async function','async function').replaceAll("await import('firebase/firestore')",'fakeSdk').replaceAll("await import('firebase/firestore/lite')",'fakeSdk');
  const instance={session:f.session,faAuth:f.faAuth,auth:f.targetAuth,app:{projectId:'sahmt-escala-fj'}};
- const context=vm.createContext({getInstance:async()=>instance,currentRoute:readRoute,synchronizeOperationalSessionRoute,
+ const context=vm.createContext({operationalModuleEnabled:()=>true,getInstance:async()=>instance,currentRoute:readRoute,synchronizeOperationalSessionRoute,
   assertStationReadable(){},fakeSdk:{getFirestore:app=>app}});
  vm.runInContext(code,context);return context;
 }
@@ -301,6 +307,7 @@ test('FJ requests recovery once per visit even after access checks and lease ren
   const f=fixture();
   await f.session.ensure('alice');
   await f.session.ensure('alice',{recoverFj:true});
+  f.session.retainLiveRead('alice');
   const renewal=[...f.timers.values()].find(timer=>timer.delay===240000);
   f.advance(240000);
   await renewal.callback();
@@ -341,5 +348,43 @@ test('Pessoas opens the FH lease only on permission requests, never on entry or 
   await read({permissionPanel:true});assert.equal(f.calls.exchange,1);assert.equal(f.timers.size,0);
   route='home';await assert.rejects(read({permissionPanel:true}),/MODULE_SESSION_INACTIVE/);
   assert.equal(f.calls.exchange,1);
+ }finally{await f.session.dispose();}
+});
+
+test('FJ obtains a new lease only on use and only live listeners share a timer',async()=>{
+ for(const route of ['events','schedule','absence-score-review','schedule-score-rules','people','checklist','admin']){
+  const f=fixture(),access=accessBoundary(f,()=>route);
+  const read=options=>access.getOperationalModuleDatabase('FJ','alice',options);
+  try{
+   await read({realtime:true});
+   assert.equal(f.timers.size,0);
+   f.advance(3600000);
+   await read();
+   assert.deepEqual(f.recoveries,[['events','schedule','absence-score-review'].includes(route),false]);
+   assert.equal(f.timers.size,0);
+   if(!['events','checklist'].includes(route))continue;
+   const releases=[];
+   for(let i=0;i<2;i++)await read({realtime:true,onFjListener:release=>releases.push(release)});
+   assert.equal(f.timers.size,1);
+   releases[0]();releases[0]();assert.equal(f.timers.size,1);
+   const last=[...f.timers.values()][0];
+   releases[1]();assert.equal(f.timers.size,0);
+   await last.callback();assert.equal(f.calls.exchange,2);
+  }finally{await f.session.dispose();}
+ }
+});
+
+test('Checklist releases the FJ lease on stop or subscription failure without recovering events',async()=>{
+ const f=fixture(),access=accessBoundary(f,()=> 'checklist');
+ try{
+  let stops=0;
+  const stop=await access.watchFjSchedule('alice',null,db=>{
+   assert.equal(db.projectId,'sahmt-escala-fj');
+   return ()=>{stops++;};
+  });
+  assert.equal(f.timers.size,1);
+  stop();assert.equal(stops,1);assert.equal(f.timers.size,0);
+  await assert.rejects(access.watchFjSchedule('alice',null,()=>{throw Error('denied');}),/denied/);
+  assert.equal(f.timers.size,0);assert.deepEqual(f.recoveries,[false]);
  }finally{await f.session.dispose();}
 });

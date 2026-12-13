@@ -162,6 +162,6 @@ export async function watchChecklistRotation(options, onNext, onError) {
   const [sdk, {db}] = await Promise.all([import('firebase/firestore'), import('./firebase.js')]);
   if (!db) throw new Error('Sessão indisponível.');
   const modules = await import('./operational-module-firebase.js');
-  const targetDb = modules.operationalModuleEnabled('FJ') ? await modules.getOperationalModuleDatabase('FJ', options.uid, {realtime: true}) : db;
-  return createChecklistRotationListener(options, onNext, onError, {sdk, db: targetDb});
+  return modules.watchFjSchedule(options.uid, db, targetDb =>
+    createChecklistRotationListener(options, onNext, onError, {sdk, db: targetDb}));
 }
