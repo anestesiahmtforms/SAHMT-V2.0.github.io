@@ -4,13 +4,14 @@ import {readFile} from 'node:fs/promises';
 import {createFiControlWorker,pilotAccess} from '../worker-fi-control/worker.js';
 import {createFiActorVerifier} from '../worker-fi-control/identity.js';
 import {createFiStore} from '../worker-fi-control/store.js';
-import {createFiControlRequest} from '../src/fi-control-client.js';
+import {getFiCatalogueOnDemand,catalogCollections} from '../worker-fi-control/catalog-index.js';
+import {readFiReviewAccess,createFiControlRequest} from '../src/fi-control-client.js';
 import {createFiReadBudget,createFiRequestQuota} from '../worker-fi-control/read-budget.js';
 import {addFiCutoverRules} from '../scripts/lib/fi-cutover-rules.js';
 
 const origin='https://anestesiahmtforms.github.io';
 const actor={uid:'fa-user',fiUid:'fi-user',email:'person@example.test',profile:{uid:'fi-user',email:'person@example.test',active:true,access:true}};
-function budgetStore(){const rows=new Map();const get=async(c,id)=>structuredClone(rows.get(c+'/'+id)||null);let pending=Promise.resolve();return {transaction(fn){const next=pending.then(async()=>{const writes=[];const result=await fn({get,getMany:keys=>Promise.all(keys.map(([c,id])=>get(c,id))),set:(c,id,value)=>writes.push([c+'/'+id,structuredClone(value)])});for(const [k,v]of writes)rows.set(k,v);return result;});pending=next.catch(()=>{});return next;}};}
+function budgetStore(){const rows=new Map();const get=async(c,id)=>structuredClone(rows.get(c+'/'+id)||null);let pending=Promise.resolve();return {get,transaction(fn){const next=pending.then(async()=>{const writes=[];const result=await fn({get,getMany:keys=>Promise.all(keys.map(([c,id])=>get(c,id))),set:(c,id,value)=>writes.push([c+'/'+id,structuredClone(value)])});for(const [k,v]of writes)rows.set(k,v);return result;});pending=next.catch(()=>{});return next;}};}
 const request=(body={action:'search',input:{query:'protocolo'}},headers={})=>new Request('https://fi.test/v1/control',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer proof',...headers},body:JSON.stringify(body)});
 test('FI rejects origin, authentication and unknown input before service execution',async()=>{
  let executions=0;
@@ -57,7 +58,7 @@ test('FI health exposes readiness without credentials or personal details and sc
  const worker=createFiControlWorker({buildServices:()=>{throw Error('MUST_NOT_BUILD');}});
  const result=await worker.fetch(new Request('https://fi.test/health'),{});
  const body=await result.json();assert.equal(body.station,'FI');assert.equal(body.projectId,'sahmt-operacional-fi');assert.equal(body.aiEnabled,false);
- await worker.scheduled({}, {}, {waitUntil(){throw Error('MUST_NOT_SCHEDULE');}});
+ assert.equal(worker.scheduled,undefined);
 });
 test('actor verification uses current FA gate and explicit distinct FI identity, never browser fields',async()=>{
  let link={faUid:'fa-user',fiUid:'fi-user',email:actor.email,active:true};
@@ -97,4 +98,85 @@ test('source read reservations and shared daily request quotas remain bounded un
  leases[0].settle(ticket,1);leases[0].settle(ticket,1);await leases[0].finish();await leases[0].finish();
  const full=await budget.open({[project]:8});full.reserve(project,8);assert.throws(()=>full.reserve(project,1),/FI_SOURCE_READ_BUDGET/);
  const quota=createFiRequestQuota({store:budgetStore(),dailyLimit:2,userLimit:2});const requests=await Promise.allSettled([quota.consume('a'),quota.consume('b'),quota.consume('c')]);assert.equal(requests.filter(r=>r.status==='fulfilled').length,2);
+});
+
+test('FI refreshes once across parallel searches and retries failures only on later demand',async()=>{
+ let time=1,calls=0,fail=false;
+ const target=budgetStore(),source={async list(c){
+  calls++;
+  if(fail)throw Error('offline');
+  return [{id:c,title:c},{id:'trash',trashed:true}];
+ }};
+ const read=()=>getFiCatalogueOnDemand({source,target,now:()=>time});
+ const first=await read();
+ assert.equal(calls,4);
+ assert.deepEqual(Object.keys(first.sections),catalogCollections);
+ assert.equal(first.sections.documents.length,1);
+ time+=6*3600000-1;
+ assert.deepEqual(await read(),first);
+ assert.equal(calls,4);
+ time++;
+ await Promise.all([read(),read(),read()]);
+ assert.equal(calls,8);
+ const last=await read();
+ assert.equal(last.updatedAt,time);
+ assert.equal(last.refreshUntil,undefined);
+ time+=6*3600000;
+ fail=true;
+ assert.equal((await read()).updatedAt,last.updatedAt);
+ assert.equal((await read()).updatedAt,last.updatedAt);
+ assert.equal(calls,9);
+ time+=12*3600000;
+ assert.equal(await read(),null);
+ fail=false;
+ assert.equal(await read(),null);
+ time+=60000;
+ assert.equal((await read()).updatedAt,time);
+ assert.equal(calls,14);
+});
+
+test('FI never publishes a catalogue if permissions change during refresh',async()=>{
+ const target=budgetStore();
+ const verifyPolicy=async()=>{throw Object.assign(Error(),{code:'FI_FOLDER_POLICY_CHANGED'});};
+ await assert.rejects(getFiCatalogueOnDemand({source:{list:async()=>[]},target,verifyPolicy}),{code:'FI_FOLDER_POLICY_CHANGED'});
+ assert.equal((await target.get('fiSearchRecords','fb-catalogue')).sections,undefined);
+});
+
+test('FI combines access checks and respects both legacy and restricted responses',async()=>{
+ const calls=[];
+ let response={authorized:true,gra:false};
+ const request=async action=>{calls.push(action);return action==='actions.access'?response:{gra:true};};
+ const read=opts=>readFiReviewAccess(actor.uid,opts,request);
+ assert.deepEqual(await read(),[false,true]);
+ assert.deepEqual(calls.splice(0),['actions.access']);
+ response={authorized:false};
+ assert.deepEqual(await read(),[true,false]);
+ assert.deepEqual(calls.splice(0),['actions.access','contributions.access']);
+ assert.deepEqual(await read({actions:false}),[true,false]);
+ assert.deepEqual(calls.splice(0),['contributions.access']);
+ assert.deepEqual(await read({gra:false}),[false,false]);
+ assert.deepEqual(calls,['actions.access']);
+});
+
+test('FI queries only completed FK actions and reuses transaction reads within one attempt',async()=>{
+ const requests=[],c='functionalAnalysisActions';
+ const store=createFiStore({projectId:'sahmt-funcional-fk',allowedCollections:[c],getAccessToken:async()=>'test',
+  fetchImpl:async(url,opts)=>{
+   const body=JSON.parse(opts.body);
+   requests.push(body);
+   if(body.documents)return Response.json(body.documents.map(name=>({missing:name})));
+   return Response.json(url.endsWith(':beginTransaction')?{transaction:'tx'}:[]);
+  }});
+ const filter={field:'completedAt',op:'GREATER_THAN',value:0};
+ await store.list(c,[filter],3001);
+ const query=requests[0].structuredQuery;
+ assert.equal(query.where.fieldFilter.op,'GREATER_THAN');
+ assert.deepEqual(query.select.fields.map(f=>f.fieldPath),['source','reference','completedAt','points','minimumPoints']);
+ await assert.rejects(store.list(c,[{...filter,field:'points'}]),{code:'FI_STORE_QUERY_INVALID'});
+ await store.transaction(async tx=>{
+  assert.equal(await tx.get(c,'a'),null);
+  assert.deepEqual(await tx.getMany([[c,'a'],[c,'b']]),[null,null]);
+ });
+ await store.transaction(tx=>tx.get(c,'a'));
+ assert.deepEqual(requests.filter(r=>r.documents).map(r=>r.documents.map(p=>p.split('/').at(-1))),[['a'],['b'],['a']]);
 });

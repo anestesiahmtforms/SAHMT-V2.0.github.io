@@ -44,11 +44,14 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
  }
  async function get(c,id,transaction){return (await getMany([[c,id]],transaction))[0];}
  async function list(c,filters=[],limit=1000){
-  if(!validCollection(c)||!Array.isArray(filters)||filters.length>10||!Number.isInteger(limit)||limit<1||limit>2001)throw fiError('FI_STORE_QUERY_INVALID',400);
+  const completedActions=projectId===FI_PROJECTS.FK&&c==='functionalAnalysisActions'&&Array.isArray(filters)&&
+   filters.length===1&&filters[0]?.field==='completedAt'&&filters[0].op==='GREATER_THAN'&&filters[0].value===0;
+  const projection=completedActions?{select:{fields:['source','reference','completedAt','points','minimumPoints'].map(fieldPath=>({fieldPath}))}}:{};
+  if(!validCollection(c)||!Array.isArray(filters)||filters.length>10||!Number.isInteger(limit)||limit<1||limit>(completedActions?3001:2001))throw fiError('FI_STORE_QUERY_INVALID',400);
   const pieces=c.split('/'),collectionId=pieces.pop(),parent=pieces.length?'/'+pieces.map(encodeURIComponent).join('/'):'';
-  const clauses=filters.map(f=>{if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(f.field)||!['EQUAL','ARRAY_CONTAINS'].includes(f.op))throw fiError('FI_STORE_QUERY_INVALID',400);return {fieldFilter:{field:{fieldPath:f.field},op:f.op,value:encodeFields({v:f.value}).v}};});
+  const clauses=filters.map(f=>{if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(f.field)||(!completedActions&&!['EQUAL','ARRAY_CONTAINS'].includes(f.op)))throw fiError('FI_STORE_QUERY_INVALID',400);return {fieldFilter:{field:{fieldPath:f.field},op:f.op,value:encodeFields({v:f.value}).v}};});
   const ticket=readBudget?await readBudget.reserve(projectId,limit):null;
-  const rows=await call(parent+':runQuery',{structuredQuery:{from:[{collectionId}],...(clauses.length?{where:clauses.length===1?clauses[0]:{compositeFilter:{op:'AND',filters:clauses}}}:{}),limit}});
+  const rows=await call(parent+':runQuery',{structuredQuery:{...projection,from:[{collectionId}],...(clauses.length?{where:clauses.length===1?clauses[0]:{compositeFilter:{op:'AND',filters:clauses}}}:{}),limit}});
   if(!Array.isArray(rows))throw fiError('FI_STORE_RESPONSE_INVALID');
   const records=rows.filter(r=>r.document).map(r=>{const id=r.document.name?.split('/').at(-1);if(r.document.name!==name(c,id))throw fiError('FI_STORE_RESPONSE_INVALID');return {...decodeFields(r.document.fields||{}),id};});
   if(ticket)await readBudget.settle(ticket,records.length);
@@ -61,7 +64,16 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
    const writes=[];let committed=false;
    const set=(c,key,value,create)=>{const path=name(c,key),old=wireRecords.get(`${id}:${path}`)||{};writes.push({update:{name:path,fields:encodeWrite(value,{mapValue:{fields:old}}).mapValue.fields},...(create?{currentDocument:{exists:false}}:{})});};
    try{
-    const read=keys=>{if(writes.length)throw fiError('FI_STORE_READ_AFTER_WRITE',400);return getMany(keys,id);};
+    const snapshot=new Map();
+    const read=async keys=>{
+     if(writes.length)throw fiError('FI_STORE_READ_AFTER_WRITE',400);
+     if(!Array.isArray(keys)||keys.length>450)throw fiError('FI_STORE_QUERY_INVALID',400);
+     const paths=keys.map(([c,key])=>name(c,key));
+     const missing=keys.filter((_,i)=>!snapshot.has(paths[i]));
+     const rows=await getMany(missing,id);
+     missing.forEach(([c,key],i)=>snapshot.set(name(c,key),rows[i]));
+     return paths.map(path=>structuredClone(snapshot.get(path)));
+    };
     const result=await fn({get:async(c,key)=>(await read([[c,key]]))[0],getMany:read,set:(c,key,v)=>set(c,key,v,false),create:(c,key,v)=>set(c,key,v,true),delete:(c,key)=>writes.push({delete:name(c,key)})});
     if(writes.length>450||new TextEncoder().encode(JSON.stringify(writes)).length>8*1024*1024)throw fiError('FI_STORE_WRITE_LIMIT',413);
     if(writes.length){await call(':commit',{transaction:id,writes});committed=true;}return result;

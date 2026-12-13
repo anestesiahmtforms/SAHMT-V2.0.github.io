@@ -11,7 +11,7 @@ import {createOpenAIProvider} from './ai-provider.js';
 import {createFiSourceProvider,SOURCE_COLLECTIONS} from './sources.js';
 import {createFiReadBudget,createFiRequestQuota} from './read-budget.js';
 import {parseScheduleQuestion} from './personal-schedule.js';
-import {refreshFiCatalogue} from './catalog-index.js';
+import {catalogIndexId,getFiCatalogueOnDemand} from './catalog-index.js';
 import {canReviewGraContributions,contributionCollections,createFiContributionReader,createGraContributionReviewer} from './contributions.js';
 import {createFinalActionAcknowledgements} from './final-action-acknowledgements.js';
 import {analysisActionSources,createAnalysisActions} from './analysis-actions.js';
@@ -27,13 +27,15 @@ const finalActions=new Set(['actions.finalList','actions.acknowledge']);
 export const pilotAccess=(actor,settings,action,now=Date.now())=>isAdmin(actor)&&pilotActions.has(action)&&
  settings?.schemaVersion===1&&settings.uid===actor.uid&&Number.isSafeInteger(settings.expiresAt)&&settings.expiresAt>now;
 const searchReadPlan=Object.fromEntries(Object.entries({FA:4,FB:650,FJ:430,FH:210,FG:420,FF:105}).map(([alias,limit])=>[FI_PROJECTS[alias],limit]));
-const catalogueCron='23 */6 * * *';
 function boundedFetch(fetchImpl){
- let calls=0;
- return (url,options)=>{
-  if(++calls>48)throw fiError('FI_EXTERNAL_REQUEST_LIMIT',429);
+ let calls=0,reserved=0;
+ const send=(url,options)=>{
+  if(calls>=48-reserved)throw fiError('FI_EXTERNAL_REQUEST_LIMIT',429);
+  calls++;
   return fetchImpl(url,options);
  };
+ send.reserve=count=>{reserved=count;};
+ return send;
 }
 function runtime(env,fetchImpl=fetch){
  let credentials;try{credentials=JSON.parse(env.FI_SERVICE_ACCOUNT_JSON||'null');}catch{throw fiError('FI_CONFIG_REQUIRED');}
@@ -81,14 +83,18 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     }finally{await lease.finish().catch(()=>{});}
    }
    const lease=await readBudget.open(searchReadPlan);
+   // Preserve three calls for settling the read budget and two for permission checks.
+   requestFetch.reserve(5);
    try{
-    const indexStore={async get(...args){
+    const stores=guard.wrap(rt.sources(lease));
+    const indexStore={onDemand:true,async get(collection,id){
      await guard.checkHtmlLibrary();
-     return rt.store.get(...args);
+     if(collection!=='fiSearchRecords'||id!==catalogIndexId)return rt.store.get(collection,id);
+     return getFiCatalogueOnDemand({source:stores.FB,target:rt.store,verifyPolicy:()=>guard.recheck()});
     }};
-    const sourceProvider=createFiSourceProvider({stores:guard.wrap(rt.sources(lease)),indexStore});
+    const sourceProvider=createFiSourceProvider({stores,indexStore});
     return await createFiSearch({sourceProvider})(actor,input);
-   }finally{await lease.finish().catch(()=>{});}
+   }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
   return {async dispatch(actor,action,input){
    if(action==='search'){
@@ -114,7 +120,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     const result=await review(actor,isAdmin(actor),action,input);
     if(action==='actions.access'&&!result.authorized){
      const tasks=createManagementTaskApproval({fb:rt.managementTasks,fk:rt.analysisScores,people:rt.projections.FA});
-     return {authorized:await tasks.authorized(actor)};
+     return {authorized:await tasks.authorized(actor),gra:false};
     }
     return result;
    }
@@ -172,17 +178,6 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const code=/^[A-Z0-9_]{1,100}$/.test(error.code||error.message||'')?(error.code||error.message):'FI_UNAVAILABLE';
    const status=[400,401,403,404,409,413,429,503].includes(error.status)?error.status:code==='FORBIDDEN'?403:/INVALID|REQUIRED$/.test(code)?400:503;
    return json({code},status);
-  }
- },async scheduled(controller,env,ctx){
-  if(controller.cron===catalogueCron){
-   if(env.FI_CONTROL_ENABLED!=='true')return;
-   ctx.waitUntil((async()=>{
-    const rt=runtime(env,boundedFetch(fetchImpl));
-    const folders=rt.folders();
-    await folders.checkHtmlLibrary();
-    await refreshFiCatalogue({source:folders.wrap(rt.sources()).FB,target:rt.store,verifyPolicy:()=>folders.recheck()});
-   })().catch(()=>console.error(JSON.stringify({code:'FI_CATALOGUE_REFRESH_FAILED'}))));
-   return;
   }
  }};
 }

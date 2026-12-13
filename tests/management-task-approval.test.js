@@ -34,7 +34,8 @@ function fixture() {
   const people = {get: async () => null, list: async () => [
     {id: 'executor', ...profile('executor', 'executor@example.test')}
   ]};
-  const ledger = new Map([['functionalPerformanceRuntime/current',{}],['functionalContributionTotals/executor', {uid: 'executor', cents: 175}]]);
+  const ledger = new Map([['functionalPerformanceRuntime/current',{centralScoringFrom:2}],
+    ['functionalScoringRules/fi-task-minimum',{points:2,version:1,updatedAt:1,revisions:[]}],['functionalContributionTotals/executor', {uid: 'executor', cents: 175}]]);
   const get = async (collection, id) => ledger.get(collection + '/' + id);
   let current = Promise.resolve();
   const fk = {
@@ -89,7 +90,7 @@ test('o crédito exige conclusão autenticada, autorização vigente e pelo meno
   task.pointsEnabled = false;
   area.managerUids = [];
   await assert.rejects(tasks.approve(manager, request), {code: 'FI_FORBIDDEN'});
-  assert.deepEqual([...ledger.keys()],['functionalPerformanceRuntime/current','functionalContributionTotals/executor']);
+  assert.deepEqual([...ledger.keys()],['functionalPerformanceRuntime/current','functionalScoringRules/fi-task-minimum','functionalContributionTotals/executor']);
 });
 
 test('saldo negativo aceita créditos uma só vez, mesmo sem zerar o débito',async()=>{
@@ -106,7 +107,8 @@ test('FI aplica o mínimo da Central vigente na aprovação e preserva a versão
  const {tasks,ledger}=fixture(),key='functionalScoringRules/fi-task-minimum';
  const request={activityId,points:3.5};
  ledger.set(key,{points:3,version:1,updatedAt:1,revisions:[]});
- assert.equal((await tasks.list(manager,{})).items[0].minimumPoints,2);
+ ledger.set('functionalPerformanceRuntime/current',{});
+ await assert.rejects(tasks.list(manager,{}),{code:'FI_SCORING_UNAVAILABLE'});
  ledger.set('functionalPerformanceRuntime/current',{centralScoringFrom:2});
  assert.equal((await tasks.list(manager,{})).items[0].minimumPoints,3);
  ledger.set(key,{points:5,version:2,updatedAt:3,revisions:[{points:3,version:1,updatedAt:1}]});

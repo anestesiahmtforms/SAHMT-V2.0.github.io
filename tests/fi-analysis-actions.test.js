@@ -23,11 +23,13 @@ function fixture(){
  const getSource=async(collection,id)=>collection==='users'?profiles.get(id):source.get(`${collection}/${id}`);
  const fc={get:getSource,getMany:keys=>Promise.all(keys.map(key=>getSource(...key))),
   page:async collection=>[...source].filter(([path])=>path.startsWith(collection+'/')).map(([path,data])=>({path,data}))};
- const ledger=new Map([['functionalPerformanceRuntime/current',{}],['functionalContributionTotals/executor',{uid:'executor',cents:175}]]);
+ const ledger=new Map([['functionalPerformanceRuntime/current',{centralScoringFrom:2}],
+  ...[['fi-action-minimum',2],['fi-occurrence-ack',1],['fi-indicator-ack',1]].map(([id,points])=>
+   ['functionalScoringRules/'+id,{points,version:1,updatedAt:1,revisions:[]}]),['functionalContributionTotals/executor',{uid:'executor',cents:175}]]);
  const get=async(collection,id)=>ledger.get(`${collection}/${id}`);
  const getMany=keys=>Promise.all(keys.map(key=>get(...key)));
  let failCommit=false;
- const fk={get,getMany,list:async (collection,filters)=>[...ledger].filter(([k,v])=>k.startsWith(collection+'/')&&filters.every(f=>v[f.field]===f.value)).map(([,v])=>v),async transaction(callback){
+ const fk={get,getMany,list:async (collection,filters)=>[...ledger].filter(([k,v])=>k.startsWith(collection+'/')&&filters.every(f=>f.op==='GREATER_THAN'?v[f.field]>f.value:v[f.field]===f.value)).map(([,v])=>v),async transaction(callback){
   const writes=[];
   const store=(collection,id,row)=>writes.push([`${collection}/${id}`,structuredClone(row)]);
   const result=await callback({get,getMany,set:store,create:store});
@@ -147,6 +149,7 @@ test('FI exige regra após ativação e separa o crédito das ciências da aprov
  const assignment={schemaVersion:1,identityStatus:'LINKED',uid:subject.uid,email:subject.email,memberCategories:['EFETIVO']};
  const people={get:async()=>assignment};
  const review=createFinalActionAcknowledgements({fk,fc,people,now:()=>51});
+ ledger.delete('functionalScoringRules/fi-action-minimum');
  ledger.set('functionalPerformanceRuntime/current',{centralScoringFrom:20});
  await update(service,admin,quarter,'ASSIGN','executor',0);
  await assert.rejects(update(service,admin,quarter,'COMPLETE',2,1),{code:'FI_SCORING_UNAVAILABLE'});
@@ -165,4 +168,13 @@ test('FI exige regra após ativação e separa o crédito das ciências da aprov
  assert.equal((await review(subject,'actions.acknowledge',input)).points,3);
  assert.equal((await review(subject,'actions.finalList',{})).items[0].points,3);
  assert.equal(ledger.get('functionalContributionTotals/participant').cents,300);
+});
+
+test('actions.access reports GRA independently from other grants and checks the email',async()=>{
+ const {source,service}=fixture();
+ const access=actor=>service(actor,false,'actions.access',{});
+ assert.deepEqual(await access(manager),{authorized:true,gra:true});
+ source.delete('occurrenceGraGrants/manager');
+ assert.deepEqual(await access(manager),{authorized:true,gra:false});
+ assert.deepEqual(await access({...manager,email:stranger.email}),{authorized:false,gra:false});
 });

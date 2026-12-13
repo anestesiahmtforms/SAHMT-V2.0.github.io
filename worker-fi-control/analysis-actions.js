@@ -77,7 +77,7 @@ export function createAnalysisActions({fc,fk,people,now=Date.now}){
   const access=await accessFor(actor,admin);
   if(action==='actions.access'){
    if(Object.keys(input).length)throw fiError('FI_INPUT_INVALID',400);
-   return {authorized:anyAccess(access)};
+   return {authorized:anyAccess(access),gra:access.gra===true};
   }
   if(!anyAccess(access))throw fiError('FI_FORBIDDEN',403);
   if(action==='actions.list'){

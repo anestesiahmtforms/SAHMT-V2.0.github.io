@@ -1,7 +1,7 @@
 import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
 import {fiError} from './store.js';
 import {analysisActionSources,sourceActions,actionId} from './analysis-actions.js';
-import {fiScoringPolicy,recordActionCredit} from './action-credit.js';
+import {fiScoringPolicy,fiScoringPolicies,recordActionCredit} from './action-credit.js';
 
 const workflow='functionalAnalysisActions',scores='functionalContributionScores';
 const occurrenceSource=source=>source!=='qmentumImprovementActions';
@@ -32,8 +32,8 @@ export function createFinalActionAcknowledgements({fc,fk,people,now=Date.now}){
   await eligibility(actor);
   if(action==='actions.finalList'){
    if(Object.keys(input).length)throw fiError('FI_INPUT_INVALID',400);
-   const records=(await Promise.all(analysisActionSources.map(source=>fk.list(workflow,[{field:'source',op:'EQUAL',value:source}],1000)))).flat();
-   const completed=new Map(records.filter(row=>Number.isFinite(row.completedAt)&&row.points>=(row.minimumPoints??2)).map(row=>[row.id,row]));
+   const records=await fk.list(workflow,[{field:'completedAt',op:'GREATER_THAN',value:0}],3001);
+   const completed=new Map(records.filter(row=>analysisActionSources.includes(row.source)&&Number.isFinite(row.completedAt)&&row.points>=(row.minimumPoints??2)).map(row=>[row.id,row]));
    const groups=new Map([...completed.values()].map(({source,reference})=>[referenceKey(source,reference),{source,reference}]));
    if(groups.size>400)throw fiError('FI_ACTION_LIST_LIMIT',409);
    const ready=(await lookup([...groups.values()])).filter(item=>item?.ids.every(id=>completed.has(id)));
@@ -41,7 +41,8 @@ export function createFinalActionAcknowledgements({fc,fk,people,now=Date.now}){
    const ids=await Promise.all(distinct.map(item=>completionId(actor.uid,item.key)));
    const marked=await fk.getMany(ids.map(id=>[scores,id]),['uid','cents']);
    const topics=new Set(distinct.filter((_,index)=>!marked[index]).map(item=>item.topic));
-   const amounts=new Map(await Promise.all([...topics].map(async topic=>[topic,(await fiScoringPolicy(fk,creditRule(topic),now())).creditPoints])));
+   const pending=[...topics],policies=await fiScoringPolicies(fk,pending.map(creditRule),now());
+   const amounts=new Map(pending.map((topic,index)=>[topic,policies[index].creditPoints]));
    return {items:distinct.map(({source,reference,label,topic,ids},index)=>({source,reference,label,topic,
      points:marked[index]?.uid===actor.uid?marked[index].cents/100:amounts.get(topic),
      completedAt:Math.max(...ids.map(id=>completed.get(id).completedAt)),acknowledged:marked[index]?.uid===actor.uid}))

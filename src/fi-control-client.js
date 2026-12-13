@@ -27,12 +27,10 @@ export async function fiControlRequest(action,input,uid,{pilot=false,signal}={})
  try{return await transport(action,input,signal);}finally{transport.dispose();}
 }
 
-export async function readGraContributionAccess(uid){
- const result=await fiControlRequest('contributions.access',{},uid,{signal:AbortSignal.timeout(10000)});
- return result.gra===true;
-}
-
-export async function readAnalysisActionsAccess(uid){
- const result=await fiControlRequest('actions.access',{},uid,{signal:AbortSignal.timeout(10000)});
- return result.authorized===true;
+export async function readFiReviewAccess(uid,{gra=true,actions=true}={},request=fiControlRequest){
+ const check=async action=>request(action,{},uid,{signal:AbortSignal.timeout(10000)});
+ const result=actions?await check('actions.access').catch(()=>null):null;
+ // Older Workers only return authorized. Preserve the independent GRA check during rollout.
+ const review=gra&&typeof result?.gra!=='boolean'?await check('contributions.access').catch(()=>null):result;
+ return [gra&&review?.gra===true,actions&&result?.authorized===true];
 }

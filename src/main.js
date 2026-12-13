@@ -1568,9 +1568,8 @@ async function loadModule(route) {
       !groupRegistrations&&(can('admin')||readConsultationsAccess({uid,email:session.user.email,isCurrent:currentHub}).catch(()=>false)),
       functionalEnabled&&(!groupRegistrations||functionalForSubstitute)?getFunctionalAccess(session):{allowed:false},
       typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&deployment.target==='FA'&&!fiAdministrator
-        ?import('./fi-control-client.js').then(({readGraContributionAccess,readAnalysisActionsAccess})=>Promise.all([
-          readGraContributionAccess(uid).catch(()=>false),readAnalysisActionsAccess(uid).catch(()=>false)
-        ])).then(access=>access.some(Boolean)).catch(()=>false):false
+        ?import('./fi-control-client.js').then(({readFiReviewAccess})=>readFiReviewAccess(uid))
+          .then(access=>access.some(Boolean)).catch(()=>false):false
     ]);
     if(!currentHub())return;
     const professionalAllowed=consultationsAllowed||epidemiologicalAllowed||groupRegistrations;
@@ -5360,12 +5359,11 @@ async function render() {
     app.innerHTML='<main class="main-content'+(searchOnly?'':' fi-control-stage')+'"><div id="fi-control-content"><p role="status">'+(searchOnly?'Abrindo a pesquisa…':'Abrindo a Central Administrativa…')+'</p></div></main>';
     try{
       const page=location.hash.split('/')[2];
-      const [graReviewer,analysisActionManager]=await Promise.all([
-        !pilot&&!searchOnly&&!scoreAdministrator&&(!page||page==='contribuicoes')&&
-          import('./fi-control-client.js').then(({readGraContributionAccess})=>readGraContributionAccess(uid)).catch(()=>false),
-        !pilot&&!searchOnly&&!fiAdministrator&&(!page||page==='acoes')&&
-          import('./fi-control-client.js').then(({readAnalysisActionsAccess})=>readAnalysisActionsAccess(uid)).catch(()=>false)
-      ]);
+      const gra=!pilot&&!searchOnly&&!scoreAdministrator&&(!page||page==='contribuicoes');
+      const actions=!pilot&&!searchOnly&&!fiAdministrator&&(!page||page==='acoes');
+      const [graReviewer,analysisActionManager]=gra||actions
+        ?await import('./fi-control-client.js').then(({readFiReviewAccess})=>readFiReviewAccess(uid,{gra,actions})).catch(()=>[false,false])
+        :[false,false];
       if(!isCurrent())return;
       if(!searchOnly&&!fiAdministrator&&!(graReviewer||analysisActionManager)){navigate('management-hub');return;}
       if(!pilot&&!searchOnly&&['gestao','acoes'].includes(page)){

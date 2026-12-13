@@ -89,7 +89,10 @@ try{
  const has=(rows,name)=>rows.some(item=>item.name===name&&item.type==='secret_text');
  if(production)demand(has(priorSecrets,'OPENAI_API_KEY')&&has(priorSecrets,'FI_SERVICE_ACCOUNT_JSON'),'FI_PRODUCTION_SECRETS_MISSING');
  stage='DEPLOY_WORKER';
- const overrides=production?['FI_CONTROL_ENABLED:true','FI_AI_ENABLED:true']:pilot?['FI_PILOT_ENABLED:true']:[];
+ const folderActive=updating&&(await cf(path+'/workers/scripts/'+worker+'/settings')).bindings
+  .some(binding=>binding.name==='FI_FOLDER_MANAGEMENT_ENABLED'&&binding.text==='true');
+ if(folderActive)demand(has(priorSecrets,'FOLDER_POLICY_SERVICE_ACCOUNT_JSON'),'FI_FOLDER_SECRET_MISSING');
+ const overrides=production?['FI_CONTROL_ENABLED:true','FI_AI_ENABLED:true',...(folderActive?['FI_FOLDER_MANAGEMENT_ENABLED:true']:[])]:pilot?['FI_PILOT_ENABLED:true']:[];
  run(['deploy','--config',config,...overrides.flatMap(value=>['--var',value])]);
  if(!has(priorSecrets,'FI_SERVICE_ACCOUNT_JSON')){
   stage='STORE_WORKER_CREDENTIAL';

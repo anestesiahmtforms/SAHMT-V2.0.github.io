@@ -171,3 +171,19 @@ test('direct notifications use the FF recipient and publication window',async()=
  assert.deepEqual(rows.map(r=>r.id),['FF.communicationMessages.inbox']);
  assert.match(rows[0].text,/Conteúdo/);
 });
+
+test('FI avoids catalogue rebuilds without permission and never cascades to a full scan on failure',async()=>{
+ const db=store({users:[sourceProfile],evaluationRuntime:fbRuntime,documentAccessEmails:documentAccess(['GENERAL'])});
+ const lists=[],requests=[];
+ const fb={...db,list:(collection,...args)=>{lists.push(collection);return db.list(collection,...args);}};
+ const indexStore={onDemand:true,get:async(_,id)=>{requests.push(id);throw Error('offline');}};
+ const search=permissions=>{
+  const fa=store({users:[{...sourceProfile,id:actor.uid,uid:actor.uid,permissions}]});
+  return createFiSourceProvider({stores:{FA:fa,FB:fb},indexStore}).searchRecords(actor,()=>1);
+ };
+ await search({});
+ assert.deepEqual(requests,[]);
+ await search({managementRead:true});
+ assert.equal(requests.filter(id=>id==='fb-catalogue').length,1);
+ assert.ok(lists.every(c=>c==='users'||c==='activities'));
+});

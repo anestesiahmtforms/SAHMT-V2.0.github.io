@@ -2,11 +2,18 @@ import {fiError} from './store.js';
 
 // Read the FK activation marker and the rule in the same transaction as the award.
 export async function fiScoringPolicy(store,ruleId,at) {
+  return (await fiScoringPolicies(store,[ruleId],at))[0];
+}
+
+export async function fiScoringPolicies(store,ruleIds,at) {
+  if(!ruleIds.length)return [];
+  const [runtime,...rules]=await store.getMany([['functionalPerformanceRuntime','current'],
+    ...ruleIds.map(id=>['functionalScoringRules',id])]);
+  return ruleIds.map((id,index)=>validatedPolicy(runtime?.centralScoringFrom,id,rules[index],at));
+}
+
+function validatedPolicy(from,ruleId,rule,at){
   const approval=ruleId.endsWith('-minimum');
-  const [runtime,rule]=await store.getMany([['functionalPerformanceRuntime','current'],['functionalScoringRules',ruleId]]);
-  if(!runtime)throw fiError('FI_SCORING_UNAVAILABLE',503);
-  const from=runtime.centralScoringFrom;
-  if(from==null)return approval?{minimumPoints:2}:{creditPoints:1};
   if(!Number.isSafeInteger(from)||from<=0||from>at||!Number.isInteger(rule?.points)||rule.points<1||rule.points>1000||
     !Number.isSafeInteger(rule.version)||rule.version<1||!Array.isArray(rule.revisions)||rule.revisions.length!==rule.version-1||
     !Number.isSafeInteger(rule.updatedAt)||rule.updatedAt<=0||rule.updatedAt>at||

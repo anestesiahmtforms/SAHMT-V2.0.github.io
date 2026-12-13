@@ -51,6 +51,7 @@ export function createFiSourceProvider({stores,indexStore,resolveIdentity,now=Da
  }
  async function catalogList(fb,collection,catalogue,score){
   try{
+   if(!catalogue&&indexStore?.onDemand)throw Error('FI_CATALOGUE_UNAVAILABLE');
    if(!catalogue)return await fb.list(collection,[],FB_CATALOG_QUERY_LIMIT);
    const indexed=catalogue[collection];
    const ids=new Set(indexed.filter(row=>score(row)>0).map(row=>row.id));
@@ -103,8 +104,10 @@ export function createFiSourceProvider({stores,indexStore,resolveIdentity,now=Da
   if(runtime?.status!=='ACTIVE'||runtime.release!=='fb-independent-20261022-v1')return [];
   const fa=stores.FA;if(!fa)return [];const gate=await fa.get('users',actor.uid);
   if(!gate||gate.active!==true||gate.access!==true||String(gate.email||'').toLowerCase()!==actor.email)return [];
-  const rows=[],catalogue=await currentCatalogue(score);
-  if(permission(p,'managementRead','documentsManage','qualityManage')&&permission(gate,'managementRead','documentsManage','qualityManage')){
+  const docsAllowed=permission(p,'managementRead','documentsManage','qualityManage')&&permission(gate,'managementRead','documentsManage','qualityManage');
+  const trainingAllowed=permission(p,'trainingsRead','trainingsManage')&&permission(gate,'trainingsRead','trainingsManage');
+  const rows=[],catalogue=docsAllowed||trainingAllowed?await currentCatalogue(score):null;
+  if(docsAllowed){
    const assignmentId=actor.memberCategories?.includes('EFETIVO')?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(actor.email)))),v=>v.toString(16).padStart(2,'0')).join(''):'';
    const [access,restrictedGrants]=await Promise.all([
     fb.get('documentAccessEmails',actor.email),
@@ -160,7 +163,7 @@ export function createFiSourceProvider({stores,indexStore,resolveIdentity,now=Da
    rows.push(...Array.from(authorized.values(),entry=>entry.result));
    }
   }
-  if(permission(p,'trainingsRead','trainingsManage')&&permission(gate,'trainingsRead','trainingsManage')){
+  if(trainingAllowed){
    for(const d of await catalogList(fb,'trainings',catalogue,score)){
     if(d.deleted===true||d.trashed===true)continue;
     rows.push(record('FB','trainings',d,{kind:'general',audience:'GENERAL',sourceAllowedUids:[actor.uid],text:compact(d.title,d.description),url:''}));
