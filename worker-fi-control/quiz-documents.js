@@ -11,6 +11,7 @@ const error = () => {throw fiError('QUIZ_SOURCE_CHANGED', 409);};
 const stamp = parts => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const normalized = value => value.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('pt-BR');
 export const questionKey = text => stamp([normalized(text)]);
+export const sourceAnswerHash = q => stamp([q.question, q.options, q.correct]);
 const adminDoc = (entry, path) => [entry.category, ...path].some(value => /documentos?\s+administrativ/i.test(value ?? ''));
 const valid = value => typeof value === 'string' && value.trim();
 function parse(q) {
@@ -68,10 +69,15 @@ export async function buildLibrary(fb, previous) {
         // A change elsewhere in the catalog must not erase Quiz explanations.
         // Never reuse a note across documents, editions or changed answer keys.
         const prior=previousById.get(key);
-        if (!parsed.comment && valid(prior?.comment) && prior.sourceTraining === id &&
+        const sameSource = !parsed.comment && valid(prior?.comment) && prior.sourceTraining === id &&
             prior.sourceVersion === training.version && prior.sourceQuestionId === q.id &&
-            prior.question === parsed.question && prior.correct === parsed.correct &&
-            prior.restricted === restricted && JSON.stringify(prior.options) === JSON.stringify(parsed.options)) {
+            prior.restricted === restricted;
+        // Keep the original ID used for attempts and credits even if the Quiz wording differs.
+        if (sameSource && prior.quizCorrectionHash === sourceAnswerHash(parsed)) {
+          Object.assign(parsed, {question:prior.question, options:prior.options, correct:prior.correct,
+            comment:prior.comment, quizCorrectionHash:prior.quizCorrectionHash});
+        } else if (sameSource && !prior.quizCorrectionHash && prior.question === parsed.question &&
+            prior.correct === parsed.correct && JSON.stringify(prior.options) === JSON.stringify(parsed.options)) {
           parsed.comment=prior.comment;
         }
         rows.set(key,{...parsed,origin:'documents',active:true,stable:stamp([id,q.id]),

@@ -108,8 +108,13 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
           exact(input, 'revision');
           if (reserved) throw fiError('QUIZ_WINDOW_EXISTS', 409);
           const own = bank.items.filter(item => item.origin !== 'documents');
-          const ownIds = new Set(own.map(item => item.id));
-          for (const item of snapshot.items) if (ownIds.has(item.id)) throw fiError('QUIZ_DUPLICATE', 409);
+          const usedIds = new Set(own.map(item => item.id));
+          for (const item of snapshot.items) {
+            const displayedId = item.quizCorrectionHash ? questionKey(item.question) : item.id;
+            if (usedIds.has(item.id) || usedIds.has(displayedId)) throw fiError('QUIZ_DUPLICATE', 409);
+            usedIds.add(item.id);
+            usedIds.add(displayedId);
+          }
           bank.items = [...own, ...snapshot.items];
           bank.source = {schema:snapshot.schema, indexVersion:snapshot.indexVersion, folderVersion:snapshot.folderVersion,
             documents:snapshot.documents, general:librarySummary(snapshot).general, restricted:librarySummary(snapshot).restricted,
@@ -120,6 +125,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
           if (!Array.isArray(input.questions) || !input.questions.length || input.questions.length > 250) invalid();
           const incoming = input.questions.map(row => ({...newQuestion({...row, revision:0}),origin:'manual',active:true}));
           const seen = new Set(bank.items.map(q=>q.id));
+          for (const q of bank.items) if (q.quizCorrectionHash) seen.add(questionKey(q.question));
           for (const item of incoming) {
             if (seen.has(item.id)) throw fiError('QUIZ_DUPLICATE', 409);
             seen.add(item.id);

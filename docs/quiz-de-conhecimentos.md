@@ -8,6 +8,8 @@ Na tela administrativa, a primeira questão aparece aberta. Use **Anterior** e *
 
 A revisão 4 mantém 140 comentários originais e acrescenta 405 comentários no Quiz com base nas versões correspondentes de 41 documentos. Uma atualização do catálogo preserva os comentários locais quando a origem, a versão, a questão, o público, as alternativas e o gabarito permanecem iguais. Um comentário publicado na origem tem prioridade. Uma nova versão do documento exige nova conferência dos comentários locais.
 
+A revisão 5 corrige a questão de acionamento da equipe na cópia do Quiz. O identificador original continua vinculando as tentativas e os créditos anteriores. A sincronização conserva cada correção enquanto o documento, a versão, a questão, o público e o conteúdo de origem permanecem os mesmos. Um comentário novo na fonte também exige revisão. Para reverter, restaure apenas a ficha corrigida a partir da cópia protegida anterior, conferindo a revisão atual e incrementando a revisão do banco.
+
 A classificação restrita é copiada com a pergunta. O servidor só inclui essas perguntas no sorteio quando a identidade institucional da pessoa está vinculada ao grupo efetivo. O gabarito e as alternativas corretas não são enviados antes da resposta; o comentário explicativo e a referência de origem podem ser exibidos depois da tentativa.
 
 1. Na conta administradora, abra **Áreas de Gestão → Coordenação Clínica → Educação Continuada → Quiz de Conhecimentos**.

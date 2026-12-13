@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createQuiz} from '../../worker-fi-control/quiz.js';
+import {sourceAnswerHash} from '../../worker-fi-control/quiz-documents.js';
 import {encodeFields} from '../../worker-training/firestore.js';
 import {createFiControlWorker} from '../../worker-fi-control/worker.js';
 import {contributionActivitySource, scoreActivityCard, scoreEntryTopic} from '../../src/scoring-activity-links.js';
@@ -215,6 +216,24 @@ test('revisão completa da cópia somente pela administração, com contagens se
   assert.equal(original.comment,source.a[0].comment);
   assert.equal((await h.call('bank',{review:true},manager)).documents,undefined);
   await assert.rejects(h.call('bank',{review:true},user),/FORBIDDEN/);
+});
+
+test('correção do Quiz conserva o histórico, impede duplicação e expira se a fonte mudar',async()=>{
+  const h=fixture(), {source,index,sync}=withLibrary(h,'EFETIVO');
+  await sync();
+  const first=()=>h.docs.get('functionalQuiz/bank').items[0];
+  const original=structuredClone(first());
+  const correction={...original,quizCorrectionHash:sourceAnswerHash(original),question:'Pergunta revisada',
+    options:['Certa','Errada'],correct:0,comment:'Justificativa revisada.'};
+  Object.assign(first(),correction);
+  index.version++;
+  await sync();
+  assert.deepEqual(first(),correction);
+  await assert.rejects(h.edit('import',{questions:[{...question,question:correction.question}]}),/DUPLICATE/);
+  source.a[0].options[1].text='Nova alternativa';
+  index.version++;
+  await sync();
+  assert.deepEqual(first(),{...original,options:['Não','Nova alternativa']});
 });
 
 test('comentário do Quiz persiste na mesma versão e só aparece ao responder',async()=>{
