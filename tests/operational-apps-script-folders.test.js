@@ -27,7 +27,15 @@ test('malformed existing policy fails closed while missing policy allows rollout
  for(const value of [null,policy(['operacao/pessoas']),policy(['operacao/eventos-restritos'])]){
   const {c,calls}=runtime('FI',value);c.firestoreRequest_(c.firestoreDocumentsUrl_('/events/one'),{});assert.equal(calls.length,2);
  }
- const {c}=runtime('FJ',policy(['operacao/pessoas']));assert.throws(()=>c.firestoreRequest_(c.firestoreDocumentsUrl_('/contacts/one'),{}),/CONTROLE_PASTA_DESATIVADA/);
+});
+test('FJ rejects retired people collections before any Firestore request',()=>{
+ for(const value of [null,policy([]),policy(['operacao/pessoas'])]){
+  const {c,calls}=runtime('FJ',value);
+  for(const name of ['contacts','eventMembers','userCategories']){
+   assert.throws(()=>c.firestoreRequest_(c.firestoreDocumentsUrl_('/'+name+'/one'),{}),{message:'CONTROLE_RECURSO_INVALIDO',status:403});
+  }
+  assert.deepEqual(calls,[]);
+ }
 });
 test('blocked operational jobs stop before opening Sheets and leave cursors unchanged',()=>{
  for(const [station,folder] of [['FG','operacao/checklist'],['FH','operacao/etiquetas'],['FI','operacao/eventos'],['FJ','operacao/eventos']]){
