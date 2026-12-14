@@ -12,6 +12,7 @@ import {refreshFunctionalRanking,refreshFunctionalOverview,readFunctionalTeamOve
 import {listFunctionalTeam} from './functional-access.js';
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
 import {operationalContentAllowed,operationalFolderState} from './operational-folder-runtime.js';
+import {retryFunctionalFolderPolicy} from './functional-folder-policy.js';
 import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
@@ -144,7 +145,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   activeFunctionalMountCleanup?.();
   activeFunctionalMountCleanup = cleanup;
   header?.querySelector('#functional-title')?.setAttribute('data-folder-state',operationalFolderState('funcional')||'');
-  if(!operationalContentAllowed('funcional')){
+  if(!operationalContentAllowed('funcional')&&operationalFolderState('funcional')==='inactive'){
     paint(renderOperationalFolderDirectory('funcional',{folderState:operationalFolderState,heading:!header}));
     return cleanup;
   }
@@ -166,6 +167,18 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     if(fkAuth?.currentUser?.uid!==uid)throw new Error('FK_AUTH_UID_MISMATCH');
     if (!current()) return cleanup;
+    if(!operationalContentAllowed('funcional')){
+      if(operationalFolderState('funcional')==='inactive'){
+        paint(renderOperationalFolderDirectory('funcional',{folderState:operationalFolderState,heading:!header}));
+        return cleanup;
+      }
+      paint('<section class="functional-page"><p role="status">Confirmando a disponibilidade das pastas do Funcional…</p>'
+        +'<button class="secondary-button" type="button" data-fk-retry>Tentar novamente</button></section>');
+      cleanup.resume=()=>{if(current())onRetry();};
+      root.querySelector('[data-fk-retry]')?.addEventListener('click',cleanup.resume);
+      retryFunctionalFolderPolicy(uid);
+      return cleanup;
+    }
     stopAuth = onAuthStateChanged(fkAuth, user => {
       if (disposed || user?.uid === uid) return;
       paint('<section class="functional-page"><p role="status">Confirme sua sessão para consultar seu perfil funcional.</p></section>');

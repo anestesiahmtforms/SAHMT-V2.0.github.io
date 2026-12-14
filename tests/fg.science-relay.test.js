@@ -14,7 +14,8 @@ const decode=value=>JSON.parse(Buffer.from(value,'base64url').toString());
 
 test('administrative messages bind the verified administrator, command and data to signed request and response',async()=>{
   const rules=await readFile(new URL('../firestore.fk.rules',import.meta.url),'utf8');
-  const email=rules.match(/request\.auth\.token\.email == '([^']+)'/)[1];
+  const adminRule=rules.match(/function scoreAdmin\(\)\s*\{([^}]+)\}/)[1];
+  const email=adminRule.match(/request\.auth\.token\.email == '([^']+)'/)[1];
   const origin='https://app.example',action='rules-read',data={cursor:'older'};
   const env={ALLOWED_ORIGINS:origin,MODULE_STATION:'FG',MODULE_PROJECT_ID:'sahmt-checklist-fg',MODULE_CUTOVER_ACTIVE:'true',FG_SCIENCE_WEBHOOK_URL:url,FG_SCORING_SHARED_SECRET:secret};
   const send=(body)=>new Request(origin+'/v1/science/settle',{method:'POST',headers:{Origin:origin},body:JSON.stringify(body)});

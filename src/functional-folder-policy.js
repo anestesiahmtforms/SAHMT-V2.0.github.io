@@ -2,7 +2,7 @@ import {doc,onSnapshot} from 'firebase/firestore';
 import {functionalFolders,initialFunctionalFolderPolicy,functionalFolderAllowed,functionalFolderPolicyValid} from './operational-folders.js';
 import {governanceSessionReady} from './governance-access.js';
 
-let owner='',policy=null,dispose,epoch=0,administrator=false;
+let owner='',policy=null,dispose,epoch=0,administrator=false,retryWatch;
 const subscribers=new Set();
 
 export function setFunctionalFolderSession(session){
@@ -10,6 +10,11 @@ export function setFunctionalFolderSession(session){
   (session.profile.role==='administrador_app'||session.profile.permissions?.admin===true);
 }
 export const functionalFolderPolicy=()=>policy;
+// Reuse the existing subscription on entry. A late server snapshot triggers
+// the normal onChange render, including when the folder is actually disabled.
+export function retryFunctionalFolderPolicy(uid){
+ if(uid&&uid===owner&&!policy)retryWatch?.();
+}
 export function functionalFolderContentAllowed(id){return administrator||functionalFolderAllowed(policy,id);}
 export function subscribeFunctionalFolderPolicy(subscriber){subscribers.add(subscriber);subscriber(policy);return()=>subscribers.delete(subscriber);}
 function update(next,onChange){
@@ -18,7 +23,7 @@ function update(next,onChange){
 }
 export function watchFunctionalFolderPolicy(uid,onChange){
  if(owner===uid)return;
- const generation=++epoch;owner=uid;dispose?.();dispose=null;update(null);
+ const generation=++epoch;owner=uid;dispose?.();dispose=null;retryWatch=null;update(null);
  if(!uid)return;
  const current=()=>generation===epoch&&owner===uid;
  let unsubscribe,stopAuth,reconnect,reading=false,revision=0;
@@ -27,6 +32,7 @@ export function watchFunctionalFolderPolicy(uid,onChange){
   if(current())update(null,onChange);
  };
  const recover=()=>reconnect?.();
+ retryWatch=recover;
  const visible=()=>{if(!globalThis.document?.hidden)recover();};
  const offline=()=>reset();
  globalThis.addEventListener?.('offline',offline);

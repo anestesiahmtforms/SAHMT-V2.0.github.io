@@ -130,6 +130,9 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(vm.runInContext('functionalFolderPolicy()',context),policy);
  requests[0].error({code:'unavailable'});
  assert.equal(vm.runInContext('functionalFolderPolicy()',context),null);
+ context.retryFunctionalFolderPolicy('other');
+ assert.equal(requests.length,1);
+ context.retryFunctionalFolderPolicy(person.uid);
  events.get('online')();
  await turn();
  assert.equal(requests.length,2);
@@ -138,7 +141,7 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(authChanged,null);
 });
 
-function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,personalAccount=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal?.(0);return {total:0,rows:[],next:null};},obligationItems=[],scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now,assessment}={}){
+function ui({folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'inactive',retryFunctionalFolderPolicy=()=>{},connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,personalAccount=false,nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal?.(0);return {total:0,rows:[],next:null};},obligationItems=[],scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now,assessment}={}){
  const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
@@ -222,7 +225,7 @@ function ui({folderAllowed=()=>true,connected=true,fkState={status:'pending',cod
    {uid:'bia',name:'Bia',group:'substitute'},{uid:'zelia',name:'Zélia',group:'resident'},
    {uid:'ana',name:'Ana',group:'team'},{uid:'alvaro',name:'Álvaro',group:'resident'}
   ],
-  refreshFunctionalOverview:refresh,refreshFunctionalRanking:async({checkOnly})=>{updates.push(checkOnly?'verificar':'consolidar');return 'FK_PERFORMANCE_SYNCED';},operationalContentAllowed:folderAllowed,operationalFolderState:id=>folderAllowed(id)?'active':'inactive',doc:(_db,...path)=>path.join('/'),
+  refreshFunctionalOverview:refresh,refreshFunctionalRanking:async({checkOnly})=>{updates.push(checkOnly?'verificar':'consolidar');return 'FK_PERFORMANCE_SYNCED';},operationalContentAllowed:folderAllowed,operationalFolderState:folderState,retryFunctionalFolderPolicy,doc:(_db,...path)=>path.join('/'),
   contributionModule:{readContributionHistory:contributionHistory,readContributionTotals:async()=>{updates.push('contributions');return new Map();}},
   getDocFromServer:async path=>{paths.push(path);if(path.startsWith('functionalRecognition'))return {exists:()=>true,data:()=>({uid:person.uid,message:'Mensagem própria',teamJoinedOn:'2019-09-01'})};reads++;if(initialReadFails&&reads===1)throw Error('permission-denied');if(scoreDocs.has(path)){const data=await scoreDocs.get(path);return {exists:()=>true,data:()=>structuredClone(data)};}return {exists:()=>path.startsWith('functionalProfiles'),data:()=>({uid:profileUid,sources:{professionalRegistration:{state:'READY',data:{record:true}},biosafetyManual:{state:'READY'}}})};}});
  vm.runInContext(source,context);
@@ -775,6 +778,19 @@ test('FK clears visible data when the destination session changes',async()=>{
  assert.equal(f.recognition.textContent,'');
 });
 
+
+test('pending folder policy resolves FK authentication before showing any directory or reading personal records',async()=>{
+ for(const connected of [false,true]){
+  const retries=[];
+  const f=ui({connected,folderAllowed:()=>false,folderState:()=>null,retryFunctionalFolderPolicy:uid=>retries.push(uid)});
+  const cleanup=await f.run();
+  assert.equal(f.recovery(),connected?0:1);
+  assert.deepEqual(retries,connected?[person.uid]:[]);
+  assert.doesNotMatch(f.root.innerHTML,/Biossegurança|data-fk-source/);
+  assert.equal(f.paths.length,0);
+  cleanup();
+ }
+});
 
 test('inactive Funcional keeps the nested directory visible without starting source reads',async()=>{
  let refreshes=0;
