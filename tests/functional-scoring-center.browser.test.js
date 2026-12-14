@@ -93,10 +93,10 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     const occurrences=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'3. Registros de ocorrências'})});
     const activeRules=occurrences.locator('dl');
     assert.match(await occurrences.locator('.score-source').innerText(),/Ranking: Registros de Ocorrências, Análise de Ocorrências/);
-    assert.match(await occurrences.locator('p').innerText(),/primeiro ao último dia de cada mês.*−4 pontos.*\+8 pontos/);
+    assert.match(await occurrences.locator('p').innerText(),/primeiro ao último dia de cada mês.*−5 pontos.*\+10 pontos.*\+0,2 ponto/);
     assert.deepEqual(await activeRules.locator('dd').allTextContents(),[
-      'Débito automático de 4 pontos por integrante no ranking.','Crédito único de 8 pontos, com saldo mensal de +4.',
-      'O administrador ou gestor autorizado de GRA pode anular um registro a qualquer momento, com justificativa. Se a contagem do mês ficar abaixo de 2, o crédito é revertido.','0 pontos',
+      'Débito automático de 5 pontos por integrante no ranking.','Crédito único de 10 pontos, com saldo mensal de +5.','Cada nova ocorrência válida soma +0,2 ponto. Com três registros, o saldo é +5,4.',
+      'O administrador ou gestor autorizado de GRA pode anular um registro com justificativa. O saldo é recalculado pelos registros válidos restantes. Sem registros válidos, fica em −5.','0 pontos',
       '1 ponto por pessoa em cada GRA','1 ponto por pessoa em cada GRA.',
       'O crédito aprovado em Ações aparece no cartão Análise de Ocorrências.',
       'Após a aprovação de todas as ações, vale o crédito por pessoa definido em Ações de melhoria.',

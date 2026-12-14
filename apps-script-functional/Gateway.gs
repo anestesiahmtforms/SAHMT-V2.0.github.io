@@ -818,11 +818,11 @@ function fkScoreDate_(value) {
 }
 
 var FK_OCCURRENCE_MONTHLY_FROM_='2026-12-01T03:00:00.000Z';
-var FK_OCCURRENCE_MONTHLY_DEBIT_=-4;
-var FK_OCCURRENCE_MONTHLY_POINTS_=8;
-var FK_OCCURRENCE_MONTHLY_MINIMUM_=2;
+var FK_OCCURRENCE_MONTHLY_DEBIT_=-5;
+var FK_OCCURRENCE_MONTHLY_POINTS_=10;
+var FK_OCCURRENCE_EXTRA_CENTS_=20;
 var FK_OCCURRENCE_MONTHLY_DEBIT_LABEL_='Débito mensal por registros de ocorrências';
-var FK_OCCURRENCE_MONTHLY_POLICY_='MONTHLY_2_AUTO_REGISTRATIONS_V4';
+var FK_OCCURRENCE_MONTHLY_POLICY_='MONTHLY_FIRST_PLUS_EXTRAS_V5';
 var FK_OCCURRENCE_MONTHLY_LABEL_='Ganho mensal por registros de ocorrências';
 var FK_OCCURRENCE_SCORE_LABELS_={FC_OCCURRENCE_VERIFIED:'Registro de ocorrência',FA_OCCURRENCE_VERIFIED:'Registro de ocorrência',
   FC_OCCURRENCE_ANALYSIS:'Análise pela equipe',FC_OCCURRENCE_ACKNOWLEDGEMENT:'Ciência da análise final'};
@@ -1270,8 +1270,8 @@ function fkAddMonthlyOccurrencePoints_(ledger,records,reviews,totals,joinedAt,cu
     ledger.rows.push({id:'occurrence-month:'+uid+':'+month+':'+(points>0?'credit':'debit'),sourceCommittedAt:when,
       value:{uid:uid,category:'PERFORMANCE',points:points,createdAt:when,
         sourceType:'FC_OCCURRENCE_MONTHLY',occurrenceMonth:month,occurrenceCount:count}});
-    ledger.totals.set(uid,(ledger.totals.get(uid)||0)+points);
-    totals.set(uid,totals.get(uid)+points);
+    ledger.totals.set(uid,Number(((ledger.totals.get(uid)||0)+points).toFixed(6)));
+    totals.set(uid,Number((totals.get(uid)+points).toFixed(6)));
   }
   if(cutoff<begin)return;
   var lastMonth=fkOccurrenceMonth_(cutoff);
@@ -1281,9 +1281,10 @@ function fkAddMonthlyOccurrencePoints_(ledger,records,reviews,totals,joinedAt,cu
     for(var cursor=start.getTime();new Date(cursor).toISOString().slice(0,7)<=lastMonth;){
       var month=new Date(cursor).toISOString().slice(0,7),dates=monthGroups.get(uid+':'+month)||[];
       add(uid,month,FK_OCCURRENCE_MONTHLY_DEBIT_,cursor+10800000,dates.length);
-      if(dates.length>=FK_OCCURRENCE_MONTHLY_MINIMUM_){
-        dates.sort(function(a,b){return a-b;});
-        add(uid,month,FK_OCCURRENCE_MONTHLY_POINTS_,dates[FK_OCCURRENCE_MONTHLY_MINIMUM_-1],dates.length);
+      if(dates.length){
+        // One stable credit per month. Recompute from distinct, non-annulled reports.
+        var creditCents=100*FK_OCCURRENCE_MONTHLY_POINTS_+(dates.length-1)*FK_OCCURRENCE_EXTRA_CENTS_;
+        add(uid,month,creditCents/100,Math.min.apply(null,dates),dates.length);
       }
       var date=new Date(cursor);
       cursor=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,1);
@@ -1424,6 +1425,7 @@ function fkRecordRankingCheck_(stage,sources,centralFrom){
   try{
     var properties=PropertiesService.getScriptProperties(),previous=fkRankingCheckState_();
     properties.setProperty('FK_RANKING_CHECK',JSON.stringify({checkedAt:Date.now(),stage:stage,centralScoringFrom:centralFrom??null,
+      occurrenceRegistrationPolicy:FK_OCCURRENCE_MONTHLY_POLICY_,
       pending:sources||previous.pending||{}}));
   }catch(_){console.warn('FK_RANKING_MONITOR_WRITE_FAILED');}
 }
@@ -1560,7 +1562,7 @@ function syncChangedScores_() {
     // A shared gate under the owner lock. Elapsed time alone never starts work.
     var state=fkRankingCheckState_(),age=Date.now()-state.checkedAt;
     if(state.stage==='error'&&age>=0&&age<10*60*1000)throw Error('FK_CHECK_RETRY_LATER');
-    if(previous>0&&state.stage==='ok'&&state.checkedAt>=previous&&age>=0&&age<2*60*60*1000&&
+    if(previous>0&&state.stage==='ok'&&state.occurrenceRegistrationPolicy===FK_OCCURRENCE_MONTHLY_POLICY_&&state.checkedAt>=previous&&age>=0&&age<2*60*60*1000&&
        (state.centralScoringFrom??null)===fkCentralScoringFrom_(cutoff)&&fkOccurrenceMonth_(previous)===fkOccurrenceMonth_(cutoff))
       return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
     cutoff=fkRefreshSources_();
@@ -1849,7 +1851,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
     var summary={uid:uid,institutionalGroup:institutionalGroup,total:total,updatedAt:updatedAt,obligationCredits:credits.get(uid)};
     if(institutionalGroup==='team'&&!fkPreviewAccount_(uid))teamRows.push({...summary});
     if(centralFrom)summary.centralScoringFrom=centralFrom;
-    if(records.complete)summary.occurrencePoints=occurrencePoints;
+    if(records.complete)summary.occurrencePoints=Number(occurrencePoints.toFixed(6));
     if(institutionalGroup==='team')summary.percentage=maximum>0?Math.max(0,Math.min(100,Math.round(total/maximum*100))):0;
     publish.push({update:{name:root+'functionalPerformance/'+uid,fields:toFirestoreFields_(summary)}});
     var activitySections=detailRecord.sections.map(function(section){return {source:section.source,entries:section.entries.map(function(entry){

@@ -201,10 +201,13 @@ export function toggleScoreTopic(button){
 }
 
 export function monthlyOccurrenceEntry(entry){
-  return (entry?.points===8&&entry.label==='Ganho mensal por registros de ocorrências'||
-    entry?.points===-4&&entry.label==='Débito mensal por registros de ocorrências')&&
-    /^\d{4}-(?:0[1-9]|1[0-2])$/.test(entry.occurrenceMonth)&&
-    Number.isSafeInteger(entry.occurrenceCount)&&entry.occurrenceCount>=(entry.points>0?2:0);
+  if(!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(entry?.occurrenceMonth)||
+    !Number.isSafeInteger(entry.occurrenceCount)||entry.occurrenceCount<0)return false;
+  if(entry.label==='Débito mensal por registros de ocorrências')return entry.points===-5||entry.points===-4;
+  if(entry.label!=='Ganho mensal por registros de ocorrências')return false;
+  // Accept previous publications during the cutover. Only FK awards points.
+  return entry.points===8&&entry.occurrenceCount>=2||
+    entry.occurrenceCount>=1&&entry.points===(1000+20*(entry.occurrenceCount-1))/100;
 }
 
 function renderMonthlyOccurrenceHistory(entries){
@@ -215,11 +218,16 @@ function renderMonthlyOccurrenceHistory(entries){
     '<li><div><strong>Débito mensal por registros de ocorrências</strong><small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>'+
     '<p class="fk-occurrence-count"><strong>'+entry.occurrenceCount+'</strong> '+
     (entry.occurrenceCount===1?'ocorrência computada.':'ocorrências computadas.')+'</p>'+
-    (entry.occurrenceCount<2?'<p class="fk-occurrence-requirement"><strong>Para recuperar seu crédito, é necessário registrar, no mínimo, duas ocorrências.</strong></p>':'')+
-    '</div><strong class="functional-entry-points">−4 pontos</strong></li>':
+    (entry.points===-4&&entry.occurrenceCount<2?'<p class="fk-occurrence-requirement"><strong>Para recuperar seu crédito, é necessário registrar, no mínimo, duas ocorrências.</strong></p>':
+      entry.points===-5&&!entry.occurrenceCount?'<p class="fk-occurrence-requirement"><strong>O primeiro registro identificado do mês vale +10 pontos. Seu saldo passará a +5.</strong></p>':'')+
+    '</div><strong class="functional-entry-points">−'+pointLabel(-entry.points)+'</strong></li>':
     '<li><div><strong>GANHO MENSAL POR REGISTROS DE OCORRÊNCIAS</strong>'+
     (entry.occurrenceMonth===monthKey?'':'<small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>')+
-    '<p>VOCÊ REALIZOU: '+entry.occurrenceCount+' OCORRÊNCIAS · '+entry.points+' pontos</p>'+
+    (entry.points===8?'<p>VOCÊ REALIZOU: '+entry.occurrenceCount+' OCORRÊNCIAS · 8 pontos</p>':
+      '<p>Primeiro registro do mês · +10 pontos</p>'+
+      (entry.occurrenceCount>1?'<p>'+(entry.occurrenceCount-1)+(entry.occurrenceCount===2?' registro extra':' registros extras')+
+        ' × 0,2 · +'+pointLabel(Number((entry.points-10).toFixed(2)))+'</p>':'<p>Cada novo registro válido no mês vale +0,2 ponto.</p>')+
+      '<p>Saldo do mês com o débito inicial · <strong>+'+pointLabel(Number((entry.points-5).toFixed(2)))+'</strong></p>')+
     '<p><strong>O SAHMT agradece sua colaboração na identificação de oportunidades de melhoria, contribuindo para o fortalecimento da cultura de segurança, da qualidade assistencial e da excelência em nosso trabalho.</strong></p>'+
     '<p>Juntos, construímos um serviço cada vez mais seguro, eficiente e comprometido com a melhoria contínua.</p></div></li>');
 }

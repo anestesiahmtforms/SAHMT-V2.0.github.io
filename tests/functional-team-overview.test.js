@@ -427,7 +427,7 @@ test('FK removes both legacy pool shares and preserves analysis participation an
  assert.equal(requests.some(({body})=>body?.structuredQuery?.select?.fields.some(field=>field.fieldPath==='evidence.poolId')),false);
 });
 
-test('two identified records automatically earn eight points and annulment reverses the credit',()=>{
+test('first identified report earns ten points, each extra adds 0.2 and annulment recalculates the monthly balance',()=>{
  const {env,data,writes}=performanceFixture({pooledOccurrences:true});
  const audit=(n,createdAt,{uid='member',anonymous=false}={})=>{
   const id='00000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -443,11 +443,11 @@ test('two identified records automatically earn eight points and annulment rever
  data.occurrenceRegistrationReviews=[annul(data.occurrenceAudit[2]),annul(data.occurrenceAudit[5])];
  assert.equal(env.consolidateTeamPerformance_(true,Date.parse('2026-12-11T18:00:00.000Z')).code,'FK_PERFORMANCE_SYNCED');
  const find=path=>JSON.parse(JSON.stringify(env.decodeFirestoreFields_(writes.find(row=>row.update.name.endsWith(path)).update.fields)));
- assert.equal(find('/functionalPerformance/member').occurrencePoints,4);
- assert.equal(find('/functionalPerformance/second-reporter').occurrencePoints,-4);
+ assert.equal(find('/functionalPerformance/member').occurrencePoints,5.2);
+ assert.equal(find('/functionalPerformance/second-reporter').occurrencePoints,5);
  const entries=find('/functionalActivityDetails/member').sections.find(section=>section.source==='FC').entries;
  assert.deepEqual(entries.filter(entry=>entry.occurrenceMonth).map(({points,occurrenceCount,occurrenceMonth})=>[points,occurrenceCount,occurrenceMonth]),
-  [[-4,2,'2026-12'],[8,2,'2026-12']]);
+  [[-5,2,'2026-12'],[10.2,2,'2026-12']]);
  assert.doesNotMatch(JSON.stringify(entries),/00000000-0000|Registro de ocorrência/);
  const total=new Map([['member',0]]),ledger={rows:[],totals:new Map()};
  const days=[audit(7,'2027-01-01T02:00:00.000Z'),audit(8,'2027-01-01T02:59:59.999Z'),
@@ -456,13 +456,13 @@ test('two identified records automatically earn eight points and annulment rever
  const toRecords=rows=>rows.map(([id,value])=>({id,value}));
  const cutoff=Date.parse('2027-01-10T12:00:00.000Z');
  env.fkAddMonthlyOccurrencePoints_(ledger,toRecords(days),decisions,total,new Map(),cutoff);
- assert.equal(total.get('member'),8);
- assert.deepEqual(ledger.rows.map(row=>[row.value.points,row.value.occurrenceMonth]),[[-4,'2026-12'],[8,'2026-12'],[-4,'2027-01'],[8,'2027-01']]);
+ assert.equal(total.get('member'),10.4);
+ assert.deepEqual(ledger.rows.map(row=>[row.value.points,row.value.occurrenceMonth]),[[-5,'2026-12'],[10.2,'2026-12'],[-5,'2027-01'],[10.2,'2027-01']]);
  decisions.push({id:days[1][0],value:{status:'ANNULLED',updatedAt:'2027-01-03T12:00:00.000Z'}});
  const recalc=new Map([['member',0]]),reviewedLedger={rows:[],totals:new Map()};
  env.fkAddMonthlyOccurrencePoints_(reviewedLedger,toRecords(days),decisions,recalc,new Map(),cutoff);
- assert.equal(recalc.get('member'),0);
- assert.deepEqual(reviewedLedger.rows.map(row=>row.value.points),[-4,-4,8]);
+ assert.equal(recalc.get('member'),10.2);
+ assert.deepEqual(reviewedLedger.rows.map(row=>row.value.points),[-5,10,-5,10.2]);
 });
 
 test('approved November exceptions count in December and respect annulments',()=>{
@@ -476,8 +476,8 @@ test('approved November exceptions count in December and respect annulments',()=
   env.fkAddMonthlyOccurrencePoints_(ledger,records,reviews,total,new Map(),cutoff);
   return Array.from(ledger.rows,({value})=>[value.occurrenceMonth,value.points,value.occurrenceCount]);
  };
- assert.deepEqual(score([]),[['2026-12',-4,2],['2026-12',8,2]]);
- assert.deepEqual(score([{id:ids[0],value:{status:'ANNULLED'}}]),[['2026-12',-4,1]]);
+ assert.deepEqual(score([]),[['2026-12',-5,2],['2026-12',10.2,2]]);
+ assert.deepEqual(score([{id:ids[0],value:{status:'ANNULLED'}}]),[['2026-12',-5,1],['2026-12',10,1]]);
 });
 
 test('Checklist history shows the recorded acknowledgement time and keeps date-only entries without a signature',()=>{
@@ -1158,4 +1158,25 @@ test('Central FA a FK valida as 13 regras propostas e os três grupos antes de p
  const written=f.writes.length;
  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_ALREADY_CURRENT');
  assert.equal(f.writes.length,written);
+});
+
+test('monthly V5 resets for all groups, rejects duplicate protocols and restores debit after annulment',()=>{
+ const {env}=performanceFixture({allGroups:true});
+ const users=['member','resident','substitute'];
+ const records=Array.from({length:11},(_,i)=>{
+  const id='00000000-0000-4000-8000-'+String(i+1).padStart(12,'0');
+  return {id,value:{uid:'member',reportId:id,formId:'F01',anonymous:false,createdAt:'2026-12-04T16:00:00Z'}};
+ });
+ const check=(rows,decisions=[])=>{
+  const ledger={rows:[],totals:new Map()},totals=new Map(users.map(uid=>[uid,0]));
+  env.fkAddMonthlyOccurrencePoints_(ledger,rows,decisions,totals,new Map(),Date.parse('2026-12-13T20:00:00Z'));
+  assert.equal(new Set(ledger.rows.map(r=>r.id)).size,ledger.rows.length);
+  return Array.from(totals.values());
+ };
+ for(const [n,value] of [[0,-5],[1,5],[2,5.2],[3,5.4],[11,7]]){
+  assert.deepEqual(check(records.slice(0,n)),[value,-5,-5]);
+ }
+ assert.deepEqual(check(records.slice(0,3).map((r,i)=>({...r,value:{...r.value,uid:users[i]}}))),[5,5,5]);
+ assert.deepEqual(check(records.slice(0,1),[{id:records[0].id,value:{status:'ANNULLED'}}]),[-5,-5,-5]);
+ assert.throws(()=>check([records[0],records[0]]),/RECORD_INVALID/);
 });

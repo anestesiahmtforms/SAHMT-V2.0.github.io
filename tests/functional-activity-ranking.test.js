@@ -421,3 +421,19 @@ test('a prorrogação da FF respeita o prazo vigente na data comprovada pela ori
  assert.equal(status(from+3600000),'COMPLETED');
  assert.equal(status(from+3600001),'LATE');
 });
+
+test('saldo mensal V5 e adicional aparecem tanto no perfil quanto na classificação',()=>{
+ for(const [count,points,balance] of [[0,0,'-5'],[1,10,'5'],[2,10.2,'5,2'],[3,10.4,'5,4'],[6,11,'6']]){
+  const base={occurrenceMonth:'2026-12',occurrenceCount:count,when:deadline};
+  const entries=[{...base,label:'Débito mensal por registros de ocorrências',points:-5}];
+  if(count)entries.push({...base,label:'Ganho mensal por registros de ocorrências',points});
+  const section={source:'FC',complete:true,entries};
+  for(const html of [renderFunctionalPerformanceDetails({sections:[section]}),renderRankingActivityDetails({activities:new Map(),replacedCredits:new Set()},[section])]){
+   assert.ok(html.includes('Registros de Ocorrências</span><strong>'+balance+' pontos'));
+   if(!count)assert.match(html,/primeiro registro identificado do mês vale \+10/i);
+   if(count)assert.match(html,/Primeiro registro do mês · \+10 pontos/);
+   if(count>1)assert.match(html,/× 0,2/);
+   assert.doesNotMatch(html,/duas ocorrências|0,19999|0,39999/);
+  }
+ }
+});

@@ -177,7 +177,7 @@ export function occurrenceFormMarkup(form, catalogs = {}, displayName = '') {
     ${generalInputs}
     </div></section>`;
   const privacy=`<section class="occurrence-privacy"><label class="occurrence-anonymous"><input type="checkbox" name="anonymous"><span>Realizar registro anônimo</span></label><small id="occurrence-author-note">O nome do autor de um registro identificado fica visível apenas durante a preparação e análise pela equipe para administradores. O modo anônimo oculta o nome também no registro original.</small></section>`;
-  const scoring='<p class="occurrence-privacy-note">Cada mês começa com −4 pontos. Ao registrar duas ocorrências identificadas e diferentes no mês, você recebe 8 pontos e fica com saldo de +4.</p>';
+  const scoring='<p class="occurrence-privacy-note">Cada mês começa com −5 pontos. O primeiro registro identificado vale +10 pontos e deixa o saldo em +5. Cada registro válido adicional soma +0,2 ponto.</p>';
   const classification=sections.classification.length?`<section class="occurrence-form-section"><h4>Classificação</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(sections.classification,catalogs,form.actionFollowup)}</div></section>`:'';
   const details=sections.details;
   const additional=details.length?`<section class="occurrence-form-section"><h4>Dados do formulário</h4><div class="occurrence-form-grid">${occurrenceInputMarkup(details,catalogs,form.actionFollowup)}</div></section>`:'';

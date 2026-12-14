@@ -5,11 +5,12 @@ export const scoringSections = [
     ['check-credit','Conferência do preceptor',1],['check-debit','Débito do escalado pela conferência',-1]]},
   {title:'Escala diária',note:'O atraso é multiplicado pelo número de ocorrências. Na ausência, o administrador avalia a justificativa e confirma o lançamento.', items:[
     ['delay-debit','Débito por múltiplo de atraso',-1],['absence-debit','Débito sugerido na revisão de ausência',-12]]},
-  {title:'Registros de ocorrências',note:'A partir de dezembro de 2026, contam os registros identificados feitos no app do primeiro ao último dia de cada mês, no horário de Brasília. Cada integrante começa com −4 pontos. Ao registrar duas ocorrências diferentes no mesmo mês, são creditados +8 pontos uma única vez, com saldo mensal de +4. Os registros identificados contam automaticamente a partir do envio. O crédito aparece no cartão Registros de Ocorrências, em Atividades Pontuadas.',
+  {title:'Registros de ocorrências',note:'Desde dezembro de 2026, contam os registros identificados feitos no app do primeiro ao último dia de cada mês, no horário de Brasília. Cada integrante começa com −5 pontos. O primeiro registro válido soma +10 pontos uma vez no mês. Cada registro adicional soma +0,2 ponto. Consulte o saldo em Atividades Pontuadas, no cartão Registros de Ocorrências.',
     fixedItems:[
-      ['Início do mês','Débito automático de 4 pontos por integrante no ranking.'],
-      ['2 ocorrências diferentes registradas','Crédito único de 8 pontos, com saldo mensal de +4.'],
-      ['Revisão e anulação','O administrador ou gestor autorizado de GRA pode anular um registro a qualquer momento, com justificativa. Se a contagem do mês ficar abaixo de 2, o crédito é revertido.'],
+      ['Início do mês','Débito automático de 5 pontos por integrante no ranking.'],
+      ['Primeiro registro válido','Crédito único de 10 pontos, com saldo mensal de +5.'],
+      ['Registros adicionais','Cada nova ocorrência válida soma +0,2 ponto. Com três registros, o saldo é +5,4.'],
+      ['Revisão e anulação','O administrador ou gestor autorizado de GRA pode anular um registro com justificativa. O saldo é recalculado pelos registros válidos restantes. Sem registros válidos, fica em −5.'],
       ['Registro anônimo','0 pontos'],
       ['Resposta à análise pela equipe','1 ponto por pessoa em cada GRA'],
       ['Ciência da análise final','1 ponto por pessoa em cada GRA.'],
