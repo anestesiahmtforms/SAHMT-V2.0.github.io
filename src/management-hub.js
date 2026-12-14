@@ -9,13 +9,23 @@ import './fe-performance.css';
 import './client-satisfaction-2026.css';
 
 // Surveys reuse the authenticated app session; only broad affiliation goes to FE.
-export function mountManagementHub(root,{readActivityProgress=null,access={},initialPanel='home',requiredRegistrationPanel=null,requiredActivityPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,surveyBase=null,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,openClientSatisfaction=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null,now=new Date(),openStrategicRepository=null,openRopRepository=null}={}){
+export function mountManagementHub(root,{readActivityProgress=null,access={},participantGroup=null,initialPanel='home',requiredRegistrationPanel=null,requiredActivityPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,surveyBase=null,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,openClientSatisfaction=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null,now=new Date(),openStrategicRepository=null,openRopRepository=null}={}){
  access={...access,professional:access.professional??access.surveys,communication:communicationAllowed,
   participantSurveys:climateEnabled&&access.participantSurveys===true,fePerformance:climateEnabled&&access.institutionalSurveys===true&&access.fePerformance===true};
  if(['institutional','general','biosafety','dosimetryHistory'].includes(initialPanel))initialPanel='enquetes';
  if(initialPanel==='indicators')initialPanel='records';
  const toolsAllowed=()=>access.institutionalSurveys===true;
  const participantSurveyPanels=['climateForm','stressForm'];
+ // Reuse the same forms, permission checks and folder policies as Enquetes.
+ const participant=['resident','substitute'].includes(participantGroup)&&!surveySelection;
+ const shortcuts=participant?[
+  {label:'DESEMPENHO EM ATIVIDADES · '+(participantGroup==='resident'?'RESIDENTES':'SUBSTITUTOS'),icon:'performance',route:'functional',entry:'activities',access:'functional',folder:'funcional/desempenho'},
+  {label:'DOSIMETRIA',icon:'professional',route:'functional',entry:'dosimetry',access:'functional',folder:'funcional/biosseguranca/dosimetria'},
+  ...['professional','epidemiological','vaccinationHistory','climateForm','stressForm']
+   .map(name=>panels.enquetes.items.find(item=>item.panel===name))
+ ].filter(item=>item&&access[item.access]===true):[];
+ const homeItems=participant?[...shortcuts,...panels.home.items]:panels.home.items;
+ let fromShortcut=false;
  const restrictedPanels=new Set(['professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati','managementGroups','peopleManagement']);
  const surveyForPanel=name=>surveySelection?.surveyForPanel(name);
  const pollsAllowed=()=>access.surveyDirectory===true||panels.enquetes.items.some(itemAllowed);
@@ -109,7 +119,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  const render=()=>{
   activityRequest?.abort();
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
-  const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
+  const spec=panel==='home'?{...panels.home,items:homeItems}:panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   if(ropView)dialog.dataset.ropDashboard=spec.ropId?'detail':'overview';else delete dialog.dataset.ropDashboard;
@@ -163,7 +173,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
    if(item.access==='fiControl'&&access.fiControl!==true)return '';
    if(['surveys','enquetes','consultations','tools'].includes(panel)&&!itemNavigable(item))return '';
    if(['performance','fcPerformance'].includes(item.access)&&access[item.access]!==true)return '';
-   const state=panelFolderState(item.panel||item.route);
+   const state=item.folder?folderState(item.folder):panelFolderState(item.panel||item.route);
    const allowed=itemNavigable(item);
    return '<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'"'+' data-folder-state="'+(state||'')+'"'+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="management-hub-label">'+(item.route==='training'&&fbPerformanceReleased?'Desempenho FB':item.label)+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>';
   }).join('')+'</div>':'<div class="management-hub-empty">'+icon(spec.icon)+'<p>'+spec.message+'</p></div>';
@@ -332,7 +342,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
  const finishSurvey=()=>{
   const activity=progressKey(panel);
   if(activity)activityStatus.set(activity,{value:'complete',checkedAt:Date.now()});
-  panel='enquetes';render();
+  panel=fromShortcut?'home':'enquetes';fromShortcut=false;render();
   const notice=document.createElement('p');
   notice.className='management-survey-confirmation';notice.setAttribute('role','status');
   notice.textContent='Sua participação foi registrada.';
@@ -345,7 +355,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
   if(selectionEntry()&&isSurveySessionCurrent()){surveySelection.cancel();return;}
   const activity=progressKey(panel);
   if(activity)activityStatus.delete(activity);
-  const fromRop=Boolean(panels[panel].ropId),parent=fromRop&&ropLeafOrigin?ropLeafOrigin:panels[panel].parent;
+  const fromRop=Boolean(panels[panel].ropId),parent=fromShortcut?'home':fromRop&&ropLeafOrigin?ropLeafOrigin:panels[panel].parent;
+  fromShortcut=false;
   if(parent){
    const previous=panel;
    panel=parent;
@@ -367,9 +378,11 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},ini
    ropLeafOrigin=panel;panel=destination;render();return;
   }
   const button=event.target.closest('[data-hub-item]');if(!button||button.disabled)return;
-  const item=resolveItem(panels[panel].items?.[Number(button.dataset.hubItem)]);
+  const items=panel==='home'?homeItems:panels[panel].items;
+  const item=resolveItem(items?.[Number(button.dataset.hubItem)]);
   if(!item||!itemNavigable(item))return;
-  if(item.panel){panel=item.panel;render();}else if(item.route)onNavigate(item.route);
+  if(item.panel){fromShortcut=panel==='home'&&shortcuts.includes(item);panel=item.panel;render();}
+  else if(item.route)onNavigate(item.route,item.entry);
  };
  const backClick=()=>{if(!cleanupRegistration.goBack?.(goBack))goBack();};
  const cancel=event=>{

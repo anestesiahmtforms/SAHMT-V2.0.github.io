@@ -1570,12 +1570,10 @@ async function loadModule(route) {
     const epidemiologicalAllowed=affiliation==='team';
     const groupRegistrations=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
     const surveyParticipant=epidemiologicalAllowed||groupRegistrations;
-    const functionalForSubstitute=affiliation==='substitute'&&!participantOnly&&
-      typeof functionalEvaluationEnabled!=='undefined'&&functionalEvaluationEnabled;
     const fiAdministrator=typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&!participantOnly&&can('admin');
     const [consultationsAllowed,functionalAccess,analysisDelegate]=await Promise.all([
       !groupRegistrations&&(can('admin')||readConsultationsAccess({uid,email:session.user.email,isCurrent:currentHub}).catch(()=>false)),
-      functionalEnabled&&(!groupRegistrations||functionalForSubstitute)?getFunctionalAccess(session):{allowed:false},
+      functionalEnabled?(groupRegistrations?{allowed:true}:getFunctionalAccess(session)):{allowed:false},
       typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&deployment.target==='FA'&&!fiAdministrator
         ?import('./fi-control-client.js').then(({readFiReviewAccess})=>readFiReviewAccess(uid))
           .then(access=>access.some(Boolean)).catch(()=>false):false
@@ -1658,7 +1656,8 @@ async function loadModule(route) {
       },
       isSurveySessionCurrent:()=>currentHub(),
       access:{peopleManagement,fiControl:fiAdministrator||analysisDelegate,inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
-      onNavigate:route=>navigate(route,route==='functional-evaluation'?{panel:'pessoas'}:undefined),onExit:()=>navigate('home'),onPanelChange:panel=>{
+      participantGroup:groupRegistrations?affiliation:null,
+      onNavigate:(route,panel)=>navigate(route,route==='functional-evaluation'?{panel:'pessoas'}:{panel}),onExit:()=>navigate('home'),onPanelChange:panel=>{
         if(!canUseGovernanceHub(session)&&panel==='home'){navigate('home');return;}
         const prefix='#/management-hub'+(panel==='home'?'':'/'+panel);
         if(!location.hash.startsWith(prefix+'/required/')){
@@ -1670,6 +1669,10 @@ async function loadModule(route) {
   }
   if(route==='functional'){
     const content=document.querySelector('#module-content'),uid=session.user?.uid,generation=evaluationModuleGeneration;
+    const functionalScope=()=>JSON.stringify([location.hash,session.user?.email,session.user?.emailVerified,session.profile?.uid,
+      session.profile?.email,session.accountMode,session.profile?.role,session.profile?.permissions,session.profile?.memberCategories,
+      session.profile?.displayName||session.user?.displayName]);
+    const mountedScope=functionalScope();
     const [{getFunctionalAccess,readOwnInstitutionalGroup},{mountFunctionalModule},{auth}]=await Promise.all([
       import('./functional-access.js'),import('./functional-ui.js'),import('./firebase-auth.js')]);
     if(generation!==evaluationModuleGeneration)return;
@@ -1685,6 +1688,9 @@ async function loadModule(route) {
     const effectiveMember=activityGroup==='team';
     if(!isCurrent())return;
     const cleanup=await mountFunctionalModule(content,{uid,displayName:session.profile.displayName||session.user.displayName,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:true,isCurrent,
+      isScopeCurrent:()=>mountedScope===functionalScope()&&document.querySelector('#functional-dialog')?.open,
+      entryPanel:access.rankingOnly?location.hash.split('/')[2]:'',
+      onReturnToGovernance:()=>{if(isCurrent())navigate('management-hub');},
       onRetry:()=>{if(isCurrent())void render();},onSessionRequired:()=>{
       if(!isCurrent())return;
       notice='Confirme sua conta na entrada do SAHMT para recuperar o acesso automático aos módulos.';
@@ -5287,6 +5293,11 @@ async function render() {
   globalThis.communicationHomeBannerCleanup=null;
   if (typeof moduleHost !== 'undefined') moduleHost.hideBanner?.();
   if(typeof setOperationalFolderSession==='function')setOperationalFolderSession(session);
+  // A policy notification can concern another module. Keep the current FK dialog
+  // and its pending requests only while both sessions and the route remain valid.
+  if(cleanupCurrentModule?.updateFunctionalView&&!startupBannerActive&&navigator.onLine&&!session.offline&&
+      !onlineValidationRequired&&!isOfflineRuntimeForced()&&!session.profileFailureCode&&!session.validatingProfile&&
+      operationalFolderRouteAllowed('functional')&&cleanupCurrentModule.updateFunctionalView())return;
   if(cleanupCurrentModule?.updateOccurrenceView?.()||
       (cleanupCurrentModule?.canPreserveSurveyView?.()&&featureEnabledForRoute('management-hub',appFeatures)))return;
   const generation=++evaluationModuleGeneration,requestRoute=currentRoute();
@@ -5606,7 +5617,10 @@ async function render() {
   }
   const functionalDialog=requestedRoute==='functional'&&!authLimited?document.querySelector('#functional-dialog'):null;
   if(functionalDialog){
-    functionalDialog.addEventListener('cancel',event=>{event.preventDefault();navigate('management-hub');});
+    functionalDialog.addEventListener('cancel',event=>{
+      if(event.target!==functionalDialog||event.defaultPrevented)return;
+      event.preventDefault();navigate('management-hub');
+    });
     functionalDialog.showModal();
   }
   const fiAdminDialog=document.querySelector('[data-fi-admin-dialog]');

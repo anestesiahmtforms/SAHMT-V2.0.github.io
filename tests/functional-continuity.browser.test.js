@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {chromium,webkit} from 'playwright';
+import {createServer} from 'vite';
+
+// Exercise the real app shell, native dialogs and ranking on a phone-sized viewport.
+test('Funcional mantém a navegação em atualizações e fecha ao perder o acesso',{timeout:120000},async()=>{
+ const uid='fixture';
+ const stubs={
+  'firebase-app.js':'export const firebaseConfigured=false,app=null,appCheckReady=Promise.resolve(null);',
+  'firebase-auth.js':'export const auth={currentUser:{uid:"fixture"}};',
+  'auth.js':`
+    const user={uid:'fixture',email:'fixture@example.test',emailVerified:true};
+    const profile={uid:user.uid,email:user.email,displayName:'Teste',active:true,access:true,role:'integrante',permissions:{}};
+    export function watchSession(fn){
+     window.fixtureGroup=new URLSearchParams(location.search).get('group');
+     window.notifyProfile=patch=>fn({status:'signed-in',user,profile,offline:false,...patch});
+     window.notifyProfile({});return ()=>{};
+    }
+    export async function retryAuthenticatedProfile(){return true;}
+    export async function signInGoogle(){}
+    export async function signOutGlobal(){return true;}
+  `,
+  'data-lite.js':`
+    export async function readAppFeatures(){return {};}
+    export async function readSchedule(){return null;}
+    export async function listActiveContacts(){return [];}
+    export async function listVacationsForDate(){return [];}
+  `,
+  'functional-access.js':`
+    export async function getFunctionalAccess(){return window.fixtureGroup?{allowed:true,group:window.fixtureGroup,rankingOnly:true}:{allowed:true,group:'EQUIPE'};}
+    export async function readOwnInstitutionalGroup(){return window.fixtureGroup||'team';}
+    export async function listFunctionalTeam(){return [];}
+  `,
+  'google-project-auth-runtime.js':`
+    export const googleProjectAuth={};
+    export async function maintainGoogleProjectSessions(){return {status:'ready'};}
+    export async function waitForGoogleProjectSession(){return true;}
+  `,
+  'functional-firebase.js':`
+    const auth={currentUser:{uid:'fixture'}};
+    export const getFunctionalAuth=()=>auth,getFunctionalFirestore=()=>({});
+  `,
+  'operational-folder-runtime.js':`
+    export const operationalFolderPolicy=()=>null,operationalFolderPolicyEnabled=true,
+      operationalFolderRouteAllowed=()=>true,operationalRouteActivityAllowed=()=>true,
+      operationalContentAllowed=id=>id!==window.disabledFolder,
+      operationalFolderState=id=>operationalContentAllowed(id)?'active':'inactive';
+    export function setOperationalFolderSession(){}
+    export function watchOperationalFolderPolicy(uid,notify){window.notifyFolders=notify;}
+    export function subscribeOperationalFolderPolicy(){return ()=>{};}
+    export function assertOperationalContentAllowed(){}
+  `,
+  'functional-results.js':`
+    export const functionalResponseTopics=['climate'],functionalSurveyTopics=['climate'],resultYears=[];
+    export async function loadFunctionalResponseStatus(){return new Promise(done=>{window.finishStatus=()=>done('complete');});}
+    export async function loadFunctionalResult(){}
+    export function renderFunctionalResult(){return '';}
+  `,
+  'fi-control-client.js':'export async function fiControlRequest(){return {items:[]};}',
+  'functional-client.js':`
+    export async function readFunctionalActivityRanking({group,subjectUid}){
+     window.rankingReads=(window.rankingReads||0)+1;
+     window.requestedGroup=group;
+     if(subjectUid)return {sections:[{source:'FC',entries:[{label:'Débito mensal por registros de ocorrências',points:-5,occurrenceCount:0,occurrenceMonth:'2026-12'}]}]};
+     return {rows:[{uid:'fixture',institutionalGroup:group,total:7,obligationCredits:[]}],rules:[],totals:[]};
+    }
+    export function refreshFunctionalOverview(){}
+    export function refreshFunctionalRanking(){return Promise.resolve();}
+    export function readFunctionalTeamOverview(){}
+    export async function requestFunctionalDosimetry({input}){
+     window.doseReads=(window.doseReads||0)+1;
+     window.doseSubject=input.subjectUid;
+     return {uid:input.subjectUid,year:input.year,record:null};
+    }
+    export function requestFunctionalEvaluation(){}
+  `,
+  'communication-client.js':`
+    export function createCommunicationClient(){return {dispose(){},request:async()=>({people:[{uid:'fixture',name:'Teste',institutionalGroup:window.fixtureGroup||'team',items:[]}]})};}
+  `
+ };
+ const server=await createServer({configFile:false,base:'/',cacheDir:'.local-preview/vite-fk-continuity',
+  define:{__SAHMT_DEPLOYMENT__:JSON.stringify({target:'FA',externalManagementEnabled:false}),'import.meta.env.VITE_FK_FUNCTIONAL_ENABLED':'"true"','import.meta.env.VITE_CLIMATE_SURVEY_ENABLED':'"true"'},
+  plugins:[{name:'functional-continuity-fixture',enforce:'pre',load(id){
+   const file=id.match(/\/src\/([^/?]+\.js)$/)?.[1];
+   if(file==='functional-ui.js')return readFileSync(id,'utf8')
+    .replace(/import .* from 'firebase\/auth';/,"const onAuthStateChanged=()=>()=>{};")
+    .replace(/import .* from 'firebase\/firestore';/,`const doc=(_,c)=>c,onSnapshot=()=>()=>{},getDocFromServer=async c=>({exists:()=>c==='functionalProfiles',data:()=>({uid:'fixture',sources:{}})});`);
+   return stubs[file]??null;
+  },configureServer(server){
+   server.middlewares.use((req,res,next)=>{
+    if(req.url!=='/fk-fixture')return next();
+    res.setHeader('Content-Type','text/html');
+    res.end('<!doctype html><meta charset="utf-8"><div id="app"></div><script type="module" src="/src/main.js"></script>');
+   });
+  }}],server:{host:'127.0.0.1',port:0,hmr:false}});
+ let browser;
+ try{
+  await server.listen();
+  const origin='http://127.0.0.1:'+server.httpServer.address().port;
+  browser=process.env.SAHMT_TEST_BROWSER==='webkit'?await webkit.launch():await chromium.launch({executablePath:process.env.SAHMT_CHROMIUM});
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  page.setDefaultTimeout(8000);
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  await page.goto(origin+'/fk-fixture#/functional',{timeout:40000});
+  const tap=selector=>page.locator(selector).tap();
+  await tap('[data-fk-open-topics]');
+  await tap('[data-fk-activities]');
+  await page.getByRole('button',{name:'Efetivos',exact:true}).tap();
+  await tap('[data-fk-activity-person="'+uid+'"]');
+  const card=page.locator('.fk-topic-button').filter({hasText:'Registros de Ocorrências'});
+  await card.tap();
+  const detail=page.locator('#fk-detail');
+  const before=await detail.elementHandle();
+  await page.evaluate(()=>{window.notifyFolders();});
+  assert.equal(await before.evaluate(el=>el.isConnected&&el.open),true,'an unrelated folder update closed the detail dialog');
+  await page.evaluate(()=>window.notifyProfile({validatingProfile:false}));
+  await page.evaluate(()=>{window.disabledFolder='funcional/biosseguranca/dosimetria';window.notifyFolders();});
+  assert.equal(await page.locator('[data-fk-source="dosimetry"]').getAttribute('data-folder-state'),'inactive');
+  assert.equal(await card.getAttribute('aria-expanded'),'true');
+  assert.equal(await page.evaluate(()=>window.rankingReads),2);
+  await tap('.functional-detail-back');
+  await page.locator('[data-fk-activity-person]').waitFor();
+  await tap('.functional-detail-back');
+  await page.locator('[data-ranking-chooser]').waitFor();
+  await tap('.functional-detail-back');
+  await page.locator('[data-fk-topics]').waitFor();
+  await tap('[data-fk-final-actions]');
+  await page.evaluate(()=>window.finishStatus());
+  await page.waitForFunction(()=>document.querySelector('[data-fk-source="climate"]')?.dataset.responseStatus==='complete');
+  assert.equal(await detail.isVisible(),true,'a delayed badge response closed the active panel');
+  await tap('.functional-detail-back');
+  await tap('[data-fk-activities]');
+  await page.evaluate(()=>window.notifyProfile({status:'blocked',profile:{active:false,access:false}}));
+  await page.locator('#functional-dialog').waitFor({state:'detached'});
+  for(const [group,label] of [['resident','Residentes'],['substitute','Substitutos']]){
+   await page.goto(origin+'/fk-fixture?group='+group+'#/management-hub',{timeout:40000});
+   const hub=page.locator('.management-hub-dialog[data-panel="home"]');
+   await hub.waitFor();
+   const shortcut=pattern=>hub.locator('[data-hub-item]').filter({hasText:pattern});
+   const activity=shortcut(/DESEMPENHO EM ATIVIDADES/);
+   assert.ok((await activity.innerText()).includes(label.toUpperCase()));
+   for(const name of [/DOSIMETRIA/,/CADASTRO PROFISSIONAL/,/CADASTRO EPIDEMIOLÓGICO/,/HISTÓRICO VACINAL/,/CLIMA ORGANIZACIONAL/,/ESTRESSE E FADIGA/])
+    assert.ok(await shortcut(name).isEnabled());
+   assert.equal(await page.evaluate(()=>window.rankingReads||window.doseReads||0),0);
+   await activity.tap();
+   await page.locator('[data-fk-activity-person]').waitFor();
+   assert.equal(await page.locator('#fk-detail-title').textContent(),'Classificação · '+label);
+   assert.equal(await page.locator('.functional-ranking-groups button').count(),1);
+   assert.equal(await page.evaluate(()=>window.requestedGroup),group);
+   await tap('[data-fk-activity-person]');
+   await page.evaluate(()=>window.notifyFolders());
+   await card.waitFor();
+   await tap('.functional-detail-back');
+   await tap('.functional-detail-back');
+   await hub.waitFor();
+   await shortcut(/DOSIMETRIA/).tap();
+   await page.locator('[data-fk-dose-year]').waitFor();
+   assert.equal(await page.evaluate(()=>window.doseSubject),uid);
+   assert.equal(await page.evaluate(()=>window.doseReads),1);
+   await tap('.functional-detail-back');
+   await hub.waitFor();
+   for(const [name,panel] of [[/CADASTRO PROFISSIONAL/,'professional'],[/CADASTRO EPIDEMIOLÓGICO/,'epidemiological'],
+     [/HISTÓRICO VACINAL/,'vaccinationHistory'],[/CLIMA ORGANIZACIONAL/,'climateForm'],[/ESTRESSE E FADIGA/,'stressForm']]){
+    await shortcut(name).tap();
+    await page.locator('.management-hub-dialog[data-panel="'+panel+'"]').waitFor();
+    await tap('[data-hub-back]');
+    await hub.waitFor();
+   }
+   await activity.tap();
+   await page.locator('[data-fk-activity-person]').waitFor();
+   await page.evaluate(()=>{window.disabledFolder='funcional/desempenho';window.notifyFolders();});
+   await page.locator('#fk-detail-title[data-folder-state="inactive"]').waitFor();
+   assert.equal(await page.locator('[data-fk-activity-person]').count(),0);
+   assert.equal(await page.evaluate(()=>window.rankingReads),3);
+  }
+  assert.deepEqual(errors,[]);
+ }catch(error){
+  const page=browser?.contexts()[0]?.pages()[0];
+  if(page)console.error('Fixture:',page.url(),(await page.locator('body').innerText({timeout:1500}).catch(()=>'' )).slice(0,210),await page.pageErrors?.().then(es=>es.map(e=>e.message).slice(0,3)));
+  throw error;
+ }finally{await browser?.close();await server.close();}
+});

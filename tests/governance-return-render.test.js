@@ -159,7 +159,9 @@ for(const category of ['RESIDENTE','SUBSTITUTO'])test(category+' opens the regis
   const {access}=h.mountOptions[0];
   assert.equal(access.surveyDirectory,true);assert.equal(access.professional,true);assert.equal(access.epidemiological,true);
   assert.equal(access.participantSurveys,true);assert.equal(access.biosafety,true);
-  for(const key of ['functional','vacations2027','yearEndSchedule','institutionalSurveys'])assert.equal(access[key],false,key);
+  assert.equal(access.functional,true);
+  assert.equal(h.mountOptions[0].participantGroup,category==='RESIDENTE'?'resident':'substitute');
+  for(const key of ['vacations2027','yearEndSchedule','institutionalSurveys'])assert.equal(access[key],false,key);
  }
 });
 

@@ -1936,10 +1936,19 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
 function functionalDosimetry_(idToken,input){
  if(!input||Object.keys(input).length!==3||input.operation!=='GET'||!Object.prototype.hasOwnProperty.call(input,'subjectUid')||!Object.prototype.hasOwnProperty.call(input,'year')||
    typeof input.subjectUid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(input.subjectUid||'')||!Number.isInteger(input.year)||input.year<2025||input.year>2099)throw new Error('FK_DOSIMETRY_INPUT_INVALID');
- function authorize(){var access=authorizeFaUser_(idToken);if(!access.administrator&&(access.group!=='EQUIPE'||access.uid!==input.subjectUid))throw new Error('FK_AUTH_DENIED');
-  var subject=readFaDocument_(idToken,'users/'+input.subjectUid),email=normalizeEmail_(subject&&subject.email);
-  if(!subject||subject.uid!==input.subjectUid||!email||subject.active!==true||subject.access!==true)throw new Error('FK_TEAM_MEMBER_DENIED');
-  if(!(access.administrator&&access.uid===input.subjectUid)){var assignment=readFaDocument_(idToken,'userCategories/'+sha256Hex_(JSON.stringify(email)));if(!isEffectiveAssignment_(assignment,input.subjectUid,email))throw new Error('FK_TEAM_MEMBER_DENIED');}
+ function authorize(){
+  // The FA batch verifies the live profile and its linked institutional group.
+  var access=authorizeFaUser_(idToken,true),email=access.email;
+  if(!access.administrator){
+   if(access.uid!==input.subjectUid||!['team','resident','substitute'].includes(access.affiliation)||
+      !email||fkIsSharedMailbox_(email))throw new Error('FK_AUTH_DENIED');
+  }else if(access.uid!==input.subjectUid){
+   var subject=readFaDocument_(idToken,'users/'+input.subjectUid);
+   email=normalizeEmail_(subject&&subject.email);
+   if(!subject||subject.uid!==input.subjectUid||!email||subject.active!==true||subject.access!==true)throw new Error('FK_TEAM_MEMBER_DENIED');
+   var assignment=readFaDocument_(idToken,'userCategories/'+sha256Hex_(JSON.stringify(email)));
+   if(!isEffectiveAssignment_(assignment,input.subjectUid,email))throw new Error('FK_TEAM_MEMBER_DENIED');
+  }
   assertFunctionalFolderEnabled_(access,'funcional/biosseguranca/dosimetria');
   return {actor:access,email:email};}
  var authorized=authorize(),root='projects/'+fkSetting_('fkProject')+'/databases/(default)/documents/';
@@ -1947,7 +1956,7 @@ function functionalDosimetry_(idToken,input){
  if(response.getResponseCode()!==200&&response.getResponseCode()!==404)throw new Error('FK_DOSIMETRY_UNAVAILABLE');
  var record=response.getResponseCode()===200?decodeFirestoreFields_(JSON.parse(response.getContentText()).fields||{}):null;
  if(record&&(record.uid!==input.subjectUid||record.year!==input.year||normalizeEmail_(record.email)!==authorized.email||!Array.isArray(record.values)||record.values.length!==12||record.values.some(function(v){return v!==null&&(typeof v!=='string'||!(/^(ANR|LI|ND|NU|EC|EX|OD)$/.test(v)||/^\d{1,5}(?:[.,]\d{1,3})?$/.test(v)));})))throw new Error('FK_DOSIMETRY_RECORD_INVALID');
- var fresh=authorize();if(fresh.actor.uid!==authorized.actor.uid||fresh.email!==authorized.email)throw new Error('FK_AUTH_DENIED');
+ var fresh=authorize();if(fresh.actor.uid!==authorized.actor.uid||fresh.email!==authorized.email||fresh.actor.affiliation!==authorized.actor.affiliation)throw new Error('FK_AUTH_DENIED');
  return {code:'FK_DOSIMETRY_READY',uid:input.subjectUid,year:input.year,record:record?{uid:record.uid,year:record.year,values:record.values,version:record.version||0,issuedOn:record.issuedOn}:null};
 }
 
