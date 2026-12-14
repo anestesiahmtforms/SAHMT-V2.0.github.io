@@ -4,7 +4,11 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function mayWriteLiveActivities_() {
       return request.auth == null || (!(request.auth.uid in ['dpQQwbRSRwUY9pQCTDgjQhGRO5g2', 'z5PsXmGoWUR6kgcUasZ6gEV6LZs1']) &&
-        !(request.auth.token.get('email', '') in ['sahmtbh@gmail.com', 'wx2901@gmail.com']));
+        !(request.auth.token.get('email', '') in ['sahmtbh@gmail.com', 'wx2901@gmail.com'])) ||
+        (request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com' && (
+          (request.auth.uid == 'dpQQwbRSRwUY9pQCTDgjQhGRO5g2' && request.auth.token.email == 'sahmtbh@gmail.com') ||
+          (request.auth.uid == 'z5PsXmGoWUR6kgcUasZ6gEV6LZs1' && request.auth.token.email == 'wx2901@gmail.com')
+        ));
     }
 
     // MEMBER_CATEGORIES_V1: descriptive membership, never an automatic grant.

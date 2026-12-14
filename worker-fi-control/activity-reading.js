@@ -6,7 +6,6 @@ import {boundedJson} from '../worker-operational-domain/identity.js';
 const deny=()=>{throw fiError('FK_AUTH_DENIED',403);};
 const unavailable=()=>{throw fiError('FK_ACTIVITY_UNAVAILABLE',503);};
 const groups=['team','resident','substitute'];
-const preview=new Set(['dpQQwbRSRwUY9pQCTDgjQhGRO5g2','z5PsXmGoWUR6kgcUasZ6gEV6LZs1']);
 const prefix='projects/'+FI_PROJECTS.FK+'/databases/(default)/documents/';
 const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
 
@@ -57,7 +56,7 @@ export async function readActivity(actor,input,people,db){
     (subjectUid!==undefined&&!validId(subjectUid)))throw fiError('FK_ACTIVITY_INPUT_INVALID',400);
   if(!validId(actor.uid)||actor.profile?.active!==true||actor.profile.access!==true||!actor.email)deny();
   const admin=actor.email==='wx2064@gmail.com'&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);
-  if(subjectUid&&(preview.has(subjectUid)||!admin&&subjectUid!==actor.uid))deny();
+  if(subjectUid&&!admin&&subjectUid!==actor.uid)deny();
   const affiliation=admin?'team':assignedInstitutionalGroup(await people.get('userCategories',await institutionalAssignmentKey(actor.email)),actor);
   if(!admin&&affiliation!=='team'&&affiliation!==group)deny();
   if(subjectUid)return details(db,group,subjectUid);
@@ -75,7 +74,7 @@ async function classification(db,group,admin){
   if(!Number.isSafeInteger(runtime.updatedAt)||rankingMonitor?.cutoff!==runtime.updatedAt||
     !Number.isSafeInteger(at)||at>Date.now()||!Array.isArray(rows)||rows.length>400||
     !Array.isArray(rules)||!Array.isArray(totals)||
-    !rows.every(r=>validId(r.uid)&&!preview.has(r.uid)&&r.updatedAt===runtime.updatedAt&&r.institutionalGroup===group))return reload;
+    !rows.every(r=>validId(r.uid)&&r.updatedAt===runtime.updatedAt&&r.institutionalGroup===group))return reload;
   return {code:'FK_ACTIVITY_RANKING',group,centralScoringFrom:runtime.centralScoringFrom??null,
     rankingMonitor,canInspectAllActivityScores:admin,rows,rules,totals,confirmedAt:at,
     refreshNeeded:Date.now()-at>=900000||!rankingMonitor.checkedAt||Date.now()-rankingMonitor.checkedAt>=7200000};

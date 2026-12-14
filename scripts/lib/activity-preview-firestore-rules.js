@@ -7,7 +7,25 @@ const writeMethods = new Set(['write','create','update','delete']);
 const ignore = /\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*"/g;
 const strings = values => '[' + values.map(value=>"'"+value+"'").join(', ') + ']';
 
+// A matching Google identity can use the underlying rule for its own role.
+// Never accept a reserved email on a different UID, or the reverse.
+const legacy = "return request.auth == null || (!(request.auth.uid in "+strings(previewUids)+") &&\n"+
+  "        !(request.auth.token.get('email', '') in "+strings(previewEmails)+"));";
+const current = legacy.slice(0,-1)+" ||\n"+
+  "        (request.auth.token.email_verified == true && request.auth.token.firebase.sign_in_provider == 'google.com' && (\n"+
+  previewUids.map((uid,i)=>"          (request.auth.uid == '"+uid+"' && request.auth.token.email == '"+previewEmails[i]+"')").join(" ||\n")+"\n"+
+  "        ));";
+
+export function restoreParticipantWrites(source) {
+  const nl=source.includes('\r\n')?'\r\n':'\n';
+  const old=legacy.replaceAll('\n',nl),next=current.replaceAll('\n',nl);
+  if(!source.includes('function '+guard+'(')||source.includes(next))return source;
+  if(source.split(old).length!==2)throw Error('Unrecognized activity identity guard');
+  return source.replace(old,next);
+}
+
 export function restrictPreviewAccountWrites(source) {
+  source=restoreParticipantWrites(source);
   const masked = source.replace(ignore,part=>part.replace(/[^\r\n]/g,' '));
   const edits = [];
   const nl = source.includes('\r\n') ? '\r\n' : '\n';
@@ -29,8 +47,7 @@ export function restrictPreviewAccountWrites(source) {
     if(roots.length!==1)throw Error('Firestore document root is ambiguous');
     const first=roots[0].index+roots[0][0].length;
     const replacement=nl+'    function '+guard+'() {'+nl+
-      '      return request.auth == null || (!(request.auth.uid in '+strings(previewUids)+') &&'+nl+
-      '        !(request.auth.token.get(\'email\', \'\') in '+strings(previewEmails)+'));'+nl+
+      '      '+current.replaceAll('\n',nl)+nl+
       '    }'+nl;
     edits.push({first,end:first,replacement});
   }

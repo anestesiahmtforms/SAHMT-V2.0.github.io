@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import {buildCommunicationDirectoryImport} from '../scripts/lib/communication-directory-import.js';
 import {decodeFields} from '../worker-communication/store.js';
 const snapshot=()=>({at:'2026-11-04T18:00:00Z',faUsers:[{id:'local-a',uid:'local-a',email:'a@example.test',active:true,access:true,role:'gestor'}],fbUsers:[{id:'fb-a',uid:'fb-a',email:'a@example.test'}],ffUsers:[],authUsers:[{localId:'ff-a',email:'a@example.test'}],categories:[{email:'a@example.test',uid:'fb-a',schemaVersion:1,identityStatus:'LINKED',memberCategories:['RESIDENTE_2','GESTOR']}],areas:[{id:'area-a',active:true,memberUids:['fb-a'],managerUids:[]}],devices:[{id:'device-a',uid:'ff-a',sourceUid:'local-a',email:'a@example.test',token:'protected-token',updateTime:'v1'}],recipients:[{id:'ff-a',email:'a@example.test',sourceUid:'local-a',updateTime:'v1'}],messages:[]});
+test('o residente reativado mantém o perfil e os vínculos atuais da FF',()=>{
+ const a=JSON.parse(JSON.stringify(snapshot()).replaceAll('a@example.test','wx2901@gmail.com'));
+ const plan=buildCommunicationDirectoryImport(a);
+ assert.equal(plan.summary.users,1);assert.equal(plan.writes.some(w=>w.delete),false);
+ assert.equal(decodeFields(plan.writes.find(w=>w.update?.name.endsWith('/users/local-a')).update.fields).institutionalGroup,'resident');
+});
 test('initial import keeps local audience IDs, maps groups by email and binds FF identity',()=>{
  const p=buildCommunicationDirectoryImport(snapshot());
  assert.equal(p.summary.users,1);assert.equal(p.summary.missingAffiliations,0);

@@ -113,7 +113,6 @@ test('ranking history reads more than 400 contributions at a single Firestore sn
  vm.runInNewContext(source,scope);
  scope.fkConfig_=functionalDeploymentConfig;
  scope.authorizeFaUser_=()=>({uid:'member',affiliation:'team'});
- scope.fkPreviewAccount_=()=>false;
  scope.getFkSnapshotAccessToken_=()=>'fixture-token';
  const batches=[];
  scope.UrlFetchApp.fetchAll=items=>{
@@ -955,14 +954,14 @@ test('Central usa o vínculo confirmado na FA e exclui contas sem autorização 
  const f=centralTrainingFixture(),d=f.data;
  for(const [uid,profile,assignment] of [['inactive',{active:false},{}],['blocked',{access:false},{}],
    ['wrong-user',{},{uid:'other'}],['pending',{},{identityStatus:'PENDING'}],
-   ['conflict',{},{memberCategories:['RESIDENTE','EFETIVO']}],['preview',{email:'sahmtbh@gmail.com'},{}]]){
+   ['conflict',{},{memberCategories:['RESIDENTE','EFETIVO']}],['substitute',{email:'sahmtbh@gmail.com'},{memberCategories:['SUBSTITUTO']}],['resident',{email:'wx2901@gmail.com'},{memberCategories:['RESIDENTE']}]]){
   const email=profile.email||uid+'@example.test';
   d.users.push([uid,{uid,email,active:true,access:true,...profile}]);
   d.userCategories.push([f.env.sha256Hex_(JSON.stringify(email)),{uid,email,schemaVersion:1,identityStatus:'LINKED',memberCategories:['EFETIVO'],...assignment}]);
  }
  assert.equal(f.env.syncTeamPerformance_().code,'FK_PERFORMANCE_SYNCED');
  const scores=f.writes.map(row=>row.update?.name).filter(path=>path?.includes('/functionalPerformance/'));
- assert.deepEqual(Array.from(scores,path=>path.split('/').pop()),['member']);
+ assert.deepEqual(Array.from(scores,path=>path.split('/').pop()).sort(),['member','resident','substitute']);
 });
 
 test('Central mantém os valores versionados de FG e FJ uma única vez na presença do histórico FA',()=>{

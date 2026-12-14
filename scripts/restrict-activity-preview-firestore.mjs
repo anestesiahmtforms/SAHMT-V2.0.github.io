@@ -1,5 +1,5 @@
 import {firebaseCliAccountToken} from './lib/firebase-cli-account-token.js';
-import {restrictPreviewAccountWrites} from './lib/activity-preview-firestore-rules.js';
+import {restoreParticipantWrites} from './lib/activity-preview-firestore-rules.js';
 
 const projects = [
   ['sahmt-17a16','anestesiahmtforms@gmail.com'],
@@ -30,7 +30,7 @@ const plans = await Promise.all(projects.map(async ([project,owner,database=''])
   const name = 'projects/'+project+'/releases/cloud.firestore'+database;
   const original = await request(token,name);
   const source = await request(token,original.rulesetName);
-  const files = source.source.files.map(({name,content})=>({name,content:restrictPreviewAccountWrites(content)}));
+  const files = source.source.files.map(({name,content})=>({name,content:restoreParticipantWrites(content)}));
   const changed = files.some((file,index)=>file.content!==source.source.files[index].content);
   const proposed = apply&&changed
     ? (await request(token,'projects/'+project+'/rulesets','POST',{source:{files}})).name
@@ -39,6 +39,7 @@ const plans = await Promise.all(projects.map(async ([project,owner,database=''])
 }));
 
 if(apply) {
+  console.log(JSON.stringify(plans.filter(p=>p.changed).map(({name,original,proposed})=>({name,previous:original.rulesetName,proposed}))));
   await Promise.all(plans.map(async ({token,name,original})=>{
     const live = await request(token,name);
     if(live.rulesetName!==original.rulesetName||live.updateTime!==original.updateTime)throw Error('Release changed: '+name);

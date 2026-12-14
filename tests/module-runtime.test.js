@@ -25,6 +25,7 @@ test('roteador reserva o prefixo e só aceita entradas cadastradas',async()=>{
 test('a mesma autorização controla o cartão e o link direto, inclusive no modo equipe',()=>{
  const h=host();
  assert.equal(h.resolve(route,visit()),entry);
+ assert.equal(h.resolve(route,{...visit(),obligationBannerExempt:true}),entry);
  assert.match(h.cards(visit(),String),/Acervo/);
  for (const change of [{status:'auth-limited'},{accountMode:'team'},{offline:true},{activityPreview:true},
   {validatingProfile:true},{user:{...visit().user,emailVerified:false}},{user:{...visit().user,providerData:[]}},

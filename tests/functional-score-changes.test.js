@@ -43,7 +43,7 @@ test('Firestore markers detect committed revisions, including changes without a 
   const before=Date.parse('2026-12-01T15:00:00.000Z');
   const cutoff=before+120_000;
   let changedProject,changedCollection,manualGrade=false,unavailable=false,initialPublication=false,updatesIncluded=true,proofLimit=1;
-  const scope={UrlFetchApp:{fetch:()=>({getResponseCode:()=>initialPublication?404:200,getContentText:()=>JSON.stringify({fields:{vaccinationHistoryPointsPerPerson:{integerValue:updatesIncluded?"1":"0"},proofPointsPerTheme:{integerValue:String(proofLimit)},occurrenceRegistrationPolicy:{stringValue:"MONTHLY_FIRST_PLUS_EXTRAS_V5"},publishedAt:{timestampValue:new Date(before).toISOString()}}})}),fetchAll:requests=>requests.map(request=>{
+  const scope={UrlFetchApp:{fetch:()=>({getResponseCode:()=>initialPublication?404:200,getContentText:()=>JSON.stringify({fields:{vaccinationHistoryPointsPerPerson:{integerValue:updatesIncluded?"1":"0"},proofPointsPerTheme:{integerValue:String(proofLimit)},rosterPolicy:{stringValue:"LINKED_ACTIVE_GROUPS_V2"},occurrenceRegistrationPolicy:{stringValue:"MONTHLY_FIRST_PLUS_EXTRAS_V5"},publishedAt:{timestampValue:new Date(before).toISOString()}}})}),fetchAll:requests=>requests.map(request=>{
     const input=JSON.parse(request.payload);
     assert.equal(input.readTime,new Date(cutoff).toISOString());
     if(input.structuredQuery?.from[0].collectionId==='occupationalVaccinations')
@@ -61,6 +61,10 @@ test('Firestore markers detect committed revisions, including changes without a 
   vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
   scope.getFkSnapshotAccessToken_=()=> 'synthetic';
   assert.equal(scope.fkScoresChanged_(before,cutoff),false);
+  const rosterPolicy=scope.FK_ROSTER_POLICY_;
+  scope.FK_ROSTER_POLICY_='NEXT_ROSTER';
+  assert.equal(scope.fkScoresChanged_(before,cutoff),true);
+  scope.FK_ROSTER_POLICY_=rosterPolicy;
   assert.equal(scope.fkScoresChanged_(Date.parse('2026-12-31T23:00:00-03:00'),Date.parse('2027-01-01T00:00:10-03:00')),true);
   updatesIncluded=false;
   assert.equal(scope.fkScoresChanged_(before,cutoff),true);

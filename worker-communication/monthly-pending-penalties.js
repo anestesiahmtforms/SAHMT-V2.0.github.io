@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {activityEditionKey,monthlyPendingTitle} from '../communication/obligations.js';
 import {readOverdueObligationScores} from './obligation-service.js';
-import {isPreviewAccountEmail,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
+import {isObligationBannerExempt,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 
 export const MONTHLY_PENDING_PENALTIES='communicationMonthlyPendingPenalties';
 const firstMonth='2027-01';
@@ -34,7 +34,7 @@ export async function captureMonthlyPendingPenalties(store,{month,cutoff}){
  const candidates=[...byMember.keys()].sort();
  const profiles=(await Promise.all(Array.from({length:Math.ceil(candidates.length/100)},(_,i)=>
   store.getMany('users',candidates.slice(i*100,i*100+100),{readTime})))).flat();
- const entries=profiles.filter(user=>user?.active===true&&user.uid===user.id&&user.access===true&&!isSystemOwnerEmail(user.email)&&!isPreviewAccountEmail(user.email))
+ const entries=profiles.filter(user=>user?.active===true&&user.uid===user.id&&user.access===true&&!isSystemOwnerEmail(user.email)&&!isObligationBannerExempt(user.email))
   .map(({uid})=>{
    const pending=byMember.get(uid);
    const surveys=[...pending.values()].filter(score=>score.kind==='SURVEY'&&surveysWithNativeCredit.has(score.activityId))

@@ -11,8 +11,8 @@ export function isSystemOwnerEmail(value){
  return typeof value==='string'&&SYSTEM_OWNER_EMAILS.has(value.trim().toLowerCase());
 }
 
-const PREVIEW_ACCOUNT_EMAILS=new Set(['sahmtbh@gmail.com','wx2901@gmail.com']);
+const OBLIGATION_BANNER_EXEMPT_EMAILS=new Set(['sahmtbh@gmail.com','wx2901@gmail.com']);
 
-export function isPreviewAccountEmail(value){
- return typeof value==='string'&&PREVIEW_ACCOUNT_EMAILS.has(value.trim().toLowerCase());
+export function isObligationBannerExempt(value){
+ return typeof value==='string'&&OBLIGATION_BANNER_EXEMPT_EMAILS.has(value.trim().toLowerCase());
 }

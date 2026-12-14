@@ -1,7 +1,7 @@
 import {randomInt, randomUUID, createHash} from 'node:crypto';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import {assignedInstitutionalGroup, institutionalAssignmentKey} from '../src/institutional-group.js';
-import {isPreviewAccountEmail, isSystemOwnerEmail} from '../src/system-account-exclusions.js';
+import {isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 import {buildLibrary, librarySummary, questionKey} from './quiz-documents.js';
 import {recordActionCredit} from './action-credit.js';
 import {fiError} from './store.js';
@@ -199,8 +199,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
   }
 
   const run = async (actor, action, input, receivedAt = clock(), checkedWindow) => {
-    if (!quizActions.has(action) || !actor?.uid || actor.profile?.active !== true || actor.profile?.access !== true ||
-        isPreviewAccountEmail(actor.email)) denied();
+    if (!quizActions.has(action) || !actor?.uid || actor.profile?.active !== true || actor.profile?.access !== true) denied();
     if (['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.sync', 'quiz.schedule', 'quiz.stop'].includes(action)) return manage(actor, action, input);
     if (action === 'quiz.feedback') exact(input,'attempt');
     else if (action === 'quiz.answer') exact(input, 'attempt', 'choice');

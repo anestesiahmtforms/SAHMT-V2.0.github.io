@@ -8,6 +8,13 @@ import {createServer} from 'vite';
 test('Funcional mantém a navegação em atualizações e fecha ao perder o acesso',{timeout:120000},async()=>{
  const uid='fixture';
  const stubs={
+  'communication-link.js':'export const communicationFeatureEnabled=true,communicationAdminSession=()=>false;',
+  'communication-obligation-banner.js':`
+    export function mountCommunicationObligationBanner(){
+     window.mandatoryBanners=(window.mandatoryBanners||0)+1;
+     return {cleanup(){},setActivityActive(){}};
+    }
+  `,
   'firebase-app.js':'export const firebaseConfigured=false,app=null,appCheckReady=Promise.resolve(null);',
   'firebase-auth.js':'export const auth={currentUser:{uid:"fixture"}};',
   'auth.js':`
@@ -15,6 +22,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     const profile={uid:user.uid,email:user.email,displayName:'Teste',active:true,access:true,role:'integrante',permissions:{}};
     export function watchSession(fn){
      window.fixtureGroup=new URLSearchParams(location.search).get('group');
+     if(window.fixtureGroup)profile.email=user.email=window.fixtureGroup==='resident'?'wx2901@gmail.com':'sahmtbh@gmail.com';
      window.notifyProfile=patch=>fn({status:'signed-in',user,profile,offline:false,...patch});
      window.notifyProfile({});return ()=>{};
     }
@@ -108,6 +116,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   await page.goto(origin+'/fk-fixture#/functional',{timeout:40000});
   const tap=selector=>page.locator(selector).tap();
   await tap('[data-fk-open-topics]');
+  assert.equal(await page.evaluate(()=>window.mandatoryBanners),1);
   await tap('[data-fk-activities]');
   await page.getByRole('button',{name:'Efetivos',exact:true}).tap();
   await tap('[data-fk-activity-person="'+uid+'"]');
@@ -140,6 +149,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    await page.goto(origin+'/fk-fixture?group='+group+'#/management-hub',{timeout:40000});
    const hub=page.locator('.management-hub-dialog[data-panel="home"]');
    await hub.waitFor();
+   assert.equal(await page.getByText(/Perfil de teste|Somente consulta/).count(),0);
    const shortcut=pattern=>hub.locator('[data-hub-item]').filter({hasText:pattern});
    const activity=shortcut(/DESEMPENHO EM ATIVIDADES/);
    assert.ok((await activity.innerText()).includes(label.toUpperCase()));
@@ -161,6 +171,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    await page.locator('[data-fk-dose-year]').waitFor();
    assert.equal(await page.evaluate(()=>window.doseSubject),uid);
    assert.equal(await page.evaluate(()=>window.doseReads),1);
+   assert.equal(await page.evaluate(()=>window.mandatoryBanners||0),0);
    await tap('.functional-detail-back');
    await hub.waitFor();
    for(const [name,panel] of [[/CADASTRO PROFISSIONAL/,'professional'],[/CADASTRO EPIDEMIOLÓGICO/,'epidemiological'],

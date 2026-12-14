@@ -14,7 +14,6 @@ function functionalEvaluation_(idToken, input) {
   var operation = input && input.operation;
   if (!['ADMIN','PUBLISH','TASKS','RESULT','SUBMIT','SELF_REPORT','MEDIANS','AVERAGES','LEADERSHIP',
     'CONVOCATION_CATALOG','CONVOCATION_ELIGIBILITY','CONVOCATION_STATUS'].includes(operation)) throw Error('FK_EVALUATION_INPUT');
-  if (fkEvaluationTestAccount_(actor.uid, actor.email) && operation !== 'RESULT') throw Error('FK_AUTH_DENIED');
   var currentYear = Number(Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy'));
   var year = input.year === undefined ? currentYear : input.year;
   if (!Number.isInteger(year) || year < FK_EVALUATION_FIRST_YEAR_ || year > currentYear) throw Error('FK_EVALUATION_INPUT');
@@ -59,7 +58,7 @@ function functionalEvaluation_(idToken, input) {
   function resultPath(group, uid) { return 'functionalEvaluationResults/' + group + '_' + uid + yearSuffix(year); }
   function record(doc) { return doc ? doc.record : null; }
   function campaignMembers(campaign) {
-    return campaign ? campaign.members.filter(function(member) { return !fkEvaluationTestAccount_(member.uid); }) : [];
+    return campaign ? campaign.members : [];
   }
   function receiptPath(campaign, subject, kind, reviewerUid) {
     if (!receiptKey) receiptKey = PropertiesService.getScriptProperties().getProperty('FK_HMAC_SECRET');
@@ -99,8 +98,7 @@ function functionalEvaluation_(idToken, input) {
         })) throw Error('FK_EVALUATION_INPUT');
     var availableMembers = new Set(campaignMembers(currentCampaign).map(function(member) { return member.uid; }));
     var candidates = input.recipients.filter(function(person) {
-      return !fkEvaluationTestAccount_(person.uid, person.email) &&
-        availableMembers.has(person.uid);
+      return availableMembers.has(person.uid);
     });
     var paths = candidates.flatMap(function(person) {
       return ['users/' + person.uid,'userCategories/' + sha256Hex_(JSON.stringify(normalizeEmail_(person.email)))];
@@ -139,14 +137,11 @@ function functionalEvaluation_(idToken, input) {
     var uid = input.subjectUid;
     if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || (uid !== actor.uid && !canPublish))
       throw Error('FK_AUTH_DENIED');
-    if (fkEvaluationTestAccount_(uid, uid === actor.uid ? actor.email : null))
-      return {code:'FK_EVALUATION_RESULT', uid:uid, percentage:null, median:null};
     var affiliation = actor.affiliation;
     if (uid !== actor.uid) {
       var profile = readFaDocument_(idToken, 'users/' + uid);
       if (!profile || profile.uid !== uid || profile.active !== true || profile.access !== true) throw Error('FK_AUTH_DENIED');
       var email = normalizeEmail_(profile.email);
-      if (fkEvaluationTestAccount_(uid, email)) return {code:'FK_EVALUATION_RESULT', uid:uid, percentage:null, median:null};
       affiliation = fkInstitutionalGroup_(readFaDocument_(idToken, 'userCategories/' + sha256Hex_(JSON.stringify(email))), uid, email);
     }
     if (individualRetired && leadershipReady && FK_EVALUATION_GROUPS_.includes(affiliation)) {
@@ -437,13 +432,9 @@ function fkCanReceiveLeadershipEvaluation_(uid, coordinatorUid) {
   var profile = readFaDocument_(reader, 'users/' + uid);
   var email = normalizeEmail_(profile && profile.email);
   if (!profile || profile.uid !== uid || profile.active !== true || profile.access !== true || !email ||
-      fkIsSharedMailbox_(email) || fkEvaluationTestAccount_(uid,email) || uid === coordinatorUid && email !== FK_EVALUATION_COORDINATOR_) return false;
+      fkIsSharedMailbox_(email) || uid === coordinatorUid && email !== FK_EVALUATION_COORDINATOR_) return false;
   var category = readFaDocument_(reader, 'userCategories/' + sha256Hex_(JSON.stringify(email)));
   return FK_EVALUATION_GROUPS_.includes(fkInstitutionalGroup_(category,uid,email));
-}
-
-function fkEvaluationTestAccount_(uid, email) {
-  return fkPreviewAccount_(uid,email);
 }
 
 function fkEvaluationManagerUids_(configuration) {
@@ -458,8 +449,7 @@ function functionalEvaluationRoster_(idToken) {
   records[1].forEach(function(assignment) { assignments[assignment.id] = assignment; });
   return records[0].filter(function(profile) {
     return typeof profile.uid === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(profile.uid) && profile.id === profile.uid &&
-      normalizeEmail_(profile.email) && profile.active === true && profile.access === true && !fkIsSharedMailbox_(normalizeEmail_(profile.email)) &&
-      !fkEvaluationTestAccount_(profile.uid, profile.email);
+      normalizeEmail_(profile.email) && profile.active === true && profile.access === true && !fkIsSharedMailbox_(normalizeEmail_(profile.email));
   }).map(function(profile) {
     var email = normalizeEmail_(profile.email);
     var name = String(profile.displayName || profile.name || profile.sigla || email).slice(0, 180);

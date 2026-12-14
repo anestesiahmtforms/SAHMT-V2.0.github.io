@@ -1,7 +1,7 @@
 import {clinicalPolicy,annualView} from '../src/clinical-annual.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import {assignedInstitutionalGroup} from '../src/institutional-group.js';
-import {isPreviewAccountEmail,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
+import {isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 import {fail,identifier,text} from './domain-validation.js';
 
 const areaId='area-coordenacao-clinica';
@@ -21,7 +21,7 @@ async function roster(tx){
   const [users,categories]=await Promise.all([tx.list('users'),tx.list('userCategories')]);
   const byUid=new Map(categories.map(c=>[c.uid,c]));
   return users.flatMap(p=>{
-    if(!active(p,p.id)||isPreviewAccountEmail(p.email)||isSystemOwnerEmail(p.email))return [];
+    if(!active(p,p.id)||isSystemOwnerEmail(p.email))return [];
     const group=assignedInstitutionalGroup(byUid.get(p.uid),p);
     return group?[{uid:p.uid,name:p.displayName||p.sigla||p.uid,group}]:[];
   }).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
@@ -34,7 +34,7 @@ export async function clinicalEducation(tx,action,input,identity,now){
   if(team)action=action.replace('CLINICAL_TEAM_','CLINICAL_');
   const uid=identity.uid;
   const [actor,area,policy]=await Promise.all([tx.get('users',uid),tx.get('managementAreas',areaId),tx.get('runtimePolicy','folders')]);
-  if(!active(actor,uid)||!identity.email||email(actor.email)!==email(identity.email)||area?.active!==true||isPreviewAccountEmail(identity.email))denied();
+  if(!active(actor,uid)||!identity.email||email(actor.email)!==email(identity.email)||area?.active!==true)denied();
   const admin=actor.role==='administrador_app'||actor.permissions?.admin===true;
   const manage=admin||(Array.isArray(area.managerUids)&&area.managerUids.includes(uid));
   // Only an explicit folder release opens the personal view. Managers can

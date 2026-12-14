@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createFeSurveyWorker} from '../worker-fe-surveys/worker.js';import {verifyTrainingIdentity} from '../worker-training/google-auth.js';import {createFirestoreStore} from '../worker-training/firestore.js';
 const origin='https://anestesiahmtforms.github.io';
-test('perfis de teste consultam o formulário, mas não registram respostas',async()=>{
+test('contas sem banner passam pelas mesmas validações do serviço para abrir e enviar formulários',async()=>{
  const calls=[];
  for(const email of ['sahmtbh@gmail.com','wx2901@gmail.com']){
   const worker=createFeSurveyWorker({verifyIdentity:async()=>({uid:'preview',email}),
@@ -10,9 +10,9 @@ test('perfis de teste consultam o formulário, mas não registram respostas',asy
    headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({action,input:{}})});
   const env={INSTITUTIONAL_SURVEYS_ENABLED:'true'};
   assert.equal((await worker.fetch(request('BOOTSTRAP'),env)).status,200);
-  assert.equal((await worker.fetch(request('SUBMIT'),env)).status,403);
+  assert.equal((await worker.fetch(request('SUBMIT'),env)).status,200);
  }
- assert.deepEqual(calls,['BOOTSTRAP','BOOTSTRAP']);
+ assert.deepEqual(calls,['BOOTSTRAP','SUBMIT','BOOTSTRAP','SUBMIT']);
 });
 test('only survey route selects FA issuer and key; caller cannot choose its project',async()=>{
  const calls=[];const worker=createFeSurveyWorker({verifyIdentity:async(header,options)=>{calls.push(options);assert.equal(header,'Bearer synthetic');return {uid:'synthetic'};},buildSurveyService:()=>({execute:async(action,input)=>{assert.equal(action,'BOOTSTRAP');assert.deepEqual(input,{survey:'stress',cycle:'2026'});return {group:'resident',alreadyResponded:false};}})});

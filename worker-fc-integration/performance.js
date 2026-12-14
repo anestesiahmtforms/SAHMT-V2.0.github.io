@@ -1,7 +1,6 @@
 import {createHmac,randomUUID} from 'node:crypto';
 import {verifyTrainingIdentity,REGISTRATION_PROJECT} from '../worker-training/google-auth.js';
 import {GOOGLE_PROJECT_CONFIG} from '../src/google-project-auth-config.js';
-import {isPreviewAccountEmail} from '../src/system-account-exclusions.js';
 
 const origin='https://anestesiahmtforms.github.io';
 const folders={performance:'desempenho/fc',qmentum:'registros/qmentum',occurrences:'registros/ocorrencias',team:'registros/analises-indicadores'};
@@ -30,7 +29,6 @@ export async function relayFcPerformance(request,env,{fetchImpl=fetch,admitReque
  let slot,started=false,finished=false;
  try{
   const identity=await verify(request.headers.get('Authorization'),{apiKey:GOOGLE_PROJECT_CONFIG.FC.config.apiKey,projectId:REGISTRATION_PROJECT,fetchImpl});
-  if(isPreviewAccountEmail(identity.email))return send('FC_FORBIDDEN',403);
   const db=store(),p=await db.get('users',identity.uid);
   if(!p||p.uid!==identity.uid||p.access!==true||p.active!==true||p.email?.trim().toLowerCase()!==identity.email)return send('FC_FORBIDDEN',403);
   const admin=p.role==='administrador_app'||p.permissions?.admin===true;
