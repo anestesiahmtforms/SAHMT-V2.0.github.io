@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {parseFragment} from 'parse5';
 import {canUseManagementPilot,canUseGovernanceHub,canUseYearEndSchedule} from '../src/management-pilot.js';
 import {featureEnabledForRoute, DEFAULT_APP_FEATURES} from '../src/feature-flags.js';
+import {participantDisplayName} from '../src/system-account-exclusions.js';
 import {shouldRenderHashChange} from '../src/router.js';
 
 const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
@@ -63,7 +64,7 @@ const authorized=()=>({status:'signed-in',user,profile:{uid:user.uid,email:user.
 const limited=()=>({status:'auth-limited',user,profile:{uid:user.uid,active:false,access:false,permissions:{}},offline:true,validatingProfile:true});
 function harness({route='management',target='FB',session=authorized(),appFeatures=DEFAULT_APP_FEATURES}={}){
   const app=dom(),assignments=[],mounts=[],mountOptions=[],loaded=[],accessChecks=[];
-  const ctx=vm.createContext({env:{BASE_URL:'/',VITE_FK_FUNCTIONAL_ENABLED:'true'},googleProjectAuthEnabled:true,operationalContentAllowed:()=>true,operationalFolderNotice:()=>'',operationalRouteFolder:()=>null,
+  const ctx=vm.createContext({participantDisplayName,env:{BASE_URL:'/',VITE_FK_FUNCTIONAL_ENABLED:'true'},googleProjectAuthEnabled:true,operationalContentAllowed:()=>true,operationalFolderNotice:()=>'',operationalRouteFolder:()=>null,
     app,document:app,session,loadOwnLabelModuleProfile(){},loadOwnChecklistModuleProfile(){},readConsultationsAccess:async()=>{accessChecks.push('vacations');return session.profile?.memberCategories?.includes('EFETIVO')===true;},location:{hash:'#/'+route,assign:url=>assignments.push(url)},history:{replaceState(){}},
     deployment:{target,faBase:'/SAHMT-V2.0.github.io/',externalManagementEnabled:true},rememberModuleNavigation(){},
     evaluationModuleGeneration:0,googleAccessPanel:null,scheduleGridObserver:null,operationalDrafts:{flush(){},restore(){}},
