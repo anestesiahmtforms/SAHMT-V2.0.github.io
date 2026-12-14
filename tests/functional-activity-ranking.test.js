@@ -430,6 +430,8 @@ test('saldo mensal V5 e adicional aparecem tanto no perfil quanto na classifica�
   const section={source:'FC',complete:true,entries};
   for(const html of [renderFunctionalPerformanceDetails({sections:[section]}),renderRankingActivityDetails({activities:new Map(),replacedCredits:new Set()},[section])]){
    assert.ok(html.includes('Registros de Ocorrências</span><strong>'+balance+' pontos'));
+   assert.ok(html.includes('<strong>Débito mensal para NÃO registro de ocorrência</strong><small>dezembro de 2026</small>'));
+   assert.doesNotMatch(html,/Débito mensal por registros de ocorrências/);
    if(!count)assert.match(html,/primeiro registro identificado do mês vale \+10/i);
    if(count)assert.match(html,/Primeiro registro do mês · \+10 pontos/);
    if(count>1)assert.match(html,/× 0,2/);

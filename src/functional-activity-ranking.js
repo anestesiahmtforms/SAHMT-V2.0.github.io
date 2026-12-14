@@ -215,7 +215,7 @@ function renderMonthlyOccurrenceHistory(entries){
   const monthKey=new Intl.DateTimeFormat('sv-SE',{timeZone,year:'numeric',month:'2-digit'}).format(new Date());
   const monthLabel=new Intl.DateTimeFormat('pt-BR',{timeZone,year:'numeric',month:'long'});
   return renderScoreHistory(entries,entry=>entry.points<0?
-    '<li><div><strong>Débito mensal por registros de ocorrências</strong><small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>'+
+    '<li><div><strong>Débito mensal para NÃO registro de ocorrência</strong><small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>'+
     '<p class="fk-occurrence-count"><strong>'+entry.occurrenceCount+'</strong> '+
     (entry.occurrenceCount===1?'ocorrência computada.':'ocorrências computadas.')+'</p>'+
     (entry.points===-4&&entry.occurrenceCount<2?'<p class="fk-occurrence-requirement"><strong>Para recuperar seu crédito, é necessário registrar, no mínimo, duas ocorrências.</strong></p>':
