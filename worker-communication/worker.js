@@ -64,11 +64,16 @@ export function resolveScheduleSourceProject(env={}){
  if(project!=='FJ')throw fail('COMM_CONFIG_REQUIRED',503);
  return project;
 }
-async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false}={}){
- if(buildService)return buildService(env);
+async function checkedServiceToken(env,fetchImpl){
  const credentials=JSON.parse(env.FF_SERVICE_ACCOUNT_JSON||'null');
  const getToken=serviceToken(credentials,fetchImpl);
  await assertFreeProject(getToken,fetchImpl);
+ return getToken;
+}
+async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false,checkedToken}={}){
+ if(buildService)return buildService(env);
+ const credentials=JSON.parse(env.FF_SERVICE_ACCOUNT_JSON||'null');
+ const getToken=checkedToken||await checkedServiceToken(env,fetchImpl);
  const administrator=scheduled||adminIdentity(actor)&&actor.email==='wx2064@gmail.com';
  const store=createStore({getToken,fetchImpl,administrator}),fa=createStore({getToken,fetchImpl,source:'FA'});
  const scheduleSource=createStore({getToken,fetchImpl,source:resolveScheduleSourceProject(env),administrator});
@@ -131,7 +136,7 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
    const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'};
    const json=(body,status=200)=>Response.json(body,{status,headers});
    if(request.headers.get('Origin')!==ORIGIN)return json({code:'COMM_ORIGIN_DENIED'},403);
-   Object.assign(headers,{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type, X-SAHMT-FA-Authorization, X-SAHMT-FB-Authorization, X-SAHMT-FC-Authorization','Access-Control-Allow-Methods':'POST, OPTIONS'});
+   Object.assign(headers,{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type, X-SAHMT-FA-Authorization, X-SAHMT-FB-Authorization, X-SAHMT-FC-Authorization','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Max-Age':'600'});
    if(new URL(request.url).pathname!=='/v1/communication')return json({code:'COMM_NOT_FOUND'},404);
    if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
    if(request.method!=='POST')return json({code:'COMM_METHOD_DENIED'},405);
@@ -141,7 +146,11 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
     if(Number(request.headers.get('Content-Length'))>16384)throw fail('COMM_BODY_LIMIT',413);
     let body;try{body=await boundedJson(request,16384);}catch(e){throw e.code==='COMM_RESPONSE_LIMIT'?fail('COMM_BODY_LIMIT',413):fail('COMM_INVALID_INPUT');}
     if(!body||typeof body.action!=='string'||Object.keys(body).some(k=>!['action','input'].includes(k)))throw fail('COMM_INVALID_INPUT');
-    const fetchImpl=limitedFetch(body.action),actor=await verify(request,{fetchImpl,action:body.action}),service=await runtime(env,fetchImpl,buildService,actor,request.headers);
+    const fetchImpl=limitedFetch(body.action);
+    // Only project metadata can overlap sign-in. No user documents until both gates pass.
+    const [actor,checkedToken]=await Promise.all([verify(request,{fetchImpl,action:body.action}),
+     !buildService&&body.action==='ACTIVITY_RANKING'&&request.headers.has('Authorization')?checkedServiceToken(env,fetchImpl):undefined]);
+    const service=await runtime(env,fetchImpl,buildService,actor,request.headers,{checkedToken});
     const result=await service.execute(body.action,body.input||{},actor);
     // Only an authorized visit to the sent folder requests a maintenance pass.
     // The queue keeps the archive work outside the request's subrequest budget.

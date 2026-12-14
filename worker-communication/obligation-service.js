@@ -43,8 +43,10 @@ function ownRow(snapshot,messageId,uid){
 }
 
 export async function readOverdueObligationScores(store,uids,serverNow,{readTime}={}){
-  const subjects=uids===null?null:new Set(uids);
-  const index=indexChecked(await (readTime?store.getAt(INDEX,'current',readTime):store.get(INDEX,'current')));
+  // The recipient IDs and pending index are independent. Filter before reading any messages.
+  const [members,current]=await Promise.all([uids,readTime?store.getAt(INDEX,'current',readTime):store.get(INDEX,'current')]);
+  const subjects=members===null?null:new Set(members);
+  const index=indexChecked(current);
   const ids=[...new Set(index.entries.filter(entry=>!subjects||subjects.has(entry.uid)).flatMap(entry=>entry.ids))];
   const read=async(collection,keys)=>(await Promise.all(
    Array.from({length:Math.ceil(keys.length/50)},(_,i)=>store.getMany(collection,keys.slice(i*50,i*50+50),{readTime}))

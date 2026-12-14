@@ -47,9 +47,9 @@ export async function captureMonthlyPendingPenalties(store,{month,cutoff}){
 }
 
 export async function monthlyPendingScoreRows(store,subjectUid,completedScores=[]){
- const records=await (store.monthlyPendingPenalties?.()??[]);
+  const [records,scores]=await Promise.all([store.monthlyPendingPenalties?.()??[],completedScores]);
  const completed=new Map();
- for(const score of completedScores){
+  for(const score of scores){
   if(!Number.isSafeInteger(score.completedAt)||score.completedAt<=0)continue;
   if(!completed.has(score.uid))completed.set(score.uid,new Map());
   const times=completed.get(score.uid),key=keyFor(score);

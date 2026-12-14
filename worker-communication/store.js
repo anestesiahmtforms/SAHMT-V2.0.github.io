@@ -18,12 +18,12 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
    for(const folder of ['operacao/escala','operacao/eventos','operacao/escala/ferias'])assertFolderReadable(policy,folder);
   }catch(error){if(error.code==='COMM_OPERATION_WORK_LIMIT')throw error;throw fail(error.code==='FOLDER_DISABLED'?'COMM_FOLDER_DISABLED':'COMM_FOLDER_POLICY_UNAVAILABLE',error.code==='FOLDER_DISABLED'?403:503);}
  }
- async function request(path,body){
+ async function request(path,body,maxBytes){
   // FF communication stays available independently of governance folders.
   if(source&&path.includes('/scheduleDays/'))await assertScheduleAvailable();
   const r=await fetchImpl(root+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+await getToken(),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'manual',signal:AbortSignal.timeout(15000)});
   if(r.status===404&&!body){await r.body?.cancel();return null;}
-  const d=await boundedJson(r);if(!r.ok)throw fail(r.status===429?'COMM_PROVIDER_QUOTA_EXHAUSTED':r.status===409||d.error?.status==='ABORTED'?'COMM_CONFLICT':'COMM_STORE_UNAVAILABLE',r.status===429?429:r.status===409||d.error?.status==='ABORTED'?409:503);return d;
+  const d=await boundedJson(r,maxBytes);if(!r.ok)throw fail(r.status===429?'COMM_PROVIDER_QUOTA_EXHAUSTED':r.status===409||d.error?.status==='ABORTED'?'COMM_CONFLICT':'COMM_STORE_UNAVAILABLE',r.status===429?429:r.status===409||d.error?.status==='ABORTED'?409:503);return d;
  }
  const path=(c,k)=>{checkCollection(c);id(k);return c+'/'+k;};
  async function get(c,k,transaction,fields){const q=new URLSearchParams();if(transaction)q.set('transaction',transaction);for(const field of fields||[])q.append('mask.fieldPaths',id(field));const d=await request('/'+path(c,k)+(q.size?'?'+q:''));return d?{...decodeFields(d.fields||{}),id:k}:null;}
@@ -75,10 +75,30 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   const d=await request('/users/'+encodeURIComponent(uid)+'/appInstallations?pageSize='+limit);
   return (d?.documents||[]).map(document=>({...decodeFields(document.fields||{}),id:document.name.split('/').at(-1)}));
  }
- async function transaction(work){
+ async function transaction(work,quota){
   if(source)throw fail('COMM_SOURCE_READ_ONLY',403);
-  const {transaction:t}=await request(':beginTransaction',{options:{readWrite:{}}}),writes=[];if(!t)throw fail('COMM_STORE_UNAVAILABLE',503);
+  // Start the ranking quota transaction with the two reads it already requires.
+  const writes=[],prefetched=new Map();
+  let t;
+  if(quota){
+   const documents=[name+'/'+path('communicationBudgets',quota.day),name+'/'+path('communicationRateLimits',quota.key)];
+   const rows=await request(':batchGet',{documents,newTransaction:{readWrite:{}}});
+   for(const row of rows){
+    if(row.transaction)t=row.transaction;
+    if(!row.found&&!row.missing)continue;
+    const ref=row.found?.name||row.missing;
+    if(!documents.includes(ref)||prefetched.has(ref))throw fail('COMM_STORE_UNAVAILABLE',503);
+    prefetched.set(ref,row.found?{...decodeFields(row.found.fields||{}),id:ref.split('/').pop()}:null);
+   }
+   if(prefetched.size!==2)throw fail('COMM_STORE_UNAVAILABLE',503);
+  }else t=(await request(':beginTransaction',{options:{readWrite:{}}})).transaction;
+  if(!t)throw fail('COMM_STORE_UNAVAILABLE',503);
   const tx={get:(c,k)=>get(c,k,t),countPublished:(start,end)=>countPublished(start,end,t),set:(c,k,v)=>writes.push({update:{name:name+'/'+path(c,k),fields:encodeFields(v)}}),create:(c,k,v)=>writes.push({update:{name:name+'/'+path(c,k),fields:encodeFields(v)},currentDocument:{exists:false}}),delete:(c,k)=>writes.push({delete:name+'/'+path(c,k)})};
+  if(quota)tx.get=async(c,k)=>{
+   const ref=name+'/'+path(c,k);
+   if(!prefetched.has(ref))throw fail('COMM_STORE_UNAVAILABLE',503);
+   return prefetched.get(ref);
+  };
   try{const result=await work(tx);if(writes.length>40)throw fail('COMM_OPERATION_WORK_LIMIT',429);await request(writes.length?':commit':':rollback',writes.length?{transaction:t,writes}:{transaction:t});return result;}
   catch(e){await request(':rollback',{transaction:t}).catch(()=>{});throw e;}
  }
@@ -127,13 +147,13 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   if(source)throw fail('COMM_SOURCE_DENIED',403);
   const collection='communicationActivityScores',items=[];
   const query={
-   from:[{collectionId:collection}],limit:250,
+   from:[{collectionId:collection}],limit:uid?250:750,
    orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],
    select:{fields:['uid','kind','activityId','edition','title','deadlineAt','completedAt','status'].map(fieldPath=>({fieldPath}))},
    ...(uid?{where:{fieldFilter:{field:{fieldPath:'uid'},op:'EQUAL',value:{stringValue:id(uid)}}}}:{})
   };
-  for(let page=0;page<12;page++){
-   const rows=(await request(':runQuery',{structuredQuery:query})).filter(row=>row.document);
+  for(let page=0;page<3000/query.limit;page++){
+   const rows=(await request(':runQuery',{structuredQuery:query},uid?undefined:1536*1024)).filter(row=>row.document);
    for(const {document} of rows)items.push(decodeFields(document.fields||{}));
    if(rows.length<query.limit)return items;
    query.startAt={values:[{referenceValue:rows.at(-1).document.name}],before:false};

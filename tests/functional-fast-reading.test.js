@@ -37,10 +37,35 @@ test('private statement keeps the three FK reads and rejects another person befo
  await assert.rejects(read({subjectUid:'tester'}),/UNAVAILABLE/);
 });
 test('batchGet is read-only and restores document order, including missing entries',async()=>{
- const db=activityStore(async(url,{body})=>{
+ const db=activityStore(async(url,{body,redirect})=>{
+  assert.equal(redirect,'manual');
   assert.match(url,/:batchGet$/);
   const {documents}=JSON.parse(body);
   return Response.json([{missing:documents[1]},{found:{name:documents[0],fields:{total:{integerValue:'1'}}}}]);
  },async()=>'fixture');
  assert.deepEqual(await db.documents(['a/b','a/c']),[{total:1},null]);
+});
+
+import {createStore} from '../worker-communication/store.js';
+test('FF ranking reserves its two quota records once, even if batchGet returns them reversed',async()=>{
+ const methods=[];
+ const store=createStore({getToken:async()=>'fixture',fetchImpl:async(url,{body})=>{
+  const request=JSON.parse(body);
+  methods.push(url.split(':').pop());
+  if(url.endsWith(':batchGet')){
+   assert.deepEqual(request.newTransaction,{readWrite:{}});
+   assert.equal(request.documents.length,2);
+   return Response.json([{transaction:'tx'},{missing:request.documents[1]},{found:{name:request.documents[0],fields:{requests:{integerValue:'9'}}}}]);
+  }
+  assert.equal(request.transaction,'tx');assert.equal(request.writes.length,2);
+  return Response.json({});
+ }});
+ await store.transaction(async tx=>{
+  const usage=await tx.get('communicationBudgets','day');
+  assert.equal(usage.requests,9);
+  assert.equal(await tx.get('communicationRateLimits','key'),null);
+  tx.set('communicationBudgets','day',{requests:10});
+  tx.set('communicationRateLimits','key',{count:1});
+ },{day:'day',key:'key'});
+ assert.deepEqual(methods,['batchGet','commit']);
 });

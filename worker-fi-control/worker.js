@@ -197,7 +197,17 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    }
    if(activity&&rt)options.onVerified=rt.activity.prepare;
    const actor=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
-   if(activity)return json(await readActivity(actor,body.input,rt.participantGroups,rt.activity));
+   if(activity){
+    try{return json(await readActivity(actor,body.input,rt.participantGroups,rt.activity));}
+    catch(error){
+     if(error.status&&error.status!==503)throw error;
+     const reason=/^[A-Z0-9_]{1,48}$/.test(error.code||'')?error.code:
+       error instanceof TypeError?'TYPE':error instanceof ReferenceError?'REFERENCE':'INTERNAL';
+     console.warn('FK_DIAG_'+reason);
+     if(!body.input.subjectUid)return json({code:'FK_ACTIVITY_RELOAD',group:body.input.group});
+     throw error;
+    }
+   }
    if (!actor && options.shouldReadProfile) return json({state:'empty'});
    if(!quiz&&!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!finalActions.has(body.action)&&!managementTaskActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
    if(body.action==='monthly.generate'||body.action==='monthly.list')throw fiError('FI_NOT_FOUND',404);

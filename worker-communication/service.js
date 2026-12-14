@@ -32,7 +32,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const kind=readActions.has(action)?'reads':'changes';
    tx.set('communicationBudgets',day,{...d,requests:d.requests+1,[kind]:(d[kind]||0)+1,at:now()});
    tx.set('communicationRateLimits',key,{minute,count:u.minute===minute?u.count+1:1});
-  });
+  },action==='ACTIVITY_RANKING'?{day,key}:undefined);
   for(let attempt=0;;attempt++){
    try{return await reserve();}
    catch(error){
@@ -520,8 +520,8 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const asOf=now();
   const saved=store.activityScores(subjectUid);
   const [scores,overdue,monthly]=await Promise.all([
-   saved,subjects.then(uids=>obligations.overdueScores(uids,asOf)),
-   saved.then(rows=>monthlyPendingScoreRows(store,subjectUid,rows))
+   saved,obligations.overdueScores(subjects,asOf),
+   monthlyPendingScoreRows(store,subjectUid,saved)
   ]);
   return [...scores.map(({id:_id,...score})=>reconcileDecemberSurveyScore(score,asOf)),...overdue,...monthly];
  }

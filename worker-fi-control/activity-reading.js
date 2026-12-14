@@ -13,9 +13,9 @@ const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
 export function activityStore(fetchImpl,getAccessToken){
   async function read(method,body){
     const response=await fetchImpl('https://firestore.googleapis.com/v1/'+prefix.slice(0,-1)+':'+method,{
-      method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+      method:'POST',redirect:'manual',signal:AbortSignal.timeout(12000),
       headers:{Authorization:'Bearer '+await getAccessToken(),'Content-Type':'application/json'},body:JSON.stringify(body)});
-    if(!response.ok)unavailable();
+    if(!response.ok)throw fiError('FK_BATCH_HTTP_'+response.status,503);
     const records=await boundedJson(response,8*1024*1024);
     if(!Array.isArray(records)||records.some(r=>r.error))unavailable();
     return records;
@@ -24,7 +24,7 @@ export function activityStore(fetchImpl,getAccessToken){
     const documents=paths.map(p=>prefix+p);
     const rows=await read('batchGet',{documents});
     const result=new Map(rows.map(r=>[r.found?.name??r.missing,r.found?decodeFields(r.found.fields||{}):null]));
-    if(rows.length!==paths.length||!documents.every(d=>result.has(d)))unavailable();
+    if(rows.length!==paths.length||!documents.every(d=>result.has(d)))throw fiError('FK_BATCH_INVALID',503);
     return documents.map(d=>result.get(d));
   }
   return {documents,prepare:()=>getAccessToken().catch(()=>{})};
