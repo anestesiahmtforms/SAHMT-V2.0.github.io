@@ -29,12 +29,14 @@ export function activityStore(fetchImpl,getAccessToken){
   return {documents,prepare:()=>getAccessToken().catch(()=>{})};
 }
 
-async function details(db,group,uid){
-  const [runtime,member]=await db.documents(['functionalPerformanceRuntime/current','functionalPerformance/'+uid]);
+async function details(db,group,uid,own){
+  // A verified member requesting their own group's statement may read the
+  // same three documents in one round trip. Keep cross-user reads staged.
+  const path='functionalActivityDetails/'+uid;
+  const [runtime,member,statement]=await db.documents(['functionalPerformanceRuntime/current','functionalPerformance/'+uid,...(own?[path]:[])]);
   if(member?.uid!==uid||member.institutionalGroup!==group)deny();
   if(!Number.isSafeInteger(runtime?.updatedAt)||member.updatedAt!==runtime.updatedAt)unavailable();
-  const path='functionalActivityDetails/'+uid;
-  const [detail]=await db.documents([path]);
+  const detail=own?statement:(await db.documents([path]))[0];
   if(detail?.updatedAt!==runtime.updatedAt||!Array.isArray(detail.sections))unavailable();
   const sections=detail.sections.slice();
   if(detail.pageCount){
@@ -59,7 +61,7 @@ export async function readActivity(actor,input,people,db){
   if(subjectUid&&!admin&&subjectUid!==actor.uid)deny();
   const affiliation=admin?'team':assignedInstitutionalGroup(await people.get('userCategories',await institutionalAssignmentKey(actor.email)),actor);
   if(!admin&&affiliation!=='team'&&affiliation!==group)deny();
-  if(subjectUid)return details(db,group,subjectUid);
+  if(subjectUid)return details(db,group,subjectUid,subjectUid===actor.uid&&group===affiliation);
   return classification(db,group,admin);
 }
 

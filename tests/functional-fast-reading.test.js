@@ -26,7 +26,8 @@ test('one FK document for each group, with no totals or access to statements fro
   const {runtime,records}=fixture(),calls=[];
   runtime[group+'Rows']=JSON.stringify([{...member,institutionalGroup:group}]);
   runtime.rankingView=JSON.stringify({...JSON.parse(runtime.teamView),totals:[{uid:actor.uid,cents:300},{uid:'other',cents:400}]});
-  const db={documents:async paths=>{calls.push(...paths);return paths.map(p=>records[p]);}};
+  let batches=0;
+  const db={documents:async paths=>{batches++;calls.push(...paths);return paths.map(p=>records[p]);}};
   const people={get:async()=>({uid:actor.uid,email:actor.email,identityStatus:'LINKED',schemaVersion:1,memberCategories:[category]})};
   const read=input=>readActivity(actor,{group,...input},people,db);
   const result=await read();
@@ -39,9 +40,18 @@ test('one FK document for each group, with no totals or access to statements fro
   records['functionalPerformance/tester']={...member,institutionalGroup:group};
   assert.equal((await read({subjectUid:actor.uid})).code,'FK_ACTIVITY_DETAILS');
   assert.equal(calls.length,4);
+  assert.equal(batches,2);
   runtime[group+'Rows']=JSON.stringify([{...member,institutionalGroup:'wrong'}]);
   assert.equal((await read()).code,'FK_ACTIVITY_RELOAD');
  }
+});
+
+test('an administrator opening a different member still verifies membership before reading private entries',async()=>{
+ const admin={...actor,email:'wx2064@gmail.com',profile:{...actor.profile,role:'administrador_app'}};
+ const batches=[];
+ const db={documents:async paths=>{batches.push(paths);return [{updatedAt:1},{...member,uid:'another'}];}};
+ await assert.rejects(readActivity(admin,{group:'resident',subjectUid:'another'},null,db),/DENIED/);
+ assert.deepEqual(batches,[['functionalPerformanceRuntime/current','functionalPerformance/another']]);
 });
 
 test('stale list requests revalidation and mixed batches are never served',async()=>{

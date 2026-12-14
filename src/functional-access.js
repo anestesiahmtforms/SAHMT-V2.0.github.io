@@ -7,6 +7,14 @@ const MANAGER_EMAIL = 'marcio.henrique82@gmail.com';
 const normalizeEmail = value => String(value || '').trim().toLowerCase();
 const sessionEligibility = new WeakMap();
 
+// Download code only. No database work until a participant selects a group.
+export function prepareRankingEntry(){
+  return Promise.all([import('./functional-ui.js'),import('./communication-client.js'),
+    import('./fi-control-client.js'),import('./functional-contribution-scores.js'),import('./firebase-auth.js')])
+    .then(([ui,communication,,,firebase])=>group=>ui.startDirectRanking(group,firebase.auth,communication.createCommunicationClient))
+    .catch(()=>null);
+}
+
 /** Auth coordination uses the same FA eligibility check as the module menu. */
 export function functionalSessionEligible(user) {
   if(!user?.uid)return Promise.resolve(false);

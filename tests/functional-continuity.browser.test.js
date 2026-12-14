@@ -37,12 +37,16 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export async function listVacationsForDate(){return [];}
   `,
   'functional-access.js':`
+    export async function prepareRankingEntry(){
+     const [ui,communication,firebase]=await Promise.all([import('/src/functional-ui.js'),import('/src/communication-client.js'),import('/src/firebase-auth.js')]);
+     return group=>ui.startDirectRanking(group,firebase.auth,communication.createCommunicationClient);
+    }
     export async function getFunctionalAccess(){return window.fixtureGroup?{allowed:true,group:window.fixtureGroup,rankingOnly:true}:{allowed:true,group:'EQUIPE'};}
     export async function readOwnInstitutionalGroup(){return window.fixtureGroup||'team';}
     export async function listFunctionalTeam(){return [];}
   `,
   'google-project-auth-runtime.js':`
-    export const googleProjectAuth={};
+    export const googleProjectAuth={snapshot:()=>({targets:{FK:{status:'ready'}}})};
     export async function maintainGoogleProjectSessions(){return {status:'ready'};}
     export async function waitForGoogleProjectSession(){return true;}
   `,
@@ -85,7 +89,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export function requestFunctionalEvaluation(){}
   `,
   'communication-client.js':`
-    export function createCommunicationClient(){return {dispose(){},request:async()=>({people:[{uid:'fixture',name:'Teste',institutionalGroup:window.fixtureGroup||'team',items:[]}]})};}
+    export function createCommunicationClient(){return {dispose(){},request:async()=>{window.ffReads=(window.ffReads||0)+1;return {people:[{uid:'fixture',name:'Teste',institutionalGroup:window.fixtureGroup||'team',items:[]}]};}};}
   `
  };
  const server=await createServer({configFile:false,base:'/',cacheDir:'.local-preview/vite-fk-continuity',
@@ -156,11 +160,13 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    for(const name of [/DOSIMETRIA/,/CADASTRO PROFISSIONAL/,/CADASTRO EPIDEMIOLÓGICO/,/HISTÓRICO VACINAL/,/CLIMA ORGANIZACIONAL/,/ESTRESSE E FADIGA/])
     assert.ok(await shortcut(name).isEnabled());
    assert.equal(await page.evaluate(()=>window.rankingReads||window.doseReads||0),0);
+   assert.equal(await page.evaluate(()=>window.ffReads||0),0);
    await activity.tap();
    await page.locator('[data-fk-activity-person]').waitFor();
    assert.equal(await page.locator('#fk-detail-title').textContent(),'Classificação · '+label);
    assert.equal(await page.locator('.functional-ranking-groups button').count(),1);
    assert.equal(await page.evaluate(()=>window.requestedGroup),group);
+   assert.equal(await page.evaluate(()=>window.ffReads),1);
    await tap('[data-fk-activity-person]');
    await page.evaluate(()=>window.notifyFolders());
    await card.waitFor();

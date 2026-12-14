@@ -27,6 +27,39 @@ let activeFunctionalMountCleanup = null;
 // of authenticated users and role. Private statements stay in the dialog.
 const recentRankings=new WeakMap();
 const rankingReuseMs=60000;
+let pendingEntry;
+// The hub just verified the group. Overlap the two server-authorized calls
+// with navigation. Only the independently verified mount can consume them.
+export function startDirectRanking(group,faAuth,createClient){
+  const viewer=faAuth?.currentUser,fkViewer=getFunctionalAuth()?.currentUser;
+  if(!['resident','substitute'].includes(group)||!viewer?.uid||viewer.uid!==fkViewer?.uid||
+    !operationalContentAllowed('funcional/desempenho')||!operationalContentAllowed('funcional')||
+    googleProjectAuth.snapshot?.()?.targets?.FK?.status!=='ready')return;
+  const uid=viewer.uid,key=JSON.stringify([uid,false,group,group]);
+  const previous=recentRankings.get(viewer)?.get(key);
+  if(previous?.fkViewer===fkViewer&&previous.until>Date.now())return;
+  pendingEntry?.cancel();
+  const controller=new AbortController();
+  const current=()=>!controller.signal.aborted&&location.hash==='#/functional/activities'&&
+    viewer===faAuth.currentUser&&fkViewer===getFunctionalAuth()?.currentUser&&
+    operationalContentAllowed('funcional')&&operationalContentAllowed('funcional/desempenho');
+  const client=createClient({isCurrent:current});
+  const cancel=()=>{
+    if(pendingEntry?.controller===controller)pendingEntry=null;
+    clearTimeout(expiry);
+    window.removeEventListener('hashchange',changed);
+    controller.abort();client.dispose();
+  };
+  const changed=()=>{if(!current())cancel();};
+  const expiry=setTimeout(cancel,30000);
+  window.addEventListener('hashchange',changed);
+  const promise=Promise.all([
+    readFunctionalActivityRanking({faAuth,uid,group,isCurrent:current,fast:true,signal:controller.signal}),
+    client.request('ACTIVITY_RANKING',{group})
+  ]);
+  promise.catch(()=>{});
+  pendingEntry={viewer,fkViewer,key,controller,current,promise,cancel};
+}
 const waitWithTimeout = (promise, milliseconds, code) => {
   let timer;
   return Promise.race([Promise.resolve(promise), new Promise((_, reject) => {
@@ -959,7 +992,13 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const previous=lists.get(key);
         const reuse=!force&&previous?.fkViewer===fkViewer&&previous.until>Date.now();
         if(!reuse)lists.delete(key);
-        const [native,ff]=reuse?[previous.native,previous.ff]:await Promise.all([
+        const entry=pendingEntry;
+        const ready=directEntry&&!force&&!reuse&&entry?.key===key&&entry.viewer===viewer&&entry.fkViewer===fkViewer&&entry.current();
+        if(ready){
+          pendingEntry=null;
+          reading.signal.addEventListener('abort',entry.cancel,{once:true});
+        }
+        const [native,ff]=reuse?[previous.native,previous.ff]:ready?await entry.promise.finally(entry.cancel):await Promise.all([
           readFunctionalActivityRanking({faAuth,uid,group,isCurrent,fast:!force,signal:reading.signal}),
           readCommunication(group,isCurrent)
         ]);

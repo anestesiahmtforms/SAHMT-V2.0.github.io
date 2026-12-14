@@ -1555,7 +1555,7 @@ async function loadModule(route) {
   if(route === 'management-hub'){
     if(!canUseGovernanceHub(session)&&!(canUseVacationModule(session)&&['surveys','consultations','vacations2027'].includes(location.hash.split('/')[2]))){navigate('home');return;}
     const content=document.querySelector('#module-content'),uid=session.user?.uid,generation=evaluationModuleGeneration;
-    const [{mountManagementHub},{getFunctionalAccess,readOwnInstitutionalGroup}]=await Promise.all([import('./management-hub.js'),import('./functional-access.js')]);
+    const [{mountManagementHub},{getFunctionalAccess,readOwnInstitutionalGroup,prepareRankingEntry}]=await Promise.all([import('./management-hub.js'),import('./functional-access.js')]);
     const functionalEnabled=deployment.target==='FA'&&import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true';
     if(!content?.isConnected||generation!==evaluationModuleGeneration||currentRoute()!==route||session.status!=='signed-in'||session.user?.uid!==uid||!(canUseGovernanceHub(session)||canUseVacationModule(session)))return;
     const currentHub=()=>generation===evaluationModuleGeneration&&content.isConnected&&session.status==='signed-in'&&session.user?.uid===uid&&currentRoute()===route&&canUseGovernanceHub(session);
@@ -1569,6 +1569,9 @@ async function loadModule(route) {
       deployment.target==='FA'&&affiliation==='team';
     const epidemiologicalAllowed=affiliation==='team';
     const groupRegistrations=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
+    let rankingEntry;
+    if(functionalEnabled&&groupRegistrations&&prepareRankingEntry)
+      void prepareRankingEntry().then(start=>{if(currentHub())rankingEntry=start;});
     const surveyParticipant=epidemiologicalAllowed||groupRegistrations;
     const fiAdministrator=typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&!participantOnly&&can('admin');
     const [consultationsAllowed,functionalAccess,analysisDelegate]=await Promise.all([
@@ -1657,7 +1660,12 @@ async function loadModule(route) {
       isSurveySessionCurrent:()=>currentHub(),
       access:{peopleManagement,fiControl:fiAdministrator||analysisDelegate,inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
       participantGroup:groupRegistrations?affiliation:null,
-      onNavigate:(route,panel)=>navigate(route,route==='functional-evaluation'?{panel:'pessoas'}:{panel}),onExit:()=>navigate('home'),onPanelChange:panel=>{
+      onNavigate:(route,panel)=>{
+        const direct=route==='functional'&&panel==='activities'&&rankingEntry&&currentHub();
+        const navigation=navigate(route,route==='functional-evaluation'?{panel:'pessoas'}:{panel});
+        if(direct&&location.hash==='#/functional/activities')rankingEntry(affiliation);
+        return navigation;
+      },onExit:()=>navigate('home'),onPanelChange:panel=>{
         if(!canUseGovernanceHub(session)&&panel==='home'){navigate('home');return;}
         const prefix='#/management-hub'+(panel==='home'?'':'/'+panel);
         if(!location.hash.startsWith(prefix+'/required/')){
