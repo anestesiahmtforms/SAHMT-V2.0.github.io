@@ -1,3 +1,4 @@
+import {occurrenceStamp,occurrenceTime} from './occurrence-time.js';
 import {escapeNoticeHtml as escape} from './communication-notice-text.js';
 import {formatDisplayDate} from './date-format.js';
 import {OCCURRENCE_ANALYSIS_ATTENDANCE_MARKER} from './occurrence-ai-prompts.js';
@@ -17,9 +18,9 @@ function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,
   section.innerHTML='<h4>ABORDAGEM</h4><div data-ethical-poll-content></div><p role="status" data-ethical-poll-status></p>';
   const content=section.querySelector('[data-ethical-poll-content]');
   const status=section.querySelector('[data-ethical-poll-status]');
-  function confirmed() {
+  function confirmed(at) {
     content.replaceChildren();
-    status.textContent='Sua resposta foi registrada.';
+    status.textContent='Sua resposta foi registrada.'+(occurrenceTime(at)?' '+occurrenceTime(at):'');
   }
   async function load() {
     content.replaceChildren();
@@ -27,7 +28,7 @@ function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,
     try {
       const submitted=await repository.readOccurrenceResponse({uid,id});
       if (!isCurrent()) return;
-      if (submitted) confirmed();
+      if (submitted) confirmed(submitted);
       else if (canInteract()) {
         if(inline)showDocumentQuestions();
         else showStep(false);
@@ -79,7 +80,7 @@ function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,
     status.textContent='Enviando resposta…';
     try {
       await repository.submitOccurrenceResponse({uid,id,answers:[...answers],comment,questionnaireRevision});
-      if(isCurrent())confirmed();
+      if(isCurrent()){confirmed();status.textContent+=' Confirmação em '+occurrenceTime(Date.now());}
     } catch(error) {
       if(isCurrent())status.textContent=error.message==='OCCURRENCE_INTERACTION_CHANGED'
         ?'A página mudou. Reabra a ocorrência para responder à versão atual.'
@@ -165,7 +166,7 @@ function bindOccurrenceResult(panel,{
       escape(formatDisplayDate(dueDate))+'</time></p>':'');
 
   function renderPublished() {
-    body.innerHTML='<h4>RESULTADO DA ANÁLISE PELO SERVIÇO</h4>'+preview(published)+
+    body.innerHTML='<h4>RESULTADO DA ANÁLISE PELO SERVIÇO</h4>'+occurrenceStamp('Resultado',published.updatedAt)+preview(published)+
       (published.hasDocument?'<div data-final-word></div>':'')+
       '<div class="occurrence-result-actions"><button type="button" class="primary-button" disabled data-occurrence-ack>'+
       (sahmt?'DAR CIÊNCIA':'CIÊNCIA')+'</button>'+
@@ -181,13 +182,14 @@ function bindOccurrenceResult(panel,{
       resultActions.hidden=false;
     }
     const resultAt=published.updatedAt;
-    function showAcknowledged() {
+    function showAcknowledged(at) {
+      if(occurrenceTime(at))status.textContent='Ciência registrada em '+occurrenceTime(at);
       ack.textContent='CIÊNCIA REGISTRADA';
       ack.disabled=true;
     }
     void repository.readOccurrenceAcknowledgement({uid,id,resultAt}).then(acknowledged=>{
       if(!isCurrent()||!ack.isConnected)return;
-      if(acknowledged){showAcknowledged();onAcknowledged?.();}
+      if(acknowledged){showAcknowledged(acknowledged);onAcknowledged?.();}
       else ack.disabled=false;
     }).catch(()=>{if(isCurrent()&&ack.isConnected)ack.disabled=false;});
     ack.addEventListener('click',async()=>{
@@ -216,7 +218,7 @@ function bindOccurrenceResult(panel,{
 
   function renderSahmtDraft() {
     panel.hidden=false;
-    body.innerHTML='<h4 tabindex="-1">ANÁLISE FINAL · RASCUNHO</h4>'+preview(workingDraft);
+    body.innerHTML='<h4 tabindex="-1">ANÁLISE FINAL · RASCUNHO</h4>'+occurrenceStamp('Última edição',workingDraft.updatedAt)+preview(workingDraft);
     resultActions.hidden=false;
     resultActions.innerHTML='<button type="button" class="secondary-button" data-result-edit>EDITAR</button>'+
       '<button type="button" class="primary-button" data-result-release>LIBERAR</button>';
@@ -277,7 +279,7 @@ function bindOccurrenceResult(panel,{
             if(!isCurrent())return;
             workingDraft={text:next,dueDate:nextDate,actions:proposed??[]};
             renderSahmtDraft();
-            status.textContent='Alterações salvas.';
+            status.textContent='Alterações salvas. Confirmação em '+occurrenceTime(Date.now());
           } finally {controls.disabled=false;}
         });
         return;
@@ -483,7 +485,7 @@ function bindQuestionnaireEditor(panel,{repository,uid,id,entry,isCurrent,isWrit
 export function mountOccurrenceQuestionnaire(host,options) {
   const {repository,uid,id,entry,editor,isCurrent,isWriting,setWriting,onEditorReady,onPrepared}=options;
   host.innerHTML='<div data-interaction-actions hidden></div><p data-interaction-status role="status"></p><div data-questionnaire-editor></div>'+
-    '<div data-preparation-word></div>'+
+    '<div data-poll-time></div><div data-preparation-word></div>'+
     '<section class="occurrence-followup-analysis" data-ethical-poll></section>'+
     '<section data-gra-final-tools></section>'+
     '<section class="occurrence-poll-result" data-ethical-poll-result hidden></section>';
@@ -564,7 +566,7 @@ export function mountOccurrenceQuestionnaire(host,options) {
       config.hidden=true;
       interaction.hidden=true;
       response.innerHTML='<p role="status">Respostas da equipe encerradas.</p>';
-      interactionStatus.textContent='';
+      interactionStatus.textContent='Encerramento confirmado em '+occurrenceTime(Date.now());
       options.onResponsesClosed?.();
       showFinalTools();
     } catch {
@@ -581,6 +583,7 @@ export function mountOccurrenceQuestionnaire(host,options) {
       if(canEdit)showResult(true);
       else if(entry.analysisClosed===true)showResult(false);
       published=questionnaire;
+      host.querySelector('[data-poll-time]').innerHTML=occurrenceStamp('Publicação do questionário',published?.publishedAt);
       if(questions) {
         interaction.hidden=!canEdit||!!entry.responsesClosedAt||entry.analysisClosed===true;
         if(published.hasDocument&&!entry.analysisClosed){

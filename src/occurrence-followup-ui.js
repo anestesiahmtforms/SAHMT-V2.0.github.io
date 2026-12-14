@@ -1,3 +1,4 @@
+import {occurrenceStamp,occurrenceTime} from './occurrence-time.js';
 import {formatDisplayDate} from './date-format.js';
 import {
   OCCURRENCE_FORMS, OCCURRENCE_GROUPS,
@@ -170,7 +171,9 @@ export function mountOccurrenceFollowup(host,{
       list.innerHTML=found.slice(0,shown).map(entry=>
         '<button type="button" class="occurrence-form-launch" data-followup-record="'+escape(entry.id)+'">'+
         '<span class="'+(entry.origin==='hospital'?'occurrence-hospital-title':'')+'"><strong>'+escape(occurrenceProtocol(entry))+
-        '</strong> · '+escape(labelFor(entry))+'</span></button>').join('');
+        '</strong> · '+escape(labelFor(entry))+
+        occurrenceStamp('Registro',entry.createdAt)+occurrenceStamp('Resultado',entry.resultAt)+
+        occurrenceStamp('Sua ciência',entry.acknowledgedAt)+'</span></button>').join('');
       for(const [index,button] of [...list.querySelectorAll('button')].entries()) {
         const state=occurrenceAnalysisState(found[index]);
         setOccurrenceAnalysisState(button,state,origin);
@@ -231,6 +234,7 @@ export function mountOccurrenceFollowup(host,{
     if(!isCurrent())return;
     const showStatus=()=>{
       status.textContent=review?.status==='ANNULLED'?'Registro anulado para a pontuação.':'Registro identificado conta automaticamente para a meta mensal.';
+      if(occurrenceTime(review?.updatedAt))status.textContent+=' Revisão em '+occurrenceTime(review.updatedAt)+'.';
       if(review?.reason)status.textContent+=' Motivo: '+review.reason;
     };
     showStatus();
@@ -279,7 +283,9 @@ export function mountOccurrenceFollowup(host,{
       : '';
     const author=authorLabel?'<p data-occurrence-author><strong>Autor do registro:</strong> '+escape(authorLabel)+'</p>':'';
     const questionnaire='<div data-occurrence-questionnaire></div>';
-    const current=render(label,author+(entry.analysisClosed===true?questionnaire+report:report+questionnaire)+
+    const times=occurrenceStamp('Registro',promptSource.createdAt??entry.createdAt)+
+      occurrenceStamp('Encerramento das respostas',promptSource.responsesClosedAt);
+    const current=render(label,times+author+(entry.analysisClosed===true?questionnaire+report:report+questionnaire)+
       (sahmt?'<section data-occurrence-registration-review hidden></section>':'')+
       '<div data-occurrence-ai-panel></div>',()=>records(true));
     heading.classList.toggle('occurrence-hospital-heading',entry.origin==='hospital');

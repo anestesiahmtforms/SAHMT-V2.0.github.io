@@ -436,10 +436,10 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     const row = await api.getDocFromServer(analysisRef(id,'analysisQuestionnaire'));
     if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
     if(!row.exists())return null;
-    const {questions,revision=0,canRevise,lockedAt,responsesUntil,responseMode}=row.data();
+    const {questions,publishedAt,revision=0,canRevise,lockedAt,responsesUntil,responseMode}=row.data();
     const open=responseMode==='open';
     return {questions:open?normalizeOccurrenceOpenQuestions(questions):normalizeOccurrenceQuestions(questions),
-      revision,canReviseQuestions:canRevise===true&&!lockedAt,...(open?{responseMode}:{}),
+      ...(publishedAt?{publishedAt}:{}),revision,canReviseQuestions:canRevise===true&&!lockedAt,...(open?{responseMode}:{}),
       ...(responsesUntil?{responsesUntil:responsesUntil.toMillis(),hasDocument:true}:{})};
   };
   function wordDocument(bytes) {
@@ -613,7 +613,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     const {user}=await requirePermission(uid);
     const snapshot=await api.getDocFromServer(analysisRef(id,'analysisAcknowledgements',uid));
     if (!isCurrent()||auth.currentUser!==user) throw new Error('OCCURRENCE_SESSION_CHANGED');
-    return snapshot.data()?.resultAt?.isEqual(resultAt)===true;
+    return snapshot.data()?.resultAt?.isEqual(resultAt)===true ? (snapshot.data().acknowledgedAt??true) : false;
   };
   const acknowledgeOccurrence = async ({uid,id,resultAt} = {}) => {
     const {user}=await requirePermission(uid);
@@ -674,6 +674,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
         try{
           const receipt=await api.getDocFromServer(analysisRef(entry.id,'analysisAcknowledgements',uid));
           entry.acknowledged=receipt.data()?.resultAt?.isEqual(entry.resultAt)===true;
+          if(entry.acknowledged)entry.acknowledgedAt=receipt.data().acknowledgedAt;
         }catch{/* Sem confirmação, a ciência permanece pendente. */}
       }));
     }
@@ -684,7 +685,7 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     const {user} = await requirePermission(uid);
     const row = await api.getDocFromServer(analysisRef(id,QUESTIONNAIRE_RESPONSES,uid));
     if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
-    return row.exists();
+    return row.exists() ? (row.data().submittedAt??true) : false;
   };
   const submitOccurrenceResponse = async ({uid,id,answers,comment='',questionnaireRevision=0} = {}) => {
     if(!Array.isArray(answers))throw new Error('OCCURRENCE_INPUT_INVALID');

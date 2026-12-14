@@ -1,3 +1,4 @@
+import {occurrenceTime} from './occurrence-time.js';
 import {strFromU8,strToU8,unzipSync,zipSync} from 'fflate';
 import {occurrenceProtocol,getOccurrenceForm,occurrenceOrderedInputFields} from './occurrence-schema.js';
 import {normalizeOccurrencePreparationQuestions,normalizeOccurrenceOpenQuestions,
@@ -46,7 +47,7 @@ export function occurrenceReportSection(entry,context={}) {
   const form=getOccurrenceForm(entry.formId);
   const values={...entry.classification,...entry.details,...context,eventDate:entry.occurredOn,
     occurrence:entry.title,description:entry.description};
-  const lines=[form.title,...occurrenceOrderedInputFields(form).flatMap(({id,label})=>{
+  const lines=[form.title,...(occurrenceTime(entry.createdAt)?['Registro — '+occurrenceTime(entry.createdAt)]:[]),...occurrenceOrderedInputFields(form).flatMap(({id,label})=>{
     const value=values[id];
     return typeof value==='string'&&value.trim()?[label+' — '+(id==='eventDate'?formatDisplayDate(value):value)]:[];
   })];
@@ -63,12 +64,15 @@ export function occurrenceResponseSection(entry,{questions,entries,legacy,respon
       option+' — '+entries.filter(item=>item.answers?.[index]===n+1).length+' voto(s)'));
   });
   for(const [index,item] of entries.entries()){
-    lines.push('Resposta '+(index+1),...questions.map(({prompt,options},n)=>{
+    lines.push('Resposta '+(index+1),...(occurrenceTime(item.submittedAt)?[occurrenceTime(item.submittedAt)]:[]),...questions.map(({prompt,options},n)=>{
       const answer=item.answers?.[n];
       return (n+1)+'. '+(open?prompt+'\n'+(answer||'Sem resposta'):options[answer-1]||'Sem resposta');
     }),...(item.comment?['Comentário — '+item.comment]:[]));
   }
-  for(const item of legacy)for(const value of Object.values(item.analysis??{}))if(typeof value==='string')lines.push(value);
+  for(const item of legacy){
+    if(occurrenceTime(item.updatedAt))lines.push(occurrenceTime(item.updatedAt));
+    for(const value of Object.values(item.analysis??{}))if(typeof value==='string')lines.push(value);
+  }
   return {heading:occurrenceProtocol(entry),lines};
 }
 
