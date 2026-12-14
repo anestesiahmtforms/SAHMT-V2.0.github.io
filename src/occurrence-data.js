@@ -609,11 +609,11 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
       tx.update(cardRef(id),{analysisClosed:true,resultAt:api.serverTimestamp()});
     });
   };
-  const readOccurrenceAcknowledgement = async ({uid,id,resultAt} = {}) => {
+  const readOccurrenceAcknowledgement = async ({uid,id,resultAt,includeTime=false} = {}) => {
     const {user}=await requirePermission(uid);
     const snapshot=await api.getDocFromServer(analysisRef(id,'analysisAcknowledgements',uid));
     if (!isCurrent()||auth.currentUser!==user) throw new Error('OCCURRENCE_SESSION_CHANGED');
-    return snapshot.data()?.resultAt?.isEqual(resultAt)===true ? (snapshot.data().acknowledgedAt??true) : false;
+    return snapshot.data()?.resultAt?.isEqual(resultAt)===true ? (includeTime ? snapshot.data().acknowledgedAt??true : true) : false;
   };
   const acknowledgeOccurrence = async ({uid,id,resultAt} = {}) => {
     const {user}=await requirePermission(uid);
@@ -681,11 +681,11 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     if(!isCurrent()||auth.currentUser!==user)throw new Error('OCCURRENCE_SESSION_CHANGED');
     return {entries,next:page.docs.length===pageSize?page.docs.at(-1):null};
   };
-  const readOccurrenceResponse = async ({uid,id} = {}) => {
+  const readOccurrenceResponse = async ({uid,id,includeTime=false} = {}) => {
     const {user} = await requirePermission(uid);
     const row = await api.getDocFromServer(analysisRef(id,QUESTIONNAIRE_RESPONSES,uid));
     if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
-    return row.exists() ? (row.data().submittedAt??true) : false;
+    return row.exists() ? (includeTime ? row.data().submittedAt??true : true) : false;
   };
   const submitOccurrenceResponse = async ({uid,id,answers,comment='',questionnaireRevision=0} = {}) => {
     if(!Array.isArray(answers))throw new Error('OCCURRENCE_INPUT_INVALID');

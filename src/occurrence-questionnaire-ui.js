@@ -26,7 +26,7 @@ function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,
     content.replaceChildren();
     status.textContent='Carregando questionário…';
     try {
-      const submitted=await repository.readOccurrenceResponse({uid,id});
+      const submitted=await repository.readOccurrenceResponse({uid,id,includeTime:true});
       if (!isCurrent()) return;
       if (submitted) confirmed(submitted);
       else if (canInteract()) {
@@ -187,7 +187,7 @@ function bindOccurrenceResult(panel,{
       ack.textContent='CIÊNCIA REGISTRADA';
       ack.disabled=true;
     }
-    void repository.readOccurrenceAcknowledgement({uid,id,resultAt}).then(acknowledged=>{
+    void repository.readOccurrenceAcknowledgement({uid,id,resultAt,includeTime:true}).then(acknowledged=>{
       if(!isCurrent()||!ack.isConnected)return;
       if(acknowledged){showAcknowledged(acknowledged);onAcknowledged?.();}
       else ack.disabled=false;
