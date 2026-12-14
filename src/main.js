@@ -1523,6 +1523,14 @@ function showScheduleContacts(contacts, context = {}) {
 }
 
 const readConsultationsAccess=createConsultationsAccessReader({request:async options=>{const {callVacationsApi}=await import('./vacations-2027-client.js');return callVacationsApi(options);}});
+// Download code only. No database work until a participant selects a group.
+function prepareRankingEntry(){
+  return Promise.all([import('./functional-ui.js'),import('./communication-client.js'),
+    import('./fi-control-client.js'),import('./functional-contribution-scores.js'),import('./firebase-auth.js')])
+    .then(([ui,communication,,,firebase])=>group=>ui.startDirectRanking(group,firebase.auth,communication.createCommunicationClient))
+    .catch(()=>null);
+}
+
 async function loadModule(route) {
   if (route.startsWith('modulo/')) {
     const generation = evaluationModuleGeneration;
@@ -1555,7 +1563,7 @@ async function loadModule(route) {
   if(route === 'management-hub'){
     if(!canUseGovernanceHub(session)&&!(canUseVacationModule(session)&&['surveys','consultations','vacations2027'].includes(location.hash.split('/')[2]))){navigate('home');return;}
     const content=document.querySelector('#module-content'),uid=session.user?.uid,generation=evaluationModuleGeneration;
-    const [{mountManagementHub},{getFunctionalAccess,readOwnInstitutionalGroup,prepareRankingEntry}]=await Promise.all([import('./management-hub.js'),import('./functional-access.js')]);
+    const [{mountManagementHub},{getFunctionalAccess,readOwnInstitutionalGroup}]=await Promise.all([import('./management-hub.js'),import('./functional-access.js')]);
     const functionalEnabled=deployment.target==='FA'&&import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true';
     if(!content?.isConnected||generation!==evaluationModuleGeneration||currentRoute()!==route||session.status!=='signed-in'||session.user?.uid!==uid||!(canUseGovernanceHub(session)||canUseVacationModule(session)))return;
     const currentHub=()=>generation===evaluationModuleGeneration&&content.isConnected&&session.status==='signed-in'&&session.user?.uid===uid&&currentRoute()===route&&canUseGovernanceHub(session);
@@ -1570,7 +1578,7 @@ async function loadModule(route) {
     const epidemiologicalAllowed=affiliation==='team';
     const groupRegistrations=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
     let rankingEntry;
-    if(functionalEnabled&&groupRegistrations&&prepareRankingEntry)
+    if(functionalEnabled&&groupRegistrations&&typeof prepareRankingEntry==='function')
       void prepareRankingEntry().then(start=>{if(currentHub())rankingEntry=start;});
     const surveyParticipant=epidemiologicalAllowed||groupRegistrations;
     const fiAdministrator=typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&!participantOnly&&can('admin');

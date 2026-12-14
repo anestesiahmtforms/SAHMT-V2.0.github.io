@@ -37,10 +37,6 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export async function listVacationsForDate(){return [];}
   `,
   'functional-access.js':`
-    export async function prepareRankingEntry(){
-     const [ui,communication,firebase]=await Promise.all([import('/src/functional-ui.js'),import('/src/communication-client.js'),import('/src/firebase-auth.js')]);
-     return group=>ui.startDirectRanking(group,firebase.auth,communication.createCommunicationClient);
-    }
     export async function getFunctionalAccess(){return window.fixtureGroup?{allowed:true,group:window.fixtureGroup,rankingOnly:true}:{allowed:true,group:'EQUIPE'};}
     export async function readOwnInstitutionalGroup(){return window.fixtureGroup||'team';}
     export async function listFunctionalTeam(){return [];}
