@@ -301,12 +301,12 @@ function readActivityRanking_(input) {
     return {previous:previous,incremental:incremental,now:now,name:name,maxPages:maxPages,
       request:queryRequest(name,filter,incremental||maxPages===1?401:400)};
   }
-  var rows=cached(input.group);
-  if(input.group==='team'&&!Array.isArray(rows)&&watermark?.teamRows){
+  var rows=cached(input.group),rowKey=input.group+'Rows';
+  if(!Array.isArray(rows)&&watermark?.[rowKey]){
     try{
-      var packed=JSON.parse(watermark.teamRows);
+      var packed=JSON.parse(watermark[rowKey]);
       if(Array.isArray(packed)&&packed.length<=400&&packed.every(function(row){
-        return row.updatedAt===batch&&row.institutionalGroup==='team';
+        return row.updatedAt===batch&&row.institutionalGroup===input.group;
       }))rows=packed;
     }catch(_){}
   }
@@ -377,15 +377,18 @@ function readActivityRanking_(input) {
     .map(function(row){return {uid:row.uid,cents:row.cents,updatedAt:row.updatedAt};})};
   // Keep the last confirmed list private and bound to the same published batch.
   // No extra reads, access decisions, names or personal statements in the view.
-  if(input.group==='team'&&Number.isSafeInteger(batch)&&!checkFailed){
+  if(Number.isSafeInteger(batch)&&!checkFailed){
     try{
       var version=JSON.parse(runtimeResponse.getContentText()).updateTime;
-      var view=JSON.stringify({at:rulePlan.now,rankingMonitor:ranking.rankingMonitor,rules:ranking.rules,totals:ranking.totals});
+      // The private runtime shares rules and the already-read catalogue. FI
+      // filters totals to this batch's authorized group before returning them.
+      var view=JSON.stringify({at:rulePlan.now,rankingMonitor:ranking.rankingMonitor,rules:ranking.rules,
+        totals:totals.map(function(row){return {uid:row.uid,cents:row.cents,updatedAt:row.updatedAt};})});
       var packedRows=JSON.stringify(ranking.rows);
-      if(version&&Utilities.newBlob(view+packedRows).getBytes().length<700000){
+      if(version&&Utilities.newBlob(JSON.stringify({...watermark,[rowKey]:packedRows,rankingView:view})).getBytes().length<900000){
         var write={update:{name:root.split('/v1/')[1]+'/'+runtimePath,fields:{
-          teamRows:{stringValue:packedRows},teamView:{stringValue:view}}},
-          updateMask:{fieldPaths:['teamRows','teamView']},currentDocument:{updateTime:version}};
+          [rowKey]:{stringValue:packedRows},rankingView:{stringValue:view}}},
+          updateMask:{fieldPaths:[rowKey,'rankingView']},currentDocument:{updateTime:version}};
         UrlFetchApp.fetch(root+':commit',{method:'post',contentType:'application/json',
           headers:{Authorization:'Bearer '+getFkSnapshotAccessToken_()},payload:JSON.stringify({writes:[write]}),muteHttpExceptions:true});
       }
@@ -1825,7 +1828,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
   var updatedAt=Date.parse(readTime);
   if(updatedAt<=Number(last.getProperty('FK_PERFORMANCE_UPDATED_AT')||0))return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
   var root='projects/'+fkSetting_('fkProject')+'/databases/(default)/documents/';
-  var batches=[],writes=[],batchSize=0,publish=[],teamRows=[];
+  var batches=[],writes=[],batchSize=0,publish=[],groupRows={team:[],resident:[],substitute:[]};
   function addWrites(group){
     var size=JSON.stringify(group).length;
     if(writes.length&&(writes.length+group.length>400||batchSize+size>2000000)){
@@ -1843,7 +1846,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
       return entry.occurrenceMonth?sum+entry.points:sum;
     },0);
     var summary={uid:uid,institutionalGroup:institutionalGroup,total:total,updatedAt:updatedAt,obligationCredits:credits.get(uid)};
-    if(institutionalGroup==='team')teamRows.push({...summary});
+    groupRows[institutionalGroup].push({...summary});
     if(centralFrom)summary.centralScoringFrom=centralFrom;
     if(records.complete)summary.occurrencePoints=Number(occurrencePoints.toFixed(6));
     if(institutionalGroup==='team')summary.percentage=maximum>0?Math.max(0,Math.min(100,Math.round(total/maximum*100))):0;
@@ -1896,9 +1899,16 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
     if(samples[module].batch===updatedAt)samples[module].estimatedCommitAt=estimatedCommitAt;
   });
   // Publish the group summaries and their access watermark in a single commit.
-  var packedTeam=JSON.stringify(teamRows);
+  var packedGroups={},packedBytes=0;
+  Object.keys(groupRows).forEach(function(group){
+    var rows=groupRows[group],packed=JSON.stringify(rows);
+    var bytes=Utilities.newBlob(packed).getBytes().length;
+    if(rows.length<=400&&packedBytes+bytes<500000){
+      packedGroups[group+'Rows']=packed;packedBytes+=bytes;
+    }
+  });
   publish.push({update:{name:root+'functionalPerformanceRuntime/current',fields:toFirestoreFields_({updatedAt:updatedAt,
-    ...(teamRows.length<=400&&Utilities.newBlob(packedTeam).getBytes().length<500000?{teamRows:packedTeam}:{}),...(centralFrom?
+    ...packedGroups,...(centralFrom?
       {centralScoringFrom:centralFrom,feScoringPolicy:'CENTRAL_FE_V1',ffScoringPolicy:'CENTRAL_FF_V1'}:
       {vaccinationHistoryPointsPerPerson:1,proofPointsPerTheme:1}),rosterPolicy:FK_ROSTER_POLICY_,occurrenceRegistrationPolicy:FK_OCCURRENCE_MONTHLY_POLICY_,rankingSamples:samples})},
     updateTransforms:[{fieldPath:'publishedAt',setToServerValue:'REQUEST_TIME'}]});

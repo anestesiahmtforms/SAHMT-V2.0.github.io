@@ -23,6 +23,10 @@ import {normalizePercentage,renderFunctionalTotalPerformance} from './functional
 import './functional-total-performance.css';
 
 let activeFunctionalMountCleanup = null;
+// Only the group list may survive navigation, in memory, for the same pair
+// of authenticated users and role. Private statements stay in the dialog.
+const recentRankings=new WeakMap();
+const rankingReuseMs=60000;
 const waitWithTimeout = (promise, milliseconds, code) => {
   let timer;
   return Promise.race([Promise.resolve(promise), new Promise((_, reject) => {
@@ -782,6 +786,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(!Object.hasOwn(ids,activityGroup))return;
     let selected='', rows=[], request=0, detailRequest=0, client, clientPromise, showingPerson=false, savedScroll=0, memberButton;
     let canInspectAllActivityScores=false,reading;
+    const viewer=faAuth.currentUser,fkViewer=getFunctionalAuth().currentUser;
+    const lists=recentRankings.get(viewer)??new Map();
+    recentRankings.set(viewer,lists);
+    const statements=new Map();
     const ticket=++resultRequest;
     openSource='ranking';
     const current=()=>ownSession()&&detailDialog.open&&openSource==='ranking'&&ticket===resultRequest;
@@ -901,10 +909,18 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       title.focus({preventScroll:true});
       const isCurrent=()=>listing()&&showingPerson&&target===detailRequest&&selected===group;
       try{
+        const previous=statements.get(person.uid);
+        if(previous&&previous.group===group&&previous.until>Date.now()){
+          content.innerHTML=renderRankingActivityDetails(person,previous.sections);
+          return;
+        }
         reading?.abort();
         reading=new AbortController();
         const data=await readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent,fast:true,signal:reading.signal});
-        if(isCurrent())content.innerHTML=renderRankingActivityDetails(person,data.sections);
+        if(isCurrent()){
+          content.innerHTML=renderRankingActivityDetails(person,data.sections);
+          statements.set(person.uid,{group,sections:data.sections,until:Date.now()+rankingReuseMs});
+        }
       }catch{
         if(isCurrent())content.innerHTML=renderRankingActivityDetails(person,[],{available:false})+'<p>O extrato consolidado está indisponível neste momento.</p>';
       }
@@ -939,13 +955,18 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       try{
         reading?.abort();
         reading=new AbortController();
-        const [native,ff]=await Promise.all([
+        const key=JSON.stringify([uid,administrator,activityGroup,group]);
+        const previous=lists.get(key);
+        const reuse=!force&&previous?.fkViewer===fkViewer&&previous.until>Date.now();
+        if(!reuse)lists.delete(key);
+        const [native,ff]=reuse?[previous.native,previous.ff]:await Promise.all([
           readFunctionalActivityRanking({faAuth,uid,group,isCurrent,fast:!force,signal:reading.signal}),
           readCommunication(group,isCurrent)
         ]);
         if(!isCurrent()||showingPerson)return;
         const roster=ff.people.filter(person=>person.institutionalGroup===group);
         function display(native){
+          statements.clear();
           const performance=new Map(native.rows.map(row=>[row.uid,row]));
           const rules=new Map(native.rules.map(row=>[row.documentId,row]));
           const contributions=new Map(native.totals.map(row=>[row.uid,row.cents/100]));
@@ -958,12 +979,16 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
             renderActivityRanking(rows,ids[group],uid,canInspectAllActivityScores);
           const monitor=result.querySelector?.('.functional-ranking-monitor');
           if(monitor&&monitorOpen)monitor.open=true;
+          if(!native.refreshNeeded&&!reuse&&native.rankingMonitor?.stage!=='error'&&
+            viewer===faAuth.currentUser&&fkViewer===getFunctionalAuth().currentUser){
+            lists.set(key,{fkViewer,native,ff,until:Date.now()+rankingReuseMs});
+          }
         }
         display(native);
         if(native.refreshNeeded){
           const valid=()=>isCurrent()&&!showingPerson;
           try{
-            const latest=await readFunctionalActivityRanking({faAuth,uid,group,isCurrent:valid});
+            const latest=await readFunctionalActivityRanking({faAuth,uid,group,isCurrent:valid,signal:reading.signal});
             if(valid())display(latest);
           }catch{
             if(valid())result.querySelector('[role="status"]').textContent='Não foi possível atualizar. Exibindo a última classificação confirmada.';

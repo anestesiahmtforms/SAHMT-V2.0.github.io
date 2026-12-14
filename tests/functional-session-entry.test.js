@@ -517,10 +517,10 @@ test('Desempenho em Atividades opens a chooser before reading any classification
 });
 
 test('activity ranking gives effective members all groups and reloads confirmed scoped scores',async()=>{
- let total=7;
+ let total=7,now=Date.now();
  const requested=[];
  const people=[{uid:'ana',name:'Ana',institutionalGroup:'resident',items:[]}];
- const f=ui({rankingPeople:people,nativeRanking:async({group,subjectUid})=>{
+ const f=ui({rankingPeople:people,now:()=>now,nativeRanking:async({group,subjectUid})=>{
   if(subjectUid)return {sections:[{source:'FC',entries:[{label:'Atividade pontuada',points:3}]}]};
   requested.push(group);
   return {rows:[{uid:'ana',institutionalGroup:'resident',total,obligationCredits:[]}],rules:[],totals:[]};
@@ -553,6 +553,11 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   f.tick();await turn();
   assert.equal(f.detail.open,true);
   assert.equal(requested.length,2);
+  f.rankingButtons.children[1].onclick();await turn();
+  assert.equal(requested.length,2);
+  assert.match(f.rankingResults.innerHTML,/functional-ranking-points">8 pontos/);
+  f.rankingBack.click({preventDefault(){}});
+  now+=60001;
   f.rankingButtons.children[1].onclick();await turn();
   assert.equal(requested.length,3);
   f.detail.close();f.tick();await turn();

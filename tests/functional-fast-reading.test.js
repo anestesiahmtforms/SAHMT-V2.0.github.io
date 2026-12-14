@@ -21,6 +21,29 @@ test('team uses a single FK read plus FA affiliation, never reads individual dat
  assert.deepEqual(result.rows,[member]);assert.equal(result.refreshNeeded,false);
  assert.equal(result.canInspectAllActivityScores,false);
 });
+test('one FK document for each group, with no totals or access to statements from another group',async()=>{
+ for(const [group,category] of [['team','EFETIVO'],['resident','RESIDENTE'],['substitute','SUBSTITUTO']]){
+  const {runtime,records}=fixture(),calls=[];
+  runtime[group+'Rows']=JSON.stringify([{...member,institutionalGroup:group}]);
+  runtime.rankingView=JSON.stringify({...JSON.parse(runtime.teamView),totals:[{uid:actor.uid,cents:300},{uid:'other',cents:400}]});
+  const db={documents:async paths=>{calls.push(...paths);return paths.map(p=>records[p]);}};
+  const people={get:async()=>({uid:actor.uid,email:actor.email,identityStatus:'LINKED',schemaVersion:1,memberCategories:[category]})};
+  const read=input=>readActivity(actor,{group,...input},people,db);
+  const result=await read();
+  assert.equal(result.group,group);
+  assert.deepEqual(result.totals,[{uid:actor.uid,cents:300}]);
+  assert.deepEqual(calls,['functionalPerformanceRuntime/current']);
+  await assert.rejects(read({subjectUid:'other'}),/DENIED/);
+  if(group!=='team')await assert.rejects(read({group:'team'}),/DENIED/);
+  assert.equal(calls.length,1);
+  records['functionalPerformance/tester']={...member,institutionalGroup:group};
+  assert.equal((await read({subjectUid:actor.uid})).code,'FK_ACTIVITY_DETAILS');
+  assert.equal(calls.length,4);
+  runtime[group+'Rows']=JSON.stringify([{...member,institutionalGroup:'wrong'}]);
+  assert.equal((await read()).code,'FK_ACTIVITY_RELOAD');
+ }
+});
+
 test('stale list requests revalidation and mixed batches are never served',async()=>{
  const {read,runtime}=fixture(910000);
  assert.equal((await read()).refreshNeeded,true);

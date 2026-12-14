@@ -65,17 +65,20 @@ export async function readActivity(actor,input,people,db){
 
 
 async function classification(db,group,admin){
-  if(group!=='team')throw fiError('FK_ACTIVITY_INPUT_INVALID',400);
   const [runtime]=await db.documents(['functionalPerformanceRuntime/current']);
   const reload={code:'FK_ACTIVITY_RELOAD',group};
-  if(!runtime?.teamView||!runtime.teamRows)return reload;
-  const rows=JSON.parse(runtime.teamRows);
-  const {at,rankingMonitor,rules,totals}=JSON.parse(runtime.teamView);
+  const view=runtime?.rankingView||(group==='team'&&runtime?.teamView);
+  const packed=runtime?.[group+'Rows'];
+  if(!view||!packed)return reload;
+  const rows=JSON.parse(packed);
+  const {at,rankingMonitor,rules,totals}=JSON.parse(view);
   if(!Number.isSafeInteger(runtime.updatedAt)||rankingMonitor?.cutoff!==runtime.updatedAt||
     !Number.isSafeInteger(at)||at>Date.now()||!Array.isArray(rows)||rows.length>400||
     !Array.isArray(rules)||!Array.isArray(totals)||
     !rows.every(r=>validId(r.uid)&&r.updatedAt===runtime.updatedAt&&r.institutionalGroup===group))return reload;
+  const members=new Set(rows.map(row=>row.uid));
+  if(members.size!==rows.length)return reload;
   return {code:'FK_ACTIVITY_RANKING',group,centralScoringFrom:runtime.centralScoringFrom??null,
-    rankingMonitor,canInspectAllActivityScores:admin,rows,rules,totals,confirmedAt:at,
+    rankingMonitor,canInspectAllActivityScores:admin,rows,rules,totals:totals.filter(row=>members.has(row.uid)),confirmedAt:at,
     refreshNeeded:Date.now()-at>=900000||!rankingMonitor.checkedAt||Date.now()-rankingMonitor.checkedAt>=7200000};
 }

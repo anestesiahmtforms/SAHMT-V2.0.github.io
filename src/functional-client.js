@@ -23,7 +23,7 @@ export async function refreshFunctionalRanking({faAuth,uid,checkOnly=false,isCur
 }
 
 export async function readFunctionalActivityRanking({faAuth,uid,group,subjectUid,isCurrent=()=>true,fetchImpl=fetch,fast=false,signal}={}) {
-  if(fast&&group==='team'){
+  if(fast&&['team','resident','substitute'].includes(group)){
     const user=faAuth?.currentUser;
     const check=()=>{
       if(!uid||user?.uid!==uid||user!==faAuth.currentUser||!isCurrent()||signal?.aborted)throw Error('FK_SESSION_CHANGED');
@@ -31,14 +31,22 @@ export async function readFunctionalActivityRanking({faAuth,uid,group,subjectUid
     check();
     const {fiControlRequest}=await import('./fi-control-client.js');
     check();
-    const result=await fiControlRequest('activity.read',{group,subjectUid},uid,{signal});
+    // The participant's own contribution query has its own FK authorization.
+    // Never start a third-party query before FI checks administrative scope.
+    const topicsForMember=async()=>{
+      const {readRankedContributions}=await import('./functional-contribution-scores.js');
+      check();
+      return readRankedContributions(subjectUid);
+    };
+    const [result,ownTopics]=await Promise.all([
+      fiControlRequest('activity.read',{group,subjectUid},uid,{signal}),
+      subjectUid===uid?topicsForMember():null
+    ]);
     check();
     if(result.group!==group)throw Error('FK_ACTIVITY_UNAVAILABLE');
     if(subjectUid){
       if(result.code!=='FK_ACTIVITY_DETAILS'||result.uid!==subjectUid)throw Error('FK_ACTIVITY_UNAVAILABLE');
-      const {readRankedContributions}=await import('./functional-contribution-scores.js');
-      check();
-      const topics=await readRankedContributions(subjectUid);
+      const topics=ownTopics??await topicsForMember();
       check();
       return {...result,sections:[...result.sections,...topics]};
     }
@@ -46,18 +54,19 @@ export async function readFunctionalActivityRanking({faAuth,uid,group,subjectUid
     if(result.code!=='FK_ACTIVITY_RELOAD')throw Error('FK_ACTIVITY_UNAVAILABLE');
   }
   const endpoint=refreshEndpoint&&new URL('activity-ranking',refreshEndpoint);
-  const result=await requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input:{group,subjectUid}});
+  const result=await requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input:{group,subjectUid},signal});
   if(result.group!==group||(subjectUid?result.code!=='FK_ACTIVITY_DETAILS'||result.uid!==subjectUid:
     result.code!=='FK_ACTIVITY_RANKING'))throw Error('FK_ACTIVITY_UNAVAILABLE');
   return result;
 }
 
-async function requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input={}}) {
+async function requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input={},signal}) {
   const source=faAuth?.currentUser;
   if(!endpoint||!source||source.uid!==uid||!isCurrent())throw new Error('FK_SESSION_REQUIRED');
   const faIdToken=await source.getIdToken();
   if(!isCurrent()||faAuth.currentUser!==source)throw new Error('FK_SESSION_CHANGED');
-  const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({faIdToken,...input}),credentials:'omit',cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(45000)});
+  const timeout=AbortSignal.timeout(45000);
+  const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({faIdToken,...input}),credentials:'omit',cache:'no-store',redirect:'manual',signal:signal&&AbortSignal.any?AbortSignal.any([timeout,signal]):timeout});
   if(!isCurrent()||faAuth.currentUser!==source)throw new Error('FK_SESSION_CHANGED');
   const result=await response.json().catch(()=>null);
   if(!isCurrent()||faAuth.currentUser!==source)throw new Error('FK_SESSION_CHANGED');

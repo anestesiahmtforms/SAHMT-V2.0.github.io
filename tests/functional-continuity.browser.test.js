@@ -165,6 +165,10 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    await page.evaluate(()=>window.notifyFolders());
    await card.waitFor();
    await tap('.functional-detail-back');
+   await tap('[data-fk-activity-person]');
+   await card.waitFor();
+   assert.equal(await page.evaluate(()=>window.rankingReads),2);
+   await tap('.functional-detail-back');
    await tap('.functional-detail-back');
    await hub.waitFor();
    await shortcut(/DOSIMETRIA/).tap();
@@ -186,7 +190,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    await page.evaluate(()=>{window.disabledFolder='funcional/desempenho';window.notifyFolders();});
    await page.locator('#fk-detail-title[data-folder-state="inactive"]').waitFor();
    assert.equal(await page.locator('[data-fk-activity-person]').count(),0);
-   assert.equal(await page.evaluate(()=>window.rankingReads),3);
+   assert.equal(await page.evaluate(()=>window.rankingReads),2);
   }
   assert.deepEqual(errors,[]);
  }catch(error){

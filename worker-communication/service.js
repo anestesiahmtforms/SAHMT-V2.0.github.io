@@ -5,7 +5,7 @@ import {FF,adminIdentity,activeProfile,id,text,fail,validateMessage,isCurrentMes
 import {assignedInstitutionalGroup} from '../src/institutional-group.js';
 import {communicationSenderRole,operationalNoticeIdentity,urgentNoticeInput,RELEASE_NOTICE,scheduleReleaseIdentity} from '../src/communication-operational-notices.js';
 import {COMMUNICATION_LIMITS,communicationUsagePeriod} from '../src/communication-usage.js';
-import {isObligationBannerExempt,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
+import {isObligationBannerExempt,isSystemOwnerEmail,participantDisplayName} from '../src/system-account-exclusions.js';
 import {createObligationService} from './obligation-service.js';
 import {monthlyPendingScoreRows} from './monthly-pending-penalties.js';
 import {OBLIGATION_HOUR,effectiveObligationDueAt,sameObligation,validObligationHours,validateObligation,reconcileDecemberSurveyScore} from '../communication/obligations.js';
@@ -569,7 +569,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const list=Promise.all(visibleGroups.map(group=>store.eligibleRecipients(group))).then(groups=>groups.flat())
     .then(profiles=>profiles.filter(row=>row.uid===row.id&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
    const [people,items]=await Promise.all([list,activityRows(undefined,list.then(rows=>rows.map(row=>row.uid)))]);
-   const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:row.displayName?.trim()||'Nome não cadastrado',
+   const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:participantDisplayName(row.email,row.displayName?.trim()||'Nome não cadastrado'),
     institutionalGroup:row.institutionalGroup,items:[]}]));
    for(const {uid,...score} of items)entries.get(uid)?.items.push(score);
    return {people:[...entries.values()]};

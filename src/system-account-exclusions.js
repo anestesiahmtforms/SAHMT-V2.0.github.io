@@ -11,8 +11,15 @@ export function isSystemOwnerEmail(value){
  return typeof value==='string'&&SYSTEM_OWNER_EMAILS.has(value.trim().toLowerCase());
 }
 
-const OBLIGATION_BANNER_EXEMPT_EMAILS=new Set(['sahmtbh@gmail.com','wx2901@gmail.com']);
+const testProfiles=new Map([
+ ['sahmtbh@gmail.com','CONTA TESTE SUBSTITUTOS'],
+ ['wx2901@gmail.com','CONTA TESTE-RESIDENTE']
+]);
+
+export function participantDisplayName(email,original){
+ return (typeof email==='string'&&testProfiles.get(email.trim().toLowerCase()))||original;
+}
 
 export function isObligationBannerExempt(value){
- return typeof value==='string'&&OBLIGATION_BANNER_EXEMPT_EMAILS.has(value.trim().toLowerCase());
+ return typeof value==='string'&&testProfiles.has(value.trim().toLowerCase());
 }

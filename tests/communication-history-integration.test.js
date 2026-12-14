@@ -15,6 +15,18 @@ function fixture(historyDrive,now=()=>time){
  const call=(action,input={},a=admin)=>service.execute(action,input,a);
  return {store,call,queue};
 }
+test('the ranking uses the two test labels without editing the underlying directory',async()=>{
+ const f=fixture();
+ for(const [email,group,label] of [['wx2901@gmail.com','resident','CONTA TESTE-RESIDENTE'],['sahmtbh@gmail.com','substitute','CONTA TESTE SUBSTITUTOS']]){
+  const row=f.store.data.get('users/two');
+  Object.assign(row,{email,institutionalGroup:group});
+  const {people}=await f.call('ACTIVITY_RANKING',{group},person);
+  assert.equal(people.find(p=>p.uid==='two')?.name,label);
+  assert.equal(row.displayName,'Pessoa Dois');
+  assert.equal(JSON.stringify(people).includes(email),false);
+ }
+});
+
 test('new message history fixes original audience and records read only after authenticated explicit open',async()=>{
  const f=fixture();const {message}=await f.call('CREATE_EVENT',{id:'event-one',title:'Completa',description:'Mensagem integral',audience:'institutional-team'});
  assert.equal((await f.call('SENT_DETAIL',{id:message.id})).recipients[0].displayName,'Pessoa Um');

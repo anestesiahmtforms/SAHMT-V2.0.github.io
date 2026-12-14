@@ -1,5 +1,5 @@
 import {moduleHost} from './module-host.js';
-import {isObligationBannerExempt} from './system-account-exclusions.js';
+import {isObligationBannerExempt,participantDisplayName} from './system-account-exclusions.js';
 import {formatDisplayDate, formatDisplayDateTime} from './date-format.js';
 import {QMENTUM_TITLE} from './qmentum-catalog.js';
 import {homeScheduleCache} from './home-entry-cache.js';
@@ -1588,7 +1588,7 @@ async function loadModule(route) {
       return canManageActivity()&&policy?.revision>0&&!policy.pending?operationalFolderAllowed(policy,folder):null;
     };
     const qmentumTeamAccess=typeof qmentumTeamEnabled!=='undefined'&&qmentumTeamEnabled&&currentHub()&&operationalContentAllowed('registros/analises-indicadores');
-    cleanupCurrentModule=mountManagementHub(content,{initialPanel,requiredRegistrationPanel,requiredActivityPanel:requiredActivity?initialPanel:null,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,trainingFolderAvailable:()=>{const policy=operationalFolderPolicy();return !policy||operationalFolderAllowed(policy,'gestao/area-gestao-de-documentos');},onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:session.profile.displayName||session.user.displayName||'Usuário',climateEnabled:climateSurveyEnabled,surveyBase:deployment.faBase+'tools/enquetes/',
+    cleanupCurrentModule=mountManagementHub(content,{initialPanel,requiredRegistrationPanel,requiredActivityPanel:requiredActivity?initialPanel:null,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,trainingFolderAvailable:()=>{const policy=operationalFolderPolicy();return !policy||operationalFolderAllowed(policy,'gestao/area-gestao-de-documentos');},onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:participantDisplayName(session.user.email,session.profile.displayName||session.user.displayName||'Usuário'),climateEnabled:climateSurveyEnabled,surveyBase:deployment.faBase+'tools/enquetes/',
       activityAvailability,
       readActivityProgress:async(activity,{isCurrent,signal})=>{
         const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
@@ -1687,7 +1687,7 @@ async function loadModule(route) {
       await readOwnInstitutionalGroup(session.user).catch(()=>null);
     const effectiveMember=activityGroup==='team';
     if(!isCurrent())return;
-    const cleanup=await mountFunctionalModule(content,{uid,displayName:session.profile.displayName||session.user.displayName,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:true,isCurrent,
+    const cleanup=await mountFunctionalModule(content,{uid,displayName:participantDisplayName(session.user.email,session.profile.displayName||session.user.displayName),faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:true,isCurrent,
       isScopeCurrent:()=>mountedScope===functionalScope()&&document.querySelector('#functional-dialog')?.open,
       entryPanel:access.rankingOnly?location.hash.split('/')[2]:'',
       onReturnToGovernance:()=>{if(isCurrent())navigate('management-hub');},

@@ -57,6 +57,38 @@ test('activity ranking enforces group scope before reading any score document',(
   assert.throws(()=>scope.readActivityRanking_({group}),/SCORE_STORE_REACHED/);
 });
 
+test('a single group refresh publishes a private shared catalogue without rereading the roster or returning other totals',()=>{
+ for(const group of ['resident','substitute','team']){
+  const response=value=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(value)});
+  const calls=[],writes=[];
+  const scope={Utilities:{newBlob:s=>({getBytes:()=>Buffer.from(s)})}};
+  vm.runInNewContext(source,scope);
+  scope.fkConfig_=functionalDeploymentConfig;
+  scope.authorizeFaUser_=()=>({uid:'own',affiliation:group});
+  scope.getFkSnapshotAccessToken_=()=> 'fixture';
+  scope.syncChangedScores_=()=>{};
+  scope.fkRankingCheckState_=()=>({checkedAt:Date.now()});
+  const packed=JSON.stringify([{uid:'own',updatedAt:17,institutionalGroup:group,total:7,obligationCredits:[]}]);
+  scope.UrlFetchApp={fetch(url,options){
+    if(url.endsWith(':commit')){writes.push(...JSON.parse(options.payload).writes);return response({});}
+    assert.ok(url.endsWith('/functionalPerformanceRuntime/current'));
+    return response({updateTime:'v1',fields:scope.toFirestoreFields_({updatedAt:17,[group+'Rows']:packed})});
+   },fetchAll(reqs){return reqs.map(req=>{
+    const collection=JSON.parse(req.payload).structuredQuery.from[0].collectionId;
+    calls.push(collection);
+    return response(collection==='functionalContributionTotals'?['own','other'].map(uid=>({
+     document:{name:collection+'/'+uid,fields:scope.toFirestoreFields_({uid,cents:101})}})):[]);
+   });}};
+  const result=scope.readActivityRanking_({group});
+  assert.deepEqual(calls,['functionalScoringRules','functionalContributionTotals']);
+  assert.deepEqual(Array.from(result.totals,row=>row.uid),['own']);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].currentDocument.updateTime,'v1');
+  assert.equal(JSON.parse(writes[0].update.fields.rankingView.stringValue).totals.length,2);
+  assert.deepEqual(writes[0].updateMask.fieldPaths,[group+'Rows','rankingView']);
+ }
+});
+
 test('activity ranking keeps rules reachable across catalogue pages',()=>{
  const requests=[];
  const scope={UrlFetchApp:{fetch(_url,options){
