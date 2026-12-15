@@ -1,0 +1,160 @@
+import {COMMUNITY_CARD_TEMPLATES,DEFAULT_BIRTHDAY_MESSAGE,DEFAULT_BIRTHDAY_TEMPLATE,MANUAL_CARD_KINDS,manualCardPreset} from './community-cards.js';
+import './community-cards.css';
+
+const templateOptions=(includeBirthday=true)=>COMMUNITY_CARD_TEMPLATES.filter(item=>includeBirthday||item.id!==DEFAULT_BIRTHDAY_TEMPLATE).map(item=>`<option value="${item.id}">${item.label}</option>`).join('');
+const kindOptions=()=>MANUAL_CARD_KINDS.map(item=>`<option value="${item.id}">${item.label}</option>`).join('');
+const cardTemplateForKind=kind=>({SOLIDARITY:'solidarity-soft',CONGRATULATIONS:'celebration-gold',PRIDE:'pride-colors',GRATITUDE:'gratitude-green',OTHER:'celebration-gold'})[kind]||'celebration-gold';
+const formatDate=value=>{
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return 'Data indisponível';
+ return new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
+};
+const localDate=value=>value?new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(new Date(value)):'horário indisponível';
+
+function renderPreview(host,{templateId,title,names,message}={}){
+ host.replaceChildren();
+ const card=document.createElement('div');card.className='community-card-preview';card.dataset.template=templateId||DEFAULT_BIRTHDAY_TEMPLATE;
+ card.style.setProperty('--birthday-art-url',`url("${import.meta.env.BASE_URL}assets/aniversario-sahmt.png")`);
+ const brand=document.createElement('span');brand.className='community-card-preview__brand';brand.textContent='SAHMT';
+ const heading=document.createElement('h4');heading.className='community-card-preview__title';heading.textContent=title||'';
+ const people=document.createElement('p');people.className='community-card-preview__names';people.textContent=(names||[]).join(' · ')||'Nome(s) da homenagem';
+ const copy=document.createElement('p');copy.className='community-card-preview__message';copy.textContent=message||'';
+ const actions=document.createElement('div');actions.className='community-card-preview__actions';
+ for(const label of ['ENVIAR MENSAGEM!','Sair']){const item=document.createElement('span');item.textContent=label;actions.append(item);}
+ card.append(brand,heading,people,copy,actions);host.append(card);
+}
+
+function renderUpcoming(host,items){
+ host.replaceChildren();
+ if(!items?.length){host.textContent='Nenhum aniversário próximo encontrado nos cadastros ativos.';return;}
+ for(const item of items){
+  const row=document.createElement('li'),date=document.createElement('strong'),names=document.createElement('span');
+  date.textContent=formatDate(item.date);names.textContent=item.names.join(', ');row.append(date,names);host.append(row);
+ }
+}
+
+function renderRecipients(host,people,filter=''){
+ const selected=new Set([...host.querySelectorAll('input[name="honoreeUid"]:checked')].map(input=>input.value));
+ host.replaceChildren();
+ const normalized=filter.trim().toLocaleLowerCase('pt-BR');
+ for(const person of people){
+  const label=document.createElement('label'),input=document.createElement('input'),name=document.createElement('span');
+  input.type='checkbox';input.name='honoreeUid';input.value=person.uid;
+  input.checked=selected.has(person.uid);
+  input.dataset.honoreeName=person.name;
+  name.textContent=person.name;label.append(input,name);
+  label.hidden=normalized&&!person.name.toLocaleLowerCase('pt-BR').includes(normalized);
+  host.append(label);
+ }
+ if(!host.childElementCount)host.textContent='Nenhum cadastro ativo disponível.';
+}
+
+function renderActiveCard(host,card){
+ host.replaceChildren();
+ if(!card){host.textContent='Nenhum cartão manual cadastrado.';return;}
+ const summary=document.createElement('p');
+ summary.textContent=`${card.active?'Em exibição':'Encerrado'} · ${card.title} · Para: ${card.names.join(', ')} · publicado ${localDate(card.issuedAt)}.`;
+ host.append(summary);
+ if(card.active){
+  const button=document.createElement('button');button.type='button';button.className='secondary-button';
+  button.dataset.closeManualCard='';button.textContent='Encerrar exibição deste cartão';host.append(button);
+ }
+}
+
+export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
+ if(!host||typeof request!=='function')return ()=>{};
+ const controller=new AbortController(),signal=controller.signal;
+ let state=null,disposed=false;
+ const current=()=>!disposed&&!signal.aborted&&isCurrent()&&host.isConnected;
+ const setStatus=(message,error=false)=>{
+  const status=host.querySelector('[data-card-admin-status]');
+  if(status){status.textContent=message;status.classList.toggle('is-error',error);}
+ };
+ host.innerHTML='<section class="community-card-admin" aria-labelledby="community-card-admin-title"><header><h2 id="community-card-admin-title">Cartões e homenagens</h2><p>Consulte a agenda de aniversários, ajuste o cartão automático e prepare uma homenagem manual.</p></header><button type="button" class="secondary-button" data-card-admin-load>Consultar agenda e configurações</button><p class="community-card-admin__status" data-card-admin-status role="status" aria-live="polite">Os dados são consultados somente quando você solicitar.</p><div class="community-card-admin__workspace" data-card-admin-workspace hidden></div></section>';
+ const workspace=host.querySelector('[data-card-admin-workspace]'),loadButton=host.querySelector('[data-card-admin-load]');
+ const call=async(action,input={})=>request(action,input,{signal});
+
+ function drawActive(){
+  const panel=workspace.querySelector('[data-manual-active]');if(!panel)return;
+  renderActiveCard(panel,state.manualCard);
+  panel.querySelector('[data-close-manual-card]')?.addEventListener('click',async event=>{
+   const button=event.currentTarget;button.disabled=true;setStatus('Encerrando o cartão para os próximos acessos…');
+   try{
+    await call('MANUAL_CARD_CLOSE',{id:state.manualCard.id});
+    if(!current())return;
+    state.manualCard={...state.manualCard,active:false};drawActive();setStatus('Cartão encerrado. Quem já o abriu poderá fechá-lo no próprio banner.');
+   }catch(error){if(current()){button.disabled=false;setStatus(error.code==='REGISTRATION_BIRTHDAY_CONFLICT'?'O cartão mudou. Atualize a agenda antes de tentar novamente.':'Não foi possível encerrar o cartão.',true);}}
+  },{signal});
+ }
+
+ function drawWorkspace(){
+  workspace.hidden=false;
+  workspace.innerHTML='<div class="community-card-admin__grid"><section class="community-card-admin__panel" aria-labelledby="birthday-admin-heading"><h3 id="birthday-admin-heading">Aniversário automático</h3><p>O banner fica disponível a partir das 7h, quando a equipe acessa o PWA. Cada pessoa pode fechá-lo para si.</p><div class="community-card-admin__next"><strong>Próximos aniversários</strong><ul data-upcoming-birthdays></ul></div><form data-birthday-settings><label class="community-card-admin__toggle"><input type="checkbox" name="enabled"><span>Exibir homenagem automática de aniversário</span></label><label>Modelo visual<select name="templateId">'+templateOptions()+'</select></label><label>Mensagem<textarea name="message" rows="3" maxlength="600" required></textarea></label><div data-birthday-preview></div><button type="submit" class="primary-button">Salvar cartão de aniversário</button></form></section><section class="community-card-admin__panel" aria-labelledby="manual-card-heading"><h3 id="manual-card-heading">Homenagem manual</h3><p>O cartão aparece para toda a equipe ativa na próxima abertura do PWA. As pessoas selecionadas são homenageadas e aparecem no botão do WhatsApp.</p><div class="community-card-admin__active" data-manual-active></div><form data-manual-card><label>Tipo de mensagem<select name="kind">'+kindOptions()+'</select></label><label>Modelo visual<select name="templateId">'+templateOptions(false)+'</select></label><label>Título<input name="title" maxlength="100" required></label><label>Mensagem<textarea name="message" rows="4" maxlength="700" required></textarea></label><label>Filtrar pessoas<input type="search" data-recipient-search placeholder="Digite um nome"></label><fieldset class="community-card-admin__recipients"><legend>Pessoas homenageadas</legend><div data-recipient-list></div></fieldset><div data-manual-preview></div><button type="submit" class="primary-button">Publicar cartão para a equipe</button></form></section></div>';
+  renderUpcoming(workspace.querySelector('[data-upcoming-birthdays]'),state.upcoming);
+  const birthdayForm=workspace.querySelector('[data-birthday-settings]'),settings=state.settings||{};
+  birthdayForm.elements.enabled.checked=settings.enabled!==false;
+  birthdayForm.elements.templateId.value=settings.templateId||DEFAULT_BIRTHDAY_TEMPLATE;
+  birthdayForm.elements.message.value=settings.message||DEFAULT_BIRTHDAY_MESSAGE;
+  const upcoming=state.upcoming?.[0];
+  const birthdayPreview=workspace.querySelector('[data-birthday-preview]');
+  const drawBirthdayPreview=()=>renderPreview(birthdayPreview,{templateId:birthdayForm.elements.templateId.value,
+   title:'Feliz Aniversário!',names:upcoming?.names||[],message:birthdayForm.elements.message.value});
+  birthdayForm.addEventListener('input',drawBirthdayPreview,{signal});
+  birthdayForm.addEventListener('change',drawBirthdayPreview,{signal});drawBirthdayPreview();
+  birthdayForm.addEventListener('submit',async event=>{
+   event.preventDefault();const button=birthdayForm.querySelector('[type="submit"]');button.disabled=true;
+   setStatus('Salvando configuração do banner automático…');
+   try{
+    const result=await call('BIRTHDAY_SETTINGS_SAVE',{expectedVersion:state.settings?.version||0,enabled:birthdayForm.elements.enabled.checked,
+     templateId:birthdayForm.elements.templateId.value,message:birthdayForm.elements.message.value});
+    if(!current())return;
+    state.settings=result.settings;setStatus('Cartão de aniversário salvo. A nova versão será usada nas próximas aberturas do banner.');
+   }catch(error){if(current())setStatus(error.code==='REGISTRATION_BIRTHDAY_CONFLICT'?'A configuração foi alterada em outra sessão. Consulte a agenda novamente.':'Não foi possível salvar. Confira a mensagem e tente novamente.',true);}
+   finally{if(current())button.disabled=false;}
+  },{signal});
+
+  const manualForm=workspace.querySelector('[data-manual-card]'),recipientList=workspace.querySelector('[data-recipient-list]');
+  renderRecipients(recipientList,state.roster||[]);
+  const drawManualPreview=()=>{
+   const selected=[...manualForm.querySelectorAll('input[name="honoreeUid"]:checked')].map(item=>item.dataset.honoreeName);
+   renderPreview(workspace.querySelector('[data-manual-preview]'),{templateId:manualForm.elements.templateId.value,
+    title:manualForm.elements.title.value,names:selected,message:manualForm.elements.message.value});
+  };
+  const changeKind=()=>{
+   const preset=manualCardPreset(manualForm.elements.kind.value);
+   manualForm.elements.title.value=preset.title;manualForm.elements.message.value=preset.message;
+   manualForm.elements.templateId.value=cardTemplateForKind(preset.id);drawManualPreview();
+  };
+  manualForm.elements.kind.addEventListener('change',changeKind,{signal});
+  manualForm.addEventListener('input',drawManualPreview,{signal});manualForm.addEventListener('change',drawManualPreview,{signal});
+  manualForm.querySelector('[data-recipient-search]').addEventListener('input',event=>renderRecipients(recipientList,state.roster||[],event.currentTarget.value),{signal});
+  changeKind();
+  manualForm.addEventListener('submit',async event=>{
+   event.preventDefault();
+   const honoreeUids=[...manualForm.querySelectorAll('input[name="honoreeUid"]:checked')].map(item=>item.value);
+   if(!honoreeUids.length){setStatus('Escolha ao menos uma pessoa para homenagear.',true);return;}
+   if(state.manualCard?.active===true&&!window.confirm('Publicar este cartão substituirá o que está atualmente ativo. Deseja continuar?'))return;
+   const button=manualForm.querySelector('[type="submit"]');button.disabled=true;setStatus('Publicando o cartão manual…');
+   try{
+    const result=await call('MANUAL_CARD_PUBLISH',{kind:manualForm.elements.kind.value,templateId:manualForm.elements.templateId.value,
+     title:manualForm.elements.title.value,message:manualForm.elements.message.value,honoreeUids,replaceId:state.manualCard?.id||''});
+    if(!current())return;
+    state.manualCard=result.manualCard;drawActive();setStatus('Cartão publicado. A equipe o verá ao abrir o PWA; o envio pelo WhatsApp continua manual.');
+   }catch(error){if(current())setStatus(error.code==='REGISTRATION_BIRTHDAY_RECIPIENT_INVALID'?'Uma das pessoas está sem cadastro profissional ativo. Atualize a agenda e escolha novamente.':error.code==='REGISTRATION_BIRTHDAY_CONFLICT'?'O cartão ativo mudou. Atualize a agenda antes de publicar.':'Não foi possível publicar o cartão. Confira os campos e tente novamente.',true);}
+   finally{if(current())button.disabled=false;}
+  },{signal});
+  drawActive();
+ }
+
+ async function load(){
+  if(!current())return;
+  loadButton.disabled=true;setStatus('Consultando os cadastros ativos e a configuração…');
+  try{
+   const result=await call('BIRTHDAY_ADMIN_SUMMARY');
+   if(!current())return;
+   state=result;drawWorkspace();setStatus('Agenda e configuração atualizadas.');
+  }catch(error){if(current())setStatus(error.code==='REGISTRATION_FORBIDDEN'?'Apenas a administração pode gerenciar os cartões.':'Não foi possível consultar a agenda. Tente novamente.',true);}
+  finally{if(current())loadButton.disabled=false;}
+ }
+ loadButton.addEventListener('click',load,{signal});
+ return ()=>{disposed=true;controller.abort();host.replaceChildren();};
+}

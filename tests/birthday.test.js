@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {birthdayTime} from '../src/birthday-time.js';
-import {birthdayWhatsApp,todayBirthdays} from '../worker-fc-integration/birthdays.js';
+import {birthdayAdminSummary,birthdayWhatsApp,closeManualCard,manualCardWhatsApp,publishManualCard,saveBirthdaySettings,todayBirthdays,todayCardFeed} from '../worker-fc-integration/birthdays.js';
 import {createFcRegistrationHandler} from '../worker-fc-integration/registration.js';
 import {createFirestoreStore,encodeFields} from '../worker-training/firestore.js';
 import {REGISTRATION_PROJECT} from '../worker-training/google-auth.js';
@@ -108,4 +108,67 @@ test('Firestore projeta apenas quatro campos e não altera cadastros nem pontua�
  assert.ok(!JSON.stringify(result).includes('31999990000'));
  assert.deepEqual(write.map(w=>w.update.name),[root+'fcBirthdayNotices/current']);
  assert.ok(!JSON.stringify(write).includes('31999990000'));
+});
+
+function communityCardStore(){
+ const data=new Map();let candidateReads=0,writes=0;
+ const key=(collection,id)=>collection+'/'+id,clone=value=>value===undefined?null:structuredClone(value);
+ const store={
+  seed(collection,id,value){data.set(key(collection,id),clone(value));},
+  async get(collection,id){return clone(data.get(key(collection,id)));},
+  async getMany(collection,ids){return ids.map(id=>clone(data.get(key(collection,id))));},
+  async readOnly(callback){return callback({get:async(c,id)=>clone(data.get(key(c,id))),getMany:async(c,ids)=>ids.map(id=>clone(data.get(key(c,id))))});},
+  async transaction(callback){
+   const updates=[];
+   const tx={get:async(c,id)=>clone(data.get(key(c,id))),getMany:async(c,ids)=>ids.map(id=>clone(data.get(key(c,id)))),
+    birthdayCandidates:async cycle=>{candidateReads++;return [...data.entries()].filter(([path,row])=>path.startsWith('professionalRegistrations/')&&row.cycle===cycle).map(([path,row])=>({id:path.split('/')[1],...clone(row)}));},
+    set:(c,id,value)=>updates.push([c,id,clone(value)])};
+   const result=await callback(tx);for(const [c,id,value] of updates){data.set(key(c,id),value);writes++;}return result;
+  },
+  metrics:()=>({candidateReads,writes})
+ };
+ return store;
+}
+
+test('agenda administrativa mostra os próximos aniversários sem expor telefones e configurações são versionadas',async()=>{
+ const store=communityCardStore(),address='a@example.org';
+ store.seed('professionalRegistrations','a_'+REGISTRATION_CYCLE,{uid:'a',email:address,cycle:REGISTRATION_CYCLE,answers:{fullName:'Ana Exemplo',birthDate:'1991-12-16',phone:'31999990000'}});
+ store.seed('users','a',{uid:'a',email:address,active:true,access:true});
+ const summary=await birthdayAdminSummary(store,Date.parse('2026-12-15T15:00:00Z'));
+ assert.deepEqual(summary.upcoming[0],{date:'2026-12-16',names:['Ana Exemplo']});
+ assert.deepEqual(summary.roster,[{uid:'a',name:'Ana Exemplo'}]);
+ assert.doesNotMatch(JSON.stringify(summary),/31999990000/);
+ const result=await saveBirthdaySettings(store,{expectedVersion:0,enabled:false,templateId:'solidarity-soft',message:'Mensagem revisada.'},{uid:'admin'},123);
+ assert.equal(result.settings.version,1);assert.equal(result.settings.enabled,false);
+ await assert.rejects(saveBirthdaySettings(store,{expectedVersion:0,enabled:true,templateId:'birthday-blue',message:'Outra mensagem.'},{uid:'admin'},124),{code:'REGISTRATION_BIRTHDAY_CONFLICT'});
+});
+
+test('cartões manuais só aparecem após publicação, preservam o botão de WhatsApp e podem ser encerrados',async()=>{
+ const store=communityCardStore(),address='a@example.org';
+ store.seed('professionalRegistrations','a_'+REGISTRATION_CYCLE,{uid:'a',email:address,cycle:REGISTRATION_CYCLE,answers:{fullName:'Ana Exemplo',birthDate:'1991-12-16',phone:'(31) 99999-0000'}});
+ store.seed('users','a',{uid:'a',email:address,active:true,access:true});
+ store.seed('fcBirthdayNotices','current',{birthdaySettings:{enabled:false,templateId:'birthday-blue',message:'Mensagem atual.',version:1}});
+ const now=Date.parse('2026-12-15T09:00:00Z'),before=await todayCardFeed(store,now);
+ assert.equal(before.early,true);assert.equal(before.manualCard,null);assert.equal(before.birthdayCard,null);
+ const published=await publishManualCard(store,{kind:'SOLIDARITY',templateId:'solidarity-soft',title:'Estamos com você',
+  message:'Conte com a nossa equipe.',honoreeUids:['a'],replaceId:''},{uid:'admin'},now);
+ assert.equal(published.published,true);assert.deepEqual(published.manualCard.names,['Ana Exemplo']);
+ const feed=await todayCardFeed(store,now);
+ assert.deepEqual(feed.manualCard.names,['Ana Exemplo']);assert.equal(feed.birthdayCard,null);
+ const person=feed.manualCard.recipients[0];
+ assert.deepEqual(await manualCardWhatsApp(store,{cardId:feed.manualCard.id,token:person.token},now),
+  {cardId:feed.manualCard.id,name:'Ana Exemplo',phone:'5531999990000'});
+ await assert.rejects(publishManualCard(store,{kind:'PRIDE',templateId:'pride-colors',title:'Nosso orgulho',message:'Obrigado.',honoreeUids:['a'],replaceId:''},{uid:'admin'},now),{code:'REGISTRATION_BIRTHDAY_CONFLICT'});
+ await closeManualCard(store,{id:feed.manualCard.id},{uid:'admin'},now+1);
+ assert.equal((await todayCardFeed(store,now)).manualCard,null);
+ await assert.rejects(manualCardWhatsApp(store,{cardId:feed.manualCard.id,token:person.token},now),{code:'REGISTRATION_BIRTHDAY_UNAVAILABLE'});
+});
+
+test('ações de agenda e cartões recusam quem não é administrador',async()=>{
+ const store=communityCardStore(),user={uid:'member',email:'member@example.org',provider:'google.com',emailVerified:true};
+ store.seed('users','member',{uid:user.uid,email:user.email,active:true,access:true,role:'anestesiologista'});
+ const handler=createFcRegistrationHandler({verify:async()=>user,build:()=>({store})}),path='/v1/professional-registration';
+ const response=await handler(new Request('https://example.org'+path,{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},body:JSON.stringify({action:'BIRTHDAY_ADMIN_SUMMARY',input:{}})}),{FC_BIRTHDAYS_ENABLED:'true'},path);
+ assert.equal(response.status,403);assert.equal((await response.json()).code,'REGISTRATION_FORBIDDEN');
+ assert.equal(store.metrics().candidateReads,0);
 });

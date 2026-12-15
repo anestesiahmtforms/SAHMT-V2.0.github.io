@@ -1,4 +1,4 @@
-import {birthdayWhatsApp,todayBirthdays} from './birthdays.js';
+import {birthdayAdminSummary,birthdayWhatsApp,closeManualCard,manualCardWhatsApp,publishManualCard,saveBirthdaySettings,todayCardFeed} from './birthdays.js';
 import {Buffer} from 'node:buffer';
 import {GOOGLE_PROJECT_CONFIG} from '../src/google-project-auth-config.js';
 import {assertConvocationFolderReadable,readFunctionalConvocationPolicy} from '../server/convocation-folder-policy.js';
@@ -14,9 +14,12 @@ const drivePath = '/v1/registration-drive';
 const professionalPath = '/v1/professional-registration';
 const actions = {
  [drivePath]:new Set(['LIST_OWN','LIST_SUBJECT','UPLOAD']),
- [professionalPath]:new Set(['BOOTSTRAP','SAVE','LIST','DETAIL','BIRTHDAYS_TODAY','BIRTHDAY_WHATSAPP',...professionalObligationActions])
+ [professionalPath]:new Set(['BOOTSTRAP','SAVE','LIST','DETAIL','BIRTHDAYS_TODAY','BIRTHDAY_WHATSAPP','CARD_WHATSAPP',
+  'BIRTHDAY_ADMIN_SUMMARY','BIRTHDAY_SETTINGS_SAVE','MANUAL_CARD_PUBLISH','MANUAL_CARD_CLOSE',...professionalObligationActions])
 };
-const birthdayActions=new Set(['BIRTHDAYS_TODAY','BIRTHDAY_WHATSAPP']);
+const birthdayActions=new Set(['BIRTHDAYS_TODAY','BIRTHDAY_WHATSAPP','CARD_WHATSAPP','BIRTHDAY_ADMIN_SUMMARY',
+ 'BIRTHDAY_SETTINGS_SAVE','MANUAL_CARD_PUBLISH','MANUAL_CARD_CLOSE']);
+const birthdayAdminActions=new Set(['BIRTHDAY_ADMIN_SUMMARY','BIRTHDAY_SETTINGS_SAVE','MANUAL_CARD_PUBLISH','MANUAL_CARD_CLOSE']);
 const fail = (code, status) => Object.assign(Error(code), {code,status});
 const object = value => typeof value === 'object' && value !== null && !Array.isArray(value);
 export const isFcRegistrationPath = path => Object.hasOwn(actions, path);
@@ -95,14 +98,24 @@ export function createFcRegistrationHandler({fetchImpl = fetch, verify = verifyT
    if (!runtimes.has(env)) runtimes.set(env,build(env,fetchImpl));
    const {store,professional,drive,checkAvailability=policy=>assertConvocationFolderReadable(policy,folder)} = runtimes.get(env);
    if (isBirthday){
-    const validInput=body.action==='BIRTHDAYS_TODAY'
-     ?Object.keys(body.input).length===0
-     :Object.keys(body.input).length===1&&typeof body.input.token==='string';
-    if(!validInput)return send({code:'REGISTRATION_INVALID_INPUT'},400);
-    await registrationActor(store,identity);
-    return send(body.action==='BIRTHDAYS_TODAY'
-     ?await todayBirthdays(store)
-     :await birthdayWhatsApp(store,body.input.token));
+    const actor=await registrationActor(store,identity);
+    if(birthdayAdminActions.has(body.action)&&!registrationAdmin(actor))throw fail('REGISTRATION_FORBIDDEN',403);
+    if(body.action==='BIRTHDAYS_TODAY'){
+     if(Object.keys(body.input).length!==0)throw fail('REGISTRATION_INVALID_INPUT',400);
+     return send(await todayCardFeed(store));
+    }
+    if(body.action==='BIRTHDAY_WHATSAPP'){
+     if(Object.keys(body.input).length!==1||typeof body.input.token!=='string')throw fail('REGISTRATION_INVALID_INPUT',400);
+     return send(await birthdayWhatsApp(store,body.input.token));
+    }
+    if(body.action==='CARD_WHATSAPP')return send(await manualCardWhatsApp(store,body.input));
+    if(body.action==='BIRTHDAY_ADMIN_SUMMARY'){
+     if(Object.keys(body.input).length!==0)throw fail('REGISTRATION_INVALID_INPUT',400);
+     return send(await birthdayAdminSummary(store));
+    }
+    if(body.action==='BIRTHDAY_SETTINGS_SAVE')return send(await saveBirthdaySettings(store,body.input,identity));
+    if(body.action==='MANUAL_CARD_PUBLISH')return send(await publishManualCard(store,body.input,identity));
+    if(body.action==='MANUAL_CARD_CLOSE')return send(await closeManualCard(store,body.input,identity));
    }
    if (!isDrive && !professionalObligationActions.has(body.action))
     await checkFolder(store,await registrationActor(store,identity),checkAvailability);
