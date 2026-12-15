@@ -755,10 +755,10 @@ function moduleCards() {
   const commonUserActive = session.status === 'signed-in' && session.profile?.active === true && session.profile?.access === true;
   const commonModules = commonUserActive ? ['schedule', 'management', ...(typeof fhLabelsEnabled !== 'undefined' && fhLabelsEnabled ? ['labels'] : []), ...(typeof fgChecklistEnabled !== 'undefined' && fgChecklistEnabled ? ['checklist'] : [])] : [];
   const moduleIcons = {schedule: 'assets/modules/home-calendar.svg', labels: 'assets/modules/home-lens.svg', occurrences: 'assets/modules/home-occurrences.svg', management: 'assets/modules/home-brain-light.svg', checklist: 'assets/modules/home-qr.svg'};
-  const homeOrder = ['checklist','schedule','labels','occurrences','management','community-cards'];
+  const homeOrder = ['checklist','schedule','labels','occurrences','management'];
   return [...Object.entries(labels), ['schedule', ['Escala diária', 'Consultar escala e eventos do dia']]].filter(([route]) => !['events', 'people', 'admin', 'qmentum', 'fg-performance', 'fc-performance'].includes(route)
     && !['training', 'management-hub'].includes(route)
-    && (route!=='community-cards'||deployment.target==='FA')
+    && route!=='community-cards'
     && (route === 'occurrences' ? hasOccurrencePermission() :
       (commonModules.includes(route) || permissionFor[route]?.some(can)) &&
       (route === 'management' || featureEnabledForRoute(route, appFeatures))))
@@ -775,8 +775,8 @@ function hasOccurrencePermission() {
 }
 
 function managementUtilityCards() {
-  // Pessoas, Administração and update controls are accessed through the FI Central.
-  return '';
+  if(deployment.target!=='FA'||session.accountMode==='team'||!can('admin')||!fcProfessionalRegistrationEnabled)return '';
+  return '<button class="module-card" data-route="community-cards" aria-description="Agenda de aniversários e publicação de homenagens"><span class="module-mark" aria-hidden="true">CH</span><span><strong>Cartões e homenagens</strong><small>Agenda de aniversários e mensagens da equipe</small></span><span class="arrow" aria-hidden="true">›</span></button>';
 }
 
 function can(permission) {

@@ -40,7 +40,7 @@ function harness({session = approved(), appFeatures = {}, route = 'home', hasCon
     listLearningActivities: async (...args) => { queries.push({name: 'listLearningActivities', args}); return []; },
     listLearningActivityReceipts: async (...args) => { queries.push({name: 'listLearningActivityReceipts', args}); return []; }
   };
-  const context = vm.createContext({env:{BASE_URL:'/',VITE_FK_FUNCTIONAL_ENABLED:'true'},googleProjectAuthEnabled:true,isOfflineRuntimeForced:()=>false,onlineValidationRequired:false,operationalContentAllowed:()=>true,operationalFolderNotice:()=>'',operationalRouteFolder:()=>null,
+  const context = vm.createContext({env:{BASE_URL:'/',VITE_FK_FUNCTIONAL_ENABLED:'true'},googleProjectAuthEnabled:true,fcProfessionalRegistrationEnabled:false,isOfflineRuntimeForced:()=>false,onlineValidationRequired:false,operationalContentAllowed:()=>true,operationalFolderNotice:()=>'',operationalRouteFolder:()=>null,
     session, appFeatures, secondaryDomainProjects, QMENTUM_TITLE, participantDisplayName, readConsultationsAccess:async()=>session.profile?.memberCategories?.includes('EFETIVO')===true, selectedManagementAreaId: '', route, evaluationModuleGeneration:0, cleanupCurrentModule:null,
     deployment:{target:'FA'}, htmlTrainingConfigured:false, climateSurveyEnabled:true,
     fdPerformanceEnabled:false,fePerformanceEnabled:false,communicationFeatureEnabled:false,communicationAdminSession:()=>false,
@@ -255,6 +255,18 @@ test('administradores preservam os cartões sem duplicar os atalhos da Central F
     assert.equal(h.ui.actionForm('training'), '');
     assert.equal(h.ui.actionForm('notifications'), '');
   }
+});
+
+test('Cartões e homenagens ficam em Governança e só aparecem para administração FA com a integração ativa', () => {
+  const session=approved({},'administrador_app'),h=harness({session,route:'management'});
+  h.context.fcProfessionalRegistrationEnabled=true;
+  assert.equal(visibleRoutes(h).includes('community-cards'),false);
+  assert.match(h.ui.managementUtilityCards(),/data-route="community-cards"/);
+  const disabled=harness({session,route:'management'});
+  assert.equal(disabled.ui.managementUtilityCards(),'');
+  const team=harness({session:{...session,accountMode:'team'},route:'management'});
+  team.context.fcProfessionalRegistrationEnabled=true;
+  assert.equal(team.ui.managementUtilityCards(),'');
 });
 
 test('o acesso comum aos cartões exige sessão aprovada e ambos os indicadores booleanos true', () => {
