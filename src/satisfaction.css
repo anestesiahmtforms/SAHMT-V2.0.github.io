@@ -5,7 +5,7 @@ dialog.sat-dialog,dialog.sat-score,.sat-standalone{
 }
 dialog.sat-dialog,dialog.sat-score{
   position:fixed;inset:0;padding:0;margin:auto;border:none;border-radius:20px;
-  width:min(94vw,840px);max-width:94vw;height:min(92dvh,1050px);max-height:92dvh;
+  width:min(94vw,840px);max-width:94vw;height:auto;max-height:92dvh;
   box-shadow:0 20px 60px #05263b55;overflow:hidden
 }
 dialog.sat-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
@@ -20,7 +20,7 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-dialog .sat-head,.sat-cover{background:linear-gradient(116deg,#11365a,#006562);color:white}
 .sat-head h2{font-size:1.08rem;font-weight:750}
 .sat-dialog .sat-footer{border-top:1px solid var(--line);background:#fff;padding-bottom:max(10px,env(safe-area-inset-bottom))}
-.sat-scroll{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:16px;min-height:0}
+.sat-scroll{display:grid;align-content:start;gap:12px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:16px;min-height:0}
 .sat-scroll,.sat-score{touch-action:pan-y pinch-zoom}
 :is(.sat-dialog,.sat-score) button,.sat-standalone a{
   font:inherit;font-weight:700;white-space:normal;line-height:1.25;text-align:center;
@@ -29,6 +29,11 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
   background:#e4eff4;border:1px solid #bccfd9;box-shadow:none;text-transform:none;
 }
 :is(.sat-dialog,.sat-score) button.sat-primary,.sat-standalone a{background:var(--teal);color:white;border-color:var(--teal)}
+.sat-dialog button.sat-unacknowledged{background:#c63c35;color:#fff;border-color:#a62e29}
+.sat-dialog button.sat-pending:disabled{background:#f5cf62;color:#563e00;border-color:#d3aa36}
+.sat-dialog button.sat-awaiting-science,.sat-dialog button.sat-unacknowledged{background:#c63c35;color:#fff;border-color:#a62e29}
+.sat-dialog button.sat-completed{background:#16804b;color:#fff;border-color:#10663b}
+.sat-dialog button.sat-completed:disabled{background:#16804b;color:#fff;border-color:#10663b}
 .sat-dialog .sat-head button{color:white;background:#ffffff12;border:1px solid #ffffff80;flex-shrink:0}
 :is(.sat-dialog,.sat-score) button:disabled{cursor:default;color:#526878;background:#ecf1f3;opacity:1}
 :is(.sat-dialog,.sat-score) button:hover:enabled{filter:brightness(.95)}
@@ -37,7 +42,7 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-fields{display:grid;grid-template-columns:1fr 2fr;gap:12px}
 .sat-pick,.sat-box,.sat-paper section,.sat-cover,.sat-row,.sat-score form,.sat-box form{display:grid;gap:14px}
 .sat-pick,.sat-box,.sat-paper section,.sat-cover{padding:clamp(16px,3vw,26px);background-color:white;border-radius:14px;border:1px solid var(--line)}
-.sat-paper,.sat-box+.sat-box,.sat-paper+.sat-box{margin-top:14px}
+.sat-paper,.sat-box,.sat-box+.sat-box,.sat-paper+.sat-box{margin-top:0}
 .sat-paper{display:grid;gap:14px;margin-top:0}
 .sat-cover .sat-edition,.sat-badge{justify-self:start;border-radius:7px;padding:4px 11px;background:#d9f4ec;color:#09564f;font-size:.9rem;font-weight:750}
 .sat-cover h2{font-size:clamp(1.4rem,3.5vw,2rem);font-weight:750;line-height:1.2}
@@ -66,12 +71,19 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-score form p{max-height:25dvh;overflow:auto}
 .sat-standalone{max-width:890px;margin:auto;padding:18px}
 @media(max-width:580px){
- .sat-scroll{padding:9px;scrollbar-gutter:auto}
+ .sat-scroll{padding:9px;gap:7px;scrollbar-gutter:auto}
  .sat-dialog .sat-footer,.sat-dialog .sat-head{padding:10px 12px}
  .sat-dialog .sat-footer button{font-size:.91rem;padding:9px}
  .sat-fields{grid-template-columns:1fr}
- .sat-cover,.sat-paper section,.sat-box{padding:14px}
- .sat-table :is(td,th){padding:8px}
+ .sat-paper{gap:8px}
+ .sat-paper section,.sat-cover{padding:10px;gap:8px}
+ .sat-box{padding:12px;gap:9px}
+ .sat-box form,.sat-row{gap:7px}
+ .sat-end{gap:8px}
+ .sat-paper figure{width:calc(100% + 12px);margin-inline:-6px}
+ .sat-paper figcaption,.sat-paper section p{line-height:1.35}
+ .sat-table table{font-size:.86rem}
+ .sat-table :is(td,th){padding:7px;line-height:1.35}
  .sat-wide thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
  .sat-wide :is(table,tbody,tr,td,th){display:block}
  .sat-wide tbody td{display:grid;grid-template-columns:minmax(84px,36%) 1fr;gap:10px}
