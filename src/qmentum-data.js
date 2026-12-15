@@ -10,7 +10,7 @@ const unitPattern=/^[A-Za-z0-9_-]{1,80}$/;
 const bytes=value=>new TextEncoder().encode(JSON.stringify(value)).length;
 const canonical=value=>value&&typeof value==='object'?Array.isArray(value)?'['+value.map(canonical).join(',')+']':'{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}':JSON.stringify(value);
 export {transitionMonth} from './qmentum-workflow.js';
-export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,firestore=sdk,writeCommand,writeEndpoint}={}) {
+export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,canCheckManagement=()=>true,firestore=sdk,writeCommand,writeEndpoint}={}) {
  const api=firestore,definitions=new Map();
  const notify=(access='qmentum')=>{void requestFcPerformance({auth,uid,isCurrent,access});};
  const ensure=()=>{
@@ -144,8 +144,18 @@ export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,firestor
   await api.runTransaction(db,async tx=>{if((await tx.get(target)).exists())return;ensure();tx.set(target,{participationId:id,unitId,actorUid:uid,decision,reason:reason.trim(),status:'PENDING',createdAt:api.serverTimestamp()});});ensure();notify();
  };
  const teamAnalysis=async({unitId,year,quarter,indicatorId},{participantOnly=false}={})=>{
-  const grant=participantOnly?await read('qmentumAccess',uid):await access(unitId);
-  const manager=grant?.active===true&&grant.role==='manager'&&grant.units?.includes(unitId);
+  // The team directory and the management registry have independent folder policies.
+  // Only the optional role lookup can be denied without blocking a participant.
+  let grant=null;
+  if(!participantOnly)grant=await access(unitId);
+  else if(canCheckManagement()){
+   try{grant=await read('qmentumAccess',uid);}
+   catch(error){
+    ensure();
+    if(!['permission-denied','firestore/permission-denied'].includes(error?.code))throw error;
+   }
+  }
+  const manager=grant?.active===true&&grant.uid===uid&&grant.role==='manager'&&Array.isArray(grant.units)&&grant.units.includes(unitId);
   const admin=!participantOnly&&grant?.admin===true;
   const path=['qmentumUnits',unitId,'teamAnalyses',
    [year,quarter,indicatorId].join('_')];

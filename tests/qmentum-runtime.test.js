@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createQmentumRepository} from '../src/qmentum-data.js';
 import {emptyInputs,initialDefinitions} from '../src/qmentum-catalog.js';
 
-function fixture() {
+function fixture(canCheckManagement) {
  const app={options:{projectId:'indicadores---sahmt'}},uid='runtime-user',reads=[],transactionReads=[];
  const definitions=initialDefinitions(),docs=new Map([
   ['users/'+uid,{uid,active:true,access:true}],
@@ -22,9 +22,36 @@ function fixture() {
   serverTimestamp:()=>({syntheticTimestamp:true}),
   runTransaction:async(_db,callback)=>callback({get:async path=>{transactionReads.push(path);return snapshot(path);},set:()=>{},update:()=>{}})
  };
- const repo=createQmentumRepository({db:{app},auth,uid,isCurrent:()=>state.current,firestore,writeCommand:async(operation,payload)=>{state.commands.push({operation,payload});return{version:1};}});
+ const repo=createQmentumRepository({db:{app},auth,uid,canCheckManagement,isCurrent:()=>state.current,firestore,writeCommand:async(operation,payload)=>{state.commands.push({operation,payload});return{version:1};}});
  return {repo,auth,uid,docs,reads,transactionReads,state,definitions};
 }
+
+test('a consulta da equipe independe do cadastro de gestão e respeita a autorização de cada leitura',async()=>{
+ const key={unitId:'unit-a',year:2026,quarter:2,indicatorId:'QM01'};
+ const base='qmentumUnits/unit-a/teamAnalyses/2026_2_QM01';
+ for(const mode of ['closed','denied','manager','summaryDenied','receiptDenied','offline','changed']){
+  const f=fixture(()=>mode!=='closed');
+  f.docs.set(base,{phase:'VOTING'});
+  f.docs.set(base+'/private/management',{private:true});
+  const receipt=base+'/receipts/'+f.uid,grant='qmentumAccess/'+f.uid;
+  f.state.beforeRead=path=>{
+   if(mode==='changed'&&path===grant)f.state.current=false;
+   if(mode==='offline'&&path===grant)throw Object.assign(Error('offline'),{code:'unavailable'});
+   if(mode==='denied'&&path===grant||mode==='summaryDenied'&&path===base||mode==='receiptDenied'&&path===receipt)
+    throw Object.assign(Error('denied'),{code:'permission-denied'});
+  };
+  const result=f.repo.teamAnalysis(key,{participantOnly:true});
+  if(['summaryDenied','receiptDenied','offline','changed'].includes(mode)){
+   await assert.rejects(result,mode==='changed'?/SESSION_CHANGED/:mode==='offline'?/offline/:/denied/);
+   continue;
+  }
+  const data=await result;
+  assert.equal(data.manager,mode==='manager');
+  assert.equal(Boolean(data.management),mode==='manager');
+  assert.deepEqual(f.reads,[...(mode==='closed'?[]:[grant]),base,receipt,...(mode==='manager'?[base+'/private/management']:[])]);
+  assert.deepEqual(f.state.commands,[]);
+ }
+});
 
 test('immutable definitions are read once across open, years and explicit definition requests',async()=>{
  const f=fixture();

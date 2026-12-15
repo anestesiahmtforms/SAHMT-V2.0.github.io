@@ -1752,7 +1752,9 @@ async function loadModule(route) {
       if(!current())return;
       const auth=await waitForFcModuleSession(content,{auth:getIndicatorsAuth(),sourceUid:uid,title:'Análises de indicadores',isCurrent:current,restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});
       if(!auth||!current())return;
-      const cleanup=await mountTeamAnalysisDirectory(content,{repository:createQmentumRepository({db:getIndicatorsFirestore(),auth,uid,isCurrent:current}),isCurrent:current});
+      const cleanup=await mountTeamAnalysisDirectory(content,{repository:createQmentumRepository({
+        db:getIndicatorsFirestore(),auth,uid,isCurrent:current,canCheckManagement:()=>operationalContentAllowed('registros/qmentum')
+      }),isCurrent:current});
       if(current())cleanupCurrentModule=cleanup;else cleanup();
     }catch(_){if(current())content.innerHTML='<p role="status">Não foi possível carregar as análises dos indicadores.</p>';}
     return;
