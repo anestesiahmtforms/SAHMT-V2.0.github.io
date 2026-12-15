@@ -5311,10 +5311,14 @@ async function showHomeBirthdays(current){
   const isCurrent=()=>current()&&currentRoute()==='home';
   const {mountBirthdayBanner}=await import('./birthday-banner.js');
   if(!isCurrent())return;
-  stopBirthdayBanner=mountBirthdayBanner({getSession:()=>session,isCurrent,request:async options=>{
+  const callBirthdayApi=async(action,input,options)=>{
     const {callRegistrationApi}=await import('./registration-client.js');
-    return callRegistrationApi({...options,kind:'professional',action:'BIRTHDAYS_TODAY'});
-  }});
+    return callRegistrationApi({...options,kind:'professional',action,input});
+  };
+  stopBirthdayBanner=mountBirthdayBanner({getSession:()=>session,isCurrent,
+    request:options=>callBirthdayApi('BIRTHDAYS_TODAY',{},options),
+    requestWhatsApp:options=>callBirthdayApi('BIRTHDAY_WHATSAPP',{token:options.token},options)
+  });
 }
 async function render() {
   if(typeof isAppUpdateRequired==='function'&&isAppUpdateRequired())return;

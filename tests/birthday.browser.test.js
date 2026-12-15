@@ -16,6 +16,8 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   browser=await (process.env.SAHMT_TEST_BROWSER==='webkit'?webkit:chromium).launch();
   const page=await browser.newPage({viewport:{width:390,height:844}});
   const errors=[];
+  await page.context().route(url=>['wa.me','api.whatsapp.com'].includes(new URL(url).hostname),
+   route=>route.fulfill({status:200,contentType:'text/html',body:'<title>WhatsApp fixture</title>'}));
   page.on('pageerror',error=>errors.push(error.message));
   const origin='http://127.0.0.1:'+vite.httpServer.address().port;
   await page.goto(origin+'/birthday');
@@ -24,12 +26,16 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
    const {mountBirthdayBanner}=await import('/src/birthday-banner.js');
    const {birthdayTime}=await import('/src/birthday-time.js');
    window.calls=0;
+   window.whatsappRequests=0;
    window.names=['Maria Clara de Albuquerque','João Francisco dos Santos'];
+   window.recipients=window.names.map((name,i)=>({name,token:'birthday-token-123'+i}));
    window.start=uid=>{
     window.stopNotice?.();
     const session={status:'signed-in',user:{uid,emailVerified:true},profile:{uid,active:true,access:true}};
     window.stopNotice=mountBirthdayBanner({getSession:()=>session,isCurrent:()=>true,request:async()=>{
-     window.calls++;return {day:birthdayTime().day,names:window.names};
+     window.calls++;return {day:birthdayTime().day,names:window.names,recipients:window.recipients};
+    },requestWhatsApp:async({token})=>{
+     window.whatsappRequests++;window.whatsappToken=token;return {phone:'(31) 99999-0000'};
     }});
    };
    window.start('one');
@@ -39,8 +45,26 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   const dialog=page.locator('.sahmt-birthday');
   await dialog.waitFor({timeout:5000});
   assert.equal(await dialog.locator('.birthday-names div').count(),2);
+  const greeting=dialog.locator('.birthday-bottom p');
+  assert.match(await greeting.innerText(),/A equipe SAHMT deseja um dia especial/);
+  assert.doesNotMatch(await dialog.innerText(),/Este aviso|7:00|pode ser fechado/i);
+  assert.notEqual(await dialog.locator('.birthday-bottom').evaluate(el=>{
+   const style=getComputedStyle(el,'::before');
+   return style.maskImage||style.webkitMaskImage;
+  }),'none');
+  assert.ok((await greeting.boundingBox()).y>=(await dialog.locator('.birthday-names').boundingBox()).y+
+   (await dialog.locator('.birthday-names').boundingBox()).height-1);
   assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   if(process.env.BIRTHDAY_PREVIEW)await page.screenshot({path:'.local-preview/birthday-mobile.png'});
+  const multiPopup=page.waitForEvent('popup');
+  await dialog.getByRole('button',{name:'ENVIAR MENSAGEM!'}).click();
+  const multiWindow=await multiPopup;
+  await multiWindow.waitForURL(url=>['wa.me','api.whatsapp.com'].includes(url.hostname),{waitUntil:'commit'});
+  assert.equal(new URL(multiWindow.url()).searchParams.get('text')?.includes('Maria Clara de Albuquerque')&&
+   new URL(multiWindow.url()).searchParams.get('text')?.includes('João Francisco dos Santos'),true);
+  assert.match(await dialog.locator('.birthday-whatsapp-status').innerText(),/digite @ para marcar/);
+  assert.equal(await page.evaluate(()=>window.whatsappRequests),0);
+  await multiWindow.close();
   await page.getByRole('button',{name:'Sair'}).click();
   await page.evaluate(()=>window.start('one'));
   assert.equal(await dialog.count(),0);
@@ -48,12 +72,23 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   await page.setViewportSize({width:1110,height:720});
   await page.evaluate(()=>{
    document.body.append(document.createElement('dialog'));document.querySelector('dialog').showModal();
-   window.names=['Maria Clara de Albuquerque'];window.start('two');
+   window.names=['Maria Clara de Albuquerque'];window.recipients=[{name:window.names[0],token:'birthday-token-single-1'}];window.start('two');
   });
   assert.equal(await dialog.count(),0);
   await page.evaluate(()=>document.querySelector('dialog').close());
   await dialog.waitFor({timeout:5000});
   if(process.env.BIRTHDAY_PREVIEW)await page.screenshot({path:'.local-preview/birthday-desktop.png'});
+  const directPopup=page.waitForEvent('popup');
+  await dialog.getByRole('button',{name:'ENVIAR MENSAGEM!'}).click();
+  const directWindow=await directPopup;
+  await directWindow.waitForURL(url=>['wa.me','api.whatsapp.com'].includes(url.hostname),{waitUntil:'commit'});
+  const directUrl=new URL(directWindow.url());
+  assert.equal(directUrl.hostname==='wa.me'?directUrl.pathname.slice(1):directUrl.searchParams.get('phone'),'5531999990000');
+  assert.match(directUrl.searchParams.get('text')||'',/Feliz aniversário, Maria Clara de Albuquerque!/);
+  assert.equal(await page.evaluate(()=>window.whatsappRequests),1);
+  assert.equal(await page.evaluate(()=>window.whatsappToken),'birthday-token-single-1');
+  assert.match(await dialog.locator('.birthday-whatsapp-status').innerText(),/Conversa aberta no WhatsApp/);
+  await directWindow.close();
   await page.getByRole('button',{name:'Fechar homenagem'}).click();
   await page.clock.fastForward(17*3600000);
   assert.equal(await dialog.count(),0);

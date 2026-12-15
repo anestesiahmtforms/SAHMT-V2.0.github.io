@@ -15,14 +15,39 @@
 }
 .sahmt-birthday::backdrop { background:#031b36bf; backdrop-filter:blur(4px); }
 .birthday-art { position:relative; }
-.birthday-top,.birthday-middle,.birthday-bottom {
+.birthday-top,.birthday-middle,.birthday-bottom::before {
   background-image:url('/assets/aniversario-sahmt.png');
   background-size:100% 50cqw;
   background-position:center top;
   background-repeat:no-repeat;
 }
 .birthday-top {height:25.8cqw;}
-.birthday-bottom {height:16cqw;background-position:center bottom;}
+.birthday-bottom {
+  position:relative;
+  display:grid;
+  place-items:center;
+  min-height:16cqw;
+  isolation:isolate;
+}
+/* Keep only the gift and cake from the footer. The greeting flows as real text. */
+.birthday-bottom::before {
+  content:"";
+  position:absolute;
+  inset:0 0 auto;
+  height:16cqw;
+  background-position:center bottom;
+  mask-image:linear-gradient(to right,black 21%,transparent 23%,transparent 77%,black 79%);
+  z-index:-1;
+}
+.sahmt-birthday .birthday-bottom p {
+  width:54%;
+  margin:0;
+  padding:clamp(9px,1.7cqw,18px) 0;
+  color:#072f71;
+  font:650 clamp(13px,2.55cqw,25px)/1.25 system-ui,sans-serif;
+  text-align:center;
+  text-wrap:balance;
+}
 .birthday-middle {
   min-height:8.2cqw;
   background-size:100% 609.756%;
@@ -33,7 +58,7 @@
 .birthday-names {
   box-sizing:border-box;
   width:53.8%;
-  padding:.7cqw 2.3cqw;
+  padding:max(5px,.85cqw) 2.3cqw;
   border-radius:4.2cqw;
   display:grid;
   align-content:center;
@@ -42,7 +67,7 @@
   text-wrap:balance;
   overflow-wrap:anywhere;
 }
-.birthday-names div+div {border-top:1px solid #347bb44a;margin-top:.6cqw;padding-top:.6cqw;}
+.birthday-names div+div {border-top:1px solid #347bb44a;margin-top:max(4px,.6cqw);padding-top:max(4px,.6cqw);}
 .sahmt-birthday .birthday-x {
   position:absolute;
   top:.8cqw;right:1cqw;
@@ -52,9 +77,33 @@
   box-shadow:none;
   cursor:pointer;
 }
-.sahmt-birthday .birthday-leave {
+.birthday-actions {
   position:sticky;
   bottom:0;
+  z-index:2;
+  display:grid;
+  gap:5px;
+  padding-top:5px;
+  background:#fff;
+}
+.sahmt-birthday .birthday-whatsapp {
+  background:#0c6b3e;
+  color:white;
+  font:750 16px/1.2 system-ui,sans-serif;
+  border:0;
+  width:100%;
+  padding:12px;
+  cursor:pointer;
+}
+.sahmt-birthday .birthday-whatsapp:disabled {opacity:.72;cursor:wait;}
+.sahmt-birthday .birthday-whatsapp-status {
+  margin:0;
+  padding:0 10px 5px;
+  color:#244561;
+  font:600 13px/1.35 system-ui,sans-serif;
+}
+.sahmt-birthday .birthday-whatsapp-status:empty {display:none;}
+.sahmt-birthday .birthday-leave {
   background:#073577;
   color:white;
   font:700 17px/1.25 system-ui,sans-serif;

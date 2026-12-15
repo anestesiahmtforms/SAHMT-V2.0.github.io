@@ -1,4 +1,4 @@
-import {todayBirthdays} from './birthdays.js';
+import {birthdayWhatsApp,todayBirthdays} from './birthdays.js';
 import {Buffer} from 'node:buffer';
 import {GOOGLE_PROJECT_CONFIG} from '../src/google-project-auth-config.js';
 import {assertConvocationFolderReadable,readFunctionalConvocationPolicy} from '../server/convocation-folder-policy.js';
@@ -14,8 +14,9 @@ const drivePath = '/v1/registration-drive';
 const professionalPath = '/v1/professional-registration';
 const actions = {
  [drivePath]:new Set(['LIST_OWN','LIST_SUBJECT','UPLOAD']),
- [professionalPath]:new Set(['BOOTSTRAP','SAVE','LIST','DETAIL','BIRTHDAYS_TODAY',...professionalObligationActions])
+ [professionalPath]:new Set(['BOOTSTRAP','SAVE','LIST','DETAIL','BIRTHDAYS_TODAY','BIRTHDAY_WHATSAPP',...professionalObligationActions])
 };
+const birthdayActions=new Set(['BIRTHDAYS_TODAY','BIRTHDAY_WHATSAPP']);
 const fail = (code, status) => Object.assign(Error(code), {code,status});
 const object = value => typeof value === 'object' && value !== null && !Array.isArray(value);
 export const isFcRegistrationPath = path => Object.hasOwn(actions, path);
@@ -79,22 +80,29 @@ export function createFcRegistrationHandler({fetchImpl = fetch, verify = verifyT
   if (request.method === 'OPTIONS') return new Response(null,{status:204,headers:{...headers,
    'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'600'}});
   if (request.method !== 'POST') return send({code:'REGISTRATION_METHOD_DENIED'},405);
-  if (env.FC_PROFESSIONAL_REGISTRATION_ENABLED !== 'true') return send({code:'REGISTRATION_UNAVAILABLE'},503);
   try {
    if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') || '')) throw fail('REGISTRATION_INVALID_INPUT',400);
    const isDrive = path === drivePath;
    const body = await readInput(request,isDrive ? 8 * 1024 * 1024 : 64 * 1024);
    if (!object(body) || Object.keys(body).length !== 2 || !Object.hasOwn(body,'action') || !object(body.input) ||
        !actions[path].has(body.action)) throw fail('REGISTRATION_INVALID_INPUT',400);
+   const isBirthday=birthdayActions.has(body.action);
+   if (isBirthday ? env.FC_BIRTHDAYS_ENABLED !== 'true' : env.FC_PROFESSIONAL_REGISTRATION_ENABLED !== 'true')
+    return send({code:'REGISTRATION_UNAVAILABLE'},503);
    const identity = await verify(request.headers.get('Authorization'),{
     apiKey:GOOGLE_PROJECT_CONFIG.FC.config.apiKey,projectId:REGISTRATION_PROJECT,fetchImpl
    });
    if (!runtimes.has(env)) runtimes.set(env,build(env,fetchImpl));
    const {store,professional,drive,checkAvailability=policy=>assertConvocationFolderReadable(policy,folder)} = runtimes.get(env);
-   if (body.action==='BIRTHDAYS_TODAY'){
-    if(Object.keys(body.input).length)return send({code:'REGISTRATION_INVALID_INPUT'},400);
+   if (isBirthday){
+    const validInput=body.action==='BIRTHDAYS_TODAY'
+     ?Object.keys(body.input).length===0
+     :Object.keys(body.input).length===1&&typeof body.input.token==='string';
+    if(!validInput)return send({code:'REGISTRATION_INVALID_INPUT'},400);
     await registrationActor(store,identity);
-    return send(await todayBirthdays(store));
+    return send(body.action==='BIRTHDAYS_TODAY'
+     ?await todayBirthdays(store)
+     :await birthdayWhatsApp(store,body.input.token));
    }
    if (!isDrive && !professionalObligationActions.has(body.action))
     await checkFolder(store,await registrationActor(store,identity),checkAvailability);

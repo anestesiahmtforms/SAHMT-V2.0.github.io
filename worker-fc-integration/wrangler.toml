@@ -19,6 +19,7 @@ new_sqlite_classes = ["FcIntegrationAdmissionState"]
 FC_INTEGRATION_ENABLED = "true"
 QMENTUM_WRITE_ENABLED = "true"
 OCCURRENCE_SCORING_ENABLED = "true"
+FC_BIRTHDAYS_ENABLED = "true"
 FC_MODULE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbypyEIHiUM7Ouh1NT9djsnTPWbPiyPHv-BiEYZdyoKcqrgOEwiQFUq2i3O03DzddnjdDg/exec"
 # Target configuration for the reviewed service cutover. The existing backend
 # and exclusive performance scheduler execute as the FC owner. HMAC secrets
