@@ -27,20 +27,25 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
    const {birthdayTime}=await import('/src/birthday-time.js');
    window.calls=0;
    window.whatsappRequests=0;
+   window.cardWhatsappRequests=0;
    window.names=['Maria Clara de Albuquerque','João Francisco dos Santos'];
    window.recipients=window.names.map((name,i)=>({name,token:'birthday-token-123'+i}));
    window.start=uid=>{
     window.stopNotice?.();
     const session={status:'signed-in',user:{uid,emailVerified:true},profile:{uid,active:true,access:true}};
     window.stopNotice=mountBirthdayBanner({getSession:()=>session,isCurrent:()=>true,request:async()=>{
-     window.calls++;return {day:birthdayTime().day,names:window.names,recipients:window.recipients};
+     window.calls++;
+     if(window.manualCard)return {day:birthdayTime().day,birthdayCard:null,manualCard:window.manualCard};
+     return {day:birthdayTime().day,names:window.names,recipients:window.recipients};
     },requestWhatsApp:async({token})=>{
      window.whatsappRequests++;window.whatsappToken=token;return {phone:'(31) 99999-0000'};
+    },requestCardWhatsApp:async({cardId,token})=>{
+     window.cardWhatsappRequests++;window.manualCardToken=token;window.manualCardId=cardId;return {phone:'(31) 99999-1111'};
     }});
    };
    window.start('one');
   });
-  assert.equal(await page.evaluate(()=>window.calls),0);
+  assert.equal(await page.evaluate(()=>window.calls),1);
   await page.clock.fastForward(6200);
   const dialog=page.locator('.sahmt-birthday');
   await dialog.waitFor({timeout:5000});
@@ -68,7 +73,7 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   await page.getByRole('button',{name:'Sair'}).click();
   await page.evaluate(()=>window.start('one'));
   assert.equal(await dialog.count(),0);
-  assert.equal(await page.evaluate(()=>window.calls),1);
+  assert.equal(await page.evaluate(()=>window.calls),3);
   await page.setViewportSize({width:1110,height:720});
   await page.evaluate(()=>{
    document.body.append(document.createElement('dialog'));document.querySelector('dialog').showModal();
@@ -96,6 +101,24 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   await dialog.waitFor({timeout:5000});
   await page.evaluate(()=>{window.names=[];window.start('three');});
   assert.equal(await dialog.count(),0);
+  await page.evaluate(()=>{
+   window.manualCard={id:'manual-card-1234567890abcd',kind:'SOLIDARITY',templateId:'solidarity-soft',
+    title:'Estamos com você',message:'Conte com o carinho da equipe.',names:['Ana Exemplo'],
+    recipients:[{name:'Ana Exemplo',token:'manual-token-123456789'}]};
+   window.start('four');
+  });
+  await dialog.waitFor({timeout:5000});
+  assert.equal(await dialog.getAttribute('data-template'),'solidarity-soft');
+  assert.match(await dialog.locator('.birthday-headline').innerText(),/Estamos com você/);
+  assert.match(await dialog.locator('.birthday-bottom p').innerText(),/Conte com o carinho/);
+  const manualPopup=page.waitForEvent('popup');
+  await dialog.getByRole('button',{name:'ENVIAR MENSAGEM!'}).click();
+  const manualWindow=await manualPopup;await manualWindow.waitForURL(url=>url.hostname==='wa.me',{waitUntil:'commit'});
+  assert.equal(new URL(manualWindow.url()).pathname.slice(1),'5531999991111');
+  assert.match(new URL(manualWindow.url()).searchParams.get('text')||'',/Estamos com você Ana Exemplo!/);
+  assert.equal(await page.evaluate(()=>window.cardWhatsappRequests),1);
+  await manualWindow.close();await dialog.getByRole('button',{name:'Sair'}).click();
+  await page.evaluate(()=>window.start('four'));assert.equal(await dialog.count(),0);
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await vite.close();}
 });

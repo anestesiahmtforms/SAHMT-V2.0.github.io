@@ -141,6 +141,7 @@ const labels = {
   training: ['Desempenho', 'Pontuação, participações e atividades'],
   occurrences: ['REGISTROS E ANÁLISES DE OCORRÊNCIAS', 'Relatos e análises'],
   people: ['Pessoas', 'Contatos, cadastros e gestão de usuários'],
+  'community-cards': ['Cartões e homenagens', 'Agenda de aniversários e mensagens da equipe'],
   offline: ['Acesso', 'Conexão e acesso aos projetos']
 };
 const userPermissions = [
@@ -750,20 +751,21 @@ function loginView() {
 }
 
 function moduleCards() {
-  const permissionFor = {events: ['eventsRead', 'eventsWrite', 'eventsCatalogManage'], labels: ['labelsRead', 'labelsWrite', 'labelsManage'], management: ['admin'], checklist: ['checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage'], training: ['trainingsRead', 'trainingsManage'], people: ['peopleManage'], admin: ['usersManage']};
+  const permissionFor = {events: ['eventsRead', 'eventsWrite', 'eventsCatalogManage'], labels: ['labelsRead', 'labelsWrite', 'labelsManage'], management: ['admin'], checklist: ['checklistRead', 'checklistWrite', 'checklistSign', 'checklistManage'], training: ['trainingsRead', 'trainingsManage'], people: ['peopleManage'], 'community-cards':['admin'], admin: ['usersManage']};
   const commonUserActive = session.status === 'signed-in' && session.profile?.active === true && session.profile?.access === true;
   const commonModules = commonUserActive ? ['schedule', 'management', ...(typeof fhLabelsEnabled !== 'undefined' && fhLabelsEnabled ? ['labels'] : []), ...(typeof fgChecklistEnabled !== 'undefined' && fgChecklistEnabled ? ['checklist'] : [])] : [];
   const moduleIcons = {schedule: 'assets/modules/home-calendar.svg', labels: 'assets/modules/home-lens.svg', occurrences: 'assets/modules/home-occurrences.svg', management: 'assets/modules/home-brain-light.svg', checklist: 'assets/modules/home-qr.svg'};
   const homeOrder = ['checklist','schedule','labels','occurrences','management'];
   return [...Object.entries(labels), ['schedule', ['Escala diária', 'Consultar escala e eventos do dia']]].filter(([route]) => !['events', 'people', 'admin', 'qmentum', 'fg-performance', 'fc-performance'].includes(route)
     && !['training', 'management-hub'].includes(route)
+    && route!=='community-cards'
     && (route === 'occurrences' ? hasOccurrencePermission() :
       (commonModules.includes(route) || permissionFor[route]?.some(can)) &&
       (route === 'management' || featureEnabledForRoute(route, appFeatures))))
     .sort(([a], [b]) => homeOrder.indexOf(a) - homeOrder.indexOf(b)).map(([route, [title, subtitle]]) => {
     const folderState=typeof operationalFolderState==='function'?operationalFolderState(operationalRouteFolder(route)):null;
     return `<button class="module-card" data-route="${route === 'management' ? 'management-hub' : route}" aria-description="${escapeHtml(subtitle)}" data-folder-state="${folderState||''}"${typeof operationalFolderRouteAllowed==='function'&&!operationalFolderRouteAllowed(route==='management'?'management-hub':route)?' disabled aria-disabled="true"':route === 'management' && !canUseGovernanceHub(session) && !canUseVacationModule(session) ? ' disabled aria-disabled="true" title="Governança temporariamente indisponível para este perfil"' : ''}>
-    ${moduleIcons[route] ? `<img class="module-icon" src="${import.meta.env.BASE_URL}${moduleIcons[route]}" alt="" width="40" height="40" loading="lazy" decoding="async">` : `<span class="module-mark" aria-hidden="true">${{training:'DE',people:'PS',admin:'AD'}[route]}</span>`}
+    ${moduleIcons[route] ? `<img class="module-icon" src="${import.meta.env.BASE_URL}${moduleIcons[route]}" alt="" width="40" height="40" loading="lazy" decoding="async">` : `<span class="module-mark" aria-hidden="true">${{training:'DE',people:'PS',admin:'AD','community-cards':'CH'}[route]}</span>`}
     <span><strong>${title}</strong><small>${subtitle}</small></span><span class="arrow" aria-hidden="true">›</span>
   </button>`;}).join('');
 }
@@ -773,8 +775,8 @@ function hasOccurrencePermission() {
 }
 
 function managementUtilityCards() {
-  // Pessoas, Administração and update controls are accessed through the FI Central.
-  return '';
+  if(deployment.target!=='FA'||session.accountMode==='team'||!can('admin')||!fcProfessionalRegistrationEnabled)return '';
+  return '<button class="module-card" data-route="community-cards" aria-description="Agenda de aniversários e publicação de homenagens"><span class="module-mark" aria-hidden="true">CH</span><span><strong>Cartões e homenagens</strong><small>Agenda de aniversários e mensagens da equipe</small></span><span class="arrow" aria-hidden="true">›</span></button>';
 }
 
 function can(permission) {
@@ -2005,6 +2007,22 @@ async function loadModule(route) {
       observer.observe(entry, {attributes: true, attributeFilter: ['open']});
       if (entry.open) void loadLabelStaffCatalog();
     }
+    return;
+  }
+  if(route==='community-cards'){
+    const uid=session.user?.uid,generation=evaluationModuleGeneration,content=document.querySelector('#module-content');
+    const current=()=>generation===evaluationModuleGeneration&&content?.isConnected&&currentRoute()===route&&
+      session.status==='signed-in'&&!session.validatingProfile&&!session.offline&&session.user?.uid===uid&&
+      session.profile?.active===true&&session.profile?.access===true&&session.accountMode!=='team'&&can('admin');
+    if(deployment.target!=='FA'||!fcProfessionalRegistrationEnabled||!current()){if(currentRoute()===route)navigate('home');return;}
+    const {mountCommunityCardAdmin}=await import('./community-card-admin.js');
+    if(!current())return;
+    const host=document.createElement('div');content.replaceChildren(host);
+    const request=async(action,input,options={})=>{
+      const {callRegistrationApi}=await import('./registration-client.js');
+      return callRegistrationApi({uid,isCurrent:current,kind:'professional',action,input,signal:options.signal});
+    };
+    cleanupCurrentModule=mountCommunityCardAdmin(host,{request,isCurrent:current});
     return;
   }
   if (route === 'people') {
@@ -5317,7 +5335,8 @@ async function showHomeBirthdays(current){
   };
   stopBirthdayBanner=mountBirthdayBanner({getSession:()=>session,isCurrent,
     request:options=>callBirthdayApi('BIRTHDAYS_TODAY',{},options),
-    requestWhatsApp:options=>callBirthdayApi('BIRTHDAY_WHATSAPP',{token:options.token},options)
+    requestWhatsApp:options=>callBirthdayApi('BIRTHDAY_WHATSAPP',{token:options.token},options),
+    requestCardWhatsApp:options=>callBirthdayApi('CARD_WHATSAPP',{cardId:options.cardId,token:options.token},options)
   });
 }
 async function render() {
@@ -5563,7 +5582,7 @@ async function render() {
     }catch{if(isCurrent()){const host=document.querySelector('#fi-control-content');host.innerHTML='<p role="status">Não foi possível abrir esta tela.</p><button type="button" class="secondary-button">'+(searchOnly?'Voltar à Home':'Voltar à Governança')+'</button>';host.querySelector('button').addEventListener('click',()=>navigate(searchOnly?'home':'management-hub'));}}
     return;
   }
-  if(!authLimited&&typeof operationalFolderRouteAllowed==='function'&&!operationalFolderRouteAllowed(requestedRoute)&&!(requestedRoute==='people'&&can('usersManage'))){
+  if(!authLimited&&typeof operationalFolderRouteAllowed==='function'&&!operationalFolderRouteAllowed(requestedRoute)&&!(requestedRoute==='people'&&(can('usersManage')||can('admin')))&&!(requestedRoute==='community-cards'&&can('admin'))){
     app.innerHTML='<main class="main-content"><button type="button" class="secondary-button" data-folder-return>VOLTAR</button></main>';
     app.querySelector('[data-folder-return]')?.addEventListener('click',()=>navigate('home'));
     return;
@@ -5571,7 +5590,7 @@ async function render() {
   if(!authLimited&&requestedRoute==='people'){
     if(session.validatingProfile){renderOnlineGate();return;}
     if(session.profile?.active!==true||session.profile?.access!==true||session.accountMode==='team'||
-       (fiAdminControlEnabled&&!can('admin'))||(!can('peopleManage')&&!can('usersManage'))){navigate('home');return;}
+       (fiAdminControlEnabled&&!can('admin'))||(!can('peopleManage')&&!can('usersManage')&&!can('admin'))){navigate('home');return;}
     if(deployment.target==='FB'){navigate('people');return;}
   }
   if(requestedRoute!=='year-end-schedule')yearEndStartup.setSession({...session,status:'signed-out'});
@@ -5611,7 +5630,8 @@ async function render() {
     navigate('home');
     return;
   }
-  if(!authLimited&&typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed(requestedRoute)&&!['functional','occurrences'].includes(requestedRoute)&&!(requestedRoute==='people'&&can('usersManage'))){
+  if(!authLimited&&requestedRoute==='community-cards'&&(!can('admin')||session.accountMode==='team'||deployment.target!=='FA'||!fcProfessionalRegistrationEnabled)){navigate('home');return;}
+  if(!authLimited&&typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed(requestedRoute)&&!['functional','occurrences'].includes(requestedRoute)&&!(requestedRoute==='people'&&(can('usersManage')||can('admin')))&&!(requestedRoute==='community-cards'&&can('admin'))){
     const folder=operationalRouteFolder(requestedRoute);
     app.innerHTML='<main class="main-content">'+renderOperationalFolderDirectory(folder,{folderState:operationalFolderState,allowed:id=>id!=='operacao/checklist/desempenho'||canOpenRestrictedModule('fg-performance')})+'<button type="button" class="secondary-button" data-folder-return>VOLTAR</button></main>';
     app.querySelector('[data-folder-return]')?.addEventListener('click',()=>navigate('home'));
