@@ -85,7 +85,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export function requestFunctionalEvaluation(){}
   `,
   'communication-client.js':`
-    export function createCommunicationClient(){return {dispose(){},request:async()=>{window.ffReads=(window.ffReads||0)+1;return {people:[{uid:'fixture',name:'Teste',institutionalGroup:window.fixtureGroup||'team',items:[]}]};}};}
+    export function createCommunicationClient(){return {dispose(){},request:async action=>{if(action==='ACTIVITY_RANKING')window.ffReads=(window.ffReads||0)+1;return {people:[{uid:'fixture',name:'Teste',institutionalGroup:window.fixtureGroup||'team',items:[]}]};}};}
   `
  };
  const server=await createServer({configFile:false,base:'/',cacheDir:'.local-preview/vite-fk-continuity',
@@ -116,6 +116,9 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   await page.goto(origin+'/fk-fixture#/functional',{timeout:40000});
   const tap=selector=>page.locator(selector).tap();
   await tap('[data-fk-open-topics]');
+  const topics=page.locator('[data-fk-topics]');
+  const cardKeys=()=>topics.locator('[data-fk-source]').evaluateAll(items=>items.map(item=>item.dataset.fkSource));
+  const effectiveKeys=await cardKeys();
   assert.equal(await page.evaluate(()=>window.mandatoryBanners),1);
   await tap('[data-fk-activities]');
   await page.getByRole('button',{name:'Efetivos',exact:true}).tap();
@@ -145,19 +148,34 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   await tap('[data-fk-activities]');
   await page.evaluate(()=>window.notifyProfile({status:'blocked',profile:{active:false,access:false}}));
   await page.locator('#functional-dialog').waitFor({state:'detached'});
+  const hub=page.locator('.management-hub-dialog[data-panel="home"]');
+  const homeLabels=()=>hub.locator('.management-hub-label').allTextContents();
+  async function openHome(query){
+   await page.goto(origin+'/fk-fixture?'+query+'#/home',{timeout:40000});
+   await page.locator('.module-card[data-route="management-hub"]').waitFor();
+   const routes=await page.locator('.module-card').evaluateAll(cards=>cards.map(card=>card.dataset.route));
+   await tap('.module-card[data-route="management-hub"]');
+   return routes;
+  }
+  const effectiveHome=await openHome('effective=1');
+  await hub.waitFor();
+  const effectiveMenu=await homeLabels();
   for(const [group,label] of [['resident','Residentes'],['substitute','Substitutos']]){
-   await page.goto(origin+'/fk-fixture?group='+group+'#/management-hub',{timeout:40000});
-   const hub=page.locator('.management-hub-dialog[data-panel="home"]');
+   assert.deepEqual(await openHome('group='+group),effectiveHome);
    await hub.waitFor();
    assert.equal(await page.getByText(/Perfil de teste|Somente consulta/).count(),0);
-   const shortcut=pattern=>hub.locator('[data-hub-item]').filter({hasText:pattern});
-   const activity=shortcut(/DESEMPENHO EM ATIVIDADES/);
-   assert.ok((await activity.innerText()).includes(label.toUpperCase()));
-   for(const name of [/DOSIMETRIA/,/CADASTRO PROFISSIONAL/,/CADASTRO EPIDEMIOLÓGICO/,/HISTÓRICO VACINAL/,/CLIMA ORGANIZACIONAL/,/ESTRESSE E FADIGA/])
-    assert.ok(await shortcut(name).isEnabled());
-   assert.equal(await page.evaluate(()=>window.rankingReads||window.doseReads||0),0);
-   assert.equal(await page.evaluate(()=>window.ffReads||0),0);
-   await activity.tap();
+   assert.deepEqual(await homeLabels(),effectiveMenu);
+   assert.equal(await hub.getByText(/DOSIMETRIA|CADASTRO|VACINAL|CLIMA|FADIGA|DESEMPENHO EM ATIVIDADES/i).count(),0);
+   await hub.getByText('FUNCIONAL',{exact:true}).tap();
+   await tap('[data-fk-open-topics]');
+   assert.deepEqual(await cardKeys(),effectiveKeys.filter(key=>!['performance','notifications'].includes(key)));
+   assert.equal(await page.locator('[data-fk-team],[data-fk-dose-admin]').count(),0);
+   assert.deepEqual(await page.evaluate(()=>[window.rankingReads||0,window.doseReads||0,window.ffReads||0]),[0,0,0]);
+   const activity=async()=>{
+    await tap('[data-fk-activities]');
+    await page.getByRole('button',{name:label,exact:true}).tap();
+   };
+   await activity();
    await page.locator('[data-fk-activity-person]').waitFor();
    assert.equal(await page.locator('#fk-detail-title').textContent(),'Classificação · '+label);
    assert.equal(await page.locator('.functional-ranking-groups button').count(),1);
@@ -172,22 +190,31 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    assert.equal(await page.evaluate(()=>window.rankingReads),2);
    await tap('.functional-detail-back');
    await tap('.functional-detail-back');
-   await hub.waitFor();
-   await shortcut(/DOSIMETRIA/).tap();
+   await tap('.functional-detail-back');
+   await topics.waitFor();
+   await tap('[data-fk-source="dosimetry"]');
    await page.locator('[data-fk-dose-year]').waitFor();
    assert.equal(await page.evaluate(()=>window.doseSubject),uid);
    assert.equal(await page.evaluate(()=>window.doseReads),1);
    assert.equal(await page.evaluate(()=>window.mandatoryBanners||0),0);
    await tap('.functional-detail-back');
-   await hub.waitFor();
-   for(const [name,panel] of [[/CADASTRO PROFISSIONAL/,'professional'],[/CADASTRO EPIDEMIOLÓGICO/,'epidemiological'],
-     [/HISTÓRICO VACINAL/,'vaccinationHistory'],[/CLIMA ORGANIZACIONAL/,'climateForm'],[/ESTRESSE E FADIGA/,'stressForm']]){
-    await shortcut(name).tap();
+   const targets={professionalRegistration:'professional',vaccination:'vaccinationHistory',climate:'climateForm',stress:'stressForm',epidemiological:'epidemiological'};
+   for(const [key,panel] of Object.entries(targets)){
+    await tap('[data-fk-source="'+key+'"]');
     await page.locator('.management-hub-dialog[data-panel="'+panel+'"]').waitFor();
+    await page.evaluate(()=>window.notifyFolders());
     await tap('[data-hub-back]');
-    await hub.waitFor();
+    await topics.waitFor();
+    assert.equal(await page.locator('.management-hub-dialog').count(),0);
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.fkSource),key);
    }
-   await activity.tap();
+   assert.equal(await page.evaluate(()=>window.rankingReads),2);
+   assert.equal(await page.evaluate(()=>window.ffReads),1);
+   await tap('#functional-dialog [data-route="management-hub"]');
+   await hub.waitFor();
+   await hub.getByText('FUNCIONAL',{exact:true}).tap();
+   await tap('[data-fk-open-topics]');
+   await activity();
    await page.locator('[data-fk-activity-person]').waitFor();
    await page.evaluate(()=>{window.disabledFolder='funcional/desempenho';window.notifyFolders();});
    await page.locator('#fk-detail-title[data-folder-state="inactive"]').waitFor();

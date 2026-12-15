@@ -1523,15 +1523,42 @@ function showScheduleContacts(contacts, context = {}) {
 }
 
 const readConsultationsAccess=createConsultationsAccessReader({request:async options=>{const {callVacationsApi}=await import('./vacations-2027-client.js');return callVacationsApi(options);}});
-// Download code only. No database work until a participant selects a group.
-function prepareRankingEntry(){
-  return Promise.all([import('./functional-ui.js'),import('./communication-client.js'),
-    import('./fi-control-client.js'),import('./functional-contribution-scores.js'),import('./firebase-auth.js')])
-    .then(([ui,communication,,,firebase])=>group=>ui.startDirectRanking(group,firebase.auth,communication.createCommunicationClient))
-    .catch(()=>null);
-}
-
 async function loadModule(route) {
+  function activityServices({uid,currentHub,surveyParticipant,professionalAllowed,epidemiologicalAllowed,requiredActivity=null,inRequiredRegistration=()=>false}){
+    return {
+      performSurvey:async(survey,action,response)=>{
+        const {callInstitutionalSurvey}=await import('./institutional-survey-client.js');
+        const result=await callInstitutionalSurvey({uid,isCurrent:()=>currentHub()&&(action==='GET_PERFORMANCE'||surveyParticipant),survey,action,response});
+        if(action==='SUBMIT'&&result?.accepted===true)window.dispatchEvent(new Event('communication:activity-completed'));
+        return result;
+      },
+      openOccupationalHistory:async(host,panel,isCurrent,onBack)=>{
+        const vaccination=panel==='vaccinationHistory';
+        const module=await(vaccination?import('./vaccination.js'):import('./dosimetry.js'));
+        if(!currentHub()||!isCurrent())return()=>{};
+        const mount=module.mountVaccination;
+        const user=session.user;
+        const requiredYear=vaccination&&requiredActivity?Number(new URLSearchParams(location.hash.split('?')[1]).get('year')):undefined;
+        return mount(host,{user,profile:session.profile,onBack,requiredYear,
+          onSaved:()=>window.dispatchEvent(new Event('communication:activity-completed')),clientFactory:async()=>{
+          const {createVaccinationClient}=await import('./vaccination-client.js');
+          return createVaccinationClient(user,{isCurrent:()=>currentHub()&&isCurrent()});
+        }});
+      },
+      performRegistration:async(kind,action,input,signal)=>{
+        const {callRegistrationApi}=await import('./registration-client.js');
+        const normalAccess=kind==='epidemiological'?epidemiologicalAllowed:professionalAllowed;
+        // The registration services check current membership, including when an open
+        // mandatory form outlives a temporary delay reading the local directory.
+        const result=await callRegistrationApi({uid,isCurrent:()=>currentHub()&&(normalAccess||inRequiredRegistration(kind)),kind,action,input,signal});
+        const surveySubmitted=kind==='epidemiological'&&action==='SUBMIT'&&result?.accepted===true;
+        const registrationSaved=kind==='professional'&&action==='SAVE'&&result?.record;
+        if(surveySubmitted||registrationSaved)window.dispatchEvent(new Event('communication:activity-completed'));
+        return result;
+      },
+      isSurveySessionCurrent:()=>currentHub(),
+    };
+  }
   if (route.startsWith('modulo/')) {
     const generation = evaluationModuleGeneration;
     cleanupCurrentModule = moduleHost.open(route, document.querySelector('#module-content'), () => session,
@@ -1577,9 +1604,6 @@ async function loadModule(route) {
       deployment.target==='FA'&&affiliation==='team';
     const epidemiologicalAllowed=affiliation==='team';
     const groupRegistrations=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
-    let rankingEntry;
-    if(functionalEnabled&&groupRegistrations&&typeof prepareRankingEntry==='function')
-      void prepareRankingEntry().then(start=>{if(currentHub())rankingEntry=start;});
     const surveyParticipant=epidemiologicalAllowed||groupRegistrations;
     const fiAdministrator=typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&!participantOnly&&can('admin');
     const [consultationsAllowed,functionalAccess,analysisDelegate]=await Promise.all([
@@ -1635,45 +1659,10 @@ async function loadModule(route) {
         const result=await callVacationsApi({uid,isCurrent:()=>currentHub()&&consultationsAllowed,action,input,signal});
         return participantOnly?{...result,isAdmin:false}:result;
       },
-      performSurvey:async(survey,action,response)=>{
-        const {callInstitutionalSurvey}=await import('./institutional-survey-client.js');
-        const result=await callInstitutionalSurvey({uid,isCurrent:()=>currentHub()&&(action==='GET_PERFORMANCE'||surveyParticipant),survey,action,response});
-        if(action==='SUBMIT'&&result?.accepted===true)window.dispatchEvent(new Event('communication:activity-completed'));
-        return result;
-      },
-      openOccupationalHistory:async(host,panel,isCurrent,onBack)=>{
-        const vaccination=panel==='vaccinationHistory';
-        const module=await(vaccination?import('./vaccination.js'):import('./dosimetry.js'));
-        if(!currentHub()||!isCurrent())return()=>{};
-        const mount=module.mountVaccination;
-        const user=session.user;
-        const requiredYear=vaccination&&requiredActivity?Number(new URLSearchParams(location.hash.split('?')[1]).get('year')):undefined;
-        return mount(host,{user,profile:session.profile,onBack,requiredYear,
-          onSaved:()=>window.dispatchEvent(new Event('communication:activity-completed')),clientFactory:async()=>{
-          const {createVaccinationClient}=await import('./vaccination-client.js');
-          return createVaccinationClient(user,{isCurrent:()=>currentHub()&&isCurrent()});
-        }});
-      },
-      performRegistration:async(kind,action,input,signal)=>{
-        const {callRegistrationApi}=await import('./registration-client.js');
-        const normalAccess=kind==='epidemiological'?epidemiologicalAllowed||groupRegistrations:professionalAllowed;
-        // The registration services check current membership, including when an open
-        // mandatory form outlives a temporary delay reading the local directory.
-        const result=await callRegistrationApi({uid,isCurrent:()=>currentHub()&&(normalAccess||inRequiredRegistration(kind)),kind,action,input,signal});
-        const surveySubmitted=kind==='epidemiological'&&action==='SUBMIT'&&result?.accepted===true;
-        const registrationSaved=kind==='professional'&&action==='SAVE'&&result?.record;
-        if(surveySubmitted||registrationSaved)window.dispatchEvent(new Event('communication:activity-completed'));
-        return result;
-      },
-      isSurveySessionCurrent:()=>currentHub(),
+      ...activityServices({uid,currentHub,surveyParticipant,professionalAllowed,epidemiologicalAllowed:epidemiologicalAllowed||groupRegistrations,requiredActivity,inRequiredRegistration}),
       access:{peopleManagement,fiControl:fiAdministrator||analysisDelegate,inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
-      participantGroup:groupRegistrations?affiliation:null,
-      onNavigate:(route,panel)=>{
-        const direct=route==='functional'&&panel==='activities'&&rankingEntry&&currentHub();
-        const navigation=navigate(route,route==='functional-evaluation'?{panel:'pessoas'}:{panel});
-        if(direct&&location.hash==='#/functional/activities')rankingEntry(affiliation);
-        return navigation;
-      },onExit:()=>navigate('home'),onPanelChange:panel=>{
+      onNavigate:route=>navigate(route,route==='functional-evaluation'?{panel:'pessoas'}:{}),
+      onExit:()=>navigate('home'),onPanelChange:panel=>{
         if(!canUseGovernanceHub(session)&&panel==='home'){navigate('home');return;}
         const prefix='#/management-hub'+(panel==='home'?'':'/'+panel);
         if(!location.hash.startsWith(prefix+'/required/')){
@@ -1703,7 +1692,18 @@ async function loadModule(route) {
       await readOwnInstitutionalGroup(session.user).catch(()=>null);
     const effectiveMember=activityGroup==='team';
     if(!isCurrent())return;
-    const cleanup=await mountFunctionalModule(content,{uid,displayName:participantDisplayName(session.user.email,session.profile.displayName||session.user.displayName),faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:true,isCurrent,
+    const displayName=participantDisplayName(session.user.email,session.profile.displayName||session.user.displayName);
+    let participantForms;
+    if(access.rankingOnly&&['resident','substitute'].includes(activityGroup)&&registrationMailboxAllowed(session.user.email,activityGroup)&&canUseGovernanceHub(session)){
+      const {functionalParticipantForms}=await import('./management-hub.js');
+      if(!isCurrent())return;
+      participantForms=functionalParticipantForms({
+        displayName,performanceUid:uid,climateEnabled:climateSurveyEnabled,surveyBase:deployment.faBase+'tools/enquetes/',
+        folderAllowed:operationalContentAllowed,folderState:operationalFolderState,
+        services:currentHub=>activityServices({uid,currentHub,surveyParticipant:true,professionalAllowed:true,epidemiologicalAllowed:true})
+      });
+    }
+    const cleanup=await mountFunctionalModule(content,{uid,displayName,participantForms,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:true,isCurrent,
       isScopeCurrent:()=>mountedScope===functionalScope()&&document.querySelector('#functional-dialog')?.open,
       entryPanel:access.rankingOnly?location.hash.split('/')[2]:'',
       onReturnToGovernance:()=>{if(isCurrent())navigate('management-hub');},
