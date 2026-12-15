@@ -31,7 +31,7 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
     const pending=[];
     for(const {id,label,theme} of required){
       const rule=rules.get(id);
-      const valid=Number.isInteger(rule?.points)&&rule.points>=(id.startsWith('fi-')?1:0)&&rule.points<=1000&&
+      const valid=Number.isInteger(rule?.points)&&rule.points>=(id.startsWith('fi-')||id.startsWith('satisfaction-')&&id.endsWith('-ack')?1:0)&&rule.points<=1000&&
         Number.isSafeInteger(rule.version)&&rule.version>0&&
         (savedHere.has(id)||Array.isArray(rule.revisions)||(['TRAINING','SURVEY'].includes(id)&&rule.revisions===undefined));
       if(!valid)pending.push('<li><strong>'+esc(theme)+'</strong> · '+esc(label)+(rule?' — revisar cadastro':' — falta cadastrar')+'</li>');
@@ -78,7 +78,7 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
     form.className = 'score-rule-row';
     form.innerHTML = '<label>'+esc(activity)+'<input type="number" step="1" required></label><button class="secondary-button">Salvar</button><small role="status"></small>';
     const input=form.querySelector('input'), button=form.querySelector('button'), status=form.querySelector('small');
-    input.min=debit?-1000:['fi-quiz-bonus','fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack'].includes(id)?1:0;
+    input.min=debit?-1000:['satisfaction-result-ack','satisfaction-actions-ack','fi-quiz-bonus','fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack'].includes(id)?1:0;
     input.max=debit?0:1000;
     const value=saved?.points ?? rules.get(parent)?.points ?? initial;
     input.value=value==null?'':(debit?-1:1)*Math.abs(value);
@@ -93,7 +93,8 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
         'Versão '+saved.version+(time?' · '+time+' (São Paulo)':'');
       form.append(versionNote);
       let guidance=' A alteração vale a partir do salvamento. O histórico será preservado.';
-      if(id==='fi-quiz-bonus')guidance=' O valor fica registrado no início de cada tentativa.';
+      if(id==='satisfaction-interaction-minimum')guidance=' Com zero, o avaliador pode conceder qualquer valor positivo, com até duas casas decimais.';
+      else if(id==='fi-quiz-bonus')guidance=' O valor fica registrado no início de cada tentativa.';
       else if(id.startsWith('fi-'))guidance=id.endsWith('-ack')
         ?' Até a ativação conjunta, a ciência vale 1 ponto. Depois, vale a regra vigente na confirmação.'
         :' Até a ativação conjunta, o mínimo é 2. Após a ativação, vale o mínimo vigente na aprovação.';

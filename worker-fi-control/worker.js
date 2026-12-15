@@ -1,3 +1,4 @@
+import {createSatisfaction,satisfactionActions,satisfactionCollections} from './satisfaction.js';
 import {createQuiz,quizActions} from './quiz.js';
 import {activityStore,readActivity} from './activity-reading.js';
 import {createFiFolderReader} from './folders.js';
@@ -65,7 +66,11 @@ function runtime(env,fetchImpl=fetch,ranking=false){
  const trainingPolicy=createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,allowedCollections:['htmlTrainingSettings'],readOnly:true});
  const policyStore=createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy'],readOnly:true});
  const folders=(administrator=false)=>createFiFolderReader({administrator,readPolicy:()=>policyStore.get('runtimePolicy','folders'),readTrainingPolicy:()=>trainingPolicy.get('htmlTrainingSettings','folders')});
- return {store,quiz,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
+ const satisfaction=createSatisfaction({
+  fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
+  people:projections.FA,guard:folders(false)
+ });
+ return {store,quiz,satisfaction,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -124,6 +129,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
   return {async dispatch(actor,action,input,receivedAt,quizWindow){
+   if(satisfactionActions.has(action))return rt.satisfaction(actor,action,input);
    if(quizActions.has(action))return rt.quiz(actor,action,input,receivedAt,quizWindow);
    if(action==='search'){
     await guard.start();
@@ -187,7 +193,8 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    if(!pilotRoute&&(quiz?env.FI_QUIZ_ENABLED!=='true'&&env.FI_CONTROL_ENABLED!=='true':env.FI_CONTROL_ENABLED!=='true'))throw fiError('FI_NOT_READY');
    const activity=!pilotRoute&&body.action==='activity.read';
    const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
-   const options=quiz||activity?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   const satisfaction=!pilotRoute&&satisfactionActions.has(body.action);
+   const options=quiz||activity||satisfaction?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
     if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);
@@ -210,7 +217,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     }
    }
    if (!actor && options.shouldReadProfile) return json({state:'empty'});
-   if(!quiz&&!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!finalActions.has(body.action)&&!managementTaskActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
+   if(!quiz&&!satisfaction&&!publicControlActions.has(body.action)&&!contributionActions.has(body.action)&&!analysisActions.has(body.action)&&!finalActions.has(body.action)&&!managementTaskActions.has(body.action)&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
    if(body.action==='monthly.generate'||body.action==='monthly.list')throw fiError('FI_NOT_FOUND',404);
    let pilot;
    if(pilotRoute){

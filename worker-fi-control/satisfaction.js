@@ -1,0 +1,163 @@
+import {createHash} from 'node:crypto';
+import {fiError} from './store.js';
+import {recordActionCredit,fiScoringPolicy} from './action-credit.js';
+
+const periods='functionalSatisfaction', reports='functionalSatisfactionReports', receipts='functionalSatisfactionReceipts';
+export const satisfactionCollections=[periods,reports,receipts,'functionalScoringRules','functionalPerformanceRuntime','functionalContributionScores','functionalContributionTotals'];
+const actions={
+  open:[], people:[], ack:['stage'], comment:['stage','text','key'], manager:['uid','version'],
+  add:['uid','text','key'], finish:['id','outcome'], release:['version'], score:['kind','id','points','ruleVersion']
+};
+export const satisfactionActions=new Set(Object.keys(actions).map(id=>'satisfaction.'+id));
+const fail=(code='FI_INPUT_INVALID',status=400)=>{throw fiError(code,status)};
+const denied=()=>fail('FI_FORBIDDEN',403);
+const stale=()=>fail('SATISFACTION_CHANGED',409);
+const hash=(...parts)=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+const validUid=uid=>typeof uid==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(uid);
+const active=(u,id)=>validUid(id)&&u?.uid===id&&u.active===true&&u.access===true;
+const display=u=>String(u.displayName||u.name||'').trim().slice(0,128);
+function text(value,limit=1000){
+  if(typeof value!=='string'||!value.trim()||value.length>limit||/[\x00-\x08\x0b-\x1f]/.test(value))fail();
+  return value.trim();
+}
+const ruleNames={result:'satisfaction-result-ack',actions:'satisfaction-actions-ack',comment:'satisfaction-interaction-minimum',action:'fi-action-minimum'};
+async function policy(store,kind,at){
+  const ruleId=ruleNames[kind];
+  if(kind==='action')return fiScoringPolicy(store,ruleId,at);
+  const [runtime,rule]=await store.getMany([['functionalPerformanceRuntime','current'],['functionalScoringRules',ruleId]]);
+  const from=runtime?.centralScoringFrom,manual=kind==='comment';
+  if(!Number.isSafeInteger(from)||from<1||from>at||rule?.module!=='Indicadores – SAHMT'||
+    !Number.isSafeInteger(rule.version)||rule.version<1||!Array.isArray(rule.revisions)||rule.revisions.length!==rule.version-1||
+    !Number.isSafeInteger(rule.updatedAt)||rule.updatedAt<1||rule.updatedAt>at||!Number.isInteger(rule.points)||
+    rule.points<(manual?0:1)||rule.points>1000)fail('FI_SCORING_UNAVAILABLE',503);
+  return {ruleId,ruleVersion:rule.version,...(manual?{minimumPoints:rule.points}:{creditPoints:rule.points})};
+}
+function checkPeriod(row,period){
+  if(!row||row.enabled!==true)fail('SATISFACTION_UNPUBLISHED',404);
+  if(row.period!==period||!Array.isArray(row.actions)||!Array.isArray(row.comments)||typeof row.revision!=='string')stale();
+}
+function view(row,actor,admin,receipt){
+  const manage=admin||row.manager?.uid===actor.uid;
+  const item=({id,uid,name,text,stage,finishedAt,outcome,points,at})=>({
+    id,name,text,stage,at,finishedAt,outcome,mine:uid===actor.uid,
+    ...(manage||uid===actor.uid?{points}:{}),canScore:manage&&uid!==actor.uid&&points==null
+  });
+  return {period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
+    manager:admin?row.manager:undefined,
+    actions:manage||row.releasedAt?row.actions.map(item):[],comments:row.comments.map(item),
+    resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
+}
+export function createSatisfaction({fk,people,guard,clock=Date.now}){
+  async function member(uid){
+    if(!validUid(uid))fail();
+    const profile=await people.get('users',uid);
+    if(!active(profile,uid)||!display(profile))fail('FI_ACTION_MEMBER_NOT_ELIGIBLE');
+    return {uid,name:display(profile)};
+  }
+  return async function run(actor,action,input){
+    if(!active(actor?.profile,actor?.uid)||!display(actor.profile))denied();
+    if(!satisfactionActions.has(action))fail();
+    const op=action.slice('satisfaction.'.length),fields=actions[op],{period}=input;
+    if(typeof period!=='string'||!/^20\d{2}-[12]$/.test(period)||!fields.every(k=>Object.hasOwn(input,k))||
+      Object.keys(input).length!==fields.length+1)fail();
+    await guard.assertOpen('indicadores');
+    const {uid}=actor,admin=actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true;
+    const stateKey=[periods,period],receiptKey=[receipts,hash(period,uid)];
+    const canManage=row=>admin||row.manager?.uid===uid;
+    if(op==='open'){
+      const [row,report,receipt]=await fk.getMany([stateKey,[reports,period],receiptKey]);
+      checkPeriod(row,period);
+      if(report?.period!==period||row.revision!==report.revision||!report.body)stale();
+      const kinds=['result',...(row.releasedAt||canManage(row)?['actions']:[]),...(canManage(row)?['action','comment']:[])];
+      const at=clock(),policies={};
+      const keys=[['functionalPerformanceRuntime','current'],...kinds.map(k=>['functionalScoringRules',ruleNames[k]])];
+      const rows=await fk.getMany(keys);
+      const cached={getMany:async docs=>docs.map(key=>rows[keys.findIndex(a=>a[0]===key[0]&&a[1]===key[1])])};
+      for(const kind of kinds)policies[kind]=await policy(cached,kind,at);
+      return {...view(row,actor,admin,receipt),blocks:JSON.parse(report.body),policies};
+    }
+    if(op==='people'){
+      const row=await fk.get(...stateKey);
+      checkPeriod(row,period);
+      if(!canManage(row))denied();
+      const list=await people.list('users',[{field:'active',op:'EQUAL',value:true}],501);
+      return {people:list.filter(u=>active(u,u.id)&&display(u)).map(u=>({uid:u.id,name:display(u)}))
+        .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
+    }
+    return fk.transaction(async tx=>{
+      const [row,receipt]=await tx.getMany([stateKey,receiptKey]);
+      checkPeriod(row,period);
+      const now=clock(),stage=input.stage,manager=canManage(row);
+      const respond=()=>view(row,actor,admin,receipt);
+      const credit=async(kind,subject,id,label,cents,ruleVersion)=>{
+        await guard.assertOpen('funcional/desempenho');
+        const p=await policy(tx,kind,now);
+        if(ruleVersion!==undefined&&p.ruleVersion!==ruleVersion)stale();
+        if(cents!=null&&cents<p.minimumPoints*100)fail('SATISFACTION_MINIMUM');
+        const title='Satisfação do cliente · '+period.slice(-1)+'º semestre de '+period.slice(0,4)+' · '+label;
+        await recordActionCredit(tx,{id:hash('satisfaction',period,kind,id),uid:subject,cents,
+          title,actorUid:uid,timestamp:now,policy:p,source:'satisfaction'});
+        return {at:now,points:p.creditPoints??cents/100,ruleVersion:p.ruleVersion,ruleId:p.ruleId};
+      };
+      if(op==='ack'||op==='comment'){
+        if(!['result','actions'].includes(stage))fail();
+        if(stage==='actions'&&!row.releasedAt)denied();
+        if(op==='ack'){
+          if(receipt?.[stage])return respond();
+          const ack=await credit(stage,uid,uid,stage==='result'?'Ciência do resultado':'Ciência das ações de melhoria');
+          const saved={...receipt,period,uid,[stage]:ack};
+          tx.set(...receiptKey,saved);
+          return view(row,actor,admin,saved);
+        }
+      }else if(!manager)denied();
+      if(op==='manager'){
+        if(!admin)denied();
+        if(input.version!==row.version)stale();
+        row.manager=input.uid===null?null:await member(input.uid);
+      }else if(op==='add'||op==='comment'){
+        const add=op==='add',items=add?row.actions:row.comments,content=text(input.text);
+        if(typeof input.key!=='string'||!/^[0-9a-f-]{36}$/.test(input.key))fail();
+        const id=hash(period,uid,op,input.key);
+        const prior=items.find(x=>x.id===id);
+        if(prior){
+          if(prior.text!==content||(add?prior.uid!==input.uid:prior.stage!==stage))stale();
+          return respond();
+        }
+        if(add&&row.releasedAt)stale();
+        if(items.length>=(add?30:300))fail('SATISFACTION_LIMIT');
+        if(items.some(x=>x.text===content&&(add||x.uid===uid&&x.stage===stage)))fail('SATISFACTION_DUPLICATE',409);
+        const person=add?await member(input.uid):{uid,name:display(actor.profile),stage};
+        items.push({id,...person,text:content,at:now,createdBy:uid});
+      }else if(op==='finish'){
+        const item=row.actions.find(x=>x.id===input.id);
+        if(!item||item.finishedAt||row.releasedAt)stale();
+        Object.assign(item,{finishedAt:now,finishedBy:uid,outcome:text(input.outcome,600)});
+      }else if(op==='release'){
+        if(row.releasedAt)return respond();
+        if(row.version!==input.version||!row.actions.length||row.actions.some(x=>!x.finishedAt))stale();
+        Object.assign(row,{releasedAt:now,releasedBy:uid});
+      }else if(op==='score'){
+        const {kind,points}=input,cents=Math.round(points*100);
+        if(!['comment','action'].includes(kind)||!Number.isFinite(points)||cents<1||cents>100000||Math.abs(cents-points*100)>1e-6)fail();
+        const items=kind==='comment'?row.comments:row.actions;
+        const item=items.find(x=>x.id===input.id);
+        if(!item||kind==='action'&&!item.finishedAt)stale();
+        if(item.uid===uid)fail('FI_ACTION_SELF_REVIEW');
+        if(item.points!=null){
+          if(item.points===points&&item.scoredBy===uid)return respond();
+          stale();
+        }
+        await member(item.uid);
+        const label=(kind==='action'?'Execução da ação ':'Interação ')+(items.indexOf(item)+1);
+        const record=await credit(kind,item.uid,item.id,label,cents,input.ruleVersion);
+        Object.assign(item,{points:record.points,ruleVersion:record.ruleVersion,scoredAt:now,scoredBy:uid});
+      }else fail();
+      row.version++;
+      row.updatedBy=uid;
+      row.updatedAt=now;
+      if(new TextEncoder().encode(JSON.stringify(row)).length>840000)fail('SATISFACTION_LIMIT');
+      tx.set(...stateKey,row);
+      return respond();
+    });
+  };
+}

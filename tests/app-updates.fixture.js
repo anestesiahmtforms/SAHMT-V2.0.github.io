@@ -9,7 +9,7 @@ window.repairAccepted=true;window.updateChecks=0;window.repairs=[];window.indica
 let cleanup;
 window.openHub=(access=true)=>{
  cleanup?.();
- cleanup=mountManagementHub(document.querySelector('#root'),{access:{results:access},performanceUid:'member',isSurveySessionCurrent:()=>true,onExit:()=>cleanup?.(),performIndicators:action=>{window.indicatorCalls.push(action);throw Error('FD_RETIRED');}});
+ cleanup=mountManagementHub(document.querySelector('#root'),{access:{results:access,satisfactionResults:access},onNavigate:route=>{window.hubRoute=route;},performanceUid:'member',isSurveySessionCurrent:()=>true,onExit:()=>cleanup?.(),performIndicators:action=>{window.indicatorCalls.push(action);throw Error('FD_RETIRED');}});
 };
 window.closeHub=()=>cleanup?.();
 document.querySelector('#open-hub').addEventListener('click',()=>window.openHub());

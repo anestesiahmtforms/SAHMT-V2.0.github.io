@@ -72,7 +72,9 @@ export const governancePanels={
  ...Object.fromEntries(strategicIndicators.map(({id,title})=>[id,{
   title,icon:'indicators',parent:'strategicIndicators',access:'records'
  }])),
- results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',message:'Os indicadores consolidados do SAHMT serão exibidos nesta área.'},
+ results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',items:[
+  {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'}
+ ]},
  surveys:{title:'PESQUISAS - SAHMT',icon:'surveys',parent:'home',items:[
   {label:'PESQUISAS',icon:'surveys',panel:'enquetes'},
   {label:'CONSULTAS DE ESCALAS',icon:'calendar',panel:'consultations'},

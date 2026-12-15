@@ -31,12 +31,16 @@ export const scoringSections = [
     ['indicator-input','Entrada mensal conferida',null],['indicator-analysis','Validação da análise crítica',null]]},
   {title:'Indicadores – SAHMT',note:'As participações individuais confirmadas e os resultados das rodadas em equipe entram em Funcional › Desempenho em Atividades.',fixedItems:[
     ['Sugestão aprovada pelo gestor','1 ponto, exibido no cartão Indicadores. A decisão aparece em Contribuições da Equipe.'],
+    ['Satisfação do cliente','Cada ciência vale uma vez por pessoa e semestre. O gestor ou administrador pontua cada interação e ação concluída. Vale o mínimo de Ações de melhoria para a execução.'],
     ['Execução de ação de indicador','O crédito aprovado em Ações aparece no cartão Indicadores.'],
     ['Ciência final trimestral','Após a aprovação, vale o crédito por pessoa, indicador, unidade e trimestre definido em Ações de melhoria.'],
     ['Rodada de análise em equipe','+1 para quem participa e −1 para quem não participa, entre as pessoas convocadas. O lançamento ocorre na confirmação do resultado.'],
     ['Rodada de ciência em equipe','+1 para quem dá ciência e −1 para quem fica pendente, entre as pessoas convocadas. O lançamento ocorre no encerramento da rodada.']
   ],items:[
-    ['indicator-pre','Participação individual na pré-análise',null],['indicator-final','Ciência individual da análise final',null]]},
+    ['indicator-pre','Participação individual na pré-análise',null],['indicator-final','Ciência individual da análise final',null],
+    ['satisfaction-result-ack','Satisfação do cliente · ciência do resultado semestral',null],
+    ['satisfaction-actions-ack','Satisfação do cliente · ciência das ações liberadas',null],
+    ['satisfaction-interaction-minimum','Satisfação do cliente · mínimo por interação avaliada',null]]},
   {title:'Grupos de gestão',note:'Nos treinamentos de Gestão de Documentos, o envio final registra a ciência uma vez por pessoa e treinamento. A avaliação usa a maior nota de até duas tentativas. O ranking aplica a pontuação máxima configurada de forma proporcional à nota obtida. As duas tentativas compartilham uma única nota pelas sugestões, limitada a 2 pontos no total por pessoa e treinamento. As duas telas de avaliação consultam a mesma nota. A convocação concluída substitui o crédito de ciência correspondente e preserva a nota da avaliação.',items:[
     ['document-read','Ciência do treinamento confirmada no envio final',null],['document-exam','Avaliação do conteúdo · pontuação máxima no ranking',null]]},
   {title:'Ações de melhoria',note:'O administrador ou o gestor indicado confirma a conclusão em Ações e atribui os pontos ao responsável pela execução, uma vez por ação.',items:[
