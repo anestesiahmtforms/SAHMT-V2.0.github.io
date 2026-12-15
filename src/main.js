@@ -54,6 +54,7 @@ import {normalizeChecklistMaintenance, checklistMaintenanceOverdue, checklistMai
 import {CHECKLIST_NONCONFORMING_COMMITMENT, checklistCheckerSummary, shortChecklistCheckerName} from './checklist-checker.js';
 import {hasFinanceOnlyManagementAccess, parseManagementUids} from './management-access.js';
 import {canUseManagementPilot, canUseGovernanceHub, canUseYearEndSchedule} from './management-pilot.js';
+import {fcProfessionalRegistrationEnabled} from './fc-integration-config.js';
 import {registrationMailboxAllowed} from './institutional-group.js';
 import {createYearEndStartup,installYearEndFloatingBanner,YEAR_END_STARTUP_ENABLED} from './year-end-startup.js';
 const climateSurveyEnabled = import.meta.env.VITE_CLIMATE_SURVEY_ENABLED === 'true';
@@ -5306,7 +5307,7 @@ async function updateHomeOccurrenceState(isCurrent) {
 
 let stopBirthdayBanner;
 async function showHomeBirthdays(current){
-  if(deployment.target!=='FA'||import.meta.env.VITE_FC_PROFESSIONAL_REGISTRATION!=='true')return;
+  if(deployment.target!=='FA'||!fcProfessionalRegistrationEnabled)return;
   const isCurrent=()=>current()&&currentRoute()==='home';
   const {mountBirthdayBanner}=await import('./birthday-banner.js');
   if(!isCurrent())return;
