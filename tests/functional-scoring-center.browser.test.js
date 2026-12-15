@@ -56,9 +56,9 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     const menu=page.locator('.score-menu-button'),modal=page.locator('.score-theme-dialog');
     assert.equal(await menu.count(),15);
     const coverage=page.locator('.score-coverage');
-    assert.match(await coverage.locator('summary').textContent(),/2 de 24 cadastradas/);
+    assert.match(await coverage.locator('summary').textContent(),/2 de 27 cadastradas/);
     await coverage.locator('summary').click();
-    assert.equal(await coverage.locator('li').count(),22);
+    assert.equal(await coverage.locator('li').count(),25);
     assert.equal(await coverage.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     await coverage.locator('summary').click();
     const open=async n=>{
@@ -131,11 +131,14 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     await proofs.locator('form').filter({hasText:'Primeiro comprovante do Histórico Vacinal'}).getByRole('button').click();
     await proofs.getByText('Salvo.',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.savedRules.at(-1)[0]),'vaccination-proof');
-    assert.match(await coverage.locator('summary').textContent(),/4 de 24 cadastradas/);
+    assert.match(await coverage.locator('summary').textContent(),/4 de 27 cadastradas/);
     await open(6);
     const indicators=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});
     assert.equal(await indicators.getByLabel('Ciência individual da análise final').inputValue(),'');
-    assert.equal(await indicators.getByText(/Sem regra publicada/).count(),2);
+    assert.equal(await indicators.getByText(/Sem regra publicada/).count(),5);
+    assert.equal(await indicators.getByLabel(/Satisfação do cliente · ciência do resultado semestral/).getAttribute('min'),'1');
+    assert.equal(await indicators.getByLabel(/Satisfação do cliente · ciência das ações liberadas/).getAttribute('min'),'1');
+    assert.equal(await indicators.getByLabel(/Satisfação do cliente · mínimo por interação avaliada/).getAttribute('min'),'0');
     const indicatorRules=await indicators.locator('dl').innerText();
     assert.match(indicatorRules,/Rodada de análise em equipe[\s\S]*\+1 para quem participa e −1 para quem não participa/);
     assert.match(indicatorRules,/Rodada de ciência em equipe[\s\S]*\+1 para quem dá ciência e −1 para quem fica pendente/);

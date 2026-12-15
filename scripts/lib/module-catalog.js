@@ -7,6 +7,9 @@ import {scoringSections} from '../../src/scoring-sections.js';
 // Privileged adapters are registered in code review, never selected by a URL
 // or by editing a module manifest alone. No new service is enabled initially.
 const reviewedAdapters = new Map([
+  ['satisfacao-cliente', {folder: 'indicadores', access: 'members', placement: 'indicators',
+    actions: ["satisfaction.open","satisfaction.people","satisfaction.ack","satisfaction.comment","satisfaction.manager","satisfaction.add","satisfaction.finish","satisfaction.release","satisfaction.score"],
+    scoreRules: ["satisfaction-result-ack","satisfaction-actions-ack","satisfaction-interaction-minimum","fi-action-minimum"]}],
   ['quiz-de-conhecimentos', {folder: 'gestao/area-coordenacao-clinica', access: 'members', placement: 'clinical',
     actions: ['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.sync', 'quiz.schedule', 'quiz.stop'], scoreRules: ['fi-quiz-bonus']}]
 ]);
@@ -38,7 +41,7 @@ function validateManifest(item, id) {
   validateTitle(item.title);
   check(typeof item.description === 'string' && item.description.trim() && item.description.length <= 150
     && !/[<>\x00-\x1f]/.test(item.description), id + ' — descrição inválida.');
-  check(item.placement === 'home' || (item.placement === 'clinical' && id === 'quiz-de-conhecimentos'
+  check(item.placement === 'home' || (item.placement === 'indicators' && id === 'satisfacao-cliente' && item.actions?.length && item.scoreRules?.length) || (item.placement === 'clinical' && id === 'quiz-de-conhecimentos'
     && item.actions?.length && item.scoreRules?.length), id + ' — local de entrada inválido.');
   check(typeof item.enabled === 'boolean' && ['admin', 'members'].includes(item.access), id + ' — acesso inválido.');
   check((!item.enabled && item.folder === null) || (typeof item.folder === 'string'

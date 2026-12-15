@@ -1,0 +1,26 @@
+{
+  "id": "satisfacao-cliente",
+  "title": "Pesquisa de Satisfação do Cliente - SAHMT",
+  "description": "Consulte os resultados por semestre, registre sua ciência e acompanhe as ações de melhoria.",
+  "enabled": true,
+  "folder": "indicadores",
+  "access": "members",
+  "placement": "indicators",
+  "actions": [
+    "satisfaction.open",
+    "satisfaction.people",
+    "satisfaction.ack",
+    "satisfaction.comment",
+    "satisfaction.manager",
+    "satisfaction.add",
+    "satisfaction.finish",
+    "satisfaction.release",
+    "satisfaction.score"
+  ],
+  "scoreRules": [
+    "satisfaction-result-ack",
+    "satisfaction-actions-ack",
+    "satisfaction-interaction-minimum",
+    "fi-action-minimum"
+  ]
+}

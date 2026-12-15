@@ -76,13 +76,15 @@ test('a consolidated scoring rule requires a matching immutable revision',async(
   await assertSucceeds(save(owner,{version:3,points:0,revisions:[{points,version,updatedAt}]}));
   await assertFails(save(owner,{version:4,points:5,revisions:null}));
   await assertSucceeds(save(owner,{id:'absence-debit',revisions:null}));
-  for (const [table,id] of [['functionalQuiz','bank'],['functionalQuiz','window'],['functionalQuizProgress','member']]) {
+  for (const [table,id] of [['functionalSatisfactionReports','2026-1'],['functionalSatisfaction','2026-1'],['functionalSatisfactionReceipts','user'],['functionalQuiz','bank'],['functionalQuiz','window'],['functionalQuizProgress','member']]) {
     await assertFails(getDoc(doc(member,table,id)));
     await assertFails(setDoc(doc(member,table,id),{active:true}));
     await assertFails(getDoc(doc(owner,table,id)));
     await assertFails(setDoc(doc(owner,table,id),{active:true}));
   }
-  for(const key of ['fi-quiz-bonus','fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack']){
+  await assertFails(save(owner,{id:'satisfaction-interaction-minimum',points:0,revisions:null}));
+  await assertSucceeds(save(owner,{id:'satisfaction-interaction-minimum',points:0}));
+  for(const key of ['satisfaction-result-ack','satisfaction-actions-ack','fi-quiz-bonus','fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack']){
     await assertFails(save(member,{id:key,updatedBy:'member'}));
     await assertFails(save(owner,{id:key,points:0}));
     await assertFails(save(owner,{id:key,revisions:null}));

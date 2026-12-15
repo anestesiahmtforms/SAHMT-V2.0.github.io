@@ -1,0 +1,81 @@
+dialog.sat-dialog,dialog.sat-score,.sat-standalone{
+  --ink:#12344c;--teal:#006a67;--line:#cfdfdf;--muted:#446375;
+  color:var(--ink);font:400 16px/1.5 system-ui,sans-serif;background:#edf4f5;
+  text-align:left;overflow-wrap:anywhere;box-sizing:border-box
+}
+dialog.sat-dialog,dialog.sat-score{
+  position:fixed;inset:0;padding:0;margin:auto;border:none;border-radius:20px;
+  width:min(94vw,840px);max-width:94vw;height:min(92dvh,1050px);max-height:92dvh;
+  box-shadow:0 20px 60px #05263b55;overflow:hidden
+}
+dialog.sat-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
+dialog.sat-dialog[data-view=choose]{height:fit-content;width:min(94vw,530px)}
+dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:22px;background:white}
+.sat-dialog::backdrop,.sat-score::backdrop{background:#061f38b3;backdrop-filter:blur(4px)}
+:is(.sat-dialog,.sat-score,.sat-standalone) *{box-sizing:border-box;min-width:0;letter-spacing:normal}
+:is(.sat-dialog,.sat-score,.sat-standalone) :is(h2,h3,h4,p,figure){margin:0;color:inherit;line-height:1.45;text-align:left;text-transform:none}
+:is(.sat-dialog,.sat-score,.sat-standalone) h3{font-size:1.19rem;line-height:1.28}
+:is(.sat-dialog,.sat-score,.sat-standalone) h4{font-size:1rem;color:var(--teal)}
+.sat-dialog .sat-head,.sat-dialog .sat-footer{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;gap:10px}
+.sat-dialog .sat-head,.sat-cover{background:linear-gradient(116deg,#11365a,#006562);color:white}
+.sat-head h2{font-size:1.08rem;font-weight:750}
+.sat-dialog .sat-footer{border-top:1px solid var(--line);background:#fff;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+.sat-scroll{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:16px;min-height:0}
+.sat-scroll,.sat-score{touch-action:pan-y pinch-zoom}
+:is(.sat-dialog,.sat-score) button,.sat-standalone a{
+  font:inherit;font-weight:700;white-space:normal;line-height:1.25;text-align:center;
+  display:inline-flex;justify-content:center;align-items:center;min-height:44px;cursor:pointer;
+  text-decoration:none;border-radius:11px;padding:10px 16px;color:#114767;
+  background:#e4eff4;border:1px solid #bccfd9;box-shadow:none;text-transform:none;
+}
+:is(.sat-dialog,.sat-score) button.sat-primary,.sat-standalone a{background:var(--teal);color:white;border-color:var(--teal)}
+.sat-dialog .sat-head button{color:white;background:#ffffff12;border:1px solid #ffffff80;flex-shrink:0}
+:is(.sat-dialog,.sat-score) button:disabled{cursor:default;color:#526878;background:#ecf1f3;opacity:1}
+:is(.sat-dialog,.sat-score) button:hover:enabled{filter:brightness(.95)}
+:is(.sat-dialog,.sat-score) :focus-visible{outline:3px solid #cd8c1c;outline-offset:2px}
+:is(.sat-dialog,.sat-score) :is(.sat-name,.sat-link){background:transparent;color:var(--teal);text-decoration:underline;text-underline-offset:4px;border:0;padding:0;text-align:left}
+.sat-fields{display:grid;grid-template-columns:1fr 2fr;gap:12px}
+.sat-pick,.sat-box,.sat-paper section,.sat-cover,.sat-row,.sat-score form,.sat-box form{display:grid;gap:14px}
+.sat-pick,.sat-box,.sat-paper section,.sat-cover{padding:clamp(16px,3vw,26px);background-color:white;border-radius:14px;border:1px solid var(--line)}
+.sat-paper,.sat-box+.sat-box,.sat-paper+.sat-box{margin-top:14px}
+.sat-paper{display:grid;gap:14px;margin-top:0}
+.sat-cover .sat-edition,.sat-badge{justify-self:start;border-radius:7px;padding:4px 11px;background:#d9f4ec;color:#09564f;font-size:.9rem;font-weight:750}
+.sat-cover h2{font-size:clamp(1.4rem,3.5vw,2rem);font-weight:750;line-height:1.2}
+.sat-cover p{font-size:.94rem;color:#ecfbff}
+.sat-kicker{font-size:.8rem;color:var(--teal);font-weight:800;letter-spacing:.05em}
+:is(.sat-dialog,.sat-score) label{display:grid;gap:5px;font-weight:650}
+:is(.sat-dialog,.sat-score) :is(input,select,textarea){
+  width:100%;max-width:100%;min-height:46px;padding:10px;border-radius:9px;border:1px solid #8cabb4;
+  background:#fff;color:var(--ink);font:400 16px/1.4 system-ui,sans-serif;box-shadow:none;height:auto
+}
+:is(.sat-dialog,.sat-score) textarea{resize:vertical}
+.sat-table{overflow:auto;max-width:100%;border-radius:9px;border:1px solid var(--line);touch-action:pan-x pan-y pinch-zoom}
+.sat-table table{width:100%;border-collapse:collapse;font-size:.92rem;text-align:left}
+.sat-table :is(td,th){padding:10px;text-align:left;vertical-align:top;color:inherit;white-space:normal}
+.sat-table thead{color:white;background:#164566}
+.sat-table tbody tr:nth-child(even){background:#f0f6f7}
+.sat-table tbody th{font-weight:650}
+.sat-table:not(.sat-wide) tbody th{width:46%}
+.sat-paper figure img{width:100%;height:auto;display:block}
+.sat-paper figcaption,.sat-box small{font-size:.9rem;color:var(--muted)}
+.sat-status:not(:empty){padding:9px 15px;background:#fff3d9;color:#743c00;font-size:.94rem}
+.sat-confirm{color:var(--teal)!important;font-weight:700;padding:12px;background:#e4f6ef;border-radius:9px}
+.sat-person{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sat-row{padding-top:16px;border-top:1px solid var(--line);gap:9px}
+.sat-row p,.sat-score form p{white-space:pre-wrap}
+.sat-score form p{max-height:25dvh;overflow:auto}
+.sat-standalone{max-width:890px;margin:auto;padding:18px}
+@media(max-width:580px){
+ .sat-scroll{padding:9px;scrollbar-gutter:auto}
+ .sat-dialog .sat-footer,.sat-dialog .sat-head{padding:10px 12px}
+ .sat-dialog .sat-footer button{font-size:.91rem;padding:9px}
+ .sat-fields{grid-template-columns:1fr}
+ .sat-cover,.sat-paper section,.sat-box{padding:14px}
+ .sat-table :is(td,th){padding:8px}
+ .sat-wide thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .sat-wide :is(table,tbody,tr,td,th){display:block}
+ .sat-wide tbody td{display:grid;grid-template-columns:minmax(84px,36%) 1fr;gap:10px}
+ .sat-wide tbody td::before{content:attr(data-label);color:var(--muted);font-size:.83rem;font-weight:650}
+ .sat-wide tbody th{color:var(--teal);border-bottom:1px solid var(--line)}
+}
+@media print{.sat-paper section{display:block}.sat-paper figure,.sat-table tr{break-inside:avoid}.sat-paper :is(p,h3,h4,figure){margin-block:8px}.sat-cover{color:#12344c;background:none}.sat-cover p,.sat-table thead{color:#12344c}.sat-standalone a{display:none}}
