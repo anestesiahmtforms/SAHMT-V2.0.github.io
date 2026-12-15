@@ -1744,7 +1744,7 @@ async function loadModule(route) {
   }
   if(route === 'qmentum-team'){
     if(typeof qmentumTeamEnabled==='undefined'||!qmentumTeamEnabled)return;
-    const uid=session.user?.uid,generation=evaluationModuleGeneration;
+    const content=document.querySelector('#module-content'),uid=session.user?.uid,generation=evaluationModuleGeneration;
     const current=()=>generation===evaluationModuleGeneration&&content?.isConnected&&currentRoute()===route&&
       session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
     try{

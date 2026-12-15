@@ -1,5 +1,32 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
 const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+test('Indicadores Obrigatórios monta a pasta do participante e ignora a sessão anterior',async()=>{
+ const start=main.indexOf("  if(route === 'qmentum-team'){");
+ const end=main.indexOf("  if(route === 'qmentum'){",start);
+ assert.ok(start>0&&end>start);
+ const loader=main.slice(start,end).replace(/import\('[^']+'\)/g,'Promise.resolve(services)');
+ for(const mode of ['active','changed','failure']){
+  const host={isConnected:true,innerHTML:'Carregando'},calls=[];
+  const session={user:{uid:'test'},profile:{active:true,access:true},status:'signed-in'};
+  const services={
+   getIndicatorsAuth:()=>({}),getIndicatorsFirestore:()=>({}),
+   async waitForFcModuleSession(root,{sourceUid}){
+    calls.push([root,sourceUid]);
+    if(mode==='changed')session.user={uid:'different'};
+    if(mode==='failure')throw Error('FC_UNAVAILABLE');
+    return {};
+   },
+   createQmentumRepository:({uid})=>({uid}),
+   mountTeamAnalysisDirectory(root,{repository}){calls.push([root,repository.uid]);return ()=>{};}
+  };
+  const context={services,document:{querySelector:id=>id==='#module-content'?host:null},session,
+   qmentumTeamEnabled:true,evaluationModuleGeneration:1,currentRoute:()=>'qmentum-team'};
+  await vm.runInNewContext("(async function(route){"+loader+"})('qmentum-team')",context);
+  assert.deepEqual(calls,mode==='active'?[[host,'test'],[host,'test']]:[[host,'test']]);
+  if(mode==='failure')assert.match(host.innerHTML,/Não foi possível carregar/);
+  if(mode==='changed')assert.equal(host.innerHTML,'Carregando');
+ }
+});
 const start=main.indexOf("  if (!authLimited && ['qmentum','qmentum-team','fg-performance','fc-performance'].includes(requestedRoute))");
 assert.ok(start>=0,'FC module footer lifecycle must be present');
 const code=main.slice(start,main.indexOf("  document.querySelector('[data-retry-fh-label-access]')",start));
