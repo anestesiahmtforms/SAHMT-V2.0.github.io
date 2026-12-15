@@ -40,9 +40,9 @@ function boundedFetch(fetchImpl){
  send.reserve=count=>{reserved=count;};
  return send;
 }
-function runtime(env,fetchImpl=fetch){
+function runtime(env,fetchImpl=fetch,ranking=false){
  let credentials;try{credentials=JSON.parse(env.FI_SERVICE_ACCOUNT_JSON||'null');}catch{throw fiError('FI_CONFIG_REQUIRED');}
- const getAccessToken=createFiServiceToken({credentials,fetchImpl});
+ const getAccessToken=createFiServiceToken({credentials,fetchImpl,ranking});
  const store=createFiStore({projectId:FI_PROJECTS.FI,getAccessToken,fetchImpl});
  const sources=readBudget=>Object.fromEntries(Object.entries(SOURCE_COLLECTIONS).map(([alias,allowedCollections])=>[alias,createFiStore({projectId:FI_PROJECTS[alias],allowedCollections,getAccessToken,fetchImpl,readOnly:true,readBudget})]));
  const projections={FA:createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['users','appConfig','accessRequests']}),FJ:createFiStore({projectId:FI_PROJECTS.FJ,getAccessToken,fetchImpl,allowedCollections:['contacts','eventMembers']})};
@@ -179,13 +179,14 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const bodyLimit=upload?610000:196608;
    if(Number(request.headers.get('Content-Length'))>bodyLimit)throw fiError('FI_BODY_LIMIT',413);
    if(pilotRoute&&(env.FI_PILOT_ENABLED!=='true'||env.FI_REQUIRE_APP_CHECK!=='true'))throw fiError('FI_NOT_READY');
-   const requestFetch=boundedFetch(fetchImpl),rt=verifyActor&&buildServices?null:runtime(env,requestFetch);
+   const requestFetch=boundedFetch(fetchImpl);
    const body=await boundedJson(request,bodyLimit),receivedAt=Date.now();
    if(upload&&(body?.action!=='quiz.import'||!body.input?.external))throw fiError('FI_INPUT_INVALID',400);
    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input'].includes(k))||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
    const quiz=!pilotRoute&&quizActions.has(body.action);
    if(!pilotRoute&&(quiz?env.FI_QUIZ_ENABLED!=='true'&&env.FI_CONTROL_ENABLED!=='true':env.FI_CONTROL_ENABLED!=='true'))throw fiError('FI_NOT_READY');
    const activity=!pilotRoute&&body.action==='activity.read';
+   const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
    const options=quiz||activity?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {

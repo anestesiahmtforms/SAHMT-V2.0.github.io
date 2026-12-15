@@ -1,6 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readActivity,activityStore} from '../worker-fi-control/activity-reading.js';
+import {generateKeyPairSync} from 'node:crypto';
+import {createFiServiceToken} from '../worker-fi-control/identity.js';
+import {serviceToken} from '../worker-communication/google.js';
+import {FF} from '../communication/domain.js';
+
+test('ranking reuses only completed service grants for the same project, key and scope',async()=>{
+ const key=()=>generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'});
+ const first=key(),next=key();
+ for(const station of ['FF','FI']){
+  let calls=0,time=Date.now();
+  const fetchImpl=async()=>Response.json({access_token:'grant-'+(++calls),expires_in:3600});
+  const project=station==='FF'?FF.projectId:'sahmt-operacional-fi';
+  const issue=(private_key,ranking=true,other=false)=>{
+   const credentials={project_id:project,client_email:(station==='FF'?'communication-worker':'fi-control-worker')+'@'+project+'.iam.gserviceaccount.com',private_key};
+   return station==='FF'?serviceToken(credentials,fetchImpl,{ranking,history:other})():
+    createFiServiceToken({credentials,fetchImpl,ranking,now:()=>time,scope:other?'https://www.googleapis.com/auth/identitytoolkit':undefined})();
+  };
+  assert.equal(await issue(first),'grant-1');
+  assert.equal(await issue(first),'grant-1');
+  assert.equal(await issue(first,false),'grant-2');
+  assert.equal(await issue(first,true,true),'grant-3');
+  assert.equal(await issue(next),'grant-4');
+  if(station==='FI'){time+=600001;assert.equal(await issue(next),'grant-5');}
+ }
+});
 const actor={uid:'tester',email:'test@example.org',profile:{active:true,access:true}};
 const member={uid:actor.uid,institutionalGroup:'team',updatedAt:1,total:10};
 function fixture(age=0){

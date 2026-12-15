@@ -64,9 +64,9 @@ export function resolveScheduleSourceProject(env={}){
  if(project!=='FJ')throw fail('COMM_CONFIG_REQUIRED',503);
  return project;
 }
-async function checkedServiceToken(env,fetchImpl){
+async function checkedServiceToken(env,fetchImpl,ranking=false){
  const credentials=JSON.parse(env.FF_SERVICE_ACCOUNT_JSON||'null');
- const getToken=serviceToken(credentials,fetchImpl);
+ const getToken=serviceToken(credentials,fetchImpl,{ranking});
  await assertFreeProject(getToken,fetchImpl);
  return getToken;
 }
@@ -149,7 +149,7 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
     const fetchImpl=limitedFetch(body.action);
     // Only project metadata can overlap sign-in. No user documents until both gates pass.
     const [actor,checkedToken]=await Promise.all([verify(request,{fetchImpl,action:body.action}),
-     !buildService&&body.action==='ACTIVITY_RANKING'&&request.headers.has('Authorization')?checkedServiceToken(env,fetchImpl):undefined]);
+     !buildService&&body.action==='ACTIVITY_RANKING'&&request.headers.has('Authorization')?checkedServiceToken(env,fetchImpl,true):undefined]);
     const service=await runtime(env,fetchImpl,buildService,actor,request.headers,{checkedToken});
     const result=await service.execute(body.action,body.input||{},actor);
     // Only an authorized visit to the sent folder requests a maintenance pass.
