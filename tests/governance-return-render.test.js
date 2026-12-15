@@ -13,7 +13,7 @@ const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
 const router=readFileSync(new URL('../src/router.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replaceAll('export ','');
 const shell=main.slice(main.indexOf('function shellView() {'),main.indexOf('async function loadHome()'));
 const cards=main.slice(main.indexOf('function moduleCards() {'),main.indexOf('function hasOccurrencePermission()'));
-const occurrencePermission=main.slice(main.indexOf('function hasOccurrencePermission()'),main.indexOf('function managementUtilityCards()'));
+const occurrencePermission=main.slice(main.indexOf('function hasOccurrencePermission()'),main.indexOf('function can(permission)'));
 const render=main.slice(main.indexOf('async function render() {'),main.indexOf('async function updateOutboxStatus()'));
 const hubLoader=main.slice(main.indexOf('async function loadModule(route) {'),main.indexOf("  if(route === 'qmentum'){",main.indexOf('async function loadModule(route) {')))+"\nloaded.push(route);}";
 
@@ -77,7 +77,7 @@ function harness({route='management',target='FB',session=authorized(),appFeature
     bindProfileRetryControl(){},preloadOperationalDataWhenIdle(){},bindModuleForm(){},updateOutboxStatus(){},navigator:{onLine:true},isOfflineRuntimeForced:()=>false,onlineValidationRequired:false,syncOutbox(){},
     todayInputValue:()=>'2026-01-01',labelReportMode:'daily',labelReportOpen:false,
     labels:{management:['Grupos de Gestão'],training:['Desempenho'],'management-hub':['Governança']},
-    managementUtilityCards:()=>'',can:permission=>session.profile?.role==='administrador_app'||session.profile?.permissions?.[permission]===true,actionForm:()=>'',escapeHtml:value=>String(value),loaded,
+    can:permission=>session.profile?.role==='administrador_app'||session.profile?.permissions?.[permission]===true,actionForm:()=>'',escapeHtml:value=>String(value),loaded,
     mountHub:(content,options)=>{mounts.push(options.initialPanel);mountOptions.push(options);return ()=>{};},
     registrationMailboxAllowed:()=>true, fakeInstitutionalGroup:async()=>session.profile?.memberCategories?.includes('EFETIVO')?'team':session.profile?.memberCategories?.includes('SUBSTITUTO')?'substitute':session.profile?.memberCategories?.some(category=>category.startsWith('RESIDENTE'))?'resident':null,
     fakeFunctionalAccess:async()=>{accessChecks.push('functional');return {allowed:true,group:session.profile?.role==='administrador_app'?null:'EQUIPE'};},

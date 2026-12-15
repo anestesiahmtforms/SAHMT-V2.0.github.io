@@ -774,9 +774,14 @@ function hasOccurrencePermission() {
   return canUseGovernanceHub(session);
 }
 
-function managementUtilityCards() {
-  if(deployment.target!=='FA'||session.accountMode==='team'||!can('admin')||!fcProfessionalRegistrationEnabled)return '';
-  return '<button class="module-card" data-route="community-cards" aria-description="Agenda de aniversários e publicação de homenagens"><span class="module-mark" aria-hidden="true">CH</span><span><strong>Cartões e homenagens</strong><small>Agenda de aniversários e mensagens da equipe</small></span><span class="arrow" aria-hidden="true">›</span></button>';
+function isCommunityCardAdminAuthorized({target,enabled,session,administrator}={}) {
+  return ['FA','FB'].includes(target)&&enabled===true&&canUseGovernanceHub(session)&&session.offline!==true&&
+    session.validatingProfile!==true&&session.profile?.active===true&&session.profile?.access===true&&
+    session.user?.emailVerified===true&&session.accountMode!=='team'&&administrator===true;
+}
+
+function isCommunityCardAdminEntryVisible({areaId,target,enabled,session,administrator}={}) {
+  return areaId==='area-gestao-de-pessoas'&&isCommunityCardAdminAuthorized({target,enabled,session,administrator});
 }
 
 function can(permission) {
@@ -1073,8 +1078,6 @@ function shellView() {
   const extension = route.startsWith('modulo/') ? moduleHost.resolve(route, session) : null;
   const title = route === 'home' ? 'SAHMT' : extension?.title || labels[route]?.[0] || 'SAHMT';
   const checklistVisual = route === 'checklist' ? `<div class="checklist-visual-frame"><figure class="checklist-visual"><figcaption>Arsenal Anestésico</figcaption><img src="${import.meta.env.BASE_URL}assets/carrinho-anestesia-checklist-v2.jpg" alt="Arsenal anestésico com indicadores dos itens de verificação" loading="lazy" decoding="async"></figure></div>` : '';
-  const utilityCards = route === 'management' ? managementUtilityCards() : '';
-  const managementUtilities = utilityCards ? `<section class="management-utilities" aria-label="Outras áreas de Gestão"><div class="module-grid">${utilityCards}</div></section>` : '';
   const eventReport = ['events', 'schedule'].includes(route) && canReadScheduleEvents() ? `<div class="event-report-launchers" aria-label="Abrir relatórios de eventos"><button type="button" data-event-report-launch="daily">RELATÓRIO DIÁRIO</button><button type="button" data-event-report-launch="monthly">RELATÓRIO MENSAL</button></div><dialog class="event-report event-report-dialog" id="event-report-dialog" aria-label="Relatórios de eventos"><header class="event-report-dialog__header"><h2 id="event-report-dialog-title" tabindex="-1" autofocus>RELATÓRIO ${eventReportMode === 'daily' ? 'DIÁRIO' : 'MENSAL'}</h2></header><p id="event-report-sync" class="label-report-sync" role="status" aria-live="polite">Atualizando</p><div id="event-day-control" class="report-period event-day-control" ${!eventReportOpen || eventReportMode !== 'daily' ? 'hidden' : ''}><label>Data do relatório<input type="date" id="event-report-day" value="${todayInputValue()}"></label></div><div id="event-month-control" class="report-period event-month-control" ${!eventReportOpen || eventReportMode !== 'monthly' ? 'hidden' : ''}><label>Mês<input type="month" id="event-report-month" value="${todayInputValue().slice(0, 7)}"></label></div><div id="event-report-results" class="module-content" aria-live="polite" ${eventReportOpen ? '' : 'hidden'}></div><footer class="monthly-report-footer event-report-footer" id="event-report-footer" ${!eventReportOpen || eventReportMode !== 'monthly' ? 'hidden' : ''}><button class="secondary-button" type="button" id="share-events-pdf" disabled>PDF / WhatsApp</button></footer><footer class="report-close-footer"><form method="dialog"><button class="secondary-button" type="submit">Voltar</button></form></footer></dialog>` : '';
   const eventSchedule = route === 'events' && (can('eventsRead') || can('eventsWrite')) ? `<section class="event-schedule panel" aria-label="Escala de Eventos"><header class="event-schedule-heading"><label class="date-picker">DATA<input type="date" id="event-schedule-date" value="${todayInputValue()}"></label></header><nav class="schedule-day-nav" aria-label="Navegar pela escala de Eventos"><button class="secondary-button" id="event-schedule-previous" type="button">Anterior</button><button class="primary-button" id="event-schedule-today" type="button">Hoje</button><button class="secondary-button" id="event-schedule-next" type="button">Próximo</button></nav><div id="event-schedule-content" class="schedule-content" aria-live="polite"><p class="loading">Carregando escala…</p></div></section>` : '';
   const scheduleEventPanels = route === 'schedule' ? eventPanelsMarkup(actionForm('events'), eventReport) : '';
@@ -1089,7 +1092,7 @@ function shellView() {
   const labelSharePanel = route === 'labels' && pendingLabelShare?.uid === session.user?.uid ? `<section class="label-share-ready" aria-label="Imagem do registro de Etiquetas salva"><p>${pendingLabelShare.file ? 'Registro confirmado. Imagem leve pronta para compartilhar.' : `Registro confirmado, mas a imagem não foi preparada. ${escapeHtml(pendingLabelShare.error || '')}`}</p><small>Ao continuar, a imagem seguirá anexada ao compartilhamento. No WhatsApp, escolha o grupo Particular/Complementação/Plantão-SAHMT e confirme o envio.</small><button class="primary-button" type="button" id="share-saved-label-image" ${pendingLabelShare.file ? '' : 'disabled'}>ENVIAR PARA O GRUPO</button><p class="label-share-status" id="label-share-status" role="status" aria-live="polite"></p></section>` : '';
   const labelReport = route === 'labels' && ['labelsRead','labelsWrite','labelsManage'].some(can) ? `<div class="event-report-launchers label-report-launchers" aria-label="Abrir relatórios de Etiquetas"><button type="button" data-label-report-launch="daily"><span class="label-action-icon" aria-hidden="true">📄</span><span>RELATÓRIO DIÁRIO</span></button><button type="button" data-label-report-launch="monthly"><span class="label-action-icon" aria-hidden="true">🗓️</span><span>RELATÓRIO MENSAL</span></button></div><dialog class="event-report event-report-dialog label-report label-report-dialog" id="label-report-dialog" aria-label="Relatórios de Etiquetas"><header class="event-report-dialog__header label-report-header"><img src="${import.meta.env.BASE_URL}assets/sahmt-logo.png" alt="SAHMT" width="48" height="48"><div class="label-report-heading"><h2 id="label-report-dialog-title">RELATÓRIO ${labelReportMode === 'daily' ? 'DIÁRIO - ETIQUETAS' : 'MENSAL - ETIQUETAS'}</h2><p>${escapeHtml(session.profile?.displayName || session.user?.displayName || 'Usuário')}</p><div id="label-report-sync" class="label-report-sync" role="status" aria-live="polite">Verificando sincronização</div></div></header><div id="label-day-control" class="report-period event-day-control label-day-control" ${!labelReportOpen || labelReportMode !== 'daily' ? 'hidden' : ''}><label>DATA DOS REGISTROS<input type="date" id="label-report-day" value="${todayInputValue()}"></label></div><div id="label-month-control" class="report-period event-month-control label-month-control" ${!labelReportOpen || labelReportMode !== 'monthly' ? 'hidden' : ''}><label>Mês<input type="month" id="label-report-month" value="${todayInputValue().slice(0, 7)}"></label></div><div id="label-report-results" class="module-content" aria-live="polite" ${labelReportOpen ? '' : 'hidden'}></div><footer class="monthly-report-footer label-report-footer" id="label-report-footer" ${!labelReportOpen || labelReportMode !== 'monthly' ? 'hidden' : ''}><button class="secondary-button" type="button" id="share-labels-pdf" disabled>PDF / WhatsApp</button></footer><footer class="report-close-footer"><form method="dialog"><button class="secondary-button" type="submit">Fechar</button></form></footer></dialog>` : '';
   const labelAccessPanel = route === 'labels' && !['labelsRead','labelsWrite','labelsManage'].some(can) ? `<section class="panel" role="status"><p>${!session.labelProfileLoaded ? 'Verificando seu acesso a Etiquetas…' : session.labelProfileError ? 'Não foi possível confirmar seu acesso a Etiquetas. Tente novamente.' : 'Seu acesso a Etiquetas precisa ser liberado pela administração de FH.'}</p>${session.labelProfileLoaded ? '<button type="button" class="secondary-button" data-retry-fh-label-access>Verificar acesso novamente</button>' : ''}</section>` : '';
-  const view = route==='management'&&session.status==='signed-in' ? `<dialog id="management-groups-dialog" class="management-groups-dialog" aria-labelledby="management-groups-title"><header class="management-groups-header"><h1 id="management-groups-title" tabindex="-1" autofocus>GRUPOS DE GESTÃO</h1></header><div class="management-groups-scroll" aria-label="Áreas de Gestão">${managementUtilities}<div id="module-content" class="module-content"><p class="loading">Carregando informações…</p></div></div><footer class="management-groups-footer"><button type="button" class="secondary-button management-home-button" data-route="management-hub">VOLTAR</button></footer></dialog>` : ['home','schedule'].includes(route) ? `<section class="content-grid">
+  const view = route==='management'&&session.status==='signed-in' ? `<dialog id="management-groups-dialog" class="management-groups-dialog" aria-labelledby="management-groups-title"><header class="management-groups-header"><h1 id="management-groups-title" tabindex="-1" autofocus>GRUPOS DE GESTÃO</h1></header><div class="management-groups-scroll" aria-label="Áreas de Gestão"><div id="module-content" class="module-content"><p class="loading">Carregando informações…</p></div></div><footer class="management-groups-footer"><button type="button" class="secondary-button management-home-button" data-route="management-hub">VOLTAR</button></footer></dialog>` : ['home','schedule'].includes(route) ? `<section class="content-grid">
       ${route === 'schedule' ? `<article class="schedule-card panel"><div class="schedule-date-block"><header class="panel-heading schedule-date-heading"><label class="date-picker"><span class="sr-only">Data da escala</span><input type="date" id="schedule-date"></label></header>
         <nav class="schedule-day-nav" aria-label="Navegar pela escala"><button class="secondary-button" id="schedule-previous" type="button" aria-label="Dia anterior">Anterior</button><button class="primary-button" id="schedule-today" type="button"><span>Hoje</span><small>${scheduleTodayWeekday()}</small></button><button class="secondary-button" id="schedule-next" type="button" aria-label="Próximo dia">Próximo</button></nav></div>
         <div id="schedule-content" class="schedule-content"><p class="loading">Carregando escala…</p></div>
@@ -1101,7 +1104,7 @@ function shellView() {
         <div class="module-grid">${moduleCards()}${typeof moduleHost !== 'undefined' ? moduleHost.cards(session, escapeHtml) : ''}</div>
         ${typeof communicationFeatureEnabled!=='undefined'&&communicationFeatureEnabled&&session.status==='signed-in'&&profile.active===true&&profile.access===true ? '<button type="button" class="secondary-button comm-inbox-shortcut" data-route="communications"><span class="comm-inbox-shortcut__icon" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M7 9h10 M7 13h6"/></svg></span><span>MENSAGENS RECEBIDAS</span></button>' : ''}
       </section>` : ''}
-    </section>` : `<section class="module-view panel${route === 'events' ? ' module-view--events' : route === 'labels' ? ' module-view--labels' : route === 'checklist' ? ' module-view--checklist' : route === 'management' ? ' module-view--management' : route === 'training' ? ' module-view--training' : route === 'occurrences' ? ' module-view--occurrences' : ''}">${route === 'events' || route === 'labels' || route === 'checklist' || route === 'management' || route === 'training' || route === 'occurrences' || route === 'modulo/quiz-de-conhecimentos' ? '' : `<p class="eyebrow">SAHMT</p><h2>${escapeHtml(title)}</h2><p>${escapeHtml(extension?.description || labels[route]?.[1] || 'Área administrativa do SAHMT.')}</p>`}${route === 'checklist' ? checklistCalendar : ''}${route === 'checklist' ? '' : checklistVisual}${route === 'management' ? '<div class="management-menu-scroll" aria-label="Áreas de Gestão">' : ''}${managementUtilities}${eventSchedule}${route === 'checklist' || route === 'labels' || route === 'management' || route === 'training' ? '' : actionForm(route)}${route === 'checklist' ? '' : eventReport}${route === 'checklist' || route === 'labels' ? '' : labelReport}${route === 'checklist' ? `${checklistVisual}${checklistQrLauncher}${checklistReportLaunchers}${checklistReportDialog}` : route === 'labels' ? `${labelAccessPanel}${actionForm(route)}${labelSharePanel}${labelReport}` : '<div id="module-content" class="module-content"><p class="loading">Carregando informações…</p></div>'}${route === 'management' ? '</div>' : ''}${route === 'occurrences' ? '' : `<button class="secondary-button${route === 'events' ? ' events-home-button' : route === 'labels' ? ' labels-home-button' : route === 'checklist' ? ' checklist-home-button' : route === 'management' ? ' management-home-button' : route === 'training' ? ' training-home-button' : ''}" data-route="${route === 'management' || route === 'training' ? 'management-hub' : 'home'}">${route === 'management' || route === 'training' ? 'VOLTAR' : route === 'events' || route === 'checklist' || route === 'labels' ? 'HOME' : 'Voltar para Home'}</button>`}</section>`;
+    </section>` : `<section class="module-view panel${route === 'events' ? ' module-view--events' : route === 'labels' ? ' module-view--labels' : route === 'checklist' ? ' module-view--checklist' : route === 'management' ? ' module-view--management' : route === 'training' ? ' module-view--training' : route === 'occurrences' ? ' module-view--occurrences' : ''}">${route === 'events' || route === 'labels' || route === 'checklist' || route === 'management' || route === 'training' || route === 'occurrences' || route === 'modulo/quiz-de-conhecimentos' ? '' : `<p class="eyebrow">SAHMT</p><h2>${escapeHtml(title)}</h2><p>${escapeHtml(extension?.description || labels[route]?.[1] || 'Área administrativa do SAHMT.')}</p>`}${route === 'checklist' ? checklistCalendar : ''}${route === 'checklist' ? '' : checklistVisual}${route === 'management' ? '<div class="management-menu-scroll" aria-label="Áreas de Gestão">' : ''}${eventSchedule}${route === 'checklist' || route === 'labels' || route === 'management' || route === 'training' ? '' : actionForm(route)}${route === 'checklist' ? '' : eventReport}${route === 'checklist' || route === 'labels' ? '' : labelReport}${route === 'checklist' ? `${checklistVisual}${checklistQrLauncher}${checklistReportLaunchers}${checklistReportDialog}` : route === 'labels' ? `${labelAccessPanel}${actionForm(route)}${labelSharePanel}${labelReport}` : '<div id="module-content" class="module-content"><p class="loading">Carregando informações…</p></div>'}${route === 'management' ? '</div>' : ''}${route === 'occurrences' ? '' : `<button class="secondary-button${route === 'events' ? ' events-home-button' : route === 'labels' ? ' labels-home-button' : route === 'checklist' ? ' checklist-home-button' : route === 'management' ? ' management-home-button' : route === 'training' ? ' training-home-button' : ''}" data-route="${route === 'management' || route === 'training' ? 'management-hub' : 'home'}">${route === 'management' || route === 'training' ? 'VOLTAR' : route === 'events' || route === 'checklist' || route === 'labels' ? 'HOME' : 'Voltar para Home'}</button>`}</section>`;
   const identityCard = `<div class="identity-card">${route === 'home' ? '' : `<button class="brand" data-route="home" aria-label="Voltar ao início"><img src="${import.meta.env.BASE_URL}assets/sahmt-logo.png" alt=""><span>SAHMT</span></button>`}<div class="identity-card__user-row"><div class="identity-card__user">${escapeHtml(profile.displayName || session.user.displayName || 'Usuário')}</div><div class="sync-pill" id="outbox-status" role="status"></div></div>${modeSelector}${route === 'events' ? '<h2 class="events-header-operational"><span>EVENTOS</span><small>Operacional</small></h2>' : route === 'labels' ? '<h2 class="events-header-operational">ETIQUETAS</h2>' : route === 'checklist' ? '<h2 class="events-header-operational checklist-title">CHECKLIST</h2>' : route === 'training' ? '<h2 class="events-header-operational training-title">DESEMPENHO</h2>' : route === 'management' ? '<h2 class="events-header-operational">GESTÃO</h2>' : route === 'occurrences' ? '<h2 class="events-header-operational occurrences-title">REGISTROS E ANÁLISES DE OCORRÊNCIAS</h2>' : ''}</div>`;
   return `<div class="app-shell${route === 'home' ? ' app-shell--home' : route === 'schedule' ? ' app-shell--schedule' : ''}${route === 'events' ? ' app-shell--events' : route === 'labels' ? ' app-shell--labels' : route === 'checklist' ? ' app-shell--checklist' : route === 'management' ? ' app-shell--management' : route === 'training' ? ' app-shell--training' : route === 'occurrences' ? ' app-shell--occurrences' : ''}">
     ${route === 'home' ? `<div class="home-top-stack"><div class="home-logo-stage" aria-label="Logo animada SAHMT"><span class="home-welcome__orbit home-welcome__orbit--outer"></span><span class="home-welcome__orbit home-welcome__orbit--inner"></span><span class="home-welcome__pulse"></span><img src="${import.meta.env.BASE_URL}assets/sahmt-logo.png" alt="" width="72" height="72"><span class="home-welcome__glint" aria-hidden="true"></span><span class="app-version" data-app-version aria-label="Versão do app ${APP_VERSION}">${APP_VERSION}</span></div><header class="topbar home-identity-topbar">${identityCard}</header></div>` : `<header class="topbar">${identityCard}</header>`}
@@ -2007,22 +2010,6 @@ async function loadModule(route) {
       observer.observe(entry, {attributes: true, attributeFilter: ['open']});
       if (entry.open) void loadLabelStaffCatalog();
     }
-    return;
-  }
-  if(route==='community-cards'){
-    const uid=session.user?.uid,generation=evaluationModuleGeneration,content=document.querySelector('#module-content');
-    const current=()=>generation===evaluationModuleGeneration&&content?.isConnected&&currentRoute()===route&&
-      session.status==='signed-in'&&!session.validatingProfile&&!session.offline&&session.user?.uid===uid&&
-      session.profile?.active===true&&session.profile?.access===true&&session.accountMode!=='team'&&can('admin');
-    if(deployment.target!=='FA'||!fcProfessionalRegistrationEnabled||!current()){if(currentRoute()===route)navigate('home');return;}
-    const {mountCommunityCardAdmin}=await import('./community-card-admin.js');
-    if(!current())return;
-    const host=document.createElement('div');content.replaceChildren(host);
-    const request=async(action,input,options={})=>{
-      const {callRegistrationApi}=await import('./registration-client.js');
-      return callRegistrationApi({uid,isCurrent:current,kind:'professional',action,input,signal:options.signal});
-    };
-    cleanupCurrentModule=mountCommunityCardAdmin(host,{request,isCurrent:current});
     return;
   }
   if (route === 'people') {
@@ -3824,7 +3811,9 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
   if (!detail) return;
   if (!area) { detail.innerHTML = '<p class="empty-state">Selecione uma área.</p>'; return; }
   const areaDialog=detail.closest?.('.management-area-dialog');
-  const peopleArea=deployment.target==='FB'&&area.id==='area-gestao-de-pessoas';
+  const cardsAllowed=()=>isCommunityCardAdminEntryVisible({areaId:area.id,target:deployment.target,
+    enabled:fcProfessionalRegistrationEnabled,session,administrator:can('admin')});
+  const peopleArea=area.id==='area-gestao-de-pessoas'&&(deployment.target==='FB'||cardsAllowed());
   const areaAllowed=typeof operationalContentAllowed!=='function'||operationalContentAllowed('gestao/'+area.id);
   areaDialog?.classList.toggle('management-area-dialog--people-menu',peopleArea&&areaAllowed&&!peopleRecords);
   const title=areaDialog?.querySelector('#management-area-dialog-title');
@@ -3887,17 +3876,24 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     detail.innerHTML='<p role="status">Verificando acesso à Gestão de Pessoas…</p>';
     const affiliation=await import('./functional-access.js').then(({readOwnInstitutionalGroup})=>readOwnInstitutionalGroup(session.user)).catch(()=>null);
     if(!current())return;
-    if(affiliation!=='team'||session.accountMode==='team'){
+    const teamActivities=affiliation==='team'&&session.accountMode!=='team';
+    if(!teamActivities&&(!cardsAllowed()||peopleRecords)){
       if(activityForm)activityForm.hidden=true;
       detail.innerHTML='<p class="empty-state">Gestão de Pessoas está disponível para os efetivos.</p>';
       return;
     }
     const showMenu=()=>{void loadManagementAreaActivities(area);};
     if(!peopleRecords){
-      const canEvaluate=functionalEvaluationEnabled&&session.accountMode!=='team'&&session.user?.emailVerified===true;
+      const canEvaluate=teamActivities&&functionalEvaluationEnabled&&session.user?.emailVerified===true;
       cleanupDocumentTraining=mountPeopleActivityMenu(detail,{
         evaluationHref:canEvaluate?deployment.faBase+'#/functional-evaluation/gestao':'',current,
-        onRecords:()=>{void loadManagementAreaActivities(area,{peopleRecords:true});}
+        onCards:cardsAllowed()?()=>{
+          if(!current()||!cardsAllowed()||!areaDialog?.open)return;
+          // FB only provides the shortcut. FA owns the shared Google session for FC.
+          if(deployment.target==='FB')rememberModuleNavigation(deployment.faBase);
+          location.assign(deployment.faBase+'#/community-cards/gestao');
+        }:null,
+        onRecords:teamActivities?()=>{void loadManagementAreaActivities(area,{peopleRecords:true});}:null
       });
       detail.querySelector('#management-people-items :is(a,button)')?.focus({preventScroll:true});
       return;
@@ -5412,6 +5408,37 @@ async function render() {
     navigate('home');
     return;
   }
+  if (!authLimited && requestedRoute==='community-cards') {
+    if(session.validatingProfile){renderOnlineGate();return;}
+    const uid=session.user?.uid;
+    const active=()=>current()&&deployment.target==='FA'&&session.user?.uid===uid&&
+      isCommunityCardAdminAuthorized({target:deployment.target,enabled:fcProfessionalRegistrationEnabled,session,administrator:can('admin')});
+    if(!active()){navigate('home');return;}
+    const back=()=>{
+      if(!active())return;
+      if(location.hash!=='#/community-cards/gestao'){navigate('management-hub');return;}
+      const base=deployment.externalManagementEnabled?deployment.fbBase:deployment.faBase;
+      rememberModuleNavigation(base);
+      location.replace(base+peopleActivitiesHash);
+    };
+    app.innerHTML='<main class="main-content"><p role="status">Abrindo Cartões e homenagens…</p></main>';
+    try{
+      const {mountCommunityCardDialog}=await import('./community-card-admin.js');
+      if(!active())return;
+      cleanupCurrentModule=mountCommunityCardDialog(app,{
+        isCurrent:active,onExit:back,
+        request:async(action,input,{signal})=>{
+          const {callRegistrationApi}=await import('./registration-client.js');
+          return callRegistrationApi({uid,isCurrent:()=>active()&&!signal.aborted,kind:'professional',action,input,signal});
+        }
+      });
+    }catch{
+      if(!active())return;
+      app.innerHTML='<main class="main-content"><p role="alert">Não foi possível abrir Cartões e homenagens.</p><button class="secondary-button" type="button">Voltar</button></main>';
+      app.querySelector('button').addEventListener('click',back);
+    }
+    return;
+  }
   if (!authLimited && requestedRoute==='functional-evaluation') {
     const fromManagement=location.hash==='#/functional-evaluation/gestao';
     const requiredCampaign=activeObligationId()?new URLSearchParams(location.hash.split('?')[1]).get('campaign'):'';
@@ -5582,7 +5609,7 @@ async function render() {
     }catch{if(isCurrent()){const host=document.querySelector('#fi-control-content');host.innerHTML='<p role="status">Não foi possível abrir esta tela.</p><button type="button" class="secondary-button">'+(searchOnly?'Voltar à Home':'Voltar à Governança')+'</button>';host.querySelector('button').addEventListener('click',()=>navigate(searchOnly?'home':'management-hub'));}}
     return;
   }
-  if(!authLimited&&typeof operationalFolderRouteAllowed==='function'&&!operationalFolderRouteAllowed(requestedRoute)&&!(requestedRoute==='people'&&(can('usersManage')||can('admin')))&&!(requestedRoute==='community-cards'&&can('admin'))){
+  if(!authLimited&&typeof operationalFolderRouteAllowed==='function'&&!operationalFolderRouteAllowed(requestedRoute)&&!(requestedRoute==='people'&&(can('usersManage')||can('admin')))){
     app.innerHTML='<main class="main-content"><button type="button" class="secondary-button" data-folder-return>VOLTAR</button></main>';
     app.querySelector('[data-folder-return]')?.addEventListener('click',()=>navigate('home'));
     return;
@@ -5630,8 +5657,7 @@ async function render() {
     navigate('home');
     return;
   }
-  if(!authLimited&&requestedRoute==='community-cards'&&(!can('admin')||session.accountMode==='team'||deployment.target!=='FA'||!fcProfessionalRegistrationEnabled)){navigate('home');return;}
-  if(!authLimited&&typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed(requestedRoute)&&!['functional','occurrences'].includes(requestedRoute)&&!(requestedRoute==='people'&&(can('usersManage')||can('admin')))&&!(requestedRoute==='community-cards'&&can('admin'))){
+  if(!authLimited&&typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed(requestedRoute)&&!['functional','occurrences'].includes(requestedRoute)&&!(requestedRoute==='people'&&(can('usersManage')||can('admin')))){
     const folder=operationalRouteFolder(requestedRoute);
     app.innerHTML='<main class="main-content">'+renderOperationalFolderDirectory(folder,{folderState:operationalFolderState,allowed:id=>id!=='operacao/checklist/desempenho'||canOpenRestrictedModule('fg-performance')})+'<button type="button" class="secondary-button" data-folder-return>VOLTAR</button></main>';
     app.querySelector('[data-folder-return]')?.addEventListener('click',()=>navigate('home'));

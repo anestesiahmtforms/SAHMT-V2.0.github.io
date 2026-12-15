@@ -66,9 +66,9 @@ function harness({session = approved(), appFeatures = {}, route = 'home', hasCon
   vm.runInContext(pilot+'\n'+features.replace(/^export /gm, '') + '\n' + main.slice(labelStart, labelEnd), context);
   const loadModule = extractFunction('loadModule', {async: true}).replace(/import\((['"])([^'"]+)\1\)/g, 'fakeImport("$2")');
   vm.runInContext([
-    extractFunction('can'), extractFunction('canBrowseInactiveGovernanceFolder'), extractFunction('canOpenRestrictedModule'), extractFunction('hasOccurrencePermission'), extractFunction('moduleCards'), extractFunction('managementUtilityCards'),
+    extractFunction('can'), extractFunction('canBrowseInactiveGovernanceFolder'), extractFunction('canOpenRestrictedModule'), extractFunction('hasOccurrencePermission'), extractFunction('moduleCards'), extractFunction('isCommunityCardAdminAuthorized'), extractFunction('isCommunityCardAdminEntryVisible'),
     extractFunction('actionForm'), loadModule,
-    'globalThis.realModuleUi = {can, moduleCards, managementUtilityCards, actionForm, loadModule};'
+    'globalThis.realModuleUi = {can, moduleCards, isCommunityCardAdminAuthorized, isCommunityCardAdminEntryVisible, actionForm, loadModule};'
   ].join('\n'), context);
   return {context, ui: context.realModuleUi, content, imports, queries, navigations};
 }
@@ -212,7 +212,6 @@ test('Gestão reúne a navegação sem liberar o conteúdo dos grupos ou de Dese
   for (const permission of ['trainingsRead', 'trainingsManage', 'notificationsRead', 'notificationsManage', 'usersManage', 'admin']) {
     assert.equal(h.ui.can(permission), false, `${permission} continua sem concessão`);
   }
-  assert.equal(h.ui.managementUtilityCards(), '');
   assert.equal(h.ui.actionForm('training'), '');
   assert.equal(h.ui.actionForm('notifications'), '');
   assert.deepEqual(session, before);
@@ -251,22 +250,30 @@ test('administradores preservam os cartões sem duplicar os atalhos da Central F
     assert.deepEqual(visibleRoutes(h), ['checklist', 'schedule', 'labels', 'occurrences', 'management-hub']);
     assert.doesNotMatch(cardMarkup(h, 'management-hub'), /disabled/);
     assert.equal(h.context.canOpenRestrictedModule('training'), true);
-    assert.equal(h.ui.managementUtilityCards(), '');
     assert.equal(h.ui.actionForm('training'), '');
     assert.equal(h.ui.actionForm('notifications'), '');
   }
 });
 
-test('Cartões e homenagens ficam em Governança e só aparecem para administração FA com a integração ativa', () => {
-  const session=approved({},'administrador_app'),h=harness({session,route:'management'});
-  h.context.fcProfessionalRegistrationEnabled=true;
-  assert.equal(visibleRoutes(h).includes('community-cards'),false);
-  assert.match(h.ui.managementUtilityCards(),/data-route="community-cards"/);
-  const disabled=harness({session,route:'management'});
-  assert.equal(disabled.ui.managementUtilityCards(),'');
-  const team=harness({session:{...session,accountMode:'team'},route:'management'});
-  team.context.fcProfessionalRegistrationEnabled=true;
-  assert.equal(team.ui.managementUtilityCards(),'');
+test('Cartões e homenagens abre em Gestão de Pessoas na FA e na FB somente para administrador ativo', () => {
+  const session=approved({},'administrador_app');
+  for(const target of ['FA','FB']){
+    const h=harness({session,route:'management'});
+    h.context.fcProfessionalRegistrationEnabled=true;
+    h.context.deployment.target=target;
+    const args={areaId:'area-gestao-de-pessoas',target,enabled:true,session,administrator:true};
+    assert.equal(h.ui.isCommunityCardAdminAuthorized(args),true);
+    assert.equal(h.ui.isCommunityCardAdminEntryVisible(args),true);
+    assert.equal(h.ui.isCommunityCardAdminEntryVisible({...args,areaId:'area-gestao-de-documentos'}),false);
+    assert.equal(h.ui.isCommunityCardAdminEntryVisible({...args,session:{...session,accountMode:'team'}}),false);
+    assert.equal(h.ui.isCommunityCardAdminEntryVisible({...args,administrator:false}),false);
+    assert.equal(h.ui.isCommunityCardAdminEntryVisible({...args,enabled:false}),false);
+    assert.equal(h.ui.isCommunityCardAdminEntryVisible({...args,session:{...session,profile:{...session.profile,active:false}}}),false);
+    assert.equal(h.ui.isCommunityCardAdminEntryVisible({...args,session:{...session,user:{...session.user,emailVerified:false}}}),false);
+  }
+  assert.match(main,/location\.assign\(deployment\.faBase\+'#\/community-cards\/gestao'\)/);
+  assert.match(main,/location\.replace\(base\+peopleActivitiesHash\)/);
+  assert.equal(visibleRoutes(harness({session})).includes('community-cards'),false);
 });
 
 test('o acesso comum aos cartões exige sessão aprovada e ambos os indicadores booleanos true', () => {
@@ -346,7 +353,6 @@ for (const route of ['training']) {
 for (const role of ['gestor', 'coordenador', 'anestesiologista']) {
   test(`Informações bloqueia ${role} mesmo com permissão antiga de notificações`, async () => {
     const h = harness({session: approved({notificationsRead:true, notificationsManage:true}, role), route:'notifications'});
-    assert.doesNotMatch(h.ui.managementUtilityCards(), /data-route="notifications"/);
     assert.equal(h.ui.actionForm('notifications'), '');
     await h.ui.loadModule('notifications');
     assert.deepEqual(h.imports, []);
@@ -356,8 +362,6 @@ for (const role of ['gestor', 'coordenador', 'anestesiologista']) {
 }
 test('Informações permanece removido e o administrador mantém o acesso a Ocorrências', () => {
   const h = harness({session:approved({}, 'administrador_app')});
-  assert.doesNotMatch(h.ui.managementUtilityCards(), /data-route="notifications"/);
-  assert.doesNotMatch(h.ui.managementUtilityCards(), /<strong>INFORMAÇÕES<\/strong>/);
   assert.doesNotMatch(h.ui.moduleCards(), /data-route="notifications"/);
   assert.doesNotMatch(h.ui.moduleCards(), /NOTIFICAÇÕES DE EVENTOS/);
   assert.match(h.ui.moduleCards(), /data-route="occurrences"/);
@@ -450,7 +454,6 @@ test('liberação individual não supera a nova pausa dos destinos administrativ
   assert.equal(h.context.canOpenRestrictedModule('management'),false);
   assert.equal(h.context.canOpenRestrictedModule('training'),false);
   for (const permission of ['admin', 'usersManage', 'managementManage', 'trainingsManage']) assert.equal(h.ui.can(permission), false);
-  assert.equal(h.ui.managementUtilityCards(), '');
   await h.ui.loadModule('training');
   assert.deepEqual(h.navigations, ['home']);
   assert.deepEqual(h.queries, []);

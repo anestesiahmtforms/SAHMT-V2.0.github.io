@@ -68,6 +68,25 @@
 .sahmt-birthday[data-template="gratitude-green"] .birthday-top,
 .community-card-preview[data-template="gratitude-green"] {background:radial-gradient(circle at 18% 22%,#ffffffb8 0 7%,transparent 7.4%),linear-gradient(145deg,#dff4e5,#a9d9bb 55%,#eef9ee);}
 
+.community-card-admin-dialog {
+ position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(94vw,1020px);max-width:94vw;
+ height:fit-content;max-height:90vh;max-height:90dvh;overflow:hidden;padding:0;
+ border:1px solid #c8dce2;border-radius:20px;background:#f4f9fa;color:#12374b;box-shadow:0 16px 55px #00132670;
+}
+.community-card-admin-dialog[open]{display:grid;grid-template-rows:minmax(0,1fr) auto;}
+.community-card-admin-dialog::backdrop{background:#041d33d9;backdrop-filter:blur(5px);}
+.community-card-admin-dialog [data-card-body]{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;}
+.community-card-admin-dialog>footer{padding:10px 14px 14px;border-top:1px solid #c7d9e1;}
+.community-card-admin-dialog>footer button{width:100%;min-height:44px;}
+.community-card-admin-dialog .community-card-admin{padding:0 14px 8px;overflow-wrap:anywhere;}
+.community-card-admin-dialog .community-card-admin>header{margin:0 -14px 14px;padding:16px;background:linear-gradient(110deg,#124674,#125c63);color:#fff;text-align:center;}
+.community-card-admin-dialog .community-card-admin>header h2{color:inherit;font-size:clamp(1.1rem,4.3vw,1.4rem);}
+.community-card-admin-dialog .community-card-admin>header p{margin:0 auto;max-width:56ch;}
+.community-card-admin-dialog .community-card-admin>button{display:block;margin:auto;white-space:normal;}
+.community-card-admin-dialog .community-card-admin__status{text-align:center;font-size:.9rem;}
+.community-card-admin-dialog :is(form,fieldset,label,input,textarea,select){min-width:0;}
+.community-card-admin-dialog :is(input,textarea,select){font-size:16px;}
+.community-card-admin-dialog .community-card-preview{height:auto;aspect-ratio:auto;min-height:150px;}
 .community-card-admin {max-width:1180px;margin:0 auto;padding:clamp(12px,2vw,24px);color:#12374b;}
 .community-card-admin>header {margin-bottom:14px;}
 .community-card-admin h2,.community-card-admin h3 {color:#12374b;margin:0 0 8px;}
@@ -88,9 +107,12 @@
 .community-card-admin__recipients {max-height:220px;overflow:auto;border:1px solid #b9cbd3;border-radius:10px;padding:8px 10px;}
 .community-card-admin__recipients>div {display:grid;gap:6px;}
 .community-card-admin__recipients label {display:flex;align-items:center;gap:8px;padding:4px;}
+.community-card-admin__recipients label[hidden] {display:none;}
+.community-card-admin__next ul {max-height:12rem;overflow:auto;padding:0;}
 .community-card-admin__recipients input {width:18px;height:18px;}
 .community-card-preview {--card-ink:#073577;--card-tint:#c8e9ff;box-sizing:border-box;aspect-ratio:1.65;overflow:hidden;display:grid;grid-template-rows:auto auto auto 1fr auto;gap:clamp(4px,1.2cqw,12px);padding:clamp(10px,2.1cqw,22px);border:1px solid #abc6d8;border-radius:16px;color:var(--card-ink);background:linear-gradient(135deg,#dff2ff,#fff 55%,#cbe8ff);text-align:center;container-type:inline-size;}
-.community-card-preview[data-template="birthday-blue"] {background-image:var(--birthday-art-url);background-size:100% auto;background-position:center 20%;background-repeat:no-repeat;}
+.community-card-preview[data-template="birthday-blue"] {background:linear-gradient(90deg,transparent 0%,#fff 18% 82%,transparent 100%),var(--birthday-art-url) center/100% 100% no-repeat;}
+.community-card-preview[data-template="birthday-blue"] :is(.community-card-preview__title,.community-card-preview__names,.community-card-preview__message){max-width:67%;}
 .community-card-preview__brand {font:800 clamp(12px,3cqw,24px)/1 system-ui,sans-serif;letter-spacing:.12em;}
 .community-card-preview__title {margin:0 auto;font:800 clamp(13px,4cqw,30px)/1.05 system-ui,sans-serif;text-wrap:balance;}
 .community-card-preview__names {align-self:center;margin:0 auto;padding:clamp(4px,1.2cqw,12px) 4%;max-width:94%;border-radius:99px;background:#ffffffd9;color:var(--card-ink);font:800 clamp(12px,3.5cqw,25px)/1.1 system-ui,sans-serif;text-wrap:balance;overflow-wrap:anywhere;}
