@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {PROFESSIONAL_FIELDS,RESIDENT_PROFESSIONAL_FIELDS,EPIDEMIOLOGICAL_FIELDS,validateProfessionalAnswers,validateEpidemiologicalSubmission,bmiBand,scheduleParticipationPercent} from '../src/registration-domain.js';
 import {createProfessionalRegistrationService} from '../worker-training/professional-registration-service.js';
 import {createFcRegistrationHandler} from '../worker-fc-integration/registration.js';
@@ -56,6 +57,20 @@ test('professional registration can be called by administrators and verifies onl
  assert.deepEqual(await service.execute('OBLIGATION_CATALOG',{},admin),{items:[]});
  assert.deepEqual(await service.execute('OBLIGATION_STATUS',activity,identity),{completed:true,completedAt:42});
  await assert.rejects(service.execute('OBLIGATION_STATUS',{...activity,uid:identity.uid},admin),{code:'REGISTRATION_INVALID_INPUT'});
+});
+
+test('FC publica cadastro, comprovantes e cartões juntos com autenticação obrigatória',async()=>{
+ const config=readFileSync(new URL('../worker-fc-integration/wrangler.toml',import.meta.url),'utf8');
+ const vars=config.split(/^\[vars\]\s*$/m)[1].split(/^\[/m)[0];
+ const env=Object.fromEntries([...vars.matchAll(/^(FC_\w+_ENABLED)\s*=\s*"([^"]+)"/gm)].map(([,key,value])=>[key,value]));
+ const handler=createFcRegistrationHandler({verify:async()=>{throw Object.assign(Error(),{status:401});}});
+ for(const action of ['BOOTSTRAP','LIST_OWN','BIRTHDAYS_TODAY','BIRTHDAY_ADMIN_SUMMARY']){
+  const path=action==='LIST_OWN'?'/v1/registration-drive':'/v1/professional-registration';
+  const response=await handler(new Request('https://example.invalid'+path,{method:'POST',
+   headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},
+   body:JSON.stringify({action,input:{}})}),env,path);
+  assert.equal(response.status,401,action);
+ }
 });
 
 test('birthday endpoints have an isolated switch from general professional registration',async()=>{

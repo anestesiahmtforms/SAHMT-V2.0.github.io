@@ -60,6 +60,22 @@ function renderActiveCard(host,card){
  }
 }
 
+export function mountCommunityCardDialog(root,{request,isCurrent,onExit}){
+ const dialog=document.createElement('dialog');
+ dialog.className='community-card-admin-dialog';
+ dialog.setAttribute('aria-labelledby','community-card-admin-title');
+ dialog.innerHTML='<div data-card-body></div><footer><button type="button" class="secondary-button">Fechar</button></footer>';
+ root.replaceChildren(dialog);
+ const close=()=>{if(isCurrent()&&dialog.open)onExit();};
+ dialog.querySelector('footer button').addEventListener('click',close);
+ dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
+ const cleanup=mountCommunityCardAdmin(dialog.querySelector('[data-card-body]'),{
+  request,isCurrent:()=>dialog.open&&isCurrent()
+ });
+ dialog.showModal();
+ return ()=>{cleanup();dialog.close();dialog.remove();};
+}
+
 export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
  if(!host||typeof request!=='function')return ()=>{};
  const controller=new AbortController(),signal=controller.signal;
@@ -99,7 +115,7 @@ export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
   const drawBirthdayPreview=()=>renderPreview(birthdayPreview,{templateId:birthdayForm.elements.templateId.value,
    title:'Feliz Aniversário!',names:upcoming?.names||[],message:birthdayForm.elements.message.value});
   birthdayForm.addEventListener('input',drawBirthdayPreview,{signal});
-  birthdayForm.addEventListener('change',drawBirthdayPreview,{signal});drawBirthdayPreview();
+  drawBirthdayPreview();
   birthdayForm.addEventListener('submit',async event=>{
    event.preventDefault();const button=birthdayForm.querySelector('[type="submit"]');button.disabled=true;
    setStatus('Salvando configuração do banner automático…');
@@ -125,7 +141,8 @@ export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
    manualForm.elements.templateId.value=cardTemplateForKind(preset.id);drawManualPreview();
   };
   manualForm.elements.kind.addEventListener('change',changeKind,{signal});
-  manualForm.addEventListener('input',drawManualPreview,{signal});manualForm.addEventListener('change',drawManualPreview,{signal});
+  // Replacing the preview again on blur shifts the next tap target in WebKit.
+  manualForm.addEventListener('input',drawManualPreview,{signal});
   manualForm.querySelector('[data-recipient-search]').addEventListener('input',event=>renderRecipients(recipientList,state.roster||[],event.currentTarget.value),{signal});
   changeKind();
   manualForm.addEventListener('submit',async event=>{
