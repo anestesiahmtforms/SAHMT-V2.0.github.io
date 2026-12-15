@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {birthdayTime} from '../src/birthday-time.js';
 import {birthdayAdminSummary,birthdayWhatsApp,closeManualCard,manualCardWhatsApp,publishManualCard,saveBirthdaySettings,todayBirthdays,todayCardFeed} from '../worker-fc-integration/birthdays.js';
@@ -12,6 +14,63 @@ const row=(uid,fullName,birthDate='1991-12-14',email=uid+'@example.org')=>({
  id:uid+'_'+REGISTRATION_CYCLE,uid,email,cycle:REGISTRATION_CYCLE,answers:{fullName,birthDate,phone:'(31) 99999-0000'}
 });
 const profile=uid=>({uid,email:uid+'@example.org',access:true,active:true});
+test('Home mantém o mesmo pedido da FC ao redesenhar e cancela na saída ou troca de conta',async()=>{
+ const code=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ const start=code.indexOf('let homeBirthdayBanner;');
+ const lifecycle=code.slice(start,code.indexOf('async function render() {',start))
+  .replace("import('./birthday-banner.js')",'Promise.resolve(banner)');
+ const beforeRender=code.slice(code.indexOf('async function render() {',start),code.indexOf('globalThis.communicationHomeBannerCleanup?.();',start));
+ const user={uid:'a',emailVerified:true};
+ const session={status:'signed-in',profile:profile('a'),user};
+ let route='home',mounts=0,cancels=0,active;
+ const host=vm.runInNewContext(lifecycle+beforeRender+'}\n({render,showHomeBirthdays})',{
+  deployment:{target:'FA'},fcProfessionalRegistrationEnabled:true,currentRoute:()=>route,session,
+  banner:{mountBirthdayBanner({isCurrent}){mounts++;active=isCurrent;return ()=>{cancels++;};}}
+ });
+ let first=true;
+ await host.showHomeBirthdays(()=>first);
+ first=false;await host.render();await host.showHomeBirthdays(()=>true);
+ assert.deepEqual([mounts,cancels,active()],[1,0,true]);
+ const old=active;session.user={uid:'b',emailVerified:true};session.profile=profile('b');
+ await host.render();await host.showHomeBirthdays(()=>true);
+ assert.deepEqual([mounts,cancels,old(),active()],[2,1,false,true]);
+ route='people';await host.render();assert.equal(active(),false);assert.equal(cancels,2);
+});
+test('FC recupera falha temporária de identidade antes de ler para os três grupos',async t=>{
+ t.mock.method(Date,'now',()=>seven);
+ for(const group of ['team','resident','substitute']){
+  let attempts=0,reads=0;
+  const actor={...profile(group),institutionalGroup:group};
+  const store={get:async()=>{reads++;return actor;},transaction:cb=>cb({get:async()=>{
+   reads++;return {day:birthdayTime(seven).day,names:['Nome de teste'],recipients:[]};
+  }})};
+  const handler=createFcRegistrationHandler({verify:async()=>{
+   if(!attempts++)throw Object.assign(Error(),{code:'TRAINING_SESSION_UNAVAILABLE',status:503});
+   return {...actor,emailVerified:true,provider:'google.com'};
+  },build:()=>({store})});
+  const path='/v1/professional-registration';
+  const response=await handler(new Request('https://example.org'+path,{method:'POST',
+   headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},
+   body:JSON.stringify({action:'BIRTHDAYS_TODAY',input:{}})}),{FC_BIRTHDAYS_ENABLED:'true'},path);
+  assert.deepEqual([response.status,attempts,reads],[200,2,2]);
+  assert.deepEqual((await response.json()).birthdayCard.names,['Nome de teste']);
+ }
+});
+test('FC só repete a autenticação transitória e nunca repete leitura, recusa ou gravação',async()=>{
+ for(const [code,status,attempts] of [['TRAINING_SERVICE_AUTH_UNAVAILABLE',503,2],['TRAINING_STORE_UNAVAILABLE',503,1],['REGISTRATION_FORBIDDEN',403,1]]){
+  let calls=0;
+  const handler=createFcRegistrationHandler({verify:async()=>({...profile('a'),emailVerified:true,provider:'google.com'}),
+   build:()=>({store:{get:async()=>{calls++;throw Object.assign(Error(),{code,status});}}})});
+  const path='/v1/professional-registration';
+  const call=action=>handler(new Request('https://example.org'+path,{method:'POST',
+   headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},
+   body:JSON.stringify({action,input:{}})}),{FC_BIRTHDAYS_ENABLED:'true'},path);
+  assert.equal((await call('BIRTHDAYS_TODAY')).status,status);
+  assert.equal(calls,attempts);calls=0;
+  assert.equal((await call('MANUAL_CARD_PUBLISH')).status,status);
+  assert.equal(calls,1);
+ }
+});
 test('Brasília, sete horas, meia-noite e ano bissexto',()=>{
  assert.equal(birthdayTime(seven-1).open,false);
  assert.equal(birthdayTime(seven).open,true);

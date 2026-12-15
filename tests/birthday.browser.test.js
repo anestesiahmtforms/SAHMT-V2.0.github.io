@@ -119,6 +119,24 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   assert.equal(await page.evaluate(()=>window.cardWhatsappRequests),1);
   await manualWindow.close();await dialog.getByRole('button',{name:'Sair'}).click();
   await page.evaluate(()=>window.start('four'));assert.equal(await dialog.count(),0);
+  // A slow early-morning request can still be pending when the 07:00 timer fires.
+  await page.evaluate(async()=>{
+   window.stopNotice();
+   const {mountBirthdayBanner}=await import('/src/birthday-banner.js');
+   const session={status:'signed-in',user:{uid:'five',emailVerified:true},profile:{uid:'five',active:true,access:true}};
+   let time=Date.parse('2026-12-16T09:59:59Z');
+   window.crossing=0;
+   window.stopNotice=mountBirthdayBanner({getSession:()=>session,isCurrent:()=>true,now:()=>time,request:async()=>{
+    if(++window.crossing===1)return new Promise(resolve=>{window.releaseEarly=()=>resolve({early:true});});
+    return {day:'2026-12-16',names:['Pessoa de teste']};
+   }});
+   time+=2000;window.dispatchEvent(new Event('pageshow'));window.releaseEarly();
+  });
+  assert.equal(await page.evaluate(()=>window.crossing),2);
+  await dialog.waitFor({timeout:3000});
+  await page.evaluate(()=>{window.dispatchEvent(new Event('online'));window.dispatchEvent(new Event('pageshow'));});
+  assert.equal(await page.evaluate(()=>window.crossing),2);
+  await page.evaluate(()=>window.stopNotice());
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await vite.close();}
 });

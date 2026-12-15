@@ -92,13 +92,22 @@ export function createFcRegistrationHandler({fetchImpl = fetch, verify = verifyT
    const isBirthday=birthdayActions.has(body.action);
    if (isBirthday ? env.FC_BIRTHDAYS_ENABLED !== 'true' : env.FC_PROFESSIONAL_REGISTRATION_ENABLED !== 'true')
     return send({code:'REGISTRATION_UNAVAILABLE'},503);
-   const identity = await verify(request.headers.get('Authorization'),{
+   // Only retry failures that occur before the first Firestore request.
+   // Never replay a denied session, a document read or a card operation.
+   const beforeRead=async(operation,temporaryCode)=>{
+    try{return await operation();}
+    catch(error){
+     if(body.action!=='BIRTHDAYS_TODAY'||error.code!==temporaryCode||request.signal?.aborted)throw error;
+     return operation();
+    }
+   };
+   const identity = await beforeRead(()=>verify(request.headers.get('Authorization'),{
     apiKey:GOOGLE_PROJECT_CONFIG.FC.config.apiKey,projectId:REGISTRATION_PROJECT,fetchImpl
-   });
+   }),'TRAINING_SESSION_UNAVAILABLE');
    if (!runtimes.has(env)) runtimes.set(env,build(env,fetchImpl));
    const {store,professional,drive,checkAvailability=policy=>assertConvocationFolderReadable(policy,folder)} = runtimes.get(env);
    if (isBirthday){
-    const actor=await registrationActor(store,identity);
+    const actor=await beforeRead(()=>registrationActor(store,identity),'TRAINING_SERVICE_AUTH_UNAVAILABLE');
     if(birthdayAdminActions.has(body.action)&&!registrationAdmin(actor))throw fail('REGISTRATION_FORBIDDEN',403);
     if(body.action==='BIRTHDAYS_TODAY'){
      if(Object.keys(body.input).length!==0)throw fail('REGISTRATION_INVALID_INPUT',400);

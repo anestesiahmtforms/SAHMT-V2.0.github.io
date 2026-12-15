@@ -5319,26 +5319,38 @@ async function updateHomeOccurrenceState(isCurrent) {
   } catch {}
 }
 
-let stopBirthdayBanner;
+// The dialog lives on document.body. Its lifetime is the authenticated Home
+// visit, even when folder policies or app features redraw the page beneath it.
+let homeBirthdayBanner;
+function releaseExpiredBirthdayBanner(){
+  if(homeBirthdayBanner&&!homeBirthdayBanner.isCurrent()){
+    homeBirthdayBanner.stop();
+    homeBirthdayBanner=null;
+  }
+}
 async function showHomeBirthdays(current){
-  if(deployment.target!=='FA'||!fcProfessionalRegistrationEnabled)return;
-  const isCurrent=()=>current()&&currentRoute()==='home';
+  if(deployment.target!=='FA'||!fcProfessionalRegistrationEnabled||homeBirthdayBanner)return;
+  const user=session.user;
+  const isCurrent=()=>currentRoute()==='home'&&session.user===user&&session.status==='signed-in'&&
+    user?.emailVerified===true&&session.profile?.uid===user.uid&&session.profile.active===true&&
+    session.profile.access===true&&!session.offline&&!session.validatingProfile&&!session.profileFailureCode;
   const {mountBirthdayBanner}=await import('./birthday-banner.js');
-  if(!isCurrent())return;
+  if(!current()||!isCurrent()||homeBirthdayBanner)return;
   const callBirthdayApi=async(action,input,options)=>{
     const {callRegistrationApi}=await import('./registration-client.js');
     return callRegistrationApi({...options,kind:'professional',action,input});
   };
-  stopBirthdayBanner=mountBirthdayBanner({getSession:()=>session,isCurrent,
+  const stop=mountBirthdayBanner({getSession:()=>session,isCurrent,
     request:options=>callBirthdayApi('BIRTHDAYS_TODAY',{},options),
     requestWhatsApp:options=>callBirthdayApi('BIRTHDAY_WHATSAPP',{token:options.token},options),
     requestCardWhatsApp:options=>callBirthdayApi('CARD_WHATSAPP',{cardId:options.cardId,token:options.token},options)
   });
+  homeBirthdayBanner={isCurrent,stop};
 }
 async function render() {
+  if(typeof releaseExpiredBirthdayBanner==='function')releaseExpiredBirthdayBanner();
   if(typeof isAppUpdateRequired==='function'&&isAppUpdateRequired())return;
   if(typeof syncObligationBanner==='function')syncObligationBanner();
-  if(typeof stopBirthdayBanner==='function'){stopBirthdayBanner();stopBirthdayBanner=null;}
   globalThis.communicationHomeBannerCleanup?.();
   globalThis.communicationHomeBannerCleanup=null;
   if (typeof moduleHost !== 'undefined') moduleHost.hideBanner?.();

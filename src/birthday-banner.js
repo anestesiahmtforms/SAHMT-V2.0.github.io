@@ -120,18 +120,27 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestWhatsAp
   clearTimeout(timer);
   if(!current())return hide();
   const {day,open,delay}=birthdayTime(now());
+  const sameWindow=()=>{
+   const latest=birthdayTime(now());
+   return latest.day===day&&latest.open===open;
+  };
+  if(lastFeed&&(lastFeed.day!==day||lastFeed.open!==open)){lastFeed=null;queue=[];}
   if(shownCard?.kind==='BIRTHDAY'&&(!open||shownCard.day!==day)){shownCard=null;hide();}
-  if(document.hidden)return;
+  if(document.hidden||navigator.onLine===false)return;
   timer=setTimeout(update,delay);
   if(lastFeed?.day===day&&lastFeed.open===open){queue=lastFeed.cards;presentNext();return;}
   if(loading||failedKey===`${day}:${open}`)return;
   loading=true;controller=new AbortController();
   try{
-   const result=await request({uid:user.uid,isCurrent:current,signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])});
-   if(!current()||birthdayTime(now()).day!==day)return;
+   const result=await request({uid:user.uid,isCurrent:current,signal:AbortSignal.any([controller.signal,AbortSignal.timeout(45000)])});
+   if(!current()||!sameWindow())return;
    lastFeed=normalizedFeed(result,day,open);queue=lastFeed.cards;failedKey=null;presentNext();
   }catch{failedKey=`${day}:${open}`;}
-  finally{loading=false;}
+  finally{
+   loading=false;
+   // A pending request can outlive the single wake-up at 07:00 or midnight.
+   if(current()&&!sameWindow())void update();
+  }
  }
  function resume(){void update();}
  function storage(event){if(event.key?.startsWith(`sahmt.community-card.closed.${user.uid}.`))void update();}
