@@ -36,6 +36,7 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-dialog button.sat-completed:disabled{background:#16804b;color:#fff;border-color:#10663b}
 .sat-dialog .sat-head button{color:white;background:#ffffff12;border:1px solid #ffffff80;flex-shrink:0}
 :is(.sat-dialog,.sat-score) button:disabled{cursor:default;color:#526878;background:#ecf1f3;opacity:1}
+.sat-dialog button.sat-awaiting-science:disabled{background:#c63c35;color:#fff;border-color:#a62e29}
 :is(.sat-dialog,.sat-score) button:hover:enabled{filter:brightness(.95)}
 :is(.sat-dialog,.sat-score) :focus-visible{outline:3px solid #cd8c1c;outline-offset:2px}
 :is(.sat-dialog,.sat-score) :is(.sat-name,.sat-link){background:transparent;color:var(--teal);text-decoration:underline;text-underline-offset:4px;border:0;padding:0;text-align:left}
