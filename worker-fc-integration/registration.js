@@ -1,3 +1,4 @@
+import {todayBirthdays} from './birthdays.js';
 import {Buffer} from 'node:buffer';
 import {GOOGLE_PROJECT_CONFIG} from '../src/google-project-auth-config.js';
 import {assertConvocationFolderReadable,readFunctionalConvocationPolicy} from '../server/convocation-folder-policy.js';
@@ -13,7 +14,7 @@ const drivePath = '/v1/registration-drive';
 const professionalPath = '/v1/professional-registration';
 const actions = {
  [drivePath]:new Set(['LIST_OWN','LIST_SUBJECT','UPLOAD']),
- [professionalPath]:new Set(['BOOTSTRAP','SAVE','LIST','DETAIL',...professionalObligationActions])
+ [professionalPath]:new Set(['BOOTSTRAP','SAVE','LIST','DETAIL','BIRTHDAYS_TODAY',...professionalObligationActions])
 };
 const fail = (code, status) => Object.assign(Error(code), {code,status});
 const object = value => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -90,6 +91,11 @@ export function createFcRegistrationHandler({fetchImpl = fetch, verify = verifyT
    });
    if (!runtimes.has(env)) runtimes.set(env,build(env,fetchImpl));
    const {store,professional,drive,checkAvailability=policy=>assertConvocationFolderReadable(policy,folder)} = runtimes.get(env);
+   if (body.action==='BIRTHDAYS_TODAY'){
+    if(Object.keys(body.input).length)return send({code:'REGISTRATION_INVALID_INPUT'},400);
+    await registrationActor(store,identity);
+    return send(await todayBirthdays(store));
+   }
    if (!isDrive && !professionalObligationActions.has(body.action))
     await checkFolder(store,await registrationActor(store,identity),checkAvailability);
    return send(await (isDrive ? drive : professional).execute(body.action,body.input,identity));

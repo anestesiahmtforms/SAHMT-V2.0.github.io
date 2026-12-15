@@ -5304,9 +5304,21 @@ async function updateHomeOccurrenceState(isCurrent) {
   } catch {}
 }
 
+let stopBirthdayBanner;
+async function showHomeBirthdays(current){
+  if(deployment.target!=='FA'||import.meta.env.VITE_FC_PROFESSIONAL_REGISTRATION!=='true')return;
+  const isCurrent=()=>current()&&currentRoute()==='home';
+  const {mountBirthdayBanner}=await import('./birthday-banner.js');
+  if(!isCurrent())return;
+  stopBirthdayBanner=mountBirthdayBanner({getSession:()=>session,isCurrent,request:async options=>{
+    const {callRegistrationApi}=await import('./registration-client.js');
+    return callRegistrationApi({...options,kind:'professional',action:'BIRTHDAYS_TODAY'});
+  }});
+}
 async function render() {
   if(typeof isAppUpdateRequired==='function'&&isAppUpdateRequired())return;
   if(typeof syncObligationBanner==='function')syncObligationBanner();
+  if(typeof stopBirthdayBanner==='function'){stopBirthdayBanner();stopBirthdayBanner=null;}
   globalThis.communicationHomeBannerCleanup?.();
   globalThis.communicationHomeBannerCleanup=null;
   if (typeof moduleHost !== 'undefined') moduleHost.hideBanner?.();
@@ -5666,6 +5678,7 @@ async function render() {
   void updateOutboxStatus();
   if (['home','schedule'].includes(currentRoute())) {
     if(currentRoute()==='home'){
+      if(typeof showHomeBirthdays==='function')void showHomeBirthdays(current).catch(()=>{});
       const quizRoot = document.querySelector('[data-quiz-banner]');
       if (quizRoot && typeof moduleHost !== 'undefined') moduleHost.showBanner(quizRoot, () => session, current);
       if(typeof updateHomeOccurrenceState==='function')void updateHomeOccurrenceState(current);

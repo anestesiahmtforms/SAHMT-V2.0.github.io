@@ -57,10 +57,10 @@ export function createFirestoreStore({projectId=TRAINING_PROJECT,getAccessToken,
   if(records.size!==names.length)throw fail('TRAINING_STORE_UNAVAILABLE');
   return names.map(key=>records.get(key));
  }
- async function listDocuments(collection,filters=[],limit=500,transaction){
+ async function listDocuments(collection,filters=[],limit=500,transaction,select){
   if(!safe(collection)||!Array.isArray(filters)||!Number.isInteger(limit)||limit<1||limit>1000)throw fail('TRAINING_STORE_QUERY_INVALID',400);
   const clauses=filters.map(f=>{if(!/^[A-Za-z][A-Za-z0-9_]*$/.test(f.field)||!['EQUAL','ARRAY_CONTAINS'].includes(f.op))throw fail('TRAINING_STORE_QUERY_INVALID',400);return {fieldFilter:{field:{fieldPath:f.field},op:f.op,value:encode(f.value)}};});
-  const data=await request(':runQuery',{structuredQuery:{from:[{collectionId:collection}],...(clauses.length?{where:clauses.length===1?clauses[0]:{compositeFilter:{op:'AND',filters:clauses}}}:{}),limit},...(transaction?{transaction}:{})});
+  const data=await request(':runQuery',{structuredQuery:{from:[{collectionId:collection}],...(select?{select}:{}),...(clauses.length?{where:clauses.length===1?clauses[0]:{compositeFilter:{op:'AND',filters:clauses}}}:{}),limit},...(transaction?{transaction}:{})});
   const documents=(data||[]).filter(x=>x.document).map(x=>x.document);
   if(documents.length===limit)throw fail('TRAINING_STORE_QUERY_TRUNCATED');
   return documents;
@@ -117,6 +117,12 @@ export function createFirestoreStore({projectId=TRAINING_PROJECT,getAccessToken,
    try{
     const result=await callback({get:(collection,key)=>get(collection,key,id),getWithCreateTime:(collection,key)=>getWithCreateTime(collection,key,id),getMany:(collection,keys)=>getMany(collection,keys,id),
       list:(collection,filters,limit)=>list(collection,filters,limit,id),
+      birthdayCandidates:async cycle=>{
+       if(projectId!==REGISTRATION_PROJECT)throw fail('TRAINING_STORE_QUERY_INVALID',400);
+       const fields=['uid','email','answers.birthDate','answers.fullName'].map(fieldPath=>({fieldPath}));
+       const rows=await listDocuments('professionalRegistrations',[{field:'cycle',op:'EQUAL',value:cycle}],1000,id,{fields});
+       return rows.map(listedRecord);
+      },
       set:(c,k,v)=>set(c,k,v),create:(c,k,v)=>set(c,k,v,true),delete:(c,k)=>writes.push({delete:name(c,k)})});
     if(scoreProofChanged)writes.push({update:{name:name('rankingSignals','current'),fields:{}},
       updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]});

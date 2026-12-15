@@ -1,0 +1,66 @@
+.sahmt-birthday {
+  width:min(94vw, 940px, 163dvh);
+  max-width:96vw;
+  max-height:92dvh;
+  padding:0;
+  border:0;
+  border-radius:18px;
+  overflow:auto;
+  overscroll-behavior:contain;
+  background:#fff;
+  color:#072f71;
+  box-shadow:0 18px 56px #00193160;
+  text-align:center;
+  container-type:inline-size;
+}
+.sahmt-birthday::backdrop { background:#031b36bf; backdrop-filter:blur(4px); }
+.birthday-art { position:relative; }
+.birthday-top,.birthday-middle,.birthday-bottom {
+  background-image:url('/assets/aniversario-sahmt.png');
+  background-size:100% 50cqw;
+  background-position:center top;
+  background-repeat:no-repeat;
+}
+.birthday-top {height:25.8cqw;}
+.birthday-bottom {height:16cqw;background-position:center bottom;}
+.birthday-middle {
+  min-height:8.2cqw;
+  background-size:100% 609.756%;
+  background-position:center 61.72%;
+  display:grid;
+  justify-items:center;
+}
+.birthday-names {
+  box-sizing:border-box;
+  width:53.8%;
+  padding:.7cqw 2.3cqw;
+  border-radius:4.2cqw;
+  display:grid;
+  align-content:center;
+  background:linear-gradient(120deg,#bee9ff,#d9f3ff,#bde9ff);
+  font:800 clamp(14px,3.65cqw,38px)/1.1 system-ui,sans-serif;
+  text-wrap:balance;
+  overflow-wrap:anywhere;
+}
+.birthday-names div+div {border-top:1px solid #347bb44a;margin-top:.6cqw;padding-top:.6cqw;}
+.sahmt-birthday .birthday-x {
+  position:absolute;
+  top:.8cqw;right:1cqw;
+  width:max(44px,6cqw);height:max(44px,6cqw);
+  border:none;
+  background:none;
+  box-shadow:none;
+  cursor:pointer;
+}
+.sahmt-birthday .birthday-leave {
+  position:sticky;
+  bottom:0;
+  background:#073577;
+  color:white;
+  font:700 17px/1.25 system-ui,sans-serif;
+  border:0;
+  width:100%;
+  padding:13px;
+  cursor:pointer;
+}
+.sahmt-birthday button:focus-visible {outline:3px solid #f5ae00;outline-offset:-4px;}
