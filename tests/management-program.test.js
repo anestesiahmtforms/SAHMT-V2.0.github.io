@@ -150,3 +150,37 @@ test('taxas compatíveis, denominador zero, zero real e ausência de dados',()=>
  assert.equal(publicRestricted('area-gestao-financeira'),true);
  assert.equal(programAccess({id:'area-gestao-financeira'},{permissions:{managementRead:true}},'x').read,false);
 });
+
+import {annualProgress,sectionProgress} from '../src/management-program.js';
+import {mountProgram} from '../src/management-program-ui.js';
+
+test('o resumo distingue prioridade, execução, vencimento e conclusão',()=>{
+ const plan={priority:'Qmentum'},date='2027-05-02';
+ const action={title:'Revisar',due:date,status:'Planejada'};
+ assert.equal(annualProgress({priority:'  '},{},date),'Não iniciado');
+ assert.equal(annualProgress(plan,{},date),'Em planejamento');
+ assert.equal(annualProgress(plan,action,date),'Planejado');
+ assert.equal(annualProgress({}, {...action,status:'Em andamento'},date),'Em andamento');
+ assert.equal(annualProgress(plan,action,'2027-05-03'),'Em atraso');
+ assert.equal(annualProgress(plan,{...action,status:'Concluída'},'2027-05-03'),'Concluído');
+});
+
+test('dez estados independentes e resumo por área e exercício',async()=>{
+ for(const area of MANAGEMENT_AREA_SEED)for(const year of programYears()){
+   const root={isConnected:true,addEventListener(){}};
+   const store={read:async path=>path.endsWith('/programYears/'+year)?{priority:'Qmentum',opinion:'Aprovado'}:{}};
+   const close=mountProgram(root,{area:{...area,managerUids:['u'],active:true},profile:{role:'administrador_app'},user:{uid:'u'},store,period:{year},current:()=>true,can:()=>true});
+   await new Promise(resolve=>setImmediate(resolve));
+   const html=root.innerHTML;
+   assert.match(html,/Resumo anual · [^>]*>Em planejamento/);
+   assert.doesNotMatch(html,/Sem planejamento/);
+   const buttons=html.split('<nav class="mp-grid">')[1].split('</nav>')[0];
+   assert.equal((buttons.match(/class="mp-status /g)||[]).length,10);
+   for(const label of ['Com gestor','Prioridade definida','Não iniciado','Sem prazo','Sem indicador','Sem registro','Sem evidência','Data proposta','Sem ação','Com parecer'])assert.ok(buttons.includes(label),label);
+   close();
+ }
+ const row={risk:'A',minuteDate:'2027-10-01',minuteDecision:'B',minuteOwner:'C',evidence:'https://example.org'};
+ assert.equal(sectionProgress('meeting',{}, {},row,{}),'Com ata');
+ assert.equal(sectionProgress('documents',{}, {},row,{}),'Com evidência');
+ assert.equal(sectionProgress('risk',{}, {},row,{}),'Registrado');
+});

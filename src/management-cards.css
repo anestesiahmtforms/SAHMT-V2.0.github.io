@@ -534,3 +534,14 @@ dialog.mp-picker::backdrop{background:#10293888}
   .mp-dialog .mp:has(>.mp-grid):not(:has(.mp-summary[open])) {min-height:100%}
   .mp-dialog:has(.mp-grid) .management-area-dialog__footer {padding:2px 0 0}
 }
+
+.mp-status--planned {background:#e0f4d9;color:#265624}
+.mp-status--running {background:#ffedb0;color:#704c00}
+.mp-status--late {background:#ffe0e0;color:#962525}
+.mp-grid button>span {min-width:0}
+.mp-grid button .mp-status {display:block;width:fit-content;max-width:100%;padding:2px 5px;margin-top:3px;font-size:clamp(.69rem,2.95vw,.78rem);line-height:1.14;white-space:normal}
+@media(max-width:380px),(max-height:680px){
+  .mp-dialog .mp-grid button .mp-status {margin:2px auto 0;padding:1px 3px}
+  .mp-dialog .mp-grid button svg {display:none}
+  .mp-dialog .mp-grid button {justify-content:center;text-align:center}
+}

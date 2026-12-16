@@ -1,7 +1,7 @@
 import {governanceIcon} from './governance-navigation.js';
 import {openAssignmentPicker} from './management-assignment-picker.js';
 import {programSections, programTheme, programAccess, periodKey, deadline, inYear, today, meetingKey, meetingLabel, meetingAreas, dateLabel, statusOf, numberOrNull, combinedRate, rateLabel, safeLink, publicRestricted} from './management-program.js';
-import {yearPath,deliveryPath,agendaPath,previousDeliveryPath,programYears} from './management-program.js';
+import {annualProgress,sectionProgress,yearPath,deliveryPath,agendaPath,previousDeliveryPath,programYears} from './management-program.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const field=(name,label,value='',type='text',attr='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attr+'></label>';
@@ -18,17 +18,18 @@ function selectPeriod({year}) {
 const nameFor=(uid,user)=>uid===user.uid?(user.displayName||uid):uid;
 const personName=(area,uid,user)=>uid===user.uid?user.displayName:area.programNames?.[uid]!==uid?area.programNames?.[uid]:'';
 const managers=(area,user)=>(area.managerUids||[]).map(uid=>personName(area,uid,user)||'Gestor vinculado').join(', ')||'Sem gestor vinculado';
-const statusTag=row=>{
-  const state=statusOf(row);
-  const color=state==='Em atraso'?'late':state==='Concluída'?'done':row.title?'started':'empty';
-  return '<span class="mp-status mp-status--'+color+'">'+esc(state)+'</span>';
+const statusTag=state=>{
+  const color=state==='Em atraso'?'late':state==='Em andamento'?'running':
+    state==='Planejado'?'planned':/^(Sem |Não iniciado|Data proposta)/.test(state)?'empty':
+    ['Em planejamento','Parcial','Agendada'].includes(state)?'started':'done';
+  return '<small class="mp-status mp-status--'+color+'">'+esc(state)+'</small>';
 };
 const cohortLabel=rows=>rows.map(a=>esc(a.name)).join(' · ');
 function publishedSummary(area,row,annual) {
   const restricted=publicRestricted(area.id);
   const allowed=row.share===true&&!restricted;
-  return line('Situação',statusOf(row))+
-    line('Ação',allowed?row.title:row.publicTitle|| (row.title?'Ação registrada na ficha restrita':'Sem planejamento'))+
+  return line('Situação',annualProgress(annual,row))+
+    line('Ação',allowed?row.title:row.publicTitle|| (row.title?'Ação registrada na ficha restrita':'Ação ainda não cadastrada'))+
     line('Resultado',allowed?row.result:row.publicResult|| (row.result?'Resultado registrado na ficha restrita':'Sem resultado registrado'))+
     (allowed&&annual.indicator?line(annual.indicator,rateLabel(combinedRate([row],annual.indicator))):'')+
     (row.decision?line('Decisão necessária',allowed?row.decision:(row.publicDecision||'Aguardando decisão da Coordenação')):'');
@@ -108,6 +109,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       (row.indicatorException&&annual.indicator?measurement(annual.indicator,row.quarterFor===annual.indicator?row.quarterNum:null,row.quarterFor===annual.indicator?row.quarterDen:null):''),access().write&&row.status!=='Concluída')+
       '<p>Atualize a parcial a cada trimestre. Registre o resultado anual na ficha da ação.</p>';
   }
+  const sectionTag=id=>statusTag(sectionProgress(id,area,annual,row,meeting));
   function body(){
     const write=access().write,coord=access().coord;
     switch(section){
@@ -116,7 +118,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         can('managementManage')?'<details><summary>Editar vínculos da área</summary>'+form('assign',memo('managerUids','UIDs dos gestores',(area.managerUids||[]).join('\n'))+memo('memberUids','UIDs dos integrantes',(area.memberUids||[]).join('\n')),true)+'</details>':'');
       case 'annual':return form('annual',memo('priority','Prioridade do ano',annual.priority,'maxlength="500"'),write)+
         '<p data-notice role="status"></p>'+
-        line('Ação anual',row.title?row.title+' · '+statusOf(row):'Sem planejamento')+previousRecord();
+        line('Resumo anual',annualProgress(annual,row))+line('Ação anual',row.title?row.title+' · '+statusOf(row):'Ação ainda não cadastrada')+previousRecord();
       case 'action':return (!row.title&&write?'<p class="mp-tip">Defina a melhoria, o responsável e o prazo. Para concluir, selecione “Concluída” e registre o resultado.</p>':'')+actionForm()+exceptions()+quarter();
       case 'routine':return line('Entrega anual',dateLabel(row.due||deadline(period.year)))+
         (row.actionException||row.indicatorException?line('Acompanhamento trimestral','Março, junho e setembro. Encerramento em dezembro.'):'')+
@@ -139,7 +141,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       case 'report':return '<div class="mp-report">'+safeReport()+'</div>'+button('present','APRESENTAR')+button('print','IMPRIMIR / PDF');
       case 'present':return '<div class="mp-report mp-slide">'+safeReport()+'</div>';
       case 'assessment':return form('assessment',memo('opinion','Parecer anual da Coordenação (opcional)',annual.opinion,'maxlength="1500"'),coord);
-      default:return '<nav class="mp-grid">'+programSections.map(([id,title,bg,ink,icon])=>'<button type="button" data-program="'+id+'" style="--mp-bg:'+bg+';--mp-ink:'+ink+'">'+governanceIcon(icon)+'<span>'+title+'</span></button>').join('')+'</nav>'+
+      default:return '<nav class="mp-grid">'+programSections.map(([id,title,bg,ink,icon])=>'<button type="button" data-program="'+id+'" style="--mp-bg:'+bg+';--mp-ink:'+ink+'">'+governanceIcon(icon)+'<span>'+title+sectionTag(id)+'</span></button>').join('')+'</nav>'+
         (legacyAvailable?button('legacy','CONTEÚDO PREEXISTENTE'):'');
     }
   }
@@ -147,7 +149,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     const done=row.status==='Concluída',write=access().write;
     const title=done?'Entrega concluída':!row.title?'Ação do ano':statusOf(row)==='Em atraso'?'Prazo vencido':'Entrega anual';
     const action=!write?'Consultar ficha':row.title?'Atualizar ação':'Planejar ação';
-    return '<section class="mp-overview"><div><strong>'+title+'</strong>'+statusTag(row)+'</div>'+
+    return '<section class="mp-overview"><div><strong>'+title+'</strong>'+statusTag(annualProgress(annual,row))+'</div>'+
       '<p>'+esc(managers(area,user))+'</p><p>'+(done?'':(row.due?'Prazo':'Prazo sugerido')+' · '+dateLabel(row.due||deadline(period.year))+'<br>')+
       'Apresentação · '+esc(meetingLabel(area.id,period.year,meeting))+'</p>'+
       '<div class="mp-next">'+(!done?button('start',action):'')+(row.title?button('summary','Ver apresentação'):'')+'</div></section>';
@@ -156,14 +158,14 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     if(!active())return;
     const presenting=section==='present';
     root.innerHTML='<div class="mp">'+(!presenting?selectPeriod(period)+
-      (!section?'<details class="mp-summary"><summary>Resumo anual · '+statusTag(row)+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(managers(area,user))+' · '+statusTag(row)+'</p>'):'')+
+      (!section?'<details class="mp-summary"><summary>Resumo anual · '+statusTag(annualProgress(annual,row))+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(managers(area,user))+' · '+sectionTag(section)+'</p>'):'')+
       (sectionTitle()?'<h3>'+sectionTitle()+'</h3>':'')+body()+(section==='annual'?'':'<p data-notice role="status">'+esc(message)+'</p>')+(!presenting?button('refresh','Atualizar'):'')+'</div>';
   }
   async function load(refresh=false){
     const n=++epoch; message='';
     root.innerHTML='<p role="status">Carregando ficha…</p>';
     try{
-      const includeYear=['annual','indicator','action','assessment','report','present'].includes(section);
+      const includeYear=['','annual','indicator','action','assessment','report','present'].includes(section);
       const paths=[includeYear&&year(),delivery(),agenda(),section==='annual'&&previousDeliveryPath(area.id,period.year)];
       if(refresh){
         await store.loadAreas([area],true);
@@ -305,7 +307,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
 
 export function mountProgramBoard(host,{areas,readable,user,store,open,period,current,mayConsultNames,saveAssignments}) {
   let epoch=0,filter='all';
-  const filters={all:'Todas',unassigned:'Sem gestor',unplanned:'Sem plano',late:'Em atraso',decision:'Decisão pendente',done:'Concluídas'};
+  const filters={all:'Todas',unassigned:'Sem gestor',unplanned:'Não iniciado',planning:'Em planejamento',planned:'Planejado',running:'Em andamento',late:'Em atraso',decision:'Decisão pendente',done:'Concluído'};
   host.innerHTML='<details class="mp-board"><summary>Painel geral de Governança</summary>'+selectPeriod(period)+'<div data-board></div></details>';
   const panel=host.firstElementChild,out=host.querySelector('[data-board]');
   function filterRows(){
@@ -330,7 +332,7 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
     try{
       await store.loadAreas(areas,refresh===true);
       if(n!==epoch||!current()||!panel.open)return;
-      if(refresh===true)store.refresh(areas.flatMap(a=>[deliveryPath(a.id,periodKey(year)),agendaPath(meetingKey(a.id,year))]));
+      if(refresh===true)store.refresh(areas.flatMap(a=>[yearPath(a.id,year),deliveryPath(a.id,periodKey(year)),agendaPath(meetingKey(a.id,year))]));
     }catch{
       if(n===epoch&&current()&&panel.open)out.innerHTML='<p>Consulta indisponível.</p>'+button('refresh','Atualizar painel');
       return;
@@ -338,14 +340,16 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
     const rows=await Promise.all(areas.map(async a=>{
       if(!readable(a))return '<tr><th>'+esc(a.name)+'</th><td colspan="4">Acesso restrito</td></tr>';
       try{
-        const [r,m,names]=await Promise.all([store.read(deliveryPath(a.id,periodKey(year))),store.read(agendaPath(meetingKey(a.id,year))),store.resolveNames?.(a.managerUids,mayConsultNames)]);
+        const [plan,r,m,names]=await Promise.all([store.read(yearPath(a.id,year)),store.read(deliveryPath(a.id,periodKey(year))),store.read(agendaPath(meetingKey(a.id,year))),store.resolveNames?.(a.managerUids,mayConsultNames)]);
         a.programNames=names;
-        const tags=[!a.managerUids?.length&&'unassigned',!r.title&&'unplanned',statusOf(r)==='Em atraso'&&'late',r.decision&&'decision',r.status==='Concluída'&&'done'].filter(Boolean);
-        return '<tr data-tags="'+tags.join(' ')+'"><th>'+button(a.id,esc(a.name))+'</th><td data-label="Gestor">'+esc(managers(a,user))+'</td><td data-label="Entrega">'+statusTag(r)+'</td><td data-label="Apresentação">'+esc(meetingLabel(a.id,year,m))+'</td><td data-label="Decisão pendente">'+(r.decision?'Sim':'—')+'</td></tr>';
+        const progress=annualProgress(plan,r);
+        const key={'Não iniciado':'unplanned','Em planejamento':'planning','Planejado':'planned','Em andamento':'running','Em atraso':'late','Concluído':'done'}[progress];
+        const tags=[!a.managerUids?.length&&'unassigned',key,r.decision&&'decision'].filter(Boolean);
+        return '<tr data-tags="'+tags.join(' ')+'"><th>'+button(a.id,esc(a.name))+'</th><td data-label="Gestor">'+esc(managers(a,user))+'</td><td data-label="Resumo anual">'+statusTag(progress)+'</td><td data-label="Apresentação">'+esc(meetingLabel(a.id,year,m))+'</td><td data-label="Decisão pendente">'+(r.decision?'Sim':'—')+'</td></tr>';
       }catch{return '<tr><th>'+esc(a.name)+'</th><td colspan="4">Consulta indisponível</td></tr>';}
     }));
     if(n!==epoch||!current()||!panel.open)return;
-    out.innerHTML='<div class="mp-filters" aria-label="Filtrar áreas"></div><table><thead><tr><th>Área</th><th>Gestor</th><th>Entrega</th><th>Apresentação</th><th>Decisão pendente</th></tr></thead><tbody>'+rows.join('')+'</tbody></table><p data-empty hidden>Nenhuma área neste filtro.</p>'+button('refresh','Atualizar painel');
+    out.innerHTML='<div class="mp-filters" aria-label="Filtrar áreas"></div><table><thead><tr><th>Área</th><th>Gestor</th><th>Resumo anual</th><th>Apresentação</th><th>Decisão pendente</th></tr></thead><tbody>'+rows.join('')+'</tbody></table><p data-empty hidden>Nenhuma área neste filtro.</p>'+button('refresh','Atualizar painel');
     out.querySelector('.mp-filters').innerHTML=Object.entries(filters).map(([key,label])=>{
       const count=key==='all'?areas.length:out.querySelectorAll('tr[data-tags~="'+key+'"]').length;
       return '<button type="button" data-filter="'+key+'">'+label+' · '+count+'</button>';

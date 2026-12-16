@@ -46,9 +46,12 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
      await page.evaluate(i=>window.openGroup(i),i);
      await page.locator('.mp-grid').waitFor();
      const paths=await page.evaluate(()=>window.paths);
-     assert.equal(paths.length,2);
-     assert.match(paths[0],/programDeliveries\/2027-S2$/);
-     assert.match(paths[1],/^managementProgramMeetings\//);
+     assert.equal(paths.length,3);
+     assert.match(paths[0],/programYears\/2027$/);
+     assert.equal(await page.locator('.mp-grid .mp-status').count(),10);
+     assert.equal(await page.locator('.mp-summary summary .mp-status').textContent(),'Não iniciado');
+     assert.match(paths[1],/programDeliveries\/2027-S2$/);
+     assert.match(paths[2],/^managementProgramMeetings\//);
      assert.equal(await page.locator('[name="half"]').count(),0);
      assert.deepEqual(await exercise.locator('option').allTextContents(),years);
      assert.equal(await exercise.inputValue(),'2027');
@@ -82,6 +85,8 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
          await page.getByText('Prioridade de 2026 salva.',{exact:true}).waitFor();
          await page.locator('[data-program="refresh"]').click();
          assert.equal(await field.inputValue(),text);
+         assert.equal(await page.locator('.mp-meta .mp-status').textContent(),'Prioridade definida');
+         assert.match(await page.locator('.mp').innerText(),/Em planejamento/);
          await exercise.selectOption('2027');
          assert.equal(await field.inputValue(),'');
        }
@@ -181,17 +186,17 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    assert.equal(await page.locator('tbody tr:visible').count(),10);
    await page.locator('[data-filter="all"]').click();
    assert.equal(await page.locator('tbody tr:visible').count(),12);
-   assert.equal(await page.evaluate(()=>window.programReads),24);
+   assert.equal(await page.evaluate(()=>window.programReads),36);
    assert.equal(await page.evaluate(()=>window.boardPaths.some(p=>p.endsWith('2027-S1'))),false);
    await page.locator('[data-filter="done"]').click();
    assert.equal(await page.locator('tbody tr:visible').count(),1);
    assert.deepEqual(await exercise.locator('option').allTextContents(),years);
    await exercise.selectOption('2030');
-   await page.waitForFunction(()=>window.programReads===48);
-   assert.equal(await page.locator('tbody tr:visible').count(),0);
-   assert.equal(await page.evaluate(()=>window.boardPaths.slice(24).every(path=>path.includes('/2030-'))),true);
-   await exercise.selectOption('2027');
    await page.waitForFunction(()=>window.programReads===72);
+   assert.equal(await page.locator('tbody tr:visible').count(),0);
+   assert.equal(await page.evaluate(()=>window.boardPaths.slice(36).every(path=>path.includes('/2030-')||path.endsWith('/2030'))),true);
+   await exercise.selectOption('2027');
+   await page.waitForFunction(()=>window.programReads===108);
    assert.equal(await page.locator('tbody tr:visible').count(),1);
    assert.deepEqual(external,[]);
    await page.close();

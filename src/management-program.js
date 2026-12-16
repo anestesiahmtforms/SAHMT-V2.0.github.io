@@ -78,3 +78,28 @@ export const safeLink = value => {
 export const yearPath=(id,year)=>'managementAreas/'+id+'/programYears/'+year;
 export const deliveryPath=(id,key)=>'managementAreas/'+id+'/programDeliveries/'+key;
 export const agendaPath=key=>'managementProgramMeetings/'+key;
+
+// A prioridade e a entrega são registros distintos do mesmo exercício.
+export function annualProgress(annual,row,date=today()){
+  if(!row.title?.trim())return annual.priority?.trim()?'Em planejamento':'Não iniciado';
+  if(row.status==='Concluída')return 'Concluído';
+  if(row.due && row.due<date)return 'Em atraso';
+  return row.status==='Em andamento'?'Em andamento':'Planejado';
+}
+
+export function sectionProgress(id,area,annual,row,meeting,date=today()){
+  const filled=value=>!!value?.trim();
+  const action=annualProgress({},row,date);
+  switch(id){
+    case 'identity':return area.managerUids?.length?'Com gestor':'Sem gestor';
+    case 'annual':return filled(annual.priority)?'Prioridade definida':'Sem prioridade';
+    case 'action':return action;
+    case 'routine':return row.quarterResult||row.quarterNum!=null?'Com registro':row.due?'Prazo definido':'Sem prazo';
+    case 'indicator':return !filled(annual.indicator)?'Sem indicador':filled(annual.target)?'Meta definida':'Sem meta';
+    case 'risk':return filled(row.risk)?'Registrado':'Sem registro';
+    case 'documents':return filled(row.evidence)?'Com evidência':'Sem evidência';
+    case 'meeting':return row.minuteDate&&filled(row.minuteDecision)&&filled(row.minuteOwner)?'Com ata':meeting.date?'Agendada':'Data proposta';
+    case 'report':return !row.title?'Sem ação':row.status==='Concluída'?'Final':'Parcial';
+    case 'assessment':return filled(annual.opinion)?'Com parecer':'Sem parecer';
+  }
+}
