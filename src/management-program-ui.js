@@ -46,10 +46,10 @@ function showPrint(html){
   frame.srcdoc='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório de Gestão</title><style>@page{size:A4;margin:16mm}body{margin:0;font:12pt system-ui;color:#193447}article{break-inside:avoid}p{white-space:pre-line;overflow-wrap:anywhere}</style><body>'+html+'</body></html>';
   document.body.append(frame);
 }
-export function mountProgram(root,{area,profile,user,store,period,current,can,openLegacy,onPeriod,saveAssignments}) {
+export function mountProgram(root,{area,profile,user,store,period,current,can,openLegacy,onPeriod,saveAssignments,assignedOnly=false}) {
   let section='',epoch=0,closed=false,busy=false,legacyAvailable=false,legacyStatus='';
   let annual={},row={},meeting={},previous={},message='';
-  const access=()=>programAccess(area,profile,user.uid);
+  const access=()=>programAccess(area,profile,user.uid,assignedOnly);
   const theme=programTheme(area.id);
   const active=()=>!closed&&current()&&root.isConnected;
   const valid=n=>active()&&epoch===n;

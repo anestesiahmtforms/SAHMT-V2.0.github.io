@@ -21,7 +21,7 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    const page=await browser.newPage({viewport:{width,height:800}});
    await page.clock.setFixedTime(new Date('2027-03-01T12:00:00Z'));
    const exercise=page.getByRole('combobox',{name:'Exercício'});
-   const years=['2027','2028','2029','2030','2031'];
+   const years=['2026','2027','2028','2029','2030'];
    const external=[];
    page.on('request',req=>{if(new URL(req.url()).hostname!=='127.0.0.1')external.push(req.url());});
    await page.goto('http://127.0.0.1:'+server.address().port);
@@ -49,7 +49,9 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
      assert.equal(await page.locator('[name="half"]').count(),0);
      assert.deepEqual(await exercise.locator('option').allTextContents(),years);
      assert.equal(await exercise.inputValue(),'2027');
+     await page.locator('.mp-summary summary').click();
      assert.match(await page.locator('.mp-overview').innerText(),/31\/12\/2027/);
+     await page.locator('.mp-summary summary').click();
      const sections=await page.locator('.mp-grid button').evaluateAll(bs=>bs.map(b=>b.dataset.program));
      assert.equal(sections.length,10);
      for(const section of sections){
@@ -102,7 +104,7 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    assert.equal(await page.getByLabel('O que vamos melhorar?').isDisabled(),true);
    assert.equal(await page.getByLabel('Quem responde?').inputValue(),'Gestor');
    assert.equal(await page.getByLabel('Até quando?').inputValue(),'2027-12-31');
-   for(const year of years.slice(1)){
+   for(const year of years.filter(y=>y!=='2027')){
      await exercise.selectOption(year);
      await page.waitForFunction(y=>document.querySelector('[name="due"]')?.max===y+'-12-31',year);
      assert.equal(await exercise.inputValue(),year);
@@ -136,6 +138,8 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    await picker.getByRole('checkbox').first().check();
    await picker.getByRole('searchbox').fill('jss');
    await picker.getByRole('checkbox').check();
+   assert.match(await picker.innerText(),/cada gestor recebe acesso a esta área/);
+   assert.doesNotMatch(await picker.innerText(),/pendente/);
    await picker.getByText('Salvar e avançar').click();
    await picker.getByText('10 de 12 áreas sem gestor').waitFor();
    assert.equal(await picker.locator('select').inputValue(),'2');
@@ -154,10 +158,10 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    await page.locator('[data-filter="done"]').click();
    assert.equal(await page.locator('tbody tr:visible').count(),1);
    assert.deepEqual(await exercise.locator('option').allTextContents(),years);
-   await exercise.selectOption('2031');
+   await exercise.selectOption('2030');
    await page.waitForFunction(()=>window.programReads===48);
    assert.equal(await page.locator('tbody tr:visible').count(),0);
-   assert.equal(await page.evaluate(()=>window.boardPaths.slice(24).every(path=>path.includes('/2031-'))),true);
+   assert.equal(await page.evaluate(()=>window.boardPaths.slice(24).every(path=>path.includes('/2030-'))),true);
    await exercise.selectOption('2027');
    await page.waitForFunction(()=>window.programReads===72);
    assert.equal(await page.locator('tbody tr:visible').count(),1);

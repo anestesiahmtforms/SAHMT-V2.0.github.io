@@ -1683,6 +1683,13 @@ async function loadModule(route) {
           history.replaceState(history.state,'',prefix);
         }
       }});
+    const hub=cleanupCurrentModule;
+    if(hub?.enableAssignedGroups&&deployment.target==='FA'&&deployment.externalManagementEnabled&&!participantOnly&&
+        !canOpenRestrictedModule('management')&&featureEnabledForRoute('management',appFeatures)&&operationalContentAllowed('gestao')){
+      const check=()=>currentHub()&&hub===cleanupCurrentModule&&session.accountMode!=='team';
+      void import('./management-manager-access.js').then(({hasManagerAssignment})=>hasManagerAssignment(check))
+        .then(found=>{if(found&&check())hub.enableAssignedGroups();}).catch(()=>{/* Keep existing navigation on failure. */});
+    }
     return;
   }
   if(route==='functional'){
@@ -1788,8 +1795,10 @@ async function loadModule(route) {
     return;
   }
   if (['management', 'training'].includes(route) && !canOpenRestrictedModule(route)) {
-    navigate('home');
-    return;
+    if(route!=='management'||deployment.target!=='FB'||session.accountMode==='team'||!canUseGovernanceHub(session)){
+      navigate('home');
+      return;
+    }
   }
   const content = document.querySelector('#module-content');
   if (!content && route !== 'labels') return;
@@ -2101,8 +2110,25 @@ async function loadModule(route) {
     const data = await import('./data.js');
     let items;
     if (route === 'management' && deployment.target === 'FB' && session.accountMode!=='team' && session.user?.emailVerified===true) {
-      const financeOnly=hasFinanceOnlyManagementAccess(session.profile);
-      items=MANAGEMENT_AREA_SEED.filter(a=>!financeOnly||a.id==='area-gestao-financeira').map(a=>({...a,active:true}));
+      const existing=canOpenRestrictedModule('management');
+      const financeOnly=existing&&hasFinanceOnlyManagementAccess(session.profile);
+      if(!existing||financeOnly){
+        const actor=session.user,generation=evaluationModuleGeneration;
+        const valid=()=>content.isConnected&&currentRoute()==='management'&&session.user===actor&&
+          generation===evaluationModuleGeneration&&canUseGovernanceHub(session)&&session.accountMode!=='team';
+        const {managedAreas}=await import('./management-manager-access.js');
+        try{items=await managedAreas(actor.uid,valid,operationalContentAllowed);}
+        catch(error){if(!valid())return;if(!financeOnly)throw error;items=[];}
+        if(!valid())return;
+        if(financeOnly&&!items.some(a=>a.id==='area-gestao-financeira')){
+          items.push({...MANAGEMENT_AREA_SEED.find(a=>a.id==='area-gestao-financeira'),active:true});
+        }
+        if(!items.length){
+          document.querySelector('#management-actions-open')?.remove();
+          content.innerHTML='<p class="empty-state">Nenhuma área de gestão disponível para esta conta.</p>';
+          return;
+        }
+      }else items=MANAGEMENT_AREA_SEED.map(a=>({...a,active:true}));
     } else if (route === 'management' && hasFinanceOnlyManagementAccess(session.profile)) {
       const financeArea=await data.getManagementArea('area-gestao-financeira');
       items=financeArea?[financeArea]:[];
@@ -2125,7 +2151,7 @@ async function loadModule(route) {
       } else items = await data.listModuleRecords(route, session.user.uid, {pageSize: 50});
       if (route === 'checklist') checklistModuleStations = items;
     }
-    if(route==='management'){
+    if(route==='management'&&(deployment.target!=='FB'||canOpenRestrictedModule('management'))){
       const areas=new Map(MANAGEMENT_AREA_SEED.map(area=>[area.id,{...area,active:true}]));
       for(const area of items||[])areas.set(area.id,{...areas.get(area.id),...area});
       items=hasFinanceOnlyManagementAccess(session.profile)?items:[...areas.values()];
@@ -2180,7 +2206,8 @@ async function loadModule(route) {
       if (!items.some((item) => item.id === selectedManagementAreaId)) selectedManagementAreaId = items[0]?.id || '';
       const areas = items.map((item) => {const state=typeof operationalFolderState==='function'?operationalFolderState('gestao/'+item.id):null;return `<button class="area-card management-area-card${item.id === selectedManagementAreaId ? ' is-selected' : ''}" type="button" data-management-area="${escapeHtml(item.id)}" aria-pressed="${item.id === selectedManagementAreaId}" data-folder-state="${state||''}">${managementAreaIcon(item)}<span><strong>${escapeHtml(item.name || item.title || item.id)}</strong><small>${escapeHtml(item.description || '')}</small></span><span class="arrow" aria-hidden="true">›</span></button>`;}).join('');
       const existingAreaIds = new Set(items.map((item) => item.id));
-      const seedPanel = can('managementManage') && MANAGEMENT_AREA_SEED.some((area) => !existingAreaIds.has(area.id))
+      const assignedOnly=typeof deployment!=='undefined'&&deployment.target==='FB'&&!canOpenRestrictedModule('management');
+      const seedPanel = !assignedOnly&&can('managementManage') && MANAGEMENT_AREA_SEED.some((area) => !existingAreaIds.has(area.id))
         ? `<section class="management-seed-panel"><p>Catálogo-base V1: 12 nomes confirmados. Criar apenas áreas ausentes; gestores e membros ficam sem atribuição até configuração autorizada.</p><button class="secondary-button" id="seed-management-areas" type="button">Completar catálogo de Gestão</button></section>`
         : '';
       content.innerHTML = `<dialog id="management-actions" aria-labelledby="management-actions-title">
@@ -2213,14 +2240,15 @@ async function loadModule(route) {
         period=initialPeriod();
         const {createProgramStore}=await import('./management-program-store.js');
         if(!evaluationCurrent())return;
-        programStore=createProgramStore(requestUid,evaluationCurrent);
+        programStore=createProgramStore(requestUid,evaluationCurrent,items.filter(a=>a.managerUids?.includes(requestUid)));
+        if(assignedOnly||!programAccess(null,session.profile,requestUid).coord)document.querySelector('#management-actions-open')?.remove();
       }
-      const programAllowed=area=>systemReady&&programTheme(area?.id)&&area.active!==false&&operationalContentAllowed('gestao/'+area.id)&&programAccess(area,session.profile,requestUid).read;
+      const programAllowed=area=>systemReady&&programTheme(area?.id)&&area.active!==false&&operationalContentAllowed('gestao/'+area.id)&&programAccess(area,session.profile,requestUid,assignedOnly).read;
       const saveAreaLinks=(area,values)=>{
         if(!evaluationCurrent()||!programAllowed(area)||!can('managementManage'))throw Error('Acesso indisponível.');
         return data.updateManagementAreaAssignments(area.id,{version:area.version||0,...values},requestUid);
       };
-      if(programStore&&can('usersManage')&&can('managementManage')){
+      if(!assignedOnly&&programStore&&can('usersManage')&&can('managementManage')){
         areaDialog?.addEventListener('click',async event=>{
           const button=event.target.closest('[data-area-links]');
           if(!button||!legacyArea)return;
@@ -2271,11 +2299,12 @@ async function loadModule(route) {
         if(!current())return;
         const form=areaDialog.querySelector('[data-module-form]');
         if(form)form.hidden=true;
-        program=mountProgram(detail,{area,profile:session.profile,user:session.user,store:programStore,period,current,can,
+        program=mountProgram(detail,{area,profile:session.profile,user:session.user,store:programStore,period,current,assignedOnly,
+          can:permission=>!(assignedOnly&&permission==='managementManage')&&can(permission),
           openLegacy:()=>void showLegacy(area),onPeriod:next=>{period=next;},
           saveAssignments:values=>saveAreaLinks(area,values)});
       };
-      if(systemReady&&programAccess(null,session.profile,requestUid).coord){
+      if(systemReady&&!assignedOnly&&programAccess(null,session.profile,requestUid).coord){
         const {mountProgramBoard}=await import('./management-program-ui.js');
         if(!evaluationCurrent())return;
         refreshBoard=mountProgramBoard(content.querySelector('#management-program-board'),{areas:items.filter(a=>programTheme(a.id)),user:session.user,
@@ -5774,7 +5803,8 @@ async function render() {
     navigate('home'); return;
   }
   if (authLimited) {app.innerHTML = shellView(); document.querySelectorAll('[data-route]').forEach(button => button.addEventListener('click', () => navigate(button.dataset.route)));}
-  if (!authLimited && ['management', 'training', 'qmentum', 'fg-performance', 'fc-performance'].includes(requestedRoute) && !governanceNavigation && !canOpenRestrictedModule(requestedRoute)) {
+  if (!authLimited && ['management', 'training', 'qmentum', 'fg-performance', 'fc-performance'].includes(requestedRoute) && !governanceNavigation && !canOpenRestrictedModule(requestedRoute) &&
+      !(requestedRoute==='management'&&deployment.target==='FB'&&session.accountMode!=='team'&&canUseGovernanceHub(session))) {
     notice = `${labels[requestedRoute]?.[0] || 'Esta área'} está temporariamente desativada para usuários comuns.`;
     navigate('home');
     return;

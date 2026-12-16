@@ -1,7 +1,8 @@
 import {after,before,test} from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {assertSucceeds,assertFails,initializeTestEnvironment} from '@firebase/rules-unit-testing';
-import {doc,setDoc,getDoc,updateDoc,serverTimestamp,setLogLevel} from 'firebase/firestore';
+import {doc,setDoc,getDoc,updateDoc,serverTimestamp,setLogLevel,collection,query,where,limit,getDocs,getCountFromServer} from 'firebase/firestore';
+import assert from 'node:assert/strict';
 setLogLevel('silent');
 let env;
 const id='area-gestao-da-qualidade',finance='area-gestao-financeira';
@@ -21,6 +22,58 @@ before(async()=>{
   });
 });
 after(async()=>env?.cleanup());
+test('vínculo ativo libera apenas as áreas do gestor e as agendas correspondentes sem editar o perfil',async()=>{
+  const uid='pessoa',areas=['area-gestao-de-prontuario','area-gestao-financeira'];
+  const profile={uid,role:'anestesiologista',active:true,access:true,permissions:{checklistRead:true,managementModuleEnabled:false}};
+  const actor=user(uid),admin=user('admin'),ref=a=>doc(admin,'managementAreas',a);
+  const delivery=a=>doc(actor,'managementAreas',a,'programDeliveries','2027-S2');
+  const meeting=m=>doc(actor,'managementProgramMeetings','2027-'+m);
+  const owned=query(collection(actor,'managementAreas'),where('active','==',true),where('managerUids','array-contains',uid));
+  const bind=(a,managerUids,version)=>updateDoc(ref(a),{managerUids,version,updatedByUid:'admin',updatedAt:serverTimestamp()});
+  await env.withSecurityRulesDisabled(async ctx=>{
+    const db=ctx.firestore();
+    await setDoc(doc(db,'users',uid),profile);
+    await setDoc(doc(db,'users','admin'),{uid:'admin',active:true,access:true,role:'administrador_app',permissions:{}});
+    await setDoc(doc(db,'runtimePolicy/folders'),{schemaVersion:1,revision:1,disabled:[]});
+    for(const a of ['area-coordenacao-clinica','area-gestao-de-documentos','area-gestao-de-equipamentos']){
+      await setDoc(doc(db,'managementAreas',a),{id:a,active:true,managerUids:['other'],memberUids:[],version:0});
+    }
+    for(const a of areas)await setDoc(doc(db,'managementAreas',a),{id:a,active:true,managerUids:[],memberUids:['equipe'],version:0});
+  });
+  await assertFails(getDoc(delivery(areas[0])));
+  await assertFails(getDoc(meeting(12)));
+  await assertFails(updateDoc(doc(actor,'managementAreas',areas[0]),{managerUids:[uid]}));
+  for(const a of areas)await assertSucceeds(bind(a,[uid],1));
+  await assertFails(getDocs(collection(actor,'managementAreas')));
+  await assertFails(getDocs(query(collection(actor,'managementAreas'),where('managerUids','array-contains','gestor'),where('active','==',true),limit(12))));
+  assert.equal((await assertSucceeds(getCountFromServer(query(owned,limit(1))))).data().count,1);
+  assert.equal((await assertSucceeds(getDocs(query(owned,limit(12))))).size,2);
+  await assertSucceeds(getDoc(meeting(12)));await assertSucceeds(getDoc(meeting(10)));
+  await assertFails(getDoc(meeting(11)));
+  await assertFails(getDoc(delivery(id)));
+  await assertFails(getDoc(doc(user(uid,false),'managementAreas',areas[0])));
+  await env.withSecurityRulesDisabled(async ctx=>updateDoc(doc(ctx.firestore(),'runtimePolicy/folders'),{disabled:['gestao/'+areas[0]]}));
+  await assertFails(getDoc(delivery(areas[0])));await assertFails(getDoc(meeting(12)));
+  await env.withSecurityRulesDisabled(async ctx=>{
+    await updateDoc(doc(ctx.firestore(),'runtimePolicy/folders'),{disabled:[]});
+    await updateDoc(doc(ctx.firestore(),'users',uid),{active:false});
+  });
+  await assertFails(getDoc(delivery(areas[0])));await assertFails(getDocs(query(owned,limit(12))));
+  await env.withSecurityRulesDisabled(async ctx=>updateDoc(doc(ctx.firestore(),'users',uid),{active:true}));
+  await assertSucceeds(setDoc(delivery(areas[0]),{title:'Revisão',owner:'Gestor',status:'Planejada',due:'2027-12-31',...meta(uid,1)}));
+  await assertFails(updateDoc(delivery(areas[0]),{actionException:'Extra',...meta(uid,2)}));
+  const annual=doc(actor,'managementAreas',areas[0],'programYears','2027');
+  await assertSucceeds(setDoc(annual,{priority:'Meta anual',...meta(uid,1)}));
+  await assertFails(updateDoc(annual,{opinion:'Parecer',...meta(uid,2)}));
+  await assertSucceeds(bind(areas[0],[],2));
+  await assertFails(getDoc(delivery(areas[0])));await assertFails(getDoc(meeting(12)));
+  await assertFails(updateDoc(annual,{priority:'Mudança',...meta(uid,2)}));
+  await assertSucceeds(getDoc(delivery(areas[1])));
+  assert.deepEqual((await getDoc(doc(actor,'users',uid))).data(),profile);
+  await assertSucceeds(bind(areas[1],[],2));
+  assert.equal((await getDocs(query(owned,limit(12)))).size,0);
+  await assertFails(getDoc(delivery(areas[1])));
+});
 test('perfil, vínculo, dados restritos e período são validados no servidor',async()=>{
   const manager=user('gestor'),member=user('equipe'),reader=user('leitor'),coord=user('coord');
   const fields={title:'Revisar resultado',owner:'Gestor',status:'Planejada',due:'2027-06-30',...meta('gestor',1)};

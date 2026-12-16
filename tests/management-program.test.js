@@ -6,6 +6,36 @@ import {MANAGEMENT_AREA_SEED} from '../src/management-seed.js';
 import {programSections,programTheme,initialPeriod,programYears,periodKey,deadline,meetingKey,meetingAreas,statusOf,combinedRate,publicRestricted,programAccess,safeLink} from '../src/management-program.js';
 import {plannedDeadlines} from '../src/management-planning.js';
 import {isSystemOwnerEmail,participantDisplayName} from '../src/system-account-exclusions.js';
+test('acesso automático consulta apenas vínculos do UID de Gestão, sem duplicar a leitura da área',async()=>{
+ const source=await readFile(new URL('../src/management-manager-access.js',import.meta.url),'utf8');
+ const auth={app:{options:{projectId:'sahmt-gestao-5ae66'}},currentUser:{uid:'fb-user',emailVerified:true}};
+ const requests=[];
+ const sdk={
+   MANAGEMENT_AREA_SEED,collection:(_,path)=>path,query:(...args)=>args,limit:n=>n,where:(...args)=>args,
+   getFirestore:app=>({app}),getGoogleProjectAuth:()=>auth,waitForGoogleProjectSession:async()=>true,
+   managementDatabase:async uid=>{assert.equal(uid,'fb-user');return auth;},
+   getCount:async q=>{requests.push(q);return {data:()=>({count:1})};},
+   getDocs:async q=>{requests.push(q);return {docs:MANAGEMENT_AREA_SEED.map(({id},i)=>({id,data:()=>({active:i!==1,managerUids:[i<4?'fb-user':'someone-else']})}))};}
+ };
+ const helpers=runInNewContext(source.slice(source.indexOf('const project=')).replaceAll('export async','async')
+  .replace(/await import\('[^']+'\)/g,'sdk')+'\n;({managedAreas,hasManagerAssignment})',{...sdk,sdk});
+ const current=()=>true;
+ const result=await Promise.all([helpers.hasManagerAssignment(current),helpers.hasManagerAssignment(current)]);
+ assert.deepEqual(result,[true,true]);
+ const areas=await helpers.managedAreas('fb-user',current,key=>key!=='gestao/'+MANAGEMENT_AREA_SEED[2].id);
+ assert.deepEqual(Array.from(areas,a=>a.id),[MANAGEMENT_AREA_SEED[0].id,MANAGEMENT_AREA_SEED[3].id]);
+ assert.deepEqual(requests,[1,12].map(n=>['managementAreas',['active','==',true],['managerUids','array-contains','fb-user'],n]));
+ const profile={role:'coordenador',permissions:{managementManage:true}};
+ assert.deepEqual(programAccess(areas[0],profile,'fb-user',true),{coord:false,write:true,read:true});
+ assert.deepEqual(programAccess(areas[0],profile,'other',true),{coord:false,write:false,read:false});
+ const src=await readFile(new URL('../src/management-program-store.js',import.meta.url),'utf8');
+ const create=runInNewContext(src.slice(src.indexOf('export function createProgramStore')).replace('export ','')+'\ncreateProgramStore',{});
+ const store=create('fb-user',current,areas);
+ await store.loadAreas([areas[0]]);
+ assert.equal(await store.read('managementAreas/'+areas[0].id),areas[0]);
+ assert.equal(await helpers.hasManagerAssignment(()=>false),false);
+ assert.equal(requests.length,2);
+});
 test('seleção por nome compartilha uma consulta na sessão e não relê perfis ao salvar',async()=>{
  const source=await readFile(new URL('../src/management-program-store.js',import.meta.url),'utf8');
  const users=[{uid:'1',displayName:'Ana',sigla:'AS',phone:'private'},{uid:'2',displayName:'Ana',sigla:'AS'},

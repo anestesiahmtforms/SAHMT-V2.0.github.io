@@ -37,6 +37,7 @@ export const governancePanels={
   {label:'CENTRAL ADMINISTRATIVA E IA',icon:'groups',route:'fi-control',access:'fiControl',className:'management-hub-button--wide'}
  ]},
  managementGroups:{title:'GRUPOS DE GESTÃO',icon:'groups',parent:'home',items:[
+  {label:'MINHAS ÁREAS DE GESTÃO',icon:'groups',route:'management',access:'assignedGroups'},
   {label:'GESTÃO DE PESSOAS',icon:'groups',panel:'peopleManagement',access:'peopleManagement'}
  ]},
  peopleManagement:{title:'GESTÃO DE PESSOAS',icon:'groups',parent:'managementGroups',items:[

@@ -392,7 +392,7 @@ service cloud.firestore {
     }
 
 
-    // Annual governance program. Each authorized request addresses one document.
+    // Annual governance program. Manager access follows the existing area roster.
     function programEnabled() {
       let p=profile();
       let rights=p.get('permissions',{});
@@ -401,15 +401,17 @@ service cloud.firestore {
           (rights.get('managementRead',false) || rights.get('financeRead',false) ||
             rights.get('financeWrite',false) || rights.get('financeManage',false)));
     }
-    function programUser() {
+    function programIdentity() {
       return request.auth != null && request.auth.token.get('email_verified', false) &&
         request.auth.token.firebase.sign_in_provider == 'google.com' && memberCategoryActive_() &&
-        programEnabled() && fbDomainOpen_(false);
+        fbDomainOpen_(false);
     }
+    function programUser() { return programIdentity() && programEnabled(); }
     function programCoord() {
       let p=profile();
       let rights=p.get('permissions',{});
-      return p.role == 'administrador_app' || rights.get('admin',false) || (p.role == 'coordenador' && rights.get('managementManage',false));
+      return p.role == 'administrador_app' || rights.get('admin',false) ||
+        (p.role == 'coordenador' && rights.get('managementManage',false) && programEnabled());
     }
     function programText(d,k,n) { let v=d.get(k,''); return v is string && v.size() <= n; }
     function programLink(d,k) {
@@ -439,10 +441,13 @@ service cloud.firestore {
       }
       function programOpen(writing) {
         let area = programArea();
-        return programUser() && area.active == true && managementFolderOpen_(areaId) &&
-          (writing ? programWrite(area) : programRead(area));
+        return programIdentity() && area.active == true && managementFolderOpen_(areaId) &&
+          (programAssigned(area,'managerUids') || (programEnabled() && (writing ? programWrite(area) : programRead(area))));
       }
-      allow get: if programUser() && resource.data.active == true && managementFolderOpen_(areaId) && programRead(resource.data);
+      allow list: if programIdentity() && request.query.limit <= 12 && resource.data.active == true &&
+        request.auth.uid in resource.data.managerUids && managementFolderOpen_('');
+      allow get: if programIdentity() && resource.data.active == true && managementFolderOpen_(areaId) &&
+        (programAssigned(resource.data,'managerUids') || (programEnabled() && programRead(resource.data)));
       match /programYears/{year} {
         function validYearDoc(d) {
           return programYear(year) && programMeta(d) &&
@@ -496,6 +501,21 @@ service cloud.firestore {
       }
     }
     match /managementProgramMeetings/{slot} {
+      function manages(id) {
+        let area=get(/databases/$(database)/documents/managementAreas/$(id));
+        return area != null && area.data.active == true && request.auth.uid in area.data.get('managerUids',[]) && managementFolderOpen_(id);
+      }
+      function assignedMeeting() {
+        return (slot.matches('^[2-9][0-9]{3}-10$') && (
+          manages('area-coordenacao-administrativa') || manages('area-gestao-financeira') ||
+          manages('area-gestao-de-pessoas') || manages('area-gestao-de-conduta-etica'))) ||
+          (slot.matches('^[2-9][0-9]{3}-11$') && (
+          manages('area-gestao-operacional') || manages('area-gestao-de-equipamentos') ||
+          manages('area-gestao-das-areas-assistenciais-extra-bloco') || manages('area-gestao-do-ambulatorio-pre-anestesico'))) ||
+          (slot.matches('^[2-9][0-9]{3}-12$') && (
+          manages('area-coordenacao-clinica') || manages('area-gestao-da-qualidade') ||
+          manages('area-gestao-de-documentos') || manages('area-gestao-de-prontuario')));
+      }
       function validMeeting(d) {
         let y=slot.split('-')[0];
         let m=slot.split('-')[1];
@@ -503,7 +523,7 @@ service cloud.firestore {
           d.keys().hasOnly(['date','updatedAt','updatedBy','version']) && programMeta(d) && programDate(d.date,y) &&
           (int(m)<=6 ? d.date.matches('^[0-9]{4}-0[1-6]-.*$') : d.date.matches('^[0-9]{4}-(0[7-9]|1[012])-.*$'));
       }
-      allow get: if programUser() && managementFolderOpen_('agenda');
+      allow get: if programIdentity() && managementFolderOpen_('agenda') && (programEnabled() || assignedMeeting());
       allow create, update: if programUser() && managementFolderOpen_('agenda') && programCoord() && validMeeting(request.resource.data);
     }
     function managementFolderOpen_(areaId) {

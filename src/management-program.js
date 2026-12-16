@@ -47,10 +47,11 @@ export const dateLabel = value => isValidDateKey(value)?value.split('-').reverse
 export const meetingLabel = (id,year,meeting) => dateLabel(meeting?.date) || new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(year,meetingMonth(id)-1,1)))+' (proposta)';
 export const statusOf = (row,date=today()) => !row?.title?'Sem planejamento':row.status!=='Concluída' && row.due<date?'Em atraso':row.status;
 export const publicRestricted = id => ['area-gestao-financeira','area-gestao-de-conduta-etica','area-gestao-de-pessoas','area-gestao-de-prontuario'].includes(id);
-export function programAccess(area, profile, uid) {
+export function programAccess(area, profile, uid, assignedOnly=false) {
   const p=profile?.permissions||{};
   const coord=profile?.role==='administrador_app'||p.admin===true||(profile?.role==='coordenador' && p.managementManage===true);
   const manager=area?.managerUids?.includes(uid)===true;
+  if(assignedOnly)return {coord:false,read:manager,write:manager};
   const member=area?.memberUids?.includes(uid)===true;
   const finance=area?.id==='area-gestao-financeira';
   const write=coord||manager||(finance&&(p.financeManage||p.financeWrite))||(area?.id==='area-gestao-da-qualidade'&&p.qualityManage);

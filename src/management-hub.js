@@ -175,6 +175,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    const item=resolveItem(entry);
    if(item.access==='satisfactionResults'&&(!access.satisfactionResults||!panelFolderAllowed('results')))return '';
    if(item.access==='functional'&&access.functional!==true)return '';
+   if(item.access==='assignedGroups'&&access.assignedGroups!==true)return '';
    if(['groups','peopleManagement'].includes(item.access)&&!itemNavigable(item))return '';
    if(item.access==='communication'&&!communicationAllowed)return '';
    if(item.access==='fiControl'&&access.fiControl!==true)return '';
@@ -406,6 +407,17 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  body.addEventListener('click',click);back.addEventListener('click',backClick);dialog.addEventListener('cancel',cancel);dialog.addEventListener('close',close);
  render();if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
  const cleanup=()=>{disposed=true;strategicController?.dispose();ropController?.dispose();activityRequest?.abort();renderId++;cleanupYearEnd();cleanupRegistration();cleanupIndicators();cleanupSurvey();body.removeEventListener('click',click);back.removeEventListener('click',backClick);dialog.removeEventListener('cancel',cancel);dialog.removeEventListener('close',close);if(dialog.open&&typeof dialog.close==='function')dialog.close();root.replaceChildren();};
+ cleanup.enableAssignedGroups=()=>{
+  if(disposed||access.groups||access.assignedGroups)return;
+  // Keep the personal evaluation route for staff who already use this panel.
+  if(peopleManagementAllowed()){
+   access.assignedGroups=true;
+   if(panel==='managementGroups')render();
+  }else{
+   access.groups=true;
+   if(panel==='home')render();
+  }
+ };
  cleanup.canPreserveSurveyView=()=>!disposed&&dialog.open&&dialog.dataset.surveyView==='questions'&&
   participantSurveyPanels.includes(panel)&&appWindow.location.hash===surveyHash&&isSurveySessionCurrent()&&
   (panelFolderAllowed(panel)||folderState(panelFolders[panel])===null);

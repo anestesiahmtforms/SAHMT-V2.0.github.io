@@ -3,8 +3,9 @@ import {managementDatabase} from './management-domain-store.js';
 import {assertOnlineOperation} from './online-only.js';
 import {isSystemOwnerEmail,participantDisplayName} from './system-account-exclusions.js';
 
-export function createProgramStore(uid,current) {
+export function createProgramStore(uid,current,assigned=[]) {
   const cache=new Map();
+  for(const area of assigned)cache.set('managementAreas/'+area.id,area);
   const pending=new Map();
   const check=()=>{if(!current())throw Error('A sessão mudou. Abra a área novamente.');};
   async function database(){

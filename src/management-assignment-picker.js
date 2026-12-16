@@ -13,7 +13,7 @@ export function openAssignmentPicker(host,{areas,store,current,allowed,save,chan
     '<p role="status" aria-live="polite">Carregando usuários…</p><div class="mp-picker-content" hidden>'+
     '<label>Área de gestão<select></select></label><small data-progress></small>'+
     '<div data-selected></div><label>Buscar por nome ou sigla<input type="search" autocomplete="off" placeholder="Digite parte do nome"></label>'+
-    '<div data-choices></div><small>O vínculo não altera as permissões de acesso ao módulo.</small></div>'+
+    '<div data-choices></div><small>'+(members?'O vínculo de integrante mantém as permissões atuais.':'Ao salvar, cada gestor recebe acesso a esta área. As demais permissões são mantidas.')+'</small></div>'+
     '<footer hidden><button class="primary-button" data-advance type="button">Salvar e avançar</button>'+
     '<button class="secondary-button" data-save type="button">Salvar</button></footer>';
   const get=s=>dialog.querySelector(s);
@@ -26,7 +26,7 @@ export function openAssignmentPicker(host,{areas,store,current,allowed,save,chan
   const dirty=()=>chosen&&(chosen.size!==original[key].length||original[key].some(id=>!chosen.has(id)));
   const discard=()=>!dirty()||window.confirm('Descartar as alterações ainda não salvas nesta área?');
   const missing=()=>groups.filter(a=>!a.managerUids?.length);
-  const pending=p=>!p.ready&&!(p.finance&&area.id==='area-gestao-financeira');
+  const pending=p=>members&&!p.ready&&!(p.finance&&area.id==='area-gestao-financeira');
   function update(){
     const selected=rows.filter(p=>chosen.has(p.id));
     get('[data-selected]').textContent=selected.length?'Selecionados ('+selected.length+'): '+selected.map(label).join(', '):'Nenhuma pessoa selecionada';
