@@ -210,3 +210,31 @@ body:has(.management-groups-dialog[open]) { overflow: hidden; }
   .clinical-report ul li { grid-template-columns:1fr; }
   .clinical-report > section { padding:9px; }
 }
+.mp-dialog .management-area-dialog__header {justify-content:center;text-align:center}
+.mp-dialog .management-area-dialog__body>.quick-form {display:none}
+.mp-dialog .management-area-dialog__footer {padding-bottom:max(.65rem,env(safe-area-inset-bottom))}
+.mp-dialog #management-area-detail {padding:clamp(8px,2vw,20px);border:0;background:#fafcfd}
+.mp,.mp fieldset,.mp form {display:grid;gap:12px;min-width:0}
+.mp {color:#193448;overflow-wrap:anywhere}
+.mp h3,.mp h4,.mp p {margin:0}
+.mp-meta,.mp-period {text-align:center}
+.mp-period {display:flex;justify-content:center;align-items:end;flex-wrap:wrap;gap:12px}
+.mp-period input {max-width:8em}
+.mp-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mp-grid button {display:flex;align-items:center;gap:10px;text-align:start;min-height:66px;white-space:normal;padding:12px;background:var(--mp-bg);color:#193448;border:1px solid #bccbd4;border-radius:14px;box-shadow:0 2px 5px #20384b15}
+.mp-grid button svg {color:var(--mp-ink);width:24px;height:24px;flex:none}
+.mp fieldset {margin:0;padding:12px;border:1px solid #bccbd4;border-radius:12px}
+.mp label,.mp-period label {display:grid;gap:4px;text-align:left;font-weight:600}
+.mp .mp-check {display:flex;align-items:start;gap:8px}
+.mp .mp-check input {width:auto}
+.mp input,.mp textarea,.mp select,.mp-period input,.mp-period select {box-sizing:border-box;min-width:0;width:100%;font:inherit;padding:8px;color:#16364a;background:white;border:1px solid #a7bac5;border-radius:6px}
+.mp textarea {min-height:4.5em}
+.mp .mp-report {padding:14px;background:white;border:1px solid #c2d5df;border-radius:12px;white-space:pre-line}
+.mp .mp-report p {margin:.45em 0}
+.mp-board {margin:10px 0;max-width:100%;overflow:auto}
+.mp-board summary {padding:10px;cursor:pointer;font-weight:bold}
+.mp-board table {border-collapse:collapse;font-size:.9em}
+.mp-board td,.mp-board th {padding:6px;text-align:start;border-bottom:1px solid #c2d5df}
+.mp-print-frame {position:fixed;width:0;height:0;border:0}
+@media(max-width:350px){.mp-grid{grid-template-columns:1fr}}
+@media(min-width:820px){.mp-grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}

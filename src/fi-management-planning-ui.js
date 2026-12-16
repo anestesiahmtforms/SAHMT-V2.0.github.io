@@ -14,7 +14,7 @@ export async function mountFiManagementPlanning(host,{mode,store,current}){
   '<div><label for="fi-planning-record">'+(action?'Ação':'Atividade')+' delegada</label><select id="fi-planning-record" name="record" required disabled></select></div></div>'+
   '<button type="button" class="secondary-button" data-planning-edit aria-expanded="false" aria-controls="fi-planning-schedule" hidden>DEFINIR PERIODICIDADE E PRAZO</button>'+
   '<fieldset id="fi-planning-schedule" hidden disabled><legend>Periodicidade e prazo</legend><div class="fi-planning-fields">'+
-  '<div><label for="fi-planning-periodicity">Periodicidade</label><select id="fi-planning-periodicity" name="periodicity" required>'+Object.entries(managementPeriods).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')+'</select></div>'+
+  '<div><label for="fi-planning-periodicity">Periodicidade</label><select id="fi-planning-periodicity" name="periodicity" required>'+Object.entries(managementPeriods).filter(([id])=>id!=='SEMIANNUAL').map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')+'</select></div>'+
   '<div><label for="fi-planning-dueAt">Prazo</label><input id="fi-planning-dueAt" name="dueAt" type="date" required></div></div>'+
   '<p data-planning-preview></p><button type="submit" class="primary-button">SALVAR</button></fieldset>'+
   '<button type="button" class="secondary-button" data-planning-retry hidden>Tentar novamente</button><p data-planning-status role="status"></p></form>';

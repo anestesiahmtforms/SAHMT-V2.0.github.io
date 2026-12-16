@@ -392,6 +392,112 @@ service cloud.firestore {
     }
 
 
+    // Annual governance program. Each authorized request addresses one document.
+    function programUser() {
+      return request.auth != null && request.auth.token.get('email_verified', false) &&
+        request.auth.token.firebase.sign_in_provider == 'google.com' && memberCategoryActive_() && fbDomainOpen_(false);
+    }
+    function programCoord() {
+      let p=profile();
+      let rights=p.get('permissions',{});
+      return p.role == 'administrador_app' || rights.get('admin',false) || (p.role == 'coordenador' && rights.get('managementManage',false));
+    }
+    function programText(d,k,n) { let v=d.get(k,''); return v is string && v.size() <= n; }
+    function programLink(d,k) {
+      let v=d.get(k,''); return v == '' || (v is string && v.size() <= 800 && v.matches('^https://[^ ]+$'));
+    }
+    function programDate(v,y) {
+      return v is string && v.matches('^'+y+'-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))$') ||
+        (v == y+'-02-29' && int(y)%4 == 0 && (int(y)%100 != 0 || int(y)%400 == 0));
+    }
+    function programMeta(d) {
+      return d.updatedAt == request.time && d.updatedBy == request.auth.uid && d.version is int &&
+        d.version == (resource == null ? 1 : resource.data.version+1);
+    }
+    function programYear(y) { return y.matches('^[2-9][0-9]{3}$') && int(y) >= 2027; }
+    function programNumber(d,k) { let v=d.get(k,null); return v == null || v is number; }
+    match /managementAreas/{areaId} {
+      function programArea() { return get(/databases/$(database)/documents/managementAreas/$(areaId)).data; }
+      function programAssigned(a,k) { return request.auth.uid in a.get(k,[]); }
+      function programWrite(a) {
+        let rights=profile().get('permissions',{});
+        return programAssigned(a,'managerUids') || programCoord() || (areaId == 'area-gestao-da-qualidade' && rights.get('qualityManage',false)) ||
+          (areaId == 'area-gestao-financeira' && (rights.get('financeManage',false) || rights.get('financeWrite',false)));
+      }
+      function programRead(a) {
+        return programWrite(a) || programAssigned(a,'memberUids') ||
+          (areaId == 'area-gestao-financeira' && can('financeRead')) ||
+          (!(areaId in ['area-gestao-financeira','area-gestao-de-conduta-etica','area-gestao-de-pessoas','area-gestao-de-prontuario']) && can('managementRead'));
+      }
+      function programOpen(writing) {
+        let area = programArea();
+        return programUser() && area.active == true && managementFolderOpen_(areaId) &&
+          (writing ? programWrite(area) : programRead(area));
+      }
+      allow get: if programUser() && resource.data.active == true && managementFolderOpen_(areaId) && programRead(resource.data);
+      match /programYears/{year} {
+        function validYearDoc(d) {
+          return programYear(year) && programMeta(d) &&
+            d.keys().hasOnly(['updatedAt','updatedBy','version','priority','indicator','target','source','opinion','frequency']) &&
+            d.get('frequency','SEMIANNUAL') in ['SEMIANNUAL','YEARLY'] &&
+            programText(d,'priority',500) && programText(d,'indicator',160) && programText(d,'target',120) &&
+            programLink(d,'source') && programText(d,'opinion',1500) &&
+            (d.get('indicator','') != '' || (d.get('source','') == '' && d.get('target','') == '')) &&
+            (d.get('opinion','') == (resource == null ? '' : resource.data.get('opinion','')) || programCoord());
+        }
+        allow get: if programOpen(false);
+        allow create, update: if programOpen(true) && validYearDoc(request.resource.data);
+      }
+      match /programDeliveries/{period} {
+        function validAction(d,old,k,y) {
+          return k.hasOnly(['title','due','owner','status','result','decision','evidence','share','num','den','measuredFor',
+              'publicTitle','publicResult','publicDecision','completedBy','completedAt']) &&
+            programText(d,'title',240) && d.title.size()>0 && programText(d,'owner',160) && d.owner.size()>0 &&
+            programDate(d.due,y) && d.status in ['Planejada','Em andamento','Concluída'] &&
+            programText(d,'result',1800) && programText(d,'decision',600) && programLink(d,'evidence') &&
+            d.get('share',false) is bool && programText(d,'measuredFor',160) && programNumber(d,'num') &&
+            programNumber(d,'den') && (d.get('den',null)==null || d.den>=0) &&
+            (!k.hasAny(['publicTitle','publicResult','publicDecision']) ||
+              (programText(d,'publicTitle',240) && programText(d,'publicResult',700) && programText(d,'publicDecision',240))) &&
+            (d.status=='Concluída' ? d.result.size()>0 && d.completedBy==request.auth.uid && d.completedAt==request.time :
+              !d.keys().hasAny(['completedBy','completedAt']));
+        }
+        function validQuarter(d,old,k) {
+          return k.hasOnly(['quarterResult','quarterNum','quarterDen','quarterFor']) &&
+            (!k.hasAny(['quarterResult']) || old.get('actionException','')!='' && programText(d,'quarterResult',1200)) &&
+            (!k.hasAny(['quarterNum','quarterDen','quarterFor']) || old.get('indicatorException','')!='' &&
+              programText(d,'quarterFor',160) && programNumber(d,'quarterNum') && programNumber(d,'quarterDen') &&
+              (d.get('quarterDen',null)==null || d.quarterDen>=0));
+        }
+        function validDelivery(d) {
+          let y=period.split('-')[0];
+          let old=resource==null?{}:resource.data;
+          let k=d.diff(old).affectedKeys().difference(['updatedBy','updatedAt','version'].toSet());
+          return programMeta(d) && period.matches('^[2-9][0-9]{3}-S[12]$') && int(y)>=2027 && k.size()>0 && (
+            (k.hasOnly(['minuteDate','minuteDecision','minuteOwner']) && programDate(d.minuteDate,y) &&
+              programText(d,'minuteDecision',800) && d.minuteDecision.size()>0 && programText(d,'minuteOwner',160) && d.minuteOwner.size()>0) ||
+            (old.get('status','')!='Concluída' && (
+              validAction(d,old,k,y) ||
+              (k.hasOnly(['actionException','indicatorException']) && programCoord() &&
+                programText(d,'actionException',400) && programText(d,'indicatorException',400)) ||
+              (k.hasOnly(['risk']) && old.get('title','')!='' && programText(d,'risk',1000)) ||
+              validQuarter(d,old,k))));
+        }
+        allow get: if programOpen(false);
+        allow create, update: if programOpen(true) && validDelivery(request.resource.data);
+      }
+    }
+    match /managementProgramMeetings/{slot} {
+      function validMeeting(d) {
+        let y=slot.split('-')[0];
+        let m=slot.split('-')[1];
+        return programYear(y) && slot.matches('^[2-9][0-9]{3}-(04|05|06|10|11|12)$') &&
+          d.keys().hasOnly(['date','updatedAt','updatedBy','version']) && programMeta(d) && programDate(d.date,y) &&
+          (int(m)<=6 ? d.date.matches('^[0-9]{4}-0[1-6]-.*$') : d.date.matches('^[0-9]{4}-(0[7-9]|1[012])-.*$'));
+      }
+      allow get: if programUser() && managementFolderOpen_('agenda');
+      allow create, update: if programUser() && managementFolderOpen_('agenda') && programCoord() && validMeeting(request.resource.data);
+    }
     function managementFolderOpen_(areaId) {
       let path = /databases/$(database)/documents/runtimePolicy/folders;
       let policy = exists(path) ? get(path).data : {'schemaVersion': 1, 'revision': 1, 'disabled': []};
@@ -775,7 +881,7 @@ service cloud.firestore {
           data.id == indicatorId && data.managementAreaId is string && activeManagementArea(data.managementAreaId) &&
           data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
           data.description is string && data.description.size() <= 500 && data.unit is string && data.unit.size() <= 40 &&
-          data.target is number && data.direction in ['MIN', 'MAX', 'TARGET'] && data.frequency in ['WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY'] &&
+          data.target is number && data.direction in ['MIN', 'MAX', 'TARGET'] && data.frequency in ['WEEKLY', 'MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'YEARLY'] &&
           data.ownerUid is string && data.ownerUid.size() > 0 && data.active == true &&
           data.createdByUid == request.auth.uid && data.updatedByUid == request.auth.uid &&
           data.createdAt == request.time && data.updatedAt == request.time;
@@ -788,6 +894,7 @@ service cloud.firestore {
     match /indicatorMeasurements/{measurementId} {
       function validIndicatorPeriod(period, frequency) {
         return (frequency == 'YEARLY' && period.matches('^\\d{4}$')) ||
+          (frequency == 'SEMIANNUAL' && period.matches('^\\d{4}-S[12]$')) ||
           (frequency == 'QUARTERLY' && period.matches('^\\d{4}-Q[1-4]$')) ||
           (frequency == 'MONTHLY' && period.matches('^\\d{4}-(0[1-9]|1[0-2])$')) ||
           (frequency == 'WEEKLY' && period.matches('^\\d{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$'));

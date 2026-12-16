@@ -23,6 +23,7 @@ import {mergeMemberCategoryAssignments} from './member-categories.js';
 import {withinDeadline} from './async-deadline.js';
 import './management-cards.css';
 import {configureClinicalArea} from './clinical-education.js';
+import {programAccess, programTheme, initialPeriod} from './management-program.js';
 import {managementAreaIcon} from './management-area-icons.js';
 import {managementPeriods} from './management-planning.js';
 import './training-state.css';
@@ -1873,10 +1874,6 @@ async function loadModule(route) {
     }
     return;
   }
-  if (route === 'management' && hasFinanceOnlyManagementAccess(session.profile)) {
-    content.innerHTML = '<section class="management-area-detail"><header class="management-detail-heading"><div><p class="eyebrow">ACESSO RESTRITO</p><h3>Gestão Financeira</h3></div></header><p>Seu perfil tem acesso à área financeira. Os campos, relatórios e operações ainda não foram configurados; nenhum dado financeiro está disponível nesta versão.</p></section>';
-    return;
-  }
   if (route === 'events') {
     content.remove();
     if (can('eventsRead') || can('eventsWrite')) void loadReportPdfModule().catch(() => {});
@@ -2097,7 +2094,10 @@ async function loadModule(route) {
     const managementCatalogWasLocal = route === 'management' && (session.offline === true || isOfflineRuntimeForced());
     const data = await import('./data.js');
     let items;
-    if (route === 'management' && session.profile?.permissions?.qualityManage === true &&
+    if (route === 'management' && hasFinanceOnlyManagementAccess(session.profile)) {
+      const financeArea=await data.getManagementArea('area-gestao-financeira');
+      items=financeArea?[financeArea]:[];
+    } else if (route === 'management' && session.profile?.permissions?.qualityManage === true &&
       !['managementManage', 'managementRead', 'managementActivityWrite', 'managementIndicatorsRead', 'managementIndicatorsWrite', 'managementPlansManage', 'documentsManage', 'equipmentManage'].some((permission) => session.profile?.permissions?.[permission] === true)) {
       const qualityArea = await data.getManagementArea('area-gestao-da-qualidade');
       items = qualityArea ? [qualityArea] : [];
@@ -2119,7 +2119,7 @@ async function loadModule(route) {
     if(route==='management'){
       const areas=new Map(MANAGEMENT_AREA_SEED.map(area=>[area.id,{...area,active:true}]));
       for(const area of items||[])areas.set(area.id,{...areas.get(area.id),...area});
-      items=[...areas.values()];
+      items=hasFinanceOnlyManagementAccess(session.profile)?items:[...areas.values()];
     }
     if (route === 'checklist') {
       const reportDialog = document.querySelector('#checklist-report-dialog');
@@ -2174,7 +2174,7 @@ async function loadModule(route) {
       const seedPanel = can('managementManage') && MANAGEMENT_AREA_SEED.some((area) => !existingAreaIds.has(area.id))
         ? `<section class="management-seed-panel"><p>Catálogo-base V1: 12 nomes confirmados. Criar apenas áreas ausentes; gestores e membros ficam sem atribuição até configuração autorizada.</p><button class="secondary-button" id="seed-management-areas" type="button">Completar catálogo de Gestão</button></section>`
         : '';
-      content.innerHTML = `<div id="management-evaluation-access"></div>${seedPanel}${areas ? `<div class="area-grid">${areas}</div><dialog class="management-area-dialog" id="management-area-dialog" aria-labelledby="management-area-dialog-title"><header class="management-area-dialog__header"><h2 id="management-area-dialog-title">ÁREA DE GESTÃO</h2></header><div class="management-area-dialog__body">${actionForm('management')}<section class="management-area-detail" id="management-area-detail" aria-live="polite"><p class="loading">Selecione uma área.</p></section></div><footer class="management-area-dialog__footer"><form method="dialog"><button class="secondary-button" type="submit" data-management-area-back autofocus><svg class="document-action-icon" data-document-icon="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6M9 12h12"/></svg><span>VOLTAR</span></button></form></footer></dialog>` : can('peopleManage') || can('usersManage') ? '<p class="empty-state">Use o atalho Pessoas na Central Administrativa.</p>' : '<p class="empty-state">As áreas de Gestão serão carregadas da configuração do Firestore.</p>'}`;
+      content.innerHTML = `<div id="management-evaluation-access"></div><div id="management-program-board"></div>${seedPanel}${areas ? `<div class="area-grid">${areas}</div><dialog class="management-area-dialog" id="management-area-dialog" aria-labelledby="management-area-dialog-title"><header class="management-area-dialog__header"><h2 id="management-area-dialog-title">ÁREA DE GESTÃO</h2></header><div class="management-area-dialog__body">${actionForm('management')}<section class="management-area-detail" id="management-area-detail" aria-live="polite"><p class="loading">Selecione uma área.</p></section></div><footer class="management-area-dialog__footer"><form method="dialog"><button class="secondary-button" type="submit" data-management-area-back autofocus><svg class="document-action-icon" data-document-icon="back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6M9 12h12"/></svg><span>VOLTAR</span></button></form></footer></dialog>` : can('peopleManage') || can('usersManage') ? '<p class="empty-state">Use o atalho Pessoas na Central Administrativa.</p>' : '<p class="empty-state">As áreas de Gestão serão carregadas da configuração do Firestore.</p>'}`;
       const evaluationHost = content.querySelector('#management-evaluation-access');
       const requestUid = session.user?.uid;
       const generation = evaluationModuleGeneration;
@@ -2190,13 +2190,91 @@ async function loadModule(route) {
           !session.offline && !isOfflineRuntimeForced() && !areaDialog?.open && !evaluationDialog?.open) void render();
       };
       evaluationDialog?.addEventListener('close', refreshLocalCatalogAfterClose);
+      let program=null,legacyArea=null,programStore=null,refreshBoard=null;
+      let period;
+      const systemReady=typeof deployment!=='undefined'&&deployment.target==='FB'&&session.accountMode!=='team'&&session.user?.emailVerified===true;
+      if(systemReady){
+        period=initialPeriod();
+        const {createProgramStore}=await import('./management-program-store.js');
+        if(!evaluationCurrent())return;
+        programStore=createProgramStore(requestUid,evaluationCurrent);
+      }
+      const programAllowed=area=>systemReady&&programTheme(area?.id)&&area.active!==false&&operationalContentAllowed('gestao/'+area.id)&&programAccess(area,session.profile,requestUid).read;
+      const showLegacy=async area=>{
+        program?.();program=null;
+        legacyArea=programAllowed(area)?area:null;
+        areaDialog?.classList.remove('mp-dialog');
+        await loadManagementAreaActivities(area);
+      };
+      const openArea=async(area,direct=false)=>{
+        if(!programStore||!area)return loadManagementAreaActivities(area);
+        const detail=areaDialog.querySelector('#management-area-detail');
+        detail.textContent='Carregando área…';
+        areaDialog.classList.remove('management-area-dialog--people-menu');
+        areaDialog.classList.add('mp-dialog');
+        if(areaDialog.classList.contains('clinical-area'))configureClinicalArea(areaDialog,detail,areaDialog.querySelector('[data-module-form]'),false);
+        const heading=areaDialog.querySelector('#management-area-dialog-title');
+        heading.textContent=area.name;
+        heading.setAttribute('data-folder-state',operationalFolderState('gestao/'+area.id)||'');
+        const id=++managementActivityLoad;
+        const current=()=>evaluationCurrent()&&areaDialog.open&&id===managementActivityLoad;
+        program?.();program=null;legacyArea=null;cleanupDocumentTraining?.();cleanupDocumentTraining=null;
+        if(!Object.hasOwn(area,'managerUids')&&!programAllowed(area)){
+          try{const configured=await data.getManagementArea(area.id);if(configured&&current())Object.assign(area,configured);}catch{/* Individual areas can be restricted. */}
+        }
+        if(!current())return;
+        if(!programAllowed(area)||direct){
+          if(!direct&&operationalContentAllowed('gestao/'+area.id)&&programTheme(area.id)&&!programAllowed(area)){
+            try {
+              if(!await programStore.hasActivities(area,can)){
+                if(current()){
+                  areaDialog.classList.add('mp-dialog');
+                  areaDialog.querySelector('#management-area-dialog-title').textContent=area.name;
+                  detail.textContent='A ficha do programa é restrita aos perfis autorizados desta área.';
+                }
+                return;
+              }
+            }catch{/* Existing activities keep their own access checks. */}
+            if(!current())return;
+          }
+          return showLegacy(area);
+        }
+        const {mountProgram}=await import('./management-program-ui.js');
+        if(!current())return;
+        const form=areaDialog.querySelector('[data-module-form]');
+        if(form)form.hidden=true;
+        program=mountProgram(detail,{area,profile:session.profile,user:session.user,store:programStore,period,current,can,
+          openLegacy:()=>void showLegacy(area),onPeriod:next=>{period=next;},
+          saveAssignments:values=>data.updateManagementAreaAssignments(area.id,{...values,version:area.version||0},requestUid)});
+      };
+      if(systemReady&&programAccess(null,session.profile,requestUid).coord){
+        const {mountProgramBoard}=await import('./management-program-ui.js');
+        if(!evaluationCurrent())return;
+        refreshBoard=mountProgramBoard(content.querySelector('#management-program-board'),{areas:items.filter(a=>programTheme(a.id)),user:session.user,
+          store:programStore,period:{...period},current:evaluationCurrent,readable:programAllowed,mayConsultNames:can('usersManage'),open:(id,p)=>{
+            period={...p};content.querySelector('[data-management-area="'+CSS.escape(id)+'"]')?.click();
+          }});
+      }
+      const areaGoBack=()=>{
+        if(cleanupDocumentTraining?.goBack?.()||program?.goBack?.())return true;
+        if(legacyArea){const area=legacyArea;legacyArea=null;history.replaceState(history.state,'','#/management/'+area.id);void openArea(area);return true;}
+        return false;
+      };
       const areaBack=areaDialog?.querySelector?.('.management-area-dialog__footer button');
       if(areaBack){
         areaBack.type='button';areaBack.textContent='VOLTAR';
-        areaBack.addEventListener('click',()=>{if(!cleanupDocumentTraining?.goBack?.())areaDialog.close();});
+        areaBack.addEventListener('click',()=>{if(!areaGoBack())areaDialog.close();});
       }
-      areaDialog?.addEventListener('cancel',event=>{if(cleanupDocumentTraining?.goBack?.())event.preventDefault();});
-      areaDialog?.addEventListener('close', () => { managementActivityLoad++; cleanupDocumentTraining?.(); cleanupDocumentTraining=null; if(typeof obligationBanner!=='undefined')obligationBanner?.setActivityActive(null); history.replaceState(history.state,'','#/management'); refreshLocalCatalogAfterClose(); });
+      areaDialog?.addEventListener('cancel',event=>{if(event.target===areaDialog&&areaGoBack())event.preventDefault();});
+      areaDialog?.addEventListener('close', () => {
+        managementActivityLoad++;
+        program?.();program=null;legacyArea=null;
+        cleanupDocumentTraining?.();cleanupDocumentTraining=null;
+        if(typeof obligationBanner!=='undefined')obligationBanner?.setActivityActive(null);
+        history.replaceState(history.state,'','#/management');
+        refreshLocalCatalogAfterClose();
+        void refreshBoard?.();
+      });
       content.querySelector('#seed-management-areas')?.addEventListener('click', async (event) => {
         if (!window.confirm('Criar no Firestore as áreas V1 ausentes? A ação não importará gestores, membros ou conteúdos.')) return;
         const button = event.currentTarget;
@@ -2228,14 +2306,14 @@ async function loadModule(route) {
           const select = document.querySelector('#activity-area');
           if (select) select.value = selectedManagementAreaId;
           if (areaDialog && !areaDialog.open) areaDialog.showModal();
-          await loadManagementAreaActivities(items.find((area) => area.id === selectedManagementAreaId));
+          await openArea(items.find((area) => area.id === selectedManagementAreaId));
         }));
         const requestedArea=location.hash.split('/')[2];
         const restoredArea=items.find(area=>area.id===requestedArea);
         if(restoredArea&&evaluationCurrent()){
           selectedManagementAreaId=restoredArea.id;
           if(areaDialog&&!areaDialog.open)areaDialog.showModal();
-          await loadManagementAreaActivities(restoredArea);
+          await openArea(restoredArea,!!location.hash.split('/')[3] || (restoredArea.id==='area-gestao-de-documentos' && !!activitySelectionFor(session.user,'TRAINING')));
         }
       }
     } else {
@@ -3935,7 +4013,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
       const period = indicatorPeriodValue(indicator.frequency);
       return `<article class="indicator-card"><h5>${escapeHtml(indicator.name)}</h5><p>${escapeHtml(indicator.description || '')}</p><strong>Meta: ${escapeHtml(indicator.target)} ${escapeHtml(indicator.unit || '')}</strong><small class="record-meta">${trend} · ${escapeHtml(indicator.frequency || '')}</small>${latest ? `<small>Última medição (${escapeHtml(latest.period)}): ${escapeHtml(latest.value)} ${escapeHtml(indicator.unit || '')} · ${latest.status === 'MET' ? 'Meta atingida' : 'Meta pendente'}</small>${latest.notes ? `<small>${escapeHtml(latest.notes)}</small>` : ''}` : '<small>Sem medições registradas.</small>'}${can('managementIndicatorsWrite') ? `<form class="indicator-measure-form" data-indicator-id="${escapeHtml(indicator.id)}"><label>Período<input name="period" required maxlength="8" placeholder="2026-09" value="${period}"></label><label>Valor<input name="value" type="number" step="any" required></label><label>Observação<input name="notes" maxlength="800"></label><button class="secondary-button" type="submit">Registrar medição</button></form>` : ''}</article>`;
     }).join('')}</div></section>` : `<section class="management-indicators"><h4>Indicadores</h4><p class="empty-state">${can('managementIndicatorsWrite') ? 'Nenhum indicador cadastrado nesta área.' : 'Nenhum indicador disponível nesta área.'}</p></section>`;
-    const indicatorForm = can('managementIndicatorsWrite') ? `<details class="quick-form indicator-create"><summary>Novo indicador</summary><form id="indicator-create-form"><input type="hidden" name="managementAreaId" value="${escapeHtml(area.id)}"><div class="form-grid"><label>Nome<input name="name" required maxlength="120"></label><label>Unidade<input name="unit" maxlength="40" placeholder="%, dias, unidades"></label><label>Meta<input name="target" type="number" step="any" required></label><label>Direção da meta<select name="direction"><option value="MIN">Atingir ou superar</option><option value="MAX">Manter até o limite</option><option value="TARGET">Atingir valor exato</option></select></label><label>Frequência<select name="frequency"><option value="MONTHLY">Mensal</option><option value="WEEKLY">Semanal</option><option value="QUARTERLY">Trimestral</option><option value="YEARLY">Anual</option></select></label></div><label>Descrição<textarea name="description" rows="2" maxlength="500"></textarea></label><button class="primary-button" type="submit">Criar indicador</button></form></details>` : '';
+    const indicatorForm = can('managementIndicatorsWrite') ? `<details class="quick-form indicator-create"><summary>Novo indicador</summary><form id="indicator-create-form"><input type="hidden" name="managementAreaId" value="${escapeHtml(area.id)}"><div class="form-grid"><label>Nome<input name="name" required maxlength="120"></label><label>Unidade<input name="unit" maxlength="40" placeholder="%, dias, unidades"></label><label>Meta<input name="target" type="number" step="any" required></label><label>Direção da meta<select name="direction"><option value="MIN">Atingir ou superar</option><option value="MAX">Manter até o limite</option><option value="TARGET">Atingir valor exato</option></select></label><label>Frequência<select name="frequency"><option value="MONTHLY">Mensal</option><option value="WEEKLY">Semanal</option><option value="QUARTERLY">Trimestral</option><option value="SEMIANNUAL">Semestral</option><option value="YEARLY">Anual</option></select></label></div><label>Descrição<textarea name="description" rows="2" maxlength="500"></textarea></label><button class="primary-button" type="submit">Criar indicador</button></form></details>` : '';
     const planForm = can('managementPlansManage') ? `<details class="quick-form"><summary>Novo plano de ação</summary><form id="action-plan-create-form"><input type="hidden" name="managementAreaId" value="${escapeHtml(area.id)}"><div class="form-grid"><label>Título<input name="title" required maxlength="160"></label><label>Prazo<input name="dueAt" type="date"></label><label>Prioridade<select name="priority"><option>Normal</option><option>Alta</option><option>Urgente</option></select></label></div><label>Descrição<textarea name="description" rows="2" maxlength="1200"></textarea></label><button class="primary-button" type="submit">Criar plano</button></form></details>` : '';
     const assignmentEditor = can('managementManage') ? `<details class="quick-form management-assignment-editor"><summary>Gestores e equipe</summary><p>Vincule contas pelos UIDs Firebase copiados na Administração. Use um UID por linha; nomes e e-mails não são armazenados aqui.</p><form id="management-assignment-form"><input type="hidden" name="version" value="${Number.isInteger(area.version) && area.version >= 0 ? area.version : 0}"><div class="form-grid"><label>UIDs de gestores<textarea name="managerUids" rows="3" maxlength="12999" placeholder="UID Firebase, um por linha">${escapeHtml((Array.isArray(area.managerUids) ? area.managerUids : []).join('\n'))}</textarea></label><label>UIDs da equipe<textarea name="memberUids" rows="3" maxlength="12999" placeholder="UID Firebase, um por linha">${escapeHtml((Array.isArray(area.memberUids) ? area.memberUids : []).join('\n'))}</textarea></label></div><button class="secondary-button" type="submit">Salvar vínculos</button><p class="record-meta" id="management-assignment-status" role="status" aria-live="polite"></p></form></details>` : '';
     const plansView = `<section class="management-plans"><h4>Planos de ação · ${plans.length}</h4>${planItems.length >= 200 ? '<p class="sync-state">Exibindo até 200 ações detalhadas. Os planos continuam disponíveis.</p>' : ''}${plans.length ? `<ul class="record-list">${plans.map((plan) => {
@@ -3960,7 +4038,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     const equipmentView = area.id === 'area-gestao-de-equipamentos'
       ? can('equipmentManage') ? '<div id="equipment-management-root"></div>' : '<section class="equipment-manager"><h4>Equipamentos</h4><p class="empty-state">Esta área exige a permissão Gerenciar equipamentos.</p></section>'
       : '';
-    detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">${activities.length} ATIVIDADE(S)</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${!clinicalArea&&can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">'+(peopleArea?'Criar atividade':'Nova atividade')+'</button>' : ''}</header>${assignmentEditor}${indicatorForm}${planForm}${documentsView}${documentOptions.htmlTrainingOnly ? '' : documentForm}${equipmentView}${indicatorsView}${plansView}${activities.length ? `<ul class="record-list">${activities.map((item) => {
+    detail.innerHTML = `<header class="management-detail-heading"><div><p class="eyebrow">${activities.length} ATIVIDADE(S)</p><h3>${escapeHtml(area.name || area.title || area.id)}</h3></div>${!clinicalArea&&can('managementActivityWrite') ? '<button class="secondary-button" type="button" id="new-area-activity">'+(peopleArea?'Criar atividade':'Nova atividade')+'</button>' : ''}</header>${assignmentEditor}${deployment.target==='FB'?'':indicatorForm+planForm}${documentsView}${documentOptions.htmlTrainingOnly ? '' : documentForm}${equipmentView}${indicatorsView}${plansView}${activities.length ? `<ul class="record-list">${activities.map((item) => {
       const responsible = item.responsibleUids?.includes(session.user.uid);
       const scoreReview = scoreReviewByActivity.get(item.id);
       const action = responsible && item.status === 'OPEN' ? `<button class="secondary-button" type="button" data-activity-id="${escapeHtml(item.id)}" data-next-status="IN_PROGRESS">Iniciar</button>` :
@@ -4334,6 +4412,7 @@ function todayInputValue() {
 function indicatorPeriodValue(frequency) {
   const month = todayInputValue();
   if (frequency === 'YEARLY') return month.slice(0, 4);
+  if (frequency === 'SEMIANNUAL') return month.slice(0,4)+'-S'+(month.slice(5,7)<='06'?1:2);
   if (frequency === 'QUARTERLY') return `${month.slice(0, 4)}-Q${Math.ceil(Number(month.slice(5, 7)) / 3)}`;
   if (frequency === 'WEEKLY') {
     const date = new Date(`${month}T12:00:00-03:00`);

@@ -1213,7 +1213,7 @@ export async function createManagementIndicator(input, uid) {
   const target = Number(input.target);
   const direction = String(input.direction || 'MIN');
   const frequency = String(input.frequency || 'MONTHLY');
-  if (!uid || !managementAreaId || !name || name.length > 120 || unit.length > 40 || !Number.isFinite(target) || !['MIN', 'MAX', 'TARGET'].includes(direction) || !['WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY'].includes(frequency)) {
+  if (!uid || !managementAreaId || !name || name.length > 120 || unit.length > 40 || !Number.isFinite(target) || !['MIN', 'MAX', 'TARGET'].includes(direction) || !['WEEKLY', 'MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'YEARLY'].includes(frequency)) {
     throw new Error('Confira nome, unidade, meta, direção e frequência do indicador.');
   }
   const id = crypto.randomUUID();
@@ -1231,7 +1231,7 @@ export async function recordIndicatorMeasurement(indicator, input, uid) {
   const period = String(input.period || '').trim();
   const value = Number(input.value);
   const notes = String(input.notes || '').trim();
-  if (!uid || !indicator?.id || !/^(?:\d{4}|\d{4}-(?:W\d{2}|\d{2}|Q[1-4]))$/.test(period) || !Number.isFinite(value) || notes.length > 800) {
+  if (!uid || !indicator?.id || !/^(?:\d{4}|\d{4}-(?:W\d{2}|\d{2}|Q[1-4]|S[12]))$/.test(period) || !Number.isFinite(value) || notes.length > 800) {
     throw new Error('Informe período e valor válidos; observação limitada a 800 caracteres.');
   }
   const target = Number(indicator.target);
@@ -1240,6 +1240,7 @@ export async function recordIndicatorMeasurement(indicator, input, uid) {
   const status = met ? 'MET' : 'NOT_MET';
   const periodPatterns = {
     YEARLY: /^\d{4}$/,
+    SEMIANNUAL: /^\d{4}-S[12]$/,
     QUARTERLY: /^\d{4}-Q[1-4]$/,
     MONTHLY: /^\d{4}-(0[1-9]|1[0-2])$/,
     WEEKLY: /^\d{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$/
