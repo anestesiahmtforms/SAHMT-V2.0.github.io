@@ -2209,6 +2209,21 @@ async function loadModule(route) {
         programStore=createProgramStore(requestUid,evaluationCurrent);
       }
       const programAllowed=area=>systemReady&&programTheme(area?.id)&&area.active!==false&&operationalContentAllowed('gestao/'+area.id)&&programAccess(area,session.profile,requestUid).read;
+      const saveAreaLinks=(area,values)=>{
+        if(!evaluationCurrent()||!programAllowed(area)||!can('managementManage'))throw Error('Acesso indisponível.');
+        return data.updateManagementAreaAssignments(area.id,{version:area.version||0,...values},requestUid);
+      };
+      if(programStore&&can('usersManage')&&can('managementManage')){
+        areaDialog?.addEventListener('click',async event=>{
+          const button=event.target.closest('[data-area-links]');
+          if(!button||!legacyArea)return;
+          const area=legacyArea;
+          const current=()=>evaluationCurrent()&&areaDialog.open&&legacyArea===area&&can('usersManage')&&can('managementManage');
+          const {openAssignmentPicker}=await import('./management-assignment-picker.js');
+          if(current())openAssignmentPicker(areaDialog,{areas:[area],store:programStore,current,allowed:programAllowed,
+            members:button.dataset.areaLinks==='members',save:saveAreaLinks});
+        });
+      }
       const showLegacy=async area=>{
         program?.();program=null;
         legacyArea=programAllowed(area)?area:null;
@@ -2251,12 +2266,13 @@ async function loadModule(route) {
         if(form)form.hidden=true;
         program=mountProgram(detail,{area,profile:session.profile,user:session.user,store:programStore,period,current,can,
           openLegacy:()=>void showLegacy(area),onPeriod:next=>{period=next;},
-          saveAssignments:values=>data.updateManagementAreaAssignments(area.id,{...values,version:area.version||0},requestUid)});
+          saveAssignments:values=>saveAreaLinks(area,values)});
       };
       if(systemReady&&programAccess(null,session.profile,requestUid).coord){
         const {mountProgramBoard}=await import('./management-program-ui.js');
         if(!evaluationCurrent())return;
         refreshBoard=mountProgramBoard(content.querySelector('#management-program-board'),{areas:items.filter(a=>programTheme(a.id)),user:session.user,
+          saveAssignments:can('managementManage')&&can('usersManage')?saveAreaLinks:null,
           store:programStore,period:{...period},current:evaluationCurrent,readable:programAllowed,mayConsultNames:can('usersManage'),open:(id,p)=>{
             period={...p};content.querySelector('[data-management-area="'+CSS.escape(id)+'"]')?.click();
           }});
@@ -4024,7 +4040,10 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     }).join('')}</div></section>` : `<section class="management-indicators"><h4>Indicadores</h4><p class="empty-state">${can('managementIndicatorsWrite') ? 'Nenhum indicador cadastrado nesta área.' : 'Nenhum indicador disponível nesta área.'}</p></section>`;
     const indicatorForm = can('managementIndicatorsWrite') ? `<details class="quick-form indicator-create"><summary>Novo indicador</summary><form id="indicator-create-form"><input type="hidden" name="managementAreaId" value="${escapeHtml(area.id)}"><div class="form-grid"><label>Nome<input name="name" required maxlength="120"></label><label>Unidade<input name="unit" maxlength="40" placeholder="%, dias, unidades"></label><label>Meta<input name="target" type="number" step="any" required></label><label>Direção da meta<select name="direction"><option value="MIN">Atingir ou superar</option><option value="MAX">Manter até o limite</option><option value="TARGET">Atingir valor exato</option></select></label><label>Frequência<select name="frequency"><option value="MONTHLY">Mensal</option><option value="WEEKLY">Semanal</option><option value="QUARTERLY">Trimestral</option><option value="SEMIANNUAL">Semestral</option><option value="YEARLY">Anual</option></select></label></div><label>Descrição<textarea name="description" rows="2" maxlength="500"></textarea></label><button class="primary-button" type="submit">Criar indicador</button></form></details>` : '';
     const planForm = can('managementPlansManage') ? `<details class="quick-form"><summary>Novo plano de ação</summary><form id="action-plan-create-form"><input type="hidden" name="managementAreaId" value="${escapeHtml(area.id)}"><div class="form-grid"><label>Título<input name="title" required maxlength="160"></label><label>Prazo<input name="dueAt" type="date"></label><label>Prioridade<select name="priority"><option>Normal</option><option>Alta</option><option>Urgente</option></select></label></div><label>Descrição<textarea name="description" rows="2" maxlength="1200"></textarea></label><button class="primary-button" type="submit">Criar plano</button></form></details>` : '';
-    const assignmentEditor = can('managementManage') ? `<details class="quick-form management-assignment-editor"><summary>Gestores e equipe</summary><p>Vincule contas pelos UIDs Firebase copiados na Administração. Use um UID por linha; nomes e e-mails não são armazenados aqui.</p><form id="management-assignment-form"><input type="hidden" name="version" value="${Number.isInteger(area.version) && area.version >= 0 ? area.version : 0}"><div class="form-grid"><label>UIDs de gestores<textarea name="managerUids" rows="3" maxlength="12999" placeholder="UID Firebase, um por linha">${escapeHtml((Array.isArray(area.managerUids) ? area.managerUids : []).join('\n'))}</textarea></label><label>UIDs da equipe<textarea name="memberUids" rows="3" maxlength="12999" placeholder="UID Firebase, um por linha">${escapeHtml((Array.isArray(area.memberUids) ? area.memberUids : []).join('\n'))}</textarea></label></div><button class="secondary-button" type="submit">Salvar vínculos</button><p class="record-meta" id="management-assignment-status" role="status" aria-live="polite"></p></form></details>` : '';
+    const assignmentEditor = can('managementManage') ?
+      deployment.target==='FB'&&session.accountMode!=='team'&&session.user?.emailVerified===true&&can('usersManage')
+      ? '<div class="mp-next"><button class="secondary-button" type="button" data-area-links="managers">Cadastrar gestores</button> <button class="secondary-button" type="button" data-area-links="members">Editar integrantes</button></div>'
+      : `<details class="quick-form management-assignment-editor"><summary>Gestores e equipe</summary><p>Vincule contas pelos UIDs Firebase copiados na Administração. Use um UID por linha; nomes e e-mails não são armazenados aqui.</p><form id="management-assignment-form"><input type="hidden" name="version" value="${Number.isInteger(area.version) && area.version >= 0 ? area.version : 0}"><div class="form-grid"><label>UIDs de gestores<textarea name="managerUids" rows="3" maxlength="12999" placeholder="UID Firebase, um por linha">${escapeHtml((Array.isArray(area.managerUids) ? area.managerUids : []).join('\n'))}</textarea></label><label>UIDs da equipe<textarea name="memberUids" rows="3" maxlength="12999" placeholder="UID Firebase, um por linha">${escapeHtml((Array.isArray(area.memberUids) ? area.memberUids : []).join('\n'))}</textarea></label></div><button class="secondary-button" type="submit">Salvar vínculos</button><p class="record-meta" id="management-assignment-status" role="status" aria-live="polite"></p></form></details>` : '';
     const plansView = `<section class="management-plans"><h4>Planos de ação · ${plans.length}</h4>${planItems.length >= 200 ? '<p class="sync-state">Exibindo até 200 ações detalhadas. Os planos continuam disponíveis.</p>' : ''}${plans.length ? `<ul class="record-list">${plans.map((plan) => {
       const items = itemsByPlan.get(plan.id) || [];
       const action = plan.responsibleUid === session.user.uid && plan.status === 'OPEN' ? `<button class="secondary-button" type="button" data-plan-id="${escapeHtml(plan.id)}" data-next-status="IN_PROGRESS">Iniciar plano</button>` : plan.responsibleUid === session.user.uid && plan.status === 'IN_PROGRESS' ? `<button class="secondary-button" type="button" data-plan-id="${escapeHtml(plan.id)}" data-next-status="COMPLETED">Concluir plano</button>` : '';

@@ -1,6 +1,7 @@
 import {collection,doc,documentId,getDoc,getDocs,getFirestore,limit,query,runTransaction,serverTimestamp,where} from 'firebase/firestore/lite';
 import {managementDatabase} from './management-domain-store.js';
 import {assertOnlineOperation} from './online-only.js';
+import {isSystemOwnerEmail,participantDisplayName} from './system-account-exclusions.js';
 
 export function createProgramStore(uid,current) {
   const cache=new Map();
@@ -79,6 +80,36 @@ export function createProgramStore(uid,current) {
   }
   const legacy=new Map();
   const names=new Map();
+  let directory=null;
+  function people(){
+    check();
+    if(directory)return directory;
+    // Fetch only on explicit edit. Keep a projection in this module session, never on disk.
+    const request=database().then(db=>getDocs(query(collection(db,'users'),where('active','==',true),where('access','==',true))))
+      .then(snapshot=>{
+        check();
+        const rows=[];
+        for(const item of snapshot.docs){
+          const p=item.data();
+          if(p.uid!==item.id||!p.active||!p.access||isSystemOwnerEmail(p.email))continue;
+          const name=participantDisplayName(p.email,p.displayName)?.trim();
+          if(!name)continue;
+          const rights=p.permissions||{};
+          const enabled=['gestor','coordenador'].includes(p.role)&&rights.managementModuleEnabled===true;
+          const ready=p.role==='administrador_app'||rights.admin===true||(enabled&&rights.managementRead===true);
+          const finance=enabled&&!!(rights.financeManage||rights.financeWrite||rights.financeRead);
+          rows.push({id:item.id,name,sigla:p.sigla?.trim()||'',email:p.email||'',ready,finance});
+          names.set(item.id,Promise.resolve(name));
+        }
+        const key=p=>(p.name+'|'+p.sigla).toLocaleLowerCase('pt-BR');
+        const counts=new Map();
+        for(const person of rows)counts.set(key(person),(counts.get(key(person))||0)+1);
+        for(const person of rows)if(counts.get(key(person))===1)delete person.email;
+        return rows.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')||a.sigla.localeCompare(b.sigla,'pt-BR'));
+      }).catch(error=>{if(directory===request)directory=null;throw error;});
+    directory=request;
+    return request;
+  }
   async function resolveNames(ids,mayConsult) {
     if(!mayConsult)return {};
     const unique=[...new Set(ids||[])].filter(id=>typeof id==='string'&&id&&id!==uid&&!id.includes('/'));
@@ -103,7 +134,7 @@ export function createProgramStore(uid,current) {
   }
   function refresh(paths) {
     if(paths){for(const path of paths)cache.delete(path);return;}
-    cache.clear();legacy.clear();names.clear();
+    cache.clear();legacy.clear();names.clear();directory=null;
   }
-  return {read,loadAreas,save,hasActivities,resolveNames,refresh};
+  return {read,loadAreas,save,hasActivities,resolveNames,people,refresh};
 }

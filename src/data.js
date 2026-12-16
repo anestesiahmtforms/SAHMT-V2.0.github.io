@@ -625,7 +625,7 @@ export async function ensureManagementAreaCatalog(uid) {
 
 export async function updateManagementAreaAssignments(areaId, {managerUids, memberUids, version} = {}, uid) {
   assertOnlineOperation();
-  const db = await managementDatabase();
+  const db = await managementDatabase(uid);
   if (!uid || !areaId || !Number.isInteger(version) || version < 0) {
     throw new Error('Atualize a área e confira a sessão antes de alterar responsáveis.');
   }

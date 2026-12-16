@@ -5,6 +5,33 @@ import {runInNewContext} from 'node:vm';
 import {MANAGEMENT_AREA_SEED} from '../src/management-seed.js';
 import {programSections,programTheme,initialPeriod,periodKey,deadline,meetingKey,meetingAreas,statusOf,combinedRate,publicRestricted,programAccess,safeLink} from '../src/management-program.js';
 import {plannedDeadlines} from '../src/management-planning.js';
+import {isSystemOwnerEmail,participantDisplayName} from '../src/system-account-exclusions.js';
+test('seleção por nome compartilha uma consulta na sessão e não relê perfis ao salvar',async()=>{
+ const source=await readFile(new URL('../src/management-program-store.js',import.meta.url),'utf8');
+ const users=[{uid:'1',displayName:'Ana',sigla:'AS',phone:'private'},{uid:'2',displayName:'Ana',sigla:'AS'},
+   {uid:'3',displayName:'Bia',sigla:'BA'},{uid:'4',active:false},{uid:'5',access:false},{uid:'6',displayName:'Técnico',email:'anestesiahmtforms@gmail.com'}];
+ let requests=0,active=true;
+ const create=runInNewContext(source.slice(source.indexOf('export function createProgramStore')).replace('export ','')+'\ncreateProgramStore',{
+   managementDatabase:async()=>({app:{options:{projectId:'sahmt-gestao-5ae66'}}}),getFirestore:app=>({app}),
+   isSystemOwnerEmail,participantDisplayName,collection:(_,name)=>name,query:(...args)=>args,where:(...args)=>args,
+   getDocs:async args=>{
+     assert.deepEqual(args,['users',['active','==',true],['access','==',true]]);
+     requests++;
+     return {docs:users.map(u=>({id:u.uid,data:()=>({active:true,access:true,email:u.uid+'@example.invalid',...u})}))};
+   }
+ });
+ const store=create('admin',()=>active);
+ assert.equal(requests,0);
+ const groups=await Promise.all(MANAGEMENT_AREA_SEED.map(()=>store.people()));
+ assert.equal(requests,1);
+ assert.equal(groups[0],groups[11]);
+ assert.deepEqual(Array.from(groups[0],p=>p.id),['1','2','3']);
+ assert.equal(groups[0][0].email,'1@example.invalid');assert.equal(groups[0][0].phone,undefined);
+ assert.equal(groups[0][2].email,undefined);
+ assert.equal((await store.resolveNames(['3'],true))['3'],'Bia');
+ assert.equal(await store.people(),groups[0]);assert.equal(requests,1);
+ active=false;assert.throws(()=>store.people(),/sessão/);
+});
 test('catálogo local, 3 documentos por abertura, reúso de agendas e atualização isolada',async()=>{
  const source=await readFile(new URL('../src/management-program-store.js',import.meta.url),'utf8');
  const reads=[],batches=[];

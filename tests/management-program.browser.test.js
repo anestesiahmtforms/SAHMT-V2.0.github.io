@@ -83,6 +83,44 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    await page.getByLabel('Exercício').press('Tab');
    await page.waitForFunction(()=>document.querySelector('[name="due"]')?.max==='2028-12-31');
    assert.equal(await page.getByLabel('O que vamos melhorar?').inputValue(),'');
+   await page.evaluate(async()=>{
+     window.controller();
+     const {mountProgramBoard}=await import('/src/management-program-ui.js');
+     const {MANAGEMENT_AREA_SEED}=await import('/src/management-seed.js');
+     const areas=MANAGEMENT_AREA_SEED.map((a,i)=>({...a,active:true,version:2,managerUids:i?[]:['u'],memberUids:['existing']}));
+     window.saved=[];window.queries=0;window.programReads=0;
+     const store={loadAreas:async()=>{},people:async()=>{
+       window.queries++;
+       return [{name:'Júlia Souza',sigla:'JS',id:'new1',ready:true},{name:'Júlia Souza',sigla:'JSS',id:'new2'},{name:'Gestor atual',id:'u',ready:true}];
+     },read:async()=>{window.programReads++;return {};}};
+     mountProgramBoard(document.querySelector('main'),{areas,store,user:{uid:'u'},period:{year:2027,half:1},current:()=>true,
+       readable:()=>true,mayConsultNames:true,saveAssignments:async(a,input)=>{window.saved.push({area:a.id,...input});return {...input,version:input.version+1};}});
+   });
+   assert.equal(await page.evaluate(()=>window.queries),0);
+   await page.getByRole('button',{name:'Cadastrar gestores'}).click();
+   const picker=page.locator('dialog.mp-picker');
+   await picker.getByText('11 de 12 áreas sem gestor').waitFor();
+   assert.equal(await picker.locator('select').inputValue(),'1');
+   assert.equal(await picker.locator('[data-save]').isDisabled(),true);
+   await picker.getByRole('searchbox').fill('julia');
+   assert.equal(await picker.getByRole('checkbox').count(),2);
+   await picker.getByRole('checkbox').first().check();
+   await picker.getByRole('searchbox').fill('jss');
+   await picker.getByRole('checkbox').check();
+   await picker.getByText('Salvar e avançar').click();
+   await picker.getByText('10 de 12 áreas sem gestor').waitFor();
+   assert.equal(await picker.locator('select').inputValue(),'2');
+   assert.deepEqual(await page.evaluate(()=>window.saved),[{area:'area-coordenacao-administrativa',managerUids:['new1','new2'],memberUids:['existing'],version:2}]);
+   assert.deepEqual(await page.evaluate(()=>[window.queries,window.programReads]),[1,0]);
+   await picker.locator('select').selectOption('0');
+   assert.equal(await picker.getByRole('checkbox').first().isChecked(),true);
+   await picker.getByText('Fechar').click();
+   await page.locator('.mp-board summary').click();
+   await page.locator('[data-filter="unassigned"]').click();
+   assert.equal(await page.locator('tbody tr:visible').count(),10);
+   await page.locator('[data-filter="all"]').click();
+   assert.equal(await page.locator('tbody tr:visible').count(),12);
+   assert.equal(await page.evaluate(()=>window.programReads),24);
    assert.deepEqual(external,[]);
    await page.close();
  }
