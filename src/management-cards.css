@@ -325,18 +325,28 @@ dialog.mp-picker::backdrop{background:#10293888}
 #management-groups-dialog h1 {font-size:clamp(1rem,4vw,1.25rem);line-height:1.15}
 #management-groups-dialog .management-groups-scroll {padding:8px;scrollbar-gutter:auto}
 #management-groups-dialog .management-groups-footer {padding:6px 8px}
-#management-groups-dialog #module-content {margin:0;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-#management-groups-dialog #module-content>:not(#management-evaluation-access,#management-program-board),
-#management-groups-dialog #module-content>:only-child,
-#management-groups-dialog #management-program-board:has(details[open]),
-#management-groups-dialog #management-evaluation-access:empty + #management-program-board,
-#management-groups-dialog #management-evaluation-access:has(+ :empty) {grid-column:1/-1}
-#management-groups-dialog :is(#management-evaluation-access,#management-program-board):empty {display:none}
-#management-groups-dialog .mp-board {margin:0;overflow:visible}
-#management-groups-dialog :is(.evaluation-management-launch,.mp-board summary) {
-  width:100%;margin:0;padding:5px;min-height:44px;font-size:clamp(.8rem,3.5vw,.94rem);
-  text-align:center;line-height:1.15;white-space:normal;text-wrap:balance;align-content:center;
+/* Ações no rodapé, acima de Voltar. Só os controles autorizados ocupam espaço. */
+#management-groups-dialog #module-content {
+  margin:0;min-height:0;display:flex;flex-wrap:wrap;gap:7px;align-items:stretch;
 }
+#management-groups-dialog #module-content > :not(#management-evaluation-access,#management-program-board,dialog) {
+  order:-1;flex:0 0 100%;min-width:0;
+}
+#management-groups-dialog #management-program-board {display:contents}
+#management-groups-dialog #management-evaluation-access:empty {display:none}
+#management-groups-dialog :is(#management-evaluation-access,.mp-assign-launch,.mp-board) {
+  flex:1 1 0;min-width:0;margin:0;
+}
+#management-groups-dialog .mp-board {overflow:visible}
+#management-groups-dialog :is(.evaluation-management-launch,.mp-assign-launch,.mp-board summary) {
+  box-sizing:border-box;width:100%;margin:0;padding:5px 3px;min-height:44px;font-size:clamp(.78rem,3.3vw,.94rem);
+  text-align:center;line-height:1.15;white-space:normal;text-wrap:balance;align-content:center;
+  overflow-wrap:anywhere;border-radius:12px;
+}
+#management-groups-dialog :is(.evaluation-management-launch,.mp-board:not([open]) summary) {height:100%}
+#management-groups-dialog #module-content:has(.mp-board[open]) > .area-grid {display:none}
+#management-groups-dialog .mp-board[open] {order:-1;flex-basis:100%}
+#management-groups-dialog .mp-board[open] summary {position:sticky;top:0;z-index:1}
 #management-groups-dialog .mp-board summary {background:#dcebf6;border:1px solid #abc6d9;border-radius:12px}
 #management-groups-dialog .area-grid,.mp-dialog .mp-grid {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(5px,1dvh,10px);
