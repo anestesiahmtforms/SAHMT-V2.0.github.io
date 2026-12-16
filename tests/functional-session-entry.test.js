@@ -10,7 +10,7 @@ import {readFileSync} from 'node:fs';
 import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore,activityScoreLabel,toRankedActivity} from '../src/functional-activity-ranking.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
 import {renderFunctionalEvaluationScore} from '../src/functional-evaluation-ui.js';
-import {normalizePercentage,renderFunctionalTotalPerformance} from '../src/functional-total-performance.js';
+import {activityFromRanking,normalizePercentage,renderFunctionalTotalPerformance} from '../src/functional-total-performance.js';
 import {escapeNoticeHtml} from '../src/communication-notice-text.js';
 import {createGoogleProjectAuth} from '../src/google-project-auth-core.js';
 const person={uid:'same-uid',providerData:[{providerId:'google.com',uid:'same-google'}]};
@@ -141,7 +141,7 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
  assert.equal(authChanged,null);
 });
 
-function ui({folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'inactive',retryFunctionalFolderPolicy=()=>{},connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,personalAccount=false,participantForms={},nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal?.(0);return {total:0,rows:[],next:null};},obligationItems=[],scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now,assessment}={}){
+function ui({folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'inactive',retryFunctionalFolderPolicy=()=>{},connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,personalAccount=false,participantForms={},nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal?.(0);return {total:0,rows:[],next:null};},obligationItems=[],scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now,assessment,clock={setTimeout,clearTimeout}}={}){
  const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
   .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
@@ -210,10 +210,10 @@ function ui({folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'
  const openPicker=()=>listeners.get('click')({target:{closest:s=>s==='[data-fk-team]'?button:null}});
  const choose=value=>listeners.get('change')({target:{value,matches:s=>s==='[data-fk-subject]'}});
  const show=key=>listeners.get('click')({target:{closest:selector=>selector==='[data-fk-'+key+']'?button:null}});
- const context=vm.createContext({AbortController,obligationModule,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,setTimeout,clearTimeout,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
+ const context=vm.createContext({AbortController,obligationModule,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,...clock,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
   resultYears:()=>[],functionalResponseTopics:responseTopics,functionalSurveyTopics:['climate','stress','epidemiological'],
   loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
-  contributionActivitySource,obligationScoreTopic,scoreActivityCard,renderRankingMonitor,renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
+  contributionActivitySource,obligationScoreTopic,scoreActivityCard,renderRankingMonitor,renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,activityFromRanking,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
   communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
   scoreRulesModule:{...scoreContext,readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
@@ -935,4 +935,115 @@ test('own functional editing is limited to professional registration and vaccina
    f.detail.close();
   }
  }finally{cleanup();}
+});
+
+function confirmedRanking(uid,group='team',admin=false){
+ const cutoff=1797000000000;
+ return {group,canInspectAllActivityScores:admin,rankingMonitor:{cutoff},
+  rows:[[uid,24],['leader',40]].map(([uid,total])=>({uid,total,institutionalGroup:group,updatedAt:cutoff}))};
+}
+
+test('percentuais decimais e zero entram na média sem buscar a classificação',async()=>{
+ const uid=person.uid,updatedAt=Date.now(),path='functionalPerformance/'+uid;
+ let reads=0;
+ const f=ui({assessment:3.5,scoreDocs:new Map([[path,{uid,total:12.5,percentage:80.25,updatedAt}]]),
+   nativeRanking:async()=>{reads++;}}),cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  assert.match(f.detailBody.innerHTML,/data-state="ready">80,25%/);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">83,88%/);
+  f.emit(path,{[uid]:{uid,total:0,percentage:0,updatedAt:updatedAt+1}});
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">43,75%/);
+  assert.equal(reads,0);
+ }finally{cleanup();}
+});
+
+test('leitura individual travada recupera a média e uma confirmação posterior prevalece',async()=>{
+ const uid=person.uid,path='functionalPerformance/'+uid,pending=deferred(),timers=new Map();
+ const clock={setTimeout(fn,ms){timers.set(ms,fn);return ms;},clearTimeout(ms){timers.delete(ms);}};
+ let reads=0;
+ const f=ui({assessment:3.2,clock,scoreDocs:new Map([[path,pending.promise]]),
+  nativeRanking:async()=>{reads++;return confirmedRanking(uid);}}),cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  assert.match(f.detailBody.innerHTML,/Carregando/);assert.equal(reads,0);
+  timers.get(5000)();await turn();
+  assert.equal(reads,1);
+  assert.match(f.detailBody.innerHTML,/data-state="ready">60%/);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">70%/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Carregando|leader|Tentar novamente/);
+  assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformanceDetails')));
+  pending.resolve({uid,total:36,percentage:90,updatedAt:Date.now()});await turn();
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">85%/);
+ }finally{cleanup();pending.resolve();}
+});
+
+test('não atribui zero a uma falha e permite tentar novamente sem perder a avaliação',async()=>{
+ const uid=person.uid,requests=[];
+ const f=ui({assessment:3.2,nativeRanking:async({fast})=>{
+  requests.push(fast);return fast?confirmedRanking('unrelated'):confirmedRanking(uid);
+ }}),cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  assert.match(f.detailBody.innerHTML,/data-fk-retry-activity/);
+  assert.match(f.detailBody.innerHTML,/data-tone="pending"/);
+  assert.match(f.detailBody.innerHTML,/data-state="ready">80%/);
+  f.show('retry-activity');await turn();
+  assert.deepEqual(requests,[true,false]);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">70%/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/data-fk-retry-activity/);
+ }finally{cleanup();}
+});
+
+test('perfil selecionado usa somente seu grupo, seu UID e autorização administrativa confirmada',async()=>{
+ for(const [uid,group,allowed] of [['ana','team',true],['bia','substitute',true],['ana','team',false]]){
+  const groups=[];
+  const f=ui({administrator:true,effectiveMember:false,assessment:3.2,nativeRanking:async input=>{
+   groups.push(input.group);return confirmedRanking(uid,group,allowed);
+  }}),cleanup=await f.run();
+  try{
+   f.openPicker();await turn();await f.choose(uid);f.openSource('performance');await turn();
+   assert.deepEqual(groups,[group]);
+   if(allowed){
+    assert.match(f.detailBody.innerHTML,/functional-total-orb-value">70%/);
+    assert.match(f.detailBody.innerHTML,group==='team'?/dos efetivos/:/dos substitutos/);
+   }else assert.match(f.detailBody.innerHTML,/data-state="unavailable"/);
+  }finally{cleanup();}
+ }
+});
+
+test('a recuperação atrasada não substitui o documento nem reaparece em outro perfil',async()=>{
+ for(const swap of [false,true]){
+  const pending=deferred();let signal;
+  const f=ui({administrator:true,assessment:3.2,nativeRanking:async input=>{signal=input.signal;return pending.promise;}}),cleanup=await f.run();
+  try{
+   f.openPicker();await turn();await f.choose('ana');f.openSource('performance');await turn();
+   if(swap)await f.choose('bia');
+   else f.emit('functionalPerformance/ana',{ana:{uid:'ana',total:12,percentage:30,updatedAt:Date.now()}});
+   assert.equal(signal.aborted,true);
+   pending.resolve(confirmedRanking('ana','team',true));await turn();
+   if(swap)assert.equal(f.detailBody.innerHTML,'');
+   else assert.match(f.detailBody.innerHTML,/functional-total-orb-value">55%/);
+  }finally{cleanup();pending.resolve();}
+ }
+});
+
+test('duas leituras sem resposta encerram o carregamento e descartam a resposta tardia',async()=>{
+ const uid=person.uid,path='functionalPerformance/'+uid;
+ const first=deferred(),second=deferred(),timers=new Map();
+ const clock={setTimeout(fn,ms){timers.set(ms,fn);return ms;},clearTimeout(ms){timers.delete(ms);}};
+ let signal;
+ const f=ui({assessment:3.2,clock,scoreDocs:new Map([[path,first.promise]]),
+  nativeRanking:async input=>{signal=input.signal;return second.promise;}}),cleanup=await f.run();
+ try{
+  f.openSource('performance');await turn();
+  f.emit(path,{[uid]:{uid,total:1,percentage:1,updatedAt:Date.now()}},{fromCache:true});
+  timers.get(5000)();await turn();
+  timers.get(15000)();await turn();
+  assert.equal(signal.aborted,true);
+  second.resolve(confirmedRanking(uid));await turn();
+  assert.match(f.detailBody.innerHTML,/data-fk-retry-activity/);
+  assert.match(f.detailBody.innerHTML,/Atividades indisponíveis/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Carregando|functional-total-orb-value">70%/);
+ }finally{cleanup();first.resolve();second.resolve();}
 });

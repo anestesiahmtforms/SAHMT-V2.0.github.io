@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import parse5 from 'parse5';
-import {normalizePercentage,buildFunctionalTotalPerformance,formatPerformancePercentage,renderFunctionalTotalPerformance} from '../src/functional-total-performance.js';
+import {activityFromRanking,normalizePercentage,buildFunctionalTotalPerformance,formatPerformancePercentage,renderFunctionalTotalPerformance} from '../src/functional-total-performance.js';
 
 const attributes=node=>Object.fromEntries((node.attrs??[]).map(({name,value})=>[name,value]));
 const nodes=(root,match)=>[...(match(root)?[root]:[]),...(root.childNodes??[]).flatMap(child=>nodes(child,match))];
@@ -141,4 +141,22 @@ test('esfera distingue valores acima de 40 ou 60 mesmo quando duas casas arredon
   assert.equal(attributes(sphere)['data-tone'],tone);
   assert.match(textContent(sphere),new RegExp('>'+boundary+'%'));
  }
+});
+
+test('a consulta alternativa usa somente a pontuação consolidada do grupo e da publicação corretos',()=>{
+ const cutoff=1797000000000;
+ const member=(uid,total)=>({uid,total,updatedAt:cutoff,institutionalGroup:'team'});
+ const rank=(...rows)=>({group:'team',rankingMonitor:{cutoff},rows,totals:[{uid:'a',cents:99999}]});
+ const a=member('a',10.5),b=member('b',18);
+ const read=(...rows)=>activityFromRanking(rank(...rows),'team','a');
+ assert.deepEqual(read(a,b),{percentage:58,updatedAt:cutoff});
+ assert.equal(read(member('a',0),b).percentage,0);
+ assert.equal(read(member('a',-1),member('b',-2)).percentage,0);
+ assert.equal(read(a,member('b',0)).percentage,100);
+ for(const invalid of [[b],[a,a],[a,{...b,updatedAt:cutoff+1}],[a,{...b,institutionalGroup:'resident'}],
+   [a,member('b',NaN)],[a,member('b',null)],[member('a','10'),b],[],[a,null]]){
+  assert.equal(read(...invalid),null);
+ }
+ assert.equal(activityFromRanking(rank(a,b),'substitute','a'),null);
+ assert.equal(activityFromRanking({group:'team',rows:[a,b]},'team','a'),null);
 });

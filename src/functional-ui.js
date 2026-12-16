@@ -19,7 +19,7 @@ import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,b
 import {contributionActivitySource,obligationScoreTopic,scoreActivityCard} from './scoring-activity-links.js';
 import {renderRankingMonitor} from './functional-ranking-monitor.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
-import {normalizePercentage,renderFunctionalTotalPerformance} from './functional-total-performance.js';
+import {activityFromRanking,normalizePercentage,renderFunctionalTotalPerformance} from './functional-total-performance.js';
 import './functional-total-performance.css';
 
 let activeFunctionalMountCleanup = null;
@@ -102,9 +102,9 @@ function functionalAssessmentMarkup(subjectName='',needsSelection=false) {
     '</section>';
 }
 
-function performanceSource(score,uid) {
-  if(score?.uid!==uid||!Number.isFinite(score.total)||!Number.isInteger(score.percentage)||
-     score.percentage<0||score.percentage>100||!Number.isSafeInteger(score.updatedAt)||!Number.isFinite(new Date(score.updatedAt).getTime()))return {state:'PREPARING'};
+function performanceSource(score,uid,group='team') {
+  if(score?.uid!==uid||(score.institutionalGroup!==undefined&&score.institutionalGroup!==group)||!Number.isFinite(score.total)||normalizePercentage(score.percentage)===null||
+     !Number.isSafeInteger(score.updatedAt)||!Number.isFinite(new Date(score.updatedAt).getTime()))return {state:'PREPARING'};
   return {state:'READY',data:score};
 }
 
@@ -120,7 +120,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   let disposed = false;
   let stopAuth = () => {};
   let detailDialog, openSource = '', visibleSources = null;
-  let performanceView='total';
+  let performanceView='total',activityRecovery=null;
   let detailTransition=false;
   let stopObligationScores=()=>{};
   let scorecard=null,scorecardFailed=false;
@@ -359,7 +359,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       detailDialog.querySelector('[data-fk-detail-body]').innerHTML=renderOperationalFolderDirectory(sourceFolders[openSource],{folderState:operationalFolderState,heading:false});
       return;
     }
-    const value=visibleSources.performance??{state:'PREPARING'};
+    const value=activityRecovery??visibleSources.performance??{state:'PREPARING'};
     const body=detailDialog.querySelector('[data-fk-detail-body]');
     const base=value.state==='READY'?value.data:null;
     const subjectName=selection?roster.find(member=>member.uid===selection)?.name:displayName||'Meu perfil';
@@ -376,7 +376,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     if(performanceView==='total'){
       body.innerHTML=renderFunctionalTotalPerformance({
-        activityPercentage:base?.percentage,
+        activityPercentage:base?.percentage,activityGroup:subjectGroup,
         functionalPercentage:evaluationPercentage,
         activityReference:base?formatDisplayDateTime(base.updatedAt):'',
         activityState:value.state==='UNREAD'?'loading':value.state==='UNAVAILABLE'?'unavailable':'pending',
@@ -465,30 +465,67 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
   }
 
-  function watchPerformance(){
+  function watchPerformance(group,retry=false){
     const selected=selection,subjectUid=selected||uid,ticket=resultRequest;
-    let confirmed=false,stopped=false;
+    let confirmed=false,stopped=false,recovery,timeout,unsubscribe;
+    const current=()=>!stopped&&ownSession()&&detailDialog.open&&openSource==='performance'&&
+      ticket===resultRequest&&selection===selected&&hasSource('performance')&&operationalContentAllowed(sourceFolders.performance);
+    stopPerformance=()=>{
+      stopped=true;clearTimeout(timeout);unsubscribe?.();recovery?.abort();activityRecovery=null;
+    };
+
+    // A leitura alternativa só alimenta a média deste diálogo. Não substitui o
+    // documento individual nem abre extratos de outros integrantes.
+    async function recover(){
+      if(!current()||performanceView!=='total'||recovery)return;
+      const controller=new AbortController();
+      recovery=controller;
+      const isCurrent=()=>current()&&recovery===controller&&!controller.signal.aborted;
+      activityRecovery={state:'UNREAD'};
+      renderSourceDetail();
+      try{
+        const ranking=await waitWithTimeout(readFunctionalActivityRanking({
+          faAuth,uid,group,isCurrent,fast:!retry,signal:controller.signal
+        }),15000,'FK_ACTIVITY_TIMEOUT');
+        if(!isCurrent())return;
+        if(subjectUid!==uid&&(!administrator||ranking.canInspectAllActivityScores!==true))throw Error('FK_TEAM_ACCESS_DENIED');
+        const data=activityFromRanking(ranking,group,subjectUid);
+        activityRecovery=data?{state:'READY',data}:{state:'UNAVAILABLE'};
+      }catch{
+        if(!isCurrent())return;
+        activityRecovery={state:'UNAVAILABLE'};
+      }finally{controller.abort();}
+      renderSourceDetail();
+    }
     function publish(source){
       clearTimeout(timeout);
-      if(stopped||!ownSession()||!detailDialog.open||openSource!=='performance'||ticket!==resultRequest||selection!==selected||
-        !hasSource('performance')||!operationalContentAllowed(sourceFolders.performance))return;
-      if(confirmed&&source.state===visibleSources.performance?.state&&source.data?.updatedAt===visibleSources.performance?.data?.updatedAt)return;
+      if(!current())return;
+      const previous=visibleSources.performance;
+      if(confirmed&&source.state===previous?.state&&source.data?.updatedAt===previous?.data?.updatedAt&&
+         source.data?.percentage===previous?.data?.percentage)return;
       confirmed=true;
       performanceRevision++;
       visibleSources.performance=source;
       if(!selected){ownPerformance=source;ownSources.performance=source;}
       performanceEntries=null;entriesFailed=false;loadingPerformancePages=false;
+      if(!source.data&&performanceView==='total'){void recover();return;}
+      recovery?.abort();recovery=null;activityRecovery=null;
       renderSourceDetail();
       if(source.data&&performanceView==='activities')void openPerformanceEntries();
     }
-    // The listener supplies both the first server read and later changes while the panel is open.
+    // Only effective members have individually readable FK summaries.
+    if(group!=='team'){
+      if(administrator&&selected&&(retry||visibleSources.performance?.state!=='READY'))void recover();
+      return;
+    }
     const unavailable=()=>publish({state:'UNAVAILABLE'});
-    const timeout=setTimeout(unavailable,10000);
-    const unsubscribe=onSnapshot(doc(getFunctionalFirestore(),'functionalPerformance',subjectUid),{includeMetadataChanges:true},snapshot=>{
-      if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
-      publish(performanceSource(snapshot.data(),subjectUid));
-    },unavailable);
-    stopPerformance=()=>{stopped=true;clearTimeout(timeout);unsubscribe();};
+    timeout=setTimeout(unavailable,performanceView==='total'?5000:10000);
+    try{
+      unsubscribe=onSnapshot(doc(getFunctionalFirestore(),'functionalPerformance',subjectUid),{includeMetadataChanges:true},snapshot=>{
+        if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
+        publish(performanceSource(snapshot.data(),subjectUid));
+      },unavailable);
+    }catch{unavailable();}
   }
 
   async function openPerformanceEntries(){
@@ -746,7 +783,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const {snapshot:profile,recognition,performance}=await readFunctionalTeamOverview({faAuth,uid,subjectUid:member.uid,isCurrent:isSelected});
       if(!isSelected())return;
       showRecognition(recognition);
-      renderOverview({...profile?.sources,performance:performanceSource(performance,member.uid)},'');
+      renderOverview({...profile?.sources,performance:performanceSource(performance,member.uid,member.group)},'');
       void refreshResponseStatuses();
     } catch (error) {
       if(!isSelected())return;
@@ -780,8 +817,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
     if(!operationalContentAllowed(sourceFolders.performance))return;
     if(view==='total'&&['team','substitute'].includes(group))void readEvaluationScore(selection||uid,'performance');
+    watchPerformance(group);
     if(group!=='team')return;
-    watchPerformance();
     const ticket=resultRequest;
     const active=()=>ownSession()&&detailDialog.open&&openSource==='performance'&&ticket===resultRequest;
     void refreshFunctionalRanking({faAuth,uid,checkOnly:true,isCurrent:active}).catch(()=>{
@@ -1144,6 +1181,16 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   function onFunctionalClick(event) {
+    if(event.target.closest('[data-fk-retry-activity]')&&activityRecovery?.state==='UNAVAILABLE'&&
+       ownSession()&&detailDialog?.open&&openSource==='performance'&&performanceView==='total'&&
+       hasSource('performance')&&operationalContentAllowed(sourceFolders.performance)){
+      const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
+      stopPerformance();
+      activityRecovery={state:'UNREAD'};
+      renderSourceDetail();
+      watchPerformance(group,true);
+      return;
+    }
     const scorePage=event.target.closest('[data-score-next]');
     if(scorePage&&ownSession())return showNextScorePage(scorePage);
     const topic=event.target.closest('.fk-topic-button');
