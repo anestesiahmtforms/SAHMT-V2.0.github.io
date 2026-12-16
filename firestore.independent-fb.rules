@@ -450,7 +450,10 @@ service cloud.firestore {
         (programAssigned(resource.data,'managerUids') || (programEnabled() && programRead(resource.data)));
       match /programYears/{year} {
         function validYearDoc(d) {
-          return programYear(year) && programMeta(d) &&
+          // The 2026 planning field precedes the first 2027 delivery cycle.
+          return (programYear(year) || (year == '2026' && d.keys().hasAll(['priority']) &&
+              d.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['priority','updatedAt','updatedBy','version']))) &&
+            programMeta(d) &&
             d.keys().hasOnly(['updatedAt','updatedBy','version','priority','indicator','target','source','opinion','frequency']) &&
             d.get('frequency','SEMIANNUAL') in ['SEMIANNUAL','YEARLY'] &&
             programText(d,'priority',500) && programText(d,'indicator',160) && programText(d,'target',120) &&

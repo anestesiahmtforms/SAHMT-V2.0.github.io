@@ -31,11 +31,14 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
      window.scans=0;window.data=data;
      data.set('managementAreas/'+MANAGEMENT_AREA_SEED[4].id+'/programDeliveries/2027-S1',
        {title:'Plano anterior',result:'Registro antigo',status:'Concluída',num:0,den:1,measuredFor:'Taxa'});
-     const store={read:async path=>{window.paths.push(path);return data.get(path)||{};},save:async(path,old,changes)=>{data.set(path,{...old,...changes});},hasActivities:async()=>{window.scans++;return false;},refresh(){}};
+     const store={read:async path=>{window.paths.push(path);return data.get(path)||{};},save:async(path,old,changes)=>{
+       if(window.refuseSave)throw Object.assign(Error('denied'),{code:'permission-denied'});
+       data.set(path,{...old,...changes});
+     },hasActivities:async()=>{window.scans++;return false;},loadAreas:async()=>{},refresh(){}};
      window.openGroup=i=>{
        window.paths=[];
        window.controller?.();
-       const area={...MANAGEMENT_AREA_SEED[i],managerUids:['u']};
+       const area={...MANAGEMENT_AREA_SEED[i],managerUids:['u'],active:true};
        window.controller=mountProgram(document.querySelector('main'),{area,profile:{role:'administrador_app'},user,store,period:{year:2027},current:()=>true,can:()=>true,onPeriod(){},openLegacy(){}});
      };
    });
@@ -57,6 +60,31 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
      for(const section of sections){
        await page.locator('[data-program="'+section+'"]').evaluate(b=>b.click());
        await page.locator('.mp h3').first().waitFor();
+       if(section==='annual'){
+         const field=page.getByLabel('Prioridade do ano'),save=page.locator('[data-edit="annual"] button.primary-button');
+         const text='Prioridade da área '+i;
+         await exercise.selectOption('2026');
+         assert.equal(await field.inputValue(),'');
+         await field.fill(text);
+         if(i===0){
+           await page.evaluate(()=>window.refuseSave=true);
+           await save.click();
+           await page.getByText(/Prioridade não salva/).waitFor();
+           await page.evaluate(()=>window.refuseSave=false);
+           for(const act of [()=>page.locator('[data-program="refresh"]').click(),()=>exercise.selectOption('2027'),()=>page.evaluate(()=>window.controller.goBack())]){
+             const confirm=page.waitForEvent('dialog').then(d=>d.dismiss());
+             await Promise.all([confirm,act()]);
+             assert.equal(await field.inputValue(),text);
+             assert.equal(await exercise.inputValue(),'2026');
+           }
+         }
+         await save.click();
+         await page.getByText('Prioridade de 2026 salva.',{exact:true}).waitFor();
+         await page.locator('[data-program="refresh"]').click();
+         assert.equal(await field.inputValue(),text);
+         await exercise.selectOption('2027');
+         assert.equal(await field.inputValue(),'');
+       }
        await page.evaluate(()=>window.controller.goBack());
        await page.locator('.mp-grid').waitFor();
      }

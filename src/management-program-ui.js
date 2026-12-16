@@ -115,6 +115,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         (can('managementManage')&&can('usersManage')?button('managers','Cadastrar gestores')+button('members','Editar integrantes'):
         can('managementManage')?'<details><summary>Editar vínculos da área</summary>'+form('assign',memo('managerUids','UIDs dos gestores',(area.managerUids||[]).join('\n'))+memo('memberUids','UIDs dos integrantes',(area.memberUids||[]).join('\n')),true)+'</details>':'');
       case 'annual':return form('annual',memo('priority','Prioridade do ano',annual.priority,'maxlength="500"'),write)+
+        '<p data-notice role="status"></p>'+
         line('Ação anual',row.title?row.title+' · '+statusOf(row):'Sem planejamento')+previousRecord();
       case 'action':return (!row.title&&write?'<p class="mp-tip">Defina a melhoria, o responsável e o prazo. Para concluir, selecione “Concluída” e registre o resultado.</p>':'')+actionForm()+exceptions()+quarter();
       case 'routine':return line('Entrega anual',dateLabel(row.due||deadline(period.year)))+
@@ -156,7 +157,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     const presenting=section==='present';
     root.innerHTML='<div class="mp">'+(!presenting?selectPeriod(period)+
       (!section?'<details class="mp-summary"><summary>Resumo anual · '+statusTag(row)+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(managers(area,user))+' · '+statusTag(row)+'</p>'):'')+
-      (sectionTitle()?'<h3>'+sectionTitle()+'</h3>':'')+body()+'<p data-notice role="status">'+esc(message)+'</p>'+(!presenting?button('refresh','Atualizar'):'')+'</div>';
+      (sectionTitle()?'<h3>'+sectionTitle()+'</h3>':'')+body()+(section==='annual'?'':'<p data-notice role="status">'+esc(message)+'</p>')+(!presenting?button('refresh','Atualizar'):'')+'</div>';
   }
   async function load(refresh=false){
     const n=++epoch; message='';
@@ -187,8 +188,15 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     if(active()&&(!section||section==='routine')&&root.querySelector('.mp'))render();
   }
   let previousSection='';
+  function priorityChanged(){
+    const field=section==='annual'&&root.querySelector('textarea[name="priority"]');
+    return !!field&&field.value!==field.defaultValue;
+  }
+  function mayLeavePriority(){
+    return !priorityChanged()||window.confirm('A prioridade de '+period.year+' tem alterações não salvas. Descartar essas alterações?');
+  }
   function back(){
-    if(busy)return true;
+    if(busy||!mayLeavePriority())return true;
     const summary=root.querySelector('.mp-summary[open]');
     if(!section&&summary){summary.open=false;return true;}
     if(!section)return false;
@@ -206,7 +214,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     if(cmd==='legacy'&&legacyAvailable){openLegacy();return;}
     if(cmd==='dismiss'){e.target.closest('.mp-suggestion')?.remove();return;}
     if(cmd==='checkLegacy'){void checkLegacy();return;}
-    if(cmd==='refresh'){void load(true);return;}
+    if(cmd==='refresh'){if(mayLeavePriority())void load(true);return;}
     if(cmd==='print'){showPrint(safeReport());return;}
     if(['suggest','suggestIndicator'].includes(cmd)){
       const f=e.target.closest('form').elements;
@@ -230,6 +238,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     }
     if(e.target.name==='status'){e.target.form.elements.result.required=e.target.value==='Concluída';return;}
     if(e.target.name!=='year'||!e.target.closest('.mp-period')||!programYears().includes(Number(e.target.value)))return;
+    if(!mayLeavePriority()){e.target.value=String(period.year);return;}
     period.year=Number(e.target.value);
     onPeriod(period);void load();
   }
@@ -250,6 +259,14 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         if(row.indicatorException&&annual.indicator)Object.assign(changes,{quarterFor:annual.indicator,quarterNum:numberOrNull(values.num),quarterDen:numberOrNull(values.den)});
       }else if(['annual','indicator','assessment'].includes(kind)){
         path=year();before=annual;
+        if(kind==='annual'){
+          if(values.priority===(annual.priority||'')){
+            formEl.elements.priority.value=values.priority;
+            root.querySelector('[data-notice]').textContent='Nenhuma alteração para salvar.';
+            return;
+          }
+          root.querySelector('[data-notice]').textContent='Salvando prioridade de '+period.year+'…';
+        }
         if(kind==='indicator'){
           changes.source=safeLink(values.source);
           if(!values.indicator&&(values.target||values.source))throw Error('Informe o indicador para vincular a meta ou a fonte.');
@@ -261,11 +278,25 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       }else if(kind==='minutes'&&(!inYear(values.minuteDate,period.year)||!values.minuteDecision||!values.minuteOwner))throw Error('Informe data, decisão e responsável pela ata.');
       busy=true;formEl.querySelector('fieldset').disabled=true;
       if(kind==='assign')Object.assign(area,await saveAssignments(values));else await store.save(path,before,changes);
-      if(valid(n)){await load();if(active()&&root.querySelector('[data-notice]'))root.querySelector('[data-notice]').textContent='Salvo.';}
-    }catch(e){if(valid(n)){formEl.querySelector('fieldset').disabled=false;root.querySelector('[data-notice]').textContent=e.message;}}
+      if(valid(n)){
+        await load();
+        if(active()&&root.querySelector('[data-notice]'))root.querySelector('[data-notice]').textContent=
+          kind==='annual'?'Prioridade de '+period.year+' salva.':'Salvo.';
+      }
+    }catch(e){
+      if(valid(n)){
+        formEl.querySelector('fieldset').disabled=false;
+        const reason=e.code==='permission-denied'?'Confira se você tem permissão para editar esta área.':
+          e.code==='unavailable'?'Confira a conexão e tente novamente.':e.message;
+        root.querySelector('[data-notice]').textContent=(kind==='annual'?'Prioridade não salva. O texto continua no campo. ':'')+reason;
+      }
+    }
     finally{busy=false;}
   }
   const listeners=new AbortController(),opts={signal:listeners.signal};
+  root.addEventListener('input',e=>{
+    if(active()&&e.target.name==='priority')root.querySelector('[data-notice]').textContent=priorityChanged()?'Alterações ainda não salvas.':'';
+  },opts);
   root.addEventListener('click',click,opts);root.addEventListener('change',change,opts);root.addEventListener('submit',submit,opts);
   legacyAvailable=area.id==='area-gestao-de-pessoas'||(can('admin')&&['area-gestao-de-documentos','area-coordenacao-clinica','area-gestao-de-equipamentos'].includes(area.id));
   void load();

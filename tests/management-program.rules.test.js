@@ -22,6 +22,25 @@ before(async()=>{
   });
 });
 after(async()=>env?.cleanup());
+test('Documentos salva e relê a prioridade de 2026 sem liberar outras operações do ciclo de 2027',async()=>{
+  const area='area-gestao-de-documentos',base='managementAreas/'+area;
+  await env.withSecurityRulesDisabled(async ctx=>{
+    await setDoc(doc(ctx.firestore(),base),{id:area,active:true,managerUids:['gestor'],memberUids:['equipe']});
+  });
+  const manager=user('gestor'),annual=base+'/programYears/2026',ref=doc(manager,annual);
+  await assertSucceeds(setDoc(ref,{priority:'Revisar documentos',...meta('gestor',1)}));
+  assert.equal((await getDoc(ref)).data().priority,'Revisar documentos');
+  await assertSucceeds(updateDoc(ref,{priority:'Concluir revisão',...meta('gestor',2)}));
+  assert.equal((await getDoc(doc(user('coord'),annual))).data().priority,'Concluir revisão');
+  await assertFails(updateDoc(doc(user('equipe'),annual),{priority:'Indevido',...meta('equipe',3)}));
+  await assertFails(updateDoc(ref,{priority:'x'.repeat(501),...meta('gestor',3)}));
+  await assertFails(updateDoc(ref,{priority:'Versão antiga',...meta('gestor',2)}));
+  await assertFails(updateDoc(ref,{indicator:'Indicador',...meta('gestor',3)}));
+  await assertFails(setDoc(doc(manager,base+'/programYears/2025'),{priority:'Fora do período',...meta('gestor',1)}));
+  await assertFails(setDoc(doc(manager,base+'/programDeliveries/2026-S2'),{title:'Teste',owner:'Gestor',status:'Planejada',due:'2026-12-31',...meta('gestor',1)}));
+  await assertSucceeds(setDoc(doc(manager,base+'/programYears/2027'),{priority:'Outro exercício',...meta('gestor',1)}));
+  assert.equal((await getDoc(ref)).data().priority,'Concluir revisão');
+});
 test('vínculo ativo libera apenas as áreas do gestor e as agendas correspondentes sem editar o perfil',async()=>{
   const uid='pessoa',areas=['area-gestao-de-prontuario','area-gestao-financeira'];
   const profile={uid,role:'anestesiologista',active:true,access:true,permissions:{checklistRead:true,managementModuleEnabled:false}};
