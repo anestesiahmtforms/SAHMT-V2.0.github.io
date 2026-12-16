@@ -29,13 +29,10 @@ const themes = {
 };
 export const programTheme = id => themes[id];
 export const today = () => localDateKey();
-const firstProgramYear = 2027;
+export const programYears = () => [2026,2027,2028,2029,2030];
 export function initialPeriod(date = today()) {
-  return {year:Math.max(firstProgramYear,Number(date.slice(0,4)))};
-}
-export function programYears(date = today()) {
-  const start=Math.max(firstProgramYear,initialPeriod(date).year-2);
-  return Array.from({length:5},(_,i)=>start+i);
+  const years=programYears();
+  return {year:Math.min(years.at(-1),Math.max(years[0],Number(date.slice(0,4))))};
 }
 // O FB aceita apenas os identificadores originais. A ficha de fechamento
 // serve ao ano inteiro, inclusive antes de julho. A anterior é só para consulta.

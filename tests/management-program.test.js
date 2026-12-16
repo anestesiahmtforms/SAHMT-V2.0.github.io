@@ -67,12 +67,16 @@ test('catálogo local, 3 documentos por abertura, reúso de agendas e atualizaç
  current=false;
  assert.throws(()=>store.read(reads[1]),/sessão/);
 });
-test('Exercício oferece cinco anos, começando em 2027 e acompanhando o calendário',()=>{
- for(const date of ['2026-12-16','2027-01-01','2029-12-31']){
-   assert.deepEqual(programYears(date),[2027,2028,2029,2030,2031]);
+test('Exercícios de 2026 a 2030 para todas as áreas e painel geral',()=>{
+ assert.deepEqual(programYears(),[2026,2027,2028,2029,2030]);
+ assert.deepEqual(initialPeriod('2025-12-31'),{year:2026});
+ assert.deepEqual(initialPeriod('2031-01-01'),{year:2030});
+ for(const year of programYears()){
+   assert.deepEqual(initialPeriod(year+'-01-01'),{year});
+   for(const area of MANAGEMENT_AREA_SEED){
+     assert.ok(meetingKey(area.id,year).startsWith(year+'-'));
+   }
  }
- assert.deepEqual(programYears('2030-01-01'),[2028,2029,2030,2031,2032]);
- assert.deepEqual(programYears('2035-01-01'),[2033,2034,2035,2036,2037]);
 });
 test('uma entrega anual por área, três encontros conjuntos e dez funções',()=>{
  const deliveries=new Set(),meetings=new Set();
@@ -87,7 +91,7 @@ test('uma entrega anual por área, três encontros conjuntos e dez funções',()
  }
  assert.equal(deliveries.size,12);assert.equal(programSections.length,10);
  assert.deepEqual([...meetings].sort(),['2027-10','2027-11','2027-12']);
- assert.deepEqual(initialPeriod('2026-12-31'),{year:2027});
+ assert.deepEqual(initialPeriod('2026-12-31'),{year:2026});
  assert.deepEqual(initialPeriod('2027-06-30'),initialPeriod('2027-07-01'));
  assert.deepEqual(initialPeriod('2028-01-01'),{year:2028});
  assert.equal(periodKey(2027),'2027-S2');
