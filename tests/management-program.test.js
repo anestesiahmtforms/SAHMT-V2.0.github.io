@@ -1,8 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
 import {MANAGEMENT_AREA_SEED} from '../src/management-seed.js';
 import {programSections,programTheme,initialPeriod,periodKey,deadline,meetingKey,meetingAreas,statusOf,combinedRate,publicRestricted,programAccess,safeLink} from '../src/management-program.js';
 import {plannedDeadlines} from '../src/management-planning.js';
+test('catálogo local, 3 documentos por abertura, reúso de agendas e atualização isolada',async()=>{
+ const source=await readFile(new URL('../src/management-program-store.js',import.meta.url),'utf8');
+ const reads=[],batches=[];
+ const snapshot=id=>({id,exists:()=>true,data:()=>({active:true,managerUids:['self']})});
+ const create=runInNewContext(source.slice(source.indexOf('export function createProgramStore')).replace('export ','')+'\ncreateProgramStore',{
+   managementDatabase:async()=>({app:{options:{projectId:'sahmt-gestao-5ae66'}}}),getFirestore:app=>({app}),
+   doc:(_, ...parts)=>parts.join('/'),getDoc:async path=>{reads.push(path);return snapshot(path.split('/').pop());},
+   collection:(_,id)=>id,query:(_,ids)=>ids,where:(_,op,ids)=>{assert.equal(op,'in');return ids;},documentId:()=>'id',
+   getDocs:async ids=>{batches.push(ids.length);return {docs:ids.map(snapshot)};}
+ });
+ let current=true;
+ const store=create('self',()=>current),areas=MANAGEMENT_AREA_SEED.map(a=>({...a}));
+ const fetchRow=a=>Promise.all([store.read('managementAreas/'+a.id+'/programDeliveries/2027-S1'),
+     store.read('managementProgramMeetings/'+meetingKey(a.id,2027,1)),store.resolveNames(a.managerUids,true)]);
+ assert.equal(reads.length,0);
+ await Promise.all([store.loadAreas([areas[0]]),store.loadAreas([areas[0]])]);
+ await Promise.all([fetchRow(areas[0]),fetchRow(areas[0])]);
+ assert.equal(reads.length,3);
+ await store.loadAreas(areas);
+ await Promise.all(areas.map(fetchRow));
+ assert.deepEqual(batches,[11]);
+ assert.equal(reads.length,1+12+3);
+ areas[1].managerUids=['self','second','second'];
+ await store.loadAreas(areas);
+ await Promise.all(areas.map(fetchRow));
+ assert.equal(reads.at(-1),'users/second');
+ assert.equal(reads.length,17);
+ store.refresh([reads[1]]);
+ await Promise.all(areas.map(fetchRow));
+ assert.equal(reads.length,18);
+ assert.equal(reads[17],reads[1]);
+ assert.deepEqual(batches,[11]);
+ current=false;
+ assert.throws(()=>store.read(reads[1]),/sessão/);
+});
 test('doze áreas, vinte e quatro fichas, seis reuniões e dez funções em ordem',()=>{
  const deliveries=new Set(),meetings=new Set();
  for(const area of MANAGEMENT_AREA_SEED){

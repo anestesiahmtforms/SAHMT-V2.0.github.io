@@ -2100,7 +2100,10 @@ async function loadModule(route) {
     const managementCatalogWasLocal = route === 'management' && (session.offline === true || isOfflineRuntimeForced());
     const data = await import('./data.js');
     let items;
-    if (route === 'management' && hasFinanceOnlyManagementAccess(session.profile)) {
+    if (route === 'management' && deployment.target === 'FB' && session.accountMode!=='team' && session.user?.emailVerified===true) {
+      const financeOnly=hasFinanceOnlyManagementAccess(session.profile);
+      items=MANAGEMENT_AREA_SEED.filter(a=>!financeOnly||a.id==='area-gestao-financeira').map(a=>({...a,active:true}));
+    } else if (route === 'management' && hasFinanceOnlyManagementAccess(session.profile)) {
       const financeArea=await data.getManagementArea('area-gestao-financeira');
       items=financeArea?[financeArea]:[];
     } else if (route === 'management' && session.profile?.permissions?.qualityManage === true &&
@@ -2225,8 +2228,14 @@ async function loadModule(route) {
         const id=++managementActivityLoad;
         const current=()=>evaluationCurrent()&&areaDialog.open&&id===managementActivityLoad;
         program?.();program=null;legacyArea=null;cleanupDocumentTraining?.();cleanupDocumentTraining=null;
-        if(!Object.hasOwn(area,'managerUids')&&!programAllowed(area)){
-          try{const configured=await data.getManagementArea(area.id);if(configured&&current())Object.assign(area,configured);}catch{/* Individual areas can be restricted. */}
+        if(direct&&can('admin')&&area.id==='area-gestao-de-documentos')return showLegacy(area);
+        try{
+          await programStore.loadAreas([area]);
+        }catch{
+          if(!current())return;
+          if(area.id==='area-gestao-de-pessoas'&&operationalContentAllowed('gestao/'+area.id))return showLegacy(area);
+          detail.textContent='Não foi possível confirmar o acesso. Verifique a conexão e reabra a área.';
+          return;
         }
         if(!current())return;
         const peopleShortcut=area.id==='area-gestao-de-pessoas'&&operationalContentAllowed('gestao/'+area.id);
@@ -3987,16 +3996,19 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     const canReviewActivityPoints = can('managementManage') || (can('qualityManage') && area.id === 'area-gestao-da-qualidade') ||
       (can('managementRead') && Array.isArray(area.managerUids) && area.managerUids.includes(session.user.uid));
     const managesDocuments = canManageManagementDocuments(session.profile, area, session.user.uid);
-    const [activities, indicators, plans, documents, scoreReviews] = await Promise.all([
+    const [activities, indicators, plans, documents] = await Promise.all([
       ['managementRead', 'managementActivityWrite'].some(can) ? listManagementActivities(area.id) : Promise.resolve([]),
       ['managementRead', 'managementIndicatorsRead', 'managementIndicatorsWrite'].some(can) ? listManagementIndicators(area.id, {pageSize: 12}) : Promise.resolve([]),
       ['managementRead', 'managementPlansManage'].some(can) ? listManagementActionPlans(area.id, {pageSize: 20}) : Promise.resolve([]),
       area.id !== 'area-gestao-de-documentos' && (['managementRead', 'documentsManage'].some(can) || managesDocuments) ? listManagementDocuments(area.id, {includeInactive: managesDocuments, pageSize: managesDocuments ? 200 : 100, actorUid: session.user.uid}) : Promise.resolve([]),
-      canReviewActivityPoints ? listManagementActivityScoreReviews(area.id, {pageSize: 50}) : Promise.resolve([])
+    ]);
+    if (loadId !== managementActivityLoad || !detail.isConnected || session.user?.uid !== requestUid) return;
+    const [scoreReviews, measurements, planItems] = await Promise.all([
+      canReviewActivityPoints && activities.some(item=>item.pointsEnabled===true) ? listManagementActivityScoreReviews(area.id, {pageSize: 50}) : [],
+      Promise.all(indicators.map((indicator) => listIndicatorMeasurements(indicator.id, {pageSize: 6}))),
+      plans.length ? listManagementActionPlanItems(plans.map((plan) => plan.id)) : []
     ]);
     const scoreReviewByActivity = new Map(scoreReviews.map((review) => [review.activityId, review]));
-    const measurements = await Promise.all(indicators.map((indicator) => listIndicatorMeasurements(indicator.id, {pageSize: 6})));
-    const planItems = plans.length ? await listManagementActionPlanItems(plans.map((plan) => plan.id)) : [];
     const itemsByPlan = new Map();
     for (const item of planItems) {
       if (!itemsByPlan.has(item.planId)) itemsByPlan.set(item.planId, []);
@@ -4085,6 +4097,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
         }, session.user.uid);
         area.managerUids = updated.managerUids;
         area.memberUids = updated.memberUids;
+        area.version = updated.version;
         form.elements.managerUids.value = managers.join('\n');
         form.elements.memberUids.value = members.join('\n');
         form.elements.version.value = String(updated.version);

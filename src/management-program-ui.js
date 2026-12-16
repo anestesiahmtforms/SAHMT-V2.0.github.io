@@ -36,7 +36,7 @@ function showPrint(html){
   document.body.append(frame);
 }
 export function mountProgram(root,{area,profile,user,store,period,current,can,openLegacy,onPeriod,saveAssignments}) {
-  let section='',epoch=0,closed=false,busy=false,legacyAvailable=false,legacyFailed=false;
+  let section='',epoch=0,closed=false,busy=false,legacyAvailable=false,legacyStatus='';
   let annual={},row={},meeting={},other={},reportAnnual=false,message='';
   const access=()=>programAccess(area,profile,user.uid);
   const theme=programTheme(area.id);
@@ -97,7 +97,10 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       case 'action':return actionForm()+exceptions()+quarter();
       case 'routine':return line('Entrega semestral',dateLabel(row.due||deadline(period.year,period.half)))+
         (row.actionException||row.indicatorException?line('Atualização trimestral',dateLabel(period.year+(period.half===1?'-03-31':'-09-30'))):'')+
-        line('Reunião conjunta',meetingLabel(area.id,period.year,period.half,meeting))+(legacyAvailable?button('legacy','Atividades e conteúdo preexistente'):'');
+        line('Reunião conjunta',meetingLabel(area.id,period.year,period.half,meeting))+
+        (legacyAvailable?button('legacy','Atividades e conteúdo preexistente'):can('admin')?
+          (legacyStatus==='empty'?'<p>Nenhuma atividade anterior encontrada.</p>':
+          legacyStatus==='loading'?'<p>Consultando atividades…</p>':button('checkLegacy',legacyStatus==='failed'?'Falha ao consultar. Tentar novamente':'Consultar atividades anteriores')):'');
       case 'indicator':return form('indicator',field('indicator','Indicador anual opcional',annual.indicator,'text','maxlength="160"')+(!annual.indicator&&write?suggestion('suggestIndicator',theme[2],'Usar sugestão de indicador'):'')+
         '<label>Atualização do indicador<select name="frequency"><option value="SEMIANNUAL">Semestral</option><option value="YEARLY" '+(annual.frequency==='YEARLY'?'selected':'')+'>Anual · dezembro</option></select></label>'+
         field('target','Meta validada (opcional)',annual.target,'text','maxlength="120"')+field('source','Link da fonte autorizada (opcional)',annual.source,'url','maxlength="800"'),write)+
@@ -112,7 +115,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       case 'present':return '<div class="mp-report mp-slide">'+safeReport()+'</div>';
       case 'assessment':return form('assessment',memo('opinion','Parecer anual da Coordenação (opcional)',annual.opinion,'maxlength="1500"'),coord);
       default:return '<nav class="mp-grid">'+programSections.map(([id,title,bg,ink,icon])=>'<button type="button" data-program="'+id+'" style="--mp-bg:'+bg+';--mp-ink:'+ink+'">'+governanceIcon(icon)+'<span>'+title+'</span></button>').join('')+'</nav>'+
-        (legacyAvailable?button('legacy','CONTEÚDO PREEXISTENTE'):'')+(legacyFailed?button('checkLegacy','Verificar atividades preexistentes'):'');
+        (legacyAvailable?button('legacy','CONTEÚDO PREEXISTENTE'):'');
     }
   }
   function render(){
@@ -122,20 +125,33 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       '<p class="mp-meta">'+esc(managers(area,user))+' · '+esc(statusOf(row))+'<br>Próxima apresentação do período · '+esc(meetingLabel(area.id,period.year,period.half,meeting))+'</p>':'')+
       (sectionTitle()?'<h3>'+sectionTitle()+'</h3>':'')+body()+'<p data-notice role="status">'+esc(message)+'</p>'+(!presenting?button('refresh','Atualizar'):'')+'</div>';
   }
-  async function load(){
+  async function load(refresh=false){
     const n=++epoch; message='';
     root.innerHTML='<p role="status">Carregando ficha…</p>';
     try{
-      const rows=await Promise.all([store.read(year()),store.read(delivery()),store.read(agenda()),
-        ['annual','report','present'].includes(section)||(section==='action'&&period.half===2)?store.read(delivery(3-period.half)):{},
+      const includeYear=['annual','indicator','action','assessment','report','present'].includes(section);
+      const includeOther=section==='annual'||(section==='action'&&period.half===2)||(reportAnnual&&['report','present'].includes(section));
+      const paths=[includeYear&&year(),delivery(),agenda(),includeOther&&delivery(3-period.half)];
+      if(refresh){
+        await store.loadAreas([area],true);
+        if(!valid(n))return;
+        if(!area.active||!access().read)throw Error('Acesso indisponível para esta área.');
+        store.refresh(paths.filter(Boolean));
+      }
+      const rows=await Promise.all([...paths.map(path=>path?store.read(path):{}),
         store.resolveNames?.([...(area.managerUids||[]),...(section==='identity'?area.memberUids||[]:[])],can('usersManage'))]);
       if(!valid(n))return;
       [annual,row,meeting,other]=rows;area.programNames=rows[4];render();
     }catch(e){if(valid(n))root.innerHTML='<p role="status">Não foi possível abrir a ficha. '+esc(e.message)+'</p>'+button('refresh','Tentar novamente')+(legacyAvailable?button('legacy','CONTEÚDO PREEXISTENTE'):'');}
   }
   async function checkLegacy() {
-    try{const available=await store.hasActivities(area,can);if(active()){legacyAvailable=available;legacyFailed=false;}}
-    catch{if(active())legacyFailed=true;}
+    if(section!=='routine'||!can('admin')||legacyStatus==='loading')return;
+    legacyStatus='loading';render();
+    const visible=()=>active()&&section==='routine';
+    try{
+      const available=await store.hasActivities(area,can,visible);
+      legacyAvailable=available;legacyStatus=visible()&&!available?'empty':'';
+    }catch{legacyStatus='failed';}
     if(active()&&(!section||section==='routine')&&root.querySelector('.mp'))render();
   }
   let previousSection='';
@@ -150,9 +166,9 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     if(cmd==='legacy'&&legacyAvailable){openLegacy();return;}
     if(cmd==='dismiss'){e.target.closest('.mp-suggestion')?.remove();return;}
     if(cmd==='checkLegacy'){void checkLegacy();return;}
-    if(cmd==='refresh'){store.refresh();void load();if(can('admin'))void checkLegacy();return;}
+    if(cmd==='refresh'){void load(true);return;}
     if(cmd==='print'){showPrint(safeReport());return;}
-    if(cmd==='toggleReport'){reportAnnual=!reportAnnual;render();return;}
+    if(cmd==='toggleReport'){reportAnnual=!reportAnnual;void load();return;}
     if(['suggest','continue','suggestIndicator'].includes(cmd)){
       const f=e.target.closest('form').elements;
       if(cmd==='suggestIndicator')f.indicator.value=theme[2];
@@ -162,7 +178,6 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     }
     previousSection=section;section=cmd;reportAnnual=cmd==='present'&&reportAnnual;
     void load();
-    if(cmd==='routine'&&!legacyAvailable&&can('admin'))void checkLegacy();
   }
   function change(e){
     if(!active()||busy)return;
@@ -215,10 +230,18 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
   let epoch=0;
   host.innerHTML='<details class="mp-board"><summary>Painel geral de Governança</summary>'+selectPeriod(period)+'<div data-board></div></details>';
   const panel=host.firstElementChild,out=host.querySelector('[data-board]');
-  async function show(){
+  async function show(refresh=false){
     const n=++epoch;
     if(!panel.open||!current())return;
     const {year,half}=period;out.textContent='Carregando entregas…';
+    try{
+      await store.loadAreas(areas,refresh===true);
+      if(n!==epoch||!current()||!panel.open)return;
+      if(refresh===true)store.refresh(areas.flatMap(a=>[deliveryPath(a.id,periodKey(year,half)),agendaPath(meetingKey(a.id,year,half))]));
+    }catch{
+      if(n===epoch&&current()&&panel.open)out.innerHTML='<p>Consulta indisponível.</p>'+button('refresh','Atualizar painel');
+      return;
+    }
     const rows=await Promise.all(areas.map(async a=>{
       if(!readable(a))return '<tr><th>'+esc(a.name)+'</th><td colspan="4">Acesso restrito</td></tr>';
       try{
@@ -232,6 +255,6 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
   }
   panel.addEventListener('toggle',show);
   panel.addEventListener('change',e=>{if(e.target.checkValidity()){period[e.target.name]=Number(e.target.value);void show();}});
-  out.addEventListener('click',e=>{const cmd=e.target.closest('[data-program]')?.dataset.program;if(cmd==='refresh'){store.refresh();void show();}else if(cmd)open(cmd,period);});
+  out.addEventListener('click',e=>{const cmd=e.target.closest('[data-program]')?.dataset.program;if(cmd==='refresh'){void show(true);}else if(cmd)open(cmd,period);});
   return show;
 }

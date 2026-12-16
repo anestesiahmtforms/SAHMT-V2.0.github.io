@@ -19,12 +19,16 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
  t.after(()=>browser.close());
  for(const width of [390,1100]){
    const page=await browser.newPage({viewport:{width,height:800}});
+   const external=[];
+   page.on('request',req=>{if(new URL(req.url()).hostname!=='127.0.0.1')external.push(req.url());});
    await page.goto('http://127.0.0.1:'+server.address().port);
    await page.evaluate(async()=>{
      const [{mountProgram},{MANAGEMENT_AREA_SEED}]=await Promise.all([import('/src/management-program-ui.js'),import('/src/management-seed.js')]);
      const data=new Map(),user={uid:'u',displayName:'Gestor'};
-     const store={read:async path=>data.get(path)||{},save:async(path,old,changes)=>{data.set(path,{...old,...changes});},hasActivities:async()=>false,refresh(){}};
+     window.scans=0;
+     const store={read:async path=>{window.paths.push(path);return data.get(path)||{};},save:async(path,old,changes)=>{data.set(path,{...old,...changes});},hasActivities:async()=>{window.scans++;return false;},refresh(){}};
      window.openGroup=i=>{
+       window.paths=[];
        window.controller?.();
        const area={...MANAGEMENT_AREA_SEED[i],managerUids:['u']};
        window.controller=mountProgram(document.querySelector('main'),{area,profile:{role:'administrador_app'},user,store,period:{year:2027,half:1},current:()=>true,can:()=>true,onPeriod(){},openLegacy(){}});
@@ -33,6 +37,10 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    for(let i=0;i<12;i++){
      await page.evaluate(i=>window.openGroup(i),i);
      await page.locator('.mp-grid').waitFor();
+     const paths=await page.evaluate(()=>window.paths);
+     assert.equal(paths.length,2);
+     assert.match(paths[0],/programDeliveries\/2027-S1$/);
+     assert.match(paths[1],/^managementProgramMeetings\//);
      const sections=await page.locator('.mp-grid button').evaluateAll(bs=>bs.map(b=>b.dataset.program));
      assert.equal(sections.length,10);
      for(const section of sections){
@@ -42,7 +50,13 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
        await page.locator('.mp-grid').waitFor();
      }
    }
+   assert.equal(await page.evaluate(()=>window.scans),0);
    await page.evaluate(()=>window.openGroup(4));
+   await page.locator('[data-program="routine"]').click();
+   await page.locator('[data-program="checkLegacy"]').click();
+   await page.getByText('Nenhuma atividade anterior encontrada.').waitFor();
+   assert.equal(await page.evaluate(()=>window.scans),1);
+   await page.evaluate(()=>window.controller.goBack());
    await page.locator('[data-program="action"]').click();
    await page.getByRole('button',{name:'Usar sugestão da área'}).click();
    await page.getByLabel('Situação').selectOption('Concluída');
@@ -52,6 +66,7 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    await page.getByText('Salvo.',{exact:true}).waitFor();
    await page.evaluate(()=>window.controller.goBack());
    await page.getByRole('button',{name:'Relatórios de Gestão'}).click();
+   assert.equal(await page.evaluate(()=>window.paths.some(p=>p.endsWith('2027-S2'))),false);
    await page.getByRole('button',{name:'APRESENTAR',exact:true}).click();
    assert.match(await page.locator('.mp-report').innerText(),/Pendência resolvida/);
    await page.evaluate(()=>window.controller.goBack());
@@ -68,6 +83,7 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    await page.getByLabel('Exercício').press('Tab');
    await page.waitForFunction(()=>document.querySelector('[name="due"]')?.max==='2028-12-31');
    assert.equal(await page.getByLabel('O que vamos melhorar?').inputValue(),'');
+   assert.deepEqual(external,[]);
    await page.close();
  }
 });

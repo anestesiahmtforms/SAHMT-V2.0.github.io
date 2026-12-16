@@ -1,4 +1,4 @@
-import {collection,doc,getDoc,getDocs,getFirestore,limit,query,runTransaction,serverTimestamp,where} from 'firebase/firestore/lite';
+import {collection,doc,documentId,getDoc,getDocs,getFirestore,limit,query,runTransaction,serverTimestamp,where} from 'firebase/firestore/lite';
 import {managementDatabase} from './management-domain-store.js';
 import {assertOnlineOperation} from './online-only.js';
 
@@ -25,6 +25,32 @@ export function createProgramStore(uid,current) {
     }).finally(()=>pending.delete(path));
     pending.set(path,request);
     return request;
+  }
+  // The menu uses local titles. Only the open board needs a batch of area records.
+  async function loadAreas(areas,refresh=false) {
+    check();
+    const pathFor=area=>'managementAreas/'+area.id;
+    if(refresh)for(const area of areas)cache.delete(pathFor(area));
+    const missing=areas.filter(a=>!cache.has(pathFor(a))&&!pending.has(pathFor(a)));
+    if(missing.length>1){
+      const ids=missing.map(a=>a.id);
+      const batch=database().then(db=>getDocs(query(collection(db,'managementAreas'),where(documentId(),'in',ids))))
+        .then(snapshot=>{
+          check();
+          return new Map(snapshot.docs.map(s=>[s.id,s.data()]));
+        });
+      for(const area of missing){
+        const path=pathFor(area);
+        pending.set(path,batch.then(rows=>rows.get(area.id)||{}).finally(()=>pending.delete(path)));
+      }
+    }
+    await Promise.all(areas.map(async area=>{
+      const path=pathFor(area),data=await read(path);
+      check();
+      // Retain the same object as the assignment editor.
+      if(data!==area)Object.assign(area,{managerUids:[],memberUids:[],version:0},data,{id:area.id,active:data.active===true});
+      cache.set(path,area);
+    }));
   }
   async function save(path,previous,changes) {
     assertOnlineOperation();
@@ -55,7 +81,7 @@ export function createProgramStore(uid,current) {
   const names=new Map();
   async function resolveNames(ids,mayConsult) {
     if(!mayConsult)return {};
-    const unique=[...new Set(ids||[])].filter(id=>typeof id==='string'&&id&&!id.includes('/'));
+    const unique=[...new Set(ids||[])].filter(id=>typeof id==='string'&&id&&id!==uid&&!id.includes('/'));
     const entries=await Promise.all(unique.map(async id=>{
       if(!names.has(id)){
         names.set(id,database().then(db=>getDoc(doc(db,'users',id))).then(s=>s.data()?.displayName||id).catch(()=>id));
@@ -64,15 +90,20 @@ export function createProgramStore(uid,current) {
     }));
     check();return Object.fromEntries(entries);
   }
-  async function hasActivities(area,can) {
+  async function hasActivities(area,can,active=current) {
     if(['area-gestao-de-documentos','area-coordenacao-clinica','area-gestao-de-pessoas','area-gestao-de-equipamentos'].includes(area.id))return true;
     if(legacy.has(area.id))return legacy.get(area.id);
     const db=await database();
     const checks=[['activities',can('managementRead')||can('managementActivityWrite')],['actionPlans',can('managementRead')||can('managementPlansManage')],['indicators',can('managementIndicatorsRead')||can('managementRead')||can('managementIndicatorsWrite')]];
     for(const [name,allowed] of checks){
+      if(!active())return false;
       if(allowed && !(await getDocs(query(collection(db,name),where('managementAreaId','==',area.id),limit(1)))).empty){check();legacy.set(area.id,true);return true;}
     }
     check();legacy.set(area.id,false);return false;
   }
-  return {read,save,hasActivities,resolveNames,refresh(){cache.clear();legacy.clear();names.clear();}};
+  function refresh(paths) {
+    if(paths){for(const path of paths)cache.delete(path);return;}
+    cache.clear();legacy.clear();names.clear();
+  }
+  return {read,loadAreas,save,hasActivities,resolveNames,refresh};
 }
