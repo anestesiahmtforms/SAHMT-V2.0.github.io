@@ -138,9 +138,8 @@ export function mount(panel,{signal,isCurrent,request}){
   function acknowledge(stage){
     const done=state[stage+'Points'];
     if(done!=null)return make('p','✓ Ciência registrada · +'+points(done),'sat-confirm');
-    const amount=state.policies[stage]?.creditPoints;
-    const btn=button('Registrar ciência '+(stage==='result'?'do resultado':'das ações')+' · +'+points(amount),
-      ()=>write('ack',{stage}),'sat-primary');
+    const btn=button('Registrar ciência '+(stage==='result'?'do resultado':'das ações'),
+      ()=>write('ack',{stage}),'sat-primary sat-unacknowledged');
     return btn;
   }
   function evaluate(kind,item){
@@ -198,7 +197,7 @@ export function mount(panel,{signal,isCurrent,request}){
         status.textContent='Interação registrada para avaliação.';
       });
     };
-    section.append(make('h3','Interações da equipe ('+entries.length+')'),form);
+    section.append(make('h3','Interações da equipe'),form);
     for(const item of entries.slice().reverse()){
       const card=make('article','','sat-row');
       card.append(person(item,'comment'),make('p',item.text));
@@ -210,11 +209,14 @@ export function mount(panel,{signal,isCurrent,request}){
     const section=make('section','','sat-box sat-end');
     const actions=button('Ações de melhoria',()=>show('actions'));
     actions.disabled=!state.released;
-    section.append(acknowledge('result'),actions);
+    const completed=state.actions.length>0&&state.actions.every(item=>item.finishedAt);
+    if(state.actionsPoints!=null)actions.classList.add('sat-completed');
+    else actions.classList.add(completed?'sat-awaiting-science':'sat-pending');
     if(!state.released)section.append(make('small','As ações ficarão disponíveis após conclusão e liberação pela gestão.'));
+    section.append(actions,acknowledge('result'));
     if(state.manage)section.append(button('Gerenciar ações e responsáveis',()=>show('manage')));
     section.append(button('Consultar outro semestre',choose,'sat-link'));
-    main.append(paper,section,interactions('result'));
+    main.append(paper,interactions('result'),section);
   }
   function selectPeople(){
     const select=make('select');
