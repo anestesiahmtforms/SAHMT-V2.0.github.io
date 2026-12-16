@@ -1,4 +1,5 @@
 import {canUseVacationModule} from '../src/vacations-2027-domain.js';
+import {hasFinanceOnlyManagementAccess} from '../src/management-access.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -72,7 +73,7 @@ function harness({route='management',target='FB',session=authorized(),appFeature
     labelReportLoad:0,labelReportLoadingMore:false,labelReportState:'idle',cleanupLabelMedia:null,stopChecklistQrScanner(){},
     cleanupDocumentTraining:null,cleanupUserInspection:null,cleanupCurrentModule:null,startupBannerActive:false,yearEndStartup:{visible:false,status:'inactive',setSession(){}},
     loginView:()=>'<main>Login</main>',bindLogin(){},canUseVacationModule,canUseManagementPilot,canUseGovernanceHub,canUseYearEndSchedule,climateSurveyEnabled:true,deniedOperationalModules:new Set(),notice:'',
-    canOpenRestrictedModule:()=>true,featureEnabledForRoute,appFeatures,
+    hasFinanceOnlyManagementAccess,featureEnabledForRoute,appFeatures,fcPerformanceEnabled:false,
     fdPerformanceEnabled:false,fePerformanceEnabled:false,communicationFeatureEnabled:false,forwardingButton:()=>'',communicationAdminSession:()=>false,
     bindProfileRetryControl(){},preloadOperationalDataWhenIdle(){},bindModuleForm(){},updateOutboxStatus(){},navigator:{onLine:true},isOfflineRuntimeForced:()=>false,onlineValidationRequired:false,syncOutbox(){},
     todayInputValue:()=>'2026-01-01',labelReportMode:'daily',labelReportOpen:false,
@@ -87,6 +88,7 @@ function harness({route='management',target='FB',session=authorized(),appFeature
   const code=(router+'\n'+cards+'\n'+occurrencePermission+'\n'+inactiveFolderHelper+'\n'+shell+'\n'+hubLoader+'\n'+render).replaceAll('import.meta.env.BASE_URL',"'/'")
     .replaceAll('import.meta.env','env').replace("import('./management-hub.js')",'Promise.resolve({mountManagementHub:mountHub})')
     .replace("import('./functional-access.js')",'Promise.resolve({getFunctionalAccess:fakeFunctionalAccess,readOwnInstitutionalGroup:fakeInstitutionalGroup})');
+  vm.runInContext(main.slice(main.indexOf('function canOpenRestrictedModule('),main.indexOf('function canBrowseInactiveGovernanceFolder(')),ctx);
   vm.runInContext(code,ctx);
   return {ctx,app,assignments,mounts,mountOptions,loaded,accessChecks,render:()=>ctx.render()};
 }
@@ -196,7 +198,8 @@ test('approved regular users open Occurrences without an individual grant or fea
   moduleUi:{mountOccurrenceModule:(root,options)=>{opened.push(options);return ()=>{};}}
  });
  const begin=main.indexOf("  if (route === 'occurrences') {");
- const end=main.indexOf("  if (route === 'management' && hasFinanceOnlyManagementAccess",begin);
+ const end=main.indexOf("  if (route === 'events') {",begin);
+ assert.ok(begin>=0 && end>begin);
  const branch=main.slice(begin,end).replace("import('./fc-module-firebase.js')",'moduleFirebase')
   .replace("import('./fc-module-session.js')",'moduleSession').replace("import('./occurrences-ui.js')",'moduleUi');
  vm.runInContext(occurrencePermission,ctx);

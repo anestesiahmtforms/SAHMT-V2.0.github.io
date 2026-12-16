@@ -15,7 +15,7 @@ before(async()=>{
     const db=ctx.firestore();
     await setDoc(doc(db,'evaluationRuntime/independentFbCutover'),{status:'ACTIVE',release:'fb-independent-20261022-v1'});
     for(const [uid,role,permissions] of [['gestor','gestor',{}],['equipe','gestor',{}],['leitor','gestor',{managementRead:true}],['coord','coordenador',{managementManage:true}]]){
-      await setDoc(doc(db,'users',uid),{uid,role,permissions,active:true,access:true});
+      await setDoc(doc(db,'users',uid),{uid,role,permissions:{managementRead:true,managementModuleEnabled:true,...permissions},active:true,access:true});
     }
     for(const area of [id,finance])await setDoc(doc(db,'managementAreas',area),{active:true,managerUids:area===id?['gestor']:[],memberUids:['equipe']});
   });
@@ -26,6 +26,7 @@ test('perfil, vínculo, dados restritos e período são validados no servidor',a
   const fields={title:'Revisar resultado',owner:'Gestor',status:'Planejada',due:'2027-06-30',...meta('gestor',1)};
   await assertFails(getDoc(doc(user('gestor',false),path)));
   await assertFails(getDoc(doc(reader,'managementAreas',finance,'programDeliveries','2027-S1')));
+  await assertFails(getDoc(doc(reader,path)));
   await assertSucceeds(getDoc(doc(member,path)));
   await assertFails(setDoc(doc(member,path),{...fields,...meta('equipe',1)}));
   await assertFails(setDoc(doc(manager,path),{...fields,due:'2028-01-01'}));
@@ -56,6 +57,8 @@ test('perfil, vínculo, dados restritos e período são validados no servidor',a
     result:'Resultado',decision:'Decisão',evidence:'https://example.org/doc',share:true,
     measuredFor:'Taxa',num:2,den:4,publicTitle:'Resumo',publicResult:'Resultado agregado',publicDecision:'Revisar',
     ...meta('coord',4)}));
+  await env.withSecurityRulesDisabled(async ctx=>updateDoc(doc(ctx.firestore(),'users/equipe'),{'permissions.managementModuleEnabled':false}));
+  await assertFails(getDoc(doc(member,path)));
   await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),'runtimePolicy/folders'),{schemaVersion:1,revision:1,disabled:['gestao/'+id]}));
   await assertFails(getDoc(doc(manager,path)));
 });

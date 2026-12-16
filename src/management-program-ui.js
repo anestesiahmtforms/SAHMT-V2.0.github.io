@@ -140,9 +140,9 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   function click(e){
     const cmd=e.target.closest('[data-program]')?.dataset.program;
     if(!active()||busy||!cmd)return;
-    if(cmd==='legacy'){openLegacy();return;}
+    if(cmd==='legacy'&&can('admin')){openLegacy();return;}
     if(cmd==='checkLegacy'){void checkLegacy();return;}
-    if(cmd==='refresh'){store.refresh();void load();void checkLegacy();return;}
+    if(cmd==='refresh'){store.refresh();void load();if(can('admin'))void checkLegacy();return;}
     if(cmd==='print'){showPrint(safeReport());return;}
     if(cmd==='toggleReport'){reportAnnual=!reportAnnual;render();return;}
     if(['suggest','continue','suggestIndicator'].includes(cmd)){
@@ -153,7 +153,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     }
     previousSection=section;section=cmd;reportAnnual=cmd==='present'&&reportAnnual;
     void load();
-    if(cmd==='routine'&&!legacyAvailable)void checkLegacy();
+    if(cmd==='routine'&&!legacyAvailable&&can('admin'))void checkLegacy();
   }
   function change(e){
     if(!active()||busy)return;
@@ -197,7 +197,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   }
   const listeners=new AbortController(),opts={signal:listeners.signal};
   root.addEventListener('click',click,opts);root.addEventListener('change',change,opts);root.addEventListener('submit',submit,opts);
-  legacyAvailable=['area-gestao-de-documentos','area-coordenacao-clinica','area-gestao-de-pessoas','area-gestao-de-equipamentos'].includes(area.id);
+  legacyAvailable=can('admin')&&['area-gestao-de-documentos','area-coordenacao-clinica','area-gestao-de-pessoas','area-gestao-de-equipamentos'].includes(area.id);
   void load();
   return Object.assign(()=>{closed=true;epoch++;listeners.abort();},{goBack:back});
 }

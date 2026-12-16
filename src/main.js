@@ -806,6 +806,12 @@ function can(permission) {
 // permissions remain independent; this release never grants administrator rights.
 function canOpenRestrictedModule(route) {
   if (route === 'fg-performance') return canManageChecklistPermissions();
+  if (route === 'management' && !can('admin')) {
+    const profile=session.profile;
+    return session.accountMode!=='team' && canUseGovernanceHub(session) &&
+      ['gestor','coordenador'].includes(profile.role) && profile.permissions?.managementModuleEnabled===true &&
+      (profile.permissions.managementRead===true || hasFinanceOnlyManagementAccess(profile));
+  }
   if (['management','qmentum','training','fb-performance','fc-performance'].includes(route) && !can('admin')) return false;
   if (route === 'fc-performance') return fcPerformanceEnabled && canUseManagementPilot(session);
   if (can('admin')) return true;
@@ -1667,7 +1673,7 @@ async function loadModule(route) {
         return participantOnly?{...result,isAdmin:false}:result;
       },
       ...activityServices({uid,currentHub,surveyParticipant,professionalAllowed,epidemiologicalAllowed:epidemiologicalAllowed||groupRegistrations,requiredActivity,inRequiredRegistration}),
-      access:{peopleManagement,fiControl:fiAdministrator||analysisDelegate,inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&can('admin')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),satisfactionResults:Boolean(typeof moduleHost!=='undefined'&&moduleHost.resolve?.('modulo/satisfacao-cliente',session)),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
+      access:{peopleManagement,fiControl:fiAdministrator||analysisDelegate,inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&canOpenRestrictedModule('management')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),satisfactionResults:Boolean(typeof moduleHost!=='undefined'&&moduleHost.resolve?.('modulo/satisfacao-cliente',session)),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
       onNavigate:route=>navigate(route,route==='functional-evaluation'?{panel:'pessoas'}:{}),
       onExit:()=>navigate('home'),onPanelChange:panel=>{
         if(!canUseGovernanceHub(session)&&panel==='home'){navigate('home');return;}
@@ -2182,7 +2188,7 @@ async function loadModule(route) {
         session.status === 'signed-in' && session.user?.uid === requestUid && session.profile?.active === true && session.profile?.access === true && featureEnabledForRoute('management', appFeatures);
       const {mountManagementEvaluationAccess} = await import('./performance-ui.js');
       if (!evaluationCurrent()) return;
-      cleanupCurrentModule = (typeof operationalContentAllowed!=='function'||operationalContentAllowed('gestao'))?mountManagementEvaluationAccess(evaluationHost, {uid: requestUid, profile: session.profile, areas: items, isAdmin: () => can('admin'), canReviewSuggestions: () => can('managementManage') || can('qualityManage'), isCurrent: evaluationCurrent}):()=>{};
+      cleanupCurrentModule = can('admin')&&(typeof operationalContentAllowed!=='function'||operationalContentAllowed('gestao'))?mountManagementEvaluationAccess(evaluationHost, {uid: requestUid, profile: session.profile, areas: items, isAdmin: () => can('admin'), canReviewSuggestions: () => can('managementManage') || can('qualityManage'), isCurrent: evaluationCurrent}):()=>{};
       const areaDialog = content.querySelector('#management-area-dialog');
       const evaluationDialog = evaluationHost.querySelector('.evaluation-governance-dialog');
       const refreshLocalCatalogAfterClose = () => {
@@ -2223,22 +2229,11 @@ async function loadModule(route) {
           try{const configured=await data.getManagementArea(area.id);if(configured&&current())Object.assign(area,configured);}catch{/* Individual areas can be restricted. */}
         }
         if(!current())return;
-        if(!programAllowed(area)||direct){
-          if(!direct&&operationalContentAllowed('gestao/'+area.id)&&programTheme(area.id)&&!programAllowed(area)){
-            try {
-              if(!await programStore.hasActivities(area,can)){
-                if(current()){
-                  areaDialog.classList.add('mp-dialog');
-                  areaDialog.querySelector('#management-area-dialog-title').textContent=area.name;
-                  detail.textContent='A ficha do programa é restrita aos perfis autorizados desta área.';
-                }
-                return;
-              }
-            }catch{/* Existing activities keep their own access checks. */}
-            if(!current())return;
-          }
-          return showLegacy(area);
+        if(!can('admin')&&!programAllowed(area)){
+          detail.textContent='A ficha do programa é restrita aos perfis autorizados desta área.';
+          return;
         }
+        if(!programAllowed(area)||(direct&&can('admin')))return showLegacy(area);
         const {mountProgram}=await import('./management-program-ui.js');
         if(!current())return;
         const form=areaDialog.querySelector('[data-module-form]');

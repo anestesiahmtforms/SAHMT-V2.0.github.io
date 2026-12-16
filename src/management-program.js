@@ -51,7 +51,7 @@ export function programAccess(area, profile, uid) {
   const member=area?.memberUids?.includes(uid)===true;
   const finance=area?.id==='area-gestao-financeira';
   const write=coord||manager||(finance&&(p.financeManage||p.financeWrite))||(area?.id==='area-gestao-da-qualidade'&&p.qualityManage);
-  return {coord, write:!!write, read:!!(write||member||(finance&&p.financeRead)||(!publicRestricted(area?.id)&&p.managementRead))};
+  return {coord, write:!!write, read:!!(write||member||(finance&&p.financeRead))};
 }
 export function numberOrNull(value) {
   if(value==null || String(value).trim()==='')return null;

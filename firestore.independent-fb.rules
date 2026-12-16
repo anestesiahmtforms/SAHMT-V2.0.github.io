@@ -393,9 +393,18 @@ service cloud.firestore {
 
 
     // Annual governance program. Each authorized request addresses one document.
+    function programEnabled() {
+      let p=profile();
+      let rights=p.get('permissions',{});
+      return p.role == 'administrador_app' || rights.get('admin',false) ||
+        (p.role in ['gestor','coordenador'] && rights.get('managementModuleEnabled',false) &&
+          (rights.get('managementRead',false) || rights.get('financeRead',false) ||
+            rights.get('financeWrite',false) || rights.get('financeManage',false)));
+    }
     function programUser() {
       return request.auth != null && request.auth.token.get('email_verified', false) &&
-        request.auth.token.firebase.sign_in_provider == 'google.com' && memberCategoryActive_() && fbDomainOpen_(false);
+        request.auth.token.firebase.sign_in_provider == 'google.com' && memberCategoryActive_() &&
+        programEnabled() && fbDomainOpen_(false);
     }
     function programCoord() {
       let p=profile();
@@ -426,8 +435,7 @@ service cloud.firestore {
       }
       function programRead(a) {
         return programWrite(a) || programAssigned(a,'memberUids') ||
-          (areaId == 'area-gestao-financeira' && can('financeRead')) ||
-          (!(areaId in ['area-gestao-financeira','area-gestao-de-conduta-etica','area-gestao-de-pessoas','area-gestao-de-prontuario']) && can('managementRead'));
+          (areaId == 'area-gestao-financeira' && can('financeRead'));
       }
       function programOpen(writing) {
         let area = programArea();

@@ -394,6 +394,22 @@ function individuallyReleased(permissions = {}) {
   return session;
 }
 
+test('o programa exige perfil de gestor ou coordenador, leitura, liberação e sessão individual',()=>{
+  for(const role of ['gestor','coordenador']){
+    const session=individuallyReleased({managementModuleEnabled:true});
+    session.profile.role=role;
+    session.profile.email=session.user.email='gestor@example.invalid';
+    const {context}=harness({session});
+    assert.equal(context.canOpenRestrictedModule('management'),true);
+    assert.equal(context.canOpenRestrictedModule('training'),false);
+    session.accountMode='team';
+    assert.equal(context.canOpenRestrictedModule('management'),false);
+    session.accountMode='individual';
+    session.profile.permissions.managementModuleEnabled=false;
+    assert.equal(context.canOpenRestrictedModule('management'),false);
+  }
+});
+
 test('Governança admite todos os perfis aprovados e mantém contas não aprovadas bloqueadas',async()=>{
  const pilot=individuallyReleased();
  const h=harness({session:pilot});
