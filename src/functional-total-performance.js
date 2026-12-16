@@ -6,25 +6,34 @@ export function normalizePercentage(value){
  return value===0?0:value;
 }
 
-// Reproduz a regra da publicação da FK antes dos ajustes exibidos no extrato.
-// O numerador e a maior pontuação devem pertencer à mesma consolidação.
-export function activityFromRanking(ranking,group,subjectUid){
+// A publicação individual não inclui todas as contribuições e obrigações.
+// Calcule os dois lados da razão com os mesmos totais da lista do grupo.
+export function activityFromRanking(ranking,group,subjectUid,rows){
  const cutoff=ranking?.rankingMonitor?.cutoff;
- if(!['team','substitute','resident'].includes(group)||ranking?.group!==group||
+ const category={team:'EFETIVO',resident:'RESIDENTE',substitute:'SUBSTITUTO'}[group];
+ if(!category||ranking?.group!==group||!Array.isArray(rows)||
     !Number.isSafeInteger(cutoff)||cutoff<=0||!Number.isFinite(new Date(cutoff).getTime())||
     !Array.isArray(ranking.rows)||!ranking.rows.length||ranking.rows.length>400)return null;
  const ids=new Set();
- let subject,maximum=0;
  for(const row of ranking.rows){
   if(typeof row?.uid!=='string'||!row.uid||ids.has(row.uid)||row.institutionalGroup!==group||
      row.updatedAt!==cutoff||!Number.isFinite(row.total))return null;
   ids.add(row.uid);
-  maximum=Math.max(maximum,row.total);
-  if(row.uid===subjectUid)subject=row;
  }
- if(!subject)return null;
- const percentage=maximum>0?Math.max(0,Math.min(100,Math.round(subject.total/maximum*100))):0;
- return {percentage,updatedAt:cutoff};
+ const seen=new Set();
+ let points,maximum=-Infinity;
+ for(const row of rows){
+  if(!row?.uid||row.group!==category||seen.has(row.uid))return null;
+  seen.add(row.uid);
+  if(row.total===null)continue;
+  if(!Number.isFinite(row.total))return null;
+  if(ids.has(row.uid)?row.performanceUpdatedAt!==cutoff:group==='team')return null;
+  maximum=Math.max(maximum,row.total);
+  if(row.uid===subjectUid&&ids.has(subjectUid))points=row.total;
+ }
+ if(points===undefined)return null;
+ const percentage=maximum>0?Math.max(0,Math.min(100,points/maximum*100)):0;
+ return {percentage,points,maximum,updatedAt:cutoff};
 }
 
 export function buildFunctionalTotalPerformance({activityPercentage,functionalPercentage}={}){
@@ -40,7 +49,7 @@ export function formatPerformancePercentage(value){
  return percentage===null?'—':`${percentageFormatter.format(percentage)}%`;
 }
 
-export function renderFunctionalTotalPerformance({activityPercentage,functionalPercentage,activityReference='',activityState='pending',activityGroup='team',subjectName='',canOpenFunctional=true}={}){
+export function renderFunctionalTotalPerformance({activityPercentage,functionalPercentage,activityReference='',activityPoints,activityMaximum,activityState='pending',activityGroup='team',subjectName='',canOpenFunctional=true}={}){
  const result=buildFunctionalTotalPerformance({activityPercentage,functionalPercentage});
  const state=typeof activityState==='string'?activityState.toLowerCase():'pending';
  const activityStatus=result.activityPercentage!==null?'ready':state==='loading'?'loading':
@@ -56,12 +65,14 @@ export function renderFunctionalTotalPerformance({activityPercentage,functionalP
  const band={low:'Faixa vermelha',medium:'Faixa amarela',high:'Faixa verde'}[result.tone];
  const name=typeof subjectName==='string'?subjectName.trim():'';
  const reference=typeof activityReference==='string'?activityReference.trim():'';
+ const score=Number.isFinite(activityPoints)&&Number.isFinite(activityMaximum)&&activityStatus==='ready'
+  ? '<small>'+activityPoints.toLocaleString('pt-BR',{maximumFractionDigits:6})+(Math.abs(activityPoints)===1?' ponto':' pontos')+' · Maior pontuação do grupo: '+activityMaximum.toLocaleString('pt-BR',{maximumFractionDigits:6})+'</small>':'';
  const groupLabel=activityGroup==='substitute'?'substitutos':activityGroup==='resident'?'residentes':'efetivos';
  return `<section class="functional-total-performance" data-fk-total-performance aria-label="${escapeHtml(name?'Desempenho de '+name:'Desempenho total')}">
   ${name?`<p class="functional-total-subject">${escapeHtml(name)}</p>`:''}
   <div class="functional-total-actions">
    <button type="button" class="functional-total-link" data-fk-activities aria-busy="${activityStatus==='loading'}">
-    <span class="functional-total-link-copy"><strong>DESEMPENHO EM ATIVIDADES</strong><span class="functional-total-link-value" data-state="${activityStatus}">${escapeHtml(activityText)}</span></span>
+    <span class="functional-total-link-copy"><strong>DESEMPENHO EM ATIVIDADES</strong><span class="functional-total-link-value" data-state="${activityStatus}">${escapeHtml(activityText)}</span>${score}</span>
     <span class="functional-total-chevron" aria-hidden="true">›</span>
    </button>
    ${activityStatus==='unavailable'?'<button type="button" class="secondary-button" data-fk-retry-activity>Tentar novamente</button>':''}

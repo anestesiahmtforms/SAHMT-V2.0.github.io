@@ -143,13 +143,18 @@ test('esfera distingue valores acima de 40 ou 60 mesmo quando duas casas arredon
  }
 });
 
-test('a consulta alternativa usa somente a pontuação consolidada do grupo e da publicação corretos',()=>{
+test('a média usa somente a pontuação consolidada do grupo e da publicação corretos',()=>{
  const cutoff=1797000000000;
  const member=(uid,total)=>({uid,total,updatedAt:cutoff,institutionalGroup:'team'});
- const rank=(...rows)=>({group:'team',rankingMonitor:{cutoff},rows,totals:[{uid:'a',cents:99999}]});
+ const rank=(...rows)=>({group:'team',rankingMonitor:{cutoff},rows});
  const a=member('a',10.5),b=member('b',18);
- const read=(...rows)=>activityFromRanking(rank(...rows),'team','a');
- assert.deepEqual(read(a,b),{percentage:58,updatedAt:cutoff});
+ const ranked=(...rows)=>rows.filter(Boolean).map(row=>({...row,group:'EFETIVO',performanceUpdatedAt:row.updatedAt}));
+ const read=(...rows)=>activityFromRanking(rank(...rows),'team','a',ranked(...rows));
+ assert.deepEqual(read(a,b),{percentage:10.5/18*100,points:10.5,maximum:18,updatedAt:cutoff});
+ assert.equal(activityFromRanking(rank(a,b),'team','a',ranked(a,a)),null);
+ assert.equal(activityFromRanking(rank(a,b),'team','a',ranked({...a,updatedAt:cutoff-1},b)),null);
+ assert.equal(activityFromRanking(rank(a,b),'team','a',ranked(a,{...b,updatedAt:cutoff-1})),null);
+ assert.equal(activityFromRanking(rank(a,b),'team','a',ranked(a,member('other',50))),null);
  assert.equal(read(member('a',0),b).percentage,0);
  assert.equal(read(member('a',-1),member('b',-2)).percentage,0);
  assert.equal(read(a,member('b',0)).percentage,100);

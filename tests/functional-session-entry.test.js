@@ -324,7 +324,9 @@ test('the questionnaire entry remains inside Functional for eligible personal ac
 test('the total view shows the confirmed activity percentage and waits for a real functional assessment without reading the statement',async()=>{
  const uid=person.uid,updatedAt=Date.now();let contributionReads=0;
  const scoreDocs=new Map([[`functionalPerformance/${uid}`,{uid,total:25,percentage:81,updatedAt}]]);
- const f=ui({scoreDocs,contributionHistory:async()=>{contributionReads++;throw Error('not expected');}}),cleanup=await f.run();
+ let stamp=updatedAt,points=81;
+ const f=ui({scoreDocs,rankingPeople:groupPeople(uid),nativeRanking:async()=>confirmedRanking(uid,'team',false,stamp,points,100),
+  contributionHistory:async()=>{contributionReads++;throw Error('not expected');}}),cleanup=await f.run();
  try{
   f.openSource('performance');await turn();
   assert.equal(f.detailTitle.textContent,'DESEMPENHO FINAL');
@@ -334,10 +336,11 @@ test('the total view shows the confirmed activity percentage and waits for a rea
   assert.doesNotMatch(f.detailBody.innerHTML,/Atividades pontuadas|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|25 pontos/);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformanceDetails')));
   assert.equal(contributionReads,0);
-  assert.deepEqual(f.updates,['verificar']);
+  assert.deepEqual(f.updates,['FF']);
   f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:30,percentage:90,updatedAt:updatedAt+1}},{fromCache:true});
   assert.match(f.detailBody.innerHTML,/81%/);
-  f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:10,percentage:40,updatedAt:updatedAt+2}});
+  stamp=updatedAt+2;points=40;
+  f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:10,percentage:40,updatedAt:stamp}});await turn();
   assert.match(f.detailBody.innerHTML,/DESEMPENHO EM ATIVIDADES[\s\S]*40%/);
   assert.match(f.detailBody.innerHTML,/data-fk-final data-tone="pending"/);
   assert.doesNotMatch(f.detailBody.innerHTML,/81%|data-fk-final data-tone="low"/);
@@ -373,7 +376,11 @@ test('the direct activities entry contains native entries, reconciled obligation
   ]}]
  ]);
  const obligationItems=[{kind:'SURVEY',activityId:'climate',edition:'2026',status:'COMPLETED',title:'Pesquisa obrigatória concluída',completedAt:updatedAt-1000,deadlineAt:updatedAt}];
- const f=ui({scoreDocs,obligationItems,contributionHistory:async(_uid,_after,onTotal)=>{
+ const f=ui({scoreDocs,obligationItems,rankingPeople:groupPeople(uid,'team',obligationItems),nativeRanking:async()=>{
+  const ranking=confirmedRanking(uid,'team',false,updatedAt,4,5);
+  ranking.rows[0].obligationCredits=[credit];ranking.totals=[{uid,cents:-50}];
+  return ranking;
+ },contributionHistory:async(_uid,_after,onTotal)=>{
   contributionReads++;onTotal?.(2.5);return {total:-0.5,rows:[{title:'Material revisado',points:2.5},{title:'Conferência corrigida',source:'checklist-adjustment',points:-3}],next:null};
  }}),cleanup=await f.run();
  try{
@@ -393,7 +400,7 @@ test('the direct activities entry contains native entries, reconciled obligation
   assert.equal(f.live.size,0);
   assert.equal(f.activityEntry.focused,true);
   f.openSource('performance');await turn();
-  assert.match(f.detailBody.innerHTML,/80%/);
+  assert.match(f.detailBody.innerHTML,/70%/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Material revisado|Checklist diário concluído/);
   assert.equal(contributionReads,1);
  }finally{cleanup();}
@@ -402,7 +409,7 @@ test('the direct activities entry contains native entries, reconciled obligation
 test('switching from total to activities discards a late summary response from the previous view',async()=>{
  const uid=person.uid,updatedAt=Date.now(),pending=deferred();
  const scoreDocs=new Map([[`functionalPerformance/${uid}`,pending.promise]]);
- const f=ui({scoreDocs}),cleanup=await f.run();
+ const f=ui({scoreDocs,rankingPeople:groupPeople(uid),nativeRanking:async()=>{await pending.promise;return confirmedRanking(uid);}}),cleanup=await f.run();
  try{
   f.openSource('performance');await turn();
   assert.match(f.detailBody.innerHTML,/Carregando/);
@@ -708,7 +715,8 @@ test('FK renders its profile before a slow refresh resolves',async()=>{
 
 test('administrator selection clears the previous profile and ignores responses for an earlier choice',async()=>{
  const ana=deferred(),own=deferred(),calls=[];
- const f=ui({administrator:true,refresh:()=>own.promise,readTeam:({subjectUid})=>{
+ const f=ui({administrator:true,rankingPeople:groupPeople('bia','substitute'),
+  nativeRanking:async()=>confirmedRanking('bia','substitute',true,Date.now(),81,100),refresh:()=>own.promise,readTeam:({subjectUid})=>{
   calls.push(subjectUid);
   return subjectUid==='ana'?ana.promise:Promise.resolve({snapshot:null,recognition:'Mensagem da Bia',performance:{uid:'bia',total:12.5,percentage:81,updatedAt:Date.now()}});
  }});
@@ -937,51 +945,75 @@ test('own functional editing is limited to professional registration and vaccina
  }finally{cleanup();}
 });
 
-function confirmedRanking(uid,group='team',admin=false){
- const cutoff=1797000000000;
- return {group,canInspectAllActivityScores:admin,rankingMonitor:{cutoff},
-  rows:[[uid,24],['leader',40]].map(([uid,total])=>({uid,total,institutionalGroup:group,updatedAt:cutoff}))};
+function groupPeople(uid,group='team',items=[]){
+ return [uid,'leader'].map((id,i)=>({uid:id,name:'Pessoa '+i,institutionalGroup:group,items:i?[]:items}));
 }
 
-test('percentuais decimais e zero entram na média sem buscar a classificação',async()=>{
- const uid=person.uid,updatedAt=Date.now(),path='functionalPerformance/'+uid;
- let reads=0;
- const f=ui({assessment:3.5,scoreDocs:new Map([[path,{uid,total:12.5,percentage:80.25,updatedAt}]]),
-   nativeRanking:async()=>{reads++;}}),cleanup=await f.run();
+function confirmedRanking(uid,group='team',admin=false,cutoff=1797000000000,points=24,max=40){
+ return {group,canInspectAllActivityScores:admin,rankingMonitor:{cutoff},rules:[],totals:[],
+  rows:[[uid,points],['leader',max]].map(([uid,total])=>({uid,total,institutionalGroup:group,updatedAt:cutoff,obligationCredits:[]}))};
+}
+
+test('o desempenho final usa os totais completos de ambos os integrantes mesmo com percentual individual zero',async()=>{
+ for(const admin of [false,true]){
+  const uid=admin?'ana':person.uid,cutoff=Date.now(),path='functionalPerformance/'+uid;
+  const items=[{kind:'SURVEY',activityId:'climate',edition:'2026',status:'COMPLETED',title:'Atividade',completedAt:100,deadlineAt:200}];
+  const ranking=confirmedRanking(uid,'team',admin,cutoff,-5,40);
+  ranking.totals=[{uid,cents:3100},{uid:'leader',cents:620}];
+  const calls=[];
+  const f=ui({administrator:admin,assessment:3.8,rankingPeople:groupPeople(uid,'team',items),
+   scoreDocs:new Map([[path,{uid,total:-5,percentage:0,updatedAt:cutoff}]]),
+   nativeRanking:async({fast})=>{calls.push(fast);return ranking;}}),cleanup=await f.run();
+  try{
+   if(admin){f.openPicker();await turn();await f.choose(uid);}
+   f.openSource('performance');await turn();
+   assert.match(f.detailBody.innerHTML,/data-state="ready">58,44%/);
+   assert.match(f.detailBody.innerHTML,/27 pontos.*46,2/);
+   assert.match(f.detailBody.innerHTML,/data-state="ready">95%/);
+   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">76,72%/);
+   assert.match(f.detailBody.innerHTML,/Faixa verde/);
+   assert.doesNotMatch(f.detailBody.innerHTML,/47,5%|Pessoa 1/);
+   f.show('activities');await turn();f.rankingButtons.children[0].onclick();await turn();
+   assert.match(f.rankingResults.innerHTML,/46,2 pontos[\s\S]*27 pontos/);
+   assert.deepEqual(calls,[false]);
+  }finally{cleanup();}
+ }
+});
+
+test('percentuais decimais e saldo zero ou negativo entram na média após a consolidação',async()=>{
+ const uid=person.uid,path='functionalPerformance/'+uid;
+ let stamp=Date.now(),points=80.25;
+ const f=ui({assessment:3.5,rankingPeople:groupPeople(uid),nativeRanking:async()=>confirmedRanking(uid,'team',false,stamp,points,100)}),cleanup=await f.run();
  try{
   f.openSource('performance');await turn();
   assert.match(f.detailBody.innerHTML,/data-state="ready">80,25%/);
   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">83,88%/);
-  f.emit(path,{[uid]:{uid,total:0,percentage:0,updatedAt:updatedAt+1}});
-  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">43,75%/);
-  assert.equal(reads,0);
+  for(points of [0,-1]){
+   f.emit(path,{[uid]:{uid,total:points,percentage:0,updatedAt:++stamp}});await turn();
+   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">43,75%/);
+  }
  }finally{cleanup();}
 });
 
-test('leitura individual travada recupera a média e uma confirmação posterior prevalece',async()=>{
- const uid=person.uid,path='functionalPerformance/'+uid,pending=deferred(),timers=new Map();
- const clock={setTimeout(fn,ms){timers.set(ms,fn);return ms;},clearTimeout(ms){timers.delete(ms);}};
- let reads=0;
- const f=ui({assessment:3.2,clock,scoreDocs:new Map([[path,pending.promise]]),
-  nativeRanking:async()=>{reads++;return confirmedRanking(uid);}}),cleanup=await f.run();
+test('leitura individual travada ou percentual parcial tardio não substituem o resultado completo',async()=>{
+ const uid=person.uid,path='functionalPerformance/'+uid,pending=deferred();
+ const f=ui({assessment:3.2,rankingPeople:groupPeople(uid),scoreDocs:new Map([[path,pending.promise]]),
+  nativeRanking:async()=>confirmedRanking(uid)}),cleanup=await f.run();
  try{
   f.openSource('performance');await turn();
-  assert.match(f.detailBody.innerHTML,/Carregando/);assert.equal(reads,0);
-  timers.get(5000)();await turn();
-  assert.equal(reads,1);
   assert.match(f.detailBody.innerHTML,/data-state="ready">60%/);
   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">70%/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Carregando|leader|Tentar novamente/);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformanceDetails')));
-  pending.resolve({uid,total:36,percentage:90,updatedAt:Date.now()});await turn();
-  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">85%/);
+  pending.resolve({uid,total:0,percentage:0,updatedAt:1797000000000});await turn();
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">70%/);
  }finally{cleanup();pending.resolve();}
 });
 
 test('não atribui zero a uma falha e permite tentar novamente sem perder a avaliação',async()=>{
  const uid=person.uid,requests=[];
- const f=ui({assessment:3.2,nativeRanking:async({fast})=>{
-  requests.push(fast);return fast?confirmedRanking('unrelated'):confirmedRanking(uid);
+ const f=ui({assessment:3.2,rankingPeople:groupPeople(uid),nativeRanking:async({fast})=>{
+  requests.push(fast);return requests.length===1?confirmedRanking('unrelated'):confirmedRanking(uid);
  }}),cleanup=await f.run();
  try{
   f.openSource('performance');await turn();
@@ -989,7 +1021,7 @@ test('não atribui zero a uma falha e permite tentar novamente sem perder a aval
   assert.match(f.detailBody.innerHTML,/data-tone="pending"/);
   assert.match(f.detailBody.innerHTML,/data-state="ready">80%/);
   f.show('retry-activity');await turn();
-  assert.deepEqual(requests,[true,false]);
+  assert.deepEqual(requests,[false,false]);
   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">70%/);
   assert.doesNotMatch(f.detailBody.innerHTML,/data-fk-retry-activity/);
  }finally{cleanup();}
@@ -998,7 +1030,7 @@ test('não atribui zero a uma falha e permite tentar novamente sem perder a aval
 test('perfil selecionado usa somente seu grupo, seu UID e autorização administrativa confirmada',async()=>{
  for(const [uid,group,allowed] of [['ana','team',true],['bia','substitute',true],['ana','team',false]]){
   const groups=[];
-  const f=ui({administrator:true,effectiveMember:false,assessment:3.2,nativeRanking:async input=>{
+  const f=ui({administrator:true,effectiveMember:false,assessment:3.2,rankingPeople:groupPeople(uid,group),nativeRanking:async input=>{
    groups.push(input.group);return confirmedRanking(uid,group,allowed);
   }}),cleanup=await f.run();
   try{
@@ -1012,18 +1044,17 @@ test('perfil selecionado usa somente seu grupo, seu UID e autorização administ
  }
 });
 
-test('a recuperação atrasada não substitui o documento nem reaparece em outro perfil',async()=>{
+test('a resposta tardia é descartada ao fechar o diálogo ou trocar de perfil',async()=>{
  for(const swap of [false,true]){
   const pending=deferred();let signal;
   const f=ui({administrator:true,assessment:3.2,nativeRanking:async input=>{signal=input.signal;return pending.promise;}}),cleanup=await f.run();
   try{
    f.openPicker();await turn();await f.choose('ana');f.openSource('performance');await turn();
    if(swap)await f.choose('bia');
-   else f.emit('functionalPerformance/ana',{ana:{uid:'ana',total:12,percentage:30,updatedAt:Date.now()}});
+   else f.detail.close();
    assert.equal(signal.aborted,true);
    pending.resolve(confirmedRanking('ana','team',true));await turn();
-   if(swap)assert.equal(f.detailBody.innerHTML,'');
-   else assert.match(f.detailBody.innerHTML,/functional-total-orb-value">55%/);
+   assert.equal(f.detailBody.innerHTML,'');
   }finally{cleanup();pending.resolve();}
  }
 });
@@ -1038,8 +1069,7 @@ test('duas leituras sem resposta encerram o carregamento e descartam a resposta 
  try{
   f.openSource('performance');await turn();
   f.emit(path,{[uid]:{uid,total:1,percentage:1,updatedAt:Date.now()}},{fromCache:true});
-  timers.get(5000)();await turn();
-  timers.get(15000)();await turn();
+  timers.get(30000)();await turn();
   assert.equal(signal.aborted,true);
   second.resolve(confirmedRanking(uid));await turn();
   assert.match(f.detailBody.innerHTML,/data-fk-retry-activity/);
