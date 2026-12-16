@@ -2229,6 +2229,8 @@ async function loadModule(route) {
           try{const configured=await data.getManagementArea(area.id);if(configured&&current())Object.assign(area,configured);}catch{/* Individual areas can be restricted. */}
         }
         if(!current())return;
+        const peopleShortcut=area.id==='area-gestao-de-pessoas'&&operationalContentAllowed('gestao/'+area.id);
+        if(peopleShortcut&&(!programAllowed(area)||direct))return showLegacy(area);
         if(!can('admin')&&!programAllowed(area)){
           detail.textContent='A ficha do programa é restrita aos perfis autorizados desta área.';
           return;
@@ -3966,7 +3968,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
           if(deployment.target==='FB')rememberModuleNavigation(deployment.faBase);
           location.assign(deployment.faBase+'#/community-cards/gestao');
         }:null,
-        onRecords:teamActivities?()=>{void loadManagementAreaActivities(area,{peopleRecords:true});}:null
+        onRecords:teamActivities&&can('admin')?()=>{void loadManagementAreaActivities(area,{peopleRecords:true});}:null
       });
       detail.querySelector('#management-people-items :is(a,button)')?.focus({preventScroll:true});
       return;

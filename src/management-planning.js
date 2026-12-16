@@ -12,6 +12,7 @@ export function plannedDeadlines(first,periodicity){
  if(!isValidDateKey(first)||!Object.hasOwn(managementPeriods,periodicity))return [];
  if(periodicity==='ONCE')return [first];
  const [year,month,day]=first.split('-').map(Number);
+ const semesterEnd=periodicity==='SEMIANNUAL'&&day===new Date(Date.UTC(year,month,0)).getUTCDate();
  return [0,1,2].map(step=>{
   const target=new Date(first+'T00:00:00Z');
   if(cadenceDays[periodicity])target.setUTCDate(day+cadenceDays[periodicity]*step);
@@ -19,7 +20,7 @@ export function plannedDeadlines(first,periodicity){
    const targetMonth=month-1+cadenceMonths[periodicity]*step;
    target.setUTCFullYear(year,targetMonth+1,0);
    const lastDay=target.getUTCDate();
-   target.setUTCFullYear(year,targetMonth,Math.min(day,lastDay));
+   target.setUTCFullYear(year,targetMonth,semesterEnd?lastDay:Math.min(day,lastDay));
   }
   return target.getUTCFullYear()<=9999?target.toISOString().slice(0,10):'';
  }).filter(value=>isValidDateKey(value)&&(periodicity!=='SEMIANNUAL'||value.startsWith(first.slice(0,4))));

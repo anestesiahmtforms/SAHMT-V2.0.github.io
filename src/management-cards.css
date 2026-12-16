@@ -223,6 +223,14 @@ body:has(.management-groups-dialog[open]) { overflow: hidden; }
 .mp-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .mp-grid button {display:flex;align-items:center;gap:10px;text-align:start;min-height:66px;white-space:normal;padding:12px;background:var(--mp-bg);color:#193448;border:1px solid #bccbd4;border-radius:14px;box-shadow:0 2px 5px #20384b15}
 .mp-grid button svg {color:var(--mp-ink);width:24px;height:24px;flex:none}
+.mp-grid button span {line-height:1.3;text-wrap:balance}
+.mp-suggestion {padding:10px;background:#edf5fb;border-radius:10px;display:grid;gap:8px}
+.mp-suggestion button {min-height:44px;white-space:normal}
+.mp .mp-slide {font-size:clamp(1rem,2vw,1.35rem);line-height:1.45}
+.mp .mp-slide h2 {font-size:1.25em;margin:0 0 12px}
+.mp .mp-slide h3 {font-size:1em}
+.mp .mp-slide article {padding:10px 0;border-top:1px solid #c2d5df}
+.mp .mp-slide b {display:block;color:#24558c;font-size:.86em}
 .mp fieldset {margin:0;padding:12px;border:1px solid #bccbd4;border-radius:12px}
 .mp label,.mp-period label {display:grid;gap:4px;text-align:left;font-weight:600}
 .mp .mp-check {display:flex;align-items:start;gap:8px}
@@ -235,6 +243,13 @@ body:has(.management-groups-dialog[open]) { overflow: hidden; }
 .mp-board summary {padding:10px;cursor:pointer;font-weight:bold}
 .mp-board table {border-collapse:collapse;font-size:.9em}
 .mp-board td,.mp-board th {padding:6px;text-align:start;border-bottom:1px solid #c2d5df}
-.mp-print-frame {position:fixed;width:0;height:0;border:0}
+.mp-print-frame {position:fixed;left:-220mm;top:0;width:178mm;height:1px;border:0;pointer-events:none}
 @media(max-width:350px){.mp-grid{grid-template-columns:1fr}}
+@media(min-width:351px) and (max-width:520px){
+  .mp-grid button {padding:9px 6px;gap:6px;font-size:.875rem}
+  .mp-grid button svg {width:20px;height:20px}
+}
+@media(min-width:351px) and (max-width:380px){
+  .mp-grid button {flex-direction:column;justify-content:center;text-align:center}
+}
 @media(min-width:820px){.mp-grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}

@@ -6,6 +6,7 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const field=(name,label,value='',type='text',attr='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attr+'></label>';
 const memo=(name,label,value='',attr='')=>'<label>'+label+'<textarea name="'+name+'" '+attr+'>'+esc(value)+'</textarea></label>';
 const button=(action,label)=>'<button type="button" class="secondary-button" data-program="'+action+'">'+label+'</button>';
+const suggestion=(action,text,label)=>'<div class="mp-suggestion"><p>'+esc(text)+'</p>'+button(action,label)+button('dismiss','Dispensar sugestão')+'</div>';
 const form=(key,inner,enabled)=>'<form data-edit="'+key+'"><fieldset '+(enabled?'':'disabled')+'>'+inner+(enabled?'<button class="primary-button">Salvar</button>':'')+'</fieldset></form>';
 const line=(name,value)=>'<p><b>'+esc(name)+'</b> '+esc(value||'—')+'</p>';
 const selectPeriod=({year,half})=>'<div class="mp-period">'+field('year','Exercício',year,'number','min="2027" max="9999" required')+'<label>Semestre<select name="half"><option value="1" '+(half===1?'selected':'')+'>1º · Janeiro a junho</option><option value="2" '+(half===2?'selected':'')+'>2º · Julho a dezembro</option></select></label></div>';
@@ -24,8 +25,14 @@ function publishedSummary(area,row,annual,half) {
 function showPrint(html){
   const frame=document.createElement('iframe');
   frame.className='mp-print-frame';frame.title='Impressão do relatório de gestão';
-  frame.onload=()=>{const win=frame.contentWindow;win.addEventListener('afterprint',()=>frame.remove(),{once:true});win.focus();win.print();};
-  frame.srcdoc='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório de Gestão</title><style>@page{margin:16mm}body{font:12pt system-ui;color:#193447}article{break-inside:avoid}p{white-space:pre-line;overflow-wrap:anywhere}</style><body>'+html+'</body></html>';
+  frame.onload=()=>{
+    const win=frame.contentWindow,body=win.document.body;
+    const pageHeight=980;
+    if(body.scrollHeight>pageHeight)body.style.zoom=String(pageHeight/body.scrollHeight);
+    win.addEventListener('afterprint',()=>frame.remove(),{once:true});
+    win.focus();win.print();
+  };
+  frame.srcdoc='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório de Gestão</title><style>@page{size:A4;margin:16mm}body{margin:0;font:12pt system-ui;color:#193447}article{break-inside:avoid}p{white-space:pre-line;overflow-wrap:anywhere}</style><body>'+html+'</body></html>';
   document.body.append(frame);
 }
 export function mountProgram(root,{area,profile,user,store,period,current,can,openLegacy,onPeriod,saveAssignments}) {
@@ -50,7 +57,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   function actionForm() {
     const complete=row.status==='Concluída',indicator=indicatorForPeriod(annual,period.half,row);
     const base=line('Periodicidade',row.actionException?'Trimestral · exceção autorizada':'Semestral')+field('title','O que vamos melhorar?',row.title,'text','maxlength="240" required')+
-      (!row.title?button('suggest','Usar sugestão da área')+(period.half===2&&other.title?button('continue','Continuar a ação do 1º semestre'):''):'')+
+      (!row.title&&access().write?suggestion('suggest',theme[1],'Usar sugestão da área')+(period.half===2&&other.title?button('continue','Continuar a ação do 1º semestre'):''):'')+
       field('owner','Quem responde?',row.owner||ownerDefault(),'text','maxlength="160" required')+
       field('due','Até quando?',row.due||deadline(period.year,period.half),'date',dateBounds()+' required')+
       '<label>Situação<select name="status">'+['Planejada','Em andamento','Concluída'].map(s=>'<option '+(s===row.status?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'+
@@ -91,7 +98,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       case 'routine':return line('Entrega semestral',dateLabel(row.due||deadline(period.year,period.half)))+
         (row.actionException||row.indicatorException?line('Atualização trimestral',dateLabel(period.year+(period.half===1?'-03-31':'-09-30'))):'')+
         line('Reunião conjunta',meetingLabel(area.id,period.year,period.half,meeting))+(legacyAvailable?button('legacy','Atividades e conteúdo preexistente'):'');
-      case 'indicator':return form('indicator',field('indicator','Indicador anual opcional',annual.indicator,'text','maxlength="160"')+(!annual.indicator?button('suggestIndicator','Usar sugestão de indicador'):'')+
+      case 'indicator':return form('indicator',field('indicator','Indicador anual opcional',annual.indicator,'text','maxlength="160"')+(!annual.indicator&&write?suggestion('suggestIndicator',theme[2],'Usar sugestão de indicador'):'')+
         '<label>Atualização do indicador<select name="frequency"><option value="SEMIANNUAL">Semestral</option><option value="YEARLY" '+(annual.frequency==='YEARLY'?'selected':'')+'>Anual · dezembro</option></select></label>'+
         field('target','Meta validada (opcional)',annual.target,'text','maxlength="120"')+field('source','Link da fonte autorizada (opcional)',annual.source,'url','maxlength="800"'),write)+
         (annual.source?'<a href="'+esc(safeLink(annual.source))+'" target="_blank" rel="noopener noreferrer">Consultar fonte autorizada</a>':'')+
@@ -102,7 +109,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         (coord?form('agenda',field('date','Data do encontro conjunto',meeting.date,'date',dateBounds()+' required'),true):'')+
         form('minutes',field('minuteDate','Data da ata',row.minuteDate,'date',dateBounds())+memo('minuteDecision','Decisão',row.minuteDecision,'maxlength="800"')+field('minuteOwner','Responsável pela decisão',row.minuteOwner,'text','maxlength="160"'),write);
       case 'report':return button('toggleReport',reportAnnual?'Ver semestre':'Ver encerramento anual')+'<div class="mp-report">'+safeReport()+'</div>'+button('present','APRESENTAR')+button('print','IMPRIMIR / PDF');
-      case 'present':return '<div class="mp-report">'+safeReport()+'</div>';
+      case 'present':return '<div class="mp-report mp-slide">'+safeReport()+'</div>';
       case 'assessment':return form('assessment',memo('opinion','Parecer anual da Coordenação (opcional)',annual.opinion,'maxlength="1500"'),coord);
       default:return '<nav class="mp-grid">'+programSections.map(([id,title,bg,ink,icon])=>'<button type="button" data-program="'+id+'" style="--mp-bg:'+bg+';--mp-ink:'+ink+'">'+governanceIcon(icon)+'<span>'+title+'</span></button>').join('')+'</nav>'+
         (legacyAvailable?button('legacy','CONTEÚDO PREEXISTENTE'):'')+(legacyFailed?button('checkLegacy','Verificar atividades preexistentes'):'');
@@ -140,7 +147,8 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   function click(e){
     const cmd=e.target.closest('[data-program]')?.dataset.program;
     if(!active()||busy||!cmd)return;
-    if(cmd==='legacy'&&can('admin')){openLegacy();return;}
+    if(cmd==='legacy'&&legacyAvailable){openLegacy();return;}
+    if(cmd==='dismiss'){e.target.closest('.mp-suggestion')?.remove();return;}
     if(cmd==='checkLegacy'){void checkLegacy();return;}
     if(cmd==='refresh'){store.refresh();void load();if(can('admin'))void checkLegacy();return;}
     if(cmd==='print'){showPrint(safeReport());return;}
@@ -149,6 +157,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       const f=e.target.closest('form').elements;
       if(cmd==='suggestIndicator')f.indicator.value=theme[2];
       else {f.title.value=cmd==='continue'?other.title:theme[1];if(cmd==='continue')f.owner.value=other.owner;}
+      e.target.closest('form').querySelector('.mp-suggestion')?.remove();
       return;
     }
     previousSection=section;section=cmd;reportAnnual=cmd==='present'&&reportAnnual;
@@ -197,7 +206,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   }
   const listeners=new AbortController(),opts={signal:listeners.signal};
   root.addEventListener('click',click,opts);root.addEventListener('change',change,opts);root.addEventListener('submit',submit,opts);
-  legacyAvailable=can('admin')&&['area-gestao-de-documentos','area-coordenacao-clinica','area-gestao-de-pessoas','area-gestao-de-equipamentos'].includes(area.id);
+  legacyAvailable=area.id==='area-gestao-de-pessoas'||(can('admin')&&['area-gestao-de-documentos','area-coordenacao-clinica','area-gestao-de-equipamentos'].includes(area.id));
   void load();
   return Object.assign(()=>{closed=true;epoch++;listeners.abort();},{goBack:back});
 }
