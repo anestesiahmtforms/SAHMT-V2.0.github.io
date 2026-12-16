@@ -276,6 +276,7 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   overflow-wrap: anywhere;
 }
 .functional-detail-body > p { margin: 0; }
+.functional-detail-body > [data-fk-edit-own] { min-height:44px; width:100%; margin-bottom:16px; }
 .functional-detail .functional-performance-total {
   padding: 12px 14px;
   border: 1px solid #b7d4ce;

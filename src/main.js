@@ -1707,7 +1707,7 @@ async function loadModule(route) {
     if(!isCurrent())return;
     const displayName=participantDisplayName(session.user.email,session.profile.displayName||session.user.displayName);
     let participantForms;
-    if(access.rankingOnly&&['resident','substitute'].includes(activityGroup)&&registrationMailboxAllowed(session.user.email,activityGroup)&&canUseGovernanceHub(session)){
+    if(['team','resident','substitute'].includes(activityGroup)&&registrationMailboxAllowed(session.user.email,activityGroup)&&canUseGovernanceHub(session)){
       const {functionalParticipantForms}=await import('./management-hub.js');
       if(!isCurrent())return;
       participantForms=functionalParticipantForms({
