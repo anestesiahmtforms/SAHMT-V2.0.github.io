@@ -121,7 +121,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   const effectiveKeys=await cardKeys();
   assert.equal(await page.evaluate(()=>window.mandatoryBanners),1);
   // Effective members retain read-only results and get an explicit own-form action.
-  const ownTargets={professionalRegistration:'professional',vaccination:'vaccinationHistory',climate:'climateForm',stress:'stressForm',epidemiological:'epidemiological'};
+  const ownTargets={professionalRegistration:'professional',vaccination:'vaccinationHistory'};
   for(const [key,panel] of Object.entries(ownTargets)){
    await tap('[data-fk-source="'+key+'"]');
    await page.locator('#fk-detail').waitFor();
@@ -139,6 +139,13 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    await topics.waitFor();
    assert.equal(await page.locator('.management-hub-dialog').count(),0);
    assert.equal(await page.evaluate(()=>document.activeElement.dataset.fkSource),key);
+  }
+  // Anonymized institutional surveys remain reports, without a new edit entry.
+  for(const key of ['climate','stress','epidemiological']){
+   await tap('[data-fk-source="'+key+'"]');
+   await page.locator('#fk-detail').waitFor();
+   assert.equal(await page.locator('[data-fk-edit-own]').count(),0);
+   await tap('.functional-detail-back');
   }
   await tap('[data-fk-activities]');
   await page.getByRole('button',{name:'Efetivos',exact:true}).tap();

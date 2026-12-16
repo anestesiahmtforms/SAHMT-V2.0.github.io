@@ -45,6 +45,10 @@ const sourceLabels = Object.freeze({
   epidemiological: 'Cadastro Epidemiológico',
   notifications: 'Notificações'
 });
+const ownEditableFormLabels = Object.freeze({
+  professionalRegistration:'Editar meu cadastro',
+  vaccination:'Editar meu histórico vacinal'
+});
 const sourceFolders = Object.freeze({
   performance:'funcional/desempenho',
   functionalAssessment:'funcional/desempenho',
@@ -108,7 +112,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   participantForms = {}, personalAccount = false, isScopeCurrent = () => true, entryPanel = '', onReturnToGovernance = () => {},
   onSessionRequired = () => {}, onRetry = () => {}} = {}) {
   const directEntry=rankingOnly&&['resident','substitute'].includes(activityGroup)&&['activities','dosimetry'].includes(entryPanel);
-  const forms=participantForms;
+  // Preserve the pre-existing participant flow for residents/substitutes.
+  // Only identified personal records receive a new edit action.
+  const forms=rankingOnly?participantForms:Object.fromEntries(
+    Object.entries(participantForms).filter(([key])=>Object.hasOwn(ownEditableFormLabels,key)));
   let activeForm=null;
   let disposed = false;
   let stopAuth = () => {};
@@ -1021,7 +1028,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
   }
   function formAvailable(key) {
-    return Object.hasOwn(forms,key)&&(!selection||selection===uid)&&
+    return Object.hasOwn(ownEditableFormLabels,key)&&Object.hasOwn(forms,key)&&(!selection||selection===uid)&&
       operationalContentAllowed(sourceFolders[key])&&operationalContentAllowed(forms[key].folder);
   }
   // Returning from a form preserves the current topics, session and scroll position.
@@ -1078,8 +1085,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       return;
     }
     const years=resultYears(key);
-    const canOpenForm=Object.hasOwn(forms,key)&&(!selection||selection===uid);
-    const actionLabel=key==='professionalRegistration'?'Editar meu cadastro':key==='vaccination'?'Editar meu histórico vacinal':'Abrir meu questionário';
+    const canOpenForm=Object.hasOwn(ownEditableFormLabels,key)&&Object.hasOwn(forms,key)&&(!selection||selection===uid);
+    const actionLabel=ownEditableFormLabels[key];
     const action=canOpenForm?'<button class="secondary-button" type="button" data-fk-edit-own="'+key+'"'+(formAvailable(key)?'':' hidden')+'>'+actionLabel+'</button>':'';
     detailDialog.querySelector('[data-fk-detail-body]').innerHTML=action+(years.length
       ?'<label class="functional-result-year">Ano <select data-fk-year>'+years.map(year=>'<option>'+year+'</option>').join('')+'</select></label>':'')

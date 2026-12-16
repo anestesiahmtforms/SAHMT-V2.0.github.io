@@ -906,7 +906,7 @@ test('FK waits for a confirmed summary, opens details once per batch and release
  }finally{pending.resolve(score);cleanup();}
 });
 
-test('own functional form actions preserve results and never appear for another member',async()=>{
+test('own functional editing is limited to professional registration and vaccination; surveys and other members remain read-only',async()=>{
  const participantForms={
   professionalRegistration:{folder:'consultas/cadastro-profissional'},
   vaccination:{folder:'consultas/biosseguranca/vacinacao'},
@@ -914,14 +914,16 @@ test('own functional form actions preserve results and never appear for another 
   stress:{folder:'consultas/pesquisas/estresse'},
   epidemiological:{folder:'consultas/epidemiologico'}
  };
- const f=ui({administrator:true,participantForms,folderAllowed:id=>id!=='consultas/pesquisas/estresse'});
+ const f=ui({administrator:true,participantForms,folderAllowed:id=>id!=='consultas/biosseguranca/vacinacao'});
  const cleanup=await f.run();
  try{
   for(const key of Object.keys(participantForms)){
    f.openSource(key);
    assert.match(f.detailBody.innerHTML,/data-fk-result/);
-   assert.match(f.detailBody.innerHTML,new RegExp('data-fk-edit-own="'+key+'"'));
-   if(key==='stress')assert.match(f.detailBody.innerHTML,/data-fk-edit-own="stress" hidden/);
+   if(['professionalRegistration','vaccination'].includes(key)){
+    assert.match(f.detailBody.innerHTML,new RegExp('data-fk-edit-own="'+key+'"'));
+    if(key==='vaccination')assert.match(f.detailBody.innerHTML,/data-fk-edit-own="vaccination" hidden/);
+   }else assert.doesNotMatch(f.detailBody.innerHTML,/data-fk-edit-own/);
    f.detail.close();
   }
   f.openPicker();await turn();
