@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 import {MANAGEMENT_AREA_SEED} from '../src/management-seed.js';
-import {programSections,programTheme,initialPeriod,periodKey,deadline,meetingKey,meetingAreas,statusOf,combinedRate,publicRestricted,programAccess,safeLink} from '../src/management-program.js';
+import {programSections,programTheme,initialPeriod,programYears,periodKey,deadline,meetingKey,meetingAreas,statusOf,combinedRate,publicRestricted,programAccess,safeLink} from '../src/management-program.js';
 import {plannedDeadlines} from '../src/management-planning.js';
 import {isSystemOwnerEmail,participantDisplayName} from '../src/system-account-exclusions.js';
 test('seleção por nome compartilha uma consulta na sessão e não relê perfis ao salvar',async()=>{
@@ -66,6 +66,13 @@ test('catálogo local, 3 documentos por abertura, reúso de agendas e atualizaç
  assert.deepEqual(batches,[11]);
  current=false;
  assert.throws(()=>store.read(reads[1]),/sessão/);
+});
+test('Exercício oferece cinco anos, começando em 2027 e acompanhando o calendário',()=>{
+ for(const date of ['2026-12-16','2027-01-01','2029-12-31']){
+   assert.deepEqual(programYears(date),[2027,2028,2029,2030,2031]);
+ }
+ assert.deepEqual(programYears('2030-01-01'),[2028,2029,2030,2031,2032]);
+ assert.deepEqual(programYears('2035-01-01'),[2033,2034,2035,2036,2037]);
 });
 test('uma entrega anual por área, três encontros conjuntos e dez funções',()=>{
  const deliveries=new Set(),meetings=new Set();

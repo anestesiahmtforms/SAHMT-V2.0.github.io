@@ -19,6 +19,9 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
  t.after(()=>browser.close());
  for(const width of [390,1100]){
    const page=await browser.newPage({viewport:{width,height:800}});
+   await page.clock.setFixedTime(new Date('2027-03-01T12:00:00Z'));
+   const exercise=page.getByRole('combobox',{name:'Exercício'});
+   const years=['2027','2028','2029','2030','2031'];
    const external=[];
    page.on('request',req=>{if(new URL(req.url()).hostname!=='127.0.0.1')external.push(req.url());});
    await page.goto('http://127.0.0.1:'+server.address().port);
@@ -44,6 +47,8 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
      assert.match(paths[0],/programDeliveries\/2027-S2$/);
      assert.match(paths[1],/^managementProgramMeetings\//);
      assert.equal(await page.locator('[name="half"]').count(),0);
+     assert.deepEqual(await exercise.locator('option').allTextContents(),years);
+     assert.equal(await exercise.inputValue(),'2027');
      assert.match(await page.locator('.mp-overview').innerText(),/31\/12\/2027/);
      const sections=await page.locator('.mp-grid button').evaluateAll(bs=>bs.map(b=>b.dataset.program));
      assert.equal(sections.length,10);
@@ -97,11 +102,16 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    assert.equal(await page.getByLabel('O que vamos melhorar?').isDisabled(),true);
    assert.equal(await page.getByLabel('Quem responde?').inputValue(),'Gestor');
    assert.equal(await page.getByLabel('Até quando?').inputValue(),'2027-12-31');
-   await page.getByLabel('Exercício').fill('2028');
-   await page.getByLabel('Exercício').press('Tab');
-   await page.waitForFunction(()=>document.querySelector('[name="due"]')?.max==='2028-12-31');
-   assert.equal(await page.getByLabel('O que vamos melhorar?').inputValue(),'');
-   assert.equal(await page.getByLabel('Até quando?').inputValue(),'2028-12-31');
+   for(const year of years.slice(1)){
+     await exercise.selectOption(year);
+     await page.waitForFunction(y=>document.querySelector('[name="due"]')?.max===y+'-12-31',year);
+     assert.equal(await exercise.inputValue(),year);
+     assert.deepEqual(await exercise.locator('option').allTextContents(),years);
+     assert.equal(await page.getByLabel('O que vamos melhorar?').inputValue(),'');
+     assert.equal(await page.getByLabel('Até quando?').inputValue(),year+'-12-31');
+   }
+   await exercise.selectOption('2027');
+   assert.equal(await page.getByLabel('Qual foi o resultado?').inputValue(),'Pendência resolvida');
    await page.evaluate(async()=>{
      window.controller();
      const {mountProgramBoard}=await import('/src/management-program-ui.js');
@@ -143,10 +153,14 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    assert.equal(await page.evaluate(()=>window.boardPaths.some(p=>p.endsWith('2027-S1'))),false);
    await page.locator('[data-filter="done"]').click();
    assert.equal(await page.locator('tbody tr:visible').count(),1);
-   await page.getByLabel('Exercício').fill('2028');
-   await page.getByLabel('Exercício').press('Tab');
+   assert.deepEqual(await exercise.locator('option').allTextContents(),years);
+   await exercise.selectOption('2031');
    await page.waitForFunction(()=>window.programReads===48);
    assert.equal(await page.locator('tbody tr:visible').count(),0);
+   assert.equal(await page.evaluate(()=>window.boardPaths.slice(24).every(path=>path.includes('/2031-'))),true);
+   await exercise.selectOption('2027');
+   await page.waitForFunction(()=>window.programReads===72);
+   assert.equal(await page.locator('tbody tr:visible').count(),1);
    assert.deepEqual(external,[]);
    await page.close();
  }

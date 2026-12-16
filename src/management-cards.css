@@ -219,7 +219,6 @@ body:has(.management-groups-dialog[open]) { overflow: hidden; }
 .mp h3,.mp h4,.mp p {margin:0}
 .mp-meta,.mp-period {text-align:center}
 .mp-period {display:flex;justify-content:center;align-items:end;flex-wrap:wrap;gap:12px}
-.mp-period input {max-width:8em}
 .mp-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .mp-grid button {display:flex;align-items:center;gap:10px;text-align:start;min-height:66px;white-space:normal;padding:12px;background:var(--mp-bg);color:#193448;border:1px solid #bccbd4;border-radius:14px;box-shadow:0 2px 5px #20384b15}
 .mp-grid button svg {color:var(--mp-ink);width:24px;height:24px;flex:none}
@@ -235,7 +234,8 @@ body:has(.management-groups-dialog[open]) { overflow: hidden; }
 .mp label,.mp-period label {display:grid;gap:4px;text-align:left;font-weight:600}
 .mp .mp-check {display:flex;align-items:start;gap:8px}
 .mp .mp-check input {width:auto}
-.mp input,.mp textarea,.mp select,.mp-period input,.mp-period select {box-sizing:border-box;min-width:0;width:100%;font:inherit;padding:8px;color:#16364a;background:white;border:1px solid #a7bac5;border-radius:6px}
+.mp input,.mp textarea,.mp select,.mp-period select {box-sizing:border-box;min-width:0;width:100%;font:inherit;padding:8px;color:#16364a;background:white;border:1px solid #a7bac5;border-radius:6px}
+.mp-period select {min-height:44px;min-width:7em;cursor:pointer}
 .mp textarea {min-height:4.5em}
 .mp .mp-report {padding:14px;background:white;border:1px solid #c2d5df;border-radius:12px;white-space:pre-line}
 .mp .mp-report p {margin:.45em 0}

@@ -1,7 +1,7 @@
 import {governanceIcon} from './governance-navigation.js';
 import {openAssignmentPicker} from './management-assignment-picker.js';
 import {programSections, programTheme, programAccess, periodKey, deadline, inYear, today, meetingKey, meetingLabel, meetingAreas, dateLabel, statusOf, numberOrNull, combinedRate, rateLabel, safeLink, publicRestricted} from './management-program.js';
-import {yearPath,deliveryPath,agendaPath,previousDeliveryPath} from './management-program.js';
+import {yearPath,deliveryPath,agendaPath,previousDeliveryPath,programYears} from './management-program.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const field=(name,label,value='',type='text',attr='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attr+'></label>';
@@ -10,7 +10,11 @@ const button=(action,label)=>'<button type="button" class="secondary-button" dat
 const suggestion=(action,text,label)=>'<div class="mp-suggestion"><p>'+esc(text)+'</p>'+button(action,label)+button('dismiss','Dispensar sugestão')+'</div>';
 const form=(key,inner,enabled)=>'<form data-edit="'+key+'"><fieldset '+(enabled?'':'disabled')+'>'+inner+(enabled?'<button class="primary-button">Salvar</button>':'')+'</fieldset></form>';
 const line=(name,value)=>'<p><b>'+esc(name)+'</b> '+esc(value||'—')+'</p>';
-const selectPeriod=({year})=>'<div class="mp-period">'+field('year','Exercício',year,'number','min="2027" max="9999" required')+'<span>Ciclo anual · Janeiro a dezembro</span></div>';
+function selectPeriod({year}) {
+  const options=programYears().map(y=>'<option value="'+y+'"'+(year===y?' selected':'')+'>'+y+'</option>').join('');
+  return '<div class="mp-period"><label>Exercício<select name="year">'+options+'</select></label>'+
+    '<span>Ciclo anual · Janeiro a dezembro</span></div>';
+}
 const nameFor=(uid,user)=>uid===user.uid?(user.displayName||uid):uid;
 const personName=(area,uid,user)=>uid===user.uid?user.displayName:area.programNames?.[uid]!==uid?area.programNames?.[uid]:'';
 const managers=(area,user)=>(area.managerUids||[]).map(uid=>personName(area,uid,user)||'Gestor vinculado').join(', ')||'Sem gestor vinculado';
@@ -217,9 +221,13 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     });
   }
   function change(e){
-    if(!active()||busy)return;
+    if(!active())return;
+    if(busy){
+      if(e.target.name==='year')e.target.value=String(period.year);
+      return;
+    }
     if(e.target.name==='status'){e.target.form.elements.result.required=e.target.value==='Concluída';return;}
-    if(!e.target.closest('.mp-period')||!e.target.checkValidity())return;
+    if(e.target.name!=='year'||!e.target.closest('.mp-period')||!programYears().includes(Number(e.target.value)))return;
     period.year=Number(e.target.value);
     onPeriod(period);void load();
   }
@@ -312,7 +320,11 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
     filterRows();
   }
   panel.addEventListener('toggle',show);
-  panel.addEventListener('change',e=>{if(e.target.checkValidity()){period.year=Number(e.target.value);void show();}});
+  panel.addEventListener('change',e=>{
+    if(e.target.name!=='year'||!programYears().includes(Number(e.target.value)))return;
+    period.year=Number(e.target.value);
+    void show();
+  });
   out.addEventListener('click',e=>{
     const target=e.target.closest('button');
     if(target?.dataset.filter){filter=target.dataset.filter;filterRows();return;}
