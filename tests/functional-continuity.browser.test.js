@@ -61,7 +61,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export function assertOperationalContentAllowed(){}
   `,
   'functional-results.js':`
-    export const functionalResponseTopics=['climate'],functionalSurveyTopics=['climate'],resultYears=[];
+    export const functionalResponseTopics=['climate'],functionalSurveyTopics=['climate'],resultYears=()=>[];
     export async function loadFunctionalResponseStatus(){return new Promise(done=>{window.finishStatus=()=>done('complete');});}
     export async function loadFunctionalResult(){}
     export function renderFunctionalResult(){return '';}
@@ -120,6 +120,33 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   const cardKeys=()=>topics.locator('[data-fk-source]').evaluateAll(items=>items.map(item=>item.dataset.fkSource));
   const effectiveKeys=await cardKeys();
   assert.equal(await page.evaluate(()=>window.mandatoryBanners),1);
+  // Effective members retain read-only results and get an explicit own-form action.
+  const ownTargets={professionalRegistration:'professional',vaccination:'vaccinationHistory'};
+  for(const [key,panel] of Object.entries(ownTargets)){
+   await tap('[data-fk-source="'+key+'"]');
+   await page.locator('#fk-detail').waitFor();
+   const edit=page.locator('[data-fk-edit-own="'+key+'"]');
+   await edit.waitFor();
+   if(key==='professionalRegistration'){
+    await page.evaluate(()=>{window.disabledFolder='consultas/cadastro-profissional';window.notifyFolders();});
+    await edit.waitFor({state:'hidden'});
+    await page.evaluate(()=>{window.disabledFolder='';window.notifyFolders();});
+    await edit.waitFor();
+   }
+   await edit.tap();
+   await page.locator('.management-hub-dialog[data-panel="'+panel+'"]').waitFor();
+   await tap('[data-hub-back]');
+   await topics.waitFor();
+   assert.equal(await page.locator('.management-hub-dialog').count(),0);
+   assert.equal(await page.evaluate(()=>document.activeElement.dataset.fkSource),key);
+  }
+  // Anonymized institutional surveys remain reports, without a new edit entry.
+  for(const key of ['climate','stress','epidemiological']){
+   await tap('[data-fk-source="'+key+'"]');
+   await page.locator('#fk-detail').waitFor();
+   assert.equal(await page.locator('[data-fk-edit-own]').count(),0);
+   await tap('.functional-detail-back');
+  }
   await tap('[data-fk-activities]');
   await page.getByRole('button',{name:'Efetivos',exact:true}).tap();
   await tap('[data-fk-activity-person="'+uid+'"]');

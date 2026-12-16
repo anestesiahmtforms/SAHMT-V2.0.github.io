@@ -45,6 +45,10 @@ const sourceLabels = Object.freeze({
   epidemiological: 'Cadastro Epidemiológico',
   notifications: 'Notificações'
 });
+const ownEditableFormLabels = Object.freeze({
+  professionalRegistration:'Editar meu cadastro',
+  vaccination:'Editar meu histórico vacinal'
+});
 const sourceFolders = Object.freeze({
   performance:'funcional/desempenho',
   functionalAssessment:'funcional/desempenho',
@@ -79,10 +83,10 @@ function sourceCards(performanceAllowed,responseStatuses,rankingOnly,forms) {
     (!rankingOnly||key==='dosimetry'||Object.hasOwn(forms,key))&&(key!=='performance'||performanceAllowed))
     .sort((a,b)=>Number(responseStatuses[a]==='complete')-Number(responseStatuses[b]==='complete'));
   return '<div class="functional-source-grid">' + keys.map(key => {
-    const state=operationalFolderState(forms[key]?.folder||sourceFolders[key]);
+    const state=operationalFolderState((rankingOnly&&forms[key]?.folder)||sourceFolders[key]);
     const responseStatus=responseStatuses[key]&&responseStatusAllowed(key)?responseStatuses[key]:'';
     const label=responseStatusLabels[responseStatus]||'';
-    return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" '+(forms[key]?'':'aria-controls="fk-detail" ')+'data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
+    return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" '+(rankingOnly&&forms[key]?'':'aria-controls="fk-detail" ')+'data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
       + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>Atividades e avaliação funcional</small>':key==='functionalAssessment'&&!evaluationEnabled?'<small>Em preparação</small>':'')+'</span>'
       + '<span class="functional-chevron" aria-hidden="true">›</span>'
       + '<span class="functional-response-status'+(responseStatus==='complete'?' sr-only':'')+'"'+(label?'':' hidden')+'>'+label+'</span></button></div>';
@@ -108,7 +112,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   participantForms = {}, personalAccount = false, isScopeCurrent = () => true, entryPanel = '', onReturnToGovernance = () => {},
   onSessionRequired = () => {}, onRetry = () => {}} = {}) {
   const directEntry=rankingOnly&&['resident','substitute'].includes(activityGroup)&&['activities','dosimetry'].includes(entryPanel);
-  const forms=rankingOnly?participantForms:{};
+  // Preserve the pre-existing participant flow for residents/substitutes.
+  // Only identified personal records receive a new edit action.
+  const forms=rankingOnly?participantForms:Object.fromEntries(
+    Object.entries(participantForms).filter(([key])=>Object.hasOwn(ownEditableFormLabels,key)));
   let activeForm=null;
   let disposed = false;
   let stopAuth = () => {};
@@ -244,8 +251,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     });
     if(administrator)root.addEventListener('change', onSubjectChange);
     const folderAccess=()=>Object.fromEntries(Object.keys(sourceFolders).map(key=>{
-      const id=forms[key]?.folder||sourceFolders[key];
-      return [key,{allowed:operationalContentAllowed(id),state:operationalFolderState(id)}];
+      const id=(rankingOnly&&forms[key]?.folder)||sourceFolders[key];
+      return [key,{allowed:operationalContentAllowed(id),state:operationalFolderState(id),
+        formAllowed:formAvailable(key)}];
     }));
     let folders=folderAccess();
     cleanup.updateFunctionalView=()=>{
@@ -260,11 +268,16 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         detailDialog.querySelector('#fk-detail-title').removeAttribute('data-fk-ranking-title');
         openActivities();
       }
-      if(activeForm&&folders[activeForm.key].allowed!==next[activeForm.key].allowed)activeForm.close();
+      if(activeForm&&(folders[activeForm.key].allowed!==next[activeForm.key].allowed||
+        !rankingOnly&&!next[activeForm.key].formAllowed))activeForm.close();
+      if(!rankingOnly&&detailDialog.open){
+        const button=detailDialog.querySelector('[data-fk-edit-own]');
+        if(button)button.hidden=!next[active]?.formAllowed;
+      }
       if(Object.keys(next).some(key=>folders[key].allowed!==next[key].allowed||folders[key].state!==next[key].state)){
-        folders=next;
         renderSourceCards();
       }
+      folders=next;
       return true;
     };
     // This endpoint generates the first FK profile. Its current sources are
@@ -717,6 +730,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     responseStatuses={};
     selection=value;
     if(detailDialog?.open)detailDialog.close();
+    activeForm?.close();
     showOwner(member?.name||displayName||'Meu perfil',member?.group||activityGroup);
     const pickerButton=root.querySelector('[data-fk-team]');
     if(pickerButton){
@@ -1013,9 +1027,13 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       }
     }
   }
+  function formAvailable(key) {
+    return Object.hasOwn(ownEditableFormLabels,key)&&Object.hasOwn(forms,key)&&(!selection||selection===uid)&&
+      operationalContentAllowed(sourceFolders[key])&&operationalContentAllowed(forms[key].folder);
+  }
   // Returning from a form preserves the current topics, session and scroll position.
   function openParticipantForm(key) {
-    if(activeForm||detailDialog.open||!Object.hasOwn(forms,key)||!ownSession())return;
+    if(activeForm||detailDialog.open||!Object.hasOwn(forms,key)||!ownSession()||(!rankingOnly&&!formAvailable(key)))return;
     const host=root.ownerDocument.createElement('div');
     root.append(host);
     let unmount;
@@ -1026,10 +1044,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(!ownSession())return;
       const status=root.querySelector('[data-fk-refresh-status]');
       if(status)status.textContent=completed?'Sua participação foi registrada.':'';
+      if(!rankingOnly)void refreshResponseStatuses();
       root.querySelector('[data-fk-source="'+key+'"]')?.focus({preventScroll:true});
     };
     activeForm={key,close};
-    unmount=forms[key].mount(host,close,()=>activeForm?.close===close&&ownSession());
+    unmount=forms[key].mount(host,close,()=>activeForm?.close===close&&ownSession()&&(rankingOnly||formAvailable(key)));
   }
 
   function openSourcePanel(key) {
@@ -1066,7 +1085,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       return;
     }
     const years=resultYears(key);
-    detailDialog.querySelector('[data-fk-detail-body]').innerHTML=(years.length
+    const canOpenForm=Object.hasOwn(ownEditableFormLabels,key)&&Object.hasOwn(forms,key)&&(!selection||selection===uid);
+    const actionLabel=ownEditableFormLabels[key];
+    const action=canOpenForm?'<button class="secondary-button" type="button" data-fk-edit-own="'+key+'"'+(formAvailable(key)?'':' hidden')+'>'+actionLabel+'</button>':'';
+    detailDialog.querySelector('[data-fk-detail-body]').innerHTML=action+(years.length
       ?'<label class="functional-result-year">Ano <select data-fk-year>'+years.map(year=>'<option>'+year+'</option>').join('')+'</select></label>':'')
       +'<div data-fk-result aria-live="polite"></div>';
     detailDialog.showModal();
@@ -1169,8 +1191,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     const teamButton=event.target.closest('[data-fk-team]');
     if(teamButton&&administrator&&ownSession()){void openTeamPicker(teamButton);return;}
+    const editButton=event.target.closest('[data-fk-edit-own]');
+    if(editButton&&ownSession()&&detailDialog.open&&openSource===editButton.dataset.fkEditOwn&&formAvailable(openSource)){
+      const key=openSource;
+      switchDetail(()=>openParticipantForm(key));
+      return;
+    }
     const sourceButton=event.target.closest('[data-fk-source]');
-    if(sourceButton&&Object.hasOwn(forms,sourceButton.dataset.fkSource))return openParticipantForm(sourceButton.dataset.fkSource);
+    if(sourceButton&&rankingOnly&&Object.hasOwn(forms,sourceButton.dataset.fkSource))return openParticipantForm(sourceButton.dataset.fkSource);
     if(sourceButton&&ownSession()&&hasSource(sourceButton.dataset.fkSource)){
       switchDetail(()=>openSourcePanel(sourceButton.dataset.fkSource));
     }
