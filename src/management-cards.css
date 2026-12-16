@@ -321,18 +321,99 @@ dialog.mp-picker::backdrop{background:#10293888}
   height:fit-content!important;max-height:calc(100dvh - 2 * var(--edge-y))!important;
   overflow:hidden!important;
 }
-#management-groups-dialog .management-groups-header {padding:9px 6px}
-#management-groups-dialog h1 {font-size:clamp(1rem,4vw,1.25rem);line-height:1.15}
-#management-groups-dialog .management-groups-scroll {padding:8px;scrollbar-gutter:auto}
-#management-groups-dialog .management-groups-footer {padding:6px 8px}
-#management-groups-dialog #module-content {margin:0;min-height:0}
-#management-groups-dialog .management-groups-footer {display:flex;gap:8px}
+/* Catálogo de Gestão. A altura disponível define a distribuição dos cartões. */
+#management-groups-dialog {
+  --space:clamp(10px,3.2vw,18px);
+  border:1px solid #d7e4ee;border-radius:24px;background:#fcfdff;
+  height:min(96dvh,960px,100dvh - 2 * var(--edge-y))!important;
+}
+#management-groups-dialog .management-groups-header {
+  display:flex;justify-content:center;align-items:center;gap:11px;
+  padding:clamp(12px,2dvh,20px) 8px;border:0;background:linear-gradient(110deg,#123559,#195b82);
+}
+#management-groups-dialog .management-groups-header::before {
+  content:"";width:8px;height:8px;border-radius:2px;background:#effaff;
+  box-shadow:10px 0 #9dd9eb,0 10px #9dd9eb,10px 10px #effaff;margin:0 10px 10px 0;
+}
+#management-groups-dialog #management-groups-title {
+  font-size:clamp(1rem,4vw,1.2rem);font-weight:750;line-height:1.2;letter-spacing:.055em;
+  background:none!important;color:white!important;padding:0;min-height:0;
+}
+#management-groups-dialog .management-groups-scroll {padding:var(--space);scrollbar-gutter:auto;container:groups-list / size}
+#management-groups-dialog #module-content {margin:0;min-height:0;height:100%;display:flex;flex-direction:column}
+#management-groups-dialog .area-grid {
+  display:grid;flex:1 0 auto;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);
+  gap:clamp(7px,1.15dvh,12px);
+}
+#management-groups-dialog .management-area-card {
+  --tint:#dfedff;--edge:#c5daf2;
+  min-width:0;min-height:44px;padding:5px 7px;border-radius:16px;gap:5px;
+  flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  background:var(--tint)!important;border:1px solid var(--edge)!important;
+  box-shadow:0 2px 4px #20384b0d!important;color:#193448!important;white-space:normal;
+}
+#management-groups-dialog .management-area-card:has(.management-area-icon--teal) {--tint:#def3ed;--edge:#c1e4d9}
+#management-groups-dialog .management-area-card:has(.management-area-icon--plum) {--tint:#eee8fb;--edge:#ddd3f1}
+#management-groups-dialog .management-area-card:has(.management-area-icon--gold) {--tint:#fff2d7;--edge:#f2deb7}
+#management-groups-dialog .management-area-card:has(.management-area-icon--coral) {--tint:#fce8e2;--edge:#f3d4ca}
+#management-groups-dialog .management-area-card::before,
+#management-groups-dialog .management-area-card :is(.arrow,small) {display:none}
+#management-groups-dialog .management-area-card strong {
+  font-size:clamp(.8rem,3.55vw,1rem);font-weight:700;line-height:1.18;text-wrap:balance;overflow-wrap:anywhere;
+}
+#management-groups-dialog .management-area-icon {
+  display:grid;flex:none;width:clamp(22px,3.2dvh,32px);height:clamp(22px,3.2dvh,32px);
+  background:none;box-shadow:none;border:none;
+}
+#management-groups-dialog .management-area-icon svg {width:100%;height:100%}
+#management-groups-dialog .management-area-card:is(.is-selected,:focus-visible) {outline:2px solid #24618a;outline-offset:1px}
+#management-groups-dialog .management-groups-footer {
+  display:grid;gap:8px;padding:10px var(--space);border-top:1px solid #dbe6ee;background:#f0f5f9;
+}
 #management-groups-dialog #management-actions-open {display:none}
 #management-groups-dialog:has(#management-actions :is(.evaluation-management-launch,.mp-board,.mp-assign-launch)) #management-actions-open {
-  display:flex;align-items:center;justify-content:center;flex:2 1 0;min-width:0;
-  font-size:clamp(.78rem,3.4vw,.95rem);padding:5px;white-space:normal;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  border:1px solid #c4dbea!important;color:#215777!important;background:#e0eef7!important;
+  padding:8px;min-height:46px;border-radius:14px;box-shadow:none!important;font-size:.86rem;letter-spacing:.035em;
 }
-#management-groups-dialog .management-home-button {flex:1 1 0;min-width:0;padding:5px}
+#management-actions-open::after {content:"";width:7px;height:7px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(-45deg) translateY(2px)}
+#management-groups-dialog .management-home-button {
+  background:transparent!important;color:#375570!important;box-shadow:none!important;border:none!important;
+  padding:5px;font-size:.82rem;letter-spacing:.05em;
+}
+@media(max-height:800px) {
+  #management-groups-dialog .management-area-card {padding:3px 4px;gap:2px}
+  #management-groups-dialog .management-groups-footer {gap:2px;padding-block:5px}
+  #management-groups-dialog .management-area-card strong {font-size:.81rem}
+}
+@media(max-height:700px) {
+  #management-groups-dialog .management-area-icon {display:none}
+  #management-groups-dialog .area-grid {grid-auto-rows:auto;gap:6px}
+  #management-groups-dialog .management-groups-scroll {padding:8px}
+  #management-groups-dialog .management-area-card {border-radius:12px}
+}
+@media(orientation:landscape) and (max-height:540px) {
+  #management-groups-dialog .area-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  #management-groups-dialog .management-area-card strong {font-size:.78rem}
+  #management-groups-dialog .management-groups-header {padding:7px}
+  #management-groups-dialog .management-groups-footer {display:flex;gap:6px}
+  #management-groups-dialog .management-home-button {flex:1}
+  #management-groups-dialog #management-actions-open {flex:2}
+}
+@container groups-list (max-height:710px) {
+  #management-groups-dialog .area-grid {gap:8px}
+  #management-groups-dialog .management-area-card {gap:3px;padding:3px 5px}
+  #management-groups-dialog .management-area-icon {width:23px;height:23px}
+  #management-groups-dialog .management-area-card strong {font-size:clamp(.8rem,3.5vw,.9rem)}
+}
+@container groups-list (max-height:560px) {
+  #management-groups-dialog .area-grid {gap:6px}
+  #management-groups-dialog .management-area-icon {width:19px;height:19px}
+  #management-groups-dialog .management-area-card strong {font-size:.8rem}
+}
+@container groups-list (max-height:465px) {
+  #management-groups-dialog .management-area-icon {display:none}
+}
 #management-actions {
   position:fixed;inset:0!important;margin:auto!important;box-sizing:border-box;
   width:min(400px,100vw - 28px)!important;max-width:none!important;height:fit-content!important;
@@ -375,19 +456,17 @@ dialog.mp-picker::backdrop{background:#10293888}
   #management-actions[open] {gap:6px}
   #management-actions :is(.evaluation-management-launch,.mp-assign-launch,.mp-board summary) {min-height:44px}
 }
-#management-groups-dialog .area-grid,.mp-dialog .mp-grid {
+.mp-dialog .mp-grid {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(5px,1dvh,10px);
 }
-#management-groups-dialog .management-area-card,.mp-dialog .mp-grid button {
+.mp-dialog .mp-grid button {
   min-width:0;min-height:clamp(44px,9.8dvh,84px);padding:4px 6px;gap:6px;border-radius:13px;
   flex-direction:row;align-items:center;justify-content:flex-start;text-align:left;white-space:normal;
 }
-#management-groups-dialog .management-area-card strong,.mp-dialog .mp-grid button span {
+.mp-dialog .mp-grid button span {
   font-size:clamp(.8rem,3.5vw,.96rem);line-height:1.15;text-wrap:balance;overflow-wrap:anywhere;
 }
-#management-groups-dialog .management-area-icon {width:32px;height:32px;flex-basis:32px;border-radius:10px}
-#management-groups-dialog .management-area-icon svg,.mp-dialog .mp-grid button svg {width:20px;height:20px}
-#management-groups-dialog .management-area-card :is(.arrow,small) {display:none}
+.mp-dialog .mp-grid button svg {width:20px;height:20px}
 .management-area-dialog.mp-dialog:has(.mp-grid) {padding:8px;gap:5px}
 .mp-dialog:has(.mp-grid) .management-area-dialog__header {padding:3px 0 6px;text-wrap:balance}
 .mp-dialog:has(.mp-grid) .management-area-dialog__body {scrollbar-gutter:auto}
@@ -407,16 +486,15 @@ dialog.mp-picker::backdrop{background:#10293888}
 .mp-summary[open]~.mp-grid,.mp-summary[open]~[data-program=legacy] {display:none}
 .mp:has(>.mp-summary[open])>[data-program=refresh] {grid-area:auto/1/auto/-1}
 @media(max-width:440px),(max-height:540px) {
-  #management-groups-dialog .management-area-icon,.mp-dialog .mp-grid button svg {display:none}
-  #management-groups-dialog .management-area-card,.mp-dialog .mp-grid button {text-align:center;justify-content:center}
+  .mp-dialog .mp-grid button svg {display:none}
+  .mp-dialog .mp-grid button {text-align:center;justify-content:center}
 }
 @media(max-height:750px) {
-  #management-groups-dialog .management-area-card,.mp-dialog .mp-grid button {min-height:clamp(44px,8.8dvh,60px);padding:2px 4px}
+  .mp-dialog .mp-grid button {min-height:clamp(44px,8.8dvh,60px);padding:2px 4px}
 }
 @media(orientation:landscape) and (max-height:540px) {
-  #management-groups-dialog .area-grid,.mp-dialog .mp-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
-  #management-groups-dialog .management-area-card strong,.mp-dialog .mp-grid button span {font-size:.78rem}
-  #management-groups-dialog .management-groups-header,#management-groups-dialog .management-groups-footer {padding:3px}
+  .mp-dialog .mp-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .mp-dialog .mp-grid button span {font-size:.78rem}
 }
 .mp:has(>.mp-grid)>.mp-period label {white-space:nowrap;width:auto}
 .mp:has(>.mp-grid)>.mp-period select {width:6em}
@@ -430,9 +508,4 @@ dialog.mp-picker::backdrop{background:#10293888}
   .management-area-dialog.mp-dialog:has(.mp-grid) {padding:4px;gap:3px}
   .mp-dialog:has(.mp-grid) .management-area-dialog__header h2 {font-size:.9rem}
   .mp-dialog:has(.mp-grid) .management-area-dialog__footer {padding:2px 0 0}
-}
-@media(min-width:360px) and (max-width:440px) and (min-height:750px) {
-  #management-groups-dialog .management-area-card {flex-direction:column;gap:3px;padding:3px 4px}
-  #management-groups-dialog .management-area-icon {display:grid;width:24px;height:24px;flex-basis:24px;border-radius:8px;box-shadow:none}
-  #management-groups-dialog .management-area-icon svg {width:17px;height:17px}
 }
