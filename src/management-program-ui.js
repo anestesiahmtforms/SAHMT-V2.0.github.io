@@ -155,7 +155,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     if(!active())return;
     const presenting=section==='present';
     root.innerHTML='<div class="mp">'+(!presenting?selectPeriod(period)+
-      (!section?overview():'<p class="mp-meta">'+esc(managers(area,user))+' · '+statusTag(row)+'</p>'):'')+
+      (!section?'<details class="mp-summary"><summary>Resumo anual · '+statusTag(row)+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(managers(area,user))+' · '+statusTag(row)+'</p>'):'')+
       (sectionTitle()?'<h3>'+sectionTitle()+'</h3>':'')+body()+'<p data-notice role="status">'+esc(message)+'</p>'+(!presenting?button('refresh','Atualizar'):'')+'</div>';
   }
   async function load(refresh=false){
@@ -189,6 +189,8 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   let previousSection='';
   function back(){
     if(busy)return true;
+    const summary=root.querySelector('.mp-summary[open]');
+    if(!section&&summary){summary.open=false;return true;}
     if(!section)return false;
     section=previousSection;previousSection='';message='';void load();return true;
   }
