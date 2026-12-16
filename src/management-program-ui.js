@@ -1,7 +1,7 @@
 import {governanceIcon} from './governance-navigation.js';
 import {openAssignmentPicker} from './management-assignment-picker.js';
 import {programSections, programTheme, programAccess, periodKey, deadline, inYear, today, meetingKey, meetingLabel, meetingAreas, dateLabel, statusOf, numberOrNull, combinedRate, rateLabel, safeLink, publicRestricted} from './management-program.js';
-import {yearPath,deliveryPath,agendaPath,indicatorForPeriod} from './management-program.js';
+import {yearPath,deliveryPath,agendaPath,previousDeliveryPath} from './management-program.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const field=(name,label,value='',type='text',attr='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attr+'></label>';
@@ -10,7 +10,7 @@ const button=(action,label)=>'<button type="button" class="secondary-button" dat
 const suggestion=(action,text,label)=>'<div class="mp-suggestion"><p>'+esc(text)+'</p>'+button(action,label)+button('dismiss','Dispensar sugestão')+'</div>';
 const form=(key,inner,enabled)=>'<form data-edit="'+key+'"><fieldset '+(enabled?'':'disabled')+'>'+inner+(enabled?'<button class="primary-button">Salvar</button>':'')+'</fieldset></form>';
 const line=(name,value)=>'<p><b>'+esc(name)+'</b> '+esc(value||'—')+'</p>';
-const selectPeriod=({year,half})=>'<div class="mp-period">'+field('year','Exercício',year,'number','min="2027" max="9999" required')+'<label>Semestre<select name="half"><option value="1" '+(half===1?'selected':'')+'>1º · Janeiro a junho</option><option value="2" '+(half===2?'selected':'')+'>2º · Julho a dezembro</option></select></label></div>';
+const selectPeriod=({year})=>'<div class="mp-period">'+field('year','Exercício',year,'number','min="2027" max="9999" required')+'<span>Ciclo anual · Janeiro a dezembro</span></div>';
 const nameFor=(uid,user)=>uid===user.uid?(user.displayName||uid):uid;
 const personName=(area,uid,user)=>uid===user.uid?user.displayName:area.programNames?.[uid]!==uid?area.programNames?.[uid]:'';
 const managers=(area,user)=>(area.managerUids||[]).map(uid=>personName(area,uid,user)||'Gestor vinculado').join(', ')||'Sem gestor vinculado';
@@ -20,13 +20,13 @@ const statusTag=row=>{
   return '<span class="mp-status mp-status--'+color+'">'+esc(state)+'</span>';
 };
 const cohortLabel=rows=>rows.map(a=>esc(a.name)).join(' · ');
-function publishedSummary(area,row,annual,half) {
+function publishedSummary(area,row,annual) {
   const restricted=publicRestricted(area.id);
   const allowed=row.share===true&&!restricted;
   return line('Situação',statusOf(row))+
     line('Ação',allowed?row.title:row.publicTitle|| (row.title?'Ação registrada na ficha restrita':'Sem planejamento'))+
     line('Resultado',allowed?row.result:row.publicResult|| (row.result?'Resultado registrado na ficha restrita':'Sem resultado registrado'))+
-    (allowed&&indicatorForPeriod(annual,half,row)?line(annual.indicator,rateLabel(combinedRate([row],annual.indicator))):'')+
+    (allowed&&annual.indicator?line(annual.indicator,rateLabel(combinedRate([row],annual.indicator))):'')+
     (row.decision?line('Decisão necessária',allowed?row.decision:(row.publicDecision||'Aguardando decisão da Coordenação')):'');
 }
 function showPrint(html){
@@ -44,29 +44,37 @@ function showPrint(html){
 }
 export function mountProgram(root,{area,profile,user,store,period,current,can,openLegacy,onPeriod,saveAssignments}) {
   let section='',epoch=0,closed=false,busy=false,legacyAvailable=false,legacyStatus='';
-  let annual={},row={},meeting={},other={},reportAnnual=false,message='';
+  let annual={},row={},meeting={},previous={},message='';
   const access=()=>programAccess(area,profile,user.uid);
   const theme=programTheme(area.id);
   const active=()=>!closed&&current()&&root.isConnected;
   const valid=n=>active()&&epoch===n;
   const year=()=>yearPath(area.id,period.year);
-  const delivery=(half=period.half)=>deliveryPath(area.id,periodKey(period.year,half));
-  const agenda=()=>agendaPath(meetingKey(area.id,period.year,period.half));
-  const dateBounds=()=> 'min="'+period.year+'-01-01" max="'+period.year+'-12-31"';
+  const delivery=()=>deliveryPath(area.id,periodKey(period.year));
+  const agenda=()=>agendaPath(meetingKey(area.id,period.year));
+  const dateBounds=(start='01-01')=> 'min="'+period.year+'-'+start+'" max="'+period.year+'-12-31"';
   const ownerDefault=()=>area.managerUids?.length?personName(area,area.managerUids.includes(user.uid)?user.uid:area.managerUids[0],user)||'':'';
   const sectionTitle=()=>programSections.find(s=>s[0]===section)?.[1];
-  const annualRows=()=>period.half===1?[row,other]:[other,row];
-  const safeReport=()=>{
-    const rows=reportAnnual?annualRows():[row];
-    return '<h2>'+esc(area.name)+'</h2><p>'+period.year+(reportAnnual?' · Encerramento anual':' · '+period.half+'º semestre')+'</p>'+rows.map((r,i)=>'<article><h3>'+(reportAnnual?i+1:period.half)+'º semestre</h3>'+(r.status==='Concluída'?'':'<p>Parcial até '+dateLabel(today())+'</p>')+publishedSummary(area,r,annual,reportAnnual?i+1:period.half)+'</article>').join('')+
-      (reportAnnual&&annual.indicator&&!publicRestricted(area.id)&&rows.every(r=>!r.title||r.share===true)?line('Taxa consolidada · '+annual.indicator,rateLabel(combinedRate(rows,annual.indicator))):'');
-  };
+  const safeReport=()=>'<h2>'+esc(area.name)+'</h2><p>Relatório anual · '+period.year+'</p><article>'+
+    (row.status==='Concluída'?'':'<p>Parcial até '+dateLabel(today())+'</p>')+publishedSummary(area,row,annual)+'</article>';
+  function previousRecord(){
+    if(!Object.keys(previous).length)return '';
+    const fields=[['Ação',previous.title],['Responsável',previous.owner],['Prazo',dateLabel(previous.due)],
+      ['Situação',previous.status],['Resultado',previous.result],['Decisão',previous.decision],['Risco',previous.risk],
+      ['Evidência',previous.evidence],['Indicador',previous.measuredFor],['Numerador',previous.num],['Denominador',previous.den],
+      ['Exceção da ação',previous.actionException],['Exceção do indicador',previous.indicatorException],
+      ['Parcial',previous.quarterResult],['Indicador parcial',previous.quarterFor],['Numerador parcial',previous.quarterNum],
+      ['Denominador parcial',previous.quarterDen],['Ata',dateLabel(previous.minuteDate)],['Decisão da ata',previous.minuteDecision],
+      ['Responsável pela decisão',previous.minuteOwner]];
+    return '<details><summary>Ficha anterior de janeiro a junho · Somente leitura</summary>'+
+      fields.filter(([,v])=>v||v===0).map(([label,v])=>line(label,String(v))).join('')+'</details>';
+  }
   function actionForm() {
-    const complete=row.status==='Concluída',indicator=indicatorForPeriod(annual,period.half,row);
-    const base=line('Periodicidade',row.actionException?'Trimestral · exceção autorizada':'Semestral')+field('title','O que vamos melhorar?',row.title,'text','maxlength="240" required')+
-      (!row.title&&access().write?suggestion('suggest',theme[1],'Usar sugestão da área')+(period.half===2&&other.title?button('continue','Continuar a ação do 1º semestre'):''):'')+
+    const complete=row.status==='Concluída',indicator=annual.indicator;
+    const base=line('Periodicidade','Anual')+field('title','O que vamos melhorar?',row.title,'text','maxlength="240" required')+
+      (!row.title&&access().write?suggestion('suggest',theme[1],'Usar sugestão da área'):'')+
       field('owner','Quem responde?',row.owner||ownerDefault(),'text','maxlength="160" required')+
-      field('due','Até quando?',row.due||deadline(period.year,period.half),'date',dateBounds()+' required')+
+      field('due','Até quando?',row.due||deadline(period.year),'date',dateBounds()+' required')+
       '<label>Situação<select name="status">'+['Planejada','Em andamento','Concluída'].map(s=>'<option '+(s===row.status?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'+
       memo('result','Qual foi o resultado?',row.result,'maxlength="1800" '+(complete?'required':''))+
       '<details '+(row.decision||row.evidence?'open':'')+'><summary>Decisão e evidência (opcionais)</summary>'+
@@ -92,9 +100,9 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   }
   function quarter(){
     if(!row.actionException&&!(annual.indicator&&row.indicatorException))return '';
-    return '<h4>Atualização de '+(period.half===1?'março':'setembro')+'</h4>'+form('quarter',(row.actionException?memo('quarterResult','Resultado parcial da ação',row.quarterResult,'maxlength="1200"'):'')+
+    return '<h4>Acompanhamento trimestral autorizado</h4>'+form('quarter',(row.actionException?memo('quarterResult','Resultado parcial da ação',row.quarterResult,'maxlength="1200"'):'')+
       (row.indicatorException&&annual.indicator?measurement(annual.indicator,row.quarterFor===annual.indicator?row.quarterNum:null,row.quarterFor===annual.indicator?row.quarterDen:null):''),access().write&&row.status!=='Concluída')+
-      '<p>A entrega de '+(period.half===1?'junho':'dezembro')+' já vale como a segunda atualização.</p>';
+      '<p>Atualize a parcial a cada trimestre. Registre o resultado anual na ficha da ação.</p>';
   }
   function body(){
     const write=access().write,coord=access().coord;
@@ -102,27 +110,28 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       case 'identity':return line('Finalidade',area.description||theme[0])+line('Gestor',managers(area,user))+line('Integrantes',(area.memberUids||[]).map(id=>personName(area,id,user)||'Integrante vinculado').join(', ')||'Sem integrantes vinculados')+
         (can('managementManage')&&can('usersManage')?button('managers','Cadastrar gestores')+button('members','Editar integrantes'):
         can('managementManage')?'<details><summary>Editar vínculos da área</summary>'+form('assign',memo('managerUids','UIDs dos gestores',(area.managerUids||[]).join('\n'))+memo('memberUids','UIDs dos integrantes',(area.memberUids||[]).join('\n')),true)+'</details>':'');
-      case 'annual':return form('annual',memo('priority','Prioridade do ano',annual.priority,'maxlength="500"'),write)+annualRows().map((r,i)=>line((i+1)+'º semestre',r.title? r.title+' · '+statusOf(r):'Sem planejamento')).join('');
+      case 'annual':return form('annual',memo('priority','Prioridade do ano',annual.priority,'maxlength="500"'),write)+
+        line('Ação anual',row.title?row.title+' · '+statusOf(row):'Sem planejamento')+previousRecord();
       case 'action':return (!row.title&&write?'<p class="mp-tip">Defina a melhoria, o responsável e o prazo. Para concluir, selecione “Concluída” e registre o resultado.</p>':'')+actionForm()+exceptions()+quarter();
-      case 'routine':return line('Entrega semestral',dateLabel(row.due||deadline(period.year,period.half)))+
-        (row.actionException||row.indicatorException?line('Atualização trimestral',dateLabel(period.year+(period.half===1?'-03-31':'-09-30'))):'')+
-        line('Reunião conjunta',meetingLabel(area.id,period.year,period.half,meeting))+
+      case 'routine':return line('Entrega anual',dateLabel(row.due||deadline(period.year)))+
+        (row.actionException||row.indicatorException?line('Acompanhamento trimestral','Março, junho e setembro. Encerramento em dezembro.'):'')+
+        line('Reunião conjunta',meetingLabel(area.id,period.year,meeting))+
         (legacyAvailable?button('legacy','Atividades e conteúdo preexistente'):can('admin')?
           (legacyStatus==='empty'?'<p>Nenhuma atividade anterior encontrada.</p>':
           legacyStatus==='loading'?'<p>Consultando atividades…</p>':button('checkLegacy',legacyStatus==='failed'?'Falha ao consultar. Tentar novamente':'Consultar atividades anteriores')):'');
       case 'indicator':return form('indicator',field('indicator','Indicador anual opcional',annual.indicator,'text','maxlength="160"')+(!annual.indicator&&write?suggestion('suggestIndicator',theme[2],'Usar sugestão de indicador'):'')+
-        '<label>Atualização do indicador<select name="frequency"><option value="SEMIANNUAL">Semestral</option><option value="YEARLY" '+(annual.frequency==='YEARLY'?'selected':'')+'>Anual · dezembro</option></select></label>'+
+        line('Atualização do indicador','Anual · dezembro')+
         field('target','Meta validada (opcional)',annual.target,'text','maxlength="120"')+field('source','Link da fonte autorizada (opcional)',annual.source,'url','maxlength="800"'),write)+
         (annual.source?'<a href="'+esc(safeLink(annual.source))+'" target="_blank" rel="noopener noreferrer">Consultar fonte autorizada</a>':'')+
-        (indicatorForPeriod(annual,period.half,row)?line('Resultado do período',rateLabel(combinedRate([row],annual.indicator)))+button('action','Abrir ficha para registrar o resultado'):annual.indicator?'<p>Atualização anual na entrega de dezembro.</p>':'');
-      case 'risk':return !row.title&&write?'<p>Planeje a ação do semestre para registrar riscos e melhorias.</p>'+button('action','Planejar ação'):
+        (annual.indicator?line('Resultado anual',rateLabel(combinedRate([row],annual.indicator)))+button('action','Abrir ficha para registrar o resultado') :'');
+      case 'risk':return !row.title&&write?'<p>Planeje a ação do ano para registrar riscos e melhorias.</p>'+button('action','Planejar ação'):
         form('risk',memo('risk','Observação vinculada à ação',row.risk,'maxlength="1000"'),write&&!!row.title&&row.status!=='Concluída');
       case 'documents':return row.evidence?'<a href="'+esc(safeLink(row.evidence))+'" target="_blank" rel="noopener noreferrer">Abrir evidência registrada</a>':
         '<p>Nenhuma evidência vinculada à ficha.</p>'+(write&&row.status!=='Concluída'?button('evidence','Adicionar link na ficha'):'');
-      case 'meeting':return line('Encontro conjunto',meetingLabel(area.id,period.year,period.half,meeting))+'<p>'+cohortLabel(meetingAreas(area.id,period.half))+'</p><p>60 minutos · 10 por área e 20 para discussão e decisões.</p>'+
-        (coord?form('agenda',field('date','Data do encontro conjunto',meeting.date,'date',dateBounds()+' required'),true):'')+
+      case 'meeting':return line('Encontro conjunto',meetingLabel(area.id,period.year,meeting))+'<p>'+cohortLabel(meetingAreas(area.id))+'</p><p>60 minutos · 10 por área e 20 para discussão e decisões.</p>'+
+        (coord?form('agenda',field('date','Data do encontro anual (julho a dezembro)',meeting.date,'date',dateBounds('07-01')+' required'),true):'')+
         form('minutes',field('minuteDate','Data da ata',row.minuteDate,'date',dateBounds())+memo('minuteDecision','Decisão',row.minuteDecision,'maxlength="800"')+field('minuteOwner','Responsável pela decisão',row.minuteOwner,'text','maxlength="160"'),write);
-      case 'report':return button('toggleReport',reportAnnual?'Ver semestre':'Ver encerramento anual')+'<div class="mp-report">'+safeReport()+'</div>'+button('present','APRESENTAR')+button('print','IMPRIMIR / PDF');
+      case 'report':return '<div class="mp-report">'+safeReport()+'</div>'+button('present','APRESENTAR')+button('print','IMPRIMIR / PDF');
       case 'present':return '<div class="mp-report mp-slide">'+safeReport()+'</div>';
       case 'assessment':return form('assessment',memo('opinion','Parecer anual da Coordenação (opcional)',annual.opinion,'maxlength="1500"'),coord);
       default:return '<nav class="mp-grid">'+programSections.map(([id,title,bg,ink,icon])=>'<button type="button" data-program="'+id+'" style="--mp-bg:'+bg+';--mp-ink:'+ink+'">'+governanceIcon(icon)+'<span>'+title+'</span></button>').join('')+'</nav>'+
@@ -131,11 +140,11 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   }
   function overview(){
     const done=row.status==='Concluída',write=access().write;
-    const title=done?'Entrega concluída':!row.title?'Ação do semestre':statusOf(row)==='Em atraso'?'Prazo vencido':'Entrega do semestre';
+    const title=done?'Entrega concluída':!row.title?'Ação do ano':statusOf(row)==='Em atraso'?'Prazo vencido':'Entrega anual';
     const action=!write?'Consultar ficha':row.title?'Atualizar ação':'Planejar ação';
     return '<section class="mp-overview"><div><strong>'+title+'</strong>'+statusTag(row)+'</div>'+
-      '<p>'+esc(managers(area,user))+'</p><p>'+(done?'':(row.due?'Prazo':'Prazo sugerido')+' · '+dateLabel(row.due||deadline(period.year,period.half))+'<br>')+
-      'Apresentação · '+esc(meetingLabel(area.id,period.year,period.half,meeting))+'</p>'+
+      '<p>'+esc(managers(area,user))+'</p><p>'+(done?'':(row.due?'Prazo':'Prazo sugerido')+' · '+dateLabel(row.due||deadline(period.year))+'<br>')+
+      'Apresentação · '+esc(meetingLabel(area.id,period.year,meeting))+'</p>'+
       '<div class="mp-next">'+(!done?button('start',action):'')+(row.title?button('summary','Ver apresentação'):'')+'</div></section>';
   }
   function render(){
@@ -150,8 +159,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     root.innerHTML='<p role="status">Carregando ficha…</p>';
     try{
       const includeYear=['annual','indicator','action','assessment','report','present'].includes(section);
-      const includeOther=section==='annual'||(section==='action'&&period.half===2)||(reportAnnual&&['report','present'].includes(section));
-      const paths=[includeYear&&year(),delivery(),agenda(),includeOther&&delivery(3-period.half)];
+      const paths=[includeYear&&year(),delivery(),agenda(),section==='annual'&&previousDeliveryPath(area.id,period.year)];
       if(refresh){
         await store.loadAreas([area],true);
         if(!valid(n))return;
@@ -161,7 +169,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       const rows=await Promise.all([...paths.map(path=>path?store.read(path):{}),
         store.resolveNames?.([...(area.managerUids||[]),...(section==='identity'?area.memberUids||[]:[])],can('usersManage'))]);
       if(!valid(n))return;
-      [annual,row,meeting,other]=rows;area.programNames=rows[4];render();
+      [annual,row,meeting,previous]=rows;area.programNames=rows[4];render();
     }catch(e){if(valid(n))root.innerHTML='<p role="status">Não foi possível abrir a ficha. '+esc(e.message)+'</p>'+button('refresh','Tentar novamente')+(legacyAvailable?button('legacy','CONTEÚDO PREEXISTENTE'):'');}
   }
   async function checkLegacy() {
@@ -194,15 +202,14 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     if(cmd==='checkLegacy'){void checkLegacy();return;}
     if(cmd==='refresh'){void load(true);return;}
     if(cmd==='print'){showPrint(safeReport());return;}
-    if(cmd==='toggleReport'){reportAnnual=!reportAnnual;void load();return;}
-    if(['suggest','continue','suggestIndicator'].includes(cmd)){
+    if(['suggest','suggestIndicator'].includes(cmd)){
       const f=e.target.closest('form').elements;
       if(cmd==='suggestIndicator')f.indicator.value=theme[2];
-      else {f.title.value=cmd==='continue'?other.title:theme[1];if(cmd==='continue')f.owner.value=other.owner;}
+      else f.title.value=theme[1];
       e.target.closest('form').querySelector('.mp-suggestion')?.remove();
       return;
     }
-    previousSection=section;section=({start:'action',summary:'present',evidence:'action'})[cmd]||cmd;reportAnnual=cmd==='present'&&reportAnnual;
+    previousSection=section;section=({start:'action',summary:'present',evidence:'action'})[cmd]||cmd;
     void load().then(()=>{
       if(!active()||section!=='action'||cmd!=='evidence')return;
       const link=root.querySelector('[name="evidence"]');
@@ -213,8 +220,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     if(!active()||busy)return;
     if(e.target.name==='status'){e.target.form.elements.result.required=e.target.value==='Concluída';return;}
     if(!e.target.closest('.mp-period')||!e.target.checkValidity())return;
-    const next=Number(e.target.value);
-    if(e.target.name==='year')period.year=next;else period.half=next;
+    period.year=Number(e.target.value);
     onPeriod(period);void load();
   }
   async function submit(e){
@@ -227,7 +233,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       if(kind==='action'){
         if(!values.title||!values.owner||!inYear(values.due,period.year)||(values.status==='Concluída'&&!values.result))throw Error('Confira a ação, o responsável, o prazo e o resultado da conclusão.');
         changes={...values,evidence:safeLink(values.evidence),share:values.share==='on'&&!publicRestricted(area.id)};
-        if(indicatorForPeriod(annual,period.half,row))Object.assign(changes,{measuredFor:annual.indicator,num:numberOrNull(values.num),den:numberOrNull(values.den)});
+        if(annual.indicator)Object.assign(changes,{measuredFor:annual.indicator,num:numberOrNull(values.num),den:numberOrNull(values.den)});
       }else if(kind==='quarter'){
         changes={};
         if(row.actionException)changes.quarterResult=values.quarterResult;
@@ -237,10 +243,10 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         if(kind==='indicator'){
           changes.source=safeLink(values.source);
           if(!values.indicator&&(values.target||values.source))throw Error('Informe o indicador para vincular a meta ou a fonte.');
-          if(!values.indicator)delete changes.frequency;
+          if(values.indicator)changes.frequency='YEARLY';
         }
       }else if(kind==='agenda'){
-        if(!inYear(values.date,period.year)||(values.date.slice(5,7)<='06'?1:2)!==period.half)throw Error('Escolha uma data do semestre.');
+        if(!inYear(values.date,period.year)||values.date<period.year+'-07-01')throw Error('Escolha uma data entre julho e dezembro do exercício.');
         path=agenda();before=meeting;
       }else if(kind==='minutes'&&(!inYear(values.minuteDate,period.year)||!values.minuteDecision||!values.minuteOwner))throw Error('Informe data, decisão e responsável pela ata.');
       busy=true;formEl.querySelector('fieldset').disabled=true;
@@ -279,11 +285,11 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
   async function show(refresh=false){
     const n=++epoch;
     if(!panel.open||!current())return;
-    const {year,half}=period;out.textContent='Carregando entregas…';
+    const {year}=period;out.textContent='Carregando entregas…';
     try{
       await store.loadAreas(areas,refresh===true);
       if(n!==epoch||!current()||!panel.open)return;
-      if(refresh===true)store.refresh(areas.flatMap(a=>[deliveryPath(a.id,periodKey(year,half)),agendaPath(meetingKey(a.id,year,half))]));
+      if(refresh===true)store.refresh(areas.flatMap(a=>[deliveryPath(a.id,periodKey(year)),agendaPath(meetingKey(a.id,year))]));
     }catch{
       if(n===epoch&&current()&&panel.open)out.innerHTML='<p>Consulta indisponível.</p>'+button('refresh','Atualizar painel');
       return;
@@ -291,10 +297,10 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
     const rows=await Promise.all(areas.map(async a=>{
       if(!readable(a))return '<tr><th>'+esc(a.name)+'</th><td colspan="4">Acesso restrito</td></tr>';
       try{
-        const [r,m,names]=await Promise.all([store.read(deliveryPath(a.id,periodKey(year,half))),store.read(agendaPath(meetingKey(a.id,year,half))),store.resolveNames?.(a.managerUids,mayConsultNames)]);
+        const [r,m,names]=await Promise.all([store.read(deliveryPath(a.id,periodKey(year))),store.read(agendaPath(meetingKey(a.id,year))),store.resolveNames?.(a.managerUids,mayConsultNames)]);
         a.programNames=names;
         const tags=[!a.managerUids?.length&&'unassigned',!r.title&&'unplanned',statusOf(r)==='Em atraso'&&'late',r.decision&&'decision',r.status==='Concluída'&&'done'].filter(Boolean);
-        return '<tr data-tags="'+tags.join(' ')+'"><th>'+button(a.id,esc(a.name))+'</th><td data-label="Gestor">'+esc(managers(a,user))+'</td><td data-label="Entrega">'+statusTag(r)+'</td><td data-label="Apresentação">'+esc(meetingLabel(a.id,year,half,m))+'</td><td data-label="Decisão pendente">'+(r.decision?'Sim':'—')+'</td></tr>';
+        return '<tr data-tags="'+tags.join(' ')+'"><th>'+button(a.id,esc(a.name))+'</th><td data-label="Gestor">'+esc(managers(a,user))+'</td><td data-label="Entrega">'+statusTag(r)+'</td><td data-label="Apresentação">'+esc(meetingLabel(a.id,year,m))+'</td><td data-label="Decisão pendente">'+(r.decision?'Sim':'—')+'</td></tr>';
       }catch{return '<tr><th>'+esc(a.name)+'</th><td colspan="4">Consulta indisponível</td></tr>';}
     }));
     if(n!==epoch||!current()||!panel.open)return;
@@ -306,7 +312,7 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
     filterRows();
   }
   panel.addEventListener('toggle',show);
-  panel.addEventListener('change',e=>{if(e.target.checkValidity()){period[e.target.name]=Number(e.target.value);void show();}});
+  panel.addEventListener('change',e=>{if(e.target.checkValidity()){period.year=Number(e.target.value);void show();}});
   out.addEventListener('click',e=>{
     const target=e.target.closest('button');
     if(target?.dataset.filter){filter=target.dataset.filter;filterRows();return;}

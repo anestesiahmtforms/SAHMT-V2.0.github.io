@@ -30,18 +30,19 @@ const themes = {
 export const programTheme = id => themes[id];
 export const today = () => localDateKey();
 export function initialPeriod(date = today()) {
-  return {year:Math.max(2027, Number(date.slice(0,4))), half:date < '2027' || date.slice(5,7) <= '06' ? 1 : 2};
+  return {year:Math.max(2027,Number(date.slice(0,4)))};
 }
-export const periodKey = (year,half) => year+'-S'+half;
-export const indicatorForPeriod = (annual,half,row) =>
-  half===1 && annual.frequency==='YEARLY' && !row.indicatorException && row.measuredFor!==annual.indicator ? '' : annual.indicator;
-export const deadline = (year,half) => year+(half===1?'-06-30':'-12-31');
+// O FB aceita apenas os identificadores originais. A ficha de fechamento
+// serve ao ano inteiro, inclusive antes de julho. A anterior é só para consulta.
+export const periodKey = year => year+'-S2';
+export const previousDeliveryPath = (id,year) => deliveryPath(id,year+'-S1');
+export const deadline = year => year+'-12-31';
 export const inYear = (date,year) => isValidDateKey(date) && date.startsWith(year+'-');
-export const meetingMonth = (id,half) => themes[id][3]+(half===2?6:0);
-export const meetingKey = (id,year,half) => year+'-'+String(meetingMonth(id,half)).padStart(2,'0');
-export const meetingAreas = (id,half) => MANAGEMENT_AREA_SEED.filter(a=>meetingMonth(a.id,half)===meetingMonth(id,half));
+export const meetingMonth = id => themes[id][3]+6;
+export const meetingKey = (id,year) => year+'-'+meetingMonth(id);
+export const meetingAreas = id => MANAGEMENT_AREA_SEED.filter(a=>meetingMonth(a.id)===meetingMonth(id));
 export const dateLabel = value => isValidDateKey(value)?value.split('-').reverse().join('/'):'';
-export const meetingLabel = (id,year,half,meeting) => dateLabel(meeting?.date) || new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(year,meetingMonth(id,half)-1,1)))+' (proposta)';
+export const meetingLabel = (id,year,meeting) => dateLabel(meeting?.date) || new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(year,meetingMonth(id)-1,1)))+' (proposta)';
 export const statusOf = (row,date=today()) => !row?.title?'Sem planejamento':row.status!=='Concluída' && row.due<date?'Em atraso':row.status;
 export const publicRestricted = id => ['area-gestao-financeira','area-gestao-de-conduta-etica','area-gestao-de-pessoas','area-gestao-de-prontuario'].includes(id);
 export function programAccess(area, profile, uid) {

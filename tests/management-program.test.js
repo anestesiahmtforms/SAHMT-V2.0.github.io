@@ -44,8 +44,8 @@ test('catálogo local, 3 documentos por abertura, reúso de agendas e atualizaç
  });
  let current=true;
  const store=create('self',()=>current),areas=MANAGEMENT_AREA_SEED.map(a=>({...a}));
- const fetchRow=a=>Promise.all([store.read('managementAreas/'+a.id+'/programDeliveries/2027-S1'),
-     store.read('managementProgramMeetings/'+meetingKey(a.id,2027,1)),store.resolveNames(a.managerUids,true)]);
+ const fetchRow=a=>Promise.all([store.read('managementAreas/'+a.id+'/programDeliveries/'+periodKey(2027)),
+     store.read('managementProgramMeetings/'+meetingKey(a.id,2027)),store.resolveNames(a.managerUids,true)]);
  assert.equal(reads.length,0);
  await Promise.all([store.loadAreas([areas[0]]),store.loadAreas([areas[0]])]);
  await Promise.all([fetchRow(areas[0]),fetchRow(areas[0])]);
@@ -67,20 +67,32 @@ test('catálogo local, 3 documentos por abertura, reúso de agendas e atualizaç
  current=false;
  assert.throws(()=>store.read(reads[1]),/sessão/);
 });
-test('doze áreas, vinte e quatro fichas, seis reuniões e dez funções em ordem',()=>{
+test('uma entrega anual por área, três encontros conjuntos e dez funções',()=>{
  const deliveries=new Set(),meetings=new Set();
  for(const area of MANAGEMENT_AREA_SEED){
    assert.equal(programTheme(area.id).length,4);
-   for(const half of [1,2]){
-     deliveries.add(area.id+'/'+periodKey(2027,half));meetings.add(meetingKey(area.id,2027,half));
-     assert.equal(meetingAreas(area.id,half).length,4);
+   for(const month of ['01','06','07','12']){
+     const {year}=initialPeriod('2027-'+month+'-01');
+     deliveries.add(area.id+'/'+periodKey(year));
+     meetings.add(meetingKey(area.id,year));
+     assert.equal(meetingAreas(area.id).length,4);
    }
  }
- assert.equal(deliveries.size,24);assert.equal(meetings.size,6);assert.equal(programSections.length,10);
- assert.deepEqual(initialPeriod('2026-12-31'),{year:2027,half:1});
- assert.deepEqual(initialPeriod('2027-07-01'),{year:2027,half:2});
- assert.deepEqual(initialPeriod('2028-01-01'),{year:2028,half:1});
- assert.equal(deadline(2028,2),'2028-12-31');
+ assert.equal(deliveries.size,12);assert.equal(programSections.length,10);
+ assert.deepEqual([...meetings].sort(),['2027-10','2027-11','2027-12']);
+ assert.deepEqual(initialPeriod('2026-12-31'),{year:2027});
+ assert.deepEqual(initialPeriod('2027-06-30'),initialPeriod('2027-07-01'));
+ assert.deepEqual(initialPeriod('2028-01-01'),{year:2028});
+ assert.equal(periodKey(2027),'2027-S2');
+ assert.notEqual(periodKey(2027),periodKey(2028));
+ assert.equal(deadline(2028),'2028-12-31');
+ const action={title:'A',status:'Planejada',due:deadline(2027)};
+ assert.equal(statusOf(action,'2027-07-01'),'Planejada');
+ assert.equal(statusOf(action,'2027-12-31'),'Planejada');
+ assert.equal(statusOf(action,'2028-01-01'),'Em atraso');
+});
+test('datas explícitas e periodicidades de atividades preexistentes são preservadas',()=>{
+ assert.deepEqual(plannedDeadlines('2027-12-31','YEARLY'),['2027-12-31','2028-12-31','2029-12-31']);
  assert.deepEqual(plannedDeadlines('2027-06-30','SEMIANNUAL'),['2027-06-30','2027-12-31']);
  assert.deepEqual(plannedDeadlines('2027-06-15','SEMIANNUAL'),['2027-06-15','2027-12-15']);
  assert.deepEqual(plannedDeadlines('2027-12-31','SEMIANNUAL'),['2027-12-31']);
