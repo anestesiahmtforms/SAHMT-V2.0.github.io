@@ -236,7 +236,53 @@ body:has(.management-groups-dialog[open]) { overflow: hidden; }
 .mp .mp-check input {width:auto}
 .mp input,.mp textarea,.mp select,.mp-period select {box-sizing:border-box;min-width:0;width:100%;font:inherit;padding:8px;color:#16364a;background:white;border:1px solid #a7bac5;border-radius:6px}
 .mp-period select {min-height:44px;min-width:7em;cursor:pointer}
-.mp textarea {min-height:4.5em}
+.mp .mp-text {position:relative;min-width:0}
+.mp .mp-text :is(input,textarea) {padding-right:46px;min-height:44px;font-weight:400;line-height:1.45}
+.mp .mp-text textarea {min-height:5.5em}
+.mp .mp-text :disabled {pointer-events:none;opacity:1;color:#25455e;-webkit-text-fill-color:#25455e}
+.mp-text [data-expand] {
+  position:absolute;right:2px;bottom:2px;width:40px;height:40px;display:grid;place-items:center;
+  border:0;background:#e8f3fb;color:#125477;box-shadow:none;border-radius:7px;cursor:zoom-in;touch-action:manipulation;
+}
+.mp-text [data-expand]:is(:hover,:focus-visible) {background:#d4ebfa;outline:2px solid #206790;outline-offset:0}
+dialog.mp-reader[open] {
+  position:fixed;inset:var(--mp-top,0px) 0 var(--mp-bottom,0px)!important;margin:auto!important;box-sizing:border-box;
+  width:min(760px,100vw - 20px)!important;max-width:none!important;
+  height:fit-content!important;max-height:calc(var(--mp-visible,100dvh) - 2 * max(10px,env(safe-area-inset-top),env(safe-area-inset-bottom)))!important;
+  overflow:hidden!important;display:flex;flex-direction:column;padding:0;background:white;color:#18374e;
+  border:1px solid #aac7d8;border-radius:18px;box-shadow:0 18px 62px #041a3080;text-align:left;
+}
+dialog.mp-reader::backdrop {background:#081e33a8;backdrop-filter:blur(3px)}
+.mp-reader [hidden] {display:none!important}
+.mp-reader-head,.mp-reader-tools {display:flex;align-items:center;gap:10px;flex:none;padding:12px clamp(13px,3vw,24px)}
+.mp-reader-head {background:linear-gradient(110deg,#123559,#195b82);color:white;justify-content:space-between}
+.mp-reader-head small {color:#d5eefb;font-size:.86rem;line-height:1.25}
+.mp-reader-head h3 {margin:3px 0 0;font-size:clamp(1.05rem,3.6vw,1.35rem);line-height:1.2;color:white}
+.mp-reader button {flex:none;min-width:44px;min-height:44px;font:inherit;font-weight:650;border-radius:10px;background:#fff;border:1px solid #a9c2d2;color:#134c72;box-shadow:none;text-shadow:none;cursor:pointer}
+.mp-reader button:disabled {color:#748694;background:#f0f5f8;cursor:default}
+.mp-reader button[data-close] {font-size:1.65rem;background:#ffffff1f;color:white;border-color:#ffffff66;line-height:1}
+.mp-reader button:focus-visible {outline:3px solid #33c1c1;outline-offset:2px}
+.mp-reader .mp-reader-copy,dialog.mp-reader textarea {
+  margin:0;box-sizing:border-box;display:block;width:100%;padding:clamp(15px,3vw,28px);
+  min-height:0;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;
+  font:400 var(--mp-font)/1.58 system-ui,sans-serif;letter-spacing:normal;text-align:left;color:#152f43;
+  user-select:text;-webkit-user-select:text;
+}
+.mp-reader .mp-reader-copy:focus-visible {outline:2px solid #218596;outline-offset:-3px}
+dialog.mp-reader textarea {height:min(48dvh,26rem);resize:none;background:#fff;border:0;border-radius:0;outline:2px solid #3285a6;outline-offset:-3px}
+.mp-reader-tools {background:#f2f7fa;border-top:1px solid #d4e3ea}
+.mp-reader-tools [data-edit-text] {background:#145982;color:white;border-color:#145982;margin-left:auto;padding:7px 13px}
+.mp-reader-tip {padding:0 14px 10px;line-height:1.3;background:#f2f7fa;text-align:center}
+@media(max-height:450px){
+  .mp-reader-head,.mp-reader-tools {padding:5px 12px}
+  .mp-reader-head small {display:none}
+  .mp-reader-head h3 {font-size:1rem;margin:0}
+  .mp-reader .mp-reader-copy,dialog.mp-reader textarea {padding:10px 14px}
+}
+@media(prefers-reduced-motion:no-preference){
+  dialog.mp-reader[open] {animation:mp-enlarge .16s ease-out}
+  @keyframes mp-enlarge {from{opacity:0;transform:translateY(8px) scale(.96)}}
+}
 .mp .mp-report {padding:14px;background:white;border:1px solid #c2d5df;border-radius:12px;white-space:pre-line}
 .mp .mp-report p {margin:.45em 0}
 .mp-chart {margin:12px 0;display:grid;gap:8px;min-width:0;break-inside:avoid;print-color-adjust:exact}

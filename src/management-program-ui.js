@@ -1,11 +1,20 @@
 import {governanceIcon} from './governance-navigation.js';
 import {openAssignmentPicker} from './management-assignment-picker.js';
+import {bindProgramReader} from './management-program-reader.js';
 import {programSections, programTheme, programAccess, periodKey, deadline, inYear, today, meetingKey, meetingLabel, meetingAreas, dateLabel, statusOf, numberOrNull, combinedRate, rateLabel, safeLink, publicRestricted} from './management-program.js';
 import {annualProgress,sectionProgress,yearPath,deliveryPath,agendaPath,previousDeliveryPath,programYears} from './management-program.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const field=(name,label,value='',type='text',attr='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attr+'></label>';
-const memo=(name,label,value='',attr='')=>'<label>'+label+'<textarea name="'+name+'" '+attr+'>'+esc(value)+'</textarea></label>';
+// O atalho continua acessível quando a ficha inteira é desabilitada para consulta.
+const expandable=(label,control)=>'<div class="mp-text"><label>'+esc(label)+control+'</label>'+
+  '<span role="button" tabindex="0" data-expand aria-haspopup="dialog" aria-label="Ampliar texto" aria-description="'+esc(label)+'" title="Ampliar texto">'+
+  '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+
+  '<path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg></span></div>';
+function field(name,label,value='',type='text',attr=''){
+  const input='<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attr+'>';
+  return ['text','url'].includes(type)?expandable(label,input):'<label>'+esc(label)+input+'</label>';
+}
+const memo=(name,label,value='',attr='')=>expandable(label,'<textarea name="'+name+'" '+attr+'>'+esc(value)+'</textarea>');
 const button=(action,label)=>'<button type="button" class="secondary-button" data-program="'+action+'">'+label+'</button>';
 const suggestion=(action,text,label)=>'<div class="mp-suggestion"><p>'+esc(text)+'</p>'+button(action,label)+button('dismiss','Dispensar sugestão')+'</div>';
 const form=(key,inner,enabled)=>'<form data-edit="'+key+'"><fieldset '+(enabled?'':'disabled')+'>'+inner+(enabled?'<button class="primary-button">Salvar</button>':'')+'</fieldset></form>';
@@ -224,7 +233,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     return !priorityChanged()||window.confirm('A prioridade de '+period.year+' tem alterações não salvas. Descartar essas alterações?');
   }
   function back(){
-    if(busy||!mayLeavePriority())return true;
+    if(closeReader()||busy||!mayLeavePriority())return true;
     const summary=root.querySelector('.mp-summary[open]');
     if(!section&&summary){summary.open=false;return true;}
     if(!section)return false;
@@ -322,6 +331,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     finally{busy=false;}
   }
   const listeners=new AbortController(),opts={signal:listeners.signal};
+  const closeReader=bindProgramReader(root,{...opts,available:()=>active()&&!busy,context:()=>area.name+' · '+period.year});
   root.addEventListener('input',e=>{
     if(active()&&e.target.name==='priority')root.querySelector('[data-notice]').textContent=priorityChanged()?'Alterações ainda não salvas.':'';
   },opts);
