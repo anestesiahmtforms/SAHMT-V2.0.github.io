@@ -126,6 +126,8 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
    const report=await page.locator('.mp-report').innerText();
    assert.match(report,/Relatório anual · 2027/);
    assert.match(report,/75%/);
+   assert.equal(await page.locator('.mp-chart-fill').evaluate(el=>el.style.width),'75%');
+   assert.equal(await page.locator('.mp-chart').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
    assert.doesNotMatch(report,/semestre|Registro antigo/i);
    await page.evaluate(()=>window.controller.goBack());
    await page.locator('[data-program="annual"]').click();

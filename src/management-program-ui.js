@@ -25,13 +25,32 @@ const statusTag=state=>{
   return '<small class="mp-status mp-status--'+color+'">'+esc(state)+'</small>';
 };
 const cohortLabel=rows=>rows.map(a=>esc(a.name)).join(' · ');
+function indicatorChart(annual,row,internal=false) {
+  const rate=combinedRate([row],annual.indicator);
+  if(!Number.isFinite(rate))return line(annual.indicator,'Sem dados');
+  const label=rateLabel(rate);
+  const low=Math.min(0,Math.floor(rate/10)*10);
+  const high=Math.max(100,Math.ceil(rate/10)*10);
+  const position=value=>100*(value-low)/(high-low);
+  const zero=position(0);
+  const end=position(rate);
+  const target=internal?annual.target?.trim():'';
+  const match=target?.match(/^(?:[≥≤<>]=?\s*)?(\d+(?:[.,]\d+)?)\s*%$/);
+  const goal=match?Number(match[1].replace(',','.')):null;
+  const marker=goal!==null&&goal<=high?
+    '<span class="mp-chart-goal" style="left:'+position(goal)+'%"></span>':'';
+  return '<figure class="mp-chart"><figcaption><strong>'+esc(annual.indicator)+'</strong><b>'+esc(label)+'</b></figcaption>'+
+    '<div class="mp-chart-axis" aria-hidden="true"><div class="mp-chart-fill" style="left:'+Math.min(zero,end)+'%;width:'+Math.abs(end-zero)+'%"></div>'+marker+'</div>'+
+    '<div class="mp-chart-scale"><span>'+rateLabel(low)+'</span>'+
+    (target?'<span>Meta '+esc(target)+'</span>':'')+'<span>'+rateLabel(high)+'</span></div></figure>';
+}
 function publishedSummary(area,row,annual) {
   const restricted=publicRestricted(area.id);
   const allowed=row.share===true&&!restricted;
   return line('Situação',annualProgress(annual,row))+
     line('Ação',allowed?row.title:row.publicTitle|| (row.title?'Ação registrada na ficha restrita':'Ação ainda não cadastrada'))+
     line('Resultado',allowed?row.result:row.publicResult|| (row.result?'Resultado registrado na ficha restrita':'Sem resultado registrado'))+
-    (allowed&&annual.indicator?line(annual.indicator,rateLabel(combinedRate([row],annual.indicator))):'')+
+    (allowed&&annual.indicator?indicatorChart(annual,row):'')+
     (row.decision?line('Decisão necessária',allowed?row.decision:(row.publicDecision||'Aguardando decisão da Coordenação')):'');
 }
 function showPrint(html){
@@ -44,7 +63,14 @@ function showPrint(html){
     win.addEventListener('afterprint',()=>frame.remove(),{once:true});
     win.focus();win.print();
   };
-  frame.srcdoc='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório de Gestão</title><style>@page{size:A4;margin:16mm}body{margin:0;font:12pt system-ui;color:#193447}article{break-inside:avoid}p{white-space:pre-line;overflow-wrap:anywhere}</style><body>'+html+'</body></html>';
+  const chartStyles=`
+    .mp-chart{margin:12pt 0;print-color-adjust:exact}
+    .mp-chart figcaption,.mp-chart-scale{display:flex;justify-content:space-between;gap:10pt}
+    .mp-chart-axis{position:relative;margin:5pt 0;background:#dce7ee;height:10pt}
+    .mp-chart-fill{position:absolute;height:100%;background:#167361}
+    .mp-chart-scale{font-size:10pt}
+  `;
+  frame.srcdoc='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório de Gestão</title><style>@page{size:A4;margin:16mm}body{margin:0;font:12pt system-ui;color:#193447}article{break-inside:avoid}p{white-space:pre-line;overflow-wrap:anywhere}'+chartStyles+'</style><body>'+html+'</body></html>';
   document.body.append(frame);
 }
 export function mountProgram(root,{area,profile,user,store,period,current,can,openLegacy,onPeriod,saveAssignments,assignedOnly=false}) {
@@ -130,7 +156,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         line('Atualização do indicador','Anual · dezembro')+
         field('target','Meta validada (opcional)',annual.target,'text','maxlength="120"')+field('source','Link da fonte autorizada (opcional)',annual.source,'url','maxlength="800"'),write)+
         (annual.source?'<a href="'+esc(safeLink(annual.source))+'" target="_blank" rel="noopener noreferrer">Consultar fonte autorizada</a>':'')+
-        (annual.indicator?line('Resultado anual',rateLabel(combinedRate([row],annual.indicator)))+button('action','Abrir ficha para registrar o resultado') :'');
+        (annual.indicator?indicatorChart(annual,row,true)+button('action','Abrir ficha para registrar o resultado') :'');
       case 'risk':return !row.title&&write?'<p>Planeje a ação do ano para registrar riscos e melhorias.</p>'+button('action','Planejar ação'):
         form('risk',memo('risk','Observação vinculada à ação',row.risk,'maxlength="1000"'),write&&!!row.title&&row.status!=='Concluída');
       case 'documents':return row.evidence?'<a href="'+esc(safeLink(row.evidence))+'" target="_blank" rel="noopener noreferrer">Abrir evidência registrada</a>':

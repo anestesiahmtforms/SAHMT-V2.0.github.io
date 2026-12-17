@@ -425,7 +425,7 @@ service cloud.firestore {
       return d.updatedAt == request.time && d.updatedBy == request.auth.uid && d.version is int &&
         d.version == (resource == null ? 1 : resource.data.version+1);
     }
-    function programYear(y) { return y.matches('^[2-9][0-9]{3}$') && int(y) >= 2027; }
+    function programYear(y) { return y.matches('^[2-9][0-9]{3}$') && int(y) >= 2026; }
     function programNumber(d,k) { let v=d.get(k,null); return v == null || v is number; }
     match /managementAreas/{areaId} {
       function programArea() { return get(/databases/$(database)/documents/managementAreas/$(areaId)).data; }
@@ -450,10 +450,7 @@ service cloud.firestore {
         (programAssigned(resource.data,'managerUids') || (programEnabled() && programRead(resource.data)));
       match /programYears/{year} {
         function validYearDoc(d) {
-          // The 2026 planning field precedes the first 2027 delivery cycle.
-          return (programYear(year) || (year == '2026' && d.keys().hasAll(['priority']) &&
-              d.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['priority','updatedAt','updatedBy','version']))) &&
-            programMeta(d) &&
+          return programYear(year) && programMeta(d) &&
             d.keys().hasOnly(['updatedAt','updatedBy','version','priority','indicator','target','source','opinion','frequency']) &&
             d.get('frequency','SEMIANNUAL') in ['SEMIANNUAL','YEARLY'] &&
             programText(d,'priority',500) && programText(d,'indicator',160) && programText(d,'target',120) &&
@@ -489,7 +486,7 @@ service cloud.firestore {
           let y=period.split('-')[0];
           let old=resource==null?{}:resource.data;
           let k=d.diff(old).affectedKeys().difference(['updatedBy','updatedAt','version'].toSet());
-          return programMeta(d) && period.matches('^[2-9][0-9]{3}-S[12]$') && int(y)>=2027 && k.size()>0 && (
+          return programMeta(d) && period.matches('^[2-9][0-9]{3}-S[12]$') && programYear(y) && k.size()>0 && (
             (k.hasOnly(['minuteDate','minuteDecision','minuteOwner']) && programDate(d.minuteDate,y) &&
               programText(d,'minuteDecision',800) && d.minuteDecision.size()>0 && programText(d,'minuteOwner',160) && d.minuteOwner.size()>0) ||
             (old.get('status','')!='Concluída' && (

@@ -22,7 +22,7 @@ before(async()=>{
   });
 });
 after(async()=>env?.cleanup());
-test('Documentos salva e relê a prioridade de 2026 sem liberar outras operações do ciclo de 2027',async()=>{
+test('O programa completo começa em 2026 e preserva as atribuições, as versões e os limites do exercício',async()=>{
   const area='area-gestao-de-documentos',base='managementAreas/'+area;
   await env.withSecurityRulesDisabled(async ctx=>{
     await setDoc(doc(ctx.firestore(),base),{id:area,active:true,managerUids:['gestor'],memberUids:['equipe']});
@@ -35,9 +35,23 @@ test('Documentos salva e relê a prioridade de 2026 sem liberar outras operaçõ
   await assertFails(updateDoc(doc(user('equipe'),annual),{priority:'Indevido',...meta('equipe',3)}));
   await assertFails(updateDoc(ref,{priority:'x'.repeat(501),...meta('gestor',3)}));
   await assertFails(updateDoc(ref,{priority:'Versão antiga',...meta('gestor',2)}));
-  await assertFails(updateDoc(ref,{indicator:'Indicador',...meta('gestor',3)}));
+  await assertSucceeds(updateDoc(ref,{indicator:'Indicador',frequency:'YEARLY',...meta('gestor',3)}));
+  await assertFails(updateDoc(ref,{opinion:'Parecer',...meta('gestor',4)}));
+  await assertSucceeds(updateDoc(doc(user('coord'),annual),{opinion:'Parecer',...meta('coord',4)}));
   await assertFails(setDoc(doc(manager,base+'/programYears/2025'),{priority:'Fora do período',...meta('gestor',1)}));
-  await assertFails(setDoc(doc(manager,base+'/programDeliveries/2026-S2'),{title:'Teste',owner:'Gestor',status:'Planejada',due:'2026-12-31',...meta('gestor',1)}));
+  const delivery=base+'/programDeliveries/2026-S2';
+  const action={title:'Revisar documentos',owner:'Gestor',status:'Em andamento',due:'2026-12-31',result:'Inventário',num:3,den:4,measuredFor:'Indicador'};
+  await assertFails(setDoc(doc(user('equipe'),delivery),{...action,...meta('equipe',1)}));
+  await assertFails(setDoc(doc(manager,base+'/programDeliveries/2025-S2'),{...action,due:'2025-12-31',...meta('gestor',1)}));
+  await assertFails(setDoc(doc(manager,delivery),{...action,due:'2027-01-01',...meta('gestor',1)}));
+  await assertSucceeds(setDoc(doc(manager,delivery),{...action,...meta('gestor',1)}));
+  await assertSucceeds(updateDoc(doc(manager,delivery),{risk:'Documento vencido',...meta('gestor',2)}));
+  await assertSucceeds(updateDoc(doc(manager,delivery),{minuteDate:'2026-03-26',minuteDecision:'Revisar',minuteOwner:'Gestor',...meta('gestor',3)}));
+  await assertSucceeds(updateDoc(doc(manager,delivery),{result:'Inventário revisado',...meta('gestor',4)}));
+  const meeting='managementProgramMeetings/2026-12';
+  await assertFails(setDoc(doc(manager,meeting),{date:'2026-12-21',...meta('gestor',1)}));
+  await assertSucceeds(setDoc(doc(user('coord'),meeting),{date:'2026-12-21',...meta('coord',1)}));
+  await assertFails(setDoc(doc(user('coord'),'managementProgramMeetings/2025-12'),{date:'2025-12-21',...meta('coord',1)}));
   await assertSucceeds(setDoc(doc(manager,base+'/programYears/2027'),{priority:'Outro exercício',...meta('gestor',1)}));
   assert.equal((await getDoc(ref)).data().priority,'Concluir revisão');
 });
