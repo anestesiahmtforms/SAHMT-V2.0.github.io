@@ -68,6 +68,25 @@ function setup({pending = false, fail = false, origin = 'manual', editing = fals
   const submit = vm.runInContext('(' + callback + ')', context);
   return {context, status, cameraButton, button, dialog, advance, timers, submit: () => submit({preventDefault() {}, currentTarget: form})};
 }
+test('etiquetas confirmadas por digitação ou câmera dispensam compartilhamento manual', async () => {
+  assert.doesNotMatch(source, /share-saved-label-image|label-share-ready|ENVIAR PARA O GRUPO|Imagem leve pronta para compartilhar/);
+  assert.match(source, /id="share-labels-pdf"/);
+  for (const origin of ['manual', 'camera']) {
+    const {context, dialog, submit} = setup({origin});
+    let saves = 0;
+    context.mockData.createOperationalRecord = async collection => {
+      assert.equal(collection, 'labels');
+      saves++;
+      return {id: 'record-1', pendingFirestore: false};
+    };
+    await submit();
+    assert.equal(saves, 1);
+    assert.equal(dialog.open, false);
+    assert.equal(context.notice, '');
+    assert.equal(context.pendingLabelImageShare, undefined);
+    assert.equal((origin === 'camera' ? context.labelCameraConfirmation : context.labelManualConfirmation).status, 'confirmed');
+  }
+});
 test('registro manual confirmado: V verde e sem aviso principal', async () => {
   const {context, submit} = setup(); await submit();
   assert.equal(context.labelManualConfirmation.status, 'confirmed');
