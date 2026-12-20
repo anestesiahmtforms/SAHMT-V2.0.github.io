@@ -50,8 +50,11 @@ export function mount(panel,{signal,isCurrent,request}){
   const option=(title,id)=>Object.assign(make('option',title),{value:id});
   const modal=make('dialog','','sat-dialog'),head=make('header','','sat-head');
   const title=make('h2','Pesquisa de Satisfação do Cliente');
+  const heading=make('div','','sat-heading'),edition=make('span');
   modal.setAttribute('aria-labelledby','sat-title');
   title.id='sat-title';
+  edition.id='sat-edition';
+  modal.setAttribute('aria-describedby',edition.id);
   const main=make('div','','sat-scroll'),foot=make('footer','','sat-footer');
   const status=make('div','','sat-status');
   status.setAttribute('role','status');
@@ -61,10 +64,9 @@ export function mount(panel,{signal,isCurrent,request}){
   scoreStatus.setAttribute('role','alert');
   let state,period,people,paper,busy=false,screen='choose',returnScroll=0;
   let draft='',planDraft=null;
-  const year=make('input'),semester=make('select');
-  Object.assign(year,{type:'number',min:'2000',max:'2099',step:'1',required:true,value:String(new Date().getFullYear())});
-  semester.append(option('Escolha o semestre',''),option('Primeiro semestre','1'),option('Segundo semestre','2'));
-  semester.required=true;
+  const year=make('input');
+  Object.assign(year,{type:'number',inputMode:'numeric',min:'2000',max:'2099',step:'1',required:true,value:String(new Date().getFullYear())});
+  year.id='sat-year';
   const exit=()=>{if(isCurrent())doc.defaultView.location.hash='#/management-hub/results';};
   function back(){
     if(screen==='choose')return exit();
@@ -73,8 +75,13 @@ export function mount(panel,{signal,isCurrent,request}){
     else show('report');
   }
   const goBack=button('Voltar',back);
-  const close=button('Sair',exit);
-  head.append(title,close);
+  const close=button('×',()=>{if(screen==='participation'||screen==='actions')back();else exit();});
+  function closeLabel(label){
+    close.setAttribute('aria-label',label);
+    close.title=label;
+  }
+  heading.append(title,edition);
+  head.append(heading,close);
   foot.append(goBack);
   modal.append(head,main,status,foot);
   panel.append(modal,score);
@@ -108,20 +115,33 @@ export function mount(panel,{signal,isCurrent,request}){
     returnScroll=0;
     modal.dataset.view=screen;
     status.textContent='';
-    semester.value='';
     title.textContent='Pesquisa de Satisfação do Cliente';
+    edition.textContent='INDICADORES · SAHMT';
+    closeLabel('Sair');
     goBack.textContent='Voltar aos indicadores';
     foot.replaceChildren(goBack);
-    const form=make('form','','sat-pick');
-    const row=make('div','','sat-fields');
-    row.append(field('Ano',year),field('Semestre',semester));
-    const submit=make('button','Abrir resultado','sat-primary');
-    submit.type='submit';
-    form.append(make('span','INDICADORES · SAHMT','sat-kicker'),make('h3','Qual período deseja consultar?'),row,submit);
-    form.onsubmit=e=>{
-      e.preventDefault();
-      if(!form.reportValidity())return;
-      period=year.value+'-'+semester.value;
+    const pick=make('section','','sat-pick');
+    const yearLabel=make('label','Ano');
+    yearLabel.htmlFor=year.id;
+    const yearRow=make('div','','sat-year');
+    const shift=(direction,label)=>{
+      const btn=button(direction<0?'‹':'›',()=>{
+        if(direction<0)year.stepDown();
+        else year.stepUp();
+        status.textContent='';
+      });
+      btn.setAttribute('aria-label',label);
+      return btn;
+    };
+    yearRow.append(shift(-1,'Ano anterior'),year,shift(1,'Ano seguinte'));
+    const semesterLabel=make('h3','Semestre');
+    semesterLabel.id='sat-semester';
+    const choices=make('div','','sat-semesters');
+    choices.setAttribute('role','group');
+    choices.setAttribute('aria-labelledby',semesterLabel.id);
+    function openSemester(half){
+      if(busy||!year.reportValidity())return;
+      period=year.valueAsNumber+'-'+half;
       void run(async()=>{
         const result=await request('satisfaction.open',{period});
         if(!isCurrent())return;
@@ -129,10 +149,12 @@ export function mount(panel,{signal,isCurrent,request}){
         paper=renderReport(doc,state.blocks,period);
         show('report');
       });
-    };
-    year.oninput=()=>{status.textContent='';semester.value='';};
-    semester.onchange=()=>{if(semester.value)form.requestSubmit();};
-    main.replaceChildren(form);
+    }
+    choices.append(button('Primeiro semestre',()=>openSemester(1),'sat-primary'),
+      button('Segundo semestre',()=>openSemester(2),'sat-primary'));
+    year.oninput=()=>{status.textContent='';};
+    pick.append(yearLabel,yearRow,semesterLabel,choices);
+    main.replaceChildren(pick);
   }
   function write(action,input,after=()=>show(screen,true)){
     return run(async()=>{
@@ -145,18 +167,17 @@ export function mount(panel,{signal,isCurrent,request}){
   }
   function acknowledge(stage){
     const done=state[stage+'Points'];
-    if(done!=null)return make('p','✓ Ciência registrada · +'+points(done),'sat-confirm');
+    if(done!=null){
+      const confirmation=make('p','✓ Ciência registrada','sat-confirm');
+      confirmation.setAttribute('role','status');
+      return confirmation;
+    }
     const first=stage==='result';
-    const box=make('div','','sat-ack');
     const label=first?'Estou ciente do conteúdo apresentado':'Estou ciente do resultado apresentado';
-    box.append(button(label,()=>write('ack',{stage},()=>{
-      const message='Ciência registrada · +'+points(state[stage+'Points'])+'.';
-      if(first){
-        show('participation',true);
-        status.textContent=message;
-      }else returnToPhases(message);
-    }),'sat-primary'),make('small','Crédito único de '+points(state.policies[stage]?.creditPoints??1)+' neste semestre.'));
-    return box;
+    return button(label,()=>write('ack',{stage},()=>{
+      if(first)show('participation',true);
+      else returnToPhases('Ciência registrada.');
+    }),'sat-primary');
   }
   function returnToPhases(message){
     show('report');
@@ -216,16 +237,27 @@ export function mount(panel,{signal,isCurrent,request}){
     main.append(section);
   }
   function participation(){
-    const section=make('section','','sat-box');
+    const section=make('section','','sat-box sat-participation');
     const form=make('form'),input=area('Escreva sua sugestão ou observação.');
     const send=make('button','Enviar','sat-primary');
     send.type='submit';
+    input.required=false;
+    input.rows=3;
     input.value=draft;
-    input.oninput=()=>{draft=input.value;};
-    send.disabled=state.resultPoints==null;
+    const sync=()=>{
+      draft=input.value;
+      send.disabled=state.resultPoints==null||!draft.trim();
+    };
+    input.oninput=sync;
+    sync();
     const key=crypto.randomUUID();
-    form.append(field('Interação e sugestões',input),make('small','Seu nome e seu texto ficarão visíveis para toda a equipe. Evite dados de pacientes.'));
-    if(send.disabled)form.append(make('small','Registre sua ciência acima para habilitar o envio.'));
+    const label=make('label');
+    input.setAttribute('aria-label','Interação e sugestões');
+    const caption=make('span','Interação e sugestões');
+    caption.append(make('small',' (opcional)'));
+    label.append(caption,input);
+    form.append(label,make('small','A equipe verá seu nome e sua sugestão. Evite dados de pacientes.'));
+    if(state.resultPoints==null)form.append(make('small','Para enviar, registre sua ciência acima.'));
     form.append(send);
     form.onsubmit=e=>{
       e.preventDefault();
@@ -233,7 +265,7 @@ export function mount(panel,{signal,isCurrent,request}){
       if(!input.value.trim())return input.focus();
       write('comment',{stage:'result',text:input.value,key},()=>{
         draft='';
-        returnToPhases('Interação publicada. Fase I concluída.');
+        returnToPhases('Interação publicada.');
       });
     };
     section.append(acknowledge('result'),form);
@@ -248,13 +280,13 @@ export function mount(panel,{signal,isCurrent,request}){
   }
   function report(){
     const section=make('section','','sat-box sat-end');
-    const firstDone=state.resultPoints!=null&&state.comments.some(c=>c.mine&&c.stage==='result');
+    const firstDone=state.resultPoints!=null;
     const secondDone=state.actionsPoints!=null;
-    const firstStatus=firstDone?'✓ Concluída':state.resultPoints!=null?'Falta enviar sua interação':'Aguardando sua ciência e interação';
+    const firstStatus=firstDone?'✓ Concluída':'Aguardando sua ciência';
     const release=state.releasedDate?'Liberada em '+dateLabel(state.releasedDate):
       state.releaseDate?'Previsão de liberação em '+dateLabel(state.releaseDate):'Data a definir pela gestão';
     const secondStatus=!state.released?'Aguarda liberação':secondDone?'✓ Concluída':'Aguardando sua ciência';
-    section.append(phase(phaseI,'participation',firstDone,firstStatus),
+    section.append(make('h3','INTERAÇÃO DA EQUIPE'),phase(phaseI,'participation',firstDone,firstStatus),
       phase(phaseII,'actions',secondDone,release+' · '+secondStatus,!state.released));
     if(state.manage)section.append(button('Gerenciar ações e responsáveis',()=>show('manage')));
     main.append(paper,section);
@@ -374,7 +406,9 @@ export function mount(panel,{signal,isCurrent,request}){
     status.textContent='';
     modal.dataset.view=screen;
     const label={report:'Resultado',manage:'Gestão',actions:phaseII,participation:phaseI}[screen];
-    title.textContent=label+' · '+period.slice(-1)+'º semestre de '+period.slice(0,4);
+    title.textContent=label;
+    edition.textContent=period.slice(-1)+'º semestre de '+period.slice(0,4);
+    closeLabel(screen==='participation'||screen==='actions'?'Fechar fase':'Sair');
     goBack.textContent=screen==='report'?'Mudar período':'Voltar ao resultado';
     const reload=button('Atualizar',()=>run(async()=>{
       const result=await request('satisfaction.open',{period});

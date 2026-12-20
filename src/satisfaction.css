@@ -9,7 +9,11 @@ dialog.sat-dialog,dialog.sat-score{
   box-shadow:0 20px 60px #05263b55;overflow:hidden
 }
 dialog.sat-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
-dialog.sat-dialog[data-view=choose]{height:fit-content;width:min(94vw,530px)}
+dialog.sat-dialog:is([data-view=choose],[data-view=participation]){
+  height:fit-content;min-height:0;width:min(94vw,500px);grid-template-rows:auto minmax(0,auto) auto auto;
+  background:white
+}
+dialog.sat-dialog[data-view=participation]{width:min(94vw,540px)}
 dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:22px;background:white}
 .sat-dialog::backdrop,.sat-score::backdrop{background:#061f38b3;backdrop-filter:blur(4px)}
 :is(.sat-dialog,.sat-score,.sat-standalone) *{box-sizing:border-box;min-width:0;letter-spacing:normal}
@@ -18,7 +22,15 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 :is(.sat-dialog,.sat-score,.sat-standalone) h4{font-size:1rem;color:var(--teal)}
 .sat-dialog .sat-head,.sat-dialog .sat-footer{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;gap:10px}
 .sat-dialog .sat-head,.sat-cover{background:linear-gradient(116deg,#11365a,#006562);color:white}
-.sat-head h2{font-size:1.08rem;font-weight:750}
+.sat-dialog .sat-head{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
+.sat-heading{grid-column:2;display:grid;gap:3px;text-align:center}
+.sat-dialog .sat-heading h2{font-size:1.08rem;line-height:1.25;font-weight:750;text-wrap:balance;text-align:center}
+.sat-heading span{font-size:.87rem;color:#d9f4ec;font-weight:550}
+.sat-dialog[data-view=choose] .sat-heading span{grid-row:1;font-size:.75rem;letter-spacing:.08em;font-weight:700}
+.sat-dialog[data-view=choose] .sat-heading h2{font-size:1.19rem}
+.sat-dialog :is(.sat-cover,.sat-paper section,.sat-box) :is(h2,h3,h4){text-align:center;text-wrap:balance}
+.sat-dialog .sat-cover .sat-edition{justify-self:center}
+.sat-dialog .sat-end h3{color:var(--teal);font-size:1.05rem;letter-spacing:.04em}
 .sat-dialog .sat-footer{border-top:1px solid var(--line);background:#fff;padding-bottom:max(10px,env(safe-area-inset-bottom))}
 .sat-scroll{display:grid;align-content:start;gap:12px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:16px;min-height:0}
 .sat-scroll,.sat-score{touch-action:pan-y pinch-zoom}
@@ -35,20 +47,18 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-dialog button.sat-phase.sat-pending{background:#ffe39b;color:#563e00;border-color:#d3aa36}
 .sat-dialog button.sat-phase.sat-completed{background:#137247;color:white;border-color:#10663b}
 .sat-dialog button.sat-phase.sat-locked:disabled{background:#fbd5d2;color:#86251f;border-color:#df8d86}
-.sat-dialog .sat-head button{color:white;background:#ffffff12;border:1px solid #ffffff80;flex-shrink:0}
+.sat-dialog .sat-head button{color:white;background:#ffffff12;border:1px solid #ffffff80;width:44px;padding:0;font-size:1.55rem;font-weight:400;line-height:1}
 :is(.sat-dialog,.sat-score) button:disabled{cursor:default;color:#526878;background:#ecf1f3;opacity:1}
-.sat-dialog .sat-ack{display:grid;gap:6px;text-align:center}
 .sat-dialog .sat-publish{border-top:1px solid var(--line);padding-top:18px}
 .sat-dialog .sat-summary{white-space:pre-wrap;border-left:4px solid var(--teal);padding:12px;background:#edf7f4}
 .sat-dialog .sat-feed .sat-row{gap:5px;padding-top:10px}
 .sat-dialog .sat-feed .sat-name{min-height:36px}
-.sat-dialog[data-view=participation],.sat-dialog[data-view=actions]{width:min(94vw,680px)}
+dialog.sat-dialog[data-view=actions]{width:min(94vw,680px)}
 :is(.sat-dialog,.sat-score) button:hover:enabled{filter:brightness(.95)}
 :is(.sat-dialog,.sat-score) :focus-visible{outline:3px solid #cd8c1c;outline-offset:2px}
 :is(.sat-dialog,.sat-score) .sat-name{background:transparent;color:var(--teal);text-decoration:underline;text-underline-offset:4px;border:0;padding:0;text-align:left}
-.sat-fields{display:grid;grid-template-columns:1fr 2fr;gap:12px}
-.sat-pick,.sat-box,.sat-paper section,.sat-cover,.sat-row,.sat-score form,.sat-box form{display:grid;gap:14px}
-.sat-pick,.sat-box,.sat-paper section,.sat-cover{padding:clamp(16px,3vw,26px);background-color:white;border-radius:14px;border:1px solid var(--line)}
+.sat-box,.sat-paper section,.sat-cover,.sat-row,.sat-score form,.sat-box form{display:grid;gap:14px}
+.sat-box,.sat-paper section,.sat-cover{padding:clamp(16px,3vw,26px);background-color:white;border-radius:14px;border:1px solid var(--line)}
 .sat-paper,.sat-box,.sat-box+.sat-box,.sat-paper+.sat-box{margin-top:0}
 .sat-paper{display:grid;gap:14px;margin-top:0}
 .sat-cover .sat-edition,.sat-badge{justify-self:start;border-radius:7px;padding:4px 11px;background:#d9f4ec;color:#09564f;font-size:.9rem;font-weight:750}
@@ -71,7 +81,26 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-paper figure img{width:100%;height:auto;display:block}
 .sat-paper figcaption,.sat-box small{font-size:.9rem;color:var(--muted)}
 .sat-status:not(:empty){padding:9px 15px;background:#fff3d9;color:#743c00;font-size:.94rem}
-.sat-confirm{color:var(--teal)!important;font-weight:700;padding:12px;background:#e4f6ef;border-radius:9px}
+.sat-dialog .sat-confirm{color:var(--teal);text-align:center;font-weight:700;padding:12px;background:#e4f6ef;border-radius:9px}
+.sat-dialog:is([data-view=choose],[data-view=participation]) .sat-scroll{
+  padding:clamp(14px,3vw,22px);scrollbar-gutter:auto;grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr)
+}
+.sat-dialog[data-view=choose] .sat-footer{justify-content:center}
+.sat-dialog[data-view=choose] .sat-status{text-align:center}
+.sat-pick{display:grid;gap:8px;text-align:center}
+.sat-dialog .sat-pick :is(label,h3){text-align:center;font-size:1rem;font-weight:700;line-height:1.35}
+.sat-year{display:grid;grid-template-columns:44px minmax(0,112px) 44px;gap:7px;justify-content:center;margin-bottom:8px}
+.sat-dialog .sat-year button{padding:0;font-size:1.6rem;line-height:1}
+.sat-dialog .sat-year input{appearance:textfield;text-align:center;padding:6px;font-size:1.14rem;font-weight:700}
+.sat-year input::-webkit-inner-spin-button,.sat-year input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.sat-semesters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sat-dialog .sat-semesters button{padding:12px 8px;text-wrap:balance}
+.sat-dialog .sat-participation{padding:0;border:none;gap:12px;text-align:center}
+.sat-participation form{border-top:1px solid var(--line);padding-top:12px}
+.sat-participation label small{font-weight:400}
+.sat-dialog .sat-participation form{gap:8px}
+.sat-dialog .sat-participation small{line-height:1.35}
+.sat-dialog .sat-participation textarea{min-height:5rem;text-align:left}
 .sat-person{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sat-row{padding-top:16px;border-top:1px solid var(--line);gap:9px}
 .sat-row p,.sat-score form p{white-space:pre-wrap}
@@ -81,7 +110,10 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
  .sat-scroll{padding:9px;gap:7px;scrollbar-gutter:auto}
  .sat-dialog .sat-footer,.sat-dialog .sat-head{padding:10px 12px}
  .sat-dialog .sat-footer button{font-size:.91rem;padding:9px}
- .sat-fields{grid-template-columns:1fr}
+ .sat-dialog .sat-head{padding-inline:8px}
+ .sat-dialog .sat-heading h2,.sat-dialog[data-view=choose] .sat-heading h2{font-size:1rem}
+ .sat-dialog .sat-heading span{font-size:.8rem}
+ .sat-dialog[data-view=participation] .sat-footer button{padding-inline:8px}
  .sat-paper{gap:8px}
  .sat-paper section,.sat-cover{padding:10px;gap:8px}
  .sat-box{padding:12px;gap:9px}
