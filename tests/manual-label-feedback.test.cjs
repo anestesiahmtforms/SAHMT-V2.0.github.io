@@ -56,7 +56,8 @@ function setup({pending = false, fail = false, origin = 'manual', editing = fals
     operationalDrafts: {},
     session: {user: {uid: 'user-1', displayName: 'Teste'}, profile: {displayName: 'Teste'}},
     labelManualConfirmation: {uid: '', status: ''}, labelCameraConfirmation: {uid: '', status: ''}, labelEntryGeneration: 0, notice: '', route: 'labels', renderCount: 0,
-    loadedLabelStaffSiglas: [], loadedLabelRecords: [],
+    loadedLabelStaffSiglas: [], loadedLabelRecords: [], pendingLabelImageShare: null,
+    createLabelRecordImageFile: async () => ({name: 'etiqueta.jpg', type: 'image/jpeg'}),
     document: {querySelector: (selector) => selector === '#label-form-status' ? status : selector === '#label-manual-open' ? button : selector === '#label-camera-open' ? cameraButton : selector === '#label-entry-dialog' ? dialog : null},
     FormData: class {entries() {return Object.entries(values);}},
     mockData: {updateLabelRecord: async () => {if (commitGate) await commitGate; if (fail) throw new Error('Edição não confirmada'); return {id: 'label-1', pendingFirestore: pending};}, createOperationalRecord: async () => {if (commitGate) await commitGate; if (fail) throw new Error('Não confirmado'); return {id: 'record-1', pendingFirestore: pending};}},
@@ -68,23 +69,46 @@ function setup({pending = false, fail = false, origin = 'manual', editing = fals
   const submit = vm.runInContext('(' + callback + ')', context);
   return {context, status, cameraButton, button, dialog, advance, timers, submit: () => submit({preventDefault() {}, currentTarget: form})};
 }
-test('etiquetas confirmadas por digitação ou câmera dispensam compartilhamento manual', async () => {
-  assert.doesNotMatch(source, /share-saved-label-image|label-share-ready|ENVIAR PARA O GRUPO|Imagem leve pronta para compartilhar/);
-  assert.match(source, /id="share-labels-pdf"/);
+test('digitação e câmera preparam o JPG e aguardam o clique para compartilhar manualmente', async () => {
+  const begin = source.indexOf("document.querySelector('#dismiss-saved-label-image')");
+  const finish = source.indexOf('content?.remove();', begin);
+  assert.ok(begin > 0 && finish > begin);
+  assert.match(source, /ENVIAR PARA O GRUPO/);
   for (const origin of ['manual', 'camera']) {
-    const {context, dialog, submit} = setup({origin});
-    let saves = 0;
-    context.mockData.createOperationalRecord = async collection => {
-      assert.equal(collection, 'labels');
-      saves++;
-      return {id: 'record-1', pendingFirestore: false};
-    };
+    const {context, submit} = setup({origin});
+    const calls = [];
+    context.navigator = {canShare: () => true, share: async data => calls.push(data)};
     await submit();
-    assert.equal(saves, 1);
-    assert.equal(dialog.open, false);
-    assert.equal(context.notice, '');
-    assert.equal(context.pendingLabelImageShare, undefined);
-    assert.equal((origin === 'camera' ? context.labelCameraConfirmation : context.labelManualConfirmation).status, 'confirmed');
+    assert.equal(calls.length, 0);
+    const file = context.pendingLabelImageShare.file;
+    assert.equal(file.type, 'image/jpeg');
+    const clicks = {};
+    context.can = key => key === 'labelsWrite';
+    context.document.querySelector = selector => ({addEventListener: (event, handler) => {
+      assert.equal(event, 'click');
+      clicks[selector] = handler;
+    }});
+    vm.runInContext(source.slice(begin, finish), context);
+    assert.equal(calls.length, 0);
+    const share = clicks['#share-saved-label-image'];
+    context.session.user.uid = 'outro';
+    await share();
+    assert.equal(calls.length, 0);
+    context.session.user.uid = 'user-1';
+    await share();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].files[0], file);
+    assert.equal(calls[0].text, 'SAHMT · Etiquetas');
+    assert.equal(calls[0].url, undefined);
+    assert.equal(context.pendingLabelImageShare, null);
+  }
+});
+test('pendência, falha ou edição não oferecem a imagem do registro anterior', async () => {
+  for (const options of [{pending:true}, {editing:true}, {fail:true}]) {
+    const {context, submit} = setup(options);
+    context.pendingLabelImageShare = {uid:'user-1',file:{}};
+    await submit();
+    assert.equal(context.pendingLabelImageShare, null);
   }
 });
 test('registro manual confirmado: V verde e sem aviso principal', async () => {
