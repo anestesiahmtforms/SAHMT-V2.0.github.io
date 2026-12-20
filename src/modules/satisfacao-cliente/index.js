@@ -75,14 +75,19 @@ export function mount(panel,{signal,isCurrent,request}){
     else show('report');
   }
   const goBack=button('Voltar',back);
-  const close=button('×',()=>{if(screen==='participation'||screen==='actions')back();else exit();});
-  function closeLabel(label){
+  const close=button('×',()=>{if(screen==='participation')back();else exit();});
+  function navigation(reload){
+    const backOnly=screen==='choose'||screen==='actions';
+    const label=screen==='participation'?'Fechar fase':'Sair';
     close.setAttribute('aria-label',label);
     close.title=label;
+    head.replaceChildren(heading);
+    if(!backOnly)head.append(close);
+    goBack.textContent=backOnly?'Voltar':screen==='report'?'Mudar período':'Voltar ao resultado';
+    foot.replaceChildren(goBack);
+    if(!backOnly)foot.append(reload);
   }
   heading.append(title,edition);
-  head.append(heading,close);
-  foot.append(goBack);
   modal.append(head,main,status,foot);
   panel.append(modal,score);
   modal.addEventListener('cancel',e=>{e.preventDefault();back();},{signal});
@@ -117,9 +122,7 @@ export function mount(panel,{signal,isCurrent,request}){
     status.textContent='';
     title.textContent='Pesquisa de Satisfação do Cliente';
     edition.textContent='INDICADORES · SAHMT';
-    closeLabel('Sair');
-    goBack.textContent='Voltar aos indicadores';
-    foot.replaceChildren(goBack);
+    navigation();
     const pick=make('section','','sat-pick');
     const yearLabel=make('label','Ano');
     yearLabel.htmlFor=year.id;
@@ -373,7 +376,7 @@ export function mount(panel,{signal,isCurrent,request}){
   }
   function actionView(manage){
     if(manage)assignments();
-    const section=make('section','','sat-box');
+    const section=make('section','',manage?'sat-box':'sat-box sat-results');
     if(state.released){
       if(state.releasedDate)section.append(make('span','Liberada em '+dateLabel(state.releasedDate),'sat-kicker'));
       if(state.summary)section.append(make('h3','Resultado final do indicador'),make('p',state.summary,'sat-summary'));
@@ -382,8 +385,11 @@ export function mount(panel,{signal,isCurrent,request}){
     if(!state.actions.length)section.append(make('p','Nenhuma ação incluída. As propostas do relatório aguardam a definição dos responsáveis.'));
     for(const [i,item] of state.actions.entries()){
       const card=make('article','','sat-row');
-      card.append(make('span','AÇÃO '+(i+1)+(item.finishedAt?' · FINALIZADA':' · EM ANDAMENTO'),'sat-kicker'),make('p',item.text),
-        make('small','Responsável'),person(item,'action'));
+      const owner=person(item,'action');
+      if(!manage)owner.prepend(make('small','Responsável'));
+      card.append(make('span','AÇÃO '+(i+1)+(item.finishedAt?' · FINALIZADA':' · EM ANDAMENTO'),'sat-kicker'),make('p',item.text));
+      if(manage)card.append(make('small','Responsável'));
+      card.append(owner);
       if(item.finishedAt)card.append(make('h4','Resultado da ação'),make('p',item.outcome));
       else if(manage){
         const input=area('Descreva o que foi realizado.',600);
@@ -408,8 +414,6 @@ export function mount(panel,{signal,isCurrent,request}){
     const label={report:'Resultado',manage:'Gestão',actions:phaseII,participation:phaseI}[screen];
     title.textContent=label;
     edition.textContent=period.slice(-1)+'º semestre de '+period.slice(0,4);
-    closeLabel(screen==='participation'||screen==='actions'?'Fechar fase':'Sair');
-    goBack.textContent=screen==='report'?'Mudar período':'Voltar ao resultado';
     const reload=button('Atualizar',()=>run(async()=>{
       const result=await request('satisfaction.open',{period});
       if(!isCurrent())return;
@@ -417,7 +421,7 @@ export function mount(panel,{signal,isCurrent,request}){
       paper=renderReport(doc,state.blocks,period);
       show(screen==='manage'&&!state.manage||screen==='actions'&&!state.released?'report':screen,true);
     }));
-    foot.replaceChildren(goBack,reload);
+    navigation(reload);
     main.replaceChildren();
     if(next==='report')report();
     else if(next==='participation')participation();

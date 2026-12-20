@@ -54,6 +54,16 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
     assert.ok(metrics.x<2&&metrics.y<2&&metrics.title<2&&metrics.gap<25&&metrics.overflow<=1&&metrics.clipped<=1&&metrics.footer<=1,JSON.stringify(metrics));
     assert.equal(metrics.centered,'center');
   };
+  const checkBackBanner=async()=>{
+    await checkBanner();
+    assert.equal(await page.locator('.sat-head button').count(),0);
+    assert.deepEqual(await page.locator('.sat-footer button').allTextContents(),['Voltar']);
+    const back=page.getByRole('button',{name:'Voltar',exact:true});
+    assert.ok(await back.evaluate(el=>{
+      const b=el.getBoundingClientRect();
+      return b.top>=0&&b.bottom<=innerHeight&&Math.abs(b.left+b.width/2-innerWidth/2)<2;
+    }));
+  };
   const noCreditText=async()=>assert.doesNotMatch(await page.locator('.sat-dialog').innerText(),/crédito único|\+\s*1\s*ponto/i);
   const open=async()=>{
    await page.goto('https://local.test/');
@@ -65,12 +75,12 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await page.goto('https://local.test/');
   await visible('.sat-pick');
   assert.equal(calls,0);
-  await checkBanner();
+  await checkBackBanner();
   assert.equal(await page.getByRole('group',{name:'Semestre'}).getByRole('button').count(),2);
   assert.equal(await page.locator('.sat-pick select').count(),0);
   if(width<600){
     await page.setViewportSize({width:height,height:width});
-    await checkBanner();
+    await checkBackBanner();
     await page.setViewportSize({width,height});
   }
   if(fixture)await page.screenshot({path:'.local-preview/sat-'+width+'-select.png'});
@@ -201,6 +211,17 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await page.getByText('Concluída com a equipe').waitFor();
   await fits();
   await noCreditText();
+  await checkBackBanner();
+  if(fixture)await page.screenshot({path:'.local-preview/sat-'+width+'-phase2.png'});
+  if(width<600){
+    await page.setViewportSize({width:height,height:width});
+    await checkBackBanner();
+    assert.ok(await page.locator('.sat-scroll').evaluate(el=>el.scrollHeight>el.clientHeight));
+    await page.setViewportSize({width,height});
+  }
+  await click('Voltar');
+  assert.equal(await background(second),'rgb(255, 227, 155)');
+  await second.click();
   assert.equal(await page.locator('.sat-scroll textarea').count(),0);
   assert.equal(await page.locator('.sat-scroll button').count(),1);
   await click('Estou ciente do resultado apresentado');
@@ -212,12 +233,24 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   assert.equal(await background(second),'rgb(19, 114, 71)');
   await second.click();
   await visible('.sat-confirm');
+  await checkBackBanner();
   await noCreditText();
   assert.equal(await page.locator('.sat-scroll button').count(),0);
-  await click('Voltar ao resultado');
+  await click('Voltar');
+  const plan=data.get('functionalSatisfaction/'+period);
+  plan.actions.push({...plan.actions[0],id:'long-action',outcome:'Orientação detalhada. '.repeat(25)});
+  await click('Atualizar');
+  await second.click();
+  await checkBackBanner();
+  assert.equal(await page.locator('.sat-results .sat-row').count(),2);
+  await page.locator('.sat-confirm').scrollIntoViewIfNeeded();
+  await checkBackBanner();
+  await click('Voltar');
   await click('Mudar período');
   await visible('.sat-pick');
-  assert.equal(await page.locator('.sat-footer button').count(),1);
+  await checkBackBanner();
+  await click('Voltar');
+  await page.waitForURL('**/#/management-hub/results');
   assert.deepEqual(errors,[]);
  });
 }

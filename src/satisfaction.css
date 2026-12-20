@@ -10,12 +10,15 @@ dialog.sat-dialog,dialog.sat-score{
 }
 dialog.sat-dialog[open]{display:flex;flex-direction:column}
 .sat-dialog :is(.sat-head,.sat-status,.sat-footer){flex-shrink:0}
-.sat-dialog:not([data-view=choose],[data-view=participation]) .sat-scroll{flex:1 1 auto}
-dialog.sat-dialog:is([data-view=choose],[data-view=participation]){
-  height:fit-content;min-height:0;width:min(94vw,500px);
-  background:white
+.sat-dialog:is([data-view=report],[data-view=manage]) .sat-scroll{flex:1 1 auto}
+dialog.sat-dialog:is([data-view=choose],[data-view=participation],[data-view=actions]){
+  height:fit-content;min-height:0;width:min(94vw,540px);background:white
 }
-dialog.sat-dialog[data-view=participation]{width:min(94vw,540px)}
+dialog.sat-dialog:is([data-view=choose],[data-view=actions]){
+  inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%);
+  max-height:92vh;max-height:92dvh
+}
+dialog.sat-dialog[data-view=choose]{width:min(94vw,430px)}
 dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:22px;background:white}
 .sat-dialog::backdrop,.sat-score::backdrop{background:#061f38b3;backdrop-filter:blur(4px)}
 :is(.sat-dialog,.sat-score,.sat-standalone) *{box-sizing:border-box;min-width:0;letter-spacing:normal}
@@ -26,6 +29,7 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-dialog .sat-head,.sat-cover{background:linear-gradient(116deg,#11365a,#006562);color:white}
 .sat-dialog .sat-head{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
 .sat-heading{grid-column:2;display:grid;gap:3px;text-align:center}
+.sat-dialog .sat-heading:only-child{grid-column:1/-1}
 .sat-dialog .sat-heading h2{font-size:1.08rem;line-height:1.25;font-weight:750;text-wrap:balance;text-align:center}
 .sat-heading span{font-size:.87rem;color:#d9f4ec;font-weight:550}
 .sat-dialog[data-view=choose] .sat-heading span{grid-row:1;font-size:.75rem;letter-spacing:.08em;font-weight:700}
@@ -55,7 +59,6 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-dialog .sat-summary{white-space:pre-wrap;border-left:4px solid var(--teal);padding:12px;background:#edf7f4}
 .sat-dialog .sat-feed .sat-row{gap:5px;padding-top:10px}
 .sat-dialog .sat-feed .sat-name{min-height:36px}
-dialog.sat-dialog[data-view=actions]{width:min(94vw,680px)}
 :is(.sat-dialog,.sat-score) button:hover:enabled{filter:brightness(.95)}
 :is(.sat-dialog,.sat-score) :focus-visible{outline:3px solid #cd8c1c;outline-offset:2px}
 :is(.sat-dialog,.sat-score) .sat-name{background:transparent;color:var(--teal);text-decoration:underline;text-underline-offset:4px;border:0;padding:0;text-align:left}
@@ -84,14 +87,22 @@ dialog.sat-dialog[data-view=actions]{width:min(94vw,680px)}
 .sat-paper figcaption,.sat-box small{font-size:.9rem;color:var(--muted)}
 .sat-status:not(:empty){padding:9px 15px;background:#fff3d9;color:#743c00;font-size:.94rem}
 .sat-dialog .sat-confirm{color:var(--teal);text-align:center;font-weight:700;padding:12px;background:#e4f6ef;border-radius:9px}
-.sat-dialog:is([data-view=choose],[data-view=participation]) .sat-scroll{
+.sat-dialog:is([data-view=choose],[data-view=participation],[data-view=actions]) .sat-scroll{
   padding:clamp(14px,3vw,22px);scrollbar-gutter:auto;grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr)
 }
-.sat-dialog[data-view=choose] .sat-footer{justify-content:center}
-.sat-dialog[data-view=choose] .sat-status{text-align:center}
-.sat-pick{display:grid;gap:8px;text-align:center}
+.sat-dialog:is([data-view=choose],[data-view=actions]) .sat-scroll{flex:0 1 auto;padding:clamp(12px,3vw,16px)}
+.sat-dialog:is([data-view=choose],[data-view=actions]) .sat-footer{justify-content:center;padding:8px 12px max(8px,env(safe-area-inset-bottom))}
+.sat-dialog:is([data-view=choose],[data-view=actions]) .sat-status{text-align:center}
+.sat-dialog .sat-footer button:only-child{width:min(100%,180px)}
+.sat-dialog .sat-results{padding:0;border:0;gap:10px}
+.sat-results .sat-kicker{text-align:center}
+.sat-dialog .sat-results .sat-row{padding-top:10px;gap:6px}
+.sat-dialog .sat-results .sat-summary{padding:8px 10px}
+.sat-dialog .sat-results .sat-person{justify-content:center;gap:3px 8px;font-size:.93rem}
+.sat-dialog .sat-results .sat-row p{line-height:1.4;justify-self:center}
+.sat-pick{display:grid;gap:6px;text-align:center}
 .sat-dialog .sat-pick :is(label,h3){text-align:center;font-size:1rem;font-weight:700;line-height:1.35}
-.sat-year{display:grid;grid-template-columns:44px minmax(0,112px) 44px;gap:7px;justify-content:center;margin-bottom:8px}
+.sat-year{display:grid;grid-template-columns:44px minmax(0,112px) 44px;gap:7px;justify-content:center;margin-bottom:4px}
 .sat-dialog .sat-year button{padding:0;font-size:1.6rem;line-height:1}
 .sat-dialog .sat-year input{appearance:textfield;text-align:center;padding:6px;font-size:1.14rem;font-weight:700}
 .sat-year input::-webkit-inner-spin-button,.sat-year input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -116,6 +127,11 @@ dialog.sat-dialog[data-view=actions]{width:min(94vw,680px)}
  .sat-dialog .sat-heading h2,.sat-dialog[data-view=choose] .sat-heading h2{font-size:1rem}
  .sat-dialog .sat-heading span{font-size:.8rem}
  .sat-dialog[data-view=participation] .sat-footer button{padding-inline:8px}
+ .sat-dialog .sat-semesters button{padding:10px 6px;font-size:.94rem}
+ .sat-dialog .sat-results{gap:8px}
+ .sat-dialog .sat-results h3{font-size:1.07rem}
+ .sat-dialog .sat-results .sat-person{font-size:.875rem;column-gap:6px}
+ .sat-results .sat-badge{font-size:.82rem;padding:3px 6px}
  .sat-paper{gap:8px}
  .sat-paper section,.sat-cover{padding:10px;gap:8px}
  .sat-box{padding:12px;gap:9px}
@@ -130,5 +146,12 @@ dialog.sat-dialog[data-view=actions]{width:min(94vw,680px)}
  .sat-wide tbody td{display:grid;grid-template-columns:minmax(84px,36%) 1fr;gap:10px}
  .sat-wide tbody td::before{content:attr(data-label);color:var(--muted);font-size:.83rem;font-weight:650}
  .sat-wide tbody th{color:var(--teal);border-bottom:1px solid var(--line)}
+}
+@media(max-height:620px){
+ .sat-dialog[data-view=actions] .sat-scroll{padding-block:9px}
+ .sat-dialog .sat-results{gap:6px}
+ .sat-dialog .sat-results .sat-row{gap:4px;padding-top:6px}
+ .sat-dialog .sat-results .sat-summary{padding-block:5px}
+ .sat-dialog .sat-results button.sat-primary{font-size:.93rem;padding:8px}
 }
 @media print{.sat-paper section{display:block}.sat-paper figure,.sat-table tr{break-inside:avoid}.sat-paper :is(p,h3,h4,figure){margin-block:8px}.sat-cover{color:#12344c;background:none}.sat-cover p,.sat-table thead{color:#12344c}.sat-standalone a{display:none}}
