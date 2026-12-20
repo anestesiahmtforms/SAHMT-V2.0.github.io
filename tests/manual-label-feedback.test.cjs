@@ -74,6 +74,8 @@ test('digitação e câmera preparam o JPG e aguardam o clique para compartilhar
   const finish = source.indexOf('content?.remove();', begin);
   assert.ok(begin > 0 && finish > begin);
   assert.match(source, /ENVIAR PARA O GRUPO/);
+  assert.ok(source.includes('No WhatsApp, envie para o grupo <strong>ETIQUETAS</strong>, por favor.'));
+  assert.ok(source.includes('No WhatsApp, abra o grupo ETIQUETAS e envie a imagem da galeria, por favor.'));
   for (const origin of ['manual', 'camera']) {
     const {context, submit} = setup({origin});
     const calls = [];
