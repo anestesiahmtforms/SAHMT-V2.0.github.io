@@ -19,8 +19,12 @@ function enableFolderBranch(disabled,id) {
  }
  const ancestors=id.split('/').slice(0,-1).map((_,index)=>id.split('/').slice(0,index+1).join('/'));
  disabled.delete(id);
+ // A single closed root can hide several levels. Keep siblings closed at
+ // every level reopened by this request, including inherited closures.
+ let openingPath=false;
  for(const ancestor of ancestors){
-  if(!disabled.delete(ancestor))continue;
+  if(disabled.delete(ancestor))openingPath=true;
+  if(!openingPath)continue;
   const branch=ancestor+'/'+id.slice(ancestor.length+1).split('/')[0];
   for(const sibling of [...Object.keys(operationalFolders),...retiredPerformanceFolders]){
    if(sibling!==branch&&sibling.startsWith(ancestor+'/')&&!sibling.slice(ancestor.length+1).includes('/'))disabled.add(sibling);

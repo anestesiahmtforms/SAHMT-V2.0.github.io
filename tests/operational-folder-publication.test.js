@@ -190,6 +190,21 @@ test('activating an inherited-disabled subfolder opens its path and preserves ev
  for(const target of ['FA','FB','FC','FD','FE','FF','FG','FH','FI','FJ'])assert.deepEqual((await store.read(target)).value,policy);
 });
 
+test('opening a single item deep in a closed branch keeps its cousins and siblings paused',async()=>{
+ for(const selected of ['gestao/area-gestao-de-pessoas/avaliacao','consultas/pesquisas/clima',
+  ...Object.keys(operationalFolders).filter(id=>id.startsWith('registros/rops/')&&id.split('/').length===4)]){
+  const store=memory();
+  await run(store,{initialize:true,revision:0});
+  await run(store,{id:selected,enabled:true,revision:1});
+  const policy=(await store.read('FA')).value;
+  const parent=selected.split('/')[0];
+  for(const id of Object.keys(operationalFolders).filter(id=>id.startsWith(parent+'/'))){
+   const onPath=id===selected||selected.startsWith(id+'/')||id==='consultas/enquetes';
+   assert.equal(operationalFolderAllowed(policy,id),onPath,selected+' vs '+id);
+  }
+ }
+});
+
 test('effective activation clears multiple disabled ancestors and keeps explicitly disabled descendants',async()=>{
  const store=memory(),root='consultas',selected=root+'/pesquisas',child=selected+'/clima';
  await run(store,{id:child,enabled:false,revision:0});

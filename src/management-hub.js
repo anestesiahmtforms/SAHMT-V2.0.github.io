@@ -58,14 +58,14 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  };
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
- const panelFolderAllowed=name=>!folderControls&&name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/pesquisas'))&&
+ const panelFolderAllowed=name=>!folderControls&&name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/enquetes'))&&
   (!biosafetyPanels.includes(name)||folderAllowed('consultas'))&&(!Object.hasOwn(panelFolders,name)||folderAllowed(panelFolders[name]));
  const folderButton=(name,html)=>folderControls?folderControls.card(panelFolders[name],html):html;
  const includeIndicator=name=>panelFolderAllowed(name)&&(!folderControls||name===panel||folderControls.automatic(panelFolders[name]));
  const panelFolderState=name=>{
   const state=folderState(panelFolders[name]);
   if(name!=='fePerformance')return state;
-  const surveysState=folderState('consultas/pesquisas');
+  const surveysState=folderState('consultas/enquetes');
   if(state==='inactive'||surveysState==='inactive')return 'inactive';
   return state==='active'&&surveysState==='active'?'active':null;
  };

@@ -6,7 +6,7 @@ import {createYearEndStartupPreview} from './helpers/year-end-startup-preview.js
 const safari=process.env.SAHMT_BROWSER_ENGINE==='webkit',engine=safari?webkit:chromium;
 
 test('Home shows Ocorrências directly below Etiquetas and fits all five cards without search',async()=>{
- const preview=await createYearEndStartupPreview({homeModulesEnabled:true});let browser;
+ const preview=await createYearEndStartupPreview({homeModulesEnabled:true,activeGovernance:true});let browser;
  try{
   browser=await engine.launch({headless:true,...(safari?{}:process.env.SAHMT_CHROMIUM?{executablePath:process.env.SAHMT_CHROMIUM}:process.env.CI?{}:{channel:'msedge'})});
   const page=await browser.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));

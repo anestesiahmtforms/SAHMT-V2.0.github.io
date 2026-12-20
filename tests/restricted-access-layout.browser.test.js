@@ -4,7 +4,7 @@ import {chromium,webkit} from 'playwright';
 import {createYearEndStartupPreview} from './helpers/year-end-startup-preview.js';
 
 test('Pesquisas fits all five buttons and the footer on phone and desktop',{timeout:60000},async()=>{
- const preview=await createYearEndStartupPreview();let browser;
+ const preview=await createYearEndStartupPreview({activeGovernance:true});let browser;
  try{
   preview.release();const safari=process.env.SAHMT_BROWSER_ENGINE==='webkit';browser=await (safari?webkit:chromium).launch({headless:true,...(process.env.CI||safari?{}:{channel:'msedge'})});
   const page=await browser.newPage();page.setDefaultTimeout(12000);
