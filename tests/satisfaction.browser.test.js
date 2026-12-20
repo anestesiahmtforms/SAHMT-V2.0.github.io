@@ -47,10 +47,11 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
       const heading=d.querySelector('h2').getBoundingClientRect();
       const last=main.lastElementChild.getBoundingClientRect();
       return {x:Math.abs(r.left+r.width/2-innerWidth/2),y:Math.abs(r.top+r.height/2-innerHeight/2),
+        clipped:d.scrollHeight-d.clientHeight,footer:d.querySelector('.sat-footer').getBoundingClientRect().bottom-r.bottom,
         title:Math.abs(heading.left+heading.width/2-innerWidth/2),gap:main.getBoundingClientRect().bottom-last.bottom,
         overflow:main.scrollWidth-main.clientWidth,centered:getComputedStyle(d.querySelector('h2')).textAlign};
     });
-    assert.ok(metrics.x<2&&metrics.y<2&&metrics.title<2&&metrics.gap<25&&metrics.overflow<=1,JSON.stringify(metrics));
+    assert.ok(metrics.x<2&&metrics.y<2&&metrics.title<2&&metrics.gap<25&&metrics.overflow<=1&&metrics.clipped<=1&&metrics.footer<=1,JSON.stringify(metrics));
     assert.equal(metrics.centered,'center');
   };
   const noCreditText=async()=>assert.doesNotMatch(await page.locator('.sat-dialog').innerText(),/crédito único|\+\s*1\s*ponto/i);
@@ -67,6 +68,11 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await checkBanner();
   assert.equal(await page.getByRole('group',{name:'Semestre'}).getByRole('button').count(),2);
   assert.equal(await page.locator('.sat-pick select').count(),0);
+  if(width<600){
+    await page.setViewportSize({width:height,height:width});
+    await checkBanner();
+    await page.setViewportSize({width,height});
+  }
   if(fixture)await page.screenshot({path:'.local-preview/sat-'+width+'-select.png'});
   await page.getByLabel('Ano',{exact:true}).fill('2026');
   await click('Ano seguinte');
@@ -105,6 +111,11 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await first.click();
   await fits();
   await checkBanner();
+  if(width<600){
+    await page.setViewportSize({width:height,height:width});
+    await checkBanner();
+    await page.setViewportSize({width,height});
+  }
   await noCreditText();
   if(fixture)await page.screenshot({path:'.local-preview/sat-'+width+'-phase1.png'});
   const interaction=page.getByLabel('Interação e sugestões',{exact:true});

@@ -8,9 +8,11 @@ dialog.sat-dialog,dialog.sat-score{
   width:min(94vw,840px);max-width:94vw;height:auto;max-height:92dvh;
   box-shadow:0 20px 60px #05263b55;overflow:hidden
 }
-dialog.sat-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
+dialog.sat-dialog[open]{display:flex;flex-direction:column}
+.sat-dialog :is(.sat-head,.sat-status,.sat-footer){flex-shrink:0}
+.sat-dialog:not([data-view=choose],[data-view=participation]) .sat-scroll{flex:1 1 auto}
 dialog.sat-dialog:is([data-view=choose],[data-view=participation]){
-  height:fit-content;min-height:0;width:min(94vw,500px);grid-template-rows:auto minmax(0,auto) auto auto;
+  height:fit-content;min-height:0;width:min(94vw,500px);
   background:white
 }
 dialog.sat-dialog[data-view=participation]{width:min(94vw,540px)}
