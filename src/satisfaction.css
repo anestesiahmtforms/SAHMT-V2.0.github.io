@@ -150,4 +150,10 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
  .sat-dialog .sat-results .sat-summary{padding-block:5px}
  .sat-dialog .sat-results button.sat-primary{font-size:.93rem;padding:8px}
 }
+@media(max-height:540px){
+ .sat-dialog[data-view=participation] .sat-scroll{padding-block:8px}
+ .sat-dialog .sat-participation{gap:8px}
+ .sat-dialog .sat-participation form{gap:5px;padding-top:8px}
+ .sat-dialog .sat-participation textarea{height:4.25rem;min-height:4.25rem}
+}
 @media print{.sat-paper section{display:block}.sat-paper figure,.sat-table tr{break-inside:avoid}.sat-paper :is(p,h3,h4,figure){margin-block:8px}.sat-cover{color:#12344c;background:none}.sat-cover p,.sat-table thead{color:#12344c}.sat-standalone a{display:none}}

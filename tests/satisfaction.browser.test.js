@@ -124,6 +124,9 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await fits();
   await checkBackBanner();
   if(width<600){
+    await page.setViewportSize({width:301,height:484});
+    await checkBackBanner();
+    assert.ok(await page.locator('.sat-scroll').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
     await page.setViewportSize({width:height,height:width});
     await checkBackBanner();
     await page.setViewportSize({width,height});
