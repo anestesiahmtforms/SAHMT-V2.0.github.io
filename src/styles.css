@@ -2844,6 +2844,50 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 #schedule-contact-dialog .schedule-release:disabled { opacity: .55; cursor: default; transform: none; }
 
 .app-shell--schedule .schedule-date-heading { justify-content: center; }
+.app-shell--schedule .schedule-date-heading .date-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(55%, 9.75rem);
+  width: min(100%, 19rem);
+  min-width: 0;
+  border: 1px solid #b9cbd2;
+  border-radius: 11px;
+  background: #fffdf8;
+}
+.app-shell--schedule #schedule-weekday {
+  display: block;
+  align-content: center;
+  padding: 4px;
+  background: #e4eff5;
+  color: var(--navy);
+  border-radius: 10px 0 0 10px;
+  border-right: 1px solid #b9cbd2;
+  font-size: clamp(.875rem, 4vw, 1rem);
+  font-weight: 750;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+}
+.app-shell--schedule #schedule-weekday::first-letter { text-transform: uppercase; }
+.app-shell--schedule #schedule-date {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  padding-inline: 6px;
+  border: 0;
+  border-radius: 0 10px 10px 0;
+}
+.app-shell--schedule .date-picker:has(#schedule-date:focus-visible) {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+.app-shell--schedule .date-picker:has(#schedule-date:focus-visible) #schedule-date { outline: 0; }
+@media (max-width: 400px) {
+  .app-shell--schedule .schedule-day-nav button {
+    min-width: 0;
+    padding-inline: 4px;
+    font-size: 4vw;
+  }
+}
 .app-shell--schedule #schedule-date,
 .app-shell--schedule #schedule-date::-webkit-date-and-time-value { text-align: center; }
 .app-shell--schedule #schedule-today {

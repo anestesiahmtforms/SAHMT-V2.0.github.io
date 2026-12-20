@@ -4,6 +4,11 @@ export function scheduleTodayWeekday(date = new Date()) {
   return scheduleWeekday.format(date);
 }
 
+export function scheduleDateWeekday(value) {
+  // Meio-dia UTC mantém o dia do calendário em São Paulo em qualquer fuso do aparelho.
+  return isValidDateKey(value) ? scheduleWeekday.format(new Date(value + 'T12:00:00Z')) : '';
+}
+
 export function localDateKey(date = new Date(), timeZone = 'America/Sao_Paulo') {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,

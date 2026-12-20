@@ -41,7 +41,7 @@ import {retryAuthenticatedProfile, signInGoogle, signOutGlobal, watchSession} fr
 import {currentRoute, isAppUpdateRequired, navigate, shouldRenderHashChange} from './router.js';
 import {listUnsettledOperations, readCachedSchedule, readSafeCache, readFreshSafeCache, writeSafeCache} from './outbox.js';
 import {eventAmountToPay, eventFieldRules, validateEventForm} from './event-form.js';
-import {isValidDateKey, localDateKey, scheduleTodayWeekday, shiftDateKey} from './schedule-date.js';
+import {isValidDateKey, localDateKey, scheduleDateWeekday, scheduleTodayWeekday, shiftDateKey} from './schedule-date.js';
 import {buildScheduleView} from './schedule-view.js';
 import {scheduleReadFailure} from './schedule-read-error.js';
 import {formatScheduleReleaseTime, visibleScheduleReleaseSiglas} from './schedule-release.js';
@@ -1125,7 +1125,12 @@ function shellView() {
   const labelReport = route === 'labels' && ['labelsRead','labelsWrite','labelsManage'].some(can) ? `<div class="event-report-launchers label-report-launchers" aria-label="Abrir relatórios de Etiquetas"><button type="button" data-label-report-launch="daily"><span class="label-action-icon" aria-hidden="true">📄</span><span>RELATÓRIO DIÁRIO</span></button><button type="button" data-label-report-launch="monthly"><span class="label-action-icon" aria-hidden="true">🗓️</span><span>RELATÓRIO MENSAL</span></button></div><dialog class="event-report event-report-dialog label-report label-report-dialog" id="label-report-dialog" aria-label="Relatórios de Etiquetas"><header class="event-report-dialog__header label-report-header"><img src="${import.meta.env.BASE_URL}assets/sahmt-logo.png" alt="SAHMT" width="48" height="48"><div class="label-report-heading"><h2 id="label-report-dialog-title">RELATÓRIO ${labelReportMode === 'daily' ? 'DIÁRIO - ETIQUETAS' : 'MENSAL - ETIQUETAS'}</h2><p>${escapeHtml(session.profile?.displayName || session.user?.displayName || 'Usuário')}</p><div id="label-report-sync" class="label-report-sync" role="status" aria-live="polite">Verificando sincronização</div></div></header><div id="label-day-control" class="report-period event-day-control label-day-control" ${!labelReportOpen || labelReportMode !== 'daily' ? 'hidden' : ''}><label>DATA DOS REGISTROS<input type="date" id="label-report-day" value="${todayInputValue()}"></label></div><div id="label-month-control" class="report-period event-month-control label-month-control" ${!labelReportOpen || labelReportMode !== 'monthly' ? 'hidden' : ''}><label>Mês<input type="month" id="label-report-month" value="${todayInputValue().slice(0, 7)}"></label></div><div id="label-report-results" class="module-content" aria-live="polite" ${labelReportOpen ? '' : 'hidden'}></div><footer class="monthly-report-footer label-report-footer" id="label-report-footer" ${!labelReportOpen || labelReportMode !== 'monthly' ? 'hidden' : ''}><button class="secondary-button" type="button" id="share-labels-pdf" disabled>PDF / WhatsApp</button></footer><footer class="report-close-footer"><form method="dialog"><button class="secondary-button" type="submit">Fechar</button></form></footer></dialog>` : '';
   const labelAccessPanel = route === 'labels' && !['labelsRead','labelsWrite','labelsManage'].some(can) ? `<section class="panel" role="status"><p>${!session.labelProfileLoaded ? 'Verificando seu acesso a Etiquetas…' : session.labelProfileError ? 'Não foi possível confirmar seu acesso a Etiquetas. Tente novamente.' : 'Seu acesso a Etiquetas precisa ser liberado pela administração de FH.'}</p>${session.labelProfileLoaded ? '<button type="button" class="secondary-button" data-retry-fh-label-access>Verificar acesso novamente</button>' : ''}</section>` : '';
   const view = route==='management'&&session.status==='signed-in' ? `<dialog id="management-groups-dialog" class="management-groups-dialog" aria-labelledby="management-groups-title"><header class="management-groups-header"><h1 id="management-groups-title" tabindex="-1" autofocus>GRUPOS DE GESTÃO</h1></header><div class="management-groups-scroll" aria-label="Áreas de Gestão"><div id="module-content" class="module-content"><p class="loading">Carregando informações…</p></div></div><footer class="management-groups-footer"><button type="button" class="primary-button" id="management-actions-open" aria-haspopup="dialog" aria-controls="management-actions">AÇÕES DE GESTÃO</button><button type="button" class="secondary-button management-home-button" data-route="management-hub">VOLTAR</button></footer></dialog>` : ['home','schedule'].includes(route) ? `<section class="content-grid">
-      ${route === 'schedule' ? `<article class="schedule-card panel"><div class="schedule-date-block"><header class="panel-heading schedule-date-heading"><label class="date-picker"><span class="sr-only">Data da escala</span><input type="date" id="schedule-date"></label></header>
+      ${route === 'schedule' ? `<article class="schedule-card panel"><div class="schedule-date-block"><header class="panel-heading schedule-date-heading">
+        <label class="date-picker">
+          <span id="schedule-weekday" aria-live="polite"></span>
+          <input type="date" id="schedule-date" aria-label="Data da escala" aria-describedby="schedule-weekday">
+        </label>
+      </header>
         <nav class="schedule-day-nav" aria-label="Navegar pela escala"><button class="secondary-button" id="schedule-previous" type="button" aria-label="Dia anterior">Anterior</button><button class="primary-button" id="schedule-today" type="button"><span>Hoje</span><small>${scheduleTodayWeekday()}</small></button><button class="secondary-button" id="schedule-next" type="button" aria-label="Próximo dia">Próximo</button></nav></div>
         <div id="schedule-content" class="schedule-content"><p class="loading">Carregando escala…</p></div>
 
@@ -1179,6 +1184,19 @@ async function loadSchedule() {
   if (!dateInput || !content) return;
   const linkedDay = location.hash.split('/')[2];
   dateInput.value = isValidDateKey(linkedDay) ? linkedDay : localDateKey();
+  const selectedWeekday = document.querySelector('#schedule-weekday');
+  const syncWeekday = () => {
+    const label = scheduleDateWeekday(dateInput.value);
+    if (selectedWeekday && selectedWeekday.textContent !== label) selectedWeekday.textContent = label;
+  };
+  dateInput.addEventListener('input', syncWeekday);
+  selectedWeekday?.addEventListener('click', event => {
+    if (!dateInput.showPicker) return;
+    try {
+      dateInput.showPicker();
+      event.preventDefault();
+    } catch { /* O rótulo mantém o foco nativo quando o navegador bloqueia o seletor. */ }
+  });
   let requestSequence = 0;
   let suspended = false, disposed = false, needsServerResume = false;
   const homeUid = session.user.uid;
@@ -1220,7 +1238,11 @@ async function loadSchedule() {
     if (weekday) weekday.textContent = scheduleTodayWeekday();
     const requestId = ++requestSequence;
     const selectedDate = dateInput.value;
-    if (!selectedDate) return;
+    syncWeekday();
+    if (!selectedDate) {
+      content.innerHTML = '<p class="empty-state">Escolha uma data para consultar a escala.</p>';
+      return;
+    }
     content.innerHTML = '<p class="loading">Carregando escala…</p>';
     let schedule = null;
     let selectedContacts = contacts;
@@ -1330,7 +1352,7 @@ async function loadSchedule() {
     }
   };
   document.querySelector('#schedule-previous')?.addEventListener('click', () => {
-    dateInput.value = shiftDateKey(dateInput.value, -1);
+    dateInput.value = shiftDateKey(dateInput.value || localDateKey(), -1);
     void render();
   });
   document.querySelector('#schedule-today')?.addEventListener('click', () => {
@@ -1338,7 +1360,7 @@ async function loadSchedule() {
     void render();
   });
   document.querySelector('#schedule-next')?.addEventListener('click', () => {
-    dateInput.value = shiftDateKey(dateInput.value, 1);
+    dateInput.value = shiftDateKey(dateInput.value || localDateKey(), 1);
     void render();
   });
   dateInput.addEventListener('change', render);
