@@ -88,7 +88,7 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-dialog.sat-compact .sat-scroll{
   flex:0 1 auto;padding:clamp(12px,3vw,16px);scrollbar-gutter:auto;grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr)
 }
-.sat-dialog.sat-compact .sat-footer{justify-content:center;padding:8px 12px max(8px,env(safe-area-inset-bottom))}
+.sat-dialog:not([data-view=manage]) .sat-footer{justify-content:center;padding:8px 12px max(8px,env(safe-area-inset-bottom))}
 .sat-dialog.sat-compact .sat-status{text-align:center}
 .sat-dialog .sat-footer button:only-child{width:min(100%,180px)}
 .sat-dialog .sat-results{padding:0;border:0;gap:10px}
@@ -137,6 +137,7 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
  .sat-paper figcaption,.sat-paper section p{line-height:1.35}
  .sat-table table{font-size:.86rem}
  .sat-table :is(td,th){padding:7px;line-height:1.35}
+ .sat-wide{position:relative}
  .sat-wide thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
  .sat-wide :is(table,tbody,tr,td,th){display:block}
  .sat-wide tbody td{display:grid;grid-template-columns:minmax(84px,36%) 1fr;gap:10px}

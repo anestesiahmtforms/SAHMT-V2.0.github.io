@@ -6,7 +6,8 @@ import {createSatisfaction} from '../worker-fi-control/satisfaction.js';
 
 const fixture=process.env.SAHMT_SAT_REPORT;
 const report=fixture?JSON.parse(readFileSync(fixture,'utf8')):{period:'2026-1',revision:'a',body:JSON.stringify([
-  {type:'title',text:'Pesquisa de satisfação'},{type:'h2',text:'Resultado global'},{type:'p',text:'Exemplo de análise.'}])};
+  {type:'title',text:'Pesquisa de satisfação'},{type:'h2',text:'Resultado global'},{type:'p',text:'Exemplo de análise.'},
+  {type:'table',rows:[['Indicador','Respostas','Meta','Resultado'],['Satisfação','20','90%','95%']]}])};
 const css=readFileSync('src/satisfaction.css','utf8');
 const {period}=report;
 for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromium,320,565]]){
@@ -56,15 +57,20 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
     assert.ok(metrics.x<2&&metrics.y<2&&metrics.title<2&&metrics.gap<25&&metrics.overflow<=1&&metrics.clipped<=1&&metrics.footer<=1,JSON.stringify(metrics));
     assert.equal(metrics.centered,'center');
   };
-  const checkBackBanner=async()=>{
-    await checkBanner();
+  const checkBackNavigation=async()=>{
+    assert.ok(await page.locator('.sat-dialog').evaluate(d=>d.scrollHeight<=d.clientHeight+1));
     assert.equal(await page.locator('.sat-head button').count(),0);
     assert.deepEqual(await page.locator('.sat-footer button').allTextContents(),['Voltar']);
     const back=page.getByRole('button',{name:'Voltar',exact:true});
     assert.ok(await back.evaluate(el=>{
       const b=el.getBoundingClientRect();
-      return b.top>=0&&b.bottom<=innerHeight&&Math.abs(b.left+b.width/2-innerWidth/2)<2;
+      const footer=el.closest('footer').getBoundingClientRect(),dialog=el.closest('dialog').getBoundingClientRect();
+      return b.top>=0&&b.bottom<=innerHeight&&Math.abs(b.left+b.width/2-innerWidth/2)<2&&Math.abs(footer.bottom-dialog.bottom)<2;
     }));
+  };
+  const checkBackBanner=async()=>{
+    await checkBanner();
+    await checkBackNavigation();
   };
   const noCreditText=async()=>assert.doesNotMatch(await page.locator('.sat-dialog').innerText(),/crédito único|\+\s*1\s*ponto/i);
   const open=async()=>{
@@ -95,6 +101,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await click('Primeiro semestre');
   await visible('.sat-paper');
   assert.equal(calls,2);
+  await checkBackNavigation();
   const first=page.getByRole('button',{name:/^FASE I - CIÊNCIA E INTERAÇÃO/});
   const second=page.getByRole('button',{name:/^FASE II - PLANO DE AÇÃO E RESULTADOS/});
   const background=el=>el.evaluate(b=>getComputedStyle(b).backgroundColor);
@@ -178,11 +185,16 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   if(fixture)await page.screenshot({path:'.local-preview/sat-'+width+'-end.png'});
   actor='admin';
   await open();
+  await checkBackNavigation();
   await click('Pontuar Participante teste');
   if(fixture)await page.screenshot({path:'.local-preview/sat-'+width+'-score.png'});
   await page.locator('.sat-score input').fill('0.75');
   await click('Confirmar pontuação');
   await visible('.sat-badge');
+  await click('Gerenciar ações e responsáveis');
+  assert.deepEqual(await page.locator('.sat-footer button').allTextContents(),['Voltar ao resultado','Atualizar']);
+  await click('Voltar ao resultado');
+  await checkBackNavigation();
   await click('Gerenciar ações e responsáveis');
   await click('Indicar gestor ou incluir ação');
   await page.getByLabel('Responsável',{exact:true}).selectOption('team');
@@ -251,14 +263,23 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await click('Voltar');
   const plan=data.get('functionalSatisfaction/'+period);
   plan.actions.push({...plan.actions[0],id:'long-action',outcome:'Orientação detalhada. '.repeat(25)});
-  await click('Atualizar');
+  await checkBackNavigation();
+  const beforeChoose=calls;
+  await click('Voltar');
+  await visible('.sat-pick');
+  assert.equal(await page.getByLabel('Ano',{exact:true}).inputValue(),'2026');
+  assert.equal(calls,beforeChoose);
+  await click('Primeiro semestre');
+  await visible('.sat-paper');
+  await checkBackNavigation();
   await second.click();
   await checkBackBanner();
   assert.equal(await page.locator('.sat-results .sat-row').count(),2);
   await page.locator('.sat-confirm').scrollIntoViewIfNeeded();
   await checkBackBanner();
   await click('Voltar');
-  await click('Mudar período');
+  await checkBackNavigation();
+  await click('Voltar');
   await visible('.sat-pick');
   await checkBackBanner();
   await click('Voltar');

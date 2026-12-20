@@ -78,14 +78,23 @@ export function mount(panel,{signal,isCurrent,request}){
   const close=button('×',exit);
   close.setAttribute('aria-label','Sair');
   close.title='Sair';
-  function navigation(reload){
-    const backOnly=screen==='choose'||screen==='participation'||screen==='actions';
-    modal.classList.toggle('sat-compact',backOnly);
+  const reload=button('Atualizar',()=>run(async()=>{
+    const result=await request('satisfaction.open',{period});
+    if(!isCurrent())return;
+    state=result;people=null;planDraft=null;
+    paper=renderReport(doc,state.blocks,period);
+    show(state.manage?'manage':'report',true);
+  }));
+  function navigation(){
+    const managing=screen==='manage';
+    modal.classList.toggle('sat-compact',!managing&&screen!=='report');
     head.replaceChildren(heading);
-    if(!backOnly)head.append(close);
-    goBack.textContent=backOnly?'Voltar':screen==='report'?'Mudar período':'Voltar ao resultado';
+    goBack.textContent=managing?'Voltar ao resultado':'Voltar';
     foot.replaceChildren(goBack);
-    if(!backOnly)foot.append(reload);
+    if(managing){
+      head.append(close);
+      foot.append(reload);
+    }
   }
   heading.append(title,edition);
   modal.append(head,main,status,foot);
@@ -414,14 +423,7 @@ export function mount(panel,{signal,isCurrent,request}){
     const label={report:'Resultado',manage:'Gestão',actions:phaseII,participation:phaseI}[screen];
     title.textContent=label;
     edition.textContent=period.slice(-1)+'º semestre de '+period.slice(0,4);
-    const reload=button('Atualizar',()=>run(async()=>{
-      const result=await request('satisfaction.open',{period});
-      if(!isCurrent())return;
-      state=result;people=null;planDraft=null;
-      paper=renderReport(doc,state.blocks,period);
-      show(screen==='manage'&&!state.manage||screen==='actions'&&!state.released?'report':screen,true);
-    }));
-    navigation(reload);
+    navigation();
     main.replaceChildren();
     if(next==='report')report();
     else if(next==='participation')participation();
