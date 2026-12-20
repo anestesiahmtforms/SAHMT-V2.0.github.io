@@ -5538,8 +5538,9 @@ function syncObligationBanner(){
 
 async function updateHomeOccurrenceState(isCurrent) {
   const button=document.querySelector('.app-shell--home [data-route="occurrences"]'),uid=session.user?.uid;
-  if(!button||!uid)return;
-  const current=()=>button.isConnected&&isCurrent()&&currentRoute()==='home'&&session.status==='signed-in'&&session.user?.uid===uid;
+  const enabled=()=>folderSwitches.automatic('registros/ocorrencias');
+  if(!button||!uid||!enabled())return;
+  const current=()=>button.isConnected&&enabled()&&isCurrent()&&currentRoute()==='home'&&session.status==='signed-in'&&session.user?.uid===uid;
   try {
     const [fc,{createOccurrenceRepository},{readOccurrenceChain,setOccurrenceAnalysisState}]=await Promise.all([
       import('./fc-module-firebase.js'),import('./occurrence-data.js'),import('./occurrence-analysis-state.js')

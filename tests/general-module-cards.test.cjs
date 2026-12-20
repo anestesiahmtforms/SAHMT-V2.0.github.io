@@ -25,6 +25,16 @@ function extractFunction(name, {async = false} = {}) {
   return main.slice(start, end + 2).replaceAll('import.meta.env.BASE_URL', "'/'").replaceAll('import.meta.env', 'env');
 }
 
+test('A Home não consulta ocorrências pausadas para pintar o botão de revisão do administrador',async()=>{
+  let imports=0;
+  const source=extractFunction('updateHomeOccurrenceState',{async:true}).replaceAll('import(', 'load(');
+  const context={session:approved({admin:true}),document:{querySelector:()=>({isConnected:true})},
+    folderSwitches:{automatic:id=>{assert.equal(id,'registros/ocorrencias');return false;}},
+    currentRoute:()=>'home',load:()=>{imports++;return {};}};
+  await vm.runInNewContext(source+';updateHomeOccurrenceState(()=>true)',context);
+  assert.equal(imports,0);
+});
+
 function approved(permissions = {}, role = 'anestesiologista') {
   return {status: 'signed-in', user: {uid: 'pessoa-ficticia',email:'member@example.invalid',emailVerified:true}, profile: {uid:'pessoa-ficticia',email:'member@example.invalid',memberCategories:['EFETIVO'],active: true, access: true, role, permissions}};
 }
