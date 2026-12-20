@@ -6,7 +6,8 @@ function projection(value){
  if(!value?.schedule||typeof value.schedule!=='object')return null;
  const schedule=value.schedule,positions=schedule.assignments??schedule.siglas??schedule.positions;
  if(!Array.isArray(positions)||positions.length>100||!Array.isArray(value.vacations)||value.vacations.length>100)return null;
- return {schedule:{positions:positions.map(item=>typeof item==='string'?{sigla:short(item)}:{sigla:short(item?.sigla||item?.name||item?.label),position:short(String(item?.position||'')),function:short(item?.function)}),weekdayLabel:short(schedule.weekdayLabel),vacationLabel:short(schedule.vacationLabel),stale:true},
+ return {schedule:{positions:positions.map(item=>typeof item==='string'?{sigla:short(item)}:{sigla:short(item?.sigla||item?.name||item?.label),position:short(String(item?.position||'')),function:short(item?.function),
+    ...(item?.onDuty===true?{onDuty:true}:{}),...(item?.shiftLabel?{shiftLabel:short(item.shiftLabel)}:{})}),weekdayLabel:short(schedule.weekdayLabel),vacationLabel:short(schedule.vacationLabel),stale:true},
   vacations:value.vacations.map(item=>({label:short(item?.label),siglas:Array.isArray(item?.siglas)?item.siglas.slice(0,100).map(short):[]}))};
 }
 export function createHomeScheduleCache({storage,now=Date.now}={}){

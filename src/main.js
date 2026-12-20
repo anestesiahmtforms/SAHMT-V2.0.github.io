@@ -890,22 +890,45 @@ function fitSchedulePositionGrid(container) {
   scheduleGridObserver = null;
   const grid = container?.querySelector('.schedule-siglas-grid');
   if (!grid?.children.length) return;
+  // A shift heading spans the entire grid, starting the next group on a fresh row.
+  const sections = [];
+  for (const child of grid.children) {
+    if (child.classList.contains('schedule-shift-title')) sections.push({heading: true, count: 0});
+    else {
+      if (!sections.length) sections.push({heading: false, count: 0});
+      sections.at(-1).count++;
+    }
+  }
+  const headings = sections.filter(section => section.heading).length;
+  const count = grid.children.length - headings;
+  if (!count) return;
   const fit = () => {
     if (!grid.isConnected) return;
     const width = grid.clientWidth - 8, height = grid.clientHeight - 8;
     if (width <= 0 || height <= 0) return;
-    const count = grid.children.length, gap = 5;
+    const gap = 5, headingHeight = 20;
+    const availableHeight = height - headings * (headingHeight + gap);
     let best = null;
-    for (let columns = Math.min(3, count); columns <= Math.min(10, count); columns++) {
-      const rows = Math.ceil(count / columns);
+    const maxColumns = headings ? Math.max(3, Math.floor((width + gap) / (60 + gap))) : 10;
+    for (let columns = Math.min(3, count); columns <= Math.min(10, maxColumns, count); columns++) {
+      const rows = sections.reduce((sum, section) => sum + Math.ceil(section.count / columns), 0);
       const cellWidth = (width - gap * (columns - 1)) / columns;
-      const cellHeight = (height - gap * (rows - 1)) / rows;
+      const cellHeight = (availableHeight - gap * (rows - 1)) / rows;
       const score = Math.min(cellWidth / 64, (cellHeight - 14) / 44);
       if (!best || score > best.score) best = {columns, rows, cellWidth, cellHeight, score};
     }
     grid.style.setProperty('--sigla-columns', best.columns);
     grid.style.setProperty('--sigla-rows', best.rows);
-    const fontSize = Math.max(8, Math.min(16, (best.cellWidth - 12) / 3.1, (best.cellHeight - 16) * .48));
+    if (headings) {
+      const track = count <= 3 ? 'minmax(58px, 104px)' : 'minmax(56px, 1fr)';
+      grid.style.gridTemplateRows = sections.map(section =>
+        (section.heading ? headingHeight + 'px ' : '') + 'repeat(' + Math.ceil(section.count / best.columns) + ', ' + track + ')'
+      ).join(' ');
+      grid.style.overflowY = 'auto';
+      if (count <= 3) grid.style.alignContent = 'safe center';
+    }
+    const buttonHeight = headings ? Math.max(56, best.cellHeight) : best.cellHeight;
+    const fontSize = Math.max(8, Math.min(16, (best.cellWidth - 12) / 3.1, (buttonHeight - 16) * .48));
     grid.style.setProperty('--sigla-font', fontSize + 'px');
     for (const button of grid.querySelectorAll('.sigla-token')) {
       const label = button.querySelector('strong')?.cloneNode(true);
@@ -956,6 +979,11 @@ function renderSchedulePositionGrid(scheduleView, {mode = 'home', schedule = {},
   }
   const eventMode = mode === 'events';
   return `<div class="siglas-grid schedule-siglas-grid">${scheduleView.positions.map((position, index) => {
+    const shift = position.shiftLabel || '';
+    const heading = shift && shift !== scheduleView.positions[index - 1]?.shiftLabel
+      ? '<div class="schedule-shift-title" role="heading" aria-level="3">' + escapeHtml(shift) + '</div>' : '';
+    const duty = position.onDuty === true;
+    const description = (shift ? ' · ' + shift : '') + (duty ? ' · Plantão' : '');
     const hasContact = position.contacts?.length > 0;
     const canLaunchEvent = eventsWritable && featureEnabledForRoute('events', appFeatures);
     const singleSiglaOnVacation = position.siglas.length === 1 && position.vacationParts.length === 1;
@@ -984,7 +1012,7 @@ function renderSchedulePositionGrid(scheduleView, {mode = 'home', schedule = {},
       ? (eventsWritable ? 'Lançar evento' : 'Somente consulta')
       : (hasContact ? 'Abrir contato' : canLaunchEvent ? 'Lançar evento' : 'Contato não cadastrado');
     const disabled = eventMode ? !eventsWritable : !hasContact && !canLaunchEvent && !(currentRoute() === 'schedule' && canReadScheduleEvents());
-    return `<div class="sigla-item"><button class="sigla-token sigla-button${position.sigla === 'DC' ? ' sigla-token--dc' : ''}${singleSiglaOnVacation ? ' sigla-token--vacation' : ''}${marked ? ' sigla-token--checked' : ''}${provisionalRelease ? ' sigla-token--provisional' : ''}${hasEvent ? ' sigla-token--event' : ''}${delayBadges ? ' sigla-token--delay' : ''}" type="button" data-schedule-position-index="${index}" ${disabled ? 'disabled' : ''} aria-label="${escapeHtml(actionLabel)}${escapeHtml(vacationDescription)}${delayDescription}" title="${escapeHtml(provisionalRelease ? title + ' · Liberação provisória; confirmação pendente' : title)}">${delayBadges ? `<span class="sigla-token__delays">${delayBadges}</span>` : ''}${tokenLabel}${aliases}${showConfirmedDot ? `<span class="sigla-confirmation-check" role="img" aria-label="${confirmationLabel}" title="${confirmationLabel}">✓</span>` : ''}</button><div class="sigla-index">${escapeHtml(position.function || position.position || String(index + 1))}</div></div>`;
+    return `${heading}<div class="sigla-item"><button class="sigla-token sigla-button${duty ? ' sigla-token--duty' : ''}${position.sigla === 'DC' ? ' sigla-token--dc' : ''}${singleSiglaOnVacation ? ' sigla-token--vacation' : ''}${marked ? ' sigla-token--checked' : ''}${provisionalRelease ? ' sigla-token--provisional' : ''}${hasEvent ? ' sigla-token--event' : ''}${delayBadges ? ' sigla-token--delay' : ''}" type="button" data-schedule-position-index="${index}" ${disabled ? 'disabled' : ''} aria-label="${escapeHtml(actionLabel + description)}${escapeHtml(vacationDescription)}${delayDescription}" title="${escapeHtml(provisionalRelease ? title + ' · Liberação provisória; confirmação pendente' : title)}">${delayBadges ? `<span class="sigla-token__delays">${delayBadges}</span>` : ''}${tokenLabel}${aliases}${showConfirmedDot ? `<span class="sigla-confirmation-check" role="img" aria-label="${confirmationLabel}" title="${confirmationLabel}">✓</span>` : ''}</button><div class="sigla-index">${escapeHtml(position.function || position.position || String(index + 1))}</div></div>`;
   }).join('')}${eventsWritable && (eventMode || currentRoute() === 'schedule') ? renderEventSupportTile(true) : ''}</div>`;
 }
 

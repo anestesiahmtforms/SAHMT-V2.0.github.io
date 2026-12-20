@@ -2862,3 +2862,34 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 
 .checklist-scoring-retry { display:grid; justify-items:center; gap:6px; text-align:center; }
 .checklist-scoring-retry:has(button[hidden]):has(small:empty) { display:none; }
+/* Keep the duty label visible when a release or an event changes the tile. */
+.schedule-siglas-grid .schedule-shift-title {
+  grid-column: 1 / -1;
+  border-radius: 6px;
+  background: #e1eef7;
+  color: #143659;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+#schedule-content .sigla-token--duty:not(.sigla-token--checked):not(.sigla-token--event):not(.sigla-token--delay) {
+  background: linear-gradient(155deg,#ffedf4,#ffb7d2) !important;
+  border-color: #ed7da7 !important;
+}
+.schedule-siglas-grid .sigla-token--duty > strong {
+  border-radius: 6px;
+  background: #ffaccb;
+  box-shadow: 0 0 0 3px #ffaccb;
+  color: #651434 !important;
+  text-shadow: none;
+}
+.schedule-siglas-grid .sigla-token--duty + .sigla-index {
+  white-space: nowrap;
+  color: #851b46;
+  font-weight: 800;
+  font-size: 10px;
+}
+@media(max-width: 420px) {
+  .app-shell--schedule .schedule-siglas-grid .sigla-token--duty + .sigla-index {font-size: 9px}
+}
