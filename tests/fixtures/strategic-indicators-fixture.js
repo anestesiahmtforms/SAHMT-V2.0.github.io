@@ -21,7 +21,7 @@ export function mountStrategicFixture(root,{records=true,inactive=false,browseIn
   access:{records,inactiveFolderNavigation:browseInactive},initialPanel,
   now:new Date('2026-12-07T12:00:00-03:00'),displayName:'Pessoa sintética',
   openStrategicRepository:withRepository?async()=>repository:null,
-  folderAllowed:id=>!(inactive&&id==='registros'),isSurveySessionCurrent:()=>true,
+  folderAllowed:id=>!(inactive&&(id==='registros'||id?.startsWith('registros/'))),isSurveySessionCurrent:()=>true,
   performRegistration:async()=>{state.operations.push('registration');throw Error('UNEXPECTED_WRITE');},
   onNavigate:route=>state.navigations.push(route),onExit:()=>state.exits++,
   onPanelChange:panel=>state.panels.push(panel)

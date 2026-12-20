@@ -26,7 +26,7 @@ export function mountRopFixture(root,{records=true,inactive=false,browseInactive
   access:{records,inactiveFolderNavigation:browseInactive},initialPanel,
   now:new Date('2026-12-07T12:00:00-03:00'),displayName:'Pessoa sintética',
   openRopRepository:async()=>repository,
-  folderAllowed:id=>!(inactive&&id==='registros'),isSurveySessionCurrent:()=>state.current,
+  folderAllowed:id=>!(inactive&&(id==='registros'||id?.startsWith('registros/'))),isSurveySessionCurrent:()=>state.current,
   performRegistration:async()=>{state.operations.push('registration');throw Error('UNEXPECTED_WRITE');},
   onNavigate:route=>state.navigations.push(route),onExit:()=>state.exits++,
   onPanelChange:panel=>state.panels.push(panel)
