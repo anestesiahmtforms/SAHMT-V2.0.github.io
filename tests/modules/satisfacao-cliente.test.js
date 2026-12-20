@@ -38,9 +38,10 @@ const setup=()=>{
  const people={get:async(c,id)=>id==='missing'?null:user(id).profile,
     list:async()=>['adm','team','manager'].map(id=>({id,...user(id).profile}))};
  const guard={async assertOpen(){if(!open)throw Error('FOLDER_DISABLED');}};
- const service=createSatisfaction({fk,people,guard,clock:()=>45});
+ let now=Date.parse('2026-12-20T13:28:00Z');
+ const service=createSatisfaction({fk,people,guard,clock:()=>now});
  const call=(who,op,data={})=>service(user(who),'satisfaction.'+op,{period,...data});
- return {entries,call,writes:()=>writes,close:()=>{open=false;},service};
+ return {entries,call,writes:()=>writes,close:()=>{open=false;},service,advance:date=>{now=Date.parse(date);}};
 };
 
 test('atalho e rota direta protegidos, sem nova entrada na Home ou na FB',()=>{
@@ -64,6 +65,7 @@ test('dois recibos distintos, pontuação manual por interação e ação no mes
  assert.equal(writes(),0);
  await assert.rejects(team('ack',{stage:'actions'}),/FORBIDDEN/);
  await assert.rejects(team('comment',{stage:'actions',text:'antes',key}),/FORBIDDEN/);
+ await assert.rejects(team('comment',{stage:'result',text:'antes',key}),/ACK_REQUIRED/);
  await assert.rejects(team('ack',{stage:'result',points:70}),/INPUT_INVALID/);
  assert.equal((await team('ack',{stage:'result'})).resultPoints,1);
  assert.equal(writes(),3);
@@ -96,12 +98,15 @@ test('dois recibos distintos, pontuação manual por interação e ação no mes
  await assert.rejects(manager('score',{...execution,points:1}),/MINIMUM/);
  const complete=await manager('score',execution);
  await assert.rejects(team('release',{version:complete.version}),/FORBIDDEN/);
- await manager('release',{version:complete.version});
+ await assert.rejects(manager('release',{version:complete.version}),/SATISFACTION_DATE/);
+ const plan=await manager('schedule',{version:complete.version,releaseDate:'2026-12-20',summary:'Resultado consolidado.'});
+ await manager('release',{version:plan.version});
  await assert.rejects(manager('add',{...add,key:crypto.randomUUID()}),/CHANGED/);
  assert.equal((await team('open')).actions[0].outcome,'Orientações revisadas.');
  assert.equal((await team('ack',{stage:'actions'})).actionsPoints,1);
  await team('ack',{stage:'actions'});
- const more=await team('comment',{...feedback,stage:'actions',key:crypto.randomUUID()});
+ await assert.rejects(team('comment',{...feedback,stage:'actions',key:crypto.randomUUID()}),/FORBIDDEN/);
+ const more=await team('comment',{...feedback,text:'Segunda contribuição.',key:crypto.randomUUID()});
  await call('adm','score',{...score,id:more.comments[1].id,points:0.25});
  const scores=[...entries.entries()].filter(([k])=>k.startsWith('functionalContributionScores/')).map(([,v])=>v);
  assert.equal(scores.length,5);
@@ -118,6 +123,7 @@ test('período, cadastro ativo, revogação de gestor, autoavaliação e políti
  await assert.rejects(service({...user('team'),uid:'spoof'},'satisfaction.open',{period}),/FORBIDDEN/);
  await assert.rejects(call('adm','manager',{uid:'missing',version:1}),/NOT_ELIGIBLE/);
  await call('adm','manager',{uid:'manager',version:1});
+ await call('manager','ack',{stage:'result'});
  const data=await call('manager','comment',{key,stage:'result',text:'Ideia'});
  await assert.rejects(call('manager','score',{kind:'comment',id:data.comments[0].id,points:40,ruleVersion:1}),/SELF_REVIEW/);
  await call('adm','manager',{uid:null,version:data.version});
@@ -128,6 +134,43 @@ test('período, cadastro ativo, revogação de gestor, autoavaliação e políti
  assert.equal(writes(),n);
  close();
  await assert.rejects(call('adm','open'),/FOLDER_DISABLED/);
+});
+test('a previsão é pública, o resultado exige a data local, ações concluídas e liberação manual',async()=>{
+ const {call,advance,entries}=setup();
+ const plan={version:1,releaseDate:'2026-12-21',summary:'Conclusão reservada'};
+ await assert.rejects(call('team','schedule',plan),/FORBIDDEN/);
+ for(const releaseDate of ['2026-12-19','2027-02-29','21/12/2026',null]){
+   await assert.rejects(call('adm','schedule',{...plan,releaseDate}),/SATISFACTION_DATE/);
+ }
+ const saved=await call('adm','schedule',plan);
+ assert.equal(saved.summary,plan.summary);
+ await assert.rejects(call('adm','schedule',plan),/CHANGED/);
+ const a=await call('adm','add',{uid:'team',key,text:'Rever processo'});
+ const done=await call('adm','finish',{id:a.actions[0].id,outcome:'Processo revisto'});
+ const release={version:done.version};
+ advance('2026-12-21T02:59:59Z');
+ await assert.rejects(call('adm','release',release),/SATISFACTION_DATE/);
+ advance('2026-12-21T03:00:00Z');
+ const hidden=await call('team','open');
+ assert.equal(hidden.releaseDate,plan.releaseDate);
+ assert.equal(hidden.summary,'');
+ assert.equal(hidden.released,false);
+ assert.deepEqual(hidden.actions,[]);
+ await assert.rejects(call('team','ack',{stage:'actions'}),/FORBIDDEN/);
+ await call('adm','release',release);
+ const published=await call('team','open');
+ assert.equal(published.releasedDate,plan.releaseDate);
+ assert.equal(published.summary,plan.summary);
+ assert.equal(published.actions[0].outcome,'Processo revisto');
+ await assert.rejects(call('adm','schedule',{...plan,version:published.version}),/CHANGED/);
+ const legacy=entries.get('functionalSatisfaction/'+period);
+ delete legacy.releaseDate;
+ delete legacy.summary;
+ const before=await call('team','ack',{stage:'actions'});
+ const after=await call('team','open');
+ assert.equal(after.releasedDate,'2026-12-21');
+ assert.equal(after.actionsPoints,1);
+ assert.deepEqual(after.actions,before.actions);
 });
 test('a FI exige o perfil Google verificado mesmo para leitura do relatório',async()=>{
  const {service}=setup();

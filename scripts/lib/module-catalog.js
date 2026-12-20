@@ -8,7 +8,7 @@ import {scoringSections} from '../../src/scoring-sections.js';
 // or by editing a module manifest alone. No new service is enabled initially.
 const reviewedAdapters = new Map([
   ['satisfacao-cliente', {folder: 'indicadores', access: 'members', placement: 'indicators',
-    actions: ["satisfaction.open","satisfaction.people","satisfaction.ack","satisfaction.comment","satisfaction.manager","satisfaction.add","satisfaction.finish","satisfaction.release","satisfaction.score"],
+    actions: ["satisfaction.open","satisfaction.people","satisfaction.ack","satisfaction.comment","satisfaction.manager","satisfaction.add","satisfaction.finish","satisfaction.schedule","satisfaction.release","satisfaction.score"],
     scoreRules: ["satisfaction-result-ack","satisfaction-actions-ack","satisfaction-interaction-minimum","fi-action-minimum"]}],
   ['quiz-de-conhecimentos', {folder: 'gestao/area-coordenacao-clinica', access: 'members', placement: 'clinical',
     actions: ['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.sync', 'quiz.schedule', 'quiz.stop'], scoreRules: ['fi-quiz-bonus']}]

@@ -14,6 +14,7 @@
     "satisfaction.manager",
     "satisfaction.add",
     "satisfaction.finish",
+    "satisfaction.schedule",
     "satisfaction.release",
     "satisfaction.score"
   ],

@@ -29,17 +29,23 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
   background:#e4eff4;border:1px solid #bccfd9;box-shadow:none;text-transform:none;
 }
 :is(.sat-dialog,.sat-score) button.sat-primary,.sat-standalone a{background:var(--teal);color:white;border-color:var(--teal)}
-.sat-dialog button.sat-unacknowledged{background:#c63c35;color:#fff;border-color:#a62e29}
-.sat-dialog button.sat-pending:disabled{background:#f5cf62;color:#563e00;border-color:#d3aa36}
-.sat-dialog button.sat-awaiting-science,.sat-dialog button.sat-unacknowledged{background:#c63c35;color:#fff;border-color:#a62e29}
-.sat-dialog button.sat-completed{background:#16804b;color:#fff;border-color:#10663b}
-.sat-dialog button.sat-completed:disabled{background:#16804b;color:#fff;border-color:#10663b}
+.sat-dialog button.sat-phase{display:grid;gap:5px;padding:15px 12px;line-height:1.35}
+.sat-phase strong{font-weight:800}
+.sat-phase span{font-weight:550;font-size:.9rem}
+.sat-dialog button.sat-phase.sat-pending{background:#ffe39b;color:#563e00;border-color:#d3aa36}
+.sat-dialog button.sat-phase.sat-completed{background:#137247;color:white;border-color:#10663b}
+.sat-dialog button.sat-phase.sat-locked:disabled{background:#fbd5d2;color:#86251f;border-color:#df8d86}
 .sat-dialog .sat-head button{color:white;background:#ffffff12;border:1px solid #ffffff80;flex-shrink:0}
 :is(.sat-dialog,.sat-score) button:disabled{cursor:default;color:#526878;background:#ecf1f3;opacity:1}
-.sat-dialog button.sat-awaiting-science:disabled{background:#c63c35;color:#fff;border-color:#a62e29}
+.sat-dialog .sat-ack{display:grid;gap:6px;text-align:center}
+.sat-dialog .sat-publish{border-top:1px solid var(--line);padding-top:18px}
+.sat-dialog .sat-summary{white-space:pre-wrap;border-left:4px solid var(--teal);padding:12px;background:#edf7f4}
+.sat-dialog .sat-feed .sat-row{gap:5px;padding-top:10px}
+.sat-dialog .sat-feed .sat-name{min-height:36px}
+.sat-dialog[data-view=participation],.sat-dialog[data-view=actions]{width:min(94vw,680px)}
 :is(.sat-dialog,.sat-score) button:hover:enabled{filter:brightness(.95)}
 :is(.sat-dialog,.sat-score) :focus-visible{outline:3px solid #cd8c1c;outline-offset:2px}
-:is(.sat-dialog,.sat-score) :is(.sat-name,.sat-link){background:transparent;color:var(--teal);text-decoration:underline;text-underline-offset:4px;border:0;padding:0;text-align:left}
+:is(.sat-dialog,.sat-score) .sat-name{background:transparent;color:var(--teal);text-decoration:underline;text-underline-offset:4px;border:0;padding:0;text-align:left}
 .sat-fields{display:grid;grid-template-columns:1fr 2fr;gap:12px}
 .sat-pick,.sat-box,.sat-paper section,.sat-cover,.sat-row,.sat-score form,.sat-box form{display:grid;gap:14px}
 .sat-pick,.sat-box,.sat-paper section,.sat-cover{padding:clamp(16px,3vw,26px);background-color:white;border-radius:14px;border:1px solid var(--line)}

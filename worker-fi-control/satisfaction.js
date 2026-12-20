@@ -1,12 +1,14 @@
 import {createHash} from 'node:crypto';
 import {fiError} from './store.js';
 import {recordActionCredit,fiScoringPolicy} from './action-credit.js';
+import {isValidDateKey,localDateKey} from '../src/schedule-date.js';
 
 const periods='functionalSatisfaction', reports='functionalSatisfactionReports', receipts='functionalSatisfactionReceipts';
 export const satisfactionCollections=[periods,reports,receipts,'functionalScoringRules','functionalPerformanceRuntime','functionalContributionScores','functionalContributionTotals'];
 const actions={
   open:[], people:[], ack:['stage'], comment:['stage','text','key'], manager:['uid','version'],
-  add:['uid','text','key'], finish:['id','outcome'], release:['version'], score:['kind','id','points','ruleVersion']
+  add:['uid','text','key'], finish:['id','outcome'], schedule:['version','releaseDate','summary'],
+  release:['version'], score:['kind','id','points','ruleVersion']
 };
 export const satisfactionActions=new Set(Object.keys(actions).map(id=>'satisfaction.'+id));
 const fail=(code='FI_INPUT_INVALID',status=400)=>{throw fiError(code,status)};
@@ -36,15 +38,19 @@ function checkPeriod(row,period){
   if(!row||row.enabled!==true)fail('SATISFACTION_UNPUBLISHED',404);
   if(row.period!==period||!Array.isArray(row.actions)||!Array.isArray(row.comments)||typeof row.revision!=='string')stale();
 }
-function view(row,actor,admin,receipt){
+function view(row,actor,admin,receipt,now){
   const manage=admin||row.manager?.uid===actor.uid;
   const item=({id,uid,name,text,stage,finishedAt,outcome,points,at})=>({
     id,name,text,stage,at,finishedAt,outcome,mine:uid===actor.uid,
     ...(manage||uid===actor.uid?{points}:{}),canScore:manage&&uid!==actor.uid&&points==null
   });
   return {period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
+    releaseDate:row.releaseDate||null,releasedDate:row.releasedAt?localDateKey(new Date(row.releasedAt)):null,
+    ...(manage?{today:localDateKey(new Date(now))}:{}),
+    summary:manage||row.releasedAt?row.summary||'':'',
     manager:admin?row.manager:undefined,
-    actions:manage||row.releasedAt?row.actions.map(item):[],comments:row.comments.map(item),
+    actions:manage||row.releasedAt?row.actions.map(item):[],
+    comments:row.comments.filter(c=>c.stage==='result'||manage||row.releasedAt).map(item),
     resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
 }
 export function createSatisfaction({fk,people,guard,clock=Date.now}){
@@ -74,7 +80,7 @@ export function createSatisfaction({fk,people,guard,clock=Date.now}){
       const rows=await fk.getMany(keys);
       const cached={getMany:async docs=>docs.map(key=>rows[keys.findIndex(a=>a[0]===key[0]&&a[1]===key[1])])};
       for(const kind of kinds)policies[kind]=await policy(cached,kind,at);
-      return {...view(row,actor,admin,receipt),blocks:JSON.parse(report.body),policies};
+      return {...view(row,actor,admin,receipt,at),blocks:JSON.parse(report.body),policies};
     }
     if(op==='people'){
       const row=await fk.get(...stateKey);
@@ -88,7 +94,7 @@ export function createSatisfaction({fk,people,guard,clock=Date.now}){
       const [row,receipt]=await tx.getMany([stateKey,receiptKey]);
       checkPeriod(row,period);
       const now=clock(),stage=input.stage,manager=canManage(row);
-      const respond=()=>view(row,actor,admin,receipt);
+      const respond=()=>view(row,actor,admin,receipt,now);
       const credit=async(kind,subject,id,label,cents,ruleVersion)=>{
         await guard.assertOpen('funcional/desempenho');
         const p=await policy(tx,kind,now);
@@ -101,13 +107,14 @@ export function createSatisfaction({fk,people,guard,clock=Date.now}){
       };
       if(op==='ack'||op==='comment'){
         if(!['result','actions'].includes(stage))fail();
-        if(stage==='actions'&&!row.releasedAt)denied();
+        if(stage==='actions'&&(!row.releasedAt||op==='comment'))denied();
+        if(op==='comment'&&!receipt?.result)fail('SATISFACTION_ACK_REQUIRED',409);
         if(op==='ack'){
           if(receipt?.[stage])return respond();
           const ack=await credit(stage,uid,uid,stage==='result'?'Ciência do resultado':'Ciência das ações de melhoria');
           const saved={...receipt,period,uid,[stage]:ack};
           tx.set(...receiptKey,saved);
-          return view(row,actor,admin,saved);
+          return view(row,actor,admin,saved,now);
         }
       }else if(!manager)denied();
       if(op==='manager'){
@@ -132,9 +139,16 @@ export function createSatisfaction({fk,people,guard,clock=Date.now}){
         const item=row.actions.find(x=>x.id===input.id);
         if(!item||item.finishedAt||row.releasedAt)stale();
         Object.assign(item,{finishedAt:now,finishedBy:uid,outcome:text(input.outcome,600)});
+      }else if(op==='schedule'){
+        if(row.version!==input.version||row.releasedAt)stale();
+        const date=input.releaseDate,today=localDateKey(new Date(now));
+        if(typeof date!=='string'||!isValidDateKey(date)||!date.startsWith('20')||
+          (date<today&&date!==row.releaseDate))fail('SATISFACTION_DATE');
+        Object.assign(row,{releaseDate:date,summary:input.summary===''?'':text(input.summary,2000)});
       }else if(op==='release'){
         if(row.releasedAt)return respond();
         if(row.version!==input.version||!row.actions.length||row.actions.some(x=>!x.finishedAt))stale();
+        if(!isValidDateKey(row.releaseDate)||row.releaseDate>localDateKey(new Date(now)))fail('SATISFACTION_DATE',409);
         Object.assign(row,{releasedAt:now,releasedBy:uid});
       }else if(op==='score'){
         const {kind,points}=input,cents=Math.round(points*100);
