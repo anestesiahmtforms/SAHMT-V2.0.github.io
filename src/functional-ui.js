@@ -58,7 +58,7 @@ const sourceFolders = Object.freeze({
   climate:'funcional/pesquisas-institucionais/clima',
   stress:'funcional/pesquisas-institucionais/estresse-fadiga',
   epidemiological:'funcional/cadastro-epidemiologico',
-  notifications:'funcional'
+  notifications:'notificacoes'
 });
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
@@ -78,18 +78,21 @@ const responseStatusAllowed=key=>functionalSurveyTopics.includes(key)||operation
 
 const evaluationEnabled=import.meta.env.VITE_FK_EVALUATION_ENABLED==='true';
 
-function sourceCards(performanceAllowed,responseStatuses,rankingOnly,forms) {
+function sourceCards(performanceAllowed,responseStatuses,rankingOnly,forms,folderControls) {
   const keys = Object.keys(sourceLabels).filter(key=>key!=='functionalAssessment'&&
     (!rankingOnly||key==='dosimetry'||Object.hasOwn(forms,key))&&(key!=='performance'||performanceAllowed))
     .sort((a,b)=>Number(responseStatuses[a]==='complete')-Number(responseStatuses[b]==='complete'));
   return '<div class="functional-source-grid">' + keys.map(key => {
-    const state=operationalFolderState((rankingOnly&&forms[key]?.folder)||sourceFolders[key]);
+    const id=(rankingOnly&&forms[key]?.folder)||sourceFolders[key];
+    const state=operationalFolderState(id);
     const responseStatus=responseStatuses[key]&&responseStatusAllowed(key)?responseStatuses[key]:'';
     const label=responseStatusLabels[responseStatus]||'';
-    return '<div class="functional-source"><button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" '+(rankingOnly&&forms[key]?'':'aria-controls="fk-detail" ')+'data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
+    const tile='<button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" '+(rankingOnly&&forms[key]?'':'aria-controls="fk-detail" ')+'data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
       + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>Atividades e avaliação funcional</small>':key==='functionalAssessment'&&!evaluationEnabled?'<small>Em preparação</small>':'')+'</span>'
       + '<span class="functional-chevron" aria-hidden="true">›</span>'
-      + '<span class="functional-response-status'+(responseStatus==='complete'?' sr-only':'')+'"'+(label?'':' hidden')+'>'+label+'</span></button></div>';
+      + '<span class="functional-response-status'+(responseStatus==='complete'?' sr-only':'')+'"'+(label?'':' hidden')+'>'+label+'</span></button>';
+    const entry=folderControls?folderControls.card(id,tile):tile;
+    return entry?'<div class="functional-source">'+entry+'</div>':'';
   }).join('') + '</div>';
 }
 
@@ -109,9 +112,10 @@ function performanceSource(score,uid,group='team') {
 }
 
 export async function mountFunctionalModule(root, {uid, displayName = '', faAuth, administrator = false, effectiveMember = false, activityGroup = effectiveMember ? 'team' : null, rankingOnly = false, isCurrent = () => true,
-  participantForms = {}, personalAccount = false, isScopeCurrent = () => true, entryPanel = '', onReturnToGovernance = () => {},
+  folderControls = null, participantForms = {}, personalAccount = false, isScopeCurrent = () => true, entryPanel = '', onReturnToGovernance = () => {},
   onSessionRequired = () => {}, onRetry = () => {}} = {}) {
-  const directEntry=rankingOnly&&['resident','substitute'].includes(activityGroup)&&['activities','dosimetry'].includes(entryPanel);
+  const directEntry=rankingOnly&&['resident','substitute'].includes(activityGroup)&&['activities','dosimetry'].includes(entryPanel)&&
+    (!folderControls||operationalContentAllowed(entryPanel==='activities'?'desempenho-atividades':sourceFolders.dosimetry));
   // Preserve the pre-existing participant flow for residents/substitutes.
   // Only identified personal records receive a new edit action.
   const forms=rankingOnly?participantForms:Object.fromEntries(
@@ -211,14 +215,15 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const selector=administrator?'<div class="functional-team"><button class="secondary-button" type="button" data-fk-team aria-expanded="false" aria-controls="fk-team-picker">Selecionar integrante da Equipe</button>'
       + '<div id="fk-team-picker" data-fk-picker hidden><label for="fk-team-subject">Integrante da Equipe</label>'
       + '<select id="fk-team-subject" data-fk-subject disabled><option value="">Meu perfil</option></select><p data-fk-team-status role="status"></p></div>'
-      + '<button class="secondary-button" type="button" data-fk-dose-admin>Atualizar histórico de dosimetria</button></div>':'';
+      + (operationalContentAllowed(sourceFolders.dosimetry)?'<button class="secondary-button" type="button" data-fk-dose-admin>Atualizar histórico de dosimetria</button>':'')+'</div>':'';
+    const shortcut=(id,html)=>html&&folderControls?folderControls.card(id,html):html;
     const activityButton=activityGroup||administrator?'<button class="secondary-button" type="button" data-fk-activities>Desempenho em Atividades</button>':'';
     const finalActions=activityGroup?'<button class="secondary-button" type="button" data-fk-final-actions>Ciência de ações concluídas</button>':'';
     visibleSources=ownSources;
     showOwner(displayName||'Meu perfil');
     showRecognition(ownRecognition);
     paint('<div class="functional-intro-actions" data-fk-intro><button class="secondary-button" type="button" data-fk-open-topics>Entrar nos tópicos funcionais</button></div>'
-      + '<section class="functional-page" data-fk-topics hidden>'+activityButton+finalActions+selector+'<div data-fk-sources>' +sourceCards(administrator||effectiveMember,responseStatuses,rankingOnly,forms)+'</div>'
+      + '<section class="functional-page" data-fk-topics hidden>'+shortcut('desempenho-atividades',activityButton)+shortcut('ciencia-acoes',finalActions)+selector+'<div data-fk-sources>' +sourceCards(administrator||effectiveMember,responseStatuses,rankingOnly,forms,folderControls)+'</div>'
       + '<p class="functional-status" data-fk-refresh-status role="status">'+ownStatus+'</p>'
       + '</section><dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">'
       + '<header><span class="functional-detail-icon" data-fk-detail-icon></span><h2 id="fk-detail-title" tabindex="-1" autofocus></h2><p data-ranking-person-name data-member-name hidden></p></header>'
@@ -256,10 +261,15 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         formAllowed:formAvailable(key)}];
     }));
     let folders=folderAccess();
+    const shortcuts=()=>['funcional','desempenho-atividades','ciencia-acoes',sourceFolders.dosimetry].map(operationalFolderState).join('/');
+    const shortcutStates=shortcuts();
     cleanup.updateFunctionalView=()=>{
       if(!ownSession()||!isScopeCurrent()||!detailDialog?.isConnected||!operationalContentAllowed('funcional'))return false;
+      if(folderControls&&shortcuts()!==shortcutStates)return false;
+      if(folderControls?.admin()&&[...root.querySelectorAll('[data-folder-switch]')].some(button=>folderControls.stale(button)))return false;
       const next=folderAccess();
       const active=openSource==='ranking'?'performance':openSource;
+      if(folderControls&&folders[active]?.state!==next[active]?.state)return false;
       if(folders[active]?.allowed!==next[active]?.allowed){
         if(!rankingOnly||openSource!=='ranking'||next.performance.allowed)return false;
         // A revoked ranking must disappear immediately without resetting the topics.
@@ -292,7 +302,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       }
       return cleanup;
     }
-    if(!profile)void prepareOverview();
+    if(!profile&&(!folderControls||folderControls.automatic('funcional')))void prepareOverview();
     void waitWithTimeout(getDocFromServer(doc(db,'functionalRecognition',uid)),10000,'FK_RECOGNITION_TIMEOUT')
       .then(snapshot=>{
         if(!ownSession()||!snapshot.exists())return;
@@ -326,7 +336,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const host=root.querySelector('[data-fk-sources]');
     if(host){
       const focused = host.ownerDocument?.activeElement?.dataset.fkSource;
-      host.innerHTML=visibleSources?sourceCards(administrator||effectiveMember||Boolean(selection),responseStatuses,rankingOnly,forms):'';
+      host.innerHTML=visibleSources?sourceCards(administrator||effectiveMember||Boolean(selection),responseStatuses,rankingOnly,forms,folderControls):'';
       if(focused)host.querySelector('[data-fk-source="'+focused+'"]')?.focus({preventScroll:true});
     }
   }
@@ -555,7 +565,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     void load(retry);
     // Watch for new publications only. A partial percentage must never
     // overwrite a complete group score, even if the document arrives later.
-    if(group==='team'){
+    if(group==='team'&&(!folderControls||folderControls.automatic(sourceFolders.performance)&&folderControls.automatic('desempenho-atividades'))){
       try{
         unsubscribe=onSnapshot(doc(getFunctionalFirestore(),'functionalPerformance',subjectUid),{includeMetadataChanges:true},snapshot=>{
           if(!current()||snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
@@ -591,6 +601,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const timeout=setTimeout(unavailable,10000);
     stopPerformance=()=>{stopped=true;clearTimeout(timeout);unsubscribe?.();};
     try{
+      if(folderControls&&(!folderControls.automatic(sourceFolders.performance)||!folderControls.automatic('desempenho-atividades'))){
+        void getDocFromServer(doc(getFunctionalFirestore(),'functionalPerformance',subjectUid))
+          .then(snapshot=>publish(performanceSource(snapshot.data(),subjectUid)),unavailable);
+        return;
+      }
       unsubscribe=onSnapshot(doc(getFunctionalFirestore(),'functionalPerformance',subjectUid),{includeMetadataChanges:true},snapshot=>{
         if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
         publish(performanceSource(snapshot.data(),subjectUid));
@@ -774,7 +789,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const subjectGroup=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
     const current=()=>ownSession()&&revision===responseRevision&&(selection||uid)===subjectUid;
     await Promise.all(functionalResponseTopics.map(async key=>{
-      const isCurrent=()=>current()&&responseStatusAllowed(key);
+      const isCurrent=()=>current()&&responseStatusAllowed(key)&&(!folderControls||folderControls.automatic('funcional')&&folderControls.automatic(sourceFolders[key]));
       if(!isCurrent())return;
       let status='';
       try{
@@ -1174,7 +1189,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       +'<div data-fk-result aria-live="polite"></div>';
     detailDialog.showModal();
     void fetchResult(resultYears(key)[0]);
-    if(key==='professionalRegistration')stopRegistrationWatch=watchRegistrationChanges(
+    if(key==='professionalRegistration'&&(!folderControls||folderControls.automatic(sourceFolders[key])))stopRegistrationWatch=watchRegistrationChanges(
       ()=>fetchResult(undefined,{refresh:true}),
       {isCurrent:()=>ownSession()&&detailDialog.open&&openSource===key&&operationalContentAllowed(sourceFolders[key]),document:root.ownerDocument}
     );
@@ -1238,11 +1253,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const topic=event.target.closest('.fk-topic-button');
     if(topic&&ownSession())return toggleScoreTopic(topic);
     if(ownSession()&&event.target.closest('[data-fk-open-topics]')){openTopics();return;}
-    if(event.target.closest('[data-fk-final-actions]')&&activityGroup&&ownSession()){
+    if(event.target.closest('[data-fk-final-actions]')&&activityGroup&&ownSession()&&operationalContentAllowed('ciencia-acoes')){
       switchDetail(()=>void openFinalActions());
       return;
     }
-    if(event.target.closest('[data-fk-activities]')&&(activityGroup||administrator)&&ownSession()){
+    if(event.target.closest('[data-fk-activities]')&&(activityGroup||administrator)&&ownSession()&&operationalContentAllowed('desempenho-atividades')){
       // When coming from DESEMPENHO FINAL, reuse its open dialog. On iOS,
       // closing and waiting for the native close event can leave this action inert.
       if(detailDialog?.open&&openSource==='performance'&&Object.hasOwn({team:1,resident:1,substitute:1},activityGroup)){
@@ -1266,7 +1281,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       return;
     }
     const doseAdmin=event.target.closest('[data-fk-dose-admin]');
-    if(doseAdmin&&administrator&&ownSession()&&detailDialog&&!detailDialog.open&&hasSource('dosimetry')){
+    if(doseAdmin&&administrator&&operationalContentAllowed(sourceFolders.dosimetry)&&ownSession()&&detailDialog&&!detailDialog.open&&hasSource('dosimetry')){
       openSource='dosimetry';
       const title=detailDialog.querySelector('#fk-detail-title');
       title.textContent='Atualizar histórico de dosimetria';

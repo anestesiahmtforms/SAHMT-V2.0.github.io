@@ -23,16 +23,16 @@ const pendingNotice=indicator=>indicator.benchmark?.target===null
 const chart=(indicator,seriesById)=>annualColumnChart(monthlySeries(indicator,seriesById),12,indicator.direction,{benchmark:indicator.benchmark,allowOverflow:indicator.id==='strategic-ocupacao-das-agendas',resultLabels:{PROVISIONAL:'Contagens informadas',NO_BASE:'Sem base de cálculo'}});
 
 /** Presentation only: supplied results retain their state and missing months remain empty. */
-export function renderStrategicOverview({year=null,now=new Date(),seriesById={},canEnterData=false,loading=false,error='',readOnly=false,indicators=STRATEGIC_INDICATORS,scope='strategic',firstYear=FIRST_YEAR,openPanel=null}={}) {
+export function renderStrategicOverview({year=null,now=new Date(),seriesById={},canEnterData=false,loading=false,error='',readOnly=false,indicators=STRATEGIC_INDICATORS,scope='strategic',firstYear=FIRST_YEAR,openPanel=null,indicatorCard=(_id,_title,html)=>html}={}) {
  const selected=strategicIndicatorYear(year,now,firstYear),prefix=scope==='rop'?'rop':'strategic';
  const visibleSeries=Object.fromEntries(indicators.map(indicator=>[indicator.id,seriesById[indicator.id]||[]]));
  return `<section class="strategic-indicators" data-${prefix}-overview aria-label="${prefix==='rop'?'Painel dos indicadores das ROPs':'Painel dos indicadores do planejamento estratégico'}">
   ${yearControl(selected,canEnterData,firstYear,prefix)}${dataNotice(selected,{seriesById:visibleSeries,loading,error,readOnly})}
-  <div class="strategic-indicator-grid">${indicators.map((indicator,index)=>`<article class="qm-indicator" data-${prefix}-card="${e(indicator.id)}">
+  <div class="strategic-indicator-grid">${indicators.map((indicator,index)=>indicatorCard(openPanel?openPanel(indicator):indicator.id,e(indicator.title),`<article class="qm-indicator" data-${prefix}-card="${e(indicator.id)}">
    <h3 class="strategic-indicator-title" data-${prefix}-title>${e(indicator.title)}</h3>
    ${pendingNotice(indicator)}${chart(indicator,seriesById)}
    <button type="button" class="qm-analysis-button" ${openPanel?`data-indicator-open="${e(openPanel(indicator))}"`:`data-hub-item="${index}"`} aria-label="Ver indicador: ${e(indicator.title)}">VER INDICADOR</button>
-  </article>`).join('')}</div>
+  </article>`)).join('')}</div>
  </section>`;
 }
 
@@ -63,7 +63,8 @@ const inputDraft=row=>({baseVersion:row?.version||0,mode:row?.input?.mode||'COUN
  percentage:row?.input?.percentage??'',notes:row?.input?.notes||''});
 
 /** Repository access is supplied by the authenticated hub. Drafts live only in this view. */
-export function createStrategicIndicatorController({openRepository,isCurrent,onChange,now=new Date(),indicators=STRATEGIC_INDICATORS}) {
+export function createStrategicIndicatorController({openRepository,isCurrent,onChange,now=new Date(),indicators=STRATEGIC_INDICATORS,indicatorAllowed=()=>true}) {
+ indicators=indicators.filter(item=>indicatorAllowed(item.id));
  const getIndicator=id=>indicators.find(indicator=>indicator.id===id);
  const years=new Map(),loading=new Set(),errors=new Map(),drafts=new Map();
  let repository=null,opening=null,canWrite=false,disposed=false,entry=null,lastSelection=null,busy=false,entryError='',lastHost=null;
@@ -79,7 +80,7 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
   return opening;
  };
  const load=async(year,force=false)=>{
-  if(!current()||loading.has(year)||(!force&&(years.has(year)||errors.has(year))))return;
+  if(!indicators.length||!current()||loading.has(year)||(!force&&(years.has(year)||errors.has(year))))return;
   loading.add(year);errors.delete(year);redraw();
   try{
    const repo=await open(),rows=await repo.year(year);
@@ -165,7 +166,8 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
    if(!entry){
     const button=host.querySelector('[data-strategic-entry]');
     if(button)button.onclick=()=>{
-     if(!canWrite||!current())return;
+     if(!indicators.length||!canWrite||!current())return;
+     if(!getIndicator(indicatorId))indicatorId=null;
      entry={year,month:lastSelection?.year===year?lastSelection.month:Number(localDateKey(now).slice(5,7)),indicatorId:indicatorId||lastSelection?.indicatorId||indicators[0].id};
      entryError='';redraw();lastHost?.querySelector('[data-strategic-month]')?.focus();
     };

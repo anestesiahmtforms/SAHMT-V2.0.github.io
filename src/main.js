@@ -1,9 +1,11 @@
 import {moduleHost} from './module-host.js';
+import {obligationFolder} from './folder-switches.js';
+import {installFolderSwitches} from './folder-switch-runtime.js';
 import {isObligationBannerExempt,participantDisplayName} from './system-account-exclusions.js';
 import {formatDisplayDate, formatDisplayDateTime} from './date-format.js';
 import {QMENTUM_TITLE} from './qmentum-catalog.js';
 import {homeScheduleCache} from './home-entry-cache.js';
-import {operationalFolderPolicy, operationalFolderPolicyEnabled, operationalFolderRouteAllowed, operationalRouteActivityAllowed, operationalContentAllowed, watchOperationalFolderPolicy, setOperationalFolderSession, operationalFolderState} from './operational-folder-runtime.js';
+import {operationalFolderPolicy, operationalFolderRouteAllowed, operationalRouteActivityAllowed, operationalContentAllowed, watchOperationalFolderPolicy, setOperationalFolderSession, operationalFolderState} from './operational-folder-runtime.js';
 import {createConsultationsAccessReader} from './governance-consultations-access.js';
 import {isChecklistScienceOpen} from './checklist-science-clock.js';
 import {createAccountMode,effectiveModeProfile} from './account-mode.js';
@@ -12,7 +14,7 @@ import {fbPerformanceEnabled,fbPerformanceReleaseEnabled} from './fb-performance
 import {mountPeopleActivityMenu, peopleActivitiesHash} from './management-people-activities.js';
 import {discardLegacyOfflineData} from './discard-legacy-offline-data.js';
 import './styles.css';
-import {operationalFolderAllowed, operationalRouteFolder, operationalFolders} from './operational-folders.js';
+import {operationalFolderAllowed, operationalRouteFolder} from './operational-folders.js';
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
 import './home-layout.css';
 import './performance-ui.css';
@@ -110,7 +112,7 @@ function preloadStartupReports(user, {explicit = false} = {}) {
   if (!explicit) return;
   if (!navigator.onLine || session.offline || session.status !== 'signed-in') return;
   for (const kind of ['events', 'labels']) {
-    if (!reportAllowed(kind)) continue;
+    if (!reportAllowed(kind)||typeof folderSwitches!=='undefined'&&!folderSwitches.automatic(operationalRouteFolder(kind))) continue;
     const scope = makeReportScope(kind, {warm: true});
     startupReports.holdLive(scope.key, liveReports.warm(kind, scope));
   }
@@ -160,6 +162,7 @@ const userPermissions = [
   ['usersManage', 'Gerenciar acessos'], ['admin', 'Acesso administrativo total']
 ].filter(([permission])=>!fgChecklistEnabled||!['checklistRead','checklistWrite','checklistSign','checklistManage'].includes(permission));
 let session = {status: firebaseConfigured ? 'checking' : 'unconfigured'};
+const folderSwitches=installFolderSwitches(app,()=>session);
 const accountMode = createAccountMode();
 const yearEndStartup=createYearEndStartup({enabled:deployment.target==='FA'&&YEAR_END_STARTUP_ENABLED,
   onChange:()=>yearEndFloating?.update(),
@@ -487,6 +490,7 @@ async function subscribeLiveReportUnbounded(kind, scope, callbacks) {
   }
   // Display cache and Firestore are independent. A suspended IndexedDB read
   // must never consume the server deadline before a listener is even attached.
+  const reviewOnly=typeof folderSwitches!=='undefined'&&!folderSwitches.automatic(operationalRouteFolder(kind));
   const observer = callbacks, cachedSources = new Map(), serverSources = new Set(), liveAuxiliarySources = new Set();
   let cacheClosed = false, hasCachedDisplay = false;
   const cacheCurrent = () => !cacheClosed && !serverSources.size && observer.isCurrent?.() !== false;
@@ -512,13 +516,19 @@ async function subscribeLiveReportUnbounded(kind, scope, callbacks) {
     const module = kind === 'events' ? await import('./report-live-data.js') : await import('./label-report-reader.js');
     if (!callbacks.isCurrent()) return () => {};
     const watcher = kind === 'events' ? module.watchEventRecords : module.watchLabelRecords;
-    const unsubscribe = await watcher(scope, payload => callbacks.next('report', {data: payload, complete: true, fromCache: payload.fromCache, hasPendingWrites: payload.hasPendingWrites}), failure => {
+    let unsubscribe,finished=false;
+    unsubscribe = await watcher(scope, payload => {
+      if(finished)return;
+      callbacks.next('report',{data:payload,complete:true,fromCache:payload.fromCache,hasPendingWrites:payload.hasPendingWrites});
+      if(reviewOnly&&!payload.fromCache&&!payload.hasPendingWrites){finished=true;unsubscribe?.();}
+    }, failure => {
       if (!isFirestoreCacheFallbackError(failure, {online: navigator.onLine})) { callbacks.error(failure); return; }
       operationalBackend.noteFailure(failure, kind);
       void emitCachedOfflineReport(kind, scope, callbacks).then(used => {
         if (!used && callbacks.isCurrent()) callbacks.error(failure);
       }).catch(() => callbacks.isCurrent() && callbacks.error(failure));
     });
+    if(finished)unsubscribe?.();
     return () => { cacheClosed = true; unsubscribe?.(); };
   }
   const [{watchChecklistStations}, {watchChecklistReport}, {writeSafeCache}] = await Promise.all([
@@ -533,9 +543,12 @@ async function subscribeLiveReportUnbounded(kind, scope, callbacks) {
   const stopStaticReaders = () => { staticStopped = true; if (snapshotExpiry) globalThis.clearTimeout?.(snapshotExpiry); catalogStop?.(); responsibilityStop?.(); displayResponsibilityStop?.(); };
   const stop = () => { stopped = true; cacheClosed = true; stopStaticReaders(); conferenceStop?.(); };
   const stopAfterInitialSnapshot = () => {
-    if (current() && !staticStopped && catalogServerSeen && reportServerSeen && conferenceServerSeen && rotationServerSeen) stopStaticReaders();
+    if(current()&&catalogServerSeen&&reportServerSeen&&conferenceServerSeen&&rotationServerSeen){
+      if(reviewOnly){stop();reportStop?.();}
+      else if(!staticStopped)stopStaticReaders();
+    }
   };
-  snapshotExpiry = globalThis.setTimeout?.(stopStaticReaders, 20000) || 0;
+  snapshotExpiry = globalThis.setTimeout?.(reviewOnly?()=>{stop();reportStop?.();}:stopStaticReaders, 20000) || 0;
   const error = failure => {
     if (!current()) return;
     stop();
@@ -633,8 +646,8 @@ async function subscribeLiveReportUnbounded(kind, scope, callbacks) {
       }).then(unsubscribe => { if (!current() || sequence !== ownSequence) unsubscribe?.(); else reportStop = unsubscribe; }).catch(error);
     }, error);
     if (!current() || staticStopped) catalogStop?.();
-    return stop;
-  } catch (failure) { stop(); throw failure; }
+    return ()=>{stop();reportStop?.();};
+  } catch (failure) { stop();reportStop?.();throw failure; }
 }
 function receiveLiveReport(kind, payload, scope) {
   if (!reportScopeCurrent(scope)) return;
@@ -764,11 +777,14 @@ function moduleCards() {
       (commonModules.includes(route) || permissionFor[route]?.some(can)) &&
       (route === 'management' || featureEnabledForRoute(route, appFeatures))))
     .sort(([a], [b]) => homeOrder.indexOf(a) - homeOrder.indexOf(b)).map(([route, [title, subtitle]]) => {
-    const folderState=typeof operationalFolderState==='function'?operationalFolderState(operationalRouteFolder(route)):null;
-    return `<button class="module-card" data-route="${route === 'management' ? 'management-hub' : route}" aria-description="${escapeHtml(subtitle)}" data-folder-state="${folderState||''}"${typeof operationalFolderRouteAllowed==='function'&&!operationalFolderRouteAllowed(route==='management'?'management-hub':route)?' disabled aria-disabled="true"':route === 'management' && !canUseGovernanceHub(session) && !canUseVacationModule(session) ? ' disabled aria-disabled="true" title="Governança temporariamente indisponível para este perfil"' : ''}>
+    const folderState=route!=='management'&&typeof operationalFolderState==='function'?operationalFolderState(operationalRouteFolder(route)):null;
+    const card=`<button class="module-card" data-route="${route === 'management' ? 'management-hub' : route}" aria-description="${escapeHtml(subtitle)}" data-folder-state="${folderState||''}"${typeof operationalFolderRouteAllowed==='function'&&!operationalFolderRouteAllowed(route==='management'?'management-hub':route)?' disabled aria-disabled="true"':route === 'management' && !canUseGovernanceHub(session) && !canUseVacationModule(session) ? ' disabled aria-disabled="true" title="Governança temporariamente indisponível para este perfil"' : ''}>
     ${moduleIcons[route] ? `<img class="module-icon" src="${import.meta.env.BASE_URL}${moduleIcons[route]}" alt="" width="40" height="40" loading="lazy" decoding="async">` : `<span class="module-mark" aria-hidden="true">${{training:'DE',people:'PS',admin:'AD','community-cards':'CH'}[route]}</span>`}
     <span><strong>${title}</strong><small>${subtitle}</small></span><span class="arrow" aria-hidden="true">›</span>
-  </button>`;}).join('');
+  </button>`;
+    // Governance is the entry point for reactivating other folders, not a shortcut to a management area.
+    return route==='management'||typeof folderSwitches==='undefined'?card:folderSwitches.card(operationalRouteFolder(route),card);
+  }).join('');
 }
 
 function hasOccurrencePermission() {
@@ -1163,6 +1179,10 @@ function shellView() {
 async function loadHome() {
   const dateInput=document.querySelector('#schedule-date'),content=document.querySelector('#schedule-content');
   if(!dateInput||!content)return;
+  if(typeof folderSwitches!=='undefined'&&!folderSwitches.automatic('operacao/escala')){
+    content.closest('article')?.setAttribute('hidden','');
+    return;
+  }
   const uid=session.user?.uid;let disposed=false,suspended=false;
   dateInput.value=localDateKey();
   const draw=()=>{
@@ -1295,6 +1315,7 @@ async function loadSchedule() {
       const {readSchedule, listActiveContacts, listVacationsForDate} = await import('./data-lite.js');
       if (requestId !== requestSequence || !scheduleCurrent()) return;
       const readContacts = () => {
+        if(typeof folderSwitches!=='undefined'&&!folderSwitches.automatic('operacao/pessoas'))return Promise.resolve([]);
         if (contactsCacheAt && Date.now() - contactsCacheAt < 30_000) return Promise.resolve(contacts);
         if (!contactsRequest) contactsRequest = listActiveContacts({uid: homeUid, pageSize: 200, independent:true,onRefresh: items => {
           if (requestId !== requestSequence || !scheduleCurrent()) return;
@@ -1305,6 +1326,7 @@ async function loadSchedule() {
         return contactsRequest;
       };
       const readVacations = () => {
+        if(typeof folderSwitches!=='undefined'&&!folderSwitches.automatic('operacao/escala/ferias'))return Promise.resolve([]);
         const cached = vacationsCache.get(selectedDate);
         if (cached && Date.now() - cached.at < 30_000) return Promise.resolve(cached.items);
         return listVacationsForDate(selectedDate, {uid: homeUid, independent:true, onRefresh: items => {
@@ -1674,8 +1696,8 @@ async function loadModule(route) {
     const surveyParticipant=epidemiologicalAllowed||groupRegistrations;
     const fiAdministrator=typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&!participantOnly&&can('admin');
     const [consultationsAllowed,functionalAccess,analysisDelegate]=await Promise.all([
-      !groupRegistrations&&(can('admin')||readConsultationsAccess({uid,email:session.user.email,isCurrent:currentHub}).catch(()=>false)),
-      functionalEnabled?(groupRegistrations?{allowed:true}:getFunctionalAccess(session)):{allowed:false},
+      !groupRegistrations&&(can('admin')||(typeof folderSwitches==='undefined'||folderSwitches.automatic('consultas'))&&readConsultationsAccess({uid,email:session.user.email,isCurrent:currentHub}).catch(()=>false)),
+      functionalEnabled?(groupRegistrations||typeof folderSwitches!=='undefined'&&!folderSwitches.automatic('funcional')?{allowed:true}:getFunctionalAccess(session)):{allowed:false},
       typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&deployment.target==='FA'&&!fiAdministrator
         ?import('./fi-control-client.js').then(({readFiReviewAccess})=>readFiReviewAccess(uid))
           .then(access=>access.some(Boolean)).catch(()=>false):false
@@ -1690,7 +1712,7 @@ async function loadModule(route) {
       return canManageActivity()&&policy?.revision>0&&!policy.pending?operationalFolderAllowed(policy,folder):null;
     };
     const qmentumTeamAccess=typeof qmentumTeamEnabled!=='undefined'&&qmentumTeamEnabled&&currentHub()&&operationalContentAllowed('registros/analises-indicadores');
-    cleanupCurrentModule=mountManagementHub(content,{initialPanel,requiredRegistrationPanel,requiredActivityPanel:requiredActivity?initialPanel:null,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,trainingFolderAvailable:()=>{const policy=operationalFolderPolicy();return !policy||operationalFolderAllowed(policy,'gestao/area-gestao-de-documentos');},onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:participantDisplayName(session.user.email,session.profile.displayName||session.user.displayName||'Usuário'),climateEnabled:climateSurveyEnabled,surveyBase:deployment.faBase+'tools/enquetes/',
+    cleanupCurrentModule=mountManagementHub(content,{initialPanel,folderControls:typeof folderSwitches==='undefined'?null:folderSwitches,requiredRegistrationPanel,requiredActivityPanel:requiredActivity?initialPanel:null,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,trainingFolderAvailable:()=>folderSwitches.automatic('gestao/area-gestao-de-documentos'),onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:participantDisplayName(session.user.email,session.profile.displayName||session.user.displayName||'Usuário'),climateEnabled:climateSurveyEnabled,surveyBase:deployment.faBase+'tools/enquetes/',
       activityAvailability,
       readActivityProgress:async(activity,{isCurrent,signal})=>{
         const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
@@ -1709,14 +1731,14 @@ async function loadModule(route) {
         return openClientSatisfactionRepository({uid,isCurrent:()=>currentHub()&&isCurrent(),
           administrator:!participantOnly&&can('admin')});
       },
-      openRopRepository:async isCurrent=>{
+      openRopRepository:async (isCurrent,indicatorAllowed)=>{
         const {openRopIndicatorRepository}=await import('./rop-indicator-repository.js');
-        return openRopIndicatorRepository({uid,isCurrent:()=>currentHub()&&isCurrent(),
+        return openRopIndicatorRepository({uid,indicatorAllowed,isCurrent:()=>currentHub()&&isCurrent(),
           administrator:!participantOnly&&can('admin')});
       },
-      openStrategicRepository:async isCurrent=>{
+      openStrategicRepository:async (isCurrent,indicatorAllowed)=>{
         const {openStrategicIndicatorRepository}=await import('./strategic-indicator-repository.js');
-        return openStrategicIndicatorRepository({uid,isCurrent:()=>currentHub()&&isCurrent(),
+        return openStrategicIndicatorRepository({uid,indicatorAllowed,isCurrent:()=>currentHub()&&isCurrent(),
           administrator:!participantOnly&&can('admin')});
       },
       createYearEndRepository:async isCurrent=>{const {openYearEndScheduleRepository}=await import('./year-end-schedule-firebase.js');return openYearEndScheduleRepository({uid,isCurrent:()=>currentHub()&&isCurrent(),participantOnly});},
@@ -1777,7 +1799,7 @@ async function loadModule(route) {
         services:currentHub=>activityServices({uid,currentHub,surveyParticipant:true,professionalAllowed:true,epidemiologicalAllowed:true})
       });
     }
-    const cleanup=await mountFunctionalModule(content,{uid,displayName,participantForms,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:true,isCurrent,
+    const cleanup=await mountFunctionalModule(content,{uid,displayName,participantForms,folderControls:typeof folderSwitches==='undefined'?null:folderSwitches,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:true,isCurrent,
       isScopeCurrent:()=>mountedScope===functionalScope()&&document.querySelector('#functional-dialog')?.open,
       entryPanel:access.rankingOnly?location.hash.split('/')[2]:'',
       onReturnToGovernance:()=>{if(isCurrent())navigate('management-hub');},
@@ -1929,7 +1951,7 @@ async function loadModule(route) {
         canShowHospital:()=>session.accountMode!=='team',isAdministrator:()=>can('admin')&&session.accountMode!=='team'});
       cleanup.canPauseOccurrenceView = awaitingProfile;
       cleanup.updateOccurrenceView = () => {
-        if(!viewCurrent())return false;
+        if(!viewCurrent()||typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed('occurrences'))return false;
         cleanup.updateConnection?.();
         const identity = document.querySelector('.identity-card__user');
         if(identity)identity.textContent=session.profile?.displayName||session.user?.displayName||'Usuário';
@@ -2262,7 +2284,9 @@ async function loadModule(route) {
       const areaSlug=location.hash.split('/')[2];
       if(items.some(item=>item.id===areaSlug))selectedManagementAreaId=areaSlug;
       if (!items.some((item) => item.id === selectedManagementAreaId)) selectedManagementAreaId = items[0]?.id || '';
-      const areas = items.map((item) => {const state=typeof operationalFolderState==='function'?operationalFolderState('gestao/'+item.id):null;return `<button class="area-card management-area-card${item.id === selectedManagementAreaId ? ' is-selected' : ''}" type="button" data-management-area="${escapeHtml(item.id)}" aria-pressed="${item.id === selectedManagementAreaId}" data-folder-state="${state||''}">${managementAreaIcon(item)}<span><strong>${escapeHtml(item.name || item.title || item.id)}</strong><small>${escapeHtml(item.description || '')}</small></span><span class="arrow" aria-hidden="true">›</span></button>`;}).join('');
+      const areas = items.map((item) => {const state=typeof operationalFolderState==='function'?operationalFolderState('gestao/'+item.id):null;const card=`<button class="area-card management-area-card${item.id === selectedManagementAreaId ? ' is-selected' : ''}" type="button" data-management-area="${escapeHtml(item.id)}" aria-pressed="${item.id === selectedManagementAreaId}" data-folder-state="${state||''}">${managementAreaIcon(item)}<span><strong>${escapeHtml(item.name || item.title || item.id)}</strong><small>${escapeHtml(item.description || '')}</small></span><span class="arrow" aria-hidden="true">›</span></button>`;
+        return typeof folderSwitches==='undefined'?card:folderSwitches.card('gestao/'+item.id,card);
+      }).join('');
       const existingAreaIds = new Set(items.map((item) => item.id));
       const assignedOnly=typeof deployment!=='undefined'&&deployment.target==='FB'&&!canOpenRestrictedModule('management');
       const seedPanel = !assignedOnly&&can('managementManage') && MANAGEMENT_AREA_SEED.some((area) => !existingAreaIds.has(area.id))
@@ -2324,6 +2348,7 @@ async function loadModule(route) {
         await loadManagementAreaActivities(area);
       };
       const openArea=async(area,direct=false)=>{
+        if(area&&typeof operationalContentAllowed==='function'&&!operationalContentAllowed('gestao/'+area.id))return;
         if(!programStore||!area)return loadManagementAreaActivities(area);
         const detail=areaDialog.querySelector('#management-area-detail');
         detail.textContent='Carregando área…';
@@ -2426,7 +2451,7 @@ async function loadModule(route) {
         }));
         const requestedArea=location.hash.split('/')[2];
         const restoredArea=items.find(area=>area.id===requestedArea);
-        if(restoredArea&&evaluationCurrent()){
+        if(restoredArea&&evaluationCurrent()&&(typeof operationalContentAllowed!=='function'||operationalContentAllowed('gestao/'+restoredArea.id))){
           selectedManagementAreaId=restoredArea.id;
           if(areaDialog&&!areaDialog.open)areaDialog.showModal();
           await openArea(restoredArea,!!location.hash.split('/')[3] || (restoredArea.id==='area-gestao-de-documentos' && !!activitySelectionFor(session.user,'TRAINING')));
@@ -4223,7 +4248,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
     });
     bindManagementDocumentAccessPanels(detail);
     const trainingIds = documents.map(trainingActivityId).filter(Boolean);
-    if (trainingIds.length) {
+    if (trainingIds.length&&(typeof folderSwitches==='undefined'||folderSwitches.automatic('gestao/'+area.id))) {
       const data=await import('./evaluation-data.js');
       if (loadId !== managementActivityLoad || session.user?.uid !== requestUid || !detail.isConnected) return;
       cleanupDocumentTraining=data.watchTrainingParticipation({actorUid:requestUid,activityIds:trainingIds,onData(snapshot){
@@ -5476,6 +5501,7 @@ function syncObligationBanner(){
     const client=communication.createCommunicationClient({isCurrent});
     const controller=banner.mountCommunicationObligationBanner({
       uid,client,isCurrent,
+      activityAvailable:activity=>folderSwitches.automatic(obligationFolder(activity)),
       async onOpenActivity(item){
         if(isAppUpdateRequired())return;
         const destination=activityDestination(item.activity,item.id);
@@ -5575,9 +5601,10 @@ async function render() {
     watchOperationalFolderPolicy(uid,()=>{
       if(session.status!=='signed-in'||session.user?.uid!==uid)return;
       homeScheduleCache.clear(uid);
+      obligationBanner?.policyChanged?.();
       liveReports.clear('folder-policy-changed');
       reportPayloads.clear();
-      if(!['people','fi-control'].includes(currentRoute()))void render();
+      if(currentRoute()!=='fi-control')void render();
     });
   }
   if(currentRoute()!=='offline')googleAccessPanel?.close();else googleAccessPanel?.refresh();
@@ -5803,27 +5830,11 @@ async function render() {
       const [{mountFiControl},{fiControlRequest}]=await Promise.all([import('./fi-control-ui.js'),import('./fi-control-client.js'),import('./fi-control.css')]);
       if(!isCurrent())return;
       const request=(action,input)=>fiControlRequest(action,input,uid,{pilot});
-      let serviceStatus=null;
-      if(pilot||(!searchOnly&&operationalFolderPolicyEnabled)){
-        try{serviceStatus=await request('service.status',{});}catch{if(!isCurrent())return;}
-      }
-      if(!isCurrent())return;
       const host=document.querySelector('#fi-control-content');
-      const folderId=!searchOnly
-        ? Object.keys(operationalFolders).find(id=>encodeURIComponent(id)===location.hash.split('/')[2])
-        : undefined;
-      if(!isCurrent())return;
-      const folderAdmin=!searchOnly&&!pilot&&folderId?.startsWith('funcional')
-        ? (await import('./functional-folder-admin.js')).mountFunctionalFolderAdmin
-        : !searchOnly&&!pilot&&serviceStatus?.folderManagement===true
-          ? (await import('./operational-folder-admin.js')).mountOperationalFolderAdmin
-          : null;
-      if(!isCurrent())return;
-      const functionalFolderRequest=async(action,input)=>{
-        const [{requestFunctionalFolderPolicy},{auth:faAuth}]=await Promise.all([import('./functional-client.js'),import('./firebase-auth.js')]);
-        return requestFunctionalFolderPolicy({faAuth,uid,operation:action==='functionalFolders.inspect'?'INSPECT':'PUBLISH',input,isCurrent});
-      };
-      cleanupCurrentModule=mountFiControl(host,{request,isCurrent,onNavigate:navigate,profile:fiAdministrator||searchOnly?session.profile:{displayName:session.profile.displayName},pilot,searchOnly,folderAdmin,folderId,openFolders:location.hash.split('/')[2]==='pastas',functionalFolderRequest,scoreAdministrator,graReviewer,analysisActionManager});
+      if(!searchOnly&&!pilot&&['pastas','funcional'].includes(location.hash.split('/')[2])){
+        navigate('management-hub');return;
+      }
+      cleanupCurrentModule=mountFiControl(host,{request,isCurrent,onNavigate:navigate,profile:fiAdministrator||searchOnly?session.profile:{displayName:session.profile.displayName},pilot,searchOnly,scoreAdministrator,graReviewer,analysisActionManager});
     }catch{if(isCurrent()){const host=document.querySelector('#fi-control-content');host.innerHTML='<p role="status">Não foi possível abrir esta tela.</p><button type="button" class="secondary-button">'+(searchOnly?'Voltar à Home':'Voltar à Governança')+'</button>';host.querySelector('button').addEventListener('click',()=>navigate(searchOnly?'home':'management-hub'));}}
     return;
   }
@@ -5838,7 +5849,8 @@ async function render() {
        (fiAdminControlEnabled&&!can('admin'))||(!can('peopleManage')&&!can('usersManage')&&!can('admin'))){navigate('home');return;}
     if(deployment.target==='FB'){navigate('people');return;}
   }
-  if(requestedRoute!=='year-end-schedule')yearEndStartup.setSession({...session,status:'signed-out'});
+  const yearEndActive=requestedRoute==='year-end-schedule'&&(typeof folderSwitches==='undefined'||folderSwitches.automatic('consultas/escala-final-de-ano'));
+  if(!yearEndActive)yearEndStartup.setSession({...session,status:'signed-out'});
   if(!authLimited&&requestedRoute==='labels'&&!session.labelProfileLoaded)void loadOwnLabelModuleProfile(session.user?.uid);
   const governanceNavigation = ['management','training','occurrences','qmentum','fg-performance','fc-performance']
     .some(route=>route===requestedRoute&&canBrowseInactiveGovernanceFolder(operationalRouteFolder(route)));
@@ -5850,7 +5862,7 @@ async function render() {
   if(!authLimited&&requestedRoute==='year-end-schedule'&&!canUseYearEndSchedule(session)){
     navigate('home');return;
   }
-  if(!authLimited&&requestedRoute==='year-end-schedule')yearEndStartup.setSession(session);
+  if(!authLimited&&yearEndActive)yearEndStartup.setSession(session);
   // A pending profile is not an authorization denial. Keep the requested route
   // in the restricted shell until the profile can grant or deny access.
   if(!authLimited&&requestedRoute==='management-hub'&&!canUseGovernanceHub(session)&&canUseVacationModule(session)&&!['surveys','consultations','vacations2027','institutional','general','climateForm','stressForm'].includes(location.hash.split('/')[2])){navigate('management-hub',{panel:'surveys'});return;}
@@ -5876,9 +5888,10 @@ async function render() {
     navigate('home');
     return;
   }
-  if(!authLimited&&typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed(requestedRoute)&&!['functional','occurrences'].includes(requestedRoute)&&!(requestedRoute==='people'&&(can('usersManage')||can('admin')))){
+  if(!authLimited&&typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed(requestedRoute)){
     const folder=operationalRouteFolder(requestedRoute);
-    app.innerHTML='<main class="main-content">'+renderOperationalFolderDirectory(folder,{folderState:operationalFolderState,allowed:id=>id!=='operacao/checklist/desempenho'||canOpenRestrictedModule('fg-performance')})+'<button type="button" class="secondary-button" data-folder-return>VOLTAR</button></main>';
+    const waiting=operationalFolderState(folder)===null;
+    app.innerHTML='<main class="main-content"><p role="status">'+(waiting?'Verificando disponibilidade…':'Pasta desativada.')+'</p><button type="button" class="secondary-button" data-folder-return>VOLTAR</button></main>';
     app.querySelector('[data-folder-return]')?.addEventListener('click',()=>navigate('home'));
     return;
   }

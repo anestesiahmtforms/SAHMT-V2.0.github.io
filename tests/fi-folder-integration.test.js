@@ -25,9 +25,9 @@ test('FI administrator can read sources behind disabled parents and HTML subfold
  assert.deepEqual(await wrapped.FJ.get('scheduleDays','day'),['schedule']);
 });
 
-test('the FI folder panel requires service permission and stays absent from the pilot',()=>{
+test('folder controls stay out of the FI menu and pilot even with a legacy feature flag',()=>{
  const profile={permissions:{admin:true}};
- assert.match(renderFiControl({profile,showFolderAdmin:true}),/data-fi-folder-admin/);
+ assert.doesNotMatch(renderFiControl({profile,showFolderAdmin:true}),/data-fi-folder-admin|data-fi-folder-open/);
  assert.doesNotMatch(renderFiControl({showFolderAdmin:true}),/data-fi-folder-admin/);
  assert.doesNotMatch(renderFiControl({profile,showFolderAdmin:true,pilot:true}),/data-fi-folder-admin/);
  assert.doesNotMatch(renderFiControl({profile,showFolderAdmin:true,searchOnly:true}),/data-fi-folder-admin/);

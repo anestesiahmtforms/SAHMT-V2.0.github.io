@@ -3,7 +3,7 @@
   "title": "Pesquisa de Satisfação do Cliente - SAHMT",
   "description": "Consulte os resultados por semestre, registre sua ciência e acompanhe as ações de melhoria.",
   "enabled": true,
-  "folder": "indicadores",
+  "folder": "indicadores/satisfacao-cliente",
   "access": "members",
   "placement": "indicators",
   "actions": [

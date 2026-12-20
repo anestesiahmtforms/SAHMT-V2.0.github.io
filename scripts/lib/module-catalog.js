@@ -7,7 +7,7 @@ import {scoringSections} from '../../src/scoring-sections.js';
 // Privileged adapters are registered in code review, never selected by a URL
 // or by editing a module manifest alone. No new service is enabled initially.
 const reviewedAdapters = new Map([
-  ['satisfacao-cliente', {folder: 'indicadores', access: 'members', placement: 'indicators',
+  ['satisfacao-cliente', {folder: 'indicadores/satisfacao-cliente', access: 'members', placement: 'indicators',
     actions: ["satisfaction.open","satisfaction.people","satisfaction.ack","satisfaction.comment","satisfaction.manager","satisfaction.add","satisfaction.finish","satisfaction.schedule","satisfaction.release","satisfaction.score"],
     scoreRules: ["satisfaction-result-ack","satisfaction-actions-ack","satisfaction-interaction-minimum","fi-action-minimum"]}],
   ['quiz-de-conhecimentos', {folder: 'gestao/area-coordenacao-clinica', access: 'members', placement: 'clinical',

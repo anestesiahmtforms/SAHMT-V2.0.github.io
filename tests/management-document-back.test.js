@@ -55,7 +55,7 @@ test('folder policy changes remove an open document and discard a pending respon
  assert.match(h.root.innerHTML,/ht-content-frame/);
  h.policy([['Protocolos']]);await tick();
  assert.doesNotMatch(h.root.innerHTML,/ht-content-frame|data-ht="open"/);
- assert.match(h.root.innerHTML,/disabled[^>]*aria-disabled="true"[^>]*>.*Documento sintético/s);
+ assert.doesNotMatch(h.root.innerHTML,/Documento sint\u00e9tico|data-ht="toggle-folder"/);
  h.releaseBegin();await tick();
  assert.doesNotMatch(h.root.innerHTML,/ht-content-frame|data-ht="open"/);
  const before=[...h.calls];h.click('open',{id:'one'});h.click('edit',{id:'one'});await tick();

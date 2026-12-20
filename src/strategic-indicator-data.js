@@ -1,4 +1,4 @@
-import {getStrategicIndicator} from './strategic-indicator-catalog.js';
+import {getStrategicIndicator,STRATEGIC_INDICATORS} from './strategic-indicator-catalog.js';
 
 export const STRATEGIC_RECORD_COLLECTION='strategicIndicatorRecords';
 export const STRATEGIC_COUNT_LIMIT=1000000;
@@ -69,7 +69,7 @@ function recordRow(data){
 }
 
 // The SDK is injected so the model and repository can be tested without Firebase globals.
-export function createStrategicIndicatorRepository({db,auth,uid,isCurrent=()=>true,administrator=false,
+export function createStrategicIndicatorRepository({db,auth,uid,isCurrent=()=>true,administrator=false,indicatorAllowed=()=>true,
  doc,collection,query,where,limit,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp}){
  const ensure=()=>{
   if([db?.app?.options?.projectId,auth?.app?.options?.projectId].some(project=>project&&project!=='indicadores---sahmt'))
@@ -77,6 +77,11 @@ export function createStrategicIndicatorRepository({db,auth,uid,isCurrent=()=>tr
   if(!uid||!isCurrent()||auth.currentUser?.uid!==uid)fail('STRATEGIC_SESSION_CHANGED');
  };
  const records=()=>collection(db,STRATEGIC_RECORD_COLLECTION);
+ const scope=()=>{
+  const ids=STRATEGIC_INDICATORS.map(item=>item.id).filter(id=>indicatorAllowed(id));
+  if(!ids.length)fail('FOLDER_DISABLED');
+  return ids.length===STRATEGIC_INDICATORS.length?[]:[where('indicatorId','in',ids)];
+ };
  let opening;
  const open=async()=>{
   ensure();
@@ -87,7 +92,7 @@ export function createStrategicIndicatorRepository({db,auth,uid,isCurrent=()=>tr
    if(!snapshot.exists()||profile.uid!==uid||profile.active!==true||profile.access!==true||!adminProfile)
     fail('STRATEGIC_ACCESS_DENIED');
    // A server read verifies the published collection rules and the records-folder gate.
-   await getDocsFromServer(query(records(),limit(1)));ensure();
+   await getDocsFromServer(query(records(),...scope(),limit(1)));ensure();
    return {canWrite:administrator===true};
   })().catch(error=>{opening=undefined;throw error;});
   const access=await opening;ensure();return access;
@@ -96,10 +101,11 @@ export function createStrategicIndicatorRepository({db,auth,uid,isCurrent=()=>tr
   open,
   async year(year){
    periodFor(year,1);await open();ensure();
-   const snapshot=await getDocsFromServer(query(records(),where('year','==',year),limit(204)));ensure();
+   const snapshot=await getDocsFromServer(query(records(),where('year','==',year),...scope(),limit(204)));ensure();
    return snapshot.docs.map(item=>recordRow(item.data())).sort((a,b)=>a.month-b.month||a.indicatorId.localeCompare(b.indicatorId));
   },
   async save({indicatorId,year,month,input,baseVersion}){
+   if(!indicatorAllowed(indicatorId))fail('FOLDER_DISABLED');
    const period=periodFor(year,month),normalized=normalizedInput(indicatorId,input);
    if(!Number.isSafeInteger(baseVersion)||baseVersion<0||baseVersion>=Number.MAX_SAFE_INTEGER)
     fail('STRATEGIC_VERSION_INVALID');

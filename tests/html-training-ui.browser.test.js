@@ -172,10 +172,11 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   await page.frameLocator('.ht-content-frame').getByText('Texto do treinamento.').waitFor();
   assert.equal(await page.evaluate(()=>window.calls.filter(c=>c.action==='CONTENT').length),2);
   assert.ok(await page.evaluate(()=>window.calls.filter(c=>c.action==='OPEN').length)>=2);
-  await page.evaluate(()=>window.mount('admin',true));
-  await page.waitForFunction(()=>document.querySelector('[data-ht="folder"][aria-label="ROPs"]')?.dataset.activityState==='green');
+  const reviewStart=await page.evaluate(()=>{const start=window.calls.length;window.mount('admin',true);return start;});
+  await rops.waitFor();
   assert.equal(await rops.getAttribute('data-folder-state'),'inactive');
-  assert.equal(await rops.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(128, 201, 155)');
+  assert.equal(await rops.getAttribute('aria-description'),'Pasta inativa');
+  assert.deepEqual(await page.evaluate(start=>window.calls.slice(start).map(call=>call.action),reviewStart),['LIST']);
   await page.evaluate(()=>window.mount('manager'));
   await enterFolder();
   await page.locator('[data-ht="edit"][data-id="rop-01"]').click();
@@ -217,7 +218,7 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:'.local-preview/html-training-ui-mobile.png',fullPage:true});
   await page.evaluate(()=>window.mount('admin'));
-  const toggle=async label=>page.getByRole('button',{name:'Desativar '+label,exact:true}).click();
+  const toggle=async label=>page.getByRole('switch',{name:'Desativar '+label,exact:true}).click();
   await page.getByRole('button',{name:'Protocolos',exact:true}).waitFor();
   await toggle('Protocolos');
   await page.waitForFunction(()=>document.querySelector('[data-folder-enabled="false"]'));
@@ -237,11 +238,11 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   await page.waitForFunction(()=>document.querySelector('[data-training-activity-toggle]')?.textContent==='ATIVAR ATIVIDADE');
   assert.equal(await page.evaluate(()=>window.trainingBack()),true);
   await page.evaluate(()=>window.mount());
-  await page.getByRole('button',{name:'Protocolos',exact:true}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'Protocolos',exact:true}).isDisabled(),false);
+  await page.getByRole('button',{name:'ROPs',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Protocolos',exact:true}).count(),0);
   await page.evaluate(()=>window.mount('admin'));
   await page.getByRole('button',{name:'Protocolos',exact:true}).waitFor();
-  await page.getByRole('button',{name:'Ativar Protocolos',exact:true}).click();
+  await page.getByRole('switch',{name:'Ativar Protocolos',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('[data-folder-enabled="false"]'));
   assert.equal(await page.getByRole('button',{name:'Protocolos',exact:true}).getAttribute('data-folder-state'),'active');
   await page.getByRole('button',{name:'ROPs',exact:true}).click();
@@ -249,7 +250,7 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   await toggle('Cultura de segurança');
   await page.waitForFunction(()=>document.querySelector('[data-folder-enabled="false"]'));
   assert.equal(await page.locator('.ht-head h2').textContent(),'ROPs');
-  await page.getByRole('button',{name:'Ativar Cultura de segurança',exact:true}).click();
+  await page.getByRole('switch',{name:'Ativar Cultura de segurança',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('[data-folder-enabled="false"]'));
   await page.evaluate(()=>window.mount());await enterFolder();await page.getByRole('button',{name:'ROP demonstrativa de teste',exact:true}).waitFor();
   await page.evaluate(()=>window.denyOpen());await page.getByRole('button',{name:'ROP demonstrativa de teste',exact:true}).click();

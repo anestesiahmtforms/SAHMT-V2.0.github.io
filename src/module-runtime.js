@@ -13,7 +13,8 @@ export function createModuleHost(entries, {target, folderState}) {
     const admin = session.accountMode !== 'team' &&
       (session.profile.role === 'administrador_app' || session.profile.permissions?.admin === true);
     if (item.access !== 'members' && !(item.access === 'admin' && admin)) return;
-    return folderState(item.folder) === 'active' ? item : undefined;
+    const state=folderState(item.folder);
+    return state==='active'||(item.id==='satisfacao-cliente'&&admin&&state==='inactive')?item:undefined;
   }
 
   function cards(session, escape) {

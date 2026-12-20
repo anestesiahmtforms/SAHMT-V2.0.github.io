@@ -66,7 +66,7 @@ export function createSatisfaction({fk,people,guard,clock=Date.now}){
     const op=action.slice('satisfaction.'.length),fields=actions[op],{period}=input;
     if(typeof period!=='string'||!/^20\d{2}-[12]$/.test(period)||!fields.every(k=>Object.hasOwn(input,k))||
       Object.keys(input).length!==fields.length+1)fail();
-    await guard.assertOpen('indicadores');
+    await guard.assertOpen('indicadores/satisfacao-cliente');
     const {uid}=actor,admin=actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true;
     const stateKey=[periods,period],receiptKey=[receipts,hash(period,uid)];
     const canManage=row=>admin||row.manager?.uid===uid;

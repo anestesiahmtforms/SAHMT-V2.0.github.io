@@ -49,7 +49,7 @@ function clickRopIndicator(view,id) {
 }
 
 test('inactive ROP directory retains its existing leaf return focus without rendering charts',()=>{
- const view=hub({records:true},'ropIndicators',null,false,id=>id!=='registros');
+ const view=hub({records:true},'ropIndicators',null,false,id=>id!=='registros'&&!id.startsWith('registros/'));
  clickItem(view,0);clickItem(view,0);
  assert.equal(view.dialog.dataset.panel,'rop-responsabilizacao-qualidade');
  assert.doesNotMatch(view.body.innerHTML,/data-rop-detail|data-qm-column/);
@@ -210,7 +210,7 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
   clickItem(h,index);
   assert.equal(h.dialog.dataset.panel,item.panel);
   assert.equal(h.heading.textContent,labels[index]);
-  assert.equal(panelFolders[item.panel],'registros');
+  assert.equal(panelFolders[item.panel],'registros/estrategicos/'+item.panel);
   assert.match(h.body.innerHTML,/data-strategic-detail/);
   assert.match(h.body.innerHTML,/Fórmula de cálculo/);
   assert.equal((h.body.innerHTML.match(/data-state="missing"/g)||[]).length,12);
@@ -227,7 +227,7 @@ test('Registros de Indicadores keeps QMENTUM and opens each strategic indicator 
  assert.equal(hub({records:true},'strategicIndicators').dialog.dataset.panel,'strategicIndicators');
  assert.equal(hub({},'strategicIndicators').dialog.dataset.panel,'home');
  assert.equal(hub({},items[0].panel).dialog.dataset.panel,'home');
- const inactive=hub({records:true,inactiveFolderNavigation:true},'strategicIndicators',null,false,id=>id!=='registros');
+ const inactive=hub({records:true,inactiveFolderNavigation:true},'strategicIndicators',null,false,id=>id!=='registros'&&!id.startsWith('registros/'));
  assert.equal((inactive.body.innerHTML.match(/data-hub-item=/g)||[]).length,17);
  assert.doesNotMatch(inactive.body.innerHTML,/data-strategic-card|data-qm-column/);
  clickItem(inactive,0);

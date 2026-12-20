@@ -25,7 +25,7 @@ export function functionalParticipantForms(options){
 }
 
 // Surveys reuse the authenticated app session; only broad affiliation goes to FE.
-export function mountManagementHub(root,{readActivityProgress=null,access={},onFormReturn=null,initialPanel='home',requiredRegistrationPanel=null,requiredActivityPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,surveyBase=null,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,openClientSatisfaction=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null,now=new Date(),openStrategicRepository=null,openRopRepository=null}={}){
+export function mountManagementHub(root,{readActivityProgress=null,access={},onFormReturn=null,initialPanel='home',requiredRegistrationPanel=null,requiredActivityPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,surveyBase=null,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,openClientSatisfaction=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderControls=null,folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null,now=new Date(),openStrategicRepository=null,openRopRepository=null}={}){
  access={...access,professional:access.professional??access.surveys,communication:communicationAllowed,
   participantSurveys:climateEnabled&&access.participantSurveys===true,fePerformance:climateEnabled&&access.institutionalSurveys===true&&access.fePerformance===true};
  if(['institutional','general','biosafety','dosimetryHistory'].includes(initialPanel))initialPanel='enquetes';
@@ -58,8 +58,10 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  };
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
- const panelFolderAllowed=name=>name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/pesquisas'))&&
+ const panelFolderAllowed=name=>!folderControls&&name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/pesquisas'))&&
   (!biosafetyPanels.includes(name)||folderAllowed('consultas'))&&(!Object.hasOwn(panelFolders,name)||folderAllowed(panelFolders[name]));
+ const folderButton=(name,html)=>folderControls?folderControls.card(panelFolders[name],html):html;
+ const includeIndicator=name=>panelFolderAllowed(name)&&(!folderControls||name===panel||folderControls.automatic(panelFolders[name]));
  const panelFolderState=name=>{
   const state=folderState(panelFolders[name]);
   if(name!=='fePerformance')return state;
@@ -91,7 +93,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   for(const button of body.querySelectorAll('[data-hub-item]')){
    const item=panels.enquetes.items[Number(button.dataset.hubItem)];
    const label=button.querySelector('[data-hub-completion]');
-   if(!item?.progress||!label||button.disabled||!panelFolderAllowed(item.panel))continue;
+   if(!item?.progress||!label||button.disabled||!panelFolderAllowed(item.panel)||folderControls&&!folderControls.automatic(panelFolders[item.panel]))continue;
    const show=value=>{
     button.dataset.activityCompletion=value;
     label.textContent=value==='complete'?'Concluído':'Incompleto';
@@ -116,15 +118,17 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   useSurvey.textContent='USAR NESTA CONVOCAÇÃO';
   useSurvey.addEventListener('click',()=>{
    const id=surveyForPanel(panel);
-   if(id&&isSurveySessionCurrent()&&panelFolderAllowed(panel))surveySelection.select(id,panels[panel].title);
+   if(id&&isSurveySessionCurrent()&&panelFolderAllowed(panel)&&(!folderControls||folderControls.automatic(panelFolders[panel])))surveySelection.select(id,panels[panel].title);
   });
   back.before(useSurvey);
  }
  dialog.querySelector('[data-hub-user]').textContent=displayName;
  if(syncStatusElement)dialog.querySelector('[data-hub-sync]').append(syncStatusElement);
+ let strategicReview='',ropReview='';
  const render=()=>{
   activityRequest?.abort();
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
+  if(folderControls)while(panel!=='home'&&!panelFolderAllowed(panel))panel=panels[panel].parent||'home';
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
@@ -134,7 +138,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    dialog.dataset.indicatorPanel=spec.items?'menu':'detail';
   }else delete dialog.dataset.indicatorPanel;
   if(useSurvey){
-   useSurvey.hidden=!surveyForPanel(panel)||!panelFolderAllowed(panel);
+   useSurvey.hidden=!surveyForPanel(panel)||!panelFolderAllowed(panel)||Boolean(folderControls&&!folderControls.automatic(panelFolders[panel]));
    dialog.toggleAttribute('data-survey-selection',!useSurvey.hidden);
   }
   dialog.querySelector('[data-hub-user]').textContent=['climateForm','stressForm','epidemiological'].includes(panel)?'Participação por grupo':displayName;
@@ -142,7 +146,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   const folder=panelFolders[panel],activityActions=dialog.querySelector('[data-hub-activity-actions]');
   dialog.querySelector('#management-hub-title').setAttribute('data-folder-state',panelFolderState(panel)||'');
   activityActions.innerHTML='';
-  if(setActivityAvailability&&[...participantSurveyPanels,'professional','epidemiological'].includes(panel)){
+  if(!folderControls&&setActivityAvailability&&[...participantSurveyPanels,'professional','epidemiological'].includes(panel)){
    let enabled=activityAvailability(folder);
    if(typeof enabled==='boolean'){
     const toggle=root.ownerDocument.createElement('button'),message=root.ownerDocument.createElement('span');
@@ -157,14 +161,14 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
      try{
       const next=!enabled,result=await setActivityAvailability(folder,next,current);
       if(!current())return;
-      message.textContent=result.pending?' Confirmação pendente no Controle de Pastas.':' Alteração confirmada.';
+      message.textContent=result.pending?' Confirmação pendente em Governança.':' Alteração confirmada.';
       if(!result.pending){
        enabled=next;
        toggle.textContent=enabled?'DESATIVAR ATIVIDADE':'ATIVAR ATIVIDADE';
        toggle.disabled=false;
       }
      }catch{
-      if(current()){message.textContent=' Não foi possível alterar. Confira o Controle de Pastas e tente novamente.';toggle.disabled=false;}
+      if(current()){message.textContent=' Não foi possível alterar. Confira a pasta em Governança e tente novamente.';toggle.disabled=false;}
      }
     };
     activityActions.append(toggle,message);
@@ -173,23 +177,33 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   dialog.querySelector('[data-hub-heading-icon]').innerHTML=panel==='home'?'<img class="management-hub-diamond" src="'+assetBase+'assets/selo-qga-accredited-qmentum-diamond.png" alt="Diamond Qmentum" width="88" height="88" decoding="async">':icon(spec.icon);
   body.innerHTML=spec.items?'<div class="management-hub-grid">'+spec.items.map((entry,index)=>{
    const item=resolveItem(entry);
-   if(item.access==='satisfactionResults'&&(!access.satisfactionResults||!panelFolderAllowed('results')))return '';
-   if(item.access==='functional'&&access.functional!==true)return '';
+   if(item.access==='satisfactionResults'&&!folderControls?.admin()&&(!access.satisfactionResults||!panelFolderAllowed('results')))return '';
+   if(item.access==='functional'&&access.functional!==true&&!folderControls?.admin())return '';
    if(item.access==='assignedGroups'&&access.assignedGroups!==true)return '';
    if(['groups','peopleManagement'].includes(item.access)&&!itemNavigable(item))return '';
    if(item.access==='communication'&&!communicationAllowed)return '';
    if(item.access==='fiControl'&&access.fiControl!==true)return '';
-   if(['surveys','enquetes','consultations','tools'].includes(panel)&&!itemNavigable(item))return '';
+   if(['surveys','enquetes','consultations','tools'].includes(panel)&&!itemNavigable(item)&&!folderControls?.admin())return '';
    if(['performance','fcPerformance'].includes(item.access)&&access[item.access]!==true)return '';
    const state=panelFolderState(item.panel||item.route);
    const allowed=itemNavigable(item);
-   return '<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'"'+' data-folder-state="'+(state||'')+'"'+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="management-hub-label">'+(item.route==='training'&&fbPerformanceReleased?'Desempenho FB':item.label)+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>';
+   return folderButton(item.panel||item.route,'<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'"'+' data-folder-state="'+(state||'')+'"'+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="management-hub-label">'+(item.route==='training'&&fbPerformanceReleased?'Desempenho FB':item.label)+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>');
   }).join('')+'</div>':'<div class="management-hub-empty">'+icon(spec.icon)+'<p>'+spec.message+'</p></div>';
+  if(panel==='home'&&folderControls?.admin()){
+   body.insertAdjacentHTML('beforeend',folderControls.otherFolders([
+    'ciencia-acoes','operacao','operacao/eventos','operacao/pessoas','operacao/escala/ferias','operacao/checklist/desempenho',
+    'desempenho','desempenho/fb','desempenho/fc','desempenho/fe','registros/analises-indicadores',
+    'consultas/pesquisas','consultas/biosseguranca','funcional/pesquisas-institucionais',
+    'funcional/biosseguranca','funcional/biosseguranca/manual','gestao/area-gestao-de-pessoas/avaliacao',
+    ...['documentacao','documentacao/cadastral','documentacao/certificados','documentacao/profissional',
+     'biosseguranca','biosseguranca/manual'].map(id=>'gestao/area-gestao-de-pessoas/'+id)
+   ]));
+  }
   if(panel==='enquetes'){
    if(panels.enquetes.items.some(itemNavigable))refreshActivityProgress(ticket);
    else body.innerHTML='<p class="management-hub-empty" role="status">Nenhuma pesquisa disponível para o seu perfil.</p>';
   }
-  if(panel==='results'&&(!access.satisfactionResults||!panelFolderAllowed(panel))) {
+  if(panel==='results'&&!folderControls?.admin()&&(!access.satisfactionResults||!panelFolderAllowed(panel))) {
    body.innerHTML='<p class="management-hub-empty" role="status">Não há resultados disponíveis para este acesso.</p>';
   }
   if(!panelFolderAllowed(panel)&&!navigationOnly.includes(panel)&&!spec.items){
@@ -200,8 +214,21 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    return;
   }
   if(strategicView||ropView){
+   // Never reuse the overview's active-only cache when explicitly reviewing a paused item.
+   const review=folderControls&&!folderControls.automatic(panelFolders[panel])&&
+    (spec.ropId||spec.parent==='strategicIndicators')?panel:'';
+   if(ropView&&ropReview!==review){ropController?.dispose();ropReview=review;ropController=makeRopController();}
+   if(strategicView&&strategicReview!==review){strategicController?.dispose();strategicReview=review;strategicController=makeStrategicController();}
    const controller=ropView?ropController:strategicController,firstYear=ropView?2000:2026;
-   const year=strategicIndicatorYear(ropView?ropYear:strategicYear,now,firstYear),options={year,now,...controller?.props(year)};
+   const year=strategicIndicatorYear(ropView?ropYear:strategicYear,now,firstYear),options={year,now,...controller?.props(year),
+    folderButton,indicatorCard:(name,title,html)=>{
+     if(!folderControls)return html;
+     if(!folderControls.automatic(panelFolders[name])){
+      const preview=panels[name]?.ropId?'data-indicator-open="'+name+'"':'data-hub-item="'+spec.items.findIndex(item=>item.panel===name)+'"';
+      return folderButton(name,'<button class="secondary-button" type="button" '+preview+'>'+title+'</button>');
+     }
+     return html.replace('</h3>','</h3>'+folderControls.toggle(panelFolders[name]));
+    }};
    body.innerHTML=controller?.entryOpen?controller.renderEntry():ropView
     ?spec.ropId?renderRopIndicator({...options,indicatorId:spec.ropId}):renderRopOverview({...options,areaId:spec.ropAreaId||null})
     :panel==='strategicIndicators'?renderStrategicOverview(options):renderStrategicIndicator({...options,indicatorId:panel});
@@ -336,20 +363,23 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   surveyHash=appWindow.location.hash;
   dialog.querySelector('#management-hub-title').focus({preventScroll:true});
  };
- if(openStrategicRepository)strategicController=createStrategicIndicatorController({
-  openRepository:openStrategicRepository,now,onChange:()=>{
+ const makeStrategicController=()=>openStrategicRepository&&createStrategicIndicatorController({
+  indicatorAllowed:id=>includeIndicator(id),
+  openRepository:current=>openStrategicRepository(current,id=>includeIndicator(id)),now,onChange:()=>{
    const restoreYear=root.ownerDocument.activeElement?.hasAttribute?.('data-strategic-year');
    render();if(restoreYear)body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
   },
   isCurrent:()=>!disposed&&isSurveySessionCurrent()&&(panel==='strategicIndicators'||panels[panel]?.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel)
  });
- if(openRopRepository)ropController=createRopIndicatorController({
-  openRepository:openRopRepository,now,onChange:()=>{
+ const makeRopController=()=>openRopRepository&&createRopIndicatorController({
+  indicatorAllowed:id=>includeIndicator('rop-'+id),
+  openRepository:current=>openRopRepository(current,id=>includeIndicator('rop-'+id)),now,onChange:()=>{
    const restoreYear=root.ownerDocument.activeElement?.hasAttribute?.('data-strategic-year');
    render();if(restoreYear)body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
   },
   isCurrent:()=>!disposed&&isSurveySessionCurrent()&&isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel)
  });
+ strategicController=makeStrategicController();ropController=makeRopController();
  const finishSurvey=()=>{
   const activity=progressKey(panel);
   if(activity)activityStatus.set(activity,{value:'complete',checkedAt:Date.now()});
@@ -392,7 +422,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   const button=event.target.closest('[data-hub-item]');if(!button||button.disabled)return;
   const items=panels[panel].items;
   const item=resolveItem(items?.[Number(button.dataset.hubItem)]);
-  if(!item||!itemNavigable(item))return;
+  if(!item||!itemNavigable(item)||folderControls&&!panelFolderAllowed(item.panel||item.route))return;
   if(item.panel){panel=item.panel;render();}
   else if(item.route)onNavigate(item.route);
  };
@@ -420,6 +450,6 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  };
  cleanup.canPreserveSurveyView=()=>!disposed&&dialog.open&&dialog.dataset.surveyView==='questions'&&
   participantSurveyPanels.includes(panel)&&appWindow.location.hash===surveyHash&&isSurveySessionCurrent()&&
-  (panelFolderAllowed(panel)||folderState(panelFolders[panel])===null);
+  (panelFolderAllowed(panel)||!folderControls&&folderState(panelFolders[panel])===null);
  return cleanup;
 }

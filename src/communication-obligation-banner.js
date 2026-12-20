@@ -16,12 +16,27 @@ function restoredActivity(item,serverNow){
 }
 
 /** One controller per authenticated session. Responses, never the device clock, advance age. */
-export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>true,onOpenActivity,root=document.body}={}){
+export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>true,activityAvailable=()=>true,onOpenActivity,root=document.body}={}){
  const doc=root.ownerDocument,win=doc.defaultView;
  let disposed=false,items=[],completed=[],activeId=null,serverNow=null,error='',inFlight=null,position=null,drag=null,blocking=false,interacting=0,completionPending=false;
  let confirmedAt=win.performance.now(),refreshTimer;
  let omittedCursor=0,verificationCursor=0;
  const verifiedCompletedIds=new Set();
+ // A paused folder is neither a cancellation nor a completion receipt.
+ let paused=[];
+ function applyAvailability(){
+  const all=[...items,...paused];
+  items=all.filter(item=>activityAvailable(item.activity)).sort(activityOrder);
+  paused=all.filter(item=>!activityAvailable(item.activity));
+  if(!items.length)error='';
+ }
+ function policyChanged(){
+  if(!alive())return;
+  const resumed=paused.some(item=>activityAvailable(item.activity));
+  applyAvailability();
+  render();scheduleRefresh();
+  if(resumed&&!inFlight)void refresh();
+ }
  const cacheKey='sahmt:activity-obligations:v1:'+uid;
  const legacyCacheKey='sahmt:professional-obligation:2026:'+uid;
  const inertBefore=new Map(),modals=[],listeners=[];
@@ -54,13 +69,14 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
    items=restored.filter(item=>!item.completed);
    completed=restored.filter(item=>item.completed);
    if(items.length)confirmedClock(saved.serverNow);
+   applyAvailability();
   }catch{/* Storage can be unavailable on this device. */}
  }
  function persistActivities(){
   try{
    const confirmedNow=registrationNow();
-   const rows=[...items,...completed].map(item=>restoredActivity(item,confirmedNow)).filter(Boolean);
-   if(items.length)win.localStorage.setItem(cacheKey,JSON.stringify({items:rows,serverNow:confirmedNow}));
+   const rows=[...items,...paused,...completed].map(item=>restoredActivity(item,confirmedNow)).filter(Boolean);
+   if(items.length||paused.length)win.localStorage.setItem(cacheKey,JSON.stringify({items:rows,serverNow:confirmedNow}));
    else win.localStorage.removeItem(cacheKey);
    win.localStorage.removeItem(legacyCacheKey);
   }catch{/* The live inbox remains authoritative. */}
@@ -135,7 +151,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
   if(!node.isConnected)root.append(node);
   const required=mandatoryRegistration();
   const focusedId=list.contains(doc.activeElement)?doc.activeElement.dataset.open:null;
-  const rows=[...items,...completed].sort(activityOrder);
+  const rows=[...items,...completed.filter(item=>activityAvailable(item.activity))].sort(activityOrder);
   list.replaceChildren(...rows.map(item=>{
    const row=doc.createElement('li'),button=doc.createElement('button');
    const activity=item.activity, status=item.completed?'Concluída':'Pendente';
@@ -193,24 +209,27 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
     if(!Array.isArray(pending.items))throw Error('COMM_INVALID_PENDING');
     const live=new Map(pending.items.filter(item=>item?.activity&&typeof item.id==='string'&&Number.isSafeInteger(item.publishAt)&&item.publishAt>=0&&!verifiedCompletedIds.has(item.id)&&!['COMPLETED','CANCELLED'].includes(item.status)).map(item=>[item.id,item]));
     const dismissed=new Set(Array.isArray(pending.dismissedIds)?pending.dismissedIds:[]);
-    const known=new Map(items.filter(item=>!dismissed.has(item.id)&&!verifiedCompletedIds.has(item.id)).map(item=>[item.id,item]));
+    const known=new Map([...items,...paused].filter(item=>!dismissed.has(item.id)&&!verifiedCompletedIds.has(item.id)).map(item=>[item.id,item]));
     for(const [id,item] of live)known.set(id,item);
     completed=completed.filter(item=>!live.has(item.id)&&!dismissed.has(item.id));
-    items=[...known.values()].sort(activityOrder);
+    items=[...known.values()];paused=[];
+    applyAvailability();
     error='';
     // Check omitted rows individually. An empty list is not a completion receipt.
     const omitted=items.filter(item=>!live.has(item.id));
     const start=omitted.length?omittedCursor%omitted.length:0;
     const missing=[...omitted.slice(start),...omitted.slice(0,start)].slice(0,4);
     omittedCursor=start+missing.length;
-    const listed=[...live.values()].sort(activityOrder);
+    const listed=items.filter(item=>live.has(item.id));
     const selected=items.find(item=>item.id===activeId)||mandatoryRegistration()||items.find(item=>legacyDeadline(item))||
      (listed.length?listed[verificationCursor++%listed.length]:null);
     if(selected&&!missing.includes(selected))missing.push(selected);
     for(const item of missing){
+     if(!alive()||!activityAvailable(item.activity))continue;
      try{
       const receipt=await client.request('VERIFY_ACTIVITY',{id:item.id},{activityKind:item.activity.kind});
       if(!alive())return;
+      if(!activityAvailable(item.activity))continue;
       confirmedClock(receipt.serverNow);
       if(receipt.completed===true||receipt.reason==='ACTIVITY_CANCELLED'){
        verifiedCompletedIds.add(item.id);
@@ -235,7 +254,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
  async function openActivity(id){
   if(!alive()||interacting||isAppUpdateRequired(doc))return;
   const item=items.find(value=>value.id===id);
-  if(!item)return;
+  if(!item||!activityAvailable(item.activity))return;
   const previous=activeId;
   activeId=id;
   error='';interacting++;position=null;render();
@@ -269,7 +288,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
  listen(doc,'visibilitychange',()=>{if(doc.visibilityState==='visible')void refresh();});
  const observer=new MutationObserver(records=>{if(!alive())return;for(const record of records){if(record.type==='attributes'&&record.target.matches('dialog')){const index=modals.indexOf(record.target);if(index>=0)modals.splice(index,1);if(record.target.matches(':modal'))modals.push(record.target);}}const relevant=records.some(record=>record.type==='attributes'||[...record.addedNodes,...record.removedNodes].some(el=>el!==node&&!node.contains(el)));if(relevant){if(node.isConnected)host();else if(items.length||error)render();}});
  observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
- function cleanup(){if(disposed)return;disposed=true;win.clearTimeout(refreshTimer);observer.disconnect();for(const remove of listeners)remove();restoreInert();node.remove();items=[];completed=[];verifiedCompletedIds.clear();serverNow=null;activeId=null;position=drag=null;blocking=false;}
+ function cleanup(){if(disposed)return;disposed=true;win.clearTimeout(refreshTimer);observer.disconnect();for(const remove of listeners)remove();restoreInert();node.remove();items=[];paused=[];completed=[];verifiedCompletedIds.clear();serverNow=null;activeId=null;position=drag=null;blocking=false;}
  function setActivityActive(idOrNull){
   if(!alive()||activeId===idOrNull)return;
   activeId=idOrNull||null;
@@ -277,5 +296,5 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
   render();
  }
  if(uid&&isCurrent()){restoreActivities();render();scheduleRefresh();void refresh();}else cleanup();
- return {cleanup,refresh,setActivityActive};
+ return {cleanup,refresh,setActivityActive,policyChanged};
 }

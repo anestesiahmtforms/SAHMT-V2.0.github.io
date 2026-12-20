@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {chromium} from 'playwright';
 
-test('inactive folders and global area remain browsable, direct links stay inactive until refreshed',{timeout:45000},async()=>{
+test('inactive folders are hidden and direct links stay unavailable until refreshed',{timeout:45000},async()=>{
  const server=await createServer({configFile:false,appType:'custom',root:process.cwd(),optimizeDeps:{noDiscovery:true,entries:[]},define:{__SAHMT_DEPLOYMENT__:JSON.stringify({target:'FB'})},server:{host:'127.0.0.1',port:0}});
  server.middlewares.use('/inactive-fixture',(req,res)=>{res.setHeader('Content-Type','text/html');res.end('<!doctype html><meta charset="utf-8"><div id="root"></div>');});
  await server.listen();let browser;
@@ -31,22 +31,21 @@ test('inactive folders and global area remain browsable, direct links stay inact
   });
   await page.getByRole('button',{name:'Documentos administrativos',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:'Acesso restrito',exact:true}).count(),0);
-  await page.evaluate(()=>window.mountInactive(true,false,false,true));
+  await page.evaluate(()=>window.mountInactive(false,false,false,true));
   await page.getByRole('button',{name:'Documentos administrativos',exact:true}).click();
   await page.getByRole('button',{name:'Acesso restrito',exact:true}).click();
   assert.equal(await page.locator('.ht-head h2').textContent(),'Acesso restrito');
   await page.evaluate(()=>window.mountInactive());
   const root=page.getByRole('button',{name:'ROPs',exact:true});
-  await root.waitFor();assert.equal(await root.isEnabled(),true);
-  await root.click();await page.getByRole('button',{name:'Recovery',exact:true}).click();
-  await page.getByRole('button',{name:'Adults',exact:true}).click();
-  assert.equal(await page.getByRole('button',{name:'Authorized training',exact:true}).isDisabled(),true);
+  await page.getByRole('button',{name:'Documentos administrativos',exact:true}).waitFor();
+  assert.equal(await root.count(),0);
+  assert.equal(await page.getByRole('button',{name:'Authorized training',exact:true}).count(),0);
   assert.deepEqual(await page.evaluate(()=>window.calls),['LIST']);
   for(const global of [false,true]){
    await page.evaluate(global=>window.mountInactive(global,true),global);
-   await page.getByRole('button',{name:'Authorized training',exact:true}).waitFor();
-   assert.equal(await page.getByRole('button',{name:'Authorized training',exact:true}).isDisabled(),true);
-   assert.match(await page.locator('#root').textContent(),/administrador/);
+   await page.getByText(/O treinamento indicado está indisponível/).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Authorized training',exact:true}).count(),0);
+   assert.equal(await root.count(),0);
    assert.deepEqual(await page.evaluate(()=>window.calls),['LIST']);
   }
   await page.evaluate(()=>window.mountInactive(false,false,true));

@@ -1,0 +1,26 @@
+.folder-switch-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:6px;min-width:0;min-height:0}
+.folder-switch-row>button:first-child{width:100%;height:100%;min-width:0}
+.folder-switch-row>button.folder-switch,button.folder-switch[role=switch]{
+  display:grid;place-items:center;width:44px;height:44px;min-height:44px;min-width:44px;
+  border:0;padding:0;margin:0;box-shadow:none;background:transparent;cursor:pointer;touch-action:manipulation;
+  border-radius:12px;justify-self:end;align-self:center
+}
+.folder-switch[role=switch]>span{
+  display:flex;align-items:center;width:38px;height:24px;padding:3px;box-sizing:border-box;
+  border-radius:16px;background:#b22437;box-shadow:0 0 0 1px #ffffffc9,inset 0 1px 3px #0003;pointer-events:none
+}
+.folder-switch[role=switch]>span::before{content:"";width:18px;height:18px;background:#fff;box-shadow:0 1px 3px #132b3c55;border-radius:50%}
+.folder-switch[role=switch][aria-checked=true]>span{justify-content:flex-end;background:#087646}
+.folder-switch[role=switch][data-state=unknown]>span,.folder-switch[aria-busy=true]>span{background:#667684;justify-content:center}
+.folder-switch[role=switch]:disabled{opacity:.7;cursor:wait}
+.folder-switch[role=switch]:focus-visible{outline:3px solid #e29a22;outline-offset:-2px}
+.folder-extras{padding:8px 10px;margin:12px 0;color:#163c56;background:white;border-radius:12px;flex:none;font-size:.9rem}
+.folder-extras summary{cursor:pointer;font-weight:750;padding:6px}
+.folder-extras .folder-switch-row{border-top:1px solid #d7e5ec;padding:3px 0}
+.management-hub-grid>.folder-switch-row{min-height:44px}
+.management-hub-grid>.folder-switch-row:has(.management-hub-button--wide){grid-column:1/-1}
+.management-hub-body:has(.folder-extras){overflow-y:auto}
+.management-hub-body:has(.folder-extras) .management-hub-grid{flex:none;grid-auto-rows:minmax(54px,auto)}
+.functional-source>.folder-switch-row{height:100%}
+.html-trainings button.ht-access-toggle[aria-checked=true]{background:#087646;color:#fff;border-color:#095637}
+.html-trainings button.ht-access-toggle[aria-checked=false]{background:#b22437;color:#fff;border-color:#92192d}

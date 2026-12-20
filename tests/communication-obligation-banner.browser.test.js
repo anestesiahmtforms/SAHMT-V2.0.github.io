@@ -8,6 +8,26 @@ after(async()=>{await browser?.close();await server?.close();});
 async function pageFor(options={}){const page=await browser.newPage(options);page.setDefaultTimeout(10000);await page.goto(url,{timeout:30000});await page.locator('[data-obligation-banner]').waitFor();return page;}
 const panel=page=>page.locator('[data-obligation-banner]');
 
+test('Uma pasta pausada não bloqueia nem verifica a atividade e preserva a pendência',async()=>{
+ const page=await pageFor();
+ try{
+  await page.evaluate(async()=>{
+   await banner.refresh();
+   fixture.paused=['training','climate'];
+   banner.policyChanged();
+   fixture.calls=[];
+   await age(500);
+  });
+  assert.equal(await panel(page).count(),0);
+  assert.equal(await page.locator('#general').evaluate(button=>button.closest('[inert]')===null),true);
+  assert.deepEqual(await page.evaluate(()=>fixture.calls.map(call=>call.action)),['PENDING_ACTIVITIES']);
+  await page.evaluate(async()=>{fixture.paused=['training'];banner.policyChanged();await banner.refresh();});
+  assert.equal(await panel(page).locator('[data-open="new"]').count(),1);
+  assert.equal(await panel(page).locator('[data-open="old"]').count(),0);
+  assert.deepEqual(await page.evaluate(()=>fixture.calls.filter(call=>call.action==='VERIFY_ACTIVITY').map(call=>call.input.id)),['new']);
+ }finally{await page.close();}
+});
+
 test('restaura a lista de treinamentos após recarregar e só muda a cor com confirmação',async()=>{
  const page=await pageFor();
  try {

@@ -1,10 +1,15 @@
 import {MANAGEMENT_AREA_SEED} from './management-seed.js';
 import {QMENTUM_TITLE} from './qmentum-catalog.js';
 import {folderReadable} from '../server/folder-read-policy.js';
+import {governanceFolderCatalog} from './governance-navigation.js';
 
 export const operationalFolders = Object.freeze({
+ ...governanceFolderCatalog,
  'comunicacao':'Central de Comunicação',
  'funcional':'Funcional',
+ 'notificacoes':'Notificações',
+ 'ciencia-acoes':'Ciência de ações concluídas',
+ 'desempenho-atividades':'Desempenho em Atividades',
  'funcional/desempenho':'Desempenho - SAHMT',
  'funcional/cadastro-profissional':'Cadastro profissional - SAHMT',
  'funcional/cadastro-epidemiologico':'Cadastro epidemiológico - SAHMT',
@@ -63,6 +68,8 @@ export const initialFunctionalFolderPolicy=Object.freeze({schemaVersion:1,revisi
 
 const routes = Object.freeze({
  communications:'comunicacao',
+ 'functional-evaluation':'gestao/area-gestao-de-pessoas/avaliacao',
+ 'modulo/satisfacao-cliente':'indicadores/satisfacao-cliente',
  management:'gestao',
  training:'desempenho',
  functional:'funcional',
@@ -94,8 +101,17 @@ export const operationalFolderAllowed=(policy,id)=>{
  if(policy===initialOperationalFolderPolicy){
   return typeof id!=='string'||!governanceFolderRoots.some(folder=>id===folder||id.startsWith(folder+'/'));
  }
- return folderReadable(policy,id);
+ if(!folderReadable(policy,id))return false;
+ // Historical source IDs stay unchanged when their display parent differs.
+ const menu=folderMenuParents[id];
+ return !menu||folderReadable(policy,menu);
 };
+export const folderMenuParents=Object.freeze({
+ 'consultas/cadastro-profissional':'consultas/enquetes','consultas/epidemiologico':'consultas/enquetes',
+ 'consultas/pesquisas/clima':'consultas/enquetes','consultas/pesquisas/estresse':'consultas/enquetes',
+ 'consultas/biosseguranca/vacinacao':'consultas/enquetes','desempenho/fe':'consultas/enquetes',
+ 'consultas/escala-final-de-ano':'consultas/escalas','consultas/ferias-2027':'consultas/escalas'
+});
 export const operationalRouteFolder=route=>Object.hasOwn(routes,route)?routes[route]:null;
 export const functionalFolderAllowed=(policy,id)=>{
  if(policy===null||policy===undefined)return false;

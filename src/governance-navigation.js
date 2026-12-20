@@ -114,11 +114,27 @@ export const governancePanels={
 };
 
 export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccinationHistory:'consultas/biosseguranca/vacinacao',functional:'funcional',management:'gestao',communication:'comunicacao','fi-control':'fi-control',results:'indicadores',records:'registros',strategicIndicators:'registros',occurrences:'registros/ocorrencias',qmentum:'registros/qmentum',surveys:'consultas',enquetes:'consultas',consultations:'consultas',tools:'consultas/pesquisas',neuroaxis:'consultas/pesquisas',frail:'consultas/pesquisas',anestheticPorte:'consultas/pesquisas',mallampati:'consultas/pesquisas',fePerformance:'desempenho/fe',climateForm:'consultas/pesquisas/clima',stressForm:'consultas/pesquisas/estresse',professional:'consultas/cadastro-profissional',epidemiological:'consultas/epidemiologico',yearEnd:'consultas/escala-final-de-ano',vacations2027:'consultas/ferias-2027'};
-for(const {id} of strategicIndicators)governancePanelFolders[id]=governancePanelFolders.strategicIndicators;
+// Keep the existing IDs for published activities. Each previously shared menu
+// or empty card gets its own stable key, independent of its translated title.
+Object.assign(governancePanelFolders,{
+ managementGroups:'gestao',peopleManagement:'gestao/area-gestao-de-pessoas',
+ 'functional-evaluation':'gestao/area-gestao-de-pessoas/avaliacao',
+ 'modulo/satisfacao-cliente':'indicadores/satisfacao-cliente',
+ enquetes:'consultas/enquetes',consultations:'consultas/escalas',tools:'consultas/pesquisas/ferramentas',
+ strategicIndicators:'registros/estrategicos',ropIndicators:'registros/rops',otherIndicators:'registros/outros',
+ clientSatisfaction:'registros/outros/satisfacao',clientSatisfaction2026:'registros/outros/satisfacao/2026-1'
+});
+for(const {panel} of governancePanels.tools.items)governancePanelFolders[panel]=governancePanelFolders.tools+'/'+panel;
+for(const {id} of strategicIndicators)governancePanelFolders[id]='registros/estrategicos/'+id;
 governancePanelFolders['qmentum-team']='registros/analises-indicadores';
 for(const area of ropIndicatorAreas){
- governancePanelFolders['rop-area-'+area.id]='registros';
- for(const [id] of area.items)governancePanelFolders['rop-'+id]='registros';
+ const branch='registros/rops/'+area.id;
+ governancePanelFolders['rop-area-'+area.id]=branch;
+ for(const [id] of area.items)governancePanelFolders['rop-'+id]=branch+'/'+id;
 }
-for(const panel of ['ropIndicators','otherIndicators','clientSatisfaction','clientSatisfaction2026'])governancePanelFolders[panel]='registros';
-for(const [panel] of otherIndicators)governancePanelFolders[panel]='registros';
+for(const [panel] of otherIndicators)governancePanelFolders[panel]='registros/outros/'+panel;
+export const governanceFolderCatalog=Object.freeze(Object.fromEntries(
+ Object.values(governancePanels).flatMap(panel=>panel.items||[]).map(item=>[
+  governancePanelFolders[item.panel||item.route],item.label
+ ]).filter(([id])=>id&&id!=='fi-control')
+));

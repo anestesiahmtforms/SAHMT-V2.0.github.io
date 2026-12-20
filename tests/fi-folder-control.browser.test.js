@@ -1,175 +1,127 @@
-import test from 'node:test';
+import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-import {chromium} from 'playwright';
-import {governancePanels} from '../src/governance-navigation.js';
+import {readFileSync} from 'node:fs';
+import {build} from 'esbuild';
+import {chromium,webkit} from 'playwright';
 import {createFiControlWorker} from '../worker-fi-control/worker.js';
 
-test('the FI panel publishes independent parent and child settings through the Worker', async () => {
- const browser=await chromium.launch({channel:'msedge',headless:true});
- try {
-  const page=await browser.newPage({viewport:{width:390,height:680}});
-  const origin='https://anestesiahmtforms.github.io';
-  const host='https://fi-local.test';
-  const records=new Map();
-  let actor={uid:'admin-fa',fiUid:'admin-fi',profile:{active:true,access:true,role:'administrador_app'}};
-  const worker=createFiControlWorker({
-   verifyActor:async()=>actor,
-   buildServices:()=>assert.fail('unexpected service'),
-   buildFolderPublisher:()=>({
-    read:async station=>records.get(station)??null,
-    write:async(station,value,version)=>{
-     assert.equal(records.get(station)?.version??null,version);
-     const next={value,version:String(Number(version)+1)};
-     records.set(station,next);
-     return next;
-    }
-   })
-  });
-  const env={FI_CONTROL_ENABLED:'true',FI_FOLDER_MANAGEMENT_ENABLED:'true'};
-  await page.route(host+'/**',async route=>{
-   const request=route.request();
-   const pathname=new URL(request.url()).pathname;
-   if(pathname==='/v1/control'){
-    const response=await worker.fetch(new Request(request.url(),{method:'POST',
-     headers:{Origin:origin,'Content-Type':'application/json'},body:request.postData()}),env);
-    return route.fulfill({status:response.status,body:await response.text(),contentType:'application/json'});
-   }
-   if(pathname==='/runtime'){
-    return route.fulfill({json:records.get('FA')?.value??{schemaVersion:1,revision:0,disabled:[]}});
-   }
-   if(pathname==='/src/operational-folder-runtime.js'){
-    return route.fulfill({contentType:'text/javascript',body:`
-     export const operationalFolderState=id=>id==='funcional'?'inactive':null;
-     export const subscribeOperationalFolderPolicy = callback => {
-      window.receivePolicy = callback;
-      void fetch('/runtime').then(r=>r.json()).then(callback);
-      return ()=>{};
-     };
-    `});
-   }
-   if(/^\/(src|server)\/[a-z-]+\.js$/.test(pathname)){
-    const body=(await readFile(new URL('..'+pathname,import.meta.url),'utf8')).replace("import './management-hub.css';",'');
-    return route.fulfill({contentType:'text/javascript',body});
-   }
-   if(/^\/src\/(fi-control|management-hub|styles)\.css$/.test(pathname))return route.fulfill({contentType:'text/css',body:await readFile(new URL('..'+pathname,import.meta.url),'utf8')});
-   return route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/src/management-hub.css"><link rel="stylesheet" href="/src/styles.css"><link rel="stylesheet" href="/src/fi-control.css"><style>*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif}</style><main class="fi-control-stage"><div id="fi"></div></main><script type="module">
-    import {mountFiControl} from '/src/fi-control-ui.js';
-    import {mountOperationalFolderAdmin} from '/src/operational-folder-admin.js';
-    window.command=async(action,input)=>{
-     const response=await fetch('/v1/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,input})});
-     const result=await response.json();
-     if(!response.ok)throw Object.assign(new Error(result.code),{status:response.status});
-     if(action==='folders.publish')window.receivePolicy(await fetch('/runtime').then(r=>r.json()));
-     return result;
-    };
-    const dispose=mountFiControl(document.querySelector('#fi'),{request:window.command,profile:{permissions:{admin:true}},folderAdmin:mountOperationalFolderAdmin,onNavigate:route=>{window.destination=route;dispose();}});
-   </script>`});
-  });
-  await page.goto(host);
-  assert.equal(await page.getByRole('button',{name:'Voltar à Home'}).count(),0);
-  const center=page.locator('.fi-control--center');
-  const box=await center.boundingBox();
-  assert.ok(box.height<500&&Math.abs(box.y+box.height/2-340)<2);
-  assert.equal(await center.locator('.fi-control-center-footer button').innerText(),'Voltar');
-  assert.equal(await center.locator('.fi-control-navigation [data-fi-nav="management-hub"]').count(),0);
-  const buttons=center.locator('.fi-control-navigation > button');
-  assert.deepEqual(await buttons.allTextContents(),['Pessoas','GESTÃO','AÇÕES','Controle de pastas']);
-  for(const width of [320,390,1024]){
-   await page.setViewportSize({width,height:680});
-   const boxes=await Promise.all((await buttons.all()).map(button=>button.boundingBox()));
-   assert.ok(boxes.every(box=>box.width===boxes[0].width&&box.height===boxes[0].height));
-   assert.equal(boxes[0].x,boxes[2].x);assert.equal(boxes[1].x,boxes[3].x);
-   assert.equal(boxes[0].y,boxes[1].y);assert.equal(boxes[2].y,boxes[3].y);
-  }
-  await page.setViewportSize({width:390,height:680});
-  await center.getByRole('button',{name:'Controle de pastas',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'Controle de pastas'});
-  await dialog.waitFor();
-  const clickAndWait=async selector=>{
-   await page.locator(selector).click();
-   await page.getByText('Atualização confirmada pelos serviços.',{exact:true}).waitFor();
-  };
-  await clickAndWait('[data-operational-folder-initialize]');
-  const initializedFolders=new Map([...records].map(([station,record])=>[station,[...record.value.disabled]]));
-
-  const cards=()=>dialog.locator('.fi-governance-card .management-hub-label').allTextContents();
-  assert.deepEqual(await cards(),[...governancePanels.home.items.map(item=>item.label),'Outras pastas']);
-  for(const id of ['fi-control','comunicacao']){
-   const card=dialog.locator(`[data-folder-card="${id}"]`);
-   assert.equal(await card.locator('.management-hub-button').getAttribute('data-folder-state'),'active');
-   assert.equal(await card.locator('[data-operational-folder]').count(),0);
-  }
-  assert.equal(await dialog.getByRole('link',{name:'FUNCIONAL'}).getAttribute('href'),'#/fi-control/funcional');
-  assert.equal(await dialog.locator('[data-operational-folder="funcional"]').count(),0);
-  await dialog.getByRole('button',{name:'Grupos de Gestão',exact:true}).click();
-  assert.match(await dialog.getByRole('link',{name:'Gestão de Documentos'}).getAttribute('href'),/#\/management\/area-gestao-de-documentos$/);
-  await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
-  await dialog.getByRole('button',{name:'REGISTROS DE INDICADORES',exact:true}).click();
-  assert.deepEqual(await cards(),[...governancePanels.records.items.map(item=>item.label),'Ocorrências','Análises de Indicadores']);
-  await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
-  await dialog.getByRole('button',{name:'PESQUISAS - SAHMT',exact:true}).click();
-  assert.deepEqual(await cards(),governancePanels.surveys.items.map(item=>item.label));
-  await dialog.getByRole('button',{name:'CONSULTAS DE ESCALAS',exact:true}).click();
-  assert.deepEqual(await cards(),governancePanels.consultations.items.map(item=>item.label));
-  await dialog.getByRole('button',{name:'Voltar para PESQUISAS - SAHMT'}).click();
-  await dialog.getByRole('button',{name:'PESQUISAS',exact:true}).click();
-  assert.deepEqual(await cards(),governancePanels.enquetes.items.map(item=>item.label));
-  const perItemPolicies=['consultas/biosseguranca/vacinacao','consultas/pesquisas/clima','consultas/pesquisas/estresse','consultas/cadastro-profissional','consultas/epidemiologico','desempenho/fe'];
-  assert.deepEqual(await dialog.locator('[data-operational-folder]').evaluateAll(buttons=>buttons.map(button=>button.dataset.operationalFolder)),perItemPolicies);
-  for(const width of [320,390,1024]){
-   await page.setViewportSize({width,height:680});
-   assert.equal(await dialog.locator('.fi-folder-scroll').evaluate(node=>node.scrollWidth<=node.clientWidth),true);
-  }
-  await page.setViewportSize({width:390,height:680});
-  await dialog.getByRole('button',{name:'Voltar para PESQUISAS - SAHMT'}).click();
-  await dialog.getByRole('button',{name:'Voltar para Governança'}).click();
-  const filter=dialog.getByRole('searchbox',{name:'Buscar pasta'});
-  await filter.fill('ferias');
-  assert.equal(await dialog.getByRole('button',{name:'Desativar Férias da escala diária',exact:true}).count(),1);
-  assert.equal(await dialog.getByRole('button',{name:'Desativar Etiquetas',exact:true}).count(),0);
-  await filter.clear();
-  await dialog.getByRole('button',{name:'Outras pastas',exact:true}).click();
-  await dialog.getByRole('button',{name:'Operação',exact:true}).click();
-  const scroller=dialog.locator('.fi-folder-scroll');
-  const footer=dialog.getByRole('button',{name:'Voltar',exact:true});
-  const footerTop=(await footer.boundingBox()).y;
-  const scrollTop=await scroller.evaluate(element=>{element.scrollTop=element.scrollHeight;return element.scrollTop;});
-  assert.ok(scrollTop>0);
-  assert.equal((await footer.boundingBox()).y,footerTop);
-  const child='operacao/escala/ferias',parent='operacao/escala',sibling='operacao/eventos';
-  const toggle=id=>`[data-operational-folder="${id}"]`;
-  await clickAndWait(toggle(parent));
-  await dialog.getByRole('button',{name:'Escala diária',exact:true}).click();
-  assert.equal(await dialog.getByText('Atividades bloqueadas pela pasta principal',{exact:true}).count(),0);
-  const childCard=dialog.locator('[data-folder-card="operacao/escala/ferias"] .management-hub-button');
-  assert.equal(await childCard.getAttribute('data-folder-state'),'inactive');
-  assert.equal(await childCard.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(255, 240, 194)');
-  assert.equal(await page.locator(toggle(child)).textContent(),'Ativar');
-  await clickAndWait(toggle(child));
-  for(const [station,record] of records)assert.deepEqual(record.value.disabled,initializedFolders.get(station));
-  assert.equal(await page.locator(toggle(child)).textContent(),'Desativar');
-  assert.equal(await childCard.getAttribute('data-folder-state'),'active');
-  assert.equal(await childCard.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(220, 236, 255)');
-  await clickAndWait(toggle(child));
-  await dialog.getByRole('button',{name:'Voltar para Operação'}).click();
-  await clickAndWait(toggle(parent));
-  await clickAndWait(toggle(parent));
-  for(const [station,record] of records)assert.deepEqual(record.value.disabled,[...initializedFolders.get(station),child].sort());
-  assert.equal(records.size,initializedFolders.size);
-  assert.equal(records.has('FK'),false);
-  assert.equal(await page.locator(toggle(sibling)).textContent(),'Desativar');
-  actor={uid:'member',profile:{active:true,access:true}};
-  const status=await page.evaluate(()=>window.command('folders.publish',{id:'operacao/escala/ferias',enabled:true,revision:6}).catch(error=>error.status));
-  assert.equal(status,403);
-  assert.deepEqual(records.get('FA').value.disabled,[...initializedFolders.get('FA'),child].sort());
-  await footer.click();
-  assert.equal(await page.evaluate(()=>window.destination),'management-hub');
-  assert.equal(await page.locator('dialog[open]').count(),0);
-  await page.reload();
-  await page.locator('.fi-control-center-footer button').click();
-  assert.equal(await page.evaluate(()=>window.destination),'management-hub');
- } finally {
-  await browser.close();
+const fixture=`
+import {mountManagementHub} from './src/management-hub.js';
+import {createFolderSwitches} from './src/folder-switches.js';
+import {operationalFolderAllowed} from './src/operational-folders.js';
+import {renderFiControl} from './src/fi-control-ui.js';
+import './src/folder-switches.css';
+const panel=document.querySelector('#panel');
+let policy=await window.readPolicy(),role='admin',cleanup;
+window.progress=[];window.errors=[];window.routes=[];
+const session=()=>({status:'signed-in',accountMode:role==='team'?'team':'administrator',user:{uid:'admin',email:'a@example.test',emailVerified:true},
+ profile:{uid:'admin',email:'a@example.test',active:true,access:true,permissions:{admin:role!=='member'}}});
+const state=id=>operationalFolderAllowed(policy,id)?'active':'inactive';
+const controls=createFolderSwitches({session,state,policy:()=>policy,functionalPolicy:()=>({revision:3}),notify:text=>window.errors.push(text),
+ publish:async({functional,data})=>{
+  if(functional)throw Error('wrong service');
+  const result=await window.change(data);
+  policy=await window.readPolicy();window.openHub(document.querySelector('dialog').dataset.panel,role);
+  return result;
+ }});
+document.addEventListener('click',controls.click,true);
+window.openHub=(initialPanel='home',mode='admin')=>{
+ cleanup?.();role=mode;
+ cleanup=mountManagementHub(panel,{initialPanel,displayName:'Equipe',folderControls:controls,
+   folderAllowed:id=>controls.admin()||state(id)==='active',folderState:state,communicationAllowed:true,climateEnabled:true,
+   access:{functional:true,records:true,groups:true,results:true,satisfactionResults:true,fiControl:controls.admin(),professional:true,participantSurveys:true,
+    surveyDirectory:true,epidemiological:true,clientSatisfaction:true,qmentum:true,institutionalSurveys:true,yearEndSchedule:true,vacations2027:true},
+   readActivityProgress:key=>{window.progress.push(key);return 'complete';},isSurveySessionCurrent:()=>true,
+   onExit:()=>window.routes.push('home'),onNavigate:route=>window.routes.push(route)});
+};
+window.central=renderFiControl({profile:{permissions:{admin:true}},scoreAdministrator:true});
+window.openHub();window.ready=true;
+`;
+for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revisão administrativa e navegação da equipe – '+engine.name(),async t=>{
+ const {outputFiles}=await build({stdin:{contents:fixture,resolveDir:process.cwd()},format:'esm',bundle:true,write:false,outdir:'dist',define:{'import.meta.env':'{}'},loader:{'.svg':'dataurl','.png':'dataurl'}});
+ const browser=await engine.launch({headless:true});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:680}});
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ page.setDefaultTimeout(6000);
+ const records=new Map([['FA',{value:{schemaVersion:1,revision:1,disabled:[]},version:'1'}]]);
+ let admin=true;
+ const worker=createFiControlWorker({verifyActor:async()=>({uid:'admin',fiUid:'admin-fi',profile:{active:true,access:true,role:admin?'administrador_app':'usuario'}}),
+  buildServices:()=>assert.fail('unexpected service'),
+  buildFolderPublisher:()=>({read:async id=>records.get(id)||null,write:async(id,value,version)=>{
+   assert.equal(records.get(id)?.version??null,version);
+   const record={version:String(Number(version)+1),value};
+   records.set(id,record);return record;
+  }})});
+ const publish=async input=>worker.fetch(new Request('https://local.test/v1/control',{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},
+  body:JSON.stringify({action:'folders.publish',input})}),{FI_CONTROL_ENABLED:'true',FI_FOLDER_MANAGEMENT_ENABLED:'true'});
+ await page.exposeFunction('readPolicy',()=>records.get('FA').value);
+ await page.exposeFunction('change',async data=>{const r=await publish(data);assert.equal(r.status,200);return r.json();});
+ await page.route('**/*',route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"><body><div class="app-shell"><main class="main-content"><section class="module-view panel"><div id="panel"></div></section></main></div><script type="module" src="/fixture.js"></script></body></html>'});
+  if(path==='/fixture.js')return route.fulfill({contentType:'text/javascript',body:outputFiles.find(f=>f.path.endsWith('.js')).text});
+  if(path==='/fixture.css')return route.fulfill({contentType:'text/css',body:readFileSync('src/styles.css','utf8')+'\n'+outputFiles.find(f=>f.path.endsWith('.css')).text});
+  return route.abort();
+ });
+ await page.goto('https://local.test/');
+ await page.waitForFunction(()=>window.ready);
+ const toggle=id=>page.locator('[data-folder-switch="'+id+'"]');
+ const show=(panel,role='admin')=>page.evaluate(([p,r])=>window.openHub(p,r),[panel,role]);
+ const click=async(id,next)=>{
+  await toggle(id).click();
+  await page.locator('[data-folder-switch="'+id+'"][data-state="'+next+'"]').waitFor();
+ };
+ const central=await page.evaluate(()=>window.central);
+ assert.doesNotMatch(central,/Controle de pastas|data-fi-folder/);
+ assert.match(central,/Central de pontuação/);assert.match(central,/Contribuições da Equipe/);
+ assert.equal(await toggle('comunicacao').count(),0);
+ assert.equal(await toggle('fi-control').count(),0);
+ for(const [width,height] of [[320,565],[390,680],[812,375],[1280,850]]){
+  await page.setViewportSize({width,height});
+  assert.ok(await page.locator('.management-hub-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.ok(await toggle('gestao').evaluate(el=>el.getBoundingClientRect().height>=42));
+  if(process.env.SAHMT_FOLDER_SHOTS&&width===390)await page.screenshot({path:'.local-preview/folder-home-'+engine.name()+'.png'});
  }
+ await page.setViewportSize({width:375,height:667});
+ await click('indicadores','inactive');
+ assert.deepEqual(await page.evaluate(()=>window.routes),[]);
+ await page.locator('[data-hub-item="3"]').click();
+ assert.equal(await toggle('indicadores/satisfacao-cliente').getAttribute('aria-checked'),'false');
+ await page.locator('[data-hub-item="0"]').click();
+ assert.deepEqual(await page.evaluate(()=>window.routes),['modulo/satisfacao-cliente']);
+ for(const role of ['team','member']){
+  await show('home',role);
+  assert.equal(await page.getByRole('switch').count(),0);
+  assert.equal(await page.locator('[data-hub-item="3"]').count(),0);
+  assert.equal(await page.locator('[data-comm-hub]').count(),1);
+  await show('results',role);
+  assert.equal(await page.locator('dialog').getAttribute('data-panel'),'home');
+ }
+ await show('home');await click('indicadores','active');
+ await show('enquetes');await click('consultas/pesquisas/clima','inactive');
+ await page.evaluate(()=>window.progress=[]);
+ await show('enquetes');assert.ok(!(await page.evaluate(()=>window.progress)).includes('climate'));
+ if(process.env.SAHMT_FOLDER_SHOTS)await page.screenshot({path:'.local-preview/folder-surveys-'+engine.name()+'.png'});
+ await show('enquetes','member');
+ assert.equal(await page.locator('[data-hub-item="1"]').count(),0);
+ await show('otherIndicators');
+ await click('registros/outros/mapa-de-risco','inactive');
+ await show('records');await click('registros/outros','inactive');await click('registros/outros','active');
+ await show('otherIndicators','member');
+ assert.equal(await page.locator('[data-hub-item="1"]').count(),0);
+ assert.equal(await page.locator('[data-hub-item="2"]').count(),1);
+ await show('strategicIndicators');
+ assert.equal(await page.locator('[data-strategic-card]').count(),17);
+ await show('ropIndicators');
+ assert.equal(await page.locator('[data-rop-card]').count(),22);
+ for(const [id,row] of records)assert.deepEqual(row.value,records.get('FA').value,id);
+ assert.equal(records.size,10);
+ admin=false;
+ const before=records.get('FA').value;
+ assert.equal((await publish({id:'gestao',enabled:false,revision:before.revision})).status,403);
+ assert.deepEqual(records.get('FA').value,before);
+ assert.deepEqual(await page.evaluate(()=>window.errors),[]);
+ assert.deepEqual(errors,[]);
 });

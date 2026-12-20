@@ -31,7 +31,7 @@ test('administrator can scroll document folders while the return footer stays vi
   assert.ok(participant.height<560&&Math.abs(participant.y+participant.height/2-422)<2,'participant sees a compact central panel');
   await page.locator('.management-area-dialog__body').evaluate((body,html)=>body.insertAdjacentHTML('afterbegin',html),activityForm);
   await page.evaluate(()=>{window.mount('admin');});
-  await page.getByRole('button',{name:'Desativar Protocolos',exact:true}).waitFor();
+  await page.getByRole('switch',{name:'Desativar Protocolos',exact:true}).waitFor();
   assert.equal(await page.locator('.management-document-banner').count(),1,'remount never nests banner panels');
   const admin=await page.locator('.management-document-banner').boundingBox();
   assert.ok(Math.abs(admin.height-participant.height)<40,'admin controls do not add a new row or stretch the banner');
@@ -45,7 +45,7 @@ test('administrator can scroll document folders while the return footer stays vi
    await page.setViewportSize({width,height});
    assert.ok(await page.locator('.ht-browser-grid').evaluate(grid=>grid.clientHeight)>40,'administrator activity form must not collapse the folder viewport');
    await page.getByRole('button',{name:'ROPs',exact:true}).click();
-   await page.getByRole('button',{name:'Desativar Cultura de segurança',exact:true}).waitFor();
+   await page.getByRole('switch',{name:'Desativar Cultura de segurança',exact:true}).waitFor();
    const layout=await page.locator('.management-area-dialog__body').evaluate(body=>{const panel=body.closest('.management-document-banner'),footer=panel.querySelector('footer'),rect=panel.getBoundingClientRect();return {gridHeight:body.clientHeight,contentHeight:body.scrollHeight,gridBottom:body.getBoundingClientRect().bottom,footerTop:footer.getBoundingClientRect().top,footerBottom:footer.getBoundingClientRect().bottom,panelTop:rect.top,panelBottom:rect.bottom,panelCenter:rect.y+rect.height/2,panelWidth:rect.width};});
 
    assert.ok(layout.gridHeight>40,'grid retains a usable viewport');

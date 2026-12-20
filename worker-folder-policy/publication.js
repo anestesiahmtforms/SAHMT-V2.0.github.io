@@ -1,5 +1,5 @@
 import {assertFolderReadable} from '../server/folder-read-policy.js';
-import {operationalFolders,initialOperationalFolderPolicy} from '../src/operational-folders.js';
+import {operationalFolders,initialOperationalFolderPolicy,folderMenuParents} from '../src/operational-folders.js';
 
 export const folderPolicyTargets=Object.freeze(['FG','FH','FI','FJ','FF','FC','FD','FE','FB']);
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
@@ -8,6 +8,15 @@ const retiredPerformanceFolders=['desempenho/fa','desempenho/fd','desempenho/sah
 const ordered=values=>[...new Set(values)].sort();
 // Enabling a child releases its ancestor path while retaining every inactive sibling branch.
 function enableFolderBranch(disabled,id) {
+ // Some historic content paths predate the grouping of surveys and schedules.
+ // Reopen their menu too, without releasing the other cards behind that menu.
+ const menu=folderMenuParents[id]||(id==='consultas/pesquisas'?'consultas/enquetes':null);
+ const menuClosed=menu&&[menu,menu.split('/')[0]].some(key=>disabled.has(key));
+ if(menuClosed){
+  for(const [other,parent] of Object.entries(folderMenuParents)){
+   if(parent===menu&&other!==id&&!other.startsWith(id+'/'))disabled.add(other);
+  }
+ }
  const ancestors=id.split('/').slice(0,-1).map((_,index)=>id.split('/').slice(0,index+1).join('/'));
  disabled.delete(id);
  for(const ancestor of ancestors){
@@ -16,6 +25,10 @@ function enableFolderBranch(disabled,id) {
   for(const sibling of [...Object.keys(operationalFolders),...retiredPerformanceFolders]){
    if(sibling!==branch&&sibling.startsWith(ancestor+'/')&&!sibling.slice(ancestor.length+1).includes('/'))disabled.add(sibling);
   }
+ }
+ if(menuClosed){
+  if(disabled.has('consultas'))enableFolderBranch(disabled,menu);
+  disabled.delete(menu);
  }
 }
 function comparable(value) {
@@ -33,7 +46,7 @@ function validate(policy) {
  return policy;
 }
 function parseRequest(input) {
- if(!input||typeof input!=='object'||!Number.isSafeInteger(input.revision)||input.revision<0)throw fail('FOLDER_POLICY_INPUT',400);
+ if(!input||typeof input!=='object'||input.id==='comunicacao'||!Number.isSafeInteger(input.revision)||input.revision<0)throw fail('FOLDER_POLICY_INPUT',400);
  if(input.resume===true&&Object.keys(input).length===2)return input;
  if(input.initialize===true&&input.revision===0&&Object.keys(input).length===2)return input;
  if(Object.keys(input).length!==3||typeof input.id!=='string'||!Object.hasOwn(operationalFolders,input.id)||input.id==='funcional'||input.id.startsWith('funcional/')||typeof input.enabled!=='boolean')

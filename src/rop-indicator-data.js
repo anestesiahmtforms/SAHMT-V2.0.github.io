@@ -58,7 +58,7 @@ export function normalizeRopRecord(indicatorId,period,data){
  return {...row,result:ropResult(row)};
 }
 
-export function createRopIndicatorRepository({db,auth,uid,isCurrent=()=>true,administrator=false,ropId,
+export function createRopIndicatorRepository({db,auth,uid,isCurrent=()=>true,administrator=false,ropId,indicatorAllowed=()=>true,
  doc,collection,documentId,query,where,limit,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp}){
  const ensure=()=>{
   if([db?.app?.options?.projectId,auth?.app?.options?.projectId].some(project=>project&&project!=='indicadores---sahmt'))fail('ROP_PROJECT_MISMATCH');
@@ -74,12 +74,15 @@ export function createRopIndicatorRepository({db,auth,uid,isCurrent=()=>true,adm
    const profile=snapshot.data();
    if(!snapshot.exists()||profile.uid!==uid||profile.active!==true||profile.access!==true||
     !(profile.role==='administrador_app'||profile.permissions?.admin===true))fail('ROP_ACCESS_DENIED');
-   await getDocsFromServer(query(periods(ropIndicatorIds[0]),limit(1)));ensure();
+   const probe=ropIndicatorIds.find(id=>indicatorAllowed(id));
+   if(!probe)fail('FOLDER_DISABLED');
+   await getDocsFromServer(query(periods(probe),limit(1)));ensure();
    return {canWrite:administrator===true};
   })().catch(error=>{opening=undefined;throw error;});
   const access=await opening;ensure();return access;
  };
  const save=async({indicatorId,year,month,input,baseVersion})=>{
+  if(!indicatorAllowed(indicatorId))fail('FOLDER_DISABLED');
   const period=periodFor(year,month),normalized=normalizedInput(indicatorId,input);
   if(!Number.isSafeInteger(baseVersion)||baseVersion<0||baseVersion>=Number.MAX_SAFE_INTEGER)fail('ROP_VERSION_INVALID');
   const access=await open();ensure();if(!access.canWrite)fail('ROP_WRITE_FORBIDDEN');
@@ -124,21 +127,21 @@ export function createRopIndicatorRepository({db,auth,uid,isCurrent=()=>true,adm
   open,
   async year(year){
    const first=periodFor(year,1),last=periodFor(year,12);await open();ensure();
-   const groups=await Promise.all(ropIndicatorIds.map(async id=>{
+   const groups=await Promise.all(ropIndicatorIds.filter(id=>indicatorAllowed(id)).map(async id=>{
     const snapshot=await getDocsFromServer(query(periods(id),where(documentId(),'>=',first),where(documentId(),'<=',last),limit(12)));ensure();
     return snapshot.docs.map(item=>normalizeRopRecord(id,item.id,item.data()));
    }));
    ensure();return groups.flat().sort((a,b)=>a.month-b.month||a.indicatorId.localeCompare(b.indicatorId));
   },
   async load(period){
-   assertIndicator(ropId);parsePeriod(period);await open();ensure();
+   assertIndicator(ropId);if(!indicatorAllowed(ropId))fail('FOLDER_DISABLED');parsePeriod(period);await open();ensure();
    const snapshot=await getDocFromServer(record(ropId,period));ensure();
    const data=snapshot.exists()?snapshot.data():null;
    normalizeRopRecord(ropId,period,data);return data;
   },
   async save(args,fields,version){
    if(typeof args!=='string')return save(args);
-   assertIndicator(ropId);const {year,month}=parsePeriod(args);
+   assertIndicator(ropId);if(!indicatorAllowed(ropId))fail('FOLDER_DISABLED');const {year,month}=parsePeriod(args);
    return save({indicatorId:ropId,year,month,baseVersion:version,
     input:{mode:'COUNTS',numerator:fields?.compliant,denominator:fields?.evaluated,percentage:null,notes:fields?.notes}});
   }
