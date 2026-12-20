@@ -11,10 +11,8 @@ dialog.sat-dialog,dialog.sat-score{
 dialog.sat-dialog[open]{display:flex;flex-direction:column}
 .sat-dialog :is(.sat-head,.sat-status,.sat-footer){flex-shrink:0}
 .sat-dialog:is([data-view=report],[data-view=manage]) .sat-scroll{flex:1 1 auto}
-dialog.sat-dialog:is([data-view=choose],[data-view=participation],[data-view=actions]){
-  height:fit-content;min-height:0;width:min(94vw,540px);background:white
-}
-dialog.sat-dialog:is([data-view=choose],[data-view=actions]){
+dialog.sat-dialog.sat-compact{
+  height:fit-content;min-height:0;width:min(94vw,540px);background:white;
   inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%);
   max-height:92vh;max-height:92dvh
 }
@@ -87,12 +85,11 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-paper figcaption,.sat-box small{font-size:.9rem;color:var(--muted)}
 .sat-status:not(:empty){padding:9px 15px;background:#fff3d9;color:#743c00;font-size:.94rem}
 .sat-dialog .sat-confirm{color:var(--teal);text-align:center;font-weight:700;padding:12px;background:#e4f6ef;border-radius:9px}
-.sat-dialog:is([data-view=choose],[data-view=participation],[data-view=actions]) .sat-scroll{
-  padding:clamp(14px,3vw,22px);scrollbar-gutter:auto;grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr)
+.sat-dialog.sat-compact .sat-scroll{
+  flex:0 1 auto;padding:clamp(12px,3vw,16px);scrollbar-gutter:auto;grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr)
 }
-.sat-dialog:is([data-view=choose],[data-view=actions]) .sat-scroll{flex:0 1 auto;padding:clamp(12px,3vw,16px)}
-.sat-dialog:is([data-view=choose],[data-view=actions]) .sat-footer{justify-content:center;padding:8px 12px max(8px,env(safe-area-inset-bottom))}
-.sat-dialog:is([data-view=choose],[data-view=actions]) .sat-status{text-align:center}
+.sat-dialog.sat-compact .sat-footer{justify-content:center;padding:8px 12px max(8px,env(safe-area-inset-bottom))}
+.sat-dialog.sat-compact .sat-status{text-align:center}
 .sat-dialog .sat-footer button:only-child{width:min(100%,180px)}
 .sat-dialog .sat-results{padding:0;border:0;gap:10px}
 .sat-results .sat-kicker{text-align:center}
@@ -126,7 +123,6 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
  .sat-dialog .sat-head{padding-inline:8px}
  .sat-dialog .sat-heading h2,.sat-dialog[data-view=choose] .sat-heading h2{font-size:1rem}
  .sat-dialog .sat-heading span{font-size:.8rem}
- .sat-dialog[data-view=participation] .sat-footer button{padding-inline:8px}
  .sat-dialog .sat-semesters button{padding:10px 6px;font-size:.94rem}
  .sat-dialog .sat-results{gap:8px}
  .sat-dialog .sat-results h3{font-size:1.07rem}

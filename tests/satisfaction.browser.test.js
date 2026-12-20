@@ -35,7 +35,9 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   });
   await page.route('**/*',route=>{
    const path=new URL(route.request().url()).pathname;
-   if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+readFileSync('src/styles.css','utf8')+'\n'+css+'</style><div id="panel"></div><script type="module">import {mount} from "/index.js";mount(document.getElementById("panel"),{signal:new AbortController().signal,isCurrent:()=>true,request:async(a,i)=>{const r=await localRequest(a,i);if(r.error)throw Object.assign(Error(),{code:r.error});return r;}})</script></html>'});
+   if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+readFileSync('src/styles.css','utf8')+'\n'+css+'</style>'+
+    '<div class="app-shell"><main class="main-content"><section class="module-view panel"><div id="module-content" class="module-content"><div id="panel"></div></div></section></main></div>'+
+    '<script type="module">import {mount} from "/index.js";mount(document.getElementById("panel"),{signal:new AbortController().signal,isCurrent:()=>true,request:async(a,i)=>{const r=await localRequest(a,i);if(r.error)throw Object.assign(Error(),{code:r.error});return r;}})</script></html>'});
    if(['/index.js','/report.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
    return route.abort();
   });
@@ -47,7 +49,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
       const heading=d.querySelector('h2').getBoundingClientRect();
       const last=main.lastElementChild.getBoundingClientRect();
       return {x:Math.abs(r.left+r.width/2-innerWidth/2),y:Math.abs(r.top+r.height/2-innerHeight/2),
-        clipped:d.scrollHeight-d.clientHeight,footer:d.querySelector('.sat-footer').getBoundingClientRect().bottom-r.bottom,
+        clipped:d.scrollHeight-d.clientHeight,footer:Math.abs(d.querySelector('.sat-footer').getBoundingClientRect().bottom-r.bottom),
         title:Math.abs(heading.left+heading.width/2-innerWidth/2),gap:main.getBoundingClientRect().bottom-last.bottom,
         overflow:main.scrollWidth-main.clientWidth,centered:getComputedStyle(d.querySelector('h2')).textAlign};
     });
@@ -120,10 +122,10 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await fits();
   await first.click();
   await fits();
-  await checkBanner();
+  await checkBackBanner();
   if(width<600){
     await page.setViewportSize({width:height,height:width});
-    await checkBanner();
+    await checkBackBanner();
     await page.setViewportSize({width,height});
   }
   await noCreditText();
@@ -134,14 +136,21 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   assert.match(await page.locator('.sat-participation label').innerText(),/opcional/i);
   await interaction.fill(suggestion);
   assert.ok(await page.getByRole('button',{name:'Enviar',exact:true}).isDisabled());
+  const beforeBack=calls;
+  await click('Voltar');
+  assert.equal(await background(first),'rgb(255, 227, 155)');
+  assert.equal(calls,beforeBack);
+  await first.click();
+  await checkBackBanner();
+  assert.equal(await interaction.inputValue(),suggestion);
   await interaction.fill('');
   await click('Estou ciente do conteúdo apresentado');
   await visible('.sat-confirm');
   await noCreditText();
-  await checkBanner();
+  await checkBackBanner();
   assert.ok(await page.getByRole('button',{name:'Enviar',exact:true}).isDisabled());
   if(fixture)await page.screenshot({path:'.local-preview/sat-'+width+'-ack.png'});
-  await click('Voltar ao resultado');
+  await click('Voltar');
   assert.equal(await background(first),'rgb(19, 114, 71)');
   assert.equal(data.get('functionalSatisfaction/'+period).comments.length,0);
   assert.equal(data.get('functionalContributionTotals/team').cents,100);
@@ -150,7 +159,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await first.click();
   await visible('.sat-confirm');
   await interaction.fill(suggestion);
-  await click('Fechar fase');
+  await click('Voltar');
   assert.equal(await background(first),'rgb(19, 114, 71)');
   await first.click();
   assert.equal(await interaction.inputValue(),suggestion);

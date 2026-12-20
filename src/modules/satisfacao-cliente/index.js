@@ -75,12 +75,12 @@ export function mount(panel,{signal,isCurrent,request}){
     else show('report');
   }
   const goBack=button('Voltar',back);
-  const close=button('×',()=>{if(screen==='participation')back();else exit();});
+  const close=button('×',exit);
+  close.setAttribute('aria-label','Sair');
+  close.title='Sair';
   function navigation(reload){
-    const backOnly=screen==='choose'||screen==='actions';
-    const label=screen==='participation'?'Fechar fase':'Sair';
-    close.setAttribute('aria-label',label);
-    close.title=label;
+    const backOnly=screen==='choose'||screen==='participation'||screen==='actions';
+    modal.classList.toggle('sat-compact',backOnly);
     head.replaceChildren(heading);
     if(!backOnly)head.append(close);
     goBack.textContent=backOnly?'Voltar':screen==='report'?'Mudar período':'Voltar ao resultado';
