@@ -1,3 +1,4 @@
+import {questionFor} from './indicator-question.js';
 import {ADMINS} from '../communication/domain.js';
 import {phaseOneActivities,phaseOneReports,reportsFor} from '../communication/phase-one.js';
 import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
@@ -6,7 +7,7 @@ import {fiError} from './store.js';
 
 export const phaseChecks=['satisfaction.phaseCatalog','satisfaction.phaseEligibility','satisfaction.phaseStatus'];
 const exact=(obj,fields)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===fields.length&&fields.every(k=>Object.hasOwn(obj,k));
-const masked=['period','revision','enabled'];
+const masked=['period','revision','enabled','phaseQuestion'];
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const denied=()=>{throw fiError('FI_FORBIDDEN',403);};
 const canonical=value=>typeof value==='string'?value.trim().toLowerCase():'';
@@ -24,7 +25,7 @@ export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
     return new Set(open.filter(({period},i)=>{
       const state=data[2*i],report=data[2*i+1];
       return state?.enabled===true&&state.period===period&&report?.period===period&&
-        typeof state.revision==='string'&&state.revision.length>0&&state.revision===report.revision;
+        typeof state.revision==='string'&&state.revision.length>0&&state.revision===report.revision&&questionFor(state);
     }).map(r=>r.id));
   }
   async function receipts(entries,items){

@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {questionFor,questionView,validateQuestion} from './indicator-question.js';
 import {fiError} from './store.js';
 import {recordActionCredit,fiScoringPolicy} from './action-credit.js';
 import {isValidDateKey,localDateKey} from '../src/schedule-date.js';
@@ -8,6 +9,7 @@ const indicatorTitles={epidemiological:'Perfil Epidemiológico',climate:'Pesquis
 const periods='functionalSatisfaction', reports='functionalSatisfactionReports', receipts='functionalSatisfactionReceipts';
 export const satisfactionCollections=[periods,reports,receipts,'functionalScoringRules','functionalPerformanceRuntime','functionalContributionScores','functionalContributionTotals'];
 const actions={
+  answer:['questionId','choice'],question:['prompt','options','correct','explanation','version'],
   open:[], people:[], ack:['stage'], comment:['stage','text','key'], manager:['uid','version'],
   add:['uid','text','key'], finish:['id','outcome'], schedule:['version','releaseDate','summary'],
   release:['version'], score:['kind','id','points','ruleVersion']
@@ -34,6 +36,7 @@ async function policy(store,kind,at){
     !Number.isSafeInteger(rule.version)||rule.version<1||!Array.isArray(rule.revisions)||rule.revisions.length!==rule.version-1||
     !Number.isSafeInteger(rule.updatedAt)||rule.updatedAt<1||rule.updatedAt>at||!Number.isInteger(rule.points)||
     rule.points<(manual?0:1)||rule.points>1000)fail('FI_SCORING_UNAVAILABLE',503);
+  if(kind==='result'&&rule.points!==1)fail('FI_SCORING_UNAVAILABLE',503);
   return {ruleId,ruleVersion:rule.version,...(manual?{minimumPoints:rule.points}:{creditPoints:rule.points})};
 }
 function checkPeriod(row,period){
@@ -53,7 +56,7 @@ function view(row,actor,admin,receipt,now){
     manager:admin?row.manager:undefined,
     actions:manage||row.releasedAt?row.actions.map(item):[],
     comments:row.comments.filter(c=>c.stage==='result'||manage||row.releasedAt).map(item),
-    resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
+    question:questionView(row,receipt),resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
 }
 export function createSatisfaction({fk,people,assignments,guard,clock=Date.now}){
   const phaseCheck=createPhaseChecks({fk,people,assignments,guard,hash,clock});
@@ -88,6 +91,9 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       // The detailed distributions are never supplied to members or designated managers.
       const body=annual&&admin&&typeof report.adminBody==='string'&&report.adminBody?report.adminBody:report.body;
       const blocks=JSON.parse(body);
+      if(annual&&blocks.at(-1)?.text?.startsWith('Registre sua ciência na Fase I.')){
+        blocks.at(-1).text='Na Fase I, use os resultados para escolher uma prioridade e, se desejar, propor uma ação. A Fase II apresentará o resultado das melhorias realizadas.';
+      }
       if(reviewOnly)return {period,reviewOnly:true,blocks};
       const kinds=['result',...(row.releasedAt||canManage(row)?['actions']:[]),...(canManage(row)?['action','comment']:[])];
       const at=clock(),policies={};
@@ -115,25 +121,55 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         const p=await policy(tx,kind,now);
         if(ruleVersion!==undefined&&p.ruleVersion!==ruleVersion)stale();
         if(cents!=null&&cents<p.minimumPoints*100)fail('SATISFACTION_MINIMUM');
+        // A zero is a completed assessment, with no credit to post to FK.
+        if(kind==='comment'&&cents===0)return {points:0,ruleVersion:p.ruleVersion};
         const title=annual?'Gestão de Pessoas · '+indicatorTitles[annual[2]]+' · '+annual[1]+' · '+label:
           'Satisfação do cliente · '+period.slice(-1)+'º semestre de '+period.slice(0,4)+' · '+label;
         await recordActionCredit(tx,{id:hash('satisfaction',period,kind,id),uid:subject,cents,
           title,actorUid:uid,timestamp:now,policy:p,source:'satisfaction'});
         return {at:now,points:p.creditPoints??cents/100,ruleVersion:p.ruleVersion,ruleId:p.ruleId};
       };
+      const saveState=()=>{
+        row.version++;
+        row.updatedBy=uid;
+        row.updatedAt=now;
+        if(new TextEncoder().encode(JSON.stringify(row)).length>840000)fail('SATISFACTION_LIMIT');
+        tx.set(...stateKey,row);
+      };
+      if(op==='answer'){
+        const q=questionFor(row),{choice,questionId}=input;
+        if(!q||questionId!==q.id)stale();
+        if(!Number.isInteger(choice)||choice<0||choice>=5)fail();
+        if(receipt?.answer){
+          if(receipt.answer.questionId!==questionId||receipt.answer.choice!==choice)fail('SATISFACTION_ALREADY_ANSWERED',409);
+          return respond();
+        }
+        const correct=choice===q.correct,priorCredit=!!receipt?.result;
+        const earned=Number(correct&&!priorCredit);
+        const saved={...receipt,period,uid,answer:{questionId,choice,correct,priorCredit,earned,at:now}};
+        if(!priorCredit)saved.result=correct
+          ?await credit('result',uid,uid,'Fase I · Resposta correta')
+          :{at:now,points:0};
+        tx.set(...receiptKey,saved);
+        return view(row,actor,admin,saved,now);
+      }
       if(op==='ack'||op==='comment'){
         if(!['result','actions'].includes(stage))fail();
         if(stage==='actions'&&(!row.releasedAt||op==='comment'))denied();
-        if(op==='comment'&&!receipt?.result)fail('SATISFACTION_ACK_REQUIRED',409);
+        if(op==='ack'&&stage==='result')fail('SATISFACTION_ANSWER_REQUIRED',409);
+        if(op==='comment'&&!receipt?.answer)fail('SATISFACTION_ANSWER_REQUIRED',409);
         if(op==='ack'){
           if(receipt?.[stage])return respond();
-          const ack=await credit(stage,uid,uid,stage==='result'?'Ciência do resultado':'Ciência das ações de melhoria');
+          const ack=await credit(stage,uid,uid,'Ciência das ações de melhoria');
           const saved={...receipt,period,uid,[stage]:ack};
           tx.set(...receiptKey,saved);
           return view(row,actor,admin,saved,now);
         }
       }else if(!manager)denied();
-      if(op==='manager'){
+      if(op==='question'){
+        if(input.version!==row.version||questionFor(row))stale();
+        row.phaseQuestion=validateQuestion(input,row.revision);
+      }else if(op==='manager'){
         if(!admin)denied();
         if(input.version!==row.version)stale();
         row.manager=input.uid===null?null:await member(input.uid);
@@ -150,6 +186,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(items.length>=(add?30:300))fail('SATISFACTION_LIMIT');
         if(items.some(x=>x.text===content&&(add||x.uid===uid&&x.stage===stage)))fail('SATISFACTION_DUPLICATE',409);
         const person=add?await member(input.uid):{uid,name:display(actor.profile),stage};
+        if(!add&&receipt.answer.questionId!==questionFor(row)?.id)stale();
         items.push({id,...person,text:content,at:now,createdBy:uid});
       }else if(op==='finish'){
         const item=row.actions.find(x=>x.id===input.id);
@@ -169,7 +206,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         Object.assign(row,{releasedAt:now,releasedBy:uid});
       }else if(op==='score'){
         const {kind,points}=input,cents=Math.round(points*100);
-        if(!['comment','action'].includes(kind)||!Number.isFinite(points)||cents<1||cents>100000||Math.abs(cents-points*100)>1e-6)fail();
+        if(!['comment','action'].includes(kind)||!Number.isFinite(points)||points<0||cents<(kind==='comment'?0:1)||cents>100000||Math.abs(cents-points*100)>1e-6)fail();
         const items=kind==='comment'?row.comments:row.actions;
         const item=items.find(x=>x.id===input.id);
         if(!item||kind==='action'&&!item.finishedAt)stale();
@@ -183,11 +220,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         const record=await credit(kind,item.uid,item.id,label,cents,input.ruleVersion);
         Object.assign(item,{points:record.points,ruleVersion:record.ruleVersion,scoredAt:now,scoredBy:uid});
       }else fail();
-      row.version++;
-      row.updatedBy=uid;
-      row.updatedAt=now;
-      if(new TextEncoder().encode(JSON.stringify(row)).length>840000)fail('SATISFACTION_LIMIT');
-      tx.set(...stateKey,row);
+      saveState();
       return respond();
     });
   };

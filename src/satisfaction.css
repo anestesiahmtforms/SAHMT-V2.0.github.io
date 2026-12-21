@@ -185,3 +185,23 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
  .sat-dialog .sat-participation textarea{height:4.25rem;min-height:4.25rem}
 }
 @media print{.sat-paper section{display:block}.sat-paper figure,.sat-table tr{break-inside:avoid}.sat-paper :is(p,h3,h4,figure){margin-block:8px}.sat-cover{color:#12344c;background:none}.sat-cover p,.sat-table thead{color:#12344c}.sat-standalone a{display:none}}
+
+/* A resposta e a explicação ficam no mesmo banner de participação. */
+.sat-dialog .sat-participation .sat-question{font-size:1.04rem;line-height:1.38;text-align:left}
+.sat-dialog .sat-options{display:grid;gap:7px}
+.sat-dialog .sat-options .sat-option{
+  display:flex;align-items:center;gap:11px;text-align:left;cursor:pointer;
+  min-height:46px;padding:10px 12px;border:1px solid #c4d9df;border-radius:12px;
+  background:#f5fafb;color:var(--ink);font-size:.97rem;line-height:1.32;font-weight:550;
+}
+.sat-dialog .sat-options input[type=radio]{
+  appearance:auto;flex:0 0 19px;width:19px;min-width:19px;height:19px;min-height:0;margin:0;
+  padding:0;accent-color:var(--teal)
+}
+.sat-dialog .sat-option:has(input:checked){background:#def4ef;border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.sat-dialog .sat-review{justify-self:center;min-height:36px;padding:5px 12px;color:var(--teal);text-decoration:underline;border:none;background:none}
+.sat-dialog .sat-answer{display:grid;gap:10px;padding:14px;border-radius:14px;line-height:1.42;text-align:left}
+.sat-dialog .sat-right{color:#105639;background:#e3f6ec}
+.sat-dialog .sat-wrong{color:#684111;background:#fff3de}
+.sat-dialog .sat-answer strong{font-size:1.08rem}
+.sat-dialog .sat-participation form small{display:block;text-align:left}

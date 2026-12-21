@@ -79,7 +79,7 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
     form.innerHTML = '<label>'+esc(activity)+'<input type="number" step="1" required></label><button class="secondary-button">Salvar</button><small role="status"></small>';
     const input=form.querySelector('input'), button=form.querySelector('button'), status=form.querySelector('small');
     input.min=debit?-1000:['satisfaction-result-ack','satisfaction-actions-ack','fi-quiz-bonus','fi-action-minimum','fi-task-minimum','fi-occurrence-ack','fi-indicator-ack'].includes(id)?1:0;
-    input.max=debit?0:1000;
+    input.max=debit?0:id==='satisfaction-result-ack'?1:1000;
     const value=saved?.points ?? rules.get(parent)?.points ?? initial;
     input.value=value==null?'':(debit?-1:1)*Math.abs(value);
     const versionNote=initial===null?document.createElement('small'):null;
@@ -93,7 +93,8 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
         'Versão '+saved.version+(time?' · '+time+' (São Paulo)':'');
       form.append(versionNote);
       let guidance=' A alteração vale a partir do salvamento. O histórico será preservado.';
-      if(id==='satisfaction-interaction-minimum')guidance=' Com zero, o avaliador pode conceder qualquer valor positivo, com até duas casas decimais.';
+      if(id==='satisfaction-result-ack')guidance=' O acerto vale 1 ponto por pesquisa. O erro registra a participação sem crédito automático.';
+      else if(id==='satisfaction-interaction-minimum')guidance=' Cada sugestão pode ser pontuada pelo administrador ou gestor indicado, independentemente do acerto.';
       else if(id==='fi-quiz-bonus')guidance=' O valor fica registrado no início de cada tentativa.';
       else if(id.startsWith('fi-'))guidance=id.endsWith('-ack')
         ?' Até a ativação conjunta, a ciência vale 1 ponto. Depois, vale a regra vigente na confirmação.'

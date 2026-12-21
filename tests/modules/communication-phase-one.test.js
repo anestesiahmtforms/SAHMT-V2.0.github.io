@@ -20,7 +20,8 @@ async function fixture(){
  const guard={async assertOpen(folder){if(closed.has(folder))throw Object.assign(Error(),{code:'FOLDER_DISABLED'});}};
  const run=createSatisfaction({fk:store,people:store,assignments:store,guard,clock:()=>1000});
  for(const {period} of phaseOneReports){
-  data.set('functionalSatisfaction/'+period,{period,revision:'v1',enabled:true});
+  data.set('functionalSatisfaction/'+period,{period,revision:'v1',enabled:true,
+   phaseQuestion:{revision:'v1',prompt:'Qual é a prioridade?',options:['A','B','C','D','E'],correct:0,explanation:'Dados do teste.'}});
   data.set('functionalSatisfactionReports/'+period,{period,revision:'v1',body:'[]'});
  }
  const recipients=[];

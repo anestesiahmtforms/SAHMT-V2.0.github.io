@@ -62,7 +62,7 @@ test('cada indicador usa duas ciências independentes, preserva o saldo e respei
   ['functionalContributionTotals/team',{uid:'team',cents:700}],
   ...manifest.scoreRules.map(id=>['functionalScoringRules/'+id,{updatedAt:2,version:1,revisions:[],points:id.endsWith('minimum')?2:1,module:'Indicadores – SAHMT'}])]);
  for(const period of periods){
-  db.set('functionalSatisfaction/'+period,{period,enabled:true,revision:'a',version:1,actions:[],comments:[]});
+  db.set('functionalSatisfaction/'+period,{period,enabled:true,revision:'a',version:1,actions:[],comments:[],phaseQuestion:{revision:'a',prompt:'Qual tema?',options:['A','B','C','D','E'],correct:1,explanation:'Foi o mais citado.'}});
   db.set('functionalSatisfactionReports/'+period,{period,revision:'a',body:'[{"type":"title","text":"Teste"}]'});
  }
  const fk={get:async(c,k)=>structuredClone(db.get(c+'/'+k)),getMany:keys=>Promise.all(keys.map(k=>fk.get(...k))),
@@ -79,7 +79,9 @@ test('cada indicador usa duas ciências independentes, preserva o saldo e respei
  for(const period of periods){
   assert.equal((await run('team',period)).resultPoints,undefined);
   await assert.rejects(run('team',period,'ack',{stage:'actions'}),/FORBIDDEN/);
-  for(let n=0;n<2;n++)assert.equal((await run('team',period,'ack',{stage:'result'})).resultPoints,1);
+  await assert.rejects(run('team',period,'ack',{stage:'result'}),/ANSWER_REQUIRED/);
+  const questionId=(await run('team',period)).question.id;
+  for(let n=0;n<2;n++)assert.equal((await run('team',period,'answer',{questionId,choice:1})).resultPoints,1);
   const response=await run('team',period,'comment',{key:crypto.randomUUID(),stage:'result',text:'Escuta da equipe'});
   assert.equal(response.comments.length,1);
   const plan=await run('admin',period,'add',{key:crypto.randomUUID(),uid:'team',text:'Ouvir a equipe'});

@@ -15,7 +15,7 @@ const user=uid=>({uid,profile:{uid,access:true,active:true,displayName:'Nome '+u
   role:uid==='adm'?'administrador_app':'member'}});
 const setup=()=>{
  const entries=new Map([
-   ['functionalSatisfaction/'+period,{period,revision:'a',enabled:true,actions:[],comments:[],version:1}],
+   ['functionalSatisfaction/'+period,{period,revision:'a',enabled:true,actions:[],comments:[],version:1,phaseQuestion:{revision:'a',prompt:'Qual tema?',options:['A','B','C','D','E'],correct:1,explanation:'Foi o mais citado.'}}],
    ['functionalSatisfactionReports/'+period,{period,revision:'a',body:'[{"type":"title","text":"Pesquisa"}]'}],
    ['functionalPerformanceRuntime/current',{centralScoringFrom:11}],
    ['functionalContributionTotals/team',{uid:'team',cents:125}],
@@ -69,11 +69,14 @@ test('dois recibos distintos, pontuação manual por interação e ação no mes
  assert.equal(writes(),0);
  await assert.rejects(team('ack',{stage:'actions'}),/FORBIDDEN/);
  await assert.rejects(team('comment',{stage:'actions',text:'antes',key}),/FORBIDDEN/);
- await assert.rejects(team('comment',{stage:'result',text:'antes',key}),/ACK_REQUIRED/);
+ await assert.rejects(team('comment',{stage:'result',text:'antes',key}),/ANSWER_REQUIRED/);
  await assert.rejects(team('ack',{stage:'result',points:70}),/INPUT_INVALID/);
- assert.equal((await team('ack',{stage:'result'})).resultPoints,1);
+ await assert.rejects(team('ack',{stage:'result'}),/ANSWER_REQUIRED/);
+ const question=(await team('open')).question;
+ const responseInput={questionId:question.id,choice:1};
+ assert.equal((await team('answer',responseInput)).resultPoints,1);
  assert.equal(writes(),3);
- await team('ack',{stage:'result'});assert.equal(writes(),3);
+ await team('answer',responseInput);assert.equal(writes(),3);
  await assert.rejects(team('manager',{uid:'team',version:1}),/FORBIDDEN/);
  await assert.rejects(team('people'),/FORBIDDEN/);
  await call('adm','manager',{uid:'manager',version:1});
@@ -127,14 +130,14 @@ test('período, cadastro ativo, revogação de gestor, autoavaliação e políti
  await assert.rejects(service({...user('team'),uid:'spoof'},'satisfaction.open',{period}),/FORBIDDEN/);
  await assert.rejects(call('adm','manager',{uid:'missing',version:1}),/NOT_ELIGIBLE/);
  await call('adm','manager',{uid:'manager',version:1});
- await call('manager','ack',{stage:'result'});
+ await call('manager','answer',{questionId:(await call('manager','open')).question.id,choice:0});
  const data=await call('manager','comment',{key,stage:'result',text:'Ideia'});
  await assert.rejects(call('manager','score',{kind:'comment',id:data.comments[0].id,points:40,ruleVersion:1}),/SELF_REVIEW/);
  await call('adm','manager',{uid:null,version:data.version});
  await assert.rejects(call('manager','people'),/FORBIDDEN/);
  entries.delete('functionalScoringRules/satisfaction-result-ack');
  const n=writes();
- await assert.rejects(call('team','ack',{stage:'result'}),/SCORING_UNAVAILABLE/);
+ await assert.rejects(call('team','answer',{questionId:data.question.id,choice:1}),/SCORING_UNAVAILABLE/);
  assert.equal(writes(),n);
  close();
  await assert.rejects(call('adm','open'),/FOLDER_DISABLED/);
@@ -186,4 +189,79 @@ test('a FI exige o perfil Google verificado mesmo para leitura do relatório',as
   body:JSON.stringify({action:'satisfaction.open',input:{period}})}),{FI_CONTROL_ENABLED:'true'});
  assert.equal(r.status,200);
  assert.equal((await r.json()).manage,false);
+});
+
+test('Fase I tem cinco alternativas e um único envio, com correção privada e sugestão avaliada até após erro',async()=>{
+ const {call,writes,entries}=setup();
+ const open=await call('team','open'),q=open.question;
+ assert.equal(q.options.length,5);
+ for(const key of ['choice','correct','earned','explanation'])assert.equal(Object.hasOwn(q,key),false);
+ const attempt={questionId:q.id,choice:0};
+ for(const choice of [-1,5,1.5,'1',null,[2]])await assert.rejects(call('team','answer',{...attempt,choice}),/INVALID/);
+ await assert.rejects(call('team','answer',{...attempt,questionId:'old'}),/CHANGED/);
+ await assert.rejects(call('team','answer',{...attempt,correct:0}),/INVALID/);
+ const wrong=await call('team','answer',attempt);
+ assert.equal(wrong.resultPoints,0);
+ assert.equal(wrong.question.choice,0);assert.equal(wrong.question.correct,1);
+ assert.equal(wrong.question.earned,0);
+ assert.equal(wrong.question.explanation,'Foi o mais citado.');
+ assert.equal(entries.get('functionalContributionTotals/team').cents,125);
+ const n=writes();
+ assert.deepEqual((await call('team','answer',attempt)).question,wrong.question);
+ await assert.rejects(call('team','answer',{...attempt,choice:1}),/ALREADY_ANSWERED/);
+ assert.equal(writes(),n);
+ assert.equal((await call('team','open')).question.correct,1);
+ assert.equal((await call('adm','open')).question.correct,undefined);
+ assert.equal((await call('adm','open')).question.choice,undefined);
+ const feedback=await call('team','comment',{stage:'result',key,text:'Proponho revisar as orientações.'});
+ assert.equal(entries.get('functionalContributionTotals/team').cents,125);
+ const proposal=feedback.comments[0];
+ assert.equal(proposal.points,undefined);
+ const score={kind:'comment',id:proposal.id,points:2.75,ruleVersion:1};
+ await assert.rejects(call('other','score',score),/FORBIDDEN/);
+ await call('adm','manager',{uid:'manager',version:feedback.version});
+ assert.equal((await call('manager','open')).comments[0].canScore,true);
+ await call('manager','score',score);
+ await call('manager','score',score);
+ assert.equal(entries.get('functionalContributionTotals/team').cents,400);
+ assert.equal((await call('other','open')).comments[0].points,undefined);
+ assert.equal((await call('team','open')).comments[0].points,2.75);
+});
+test('a nota zero conclui a avaliação da sugestão sem lançar crédito na FK',async()=>{
+ const {call,entries}=setup();
+ const {question}=await call('team','open');
+ await call('team','answer',{questionId:question.id,choice:1});
+ const {comments}=await call('team','comment',{stage:'result',key,text:'Outra sugestão.'});
+ const score={kind:'comment',id:comments[0].id,points:0,ruleVersion:1};
+ const before=structuredClone(entries.get('functionalContributionTotals/team'));
+ const credits=()=>Array.from(entries.keys()).filter(k=>k.startsWith('functionalContributionScores/'));
+ const ids=credits();
+ await assert.rejects(call('adm','score',{...score,points:-1}),/INVALID/);
+ const graded=await call('adm','score',score);
+ assert.equal(graded.comments[0].points,0);
+ assert.equal(graded.comments[0].canScore,false);
+ assert.equal((await call('team','open')).comments[0].points,0);
+ assert.deepEqual(entries.get('functionalContributionTotals/team'),before);
+ assert.deepEqual(credits(),ids);
+ await assert.rejects(call('adm','score',{...score,points:1}),/CHANGED/);
+});
+test('uma nova edição aguarda a gestão publicar cinco alternativas distintas com explicação',async()=>{
+ const {call,entries}=setup();
+ const row=entries.get('functionalSatisfaction/'+period);
+ delete row.phaseQuestion;
+ const q={version:1,prompt:'Qual tema ficou em primeiro lugar?',options:['A','B','C','D','E'],correct:1,explanation:'O gráfico aponta B.'};
+ assert.equal((await call('team','open')).question,null);
+ await assert.rejects(call('team','question',q),/FORBIDDEN/);
+ for(const change of [{correct:5},{options:['A','B','C','D']},{options:['a',' A ','C','D','E']},{explanation:'  '}]){
+  await assert.rejects(call('adm','question',{...q,...change}),/INVALID/);
+ }
+ await call('adm','manager',{uid:'manager',version:1});
+ const result=await call('manager','question',{...q,version:2});
+ assert.equal(result.question.options.length,5);
+ assert.equal(result.question.correct,undefined);
+ await assert.rejects(call('adm','question',{...q,version:3}),/CHANGED/);
+ const answer={questionId:result.question.id,choice:1};
+ await call('team','answer',answer);
+ await assert.rejects(call('team','answer',{...answer,choice:4}),/ALREADY_ANSWERED/);
+ assert.equal(entries.get('functionalContributionTotals/team').cents,225);
 });

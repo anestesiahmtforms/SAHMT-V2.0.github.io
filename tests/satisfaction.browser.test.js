@@ -22,7 +22,7 @@ test('Indicadores mostram todas as evidências, com índice e faixas sem contage
   blocks.push({type:'h2',text:'Diagnóstico geral'},{type:'p',text:'Leitura institucional.'});
   await page.route('**/*',route=>{
     const path=new URL(route.request().url()).pathname;
-    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>'+css+'</style><main></main><script type="module">import {mountIndicator} from "/index.js";mountIndicator(document.querySelector("main"),{signal:new AbortController().signal,isCurrent:()=>true,request:async()=>({blocks:'+JSON.stringify(blocks)+',comments:[],actions:[]})},[["climate","Clima"]]);</script></html>'});
+    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>'+css+'</style><main></main><script type="module">import {mountIndicator} from "/index.js";mountIndicator(document.querySelector("main"),{signal:new AbortController().signal,isCurrent:()=>true,request:async()=>({blocks:'+JSON.stringify(blocks)+',comments:[],actions:[],question:{prompt:"Qual prioridade?",options:["A","B","C","D","E"],id:"q"}})},[["climate","Clima"]]);</script></html>'});
     if(['/index.js','/report.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
     return route.abort();
   });
@@ -47,7 +47,7 @@ test('Indicadores mostram todas as evidências, com índice e faixas sem contage
   await index.selectOption('phases');
   assert.ok(await page.getByRole('button',{name:/Aguardando o resultado das ações/}).isDisabled());
   await page.getByRole('button',{name:/FASE I -/}).click();
-  assert.equal(await page.getByLabel('Sugestões de ações',{exact:true}).evaluate(el=>el.required),false);
+  assert.equal(await page.getByRole('radio').count(),5);
 });
 for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromium,320,565]]){
  test('Resultado, interação e liberação por gestor em '+engine.name()+' '+width,async t=>{
@@ -57,7 +57,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   page.setDefaultTimeout(18000);
   const profile=uid=>({uid,active:true,access:true,displayName:uid==='admin'?'Gestor teste':'Participante teste',permissions:{admin:uid==='admin'}});
   const data=new Map([
-   ['functionalSatisfaction/'+period,{period,enabled:true,version:1,revision:report.revision,actions:[],comments:[]}],
+   ['functionalSatisfaction/'+period,{period,enabled:true,version:1,revision:report.revision,actions:[],comments:[],phaseQuestion:{revision:report.revision,prompt:'Qual é o tema mais frequente?',options:['A','B','C','D','E'],correct:4,explanation:'Foi o mais citado.'}}],
    ['functionalSatisfactionReports/'+period,report],['functionalPerformanceRuntime/current',{centralScoringFrom:5}],
    ...['satisfaction-result-ack','satisfaction-actions-ack','fi-action-minimum','satisfaction-interaction-minimum'].map(id=>['functionalScoringRules/'+id,
     {updatedAt:2,points:id==='fi-action-minimum'?2:id.endsWith('minimum')?0:1,version:1,revisions:[],module:'Indicadores – SAHMT'}])
@@ -172,7 +172,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   if(width<600){
     await page.setViewportSize({width:301,height:484});
     await checkBackBanner();
-    assert.ok(await page.locator('.sat-scroll').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+    await fits();
     await page.setViewportSize({width:height,height:width});
     await checkBackBanner();
     await page.setViewportSize({width,height});
@@ -181,23 +181,25 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   if(fixture)await page.screenshot({path:'.local-preview/sat-'+width+'-phase1.png'});
   const interaction=page.getByLabel('Interação e sugestões',{exact:true});
   const suggestion='Sugestão de teste <b>sem marcação</b>';
-  assert.equal(await interaction.evaluate(el=>el.required),false);
-  assert.match(await page.locator('.sat-participation label').innerText(),/opcional/i);
-  await interaction.fill(suggestion);
-  assert.ok(await page.getByRole('button',{name:'Enviar',exact:true}).isDisabled());
+  assert.equal(await page.getByRole('radio').count(),5);
+  assert.ok(await page.getByRole('button',{name:'Enviar resposta'}).isDisabled());
+  assert.equal(await interaction.count(),0);
+  await page.getByRole('radio').nth(4).check();
   const beforeBack=calls;
-  await click('Voltar');
+  await click('Rever resultados');
   assert.equal(await background(first),'rgb(255, 227, 155)');
   assert.equal(calls,beforeBack);
   await first.click();
   await checkBackBanner();
-  assert.equal(await interaction.inputValue(),suggestion);
-  await interaction.fill('');
-  await click('Estou ciente do conteúdo apresentado');
-  await visible('.sat-confirm');
+  assert.equal(await page.getByRole('radio').nth(4).isChecked(),true);
+  await click('Enviar resposta');
+  await visible('.sat-right');
+  assert.match(await page.locator('.sat-right').innerText(),/Você acertou · 1 ponto/);
+  assert.equal(await page.getByRole('radio').count(),0);
+  assert.equal(await interaction.evaluate(el=>el.required),false);
   await noCreditText();
   await checkBackBanner();
-  assert.ok(await page.getByRole('button',{name:'Enviar',exact:true}).isDisabled());
+  assert.ok(await page.getByRole('button',{name:'Enviar sugestão',exact:true}).isDisabled());
   if(fixture)await page.screenshot({path:'.local-preview/sat-'+width+'-ack.png'});
   await click('Voltar');
   assert.equal(await background(first),'rgb(19, 114, 71)');
@@ -206,14 +208,15 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await open();
   assert.equal(await background(first),'rgb(19, 114, 71)');
   await first.click();
-  await visible('.sat-confirm');
+  await visible('.sat-right');
   await interaction.fill(suggestion);
   await click('Voltar');
   assert.equal(await background(first),'rgb(19, 114, 71)');
   await first.click();
   assert.equal(await interaction.inputValue(),suggestion);
-  await click('Enviar');
+  await click('Enviar sugestão');
   await visible('.sat-row');
+  await click('Voltar');
   await visible('.sat-dialog[data-view=report]');
   assert.equal(await background(first),'rgb(19, 114, 71)');
   assert.equal(await page.locator('.sat-feed .sat-person').innerText(),'Participante teste');
@@ -354,9 +357,9 @@ test('Banner conjunto em tela pequena abre as quatro edições corretas e acompa
         const mount=link.report?.module==='satisfacao-cliente'?client:people;
         mount(main,{signal:life.signal,isCurrent:()=>true,requiredPhase:link,request:async(action,input)=>{
           if(action==='satisfaction.phaseStatus')return {items:phaseOneReports.map(r=>({id:r.id,completed:receipts.has(r.period)}))};
-          if(action==='satisfaction.ack'&&input.stage==='result')receipts.add(input.period);
+          if(action==='satisfaction.answer')receipts.add(input.period);
           else if(action!=='satisfaction.open')throw Error('Unexpected action');
-          return {blocks:[{type:'title',text:'Teste'},{type:'p',text:input.period}],comments:[],actions:[],resultPoints:receipts.has(input.period)?1:null};
+          return {blocks:[{type:'title',text:'Teste'},{type:'p',text:input.period}],comments:[],actions:[],question:{id:'q',prompt:'Qual prioridade?',options:['A','B','C','D','E'],...(receipts.has(input.period)?{choice:0,correct:1,earned:0,explanation:'A segunda opção foi a mais citada.'}:{})},resultPoints:receipts.has(input.period)?0:null};
         }});
       }
       addEventListener('hashchange',show);
@@ -374,8 +377,12 @@ test('Banner conjunto em tela pequena abre as quatro edições corretas e acompa
     await page.locator('.sat-indicators .sat-pending').first().click();
     await page.getByText(period,{exact:true}).waitFor();
     await page.getByRole('button',{name:/^FASE I -/}).click();
-    await page.getByRole('button',{name:'Estou ciente do conteúdo apresentado'}).click();
-    await page.getByText('✓ Ciência registrada',{exact:true}).waitFor();
+    await page.getByRole('radio').first().check();
+    await page.getByRole('button',{name:'Enviar resposta'}).click();
+    await page.getByText('Você não acertou · 0 pontos',{exact:true}).waitFor();
+    await page.getByText('A segunda opção foi a mais citada.').waitFor();
+    assert.equal(await page.getByRole('radio').count(),0);
+    assert.equal(await page.getByLabel('Interação e sugestões',{exact:true}).isEnabled(),true);
     await back();await back();
     await page.getByText((i+2)+' de 4 ciências registradas').waitFor();
   }
