@@ -24,7 +24,7 @@ export function mount(panel,context){
   return mountIndicator(panel,context);
 }
 
-export function mountIndicator(panel,{signal,isCurrent,request,activityButton},indicators=null){
+export function mountIndicator(panel,{signal,isCurrent,request,activityButton,requiredPhase=null},indicators=null){
   let indicatorTitle='';
   const doc=panel.ownerDocument;
   const make=(tag,value='',cls='')=>{
@@ -74,10 +74,11 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton},i
   Object.assign(year,{type:'number',inputMode:'numeric',min:'2000',max:'2099',step:'1',required:true,value:String(new Date().getFullYear())});
   year.id='sat-year';
   if(indicators)year.value='2026';
-  const exit=()=>{if(isCurrent())doc.defaultView.location.hash='#/management-hub/results';};
+  const exit=()=>{if(isCurrent())doc.defaultView.location.hash=requiredPhase?(requiredPhase.menu||'#/home'):'#/management-hub/results';};
   function back(){
     if(screen==='choose')return exit();
     if(busy)return;
+    if(screen==='report'&&requiredPhase)return exit();
     if(screen==='report')choose();
     else show('report');
   }
@@ -172,6 +173,36 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton},i
         show('report');
       });
     }
+    if(requiredPhase?.report){
+      const report=requiredPhase.report;
+      year.value=report.cycle.slice(0,4);
+      openReport(report.key,indicators?indicators.find(([key])=>key===report.key)[1]:report.label);
+      return;
+    }
+    if(requiredPhase){
+      title.textContent='Fase I · Ciência obrigatória';
+      label.textContent='Conferindo as ciências…';
+      pick.append(label,choices);
+      main.replaceChildren(pick);
+      void run(async()=>{
+        const result=await request('satisfaction.phaseStatus',{id:requiredPhase.id});
+        if(!isCurrent())return;
+        if(result.unavailable){
+          label.textContent='Há uma pesquisa indisponível. Tente novamente mais tarde.';
+          return;
+        }
+        const done=new Set(result.items.filter(item=>item.completed).map(item=>item.id));
+        label.textContent=done.size+' de '+requiredPhase.entries.length+' ciências registradas';
+        for(const entry of requiredPhase.entries){
+          const complete=done.has(entry.id);
+          const btn=button('',()=>{if(isCurrent())doc.defaultView.location.hash=entry.hash;},
+            'sat-phase '+(complete?'sat-completed':'sat-pending'));
+          btn.append(make('strong',entry.label),make('span',complete?'✓ Ciência registrada':'Pendente · Ver resultado'));
+          choices.append(btn);
+        }
+      });
+      return;
+    }
     for(const [key,caption] of indicators||[[1,'Primeiro semestre'],[2,'Segundo semestre']]){
       const choice=button(caption,()=>openReport(key,caption),'sat-primary');
       const entry=indicators&&activityButton?activityButton(key,choice):choice;
@@ -201,7 +232,10 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton},i
     const first=stage==='result';
     const label=first?'Estou ciente do conteúdo apresentado':'Estou ciente do resultado apresentado';
     return button(label,()=>write('ack',{stage},()=>{
-      if(first)show('participation',true);
+      if(first){
+        show('participation',true);
+        doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
+      }
       else returnToPhases('Ciência registrada.');
     }),'sat-primary');
   }

@@ -1,9 +1,11 @@
 import {Buffer} from 'node:buffer';
+import {isPhaseOne} from '../communication/phase-one.js';
 import {GOOGLE_PROJECT_CONFIG} from '../src/google-project-auth-config.js';
 import {validTrainingFolderPath} from '../src/html-training-folders.js';
 import {FUNCTIONAL_SELF_EVALUATION_ID,isFunctionalSelfEvaluation,registrationConvocationAffiliation,registrationConvocationScope,validateObligation} from '../communication/obligations.js';
 
 const sources=Object.freeze({
+ PHASE_ONE:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/v1/control'},
  TRAINING:{project:'FB',header:'X-SAHMT-FB-Authorization',url:'https://sahmt-html-training.anestesiahmtforms2.workers.dev/v1/training'},
  SURVEY:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/institutional-surveys'},
  VACCINATION:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/biosafety'},
@@ -12,7 +14,7 @@ const sources=Object.freeze({
 });
 const fcProfessional=Object.freeze({project:'FC',header:'X-SAHMT-FC-Authorization',url:'https://sahmt-fc-integration.anestesiahmtforms3.workers.dev/v1/professional-registration'});
 const surveySources={professional:'PROFESSIONAL',vaccination:'VACCINATION',[FUNCTIONAL_SELF_EVALUATION_ID]:'FUNCTIONAL_EVALUATION'};
-const sourceFor=activity=>activity.kind==='SURVEY'?(Object.hasOwn(surveySources,activity.id)?surveySources[activity.id]:'SURVEY'):activity.kind;
+const sourceFor=activity=>isPhaseOne(activity)?'PHASE_ONE':activity.kind==='SURVEY'?(Object.hasOwn(surveySources,activity.id)?surveySources[activity.id]:'SURVEY'):activity.kind;
 const failure=(code,status=503)=>Object.assign(Error(code),{code,status});
 const invalid=()=>failure('COMM_INVALID_ACTIVITY',400);
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,199}$/.test(value);
@@ -28,6 +30,7 @@ async function boundedJson(response){
 /** Request-local adapter. Only source user tokens are forwarded, never an FF service credential. */
 export function createActivitySource({fetchImpl=fetch,headers={},actor,professionalInFc=false}={}){
  const authenticated=new Map();
+ const check=typeof headers.get==='function'?headers.get('X-SAHMT-FA-AppCheck'):Object.entries(headers).find(([k])=>k.toLowerCase()==='x-sahmt-fa-appcheck')?.[1];
  async function authenticate(source){
   const denied=()=>failure('COMM_SOURCE_IDENTITY_MISMATCH',401);
   const authorization=typeof headers.get==='function'?headers.get(source.header):Object.entries(headers).find(([key])=>key.toLowerCase()===source.header.toLowerCase())?.[1];
@@ -49,17 +52,23 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
   const authorization=await authenticated.get(source.project);
   let response,data;
   const functional=sourceKey==='FUNCTIONAL_EVALUATION';
+  const phase=sourceKey==='PHASE_ONE';
+  if(phase){
+   if(typeof check!=='string'||!check||check.length>16000)throw failure('COMM_SOURCE_SESSION_INVALID',401);
+   action=({OBLIGATION_CATALOG:'satisfaction.phaseCatalog',OBLIGATION_ELIGIBILITY:'satisfaction.phaseEligibility',OBLIGATION_STATUS:'satisfaction.phaseStatus'})[action];
+   if(!action)throw invalid();
+  }
   const body=functional?{faIdToken:authorization.slice(7),input:{operation:action,...input}}:
    {action,input:sourceKey==='VACCINATION'?{kind:'vaccination',payload:input}:input};
-  try{response=await fetchImpl(source.url,{method:'POST',headers:{...(functional?{}:{Authorization:authorization}),'Content-Type':'application/json',Origin:'https://anestesiahmtforms.github.io'},body:JSON.stringify(body),redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});data=await boundedJson(response);}catch{throw failure('COMM_SOURCE_UNAVAILABLE');}
+  try{response=await fetchImpl(source.url,{method:'POST',headers:{...(functional?{}:{Authorization:authorization}),...(phase?{'X-Firebase-AppCheck':check}:{}),'Content-Type':'application/json',Origin:'https://anestesiahmtforms.github.io'},body:JSON.stringify(body),redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000)});data=await boundedJson(response);}catch{throw failure('COMM_SOURCE_UNAVAILABLE');}
   if(!response.ok)throw failure(response.status===401?'COMM_SOURCE_SESSION_INVALID':response.status===403?'COMM_SOURCE_FORBIDDEN':'COMM_SOURCE_UNAVAILABLE',response.status===401?401:response.status===403?403:503);
   if(!data||typeof data!=='object'||Array.isArray(data))throw failure('COMM_SOURCE_UNAVAILABLE');
   if(functional&&data.code!=='FK_EVALUATION_'+action)throw failure('COMM_SOURCE_UNAVAILABLE');
   return data;
  }
- function checked(activity){const value=validateObligation(activity);if(value.kind==='SURVEY'&&value.id!=='vaccination'&&!isFunctionalSelfEvaluation(value)&&value.cycle!=='2026')throw invalid();return value;}
+ function checked(activity){const value=validateObligation(activity);if(value.kind==='SURVEY'&&value.id!=='vaccination'&&!isFunctionalSelfEvaluation(value)&&!isPhaseOne(value)&&value.cycle!=='2026')throw invalid();return value;}
  const inputFor=activity=>activity.kind==='TRAINING'?{trainingId:activity.id,version:activity.version,minimumScore:activity.minimumScore}:
-  isFunctionalSelfEvaluation(activity)?{campaign:activity.cycle}:{survey:activity.id,cycle:activity.cycle};
+  isPhaseOne(activity)?{id:activity.id}:isFunctionalSelfEvaluation(activity)?{campaign:activity.cycle}:{survey:activity.id,cycle:activity.cycle};
  async function readCatalog(kind,sourceKey){
    const result=await call(sourceKey,sourceKey==='FUNCTIONAL_EVALUATION'?'CONVOCATION_CATALOG':'OBLIGATION_CATALOG',sourceKey==='SURVEY'?{includeVaccination:true}:{});
    if(!Array.isArray(result.items)||result.items.length>1000)throw failure('COMM_SOURCE_UNAVAILABLE');
@@ -84,7 +93,7 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
     return {items:result.items.filter(item=>item.id===activityId)};
    }
    if(kind!=='SURVEY')throw invalid();
-   const keys=['SURVEY','PROFESSIONAL','FUNCTIONAL_EVALUATION'];
+   const keys=['SURVEY','PROFESSIONAL','FUNCTIONAL_EVALUATION',...(check?['PHASE_ONE']:[])];
    const results=await Promise.allSettled(keys.map(key=>readCatalog('SURVEY',key)));
    if(results.every(result=>result.status==='rejected'))throw results[0].reason;
    const unavailableSources=results.flatMap((result,index)=>result.status==='rejected'
@@ -97,8 +106,9 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
    if(!Array.isArray(recipients)||recipients.length>200||recipients.some(r=>!id(r?.uid)||typeof r.email!=='string'||r.email.length>254||!r.email.includes('@'))||new Set(recipients.map(r=>r.uid)).size!==recipients.length)throw invalid();
    const eligibleUids=[],excluded=[];
    // Keep source transactions and Worker subrequest budgets bounded per batch.
-   for(let offset=0;offset<recipients.length;offset+=8){
-    const batch=recipients.slice(offset,offset+8).map(({uid,email})=>({uid,email:email.trim().toLowerCase()}));
+   const size=isPhaseOne(value)?32:8;
+   for(let offset=0;offset<recipients.length;offset+=size){
+    const batch=recipients.slice(offset,offset+size).map(({uid,email})=>({uid,email:email.trim().toLowerCase()}));
     const result=await call(sourceFor(value),isFunctionalSelfEvaluation(value)?'CONVOCATION_ELIGIBILITY':'OBLIGATION_ELIGIBILITY',{...inputFor(value),recipients:batch,...registrationConvocationScope(registrationConvocationAffiliation(scope))});
     if(!Array.isArray(result.eligibleUids)||!Array.isArray(result.excluded))throw failure('COMM_SOURCE_UNAVAILABLE');
     const returned=[...result.eligibleUids,...result.excluded.map(r=>r?.uid)];

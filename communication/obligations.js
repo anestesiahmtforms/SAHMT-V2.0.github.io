@@ -1,5 +1,6 @@
 import {VACCINATION_YEARS} from '../src/vaccination-domain.js';
 import {fail} from './domain.js';
+import {isPhaseOne,phaseActivity} from './phase-one.js';
 export const OBLIGATION_HOUR=3_600_000;
 export const OBLIGATION_DAY=24*OBLIGATION_HOUR;
 export const DEFAULT_OBLIGATION_DAYS=5;
@@ -101,6 +102,9 @@ export function validateObligation(value){
  if(!value||Array.isArray(value)||typeof value!=='object'||Object.keys(value).length!==keys.length||!keys.every(k=>Object.hasOwn(value,k))||!identifier(value.id)||typeof value.title!=='string'||!value.title.trim()||value.title.length>240)throw fail('COMM_INVALID_ACTIVITY');
  if(value.kind==='TRAINING'){
   if(!Number.isSafeInteger(value.version)||value.version<1||![value.minimumScore,value.maxScore].every(v=>Number.isFinite(v)&&v>0&&v<=1000)||value.minimumScore>value.maxScore)throw fail('COMM_INVALID_ACTIVITY');
+ }else if(isPhaseOne(value)){
+  const item=phaseActivity(value.id);
+  if(value.cycle!==item.cycle||value.title!==item.title)throw fail('COMM_INVALID_ACTIVITY');
  }else if(isFunctionalSelfEvaluation(value)){
   if(typeof value.cycle!=='string'||!/^[a-f0-9]{32}$/.test(value.cycle))throw fail('COMM_INVALID_ACTIVITY');
  }else if(value.kind!=='SURVEY'||!Object.hasOwn(SURVEY_ACTIVITIES,value.id)||!/^20\d{2}$/.test(value.cycle)||value.id==='vaccination'&&!VACCINATION_YEARS.includes(Number(value.cycle)))throw fail('COMM_INVALID_ACTIVITY');

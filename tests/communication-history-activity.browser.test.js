@@ -21,12 +21,28 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
    const sends=await page.evaluate(()=>window.calls.filter(c=>c.action==='CREATE_ACTIVITY'));assert.equal(sends.length,2);assert.deepEqual(sends[0].input,sends[1].input);assert.match(sends[0].input.id,/^activity-/);
    assert.equal(await page.locator('[data-activity-form]').evaluate(form=>form.scrollWidth<=form.clientWidth),true);
   });
+  await t.test('Fase I seleciona os quatro resultados em conjunto ou separados e exige a confirmação de envio',async()=>{
+   await page.goto(url+'?phase');await open('TREINAMENTOS E ENQUETES');
+   const selection=page.getByLabel('Definir atividade'),audience=page.getByLabel('Público');
+   await selection.selectOption('SURVEY:phase1-all-2026-1');
+   assert.equal(await selection.locator('optgroup[label*="FASE I"] option').count(),5);
+   assert.deepEqual((await audience.locator('option').allTextContents()).slice(0,4),['TODOS · EFETIVOS, RESIDENTES E SUBSTITUTOS','EFETIVOS','RESIDENTES','SUBSTITUTOS']);
+   assert.equal(await audience.inputValue(),'ALL');
+   assert.match(await page.locator('[data-activity-link]').getAttribute('href'),/indicadores-pessoas\?required=activity-.*&phase1=phase1-all-2026-1$/);
+   await open('CONFERIR DESTINATÁRIOS');
+   await page.locator('[data-confirm-activity]').waitFor();
+   assert.match(await page.locator('[data-activity-preview]').innerText(),/Satisfação do Cliente.*sugestões são opcionais/);
+   assert.equal(await page.evaluate(()=>window.calls.some(c=>c.action==='CREATE_ACTIVITY')),false);
+   await open('REVISAR SELEÇÃO');await selection.selectOption('SURVEY:phase1-client-2026-1');
+   assert.match(await page.locator('[data-activity-link]').getAttribute('href'),/satisfacao-cliente\?required=activity-.*&phase1=phase1-client-2026-1$/);
+  });
   await t.test('grouped module catalog exposes a direct activity link and uses published training only',async()=>{
    await setup();
    const trainingOption=page.locator('optgroup[label="Gestão de Documentos"] option[value="TRAINING:training-synthetic"]');
    const surveyOption=page.locator('optgroup[label="PESQUISAS - SAHMT"] option[value="SURVEY:survey-synthetic"]');
    assert.equal(await trainingOption.textContent(),'Treinamento publicado');
    assert.equal(await surveyOption.textContent(),'Enquete publicada');
+   assert.equal(await page.locator('optgroup[label*="FASE I"] option:disabled').count(),5);
    const vaccinationOption=page.locator('optgroup[label="PESQUISAS - SAHMT"] option[value="SURVEY:vaccination"]');
    assert.equal(await vaccinationOption.textContent(),'Meu Histórico Vacinal');
    await page.getByLabel('Definir atividade').selectOption('SURVEY:vaccination');

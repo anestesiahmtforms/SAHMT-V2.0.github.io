@@ -31,7 +31,7 @@ export function createModuleHost(entries, {target, folderState}) {
   }
 
   // Return disposal immediately. Navigation can finish before import() or mount().
-  function open(route, content, getSession, onRoute, controls) {
+  function open(route, content, getSession, onRoute, controls, phaseLink=null) {
     const item = resolve(route, getSession());
     if (!item || !content?.isConnected || !onRoute()) return;
     const uid = getSession().user.uid;
@@ -102,7 +102,8 @@ export function createModuleHost(entries, {target, folderState}) {
         row.insertAdjacentHTML('beforeend',toggle);
         return row;
       }
-      const close = await view.mount(panel, Object.freeze({signal, isCurrent, activityButton, request: requester(adapter)}));
+      const requiredPhase=phaseLink?.route===route?phaseLink:null;
+      const close = await view.mount(panel, Object.freeze({signal, isCurrent, activityButton, requiredPhase, request: requester(adapter)}));
       if (typeof close === 'function') {
         if (signal.aborted) await close();
         else cleanup = close;

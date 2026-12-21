@@ -1,6 +1,7 @@
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {DEFAULT_OBLIGATION_DAYS, FUNCTIONAL_SELF_EVALUATION_ID, isFunctionalSelfEvaluation, validObligationHours} from '../communication/obligations.js';
 import {communicationRecipientOptions} from './communication-recipient-directory.js';
+import {isPhaseOne,phaseOneBundle,phaseOneActivities} from '../communication/phase-one.js';
 import {activityBreadcrumb, activityDestination} from './communication-activity-selection.js';
 
 const reasons = {VAC_FOLDER_DISABLED:'Histórico Vacinal inativo',VAC_FORBIDDEN:'Sem acesso ao Histórico Vacinal',ALREADY_COMPLETED:'Já preencheu neste período',FOLDER_DISABLED:'Pasta de origem inativa',SURVEY_FOLDER_DISABLED:'Pasta da pesquisa inativa',SURVEY_CYCLE_CLOSED:'Pesquisa encerrada',FORBIDDEN:'Sem permissão para esta atividade',NOT_AUTHORIZED:'Sem permissão para esta atividade',REGISTRATION_FORBIDDEN:'Sem acesso ao Cadastro Profissional',REGISTRATION_FOLDER_DISABLED:'Cadastro Profissional inativo',INACTIVE:'Integrante inativo',ACTIVITY_UNAVAILABLE:'Atividade indisponível',ATTEMPTS_EXHAUSTED:'Tentativas esgotadas',SOURCE_UNAVAILABLE:'Não foi possível verificar a origem'};
@@ -27,14 +28,20 @@ function activityAccessUrl(activity,messageId,origin){
   const destination=activityDestination(activity,messageId);
   return destination?new URL(destination.base+destination.hash,origin).href:'';
 }
+function phaseInstructions(activity){
+  return (activity.id===phaseOneBundle
+    ? 'Consulte Perfil Epidemiológico, Clima Organizacional, Estresse e Fadiga e Satisfação do Cliente. Registre a ciência da Fase I em cada pesquisa pendente.'
+    : 'Consulte o resultado e registre a ciência da Fase I.')+' As sugestões são opcionais.';
+}
 function messageWithActivityLink(description,activity,messageId,origin){
   const link=activityAccessUrl(activity,messageId,origin);
-  return link?`Caminho no app: ${activityBreadcrumb(activity)}\n\nAcesse a atividade: ${link}`:description.trim();
+  return link?`${isPhaseOne(activity)?phaseInstructions(activity)+'\n\n':''}Caminho no app: ${activityBreadcrumb(activity)}\n\nAcesse a atividade: ${link}`:description.trim();
 }
 export function activityDescription(activity) {
   if (!activity) return '';
   if(activity.kind==='TRAINING')return `${activity.title} · Versão ${activity.version} · Nota mínima ${activity.minimumScore} de ${activity.maxScore}`;
   if(isFunctionalSelfEvaluation(activity))return `${activity.title} · EQUIPE · +1 ponto em Desempenho em Atividades por envio no prazo`;
+  if(isPhaseOne(activity))return activity.title+' · '+(activity.id===phaseOneBundle?'Uma convocação para as quatro ciências':'Ciência da Fase I');
   const completion=activity.id==='professional'?'Conclusão ao salvar o cadastro':'Conclusão pelo envio aceito das respostas';
   return `${activity.title} · Ciclo ${activity.cycle} · ${completion}`;
 }
@@ -50,6 +57,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
     : '<option value="">Carregando atividades…</option>';
   render('Atividade', `<form data-activity-form>
     <label>Definir atividade<select name="activity" required>${initialActivityOption}</select></label>
+    <p data-phase-availability hidden></p>
     <p data-activity-link-row class="comm-activity-link-row" hidden>Link da atividade: <a data-activity-link target="_blank" rel="noopener noreferrer"></a></p>
     <button type="button" data-reload-activities>ATUALIZAR LISTA</button>
     <label data-minimum-label>Nota mínima<input name="minimumScore" type="number" min="0.01" step="any" required value="${esc(state.minimumScore ?? '')}"></label>
@@ -89,8 +97,12 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
   };
   function metadata(){
     const activity=selectedActivity() || state.sourceActivity;
+    const notice=form.querySelector('[data-phase-availability]');
+    notice.hidden=Boolean(activity)||catalog.some(item=>item.id===phaseOneBundle);
     const team=f.audience.querySelector('option[value="institutional-team"]');
-    if(team)team.textContent=isFunctionalSelfEvaluation(activity)?'EQUIPE':(audienceOptions.find(option=>option.id==='institutional-team')?.name||'EQUIPE');
+    const all=f.audience.querySelector('option[value="ALL"]');
+    if(all)all.textContent=isPhaseOne(activity)?'TODOS · EFETIVOS, RESIDENTES E SUBSTITUTOS':(audienceOptions.find(o=>o.id==='ALL')?.name||'TODOS');
+    if(team)team.textContent=isPhaseOne(activity)?'EFETIVOS':isFunctionalSelfEvaluation(activity)?'EQUIPE':(audienceOptions.find(option=>option.id==='institutional-team')?.name||'EQUIPE');
     if(isFunctionalSelfEvaluation(activity)){
       f.audience.value='institutional-team';
       form.querySelector('[data-recipient-label]').hidden=true;
@@ -111,7 +123,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
     const duration=state.deadlineUnit==='days'?`${state.deadlineAmount} dia(s)`:`${state.deadlineAmount} hora(s)`;
     form.querySelector('[data-activity-preview]').innerHTML=`<p class="comm-activity-preview-title">${esc(activityDescription(p.activity))}</p><p>Prazo: ${esc(duration)} a partir do envio.</p><p class="comm-activity-outgoing-message">${esc(outgoingMessage)}</p>
       <p class="comm-activity-preview-count">${p.recipients.length} destinatário(s) receberão esta atividade${p.excluded.length?` · ${p.excluded.length} excluído(s)`:''}</p>
-      <details class="comm-activity-recipient-details"><summary>Conferir destinatários e exclusões</summary><ul class="comm-recipient-preview">${p.recipients.map(person=>`<li><span data-member-name data-member-group="${esc(person.institutionalGroup||'')}">${esc(person.displayName||person.email||person.uid)}</span> · ${esc(person.institutionalGroup)}</li>`).join('')}${p.excluded.map(person=>`<li>${esc(person.displayName||person.email||person.uid)} — ${esc(reasons[person.reason]||'Sem acesso ou já concluiu')}</li>`).join('')}</ul></details>
+      <details class="comm-activity-recipient-details"><summary>Conferir destinatários e exclusões</summary><ul class="comm-recipient-preview">${p.recipients.map(person=>`<li><span data-member-name data-member-group="${esc(person.institutionalGroup||'')}">${esc(person.displayName||person.email||person.uid)}</span> · ${esc(person.institutionalGroup)}</li>`).join('')}${p.excluded.map(person=>`<li>${esc(person.displayName||person.email||person.uid)} — ${esc(isPhaseOne(p.activity)&&person.reason==='ALREADY_COMPLETED'?'Ciência já registrada':reasons[person.reason]||'Sem acesso ou já concluiu')}</li>`).join('')}</ul></details>
       <button type="button" data-confirm-activity>${state.sent?'ENVIADO':state.pending?'CONFIRMAR MESMO ENVIO':'ENVIAR ATIVIDADE'}</button><button type="button" data-edit-activity>REVISAR SELEÇÃO</button>`;
     f.preview.hidden=true;
     busy();
@@ -138,9 +150,15 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
       const trainings=results[0].status==='fulfilled'?results[0].value.items||[]:[],surveys=results[1].status==='fulfilled'?results[1].value.items||[]:[];
       catalog=[...trainings,...surveys];
       const options=(items)=>items.map(item=>`<option value="${esc(activityKey(item))}">${esc(item.title)}</option>`).join('');
+      const phaseOptions=phaseOneActivities.map(phase=>{
+        const entry=surveys.find(item=>isPhaseOne(item)&&item.id===phase.id);
+        return entry?options([entry]):`<option disabled value="">${esc(phase.title)} · indisponível</option>`;
+      }).join('');
+      form.querySelector('[data-phase-availability]').textContent='Fase I indisponível? Confira as pastas em Indicadores e atualize a lista.';
       f.activity.innerHTML='<option value="">Selecione uma atividade</option>'+
         `<optgroup label="Gestão de Documentos">${options(trainings)}</optgroup>`+
-        `<optgroup label="PESQUISAS - SAHMT">${options(surveys.filter(item=>!isFunctionalSelfEvaluation(item)))}</optgroup>`+
+        `<optgroup label="INDICADORES · FASE I · CIÊNCIA OBRIGATÓRIA">${phaseOptions}</optgroup>`+
+        `<optgroup label="PESQUISAS - SAHMT">${options(surveys.filter(item=>!isPhaseOne(item)&&!isFunctionalSelfEvaluation(item)))}</optgroup>`+
         (surveys.some(isFunctionalSelfEvaluation)?`<optgroup label="Gestão de Pessoas">${options(surveys.filter(isFunctionalSelfEvaluation))}</optgroup>`:'');
       const linked=state.sourceActivity;
       const linkedAvailable=catalog.some(item=>activityKey(item)===activityKey(linked));
@@ -150,7 +168,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
       const unavailableSources=results[1].value?.unavailableSources||[];
       const partial=failures.length>0||unavailableSources.length>0;
       const linkedSourceUnavailable=linked&&(results[linked.kind==='TRAINING'?0:1].status==='rejected'||
-        linked.kind==='SURVEY'&&unavailableSources.includes(({professional:'PROFESSIONAL',vaccination:'VACCINATION',[FUNCTIONAL_SELF_EVALUATION_ID]:'FUNCTIONAL_EVALUATION'})[linked.id]||'SURVEY'));
+        linked.kind==='SURVEY'&&unavailableSources.includes(isPhaseOne(linked)?'PHASE_ONE':({professional:'PROFESSIONAL',vaccination:'VACCINATION',[FUNCTIONAL_SELF_EVALUATION_ID]:'FUNCTIONAL_EVALUATION'})[linked.id]||'SURVEY'));
       form.querySelector('[data-recover-activity]').hidden=!failures.some(result=>needsGoogle(result.reason));
       if(linked&&!linkedAvailable)status(linkedSourceUnavailable
         ? 'Link incluído. Não foi possível confirmar a atividade na origem. Atualize a lista para continuar.'

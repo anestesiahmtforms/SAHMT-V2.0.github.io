@@ -1,4 +1,5 @@
 import {decemberSurveyReopening,obligationDeadlinePassed,effectiveObligationDueAt,legacyRegistrationDeadline,obligationStage,OBLIGATION_SCORING_START_AT,registrationConvocationAffiliation,registrationConvocationScope,validateObligation} from '../communication/obligations.js';
+import {isPhaseOne,phaseOneBundle} from '../communication/phase-one.js';
 import {activityBreadcrumb} from './communication-activity-selection.js';
 import {APP_UPDATE_LOCK_EVENT} from './app-updates.js';
 import {isAppUpdateRequired} from './router.js';
@@ -177,6 +178,11 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
     const late=doc.createElement('p');
     late.textContent='Prazo encerrado. Consulte o desconto no Desempenho Funcional.';
     row.append(late);
+   }
+   if(isPhaseOne(activity)){
+    const criterion=doc.createElement('p');
+    criterion.textContent=(activity.id===phaseOneBundle?'Registre a ciência da Fase I nas quatro pesquisas.':'Registre a ciência da Fase I.')+' Sugestões opcionais.';
+    row.append(criterion);
    }
    if(activity.kind==='TRAINING'){
     const criterion=doc.createElement('p');

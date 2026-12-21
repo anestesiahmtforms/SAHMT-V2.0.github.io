@@ -1,4 +1,6 @@
 import {moduleHost} from './module-host.js';
+import {phaseOneLink} from './phase-one-link.js';
+import {isPhaseOne,reportsFor} from '../communication/phase-one.js';
 import {obligationFolder} from './folder-switches.js';
 import {installFolderSwitches} from './folder-switch-runtime.js';
 import {isObligationBannerExempt,participantDisplayName} from './system-account-exclusions.js';
@@ -1651,7 +1653,8 @@ async function loadModule(route) {
   if (route.startsWith('modulo/')) {
     const generation = evaluationModuleGeneration;
     cleanupCurrentModule = moduleHost.open(route, document.querySelector('#module-content'), () => session,
-      () => generation === evaluationModuleGeneration && currentRoute() === route, typeof folderSwitches==='undefined'?null:folderSwitches);
+      () => generation === evaluationModuleGeneration && currentRoute() === route, typeof folderSwitches==='undefined'?null:folderSwitches,
+      location.hash.includes('?required=')?phaseOneLink(location.hash):null);
     return;
   }
   if (route === 'notifications') {navigate('home');return;}
@@ -5451,6 +5454,7 @@ function applyEventAmountAutofill(input, value, editing, automatic = false) {
 
 function activeObligationId(){
   const hash=location.hash==='#/offline'?readManagementReturn()||'':location.hash;
+  if(hash.startsWith('#/modulo/'))return phaseOneLink(hash)?.messageId||null;
   const parts=hash.split('?')[0].split('/');
   const id=parts.at(-1);
   const training=parts.length===6&&parts[1]==='management'&&parts[2]==='area-gestao-de-documentos'&&parts[3]==='required';
@@ -5478,7 +5482,9 @@ function syncObligationBanner(){
     const client=communication.createCommunicationClient({isCurrent});
     const controller=banner.mountCommunicationObligationBanner({
       uid,client,isCurrent,
-      activityAvailable:activity=>folderSwitches.automatic(obligationFolder(activity)),
+      activityAvailable:activity=>isPhaseOne(activity)
+        ?reportsFor(activity.id).every(report=>folderSwitches.automatic(report.folder))
+        :folderSwitches.automatic(obligationFolder(activity)),
       async onOpenActivity(item){
         if(isAppUpdateRequired())return;
         const destination=activityDestination(item.activity,item.id);

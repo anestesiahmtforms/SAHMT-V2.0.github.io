@@ -64,6 +64,15 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
     const kind=input.kind||input.activity?.kind||activityKind;
     const projects=kind==='TRAINING'?['FB']:kind==='SURVEY'?['FA']:['FA','FB'];
     if(kind!=='TRAINING'&&fcProfessionalRegistrationEnabled)projects.push('FC');
+    if(kind==='SURVEY'&&!onFb()){
+     try{
+      const {appCheckReady}=await import('./firebase-app.js'),appCheck=await appCheckReady;
+      if(appCheck){
+       const {getToken}=await import('firebase/app-check');
+       headers['X-SAHMT-FA-AppCheck']=(await getToken(appCheck)).token;
+      }
+     }catch{/* Other sources can still load. FI always requires its own App Check token. */}
+    }
     for(const project of projects){
      const primary=onFb()?'FB':'FA';
      const sourceUser=project===primary?source:(await projectSession(project,source,current))?.currentUser;

@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {fiError} from './store.js';
 import {recordActionCredit,fiScoringPolicy} from './action-credit.js';
 import {isValidDateKey,localDateKey} from '../src/schedule-date.js';
+import {createPhaseChecks,phaseChecks} from './phase-one.js';
 
 const indicatorTitles={epidemiological:'Perfil Epidemiológico',climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse'};
 const periods='functionalSatisfaction', reports='functionalSatisfactionReports', receipts='functionalSatisfactionReceipts';
@@ -11,7 +12,7 @@ const actions={
   add:['uid','text','key'], finish:['id','outcome'], schedule:['version','releaseDate','summary'],
   release:['version'], score:['kind','id','points','ruleVersion']
 };
-export const satisfactionActions=new Set(Object.keys(actions).map(id=>'satisfaction.'+id));
+export const satisfactionActions=new Set([...Object.keys(actions).map(id=>'satisfaction.'+id),...phaseChecks]);
 const fail=(code='FI_INPUT_INVALID',status=400)=>{throw fiError(code,status)};
 const denied=()=>fail('FI_FORBIDDEN',403);
 const stale=()=>fail('SATISFACTION_CHANGED',409);
@@ -54,7 +55,8 @@ function view(row,actor,admin,receipt,now){
     comments:row.comments.filter(c=>c.stage==='result'||manage||row.releasedAt).map(item),
     resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
 }
-export function createSatisfaction({fk,people,guard,clock=Date.now}){
+export function createSatisfaction({fk,people,assignments,guard,clock=Date.now}){
+  const phaseCheck=createPhaseChecks({fk,people,assignments,guard,hash,clock});
   async function member(uid){
     if(!validUid(uid))fail();
     const profile=await people.get('users',uid);
@@ -64,6 +66,7 @@ export function createSatisfaction({fk,people,guard,clock=Date.now}){
   return async function run(actor,action,input){
     if(!active(actor?.profile,actor?.uid)||!display(actor.profile))denied();
     if(!satisfactionActions.has(action))fail();
+    if(phaseChecks.includes(action))return phaseCheck(actor,action,input);
     const op=action.slice('satisfaction.'.length),fields=actions[op],{period}=input;
     const annual=typeof period==='string'&&/^pessoas-(20\d{2})-(epidemiological|climate|stress)$/.exec(period);
     if(typeof period!=='string'||(!annual&&!/^20\d{2}-[12]$/.test(period))||!fields.every(k=>Object.hasOwn(input,k))||

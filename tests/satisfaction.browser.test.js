@@ -326,3 +326,61 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   assert.deepEqual(errors,[]);
  });
 }
+
+test('Banner conjunto em tela pequena abre as quatro edições corretas e acompanha a Fase I sem exigir sugestões',async t=>{
+  const browser=await webkit.launch({headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:360,height:640}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(8000);
+  await page.route('**/*',route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/')return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>${css}</style><main></main><script type="module">
+      import {phaseOneLink,phaseOneHash} from '/src/phase-one-link.js';
+      import {phaseOneBundle,phaseOneReports} from '/communication/phase-one.js';
+      import {mount as people} from '/src/modules/indicadores-pessoas/index.js';
+      import {mount as client} from '/src/modules/satisfacao-cliente/index.js';
+      const receipts=new Set(['pessoas-2026-epidemiological']);
+      let life;
+      window.confirmations=0;
+      addEventListener('communication:activity-completed',()=>window.confirmations++);
+      function show(){
+        life?.abort();
+        const main=document.querySelector('main');
+        main.replaceChildren();
+        life=new AbortController();
+        const link=phaseOneLink(location.hash);
+        if(!link)return;
+        const mount=link.report?.module==='satisfacao-cliente'?client:people;
+        mount(main,{signal:life.signal,isCurrent:()=>true,requiredPhase:link,request:async(action,input)=>{
+          if(action==='satisfaction.phaseStatus')return {items:phaseOneReports.map(r=>({id:r.id,completed:receipts.has(r.period)}))};
+          if(action==='satisfaction.ack'&&input.stage==='result')receipts.add(input.period);
+          else if(action!=='satisfaction.open')throw Error('Unexpected action');
+          return {blocks:[{type:'title',text:'Teste'},{type:'p',text:input.period}],comments:[],actions:[],resultPoints:receipts.has(input.period)?1:null};
+        }});
+      }
+      addEventListener('hashchange',show);
+      location.hash=phaseOneHash(phaseOneBundle,'activity-synthetic');
+    </script></html>`});
+    if(/^\/(?:src\/phase-one-link|communication\/phase-one|src\/modules\/(?:indicadores-pessoas|satisfacao-cliente)\/(?:index|report))\.js$/.test(path))
+      return route.fulfill({contentType:'text/javascript',body:readFileSync(path.slice(1))});
+    return route.abort();
+  });
+  await page.goto('https://test.invalid/');
+  await page.getByText('1 de 4 ciências registradas').waitFor();
+  assert.equal(await page.locator('.sat-indicators .sat-completed').count(),1);
+  const back=()=>page.getByRole('button',{name:'Voltar',exact:true}).click();
+  for(const [i,period] of ['pessoas-2026-climate','pessoas-2026-stress','2026-1'].entries()){
+    await page.locator('.sat-indicators .sat-pending').first().click();
+    await page.getByText(period,{exact:true}).waitFor();
+    await page.getByRole('button',{name:/^FASE I -/}).click();
+    await page.getByRole('button',{name:'Estou ciente do conteúdo apresentado'}).click();
+    await page.getByText('✓ Ciência registrada',{exact:true}).waitFor();
+    await back();await back();
+    await page.getByText((i+2)+' de 4 ciências registradas').waitFor();
+  }
+  assert.equal(await page.evaluate(()=>window.confirmations),3);
+  assert.equal(await page.locator('.sat-indicators .sat-completed').count(),4);
+  assert.equal(await page.locator('.sat-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  assert.deepEqual(errors,[]);
+});

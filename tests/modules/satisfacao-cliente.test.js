@@ -47,7 +47,8 @@ const setup=()=>{
 test('atalho e rota direta protegidos, sem nova entrada na Home ou na FB',()=>{
  const link=governancePanels.results.items.find(item=>item.route==='modulo/'+manifest.id);
  assert.equal(link.access,'satisfactionResults');
- assert.deepEqual([...satisfactionActions].sort(),manifest.actions.slice().sort());
+ assert.deepEqual([...satisfactionActions].sort(),[...manifest.actions,'satisfaction.phaseCatalog','satisfaction.phaseEligibility','satisfaction.phaseStatus'].sort());
+ assert.equal(manifest.actions.some(action=>action.startsWith('satisfaction.phase')),false);
  assert.ok(manifest.scoreRules.every(id=>scoringSections.some(s=>s.items.some(([k])=>k===id))));
  const {profile,uid}=user('team');
  const session={user:{uid,email:profile.email,emailVerified:true,providerData:[{providerId:'google.com'}]},profile,status:'signed-in'};

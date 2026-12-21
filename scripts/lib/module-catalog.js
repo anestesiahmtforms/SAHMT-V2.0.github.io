@@ -11,7 +11,7 @@ const indicatorWorkflow={access: 'members', placement: 'indicators',
     scoreRules: ["satisfaction-result-ack","satisfaction-actions-ack","satisfaction-interaction-minimum","fi-action-minimum"]};
 const reviewedAdapters = new Map([
   ['satisfacao-cliente', {...indicatorWorkflow,folder:'indicadores/satisfacao-cliente'}],
-  ['indicadores-pessoas', {...indicatorWorkflow,folder:'indicadores/gestao-pessoas'}],
+  ['indicadores-pessoas', {...indicatorWorkflow,actions:[...indicatorWorkflow.actions,'satisfaction.phaseStatus'],folder:'indicadores/gestao-pessoas'}],
   ['quiz-de-conhecimentos', {folder: 'gestao/area-coordenacao-clinica', access: 'members', placement: 'clinical',
     actions: ['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.sync', 'quiz.schedule', 'quiz.stop'], scoreRules: ['fi-quiz-bonus']}]
 ]);

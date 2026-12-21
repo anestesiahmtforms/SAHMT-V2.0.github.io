@@ -1,0 +1,89 @@
+import {ADMINS} from '../communication/domain.js';
+import {phaseOneActivities,phaseOneReports,reportsFor} from '../communication/phase-one.js';
+import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
+import {isObligationBannerExempt} from '../src/system-account-exclusions.js';
+import {fiError} from './store.js';
+
+export const phaseChecks=['satisfaction.phaseCatalog','satisfaction.phaseEligibility','satisfaction.phaseStatus'];
+const exact=(obj,fields)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===fields.length&&fields.every(k=>Object.hasOwn(obj,k));
+const masked=['period','revision','enabled'];
+const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
+const denied=()=>{throw fiError('FI_FORBIDDEN',403);};
+const canonical=value=>typeof value==='string'?value.trim().toLowerCase():'';
+const uidOK=u=>typeof u==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(u);
+
+export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
+  async function published(reports){
+    const open=[];
+    for(const r of reports){
+      try{await guard.assertOpen(r.folder);open.push(r);}
+      catch(e){if(e.code!=='FOLDER_DISABLED')throw e;}
+    }
+    if(!open.length)return new Set();
+    const data=await fk.getMany(open.flatMap(r=>[['functionalSatisfaction',r.period],['functionalSatisfactionReports',r.period]]),masked);
+    return new Set(open.filter(({period},i)=>{
+      const state=data[2*i],report=data[2*i+1];
+      return state?.enabled===true&&state.period===period&&report?.period===period&&
+        typeof state.revision==='string'&&state.revision.length>0&&state.revision===report.revision;
+    }).map(r=>r.id));
+  }
+  async function receipts(entries,items){
+    const docs=await fk.getMany(entries.flatMap(({uid})=>items.map(r=>['functionalSatisfactionReceipts',hash(r.period,uid)])),['uid','period','result.at']);
+    return entries.map(({uid},n)=>items.map(({period},i)=>{
+      const d=docs[n*items.length+i],at=d?.result?.at;
+      if(!d)return null;
+      if(d.uid!==uid||d.period!==period)throw fiError('FI_STORE_RESPONSE_INVALID',503);
+      return Number.isSafeInteger(at)&&at>0&&at<=clock()?at:null;
+    }));
+  }
+  return async(actor,action,input)=>{
+    // FI verifies the Google identity, App Check and the FA profile before dispatch.
+    const admin=ADMINS.includes(actor.email)&&canonical(actor.profile.email)===actor.email;
+    if(action==='satisfaction.phaseCatalog'){
+      if(!admin)denied();
+      if(!exact(input,[]))invalid();
+      const available=await published(phaseOneReports);
+      return {items:phaseOneActivities.filter(item=>reportsFor(item.id).every(r=>available.has(r.id)))};
+    }
+    const status=action==='satisfaction.phaseStatus';
+    if(!status&&(!admin||action!=='satisfaction.phaseEligibility'))denied();
+    if(!exact(input,status?['id']:['id','recipients']))invalid();
+    const items=reportsFor(input.id);
+    if(!items.length)invalid();
+    if((await published(items)).size!==items.length){
+      if(status)return {completed:false,unavailable:true,reason:'FOLDER_DISABLED'};
+      throw fiError('FOLDER_DISABLED',403);
+    }
+    if(status){
+      const [times]=await receipts([actor],items);
+      const complete=times.every(Boolean);
+      return {completed:complete,...(complete?{completedAt:Math.max(...times)}:{}),
+        items:items.map((item,i)=>({id:item.id,completed:Boolean(times[i])}))};
+    }
+    const {recipients}=input;
+    if(!Array.isArray(recipients)||!recipients.length||recipients.length>32||
+      recipients.some(r=>!exact(r,['uid','email'])||!uidOK(r.uid)||!canonical(r.email).includes('@')||r.email.length>254)||
+      new Set(recipients.map(r=>r.uid)).size!==recipients.length||new Set(recipients.map(r=>canonical(r.email))).size!==recipients.length)invalid();
+    const links=await assignments.getMany(await Promise.all(recipients.map(async r=>['userCategories',await institutionalAssignmentKey(r.email)])),
+      ['uid','email','memberCategories','identityStatus','schemaVersion']);
+    const eligibleUids=[],excluded=[],candidates=[];
+    const exclude=(uid,reason='SOURCE_MEMBER_UNAVAILABLE')=>excluded.push({uid,reason});
+    for(const [i,{uid:recipient,email}] of recipients.entries()){
+      const uid=links[i]?.uid;
+      if(!uidOK(uid)||!assignedInstitutionalGroup(links[i],{uid,email})||isObligationBannerExempt(email))exclude(recipient);
+      else candidates.push({uid,recipient,email:canonical(email)});
+    }
+    const profiles=await people.getMany(candidates.map(c=>['users',c.uid]),['uid','email','active','access','displayName','name']);
+    const valid=candidates.filter((c,i)=>{
+      const p=profiles[i];
+      if(p?.uid===c.uid&&canonical(p.email)===c.email&&p.active===true&&p.access===true&&String(p.displayName||p.name||'').trim())return true;
+      exclude(c.recipient);return false;
+    });
+    const progress=await receipts(valid,items);
+    for(const [i,c] of valid.entries()){
+      if(progress[i].every(Boolean))exclude(c.recipient,'ALREADY_COMPLETED');
+      else eligibleUids.push(c.recipient);
+    }
+    return {eligibleUids,excluded};
+  };
+}

@@ -68,7 +68,7 @@ function runtime(env,fetchImpl=fetch,ranking=false){
  const folders=(administrator=false)=>createFiFolderReader({administrator,readPolicy:()=>policyStore.get('runtimePolicy','folders'),readTrainingPolicy:()=>trainingPolicy.get('htmlTrainingSettings','folders')});
  const satisfaction=createSatisfaction({
   fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
-  people:projections.FA,guard:folders(false)
+  people:projections.FA,assignments:participantGroups,guard:folders(false)
  });
  return {store,quiz,satisfaction,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
 }

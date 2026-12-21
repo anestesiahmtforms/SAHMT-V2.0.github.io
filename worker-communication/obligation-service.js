@@ -1,4 +1,5 @@
 import {Buffer} from 'node:buffer';
+import {isPhaseOne} from '../communication/phase-one.js';
 import {createHash} from 'node:crypto';
 import {isObligationBannerExempt} from '../src/system-account-exclusions.js';
 import {BUILTIN_GROUPS,fail,id,text} from '../communication/domain.js';
@@ -216,7 +217,7 @@ export function createObligationService({store,source,history,saveActivity,resol
    const confirmedAt=clock();
    if(activity.kind==='TRAINING'&&(!Number.isSafeInteger(result.completedAt)||result.completedAt<=0||result.completedAt>confirmedAt||!Number.isFinite(result.score)||result.score<activity.minimumScore||result.score>activity.maxScore))throw fail('COMM_SOURCE_UNAVAILABLE',503);
    const sourceCompletedAt=Number.isSafeInteger(result.completedAt)&&result.completedAt>0&&result.completedAt<=confirmedAt?result.completedAt:null;
-   if(isFunctionalSelfEvaluation(activity)&&sourceCompletedAt===null)throw fail('COMM_SOURCE_UNAVAILABLE',503);
+   if((isFunctionalSelfEvaluation(activity)||isPhaseOne(activity))&&sourceCompletedAt===null)throw fail('COMM_SOURCE_UNAVAILABLE',503);
    await history.markCompletion({id:messageId},actor.sourceUid,{completedAt:sourceCompletedAt??confirmedAt,score:activity.kind==='TRAINING'?result.score:null,sourceCompletedAt,confirmedAt});
    const saved=ownRow(await store.get(RECIPIENTS,messageId),messageId,actor.sourceUid);
    if(saved.status!=='COMPLETED')return {id:messageId,completed:false,unavailable:true,reason:'ACTIVITY_CANCELLED',serverNow:clock()};

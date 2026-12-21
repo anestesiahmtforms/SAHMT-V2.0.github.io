@@ -1,3 +1,5 @@
+import {phaseOneHash} from './phase-one-link.js';
+import {isPhaseOne} from '../communication/phase-one.js';
 import {deployment} from './deployment-context.js';
 import {trainingActivityRoute} from './training-activity-route.js';
 import {validTrainingFolderPath} from './html-training-folders.js';
@@ -18,6 +20,10 @@ export const surveyActivityPanels = Object.freeze({
 
 export function activityDestination(activity, messageId) {
   if (!activity?.id || !messageId) return null;
+  if(isPhaseOne(activity)){
+    const hash=phaseOneHash(activity.id,messageId);
+    return hash?{base:deployment.faBase,hash}:null;
+  }
   const suffix = '/' + encodeURIComponent(messageId);
   if (activity.kind === 'TRAINING') return {base: deployment.fbBase, hash: trainingActivityRoute(activity.id) + suffix};
   if (isFunctionalSelfEvaluation(activity) && /^[a-f0-9]{32}$/.test(activity.cycle))
@@ -30,6 +36,7 @@ export function activityDestination(activity, messageId) {
 
 export function activityBreadcrumb(activity) {
   if (!activity?.title) return '';
+  if(isPhaseOne(activity))return ['Home','Governança','INDICADORES - SAHMT',activity.title].join(' › ');
   const folders = validTrainingFolderPath(activity.folderPath) ? activity.folderPath : [];
   const section = activity.kind === 'TRAINING'
     ? ['Grupos de Gestão', 'Gestão de Documentos', ...folders]

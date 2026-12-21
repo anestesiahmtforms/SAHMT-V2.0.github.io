@@ -1,3 +1,4 @@
+import {isPhaseOne} from '../communication/phase-one.js';
 import {createHash} from 'node:crypto';
 import {id,fail} from '../communication/domain.js';
 import {historyMessageRow,historyRecipientRow,historyEventRow} from '../communication/history.js';
@@ -5,6 +6,8 @@ import {activityEdition,activityEditionKey,effectiveObligationDueAt,obligationSc
 export const ACTIVITY_SCORES='communicationActivityScores';
 export const activityScoreId=(uid,activity)=>createHash('sha256').update(JSON.stringify([uid,activityEditionKey(activity)])).digest('hex');
 export async function recordActivityScore(tx,uid,activity,{deadlineAt,completedAt,status,asOf}){
+ // FI has already credited each result receipt in FK. Keep the normal late rule only.
+ if(isPhaseOne(activity)&&status==='COMPLETED')return;
  const key=activityScoreId(uid,activity),existing=await tx.get(ACTIVITY_SCORES,key);
  const corrected=existing&&reconcileDecemberSurveyScore(existing,asOf);
  const reopening=decemberSurveyReopening(activity,asOf);
