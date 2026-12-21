@@ -82,14 +82,17 @@ export function createSatisfaction({fk,people,guard,clock=Date.now}){
       const [row,report,receipt]=await fk.getMany([stateKey,[reports,period],receiptKey]);
       checkPeriod(row,period);
       if(report?.period!==period||row.revision!==report.revision||!report.body)stale();
-      if(reviewOnly)return {period,reviewOnly:true,blocks:JSON.parse(report.body)};
+      // The detailed distributions are never supplied to members or designated managers.
+      const body=annual&&admin&&typeof report.adminBody==='string'&&report.adminBody?report.adminBody:report.body;
+      const blocks=JSON.parse(body);
+      if(reviewOnly)return {period,reviewOnly:true,blocks};
       const kinds=['result',...(row.releasedAt||canManage(row)?['actions']:[]),...(canManage(row)?['action','comment']:[])];
       const at=clock(),policies={};
       const keys=[['functionalPerformanceRuntime','current'],...kinds.map(k=>['functionalScoringRules',ruleNames[k]])];
       const rows=await fk.getMany(keys);
       const cached={getMany:async docs=>docs.map(key=>rows[keys.findIndex(a=>a[0]===key[0]&&a[1]===key[1])])};
       for(const kind of kinds)policies[kind]=await policy(cached,kind,at);
-      return {...view(row,actor,admin,receipt,at),blocks:JSON.parse(report.body),policies};
+      return {...view(row,actor,admin,receipt,at),blocks,policies};
     }
     if(op==='people'){
       const row=await fk.get(...stateKey);

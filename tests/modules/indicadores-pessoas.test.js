@@ -23,6 +23,36 @@ test('Gestão de Pessoas tem rota e controles próprios, sem nova entrada em FB'
   assert.equal(host.cards(session,String),'');
  }
 });
+test('o serviço envia as contagens restritas apenas na abertura administrativa dos indicadores de pessoas',async()=>{
+ const period=periods[0];
+ const db=new Map([['functionalPerformanceRuntime/current',{centralScoringFrom:5}],
+  ...manifest.scoreRules.map(id=>['functionalScoringRules/'+id,{updatedAt:2,version:1,revisions:[],points:id.endsWith('minimum')?2:1,module:'Indicadores – SAHMT'}])]);
+ for(const id of [period,'2026-1']){
+   db.set('functionalSatisfaction/'+id,{period:id,enabled:true,manager:{uid:'manager'},revision:'v',version:2,actions:[],comments:[]});
+   db.set('functionalSatisfactionReports/'+id,{period:id,revision:'v',body:'[{"text":"Equipe"}]',adminBody:'[{"text":"Detalhado"}]'});
+ }
+ let paused=false;
+ const fk={getMany:async keys=>keys.map(parts=>db.get(parts.join('/')))};
+ const service=createSatisfaction({fk,people:{},guard:{async assertOpen(){
+   if(paused)throw Object.assign(Error('FOLDER_DISABLED'),{code:'FOLDER_DISABLED'});
+ }}});
+ const open=(uid,id=period)=>service(user(uid),'satisfaction.open',{period:id});
+ for(const uid of ['team','manager']){
+   const result=await open(uid);
+   assert.equal(result.blocks[0].text,'Equipe');
+   assert.doesNotMatch(JSON.stringify(result),/Detalhado|adminBody/);
+ }
+ assert.equal((await open('admin')).blocks[0].text,'Detalhado');
+ assert.equal((await open('admin','2026-1')).blocks[0].text,'Equipe');
+ await assert.rejects(service(user('team'),'satisfaction.open',{period,admin:true}),/INVALID/);
+ paused=true;
+ await assert.rejects(open('manager'),/FOLDER_DISABLED/);
+ const review=await open('admin');
+ assert.equal(review.reviewOnly,true);
+ assert.equal(review.blocks[0].text,'Detalhado');
+ delete db.get('functionalSatisfactionReports/'+period).adminBody;
+ assert.equal((await open('admin')).blocks[0].text,'Equipe');
+});
 test('cada indicador usa duas ciências independentes, preserva o saldo e respeita a suspensão',async()=>{
  const db=new Map([['functionalPerformanceRuntime/current',{centralScoringFrom:5}],
   ['functionalContributionTotals/team',{uid:'team',cents:700}],
