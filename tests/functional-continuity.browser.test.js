@@ -21,6 +21,8 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     const user={uid:'fixture',email:'fixture@example.test',emailVerified:true};
     const profile={uid:user.uid,email:user.email,displayName:'Teste',active:true,access:true,role:'integrante',permissions:{}};
     export function watchSession(fn){
+     window.canInspect=new URLSearchParams(location.search).has('inspect');
+     if(window.canInspect){profile.role='administrador_app';profile.permissions.admin=true;}
      window.fixtureGroup=new URLSearchParams(location.search).get('group');
      if(window.fixtureGroup)profile.email=user.email=window.fixtureGroup==='resident'?'wx2901@gmail.com':'sahmtbh@gmail.com';
      window.notifyProfile=patch=>fn({status:'signed-in',user,profile,offline:false,...patch});
@@ -37,7 +39,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export async function listVacationsForDate(){return [];}
   `,
   'functional-access.js':`
-    export async function getFunctionalAccess(){return window.fixtureGroup?{allowed:true,group:window.fixtureGroup,rankingOnly:true}:{allowed:true,group:'EQUIPE'};}
+    export async function getFunctionalAccess(){return window.fixtureGroup?{allowed:true,group:window.fixtureGroup,rankingOnly:true}:{allowed:true,group:'EQUIPE',admin:window.canInspect};}
     export async function readOwnInstitutionalGroup(){return window.fixtureGroup||'team';}
     export async function listFunctionalTeam(){return [];}
   `,
@@ -62,7 +64,15 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   `,
   'functional-results.js':`
     export const functionalResponseTopics=['climate'],functionalSurveyTopics=['climate'],resultYears=()=>[];
-    export async function loadFunctionalResponseStatus(){return new Promise(done=>{window.finishStatus=()=>done('complete');});}
+    export async function loadFunctionalResponseStatus({key,onReceipt,subjectUid}){
+     if(key==='climate'&&!document.querySelector('[data-fk-survey-receipts] [data-survey-receipt]'))return new Promise(done=>{window.finishStatus=()=>done('complete');});
+     window.receiptReads??=[];
+     window.receiptReads.push([key,subjectUid]);
+     if(key==='stress')throw Error('temporarily unavailable');
+     const status=key==='vaccination'?'incomplete':key==='epidemiological'?'unanswered':'complete';
+     onReceipt?.({status,cycle:'2026',completedAt:'18/12/2026, 09:10:11'});
+     return status;
+    }
     export async function loadFunctionalResult(){}
     export function renderFunctionalResult(){return '';}
   `,
@@ -72,7 +82,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
      window.rankingReads=(window.rankingReads||0)+1;
      window.requestedGroup=group;
      if(subjectUid)return {sections:[{source:'FC',entries:[{label:'Débito mensal por registros de ocorrências',points:-5,occurrenceCount:0,occurrenceMonth:'2026-12'}]}]};
-     return {rows:[{uid:'fixture',institutionalGroup:group,total:7,obligationCredits:[]}],rules:[],totals:[]};
+     return {rows:['fixture','other'].map(uid=>({uid,institutionalGroup:group,total:7,obligationCredits:[]})),rules:[],totals:[],canInspectAllActivityScores:window.canInspect};
     }
     export function refreshFunctionalOverview(){}
     export function refreshFunctionalRanking(){return Promise.resolve();}
@@ -85,7 +95,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export function requestFunctionalEvaluation(){}
   `,
   'communication-client.js':`
-    export function createCommunicationClient(){return {dispose(){},request:async action=>{if(action==='ACTIVITY_RANKING')window.ffReads=(window.ffReads||0)+1;return {people:[{uid:'fixture',name:'Teste',institutionalGroup:window.fixtureGroup||'team',items:[]}]};}};}
+    export function createCommunicationClient(){return {dispose(){},request:async action=>{if(action==='ACTIVITY_RANKING')window.ffReads=(window.ffReads||0)+1;return {people:['fixture','other'].map(uid=>({uid,name:uid==='fixture'?'Teste':'Outra pessoa',institutionalGroup:window.fixtureGroup||'team',items:[]}))};}};}
   `
  };
  const server=await createServer({configFile:false,base:'/',cacheDir:'.local-preview/vite-fk-continuity',
@@ -150,6 +160,21 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   await tap('[data-fk-activities]');
   await page.getByRole('button',{name:'Efetivos',exact:true}).tap();
   await tap('[data-fk-activity-person="'+uid+'"]');
+  const surveys=page.locator('.fk-topic-button').filter({hasText:'Pesquisas - SAHMT'});
+  const total=await surveys.innerText();
+  assert.equal(await page.locator('[data-fk-activity-person="other"]').count(),0);
+  assert.deepEqual(await page.evaluate(()=>window.receiptReads??[]),[]);
+  await surveys.tap();
+  await page.locator('[data-survey-receipt="vaccination"][data-state="incomplete"]').waitFor();
+  assert.equal(await page.locator('[data-survey-receipt]').count(),5);
+  assert.equal(await page.locator('[data-survey-receipt][data-state="complete"]').count(),2);
+  assert.equal(await page.locator('[data-survey-receipt="stress"][data-state="unknown"]').count(),1);
+  assert.equal(await page.locator('[data-survey-receipt="epidemiological"][data-state="unanswered"]').count(),1);
+  await tap('[data-survey-receipt="climate"] summary');
+  assert.match(await page.locator('[data-survey-receipt="climate"]').innerText(),/Ciclo 2026.*18\/12\/2026, 09:10:11/);
+  assert.equal(await surveys.innerText(),total);
+  assert.ok(await page.evaluate(()=>window.receiptReads.every(([,id])=>id==='fixture')));
+  await surveys.tap();
   const card=page.locator('.fk-topic-button').filter({hasText:'Registros de Ocorrências'});
   await card.tap();
   const detail=page.locator('#fk-detail');
@@ -158,7 +183,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   assert.equal(await before.evaluate(el=>el.isConnected&&el.open),true,'an unrelated folder update closed the detail dialog');
   await page.evaluate(()=>window.notifyProfile({validatingProfile:false}));
   await page.evaluate(()=>{window.disabledFolder='funcional/biosseguranca/dosimetria';window.notifyFolders();});
-  assert.equal(await page.locator('[data-fk-source="dosimetry"]').getAttribute('data-folder-state'),'inactive');
+  assert.equal(await page.locator('[data-fk-source="dosimetry"]').count(),0);
   assert.equal(await card.getAttribute('aria-expanded'),'true');
   assert.equal(await page.evaluate(()=>window.rankingReads),2);
   await tap('.functional-detail-back');
@@ -244,9 +269,21 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    await activity();
    await page.locator('[data-fk-activity-person]').waitFor();
    await page.evaluate(()=>{window.disabledFolder='funcional/desempenho';window.notifyFolders();});
-   await page.locator('#fk-detail-title[data-folder-state="inactive"]').waitFor();
+   await page.locator('[data-fk-activity-person]').waitFor({state:'detached'});
    assert.equal(await page.locator('[data-fk-activity-person]').count(),0);
    assert.equal(await page.evaluate(()=>window.rankingReads),2);
+  }
+  await page.goto(origin+'/fk-fixture?inspect=1#/functional',{timeout:40000});
+  await tap('[data-fk-open-topics]');
+  await tap('[data-fk-activities]');
+  await page.getByRole('button',{name:'Efetivos',exact:true}).tap();
+  for(const person of ['other','fixture']){
+   await tap('[data-fk-activity-person="'+person+'"]');
+   await surveys.tap();
+   await page.locator('[data-survey-receipt="climate"][data-state="complete"]').waitFor();
+   assert.equal(await page.locator('[data-survey-receipt]').count(),5);
+   assert.deepEqual(await page.evaluate(()=>window.receiptReads.slice(-5).map(([,id])=>id)),Array(5).fill(person));
+   await tap('.functional-detail-back');
   }
   assert.deepEqual(errors,[]);
  }catch(error){

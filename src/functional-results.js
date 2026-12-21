@@ -51,23 +51,31 @@ export async function loadFunctionalResult({key,year,uid,subjectUid,administrato
 
 export const functionalResponseTopics=Object.freeze(['professionalRegistration','vaccination',...functionalSurveyTopics]);
 
-export async function loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent}){
+export async function loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent,onReceipt}){
   if(subjectUid!==uid&&!administrator)return null;
+  // Share only the participation receipt. Answers, files and other users never enter the score card.
+  const finish=(status,cycle,completedAt)=>{
+    if(onReceipt&&isCurrent())onReceipt({status,cycle,completedAt});
+    return status;
+  };
   if(functionalSurveyTopics.includes(key)){
     const own=subjectUid===uid;
-    const result=await callInstitutionalSurvey({uid,isCurrent,authClient:faAuth,survey:key,
+    const result=await callInstitutionalSurvey({uid,isCurrent,authClient:faAuth,survey:key,includeCompletion:Boolean(onReceipt),
       action:own?'OBLIGATION_STATUS':'ADMIN_PARTICIPATION'});
     const completed=own
       ?(result.available===true?result.completed:null)
       :(Array.isArray(result.completedUids)?result.completedUids.includes(subjectUid):null);
-    return completed===true?'complete':completed===false?'unanswered':null;
+    const completedAt=own?result.completedAt:result.completionDates&&Object.hasOwn(result.completionDates,subjectUid)?result.completionDates[subjectUid]:null;
+    return finish(completed===true?'complete':completed===false?'unanswered':null,result.cycle,completed===true?completedAt:null);
   }
   if(key!=='professionalRegistration'&&key!=='vaccination')return null;
-  const {record,files,unavailable}=await loadFunctionalResult({key,year:resultYears(key)[0],uid,subjectUid,administrator,faAuth,isCurrent});
+  const year=resultYears(key)[0];
+  const {record,files,unavailable}=await loadFunctionalResult({key,year,uid,subjectUid,administrator,faAuth,isCurrent});
   if(unavailable)return null;
-  if(!record)return 'unanswered';
-  if(key==='professionalRegistration'&&(subjectGroup==='resident'||subjectGroup==='substitute'))return 'complete';
-  return Array.isArray(files)?(files.length?'complete':'incomplete'):null;
+  if(!record)return finish('unanswered',year,null);
+  const exempt=key==='professionalRegistration'&&(subjectGroup==='resident'||subjectGroup==='substitute');
+  const status=exempt?'complete':Array.isArray(files)?(files.length?'complete':'incomplete'):null;
+  return finish(status,record.cycle??record.year??year,record.createdAt);
 }
 
 const retiredProfessionalLabels={

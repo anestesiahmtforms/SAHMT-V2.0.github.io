@@ -17,6 +17,7 @@ import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseSt
 import {watchRegistrationChanges} from './registration-refresh.js';
 import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
 import {contributionActivitySource,obligationScoreTopic,scoreActivityCard} from './scoring-activity-links.js';
+import {showSurveyParticipation} from './functional-survey-participation.js';
 import {renderRankingMonitor} from './functional-ranking-monitor.js';
 import {renderFunctionalPerformanceDetails} from './functional-performance-details.js';
 import {activityFromRanking,normalizePercentage,renderFunctionalTotalPerformance} from './functional-total-performance.js';
@@ -132,6 +133,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   let contributions=null,contributionsFailed=false,contributionsLoading=false;
   let stopRanking=()=>{},stopPerformance=()=>{},performanceRevision=0;
   let resultRequest=0,cleanupDosimetry=()=>{},stopRegistrationWatch=()=>{};
+  let surveySubject=null;
+  const recentReceipts=new Map();
+  const receiptKey=(subject,group,key)=>JSON.stringify([subject,group,key]);
   let responseStatuses={},topicsOpened=false,stopResponseWatch=()=>{},responseRevision=0;
   let subjectRevision = 0, selection = '', roster = [], loadingRoster = false, ownSources = {}, ownStatus = '', ownRecognition = 'Sua dedicação e seu trabalho fazem a diferença na nossa equipe.', ownPerformance = {state:'UNREAD'};
   const functionalDialog=root.closest('.functional-dialog');
@@ -148,7 +152,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   const paint = markup => { if (current() && root?.isConnected) root.innerHTML = markup; };
   const cleanup = () => {
     if (disposed) return;
-    disposed = true;activeForm?.close();stopPerformance();stopRanking();stopObligationScores();cleanupDosimetry();stopRegistrationWatch();stopResponseWatch();
+    disposed = true;recentReceipts.clear();surveySubject=null;activeForm?.close();stopPerformance();stopRanking();stopObligationScores();cleanupDosimetry();stopRegistrationWatch();stopResponseWatch();
     if(detailDialog?.open)detailDialog.close();
     showOwner('');
     showRecognition('');
@@ -261,7 +265,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         formAllowed:formAvailable(key)}];
     }));
     let folders=folderAccess();
-    const shortcuts=()=>['funcional','desempenho-atividades','ciencia-acoes',sourceFolders.dosimetry].map(operationalFolderState).join('/');
+    const shortcuts=()=>['funcional','desempenho-atividades','ciencia-acoes'].map(operationalFolderState).join('/');
     const shortcutStates=shortcuts();
     cleanup.updateFunctionalView=()=>{
       if(!ownSession()||!isScopeCurrent()||!detailDialog?.isConnected||!operationalContentAllowed('funcional'))return false;
@@ -270,6 +274,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const next=folderAccess();
       const active=openSource==='ranking'?'performance':openSource;
       if(folderControls&&folders[active]?.state!==next[active]?.state)return false;
+      if(folderControls&&detailDialog.open&&detailDialog.querySelector('[data-fk-survey-receipts][data-rendered]')&&
+        functionalResponseTopics.some(key=>folders[key]?.state!==next[key]?.state))return false;
       if(folders[active]?.allowed!==next[active]?.allowed){
         if(!rankingOnly||openSource!=='ranking'||next.performance.allowed)return false;
         // A revoked ranking must disappear immediately without resetting the topics.
@@ -786,6 +792,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   async function refreshResponseStatuses() {
     if(!topicsOpened||!visibleSources||!ownSession())return;
     const revision=++responseRevision,subjectUid=selection||uid;
+    recentReceipts.clear();
     const subjectGroup=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
     const current=()=>ownSession()&&revision===responseRevision&&(selection||uid)===subjectUid;
     await Promise.all(functionalResponseTopics.map(async key=>{
@@ -793,7 +800,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(!isCurrent())return;
       let status='';
       try{
-        status=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent}),20000,'FK_RESPONSE_STATUS_TIMEOUT')||'';
+        const onReceipt=receipt=>{
+          if(isCurrent()&&receipt.status)recentReceipts.set(receiptKey(subjectUid,subjectGroup,key),{receipt,until:Date.now()+rankingReuseMs});
+        };
+        status=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent,onReceipt}),20000,'FK_RESPONSE_STATUS_TIMEOUT')||'';
       }catch{/* Leave the status neutral if the source could not be checked. */}
       if(!isCurrent())return;
       responseStatuses[key]=status;
@@ -917,6 +927,33 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
   }
 
+  function toggleParticipation(topic){
+    const panel=topic.parentElement?.nextElementSibling;
+    const host=panel?.querySelector?.('[data-fk-survey-receipts]');
+    if(!host)return;
+    if(panel.hidden){host.replaceChildren();delete host.dataset.rendered;return;}
+    const subjectUid=selection||uid,ticket=resultRequest;
+    const subject=openSource==='ranking'?surveySubject:openSource==='performance'&&performanceView==='activities'?{
+      uid:subjectUid,group:selection?roster.find(member=>member.uid===selection)?.group:activityGroup,
+      current:()=>ticket===resultRequest&&(selection||uid)===subjectUid&&(subjectUid===uid||administrator)
+    }:null;
+    if(!subject)return;
+    const current=()=>ownSession()&&detailDialog.open&&host.isConnected&&!panel.hidden&&subject.current();
+    const allowed=key=>!folderControls||['funcional','desempenho-atividades',sourceFolders.performance,sourceFolders[key]].every(folderControls.automatic);
+    void showSurveyParticipation(host,{current,allowed,async read(key,isCurrent){
+      const id=receiptKey(subject.uid,subject.group,key),cached=recentReceipts.get(id);
+      if(cached&&cached.until>Date.now())return cached.receipt;
+      let receipt;
+      const status=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid:subject.uid,
+        subjectGroup:subject.group,administrator,faAuth,isCurrent,onReceipt:value=>{receipt=value;}}),20000,'FK_RESPONSE_STATUS_TIMEOUT');
+      if(status&&isCurrent()){
+        receipt??={status};
+        recentReceipts.set(id,{receipt,until:Date.now()+rankingReuseMs});
+      }
+      return receipt;
+    }});
+  }
+
   function openActivities() {
     if(rankingOnly&&!operationalContentAllowed(sourceFolders.performance)){
       openSource='ranking';
@@ -966,6 +1003,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       reading?.abort();
       if(showingPerson){
         showingPerson=false;
+        surveySubject=null;
         detailRequest++;
         name.textContent='';
         name.hidden=true;
@@ -1056,6 +1094,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       body.scrollTop=0;
       title.focus({preventScroll:true});
       const isCurrent=()=>listing()&&showingPerson&&target===detailRequest&&selected===group;
+      surveySubject={uid:person.uid,group,current:()=>isCurrent()&&(person.uid===uid||administrator&&canInspectAllActivityScores)};
       try{
         const previous=statements.get(person.uid);
         if(previous&&previous.group===group&&previous.until>Date.now()){
@@ -1076,6 +1115,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(!detailDialog.open)detailDialog.showModal();
     else title.focus({preventScroll:true});
     stopRanking=()=>{
+      surveySubject=null;
       reading?.abort();
       name.textContent='';
       name.hidden=true;
@@ -1251,7 +1291,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const scorePage=event.target.closest('[data-score-next]');
     if(scorePage&&ownSession())return showNextScorePage(scorePage);
     const topic=event.target.closest('.fk-topic-button');
-    if(topic&&ownSession())return toggleScoreTopic(topic);
+    if(topic&&ownSession()){toggleScoreTopic(topic);toggleParticipation(topic);return;}
     if(ownSession()&&event.target.closest('[data-fk-open-topics]')){openTopics();return;}
     if(event.target.closest('[data-fk-final-actions]')&&activityGroup&&ownSession()&&operationalContentAllowed('ciencia-acoes')){
       switchDetail(()=>void openFinalActions());

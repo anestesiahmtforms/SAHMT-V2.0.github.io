@@ -1,6 +1,6 @@
 import test from 'node:test';
 import {combinePeople,mountPeopleDirectory} from '../src/people-directory.js';
-import {announceRegistrationChange} from '../src/registration-refresh.js';
+import {participationDetails,surveyLabels,showSurveyParticipation} from '../src/functional-survey-participation.js';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
@@ -37,174 +37,51 @@ test('Pessoas groups the directory in display order and keeps contacts without a
  assert.match(htmlFor('Zélia'),/<dt>E-mail<\/dt><dd>Não informado<\/dd>/);
 });
 const names=['listContactCatalog','syncEventMemberDirectory','saveContact','updateContactRegistrationFields'];
-test('Pessoas shows per-account participation with a date within the cycle card and retries each source',async()=>{
- const makePanels=()=>['0','1'].map(participationPerson=>{
-  const status={},target={},documents={hidden:true};
-  return {dataset:{participationPerson},status,target,documents,open:false,
-   querySelector:selector=>selector==='[data-registration-status]'?status:selector==='[data-documents-pending]'?documents:target,
-   addEventListener(event,handler){if(event==='toggle')this.toggle=handler;}};
- });
- const sources=Object.fromEntries(['epidemiological','vaccination','climate','stress'].map(kind=>[kind,makePanels()]));
- const panels=sources.epidemiological;
- const cards=[1,0].map(index=>{
-  const label={};
-  return {dataset:{peopleCard:String(index)},label,querySelector:()=>label,
-   querySelectorAll:()=>Object.values(sources).map(panels=>panels[index])};
- });
- const host={querySelectorAll:selector=>selector==='[data-people-card]'?cards:sources[/^\[data-person-participation="(\w+)"\]$/.exec(selector)?.[1]]||[]};
- let completedUids=['ana'],unavailable=false,pendingDocumentUids=['bia'];
- let vaccinatedUids=['bia'],climateUids=[],stressUids=['ana'];
- mountPeopleDirectory(host,{contacts:[],profiles:[
-  {uid:'ana',email:'ana@example.test',displayName:'Ana'},
-  {uid:'bia',email:'bia@example.test',displayName:'Bia'}
- ],isCurrent:()=>true,roleLabel:role=>role,
- participationReaders:{
-  epidemiological:async()=>{
-   if(unavailable)throw Error('offline');
-   return {cycle:'2026',completedUids,completionDates:{ana:'01/12/2026, 22:59:55'}};
-  },
-  vaccination:async()=>({cycle:'2026',completedUids:vaccinatedUids,completionDates:{bia:'15/11/2026, 12:30:16'},pendingDocumentUids}),
-  climate:async()=>({cycle:'2026',completedUids:climateUids,completionDates:{}}),
-  stress:async()=>({cycle:'2026',completedUids:stressUids,completionDates:{ana:'01/11/2026, 10:54:10'}})
- }});
- const settled=()=>new Promise(resolve=>setImmediate(resolve));
- await settled();
- assert.match(host.innerHTML,/Cadastro Epidemiológico/);
- for(const label of ['Meu Histórico Vacinal','Pesquisa de Clima Organizacional','Avaliação de Estresse e Fadiga'])assert.ok(host.innerHTML.includes(label));
- assert.deepEqual(panels.map(({dataset})=>dataset.registrationState),['complete','unanswered']);
- assert.deepEqual(sources.vaccination.map(({dataset})=>dataset.registrationState),['unanswered','incomplete']);
- assert.deepEqual(sources.vaccination.map(({documents})=>documents.hidden),[true,false]);
- assert.ok(sources.stress.every(({documents})=>documents.hidden));
- assert.deepEqual(sources.climate.map(({dataset})=>dataset.registrationState),['unanswered','unanswered']);
- assert.equal(sources.stress[0].status.textContent,'Completo');
- assert.deepEqual(cards.map(card=>card.dataset.peopleActivityState),['unanswered','unanswered']);
- assert.match(host.innerHTML,/>Incompleto<\/span>/);
- panels[0].open=true;
- panels[0].toggle();
- await settled();
- assert.match(panels[0].target.innerHTML,/<dt>Ciclo<\/dt><dd>2026<\/dd><dd>01\/12\/2026, 22:59:55<\/dd>/);
- assert.match(sources.vaccination[1].target.innerHTML,/2026.*15\/11\/2026, 12:30:16/);
- assert.doesNotMatch(sources.climate[0].target.innerHTML,/Data e hora indisponíveis|Registro de participação/);
- unavailable=true;
- panels[0].toggle();
- await settled();
- assert.deepEqual(panels.map(({dataset})=>dataset.registrationState),['unknown','unknown']);
- assert.equal(sources.vaccination[1].dataset.registrationState,'incomplete');
- const vaccination=sources.vaccination[1];
- vaccination.open=true;
- pendingDocumentUids=null;
- vaccination.toggle();
- await settled();
- assert.equal(vaccination.dataset.registrationState,'unknown');
- assert.equal(vaccination.documents.hidden,true);
- pendingDocumentUids=[];
- vaccination.toggle();
- await settled();
- assert.equal(vaccination.dataset.registrationState,'complete');
- assert.equal(vaccination.documents.hidden,true);
- unavailable=false;
- completedUids=['ana','bia'];
- panels[0].toggle();
- await settled();
- assert.deepEqual(panels.map(({dataset})=>dataset.registrationState),['complete','complete']);
- assert.match(panels[1].target.innerHTML,/Data e hora indisponíveis/);
- vaccinatedUids=climateUids=stressUids=['ana','bia'];
- pendingDocumentUids=['bia'];
- for(const kind of ['vaccination','climate','stress']){
-  sources[kind][0].open=true;
-  sources[kind][0].toggle();
- }
- await settled();
- assert.deepEqual(cards.map(card=>card.dataset.peopleActivityState),['incomplete','complete']);
- assert.deepEqual(cards.map(card=>card.label.textContent),['Atividades incompletas','Todas as atividades completas']);
- unavailable=true;
- panels[0].toggle();
- await settled();
- assert.deepEqual(cards.map(card=>card.dataset.peopleActivityState),['unknown','unknown']);
-});
-test('Cadastro Profissional displays only status and cycle with completion time',async()=>{
- const professionalFields={},calls=[];
- const panel=(dataset,target)=>{
-  const status={};
-  const details={dataset,status,open:true,querySelector:selector=>selector==='[data-registration-status]'?status:target};
-  details.addEventListener=(event,handler)=>{if(event==='toggle')details.toggle=handler;};
-  return details;
- };
- const professional=panel({personRegistration:'0'},professionalFields);
- const pending=panel({personRegistration:'1'},{});
- const ambiguous=panel({personRegistration:'2'},{});
- let poll;
- const appWindow=Object.assign(new EventTarget(),{Event,setInterval:callback=>{poll=callback;return 1;},clearInterval(){}});
- const ownerDocument=Object.assign(new EventTarget(),{defaultView:appWindow,visibilityState:'visible'});
- const host={isConnected:true,ownerDocument,querySelectorAll:selector=>({'[data-person-registration]':[professional,pending,ambiguous]})[selector]||[]};
- const email='ana@example.test';
- let completedAt='01/12/2026, 10:22:03',documentsPending=true;
- mountPeopleDirectory(host,{
-  contacts:[{sigla:'AA',name:'Ana',phone:'111',email},
-   {sigla:'BB',name:'Bia',email:'bia@example.test'},
-   {sigla:'CC',name:'Caio',email:'caio@example.test'}],
-  profiles:[{uid:'ana',email,active:true,access:true}],
-  registrationRequest:async(action,input)=>{
-   calls.push([action,input]);
-   if(action==='LIST')return {cycle:'2026',rows:[{uid:'record-ana',email,completedAt,documentsPending},
-    {uid:'caio-1',email:'caio@example.test'},{uid:'caio-2',email:'caio@example.test'}]};
-   assert.fail('Pessoas must never request professional details or documents');
-  },
-  isCurrent:()=>true,roleLabel:role=>role
- });
- assert.match(host.innerHTML,/<summary class="people-card-name" aria-describedby="people-activity-label-0"><strong>Ana<\/strong><\/summary>/);
- assert.match(host.innerHTML,/<summary>Cadastro Profissional /);
- assert.doesNotMatch(host.innerHTML,/Entrada na equipe|Informações pessoais|ana@example\.test|111/);
- await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(calls,[['LIST',{includeDocumentStatus:true}]]);
- assert.deepEqual([professional,pending,ambiguous].map(({dataset,status})=>[dataset.registrationState,status.textContent]),
-  [['incomplete',''],['unanswered','Não realizado'],['unknown','Vínculo ambíguo']]);
- await professional.toggle();
- assert.deepEqual(calls,[['LIST',{includeDocumentStatus:true}],['LIST',{includeDocumentStatus:true}]]);
- assert.match(professionalFields.innerHTML,/<dt>Ciclo<\/dt><dd>2026<\/dd><dd>01\/12\/2026, 10:22:03<\/dd>/);
- assert.doesNotMatch(professionalFields.innerHTML,/111|Entrada na equipe|Diploma/);
- completedAt='01/12/2026, 10:33:03';
- documentsPending=false;
- announceRegistrationChange(appWindow);
- await new Promise(resolve=>setImmediate(resolve));
- assert.match(professionalFields.innerHTML,/10:33:03/);
- assert.equal(professional.dataset.registrationState,'complete');
- assert.equal(professional.status.textContent,'Completo');
- completedAt='01/12/2026, 10:44:04';
- await poll();
- assert.match(professionalFields.innerHTML,/10:44:04/);
- completedAt='01/12/2026, 10:45:04';
- await professional.toggle();
- assert.match(professionalFields.innerHTML,/10:45:04/);
- host.isConnected=false;
- completedAt='01/12/2026, 10:55:05';
- announceRegistrationChange(appWindow);
- await new Promise(resolve=>setImmediate(resolve));
- assert.match(professionalFields.innerHTML,/10:45:04/);
-});
-test('Cadastro Profissional applies participation colors to residents and substitutes without a document requirement',async()=>{
- const profiles=[
-  ['Ana','RESIDENTE',true],
-  ['Bia','SUBSTITUTO',true],
-  ['Caio','EFETIVO',true],
-  ['Davi','SUBSTITUTO',false]
- ].map(([displayName,category,completed],index)=>({
-  uid:String(index),email:displayName.toLowerCase()+'@example.test',displayName,memberCategories:[category],completed
+test('Cada conta tem apenas Gerenciar usuário, sem consultar participações nem vigiar cadastros',()=>{
+ const host={};
+ const profiles=['EFETIVO','RESIDENTE_1','SUBSTITUTO','ADMINISTRADOR'].map((group,i)=>({
+  uid:'account'+i,email:i+'@example.test',displayName:'Nome '+i,memberCategories:[group]
  }));
- const cards=profiles.map((_,index)=>{
-  const label={},status={},target={},documents={hidden:true};
-  const panel={dataset:{personRegistration:String(index)},querySelector:selector=>({
-   '[data-registration-status]':status,'[data-person-fc]':target,'[data-documents-pending]':documents
-  })[selector],addEventListener(){}};
-  return {dataset:{peopleCard:String(index)},panel,label,querySelector:()=>label,querySelectorAll:()=>[panel]};
- });
- const host={querySelectorAll:selector=>({
-  '[data-people-card]':cards,'[data-person-registration]':cards.map(card=>card.panel)
- })[selector]||[]};
- mountPeopleDirectory(host,{contacts:[],profiles,isCurrent:()=>true,
-  registrationRequest:async()=>({cycle:'2026',rows:profiles.filter(profile=>profile.completed).map(({uid,email})=>({uid,email}))})});
- await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(cards.map(card=>card.dataset.peopleActivityState),['complete','complete','unknown','unanswered']);
+ const fail=()=>assert.fail('A tela Pessoas não consulta atividades');
+ mountPeopleDirectory(host,{contacts:[],profiles,registrationRequest:fail,
+  participationReaders:{vaccination:fail,epidemiological:fail,climate:fail,stress:fail},
+  renderAccountActions:(_profile,contactInfo)=>'<details><summary>Gerenciar usuário</summary>'+contactInfo+'</details>'});
+ assert.equal((host.innerHTML.match(/<summary>Gerenciar usuário<\/summary>/g)||[]).length,4);
+ assert.equal((host.innerHTML.match(/<details\b/g)||[]).length,8);
+ assert.doesNotMatch(host.innerHTML,/data-person-registration|data-person-participation|data-people-activity|Consultando|Cadastro Profissional|Histórico Vacinal/);
+ assert.match(host.innerHTML,/<summary>Gerenciar usuário<\/summary><dl class="people-fields">/);
+ assert.doesNotMatch(host.innerHTML,/<div class="people-card-body"><dl/);
+ const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8').replaceAll('\r','');
+ const people=main.slice(main.indexOf("if (route === 'people') {\n    const uid="),main.indexOf('async function loadChecklistView('));
+ assert.match(people,/mountPeopleDirectory/);
+ assert.doesNotMatch(people,/ADMIN_PARTICIPATION|registrationRequest|registration-client|vaccination-client|institutional-survey-client/);
+});
+
+test('Pesquisas apresenta apenas o estado, o ciclo e a data do comprovante selecionado',()=>{
+ const receipt=participationDetails({status:'complete',cycle:'2026',completedAt:'18/12/2026, 09:10:11',answers:'privado',uid:'outro'});
+ assert.deepEqual(receipt,{state:'complete',label:'Completo',cycle:'2026',date:'18/12/2026, 09:10:11'});
+ assert.equal(participationDetails({status:'unanswered',completedAt:'18/12/2026, 09:10:11'}).date,'');
+ assert.equal(participationDetails({status:'incomplete'}).label,'Incompleto');
+ assert.equal(participationDetails(null).label,'Status indisponível');
+ assert.equal(participationDetails({status:'invalid',cycle:'<em>'}).cycle,'');
+ assert.equal(Object.keys(surveyLabels).length,5);
+});
+
+test('Uma consulta encerrada não exibe respostas atrasadas nem lê tópicos desativados',async()=>{
+ const rows=new Map(),calls=[];
+ const host={dataset:{},setAttribute(){},contains:row=>row===rows.get(row.key),querySelector(selector){
+  const key=selector.split('"')[1];
+  const row={key,dataset:{},querySelector:()=>assert.fail('Resposta após a saída')};
+  rows.set(key,row);return row;
+ }};
+ let current=true;
+ const pending=showSurveyParticipation(host,{allowed:key=>key!=='stress',current:()=>current,
+  read:async key=>{calls.push(key);return {status:'complete',cycle:2026};}});
+ current=false;
+ await pending;
+ assert.equal(calls.length,4);
+ assert.ok(!calls.includes('stress'));
+ assert.ok(!host.innerHTML.includes('Estresse'));
 });
 const code=names.map(name=>{const start=source.indexOf('export async function '+name+'(');const end=source.indexOf('\nexport ',start+1);return source.slice(start,end).replace('export ','');}).join('\n');
 function fixture({deny=false,missing=false,failCommit=false}={}){

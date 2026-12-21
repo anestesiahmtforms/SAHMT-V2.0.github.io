@@ -2108,7 +2108,6 @@ async function loadModule(route) {
     const uid=session.user.uid,generation=evaluationModuleGeneration;
     const current=()=>generation===evaluationModuleGeneration&&content.isConnected&&currentRoute()===route&&
       session.status==='signed-in'&&!session.validatingProfile&&!session.offline&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
-    const adminCurrent=()=>current()&&can('admin')&&session.accountMode!=='team';
     const canManage=()=>current()&&can('usersManage')&&session.accountMode!=='team';
     if(!canManage()&&!can('peopleManage')){content.textContent='Seu perfil não tem permissão para consultar Pessoas.';return;}
     try {
@@ -2126,10 +2125,6 @@ async function loadModule(route) {
       ]);
       if(!current())return;
       const contacts=contactsResult.status==='fulfilled'?contactsResult.value:[];
-      const registrationRequest=adminCurrent()?async(action,input,kind='professional')=>{
-        const {callRegistrationApi}=await import('./registration-client.js');
-        return callRegistrationApi({uid,isCurrent:adminCurrent,kind,action,input});
-      }:null;
       const directory=document.createElement('section');
       content.replaceChildren(directory);
       let profiles=profilesResult.value||[];
@@ -2142,25 +2137,7 @@ async function loadModule(route) {
         readPushStatus:communicationAdminSession(session)?readPeoplePushStatus:undefined
       }):null;
       if(!current())return;
-      const participationReaders=adminCurrent()?{
-        epidemiological:()=>registrationRequest('ADMIN_PARTICIPATION',{},'epidemiological'),
-        vaccination:async()=>{
-          const [{createVaccinationClient},{vaccinationDefaultYear}]=await Promise.all([
-            import('./vaccination-client.js'),import('./vaccination-domain.js')
-          ]);
-          const client=await createVaccinationClient({uid},{isCurrent:adminCurrent});
-          try{return await client.api('ADMIN_PARTICIPATION',{survey:'vaccination',cycle:String(vaccinationDefaultYear())});}
-          finally{client.dispose();}
-        },
-        ...Object.fromEntries(['climate','stress'].map(survey=>[survey,async()=>{
-          const {callInstitutionalSurvey}=await import('./institutional-survey-client.js');
-          return callInstitutionalSurvey({uid,isCurrent:adminCurrent,survey,action:'ADMIN_PARTICIPATION'});
-        }]))
-      }:{};
-      mountPeopleDirectory(directory,{contacts,profiles,registrationRequest,isCurrent:current,
-        renderAccountActions:administration?.renderProfile,
-        registrationCurrent:adminCurrent,
-        participationReaders,
+      mountPeopleDirectory(directory,{contacts,profiles,renderAccountActions:administration?.renderProfile,
         contactFailed:contactsResult.status==='rejected',profilesFailed:profilesResult.status==='rejected'
       });
       cleanupCurrentModule=administration?.bind()||null;
@@ -2500,7 +2477,7 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
     if(!isCurrent())return null;
     const mayEdit=profile=>profile.uid!==session.user.uid&&(can('admin')||
       profile.role!=='administrador_app'&&profile.permissions?.admin!==true&&profile.permissions?.usersManage!==true);
-    const renderProfile = profile => {
+    const renderProfile = (profile,contactInfo='') => {
       const active = profile.active === true && profile.access === true;
       const self = profile.uid === session.user.uid;
       const permissionSummary = Object.keys(profile.permissions || {}).filter((key) => profile.permissions[key] === true).length;
@@ -2511,7 +2488,7 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
       const cohortSummary = firstLoginCohortAdminUiEnabled && can('admin') ? `<small>Primeiro login: ${cohort}${profile.firstLoginCohort ? '' : ' · não classificado'}</small>` : '';
       const fhControl=(can('labelsManage')||(typeof fhLabelsEnabled!=='undefined'&&fhLabelsEnabled&&!session.labelProfileLoaded))&&(typeof operationalRouteActivityAllowed!=='function'||operationalRouteActivityAllowed('labels'))?`<details class="fh-label-permissions" data-fh-profile="${escapeHtml(profile.uid)}"><summary>Permissões de Etiquetas · FH</summary><fieldset><legend>Acesso independente em FH</legend>${[['labelsRead','Consultar etiquetas'],['labelsWrite','Registrar e editar etiquetas'],['labelsManage','Administrar Etiquetas e permissões']].map(([key,title])=>`<label class="permission-option"><input type="checkbox" data-fh-label-permission="${key}" disabled><span>${title}</span></label>`).join('')}</fieldset><button type="button" class="secondary-button" data-save-fh-label-permissions="${escapeHtml(profile.uid)}" disabled>Salvar permissões em FH</button><small role="status" data-fh-permission-status></small></details>`:'';
       const initialStatus=can('admin')?'Aguardando consulta':'Disponível para administradores';
-      return `<details class="people-account-actions" data-admin-user-row="${escapeHtml(profile.uid)}"><summary class="people-manage-trigger">Gerenciar usuário</summary><dl class="people-pwa-status" aria-live="polite"><div><dt>Última conexão com o PWA</dt><dd data-pwa-last-seen>${initialStatus}</dd></div><div><dt>Versão atual do PWA</dt><dd data-pwa-version>—</dd></div><div><dt>Último acesso pelo navegador</dt><dd data-browser-last-seen>${initialStatus}</dd><dd data-browser-version hidden></dd></div><div><dt>Push</dt><dd data-people-push>${readPushStatus?'Aguardando consulta':'Status indisponível'}</dd></div></dl><p class="record-meta" data-people-connection-status role="status" hidden></p><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small>${cohortSummary}</div><div class="admin-user-actions">${editControl}</div><div data-user-editor-slot></div>${cohortControl}${fhControl}</details>`;
+      return `<details class="people-account-actions" data-admin-user-row="${escapeHtml(profile.uid)}"><summary class="people-manage-trigger">Gerenciar usuário</summary>${contactInfo}<dl class="people-pwa-status" aria-live="polite"><div><dt>Última conexão com o PWA</dt><dd data-pwa-last-seen>${initialStatus}</dd></div><div><dt>Versão atual do PWA</dt><dd data-pwa-version>—</dd></div><div><dt>Último acesso pelo navegador</dt><dd data-browser-last-seen>${initialStatus}</dd><dd data-browser-version hidden></dd></div><div><dt>Push</dt><dd data-people-push>${readPushStatus?'Aguardando consulta':'Status indisponível'}</dd></div></dl><p class="record-meta" data-people-connection-status role="status" hidden></p><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small>${cohortSummary}</div><div class="admin-user-actions">${editControl}</div><div data-user-editor-slot></div>${cohortControl}${fhControl}</details>`;
     };
 
     function bind(){

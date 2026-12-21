@@ -63,6 +63,8 @@ test('legacy FB entry opens Pessoas and only reads receipts for the selected car
   assert.equal(await page.evaluate(()=>window.controlFixture.target),'FA');
   assert.deepEqual(await page.locator('[data-people-group] h3').allTextContents(),['Efetivos','Residentes','Substitutos','Administradores']);
   assert.equal(await page.locator('[data-people-card]').count(),25);
+  assert.equal(await page.locator('[data-person-registration],[data-person-participation],[data-people-activity-label]').count(),0);
+  assert.equal(await page.locator('.people-card-body > :not(.people-account-actions)').count(),0);
   assert.deepEqual((await page.locator('[data-people-card] strong').allTextContents()).slice(0,2),['Álvaro FA','Beatriz FA']);
   assert.deepEqual(reads.map(read=>read.action).sort(),['categories','users']);
   assert.equal(await page.getByText('Atualização do aparelho',{exact:true}).count(),0);

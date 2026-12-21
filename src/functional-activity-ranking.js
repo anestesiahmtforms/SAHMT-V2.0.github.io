@@ -187,10 +187,11 @@ export function showNextScorePage(button){
 
 export function renderScoreTopic(theme,entries,html,index,{available=true}={}){
   const subtotal=entries.reduce((sum,entry)=>sum+entry.points,0);
+  const receipts=theme===scoreActivityCard('FE')?'<div data-fk-survey-receipts></div>'+(entries.length?'<h5 class="fk-survey-history">Histórico de pontos</h5>':''):'';
   return '<section class="functional-performance-entries functional-score-topic-card" data-score-card-color="'+(index%6)+'">'+
     '<h4><button type="button" class="fk-topic-button" aria-expanded="false"><span>'+esc(theme)+'</span>'+
     '<strong>'+esc(available?pointLabel(Number(subtotal.toFixed(6))):'Aguardando dados')+'</strong></button></h4>'+
-    '<div class="fk-topic-content" hidden>'+(html||(available?'<p>Nenhum lançamento neste cartão.</p>':'<p>O histórico deste cartão ainda não está disponível.</p>'))+'</div></section>';
+    '<div class="fk-topic-content" hidden>'+receipts+(html||(available?'<p>Nenhum lançamento neste cartão.</p>':'<p>O histórico deste cartão ainda não está disponível.</p>'))+'</div></section>';
 }
 
 export function toggleScoreTopic(button){

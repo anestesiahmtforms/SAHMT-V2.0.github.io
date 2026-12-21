@@ -2,7 +2,7 @@ import {registrationConvocationScope} from '../communication/obligations.js';
 import {announceRegistrationChange} from './registration-refresh.js';
 
 export const feSurveyEndpoint='https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/institutional-surveys';
-export async function callInstitutionalSurvey({uid,isCurrent,survey,action,response,affiliation,signal,authClient,fetchImpl=fetch}) {
+export async function callInstitutionalSurvey({uid,isCurrent,survey,action,response,affiliation,signal,authClient,includeCompletion=false,fetchImpl=fetch}) {
   const auth=authClient||(await import('./firebase-auth.js')).auth;
   await auth?.authStateReady();
   const valid=()=>isCurrent()&&auth?.currentUser?.uid===uid&&auth.app?.options?.projectId==='sahmt-17a16';
@@ -27,6 +27,7 @@ export async function callInstitutionalSurvey({uid,isCurrent,survey,action,respo
   if(!valid())throw Error('SURVEY_SESSION_CHANGED');
   if(action==='GET_PERFORMANCE'||action==='FK_AGGREGATE'||action==='ADMIN_PARTICIPATION')return data;
   if(checkingProgress&&typeof data.completed==='boolean')return {
+    ...(includeCompletion?{cycle:input.cycle,completedAt:data.completed===true&&Number.isSafeInteger(data.completedAt)&&data.completedAt>0?data.completedAt:null}:{}),
     completed:data.completed, available:data.unavailable!==true||data.reason==='SURVEY_CYCLE_CLOSED'
   };
   // Reply to the FE frame with this closed shape only; never auth data.

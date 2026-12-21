@@ -26,23 +26,6 @@ body:has(.fi-admin-dialog[open]){overflow:hidden}
 .people-fields div{min-width:0;padding:8px 10px;border:1px solid #cbdae0;border-radius:8px;background:#fffdf8}
 .people-fields dt{font-size:.74rem;font-weight:800}
 .people-fields dd{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.people-directory .people-registration{padding-inline:12px;border:1px solid #cbdae0;border-radius:8px;background:#fffdf8}
-.people-directory .people-registration:is([data-registration-state="complete"],[data-registration-state="incomplete"],[data-registration-state="unanswered"])>summary{color:inherit}
-.people-registration__status{margin-inline-start:.5em;font-weight:600}
-.people-registration__status:empty{display:none}
-.people-registration>summary:has(.people-documents-pending:not([hidden])){width:auto}
-.people-documents-pending:not([hidden]){
- display:block;
- margin-top:5px;
- padding:3px 8px;
- border:1px solid #dab454;
- border-radius:5px;
- font-size:.75rem;
- font-weight:750;
-}
-.people-registration[open] :is([data-person-fc],[data-participation-record]){margin-bottom:10px}
-.people-directory [data-person-fc]{font-size:.84rem}
-
 .people-search{display:grid;gap:6px;margin:16px 0;font-weight:750}
 .people-search input{width:100%;min-width:0;font-size:16px}
 .people-directory>[data-people-card][hidden],[data-people-group][hidden],[data-people-no-match][hidden]{display:none}
@@ -125,23 +108,11 @@ optgroup[data-member-group] > option {
  --member-resident-name:#7bf09a;
  --member-substitute-name:#ffda42;
 }
-.people-directory>[data-people-activity-state="complete"]{
- --people-name-background:#d9f1df;
- --people-name-text:#214d32;
-}
-.people-directory>[data-people-activity-state="incomplete"]{
- --people-name-background:#fff1c9;
- --people-name-text:#614704;
-}
-.people-directory>[data-people-activity-state="unanswered"]{
- --people-name-background:#f9dcdf;
- --people-name-text:#762f3a;
-}
 .people-directory .people-card{margin:0}
 .people-directory .people-card-name{
  display:flex;align-items:center;gap:12px;box-sizing:border-box;width:100%;min-height:48px;
  padding:11px 14px;border-radius:12px;font-size:.91rem;line-height:1.35;overflow-wrap:anywhere;
- background:var(--people-name-background,#edf4f8);color:var(--people-name-text,#143858);
+ background:#edf4f8;color:#143858;
 }
 .people-directory summary.people-card-name::after{
  content:"";flex:none;width:8px;height:8px;margin-inline-start:auto;
