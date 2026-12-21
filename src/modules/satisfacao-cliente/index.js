@@ -74,7 +74,8 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,re
   Object.assign(year,{type:'number',inputMode:'numeric',min:'2000',max:'2099',step:'1',required:true,value:String(new Date().getFullYear())});
   year.id='sat-year';
   if(indicators)year.value='2026';
-  const exit=()=>{if(isCurrent())doc.defaultView.location.hash=requiredPhase?(requiredPhase.menu||'#/home'):'#/management-hub/results';};
+  const parent=indicators?'#/management-hub/administrativeIndicators':'#/management-hub/qualityIndicators';
+  const exit=()=>{if(isCurrent())doc.defaultView.location.hash=requiredPhase?(requiredPhase.menu||'#/home'):parent;};
   function back(){
     if(screen==='choose')return exit();
     if(busy)return;

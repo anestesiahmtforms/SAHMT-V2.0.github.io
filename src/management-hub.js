@@ -130,6 +130,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   if(folderControls)while(panel!=='home'&&!panelFolderAllowed(panel))panel=panels[panel].parent||'home';
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
+  if(['managementGroups','peopleManagement','results'].includes(panel)||spec.parent==='results')dialog.dataset.compactMenu='';
+  else delete dialog.dataset.compactMenu;
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   if(ropView)dialog.dataset.ropDashboard=spec.ropId?'detail':'overview';else delete dialog.dataset.ropDashboard;
@@ -177,7 +179,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   dialog.querySelector('[data-hub-heading-icon]').innerHTML=panel==='home'?'<img class="management-hub-diamond" src="'+assetBase+'assets/selo-qga-accredited-qmentum-diamond.png" alt="Diamond Qmentum" width="88" height="88" decoding="async">':icon(spec.icon);
   body.innerHTML=spec.items?'<div class="management-hub-grid">'+spec.items.map((entry,index)=>{
    const item=resolveItem(entry);
-   if(panel==='results'&&!folderControls?.admin()&&(!access[item.access]||!panelFolderAllowed('results')))return '';
+   if((panel==='results'||spec.parent==='results')&&!folderControls?.admin()&&
+      (!access[item.access]||!panelFolderAllowed('results')||!panelFolderAllowed(item.panel||item.route)))return '';
    if(item.access==='functional'&&access.functional!==true&&!folderControls?.admin())return '';
    if(item.access==='assignedGroups'&&access.assignedGroups!==true)return '';
    if(['groups','peopleManagement'].includes(item.access)&&!itemNavigable(item))return '';
@@ -203,7 +206,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    if(panels.enquetes.items.some(itemNavigable))refreshActivityProgress(ticket);
    else body.innerHTML='<p class="management-hub-empty" role="status">Nenhuma pesquisa disponível para o seu perfil.</p>';
   }
-  if(panel==='results'&&!folderControls?.admin()&&(!(access.satisfactionResults||access.peopleIndicators)||!panelFolderAllowed(panel))) {
+  if((panel==='results'||spec.parent==='results')&&!folderControls?.admin()&&
+     (!panelFolderAllowed(panel)||!spec.items.some(item=>access[item.access]&&panelFolderAllowed(item.panel||item.route)))) {
    body.innerHTML='<p class="management-hub-empty" role="status">Não há resultados disponíveis para este acesso.</p>';
   }
   if(!panelFolderAllowed(panel)&&!navigationOnly.includes(panel)&&!spec.items){

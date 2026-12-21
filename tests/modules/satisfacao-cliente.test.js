@@ -45,7 +45,10 @@ const setup=()=>{
 };
 
 test('atalho e rota direta protegidos, sem nova entrada na Home ou na FB',()=>{
- const link=governancePanels.results.items.find(item=>item.route==='modulo/'+manifest.id);
+ const category=governancePanels.results.items.find(item=>item.panel==='qualityIndicators');
+ assert.equal(category.label,'INDICADORES DA QUALIDADE');
+ assert.equal(governancePanels[category.panel].parent,'results');
+ const link=governancePanels[category.panel].items.find(item=>item.route==='modulo/'+manifest.id);
  assert.equal(link.access,'satisfactionResults');
  assert.deepEqual([...satisfactionActions].sort(),[...manifest.actions,'satisfaction.phaseCatalog','satisfaction.phaseEligibility','satisfaction.phaseStatus'].sort());
  assert.equal(manifest.actions.some(action=>action.startsWith('satisfaction.phase')),false);

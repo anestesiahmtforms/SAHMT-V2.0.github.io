@@ -1,5 +1,5 @@
 import {phaseOneHash} from './phase-one-link.js';
-import {isPhaseOne} from '../communication/phase-one.js';
+import {isPhaseOne,reportsFor} from '../communication/phase-one.js';
 import {deployment} from './deployment-context.js';
 import {trainingActivityRoute} from './training-activity-route.js';
 import {validTrainingFolderPath} from './html-training-folders.js';
@@ -36,7 +36,12 @@ export function activityDestination(activity, messageId) {
 
 export function activityBreadcrumb(activity) {
   if (!activity?.title) return '';
-  if(isPhaseOne(activity))return ['Home','Governança','INDICADORES - SAHMT',activity.title].join(' › ');
+  if(isPhaseOne(activity)){
+    const reports=reportsFor(activity.id);
+    const folder=reports.length>1?'Indicadores Administrativos e Indicadores da Qualidade':
+      reports[0].module==='satisfacao-cliente'?'Indicadores da Qualidade':'Indicadores Administrativos';
+    return ['Home','Governança','INDICADORES - SAHMT',folder,activity.title].join(' › ');
+  }
   const folders = validTrainingFolderPath(activity.folderPath) ? activity.folderPath : [];
   const section = activity.kind === 'TRAINING'
     ? ['Grupos de Gestão', 'Gestão de Documentos', ...folders]

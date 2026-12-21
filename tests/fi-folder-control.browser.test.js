@@ -29,7 +29,7 @@ window.openHub=(initialPanel='home',mode='admin')=>{
  cleanup?.();role=mode;
  cleanup=mountManagementHub(panel,{initialPanel,displayName:'Equipe',folderControls:controls,
    folderAllowed:id=>controls.admin()||state(id)==='active',folderState:state,communicationAllowed:true,climateEnabled:true,
-   access:{functional:true,records:true,groups:true,results:true,satisfactionResults:true,fiControl:controls.admin(),professional:true,participantSurveys:true,
+   access:{functional:true,records:true,groups:true,results:true,satisfactionResults:true,peopleIndicators:true,fiControl:controls.admin(),professional:true,participantSurveys:true,
     surveyDirectory:true,epidemiological:true,clientSatisfaction:true,qmentum:true,institutionalSurveys:true,yearEndSchedule:true,vacations2027:true},
    readActivityProgress:key=>{window.progress.push(key);return 'complete';},isSurveySessionCurrent:()=>true,
    onExit:()=>window.routes.push('home'),onNavigate:route=>window.routes.push(route)});
@@ -90,6 +90,8 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  await page.locator('[data-hub-item="3"]').click();
  assert.equal(await toggle('indicadores/satisfacao-cliente').getAttribute('aria-checked'),'false');
  await page.locator('[data-hub-item="0"]').click();
+ assert.equal(await page.locator('#management-hub-title').textContent(),'INDICADORES DA QUALIDADE');
+ await page.locator('[data-hub-item="0"]').click();
  assert.deepEqual(await page.evaluate(()=>window.routes),['modulo/satisfacao-cliente']);
  for(const role of ['team','member']){
   await show('home',role);
@@ -100,6 +102,37 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
   assert.equal(await page.locator('dialog').getAttribute('data-panel'),'home');
  }
  await show('home');await click('indicadores','active');
+ for(const role of ['admin','member']){
+  for(const [width,height] of [[320,568],[390,844],[740,360],[1280,850]]){
+   await page.setViewportSize({width,height});
+   await show('results',role);
+   for(const [panel,title,route] of [
+    ['qualityIndicators','INDICADORES DA QUALIDADE','modulo/satisfacao-cliente'],
+    ['administrativeIndicators','INDICADORES ADMINISTRATIVOS','modulo/indicadores-pessoas']]){
+    const centered=async()=>{
+     const view=await page.locator('dialog[open]').evaluate(el=>{
+      const r=el.getBoundingClientRect(),body=el.querySelector('.management-hub-body');
+      return Math.abs(r.x+r.width/2-innerWidth/2)<2&&Math.abs(r.y+r.height/2-innerHeight/2)<2&&
+       r.height<=Math.min(390,innerHeight)&&body.scrollWidth<=body.clientWidth+1&&
+       [...el.querySelectorAll('.management-hub-label')].every(label=>label.scrollHeight<=label.closest('button').clientHeight+1);
+     });
+     assert.equal(view,true,[role,width,height,panel].join(' '));
+     assert.equal(await page.locator('.management-hub-footer button').count(),1);
+    };
+    await centered();
+    if(process.env.SAHMT_FOLDER_SHOTS&&width===320)await page.screenshot({path:'.local-preview/indicator-results-'+role+'-'+engine.name()+'.png'});
+    await page.getByRole('button',{name:title,exact:true}).click();
+    assert.equal(await page.locator('dialog[open]').getAttribute('data-panel'),panel);
+    await centered();
+    if(process.env.SAHMT_FOLDER_SHOTS&&width===320)await page.screenshot({path:'.local-preview/indicator-'+panel+'-'+role+'-'+engine.name()+'.png'});
+    await page.locator('[data-hub-item="0"]').click();
+    assert.equal(await page.evaluate(()=>window.routes.at(-1)),route);
+    await page.locator('[data-hub-back]').click();
+    assert.equal(await page.locator('dialog[open]').getAttribute('data-panel'),'results');
+   }
+  }
+ }
+ await page.setViewportSize({width:375,height:667});
  await show('enquetes');await click('consultas/pesquisas/clima','inactive');
  await page.evaluate(()=>window.progress=[]);
  await show('enquetes');assert.ok(!(await page.evaluate(()=>window.progress)).includes('climate'));

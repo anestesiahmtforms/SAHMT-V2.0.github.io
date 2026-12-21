@@ -322,7 +322,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await visible('.sat-pick');
   await checkBackBanner();
   await click('Voltar');
-  await page.waitForURL('**/#/management-hub/results');
+  await page.waitForURL('**/#/management-hub/qualityIndicators');
   assert.deepEqual(errors,[]);
  });
 }

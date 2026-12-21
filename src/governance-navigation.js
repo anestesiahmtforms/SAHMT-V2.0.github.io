@@ -74,7 +74,13 @@ export const governancePanels={
   title,icon:'indicators',parent:'strategicIndicators',access:'records'
  }])),
  results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',items:[
-  {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'},
+  {label:'INDICADORES DA QUALIDADE',icon:'results',panel:'qualityIndicators',access:'satisfactionResults'},
+  {label:'INDICADORES ADMINISTRATIVOS',icon:'groups',panel:'administrativeIndicators',access:'peopleIndicators'}
+ ]},
+ qualityIndicators:{title:'INDICADORES DA QUALIDADE',icon:'results',parent:'results',access:'satisfactionResults',items:[
+  {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'}
+ ]},
+ administrativeIndicators:{title:'INDICADORES ADMINISTRATIVOS',icon:'groups',parent:'results',access:'peopleIndicators',items:[
   {label:'INDICADORES-GESTÃO DE PESSOAS',icon:'groups',route:'modulo/indicadores-pessoas',access:'peopleIndicators'}
  ]},
  surveys:{title:'PESQUISAS - SAHMT',icon:'surveys',parent:'home',items:[
@@ -120,6 +126,8 @@ export const governancePanelFolders={biosafety:'consultas/biosseguranca',vaccina
 Object.assign(governancePanelFolders,{
  managementGroups:'gestao',peopleManagement:'gestao/area-gestao-de-pessoas',
  'functional-evaluation':'gestao/area-gestao-de-pessoas/avaliacao',
+ // Each new category uses its report's existing switch, including prior suspensions.
+ qualityIndicators:'indicadores/satisfacao-cliente',administrativeIndicators:'indicadores/gestao-pessoas',
  'modulo/satisfacao-cliente':'indicadores/satisfacao-cliente',
  'modulo/indicadores-pessoas':'indicadores/gestao-pessoas',
  enquetes:'consultas/enquetes',consultations:'consultas/escalas',tools:'consultas/pesquisas/ferramentas',
