@@ -159,7 +159,7 @@
 .management-area-dialog.management-area-dialog--document-library{position:fixed;inset:0;box-sizing:border-box;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden}
 .management-area-dialog.management-area-dialog--document-library[open]{display:flex;align-items:center;justify-content:center;gap:0}
 .management-area-dialog--document-library::backdrop{background:#041c3099;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
-.management-document-banner{box-sizing:border-box;display:flex;flex-direction:column;flex:0 1 auto;gap:8px;width:90vw;max-width:90vw;height:auto;max-height:90dvh;min-height:0;padding:16px;border:1px solid #ddcba9;border-radius:18px;background:#f6eddd;box-shadow:0 20px 70px #001b3570;overflow:hidden}
+.management-document-banner{box-sizing:border-box;display:flex;flex-direction:column;flex:0 1 auto;gap:var(--banner-control-gap,10px);width:90vw;max-width:90vw;height:auto;max-height:90dvh;min-height:0;padding:16px;border:1px solid #ddcba9;border-radius:18px;background:#f6eddd;box-shadow:0 20px 70px #001b3570;overflow:hidden}
 .management-document-banner>.management-area-dialog__header{flex:0 0 auto}
 .management-area-dialog--catalog-banner .management-area-dialog__header{display:none}
 .management-document-banner>.management-area-dialog__body{display:block;flex:0 1 auto;min-width:0;min-height:0;width:100%;height:auto;margin:0;overflow:auto;scrollbar-gutter:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:transparent}
@@ -183,7 +183,7 @@
 /* Final document folders fit together in one stationary banner. */
 .management-area-dialog--leaf-banner .management-area-dialog__body{overflow:hidden}
 .management-document-banner .ht-leaf-catalog:has([data-training-activity-toggle]){--ht-leaf-controls:20px}
-.management-document-banner .ht-leaf-catalog .ht-browser-grid.ht-compact-documents{--ht-row-height:clamp(16px,calc((90dvh - 180px - var(--ht-leaf-controls,0px)) / var(--ht-document-count) - 4px),44px);grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:var(--ht-row-height);gap:4px;padding:4px 2px 6px;overflow:hidden}
+.management-document-banner .ht-leaf-catalog .ht-browser-grid.ht-compact-documents{--ht-spacing:clamp(5px,calc((90dvh - 180px - var(--ht-leaf-controls,0px)) / var(--ht-document-count) - 44px),var(--banner-control-gap,10px));--ht-row-height:clamp(16px,calc((90dvh - 180px - var(--ht-leaf-controls,0px)) / var(--ht-document-count) - var(--ht-spacing)),44px);grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:var(--ht-row-height);gap:var(--ht-spacing);padding:4px 2px 6px;overflow:hidden}
 .management-document-banner .ht-leaf-catalog .ht-head{margin:0 0 8px;padding:0 0 8px}
 .management-document-banner .ht-leaf-catalog .ht-head h2{font-size:clamp(12px,3.5vw,16px);white-space:nowrap;line-height:1.2}
 .management-document-banner .ht-leaf-catalog .ht-head:has([data-training-activity-toggle]) h2{white-space:normal}
@@ -201,8 +201,8 @@
 @media(hover:hover){.management-document-banner .html-trainings .ht-compact-documents button.ht-document-folder:hover{transform:none;box-shadow:0 2px 0 var(--folder-deep)}}
 
 @media(max-height:500px){
- .management-area-dialog--leaf-banner .management-document-banner{padding:10px;gap:4px}
- .management-document-banner .ht-leaf-catalog .ht-browser-grid.ht-compact-documents{--ht-row-height:clamp(12px,calc((90dvh - 130px - var(--ht-leaf-controls,0px)) / var(--ht-document-rows) - 4px),40px);grid-template-columns:repeat(2,minmax(0,1fr))}
+ .management-area-dialog--leaf-banner .management-document-banner{padding:10px;gap:6px}
+ .management-document-banner .ht-leaf-catalog .ht-browser-grid.ht-compact-documents{--ht-spacing:6px;--ht-row-height:clamp(12px,calc((90dvh - 130px - var(--ht-leaf-controls,0px)) / var(--ht-document-rows) - var(--ht-spacing)),40px);grid-template-columns:repeat(2,minmax(0,1fr))}
  .management-document-banner .ht-leaf-catalog .ht-head{margin-bottom:4px;padding-bottom:4px}
  .management-document-banner .ht-leaf-catalog .ht-head h2{font-size:12px}
  .management-area-dialog--leaf-banner .management-area-dialog__footer{padding-top:4px}

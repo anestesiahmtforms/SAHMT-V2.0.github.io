@@ -351,7 +351,7 @@ body:has(.functional-dialog[open]) { overflow: hidden; overscroll-behavior: none
   --score-card-border: #bddcf4;
   --score-card-accent: #246b9a;
   padding: .85rem 1rem;
-  margin: .75rem 0;
+  margin: var(--banner-gap, 16px) 0;
   border: 1px solid var(--score-card-border);
   border-left: 4px solid var(--score-card-accent);
   border-radius: .85rem;
@@ -516,12 +516,12 @@ dialog:is(.functional-ranking-chooser,.functional-ranking-list,.functional-ranki
 [data-ranking-chooser][hidden], [data-ranking-results][hidden], [data-activity-banner][hidden], [data-ranking-person-name][hidden] { display: none; }
 .functional-ranking-chooser .functional-detail-icon { display: none; }
 .functional-ranking-chooser [data-fk-ranking-title] { font-size: clamp(1.05rem, 3.8vw, 1.35rem); }
-.functional-ranking-chooser > .functional-detail-body { padding: 12px; }
-.functional-ranking-chooser h3 { margin: 0 0 10px; text-align: center; font-size: .95rem; }
-.functional-ranking-chooser .functional-ranking-groups { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.functional-ranking-chooser > .functional-detail-body { padding: var(--banner-inset, 16px); }
+.functional-ranking-chooser h3 { margin: 0 0 var(--banner-gap, 14px); text-align: center; font-size: .95rem; }
+.functional-ranking-chooser .functional-ranking-groups { grid-template-columns: minmax(0, 1fr); gap: var(--banner-gap, 14px); }
 .functional-ranking-chooser .functional-ranking-groups button { min-height: 44px; padding: 6px 10px; font-size: .9rem; line-height: 1.25; }
-.functional-ranking-list > .functional-detail-body { padding: 10px; overflow-y: auto; }
-.functional-activity-ranking { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.functional-ranking-list > .functional-detail-body { padding: var(--banner-gap, 14px); overflow-y: auto; }
+.functional-activity-ranking { display: grid; gap: var(--banner-control-gap, 10px); list-style: none; margin: 0; padding: 0; }
 .functional-ranking-member {
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr) auto;
@@ -605,7 +605,7 @@ dialog#fk-detail.functional-activity-banner[open] {
 #fk-detail.functional-activity-banner > header { display:grid; justify-items:center; padding:12px; gap:5px; }
 .functional-activity-banner .functional-detail-icon { display:none; }
 #fk-detail.functional-activity-banner > .functional-detail-body { padding:12px; min-width:0; overflow-y:auto; }
-.functional-activity-banner .functional-score-topic-card { padding:0; margin:0 0 10px; }
+.functional-activity-banner .functional-score-topic-card { padding:0; margin:0 0 var(--banner-gap, 16px); }
 .functional-activity-banner .functional-score-topic-card h4 { margin:0; }
 dialog#fk-detail.functional-activity-banner.functional-ranking-person[open] {
   height: fit-content !important;

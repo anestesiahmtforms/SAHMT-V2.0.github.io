@@ -10,8 +10,8 @@
 .event-report{margin-top:14px;padding:16px}.report-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.report-mode button{min-height:44px;padding:8px;border:1px solid #c8d8df;border-radius:11px;background:#fff;color:#1762a1;font-size:.7rem;font-weight:900}.report-mode button[aria-pressed="true"]{border-color:#1762a1;background:#1762a1;color:#fff}.report-period{display:flex;align-items:end;gap:9px;margin-top:12px}.report-period label{display:grid;flex:1;gap:5px;color:#526578;font-size:.76rem;font-weight:800}.report-period input{min-height:42px;padding:8px;border:1px solid #b9ccd5;border-radius:10px;background:#fff;color:var(--ink);font:inherit}.report-period .secondary-button{min-height:42px;padding:8px 10px;white-space:nowrap}.report-period button:disabled{opacity:.45;cursor:not-allowed}
 .event-record-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px}.event-history{margin-top:8px;padding:10px;border-left:3px solid #1762a1;border-radius:8px;background:#f3f8fa}.event-history ol,.event-history ul{display:grid;gap:8px;margin:0;padding-left:1.2rem}.event-history li{padding:4px 0}.event-history li strong,.event-history li small{display:block}.event-history li small{margin-top:3px;color:#526578;font-size:.72rem;line-height:1.4}
 .event-report-period-heading{margin:0 0 6px;color:#123c60;font-size:.92rem;font-weight:900;text-align:center;text-transform:capitalize}.event-registration{padding-top:6px;border-top:1px solid #e2ebef;color:#1762a1!important;font-weight:800}.event-history>strong{display:block;margin-bottom:6px;color:#123c60}.event-history ol{gap:7px}.event-history li>strong{color:#1762a1}.event-history ul{gap:4px;margin-top:5px}.event-history ul li{padding:0}.event-history ul small{margin-top:2px}
-.event-record-banner-list{display:grid;gap:12px;margin:0;padding:0;list-style:none}
-.event-record-banner{display:grid;gap:8px;padding:12px;border:2px solid #71899b;border-radius:16px;background:linear-gradient(145deg,#f8fbfc,#eaf1f5);box-shadow:0 5px 13px #1432541a,inset 0 1px #ffffffd9}
+.event-record-banner-list{display:grid;gap:var(--banner-gap);margin:0;padding:0;list-style:none}
+.event-record-banner{display:grid;gap:var(--banner-control-gap);padding:var(--banner-gap);border:2px solid #71899b;border-radius:16px;background:linear-gradient(145deg,#f8fbfc,#eaf1f5);box-shadow:0 5px 13px #1432541a,inset 0 1px #ffffffd9}
 .event-record-banner--pending{border-color:#71899b;background:linear-gradient(145deg,#fffdf7,#fff5e2)}
 .event-history>ol>li{display:grid;gap:8px;margin:0;padding:10px;border:1px solid #71899b;border-radius:12px;background:linear-gradient(145deg,#f8fbfc,#edf3f6);box-shadow:0 3px 8px #14325414}
 .event-history>ol>li>ul{gap:6px;margin:0;padding:9px 10px 9px 1.45rem;border:1px solid #e6c7a8;border-radius:10px;background:linear-gradient(145deg,#fff8f0,#ffefdf)}
@@ -898,6 +898,43 @@ button:focus-visible,[role="button"]:focus-visible,input[type="button"]:focus-vi
 .app-shell--events .main-content{width:90%!important;max-width:none;margin-inline:auto}
 .app-shell--events .identity-card{flex:0 0 90%;width:90%;max-width:90%;margin-inline:auto}
 
+/* Espaçamento comum dos banners. Os menus com botões em relevo precisam
+   acomodar a sombra entre duas linhas, inclusive no celular. */
+:root {
+  --banner-inset: clamp(16px, 2.5dvh, 22px);
+  --banner-menu-gap: clamp(20px, 2.65dvh, 24px);
+  --banner-gap: clamp(14px, 2dvh, 18px);
+  --banner-control-gap: clamp(10px, 1.5dvh, 12px);
+}
+
+/* Menus e grupos de opções dentro dos banners, sem redimensionar campos,
+   tabelas, teclados, calendários ou botões de ativação da pasta. */
+:is(dialog[open], [role="dialog"], [role="alertdialog"]) :is(
+  .clinical-options, .dosimetry-years, .score-menu, .qm-entry-options,
+  .functional-source-grid, .functional-performance-actions, .event-schedule-choice-options,
+  .schedule-event-actions, .quiz-options, .rop-area-navigation
+), .functional-total-performance .functional-total-actions,
+.functional-evaluation--banner .functional-evaluation-actions { gap: var(--banner-gap); }
+
+:is(dialog[open], [role="dialog"], [role="alertdialog"]) :is(
+  .evaluation-actions, .evaluation-review-actions, .activity-score-review-actions,
+  .admin-user-actions, .app-updates-command__controls, .community-card-preview__actions,
+  .checklist-actions, .checklist-confirmation-actions,
+  .comm-actions, .contact-detail-actions, .dosimetry-actions, .event-record-actions,
+  .ht-actions, .ht-card-actions, .audit-tools, .label-record-actions,
+  .occurrence-ai-actions, .occurrence-poll-actions, .occurrence-result-actions,
+  .qm-actions, .qm-banner__actions, .quiz-nav, .reg-feedback-actions, .survey-actions,
+  .vac-upload-controls, .vacations-2027__simulation-actions, .year-end-fields
+), .sahmt-birthday .birthday-actions { gap: var(--banner-control-gap); }
+
+@media (max-height: 460px) {
+  :root {
+    --banner-inset: 12px;
+    --banner-gap: 12px;
+    --banner-control-gap: 9px;
+  }
+}
+
 /* Modais do ecossistema: 90% da tela, fixos e sem barra visível. */
 .app-shell dialog:not(:where(#checklist-station-dialog,.management-area-dialog,.management-document-dialog,.management-hub-dialog[data-compact-menu],.management-hub-dialog[data-panel="communication"],.management-hub-dialog[data-indicator-panel],.management-hub-dialog[data-panel="records"],.management-hub-dialog[data-panel="strategicIndicators"],.management-hub-dialog[data-panel="surveys"],.management-hub-dialog[data-panel="biosafety"],.management-hub-dialog[data-panel="enquetes"],.management-hub-dialog[data-panel="consultations"],.management-hub-dialog[data-panel="tools"],.management-hub-dialog[data-panel="anestheticPorte"],.management-hub-dialog[data-panel="neuroaxis"],[data-epidemiological] .survey-questions,.occurrence-followup,.reg-feedback,.sat-dialog.sat-compact)){position:fixed!important;inset:5vh 5vw!important;inset:5dvh 5vw!important;width:90vw!important;height:90vh!important;height:90dvh!important;max-width:90vw!important;max-height:90vh!important;max-height:90dvh!important;margin:0!important;box-sizing:border-box;overflow:auto!important;overscroll-behavior:contain;scrollbar-width:none}
 .app-shell dialog::-webkit-scrollbar,.app-shell dialog:not(:where(.management-hub-dialog[data-panel="professional"])) *:not(:where([data-epidemiological] .survey-question-body,.vac-scroll,[data-governance-content],.porte-table-scroll))::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
@@ -1510,7 +1547,7 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 
 /* Áreas de Gestão abrem sobre a página, com cabeçalho e fechamento fixos. */
 .management-area-dialog{position:fixed;inset:max(8px,5dvh,env(safe-area-inset-top)) 5vw max(8px,5dvh,env(safe-area-inset-bottom));box-sizing:border-box;width:90vw;max-width:960px;height:auto;max-height:none;margin:0 auto;padding:clamp(8px,2vw,16px);overflow:hidden;overscroll-behavior:none;border:2px solid #fff;border-radius:20px;background:linear-gradient(145deg,#fffaf0,#e6eff2);color:var(--ink);box-shadow:0 22px 70px #001b3577}
-.management-area-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px}
+.management-area-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:var(--banner-control-gap)}
 .management-area-dialog::backdrop{background:#041c30c9;backdrop-filter:blur(3px)}
 .management-area-dialog__header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:4px 2px 9px;border-bottom:1px solid #c7d9e1}
 .management-area-dialog__header h2{margin:0;font-size:clamp(.88rem,3.4vw,1.1rem);letter-spacing:.04em}
@@ -1980,7 +2017,7 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 #checklist-station-dialog .checklist-maintenance-date.is-overdue input{color:#b42323;-webkit-text-fill-color:#b42323;border-color:#d89b9b}
 #checklist-station-dialog .checklist-maintenance-alert{padding:8px;border-radius:9px;background:#ffe07a;color:#76500f;font-size:.82rem;font-weight:950}
 #checklist-station-dialog [data-checklist-maintenance-alert][hidden]{display:none!important}
-#checklist-station-dialog .checklist-station-banner-actions{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;align-items:start;gap:12px;min-width:0;max-width:100%}
+#checklist-station-dialog .checklist-station-banner-actions{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;align-items:start;gap:var(--banner-gap);min-width:0;max-width:100%}
 #checklist-station-dialog .checklist-admin-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #checklist-station-dialog [data-checklist-maintenance-edit]{grid-column:1/-1}
 #checklist-station-dialog .checklist-admin-actions button{min-height:44px;font-size:.85rem}
@@ -2141,7 +2178,7 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 .occurrence-groups>.occurrence-group{padding:7px 10px}
 .occurrence-analysis-menu{background:#dcecf6;border-color:#9ebfd3}
 .occurrence-menu>[hidden]{display:none}
-.occurrence-menu-choices{display:grid;gap:var(--occurrences-gap,8px);min-width:0}
+.occurrence-menu-choices{display:grid;gap:var(--banner-control-gap);min-width:0}
 .occurrence-menu .occurrence-menu-choice{min-height:52px}
 .occurrence-menu .occurrence-menu-choice--registration{background:linear-gradient(145deg,#fff7d9,#f5d47c);border-color:#e3c174;color:#573c16}
 .occurrence-menu .occurrence-menu-choice--analysis{background:linear-gradient(145deg,#edfaff,#b8daf4);border-color:#9bbfe0;color:#153d67}

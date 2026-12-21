@@ -72,14 +72,14 @@
   height: fit-content;
   max-height: calc(100dvh - 24px);
   margin: auto;
-  padding: 10px;
-  gap: 8px;
+  padding: var(--banner-inset, 16px);
+  gap: var(--banner-gap, 14px);
 }
 .management-area-dialog--people-menu .management-area-dialog__header { justify-content: center; padding: 2px 0 5px; text-align: center; }
 .management-area-dialog--people-menu .management-area-dialog__body { scrollbar-gutter: auto; }
 .management-area-dialog--people-menu .management-area-dialog__body > .quick-form { display: none; }
 .management-area-dialog--people-menu #management-area-detail { display: grid; gap: 8px; border: 0; padding: 0; background: transparent; }
-#management-people-items { display: grid; gap: 8px; }
+#management-people-items { display: grid; gap: var(--banner-gap, 14px); }
 #management-people-items :is(a,button) {
   display: flex;
   align-items: center;
@@ -396,7 +396,7 @@ dialog.mp-picker::backdrop{background:#10293888}
 #management-groups-dialog #module-content {margin:0;min-height:0;height:100%;display:flex;flex-direction:column}
 #management-groups-dialog .area-grid {
   display:grid;flex:1 0 auto;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);
-  gap:clamp(7px,1.15dvh,12px);
+  gap:var(--banner-gap,14px);
 }
 #management-groups-dialog .management-area-card {
   --tint:#dfedff;--edge:#c5daf2;
@@ -441,12 +441,12 @@ dialog.mp-picker::backdrop{background:#10293888}
 }
 @media(max-height:700px) {
   #management-groups-dialog .management-area-icon {display:none}
-  #management-groups-dialog .area-grid {grid-auto-rows:auto;gap:6px}
+  #management-groups-dialog .area-grid {grid-auto-rows:auto;gap:var(--banner-control-gap,10px)}
   #management-groups-dialog .management-groups-scroll {padding:8px}
   #management-groups-dialog .management-area-card {border-radius:12px}
 }
 @media(orientation:landscape) and (max-height:540px) {
-  #management-groups-dialog .area-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  #management-groups-dialog .area-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   #management-groups-dialog .management-area-card strong {font-size:.78rem}
   #management-groups-dialog .management-groups-header {padding:7px}
   #management-groups-dialog .management-groups-footer {display:flex;gap:6px}
@@ -454,13 +454,13 @@ dialog.mp-picker::backdrop{background:#10293888}
   #management-groups-dialog #management-actions-open {flex:2}
 }
 @container groups-list (max-height:710px) {
-  #management-groups-dialog .area-grid {gap:8px}
+  #management-groups-dialog .area-grid {gap:var(--banner-control-gap,10px)}
   #management-groups-dialog .management-area-card {gap:3px;padding:3px 5px}
   #management-groups-dialog .management-area-icon {width:23px;height:23px}
   #management-groups-dialog .management-area-card strong {font-size:clamp(.8rem,3.5vw,.9rem)}
 }
 @container groups-list (max-height:560px) {
-  #management-groups-dialog .area-grid {gap:6px}
+  #management-groups-dialog .area-grid {gap:8px}
   #management-groups-dialog .management-area-icon {width:19px;height:19px}
   #management-groups-dialog .management-area-card strong {font-size:.8rem}
 }
@@ -474,7 +474,7 @@ dialog.mp-picker::backdrop{background:#10293888}
   border:1px solid #d8cba8;border-radius:20px;background:#f7fafc;color:#143254;padding:14px;
 }
 #management-actions::backdrop {background:#061f36b8}
-#management-actions[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
+#management-actions[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:var(--banner-gap,16px)}
 #management-actions-title {text-align:center;font-size:1.1rem;line-height:1.25;margin:0}
 #management-actions .management-actions-body {min-width:0;overflow:auto;overscroll-behavior:contain;padding:3px 2px 6px}
 #management-actions #management-evaluation-access:empty {display:none}
@@ -487,8 +487,8 @@ dialog.mp-picker::backdrop{background:#10293888}
 }
 #management-actions .mp-board summary {background:#dcebf6;color:#143254;border:1px solid #abc6d9}
 #management-actions .mp-board summary::-webkit-details-marker {display:none}
-#management-actions #management-program-board > .mp-assign-launch {margin-bottom:12px}
-#management-actions #management-evaluation-access:not(:empty):has(+ #management-program-board:not(:empty)) {margin-bottom:12px}
+#management-actions #management-program-board > .mp-assign-launch {margin-bottom:var(--banner-gap,16px)}
+#management-actions #management-evaluation-access:not(:empty):has(+ #management-program-board:not(:empty)) {margin-bottom:var(--banner-gap,16px)}
 #management-actions > [data-actions-back] {margin:0;width:100%;min-height:44px}
 #management-actions:has(.mp-board[open]) {width:min(860px,100vw - 16px)!important;padding:10px}
 #management-actions:has(.mp-board[open]) :is(#management-actions-title,#management-evaluation-access,.mp-assign-launch) {display:none}
@@ -506,11 +506,11 @@ dialog.mp-picker::backdrop{background:#10293888}
 }
 @media(max-height:380px){
   #management-actions {padding:8px}
-  #management-actions[open] {gap:6px}
+  #management-actions[open] {gap:var(--banner-control-gap,10px)}
   #management-actions :is(.evaluation-management-launch,.mp-assign-launch,.mp-board summary) {min-height:44px}
 }
 .mp-dialog .mp-grid {
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(5px,1dvh,10px);
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--banner-control-gap,10px);
 }
 .mp-dialog .mp-grid button {
   min-width:0;min-height:clamp(44px,9.8dvh,84px);padding:4px 6px;gap:6px;border-radius:13px;
@@ -535,10 +535,10 @@ dialog.mp-picker::backdrop{background:#10293888}
 @media (orientation:portrait),(min-height:541px) {
   .mp-dialog #management-area-detail:has(.mp-grid) {height:100%}
   .mp:has(>.mp-grid):not(:has(.mp-summary[open])) {
-    height:100%;grid-template-rows:auto auto minmax(244px,1fr) auto auto;
+    height:100%;grid-template-rows:auto auto minmax(268px,1fr) auto auto;
   }
   .mp-dialog .mp-grid {
-    align-self:stretch;grid-template-rows:repeat(5,minmax(44px,1fr));gap:clamp(6px,1dvh,12px);
+    align-self:stretch;grid-template-rows:repeat(5,minmax(44px,1fr));gap:var(--banner-control-gap,10px);
   }
   .mp-dialog .mp-grid button {min-height:44px}
   .mp-dialog .mp-grid button span {font-size:clamp(.82rem,3.65vw,1rem)}
@@ -551,7 +551,7 @@ dialog.mp-picker::backdrop{background:#10293888}
 }
 .mp-dialog:has(.mp-grid) .management-area-dialog__body {scrollbar-gutter:auto}
 .mp-dialog:has(.mp-grid) #management-area-detail {padding:0}
-.mp:has(>.mp-grid) {grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:6px;align-items:center}
+.mp:has(>.mp-grid) {grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--banner-control-gap,10px);align-items:center}
 .mp:has(>.mp-grid)>* {grid-column:1/-1}
 .mp:has(>.mp-grid)>[data-program=legacy] {grid-column:1}
 .mp:has(>.mp-grid)>[data-program=legacy]~[data-program=refresh] {grid-column:2;grid-row:4}
@@ -572,7 +572,7 @@ dialog.mp-picker::backdrop{background:#10293888}
   .mp-dialog .mp-grid button {min-height:44px;padding:2px 4px}
 }
 @media(orientation:landscape) and (max-height:540px) {
-  .mp-dialog .mp-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+  .mp-dialog .mp-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
   .mp-dialog .mp-grid button span {font-size:.78rem}
 }
 .mp:has(>.mp-grid)>.mp-period label {white-space:nowrap;width:auto}

@@ -23,5 +23,21 @@ test('vaccination starts with a highlighted centered period and the vaccine ques
 });
 
 test('FE exposes vaccination directly and has no dosimetry or Biossegurança button',async()=>{
- const browser=await chromium.launch(launch);try{const page=await browser.newPage();await page.goto(base+'?hub');await page.locator('.management-hub-dialog[data-panel="institutional"]').waitFor();assert.equal(await page.getByRole('button',{name:'BIOSSEGURANÇA',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:/DOSIMETRIA/}).count(),0);await page.getByRole('button',{name:'MEU HISTÓRICO VACINAL',exact:true}).click();await page.locator('[data-vac-year]:enabled').waitFor();await page.getByRole('button',{name:'VOLTAR',exact:true}).click();await page.locator('.management-hub-dialog[data-panel="institutional"]').waitFor();}finally{await browser.close();}
+ const browser=await chromium.launch(launch);
+ try{
+  const page=await browser.newPage({viewport:{width:375,height:667}});
+  await page.goto(base+'?hub');
+  const menu=page.locator('.management-hub-dialog[data-panel="enquetes"]');
+  await menu.waitFor();
+  assert.equal(await page.getByRole('button',{name:'BIOSSEGURANÇA',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:/DOSIMETRIA/}).count(),0);
+  await page.getByRole('button',{name:'MEU HISTÓRICO VACINAL',exact:true}).click();
+  await page.locator('[data-vac-year]:enabled').waitFor();
+  await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
+  await menu.waitFor();
+  assert.ok(await menu.locator('.management-hub-grid').evaluate(grid=>{
+    const [first,second]=grid.children;
+    return second.getBoundingClientRect().top-first.getBoundingClientRect().bottom>=19;
+  }));
+ }finally{await browser.close();}
 });

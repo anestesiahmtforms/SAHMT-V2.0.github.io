@@ -125,6 +125,10 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await checkBackBanner();
   assert.equal(await page.getByRole('group',{name:'Semestre'}).getByRole('button').count(),2);
   assert.equal(await page.locator('.sat-pick select').count(),0);
+  assert.ok(await page.locator('.sat-semesters').evaluate(el=>{
+    const [first,second]=[...el.children].map(b=>b.getBoundingClientRect());
+    return second.left-first.right>=14&&el.closest('dialog').querySelector('.sat-footer button').getBoundingClientRect().top-first.bottom>=24;
+  }));
   if(width<600){
     await page.setViewportSize({width:height,height:width});
     await checkBackBanner();
@@ -145,6 +149,10 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   const second=page.getByRole('button',{name:/^FASE II - PLANO DE AÇÃO E RESULTADOS/});
   const background=el=>el.evaluate(b=>getComputedStyle(b).backgroundColor);
   const fits=async()=>assert.ok(await page.locator('.sat-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  assert.ok(await page.locator('.sat-end').evaluate(el=>{
+    const [first,second]=el.querySelectorAll('.sat-phase');
+    return second.getBoundingClientRect().top-first.getBoundingClientRect().bottom>=14;
+  }));
   assert.equal(await second.isDisabled(),true);
   assert.equal(await background(second),'rgb(251, 213, 210)');
   assert.equal(await background(first),'rgb(255, 227, 155)');
@@ -372,6 +380,10 @@ test('Banner conjunto em tela pequena abre as quatro edições corretas e acompa
   await page.goto('https://test.invalid/');
   await page.getByText('1 de 4 ciências registradas').waitFor();
   assert.equal(await page.locator('.sat-indicators .sat-completed').count(),1);
+  assert.ok(await page.locator('.sat-indicators').evaluate(el=>{
+    const rows=[...el.children].map(b=>b.getBoundingClientRect());
+    return rows.every((row,i)=>!i||row.top-rows[i-1].bottom>=14);
+  }));
   const back=()=>page.getByRole('button',{name:'Voltar',exact:true}).click();
   for(const [i,period] of ['pessoas-2026-climate','pessoas-2026-stress','2026-1'].entries()){
     await page.locator('.sat-indicators .sat-pending').first().click();

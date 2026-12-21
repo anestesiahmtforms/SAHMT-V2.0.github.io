@@ -136,9 +136,9 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     const indicators=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'6. Indicadores – SAHMT'})});
     assert.equal(await indicators.getByLabel('Ciência individual da análise final').inputValue(),'');
     assert.equal(await indicators.getByText(/Sem regra publicada/).count(),5);
-    assert.equal(await indicators.getByLabel(/Satisfação do cliente · ciência do resultado semestral/).getAttribute('min'),'1');
-    assert.equal(await indicators.getByLabel(/Satisfação do cliente · ciência das ações liberadas/).getAttribute('min'),'1');
-    assert.equal(await indicators.getByLabel(/Satisfação do cliente · mínimo por interação avaliada/).getAttribute('min'),'0');
+    assert.equal(await indicators.getByLabel(/Indicadores · Fase I · resposta correta/).getAttribute('min'),'1');
+    assert.equal(await indicators.getByLabel(/Indicadores · Fase II · ciência das ações liberadas/).getAttribute('min'),'1');
+    assert.equal(await indicators.getByLabel(/Indicadores · Fase I · mínimo por sugestão avaliada/).getAttribute('min'),'0');
     const indicatorRules=await indicators.locator('dl').innerText();
     assert.match(indicatorRules,/Rodada de análise em equipe[\s\S]*\+1 para quem participa e −1 para quem não participa/);
     assert.match(indicatorRules,/Rodada de ciência em equipe[\s\S]*\+1 para quem dá ciência e −1 para quem fica pendente/);

@@ -112,7 +112,11 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
     const centered=async()=>{
      const view=await page.locator('dialog[open]').evaluate(el=>{
       const r=el.getBoundingClientRect(),body=el.querySelector('.management-hub-body');
+      const rows=[...el.querySelectorAll('.management-hub-button')].map(b=>b.getBoundingClientRect());
+      const back=el.querySelector('[data-hub-back]').getBoundingClientRect();
       return Math.abs(r.x+r.width/2-innerWidth/2)<2&&Math.abs(r.y+r.height/2-innerHeight/2)<2&&
+       rows.length>0&&rows.every((row,i)=>!i||row.top-rows[i-1].bottom>=19)&&
+       back.top-rows.at(-1).bottom>=22&&back.bottom<=r.bottom&&
        r.height<=Math.min(390,innerHeight)&&body.scrollWidth<=body.clientWidth+1&&
        [...el.querySelectorAll('.management-hub-label')].every(label=>label.scrollHeight<=label.closest('button').clientHeight+1);
      });
@@ -136,6 +140,10 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  await show('enquetes');await click('consultas/pesquisas/clima','inactive');
  await page.evaluate(()=>window.progress=[]);
  await show('enquetes');assert.ok(!(await page.evaluate(()=>window.progress)).includes('climate'));
+ assert.ok(await page.locator('.management-hub-grid').evaluate(grid=>{
+  const [first,second]=grid.children;
+  return second.getBoundingClientRect().top-first.getBoundingClientRect().bottom>=19;
+ }));
  if(process.env.SAHMT_FOLDER_SHOTS)await page.screenshot({path:'.local-preview/folder-surveys-'+engine.name()+'.png'});
  await show('enquetes','member');
  assert.equal(await page.locator('[data-hub-item="1"]').count(),0);

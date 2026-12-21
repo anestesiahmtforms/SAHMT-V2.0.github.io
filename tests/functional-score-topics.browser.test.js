@@ -53,6 +53,10 @@ test('o banner central mantém o título e o retorno fixos enquanto os temas abr
       const box=await page.locator('dialog').boundingBox();
       assert.ok(Math.abs(box.x+box.width/2-width/2)<2&&Math.abs(box.y+box.height/2-height/2)<2);
       const back=page.getByRole('button',{name:'Voltar aos integrantes'});
+      assert.ok(await page.locator('[data-activity-banner]').evaluate(host=>{
+        const [first,second]=host.querySelectorAll('.functional-score-topic-card');
+        return second.getBoundingClientRect().top-first.getBoundingClientRect().bottom>=12;
+      }));
       const education=page.getByRole('button',{name:/Educação Continuada.*12 pontos/});
       await education.click();
       assert.ok(await page.getByText(ead.label).isVisible());

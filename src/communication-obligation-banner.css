@@ -2,11 +2,11 @@
 .communication-obligation::backdrop{background:transparent;pointer-events:none}
 .communication-obligation *{box-sizing:border-box}
 .communication-obligation__move{display:block;width:100%;min-height:28px;padding:6px 8px;background:#84340f;color:white;font:700 11px/1.3 system-ui;cursor:move;touch-action:none;text-align:left}
-.communication-obligation__content{padding:8px;display:grid;gap:5px}
+.communication-obligation__content{padding:12px;display:grid;gap:8px}
 .communication-obligation p{margin:0;overflow-wrap:anywhere;font-size:12px}
 .communication-obligation p:empty{display:none}
-.communication-obligation [data-activity-list]{display:grid;gap:8px;list-style:none;margin:0;padding:0}
-.communication-obligation [data-activity-list] li{display:grid;gap:3px}
+.communication-obligation [data-activity-list]{display:grid;gap:var(--banner-control-gap,10px);list-style:none;margin:0;padding:0}
+.communication-obligation [data-activity-list] li{display:grid;gap:6px}
 .communication-obligation [data-open]{display:block;width:100%;font:700 12px/1.25 system-ui;min-height:44px;padding:6px;border:0;border-radius:6px;background:#a3212d;color:#fff;overflow-wrap:anywhere}
 .communication-obligation [data-open][data-state="completed"]{background:#1a663c;opacity:1}
 .communication-obligation :focus-visible{outline:3px solid #006dd5;outline-offset:-3px}
