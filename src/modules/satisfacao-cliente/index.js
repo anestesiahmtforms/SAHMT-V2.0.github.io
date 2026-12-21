@@ -303,7 +303,34 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton},i
     btn.append(make('strong',label),make('span',detail));
     return btn;
   }
+  function reportIndex(){
+    const sections=[...paper.querySelectorAll('section')];
+    if(sections.length<4)return;
+    const nav=make('nav','','sat-report-index');
+    nav.setAttribute('aria-label','Índice da pesquisa');
+    const jump=make('select');
+    jump.setAttribute('aria-label','Ir para uma seção da pesquisa');
+    jump.append(option('Ir para uma seção da pesquisa…',''),option('Início do relatório','top'));
+    sections.forEach((section,i)=>jump.append(option(section.querySelector('h3').textContent,String(i))));
+    if(!state.reviewOnly)jump.append(option('Interação da equipe','phases'));
+    jump.onchange=()=>{
+      const key=jump.value;
+      jump.value='';
+      if(key==='')return;
+      if(key==='top'){main.scrollTop=0;return;}
+      const target=key==='phases'?main.querySelector('.sat-end'):sections[Number(key)];
+      if(!target)return;
+      const heading=target.querySelector('h3');
+      heading.tabIndex=-1;
+      heading.focus({preventScroll:true});
+      const inset=parseFloat(doc.defaultView.getComputedStyle(main).paddingTop)||0;
+      main.scrollTop+=target.getBoundingClientRect().top-main.getBoundingClientRect().top-nav.offsetHeight-inset-6;
+    };
+    nav.append(jump);
+    main.append(nav);
+  }
   function report(){
+    if(indicators)reportIndex();
     if(state.reviewOnly){main.append(paper);status.textContent='Pasta desativada · Somente revisão';return;}
     const section=make('section','','sat-box sat-end');
     const firstDone=state.resultPoints!=null;

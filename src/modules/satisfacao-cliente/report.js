@@ -30,14 +30,18 @@ export function renderReport(doc,blocks,period){
       for(const row of block.rows){
         if(!Number.isFinite(row.value)||row.value<0||row.value>block.scale)continue;
         const item=make('div','','sat-bar');
+        if(['team','resident','overall'].includes(row.series))item.dataset.series=row.series;
         const track=make('div','','sat-track'),fill=make('div');
         track.setAttribute('aria-hidden','true');
-        fill.style.width=100*row.value/block.scale+'%';
+        if(block.bands===3&&block.scale===3&&[1,2,3].includes(row.value)){
+          track.classList.add('sat-range');
+          fill.style.gridColumn=String(row.value);
+        }else fill.style.width=100*row.value/block.scale+'%';
         track.append(fill);
         item.append(make('span',row.label),make('strong',row.display),track);
         group.append(item);
       }
-      section.append(group);
+      if(group.childElementCount>1)section.append(group);
     }else if(type==='chart'&&/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(block.png)){
       figure=make('figure');
       const image=make('img');

@@ -107,6 +107,19 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-bar strong{font-variant-numeric:tabular-nums;color:#005d59;text-align:right}
 .sat-track{grid-column:1/-1;background:#d6e5ea;height:11px;border-radius:6px;overflow:hidden}
 .sat-track>div{height:100%;background:linear-gradient(105deg,#16547a,#008276);border-radius:6px}
+.sat-report-index{position:sticky;top:0;z-index:1;min-width:0;padding:4px 0;background:#edf4f5;box-shadow:0 -16px #edf4f5}
+.sat-dialog .sat-report-index select{display:block;box-sizing:border-box;min-width:0;width:100%;min-height:44px;text-overflow:ellipsis;font-size:1rem;color:#144966;font-weight:650}
+.sat-scroll:has(.sat-report-index){grid-template-columns:minmax(0,1fr);scroll-padding-top:64px}
+.sat-report-index+.sat-paper{min-width:0;grid-template-columns:minmax(0,1fr)}
+.sat-bar[data-series=overall] .sat-track>div{background:#163e62}
+.sat-bar[data-series=team] .sat-track>div{background:#00776f}
+.sat-bar[data-series=resident] .sat-track>div{background:#7252a4}
+.sat-bar[data-series=overall] strong{color:#163e62}
+.sat-bar[data-series=resident] strong{color:#60448d}
+.sat-track.sat-range{display:grid;grid-template-columns:repeat(3,1fr);border-radius:4px}
+.sat-track.sat-range>div{border-radius:4px}
+.sat-track.sat-range{background:linear-gradient(to right,#d6e5ea 32.8%,transparent 32.8% 33.8%,#d6e5ea 33.8% 66.2%,transparent 66.2% 67.2%,#d6e5ea 67.2%)}
+@media print{.sat-report-index{display:none}}
 @media(max-width:380px){
   .sat-paper .sat-bars{padding:12px}
   .sat-bar{grid-template-columns:minmax(0,1fr);gap:3px}

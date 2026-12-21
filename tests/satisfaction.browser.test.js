@@ -10,6 +10,40 @@ const report=fixture?JSON.parse(readFileSync(fixture,'utf8')):{period:'2026-1',r
   {type:'table',rows:[['Indicador','Respostas','Meta','Resultado'],['Satisfação','20','90%','95%']]}])};
 const css=readFileSync('src/satisfaction.css','utf8');
 const {period}=report;
+test('Indicadores mostram todas as evidências, com índice e faixas sem contagens ocultas',async t=>{
+  const browser=await webkit.launch({headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:568}});
+  const blocks=[{type:'title',text:'Pesquisa de teste'}];
+  for(let i=1;i<=12;i++){
+    blocks.push({type:'h2',text:'Bloco '+i},{type:'bars',text:'Qual a resposta para o item '+i+'?',bands:3,scale:3,
+      rows:[{series:'resident',label:'Residentes',value:2,display:'Faixa intermediária'}]});
+  }
+  blocks.push({type:'h2',text:'Diagnóstico geral'},{type:'p',text:'Leitura institucional.'});
+  await page.route('**/*',route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>'+css+'</style><main></main><script type="module">import {mountIndicator} from "/index.js";mountIndicator(document.querySelector("main"),{signal:new AbortController().signal,isCurrent:()=>true,request:async()=>({blocks:'+JSON.stringify(blocks)+',comments:[],actions:[]})},[["climate","Clima"]]);</script></html>'});
+    if(['/index.js','/report.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
+    return route.abort();
+  });
+  await page.goto('https://test.invalid/');
+  await page.getByRole('button',{name:'Clima'}).click();
+  const index=page.getByRole('combobox');
+  await index.waitFor();
+  assert.equal(await page.locator('.sat-bars').count(),12);
+  assert.equal(await page.locator('.sat-track.sat-range > div').first().evaluate(el=>el.style.gridColumn),'2');
+  await index.selectOption({label:'Bloco 10'});
+  const position=await page.locator('.sat-scroll').evaluate(el=>({
+    gap:el.querySelectorAll('article section')[9].getBoundingClientRect().top-el.querySelector('nav').getBoundingClientRect().bottom,
+    overflow:el.scrollWidth-el.clientWidth
+  }));
+  assert.ok(position.gap>=0&&position.gap<=12,JSON.stringify(position));
+  assert.ok(position.overflow<=1);
+  await index.selectOption({label:'Interação da equipe'});
+  assert.ok(await page.locator('.sat-end').evaluate(el=>el.getBoundingClientRect().top<el.parentElement.getBoundingClientRect().bottom));
+  await index.selectOption('top');
+  assert.equal(await page.locator('.sat-scroll').evaluate(el=>el.scrollTop),0);
+});
 for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromium,320,565]]){
  test('Resultado, interação e liberação por gestor em '+engine.name()+' '+width,async t=>{
   const browser=await engine.launch({headless:true});
