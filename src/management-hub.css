@@ -328,6 +328,9 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
   background: linear-gradient(145deg, #fffaf0, #e6eff2);
   box-shadow: 0 16px 40px #00132670;
 }
+.management-hub-dialog[data-compact-menu]:has(.management-hub-grid > :only-child) {
+  padding-block: min(16px, var(--banner-inset, 16px));
+}
 .management-hub-dialog[data-compact-menu][open] { gap: var(--banner-gap, 14px); }
 .management-hub-dialog[data-compact-menu] .management-hub-header {
   display: block;
