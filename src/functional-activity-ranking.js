@@ -1,6 +1,7 @@
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
-import {formatDisplayDateTime} from './date-format.js';
+import {formatDisplayDate,formatDisplayDateTime} from './date-format.js';
+import {surveyScoreKey} from './functional-survey-participation.js';
 import {activityEditionKey,decemberSurveyReopening,isFunctionalSelfEvaluation,keepActivityScore,monthlyPendingTitle} from '../communication/obligations.js';
 
 import {creditActivityRuleIds,obligationScoreTopic,scoreActivityCard,scoredActivityCards,scoreEntryTopic} from './scoring-activity-links.js';
@@ -157,7 +158,59 @@ export function scoreHistoryTime(value){
   return (typeof value==='number'?value:Date.parse(value))||0;
 }
 
-export function renderScoreHistory(entries,renderEntry){
+function entryState(row){
+  if(row.status==='LATE')return ['incomplete','Fora do prazo'];
+  if(row.status==='OVERDUE'||row.status==='MONTHLY_PENDING')return ['unanswered','Pendente'];
+  if(row.status==='COMPLETED')return ['complete','Concluída'];
+  if(row.points<0)return ['unanswered','Débito'];
+  if(row.points>0)return ['complete','Crédito'];
+  return ['unknown','Sem pontos'];
+}
+
+function entryDetails(row){
+  const day=typeof row.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(row.when);
+  const date=formatDisplayDateTime(row.when);
+  const prefix=row.status==='MONTHLY_PENDING'?'Apuração em ':row.status==='OVERDUE'?'Prazo encerrado em ':
+    row.completedAt?'Entrega em ':'Lançamento em ';
+  const cycle=row.credit?.edition??row.edition;
+  return [row.reference,activityScoreLabel(row.status),/^20\d\d$/.test(cycle)?'Ciclo '+cycle:'',
+    date?prefix+date+(day?' · Horário indisponível':''):'Data e hora indisponíveis',row.centralVersion].filter(Boolean).join(' · ');
+}
+
+const signedPoints=points=>(points>0?'+':'')+pointLabel(points);
+function renderScoreEntry(row,{title=row.label??row.title,subtitle=formatDisplayDate(row.when),body}={}){
+  const [state,label]=entryState(row);
+  return '<li><details class="fk-activity-receipt" data-activity-receipt data-state="'+state+'">'+
+    '<summary><span>'+esc(title)+(subtitle?'<small>'+esc(subtitle)+'</small>':'')+'</span>'+
+    '<span class="fk-receipt-status"><strong>'+label+'</strong><small class="functional-entry-points">'+esc(signedPoints(row.points))+'</small></span></summary>'+
+    '<div data-receipt-summary>'+(body??esc(entryDetails(row)))+'</div></details></li>';
+}
+
+// Keep each posting exactly once, including old proof credits. An unknown
+// survey remains visible as a separate entry, never assigned by point value.
+function renderSurveyRecords(entries,available){
+  const groups=new Map(),other=[];
+  for(const row of entries){
+    const key=surveyScoreKey(row);
+    if(!key){other.push(row);continue;}
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(row);
+  }
+  let html='<div data-fk-survey-receipts data-available="'+available+'"></div>';
+  for(const [key,rows] of groups){
+    const latest=rows.reduce((a,b)=>scoreHistoryTime(a.when)>=scoreHistoryTime(b.when)?a:b);
+    const [color,status]=entryState(latest);
+    const label=(latest.status||latest.points<0)?status:'Registrado';
+    const points=rows.reduce((total,row)=>total+row.points,0);
+    const history=renderScoreHistory(rows,row=>'<li><div><strong>'+esc(row.label??row.title)+'</strong>'+
+      '<small>'+esc(entryDetails(row))+'</small></div><strong class="functional-entry-points">'+esc(signedPoints(row.points))+'</strong></li>');
+    html+='<template data-survey-history="'+key+'" data-state="'+color+'" data-label="'+label+'" data-points="'+esc(pointLabel(Number(points.toFixed(6))))+'">'+
+      '<h5 class="fk-survey-history">Histórico de pontos</h5>'+history+'</template>';
+  }
+  return html+renderScoreHistory(other);
+}
+
+export function renderScoreHistory(entries,renderEntry=row=>renderScoreEntry(row)){
   const sorted=[...entries].sort((a,b)=>scoreHistoryTime(b.when)-scoreHistoryTime(a.when));
   if(!sorted.length)return '';
   const pageSize=20;
@@ -185,13 +238,13 @@ export function showNextScorePage(button){
   button.hidden=!pages.querySelector('template');
 }
 
-export function renderScoreTopic(theme,entries,html,index,{available=true}={}){
+export function renderScoreTopic(theme,entries,html,index,{available=true,note=''}={}){
   const subtotal=entries.reduce((sum,entry)=>sum+entry.points,0);
-  const receipts=theme===scoreActivityCard('FE')?'<div data-fk-survey-receipts></div>'+(entries.length?'<h5 class="fk-survey-history">Histórico de pontos</h5>':''):'';
+  const content=html??(theme===scoreActivityCard('FE')?renderSurveyRecords(entries,available):renderScoreHistory(entries));
   return '<section class="functional-performance-entries functional-score-topic-card" data-score-card-color="'+(index%6)+'">'+
     '<h4><button type="button" class="fk-topic-button" aria-expanded="false"><span>'+esc(theme)+'</span>'+
     '<strong>'+esc(available?pointLabel(Number(subtotal.toFixed(6))):'Aguardando dados')+'</strong></button></h4>'+
-    '<div class="fk-topic-content" hidden>'+receipts+(html||(available?'<p>Nenhum lançamento neste cartão.</p>':'<p>O histórico deste cartão ainda não está disponível.</p>'))+'</div></section>';
+    '<div class="fk-topic-content" hidden>'+(content||(available?'<p>Nenhum lançamento neste cartão.</p>':'<p>O histórico deste cartão ainda não está disponível.</p>'))+note+'</div></section>';
 }
 
 export function toggleScoreTopic(button){
@@ -213,24 +266,23 @@ export function monthlyOccurrenceEntry(entry){
 
 function renderMonthlyOccurrenceHistory(entries){
   const timeZone='America/Sao_Paulo';
-  const monthKey=new Intl.DateTimeFormat('sv-SE',{timeZone,year:'numeric',month:'2-digit'}).format(new Date());
   const monthLabel=new Intl.DateTimeFormat('pt-BR',{timeZone,year:'numeric',month:'long'});
-  return renderScoreHistory(entries,entry=>entry.points<0?
-    '<li><div><strong>Débito mensal para NÃO registro de ocorrência</strong><small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>'+
+  return renderScoreHistory(entries,entry=>renderScoreEntry(entry,{
+    title:entry.points<0?'Débito mensal para NÃO registro de ocorrência':'Ganho mensal por registros de ocorrências',
+    subtitle:monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')),
+    body:entry.points<0?
     '<p class="fk-occurrence-count"><strong>'+entry.occurrenceCount+'</strong> '+
     (entry.occurrenceCount===1?'ocorrência computada.':'ocorrências computadas.')+'</p>'+
     (entry.points===-4&&entry.occurrenceCount<2?'<p class="fk-occurrence-requirement"><strong>Para recuperar seu crédito, é necessário registrar, no mínimo, duas ocorrências.</strong></p>':
-      entry.points===-5&&!entry.occurrenceCount?'<p class="fk-occurrence-requirement"><strong>O primeiro registro identificado do mês vale +10 pontos. Seu saldo passará a +5.</strong></p>':'')+
-    '</div><strong class="functional-entry-points">−'+pointLabel(-entry.points)+'</strong></li>':
-    '<li><div><strong>GANHO MENSAL POR REGISTROS DE OCORRÊNCIAS</strong>'+
-    (entry.occurrenceMonth===monthKey?'':'<small>'+esc(monthLabel.format(new Date(entry.occurrenceMonth+'-10T12:00:00Z')))+'</small>')+
+      entry.points===-5&&!entry.occurrenceCount?'<p class="fk-occurrence-requirement"><strong>O primeiro registro identificado do mês vale +10 pontos. Seu saldo passará a +5.</strong></p>':''):
     (entry.points===8?'<p>VOCÊ REALIZOU: '+entry.occurrenceCount+' OCORRÊNCIAS · 8 pontos</p>':
       '<p>Primeiro registro do mês · +10 pontos</p>'+
       (entry.occurrenceCount>1?'<p>'+(entry.occurrenceCount-1)+(entry.occurrenceCount===2?' registro extra':' registros extras')+
         ' × 0,2 · +'+pointLabel(Number((entry.points-10).toFixed(2)))+'</p>':'<p>Cada novo registro válido no mês vale +0,2 ponto.</p>')+
       '<p>Saldo do mês com o débito inicial · <strong>+'+pointLabel(Number((entry.points-5).toFixed(2)))+'</strong></p>')+
     '<p><strong>O SAHMT agradece sua colaboração na identificação de oportunidades de melhoria, contribuindo para o fortalecimento da cultura de segurança, da qualidade assistencial e da excelência em nosso trabalho.</strong></p>'+
-    '<p>Juntos, construímos um serviço cada vez mais seguro, eficiente e comprometido com a melhoria contínua.</p></div></li>');
+    '<p>Juntos, construímos um serviço cada vez mais seguro, eficiente e comprometido com a melhoria contínua.</p>'
+  }));
 }
 
 export function renderMonthlyOccurrenceCard(entries){
@@ -258,31 +310,26 @@ export function centralScoreVersion(source,entry){
 
 export function renderRankingActivityDetails(person, sections=[], {available=true}={}){
   const grouped=new Map(),monthly=[];
-  function add(source,name,when,points,version){
-    if(!Number.isFinite(points)||!name)return;
+  function add(source,entry){
+    const {points,label,title}=entry;
+    if(!Number.isFinite(points)||!(label||title))return;
     const theme=scoreActivityCard(source);
     if(!grouped.has(theme))grouped.set(theme,[]);
-    grouped.get(theme).push({name,when,points,version});
+    grouped.get(theme).push(entry);
   }
   for(const section of sections)for(const entry of section.entries??[]){
     if(section.source==='FC'&&monthlyOccurrenceEntry(entry))monthly.push(entry);
     else if(!(section.source==='FC'&&entry.label==='Registro de ocorrência')&&
       (!entry.credit||!person.replacedCredits.has(activityCreditKey(entry.credit))))
-      add(rankingEntrySource(section.source,entry),entry.label,entry.when,entry.points,centralScoreVersion(section.source,entry));
+      add(rankingEntrySource(section.source,entry),{...entry,centralVersion:centralScoreVersion(section.source,entry)});
   }
-  for(const row of person.activities.values())add(obligationScoreTopic(row),row.title,row.completedAt??row.deadlineAt,row.points,row.centralVersion);
+  for(const row of person.activities.values())add(obligationScoreTopic(row),{...row,when:row.completedAt??row.deadlineAt});
   const occurrenceTheme=scoreActivityCard('OCCURRENCES');
   const occurrenceCard=monthly.length?renderMonthlyOccurrenceCard(monthly):
     renderScoreTopic(occurrenceTheme,[],'',5,{available});
   const themes=new Set([...scoredActivityCards.filter(theme=>theme!==occurrenceTheme),...grouped.keys()]);
   return occurrenceCard+[...themes].map((theme,index)=>{
     const entries=grouped.get(theme)??[];
-    return renderScoreTopic(theme,entries,renderScoreHistory(entries,entry=>{
-        const date=typeof entry.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.when)
-          ?entry.when.split('-').reverse().join('/')+' · Horário indisponível'
-          :entry.when?formatDisplayDateTime(entry.when):'';
-        return '<li><div><strong>'+esc(entry.name)+'</strong><small>'+esc([date||'Data e hora indisponíveis',entry.version].filter(Boolean).join(' · '))+
-          '</small></div><strong class="functional-entry-points">'+esc(pointLabel(entry.points))+'</strong></li>';
-    }),index,{available:available||entries.length>0});
+    return renderScoreTopic(theme,entries,null,index,{available:available||entries.length>0});
   }).join('');
 }

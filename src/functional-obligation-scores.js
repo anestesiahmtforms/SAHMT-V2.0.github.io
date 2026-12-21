@@ -1,11 +1,7 @@
 import {createCommunicationClient} from './communication-client.js';
-import {escapeNoticeHtml as esc} from './communication-notice-text.js';
-import {formatDisplayDateTime} from './date-format.js';
-import {renderScoreHistory,renderScoreTopic,activityScoreLabel,summarizeActivityScore,toRankedActivity} from './functional-activity-ranking.js';
+import {renderScoreHistory,renderScoreTopic,summarizeActivityScore,toRankedActivity} from './functional-activity-ranking.js';
 import {isFunctionalSelfEvaluation} from '../communication/obligations.js';
 import {loadOwnActivityRules} from './functional-score-rules.js';
-
-const pointsFormat=new Intl.NumberFormat('pt-BR',{signDisplay:'always',maximumFractionDigits:2});
 
 export function functionalObligationScorecard({isCurrent,uid,subjectUid}){
   const client=createCommunicationClient({isCurrent});
@@ -35,9 +31,5 @@ export function functionalObligationScorecard({isCurrent,uid,subjectUid}){
 export function renderFunctionalObligationScores(activities){
   const ordered=[...activities.values()].map(row=>({...row,when:row.completedAt||row.deadlineAt}));
   return renderScoreTopic('Atividades obrigatórias',ordered,'<div data-obligation-scores>'+
-    (ordered.length?renderScoreHistory(ordered,row=>{
-      const points=pointsFormat.format(row.points)+' '+(Math.abs(row.points)===1?'ponto':'pontos');
-      const date=(row.status==='MONTHLY_PENDING'?'Apuração em ':row.completedAt?'Entrega em ':'Prazo encerrado em ')+formatDisplayDateTime(row.completedAt||row.deadlineAt);
-      return '<li><strong>'+esc(row.title)+'</strong> · '+activityScoreLabel(row.status)+' · '+points+'<small>'+esc([date,row.centralVersion].filter(Boolean).join(' · '))+'</small></li>';
-    }):'<p>Nenhuma atividade obrigatória pontuada.</p>')+'</div>',5);
+    (ordered.length?renderScoreHistory(ordered):'<p>Nenhuma atividade obrigatória pontuada.</p>')+'</div>',5);
 }

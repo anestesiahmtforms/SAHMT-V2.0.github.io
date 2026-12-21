@@ -430,8 +430,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const rows=(contributions?.rows??[]).filter(row=>contributionActivitySource(row.source,row.title)===source);
       const shortcut=source==='ADMINISTRATIVE_ADJUSTMENT'&&administrator?
         '<p><a href="#/fi-control/pontuacao/ajuste">Lançar ajuste na Central de Pontuação</a></p>':'';
-      return renderScoreTopic(scoreActivityCard(source),rows,shortcut+renderScoreHistory(rows,row=>'<li><div><strong>'+escapeHtml(row.title)+'</strong>'+
-        (row.when?'<small>'+escapeHtml(formatDisplayDateTime(row.when))+'</small>':'')+'</div><strong class="functional-entry-points">'+escapeHtml(pointLabel(row.points))+'</strong></li>'),color,{available:!!contributions});
+      return renderScoreTopic(scoreActivityCard(source),rows,shortcut+renderScoreHistory(rows),color,{available:!!contributions});
     };
     const reviews=reviewTopic('QUIZ',4)+reviewTopic('CLINICAL_EDUCATION',1)+reviewTopic('CONTRIBUTION',3)+reviewTopic('ADMINISTRATIVE_ADJUSTMENT',2);
     const reviewsStatus=contributions?'':contributionsFailed?'<p role="status">Histórico das contribuições indisponível no momento.</p>'+
@@ -940,7 +939,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(!subject)return;
     const current=()=>ownSession()&&detailDialog.open&&host.isConnected&&!panel.hidden&&subject.current();
     const allowed=key=>!folderControls||['funcional','desempenho-atividades',sourceFolders.performance,sourceFolders[key]].every(folderControls.automatic);
-    void showSurveyParticipation(host,{current,allowed,async read(key,isCurrent){
+    void showSurveyParticipation(host,{current,allowed,administrator,async read(key,isCurrent){
       const id=receiptKey(subject.uid,subject.group,key),cached=recentReceipts.get(id);
       if(cached&&cached.until>Date.now())return cached.receipt;
       let receipt;

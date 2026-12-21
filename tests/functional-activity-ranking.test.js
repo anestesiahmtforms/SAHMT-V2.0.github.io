@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {buildActivityRanking,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore} from '../src/functional-activity-ranking.js';
 import {FUNCTIONAL_SELF_EVALUATION_ID,obligationScoreStatus} from '../communication/obligations.js';
 import {renderFunctionalPerformanceDetails} from '../src/functional-performance-details.js';
+import {scoredActivityCards} from '../src/scoring-activity-links.js';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
@@ -163,7 +164,9 @@ test('pending and delivered late cost one point and replace native survey credit
   const details=renderRankingActivityDetails(rank[0]);
   assert.match(details,/Pesquisas - SAHMT/);
   assert.match(details,/29\/11\/2026, 22:30/);
-  assert.equal((details.match(/-1 ponto/g)||[]).length,2);
+  assert.equal((details.match(/class="functional-entry-points">-1 ponto/g)||[]).length,2);
+  assert.match(details,/data-survey-history="professionalRegistration" data-state="unanswered" data-label="Pendente"/);
+  assert.match(details,/data-survey-history="epidemiological" data-state="incomplete" data-label="Fora do prazo"/);
   assert.equal(summarizeActivityScore({total:15,obligationCredits:[credit]},[row('epidemiological','OVERDUE')],rules).total,15);
   assert.equal(summarizeActivityScore({total:14,obligationCredits:[]},[row('epidemiological','LATE')],rules).total,13);
 });
@@ -204,7 +207,7 @@ test('the functional breakdown lists counted activities and avoids duplicate man
     {source:'FC',complete:true,entries:[{label:'Análise pela equipe',points:3,reference:'GRA 002',when:'2026-11-24'}]},
     {source:'FE',complete:true,entries:[{label:'Cadastro Epidemiológico SAHMT',points:1,credit}]}
   ]},summary.replacedCredits);
-  assert.match(markup,/Atividades pontuadas[\s\S]*Análise pela equipe[\s\S]*GRA 002[\s\S]*24\/11\/2026[\s\S]*\+3 pontos/);
+  assert.match(markup,/Atividades pontuadas[\s\S]*Análise pela equipe[\s\S]*\+3 pontos[\s\S]*GRA 002[\s\S]*24\/11\/2026/);
   assert.doesNotMatch(markup,/Cadastro Epidemiológico/);
 });
 
@@ -226,6 +229,33 @@ test('each scoring topic renders a separate pastel card without changing activit
  assert.match(html,/Registro conferido[\s\S]*3 pontos/);
  assert.match(html,/Checklist realizado[\s\S]*1 ponto/);
  assert.match(html,/Pesquisa respondida[\s\S]*2 pontos/);
+});
+
+test('cada tema tem seu próprio cartão expansível e os lançamentos antigos permanecem legíveis',()=>{
+ const sections=[
+  {source:'FC',entries:[
+    {label:'Débito mensal por registros de ocorrências',points:-5,occurrenceMonth:'2026-12',occurrenceCount:0},
+    {label:'Análise pela equipe',points:1},{label:'Análise crítica de indicador',points:1}]},
+  {source:'FB',entries:[{label:'Atividade de Gestão',points:1},{label:'Avaliação de conteúdo',points:1}]},
+  {source:'FE',entries:[{label:'Pesquisa de Clima Organizacional',points:1},{label:'Pesquisa antiga <turma>',points:1}]},
+  ...['FG','FJ','CONTRIBUTION','ADMINISTRATIVE_ADJUSTMENT','QUIZ','CLINICAL_EDUCATION'].map(source=>({
+    source,entries:[{label:'Atividade '+source,points:source==='FJ'?-1:1}]
+  }))
+ ];
+ const activities=new Map([['self',{...row('functional-self-evaluation','COMPLETED'),points:1}]]);
+ const original=structuredClone(sections);
+ const html=renderRankingActivityDetails({activities,replacedCredits:new Set()},sections);
+ const cards=html.split('<section').slice(1);
+ assert.equal(cards.length,scoredActivityCards.length);
+ for(const title of scoredActivityCards){
+  const card=cards.find(html=>html.includes('<span>'+title+'</span>'));
+  assert.ok(card?.includes('<details class="fk-activity-receipt" data-activity-receipt'),title);
+  assert.ok(card.includes('<summary>')&&card.includes('data-receipt-summary'),title);
+ }
+ assert.match(html,/data-survey-history="climate"/);
+ assert.match(html,/Pesquisa antiga &lt;turma&gt;/);
+ assert.doesNotMatch(html,/<turma>/);
+ assert.deepEqual(sections,original);
 });
 
 test('individual scores read the parent rule only when there is no exact rule',async()=>{
@@ -430,7 +460,7 @@ test('saldo mensal V5 e adicional aparecem tanto no perfil quanto na classifica�
   const section={source:'FC',complete:true,entries};
   for(const html of [renderFunctionalPerformanceDetails({sections:[section]}),renderRankingActivityDetails({activities:new Map(),replacedCredits:new Set()},[section])]){
    assert.ok(html.includes('Registros de Ocorrências</span><strong>'+balance+' pontos'));
-   assert.ok(html.includes('<strong>Débito mensal para NÃO registro de ocorrência</strong><small>dezembro de 2026</small>'));
+   assert.match(html,/data-activity-receipt data-state="unanswered"><summary><span>Débito mensal para NÃO registro de ocorrência<small>dezembro de 2026<\/small>[\s\S]*-5 pontos/);
    assert.doesNotMatch(html,/Débito mensal por registros de ocorrências/);
    if(!count)assert.match(html,/primeiro registro identificado do mês vale \+10/i);
    if(count)assert.match(html,/Primeiro registro do mês · \+10 pontos/);

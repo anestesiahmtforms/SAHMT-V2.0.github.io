@@ -56,7 +56,10 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export const operationalFolderPolicy=()=>null,operationalFolderPolicyEnabled=true,
       operationalFolderRouteAllowed=()=>true,operationalRouteActivityAllowed=()=>true,
       operationalContentAllowed=id=>id!==window.disabledFolder,
-      operationalFolderState=id=>operationalContentAllowed(id)?'active':'inactive';
+      operationalFolderState=id=>new URLSearchParams(location.search).has('paused')&&[
+       'funcional/cadastro-profissional','funcional/cadastro-epidemiologico','funcional/biosseguranca/vacinacao',
+       'funcional/pesquisas-institucionais/clima','funcional/pesquisas-institucionais/estresse-fadiga'
+      ].includes(id)?'inactive':operationalContentAllowed(id)?'active':'inactive';
     export function setOperationalFolderSession(){}
     export function watchOperationalFolderPolicy(uid,notify){window.notifyFolders=notify;}
     export function subscribeOperationalFolderPolicy(){return ()=>{};}
@@ -81,6 +84,15 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export async function readFunctionalActivityRanking({group,subjectUid}){
      window.rankingReads=(window.rankingReads||0)+1;
      window.requestedGroup=group;
+     if(subjectUid&&new URLSearchParams(location.search).has('paused')){
+      const row=(label,day)=>({label,points:1,when:'2026-11-'+day+'T13:00:00Z'});
+      return {sections:[
+       {source:'FE',entries:[row('Pesquisa de Clima Organizacional',27),row('Avaliação de Estresse e Fadiga',26),row('Cadastro Epidemiológico SAHMT',25),row('Meu Histórico Vacinal',24),row('Comprovante do Histórico Vacinal',23)]},
+       {source:'FC',entries:[row('Comprovante do Cadastro Profissional',22)]},
+       {source:'FE',entries:[row('Cadastro Profissional - SAHMT',21)]},
+       {source:'FG',entries:[row('Conferência do Checklist',20),{...row('Ausência ou atraso registrado no Checklist',19),points:-1}]}
+      ]};
+     }
      if(subjectUid)return {sections:[{source:'FC',entries:[{label:'Débito mensal por registros de ocorrências',points:-5,occurrenceCount:0,occurrenceMonth:'2026-12'}]}]};
      return {rows:['fixture','other'].map(uid=>({uid,institutionalGroup:group,total:7,obligationCredits:[]})),rules:[],totals:[],canInspectAllActivityScores:window.canInspect};
     }
@@ -285,6 +297,35 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    assert.deepEqual(await page.evaluate(()=>window.receiptReads.slice(-5).map(([,id])=>id)),Array(5).fill(person));
    await tap('.functional-detail-back');
   }
+  await page.goto(origin+'/fk-fixture?inspect=1&paused=1#/functional',{timeout:40000});
+  await tap('[data-fk-open-topics]');
+  await tap('[data-fk-activities]');
+  await page.getByRole('button',{name:'Efetivos',exact:true}).tap();
+  await tap('[data-fk-activity-person="other"]');
+  await surveys.tap();
+  assert.match(await surveys.innerText(),/7 pontos/);
+  assert.equal(await page.locator('[data-survey-receipt]').count(),5);
+  assert.equal(await page.locator('[data-survey-receipt][data-state="complete"]').count(),5);
+  assert.equal(await page.locator('[data-survey-receipt] [data-score-history] li').count(),7);
+  for(const key of ['vaccination','professionalRegistration']){
+   const receipt=page.locator('[data-survey-receipt="'+key+'"]');
+   assert.match(await receipt.locator('summary').innerText(),/2 pontos/);
+   await receipt.locator('summary').tap();
+   assert.match(await receipt.innerText(),/Comprovante/);
+   await receipt.locator('summary').tap();
+  }
+  await surveys.tap();
+  await surveys.tap();
+  assert.deepEqual(await page.evaluate(()=>window.receiptReads??[]),[]);
+  assert.equal(await page.locator('[data-survey-receipt] [data-score-history] li').count(),7);
+  await surveys.tap();
+  await page.locator('.fk-topic-button').filter({hasText:'Checklist Diário'}).tap();
+  const receipts=page.locator('[data-activity-receipt]:visible');
+  assert.equal(await receipts.count(),2);
+  assert.match(await receipts.first().innerText(),/Crédito/);
+  await receipts.last().locator('summary').tap();
+  assert.match(await receipts.last().innerText(),/Débito[\s\S]*19\/11\/2026, 10:00/);
+  assert.ok(await page.locator('#fk-detail .functional-detail-body').evaluate(el=>el.scrollWidth<=el.clientWidth));
   assert.deepEqual(errors,[]);
  }catch(error){
   const page=browser?.contexts()[0]?.pages()[0];

@@ -1,9 +1,5 @@
-import {escapeNoticeHtml as esc} from './communication-notice-text.js';
-import {formatDisplayDateTime, formatDisplayDate} from './date-format.js';
-import {centralScoreVersion,activityCreditKey,activityScoreLabel,monthlyOccurrenceEntry,renderMonthlyOccurrenceCard,renderScoreHistory,renderScoreTopic} from './functional-activity-ranking.js';
+import {centralScoreVersion,activityCreditKey,monthlyOccurrenceEntry,renderMonthlyOccurrenceCard,renderScoreTopic} from './functional-activity-ranking.js';
 import {obligationScoreTopic,scoreActivityCard,scoredActivityCards,scoreEntryTopic} from './scoring-activity-links.js';
-
-const formatter=new Intl.NumberFormat('pt-BR',{signDisplay:'exceptZero',maximumFractionDigits:6});
 
 const separateCards=['OCCURRENCES','MONTHLY','QUIZ','CLINICAL_EDUCATION','CONTRIBUTION','ADMINISTRATIVE_ADJUSTMENT'].map(scoreActivityCard);
 const detailsCards=scoredActivityCards.filter(theme=>!separateCards.includes(theme));
@@ -34,18 +30,10 @@ export function renderFunctionalPerformanceDetails(snapshot,replacedCredits=new 
   const themes=new Set([...detailsCards,...grouped.keys()]);
   const sections=[...themes].map((theme,index)=>{
     const {entries:list,complete}=grouped.get(theme)??{entries:[],complete:true};
-    const items=renderScoreHistory(list,row=>{
-      const date=typeof row.when==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(row.when)
-        ?formatDisplayDate(row.when)+' · Horário indisponível':formatDisplayDateTime(row.when);
-      const points=formatter.format(row.points)+' '+(Math.abs(row.points)===1?'ponto':'pontos');
-      return '<li><div><strong>'+esc(row.label)+'</strong>'+
-        (row.reference?'<span> · '+esc(row.reference)+'</span>':'')+
-        (row.status?'<span> · '+esc(activityScoreLabel(row.status)??'')+'</span>':'')+
-        (date||row.centralVersion?'<small>'+esc([date,row.centralVersion].filter(Boolean).join(' · '))+'</small>':'')+'</div><strong class="functional-entry-points">'+esc(points)+'</strong></li>';
+    return renderScoreTopic(theme,list,null,index,{
+      available:available||list.length>0,
+      note:complete?'':'<p>Há lançamentos deste módulo aguardando conferência.</p>'
     });
-    return renderScoreTopic(theme,list,items+
-      (!complete?'<p>Há lançamentos deste módulo aguardando conferência.</p>':''),
-      index,{available:available||list.length>0});
   });
   sections.unshift(monthly.length?renderMonthlyOccurrenceCard(monthly):
     renderScoreTopic(scoreActivityCard('OCCURRENCES'),[],'',5,{available}));
