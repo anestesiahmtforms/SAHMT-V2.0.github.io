@@ -6,6 +6,7 @@ const phaseI='FASE I - CIÊNCIA E INTERAÇÃO';
 const phaseII='FASE II - PLANO DE AÇÃO E RESULTADOS';
 const errors={
   SATISFACTION_DATE:'Confira a data da Fase II. A liberação só pode ocorrer a partir da data definida.',
+  SATISFACTION_OUTCOME_REQUIRED:'Registre o resultado final das ações antes de liberar a Fase II.',
   SATISFACTION_ACK_REQUIRED:'Registre sua ciência do conteúdo antes de enviar a sugestão.',
   SATISFACTION_UNPUBLISHED:'Não há resultado publicado para este semestre. Escolha outro período.',
   SATISFACTION_CHANGED:'Houve uma atualização. Reabra o semestre para conferir os dados.',
@@ -153,7 +154,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton},i
       return btn;
     };
     yearRow.append(shift(-1,'Ano anterior'),year,shift(1,'Ano seguinte'));
-    const label=make('h3',indicators?'Resultados por grupo':'Semestre');
+    const label=make('h3',indicators?'Resultados gerais':'Semestre');
     label.id=indicators?'sat-indicators':'sat-semester';
     const choices=make('div','',indicators?'sat-indicators':'sat-semesters');
     choices.setAttribute('role','group');
@@ -263,7 +264,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton},i
   }
   function participation(){
     const section=make('section','','sat-box sat-participation');
-    const form=make('form'),input=area('Escreva sua sugestão ou observação.');
+    const form=make('form'),input=area(indicators?'Que ação você propõe a partir dos resultados?':'Escreva sua sugestão ou observação.');
     const send=make('button','Enviar','sat-primary');
     send.type='submit';
     input.required=false;
@@ -277,11 +278,12 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton},i
     sync();
     const key=crypto.randomUUID();
     const label=make('label');
-    input.setAttribute('aria-label','Interação e sugestões');
-    const caption=make('span','Interação e sugestões');
+    const feedback=indicators?'Sugestões de ações':'Interação e sugestões';
+    input.setAttribute('aria-label',feedback);
+    const caption=make('span',feedback);
     caption.append(make('small',' (opcional)'));
     label.append(caption,input);
-    form.append(label,make('small',indicators?'A equipe verá seu nome e sua sugestão. Preserve o anonimato das respostas e evite dados pessoais.':'A equipe verá seu nome e sua sugestão. Evite dados de pacientes.'));
+    form.append(label,make('small',indicators?'Equipe, substitutos e residentes verão seu nome e sua sugestão. Preserve o anonimato das respostas e evite dados pessoais.':'A equipe verá seu nome e sua sugestão. Evite dados de pacientes.'));
     if(state.resultPoints==null)form.append(make('small','Para enviar, registre sua ciência acima.'));
     form.append(send);
     form.onsubmit=e=>{
@@ -338,7 +340,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton},i
     const firstStatus=firstDone?'✓ Concluída':'Aguardando sua ciência';
     const release=state.releasedDate?'Liberada em '+dateLabel(state.releasedDate):
       state.releaseDate?'Previsão de liberação em '+dateLabel(state.releaseDate):'Data a definir pela gestão';
-    const secondStatus=!state.released?'Aguarda liberação':secondDone?'✓ Concluída':'Aguardando sua ciência';
+    const secondStatus=!state.released?(indicators?'Aguardando o resultado das ações':'Aguarda liberação'):secondDone?'✓ Concluída':'Aguardando sua ciência';
     section.append(make('h3','INTERAÇÃO DA EQUIPE'),phase(phaseI,'participation',firstDone,firstStatus),
       phase(phaseII,'actions',secondDone,release+' · '+secondStatus,!state.released));
     if(state.manage)section.append(button('Gerenciar ações e responsáveis',()=>show('manage')));
@@ -405,6 +407,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton},i
       reason.textContent=changed?'Salve as alterações antes de liberar.':
         !stored.releaseDate?'Defina a data de liberação.':
         !state.actions.length||state.actions.some(a=>!a.finishedAt)?'Inclua e finalize todas as ações antes de liberar.':
+        indicators&&!stored.summary.trim()?'Registre o resultado final das ações antes de liberar a Fase II.':
         stored.releaseDate>state.today?'A liberação manual estará disponível em '+dateLabel(stored.releaseDate)+'. Use Atualizar nessa data.':'';
       release.disabled=!!reason.textContent;
     }
@@ -412,7 +415,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton},i
     sync();
     form.append(make('h3','Publicação da Fase II'),field('Data prevista de liberação',date),
       make('small','A equipe verá a data no botão. Os resultados ficam reservados até a liberação manual.'),
-      field('Resultado final do indicador (opcional)',summary),save);
+      field(indicators?'Resultado final das ações (obrigatório para liberar)': 'Resultado final do indicador (opcional)',summary),save);
     form.onsubmit=e=>{
       e.preventDefault();
       if(save.disabled||!form.reportValidity())return;

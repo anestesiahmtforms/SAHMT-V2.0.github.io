@@ -27,6 +27,7 @@ test('Indicadores mostram todas as evidências, com índice e faixas sem contage
     return route.abort();
   });
   await page.goto('https://test.invalid/');
+  await page.getByRole('heading',{name:'Resultados gerais'}).waitFor();
   await page.getByRole('button',{name:'Clima'}).click();
   const index=page.getByRole('combobox');
   await index.waitFor();
@@ -43,6 +44,10 @@ test('Indicadores mostram todas as evidências, com índice e faixas sem contage
   assert.ok(await page.locator('.sat-end').evaluate(el=>el.getBoundingClientRect().top<el.parentElement.getBoundingClientRect().bottom));
   await index.selectOption('top');
   assert.equal(await page.locator('.sat-scroll').evaluate(el=>el.scrollTop),0);
+  await index.selectOption('phases');
+  assert.ok(await page.getByRole('button',{name:/Aguardando o resultado das ações/}).isDisabled());
+  await page.getByRole('button',{name:/FASE I -/}).click();
+  assert.equal(await page.getByLabel('Sugestões de ações',{exact:true}).evaluate(el=>el.required),false);
 });
 for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromium,320,565]]){
  test('Resultado, interação e liberação por gestor em '+engine.name()+' '+width,async t=>{

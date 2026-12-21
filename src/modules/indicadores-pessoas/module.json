@@ -1,7 +1,7 @@
 {
   "id": "indicadores-pessoas",
   "title": "INDICADORES-GESTÃO DE PESSOAS",
-  "description": "Consulte os resultados por grupo, registre sua ciência e acompanhe o plano de ação de cada indicador.",
+  "description": "Consulte os resultados gerais, registre sua ciência, sugira ações e acompanhe o resultado final de cada indicador.",
   "enabled": true,
   "folder": "indicadores/gestao-pessoas",
   "access": "members",

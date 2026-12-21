@@ -80,8 +80,12 @@ test('cada indicador usa duas ciências independentes, preserva o saldo e respei
   assert.equal(response.comments.length,1);
   const plan=await run('admin',period,'add',{key:crypto.randomUUID(),uid:'team',text:'Ouvir a equipe'});
   await run('admin',period,'finish',{id:plan.actions[0].id,outcome:'Devolutiva realizada'});
-  const saved=await run('admin',period,'schedule',{releaseDate:'2026-12-20',summary:'Teste',version:(await run('admin',period)).version});
+  const planned=await run('admin',period,'schedule',{releaseDate:'2026-12-20',summary:'',version:(await run('admin',period)).version});
+  await assert.rejects(run('admin',period,'release',{version:planned.version}),/OUTCOME_REQUIRED/);
+  const saved=await run('admin',period,'schedule',{releaseDate:'2026-12-20',summary:'Teste',version:planned.version});
+  assert.equal((await run('team',period)).summary,'');
   await run('admin',period,'release',{version:saved.version});
+  assert.equal((await run('team',period)).summary,'Teste');
   for(let n=0;n<2;n++)assert.equal((await run('team',period,'ack',{stage:'actions'})).actionsPoints,1);
  }
  assert.equal(db.get('functionalContributionTotals/team').cents,1300);

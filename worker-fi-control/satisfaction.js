@@ -161,6 +161,7 @@ export function createSatisfaction({fk,people,guard,clock=Date.now}){
       }else if(op==='release'){
         if(row.releasedAt)return respond();
         if(row.version!==input.version||!row.actions.length||row.actions.some(x=>!x.finishedAt))stale();
+        if(annual&&!row.summary?.trim())fail('SATISFACTION_OUTCOME_REQUIRED',409);
         if(!isValidDateKey(row.releaseDate)||row.releaseDate>localDateKey(new Date(now)))fail('SATISFACTION_DATE',409);
         Object.assign(row,{releasedAt:now,releasedBy:uid});
       }else if(op==='score'){
