@@ -25,7 +25,7 @@ export function creditActivityRuleIds(activity){
 export const scoreActivityCard=source=>Object.hasOwn(activityCards,source)?activityCards[source]:'Outras atividades';
 
 export function contributionActivitySource(source,title=''){
-  if(source==='satisfaction'||source==='CONTRIBUTION'&&/^Satisfação do cliente · /.test(title))return 'INDICATORS';
+  if(source==='satisfaction'||source==='CONTRIBUTION'&&/^(?:Satisfação do cliente|Gestão de Pessoas) · /.test(title))return 'INDICATORS';
   if(source==='quiz'||source==='CONTRIBUTION'&&/^Quiz de Conhecimentos · \d{4}-\d{2}-\d{2}$/.test(title))return 'QUIZ';
   if(source==='occurrence-final-ack'||/^Ciência final após cumprimento da ação de ocorrência · /.test(title))return 'OCCURRENCE_ANALYSIS';
   if(source==='indicator-final-ack'||/^Ciência final trimestral do indicador · /.test(title))return 'INDICATORS';

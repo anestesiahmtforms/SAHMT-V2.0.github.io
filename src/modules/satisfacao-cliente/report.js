@@ -1,4 +1,4 @@
-// Build semantic HTML using only text and inline PNGs from the authenticated report.
+// Only authenticated aggregate blocks reach this view. Labels are always text.
 export function renderReport(doc,blocks,period){
   const make=(tag,value,cls)=>{
     const el=doc.createElement(tag);
@@ -8,7 +8,8 @@ export function renderReport(doc,blocks,period){
   };
   const article=make('article','','sat-paper');
   const header=make('header','','sat-cover');
-  header.append(make('span',period.slice(-1)+'º semestre de '+period.slice(0,4),'sat-edition'));
+  const cycle=period.startsWith('pessoas-')?'Ciclo '+period.split('-')[1]:period.slice(-1)+'º semestre de '+period.slice(0,4);
+  header.append(make('span',cycle,'sat-edition'));
   article.append(header);
   let section=header,figure,heading='';
   for(const block of blocks){
@@ -23,6 +24,20 @@ export function renderReport(doc,blocks,period){
     else if(type==='p'){
       const dates=section===header&&/\d{2}\/\d{2}\/\d{4}/.test(text);
       section.append(make('p',dates?'Período de coleta · '+text:text));
+    }else if(type==='bars'&&Array.isArray(block.rows)&&Number.isFinite(block.scale)&&block.scale>0){
+      const group=make('figure','','sat-bars');
+      group.append(make('figcaption',text));
+      for(const row of block.rows){
+        if(!Number.isFinite(row.value)||row.value<0||row.value>block.scale)continue;
+        const item=make('div','','sat-bar');
+        const track=make('div','','sat-track'),fill=make('div');
+        track.setAttribute('aria-hidden','true');
+        fill.style.width=100*row.value/block.scale+'%';
+        track.append(fill);
+        item.append(make('span',row.label),make('strong',row.display),track);
+        group.append(item);
+      }
+      section.append(group);
     }else if(type==='chart'&&/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(block.png)){
       figure=make('figure');
       const image=make('img');

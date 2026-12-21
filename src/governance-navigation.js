@@ -74,7 +74,8 @@ export const governancePanels={
   title,icon:'indicators',parent:'strategicIndicators',access:'records'
  }])),
  results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',items:[
-  {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'}
+  {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'},
+  {label:'INDICADORES-GESTÃO DE PESSOAS',icon:'groups',route:'modulo/indicadores-pessoas',access:'peopleIndicators'}
  ]},
  surveys:{title:'PESQUISAS - SAHMT',icon:'surveys',parent:'home',items:[
   {label:'PESQUISAS',icon:'surveys',panel:'enquetes'},
@@ -120,6 +121,7 @@ Object.assign(governancePanelFolders,{
  managementGroups:'gestao',peopleManagement:'gestao/area-gestao-de-pessoas',
  'functional-evaluation':'gestao/area-gestao-de-pessoas/avaliacao',
  'modulo/satisfacao-cliente':'indicadores/satisfacao-cliente',
+ 'modulo/indicadores-pessoas':'indicadores/gestao-pessoas',
  enquetes:'consultas/enquetes',consultations:'consultas/escalas',tools:'consultas/pesquisas/ferramentas',
  strategicIndicators:'registros/estrategicos',ropIndicators:'registros/rops',otherIndicators:'registros/outros',
  clientSatisfaction:'registros/outros/satisfacao',clientSatisfaction2026:'registros/outros/satisfacao/2026-1'

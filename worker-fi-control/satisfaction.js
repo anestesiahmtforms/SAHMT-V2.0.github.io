@@ -3,6 +3,7 @@ import {fiError} from './store.js';
 import {recordActionCredit,fiScoringPolicy} from './action-credit.js';
 import {isValidDateKey,localDateKey} from '../src/schedule-date.js';
 
+const indicatorTitles={epidemiological:'Perfil Epidemiológico',climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse'};
 const periods='functionalSatisfaction', reports='functionalSatisfactionReports', receipts='functionalSatisfactionReceipts';
 export const satisfactionCollections=[periods,reports,receipts,'functionalScoringRules','functionalPerformanceRuntime','functionalContributionScores','functionalContributionTotals'];
 const actions={
@@ -64,16 +65,24 @@ export function createSatisfaction({fk,people,guard,clock=Date.now}){
     if(!active(actor?.profile,actor?.uid)||!display(actor.profile))denied();
     if(!satisfactionActions.has(action))fail();
     const op=action.slice('satisfaction.'.length),fields=actions[op],{period}=input;
-    if(typeof period!=='string'||!/^20\d{2}-[12]$/.test(period)||!fields.every(k=>Object.hasOwn(input,k))||
+    const annual=typeof period==='string'&&/^pessoas-(20\d{2})-(epidemiological|climate|stress)$/.exec(period);
+    if(typeof period!=='string'||(!annual&&!/^20\d{2}-[12]$/.test(period))||!fields.every(k=>Object.hasOwn(input,k))||
       Object.keys(input).length!==fields.length+1)fail();
-    await guard.assertOpen('indicadores/satisfacao-cliente');
     const {uid}=actor,admin=actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true;
+    let reviewOnly=false;
+    try{
+      await guard.assertOpen(annual?'indicadores/gestao-pessoas/'+annual[2]:'indicadores/satisfacao-cliente');
+    }catch(error){
+      if(!annual||!admin||op!=='open'||error.code!=='FOLDER_DISABLED')throw error;
+      reviewOnly=true;
+    }
     const stateKey=[periods,period],receiptKey=[receipts,hash(period,uid)];
     const canManage=row=>admin||row.manager?.uid===uid;
     if(op==='open'){
       const [row,report,receipt]=await fk.getMany([stateKey,[reports,period],receiptKey]);
       checkPeriod(row,period);
       if(report?.period!==period||row.revision!==report.revision||!report.body)stale();
+      if(reviewOnly)return {period,reviewOnly:true,blocks:JSON.parse(report.body)};
       const kinds=['result',...(row.releasedAt||canManage(row)?['actions']:[]),...(canManage(row)?['action','comment']:[])];
       const at=clock(),policies={};
       const keys=[['functionalPerformanceRuntime','current'],...kinds.map(k=>['functionalScoringRules',ruleNames[k]])];
@@ -100,7 +109,8 @@ export function createSatisfaction({fk,people,guard,clock=Date.now}){
         const p=await policy(tx,kind,now);
         if(ruleVersion!==undefined&&p.ruleVersion!==ruleVersion)stale();
         if(cents!=null&&cents<p.minimumPoints*100)fail('SATISFACTION_MINIMUM');
-        const title='Satisfação do cliente · '+period.slice(-1)+'º semestre de '+period.slice(0,4)+' · '+label;
+        const title=annual?'Gestão de Pessoas · '+indicatorTitles[annual[2]]+' · '+annual[1]+' · '+label:
+          'Satisfação do cliente · '+period.slice(-1)+'º semestre de '+period.slice(0,4)+' · '+label;
         await recordActionCredit(tx,{id:hash('satisfaction',period,kind,id),uid:subject,cents,
           title,actorUid:uid,timestamp:now,policy:p,source:'satisfaction'});
         return {at:now,points:p.creditPoints??cents/100,ruleVersion:p.ruleVersion,ruleId:p.ruleId};

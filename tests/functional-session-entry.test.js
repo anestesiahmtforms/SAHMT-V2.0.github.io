@@ -1059,6 +1059,29 @@ test('a resposta tardia é descartada ao fechar o diálogo ou trocar de perfil',
  }
 });
 
+test('a classificação cancela a consulta lenta, tenta a via completa uma vez e permite recarregar',async()=>{
+ const timers=new Map(),requests=[],pending=deferred(),uid=person.uid;
+ const clock={setTimeout(fn,ms){timers.set(ms,fn);return ms;},clearTimeout(ms){timers.delete(ms);}};
+ const f=ui({clock,rankingPeople:groupPeople(uid),nativeRanking:async input=>{
+  requests.push(input);return requests.length<3?pending.promise:confirmedRanking(uid);
+ }}),cleanup=await f.run();
+ try{
+  f.show('activities');await turn();f.rankingButtons.children[0].onclick();await turn();
+  timers.get(12000)();await turn();
+  assert.equal(requests[0].signal.aborted,true);
+  assert.deepEqual(requests.map(x=>x.fast),[true,false]);
+  timers.get(25000)();await turn();
+  assert.equal(requests[1].signal.aborted,true);
+  assert.match(f.rankingResults.innerHTML,/Recarregar lista.*demorou/);
+  const refresh={disabled:false};
+  f.rankingResults.onclick({target:{closest:s=>s==='[data-ranking-refresh]'?refresh:null}});
+  await turn();assert.match(f.rankingResults.innerHTML,/data-fk-activity-person/);
+  const list=f.rankingResults.innerHTML;
+  pending.resolve(confirmedRanking('other'));await turn();
+  assert.equal(f.rankingResults.innerHTML,list);
+ }finally{pending.resolve();cleanup();}
+});
+
 test('duas leituras sem resposta encerram o carregamento e descartam a resposta tardia',async()=>{
  const uid=person.uid,path='functionalPerformance/'+uid;
  const first=deferred(),second=deferred(),timers=new Map();

@@ -2,6 +2,7 @@
 
 Ao receber um pedido de módulo, leia `docs/novos-modulos.md`. Use o cadastro existente e `npm run module:new -- identificador "Título"` se o módulo ainda não existir. Para outro local no menu, integre o caminho solicitado e teste o link direto. Os módulos anteriores de FA a FK mantêm seus controles próprios.
 
+- Inclua sempre o controle Ativar/Desativar na própria pasta de cada nova atividade. Restrinja o controle ao administrador, oculte atividades desativadas da equipe, suspenda leituras automáticas e preserve os pontos anteriores.
 - Comece desativado. Defina a pasta, o público e as ações necessárias. Proteja os dados no servidor com identidade Google verificada, perfil ativo, UID e autorização por operação. Nunca use apenas o botão oculto como controle de acesso.
 - Faça leituras sob demanda. Evite consultas em repouso, agendamentos e duplicidade. Aborte requisições ao sair e ignore respostas de uma sessão anterior. Reutilize os serviços já disponíveis.
 - Para atividades que pontuam, use somente a Central da FK. Registre versão e chave única do evento e preserve os saldos anteriores. Valide a exibição em Funcional e no ranking. Uma atividade sem pontuação mantém a lista de regras vazia.

@@ -6,6 +6,12 @@ Para criar um módulo, abra a pasta do projeto SAHMT no Codex e descreva a ativi
 
 > Crie o módulo [nome] em [caminho do menu]. A equipe [ação permitida]. A administração [ação permitida]. A atividade [não pontua ou vale X por evento, limitado a Y]. Mostre o resultado em [local]. Aplique as instruções de AGENTS.md e docs/novos-modulos.md. Reutilize o catálogo do PWA, valide as permissões no servidor e faça leituras sob demanda. Teste a tela no celular, a integração e a reversão. Deixe como rascunho até a liberação prevista no pedido.
 
+## Controle direto de novas atividades
+
+Toda atividade nova deve ter uma pasta própria cadastrada e um controle Ativar/Desativar na linha do botão. Verde significa ativa e vermelho significa desativada. Apenas o administrador pode usar o controle. O cartão da Home usa o controle do catálogo. Nos banners, use `activityButton(chave, botão)` para atividades filhas e cadastre o caminho no catálogo de pastas operacionais. Valide no servidor a pasta correspondente a cada operação. Publique também o catálogo do serviço que grava as mudanças de estado.
+
+A equipe só vê as atividades ativas. O administrador pode revisar a pasta desativada por iniciativa própria. Suspenda leituras automáticas, preserve os pontos e teste os dois perfis sem alterar pastas reais.
+
 ## O que o projeto já prepara
 
 - O comando `npm run module:new -- biblioteca "Biblioteca"` cria `src/modules/biblioteca/module.json` e `index.js`. O identificador é único, em minúsculas e sem acentos. O gerador recusa a sobrescrita.

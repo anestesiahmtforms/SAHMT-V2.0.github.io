@@ -19,7 +19,12 @@ const errors={
   FOLDER_DISABLED:'A pasta está temporariamente desativada.'
 };
 
-export function mount(panel,{signal,isCurrent,request}){
+export function mount(panel,context){
+  return mountIndicator(panel,context);
+}
+
+export function mountIndicator(panel,{signal,isCurrent,request,activityButton},indicators=null){
+  let indicatorTitle='';
   const doc=panel.ownerDocument;
   const make=(tag,value='',cls='')=>{
     const el=doc.createElement(tag);
@@ -67,6 +72,7 @@ export function mount(panel,{signal,isCurrent,request}){
   const year=make('input');
   Object.assign(year,{type:'number',inputMode:'numeric',min:'2000',max:'2099',step:'1',required:true,value:String(new Date().getFullYear())});
   year.id='sat-year';
+  if(indicators)year.value='2026';
   const exit=()=>{if(isCurrent())doc.defaultView.location.hash='#/management-hub/results';};
   function back(){
     if(screen==='choose')return exit();
@@ -114,7 +120,8 @@ export function mount(panel,{signal,isCurrent,request}){
     }catch(e){
       if(!isCurrent())return;
       status.textContent='';
-      (score.open?scoreStatus:status).textContent=errors[e.code]||'Não foi possível confirmar a operação. Reabra o semestre e confira antes de repetir.';
+      const message=errors[e.code]||'Não foi possível confirmar a operação. Reabra o semestre e confira antes de repetir.';
+      (score.open?scoreStatus:status).textContent=indicators?message.replace('semestre','indicador'):message;
     }finally{
       busy=false;
       main.inert=false;
@@ -129,7 +136,7 @@ export function mount(panel,{signal,isCurrent,request}){
     returnScroll=0;
     modal.dataset.view=screen;
     status.textContent='';
-    title.textContent='Pesquisa de Satisfação do Cliente';
+    title.textContent=indicators?'INDICADORES-GESTÃO DE PESSOAS':'Pesquisa de Satisfação do Cliente';
     edition.textContent='INDICADORES · SAHMT';
     navigation();
     const pick=make('section','','sat-pick');
@@ -146,14 +153,16 @@ export function mount(panel,{signal,isCurrent,request}){
       return btn;
     };
     yearRow.append(shift(-1,'Ano anterior'),year,shift(1,'Ano seguinte'));
-    const semesterLabel=make('h3','Semestre');
-    semesterLabel.id='sat-semester';
-    const choices=make('div','','sat-semesters');
+    const label=make('h3',indicators?'Resultados por grupo':'Semestre');
+    label.id=indicators?'sat-indicators':'sat-semester';
+    const choices=make('div','',indicators?'sat-indicators':'sat-semesters');
     choices.setAttribute('role','group');
-    choices.setAttribute('aria-labelledby',semesterLabel.id);
-    function openSemester(half){
+    choices.setAttribute('aria-labelledby',label.id);
+    function openReport(key,caption){
       if(busy||!year.reportValidity())return;
-      period=year.valueAsNumber+'-'+half;
+      const cycle=year.valueAsNumber;
+      period=indicators?'pessoas-'+cycle+'-'+key:cycle+'-'+key;
+      indicatorTitle=caption;
       void run(async()=>{
         const result=await request('satisfaction.open',{period});
         if(!isCurrent())return;
@@ -162,10 +171,14 @@ export function mount(panel,{signal,isCurrent,request}){
         show('report');
       });
     }
-    choices.append(button('Primeiro semestre',()=>openSemester(1),'sat-primary'),
-      button('Segundo semestre',()=>openSemester(2),'sat-primary'));
+    for(const [key,caption] of indicators||[[1,'Primeiro semestre'],[2,'Segundo semestre']]){
+      const choice=button(caption,()=>openReport(key,caption),'sat-primary');
+      const entry=indicators&&activityButton?activityButton(key,choice):choice;
+      if(entry)choices.append(entry);
+    }
+    if(!choices.childElementCount)choices.append(make('p','Nenhum indicador disponível neste momento.'));
     year.oninput=()=>{status.textContent='';};
-    pick.append(yearLabel,yearRow,semesterLabel,choices);
+    pick.append(yearLabel,yearRow,label,choices);
     main.replaceChildren(pick);
   }
   function write(action,input,after=()=>show(screen,true)){
@@ -268,7 +281,7 @@ export function mount(panel,{signal,isCurrent,request}){
     const caption=make('span','Interação e sugestões');
     caption.append(make('small',' (opcional)'));
     label.append(caption,input);
-    form.append(label,make('small','A equipe verá seu nome e sua sugestão. Evite dados de pacientes.'));
+    form.append(label,make('small',indicators?'A equipe verá seu nome e sua sugestão. Preserve o anonimato das respostas e evite dados pessoais.':'A equipe verá seu nome e sua sugestão. Evite dados de pacientes.'));
     if(state.resultPoints==null)form.append(make('small','Para enviar, registre sua ciência acima.'));
     form.append(send);
     form.onsubmit=e=>{
@@ -291,6 +304,7 @@ export function mount(panel,{signal,isCurrent,request}){
     return btn;
   }
   function report(){
+    if(state.reviewOnly){main.append(paper);status.textContent='Pasta desativada · Somente revisão';return;}
     const section=make('section','','sat-box sat-end');
     const firstDone=state.resultPoints!=null;
     const secondDone=state.actionsPoints!=null;
@@ -313,7 +327,7 @@ export function mount(panel,{signal,isCurrent,request}){
   }
   function assignments(){
     const section=make('section','','sat-box');
-    if(state.admin)section.append(make('h3','Gestor do semestre'),make('p',state.manager?.name||'A administração gerencia este período.'));
+    if(state.admin)section.append(make('h3',indicators?'Gestor do indicador':'Gestor do semestre'),make('p',state.manager?.name||'A administração gerencia este período.'));
     if(!people){
       if(state.admin||!state.released)section.append(button(state.admin?'Indicar gestor ou incluir ação':'Incluir ação',()=>run(async()=>{
         const result=await request('satisfaction.people',{period});
@@ -422,7 +436,7 @@ export function mount(panel,{signal,isCurrent,request}){
     modal.dataset.view=screen;
     const label={report:'Resultado',manage:'Gestão',actions:phaseII,participation:phaseI}[screen];
     title.textContent=label;
-    edition.textContent=period.slice(-1)+'º semestre de '+period.slice(0,4);
+    edition.textContent=indicators?indicatorTitle+' · '+period.split('-')[1]:period.slice(-1)+'º semestre de '+period.slice(0,4);
     navigation();
     main.replaceChildren();
     if(next==='report')report();

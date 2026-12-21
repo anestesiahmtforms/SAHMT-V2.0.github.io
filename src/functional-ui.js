@@ -28,11 +28,18 @@ let activeFunctionalMountCleanup = null;
 // of authenticated users and role. Private statements stay in the dialog.
 const recentRankings=new WeakMap();
 const rankingReuseMs=60000;
-const waitWithTimeout = (promise, milliseconds, code) => {
-  let timer;
-  return Promise.race([Promise.resolve(promise), new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(code)), milliseconds);
-  })]).finally(() => clearTimeout(timer));
+const waitWithTimeout = (promise,milliseconds,code,signal) => {
+  let timer,stop;
+  const timeout=new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(Error(code)),milliseconds);
+    stop=()=>reject(Error('FK_SESSION_CHANGED'));
+    if(signal?.aborted)stop();
+    else signal?.addEventListener('abort',stop,{once:true});
+  });
+  return Promise.race([promise,timeout]).finally(()=>{
+    clearTimeout(timer);
+    signal?.removeEventListener('abort',stop);
+  });
 };
 
 const sourceLabels = Object.freeze({
@@ -1102,13 +1109,17 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         }
         reading?.abort();
         reading=new AbortController();
-        const data=await readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent,fast:true,signal:reading.signal});
+        const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent,fast:true,signal:reading.signal}),
+          25000,'FK_RANKING_TIMEOUT',reading.signal);
         if(isCurrent()){
           content.innerHTML=renderRankingActivityDetails(person,data.sections);
           statements.set(person.uid,{group,sections:data.sections,until:Date.now()+rankingReuseMs});
         }
       }catch{
-        if(isCurrent())content.innerHTML=renderRankingActivityDetails(person,[],{available:false})+'<p>O extrato consolidado está indisponível neste momento.</p>';
+        if(isCurrent()){
+          reading?.abort();
+          content.innerHTML=renderRankingActivityDetails(person,[],{available:false})+'<p>O extrato consolidado está indisponível neste momento.</p>';
+        }
       }
     }
     if(!detailDialog.open)detailDialog.showModal();
@@ -1132,7 +1143,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       try{
         reading?.abort();
         reading=new AbortController();
-        const {native,ff,remember}=await readGroupRanking(group,isCurrent,reading.signal,{force});
+        const controller=reading;
+        if(force)result.innerHTML='<p role="status">Atualizando a classificação…</p>';
+        // Bound both sources and their session checks. Retry a stalled fast read once.
+        const {native,ff,remember}=await waitWithTimeout(readGroupRanking(group,isCurrent,controller.signal,{force}),
+          force?25000:12000,'FK_RANKING_TIMEOUT',controller.signal);
         if(!isCurrent()||showingPerson)return;
         function display(native,fresh){
           statements.clear();
@@ -1151,14 +1166,24 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         if(native.refreshNeeded){
           const valid=()=>isCurrent()&&!showingPerson;
           try{
-            const latest=await readFunctionalActivityRanking({faAuth,uid,group,isCurrent:valid,signal:reading.signal});
+            const latest=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,isCurrent:valid,signal:controller.signal}),
+              25000,'FK_RANKING_TIMEOUT',controller.signal);
             if(valid())display(latest,true);
           }catch{
-            if(valid())result.querySelector('[role="status"]').textContent='Não foi possível atualizar. Exibindo a última classificação confirmada.';
+            controller.abort();
+            if(valid()){
+              const status=result.querySelector('[role="status"]');
+              if(status)status.textContent='Não foi possível atualizar. Exibindo a última classificação confirmada.';
+            }
           }
         }
-      }catch{
-        if(isCurrent())result.innerHTML=reloadButton+'<p>Não foi possível carregar a pontuação.</p>';
+      }catch(error){
+        if(!isCurrent()||showingPerson)return;
+        reading?.abort();
+        if(error?.message==='FK_RANKING_TIMEOUT'&&!force)return load(true);
+        result.innerHTML=reloadButton+'<p role="status">'+(error?.message==='FK_RANKING_TIMEOUT'
+          ?'A consulta demorou mais que o esperado. Toque em Recarregar lista para tentar novamente.'
+          :'Não foi possível carregar a pontuação.')+'</p>';
       }
     }
   }

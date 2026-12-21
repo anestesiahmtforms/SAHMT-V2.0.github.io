@@ -5,7 +5,7 @@ import {governanceSessionReady} from './governance-access.js';
 export function createModuleHost(entries, {target, folderState}) {
   const modules = new Map(entries.map(entry => ['modulo/' + entry.id, entry]));
 
-  function resolve(route, session) {
+  function resolve(route, session,reviewHome=false) {
     const item = modules.get(route);
     if (target !== 'FA' || !item?.enabled || !item.folder || !governanceSessionReady(session)
       || session.offline || session.validatingProfile || session.activityPreview
@@ -14,22 +14,24 @@ export function createModuleHost(entries, {target, folderState}) {
       (session.profile.role === 'administrador_app' || session.profile.permissions?.admin === true);
     if (item.access !== 'members' && !(item.access === 'admin' && admin)) return;
     const state=folderState(item.folder);
-    return state==='active'||(item.id==='satisfacao-cliente'&&admin&&state==='inactive')?item:undefined;
+    return state==='active'||((['satisfacao-cliente','indicadores-pessoas'].includes(item.id)||reviewHome&&item.placement==='home')&&admin&&state==='inactive')?item:undefined;
   }
 
-  function cards(session, escape) {
+  function cards(session, escape, controls) {
     return [...modules.keys()].map(route => {
-      const item = resolve(route, session);
+      const item = resolve(route, session,Boolean(controls?.admin()));
       if (!item || item.placement !== 'home') return '';
-      return `<button type="button" class="module-card" data-route="${escape(route)}" data-folder-state="active">
+      const active=folderState(item.folder)==='active';
+      const button=`<button type="button" class="module-card" data-route="${escape(route)}" data-folder-state="${active?'active':'inactive'}"${active?'':' disabled'}>
         <span class="module-mark" aria-hidden="true">${escape(item.title.slice(0, 2).toUpperCase())}</span>
         <span><strong>${escape(item.title)}</strong><small>${escape(item.description)}</small></span>
         <span class="arrow" aria-hidden="true">›</span></button>`;
+      return controls?controls.card(item.folder,button):button;
     }).join('');
   }
 
   // Return disposal immediately. Navigation can finish before import() or mount().
-  function open(route, content, getSession, onRoute) {
+  function open(route, content, getSession, onRoute, controls) {
     const item = resolve(route, getSession());
     if (!item || !content?.isConnected || !onRoute()) return;
     const uid = getSession().user.uid;
@@ -86,7 +88,21 @@ export function createModuleHost(entries, {target, folderState}) {
       const [view, adapter] = await Promise.all([item.load(), item.adapter?.()]);
       if (!isCurrent()) return;
       content.replaceChildren(panel);
-      const close = await view.mount(panel, Object.freeze({signal, isCurrent, request: requester(adapter)}));
+      // Activities may only address a direct child of the reviewed module folder.
+      function activityButton(key,button) {
+        if(!/^[a-z][a-z0-9-]*$/.test(key)||!isCurrent())return null;
+        const folder=item.folder+'/'+key;
+        const state=folderState(folder);
+        if(!controls?.admin())return state==='active'?button:null;
+        const toggle=controls.toggle(folder);
+        if(!toggle)return null;
+        const row=doc.createElement('div');
+        row.className='folder-switch-row';
+        row.append(button);
+        row.insertAdjacentHTML('beforeend',toggle);
+        return row;
+      }
+      const close = await view.mount(panel, Object.freeze({signal, isCurrent, activityButton, request: requester(adapter)}));
       if (typeof close === 'function') {
         if (signal.aborted) await close();
         else cleanup = close;

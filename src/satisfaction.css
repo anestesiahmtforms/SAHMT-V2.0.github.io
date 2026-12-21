@@ -98,6 +98,20 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-dialog .sat-results .sat-person{justify-content:center;gap:3px 8px;font-size:.93rem}
 .sat-dialog .sat-results .sat-row p{line-height:1.4;justify-self:center}
 .sat-pick{display:grid;gap:6px;text-align:center}
+.sat-dialog .sat-indicators{display:grid;gap:9px;margin-top:5px}
+.sat-dialog .sat-indicators .folder-switch-row{align-items:center}
+.sat-dialog .sat-indicators .sat-primary{width:100%;min-height:48px;line-height:1.3;text-wrap:balance}
+.sat-paper .sat-bars{display:grid;gap:12px;padding:15px;background:#f2f7f8;border:1px solid #d4e5e8;border-radius:12px}
+.sat-paper .sat-bars figcaption{font-weight:750;color:#123f55;line-height:1.4}
+.sat-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:5px 10px;font-size:.92rem;line-height:1.3;overflow-wrap:anywhere}
+.sat-bar strong{font-variant-numeric:tabular-nums;color:#005d59;text-align:right}
+.sat-track{grid-column:1/-1;background:#d6e5ea;height:11px;border-radius:6px;overflow:hidden}
+.sat-track>div{height:100%;background:linear-gradient(105deg,#16547a,#008276);border-radius:6px}
+@media(max-width:380px){
+  .sat-paper .sat-bars{padding:12px}
+  .sat-bar{grid-template-columns:minmax(0,1fr);gap:3px}
+  .sat-bar strong{text-align:left}
+}
 .sat-dialog .sat-pick :is(label,h3){text-align:center;font-size:1rem;font-weight:700;line-height:1.35}
 .sat-year{display:grid;grid-template-columns:44px minmax(0,112px) 44px;gap:7px;justify-content:center;margin-bottom:4px}
 .sat-dialog .sat-year button{padding:0;font-size:1.6rem;line-height:1}

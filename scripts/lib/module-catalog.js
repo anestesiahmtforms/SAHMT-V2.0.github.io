@@ -6,10 +6,12 @@ import {scoringSections} from '../../src/scoring-sections.js';
 
 // Privileged adapters are registered in code review, never selected by a URL
 // or by editing a module manifest alone. No new service is enabled initially.
-const reviewedAdapters = new Map([
-  ['satisfacao-cliente', {folder: 'indicadores/satisfacao-cliente', access: 'members', placement: 'indicators',
+const indicatorWorkflow={access: 'members', placement: 'indicators',
     actions: ["satisfaction.open","satisfaction.people","satisfaction.ack","satisfaction.comment","satisfaction.manager","satisfaction.add","satisfaction.finish","satisfaction.schedule","satisfaction.release","satisfaction.score"],
-    scoreRules: ["satisfaction-result-ack","satisfaction-actions-ack","satisfaction-interaction-minimum","fi-action-minimum"]}],
+    scoreRules: ["satisfaction-result-ack","satisfaction-actions-ack","satisfaction-interaction-minimum","fi-action-minimum"]};
+const reviewedAdapters = new Map([
+  ['satisfacao-cliente', {...indicatorWorkflow,folder:'indicadores/satisfacao-cliente'}],
+  ['indicadores-pessoas', {...indicatorWorkflow,folder:'indicadores/gestao-pessoas'}],
   ['quiz-de-conhecimentos', {folder: 'gestao/area-coordenacao-clinica', access: 'members', placement: 'clinical',
     actions: ['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.sync', 'quiz.schedule', 'quiz.stop'], scoreRules: ['fi-quiz-bonus']}]
 ]);
@@ -41,7 +43,7 @@ function validateManifest(item, id) {
   validateTitle(item.title);
   check(typeof item.description === 'string' && item.description.trim() && item.description.length <= 150
     && !/[<>\x00-\x1f]/.test(item.description), id + ' — descrição inválida.');
-  check(item.placement === 'home' || (item.placement === 'indicators' && id === 'satisfacao-cliente' && item.actions?.length && item.scoreRules?.length) || (item.placement === 'clinical' && id === 'quiz-de-conhecimentos'
+  check(item.placement === 'home' || (item.placement === 'indicators' && reviewedAdapters.get(id)?.placement === 'indicators' && item.actions?.length && item.scoreRules?.length) || (item.placement === 'clinical' && id === 'quiz-de-conhecimentos'
     && item.actions?.length && item.scoreRules?.length), id + ' — local de entrada inválido.');
   check(typeof item.enabled === 'boolean' && ['admin', 'members'].includes(item.access), id + ' — acesso inválido.');
   check((!item.enabled && item.folder === null) || (typeof item.folder === 'string'
@@ -62,7 +64,10 @@ function validateSource(path, source) {
     if (!node || typeof node !== 'object') return;
     check(node.type !== 'ImportExpression', path + ' — importação dinâmica fora do catálogo.');
     if (node.source && ['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(node.type)) {
-      check(/^\.\/[a-z][a-z0-9-]*\.js$/.test(node.source.value), path + ' — use apenas arquivos locais ou o adaptador.');
+      const sharedIndicator=path==='indicadores-pessoas/index.js' && node.type==='ImportDeclaration' &&
+        node.source.value==='../satisfacao-cliente/index.js' && node.specifiers.length===1 &&
+        node.specifiers[0].imported?.name==='mountIndicator';
+      check(sharedIndicator || /^\.\/[a-z][a-z0-9-]*\.js$/.test(node.source.value), path + ' — use apenas arquivos locais ou o adaptador.');
     }
     const name = node.type === 'Identifier' ? node.name : node.type === 'Literal' ? node.value : null;
     check(!forbidden.has(name), path + ' — chamada ou propriedade não permitida: ' + name);

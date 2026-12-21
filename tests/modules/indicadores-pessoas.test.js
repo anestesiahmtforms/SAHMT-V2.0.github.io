@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createModuleHost} from '../../src/module-runtime.js';
+import {governancePanelFolders,governancePanels} from '../../src/governance-navigation.js';
+import {operationalFolders} from '../../src/operational-folders.js';
+import {contributionActivitySource} from '../../src/scoring-activity-links.js';
+import {createSatisfaction} from '../../worker-fi-control/satisfaction.js';
+const manifest=JSON.parse(readFileSync(new URL('../../src/modules/indicadores-pessoas/module.json',import.meta.url)));
+const keys=['epidemiological','climate','stress'];
+const periods=keys.map(k=>'pessoas-2026-'+k);
+const folder='indicadores/gestao-pessoas';
+const user=uid=>({uid,profile:{uid,access:true,active:true,displayName:'Teste '+uid,permissions:{admin:uid==='admin'}}});
+test('Gestão de Pessoas tem rota e controles próprios, sem nova entrada em FB',()=>{
+ const route='modulo/'+manifest.id;
+ assert.equal(governancePanels.results.items.find(item=>item.route===route).label,manifest.title);
+ assert.equal(governancePanelFolders[route],folder);
+ for(const k of keys)assert.ok(operationalFolders[folder+'/'+k]);
+ const session={status:'signed-in',user:{uid:'team',emailVerified:true,email:'team@example.test',providerData:[{providerId:'google.com'}]},profile:{...user('team').profile,email:'team@example.test'}};
+ for(const [target,state,permitted] of [['FA','active',true],['FA','inactive',false],['FB','active',false]]){
+  const host=createModuleHost([manifest],{target,folderState:()=>state});
+  assert.equal(!!host.resolve(route,session),permitted);
+  assert.equal(host.cards(session,String),'');
+ }
+});
+test('cada indicador usa duas ciências independentes, preserva o saldo e respeita a suspensão',async()=>{
+ const db=new Map([['functionalPerformanceRuntime/current',{centralScoringFrom:5}],
+  ['functionalContributionTotals/team',{uid:'team',cents:700}],
+  ...manifest.scoreRules.map(id=>['functionalScoringRules/'+id,{updatedAt:2,version:1,revisions:[],points:id.endsWith('minimum')?2:1,module:'Indicadores – SAHMT'}])]);
+ for(const period of periods){
+  db.set('functionalSatisfaction/'+period,{period,enabled:true,revision:'a',version:1,actions:[],comments:[]});
+  db.set('functionalSatisfactionReports/'+period,{period,revision:'a',body:'[{"type":"title","text":"Teste"}]'});
+ }
+ const fk={get:async(c,k)=>structuredClone(db.get(c+'/'+k)),getMany:keys=>Promise.all(keys.map(k=>fk.get(...k))),
+  transaction:fn=>fn(fk),set:(c,k,v)=>db.set(c+'/'+k,structuredClone(v)),create:(c,k,v)=>{assert.ok(!db.has(c+'/'+k));fk.set(c,k,v);}};
+ let disabled=folder+'/stress';
+ const service=createSatisfaction({fk,people:{get:(_,uid)=>user(uid).profile},clock:()=>Date.parse('2026-12-20T14:30:00Z'),
+  guard:{async assertOpen(id){if(id===disabled)throw Object.assign(Error('FOLDER_DISABLED'),{code:'FOLDER_DISABLED'});}}});
+ const run=(uid,period,op='open',input={})=>service(user(uid),'satisfaction.'+op,{period,...input});
+ await assert.rejects(run('team',periods[2]),/FOLDER_DISABLED/);
+ assert.equal((await run('admin',periods[2])).reviewOnly,true);
+ await assert.rejects(run('admin',periods[2],'ack',{stage:'result'}),/FOLDER_DISABLED/);
+ await assert.rejects(run('team','pessoas-2026-invalid'),/INPUT_INVALID/);
+ disabled='';
+ for(const period of periods){
+  assert.equal((await run('team',period)).resultPoints,undefined);
+  await assert.rejects(run('team',period,'ack',{stage:'actions'}),/FORBIDDEN/);
+  for(let n=0;n<2;n++)assert.equal((await run('team',period,'ack',{stage:'result'})).resultPoints,1);
+  const response=await run('team',period,'comment',{key:crypto.randomUUID(),stage:'result',text:'Escuta da equipe'});
+  assert.equal(response.comments.length,1);
+  const plan=await run('admin',period,'add',{key:crypto.randomUUID(),uid:'team',text:'Ouvir a equipe'});
+  await run('admin',period,'finish',{id:plan.actions[0].id,outcome:'Devolutiva realizada'});
+  const saved=await run('admin',period,'schedule',{releaseDate:'2026-12-20',summary:'Teste',version:(await run('admin',period)).version});
+  await run('admin',period,'release',{version:saved.version});
+  for(let n=0;n<2;n++)assert.equal((await run('team',period,'ack',{stage:'actions'})).actionsPoints,1);
+ }
+ assert.equal(db.get('functionalContributionTotals/team').cents,1300);
+ const scores=[...db].filter(([id])=>id.startsWith('functionalContributionScores/'));
+ assert.equal(scores.length,6);
+ for(const [,s] of scores)assert.equal(contributionActivitySource('CONTRIBUTION',s.title),'INDICATORS');
+});

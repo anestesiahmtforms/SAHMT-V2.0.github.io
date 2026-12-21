@@ -1,0 +1,16 @@
+{
+  "id": "indicadores-pessoas",
+  "title": "INDICADORES-GESTÃO DE PESSOAS",
+  "description": "Consulte os resultados por grupo, registre sua ciência e acompanhe o plano de ação de cada indicador.",
+  "enabled": true,
+  "folder": "indicadores/gestao-pessoas",
+  "access": "members",
+  "placement": "indicators",
+  "actions": [
+    "satisfaction.open", "satisfaction.people", "satisfaction.ack", "satisfaction.comment", "satisfaction.manager",
+    "satisfaction.add", "satisfaction.finish", "satisfaction.schedule", "satisfaction.release", "satisfaction.score"
+  ],
+  "scoreRules": [
+    "satisfaction-result-ack", "satisfaction-actions-ack", "satisfaction-interaction-minimum", "fi-action-minimum"
+  ]
+}
