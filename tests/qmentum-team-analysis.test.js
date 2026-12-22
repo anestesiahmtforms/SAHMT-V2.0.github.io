@@ -229,3 +229,42 @@ test('action registration requires a real deadline and documented treatments whe
   deadline:'2026-12-15',treatments:'Versão revisada',completed:true
  });
 });
+
+test('the analysis text gives each of the 18 indicators a specific factual reading for all four questions',async()=>{
+ const {QMENTUM_INDICATORS}=await import('../src/qmentum-catalog.js');
+ const {indicatorAnalysisReading}=await import('../src/qmentum-analysis-reading.js');
+ const causes=new Set();
+ for(const indicator of QMENTUM_INDICATORS){
+  const entries=indicatorAnalysisReading(indicator.id);
+  assert.deepEqual(entries.map(row=>row.title),[
+   'Identificação do problema','Identificação das causas','Priorização das causas','Plano de ação'
+  ]);
+  assert.ok(entries[0].text.includes(indicator.numeratorLabel.toLocaleLowerCase('pt-BR')));
+  assert.match(entries[0].text,indicator.rule==='complement'?/complemento da proporção/:/O resultado é a proporção/);
+  assert.match(entries[0].text,indicator.direction==='higher'?/Taxas mais altas/:/Taxas mais baixas/);
+  assert.match(entries[1].text,/não comprova suas causas/);
+  assert.match(entries[1].text,/hipótese a investigar/);
+  assert.match(entries[2].text,/não é possível estabelecer sua prioridade/);
+  assert.match(entries[3].text,/responsável, prazo, registro da execução e nova medição comparável/);
+  causes.add(entries[1].text);
+ }
+ assert.equal(causes.size,18);
+ assert.deepEqual(indicatorAnalysisReading('unknown'),[]);
+ assert.match(indicatorAnalysisReading('QM03')[0].text,/sem casos de intoxicação não pode ser interpretado/);
+ assert.match(indicatorAnalysisReading('QM11')[0].text,/não comprova, por si só, eficácia causal/);
+ assert.match(indicatorAnalysisReading('QM14')[0].text,/Vários episódios em um procedimento/);
+ assert.match(indicatorAnalysisReading('QM16')[1].text,/30 dias/);
+});
+
+test('the supplementary reading uses the published analytical text without rewriting historical records',()=>{
+ const analysis=validateTeamAnalysis(modelResult());
+ const summary={phase:'CLOSED',analysis,meta:{indicatorId:'QM05',year:2026,quarter:1,target:.04}};
+ const before=structuredClone(summary);
+ const html=teamAnalysisView({view:'team',name:'Náuseas e vômitos',summary});
+ const original=html.indexOf(analysis.analysis),effect=html.indexOf(analysis.effectiveness);
+ const reading=html.indexOf('Evidências para a Fase I');
+ assert.ok(original>=0&&effect>original&&reading>effect);
+ assert.match(html,/janela do intraoperatório à alta anestésica/);
+ assert.match(html,/causa permanece uma hipótese/);
+ assert.deepEqual(summary,before);
+});

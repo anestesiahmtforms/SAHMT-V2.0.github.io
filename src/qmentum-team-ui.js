@@ -2,6 +2,7 @@ import {escapeQ as e} from './qmentum-charts.js';
 import {percent} from './qmentum-engine.js';
 import {resolveTeamBallots,TEAM_ITEMS,TEAM_TEMPLATE_PROMPT,validateTeamTemplate} from './qmentum-team-analysis.js';
 import {currentAnalysisReference,analysisReferenceTargetLabel} from './qmentum-analysis-reference.js';
+import {indicatorAnalysisReading} from './qmentum-analysis-reading.js';
 
 const items={
  problem:'3- Identificação do Problema',
@@ -26,6 +27,12 @@ const header=(name,meta)=>{
 };
 const paragraphs=analysis=>itemSection('1- Análise do item',`<p>${e(analysis.analysis)}</p>`)+
  itemSection('2- Verificação de eficácia das ações implantadas',`<p>${e(analysis.effectiveness)}</p>`);
+// Complement the original, already published analytical text. Do not rewrite it.
+const analysisReading=indicatorId=>{
+ const reading=indicatorAnalysisReading(indicatorId);
+ return reading.length?itemSection('Evidências para a Fase I',
+  reading.map(({title,text})=>`<p><strong>${e(title)}:</strong> ${e(text)}</p>`).join('')):'';
+};
 const actionForm=(action={})=>`<label class="qm-field">Prazo para execução<input type="date" data-team-deadline value="${e(action.deadline||'')}" required></label>
  <label class="qm-field">Tratativas realizadas<textarea maxlength="2000" rows="4" data-team-treatments required>${e(action.treatments||'')}</textarea></label>`;
 const rosterCorrection=(outstanding,counts)=>{
@@ -60,7 +67,7 @@ export function teamAnalysisView({view, name, summary, receipt, management, admi
   : '<p>Sem resultado final para este trimestre.</p>';
  const {phase,analysis,meta,result}=summary;
  if(view==='team'){
-  const initial=header(name,meta)+paragraphs(analysis);
+  const initial=header(name,meta)+paragraphs(analysis)+analysisReading(meta.indicatorId);
   if(phase==='VOTING'){
    const ballot=receipt?.voted?'<p>Resposta enviada.</p>':teamForm(analysis);
    return initial+ballot+(admin?btn('CLOSE_VOTE','FINALIZAR ANÁLISE'):'');
