@@ -360,3 +360,41 @@ test('Fase II preconiza uma ação única pela análise, sem receber interaçõe
  assert.match(recommendImprovement([{type:'table',rows:[['Indicador','Meta','Resultado'],['Orientações','95%','80%'],['Espera','90%','85%']]}],'2026-1').text,/comunicação e as orientações/);
  assert.match(recommendImprovement([],'pessoas-2026-stress').basis,/não oferece uma prioridade comparável/);
 });
+
+test('O ciclo participativo exige a equipe, a aprovação, a evidência e a liberação manual',async()=>{
+ const {entries,call}=await startFour();
+ const doc=entries.get('functionalSatisfaction/'+period);
+ const first=(await call('team','open')).phaseI.next;
+ doc.assessmentGeneration=1;
+ doc.masterCycle={completed:0,seen:0,suggestions:0};
+ const admin=(op,input={})=>call('adm',op,input);
+ await assert.rejects(call('team','answer',{questionId:first.id,choice:0}),/CHANGED/);
+ await assert.rejects(admin('add',{text:'sem aprovação',uid:'adm',key}),/CHANGED/);
+ const synthesis='A equipe discutiu o principal problema.';
+ await assert.rejects(admin('consolidate',{synthesis,version:doc.version}),/CHANGED/);
+ for(let n=0;n<4;n++){
+  const {next}= (await call('team','open')).phaseI;
+  await call('team','answer',{questionId:next.id,choice:0});
+ }
+ await call('team','comment',{key,text:'Uma sugestão.',stage:'result'});
+ const ready=await admin('open');
+ assert.equal(ready.cycle.completed,1);
+ await assert.rejects(call('team','consolidate',{synthesis,version:ready.version}),/FORBIDDEN/);
+ const closed=await admin('consolidate',{synthesis,version:ready.version});
+ await assert.rejects(call('team','comment',{key:key.replace('001','002'),text:'Outra',stage:'result'}),/CHANGED/);
+ const plan={what:'Ação',why:'Motivo',how:'Teste',cost:'Horas',where:'Local',metric:'Percentual',proof:'Documento',criterion:'Atingir a meta',before:33,goal:40,direction:'up',deadline:'2027-01-31'};
+ const approved=await admin('approve',{plan,version:closed.version});
+ assert.equal(approved.actions.length,1);
+ assert.equal((await call('team','open')).cycle.plan,undefined);
+ await assert.rejects(admin('release',{version:approved.version}),/CHANGED/);
+ const effect={assessment:'Feito',after:45,done:'Realizado',evidence:'Registro',releaseDate:'2026-12-20'};
+ await assert.rejects(admin('evaluate',{effect:{...effect,evidence:''},version:approved.version}),/INVALID/);
+ const completed=await admin('evaluate',{effect,version:approved.version});
+ await assert.rejects(call('team','ack',{stage:'actions'}),/FORBIDDEN/);
+ await admin('release',{version:completed.version});
+ const read=await call('team','ack',{stage:'actions'});
+ assert.equal(read.actionsPoints,1);
+ assert.equal(read.cycle.effect.after,45);
+ await call('team','ack',{stage:'actions'});
+ assert.equal(entries.get('functionalSatisfaction/'+period).masterCycle.seen,1);
+});

@@ -55,7 +55,7 @@ function shuffled(items,seed){
 export function assessmentFor(row,uid){
  const set=questionFor(row);
  if(!set?.items)return null;
- const seed=digest([row.period,set.revision,uid,set.items]);
+ const seed=digest([row.period,set.revision,uid,set.items,...(row.assessmentGeneration?[row.assessmentGeneration]:[])]);
  return shuffled(set.items,seed).map(item=>{
   const id=digest([seed,item.prompt]);
   const order=shuffled([0,1,2,3],id);

@@ -1,3 +1,4 @@
+import {planningActions,planningRequest,plans} from './indicator-planning.js';
 import {createHash} from 'node:crypto';
 import {assessmentFor,assessmentView,questionFor,questionView,validateQuestion} from './indicator-question.js';
 import {fiError} from './store.js';
@@ -7,11 +8,12 @@ import {createPhaseChecks,phaseChecks} from './phase-one.js';
 
 const indicatorTitles={epidemiological:'Perfil Epidemiológico',climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse'};
 const periods='functionalSatisfaction', reports='functionalSatisfactionReports', receipts='functionalSatisfactionReceipts';
-export const satisfactionCollections=[periods,reports,receipts,'functionalScoringRules','functionalPerformanceRuntime','functionalContributionScores','functionalContributionTotals'];
+export const satisfactionCollections=[periods,reports,receipts,plans,'functionalScoringRules','functionalPerformanceRuntime','functionalContributionScores','functionalContributionTotals'];
 const actions={
   answer:['questionId','choice'],question:['prompt','options','correct','explanation','version'],
   open:[], people:[], ack:['stage'], comment:['stage','text','key'], manager:['uid','version'],
   add:['uid','text','key'], finish:['id','outcome'], schedule:['version','releaseDate','summary'],
+  consolidate:['version','synthesis'], approve:['version','plan'], evaluate:['version','effect'],
   release:['version'], score:['kind','id','points','ruleVersion']
 };
 export const satisfactionActions=new Set([...Object.keys(actions).map(id=>'satisfaction.'+id),...phaseChecks]);
@@ -42,6 +44,29 @@ async function policy(store,kind,at){
 function checkPeriod(row,period){
   if(!row||row.enabled!==true)fail('SATISFACTION_UNPUBLISHED',404);
   if(row.period!==period||!Array.isArray(row.actions)||!Array.isArray(row.comments)||typeof row.revision!=='string')stale();
+  applyCycle(row);
+}
+// Published four-question cycles use the participatory flow. Existing completed plans stay readable.
+function applyCycle(row){
+  if(!row.masterCycle&&row.phaseQuestion?.items&&Number(row.period.match(/20\d\d/)?.[0])>=2027&&!row.actions.length&&!row.releasedAt){
+    row.masterCycle={completed:0,seen:0,suggestions:0};
+  }
+}
+function masterView(row,manage){
+  const m=row.masterCycle;
+  if(!m)return {};
+  const visible=manage||row.releasedAt;
+  return {cycle:{closed:!!m.closedAt,...(manage?{completed:m.completed}:{}),
+    ...(visible?{synthesis:m.synthesis||'',plan:m.plan||null,effect:m.effect||null}:{})}};
+}
+function prepareAction(input,now){
+  const plan=input.plan;
+  const fields=['what','why','where','how','cost','metric','proof','criterion'];
+  if(!plan||Object.keys(plan).length!==fields.length+4||!isValidDateKey(plan.deadline)||
+    plan.deadline<localDateKey(new Date(now))||!plan.deadline.startsWith('20')||
+    !['up','down'].includes(plan.direction)||![plan.before,plan.goal].every(n=>Number.isFinite(n)&&n>=0&&n<=100))fail();
+  const values=Object.fromEntries(fields.map(k=>[k,text(plan[k],600)]));
+  return {...values,direction:plan.direction,deadline:plan.deadline,before:plan.before,goal:plan.goal};
 }
 // Keep the archived report intact. Draft plans are not decisions made by the team.
 function resultsForDiscussion(blocks,period){
@@ -64,7 +89,7 @@ function view(row,actor,admin,receipt,now){
     id,name,text,stage,at,finishedAt,outcome,mine:uid===actor.uid,
     ...(manage||uid===actor.uid?{points}:{}),canScore:manage&&uid!==actor.uid&&points==null
   });
-  return {period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
+  return {...masterView(row,manage),period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
     releaseDate:row.releaseDate||null,releasedDate:row.releasedAt?localDateKey(new Date(row.releasedAt)):null,
     ...(manage?{today:localDateKey(new Date(now))}:{}),
     summary:manage||row.releasedAt?row.summary||'':'',
@@ -81,8 +106,12 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
     if(!active(profile,uid)||!display(profile))fail('FI_ACTION_MEMBER_NOT_ELIGIBLE');
     return {uid,name:display(profile)};
   }
-  return async function run(actor,action,input){
+  return async function run(actor,action,input,ai){
     if(!active(actor?.profile,actor?.uid)||!display(actor.profile))denied();
+    if(planningActions.includes(action)){
+      if(actor.profile.role!=='administrador_app'&&actor.profile.permissions?.admin!==true)denied();
+      return planningRequest({actor,action,input,ai,fk,guard,clock});
+    }
     if(!satisfactionActions.has(action))fail();
     if(phaseChecks.includes(action))return phaseCheck(actor,action,input);
     const op=action.slice('satisfaction.'.length),{period}=input;
@@ -111,6 +140,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       if(annual&&blocks.at(-1)?.text?.startsWith('Registre sua ciência na Fase I.')){
         blocks.at(-1).text='Na Fase I, analise os resultados e as ações propostas antes de responder. Você também pode enviar sugestões. A Fase II apresentará o resultado das melhorias realizadas.';
       }
+      if(row.masterCycle?.diagnosis)blocks.push({type:'h2',text:'O que merece atenção da equipe'},{type:'p',text:row.masterCycle.diagnosis});
       if(reviewOnly)return {period,reviewOnly:true,blocks};
       const kinds=['result',...(row.releasedAt||canManage(row)?['actions']:[]),...(canManage(row)?['action','comment']:[])];
       const at=clock(),policies={};
@@ -175,6 +205,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         const saved={...receipt,period,uid,answers:[...answers,answer]};
         // Obligations read result.at. Partial attempts must never dismiss the banner.
         if(saved.answers.length===questions.length){
+          if(row.masterCycle){row.masterCycle.completed++;saveState();}
           saved.result={at:now,points:saved.answers.reduce((sum,a)=>sum+a.earned,0)};
         }
         tx.set(...receiptKey,saved);
@@ -205,17 +236,40 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(op==='ack'){
           if(receipt?.[stage])return respond();
           const ack=await credit(stage,uid,uid,'Ciência das ações de melhoria');
+          if(row.masterCycle){row.masterCycle.seen++;saveState();}
           const saved={...receipt,period,uid,[stage]:ack};
           tx.set(...receiptKey,saved);
           return view(row,actor,admin,saved,now);
         }
       }else if(!manager)denied();
-      if(op==='question'){
+      const cycle=row.masterCycle;
+      if(['consolidate','approve','evaluate'].includes(op)){
+        if(!cycle||row.version!==input.version||row.releasedAt||!cycle.completed)stale();
+        if(op==='consolidate'){
+          if(cycle.closedAt)stale();
+          Object.assign(cycle,{closedAt:now,closedBy:uid,synthesis:text(input.synthesis,2000)});
+        }else if(op==='approve'){
+          if(!cycle.closedAt||cycle.plan||row.actions.length)stale();
+          const plan=prepareAction(input,now);
+          const owner=await member(row.manager?.uid||uid);
+          row.actions.push({id:hash(period,uid,'master',row.version),...owner,text:plan.what,at:now,createdBy:uid});
+          Object.assign(cycle,{plan,approvedAt:now,approvedBy:uid});
+        }else{
+          const item=row.actions[0],e=input.effect;
+          if(!item||!cycle.plan||cycle.effect||!e||Object.keys(e).length!==5||!Number.isFinite(e.after)||e.after<0||e.after>100||
+            !isValidDateKey(e.releaseDate)||e.releaseDate<localDateKey(new Date(now))||!e.releaseDate.startsWith('20'))fail();
+          const effect={after:e.after,done:text(e.done,600),evidence:text(e.evidence,600),assessment:text(e.assessment,600)};
+          Object.assign(cycle,{effect,evaluatedAt:now,evaluatedBy:uid});
+          Object.assign(item,{finishedAt:now,finishedBy:uid,outcome:effect.done});
+          Object.assign(row,{summary:effect.assessment,releaseDate:e.releaseDate});
+        }
+      }else if(cycle&&['add','finish','schedule'].includes(op))stale();
+      else if(op==='question'){
         if(input.version!==row.version||questionFor(row))stale();
         row.phaseQuestion=validateQuestion(input,row.revision);
       }else if(op==='manager'){
         if(!admin)denied();
-        if(input.version!==row.version)stale();
+        if(input.version!==row.version||cycle?.plan)stale();
         row.manager=input.uid===null?null:await member(input.uid);
       }else if(op==='add'||op==='comment'){
         const add=op==='add',items=add?row.actions:row.comments,content=text(input.text);
@@ -226,7 +280,8 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
           if(prior.text!==content||(add?prior.uid!==input.uid:prior.stage!==stage))stale();
           return respond();
         }
-        if(add&&row.releasedAt)stale();
+        if(add&&row.releasedAt||!add&&cycle?.closedAt)stale();
+        if(!add&&cycle)cycle.suggestions++;
         if(items.length>=(add?30:300))fail('SATISFACTION_LIMIT');
         if(items.some(x=>x.text===content&&(add||x.uid===uid&&x.stage===stage)))fail('SATISFACTION_DUPLICATE',409);
         const person=add?await member(input.uid):{uid,name:display(actor.profile),stage};
@@ -244,6 +299,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         Object.assign(row,{releaseDate:date,summary:input.summary===''?'':text(input.summary,2000)});
       }else if(op==='release'){
         if(row.releasedAt)return respond();
+        if(cycle&&(!cycle.effect?.evidence||!cycle.effect.assessment))stale();
         if(row.version!==input.version||!row.actions.length||row.actions.some(x=>!x.finishedAt))stale();
         if(annual&&!row.summary?.trim())fail('SATISFACTION_OUTCOME_REQUIRED',409);
         if(!isValidDateKey(row.releaseDate)||row.releaseDate>localDateKey(new Date(now)))fail('SATISFACTION_DATE',409);

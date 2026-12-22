@@ -14,7 +14,8 @@ export function renderFiControl({profile={},pilot=false,searchOnly=false,scoreAd
  const userName=profile.displayName?.trim()||'Usuário';
  const navigation=!searchOnly&&!pilot?
   (admin(profile)?'<button type="button" data-fi-nav="people">Pessoas</button>'+
-   '<button type="button" data-fi-planning-route="gestao">GESTÃO</button>':'')+
+   '<button type="button" data-fi-planning-route="gestao">GESTÃO</button>'+
+   '<button type="button" data-fi-planning-route="indicadores">Planejamento Inteligente de Indicadores</button>':'')+
   (admin(profile)||analysisActionManager?'<button type="button" data-fi-planning-route="acoes">AÇÕES</button>':'')+
   (scoreAdministrator?'<button type="button" data-fi-scoring>Central de pontuação</button>':'')+
   (scoreAdministrator||graReviewer?'<button type="button" data-fi-contributions>Contribuições da Equipe</button>':'') : '';

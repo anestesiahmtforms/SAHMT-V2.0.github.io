@@ -5717,6 +5717,18 @@ async function render() {
         :[false,false];
       if(!isCurrent())return;
       if(!searchOnly&&!fiAdministrator&&!(graReviewer||analysisActionManager)){navigate('management-hub');return;}
+      if(!pilot&&!searchOnly&&page==='indicadores'){
+        if(!fiAdministrator){navigate('management-hub');return;}
+        const [{mountIndicatorPlanning},{fiControlRequest}]=await Promise.all([
+          import('./indicator-planning.js'),import('./fi-control-client.js'),import('./indicator-planning.css')
+        ]);
+        if(!isCurrent())return;
+        cleanupCurrentModule=mountIndicatorPlanning(app.querySelector('#fi-control-content'),{
+          request:(action,input,signal)=>fiControlRequest(action,input,uid,{signal}),
+          current:isCurrent,exit:()=>navigate('fi-control')
+        });
+        return;
+      }
       if(!pilot&&!searchOnly&&['gestao','acoes'].includes(page)){
         const [{mountFiManagementPlanning},{createManagementPlanningStore}]=await Promise.all([
           import('./fi-management-planning-ui.js'),import('./management-planning-data.js'),import('./fi-control.css')

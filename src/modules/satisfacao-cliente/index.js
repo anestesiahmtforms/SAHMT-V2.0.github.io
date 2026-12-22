@@ -381,6 +381,11 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         });
         section.append(review);
       }
+      if(state.cycle?.closed){
+        section.append(make('p','O período para sugestões foi encerrado.'));
+        main.append(section);
+        return;
+      }
       input.required=false;
       input.rows=3;
       input.value=draft;
@@ -526,7 +531,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     const section=make('section','','sat-box');
     section.append(make('h3',indicators?'Gestor do indicador':'Gestor do semestre'),
       make('p',state.manager?.name||'A administração gerencia este período.'));
-    if(!state.released){
+    if(!state.released&&!state.cycle?.plan){
       if(!people)section.append(button('Indicar gestor',()=>run(async()=>{
         const result=await request('satisfaction.people',{period});
         if(isCurrent()){people=result.people;show('manage',true);}
@@ -638,7 +643,88 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     };
     section.append(form,reason,make('small','A liberação encerra a edição do plano e dos resultados. A pontuação continua disponível.'),release);
   }
+  function participatoryPlan(manage){
+    const c=state.cycle,plan=c.plan,effect=c.effect;
+    if(manage)assignments();
+    if(manage&&!plan)feed();
+    const box=make('section','','sat-box');
+    main.append(box);
+    const line=(title,value)=>box.append(make('h4',title),make('p',value));
+    const number=()=>Object.assign(make('input'),{type:'number',min:'0',max:'100',step:'0.01',required:true});
+    const date=()=>Object.assign(make('input'),{type:'date',min:state.today,max:'2099-12-31',required:true});
+    function submit(op,group,entries,label){
+      const form=make('form','','sat-publish');
+      for(const [caption,control] of Object.values(entries))form.append(field(caption,control));
+      const save=make('button',label,'sat-primary');
+      save.type='submit';
+      form.append(save);
+      form.onsubmit=e=>{
+        e.preventDefault();
+        const data={};
+        for(const [key,[,control]] of Object.entries(entries)){
+          if(!control.value.trim()){control.focus();return;}
+          data[key]=control.type==='number'?control.valueAsNumber:control.value.trim();
+        }
+        write(op,{version:state.version,...(group?{[group]:data}:data)},()=>show('manage'));
+      };
+      box.append(form);
+    }
+    if(!c.closed){
+      box.append(make('h3','Escuta da equipe'));
+      if(!c.completed){
+        box.append(make('p','Aguardando a primeira participação completa na Fase I. A ação será definida depois da discussão dos resultados.'));
+        return;
+      }
+      box.append(make('p',c.completed+' participações completas · '+state.comments.length+' sugestões.'),
+        make('small','Ao encerrar as sugestões, a equipe ainda poderá responder às questões. Confira se todos tiveram tempo para contribuir.'));
+      submit('consolidate',null,{synthesis:['Síntese das contribuições e prioridades',
+        area('Agrupe as ideias parecidas. Destaque frequência, urgência, impacto, viabilidade e custos. Se não houve sugestões, registre isso.',2000)]},'Encerrar sugestões e salvar síntese');
+      return;
+    }
+    line('Síntese da Fase I',c.synthesis);
+    const labels={what:'O que será feito?',why:'Qual problema justifica a ação?',where:'Onde?',how:'Como será feito?',cost:'Quais recursos e custos?',metric:'Qual indicador será acompanhado?',proof:'Qual evidência será exigida?',criterion:'Como verificar se funcionou?'};
+    if(!plan){
+      const idea=state.recommendation||recommendImprovement(state.blocks,period);
+      box.append(make('h3','Plano de ação · 5W2H'),make('p','Responsável · '+(state.admin?state.manager?.name||'Administrador que aprovar':'Gestor indicado')));
+      const entries={};
+      for(const [key,label] of Object.entries(labels))entries[key]=[label,area(label,600)];
+      if(idea?.text)box.append(make('p',idea.text),button('Usar sugestão técnica como ponto de partida',()=>{
+        entries.what[1].value=idea.text;entries.what[1].focus();
+      }));
+      const direction=make('select');
+      direction.append(option('Aumentar','up'),option('Diminuir','down'));
+      Object.assign(entries,{deadline:['Prazo da execução',date()],direction:['Sentido da meta',direction],
+        before:['Resultado inicial (%)',number()],goal:['Meta da melhoria (%)',number()]});
+      submit('approve','plan',entries,'Aprovar e registrar ação');
+      return;
+    }
+    box.append(make('h3','Plano aprovado'),person(state.actions[0],'action'));
+    for(const [key,label] of Object.entries(labels))line(label,plan[key]);
+    const pct=value=>value.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
+    line('Prazo de execução',dateLabel(plan.deadline));
+    line('Resultado inicial e meta',pct(plan.before)+' · Meta '+(plan.direction==='down'?'até ':'de pelo menos ')+pct(plan.goal));
+    if(!effect){
+      submit('evaluate','effect',{
+        done:['O que foi realizado?',area('Descreva a execução.',600)],
+        evidence:['Evidência da execução',area('Indique o documento ou registro, sem identificar pacientes.',600)],
+        after:['Nova medição (%)',number()],
+        assessment:['Conclusão sobre a efetividade',area('O que mudou? É preciso outra intervenção?',600)],
+        releaseDate:['Data prevista para a Fase II',date()]
+      },'Concluir avaliação e salvar resultado');
+      return;
+    }
+    const down=plan.direction==='down',delta=(effect.after-plan.before)*(down?-1:1);
+    line('Execução',effect.done);
+    line('Evidência',effect.evidence);
+    line('Antes e depois',pct(plan.before)+' → '+pct(effect.after)+' · '+((down?effect.after<=plan.goal:effect.after>=plan.goal)?'Meta atingida':'Meta não atingida'));
+    line('Variação no sentido da meta',delta.toLocaleString('pt-BR',{maximumFractionDigits:2})+' pontos percentuais'+(plan.before>0?' · '+pct(100*delta/plan.before)+' em relação à medição inicial':' · Variação relativa indisponível com base zero'));
+    line('Conclusão',effect.assessment);
+    if(state.released)box.append(acknowledgeActions());
+    else if(state.releaseDate>state.today)box.append(make('p','Liberação manual a partir de '+dateLabel(state.releaseDate)+'.'));
+    else box.append(button('Liberar para ciência da equipe',()=>write('release',{version:state.version}),'sat-primary'));
+  }
   function actionView(manage){
+    if(state.cycle)return participatoryPlan(manage);
     if(manage)assignments();
     const section=make('section','',manage?'sat-box':'sat-box sat-results');
     if(state.released){

@@ -9,6 +9,7 @@
   "actions": [
     "satisfaction.open", "satisfaction.answer", "satisfaction.question", "satisfaction.people", "satisfaction.ack", "satisfaction.comment", "satisfaction.manager",
     "satisfaction.add", "satisfaction.finish", "satisfaction.schedule", "satisfaction.release", "satisfaction.score",
+    "satisfaction.consolidate", "satisfaction.approve", "satisfaction.evaluate",
     "satisfaction.phaseStatus"
   ],
   "scoreRules": [

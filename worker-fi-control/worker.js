@@ -1,3 +1,5 @@
+import {planningActions} from './indicator-planning.js';
+import {createAiBudget} from './fi-ai-budget.js';
 import {createSatisfaction,satisfactionActions,satisfactionCollections} from './satisfaction.js';
 import {createQuiz,quizActions} from './quiz.js';
 import {activityStore,readActivity} from './activity-reading.js';
@@ -129,7 +131,8 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
   return {async dispatch(actor,action,input,receivedAt,quizWindow){
-   if(satisfactionActions.has(action))return rt.satisfaction(actor,action,input);
+   if(satisfactionActions.has(action)||planningActions.includes(action))return rt.satisfaction(actor,action,input,
+     action==='satisfaction.plan.review'?{model:modelProvider,budget:createAiBudget({store:rt.store,now:Date.now,config:settings})}:undefined);
    if(quizActions.has(action))return rt.quiz(actor,action,input,receivedAt,quizWindow);
    if(action==='search'){
     await guard.start();
@@ -193,7 +196,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    if(!pilotRoute&&(quiz?env.FI_QUIZ_ENABLED!=='true'&&env.FI_CONTROL_ENABLED!=='true':env.FI_CONTROL_ENABLED!=='true'))throw fiError('FI_NOT_READY');
    const activity=!pilotRoute&&body.action==='activity.read';
    const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
-   const satisfaction=!pilotRoute&&satisfactionActions.has(body.action);
+   const satisfaction=!pilotRoute&&(satisfactionActions.has(body.action)||planningActions.includes(body.action));
    const options=quiz||activity||satisfaction?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
