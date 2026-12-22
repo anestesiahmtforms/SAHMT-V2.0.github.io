@@ -108,9 +108,9 @@ test('a tarja do preceptor destaca a ação de confirmar sem retirar a declaraç
  const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
  const button=source.match(/<button[^>]*id="checklist-signature-confirm"[^>]*>([\s\S]*?)<\/button>/)?.[1];
  assert.ok(button);
- assert.match(button,/^<strong class="checklist-signature-cta">Clique para confirmar!<\/strong><span class="checklist-confirmation-detail">Arsenais ativos conferidos, e situações não conformes encaminhadas<\/span>$/);
+ assert.match(button,/^<strong class="checklist-signature-cta">clique aqui para confirmar<\/strong><span class="checklist-confirmation-detail">Arsenais ativos conferidos, e situações não conformes encaminhadas<\/span>$/);
  const style=readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
  assert.match(style,/\.checklist-confirmation-dialog #checklist-signature-confirm\{[^}]*display:grid[^}]*min-height:76px/);
- assert.match(style,/\.checklist-confirmation-dialog \.checklist-signature-cta\{[^}]*font-size:1\.18rem[^}]*font-weight:950/);
+ assert.match(style,/\.checklist-confirmation-dialog \.checklist-signature-cta\{[^}]*background:#fff[^}]*color:#b91c1c[^}]*font-size:1\.22rem[^}]*font-weight:950/);
  assert.match(source,/signChecklistReport\(\{day, revision: preview\.revision, declaration: true, uid,/);
 });
