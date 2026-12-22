@@ -2867,7 +2867,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
           prepareSignature.disabled = true;
           return;
         }
-        previewTarget.innerHTML = '<div class="checklist-signature-review"><button class="primary-button" type="button" id="checklist-signature-confirm">Arsenais ativos conferidos, e situações não conformes encaminhadas</button></div>';
+        previewTarget.innerHTML = '<div class="checklist-signature-review"><button class="primary-button" type="button" id="checklist-signature-confirm"><strong class="checklist-signature-cta">Clique para confirmar!</strong><span class="checklist-confirmation-detail">Arsenais ativos conferidos, e situações não conformes encaminhadas</span></button></div>';
         status.textContent = '';
         const confirm = previewTarget.querySelector('#checklist-signature-confirm');
         let submitting = false;
