@@ -1,6 +1,7 @@
 import {isFunctionalSelfEvaluation} from '../communication/obligations.js';
 import {contributionActivitySource,obligationScoreTopic,scoreActivityCard} from '../src/scoring-activity-links.js';
 import {renderRankingMonitor} from '../src/functional-ranking-monitor.js';
+import {attachYearPicker} from '../src/year-picker.js';
 import {renderOperationalFolderDirectory} from '../src/operational-folder-directory.js';
 import {formatCalendarDuration,formatDisplayDateTime} from '../src/date-format.js';
 import test from 'node:test';
@@ -210,7 +211,7 @@ function ui({folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'
  const openPicker=()=>listeners.get('click')({target:{closest:s=>s==='[data-fk-team]'?button:null}});
  const choose=value=>listeners.get('change')({target:{value,matches:s=>s==='[data-fk-subject]'}});
  const show=key=>listeners.get('click')({target:{closest:selector=>selector==='[data-fk-'+key+']'?button:null}});
- const context=vm.createContext({AbortController,obligationModule,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,...clock,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
+ const context=vm.createContext({AbortController,obligationModule,attachYearPicker,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,...clock,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
   resultYears:()=>[],functionalResponseTopics:responseTopics,functionalSurveyTopics:['climate','stress','epidemiological'],
   loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
   contributionActivitySource,obligationScoreTopic,scoreActivityCard,renderRankingMonitor,renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,activityFromRanking,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},

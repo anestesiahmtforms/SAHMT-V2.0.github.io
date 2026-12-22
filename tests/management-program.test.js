@@ -167,7 +167,7 @@ test('o resumo distingue prioridade, execução, vencimento e conclusão',()=>{
 
 test('dez estados independentes e resumo por área e exercício',async()=>{
  for(const area of MANAGEMENT_AREA_SEED)for(const year of programYears()){
-   const root={isConnected:true,addEventListener(){}};
+   const root={isConnected:true,addEventListener(){},querySelector(){return null;}};
    const store={read:async path=>path.endsWith('/programYears/'+year)?{priority:'Qmentum',opinion:'Aprovado'}:{}};
    const close=mountProgram(root,{area:{...area,managerUids:['u'],active:true},profile:{role:'administrador_app'},user:{uid:'u'},store,period:{year},current:()=>true,can:()=>true});
    await new Promise(resolve=>setImmediate(resolve));
