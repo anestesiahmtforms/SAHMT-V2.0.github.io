@@ -98,7 +98,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     state=result;people=null;planDraft=null;
     paper=renderReport(doc,state.blocks,period);
     show(state.manage?'manage':'report',true);
-  }));
+  },{read:true}));
   function navigation(){
     const managing=screen==='manage';
     modal.classList.toggle('sat-compact',!managing&&screen!=='report');
@@ -115,7 +115,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
   panel.append(modal,score);
   modal.addEventListener('cancel',e=>{e.preventDefault();back();},{signal});
   score.addEventListener('cancel',e=>{if(busy)e.preventDefault();},{signal});
-  async function run(work){
+  async function run(work,{read=false}={}){
     if(busy||!isCurrent())return;
     busy=true;
     main.inert=true;
@@ -128,7 +128,10 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     }catch(e){
       if(!isCurrent())return;
       status.textContent='';
-      const message=errors[e.code]||'Não foi possível confirmar a operação. Reabra o semestre e confira antes de repetir.';
+      const interrupted=e?.code==='INDICATOR_TIMEOUT'||e?.name==='AbortError';
+      const message=errors[e?.code]||(read?
+        (interrupted?'A conexão foi interrompida ou demorou para responder. Tente novamente.':'Não foi possível carregar o resultado. Tente novamente.'):
+        'Não foi possível confirmar a operação. Reabra o semestre e confira antes de repetir.');
       (score.open?scoreStatus:status).textContent=indicators?message.replace('semestre','indicador'):message;
     }finally{
       busy=false;
@@ -165,20 +168,34 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         state=result;
         paper=renderReport(doc,state.blocks,period);
         show('report');
-      });
+      },{read:true});
     }
     if(requiredPhase?.report){
       const report=requiredPhase.report;
       year.value=report.cycle.slice(0,4);
-      openReport(report.key,indicators?indicators.find(([key])=>key===report.key)[1]:report.label);
+      attachYearPicker(year);
+      const caption=indicators?indicators.find(([key])=>key===report.key)?.[1]:report.label;
+      label.textContent=report.label;
+      if(!caption){
+        choices.append(make('p','Este indicador não está disponível.'));
+      }else{
+        const retry=()=>openReport(report.key,caption);
+        choices.append(button('Tentar novamente',retry,'sat-primary'));
+        pick.append(label,choices);
+        main.replaceChildren(pick);
+        retry();
+        return;
+      }
+      pick.append(label,choices);
+      main.replaceChildren(pick);
       return;
     }
     if(requiredPhase){
       title.textContent='Fase I · Ciência obrigatória';
-      label.textContent='Conferindo as ciências…';
+      label.textContent='Ciências obrigatórias';
       pick.append(label,choices);
       main.replaceChildren(pick);
-      void run(async()=>{
+      const loadPhase=()=>void run(async()=>{
         const result=await request('satisfaction.phaseStatus',{id:requiredPhase.id});
         if(!isCurrent())return;
         if(result.unavailable){
@@ -186,6 +203,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
           return;
         }
         const done=new Set(result.items.filter(item=>item.completed).map(item=>item.id));
+        choices.replaceChildren();
         label.textContent=done.size+' de '+requiredPhase.entries.length+' ciências registradas';
         for(const entry of requiredPhase.entries){
           const complete=done.has(entry.id);
@@ -194,7 +212,9 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
           btn.append(make('strong',entry.label),make('span',complete?'✓ Ciência registrada':'Pendente · Ver resultado'));
           choices.append(btn);
         }
-      });
+      },{read:true});
+      choices.append(button('Tentar novamente',loadPhase,'sat-primary'));
+      loadPhase();
       return;
     }
     for(const [key,caption] of indicators||[[1,'Primeiro semestre'],[2,'Segundo semestre']]){
@@ -507,7 +527,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       if(state.admin||!state.released)section.append(button(state.admin?'Indicar gestor ou incluir ação':'Incluir ação',()=>run(async()=>{
         const result=await request('satisfaction.people',{period});
         if(isCurrent()){people=result.people;show('manage',true);}
-      })));
+      },{read:true})));
     }else{
       if(state.admin){
         const select=selectPeople();
