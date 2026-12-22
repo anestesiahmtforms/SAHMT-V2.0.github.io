@@ -136,6 +136,7 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-participation label small{font-weight:400}
 .sat-quiz-progress{display:flex;align-items:center;justify-content:space-evenly;flex-wrap:wrap;gap:6px 14px;padding:10px;border-radius:12px;background:#e5f2f1;color:#144b4d}
 .sat-quiz-progress span{font-weight:700;font-size:.9rem}
+.sat-dialog .sat-participation .sat-team-invite{margin:0;color:#124b50;font-weight:700;text-align:center;line-height:1.4;text-wrap:balance}
 .sat-quiz-review{text-align:left;line-height:1.45}
 .sat-quiz-review summary{cursor:pointer;text-align:center;padding:12px;border-radius:10px;background:#e4eff4;font-weight:700}
 .sat-quiz-review article{padding:14px 4px;border-bottom:1px solid var(--line)}

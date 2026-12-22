@@ -294,7 +294,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       return;
     }
     const answered=Number.isInteger(q.choice);
-    const form=make('form'),input=area('Qual situação mais preocupa você? O que podemos fazer para melhorar?');
+    const form=make('form'),input=area('Conte o que você sugere e por que isso é importante.');
     const send=make('button',answered?'Enviar sugestão':quiz?'Confirmar resposta':'Enviar resposta','sat-primary');
     send.type='submit';
     const prompt=make('h3',q.prompt,'sat-question');
@@ -368,7 +368,10 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       input.setAttribute('aria-label','Interação e sugestões');
       caption.append(make('small',' (opcional)'));
       label.append(caption,input);
-      if(quiz)form.append(make('p','O que merece atenção primeiro? Conte à equipe o que você sugere para melhorar.','sat-team-invite'));
+      const invite=make('p','Qual ação de melhoria você prioriza para estes resultados dos indicadores?','sat-team-invite');
+      invite.id='sat-team-invite';
+      input.setAttribute('aria-describedby',invite.id);
+      form.append(invite);
       form.append(label,make('small','A equipe verá seu nome e sua sugestão. A gestão poderá pontuá-la mesmo em caso de erro. Evite identificar pacientes ou colegas.'),send);
       section.append(form);
     }

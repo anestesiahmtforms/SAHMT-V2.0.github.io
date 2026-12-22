@@ -372,7 +372,10 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   assert.match(await page.locator('.sat-quiz-progress').innerText(),/0,75/);
   await page.locator('.sat-quiz-review summary').click();
   assert.equal(await page.locator('.sat-quiz-review article').count(),4);
+  const invite=page.getByText('Qual ação de melhoria você prioriza para estes resultados dos indicadores?',{exact:true});
+  assert.equal(await invite.isVisible(),true);
   await page.getByLabel('Interação e sugestões').fill('Proponho combinar as pausas no início do turno.');
+  assert.equal(await invite.isVisible(),true);
   await click('Enviar sugestão');
   await page.getByText('Sugestão publicada.').waitFor();
   await click('Voltar');
