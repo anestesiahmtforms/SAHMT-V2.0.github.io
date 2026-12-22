@@ -24,7 +24,7 @@ test('Indicadores mostram todas as evidências, com índice e faixas sem contage
   await page.route('**/*',route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>'+css+'</style><main></main><script type="module">import {attachYearPicker} from "/year-picker.js";import {mountIndicator} from "/index.js";mountIndicator(document.querySelector("main"),{attachYearPicker,signal:new AbortController().signal,isCurrent:()=>true,request:async()=>({blocks:'+JSON.stringify(blocks)+',comments:[],actions:[],question:{prompt:"Qual prioridade?",options:["A","B","C","D","E"],id:"q"}})},[["climate","Clima"]]);</script></html>'});
-    if(['/index.js','/report.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
+    if(['/index.js','/report.js','/improvement.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
     if(path==='/year-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync('src/year-picker.js')});
     return route.abort();
   });
@@ -82,8 +82,8 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
    const path=new URL(route.request().url()).pathname;
    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+readFileSync('src/styles.css','utf8')+'\n'+css+'</style>'+
     '<div class="app-shell"><main class="main-content"><section class="module-view panel"><div id="module-content" class="module-content"><div id="panel"></div></div></section></main></div>'+
-    '<script type="module">import {attachYearPicker} from "/year-picker.js";import {mount} from "/index.js";mount(document.getElementById("panel"),{attachYearPicker,signal:new AbortController().signal,isCurrent:()=>true,request:async(a,i)=>{const r=await localRequest(a,i);if(r.error)throw Object.assign(Error(),{code:r.error});return r;}})</script></html>'});
-   if(['/index.js','/report.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
+    '<script type="module">import {attachYearPicker} from "/year-picker.js";import {mount} from "/index.js";mount(document.getElementById("panel"),{uid:'+JSON.stringify(actor)+',attachYearPicker,signal:new AbortController().signal,isCurrent:()=>true,request:async(a,i)=>{const r=await localRequest(a,i);if(r.error)throw Object.assign(Error(),{code:r.error});return r;}})</script></html>'});
+   if(['/index.js','/report.js','/improvement.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
     if(path==='/year-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync('src/year-picker.js')});
    return route.abort();
   });
@@ -247,30 +247,36 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await page.locator('.sat-score input').fill('0.75');
   await click('Confirmar pontuação');
   await visible('.sat-badge');
-  await click('Gerenciar ações e responsáveis');
+  await click(/FASE II -/);
   assert.deepEqual(await page.locator('.sat-footer button').allTextContents(),['Voltar ao resultado','Atualizar']);
   await click('Voltar ao resultado');
   await checkBackNavigation();
-  await click('Gerenciar ações e responsáveis');
-  await click('Indicar gestor ou incluir ação');
-  await page.getByLabel('Responsável',{exact:true}).selectOption('team');
-  await page.getByLabel('Ação',{exact:true}).fill('Incluir orientação');
-  await click('Incluir ação');
-  await visible('.sat-row textarea');
-  const release=page.getByRole('button',{name:/Liberar Fase II/});
+  await click(/FASE II -/);
+  assert.equal(await page.getByRole('button',{name:'Gerenciar ações e responsáveis'}).count(),0);
+  await click('Indicar gestor');
+  await page.getByLabel('Gestor indicado').selectOption('team');
+  await click('Salvar gestor');
+  await page.getByText('Responsável: Participante teste').waitFor();
+  assert.equal(await page.getByLabel('Ação',{exact:true}).count(),0);
+  const release=page.getByRole('button',{name:/Liberar para ciência/});
   assert.ok(await release.isDisabled());
-  await page.locator('.sat-row textarea').fill('Concluída com a equipe');
-  await click('Finalizar ação');
+  await page.getByLabel('Prazo da ação').fill('2026-12-20');
+  await click('Salvar prazo e resultado');
+  await page.getByText(/Dados salvos/).waitFor();
+  assert.equal(data.get('functionalSatisfaction/'+period).actions.length,1);
+  assert.ok(await release.isDisabled());
+  await page.getByLabel('Resultado e evidência da ação').fill('Concluída com a equipe');
+  await click('Salvar prazo e resultado');
+  await page.getByText(/Dados salvos/).waitFor();
   await click('Pontuar Participante teste');
   await page.locator('.sat-score input').fill('2');
   await click('Confirmar pontuação');
   await visible('.sat-badge');
-  assert.ok(await release.isDisabled());
-  await page.getByLabel('Data prevista de liberação').fill('2026-12-20');
-  await page.getByLabel(/Resultado final do indicador/).fill('Síntese do indicador.');
-  await click('Salvar data e resultado');
-  await page.getByText(/Dados salvos/).waitFor();
+  assert.equal(data.get('functionalSatisfaction/'+period).actions.length,1);
   await fits();
+  await page.getByLabel('Gestor indicado').selectOption('');
+  await click('Salvar gestor');
+  await page.getByText('A administração gerencia este período.').waitFor();
   actor='team';
   await open();
   assert.ok(await second.isDisabled());
@@ -278,17 +284,16 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   assert.equal(await page.getByText('Síntese do indicador.').count(),0);
   actor='admin';
   await open();
-  await click('Gerenciar ações e responsáveis');
+  await click(/FASE II -/);
   await release.click();
-  await visible('.sat-dialog[data-view=actions]');
+  await page.getByText('Ações liberadas para a equipe.').waitFor();
   actor='team';
   await open();
   assert.ok(await second.isEnabled());
   assert.equal(await background(second),'rgb(255, 227, 155)');
   assert.equal(await background(first),'rgb(19, 114, 71)');
   await second.click();
-  await page.getByText('Síntese do indicador.').waitFor();
-  await page.getByText('Concluída com a equipe').waitFor();
+  await page.getByText('Concluída com a equipe',{exact:true}).first().waitFor();
   await fits();
   await noCreditText();
   await checkBackBanner();
@@ -296,7 +301,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   if(width<600){
     await page.setViewportSize({width:height,height:width});
     await checkBackBanner();
-    assert.ok(await page.locator('.sat-scroll').evaluate(el=>el.scrollHeight>el.clientHeight));
+    assert.ok(await page.locator('.sat-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await page.setViewportSize({width,height});
   }
   await click('Voltar');
@@ -422,7 +427,7 @@ test('Banner conjunto em tela pequena abre as quatro edições corretas e acompa
       addEventListener('hashchange',show);
       location.hash=phaseOneHash(phaseOneBundle,'activity-synthetic');
     </script></html>`});
-    if(/^\/(?:src\/year-picker|src\/phase-one-link|communication\/phase-one|src\/modules\/(?:indicadores-pessoas|satisfacao-cliente)\/(?:index|report))\.js$/.test(path))
+    if(/^\/(?:src\/year-picker|src\/phase-one-link|communication\/phase-one|src\/modules\/(?:indicadores-pessoas|satisfacao-cliente)\/(?:index|report|improvement))\.js$/.test(path))
       return route.fulfill({contentType:'text/javascript',body:readFileSync(path.slice(1))});
     return route.abort();
   });

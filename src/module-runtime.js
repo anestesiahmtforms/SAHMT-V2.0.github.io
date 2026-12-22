@@ -138,7 +138,7 @@ export function createModuleHost(entries, {target, folderState}) {
         return row;
       }
       const requiredPhase=phaseLink?.route===route?phaseLink:null;
-      const close = await view.mount(panel, Object.freeze({signal, isCurrent, activityButton, attachYearPicker, requiredPhase, request: requester(adapter)}));
+      const close = await view.mount(panel, Object.freeze({signal, isCurrent, activityButton, attachYearPicker, requiredPhase, uid, request: requester(adapter)}));
       if (typeof close === 'function') {
         if (signal.aborted) await close();
         else cleanup = close;
