@@ -176,7 +176,28 @@ test('team analysis opens acknowledgement after completion and records one credi
   await close(page);
   assert.equal(await button('RESULTADO FINAL').getAttribute('data-team-tone'),'RED');
   await button('RESULTADO FINAL').click();
-  await button('FINALIZAR AÇÃO E ABRIR CIÊNCIA').click();
+  assert.equal(await dialog.getByLabel('Prazo para execução').count(),1);
+  assert.equal(await dialog.getByLabel('Resultado e evidência da ação').count(),1);
+  assert.equal(await dialog.locator('.qm-phase2-action').count(),1);
+  const originalViewport=page.viewportSize();
+  for(const viewport of [{width:390,height:844},{width:740,height:430},{width:1440,height:1000}]){
+   await page.setViewportSize(viewport);
+   await dialog.locator('.qm-phase2-release').scrollIntoViewIfNeeded();
+   const bounds=await dialog.evaluate(node=>{
+    const rect=node.getBoundingClientRect(),body=node.querySelector('.qm-dialog__body'),
+     footer=node.querySelector('.qm-dialog__footer').getBoundingClientRect(),
+     release=node.querySelector('.qm-phase2-release').getBoundingClientRect();
+    const bodyRect=body.getBoundingClientRect();
+    return {fits:rect.left>=-1&&rect.right<=innerWidth+1&&rect.top>=-1&&rect.bottom<=innerHeight+1,
+     centered:Math.abs((rect.left+rect.right)/2-innerWidth/2)<=2,
+     noHorizontalScroll:body.scrollWidth<=body.clientWidth+1,
+     footerVisible:footer.bottom<=innerHeight+1,
+     releaseReachable:release.top>=bodyRect.top-1&&release.bottom<=bodyRect.bottom+1};
+   });
+   assert.deepEqual(bounds,{fits:true,centered:true,noHorizontalScroll:true,footerVisible:true,releaseReachable:true},JSON.stringify(viewport));
+  }
+  await page.setViewportSize(originalViewport);
+  await button('LIBERAR CIÊNCIA PARA A EQUIPE').click();
   await button('DAR CIÊNCIA').waitFor();
   await close(page);
   assert.equal(await button('RESULTADO FINAL').getAttribute('data-team-tone'),'YELLOW');
