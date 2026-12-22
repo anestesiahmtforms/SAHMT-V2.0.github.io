@@ -1,3 +1,4 @@
+import {attachYearPicker} from './year-picker.js';
 import {governanceIcon} from './governance-navigation.js';
 import {openAssignmentPicker} from './management-assignment-picker.js';
 import {bindProgramReader} from './management-program-reader.js';
@@ -195,6 +196,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     root.innerHTML='<div class="mp">'+(!presenting?selectPeriod(period)+
       (!section?'<details class="mp-summary"><summary>Resumo anual · '+statusTag(annualProgress(annual,row))+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(managers(area,user))+' · '+sectionTag(section)+'</p>'):'')+
       (sectionTitle()?'<h3>'+sectionTitle()+'</h3>':'')+body()+(section==='annual'?'':'<p data-notice role="status">'+esc(message)+'</p>')+(!presenting?button('refresh','Atualizar'):'')+'</div>';
+    attachYearPicker(root.querySelector('.mp-period select[name="year"]'));
   }
   async function load(refresh=false){
     const n=++epoch; message='';
@@ -345,6 +347,7 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
   let epoch=0,filter='all';
   const filters={all:'Todas',unassigned:'Sem gestor',unplanned:'Não iniciado',planning:'Em planejamento',planned:'Planejado',running:'Em andamento',late:'Em atraso',decision:'Decisão pendente',done:'Concluído'};
   host.innerHTML='<details class="mp-board"><summary>Painel geral de Governança</summary>'+selectPeriod(period)+'<div data-board></div></details>';
+  attachYearPicker(host.querySelector('.mp-period select[name="year"]'));
   const panel=host.firstElementChild,out=host.querySelector('[data-board]');
   function filterRows(){
     for(const option of out.querySelectorAll('[data-filter]'))option.setAttribute('aria-pressed',String(option.dataset.filter===filter));

@@ -5,9 +5,11 @@ import {spawnSync} from 'node:child_process';
 import {readModules, validateId, validateTitle} from './lib/module-catalog.js';
 
 const template = `// SAHMT_MODULE_DRAFT — substitua a tela e adicione o teste funcional antes de ativar.
+// Para novos banners, siga o modelo .sahmt-banner de docs/novos-modulos.md.
+// Em consultas, cadastros e importações com ano selecionável, use attachYearPicker(campo).
 // A pasta da Home já recebe Ativar/Desativar. Para cada atividade filha, registre
 // sua própria pasta e use activityButton(chave, botão) antes de inserir a linha.
-export function mount(panel, {signal, isCurrent, request, activityButton}) {
+export function mount(panel, {signal, isCurrent, request, activityButton, attachYearPicker}) {
   const message = panel.ownerDocument.createElement('p');
   message.textContent = 'Módulo em preparação.';
   panel.replaceChildren(message);

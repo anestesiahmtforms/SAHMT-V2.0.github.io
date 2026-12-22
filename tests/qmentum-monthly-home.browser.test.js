@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {assertYearLayout} from './helpers/year-picker-layout.js';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {mkdir} from 'node:fs/promises';
@@ -209,13 +210,7 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    const year=page.locator('#qm-year');
    assert.equal(await year.inputValue(),'2026',name);
    assert.equal(await page.getByText('Ferramentas',{exact:true}).count(),0,name);
-   const controlsBox=await page.locator('.qm-controls').boundingBox();
-   const yearBox=await year.boundingBox();
-   const entryBox=await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).boundingBox();
-   const center=controlsBox.x+controlsBox.width/2;
-   assert.ok(yearBox.x+yearBox.width<entryBox.x,name);
-   assert.ok(Math.abs(yearBox.y-entryBox.y)<1&&Math.abs(yearBox.height-entryBox.height)<1,JSON.stringify({name,yearBox,entryBox}));
-   assert.ok(Math.abs((yearBox.x+entryBox.x+entryBox.width)/2-center)<1,name);
+   await assertYearLayout(page, page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}));
    assert.ok(await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).evaluate(node=>node.scrollWidth<=node.clientWidth&&node.scrollHeight<=node.clientHeight),name);
    assert.equal(await page.locator('.qm-color-guide').count(),0,name);
    await page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).click();
@@ -406,7 +401,9 @@ test('year selection and the shared entry modal keep each month isolated',async(
   await fixture(page,base,{closedMonth:6});
   await openEntry(page,6);
   assert.equal(await page.getByRole('button',{name:'Escanear Imagem',exact:true}).isEnabled(),false);
-  await page.locator('[data-entry-year]').selectOption('2027');
+  await page.locator('.qm-entry-period').getByRole('button',{name:'Ano seguinte'}).click();
+  assert.equal(await page.locator('[data-entry-year]').inputValue(),'2027');
+  assert.equal(await page.locator('.qm-entry-period .sahmt-year-notice').innerText(),'Data futura · Ano atual 2026');
   assert.equal(await page.getByRole('button',{name:'Escanear Imagem',exact:true}).isEnabled(),true);
   await page.locator('[data-entry-year]').selectOption('2026');
   assert.equal(await page.getByRole('button',{name:'Escanear Imagem',exact:true}).isEnabled(),false);

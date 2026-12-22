@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {assertYearLayout} from './helpers/year-picker-layout.js';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {chromium,webkit} from 'playwright';
@@ -25,8 +26,8 @@ async function preview(run) {
  }finally{await browser?.close();await server.close();}
 }
 async function sameLineToolbar(page){
- const year=await page.locator('[data-strategic-year]').boundingBox(),entry=page.locator('[data-strategic-entry]'),button=await entry.boundingBox();
- assert.ok(Math.abs(year.y-button.y)<1&&Math.abs(year.height-button.height)<1,JSON.stringify({year,button}));
+ const entry=page.locator('[data-strategic-entry]');
+ await assertYearLayout(page, entry);
  assert.ok(await entry.evaluate(node=>node.scrollWidth<=node.clientWidth&&node.scrollHeight<=node.clientHeight));
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 }

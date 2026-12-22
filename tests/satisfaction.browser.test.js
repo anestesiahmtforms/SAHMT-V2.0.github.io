@@ -8,12 +8,13 @@ const fixture=process.env.SAHMT_SAT_REPORT;
 const report=fixture?JSON.parse(readFileSync(fixture,'utf8')):{period:'2026-1',revision:'a',body:JSON.stringify([
   {type:'title',text:'Pesquisa de satisfação'},{type:'h2',text:'Resultado global'},{type:'p',text:'Exemplo de análise.'},
   {type:'table',rows:[['Indicador','Respostas','Meta','Resultado'],['Satisfação','20','90%','95%']]}])};
-const css=readFileSync('src/satisfaction.css','utf8');
+const css=readFileSync('src/styles.css','utf8')+'\n'+readFileSync('src/satisfaction.css','utf8');
 const {period}=report;
 test('Indicadores mostram todas as evidências, com índice e faixas sem contagens ocultas',async t=>{
   const browser=await webkit.launch({headless:true});
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:320,height:568}});
+  await page.clock.setFixedTime(new Date('2027-01-01T03:01:00Z'));
   const blocks=[{type:'title',text:'Pesquisa de teste'}];
   for(let i=1;i<=12;i++){
     blocks.push({type:'h2',text:'Bloco '+i},{type:'bars',text:'Qual a resposta para o item '+i+'?',bands:3,scale:3,
@@ -22,12 +23,16 @@ test('Indicadores mostram todas as evidências, com índice e faixas sem contage
   blocks.push({type:'h2',text:'Diagnóstico geral'},{type:'p',text:'Leitura institucional.'});
   await page.route('**/*',route=>{
     const path=new URL(route.request().url()).pathname;
-    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>'+css+'</style><main></main><script type="module">import {mountIndicator} from "/index.js";mountIndicator(document.querySelector("main"),{signal:new AbortController().signal,isCurrent:()=>true,request:async()=>({blocks:'+JSON.stringify(blocks)+',comments:[],actions:[],question:{prompt:"Qual prioridade?",options:["A","B","C","D","E"],id:"q"}})},[["climate","Clima"]]);</script></html>'});
+    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>'+css+'</style><main></main><script type="module">import {attachYearPicker} from "/year-picker.js";import {mountIndicator} from "/index.js";mountIndicator(document.querySelector("main"),{attachYearPicker,signal:new AbortController().signal,isCurrent:()=>true,request:async()=>({blocks:'+JSON.stringify(blocks)+',comments:[],actions:[],question:{prompt:"Qual prioridade?",options:["A","B","C","D","E"],id:"q"}})},[["climate","Clima"]]);</script></html>'});
     if(['/index.js','/report.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
+    if(path==='/year-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync('src/year-picker.js')});
     return route.abort();
   });
   await page.goto('https://test.invalid/');
   await page.getByRole('heading',{name:'Resultados gerais'}).waitFor();
+  assert.equal(await page.getByLabel('Ano',{exact:true}).inputValue(),'2027');
+  await page.getByRole('button',{name:'Ano anterior'}).click();
+  assert.equal(await page.locator('.sahmt-year-notice').innerText(),'Data passada · Ano atual 2027');
   await page.getByRole('button',{name:'Clima'}).click();
   const index=page.getByRole('combobox');
   await index.waitFor();
@@ -77,8 +82,9 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
    const path=new URL(route.request().url()).pathname;
    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+readFileSync('src/styles.css','utf8')+'\n'+css+'</style>'+
     '<div class="app-shell"><main class="main-content"><section class="module-view panel"><div id="module-content" class="module-content"><div id="panel"></div></div></section></main></div>'+
-    '<script type="module">import {mount} from "/index.js";mount(document.getElementById("panel"),{signal:new AbortController().signal,isCurrent:()=>true,request:async(a,i)=>{const r=await localRequest(a,i);if(r.error)throw Object.assign(Error(),{code:r.error});return r;}})</script></html>'});
+    '<script type="module">import {attachYearPicker} from "/year-picker.js";import {mount} from "/index.js";mount(document.getElementById("panel"),{attachYearPicker,signal:new AbortController().signal,isCurrent:()=>true,request:async(a,i)=>{const r=await localRequest(a,i);if(r.error)throw Object.assign(Error(),{code:r.error});return r;}})</script></html>'});
    if(['/index.js','/report.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
+    if(path==='/year-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync('src/year-picker.js')});
    return route.abort();
   });
   const click=name=>page.getByRole('button',{name,exact:typeof name==='string'}).click();
@@ -349,6 +355,7 @@ test('Banner conjunto em tela pequena abre as quatro edições corretas e acompa
     if(path==='/')return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>${css}</style><main></main><script type="module">
       import {phaseOneLink,phaseOneHash} from '/src/phase-one-link.js';
       import {phaseOneBundle,phaseOneReports} from '/communication/phase-one.js';
+      import {attachYearPicker} from '/src/year-picker.js';
       import {mount as people} from '/src/modules/indicadores-pessoas/index.js';
       import {mount as client} from '/src/modules/satisfacao-cliente/index.js';
       const receipts=new Set(['pessoas-2026-epidemiological']);
@@ -363,7 +370,7 @@ test('Banner conjunto em tela pequena abre as quatro edições corretas e acompa
         const link=phaseOneLink(location.hash);
         if(!link)return;
         const mount=link.report?.module==='satisfacao-cliente'?client:people;
-        mount(main,{signal:life.signal,isCurrent:()=>true,requiredPhase:link,request:async(action,input)=>{
+        mount(main,{attachYearPicker,signal:life.signal,isCurrent:()=>true,requiredPhase:link,request:async(action,input)=>{
           if(action==='satisfaction.phaseStatus')return {items:phaseOneReports.map(r=>({id:r.id,completed:receipts.has(r.period)}))};
           if(action==='satisfaction.answer')receipts.add(input.period);
           else if(action!=='satisfaction.open')throw Error('Unexpected action');
@@ -373,7 +380,7 @@ test('Banner conjunto em tela pequena abre as quatro edições corretas e acompa
       addEventListener('hashchange',show);
       location.hash=phaseOneHash(phaseOneBundle,'activity-synthetic');
     </script></html>`});
-    if(/^\/(?:src\/phase-one-link|communication\/phase-one|src\/modules\/(?:indicadores-pessoas|satisfacao-cliente)\/(?:index|report))\.js$/.test(path))
+    if(/^\/(?:src\/year-picker|src\/phase-one-link|communication\/phase-one|src\/modules\/(?:indicadores-pessoas|satisfacao-cliente)\/(?:index|report))\.js$/.test(path))
       return route.fulfill({contentType:'text/javascript',body:readFileSync(path.slice(1))});
     return route.abort();
   });

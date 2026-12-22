@@ -501,8 +501,6 @@ dialog.mp-picker::backdrop{background:#10293888}
   #management-actions .mp-board td[data-label] {grid-template-columns:minmax(0,1fr);gap:2px;padding:7px 2px}
   #management-actions .mp-board td[data-label]::before {font-weight:700}
   #management-actions .mp-board .mp-period {gap:6px;align-items:center}
-  #management-actions .mp-period label {display:flex;align-items:center;gap:8px}
-  #management-actions .mp-period select {width:6em;font-size:16px}
 }
 @media(max-height:380px){
   #management-actions {padding:8px}
@@ -557,8 +555,7 @@ dialog.mp-picker::backdrop{background:#10293888}
 .mp:has(>.mp-grid)>[data-program=legacy]~[data-program=refresh] {grid-column:2;grid-row:4}
 .mp:has(>.mp-grid)>[data-notice] {grid-row:5}
 .mp:has(>.mp-grid)>[data-notice]:empty {display:none}
-.mp:has(>.mp-grid)>.mp-period label {display:flex;align-items:center;gap:8px}
-.mp:has(>.mp-grid)>.mp-period select {min-width:5em;font-size:16px;padding:4px}
+.mp-period>.sahmt-year-field {margin:0}
 .mp:has(>.mp-grid)>.mp-period span {display:none}
 .mp:has(>.mp-grid)>button,.mp .mp-summary>summary {min-height:44px;margin:0;padding:5px;font-size:.84rem;line-height:1.15;white-space:normal}
 .mp .mp-summary>summary {text-align:center;align-content:center;border-radius:10px;background:#e5f1fa}
@@ -575,8 +572,6 @@ dialog.mp-picker::backdrop{background:#10293888}
   .mp-dialog .mp-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
   .mp-dialog .mp-grid button span {font-size:.78rem}
 }
-.mp:has(>.mp-grid)>.mp-period label {white-space:nowrap;width:auto}
-.mp:has(>.mp-grid)>.mp-period select {width:6em}
 .mp-dialog .mp-grid button span {font-weight:650}
 @media(orientation:landscape) and (max-height:540px) {
   .mp:has(>.mp-grid) {grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}

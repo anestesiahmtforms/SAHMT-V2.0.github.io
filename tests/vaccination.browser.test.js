@@ -89,7 +89,10 @@ test('Enquetes uses the same card treatment and vaccination scroll keeps title, 
  const footer=dialog.locator('.management-hub-footer'),body=dialog.locator('.vac-scroll');
  const before=await Promise.all([title.boundingBox(),period.boundingBox(),footer.boundingBox()]);
  assert.ok(before[0].height<=79);
- assert.ok(before[1].height<=39);
+ const row=await period.locator('.sahmt-year').boundingBox();
+ assert.ok(row.height>=44 && before[1].height<=85);
+ assert.ok(Math.abs(row.x+row.width/2-before[1].x-before[1].width/2)<1);
+ assert.ok(before[1].y+before[1].height<=(await body.boundingBox()).y);
  assert.equal(await dialog.evaluate(el=>getComputedStyle(el).overflowY),'hidden');
  assert.equal(await body.evaluate(el=>getComputedStyle(el).scrollbarWidth),'thin');
  assert.ok(await body.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;}));

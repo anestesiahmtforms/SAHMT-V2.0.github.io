@@ -1,3 +1,4 @@
+import {attachYearPicker} from './year-picker.js';
 import {formatCalendarDuration,formatDisplayDateTime} from './date-format.js';
 import {mountFunctionalDosimetryImport} from './functional-dosimetry-import.js';
 import {mountFunctionalDosimetry} from './functional-dosimetry.js';
@@ -1251,6 +1252,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     detailDialog.querySelector('[data-fk-detail-body]').innerHTML=action+(years.length
       ?'<label class="functional-result-year">Ano <select data-fk-year>'+years.map(year=>'<option>'+year+'</option>').join('')+'</select></label>':'')
       +'<div data-fk-result aria-live="polite"></div>';
+    attachYearPicker(detailDialog.querySelector('[data-fk-year]'));
     detailDialog.showModal();
     void fetchResult(resultYears(key)[0]);
     if(key==='professionalRegistration'&&(!folderControls||folderControls.automatic(sourceFolders[key])))stopRegistrationWatch=watchRegistrationChanges(

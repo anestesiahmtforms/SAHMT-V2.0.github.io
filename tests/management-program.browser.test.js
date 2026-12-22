@@ -8,7 +8,7 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
  const server=createServer(async(req,res)=>{
    if(req.url==='/'){
      res.setHeader('Content-Type','text/html; charset=utf-8');
-     res.end('<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/src/management-cards.css"><main></main>');return;
+     res.end('<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/src/styles.css"><link rel="stylesheet" href="/src/management-cards.css"><main></main>');return;
    }
    if(!/^\/src\/[\w-]+\.(js|css)$/.test(req.url)){res.writeHead(404).end();return;}
    try{res.setHeader('Content-Type',req.url.endsWith('.js')?'application/javascript':'text/css');res.end(await readFile(new URL('..'+req.url,import.meta.url)));}
@@ -66,7 +66,9 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
        if(section==='annual'){
          const field=page.getByLabel('Prioridade do ano'),save=page.locator('[data-edit="annual"] button.primary-button');
          const text='Prioridade da área '+i;
-         await exercise.selectOption('2026');
+         await page.getByRole('button',{name:'Ano anterior'}).click();
+         assert.equal(await page.getByRole('button',{name:'Ano anterior'}).isDisabled(),true);
+         assert.equal(await page.locator('.sahmt-year-notice').innerText(),'Data passada · Ano atual 2027');
          assert.equal(await field.inputValue(),'');
          await field.fill(text);
          if(i===0){
@@ -74,11 +76,12 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
            await save.click();
            await page.getByText(/Prioridade não salva/).waitFor();
            await page.evaluate(()=>window.refuseSave=false);
-           for(const act of [()=>page.locator('[data-program="refresh"]').click(),()=>exercise.selectOption('2027'),()=>page.evaluate(()=>window.controller.goBack())]){
+           for(const act of [()=>page.locator('[data-program="refresh"]').click(),()=>exercise.selectOption('2027'),()=>page.getByRole('button',{name:'Ano seguinte'}).click(),()=>page.evaluate(()=>window.controller.goBack())]){
              const confirm=page.waitForEvent('dialog').then(d=>d.dismiss());
              await Promise.all([confirm,act()]);
              assert.equal(await field.inputValue(),text);
              assert.equal(await exercise.inputValue(),'2026');
+             assert.equal(await page.getByRole('button',{name:'Ano anterior'}).isDisabled(),true);
            }
          }
          await save.click();

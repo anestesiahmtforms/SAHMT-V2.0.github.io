@@ -1,3 +1,4 @@
+import {attachYearPicker} from './year-picker.js';
 import {governanceSessionReady} from './governance-access.js';
 
 // The same gate is used for cards, deep links, lazy imports and each call.
@@ -103,7 +104,7 @@ export function createModuleHost(entries, {target, folderState}) {
         return row;
       }
       const requiredPhase=phaseLink?.route===route?phaseLink:null;
-      const close = await view.mount(panel, Object.freeze({signal, isCurrent, activityButton, requiredPhase, request: requester(adapter)}));
+      const close = await view.mount(panel, Object.freeze({signal, isCurrent, activityButton, attachYearPicker, requiredPhase, request: requester(adapter)}));
       if (typeof close === 'function') {
         if (signal.aborted) await close();
         else cleanup = close;

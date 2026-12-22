@@ -25,7 +25,7 @@ export function mount(panel,context){
   return mountIndicator(panel,context);
 }
 
-export function mountIndicator(panel,{signal,isCurrent,request,activityButton,requiredPhase=null},indicators=null){
+export function mountIndicator(panel,{signal,isCurrent,request,activityButton,attachYearPicker,requiredPhase=null},indicators=null){
   let indicatorTitle='';
   const doc=panel.ownerDocument;
   const make=(tag,value='',cls='')=>{
@@ -72,9 +72,13 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,re
   let state,period,people,paper,busy=false,screen='choose',returnScroll=0;
   let draft='',planDraft=null,choice=null;
   const year=make('input');
-  Object.assign(year,{type:'number',inputMode:'numeric',min:'2000',max:'2099',step:'1',required:true,value:String(new Date().getFullYear())});
+  Object.assign(year,{type:'number',inputMode:'numeric',min:'2000',max:'2099',step:'1',required:true});
   year.id='sat-year';
-  if(indicators)year.value='2026';
+  const yearLabel=make('label','Ano');
+  yearLabel.append(year);
+  const yearGroup=make('div','','sat-year');
+  yearGroup.append(yearLabel);
+  attachYearPicker(year,{startCurrent:true});
   const parent=indicators?'#/management-hub/administrativeIndicators':'#/management-hub/qualityIndicators';
   const exit=()=>{if(isCurrent())doc.defaultView.location.hash=requiredPhase?(requiredPhase.menu||'#/home'):parent;};
   function back(){
@@ -145,19 +149,6 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,re
     edition.textContent='INDICADORES · SAHMT';
     navigation();
     const pick=make('section','','sat-pick');
-    const yearLabel=make('label','Ano');
-    yearLabel.htmlFor=year.id;
-    const yearRow=make('div','','sat-year');
-    const shift=(direction,label)=>{
-      const btn=button(direction<0?'‹':'›',()=>{
-        if(direction<0)year.stepDown();
-        else year.stepUp();
-        status.textContent='';
-      });
-      btn.setAttribute('aria-label',label);
-      return btn;
-    };
-    yearRow.append(shift(-1,'Ano anterior'),year,shift(1,'Ano seguinte'));
     const label=make('h3',indicators?'Resultados gerais':'Semestre');
     label.id=indicators?'sat-indicators':'sat-semester';
     const choices=make('div','',indicators?'sat-indicators':'sat-semesters');
@@ -213,7 +204,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,re
     }
     if(!choices.childElementCount)choices.append(make('p','Nenhum indicador disponível neste momento.'));
     year.oninput=()=>{status.textContent='';};
-    pick.append(yearLabel,yearRow,label,choices);
+    pick.append(yearGroup,label,choices);
     main.replaceChildren(pick);
   }
   function write(action,input,after=()=>show(screen,true)){

@@ -1,3 +1,4 @@
+import {attachYearPicker,yearNotice} from './year-picker.js';
 import {formatDisplayDate, formatDisplayDateTime} from './date-format.js';
 import {localDateKey} from './schedule-date.js';
 import './qmentum-ui.css';
@@ -66,7 +67,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  const notice=text=>{const node=root.querySelector('.qm-module-status');if(node)node.textContent=text;};
  const status=text=>{const node=modal?.querySelector('.qm-status');if(node)node.textContent=text;else notice(text);};
  const remember=()=>{if(dirty&&!monthlyPreview)try{drafts.save(scope(),{inputs,baseVersion:record?.version||0,referenceDate:date});}catch{status('Não foi possível guardar o rascunho local. Mantenha esta janela aberta.');return false;}return true;};
- const run=async task=>{if(busy||!current())return;busy=true;const frozen=[...root.querySelectorAll('input,select,button'),...(modal?.querySelectorAll('input,select,textarea,button')||[])].map(node=>[node,node.disabled]);frozen.forEach(([node])=>node.disabled=true);try{await task();}catch(error){if(current())status(message(error));}finally{busy=false;frozen.forEach(([node,disabled])=>{if(node.isConnected)node.disabled=disabled;});}};
+ const run=async task=>{if(busy||!current())return;busy=true;const frozen=[...root.querySelectorAll('input,select,button'),...(modal?.querySelectorAll('input,select,textarea,button')||[])].map(node=>[node,node.disabled]);frozen.forEach(([node])=>node.disabled=true);try{await task();}catch(error){if(current())status(message(error));}finally{busy=false;frozen.forEach(([node,disabled])=>{if(node.isConnected)node.disabled=disabled;});attachYearPicker(yearControl);}};
  const paintCards=()=>{
   const grid=root.querySelector('.qm-grid');
   const scroll=grid.scrollTop;
@@ -104,6 +105,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   <div class="qm-grid" aria-label="Indicadores" tabindex="0"></div>
  </section>`;
  const yearControl=root.querySelector('#qm-year');
+ attachYearPicker(yearControl,{currentYear:todayYear,startCurrent:true});
  const unitControl=root.querySelector('#qm-unit');
  const knownDefinitions=new Map([[context.definitions.version,context.definitions]]);
  const load=async(selection={})=>{
@@ -132,6 +134,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    for(const [version,value] of versions)knownDefinitions.set(version,value);
    unitControl.value=unitId;
    yearControl.value=String(year);
+   attachYearPicker(yearControl);
    paintCards();
    notice(conflict?'Há um rascunho de outra versão. Abra o Histórico para reconciliá-lo.':dirty?'Há um rascunho local nesta competência.':'');
    return true;
@@ -164,7 +167,9 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  const show=(title,body,{back=null,showPeriod=true,banner=false,iconLabel=null,centerTitle=false,headingDetail=''}={})=>{
   printCleanup?.();printCleanup=null;modal?.close();modal?.remove();modal=document.createElement('dialog');modal.className=banner?'qm-banner':'qm-dialog';modal.setAttribute('aria-labelledby','qm-dialog-title');
   backAction=back||dismiss;
-  const subtitle=showPeriod?`<small>${e(unitLabel())} · ${competenceLabel()} · ${record?.status||'Rascunho'} · Definição v${defs.version}</small>`:'';
+  const warning=yearNotice(year,todayYear);
+  const periodText=warning?`<strong class="qm-year-warning">${competenceLabel()} · ${warning}</strong>`:competenceLabel();
+  const subtitle=showPeriod?`<small>${e(unitLabel())} · ${periodText} · ${record?.status||'Rascunho'} · Definição v${defs.version}</small>`:'';
   const icon=iconLabel?`<span class="qm-banner__icon" aria-hidden="true">${e(iconLabel)}</span>`:'';
   const closeIcon=banner?'<button type="button" class="qm-banner__close" data-qm-close aria-label="Fechar">×</button>':'';
   const footer=banner?'':'<footer class="qm-dialog__footer"><button type="button" class="secondary-button" data-qm-close>VOLTAR</button></footer>';
@@ -195,6 +200,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   </div></details>`,{showPeriod:false,banner:true});
   const yearSelect=modal.querySelector('[data-entry-year]');
   yearSelect.value=String(year);
+  attachYearPicker(yearSelect,{currentYear:todayYear});
   const monthSelect=modal.querySelector('[data-entry-month]');
   const scan=modal.querySelector('[data-qm-action="scan-image"]');
   const updateScan=()=>{
@@ -498,7 +504,8 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    await repo.publishDefinition(next);if(!current())return;context.definitions=next;knownDefinitions.set(next.version,next);paintCards();status(`Definição v${next.version} salva. Competências anteriores preservam sua versão até atualização explícita em rascunho.`);
   });
  };
- const importer=async()=>{mode='import';const lib=await import('./qmentum-import.js');if(!current())return;let book,bytes,preview,staged=false;show('Importação histórica — prévia sem escrita',`<p class="qm-notice">A fonte original foi confirmada como 2026. Outros arquivos exigem confirmação explícita de ano. Nenhum valor existente será sobrescrito. Julho a dezembro vazios não serão convertidos em zeros.</p><label class="qm-field">Arquivo XLSX<input type="file" accept=".xlsx" data-file></label><label class="qm-field">Ano confirmado do histórico<input type="number" min="1900" max="2200" step="1" data-import-year placeholder="Obrigatório para preparar no FC"></label><p>Unidade selecionada: ${e(unitLabel())}.</p><label class="qm-checkbox"><input type="checkbox" data-backup>Baixei e preservei a cópia original e o mapa de células.</label><div class="qm-actions">${button('preview','Analisar / atualizar prévia')}${button('backup','Baixar cópia e mapa')}${button('stage','Preparar lote no FC')}${button('activate','Ativar meses sem conflito')}</div><div data-preview></div>`,{back:returnToEntry});
+ const importer=async()=>{mode='import';const lib=await import('./qmentum-import.js');if(!current())return;let book,bytes,preview,staged=false;show('Importação histórica — prévia sem escrita',`<p class="qm-notice">A fonte original foi confirmada como 2026. Outros arquivos exigem confirmação explícita de ano. Nenhum valor existente será sobrescrito. Julho a dezembro vazios não serão convertidos em zeros.</p><label class="qm-field">Arquivo XLSX<input type="file" accept=".xlsx" data-file></label><label class="qm-field qm-import-period">Ano confirmado do histórico<input type="number" min="1900" max="2200" step="1" data-import-year placeholder="Ano" inputmode="numeric"></label><small>O ano é obrigatório para preparar o lote no FC.</small><p>Unidade selecionada: ${e(unitLabel())}.</p><label class="qm-checkbox"><input type="checkbox" data-backup>Baixei e preservei a cópia original e o mapa de células.</label><div class="qm-actions">${button('preview','Analisar / atualizar prévia')}${button('backup','Baixar cópia e mapa')}${button('stage','Preparar lote no FC')}${button('activate','Ativar meses sem conflito')}</div><div data-preview></div>`,{back:returnToEntry});
+  attachYearPicker(modal.querySelector('[data-import-year]'),{currentYear:todayYear});
   const paint=(plan=[])=>{modal.querySelector('[data-preview]').innerHTML=`<p>${preview.months.filter(m=>m.hasInput).length} meses com entradas; ${preview.divergences.length} divergências; ano ${preview.year??'pendente'}. Estado ${staged?'STAGED':preview.status}.</p><table><thead><tr><th>Mês</th><th>Entradas</th><th>Ação</th></tr></thead><tbody>${preview.months.map(m=>`<tr><td>${MONTHS[m.month-1]}</td><td>${m.hasInput?'Presentes':'Ausentes'}</td><td>${e(plan.find(p=>p.month===m.month)?.status||'Sem ativação')}</td></tr>`).join('')}</tbody></table><details><summary>Divergências (${preview.divergences.length})</summary>${preview.divergences.map(d=>`<p>${MONTHS[d.month-1]} ${e(getIndicator(d.indicatorId)?.name||'Indicador')}: legado ${percent(d.legacy)} / recalculado ${percent(d.recalculated)} · ${e(RESULT_LABELS[d.status])}.</p>`).join('')}</details>`;};
   modal.querySelectorAll('[data-qm-action]').forEach(node=>node.onclick=()=>run(async()=>{const action=node.dataset.qmAction;
    if(action==='preview'){const file=modal.querySelector('[data-file]').files[0];if(!file){status('Selecione um XLSX.');return;}if(file.size>5*1024*1024)throw Error('QMENTUM_XLSX_SIZE');bytes=new Uint8Array(await file.arrayBuffer());book=lib.parseQmentumWorkbook(bytes);const raw=modal.querySelector('[data-import-year]').value;preview=lib.prepareQmentumImport(book,{hash:await lib.fileHash(bytes),unitId,year:raw===''?null:Number(raw),definitions:context.definitions});staged=false;if(raw===''&&preview.year)modal.querySelector('[data-import-year]').value=String(preview.year);modal.querySelector('[data-backup]').checked=false;paint();status('Prévia local pronta. Confira ano, unidade e divergências antes de preparar o lote.');return;}

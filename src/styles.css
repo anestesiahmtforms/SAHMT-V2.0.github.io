@@ -935,8 +935,157 @@ button:focus-visible,[role="button"]:focus-visible,input[type="button"]:focus-vi
   }
 }
 
+/* Seletor de ano do SAHMT. O campo nativo continua disponível no centro. */
+div.sahmt-year-field {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 6px;
+  width: min(100%, 224px);
+  min-width: 0;
+  margin-inline: auto;
+  text-align: center;
+}
+.sahmt-year-field > label[for] {
+  display: block;
+  margin: 0;
+  text-align: center;
+  font-weight: 700;
+}
+.sahmt-year-field > .sahmt-year {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 112px) 44px;
+  gap: clamp(6px, 3.5vw, 12px);
+  justify-content: center;
+  width: 100%;
+}
+.sahmt-year-field .sahmt-year > :is(button, select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  height: 46px;
+  margin: 0;
+  padding: 6px 2px;
+  border: 1px solid #8cabb4;
+  border-radius: 9px;
+  background: #fff;
+  color: #12344c;
+  font-family: inherit;
+  line-height: 1.2;
+  font-size: max(16px, 1.14rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-align-last: center;
+  appearance: none;
+}
+.sahmt-year-field .sahmt-year > button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 1.6rem;
+  line-height: 1;
+  background: #e4eff4;
+  color: #114767;
+  border-color: #bccfd9;
+  border-radius: 11px;
+  box-shadow: none;
+}
+.sahmt-year-field .sahmt-year > :only-child { grid-column: 2; }
+.sahmt-year-field > .sahmt-year-notice {
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #e4eff4;
+  color: #114767;
+  font-size: .8rem;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-align: center;
+  text-wrap: balance;
+}
+.sahmt-year-field > .sahmt-year-notice:empty { display: none; }
+.sahmt-year-alert > .sahmt-year-notice,
+.sahmt-year-field.sahmt-year-alert .sahmt-year > :is(input, select) {
+  background: #fff0f0;
+  color: #a61121;
+  -webkit-text-fill-color: #a61121;
+  font-weight: 800;
+  opacity: 1;
+}
+.sahmt-year-field.sahmt-year-alert .sahmt-year > :is(input, select) {
+  border: 2px solid #c72d40;
+}
+.sahmt-year-field.sahmt-year-alert .sahmt-year option {
+  background: #fff;
+  color: #12344c;
+  -webkit-text-fill-color: #12344c;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sahmt-year-alert > .sahmt-year-notice { animation: sahmt-year-reveal .22s ease-out; }
+  @keyframes sahmt-year-reveal { from { opacity: .5; transform: translateY(-3px); } }
+}
+.sahmt-year > input::-webkit-inner-spin-button,
+.sahmt-year > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.sahmt-year > :is(button, select):enabled { cursor: pointer; }
+.sahmt-year > :disabled { opacity: .48; cursor: default; }
+.sahmt-year > :focus-visible { outline: 3px solid #167895; outline-offset: 2px; }
+
+/* Modelo para novos banners do ecossistema. Consulte docs/novos-modulos.md. */
+dialog.sahmt-banner {
+  --banner-edge: max(12px, 3dvh, env(safe-area-inset-top), env(safe-area-inset-bottom));
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(92vw, 27rem);
+  height: fit-content;
+  max-height: calc(100dvh - 2 * var(--banner-edge));
+  padding: var(--banner-inset) clamp(12px, 3.8vw, 20px);
+  overflow: hidden;
+  border: 1px solid #f4ebd3;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #fffaf0, #e6eff2);
+  box-shadow: 0 16px 40px #00132670;
+  color: #173f57;
+  overflow-wrap: anywhere;
+}
+dialog.sahmt-banner[open] {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  gap: var(--banner-gap);
+}
+dialog.sahmt-banner::backdrop { background: #031a2de6; backdrop-filter: blur(7px); }
+.sahmt-banner > h2 {
+  margin: 0;
+  padding: 5px;
+  font-size: clamp(1.05rem, 4vw, 1.35rem);
+  text-align: center;
+  text-wrap: balance;
+}
+.sahmt-banner-body, .sahmt-banner-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--banner-control-gap);
+}
+.sahmt-banner-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px 5px 12px;
+  gap: var(--banner-menu-gap);
+}
+.sahmt-banner :is(button, input, select, textarea) { min-width: 0; max-width: 100%; }
+.sahmt-banner button { min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+.sahmt-banner-body > button { min-height: 56px; }
+.sahmt-banner > footer { padding: 0 5px 6px; text-align: center; }
+.sahmt-banner > footer button:only-child { width: min(100%, 16rem); }
+
 /* Modais do ecossistema: 90% da tela, fixos e sem barra visível. */
-.app-shell dialog:not(:where(#checklist-station-dialog,.management-area-dialog,.management-document-dialog,.management-hub-dialog[data-compact-menu],.management-hub-dialog[data-panel="communication"],.management-hub-dialog[data-indicator-panel],.management-hub-dialog[data-panel="records"],.management-hub-dialog[data-panel="strategicIndicators"],.management-hub-dialog[data-panel="surveys"],.management-hub-dialog[data-panel="biosafety"],.management-hub-dialog[data-panel="enquetes"],.management-hub-dialog[data-panel="consultations"],.management-hub-dialog[data-panel="tools"],.management-hub-dialog[data-panel="anestheticPorte"],.management-hub-dialog[data-panel="neuroaxis"],[data-epidemiological] .survey-questions,.occurrence-followup,.reg-feedback,.sat-dialog.sat-compact)){position:fixed!important;inset:5vh 5vw!important;inset:5dvh 5vw!important;width:90vw!important;height:90vh!important;height:90dvh!important;max-width:90vw!important;max-height:90vh!important;max-height:90dvh!important;margin:0!important;box-sizing:border-box;overflow:auto!important;overscroll-behavior:contain;scrollbar-width:none}
+.app-shell dialog:not(:where(.sahmt-banner,#checklist-station-dialog,.management-area-dialog,.management-document-dialog,.management-hub-dialog[data-compact-menu],.management-hub-dialog[data-panel="communication"],.management-hub-dialog[data-indicator-panel],.management-hub-dialog[data-panel="records"],.management-hub-dialog[data-panel="strategicIndicators"],.management-hub-dialog[data-panel="surveys"],.management-hub-dialog[data-panel="biosafety"],.management-hub-dialog[data-panel="enquetes"],.management-hub-dialog[data-panel="consultations"],.management-hub-dialog[data-panel="tools"],.management-hub-dialog[data-panel="anestheticPorte"],.management-hub-dialog[data-panel="neuroaxis"],[data-epidemiological] .survey-questions,.occurrence-followup,.reg-feedback,.sat-dialog.sat-compact)){position:fixed!important;inset:5vh 5vw!important;inset:5dvh 5vw!important;width:90vw!important;height:90vh!important;height:90dvh!important;max-width:90vw!important;max-height:90vh!important;max-height:90dvh!important;margin:0!important;box-sizing:border-box;overflow:auto!important;overscroll-behavior:contain;scrollbar-width:none}
 .app-shell dialog::-webkit-scrollbar,.app-shell dialog:not(:where(.management-hub-dialog[data-panel="professional"])) *:not(:where([data-epidemiological] .survey-question-body,.vac-scroll,[data-governance-content],.porte-table-scroll))::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 .app-shell dialog:not(:where(.management-hub-dialog[data-panel="professional"])) *:not(:where([data-epidemiological] .survey-question-body,.vac-scroll,[data-governance-content],.porte-table-scroll)){scrollbar-width:none}
 

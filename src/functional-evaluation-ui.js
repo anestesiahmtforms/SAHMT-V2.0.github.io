@@ -1,3 +1,4 @@
+import {attachYearPicker} from './year-picker.js';
 import {escapeHtml as esc} from './html-training-model.js';
 import {formatPerformancePercentage,normalizePercentage} from './functional-total-performance.js';
 
@@ -257,6 +258,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
         !acceptsResponses && view !== 'averages' ? '<p>O envio de questionários está disponível para o ano atual.</p>' : '') +
       (report && !self ? '<section class="functional-evaluation-report-panel" aria-label="' + reportTitle + '">' +
         '<div data-evaluation-report aria-live="polite"></div></section>' : '');
+    attachYearPicker(panel.querySelector('[data-evaluation-year]'), {currentYear: data.year});
     if (focus) panel.querySelector('[data-evaluation-form-title]')?.focus();
     void loadPanel();
   }
@@ -348,7 +350,10 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
     button.disabled = true;
     back.disabled = true;
     const yearField = panel.querySelector('[data-evaluation-year]');
-    if (yearField) yearField.disabled = true;
+    if (yearField) {
+      yearField.disabled = true;
+      attachYearPicker(yearField);
+    }
     status.textContent = publishing ? 'Publicando questionário…' : 'Enviando questionário…';
     try {
       await request(input);
@@ -371,7 +376,10 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
       back.disabled = false;
       if (live() && button.isConnected) button.disabled = false;
       const currentYearField = panel.querySelector('[data-evaluation-year]');
-      if (live() && currentYearField && !requiredCampaign) currentYearField.disabled = false;
+      if (live() && currentYearField && !requiredCampaign) {
+        currentYearField.disabled = false;
+        attachYearPicker(currentYearField);
+      }
     }
   }
 

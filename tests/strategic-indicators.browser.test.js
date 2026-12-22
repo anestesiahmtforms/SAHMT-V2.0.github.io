@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {assertYearLayout} from './helpers/year-picker-layout.js';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
 import {chromium,webkit} from 'playwright';
@@ -119,8 +120,7 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   await entry.waitFor();
   for(const width of [320,390]){
    await page.setViewportSize({width,height:844});
-   const yearBox=await page.locator('[data-strategic-year]').boundingBox(),entryBox=await entry.boundingBox();
-   assert.ok(Math.abs(yearBox.y-entryBox.y)<1&&Math.abs(yearBox.height-entryBox.height)<1);
+   await assertYearLayout(page, entry);
    assert.ok(await entry.evaluate(node=>node.scrollWidth<=node.clientWidth&&node.scrollHeight<=node.clientHeight));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }

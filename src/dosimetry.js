@@ -1,3 +1,4 @@
+import {attachYearPicker} from './year-picker.js';
 import './dosimetry.css';
 import {DOSIMETRY_YEARS,DOSIMETRY_MONTHS,isDosimetryYear} from './dosimetry-domain.js';
 import {createVaccinationClient} from './vaccination-client.js';
@@ -12,9 +13,10 @@ export function mountDosimetry(root,{user,onBack=()=>{},clientFactory=createVacc
  function render(){
   if(disposed)return;
   const alert=error?`<p class="dosimetry-alert" role="alert">${h(error)}</p>`:'';
-  const content=year===null?`<div class="dosimetry-years">${DOSIMETRY_YEARS.map(value=>`<button type="button" class="primary-button dosimetry-year" aria-label="${value}" data-dose-year="${value}" ${error?'disabled':''}>${calendar}<span>${value}</span><span aria-hidden="true">›</span></button>`).join('')}</div>`:`${busy?'<p role="status">Buscando seu relatório individual…</p>':!record&&!error?'<p class="dosimetry-alert" role="status">Não há relatório de dosimetria vinculado ao seu cadastro para este ano. Solicite a conferência à Gestão de Pessoas.</p>':''}<table class="dosimetry-table" aria-label="Dosimetria mensal individual de ${year}"><thead><tr><th scope="col">Mês</th><th scope="col">Dosimetria (mSv)</th></tr></thead><tbody>${DOSIMETRY_MONTHS.map((month,i)=>{const value=record?.months?.find(m=>m.month===i+1);return `<tr><th scope="row">${String(i+1).padStart(2,'0')}/${year} <span>${month}</span></th><td data-dose-month="${i+1}" class="${value?.kind==='MISSING'||!value?'is-missing':''}">${h(value?.display||'Não disponível')}</td></tr>`;}).join('')}</tbody></table><p class="dosimetry-legend"><strong>ANR:</strong> abaixo do nível de registro (&lt; 0,1 mSv); não equivale a zero. Meses sem informação: “Não disponível”.</p>`;
+  const content=year===null?`<div class="dosimetry-years"><label>Ano<select data-dose-year ${error?'disabled':''}>${DOSIMETRY_YEARS.map(value=>`<option ${value===Math.max(...DOSIMETRY_YEARS)?'selected':''}>${value}</option>`).join('')}</select></label><button type="button" class="primary-button dosimetry-year" data-dose-open ${error?'disabled':''}>${calendar}<span>Consultar relatório</span><span aria-hidden="true">›</span></button></div>`:`${busy?'<p role="status">Buscando seu relatório individual…</p>':!record&&!error?'<p class="dosimetry-alert" role="status">Não há relatório de dosimetria vinculado ao seu cadastro para este ano. Solicite a conferência à Gestão de Pessoas.</p>':''}<table class="dosimetry-table" aria-label="Dosimetria mensal individual de ${year}"><thead><tr><th scope="col">Mês</th><th scope="col">Dosimetria (mSv)</th></tr></thead><tbody>${DOSIMETRY_MONTHS.map((month,i)=>{const value=record?.months?.find(m=>m.month===i+1);return `<tr><th scope="row">${String(i+1).padStart(2,'0')}/${year} <span>${month}</span></th><td data-dose-month="${i+1}" class="${value?.kind==='MISSING'||!value?'is-missing':''}">${h(value?.display||'Não disponível')}</td></tr>`;}).join('')}</tbody></table><p class="dosimetry-legend"><strong>ANR:</strong> abaixo do nível de registro (&lt; 0,1 mSv); não equivale a zero. Meses sem informação: “Não disponível”.</p>`;
   root.dataset.doseView=year===null?'years':'record';
   root.innerHTML=`<section class="dosimetry-panel"><header class="dosimetry-header"><h2>Meu Histórico de Dosimetria${year===null?'':` · ${year}`}</h2></header>${alert}${content}</section>`;
+  attachYearPicker(root.querySelector('[data-dose-year]'),{startCurrent:true});
   root.setAttribute('aria-busy',String(busy));
  }
  async function load(selected){
@@ -32,7 +34,7 @@ export function mountDosimetry(root,{user,onBack=()=>{},clientFactory=createVacc
   finally{if(live()&&ticket===generation){busy=false;render();}}
  }
  const back=()=>{if(year!==null)years();else onBack();return true;};
- const click=event=>{const choice=event.target.closest('[data-dose-year]');if(choice&&!choice.disabled)void load(Number(choice.dataset.doseYear));if(event.target.closest('[data-dose-back]'))back();if(event.target.closest('[data-dose-refresh]')&&!busy)void load(year);};
+ const click=event=>{const choice=event.target.closest('[data-dose-open]');if(choice&&!choice.disabled)void load(Number(root.querySelector('[data-dose-year]').value));if(event.target.closest('[data-dose-back]'))back();if(event.target.closest('[data-dose-refresh]')&&!busy)void load(year);};
  root.addEventListener('click',click);render();
  const cleanup=()=>{disposed=true;generation++;unsubscribe();client?.dispose();root.removeEventListener('click',click);record=null;root.replaceChildren();root.classList.remove('dosimetry-app');root.removeAttribute('aria-busy');delete root.dataset.doseView;};cleanup.goBack=back;return cleanup;
 }

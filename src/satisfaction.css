@@ -127,10 +127,8 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
   .sat-bar strong{text-align:left}
 }
 .sat-dialog .sat-pick :is(label,h3){text-align:center;font-size:1rem;font-weight:700;line-height:1.35}
-.sat-year{display:grid;grid-template-columns:44px minmax(0,112px) 44px;gap:12px;justify-content:center;margin-bottom:6px}
-.sat-dialog .sat-year button{padding:0;font-size:1.6rem;line-height:1}
-.sat-dialog .sat-year input{appearance:textfield;text-align:center;padding:6px;font-size:1.14rem;font-weight:700}
-.sat-year input::-webkit-inner-spin-button,.sat-year input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.sat-year{margin-bottom:6px}
+.sat-year .sahmt-year-field{gap:10px}
 .sat-semesters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--banner-gap,16px)}
 .sat-dialog .sat-semesters button{padding:12px 8px;text-wrap:balance}
 .sat-dialog .sat-participation{padding:0;border:none;gap:var(--banner-gap,16px);text-align:center}

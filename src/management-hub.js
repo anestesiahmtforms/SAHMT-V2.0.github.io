@@ -1,3 +1,4 @@
+import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {bindSurveySession,surveyDraftScope,SURVEY_FE_ORIGIN} from './survey-session-bridge.js';
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
 import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders} from './governance-navigation.js';
@@ -238,6 +239,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
     :panel==='strategicIndicators'?renderStrategicOverview(options):renderStrategicIndicator({...options,indicatorId:panel});
    if(controller?.entryOpen)dialog.querySelector('#management-hub-title').textContent=ropView?'Entrada de dados — indicadores das ROPs':'Entrada de dados — planejamento estratégico';
    const yearSelect=body.querySelector('[data-strategic-year]');
+   const yearField=yearSelect||body.querySelector('[data-strategic-entry-form] input[readonly]');
+   if(yearField)attachYearPicker(yearField,{currentYear:currentSahmtYear(now)});
    if(yearSelect)yearSelect.onchange=()=>{
     const year=Number(yearSelect.value);
     if(!Number.isInteger(year)||year<firstYear||year>2099)return;
