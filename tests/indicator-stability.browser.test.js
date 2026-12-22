@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {chromium} from 'playwright';
+import {chromium,webkit} from 'playwright';
 
-const browserOptions={headless:true,...(process.env.SAHMT_CHROMIUM_PATH?{executablePath:process.env.SAHMT_CHROMIUM_PATH}:{})};
+const engine=process.env.SAHMT_BROWSER_ENGINE==='webkit'?webkit:chromium;
+const browserOptions={headless:true,...(engine===chromium&&process.env.SAHMT_CHROMIUM_PATH?{executablePath:process.env.SAHMT_CHROMIUM_PATH}:{})};
 const html=`<!doctype html><meta charset="utf-8"><main></main><script type="module">
 import {createModuleHost} from '/src/module-runtime.js';
 import {mountIndicator} from '/src/modules/satisfacao-cliente/index.js';
@@ -33,7 +34,7 @@ window.policy=(id,state)=>states.set(id,state);
 window.refresh();
 </script>`;
 async function open(t){
-  const browser=await chromium.launch(browserOptions);
+  const browser=await engine.launch(browserOptions);
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:375,height:667}});
   const errors=[];
