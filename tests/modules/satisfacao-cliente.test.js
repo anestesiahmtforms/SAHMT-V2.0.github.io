@@ -348,3 +348,15 @@ test('uma nova edição aguarda a gestão publicar cinco alternativas distintas 
  await assert.rejects(call('team','answer',{...answer,choice:4}),/ALREADY_ANSWERED/);
  assert.equal(entries.get('functionalContributionTotals/team').cents,225);
 });
+
+test('Fase II preconiza uma ação única pela análise, sem receber interações',async()=>{
+ const {recommendImprovement}=await import('../../src/modules/satisfacao-cliente/improvement.js');
+ const blocks=[{type:'table',rows:[['Indicador','Percentual desfavorável'],['Comunicação','12%'],['Carga de trabalho','41%']]}];
+ const result=recommendImprovement(blocks,'pessoas-2026-climate');
+ assert.match(result.text,/distribuição da carga de trabalho/);
+ assert.match(result.basis,/Prioridade identificada/);
+ assert.deepEqual(recommendImprovement(structuredClone(blocks),'pessoas-2026-climate'),result);
+ assert.match(recommendImprovement([{type:'p',text:'A maior prevalência foi de sedentarismo.'}],'pessoas-2026-epidemiological').text,/atividade física/);
+ assert.match(recommendImprovement([{type:'table',rows:[['Indicador','Meta','Resultado'],['Orientações','95%','80%'],['Espera','90%','85%']]}],'2026-1').text,/comunicação e as orientações/);
+ assert.match(recommendImprovement([],'pessoas-2026-stress').basis,/não oferece uma prioridade comparável/);
+});
