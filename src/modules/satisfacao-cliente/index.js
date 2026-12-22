@@ -1,4 +1,5 @@
 import {renderReport} from './report.js';
+import {recommendImprovement} from './improvement.js';
 
 const points=n=>n.toLocaleString('pt-BR')+(n>0&&n<=1?' ponto':' pontos');
 const dateLabel=day=>day.split('-').reverse().join('/');
@@ -25,7 +26,7 @@ export function mount(panel,context){
   return mountIndicator(panel,context);
 }
 
-export function mountIndicator(panel,{signal,isCurrent,request,activityButton,attachYearPicker,requiredPhase=null},indicators=null){
+export function mountIndicator(panel,{signal,isCurrent,request,activityButton,attachYearPicker,uid,requiredPhase=null},indicators=null){
   let indicatorTitle='';
   const doc=panel.ownerDocument;
   const make=(tag,value='',cls='')=>{
@@ -507,9 +508,9 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     const release=state.releasedDate?'Liberada em '+dateLabel(state.releasedDate):
       state.releaseDate?'Previsão de liberação em '+dateLabel(state.releaseDate):'Data a definir pela gestão';
     const secondStatus=!state.released?(indicators?'Aguardando o resultado das ações':'Aguarda liberação'):secondDone?'✓ Concluída':'Aguardando sua ciência';
-    section.append(make('h3','INTERAÇÃO DA EQUIPE'),phase(phaseI,'participation',firstDone,firstStatus,!state.question&&!state.phaseI),
-      phase(phaseII,'actions',secondDone,release+' · '+secondStatus,!state.released));
-    if(state.manage)section.append(button('Gerenciar ações e responsáveis',()=>show('manage')));
+    section.append(make('h3','INTERAÇÃO DA EQUIPE'),phase(phaseI,state.manage&&!state.question&&!state.phaseI?'questions':'participation',firstDone,
+      state.manage&&!state.question&&!state.phaseI?'Publicar questões da Fase I':firstStatus,!state.manage&&!state.question&&!state.phaseI),
+      phase(phaseII,state.manage?'manage':'actions',secondDone,release+' · '+(state.manage&&!state.released?'Gerenciar ação e responsável':secondStatus),!state.manage&&!state.released));
     main.append(paper,section);
     feed();
   }
@@ -521,35 +522,79 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     return select;
   }
   function assignments(){
+    if(!state.admin)return;
     const section=make('section','','sat-box');
-    if(state.admin)section.append(make('h3',indicators?'Gestor do indicador':'Gestor do semestre'),make('p',state.manager?.name||'A administração gerencia este período.'));
-    if(!people){
-      if(state.admin||!state.released)section.append(button(state.admin?'Indicar gestor ou incluir ação':'Incluir ação',()=>run(async()=>{
+    section.append(make('h3',indicators?'Gestor do indicador':'Gestor do semestre'),
+      make('p',state.manager?.name||'A administração gerencia este período.'));
+    if(!state.released){
+      if(!people)section.append(button('Indicar gestor',()=>run(async()=>{
         const result=await request('satisfaction.people',{period});
         if(isCurrent()){people=result.people;show('manage',true);}
       },{read:true})));
-    }else{
-      if(state.admin){
+      else{
         const select=selectPeople();
         select.options[0].textContent='Somente administração';
         select.value=state.manager?.uid||'';
         section.append(field('Gestor indicado',select),button('Salvar gestor',()=>write('manager',{uid:select.value||null,version:state.version})));
       }
-      if(!state.released){
-        const select=selectPeople(),input=area('Descreva a medida que será executada.');
-        const form=make('form'),save=make('button','Incluir ação','sat-primary');
-        save.type='submit';
-        const key=crypto.randomUUID();
-        form.append(make('h3','Nova ação de melhoria'),field('Responsável',select),field('Ação',input),save);
-        form.onsubmit=e=>{
-          e.preventDefault();
-          if(!input.value.trim())return input.focus();
-          write('add',{uid:select.value,text:input.value,key});
-        };
-        section.append(form);
-      }
+      if(state.actions.length)section.append(make('small','O responsável das ações já registradas permanece no histórico.'));
     }
-    if(section.childElementCount)main.append(section);
+    main.append(section);
+  }
+  function singlePublication(section,recommendation){
+    const item=state.actions[0],owner=state.admin&&state.manager?.uid?state.manager.uid:uid;
+    const actionKey=crypto.randomUUID();
+    const form=make('form','','sat-publish'),date=make('input'),summary=area('Descreva o resultado alcançado e a evidência que o comprova.',600);
+    const stored={releaseDate:state.releaseDate||'',summary:item?.outcome||state.summary||''};
+    const plan=planDraft||stored;
+    Object.assign(date,{type:'date',required:true,value:plan.releaseDate,max:'2099-12-31'});
+    date.min=stored.releaseDate&&stored.releaseDate<state.today?stored.releaseDate:state.today;
+    summary.required=false;
+    summary.value=plan.summary;
+    summary.readOnly=!!item?.finishedAt;
+    const save=make('button','Salvar prazo e resultado','sat-secondary');
+    save.type='submit';
+    const release=button('Liberar para ciência da equipe',()=>{
+      if(!release.disabled)write('release',{version:state.version},()=>{planDraft=null;show('manage');});
+    },'sat-primary');
+    const reason=make('small');
+    function sync(){
+      const changed=!item||stored.releaseDate!==date.value||stored.summary!==summary.value.trim()||
+        (!item?.finishedAt&&!!summary.value.trim())||
+        (!!item?.finishedAt&&state.summary!==stored.summary);
+      planDraft=changed?{releaseDate:date.value,summary:summary.value}:null;
+      save.disabled=!changed||(!item&&!owner);
+      reason.textContent=!date.value?'Defina o prazo da ação.':
+        !item&&!owner?'Não foi possível identificar o responsável. Reabra o indicador.':
+        changed?'Salve o prazo e o resultado antes de liberar.':
+        !item?.finishedAt?'Registre o resultado e a evidência da ação.':
+        stored.releaseDate>state.today?'A ciência poderá ser liberada a partir de '+dateLabel(stored.releaseDate)+'.':'';
+      release.disabled=!!reason.textContent;
+    }
+    date.oninput=summary.oninput=sync;
+    sync();
+    form.append(field('Prazo da ação',date),make('small','A liberação é manual, a partir do prazo definido.'),
+      field('Resultado e evidência da ação',summary),save);
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(save.disabled||!form.reportValidity())return;
+      const outcome=summary.value.trim(),deadline=date.value;
+      void run(async()=>{
+        const step=async(action,input)=>{
+          const result=await request('satisfaction.'+action,{period,...input});
+          if(!isCurrent())throw new DOMException('Acesso interrompido','AbortError');
+          state={...state,...result};
+        };
+        if(!state.actions.length)await step('add',{uid:owner,text:recommendation.text,key:actionKey});
+        if(state.actions.length!==1)throw Object.assign(Error(),{code:'SATISFACTION_CHANGED'});
+        await step('schedule',{version:state.version,releaseDate:deadline,summary:outcome});
+        if(outcome&&!state.actions[0].finishedAt)await step('finish',{id:state.actions[0].id,outcome});
+        planDraft=null;
+        show('manage',true);
+        status.textContent='Dados salvos. A Fase II ainda aguarda liberação.';
+      });
+    };
+    section.append(form,reason,release);
   }
   function publication(section){
     const form=make('form','','sat-publish'),date=make('input'),summary=area('Descreva o resultado final do indicador após as ações.',2000);
@@ -594,15 +639,21 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     section.append(form,reason,make('small','A liberação encerra a edição do plano e dos resultados. A pontuação continua disponível.'),release);
   }
   function actionView(manage){
-    if(manage&&!state.question&&!state.phaseI)questionEditor();
     if(manage)assignments();
     const section=make('section','',manage?'sat-box':'sat-box sat-results');
     if(state.released){
       if(state.releasedDate)section.append(make('span','Liberada em '+dateLabel(state.releasedDate),'sat-kicker'));
-      if(state.summary)section.append(make('h3','Resultado final do indicador'),make('p',state.summary,'sat-summary'));
+      if(state.summary&&!(state.actions.length===1&&state.actions[0].outcome===state.summary))section.append(make('h3','Resultado final do indicador'),make('p',state.summary,'sat-summary'));
     }
-    section.append(make('h3','Ações de melhoria'));
-    if(!state.actions.length)section.append(make('p','Ainda não há ações definidas. Veja as sugestões da equipe antes de preparar o plano.'));
+    // Preserve distinct summary/result fields from older plans.
+    const legacySummary=state.actions.length===1&&state.summary&&state.actions[0].outcome&&state.summary!==state.actions[0].outcome;
+    const single=manage&&!state.released&&state.actions.length<=1&&!legacySummary;
+    const recommendation=single&&!state.actions.length?(state.recommendation||recommendImprovement(state.blocks,period)):null;
+    section.append(make('h3',state.actions.length>1?'Ações de melhoria registradas':'Ação de melhoria preconizada'));
+    if(recommendation){
+      section.append(make('p',recommendation.text,'sat-summary'),make('small',recommendation.basis),
+        make('p','Responsável: '+(state.admin?state.manager?.name||'Administração':'Gestor indicado')));
+    }
     for(const [i,item] of state.actions.entries()){
       const card=make('article','','sat-row');
       const owner=person(item,'action');
@@ -611,7 +662,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       if(manage)card.append(make('small','Responsável'));
       card.append(owner);
       if(item.finishedAt)card.append(make('h4','Resultado da ação'),make('p',item.outcome));
-      else if(manage){
+      else if(manage&&!single){
         const input=area('Descreva o que foi realizado.',600);
         card.append(field('Conclusão',input),button('Finalizar ação',()=>{
           if(!input.value.trim())return input.focus();
@@ -620,9 +671,12 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       }
       section.append(card);
     }
-    if(manage&&!state.released)publication(section);
-    else if(manage)section.append(make('p','Ações liberadas para a equipe.','sat-confirm'));
-    else section.append(acknowledgeActions());
+    if(single)singlePublication(section,recommendation);
+    else if(manage&&!state.released)publication(section);
+    else{
+      if(manage)section.append(make('p','Ações liberadas para a equipe.','sat-confirm'));
+      section.append(acknowledgeActions());
+    }
     main.append(section);
   }
   function show(next,keep=false){
@@ -631,13 +685,14 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     screen=next;
     status.textContent='';
     modal.dataset.view=screen;
-    const label={report:'Resultado',manage:'Gestão',actions:phaseII,participation:phaseI}[screen];
+    const label={report:'Resultado',manage:phaseII,actions:phaseII,participation:phaseI,questions:phaseI}[screen];
     title.textContent=label;
     edition.textContent=indicators?indicatorTitle+' · '+period.split('-')[1]:period.slice(-1)+'º semestre de '+period.slice(0,4);
     navigation();
     main.replaceChildren();
     if(next==='report')report();
     else if(next==='participation')participation();
+    else if(next==='questions')questionEditor();
     else actionView(next==='manage');
     main.scrollTop=top;
   }
