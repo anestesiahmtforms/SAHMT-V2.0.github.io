@@ -2029,7 +2029,7 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 .checklist-confirmation-dialog #checklist-signature-status{margin:0;text-align:center}
 .checklist-confirmation-dialog #checklist-signature-status:empty{display:none}
 .checklist-confirmation-dialog #checklist-signature-confirm{display:grid;justify-items:center;gap:6px;width:100%;min-height:76px;padding:12px;text-align:center;white-space:normal;line-height:1.35;text-transform:none}
-.checklist-confirmation-dialog .checklist-signature-cta{font-size:1.18rem;font-weight:950;line-height:1.25}
+.checklist-confirmation-dialog .checklist-signature-cta{display:block;width:100%;padding:8px 10px;border-radius:8px;background:#fff;color:#b91c1c;font-size:1.22rem;font-weight:950;line-height:1.25}
 .checklist-confirmation-dialog .checklist-confirmation-detail{font-size:.88rem;font-weight:700;line-height:1.35}
 .checklist-confirmation-dialog__footer{margin:0;padding-top:2px}
 .checklist-confirmation-dialog__footer form{margin:0}
