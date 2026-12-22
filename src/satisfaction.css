@@ -134,6 +134,13 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-dialog .sat-participation{padding:0;border:none;gap:var(--banner-gap,16px);text-align:center}
 .sat-participation form{border-top:1px solid var(--line);padding-top:12px}
 .sat-participation label small{font-weight:400}
+.sat-quiz-progress{display:flex;align-items:center;justify-content:space-evenly;flex-wrap:wrap;gap:6px 14px;padding:10px;border-radius:12px;background:#e5f2f1;color:#144b4d}
+.sat-quiz-progress span{font-weight:700;font-size:.9rem}
+.sat-quiz-review{text-align:left;line-height:1.45}
+.sat-quiz-review summary{cursor:pointer;text-align:center;padding:12px;border-radius:10px;background:#e4eff4;font-weight:700}
+.sat-quiz-review article{padding:14px 4px;border-bottom:1px solid var(--line)}
+.sat-question-editor{display:grid;min-width:0;gap:12px;border:1px solid var(--line);border-radius:12px;padding:14px}
+.sat-question-editor legend{font-weight:750;color:var(--teal)}
 .sat-dialog .sat-participation form{gap:var(--banner-gap,16px)}
 .sat-dialog .sat-participation small{line-height:1.35}
 .sat-dialog .sat-participation textarea{min-height:5rem;text-align:left}

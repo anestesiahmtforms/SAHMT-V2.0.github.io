@@ -30,8 +30,8 @@ function activityAccessUrl(activity,messageId,origin){
 }
 function phaseInstructions(activity){
   return (activity.id===phaseOneBundle
-    ? 'Consulte Perfil Epidemiológico, Clima Organizacional, Estresse e Fadiga e Satisfação do Cliente. Responda à pergunta da Fase I em cada pesquisa pendente para registrar sua ciência.'
-    : 'Consulte o resultado e responda à pergunta da Fase I para registrar sua ciência.')+' As sugestões são opcionais.';
+    ? 'Consulte Perfil Epidemiológico, Clima Organizacional, Estresse e Fadiga e Satisfação do Cliente. Responda às quatro questões da Fase I em cada pesquisa pendente.'
+    : 'Veja os resultados e responda às quatro questões da Fase I.')+' As sugestões são opcionais.';
 }
 function messageWithActivityLink(description,activity,messageId,origin){
   const link=activityAccessUrl(activity,messageId,origin);

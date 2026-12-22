@@ -340,6 +340,45 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await checkBackBanner();
   await click('Voltar');
   await page.waitForURL('**/#/management-hub/qualityIndicators');
+  actor='another';
+  plan.phaseQuestion={revision:report.revision,items:Array.from({length:4},(_,i)=>({
+    prompt:'Questão de leitura '+i+' · Que ação foi proposta com base nesse resultado?',
+    options:['Pausas com cobertura','Pausas sem cobertura','Reuniões','Treinamento'],
+    correct:0,explanation:'No gráfico '+i+', a equipe identificou dificuldade para fazer pausas.'
+  }))};
+  await open();
+  await first.click();
+  for(let i=0;i<4;i++){
+    const options=page.getByRole('radio');
+    await options.first().waitFor();
+    assert.equal(await options.count(),4);
+    assert.equal(await page.locator('.sat-answer').count(),0);
+    assert.ok(await page.getByRole('button',{name:'Confirmar resposta'}).isDisabled());
+    await page.getByRole('radio',{name:i===1?/Reuniões/:/Pausas com cobertura/}).check();
+    await click('Confirmar resposta');
+    await visible('.sat-answer');
+    await fits();
+    assert.match(await page.locator('.sat-answer').innerText(),i===1?/Você errou/:/Você acertou · 0,25/);
+    assert.match(await page.locator('.sat-answer').innerText(),/No gráfico/);
+    assert.equal(await options.count(),0);
+    if(i===0){
+      await open();
+      assert.equal(await background(first),'rgb(255, 227, 155)');
+      await first.click();
+      assert.match(await page.locator('.sat-quiz-progress').innerText(),/Questão 2 de 4/);
+    }else if(i<3)await click('Próxima questão');
+  }
+  assert.equal(data.get('functionalContributionTotals/another').cents,75);
+  assert.match(await page.locator('.sat-quiz-progress').innerText(),/0,75/);
+  await page.locator('.sat-quiz-review summary').click();
+  assert.equal(await page.locator('.sat-quiz-review article').count(),4);
+  await page.getByLabel('Interação e sugestões').fill('Proponho combinar as pausas no início do turno.');
+  await click('Enviar sugestão');
+  await page.getByText('Sugestão publicada.').waitFor();
+  await click('Voltar');
+  assert.equal(await background(first),'rgb(19, 114, 71)');
+  await first.click();
+  assert.equal(await page.getByRole('radio').count(),0);
   assert.deepEqual(errors,[]);
  });
 }

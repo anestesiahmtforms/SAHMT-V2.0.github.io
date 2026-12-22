@@ -1,13 +1,13 @@
 import {renderReport} from './report.js';
 
-const points=n=>n.toLocaleString('pt-BR')+(n===1?' ponto':' pontos');
+const points=n=>n.toLocaleString('pt-BR')+(n>0&&n<=1?' ponto':' pontos');
 const dateLabel=day=>day.split('-').reverse().join('/');
 const phaseI='FASE I - CIÊNCIA E INTERAÇÃO';
 const phaseII='FASE II - PLANO DE AÇÃO E RESULTADOS';
 const errors={
   SATISFACTION_DATE:'Confira a data da Fase II. A liberação só pode ocorrer a partir da data definida.',
   SATISFACTION_OUTCOME_REQUIRED:'Registre o resultado final das ações antes de liberar a Fase II.',
-  SATISFACTION_ANSWER_REQUIRED:'Responda à pergunta da Fase I para registrar sua participação.',
+  SATISFACTION_ANSWER_REQUIRED:'Conclua as questões da Fase I para registrar sua participação.',
   SATISFACTION_ALREADY_ANSWERED:'Sua primeira resposta já foi registrada. Reabra o indicador para conferir o resultado.',
   SATISFACTION_UNPUBLISHED:'Não há resultado publicado para este semestre. Escolha outro período.',
   SATISFACTION_CHANGED:'Houve uma atualização. Reabra o semestre para conferir os dados.',
@@ -70,7 +70,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
   const scoreStatus=make('div','','sat-status');
   scoreStatus.setAttribute('role','alert');
   let state,period,people,paper,busy=false,screen='choose',returnScroll=0;
-  let draft='',planDraft=null,choice=null;
+  let draft='',planDraft=null,choice=null,reviewAnswer=false;
   const year=make('input');
   Object.assign(year,{type:'number',inputMode:'numeric',min:'2000',max:'2099',step:'1',required:true});
   year.id='sat-year';
@@ -140,7 +140,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     screen='choose';
     state=paper=people=null;
     draft='';
-    choice=null;
+    choice=null;reviewAnswer=false;
     planDraft=null;
     returnScroll=0;
     modal.dataset.view=screen;
@@ -285,25 +285,34 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
   }
   function participation(){
     const section=make('section','','sat-box sat-participation');
-    const q=state.question;
+    const quiz=state.phaseI;
+    const complete=quiz&&!quiz.next;
+    const q=quiz?(reviewAnswer||complete?quiz.feedback.at(-1):quiz.next):state.question;
     if(!q||q.closed){
       section.append(make('p',q?.closed?'Você já participou desta edição.':'A pergunta desta edição ainda não foi publicada.'));
       main.append(section);
       return;
     }
     const answered=Number.isInteger(q.choice);
-    const form=make('form'),input=area('Justifique sua escolha ou proponha uma ação de melhoria.');
-    const send=make('button',answered?'Enviar sugestão':'Enviar resposta','sat-primary');
+    const form=make('form'),input=area('Qual situação mais preocupa você? O que podemos fazer para melhorar?');
+    const send=make('button',answered?'Enviar sugestão':quiz?'Confirmar resposta':'Enviar resposta','sat-primary');
     send.type='submit';
     const prompt=make('h3',q.prompt,'sat-question');
     prompt.id='sat-question';
+    if(quiz){
+      const number=quiz.feedback.length+Number(!answered);
+      const progress=make('div','','sat-quiz-progress');
+      progress.append(make('strong','Questão '+number+' de '+quiz.total),
+        make('span',complete?'Total · '+points(quiz.points):'Até agora · '+points(quiz.points)));
+      section.append(progress);
+    }
     section.append(prompt);
     function sync(){
       draft=input.value;
       send.disabled=answered?!draft.trim():!Number.isInteger(choice);
     }
     if(!answered){
-      section.append(make('small','Escolha uma alternativa. Você tem uma única tentativa.'));
+      section.append(make('small',quiz?'Cada acerto vale 0,25 ponto. Depois de confirmar, você não poderá trocar a resposta.':'Escolha uma alternativa. Você tem uma única tentativa.'));
       const choices=make('div','','sat-options');
       choices.setAttribute('role','radiogroup');
       choices.setAttribute('aria-labelledby',prompt.id);
@@ -311,7 +320,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         const row=make('label','','sat-option'),radio=make('input');
         Object.assign(radio,{type:'radio',name:'priority',value:String(i),required:true,checked:choice===i});
         radio.onchange=()=>{choice=i;sync();};
-        row.append(radio,make('span',name));
+        row.append(radio,make('span',(quiz?'ABCD'[i]+') ':'')+name));
         choices.append(row);
       });
       form.append(choices,send);
@@ -325,11 +334,32 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       const right=q.choice===q.correct;
       const feedback=make('div','',right?'sat-answer sat-right':'sat-answer sat-wrong');
       feedback.setAttribute('role','status');
-      feedback.append(make('strong',(right?'Você acertou':'Você não acertou')+' · '+points(q.earned)));
+      feedback.append(make('strong',(right?'Você acertou':quiz?'Você errou':'Você não acertou')+' · '+points(q.earned)));
       if(!right)feedback.append(make('p','Sua escolha foi “'+q.options[q.choice]+'”.'));
       feedback.append(make('p','Resposta correta · '+q.options[q.correct]),make('p',q.explanation));
       if(q.priorCredit)feedback.append(make('small','O crédito anterior desta edição foi preservado.'));
       section.append(feedback);
+      if(quiz&&!complete){
+        section.append(button('Próxima questão',()=>{
+          reviewAnswer=false;choice=null;show('participation');
+        },'sat-primary'));
+        main.append(section);
+        return;
+      }
+      if(complete){
+        const review=make('details','','sat-quiz-review');
+        const hits=quiz.feedback.filter(a=>a.correct===a.choice).length;
+        review.append(make('summary','Rever respostas · '+hits+' de 4 acertos'));
+        quiz.feedback.forEach((a,i)=>{
+          const item=make('article');
+          item.append(make('strong',(i+1)+'. '+a.prompt),
+            make('p','Você marcou “'+a.options[a.choice]+'”.'),
+            make('p',a.choice===a.correct?'Você acertou.':'Resposta correta · '+a.options[a.correct]),
+            make('p',a.explanation));
+          review.append(item);
+        });
+        section.append(review);
+      }
       input.required=false;
       input.rows=3;
       input.value=draft;
@@ -338,6 +368,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       input.setAttribute('aria-label','Interação e sugestões');
       caption.append(make('small',' (opcional)'));
       label.append(caption,input);
+      if(quiz)form.append(make('p','O que merece atenção primeiro? Conte à equipe o que você sugere para melhorar.','sat-team-invite'));
       form.append(label,make('small','A equipe verá seu nome e sua sugestão. A gestão poderá pontuá-la mesmo em caso de erro. Evite identificar pacientes ou colegas.'),send);
       section.append(form);
     }
@@ -354,9 +385,9 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         });
       }else{
         write('answer',{questionId:q.id,choice},()=>{
-          draft='';choice=null;
+          draft='';choice=null;reviewAnswer=!!state.phaseI;
           show('participation');
-          doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
+          if(!state.phaseI?.next)doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
         });
       }
     };
@@ -366,33 +397,44 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
   function questionEditor(){
     const section=make('section','','sat-box');
     const form=make('form');
-    const prompt=area('Que tema deve ser priorizado segundo os resultados?',400);
-    const explanation=area('Explique a resposta com base nos gráficos da pesquisa.',800);
-    const correct=make('select');
-    correct.required=true;
-    correct.append(option('Selecione a resposta correta',''));
-    form.append(make('h3','Pergunta da Fase I'),field('Pergunta sobre os resultados',prompt));
-    const options=Array.from({length:5},(_,i)=>{
-      const input=make('input');
-      input.required=true;input.maxLength=180;
-      const label='Alternativa '+(i+1);
-      correct.append(option(label,String(i)));
-      form.append(field(label,input));
-      return input;
+    form.append(make('h3','Quatro questões para a Fase I'),
+      make('p','Escolha os pontos que mais preocupam a equipe. Use os dados da pesquisa para explicar cada resposta.'));
+    const fields=Array.from({length:4},(_,i)=>{
+      const group=make('fieldset','','sat-question-editor');
+      group.append(make('legend','Questão '+(i+1)));
+      const prompt=area('O que chamou a atenção nas respostas?',400);
+      const explanation=area('Que resultado ajuda a entender a resposta?',800);
+      const correct=make('select');
+      correct.required=true;
+      correct.append(option('Escolha a resposta correta',''));
+      group.append(field('Pergunta',prompt));
+      const options=Array.from('ABCD',(letter,index)=>{
+        const input=make('input');
+        input.required=true;
+        input.maxLength=180;
+        const label='Alternativa '+letter;
+        correct.append(option(label,String(index)));
+        group.append(field(label,input));
+        return input;
+      });
+      group.append(field('Resposta correta',correct),field('Explicação',explanation));
+      form.append(group);
+      return ()=>({prompt:prompt.value.trim(),options:options.map(el=>el.value.trim()),
+        correct:Number(correct.value),explanation:explanation.value.trim()});
     });
-    const save=make('button','Publicar pergunta','sat-primary');
+    const save=make('button','Publicar as quatro questões','sat-primary');
     save.type='submit';
-    form.append(field('Resposta correta',correct),field('Explicação após o envio',explanation),
-      make('small','Revise as cinco alternativas. Depois de publicada, a pergunta fica fixa nesta edição.'),save);
+    form.append(make('small','Confira antes de publicar. A ordem das perguntas e das alternativas muda para cada pessoa.'),save);
     form.onsubmit=e=>{
       e.preventDefault();
-      if(!form.reportValidity())return;
-      const values=options.map(input=>input.value.trim());
-      if(values.some(v=>!v)||new Set(values.map(v=>v.toLowerCase().replace(/\s+/g,' '))).size!==5){
-        status.textContent='Preencha cinco alternativas diferentes.';return;
+      if(!form.reportValidity()||busy)return;
+      const items=fields.map(read=>read());
+      const distinct=texts=>new Set(texts.map(t=>t.toLowerCase().replace(/\s+/g,' '))).size===4;
+      if(!distinct(items.map(q=>q.prompt))||items.some(q=>!q.prompt||!q.explanation||q.options.some(o=>!o)||!distinct(q.options))){
+        status.textContent='Revise as quatro perguntas. Cada uma precisa de quatro opções diferentes e uma explicação.';return;
       }
-      write('question',{prompt:prompt.value,options:values,correct:Number(correct.value),explanation:explanation.value,version:state.version},()=>{
-        show('report');status.textContent='Pergunta da Fase I publicada.';
+      write('question',{items,version:state.version},()=>{
+        show('report');status.textContent='As quatro questões estão disponíveis para a equipe.';
       });
     };
     section.append(form);
@@ -434,13 +476,15 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     if(indicators)reportIndex();
     if(state.reviewOnly){main.append(paper);status.textContent='Pasta desativada · Somente revisão';return;}
     const section=make('section','','sat-box sat-end');
-    const firstDone=Number.isInteger(state.question?.choice)||state.question?.closed===true;
+    const firstDone=state.phaseI?!state.phaseI.next:Number.isInteger(state.question?.choice)||state.question?.closed===true;
     const secondDone=state.actionsPoints!=null;
-    const firstStatus=firstDone?'✓ Participação registrada':state.question?'Responda à pergunta sobre os resultados':'Aguardando publicação da pergunta';
+    const firstStatus=firstDone?'✓ Participação registrada':state.phaseI?
+      state.phaseI.feedback.length+' de 4 respondidas · 0,25 ponto por acerto':
+      state.question?'Responda à pergunta sobre os resultados':'Aguardando as questões da equipe';
     const release=state.releasedDate?'Liberada em '+dateLabel(state.releasedDate):
       state.releaseDate?'Previsão de liberação em '+dateLabel(state.releaseDate):'Data a definir pela gestão';
     const secondStatus=!state.released?(indicators?'Aguardando o resultado das ações':'Aguarda liberação'):secondDone?'✓ Concluída':'Aguardando sua ciência';
-    section.append(make('h3','INTERAÇÃO DA EQUIPE'),phase(phaseI,'participation',firstDone,firstStatus,!state.question),
+    section.append(make('h3','INTERAÇÃO DA EQUIPE'),phase(phaseI,'participation',firstDone,firstStatus,!state.question&&!state.phaseI),
       phase(phaseII,'actions',secondDone,release+' · '+secondStatus,!state.released));
     if(state.manage)section.append(button('Gerenciar ações e responsáveis',()=>show('manage')));
     main.append(paper,section);
@@ -527,7 +571,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     section.append(form,reason,make('small','A liberação encerra a edição do plano e dos resultados. A pontuação continua disponível.'),release);
   }
   function actionView(manage){
-    if(manage&&!state.question)questionEditor();
+    if(manage&&!state.question&&!state.phaseI)questionEditor();
     if(manage)assignments();
     const section=make('section','',manage?'sat-box':'sat-box sat-results');
     if(state.released){
@@ -535,7 +579,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       if(state.summary)section.append(make('h3','Resultado final do indicador'),make('p',state.summary,'sat-summary'));
     }
     section.append(make('h3','Ações de melhoria'));
-    if(!state.actions.length)section.append(make('p','Nenhuma ação incluída. As propostas do relatório aguardam a definição dos responsáveis.'));
+    if(!state.actions.length)section.append(make('p','Ainda não há ações definidas. Veja as sugestões da equipe antes de preparar o plano.'));
     for(const [i,item] of state.actions.entries()){
       const card=make('article','','sat-row');
       const owner=person(item,'action');

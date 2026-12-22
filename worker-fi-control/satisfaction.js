@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {questionFor,questionView,validateQuestion} from './indicator-question.js';
+import {assessmentFor,assessmentView,questionFor,questionView,validateQuestion} from './indicator-question.js';
 import {fiError} from './store.js';
 import {recordActionCredit,fiScoringPolicy} from './action-credit.js';
 import {isValidDateKey,localDateKey} from '../src/schedule-date.js';
@@ -43,6 +43,21 @@ function checkPeriod(row,period){
   if(!row||row.enabled!==true)fail('SATISFACTION_UNPUBLISHED',404);
   if(row.period!==period||!Array.isArray(row.actions)||!Array.isArray(row.comments)||typeof row.revision!=='string')stale();
 }
+// Keep the archived report intact. Draft plans are not decisions made by the team.
+function resultsForDiscussion(blocks,period){
+  let proposal=false;
+  const results=blocks.filter(block=>{
+    if(block.type==='h2')proposal=/^Proposta de ação$/i.test(block.text)||
+      (period==='2026-1'&&/^(5\. Plano de ação prioritário|6\. Metas de acompanhamento)$/i.test(block.text));
+    if(proposal)return false;
+    return block.type!=='p'||!block.text?.startsWith('Registre sua ciência na Fase I.');
+  });
+  if(period==='2026-1'){
+    const conclusion=results.find(block=>block.type==='h2'&&block.text==='7. Conclusão executiva');
+    if(conclusion)conclusion.text='5. O que os resultados mostram';
+  }
+  return results;
+}
 function view(row,actor,admin,receipt,now){
   const manage=admin||row.manager?.uid===actor.uid;
   const item=({id,uid,name,text,stage,finishedAt,outcome,points,at})=>({
@@ -56,7 +71,7 @@ function view(row,actor,admin,receipt,now){
     manager:admin?row.manager:undefined,
     actions:manage||row.releasedAt?row.actions.map(item):[],
     comments:row.comments.filter(c=>c.stage==='result'||manage||row.releasedAt).map(item),
-    question:questionView(row,receipt),resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
+    phaseI:assessmentView(row,actor.uid,receipt),question:questionView(row,receipt),resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
 }
 export function createSatisfaction({fk,people,assignments,guard,clock=Date.now}){
   const phaseCheck=createPhaseChecks({fk,people,assignments,guard,hash,clock});
@@ -70,7 +85,8 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
     if(!active(actor?.profile,actor?.uid)||!display(actor.profile))denied();
     if(!satisfactionActions.has(action))fail();
     if(phaseChecks.includes(action))return phaseCheck(actor,action,input);
-    const op=action.slice('satisfaction.'.length),fields=actions[op],{period}=input;
+    const op=action.slice('satisfaction.'.length),{period}=input;
+    const fields=op==='question'&&Object.hasOwn(input,'items')?['items','version']:actions[op];
     const annual=typeof period==='string'&&/^pessoas-(20\d{2})-(epidemiological|climate|stress)$/.exec(period);
     if(typeof period!=='string'||(!annual&&!/^20\d{2}-[12]$/.test(period))||!fields.every(k=>Object.hasOwn(input,k))||
       Object.keys(input).length!==fields.length+1)fail();
@@ -90,9 +106,10 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       if(report?.period!==period||row.revision!==report.revision||!report.body)stale();
       // The detailed distributions are never supplied to members or designated managers.
       const body=annual&&admin&&typeof report.adminBody==='string'&&report.adminBody?report.adminBody:report.body;
-      const blocks=JSON.parse(body);
+      const original=JSON.parse(body);
+      const blocks=row.phaseQuestion?.items?resultsForDiscussion(original,period):original;
       if(annual&&blocks.at(-1)?.text?.startsWith('Registre sua ciência na Fase I.')){
-        blocks.at(-1).text='Na Fase I, use os resultados para escolher uma prioridade e, se desejar, propor uma ação. A Fase II apresentará o resultado das melhorias realizadas.';
+        blocks.at(-1).text='Na Fase I, analise os resultados e as ações propostas antes de responder. Você também pode enviar sugestões. A Fase II apresentará o resultado das melhorias realizadas.';
       }
       if(reviewOnly)return {period,reviewOnly:true,blocks};
       const kinds=['result',...(row.releasedAt||canManage(row)?['actions']:[]),...(canManage(row)?['action','comment']:[])];
@@ -119,6 +136,8 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       const credit=async(kind,subject,id,label,cents,ruleVersion)=>{
         await guard.assertOpen('funcional/desempenho');
         const p=await policy(tx,kind,now);
+        // The Central defines the total for one indicator. Each of four unique awards is a quarter.
+        if(kind==='result'&&row.phaseQuestion?.items)p.creditPoints/=4;
         if(ruleVersion!==undefined&&p.ruleVersion!==ruleVersion)stale();
         if(cents!=null&&cents<p.minimumPoints*100)fail('SATISFACTION_MINIMUM');
         // A zero is a completed assessment, with no credit to post to FK.
@@ -136,6 +155,31 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(new TextEncoder().encode(JSON.stringify(row)).length>840000)fail('SATISFACTION_LIMIT');
         tx.set(...stateKey,row);
       };
+      if(op==='answer'&&row.phaseQuestion?.items){
+        const questions=assessmentFor(row,uid);
+        const {choice,questionId}=input;
+        if(!questions)stale();
+        const index=questions.findIndex(q=>q.id===questionId);
+        const answers=receipt?.answers||[];
+        if(index<0||index>answers.length||answers.some((a,i)=>a.questionId!==questions[i]?.id))stale();
+        if(!Number.isInteger(choice)||choice<0||choice>=4)fail();
+        if(index<answers.length){
+          if(answers[index].choice!==choice)fail('SATISFACTION_ALREADY_ANSWERED',409);
+          return respond();
+        }
+        if(receipt?.result||receipt?.answer)stale();
+        const correct=choice===questions[index].correct;
+        const award=correct?await credit('result',uid,questionId,'Fase I · Questão '+(index+1)+' de 4') : null;
+        const answer={questionId,choice,at:now,earned:award?.points??0};
+        if(award)answer.ruleVersion=award.ruleVersion;
+        const saved={...receipt,period,uid,answers:[...answers,answer]};
+        // Obligations read result.at. Partial attempts must never dismiss the banner.
+        if(saved.answers.length===questions.length){
+          saved.result={at:now,points:saved.answers.reduce((sum,a)=>sum+a.earned,0)};
+        }
+        tx.set(...receiptKey,saved);
+        return view(row,actor,admin,saved,now);
+      }
       if(op==='answer'){
         const q=questionFor(row),{choice,questionId}=input;
         if(!q||questionId!==q.id)stale();
@@ -157,7 +201,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(!['result','actions'].includes(stage))fail();
         if(stage==='actions'&&(!row.releasedAt||op==='comment'))denied();
         if(op==='ack'&&stage==='result')fail('SATISFACTION_ANSWER_REQUIRED',409);
-        if(op==='comment'&&!receipt?.answer)fail('SATISFACTION_ANSWER_REQUIRED',409);
+        if(op==='comment'&&(row.phaseQuestion?.items?!receipt?.result:!receipt?.answer))fail('SATISFACTION_ANSWER_REQUIRED',409);
         if(op==='ack'){
           if(receipt?.[stage])return respond();
           const ack=await credit(stage,uid,uid,'Ciência das ações de melhoria');
@@ -186,7 +230,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(items.length>=(add?30:300))fail('SATISFACTION_LIMIT');
         if(items.some(x=>x.text===content&&(add||x.uid===uid&&x.stage===stage)))fail('SATISFACTION_DUPLICATE',409);
         const person=add?await member(input.uid):{uid,name:display(actor.profile),stage};
-        if(!add&&receipt.answer.questionId!==questionFor(row)?.id)stale();
+        if(!add&&!row.phaseQuestion?.items&&receipt.answer.questionId!==questionFor(row)?.id)stale();
         items.push({id,...person,text:content,at:now,createdBy:uid});
       }else if(op==='finish'){
         const item=row.actions.find(x=>x.id===input.id);

@@ -44,6 +44,89 @@ const setup=()=>{
  return {entries,call,writes:()=>writes,close:()=>{open=false;},service,advance:date=>{now=Date.parse(date);}};
 };
 
+
+const items=Array.from({length:4},(_,i)=>({prompt:'Qual resultado consta do gráfico '+i+'?',
+ options:['Opção A','Opção B','Opção C','Opção D'],correct:i,explanation:'O gráfico '+i+' mostra o resultado.'}));
+async function startFour(){
+ const fixture=setup();
+ delete fixture.entries.get('functionalSatisfaction/'+period).phaseQuestion;
+ const {call}=fixture;
+ await assert.rejects(call('team','question',{version:1,items}),/FORBIDDEN/);
+ for(const invalid of [items.slice(1),items.map(()=>items[0]),items.map(q=>({...q,correct:4})),
+   items.map(q=>({...q,options:['A','B','C','a ']}))]){
+   await assert.rejects(call('adm','question',{version:1,items:invalid}),/INVALID/);
+ }
+ await call('adm','question',{version:1,items});
+ return fixture;
+}
+test('Fase I protege as respostas, retoma a sequência e só conclui depois das quatro confirmações',async()=>{
+ const {entries,call,writes}=await startFour();
+ const first=(await call('team','open')).phaseI;
+ assert.equal(first.total,4);
+ assert.deepEqual(first.feedback,[]);
+ assert.deepEqual(Object.keys(first.next).sort(),['id','options','prompt']);
+ assert.deepEqual((await call('team','open')).phaseI,first);
+ const other=(await call('other','open')).phaseI;
+ await assert.rejects(call('team','answer',{questionId:other.next.id,choice:0}),/CHANGED/);
+ await assert.rejects(call('team','answer',{questionId:first.next.id,choice:4}),/INVALID/);
+ const seen=new Set();
+ for(let i=0;i<4;i++){
+   const {phaseI}=await call('team','open'),q=phaseI.next;
+   assert.equal(q.options.length,4);
+   assert.ok(!seen.has(q.prompt));seen.add(q.prompt);
+   assert.equal(q.correct,undefined);assert.equal(q.explanation,undefined);
+   const source=items.find(a=>a.prompt===q.prompt);
+   const correct=q.options.indexOf(source.options[source.correct]);
+   const attempt={questionId:q.id,choice:i===1?(correct+1)%4:correct};
+   const answer=await call('team','answer',attempt);
+   const saved=answer.phaseI.feedback[i];
+   assert.equal(saved.correct,correct);
+   assert.equal(saved.earned,i===1?0:.25);
+   assert.equal(saved.explanation,source.explanation);
+   const count=writes();
+   assert.deepEqual(await call('team','answer',attempt),answer);
+   await assert.rejects(call('team','answer',{...attempt,choice:(attempt.choice+1)%4}),/ALREADY_ANSWERED/);
+   assert.equal(writes(),count);
+   const receipt=[...entries].find(([k])=>k.startsWith('functionalSatisfactionReceipts/'))[1];
+   if(i<3){
+     assert.equal(receipt.result,undefined);
+     assert.equal(answer.resultPoints,undefined);
+     await assert.rejects(call('team','comment',{stage:'result',key,text:'Sugestão'}),/ANSWER_REQUIRED/);
+   }else{
+     assert.equal(answer.phaseI.next,null);
+     assert.equal(receipt.result.points,.75);
+     assert.ok(receipt.result.at);
+   }
+ }
+ const scores=[...entries].filter(([k])=>k.startsWith('functionalContributionScores/'));
+ assert.equal(scores.length,3);
+ assert.ok(scores.every(([,v])=>v.cents===25&&v.uid==='team'));
+ assert.equal(entries.get('functionalContributionTotals/team').cents,200);
+ await call('team','comment',{stage:'result',key,text:'Sugestão'});
+ assert.equal((await call('other','open')).phaseI.feedback.length,0);
+});
+test('A ordem varia por pessoa, quatro acertos valem 1 ponto e quatro erros também encerram a pendência',async()=>{
+ const {entries,call}=await startFour();
+ const prompts=new Set(),options=new Set();
+ for(let n=0;n<6;n++){
+  const who='member'+n;
+  let result=await call(who,'open');
+  const order=[];
+  for(let i=0;i<4;i++){
+   const q=result.phaseI.next,source=items.find(a=>a.prompt===q.prompt);
+   order.push(q.prompt);
+   if(q.prompt===items[0].prompt)options.add(q.options.join());
+   const right=q.options.indexOf(source.options[source.correct]);
+   result=await call(who,'answer',{questionId:q.id,choice:n?(right+1)%4:right});
+  }
+  prompts.add(order.join());
+  assert.equal(result.resultPoints,n?0:1);
+  assert.equal(entries.get('functionalContributionTotals/'+who)?.cents??0,n?0:100);
+  assert.equal(result.phaseI.next,null);
+ }
+ assert.ok(prompts.size>1&&options.size>1);
+});
+
 test('atalho e rota direta protegidos, sem nova entrada na Home ou na FB',()=>{
  const category=governancePanels.results.items.find(item=>item.panel==='qualityIndicators');
  assert.equal(category.label,'INDICADORES DA QUALIDADE');
