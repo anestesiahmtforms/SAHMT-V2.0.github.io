@@ -1,5 +1,22 @@
 import {attachYearPicker} from './year-picker.js';
 import {governanceSessionReady} from './governance-access.js';
+import {withinDeadline} from './async-deadline.js';
+
+const indicatorModules=new Set(['satisfacao-cliente','indicadores-pessoas']);
+const indicatorReads=new Set(['satisfaction.open','satisfaction.people','satisfaction.phaseStatus']);
+
+// An unrelated policy/profile refresh must not remount an open report. Capture
+// the authorization context, not the revision of the entire governance policy.
+function indicatorScope(item,session,folderState){
+  const folders=[item.folder,...(item.id==='indicadores-pessoas'?
+    ['epidemiological','climate','stress'].map(key=>item.folder+'/'+key):[])];
+  return JSON.stringify([
+    session.user?.uid,session.user?.email,session.user?.emailVerified,session.accountMode,
+    session.profile?.uid,session.profile?.email,session.profile?.role,
+    Object.entries(session.profile?.permissions||{}).sort(([a],[b])=>a.localeCompare(b)),
+    folders.map(folder=>folderState(folder))
+  ]);
+}
 
 // The same gate is used for cards, deep links, lazy imports and each call.
 // Server permissions remain authoritative. Nothing here grants a Firebase role.
@@ -41,9 +58,12 @@ export function createModuleHost(entries, {target, folderState}) {
     const lifecycle = new AbortController();
     const {signal} = lifecycle;
     const pending = new Map();
+    const indicator=indicatorModules.has(item.id);
+    const scope=indicator?indicatorScope(item,getSession(),folderState):null;
     let cleanup;
     const isCurrent = () => !signal.aborted && content.isConnected && onRoute()
-      && getSession().user?.uid === uid && resolve(route, getSession()) === item;
+      && getSession().user?.uid === uid && resolve(route, getSession()) === item
+      && (!indicator||scope===indicatorScope(item,getSession(),folderState));
 
     function cancelRequests() {
       for (const call of pending.values()) call.controller.abort();
@@ -71,13 +91,27 @@ export function createModuleHost(entries, {target, folderState}) {
         const controller = new AbortController();
         const valid = () => isCurrent() && !controller.signal.aborted && !doc.hidden;
         const call = {controller};
-        call.promise = Promise.resolve().then(() => {
+        const work = Promise.resolve().then(() => {
           if (!valid()) throw new DOMException('Acesso interrompido', 'AbortError');
           return adapter.request(action, data, {uid, signal: controller.signal, isCurrent: valid});
-        }).then(result => {
+        });
+        // In the indicators view even authentication/App Check or a suspended
+        // WebKit transport can remain pending after fetch has been aborted.
+        // Bound the caller too. Never automatically repeat a write.
+        let abortListener;
+        const guarded=indicator?withinDeadline(()=>Promise.race([work,new Promise((_,reject)=>{
+          abortListener=()=>reject(controller.signal.reason);
+          if(controller.signal.aborted)abortListener();
+          else controller.signal.addEventListener('abort',abortListener,{once:true});
+        })]),{
+          timeoutMs:indicatorReads.has(action)?20000:45000,
+          code:'INDICATOR_TIMEOUT',onTimeout:error=>controller.abort(error)
+        }):work;
+        call.promise = guarded.then(result => {
           if (!valid()) throw new DOMException('Resposta descartada', 'AbortError');
           return result;
         }).finally(() => {
+          if(abortListener)controller.signal.removeEventListener('abort',abortListener);
           if (pending.get(key) === call) pending.delete(key);
         });
         pending.set(key, call);
@@ -115,6 +149,7 @@ export function createModuleHost(entries, {target, folderState}) {
       if (isCurrent()) content.textContent = 'Não foi possível abrir o módulo. Volte ao início e tente novamente.';
       void dispose();
     });
+    if(indicator)dispose.canPreserveIndicatorView=isCurrent;
     return dispose;
   }
 

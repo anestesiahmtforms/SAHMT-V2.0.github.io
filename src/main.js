@@ -1651,9 +1651,9 @@ async function loadModule(route) {
     };
   }
   if (route.startsWith('modulo/')) {
-    const generation = evaluationModuleGeneration;
+    const generation = evaluationModuleGeneration, moduleHash=location.hash;
     cleanupCurrentModule = moduleHost.open(route, document.querySelector('#module-content'), () => session,
-      () => generation === evaluationModuleGeneration && currentRoute() === route, typeof folderSwitches==='undefined'?null:folderSwitches,
+      () => generation === evaluationModuleGeneration && currentRoute() === route && location.hash===moduleHash, typeof folderSwitches==='undefined'?null:folderSwitches,
       location.hash.includes('?required=')?phaseOneLink(location.hash):null);
     return;
   }
@@ -5576,6 +5576,11 @@ async function render() {
   if(cleanupCurrentModule?.updateFunctionalView&&!startupBannerActive&&navigator.onLine&&!session.offline&&
       !onlineValidationRequired&&!isOfflineRuntimeForced()&&!session.profileFailureCode&&!session.validatingProfile&&
       operationalFolderRouteAllowed('functional')&&cleanupCurrentModule.updateFunctionalView())return;
+  // Preserve the report, selected period and in-flight operations during unrelated refreshes.
+  // Exact URL, account, folder access and the online gate still take precedence.
+  if(cleanupCurrentModule?.canPreserveIndicatorView&&!startupBannerActive&&navigator.onLine&&!session.offline&&
+      !onlineValidationRequired&&!isOfflineRuntimeForced()&&!session.profileFailureCode&&!session.validatingProfile&&
+      featureEnabledForRoute(currentRoute(),appFeatures)&&cleanupCurrentModule.canPreserveIndicatorView())return;
   if(cleanupCurrentModule?.updateOccurrenceView?.()||
       (cleanupCurrentModule?.canPreserveSurveyView?.()&&featureEnabledForRoute('management-hub',appFeatures)))return;
   const generation=++evaluationModuleGeneration,requestRoute=currentRoute();

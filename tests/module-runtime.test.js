@@ -58,3 +58,76 @@ test('une requisições idênticas e cancela ao ocultar, sair ou trocar de pesso
  await assert.rejects(context.request('read'),{name:'AbortError'});
  close();close();assert.equal(cleaned,1);assert(context.signal.aborted);
 });
+
+test('Indicadores preservam a consulta aberta em atualizações alheias, mas não com outra rota, conta ou autorização',async()=>{
+ const route='modulo/indicadores-pessoas',folder='indicadores/gestao-pessoas';
+ const indicator={...entry,id:'indicadores-pessoas',folder,access:'members',actions:['satisfaction.open']};
+ let active=visit(),hash='#/'+route,context,finish,cleaned=0;
+ const originalHash=hash,states=new Map();
+ const h=host({folderState:id=>states.get(id)??'active'},{...indicator,
+   load:async()=>({mount(panel,ctx){context=ctx;return ()=>cleaned++;}}),
+   adapter:async()=>({request:()=>new Promise(resolve=>{finish=resolve;})})});
+ const close=h.open(route,view(),()=>active,()=>hash===originalHash);
+ await pause();
+ const request=context.request('satisfaction.open',{period:'pessoas-2026-climate'});
+ await pause();
+ states.set('consultas/escalas','inactive');
+ active={...active,profile:{...active.profile,displayName:'Nome atualizado'}};
+ assert.equal(close.canPreserveIndicatorView(),true);
+ finish({period:'pessoas-2026-climate'});
+ assert.deepEqual(await request,{period:'pessoas-2026-climate'});
+ hash+="?required=activity-test";
+ assert.equal(close.canPreserveIndicatorView(),false);
+ hash=originalHash;
+ active={...active,accountMode:'team'};
+ assert.equal(close.canPreserveIndicatorView(),false);
+ active={...visit(),offline:true};
+ assert.equal(close.canPreserveIndicatorView(),false);
+ active={...visit(),profile:{...visit().profile,active:false}};
+ assert.equal(close.canPreserveIndicatorView(),false);
+ active=visit();
+ states.set(folder+'/stress','inactive');
+ assert.equal(close.canPreserveIndicatorView(),false);
+ await assert.rejects(context.request('satisfaction.open'),{name:'AbortError'});
+ close();assert.equal(cleaned,1);
+});
+
+test('Indicadores encerram imediatamente a espera ao ocultar o app, mesmo se o transporte não responder',async t=>{
+ const route='modulo/satisfacao-cliente';
+ let context,signal,finish,calls=0;
+ const h=host({},{...entry,id:'satisfacao-cliente',access:'members',folder:'indicadores/satisfacao-cliente',actions:['satisfaction.open'],
+   load:async()=>({mount(panel,ctx){context=ctx;}}),adapter:async()=>({request(a,d,options){
+     calls++;signal=options.signal;
+     return calls===1?new Promise(resolve=>{finish=resolve;}):Promise.resolve('recuperado');
+   }})});
+ const root=view(),close=h.open(route,root,visit,()=>true);
+ t.after(close);await pause();
+ const pending=context.request('satisfaction.open',{period:'2026-1'});
+ const rejected=assert.rejects(pending,{name:'AbortError'});
+ await pause();root.ownerDocument.hidden=true;
+ root.ownerDocument.dispatchEvent(new Event('visibilitychange'));
+ await rejected;assert.equal(signal.aborted,true);
+ root.ownerDocument.hidden=false;
+ assert.equal(await context.request('satisfaction.open',{period:'2026-1'}),'recuperado');
+ finish('atrasado');await pause();assert.equal(calls,2);
+});
+
+test('Indicadores liberam uma leitura suspensa e permitem nova tentativa sem aceitar a resposta anterior',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const route='modulo/satisfacao-cliente';
+ let context,calls=0,finish,signal;
+ const h=host({},{...entry,id:'satisfacao-cliente',access:'members',folder:'indicadores/satisfacao-cliente',actions:['satisfaction.open'],
+   load:async()=>({mount(panel,ctx){context=ctx;}}),adapter:async()=>({request(a,d,options){
+     calls++;signal=options.signal;
+     return calls===1?new Promise(resolve=>{finish=resolve;}):Promise.resolve('novo resultado');
+   }})});
+ const close=h.open(route,view(),visit,()=>true);
+ t.after(close);await pause();
+ const first=context.request('satisfaction.open',{period:'2026-1'});
+ const rejected=assert.rejects(first,{code:'INDICATOR_TIMEOUT'});
+ await pause();t.mock.timers.tick(20000);await rejected;
+ assert.equal(signal.aborted,true);
+ assert.equal(await context.request('satisfaction.open',{period:'2026-1'}),'novo resultado');
+ finish('resultado atrasado');await pause();
+ assert.equal(calls,2);assert.equal(close.canPreserveIndicatorView(),true);
+});
