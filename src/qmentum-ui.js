@@ -365,8 +365,8 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   if(view==='result'&&!summary)return quarterly(id,quarter,selectedYear);
   const render=()=>{
    const body=teamAnalysisView({view,name,summary,receipt,management,admin,manager,corrections});
-   show(view==='team'?'ANÁLISE DA EQUIPE':'RESULTADO FINAL',`<div class="qm-team-form">${body}</div>`,
-    {showPeriod:false,centerTitle:true,headingDetail:`${title} · ${name}`,back:()=>run(back)});
+   show(view==='team'?'ANÁLISE DA EQUIPE':'FASE 2 — AÇÃO PRIORITÁRIA',`<div class="qm-team-form">${body}</div>`,
+    {showPeriod:false,centerTitle:true,headingDetail:view==='team'?`${title} · ${name}`:'',back:()=>run(back)});
    bindTeamAnalysis({modal,summary,onCommand:(command,payload)=>run(async()=>{
     if(command==='RESOLVE'){
      const {pending}=resolveTeamBallots(summary.analysis,management.counts,corrections);

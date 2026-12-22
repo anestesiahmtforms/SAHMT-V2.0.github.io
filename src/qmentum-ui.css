@@ -234,3 +234,21 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
 .qm-entry-options{margin-top:16px}
 .qm-entry-options summary{min-height:36px;text-align:center;font-size:.82rem;font-weight:750;cursor:pointer}
 .qm-entry-options .qm-actions{margin:5px 0 0}
+
+/* Phase 2 uses the existing dialog, with a content-sized body and persistent return. */
+.qm-dialog:has(.qm-phase2-content){width:min(680px,calc(100vw - 20px));height:auto;max-height:calc(100dvh - 20px)}
+.qm-dialog:has(.qm-phase2-content) .qm-dialog__body{flex:0 1 auto;min-height:0;overflow-y:auto}
+.qm-dialog:has(.qm-phase2-content) .qm-dialog__footer{justify-content:center}
+.qm-dialog:has(.qm-phase2-content) .qm-dialog__footer button{width:min(100%,320px)}
+.qm-phase2-content{display:grid;gap:var(--banner-gap,12px);min-width:0;overflow-wrap:anywhere}
+.qm-phase2-content .qm-team-meta,.qm-phase2-content .qm-phase2-history,.qm-phase2-content .qm-field{margin:0}
+.qm-phase2-history summary{font-size:.84rem}
+.qm-phase2-action{border:1px solid #c8952e;border-radius:12px;padding:14px;background:#fff1d3;color:#624516}
+.qm-phase2-action h4{margin:0 0 8px;font-size:1rem;line-height:1.35;text-align:center}
+.qm-phase2-action p{margin:0;line-height:1.5;white-space:pre-wrap;font-weight:750}
+.qm-phase2-action small{display:block;margin-top:8px;font-size:.8rem}
+.qm-phase2-evidence{white-space:pre-wrap}
+.qm-phase2-release{width:100%;min-height:46px;white-space:normal;overflow-wrap:anywhere;text-align:center}
+@media(max-width:480px){.qm-phase2-content .qm-team-meta{grid-template-columns:minmax(0,1fr);gap:3px}.qm-phase2-content .qm-team-meta dd{margin-bottom:6px}}
+.qm-phase2-context{text-align:center;line-height:1.4;overflow-wrap:anywhere}
+.qm-phase2-context small{display:block;margin-top:3px;font-size:.8rem}

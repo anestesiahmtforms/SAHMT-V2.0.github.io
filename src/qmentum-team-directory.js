@@ -52,7 +52,7 @@ export async function mountTeamAnalysisDirectory(root,{repository,isCurrent}){
    dialog.querySelectorAll('[data-team-view]').forEach(node=>node.onclick=()=>perform(()=>open(entry,node.dataset.teamView)));
    dialog.querySelector('[data-team-return]').onclick=close;
   }else{
-   show(view==='team'?'ANÁLISE DA EQUIPE':'RESULTADO FINAL',
+   show(view==='team'?'ANÁLISE DA EQUIPE':'FASE 2 — AÇÃO PRIORITÁRIA',
     teamAnalysisView({view,name,summary,receipt,management,manager}));
    dialog.querySelector('[data-team-return]').onclick=()=>perform(()=>open(entry));
    bindTeamAnalysis({modal:dialog,summary,onCommand:(command,payload)=>perform(async()=>{

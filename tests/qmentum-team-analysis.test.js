@@ -268,3 +268,47 @@ test('the supplementary reading uses the published analytical text without rewri
  assert.match(html,/causa permanece uma hipótese/);
  assert.deepEqual(summary,before);
 });
+
+test('Phase 2 displays the one recorded action and its deadline and evidence fields',()=>{
+ const analysis=validateTeamAnalysis(modelResult());
+ const meta={indicatorId:'QM05',year:2026,quarter:1,target:.04};
+ const choice={id:'B',text:'Conferir os registros mensais.',votes:12};
+ const result={analysis:analysis.analysis,effectiveness:analysis.effectiveness,choices:{
+  problem:{text:'Problema registrado',votes:12},cause:{text:'Causa investigada',votes:12},
+  priority:{text:'Critério documentado',votes:12},action:choice
+ },action:{deadline:'2026-12-31',treatments:'Registro anterior'}};
+ const summary={phase:'ACTION_PENDING',meta,analysis};
+ const before=structuredClone(result);
+ for(const role of [{admin:true},{manager:true}]){
+  const html=teamAnalysisView({view:'result',name:'Indicador',summary,management:{result},...role});
+  assert.match(html,/Ação preconizada — atenção especial da equipe/);
+  assert.equal(html.split(choice.text).length-1,1);
+  assert.match(html,/Prevalência registrada: 12 votos/);
+  assert.match(html,/Prazo para execução<input type="date"[^>]+value="2026-12-31" required/);
+  assert.match(html,/Resultado e evidência da ação/);
+  assert.match(html,/Registro anterior<\/textarea>/);
+  assert.match(html,/LIBERAR CIÊNCIA PARA A EQUIPE/);
+  assert.ok(html.indexOf('LIBERAR CIÊNCIA PARA A EQUIPE')>html.indexOf('</textarea>'));
+  assert.doesNotMatch(html,/6- Plano de ação/);
+ }
+ assert.deepEqual(result,before);
+});
+
+test('Phase 2 reads the recorded evidence after release and leaves the absence of an action explicit',()=>{
+ const analysis=validateTeamAnalysis(modelResult());
+ const meta={indicatorId:'QM05',year:2026,quarter:1,target:.04};
+ const result={analysis:analysis.analysis,effectiveness:analysis.effectiveness,choices:{
+  action:{text:'Conferir os registros mensais.',votes:12}
+ },action:{deadline:'2026-12-31',treatments:'Resultado registrado & comprovado'}};
+ const summary={phase:'ACK_OPEN',meta,analysis,result};
+ const html=teamAnalysisView({view:'result',name:'Indicador',summary,receipt:{acknowledged:false}});
+ assert.match(html,/31\/12\/2026/);
+ assert.match(html,/Resultado e evidência da ação/);
+ assert.match(html,/Resultado registrado &amp; comprovado/);
+ assert.doesNotMatch(html,/data-team-deadline|data-team-treatments/);
+ assert.match(html,/DAR CIÊNCIA/);
+ const noAction=teamAnalysisView({view:'result',name:'Indicador',summary:{phase:'ACTION_PENDING',meta,analysis},
+  management:{result:{...result,choices:{},action:null}},admin:true});
+ assert.match(noAction,/Não há ação preconizada/);
+ assert.doesNotMatch(noAction,/data-team-deadline|data-team-treatments/);
+});

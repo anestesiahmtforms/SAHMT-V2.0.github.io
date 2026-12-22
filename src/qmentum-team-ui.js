@@ -33,8 +33,8 @@ const analysisReading=indicatorId=>{
  return reading.length?itemSection('Evidências para a Fase I',
   reading.map(({title,text})=>`<p><strong>${e(title)}:</strong> ${e(text)}</p>`).join('')):'';
 };
-const actionForm=(action={})=>`<label class="qm-field">Prazo para execução<input type="date" data-team-deadline value="${e(action.deadline||'')}" required></label>
- <label class="qm-field">Tratativas realizadas<textarea maxlength="2000" rows="4" data-team-treatments required>${e(action.treatments||'')}</textarea></label>`;
+const actionForm=(action={},phaseTwo=false)=>`<label class="qm-field">Prazo para execução<input type="date" data-team-deadline value="${e(action.deadline||'')}" required></label>
+ <label class="qm-field">${phaseTwo?'Resultado e evidência da ação':'Tratativas realizadas'}<textarea maxlength="2000" rows="${phaseTwo?5:4}" data-team-treatments${phaseTwo?' placeholder="Descreva o resultado observado e a evidência que o comprova."':''} required>${e(action.treatments||'')}</textarea></label>`;
 const rosterCorrection=(outstanding,counts)=>{
  const caption=({TIE:'Empate',INCOMPATIBLE:'Escolhas incompatíveis',NO_VOTES:'Nenhuma resposta para este item'})[outstanding.reason];
  if(!outstanding.alternatives.length)return itemSection(items[outstanding.item],`<p>${caption}</p>`);
@@ -83,16 +83,30 @@ export function teamAnalysisView({view, name, summary, receipt, management, admi
   return initial+'<p>Votação encerrada.</p>';
  }
  const output=result||management?.result;
- if(!output)return '<p>Sem resultado final para este trimestre.</p>';
- const initial=header(name,meta)+paragraphs(output)+showChoices(output.choices);
+ if(!output)return '<p>A ação prioritária estará disponível após a consolidação da Fase 1.</p>';
+ // Present the action already recorded in the consolidated result, without
+ // recalculating, replacing or suggesting any alternative.
+ const selected=output.choices?.action;
+ const details=`<details class="qm-phase2-history"><summary>Consultar análise consolidada da Fase 1</summary>
+ ${header(name,meta)}${paragraphs(output)}${showChoices({...output.choices,action:null})}</details>`;
+ const focus=selected?`<section class="qm-phase2-action" aria-label="Ação preconizada">
+  <h4>Ação preconizada — atenção especial da equipe</h4>
+  <p>${e(selected.text)}</p>
+  ${Number.isSafeInteger(selected.votes)&&selected.votes>=0?`<small>Prevalência registrada: ${number(selected.votes)}</small>`:''}
+ </section>`:itemSection('Ação preconizada','<p>Não há ação preconizada no resultado consolidado da Fase 1.</p>');
+ const context=`<div class="qm-phase2-context"><strong>${e(name)}</strong><small>${e(meta.quarter)}º TRIMESTRE ${e(meta.year)}</small></div>`;
+ const initial=context+focus+details;
  if(phase==='ACTION_PENDING'&&(admin||manager)){
-  return initial+(output.action?actionForm(output.action):'')+btn('OPEN_ACK','FINALIZAR AÇÃO E ABRIR CIÊNCIA');
+  return `<div class="qm-phase2-content">${initial}
+   ${selected?actionForm(output.action||{},true):''}
+   <button type="button" class="primary-button qm-phase2-release" data-team-command="OPEN_ACK">LIBERAR CIÊNCIA PARA A EQUIPE</button></div>`;
  }
  const action=output.action;
- const record=action?`<dl class="qm-team-meta"><dt>Prazo</dt><dd>${e(action.deadline.split('-').reverse().join('/'))}</dd>
- <dt>Tratativas realizadas</dt><dd>${e(action.treatments)}</dd></dl>`:'';
- return initial+record+(receipt?.acknowledged?'<p>Ciência registrada.</p>':phase==='ACK_OPEN'?btn('ACK','DAR CIÊNCIA'):'')+
-  (phase==='ACK_OPEN'&&(admin||manager)?btn('CLOSE_ACK','ENCERRAR CIÊNCIA'):'');
+ const record=action?`<dl class="qm-team-meta"><dt>Prazo para execução</dt><dd>${e(action.deadline.split('-').reverse().join('/'))}</dd>
+ <dt>Resultado e evidência da ação</dt><dd class="qm-phase2-evidence">${e(action.treatments)}</dd></dl>`:'';
+ return `<div class="qm-phase2-content">${initial}${record}
+  ${receipt?.acknowledged?'<p>Ciência registrada.</p>':phase==='ACK_OPEN'?btn('ACK','DAR CIÊNCIA'):''}
+  ${phase==='ACK_OPEN'&&(admin||manager)?btn('CLOSE_ACK','ENCERRAR CIÊNCIA'):''}</div>`;
 }
 
 export function bindTeamAnalysis({modal,summary,onCommand}){
