@@ -17,7 +17,7 @@
     "satisfaction.schedule",
     "satisfaction.release",
     "satisfaction.score",
-    "satisfaction.consolidate", "satisfaction.approve", "satisfaction.evaluate"
+    "satisfaction.consolidate", "satisfaction.approve", "satisfaction.evaluate", "satisfaction.closePhase", "satisfaction.retryAnalysis", "satisfaction.groupGrade", "satisfaction.saveImprovements", "satisfaction.finalize"
   ],
   "scoreRules": [
     "satisfaction-result-ack",

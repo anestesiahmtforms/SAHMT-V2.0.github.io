@@ -16,6 +16,7 @@ export const quarterlyIndicators=[
   ...ROP_INDICATORS.map(r=>item('rops','registros/rops/'+r.areaId+'/'+r.id,r)),
   ...otherIndicators.map(([id,title])=>item('others','registros/outros/'+id,{id,title}))
 ];
+export const quarterEnded=({year,q},today)=>today.slice(0,7)>year+'-'+String(q*3).padStart(2,'0');
 export const quarterKey=(year,q,id)=>'tri-'+year+'-'+q+'-'+id;
 export function quarterFor(period){
   const match=typeof period==='string'&&/^tri-(20\d\d)-([1-4])-(.+)$/.exec(period);

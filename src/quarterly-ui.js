@@ -1,4 +1,5 @@
-import {quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,goal,rate} from './quarterly-catalog.js';
+import {localDateKey} from './schedule-date.js';
+import {quarterEnded,quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,goal,rate} from './quarterly-catalog.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 import './satisfaction.css';
@@ -16,7 +17,8 @@ function preview(item,draft){
     '<h3>O que merece atenção da equipe</h3><p>'+esc(draft.diagnosis)+'</p>'+
     '<h3>Fase I · Conferência administrativa</h3>'+draft.items.map((q,i)=>'<details><summary>'+(i+1)+'. '+esc(q.prompt)+'</summary><div>'+
       '<ol type="A">'+q.options.map((label,j)=>'<li>'+esc(label)+(q.correct===j?' ✓':'')+'</li>').join('')+'</ol><p>'+esc(q.explanation)+'</p></div></details>').join('')+
-    '<p>Fase II · Após a participação, consolide as sugestões, aprove o plano e registre a execução, as evidências e a nova medição antes de liberar a ciência.</p></section>';
+    (draft.personalPrompt?'<h3>Compromisso pessoal</h3><p>'+esc(draft.personalPrompt)+'</p>':'')+
+    '<p>Fase II · Encerre a interação, confira a análise, registre as ações extras e finalize para liberar a ciência.</p></section>';
 }
 
 export function openQuarterly(host,{uid,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',quarter=1,allowed=()=>true,restrictFamily=false}){
@@ -66,12 +68,13 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
       if(first)family=first.family;
     }
     if(!restrictFamily&&!groups.some(([g])=>g===family))family=groups[0]?.[0]||'';
+    const ended=quarterEnded({year,q},localDateKey());
     const rows=list.filter(i=>i.family===family&&(admin||available.includes(quarterKey(year,q,i.id))));
     catalog.innerHTML='<div class="ip-fields"><label>Exercício<select data-yr>'+options(Array.from({length:Math.max(2027,currentSahmtYear()+1,year)-2025},(_,n)=>[2026+n,2026+n]),year)+'</select></label>'+
       '<label>Trimestre<select data-q>'+options([1,2,3,4].map(n=>[n,n+'º trimestre']),q)+'</select></label></div>'+
       (groups.length?'<label>Pasta<select data-family>'+options(groups,family)+'</select></label>':'')+
-      (admin?'<p>Escolha um indicador para conferir os resultados e preparar as duas fases. A ativação é individual por trimestre.</p>':'')+
-      (rows.map(i=>btn('choose',i.title,'data-id="'+i.id+'"')).join('')||'<p>Nenhuma análise publicada neste período.</p>');
+      (!ended?'<p class="ip-alert">'+q+'º trimestre de '+year+' inativo. Após o fim do trimestre, a gestão poderá inserir os resultados e ativar cada análise.</p>':admin?'<p>Escolha um indicador para conferir os resultados e preparar as duas fases. A ativação é individual por trimestre.</p>':'')+
+      (ended?(rows.map(i=>btn('choose',i.title,'data-id="'+i.id+'"')).join('')||'<p>Nenhuma análise publicada neste período.</p>'):'');
     attachYearPicker(find('[data-yr]'));
     find('[data-yr]').onchange=e=>{
       const next=Number(e.target.value);

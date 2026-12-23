@@ -55,8 +55,8 @@ async function snapshot(fk,plan,guard){
     const m=row.masterCycle||{};
     return {published:true,revision:row.revision,manager:row.manager?.name||null,
       completed:m.completed??null,seen:m.seen??null,suggestions:m.suggestions??null,
-      approved:!!m.plan,evidence:!!m.effect?.evidence,evaluated:!!m.effect?.assessment,
-      measured:m.effect?.after??null,deadline:m.plan?.deadline||null,
+      approved:!!(m.plan||m.actionOne),evidence:!!(m.effect?.evidence||m.actionOne),evaluated:!!(m.effect?.assessment||m.actionOne&&row.releasedAt&&m.outcome),
+      measured:m.effect?.after??null,deadline:m.deadline||m.plan?.deadline||null,
       released:!!row.releasedAt,releaseDate:row.releaseDate||null};
   });
   return {today,plan,live};

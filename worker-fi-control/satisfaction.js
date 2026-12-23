@@ -1,5 +1,6 @@
+import {analyzeClosure,engagementView,gradeGroup,startClosure} from './indicator-engagement.js';
 import {criticalReview} from './critical-review.js';
-import {quarterFor} from '../src/quarterly-catalog.js';
+import {quarterFor,quarterEnded} from '../src/quarterly-catalog.js';
 import {quarterlyActions,quarterlyRequest,quarterOpen} from './quarterly-indicators.js';
 import {planningActions,planningRequest,plans} from './indicator-planning.js';
 import {createHash} from 'node:crypto';
@@ -13,6 +14,8 @@ const indicatorTitles={epidemiological:'Perfil Epidemiológico',climate:'Pesquis
 const periods='functionalSatisfaction', reports='functionalSatisfactionReports', receipts='functionalSatisfactionReceipts';
 export const satisfactionCollections=[periods,reports,receipts,plans,'functionalScoringRules','functionalPerformanceRuntime','functionalContributionScores','functionalContributionTotals'];
 const actions={
+  closePhase:['version'],retryAnalysis:['version'],groupGrade:['version','points','ruleVersion'],
+  saveImprovements:['version','extra','deadline','outcome'],finalize:['version','extra','deadline','outcome'],
   answer:['questionId','choice'],question:['prompt','options','correct','explanation','version'],
   open:[], people:[], ack:['stage'], comment:['stage','text','key'], manager:['uid','version'],
   add:['uid','text','key'], finish:['id','outcome'], schedule:['version','releaseDate','summary'],
@@ -55,11 +58,11 @@ function applyCycle(row){
     row.masterCycle={completed:0,seen:0,suggestions:0};
   }
 }
-function masterView(row,manage){
+function masterView(row,manage,receipt){
   const m=row.masterCycle;
   if(!m)return {};
   const visible=manage||row.releasedAt;
-  return {cycle:{closed:!!m.closedAt,...(manage?{completed:m.completed}:{}),
+  return {cycle:{closed:!!m.closedAt,...engagementView(row,manage,receipt),...(manage?{completed:m.completed}:{}),
     ...(visible?{synthesis:m.synthesis||'',plan:m.plan||null,effect:m.effect||null}:{})}};
 }
 function prepareAction(input,now,limit){
@@ -92,7 +95,7 @@ function view(row,actor,admin,receipt,now){
     id,name,text,stage,at,finishedAt,outcome,mine:uid===actor.uid,
     ...(manage||uid===actor.uid?{points}:{}),canScore:manage&&uid!==actor.uid&&points==null
   });
-  return {...masterView(row,manage),period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
+  return {...masterView(row,manage,receipt),period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
     releaseDate:row.releaseDate||null,releasedDate:row.releasedAt?localDateKey(new Date(row.releasedAt)):null,
     ...(manage?{today:localDateKey(new Date(now))}:{}),
     summary:manage||row.releasedAt?row.summary||'':'',
@@ -120,12 +123,13 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
     if(!satisfactionActions.has(action))fail();
     if(phaseChecks.includes(action))return phaseCheck(actor,action,input);
     const op=action.slice('satisfaction.'.length),{period}=input;
-    const fields=op==='question'&&Object.hasOwn(input,'items')?['items','version']:actions[op];
+    const fields=op==='question'&&Object.hasOwn(input,'items')?(Object.hasOwn(input,'personalPrompt')?['items','version','personalPrompt']:['items','version']):actions[op];
     const quarter=quarterFor(period);
     const annual=typeof period==='string'&&/^pessoas-(20\d{2})-(epidemiological|climate|stress)$/.exec(period);
     if(typeof period!=='string'||(!quarter&&!annual&&!/^20\d{2}-[12]$/.test(period))||!fields.every(k=>Object.hasOwn(input,k))||
       Object.keys(input).length!==fields.length+1)fail();
     const {uid}=actor,admin=actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true;
+    if(quarter&&!quarterEnded(quarter,localDateKey(new Date(clock()))))fail('SATISFACTION_UNPUBLISHED',404);
     let reviewOnly=false;
     try{
       if(quarter)await quarterOpen(guard,quarter);
@@ -167,11 +171,46 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       return {people:list.filter(u=>active(u,u.id)&&display(u)).map(u=>({uid:u.id,name:display(u)}))
         .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
     }
+    if(op==='closePhase'||op==='retryAnalysis'){
+      // Freeze participation before contacting the model. A provider failure leaves a
+      // complete local summary and the manager can request another review.
+      const snapshot=await fk.transaction(async tx=>{
+        const [row,report]=await tx.getMany([stateKey,[reports,period]]);
+        checkPeriod(row,period);
+        if(!canManage(row))denied();
+        const m=row.masterCycle;
+        if(!m?.personalPrompt||row.version!==input.version||row.releasedAt||report?.revision!==row.revision)stale();
+        if(op==='closePhase')startClosure(row,clock(),uid);
+        else if(!m.closedAt||m.analysisSource!=='local')stale();
+        row.version++;
+        row.updatedBy=uid;row.updatedAt=clock();
+        tx.set(...stateKey,row);
+        return {row,report};
+      });
+      const blocks=await criticalReview({fk,plans,row:snapshot.row,
+        blocks:resultsForDiscussion(JSON.parse(snapshot.report.body),period)});
+      const synthesis=await analyzeClosure(ai,uid,snapshot.row,blocks);
+      await guard.recheck?.();
+      return fk.transaction(async tx=>{
+        const [row,receipt]=await tx.getMany([stateKey,receiptKey]);
+        checkPeriod(row,period);
+        if(!canManage(row))denied();
+        if(synthesis&&row.version===snapshot.row.version&&!row.releasedAt){
+          Object.assign(row.masterCycle,{synthesis,analysisSource:'central'});
+          row.version++;row.updatedAt=clock();
+          tx.set(...stateKey,row);
+        }
+        return {...view(row,actor,admin,receipt,clock()),blocks};
+      });
+    }
     return fk.transaction(async tx=>{
       const [row,receipt]=await tx.getMany([stateKey,receiptKey]);
       checkPeriod(row,period);
       const now=clock(),stage=input.stage,manager=canManage(row);
       const respond=()=>view(row,actor,admin,receipt,now);
+      const m=row.masterCycle,engaged=!!m?.personalPrompt;
+      const titleFor=label=>quarter?quarter.title+' · '+quarter.label+' · '+label:annual?'Gestão de Pessoas · '+indicatorTitles[annual[2]]+' · '+annual[1]+' · '+label:
+        'Satisfação do cliente · '+period.slice(-1)+'º semestre de '+period.slice(0,4)+' · '+label;
       const credit=async(kind,subject,id,label,cents,ruleVersion)=>{
         await guard.assertOpen('funcional/desempenho');
         const p=await policy(tx,kind,now);
@@ -181,8 +220,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(cents!=null&&cents<p.minimumPoints*100)fail('SATISFACTION_MINIMUM');
         // A zero is a completed assessment, with no credit to post to FK.
         if(kind==='comment'&&cents===0)return {points:0,ruleVersion:p.ruleVersion};
-        const title=quarter?quarter.title+' · '+quarter.label+' · '+label:annual?'Gestão de Pessoas · '+indicatorTitles[annual[2]]+' · '+annual[1]+' · '+label:
-          'Satisfação do cliente · '+period.slice(-1)+'º semestre de '+period.slice(0,4)+' · '+label;
+        const title=titleFor(label);
         await recordActionCredit(tx,{id:hash('satisfaction',period,kind,id),uid:subject,cents,
           title,actorUid:uid,timestamp:now,policy:p,source:'satisfaction'});
         return {at:now,points:p.creditPoints??cents/100,ruleVersion:p.ruleVersion,ruleId:p.ruleId};
@@ -194,6 +232,8 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(new TextEncoder().encode(JSON.stringify(row)).length>840000)fail('SATISFACTION_LIMIT');
         tx.set(...stateKey,row);
       };
+      if(engaged&&['answer','comment'].includes(op)&&m.closedAt)stale();
+      if(engaged&&['consolidate','approve','evaluate','release','question'].includes(op))stale();
       if(op==='answer'&&row.phaseQuestion?.items){
         const questions=assessmentFor(row,uid);
         const {choice,questionId}=input;
@@ -213,9 +253,20 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(award)answer.ruleVersion=award.ruleVersion;
         const saved={...receipt,period,uid,answers:[...answers,answer]};
         // Obligations read result.at. Partial attempts must never dismiss the banner.
-        if(saved.answers.length===questions.length){
+        if(engaged){
+          if(!answers.length)m.started=(m.started||0)+1;
+          m.stats??=questions.map(()=>({hits:0,total:0}));
+          const position=row.phaseQuestion.items.findIndex(q=>q.prompt.trim()===questions[index].prompt);
+          m.stats[position].total++;
+          if(correct)m.stats[position].hits++;
+          saveState();
+        }else if(saved.answers.length===questions.length){
           if(row.masterCycle){row.masterCycle.completed++;saveState();}
           saved.result={at:now,points:saved.answers.reduce((sum,a)=>sum+a.earned,0)};
+        }else if(row.masterCycle&&!answers.length){
+          // Mark the first legacy answer so a concurrent bank revision cannot replace it.
+          row.masterCycle.started=(row.masterCycle.started||0)+1;
+          saveState();
         }
         tx.set(...receiptKey,saved);
         return view(row,actor,admin,saved,now);
@@ -241,7 +292,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(!['result','actions'].includes(stage))fail();
         if(stage==='actions'&&(!row.releasedAt||op==='comment'))denied();
         if(op==='ack'&&stage==='result')fail('SATISFACTION_ANSWER_REQUIRED',409);
-        if(op==='comment'&&(row.phaseQuestion?.items?!receipt?.result:!receipt?.answer))fail('SATISFACTION_ANSWER_REQUIRED',409);
+        if(op==='comment'&&(engaged?receipt?.answers?.length!==4:row.phaseQuestion?.items?!receipt?.result:!receipt?.answer))fail('SATISFACTION_ANSWER_REQUIRED',409);
         if(op==='ack'){
           if(receipt?.[stage])return respond();
           const ack=await credit(stage,uid,uid,'Ciência das ações de melhoria');
@@ -252,7 +303,27 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         }
       }else if(!manager)denied();
       const cycle=row.masterCycle;
-      if(['consolidate','approve','evaluate'].includes(op)){
+      if(['groupGrade','saveImprovements','finalize'].includes(op)){
+        if(!engaged||!cycle.closedAt||row.version!==input.version)stale();
+        if(op==='groupGrade'){
+          await guard.assertOpen('funcional/desempenho');
+          await gradeGroup({tx,row,points:input.points,ruleVersion:input.ruleVersion,uid,now,
+            policy:await policy(tx,'comment',now),hash,title:titleFor('Fase I · Nota geral de participação')});
+        }else{
+          if(row.releasedAt)stale();
+          const {deadline}=input;
+          const extra=input.extra===''?'':text(input.extra,3000);
+          const outcome=input.outcome===''?'':text(input.outcome,3000);
+          const today=localDateKey(new Date(now));
+          if(!isValidDateKey(deadline)||!deadline.startsWith('20')||
+            deadline<today&&deadline!==cycle.deadline)fail('SATISFACTION_DATE');
+          Object.assign(cycle,{extra,outcome,deadline,editedBy:uid,editedAt:now});
+          if(op==='finalize'){
+            if(!cycle.actionOne||!cycle.synthesis||extra&&!outcome)fail('SATISFACTION_OUTCOME_REQUIRED',409);
+            Object.assign(row,{releasedAt:now,releasedBy:uid,releaseDate:today,summary:outcome||cycle.actionOne});
+          }
+        }
+      }else if(['consolidate','approve','evaluate'].includes(op)){
         if(!cycle||row.version!==input.version||row.releasedAt||!cycle.completed)stale();
         if(op==='consolidate'){
           if(cycle.closedAt)stale();
@@ -276,6 +347,10 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       else if(op==='question'){
         if(input.version!==row.version||questionFor(row))stale();
         row.phaseQuestion=validateQuestion(input,row.revision);
+        if(row.phaseQuestion.items&&!row.actions.length&&!row.releasedAt&&Object.hasOwn(input,'personalPrompt')){
+          row.masterCycle??={completed:0,seen:0,suggestions:0};
+          row.masterCycle.personalPrompt=text(input.personalPrompt,500);
+        }
       }else if(op==='manager'){
         if(!admin)denied();
         if(input.version!==row.version||cycle?.plan)stale();
@@ -290,6 +365,13 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
           return respond();
         }
         if(add&&row.releasedAt||!add&&cycle?.closedAt)stale();
+        if(!add&&engaged){
+          if(receipt.result||items.some(x=>x.uid===uid&&x.stage==='result'))stale();
+          if((content.match(/\p{L}+/gu)||[]).length<4)fail('SATISFACTION_COMMITMENT');
+          receipt.result={at:now,points:receipt.answers.reduce((n,a)=>n+a.earned,0)};
+          cycle.completed++;
+          tx.set(...receiptKey,receipt);
+        }
         if(!add&&cycle)cycle.suggestions++;
         if(items.length>=(add?30:300))fail('SATISFACTION_LIMIT');
         if(items.some(x=>x.text===content&&(add||x.uid===uid&&x.stage===stage)))fail('SATISFACTION_DUPLICATE',409);
@@ -325,7 +407,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
           stale();
         }
         await member(item.uid);
-        const label=(kind==='action'?'Execução da ação ':'Interação ')+(items.indexOf(item)+1);
+        const label=(kind==='action'?'Execução da ação ':engaged?'Fase I · Nota extra individual ':'Interação ')+(items.indexOf(item)+1);
         const record=await credit(kind,item.uid,item.id,label,cents,input.ruleVersion);
         Object.assign(item,{points:record.points,ruleVersion:record.ruleVersion,scoredAt:now,scoredBy:uid});
       }else fail();

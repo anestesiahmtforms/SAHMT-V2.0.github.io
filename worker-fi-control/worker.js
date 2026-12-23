@@ -132,7 +132,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   }
   return {async dispatch(actor,action,input,receivedAt,quizWindow){
    if(satisfactionActions.has(action)||planningActions.includes(action))return rt.satisfaction(actor,action,input,
-     (action==='satisfaction.plan.review'||action==='satisfaction.quarter.draft')?{model:modelProvider,budget:createAiBudget({store:rt.store,now:Date.now,config:settings})}:undefined);
+     (action==='satisfaction.plan.review'||action==='satisfaction.quarter.draft'||action==='satisfaction.closePhase'||action==='satisfaction.retryAnalysis')?{model:modelProvider,budget:createAiBudget({store:rt.store,now:Date.now,config:settings})}:undefined);
    if(quizActions.has(action))return rt.quiz(actor,action,input,receivedAt,quizWindow);
    if(action==='search'){
     await guard.start();

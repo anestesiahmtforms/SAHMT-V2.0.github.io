@@ -6,6 +6,7 @@ const dateLabel=day=>day.split('-').reverse().join('/');
 const phaseI='FASE I - CIÊNCIA E INTERAÇÃO';
 const phaseII='FASE II - PLANO DE AÇÃO E RESULTADOS';
 const errors={
+  SATISFACTION_COMMITMENT:'Descreva em uma frase o que você fará e quando começará.',
   SATISFACTION_DATE:'Confira a data da Fase II. A liberação só pode ocorrer a partir da data definida.',
   SATISFACTION_OUTCOME_REQUIRED:'Registre o resultado final das ações antes de liberar a Fase II.',
   SATISFACTION_ANSWER_REQUIRED:'Conclua as questões da Fase I para registrar sua participação.',
@@ -101,7 +102,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     show(state.manage?'manage':'report',true);
   },{read:true}));
   function navigation(){
-    const managing=screen==='manage';
+    const managing=screen==='manage'&&!state?.cycle?.personalPrompt;
     modal.classList.toggle('sat-compact',!managing&&screen!=='report');
     head.replaceChildren(heading);
     goBack.textContent=managing?'Voltar ao resultado':'Voltar';
@@ -211,17 +212,19 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         const result=await request('satisfaction.phaseStatus',{id:requiredPhase.id});
         if(!isCurrent())return;
         if(result.unavailable){
-          label.textContent='Há uma pesquisa indisponível. Tente novamente mais tarde.';
+          label.textContent=result.reason==='PHASE_CLOSED'?'O período de interação foi encerrado.':'Há uma pesquisa indisponível. Tente novamente mais tarde.';
           return;
         }
         const done=new Set(result.items.filter(item=>item.completed).map(item=>item.id));
+        const closed=new Set(result.items.filter(item=>item.closed).map(item=>item.id));
         choices.replaceChildren();
         label.textContent=done.size+' de '+requiredPhase.entries.length+' ciências registradas';
         for(const entry of requiredPhase.entries){
           const complete=done.has(entry.id);
           const btn=button('',()=>{if(isCurrent())doc.defaultView.location.hash=entry.hash;},
-            'sat-phase '+(complete?'sat-completed':'sat-pending'));
-          btn.append(make('strong',entry.label),make('span',complete?'✓ Ciência registrada':'Pendente · Ver resultado'));
+            'sat-phase '+(complete?'sat-completed':closed.has(entry.id)?'sat-locked':'sat-pending'));
+          btn.disabled=closed.has(entry.id)&&!complete;
+          btn.append(make('strong',entry.label),make('span',complete?'✓ Ciência registrada':btn.disabled?'Interação encerrada':'Pendente · Ver resultado'));
           choices.append(btn);
         }
       },{read:true});
@@ -244,6 +247,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       const result=await request('satisfaction.'+action,{period,...input});
       if(!isCurrent())return;
       state={...state,...result};
+      if(result.blocks)paper=renderReport(doc,state.blocks,period);
       if(!state.manage){people=null;planDraft=null;}
       after();
     });
@@ -265,7 +269,8 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     main.scrollTop+=end.getBoundingClientRect().top-main.getBoundingClientRect().top-8;
   }
   function evaluate(kind,item){
-    const rule=state.policies[kind],minimum=Math.max(kind==='comment'?0:.01,rule.minimumPoints);
+    const collective=kind==='group';
+    const rule=state.policies[collective?'comment':kind],minimum=Math.max(kind==='action'?.01:0,rule.minimumPoints);
     const h=make('h3',item.name);
     h.id='sat-score-title';
     const input=make('input');
@@ -274,17 +279,18 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     const save=make('button','Confirmar pontuação','sat-primary');
     save.type='submit';
     const cancel=button('Cancelar',()=>{if(!busy)score.close();});
-    form.append(make('span',kind==='action'?'AÇÃO CONCLUÍDA':'SUGESTÃO DE MELHORIA','sat-kicker'),h,make('p',item.text),
+    form.append(make('span',collective?'FASE I · GRUPO':kind==='action'?'AÇÃO CONCLUÍDA':state.cycle?.personalPrompt?'NOTA EXTRA INDIVIDUAL':'SUGESTÃO DE MELHORIA','sat-kicker'),h,make('p',item.text),
       field('Pontos · mínimo de '+minimum.toLocaleString('pt-BR'),input),scoreStatus,save,cancel);
     scoreStatus.textContent='';
     form.onsubmit=async e=>{
       e.preventDefault();
       if(!form.reportValidity()||busy)return;
       save.disabled=cancel.disabled=true;
-      await write('score',{kind,id:item.id,points:input.valueAsNumber,ruleVersion:rule.ruleVersion},()=>{
+      const data={points:input.valueAsNumber,ruleVersion:rule.ruleVersion};
+      await write(collective?'groupGrade':'score',collective?{...data,version:state.version}:{...data,kind,id:item.id},()=>{
         score.close();
         show(screen,true);
-        status.textContent='Pontuação registrada para '+item.name+'.';
+        status.textContent=collective?'Nota geral aplicada a quem concluiu.':'Pontuação registrada para '+item.name+'.';
       });
       save.disabled=cancel.disabled=false;
     };
@@ -297,7 +303,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     if(item.canScore&&(kind==='comment'||screen==='manage'&&item.finishedAt)){
       const b=button(item.name,()=>evaluate(kind,item),'sat-name');
       b.setAttribute('aria-label','Pontuar '+item.name);
-      box.append(b,make('small','Clique no nome para pontuar'));
+      box.append(b,make('small',state.cycle?.personalPrompt?'Clique no nome para dar nota extra':'Clique no nome para pontuar'));
     }else box.append(make('strong',item.name));
     if(item.points!=null)box.append(make('span',(item.points>0?'+':'')+points(item.points),'sat-badge'));
     else if(state.manage&&item.mine&&(kind==='comment'||screen==='manage'))box.append(make('small','A avaliação cabe a outro gestor ou administrador.'));
@@ -306,7 +312,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
   function feed(){
     if(!state.comments.length)return;
     const section=make('section','','sat-box sat-feed');
-    section.append(make('h3','Interações e sugestões da equipe'));
+    section.append(make('h3',state.cycle?.personalPrompt?'Compromissos pessoais da equipe':'Interações e sugestões da equipe'));
     for(const item of state.comments.slice().reverse()){
       const card=make('article','','sat-row');
       if(item.stage==='actions')card.append(make('small','Histórico das ações de melhoria'));
@@ -315,7 +321,101 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     }
     main.append(section);
   }
+  function participationManagement(){
+    const c=state.cycle;
+    if(!state.manage||!c?.personalPrompt)return;
+    const s=c.stats,box=make('section','','sat-box sat-engagement');
+    main.append(box);
+    box.append(make('h3','Gestão da Fase I'),make('p',s.completed+' participações completas · '+(s.started-s.completed)+' em andamento'));
+    if(s.total){
+      box.append(make('strong','Acertos do grupo · '+s.percent.toLocaleString('pt-BR')+'%'),
+        make('small',s.hits+' acertos em '+s.total+' respostas. Inclui as respostas de quem ainda não concluiu.'));
+      const details=make('details','','sat-quiz-review');
+      details.append(make('summary','Acertos por pergunta'));
+      for(const q of s.questions){
+        const line=make('article');
+        line.append(make('p',q.prompt),make('strong',q.total?q.hits+' acertos em '+q.total+' respostas · '+q.percent.toLocaleString('pt-BR')+'%':'Sem respostas'));
+        details.append(line);
+      }
+      box.append(details);
+    }
+    const prompts=make('details','','sat-quiz-review');
+    prompts.append(make('summary','Orientações ativas das duas fases'));
+    for(const text of c.prompts)prompts.append(make('article',text));
+    box.append(prompts);
+    if(!c.closed){
+      const close=button('Encerrar interação da Fase I',()=>{
+        if(!doc.defaultView.confirm('Encerrar a Fase I e gerar a análise da Fase II? As respostas e os compromissos serão fechados. Participações incompletas · '+(s.started-s.completed)+'.'))return;
+        write('closePhase',{version:state.version},()=>show('manage'));
+      },'sat-primary');
+      close.disabled=!s.completed;
+      box.append(close,make('small','A nota geral ficará disponível depois do encerramento e da análise das participações.'));
+    }else{
+      box.append(make('p','Fase I encerrada','sat-confirm'),make('h4','Análise do grupo'),make('p',c.synthesis));
+      if(c.analysisSource==='local')box.append(make('small','Resumo local disponível. A análise da Central ainda não foi concluída.'),
+        button('Tentar análise da Central novamente',()=>write('retryAnalysis',{version:state.version})));
+    }
+    if(c.grade)box.append(make('strong','Nota geral aplicada · '+points(c.grade.points)+' por participante ('+c.grade.count+')','sat-confirm'));
+    else{
+      const grade=button('Nota Geral de Participação',()=>evaluate('group',{
+        name:'Nota Geral de Participação',text:'Após ler a análise e os compromissos, defina uma nota igual para as '+s.completed+' pessoas que concluíram. Ela será somada aos acertos e às notas extras uma única vez.'}));
+      grade.disabled=!c.closed;
+      box.append(grade);
+    }
+  }
+  function resultsOfParticipation(manage){
+    const c=state.cycle;
+    if(!c.closed){
+      main.append(make('p','Aguardando o encerramento da Fase I.','sat-box'),button('Abrir Fase I',()=>show('participation')));
+      if(manage)assignments();
+      return;
+    }
+    const box=make('section','','sat-box sat-engagement');
+    main.append(box);
+    const action=make('article','','sat-action-one');
+    action.append(make('small','AÇÃO 1 · PARTICIPAÇÃO CONFIRMADA'),
+      make('h3','Conscientização e compromisso pessoal de melhoria'),make('p',c.actionOne),
+      make('small','A participação registra a intenção de agir. A melhoria do indicador depende de nova verificação.'));
+    box.append(make('h3','Resultados das ações'),action,make('h4','Análise final da equipe'),make('p',c.synthesis));
+    if(manage){
+      if(c.analysisSource==='local')box.append(make('small','Resumo local. Você pode repetir a análise da Central na Fase I.'));
+      box.append(button('Ver contribuições e nota geral na Fase I',()=>show('participation')));
+    }
+    if(state.released){
+      if(c.extra)box.append(make('h4','Ações extras da gestão'),make('p',c.extra));
+      box.append(make('p','Prazo definido · '+dateLabel(c.deadline)));
+      if(c.outcome)box.append(make('h4','Resultados e evidências'),make('p',c.outcome));
+      box.append(acknowledgeActions());
+      return;
+    }
+    if(!manage)return;
+    const form=make('form'),extra=area('O que será feito, por quem, onde, como e com quais recursos? Qual medida será acompanhada?',3000);
+    const outcome=area('O que foi realizado? Registre as evidências, a medição e o efeito observado, quando disponíveis.',3000);
+    extra.value=c.extra;outcome.value=c.outcome;
+    extra.required=outcome.required=false;
+    const day=Object.assign(make('input'),{type:'date',min:c.deadline<state.today?c.deadline:state.today,max:'2099-12-31',value:c.deadline,required:true});
+    function save(finalize){
+      outcome.required=finalize&&!!extra.value.trim();
+      if(!form.reportValidity())return;
+      if(finalize&&!doc.defaultView.confirm('Finalizar as ações e liberar a Fase II para ciência da equipe? O conteúdo ficará fechado para edição.'))return;
+      write(finalize?'finalize':'saveImprovements',{version:state.version,extra:extra.value.trim(),deadline:day.value,outcome:outcome.value.trim()},()=>{
+        show('manage',!finalize);
+        status.textContent=finalize?'Resultado liberado para ciência.':'Prazo e ações salvos.';
+      });
+    }
+    form.append(field('Ações extras da gestão (opcional)',extra),
+      field('Prazo para as ações',day),make('small','Prazo inicial de 90 dias a partir do encerramento. Você pode reduzir ou ampliar.'),
+      field('Resultados e evidências das ações extras',outcome),button('Salvar ações e prazo',()=>save(false)),
+      button('Finalizar ações de melhoria e liberar para ciência',()=>save(true),'sat-primary'));
+    box.append(form);
+    assignments();
+  }
   function participation(){
+    const c=state.cycle,personal=c?.personalPrompt;
+    if(personal&&c.closed&&!c.participated){
+      main.append(make('p','A interação da Fase I foi encerrada.','sat-box'));
+      participationManagement();feed();return;
+    }
     const section=make('section','','sat-box sat-participation');
     const quiz=state.phaseI;
     const complete=quiz&&!quiz.next;
@@ -327,8 +427,8 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       return;
     }
     const answered=Number.isInteger(q.choice);
-    const form=make('form'),input=area('Conte o que você sugere e por que isso é importante.');
-    const send=make('button',answered?'Enviar sugestão':quiz?'Confirmar resposta':'Enviar resposta','sat-primary');
+    const form=make('form'),input=area(personal?'A partir de agora, eu vou… Começarei… Vou acompanhar…':'Conte o que você sugere e por que isso é importante.');
+    const send=make('button',answered?(personal?'Registrar meu compromisso':'Enviar sugestão'):quiz?'Confirmar resposta':'Enviar resposta','sat-primary');
     send.type='submit';
     const prompt=make('h3',q.prompt,'sat-question');
     prompt.id='sat-question';
@@ -377,6 +477,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
           reviewAnswer=false;choice=null;show('participation');
         },'sat-primary'));
         main.append(section);
+        if(personal&&state.manage){participationManagement();feed();}
         return;
       }
       if(complete){
@@ -393,25 +494,31 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         });
         section.append(review);
       }
+      if(personal&&c.participated){
+        section.append(make('p','✓ Compromisso registrado. Participação concluída.','sat-confirm'));
+        if(c.grade)section.append(make('p','Nota geral de participação · '+points(c.grade.points)));
+        main.append(section);participationManagement();feed();return;
+      }
       if(state.cycle?.closed){
         section.append(make('h3','4. Sua contribuição','sat-stage'),make('p','O período para sugestões foi encerrado.'));
         main.append(section);
         return;
       }
-      input.required=false;
-      input.rows=3;
+      input.required=!!personal;
+      input.rows=personal?5:3;
       input.value=draft;
       input.oninput=sync;
-      const label=make('label'),caption=make('span','Interação e sugestões');
-      input.setAttribute('aria-label','Interação e sugestões');
-      caption.append(make('small',' (opcional)'));
+      const description=personal?'Meu compromisso pessoal':'Interação e sugestões';
+      const label=make('label'),caption=make('span',description);
+      input.setAttribute('aria-label',description);
+      caption.append(make('small',personal?' (obrigatório)':' (opcional)'));
       label.append(caption,input);
-      const invite=make('p','Qual ação de melhoria você prioriza para estes resultados dos indicadores?','sat-team-invite');
+      const invite=make('p',personal||'Qual ação de melhoria você prioriza para estes resultados dos indicadores?','sat-team-invite');
       invite.id='sat-team-invite';
       input.setAttribute('aria-describedby',invite.id);
       if(quiz)form.append(make('h3','4. Sua contribuição','sat-stage'));
       form.append(invite);
-      form.append(label,make('small','A equipe verá seu nome e sua sugestão. A gestão poderá pontuá-la mesmo em caso de erro. Evite identificar pacientes ou colegas.'),send);
+      form.append(label,make('small',personal?'A equipe verá seu nome e seu compromisso. Evite dados pessoais e não identifique pacientes ou colegas.':'A equipe verá seu nome e sua sugestão. A gestão poderá pontuá-la mesmo em caso de erro. Evite identificar pacientes ou colegas.'),send);
       section.append(form);
     }
     sync();
@@ -423,18 +530,20 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         write('comment',{stage:'result',text:input.value.trim(),key},()=>{
           draft='';
           show('participation');
-          status.textContent='Sugestão publicada.';
+          if(personal)doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
+          status.textContent=personal?'Participação registrada.':'Sugestão publicada.';
         });
       }else{
         write('answer',{questionId:q.id,choice},()=>{
           draft='';choice=null;reviewAnswer=!!state.phaseI;
           show('participation');
-          if(!state.phaseI?.next)doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
+          if(!personal&&!state.phaseI?.next)doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
         });
       }
     };
     main.append(section);
-    if(answered)feed();
+    participationManagement();
+    if(answered||personal&&state.manage)feed();
   }
   function questionEditor(){
     const section=make('section','','sat-box');
@@ -464,6 +573,8 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       return ()=>({prompt:prompt.value.trim(),options:options.map(el=>el.value.trim()),
         correct:Number(correct.value),explanation:explanation.value.trim()});
     });
+    const personalPrompt=area('Cite o problema do gráfico. O que você fará pessoalmente para melhorá-lo, a partir de quando e como acompanhará a mudança?',500);
+    form.append(field('Pergunta aberta sobre o problema prioritário',personalPrompt));
     const save=make('button','Publicar as quatro questões','sat-primary');
     save.type='submit';
     form.append(make('small','Confira antes de publicar. A ordem das perguntas e das alternativas muda para cada pessoa.'),save);
@@ -475,7 +586,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       if(!distinct(items.map(q=>q.prompt))||items.some(q=>!q.prompt||!q.explanation||q.options.some(o=>!o)||!distinct(q.options))){
         status.textContent='Revise as quatro perguntas. Cada uma precisa de quatro opções diferentes e uma explicação.';return;
       }
-      write('question',{items,version:state.version},()=>{
+      write('question',{items,personalPrompt:personalPrompt.value.trim(),version:state.version},()=>{
         show('report');status.textContent='As quatro questões estão disponíveis para a equipe.';
       });
     };
@@ -518,17 +629,18 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     if(indicators)reportIndex();
     if(state.reviewOnly){main.append(paper);status.textContent='Pasta desativada · Somente revisão';return;}
     const section=make('section','','sat-box sat-end');
-    const firstDone=state.phaseI?!state.phaseI.next:Number.isInteger(state.question?.choice)||state.question?.closed===true;
+    const firstDone=state.cycle?.personalPrompt?state.cycle.participated:state.phaseI?!state.phaseI.next:Number.isInteger(state.question?.choice)||state.question?.closed===true;
     const secondDone=state.actionsPoints!=null;
-    const firstStatus=firstDone?'✓ Participação registrada':state.phaseI?
+    const firstStatus=firstDone?'✓ Participação registrada':state.cycle?.closed?'Interação encerrada':
+      state.cycle?.personalPrompt&&!state.phaseI.next?'Falta registrar seu compromisso pessoal':state.phaseI?
       state.phaseI.feedback.length+' de 4 respondidas · 0,25 ponto por acerto':
       state.question?'Responda à pergunta sobre os resultados':'Aguardando as questões da equipe';
-    const release=state.releasedDate?'Liberada em '+dateLabel(state.releasedDate):
+    const release=state.cycle?.deadline&&!state.released?'Prazo das ações · '+dateLabel(state.cycle.deadline):state.releasedDate?'Liberada em '+dateLabel(state.releasedDate):
       state.releaseDate?'Previsão de liberação em '+dateLabel(state.releaseDate):'Data a definir pela gestão';
     const secondStatus=!state.released?(indicators?'Aguardando o resultado das ações':'Aguarda liberação'):secondDone?'✓ Concluída':'Aguardando sua ciência';
     section.append(make('h3','INTERAÇÃO DA EQUIPE'),phase(phaseI,state.manage&&!state.question&&!state.phaseI?'questions':'participation',firstDone,
       state.manage&&!state.question&&!state.phaseI?'Publicar questões da Fase I':firstStatus,!state.manage&&!state.question&&!state.phaseI),
-      phase(phaseII,state.manage?'manage':'actions',secondDone,release+' · '+(state.manage&&!state.released?'Gerenciar ação e responsável':secondStatus),!state.manage&&!state.released));
+      phase(phaseII,state.manage?'manage':'actions',secondDone,release+' · '+(state.manage&&!state.released?(state.cycle?.personalPrompt?'Acompanhar ações':'Gerenciar ação e responsável'):secondStatus),!state.manage&&!state.released));
     if(state.phaseI){
       const first=section.querySelector('.sat-phase');
       first.append(make('span',firstDone?'Rever respostas e contribuições':'3. Perguntas direcionadas'));
@@ -741,6 +853,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     else box.append(button('Liberar para ciência da equipe',()=>write('release',{version:state.version}),'sat-primary'));
   }
   function actionView(manage){
+    if(state.cycle?.personalPrompt)return resultsOfParticipation(manage);
     if(state.cycle)return participatoryPlan(manage);
     if(manage)assignments();
     const section=make('section','',manage?'sat-box':'sat-box sat-results');

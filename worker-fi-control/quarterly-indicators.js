@@ -1,6 +1,6 @@
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
-import {families,quarterFor,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
+import {quarterEnded,families,quarterFor,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
 import {localDateKey} from '../src/schedule-date.js';
 
 const prefix='satisfaction.quarter.';
@@ -39,10 +39,12 @@ async function generate(ai,uid,item,facts,revision){
   try{
     const reply=await ai.model.generate({kind:'quarter',period:item.period,context:facts});
     usage=reply.usage;
-    const {diagnosis,items}=reply.data;
+    const {diagnosis,items,personalPrompt}=reply.data;
+    if(personalPrompt!==undefined&&(typeof personalPrompt!=='string'||!personalPrompt.trim()||personalPrompt.length>500))throw Error();
     if(typeof diagnosis!=='string'||!diagnosis.trim()||diagnosis.length>3600)throw Error();
     const quiz=validateQuestion({items},revision);
-    return {diagnosis:diagnosis.trim(),items:quiz.items};
+    return {diagnosis:diagnosis.trim(),items:quiz.items,personalPrompt:personalPrompt?.trim()||
+      'O que você fará pessoalmente a partir de agora para melhorar ou manter o resultado de “'+item.title+'”? Quando começará e como vai conferir o efeito?'};
   }catch(error){
     usage??=error.usage;
     throw fiError('FI_AI_UNAVAILABLE',503);
@@ -57,10 +59,10 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     if(!Number.isInteger(year)||year<2026||year>2099||Object.keys(input).length!==1)invalid();
     await guard.assertOpen('indicadores');
     const index=await fk.get(plans,'quarters-'+year);
-    const available=[];
+    const available=[],today=localDateKey(new Date(clock()));
     for(const period of index?.active||[]){
       const item=quarterFor(period);
-      if(item?.year!==year)continue;
+      if(item?.year!==year||!quarterEnded(item,today))continue;
       try{await quarterOpen(guard,item);available.push(period);}
       catch(e){if(e.code!=='FOLDER_DISABLED')throw e;}
     }
@@ -83,10 +85,9 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     if(control?.enabled!==true)throw fiError('FOLDER_DISABLED',403);
     if((draft?.version||0)!==version)stale();
   };
+  if((op==='draft'||enabled===true)&&!quarterEnded(item,localDateKey(new Date(now))))invalid();
   if(op==='draft'){
     await quarterOpen(guard,item);
-    const today=localDateKey(new Date(now));
-    if(today.slice(0,7)<=item.year+'-'+String(3*item.q).padStart(2,'0'))invalid();
     const facts=contextFor(item,values,provisional);
     const [control,draft]=await fk.getMany([config,key]);
     check(control,draft);
@@ -119,7 +120,7 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
       const blocks=evidence(item,contextFor(item,draft.values,draft.provisional));
       tx.create(...result,{period,revision,body:JSON.stringify(blocks),...stamp});
       tx.create(...state,{period,revision,enabled,version:1,manager:null,actions:[],comments:[],
-        phaseQuestion:validateQuestion({items},revision),masterCycle:{completed:0,seen:0,suggestions:0,diagnosis},...stamp});
+        phaseQuestion:validateQuestion({items},revision),masterCycle:{completed:0,seen:0,suggestions:0,diagnosis,...(draft.personalPrompt?{personalPrompt:draft.personalPrompt}:{})},...stamp});
     }
     const active=new Set(registry?.active||[]);
     if(enabled)active.add(period);else active.delete(period);

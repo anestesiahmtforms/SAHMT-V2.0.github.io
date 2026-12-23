@@ -346,6 +346,9 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await click('Voltar');
   await page.waitForURL('**/#/management-hub/qualityIndicators');
   actor='another';
+  Object.assign(plan,{comments:[],actions:[],releasedAt:null,manager:null,releaseDate:null,masterCycle:{
+    completed:0,suggestions:0,seen:0,personalPrompt:'Como você vai organizar as pausas neste turno?'}});
+  data.set('functionalSatisfaction/'+period,plan);
   plan.phaseQuestion={revision:report.revision,items:Array.from({length:4},(_,i)=>({
     prompt:'Questão de leitura '+i+' · Que ação foi proposta com base nesse resultado?',
     options:['Pausas com cobertura','Pausas sem cobertura','Reuniões','Treinamento'],
@@ -379,16 +382,50 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await page.locator('.sat-quiz-review summary').click();
   assert.equal(await page.locator('.sat-quiz-review article').count(),4);
   assert.ok(await page.getByText('4. Sua contribuição',{exact:true}).isVisible());
-  const invite=page.getByText('Qual ação de melhoria você prioriza para estes resultados dos indicadores?',{exact:true});
-  assert.equal(await invite.isVisible(),true);
-  await page.getByLabel('Interação e sugestões').fill('Proponho combinar as pausas no início do turno.');
-  assert.equal(await invite.isVisible(),true);
-  await click('Enviar sugestão');
-  await page.getByText('Sugestão publicada.').waitFor();
+  await page.getByText('Como você vai organizar as pausas neste turno?').waitFor();
+  assert.equal(await page.getByRole('button',{name:'Registrar meu compromisso'}).isDisabled(),true);
+  await click('Voltar');
+  assert.equal(await background(first),'rgb(255, 227, 155)');
+  await first.click();
+  await page.getByLabel('Meu compromisso pessoal').fill('Vou combinar as pausas no início do turno.');
+  await click('Registrar meu compromisso');
+  await page.getByText('Participação registrada.',{exact:true}).waitFor();
   await click('Voltar');
   assert.equal(await background(first),'rgb(19, 114, 71)');
   await first.click();
   assert.equal(await page.getByRole('radio').count(),0);
+  actor='admin';
+  await open();await first.click();
+  await fits();
+  page.on('dialog',d=>d.accept());
+  await click('Encerrar interação da Fase I');
+  await visible('.sat-action-one');
+  assert.match(await page.locator('.sat-action-one').innerText(),/Uma pessoa/);
+  await fits();
+  await click('Ver contribuições e nota geral na Fase I');
+  await click('Nota Geral de Participação');
+  await page.locator('.sat-score input').fill('0.5');
+  await click('Confirmar pontuação');
+  await page.getByText(/Nota geral aplicada ·/).waitFor();
+  await click('Pontuar Participante teste');
+  await page.locator('.sat-score input').fill('0.25');
+  await click('Confirmar pontuação');
+  await visible('.sat-badge');
+  await click('Voltar');await second.click();
+  await page.getByLabel('Ações extras da gestão (opcional)').fill('Revisar as escalas.');
+  await page.getByLabel('Prazo para as ações').fill('2027-02-18');
+  await click('Salvar ações e prazo');
+  await page.getByText('Prazo e ações salvos.').waitFor();
+  await page.getByLabel('Resultados e evidências das ações extras').fill('Escalas conferidas.');
+  await click('Finalizar ações de melhoria e liberar para ciência');
+  await page.getByText('Resultado liberado para ciência.').waitFor();
+  actor='another';
+  await open();await second.click();
+  await page.getByText('Escalas conferidas.').waitFor();
+  await fits();
+  await click('Estou ciente do resultado apresentado');
+  await visible('.sat-end');
+  assert.equal(data.get('functionalContributionTotals/another').cents,250);
   assert.deepEqual(errors,[]);
  });
 }

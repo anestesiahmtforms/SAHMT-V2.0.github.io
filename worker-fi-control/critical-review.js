@@ -28,8 +28,11 @@ async function previousEffect(fk,period){
  const key=['functionalSatisfaction',prior];
  const [status]=await fk.getMany([key],['enabled','period','releasedAt']);
  if(!status?.enabled||!status.releasedAt||status.period!==prior)return unavailable;
- const [past]=await fk.getMany([key],['enabled','period','releasedAt','masterCycle.plan','masterCycle.effect']);
- const {plan,effect}=past?.masterCycle||{};
+ const [past]=await fk.getMany([key],['enabled','period','releasedAt','masterCycle.plan','masterCycle.effect','masterCycle.actionOne','masterCycle.outcome']);
+ const {plan,effect,actionOne,outcome}=past?.masterCycle||{};
+ if(past?.enabled&&past.period===prior&&past.releasedAt===status.releasedAt&&actionOne)
+  return 'No período anterior, a equipe registrou sua participação. '+(outcome?'A gestão informou “'+outcome+'”. ':'')+
+   'Para atribuir uma mudança às ações, é preciso comparar medições equivalentes.';
  if(!past?.enabled||past.period!==prior||past.releasedAt!==status.releasedAt||!plan||!effect?.evidence||
     !effect.assessment||![plan.before,plan.goal,effect.after].every(percent))return unavailable;
  const achieved=plan.direction==='up'?effect.after>=plan.goal:effect.after<=plan.goal;
@@ -197,7 +200,12 @@ export async function criticalReview({fk,plans,row,blocks}){
  if(row.masterCycle?.diagnosis)sections.push(p(row.masterCycle.diagnosis));
  sections.push(p(comparison),label('Verificação de eficácia das ações implantadas'),p(effect),
   label('Identificação do problema'),p(criterion));
- if(!problems.length)return sections;
+ const awareness=row.masterCycle?.personalPrompt?
+  'Ação 1 · Conscientização e compromisso pessoal. '+(row.masterCycle.closedAt?row.masterCycle.actionOne:
+  'Cada pessoa vai interpretar os resultados e descrever o que fará, quando começará e como acompanhará o efeito. A participação será confirmada pelas quatro respostas e pelo compromisso registrado. '):'';
+ if(!problems.length)return sections.concat(label('Identificação das causas'),p('Sem desvio identificado que exija investigação.'),
+   label('Priorização das causas'),p('Não há causas a priorizar neste período.'),label('Plano de ação'),
+   p(awareness+'Manter o acompanhamento nas próximas medições. Não há indicação de ação corretiva adicional.'));
  for(const [i,issue] of problems.entries())sections.push(p((i+1)+'. '+issue.name));
  const rank=problems.length>1?'O primeiro item merece atenção pela frequência ou pelo impacto do resultado. ':'';
  const priority=quarter&&problems[0].name.startsWith('Faltam medições')?
@@ -209,6 +217,6 @@ export async function criticalReview({fk,plans,row,blocks}){
   label('Priorização das causas'),
   p(rank+priority+' A equipe ainda precisa confirmar as causas. Dê prioridade à que explicar mais ocorrências ou tiver maior impacto.'),
   label('Plano de ação'),
-  p(row.releasedAt?'A gestão já liberou o resultado das ações. Consulte a Fase II.':row.masterCycle?.closedAt?'A gestão encerrou as contribuições. As ações e a avaliação de eficácia serão apresentadas na Fase II.':'Depois das contribuições, a gestão avaliará as causas e definirá as ações com responsáveis, prazos e evidências. O cadastro no Interact cabe à gestão. A Fase II apresentará os resultados após a liberação.'));
+  p(awareness+(row.releasedAt?'A gestão já liberou o resultado das ações. Consulte a Fase II.':row.masterCycle?.closedAt?'A gestão encerrou as contribuições. As ações e a avaliação de eficácia serão apresentadas na Fase II.':'Depois das contribuições, a gestão avaliará as causas e definirá as ações com responsáveis, prazos e evidências. O cadastro no Interact cabe à gestão. A Fase II apresentará os resultados após a liberação.')));
  return sections;
 }

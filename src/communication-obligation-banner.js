@@ -181,7 +181,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
    }
    if(isPhaseOne(activity)){
     const criterion=doc.createElement('p');
-    criterion.textContent=(activity.id===phaseOneBundle?'Responda às quatro questões da Fase I de cada pesquisa.':'Responda às quatro questões da Fase I.')+' Sugestões opcionais.';
+    criterion.textContent=(activity.id===phaseOneBundle?'Responda às quatro questões da Fase I de cada pesquisa.':'Responda às quatro questões da Fase I.')+' Para concluir, registre também seu compromisso pessoal de melhoria.';
     row.append(criterion);
    }
    if(activity.kind==='TRAINING'){

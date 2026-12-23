@@ -43,6 +43,9 @@ for(const browserType of [chromium,webkit])test('Rascunho trimestral e participa
  const start=admin=>page.evaluate(admin=>window.stopQuarter=window.openQuarterly(document.querySelector('main'),{admin,current:()=>true,uid:'user',request:window.send}),admin);
  await start(true);
  const choose=()=>page.locator('[data-id=QM01]').click();
+ await page.locator('[data-q]').selectOption('4');
+ await page.getByText(/4º trimestre de 2026 inativo/).waitFor();
+ assert.equal(await page.locator('[data-id=QM01]').count(),0);
  await page.locator('[data-q]').selectOption('2');
  await choose();
  await page.locator('[data-analysis] input[type=number]').first().fill('0');

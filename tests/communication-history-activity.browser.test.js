@@ -31,7 +31,7 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
    assert.match(await page.locator('[data-activity-link]').getAttribute('href'),/indicadores-pessoas\?required=activity-.*&phase1=phase1-all-2026-1$/);
    await open('CONFERIR DESTINATÁRIOS');
    await page.locator('[data-confirm-activity]').waitFor();
-   assert.match(await page.locator('[data-activity-preview]').innerText(),/Satisfação do Cliente.*sugestões são opcionais/);
+   assert.match(await page.locator('[data-activity-preview]').innerText(),/Satisfação do Cliente.*compromisso pessoal de melhoria/);
    assert.equal(await page.evaluate(()=>window.calls.some(c=>c.action==='CREATE_ACTIVITY')),false);
    await open('REVISAR SELEÇÃO');await selection.selectOption('SURVEY:phase1-client-2026-1');
    assert.match(await page.locator('[data-activity-link]').getAttribute('href'),/satisfacao-cliente\?required=activity-.*&phase1=phase1-client-2026-1$/);

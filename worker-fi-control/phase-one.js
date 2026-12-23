@@ -7,14 +7,14 @@ import {fiError} from './store.js';
 
 export const phaseChecks=['satisfaction.phaseCatalog','satisfaction.phaseEligibility','satisfaction.phaseStatus'];
 const exact=(obj,fields)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===fields.length&&fields.every(k=>Object.hasOwn(obj,k));
-const masked=['period','revision','enabled','phaseQuestion'];
+const masked=['period','revision','enabled','phaseQuestion','masterCycle.closedAt'];
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const denied=()=>{throw fiError('FI_FORBIDDEN',403);};
 const canonical=value=>typeof value==='string'?value.trim().toLowerCase():'';
 const uidOK=u=>typeof u==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(u);
 
 export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
-  async function published(reports){
+  async function published(reports,closed){
     const open=[];
     for(const r of reports){
       try{await guard.assertOpen(r.folder);open.push(r);}
@@ -24,6 +24,10 @@ export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
     const data=await fk.getMany(open.flatMap(r=>[['functionalSatisfaction',r.period],['functionalSatisfactionReports',r.period]]),masked);
     return new Set(open.filter(({period},i)=>{
       const state=data[2*i],report=data[2*i+1];
+      if(state?.masterCycle?.closedAt){
+        if(!closed)return false;
+        closed.add(open[i].id);
+      }
       return state?.enabled===true&&state.period===period&&report?.period===period&&
         typeof state.revision==='string'&&state.revision.length>0&&state.revision===report.revision&&questionFor(state);
     }).map(r=>r.id));
@@ -51,15 +55,17 @@ export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
     if(!exact(input,status?['id']:['id','recipients']))invalid();
     const items=reportsFor(input.id);
     if(!items.length)invalid();
-    if((await published(items)).size!==items.length){
+    const closed=status?new Set():null;
+    if((await published(items,closed)).size!==items.length){
       if(status)return {completed:false,unavailable:true,reason:'FOLDER_DISABLED'};
       throw fiError('FOLDER_DISABLED',403);
     }
     if(status){
       const [times]=await receipts([actor],items);
       const complete=times.every(Boolean);
+      if(!complete&&items.every((r,i)=>times[i]||closed.has(r.id)))return {completed:false,unavailable:true,reason:'PHASE_CLOSED'};
       return {completed:complete,...(complete?{completedAt:Math.max(...times)}:{}),
-        items:items.map((item,i)=>({id:item.id,completed:Boolean(times[i])}))};
+        items:items.map((item,i)=>({id:item.id,completed:Boolean(times[i]),...(closed.has(item.id)?{closed:true}:{})}))};
     }
     const {recipients}=input;
     if(!Array.isArray(recipients)||!recipients.length||recipients.length>32||

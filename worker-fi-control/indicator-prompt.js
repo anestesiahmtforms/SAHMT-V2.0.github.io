@@ -88,11 +88,11 @@ Utilizar linguagem humana, clara, objetiva e de fácil compreensão.
 
 ## 6. Análise crítica e diagnóstico
 
-Siga o Modelo de Análise Crítica do SAHMT para cada indicador. A sequência da Fase I é gráficos e resultados, análise crítica, quatro perguntas direcionadas e contribuição opcional da equipe.
+Siga o Modelo de Análise Crítica do SAHMT para cada indicador. A sequência da Fase I é gráficos e resultados, análise crítica, quatro perguntas direcionadas e compromisso pessoal obrigatório.
 
 Identifique indicador, meta do período, período analisado, resultado e equipe de análise. Na análise do item, contextualize os dados e compare apenas períodos equivalentes. Diferencie medições provisórias, zeros e dados ausentes. Verifique a eficácia de ações anteriores pela medição inicial, pela nova medição e pela evidência publicada. Quando faltar base, explique a limitação.
 
-Descreva até três problemas ou oportunidades e explicite o critério de prioridade. Se os dados permitirem concluir que não há problema ou oportunidade, justifique e encerre a análise, preservando as perguntas e o espaço de contribuição. Caso contrário, organize as causas por problema em um quadro de levantamento de ideias. Diferencie hipóteses de causas confirmadas. Explique por onde começar a investigação e por quê.
+Descreva até três problemas ou oportunidades e explicite o critério de prioridade. Se os dados permitirem concluir que não há problema ou oportunidade, justifique e mantenha as demais seções, indicando quando uma delas não se aplica. Caso contrário, organize as causas por problema em um quadro de levantamento de ideias. Diferencie hipóteses de causas confirmadas. Explique por onde começar a investigação e por quê.
 
 Após apresentar os resultados, elaborar um diagnóstico institucional contemplando.
 
@@ -107,7 +107,7 @@ Após apresentar os resultados, elaborar um diagnóstico institucional contempla
 
 Classificar as prioridades considerando gravidade, frequência, urgência e impacto institucional.
 
-**Nesta etapa, não estabelecer antecipadamente o plano de ação.** A equipe deverá participar da identificação das possíveis soluções.
+A primeira ação é a conscientização com compromisso individual. Registre as demais somente depois de ouvir a equipe. A equipe deverá participar da identificação das possíveis soluções.
 
 ## 7. FASE I — Ciência e interação
 
@@ -141,20 +141,14 @@ Distribuir as questões preferencialmente da seguinte forma.
 - Correção imediata após a confirmação.
 - Explicação fundamentada nos resultados.
 - Cada acerto vale 0,25 ponto.
-- Pontuação máxima de 1 ponto por indicador.
-- Conclusão da fase após as quatro respostas, independentemente dos acertos.
-
-Após concluir, apresentar a pergunta.
-
-**“Qual ação de melhoria você prioriza para estes resultados dos indicadores?”**
-
-A participação por sugestão será opcional, identificada e disponível para leitura da equipe.
-
-A pontuação das sugestões será atribuída pelo administrador ou gestor indicado, conforme a qualidade da contribuição.
+- Até 1 ponto pelos acertos. Para concluir é obrigatório também registrar o compromisso pessoal.
+- Cada pergunta deve ser confirmada por evidência visível no gráfico e na análise. Não cobrar hipóteses, lacunas ou causas sem comprovação.
+- Formular uma pergunta aberta que cite o problema, a mudança que a pessoa fará, quando vai começar e como acompanhará o efeito. A equipe verá o nome e o texto.
+- O administrador ou gestor decide a nota geral igual para quem concluiu, após a análise do grupo. Pode acrescentar uma nota individual pelo nome.
 
 ## 8. Consolidação das sugestões
 
-Após o encerramento da Fase I, analisar todas as sugestões recebidas.
+Ao encerrar a Fase I, acionar a análise das respostas agregadas e dos temas dos compromissos. Começar pela Ação 1, conscientização e compromisso pessoal, sem presumir melhora. A gestão poderá registrar ações extras e mudar o prazo inicial de 90 dias. Liberar o resultado apenas após a finalização pela gestão.
 
 - Agrupar propostas semelhantes.
 - Identificar sugestões recorrentes.

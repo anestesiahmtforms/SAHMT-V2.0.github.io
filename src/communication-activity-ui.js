@@ -31,7 +31,7 @@ function activityAccessUrl(activity,messageId,origin){
 function phaseInstructions(activity){
   return (activity.id===phaseOneBundle
     ? 'Consulte Perfil Epidemiológico, Clima Organizacional, Estresse e Fadiga e Satisfação do Cliente. Responda às quatro questões da Fase I em cada pesquisa pendente.'
-    : 'Veja os resultados e responda às quatro questões da Fase I.')+' As sugestões são opcionais.';
+    : 'Veja os resultados e responda às quatro questões da Fase I.')+' Registre também seu compromisso pessoal de melhoria em cada pesquisa.';
 }
 function messageWithActivityLink(description,activity,messageId,origin){
   const link=activityAccessUrl(activity,messageId,origin);

@@ -1,0 +1,107 @@
+import {phaseIPrompt,phaseIIPrompt} from './phase-prompts.js';
+import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
+import {recordActionCredit} from './action-credit.js';
+import {fiError} from './store.js';
+
+// Only fixed vocabulary and counts leave this module. No raw free text, names,
+// account identifiers, timestamps or per-person answer sequences go to the model.
+const themes=[
+ ['explicar e confirmar o entendimento',/explic|orient|esclare|entend|duvid|compreen|informar/],
+ ['conversar com a equipe e repassar informações',/comunic|convers|discut|compartilh|passagem|dialog|relatar|reuniao/],
+ ['rever registros e notificações',/registr|anotar|notific|document|preench|ficha|prontuario/],
+ ['acompanhar os resultados',/acompanh|monitor|medir|mensur|avali|compar|indicador|taxa|rever/],
+ ['conferir etapas do trabalho',/confer|verific|chec|revis|protocolo|checklist|validar/],
+ ['organizar pausas, descanso e rotina',/pausa|descans|sono|dormir|horario|turno|escala|jornada|cansaco/],
+ ['dividir tarefas e apoiar colegas',/ajudar|apoi|divid|distribui|cobertura|colabor|sobrecarga/],
+ ['buscar capacitação',/estud|trein|capacit|atualiz|aprend/]
+];
+const percent=(a,b)=>b?Number((a*100/b).toFixed(2)):null;
+export function participationStats(row){
+ const m=row.masterCycle;
+ const questions=row.phaseQuestion.items.map(({prompt},i)=>{
+  const {hits=0,total=0}=m.stats?.[i]||{};
+  return {prompt,hits,total,percent:percent(hits,total)};
+ });
+ const hits=questions.reduce((n,q)=>n+q.hits,0),total=questions.reduce((n,q)=>n+q.total,0);
+ const commitments=row.comments.filter(c=>c.stage==='result');
+ const subjects=themes.map(([topic])=>({topic,count:0}));
+ let other=0;
+ for(const c of commitments){
+  const normalized=c.text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  let matched=false;
+  for(const [i,[,re]] of themes.entries())if(re.test(normalized)){subjects[i].count++;matched=true;}
+  if(!matched)other++;
+ }
+ return {completed:commitments.length,started:m.started||0,total,hits,percent:percent(hits,total),questions,
+   topics:subjects.filter(s=>s.count).sort((a,b)=>b.count-a.count),other};
+}
+
+export function engagementView(row,manage,receipt){
+ const m=row.masterCycle;
+ if(!m.personalPrompt)return {};
+ const g=m.groupGrade;
+ return {personalPrompt:m.personalPrompt,participated:!!receipt?.result?.at,
+  ...(manage?{prompts:[phaseIPrompt,phaseIIPrompt],stats:participationStats(row)}:{}),
+  ...(g&&(manage||receipt?.result?.at)?{grade:{points:g.points,count:g.count}}:{}),
+  ...(manage||row.releasedAt?{actionOne:m.actionOne||'',deadline:m.deadline||'',extra:m.extra||'',
+    outcome:m.outcome||'',analysisSource:m.analysisSource||''}:{})};
+}
+
+export function startClosure(row,now,uid){
+ const m=row.masterCycle,s=participationStats(row);
+ if(!s.completed||s.completed!==m.completed||m.closedAt)throw fiError('SATISFACTION_CHANGED',409);
+ const actionOne=s.completed===1?'Uma pessoa respondeu às quatro questões e registrou seu compromisso pessoal.':
+   s.completed+' pessoas responderam às quatro questões e registraram seus compromissos pessoais.';
+ const topics=s.topics.map(t=>t.topic+' ('+t.count+')').join(', ');
+ const weakest=s.questions.slice().sort((a,b)=>a.percent-b.percent)[0];
+ const synthesis=[
+  topics?'Os compromissos abordaram '+topics+'. Um compromisso pode abranger mais de um tema.':'A gestão deve consultar os compromissos individuais para identificar as propostas.',
+  s.other?'Contribuições que exigem leitura individual para identificar o tema principal · '+s.other+'.':'',
+  'A equipe acertou '+s.hits+' das '+s.total+' respostas registradas ('+s.percent.toLocaleString('pt-BR')+'%), incluindo tentativas parciais.',
+  weakest.percent<100?'Vale retomar a pergunta “'+weakest.prompt+'” com '+weakest.percent.toLocaleString('pt-BR')+'% de acertos.':'Todas as respostas registradas estavam corretas.',
+  'Na próxima medição, compare o mesmo indicador e confira quais compromissos foram colocados em prática. A participação por si só não comprova melhora.'
+ ].filter(Boolean).join('\n\n');
+ Object.assign(m,{closedAt:now,closedBy:uid,actionOne,synthesis,analysisSource:'local',
+   deadline:shiftDateKey(localDateKey(new Date(now)),90),extra:'',outcome:''});
+}
+
+export async function analyzeClosure(ai,uid,row,blocks){
+ if(!ai?.model?.enabled)return null;
+ let ticket,usage;
+ try{
+  ticket=await ai.budget.reserve(uid);
+  if(!ticket)return null;
+  const s=participationStats(row);
+  // Use the published report only. Never serialize a row, receipt or the feed.
+  const identity=blocks.find(b=>b.layout==='identity')?.rows.slice(0,4);
+  const issues=blocks.find(b=>b.layout==='causes')?.rows.slice(1).map(r=>r[0]);
+  const context={indicador:identity,problemas:issues,participacao:s,
+    evidencias:row.phaseQuestion.items.map(x=>x.explanation),analise:row.masterCycle.diagnosis||''};
+  const reply=await ai.model.generate({kind:'phaseClosure',period:row.period,context});
+  usage=reply.usage;
+  const parts=['compromissos','leitura','acompanhamento'].map(k=>reply.data?.[k]);
+  if(!parts.every(p=>typeof p==='string'&&p.trim()&&p.length<=1600&&!/https?:|@|\d{8}/i.test(p)))return null;
+  return parts.map(p=>p.trim()).join('\n\n');
+ }catch(error){usage??=error.usage;return null;}
+ finally{if(ticket)await ai.budget.settle(ticket,usage).catch(()=>{});}
+}
+
+export async function gradeGroup({tx,row,points,ruleVersion,uid,now,policy,hash,title}){
+ const cycle=row.masterCycle,cents=Math.round(points*100);
+ const members=[...new Set(row.comments.filter(c=>c.stage==='result').map(c=>c.uid))];
+ if(!cycle.closedAt||cycle.groupGrade||!members.length||members.length!==cycle.completed||
+    ruleVersion!==policy.ruleVersion)throw fiError('SATISFACTION_CHANGED',409);
+ if(!Number.isFinite(points)||points<policy.minimumPoints||points>1000||Math.abs(cents-100*points)>1e-6)
+   throw fiError('FI_INPUT_INVALID',400);
+ if(members.length>224)throw fiError('SATISFACTION_LIMIT',409);
+ if(cents){
+  const events=members.map(member=>({uid:member,id:hash('satisfaction',row.period,'group',member)}));
+  // Firestore requires all reads before the first write. One atomic batch, two keys per participant.
+  const keys=events.flatMap(e=>[['functionalContributionScores',e.id],['functionalContributionTotals',e.uid]]);
+  const values=await tx.getMany(keys);
+  const cache=new Map(keys.map((key,i)=>[key.join('/'),values[i]]));
+  const batch={...tx,getMany:async requested=>requested.map(k=>cache.get(k.join('/')))};
+  for(const event of events)await recordActionCredit(batch,{...event,cents,title,actorUid:uid,timestamp:now,policy,source:'satisfaction'});
+ }
+ cycle.groupGrade={points,count:members.length,at:now,by:uid,ruleVersion,ruleId:policy.ruleId};
+}

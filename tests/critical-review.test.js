@@ -51,7 +51,7 @@ test('Os 62 indicadores mantêm a etapa crítica com dados parciais. Zero não r
 test('Não inventar causas ou ações quando as medições confirmadas são estáveis e atendem à meta',async()=>{
  const blocks=await quarterly('tri-2026-1-QM01',[0,0,0,0,0]);
  assert.match(text(blocks),/Não foi identificado problema/);
- assert.doesNotMatch(text(blocks),/Identificação das causas|Plano de ação/);
+ assert.match(text(blocks),/Identificação das causas.*Priorização das causas.*Plano de ação/);
 });
 test('Eficácia usa só avaliação liberada do mesmo indicador e ciclo imediatamente anterior',async()=>{
  assert.equal(priorPeriod('2027-1'),'2026-2');
