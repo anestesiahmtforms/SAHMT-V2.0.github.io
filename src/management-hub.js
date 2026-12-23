@@ -4,6 +4,7 @@ import {renderOperationalFolderDirectory} from './operational-folder-directory.j
 import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders} from './governance-navigation.js';
 import './management-hub.css';
 import {renderStrategicOverview,renderStrategicIndicator,strategicIndicatorYear,createStrategicIndicatorController} from './strategic-indicator-ui.js';
+import './satisfaction.css';
 import './strategic-indicator-ui.css';
 import {renderRopOverview,renderRopIndicator,createRopIndicatorController} from './rop-indicator-ui.js';
 import './fe-performance.css';
@@ -69,7 +70,6 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  const panelFolderAllowed=name=>name==='results'?(access.results===true&&folderAllowed('indicadores')||recordsMenuAccess()&&folderAllowed('registros')):!folderControls&&name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/enquetes'))&&
   (!biosafetyPanels.includes(name)||folderAllowed('consultas'))&&(!Object.hasOwn(panelFolders,name)||folderAllowed(panelFolders[name]));
  const folderButton=(name,html)=>folderControls?(name==='results'&&!folderControls.admin()?resultMenuState()==='active'?html:'':folderControls.card(panelFolders[name],html)):html;
- const includeIndicator=name=>panelFolderAllowed(name)&&(!folderControls||name===panel||folderControls.automatic(panelFolders[name]));
  const panelFolderState=name=>{
   const state=name==='results'?resultMenuState():folderState(panelFolders[name]);
   if(name!=='fePerformance')return state;
@@ -83,7 +83,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  const profilePanelAllowed=name=>Object.hasOwn(menuAccess,name)?menuAccess[name]():biosafetyPanels.includes(name)?access.biosafety===true:participantSurveyPanels.includes(name)?access.participantSurveys:name==='home'||access[panels[name]?.access??(name==='yearEnd'?'yearEndSchedule':name)]===true;
  const invitedRegistration=name=>['professional','epidemiological'].includes(name)&&name===requiredRegistrationPanel;
  let cleanupYearEnd=()=>{},cleanupSurvey=()=>{},cleanupRegistration=()=>{},cleanupIndicators=()=>{},renderId=0,disposed=false,panel=Object.hasOwn(panels,initialPanel)&&(panelAllowed(initialPanel)||invitedRegistration(initialPanel))?initialPanel:'home';
- root.innerHTML='<dialog class="management-hub-dialog" aria-labelledby="management-hub-title"><header class="management-hub-header"><div data-hub-heading-icon></div><div class="management-hub-user-row identity-card__user-row"><div class="management-hub-user" data-hub-user></div><div data-hub-sync></div></div><h2 id="management-hub-title" tabindex="-1"></h2><div data-hub-activity-actions></div></header><div class="management-hub-content-panel"><section class="management-hub-body" data-hub-body></section><footer class="management-hub-footer"><button class="secondary-button" type="button" data-hub-back></button></footer></div></dialog>';
+ root.innerHTML='<dialog class="management-hub-dialog" aria-labelledby="management-hub-title"><header class="management-hub-header"><div data-hub-heading-icon></div><div class="management-hub-user-row identity-card__user-row"><div class="management-hub-user" data-hub-user></div><div data-hub-sync></div></div><div data-indicator-heading><span>INDICADORES · SAHMT</span><h2 id="management-hub-title" tabindex="-1"></h2></div><div data-hub-activity-actions></div></header><div class="management-hub-content-panel"><section class="management-hub-body" data-hub-body></section><footer class="management-hub-footer"><button class="secondary-button" type="button" data-hub-back></button></footer></div></dialog>';
  const dialog=root.querySelector('dialog'),body=dialog.querySelector('[data-hub-body]'),back=dialog.querySelector('[data-hub-back]');
  let strategicYear=null,strategicController=null,ropYear=null,ropController=null;
  const isRopPanel=name=>name==='ropIndicators'||Boolean(panels[name]?.ropAreaId)||Boolean(panels[name]?.ropId);
@@ -132,18 +132,33 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  }
  dialog.querySelector('[data-hub-user]').textContent=displayName;
  if(syncStatusElement)dialog.querySelector('[data-hub-sync]').append(syncStatusElement);
- let strategicReview='',ropReview='',closeQuarters;
+ let selectedRecord='',closeQuarters;
  const render=()=>{
   closeQuarters?.();closeQuarters=null;
   activityRequest?.abort();
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   if(folderControls)while(panel!=='home'&&!panelFolderAllowed(panel))panel=panels[panel].parent||'home';
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
-  if(['managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators','ropIndicators'].includes(panel))dialog.dataset.compactMenu='';
+  if(['managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators'].includes(panel))dialog.dataset.compactMenu='';
   else delete dialog.dataset.compactMenu;
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
-  if(ropView&&panel!=='ropIndicators')dialog.dataset.ropDashboard=spec.ropId?'detail':'overview';else delete dialog.dataset.ropDashboard;
+  const indicatorView=strategicView||ropView;
+  const pick=indicatorView&&Boolean(spec.items);
+  dialog.className=indicatorView?'management-hub-dialog sat-dialog sat-compact':'management-hub-dialog';
+  if(indicatorView)dialog.dataset.view=pick?'choose':'report';else delete dialog.dataset.view;
+  dialog.querySelector('header').className=indicatorView?'sat-head':'management-hub-header';
+  dialog.querySelector('[data-indicator-heading]').className=indicatorView?'sat-heading':'';
+  body.className=indicatorView?'management-hub-body sat-scroll':'management-hub-body';
+  dialog.querySelector('footer').className=indicatorView?'management-hub-footer sat-footer':'management-hub-footer';
+  back.className=indicatorView?'sat-secondary':'secondary-button';
+  const record=indicatorView&&!pick?panel:'';
+  if(selectedRecord!==record){
+   strategicController?.dispose();ropController?.dispose();
+   selectedRecord=record;
+   strategicController=record&&strategicView?makeController(record,false):null;
+   ropController=record&&ropView?makeController(spec.ropId,true):null;
+  }
   if(strategicView||panel==='ropIndicators'||panel.startsWith('rop-area-')||spec.ropId||spec.parent==='otherIndicators'||
      ['otherIndicators','clientSatisfaction','clientSatisfaction2026'].includes(panel)){
    dialog.dataset.indicatorPanel=spec.items?'menu':'detail';
@@ -155,7 +170,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   dialog.querySelector('[data-hub-user]').textContent=['climateForm','stressForm','epidemiological'].includes(panel)?'Participação por grupo':displayName;
   dialog.querySelector('#management-hub-title').textContent=spec.title;
   const folder=panelFolders[panel],activityActions=dialog.querySelector('[data-hub-activity-actions]');
-  dialog.querySelector('#management-hub-title').setAttribute('data-folder-state',panelFolderState(panel)||'');
+  dialog.querySelector('#management-hub-title').setAttribute('data-folder-state',indicatorView&&panelFolderState(panel)==='active'?'':panelFolderState(panel)||'');
   activityActions.innerHTML='';
   if(!folderControls&&setActivityAvailability&&[...participantSurveyPanels,'professional','epidemiological'].includes(panel)){
    let enabled=activityAvailability(folder);
@@ -231,25 +246,9 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    return;
   }
   if(strategicView||ropView){
-   // Never reuse the overview's active-only cache when explicitly reviewing a paused item.
-   const review=folderControls&&!folderControls.automatic(panelFolders[panel])&&
-    (spec.ropId||spec.parent==='strategicIndicators')?panel:'';
-   const area=spec.ropAreaId||(spec.ropId?panels[spec.parent].ropAreaId:'');
-   if(ropView&&ropReview!==area+':'+review){
-    ropController?.dispose();ropReview=area+':'+review;
-    ropController=area?makeRopController(area):null;
-   }
-   if(strategicView&&strategicReview!==review){strategicController?.dispose();strategicReview=review;strategicController=makeStrategicController();}
    const controller=ropView?ropController:strategicController,firstYear=ropView?2000:2026;
-   const year=strategicIndicatorYear(ropView?ropYear:strategicYear,now,firstYear),options={year,now,...controller?.props(year),
-    folderButton,indicatorCard:(name,title,html)=>{
-     if(!folderControls)return html;
-     if(!folderControls.automatic(panelFolders[name])){
-      const preview=panels[name]?.ropId?'data-indicator-open="'+name+'"':'data-hub-item="'+spec.items.findIndex(item=>item.panel===name)+'"';
-      return folderButton(name,'<button class="secondary-button" type="button" '+preview+'>'+title+'</button>');
-     }
-     return html.replace('</h3>','</h3>'+folderControls.toggle(panelFolders[name]));
-    }};
+   const year=strategicIndicatorYear(ropView?ropYear:strategicYear,now,firstYear);
+   const options={year,now,...controller?.props(year),folderButton};
    body.innerHTML=controller?.entryOpen?controller.renderEntry():ropView
     ?spec.ropId?renderRopIndicator({...options,indicatorId:spec.ropId}):renderRopOverview({...options,areaId:spec.ropAreaId||null})
     :panel==='strategicIndicators'?renderStrategicOverview(options):renderStrategicIndicator({...options,indicatorId:panel});
@@ -263,18 +262,18 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
     if(!yearSelect.reportValidity()||!Number.isInteger(year)||year<firstYear||year>2099){
      yearSelect.value=String(options.year);attachYearPicker(yearSelect);return;
     }
-    // Replacing a focused numeric input can fire another change during blur.
-    yearSelect.onchange=null;
     if(ropView)ropYear=year;else strategicYear=year;
+    // Keep the menu buttons in place when a typed year is committed on blur.
+    if(pick){options.year=year;return;}
+    yearSelect.onchange=null;
     render();body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
    };
-   const indicatorId=ropView?spec.ropId||(spec.ropAreaId?panels[spec.items[0].panel].ropId:null):panel==='strategicIndicators'?null:panel;
-   controller?.bind(body,{year,indicatorId});
+   controller?.bind(body,{year,indicatorId:spec.ropId||panel});
   }
   const quarterlyGroup=ropView?'rops':strategicView?'strategy':panel==='otherIndicators'||spec.parent==='otherIndicators'?'others':'';
-  if(showQuarters&&panel!=='ropIndicators'&&(panel==='results'||quarterlyGroup)&&!(ropView?ropController:strategicController)?.entryOpen&&panelFolderAllowed('results')&&panelFolderAllowed(panel)){
+  if(showQuarters&&!pick&&(panel==='results'||quarterlyGroup)&&!(ropView?ropController:strategicController)?.entryOpen&&panelFolderAllowed('results')&&panelFolderAllowed(panel)){
    const button=document.createElement('button');
-   button.className='secondary-button';
+   button.className=indicatorView?'sat-primary':'secondary-button';
    button.type='button';
    const selectedYear=ropView?ropYear:strategicView?strategicYear:null;
    button.disabled=selectedYear!=null&&selectedYear<2026;
@@ -413,26 +412,20 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   surveyHash=appWindow.location.hash;
   dialog.querySelector('#management-hub-title').focus({preventScroll:true});
  };
- const makeStrategicController=()=>openStrategicRepository&&createStrategicIndicatorController({
-  indicatorAllowed:id=>includeIndicator(id),
-  openRepository:current=>openStrategicRepository(current,id=>includeIndicator(id)),now,onChange:()=>{
-   const restoreYear=root.ownerDocument.activeElement?.hasAttribute?.('data-strategic-year');
-   render();if(restoreYear)body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
-  },
-  isCurrent:()=>!disposed&&isSurveySessionCurrent()&&(panel==='strategicIndicators'||panels[panel]?.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel)
- });
- const makeRopController=area=>{
-  const allowed=id=>panels['rop-'+id]?.parent==='rop-area-'+area&&includeIndicator('rop-'+id);
-  return openRopRepository&&createRopIndicatorController({
-  indicatorAllowed:allowed,
-  openRepository:current=>openRopRepository(current,allowed),now,onChange:()=>{
-   const restoreYear=root.ownerDocument.activeElement?.hasAttribute?.('data-strategic-year');
-   render();if(restoreYear)body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
-  },
-  isCurrent:()=>!disposed&&isSurveySessionCurrent()&&isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel)
- });
+ const makeController=(selected,rop)=>{
+  const connect=rop?openRopRepository:openStrategicRepository;
+  const create=rop?createRopIndicatorController:createStrategicIndicatorController;
+  const name=rop?'rop-'+selected:selected;
+  const allowed=id=>id===selected&&panelFolderAllowed(name);
+  return connect&&create({
+   indicatorAllowed:allowed,openRepository:current=>connect(current,allowed),now,
+   onChange:()=>{
+    const restoreYear=root.ownerDocument.activeElement?.hasAttribute?.('data-strategic-year');
+    render();if(restoreYear)body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
+   },
+   isCurrent:()=>!disposed&&isSurveySessionCurrent()&&panel===name&&profilePanelAllowed(name)&&panelFolderAllowed(name)
+  });
  };
- strategicController=makeStrategicController();
  const finishSurvey=()=>{
   const activity=progressKey(panel);
   if(activity)activityStatus.set(activity,{value:'complete',checkedAt:Date.now()});

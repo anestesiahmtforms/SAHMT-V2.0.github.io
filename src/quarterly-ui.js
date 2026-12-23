@@ -42,7 +42,7 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
   dialog.oncancel=e=>{e.preventDefault();back();};
   function notify(message){
     status.textContent=message;
-    find('.sahmt-banner-body').scrollTop=0;
+    body.scrollTop=0;
   }
   async function run(task){
     if(busy||!alive())return;
@@ -60,6 +60,27 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
       if(!item)render();
     }finally{busy=false;catalog.inert=analysis.inert=false;}
   }
+  const heading=find('#quarter-title'),body=find('.sahmt-banner-body'),foot=find('footer');
+  const head=document.createElement('header');
+  head.className='sat-head';
+  head.innerHTML='<div class="sat-heading"><span>INDICADORES · SAHMT</span></div>';
+  function setPickerLayout(pick){
+    dialog.className=pick?'sat-dialog sat-compact ip':'sahmt-banner ip';
+    if(pick){
+      dialog.dataset.view='choose';
+      heading.textContent=families[family]+' · Análises trimestrais';
+      head.firstElementChild.append(heading);
+      dialog.prepend(head);
+    }else{
+      delete dialog.dataset.view;
+      heading.textContent='Indicadores trimestrais';
+      if(head.parentNode)head.replaceWith(heading);
+    }
+    body.className=pick?'sat-scroll':'sahmt-banner-body';
+    foot.className=pick?'sat-footer':'';
+    catalog.className=pick?'ip-stack sat-pick':'ip-stack';
+    body.scrollTop=0;
+  }
   function render(){
     const list=quarterlyIndicators.filter(i=>(!areaId||i.areaId===areaId)&&(!restrictFamily||i.family===family)&&(admin||available.some(p=>quarterFor(p)?.id===i.id))&&(!id||id===i.id));
     const groups=Object.entries(families).filter(([group])=>list.some(i=>i.family===group));
@@ -73,12 +94,16 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
     const areas=new Map(rows.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
     if(areas.size&&!areas.has(selectedArea))selectedArea=areas.keys().next().value;
     const inFolder=rows.filter(i=>!i.areaId||i.areaId===selectedArea);
+    const pick=family==='rops'||family==='strategy';
+    setPickerLayout(pick);
+    const choices=inFolder.map(i=>btn('choose',i.title,'data-id="'+i.id+'"'+(pick?' class="sat-primary"':''))).join('');
+    const results=pick&&choices?'<h3>Resultados gerais</h3><div class="sat-indicators">'+choices+'</div>':choices;
     catalog.innerHTML='<div class="sat-year"><label>Ano<input type="number" inputmode="numeric" required min="2026" max="'+Math.max(2027,currentSahmtYear()+1,year)+'" value="'+year+'" data-yr></label></div>'+
       '<label>Trimestre<select data-q>'+options([1,2,3,4].map(n=>[n,n+'º trimestre']),q)+'</select></label>'+
       (groups.length&&!restrictFamily?'<label>Pasta<select data-family>'+options(groups,family)+'</select></label>':'')+
       (areas.size&&!areaId&&!id?'<label>Área das ROPs<select data-area>'+options([...areas],selectedArea)+'</select></label>':'')+
       (!ended?'<p class="ip-alert">'+q+'º trimestre de '+year+' inativo. Após o fim do trimestre, a gestão poderá inserir os resultados e ativar cada análise.</p>':admin?'<p>Escolha um indicador para conferir os resultados e preparar as duas fases. A ativação é individual por trimestre.</p>':'')+
-      (ended?(inFolder.map(i=>btn('choose',i.title,'data-id="'+i.id+'"')).join('')||'<p>Nenhuma análise publicada neste período.</p>'):'');
+      (ended?(results||'<p>Nenhuma análise publicada neste período.</p>'):'');
     attachYearPicker(find('[data-yr]'));
     find('[data-yr]').onchange=e=>{
       if(!e.target.reportValidity()){e.target.value=String(year);attachYearPicker(e.target);return;}
@@ -108,6 +133,7 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
   }
   const fields=()=>Array.from(analysis.querySelectorAll('input[type=number]'));
   function draw(){
+    setPickerLayout(false);
     catalog.hidden=true;
     const writable=!paused&&enabled&&allowed(item.path)&&(item.family!=='qmentum'||allowed('registros/analises-indicadores'))&&allowed('indicadores');
     const active=!!draft?.enabled;

@@ -38,24 +38,28 @@ test('strategic overview shows thirteen planning indicators without ROPs',{timeo
    assert.equal(await page.locator('dialog[open]').count(),1);
    assert.equal(await cards.count(),13);
    assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2026');
-   assert.equal(await page.locator('[data-qm-limit-state="defined"]').count(),6);
-   assert.equal(await page.locator('[data-strategic-pending]').count(),7);
-   assert.equal(await page.locator('[data-qm-threshold="limit"]').count(),6*12);
-   assert.equal(await page.locator('[data-qm-threshold="half"]').count(),6*12);
-   assert.equal(await page.locator('[data-state="missing"]').count(),13*12);
-   assert.equal(await page.locator('[data-state="zero"],[data-state="value"],[data-qm-rate-band]').count(),0);
-   assert.ok((await page.locator('.qm-annual-track i').evaluateAll(bars=>bars.map(bar=>getComputedStyle(bar).display))).every(display=>display==='none'));
-   for(const id of ['strategic-encaixe-no-ambulatorio','strategic-retorno-no-ambulatorio','strategic-faturamento']){
-    const pending=page.locator(`[data-strategic-card="${id}"]`);
-    assert.equal(await pending.locator('[data-strategic-pending]').textContent(),'Meta aguardando proposta do SAHMT');
-    assert.equal(await pending.locator('[data-qm-threshold]').count(),0);
+   assert.equal(await dialog.locator('.sat-pick .sat-primary').count(),13);
+   assert.equal(await page.locator('[data-qm-column]').count(),0);
+   let pending=0;
+   for(let i=0;i<13;i++){
+    const id=await cards.nth(i).getAttribute('data-strategic-card');
+    await cards.nth(i).click();
+    assert.equal(await page.locator('[data-strategic-detail]').getAttribute('data-strategic-detail'),id);
+    const awaiting=await page.locator('[data-strategic-pending]').count();
+    pending+=awaiting;
+    assert.equal(await page.locator('[data-qm-threshold="limit"]').count(),awaiting?0:12);
+    assert.equal(await page.locator('[data-qm-threshold="half"]').count(),awaiting?0:12);
+    assert.equal(await page.locator('[data-state="missing"]').count(),12);
+    assert.equal(await page.locator('[data-state="zero"],[data-state="value"],[data-qm-rate-band]').count(),0);
+    if(i===0){
+     assert.deepEqual(await page.locator('.qm-annual-month').allTextContents(),['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']);
+     const marker=page.locator('[data-qm-threshold="limit"]').first();
+     assert.equal(await marker.isVisible(),true);
+     assert.equal(await marker.evaluate(node=>getComputedStyle(node).borderTopWidth),'1px');
+    }
+    await page.locator('[data-hub-back]').click();
    }
-   const first=cards.first();
-   assert.deepEqual(await first.locator('.qm-annual-month').allTextContents(),['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']);
-   await first.locator('.qm-annual-chart').scrollIntoViewIfNeeded();
-   const marker=first.locator('[data-qm-threshold="limit"]').first();
-   assert.equal(await marker.isVisible(),true);
-   assert.equal(await marker.evaluate(node=>getComputedStyle(node).borderTopWidth),'1px');
+   assert.equal(pending,7);
    const metrics=await dialog.evaluate(node=>{
     const bounds=node.getBoundingClientRect(),footer=node.querySelector('footer').getBoundingClientRect(),body=node.querySelector('[data-hub-body]');
     return {left:bounds.left,right:bounds.right,top:bounds.top,bottom:bounds.bottom,footerBottom:footer.bottom,bodyHeight:body.clientHeight,overflow:document.documentElement.scrollWidth>innerWidth};
@@ -64,10 +68,10 @@ test('strategic overview shows thirteen planning indicators without ROPs',{timeo
    assert.ok(metrics.footerBottom<=viewport.height+1&&metrics.bodyHeight>70&&!metrics.overflow,JSON.stringify({viewport,metrics}));
    await page.locator('[data-strategic-year]').fill('2027');await page.locator('[data-strategic-year]').dispatchEvent('change');
    assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2027');
-   assert.match(await page.locator('[data-strategic-period]').textContent(),/2027/);
    assert.match(await page.locator('.sahmt-year-notice').textContent(),/Data futura/);
    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-year')),true);
-   await first.getByRole('button',{name:/^Ver indicador: /}).click();
+   await cards.first().click();
+   assert.match(await page.locator('[data-strategic-period]').textContent(),/2027/);
    assert.equal(await page.locator('[data-strategic-detail]').count(),1);
    assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2027');
    assert.equal(await page.getByRole('heading',{name:'Fórmula de cálculo',exact:true}).count(),1);
@@ -112,6 +116,8 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   const other={indicatorId:'strategic-reunioes-clinicas',year:2026,month:1,version:3,input:{mode:'COUNTS',numerator:8,denominator:10,percentage:null,notes:'Registro anterior'}};
   await fixture(page,base,{withRepository:true,rows:[other]});
+  assert.equal(await page.evaluate(()=>window.strategic.openCount),0);
+  await page.locator('[data-strategic-card="strategic-reunioes-administrativas"]').click();
   const entry=page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true});
   await entry.waitFor();
   await page.locator('[data-strategic-year]').fill('2027');await page.locator('[data-strategic-year]').dispatchEvent('change');
@@ -134,7 +140,7 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   await page.locator('[data-strategic-data-entry]').waitFor({state:'detached'});
   assert.equal(await page.evaluate(()=>window.strategic.operations.length),1);
   assert.deepEqual(await page.evaluate(id=>window.strategic.rows.find(row=>row.indicatorId===id),other.indicatorId),other);
-  const card=page.locator('[data-strategic-card="strategic-reunioes-administrativas"]');
+  const card=page.locator('[data-strategic-detail="strategic-reunioes-administrativas"]');
   assert.equal(await card.locator('[data-qm-column="1"]').getAttribute('data-qm-rate-band'),'green');
   assert.equal(await card.locator('[data-qm-column="1"] .qm-annual-value').textContent(),'30,00%');
   assert.match(await card.locator('[data-qm-column="1"]').getAttribute('aria-label'),/Contagens informadas/);
@@ -151,18 +157,21 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   await page.locator('[data-strategic-data-entry]').waitFor({state:'detached'});
   assert.equal(await card.locator('[data-qm-column="1"]').getAttribute('data-qm-rate-band'),'yellow');
   assert.equal(await card.locator('[data-qm-column="1"] .qm-annual-value').textContent(),'50,00%');
+  await page.locator('[data-hub-back]').click();
+  await page.locator('[data-strategic-card="strategic-faturamento"]').click();
   await entry.click();
-  await page.locator('[data-strategic-indicator]').selectOption('strategic-faturamento');
+  assert.equal(await page.locator('[data-strategic-indicator] option').count(),1);
   assert.equal(await page.locator('[data-strategic-save]').isDisabled(),true);
   assert.equal(await page.locator('[data-strategic-input]').count(),0);
   await page.locator('[data-hub-back]').click();
-  assert.equal(await page.locator('[data-strategic-overview]').count(),1);
+  assert.equal(await page.locator('[data-strategic-detail]').count(),1);
   assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-entry')),true);
-  assert.equal(await page.evaluate(()=>window.strategic.openCount),1);
+  assert.equal(await page.evaluate(()=>window.strategic.openCount),2);
   assert.equal(await page.evaluate(()=>window.strategic.operations.length),2);
   await fixture(page,base,{withRepository:true,canWrite:false,rows:[other]});
-  await page.locator('[data-strategic-card="strategic-reunioes-clinicas"] [data-state="value"]').waitFor();
+  await page.locator('[data-strategic-card="strategic-reunioes-clinicas"]').click();
+  await page.locator('[data-strategic-detail="strategic-reunioes-clinicas"] [data-state="value"]').waitFor();
   assert.equal(await page.locator('[data-strategic-entry]').count(),0);
-  assert.equal(await page.locator('[data-strategic-card]').count(),13);
+  assert.equal(await page.locator('[data-strategic-card]').count(),0);
  });
 });

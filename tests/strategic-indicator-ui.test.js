@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {indicatorUiHarness} from './helpers/indicator-ui-harness.js';
-import {createStrategicIndicatorController,renderStrategicOverview} from '../src/strategic-indicator-ui.js';
+import {createStrategicIndicatorController,renderStrategicIndicator} from '../src/strategic-indicator-ui.js';
 import {strategicResult} from '../src/strategic-indicator-data.js';
 
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 const countInput=(numerator,denominator)=>({mode:'COUNTS',numerator,denominator,percentage:null,notes:''});
 const indicatorId='strategic-reunioes-administrativas';
 
-const harness=options=>indicatorUiHarness({createController:createStrategicIndicatorController,renderOverview:renderStrategicOverview,resultFor:strategicResult,...options});
+const harness=options=>indicatorUiHarness({createController:createStrategicIndicatorController,renderOverview:props=>renderStrategicIndicator({...props,indicatorId:options?.indicatorId||indicatorId}),resultFor:strategicResult,...options});
 
 test('monthly entry saves only the selected indicator and updates the graph after acknowledgement',async()=>{
  const other={indicatorId:'strategic-reunioes-clinicas',year:2026,month:1,version:3,input:countInput(8,10)};
@@ -67,8 +67,7 @@ test('a whitespace-only reported percentage remains missing and cannot be saved 
 });
 
 test('occupancy accepts fractional equivalent appointments and rates above capacity without changing other indicators',async()=>{
- const view=harness();await settle();view.host.querySelector('[data-strategic-entry]').onclick();
- view.choose('[data-strategic-indicator]','strategic-ocupacao-das-agendas');
+ const view=harness({indicatorId:'strategic-ocupacao-das-agendas'});await settle();view.host.querySelector('[data-strategic-entry]').onclick();
  view.fill('numerator','1.2');view.fill('denominator','1');view.submit();await settle();
  assert.equal(view.state.writes[0].input.numerator,1.2);
  assert.match(view.state.html,/120,00%/);assert.match(view.state.html,/data-qm-rate-band="red"/);

@@ -208,9 +208,8 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
  const labels=[...h.body.innerHTML.matchAll(/data-strategic-title>([^<]+)/g)].map(match=>match[1]);
  assert.equal(labels.length,13);
  assert.equal((h.body.innerHTML.match(/data-strategic-card=/g)||[]).length,13);
- assert.equal((h.body.innerHTML.match(/data-qm-limit-state="defined"/g)||[]).length,6);
- assert.equal((h.body.innerHTML.match(/data-strategic-pending/g)||[]).length,7);
- assert.equal((h.body.innerHTML.match(/data-state="missing"/g)||[]).length,13*12);
+ assert.doesNotMatch(h.body.innerHTML,/data-qm-column|data-strategic-entry/);
+ assert.match(h.body.innerHTML,/sat-pick/);
  assert.doesNotMatch(h.body.innerHTML,/data-state="zero"|data-qm-rate-band/);
  assert.equal(new Set(items.map(item=>item.panel)).size,13);
  assert.equal(labels[0],'1 – Participação da equipe nas reuniões administrativas');

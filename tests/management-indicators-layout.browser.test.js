@@ -17,12 +17,12 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
     'export async function openRopIndicatorRepository(){return {load:async()=>null};}'}));
   }}]
  });
- const css=(await Promise.all(['styles','management-hub','client-satisfaction-2026','fe-performance','qmentum-ui','strategic-indicator-ui'].map(file=>
+ const css=(await Promise.all(['styles','management-hub','client-satisfaction-2026','fe-performance','qmentum-ui','satisfaction','strategic-indicator-ui'].map(file=>
   readFile(new URL('../src/'+file+'.css',import.meta.url),'utf8')))).join('\n').replace("@import './qmentum-ui.css';",'');
  const browser=await chromium.launch({headless:true,
   ...(process.env.SAHMT_TEST_BROWSER_PATH?{executablePath:process.env.SAHMT_TEST_BROWSER_PATH}:{})});
  try {
-  for(const viewport of [{width:1767,height:823},{width:360,height:640}]){
+  for(const viewport of [{width:1767,height:823},{width:360,height:640},{width:844,height:390}]){
    const page=await browser.newPage({viewport});
    await page.setContent('<main class="app-shell"><div id="hub"></div></main>');
    await page.addStyleTag({content:css});
@@ -43,13 +43,15 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
     const {x,y,width,height}=await dialog.boundingBox();
     assert.ok(Math.abs(x+width/2-viewport.width/2)<2,panel+' must be centered horizontally');
     assert.ok(Math.abs(y+height/2-viewport.height/2)<2,panel+' must be centered vertically');
-    const back=await page.getByRole('button',{name:'VOLTAR',exact:true}).boundingBox();
+    const back=await page.locator('[data-hub-back]').boundingBox();
     assert.ok(back.y>=0&&back.y+back.height<=viewport.height,panel+' must keep Voltar on screen');
     const body=dialog.locator('.management-hub-body');
     assert.ok(await body.evaluate(node=>node.scrollWidth<=node.clientWidth+1),panel+' must fit without horizontal scrolling');
    }
    await page.getByRole('button',{name:'INDICADORES DAS ROPS',exact:true}).click();
    await check('ropIndicators');
+   assert.equal(await page.locator('dialog.sat-dialog.sat-compact .sat-pick .sat-primary').count(),6);
+   assert.equal(await page.locator('[data-qm-column]').count(),0);
    assert.equal(await page.locator('[data-hub-item]').count(),6);
    await page.getByRole('button',{name:'Comunicação',exact:true}).click();
    await check('rop-area-comunicacao');

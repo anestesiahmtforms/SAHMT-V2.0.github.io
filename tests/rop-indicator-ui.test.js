@@ -8,7 +8,7 @@ import {indicatorUiHarness} from './helpers/indicator-ui-harness.js';
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 const counts=(numerator,denominator)=>({mode:'COUNTS',numerator,denominator,percentage:null,notes:''});
 const firstId=ROP_INDICATORS[0].id;
-const harness=options=>indicatorUiHarness({createController:createRopIndicatorController,renderOverview:options=>renderRopOverview({...options,areaId:"cultura"}),resultFor:ropResult,...options});
+const harness=options=>indicatorUiHarness({createController:createRopIndicatorController,renderOverview:options=>renderRopIndicator({...options,indicatorId:firstId}),resultFor:ropResult,...options});
 
 test('ROP overview and six areas render all twenty-two annual charts with references and no fabricated results',()=>{
  const overview=renderRopOverview({year:2026});
@@ -18,8 +18,12 @@ test('ROP overview and six areas render all twenty-two annual charts with refere
   const html=renderRopOverview({year:2025,areaId:area.id});
   assert.equal((html.match(/data-rop-card=/g)||[]).length,area.items.length);
   assert.doesNotMatch(html,/data-hub-item=|data-qm-rate-band=/);
-  for(const key of ['data-qm-column=', 'data-qm-threshold="limit"', 'data-qm-threshold="half"', 'data-state="missing"'])
-   assert.equal(html.split(key).length-1,area.items.length*12);
+  assert.doesNotMatch(html,/data-qm-column|data-strategic-entry/);
+  for(const [indicatorId] of area.items){
+   const report=renderRopIndicator({indicatorId});
+   for(const key of ['data-qm-column=', 'data-qm-threshold="limit"', 'data-qm-threshold="half"', 'data-state="missing"'])
+    assert.equal(report.split(key).length-1,12);
+  }
   for(const [id] of area.items)assert.ok(html.includes(`data-indicator-open="rop-${id}"`));
  }
  assert.equal(renderRopOverview({areaId:'invalid'}),'');

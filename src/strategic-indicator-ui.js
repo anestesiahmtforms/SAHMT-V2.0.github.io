@@ -20,18 +20,20 @@ const pendingNotice=indicator=>indicator.benchmark?.target===null
  ?'<p class="strategic-indicator-pending" data-strategic-pending>Meta aguardando proposta do SAHMT</p>':'';
 const chart=(indicator,seriesById)=>annualColumnChart(monthlySeries(indicator,seriesById),12,indicator.direction,{benchmark:indicator.benchmark,allowOverflow:indicator.id==='strategic-ocupacao-das-agendas',resultLabels:{PROVISIONAL:'Contagens informadas',NO_BASE:'Sem base de cálculo'}});
 
-/** Presentation only: supplied results retain their state and missing months remain empty. */
-export function renderStrategicOverview({year=null,now=new Date(),seriesById={},canEnterData=false,loading=false,error='',readOnly=false,indicators=STRATEGIC_INDICATORS,scope='strategic',firstYear=FIRST_YEAR,openPanel=null,indicatorCard=(_id,_title,html)=>html}={}) {
- const selected=strategicIndicatorYear(year,now,firstYear),prefix=scope==='rop'?'rop':'strategic';
- const visibleSeries=Object.fromEntries(indicators.map(indicator=>[indicator.id,seriesById[indicator.id]||[]]));
- return `<section class="strategic-indicators" data-${prefix}-overview aria-label="${prefix==='rop'?'Painel dos indicadores das ROPs':'Painel dos indicadores do planejamento estratégico'}">
-  ${yearControl(selected,canEnterData,firstYear,prefix)}${dataNotice(selected,{seriesById:visibleSeries,loading,error,readOnly})}
-  <div class="strategic-indicator-grid">${indicators.map((indicator,index)=>indicatorCard(openPanel?openPanel(indicator):indicator.id,e(indicator.title),`<article class="qm-indicator" data-${prefix}-card="${e(indicator.id)}">
-   <h3 class="strategic-indicator-title" data-${prefix}-title>${e(indicator.title)}</h3>
-   ${pendingNotice(indicator)}${chart(indicator,seriesById)}
-   <button type="button" class="qm-analysis-button" ${openPanel?`data-indicator-open="${e(openPanel(indicator))}"`:`data-hub-item="${index}"`} aria-label="Ver indicador: ${e(indicator.title)}">VER INDICADOR</button>
-  </article>`)).join('')}</div>
- </section>`;
+// The menu contains only the available choices. The selected result owns
+// the chart, measurements and data entry.
+export function renderStrategicOverview({year,now,indicators=STRATEGIC_INDICATORS,scope='strategic',firstYear=FIRST_YEAR,folderButton=(_key,html)=>html,areas=false}={}) {
+ const selected=strategicIndicatorYear(year,now,firstYear);
+ const buttons=indicators.map(({id,title},index)=>{
+  const key=areas?'rop-area-'+id:scope==='rop'?'rop-'+id:id;
+  const action=scope==='rop'&&!areas?'data-indicator-open="'+e(key)+'"':'data-hub-item="'+index+'"';
+  return folderButton(key,'<button type="button" class="sat-primary" '+action+
+   (areas?'':' data-'+scope+'-card="'+e(id)+'"')+'><span data-'+scope+'-title>'+e(title)+'</span></button>');
+ }).join('');
+ return '<section class="sat-pick" data-'+scope+'-overview>'+yearControl(selected,false,firstYear,scope)+
+  '<h3 id="hub-indicator-label">'+(areas?'Áreas das ROPs':'Resultados gerais')+'</h3>'+
+  '<div role="group" aria-labelledby="hub-indicator-label" class="sat-indicators'+(areas?' rop-area-navigation':'')+'">'+
+  (buttons||'<p>Nenhum indicador disponível neste momento.</p>')+'</div></section>';
 }
 
 export function renderStrategicIndicator({indicatorId,year=null,now=new Date(),seriesById={},canEnterData=false,loading=false,error='',readOnly=false,indicators=STRATEGIC_INDICATORS,scope='strategic',firstYear=FIRST_YEAR}={}) {
