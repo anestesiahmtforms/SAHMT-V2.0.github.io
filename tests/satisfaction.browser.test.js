@@ -20,7 +20,10 @@ test('Indicadores mostram todas as evidências, com índice e faixas sem contage
     blocks.push({type:'h2',text:'Bloco '+i},{type:'bars',text:'Qual a resposta para o item '+i+'?',bands:3,scale:3,
       rows:[{series:'resident',label:'Residentes',value:2,display:'Faixa intermediária'}]});
   }
-  blocks.push({type:'h2',text:'Diagnóstico geral'},{type:'p',text:'Leitura institucional.'});
+  blocks.push({type:'h2',text:'Plano de ação',part:'analysis'},
+    {type:'action-one',title:'Conscientização da equipe e compromisso pessoal com as melhorias',
+      text:'Cada participante analisa os resultados e registra como pretende contribuir com as melhorias.'},
+    {type:'h2',text:'Diagnóstico geral'},{type:'p',text:'Leitura institucional.'});
   await page.route('**/*',route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>'+css+'</style><main></main><script type="module">import {attachYearPicker} from "/year-picker.js";import {mountIndicator} from "/index.js";mountIndicator(document.querySelector("main"),{attachYearPicker,signal:new AbortController().signal,isCurrent:()=>true,request:async()=>({blocks:'+JSON.stringify(blocks)+',comments:[],actions:[],question:{prompt:"Qual prioridade?",options:["A","B","C","D","E"],id:"q"}})},[["climate","Clima"]]);</script></html>'});
@@ -37,6 +40,13 @@ test('Indicadores mostram todas as evidências, com índice e faixas sem contage
   const index=page.getByRole('combobox');
   await index.waitFor();
   assert.equal(await page.locator('.sat-bars').count(),12);
+  const actionOne=page.locator('.sat-paper .sat-action-one');
+  await actionOne.waitFor();
+  assert.equal(await actionOne.locator('small').innerText(),'AÇÃO 1 · PRIORIDADE DA FASE I');
+  assert.match(await actionOne.locator('h4').innerText(),/Conscientização da equipe e compromisso pessoal com as melhorias/);
+  assert.match(await actionOne.innerText(),/Cada participante analisa os resultados/);
+  assert.ok(await actionOne.evaluate(el=>getComputedStyle(el).borderLeftWidth==='5px'&&
+    el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().height>70));
   assert.equal(await page.locator('.sat-track.sat-range > div').first().evaluate(el=>el.style.gridColumn),'2');
   await index.selectOption({label:'Bloco 10'});
   const position=await page.locator('.sat-scroll').evaluate(el=>({

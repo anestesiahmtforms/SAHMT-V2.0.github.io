@@ -187,6 +187,15 @@ function quarterlyAnalysis(item,blocks){
  return {name:item.title,period:item.label,target,result:(provisional?'Provisório · ':'')+result,comparison:comparison.join(' '),criterion,problems};
 }
 
+function phaseOneAction(row){
+ const cycle=row.masterCycle;
+ if(!cycle?.personalPrompt)return [];
+ return [{type:'action-one',title:'Conscientização da equipe e compromisso pessoal com as melhorias',
+   text:cycle.closedAt
+    ?cycle.actionOne+' A gestão acompanhará os compromissos na Fase II e verificará os resultados nas próximas medições.'
+    :'Cada participante analisa os resultados, responde às questões e registra como pretende contribuir para a melhoria dos pontos prioritários. A gestão acompanhará as propostas na Fase II.'}];
+}
+
 export async function criticalReview({fk,plans,row,blocks}){
  const quarter=quarterFor(row.period);
  const {evidence,reading}=splitEvidence(blocks);
@@ -200,12 +209,10 @@ export async function criticalReview({fk,plans,row,blocks}){
  if(row.masterCycle?.diagnosis)sections.push(p(row.masterCycle.diagnosis));
  sections.push(p(comparison),label('Verificação de eficácia das ações implantadas'),p(effect),
   label('Identificação do problema'),p(criterion));
- const awareness=row.masterCycle?.personalPrompt?
-  'Ação 1 · Conscientização e compromisso pessoal. '+(row.masterCycle.closedAt?row.masterCycle.actionOne:
-  'Cada pessoa vai interpretar os resultados e descrever o que fará, quando começará e como acompanhará o efeito. A participação será confirmada pelas quatro respostas e pelo compromisso registrado. '):'';
  if(!problems.length)return sections.concat(label('Identificação das causas'),p('Sem desvio identificado que exija investigação.'),
-   label('Priorização das causas'),p('Não há causas a priorizar neste período.'),label('Plano de ação'),
-   p(awareness+'Manter o acompanhamento nas próximas medições. Não há indicação de ação corretiva adicional.'));
+   label('Priorização das causas'),p('Não há causas a priorizar neste período.'),
+   label('Plano de ação'),...phaseOneAction(row),
+   p('Manter o acompanhamento nas próximas medições. Não há indicação de ação corretiva adicional.'));
  for(const [i,issue] of problems.entries())sections.push(p((i+1)+'. '+issue.name));
  const rank=problems.length>1?'O primeiro item merece atenção pela frequência ou pelo impacto do resultado. ':'';
  const priority=quarter&&problems[0].name.startsWith('Faltam medições')?
@@ -217,6 +224,7 @@ export async function criticalReview({fk,plans,row,blocks}){
   label('Priorização das causas'),
   p(rank+priority+' A equipe ainda precisa confirmar as causas. Dê prioridade à que explicar mais ocorrências ou tiver maior impacto.'),
   label('Plano de ação'),
-  p(awareness+(row.releasedAt?'A gestão já liberou o resultado das ações. Consulte a Fase II.':row.masterCycle?.closedAt?'A gestão encerrou as contribuições. As ações e a avaliação de eficácia serão apresentadas na Fase II.':'Depois das contribuições, a gestão avaliará as causas e definirá as ações com responsáveis, prazos e evidências. A Fase II apresentará os resultados após a liberação.')));
+  ...phaseOneAction(row),
+  p(row.releasedAt?'A gestão já liberou o resultado das ações. Consulte a Fase II.':row.masterCycle?.closedAt?'A gestão encerrou as contribuições. As ações e a avaliação de eficácia serão apresentadas na Fase II.':'Depois das contribuições, a gestão avaliará as causas e definirá as ações com responsáveis, prazos e evidências. A Fase II apresentará os resultados após a liberação.'));
  return sections;
 }

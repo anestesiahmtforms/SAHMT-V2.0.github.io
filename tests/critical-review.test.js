@@ -39,6 +39,7 @@ test('Os gráficos ficam juntos antes da interpretação e da identificação da
  assert.doesNotMatch(text(result),/ficou fora da meta/);
  assert.doesNotMatch(text(result),/cadastro no Interact/i);
  assert.doesNotMatch(indicatorPrompt,/cadastro no Interact/i);
+ assert.equal(result.some(block=>block.type==='action-one'),false);
 });
 
 test('Os 62 indicadores mantêm a etapa crítica com dados parciais. Zero não representa um mês em branco',async()=>{
@@ -57,6 +58,23 @@ test('Não inventar causas ou ações quando as medições confirmadas são est�
  assert.match(text(blocks),/Não foi identificado problema/);
  assert.match(text(blocks),/Identificação das causas.*Priorização das causas.*Plano de ação/);
 });
+test('A Ação 1 destaca conscientização e compromisso individual antes da Fase II',async()=>{
+ const row={period:'tri-2026-1-QM01',masterCycle:{personalPrompt:'Como posso contribuir para a melhoria?'}};
+ const open=await criticalReview({fk:missing,plans:'plan',row,
+  blocks:[{type:'title',text:'QM01'},{type:'bars',rows:[{label:'janeiro',value:0},{label:'fevereiro',value:0},{label:'março',value:0}]}]});
+ const card=open.find(block=>block.type==='action-one');
+ assert.equal(card.title,'Conscientização da equipe e compromisso pessoal com as melhorias');
+ assert.match(card.text,/Cada participante analisa os resultados, responde às questões/);
+ assert.match(text(open)+' '+card.title,/Plano de ação.*Conscientização da equipe.*compromisso pessoal/);
+ assert.doesNotMatch(text(open)+' '+card.title,/Interact/i);
+ row.masterCycle.closedAt=123;
+ row.masterCycle.actionOne='12 pessoas responderam às quatro questões e registraram seus compromissos pessoais.';
+ const closed=await criticalReview({fk:missing,plans:'plan',row,
+  blocks:[{type:'title',text:'QM01'},{type:'bars',rows:[{label:'janeiro',value:0},{label:'fevereiro',value:0},{label:'março',value:0}]}]});
+ assert.match(closed.find(block=>block.type==='action-one').text,/12 pessoas responderam às quatro questões/);
+ assert.match(closed.find(block=>block.type==='action-one').text,/A gestão acompanhará os compromissos na Fase II/);
+});
+
 test('Eficácia usa só avaliação liberada do mesmo indicador e ciclo imediatamente anterior',async()=>{
  assert.equal(priorPeriod('2027-1'),'2026-2');
  assert.equal(priorPeriod('pessoas-2027-climate'),'pessoas-2026-climate');

@@ -28,6 +28,11 @@ export function renderReport(doc,blocks,period){
     else if(type==='p'){
       const dates=section===header&&/\d{2}\/\d{2}\/\d{4}/.test(text);
       section.append(make('p',dates?'Período de coleta · '+text:text));
+    }else if(type==='action-one'&&typeof text==='string'&&typeof block.title==='string'){
+      const action=make('article','','sat-action-one sat-plan-action-one');
+      action.append(make('small','AÇÃO 1 · PRIORIDADE DA FASE I'),
+        make('h4',block.title),make('p',text));
+      section.append(action);
     }else if(type==='bars'&&Array.isArray(block.rows)&&Number.isFinite(block.scale)&&block.scale>0){
       const group=make('figure','','sat-bars');
       group.append(make('figcaption',text));
