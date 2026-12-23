@@ -217,6 +217,6 @@ export async function criticalReview({fk,plans,row,blocks}){
   label('Priorização das causas'),
   p(rank+priority+' A equipe ainda precisa confirmar as causas. Dê prioridade à que explicar mais ocorrências ou tiver maior impacto.'),
   label('Plano de ação'),
-  p(awareness+(row.releasedAt?'A gestão já liberou o resultado das ações. Consulte a Fase II.':row.masterCycle?.closedAt?'A gestão encerrou as contribuições. As ações e a avaliação de eficácia serão apresentadas na Fase II.':'Depois das contribuições, a gestão avaliará as causas e definirá as ações com responsáveis, prazos e evidências. O cadastro no Interact cabe à gestão. A Fase II apresentará os resultados após a liberação.')));
+  p(awareness+(row.releasedAt?'A gestão já liberou o resultado das ações. Consulte a Fase II.':row.masterCycle?.closedAt?'A gestão encerrou as contribuições. As ações e a avaliação de eficácia serão apresentadas na Fase II.':'Depois das contribuições, a gestão avaliará as causas e definirá as ações com responsáveis, prazos e evidências. A Fase II apresentará os resultados após a liberação.')));
  return sections;
 }

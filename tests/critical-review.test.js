@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {indicatorPrompt} from '../worker-fi-control/indicator-prompt.js';
 import {criticalReview,priorPeriod} from '../worker-fi-control/critical-review.js';
 import {quarterlyIndicators,quarterFor,quarterLabels} from '../src/quarterly-catalog.js';
 
@@ -36,6 +37,8 @@ test('Os gráficos ficam juntos antes da interpretação e da identificação da
  assert.match(header.rows[3][1],/72%/);
  assert.ok(result.some(x=>x.layout==='causes'&&x.rows.length===3));
  assert.doesNotMatch(text(result),/ficou fora da meta/);
+ assert.doesNotMatch(text(result),/cadastro no Interact/i);
+ assert.doesNotMatch(indicatorPrompt,/cadastro no Interact/i);
 });
 
 test('Os 62 indicadores mantêm a etapa crítica com dados parciais. Zero não representa um mês em branco',async()=>{
@@ -46,6 +49,7 @@ test('Os 62 indicadores mantêm a etapa crítica com dados parciais. Zero não r
   assert.match(text(blocks),/Faltam medições em fevereiro/);
   assert.match(text(blocks),/Análise do item.*Verificação de eficácia.*Identificação do problema.*Identificação das causas.*Priorização das causas.*Plano de ação/);
   assert.ok(blocks.find(b=>b.layout==='causes').rows.length<=4);
+  assert.match(text(blocks),/com responsáveis, prazos e evidências\. A Fase II apresentará os resultados após a liberação\./);
  }
 });
 test('Não inventar causas ou ações quando as medições confirmadas são estáveis e atendem à meta',async()=>{

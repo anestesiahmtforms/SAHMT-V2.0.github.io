@@ -64,7 +64,7 @@ O serviço monta a análise a cada abertura autorizada, sem alterar o relatório
 2. Contextualize a evolução dos resultados em períodos comparáveis. Para verificar a eficácia anterior, use apenas avaliações já liberadas do mesmo indicador com evidências e nova medição.
 3. Discuta os principais problemas e a razão da prioridade. Quando os resultados sustentarem a conclusão de que não há problema ou oportunidade a trabalhar, mantenha as seções e explique por que não há causa ou ação corretiva a propor.
 4. Para cada problema, confira as possíveis causas no quadro. As hipóteses precisam de verificação. A equipe responde às quatro perguntas e registra obrigatoriamente o que fará, a partir de quando e como acompanhará a mudança.
-5. A gestão consolida as contribuições e define o plano após a participação. O cadastro no Interact é uma tarefa da gestão. A Fase II permanece sob liberação do gestor.
+5. A gestão consolida as contribuições e define o plano após a participação. A Fase II permanece sob liberação do gestor.
 
 ### Participação e resultados
 

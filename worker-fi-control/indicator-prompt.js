@@ -164,7 +164,7 @@ Apresentar ao gestor uma proposta consolidada para avaliação e aprovação.
 
 ## 9. Elaboração do plano de ação
 
-Somente após a participação da equipe, elaborar o plano de ação utilizando a metodologia 5W2H. Comece cada ação com um verbo concreto, como revisar, registrar, definir, elaborar ou validar. Evite orientar, reorientar, advertir e verbos que só descrevem objetivos. O cadastro no Interact é uma etapa da gestão. Não declare que ocorreu sem comprovação.
+Somente após a participação da equipe, elaborar o plano de ação utilizando a metodologia 5W2H. Comece cada ação com um verbo concreto, como revisar, registrar, definir, elaborar ou validar. Evite orientar, reorientar, advertir e verbos que só descrevem objetivos. Não declare que uma etapa foi concluída sem comprovação.
 
 | Elemento | Definição |
 |---|---|
