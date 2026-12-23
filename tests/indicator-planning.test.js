@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSatisfaction} from '../worker-fi-control/satisfaction.js';
-import {nextPlan,plans} from '../worker-fi-control/indicator-planning.js';
+import {nextPlan,plans,reviewCalendar} from '../worker-fi-control/indicator-planning.js';
 import {buildCalendar,validSchedule,monitor} from '../src/indicator-calendar.js';
 import {renderFiControl} from '../src/fi-control-ui.js';
 import {report} from '../src/indicator-planning.js';
@@ -74,7 +74,32 @@ test('O modelo recebe somente os números do plano e depende do orçamento da FI
  };
  const response=await call('review',input,ai);
  assert.equal(response.summary,'Resumo');
+ assert.match(response.balance,/15 janelas de 15 dias/);
+ assert.doesNotMatch(sent,/"dates"|2027-01-18|2027-01-25/);
  assert.ok(settled);
  assert.doesNotMatch(sent,/Nome reservado|Dado privado|img src|uid|sugestão identificada/i);
  assert.equal(db.size,2);
+});
+test('Revisão calcula o intervalo inclusivo e separa marcos de janelas de participação',()=>{
+ const [a,,,b]=buildCalendar(2027);
+ // Um prazo para reavaliar coincide com o fim de uma coleta, sem sobrepor janelas.
+ Object.assign(a.dates,{measure:b.dates.end,second:'2027-06-28',secondEnd:'2027-07-12'});
+ const text=reviewCalendar([a,b]);
+ assert.match(text,/6 janelas de 15 dias/);
+ assert.match(text,/sem sobreposição/i);
+ assert.match(text,/21\/06\/2027/);
+ assert.match(text,/reavaliação/i);
+ assert.match(text,/fim da coleta/i);
+ assert.match(reviewCalendar([{id:a.id,dates:null}]),/sem calendário/i);
+});
+test('Revisão detecta o último dia em comum e respeita períodos editados',()=>{
+ const [a,b]=buildCalendar(2027);
+ b.dates.start=a.dates.firstEnd;
+ const overlap=reviewCalendar([a,b]);
+ assert.match(overlap,/sobreposição entre/i);
+ assert.match(overlap,/Fase I/);
+ assert.match(overlap,/Coleta/);
+ assert.doesNotMatch(overlap,/sem sobreposição|janelas de 15 dias/i);
+ b.dates.start='2027-03-04';
+ assert.match(reviewCalendar([a,b]),/sem sobreposição/i);
 });

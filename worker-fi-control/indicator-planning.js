@@ -1,6 +1,6 @@
 import {fiError} from './store.js';
 import {indicatorPrompt} from './indicator-prompt.js';
-import {buildCalendar,indicators,kind,monitor,title,validSchedule} from '../src/indicator-calendar.js';
+import {buildCalendar,days,indicators,kind,labelDate,monitor,ranges,title,validSchedule} from '../src/indicator-calendar.js';
 import {localDateKey} from '../src/schedule-date.js';
 
 export const plans='functionalIndicatorPlanning';
@@ -61,12 +61,52 @@ async function snapshot(fk,plan,guard){
   return {today,plan,live};
 }
 
+// Count both opening and closing dates. Administrative milestones can share
+// a day without two surveys or participation windows overlapping.
+export function reviewCalendar(cycles){
+  const scheduled=cycles.filter(c=>c.dates);
+  if(!scheduled.length)return 'Histórico sem calendário de participação. Consulte os resultados do exercício.';
+  const windows=scheduled.flatMap(({id,dates})=>ranges.map(([start,end,label])=>({
+    name:label+' de '+title(id),start:dates[start],end:dates[end],length:days(dates[start],dates[end])+1
+  }))).sort((a,b)=>a.start.localeCompare(b.start));
+  const lengths=windows.map(w=>w.length),shortest=Math.min(...lengths),longest=Math.max(...lengths);
+  const duration=shortest===longest?'de '+shortest+' dias cada':'com duração de '+shortest+' a '+longest+' dias';
+  const summary=[windows.length+' janelas '+duration+', contando a abertura e o encerramento.'];
+  const crossings=[];
+  for(let i=0;i<windows.length;i++){
+    const w=windows[i];
+    for(let j=i+1;j<windows.length&&windows[j].start<=w.end;j++){
+      const other=windows[j];
+      crossings.push('Sobreposição entre '+w.name+' e '+other.name+' em '+labelDate(other.start)+'.');
+    }
+  }
+  if(crossings.length)summary.push(...crossings.slice(0,3));
+  else summary.push('Sem sobreposição entre coletas e participações nas duas fases.');
+  const {months,alerts}=monitor(scheduled);
+  const milestones=new Map();
+  for(const month of months)for(const {date,id,label} of month.events){
+    if(!milestones.has(date))milestones.set(date,[]);
+    const task=label==='Reavaliar efetividade'?'reavaliação':label.charAt(0).toLowerCase()+label.slice(1);
+    milestones.get(date).push(task+' de '+title(id));
+  }
+  for(const [date,list] of milestones)if(list.length>1)summary.push(labelDate(date)+' reúne '+list.join(' e ')+'.');
+  for(const {id,dates} of scheduled){
+    const gap=days(dates.measure,dates.second);
+    if(gap<=2)summary.push(title(id)+' tem apenas '+gap+(gap===1?' dia':' dias')+' entre a reavaliação e a Fase II. Reserve tempo para validar as evidências.');
+  }
+  summary.push(...alerts.filter(alert=>!alert.includes(' coincide com ')).slice(0,3));
+  if(scheduled.length<cycles.length)summary.push('Algumas fichas ainda não têm datas.');
+  return summary.join(' ');
+}
+
 // Only the server can form the AI input. No names, free text, survey answers, receipts or identifiable suggestions.
 export function aggregateContext({plan,live}){
-  return {year:plan.year,alerts:monitor(plan.cycles).alerts,cycles:plan.cycles.map((c,i)=>{
+  return {year:plan.year,historical:!!plan.historical,cycles:plan.cycles.map((c,i)=>{
     const s=live[i],metric=indicators[kind(c.id)];
     return {id:c.id,name:title(c.id),metric:metric.metric,lowerIsBetter:!!metric.lower,
-      reference:c.source,baseline:c.baseline,target:c.target,dates:c.dates,
+      reference:c.source,baseline:c.baseline,target:c.target,
+      targetMinusBaselinePP:percent(c.baseline)&&percent(c.target)?Number((c.target-c.baseline).toFixed(2)):null,
+      plannedPriority:['Alta','Atenção'].includes(c.priority)?c.priority:null,
       measurement:s.published&&s.revision===c.measuredRevision?c.measurement:null,
       published:!!s.published,approved:!!s.approved,evaluated:!!s.evaluated,released:!!s.released};
   })};
@@ -137,7 +177,8 @@ export async function planningRequest({actor,action,input,fk,guard,clock,ai}){
   try{
     const response=await ai.model.generate({kind:'indicators',period:key,context:aggregateContext(data)});
     usage=response.usage;
-    const {summary,balance,priorities,attention}=response.data;
+    const {summary,priorities,attention}=response.data;
+    const balance=reviewCalendar(plan.cycles);
     if(![summary,balance,priorities,attention].every(x=>typeof x==='string'&&x.trim()&&x.length<=3600))throw Error();
     return {summary,balance,priorities,attention};
   }catch(e){
