@@ -1,3 +1,4 @@
+import {criticalReview} from './critical-review.js';
 import {quarterFor} from '../src/quarterly-catalog.js';
 import {quarterlyActions,quarterlyRequest,quarterOpen} from './quarterly-indicators.js';
 import {planningActions,planningRequest,plans} from './indicator-planning.js';
@@ -142,12 +143,14 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       // The detailed distributions are never supplied to members or designated managers.
       const body=annual&&admin&&typeof report.adminBody==='string'&&report.adminBody?report.adminBody:report.body;
       const original=JSON.parse(body);
-      const blocks=row.phaseQuestion?.items?resultsForDiscussion(original,period):original;
+      let blocks=row.phaseQuestion?.items?resultsForDiscussion(original,period):original;
       if(annual&&blocks.at(-1)?.text?.startsWith('Registre sua ciência na Fase I.')){
         blocks.at(-1).text='Na Fase I, analise os resultados e as ações propostas antes de responder. Você também pode enviar sugestões. A Fase II apresentará o resultado das melhorias realizadas.';
       }
-      if(row.masterCycle?.diagnosis)blocks.push({type:'h2',text:'O que merece atenção da equipe'},{type:'p',text:row.masterCycle.diagnosis});
       if(reviewOnly)return {period,reviewOnly:true,blocks};
+      if(row.phaseQuestion?.items&&blocks.some(b=>b.type==='bars'||b.type==='chart'||b.type==='table')){
+        blocks=await criticalReview({fk,plans,row,blocks});
+      }else if(row.masterCycle?.diagnosis)blocks.push({type:'h2',text:'O que merece atenção da equipe'},{type:'p',text:row.masterCycle.diagnosis});
       const kinds=['result',...(row.releasedAt||canManage(row)?['actions']:[]),...(canManage(row)?['action','comment']:[])];
       const at=clock(),policies={};
       const keys=[['functionalPerformanceRuntime','current'],...kinds.map(k=>['functionalScoringRules',ruleNames[k]])];

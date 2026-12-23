@@ -55,3 +55,15 @@ Em **Indicadores – SAHMT** ou no planejamento anual, abra **Indicadores trimes
 - As pastas de origem e a pasta Indicadores devem estar ativas para publicar. Para Qmentum, confira também Análises de Indicadores. O rascunho é privado. O administrador confere o diagnóstico e as quatro questões e usa **Ativar e publicar a Fase I**. **Desativar** oculta a edição e conserva as participações e os créditos anteriores. Não há disparo automático de banner.
 - Cada acerto vale 0,25 ponto na Central de Desempenho. A ordem é individual e a correção é imediata. Sugestões opcionais têm avaliação separada. A gestão consolida a participação, aprova o plano 5W2H e registra execução, evidência, nova medição, conclusão e data. A liberação manual da Fase II permite a ciência com crédito único.
 - O planejamento anual e as revisões das cinco fichas não abrem os trimestres. As séries mensais, a análise histórica e a pontuação de outras atividades continuam independentes.
+
+### Sequência da Fase I
+
+O serviço monta a análise a cada abertura autorizada, sem alterar o relatório de origem, a versão das questões ou os recibos de pontuação. A tela apresenta primeiro todos os gráficos e resultados permitidos para o perfil. Depois, segue o Modelo de Análise Crítica do SAHMT.
+
+1. Identifique o indicador, a meta, o período, o resultado e a equipe de análise. A meta proposta para o próximo exercício fica identificada separadamente.
+2. Contextualize a evolução dos resultados em períodos comparáveis. Para verificar a eficácia anterior, use apenas avaliações já liberadas do mesmo indicador com evidências e nova medição.
+3. Discuta os principais problemas e a razão da prioridade. Quando os resultados sustentarem a conclusão de que não há problema ou oportunidade a trabalhar, encerre a análise sem inventar causas.
+4. Para cada problema, confira as possíveis causas no quadro. As hipóteses precisam de verificação. A equipe responde às quatro perguntas e pode enviar sua contribuição ao concluir a última.
+5. A gestão consolida as contribuições e define o plano após a participação. O cadastro no Interact é uma tarefa da gestão. A Fase II permanece sob liberação do gestor.
+
+Para reverter a apresentação, restaure o aplicativo e o serviço FI da versão anterior. Não apague os resultados ou os recibos das fases.

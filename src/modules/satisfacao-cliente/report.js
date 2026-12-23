@@ -10,7 +10,9 @@ export function renderReport(doc,blocks,period){
   const header=make('header','','sat-cover');
   const cycle=period.startsWith('tri-')?period.split('-')[2]+'º trimestre de '+period.split('-')[1]:
     period.startsWith('pessoas-')?'Ciclo '+period.split('-')[1]:period.slice(-1)+'º semestre de '+period.slice(0,4);
+  const structured=blocks.some(b=>b.part==='analysis');
   header.append(make('span',cycle,'sat-edition'));
+  if(structured)header.append(make('strong','1. Gráficos e resultados','sat-stage'));
   article.append(header);
   let section=header,figure,heading='';
   for(const block of blocks){
@@ -19,7 +21,8 @@ export function renderReport(doc,blocks,period){
     else if(type==='h2'){
       section=make('section');
       heading=text;
-      section.append(make('h3',text));
+      if(block.part==='analysis')section.className='sat-critical';
+      section.append(make('h3',block.part==='analysis'?'2. '+text:text));
       article.append(section);
     }else if(type==='h3')section.append(make('h4',text));
     else if(type==='p'){
@@ -53,11 +56,20 @@ export function renderReport(doc,blocks,period){
     }else if(type==='caption'&&figure){
       figure.append(make('figcaption',text));
       figure=null;
+    }else if(type==='table'&&block.layout==='identity'){
+      const details=make('dl','','sat-identity');
+      for(const [name,value] of block.rows){
+        const line=make('div');
+        line.append(make('dt',name),make('dd',value));
+        details.append(line);
+      }
+      section.append(details);
     }else if(type==='table'){
       const wrapper=make('div','', 'sat-table');
+      if(block.layout==='causes')wrapper.classList.add('sat-causes');
       wrapper.tabIndex=0;
       wrapper.setAttribute('role','region');
-      wrapper.setAttribute('aria-label',heading);
+      wrapper.setAttribute('aria-label',block.layout==='causes'?'Quadro de causas por problema':heading);
       const table=make('table'),head=make('thead'),body=make('tbody');
       if(block.rows[0].length>=4)wrapper.classList.add('sat-wide');
       for(const [i,row] of block.rows.entries()){
@@ -65,7 +77,10 @@ export function renderReport(doc,blocks,period){
         for(const [j,cell] of row.entries()){
           const td=make(!i||!j?'th':'td',cell);
           if(!i||!j)td.scope=i?'row':'col';
-          if(i)td.dataset.label=block.rows[0][j];
+          if(i){
+            td.dataset.label=block.rows[0][j];
+            if(block.layout==='causes')td.prepend(make('strong',block.rows[0][j],'sat-cell-label'));
+          }
           tr.append(td);
         }
         (i?body:head).append(tr);

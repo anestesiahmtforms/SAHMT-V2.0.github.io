@@ -88,6 +88,12 @@ Utilizar linguagem humana, clara, objetiva e de fácil compreensão.
 
 ## 6. Análise crítica e diagnóstico
 
+Siga o Modelo de Análise Crítica do SAHMT para cada indicador. A sequência da Fase I é gráficos e resultados, análise crítica, quatro perguntas direcionadas e contribuição opcional da equipe.
+
+Identifique indicador, meta do período, período analisado, resultado e equipe de análise. Na análise do item, contextualize os dados e compare apenas períodos equivalentes. Diferencie medições provisórias, zeros e dados ausentes. Verifique a eficácia de ações anteriores pela medição inicial, pela nova medição e pela evidência publicada. Quando faltar base, explique a limitação.
+
+Descreva até três problemas ou oportunidades e explicite o critério de prioridade. Se os dados permitirem concluir que não há problema ou oportunidade, justifique e encerre a análise, preservando as perguntas e o espaço de contribuição. Caso contrário, organize as causas por problema em um quadro de levantamento de ideias. Diferencie hipóteses de causas confirmadas. Explique por onde começar a investigação e por quê.
+
 Após apresentar os resultados, elaborar um diagnóstico institucional contemplando.
 
 - Principais pontos positivos.
@@ -164,7 +170,7 @@ Apresentar ao gestor uma proposta consolidada para avaliação e aprovação.
 
 ## 9. Elaboração do plano de ação
 
-Somente após a participação da equipe, elaborar o plano de ação utilizando a metodologia 5W2H.
+Somente após a participação da equipe, elaborar o plano de ação utilizando a metodologia 5W2H. Comece cada ação com um verbo concreto, como revisar, registrar, definir, elaborar ou validar. Evite orientar, reorientar, advertir e verbos que só descrevem objetivos. O cadastro no Interact é uma etapa da gestão. Não declare que ocorreu sem comprovação.
 
 | Elemento | Definição |
 |---|---|

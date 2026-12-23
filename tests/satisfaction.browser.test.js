@@ -357,6 +357,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
     const options=page.getByRole('radio');
     await options.first().waitFor();
     assert.equal(await options.count(),4);
+    assert.equal(await page.getByLabel('Interação e sugestões').count(),0);
     assert.equal(await page.locator('.sat-answer').count(),0);
     assert.ok(await page.getByRole('button',{name:'Confirmar resposta'}).isDisabled());
     await page.getByRole('radio',{name:i===1?/Reuniões/:/Pausas com cobertura/}).check();
@@ -377,6 +378,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   assert.match(await page.locator('.sat-quiz-progress').innerText(),/0,75/);
   await page.locator('.sat-quiz-review summary').click();
   assert.equal(await page.locator('.sat-quiz-review article').count(),4);
+  assert.ok(await page.getByText('4. Sua contribuição',{exact:true}).isVisible());
   const invite=page.getByText('Qual ação de melhoria você prioriza para estes resultados dos indicadores?',{exact:true});
   assert.equal(await invite.isVisible(),true);
   await page.getByLabel('Interação e sugestões').fill('Proponho combinar as pausas no início do turno.');

@@ -1,0 +1,214 @@
+import {indicators,kind} from '../src/indicator-calendar.js';
+import {quarterFor,quarterKey,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
+
+const heading=(text,part)=>({type:'h2',text,part});
+const p=text=>({type:'p',text});
+const label=text=>({type:'h3',text});
+const problem=(name,process,check)=>({name,process,check});
+const percent=n=>Number.isFinite(n)&&n>=0;
+const monthName=label=>label.toLocaleLowerCase('pt-BR');
+const pp=n=>Math.abs(n).toLocaleString('pt-BR',{maximumFractionDigits:6})+
+ (Math.abs(n)<=1?' ponto percentual':' pontos percentuais');
+const change=(first,last)=>Math.abs(last-first)<1e-9?'a taxa ficou igual':
+ (last>first?'a taxa subiu ':'a taxa caiu ')+pp(last-first);
+
+// Compare only the same indicator across neighboring editions. A published evaluation
+// may be quoted after release. Draft actions, identities and suggestions stay private.
+export function priorPeriod(period){
+ const item=quarterFor(period);
+ if(item)return quarterKey(item.year-Number(item.q===1),item.q===1?4:item.q-1,item.id);
+ if(period.startsWith('pessoas-'))return period.replace(/20\d\d/,year=>String(Number(year)-1));
+ return period.endsWith('-2')?period.slice(0,4)+'-1':(Number(period.slice(0,4))-1)+'-2';
+}
+
+async function previousEffect(fk,period){
+ const prior=priorPeriod(period);
+ const unavailable='Não há avaliação de uma ação do período anterior publicada para este indicador. Ainda não é possível concluir se houve efeito.';
+ if(Number(prior.match(/20\d\d/)?.[0])<2026)return unavailable;
+ const key=['functionalSatisfaction',prior];
+ const [status]=await fk.getMany([key],['enabled','period','releasedAt']);
+ if(!status?.enabled||!status.releasedAt||status.period!==prior)return unavailable;
+ const [past]=await fk.getMany([key],['enabled','period','releasedAt','masterCycle.plan','masterCycle.effect']);
+ const {plan,effect}=past?.masterCycle||{};
+ if(!past?.enabled||past.period!==prior||past.releasedAt!==status.releasedAt||!plan||!effect?.evidence||
+    !effect.assessment||![plan.before,plan.goal,effect.after].every(percent))return unavailable;
+ const achieved=plan.direction==='up'?effect.after>=plan.goal:effect.after<=plan.goal;
+ return 'Na avaliação anterior, a gestão registrou a ação “'+plan.what+'”. A medição passou de '+rate(plan.before)+' para '+
+  rate(effect.after)+'. A meta de '+rate(plan.goal)+(achieved?' foi atingida.':' não foi atingida.')+' Avaliação da gestão. '+effect.assessment;
+}
+
+// Keep all source figures, captions, denominators and data protections. Move
+// interpretation to the analysis, including prose embedded between NPS charts.
+export function splitEvidence(blocks){
+ const evidence=[],reading=[];
+ let summary=false,interpretation=false,proposal=false;
+ for(const block of blocks){
+  const text=block.text?.trim()||'';
+  if(block.type==='h2'){
+   proposal=/^(?:\d+[. ·-]*)?(?:Proposta de ação|Plano de ação prioritário|Metas de acompanhamento)/i.test(text);
+   summary=/^(?:\d+[. ·-]*)?(?:Análise geral|Análise crítica|Diagnóstico da equipe|Conclusão executiva)/i.test(text);
+   interpretation=false;
+   if(summary)continue;
+  }
+  if(proposal)continue;
+  if(block.type==='h3')interpretation=/^(Pontos fortes|Principal oportunidade|Fragilidades|Oportunidades de melhoria)/i.test(text);
+  if(block.type==='p'&&/^Assuntos de nutrição.*devem ser encaminhados/i.test(text)){
+   reading.push(p('Os comentários sobre alimentação, privacidade, acompanhantes e conforto envolvem também outros setores do hospital.'));
+   continue;
+  }
+  if(['bars','chart','caption','table'].includes(block.type))evidence.push(block);
+  else if((block.type==='p'||block.type==='h3')&&(summary||interpretation||/^Análise\s*:/i.test(text))){
+   reading.push({...block,text:text.replace(/^Análise\s*:\s*/i,'')});
+  }else evidence.push(block);
+ }
+ return {evidence,reading};
+}
+
+const surveyPrompts={
+ customer:[
+  problem('Clareza das orientações para a recuperação','O momento e a forma de explicar os cuidados podem dificultar a compreensão.','A equipe consegue conferir o que o paciente entendeu antes da saída?'),
+  problem('Experiência durante a recuperação','As dificuldades podem se concentrar em uma etapa da recuperação.','Os registros distinguem dificuldades na recuperação de dúvidas sobre cuidados depois da alta?')
+ ],
+ epidemiological:[
+  problem('Dificuldade para fazer pausas','Horários com pouca cobertura podem dificultar as pausas.','As pausas mudam conforme o turno ou a duração da jornada?'),
+  problem('Tempo disponível para dormir','Intervalos curtos entre jornadas podem reduzir o tempo de descanso.','O período pesquisado incluiu mais plantões que o habitual?')
+ ],
+ climate:[
+  problem('Condições de trabalho e bem-estar','A distribuição das demandas pode deixar pouco espaço para recuperação.','Em que turnos a equipe sente mais dificuldade para equilibrar as tarefas?')
+ ],
+ stress:[
+  problem('Cansaço físico e dificuldade de recuperação','A sequência de turnos pode limitar a recuperação física.','A semana avaliada foi típica em relação à carga de trabalho?'),
+  problem('Dificuldade para desligar a mente','Pendências do turno podem prolongar a preocupação depois da saída.','O que a equipe observa na passagem de um turno para o outro?')
+ ]
+};
+
+async function surveyAnalysis(fk,plans,row,blocks){
+ const year=Number(row.period.match(/20\d\d/)[0]),key=kind(row.period),metric=indicators[key];
+ const [plan]=await fk.getMany([[plans,String(year)]],['year','historical','cycles']);
+ const c=plan?.year===year&&plan.cycles?.find(x=>x.id===row.period);
+ const measured=c?.measuredRevision===row.revision&&percent(c?.measurement);
+ const historical=!!plan?.historical;
+ const period=key==='customer'?row.period.slice(-1)+'º semestre de '+year:'Ciclo de '+year;
+ const result=measured?metric.metric+' · '+rate(c.measurement):blocks.find(b=>b.type==='p'&&/^Resultado geral de/.test(b.text))?.text||'Ver a distribuição das respostas nos gráficos.';
+ const target=percent(c?.target)&&(!historical||measured)?(metric.lower?'≤ ':'≥ ')+rate(c.target)+
+   (historical?' · proposta para '+(year+1):' · planejamento de '+year):'Sem meta registrada para o período.';
+ const previous=measured&&!historical&&percent(c.baseline)&&c.source===row.period.replace(String(year),String(year-1));
+ const comparison=previous?'Em relação à referência de '+(year-1)+' ('+rate(c.baseline)+'), '+change(c.baseline,c.measurement)+'.':
+  'A coleta apresenta um retrato do período. Não há uma série mensal comparável para afirmar se o resultado melhorou ou piorou.';
+ const gap=measured&&percent(c.target)?(metric.lower?c.measurement-c.target:c.target-c.measurement):null;
+ let note='';
+ if(gap!==null){
+  note=historical?'A meta proposta para '+(year+1)+' serve de referência para o próximo ciclo. ':
+   'O resultado '+(gap>0?'ficou fora da meta. ':'ficou dentro da meta. ');
+  if(gap>0)note+='Para chegar a esse valor, a diferença é de '+pp(gap)+'.';
+ }
+ // Specific themes only belong to the reviewed 2026 report. Do not reuse
+ // last year's findings as the diagnosis for a new collection.
+ const known=historical&&year===2026&&measured&&c.sourceRevision===row.revision&&row.masterCycle?.diagnosis;
+ const problems=known?surveyPrompts[key]:
+   [problem('Verificar a distribuição das respostas sobre '+metric.metric.toLocaleLowerCase('pt-BR'),
+    'A composição do grupo ou a época da coleta podem ter influenciado as respostas.',
+    'As perguntas e a composição da equipe foram comparáveis entre as coletas?')];
+ return {period,result,target,name:blocks.find(b=>b.type==='title')?.text||metric.name,
+  comparison:[comparison,note].filter(Boolean).join(' '),problems,
+  criterion:known?({
+   customer:'A ordem segue o número de respostas negativas por quesito. Uma pessoa pode ter assinalado mais de uma dificuldade.',
+   epidemiological:'Os dois temas têm a mesma frequência. As pausas vêm primeiro porque a equipe pode discutir a organização dos turnos diretamente.',
+   climate:'A prioridade é a dimensão com menor média. A comparação considera também a proporção de respostas favoráveis.',
+   stress:'A dimensão de maior média vem primeiro. A frequência das dificuldades de recuperação também pesa na escolha.'
+  })[key]:'A prioridade é entender a frequência das respostas desfavoráveis e sua relação com o resultado geral.'};
+}
+
+const probes={
+ QM01:'Que circunstâncias levaram à mudança de técnica no mês em destaque?',
+ QM02:'Quais informações estavam disponíveis antes do procedimento e quais surgiram durante a anestesia?',
+ QM03:'Houve casos elegíveis em todos os meses registrados?',
+ QM04:'Os registros distinguem encaminhamentos previstos e não previstos?',
+ QM05:'A observação dos sintomas cobriu o mesmo intervalo em todos os meses?',
+ QM06:'Em que momento da recuperação a dor foi registrada com maior frequência?',
+ QM07:'Quais casos entraram no acompanhamento do controle glicêmico?',
+ QM08:'A frequência das verificações foi semelhante nos meses comparados?',
+ QM09:'A temperatura foi registrada nos mesmos momentos em todos os meses?',
+ QM10:'Em que etapa ocorreram os eventos e como foram classificados?',
+ QM11:'A duração do acompanhamento foi a mesma nos períodos avaliados?',
+ QM12:'Como os procedimentos eletivos foram incluídos na contagem de consultas?',
+ QM13:'Em quais etapas o registro da classificação de risco pode ficar incompleto?',
+ QM14:'Quais tipos de evento apareceram com mais frequência nos registros de saída?',
+ QM15:'O acompanhamento incluiu todas as pessoas elegíveis até 48 horas?',
+ QM16:'O acompanhamento incluiu todas as pessoas elegíveis até 30 dias?',
+ QM17:'Qual critério de conformidade teve mais divergências no período?',
+ QM18:'Em que etapa do protocolo se concentram os registros incompletos?'
+};
+
+function quarterlyAnalysis(item,blocks){
+ const labels=quarterLabels(item.q);
+ const rows=blocks.find(b=>b.type==='bars')?.rows||[];
+ const values=labels.map(name=>rows.find(r=>r.label===name)?.value);
+ const months=values.slice(0,3).map((value,i)=>({name:monthName(labels[i]),value})).filter(m=>percent(m.value));
+ const [,,,total,prior]=values,provisional=blocks.some(b=>b.type==='p'&&/^Resultados provisórios/i.test(b.text));
+ const target=goal(item),known=percent(item.target)&&item.direction;
+ const gap=value=>(item.direction==='lower'?1:-1)*(value-item.target);
+ const outside=value=>percent(value)&&known&&(gap(value)>0||(!item.inclusive&&gap(value)===0));
+ const worse=months.filter(m=>outside(m.value));
+ const first=months[0],last=months.at(-1);
+ const comparison=[];
+ if(months.length>1)comparison.push('De '+first.name+' a '+last.name+', '+change(first.value,last.value)+' ('+rate(first.value)+' para '+rate(last.value)+').');
+ else comparison.push('Faltam medições mensais para comparar a evolução dentro do trimestre.');
+ if(percent(total)&&percent(prior))comparison.push('Em relação ao trimestre anterior ('+rate(prior)+'), '+change(prior,total)+'.');
+ else comparison.push('Ainda não há dois trimestres com resultados consolidados comparáveis.');
+ const result=percent(total)?rate(total):months.length?months.map(m=>m.name+' '+rate(m.value)).join(', ')+'. Sem consolidado trimestral.':'Sem medição no período.';
+ const problems=[];
+ const signal=worse.length||outside(total);
+ const worsening=known&&months.length>1&&gap(last.value)>gap(first.value);
+ const previousWorse=known&&percent(total)&&percent(prior)&&gap(total)>gap(prior);
+ if(signal||worsening||previousWorse){
+  const issue=worse.length?'Taxa fora da referência de '+target+' em '+worse.map(m=>m.name).join(', '):
+    outside(total)?'Consolidado fora da referência':previousWorse?'Variação desfavorável entre os trimestres':'Variação desfavorável entre '+first.name+' e '+last.name;
+  problems.push(problem(issue,'O volume, o perfil dos casos ou a forma de registro podem ter mudado entre os meses.',
+    probes[item.id]||'O que mudou no processo nos períodos em que o resultado foi menos favorável?'));
+ }
+ if(months.length<3||!percent(total)||provisional||!known){
+  const missing=labels.slice(0,3).filter((_,i)=>!percent(values[i])).map(monthName);
+  const issue=missing.length?'Faltam medições em '+missing.join(' e '):provisional?'Resultado provisório que precisa de validação':
+    !percent(total)?'Falta o consolidado do trimestre':'Falta definir a meta';
+  problems.push(problem(issue,missing.length?'Pode ter faltado o registro ou pode não ter havido casos elegíveis.':
+   !known&&percent(total)&&!provisional?'A referência pode ainda não ter sido pactuada.':
+   'Pode haver pendências de conferência dos registros ou dos critérios de inclusão.',
+   missing.length?'Houve casos elegíveis nos meses sem medição?':
+   (!signal&&!worsening&&!previousWorse&&probes[item.id])||'A equipe conferiu os registros e a base de cálculo dos três meses?'));
+ }
+ const criterion=signal?'A prioridade considera quantos meses tiveram desvio e a distância até a referência de '+target+'.':
+   worsening||previousWorse?'A tendência desfavorável merece investigação, mesmo quando a meta ainda é atendida.':
+   problems.length?'A prioridade é a qualidade das informações. Sem uma base comparável, uma variação isolada pode levar a uma conclusão errada.':
+   'Os três meses e o consolidado estão dentro da referência, sem piora entre o início e o fim da série. Não foi identificado problema que justifique um plano de ação neste ciclo.';
+ return {name:item.title,period:item.label,target,result:(provisional?'Provisório · ':'')+result,comparison:comparison.join(' '),criterion,problems};
+}
+
+export async function criticalReview({fk,plans,row,blocks}){
+ const quarter=quarterFor(row.period);
+ const {evidence,reading}=splitEvidence(blocks);
+ const review=quarter?quarterlyAnalysis(quarter,evidence):await surveyAnalysis(fk,plans,row,evidence);
+ const {name,period,target,result,comparison,criterion,problems}=review;
+ const effect=await previousEffect(fk,row.period);
+ const sections=[...evidence,heading('Análise crítica','analysis'),
+  {type:'table',layout:'identity',rows:[['Indicador',name],['Meta',target],['Período analisado',period],
+    ['Resultado',result],['Equipe de análise','Efetivos, residentes e substitutos do SAHMT']]},
+  label('Análise do item'),...reading];
+ if(row.masterCycle?.diagnosis)sections.push(p(row.masterCycle.diagnosis));
+ sections.push(p(comparison),label('Verificação de eficácia das ações implantadas'),p(effect),
+  label('Identificação do problema'),p(criterion));
+ if(!problems.length)return sections;
+ for(const [i,issue] of problems.entries())sections.push(p((i+1)+'. '+issue.name));
+ const rank=problems.length>1?'O primeiro item merece atenção pela frequência ou pelo impacto do resultado. ':'';
+ const priority=quarter&&problems[0].name.startsWith('Faltam medições')?
+  'A primeira hipótese a verificar é uma lacuna de registro. Sem confirmar se houve casos elegíveis, não podemos interpretar os meses em branco.':
+  'Para avaliar a hipótese sobre “'+problems[0].name+'”, comece por esta pergunta. '+problems[0].check;
+ sections.push(label('Identificação das causas'),
+  {type:'table',layout:'causes',rows:[['Problema ou oportunidade','Possíveis causas para discutir em equipe','O que conferir'],
+    ...problems.map(v=>[v.name,v.process,v.check])]},
+  label('Priorização das causas'),
+  p(rank+priority+' A equipe ainda precisa confirmar as causas. Dê prioridade à que explicar mais ocorrências ou tiver maior impacto.'),
+  label('Plano de ação'),
+  p(row.releasedAt?'A gestão já liberou o resultado das ações. Consulte a Fase II.':row.masterCycle?.closedAt?'A gestão encerrou as contribuições. As ações e a avaliação de eficácia serão apresentadas na Fase II.':'Depois das contribuições, a gestão avaliará as causas e definirá as ações com responsáveis, prazos e evidências. O cadastro no Interact cabe à gestão. A Fase II apresentará os resultados após a liberação.'));
+ return sections;
+}

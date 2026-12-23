@@ -319,6 +319,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     const section=make('section','','sat-box sat-participation');
     const quiz=state.phaseI;
     const complete=quiz&&!quiz.next;
+    if(quiz&&state.blocks?.some(b=>b.part==='analysis'))section.append(make('h3','3. Perguntas direcionadas','sat-stage'));
     const q=quiz?(reviewAnswer||complete?quiz.feedback.at(-1):quiz.next):state.question;
     if(!q||q.closed){
       section.append(make('p',q?.closed?'Você já participou desta edição.':'A pergunta desta edição ainda não foi publicada.'));
@@ -393,7 +394,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         section.append(review);
       }
       if(state.cycle?.closed){
-        section.append(make('p','O período para sugestões foi encerrado.'));
+        section.append(make('h3','4. Sua contribuição','sat-stage'),make('p','O período para sugestões foi encerrado.'));
         main.append(section);
         return;
       }
@@ -408,6 +409,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       const invite=make('p','Qual ação de melhoria você prioriza para estes resultados dos indicadores?','sat-team-invite');
       invite.id='sat-team-invite';
       input.setAttribute('aria-describedby',invite.id);
+      if(quiz)form.append(make('h3','4. Sua contribuição','sat-stage'));
       form.append(invite);
       form.append(label,make('small','A equipe verá seu nome e sua sugestão. A gestão poderá pontuá-la mesmo em caso de erro. Evite identificar pacientes ou colegas.'),send);
       section.append(form);
@@ -527,8 +529,12 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     section.append(make('h3','INTERAÇÃO DA EQUIPE'),phase(phaseI,state.manage&&!state.question&&!state.phaseI?'questions':'participation',firstDone,
       state.manage&&!state.question&&!state.phaseI?'Publicar questões da Fase I':firstStatus,!state.manage&&!state.question&&!state.phaseI),
       phase(phaseII,state.manage?'manage':'actions',secondDone,release+' · '+(state.manage&&!state.released?'Gerenciar ação e responsável':secondStatus),!state.manage&&!state.released));
+    if(state.phaseI){
+      const first=section.querySelector('.sat-phase');
+      first.append(make('span',firstDone?'Rever respostas e contribuições':'3. Perguntas direcionadas'));
+    }
     main.append(paper,section);
-    feed();
+    if(!state.phaseI||firstDone||state.manage)feed();
   }
   function selectPeople(){
     const select=make('select');

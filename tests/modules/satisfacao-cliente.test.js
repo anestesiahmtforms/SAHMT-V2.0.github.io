@@ -78,7 +78,7 @@ test('Trimestres independentes com rascunho privado, quatro acertos, plano, libe
  await assert.rejects(team('open',{period:'tri-2026-3-QM01'}),/UNPUBLISHED/);
  await assert.rejects(admin('quarter.draft',{version:2,values}),/CHANGED/);
  const view=await team('open');
- assert.equal(view.blocks.at(-1).text,draft.draft.diagnosis);
+ assert.ok(view.blocks.some(block=>block.text===draft.draft.diagnosis));
  assert.equal(view.blocks.find(b=>b.type==='bars').rows[0].value,0);
  assert.equal(view.phaseI.next.correct,undefined);
  assert.equal(view.phaseI.next.explanation,undefined);
