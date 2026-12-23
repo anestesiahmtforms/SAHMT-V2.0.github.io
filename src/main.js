@@ -1710,7 +1710,7 @@ async function loadModule(route) {
     const [consultationsAllowed,functionalAccess,analysisDelegate]=await Promise.all([
       !groupRegistrations&&(can('admin')||(typeof folderSwitches==='undefined'||folderSwitches.automatic('consultas'))&&readConsultationsAccess({uid,email:session.user.email,isCurrent:currentHub}).catch(()=>false)),
       functionalEnabled?(groupRegistrations||typeof folderSwitches!=='undefined'&&!folderSwitches.automatic('funcional')?{allowed:true}:getFunctionalAccess(session)):{allowed:false},
-      typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&deployment.target==='FA'&&!fiAdministrator
+      typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&deployment.target==='FA'&&!fiAdministrator&&!participantOnly
         ?import('./fi-control-client.js').then(({readFiReviewAccess})=>readFiReviewAccess(uid))
           .then(access=>access.some(Boolean)).catch(()=>false):false
     ]);
@@ -5740,7 +5740,7 @@ async function render() {
     const searchOnly=requestedRoute==='fi-search';
     const pilot=!fiAdminControlEnabled&&typeof fiPilotEnabled!=='undefined'&&fiPilotEnabled;
     const fiAdministrator=session.accountMode!=='team'&&can('admin');
-    if((!fiAdminControlEnabled&&(!pilot||searchOnly))||((pilot||searchOnly)&&session.accountMode==='team')||
+    if((!fiAdminControlEnabled&&(!pilot||searchOnly))||session.accountMode==='team'||
       (pilot&&!fiAdministrator)||session.profile?.active!==true||session.profile?.access!==true){navigate('home');return;}
     if(deployment.target!=='FA'){navigate(requestedRoute);return;}
     const uid=session.user.uid,isCurrent=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;

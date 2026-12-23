@@ -89,8 +89,9 @@ function resultsForDiscussion(blocks,period){
   }
   return results;
 }
+const mayManage=(row,actor,admin)=>!actor.participantOnly&&(admin||row.manager?.uid===actor.uid);
 function view(row,actor,admin,receipt,now){
-  const manage=admin||row.manager?.uid===actor.uid;
+  const manage=mayManage(row,actor,admin);
   const item=({id,uid,name,text,stage,finishedAt,outcome,points,at})=>({
     id,name,text,stage,at,finishedAt,outcome,mine:uid===actor.uid,
     ...(manage||uid===actor.uid?{points}:{}),canScore:manage&&uid!==actor.uid&&points==null
@@ -139,7 +140,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       reviewOnly=true;
     }
     const stateKey=[periods,period],receiptKey=[receipts,hash(period,uid)];
-    const canManage=row=>admin||row.manager?.uid===uid;
+    const canManage=row=>mayManage(row,actor,admin);
     if(op==='open'){
       const [row,report,receipt]=await fk.getMany([stateKey,[reports,period],receiptKey]);
       checkPeriod(row,period);

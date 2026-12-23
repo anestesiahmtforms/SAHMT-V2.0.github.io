@@ -5,6 +5,8 @@ import {createFiControlWorker,pilotAccess} from '../worker-fi-control/worker.js'
 import {createFiActorVerifier} from '../worker-fi-control/identity.js';
 import {createFiStore} from '../worker-fi-control/store.js';
 import {getFiCatalogueOnDemand,catalogCollections} from '../worker-fi-control/catalog-index.js';
+import {createAccountMode} from '../src/account-mode.js';
+import {ADMINS} from '../communication/domain.js';
 import {readFiReviewAccess,createFiControlRequest} from '../src/fi-control-client.js';
 import {createFiReadBudget,createFiRequestQuota} from '../worker-fi-control/read-budget.js';
 import {addFiCutoverRules} from '../scripts/lib/fi-cutover-rules.js';
@@ -13,6 +15,64 @@ const origin='https://anestesiahmtforms.github.io';
 const actor={uid:'fa-user',fiUid:'fi-user',email:'person@example.test',profile:{uid:'fi-user',email:'person@example.test',active:true,access:true}};
 function budgetStore(){const rows=new Map();const get=async(c,id)=>structuredClone(rows.get(c+'/'+id)||null);let pending=Promise.resolve();return {get,transaction(fn){const next=pending.then(async()=>{const writes=[];const result=await fn({get,getMany:keys=>Promise.all(keys.map(([c,id])=>get(c,id))),set:(c,id,value)=>writes.push([c+'/'+id,structuredClone(value)])});for(const [k,v]of writes)rows.set(k,v);return result;});pending=next.catch(()=>{});return next;}};}
 const request=(body={action:'search',input:{query:'protocolo'}},headers={})=>new Request('https://fi.test/v1/control',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Authorization:'Bearer proof',...headers},body:JSON.stringify(body)});
+test('Efetivos binds the FI request to the current mode and cancels in-flight administrator reads',{timeout:3000},async()=>{
+ const email=ADMINS[0],uid=actor.uid;
+ const session={status:'signed-in',user:{email,uid,emailVerified:true},profile:{email,uid,role:'administrador_app',active:true,access:true}};
+ const mode=createAccountMode();
+ assert.equal(mode.update(session).accountMode,'administrator');
+ const bodies=[];
+ let resolveStarted;
+ const started=new Promise(resolve=>{resolveStarted=resolve;});
+ const create=()=>createFiControlRequest({uid,getIdToken:async()=>'proof',fetchImpl:async(url,{body,signal})=>{
+  bodies.push(JSON.parse(body));
+  if(bodies.length===1)return new Promise((_,reject)=>{
+   signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true});
+   resolveStarted();
+  });
+  return Response.json({ok:true});
+ }});
+ const before=create(),pending=before('satisfaction.open',{period:'2026-1'});
+ await started;
+ mode.select('team');
+ await assert.rejects(pending,/cancelled/);
+ await assert.rejects(before('satisfaction.open'),/SESSION_CHANGED/);
+ const during=create();
+ assert.deepEqual(await readFiReviewAccess(uid,{},()=>assert.fail('unexpected administrative lookup')),[false,false]);
+ await during('satisfaction.open',{period:'2026-1'});
+ assert.deepEqual(bodies[1],{action:'satisfaction.open',input:{period:'2026-1'},accountMode:'team'});
+ const stale=createFiControlRequest({uid,getIdToken:async()=>'proof',fetchImpl:async()=>Response.json({manage:true})});
+ await assert.rejects(stale('satisfaction.open'),/FI_FORBIDDEN/);
+ mode.select('administrator');
+ await assert.rejects(during('satisfaction.open'),/SESSION_CHANGED/);
+ await create()('satisfaction.open',{period:'2026-1'});
+ assert.deepEqual(bodies[2],bodies[0]);
+ assert.equal(session.profile.role,'administrador_app');
+ mode.update({status:'signed-out'});
+});
+test('FI only accepts a reduction to team privileges, never administrative or delegated actions in this mode',async()=>{
+ const authenticated={...actor,profile:{...actor.profile,role:'administrador_app',permissions:{admin:true}}};
+ const seen=[];
+ const worker=createFiControlWorker({verifyActor:async()=>authenticated,buildServices:()=>({dispatch:async person=>{
+  seen.push(person);return {ok:true};
+ }})});
+ const call=(action,accountMode)=>worker.fetch(request({action,accountMode,input:{}}),{FI_CONTROL_ENABLED:'true'});
+ for(const bad of ['administrator','manager',false,null,{}])assert.equal((await call('satisfaction.open',bad)).status,400);
+ for(const action of ['satisfaction.open','satisfaction.answer','satisfaction.comment','satisfaction.ack','satisfaction.phaseStatus','satisfaction.quarter.list','quiz.start','actions.finalList']){
+  assert.equal((await call(action,'team')).status,200,action);
+  const scoped=seen.at(-1);
+  assert.equal(scoped.uid,authenticated.uid);
+  assert.equal(scoped.email,authenticated.email);
+  assert.equal(scoped.participantOnly,true);
+  assert.notEqual(scoped.profile.role,'administrador_app');
+  assert.equal(scoped.profile.permissions?.admin,undefined);
+ }
+ for(const action of ['actions.access','actions.update','contributions.access','folders.publish','quiz.bank','satisfaction.phaseCatalog',
+  'satisfaction.people','satisfaction.manager','satisfaction.groupGrade','satisfaction.closePhase','satisfaction.quarter.toggle','satisfaction.plan.status']){
+  assert.equal((await call(action,'team')).status,403,action);
+ }
+ assert.equal((await call('satisfaction.open')).status,200);
+ assert.equal(seen.at(-1).profile.permissions.admin,true);
+});
 test('FI rejects origin, authentication and unknown input before service execution',async()=>{
  let executions=0;
  const worker=createFiControlWorker({verifyActor:async r=>{if(r.headers.get('Authorization')!=='Bearer proof')throw Object.assign(Error('FI_UNAUTHENTICATED'),{status:401});return actor;},buildServices:()=>({dispatch:async()=>{executions++;return {ok:true};}})});

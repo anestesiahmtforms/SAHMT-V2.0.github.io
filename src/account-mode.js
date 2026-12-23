@@ -3,7 +3,7 @@ import {governanceSessionReady} from './governance-access.js';
 const modeEmail = 'wx2064@gmail.com';
 const storageKey = 'sahmt.team-mode-uid';
 const teamPermissions = Object.freeze(Object.fromEntries([
-  'scheduleRead', 'eventsRead', 'labelsRead', 'labelsWrite', 'checklistRead', 'checklistWrite',
+  'managementRead', 'scheduleRead', 'eventsRead', 'labelsRead', 'labelsWrite', 'checklistRead', 'checklistWrite',
   'checklistSign', 'trainingsRead', 'notificationsRead', 'occurrencesWrite'
 ].map(permission => [permission, true])));
 
@@ -14,7 +14,11 @@ export function effectiveModeProfile(profile, operationalModule = '') {
       (profile.permissions?.[permission] ?? (profile.permissions?.admin === true || profile.role === 'administrador_app')) === true)
       .map(permission=>[permission,true]))
     : teamPermissions;
-  return {...profile,role:'anestesiologista',permissions};
+  // The FA baseline for ordinary effective members is the temporario role.
+  // Keep identity and personal settings without inheriting any management grants.
+  const {uid,email,displayName,name,sigla,phone,active,access,appUpdateRequest}=profile;
+  return {uid,email,displayName,name,sigla,phone,active,access,appUpdateRequest,
+    role:'temporario',memberCategories:['EFETIVO'],permissions};
 }
 
 function hasModeSelector(session) {
@@ -22,7 +26,17 @@ function hasModeSelector(session) {
     (session.profile.role === 'administrador_app' || session.profile.permissions?.admin === true);
 }
 
-// This is an app view. The authenticated Firebase identity and server grants stay with the account.
+// A tab may change mode while the Firebase user stays the same. Invalidate
+// requests on each transition, including administrator -> team -> administrator.
+let scope;
+export const accountRequestScope=uid=>uid && scope?.uid===uid ? scope : undefined;
+function bindScope(session) {
+  const mode=session?.accountMode,uid=session?.user?.uid;
+  if(scope?.uid===uid && scope?.mode===mode)return;
+  const previous=scope;
+  scope=mode&&uid?{uid,mode,controller:new AbortController()}:undefined;
+  previous?.controller.abort();
+}
 export function createAccountMode() {
   let authenticated;
   let teamUid = '';
@@ -36,22 +50,28 @@ export function createAccountMode() {
     } catch {}
   }
 
-  function presentation() {
+  function project() {
     if (!hasModeSelector(authenticated)) return authenticated;
     if (authenticated.user.uid !== teamUid) return {...authenticated, accountMode: 'administrator'};
     return {...authenticated, accountMode: 'team', profile: effectiveModeProfile(authenticated.profile)};
+  }
+
+  function presentation() {
+    const next=project();
+    bindScope(next);
+    return next;
   }
 
   return {
     update(next) {
       authenticated = next;
       if (teamUid && (next.status === 'signed-out' || (next.user?.uid && next.user.uid !== teamUid) ||
-        (next.status === 'signed-in' && !hasModeSelector(next)))) save('');
+        (next.status === 'signed-in' && next.profile && !next.validatingProfile && !hasModeSelector(next)))) save('');
       return presentation();
     },
     select(mode) {
       if (!hasModeSelector(authenticated) || authenticated.offline || authenticated.validatingProfile ||
-        !['administrator', 'team'].includes(mode) || mode === presentation().accountMode) return null;
+        !['administrator', 'team'].includes(mode) || mode === project().accountMode) return null;
       save(mode === 'team' ? authenticated.user.uid : '');
       return presentation();
     }

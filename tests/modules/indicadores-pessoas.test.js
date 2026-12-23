@@ -36,11 +36,21 @@ test('o serviço envia as contagens restritas apenas na abertura administrativa 
    db.set('functionalSatisfactionReports/'+id,{period:id,revision:'v',body:'[{"text":"Equipe"}]',adminBody:'[{"text":"Detalhado"}]'});
  }
  let paused=false;
- const fk={getMany:async keys=>keys.map(parts=>db.get(parts.join('/')))};
+ const fk={get:async(...parts)=>db.get(parts.join('/')),getMany:async keys=>keys.map(parts=>db.get(parts.join('/')))};
  const service=createSatisfaction({fk,people:{},guard:{async assertOpen(){
    if(paused)throw Object.assign(Error('FOLDER_DISABLED'),{code:'FOLDER_DISABLED'});
  }}});
  const open=(uid,id=period)=>service(user(uid),'satisfaction.open',{period:id});
+ const participant={...user('manager'),participantOnly:true};
+ for(const id of [period,'2026-1']){
+   const result=await service(participant,'satisfaction.open',{period:id});
+   assert.equal(result.admin,false);
+   assert.equal(result.manage,false);
+   assert.equal(result.manager,undefined);
+   assert.equal(result.blocks[0].text,'Equipe');
+   await assert.rejects(service(participant,'satisfaction.people',{period:id}),e=>e.status===403);
+   assert.equal((await open('manager',id)).manage,true);
+ }
  for(const uid of ['team','manager']){
    const result=await open(uid);
    assert.equal(result.blocks[0].text,'Equipe');

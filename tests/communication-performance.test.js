@@ -9,6 +9,9 @@ import {loadCommunicationPushDirectory} from '../src/communication-push-director
 const session=email=>({status:'signed-in',offline:false,validatingProfile:false,user:{uid:'fa-person',email,emailVerified:true},profile:{active:true,access:true}});
 test('static administration opens from an already verified app session only for the four administrators',()=>{
  for(const email of ADMINS)assert.deepEqual(communicationEntryFromSession(session(email),{adminMode:true}),{isAdmin:true});
+ const effective={...session(ADMINS[0]),accountMode:'team'};
+ assert.equal(communicationEntryFromSession(effective,{adminMode:true}),null);
+ assert.deepEqual(communicationEntryFromSession(effective),{isAdmin:false});
  assert.equal(communicationEntryFromSession(session('person@example.test'),{adminMode:true}),null);
  assert.equal(communicationEntryFromSession({...session(ADMINS[0]),user:{...session(ADMINS[0]).user,emailVerified:false}},{adminMode:true}),null);
  for(const change of [{offline:true},{validatingProfile:true},{status:'checking'},{profile:{active:false,access:true}},{profile:{active:true,access:false}}])assert.equal(communicationEntryFromSession({...session(ADMINS[0]),...change},{adminMode:true}),null);

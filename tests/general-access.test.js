@@ -18,7 +18,10 @@ test('only the verified administrator can use the team view without changing the
   const team = mode.select('team');
   assert.equal(team.user, admin.user);
   assert.equal(team.profile.sigla, 'FR');
-  assert.equal(team.profile.role, 'anestesiologista');
+  assert.equal(team.profile.role, 'temporario');
+  assert.deepEqual(team.profile.memberCategories, ['EFETIVO']);
+  assert.equal(team.profile.permissions.managementRead,true);
+  assert.equal(team.profile.permissions.managementModuleEnabled,undefined);
   const profile={role:'administrador_app',permissions:{admin:true,labelsWrite:false,checklistManage:true}};
   const operational=effectiveModeProfile(profile,'checklist');
   const labels=effectiveModeProfile(profile,'labels');
@@ -31,6 +34,8 @@ test('only the verified administrator can use the team view without changing the
   assert.equal(team.profile.permissions.admin, undefined);
   assert.equal(team.profile.permissions.scheduleWrite, undefined);
   assert.equal(admin.profile.permissions.admin, true);
+  assert.equal(mode.update(structuredClone(admin)).accountMode, 'team');
+  mode.update({...admin,profile:null,validatingProfile:true});
   assert.equal(mode.update(structuredClone(admin)).accountMode, 'team');
   assert.deepEqual(mode.select('administrator').profile, admin.profile);
   for (const change of [

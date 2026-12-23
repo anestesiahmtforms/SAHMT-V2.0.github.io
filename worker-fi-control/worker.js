@@ -24,6 +24,17 @@ import {createManagementTaskApproval,managementTaskActions,managementTaskCollect
 const origin='https://anestesiahmtforms.github.io';
 const isAdmin=actor=>actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true;
 const publicControlActions=new Set(['search','service.status']);
+// This optional request scope can only remove authority from a verified account.
+// Explicit opt-in keeps newly added and delegated operations out of team mode.
+const teamActions=new Set(['service.status','actions.finalList','actions.acknowledge',
+ 'activity.read','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
+ 'satisfaction.open','satisfaction.quarter.list','satisfaction.phaseStatus',
+ 'satisfaction.answer','satisfaction.ack','satisfaction.comment']);
+function participantActor(actor,action,pilot){
+ if(pilot||!teamActions.has(action))throw fiError('FI_FORBIDDEN',403);
+ if(!actor)return actor; // Empty quiz offer after authentication.
+ return {...actor,participantOnly:true,profile:{...actor.profile,role:'',permissions:{}}};
+}
 const pilotActions=new Set(['search','service.status']);
 const adminReadActions=new Set(['people.list','admin.users.list','admin.categories.list','admin.features.get','updates.users','updates.read']);
 const contributionActions=new Set(['contributions.access','contributions.list','contributions.review']);
@@ -191,7 +202,8 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const requestFetch=boundedFetch(fetchImpl);
    const body=await boundedJson(request,bodyLimit),receivedAt=Date.now();
    if(upload&&(body?.action!=='quiz.import'||!body.input?.external))throw fiError('FI_INPUT_INVALID',400);
-   if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input'].includes(k))||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
+   if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input','accountMode'].includes(k))||
+    (Object.hasOwn(body,'accountMode')&&body.accountMode!=='team')||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
    const quiz=!pilotRoute&&quizActions.has(body.action);
    if(!pilotRoute&&(quiz?env.FI_QUIZ_ENABLED!=='true'&&env.FI_CONTROL_ENABLED!=='true':env.FI_CONTROL_ENABLED!=='true'))throw fiError('FI_NOT_READY');
    const activity=!pilotRoute&&body.action==='activity.read';
@@ -207,7 +219,8 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     };
    }
    if(activity&&rt)options.onVerified=rt.activity.prepare;
-   const actor=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
+   const verified=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
+   const actor=body.accountMode==='team'?participantActor(verified,body.action,pilotRoute):verified;
    if(activity){
     try{return json(await readActivity(actor,body.input,rt.participantGroups,rt.activity));}
     catch(error){
