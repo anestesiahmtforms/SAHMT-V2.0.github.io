@@ -172,3 +172,81 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
   if(admin)render();else void run(()=>load(year));
   return close;
 }
+
+// The invitation contains a frozen set of periods. Only FI can confirm completion.
+export function openRequiredQuarter(host,{uid,current,link,request,exit}){
+  const dialog=document.createElement('dialog'),controller=new AbortController();
+  dialog.className='sahmt-banner ip';
+  dialog.setAttribute('aria-labelledby','required-quarter-title');
+  dialog.innerHTML='<h2 id="required-quarter-title"></h2><div class="sahmt-banner-body ip-stack"></div>'+
+    '<footer><button class="secondary-button" type="button">Voltar</button></footer>';
+  const {activity,reports}=link.group;
+  dialog.querySelector('h2').textContent=activity.title;
+  const list=dialog.querySelector('.sahmt-banner-body');
+  const alive=()=>!controller.signal.aborted&&current()&&dialog.isConnected;
+  let closeChild=null,offset=0;
+  const pageSize=4;
+  function close(){
+    controller.abort();closeChild?.();dialog.close();dialog.remove();
+  }
+  function back(){if(alive()&&!closeChild){close();exit();}}
+  dialog.querySelector('footer button').onclick=back;
+  dialog.oncancel=e=>{e.preventDefault();back();};
+  function open(item){
+    if(!alive()||closeChild)return;
+    const child=new AbortController(),panel=document.createElement('div');
+    host.append(panel);
+    closeChild=()=>{child.abort();panel.remove();closeChild=null;};
+    mountIndicator(panel,{uid,signal:child.signal,isCurrent:()=>alive()&&!child.signal.aborted,attachYearPicker,
+      request:(action,input)=>request(action,input,child.signal),
+      quarterly:{...item,close:()=>{closeChild?.();if(alive())void refresh();}}},[[item.id,item.title]]);
+  }
+  function draw(progress){
+    if(!alive())return;
+    const done=progress.filter(row=>row.completed).length;
+    list.innerHTML='<p role="status">'+done+' de '+reports.length+' indicadores concluídos</p>';
+    for(const r of reports.slice(offset,offset+pageSize)){
+      const item=quarterFor(r.period),state=progress.find(row=>row.id===r.id);
+      if(!item||!state)continue;
+      const button=document.createElement('button');
+      button.className='sat-phase '+(state.completed?'sat-completed':state.closed?'sat-locked':'sat-pending');
+      button.textContent=(state.completed?'✓ Concluído':state.closed?'Encerrado':'Pendente')+' · '+item.title;
+      button.disabled=!!state.closed&&!state.completed;
+      button.onclick=()=>open(item);
+      list.append(button);
+    }
+    if(reports.length>pageSize){
+      const nav=document.createElement('div');
+      nav.className='sahmt-banner-controls';
+      for(const step of [-pageSize,pageSize]){
+        const control=document.createElement('button');
+        control.className='secondary-button';
+        control.textContent=step<0?'Anteriores':'Próximos';
+        control.disabled=offset+step<0||offset+step>=reports.length;
+        control.onclick=()=>{offset+=step;draw(progress);};
+        nav.append(control);
+      }
+      list.append(nav);
+    }
+    list.scrollTop=0;
+  }
+  async function refresh(){
+    list.textContent='Conferindo sua participação…';
+    try{
+      const result=await request('satisfaction.phaseStatus',{id:link.id},controller.signal);
+      if(!alive())return;
+      if(result.unavailable){
+        list.textContent=result.reason==='PHASE_CLOSED'?'O período de interação foi encerrado.':'Há indicadores indisponíveis neste trimestre.';
+        return;
+      }
+      if(result.items?.length!==reports.length||reports.some(r=>!result.items.find(v=>v.id===r.id)))throw Error();
+      draw(result.items);
+    }catch{
+      if(!alive())return;
+      list.innerHTML='<p>Não foi possível conferir as participações.</p><button class="secondary-button">Tentar novamente</button>';
+      list.querySelector('button').onclick=refresh;
+    }
+  }
+  host.append(dialog);dialog.showModal();void refresh();
+  return close;
+}

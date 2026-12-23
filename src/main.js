@@ -1,6 +1,6 @@
 import {moduleHost} from './module-host.js';
 import {phaseOneLink} from './phase-one-link.js';
-import {isPhaseOne,reportsFor} from '../communication/phase-one.js';
+import {isPhaseOne,reportsFor,quarterPhase} from '../communication/phase-one.js';
 import {obligationFolder} from './folder-switches.js';
 import {installFolderSwitches} from './folder-switch-runtime.js';
 import {isObligationBannerExempt,participantDisplayName} from './system-account-exclusions.js';
@@ -1686,6 +1686,15 @@ async function loadModule(route) {
     const functionalEnabled=deployment.target==='FA'&&import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true';
     if(!content?.isConnected||generation!==evaluationModuleGeneration||currentRoute()!==route||session.status!=='signed-in'||session.user?.uid!==uid||!(canUseGovernanceHub(session)||canUseVacationModule(session)))return;
     const currentHub=()=>generation===evaluationModuleGeneration&&content.isConnected&&session.status==='signed-in'&&session.user?.uid===uid&&currentRoute()===route&&canUseGovernanceHub(session);
+    if(location.hash.startsWith('#/management-hub/indicators/required/')){
+      const hash=location.hash,link=phaseOneLink(hash);
+      if(!link?.group||!currentHub()||!fiAdminControlEnabled||!operationalContentAllowed('indicadores')){navigate('home');return;}
+      const [{openRequiredQuarter},{fiControlRequest}]=await Promise.all([import('./quarterly-ui.js'),import('./fi-control-client.js')]);
+      const current=()=>currentHub()&&location.hash===hash;
+      if(current())cleanupCurrentModule=openRequiredQuarter(content,{uid,current,link,
+        request:(action,input,signal)=>fiControlRequest(action,input,uid,{signal}),exit:()=>navigate('home')});
+      return;
+    }
     if(communicationAdminSession(session))preloadCommunicationModules({isCurrent:currentHub});
     const participantOnly=session.accountMode==='team';
     const initialPanel=location.hash.split('/')[2]||'home';
@@ -1735,7 +1744,7 @@ async function loadModule(route) {
         if(!current())return;
         const request=(action,input,signal)=>fiControlRequest(action,input,uid,{signal});
         const enabled=fiAdministrator?(await request('satisfaction.plan.status',{},AbortSignal.timeout(12000))).enabled:true;
-        if(current())return openQuarterly(host,{uid,admin:fiAdministrator,enabled,current,request,family,id,allowed:operationalContentAllowed});
+        if(current())return openQuarterly(host,{uid,admin:fiAdministrator,enabled,current,request,family,id,restrictFamily:!!family,allowed:operationalContentAllowed});
       }:null,
       openClientSatisfaction:async isCurrent=>{
         const {openClientSatisfactionRepository}=await import('./client-satisfaction-repository.js');
@@ -5481,7 +5490,7 @@ function applyEventAmountAutofill(input, value, editing, automatic = false) {
 
 function activeObligationId(){
   const hash=location.hash==='#/offline'?readManagementReturn()||'':location.hash;
-  if(hash.startsWith('#/modulo/'))return phaseOneLink(hash)?.messageId||null;
+  if(hash.startsWith('#/modulo/')||hash.startsWith('#/management-hub/indicators/required/'))return phaseOneLink(hash)?.messageId||null;
   const parts=hash.split('?')[0].split('/');
   const id=parts.at(-1);
   const training=parts.length===6&&parts[1]==='management'&&parts[2]==='area-gestao-de-documentos'&&parts[3]==='required';
@@ -5510,7 +5519,9 @@ function syncObligationBanner(){
     const controller=banner.mountCommunicationObligationBanner({
       uid,client,isCurrent,
       activityAvailable:activity=>isPhaseOne(activity)
-        ?reportsFor(activity.id).every(report=>folderSwitches.automatic(report.folder))
+        ?(!quarterPhase(activity.id)||folderSwitches.automatic('indicadores')&&
+           (quarterPhase(activity.id).family!=='qmentum'||folderSwitches.automatic('registros/analises-indicadores')))&&
+           reportsFor(activity.id).every(report=>folderSwitches.automatic(report.folder))
         :folderSwitches.automatic(obligationFolder(activity)),
       async onOpenActivity(item){
         if(isAppUpdateRequired())return;

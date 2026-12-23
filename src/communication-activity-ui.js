@@ -1,7 +1,7 @@
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {DEFAULT_OBLIGATION_DAYS, FUNCTIONAL_SELF_EVALUATION_ID, isFunctionalSelfEvaluation, validObligationHours} from '../communication/obligations.js';
 import {communicationRecipientOptions} from './communication-recipient-directory.js';
-import {isPhaseOne,phaseOneBundle,phaseOneActivities} from '../communication/phase-one.js';
+import {isPhaseOne,phaseOneBundle,phaseOneActivities,quarterPhase,phaseFamilies} from '../communication/phase-one.js';
 import {activityBreadcrumb, activityDestination} from './communication-activity-selection.js';
 
 const reasons = {VAC_FOLDER_DISABLED:'Histórico Vacinal inativo',VAC_FORBIDDEN:'Sem acesso ao Histórico Vacinal',ALREADY_COMPLETED:'Já preencheu neste período',FOLDER_DISABLED:'Pasta de origem inativa',SURVEY_FOLDER_DISABLED:'Pasta da pesquisa inativa',SURVEY_CYCLE_CLOSED:'Pesquisa encerrada',FORBIDDEN:'Sem permissão para esta atividade',NOT_AUTHORIZED:'Sem permissão para esta atividade',REGISTRATION_FORBIDDEN:'Sem acesso ao Cadastro Profissional',REGISTRATION_FOLDER_DISABLED:'Cadastro Profissional inativo',INACTIVE:'Integrante inativo',ACTIVITY_UNAVAILABLE:'Atividade indisponível',ATTEMPTS_EXHAUSTED:'Tentativas esgotadas',SOURCE_UNAVAILABLE:'Não foi possível verificar a origem'};
@@ -29,6 +29,7 @@ function activityAccessUrl(activity,messageId,origin){
   return destination?new URL(destination.base+destination.hash,origin).href:'';
 }
 function phaseInstructions(activity){
+  if(quarterPhase(activity.id))return activity.title+'. Abra cada indicador pendente, confira os gráficos e a análise, responda às quatro questões e registre seu compromisso pessoal. A convocação termina quando todos estiverem concluídos.';
   return (activity.id===phaseOneBundle
     ? 'Consulte Perfil Epidemiológico, Clima Organizacional, Estresse e Fadiga e Satisfação do Cliente. Responda às quatro questões da Fase I em cada pesquisa pendente.'
     : 'Veja os resultados e responda às quatro questões da Fase I.')+' Registre também seu compromisso pessoal de melhoria em cada pesquisa.';
@@ -41,6 +42,7 @@ export function activityDescription(activity) {
   if (!activity) return '';
   if(activity.kind==='TRAINING')return `${activity.title} · Versão ${activity.version} · Nota mínima ${activity.minimumScore} de ${activity.maxScore}`;
   if(isFunctionalSelfEvaluation(activity))return `${activity.title} · EQUIPE · +1 ponto em Desempenho em Atividades por envio no prazo`;
+  if(quarterPhase(activity.id))return activity.title+' · Conclusão de todos os indicadores da lista';
   if(isPhaseOne(activity))return activity.title+' · '+(activity.id===phaseOneBundle?'Uma convocação para as quatro ciências':'Ciência da Fase I');
   const completion=activity.id==='professional'?'Conclusão ao salvar o cadastro':'Conclusão pelo envio aceito das respostas';
   return `${activity.title} · Ciclo ${activity.cycle} · ${completion}`;
@@ -102,6 +104,10 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
     const team=f.audience.querySelector('option[value="institutional-team"]');
     const all=f.audience.querySelector('option[value="ALL"]');
     if(all)all.textContent=isPhaseOne(activity)?'TODOS · EFETIVOS, RESIDENTES E SUBSTITUTOS':(audienceOptions.find(o=>o.id==='ALL')?.name||'TODOS');
+    for(const [group,label] of [['resident','RESIDENTES'],['substitute','SUBSTITUTOS']]){
+      const id='institutional-'+group,opt=f.audience.querySelector('option[value="'+id+'"]');
+      if(opt)opt.textContent=isPhaseOne(activity)?label:(audienceOptions.find(o=>o.id===id)?.name||label);
+    }
     if(team)team.textContent=isPhaseOne(activity)?'EFETIVOS':isFunctionalSelfEvaluation(activity)?'EQUIPE':(audienceOptions.find(option=>option.id==='institutional-team')?.name||'EQUIPE');
     if(isFunctionalSelfEvaluation(activity)){
       f.audience.value='institutional-team';
@@ -150,6 +156,11 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
       const trainings=results[0].status==='fulfilled'?results[0].value.items||[]:[],surveys=results[1].status==='fulfilled'?results[1].value.items||[]:[];
       catalog=[...trainings,...surveys];
       const options=(items)=>items.map(item=>`<option value="${esc(activityKey(item))}">${esc(item.title)}</option>`).join('');
+      const quarterOptions=Object.entries(phaseFamilies).map(([family,label])=>{
+        const list=surveys.filter(entry=>quarterPhase(entry.id)?.family===family);
+        return '<optgroup label="FASE I · '+esc(label)+' · POR TRIMESTRE">'+
+          (list.length?options(list):'<option value="" disabled>Sem trimestre liberado</option>')+'</optgroup>';
+      }).join('');
       const phaseOptions=phaseOneActivities.map(phase=>{
         const entry=surveys.find(item=>isPhaseOne(item)&&item.id===phase.id);
         return entry?options([entry]):`<option disabled value="">${esc(phase.title)} · indisponível</option>`;
@@ -157,7 +168,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
       form.querySelector('[data-phase-availability]').textContent='Fase I indisponível? Confira as pastas em Indicadores e atualize a lista.';
       f.activity.innerHTML='<option value="">Selecione uma atividade</option>'+
         `<optgroup label="Gestão de Documentos">${options(trainings)}</optgroup>`+
-        `<optgroup label="INDICADORES · FASE I · CIÊNCIA OBRIGATÓRIA">${phaseOptions}</optgroup>`+
+        `<optgroup label="INDICADORES · FASE I · CIÊNCIA OBRIGATÓRIA">${phaseOptions}</optgroup>`+quarterOptions+
         `<optgroup label="PESQUISAS - SAHMT">${options(surveys.filter(item=>!isPhaseOne(item)&&!isFunctionalSelfEvaluation(item)))}</optgroup>`+
         (surveys.some(isFunctionalSelfEvaluation)?`<optgroup label="Gestão de Pessoas">${options(surveys.filter(isFunctionalSelfEvaluation))}</optgroup>`:'');
       const linked=state.sourceActivity;

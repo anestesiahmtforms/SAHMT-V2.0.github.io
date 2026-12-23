@@ -1,8 +1,12 @@
 import {questionFor} from './indicator-question.js';
 import {ADMINS} from '../communication/domain.js';
-import {phaseOneActivities,phaseOneReports,reportsFor} from '../communication/phase-one.js';
+import {phaseOneActivities,phaseOneReports,reportsFor,quarterPhase,quarterInvitation,phaseFamilies} from '../communication/phase-one.js';
 import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
 import {isObligationBannerExempt} from '../src/system-account-exclusions.js';
+import {quarterFor,quarterEnded} from '../src/quarterly-catalog.js';
+import {quarterOpen} from './quarterly-indicators.js';
+import {localDateKey} from '../src/schedule-date.js';
+import {plans} from './indicator-planning.js';
 import {fiError} from './store.js';
 
 export const phaseChecks=['satisfaction.phaseCatalog','satisfaction.phaseEligibility','satisfaction.phaseStatus'];
@@ -14,26 +18,56 @@ const canonical=value=>typeof value==='string'?value.trim().toLowerCase():'';
 const uidOK=u=>typeof u==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(u);
 
 export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
+  async function batches(keys,projection){
+    const results=[];
+    for(let offset=0;offset<keys.length;offset+=400)results.push(...await fk.getMany(keys.slice(offset,offset+400),projection));
+    return results;
+  }
   async function published(reports,closed){
+    const today=localDateKey(new Date(clock()));
     const open=[];
     for(const r of reports){
-      try{await guard.assertOpen(r.folder);open.push(r);}
+      try{
+        const quarter=quarterFor(r.period);
+        if(quarter){
+          if(!quarterEnded(quarter,today)||quarter.path!==r.folder)continue;
+          await quarterOpen(guard,quarter);
+        }else await guard.assertOpen(r.folder);
+        open.push(r);
+      }
       catch(e){if(e.code!=='FOLDER_DISABLED')throw e;}
     }
     if(!open.length)return new Set();
-    const data=await fk.getMany(open.flatMap(r=>[['functionalSatisfaction',r.period],['functionalSatisfactionReports',r.period]]),masked);
+    const data=await batches(open.flatMap(r=>[['functionalSatisfaction',r.period],['functionalSatisfactionReports',r.period]]),masked);
     return new Set(open.filter(({period},i)=>{
       const state=data[2*i],report=data[2*i+1];
       if(state?.masterCycle?.closedAt){
         if(!closed)return false;
         closed.add(open[i].id);
       }
-      return state?.enabled===true&&state.period===period&&report?.period===period&&
+      return (!open[i].code||state?.phaseQuestion?.items?.length===4)&&state?.enabled===true&&state.period===period&&report?.period===period&&
         typeof state.revision==='string'&&state.revision.length>0&&state.revision===report.revision&&questionFor(state);
     }).map(r=>r.id));
   }
+  async function quarterCatalog(){
+    const year=Number(localDateKey(new Date(clock())).slice(0,4));
+    if(year<2026)return [];
+    try{await guard.assertOpen('indicadores');}catch(e){if(e.code==='FOLDER_DISABLED')return [];throw e;}
+    const years=Array.from({length:year-2025},(_,i)=>year-i);
+    const indexes=await batches(years.map(y=>[plans,'quarters-'+y]),['active']);
+    const groups=[];
+    for(const [i,y] of years.entries()){
+      const active=new Set(indexes[i]?.active||[]);
+      for(const family of Object.keys(phaseFamilies))for(let q=1;q<=4;q++){
+        const selection=quarterInvitation(family,y,q,active);
+        if(selection)groups.push(quarterPhase(selection.id));
+      }
+    }
+    const available=await published(groups.flatMap(group=>group.reports));
+    return groups.map(g=>quarterInvitation(g.family,g.year,g.q,available)).filter(Boolean);
+  }
   async function receipts(entries,items){
-    const docs=await fk.getMany(entries.flatMap(({uid})=>items.map(r=>['functionalSatisfactionReceipts',hash(r.period,uid)])),['uid','period','result.at']);
+    const docs=await batches(entries.flatMap(({uid})=>items.map(r=>['functionalSatisfactionReceipts',hash(r.period,uid)])),['uid','period','result.at']);
     return entries.map(({uid},n)=>items.map(({period},i)=>{
       const d=docs[n*items.length+i],at=d?.result?.at;
       if(!d)return null;
@@ -48,12 +82,14 @@ export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
       if(!admin)denied();
       if(!exact(input,[]))invalid();
       const available=await published(phaseOneReports);
-      return {items:phaseOneActivities.filter(item=>reportsFor(item.id).every(r=>available.has(r.id)))};
+      return {items:[...phaseOneActivities.filter(item=>reportsFor(item.id).every(r=>available.has(r.id))),...await quarterCatalog()]};
     }
     const status=action==='satisfaction.phaseStatus';
     if(!status&&(!admin||action!=='satisfaction.phaseEligibility'))denied();
     if(!exact(input,status?['id']:['id','recipients']))invalid();
     const items=reportsFor(input.id);
+    const quarter=quarterPhase(input.id);
+    if(quarter&&!quarterEnded(quarter,localDateKey(new Date(clock()))))invalid();
     if(!items.length)invalid();
     const closed=status?new Set():null;
     if((await published(items,closed)).size!==items.length){

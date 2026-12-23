@@ -17,7 +17,7 @@ test('Cada trimestre mantém sua série, sem média simples ou preenchimento de 
 });
 
 for(const browserType of [chromium,webkit])test('Rascunho trimestral e participação no '+browserType.name(),async t=>{
- const {outputFiles}=await build({stdin:{contents:"import {openQuarterly} from './src/quarterly-ui.js';window.openQuarterly=openQuarterly;",resolveDir:process.cwd()},
+ const {outputFiles}=await build({stdin:{contents:"import {openQuarterly,openRequiredQuarter} from './src/quarterly-ui.js';import {quarterPhase} from './communication/phase-one.js';Object.assign(window,{openQuarterly,openRequiredQuarter,quarterPhase});",resolveDir:process.cwd()},
   bundle:true,write:false,external:['./quarterly-source.js'],format:'iife',define:{'import.meta.env':'{}'},loader:{'.css':'empty'}});
  const browser=await browserType.launch();
  t.after(()=>browser.close());
@@ -34,6 +34,7 @@ for(const browserType of [chromium,webkit])test('Rascunho trimestral e participa
  const sent=[];
  await page.exposeFunction('send',async(action,input)=>{
   sent.push([action,input]);
+  if(action.endsWith('phaseStatus'))return {items:[1,2,3,4,5].map(n=>({id:'tri-2026-2-QM0'+n,completed:n===1}))};
   if(action.endsWith('list'))return {available:[period]};
   if(action.endsWith('inspect'))return {draft:null};
   if(action.endsWith('draft'))return {draft:{values:input.values,provisional:true,version:1,diagnosis:'Conferir resultados.',items:Array.from({length:4},(_,i)=>({prompt:'Pergunta '+i,options:['A','B','C','D'],correct:1,explanation:'Base'}))}};
@@ -64,10 +65,26 @@ for(const browserType of [chromium,webkit])test('Rascunho trimestral e participa
  await page.locator('.sat-phase').first().click();
  assert.deepEqual(errors,[]);
  await page.getByText('Como mudou o resultado?').waitFor();
- await page.locator('.sat-footer button').first().click();
- await page.locator('.sat-footer button').first().click();
+ await page.locator('.sat-footer').getByRole('button',{name:'Voltar'}).click();
+ await page.locator('.sat-footer').getByRole('button',{name:'Voltar'}).click();
  assert.equal(await page.locator('.sat-dialog').count(),0);
  assert.equal(await page.locator('[data-action=toggle]').count(),0);
  await page.evaluate(()=>window.stopQuarter());
+ await page.evaluate(()=>{
+   const id='phase1-qmentum-2026-2-1f';
+   window.stopQuarter=window.openRequiredQuarter(document.querySelector('main'),{uid:'member',current:()=>true,
+     link:{id,group:window.quarterPhase(id)},request:window.send,exit:()=>{}});
+ });
+ await page.getByText('1 de 5 indicadores concluídos').waitFor();
+ assert.equal(await page.locator('dialog .sat-completed').count(),1);
+ await page.getByRole('button',{name:'Próximos'}).click();
+ await page.getByRole('button',{name:/Pendente/}).click();
+ await page.locator('.sat-dialog .sat-phase').first().waitFor();
+ assert.equal(sent.at(-1)[1].period,'tri-2026-2-QM05');
+ await page.locator('.sat-footer').getByRole('button',{name:'Voltar'}).click();
+ await page.getByText('1 de 5 indicadores concluídos').waitFor();
+ assert.equal(sent.at(-1)[0],'satisfaction.phaseStatus');
+ await page.getByRole('button',{name:'Voltar'}).click();
+ assert.equal(await page.locator('dialog[open]').count(),0);
  assert.deepEqual(errors,[]);
 });

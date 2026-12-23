@@ -291,6 +291,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         score.close();
         show(screen,true);
         status.textContent=collective?'Nota geral aplicada a quem concluiu.':'Pontuação registrada para '+item.name+'.';
+        if(collective)clearSheets?.reveal(main.querySelector('.sat-engagement .sat-confirm:last-child'));
       });
       save.disabled=cancel.disabled=false;
     };
@@ -445,7 +446,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       send.disabled=answered?!draft.trim():!Number.isInteger(choice);
     }
     if(!answered){
-      section.append(make('small',quiz?'Cada acerto vale 0,25 ponto. Depois de confirmar, você não poderá trocar a resposta.':'Escolha uma alternativa. Você tem uma única tentativa.'));
+      section.append(make('small',quiz?'0,25 ponto por acerto · Uma única tentativa.':'Escolha uma alternativa. Você tem uma única tentativa.'));
       const choices=make('div','','sat-options');
       choices.setAttribute('role','radiogroup');
       choices.setAttribute('aria-labelledby',prompt.id);
@@ -895,7 +896,140 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     }
     main.append(section);
   }
+  // Keep the actual controls (and their draft values) alive while moving between
+  // sheets. Measure rendered text after every change in width, zoom or font size.
+  function fixedParticipation(resume){
+    const win=doc.defaultView,scope=new AbortController();
+    const previous=button('Anterior',()=>go(index-1));
+    const next=button('Avançar',()=>go(index+1));
+    const position=make('small','','sat-position');
+    position.setAttribute('aria-live','polite');
+    const quizForm=main.querySelector('.sat-options')?.closest('form');
+    const confirm=quizForm?.querySelector('button[type=submit]');
+    const review=main.querySelector('.sat-review');
+    const docked=confirm&&review&&!state.manage;
+    if(docked){
+      quizForm.id='sat-answer-form';
+      confirm.setAttribute('form',quizForm.id);
+      previous.setAttribute('data-away','');
+      next.setAttribute('data-away','');
+      foot.replaceChildren(review,goBack,confirm,previous,next);
+    }else foot.replaceChildren(previous,goBack,next);
+    heading.append(position);
+    modal.classList.add('sat-fixed');
+    const pages=[];
+    let index=resume,visible=[],jump=null,pin=null;
+    const off=(el,hide)=>el.toggleAttribute('data-away',hide);
+    const rootNodes=[...main.children];
+    function go(i){
+      if(i<0||i>=pages.length)return;
+      index=i;
+      if(pin&&!pages[index].includes(pin))pin=null;
+      for(const el of visible)off(el,true);
+      visible=pages[i];
+      for(const el of visible)off(el,false);
+      position.textContent='Tela '+(i+1)+' de '+pages.length;
+      previous.disabled=!i;next.disabled=i===pages.length-1;
+      if(docked){
+        off(review,i>0);off(previous,i===0);
+        off(next,i===pages.length-1);off(confirm,i!==pages.length-1);
+        previous.style.gridColumn='1';previous.style.gridRow='1';
+        next.style.gridColumn='3';next.style.gridRow='1';
+        goBack.style.gridColumn='2';goBack.style.gridRow='1';
+        confirm.style.gridColumn='3';confirm.style.gridRow='1';
+      }else previous.style.visibility=next.style.visibility=pages.length===1?'hidden':'';
+      next.textContent=pages[i+1]?.some(el=>el.classList.contains('sat-engagement'))?'Gestão':
+        pages[i+1]?.some(el=>el.classList.contains('sat-feed'))?'Equipe':'Avançar';
+      main.scrollTop=0;
+    }
+    const fits=()=>main.scrollHeight<=main.clientHeight+1&&main.scrollWidth<=main.clientWidth+1;
+    main.classList.toggle('sat-quiz-sheet',!!docked);
+    function layout(){
+      if(!modal.open||scope.signal.aborted)return;
+      const anchor=jump||pin||((main.contains(doc.activeElement)&&doc.activeElement)||visible.find(el=>el.matches('p,summary,button,.sat-option,textarea,h3,small,strong')));
+      jump=null;
+      const prior=index;
+      pages.length=0;
+      visible=[];
+      position.textContent='Tela 1 de 1';
+      main.querySelectorAll('[data-fragment]').forEach(el=>el.replaceWith(el.textContent));
+      main.querySelectorAll('[data-away]').forEach(el=>off(el,false));
+      const units=[];
+      function unit(el,parents=[],start=false){
+        const chain=[...parents,el];
+        if(el.childElementCount&&el.matches('.sat-participation,.sat-engagement,.sat-feed,form,.sat-answer,.sat-row,.sat-options,details,details article')){
+          const children=el.matches('details:not([open])')?[el.querySelector('summary')]:[...el.children];
+          children.forEach((child,i)=>unit(child,chain,i===0&&start||child.matches('form:has(.sat-team-invite),.sat-row,details article')));
+        }else units.push({chain,start});
+      }
+      for(const el of rootNodes)unit(el,[],true);
+      const all=new Set(units.flatMap(u=>u.chain));
+      for(const el of all)off(el,true);
+      let page=new Set();
+      function finish(){
+        if(page.size)pages.push([...page]);
+        for(const el of page)off(el,true);
+        page=new Set();
+      }
+      function add(chain,start){
+        if(start&&page.size)finish();
+        const leaf=chain.at(-1);
+        for(const el of chain)off(el,false);
+        if(!fits()&&page.size){
+          for(const el of chain)if(!page.has(el))off(el,true);
+          finish();
+          for(const el of chain)off(el,false);
+        }
+        // Split only plain prose that cannot fit on a fresh sheet. Never crop a line.
+        if(!fits()&&!leaf.children.length&&leaf.matches('p,article,h3,small,strong')&&leaf.textContent.length>40){
+          const words=leaf.textContent.match(/\S{1,64}\s*|\s+/gu)||[];
+          leaf.replaceChildren();
+          while(words.length){
+            const part=make('span');
+            part.dataset.fragment='';
+            leaf.append(part);
+            let lo=1,hi=words.length;
+            while(lo<hi){
+              const mid=Math.ceil((lo+hi)/2);
+              part.textContent=words.slice(0,mid).join('');
+              if(fits())lo=mid;else hi=mid-1;
+            }
+            part.textContent=words.splice(0,lo).join('');
+            for(const el of [...chain,part])page.add(el);
+            if(words.length){finish();for(const el of chain)off(el,false);}
+          }
+        }else for(const el of chain)page.add(el);
+      }
+      for(const u of units)add(u.chain,u.start);
+      finish();
+      const target=anchor?pages.findIndex(nodes=>nodes.includes(anchor)||nodes.some(n=>n.matches('label')&&n.contains(anchor))):-1;
+      go(target>=0?target:Math.min(prior,pages.length-1));
+    }
+    function schedule(){if(!scope.signal.aborted)layout();}
+    const observer=new win.ResizeObserver(schedule);
+    observer.observe(main);
+    main.addEventListener('toggle',event=>{
+      if(event.target.matches('details')){
+        jump=event.target.open?event.target.querySelector('article strong,article p,article'):event.target.querySelector('summary');
+        schedule();
+      }
+    },{capture:true,signal:scope.signal});
+    doc.fonts?.ready.then(()=>{if(!scope.signal.aborted)schedule();});
+    layout();
+    const dispose=()=>{
+      main.classList.remove('sat-quiz-sheet');
+      scope.abort();observer.disconnect();
+      goBack.style.removeProperty('grid-column');goBack.style.removeProperty('grid-row');
+      modal.classList.remove('sat-fixed');position.remove();foot.replaceChildren(goBack);
+    };
+    dispose.current=()=>index;
+    dispose.reveal=el=>{if(el){pin=el;schedule();}};
+    return dispose;
+  }
+  let clearSheets;
   function show(next,keep=false){
+    const resume=keep?clearSheets?.current?.()||0:0;
+    clearSheets?.();clearSheets=null;
     if(screen==='report'&&next!=='report')returnScroll=main.scrollTop;
     const top=keep?main.scrollTop:next==='report'?returnScroll:0;
     screen=next;
@@ -911,10 +1045,11 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     else if(next==='questions')questionEditor();
     else actionView(next==='manage');
     main.scrollTop=top;
+    if(screen==='participation'&&state.phaseI)clearSheets=fixedParticipation(resume);
   }
   choose();
   modal.showModal();
-  const cleanup=()=>{if(score.open)score.close();if(modal.open)modal.close();};
+  const cleanup=()=>{clearSheets?.();if(score.open)score.close();if(modal.open)modal.close();};
   signal.addEventListener('abort',cleanup,{once:true});
   return cleanup;
 }

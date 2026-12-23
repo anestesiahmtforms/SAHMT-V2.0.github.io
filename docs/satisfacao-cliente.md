@@ -77,3 +77,13 @@ Ao encerrar, o servidor registra a Ação 1 com o número de compromissos, calcu
 Na Fase II, confira a participação, edite o prazo e salve as ações extras. Para publicar ações extras é necessário registrar seus resultados e evidências. O prazo não libera a ciência automaticamente. A gestão confirma a finalização. A ciência da equipe pontua uma única vez.
 
 Para reverter a interface, restaure a versão anterior do aplicativo e da FI em conjunto com o conteúdo anterior apenas se não houver respostas iniciadas. Após a primeira resposta, mantenha as questões, compromissos e créditos vinculados ao período e corrija a apresentação sem trocar o gabarito.
+
+### Convocação trimestral na Central de Comunicação
+
+Em **Atividade → Treinamentos e enquetes**, procure o grupo da Fase I de Qmentum, Planejamento Estratégico ou ROPs e selecione o trimestre. O título informa o número de indicadores incluídos. Confira o público, o prazo e os destinatários antes de confirmar. A Central oferece todos os efetivos, residentes e substitutos em conjunto, cada grupo separadamente ou um integrante elegível. A disponibilidade de uma análise não dispara mensagem.
+
+Cada opção reúne somente as edições publicadas e abertas de uma mesma pasta em um trimestre já encerrado. Uma edição desativada ou com interação encerrada fica fora de novas convocações. Quando a composição muda, atualize a lista e confira novamente os destinatários. Os códigos da lista de convocação preservam a ordem histórica. Acrescente novos códigos apenas no fim do cadastro de cada pasta.
+
+O link conduz à lista daquele envio, com as pendências e conclusões do próprio integrante. Cada indicador exige as quatro respostas e o compromisso pessoal. A confirmação do último indicador conclui a convocação, sem conceder um novo ponto pela mesma participação. Na Fase I, o rodapé permanece fixo. Quando o espaço é insuficiente, use **Anterior** e **Avançar** para ver os demais conteúdos, incluindo as contribuições e as opções de gestão.
+
+Para reverter, suspenda novas convocações trimestrais. Preserve as atividades em andamento, os recibos e os créditos. Antes de retornar às versões anteriores da Central, da FI e do aplicativo, verifique se ainda há links trimestrais obrigatórios pendentes.

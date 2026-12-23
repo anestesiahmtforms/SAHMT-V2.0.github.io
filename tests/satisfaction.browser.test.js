@@ -345,6 +345,18 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await checkBackBanner();
   await click('Voltar');
   await page.waitForURL('**/#/management-hub/qualityIndicators');
+  const advanceTo=async locator=>{
+    for(let i=0;i<24;i++){
+      await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok()))));
+      const ready=await page.locator('.sat-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1);
+      assert.ok(ready,'A tela de participação deve caber no banner');
+      if(await locator.isVisible())return;
+      const next=page.locator('.sat-footer button').last();
+      if(!await next.isEnabled())break;
+      await next.click();
+    }
+    assert.fail('Controle não encontrado nas telas da Fase I · '+locator);
+  };
   actor='another';
   Object.assign(plan,{comments:[],actions:[],releasedAt:null,manager:null,releaseDate:null,masterCycle:{
     completed:0,suggestions:0,seen:0,personalPrompt:'Como você vai organizar as pausas neste turno?'}});
@@ -381,12 +393,14 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   assert.match(await page.locator('.sat-quiz-progress').innerText(),/0,75/);
   await page.locator('.sat-quiz-review summary').click();
   assert.equal(await page.locator('.sat-quiz-review article').count(),4);
+  await advanceTo(page.getByText('4. Sua contribuição',{exact:true}));
   assert.ok(await page.getByText('4. Sua contribuição',{exact:true}).isVisible());
   await page.getByText('Como você vai organizar as pausas neste turno?').waitFor();
   assert.equal(await page.getByRole('button',{name:'Registrar meu compromisso'}).isDisabled(),true);
   await click('Voltar');
   assert.equal(await background(first),'rgb(255, 227, 155)');
   await first.click();
+  await advanceTo(page.getByLabel('Meu compromisso pessoal'));
   await page.getByLabel('Meu compromisso pessoal').fill('Vou combinar as pausas no início do turno.');
   await click('Registrar meu compromisso');
   await page.getByText('Participação registrada.',{exact:true}).waitFor();
@@ -398,15 +412,18 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await open();await first.click();
   await fits();
   page.on('dialog',d=>d.accept());
+  await advanceTo(page.getByRole('button',{name:'Encerrar interação da Fase I',exact:true}));
   await click('Encerrar interação da Fase I');
   await visible('.sat-action-one');
   assert.match(await page.locator('.sat-action-one').innerText(),/Uma pessoa/);
   await fits();
   await click('Ver contribuições e nota geral na Fase I');
+  await advanceTo(page.getByRole('button',{name:'Nota Geral de Participação',exact:true}));
   await click('Nota Geral de Participação');
   await page.locator('.sat-score input').fill('0.5');
   await click('Confirmar pontuação');
   await page.getByText(/Nota geral aplicada ·/).waitFor();
+  await advanceTo(page.getByRole('button',{name:'Pontuar Participante teste',exact:true}));
   await click('Pontuar Participante teste');
   await page.locator('.sat-score input').fill('0.25');
   await click('Confirmar pontuação');

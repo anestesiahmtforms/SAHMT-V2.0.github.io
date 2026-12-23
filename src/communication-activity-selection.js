@@ -1,5 +1,5 @@
 import {phaseOneHash} from './phase-one-link.js';
-import {isPhaseOne,reportsFor} from '../communication/phase-one.js';
+import {isPhaseOne,reportsFor,quarterPhase} from '../communication/phase-one.js';
 import {deployment} from './deployment-context.js';
 import {trainingActivityRoute} from './training-activity-route.js';
 import {validTrainingFolderPath} from './html-training-folders.js';
@@ -37,6 +37,7 @@ export function activityDestination(activity, messageId) {
 export function activityBreadcrumb(activity) {
   if (!activity?.title) return '';
   if(isPhaseOne(activity)){
+    if(quarterPhase(activity.id))return ['Home','Governança','INDICADORES - SAHMT','Indicadores trimestrais',activity.title].join(' › ');
     const reports=reportsFor(activity.id);
     const folder=reports.length>1?'Indicadores Administrativos e Indicadores da Qualidade':
       reports[0].module==='satisfacao-cliente'?'Indicadores da Qualidade':'Indicadores Administrativos';

@@ -1,5 +1,5 @@
 import {decemberSurveyReopening,obligationDeadlinePassed,effectiveObligationDueAt,legacyRegistrationDeadline,obligationStage,OBLIGATION_SCORING_START_AT,registrationConvocationAffiliation,registrationConvocationScope,validateObligation} from '../communication/obligations.js';
-import {isPhaseOne,phaseOneBundle} from '../communication/phase-one.js';
+import {isPhaseOne,phaseOneBundle,quarterPhase} from '../communication/phase-one.js';
 import {activityBreadcrumb} from './communication-activity-selection.js';
 import {APP_UPDATE_LOCK_EVENT} from './app-updates.js';
 import {isAppUpdateRequired} from './router.js';
@@ -181,7 +181,9 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
    }
    if(isPhaseOne(activity)){
     const criterion=doc.createElement('p');
-    criterion.textContent=(activity.id===phaseOneBundle?'Responda às quatro questões da Fase I de cada pesquisa.':'Responda às quatro questões da Fase I.')+' Para concluir, registre também seu compromisso pessoal de melhoria.';
+    criterion.textContent=quarterPhase(activity.id)?
+      'Para cada indicador, responda às quatro questões e registre seu compromisso de melhoria. Consulte os pendentes na lista do trimestre.':
+      (activity.id===phaseOneBundle?'Responda às quatro questões da Fase I de cada pesquisa.':'Responda às quatro questões da Fase I.')+' Para concluir, registre também seu compromisso pessoal de melhoria.';
     row.append(criterion);
    }
    if(activity.kind==='TRAINING'){
