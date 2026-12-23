@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
 import {createServer} from 'vite';
 
-test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{timeout:90000},async()=>{
+test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:59',{timeout:90000},async()=>{
  const vite=await createServer({configFile:false,base:'/',server:{host:'127.0.0.1',port:0,hmr:false},plugins:[{
   name:'birthday-fixture',configureServer(server){server.middlewares.use((req,res,next)=>{
    if(req.url!=='/birthday')return next();
@@ -21,7 +21,7 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   page.on('pageerror',error=>errors.push(error.message));
   const origin='http://127.0.0.1:'+vite.httpServer.address().port;
   await page.goto(origin+'/birthday');
-  await page.clock.install({time:new Date('2026-12-14T09:59:55Z')});
+  await page.clock.install({time:new Date('2026-12-14T03:00:55Z')});
   await page.evaluate(async()=>{
    const {mountBirthdayBanner}=await import('/src/birthday-banner.js');
    const {birthdayTime}=await import('/src/birthday-time.js');
@@ -52,7 +52,7 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   assert.equal(await dialog.locator('.birthday-names div').count(),2);
   const greeting=dialog.locator('.birthday-bottom p');
   assert.match(await greeting.innerText(),/A equipe SAHMT deseja um dia especial/);
-  assert.doesNotMatch(await dialog.innerText(),/Este aviso|7:00|pode ser fechado/i);
+  assert.doesNotMatch(await dialog.innerText(),/Este aviso|00:01|pode ser fechado/i);
   assert.notEqual(await dialog.locator('.birthday-bottom').evaluate(el=>{
    const style=getComputedStyle(el,'::before');
    return style.maskImage||style.webkitMaskImage;
@@ -97,7 +97,7 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   await page.getByRole('button',{name:'Fechar homenagem'}).click();
   await page.clock.fastForward(17*3600000);
   assert.equal(await dialog.count(),0);
-  await page.clock.fastForward(7*3600000+200);
+  await page.clock.fastForward(23*3600000+200);
   await dialog.waitFor({timeout:5000});
   await page.evaluate(()=>{window.names=[];window.start('three');});
   assert.equal(await dialog.count(),0);
@@ -119,12 +119,12 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   assert.equal(await page.evaluate(()=>window.cardWhatsappRequests),1);
   await manualWindow.close();await dialog.getByRole('button',{name:'Sair'}).click();
   await page.evaluate(()=>window.start('four'));assert.equal(await dialog.count(),0);
-  // A slow early-morning request can still be pending when the 07:00 timer fires.
+  // A pending request can still be active when the opening at 00:01 arrives.
   await page.evaluate(async()=>{
    window.stopNotice();
    const {mountBirthdayBanner}=await import('/src/birthday-banner.js');
    const session={status:'signed-in',user:{uid:'five',emailVerified:true},profile:{uid:'five',active:true,access:true}};
-   let time=Date.parse('2026-12-16T09:59:59Z');
+   let time=Date.parse('2026-12-16T03:00:59Z');
    window.crossing=0;
    window.stopNotice=mountBirthdayBanner({getSession:()=>session,isCurrent:()=>true,now:()=>time,request:async()=>{
     if(++window.crossing===1)return new Promise(resolve=>{window.releaseEarly=()=>resolve({early:true});});
@@ -137,6 +137,12 @@ test('Home mostra a arte às 7h e fecha somente para a conta e o dia atuais',{ti
   await page.evaluate(()=>{window.dispatchEvent(new Event('online'));window.dispatchEvent(new Event('pageshow'));});
   assert.equal(await page.evaluate(()=>window.crossing),2);
   await page.evaluate(()=>window.stopNotice());
+  await page.evaluate(()=>window.stopNotice());
+  await page.clock.setSystemTime(new Date('2026-12-15T02:59:50Z'));
+  await page.evaluate(()=>{window.names=['Ana no fim do dia'];window.manualCard=null;window.start('late-first-open');});
+  await dialog.waitFor({timeout:5000});
+  assert.match(await dialog.locator('.birthday-names div').first().innerText(),/Ana no fim do dia/);
+  assert.equal(await page.evaluate(()=>window.calls>=1),true);
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await vite.close();}
 });

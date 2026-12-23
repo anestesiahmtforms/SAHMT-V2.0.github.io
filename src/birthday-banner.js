@@ -138,7 +138,7 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestWhatsAp
   }catch{failedKey=`${day}:${open}`;}
   finally{
    loading=false;
-   // A pending request can outlive the single wake-up at 07:00 or midnight.
+   // A pending request can outlive the 00:01 opening or midnight.
    if(current()&&!sameWindow())void update();
   }
  }

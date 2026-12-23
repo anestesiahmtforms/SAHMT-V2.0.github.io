@@ -9,7 +9,7 @@ import {createFirestoreStore,encodeFields} from '../worker-training/firestore.js
 import {REGISTRATION_PROJECT} from '../worker-training/google-auth.js';
 import {REGISTRATION_CYCLE} from '../src/registration-domain.js';
 
-const seven=Date.parse('2026-12-14T10:00:00Z');
+const birthdayStart=Date.parse('2026-12-14T03:01:00Z');
 const row=(uid,fullName,birthDate='1991-12-14',email=uid+'@example.org')=>({
  id:uid+'_'+REGISTRATION_CYCLE,uid,email,cycle:REGISTRATION_CYCLE,answers:{fullName,birthDate,phone:'(31) 99999-0000'}
 });
@@ -37,12 +37,12 @@ test('Home mantém o mesmo pedido da FC ao redesenhar e cancela na saída ou tro
  route='people';await host.render();assert.equal(active(),false);assert.equal(cancels,2);
 });
 test('FC recupera falha temporária de identidade antes de ler para os três grupos',async t=>{
- t.mock.method(Date,'now',()=>seven);
+ t.mock.method(Date,'now',()=>birthdayStart);
  for(const group of ['team','resident','substitute']){
   let attempts=0,reads=0;
   const actor={...profile(group),institutionalGroup:group};
   const store={get:async()=>{reads++;return actor;},transaction:cb=>cb({get:async()=>{
-   reads++;return {day:birthdayTime(seven).day,names:['Nome de teste'],recipients:[]};
+   reads++;return {day:birthdayTime(birthdayStart).day,names:['Nome de teste'],recipients:[]};
   }})};
   const handler=createFcRegistrationHandler({verify:async()=>{
    if(!attempts++)throw Object.assign(Error(),{code:'TRAINING_SESSION_UNAVAILABLE',status:503});
@@ -71,12 +71,16 @@ test('FC só repete a autenticação transitória e nunca repete leitura, recusa
   assert.equal(calls,1);
  }
 });
-test('Brasília, sete horas, meia-noite e ano bissexto',()=>{
- assert.equal(birthdayTime(seven-1).open,false);
- assert.equal(birthdayTime(seven).open,true);
- assert.equal(birthdayTime(seven+17*3600_000-1).day,'2026-12-14');
- assert.equal(birthdayTime(seven+17*3600_000).open,false);
- assert.equal(birthdayTime(Date.parse('2028-02-29T10:00:00Z')).day,'2028-02-29');
+test('Brasília, início às 00:01, disponibilidade até 23:59 e ano bissexto',()=>{
+ assert.equal(birthdayTime(birthdayStart-1).open,false);
+ assert.equal(birthdayTime(birthdayStart).open,true);
+ assert.equal(birthdayTime(birthdayStart).day,'2026-12-14');
+ const finalMinute=birthdayStart+23*3600_000+58*60_000;
+ assert.equal(birthdayTime(finalMinute).day,'2026-12-14');
+ assert.equal(birthdayTime(finalMinute).open,true);
+ assert.equal(birthdayTime(finalMinute+59_999).open,true);
+ assert.equal(birthdayTime(finalMinute+60_000).open,false);
+ assert.equal(birthdayTime(Date.parse('2028-02-29T03:01:00Z')).day,'2028-02-29');
 });
 test('uma lista diária, sem duplicar pessoas ou divulgar outros campos',async()=>{
  let cache,lists=0,writes=0;
@@ -89,24 +93,24 @@ test('uma lista diária, sem duplicar pessoas ou divulgar outros campos',async()
   ];},
   getMany:async(_,ids)=>ids.map(uid=>({...profile(uid),active:uid!=='d',access:uid!=='e',...(uid==='f'?{email:'other@example.org'}:{})}))
  })};
- assert.deepEqual((await todayBirthdays(store,seven-1)).names,[]);
+ assert.deepEqual((await todayBirthdays(store,birthdayStart-1)).names,[]);
  assert.equal(lists,0);
  const expectedNames=['Ana Martins','Zélia Alves'];
- for(const value of await Promise.all([todayBirthdays(store,seven),todayBirthdays(store,seven)])){
+ for(const value of await Promise.all([todayBirthdays(store,birthdayStart),todayBirthdays(store,birthdayStart)])){
   assert.deepEqual(value.names,expectedNames);
   assert.deepEqual(value.recipients.map(person=>person.name),expectedNames);
   assert.ok(value.recipients.every(person=>/^[\w-]{16,64}$/.test(person.token)));
   assert.ok(value.recipients.every(person=>!Object.hasOwn(person,'uid')));
  }
- assert.deepEqual((await todayBirthdays(store,seven+1_000)).names,expectedNames);
+ assert.deepEqual((await todayBirthdays(store,birthdayStart+1_000)).names,expectedNames);
  assert.deepEqual([lists,writes],[1,1]);
- assert.deepEqual((await todayBirthdays(store,seven+86400_000)).names,[]);
+ assert.deepEqual((await todayBirthdays(store,birthdayStart+86400_000)).names,[]);
  assert.deepEqual([lists,writes],[2,2]);
 });
 test('FC limita o aviso ao próprio dia e exige um perfil ativo com Google verificado',async t=>{
- t.mock.method(Date,'now',()=>seven);
+ t.mock.method(Date,'now',()=>birthdayStart);
  let identity={...profile('a'),provider:'google.com',emailVerified:true};
- const notice={day:birthdayTime(seven).day,names:[],recipients:[]};
+ const notice={day:birthdayTime(birthdayStart).day,names:[],recipients:[]};
  const store={get:async()=>profile('a'),transaction:cb=>cb({get:async()=>notice}),readOnly:cb=>cb({get:async()=>notice})};
  const handler=createFcRegistrationHandler({verify:async()=>identity,build:()=>({store})});
  const path='/v1/professional-registration';
@@ -138,10 +142,10 @@ test('telefone só é consultado após clique e apenas para um aniversariante vi
  };
  const reads=[];
  const store={readOnly:callback=>callback({get:async(collection,id)=>{reads.push(collection+'/'+id);return records[collection+'/'+id]||null;}})};
- assert.deepEqual(await birthdayWhatsApp(store,token,seven),{day:'2026-12-14',name:'Maria Teste',phone:'5531999990000'});
+ assert.deepEqual(await birthdayWhatsApp(store,token,birthdayStart),{day:'2026-12-14',name:'Maria Teste',phone:'5531999990000'});
  assert.equal(reads.length,3);
- await assert.rejects(()=>birthdayWhatsApp(store,'other-token-12345',seven),{code:'REGISTRATION_BIRTHDAY_UNAVAILABLE'});
- await assert.rejects(()=>birthdayWhatsApp(store,token,seven-1),{code:'REGISTRATION_BIRTHDAY_UNAVAILABLE'});
+ await assert.rejects(()=>birthdayWhatsApp(store,'other-token-12345',birthdayStart),{code:'REGISTRATION_BIRTHDAY_UNAVAILABLE'});
+ await assert.rejects(()=>birthdayWhatsApp(store,token,birthdayStart-1),{code:'REGISTRATION_BIRTHDAY_UNAVAILABLE'});
  assert.equal(reads.length,4);
 });
 test('Firestore projeta apenas quatro campos e não altera cadastros nem pontuação',async()=>{
@@ -161,7 +165,7 @@ test('Firestore projeta apenas quatro campos e não altera cadastros nem pontua�
   if(url.endsWith(':commit')){write=body.writes;return Response.json({});}
   throw Error('Unexpected request');
  }});
- const result=await todayBirthdays(store,seven);
+ const result=await todayBirthdays(store,birthdayStart);
  assert.deepEqual(result.names,['Maria Teste']);
  assert.deepEqual(result.recipients.map(person=>person.name),['Maria Teste']);
  assert.ok(!JSON.stringify(result).includes('31999990000'));
@@ -207,7 +211,7 @@ test('cartões manuais só aparecem após publicação, preservam o botão de Wh
  store.seed('professionalRegistrations','a_'+REGISTRATION_CYCLE,{uid:'a',email:address,cycle:REGISTRATION_CYCLE,answers:{fullName:'Ana Exemplo',birthDate:'1991-12-16',phone:'(31) 99999-0000'}});
  store.seed('users','a',{uid:'a',email:address,active:true,access:true});
  store.seed('fcBirthdayNotices','current',{birthdaySettings:{enabled:false,templateId:'birthday-blue',message:'Mensagem atual.',version:1}});
- const now=Date.parse('2026-12-15T09:00:00Z'),before=await todayCardFeed(store,now);
+ const now=Date.parse('2026-12-15T03:00:30Z'),before=await todayCardFeed(store,now);
  assert.equal(before.early,true);assert.equal(before.manualCard,null);assert.equal(before.birthdayCard,null);
  const published=await publishManualCard(store,{kind:'SOLIDARITY',templateId:'solidarity-soft',title:'Estamos com você',
   message:'Conte com a nossa equipe.',honoreeUids:['a'],replaceId:''},{uid:'admin'},now);
