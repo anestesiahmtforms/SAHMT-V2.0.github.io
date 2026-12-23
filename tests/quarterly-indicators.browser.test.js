@@ -77,8 +77,18 @@ for(const browserType of [chromium,webkit])test('Rascunho trimestral e participa
  });
  await page.getByText('1 de 5 indicadores concluídos').waitFor();
  assert.equal(await page.locator('dialog .sat-completed').count(),1);
- await page.getByRole('button',{name:'Próximos'}).click();
- await page.getByRole('button',{name:/Pendente/}).click();
+ const available=page.locator('.ip-required .sat-phase');
+ let count=0;
+ for(let i=0;i<5;i++){
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+   assert.ok(await page.locator('.ip-required .sahmt-banner-body').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+   assert.ok(await available.evaluateAll(items=>items.every(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1)));
+   count+=await available.count();
+   if(!await page.getByRole('button',{name:'Próximos'}).isEnabled())break;
+   await page.getByRole('button',{name:'Próximos'}).click();
+ }
+ assert.equal(count,5);
+ await available.last().click();
  await page.locator('.sat-dialog .sat-phase').first().waitFor();
  assert.equal(sent.at(-1)[1].period,'tri-2026-2-QM05');
  await page.locator('.sat-footer').getByRole('button',{name:'Voltar'}).click();

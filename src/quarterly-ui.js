@@ -177,6 +177,7 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
 export function openRequiredQuarter(host,{uid,current,link,request,exit}){
   const dialog=document.createElement('dialog'),controller=new AbortController();
   dialog.className='sahmt-banner ip';
+  dialog.classList.add('ip-required');
   dialog.setAttribute('aria-labelledby','required-quarter-title');
   dialog.innerHTML='<h2 id="required-quarter-title"></h2><div class="sahmt-banner-body ip-stack"></div>'+
     '<footer><button class="secondary-button" type="button">Voltar</button></footer>';
@@ -184,7 +185,8 @@ export function openRequiredQuarter(host,{uid,current,link,request,exit}){
   dialog.querySelector('h2').textContent=activity.title;
   const list=dialog.querySelector('.sahmt-banner-body');
   const alive=()=>!controller.signal.aborted&&current()&&dialog.isConnected;
-  let closeChild=null,offset=0;
+  let closeChild=null,offset=0,lastProgress=null;
+  const previousOffsets=[];
   const pageSize=4;
   function close(){
     controller.abort();closeChild?.();dialog.close();dialog.remove();
@@ -203,6 +205,7 @@ export function openRequiredQuarter(host,{uid,current,link,request,exit}){
   }
   function draw(progress){
     if(!alive())return;
+    lastProgress=progress;
     const done=progress.filter(row=>row.completed).length;
     list.innerHTML='<p role="status">'+done+' de '+reports.length+' indicadores concluídos</p>';
     for(const r of reports.slice(offset,offset+pageSize)){
@@ -215,22 +218,26 @@ export function openRequiredQuarter(host,{uid,current,link,request,exit}){
       button.onclick=()=>open(item);
       list.append(button);
     }
-    if(reports.length>pageSize){
+    // Use the actual label heights. Short screens may fit fewer entries.
+    if(offset||reports.length>pageSize||list.scrollHeight>list.clientHeight+1){
       const nav=document.createElement('div');
       nav.className='sahmt-banner-controls';
-      for(const step of [-pageSize,pageSize]){
-        const control=document.createElement('button');
-        control.className='secondary-button';
-        control.textContent=step<0?'Anteriores':'Próximos';
-        control.disabled=offset+step<0||offset+step>=reports.length;
-        control.onclick=()=>{offset+=step;draw(progress);};
-        nav.append(control);
-      }
+      const before=document.createElement('button'),after=document.createElement('button');
+      before.className=after.className='secondary-button';
+      before.textContent='Anteriores';after.textContent='Próximos';
+      nav.append(before,after);
       list.append(nav);
+      const entries=[...list.querySelectorAll('.sat-phase')];
+      while(entries.length>1&&list.scrollHeight>list.clientHeight+1)entries.pop().remove();
+      before.disabled=!offset;
+      after.disabled=offset+entries.length>=reports.length;
+      before.onclick=()=>{offset=previousOffsets.pop()??0;draw(progress);};
+      after.onclick=()=>{previousOffsets.push(offset);offset+=entries.length;draw(progress);};
     }
     list.scrollTop=0;
   }
   async function refresh(){
+    lastProgress=null;
     list.textContent='Conferindo sua participação…';
     try{
       const result=await request('satisfaction.phaseStatus',{id:link.id},controller.signal);
@@ -247,6 +254,9 @@ export function openRequiredQuarter(host,{uid,current,link,request,exit}){
       list.querySelector('button').onclick=refresh;
     }
   }
+  const resize=()=>{if(lastProgress&&alive())draw(lastProgress);};
+  window.addEventListener('resize',resize,{signal:controller.signal});
+  document.fonts?.ready.then(resize);
   host.append(dialog);dialog.showModal();void refresh();
   return close;
 }

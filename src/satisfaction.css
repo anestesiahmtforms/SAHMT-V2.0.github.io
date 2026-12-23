@@ -304,3 +304,18 @@ dialog.sat-dialog.sat-fixed[open]{
  .sat-dialog.sat-fixed .sat-quiz-sheet .sat-question{font-size:.91rem;line-height:1.2}
  .sat-dialog.sat-fixed .sat-quiz-sheet .sat-stage{font-size:.93rem}
 }
+dialog.ip-required.sahmt-banner .sahmt-banner-body{
+ grid-auto-rows:max-content;gap:var(--banner-control-gap);scrollbar-gutter:auto
+}
+dialog.ip-required.sahmt-banner .sat-phase{
+ height:auto;min-height:45px;align-self:start;white-space:normal;overflow-wrap:anywhere;padding:10px 12px
+}
+dialog.ip-required.sahmt-banner .sahmt-banner-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+dialog.ip-required.sahmt-banner .sahmt-banner-controls button{height:auto;padding:8px 4px;font-size:.94rem}
+@media(max-height:490px){
+ dialog.ip-required.sahmt-banner{--banner-edge:6px;--banner-gap:5px;padding:6px 12px;--banner-control-gap:7px}
+ dialog.ip-required.sahmt-banner h2{padding:1px;font-size:.95rem;line-height:1.15}
+ dialog.ip-required.sahmt-banner .sat-phase{min-height:37px;padding:6px 9px;font-size:.9rem}
+ dialog.ip-required.sahmt-banner .sahmt-banner-body{padding:3px 6px 7px}
+ dialog.ip-required.sahmt-banner :is(footer,.sahmt-banner-controls) button{min-height:34px;padding:5px}
+}
