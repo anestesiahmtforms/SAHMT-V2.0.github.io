@@ -87,21 +87,33 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  await page.setViewportSize({width:375,height:667});
  await click('indicadores','inactive');
  assert.deepEqual(await page.evaluate(()=>window.routes),[]);
- await page.locator('[data-hub-item="3"]').click();
+ await page.getByRole('button',{name:'INDICADORES - SAHMT',exact:true}).click();
  assert.equal(await toggle('indicadores/satisfacao-cliente').getAttribute('aria-checked'),'false');
  await page.locator('[data-hub-item="0"]').click();
  assert.equal(await page.locator('#management-hub-title').textContent(),'INDICADORES DA QUALIDADE');
  await page.locator('[data-hub-item="0"]').click();
  assert.deepEqual(await page.evaluate(()=>window.routes),['modulo/satisfacao-cliente']);
+ // The moved records retain their independent activation policy.
+ await show('results','member');
+ assert.equal(await page.getByRole('button',{name:'INDICADORES DAS ROPS',exact:true}).count(),1);
+ assert.equal(await page.getByRole('button',{name:'INDICADORES DA QUALIDADE',exact:true}).count(),0);
+ await show('results');
+ await page.locator('.folder-extras').evaluate(el=>el.open=true);
+ await toggle('registros').click();
+ await page.locator('[data-folder-switch="registros"][data-state="inactive"]').waitFor({state:'attached'});
  for(const role of ['team','member']){
   await show('home',role);
   assert.equal(await page.getByRole('switch').count(),0);
-  assert.equal(await page.locator('[data-hub-item="3"]').count(),0);
+  assert.equal(await page.getByRole('button',{name:'INDICADORES - SAHMT',exact:true}).count(),0);
   assert.equal(await page.locator('[data-comm-hub]').count(),1);
   await show('results',role);
   assert.equal(await page.locator('dialog').getAttribute('data-panel'),'home');
  }
  await show('home');await click('indicadores','active');
+ await show('results');
+ await page.locator('.folder-extras').evaluate(el=>el.open=true);
+ await toggle('registros').click();
+ await page.locator('[data-folder-switch="registros"][data-state="active"]').waitFor({state:'attached'});
  for(const role of ['admin','member']){
   for(const [width,height] of [[320,568],[390,844],[740,360],[1280,850]]){
    await page.setViewportSize({width,height});
@@ -116,8 +128,8 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
       const back=el.querySelector('[data-hub-back]').getBoundingClientRect();
       return Math.abs(r.x+r.width/2-innerWidth/2)<2&&Math.abs(r.y+r.height/2-innerHeight/2)<2&&
        rows.length>0&&rows.every((row,i)=>!i||row.top-rows[i-1].bottom>=19)&&
-       back.top-rows.at(-1).bottom>=22&&back.bottom<=r.bottom&&
-       r.height<=Math.min(390,innerHeight)&&body.scrollWidth<=body.clientWidth+1&&
+       (body.scrollHeight>body.clientHeight?back.top>=body.getBoundingClientRect().bottom:back.top-rows.at(-1).bottom>=22)&&back.bottom<=r.bottom&&
+       r.height<=(el.dataset.panel==='results'?innerHeight:Math.min(390,innerHeight))&&body.scrollWidth<=body.clientWidth+1&&
        [...el.querySelectorAll('.management-hub-label')].every(label=>label.scrollHeight<=label.closest('button').clientHeight+1);
      });
      assert.equal(view,true,[role,width,height,panel].join(' '));
@@ -149,7 +161,7 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  assert.equal(await page.locator('[data-hub-item="1"]').count(),0);
  await show('otherIndicators');
  await click('registros/outros/mapa-de-risco','inactive');
- await show('records');await click('registros/outros','inactive');await click('registros/outros','active');
+ await show('results');await click('registros/outros','inactive');await click('registros/outros','active');
  await show('otherIndicators','member');
  assert.equal(await page.locator('[data-hub-item="1"]').count(),0);
  assert.equal(await page.locator('[data-hub-item="2"]').count(),1);

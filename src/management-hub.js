@@ -30,7 +30,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  access={...access,professional:access.professional??access.surveys,communication:communicationAllowed,
   participantSurveys:climateEnabled&&access.participantSurveys===true,fePerformance:climateEnabled&&access.institutionalSurveys===true&&access.fePerformance===true};
  if(['institutional','general','biosafety','dosimetryHistory'].includes(initialPanel))initialPanel='enquetes';
- if(initialPanel==='indicators')initialPanel='records';
+ // Old deep links open the consolidated Indicators menu.
+ if(['records','indicators'].includes(initialPanel))initialPanel='results';
  const toolsAllowed=()=>access.institutionalSurveys===true;
  const participantSurveyPanels=['climateForm','stressForm'];
  const restrictedPanels=new Set(['professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati','managementGroups','peopleManagement']);
@@ -38,10 +39,15 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  const pollsAllowed=()=>access.surveyDirectory===true||panels.enquetes.items.some(itemAllowed);
  const consultationsAllowed=()=>panels.consultations.items.some(item=>access[item.access]===true);
  const peopleManagementAllowed=()=>access.peopleManagement===true&&folderAllowed('gestao/area-gestao-de-pessoas');
+ const recordsMenuAccess=()=>access.records===true||access.clientSatisfaction===true||access.qmentumTeam===true;
+ const resultMenuState=()=>{
+  const states=[access.results===true?folderState('indicadores'):null,recordsMenuAccess()?folderState('registros'):null];
+  return states.includes('active')?'active':states.includes('inactive')?'inactive':null;
+ };
  const menuAccess={
   managementGroups:peopleManagementAllowed,
   peopleManagement:peopleManagementAllowed,
-  records:()=>access.records===true||access.clientSatisfaction===true||access.qmentumTeam===true,
+  results:()=>access.results===true||recordsMenuAccess(),
   surveys:()=>pollsAllowed()||consultationsAllowed()||toolsAllowed(),
   enquetes:pollsAllowed,
   consultations:consultationsAllowed,
@@ -59,18 +65,19 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  };
  const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
  const biosafetyPanels=['vaccinationHistory'];
- const panelFolderAllowed=name=>!folderControls&&name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/enquetes'))&&
+ // Navigation joins both existing roots, without changing either source policy.
+ const panelFolderAllowed=name=>name==='results'?(access.results===true&&folderAllowed('indicadores')||recordsMenuAccess()&&folderAllowed('registros')):!folderControls&&name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/enquetes'))&&
   (!biosafetyPanels.includes(name)||folderAllowed('consultas'))&&(!Object.hasOwn(panelFolders,name)||folderAllowed(panelFolders[name]));
- const folderButton=(name,html)=>folderControls?folderControls.card(panelFolders[name],html):html;
+ const folderButton=(name,html)=>folderControls?(name==='results'&&!folderControls.admin()?resultMenuState()==='active'?html:'':folderControls.card(panelFolders[name],html)):html;
  const includeIndicator=name=>panelFolderAllowed(name)&&(!folderControls||name===panel||folderControls.automatic(panelFolders[name]));
  const panelFolderState=name=>{
-  const state=folderState(panelFolders[name]);
+  const state=name==='results'?resultMenuState():folderState(panelFolders[name]);
   if(name!=='fePerformance')return state;
   const surveysState=folderState('consultas/enquetes');
   if(state==='inactive'||surveysState==='inactive')return 'inactive';
   return state==='active'&&surveysState==='active'?'active':null;
  };
- const navigationOnly=['surveys','enquetes','consultations','records','strategicIndicators'];
+ const navigationOnly=['surveys','enquetes','consultations','results','strategicIndicators'];
  const panelAllowed=name=>profilePanelAllowed(name)||Boolean(surveyForPanel(name))||(access.inactiveFolderNavigation===true&&!restrictedPanels.has(name)&&Object.hasOwn(panelFolders,name)&&!folderAllowed(panelFolders[name]));
  const itemNavigable=item=>item.access==='groups'?access.groups===true:itemAllowed(item)||(access.inactiveFolderNavigation===true&&!restrictedPanels.has(item.panel||item.route)&&Object.hasOwn(panelFolders,item.panel||item.route)&&!panelFolderAllowed(item.panel||item.route));
  const profilePanelAllowed=name=>Object.hasOwn(menuAccess,name)?menuAccess[name]():biosafetyPanels.includes(name)?access.biosafety===true:participantSurveyPanels.includes(name)?access.participantSurveys:name==='home'||access[panels[name]?.access??(name==='yearEnd'?'yearEndSchedule':name)]===true;
@@ -131,7 +138,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   if(folderControls)while(panel!=='home'&&!panelFolderAllowed(panel))panel=panels[panel].parent||'home';
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
-  if(['managementGroups','peopleManagement','results'].includes(panel)||spec.parent==='results')dialog.dataset.compactMenu='';
+  if(['managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators'].includes(panel))dialog.dataset.compactMenu='';
   else delete dialog.dataset.compactMenu;
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
@@ -180,8 +187,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   dialog.querySelector('[data-hub-heading-icon]').innerHTML=panel==='home'?'<img class="management-hub-diamond" src="'+assetBase+'assets/selo-qga-accredited-qmentum-diamond.png" alt="Diamond Qmentum" width="88" height="88" decoding="async">':icon(spec.icon);
   body.innerHTML=spec.items?'<div class="management-hub-grid">'+spec.items.map((entry,index)=>{
    const item=resolveItem(entry);
-   if((panel==='results'||spec.parent==='results')&&!folderControls?.admin()&&
-      (!access[item.access]||!panelFolderAllowed('results')||!panelFolderAllowed(item.panel||item.route)))return '';
+   if(['results','qualityIndicators','administrativeIndicators'].includes(panel)&&!folderControls?.admin()&&
+      (!itemAllowed(item)||!panelFolderAllowed(item.panel||item.route)))return '';
    if(item.access==='functional'&&access.functional!==true&&!folderControls?.admin())return '';
    if(item.access==='assignedGroups'&&access.assignedGroups!==true)return '';
    if(['groups','peopleManagement'].includes(item.access)&&!itemNavigable(item))return '';
@@ -196,19 +203,23 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   if(panel==='home'&&folderControls?.admin()){
    body.insertAdjacentHTML('beforeend',folderControls.otherFolders([
     'ciencia-acoes','operacao','operacao/eventos','operacao/pessoas','operacao/escala/ferias','operacao/checklist/desempenho',
-    'desempenho','desempenho/fb','desempenho/fc','desempenho/fe','registros/analises-indicadores',
+    'desempenho','desempenho/fb','desempenho/fc','desempenho/fe',
     'consultas/pesquisas','consultas/biosseguranca','funcional/pesquisas-institucionais',
     'funcional/biosseguranca','funcional/biosseguranca/manual','gestao/area-gestao-de-pessoas/avaliacao',
     ...['documentacao','documentacao/cadastral','documentacao/certificados','documentacao/profissional',
      'biosseguranca','biosseguranca/manual'].map(id=>'gestao/area-gestao-de-pessoas/'+id)
    ]));
   }
+  if(panel==='results'&&folderControls?.admin()){
+   // Keep the legacy records root and delegated team-analysis switch accessible.
+   body.insertAdjacentHTML('beforeend',folderControls.otherFolders(['registros','registros/analises-indicadores']));
+  }
   if(panel==='enquetes'){
    if(panels.enquetes.items.some(itemNavigable))refreshActivityProgress(ticket);
    else body.innerHTML='<p class="management-hub-empty" role="status">Nenhuma pesquisa disponível para o seu perfil.</p>';
   }
-  if((panel==='results'||spec.parent==='results')&&!folderControls?.admin()&&
-     (!panelFolderAllowed(panel)||!spec.items.some(item=>access[item.access]&&panelFolderAllowed(item.panel||item.route)))) {
+  if(['results','qualityIndicators','administrativeIndicators'].includes(panel)&&!folderControls?.admin()&&
+     (!panelFolderAllowed(panel)||!spec.items.map(resolveItem).some(item=>itemAllowed(item)&&panelFolderAllowed(item.panel||item.route)))) {
    body.innerHTML='<p class="management-hub-empty" role="status">Não há resultados disponíveis para este acesso.</p>';
   }
   if(!panelFolderAllowed(panel)&&!navigationOnly.includes(panel)&&!spec.items){
