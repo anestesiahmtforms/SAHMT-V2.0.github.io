@@ -1,3 +1,4 @@
+import {usesMonthlyMean,monthlyLabels,monthlyMean} from './quarterly-months.js';
 import {localDateKey} from './schedule-date.js';
 import {quarterEnded,quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,goal,rate} from './quarterly-catalog.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
@@ -10,7 +11,7 @@ const options=(entries,selected)=>entries.map(([id,label])=>'<option value="'+es
 const btn=(name,label,props='')=>'<button type="button" data-action="'+name+'" '+props+'>'+esc(label)+'</button>';
 
 function preview(item,draft){
-  const labels=quarterLabels(item.q);
+  const labels=usesMonthlyMean(item.family)?monthlyLabels(quarterLabels(item.q)):quarterLabels(item.q);
   return '<section class="ip-stack"><h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>'+
     (draft.provisional?'<p class="ip-alert">Resultados provisórios · Conferir a base antes de concluir sobre a meta.</p>':'')+
     '<div class="ip-metrics">'+draft.values.map((n,i)=>'<span>'+labels[i]+'<b>'+rate(n)+'</b></span>').join('')+'</div>'+
@@ -21,7 +22,7 @@ function preview(item,draft){
     '<p>Fase II · Encerre a interação, confira a análise, registre as ações extras e finalize para liberar a ciência.</p></section>';
 }
 
-export function openQuarterly(host,{uid,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',areaId='',quarter=1,allowed=()=>true,restrictFamily=false}){
+export function openQuarterly(host,{uid,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',areaId='',quarter=1,direct=false,source=null,allowed=()=>true,restrictFamily=false}){
   const dialog=document.createElement('dialog'),controller=new AbortController();
   dialog.className='sahmt-banner ip';
   dialog.setAttribute('aria-labelledby','quarter-title');
@@ -35,7 +36,9 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
   const send=(op,input)=>request('satisfaction.quarter.'+op,input,controller.signal);
   function close(){controller.abort();closeReport?.();dialog.close();dialog.remove();}
   function back(){
-    if(item&&!busy){item=null;draft=null;analysis.replaceChildren();status.textContent='';catalog.hidden=false;render();return;}
+    if(direct){close();return;}
+    if(item&&!busy){source=null;item=null;draft=null;analysis.replaceChildren();status.textContent='';catalog.hidden=false;render();return;}
+    if(restrictFamily&&selectedArea&&!areaId&&!id){selectedArea='';render();return;}
     close();
   }
   find('[data-return]').onclick=back;
@@ -92,16 +95,18 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
     const ended=quarterEnded({year,q},localDateKey());
     const rows=list.filter(i=>i.family===family&&(admin||available.includes(quarterKey(year,q,i.id))));
     const areas=new Map(rows.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
-    if(areas.size&&!areas.has(selectedArea))selectedArea=areas.keys().next().value;
+    const folders=restrictFamily&&family==='rops'&&!id&&!areaId;
+    if(areas.size&&!areas.has(selectedArea))selectedArea=folders?'':areas.keys().next().value;
     const inFolder=rows.filter(i=>!i.areaId||i.areaId===selectedArea);
     const pick=family==='rops'||family==='strategy';
     setPickerLayout(pick);
     const choices=inFolder.map(i=>btn('choose',i.title,'data-id="'+i.id+'"'+(pick?' class="sat-primary"':''))).join('');
-    const results=pick&&choices?'<h3>Resultados gerais</h3><div class="sat-indicators">'+choices+'</div>':choices;
+    const results=folders&&areas.size&&!selectedArea?'<h3>Áreas das ROPs</h3><div class="sat-indicators">'+
+      [...areas].map(([key,title])=>btn('area',title,'class="sat-primary" data-folder="'+esc(key)+'"')).join('')+'</div>':pick&&choices?'<h3>Resultados gerais</h3><div class="sat-indicators">'+choices+'</div>':choices;
     catalog.innerHTML='<div class="sat-year"><label>Ano<input type="number" inputmode="numeric" required min="2026" max="'+Math.max(2027,currentSahmtYear()+1,year)+'" value="'+year+'" data-yr></label></div>'+
       '<label>Trimestre<select data-q>'+options([1,2,3,4].map(n=>[n,n+'º trimestre']),q)+'</select></label>'+
       (groups.length&&!restrictFamily?'<label>Pasta<select data-family>'+options(groups,family)+'</select></label>':'')+
-      (areas.size&&!areaId&&!id?'<label>Área das ROPs<select data-area>'+options([...areas],selectedArea)+'</select></label>':'')+
+      (areas.size&&!areaId&&!id&&!folders?'<label>Área das ROPs<select data-area>'+options([...areas],selectedArea)+'</select></label>':'')+
       (!ended?'<p class="ip-alert">'+q+'º trimestre de '+year+' inativo. Após o fim do trimestre, a gestão poderá inserir os resultados e ativar cada análise.</p>':admin?'<p>Escolha um indicador para conferir os resultados e preparar as duas fases. A ativação é individual por trimestre.</p>':'')+
       (ended?(results||'<p>Nenhuma análise publicada neste período.</p>'):'');
     attachYearPicker(find('[data-yr]'));
@@ -132,16 +137,30 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
       request:(action,input)=>request(action,input,child.signal),quarterly:{...selected,close:closeReport}},[[selected.id,selected.title]]);
   }
   const fields=()=>Array.from(analysis.querySelectorAll('input[type=number]'));
+  function monthlyControls(){
+    const ready=source&&monthlyMean(source.values.slice(0,3))!==null;
+    const labels=monthlyLabels(quarterLabels(item.q));
+    return '<section class="ip-stack"><h3>Percentuais mensais</h3>'+
+      (source?'<div class="ip-metrics">'+source.values.map((n,i)=>'<span>'+labels[i]+'<b>'+rate(n)+'</b></span>').join('')+'</div>':'')+
+      (source?.provisional?'<p>Há registros provisórios. Confira os resultados antes de publicar.</p>':'')+
+      (!direct?btn('source','Buscar resultados no SAHMT'):'')+
+      (ready?'<p>Cada mês tem o mesmo peso na média mensal. Confira os três valores antes de preparar a análise.</p>'+
+        btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA'):
+        '<p>Para preparar a análise, registre os três percentuais em Entrada de dados na pasta do indicador.</p>')+
+      '<small>Somente a administração vê o rascunho. A equipe participa depois da ativação da Fase I.</small></section>';
+  }
   function draw(){
-    setPickerLayout(false);
+    const monthly=usesMonthlyMean(item.family);
+    const outdated=monthly&&draft&&!draft.published&&(!source||draft.values.some((v,i)=>v!==source.values[i])||draft.provisional!==source.provisional);
+    setPickerLayout(monthly);
     catalog.hidden=true;
     const writable=!paused&&enabled&&allowed(item.path)&&(item.family!=='qmentum'||allowed('registros/analises-indicadores'))&&allowed('indicadores');
     const active=!!draft?.enabled;
-    analysis.innerHTML=(draft?preview(item,draft):'<h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>')+
+    analysis.innerHTML=(outdated?'<p class="ip-alert">Confira os lançamentos mensais e atualize o rascunho antes de publicar.</p>':'')+(draft?preview(item,draft):'<h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>')+
       (draft?btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',
-        'class="ip-switch" aria-pressed="'+active+'"'+(!enabled||!active&&!writable?' disabled':'')):'')+
+        'class="ip-switch" aria-pressed="'+active+'"'+(outdated||!enabled||!active&&!writable?' disabled':'')):'')+
       (active?btn('open','Abrir resultados e fases'):'')+
-      (!writable?'<p>Somente consulta. Para liberar a edição, ative o planejamento e a pasta do indicador. No Qmentum, confira também Análises de Indicadores.</p>':draft?.published?'':
+      (!writable?'<p>Somente consulta. Para liberar a edição, ative o planejamento e a pasta do indicador. No Qmentum, confira também Análises de Indicadores.</p>':draft?.published?'':monthly?monthlyControls():
       '<section class="ip-stack"><h3>Resultados agregados (%)</h3><p>Use apenas valores conferidos. Deixe em branco o que não foi medido. Registre o consolidado com a fórmula do indicador.</p>'+
       (item.family==='others'||item.manual?'':btn('source','Buscar resultados no SAHMT'))+
       '<div class="ip-fields">'+quarterLabels(q).map((label,i)=>'<label>'+label+' (%)<input type="number" inputmode="decimal" min="0" max="100000000" step="any" value="'+(draft?.values[i]??'')+'"></label>').join('')+'</div>'+
@@ -156,19 +175,21 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
       notify('Os valores mudaram. Gere o rascunho novamente antes de ativar.');
     }
   };
+  function select(selected){
+    if(!selected||!quarterEnded(selected,localDateKey()))return;
+    if(!admin)return participate(selected);
+    return run(async()=>{
+      const result=await send('inspect',{period:selected.period});
+      if(alive()){item=selected;draft=result.draft;paused=result.paused===true;draw();}
+    });
+  }
   dialog.onclick=event=>{
     const button=event.target.closest('[data-action]');
     if(!button||busy)return;
     const op=button.dataset.action;
     if(op==='open')return participate(item);
-    if(op==='choose'){
-      const selected=quarterFor(quarterKey(year,q,button.dataset.id));
-      if(!admin)return participate(selected);
-      return run(async()=>{
-        const result=await send('inspect',{period:selected.period});
-        if(alive()){item=selected;draft=result.draft;paused=result.paused===true;draw();}
-      });
-    }
+    if(op==='area'){selectedArea=button.dataset.folder;render();return;}
+    if(op==='choose')return select(quarterFor(quarterKey(year,q,button.dataset.id)));
     if(!item||!admin)return;
     if(op==='source')return run(async()=>{
       try{
@@ -176,6 +197,9 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
         if(!alive())return;
         const {values,provisional}=await readQuarter(item,uid,alive);
         if(!alive())return;
+        if(usesMonthlyMean(item.family)){
+          source={values,provisional};draw();return;
+        }
         if(!values.slice(0,4).some(Number.isFinite)){notify('Não há medições válidas neste trimestre. Confira a pasta de origem.');return;}
         find('[data-provisional]').checked=provisional;
         analysis.oninput();
@@ -185,9 +209,14 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
     });
     const payload={period:item.period,version:draft?.version||0};
     if(op==='draft'){
-      if(!fields().every(el=>el.reportValidity()))return;
-      payload.provisional=find('[data-provisional]').checked;
-      payload.values=fields().map(el=>el.value===''?null:el.valueAsNumber);
+      if(usesMonthlyMean(item.family)){
+        if(!source||monthlyMean(source.values.slice(0,3))===null)return notify('Registre os três meses antes da análise.');
+        payload.values=source.values;payload.provisional=source.provisional;
+      }else{
+        if(!fields().every(el=>el.reportValidity()))return;
+        payload.provisional=find('[data-provisional]').checked;
+        payload.values=fields().map(el=>el.value===''?null:el.valueAsNumber);
+      }
       if(!payload.values.slice(0,4).some(Number.isFinite))return notify('Informe pelo menos um resultado do trimestre.');
       if(draft&&!confirm('Substituir o rascunho deste trimestre por uma nova análise?'))return;
     }else if(op==='toggle'){
@@ -202,7 +231,8 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
     });
   };
   dialog.showModal();
-  if(admin)render();else void run(()=>load(year));
+  if(admin&&direct&&id&&usesMonthlyMean(family)&&quarterEnded({year,q},localDateKey()))void select(quarterFor(quarterKey(year,q,id)));
+  else if(admin)render();else void run(()=>load(year));
   return close;
 }
 

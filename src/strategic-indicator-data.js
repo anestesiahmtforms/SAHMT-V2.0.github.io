@@ -9,7 +9,7 @@ const fail=code=>{throw new Error(code);};
 
 function indicatorFor(id){
  const indicator=getStrategicIndicator(id);
- if(!indicator||indicator.pendingDefinition)fail('STRATEGIC_INDICATOR_UNAVAILABLE');
+ if(!indicator)fail('STRATEGIC_INDICATOR_UNAVAILABLE');
  return indicator;
 }
 
@@ -20,7 +20,7 @@ function periodFor(year,month){
 }
 
 function normalizedInput(indicatorId,input){
- indicatorFor(indicatorId);
+ if(indicatorFor(indicatorId).pendingDefinition&&input?.mode!=='RATE')fail('STRATEGIC_INDICATOR_UNAVAILABLE');
  const overflow=indicatorId===occupancyId;
  if(!input||typeof input!=='object'||Array.isArray(input)||
   Object.keys(input).some(key=>!['mode','numerator','denominator','percentage','notes'].includes(key)))

@@ -143,12 +143,11 @@ test('ROP monthly entry edits legacy data, preserves other records and confirms 
   assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-entry')),true);
   await page.evaluate(()=>{window.rop.unconfirmedWrites=false;});await entry.click();
   await page.locator('[data-strategic-month]').selectOption('4');
-  await page.locator('[data-strategic-input="numerator"]').fill('0');
-  await page.locator('[data-strategic-input="denominator"]').fill('0');await page.locator('[data-strategic-save]').click();
+  await page.locator('[data-strategic-input="percentage"]').fill('0');await page.locator('[data-strategic-save]').click();
   await page.locator('[data-strategic-data-entry]').waitFor({state:'detached'});
   const noBase=page.locator('[data-rop-detail="responsabilizacao-qualidade"] [data-qm-column="4"]');
-  assert.match(await noBase.getAttribute('aria-label'),/Sem base de cálculo/);
-  assert.equal(await noBase.getAttribute('data-qm-rate-band'),null);
+  assert.equal(await noBase.getAttribute('data-state'),'zero');
+  assert.equal(await page.evaluate(()=>window.rop.operations.at(-1).input.percentage),0);
   assert.equal(await page.evaluate(()=>window.rop.openCount),1);
  });
 });

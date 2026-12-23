@@ -113,6 +113,47 @@ test('Trimestres independentes com rascunho privado, quatro acertos, plano, libe
  assert.equal(score(),325);
 });
 
+for(const code of ['narcoticos','strategic-faturamento'])test('Média mensal, participação e pontuação de '+code,async()=>{
+ const {entries,service}=setup(),period='tri-2026-2-'+code;
+ entries.set('functionalIndicatorPlanning/control',{enabled:true,version:1});
+ const requests=[];
+ const ai={model:{enabled:true,generate:async input=>{
+  requests.push(input);
+  return {data:input.kind==='phaseClosure'?{compromissos:'Conferir',leitura:'Conferir',acompanhamento:'Conferir'}:
+   {diagnosis:'Análise de teste.',items,personalPrompt:'Como você vai participar?'}};
+ }},budget:{reserve:async()=>true,settle:async()=>{}}};
+ const act=(who,op,data)=>service(user(who),'satisfaction.'+op,{period,...data},ai);
+ const adm=(op,data)=>act('adm',op,data),member=(op,data)=>act('team',op,data);
+ for(const values of [[null,30,40,10,20],[101,50,50,80,50],[null,null,null,null,null]])
+  await assert.rejects(adm('quarter.draft',{values,version:0}),/INVALID/);
+ assert.equal(requests.length,0);
+ const {draft}=await adm('quarter.draft',{version:0,values:[0,50,100,90,30]});
+ assert.deepEqual(draft.values,[0,50,100,50,30]);
+ assert.equal(requests[0].context.method,'monthlyMean');
+ assert.equal(requests[0].context.results[3].label,'Média mensal');
+ await adm('quarter.toggle',{version:1,enabled:true});
+ const {blocks}=await member('open');
+ assert.equal(blocks.find(b=>b.type==='bars').rows[3].display,'50%');
+ assert.ok(blocks.some(b=>b.type==='action-one'));
+ assert.ok(blocks.some(b=>b.layout==='identity'&&b.rows[3][1].includes('Média mensal')));
+ for(let i=0;i<4;i++){
+  const {next}=(await member('open')).phaseI;
+  const x=items.find(q=>q.prompt===next.prompt),answer={questionId:next.id,choice:next.options.indexOf(x.options[x.correct])};
+  assert.equal((await member('answer',answer)).phaseI.feedback.at(-1).earned,.25);
+  await member('answer',answer);
+  await assert.rejects(member('answer',{...answer,choice:(answer.choice+1)%4}),/ALREADY_ANSWERED/);
+ }
+ assert.equal((await member('open')).resultPoints,undefined);
+ await member('comment',{key,stage:'result',text:'Vou acompanhar os percentuais mês a mês.'});
+ const closed=await adm('closePhase',{version:(await adm('open')).version});
+ assert.equal(requests.at(-1).context.meses[3].value,50);
+ assert.equal(closed.cycle.deadline,'2027-03-20');
+ const grade=await adm('groupGrade',{version:closed.version,ruleVersion:1,points:.5});
+ await adm('score',{kind:'comment',ruleVersion:1,points:.25,id:grade.comments[0].id});
+ await adm('finalize',{version:(await adm('open')).version,extra:'Conferir registros',deadline:'2027-03-20',outcome:'Conferido'});
+ await member('ack',{stage:'actions'});await member('ack',{stage:'actions'});
+ assert.equal(entries.get('functionalContributionTotals/team').cents,125+100+50+25+100);
+});
 async function startFour(){
  const fixture=setup();
  delete fixture.entries.get('functionalSatisfaction/'+period).phaseQuestion;

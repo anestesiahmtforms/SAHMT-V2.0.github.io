@@ -15,12 +15,12 @@ test('monthly entry saves only the selected indicator and updates the graph afte
  const view=harness({rows:[other]});await settle();
  view.host.querySelector('[data-strategic-entry]').onclick();
  view.choose('[data-strategic-month]','1');
- view.fill('numerator','3');view.fill('denominator','10');
+ view.fill('percentage','30');
  view.submit();await settle();
  assert.equal(view.controller.entryOpen,false);
- assert.deepEqual(view.state.writes,[{indicatorId,year:2026,month:1,input:countInput(3,10),baseVersion:0}]);
+ assert.deepEqual(view.state.writes,[{indicatorId,year:2026,month:1,input:{mode:'RATE',percentage:30,numerator:null,denominator:null,notes:''},baseVersion:0}]);
  assert.deepEqual(view.state.rows.find(row=>row.indicatorId===other.indicatorId),other);
- assert.equal(view.controller.props(2026).seriesById[indicatorId][0].result.status,'PROVISIONAL');
+ assert.equal(view.controller.props(2026).seriesById[indicatorId][0].result.status,'INFORMED');
  assert.equal(view.controller.props(2026).seriesById[indicatorId][0].result.ratio,.3);
  assert.match(view.state.html,/data-qm-rate-band="green"/);
  assert.equal(view.state.opens,1);assert.equal(view.state.reads,1);
@@ -33,19 +33,19 @@ test('an unconfirmed write preserves fields, does not claim success and can relo
   throw Error('unavailable');
  }});await settle();
  view.host.querySelector('[data-strategic-entry]').onclick();
- view.fill('numerator','7');view.fill('denominator','10');view.submit();await settle();
+ view.fill('percentage','70');view.submit();await settle();
  assert.equal(view.controller.entryOpen,true);
- assert.equal(view.host.querySelector('[data-strategic-input="numerator"]').value,'7');
+ assert.equal(view.host.querySelector('[data-strategic-input="percentage"]').value,'70');
  assert.match(view.state.html,/Não foi possível confirmar.*confira o registro antes de reenviar/);
  assert.deepEqual(view.controller.props(2026).seriesById[indicatorId],[]);
  await view.host.querySelector('[data-strategic-entry-reload]').onclick();
- assert.equal(view.host.querySelector('[data-strategic-input="numerator"]').value,'7');
+ assert.equal(view.host.querySelector('[data-strategic-input="percentage"]').value,'70');
  assert.equal(view.controller.props(2026).seriesById[indicatorId][0].result.ratio,.7);
  assert.equal(view.state.writes.length,1);
  view.controller.dispose();
 });
 
-test('pending definitions and read-only access cannot submit measurements',async()=>{
+test('pending definitions accept manual percentages only and read-only access cannot submit measurements',async()=>{
  const readOnly=harness({canWrite:false});await settle();
  assert.equal(readOnly.host.querySelector('[data-strategic-entry]'),null);
  assert.equal(readOnly.controller.props(2026).canEnterData,false);
@@ -53,26 +53,28 @@ test('pending definitions and read-only access cannot submit measurements',async
  const view=harness();await settle();view.host.querySelector('[data-strategic-entry]').onclick();
  view.choose('[data-strategic-indicator]','strategic-faturamento');
  assert.match(view.state.html,/Meta aguardando proposta do SAHMT/);
- assert.ok(Object.hasOwn(view.host.querySelector('[data-strategic-save]').attributes,'disabled'));
- view.submit();await settle();assert.deepEqual(view.state.writes,[]);view.controller.dispose();
+ assert.equal(view.host.querySelector('[data-strategic-input="numerator"]'),null);
+ view.fill('percentage','83,5');view.submit();await settle();
+ assert.equal(view.state.writes[0].input.percentage,83.5);
+ view.controller.dispose();
 });
 
 test('a whitespace-only reported percentage remains missing and cannot be saved as zero',async()=>{
  const view=harness();await settle();view.host.querySelector('[data-strategic-entry]').onclick();
- view.choose('[data-strategic-mode]','RATE');view.fill('percentage','   \t');view.submit();await settle();
+ view.fill('percentage','   \t');view.submit();await settle();
  assert.equal(view.state.writes.length,0);
  assert.equal(view.controller.entryOpen,true);
  assert.match(view.state.html,/Informe um percentual entre 0 e 100/);
  view.controller.dispose();
 });
 
-test('occupancy accepts fractional equivalent appointments and rates above capacity without changing other indicators',async()=>{
+test('occupancy accepts fractional percentages and rates above capacity without changing other indicators',async()=>{
  const view=harness({indicatorId:'strategic-ocupacao-das-agendas'});await settle();view.host.querySelector('[data-strategic-entry]').onclick();
- view.fill('numerator','1.2');view.fill('denominator','1');view.submit();await settle();
- assert.equal(view.state.writes[0].input.numerator,1.2);
+ view.fill('percentage','120');view.submit();await settle();
+ assert.equal(view.state.writes[0].input.percentage,120);
  assert.match(view.state.html,/120,00%/);assert.match(view.state.html,/data-qm-rate-band="red"/);
  view.host.querySelector('[data-strategic-entry]').onclick();
- view.choose('[data-strategic-mode]','RATE');view.fill('percentage','125,5');view.submit();await settle();
+ view.fill('percentage','125,5');view.submit();await settle();
  assert.equal(view.state.writes[1].input.percentage,125.5);
  assert.equal(view.state.writes[1].baseVersion,1);
  assert.equal(view.controller.props(2026).seriesById['strategic-ocupacao-das-agendas'][0].result.status,'INFORMED');

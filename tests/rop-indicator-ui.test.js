@@ -67,7 +67,7 @@ test('ROP unconfirmed save preserves the draft until a reload confirms what was 
   state.rows.push({indicatorId:command.indicatorId,year:command.year,month:command.month,version:1,input:command.input});
   throw Error('ROP_SAVE_UNCONFIRMED');
  }});await settle();view.host.querySelector('[data-strategic-entry]').onclick();
- view.choose('[data-strategic-mode]','RATE');view.fill('percentage','75');view.submit();await settle();
+ view.fill('percentage','75');view.submit();await settle();
  assert.equal(view.controller.entryOpen,true);
  assert.equal(view.host.querySelector('[data-strategic-input="percentage"]').value,'75');
  assert.match(view.state.html,/Gravação enviada; não foi possível confirmar/);
@@ -79,11 +79,11 @@ test('ROP unconfirmed save preserves the draft until a reload confirms what was 
  assert.equal(view.state.writes.length,1);view.controller.dispose();
 });
 
-test('ROP entry rejects overflow, missing percentages and fractional counts, while read-only access has no write control',async()=>{
+test('ROP entry rejects overflow, missing percentages and malformed decimals, while read-only access has no write control',async()=>{
  const view=harness();await settle();view.host.querySelector('[data-strategic-entry]').onclick();
- view.fill('numerator','1.5');view.fill('denominator','2');view.submit();await settle();
- assert.match(view.state.html,/contagens inteiras/);
- view.choose('[data-strategic-mode]','RATE');view.fill('percentage','101');view.submit();await settle();
+ view.fill('percentage','1,5.2');view.submit();await settle();
+ assert.match(view.state.html,/percentual entre 0 e 100/);
+ view.fill('percentage','101');view.submit();await settle();
  assert.match(view.state.html,/percentual entre 0 e 100/);
  view.fill('percentage','  \t');view.submit();await settle();
  assert.equal(view.state.writes.length,0);view.controller.dispose();

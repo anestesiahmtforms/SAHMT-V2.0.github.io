@@ -1,4 +1,5 @@
 import {indicators,kind} from '../src/indicator-calendar.js';
+import {monthlyLabels} from '../src/quarterly-months.js';
 import {quarterFor,quarterKey,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
 
 const heading=(text,part)=>({type:'h2',text,part});
@@ -144,8 +145,9 @@ const probes={
 };
 
 function quarterlyAnalysis(item,blocks){
- const labels=quarterLabels(item.q);
  const rows=blocks.find(b=>b.type==='bars')?.rows||[];
+ const monthly=rows.some(r=>r.label==='Média mensal');
+ const labels=monthly?monthlyLabels(quarterLabels(item.q)):quarterLabels(item.q);
  const values=labels.map(name=>rows.find(r=>r.label===name)?.value);
  const months=values.slice(0,3).map((value,i)=>({name:monthName(labels[i]),value})).filter(m=>percent(m.value));
  const [,,,total,prior]=values,provisional=blocks.some(b=>b.type==='p'&&/^Resultados provisórios/i.test(b.text));
@@ -158,15 +160,15 @@ function quarterlyAnalysis(item,blocks){
  if(months.length>1)comparison.push('De '+first.name+' a '+last.name+', '+change(first.value,last.value)+' ('+rate(first.value)+' para '+rate(last.value)+').');
  else comparison.push('Faltam medições mensais para comparar a evolução dentro do trimestre.');
  if(percent(total)&&percent(prior))comparison.push('Em relação ao trimestre anterior ('+rate(prior)+'), '+change(prior,total)+'.');
- else comparison.push('Ainda não há dois trimestres com resultados consolidados comparáveis.');
- const result=percent(total)?rate(total):months.length?months.map(m=>m.name+' '+rate(m.value)).join(', ')+'. Sem consolidado trimestral.':'Sem medição no período.';
+ else comparison.push(monthly?'Ainda não há média mensal anterior para comparar.':'Ainda não há dois trimestres com resultados consolidados comparáveis.');
+ const result=percent(total)?(monthly?'Média mensal de ':'')+rate(total):months.length?months.map(m=>m.name+' '+rate(m.value)).join(', ')+'. Sem consolidado trimestral.':'Sem medição no período.';
  const problems=[];
  const signal=worse.length||outside(total);
  const worsening=known&&months.length>1&&gap(last.value)>gap(first.value);
  const previousWorse=known&&percent(total)&&percent(prior)&&gap(total)>gap(prior);
  if(signal||worsening||previousWorse){
   const issue=worse.length?'Taxa fora da referência de '+target+' em '+worse.map(m=>m.name).join(', '):
-    outside(total)?'Consolidado fora da referência':previousWorse?'Variação desfavorável entre os trimestres':'Variação desfavorável entre '+first.name+' e '+last.name;
+    outside(total)?(monthly?'Média mensal fora da referência':'Consolidado fora da referência'):previousWorse?'Variação desfavorável entre os trimestres':'Variação desfavorável entre '+first.name+' e '+last.name;
   problems.push(problem(issue,'O volume, o perfil dos casos ou a forma de registro podem ter mudado entre os meses.',
     probes[item.id]||'O que mudou no processo nos períodos em que o resultado foi menos favorável?'));
  }
@@ -183,7 +185,7 @@ function quarterlyAnalysis(item,blocks){
  const criterion=signal?'A prioridade considera quantos meses tiveram desvio e a distância até a referência de '+target+'.':
    worsening||previousWorse?'A tendência desfavorável merece investigação, mesmo quando a meta ainda é atendida.':
    problems.length?'A prioridade é a qualidade das informações. Sem uma base comparável, uma variação isolada pode levar a uma conclusão errada.':
-   'Os três meses e o consolidado estão dentro da referência, sem piora entre o início e o fim da série. Não foi identificado problema que justifique um plano de ação neste ciclo.';
+   (monthly?'Os três meses e a média mensal':'Os três meses e o consolidado')+' estão dentro da referência, sem piora entre o início e o fim da série. Não foi identificado problema que justifique um plano de ação neste ciclo.';
  return {name:item.title,period:item.label,target,result:(provisional?'Provisório · ':'')+result,comparison:comparison.join(' '),criterion,problems};
 }
 

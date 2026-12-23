@@ -6,13 +6,13 @@ import {chromium,webkit} from 'playwright';
 import {quarterlyRates} from '../src/quarterly-source.js';
 import {quarterFor,quarterlyIndicators} from '../src/quarterly-catalog.js';
 
-test('Cada trimestre mantém sua série, sem média simples ou preenchimento de faltas',()=>{
+test('Média mensal simples exige os três percentuais mesmo com volumes diferentes',()=>{
   assert.equal(new Set(quarterlyIndicators.map(i=>i.id)).size,58);
   const item=quarterFor('tri-2026-1-narcoticos');
   const rows=[1,2,3].map((month,i)=>({month,year:2026,indicatorId:item.id,result:{ratio:i ? .75 : .5,N:i?3:1,D:i?4:2}}));
-  assert.deepEqual(quarterlyRates(item,rows),[50,75,75,70,null]);
+  assert.deepEqual(quarterlyRates(item,rows),[50,75,75,66.666667,null]);
   rows[0].result.D=null;
-  assert.equal(quarterlyRates(item,rows)[3],null);
+  assert.equal(quarterlyRates(item,rows)[3],66.666667);
   assert.deepEqual(quarterlyRates(item,rows.slice(1)),[null,75,75,null,null]);
 });
 
@@ -52,7 +52,8 @@ for(const browserType of [chromium,webkit])test('Rascunho trimestral e participa
  assert.equal(await page.locator('.sat-dialog .sat-pick .sat-primary[data-action=choose]').count(),13);
  assert.ok(await page.locator('.sat-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  await page.locator('[data-action=choose]').first().click();
- await page.locator('[data-analysis] input[type=number]').first().waitFor();
+ await page.locator('[data-action=source]').waitFor();
+ assert.equal(await page.locator('[data-action=draft]').count(),0);
  assert.equal(await page.locator('[data-catalog]').isVisible(),false);
  await page.locator('[data-return]').click();
  assert.equal(await page.locator('.sat-dialog .sat-pick .sat-primary').count(),13);
@@ -72,6 +73,25 @@ for(const browserType of [chromium,webkit])test('Rascunho trimestral e participa
  assert.equal(await page.locator('[data-analysis] details').count(),4);
  assert.ok(await page.locator('.sahmt-banner-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  await page.evaluate(()=>window.stopQuarter());
+ await page.evaluate(()=>window.stopQuarter=window.openQuarterly(document.querySelector('main'),{
+  uid:'adm',admin:true,current:()=>true,request:window.send,year:2026,family:'strategy',id:'strategic-faturamento',quarter:2,
+  direct:true,restrictFamily:true,source:{values:[0,50,100,50,null],provisional:false}}));
+ await page.locator('[data-action=draft]').waitFor();
+ assert.match(await page.locator('[data-analysis]').textContent(),/Média mensal50%/);
+ assert.equal(await page.locator('[data-analysis] input').count(),0);
+ assert.equal(await page.locator('[data-action=toggle]').count(),0);
+ await page.locator('[data-action=draft]').click();
+ await page.locator('[data-action=toggle]').waitFor();
+ assert.deepEqual(sent.at(-1)[1].values,[0,50,100,50,null]);
+ await page.locator('[data-return]').click();
+ await page.evaluate(()=>window.stopQuarter=window.openQuarterly(document.querySelector('main'),{
+  uid:'member',current:()=>true,request:async a=>({available:['tri-2026-2-narcoticos']}),family:'rops',restrictFamily:true}));
+ await page.locator('[data-action=area]').click();
+ assert.equal(await page.locator('[data-id=narcoticos]').count(),1);
+ assert.equal(await page.locator('[data-action=draft]').count(),0);
+ await page.locator('[data-return]').click();
+ assert.equal(await page.locator('[data-action=area]').count(),1);
+ await page.locator('[data-return]').click();
  await start(false);
  await choose();
  await page.locator('.sat-phase').first().waitFor();

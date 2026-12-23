@@ -64,7 +64,9 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   return item?.participantRoute&&access.qmentumTeam===true&&access[item.access]!==true
    ?{...item,route:item.participantRoute,access:'qmentumTeam'}:item;
  };
- const itemAllowed=item=>Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true;
+ const teamQuarter=name=>access.quarterParticipant===true&&showQuarters&&access.results===true&&folderAllowed('indicadores')&&
+  (name==='ropIndicators'?'rops':name==='strategicIndicators'?'strategy':'');
+ const itemAllowed=item=>teamQuarter(item.panel)|| (Object.hasOwn(menuAccess,item.panel)?menuAccess[item.panel]():Boolean(surveyForPanel(item.panel))||!item.access||access[item.access]===true);
  const biosafetyPanels=['vaccinationHistory'];
  // Navigation joins both existing roots, without changing either source policy.
  const panelFolderAllowed=name=>name==='results'?(access.results===true&&folderAllowed('indicadores')||recordsMenuAccess()&&folderAllowed('registros')):!folderControls&&name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/enquetes'))&&
@@ -133,6 +135,22 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  dialog.querySelector('[data-hub-user]').textContent=displayName;
  if(syncStatusElement)dialog.querySelector('[data-hub-sync]').append(syncStatusElement);
  let selectedRecord='',closeQuarters;
+ async function openQuarters(button,group,id,options,ticket){
+  const current=()=>!disposed&&ticket===renderId&&button.isConnected&&isSurveySessionCurrent();
+  if(!current()||button.disabled)return;
+  button.disabled=true;
+  try{
+   const close=await showQuarters(root,current,group,id,options);
+   if(current())closeQuarters=close;else close?.();
+  }catch{
+   if(current())button.title='Não foi possível abrir as análises. Tente novamente.';
+   if(current()){
+    const notice=root.ownerDocument.createElement('p');
+    notice.setAttribute('role','alert');notice.textContent=button.title;
+    button.after(notice);
+   }
+  }finally{button.disabled=false;}
+ }
  const render=()=>{
   closeQuarters?.();closeQuarters=null;
   activityRequest?.abort();
@@ -248,7 +266,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   if(strategicView||ropView){
    const controller=ropView?ropController:strategicController,firstYear=ropView?2000:2026;
    const year=strategicIndicatorYear(ropView?ropYear:strategicYear,now,firstYear);
-   const options={year,now,...controller?.props(year),folderButton};
+   const options={year,now,...controller?.props(year),folderButton,quarterly:!!showQuarters&&panelFolderAllowed('results')&&folderAllowed('indicadores')};
    body.innerHTML=controller?.entryOpen?controller.renderEntry():ropView
     ?spec.ropId?renderRopIndicator({...options,indicatorId:spec.ropId}):renderRopOverview({...options,areaId:spec.ropAreaId||null})
     :panel==='strategicIndicators'?renderStrategicOverview(options):renderStrategicIndicator({...options,indicatorId:panel});
@@ -268,28 +286,24 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
     yearSelect.onchange=null;
     render();body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
    };
+   if(options.quarterly&&!pick&&!controller?.entryOpen){
+    const id=spec.ropId||panel;
+    for(const button of body.querySelectorAll('[data-open-quarter]')){
+     const quarter=Number(button.dataset.openQuarter);
+     button.onclick=()=>openQuarters(button,ropView?'rops':'strategy',id,
+      {year,quarter,direct:true,source:controller?.quarter(year,quarter,id)},ticket);
+    }
+   }
    controller?.bind(body,{year,indicatorId:spec.ropId||panel});
   }
-  const quarterlyGroup=ropView?'rops':strategicView?'strategy':panel==='otherIndicators'||spec.parent==='otherIndicators'?'others':'';
-  if(showQuarters&&!pick&&(panel==='results'||quarterlyGroup)&&!(ropView?ropController:strategicController)?.entryOpen&&panelFolderAllowed('results')&&panelFolderAllowed(panel)){
+  const otherQuarter=panel==='otherIndicators'||spec.parent==='otherIndicators'&&panel!=='clientSatisfaction';
+  if(showQuarters&&(panel==='results'||otherQuarter)&&panelFolderAllowed('results')&&panelFolderAllowed(panel)&&folderAllowed('indicadores')){
    const button=document.createElement('button');
-   button.className=indicatorView?'sat-primary':'secondary-button';
+   button.className='secondary-button';
    button.type='button';
-   const selectedYear=ropView?ropYear:strategicView?strategicYear:null;
-   button.disabled=selectedYear!=null&&selectedYear<2026;
-   button.textContent=button.disabled?'Análises trimestrais disponíveis a partir de 2026':'Indicadores trimestrais · Fases I e II';
+   button.textContent='Indicadores trimestrais · Fases I e II';
    button.style.cssText='display:block;width:100%;margin:var(--banner-control-gap) auto 0';
-   const current=()=>!disposed&&ticket===renderId&&button.isConnected;
-   button.onclick=async e=>{
-    e.stopPropagation();
-    button.disabled=true;
-    try{
-     const id=spec.ropId||(spec.parent==='strategicIndicators'||spec.parent==='otherIndicators'&&panel!=='clientSatisfaction'?panel:'');
-     const close=await showQuarters(root,current,quarterlyGroup,id,{areaId:spec.ropAreaId,year:selectedYear??undefined});
-     if(current())closeQuarters=close;else close?.();
-    }catch{if(current())button.textContent='Tentar abrir os indicadores trimestrais novamente';}
-    finally{button.disabled=false;}
-   };
+   button.onclick=()=>openQuarters(button,otherQuarter?'others':'',otherQuarter&&panel!=='otherIndicators'?panel:'',{},ticket);
    body.append(button);
   }
   if(panel==='communication'&&communicationAllowed&&panelFolderAllowed('communication')&&openCommunication){
@@ -468,6 +482,10 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   const items=panels[panel].items;
   const item=resolveItem(items?.[Number(button.dataset.hubItem)]);
   if(!item||!itemNavigable(item)||folderControls&&!panelFolderAllowed(item.panel||item.route))return;
+  if(teamQuarter(item.panel)){
+   if(panelFolderAllowed(item.panel))void openQuarters(button,teamQuarter(item.panel),'',{},renderId);
+   return;
+  }
   if(item.panel){panel=item.panel;render();}
   else if(item.route)onNavigate(item.route);
  };

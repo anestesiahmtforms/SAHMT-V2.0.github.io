@@ -27,7 +27,8 @@
       }
       function strategicRecord(d) {
         return d.keys().hasOnly(['schemaVersion','indicatorId','year','month','version','input','createdBy','createdAt','updatedBy','updatedAt']) &&
-          d.schemaVersion == 1 && d.indicatorId in STRATEGIC_EDITABLE_IDS &&
+          d.schemaVersion == 1 && (d.indicatorId in STRATEGIC_EDITABLE_IDS ||
+            (d.input.mode == 'RATE' && d.indicatorId in STRATEGIC_RATE_ONLY_IDS)) &&
           d.year is int && d.year >= 2000 && d.year <= 2099 && d.month is int && d.month >= 1 && d.month <= 12 &&
           recordId == string(d.year) + '-' + (d.month < 10 ? '0' : '') + string(d.month) + '_' + d.indicatorId &&
           d.version is int && d.version >= 1 && d.version <= 9007199254740991 && strategicInput(d) &&

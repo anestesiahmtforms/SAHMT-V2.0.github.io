@@ -1,6 +1,7 @@
 import {STRATEGIC_INDICATORS} from './strategic-indicator-catalog.js';
 import {annualColumnChart,escapeQ as e} from './qmentum-charts.js';
 import {currentSahmtYear} from './year-picker.js';
+import {monthlyRates} from './quarterly-months.js';
 import {localDateKey} from './schedule-date.js';
 
 const FIRST_YEAR=2026,LAST_YEAR=2099;
@@ -36,12 +37,27 @@ export function renderStrategicOverview({year,now,indicators=STRATEGIC_INDICATOR
   (buttons||'<p>Nenhum indicador disponível neste momento.</p>')+'</div></section>';
 }
 
-export function renderStrategicIndicator({indicatorId,year=null,now=new Date(),seriesById={},canEnterData=false,loading=false,error='',readOnly=false,indicators=STRATEGIC_INDICATORS,scope='strategic',firstYear=FIRST_YEAR}={}) {
+function quarterChoices(year,now,series){
+ if(year<2026)return '<p>As análises trimestrais começam em 2026.</p>';
+ const today=localDateKey(now);
+ const display=n=>n===null?'—':n.toLocaleString('pt-BR',{maximumFractionDigits:6})+'%';
+ return '<section class="sat-pick"><h3>Análises trimestrais · Fases I e II</h3><div class="sat-indicators">'+
+  [1,2,3,4].map(q=>{
+   const values=monthlyRates(q,series);
+   const ended=today.slice(0,7)>year+'-'+String(3*q).padStart(2,'0');
+   const months=values.slice(0,3).map((v,i)=>MONTH_NAMES[3*q-3+i].slice(0,3)+' '+display(v)).join(' · ');
+   const summary=values[3]===null?'Aguardando os três meses':'Média mensal '+display(values[3]);
+   return '<button class="sat-primary" type="button" data-open-quarter="'+q+'"'+(!ended||values[3]===null?' disabled':'')+'><span>'+q+'º trimestre<br><small>'+months+'</small><br>'+summary+(!ended?'<br>Em andamento ou futuro':'')+'</span></button>';
+  }).join('')+'</div></section>';
+}
+
+export function renderStrategicIndicator({indicatorId,quarterly=false,year=null,now=new Date(),seriesById={},canEnterData=false,loading=false,error='',readOnly=false,indicators=STRATEGIC_INDICATORS,scope='strategic',firstYear=FIRST_YEAR}={}) {
  const indicator=indicators.find(item=>item.id===indicatorId);
  if(!indicator)return '';
  const selected=strategicIndicatorYear(year,now,firstYear),definition=indicator.definition||{},prefix=scope==='rop'?'rop':'strategic';
  return `<section class="strategic-indicators strategic-indicator-detail" data-${prefix}-detail="${e(indicator.id)}">
   ${yearControl(selected,canEnterData,firstYear,prefix)}${dataNotice(selected,{seriesById:{[indicator.id]:seriesById[indicator.id]||[]},loading,error,readOnly})}${pendingNotice(indicator)}${chart(indicator,seriesById)}
+  ${quarterly&&!loading&&!error?quarterChoices(selected,now,seriesById[indicator.id]||[]):''}
   <section class="strategic-indicator-definition" aria-label="Definição do indicador">
    <h3>Fórmula de cálculo</h3>
    ${indicator.pendingDefinition?'<p>Definição aguardando proposta do SAHMT.</p>':`<p class="strategic-indicator-formula">Numerador ÷ denominador × 100</p>
@@ -58,7 +74,7 @@ const inputMessage=error=>['STRATEGIC_SAVE_UNCONFIRMED','ROP_SAVE_UNCONFIRMED'].
  ?'Este registro foi atualizado por outra pessoa. Recarregue o registro antes de salvar novamente.'
  :'Não foi possível confirmar o salvamento. Os valores digitados foram preservados; confira o registro antes de reenviar.';
 const entryKey=({indicatorId,year,month})=>`${indicatorId}:${year}:${month}`;
-const inputDraft=row=>({baseVersion:row?.version||0,mode:row?.input?.mode||'COUNTS',
+const inputDraft=row=>({baseVersion:row?.version||0,mode:row?.input?.mode||'RATE',
  numerator:row?.input?.numerator??'',denominator:row?.input?.denominator??'',
  percentage:row?.input?.percentage??'',notes:row?.input?.notes||''});
 
@@ -105,7 +121,6 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
  };
  const payload=()=>{
   const indicator=getIndicator(entry.indicatorId),draft=draftFor(entry),overflow=indicator.id==='strategic-ocupacao-das-agendas';
-  if(indicator.pendingDefinition)throw Error('Este indicador aguarda a definição do SAHMT.');
   if(draft.notes.length>2000)throw Error('As observações devem ter até 2.000 caracteres.');
   const input={mode:draft.mode,numerator:null,denominator:null,percentage:null,notes:draft.notes.trim()};
   if(draft.mode==='COUNTS'){
@@ -116,8 +131,8 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
    return {...input,numerator,denominator};
   }
   const rawPercentage=String(draft.percentage).trim();
-  const percentage=rawPercentage===''?null:Number(rawPercentage.replace(',','.'));
-  if(!Number.isFinite(percentage)||percentage<0||(!overflow&&percentage>100))throw Error(overflow?'Informe um percentual válido igual ou maior que zero.':'Informe um percentual entre 0 e 100.');
+  const percentage=/^\d+(?:[.,]\d{1,6})?$/.test(rawPercentage)?Number(rawPercentage.replace(',','.')):null;
+  if(!Number.isFinite(percentage)||percentage<0||percentage>(overflow?1e8:100))throw Error(overflow?'Informe um percentual válido igual ou maior que zero.':'Informe um percentual entre 0 e 100, com até seis casas decimais.');
   return {...input,percentage};
  };
  const save=async host=>{
@@ -143,21 +158,26 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
     rows.filter(row=>row.indicatorId===indicator.id).map(row=>({month:row.month,result:row.result}))]));
    return {seriesById,loading:loading.has(year)||(!years.has(year)&&!errors.has(year)),error:errors.get(year)||'',readOnly:repository!==null&&!canWrite,canEnterData:canWrite&&years.has(year)&&!loading.has(year)&&!errors.has(year)};
   },
+  quarter(year,q,id){
+   const series=this.props(year).seriesById[id]||[];
+   const provisional=series.some(row=>Math.ceil(row.month/3)===q&&row.result?.status==='PROVISIONAL');
+   return {values:monthlyRates(q,series),provisional};
+  },
   renderEntry(){
-   const indicator=getIndicator(entry.indicatorId),draft=draftFor(entry),pending=indicator.pendingDefinition,step=indicator.id==='strategic-ocupacao-das-agendas'?'any':'1';
+   const indicator=getIndicator(entry.indicatorId),draft=draftFor(entry),legacy=rowFor(entry)?.input?.mode==='COUNTS',step=indicator.id==='strategic-ocupacao-das-agendas'?'any':'1';
    return `<section class="strategic-entry" data-strategic-data-entry>
-    <p class="strategic-indicator-notice">Registre um indicador por vez. Os demais registros do mês são preservados.</p>
+    <p class="strategic-indicator-notice">Informe o percentual de cada mês. O trimestre terá a média mensal dos três percentuais.</p>
     <form data-strategic-entry-form>
      <div class="qm-form-grid"><label class="qm-field">Ano<input value="${entry.year}" readonly aria-label="Ano do registro"></label>
      <label class="qm-field">Mês<select data-strategic-month${busy?' disabled':''}>${MONTH_NAMES.map((label,index)=>`<option value="${index+1}"${entry.month===index+1?' selected':''}>${label}</option>`).join('')}</select></label></div>
-     <label class="qm-field">Indicador<select data-strategic-indicator${busy?' disabled':''}>${indicators.map(item=>`<option value="${e(item.id)}"${item.id===indicator.id?' selected':''}>${e(item.title)}${item.pendingDefinition?' — definição pendente':''}</option>`).join('')}</select></label>
-     ${pending?pendingNotice(indicator):`<section class="strategic-indicator-definition"><p><strong>Numerador:</strong> ${e(indicator.definition.numerator)}</p><p><strong>Denominador:</strong> ${e(indicator.definition.denominator)}</p><p>${e(indicator.definition.note)}</p></section>
-     <label class="qm-field">Forma de registro<select data-strategic-mode${busy?' disabled':''}><option value="COUNTS"${draft.mode==='COUNTS'?' selected':''}>Numerador e denominador</option><option value="RATE"${draft.mode==='RATE'?' selected':''}>Percentual informado, sem contagens</option></select></label>
-     ${draft.mode==='COUNTS'?`<div class="qm-form-grid"><label class="qm-field">Numerador<input type="number" min="0" step="${step}" data-strategic-input="numerator" value="${e(draft.numerator)}"${busy?' disabled':''}></label><label class="qm-field">Denominador<input type="number" min="0" step="${step}" data-strategic-input="denominator" value="${e(draft.denominator)}"${busy?' disabled':''}></label></div>`:`<label class="qm-field">Percentual (%)<input type="text" inputmode="decimal" data-strategic-input="percentage" value="${e(draft.percentage)}"${busy?' disabled':''}></label><p class="strategic-indicator-notice">A origem será identificada como taxa informada, sem numerador e denominador.</p>`}
-     <label class="qm-field">Observações<textarea data-strategic-input="notes" maxlength="2000" rows="3"${busy?' disabled':''}>${e(draft.notes)}</textarea></label>`}
+     <label class="qm-field">Indicador<select data-strategic-indicator${busy?' disabled':''}>${indicators.map(item=>`<option value="${e(item.id)}"${item.id===indicator.id?' selected':''}>${e(item.title)}${item.pendingDefinition?' — meta a definir':''}</option>`).join('')}</select></label>
+     ${pendingNotice(indicator)}
+     ${legacy?`<label class="qm-field">Forma de registro<select data-strategic-mode${busy?' disabled':''}><option value="COUNTS"${draft.mode==='COUNTS'?' selected':''}>Contagens registradas</option><option value="RATE"${draft.mode==='RATE'?' selected':''}>Percentual informado</option></select></label>`:''}
+     ${draft.mode==='COUNTS'?`<div class="qm-form-grid"><label class="qm-field">Numerador<input type="number" min="0" step="${step}" data-strategic-input="numerator" value="${e(draft.numerator)}"${busy?' disabled':''}></label><label class="qm-field">Denominador<input type="number" min="0" step="${step}" data-strategic-input="denominator" value="${e(draft.denominator)}"${busy?' disabled':''}></label></div>`:`<label class="qm-field">Percentual do mês (%)<input type="text" inputmode="decimal" data-strategic-input="percentage" value="${e(draft.percentage)}"${busy?' disabled':''}></label><p class="strategic-indicator-notice">Exemplo de preenchimento: 87,5. Informe zero somente se o resultado foi 0%.</p>`}
+     <label class="qm-field">Observações<textarea data-strategic-input="notes" maxlength="2000" rows="3"${busy?' disabled':''}>${e(draft.notes)}</textarea></label>
      <p role="status" class="strategic-entry-status" data-strategic-entry-status>${busy?'Salvando e aguardando confirmação…':e(entryError)}</p>
      ${entryError?'<button type="button" class="secondary-button" data-strategic-entry-reload>RECARREGAR REGISTRO SEM SALVAR ALTERAÇÕES</button>':''}
-     <button type="submit" class="secondary-button strategic-entry-save" data-strategic-save${pending||busy?' disabled':''}>SALVAR E VOLTAR</button>
+     <button type="submit" class="secondary-button strategic-entry-save" data-strategic-save${busy?' disabled':''}>SALVAR E VOLTAR</button>
     </form>
    </section>`;
   },

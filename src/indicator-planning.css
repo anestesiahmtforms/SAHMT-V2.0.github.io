@@ -1,3 +1,10 @@
+.sat-dialog.ip .sat-scroll{grid-template-columns:minmax(0,1fr)}
+.sat-dialog.ip .ip-metrics b{display:block;overflow-wrap:anywhere}
+.sat-dialog.ip .ip-stack:empty{display:none}
+.sat-dialog.ip .ip-stack button{width:100%;margin:0}
+.sat-dialog.ip .ip-stack .sahmt-year button{width:44px}
+.sat-dialog.ip [data-analysis] button.ip-switch{background:#973e37;color:white}
+.sat-dialog.ip [data-analysis] button.ip-switch[aria-pressed=true]{background:#116755}
 dialog.sahmt-banner.ip {width:min(94vw,44rem);line-height:1.45}
 .ip .ip-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--banner-control-gap)}
 .ip :is(p,h3,pre) {margin:0}

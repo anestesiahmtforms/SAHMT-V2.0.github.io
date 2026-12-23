@@ -1,16 +1,8 @@
 // Read only the chosen series, in the administrator's existing FC session.
 // No notes, user IDs or underlying records are forwarded to the model.
+import {monthlyRates} from './quarterly-months.js';
 export function quarterlyRates(item,rows){
-  const {year,q,id}=item;
-  const pick=quarter=>Array.from({length:3},(_,i)=>rows.find(row=>row.indicatorId===id&&row.year===year&&row.month===quarter*3-2+i)?.result);
-  const value=r=>Number.isFinite(r?.ratio)?Number((100*r.ratio).toFixed(6)):null;
-  const aggregate=series=>{
-    if(!series.every(r=>Number.isFinite(r?.N)&&r?.D>0&&Number.isFinite(r?.ratio)))return null;
-    const sum=key=>series.reduce((n,r)=>n+r[key],0);
-    return value({ratio:sum('N')/sum('D')});
-  };
-  const series=pick(q);
-  return [...series.map(value),aggregate(series),q>1?aggregate(pick(q-1)):null];
+  return monthlyRates(item.q,rows.filter(row=>row.indicatorId===item.id&&row.year===item.year));
 }
 
 export async function readQuarter(item,uid,isCurrent){

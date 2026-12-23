@@ -80,6 +80,32 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
    await check('clientSatisfaction2026');
    await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
    await check('clientSatisfaction');
+   await page.evaluate(()=>{
+    window.chosen=[];
+    window.mount(document.querySelector('#hub'),{
+     initialPanel:'strategic-faturamento',access:{results:true,records:true},isSurveySessionCurrent:()=>true,
+     now:new Date('2026-12-22T13:00:00Z'),
+     openStrategicRepository:async()=>({open:async()=>({canWrite:true}),year:async year=>
+      [0,50,100,null,null,null,null,null,null,10,20,30].map((v,i)=>({year,month:i+1,indicatorId:'strategic-faturamento',result:{status:'INFORMED',ratio:v===null?null:v/100}}))}),
+     showQuarters:async (host,live,group,id,options)=>{window.chosen.push({group,id,...options});}
+    });
+   });
+   await page.locator('[data-open-quarter="1"]').waitFor();
+   assert.equal(await page.locator('[data-open-quarter]:enabled').count(),1);
+   assert.match(await page.locator('[data-open-quarter="1"]').textContent(),/Média mensal 50%/);
+   assert.equal(await page.locator('[data-open-quarter="4"]').isDisabled(),true);
+   await page.locator('[data-open-quarter="1"]').click();
+   assert.deepEqual(await page.evaluate(()=>window.chosen[0]),{group:'strategy',id:'strategic-faturamento',
+    year:2026,quarter:1,direct:true,source:{values:[0,50,100,50,null],provisional:false}});
+   await page.evaluate(()=>window.mount(document.querySelector('#hub'),{
+    initialPanel:'results',access:{results:true,quarterParticipant:true},isSurveySessionCurrent:()=>true,
+    openStrategicRepository:()=>{throw Error('unexpected monthly read');},
+    showQuarters:async (host,live,group)=>{window.chosen.push(group);}
+   }));
+   await page.getByRole('button',{name:'INDICADORES DAS ROPS',exact:true}).click();
+   await page.getByRole('button',{name:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',exact:true}).click();
+   assert.deepEqual(await page.evaluate(()=>window.chosen.slice(1)),['rops','strategy']);
+   assert.equal(await page.locator('[data-strategic-entry]').count(),0);
    await page.close();
   }
  }finally{await browser.close();}

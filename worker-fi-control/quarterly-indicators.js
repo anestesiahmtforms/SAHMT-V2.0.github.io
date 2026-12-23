@@ -1,3 +1,4 @@
+import {monthlyMean,monthlyLabels,usesMonthlyMean} from '../src/quarterly-months.js';
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
 import {quarterEnded,families,quarterFor,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
@@ -18,10 +19,17 @@ export async function quarterOpen(guard,item){
 function contextFor(item,values,provisional=false){
   if(typeof provisional!=='boolean')invalid();
   if(!Array.isArray(values)||values.length!==5||!values.every(rateValid)||!values.slice(0,4).some(Number.isFinite))invalid();
-  const labels=quarterLabels(item.q);
+  const monthly=usesMonthlyMean(item.family);
+  if(monthly){
+    const mean=monthlyMean(values.slice(0,3));
+    const max=item.id==='strategic-ocupacao-das-agendas'?1e8:100;
+    if(mean===null||values.some(v=>v!==null&&v>max)||item.q===1&&values[4]!==null)invalid();
+    values=[...values.slice(0,3),mean,values[4]];
+  }
+  const labels=monthly?monthlyLabels(quarterLabels(item.q)):quarterLabels(item.q);
   const results=values.map((v,i)=>({label:labels[i],value:v===null?null:Number(v.toFixed(6))}));
   const {target,direction,inclusive}=item;
-  return {name:item.title,group:families[item.family],period:item.label,unit:'%',provisional,target,direction,inclusive,results};
+  return {...(monthly?{method:'monthlyMean'}:{}),name:item.title,group:families[item.family],period:item.label,unit:'%',provisional,target,direction,inclusive,results};
 }
 function evidence(item,facts){
   const rows=facts.results.filter(r=>r.value!=null).map(r=>({...r,display:rate(r.value)}));
@@ -29,6 +37,7 @@ function evidence(item,facts){
     {type:'h2',text:'Resultados do trimestre'},{type:'p',text:goal(item)},
     {type:'bars',text:'Resultados disponíveis',scale:Math.max(1,...rows.map(r=>r.value)),rows},
     {type:'table',rows:[['Período','Resultado'],...facts.results.map(r=>[r.label,rate(r.value)])]},
+    ...(facts.method==='monthlyMean'?[{type:'p',text:'A média mensal é a soma dos três percentuais dividida por três. Cada mês tem o mesmo peso, independentemente do volume de atendimentos.'}]:[]),
     {type:'p',text:facts.provisional?'Resultados provisórios. Confira as medições na origem antes de concluir sobre a meta.':'Fonte · Resultados agregados informados pela gestão. Ausência de medição não equivale a zero.'}];
 }
 async function generate(ai,uid,item,facts,revision){
@@ -99,7 +108,7 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
       const [current,existing,row]=await tx.getMany([config,key,state]);
       check(current,existing);
       if(current.version!==control.version||row||existing?.published)stale();
-      const next={...content,period,version:version+1,revision,values,provisional,enabled:false,published:false,createdAt:now,createdBy:actor.uid};
+      const next={...content,period,version:version+1,revision,values:facts.results.map(r=>r.value),provisional,enabled:false,published:false,createdAt:now,createdBy:actor.uid};
       tx.set(...key,next);
       return {draft:next};
     });

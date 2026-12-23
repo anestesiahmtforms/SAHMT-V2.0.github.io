@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
 import {collection,deleteDoc,doc,getDoc,getDocFromServer,getDocs,getDocsFromServer,limit,query,runTransaction,
  serverTimestamp,setDoc,where,writeBatch} from 'firebase/firestore';
+import {STRATEGIC_INDICATORS} from '../src/strategic-indicator-catalog.js';
 import {createStrategicIndicatorRepository} from '../src/strategic-indicator-data.js';
 
 const [host,portText]=(process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:18493').split(':');
@@ -37,6 +38,16 @@ beforeEach(async()=>{
    setDoc(doc(db,'users/inactive'),{uid:'inactive',active:false,access:true,role:'administrador_app'})
   ]);
  });
+});
+
+test('os 13 indicadores admitem percentuais, mantendo a restrição de contagens e de perfil',async()=>{
+ const db=google('admin'),admin=repo(db);
+ for(const {id,pendingDefinition} of STRATEGIC_INDICATORS){
+  const input={mode:'RATE',percentage:42.35,numerator:null,denominator:null,notes:''};
+  const saved=await admin.save(saveArgs({indicatorId:id,input}));
+  assert.equal(saved.input.percentage,42.35);
+  if(pendingDefinition)await assertFails(pairedWrite(db,payload({indicatorId:id,month:2}),recordPath(id,2)));
+ }
 });
 
 test('administrador registra e outro administrador consulta o mesmo resultado, com histórico e timestamp do servidor',async()=>{
