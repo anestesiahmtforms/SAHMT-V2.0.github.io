@@ -29,7 +29,6 @@ const otherIndicators=[
 export const governancePanels={
  home:{title:'Governança',icon:'groups',items:[
   {label:'PESQUISAS - SAHMT',icon:'surveys',panel:'surveys',access:'surveys'},
-  {label:'REGISTROS DE INDICADORES',icon:'records',panel:'records',access:'records'},
   {label:'FUNCIONAL',icon:'professional',route:'functional',access:'functional'},
   {label:'INDICADORES - SAHMT',icon:'results',panel:'results',access:'results'},
   {label:'Grupos de Gestão',icon:'groups',route:'management',access:'groups',className:'management-hub-button--wide'},
@@ -44,20 +43,14 @@ export const governancePanels={
   {label:'DESEMPENHO FUNCIONAL',icon:'performance',route:'functional-evaluation',access:'peopleManagement'}
  ]},
  communication:{title:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',parent:'home'},
- records:{title:'REGISTROS DE INDICADORES',icon:'records',parent:'home',items:[
-  {label:QMENTUM_TITLE,icon:'indicators',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
-  {label:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',panel:'strategicIndicators',access:'records'},
-  {label:'INDICADORES DAS ROPS',icon:'indicators',panel:'ropIndicators',access:'records'},
-  {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}
- ]},
- ropIndicators:{title:'INDICADORES DAS ROPS',icon:'indicators',parent:'records',access:'records',
+ ropIndicators:{title:'INDICADORES DAS ROPS',icon:'indicators',parent:'results',access:'records',
   items:ropIndicatorAreas.map(({id,title})=>({label:title,icon:'indicators',panel:'rop-area-'+id,access:'records'}))},
  ...Object.fromEntries(ropIndicatorAreas.flatMap(area=>[
   ['rop-area-'+area.id,{title:area.title,icon:'indicators',parent:'ropIndicators',access:'records',ropAreaId:area.id,
    items:area.items.map(([id,title])=>({label:title,icon:'indicators',panel:'rop-'+id,access:'records'}))}],
   ...area.items.map(([id,title])=>['rop-'+id,{title,icon:'indicators',parent:'rop-area-'+area.id,access:'records',ropId:id,area:area.title}])
  ])),
- otherIndicators:{title:'OUTROS INDICADORES - SAHMT',icon:'indicators',parent:'records',access:'clientSatisfaction',items:[
+ otherIndicators:{title:'OUTROS INDICADORES - SAHMT',icon:'indicators',parent:'results',access:'clientSatisfaction',items:[
   {label:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',panel:'clientSatisfaction',access:'clientSatisfaction'},
   ...otherIndicators.map(([panel,label,icon])=>({label,icon,panel,access:'clientSatisfaction'}))
  ]},
@@ -68,14 +61,18 @@ export const governancePanels={
   {label:'PRIMEIRO SEMESTRE - 2026',icon:'calendar',panel:'clientSatisfaction2026',access:'clientSatisfaction'}
  ]},
  clientSatisfaction2026:{title:'PRIMEIRO SEMESTRE - 2026',icon:'results',parent:'clientSatisfaction',access:'clientSatisfaction'},
- strategicIndicators:{title:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',parent:'records',access:'records',
+ strategicIndicators:{title:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',parent:'results',access:'records',
   items:strategicIndicators.map(({id,title})=>({label:title,icon:'indicators',panel:id,access:'records'}))},
  ...Object.fromEntries(strategicIndicators.map(({id,title})=>[id,{
   title,icon:'indicators',parent:'strategicIndicators',access:'records'
  }])),
  results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',items:[
   {label:'INDICADORES DA QUALIDADE',icon:'results',panel:'qualityIndicators',access:'satisfactionResults'},
-  {label:'INDICADORES ADMINISTRATIVOS',icon:'groups',panel:'administrativeIndicators',access:'peopleIndicators'}
+  {label:'INDICADORES ADMINISTRATIVOS',icon:'groups',panel:'administrativeIndicators',access:'peopleIndicators'},
+  {label:QMENTUM_TITLE,icon:'indicators',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
+  {label:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',panel:'strategicIndicators',access:'records'},
+  {label:'INDICADORES DAS ROPS',icon:'indicators',panel:'ropIndicators',access:'records'},
+  {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}
  ]},
  qualityIndicators:{title:'INDICADORES DA QUALIDADE',icon:'results',parent:'results',access:'satisfactionResults',items:[
   {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'}

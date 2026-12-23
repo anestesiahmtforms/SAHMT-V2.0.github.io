@@ -34,11 +34,11 @@ test('FG performance footer returns to Checklist',()=>{
  const calls=[],events=new Map(),button={textContent:'Home',removeAttribute(){},addEventListener:(name,fn)=>events.set(name,fn)};
  vm.runInNewContext(code,{authLimited:false,requestedRoute:'fg-performance',app:{querySelectorAll:()=>[button]},document:{querySelectorAll:()=>[],querySelector:()=>null},bindProfileRetryControl(){},navigate:(...args)=>calls.push(args)});events.get('click')();assert.equal(calls[0][0],'checklist');
 });
-test('Governance module footers return to their immediate parent',()=>{
+test('Governance indicator module footers return to the consolidated Indicators menu',()=>{
  for(const requestedRoute of ['qmentum','qmentum-team','fc-performance']){
   const calls=[],events=new Map(),button={textContent:'Home',removeAttribute(){},addEventListener:(name,fn)=>events.set(name,fn)};
   vm.runInNewContext(code,{authLimited:false,requestedRoute,app:{querySelectorAll:()=>[button]},document:{querySelectorAll:()=>[],querySelector:()=>null},bindProfileRetryControl(){},navigate:(...args)=>calls.push(args)});
-  assert.equal(button.textContent,'VOLTAR');events.get('click')();assert.equal(calls[0][0],'management-hub');assert.equal(calls[0][1].panel,'records');
+  assert.equal(button.textContent,'VOLTAR');events.get('click')();assert.equal(calls[0][0],'management-hub');assert.equal(calls[0][1].panel,'results');
  }
 });
 test('FB Home navigation targets the main FA entry rather than the Governance dialog',async()=>{

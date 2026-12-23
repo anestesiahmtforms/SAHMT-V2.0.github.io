@@ -5915,7 +5915,7 @@ async function render() {
   if (!authLimited && ['qmentum','qmentum-team','fg-performance','fc-performance'].includes(requestedRoute)) {
     app.querySelectorAll('.main-content button[data-route="home"]').forEach(button=>{
       button.removeAttribute('data-route');button.textContent='VOLTAR';
-      button.addEventListener('click',()=>['fg-performance'].includes(requestedRoute)?navigate('checklist'):navigate('management-hub',{panel:'records'}));
+      button.addEventListener('click',()=>['fg-performance'].includes(requestedRoute)?navigate('checklist'):navigate('management-hub',{panel:'results'}));
     });
   }
   if(!authLimited&&requestedRoute==='notifications'){
