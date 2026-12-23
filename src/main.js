@@ -1729,6 +1729,14 @@ async function loadModule(route) {
       surveySelection:!requiredActivity&&communicationAdminSession(session)?activitySelectionFor(session.user,'SURVEY'):null,
       connectYearEndAccess:async()=>{await signInGoogle();if(session.user?.uid===uid&&currentRoute()===route)void render();},
       onYearEndConfirmed:(record,participation)=>{yearEndStartup.confirm(uid,record,participation);},
+      showQuarters:typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&canUseGovernanceHub(session)?async(host,live,family,id)=>{
+        const [{openQuarterly},{fiControlRequest}]=await Promise.all([import('./quarterly-ui.js'),import('./fi-control-client.js')]);
+        const current=()=>live()&&currentHub();
+        if(!current())return;
+        const request=(action,input,signal)=>fiControlRequest(action,input,uid,{signal});
+        const enabled=fiAdministrator?(await request('satisfaction.plan.status',{},AbortSignal.timeout(12000))).enabled:true;
+        if(current())return openQuarterly(host,{uid,admin:fiAdministrator,enabled,current,request,family,id,allowed:operationalContentAllowed});
+      }:null,
       openClientSatisfaction:async isCurrent=>{
         const {openClientSatisfactionRepository}=await import('./client-satisfaction-repository.js');
         return openClientSatisfactionRepository({uid,isCurrent:()=>currentHub()&&isCurrent(),
@@ -1847,6 +1855,17 @@ async function loadModule(route) {
     const current=()=>generation===evaluationModuleGeneration&&content?.isConnected&&currentRoute()===route&&
       session.status==='signed-in'&&session.user?.uid===uid&&session.profile?.active===true&&session.profile?.access===true;
     try{
+      if(typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled){
+        const [{openQuarterly},{fiControlRequest}]=await Promise.all([import('./quarterly-ui.js'),import('./fi-control-client.js')]);
+        if(!current())return;
+        const request=(action,input,signal)=>fiControlRequest(action,input,uid,{signal});
+        const show=()=>{if(current())cleanupCurrentModule=openQuarterly(content,{uid,current,request,family:'qmentum',restrictFamily:true});};
+        const button=document.createElement('button');
+        button.type='button';button.textContent='Análises trimestrais · Qmentum';button.onclick=show;
+        content.replaceChildren(button);
+        show();
+        return;
+      }
       const [{getIndicatorsAuth,getIndicatorsFirestore,waitForIndicatorsSession},{waitForFcModuleSession},{createQmentumRepository},{mountTeamAnalysisDirectory}]=await Promise.all([import('./fc-module-firebase.js'),import('./fc-module-session.js'),import('./qmentum-data.js'),import('./qmentum-team-directory.js')]);
       if(!current())return;
       const auth=await waitForFcModuleSession(content,{auth:getIndicatorsAuth(),sourceUid:uid,title:'Análises de indicadores',isCurrent:current,restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});
@@ -1868,7 +1887,15 @@ async function loadModule(route) {
       if(!current())return;
       const fcAuth=getIndicatorsAuth(),db=getIndicatorsFirestore();if(!fcAuth||!db)throw Error('FC_MODULE_CONFIG_REQUIRED');
       const auth=await waitForFcModuleSession(content,{auth:fcAuth,sourceUid:uid,title:QMENTUM_TITLE,isCurrent:current,restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});if(!auth||!current())return;
-      const cleanup=await mountQmentumModule(content,{uid,isCurrent:current,repository:createQmentumRepository({db,auth,uid,isCurrent:current})});
+      const showQuarter=typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled?async selection=>{
+        const [{openQuarterly},{fiControlRequest}]=await Promise.all([import('./quarterly-ui.js'),import('./fi-control-client.js')]);
+        if(!current())return;
+        const admin=session.accountMode!=='team'&&can('admin');
+        const request=(action,input,signal)=>fiControlRequest(action,input,uid,{signal});
+        const enabled=!admin||(await request('satisfaction.plan.status',{},AbortSignal.timeout(12000))).enabled;
+        if(current())return openQuarterly(content,{...selection,uid,admin,current,enabled,request,family:'qmentum',restrictFamily:true,allowed:operationalContentAllowed});
+      }:null;
+      const cleanup=await mountQmentumModule(content,{uid,isCurrent:current,showQuarter,repository:createQmentumRepository({db,auth,uid,isCurrent:current})});
       if(current())cleanupCurrentModule=cleanup;else cleanup?.();
     }catch(error){if(current())content.innerHTML='<p class="empty-state" role="status">O módulo de indicadores obrigatórios aguarda conexão ao Firebase Registros, configuração de unidade ou permissões. Nenhuma alteração foi realizada.</p>';}
     return;
@@ -5724,6 +5751,7 @@ async function render() {
         ]);
         if(!isCurrent())return;
         cleanupCurrentModule=mountIndicatorPlanning(app.querySelector('#fi-control-content'),{
+          uid,allowed:operationalContentAllowed,
           request:(action,input,signal)=>fiControlRequest(action,input,uid,{signal}),
           current:isCurrent,exit:()=>navigate('fi-control')
         });

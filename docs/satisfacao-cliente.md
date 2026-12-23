@@ -40,3 +40,18 @@ Na Central Administrativa e IA, abra **Planejamento Inteligente de Indicadores**
 - Na Fase I, cada pessoa tem uma tentativa em cada uma das quatro questões, com correção imediata. As sugestões são opcionais. Após a primeira participação completa, aguarde o período combinado, reúna as contribuições e registre uma síntese. Encerrar sugestões mantém o acesso às questões para quem ainda precisa concluir.
 - Antes de aprovar o 5W2H, confira o gestor, o problema, o objetivo, o prazo, a evidência e o critério de sucesso. Ao concluir a execução, registre a evidência e a nova medição. Confira o resultado antes de liberar a Fase II para ciência na data prevista ou depois dela.
 - O histórico de 2026 é importado por operação administrativa isolada, com conferência das versões, cópia local criptografada e conciliação dos créditos na FK. A interface não permite repetir a limpeza. Preserve novos lançamentos em qualquer restauração.
+
+### Arquivo anual e impressão
+
+Os quatro botões de consulta e impressão usam o exercício selecionado. O calendário vem da última versão salva do plano. Cada revisão concluída acrescenta um parecer numerado e uma cópia das datas e metas no banco protegido da Central. As versões anteriores ficam disponíveis no próprio parecer. Reabrir ou imprimir não consulta a IA. Se as datas mudarem enquanto a IA trabalha, a revisão não será gravada na versão errada.
+
+O exercício de 2026 tem resultados históricos. Não há calendário a reconstruir para esse ano. As cinco fichas do plano de 2027 continuam com suas periodicidades originais.
+
+### Indicadores trimestrais
+
+Em **Indicadores – SAHMT** ou no planejamento anual, abra **Indicadores trimestrais · Fases I e II**. Escolha ano, trimestre, pasta e indicador. A chave de cada edição combina o ano, o trimestre e o indicador no formato `tri-AAAA-T-id`. O atalho semestral de Satisfação em Outros Indicadores continua ligado ao cadastro original.
+
+- O administrador consulta os dados agregados, verifica a unidade e as medições e prepara o rascunho com o Prompt Mestre. Somente trimestres encerrados com pelo menos uma medição podem gerar perguntas. Percentuais mensais sem base não são somados nem usados para fazer média simples. O trimestre anterior só aparece quando há dados comparáveis. Em Outros Indicadores, os percentuais são informados pela gestão.
+- As pastas de origem e a pasta Indicadores devem estar ativas para publicar. Para Qmentum, confira também Análises de Indicadores. O rascunho é privado. O administrador confere o diagnóstico e as quatro questões e usa **Ativar e publicar a Fase I**. **Desativar** oculta a edição e conserva as participações e os créditos anteriores. Não há disparo automático de banner.
+- Cada acerto vale 0,25 ponto na Central de Desempenho. A ordem é individual e a correção é imediata. Sugestões opcionais têm avaliação separada. A gestão consolida a participação, aprova o plano 5W2H e registra execução, evidência, nova medição, conclusão e data. A liberação manual da Fase II permite a ciência com crédito único.
+- O planejamento anual e as revisões das cinco fichas não abrem os trimestres. As séries mensais, a análise histórica e a pontuação de outras atividades continuam independentes.

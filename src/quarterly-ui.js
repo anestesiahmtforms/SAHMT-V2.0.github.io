@@ -1,0 +1,171 @@
+import {quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,goal,rate} from './quarterly-catalog.js';
+import {attachYearPicker,currentSahmtYear} from './year-picker.js';
+import {mountIndicator} from './modules/satisfacao-cliente/index.js';
+import './satisfaction.css';
+import './indicator-planning.css';
+
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const options=(entries,selected)=>entries.map(([id,label])=>'<option value="'+esc(id)+'"'+(selected===id?' selected':'')+'>'+esc(label)+'</option>').join('');
+const btn=(name,label,props='')=>'<button type="button" data-action="'+name+'" '+props+'>'+esc(label)+'</button>';
+
+function preview(item,draft){
+  const labels=quarterLabels(item.q);
+  return '<section class="ip-stack"><h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>'+
+    (draft.provisional?'<p class="ip-alert">Resultados provisórios · Conferir a base antes de concluir sobre a meta.</p>':'')+
+    '<div class="ip-metrics">'+draft.values.map((n,i)=>'<span>'+labels[i]+'<b>'+rate(n)+'</b></span>').join('')+'</div>'+
+    '<h3>O que merece atenção da equipe</h3><p>'+esc(draft.diagnosis)+'</p>'+
+    '<h3>Fase I · Conferência administrativa</h3>'+draft.items.map((q,i)=>'<details><summary>'+(i+1)+'. '+esc(q.prompt)+'</summary><div>'+
+      '<ol type="A">'+q.options.map((label,j)=>'<li>'+esc(label)+(q.correct===j?' ✓':'')+'</li>').join('')+'</ol><p>'+esc(q.explanation)+'</p></div></details>').join('')+
+    '<p>Fase II · Após a participação, consolide as sugestões, aprove o plano e registre a execução, as evidências e a nova medição antes de liberar a ciência.</p></section>';
+}
+
+export function openQuarterly(host,{uid,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',quarter=1,allowed=()=>true,restrictFamily=false}){
+  const dialog=document.createElement('dialog'),controller=new AbortController();
+  dialog.className='sahmt-banner ip';
+  dialog.setAttribute('aria-labelledby','quarter-title');
+  dialog.innerHTML='<h2 id="quarter-title">Indicadores trimestrais</h2><div class="sahmt-banner-body">'+
+    '<div class="ip-stack" data-catalog></div><p role="status"></p><div class="ip-stack" data-analysis></div></div>'+
+    '<footer><button class="secondary-button" type="button" data-return>Voltar</button></footer>';
+  host.append(dialog);
+  const find=s=>dialog.querySelector(s),catalog=find('[data-catalog]'),analysis=find('[data-analysis]'),status=find('[role=status]');
+  const alive=()=>dialog.isConnected&&!controller.signal.aborted&&current();
+  let q=quarter,available=[],item=null,draft=null,paused=false,busy=false,closeReport=null;
+  const send=(op,input)=>request('satisfaction.quarter.'+op,input,controller.signal);
+  function close(){controller.abort();closeReport?.();dialog.close();dialog.remove();}
+  function back(){
+    if(item&&!busy){item=null;draft=null;analysis.replaceChildren();status.textContent='';catalog.hidden=false;render();return;}
+    close();
+  }
+  find('[data-return]').onclick=back;
+  dialog.oncancel=e=>{e.preventDefault();back();};
+  function notify(message){
+    status.textContent=message;
+    find('.sahmt-banner-body').scrollTop=0;
+  }
+  async function run(task){
+    if(busy||!alive())return;
+    busy=true;catalog.inert=analysis.inert=true;notify('Aguarde…');
+    try{await task();if(alive()&&status.textContent==='Aguarde…')status.textContent='';}
+    catch(e){
+      if(!alive())return;
+      const errors={FI_AI_BUDGET:'Limite da IA atingido. Tente mais tarde.',FI_AI_DISABLED:'A IA está desativada.',
+        FI_AI_UNAVAILABLE:'A IA não retornou uma análise válida. O rascunho anterior foi preservado.',
+        FI_INPUT_INVALID:'Confira os números e selecione um trimestre já encerrado.',
+        SATISFACTION_CHANGED:'Os dados mudaram. Volte e consulte o indicador novamente.',
+        FOLDER_DISABLED:'Uma das pastas está desativada. Confira o planejamento e a pasta de origem.',
+        FC_SOURCE:'Não foi possível carregar a série. Confira o acesso ao banco de indicadores e os dados da unidade.'};
+      notify(errors[e.code]||'Não foi possível concluir. Confira a conexão e tente novamente.');
+      if(!item)render();
+    }finally{busy=false;catalog.inert=analysis.inert=false;}
+  }
+  function render(){
+    const list=quarterlyIndicators.filter(i=>(!restrictFamily||i.family===family)&&(admin||available.some(p=>quarterFor(p)?.id===i.id))&&(!id||id===i.id));
+    const groups=Object.entries(families).filter(([group])=>list.some(i=>i.family===group));
+    if(!admin&&!list.some(i=>i.family===family&&available.includes(quarterKey(year,q,i.id)))&&!restrictFamily&&!id){
+      const first=list.find(i=>available.includes(quarterKey(year,q,i.id)));
+      if(first)family=first.family;
+    }
+    if(!restrictFamily&&!groups.some(([g])=>g===family))family=groups[0]?.[0]||'';
+    const rows=list.filter(i=>i.family===family&&(admin||available.includes(quarterKey(year,q,i.id))));
+    catalog.innerHTML='<div class="ip-fields"><label>Exercício<select data-yr>'+options(Array.from({length:Math.max(2027,currentSahmtYear()+1,year)-2025},(_,n)=>[2026+n,2026+n]),year)+'</select></label>'+
+      '<label>Trimestre<select data-q>'+options([1,2,3,4].map(n=>[n,n+'º trimestre']),q)+'</select></label></div>'+
+      (groups.length?'<label>Pasta<select data-family>'+options(groups,family)+'</select></label>':'')+
+      (admin?'<p>Escolha um indicador para conferir os resultados e preparar as duas fases. A ativação é individual por trimestre.</p>':'')+
+      (rows.map(i=>btn('choose',i.title,'data-id="'+i.id+'"')).join('')||'<p>Nenhuma análise publicada neste período.</p>');
+    attachYearPicker(find('[data-yr]'));
+    find('[data-yr]').onchange=e=>{
+      const next=Number(e.target.value);
+      if(admin){year=next;render();}else run(()=>load(next));
+    };
+    find('[data-q]').onchange=e=>{q=Number(e.target.value);render();};
+    if(groups.length)find('[data-family]').onchange=e=>{family=e.target.value;const first=available.map(quarterFor).find(p=>p?.family===family);if(first&&!available.some(k=>quarterFor(k)?.family===family&&quarterFor(k)?.q===q))q=first.q;render();};
+  }
+  async function load(next){
+    const result=await send('list',{year:next});
+    if(!alive())return;
+    available=result.available;year=next;
+    const visible=available.map(quarterFor).filter(i=>i&&(!id||i.id===id)&&(!restrictFamily||i.family===family));
+    if(visible.length&&!visible.some(i=>i.q===q))q=visible[0].q;
+    render();
+  }
+  function participate(selected){
+    const child=new AbortController(),panel=document.createElement('div');
+    host.append(panel);
+    closeReport=()=>{child.abort();panel.remove();closeReport=null;};
+    const live=()=>alive()&&!child.signal.aborted;
+    mountIndicator(panel,{uid,signal:child.signal,isCurrent:live,attachYearPicker,
+      request:(action,input)=>request(action,input,child.signal),quarterly:{...selected,close:closeReport}},[[selected.id,selected.title]]);
+  }
+  const fields=()=>Array.from(analysis.querySelectorAll('input[type=number]'));
+  function draw(){
+    catalog.hidden=true;
+    const writable=!paused&&enabled&&allowed(item.path)&&(item.family!=='qmentum'||allowed('registros/analises-indicadores'))&&allowed('indicadores');
+    const active=!!draft?.enabled;
+    analysis.innerHTML=(draft?preview(item,draft):'<h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>')+
+      (draft?btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',
+        'class="ip-switch" aria-pressed="'+active+'"'+(!enabled||!active&&!writable?' disabled':'')):'')+
+      (active?btn('open','Abrir resultados e fases'):'')+
+      (!writable?'<p>Somente consulta. Para liberar a edição, ative o planejamento e a pasta do indicador. No Qmentum, confira também Análises de Indicadores.</p>':draft?.published?'':
+      '<section class="ip-stack"><h3>Resultados agregados (%)</h3><p>Use apenas valores conferidos. Deixe em branco o que não foi medido. Registre o consolidado com a fórmula do indicador.</p>'+
+      (item.family==='others'?'':btn('source','Buscar resultados no SAHMT'))+
+      '<div class="ip-fields">'+quarterLabels(q).map((label,i)=>'<label>'+label+' (%)<input type="number" inputmode="decimal" min="0" max="100000000" step="any" value="'+(draft?.values[i]??'')+'"></label>').join('')+'</div>'+
+      '<label><input type="checkbox" data-provisional'+(draft?.provisional?' checked':'')+'> Resultados provisórios</label>'+
+      btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA')+
+      '<small>O rascunho é exclusivo da administração até a publicação. Depois da ativação, as perguntas ficam preservadas.</small></section>');
+  }
+  analysis.oninput=()=>{
+    const activate=find('[data-action=toggle]');
+    if(activate&&!draft?.published){
+      activate.disabled=true;
+      notify('Os valores mudaram. Gere o rascunho novamente antes de ativar.');
+    }
+  };
+  dialog.onclick=event=>{
+    const button=event.target.closest('[data-action]');
+    if(!button||busy)return;
+    const op=button.dataset.action;
+    if(op==='open')return participate(item);
+    if(op==='choose'){
+      const selected=quarterFor(quarterKey(year,q,button.dataset.id));
+      if(!admin)return participate(selected);
+      return run(async()=>{
+        const result=await send('inspect',{period:selected.period});
+        if(alive()){item=selected;draft=result.draft;paused=result.paused===true;draw();}
+      });
+    }
+    if(!item||!admin)return;
+    if(op==='source')return run(async()=>{
+      try{
+        const {readQuarter}=await import('./quarterly-source.js');
+        if(!alive())return;
+        const {values,provisional}=await readQuarter(item,uid,alive);
+        if(!alive())return;
+        if(!values.slice(0,4).some(Number.isFinite)){notify('Não há medições válidas neste trimestre. Confira a pasta de origem.');return;}
+        find('[data-provisional]').checked=provisional;
+        analysis.oninput();
+        fields().forEach((el,i)=>{el.value=values[i]??'';});
+        notify(provisional?'Há resultados provisórios na origem. Confira as medições antes de publicar.':'Confira os valores importados. O total só é preenchido quando a base permite consolidar o trimestre.');
+      }catch{throw {code:'FC_SOURCE'};}
+    });
+    const payload={period:item.period,version:draft?.version||0};
+    if(op==='draft'){
+      if(!fields().every(el=>el.reportValidity()))return;
+      payload.provisional=find('[data-provisional]').checked;
+      payload.values=fields().map(el=>el.value===''?null:el.valueAsNumber);
+      if(!payload.values.slice(0,4).some(Number.isFinite))return notify('Informe pelo menos um resultado do trimestre.');
+      if(draft&&!confirm('Substituir o rascunho deste trimestre por uma nova análise?'))return;
+    }else if(op==='toggle'){
+      payload.enabled=!draft.enabled;
+      if(payload.enabled&&!confirm('Confirma os resultados, a análise e as questões para publicar esta edição à equipe?'))return;
+    }else return;
+    run(async()=>{
+      const result=await send(op,payload);
+      if(!alive())return;
+      draft=result.draft;draw();
+      notify(op==='draft'?'Rascunho salvo. Confira a análise e as respostas antes de ativar.':draft.enabled?'Fase I disponível.':'Atividade desativada. Pontos preservados.');
+    });
+  };
+  dialog.showModal();
+  if(admin)render();else void run(()=>load(year));
+  return close;
+}

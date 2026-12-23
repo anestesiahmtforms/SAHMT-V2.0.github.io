@@ -49,7 +49,8 @@ const button=(id,label)=>`<button type="button" class="secondary-button" data-qm
 const quarterTitle=(quarter,year)=>`${quarter}º TRIMESTRE ${year}`;
 
 /** UI accepts an injected repository for local, synthetic browser checks. Production passes FC only. */
-export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=>true,drafts=createDraftStore(),now=new Date()}={}) {
+export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=>true,showQuarter=null,drafts=createDraftStore(),now=new Date()}={}) {
+ let closeQuarter;
  let disposed=false,busy=false,sequence=0,modal=null,opener=null,mode=null,backAction=null,printCleanup=null,inputs=emptyInputs(),dirty=false,rows=[],record=null,defs=null;
  let monthlyPreview=null,needsReload=false;
  let fastingRows=[];
@@ -306,8 +307,8 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   if(!current())return;
   const latest=versions.find(v=>v.status==='GENERATED_PENDING_REVIEW'||v.status==='REVIEWED');
   const stale=latest&&!sameAnalysisFacts(latest.facts,facts);
-  const canParticipate=latest?.reviewed===true&&latest.status==='REVIEWED'&&!stale;
-  const canPreAnalyze=latest?.status==='GENERATED_PENDING_REVIEW'&&!stale;
+  const canParticipate=(!showQuarter||selectedYear<2026)&&latest?.reviewed===true&&latest.status==='REVIEWED'&&!stale;
+  const canPreAnalyze=(!showQuarter||selectedYear<2026)&&latest?.status==='GENERATED_PENDING_REVIEW'&&!stale;
   const participationRows=(canParticipate||canPreAnalyze)&&repo.participations?await repo.participations(unitId,latest.id):[];
   if(!current())return;
   show('ANÁLISE CRÍTICA TRIMESTRAL E PLANO DE MELHORIA',`<p><strong>${e(getIndicator(id)?.name)}</strong></p><p>${selectedQuarter}º trimestre · ${selectedYear}</p><p>Cobertura: ${facts?.coverage??0}/3 meses · ${!facts?'Trimestre ainda não encerrado':facts.status==='NO_DATA'?'Sem dados':facts.status==='COMPLETE'?'Completa':'Parcial / qualidade dos dados'}.</p><p>${!latest?'Análise aguardando configuração, evidências ou cota gratuita.':stale?'Análise anterior desatualizada; aguardando reprocessamento.':latest.reviewed?'Análise gerada por IA — revisada':'Análise gerada por IA — pendente de revisão'}</p>${latest&&!stale?`<section class="qm-ai-analysis">${latest.paragraphs.slice(0,2).map(p=>`<p>${e(p)}</p>`).join('')}</section>`:''}<details><summary>Histórico de análises (${versions.length})</summary>${versions.map(v=>`<p>${e(v.status)} · ${e(formatDisplayDateTime(v.generatedAt))}${v.signature===latest?.signature?' · versão exibida':''}</p>`).join('')}</details>${reviewer&&latest&&!stale&&!latest.reviewed?button('review-analysis','CONFIRMAR REVISÃO DA ANÁLISE'):''}`,{back:()=>renderQuarterActions(id,selectedQuarter,selectedYear),showPeriod:false});
@@ -385,6 +386,18 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   render();
  };
  const renderQuarterActions=(id,selectedQuarter,selectedYear)=>{
+  if(showQuarter&&selectedYear>=2026){
+   mode='quarter-actions';
+   show(quarterTitle(selectedQuarter,selectedYear),`<div class="qm-banner__actions">
+    ${button('new-phases','FASES I E II · ANÁLISE E INTERAÇÃO')}
+    ${button('quarter-result','HISTÓRICO DA ANÁLISE')}
+   </div>`,{showPeriod:false,banner:true,headingDetail:getIndicator(id).name,back:()=>renderIndicator(id,selectedYear)});
+   modal.querySelector('[data-qm-action="new-phases"]').onclick=()=>run(async()=>{
+    closeQuarter=await showQuarter({id,year:selectedYear,quarter:selectedQuarter});
+   });
+   modal.querySelector('[data-qm-action="quarter-result"]').onclick=()=>run(()=>quarterly(id,selectedQuarter,selectedYear));
+   return;
+  }
   if(context.teamAnalysisEnabled)return run(()=>renderTeamQuarter(id,selectedQuarter,selectedYear));
   mode='quarter-actions';
   show(quarterTitle(selectedQuarter,selectedYear),`<div class="qm-banner__actions">
@@ -531,5 +544,5 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  unitControl.onchange=()=>run(async()=>{if(remember())await load({unitId:unitControl.value,latestMonth:true});else unitControl.value=unitId;});
  await load({latestMonth:true});
  const unload=ev=>{if(dirty&&mode==='entry'){ev.preventDefault();ev.returnValue='';}};window.addEventListener('beforeunload',unload);
- return ()=>{remember();disposed=true;sequence++;printCleanup?.();printCleanup=null;modal?.close();modal?.remove();window.removeEventListener('beforeunload',unload);};
+ return ()=>{closeQuarter?.();remember();disposed=true;sequence++;printCleanup?.();printCleanup=null;modal?.close();modal?.remove();window.removeEventListener('beforeunload',unload);};
 }

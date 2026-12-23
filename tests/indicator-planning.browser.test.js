@@ -19,13 +19,15 @@ for(const engine of [chromium,webkit])test('Planejamento administrativo no '+eng
   calls.push(action);
   if(action.endsWith('toggle'))enabled=input.enabled;
   if(action.endsWith('update'))Object.assign(cycles.find(c=>c.id===input.id),input);
-  if(action.endsWith('review'))return {summary:'Proposta da IA',priorities:'Prioridades',attention:'Atenção',balance:'Equilíbrio'};
+  const review={summary:'Proposta da IA',priorities:'Prioridades',attention:'Atenção',balance:'Equilíbrio'};
+  if(action.endsWith('review'))return {...review,number:2};
+  if(action.endsWith('document'))return {year:input.year,version:1,owner:'Gestor',number:input.number,cycles,review};
   return {version:1,enabled,...(input.year?{plan:{year:input.year,owner:'Gestor',version:1,summary:'Resumo',cycles},today:'2026-12-22',live:cycles.map(()=>({published:false})),prompt:'Instrução'}:{})};
  });
  await page.route('**/*',route=>{
   const path=new URL(route.request().url()).pathname;
   if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>'+css+'</style><div class="app-shell"><main></main></div><script type="module">import {mountIndicatorPlanning} from "/src/indicator-planning.js";const dispose=mountIndicatorPlanning(document.querySelector("main"),{request:window.service,current:()=>true,exit:()=>dispose()});</script></html>'});
-  if(['/src/indicator-planning.js','/src/indicator-calendar.js','/src/year-picker.js'].includes(path))
+  if(['/src/indicator-planning.js','/src/indicator-calendar.js','/src/indicator-documents.js','/src/year-picker.js'].includes(path))
    return route.fulfill({contentType:'text/javascript',body:readFileSync(path.slice(1))});
   return route.abort();
  });
@@ -50,6 +52,32 @@ for(const engine of [chromium,webkit])test('Planejamento administrativo no '+eng
  assert.equal(cycles[0].target,80);
  await page.locator('[data-op=review]').click();
  await page.getByText(/Proposta da IA/).waitFor();
+ await page.locator('[data-document=calendar]:not([data-print])').click();
+ assert.match(await page.locator('.ip-paper').innerText(),/Calendário anual · 2027/);
+ assert.equal(await page.locator('.ip-paper section').count(),5);
+ await page.locator('[data-back]').click();
+ await page.locator('[data-document=review]:not([data-print])').click();
+ await page.locator('[data-number="1"]').click();
+ await page.getByText('Parecer da revisão com IA nº 1 · 2027').waitFor();
+ assert.match(await page.locator('.ip-paper').innerText(),/Calendário analisado/);
+ assert.ok(await page.locator('.sahmt-banner-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await page.locator('[data-back]').click();
+ await page.evaluate(()=>{
+   const append=document.body.append.bind(document.body);
+   window.printed=[];
+   document.body.append=el=>{
+     append(el);
+     if(el.tagName==='IFRAME')el.contentWindow.print=()=>{window.printed.push(el.contentDocument.body.textContent);};
+   };
+ });
+ await page.locator('[data-document=calendar][data-print]').click();
+ await page.locator('[data-document=review][data-print]').click();
+ await page.waitForFunction(()=>window.printed.length===2);
+ const [dates,review]=await page.evaluate(()=>window.printed);
+ assert.match(dates,/Calendário anual · 2027/);
+ assert.doesNotMatch(dates,/Proposta da IA|Salvar planejamento/);
+ assert.match(review,/Parecer da revisão com IA nº 2 · 2027/);
+ assert.match(review,/Proposta da IA/);
  await page.locator('[data-back]').click();
  assert.equal(await page.locator('dialog').count(),0);
  assert.deepEqual(errors,[]);

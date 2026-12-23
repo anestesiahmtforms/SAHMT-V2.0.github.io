@@ -8,7 +8,8 @@ export function renderReport(doc,blocks,period){
   };
   const article=make('article','','sat-paper');
   const header=make('header','','sat-cover');
-  const cycle=period.startsWith('pessoas-')?'Ciclo '+period.split('-')[1]:period.slice(-1)+'º semestre de '+period.slice(0,4);
+  const cycle=period.startsWith('tri-')?period.split('-')[2]+'º trimestre de '+period.split('-')[1]:
+    period.startsWith('pessoas-')?'Ciclo '+period.split('-')[1]:period.slice(-1)+'º semestre de '+period.slice(0,4);
   header.append(make('span',cycle,'sat-edition'));
   article.append(header);
   let section=header,figure,heading='';

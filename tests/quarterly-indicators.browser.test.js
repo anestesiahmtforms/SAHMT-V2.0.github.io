@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {build} from 'esbuild';
+import {chromium,webkit} from 'playwright';
+import {quarterlyRates} from '../src/quarterly-source.js';
+import {quarterFor,quarterlyIndicators} from '../src/quarterly-catalog.js';
+
+test('Cada trimestre mantém sua série, sem média simples ou preenchimento de faltas',()=>{
+  assert.equal(new Set(quarterlyIndicators.map(i=>i.id)).size,62);
+  const item=quarterFor('tri-2026-1-narcoticos');
+  const rows=[1,2,3].map((month,i)=>({month,year:2026,indicatorId:item.id,result:{ratio:i ? .75 : .5,N:i?3:1,D:i?4:2}}));
+  assert.deepEqual(quarterlyRates(item,rows),[50,75,75,70,null]);
+  rows[0].result.D=null;
+  assert.equal(quarterlyRates(item,rows)[3],null);
+  assert.deepEqual(quarterlyRates(item,rows.slice(1)),[null,75,75,null,null]);
+});
+
+for(const browserType of [chromium,webkit])test('Rascunho trimestral e participação no '+browserType.name(),async t=>{
+ const {outputFiles}=await build({stdin:{contents:"import {openQuarterly} from './src/quarterly-ui.js';window.openQuarterly=openQuarterly;",resolveDir:process.cwd()},
+  bundle:true,write:false,external:['./quarterly-source.js'],format:'iife',define:{'import.meta.env':'{}'},loader:{'.css':'empty'}});
+ const browser=await browserType.launch();
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:browserType===webkit?{width:360,height:640}:{width:1280,height:800}});
+ page.setDefaultTimeout(15000);
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.clock.setFixedTime(new Date('2026-12-22T12:00:00Z'));
+ await page.route('https://test.local/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><div class="app-shell"><main></main></div>'}));
+ await page.goto('https://test.local/');
+ for(const file of ['styles','satisfaction','indicator-planning'])await page.addStyleTag({content:readFileSync('src/'+file+'.css','utf8')});
+ await page.addScriptTag({content:outputFiles[0].text});
+ const period='tri-2026-2-QM01';
+ const sent=[];
+ await page.exposeFunction('send',async(action,input)=>{
+  sent.push([action,input]);
+  if(action.endsWith('list'))return {available:[period]};
+  if(action.endsWith('inspect'))return {draft:null};
+  if(action.endsWith('draft'))return {draft:{values:input.values,provisional:true,version:1,diagnosis:'Conferir resultados.',items:Array.from({length:4},(_,i)=>({prompt:'Pergunta '+i,options:['A','B','C','D'],correct:1,explanation:'Base'}))}};
+  return {period,version:1,blocks:[{type:'title',text:'Análise trimestral'},{type:'h2',text:'Resultados'},{type:'p',text:'Avaliação'}],
+    manage:false,comments:[],actions:[],released:false,cycle:{closed:false},phaseI:{total:4,points:0,next:{id:'q',prompt:'Como mudou o resultado?',options:['A','B','C','D']},feedback:[]}};
+ });
+ const start=admin=>page.evaluate(admin=>window.stopQuarter=window.openQuarterly(document.querySelector('main'),{admin,current:()=>true,uid:'user',request:window.send}),admin);
+ await start(true);
+ const choose=()=>page.locator('[data-id=QM01]').click();
+ await page.locator('[data-q]').selectOption('2');
+ await choose();
+ await page.locator('[data-analysis] input[type=number]').first().fill('0');
+ await page.locator('[data-action=draft]').click();
+ await page.getByText('Conferir resultados.').waitFor();
+ assert.equal(sent.at(-1)[1].period,period);
+ assert.equal(sent.at(-1)[1].values[0],0);
+ assert.equal(await page.locator('[data-analysis] details').count(),4);
+ assert.ok(await page.locator('.sahmt-banner-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await page.evaluate(()=>window.stopQuarter());
+ await start(false);
+ await choose();
+ await page.locator('.sat-phase').first().waitFor();
+ assert.equal(await page.locator('.sat-phase').last().isDisabled(),true);
+ assert.match(await page.locator('#sat-edition').innerText(),/2º trimestre de 2026/i);
+ await page.locator('.sat-phase').first().click();
+ assert.deepEqual(errors,[]);
+ await page.getByText('Como mudou o resultado?').waitFor();
+ await page.locator('.sat-footer button').first().click();
+ await page.locator('.sat-footer button').first().click();
+ assert.equal(await page.locator('.sat-dialog').count(),0);
+ assert.equal(await page.locator('[data-action=toggle]').count(),0);
+ await page.evaluate(()=>window.stopQuarter());
+ assert.deepEqual(errors,[]);
+});

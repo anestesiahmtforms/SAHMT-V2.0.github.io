@@ -47,6 +47,70 @@ const setup=()=>{
 
 const items=Array.from({length:4},(_,i)=>({prompt:'Qual resultado consta do gráfico '+i+'?',
  options:['Opção A','Opção B','Opção C','Opção D'],correct:i,explanation:'O gráfico '+i+' mostra o resultado.'}));
+test('Trimestres independentes com rascunho privado, quatro acertos, plano, liberação e pausa sem perda de pontos',async()=>{
+ const {service,entries}=setup();
+ const period='tri-2026-2-QM01';
+ const controls='functionalIndicatorPlanning/';
+ entries.set(controls+'control',{enabled:true,version:1});
+ let context;
+ const ai={model:{enabled:true,generate:async input=>{
+   context=input.context;return {data:{diagnosis:'Conferir a variação do trimestre.',items}};
+ }},budget:{reserve:async()=>true,settle:async()=>{}}};
+ const run=(who,op,payload)=>service(user(who),'satisfaction.'+op,payload,ai);
+ const admin=(op,payload={})=>run('adm',op,{period,...payload});
+ const team=(op,payload={})=>run('team',op,{period,...payload});
+ const list=async()=>(await run('team','quarter.list',{year:2026})).available;
+ const values=[0,30,40,null,25];
+ await assert.rejects(team('quarter.inspect'),/FORBIDDEN/);
+ await assert.rejects(team('quarter.draft',{version:0,values}),/FORBIDDEN/);
+ await assert.rejects(admin('quarter.draft',{period:'tri-2026-4-QM01',version:0,values}),/INVALID/);
+ await assert.rejects(admin('quarter.draft',{version:0,values:[null,null,null,null,25]}),/INVALID/);
+ await assert.rejects(admin('quarter.draft',{version:0,values:[0,30,'Nome',null,25]}),/INVALID/);
+ const draft=await admin('quarter.draft',{version:0,values});
+ assert.equal(draft.draft.enabled,false);
+ assert.deepEqual(context.results.map(r=>r.value),values);
+ assert.doesNotMatch(JSON.stringify(context),/Nome|@example|uid/);
+ assert.deepEqual(await list(),[]);
+ await assert.rejects(team('open'),/UNPUBLISHED/);
+ await assert.rejects(team('quarter.toggle',{version:1,enabled:true}),/FORBIDDEN/);
+ await admin('quarter.toggle',{version:1,enabled:true});
+ assert.deepEqual(await list(),[period]);
+ await assert.rejects(team('open',{period:'tri-2026-3-QM01'}),/UNPUBLISHED/);
+ await assert.rejects(admin('quarter.draft',{version:2,values}),/CHANGED/);
+ const view=await team('open');
+ assert.equal(view.blocks.at(-1).text,draft.draft.diagnosis);
+ assert.equal(view.blocks.find(b=>b.type==='bars').rows[0].value,0);
+ assert.equal(view.phaseI.next.correct,undefined);
+ assert.equal(view.phaseI.next.explanation,undefined);
+ for(let n=0;n<4;n++){
+   const {next}= (await team('open')).phaseI;
+   const answer=items.find(x=>x.prompt===next.prompt);
+   const choice=next.options.indexOf(answer.options[answer.correct]);
+   const response=await team('answer',{questionId:next.id,choice});
+   assert.equal(response.phaseI.feedback.at(-1).earned,.25);
+   await assert.rejects(team('answer',{questionId:next.id,choice:(choice+1)%4}),/ALREADY_ANSWERED/);
+ }
+ assert.equal((await team('open')).resultPoints,1);
+ const row=await admin('open');
+ const closed=await admin('consolidate',{synthesis:'Resumo das sugestões',version:row.version});
+ const plan={what:'Ação',why:'Motivo',how:'Teste',cost:'Horas',where:'Local',metric:'Percentual',proof:'Documento',criterion:'Atingir a meta',before:33,goal:40,direction:'up',deadline:'2027-01-31'};
+ const approved=await admin('approve',{version:closed.version,plan});
+ await assert.rejects(admin('release',{version:approved.version}),/CHANGED/);
+ const effect={assessment:'Feito',after:45,done:'Realizado',evidence:'Registro',releaseDate:'2026-12-20'};
+ const done=await admin('evaluate',{version:approved.version,effect});
+ await admin('release',{version:done.version});
+ assert.equal((await team('ack',{stage:'actions'})).actionsPoints,1);
+ const score=()=>entries.get('functionalContributionTotals/team').cents;
+ assert.equal(score(),325);
+ await admin('quarter.toggle',{version:2,enabled:false});
+ assert.deepEqual(await list(),[]);
+ await assert.rejects(team('open'),/UNPUBLISHED/);
+ assert.equal(score(),325);
+ await admin('quarter.toggle',{version:3,enabled:true});
+ assert.equal((await team('open')).actionsPoints,1);
+ assert.equal(score(),325);
+});
+
 async function startFour(){
  const fixture=setup();
  delete fixture.entries.get('functionalSatisfaction/'+period).phaseQuestion;

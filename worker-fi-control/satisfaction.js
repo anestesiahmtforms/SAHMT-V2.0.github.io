@@ -1,3 +1,5 @@
+import {quarterFor} from '../src/quarterly-catalog.js';
+import {quarterlyActions,quarterlyRequest,quarterOpen} from './quarterly-indicators.js';
 import {planningActions,planningRequest,plans} from './indicator-planning.js';
 import {createHash} from 'node:crypto';
 import {assessmentFor,assessmentView,questionFor,questionView,validateQuestion} from './indicator-question.js';
@@ -59,12 +61,12 @@ function masterView(row,manage){
   return {cycle:{closed:!!m.closedAt,...(manage?{completed:m.completed}:{}),
     ...(visible?{synthesis:m.synthesis||'',plan:m.plan||null,effect:m.effect||null}:{})}};
 }
-function prepareAction(input,now){
+function prepareAction(input,now,limit){
   const plan=input.plan;
   const fields=['what','why','where','how','cost','metric','proof','criterion'];
   if(!plan||Object.keys(plan).length!==fields.length+4||!isValidDateKey(plan.deadline)||
     plan.deadline<localDateKey(new Date(now))||!plan.deadline.startsWith('20')||
-    !['up','down'].includes(plan.direction)||![plan.before,plan.goal].every(n=>Number.isFinite(n)&&n>=0&&n<=100))fail();
+    !['up','down'].includes(plan.direction)||![plan.before,plan.goal].every(n=>Number.isFinite(n)&&n>=0&&n<=limit))fail();
   const values=Object.fromEntries(fields.map(k=>[k,text(plan[k],600)]));
   return {...values,direction:plan.direction,deadline:plan.deadline,before:plan.before,goal:plan.goal};
 }
@@ -108,6 +110,8 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
   }
   return async function run(actor,action,input,ai){
     if(!active(actor?.profile,actor?.uid)||!display(actor.profile))denied();
+    if(quarterlyActions.includes(action))return quarterlyRequest({plans,actor,action,input,ai,fk,guard,clock,
+      admin:actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true});
     if(planningActions.includes(action)){
       if(actor.profile.role!=='administrador_app'&&actor.profile.permissions?.admin!==true)denied();
       return planningRequest({actor,action,input,ai,fk,guard,clock});
@@ -116,15 +120,17 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
     if(phaseChecks.includes(action))return phaseCheck(actor,action,input);
     const op=action.slice('satisfaction.'.length),{period}=input;
     const fields=op==='question'&&Object.hasOwn(input,'items')?['items','version']:actions[op];
+    const quarter=quarterFor(period);
     const annual=typeof period==='string'&&/^pessoas-(20\d{2})-(epidemiological|climate|stress)$/.exec(period);
-    if(typeof period!=='string'||(!annual&&!/^20\d{2}-[12]$/.test(period))||!fields.every(k=>Object.hasOwn(input,k))||
+    if(typeof period!=='string'||(!quarter&&!annual&&!/^20\d{2}-[12]$/.test(period))||!fields.every(k=>Object.hasOwn(input,k))||
       Object.keys(input).length!==fields.length+1)fail();
     const {uid}=actor,admin=actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true;
     let reviewOnly=false;
     try{
-      await guard.assertOpen(annual?'indicadores/gestao-pessoas/'+annual[2]:'indicadores/satisfacao-cliente');
+      if(quarter)await quarterOpen(guard,quarter);
+      else await guard.assertOpen(annual?'indicadores/gestao-pessoas/'+annual[2]:'indicadores/satisfacao-cliente');
     }catch(error){
-      if(!annual||!admin||op!=='open'||error.code!=='FOLDER_DISABLED')throw error;
+      if((!annual&&!quarter)||!admin||op!=='open'||error.code!=='FOLDER_DISABLED')throw error;
       reviewOnly=true;
     }
     const stateKey=[periods,period],receiptKey=[receipts,hash(period,uid)];
@@ -172,7 +178,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(cents!=null&&cents<p.minimumPoints*100)fail('SATISFACTION_MINIMUM');
         // A zero is a completed assessment, with no credit to post to FK.
         if(kind==='comment'&&cents===0)return {points:0,ruleVersion:p.ruleVersion};
-        const title=annual?'Gestão de Pessoas · '+indicatorTitles[annual[2]]+' · '+annual[1]+' · '+label:
+        const title=quarter?quarter.title+' · '+quarter.label+' · '+label:annual?'Gestão de Pessoas · '+indicatorTitles[annual[2]]+' · '+annual[1]+' · '+label:
           'Satisfação do cliente · '+period.slice(-1)+'º semestre de '+period.slice(0,4)+' · '+label;
         await recordActionCredit(tx,{id:hash('satisfaction',period,kind,id),uid:subject,cents,
           title,actorUid:uid,timestamp:now,policy:p,source:'satisfaction'});
@@ -250,13 +256,13 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
           Object.assign(cycle,{closedAt:now,closedBy:uid,synthesis:text(input.synthesis,2000)});
         }else if(op==='approve'){
           if(!cycle.closedAt||cycle.plan||row.actions.length)stale();
-          const plan=prepareAction(input,now);
+          const plan=prepareAction(input,now,quarter?1e8:100);
           const owner=await member(row.manager?.uid||uid);
           row.actions.push({id:hash(period,uid,'master',row.version),...owner,text:plan.what,at:now,createdBy:uid});
           Object.assign(cycle,{plan,approvedAt:now,approvedBy:uid});
         }else{
           const item=row.actions[0],e=input.effect;
-          if(!item||!cycle.plan||cycle.effect||!e||Object.keys(e).length!==5||!Number.isFinite(e.after)||e.after<0||e.after>100||
+          if(!item||!cycle.plan||cycle.effect||!e||Object.keys(e).length!==5||!Number.isFinite(e.after)||e.after<0||e.after>(quarter?1e8:100)||
             !isValidDateKey(e.releaseDate)||e.releaseDate<localDateKey(new Date(now))||!e.releaseDate.startsWith('20'))fail();
           const effect={after:e.after,done:text(e.done,600),evidence:text(e.evidence,600),assessment:text(e.assessment,600)};
           Object.assign(cycle,{effect,evaluatedAt:now,evaluatedBy:uid});
@@ -301,7 +307,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(row.releasedAt)return respond();
         if(cycle&&(!cycle.effect?.evidence||!cycle.effect.assessment))stale();
         if(row.version!==input.version||!row.actions.length||row.actions.some(x=>!x.finishedAt))stale();
-        if(annual&&!row.summary?.trim())fail('SATISFACTION_OUTCOME_REQUIRED',409);
+        if((annual||quarter)&&!row.summary?.trim())fail('SATISFACTION_OUTCOME_REQUIRED',409);
         if(!isValidDateKey(row.releaseDate)||row.releaseDate>localDateKey(new Date(now)))fail('SATISFACTION_DATE',409);
         Object.assign(row,{releasedAt:now,releasedBy:uid});
       }else if(op==='score'){

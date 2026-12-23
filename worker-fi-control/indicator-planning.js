@@ -1,3 +1,4 @@
+import {quarterlyActions} from './quarterly-indicators.js';
 import {fiError} from './store.js';
 import {indicatorPrompt} from './indicator-prompt.js';
 import {buildCalendar,days,indicators,kind,labelDate,monitor,ranges,title,validSchedule} from '../src/indicator-calendar.js';
@@ -8,9 +9,9 @@ const config='control';
 const operations={
   status:[], toggle:['enabled','version'], read:['year'], prepare:['year'],
   update:['year','id','version','dates','target','expected','measurement','revision'],
-  review:['year','version']
+  review:['year','version'], document:['year','number']
 };
-export const planningActions=Object.keys(operations).map(k=>'satisfaction.plan.'+k);
+export const planningActions=Object.keys(operations).map(k=>'satisfaction.plan.'+k).concat(quarterlyActions);
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400)};
 const stale=()=>{throw fiError('SATISFACTION_CHANGED',409)};
 const allowed=state=>{if(state?.enabled!==true)throw fiError('FOLDER_DISABLED',403)};
@@ -124,6 +125,11 @@ function reviewSummary({year,historical,indicatorCount,cycleCount,cycles}){
   return opening+' Com medição · '+measured.length+'. Na meta · '+onTarget.length+'. Fora da meta · '+(measured.length-onTarget.length)+'. A medir · '+(cycleCount-measured.length)+'.';
 }
 
+export function annualReview(plan,number,review,stamp){
+  const {year,version,owner,cycles}=plan;
+  return {year,version,number,owner,cycles:cycles.map(({id,target,dates})=>({id,target,dates:dates??null})),review,...stamp};
+}
+
 export async function planningRequest({actor,action,input,fk,guard,clock,ai}){
   const op=action.slice('satisfaction.plan.'.length);
   const required=operations[op];
@@ -172,6 +178,14 @@ export async function planningRequest({actor,action,input,fk,guard,clock,ai}){
   const [control,plan]=await fk.getMany([[plans,config],[plans,key]]);
   if(!plan&&op==='read')return {...status(control),plan:null};
   if(!plan||plan.year!==year)stale();
+  if(op==='document'){
+    const {number}=input;
+    if(!Number.isSafeInteger(number)||number<1||number>(plan.reviewCount||0))invalid();
+    const doc=await fk.get(plans,'review-'+year+'-'+number);
+    if(doc?.year!==year||doc.number!==number||!doc.review)stale();
+    const {version,cycles,review,owner,savedAt,imported}=doc;
+    return {year,number,version,cycles,review,owner,savedAt,imported:!!imported};
+  }
   if(op==='review'){
     allowed(control);
     if(version!==plan.version)stale();
@@ -181,11 +195,11 @@ export async function planningRequest({actor,action,input,fk,guard,clock,ai}){
   if(op!=='review'){
     const {owner,cycles,summary,historical=false}=plan;
     return {...status(control),today:data.today,live:data.live,prompt:indicatorPrompt,
-      plan:{owner,cycles,summary,historical,year,version:plan.version}};
+      plan:{owner,cycles,summary,historical,year,version:plan.version,reviewCount:plan.reviewCount||0}};
   }
   const reservation=await ai.budget.reserve(actor.uid);
   if(!reservation)throw fiError('FI_AI_BUDGET',429);
-  let usage;
+  let usage,review;
   try{
     const context=aggregateContext(data);
     const response=await ai.model.generate({kind:'indicators',period:key,context});
@@ -194,9 +208,19 @@ export async function planningRequest({actor,action,input,fk,guard,clock,ai}){
     const summary=reviewSummary(context);
     const balance=reviewCalendar(plan.cycles);
     if(![summary,balance,priorities,attention].every(x=>typeof x==='string'&&x.trim()&&x.length<=3600))throw Error();
-    return {summary,balance,priorities,attention};
+    review={summary,balance,priorities,attention};
   }catch(e){
     usage??=e.usage;
     throw fiError('FI_AI_UNAVAILABLE',503);
   }finally{await ai.budget.settle(reservation,usage);}
+  return fk.transaction(async tx=>{
+    const [current,latest]=await tx.getMany([[plans,config],[plans,key]]);
+    allowed(current);
+    if(current.version!==control.version||latest?.year!==year||latest.version!==version)stale();
+    const number=(latest.reviewCount||0)+1;
+    const doc=annualReview(plan,number,review,{savedAt:clock(),savedBy:actor.uid});
+    tx.create(plans,'review-'+year+'-'+number,doc);
+    tx.set(plans,key,{...latest,reviewCount:number});
+    return {...review,number};
+  });
 }

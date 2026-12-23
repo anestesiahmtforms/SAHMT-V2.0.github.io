@@ -17,13 +17,7 @@ const paths={
  calendar:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 18h2'
 };
 export const governanceIcon=kind=>'<svg class="management-hub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[kind]+'"></path></svg>';
-const otherIndicators=[
- ['mapa-de-risco','Mapa De Risco do SAHMT','indicators'],
- ['relatorios-trimestrais-de-seguranca','Relatórios Trimestrais de Segurança','records'],
- ['pesquisa-cultura-qualidade-seguranca','Pesquisa da Cultura da Qualidade e Segurança','surveys'],
- ['pesquisa-politica-comunicacao','Pesquisa da Política de Comunicação','surveys'],
- ['plano-de-seguranca-do-paciente','Plano de Segurança do Paciente','records']
-];
+import {otherIndicators} from './other-indicators.js';
 
 
 export const governancePanels={

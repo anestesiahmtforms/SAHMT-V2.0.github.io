@@ -26,7 +26,7 @@ export function functionalParticipantForms(options){
 }
 
 // Surveys reuse the authenticated app session; only broad affiliation goes to FE.
-export function mountManagementHub(root,{readActivityProgress=null,access={},onFormReturn=null,initialPanel='home',requiredRegistrationPanel=null,requiredActivityPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,surveyBase=null,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,openClientSatisfaction=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderControls=null,folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null,now=new Date(),openStrategicRepository=null,openRopRepository=null}={}){
+export function mountManagementHub(root,{readActivityProgress=null,access={},onFormReturn=null,initialPanel='home',requiredRegistrationPanel=null,requiredActivityPanel=null,communicationAllowed=false,openCommunication=null,surveySelection=null,fbPerformanceReleased=false,performanceUid,assetBase='./',displayName='',climateEnabled=false,surveyBase=null,onYearEndConfirmed=()=>{},connectYearEndAccess=null,performVacations=async()=>{throw Error('VACATIONS_UNAVAILABLE');},createYearEndRepository=async()=>{throw Error('YEAR_END_AUTH_REQUIRED');},openOccupationalHistory=null,openClientSatisfaction=null,performRegistration=async()=>{throw Error('REGISTRY_UNAVAILABLE');},performSurvey=async()=>{throw Error('REGISTRY_UNAVAILABLE');},isSurveySessionCurrent=()=>false,syncStatusElement=null,onNavigate,onExit,onPanelChange=()=>{},folderControls=null,folderAllowed=()=>true,folderState=id=>id?(folderAllowed(id)?'active':'inactive'):null,activityAvailability=()=>null,setActivityAvailability=null,now=new Date(),openStrategicRepository=null,openRopRepository=null,showQuarters=null}={}){
  access={...access,professional:access.professional??access.surveys,communication:communicationAllowed,
   participantSurveys:climateEnabled&&access.participantSurveys===true,fePerformance:climateEnabled&&access.institutionalSurveys===true&&access.fePerformance===true};
  if(['institutional','general','biosafety','dosimetryHistory'].includes(initialPanel))initialPanel='enquetes';
@@ -132,8 +132,9 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  }
  dialog.querySelector('[data-hub-user]').textContent=displayName;
  if(syncStatusElement)dialog.querySelector('[data-hub-sync]').append(syncStatusElement);
- let strategicReview='',ropReview='';
+ let strategicReview='',ropReview='',closeQuarters;
  const render=()=>{
+  closeQuarters?.();closeQuarters=null;
   activityRequest?.abort();
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   if(folderControls)while(panel!=='home'&&!panelFolderAllowed(panel))panel=panels[panel].parent||'home';
@@ -260,6 +261,26 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    };
    const indicatorId=ropView?spec.ropId||(spec.ropAreaId?panels[spec.items[0].panel].ropId:null):panel==='strategicIndicators'?null:panel;
    controller?.bind(body,{year,indicatorId});
+  }
+  const quarterlyGroup=ropView?'rops':strategicView?'strategy':panel==='otherIndicators'||spec.parent==='otherIndicators'?'others':'';
+  if(showQuarters&&(panel==='results'||quarterlyGroup)&&!(ropView?ropController:strategicController)?.entryOpen&&panelFolderAllowed('results')&&panelFolderAllowed(panel)){
+   const button=document.createElement('button');
+   button.className='secondary-button';
+   button.type='button';
+   button.textContent='Indicadores trimestrais · Fases I e II';
+   button.style.cssText='display:block;width:100%;margin:var(--banner-control-gap) auto 0';
+   const current=()=>!disposed&&ticket===renderId&&button.isConnected;
+   button.onclick=async e=>{
+    e.stopPropagation();
+    button.disabled=true;
+    try{
+     const id=spec.ropId||(spec.parent==='strategicIndicators'||spec.parent==='otherIndicators'&&panel!=='clientSatisfaction'?panel:'');
+     const close=await showQuarters(root,current,quarterlyGroup,id);
+     if(current())closeQuarters=close;else close?.();
+    }catch{if(current())button.textContent='Tentar abrir os indicadores trimestrais novamente';}
+    finally{button.disabled=false;}
+   };
+   body.append(button);
   }
   if(panel==='communication'&&communicationAllowed&&panelFolderAllowed('communication')&&openCommunication){
    body.innerHTML='<div data-comm-host></div>';
@@ -454,7 +475,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  const close=()=>{if(!disposed)onExit();};
  body.addEventListener('click',click);back.addEventListener('click',backClick);dialog.addEventListener('cancel',cancel);dialog.addEventListener('close',close);
  render();if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
- const cleanup=()=>{disposed=true;strategicController?.dispose();ropController?.dispose();activityRequest?.abort();renderId++;cleanupYearEnd();cleanupRegistration();cleanupIndicators();cleanupSurvey();body.removeEventListener('click',click);back.removeEventListener('click',backClick);dialog.removeEventListener('cancel',cancel);dialog.removeEventListener('close',close);if(dialog.open&&typeof dialog.close==='function')dialog.close();root.replaceChildren();};
+ const cleanup=()=>{disposed=true;closeQuarters?.();strategicController?.dispose();ropController?.dispose();activityRequest?.abort();renderId++;cleanupYearEnd();cleanupRegistration();cleanupIndicators();cleanupSurvey();body.removeEventListener('click',click);back.removeEventListener('click',backClick);dialog.removeEventListener('cancel',cancel);dialog.removeEventListener('close',close);if(dialog.open&&typeof dialog.close==='function')dialog.close();root.replaceChildren();};
  cleanup.enableAssignedGroups=()=>{
   if(disposed||access.groups||access.assignedGroups)return;
   // Keep the personal evaluation route for staff who already use this panel.

@@ -22,3 +22,15 @@ dialog.sahmt-banner.ip {width:min(94vw,44rem);line-height:1.45}
 .ip .ip-switch[aria-pressed=true] {background:#116755}
 .ip :is([data-selection],.ip-stack button) {text-align:center}
 .ip [data-review] p+p {margin-top:12px}
+.ip .ip-stack[hidden]{display:none}
+.ip .ip-paper{display:grid;gap:var(--banner-control-gap);overflow-wrap:anywhere}
+.ip .ip-paper :is(h2,header){text-align:center}
+.ip .ip-paper h2{font-size:1.18rem;margin:.45em 0}
+.ip .ip-paper section{display:grid;gap:8px}
+.ip .ip-paper h3{color:#11615f}
+.ip :is([data-catalog],[data-analysis]){overflow-wrap:anywhere}
+.ip [data-catalog] select{width:100%;max-width:100%;min-height:44px;border-radius:10px;font-size:1rem}
+.ip [data-catalog] label{display:grid;gap:6px;min-width:0}
+.ip [data-analysis] li+li{margin-top:8px}
+.ip [data-analysis] .ip-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
+.ip [data-archive] button:disabled{opacity:.55}

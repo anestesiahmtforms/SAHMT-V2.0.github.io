@@ -17,6 +17,7 @@ function demo(){
  const fk={
    get:async(c,k)=>structuredClone(db.get(c+'/'+k)??null),
    getMany:async keys=>Promise.all(keys.map(k=>fk.get(...k))),
+   create:(c,k,v)=>{assert(!db.has(c+'/'+k));fk.set(c,k,v);},
    set:(c,k,v)=>db.set(c+'/'+k,structuredClone(v)),
    transaction:async fn=>fn(fk)
  };
@@ -81,7 +82,19 @@ test('O modelo recebe somente os números do plano e depende do orçamento da FI
  assert.doesNotMatch(sent,/"dates"|2027-01-18|2027-01-25/);
  assert.ok(settled);
  assert.doesNotMatch(sent,/Nome reservado|Dado privado|img src|uid|sugestão identificada/i);
- assert.equal(db.size,2);
+ assert.equal(db.size,3);
+ const doc=await call('document',{year:2027,number:1});
+ assert.equal(doc.review.summary,response.summary);
+ assert.equal(doc.version,1);
+ const row=db.get(plans+'/2027');
+ row.cycles[0].target=67;
+ row.version++;
+ assert.equal((await call('document',{year:2027,number:1})).cycles[0].target,55);
+ assert.equal((await call('review',{...input,version:2},ai)).number,2);
+ await assert.rejects(call('document',{year:2027,number:3}),/INVALID/);
+ ai.model.generate=async()=>{db.get(plans+'/2027').version++;return {data:doc.review};};
+ await assert.rejects(call('review',{year:2027,version:2},ai),/CHANGED/);
+ assert.equal((await call('read',{year:2027})).plan.reviewCount,2);
 });
 test('Revisão calcula o intervalo inclusivo e separa marcos de janelas de participação',()=>{
  const [a,,,b]=buildCalendar(2027);

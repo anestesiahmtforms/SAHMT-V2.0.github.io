@@ -1,0 +1,131 @@
+import {fiError} from './store.js';
+import {validateQuestion} from './indicator-question.js';
+import {families,quarterFor,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
+import {localDateKey} from '../src/schedule-date.js';
+
+const prefix='satisfaction.quarter.';
+export const quarterlyActions=['list','inspect','draft','toggle'].map(k=>prefix+k);
+const periods='functionalSatisfaction',reports='functionalSatisfactionReports';
+const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
+const stale=()=>{throw fiError('SATISFACTION_CHANGED',409);};
+const rateValid=v=>v===null||Number.isFinite(v)&&v>=0&&v<=1e8;
+export async function quarterOpen(guard,item){
+  await guard.assertOpen('indicadores');
+  await guard.assertOpen(item.path);
+  if(item.family==='qmentum')await guard.assertOpen('registros/analises-indicadores');
+}
+
+function contextFor(item,values,provisional=false){
+  if(typeof provisional!=='boolean')invalid();
+  if(!Array.isArray(values)||values.length!==5||!values.every(rateValid)||!values.slice(0,4).some(Number.isFinite))invalid();
+  const labels=quarterLabels(item.q);
+  const results=values.map((v,i)=>({label:labels[i],value:v===null?null:Number(v.toFixed(6))}));
+  const {target,direction,inclusive}=item;
+  return {name:item.title,group:families[item.family],period:item.label,unit:'%',provisional,target,direction,inclusive,results};
+}
+function evidence(item,facts){
+  const rows=facts.results.filter(r=>r.value!=null).map(r=>({...r,display:rate(r.value)}));
+  return [{type:'title',text:item.title},{type:'p',text:facts.group+' · '+item.label},
+    {type:'h2',text:'Resultados do trimestre'},{type:'p',text:goal(item)},
+    {type:'bars',text:'Resultados disponíveis',scale:Math.max(1,...rows.map(r=>r.value)),rows},
+    {type:'table',rows:[['Período','Resultado'],...facts.results.map(r=>[r.label,rate(r.value)])]},
+    {type:'p',text:facts.provisional?'Resultados provisórios. Confira as medições na origem antes de concluir sobre a meta.':'Fonte · Resultados agregados informados pela gestão. Ausência de medição não equivale a zero.'}];
+}
+async function generate(ai,uid,item,facts,revision){
+  if(!ai?.model?.enabled)throw fiError('FI_AI_DISABLED',503);
+  const ticket=await ai.budget.reserve(uid);
+  if(!ticket)throw fiError('FI_AI_BUDGET',429);
+  let usage;
+  try{
+    const reply=await ai.model.generate({kind:'quarter',period:item.period,context:facts});
+    usage=reply.usage;
+    const {diagnosis,items}=reply.data;
+    if(typeof diagnosis!=='string'||!diagnosis.trim()||diagnosis.length>3600)throw Error();
+    const quiz=validateQuestion({items},revision);
+    return {diagnosis:diagnosis.trim(),items:quiz.items};
+  }catch(error){
+    usage??=error.usage;
+    throw fiError('FI_AI_UNAVAILABLE',503);
+  }finally{await ai.budget.settle(ticket,usage);}
+}
+
+export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,guard,clock}){
+  const op=action.slice(prefix.length);
+  if(!input||typeof input!=='object')invalid();
+  if(op==='list'){
+    const {year}=input;
+    if(!Number.isInteger(year)||year<2026||year>2099||Object.keys(input).length!==1)invalid();
+    await guard.assertOpen('indicadores');
+    const index=await fk.get(plans,'quarters-'+year);
+    const available=[];
+    for(const period of index?.active||[]){
+      const item=quarterFor(period);
+      if(item?.year!==year)continue;
+      try{await quarterOpen(guard,item);available.push(period);}
+      catch(e){if(e.code!=='FOLDER_DISABLED')throw e;}
+    }
+    return {available};
+  }
+  if(!admin)throw fiError('FI_FORBIDDEN',403);
+  const {period,version,enabled,values,provisional=false}=input,item=quarterFor(period);
+  if(!item||Object.keys(input).length!==(op==='inspect'?1:op==='draft'&&Object.hasOwn(input,'provisional')?4:3))invalid();
+  const key=[plans,'draft-'+period],state=[periods,period],result=[reports,period],config=[plans,'control'];
+  if(op==='inspect'){
+    let paused=false;
+    try{await quarterOpen(guard,item);}
+    catch(error){if(error.code!=='FOLDER_DISABLED')throw error;paused=true;}
+    const draft=await fk.get(...key);
+    return {draft:draft||null,paused};
+  }
+  if(!Number.isSafeInteger(version)||version<0)invalid();
+  const now=clock();
+  const check=(control,draft)=>{
+    if(control?.enabled!==true)throw fiError('FOLDER_DISABLED',403);
+    if((draft?.version||0)!==version)stale();
+  };
+  if(op==='draft'){
+    await quarterOpen(guard,item);
+    const today=localDateKey(new Date(now));
+    if(today.slice(0,7)<=item.year+'-'+String(3*item.q).padStart(2,'0'))invalid();
+    const facts=contextFor(item,values,provisional);
+    const [control,draft]=await fk.getMany([config,key]);
+    check(control,draft);
+    if(draft?.published)stale();
+    const revision=period+'-v'+(version+1);
+    const content=await generate(ai,actor.uid,item,facts,revision);
+    await guard.recheck?.();
+    return fk.transaction(async tx=>{
+      const [current,existing,row]=await tx.getMany([config,key,state]);
+      check(current,existing);
+      if(current.version!==control.version||row||existing?.published)stale();
+      const next={...content,period,version:version+1,revision,values,provisional,enabled:false,published:false,createdAt:now,createdBy:actor.uid};
+      tx.set(...key,next);
+      return {draft:next};
+    });
+  }
+  if(op!=='toggle'||typeof enabled!=='boolean')invalid();
+  if(enabled)await quarterOpen(guard,item);
+  const index=[plans,'quarters-'+item.year];
+  return fk.transaction(async tx=>{
+    const [control,draft,registry,row]=await tx.getMany([config,key,index,state]);
+    check(control,draft);
+    if(!draft||draft.period!==period||draft.enabled===enabled||draft.published!==!!row)stale();
+    const stamp={updatedBy:actor.uid,updatedAt:now};
+    if(row){
+      if(row.revision!==draft.revision||row.period!==period||row.enabled!==draft.enabled)stale();
+      tx.set(...state,{...row,...stamp,enabled,version:row.version+1});
+    }else{
+      const {revision,diagnosis,items}=draft;
+      const blocks=evidence(item,contextFor(item,draft.values,draft.provisional));
+      tx.create(...result,{period,revision,body:JSON.stringify(blocks),...stamp});
+      tx.create(...state,{period,revision,enabled,version:1,manager:null,actions:[],comments:[],
+        phaseQuestion:validateQuestion({items},revision),masterCycle:{completed:0,seen:0,suggestions:0,diagnosis},...stamp});
+    }
+    const active=new Set(registry?.active||[]);
+    if(enabled)active.add(period);else active.delete(period);
+    tx.set(...index,{active:[...active],...stamp});
+    const next={...draft,...stamp,enabled,published:true,version:version+1};
+    tx.set(...key,next);
+    return {draft:next};
+  });
+}

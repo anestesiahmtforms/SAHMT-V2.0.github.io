@@ -26,7 +26,7 @@ export function mount(panel,context){
   return mountIndicator(panel,context);
 }
 
-export function mountIndicator(panel,{signal,isCurrent,request,activityButton,attachYearPicker,uid,requiredPhase=null},indicators=null){
+export function mountIndicator(panel,{signal,isCurrent,request,activityButton,attachYearPicker,uid,requiredPhase=null,quarterly=null},indicators=null){
   let indicatorTitle='';
   const doc=panel.ownerDocument;
   const make=(tag,value='',cls='')=>{
@@ -81,11 +81,11 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
   yearGroup.append(yearLabel);
   attachYearPicker(year,{startCurrent:true});
   const parent=indicators?'#/management-hub/administrativeIndicators':'#/management-hub/qualityIndicators';
-  const exit=()=>{if(isCurrent())doc.defaultView.location.hash=requiredPhase?(requiredPhase.menu||'#/home'):parent;};
+  const exit=()=>{if(quarterly)return quarterly.close();if(isCurrent())doc.defaultView.location.hash=requiredPhase?(requiredPhase.menu||'#/home'):parent;};
   function back(){
     if(screen==='choose')return exit();
     if(busy)return;
-    if(screen==='report'&&requiredPhase)return exit();
+    if(screen==='report'&&(requiredPhase||quarterly))return exit();
     if(screen==='report')choose();
     else show('report');
   }
@@ -161,7 +161,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     function openReport(key,caption){
       if(busy||!year.reportValidity())return;
       const cycle=year.valueAsNumber;
-      period=indicators?'pessoas-'+cycle+'-'+key:cycle+'-'+key;
+      period=quarterly?quarterly.period:indicators?'pessoas-'+cycle+'-'+key:cycle+'-'+key;
       indicatorTitle=caption;
       void run(async()=>{
         const result=await request('satisfaction.open',{period});
@@ -170,6 +170,17 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         paper=renderReport(doc,state.blocks,period);
         show('report');
       },{read:true});
+    }
+    if(quarterly){
+      year.value=String(quarterly.year);
+      title.textContent=quarterly.title;
+      label.textContent=quarterly.label;
+      const load=()=>openReport(quarterly.id,quarterly.title);
+      choices.append(button('Tentar novamente',load,'sat-primary'));
+      pick.append(label,choices);
+      main.replaceChildren(pick);
+      load();
+      return;
     }
     if(requiredPhase?.report){
       const report=requiredPhase.report;
@@ -650,7 +661,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     const box=make('section','','sat-box');
     main.append(box);
     const line=(title,value)=>box.append(make('h4',title),make('p',value));
-    const number=()=>Object.assign(make('input'),{type:'number',min:'0',max:'100',step:'0.01',required:true});
+    const number=()=>Object.assign(make('input'),{type:'number',min:'0',max:quarterly?'100000000':'100',step:quarterly?'any':'0.01',required:true});
     const date=()=>Object.assign(make('input'),{type:'date',min:state.today,max:'2099-12-31',required:true});
     function submit(op,group,entries,label){
       const form=make('form','','sat-publish');
@@ -700,7 +711,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     }
     box.append(make('h3','Plano aprovado'),person(state.actions[0],'action'));
     for(const [key,label] of Object.entries(labels))line(label,plan[key]);
-    const pct=value=>value.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
+    const pct=value=>value.toLocaleString('pt-BR',{maximumFractionDigits:quarterly?6:2})+'%';
     line('Prazo de execução',dateLabel(plan.deadline));
     line('Resultado inicial e meta',pct(plan.before)+' · Meta '+(plan.direction==='down'?'até ':'de pelo menos ')+pct(plan.goal));
     if(!effect){
@@ -717,7 +728,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     line('Execução',effect.done);
     line('Evidência',effect.evidence);
     line('Antes e depois',pct(plan.before)+' → '+pct(effect.after)+' · '+((down?effect.after<=plan.goal:effect.after>=plan.goal)?'Meta atingida':'Meta não atingida'));
-    line('Variação no sentido da meta',delta.toLocaleString('pt-BR',{maximumFractionDigits:2})+' pontos percentuais'+(plan.before>0?' · '+pct(100*delta/plan.before)+' em relação à medição inicial':' · Variação relativa indisponível com base zero'));
+    line('Variação no sentido da meta',delta.toLocaleString('pt-BR',{maximumFractionDigits:quarterly?6:2})+' pontos percentuais'+(plan.before>0?' · '+pct(100*delta/plan.before)+' em relação à medição inicial':' · Variação relativa indisponível com base zero'));
     line('Conclusão',effect.assessment);
     if(state.released)box.append(acknowledgeActions());
     else if(state.releaseDate>state.today)box.append(make('p','Liberação manual a partir de '+dateLabel(state.releaseDate)+'.'));
@@ -773,7 +784,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     modal.dataset.view=screen;
     const label={report:'Resultado',manage:phaseII,actions:phaseII,participation:phaseI,questions:phaseI}[screen];
     title.textContent=label;
-    edition.textContent=indicators?indicatorTitle+' · '+period.split('-')[1]:period.slice(-1)+'º semestre de '+period.slice(0,4);
+    edition.textContent=quarterly?quarterly.title+' · '+quarterly.label:indicators?indicatorTitle+' · '+period.split('-')[1]:period.slice(-1)+'º semestre de '+period.slice(0,4);
     navigation();
     main.replaceChildren();
     if(next==='report')report();

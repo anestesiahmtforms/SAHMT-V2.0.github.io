@@ -1,3 +1,4 @@
+import {archiveButtons,documentBody,printDocument} from './indicator-documents.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {indicators,kind,labelDate,milestones,monitor,percent,title} from './indicator-calendar.js';
 
@@ -83,6 +84,8 @@ export function report(data){
     '<div class="ip-metrics"><span>Na meta<b>'+counts.yes+'</b></span><span>Fora da meta<b>'+counts.no+'</b></span><span>A medir<b>'+counts.missing+'</b></span></div>';
   return '<section class="ip-stack"><h3>'+(historical?'Resultados de ':'Plano anual de ')+year+'</h3>'+
     metrics+'<p>'+esc(plan.summary)+'</p>'+info('Gestor geral',plan.owner)+'</section>'+
+    '<section class="ip-stack" data-archive>'+archiveButtons(plan)+'</section>'+
+    '<button type="button" data-op="quarters">Indicadores trimestrais · Fases I e II</button>'+
     (historical?'':calendar(balance,year))+
     panel('Prioridades e acompanhamento',cycles.slice().sort((a,b)=>a.priority.localeCompare(b.priority,'pt-BR')).map(c=>
       info(c.priority+' · '+title(c.id),c.reason)).join('')+
@@ -98,7 +101,7 @@ export function report(data){
     panel('Consultar o Prompt Mestre','<pre>'+esc(data.prompt)+'</pre><button type="button" data-op="copy">Copiar prompt</button>')+'</section>';
 }
 
-export function mountIndicatorPlanning(host,{request,current,exit}){
+export function mountIndicatorPlanning(host,{request,current,exit,uid,allowed}){
   const now=currentSahmtYear();
   let year=now,disposed=false,busy=false,data=null,dirty=false;
   const controller=new AbortController();
@@ -109,6 +112,11 @@ export function mountIndicatorPlanning(host,{request,current,exit}){
     '<footer><button type="button" class="secondary-button" data-back>Voltar</button></footer></dialog>';
   const find=s=>host.querySelector(s),dialog=find('dialog'),body=find('.sahmt-banner-body');
   const controls=find('[data-selection]'),status=find('[role=status]'),container=find('[data-result]');
+  const viewer=document.createElement('div');
+  viewer.className='ip-stack';
+  viewer.hidden=true;
+  body.append(viewer);
+  let restore=0,removePrint,closeQuarterly;
   const leave=()=>!dirty||confirm('Sair sem salvar as alterações deste planejamento?');
   const notify=message=>{status.textContent=message;body.scrollTop=0;};
   function draw(openIndex){
@@ -176,9 +184,36 @@ export function mountIndicatorPlanning(host,{request,current,exit}){
       notify(alerts.length?'Salvo. Confira os alertas de equilíbrio no calendário.':'Planejamento salvo.');
     });
   };
+  async function openDocument(type,print,number=data.plan.reviewCount){
+    const plan=data.plan;
+    const doc=type==='calendar'?plan:await send('document',{year,number});
+    if(!active())return;
+    const markup=documentBody(doc,plan.version);
+    if(print){removePrint?.();removePrint=printDocument(markup);return;}
+    if(viewer.hidden)restore=body.scrollTop;
+    controls.hidden=container.hidden=true;
+    viewer.hidden=false;
+    viewer.innerHTML='<button type="button" data-paper-print>Imprimir '+(doc.review?'parecer':'calendário')+'</button>'+
+      (doc.review&&plan.reviewCount>1?'<div class="ip-fields">'+
+        (number>1?'<button type="button" data-number="'+(number-1)+'">Parecer anterior</button>':'')+
+        (number<plan.reviewCount?'<button type="button" data-number="'+(number+1)+'">Parecer seguinte</button>':'')+'</div>':'')+markup;
+    find('[data-paper-print]').onclick=()=>{removePrint?.();removePrint=printDocument(markup);};
+    body.scrollTop=0;
+  }
   dialog.onclick=event=>{
+    const button=event.target.closest('button');
+    if(button?.dataset.document||button?.dataset.number){
+      if(dirty){notify('Salve as alterações antes de consultar ou imprimir o plano.');return;}
+      return run(()=>openDocument(button.dataset.document||'review',button.hasAttribute('data-print'),Number(button.dataset.number)||undefined));
+    }
     const op=event.target.closest('button')?.dataset.op;
     if(!op||busy)return;
+    if(op==='quarters'){
+      return run(async()=>{
+        const {openQuarterly}=await import('./quarterly-ui.js');
+        if(active())closeQuarterly=openQuarterly(host,{uid,request,allowed,year,admin:true,enabled:data.enabled,current:active});
+      });
+    }
     if(op==='copy'){
       navigator.clipboard.writeText(data.prompt).then(()=>{if(active())notify('Prompt copiado.');},()=>{if(active())notify('Selecione e copie o texto do prompt.');});return;
     }
@@ -200,14 +235,27 @@ export function mountIndicatorPlanning(host,{request,current,exit}){
       if(op==='review'){
         const result=await send('review',{year,version:data.plan.version});
         if(!active())return;
+        if(result.number){
+          data.plan.reviewCount=result.number;
+          find('[data-archive]').innerHTML=archiveButtons(data.plan);
+          status.textContent='Parecer nº '+result.number+' salvo no exercício de '+year+'.';
+        }
         find('[data-review]').innerHTML=info('Resumo executivo',result.summary)+info('Equilíbrio',result.balance)+
           info('Prioridades',result.priorities)+info('Pendências',result.attention);
         find('[data-review]').scrollIntoView({block:'nearest'});
       }
     });
   };
-  dialog.oncancel=e=>{e.preventDefault();if(leave())exit();};
-  find('[data-back]').onclick=()=>{if(leave())exit();};
+  function back(){
+    if(!viewer.hidden){
+      if(busy)return;
+      viewer.hidden=true;viewer.replaceChildren();status.textContent='';
+      controls.hidden=container.hidden=false;body.scrollTop=restore;return;
+    }
+    if(leave())exit();
+  }
+  dialog.oncancel=e=>{e.preventDefault();back();};
+  find('[data-back]').onclick=back;
   dialog.showModal();
   run(async()=>{
     const result=await send('status');
@@ -215,5 +263,5 @@ export function mountIndicatorPlanning(host,{request,current,exit}){
     data=result;draw();
     if(data.enabled)await read(year);
   });
-  return ()=>{disposed=true;controller.abort();dialog.close();dialog.remove();};
+  return ()=>{disposed=true;controller.abort();removePrint?.();closeQuarterly?.();dialog.close();dialog.remove();};
 }
