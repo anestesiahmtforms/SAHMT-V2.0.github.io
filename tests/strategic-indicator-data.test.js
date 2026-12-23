@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createStrategicIndicatorRepository,strategicResult,strategicSeries} from '../src/strategic-indicator-data.js';
 
-const id='strategic-controle-de-narcoticos',occupancy='strategic-ocupacao-das-agendas';
+const id='strategic-reunioes-administrativas',occupancy='strategic-ocupacao-das-agendas';
 const counts=(numerator,denominator,notes='')=>({mode:'COUNTS',numerator,denominator,percentage:null,notes});
 const rate=percentage=>({mode:'RATE',numerator:null,denominator:null,percentage,notes:''});
 const result=input=>strategicResult({indicatorId:id,input});
@@ -19,7 +19,7 @@ function fakeStore(){
   getDocsFromServer:async request=>{
    reads.push(request);
    const entries=[...values.keys()].filter(path=>path.startsWith(`${request.path}/`)&&path.split('/').length===2)
-    .filter(path=>request.constraints.every(c=>!c.field||values.get(path)[c.field]===c.value))
+    .filter(path=>request.constraints.every(c=>!c.field||(c.op==='in'?c.value.includes(values.get(path)[c.field]):values.get(path)[c.field]===c.value)))
     .slice(0,request.constraints.find(c=>c.limit)?.limit??Infinity);
    return {docs:entries.map(snapshot)};
   },
@@ -101,6 +101,7 @@ test('salvamento cria registro compartilhado e histórico versionado com autor e
  assert.deepEqual(store.values.get(path),store.values.get(`${path}/history/1`));
  assert.equal(store.values.get(path).updatedBy,'admin');assert.ok(store.values.get(path).updatedAt);
  assert.equal(Object.hasOwn(store.values.get(path),'result'),false);
+ store.values.set('strategicIndicatorRecords/2026-02_strategic-controle-de-narcoticos',{...row,indicatorId:'strategic-controle-de-narcoticos'});
  const shared=await store.connect('reader-admin',false).repo.year(2026);
  assert.equal(shared.length,1);assert.equal(shared[0].result.ratio,.9);
  const updated=await first.save({indicatorId:id,year:2026,month:2,input:counts(19,20),baseVersion:1});

@@ -1738,13 +1738,13 @@ async function loadModule(route) {
       surveySelection:!requiredActivity&&communicationAdminSession(session)?activitySelectionFor(session.user,'SURVEY'):null,
       connectYearEndAccess:async()=>{await signInGoogle();if(session.user?.uid===uid&&currentRoute()===route)void render();},
       onYearEndConfirmed:(record,participation)=>{yearEndStartup.confirm(uid,record,participation);},
-      showQuarters:typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&canUseGovernanceHub(session)?async(host,live,family,id)=>{
+      showQuarters:typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&canUseGovernanceHub(session)?async(host,live,family,id,period)=>{
         const [{openQuarterly},{fiControlRequest}]=await Promise.all([import('./quarterly-ui.js'),import('./fi-control-client.js')]);
         const current=()=>live()&&currentHub();
         if(!current())return;
         const request=(action,input,signal)=>fiControlRequest(action,input,uid,{signal});
         const enabled=fiAdministrator?(await request('satisfaction.plan.status',{},AbortSignal.timeout(12000))).enabled:true;
-        if(current())return openQuarterly(host,{uid,admin:fiAdministrator,enabled,current,request,family,id,restrictFamily:!!family,allowed:operationalContentAllowed});
+        if(current())return openQuarterly(host,{uid,admin:fiAdministrator,enabled,current,request,family,id,...period,restrictFamily:!!family,allowed:operationalContentAllowed});
       }:null,
       openClientSatisfaction:async isCurrent=>{
         const {openClientSatisfactionRepository}=await import('./client-satisfaction-repository.js');

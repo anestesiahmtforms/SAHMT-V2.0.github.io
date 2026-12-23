@@ -148,9 +148,12 @@ test('A Central inclui só os trimestres encerrados com análises abertas. Exige
  }
  const catalog=async()=> (await run(admin,'satisfaction.phaseCatalog',{})).items.filter(v=>quarterPhase(v.id));
  for(const item of quarterlyIndicators.filter(i=>i.family==='qmentum'))publish('tri-2026-2-'+item.id);
- publish('tri-2026-4-QM01');publish('tri-2026-3-narcoticos');publish('tri-2026-1-strategic-controle-de-narcoticos');
+ publish('tri-2026-4-QM01');publish('tri-2026-3-narcoticos');publish('tri-2026-1-strategic-reunioes-administrativas');
+ publish('tri-2026-1-strategic-controle-de-narcoticos');
+ assert.ok(quarterFor('tri-2026-1-strategic-controle-de-narcoticos').archived);
  const groups=await catalog();
  assert.equal(groups.length,3);
+ assert.deepEqual(quarterPhase(groups.find(x=>quarterPhase(x.id).family==='strategy').id).reports.map(r=>r.code),['strategic-reunioes-administrativas']);
  const q=groups.find(x=>quarterPhase(x.id).family==='qmentum');
  assert.equal(quarterPhase(q.id).reports.length,18);
  assert.ok(groups.every(x=>quarterPhase(x.id).q!==4));

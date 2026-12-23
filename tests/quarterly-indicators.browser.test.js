@@ -7,7 +7,7 @@ import {quarterlyRates} from '../src/quarterly-source.js';
 import {quarterFor,quarterlyIndicators} from '../src/quarterly-catalog.js';
 
 test('Cada trimestre mantém sua série, sem média simples ou preenchimento de faltas',()=>{
-  assert.equal(new Set(quarterlyIndicators.map(i=>i.id)).size,62);
+  assert.equal(new Set(quarterlyIndicators.map(i=>i.id)).size,58);
   const item=quarterFor('tri-2026-1-narcoticos');
   const rows=[1,2,3].map((month,i)=>({month,year:2026,indicatorId:item.id,result:{ratio:i ? .75 : .5,N:i?3:1,D:i?4:2}}));
   assert.deepEqual(quarterlyRates(item,rows),[50,75,75,70,null]);
@@ -43,6 +43,15 @@ for(const browserType of [chromium,webkit])test('Rascunho trimestral e participa
  });
  const start=admin=>page.evaluate(admin=>window.stopQuarter=window.openQuarterly(document.querySelector('main'),{admin,current:()=>true,uid:'user',request:window.send}),admin);
  await start(true);
+ await page.locator('[data-family]').selectOption('rops');
+ assert.equal(await page.locator('[data-area] option').count(),6);
+ assert.equal(await page.locator('[data-action=choose]').count(),4);
+ await page.locator('[data-area]').selectOption('medicamentos');
+ assert.equal(await page.locator('[data-id=narcoticos]').count(),1);
+ await page.locator('[data-family]').selectOption('strategy');
+ assert.equal(await page.locator('[data-action=choose]').count(),13);
+ assert.equal(await page.locator('[data-area]').count(),0);
+ await page.locator('[data-family]').selectOption('qmentum');
  const choose=()=>page.locator('[data-id=QM01]').click();
  await page.locator('[data-q]').selectOption('4');
  await page.getByText(/4º trimestre de 2026 inativo/).waitFor();

@@ -18,7 +18,7 @@ async function fixture(page,base,options={}) {
  },{base,options});
 }
 async function preview(run) {
- const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ const server=await createServer({configFile:false,base:'/',server:{hmr:false,watch:null,host:'127.0.0.1',port:0,strictPort:false}});let browser;
  try{
   browser=await engine.launch(launchOptions);await server.listen();
   const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+server.config.base;
@@ -32,19 +32,23 @@ async function sameLineToolbar(page){
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 }
 
-test('ROP dashboard keeps twenty-two empty charts, references and the entry toolbar within mobile and desktop views',{timeout:60000},async()=>{
+test('ROP dashboard opens six folders before loading charts and the entry toolbar within mobile and desktop views',{timeout:60000},async()=>{
  await preview(async({browser,origin,base})=>{
-  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:1440,height:1000}]){
+  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:1440,height:1000}]){
    const page=await browser.newPage({viewport}),errors=[];
    page.on('pageerror',error=>errors.push(error.message));
    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
-   await fixture(page,base);await page.locator('[data-strategic-entry]').waitFor();
-   assert.equal(await page.locator('[data-rop-card]').count(),22);
+   await fixture(page,base);
    assert.equal(await page.locator('[data-hub-item]').count(),6);
-   assert.equal(await page.locator('[data-qm-limit-state="defined"]').count(),22);
-   assert.equal(await page.locator('[data-qm-threshold="limit"]').count(),22*12);
-   assert.equal(await page.locator('[data-qm-threshold="half"]').count(),22*12);
-   assert.equal(await page.locator('[data-state="missing"]').count(),22*12);
+   assert.equal(await page.locator('[data-rop-card]').count(),0);
+   assert.equal(await page.evaluate(()=>window.rop.openCount),0);
+   await page.locator('[data-hub-item="0"]').click();
+   await page.locator('[data-strategic-entry]').waitFor();
+   assert.equal(await page.locator('[data-rop-card]').count(),4);
+   assert.equal(await page.locator('[data-qm-limit-state="defined"]').count(),4);
+   assert.equal(await page.locator('[data-qm-threshold="limit"]').count(),4*12);
+   assert.equal(await page.locator('[data-qm-threshold="half"]').count(),4*12);
+   assert.equal(await page.locator('[data-state="missing"]').count(),4*12);
    assert.equal(await page.locator('[data-qm-rate-band],[data-state="zero"],[data-state="value"]').count(),0);
    assert.ok((await page.locator('.qm-annual-track i').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).display))).every(display=>display==='none'));
    assert.deepEqual(await page.locator('[data-rop-card]').first().locator('.qm-annual-month').allTextContents(),['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez']);
@@ -55,7 +59,7 @@ test('ROP dashboard keeps twenty-two empty charts, references and the entry tool
    const marker=page.locator('[data-qm-threshold="limit"]').first();await marker.scrollIntoViewIfNeeded();
    assert.equal(await marker.isVisible(),true);
    assert.equal(await marker.evaluate(node=>getComputedStyle(node).borderTopWidth),'1px');
-   await page.locator('[data-strategic-year]').selectOption('2000');await page.locator('[data-strategic-entry]').waitFor();
+   await page.locator('[data-strategic-year]').fill('2000');await page.locator('[data-strategic-year]').dispatchEvent('change');await page.locator('[data-strategic-entry]').waitFor();
    assert.match(await page.locator('[data-strategic-period]').textContent(),/2000/);
    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-year')),true);
    assert.deepEqual(await page.evaluate(()=>window.rop.operations),[]);
@@ -69,8 +73,10 @@ test('six ROP areas and direct indicator access preserve the year, return destin
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
-  await fixture(page,base);await page.locator('[data-strategic-entry]').waitFor();
-  await page.locator('[data-strategic-year]').selectOption('2025');await page.locator('[data-strategic-entry]').waitFor();
+  await fixture(page,base);
+  await page.locator('[data-strategic-year]').fill('2025');await page.locator('[data-strategic-year]').dispatchEvent('change');
+  assert.match(await page.locator('.sahmt-year-notice').textContent(),/Data passada/);
+  assert.equal(await page.evaluate(()=>window.rop.openCount),0);
   for(const [index,area] of ropIndicatorAreas.entries()){
    await page.locator(`[data-hub-item="${index}"]`).click();
    assert.equal(await page.locator('dialog').getAttribute('data-panel'),'rop-area-'+area.id);
@@ -92,10 +98,7 @@ test('six ROP areas and direct indicator access preserve the year, return destin
    assert.equal(await page.locator('dialog').getAttribute('data-panel'),'ropIndicators');
    assert.equal(await page.evaluate(()=>document.activeElement.dataset.hubItem),String(index));
   }
-  await page.locator('[data-indicator-open="rop-profilaxia-tev"]').click();
-  await page.locator('[data-hub-back]').click();
-  assert.equal(await page.locator('dialog').getAttribute('data-panel'),'ropIndicators');
-  assert.equal(await page.evaluate(()=>document.activeElement.dataset.indicatorOpen),'rop-profilaxia-tev');
+  assert.equal(await page.locator('[data-indicator-open]').count(),0);
   assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2025');
   assert.equal(await page.locator('dialog[open]').count(),1);
   assert.deepEqual(await page.evaluate(()=>window.rop.operations),[]);assert.deepEqual(errors,[]);
@@ -107,9 +110,9 @@ test('ROP monthly entry edits legacy data, preserves other records and confirms 
   const page=await browser.newPage({viewport:{width:390,height:844}});
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   const other={indicatorId:'gestao-incidentes',year:2025,month:3,version:3,input:{mode:'COUNTS',numerator:8,denominator:10,percentage:null,notes:'Outro registro'}};
-  await fixture(page,base,{rows:[other],legacy:[{indicatorId:'responsabilizacao-qualidade',period:'2025-03',data:{version:4,evaluated:10,compliant:8,notes:'Histórico'}}]});
+  await fixture(page,base,{initialPanel:'rop-area-cultura',rows:[other],legacy:[{indicatorId:'responsabilizacao-qualidade',period:'2025-03',data:{version:4,evaluated:10,compliant:8,notes:'Histórico'}}]});
   const entry=page.locator('[data-strategic-entry]');await entry.waitFor();
-  await page.locator('[data-strategic-year]').selectOption('2025');await entry.waitFor();await entry.click();
+  await page.locator('[data-strategic-year]').fill('2025');await page.locator('[data-strategic-year]').dispatchEvent('change');await entry.waitFor();await entry.click();
   await page.locator('[data-strategic-month]').selectOption('3');
   assert.equal(await page.locator('[data-strategic-input="numerator"]').inputValue(),'8');
   assert.equal(await page.locator('[data-strategic-input="denominator"]').inputValue(),'10');
@@ -164,8 +167,8 @@ test('ROP profile, inactive-folder and read-only gates prevent unintended data a
   await page.locator('[data-hub-back]').click();
   assert.equal(await page.locator('dialog').getAttribute('data-panel'),'rop-area-cultura');
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.hubItem),'0');
-  await fixture(page,base,{canWrite:false});await page.getByText(/Acesso somente para consulta/).waitFor();
-  assert.equal(await page.locator('[data-rop-card]').count(),22);
+  await fixture(page,base,{initialPanel:'rop-area-cultura',canWrite:false});await page.getByText(/Acesso somente para consulta/).waitFor();
+  assert.equal(await page.locator('[data-rop-card]').count(),4);
   assert.equal(await page.locator('[data-strategic-entry]').count(),0);
   assert.deepEqual(await page.evaluate(()=>window.rop.operations),[]);
  });

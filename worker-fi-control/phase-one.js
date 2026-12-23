@@ -29,6 +29,7 @@ export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
     for(const r of reports){
       try{
         const quarter=quarterFor(r.period);
+        if(r.code&&!quarter)continue;
         if(quarter){
           if(!quarterEnded(quarter,today)||quarter.path!==r.folder)continue;
           await quarterOpen(guard,quarter);
@@ -57,7 +58,7 @@ export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
     const indexes=await batches(years.map(y=>[plans,'quarters-'+y]),['active']);
     const groups=[];
     for(const [i,y] of years.entries()){
-      const active=new Set(indexes[i]?.active||[]);
+      const active=new Set((indexes[i]?.active||[]).filter(p=>!quarterFor(p)?.archived));
       for(const family of Object.keys(phaseFamilies))for(let q=1;q<=4;q++){
         const selection=quarterInvitation(family,y,q,active);
         if(selection)groups.push(quarterPhase(selection.id));

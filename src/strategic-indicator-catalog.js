@@ -41,7 +41,8 @@ function pending(id,title){
   definition:Object.freeze({numerator:'A definir após a proposta do SAHMT.',denominator:'A definir após a proposta do SAHMT.',note:'Este indicador foi reservado para definição posterior pelo SAHMT. Nenhuma meta provisória foi atribuída.'})});
 }
 
-export const STRATEGIC_INDICATORS=Object.freeze([
+// Keep historical definitions separate from the current planning menu.
+export const STRATEGIC_RECORD_DEFINITIONS=Object.freeze([
  adopted({id:'strategic-controle-de-narcoticos',title:'ANEST - % Adesão à ROP de Controle de Narcóticos',shortLabel:'Accreditation Canada · segurança de narcóticos',
   sourceScope:'O manual ROP 2021 orienta auditoria da disponibilidade de opioides e controle de apresentações de maior risco, com exceções justificadas e autorizadas.',
   localScope:'SAHMT: proporção de itens de controle de narcóticos auditados em conformidade com o protocolo aplicável.',
@@ -122,4 +123,26 @@ export const STRATEGIC_INDICATORS=Object.freeze([
  pending('strategic-faturamento','ANEST - % Faturamento')
 ]);
 
+// Institutional numbering intentionally skips 2. Never reuse a measurement
+// or its benchmark for a different activity (e.g. courses vs social events).
+const planning=[
+ [1,'reunioes-administrativas','Participação da equipe nas reuniões administrativas'],
+ [3,'faturamento','Faturamento'],
+ [4,'reunioes-clinicas','Participação da equipe nas reuniões clínicas'],
+ [5,'educacao-continuada','Participação da equipe no programa de educação continuada'],
+ [6,'eventos-sociais','Participação da equipe nos eventos sociais da anestesiologia'],
+ [7,'politica-de-comunicacao','Efetividade da política de comunicação'],
+ [8,'satisfacao-dos-clientes','Pesquisa de satisfação dos clientes da anestesiologia'],
+ [9,'ocupacao-das-agendas','Taxa de ocupação das agendas da consulta pré-anestésica'],
+ [10,'absenteismo-dos-clientes','Índice de absenteísmo dos clientes cirúrgicos na consulta pré-anestésica'],
+ [11,'encaixe-no-ambulatorio','Encaixes no ambulatório'],
+ [12,'retorno-no-ambulatorio','Taxa de retorno no ambulatório de consulta pré-anestésica'],
+ [13,'auditoria-consulta-pre-anestesica','Conformidade da auditoria clínica do protocolo de consulta pré-anestésica'],
+ [14,'recomendacoes-qmentum','Cumprimento das recomendações do projeto Qmentum']
+];
+export const STRATEGIC_INDICATORS=Object.freeze(planning.map(([number,key,name])=>{
+ const id='strategic-'+key,title=number+' – '+name;
+ const definition=STRATEGIC_RECORD_DEFINITIONS.find(item=>item.id===id);
+ return Object.freeze({...definition||pending(id,title),number,title});
+}));
 export const getStrategicIndicator=id=>STRATEGIC_INDICATORS.find(item=>item.id===id)||null;

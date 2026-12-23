@@ -1,10 +1,12 @@
+import {STRATEGIC_RECORD_DEFINITIONS} from '../src/strategic-indicator-catalog.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import {operationalFolders,initialOperationalFolderPolicy,folderMenuParents} from '../src/operational-folders.js';
 
 export const folderPolicyTargets=Object.freeze(['FG','FH','FI','FJ','FF','FC','FD','FE','FB']);
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 const conflict=()=>fail('FOLDER_POLICY_CONFLICT',409);
-const retiredPerformanceFolders=['desempenho/fa','desempenho/fd','desempenho/sahmt'];
+const retiredFolders=['desempenho/fa','desempenho/fd','desempenho/sahmt',
+ ...STRATEGIC_RECORD_DEFINITIONS.map(i=>'registros/estrategicos/'+i.id).filter(id=>!Object.hasOwn(operationalFolders,id))];
 const ordered=values=>[...new Set(values)].sort();
 // Enabling a child releases its ancestor path while retaining every inactive sibling branch.
 function enableFolderBranch(disabled,id) {
@@ -26,7 +28,7 @@ function enableFolderBranch(disabled,id) {
   if(disabled.delete(ancestor))openingPath=true;
   if(!openingPath)continue;
   const branch=ancestor+'/'+id.slice(ancestor.length+1).split('/')[0];
-  for(const sibling of [...Object.keys(operationalFolders),...retiredPerformanceFolders]){
+  for(const sibling of [...Object.keys(operationalFolders),...retiredFolders]){
    if(sibling!==branch&&sibling.startsWith(ancestor+'/')&&!sibling.slice(ancestor.length+1).includes('/'))disabled.add(sibling);
   }
  }
@@ -46,7 +48,7 @@ function validate(policy) {
  // This probe is outside the registry. It checks document shape without evaluating a managed folder.
  assertFolderReadable(policy,'policy-probe');
  // Accept old replicas without exposing the retired folder for new requests.
- if(policy.disabled.some(id=>!retiredPerformanceFolders.includes(id)&&!Object.hasOwn(operationalFolders,id)))throw fail('FOLDER_POLICY_INVALID',503);
+ if(policy.disabled.some(id=>!retiredFolders.includes(id)&&!Object.hasOwn(operationalFolders,id)))throw fail('FOLDER_POLICY_INVALID',503);
  return policy;
 }
 function parseRequest(input) {

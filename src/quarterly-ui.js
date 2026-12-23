@@ -21,7 +21,7 @@ function preview(item,draft){
     '<p>Fase II · Encerre a interação, confira a análise, registre as ações extras e finalize para liberar a ciência.</p></section>';
 }
 
-export function openQuarterly(host,{uid,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',quarter=1,allowed=()=>true,restrictFamily=false}){
+export function openQuarterly(host,{uid,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',areaId='',quarter=1,allowed=()=>true,restrictFamily=false}){
   const dialog=document.createElement('dialog'),controller=new AbortController();
   dialog.className='sahmt-banner ip';
   dialog.setAttribute('aria-labelledby','quarter-title');
@@ -31,7 +31,7 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
   host.append(dialog);
   const find=s=>dialog.querySelector(s),catalog=find('[data-catalog]'),analysis=find('[data-analysis]'),status=find('[role=status]');
   const alive=()=>dialog.isConnected&&!controller.signal.aborted&&current();
-  let q=quarter,available=[],item=null,draft=null,paused=false,busy=false,closeReport=null;
+  let selectedArea=areaId,q=quarter,available=[],item=null,draft=null,paused=false,busy=false,closeReport=null;
   const send=(op,input)=>request('satisfaction.quarter.'+op,input,controller.signal);
   function close(){controller.abort();closeReport?.();dialog.close();dialog.remove();}
   function back(){
@@ -61,7 +61,7 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
     }finally{busy=false;catalog.inert=analysis.inert=false;}
   }
   function render(){
-    const list=quarterlyIndicators.filter(i=>(!restrictFamily||i.family===family)&&(admin||available.some(p=>quarterFor(p)?.id===i.id))&&(!id||id===i.id));
+    const list=quarterlyIndicators.filter(i=>(!areaId||i.areaId===areaId)&&(!restrictFamily||i.family===family)&&(admin||available.some(p=>quarterFor(p)?.id===i.id))&&(!id||id===i.id));
     const groups=Object.entries(families).filter(([group])=>list.some(i=>i.family===group));
     if(!admin&&!list.some(i=>i.family===family&&available.includes(quarterKey(year,q,i.id)))&&!restrictFamily&&!id){
       const first=list.find(i=>available.includes(quarterKey(year,q,i.id)));
@@ -70,24 +70,31 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
     if(!restrictFamily&&!groups.some(([g])=>g===family))family=groups[0]?.[0]||'';
     const ended=quarterEnded({year,q},localDateKey());
     const rows=list.filter(i=>i.family===family&&(admin||available.includes(quarterKey(year,q,i.id))));
-    catalog.innerHTML='<div class="ip-fields"><label>Exercício<select data-yr>'+options(Array.from({length:Math.max(2027,currentSahmtYear()+1,year)-2025},(_,n)=>[2026+n,2026+n]),year)+'</select></label>'+
-      '<label>Trimestre<select data-q>'+options([1,2,3,4].map(n=>[n,n+'º trimestre']),q)+'</select></label></div>'+
-      (groups.length?'<label>Pasta<select data-family>'+options(groups,family)+'</select></label>':'')+
+    const areas=new Map(rows.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
+    if(areas.size&&!areas.has(selectedArea))selectedArea=areas.keys().next().value;
+    const inFolder=rows.filter(i=>!i.areaId||i.areaId===selectedArea);
+    catalog.innerHTML='<div class="sat-year"><label>Ano<input type="number" inputmode="numeric" required min="2026" max="'+Math.max(2027,currentSahmtYear()+1,year)+'" value="'+year+'" data-yr></label></div>'+
+      '<label>Trimestre<select data-q>'+options([1,2,3,4].map(n=>[n,n+'º trimestre']),q)+'</select></label>'+
+      (groups.length&&!restrictFamily?'<label>Pasta<select data-family>'+options(groups,family)+'</select></label>':'')+
+      (areas.size&&!areaId&&!id?'<label>Área das ROPs<select data-area>'+options([...areas],selectedArea)+'</select></label>':'')+
       (!ended?'<p class="ip-alert">'+q+'º trimestre de '+year+' inativo. Após o fim do trimestre, a gestão poderá inserir os resultados e ativar cada análise.</p>':admin?'<p>Escolha um indicador para conferir os resultados e preparar as duas fases. A ativação é individual por trimestre.</p>':'')+
-      (ended?(rows.map(i=>btn('choose',i.title,'data-id="'+i.id+'"')).join('')||'<p>Nenhuma análise publicada neste período.</p>'):'');
+      (ended?(inFolder.map(i=>btn('choose',i.title,'data-id="'+i.id+'"')).join('')||'<p>Nenhuma análise publicada neste período.</p>'):'');
     attachYearPicker(find('[data-yr]'));
     find('[data-yr]').onchange=e=>{
+      if(!e.target.reportValidity()){e.target.value=String(year);attachYearPicker(e.target);return;}
+      e.target.onchange=null;
       const next=Number(e.target.value);
       if(admin){year=next;render();}else run(()=>load(next));
     };
     find('[data-q]').onchange=e=>{q=Number(e.target.value);render();};
-    if(groups.length)find('[data-family]').onchange=e=>{family=e.target.value;const first=available.map(quarterFor).find(p=>p?.family===family);if(first&&!available.some(k=>quarterFor(k)?.family===family&&quarterFor(k)?.q===q))q=first.q;render();};
+    if(find('[data-area]'))find('[data-area]').onchange=e=>{selectedArea=e.target.value;render();};
+    if(find('[data-family]'))find('[data-family]').onchange=e=>{family=e.target.value;const first=available.map(quarterFor).find(p=>p?.family===family);if(first&&!available.some(k=>quarterFor(k)?.family===family&&quarterFor(k)?.q===q))q=first.q;render();};
   }
   async function load(next){
     const result=await send('list',{year:next});
     if(!alive())return;
     available=result.available;year=next;
-    const visible=available.map(quarterFor).filter(i=>i&&(!id||i.id===id)&&(!restrictFamily||i.family===family));
+    const visible=available.map(quarterFor).filter(i=>i&&(!areaId||i.areaId===areaId)&&(!id||i.id===id)&&(!restrictFamily||i.family===family));
     if(visible.length&&!visible.some(i=>i.q===q))q=visible[0].q;
     render();
   }
@@ -110,7 +117,7 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
       (active?btn('open','Abrir resultados e fases'):'')+
       (!writable?'<p>Somente consulta. Para liberar a edição, ative o planejamento e a pasta do indicador. No Qmentum, confira também Análises de Indicadores.</p>':draft?.published?'':
       '<section class="ip-stack"><h3>Resultados agregados (%)</h3><p>Use apenas valores conferidos. Deixe em branco o que não foi medido. Registre o consolidado com a fórmula do indicador.</p>'+
-      (item.family==='others'?'':btn('source','Buscar resultados no SAHMT'))+
+      (item.family==='others'||item.manual?'':btn('source','Buscar resultados no SAHMT'))+
       '<div class="ip-fields">'+quarterLabels(q).map((label,i)=>'<label>'+label+' (%)<input type="number" inputmode="decimal" min="0" max="100000000" step="any" value="'+(draft?.values[i]??'')+'"></label>').join('')+'</div>'+
       '<label><input type="checkbox" data-provisional'+(draft?.provisional?' checked':'')+'> Resultados provisórios</label>'+
       btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA')+

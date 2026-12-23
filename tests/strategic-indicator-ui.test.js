@@ -6,22 +6,22 @@ import {strategicResult} from '../src/strategic-indicator-data.js';
 
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 const countInput=(numerator,denominator)=>({mode:'COUNTS',numerator,denominator,percentage:null,notes:''});
-const indicatorId='strategic-controle-de-narcoticos';
+const indicatorId='strategic-reunioes-administrativas';
 
 const harness=options=>indicatorUiHarness({createController:createStrategicIndicatorController,renderOverview:renderStrategicOverview,resultFor:strategicResult,...options});
 
 test('monthly entry saves only the selected indicator and updates the graph after acknowledgement',async()=>{
- const other={indicatorId:'strategic-abreviaturas-perigosas',year:2026,month:1,version:3,input:countInput(8,10)};
+ const other={indicatorId:'strategic-reunioes-clinicas',year:2026,month:1,version:3,input:countInput(8,10)};
  const view=harness({rows:[other]});await settle();
  view.host.querySelector('[data-strategic-entry]').onclick();
  view.choose('[data-strategic-month]','1');
- view.fill('numerator','4');view.fill('denominator','10');
+ view.fill('numerator','3');view.fill('denominator','10');
  view.submit();await settle();
  assert.equal(view.controller.entryOpen,false);
- assert.deepEqual(view.state.writes,[{indicatorId,year:2026,month:1,input:countInput(4,10),baseVersion:0}]);
+ assert.deepEqual(view.state.writes,[{indicatorId,year:2026,month:1,input:countInput(3,10),baseVersion:0}]);
  assert.deepEqual(view.state.rows.find(row=>row.indicatorId===other.indicatorId),other);
  assert.equal(view.controller.props(2026).seriesById[indicatorId][0].result.status,'PROVISIONAL');
- assert.equal(view.controller.props(2026).seriesById[indicatorId][0].result.ratio,.4);
+ assert.equal(view.controller.props(2026).seriesById[indicatorId][0].result.ratio,.3);
  assert.match(view.state.html,/data-qm-rate-band="green"/);
  assert.equal(view.state.opens,1);assert.equal(view.state.reads,1);
  view.controller.dispose();

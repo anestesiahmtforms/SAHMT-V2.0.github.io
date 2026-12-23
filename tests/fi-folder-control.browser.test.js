@@ -166,9 +166,10 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  assert.equal(await page.locator('[data-hub-item="1"]').count(),0);
  assert.equal(await page.locator('[data-hub-item="2"]').count(),1);
  await show('strategicIndicators');
- assert.equal(await page.locator('[data-strategic-card]').count(),17);
+ assert.equal(await page.locator('[data-strategic-card]').count(),13);
  await show('ropIndicators');
- assert.equal(await page.locator('[data-rop-card]').count(),22);
+ assert.equal(await page.locator('[data-rop-card]').count(),0);
+ assert.equal(await page.locator('.rop-area-navigation [data-hub-item]').count(),6);
  for(const [id,row] of records)assert.deepEqual(row.value,records.get('FA').value,id);
  assert.equal(records.size,10);
  admin=false;

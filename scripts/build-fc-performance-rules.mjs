@@ -1,14 +1,14 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {buildFcPerformanceRules} from './lib/fc-performance-rules.js';
 import {ropIndicatorIds} from '../src/rop-indicator-catalog.js';
-import {STRATEGIC_INDICATORS} from '../src/strategic-indicator-catalog.js';
+import {STRATEGIC_RECORD_DEFINITIONS} from '../src/strategic-indicator-catalog.js';
 import {STRATEGIC_COUNT_LIMIT,STRATEGIC_PERCENTAGE_LIMIT} from '../src/strategic-indicator-data.js';
 const path=new URL('../firestore.fc.rules',import.meta.url);
 const satisfaction=await readFile(new URL('./client-satisfaction.fc.rules.inc',import.meta.url),'utf8');
 const rop=(await readFile(new URL('./rop-indicators.fc.rules.inc',import.meta.url),'utf8'))
   .replace('ROP_INDICATOR_IDS',JSON.stringify(ropIndicatorIds));
 const strategic=(await readFile(new URL('./strategic-indicator.fc.rules.inc',import.meta.url),'utf8'))
-  .replace('STRATEGIC_EDITABLE_IDS',JSON.stringify(STRATEGIC_INDICATORS.filter(item=>!item.pendingDefinition).map(item=>item.id)))
+  .replace('STRATEGIC_EDITABLE_IDS',JSON.stringify(STRATEGIC_RECORD_DEFINITIONS.filter(item=>!item.pendingDefinition).map(item=>item.id)))
   .replaceAll('STRATEGIC_COUNT_LIMIT',String(STRATEGIC_COUNT_LIMIT))
   .replaceAll('STRATEGIC_PERCENTAGE_LIMIT',String(STRATEGIC_PERCENTAGE_LIMIT));
 let source=buildFcPerformanceRules((await readFile(path,'utf8')).replace(

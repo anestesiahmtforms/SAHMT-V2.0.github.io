@@ -62,7 +62,7 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     const available=[],today=localDateKey(new Date(clock()));
     for(const period of index?.active||[]){
       const item=quarterFor(period);
-      if(item?.year!==year||!quarterEnded(item,today))continue;
+      if(item?.archived||item?.year!==year||!quarterEnded(item,today))continue;
       try{await quarterOpen(guard,item);available.push(period);}
       catch(e){if(e.code!=='FOLDER_DISABLED')throw e;}
     }
@@ -70,7 +70,7 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
   }
   if(!admin)throw fiError('FI_FORBIDDEN',403);
   const {period,version,enabled,values,provisional=false}=input,item=quarterFor(period);
-  if(!item||Object.keys(input).length!==(op==='inspect'?1:op==='draft'&&Object.hasOwn(input,'provisional')?4:3))invalid();
+  if(!item||item.archived||Object.keys(input).length!==(op==='inspect'?1:op==='draft'&&Object.hasOwn(input,'provisional')?4:3))invalid();
   const key=[plans,'draft-'+period],state=[periods,period],result=[reports,period],config=[plans,'control'];
   if(op==='inspect'){
     let paused=false;

@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import {STRATEGIC_INDICATORS,getStrategicIndicator} from '../src/strategic-indicator-catalog.js';
 import {classifyChartBand} from '../src/qmentum-thresholds.js';
 
-const pendingIds=['strategic-encaixe-no-ambulatorio','strategic-retorno-no-ambulatorio','strategic-faturamento'];
+const pendingIds=['strategic-faturamento','strategic-eventos-sociais','strategic-satisfacao-dos-clientes','strategic-encaixe-no-ambulatorio','strategic-retorno-no-ambulatorio','strategic-auditoria-consulta-pre-anestesica','strategic-recomendacoes-qmentum'];
 
-test('o catálogo cobre os 17 indicadores e reserva somente os três adiados pelo SAHMT',()=>{
- assert.equal(STRATEGIC_INDICATORS.length,17);
- assert.equal(new Set(STRATEGIC_INDICATORS.map(item=>item.id)).size,17);
+test('Planejamento exibe as 13 pastas institucionais na ordem original, sem ROPs',()=>{
+ assert.deepEqual(STRATEGIC_INDICATORS.map(item=>item.number),[1,3,4,5,6,7,8,9,10,11,12,13,14]);
+ assert.equal(getStrategicIndicator('strategic-controle-de-narcoticos'),null);
+ assert.equal(new Set(STRATEGIC_INDICATORS.map(item=>item.id)).size,13);
  assert.deepEqual(STRATEGIC_INDICATORS.filter(item=>item.pendingDefinition).map(item=>item.id),pendingIds);
  for(const item of STRATEGIC_INDICATORS){
   assert.equal(getStrategicIndicator(item.id),item);
-  assert.ok(item.title.startsWith('ANEST - '));
+  assert.ok(item.title.startsWith(item.number+' – '));
   if(item.pendingDefinition){
    assert.equal(item.benchmark.target,null);
    assert.equal(item.benchmark.referenceType,'PENDING_DEFINITION');

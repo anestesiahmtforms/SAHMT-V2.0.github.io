@@ -206,16 +206,16 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
  assert.equal(h.dialog.dataset.panel,'strategicIndicators');
  const items=panels.strategicIndicators.items;
  const labels=[...h.body.innerHTML.matchAll(/data-strategic-title>([^<]+)/g)].map(match=>match[1]);
- assert.equal(labels.length,17);
- assert.equal((h.body.innerHTML.match(/data-strategic-card=/g)||[]).length,17);
- assert.equal((h.body.innerHTML.match(/data-qm-limit-state="defined"/g)||[]).length,14);
- assert.equal((h.body.innerHTML.match(/data-strategic-pending/g)||[]).length,3);
- assert.equal((h.body.innerHTML.match(/data-state="missing"/g)||[]).length,17*12);
+ assert.equal(labels.length,13);
+ assert.equal((h.body.innerHTML.match(/data-strategic-card=/g)||[]).length,13);
+ assert.equal((h.body.innerHTML.match(/data-qm-limit-state="defined"/g)||[]).length,6);
+ assert.equal((h.body.innerHTML.match(/data-strategic-pending/g)||[]).length,7);
+ assert.equal((h.body.innerHTML.match(/data-state="missing"/g)||[]).length,13*12);
  assert.doesNotMatch(h.body.innerHTML,/data-state="zero"|data-qm-rate-band/);
- assert.equal(new Set(items.map(item=>item.panel)).size,17);
- assert.equal(labels[0],'ANEST - % Adesão à ROP de Controle de Narcóticos');
- assert.equal(labels[11],'ANEST - Taxa de Ocupação das Agendas');
- assert.equal(labels.at(-1),'ANEST - % Faturamento');
+ assert.equal(new Set(items.map(item=>item.panel)).size,13);
+ assert.equal(labels[0],'1 – Participação da equipe nas reuniões administrativas');
+ assert.equal(labels[1],'3 – Faturamento');
+ assert.equal(labels.at(-1),'14 – Cumprimento das recomendações do projeto Qmentum');
  for(const [index,item] of items.entries()){
   clickItem(h,index);
   assert.equal(h.dialog.dataset.panel,item.panel);
@@ -238,15 +238,13 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
  assert.equal(hub({},'strategicIndicators').dialog.dataset.panel,'home');
  assert.equal(hub({},items[0].panel).dialog.dataset.panel,'home');
  const inactive=hub({records:true,inactiveFolderNavigation:true},'strategicIndicators',null,false,id=>id!=='registros'&&!id.startsWith('registros/'));
- assert.equal((inactive.body.innerHTML.match(/data-hub-item=/g)||[]).length,17);
+ assert.equal((inactive.body.innerHTML.match(/data-hub-item=/g)||[]).length,13);
  assert.doesNotMatch(inactive.body.innerHTML,/data-strategic-card|data-qm-column/);
  clickItem(inactive,0);
  assert.doesNotMatch(inactive.body.innerHTML,/data-strategic-detail|data-qm-column/);
  clickItem(h,4);
  assert.equal(h.dialog.dataset.panel,'ropIndicators');
- assert.equal((h.body.innerHTML.match(/data-rop-card=/g)||[]).length,22);
- assert.equal((h.body.innerHTML.match(/data-qm-limit-state="defined"/g)||[]).length,22);
- assert.equal((h.body.innerHTML.match(/data-state="missing"/g)||[]).length,22*12);
+ assert.doesNotMatch(h.body.innerHTML,/data-rop-card|data-qm-column/);
  const areas=panels.ropIndicators.items;
  assert.equal(areas.length,6);
  assert.deepEqual(areas.map(({panel})=>panels[panel].items.length),[4,7,4,4,2,1]);
@@ -269,8 +267,7 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
  }
  assert.equal(ids.size,22);
  clickRopIndicator(h,'responsabilizacao-qualidade');
- assert.equal(h.dialog.dataset.panel,'rop-responsabilizacao-qualidade');
- h.handlers['back-click']();assert.equal(h.dialog.dataset.panel,'ropIndicators');
+ assert.equal(h.dialog.dataset.panel,'ropIndicators');
 });
 
 test('client satisfaction is discoverable to the team and returns one banner at a time',()=>{

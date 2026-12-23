@@ -80,7 +80,7 @@ export function createStrategicIndicatorRepository({db,auth,uid,isCurrent=()=>tr
  const scope=()=>{
   const ids=STRATEGIC_INDICATORS.map(item=>item.id).filter(id=>indicatorAllowed(id));
   if(!ids.length)fail('FOLDER_DISABLED');
-  return ids.length===STRATEGIC_INDICATORS.length?[]:[where('indicatorId','in',ids)];
+  return [where('indicatorId','in',ids)];
  };
  let opening;
  const open=async()=>{

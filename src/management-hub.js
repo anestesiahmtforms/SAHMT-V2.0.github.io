@@ -85,7 +85,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  let cleanupYearEnd=()=>{},cleanupSurvey=()=>{},cleanupRegistration=()=>{},cleanupIndicators=()=>{},renderId=0,disposed=false,panel=Object.hasOwn(panels,initialPanel)&&(panelAllowed(initialPanel)||invitedRegistration(initialPanel))?initialPanel:'home';
  root.innerHTML='<dialog class="management-hub-dialog" aria-labelledby="management-hub-title"><header class="management-hub-header"><div data-hub-heading-icon></div><div class="management-hub-user-row identity-card__user-row"><div class="management-hub-user" data-hub-user></div><div data-hub-sync></div></div><h2 id="management-hub-title" tabindex="-1"></h2><div data-hub-activity-actions></div></header><div class="management-hub-content-panel"><section class="management-hub-body" data-hub-body></section><footer class="management-hub-footer"><button class="secondary-button" type="button" data-hub-back></button></footer></div></dialog>';
  const dialog=root.querySelector('dialog'),body=dialog.querySelector('[data-hub-body]'),back=dialog.querySelector('[data-hub-back]');
- let strategicYear=null,strategicController=null,ropYear=null,ropController=null,ropLeafOrigin=null;
+ let strategicYear=null,strategicController=null,ropYear=null,ropController=null;
  const isRopPanel=name=>name==='ropIndicators'||Boolean(panels[name]?.ropAreaId)||Boolean(panels[name]?.ropId);
  const activityStatus=new Map();
  const appWindow=root.ownerDocument.defaultView;
@@ -139,11 +139,11 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   if(folderControls)while(panel!=='home'&&!panelFolderAllowed(panel))panel=panels[panel].parent||'home';
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
-  if(['managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators'].includes(panel))dialog.dataset.compactMenu='';
+  if(['managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators','ropIndicators'].includes(panel))dialog.dataset.compactMenu='';
   else delete dialog.dataset.compactMenu;
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
-  if(ropView)dialog.dataset.ropDashboard=spec.ropId?'detail':'overview';else delete dialog.dataset.ropDashboard;
+  if(ropView&&panel!=='ropIndicators')dialog.dataset.ropDashboard=spec.ropId?'detail':'overview';else delete dialog.dataset.ropDashboard;
   if(strategicView||panel==='ropIndicators'||panel.startsWith('rop-area-')||spec.ropId||spec.parent==='otherIndicators'||
      ['otherIndicators','clientSatisfaction','clientSatisfaction2026'].includes(panel)){
    dialog.dataset.indicatorPanel=spec.items?'menu':'detail';
@@ -234,7 +234,11 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    // Never reuse the overview's active-only cache when explicitly reviewing a paused item.
    const review=folderControls&&!folderControls.automatic(panelFolders[panel])&&
     (spec.ropId||spec.parent==='strategicIndicators')?panel:'';
-   if(ropView&&ropReview!==review){ropController?.dispose();ropReview=review;ropController=makeRopController();}
+   const area=spec.ropAreaId||(spec.ropId?panels[spec.parent].ropAreaId:'');
+   if(ropView&&ropReview!==area+':'+review){
+    ropController?.dispose();ropReview=area+':'+review;
+    ropController=area?makeRopController(area):null;
+   }
    if(strategicView&&strategicReview!==review){strategicController?.dispose();strategicReview=review;strategicController=makeStrategicController();}
    const controller=ropView?ropController:strategicController,firstYear=ropView?2000:2026;
    const year=strategicIndicatorYear(ropView?ropYear:strategicYear,now,firstYear),options={year,now,...controller?.props(year),
@@ -254,8 +258,13 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    const yearField=yearSelect||body.querySelector('[data-strategic-entry-form] input[readonly]');
    if(yearField)attachYearPicker(yearField,{currentYear:currentSahmtYear(now)});
    if(yearSelect)yearSelect.onchange=()=>{
+    if(ticket!==renderId)return;
     const year=Number(yearSelect.value);
-    if(!Number.isInteger(year)||year<firstYear||year>2099)return;
+    if(!yearSelect.reportValidity()||!Number.isInteger(year)||year<firstYear||year>2099){
+     yearSelect.value=String(options.year);attachYearPicker(yearSelect);return;
+    }
+    // Replacing a focused numeric input can fire another change during blur.
+    yearSelect.onchange=null;
     if(ropView)ropYear=year;else strategicYear=year;
     render();body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
    };
@@ -263,11 +272,13 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    controller?.bind(body,{year,indicatorId});
   }
   const quarterlyGroup=ropView?'rops':strategicView?'strategy':panel==='otherIndicators'||spec.parent==='otherIndicators'?'others':'';
-  if(showQuarters&&(panel==='results'||quarterlyGroup)&&!(ropView?ropController:strategicController)?.entryOpen&&panelFolderAllowed('results')&&panelFolderAllowed(panel)){
+  if(showQuarters&&panel!=='ropIndicators'&&(panel==='results'||quarterlyGroup)&&!(ropView?ropController:strategicController)?.entryOpen&&panelFolderAllowed('results')&&panelFolderAllowed(panel)){
    const button=document.createElement('button');
    button.className='secondary-button';
    button.type='button';
-   button.textContent='Indicadores trimestrais · Fases I e II';
+   const selectedYear=ropView?ropYear:strategicView?strategicYear:null;
+   button.disabled=selectedYear!=null&&selectedYear<2026;
+   button.textContent=button.disabled?'Análises trimestrais disponíveis a partir de 2026':'Indicadores trimestrais · Fases I e II';
    button.style.cssText='display:block;width:100%;margin:var(--banner-control-gap) auto 0';
    const current=()=>!disposed&&ticket===renderId&&button.isConnected;
    button.onclick=async e=>{
@@ -275,7 +286,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
     button.disabled=true;
     try{
      const id=spec.ropId||(spec.parent==='strategicIndicators'||spec.parent==='otherIndicators'&&panel!=='clientSatisfaction'?panel:'');
-     const close=await showQuarters(root,current,quarterlyGroup,id);
+     const close=await showQuarters(root,current,quarterlyGroup,id,{areaId:spec.ropAreaId,year:selectedYear??undefined});
      if(current())closeQuarters=close;else close?.();
     }catch{if(current())button.textContent='Tentar abrir os indicadores trimestrais novamente';}
     finally{button.disabled=false;}
@@ -410,15 +421,18 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   },
   isCurrent:()=>!disposed&&isSurveySessionCurrent()&&(panel==='strategicIndicators'||panels[panel]?.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel)
  });
- const makeRopController=()=>openRopRepository&&createRopIndicatorController({
-  indicatorAllowed:id=>includeIndicator('rop-'+id),
-  openRepository:current=>openRopRepository(current,id=>includeIndicator('rop-'+id)),now,onChange:()=>{
+ const makeRopController=area=>{
+  const allowed=id=>panels['rop-'+id]?.parent==='rop-area-'+area&&includeIndicator('rop-'+id);
+  return openRopRepository&&createRopIndicatorController({
+  indicatorAllowed:allowed,
+  openRepository:current=>openRopRepository(current,allowed),now,onChange:()=>{
    const restoreYear=root.ownerDocument.activeElement?.hasAttribute?.('data-strategic-year');
    render();if(restoreYear)body.querySelector('[data-strategic-year]')?.focus({preventScroll:true});
   },
   isCurrent:()=>!disposed&&isSurveySessionCurrent()&&isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel)
  });
- strategicController=makeStrategicController();ropController=makeRopController();
+ };
+ strategicController=makeStrategicController();
  const finishSurvey=()=>{
   const activity=progressKey(panel);
   if(activity)activityStatus.set(activity,{value:'complete',checkedAt:Date.now()});
@@ -437,13 +451,12 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   const activity=progressKey(panel);
   if(activity)activityStatus.delete(activity);
   if(onFormReturn){onFormReturn(false);return;}
-  const fromRop=Boolean(panels[panel].ropId),parent=fromRop&&ropLeafOrigin?ropLeafOrigin:panels[panel].parent;
+  const fromRop=Boolean(panels[panel].ropId),parent=panels[panel].parent;
   if(parent){
    const previous=panel;
    panel=parent;
    render();
    const indicatorButton=fromRop?body.querySelector('[data-indicator-open="'+previous+'"]'):null;
-   if(fromRop)ropLeafOrigin=null;
    if(indicatorButton)indicatorButton.focus();
    else if(parent==='strategicIndicators'||parent==='ropIndicators'||parent.startsWith('rop-area-')){
     const index=panels[parent].items.findIndex(item=>item.panel===previous);
@@ -455,8 +468,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   const indicatorButton=event.target.closest('[data-indicator-open]');
   if(indicatorButton&&!indicatorButton.disabled){
    const destination=indicatorButton.dataset.indicatorOpen;
-   if(!(panel==='ropIndicators'||panels[panel].ropAreaId)||!panels[destination]?.ropId||!profilePanelAllowed(destination)||!panelFolderAllowed(destination))return;
-   ropLeafOrigin=panel;panel=destination;render();return;
+   if(!panels[panel].ropAreaId||panels[destination]?.parent!==panel||!panels[destination]?.ropId||!profilePanelAllowed(destination)||!panelFolderAllowed(destination))return;
+   panel=destination;render();return;
   }
   const button=event.target.closest('[data-hub-item]');if(!button||button.disabled)return;
   const items=panels[panel].items;

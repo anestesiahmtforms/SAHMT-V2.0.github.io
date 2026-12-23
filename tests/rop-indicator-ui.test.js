@@ -8,21 +8,18 @@ import {indicatorUiHarness} from './helpers/indicator-ui-harness.js';
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 const counts=(numerator,denominator)=>({mode:'COUNTS',numerator,denominator,percentage:null,notes:''});
 const firstId=ROP_INDICATORS[0].id;
-const harness=options=>indicatorUiHarness({createController:createRopIndicatorController,renderOverview:renderRopOverview,resultFor:ropResult,...options});
+const harness=options=>indicatorUiHarness({createController:createRopIndicatorController,renderOverview:options=>renderRopOverview({...options,areaId:"cultura"}),resultFor:ropResult,...options});
 
 test('ROP overview and six areas render all twenty-two annual charts with references and no fabricated results',()=>{
  const overview=renderRopOverview({year:2026});
- assert.equal((overview.match(/data-rop-card=/g)||[]).length,22);
  assert.equal((overview.match(/data-hub-item=/g)||[]).length,6);
- assert.equal((overview.match(/data-qm-column=/g)||[]).length,22*12);
- assert.equal((overview.match(/data-qm-threshold="limit"/g)||[]).length,22*12);
- assert.equal((overview.match(/data-qm-threshold="half"/g)||[]).length,22*12);
- assert.equal((overview.match(/data-state="missing"/g)||[]).length,22*12);
- assert.doesNotMatch(overview,/data-qm-rate-band=|data-state="(?:zero|value)"/);
+ assert.doesNotMatch(overview,/data-rop-card|data-qm-column|data-strategic-entry/);
  for(const area of ropIndicatorAreas){
   const html=renderRopOverview({year:2025,areaId:area.id});
   assert.equal((html.match(/data-rop-card=/g)||[]).length,area.items.length);
-  assert.doesNotMatch(html,/data-hub-item=/);
+  assert.doesNotMatch(html,/data-hub-item=|data-qm-rate-band=/);
+  for(const key of ['data-qm-column=', 'data-qm-threshold="limit"', 'data-qm-threshold="half"', 'data-state="missing"'])
+   assert.equal(html.split(key).length-1,area.items.length*12);
   for(const [id] of area.items)assert.ok(html.includes(`data-indicator-open="rop-${id}"`));
  }
  assert.equal(renderRopOverview({areaId:'invalid'}),'');
@@ -34,9 +31,7 @@ test('ROP historical years, monthly states and source details retain their own c
   {month:1,result:{ratio:1,status:'PROVISIONAL',N:10,D:10}},
   {month:2,result:{ratio:null,status:'NO_BASE',N:0,D:0}}
  ]}});
- assert.match(html,/<option value="2000" selected>/);
- assert.match(html,/<option value="2099">/);
- assert.doesNotMatch(html,/<option value="(?:1999|2100)">/);
+ assert.match(html,/min="2000" max="2099" step="1" value="2000" data-strategic-year/);
  assert.match(html,/data-qm-column="1"[^>]*data-qm-rate-band="yellow"/);
  assert.match(html,/100,00%/);
  assert.match(html,/Contagens informadas/);

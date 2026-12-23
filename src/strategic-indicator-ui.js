@@ -1,5 +1,6 @@
 import {STRATEGIC_INDICATORS} from './strategic-indicator-catalog.js';
 import {annualColumnChart,escapeQ as e} from './qmentum-charts.js';
+import {currentSahmtYear} from './year-picker.js';
 import {localDateKey} from './schedule-date.js';
 
 const FIRST_YEAR=2026,LAST_YEAR=2099;
@@ -8,11 +9,8 @@ const monthlySeries=(indicator,seriesById)=>{
  return Array.from({length:12},(_,index)=>({month:index+1,result:results.get(index+1)??null}));
 };
 export const strategicIndicatorYear=(year,now=new Date(),firstYear=FIRST_YEAR)=>Number.isInteger(year)&&year>=firstYear&&year<=LAST_YEAR
- ?year:Math.max(firstYear,Number(localDateKey(now).slice(0,4)));
-const yearControl=(year,canEnterData=false,firstYear=FIRST_YEAR,scope='strategic')=>`<div class="qm-controls strategic-year-controls${canEnterData?' strategic-year-controls--entry':''}"><label class="qm-field qm-year-field">Ano<select data-strategic-year aria-label="Escolher ano ${scope==='rop'?'dos indicadores das ROPs':'dos indicadores estratégicos'}">${Array.from({length:LAST_YEAR-firstYear+1},(_,index)=>{
- const option=firstYear+index;
- return `<option value="${option}"${option===year?' selected':''}>${option}</option>`;
-}).join('')}</select></label>${canEnterData?'<button type="button" class="qm-analysis-button strategic-entry-button" data-strategic-entry>ENTRADA DE DADOS</button>':''}</div>`;
+ ?year:Math.max(firstYear,currentSahmtYear(now));
+export const yearControl=(year,canEnterData=false,firstYear=FIRST_YEAR,scope='strategic')=>`<div class="qm-controls strategic-year-controls sat-year"><label>Ano<input type="number" inputmode="numeric" required min="${firstYear}" max="${LAST_YEAR}" step="1" value="${year}" data-strategic-year aria-label="Escolher ano ${scope==='rop'?'dos indicadores das ROPs':'dos indicadores estratégicos'}"></label>${canEnterData?'<button type="button" class="qm-analysis-button strategic-entry-button" data-strategic-entry>ENTRADA DE DADOS</button>':''}</div>`;
 const dataNotice=(year,{seriesById,loading=false,error='',readOnly=false}={})=>{
  const hasRows=Object.values(seriesById||{}).some(series=>series.some(item=>item.result));
  const message=error|| (loading?'Carregando os resultados registrados…':hasRows?`Resultados mensais de ${year}. Meses sem resultado permanecem sem barra.`:`Sem dados registrados neste painel para ${year}. Os meses sem resultado não representam zero.`);

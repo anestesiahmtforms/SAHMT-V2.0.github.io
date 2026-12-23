@@ -17,7 +17,7 @@ async function fixture(page,base,options={}) {
  },{base,options});
 }
 async function preview(run) {
- const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ const server=await createServer({configFile:false,base:'/',server:{hmr:false,watch:null,host:'127.0.0.1',port:0,strictPort:false}});let browser;
  try{
   browser=await engine.launch(launchOptions);
   await server.listen();
@@ -26,9 +26,9 @@ async function preview(run) {
  }finally{await browser?.close();await server.close();}
 }
 
-test('strategic overview shows seventeen empty charts, fourteen references and three pending targets',{timeout:60000},async()=>{
+test('strategic overview shows thirteen planning indicators without ROPs',{timeout:60000},async()=>{
  await preview(async({browser,origin,base})=>{
-  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:1440,height:1000}]){
+  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:1440,height:1000}]){
    const page=await browser.newPage({viewport}),errors=[];
    page.on('pageerror',error=>errors.push(error.message));
    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
@@ -36,13 +36,13 @@ test('strategic overview shows seventeen empty charts, fourteen references and t
    const dialog=page.locator('.management-hub-dialog'),cards=page.locator('[data-strategic-card]');
    assert.equal(await dialog.getAttribute('data-panel'),'strategicIndicators');
    assert.equal(await page.locator('dialog[open]').count(),1);
-   assert.equal(await cards.count(),17);
+   assert.equal(await cards.count(),13);
    assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2026');
-   assert.equal(await page.locator('[data-qm-limit-state="defined"]').count(),14);
-   assert.equal(await page.locator('[data-strategic-pending]').count(),3);
-   assert.equal(await page.locator('[data-qm-threshold="limit"]').count(),14*12);
-   assert.equal(await page.locator('[data-qm-threshold="half"]').count(),14*12);
-   assert.equal(await page.locator('[data-state="missing"]').count(),17*12);
+   assert.equal(await page.locator('[data-qm-limit-state="defined"]').count(),6);
+   assert.equal(await page.locator('[data-strategic-pending]').count(),7);
+   assert.equal(await page.locator('[data-qm-threshold="limit"]').count(),6*12);
+   assert.equal(await page.locator('[data-qm-threshold="half"]').count(),6*12);
+   assert.equal(await page.locator('[data-state="missing"]').count(),13*12);
    assert.equal(await page.locator('[data-state="zero"],[data-state="value"],[data-qm-rate-band]').count(),0);
    assert.ok((await page.locator('.qm-annual-track i').evaluateAll(bars=>bars.map(bar=>getComputedStyle(bar).display))).every(display=>display==='none'));
    for(const id of ['strategic-encaixe-no-ambulatorio','strategic-retorno-no-ambulatorio','strategic-faturamento']){
@@ -62,9 +62,10 @@ test('strategic overview shows seventeen empty charts, fourteen references and t
    });
    assert.ok(metrics.left>=0&&metrics.right<=viewport.width+1&&metrics.top>=0&&metrics.bottom<=viewport.height+1,JSON.stringify({viewport,metrics}));
    assert.ok(metrics.footerBottom<=viewport.height+1&&metrics.bodyHeight>70&&!metrics.overflow,JSON.stringify({viewport,metrics}));
-   await page.locator('[data-strategic-year]').selectOption('2027');
+   await page.locator('[data-strategic-year]').fill('2027');await page.locator('[data-strategic-year]').dispatchEvent('change');
    assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2027');
    assert.match(await page.locator('[data-strategic-period]').textContent(),/2027/);
+   assert.match(await page.locator('.sahmt-year-notice').textContent(),/Data futura/);
    assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-year')),true);
    await first.getByRole('button',{name:/^Ver indicador: /}).click();
    assert.equal(await page.locator('[data-strategic-detail]').count(),1);
@@ -73,7 +74,7 @@ test('strategic overview shows seventeen empty charts, fourteen references and t
    assert.equal(await page.locator('[data-qm-column]').count(),12);
    assert.equal(await page.locator('dialog[open]').count(),1);
    await page.locator('[data-hub-back]').click();
-   assert.equal(await cards.count(),17);
+   assert.equal(await cards.count(),13);
    assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2027');
    assert.equal(await page.evaluate(()=>document.activeElement.dataset.hubItem),'0');
    assert.deepEqual(await page.evaluate(()=>window.strategic.operations),[]);
@@ -92,10 +93,10 @@ test('strategic charts respect profile and folder access while inactive navigati
   assert.equal(await page.locator('[data-strategic-card],[data-strategic-detail]').count(),0);
   await fixture(page,base,{inactive:true,browseInactive:true,withRepository:true});
   assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-panel'),'strategicIndicators');
-  assert.equal(await page.locator('[data-hub-item]').count(),17);
+  assert.equal(await page.locator('[data-hub-item]').count(),13);
   assert.equal(await page.locator('[data-strategic-card],[data-qm-column]').count(),0);
   await page.locator('[data-hub-item="0"]').click();
-  assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-panel'),'strategic-controle-de-narcoticos');
+  assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-panel'),'strategic-reunioes-administrativas');
   assert.equal(await page.locator('[data-strategic-detail],[data-qm-column]').count(),0);
   await page.locator('[data-hub-back]').click();
   assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-panel'),'strategicIndicators');
@@ -109,14 +110,14 @@ test('monthly data entry confirms one record, preserves other indicators and ret
  await preview(async({browser,origin,base})=>{
   const page=await browser.newPage({viewport:{width:390,height:844}});
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
-  const other={indicatorId:'strategic-abreviaturas-perigosas',year:2026,month:1,version:3,input:{mode:'COUNTS',numerator:8,denominator:10,percentage:null,notes:'Registro anterior'}};
+  const other={indicatorId:'strategic-reunioes-clinicas',year:2026,month:1,version:3,input:{mode:'COUNTS',numerator:8,denominator:10,percentage:null,notes:'Registro anterior'}};
   await fixture(page,base,{withRepository:true,rows:[other]});
   const entry=page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true});
   await entry.waitFor();
-  await page.locator('[data-strategic-year]').selectOption('2027');
+  await page.locator('[data-strategic-year]').fill('2027');await page.locator('[data-strategic-year]').dispatchEvent('change');
   await entry.waitFor();
   assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-year')),true);
-  await page.locator('[data-strategic-year]').selectOption('2026');
+  await page.locator('[data-strategic-year]').fill('2026');await page.locator('[data-strategic-year]').dispatchEvent('change');
   await entry.waitFor();
   for(const width of [320,390]){
    await page.setViewportSize({width,height:844});
@@ -127,15 +128,15 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   await entry.click();
   assert.equal(await page.locator('dialog[open]').count(),1);
   await page.locator('[data-strategic-month]').selectOption('1');
-  await page.locator('[data-strategic-input="numerator"]').fill('4');
+  await page.locator('[data-strategic-input="numerator"]').fill('3');
   await page.locator('[data-strategic-input="denominator"]').fill('10');
   await page.locator('[data-strategic-save]').click();
   await page.locator('[data-strategic-data-entry]').waitFor({state:'detached'});
   assert.equal(await page.evaluate(()=>window.strategic.operations.length),1);
   assert.deepEqual(await page.evaluate(id=>window.strategic.rows.find(row=>row.indicatorId===id),other.indicatorId),other);
-  const card=page.locator('[data-strategic-card="strategic-controle-de-narcoticos"]');
+  const card=page.locator('[data-strategic-card="strategic-reunioes-administrativas"]');
   assert.equal(await card.locator('[data-qm-column="1"]').getAttribute('data-qm-rate-band'),'green');
-  assert.equal(await card.locator('[data-qm-column="1"] .qm-annual-value').textContent(),'40,00%');
+  assert.equal(await card.locator('[data-qm-column="1"] .qm-annual-value').textContent(),'30,00%');
   assert.match(await card.locator('[data-qm-column="1"]').getAttribute('aria-label'),/Contagens informadas/);
   await entry.click();
   await page.locator('[data-strategic-mode]').selectOption('RATE');
@@ -160,8 +161,8 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   assert.equal(await page.evaluate(()=>window.strategic.openCount),1);
   assert.equal(await page.evaluate(()=>window.strategic.operations.length),2);
   await fixture(page,base,{withRepository:true,canWrite:false,rows:[other]});
-  await page.locator('[data-strategic-card="strategic-abreviaturas-perigosas"] [data-state="value"]').waitFor();
+  await page.locator('[data-strategic-card="strategic-reunioes-clinicas"] [data-state="value"]').waitFor();
   assert.equal(await page.locator('[data-strategic-entry]').count(),0);
-  assert.equal(await page.locator('[data-strategic-card]').count(),17);
+  assert.equal(await page.locator('[data-strategic-card]').count(),13);
  });
 });

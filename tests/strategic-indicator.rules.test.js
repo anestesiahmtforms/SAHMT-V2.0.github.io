@@ -7,7 +7,7 @@ import {collection,deleteDoc,doc,getDoc,getDocFromServer,getDocs,getDocsFromServ
 import {createStrategicIndicatorRepository} from '../src/strategic-indicator-data.js';
 
 const [host,portText]=(process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:18493').split(':');
-const indicatorId='strategic-controle-de-narcoticos',occupancyId='strategic-ocupacao-das-agendas';
+const indicatorId='strategic-reunioes-administrativas',occupancyId='strategic-ocupacao-das-agendas';
 const countInput=(numerator=9,denominator=10)=>({mode:'COUNTS',numerator,denominator,percentage:null,notes:'Amostra sintética'});
 let env;
 const google=(uid,claims={})=>env.authenticatedContext(uid,{firebase:{sign_in_provider:'google.com'},
