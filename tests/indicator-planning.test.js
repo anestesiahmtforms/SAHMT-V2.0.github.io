@@ -73,7 +73,10 @@ test('O modelo recebe somente os números do plano e depende do orçamento da FI
    return {data:{summary:'Resumo',balance:'Equilíbrio',priorities:'Urgências',attention:'Análise'}};
  };
  const response=await call('review',input,ai);
- assert.equal(response.summary,'Resumo');
+ assert.match(response.summary,/4 indicadores em 5 ciclos/);
+ assert.match(response.summary,/uma edição por semestre/);
+ assert.match(response.summary,/metas propostas para 2027/);
+ assert.ok(JSON.parse(sent).context.indicatorCount===4);
  assert.match(response.balance,/15 janelas de 15 dias/);
  assert.doesNotMatch(sent,/"dates"|2027-01-18|2027-01-25/);
  assert.ok(settled);

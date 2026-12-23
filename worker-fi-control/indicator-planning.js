@@ -101,7 +101,8 @@ export function reviewCalendar(cycles){
 
 // Only the server can form the AI input. No names, free text, survey answers, receipts or identifiable suggestions.
 export function aggregateContext({plan,live}){
-  return {year:plan.year,historical:!!plan.historical,cycles:plan.cycles.map((c,i)=>{
+  const indicatorCount=new Set(plan.cycles.map(c=>kind(c.id))).size;
+  return {year:plan.year,historical:!!plan.historical,indicatorCount,cycleCount:plan.cycles.length,cycles:plan.cycles.map((c,i)=>{
     const s=live[i],metric=indicators[kind(c.id)];
     return {id:c.id,name:title(c.id),metric:metric.metric,lowerIsBetter:!!metric.lower,
       reference:c.source,baseline:c.baseline,target:c.target,
@@ -110,6 +111,17 @@ export function aggregateContext({plan,live}){
       measurement:s.published&&s.revision===c.measuredRevision?c.measurement:null,
       published:!!s.published,approved:!!s.approved,evaluated:!!s.evaluated,released:!!s.released};
   })};
+}
+
+function reviewSummary({year,historical,indicatorCount,cycleCount,cycles}){
+  const count=indicatorCount+' '+(indicatorCount===1?'indicador':'indicadores')+' em '+cycleCount+' '+(cycleCount===1?'ciclo':'ciclos');
+  const measured=cycles.filter(c=>percent(c.measurement));
+  const onTarget=measured.filter(c=>c.lowerIsBetter?c.measurement<=c.target:c.measurement>=c.target);
+  const semesters=cycles.filter(c=>kind(c.id)==='customer').length===2?' Satisfação do Cliente tem uma edição por semestre.':'';
+  const opening=year+' · '+count+'.'+semesters;
+  if(historical)return opening+' Os resultados históricos servem de referência para as metas propostas para '+(year+1)+'.';
+  if(!measured.length)return opening+' As medições do exercício estão em aberto. As referências históricas servem de base para as metas propostas para '+year+'.';
+  return opening+' Com medição · '+measured.length+'. Na meta · '+onTarget.length+'. Fora da meta · '+(measured.length-onTarget.length)+'. A medir · '+(cycleCount-measured.length)+'.';
 }
 
 export async function planningRequest({actor,action,input,fk,guard,clock,ai}){
@@ -175,9 +187,11 @@ export async function planningRequest({actor,action,input,fk,guard,clock,ai}){
   if(!reservation)throw fiError('FI_AI_BUDGET',429);
   let usage;
   try{
-    const response=await ai.model.generate({kind:'indicators',period:key,context:aggregateContext(data)});
+    const context=aggregateContext(data);
+    const response=await ai.model.generate({kind:'indicators',period:key,context});
     usage=response.usage;
-    const {summary,priorities,attention}=response.data;
+    const {priorities,attention}=response.data;
+    const summary=reviewSummary(context);
     const balance=reviewCalendar(plan.cycles);
     if(![summary,balance,priorities,attention].every(x=>typeof x==='string'&&x.trim()&&x.length<=3600))throw Error();
     return {summary,balance,priorities,attention};
