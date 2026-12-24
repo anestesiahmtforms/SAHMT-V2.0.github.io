@@ -61,7 +61,7 @@ export const governancePanels={
  ...Object.fromEntries(strategicIndicators.map(({id,title})=>[id,{
   title,icon:'indicators',parent:'strategicIndicators',access:'records'
  }])),
- results:{title:'INDICADORES - SAHMT',icon:'results',parent:'home',items:[
+results:{title:'CENTRAL DE INDICADORES',icon:'results',parent:'home',items:[
   {label:'INDICADORES DA QUALIDADE',icon:'results',panel:'qualityIndicators',access:'satisfactionResults'},
   {label:'INDICADORES ADMINISTRATIVOS',icon:'groups',panel:'administrativeIndicators',access:'peopleIndicators'},
   {label:QMENTUM_TITLE,icon:'indicators',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},

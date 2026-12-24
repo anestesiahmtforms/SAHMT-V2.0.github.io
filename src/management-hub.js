@@ -35,6 +35,22 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  // Old deep links open the consolidated Indicators menu.
  if(['records','indicators'].includes(initialPanel))initialPanel='results';
  const toolsAllowed=()=>access.institutionalSurveys===true;
+const indicatorGroups={
+ qualityIndicators:'GRUPO DE INDICADORES',administrativeIndicators:'GRUPO DE INDICADORES',
+ strategicIndicators:'GRUPO DE INDICADORES',ropIndicators:'GRUPO DE INDICADORES',
+ otherIndicators:'PORTFÓLIO DE INDICADORES',clientSatisfaction:'PESQUISA · INDICADOR DA QUALIDADE'
+};
+const indicatorHeading=(name,spec,indicatorView)=>{
+ if(name==='results')return {kind:'portfolio',label:'SAHMT · QUALIDADE, ESTRATÉGIA E RESULTADOS'};
+ if(indicatorView){
+  if(spec.parent==='strategicIndicators')return {kind:'indicator',label:'PLANEJAMENTO ESTRATÉGICO · INDICADOR'};
+  if(spec.ropId)return {kind:'indicator',label:'ROPs · INDICADOR'};
+ }
+ if(name.startsWith('rop-area-'))return {kind:'group',label:'ROPs · GRUPO DE INDICADORES'};
+ if(qualityQuarterlyIndicatorIds.includes(name))return {kind:'indicator',label:'QUALIDADE · INDICADOR'};
+ if(indicatorGroups[name])return {kind:'group',label:indicatorGroups[name]};
+ return null;
+};
  const participantSurveyPanels=['climateForm','stressForm'];
  const restrictedPanels=new Set(['professional','epidemiological','climateForm','stressForm','yearEnd','vacations2027','vaccinationHistory','fePerformance','enquetes','consultations','tools','neuroaxis','frail','anestheticPorte','mallampati','managementGroups','peopleManagement']);
  const surveyForPanel=name=>surveySelection?.surveyForPanel(name);
@@ -164,6 +180,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const indicatorView=strategicView||ropView;
+  const titleContext=indicatorHeading(panel,spec,indicatorView);
   const pick=indicatorView&&Boolean(spec.items);
   dialog.className=indicatorView?'management-hub-dialog sat-dialog sat-compact':'management-hub-dialog';
   if(indicatorView)dialog.dataset.view=pick||showQuarters&&!(ropView?ropController:strategicController)?.entryOpen?'choose':'report';else delete dialog.dataset.view;
@@ -192,6 +209,8 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   }
   dialog.querySelector('[data-hub-user]').textContent=['climateForm','stressForm','epidemiological'].includes(panel)?'Participação por grupo':displayName;
   dialog.querySelector('#management-hub-title').textContent=spec.title;
+  if(titleContext){dialog.dataset.headingKind=titleContext.kind;dialog.querySelector('[data-indicator-heading]>span').textContent=titleContext.label;}
+  else{delete dialog.dataset.headingKind;dialog.querySelector('[data-indicator-heading]>span').textContent='INDICADORES · SAHMT';}
   const folder=panelFolders[panel],activityActions=dialog.querySelector('[data-hub-activity-actions]');
   dialog.querySelector('#management-hub-title').setAttribute('data-folder-state',indicatorView&&panelFolderState(panel)==='active'?'':panelFolderState(panel)||'');
   activityActions.innerHTML='';

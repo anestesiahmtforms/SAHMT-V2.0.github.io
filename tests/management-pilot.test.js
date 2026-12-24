@@ -197,7 +197,7 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
  assert.match(hub({records:true}).body.innerHTML,/INDICADORES - SAHMT/);
  const h=hub({records:true,qmentum:true,clientSatisfaction:true},'indicators');
  assert.equal(h.dialog.dataset.panel,'results');
- assert.equal(h.heading.textContent,'INDICADORES - SAHMT');
+ assert.equal(h.heading.textContent,'CENTRAL DE INDICADORES');
  assert.deepEqual([...h.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),
   ['INDICADORES OBRIGATÓRIOS','INDICADORES DO PLANEJAMENTO ESTRATÉGICO',
    'INDICADORES DAS ROPS','OUTROS INDICADORES - SAHMT']);

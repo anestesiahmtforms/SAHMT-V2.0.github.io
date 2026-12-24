@@ -78,7 +78,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
   const heading=find('#quarter-title'),body=find('.sahmt-banner-body'),foot=find('footer');
   const head=document.createElement('header');
   head.className='sat-head';
-  head.innerHTML='<div class="sat-heading"><span>INDICADORES · SAHMT</span></div>';
+  head.innerHTML='<div class="sat-heading"><span>SAHMT · ANÁLISE TRIMESTRAL</span></div>';
   function setPickerLayout(pick){
     dialog.className=pick?'sat-dialog sat-compact ip':'sahmt-banner ip';
     if(pick){

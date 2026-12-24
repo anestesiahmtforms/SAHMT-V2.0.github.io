@@ -21,7 +21,12 @@ test('Governance indicators and the update notice work above mobile dialogs',{ti
    await page.getByLabel('Rascunho').fill('Texto em andamento');
    await page.getByRole('button',{name:'Governança',exact:true}).click();
    await page.getByRole('button',{name:/INDICADORES - SAHMT/}).click();
+   assert.equal(await page.locator('#management-hub-title').textContent(),'CENTRAL DE INDICADORES');
+   assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-heading-kind'),'portfolio');
+   assert.match(await page.locator('[data-indicator-heading]>span').textContent(),/QUALIDADE, ESTRATÉGIA E RESULTADOS/);
    await page.getByRole('button',{name:/INDICADORES DA QUALIDADE/}).click();
+   assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-heading-kind'),'group');
+   assert.equal(await page.locator('[data-indicator-heading]>span').textContent(),'GRUPO DE INDICADORES');
    const result=page.getByRole('button',{name:/PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT/});
    await result.click();
    assert.equal(await page.evaluate(()=>window.hubRoute),'modulo/satisfacao-cliente');
@@ -30,7 +35,7 @@ test('Governance indicators and the update notice work above mobile dialogs',{ti
    assert.deepEqual(await page.evaluate(()=>window.indicatorCalls),[]);
    assert.equal(await page.locator('iframe').count(),0);
    await page.locator('[data-hub-back]').click();
-   assert.equal(await page.locator('#management-hub-title').textContent(),'INDICADORES - SAHMT');
+   assert.equal(await page.locator('#management-hub-title').textContent(),'CENTRAL DE INDICADORES');
    assert.deepEqual(await page.evaluate(()=>window.indicatorCalls),[]);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.evaluate(()=>{window.obligation=window.openRequiredActivity();});

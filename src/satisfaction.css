@@ -28,8 +28,8 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-dialog .sat-head{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
 .sat-heading{grid-column:2;display:grid;gap:3px;text-align:center}
 .sat-dialog .sat-heading:only-child{grid-column:1/-1}
-.sat-dialog .sat-heading h2{font-size:1.08rem;line-height:1.25;font-weight:750;text-wrap:balance;text-align:center}
-.sat-heading span{font-size:.87rem;color:#d9f4ec;font-weight:550}
+.sat-dialog .sat-heading h2{font-size:clamp(1.08rem,4.3vw,1.28rem);line-height:1.2;font-weight:900;letter-spacing:.025em;text-wrap:balance;text-align:center}
+.sat-heading span{font-size:.76rem;color:#e5d39a;font-weight:850;letter-spacing:.12em;line-height:1.25;text-transform:uppercase}
 .sat-dialog[data-view=choose] .sat-heading span{grid-row:1;font-size:.75rem;letter-spacing:.08em;font-weight:700}
 .sat-dialog[data-view=choose] .sat-heading h2{font-size:1.19rem}
 .sat-dialog :is(.sat-cover,.sat-paper section,.sat-box) :is(h2,h3,h4){text-align:center;text-wrap:balance}

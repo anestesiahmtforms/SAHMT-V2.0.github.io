@@ -1,7 +1,6 @@
 @import './qmentum-ui.css';
 
 .management-hub-header [data-indicator-heading]{display:contents}
-.management-hub-header [data-indicator-heading]>span{display:none}
 dialog.management-hub-dialog.sat-dialog.sat-compact[data-indicator-panel]{
  flex-direction:column;gap:0;inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%);
  width:min(94vw,430px);height:fit-content;max-height:92dvh;padding:0

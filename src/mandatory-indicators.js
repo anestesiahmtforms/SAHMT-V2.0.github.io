@@ -16,7 +16,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
  const heading=make('h2',titles[family]),body=make('div','','sat-scroll'),foot=make('footer','','sat-footer');
  const top=make('header','','sat-head'),label=make('div','','sat-heading');
  heading.id='mandatory-heading';heading.tabIndex=-1;
- label.append(make('span','INDICADORES · SAHMT'),heading);
+ label.append(make('span','ANÁLISE TRIMESTRAL · SAHMT'),heading);
  top.append(label);
  dialog.className='sat-dialog sat-compact';
  dialog.dataset.mandatoryDirectory=family;dialog.dataset.view='choose';
