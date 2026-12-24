@@ -37,3 +37,6 @@ dialog.management-hub-dialog.sat-dialog.sat-compact[data-view=report]{width:min(
 .strategic-year-controls.sat-year{display:grid;justify-items:center;gap:var(--banner-control-gap,12px);margin:0 auto var(--banner-gap,16px);width:100%}
 .strategic-year-controls.sat-year .sahmt-year-field{gap:10px}
 .strategic-year-controls.sat-year .strategic-entry-button{max-width:224px}
+
+.strategic-annual summary{padding:10px;cursor:pointer;font-weight:700;color:#155b61;text-align:center}
+.strategic-indicator-detail .sat-indicators button{width:100%}

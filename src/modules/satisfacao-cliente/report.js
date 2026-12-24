@@ -41,7 +41,12 @@ export function renderReport(doc,blocks,period){
       for(const row of block.rows){
         if(block.showMissing&&row.value===null){
           const absent=make('div','','sat-bar');
-          absent.append(make('span',row.label),make('strong','Sem medição'));
+          if(block.zeroPlaceholder){
+            absent.dataset.missing='';
+            absent.append(make('span',row.label),make('strong','0%'),make('div','','sat-track'));
+            absent.setAttribute('aria-label',row.label+' · Sem lançamento');
+            absent.title='Sem lançamento';
+          }else absent.append(make('span',row.label),make('strong','Sem medição'));
           group.append(absent);
           continue;
         }

@@ -133,7 +133,12 @@ for(const code of ['narcoticos','strategic-faturamento'])test('Média mensal, pa
  assert.equal(requests[0].context.results[3].label,'Média mensal');
  await adm('quarter.toggle',{version:1,enabled:true});
  const {blocks}=await member('open');
- assert.equal(blocks.find(b=>b.type==='bars').rows[3].display,'50%');
+ const graphs=blocks.filter(b=>b.type==='bars');
+ assert.deepEqual(graphs[0].rows.map(v=>v.value),[null,null,null,0,50,100]);
+ assert.equal(graphs[0].zeroPlaceholder,true);
+ assert.equal(graphs[1].text,'Média mensal por trimestre');
+ assert.equal(graphs[1].rows[1].display,'50%');
+ assert.deepEqual(graphs[2].rows.map(v=>v.value),[0,50,100]);
  assert.ok(blocks.some(b=>b.type==='action-one'));
  assert.ok(blocks.some(b=>b.layout==='identity'&&b.rows[3][1].includes('Média mensal')));
  for(let i=0;i<4;i++){
@@ -146,7 +151,7 @@ for(const code of ['narcoticos','strategic-faturamento'])test('Média mensal, pa
  assert.equal((await member('open')).resultPoints,undefined);
  await member('comment',{key,stage:'result',text:'Vou acompanhar os percentuais mês a mês.'});
  const closed=await adm('closePhase',{version:(await adm('open')).version});
- assert.equal(requests.at(-1).context.meses[3].value,50);
+ assert.deepEqual(requests.at(-1).context.meses.map(m=>m.value),[0,50,100,50,30]);
  assert.equal(closed.cycle.deadline,'2027-03-20');
  const grade=await adm('groupGrade',{version:closed.version,ruleVersion:1,points:.5});
  await adm('score',{kind:'comment',ruleVersion:1,points:.25,id:grade.comments[0].id});

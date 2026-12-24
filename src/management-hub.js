@@ -87,6 +87,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  let cleanupYearEnd=()=>{},cleanupSurvey=()=>{},cleanupRegistration=()=>{},cleanupIndicators=()=>{},renderId=0,disposed=false,panel=Object.hasOwn(panels,initialPanel)&&(panelAllowed(initialPanel)||invitedRegistration(initialPanel))?initialPanel:'home';
  root.innerHTML='<dialog class="management-hub-dialog" aria-labelledby="management-hub-title"><header class="management-hub-header"><div data-hub-heading-icon></div><div class="management-hub-user-row identity-card__user-row"><div class="management-hub-user" data-hub-user></div><div data-hub-sync></div></div><div data-indicator-heading><span>INDICADORES · SAHMT</span><h2 id="management-hub-title" tabindex="-1"></h2></div><div data-hub-activity-actions></div></header><div class="management-hub-content-panel"><section class="management-hub-body" data-hub-body></section><footer class="management-hub-footer"><button class="secondary-button" type="button" data-hub-back></button></footer></div></dialog>';
  const dialog=root.querySelector('dialog'),body=dialog.querySelector('[data-hub-body]'),back=dialog.querySelector('[data-hub-back]');
+ let monthlyEntryMenu=false;
  let strategicYear=null,strategicController=null,ropYear=null,ropController=null;
  const isRopPanel=name=>name==='ropIndicators'||Boolean(panels[name]?.ropAreaId)||Boolean(panels[name]?.ropId);
  const activityStatus=new Map();
@@ -164,7 +165,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   const indicatorView=strategicView||ropView;
   const pick=indicatorView&&Boolean(spec.items);
   dialog.className=indicatorView?'management-hub-dialog sat-dialog sat-compact':'management-hub-dialog';
-  if(indicatorView)dialog.dataset.view=pick?'choose':'report';else delete dialog.dataset.view;
+  if(indicatorView)dialog.dataset.view=pick||showQuarters&&!(ropView?ropController:strategicController)?.entryOpen?'choose':'report';else delete dialog.dataset.view;
   dialog.querySelector('header').className=indicatorView?'sat-head':'management-hub-header';
   dialog.querySelector('[data-indicator-heading]').className=indicatorView?'sat-heading':'';
   body.className=indicatorView?'management-hub-body sat-scroll':'management-hub-body';
@@ -173,6 +174,9 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   const record=indicatorView&&!pick?panel:'';
   if(selectedRecord!==record){
    strategicController?.dispose();ropController?.dispose();
+   if(record&&showQuarters){
+    if(ropView)ropYear=null;else strategicYear=null;
+   }
    selectedRecord=record;
    strategicController=record&&strategicView?makeController(record,false):null;
    ropController=record&&ropView?makeController(spec.ropId,true):null;
@@ -266,11 +270,14 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
   if(strategicView||ropView){
    const controller=ropView?ropController:strategicController,firstYear=ropView?2000:2026;
    const year=strategicIndicatorYear(ropView?ropYear:strategicYear,now,firstYear);
-   const options={year,now,...controller?.props(year),folderButton,quarterly:!!showQuarters&&panelFolderAllowed('results')&&folderAllowed('indicadores')};
+   const offerEntry=pick&&access.records===true&&!access.quarterParticipant&&Boolean(ropView?openRopRepository:openStrategicRepository);
+   const options={year,now,...controller?.props(year),folderButton,offerEntry,entryMenu:monthlyEntryMenu,quarterly:!!showQuarters&&panelFolderAllowed('results')&&folderAllowed('indicadores')};
    body.innerHTML=controller?.entryOpen?controller.renderEntry():ropView
     ?spec.ropId?renderRopIndicator({...options,indicatorId:spec.ropId}):renderRopOverview({...options,areaId:spec.ropAreaId||null})
     :panel==='strategicIndicators'?renderStrategicOverview(options):renderStrategicIndicator({...options,indicatorId:panel});
    if(controller?.entryOpen)dialog.querySelector('#management-hub-title').textContent=ropView?'Entrada de dados — indicadores das ROPs':'Entrada de dados — planejamento estratégico';
+   const startEntry=body.querySelector('[data-monthly-entry]');
+   if(startEntry)startEntry.onclick=()=>{monthlyEntryMenu=true;render();};
    const yearSelect=body.querySelector('[data-strategic-year]');
    const yearField=yearSelect||body.querySelector('[data-strategic-entry-form] input[readonly]');
    if(yearField)attachYearPicker(yearField,{currentYear:currentSahmtYear(now)});
@@ -288,13 +295,17 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    };
    if(options.quarterly&&!pick&&!controller?.entryOpen){
     const id=spec.ropId||panel;
-    for(const button of body.querySelectorAll('[data-open-quarter]')){
-     const quarter=Number(button.dataset.openQuarter);
+    for(const button of body.querySelectorAll('[data-open-quarter],[data-manage-quarter]')){
+     const quarter=Number(button.dataset.openQuarter||button.dataset.manageQuarter);
      button.onclick=()=>openQuarters(button,ropView?'rops':'strategy',id,
-      {year,quarter,direct:true,source:controller?.quarter(year,quarter,id)},ticket);
+      {year,quarter,direct:true,...(button.dataset.manageQuarter?{managePublication:true}:{}),source:controller?.quarter(year,quarter,id)},ticket);
     }
    }
    controller?.bind(body,{year,indicatorId:spec.ropId||panel});
+   if(monthlyEntryMenu&&!pick&&!options.loading&&ticket===renderId){
+    monthlyEntryMenu=false;
+    if(options.canEnterData)body.querySelector('[data-strategic-entry]')?.click();
+   }
   }
   const otherQuarter=panel==='otherIndicators'||spec.parent==='otherIndicators'&&panel!=='clientSatisfaction';
   if(showQuarters&&(panel==='results'||otherQuarter)&&panelFolderAllowed('results')&&panelFolderAllowed(panel)&&folderAllowed('indicadores')){
@@ -452,6 +463,10 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  };
  const selectionEntry=()=>surveySelection&&['enquetes','surveys'].includes(panel);
  const goBack=()=>{
+  if(monthlyEntryMenu){
+   monthlyEntryMenu=false;
+   if(panel==='ropIndicators'||panel==='strategicIndicators'){render();return;}
+  }
   const controller=isRopPanel(panel)?ropController:strategicController;
   if(controller?.entryOpen){if(controller.closeEntry()){render();body.querySelector('[data-strategic-entry]')?.focus({preventScroll:true});}return;}
   if(selectionEntry()&&isSurveySessionCurrent()){surveySelection.cancel();return;}

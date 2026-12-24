@@ -65,7 +65,7 @@ export function startClosure(row,now,uid){
    deadline:shiftDateKey(localDateKey(new Date(now)),90),extra:'',outcome:''});
 }
 
-export async function analyzeClosure(ai,uid,row,blocks){
+export async function analyzeClosure(ai,uid,row,blocks,evidence=blocks){
  if(!ai?.model?.enabled)return null;
  let ticket,usage;
  try{
@@ -77,7 +77,8 @@ export async function analyzeClosure(ai,uid,row,blocks){
   const issues=blocks.find(b=>b.layout==='causes')?.rows.slice(1).map(r=>r[0]);
   const context={indicador:identity,problemas:issues,participacao:s,
     evidencias:row.phaseQuestion.items.map(x=>x.explanation),analise:row.masterCycle.diagnosis||''};
-  const months=blocks.find(b=>b.type==='bars'&&b.rows?.some(r=>r.label==='Média mensal'))?.rows;
+  // Use the three published measurements, never the year-to-date display or placeholder zeros.
+  const months=evidence.find(b=>b.type==='bars'&&b.rows?.some(r=>r.label==='Média mensal'))?.rows;
   if(months&&row.period.startsWith('tri-'))context.meses=months.map(({label,value})=>({label,value}));
   const reply=await ai.model.generate({kind:'phaseClosure',period:row.period,context});
   usage=reply.usage;

@@ -330,3 +330,5 @@ dialog.ip-required.sahmt-banner .sahmt-banner-controls button{height:auto;paddin
 .sat-dialog[data-mandatory-directory] details a{display:block}
 .sat-dialog[data-mandatory-directory] .sat-status:empty{display:none}
 .qm-module[hidden]{display:none}
+
+.sat-paper .sat-bar[data-missing] strong{color:#586b75;font-weight:500}

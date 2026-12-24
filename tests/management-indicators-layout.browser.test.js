@@ -91,12 +91,12 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
     });
    });
    await page.locator('[data-open-quarter="1"]').waitFor();
-   assert.equal(await page.locator('[data-open-quarter]:enabled').count(),1);
+   assert.equal(await page.locator('[data-open-quarter]:enabled').count(),3);
    assert.match(await page.locator('[data-open-quarter="1"]').textContent(),/Média mensal 50%/);
    assert.equal(await page.locator('[data-open-quarter="4"]').isDisabled(),true);
    await page.locator('[data-open-quarter="1"]').click();
    assert.deepEqual(await page.evaluate(()=>window.chosen[0]),{group:'strategy',id:'strategic-faturamento',
-    year:2026,quarter:1,direct:true,source:{values:[0,50,100,50,null],provisional:false}});
+    year:2026,quarter:1,direct:true,source:{values:[0,50,100,50,null],provisional:false,history:[0,50,100]}});
    await page.evaluate(()=>window.mount(document.querySelector('#hub'),{
     initialPanel:'results',access:{results:true,quarterParticipant:true},isSurveySessionCurrent:()=>true,
     openStrategicRepository:()=>{throw Error('unexpected monthly read');},

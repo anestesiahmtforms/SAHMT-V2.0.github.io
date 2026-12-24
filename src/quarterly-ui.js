@@ -1,4 +1,6 @@
-import {openMandatoryDirectory} from './mandatory-indicators.js';
+import {quarterFigures} from './quarterly-figures.js';
+import {renderReport} from './modules/satisfacao-cliente/report.js';
+import {openIndicatorDirectory} from './mandatory-indicators.js';
 import {usesMonthlyMean,monthlyLabels,monthlyMean} from './quarterly-months.js';
 import {localDateKey} from './schedule-date.js';
 import {quarterEnded,quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,goal,rate} from './quarterly-catalog.js';
@@ -24,14 +26,15 @@ function preview(item,draft){
 }
 
 export function openQuarterly(host,optionsForView){
-  if(optionsForView.family==='qmentum'&&optionsForView.restrictFamily&&!optionsForView.id){
-    return openMandatoryDirectory(host,optionsForView,(item,onReturn)=>openQuarterly(host,{
+  if(optionsForView.restrictFamily&&!optionsForView.id&&!optionsForView.areaId&&
+    (optionsForView.family==='qmentum'||usesMonthlyMean(optionsForView.family))){
+    return openIndicatorDirectory(host,optionsForView,(item,onReturn)=>openQuarterly(host,{
       ...optionsForView,year:item.year,quarter:item.q,id:item.id,direct:true,onReturn
     }));
   }
   return openQuarterSelection(host,optionsForView);
 }
-function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',areaId='',quarter=1,direct=false,source=null,allowed=()=>true,restrictFamily=false}){
+function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',areaId='',quarter=1,direct=false,managePublication=false,source=null,allowed=()=>true,restrictFamily=false}){
   const dialog=document.createElement('dialog'),controller=new AbortController();
   dialog.className='sahmt-banner ip';
   dialog.setAttribute('aria-labelledby','quarter-title');
@@ -137,13 +140,13 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     if(visible.length&&!visible.some(i=>i.q===q))q=visible[0].q;
     render();
   }
-  function participate(selected){
+  function participate(selected,returnToPeriod=false){
     const child=new AbortController(),panel=document.createElement('div');
     host.append(panel);
     closeReport=()=>{child.abort();panel.remove();closeReport=null;};
     const live=()=>alive()&&!child.signal.aborted;
     mountIndicator(panel,{uid,signal:child.signal,isCurrent:live,attachYearPicker,
-      request:(action,input)=>request(action,input,child.signal),quarterly:{...selected,close:closeReport}},[[selected.id,selected.title]]);
+      request:(action,input)=>request(action,input,child.signal),quarterly:{...selected,close:returnToPeriod?back:closeReport}},[[selected.id,selected.title]]);
   }
   const fields=()=>Array.from(analysis.querySelectorAll('input[type=number]'));
   function monthlyControls(){
@@ -163,6 +166,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     const outdated=monthly&&draft&&!draft.published&&(!source||draft.values.some((v,i)=>v!==source.values[i])||draft.provisional!==source.provisional);
     setPickerLayout(monthly);
     catalog.hidden=true;
+    if(monthly){heading.textContent=item.title+' · '+item.label;dialog.dataset.view='report';}
     const writable=!paused&&enabled&&allowed(item.path)&&(item.family!=='qmentum'||allowed('registros/analises-indicadores'))&&allowed('indicadores');
     const active=!!draft?.enabled;
     analysis.innerHTML=(outdated?'<p class="ip-alert">Confira os lançamentos mensais e atualize o rascunho antes de publicar.</p>':'')+(draft?preview(item,draft):'<h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>')+
@@ -176,6 +180,20 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       '<label><input type="checkbox" data-provisional'+(draft?.provisional?' checked':'')+'> Resultados provisórios</label>'+
       btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA')+
       '<small>O rascunho é exclusivo da administração até a publicação. Depois da ativação, as perguntas ficam preservadas.</small></section>');
+    if(monthly&&(source||draft)){
+      // Short previews use the same figures as the released report. Only published
+      // editions expose the questions, personal contributions and scored actions.
+      const current=draft?.published?draft:source||draft;
+      const values=Array.from({length:q*3},(_,i)=>source?.history?.[i]??null);
+      values.splice(-3,3,...current.values.slice(0,3));
+      analysis.prepend(renderReport(dialog.ownerDocument,quarterFigures(item,values),item.period));
+      if(!active){
+        const phases=document.createElement('section');
+        phases.className='sat-box sat-end';
+        phases.innerHTML='<h3>INTERAÇÃO DA EQUIPE</h3><button type="button" class="sat-phase sat-locked" disabled>FASE I - CIÊNCIA E INTERAÇÃO<small>Aguardando publicação</small></button><button type="button" class="sat-phase sat-locked" disabled>FASE II - PLANO DE AÇÃO E RESULTADOS<small>Aguardando liberação</small></button>';
+        analysis.append(phases);
+      }
+    }
   }
   analysis.oninput=()=>{
     const activate=find('[data-action=toggle]');
@@ -189,7 +207,11 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     if(!admin)return participate(selected);
     return run(async()=>{
       const result=await send('inspect',{period:selected.period});
-      if(alive()){item=selected;draft=result.draft;paused=result.paused===true;draw();}
+      if(!alive())return;
+      item=selected;draft=result.draft;paused=result.paused===true;
+      if(direct&&usesMonthlyMean(item.family)&&draft?.enabled&&!paused&&!managePublication){
+        participate(item,true);
+      }else draw();
     });
   }
   dialog.onclick=event=>{

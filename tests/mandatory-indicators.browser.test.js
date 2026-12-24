@@ -49,9 +49,19 @@ for(const engine of [chromium,webkit])test('Indicadores Obrigatórios · lista, 
    };
    await check();
    assert.equal(await dir.locator('[data-mandatory]').count(),19);
-   assert.equal(await dir.locator('input,select').count(),0);
+   assert.equal(await dir.locator('input,select:not([aria-label=Unidade])').count(),0);
    assert.deepEqual(await page.evaluate(()=>window.calls),[]);
    assert.doesNotMatch(await dir.innerText(),/qmentum/i);
+   const entry=dir.locator('[data-records-entry]');
+   assert.equal(await entry.count(),admin?1:0);
+   if(admin){
+    assert.equal(await dir.locator('.sat-indicators button').first().innerText().then(t=>t.toLowerCase()),'entrada de dados');
+    await entry.click();
+    await page.locator('[data-entry-month]').waitFor();
+    assert.equal(await page.locator('[data-entry-year]').inputValue(),'2026');
+    await page.locator('[data-qm-close]').click();
+    await check();
+   }
    await dir.locator('[data-mandatory=fasting]').click();
    await check();
    assert.equal(await dir.locator('[data-mandatory-quarter]').count(),4);
@@ -83,7 +93,7 @@ for(const engine of [chromium,webkit])test('Indicadores Obrigatórios · lista, 
     await page.locator('[data-qm-close]').click();
     await dir.locator('[data-mandatory-quarter="1"]').click();
     await page.locator('[data-action=source]').waitFor();
-    await page.locator('[data-return]').click();
+    await page.locator('dialog.ip [data-return]').click();
    }else{
     assert.equal(await dir.getByText('Entrada de dados').count(),0);
     assert.ok(await dir.locator('[data-mandatory-quarter="1"]').isDisabled());

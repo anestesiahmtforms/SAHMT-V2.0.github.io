@@ -554,7 +554,8 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
      if(!await load({year:selectedYear,unitId:selectedUnit,latestMonth:true})||!current())return;
      if(quarter)await quarterly(id,quarter,selectedYear);
      else if(id==='fasting')renderFasting(month);
-     else renderEntrySelection(month);
+     else if(id)renderEntrySelection(month);
+     else renderEntrySelection();
     }finally{busy=false;}
    }
   }});

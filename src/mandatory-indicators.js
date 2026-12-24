@@ -4,19 +4,22 @@ import {localDateKey} from './schedule-date.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 
-const catalog=quarterlyIndicators.filter(item=>item.family==='qmentum');
+const titles={qmentum:QMENTUM_TITLE,rops:'INDICADORES DAS ROPs',strategy:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO'};
 
-export function openMandatoryDirectory(host,{uid,current,request,admin=false,records,exit},prepare){
+export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,allowed=()=>true},prepare){
+ const catalog=quarterlyIndicators.filter(item=>item.family===family&&(family==='qmentum'||allowed(item.path)));
+ const areas=new Map(catalog.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
+ let area='';
  const doc=host.ownerDocument,dialog=doc.createElement('dialog'),session=new AbortController();
  const make=(tag,text='',cls='')=>Object.assign(doc.createElement(tag),{textContent:text,className:cls});
  const button=(caption,click,cls='sat-primary')=>Object.assign(make('button',caption,cls),{type:'button',onclick:click});
- const heading=make('h2',QMENTUM_TITLE),body=make('div','','sat-scroll'),foot=make('footer','','sat-footer');
+ const heading=make('h2',titles[family]),body=make('div','','sat-scroll'),foot=make('footer','','sat-footer');
  const top=make('header','','sat-head'),label=make('div','','sat-heading');
  heading.id='mandatory-heading';heading.tabIndex=-1;
  label.append(make('span','INDICADORES · SAHMT'),heading);
  top.append(label);
  dialog.className='sat-dialog sat-compact';
- dialog.dataset.mandatoryDirectory='';dialog.dataset.view='choose';
+ dialog.dataset.mandatoryDirectory=family;dialog.dataset.view='choose';
  dialog.setAttribute('aria-labelledby',heading.id);
  dialog.append(top,body,foot);host.append(dialog);
  let loading=null,year=Math.max(2026,currentSahmtYear()),selected=null,child=null,version=0,lastScroll=0;
@@ -25,21 +28,59 @@ export function openMandatoryDirectory(host,{uid,current,request,admin=false,rec
  const back=()=>{
   if(foot.inert)return;
   if(selected){const id=selected.id;selected=null;directory();body.scrollTop=lastScroll;body.querySelector('[data-mandatory="'+id+'"]')?.focus({preventScroll:true});}
+  else if(area){const key=area;area='';directory();body.querySelector('[data-folder="'+key+'"]')?.focus();}
   else{close();exit?.();}
  };
- foot.append(button('Voltar',back,'sat-secondary'));
+ const returnButton=button('Voltar',back,'sat-secondary');
+ returnButton.dataset.return='';foot.append(returnButton);
  dialog.oncancel=e=>{e.preventDefault();back();};
+ function recordTools(container,initial=false){
+  const unit=make('select'),status=make('p','','sat-status');
+  status.setAttribute('role','status');
+  for(const u of records.units)unit.append(Object.assign(make('option',u.name||u.unitId),{value:u.unitId}));
+  unit.setAttribute('aria-label','Unidade');
+  if(records.units.length>1)container.append(unit);
+  const open=async q=>{
+   const ticket=version;
+   if(!live()||body.inert||!initial&&!body.querySelector('input').reportValidity())return;
+   body.inert=foot.inert=true;
+   status.textContent='Carregando registros…';
+   try{
+    await records.open(initial?null:selected.id,initial?Math.max(2026,currentSahmtYear()):year,q,unit.value);
+    status.textContent='';
+   }catch{if(live()&&ticket===version)status.textContent='Não foi possível consultar os registros da unidade. Tente novamente.';}
+   finally{body.inert=foot.inert=false;}
+  };
+  const entry=button('Entrada de dados',()=>open(0),'sat-secondary');
+  entry.dataset.recordsEntry='';
+  container.append(entry,status);
+  if(initial)return;
+  const sheet=records.sheet(selected.id);
+  if(sheet)container.append(Object.assign(make('a','Ficha técnica'),{href:sheet,target:'_blank',rel:'noopener noreferrer'}));
+  if(selected.id!=='fasting'){
+   for(let q=1;q<=4;q++)container.append(button('Histórico · '+q+'º trimestre',()=>open(q),'sat-secondary'));
+  }
+ }
  function directory(){
   loading?.abort();++version;
-  heading.textContent=QMENTUM_TITLE;
+  heading.textContent=areas.get(area)||titles[family];
   const list=make('div','','sat-indicators');
-  list.setAttribute('aria-label','Indicadores obrigatórios');
-  for(const item of catalog){
+  list.setAttribute('aria-label',heading.textContent);
+  if(records)recordTools(list,true);
+  if(family==='rops'&&!area){
+   for(const [key,title] of areas){
+    const folder=button(title,()=>{area=key;directory();heading.focus();});
+    folder.dataset.action='area';folder.dataset.folder=key;
+    list.append(folder);
+   }
+  }else for(const item of catalog){
+   if(area&&item.areaId!==area)continue;
    const entry=button(item.title,()=>{lastScroll=body.scrollTop;selected=item;periods();});
-   entry.dataset.mandatory=item.id;
+   entry.dataset.mandatory=entry.dataset.id=item.id;
    list.append(entry);
   }
-  body.replaceChildren(list);
+  if(!list.childElementCount)list.append(make('p','Nenhum indicador disponível neste momento.'));
+  body.replaceChildren(list);body.scrollTop=0;
  }
  function report(item){
   const controller=new AbortController(),panel=make('div');
@@ -54,7 +95,7 @@ export function openMandatoryDirectory(host,{uid,current,request,admin=false,rec
   const ticket=++version,active=()=>live()&&version===ticket;
   heading.textContent=selected.title;
   const pick=make('div','','sat-pick'),yearBox=make('div','','sat-year'),yearLabel=make('label','Ano');
-  const field=Object.assign(make('input'),{type:'number',inputMode:'numeric',min:'2026',max:'2200',value:String(year),required:true});
+  const field=Object.assign(make('input'),{type:'number',inputMode:'numeric',min:'2026',max:family==='qmentum'?'2200':'2099',value:String(year),required:true});
   yearLabel.append(field);yearBox.append(yearLabel);
   const quarters=make('div','','sat-indicators'),status=make('p','','sat-status');
   status.setAttribute('role','status');
@@ -107,23 +148,7 @@ export function openMandatoryDirectory(host,{uid,current,request,admin=false,rec
   if(records){
    const tools=make('details');
    tools.append(make('summary','Registros e histórico'));
-   const unit=make('select');
-   for(const u of records.units)unit.append(Object.assign(make('option',u.name||u.unitId),{value:u.unitId}));
-   unit.setAttribute('aria-label','Unidade');
-   if(records.units.length>1)tools.append(unit);
-   const open=async q=>{
-    if(!active()||!field.reportValidity())return;
-    pick.inert=foot.inert=true;
-    try{await records.open(selected.id,year,q,unit.value);}
-    catch{if(active())status.textContent='Não foi possível consultar os registros da unidade. Tente novamente.';}
-    finally{pick.inert=foot.inert=false;}
-   };
-   tools.append(button('Entrada de dados',()=>open(0),'sat-secondary'));
-   const sheet=records.sheet(selected.id);
-   if(sheet)tools.append(Object.assign(make('a','Ficha técnica'),{href:sheet,target:'_blank',rel:'noopener noreferrer'}));
-   if(selected.id!=='fasting'){
-    for(let q=1;q<=4;q++)tools.append(button('Histórico · '+q+'º trimestre',()=>open(q),'sat-secondary'));
-   }
+   recordTools(tools);
    pick.append(tools);
   }
   heading.focus({preventScroll:true});

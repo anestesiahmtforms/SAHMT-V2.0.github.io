@@ -86,11 +86,18 @@ for(const browserType of [chromium,webkit])test('Rascunho trimestral e participa
  await page.locator('[data-return]').click();
  await page.evaluate(()=>window.stopQuarter=window.openQuarterly(document.querySelector('main'),{
   uid:'member',current:()=>true,request:async a=>({available:['tri-2026-2-narcoticos']}),family:'rops',restrictFamily:true}));
- await page.locator('[data-action=area]').click();
+ assert.equal(await page.locator('[data-action=area]').count(),6);
+ assert.equal(await page.locator('input,select').count(),0);
+ await page.locator('[data-folder=medicamentos]').click();
  assert.equal(await page.locator('[data-id=narcoticos]').count(),1);
+ await page.locator('[data-id=narcoticos]').click();
+ assert.equal(await page.locator('[data-mandatory-quarter]').count(),4);
+ await page.locator('[data-mandatory-quarter="2"]:enabled').waitFor();
+ assert.equal(await page.locator('[data-mandatory-quarter]:enabled').count(),1);
  assert.equal(await page.locator('[data-action=draft]').count(),0);
  await page.locator('[data-return]').click();
- assert.equal(await page.locator('[data-action=area]').count(),1);
+ await page.locator('[data-return]').click();
+ assert.equal(await page.locator('[data-action=area]').count(),6);
  await page.locator('[data-return]').click();
  await start(false);
  await choose();

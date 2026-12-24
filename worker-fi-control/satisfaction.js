@@ -190,9 +190,9 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         tx.set(...stateKey,row);
         return {row,report};
       });
-      const blocks=await criticalReview({fk,plans,row:snapshot.row,
-        blocks:resultsForDiscussion(JSON.parse(snapshot.report.body),period)});
-      const synthesis=await analyzeClosure(ai,uid,snapshot.row,blocks);
+      const evidence=resultsForDiscussion(JSON.parse(snapshot.report.body),period);
+      const blocks=await criticalReview({fk,plans,row:snapshot.row,blocks:evidence});
+      const synthesis=await analyzeClosure(ai,uid,snapshot.row,blocks,evidence);
       await guard.recheck?.();
       return fk.transaction(async tx=>{
         const [row,receipt]=await tx.getMany([stateKey,receiptKey]);

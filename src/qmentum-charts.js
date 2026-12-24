@@ -66,7 +66,7 @@ function benchmarkNotes(benchmark,target,direction,{varying=false,higherIsBetter
  </details>`;
 }
 const technicalSheetPath=/^(?:https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/view|\/(?:[\w.-]+\/)*assets\/qmentum\/[\w-]+\.pdf)$/;
-export function annualColumnChart(series,lastMonth,direction,{benchmark=null,allowOverflow=false,higherIsBetter=false,resultLabels=RESULT_LABELS,technicalSheetUrl=null}={}) {
+export function annualColumnChart(series,lastMonth,direction,{zeroPlaceholder=false,benchmark=null,allowOverflow=false,higherIsBetter=false,resultLabels=RESULT_LABELS,technicalSheetUrl=null}={}) {
  const months=series.slice(0,lastMonth);
  const sheetLink=typeof technicalSheetUrl==='string'&&technicalSheetPath.test(technicalSheetUrl)
   ?`<a class="qm-technical-sheet" href="${escapeQ(technicalSheetUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Ficha Técnica (PDF, abre em nova aba)">Ficha Técnica</a>`:'';
@@ -103,7 +103,7 @@ export function annualColumnChart(series,lastMonth,direction,{benchmark=null,all
    const ratio=values[index],label=MONTHS[month-1];
    const state=ratio===null?'missing':ratio===0?'zero':'value';
    const weight=ratio>0?plotWeight(ratio):0;
-   const displayedRate=displayedRates[index];
+   const displayedRate=zeroPlaceholder&&ratio===null?'0%':displayedRates[index];
    const reference=references[index],threshold=thresholds[index];
    const appearance=['VALID','PROVISIONAL','INFORMED'].includes(result?.status)?ratePresentation(ratio,reference.target,bandOptions):null;
    const attainment=result?.status==='VALID'&&appearance&&reference.origin==='INSTITUTIONAL_TARGET'

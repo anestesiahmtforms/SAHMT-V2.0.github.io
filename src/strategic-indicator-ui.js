@@ -14,16 +14,16 @@ export const strategicIndicatorYear=(year,now=new Date(),firstYear=FIRST_YEAR)=>
 export const yearControl=(year,canEnterData=false,firstYear=FIRST_YEAR,scope='strategic')=>`<div class="qm-controls strategic-year-controls sat-year"><label>Ano<input type="number" inputmode="numeric" required min="${firstYear}" max="${LAST_YEAR}" step="1" value="${year}" data-strategic-year aria-label="Escolher ano ${scope==='rop'?'dos indicadores das ROPs':'dos indicadores estratégicos'}"></label>${canEnterData?'<button type="button" class="qm-analysis-button strategic-entry-button" data-strategic-entry>ENTRADA DE DADOS</button>':''}</div>`;
 const dataNotice=(year,{seriesById,loading=false,error='',readOnly=false}={})=>{
  const hasRows=Object.values(seriesById||{}).some(series=>series.some(item=>item.result));
- const message=error|| (loading?'Carregando os resultados registrados…':hasRows?`Resultados mensais de ${year}. Meses sem resultado permanecem sem barra.`:`Sem dados registrados neste painel para ${year}. Os meses sem resultado não representam zero.`);
+ const message=error|| (loading?'Carregando os resultados registrados…':hasRows?`Resultados mensais de ${year}. O gráfico mostra 0% em cinza nos meses sem lançamento.`:`Sem dados registrados neste painel para ${year}. O gráfico permanece em 0% até o lançamento.`);
  return `<p class="strategic-indicator-notice" role="status" data-strategic-period>${e(message)}${readOnly?' Acesso somente para consulta.':''}</p>${error?'<button type="button" class="secondary-button" data-strategic-reload>TENTAR NOVAMENTE</button>':''}`;
 };
 const pendingNotice=indicator=>indicator.benchmark?.target===null
  ?'<p class="strategic-indicator-pending" data-strategic-pending>Meta aguardando proposta do SAHMT</p>':'';
-const chart=(indicator,seriesById)=>annualColumnChart(monthlySeries(indicator,seriesById),12,indicator.direction,{benchmark:indicator.benchmark,allowOverflow:indicator.id==='strategic-ocupacao-das-agendas',resultLabels:{PROVISIONAL:'Contagens informadas',NO_BASE:'Sem base de cálculo'}});
+const chart=(indicator,seriesById)=>annualColumnChart(monthlySeries(indicator,seriesById),12,indicator.direction,{zeroPlaceholder:true,benchmark:indicator.benchmark,allowOverflow:indicator.id==='strategic-ocupacao-das-agendas',resultLabels:{PROVISIONAL:'Contagens informadas',NO_BASE:'Sem base de cálculo'}});
 
 // The menu contains only the available choices. The selected result owns
 // the chart, measurements and data entry.
-export function renderStrategicOverview({year,now,indicators=STRATEGIC_INDICATORS,scope='strategic',firstYear=FIRST_YEAR,folderButton=(_key,html)=>html,areas=false}={}) {
+export function renderStrategicOverview({year,now,quarterly=false,entryMenu=false,offerEntry=false,indicators=STRATEGIC_INDICATORS,scope='strategic',firstYear=FIRST_YEAR,folderButton=(_key,html)=>html,areas=false}={}) {
  const selected=strategicIndicatorYear(year,now,firstYear);
  const buttons=indicators.map(({id,title},index)=>{
   const key=areas?'rop-area-'+id:scope==='rop'?'rop-'+id:id;
@@ -31,8 +31,10 @@ export function renderStrategicOverview({year,now,indicators=STRATEGIC_INDICATOR
   return folderButton(key,'<button type="button" class="sat-primary" '+action+
    (areas?'':' data-'+scope+'-card="'+e(id)+'"')+'><span data-'+scope+'-title>'+e(title)+'</span></button>');
  }).join('');
- return '<section class="sat-pick" data-'+scope+'-overview>'+yearControl(selected,false,firstYear,scope)+
-  '<h3 id="hub-indicator-label">'+(areas?'Áreas das ROPs':'Resultados gerais')+'</h3>'+
+ const entry=offerEntry&&!entryMenu?'<button class="sat-secondary" type="button" data-monthly-entry>Entrada de dados</button>':'';
+ const title=entryMenu?(areas?'Escolha a área para lançar os percentuais':'Escolha o indicador para lançar os percentuais'):(areas?'Áreas das ROPs':'Resultados gerais');
+ return '<section class="sat-pick" data-'+scope+'-overview>'+(quarterly?entry:yearControl(selected,false,firstYear,scope))+
+  '<h3 id="hub-indicator-label">'+title+'</h3>'+
   '<div role="group" aria-labelledby="hub-indicator-label" class="sat-indicators'+(areas?' rop-area-navigation':'')+'">'+
   (buttons||'<p>Nenhum indicador disponível neste momento.</p>')+'</div></section>';
 }
@@ -40,14 +42,13 @@ export function renderStrategicOverview({year,now,indicators=STRATEGIC_INDICATOR
 function quarterChoices(year,now,series){
  if(year<2026)return '<p>As análises trimestrais começam em 2026.</p>';
  const today=localDateKey(now);
- const display=n=>n===null?'—':n.toLocaleString('pt-BR',{maximumFractionDigits:6})+'%';
- return '<section class="sat-pick"><h3>Análises trimestrais · Fases I e II</h3><div class="sat-indicators">'+
+ const display=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:6})+'%';
+ return '<section class="sat-pick"><div class="sat-indicators">'+
   [1,2,3,4].map(q=>{
    const values=monthlyRates(q,series);
    const ended=today.slice(0,7)>year+'-'+String(3*q).padStart(2,'0');
-   const months=values.slice(0,3).map((v,i)=>MONTH_NAMES[3*q-3+i].slice(0,3)+' '+display(v)).join(' · ');
-   const summary=values[3]===null?'Aguardando os três meses':'Média mensal '+display(values[3]);
-   return '<button class="sat-primary" type="button" data-open-quarter="'+q+'"'+(!ended||values[3]===null?' disabled':'')+'><span>'+q+'º trimestre<br><small>'+months+'</small><br>'+summary+(!ended?'<br>Em andamento ou futuro':'')+'</span></button>';
+   const summary=!ended?'Inativo':values[3]===null?'Lançamentos · '+values.slice(0,3).filter(Number.isFinite).length+' de 3':'Média mensal '+display(values[3]);
+   return '<button class="sat-primary" type="button" data-open-quarter="'+q+'"'+(!ended?' disabled':'')+'><span>'+q+'º trimestre<br><small>'+summary+'</small></span></button>';
   }).join('')+'</div></section>';
 }
 
@@ -55,15 +56,22 @@ export function renderStrategicIndicator({indicatorId,quarterly=false,year=null,
  const indicator=indicators.find(item=>item.id===indicatorId);
  if(!indicator)return '';
  const selected=strategicIndicatorYear(year,now,firstYear),definition=indicator.definition||{},prefix=scope==='rop'?'rop':'strategic';
+ const periods=quarterly&&selected>=2026;
+ const manage=periods&&canEnterData?[1,2,3,4].filter(q=>localDateKey(now).slice(0,7)>selected+'-'+String(3*q).padStart(2,'0')&&monthlyRates(q,seriesById[indicator.id]||[])[3]!=null):[];
+ const publications=manage.length?'<details class="strategic-annual"><summary>Gerenciar publicações</summary><div class="sat-indicators">'+manage.map(q=>'<button type="button" class="sat-secondary" data-manage-quarter="'+q+'">'+q+'º trimestre · Revisar publicação</button>').join('')+'</div></details>':'';
+ const tools=canEnterData?'<button type="button" class="sat-secondary" data-strategic-entry>Entrada de dados</button>':'';
  return `<section class="strategic-indicators strategic-indicator-detail" data-${prefix}-detail="${e(indicator.id)}">
-  ${yearControl(selected,canEnterData,firstYear,prefix)}${dataNotice(selected,{seriesById:{[indicator.id]:seriesById[indicator.id]||[]},loading,error,readOnly})}${pendingNotice(indicator)}${chart(indicator,seriesById)}
-  ${quarterly&&!loading&&!error?quarterChoices(selected,now,seriesById[indicator.id]||[]):''}
+  ${yearControl(selected,!periods&&canEnterData,firstYear,prefix)}
+  ${periods&&!loading&&!error?quarterChoices(selected,now,seriesById[indicator.id]||[])+tools+publications:''}
+  ${periods&&!loading&&!error?'<details class="strategic-annual"><summary>Histórico anual e definição</summary>':''}
+  ${dataNotice(selected,{seriesById:{[indicator.id]:seriesById[indicator.id]||[]},loading,error,readOnly})}${pendingNotice(indicator)}${loading||error?'':chart(indicator,seriesById)}
   <section class="strategic-indicator-definition" aria-label="Definição do indicador">
    <h3>Fórmula de cálculo</h3>
    ${indicator.pendingDefinition?'<p>Definição aguardando proposta do SAHMT.</p>':`<p class="strategic-indicator-formula">Numerador ÷ denominador × 100</p>
    <dl><dt>Numerador</dt><dd>${e(definition.numerator)}</dd><dt>Denominador</dt><dd>${e(definition.denominator)}</dd></dl>`}
    ${definition.note?`<p>${e(definition.note)}</p>`:''}
   </section>
+  ${periods&&!loading&&!error?'</details>':''}
  </section>`;
 }
 
@@ -161,7 +169,8 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
   quarter(year,q,id){
    const series=this.props(year).seriesById[id]||[];
    const provisional=series.some(row=>Math.ceil(row.month/3)===q&&row.result?.status==='PROVISIONAL');
-   return {values:monthlyRates(q,series),provisional};
+   const history=Array.from({length:q},(_,i)=>monthlyRates(i+1,series).slice(0,3)).flat();
+   return {values:monthlyRates(q,series),provisional,history};
   },
   renderEntry(){
    const indicator=getIndicator(entry.indicatorId),draft=draftFor(entry),legacy=rowFor(entry)?.input?.mode==='COUNTS',step=indicator.id==='strategic-ocupacao-das-agendas'?'any':'1';

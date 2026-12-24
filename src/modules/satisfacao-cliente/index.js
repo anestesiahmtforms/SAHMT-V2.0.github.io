@@ -3,6 +3,7 @@ import {recommendImprovement} from './improvement.js';
 
 const points=n=>n.toLocaleString('pt-BR')+(n>0&&n<=1?' ponto':' pontos');
 const dateLabel=day=>day.split('-').reverse().join('/');
+const indicatorDirectory=family=>['qmentum','strategy','rops'].includes(family);
 const phaseI='FASE I - CIÊNCIA E INTERAÇÃO';
 const phaseII='FASE II - PLANO DE AÇÃO E RESULTADOS';
 const errors={
@@ -518,7 +519,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       invite.id='sat-team-invite';
       input.setAttribute('aria-describedby',invite.id);
       if(quiz)form.append(make('h3','4. Sua contribuição','sat-stage'));
-      if(personal&&quarterly?.family==='qmentum'){
+      if(personal&&indicatorDirectory(quarterly?.family)){
         const guidance=make('small','Escolha um resultado do gráfico. Diga o que você fará, quando começará e como vai acompanhar o efeito. Sugira também uma mudança que a equipe possa testar.');
         guidance.id='sat-personal-guidance';
         input.setAttribute('aria-describedby',invite.id+' '+guidance.id);
@@ -633,7 +634,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     main.append(nav);
   }
   function report(){
-    if(indicators&&quarterly?.family!=='qmentum')reportIndex();
+    if(indicators&&!indicatorDirectory(quarterly?.family))reportIndex();
     if(state.reviewOnly){main.append(paper);status.textContent='Pasta desativada · Somente revisão';return;}
     const section=make('section','','sat-box sat-end');
     const firstDone=state.cycle?.personalPrompt?state.cycle.participated:state.phaseI?!state.phaseI.next:Number.isInteger(state.question?.choice)||state.question?.closed===true;
@@ -1042,7 +1043,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     status.textContent='';
     modal.dataset.view=screen;
     const label={report:'Resultado',manage:phaseII,actions:phaseII,participation:phaseI,questions:phaseI}[screen];
-    const mandatory=quarterly?.family==='qmentum'&&screen==='report';
+    const mandatory=indicatorDirectory(quarterly?.family)&&screen==='report';
     title.textContent=mandatory?quarterly.title:label;
     edition.textContent=mandatory?quarterly.label:quarterly?quarterly.title+' · '+quarterly.label:indicators?indicatorTitle+' · '+period.split('-')[1]:period.slice(-1)+'º semestre de '+period.slice(0,4);
     navigation();
