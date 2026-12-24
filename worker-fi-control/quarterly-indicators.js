@@ -1,7 +1,7 @@
 import {monthlyMean,usesMonthlyMean} from '../src/quarterly-months.js';
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
-import {quarterEnded,families,quarterFor,quarterKey,cycleMonthRange,cycleValueLabels,rate,goal,quarterlyAccessPath} from '../src/quarterly-catalog.js';
+import {quarterEnded,families,quarterFor,quarterKey,cycleMonthRange,cycleValueLabels,quarterLabels,rate,goal,quarterlyAccessPath} from '../src/quarterly-catalog.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {qualityQuarterlyIndicatorIds} from '../src/other-indicators.js';
 
