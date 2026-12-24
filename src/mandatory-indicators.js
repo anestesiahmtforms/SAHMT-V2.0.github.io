@@ -4,11 +4,12 @@ import {localDateKey} from './schedule-date.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 
-const titles={qmentum:QMENTUM_DISPLAY_TITLE,rops:'Práticas Organizacionais (ROPs)',strategy:'Estratégia e Resultados',others:'Outros Indicadores',quality:'Qualidade Assistencial'};
-const headings={qmentum:'INDICADORES OBRIGATÓRIOS · ANÁLISE TRIMESTRAL',rops:'PRÁTICAS ORGANIZACIONAIS · ANÁLISE TRIMESTRAL',strategy:'ESTRATÉGIA INSTITUCIONAL · ANÁLISE TRIMESTRAL',others:'PORTFÓLIO SAHMT · ANÁLISE TRIMESTRAL',quality:'QUALIDADE ASSISTENCIAL · ANÁLISE TRIMESTRAL'};
+const titles={qmentum:QMENTUM_DISPLAY_TITLE,rops:'Práticas Organizacionais (ROPs)',strategy:'Estratégia e Resultados',quality:'Qualidade Assistencial'};
+const headings={qmentum:'INDICADORES OBRIGATÓRIOS · ANÁLISE TRIMESTRAL',rops:'PRÁTICAS ORGANIZACIONAIS · ANÁLISE TRIMESTRAL',strategy:'ESTRATÉGIA INSTITUCIONAL · ANÁLISE TRIMESTRAL',quality:'QUALIDADE ASSISTENCIAL · ANÁLISE TRIMESTRAL'};
 
 export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,allowed=()=>true},prepare){
- const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(family!=='others'||item.periodicity==='quarterly')&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
+ if(family==='others')family='quality';
+ const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(family!=='quality'||item.periodicity==='quarterly')&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
  const areas=new Map(catalog.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
  let area='';
  const doc=host.ownerDocument,dialog=doc.createElement('dialog'),session=new AbortController();

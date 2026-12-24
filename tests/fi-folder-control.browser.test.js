@@ -129,7 +129,7 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
       return Math.abs(r.x+r.width/2-innerWidth/2)<2&&Math.abs(r.y+r.height/2-innerHeight/2)<2&&
        rows.length>0&&rows.every((row,i)=>!i||row.top-rows[i-1].bottom>=19)&&
        (body.scrollHeight>body.clientHeight?back.top>=body.getBoundingClientRect().bottom:back.top-rows.at(-1).bottom>=22)&&back.bottom<=r.bottom&&
-       r.height<=(el.dataset.panel==='results'?innerHeight:Math.min(390,innerHeight))&&body.scrollWidth<=body.clientWidth+1&&
+       r.height<=(['results','qualityIndicators'].includes(el.dataset.panel)?innerHeight:Math.min(390,innerHeight))&&body.scrollWidth<=body.clientWidth+1&&
        [...el.querySelectorAll('.management-hub-label')].every(label=>label.scrollHeight<=label.closest('button').clientHeight+1);
      });
      assert.equal(view,true,[role,width,height,panel].join(' '));
@@ -159,12 +159,18 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  if(process.env.SAHMT_FOLDER_SHOTS)await page.screenshot({path:'.local-preview/folder-surveys-'+engine.name()+'.png'});
  await show('enquetes','member');
  assert.equal(await page.locator('[data-hub-item="1"]').count(),0);
- await show('otherIndicators');
+ await show('qualityIndicators');
  await click('registros/outros/mapa-de-risco','inactive');
- await show('results');await click('registros/outros','inactive');await click('registros/outros','active');
- await show('otherIndicators','member');
- assert.equal(await page.locator('[data-hub-item="1"]').count(),0);
- assert.equal(await page.locator('[data-hub-item="2"]').count(),1);
+ await show('results');
+ assert.equal(await toggle('registros/outros').count(),0);
+ await click('indicadores/satisfacao-cliente','inactive');
+ await show('qualityIndicators','member');
+ assert.equal(await page.getByRole('button',{name:/Relatórios Trimestrais/}).count(),0);
+ await show('results');await click('indicadores/satisfacao-cliente','active');
+ await show('qualityIndicators','member');
+ assert.equal(await page.getByRole('button',{name:/Mapa De Risco/}).count(),0);
+ assert.equal(await page.getByRole('button',{name:/Relatórios Trimestrais/}).count(),1);
+ assert.equal(await page.getByRole('button',{name:/Plano de Segurança/}).count(),1);
  await show('strategicIndicators');
  assert.equal(await page.locator('[data-strategic-card]').count(),13);
  assert.equal(await page.locator('[data-folder-switch^="registros/estrategicos/"]').count(),0);

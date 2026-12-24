@@ -5,7 +5,7 @@ import {renderStrategicOverview,renderStrategicIndicator,strategicIndicatorYear,
 import {renderRopOverview,renderRopIndicator,createRopIndicatorController} from '../src/rop-indicator-ui.js';
 import {canUseManagementPilot,canUseGovernanceHub} from '../src/management-pilot.js';
 import {professionalProgress,vaccinationProgress} from '../src/governance-activity-progress.js';
-import {qualityQuarterlyIndicatorIds} from '../src/other-indicators.js';
+import {periodKey,periodOptions,quarterlyIndicators,quarterlyDisplayFamily} from '../src/quarterly-catalog.js';
 // Use the configured test identity without reproducing a mailbox in this fixture.
 const pilotMailbox=canUseManagementPilot.toString().match(/===\s*'([^']+@[^']+)'/)?.[1];
 const pilot=()=>({status:'signed-in',user:{uid:'synthetic',email:pilotMailbox,emailVerified:true},profile:{uid:'synthetic',email:pilotMailbox,active:true,access:true,role:'temporario',permissions:{}}});
@@ -49,7 +49,7 @@ import {governanceIcon as icon,governancePanels as panels,governancePanelFolders
 
 function hub(access={},initialPanel='home',syncStatusElement=null,climateEnabled=false,folderAllowed=()=>true){
  const syncHost={append(element){this.child=element;}},handlers={},heading={focus(){},setAttribute(_name,value){this.folderState=value;}},headingIcon={innerHTML:''},body={innerHTML:'',scrollTop:0,querySelector:()=>null,addEventListener:(n,fn)=>handlers[n]=fn},back={addEventListener:(n,fn)=>handlers['back-'+n]=fn},dialog={dataset:{},querySelector:s=>s==='[data-comm-origin]'?null:s==='[data-hub-sync]'?syncHost:s==='[data-hub-body]'?body:s==='[data-hub-back]'?back:s==='#management-hub-title'?heading:s==='[data-hub-heading-icon]'?headingIcon:{},addEventListener(){},showModal(){}},root={ownerDocument:{defaultView:{location:{hash:'#/management-hub'}}},querySelector:()=>dialog};
- const navigations=[],ctx=vm.createContext({icon,panels,panelFolders,qualityQuarterlyIndicatorIds,attachYearPicker,currentSahmtYear,renderOperationalFolderDirectory,renderStrategicOverview,renderStrategicIndicator,strategicIndicatorYear,createStrategicIndicatorController,renderRopOverview,renderRopIndicator,createRopIndicatorController,operationalContentAllowed:()=>true});vm.runInContext(readFileSync(new URL('../src/management-hub.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replace(/^export /gm,''),ctx);ctx.mountManagementHub(root,{access,initialPanel,communicationAllowed:access.communication===true,syncStatusElement,climateEnabled,folderAllowed,onExit(){navigations.push('home');},onNavigate:route=>navigations.push(route)});return {dialog,body,handlers,navigations,heading,headingIcon,root,back,syncHost};
+ const navigations=[],ctx=vm.createContext({icon,panels,panelFolders,attachYearPicker,currentSahmtYear,renderOperationalFolderDirectory,renderStrategicOverview,renderStrategicIndicator,strategicIndicatorYear,createStrategicIndicatorController,renderRopOverview,renderRopIndicator,createRopIndicatorController,operationalContentAllowed:()=>true});vm.runInContext(readFileSync(new URL('../src/management-hub.js',import.meta.url),'utf8').replace(/^import[^\n]+\n/gm,'').replace(/^export /gm,''),ctx);ctx.mountManagementHub(root,{access,initialPanel,communicationAllowed:access.communication===true,syncStatusElement,climateEnabled,folderAllowed,onExit(){navigations.push('home');},onNavigate:route=>navigations.push(route)});return {dialog,body,handlers,navigations,heading,headingIcon,root,back,syncHost};
 }
 function clickItem(view, index) {
  view.handlers.click({target:{closest:selector=>selector==='[data-hub-item]'?{disabled:false,dataset:{hubItem:String(index)}}:null}});
@@ -199,8 +199,8 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
  assert.equal(h.dialog.dataset.panel,'results');
  assert.equal(h.heading.textContent,'Painel de Indicadores SAHMT');
  assert.deepEqual([...h.body.innerHTML.matchAll(/class="management-hub-label(?: management-hub-label--detail)?">([^<]+)/g)].map(match=>match[1]),
-  ['Indicadores Essenciais','Estratégia Institucional',
-   'Práticas Organizacionais (ROPs)','OUTROS INDICADORES - SAHMT']);
+  ['Qualidade Assistencial','Indicadores Essenciais','Estratégia Institucional',
+   'Práticas Organizacionais (ROPs)']);
  clickItem(h,2);
  assert.deepEqual(h.navigations,['qmentum']);
  clickItem(h,3);
@@ -274,28 +274,24 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
 test('client satisfaction appears only under quality indicators',()=>{
  const h=hub({clientSatisfaction:true,satisfactionResults:true},'records');
  assert.equal(h.dialog.dataset.panel,'results');
- clickItem(h,5);
- assert.equal(h.dialog.dataset.panel,'otherIndicators');
- assert.equal(panels.otherIndicators.items.length,3);
- assert.equal(panels.otherIndicators.items.some(item=>item.panel==='pesquisa-cultura-qualidade-seguranca'),false);
- assert.equal(panels.otherIndicators.items.some(item=>item.panel==='pesquisa-politica-comunicacao'),false);
- assert.equal(panels.otherIndicators.items.some(item=>item.panel==='clientSatisfaction'),false);
- for(const [index,item] of panels.otherIndicators.items.entries()){
-  clickItem(h,index);
-  assert.equal(h.dialog.dataset.panel,item.panel);
-  assert.equal(h.dialog.dataset.indicatorPanel,'detail');
-  assert.equal(h.heading.textContent,item.label);
-  h.handlers['back-click']();
-  assert.equal(h.dialog.dataset.panel,'otherIndicators');
- }
- h.handlers['back-click']();
- assert.equal(h.dialog.dataset.panel,'results');
+ assert.equal(panels.otherIndicators,undefined);
+ assert.equal(panelFolders.otherIndicators,undefined);
+ assert.doesNotMatch(h.body.innerHTML,/OUTROS INDICADORES/);
+ assert.equal(hub({clientSatisfaction:true},'otherIndicators').dialog.dataset.panel,'qualityIndicators');
  clickItem(h,0);
  assert.equal(h.dialog.dataset.panel,'qualityIndicators');
  assert.equal(panels.qualityIndicators.items[0].label,'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT');
  assert.deepEqual(panels.qualityIndicators.items.slice(1).map(item=>item.panel),[
-  'pesquisa-cultura-qualidade-seguranca','pesquisa-politica-comunicacao'
+  'pesquisa-cultura-qualidade-seguranca','pesquisa-politica-comunicacao',
+  'mapa-de-risco','relatorios-trimestrais-de-seguranca','plano-de-seguranca-do-paciente'
  ]);
+ for(const [id,prefix,count] of [['mapa-de-risco','sem-2026-1-',2],['relatorios-trimestrais-de-seguranca','tri-2026-1-',4],['plano-de-seguranca-do-paciente','ano-2026-',1]]){
+  const definition=quarterlyIndicators.find(item=>item.id===id);
+  assert.equal(quarterlyDisplayFamily(definition),'quality');
+  assert.equal(periodKey(definition,2026,1),prefix+id);
+  assert.equal(periodOptions(definition).length,count);
+  assert.equal(panelFolders[id],definition.path);
+ }
  for(const [index,item] of panels.qualityIndicators.items.slice(1).entries()){
   clickItem(h,index+1);
   assert.equal(h.dialog.dataset.panel,item.panel);
@@ -403,7 +399,7 @@ test('Governança orders the modules and hides Grupos de Gestão even when an or
 test('Consolidated indicators preserve each legacy root, profile access and return path',()=>{
  const all={results:true,records:true,qmentum:true,clientSatisfaction:true,satisfactionResults:true,peopleIndicators:true};
  const full=hub(all,'results');
- assert.equal((full.body.innerHTML.match(/data-hub-item=/g)||[]).length,6);
+ assert.equal((full.body.innerHTML.match(/data-hub-item=/g)||[]).length,5);
  const allowedOnlyRecords=hub(all,'records',null,false,id=>!id.startsWith('indicadores'));
  assert.match(allowedOnlyRecords.body.innerHTML,/Estratégia Institucional/);
  assert.doesNotMatch(allowedOnlyRecords.body.innerHTML,/Qualidade Assistencial|Gestão Administrativa/);
@@ -413,9 +409,9 @@ test('Consolidated indicators preserve each legacy root, profile access and retu
  const ordinary=hub({results:true,satisfactionResults:true,peopleIndicators:true},'results');
  assert.equal((ordinary.body.innerHTML.match(/data-hub-item=/g)||[]).length,2);
  assert.doesNotMatch(ordinary.body.innerHTML,/Indicadores Essenciais|Práticas Organizacionais/);
- for(const panel of ['strategicIndicators','ropIndicators','otherIndicators']){
+ for(const panel of ['strategicIndicators','ropIndicators','qualityIndicators']){
   assert.equal(panels[panel].parent,'results');
-  assert.match(panelFolders[panel],/^registros\//);
+  assert.match(panelFolders[panel],panel==='qualityIndicators'?/^indicadores\//:/^registros\//);
   const h=hub(all,panel);h.handlers['back-click']();assert.equal(h.dialog.dataset.panel,'results');
  }
 });

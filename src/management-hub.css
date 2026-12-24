@@ -503,6 +503,14 @@ dialog.management-hub-dialog[data-panel][data-compact-menu] .management-hub-body
   .management-hub-dialog[data-panel] .management-hub-medallion .management-hub-icon {width:21px;height:21px}
 }
 
+/* Reserve room for the action below the period description. */
+.management-hub-dialog[data-heading-kind=indicator][data-compact-menu] .management-hub-empty {
+  min-height:0;
+  flex:none;
+  gap:10px;
+}
+.management-hub-dialog[data-heading-kind=indicator][data-compact-menu] .management-hub-empty p {margin:0}
+.management-hub-dialog[data-heading-kind=indicator][data-compact-menu] .management-hub-empty > svg {width:42px;height:42px}
 .management-hub-dialog[data-heading-kind] .management-hub-body > .indicator-analysis-link {
   flex-shrink:0;
   width:100%;

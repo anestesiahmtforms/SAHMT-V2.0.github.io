@@ -6,7 +6,7 @@ export {governanceIcon} from './governance-icons.js';
 import {otherIndicators,otherIndicatorPeriodicity,qualityQuarterlyIndicatorIds} from './other-indicators.js';
 
 const qualityQuarterlyIndicators=otherIndicators.filter(([id])=>qualityQuarterlyIndicatorIds.includes(id));
-const remainingOtherIndicators=otherIndicators.filter(([id])=>!qualityQuarterlyIndicatorIds.includes(id));
+const safetyIndicators=otherIndicators.filter(([id])=>!qualityQuarterlyIndicatorIds.includes(id));
 const otherPeriodLabels={quarterly:'Trimestral · 4 ciclos ao ano',semiannual:'Semestral · 2 ciclos ao ano',annual:'Anual · 1 ciclo ao ano'};
 
 export const governancePanels={
@@ -33,13 +33,7 @@ export const governancePanels={
    items:area.items.map(([id,title])=>({label:title,icon:'indicators',panel:'rop-'+id,access:'records'}))}],
   ...area.items.map(([id,title])=>['rop-'+id,{title,icon:'indicators',parent:'rop-area-'+area.id,access:'records',ropId:id,area:area.title}])
  ])),
- otherIndicators:{title:'OUTROS INDICADORES - SAHMT',icon:'indicators',parent:'results',access:'clientSatisfaction',items:[
-  ...remainingOtherIndicators.map(([panel,label,icon])=>({label,subtitle:otherPeriodLabels[otherIndicatorPeriodicity[panel]]||'Trimestral',icon,panel,access:'clientSatisfaction'}))
- ]},
- ...Object.fromEntries(remainingOtherIndicators.map(([panel,title,icon])=>[panel,{
-  title,icon,parent:'otherIndicators',access:'clientSatisfaction',message:'Conteúdo a cadastrar.'
- }])),
- clientSatisfaction:{title:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',parent:'otherIndicators',access:'clientSatisfaction',items:[
+ clientSatisfaction:{title:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',parent:'qualityIndicators',access:'clientSatisfaction',items:[
   {label:'PRIMEIRO SEMESTRE - 2026',icon:'calendar',panel:'clientSatisfaction2026',access:'clientSatisfaction'}
  ]},
  clientSatisfaction2026:{title:'PRIMEIRO SEMESTRE - 2026',icon:'results',parent:'clientSatisfaction',access:'clientSatisfaction'},
@@ -49,19 +43,23 @@ export const governancePanels={
   title,icon:'indicators',parent:'strategicIndicators',access:'records'
  }])),
 results:{title:'Painel de Indicadores SAHMT',icon:'results',parent:'home',items:[
-  {label:'Qualidade Assistencial',subtitle:'Experiência, resultados e melhoria',icon:'quality',panel:'qualityIndicators',access:'satisfactionResults'},
+  {label:'Qualidade Assistencial',subtitle:'Pesquisas, riscos e segurança do paciente',icon:'quality',panel:'qualityIndicators',access:'satisfactionResults'},
   {label:'Gestão Administrativa',subtitle:'Pessoas, processos e desenvolvimento',icon:'climate',panel:'administrativeIndicators',access:'peopleIndicators'},
   {label:QMENTUM_DISPLAY_TITLE,subtitle:'Obrigatórios · qualidade e segurança',icon:'essential',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
   {label:'Estratégia Institucional',subtitle:'Metas e resultados do planejamento',icon:'strategy',panel:'strategicIndicators',access:'records'},
-  {label:'Práticas Organizacionais (ROPs)',subtitle:'Segurança e conformidade',icon:'practice',panel:'ropIndicators',access:'records'},
-  {label:'OUTROS INDICADORES - SAHMT',subtitle:'Mapa de risco, relatórios e plano de segurança',icon:'portfolio',panel:'otherIndicators',access:'clientSatisfaction'}
+  {label:'Práticas Organizacionais (ROPs)',subtitle:'Segurança e conformidade',icon:'practice',panel:'ropIndicators',access:'records'}
  ]},
  qualityIndicators:{title:'Qualidade Assistencial',icon:'results',parent:'results',access:'satisfactionResults',items:[
   {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'},
-  ...qualityQuarterlyIndicators.map(([panel,label,icon])=>({label,icon,panel,access:'satisfactionResults'}))
+  ...qualityQuarterlyIndicators.map(([panel,label,icon])=>({label,icon,panel,access:'satisfactionResults'})),
+  ...safetyIndicators.map(([panel,label,icon])=>({label,subtitle:otherPeriodLabels[otherIndicatorPeriodicity[panel]],icon,panel,access:'clientSatisfaction'}))
  ]},
  ...Object.fromEntries(qualityQuarterlyIndicators.map(([panel,title,icon])=>[panel,{
-  title,icon,parent:'qualityIndicators',access:'satisfactionResults',message:'Consulte os resultados e as Fases I e II no fluxo trimestral abaixo.'
+  title,icon,parent:'qualityIndicators',access:'satisfactionResults',periodicity:'quarterly',message:'Consulte os resultados e as Fases I e II no fluxo trimestral abaixo.'
+ }])),
+ ...Object.fromEntries(safetyIndicators.map(([panel,title,icon])=>[panel,{
+  title,icon,parent:'qualityIndicators',access:'clientSatisfaction',periodicity:otherIndicatorPeriodicity[panel],
+  message:otherPeriodLabels[otherIndicatorPeriodicity[panel]]+'. Consulte os resultados e as Fases I e II por período.'
  }])),
  administrativeIndicators:{title:'Gestão Administrativa',icon:'groups',parent:'results',access:'peopleIndicators',items:[
   {label:'INDICADORES-GESTÃO DE PESSOAS',icon:'groups',route:'modulo/indicadores-pessoas',access:'peopleIndicators'}
@@ -114,7 +112,7 @@ Object.assign(governancePanelFolders,{
  'modulo/satisfacao-cliente':'indicadores/satisfacao-cliente',
  'modulo/indicadores-pessoas':'indicadores/gestao-pessoas',
  enquetes:'consultas/enquetes',consultations:'consultas/escalas',tools:'consultas/pesquisas/ferramentas',
- strategicIndicators:'registros/estrategicos',ropIndicators:'registros/rops',otherIndicators:'registros/outros',
+ strategicIndicators:'registros/estrategicos',ropIndicators:'registros/rops',
  clientSatisfaction:'registros/outros/satisfacao',clientSatisfaction2026:'registros/outros/satisfacao/2026-1'
 });
 for(const {panel} of governancePanels.tools.items)governancePanelFolders[panel]=governancePanelFolders.tools+'/'+panel;
@@ -125,7 +123,8 @@ for(const area of ropIndicatorAreas){
  governancePanelFolders['rop-area-'+area.id]=branch;
  for(const [id] of area.items)governancePanelFolders['rop-'+id]=branch+'/'+id;
 }
-for(const [panel] of remainingOtherIndicators)governancePanelFolders[panel]='registros/outros/'+panel;
+// Preserve the individual switches and historical reports after moving the cards.
+for(const [panel] of safetyIndicators)governancePanelFolders[panel]='registros/outros/'+panel;
 for(const [panel] of qualityQuarterlyIndicators)governancePanelFolders[panel]='indicadores/satisfacao-cliente';
 const governanceFolderLabels=Object.fromEntries(
  Object.values(governancePanels).flatMap(panel=>panel.items||[]).map(item=>[

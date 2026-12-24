@@ -5,7 +5,7 @@ import {operationalFolders,initialOperationalFolderPolicy,folderMenuParents} fro
 export const folderPolicyTargets=Object.freeze(['FG','FH','FI','FJ','FF','FC','FD','FE','FB']);
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 const conflict=()=>fail('FOLDER_POLICY_CONFLICT',409);
-const retiredFolders=['desempenho/fa','desempenho/fd','desempenho/sahmt',
+const retiredFolders=['registros/outros','desempenho/fa','desempenho/fd','desempenho/sahmt',
  ...STRATEGIC_RECORD_DEFINITIONS.map(i=>'registros/estrategicos/'+i.id).filter(id=>!Object.hasOwn(operationalFolders,id))];
 const ordered=values=>[...new Set(values)].sort();
 // Enabling a child releases its ancestor path while retaining every inactive sibling branch.

@@ -2,7 +2,6 @@ import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {bindSurveySession,surveyDraftScope,SURVEY_FE_ORIGIN} from './survey-session-bridge.js';
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
 import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders} from './governance-navigation.js';
-import {qualityQuarterlyIndicatorIds} from './other-indicators.js';
 import './management-hub.css';
 import {renderStrategicOverview,renderStrategicIndicator,strategicIndicatorYear,createStrategicIndicatorController} from './strategic-indicator-ui.js';
 import './satisfaction.css';
@@ -34,13 +33,13 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  if(['institutional','general','biosafety','dosimetryHistory'].includes(initialPanel))initialPanel='enquetes';
  // Old deep links open the consolidated Indicators menu.
  if(['records','indicators'].includes(initialPanel))initialPanel='results';
+ if(initialPanel==='otherIndicators')initialPanel='qualityIndicators';
  const toolsAllowed=()=>access.institutionalSurveys===true;
 const indicatorGroups={
  qualityIndicators:'EXPERIÊNCIA · RESULTADOS · MELHORIA',
  administrativeIndicators:'PESSOAS · PROCESSOS · DESENVOLVIMENTO',
  strategicIndicators:'METAS · RESULTADOS · EVOLUÇÃO INSTITUCIONAL',
  ropIndicators:'SEGURANÇA · PRÁTICAS · CONFORMIDADE',
- otherIndicators:'ACOMPANHAMENTO · APRENDIZADO · MELHORIA',
  clientSatisfaction:'PESQUISA · QUALIDADE ASSISTENCIAL'
 };
 const indicatorHeading=(name,spec,indicatorView)=>{
@@ -50,8 +49,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   if(spec.ropId)return {kind:'indicator',label:'PRÁTICAS ORGANIZACIONAIS · ROPs'};
  }
  if(name.startsWith('rop-area-'))return {kind:'group',label:'PRÁTICAS ORGANIZACIONAIS · ÁREA ROP'};
- if(qualityQuarterlyIndicatorIds.includes(name))return {kind:'indicator',label:'QUALIDADE ASSISTENCIAL · INDICADOR'};
- if(spec.parent==='otherIndicators'&&name!=='clientSatisfaction')return {kind:'indicator',label:'OUTROS INDICADORES · SAHMT'};
+ if(spec.periodicity)return {kind:'indicator',label:'QUALIDADE ASSISTENCIAL · INDICADOR'};
  if(indicatorGroups[name])return {kind:'group',label:indicatorGroups[name]};
  return null;
 };
@@ -70,6 +68,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   managementGroups:peopleManagementAllowed,
   peopleManagement:peopleManagementAllowed,
   results:()=>access.results===true||recordsMenuAccess(),
+  qualityIndicators:()=>panels.qualityIndicators.items.some(item=>access[item.access]===true&&folderAllowed(panelFolders[item.panel||item.route])),
   surveys:()=>pollsAllowed()||consultationsAllowed()||toolsAllowed(),
   enquetes:pollsAllowed,
   consultations:consultationsAllowed,
@@ -91,7 +90,8 @@ const indicatorHeading=(name,spec,indicatorView)=>{
  const biosafetyPanels=['vaccinationHistory'];
  // Navigation joins both existing roots, without changing either source policy.
  const panelFolderAllowed=name=>name==='results'?(access.results===true&&folderAllowed('indicadores')||recordsMenuAccess()&&folderAllowed('registros')):!folderControls&&name===requiredActivityPanel&&(['professional','epidemiological','vaccinationHistory',...participantSurveyPanels].includes(name))|| (name!=='fePerformance'||folderAllowed('consultas/enquetes'))&&
-  (!biosafetyPanels.includes(name)||folderAllowed('consultas'))&&(!Object.hasOwn(panelFolders,name)||folderAllowed(panelFolders[name]));
+  (!biosafetyPanels.includes(name)||folderAllowed('consultas'))&&
+  (!panels[name]?.periodicity||folderAllowed(panelFolders.qualityIndicators))&&(!Object.hasOwn(panelFolders,name)||folderAllowed(panelFolders[name]));
  const folderButton=(name,html)=>folderControls?(name==='results'&&!folderControls.admin()?resultMenuState()==='active'?html:'':folderControls.admin()&&panels[name]?.parent==='strategicIndicators'?html:folderControls.card(panelFolders[name],html)):html;
  const panelFolderState=name=>{
   const state=name==='results'?resultMenuState():folderState(panelFolders[name]);
@@ -179,8 +179,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   if(folderControls)while(panel!=='home'&&!panelFolderAllowed(panel))panel=panels[panel].parent||'home';
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
-  if(['home','surveys','enquetes','consultations','tools','managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators','otherIndicators'].includes(panel)||
-     spec.parent==='otherIndicators'||qualityQuarterlyIndicatorIds.includes(panel))dialog.dataset.compactMenu='';
+  if(['home','surveys','enquetes','consultations','tools','managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators'].includes(panel)||spec.periodicity)dialog.dataset.compactMenu='';
   else delete dialog.dataset.compactMenu;
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
@@ -210,8 +209,8 @@ const indicatorHeading=(name,spec,indicatorView)=>{
    strategicController=record&&strategicView?makeController(record,false):null;
    ropController=record&&ropView?makeController(spec.ropId,true):null;
   }
-  if(strategicView||panel==='ropIndicators'||panel.startsWith('rop-area-')||spec.ropId||spec.parent==='otherIndicators'||qualityQuarterlyIndicatorIds.includes(panel)||
-     ['otherIndicators','clientSatisfaction','clientSatisfaction2026'].includes(panel)){
+  if(strategicView||panel==='ropIndicators'||panel.startsWith('rop-area-')||spec.ropId||spec.periodicity||
+     ['clientSatisfaction','clientSatisfaction2026'].includes(panel)){
    dialog.dataset.indicatorPanel=spec.items?'menu':'detail';
   }else delete dialog.dataset.indicatorPanel;
   if(useSurvey){
@@ -341,13 +340,12 @@ const indicatorHeading=(name,spec,indicatorView)=>{
     if(options.canEnterData)body.querySelector('[data-strategic-entry]')?.click();
    }
   }
-  const otherQuarter=panel==='otherIndicators'||spec.parent==='otherIndicators'&&panel!=='clientSatisfaction'||qualityQuarterlyIndicatorIds.includes(panel);
-  if(showQuarters&&(panel==='results'||otherQuarter&&panel!=='otherIndicators')&&panelFolderAllowed('results')&&panelFolderAllowed(panel)&&folderAllowed('indicadores')){
+  if(showQuarters&&(panel==='results'||spec.periodicity)&&panelFolderAllowed('results')&&panelFolderAllowed(panel)&&folderAllowed('indicadores')){
    const button=document.createElement('button');
    button.className='indicator-analysis-link';
    button.type='button';
    button.textContent='Análises por período · Fases I e II';
-   button.onclick=()=>openQuarters(button,otherQuarter?'others':'',otherQuarter&&panel!=='otherIndicators'?panel:'',{},ticket);
+   button.onclick=()=>openQuarters(button,spec.periodicity?'quality':'',spec.periodicity?panel:'',{},ticket);
    body.append(button);
   }
   if(panel==='communication'&&communicationAllowed&&panelFolderAllowed('communication')&&openCommunication){
@@ -513,7 +511,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
    render();
    const indicatorButton=fromRop?body.querySelector('[data-indicator-open="'+previous+'"]'):null;
    if(indicatorButton)indicatorButton.focus();
-   else if(parent==='strategicIndicators'||parent==='ropIndicators'||parent.startsWith('rop-area-')){
+   else if(parent==='qualityIndicators'||parent==='strategicIndicators'||parent==='ropIndicators'||parent.startsWith('rop-area-')){
     const index=panels[parent].items.findIndex(item=>item.panel===previous);
     body.querySelector('[data-hub-item="'+index+'"]')?.focus();
    }

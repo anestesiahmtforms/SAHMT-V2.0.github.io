@@ -5,10 +5,10 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
 
-test('ROP and other indicator banners stay centered inside the app shell',async()=>{
+test('ROP and clinical quality banners stay centered inside the app shell',async()=>{
  const root=fileURLToPath(new URL('../',import.meta.url));
  const {outputFiles}=await build({
-  stdin:{contents:"import {mountManagementHub} from './src/management-hub.js'; window.mount=mountManagementHub;",
+  stdin:{contents:"import {mountManagementHub} from './src/management-hub.js'; window.mount=mountManagementHub;import {openQuarterly} from './src/quarterly-ui.js';window.quarters=openQuarterly;",
     resolveDir:root},
   bundle:true,write:false,format:'esm',define:{'import.meta.env':'{}'},loader:{'.css':'empty'},
   plugins:[{name:'mock-rop-repository',setup(builder){
@@ -17,7 +17,7 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
     'export async function openRopIndicatorRepository(){return {load:async()=>null};}'}));
   }}]
  });
- const css=(await Promise.all(['styles','management-hub','client-satisfaction-2026','fe-performance','qmentum-ui','satisfaction','strategic-indicator-ui'].map(file=>
+ const css=(await Promise.all(['styles','governance-palette','governance-theme','management-hub','client-satisfaction-2026','fe-performance','qmentum-ui','satisfaction','strategic-indicator-ui','indicator-planning'].map(file=>
   readFile(new URL('../src/'+file+'.css',import.meta.url),'utf8')))).join('\n').replace("@import './qmentum-ui.css';",'');
  const browser=await chromium.launch({headless:true,
   ...(process.env.SAHMT_TEST_BROWSER_PATH?{executablePath:process.env.SAHMT_TEST_BROWSER_PATH}:{})});
@@ -29,7 +29,8 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
    await page.addScriptTag({type:'module',content:outputFiles[0].text});
    await page.waitForFunction(()=>typeof window.mount==='function');
    await page.evaluate(()=>window.mount(document.querySelector('#hub'),{
-    access:{records:true,qmentum:true,clientSatisfaction:true,satisfactionResults:true},initialPanel:'records',isSurveySessionCurrent:()=>true,
+    access:{results:true,records:true,qmentum:true,clientSatisfaction:true,satisfactionResults:true},initialPanel:'records',isSurveySessionCurrent:()=>true,
+    showQuarters:async(host,current,family,id)=>window.quarters(host,{current,family,id,admin:true,restrictFamily:true,year:2026}),
     openClientSatisfaction:async()=>({load:async()=>({feedback:{},report:{
      result:{period:'01/06/2026 a 31/07/2026',total:718,nps:90,promoters:515,neutral:36,detractors:10,
       monthlyScores:{june:87.96,july:90.51},answers:Array.from({length:6},()=>({yes:9,no:1}))},
@@ -60,8 +61,9 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
    await page.locator('[data-rop-detail]').waitFor();
    await check('rop-conciliacao-internados');
    for(let step=0;step<3;step++)await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
-   await page.getByRole('button',{name:'OUTROS INDICADORES - SAHMT',exact:true}).click();
-   await check('otherIndicators');
+   assert.equal(await page.getByRole('button',{name:/OUTROS INDICADORES/i}).count(),0);
+   await page.getByRole('button',{name:/Qualidade Assistencial/}).click();
+   await check('qualityIndicators');
    for(const [name,panel] of [
     ['Mapa De Risco do SAHMT','mapa-de-risco'],
     ['Relatórios Trimestrais de Segurança','relatorios-trimestrais-de-seguranca'],
@@ -69,7 +71,16 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
    ]){
     await page.getByRole('button',{name,exact:true}).click();
     await check(panel);
+    assert.match(await page.locator('[data-indicator-heading]').innerText(),/QUALIDADE ASSISTENCIAL/);
+    const open=page.locator('.indicator-analysis-link');
+    if(viewport.height>=640)assert.ok(await open.evaluate(button=>button.getBoundingClientRect().bottom<=document.querySelector('[data-hub-back]').getBoundingClientRect().top));
+    await open.click();
+    assert.match(await page.locator('#quarter-title').innerText(),/Qualidade Assistencial/i);
+    const ranges={'mapa-de-risco':['1º semestre','2º semestre'],'relatorios-trimestrais-de-seguranca':['1º trimestre','2º trimestre','3º trimestre','4º trimestre'],'plano-de-seguranca-do-paciente':['Ano']};
+    assert.deepEqual(await page.locator('[data-q] option').allTextContents(),ranges[panel]);
+    await page.locator('[data-return]').click();
     await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
+    await check('qualityIndicators');
    }
    assert.equal(await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',exact:true}).count(),0);
    await page.getByRole('button',{name:'VOLTAR',exact:true}).click();

@@ -5,8 +5,8 @@ import {ROP_INDICATORS} from './rop-indicator-catalog.js';
 import {STRATEGIC_INDICATORS,STRATEGIC_RECORD_DEFINITIONS} from './strategic-indicator-catalog.js';
 import {otherIndicators,otherIndicatorPeriodicity,qualityQuarterlyIndicatorIds} from './other-indicators.js';
 
-export const families={qmentum:'Indicadores Essenciais',strategy:'Estratégia e Resultados',rops:'Práticas Organizacionais (ROPs)',others:'Outros Indicadores',quality:'Qualidade Assistencial'};
-export const quarterlyDisplayFamily=item=>qualityQuarterlyIndicatorIds.includes(item.id)?'quality':item.family;
+export const families={qmentum:'Indicadores Essenciais',strategy:'Estratégia e Resultados',rops:'Práticas Organizacionais (ROPs)',others:'Qualidade Assistencial',quality:'Qualidade Assistencial'};
+export const quarterlyDisplayFamily=item=>item.family==='others'?'quality':item.family;
 export const quarterlyAccessPath=item=>item.family==='strategy'?'registros/estrategicos':item.path;
 function item(family,path,{id,title,name,direction,benchmark}){
   const target=benchmark?.target;
