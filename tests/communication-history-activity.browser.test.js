@@ -38,7 +38,7 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
    assert.match(await page.locator('[data-activity-link]').getAttribute('href'),/indicators\/required\/activity-.*\?phase1=phase1-qmentum-2026-2-5$/);
    await open('CONFERIR DESTINATÁRIOS');
    await page.locator('[data-confirm-activity]').waitFor();
-   assert.match(await page.locator('[data-activity-preview]').innerText(),/Indicadores Essenciais · 2º trimestre de 2026 · 2 indicadores/);
+   assert.match(await page.locator('[data-activity-preview]').innerText(),/Indicadores Obrigatórios · 2º trimestre de 2026 · 2 indicadores/);
    assert.equal(await page.evaluate(()=>window.calls.some(c=>c.action==='CREATE_ACTIVITY')),false);
    await open('REVISAR SELEÇÃO');await selection.selectOption('SURVEY:phase1-client-2026-1');
    assert.match(await page.locator('[data-activity-link]').getAttribute('href'),/satisfacao-cliente\?required=activity-.*&phase1=phase1-client-2026-1$/);
