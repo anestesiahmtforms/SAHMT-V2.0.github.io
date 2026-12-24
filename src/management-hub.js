@@ -44,13 +44,14 @@ const indicatorGroups={
  clientSatisfaction:'PESQUISA · QUALIDADE ASSISTENCIAL'
 };
 const indicatorHeading=(name,spec,indicatorView)=>{
- if(name==='results')return {kind:'portfolio',label:'QUALIDADE · ESTRATÉGIA · GESTÃO'};
+ if(name==='results')return {kind:'portfolio',label:'QUALIDADE, ESTRATÉGIA E RESULTADOS'};
  if(indicatorView){
   if(spec.parent==='strategicIndicators')return {kind:'indicator',label:'PLANEJAMENTO · METAS · RESULTADOS'};
   if(spec.ropId)return {kind:'indicator',label:'PRÁTICAS ORGANIZACIONAIS · ROPs'};
  }
  if(name.startsWith('rop-area-'))return {kind:'group',label:'PRÁTICAS ORGANIZACIONAIS · ÁREA ROP'};
  if(qualityQuarterlyIndicatorIds.includes(name))return {kind:'indicator',label:'QUALIDADE ASSISTENCIAL · INDICADOR'};
+ if(spec.parent==='otherIndicators'&&name!=='clientSatisfaction')return {kind:'indicator',label:'OUTROS INDICADORES · SAHMT'};
  if(indicatorGroups[name])return {kind:'group',label:indicatorGroups[name]};
  return null;
 };
@@ -105,7 +106,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
  const profilePanelAllowed=name=>Object.hasOwn(menuAccess,name)?menuAccess[name]():biosafetyPanels.includes(name)?access.biosafety===true:participantSurveyPanels.includes(name)?access.participantSurveys:name==='home'||access[panels[name]?.access??(name==='yearEnd'?'yearEndSchedule':name)]===true;
  const invitedRegistration=name=>['professional','epidemiological'].includes(name)&&name===requiredRegistrationPanel;
  let cleanupYearEnd=()=>{},cleanupSurvey=()=>{},cleanupRegistration=()=>{},cleanupIndicators=()=>{},renderId=0,disposed=false,panel=Object.hasOwn(panels,initialPanel)&&(panelAllowed(initialPanel)||invitedRegistration(initialPanel))?initialPanel:'home';
- root.innerHTML='<dialog class="management-hub-dialog" aria-labelledby="management-hub-title"><header class="management-hub-header"><div data-hub-heading-icon></div><div class="management-hub-user-row identity-card__user-row"><div class="management-hub-user" data-hub-user></div><div data-hub-sync></div></div><div class="management-hub-title-card" data-indicator-heading><h2 id="management-hub-title" tabindex="-1"></h2></div><div data-hub-activity-actions></div></header><div class="management-hub-content-panel"><section class="management-hub-body" data-hub-body></section><footer class="management-hub-footer"><button class="secondary-button" type="button" data-hub-back></button></footer></div></dialog>';
+ root.innerHTML='<dialog class="management-hub-dialog" aria-labelledby="management-hub-title"><header class="management-hub-header"><div data-hub-heading-icon></div><div class="management-hub-user-row identity-card__user-row"><div class="management-hub-user" data-hub-user></div><div data-hub-sync></div></div><div data-indicator-heading></div><div data-hub-activity-actions></div></header><div class="management-hub-content-panel"><section class="management-hub-body" data-hub-body></section><footer class="management-hub-footer"><button class="secondary-button" type="button" data-hub-back></button></footer></div></dialog>';
  const dialog=root.querySelector('dialog'),body=dialog.querySelector('[data-hub-body]'),back=dialog.querySelector('[data-hub-back]');
  let monthlyEntryMenu=false;
  let strategicYear=null,strategicQuarter=null,strategicController=null,ropYear=null,ropController=null;
@@ -178,7 +179,8 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   if(folderControls)while(panel!=='home'&&!panelFolderAllowed(panel))panel=panels[panel].parent||'home';
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
-  if(['managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators'].includes(panel))dialog.dataset.compactMenu='';
+  if(['managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators','otherIndicators'].includes(panel)||
+     spec.parent==='otherIndicators'||qualityQuarterlyIndicatorIds.includes(panel))dialog.dataset.compactMenu='';
   else delete dialog.dataset.compactMenu;
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
@@ -188,7 +190,13 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   dialog.className=indicatorView?'management-hub-dialog sat-dialog sat-compact':'management-hub-dialog';
   if(indicatorView)dialog.dataset.view=pick||showQuarters&&!(ropView?ropController:strategicController)?.entryOpen?'choose':'report';else delete dialog.dataset.view;
   dialog.querySelector('header').className=indicatorView?'sat-head':'management-hub-header';
-  dialog.querySelector('[data-indicator-heading]').className=indicatorView?'sat-heading':'';
+  const headingCard=dialog.querySelector('[data-indicator-heading]');
+  headingCard.className=indicatorView?'sat-heading':'';
+  headingCard.innerHTML=(titleContext?'<span></span>':'')+'<h2 id="management-hub-title" tabindex="-1"></h2>';
+  if(titleContext){
+   dialog.dataset.headingKind=titleContext.kind;
+   dialog.querySelector('[data-indicator-heading]>span').textContent=titleContext.label;
+  }else delete dialog.dataset.headingKind;
   body.className=indicatorView?'management-hub-body sat-scroll':'management-hub-body';
   dialog.querySelector('footer').className=indicatorView?'management-hub-footer sat-footer':'management-hub-footer';
   back.className=indicatorView?'sat-secondary':'secondary-button';
@@ -212,16 +220,6 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   }
   dialog.querySelector('[data-hub-user]').textContent=['climateForm','stressForm','epidemiological'].includes(panel)?'Participação por grupo':displayName;
   dialog.querySelector('#management-hub-title').textContent=spec.title;
-  const headingCard=dialog.querySelector('[data-indicator-heading]');
-  let headingLabel=headingCard.querySelector('span');
-  if(titleContext){
-   dialog.dataset.headingKind=titleContext.kind;
-   if(!headingLabel){headingLabel=root.ownerDocument.createElement('span');headingCard.prepend(headingLabel);}
-   headingLabel.textContent=titleContext.label;
-  }else{
-   delete dialog.dataset.headingKind;
-   headingLabel?.remove();
-  }
   const folder=panelFolders[panel],activityActions=dialog.querySelector('[data-hub-activity-actions]');
   dialog.querySelector('#management-hub-title').setAttribute('data-folder-state',indicatorView&&panelFolderState(panel)==='active'?'':panelFolderState(panel)||'');
   activityActions.innerHTML='';
@@ -269,8 +267,9 @@ const indicatorHeading=(name,spec,indicatorView)=>{
    const allowed=itemNavigable(item);
    const buttonLabel=item.route==='training'&&fbPerformanceReleased?'Desempenho FB':item.label;
    const labelClass=item.subtitle?'management-hub-label management-hub-label--detail':'management-hub-label';
-   const subtitle=item.subtitle?'<small>'+item.subtitle+'</small>':'';
-   return folderButton(item.panel||item.route,'<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'"'+' data-folder-state="'+(state||'')+'"'+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="'+labelClass+'">'+buttonLabel+subtitle+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>');
+   const description=item.subtitle?' aria-describedby="hub-description-'+index+'"':'';
+   const subtitle=item.subtitle?'<small id="hub-description-'+index+'" aria-hidden="true">'+item.subtitle+'</small>':'';
+   return folderButton(item.panel||item.route,'<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'" data-folder-state="'+(state||'')+'"'+description+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="'+labelClass+'">'+buttonLabel+subtitle+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>');
   }).join('')+'</div>':'<div class="management-hub-empty">'+icon(spec.icon)+'<p>'+spec.message+'</p></div>';
   if(panel==='home'&&folderControls?.admin()){
    body.insertAdjacentHTML('beforeend',folderControls.otherFolders([
@@ -345,10 +344,9 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   const otherQuarter=panel==='otherIndicators'||spec.parent==='otherIndicators'&&panel!=='clientSatisfaction'||qualityQuarterlyIndicatorIds.includes(panel);
   if(showQuarters&&(panel==='results'||otherQuarter&&panel!=='otherIndicators')&&panelFolderAllowed('results')&&panelFolderAllowed(panel)&&folderAllowed('indicadores')){
    const button=document.createElement('button');
-   button.className='secondary-button';
+   button.className='indicator-analysis-link';
    button.type='button';
    button.textContent='Análises por período · Fases I e II';
-   button.style.cssText='display:block;width:100%;margin:var(--banner-control-gap) auto 0';
    button.onclick=()=>openQuarters(button,otherQuarter?'others':'',otherQuarter&&panel!=='otherIndicators'?panel:'',{},ticket);
    body.append(button);
   }

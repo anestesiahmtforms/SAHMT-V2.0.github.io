@@ -8,11 +8,6 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 .management-hub-header [data-hub-activity-actions]{grid-column:1/-1;justify-self:stretch;width:100%;min-width:0;box-sizing:border-box}
 .management-hub-user{min-width:0;justify-self:end;color:#143254;font-size:clamp(.65rem,2.4vw,.85rem);font-weight:900;line-height:1.25;text-align:right;overflow-wrap:anywhere}
 .management-hub-header h2{grid-column:1/-1;display:grid;place-items:center;min-height:44px;width:100%;margin:0;padding:6px 9px;border:2px solid #fff;border-radius:12px;background:linear-gradient(145deg,#2777ad,#0d3257);box-shadow:0 3px 0 rgba(8,31,52,.42),inset 0 1px 0 rgba(255,255,255,.5);color:#fff;font-size:clamp(1.1rem,5.2vw,1.8rem);font-weight:950;letter-spacing:.1em;line-height:1.1;text-align:center;text-transform:uppercase;overflow-wrap:anywhere}
-.management-hub-dialog[data-heading-kind] .management-hub-header [data-indicator-heading]{grid-column:1/-1;display:grid;gap:8px;padding:9px;border:1px solid #f0dfb4;border-radius:18px;background:linear-gradient(145deg,#fffaf0,#e9e2ce);box-shadow:0 5px 0 #9e834d,0 10px 18px #05263b22,inset 0 1px 0 #fff}
-.management-hub-dialog[data-heading-kind] .management-hub-header [data-indicator-heading]>span{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:9px;max-width:100%;margin:0 auto;color:#795b27;font-size:clamp(.65rem,2.2vw,.82rem);font-weight:900;letter-spacing:.15em;line-height:1.25;text-align:center;text-wrap:balance}
-.management-hub-dialog[data-heading-kind] .management-hub-header [data-indicator-heading]>span::before,.management-hub-dialog[data-heading-kind] .management-hub-header [data-indicator-heading]>span::after{content:"";display:block;flex:0 1 22px;height:2px;border-radius:2px;background:linear-gradient(90deg,#c59b48,#ead9a4)}
-.management-hub-dialog[data-heading-kind] .management-hub-header h2{grid-column:1/-1;border-color:#f4e5b8;background:linear-gradient(125deg,#0c4058,#126567 56%,#174c68);box-shadow:0 4px 0 #0b3042,inset 0 1px 0 #ffffff5c;font-size:clamp(1.06rem,4.5vw,1.65rem);letter-spacing:.075em;text-shadow:0 2px 2px #001f325c}
-.management-hub-dialog[data-heading-kind=indicator] .management-hub-header h2{font-size:clamp(1rem,4vw,1.45rem);letter-spacing:.045em}
 .management-hub-header h2:focus{outline:none}
 .management-hub-diamond{display:block;width:58px;height:58px;object-fit:contain;padding:3px;box-sizing:border-box;background:#fff;border:1px solid #fff;border-radius:9px;box-shadow:0 2px 4px #14325422}
 .management-hub-icon{display:block;flex:0 0 auto;width:30px;height:30px}
@@ -32,11 +27,6 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 .management-hub-label{flex:1;min-width:0;line-height:1.2;overflow-wrap:anywhere}
 .management-hub-label--detail{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .management-hub-label--detail small{display:block;color:#f4dfb4;font-size:clamp(.68rem,2.3vw,.82rem);font-weight:650;line-height:1.2;letter-spacing:.015em;text-shadow:0 1px 2px #00172866}
-.management-hub-dialog[data-panel="results"] .management-hub-grid{grid-auto-rows:minmax(74px,auto);gap:var(--banner-menu-gap,20px)}
-.management-hub-dialog[data-panel="results"] .management-hub-button{height:auto;min-height:74px;padding:12px 14px}
-.management-hub-dialog[data-panel="results"] .management-hub-label--detail{gap:6px;line-height:1.25}
-.management-hub-dialog[data-panel="results"] .management-hub-label--detail small{color:#fff7df;font-size:clamp(.84rem,2.8vw,.96rem);font-weight:800;line-height:1.3;letter-spacing:0;text-shadow:0 1px 2px #001728}
-@media(max-height:660px){.management-hub-dialog[data-panel="results"] .management-hub-grid{gap:12px}.management-hub-dialog[data-panel="results"] .management-hub-button{min-height:66px;padding:8px 12px}}
 .management-hub-arrow{display:grid;place-items:center;flex:0 0 26px;width:26px;height:26px;border:1px solid #e2c48777;border-radius:50%;background:#071f342e;color:#f6dfad;font-size:1.5rem;line-height:1;box-shadow:inset 0 1px 2px #0002}
 .management-hub-button:active:not(:disabled){transform:translateY(4px);box-shadow:0 2px 0 #08283e,0 3px 0 1px #b99c64,0 6px 10px #0b304830,inset 0 1px 0 #ffffff3d}
 .management-hub-button:focus-visible{outline:3px solid #c59942;outline-offset:5px}
@@ -396,3 +386,153 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
   border: 0;
   background: none;
 }
+
+
+/* O cartão de título e as linhas de navegação pertencem só aos indicadores. */
+dialog.management-hub-dialog[data-heading-kind][data-compact-menu] {
+  width:min(94vw, 34rem);
+  padding:clamp(10px, 2.8vw, 16px);
+  border:1px solid #adc7d4;
+  border-radius:24px;
+  background:linear-gradient(160deg, #f9fcfe, #e9f2f6);
+  box-shadow:0 18px 56px #001a3652, inset 0 1px white;
+}
+dialog.management-hub-dialog[data-heading-kind][data-compact-menu] .management-hub-body {
+  padding:3px 4px var(--banner-menu-gap,20px);
+  gap:var(--banner-gap,16px);
+}
+.management-hub-dialog[data-heading-kind] .management-hub-grid {
+  grid-template-columns:minmax(0,1fr);
+  grid-auto-rows:max-content;
+  gap:var(--banner-menu-gap,20px);
+}
+.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-button {
+  --tile-ink:#113953;
+  --tile-accent:#106964;
+  height:auto;
+  min-height:56px;
+  gap:clamp(8px,2.6vw,14px);
+  padding:11px clamp(9px,2.7vw,15px);
+  border:1px solid #c1d6df;
+  border-radius:16px;
+  color:var(--tile-ink);
+  background:#fff;
+  box-shadow:0 3px 0 #b7ccd7,0 6px 12px #0b38580c;
+  text-shadow:none;
+  text-transform:none;
+}
+.management-hub-dialog[data-heading-kind] .management-hub-button[data-folder-state=active] {
+  --folder-background:linear-gradient(108deg,#f4faff,#e2f1ff);
+  --folder-border:#a3c9e2;
+  --folder-text:var(--tile-ink);
+}
+.management-hub-dialog[data-heading-kind] .management-hub-button[data-folder-state=inactive] {
+  --folder-background:linear-gradient(108deg,#fff8e5,#ffedbb);
+  --tile-accent:#885515;
+  box-shadow:0 3px 0 #d9bc7c,0 6px 12px #513a100a;
+}
+.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-label {
+  display:grid;
+  gap:4px;
+  min-width:0;
+  text-align:left;
+  text-wrap:pretty;
+  font-size:clamp(.93rem,3.4vw,1.04rem);
+  font-weight:760;
+  line-height:1.28;
+  letter-spacing:0;
+}
+.management-hub-dialog[data-heading-kind] .management-hub-label--detail small {
+  color:inherit;
+  text-shadow:none;
+  font-size:clamp(.84rem,3vw,.93rem);
+  font-weight:500;
+  line-height:1.35;
+  letter-spacing:0;
+}
+.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-medallion {
+  width:40px;
+  height:40px;
+  flex:0 0 40px;
+  border-radius:12px;
+  background:linear-gradient(140deg,#113855,var(--tile-accent));
+  color:#fff;
+  border:1px solid #ffffff80;
+  box-shadow:0 3px 6px #0b385824;
+}
+.management-hub-dialog[data-heading-kind] .management-hub-medallion .management-hub-icon {width:24px;height:24px}
+.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-arrow {
+  background:none;
+  color:var(--tile-accent);
+  box-shadow:none;
+  flex:0 0 9px;
+  width:9px;
+  height:9px;
+  margin-inline:2px 4px;
+  border:solid currentColor;
+  border-width:2px 2px 0 0;
+  border-radius:1px;
+  transform:rotate(45deg);
+  font-size:0;
+}
+.management-hub-dialog[data-heading-kind] .management-hub-button:disabled .management-hub-medallion {filter:grayscale(1)}
+.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-button:focus-visible {outline:3px solid #00736f;outline-offset:0}
+.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-button:active:enabled {transform:translateY(2px);box-shadow:0 1px 0 #94b2c3}
+.management-hub-dialog[data-heading-kind] .management-hub-footer button[data-hub-back] {
+  margin:auto;
+  width:min(100%,15rem);
+  min-height:44px;
+  border:1px solid #96b5c7;
+  border-radius:13px;
+  color:#133d59;
+  background:linear-gradient(160deg,#fff,#dbeaf1);
+  box-shadow:0 2px 0 #a8bfcb;
+  font-size:.96rem;
+  font-weight:800;
+  letter-spacing:.035em;
+}
+@media(hover:hover) {
+  .management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-button:enabled:hover {
+    filter:none;
+    box-shadow:0 3px 0 #138281,0 6px 14px #0c526420,inset 0 0 0 1px #138281;
+  }
+}
+@media(max-width:420px) {
+  .management-hub-dialog[data-heading-kind] .folder-switch-row .management-hub-arrow {display:none}
+  .management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-medallion {flex-basis:32px;height:32px;border-radius:10px}
+  .management-hub-dialog[data-heading-kind] .management-hub-medallion .management-hub-icon {width:21px;height:21px}
+}
+
+.management-hub-dialog[data-heading-kind] .management-hub-body > .indicator-analysis-link {
+  flex-shrink:0;
+  width:100%;
+  cursor:pointer;
+  padding:10px 12px;
+  font:inherit;
+  margin:0 auto 3px;
+  min-height:48px;
+  border:1px solid #187b81;
+  border-radius:14px;
+  background:linear-gradient(112deg,#123d59,#08686b);
+  color:white;
+  box-shadow:0 3px 0 #08354c;
+  font-size:1rem;
+  font-weight:750;
+  letter-spacing:0;
+  text-transform:none;
+  text-shadow:none;
+}
+
+dialog.management-hub-dialog[data-compact-menu][data-heading-kind=group] {
+  padding-block:10px;
+  gap:var(--banner-control-gap,12px);
+}
+.management-hub-dialog[data-compact-menu][data-heading-kind=group] .management-hub-footer {padding-block:3px}
+.management-hub-dialog[data-compact-menu][data-heading-kind=group] .management-hub-header [data-indicator-heading] {
+  padding:10px;
+  gap:4px;
+}
+.management-hub-dialog[data-compact-menu][data-heading-kind=group] .management-hub-grid .management-hub-button {
+  padding-block:7px;
+}
+.management-hub-dialog[data-compact-menu][data-heading-kind=group] .management-hub-body {padding-bottom:10px}

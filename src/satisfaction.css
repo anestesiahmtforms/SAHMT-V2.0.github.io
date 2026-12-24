@@ -24,14 +24,100 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 :is(.sat-dialog,.sat-score,.sat-standalone) h3{font-size:1.19rem;line-height:1.28}
 :is(.sat-dialog,.sat-score,.sat-standalone) h4{font-size:1rem;color:var(--teal)}
 .sat-dialog .sat-head,.sat-dialog .sat-footer{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;gap:10px}
-.sat-dialog .sat-head,.sat-cover{background:linear-gradient(116deg,#11365a,#006562);color:white}
+.sat-cover{background:linear-gradient(116deg,#11365a,#006562);color:white}
 .sat-dialog .sat-head{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
-.sat-heading{grid-column:2;display:grid;gap:3px;text-align:center}
+.sat-heading{grid-column:2;display:grid;gap:6px;text-align:center}
 .sat-dialog .sat-heading:only-child{grid-column:1/-1}
-.sat-dialog .sat-heading h2{padding:10px 14px;border:1px solid #d4e2e2;border-radius:14px;background:linear-gradient(145deg,#f4fbf9,#e2eef0);box-shadow:0 4px 0 #c5d6d9,0 8px 14px #05263b18;font-size:clamp(1.08rem,4.3vw,1.28rem);line-height:1.2;font-weight:900;letter-spacing:.025em;text-wrap:balance;text-align:center}
-.sat-heading span{font-size:.76rem;color:#e5d39a;font-weight:850;letter-spacing:.12em;line-height:1.25;text-transform:uppercase}
-.sat-dialog[data-view=choose] .sat-heading span{grid-row:1;font-size:.75rem;letter-spacing:.08em;font-weight:700}
-.sat-dialog[data-view=choose] .sat-heading h2{font-size:1.19rem}
+
+/* Cartões de título comuns ao painel, às pastas e às análises. */
+@media screen {
+  .management-hub-dialog[data-heading-kind] .management-hub-header [data-indicator-heading],
+  dialog.sat-dialog > .sat-head,
+  dialog.sahmt-banner.ip > #quarter-title,
+  dialog.sahmt-banner.ip-required > #required-quarter-title {
+    grid-column:1/-1;
+    min-width:0;
+    margin:0;
+    padding:clamp(12px,2.1dvh,18px) clamp(12px,3.5vw,22px);
+    border:1px solid #508a9e;
+    border-radius:17px;
+    color:#fff;
+    background:
+      linear-gradient(90deg,transparent,#62e4df 35%,#ffe5a1 65%,transparent) center bottom / 58% 3px no-repeat,
+      radial-gradient(ellipse at 100% 0%,#0d938c75,transparent 55%),
+      repeating-linear-gradient(120deg,#91edff09 0 1px,transparent 1px 16px),
+      linear-gradient(116deg,#0a233e,#103e59 52%,#075b62);
+    box-shadow:inset 0 1px #ffffff25,0 3px 0 #0a2e44,0 7px 16px #12394d1a;
+    text-align:center;
+    text-wrap:balance;
+    overflow-wrap:anywhere;
+    font-size:clamp(1.1rem,4.3vw,1.48rem);
+    font-weight:800;
+    line-height:1.22;
+  }
+  .management-hub-dialog[data-heading-kind] .management-hub-header [data-indicator-heading] {
+    display:grid;
+    gap:6px;
+  }
+  dialog.sat-dialog > .sat-head {
+    margin:10px 10px 2px;
+    border-radius:15px;
+  }
+  .management-hub-dialog[data-heading-kind] .management-hub-header [data-indicator-heading] > h2,
+  .sat-dialog .sat-heading h2 {
+    --folder-background:transparent;
+    --folder-border:transparent;
+    --folder-text:#fff;
+    min-height:0;
+    margin:0;
+    padding:0;
+    border:0;
+    color:white;
+    background:none;
+    box-shadow:none;
+    text-align:center;
+    text-transform:none;
+    text-wrap:balance;
+    font-size:clamp(1.12rem,4.45vw,1.48rem);
+    font-weight:800;
+    letter-spacing:-.012em;
+    line-height:1.2;
+  }
+  .management-hub-dialog[data-heading-kind] [data-indicator-heading] > h2[data-folder-state=inactive] {--folder-text:#ffe2a1}
+  .management-hub-dialog[data-heading-kind=portfolio] .management-hub-header [data-indicator-heading] > h2 {
+    font-size:clamp(1.32rem,5.5vw,1.82rem);
+    font-weight:850;
+    letter-spacing:-.025em;
+  }
+  .management-hub-dialog[data-heading-kind] .management-hub-header [data-indicator-heading] > span,
+  .sat-dialog .sat-heading > span {
+    color:#a1f5ea;
+    text-align:center;
+    text-transform:uppercase;
+    text-wrap:balance;
+    font-size:clamp(.7rem,2.5vw,.8rem);
+    font-weight:750;
+    letter-spacing:.095em;
+    line-height:1.35;
+  }
+  .sat-dialog:not(.sat-fixed) .sat-heading > span {grid-row:1}
+  .sat-dialog .sat-heading h2[tabindex="-1"]:focus {outline:none}
+  .sat-dialog .sat-heading > span:empty {display:none}
+  dialog.sat-dialog.sat-fixed > .sat-head {margin:0;padding:8px 12px;border-radius:0;box-shadow:none}
+  .sat-dialog.sat-fixed .sat-heading {gap:3px 9px}
+  .sat-dialog.sat-fixed .sat-heading > span {text-transform:none;letter-spacing:0}
+  @media(max-height:510px) {
+    dialog.sat-dialog > .sat-head,
+    .management-hub-dialog[data-heading-kind] .management-hub-header [data-indicator-heading],
+    dialog.sahmt-banner.ip > #quarter-title,
+    dialog.sahmt-banner.ip-required > #required-quarter-title {padding:7px 10px;gap:3px}
+    dialog.sat-dialog > .sat-head {margin:5px 6px 1px}
+    .management-hub-dialog[data-heading-kind] .management-hub-header [data-indicator-heading] > h2,
+    .sat-dialog .sat-heading h2 {font-size:1.04rem}
+    .sat-dialog .sat-heading {gap:3px}
+    dialog.sat-dialog.sat-fixed > .sat-head {padding:5px 9px}
+  }
+}
 .sat-dialog :is(.sat-cover,.sat-paper section,.sat-box) :is(h2,h3,h4){text-align:center;text-wrap:balance}
 .sat-dialog .sat-cover .sat-edition{justify-self:center}
 .sat-dialog .sat-end{gap:var(--banner-gap,16px)}
@@ -177,8 +263,6 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
  .sat-dialog .sat-footer,.sat-dialog .sat-head{padding:10px 12px}
  .sat-dialog .sat-footer button{font-size:.91rem;padding:9px}
  .sat-dialog .sat-head{padding-inline:8px}
- .sat-dialog .sat-heading h2,.sat-dialog[data-view=choose] .sat-heading h2{font-size:1rem}
- .sat-dialog .sat-heading span{font-size:.8rem}
  .sat-dialog .sat-semesters button{padding:10px 6px;font-size:.94rem}
  .sat-dialog .sat-results h3{font-size:1.07rem}
  .sat-dialog .sat-results .sat-person{font-size:.875rem;column-gap:6px}
@@ -322,8 +406,6 @@ dialog.ip-required.sahmt-banner .sahmt-banner-controls button{height:auto;paddin
 }
 
 .sat-dialog[data-mandatory-directory] .sat-scroll{grid-template-columns:minmax(0,1fr)}
-.sat-dialog .sat-heading h2{color:#123b50}
-dialog.sahmt-banner.ip[data-view=report]>h2{display:grid;place-items:center;min-height:50px;margin:0 0 6px;padding:10px 14px;border:2px solid #f4e5b8;border-radius:16px;background:linear-gradient(125deg,#0c4058,#126567 56%,#174c68);box-shadow:0 5px 0 #0b3042,0 9px 16px #05263b22;color:#fff;font-size:clamp(1.05rem,4.5vw,1.5rem);font-weight:950;letter-spacing:.055em;line-height:1.2;text-align:center;text-wrap:balance}
 .sat-dialog[data-mandatory-directory] .sat-indicators{grid-template-columns:minmax(0,1fr)}
 .sat-dialog[data-mandatory-directory] button[data-mandatory-quarter]{display:grid;gap:3px}
 .sat-dialog[data-mandatory-directory] :is(button,select){margin:0}
@@ -334,3 +416,73 @@ dialog.sahmt-banner.ip[data-view=report]>h2{display:grid;place-items:center;min-
 .qm-module[hidden]{display:none}
 
 .sat-paper .sat-bar[data-missing] strong{color:#586b75;font-weight:500}
+
+
+@media screen {
+  .sat-dialog .sat-indicators button.sat-primary:enabled,
+  .sat-dialog .sat-semesters button.sat-primary:enabled {
+    background:linear-gradient(114deg,#113957,#095f68);
+    color:#fff;
+    border:1px solid #2c7384;
+    border-radius:14px;
+    box-shadow:inset 0 1px #ffffff21,0 3px 0 #0c344b,0 6px 10px #10385012;
+    font-weight:700;
+    padding-block:13px;
+  }
+  .sat-dialog .sat-indicators button.sat-primary:disabled {border-radius:14px;color:#455d6c}
+  .sat-dialog .sat-indicators button.sat-primary small {color:inherit;font-variant-numeric:tabular-nums}
+  .sat-dialog:not(.sat-fixed) .sat-footer button:only-child {
+    background:linear-gradient(160deg,#fff,#dbeaf1);
+    border:1px solid #96b5c7;
+    border-radius:13px;
+    color:#133d59;
+    box-shadow:0 2px 0 #a8bfcb;
+    font-weight:800;
+  }
+  .sat-dialog .sat-paper .sat-cover {
+    color:#fff;
+    background:linear-gradient(115deg,#0e304d,#075f68);
+    border-color:#468394;
+    gap:10px;
+  }
+  .sat-dialog .sat-cover .sat-edition {
+    background:#d6f7ef;
+    color:#074c50;
+    border-radius:20px;
+    padding:4px 14px;
+  }
+  .sat-dialog .sat-paper .sat-cover h2 {
+    color:white;
+    font-size:clamp(1.22rem,4.5vw,1.68rem);
+    font-weight:800;
+    line-height:1.24;
+    letter-spacing:-.015em;
+  }
+  .sat-dialog .sat-paper .sat-cover p {color:#ecfbff;text-align:center}
+  .sat-dialog .sat-paper section > h3,
+  .sat-dialog .sat-end > h3,
+  .sat-dialog .sat-pick > h3,
+  .sat-dialog.ip [data-analysis] h3 {
+    color:#123e56;
+    text-align:center;
+    text-wrap:balance;
+    font-weight:800;
+    line-height:1.28;
+  }
+  .sat-dialog .sat-paper section > h3::after,
+  .sat-dialog .sat-end > h3::after {
+    content:"";
+    display:block;
+    margin:9px auto 0;
+    width:56px;
+    height:3px;
+    border-radius:3px;
+    background:linear-gradient(90deg,#08787b 70%,#dab25e 70%);
+  }
+  .sat-dialog .sat-end button.sat-phase {
+    border-radius:15px;
+    box-shadow:inset 0 1px #ffffff45,0 3px 0 #163e531f;
+    text-wrap:balance;
+  }
+  .sat-dialog .sat-end button.sat-phase :is(small,span) {color:inherit}
+}

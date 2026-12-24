@@ -3,6 +3,11 @@ import {QMENTUM_DISPLAY_TITLE} from './qmentum-catalog.js';
 import {STRATEGIC_INDICATORS as strategicIndicators} from './strategic-indicator-catalog.js';
 
 const paths={
+ quality:'M12 2 4 5v6c0 5 3.5 8.8 8 11 4.5-2.2 8-6 8-11V5ZM8 11l3 3 5-6',
+ essential:'M2 12h5l3-8 4 16 3-8h5M5 7a9 9 0 0 1 14 0M5 17a9 9 0 0 0 14 0',
+ strategy:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l6-6M18 6V3l3-2v4l-3 1',
+ practice:'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 12l1 1 2-2M14 12h2M8 17l1 1 2-2M14 17h2',
+ portfolio:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  groups:'M3 7h18v14H3zM7 7V3h10v4M7 12h10M7 16h7',
  performance:'m3 17 6-6 4 3 8-10M15 4h6v6M3 21h18',
  records:'M5 3h14v18H5zM9 7h6M9 11h6M9 15h6',
@@ -63,12 +68,12 @@ export const governancePanels={
   title,icon:'indicators',parent:'strategicIndicators',access:'records'
  }])),
 results:{title:'Painel de Indicadores SAHMT',icon:'results',parent:'home',items:[
-  {label:'Qualidade Assistencial',subtitle:'Experiência, resultados e melhoria',icon:'results',panel:'qualityIndicators',access:'satisfactionResults'},
-  {label:'Gestão Administrativa',subtitle:'Pessoas, processos e desenvolvimento',icon:'groups',panel:'administrativeIndicators',access:'peopleIndicators'},
-  {label:QMENTUM_DISPLAY_TITLE,subtitle:'Obrigatórios · qualidade e segurança',icon:'indicators',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
-  {label:'Estratégia Institucional',subtitle:'Metas e resultados do planejamento',icon:'indicators',panel:'strategicIndicators',access:'records'},
-  {label:'Práticas Organizacionais (ROPs)',subtitle:'Segurança e conformidade',icon:'indicators',panel:'ropIndicators',access:'records'},
-  {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}
+  {label:'Qualidade Assistencial',subtitle:'Experiência, resultados e melhoria',icon:'quality',panel:'qualityIndicators',access:'satisfactionResults'},
+  {label:'Gestão Administrativa',subtitle:'Pessoas, processos e desenvolvimento',icon:'climate',panel:'administrativeIndicators',access:'peopleIndicators'},
+  {label:QMENTUM_DISPLAY_TITLE,subtitle:'Obrigatórios · qualidade e segurança',icon:'essential',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
+  {label:'Estratégia Institucional',subtitle:'Metas e resultados do planejamento',icon:'strategy',panel:'strategicIndicators',access:'records'},
+  {label:'Práticas Organizacionais (ROPs)',subtitle:'Segurança e conformidade',icon:'practice',panel:'ropIndicators',access:'records'},
+  {label:'OUTROS INDICADORES - SAHMT',subtitle:'Mapa de risco, relatórios e plano de segurança',icon:'portfolio',panel:'otherIndicators',access:'clientSatisfaction'}
  ]},
  qualityIndicators:{title:'Qualidade Assistencial',icon:'results',parent:'results',access:'satisfactionResults',items:[
   {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'},
