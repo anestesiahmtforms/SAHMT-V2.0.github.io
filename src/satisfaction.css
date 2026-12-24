@@ -28,7 +28,7 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-dialog .sat-head{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px}
 .sat-heading{grid-column:2;display:grid;gap:3px;text-align:center}
 .sat-dialog .sat-heading:only-child{grid-column:1/-1}
-.sat-dialog .sat-heading h2{font-size:clamp(1.08rem,4.3vw,1.28rem);line-height:1.2;font-weight:900;letter-spacing:.025em;text-wrap:balance;text-align:center}
+.sat-dialog .sat-heading h2{padding:10px 14px;border:1px solid #d4e2e2;border-radius:14px;background:linear-gradient(145deg,#f4fbf9,#e2eef0);box-shadow:0 4px 0 #c5d6d9,0 8px 14px #05263b18;font-size:clamp(1.08rem,4.3vw,1.28rem);line-height:1.2;font-weight:900;letter-spacing:.025em;text-wrap:balance;text-align:center}
 .sat-heading span{font-size:.76rem;color:#e5d39a;font-weight:850;letter-spacing:.12em;line-height:1.25;text-transform:uppercase}
 .sat-dialog[data-view=choose] .sat-heading span{grid-row:1;font-size:.75rem;letter-spacing:.08em;font-weight:700}
 .sat-dialog[data-view=choose] .sat-heading h2{font-size:1.19rem}
@@ -322,6 +322,8 @@ dialog.ip-required.sahmt-banner .sahmt-banner-controls button{height:auto;paddin
 }
 
 .sat-dialog[data-mandatory-directory] .sat-scroll{grid-template-columns:minmax(0,1fr)}
+.sat-dialog .sat-heading h2{color:#123b50}
+dialog.sahmt-banner.ip[data-view=report]>h2{display:grid;place-items:center;min-height:50px;margin:0 0 6px;padding:10px 14px;border:2px solid #f4e5b8;border-radius:16px;background:linear-gradient(125deg,#0c4058,#126567 56%,#174c68);box-shadow:0 5px 0 #0b3042,0 9px 16px #05263b22;color:#fff;font-size:clamp(1.05rem,4.5vw,1.5rem);font-weight:950;letter-spacing:.055em;line-height:1.2;text-align:center;text-wrap:balance}
 .sat-dialog[data-mandatory-directory] .sat-indicators{grid-template-columns:minmax(0,1fr)}
 .sat-dialog[data-mandatory-directory] button[data-mandatory-quarter]{display:grid;gap:3px}
 .sat-dialog[data-mandatory-directory] :is(button,select){margin:0}
