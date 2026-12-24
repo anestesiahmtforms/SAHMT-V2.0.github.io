@@ -269,14 +269,14 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
  assert.equal(h.dialog.dataset.panel,'ropIndicators');
 });
 
-test('client satisfaction is discoverable to the team and returns one banner at a time',()=>{
- const h=hub({clientSatisfaction:true},'records');
+test('client satisfaction appears only under quality indicators',()=>{
+ const h=hub({clientSatisfaction:true,satisfactionResults:true},'records');
  assert.equal(h.dialog.dataset.panel,'results');
  clickItem(h,5);
  assert.equal(h.dialog.dataset.panel,'otherIndicators');
- assert.equal(panels.otherIndicators.items.length,6);
+ assert.equal(panels.otherIndicators.items.length,5);
+ assert.equal(panels.otherIndicators.items.some(item=>item.panel==='clientSatisfaction'),false);
  for(const [index,item] of panels.otherIndicators.items.entries()){
-  if(index===0)continue;
   clickItem(h,index);
   assert.equal(h.dialog.dataset.panel,item.panel);
   assert.equal(h.dialog.dataset.indicatorPanel,'detail');
@@ -284,12 +284,11 @@ test('client satisfaction is discoverable to the team and returns one banner at 
   h.handlers['back-click']();
   assert.equal(h.dialog.dataset.panel,'otherIndicators');
  }
- clickItem(h,0);
- assert.equal(h.dialog.dataset.panel,'clientSatisfaction');
- clickItem(h,0);
- assert.equal(h.dialog.dataset.panel,'clientSatisfaction2026');
  h.handlers['back-click']();
- assert.equal(h.dialog.dataset.panel,'clientSatisfaction');
+ assert.equal(h.dialog.dataset.panel,'results');
+ clickItem(h,0);
+ assert.equal(h.dialog.dataset.panel,'qualityIndicators');
+ assert.equal(panels.qualityIndicators.items[0].label,'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT');
  assert.equal(hub({},'clientSatisfaction2026').dialog.dataset.panel,'home');
 });
 
