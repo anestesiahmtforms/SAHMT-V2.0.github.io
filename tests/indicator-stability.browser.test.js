@@ -51,6 +51,12 @@ async function open(t){
   await page.getByRole('button',{name:'Clima',exact:true}).waitFor();
   return {page,errors};
 }
+test('Gestão Administrativa abre a seleção do indicador e volta ao painel',async t=>{
+  const {page}=await open(t);
+  assert.equal(await page.locator('#sat-title').textContent(),'Indicadores da Gestão Administrativa');
+  await page.getByRole('button',{name:'Voltar',exact:true}).click();
+  await page.waitForURL('**/#/management-hub/results');
+});
 test('Uma atualização alheia não apaga o relatório, a fase nem a alternativa escolhida',async t=>{
   const {page,errors}=await open(t);
   await page.getByLabel('Ano',{exact:true}).fill('2026');

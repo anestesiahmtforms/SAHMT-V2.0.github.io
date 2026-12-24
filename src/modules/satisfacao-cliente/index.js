@@ -82,7 +82,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
   const yearGroup=make('div','','sat-year');
   yearGroup.append(yearLabel);
   attachYearPicker(year,{startCurrent:true});
-  const parent=indicators?'#/management-hub/administrativeIndicators':'#/management-hub/qualityIndicators';
+  const parent=indicators?'#/management-hub/results':'#/management-hub/qualityIndicators';
   const exit=()=>{if(quarterly)return quarterly.close();if(isCurrent())doc.defaultView.location.hash=requiredPhase?(requiredPhase.menu||'#/home'):parent;};
   function back(){
     if(screen==='choose')return exit();
@@ -151,8 +151,8 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     returnScroll=0;
     modal.dataset.view=screen;
     status.textContent='';
-    title.textContent=indicators?'INDICADORES-GESTÃO DE PESSOAS':'Pesquisa de Satisfação do Cliente';
-    edition.textContent=indicators?'GESTÃO ADMINISTRATIVA · SAHMT':'QUALIDADE ASSISTENCIAL · SAHMT';
+    title.textContent=indicators?'Indicadores da Gestão Administrativa':'Pesquisa de Satisfação do Cliente';
+    edition.textContent=indicators?'PAINEL DE INDICADORES · SAHMT':'QUALIDADE ASSISTENCIAL · SAHMT';
     navigation();
     const pick=make('section','','sat-pick');
     const label=make('h3',indicators?'Resultados gerais':'Semestre');

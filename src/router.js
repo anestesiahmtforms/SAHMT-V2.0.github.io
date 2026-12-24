@@ -17,6 +17,8 @@ export function isAppUpdateRequired(doc=globalThis.document) {
 
 export function currentRoute() {
   const path = location.hash.replace(/^#\/?/, '');
+  // Preserve bookmarks to the former one-button menu.
+  if(path==='management-hub/administrativeIndicators'&&routes.has('modulo/indicadores-pessoas'))return 'modulo/indicadores-pessoas';
   let route = path.startsWith('modulo/') ? path : path.split('/')[0] || 'home';
   if(path.startsWith('modulo/')&&path.includes('?required='))route=phaseOneLink(location.hash)?.route||route;
   route=canonicalRoute(route);
@@ -29,7 +31,7 @@ export async function navigate(route, {panel} = {}) {
   if (!routes.has(route)||isAppUpdateRequired()) return;
   const generation=++navigationGeneration,sourceHash=location.hash;
   const isCurrent=()=>generation===navigationGeneration&&location.hash===sourceHash&&!isAppUpdateRequired();
-  const suffix = route === 'management-hub' && ['records', 'strategicIndicators', 'indicators', 'results', 'qualityIndicators', 'administrativeIndicators', 'surveys', 'enquetes', 'consultations', 'institutional', 'general', 'tools', 'neuroaxis', 'frail', 'anestheticPorte', 'mallampati', 'vacations2027', 'managementGroups', 'peopleManagement'].includes(panel)
+  const suffix = route === 'management-hub' && ['records', 'strategicIndicators', 'indicators', 'results', 'qualityIndicators', 'surveys', 'enquetes', 'consultations', 'institutional', 'general', 'tools', 'neuroaxis', 'frail', 'anestheticPorte', 'mallampati', 'vacations2027', 'managementGroups', 'peopleManagement'].includes(panel)
     ? '/' + panel : route === 'functional' && ['activities','dosimetry'].includes(panel) ? '/'+panel
     : route === 'functional-evaluation' && panel === 'pessoas' ? '/pessoas' : '';
   if (deployment.target === 'FB' && !['management','training'].includes(route)) {

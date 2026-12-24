@@ -37,7 +37,6 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  const toolsAllowed=()=>access.institutionalSurveys===true;
 const indicatorGroups={
  qualityIndicators:'EXPERIÊNCIA · RESULTADOS · MELHORIA',
- administrativeIndicators:'PESSOAS · PROCESSOS · DESENVOLVIMENTO',
  strategicIndicators:'METAS · RESULTADOS · EVOLUÇÃO INSTITUCIONAL',
  ropIndicators:'SEGURANÇA · PRÁTICAS · CONFORMIDADE',
  clientSatisfaction:'PESQUISA · QUALIDADE ASSISTENCIAL'
@@ -179,7 +178,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   if(folderControls)while(panel!=='home'&&!panelFolderAllowed(panel))panel=panels[panel].parent||'home';
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
-  if(['home','surveys','enquetes','consultations','tools','managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators'].includes(panel)||spec.periodicity)dialog.dataset.compactMenu='';
+  if(['home','surveys','enquetes','consultations','tools','managementGroups','peopleManagement','results','qualityIndicators'].includes(panel)||spec.periodicity)dialog.dataset.compactMenu='';
   else delete dialog.dataset.compactMenu;
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
   const ropView=isRopPanel(panel)&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
@@ -253,7 +252,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   dialog.querySelector('[data-hub-heading-icon]').innerHTML=panel==='home'?'<img class="management-hub-diamond" src="'+assetBase+'assets/selo-qga-accredited-qmentum-diamond.png" alt="Diamond Qmentum" width="88" height="88" decoding="async">':icon(spec.icon);
   body.innerHTML=spec.items?'<div class="management-hub-grid">'+spec.items.map((entry,index)=>{
    const item=resolveItem(entry);
-   if(['results','qualityIndicators','administrativeIndicators'].includes(panel)&&!folderControls?.admin()&&
+   if(['results','qualityIndicators'].includes(panel)&&!folderControls?.admin()&&
       (!itemAllowed(item)||!panelFolderAllowed(item.panel||item.route)))return '';
    if(item.access==='functional'&&access.functional!==true&&!folderControls?.admin())return '';
    if(item.access==='assignedGroups'&&access.assignedGroups!==true)return '';
@@ -288,7 +287,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
    if(panels.enquetes.items.some(itemNavigable))refreshActivityProgress(ticket);
    else body.innerHTML='<p class="management-hub-empty" role="status">Nenhuma pesquisa disponível para o seu perfil.</p>';
   }
-  if(['results','qualityIndicators','administrativeIndicators'].includes(panel)&&!folderControls?.admin()&&
+  if(['results','qualityIndicators'].includes(panel)&&!folderControls?.admin()&&
      (!panelFolderAllowed(panel)||!spec.items.map(resolveItem).some(item=>itemAllowed(item)&&panelFolderAllowed(item.panel||item.route)))) {
    body.innerHTML='<p class="management-hub-empty" role="status">Não há resultados disponíveis para este acesso.</p>';
   }

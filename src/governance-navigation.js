@@ -44,7 +44,7 @@ export const governancePanels={
  }])),
 results:{title:'Painel de Indicadores SAHMT',icon:'results',parent:'home',items:[
   {label:'Qualidade Assistencial',subtitle:'Pesquisas, riscos e segurança do paciente',icon:'quality',panel:'qualityIndicators',access:'satisfactionResults'},
-  {label:'Gestão Administrativa',subtitle:'Pessoas, processos e desenvolvimento',icon:'climate',panel:'administrativeIndicators',access:'peopleIndicators'},
+  {label:'Gestão Administrativa',subtitle:'Pessoas, processos e desenvolvimento',icon:'climate',route:'modulo/indicadores-pessoas',access:'peopleIndicators'},
   {label:QMENTUM_DISPLAY_TITLE,subtitle:'Obrigatórios · qualidade e segurança',icon:'essential',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
   {label:'Estratégia Institucional',subtitle:'Metas e resultados do planejamento',icon:'strategy',panel:'strategicIndicators',access:'records'},
   {label:'Práticas Organizacionais (ROPs)',subtitle:'Segurança e conformidade',icon:'practice',panel:'ropIndicators',access:'records'}
@@ -61,9 +61,6 @@ results:{title:'Painel de Indicadores SAHMT',icon:'results',parent:'home',items:
   title,icon,parent:'qualityIndicators',access:'clientSatisfaction',periodicity:otherIndicatorPeriodicity[panel],
   message:otherPeriodLabels[otherIndicatorPeriodicity[panel]]+'. Consulte os resultados e as Fases I e II por período.'
  }])),
- administrativeIndicators:{title:'Gestão Administrativa',icon:'groups',parent:'results',access:'peopleIndicators',items:[
-  {label:'INDICADORES-GESTÃO DE PESSOAS',icon:'groups',route:'modulo/indicadores-pessoas',access:'peopleIndicators'}
- ]},
  surveys:{title:'PESQUISAS - SAHMT',icon:'surveys',parent:'home',items:[
   {label:'PESQUISAS',icon:'surveys',panel:'enquetes'},
   {label:'CONSULTAS DE ESCALAS',icon:'calendar',panel:'consultations'},
@@ -108,7 +105,7 @@ Object.assign(governancePanelFolders,{
  managementGroups:'gestao',peopleManagement:'gestao/area-gestao-de-pessoas',
  'functional-evaluation':'gestao/area-gestao-de-pessoas/avaliacao',
  // Each new category uses its report's existing switch, including prior suspensions.
- qualityIndicators:'indicadores/satisfacao-cliente',administrativeIndicators:'indicadores/gestao-pessoas',
+ qualityIndicators:'indicadores/satisfacao-cliente',
  'modulo/satisfacao-cliente':'indicadores/satisfacao-cliente',
  'modulo/indicadores-pessoas':'indicadores/gestao-pessoas',
  enquetes:'consultas/enquetes',consultations:'consultas/escalas',tools:'consultas/pesquisas/ferramentas',

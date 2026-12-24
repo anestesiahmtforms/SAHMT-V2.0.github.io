@@ -120,7 +120,7 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
    await show('results',role);
    for(const [panel,title,route] of [
     ['qualityIndicators','Qualidade Assistencial','modulo/satisfacao-cliente'],
-    ['administrativeIndicators','Gestão Administrativa','modulo/indicadores-pessoas']]){
+    ['results','Gestão Administrativa','modulo/indicadores-pessoas']]){
     const centered=async()=>{
      const view=await page.locator('dialog[open]').evaluate(el=>{
       const r=el.getBoundingClientRect(),body=el.querySelector('.management-hub-body');
@@ -141,9 +141,9 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
     assert.equal(await page.locator('dialog[open]').getAttribute('data-panel'),panel);
     await centered();
     if(process.env.SAHMT_FOLDER_SHOTS&&width===320)await page.screenshot({path:'.local-preview/indicator-'+panel+'-'+role+'-'+engine.name()+'.png'});
-    await page.locator('[data-hub-item="0"]').click();
+    if(panel!=='results')await page.locator('[data-hub-item="0"]').click();
     assert.equal(await page.evaluate(()=>window.routes.at(-1)),route);
-    await page.locator('[data-hub-back]').click();
+    if(panel!=='results')await page.locator('[data-hub-back]').click();
     assert.equal(await page.locator('dialog[open]').getAttribute('data-panel'),'results');
    }
   }

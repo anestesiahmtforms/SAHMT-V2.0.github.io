@@ -1,0 +1,455 @@
+/* Mesma paleta da Governança. Somente a interface em tela, sem alterar a impressão. */
+@media screen {
+  .app-shell:is(.app-shell--checklist,.app-shell--schedule,.app-shell--labels,.app-shell--events),
+  body:has(.app-shell--occurrences) {
+    background:linear-gradient(155deg,#061d32,#0c314c 60%,#103d54)!important;
+  }
+  .app-shell:is(.app-shell--labels,.app-shell--schedule,.app-shell--checklist,.app-shell--events) > :is(.topbar,.app-footer) {
+    background:transparent!important;
+    border:0;
+    box-shadow:none;
+    color:#d9eaf5!important;
+  }
+  .app-shell:is(.app-shell--labels,.app-shell--schedule,.app-shell--checklist,.app-shell--events,.app-shell--occurrences) .identity-card {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr);
+    grid-template-rows:auto auto;
+    place-items:center stretch;
+    gap:9px 12px;
+    box-sizing:border-box;
+    min-height:0;
+    padding:10px 12px 14px;
+    border:1px solid #acccdc;
+    border-radius:21px;
+    background:var(--gov-surface)!important;
+    box-shadow:0 5px 16px #001a3633;
+  }
+  .app-shell.app-shell--occurrences .identity-card {
+    padding:0 0 4px;
+    border:0;
+    box-shadow:none;
+    background:none;
+  }
+  .app-shell:is(.app-shell--labels,.app-shell--schedule,.app-shell--checklist,.app-shell--events,.app-shell--occurrences) .identity-card .brand {
+    grid-area:1/1;
+    flex-direction:row;
+    justify-content:start;
+    display:flex;
+    align-items:center;
+    gap:7px;
+    color:#133953;
+    font-size:.8rem;
+    letter-spacing:.04em;
+    margin:0;
+    padding:0;
+    min-height:0;
+    background:transparent;
+    box-shadow:none;
+  }
+  .app-shell .identity-card:has(.events-header-operational) .brand img {width:36px;height:36px;border-radius:9px}
+  .app-shell .identity-card:has(.events-header-operational) .brand span {color:#0b6269;font-size:.74rem;text-shadow:none}
+  .app-shell .identity-card:has(.events-header-operational) .identity-card__user-row {
+    grid-area:1/2;
+    display:flex;
+    align-items:center;
+    justify-content:flex-end;
+    gap:6px;
+    width:100%;
+    min-width:0;
+    padding:0;
+  }
+  .app-shell .identity-card:has(.events-header-operational) .identity-card__user {
+    font-size:clamp(.77rem,3vw,.94rem);
+    font-weight:750;
+    line-height:1.23;
+    color:#113953;
+    text-align:right;
+    overflow-wrap:anywhere;
+    text-shadow:none;
+  }
+  .app-shell:is(.app-shell--labels,.app-shell--schedule,.app-shell--checklist,.app-shell--events,.app-shell--occurrences) .identity-card > .events-header-operational,
+  :is(.app-shell--schedule,.app-shell--labels,.app-shell--checklist,.app-shell--events,.app-shell--occurrences)
+  :is(.occurrence-dialog__header,.checklist-report-dialog__header,.event-report-dialog__header,.label-entry-dialog>header,.label-camera-dialog>header,
+      #schedule-contact-heading,#schedule-event-choice>h3,.event-launch-dialog>header,#checklist-station-title,#checklist-confirmation-title,#checklist-maintenance-title) {
+    box-sizing:border-box;
+    border:1px solid #508a9e;
+    border-radius:15px;
+    color:white;
+    background:var(--gov-title);
+    box-shadow:var(--gov-title-shadow);
+    font-size:clamp(1rem,3.95vw,1.28rem);
+    line-height:1.18;
+    font-weight:800;
+    letter-spacing:.005em;
+    padding:clamp(7px,1.4dvh,12px) 10px;
+    text-align:center;
+    text-shadow:none;
+    text-wrap:balance;
+    overflow-wrap:anywhere;
+  }
+  .app-shell:is(.app-shell--labels,.app-shell--schedule,.app-shell--checklist,.app-shell--events,.app-shell--occurrences) .identity-card > .events-header-operational {
+    grid-area:2/1/3/-1;
+    display:block;
+    width:100%;
+    min-height:0;
+    margin:0;
+    font-size:clamp(1.18rem,5vw,1.55rem);
+    padding-block:clamp(10px,1.8dvh,15px);
+  }
+  .app-shell.app-shell--occurrences .identity-card > .occurrences-title {font-size:clamp(1rem,4.2vw,1.3rem)}
+  .app-shell :is(.occurrence-dialog__header,.checklist-report-dialog__header,.event-report-dialog__header,.label-entry-dialog>header,.label-camera-dialog>header,.event-launch-dialog>header) :is(h2,h3,h4) {
+    background:none;
+    color:white;
+    font-size:inherit;
+    line-height:inherit;
+    font-weight:inherit;
+    text-shadow:none;
+    margin:0;
+    border:0;
+    box-shadow:none;
+    text-align:center;
+    text-wrap:balance;
+  }
+  .app-shell :is(.occurrence-dialog__header,.checklist-report-dialog__header,.event-report-dialog__header,.event-launch-dialog>header) [tabindex="-1"]:focus {outline:none}
+  .app-shell.app-shell--occurrences,
+  .app-shell :is(.module-view--checklist,.module-view--labels,.schedule-card,.module-view--events),
+  .app-shell :is(.label-entry-dialog,.label-report-dialog,.label-camera-dialog,.event-report-dialog,.schedule-contact-dialog,
+    .checklist-report-dialog,.checklist-station-dialog,.checklist-confirmation-dialog,.occurrence-dialog) {
+    background:var(--gov-surface)!important;
+    border-color:#adc7d4;
+    color:#103853;
+    box-shadow:0 16px 48px #001a3633,inset 0 1px white;
+  }
+  /* No menu inicial os alertas de ocorrência e as chaves têm prioridade. */
+  .app-shell--home .module-grid .module-card:not([data-gra-stage],[data-folder-state=inactive],:disabled),
+  .app-shell--home .modules-section .comm-inbox-shortcut {
+    --folder-background:var(--gov-tile);
+    --folder-text:#113953;
+    --folder-border:#a3c9e2;
+    background:var(--gov-tile)!important;
+    border:1px solid #a3c9e2!important;
+    color:#113953;
+  }
+  .app-shell--home .module-grid .module-card:nth-child(n),
+  .app-shell--home .modules-section .comm-inbox-shortcut {
+    border-radius:16px;
+    box-shadow:var(--gov-tile-shadow)!important;
+    text-shadow:none;
+  }
+  .app-shell--home .module-grid .module-card::before {content:none}
+  .app-shell--home .module-grid .module-card strong {text-shadow:none;color:inherit}
+  .app-shell--home .module-grid .module-card small {color:#234661;text-shadow:none}
+  .app-shell--home .home-identity-topbar > .identity-card {
+    background:var(--gov-title);
+    border:1px solid #508a9e;
+    box-shadow:var(--gov-title-shadow);
+  }
+  .app-shell--home .module-grid .module-card .module-icon {
+    background:linear-gradient(140deg,#eec7aa,#ef969b);
+    border:1px solid #00000060;
+    filter:invert(1);
+    box-shadow:none;
+  }
+  .app-shell--home .modules-section .comm-inbox-shortcut__icon {
+    color:white;
+    border:1px solid #ffffff80;
+    background:var(--gov-symbol);
+    box-shadow:0 3px 6px #0b385824;
+  }
+  .app-shell--home .module-grid .module-card .arrow,
+  .app-shell--occurrences .occurrence-module .occurrence-group__arrow {
+    background:none;
+    border:none;
+    color:#106964;
+    box-shadow:none;
+    font-size:1.36rem;
+    text-shadow:none;
+  }
+  /* Cartões de navegação. A escala e os arsenais conservam seus estados próprios. */
+  .app-shell :is(.event-report-launchers>button,.label-action-grid>button,.checklist-qr-launcher,
+    .occurrence-module .occurrence-group,.occurrence-category-dialog .occurrence-form-launch,.occurrence-followup-launch,
+    .schedule-day-nav button:not(#schedule-today),.event-schedule-choice-options>button):not([data-gra-stage],[data-analysis-state]) {
+    background:var(--gov-tile)!important;
+    color:#113953!important;
+    border:1px solid #a3c9e2!important;
+    box-shadow:var(--gov-tile-shadow)!important;
+    border-radius:15px;
+    text-shadow:none;
+    font-weight:750;
+    line-height:1.24;
+  }
+  .app-shell :is(.event-report-launchers>button,.label-action-grid>button,.checklist-qr-launcher) {
+    display:flex;
+    align-items:center;
+    justify-content:flex-start;
+    gap:clamp(8px,2.9vw,16px);
+    box-sizing:border-box;
+    padding-inline:clamp(10px,3vw,18px)!important;
+    font-size:clamp(.88rem,3.5vw,1.05rem);
+    text-align:left;
+    white-space:normal;
+  }
+  .app-shell .event-report-launchers>button:disabled {opacity:.74;filter:grayscale(.7)}
+  .app-shell .event-report-launchers>button::after,
+  .app-shell .checklist-qr-launcher::after,
+  .app-shell .label-action-grid>button:not(.label-camera--has-status,.label-manual--has-status)::after {
+    content:"";
+    flex:none;
+    margin-left:auto;
+    margin-right:3px;
+    width:8px;
+    height:8px;
+    border:solid #106964;
+    border-width:2px 2px 0 0;
+    transform:rotate(45deg);
+  }
+  .app-shell .label-action-grid #label-camera-open,
+  .app-shell .label-action-grid #label-manual-open {
+    border-radius:15px;
+    justify-content:flex-start;
+    font-size:clamp(.88rem,3.5vw,1.05rem);
+  }
+  .app-shell .label-action-grid :is(#label-camera-open.label-camera--has-status,#label-manual-open.label-manual--has-status) {padding-right:84px!important}
+  .app-shell .event-report-launchers>button::before,
+  .app-shell .label-action-grid :is(#label-camera-open,#label-manual-open)::before,
+  .app-shell .occurrence-module .occurrence-icon,
+  .app-shell .checklist-qr-launcher>svg {
+    content:"";
+    display:block;
+    flex:none;
+    width:var(--operation-icon,clamp(30px,5dvh,40px));
+    height:var(--operation-icon,clamp(30px,5dvh,40px));
+    box-sizing:border-box;
+    border:1px solid #ffffff80;
+    border-radius:11px;
+    color:white;
+    box-shadow:0 3px 6px #0b385824;
+    background:var(--op-glyph,none) center/62% no-repeat,var(--gov-symbol);
+  }
+  .app-shell .checklist-qr-launcher>svg {padding:7px}
+  .app-shell .occurrence-module .occurrence-icon {padding:5px;display:grid;place-items:center}
+  .app-shell .occurrence-module .occurrence-icon svg {color:white;width:100%;height:100%}
+  #label-camera-open {--op-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M2 7h5l2-3h6l2 3h5v13H2z'/%3E%3Ccircle cx='12' cy='13' r='4'/%3E%3C/svg%3E")}
+  #label-manual-open {--op-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M4 16 17 3l4 4L8 20H4zm10-10 4 4M12 20h10'/%3E%3C/svg%3E")}
+  .event-report-launchers>button:first-child {--op-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h6'/%3E%3C/svg%3E")}
+  .event-report-launchers>button:nth-child(2) {--op-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M3 5h18v16H3zM3 10h18M7 2v6m10-6v6M7 14h3m3 0h4M7 17h3'/%3E%3C/svg%3E")}
+  .app-shell.app-shell--labels .module-view--labels {
+    gap:var(--banner-menu-gap);
+    padding:clamp(12px,3.7vw,20px);
+    overflow-y:auto;
+  }
+  .app-shell.app-shell--labels .module-view--labels > :is(.label-workspace,.label-report-launchers) {
+    flex:1 0 calc(108px + var(--banner-menu-gap));
+    min-height:calc(108px + var(--banner-menu-gap));
+    padding:0;
+    gap:var(--banner-menu-gap);
+    background:none;
+    box-shadow:none;
+    border:0;
+  }
+  .app-shell.app-shell--labels .label-action-grid {grid-template-rows:repeat(2,minmax(54px,1fr));gap:var(--banner-menu-gap)}
+  .app-shell.app-shell--checklist .module-view--checklist {
+    --checklist-menu-gap:clamp(8px,1.8dvh,17px);
+    --checklist-menu-report-gap:var(--checklist-menu-gap);
+  }
+  .app-shell.app-shell--checklist .checklist-report-launchers {gap:var(--checklist-menu-gap)}
+  .app-shell.app-shell--checklist .checklist-visual-frame .checklist-visual {background:white;border:1px solid #c6dce8}
+  .app-shell.app-shell--schedule .schedule-card .schedule-shift-title {
+    background:var(--gov-symbol);
+    border-radius:7px;
+    color:white;
+    text-shadow:none;
+  }
+  .app-shell--occurrences .occurrence-menu-choices,.app-shell--occurrences .occurrence-analysis-menu {gap:var(--banner-menu-gap)}
+  .app-shell--occurrences .occurrence-menu-block {background:none;border:none}
+  .app-shell--occurrences .occurrence-menu :is(.occurrence-menu-choice,.occurrence-followup-launch) {
+    font-size:clamp(.89rem,3.6vw,1rem);
+    min-height:56px;
+    padding:10px;
+  }
+  .app-shell :is(.event-launch-dialog,.label-entry-dialog,.checklist-maintenance,.occurrence-dialog,.schedule-contact-dialog) :is(select,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=hidden])):not(:disabled,:invalid,[aria-invalid=true],[readonly]) {
+    border-color:#90b6ca;
+    color:#113953;
+  }
+  .app-shell :is(.checklist-home-button,.labels-home-button,.events-home-button,.schedule-home-button,.occurrences-home-button,
+    .checklist-report-footer button,.report-close-footer button,.occurrence-dialog__footer--single button,[data-schedule-close] button,[data-schedule-choice-cancel]) {
+    align-self:center;
+    justify-self:center;
+    box-sizing:border-box;
+    width:min(100%,15rem)!important;
+    min-height:42px;
+    max-height:48px;
+    margin-inline:auto;
+    background:linear-gradient(160deg,#fff,#dbeaf1)!important;
+    color:#133d59!important;
+    border:1px solid #96b5c7!important;
+    border-radius:13px;
+    box-shadow:0 2px 0 #a8bfcb!important;
+    font-weight:800;
+    font-size:.94rem;
+    line-height:1.2;
+    text-align:center;
+    text-shadow:none;
+  }
+  .app-shell .report-close-footer form {text-align:center}
+  .app-shell :is(.module-grid,.event-report-launchers,.label-action-grid,.occurrence-menu,.schedule-day-nav) button:focus-visible,
+  .app-shell #checklist-scan-qr:focus-visible {outline:3px solid #00736f;outline-offset:-3px}
+  @media(hover:hover) {
+    .app-shell :is(.module-card,.event-report-launchers>button,.label-action-grid>button,.checklist-qr-launcher,.occurrence-group,.occurrence-form-launch,.schedule-day-nav button):enabled:hover {
+      outline:2px solid #138281;
+      outline-offset:-2px;
+    }
+  }
+  .app-shell .event-report-launchers>button,
+  .app-shell .label-action-grid #label-manual-open {
+    border-radius:15px!important;
+    font-size:clamp(.88rem,3.5vw,1.05rem)!important;
+    letter-spacing:0!important;
+    padding-block:5px!important;
+    min-height:0!important;
+  }
+  .app-shell.app-shell--labels #label-entry-dialog > header {
+    padding:5px 56px;
+    font-size:clamp(.9rem,3.6vw,1.08rem);
+  }
+  .app-shell.app-shell--labels #label-entry-dialog > header button {right:6px;top:50%;transform:translateY(-50%)}
+  .app-shell--labels #label-report-dialog .label-report-heading h2 {font-family:inherit;font-weight:800}
+  .app-shell--labels #label-report-dialog .label-report-heading p {color:#d6f3fc}
+  .app-shell--labels #label-report-dialog .label-report-sync {
+    background:#f6fbff;
+    border-radius:10px;
+    padding:2px 8px;
+  }
+  .app-shell--checklist #checklist-station-dialog #checklist-station-title {color:white}
+  .app-shell--checklist .module-view--checklist .checklist-home-button {max-width:15rem}
+  .app-shell--schedule #schedule-contact-dialog :is(.schedule-event-actions button,.contact-detail-actions a,.event-schedule-choice-options button) {
+    background:var(--gov-tile)!important;
+    border:1px solid #a3c9e2!important;
+    border-radius:13px;
+    color:#113953!important;
+    box-shadow:var(--gov-tile-shadow)!important;
+    font-weight:750;
+    text-shadow:none;
+  }
+  .app-shell--schedule #schedule-contact-dialog [data-schedule-event-launch],
+  .app-shell--schedule #schedule-today {
+    background:var(--gov-symbol)!important;
+    color:white!important;
+    box-shadow:0 3px 0 #0a3548!important;
+  }
+  .app-shell--labels .label-entry-dialog .label-staff-field,
+  .app-shell--checklist .checklist-report-dialog .checklist-report-periods,
+  .app-shell--schedule .schedule-contact-record {
+    background:#f0f7fb;
+    border-color:#afcddb;
+  }
+  .app-shell--labels > .main-content > .module-view--labels:has(.label-share-ready) {
+    overflow-y:auto;
+    justify-content:flex-start;
+  }
+  .app-shell--labels #label-entry-dialog form .form-grid {
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    grid-template-rows:repeat(var(--label-entry-field-rows,6),min-content) minmax(115px,1fr);
+  }
+  .app-shell--labels #label-entry-dialog .label-staff-options {
+    grid-auto-rows:minmax(30px,1fr);
+    overflow-y:auto;
+  }
+  .app-shell--schedule .sigla-token.sigla-button:not(:disabled):focus-visible {
+    outline:3px solid #0a746b;
+    outline-offset:-2px;
+  }
+  .app-shell .fc-performance:has([data-fg-subject],[data-fg-directory]) > h2 {
+    color:white;
+    background:var(--gov-title);
+    box-shadow:var(--gov-title-shadow);
+    text-align:center;
+    padding:10px;
+    border-radius:14px;
+  }
+  @media(min-height:670px) {
+    .app-shell.app-shell--labels {
+      justify-content:center;
+      gap:5px;
+    }
+    .app-shell.app-shell--labels > .main-content {
+      flex:0 1 auto;
+      height:auto;
+      max-height:calc(100dvh - 210px);
+      padding-bottom:8px;
+    }
+    .app-shell.app-shell--labels .module-view--labels {height:auto}
+    .app-shell.app-shell--labels .module-view--labels > :is(.label-workspace,.label-report-launchers) {
+      flex:0 0 auto;
+      height:calc(2 * clamp(58px,8.3dvh,78px) + var(--banner-menu-gap));
+    }
+    .app-shell.app-shell--labels .module-view--labels > .label-workspace:has(#label-ai-status:not(.sr-only)) {height:auto}
+  }
+  @media(min-width:720px) {
+    .app-shell:is(.app-shell--checklist,.app-shell--labels) > .main-content,
+    .app-shell:is(.app-shell--checklist,.app-shell--labels) > .topbar .identity-card {
+      max-width:42rem;
+      margin-inline:auto;
+    }
+  }
+  @media(max-height:650px) {
+    .app-shell {--operation-icon:28px}
+    .app-shell.app-shell--labels .module-view--labels {--banner-menu-gap:12px}
+    .app-shell:is(.app-shell--schedule,.app-shell--checklist,.app-shell--labels,.app-shell--events) > .topbar .identity-card {padding:6px 9px 9px;gap:5px 8px}
+    .app-shell .topbar .identity-card:has(.events-header-operational) .brand img {width:28px;height:28px}
+    .app-shell .topbar .identity-card > .events-header-operational:nth-child(n) {padding:7px;font-size:1.04rem}
+    .app-shell .app-footer .schedule-home-button {min-height:36px}
+  }
+  @media(max-height:500px) and (min-width:560px) {
+    .app-shell.app-shell--checklist .module-view--checklist {
+      grid-template-columns:minmax(0,1fr) minmax(225px,1fr);
+      grid-template-rows:minmax(42px,1fr) minmax(90px,2fr) minmax(36px,.85fr);
+      overflow-y:auto;
+    }
+    .app-shell.app-shell--checklist .module-view--checklist:not(:has(>.checklist-qr-launcher)) {
+      grid-template-rows:minmax(90px,2fr) minmax(36px,1fr);
+    }
+    .app-shell.app-shell--checklist .module-view--checklist > .checklist-visual-frame {
+      grid-area:1/1/-1/2;
+      place-items:center;
+    }
+    .app-shell.app-shell--checklist .module-view--checklist > :is(.checklist-qr-launcher,.checklist-report-launchers,.checklist-home-button) {grid-column:2}
+    .app-shell.app-shell--labels .module-view--labels > :is(.label-workspace,.label-report-launchers) {flex-basis:54px}
+
+    .app-shell.app-shell--labels .module-view--labels > :is(.label-workspace,.label-report-launchers) {min-height:48px}
+    .app-shell.app-shell--labels .label-action-grid,.app-shell.app-shell--labels .module-view--labels .label-report-launchers {
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      grid-template-rows:minmax(48px,1fr);
+    }
+    .app-shell.app-shell--labels .label-action-grid #label-manual-open {grid-area:1/2}
+    .app-shell.app-shell--labels .label-report-launchers > button {max-height:none}
+    .app-shell.app-shell--checklist .module-view--checklist {--checklist-menu-gap:6px;--operation-icon:24px}
+    .app-shell.app-shell--labels > .topbar {padding-top:max(5px,env(safe-area-inset-top))}
+    .app-shell.app-shell--labels .module-view--labels {
+      padding:8px 10px;
+      --banner-menu-gap:9px;
+    }
+
+    .app-shell--labels .module-view--labels .label-action-grid :is(#label-camera-open,#label-manual-open),
+    .app-shell--labels .module-view--labels .label-report-launchers > button,
+    .app-shell--checklist .module-view--checklist .checklist-report-launchers > button {
+      min-width:0;
+      padding-inline:9px!important;
+      font-size:clamp(.8rem,2vw,.94rem)!important;
+      gap:7px;
+    }
+    .app-shell--labels .module-view--labels .label-action-grid #label-camera-open.label-camera--has-status,
+    .app-shell--labels .module-view--labels .label-action-grid #label-manual-open.label-manual--has-status {
+      padding-right:69px!important;
+    }
+    .app-shell--labels .label-action-grid .label-camera-confirmation {padding-block:2px;right:5px}
+    .app-shell--checklist .module-view--checklist > .checklist-home-button,
+    .app-shell--labels .module-view--labels > .labels-home-button {
+      min-height:34px!important;
+      height:36px;
+    }
+    .app-shell.app-shell--checklist .module-view--checklist {padding-block:5px 7px}
+  }
+}

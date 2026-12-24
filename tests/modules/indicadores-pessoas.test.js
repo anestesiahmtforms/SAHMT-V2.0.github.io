@@ -13,11 +13,10 @@ const folder='indicadores/gestao-pessoas';
 const user=uid=>({uid,profile:{uid,access:true,active:true,displayName:'Teste '+uid,permissions:{admin:uid==='admin'}}});
 test('Gestão de Pessoas tem rota e controles próprios, sem nova entrada em FB',()=>{
  const route='modulo/'+manifest.id;
- const category=governancePanels.results.items.find(item=>item.panel==='administrativeIndicators');
+ const category=governancePanels.results.items.find(item=>item.route===route);
  assert.equal(category.label,'Gestão Administrativa');
- assert.equal(governancePanels[category.panel].parent,'results');
- assert.equal(governancePanelFolders[category.panel],folder);
- assert.equal(governancePanels[category.panel].items.find(item=>item.route===route).label,manifest.title);
+ assert.equal(manifest.title,'Indicadores da Gestão Administrativa');
+ assert.equal(governancePanels.administrativeIndicators,undefined);
  assert.equal(governancePanelFolders[route],folder);
  for(const k of keys)assert.ok(operationalFolders[folder+'/'+k]);
  const session={status:'signed-in',user:{uid:'team',emailVerified:true,email:'team@example.test',providerData:[{providerId:'google.com'}]},profile:{...user('team').profile,email:'team@example.test'}};
