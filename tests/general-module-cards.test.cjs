@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const vm = require('node:vm');
 const {participantDisplayName}=require('../src/system-account-exclusions.js');
-const {QMENTUM_TITLE} = require('../src/qmentum-catalog.js');
+const {QMENTUM_TITLE,QMENTUM_DISPLAY_TITLE} = require('../src/qmentum-catalog.js');
 
 const main = readFileSync(join(__dirname, '../src/main.js'), 'utf8').replace(/\r\n/g, '\n');
 const features = readFileSync(join(__dirname, '../src/feature-flags.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -51,7 +51,7 @@ function harness({session = approved(), appFeatures = {}, route = 'home', hasCon
     listLearningActivityReceipts: async (...args) => { queries.push({name: 'listLearningActivityReceipts', args}); return []; }
   };
   const context = vm.createContext({env:{BASE_URL:'/',VITE_FK_FUNCTIONAL_ENABLED:'true'},googleProjectAuthEnabled:true,fcProfessionalRegistrationEnabled:false,isOfflineRuntimeForced:()=>false,onlineValidationRequired:false,operationalContentAllowed:()=>true,operationalFolderNotice:()=>'',operationalRouteFolder:()=>null,
-    session, appFeatures, secondaryDomainProjects, QMENTUM_TITLE, participantDisplayName, readConsultationsAccess:async()=>session.profile?.memberCategories?.includes('EFETIVO')===true, selectedManagementAreaId: '', route, evaluationModuleGeneration:0, cleanupCurrentModule:null,
+    session, appFeatures, secondaryDomainProjects, QMENTUM_TITLE,QMENTUM_DISPLAY_TITLE, participantDisplayName, readConsultationsAccess:async()=>session.profile?.memberCategories?.includes('EFETIVO')===true, selectedManagementAreaId: '', route, evaluationModuleGeneration:0, cleanupCurrentModule:null,
     deployment:{target:'FA'}, htmlTrainingConfigured:false, climateSurveyEnabled:true,
     fdPerformanceEnabled:false,fePerformanceEnabled:false,communicationFeatureEnabled:false,communicationAdminSession:()=>false,
     location:{hash:'#/management-hub'},history:{replaceState(){}},
