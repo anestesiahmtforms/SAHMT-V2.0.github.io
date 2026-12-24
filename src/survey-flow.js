@@ -1,5 +1,6 @@
 import {mountParticipantGate} from './survey-participant-gate.js';
 import {INSTITUTIONAL_SURVEYS_URL, notifySurveyHost} from './survey-session-bridge.js';
+import './governance-palette.css';
 import './survey-flow.css';
 
 export function mountSurveyFlow(app, {title, questions, identify, privacy, draftId, onGroup, readResponse, submit, onComplete}) {

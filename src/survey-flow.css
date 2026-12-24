@@ -24,3 +24,24 @@
 .survey-embedded:has(.survey-questions[open]),.survey-embedded body:has(.survey-questions[open]){overflow:hidden}
 .survey-embedded .survey-banner{width:100%;box-shadow:none;border:0;border-radius:0;background:transparent}
 .survey-embedded .survey-questions{width:100%;height:100dvh;border:0;border-radius:0}
+/* O formulário de clima e estresse também é servido em uma página independente. */
+@media screen {
+  .survey-app .survey-banner > #survey-title,
+  .survey-app .survey-questions form > header {
+    padding:clamp(8px,1.8dvh,15px) 12px;
+    background:var(--gov-title);
+    color:#fff;
+    border:1px solid #508a9e;
+    border-radius:15px;
+    box-shadow:var(--gov-title-shadow);
+  }
+  .survey-app .survey-banner > #survey-title,
+  .survey-app .survey-questions form > header h2 {
+    color:#fff;
+    text-align:center;
+    text-wrap:balance;
+    font-size:clamp(1.05rem,4vw,1.42rem);
+    line-height:1.2;
+    font-weight:800;
+  }
+}

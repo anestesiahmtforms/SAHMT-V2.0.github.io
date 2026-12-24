@@ -2,26 +2,7 @@ import {ropIndicatorAreas} from './rop-indicator-catalog.js';
 import {QMENTUM_DISPLAY_TITLE} from './qmentum-catalog.js';
 import {STRATEGIC_INDICATORS as strategicIndicators} from './strategic-indicator-catalog.js';
 
-const paths={
- quality:'M12 2 4 5v6c0 5 3.5 8.8 8 11 4.5-2.2 8-6 8-11V5ZM8 11l3 3 5-6',
- essential:'M2 12h5l3-8 4 16 3-8h5M5 7a9 9 0 0 1 14 0M5 17a9 9 0 0 0 14 0',
- strategy:'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l6-6M18 6V3l3-2v4l-3 1',
- practice:'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 12l1 1 2-2M14 12h2M8 17l1 1 2-2M14 17h2',
- portfolio:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
- groups:'M3 7h18v14H3zM7 7V3h10v4M7 12h10M7 16h7',
- performance:'m3 17 6-6 4 3 8-10M15 4h6v6M3 21h18',
- records:'M5 3h14v18H5zM9 7h6M9 11h6M9 15h6',
- indicators:'M4 21V11h4v10M10 21V3h4v18M16 21V7h4v14',
- results:'M3 3v18h18M7 15l4-5 4 3 6-8',
- surveys:'M3 3h18v14H9l-6 4V3ZM7 7h10M7 11h6',
- professional:'M4 3h16v18H4zM8 7h8M8 11h8M8 15h5',
- epidemiological:'M12 3v18M3 12h18M6 6l12 12M18 6 6 18',
- climate:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8a4 4 0 0 0 0-8M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87',
- wellbeing:'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78M3 12h4l2-4 4 8 2-4h6',
- festive:'m7 4-4 6h2l-3 5h3l-3 4h10l-3-4h3l-3-5h2L7 4ZM7 19v3M17 2v3M17 11v3M11 8h3M20 8h3M13 4l2 2M19 10l2 2M13 12l2-2M19 6l2-2',
- calendar:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 18h2'
-};
-export const governanceIcon=kind=>'<svg class="management-hub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[kind]+'"></path></svg>';
+export {governanceIcon} from './governance-icons.js';
 import {otherIndicators,otherIndicatorPeriodicity,qualityQuarterlyIndicatorIds} from './other-indicators.js';
 
 const qualityQuarterlyIndicators=otherIndicators.filter(([id])=>qualityQuarterlyIndicatorIds.includes(id));
@@ -30,12 +11,12 @@ const otherPeriodLabels={quarterly:'Trimestral · 4 ciclos ao ano',semiannual:'S
 
 export const governancePanels={
  home:{title:'Governança',icon:'groups',items:[
-  {label:'PESQUISAS - SAHMT',icon:'surveys',panel:'surveys',access:'surveys'},
-  {label:'FUNCIONAL',icon:'professional',route:'functional',access:'functional'},
+  {label:'PESQUISAS - SAHMT',icon:'practice',panel:'surveys',access:'surveys'},
+  {label:'FUNCIONAL',icon:'identity',route:'functional',access:'functional'},
   {label:'PAINEL DE INDICADORES',icon:'results',panel:'results',access:'results'},
   {label:'Grupos de Gestão',icon:'groups',route:'management',access:'groups',className:'management-hub-button--wide'},
-  {label:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',panel:'communication',access:'communication',className:'management-hub-button--wide'},
-  {label:'CENTRAL ADMINISTRATIVA E IA',icon:'groups',route:'fi-control',access:'fiControl',className:'management-hub-button--wide'}
+  {label:'CENTRAL DE COMUNICAÇÃO',icon:'message',panel:'communication',access:'communication',className:'management-hub-button--wide'},
+  {label:'CENTRAL ADMINISTRATIVA E IA',icon:'control',route:'fi-control',access:'fiControl',className:'management-hub-button--wide'}
  ]},
  managementGroups:{title:'GRUPOS DE GESTÃO',icon:'groups',parent:'home',items:[
   {label:'MINHAS ÁREAS DE GESTÃO',icon:'groups',route:'management',access:'assignedGroups'},

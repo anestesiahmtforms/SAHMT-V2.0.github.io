@@ -1,3 +1,4 @@
+import {addGovernanceIcons} from './governance-icons.js';
 import {isValidDateKey} from './schedule-date.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -69,6 +70,11 @@ export function renderFiResults(data,limit=pageSize){
 }
 export function mountFiControl(host,{request,isCurrent=()=>true,onNavigate=()=>{},profile={},pilot=false,searchOnly=false,scoreAdministrator=false,graReviewer=false,analysisActionManager=false}){
  host.innerHTML=renderFiControl({profile,pilot,searchOnly,scoreAdministrator,graReviewer,analysisActionManager});let disposed=false,searchGeneration=0;
+ if(!searchOnly&&!pilot)addGovernanceIcons(host.querySelector('.fi-control-navigation'),{
+  '[data-fi-nav="people"]':'climate','[data-fi-planning-route="gestao"]':'groups',
+  '[data-fi-planning-route="indicadores"]':'results','[data-fi-planning-route="acoes"]':'practice',
+  '[data-fi-scoring]':'award','[data-fi-contributions]':'surveys'
+ });
  const current=()=>!disposed&&isCurrent(),search=host.querySelector('[data-fi-search]'),status=host.querySelector('[data-fi-status]');
  const resultHost=host.querySelector('[data-fi-results]');
  let found=null,visible=pageSize;

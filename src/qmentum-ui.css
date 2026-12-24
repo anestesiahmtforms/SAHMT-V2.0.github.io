@@ -260,10 +260,7 @@ html:has(.app-shell--qmentum),body:has(.app-shell--qmentum){overflow:hidden;over
     padding:clamp(10px,2dvh,16px) 14px;
     border:1px solid #508a9e;
     border-radius:15px;
-    background:
-      linear-gradient(90deg,transparent,#62e4df 35%,#ffe5a1 65%,transparent) center bottom / 58% 3px no-repeat,
-      repeating-linear-gradient(120deg,#91edff09 0 1px,transparent 1px 16px),
-      linear-gradient(116deg,#0a233e,#103e59 52%,#075b62);
+    background:var(--gov-title,linear-gradient(116deg,#0a233e,#075b62));
     color:#fff;
     text-align:center;
     box-shadow:0 3px 0 #0a2e44;

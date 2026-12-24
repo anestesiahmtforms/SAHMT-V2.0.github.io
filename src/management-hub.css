@@ -388,25 +388,25 @@ body:has(.management-hub-dialog[open]){overflow:hidden;overscroll-behavior:none}
 }
 
 
-/* O cartão de título e as linhas de navegação pertencem só aos indicadores. */
-dialog.management-hub-dialog[data-heading-kind][data-compact-menu] {
+/* Cartões compartilhados pelos menus de Governança. */
+dialog.management-hub-dialog[data-panel][data-compact-menu] {
   width:min(94vw, 34rem);
   padding:clamp(10px, 2.8vw, 16px);
   border:1px solid #adc7d4;
   border-radius:24px;
-  background:linear-gradient(160deg, #f9fcfe, #e9f2f6);
+  background:var(--gov-surface,linear-gradient(160deg,#f9fcfe,#e9f2f6));
   box-shadow:0 18px 56px #001a3652, inset 0 1px white;
 }
-dialog.management-hub-dialog[data-heading-kind][data-compact-menu] .management-hub-body {
+dialog.management-hub-dialog[data-panel][data-compact-menu] .management-hub-body {
   padding:3px 4px var(--banner-menu-gap,20px);
   gap:var(--banner-gap,16px);
 }
-.management-hub-dialog[data-heading-kind] .management-hub-grid {
+.management-hub-dialog[data-panel] .management-hub-grid {
   grid-template-columns:minmax(0,1fr);
   grid-auto-rows:max-content;
   gap:var(--banner-menu-gap,20px);
 }
-.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-button {
+.management-hub-dialog[data-panel] .management-hub-grid .management-hub-button {
   --tile-ink:#113953;
   --tile-accent:#106964;
   height:auto;
@@ -421,17 +421,17 @@ dialog.management-hub-dialog[data-heading-kind][data-compact-menu] .management-h
   text-shadow:none;
   text-transform:none;
 }
-.management-hub-dialog[data-heading-kind] .management-hub-button[data-folder-state=active] {
-  --folder-background:linear-gradient(108deg,#f4faff,#e2f1ff);
+.management-hub-dialog[data-panel] .management-hub-button[data-folder-state=active]:not([data-activity-completion=complete]) {
+  --folder-background:var(--gov-tile,linear-gradient(108deg,#f4faff,#e2f1ff));
   --folder-border:#a3c9e2;
   --folder-text:var(--tile-ink);
 }
-.management-hub-dialog[data-heading-kind] .management-hub-button[data-folder-state=inactive] {
-  --folder-background:linear-gradient(108deg,#fff8e5,#ffedbb);
+.management-hub-dialog[data-panel] .management-hub-button[data-folder-state=inactive] {
+  --folder-background:var(--gov-paused,linear-gradient(108deg,#fff8e5,#ffedbb));
   --tile-accent:#885515;
   box-shadow:0 3px 0 #d9bc7c,0 6px 12px #513a100a;
 }
-.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-label {
+.management-hub-dialog[data-panel] .management-hub-grid .management-hub-label {
   display:grid;
   gap:4px;
   min-width:0;
@@ -442,7 +442,7 @@ dialog.management-hub-dialog[data-heading-kind][data-compact-menu] .management-h
   line-height:1.28;
   letter-spacing:0;
 }
-.management-hub-dialog[data-heading-kind] .management-hub-label--detail small {
+.management-hub-dialog[data-panel] .management-hub-label--detail small {
   color:inherit;
   text-shadow:none;
   font-size:clamp(.84rem,3vw,.93rem);
@@ -450,7 +450,7 @@ dialog.management-hub-dialog[data-heading-kind][data-compact-menu] .management-h
   line-height:1.35;
   letter-spacing:0;
 }
-.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-medallion {
+.management-hub-dialog[data-panel] .management-hub-grid .management-hub-medallion {
   width:40px;
   height:40px;
   flex:0 0 40px;
@@ -460,8 +460,8 @@ dialog.management-hub-dialog[data-heading-kind][data-compact-menu] .management-h
   border:1px solid #ffffff80;
   box-shadow:0 3px 6px #0b385824;
 }
-.management-hub-dialog[data-heading-kind] .management-hub-medallion .management-hub-icon {width:24px;height:24px}
-.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-arrow {
+.management-hub-dialog[data-panel] .management-hub-medallion .management-hub-icon {width:24px;height:24px}
+.management-hub-dialog[data-panel] .management-hub-grid .management-hub-arrow {
   background:none;
   color:var(--tile-accent);
   box-shadow:none;
@@ -475,10 +475,11 @@ dialog.management-hub-dialog[data-heading-kind][data-compact-menu] .management-h
   transform:rotate(45deg);
   font-size:0;
 }
-.management-hub-dialog[data-heading-kind] .management-hub-button:disabled .management-hub-medallion {filter:grayscale(1)}
-.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-button:focus-visible {outline:3px solid #00736f;outline-offset:0}
-.management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-button:active:enabled {transform:translateY(2px);box-shadow:0 1px 0 #94b2c3}
-.management-hub-dialog[data-heading-kind] .management-hub-footer button[data-hub-back] {
+.management-hub-dialog[data-panel] .management-hub-button:disabled .management-hub-medallion {filter:grayscale(1)}
+.management-hub-dialog[data-panel] .management-hub-grid .management-hub-button:focus-visible {outline:3px solid #00736f;outline-offset:0}
+.management-hub-dialog[data-panel] .management-hub-grid .management-hub-button:active:enabled {transform:translateY(2px);box-shadow:0 1px 0 #94b2c3}
+.management-hub-dialog[data-panel] .management-hub-footer button[data-hub-back]:not([hidden]) {
+  display:block;
   margin:auto;
   width:min(100%,15rem);
   min-height:44px;
@@ -492,15 +493,15 @@ dialog.management-hub-dialog[data-heading-kind][data-compact-menu] .management-h
   letter-spacing:.035em;
 }
 @media(hover:hover) {
-  .management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-button:enabled:hover {
+  .management-hub-dialog[data-panel] .management-hub-grid .management-hub-button:enabled:hover {
     filter:none;
     box-shadow:0 3px 0 #138281,0 6px 14px #0c526420,inset 0 0 0 1px #138281;
   }
 }
 @media(max-width:420px) {
-  .management-hub-dialog[data-heading-kind] .folder-switch-row .management-hub-arrow {display:none}
-  .management-hub-dialog[data-heading-kind] .management-hub-grid .management-hub-medallion {flex-basis:32px;height:32px;border-radius:10px}
-  .management-hub-dialog[data-heading-kind] .management-hub-medallion .management-hub-icon {width:21px;height:21px}
+  .management-hub-dialog[data-panel] .folder-switch-row .management-hub-arrow {display:none}
+  .management-hub-dialog[data-panel] .management-hub-grid .management-hub-medallion {flex-basis:32px;height:32px;border-radius:10px}
+  .management-hub-dialog[data-panel] .management-hub-medallion .management-hub-icon {width:21px;height:21px}
 }
 
 .management-hub-dialog[data-heading-kind] .management-hub-body > .indicator-analysis-link {
@@ -536,3 +537,37 @@ dialog.management-hub-dialog[data-compact-menu][data-heading-kind=group] {
   padding-block:7px;
 }
 .management-hub-dialog[data-compact-menu][data-heading-kind=group] .management-hub-body {padding-bottom:10px}
+
+
+/* A identidade fica na entrada. Os submenus abrem diretamente no seu título. */
+dialog.management-hub-dialog[data-panel=home][data-compact-menu] .management-hub-header {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:8px 12px;
+}
+.management-hub-dialog[data-panel=home][data-compact-menu] [data-hub-heading-icon] {display:block}
+.management-hub-dialog[data-panel=home][data-compact-menu] .management-hub-user-row {display:flex}
+.management-hub-dialog[data-panel=home] .management-hub-diamond {width:38px;height:38px}
+.management-hub-dialog[data-panel=home][data-compact-menu] .management-hub-grid {
+  grid-template-rows:none;
+  grid-auto-rows:max-content;
+  overflow:visible;
+}
+.management-hub-dialog[data-panel][data-compact-menu] .management-hub-body {min-width:0}
+.management-hub-dialog[data-panel=enquetes] .management-hub-grid .management-hub-button[data-activity-completion=incomplete] {
+  padding-bottom:23px;
+}
+.management-hub-dialog[data-panel] .management-hub-grid .management-hub-button:disabled {
+  cursor:not-allowed;
+  box-shadow:0 2px 0 #bdcbd0;
+}
+.management-hub-dialog[data-panel][data-compact-menu] .management-hub-grid .management-hub-button:disabled:not([data-folder-state=inactive]) {
+  --folder-text:#485e6b;
+  --folder-background:#eef3f5;
+  --folder-border:#c5d3da;
+  color:#485e6b;
+}
+@media(max-height:510px){
+  dialog.management-hub-dialog[data-panel=home][data-compact-menu] .management-hub-header {row-gap:4px}
+  .management-hub-dialog[data-panel=home] .management-hub-diamond {width:28px;height:28px}
+}

@@ -1,0 +1,14 @@
+/* Identidade visual da Governança. A cor de situação tem precedência sobre a do menu. */
+:root {
+  --gov-surface:linear-gradient(160deg,#f9fcfe,#e9f2f6);
+  --gov-tile:linear-gradient(108deg,#f4faff,#e2f1ff);
+  --gov-paused:linear-gradient(108deg,#fff8e5,#ffedbb);
+  --gov-symbol:linear-gradient(140deg,#113855,#106964);
+  --gov-title:
+    linear-gradient(90deg,transparent,#62e4df 35%,#ffe5a1 65%,transparent) center bottom / 58% 3px no-repeat,
+    radial-gradient(ellipse at 100% 0%,#0d938c75,transparent 55%),
+    repeating-linear-gradient(120deg,#91edff09 0 1px,transparent 1px 16px),
+    linear-gradient(116deg,#0a233e,#103e59 52%,#075b62);
+  --gov-title-shadow:inset 0 1px #ffffff25,0 3px 0 #0a2e44,0 7px 16px #12394d1a;
+  --gov-tile-shadow:0 3px 0 #b7ccd7,0 6px 12px #0b38580c;
+}

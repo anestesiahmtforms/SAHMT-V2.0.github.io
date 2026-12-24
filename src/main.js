@@ -96,6 +96,8 @@ import {createConnectionLifecycle} from './connection-lifecycle.js';
 import {communicationFeatureEnabled,communicationAdminSession} from './communication-link.js';
 import {activityDestination,activitySelectionFor,surveyActivityPanels} from './communication-activity-selection.js';
 import './communication.css';
+import './governance-palette.css';
+import './governance-theme.css';
 import {loadCommunicationModules,preloadCommunicationModules} from './communication-loader.js';
 import {googleProjectAuthEnabled} from './google-project-auth-config.js';
 const app = document.querySelector('#app');

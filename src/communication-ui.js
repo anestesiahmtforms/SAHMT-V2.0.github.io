@@ -1,3 +1,4 @@
+import {addGovernanceIcons} from './governance-icons.js';
 import {BUILTIN_GROUPS, adminIdentity} from '../communication/domain.js';
 import {communicationEntryFromSession} from './communication-entry.js';
 import {communicationSenderRole, operationalNoticeIdentity} from './communication-operational-notices.js';
@@ -76,6 +77,9 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
     const navigation = compose || activity ? '<button type="button" data-back>VOLTAR</button>' :
       sent ? '<button type="button" data-home>VOLTAR</button>' : inbox ? '<button type="button" data-back>VOLTAR PARA HOME</button>' : '';
     root.innerHTML = `${heading}<section class="comm-content">${content}</section><div class="comm-status" role="status" aria-live="polite"></div>${navigation ? `<footer class="comm-actions">${navigation}</footer>` : ''}`;
+    if(menu)addGovernanceIcons(root.querySelector('.comm-menu'),{
+      '[data-create-event]':'calendar','[data-create-activity]':'practice','[data-sent-messages]':'send'
+    });
     (root.querySelector('h2') || hubHeading)?.focus({preventScroll: true});
   }
 

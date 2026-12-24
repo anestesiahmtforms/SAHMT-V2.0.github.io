@@ -1,0 +1,333 @@
+@media screen {
+  /* O menu principal conserva a identificação e o selo acima do cartão. */
+  dialog.management-hub-dialog[data-panel]:not([data-heading-kind],[data-survey-view]) > .management-hub-header {
+    background:transparent;
+    border:none;
+    box-shadow:none;
+  }
+  dialog.management-hub-dialog[data-panel]:not([data-heading-kind],[data-survey-view])[data-compact-menu] #management-hub-title,
+  dialog.management-hub-dialog[data-panel=communication]:has(.communication--menu) #management-hub-title,
+  .fi-control-stage .fi-control--menu > .fi-control-heading,
+  dialog.fi-admin-dialog[open] > header #fi-admin-dialog-title,
+  dialog.functional-dialog > .functional-person,
+  dialog.functional-dialog > #fk-topics-title,
+  dialog#fk-detail.functional-detail > header,
+  dialog#management-groups-dialog .management-groups-header,
+  dialog:is(.management-area-dialog,.management-document-dialog) > .management-area-dialog__header,
+  dialog#management-actions > #management-actions-title,
+  dialog.evaluation-governance-dialog > header,
+  dialog.sahmt-banner.ip > #ip-title,
+  .score-theme-dialog #score-theme-title,
+  .functional-evaluation--banner #functional-evaluation-title,
+  .functional-evaluation .functional-evaluation-form-header,
+  .year-end-dialog > .year-end-dialog__header {
+    --folder-background:var(--gov-title);
+    --folder-border:#508a9e;
+    --folder-text:#fff;
+    box-sizing:border-box;
+    min-width:0;
+    padding:clamp(11px,2dvh,17px) clamp(12px,3vw,20px);
+    border:1px solid #508a9e;
+    border-radius:17px;
+    background:var(--gov-title);
+    color:#fff;
+    box-shadow:var(--gov-title-shadow);
+    text-align:center;
+    text-wrap:balance;
+    overflow-wrap:anywhere;
+    font-size:clamp(1.12rem,4.45vw,1.48rem);
+    font-weight:800;
+    letter-spacing:-.012em;
+    line-height:1.2;
+  }
+  .management-hub-dialog[data-panel] .management-hub-header #management-hub-title[data-folder-state=inactive] {
+    --folder-text:#ffe2a1;
+  }
+  dialog.management-hub-dialog[data-panel=home][data-compact-menu]:not([data-heading-kind]) #management-hub-title {
+    text-transform:none;
+    font-size:clamp(1.32rem,5.5vw,1.82rem);
+  }
+  /* Cabeçalhos compactos de formulários e ferramentas preservam a altura útil. */
+  dialog.management-hub-dialog[data-panel]:not([data-heading-kind],[data-compact-menu],[data-survey-view]) > .management-hub-header {
+    color:#113953;
+    background:var(--gov-surface);
+    box-shadow:0 3px 0 #94b1c2;
+    border-radius:18px;
+  }
+  dialog.management-hub-dialog[data-panel]:not([data-heading-kind],[data-compact-menu],[data-survey-view]) #management-hub-title {
+    --folder-background:var(--gov-title);
+    --folder-border:#508a9e;
+    --folder-text:#fff;
+    background:var(--gov-title);
+    border:1px solid #508a9e;
+    color:white;
+    box-shadow:var(--gov-title-shadow);
+    border-radius:13px;
+    text-align:center;
+    text-wrap:balance;
+    letter-spacing:.015em;
+  }
+  .management-hub-dialog[data-panel]:not([data-heading-kind]) > .management-hub-content-panel,
+  dialog.functional-dialog, dialog.functional-detail, dialog.fi-admin-dialog[open],
+  .fi-control-stage .fi-control--menu, dialog#management-groups-dialog,
+  dialog.management-area-dialog, dialog.management-document-dialog {
+    background:var(--gov-surface);
+    border-color:#adc7d4;
+  }
+  dialog.management-hub-dialog[data-panel=communication]:has(.communication--menu) {
+    width:min(94vw,34rem);
+    background:var(--gov-surface);
+    padding:clamp(10px,2.8vw,16px);
+    border:1px solid #adc7d4;
+    border-radius:24px;
+  }
+  dialog.management-hub-dialog[data-panel=communication]:has(.communication--menu) > .management-hub-header {
+    min-height:0;
+    padding:0;
+    box-shadow:none;
+    gap:6px;
+    grid-template-columns:36px minmax(0,1fr);
+  }
+  .management-hub-dialog[data-panel=communication]:has(.communication--menu) .management-hub-content-panel {
+    border:0;
+    box-shadow:none;
+    border-radius:0;
+  }
+  .management-hub-dialog[data-panel=communication]:has(.communication--menu) .management-hub-body {padding:4px 4px 14px}
+  .management-hub-dialog[data-panel=communication]:has(.communication--menu) .management-hub-footer {
+    background:transparent;
+    border:0;
+    padding:6px 0;
+  }
+  .fi-control-stage .fi-control--menu > .fi-control-heading,
+  dialog.functional-dialog > #fk-topics-title,
+  dialog#fk-detail.functional-detail > header,
+  dialog#management-groups-dialog .management-groups-header,
+  dialog.management-area-dialog.mp-dialog > .management-area-dialog__header {
+    margin:10px 10px 3px;
+    justify-content:center;
+  }
+  dialog:is(.management-area-dialog,.management-document-dialog) .management-area-dialog__header,
+  .year-end-dialog > .year-end-dialog__header,
+  dialog.evaluation-governance-dialog > header {
+    padding:8px 12px;
+    justify-content:center;
+  }
+  .year-end-dialog > .year-end-dialog__header h2,
+  .management-area-dialog__header > h2,
+  dialog.evaluation-governance-dialog > header h3,
+  dialog#fk-detail > header h2,
+  .fi-control-stage .fi-control--menu .fi-control-heading h1 {
+    margin:0;
+    text-align:center;
+    text-wrap:balance;
+    color:white;
+    font-size:clamp(1.08rem,4.2vw,1.42rem);
+    font-weight:800;
+    line-height:1.2;
+    letter-spacing:-.012em;
+  }
+  dialog#management-groups-dialog .management-groups-header::before {content:none}
+  dialog.functional-dialog .functional-person h1,
+  dialog#fk-detail > header #fk-detail-title,
+  .management-area-dialog__header > h2 {
+    --folder-background:transparent;
+    --folder-text:#fff;
+    --folder-border:transparent;
+  }
+  dialog.functional-dialog .functional-person h1 {color:#a1f5ea}
+  dialog.functional-dialog .functional-person :is(.functional-recognition,.functional-tenure),
+  .fi-control-stage .fi-control--menu .fi-control-user,
+  dialog#fk-detail > header [data-ranking-person-name] {
+    color:#d7f7f4;
+    font:500 clamp(.87rem,3.2vw,1rem)/1.4 system-ui,sans-serif;
+    letter-spacing:normal;
+  }
+  .fi-admin-dialog[open] > header .eyebrow,
+  .fi-admin-dialog[open] > header .identity-card__user-row {color:#153d55;text-align:center}
+  dialog.fi-admin-dialog[open] > header {background:transparent;padding:10px 14px 6px;border:0}
+  .fi-control-stage .fi-control--menu .fi-control-center-content {padding:12px 14px 18px}
+  .fi-control-stage .fi-control--menu .fi-control-navigation,
+  .communication.communication--menu .comm-menu {
+    grid-template-columns:minmax(0,1fr);
+    grid-auto-rows:max-content;
+    gap:var(--banner-menu-gap,20px);
+  }
+  /* Linhas de navegação. As cores de conclusão continuam sob controle de cada módulo. */
+  .fi-control-stage .fi-control--menu .fi-control-navigation > button,
+  .communication.communication--menu .comm-menu > button,
+  .communication .comm-history-folders button,
+  .functional-evaluation--banner .functional-evaluation-actions button,
+  dialog.functional-dialog .functional-tile:not([data-response-status=complete],[data-response-status=incomplete],[data-response-status=unanswered]),
+  .functional-detail .functional-total-performance .functional-total-link,
+  .functional-detail .functional-ranking-groups > button,
+  .fi-admin-dialog .score-menu .score-menu-button,
+  .fi-admin-dialog .fi-contributions .fi-contribution-folder-button:not([data-contribution-state]),
+  #management-groups-dialog .management-area-card,
+  .mp-dialog .mp .mp-grid button {
+    --folder-background:var(--gov-tile);
+    --folder-border:#a3c9e2;
+    --folder-text:#113953;
+    min-width:0;
+    border:1px solid var(--folder-border);
+    border-radius:16px;
+    background:var(--folder-background);
+    color:var(--folder-text);
+    box-shadow:var(--gov-tile-shadow);
+    text-shadow:none;
+    overflow-wrap:anywhere;
+    font-weight:750;
+    line-height:1.28;
+  }
+  #management-groups-dialog .management-area-card {
+    background:var(--folder-background)!important;
+    border-color:var(--folder-border)!important;
+    color:var(--folder-text)!important;
+    box-shadow:var(--gov-tile-shadow)!important;
+  }
+  #management-groups-dialog .management-area-card[data-folder-state=inactive],
+  dialog.functional-dialog .functional-tile[data-folder-state=inactive]:not([data-response-status=complete],[data-response-status=incomplete],[data-response-status=unanswered]),
+  .mp-dialog .mp .mp-grid button[data-folder-state=inactive] {
+    --folder-background:var(--gov-paused);
+    --folder-border:#c5a157;
+    --folder-text:#50380f;
+  }
+  .fi-control-stage .fi-control--menu .fi-control-navigation > button,
+  .communication.communication--menu .comm-menu > button {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    align-items:center;
+    gap:clamp(8px,2.6vw,14px);
+    min-height:56px;
+    padding:10px clamp(9px,2.7vw,15px);
+    text-align:left;
+    font-size:clamp(.93rem,3.4vw,1.04rem);
+  }
+  .fi-control--menu .fi-control-navigation > button::after,
+  .communication--menu .comm-menu > button::after {
+    content:"";
+    width:8px;
+    height:8px;
+    margin-right:4px;
+    border:solid #106964;
+    border-width:2px 2px 0 0;
+    transform:rotate(45deg);
+  }
+  .fi-control--menu .fi-control-navigation .management-hub-icon,
+  .communication--menu .comm-menu .management-hub-icon,
+  dialog.functional-dialog .functional-source .functional-tile .functional-tile-icon,
+  #management-groups-dialog .management-area-card .management-area-icon,
+  .mp-dialog .mp .mp-grid button svg {
+    box-sizing:border-box;
+    color:#fff;
+    background:var(--gov-symbol);
+    border:1px solid #ffffff80;
+    border-radius:11px;
+    box-shadow:0 3px 6px #0b385824;
+    padding:6px;
+    pointer-events:none;
+  }
+  .fi-control--menu .fi-control-navigation .management-hub-icon,
+  .communication--menu .comm-menu .management-hub-icon {
+    width:clamp(32px,8vw,40px);
+    height:clamp(32px,8vw,40px);
+  }
+  #management-groups-dialog .management-area-card .management-area-icon {padding:3px;border-radius:8px}
+  .mp-dialog .mp .mp-grid button svg {width:29px;height:29px;padding:4px;border-radius:8px}
+  dialog.functional-dialog .functional-source .functional-tile .functional-tile-icon {padding:4px;border-radius:9px}
+  dialog.functional-dialog .functional-source-grid {gap:var(--banner-gap,14px)}
+  dialog.functional-dialog .functional-tile small {color:inherit;font-weight:500}
+  dialog.functional-dialog .functional-tile strong {line-height:1.28;text-wrap:balance}
+  .fi-control--menu .fi-control-navigation > button:focus-visible,
+  .communication--menu .comm-menu button:focus-visible,
+  .functional-dialog .functional-tile:focus-visible {outline:3px solid #00736f;outline-offset:0}
+
+  /* Retorno centralizado sem afetar outros comandos do rodapé. */
+  .functional-evaluation--banner footer .secondary-button:only-child,
+  .score-theme-dialog > footer button:only-child,
+  dialog.functional-dialog > footer > button:only-child,
+  dialog.functional-detail > footer .functional-detail-back,
+  .fi-control-stage .fi-control--menu .fi-control-center-footer > button,
+  dialog.fi-admin-dialog[open] > footer > button:only-child,
+  dialog#management-groups-dialog .management-home-button,
+  .management-area-dialog__footer button[data-management-area-back],
+  dialog#management-actions > [data-actions-back],
+  .management-hub-dialog[data-panel=communication] .communication .comm-actions > button:only-child:is([data-back],[data-home]) {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    margin-inline:auto;
+    width:min(100%,15rem);
+    min-height:44px;
+    padding:8px 12px;
+    background:linear-gradient(160deg,#fff,#dbeaf1)!important;
+    color:#133d59!important;
+    border:1px solid #96b5c7!important;
+    border-radius:13px;
+    box-shadow:0 2px 0 #a8bfcb!important;
+    font-size:.94rem;
+    font-weight:800;
+    text-align:center;
+    line-height:1.25;
+    white-space:normal;
+  }
+  .fi-control-stage .fi-control--menu .fi-control-center-footer {padding-bottom:14px}
+  .fi-control-stage:has(.fi-control--menu) {
+    padding-inline:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
+    background:linear-gradient(160deg,#071e32,#123c55);
+  }
+  .functional-dialog .functional-intro-actions [data-fk-open-topics],
+  .functional-dialog .functional-page :is([data-fk-activities],[data-fk-final-actions],[data-fk-team],[data-fk-dose-admin]) {
+    padding:11px;
+    border:1px solid #a3c9e2!important;
+    background:var(--gov-tile)!important;
+    border-radius:15px;
+    box-shadow:var(--gov-tile-shadow);
+    color:#113953!important;
+    text-align:center;
+    white-space:normal;
+    line-height:1.3;
+    font-weight:750;
+  }
+  .functional-dialog .functional-intro-actions [data-fk-open-topics] {
+    background:var(--gov-symbol)!important;
+    color:#fff!important;
+  }
+  .functional-dialog #functional-title, .functional-detail #fk-detail-title {text-wrap:balance}
+  .functional-dialog :is(#functional-title,#fk-topics-title)[tabindex="-1"]:focus {outline:none}
+  .functional-dialog #functional-title[data-folder-state=inactive],
+  .functional-detail #fk-detail-title[data-folder-state=inactive] {--folder-text:#ffe2a1}
+  .fi-control-stage .fi-control--menu > .fi-control-heading h1 {font-size:clamp(1.3rem,5.3vw,1.72rem)}
+  .management-hub-dialog[data-panel] .management-hub-header [data-hub-user] {
+    font-size:clamp(.8rem,3vw,.93rem);
+    font-weight:750;
+  }
+  .management-hub-dialog[data-panel=home] .management-hub-grid .management-hub-label {text-transform:uppercase}
+  .functional-dialog > footer, .functional-detail > footer, .fi-admin-dialog[open] > footer {
+    background:transparent;
+    border-top:0;
+  }
+  @media(max-height:520px) {
+    .fi-control-stage .fi-control--menu > .fi-control-heading,
+    dialog.functional-dialog > #fk-topics-title,
+    dialog#fk-detail.functional-detail > header,
+    dialog#management-groups-dialog .management-groups-header,
+    dialog.management-area-dialog.mp-dialog > .management-area-dialog__header,
+    dialog.fi-admin-dialog[open] > header #fi-admin-dialog-title {
+      margin:5px 6px 2px;
+      padding:6px 10px;
+      font-size:1.03rem;
+    }
+    dialog.management-hub-dialog[data-panel][data-compact-menu]:not([data-heading-kind]) #management-hub-title {padding:7px 10px}
+    .fi-control-stage .fi-control--menu .fi-control-navigation {gap:var(--banner-gap,14px)}
+  }
+  @media(hover:hover) {
+    .fi-control--menu .fi-control-navigation > button:enabled:hover,
+    .communication--menu .comm-menu > button:enabled:hover,
+    .functional-dialog .functional-tile:enabled:hover,
+    .mp-dialog .mp-grid button:enabled:hover {
+      outline:2px solid #138281;
+      outline-offset:-2px;
+    }
+  }
+}

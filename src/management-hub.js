@@ -179,7 +179,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   cleanupYearEnd();cleanupYearEnd=()=>{};cleanupSurvey();cleanupSurvey=()=>{};cleanupRegistration();cleanupRegistration=()=>{};cleanupIndicators();cleanupIndicators=()=>{};const ticket=++renderId;
   if(folderControls)while(panel!=='home'&&!panelFolderAllowed(panel))panel=panels[panel].parent||'home';
   const spec=panels[panel];dialog.dataset.panel=panel;delete dialog.dataset.surveyView;
-  if(['managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators','otherIndicators'].includes(panel)||
+  if(['home','surveys','enquetes','consultations','tools','managementGroups','peopleManagement','results','qualityIndicators','administrativeIndicators','otherIndicators'].includes(panel)||
      spec.parent==='otherIndicators'||qualityQuarterlyIndicatorIds.includes(panel))dialog.dataset.compactMenu='';
   else delete dialog.dataset.compactMenu;
   const strategicView=(panel==='strategicIndicators'||spec.parent==='strategicIndicators')&&profilePanelAllowed(panel)&&panelFolderAllowed(panel);
