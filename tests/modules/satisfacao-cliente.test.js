@@ -241,7 +241,7 @@ test('A ordem varia por pessoa, quatro acertos valem 1 ponto e quatro erros tamb
 
 test('atalho e rota direta protegidos, sem nova entrada na Home ou na FB',()=>{
  const category=governancePanels.results.items.find(item=>item.panel==='qualityIndicators');
- assert.equal(category.label,'INDICADORES DA QUALIDADE');
+ assert.equal(category.label,'Qualidade Assistencial');
  assert.equal(governancePanels[category.panel].parent,'results');
  const link=governancePanels[category.panel].items.find(item=>item.route==='modulo/'+manifest.id);
  assert.equal(link.access,'satisfactionResults');

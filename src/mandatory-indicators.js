@@ -4,7 +4,8 @@ import {localDateKey} from './schedule-date.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 
-const titles={qmentum:QMENTUM_TITLE,rops:'INDICADORES DAS ROPs',strategy:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',others:'OUTROS INDICADORES - SAHMT',quality:'INDICADORES DA QUALIDADE'};
+const titles={qmentum:QMENTUM_TITLE,rops:'Práticas Organizacionais (ROPs)',strategy:'Estratégia e Resultados',others:'Outros Indicadores',quality:'Qualidade Assistencial'};
+const headings={qmentum:'INDICADORES OBRIGATÓRIOS · ANÁLISE TRIMESTRAL',rops:'PRÁTICAS ORGANIZACIONAIS · ANÁLISE TRIMESTRAL',strategy:'ESTRATÉGIA INSTITUCIONAL · ANÁLISE TRIMESTRAL',others:'PORTFÓLIO SAHMT · ANÁLISE TRIMESTRAL',quality:'QUALIDADE ASSISTENCIAL · ANÁLISE TRIMESTRAL'};
 
 export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,allowed=()=>true},prepare){
  const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
@@ -16,7 +17,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
  const heading=make('h2',titles[family]),body=make('div','','sat-scroll'),foot=make('footer','','sat-footer');
  const top=make('header','','sat-head'),label=make('div','','sat-heading');
  heading.id='mandatory-heading';heading.tabIndex=-1;
- label.append(make('span','ANÁLISE TRIMESTRAL · SAHMT'),heading);
+ label.append(make('span',headings[family]||'INDICADORES · SAHMT'),heading);
  top.append(label);
  dialog.className='sat-dialog sat-compact';
  dialog.dataset.mandatoryDirectory=family;dialog.dataset.view='choose';

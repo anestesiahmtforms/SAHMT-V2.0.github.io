@@ -48,7 +48,7 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
     const body=dialog.locator('.management-hub-body');
     assert.ok(await body.evaluate(node=>node.scrollWidth<=node.clientWidth+1),panel+' must fit without horizontal scrolling');
    }
-   await page.getByRole('button',{name:'INDICADORES DAS ROPS',exact:true}).click();
+   await page.getByRole('button',{name:/Práticas Organizacionais \(ROPs\)/}).click();
    await check('ropIndicators');
    assert.equal(await page.locator('dialog.sat-dialog.sat-compact .sat-pick .sat-primary').count(),6);
    assert.equal(await page.locator('[data-qm-column]').count(),0);
@@ -74,7 +74,7 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
    assert.equal(await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',exact:true}).count(),0);
    await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
    await check('results');
-   await page.getByRole('button',{name:'INDICADORES DA QUALIDADE',exact:true}).click();
+   await page.getByRole('button',{name:/Qualidade Assistencial/}).click();
    await check('qualityIndicators');
    assert.equal(await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',exact:true}).count(),1);
    assert.equal(await page.getByRole('button',{name:'Pesquisa da Cultura da Qualidade e Segurança',exact:true}).count(),1);
@@ -101,8 +101,8 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
     openStrategicRepository:()=>{throw Error('unexpected monthly read');},
     showQuarters:async (host,live,group)=>{window.chosen.push(group);}
    }));
-   await page.getByRole('button',{name:'INDICADORES DAS ROPS',exact:true}).click();
-   await page.getByRole('button',{name:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',exact:true}).click();
+   await page.getByRole('button',{name:/Práticas Organizacionais \(ROPs\)/}).click();
+   await page.getByRole('button',{name:/Estratégia Institucional/}).click();
    assert.deepEqual(await page.evaluate(()=>window.chosen.slice(1)),['rops','strategy']);
    assert.equal(await page.locator('[data-strategic-entry]').count(),0);
    await page.close();

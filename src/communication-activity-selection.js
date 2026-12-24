@@ -37,11 +37,11 @@ export function activityDestination(activity, messageId) {
 export function activityBreadcrumb(activity) {
   if (!activity?.title) return '';
   if(isPhaseOne(activity)){
-    if(quarterPhase(activity.id))return ['Home','Governança','INDICADORES - SAHMT','Indicadores trimestrais',activity.title].join(' › ');
+    if(quarterPhase(activity.id))return ['Home','Governança','PAINEL DE INDICADORES','Indicadores trimestrais',activity.title].join(' › ');
     const reports=reportsFor(activity.id);
-    const folder=reports.length>1?'Indicadores Administrativos e Indicadores da Qualidade':
-      reports[0].module==='satisfacao-cliente'?'Indicadores da Qualidade':'Indicadores Administrativos';
-    return ['Home','Governança','INDICADORES - SAHMT',folder,activity.title].join(' › ');
+    const folder=reports.length>1?'Gestão Administrativa e Qualidade Assistencial':
+      reports[0].module==='satisfacao-cliente'?'Qualidade Assistencial':'Gestão Administrativa';
+    return ['Home','Governança','PAINEL DE INDICADORES',folder,activity.title].join(' › ');
   }
   const folders = validTrainingFolderPath(activity.folderPath) ? activity.folderPath : [];
   const section = activity.kind === 'TRAINING'

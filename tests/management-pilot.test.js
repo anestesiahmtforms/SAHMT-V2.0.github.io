@@ -183,7 +183,7 @@ test('the same mandatory-indicators entry gives participants access to their tea
  const participant=hub({qmentumTeam:true,inactiveFolderNavigation:true},'home',null,false,folderAllowed);
  clickItem(participant,panels.home.items.findIndex(item=>item.panel==='results'));
  assert.equal(participant.dialog.dataset.panel,'results');
- assert.equal((participant.body.innerHTML.match(/INDICADORES OBRIGATÓRIOS/g)||[]).length,1);
+ assert.equal((participant.body.innerHTML.match(/Indicadores Essenciais/g)||[]).length,1);
  assert.match(participant.body.innerHTML,/data-hub-item="2" data-folder-state="active"/);
  clickItem(participant,2);
  assert.deepEqual(participant.navigations,['qmentum-team']);
@@ -194,13 +194,13 @@ test('the same mandatory-indicators entry gives participants access to their tea
 
 test('Indicadores SAHMT includes all former records and opens each strategic indicator individually',()=>{
  assert.doesNotMatch(hub({records:true}).body.innerHTML,/REGISTROS DE INDICADORES/);
- assert.match(hub({records:true}).body.innerHTML,/INDICADORES - SAHMT/);
+ assert.match(hub({records:true}).body.innerHTML,/PAINEL DE INDICADORES/);
  const h=hub({records:true,qmentum:true,clientSatisfaction:true},'indicators');
  assert.equal(h.dialog.dataset.panel,'results');
- assert.equal(h.heading.textContent,'CENTRAL DE INDICADORES');
- assert.deepEqual([...h.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]),
-  ['INDICADORES OBRIGATÓRIOS','INDICADORES DO PLANEJAMENTO ESTRATÉGICO',
-   'INDICADORES DAS ROPS','OUTROS INDICADORES - SAHMT']);
+ assert.equal(h.heading.textContent,'Painel de Indicadores SAHMT');
+ assert.deepEqual([...h.body.innerHTML.matchAll(/class="management-hub-label(?: management-hub-label--detail)?">([^<]+)/g)].map(match=>match[1]),
+  ['Indicadores Essenciais','Estratégia Institucional',
+   'Práticas Organizacionais (ROPs)','OUTROS INDICADORES - SAHMT']);
  clickItem(h,2);
  assert.deepEqual(h.navigations,['qmentum']);
  clickItem(h,3);
@@ -390,7 +390,7 @@ test('Governança orders the modules and hides Grupos de Gestão even when an or
  const admin=hub({...permissions,groups:true,communication:true,fiControl:true});
  const common=hub(permissions,'home',null,false,id=>id!=='gestao');
  const labels=view=>[...view.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]);
- const first=['PESQUISAS - SAHMT','FUNCIONAL','INDICADORES - SAHMT'];
+ const first=['PESQUISAS - SAHMT','FUNCIONAL','PAINEL DE INDICADORES'];
  assert.deepEqual(labels(admin),[...first,'Grupos de Gestão','CENTRAL DE COMUNICAÇÃO','CENTRAL ADMINISTRATIVA E IA']);
  assert.deepEqual(labels(common),first);
  const group=String(panels.home.items.findIndex(item=>item.route==='management'));
@@ -405,14 +405,14 @@ test('Consolidated indicators preserve each legacy root, profile access and retu
  const full=hub(all,'results');
  assert.equal((full.body.innerHTML.match(/data-hub-item=/g)||[]).length,6);
  const allowedOnlyRecords=hub(all,'records',null,false,id=>!id.startsWith('indicadores'));
- assert.match(allowedOnlyRecords.body.innerHTML,/INDICADORES DO PLANEJAMENTO ESTRATÉGICO/);
- assert.doesNotMatch(allowedOnlyRecords.body.innerHTML,/INDICADORES DA QUALIDADE|INDICADORES ADMINISTRATIVOS/);
+ assert.match(allowedOnlyRecords.body.innerHTML,/Estratégia Institucional/);
+ assert.doesNotMatch(allowedOnlyRecords.body.innerHTML,/Qualidade Assistencial|Gestão Administrativa/);
  const allowedOnlyResults=hub(all,'results',null,false,id=>!id.startsWith('registros'));
- assert.match(allowedOnlyResults.body.innerHTML,/INDICADORES DA QUALIDADE|INDICADORES ADMINISTRATIVOS/);
- assert.doesNotMatch(allowedOnlyResults.body.innerHTML,/INDICADORES DO PLANEJAMENTO ESTRATÉGICO|INDICADORES DAS ROPS|OUTROS INDICADORES/);
+ assert.match(allowedOnlyResults.body.innerHTML,/Qualidade Assistencial|Gestão Administrativa/);
+ assert.doesNotMatch(allowedOnlyResults.body.innerHTML,/Estratégia Institucional|Práticas Organizacionais|OUTROS INDICADORES/);
  const ordinary=hub({results:true,satisfactionResults:true,peopleIndicators:true},'results');
  assert.equal((ordinary.body.innerHTML.match(/data-hub-item=/g)||[]).length,2);
- assert.doesNotMatch(ordinary.body.innerHTML,/INDICADORES OBRIGATÓRIOS|INDICADORES DAS ROPS/);
+ assert.doesNotMatch(ordinary.body.innerHTML,/Indicadores Essenciais|Práticas Organizacionais/);
  for(const panel of ['strategicIndicators','ropIndicators','otherIndicators']){
   assert.equal(panels[panel].parent,'results');
   assert.match(panelFolders[panel],/^registros\//);

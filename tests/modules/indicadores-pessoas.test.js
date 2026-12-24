@@ -14,7 +14,7 @@ const user=uid=>({uid,profile:{uid,access:true,active:true,displayName:'Teste '+
 test('Gestão de Pessoas tem rota e controles próprios, sem nova entrada em FB',()=>{
  const route='modulo/'+manifest.id;
  const category=governancePanels.results.items.find(item=>item.panel==='administrativeIndicators');
- assert.equal(category.label,'INDICADORES ADMINISTRATIVOS');
+ assert.equal(category.label,'Gestão Administrativa');
  assert.equal(governancePanels[category.panel].parent,'results');
  assert.equal(governancePanelFolders[category.panel],folder);
  assert.equal(governancePanels[category.panel].items.find(item=>item.route===route).label,manifest.title);

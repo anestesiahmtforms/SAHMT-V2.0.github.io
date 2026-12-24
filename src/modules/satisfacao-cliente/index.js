@@ -152,7 +152,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     modal.dataset.view=screen;
     status.textContent='';
     title.textContent=indicators?'INDICADORES-GESTÃO DE PESSOAS':'Pesquisa de Satisfação do Cliente';
-    edition.textContent=indicators?'INDICADORES ADMINISTRATIVOS · SAHMT':'INDICADORES DA QUALIDADE · SAHMT';
+    edition.textContent=indicators?'GESTÃO ADMINISTRATIVA · SAHMT':'QUALIDADE ASSISTENCIAL · SAHMT';
     navigation();
     const pick=make('section','','sat-pick');
     const label=make('h3',indicators?'Resultados gerais':'Semestre');

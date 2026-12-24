@@ -87,16 +87,16 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  await page.setViewportSize({width:375,height:667});
  await click('indicadores','inactive');
  assert.deepEqual(await page.evaluate(()=>window.routes),[]);
- await page.getByRole('button',{name:'INDICADORES - SAHMT',exact:true}).click();
+ await page.getByRole('button',{name:'PAINEL DE INDICADORES',exact:true}).click();
  assert.equal(await toggle('indicadores/satisfacao-cliente').getAttribute('aria-checked'),'false');
  await page.locator('[data-hub-item="0"]').click();
- assert.equal(await page.locator('#management-hub-title').textContent(),'INDICADORES DA QUALIDADE');
+ assert.equal(await page.locator('#management-hub-title').textContent(),'Qualidade Assistencial');
  await page.locator('[data-hub-item="0"]').click();
  assert.deepEqual(await page.evaluate(()=>window.routes),['modulo/satisfacao-cliente']);
  // The moved records retain their independent activation policy.
  await show('results','member');
- assert.equal(await page.getByRole('button',{name:'INDICADORES DAS ROPS',exact:true}).count(),1);
- assert.equal(await page.getByRole('button',{name:'INDICADORES DA QUALIDADE',exact:true}).count(),0);
+ assert.equal(await page.getByRole('button',{name:/Práticas Organizacionais \(ROPs\)/}).count(),1);
+ assert.equal(await page.getByRole('button',{name:/Qualidade Assistencial/}).count(),0);
  await show('results');
  await page.locator('.folder-extras').evaluate(el=>el.open=true);
  await toggle('registros').click();
@@ -104,7 +104,7 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  for(const role of ['team','member']){
   await show('home',role);
   assert.equal(await page.getByRole('switch').count(),0);
-  assert.equal(await page.getByRole('button',{name:'INDICADORES - SAHMT',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'PAINEL DE INDICADORES',exact:true}).count(),0);
   assert.equal(await page.locator('[data-comm-hub]').count(),1);
   await show('results',role);
   assert.equal(await page.locator('dialog').getAttribute('data-panel'),'home');
@@ -119,8 +119,8 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
    await page.setViewportSize({width,height});
    await show('results',role);
    for(const [panel,title,route] of [
-    ['qualityIndicators','INDICADORES DA QUALIDADE','modulo/satisfacao-cliente'],
-    ['administrativeIndicators','INDICADORES ADMINISTRATIVOS','modulo/indicadores-pessoas']]){
+    ['qualityIndicators','Qualidade Assistencial','modulo/satisfacao-cliente'],
+    ['administrativeIndicators','Gestão Administrativa','modulo/indicadores-pessoas']]){
     const centered=async()=>{
      const view=await page.locator('dialog[open]').evaluate(el=>{
       const r=el.getBoundingClientRect(),body=el.querySelector('.management-hub-body');

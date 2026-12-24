@@ -26,7 +26,7 @@ export const governancePanels={
  home:{title:'Governança',icon:'groups',items:[
   {label:'PESQUISAS - SAHMT',icon:'surveys',panel:'surveys',access:'surveys'},
   {label:'FUNCIONAL',icon:'professional',route:'functional',access:'functional'},
-  {label:'INDICADORES - SAHMT',icon:'results',panel:'results',access:'results'},
+  {label:'PAINEL DE INDICADORES',icon:'results',panel:'results',access:'results'},
   {label:'Grupos de Gestão',icon:'groups',route:'management',access:'groups',className:'management-hub-button--wide'},
   {label:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',panel:'communication',access:'communication',className:'management-hub-button--wide'},
   {label:'CENTRAL ADMINISTRATIVA E IA',icon:'groups',route:'fi-control',access:'fiControl',className:'management-hub-button--wide'}
@@ -39,7 +39,7 @@ export const governancePanels={
   {label:'DESEMPENHO FUNCIONAL',icon:'performance',route:'functional-evaluation',access:'peopleManagement'}
  ]},
  communication:{title:'CENTRAL DE COMUNICAÇÃO',icon:'surveys',parent:'home'},
- ropIndicators:{title:'INDICADORES DAS ROPS',icon:'indicators',parent:'results',access:'records',
+ ropIndicators:{title:'Práticas Organizacionais (ROPs)',icon:'indicators',parent:'results',access:'records',
   items:ropIndicatorAreas.map(({id,title})=>({label:title,icon:'indicators',panel:'rop-area-'+id,access:'records'}))},
  ...Object.fromEntries(ropIndicatorAreas.flatMap(area=>[
   ['rop-area-'+area.id,{title:area.title,icon:'indicators',parent:'ropIndicators',access:'records',ropAreaId:area.id,
@@ -56,27 +56,27 @@ export const governancePanels={
   {label:'PRIMEIRO SEMESTRE - 2026',icon:'calendar',panel:'clientSatisfaction2026',access:'clientSatisfaction'}
  ]},
  clientSatisfaction2026:{title:'PRIMEIRO SEMESTRE - 2026',icon:'results',parent:'clientSatisfaction',access:'clientSatisfaction'},
- strategicIndicators:{title:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',parent:'results',access:'records',
+ strategicIndicators:{title:'Estratégia e Resultados',icon:'indicators',parent:'results',access:'records',
   items:strategicIndicators.map(({id,title})=>({label:title,icon:'indicators',panel:id,access:'records'}))},
  ...Object.fromEntries(strategicIndicators.map(({id,title})=>[id,{
   title,icon:'indicators',parent:'strategicIndicators',access:'records'
  }])),
-results:{title:'CENTRAL DE INDICADORES',icon:'results',parent:'home',items:[
-  {label:'INDICADORES DA QUALIDADE',icon:'results',panel:'qualityIndicators',access:'satisfactionResults'},
-  {label:'INDICADORES ADMINISTRATIVOS',icon:'groups',panel:'administrativeIndicators',access:'peopleIndicators'},
-  {label:QMENTUM_TITLE,icon:'indicators',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
-  {label:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',icon:'indicators',panel:'strategicIndicators',access:'records'},
-  {label:'INDICADORES DAS ROPS',icon:'indicators',panel:'ropIndicators',access:'records'},
+results:{title:'Painel de Indicadores SAHMT',icon:'results',parent:'home',items:[
+  {label:'Qualidade Assistencial',subtitle:'Experiência, resultados e melhoria',icon:'results',panel:'qualityIndicators',access:'satisfactionResults'},
+  {label:'Gestão Administrativa',subtitle:'Pessoas, processos e desenvolvimento',icon:'groups',panel:'administrativeIndicators',access:'peopleIndicators'},
+  {label:QMENTUM_TITLE,subtitle:'Obrigatórios · qualidade e segurança',icon:'indicators',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
+  {label:'Estratégia Institucional',subtitle:'Metas e resultados do planejamento',icon:'indicators',panel:'strategicIndicators',access:'records'},
+  {label:'Práticas Organizacionais (ROPs)',subtitle:'Segurança e conformidade',icon:'indicators',panel:'ropIndicators',access:'records'},
   {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}
  ]},
- qualityIndicators:{title:'INDICADORES DA QUALIDADE',icon:'results',parent:'results',access:'satisfactionResults',items:[
+ qualityIndicators:{title:'Qualidade Assistencial',icon:'results',parent:'results',access:'satisfactionResults',items:[
   {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'},
   ...qualityQuarterlyIndicators.map(([panel,label,icon])=>({label,icon,panel,access:'satisfactionResults'}))
  ]},
  ...Object.fromEntries(qualityQuarterlyIndicators.map(([panel,title,icon])=>[panel,{
   title,icon,parent:'qualityIndicators',access:'satisfactionResults',message:'Consulte os resultados e as Fases I e II no fluxo trimestral abaixo.'
  }])),
- administrativeIndicators:{title:'INDICADORES ADMINISTRATIVOS',icon:'groups',parent:'results',access:'peopleIndicators',items:[
+ administrativeIndicators:{title:'Gestão Administrativa',icon:'groups',parent:'results',access:'peopleIndicators',items:[
   {label:'INDICADORES-GESTÃO DE PESSOAS',icon:'groups',route:'modulo/indicadores-pessoas',access:'peopleIndicators'}
  ]},
  surveys:{title:'PESQUISAS - SAHMT',icon:'surveys',parent:'home',items:[
@@ -145,6 +145,6 @@ const governanceFolderLabels=Object.fromEntries(
   governancePanelFolders[item.panel||item.route],item.label
  ]).filter(([id])=>id&&id!=='fi-control')
 );
-governanceFolderLabels['indicadores/satisfacao-cliente']='INDICADORES DA QUALIDADE';
-governanceFolderLabels['registros/estrategicos']='INDICADORES DO PLANEJAMENTO ESTRATÉGICO';
+governanceFolderLabels['indicadores/satisfacao-cliente']='Qualidade Assistencial';
+governanceFolderLabels['registros/estrategicos']='Estratégia Institucional';
 export const governanceFolderCatalog=Object.freeze(governanceFolderLabels);

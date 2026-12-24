@@ -227,7 +227,7 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    page.on('pageerror',error=>errors.push(error.message));
    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
    await fixture(page,base);
-   assert.equal(await page.getByRole('heading',{level:1,name:'INDICADORES OBRIGATÓRIOS'}).count(),1,name);
+   assert.equal(await page.getByRole('heading',{level:1,name:'Indicadores Essenciais'}).count(),1,name);
    const year=page.locator('#qm-year');
    assert.equal(await year.inputValue(),'2026',name);
    assert.equal(await page.getByText('Ferramentas',{exact:true}).count(),0,name);

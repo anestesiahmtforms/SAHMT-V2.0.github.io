@@ -36,18 +36,21 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
  if(['records','indicators'].includes(initialPanel))initialPanel='results';
  const toolsAllowed=()=>access.institutionalSurveys===true;
 const indicatorGroups={
- qualityIndicators:'GRUPO DE INDICADORES',administrativeIndicators:'GRUPO DE INDICADORES',
- strategicIndicators:'GRUPO DE INDICADORES',ropIndicators:'GRUPO DE INDICADORES',
- otherIndicators:'PORTFÓLIO DE INDICADORES',clientSatisfaction:'PESQUISA · INDICADOR DA QUALIDADE'
+ qualityIndicators:'EXPERIÊNCIA · RESULTADOS · MELHORIA',
+ administrativeIndicators:'PESSOAS · PROCESSOS · DESENVOLVIMENTO',
+ strategicIndicators:'METAS · RESULTADOS · EVOLUÇÃO INSTITUCIONAL',
+ ropIndicators:'SEGURANÇA · PRÁTICAS · CONFORMIDADE',
+ otherIndicators:'ACOMPANHAMENTO · APRENDIZADO · MELHORIA',
+ clientSatisfaction:'PESQUISA · QUALIDADE ASSISTENCIAL'
 };
 const indicatorHeading=(name,spec,indicatorView)=>{
- if(name==='results')return {kind:'portfolio',label:'SAHMT · QUALIDADE, ESTRATÉGIA E RESULTADOS'};
+ if(name==='results')return {kind:'portfolio',label:'QUALIDADE · ESTRATÉGIA · GESTÃO'};
  if(indicatorView){
-  if(spec.parent==='strategicIndicators')return {kind:'indicator',label:'PLANEJAMENTO ESTRATÉGICO · INDICADOR'};
-  if(spec.ropId)return {kind:'indicator',label:'ROPs · INDICADOR'};
+  if(spec.parent==='strategicIndicators')return {kind:'indicator',label:'PLANEJAMENTO · METAS · RESULTADOS'};
+  if(spec.ropId)return {kind:'indicator',label:'PRÁTICAS ORGANIZACIONAIS · ROPs'};
  }
- if(name.startsWith('rop-area-'))return {kind:'group',label:'ROPs · GRUPO DE INDICADORES'};
- if(qualityQuarterlyIndicatorIds.includes(name))return {kind:'indicator',label:'QUALIDADE · INDICADOR'};
+ if(name.startsWith('rop-area-'))return {kind:'group',label:'PRÁTICAS ORGANIZACIONAIS · ÁREA ROP'};
+ if(qualityQuarterlyIndicatorIds.includes(name))return {kind:'indicator',label:'QUALIDADE ASSISTENCIAL · INDICADOR'};
  if(indicatorGroups[name])return {kind:'group',label:indicatorGroups[name]};
  return null;
 };
@@ -256,7 +259,10 @@ const indicatorHeading=(name,spec,indicatorView)=>{
    if(['performance','fcPerformance'].includes(item.access)&&access[item.access]!==true)return '';
    const state=panelFolderState(item.panel||item.route);
    const allowed=itemNavigable(item);
-   return folderButton(item.panel||item.route,'<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'"'+' data-folder-state="'+(state||'')+'"'+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="management-hub-label">'+(item.route==='training'&&fbPerformanceReleased?'Desempenho FB':item.label)+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>');
+   const buttonLabel=item.route==='training'&&fbPerformanceReleased?'Desempenho FB':item.label;
+   const labelClass=item.subtitle?'management-hub-label management-hub-label--detail':'management-hub-label';
+   const subtitle=item.subtitle?'<small>'+item.subtitle+'</small>':'';
+   return folderButton(item.panel||item.route,'<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'"'+' data-folder-state="'+(state||'')+'"'+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="'+labelClass+'">'+buttonLabel+subtitle+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>');
   }).join('')+'</div>':'<div class="management-hub-empty">'+icon(spec.icon)+'<p>'+spec.message+'</p></div>';
   if(panel==='home'&&folderControls?.admin()){
    body.insertAdjacentHTML('beforeend',folderControls.otherFolders([

@@ -20,22 +20,22 @@ test('Governance indicators and the update notice work above mobile dialogs',{ti
    await page.waitForFunction(()=>window.fixtureReady);
    await page.getByLabel('Rascunho').fill('Texto em andamento');
    await page.getByRole('button',{name:'Governança',exact:true}).click();
-   await page.getByRole('button',{name:/INDICADORES - SAHMT/}).click();
-   assert.equal(await page.locator('#management-hub-title').textContent(),'CENTRAL DE INDICADORES');
+   await page.getByRole('button',{name:/PAINEL DE INDICADORES/}).click();
+   assert.equal(await page.locator('#management-hub-title').textContent(),'Painel de Indicadores SAHMT');
    assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-heading-kind'),'portfolio');
    assert.match(await page.locator('[data-indicator-heading]>span').textContent(),/QUALIDADE, ESTRATÉGIA E RESULTADOS/);
-   await page.getByRole('button',{name:/INDICADORES DA QUALIDADE/}).click();
+   await page.getByRole('button',{name:/Qualidade Assistencial/}).click();
    assert.equal(await page.locator('.management-hub-dialog').getAttribute('data-heading-kind'),'group');
-   assert.equal(await page.locator('[data-indicator-heading]>span').textContent(),'GRUPO DE INDICADORES');
+   assert.equal(await page.locator('[data-indicator-heading]>span').textContent(),'EXPERIÊNCIA · RESULTADOS · MELHORIA');
    const result=page.getByRole('button',{name:/PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT/});
    await result.click();
    assert.equal(await page.evaluate(()=>window.hubRoute),'modulo/satisfacao-cliente');
-   assert.equal(await page.locator('#management-hub-title').textContent(),'INDICADORES DA QUALIDADE');
+   assert.equal(await page.locator('#management-hub-title').textContent(),'Qualidade Assistencial');
    assert.equal(await page.locator('[data-hub-body] button').count(),3);
    assert.deepEqual(await page.evaluate(()=>window.indicatorCalls),[]);
    assert.equal(await page.locator('iframe').count(),0);
    await page.locator('[data-hub-back]').click();
-   assert.equal(await page.locator('#management-hub-title').textContent(),'CENTRAL DE INDICADORES');
+   assert.equal(await page.locator('#management-hub-title').textContent(),'Painel de Indicadores SAHMT');
    assert.deepEqual(await page.evaluate(()=>window.indicatorCalls),[]);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.evaluate(()=>{window.obligation=window.openRequiredActivity();});
@@ -68,9 +68,9 @@ test('Governance indicators and the update notice work above mobile dialogs',{ti
 
    // The FK performance panel is no longer part of Governança/FD.
    await page.evaluate(()=>window.openHub());
-   assert.equal(await page.getByRole('button',{name:'INDICADORES - SAHMT',exact:true}).count(),1);
+   assert.equal(await page.getByRole('button',{name:'PAINEL DE INDICADORES',exact:true}).count(),1);
    await page.evaluate(()=>window.openHub(false));
-   assert.equal(await page.getByRole('button',{name:/INDICADORES - SAHMT/}).isDisabled(),true);
+   assert.equal(await page.getByRole('button',{name:/PAINEL DE INDICADORES/}).isDisabled(),true);
    assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
    await context.close();
   }
