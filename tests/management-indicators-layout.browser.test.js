@@ -29,7 +29,7 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
    await page.addScriptTag({type:'module',content:outputFiles[0].text});
    await page.waitForFunction(()=>typeof window.mount==='function');
    await page.evaluate(()=>window.mount(document.querySelector('#hub'),{
-    access:{records:true,qmentum:true,clientSatisfaction:true},initialPanel:'records',isSurveySessionCurrent:()=>true,
+    access:{records:true,qmentum:true,clientSatisfaction:true,satisfactionResults:true},initialPanel:'records',isSurveySessionCurrent:()=>true,
     openClientSatisfaction:async()=>({load:async()=>({feedback:{},report:{
      result:{period:'01/06/2026 a 31/07/2026',total:718,nps:90,promoters:515,neutral:36,detractors:10,
       monthlyScores:{june:87.96,july:90.51},answers:Array.from({length:6},()=>({yes:9,no:1}))},
@@ -73,13 +73,12 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
     await check(panel);
     await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
    }
-   await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',exact:true}).click();
-   await check('clientSatisfaction');
-   await page.getByRole('button',{name:'PRIMEIRO SEMESTRE - 2026',exact:true}).click();
-   await page.getByText('NPS 90').waitFor();
-   await check('clientSatisfaction2026');
+   assert.equal(await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',exact:true}).count(),0);
    await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
-   await check('clientSatisfaction');
+   await check('results');
+   await page.getByRole('button',{name:'INDICADORES DA QUALIDADE',exact:true}).click();
+   await check('qualityIndicators');
+   assert.equal(await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',exact:true}).count(),1);
    await page.evaluate(()=>{
     window.chosen=[];
     window.mount(document.querySelector('#hub'),{

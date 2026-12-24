@@ -45,7 +45,6 @@ export const governancePanels={
   ...area.items.map(([id,title])=>['rop-'+id,{title,icon:'indicators',parent:'rop-area-'+area.id,access:'records',ropId:id,area:area.title}])
  ])),
  otherIndicators:{title:'OUTROS INDICADORES - SAHMT',icon:'indicators',parent:'results',access:'clientSatisfaction',items:[
-  {label:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',panel:'clientSatisfaction',access:'clientSatisfaction'},
   ...otherIndicators.map(([panel,label,icon])=>({label,icon,panel,access:'clientSatisfaction'}))
  ]},
  ...Object.fromEntries(otherIndicators.map(([panel,title,icon])=>[panel,{
