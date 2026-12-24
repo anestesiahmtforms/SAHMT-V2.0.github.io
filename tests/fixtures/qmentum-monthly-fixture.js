@@ -8,7 +8,7 @@ import {applyTeamOperation,projectTeamState,startTeamAnalysis} from '../../src/q
 import {renderQmentumShell} from '../../src/qmentum-shell.js';
 import '../../src/styles.css';
 
-export async function mountMonthlyFixture(root,{role='manager',withLatest=true,withPrints=false,legacy=false,closedMonth=null,team=false,futureDefinition=false,definitionsApproved=true,informedOnly=false}={}) {
+export async function mountMonthlyFixture(root,{mandatory=false,role='manager',withLatest=true,withPrints=false,legacy=false,closedMonth=null,team=false,futureDefinition=false,definitionsApproved=true,informedOnly=false}={}) {
  const definitions=initialDefinitions();
  Object.values(definitions.items).forEach(d=>{d.approved=definitionsApproved;d.criterion=definitionsApproved?'Synthetic monthly UI definition':'';});
  // Deliberately different synthetic legacy targets verify that adopted references take priority.
@@ -104,6 +104,11 @@ export async function mountMonthlyFixture(root,{role='manager',withLatest=true,w
  };
  const drafts={read:()=>null,save:()=>{},remove:()=>{}};
  root.innerHTML=renderQmentumShell({baseUrl:import.meta.env.BASE_URL,displayName:'Synthetic monthly UI'});
- state.cleanup=await mountQmentumModule(root.querySelector('#module-content'),{repository,uid,drafts,now});
+ const showQuarter=mandatory?async options=>{
+  const {openQuarterly}=await import('../../src/quarterly-ui.js');
+  return openQuarterly(root.querySelector('#module-content'),{...options,admin:true,uid,current:()=>true,
+   family:'qmentum',restrictFamily:true,request:window.fixtureRequest,exit:()=>{state.exited=true;}});
+ }:null;
+ state.cleanup=await mountQmentumModule(root.querySelector('#module-content'),{repository,uid,drafts,now,showQuarter});
  return state;
 }

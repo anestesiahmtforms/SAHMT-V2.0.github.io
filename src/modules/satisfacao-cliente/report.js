@@ -36,7 +36,15 @@ export function renderReport(doc,blocks,period){
     }else if(type==='bars'&&Array.isArray(block.rows)&&Number.isFinite(block.scale)&&block.scale>0){
       const group=make('figure','','sat-bars');
       group.append(make('figcaption',text));
+      const target=Number.isFinite(block.target)&&block.target>=0&&block.target<=block.scale;
+      if(target)group.append(make('small','Traço vertical · Referência da análise '+block.goal));
       for(const row of block.rows){
+        if(block.showMissing&&row.value===null){
+          const absent=make('div','','sat-bar');
+          absent.append(make('span',row.label),make('strong','Sem medição'));
+          group.append(absent);
+          continue;
+        }
         if(!Number.isFinite(row.value)||row.value<0||row.value>block.scale)continue;
         const item=make('div','','sat-bar');
         if(['team','resident','overall'].includes(row.series))item.dataset.series=row.series;
@@ -47,6 +55,11 @@ export function renderReport(doc,blocks,period){
           fill.style.gridColumn=String(row.value);
         }else fill.style.width=100*row.value/block.scale+'%';
         track.append(fill);
+        if(target){
+          const mark=make('i','','sat-target');
+          mark.style.left='clamp(1px,'+(block.target/block.scale*100)+'%,calc(100% - 1px))';
+          track.append(mark);
+        }
         item.append(make('span',row.label),make('strong',row.display),track);
         group.append(item);
       }

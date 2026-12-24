@@ -152,6 +152,8 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       if(annual&&blocks.at(-1)?.text?.startsWith('Registre sua ciência na Fase I.')){
         blocks.at(-1).text='Na Fase I, analise os resultados e as ações propostas antes de responder. Você também pode enviar sugestões. A Fase II apresentará o resultado das melhorias realizadas.';
       }
+      if(quarter?.family==='qmentum')blocks=blocks.map(b=>b.type==='p'&&/^Qmentum · /i.test(b.text)?
+        {...b,text:b.text.replace(/^Qmentum/i,'Indicadores Obrigatórios')}:b);
       if(reviewOnly)return {period,reviewOnly:true,blocks};
       if(row.phaseQuestion?.items&&blocks.some(b=>b.type==='bars'||b.type==='chart'||b.type==='table')){
         blocks=await criticalReview({fk,plans,row,blocks});

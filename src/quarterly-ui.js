@@ -1,3 +1,4 @@
+import {openMandatoryDirectory} from './mandatory-indicators.js';
 import {usesMonthlyMean,monthlyLabels,monthlyMean} from './quarterly-months.js';
 import {localDateKey} from './schedule-date.js';
 import {quarterEnded,quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,goal,rate} from './quarterly-catalog.js';
@@ -22,7 +23,15 @@ function preview(item,draft){
     '<p>Fase II · Encerre a interação, confira a análise, registre as ações extras e finalize para liberar a ciência.</p></section>';
 }
 
-export function openQuarterly(host,{uid,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',areaId='',quarter=1,direct=false,source=null,allowed=()=>true,restrictFamily=false}){
+export function openQuarterly(host,optionsForView){
+  if(optionsForView.family==='qmentum'&&optionsForView.restrictFamily&&!optionsForView.id){
+    return openMandatoryDirectory(host,optionsForView,(item,onReturn)=>openQuarterly(host,{
+      ...optionsForView,year:item.year,quarter:item.q,id:item.id,direct:true,onReturn
+    }));
+  }
+  return openQuarterSelection(host,optionsForView);
+}
+function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',areaId='',quarter=1,direct=false,source=null,allowed=()=>true,restrictFamily=false}){
   const dialog=document.createElement('dialog'),controller=new AbortController();
   dialog.className='sahmt-banner ip';
   dialog.setAttribute('aria-labelledby','quarter-title');
@@ -36,7 +45,7 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
   const send=(op,input)=>request('satisfaction.quarter.'+op,input,controller.signal);
   function close(){controller.abort();closeReport?.();dialog.close();dialog.remove();}
   function back(){
-    if(direct){close();return;}
+    if(direct){close();onReturn?.();return;}
     if(item&&!busy){source=null;item=null;draft=null;analysis.replaceChildren();status.textContent='';catalog.hidden=false;render();return;}
     if(restrictFamily&&selectedArea&&!areaId&&!id){selectedArea='';render();return;}
     close();
@@ -160,7 +169,7 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
       (draft?btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',
         'class="ip-switch" aria-pressed="'+active+'"'+(outdated||!enabled||!active&&!writable?' disabled':'')):'')+
       (active?btn('open','Abrir resultados e fases'):'')+
-      (!writable?'<p>Somente consulta. Para liberar a edição, ative o planejamento e a pasta do indicador. No Qmentum, confira também Análises de Indicadores.</p>':draft?.published?'':monthly?monthlyControls():
+      (!writable?'<p>Somente consulta. Para liberar a edição, ative o planejamento e a pasta do indicador. Nos Indicadores Obrigatórios, confira também Análises de Indicadores.</p>':draft?.published?'':monthly?monthlyControls():
       '<section class="ip-stack"><h3>Resultados agregados (%)</h3><p>Use apenas valores conferidos. Deixe em branco o que não foi medido. Registre o consolidado com a fórmula do indicador.</p>'+
       (item.family==='others'||item.manual?'':btn('source','Buscar resultados no SAHMT'))+
       '<div class="ip-fields">'+quarterLabels(q).map((label,i)=>'<label>'+label+' (%)<input type="number" inputmode="decimal" min="0" max="100000000" step="any" value="'+(draft?.values[i]??'')+'"></label>').join('')+'</div>'+
@@ -231,7 +240,7 @@ export function openQuarterly(host,{uid,admin=false,enabled=true,current,request
     });
   };
   dialog.showModal();
-  if(admin&&direct&&id&&usesMonthlyMean(family)&&quarterEnded({year,q},localDateKey()))void select(quarterFor(quarterKey(year,q,id)));
+  if(admin&&direct&&id&&(family==='qmentum'||usesMonthlyMean(family))&&quarterEnded({year,q},localDateKey()))void select(quarterFor(quarterKey(year,q,id)));
   else if(admin)render();else void run(()=>load(year));
   return close;
 }

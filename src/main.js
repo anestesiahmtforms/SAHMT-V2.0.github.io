@@ -1868,11 +1868,9 @@ async function loadModule(route) {
         const [{openQuarterly},{fiControlRequest}]=await Promise.all([import('./quarterly-ui.js'),import('./fi-control-client.js')]);
         if(!current())return;
         const request=(action,input,signal)=>fiControlRequest(action,input,uid,{signal});
-        const show=()=>{if(current())cleanupCurrentModule=openQuarterly(content,{uid,current,request,family:'qmentum',restrictFamily:true});};
-        const button=document.createElement('button');
-        button.type='button';button.textContent='Análises trimestrais · Qmentum';button.onclick=show;
-        content.replaceChildren(button);
-        show();
+        content.replaceChildren();
+        cleanupCurrentModule=openQuarterly(content,{uid,current,request,family:'qmentum',restrictFamily:true,
+          exit:()=>navigate('management-hub',{panel:'results'})});
         return;
       }
       const [{getIndicatorsAuth,getIndicatorsFirestore,waitForIndicatorsSession},{waitForFcModuleSession},{createQmentumRepository},{mountTeamAnalysisDirectory}]=await Promise.all([import('./fc-module-firebase.js'),import('./fc-module-session.js'),import('./qmentum-data.js'),import('./qmentum-team-directory.js')]);
@@ -1902,7 +1900,7 @@ async function loadModule(route) {
         const admin=session.accountMode!=='team'&&can('admin');
         const request=(action,input,signal)=>fiControlRequest(action,input,uid,{signal});
         const enabled=!admin||(await request('satisfaction.plan.status',{},AbortSignal.timeout(12000))).enabled;
-        if(current())return openQuarterly(content,{...selection,uid,admin,current,enabled,request,family:'qmentum',restrictFamily:true,allowed:operationalContentAllowed});
+        if(current())return openQuarterly(content,{...selection,uid,admin,current,enabled,request,family:'qmentum',restrictFamily:true,allowed:operationalContentAllowed,exit:()=>navigate('management-hub',{panel:'results'})});
       }:null;
       const cleanup=await mountQmentumModule(content,{uid,isCurrent:current,showQuarter,repository:createQmentumRepository({db,auth,uid,isCurrent:current})});
       if(current())cleanupCurrentModule=cleanup;else cleanup?.();

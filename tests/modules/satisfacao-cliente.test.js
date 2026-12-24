@@ -81,7 +81,7 @@ test('Trimestres independentes com rascunho privado, quatro acertos, plano, libe
  await assert.rejects(admin('quarter.draft',{version:2,values}),/CHANGED/);
  const view=await team('open');
  assert.ok(view.blocks.some(block=>block.text===draft.draft.diagnosis));
- assert.equal(view.blocks.find(b=>b.type==='bars').rows[0].value,0);
+ assert.deepEqual(view.blocks.find(b=>b.type==='bars').rows.map(r=>r.value),[null,null,null,0,30,40]);
  assert.equal(view.phaseI.next.correct,undefined);
  assert.equal(view.phaseI.next.explanation,undefined);
  for(let n=0;n<4;n++){

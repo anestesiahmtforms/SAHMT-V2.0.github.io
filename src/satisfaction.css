@@ -106,7 +106,8 @@ dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:
 .sat-paper .sat-bars figcaption{font-weight:750;color:#123f55;line-height:1.4}
 .sat-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:5px 10px;font-size:.92rem;line-height:1.3;overflow-wrap:anywhere}
 .sat-bar strong{font-variant-numeric:tabular-nums;color:#005d59;text-align:right}
-.sat-track{grid-column:1/-1;background:#d6e5ea;height:11px;border-radius:6px;overflow:hidden}
+.sat-track .sat-target{position:absolute;top:0;bottom:0;border-left:2px solid #a34008;box-shadow:0 0 0 1px white;transform:translateX(-1px)}
+.sat-track{position:relative;grid-column:1/-1;background:#d6e5ea;height:11px;border-radius:6px;overflow:hidden}
 .sat-track>div{height:100%;background:linear-gradient(105deg,#16547a,#008276);border-radius:6px}
 .sat-report-index{position:sticky;top:0;z-index:1;min-width:0;padding:4px 0;background:#edf4f5;box-shadow:0 -16px #edf4f5}
 .sat-dialog .sat-report-index select{display:block;box-sizing:border-box;min-width:0;width:100%;min-height:44px;text-overflow:ellipsis;font-size:1rem;color:#144966;font-weight:650}
@@ -319,3 +320,13 @@ dialog.ip-required.sahmt-banner .sahmt-banner-controls button{height:auto;paddin
  dialog.ip-required.sahmt-banner .sahmt-banner-body{padding:3px 6px 7px}
  dialog.ip-required.sahmt-banner :is(footer,.sahmt-banner-controls) button{min-height:34px;padding:5px}
 }
+
+.sat-dialog[data-mandatory-directory] .sat-scroll{grid-template-columns:minmax(0,1fr)}
+.sat-dialog[data-mandatory-directory] .sat-indicators{grid-template-columns:minmax(0,1fr)}
+.sat-dialog[data-mandatory-directory] button[data-mandatory-quarter]{display:grid;gap:3px}
+.sat-dialog[data-mandatory-directory] :is(button,select){margin:0}
+.sat-dialog[data-mandatory-directory] details>*{width:100%;margin-block:6px}
+.sat-dialog[data-mandatory-directory] summary{padding:10px;cursor:pointer;font-weight:700;color:#155b61}
+.sat-dialog[data-mandatory-directory] details a{display:block}
+.sat-dialog[data-mandatory-directory] .sat-status:empty{display:none}
+.qm-module[hidden]{display:none}

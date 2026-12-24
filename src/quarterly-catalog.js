@@ -1,10 +1,11 @@
+import {fastingIndicator} from './qmentum-institutional-targets.js';
 import {QMENTUM_INDICATORS} from './qmentum-catalog.js';
 import {currentAnalysisReference} from './qmentum-analysis-reference.js';
 import {ROP_INDICATORS} from './rop-indicator-catalog.js';
 import {STRATEGIC_INDICATORS,STRATEGIC_RECORD_DEFINITIONS} from './strategic-indicator-catalog.js';
 import {otherIndicators} from './other-indicators.js';
 
-export const families={qmentum:'Qmentum',strategy:'Planejamento Estratégico',rops:'ROPs',others:'Outros Indicadores'};
+export const families={qmentum:'Indicadores Obrigatórios',strategy:'Planejamento Estratégico',rops:'ROPs',others:'Outros Indicadores'};
 function item(family,path,{id,title,name,direction,benchmark}){
   const target=benchmark?.target;
   return {family,path,id,title:title||name,direction:benchmark?.direction||direction||null,
@@ -12,6 +13,7 @@ function item(family,path,{id,title,name,direction,benchmark}){
 }
 export const quarterlyIndicators=[
   ...QMENTUM_INDICATORS.map(q=>item('qmentum','registros/qmentum',{...q,benchmark:currentAnalysisReference(q.id)})),
+  item('qmentum','registros/qmentum',{id:'fasting',...fastingIndicator}),
   ...STRATEGIC_INDICATORS.map(s=>({...item('strategy','registros/estrategicos/'+s.id,s),manual:s.pendingDefinition})),
   ...ROP_INDICATORS.map(r=>({...item('rops','registros/rops/'+r.areaId+'/'+r.id,r),areaId:r.areaId,areaTitle:r.areaTitle})),
   ...otherIndicators.map(([id,title])=>item('others','registros/outros/'+id,{id,title}))

@@ -19,7 +19,7 @@ Organize os indicadores nas seguintes categorias, respeitando a estrutura existe
 - Indicadores Assistenciais.
 - Indicadores Estratégicos.
 - Indicadores de Segurança do Paciente.
-- Indicadores relacionados às ROPs e ao Qmentum.
+- Indicadores das ROPs e Indicadores Obrigatórios.
 - Indicadores Financeiros.
 - Indicadores de Desempenho Institucional.
 

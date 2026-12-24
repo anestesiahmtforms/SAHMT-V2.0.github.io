@@ -1,0 +1,134 @@
+import {QMENTUM_TITLE} from './qmentum-catalog.js';
+import {quarterFor,quarterKey,quarterEnded,quarterlyIndicators} from './quarterly-catalog.js';
+import {localDateKey} from './schedule-date.js';
+import {attachYearPicker,currentSahmtYear} from './year-picker.js';
+import {mountIndicator} from './modules/satisfacao-cliente/index.js';
+
+const catalog=quarterlyIndicators.filter(item=>item.family==='qmentum');
+
+export function openMandatoryDirectory(host,{uid,current,request,admin=false,records,exit},prepare){
+ const doc=host.ownerDocument,dialog=doc.createElement('dialog'),session=new AbortController();
+ const make=(tag,text='',cls='')=>Object.assign(doc.createElement(tag),{textContent:text,className:cls});
+ const button=(caption,click,cls='sat-primary')=>Object.assign(make('button',caption,cls),{type:'button',onclick:click});
+ const heading=make('h2',QMENTUM_TITLE),body=make('div','','sat-scroll'),foot=make('footer','','sat-footer');
+ const top=make('header','','sat-head'),label=make('div','','sat-heading');
+ heading.id='mandatory-heading';heading.tabIndex=-1;
+ label.append(make('span','INDICADORES · SAHMT'),heading);
+ top.append(label);
+ dialog.className='sat-dialog sat-compact';
+ dialog.dataset.mandatoryDirectory='';dialog.dataset.view='choose';
+ dialog.setAttribute('aria-labelledby',heading.id);
+ dialog.append(top,body,foot);host.append(dialog);
+ let loading=null,year=Math.max(2026,currentSahmtYear()),selected=null,child=null,version=0,lastScroll=0;
+ const live=()=>!session.signal.aborted&&dialog.isConnected&&current();
+ const close=()=>{session.abort();loading?.abort();child?.();dialog.close();dialog.remove();};
+ const back=()=>{
+  if(foot.inert)return;
+  if(selected){const id=selected.id;selected=null;directory();body.scrollTop=lastScroll;body.querySelector('[data-mandatory="'+id+'"]')?.focus({preventScroll:true});}
+  else{close();exit?.();}
+ };
+ foot.append(button('Voltar',back,'sat-secondary'));
+ dialog.oncancel=e=>{e.preventDefault();back();};
+ function directory(){
+  loading?.abort();++version;
+  heading.textContent=QMENTUM_TITLE;
+  const list=make('div','','sat-indicators');
+  list.setAttribute('aria-label','Indicadores obrigatórios');
+  for(const item of catalog){
+   const entry=button(item.title,()=>{lastScroll=body.scrollTop;selected=item;periods();});
+   entry.dataset.mandatory=item.id;
+   list.append(entry);
+  }
+  body.replaceChildren(list);
+ }
+ function report(item){
+  const controller=new AbortController(),panel=make('div');
+  host.append(panel);
+  const finish=()=>{controller.abort();panel.remove();child=null;};
+  child=finish;
+  mountIndicator(panel,{uid,signal:controller.signal,isCurrent:()=>live()&&!controller.signal.aborted,
+   request:(op,input)=>request(op,input,controller.signal),attachYearPicker,
+   quarterly:{...item,close:finish}},[[item.id,item.title]]);
+ }
+ function periods(){
+  const ticket=++version,active=()=>live()&&version===ticket;
+  heading.textContent=selected.title;
+  const pick=make('div','','sat-pick'),yearBox=make('div','','sat-year'),yearLabel=make('label','Ano');
+  const field=Object.assign(make('input'),{type:'number',inputMode:'numeric',min:'2026',max:'2200',value:String(year),required:true});
+  yearLabel.append(field);yearBox.append(yearLabel);
+  const quarters=make('div','','sat-indicators'),status=make('p','','sat-status');
+  status.setAttribute('role','status');
+  pick.append(yearBox,quarters,status);
+  body.replaceChildren(pick);body.scrollTop=0;
+  attachYearPicker(field);
+  function refresh(){
+   loading?.abort();
+   const ctrl=new AbortController();loading=ctrl;
+   const valid=()=>active()&&loading===ctrl;
+   const today=localDateKey(),buttons=[];
+   quarters.replaceChildren();status.replaceChildren();
+   function setup(item){
+    child=prepare(item,()=>{child=null;if(active())refresh();});
+   }
+   for(let q=1;q<=4;q++){
+    const item=quarterFor(quarterKey(year,q,selected.id));
+    const ended=year<=2099&&item&&quarterEnded(item,today);
+    const b=button(q+'º trimestre',null);
+    b.dataset.mandatoryQuarter=q;b.disabled=true;
+    if(!ended)b.append(make('small','Inativo'));
+    buttons.push({item,b,ended});quarters.append(b);
+   }
+   if(!buttons.some(x=>x.ended))return;
+   status.textContent='Consultando os períodos liberados…';
+   void request('satisfaction.quarter.list',{year},ctrl.signal).then(({available})=>{
+    if(!valid())return;
+    status.textContent='';
+    for(const {item,b,ended} of buttons){
+     if(!ended)continue;
+     const released=available.includes(item.period);
+     b.disabled=!released&&!admin;
+     if(!released)b.append(make('small',admin?'Preparar análise':'Aguardando liberação'));
+     b.onclick=()=>{if(valid()&&!child&&field.reportValidity())released?report(item):setup(item);};
+    }
+    if(admin&&buttons.some(({item})=>item&&available.includes(item.period))){
+     const manage=make('details');manage.append(make('summary','Gerenciar publicações'));
+     for(const {item} of buttons)if(item&&available.includes(item.period))
+      manage.append(button(item.q+'º trimestre · Revisar publicação',()=>setup(item),'sat-secondary'));
+     quarters.append(manage);
+    }
+   }).catch(()=>{
+    if(valid())status.replaceChildren(make('span','Não foi possível consultar os períodos.'),button('Tentar novamente',refresh,'sat-secondary'));
+   });
+  }
+  field.onchange=()=>{
+   if(!field.reportValidity()){field.value=String(year);attachYearPicker(field);return;}
+   year=field.valueAsNumber;refresh();
+  };
+  if(records){
+   const tools=make('details');
+   tools.append(make('summary','Registros e histórico'));
+   const unit=make('select');
+   for(const u of records.units)unit.append(Object.assign(make('option',u.name||u.unitId),{value:u.unitId}));
+   unit.setAttribute('aria-label','Unidade');
+   if(records.units.length>1)tools.append(unit);
+   const open=async q=>{
+    if(!active()||!field.reportValidity())return;
+    pick.inert=foot.inert=true;
+    try{await records.open(selected.id,year,q,unit.value);}
+    catch{if(active())status.textContent='Não foi possível consultar os registros da unidade. Tente novamente.';}
+    finally{pick.inert=foot.inert=false;}
+   };
+   tools.append(button('Entrada de dados',()=>open(0),'sat-secondary'));
+   const sheet=records.sheet(selected.id);
+   if(sheet)tools.append(Object.assign(make('a','Ficha técnica'),{href:sheet,target:'_blank',rel:'noopener noreferrer'}));
+   if(selected.id!=='fasting'){
+    for(let q=1;q<=4;q++)tools.append(button('Histórico · '+q+'º trimestre',()=>open(q),'sat-secondary'));
+   }
+   pick.append(tools);
+  }
+  heading.focus({preventScroll:true});
+  refresh();
+ }
+ directory();dialog.showModal();heading.focus({preventScroll:true});
+ return close;
+}

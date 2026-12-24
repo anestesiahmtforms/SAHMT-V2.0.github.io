@@ -125,6 +125,12 @@ test('A lista fixa de cada convocação corresponde aos indicadores, às pastas 
   assert.deepEqual(validateObligation(item),item);
   const link=phaseOneLink(phaseOneHash(item.id,'activity-test'));
   assert.equal(link.group.reports.length,list.length);
+  if(family==='qmentum'){
+   assert.equal(link.group.reports.at(-1).code,'fasting');assert.match(item.title,/Indicadores Obrigatórios/);
+   const previous=quarterPhase('phase1-qmentum-2026-2-3ffff');
+   assert.equal(previous.reports.length,18);
+   assert.deepEqual(validateObligation({...previous.activity,title:previous.activity.title.replace('Indicadores Obrigatórios','Qmentum')}),previous.activity);
+  }
   for(const r of link.group.reports){
     assert.ok(active.has(r.period));
     assert.equal(quarterFor(r.period).path,r.folder);
@@ -147,7 +153,7 @@ test('A Central inclui só os trimestres encerrados com análises abertas. Exige
   data.set('functionalSatisfactionReports/'+period,{period,revision:'v1'});
  }
  const catalog=async()=> (await run(admin,'satisfaction.phaseCatalog',{})).items.filter(v=>quarterPhase(v.id));
- for(const item of quarterlyIndicators.filter(i=>i.family==='qmentum'))publish('tri-2026-2-'+item.id);
+ for(const item of quarterlyIndicators.filter(i=>i.family==='qmentum'&&i.id!=='fasting'))publish('tri-2026-2-'+item.id);
  publish('tri-2026-4-QM01');publish('tri-2026-3-narcoticos');publish('tri-2026-1-strategic-reunioes-administrativas');
  publish('tri-2026-1-strategic-controle-de-narcoticos');
  assert.ok(quarterFor('tri-2026-1-strategic-controle-de-narcoticos').archived);

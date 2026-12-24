@@ -14,6 +14,14 @@ export async function readQuarter(item,uid,isCurrent){
     const repository=createQmentumRepository({uid,isCurrent,db:getIndicatorsFirestore(),auth:getIndicatorsAuth()});
     const {units}=await repository.open();
     if(units.length!==1)throw Error('FC_UNIT');
+    if(item.id==='fasting'){
+      const rows=await repository.fastingYear(units[0].unitId,item.year);
+      const sum=(series,key)=>series.reduce((s,row)=>s+row[key],0);
+      const pct=series=>series.every(r=>r&&Number.isSafeInteger(r.assessed)&&r.assessed>0&&Number.isSafeInteger(r.withinEightHours)&&r.withinEightHours>=0&&r.withinEightHours<=r.assessed)
+        ?Number((100*sum(series,'withinEightHours')/sum(series,'assessed')).toFixed(6)):null;
+      const pick=q=>[0,1,2].map(i=>rows.find(r=>r.month===q*3-2+i)),series=pick(item.q);
+      return {provisional:false,values:[...series.map(r=>pct([r])),pct(series),item.q>1?pct(pick(item.q-1)):null]};
+    }
     const rows=await repository.year(units[0].unitId,item.year);
     const facts=quarterFacts({rows,indicatorId:item.id,year:item.year,quarter:item.q});
     const value=r=>['VALID','PROVISIONAL','INFORMED'].includes(r?.status)&&Number.isFinite(r.ratio)?Number((100*r.ratio).toFixed(6)):null;

@@ -42,7 +42,7 @@ test('Os gráficos ficam juntos antes da interpretação e da identificação da
  assert.equal(result.some(block=>block.type==='action-one'),false);
 });
 
-test('Os 62 indicadores mantêm a etapa crítica com dados parciais. Zero não representa um mês em branco',async()=>{
+test('Todos os indicadores mantêm a etapa crítica com dados parciais. Zero não representa um mês em branco',async()=>{
  for(const {id} of quarterlyIndicators){
   const blocks=await quarterly('tri-2026-1-'+id,[0,null,2,null,null],missing,true);
   const header=blocks.find(x=>x.layout==='identity');
@@ -53,6 +53,13 @@ test('Os 62 indicadores mantêm a etapa crítica com dados parciais. Zero não r
   assert.match(text(blocks),/com responsáveis, prazos e evidências\. A Fase II apresentará os resultados após a liberação\./);
  }
 });
+test('Uma meta institucional estrita permanece distinta da referência usada nas questões',async()=>{
+ const blocks=await quarterly('tri-2026-1-QM12',[95,95,95,95,null]);
+ assert.match(text(blocks),/Meta institucional de > 95% não atingida em janeiro, fevereiro, março/);
+ assert.equal(blocks.find(b=>b.type==='bars').goal,'≥ 95%');
+ assert.doesNotMatch(text(blocks),/Não foi identificado problema/);
+});
+
 test('Não inventar causas ou ações quando as medições confirmadas são estáveis e atendem à meta',async()=>{
  const blocks=await quarterly('tri-2026-1-QM01',[0,0,0,0,0]);
  assert.match(text(blocks),/Não foi identificado problema/);
@@ -87,4 +94,25 @@ test('Eficácia usa só avaliação liberada do mesmo indicador e ciclo imediata
  assert.match(text(await view()),/4% para 1%.*meta de 2% foi atingida.*Resultado conferido/);
  prev.enabled=false;
  assert.doesNotMatch(text(await view()),/Verificar documentos|Resultado conferido/);
+});
+
+test('Indicadores Obrigatórios mostram apenas medições publicadas do próprio ano até o trimestre selecionado',async()=>{
+ const period='tri-2026-3-QM01';
+ const fk={getMany:async keys=>keys.map(([collection,p])=>{
+  assert.match(p,/^tri-2026-[12]-QM01$/);
+  const first=p==='tri-2026-1-QM01';
+  return collection==='functionalSatisfaction'?{period:p,revision:'1',enabled:first}:
+   {period:p,revision:'1',body:JSON.stringify([{type:'bars',rows:[{label:first?'Janeiro':'Abril',value:first?0:55}]}])};
+ })};
+ const blocks=await quarterly(period,[1,2,3,null,null],fk,true);
+ const graph=blocks.find(x=>x.type==='bars');
+ assert.equal(graph.rows.length,9);
+ assert.equal(graph.goal,'≤ 1%');
+ assert.match(blocks.find(b=>b.layout==='identity').rows[1][1],/≤ 5% .*SAHMT.*≤ 1% .*referência/);
+ assert.match(text(blocks),/Todos os meses com medição atendem à meta institucional de ≤ 5%/);
+ assert.deepEqual(graph.rows.map(r=>r.value),[0,null,null,null,null,null,1,2,3]);
+ assert.match(text(blocks),/janeiro.*setembro/i);
+ assert.doesNotMatch(text(blocks),/Qmentum|outubro/i);
+ assert.equal(blocks.filter(b=>b.type==='bars').length,2);
+ assert.ok(blocks.findLastIndex(b=>b.type==='bars')<blocks.findIndex(b=>b.part==='analysis'));
 });

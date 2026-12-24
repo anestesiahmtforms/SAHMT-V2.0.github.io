@@ -21,9 +21,9 @@ export const phaseOneActivities=Object.freeze([
 
 // Append new codes at the end. A sent invitation must retain its exact set of
 // reports even if another indicator opens later or the display order changes.
-export const phaseFamilies=Object.freeze({qmentum:'Qmentum',strategy:'Planejamento Estratégico',rops:'ROPs'});
+export const phaseFamilies=Object.freeze({qmentum:'Indicadores Obrigatórios',strategy:'Planejamento Estratégico',rops:'ROPs'});
 const roster={
- qmentum:Array.from({length:18},(_,i)=>'QM'+String(i+1).padStart(2,'0')),
+ qmentum:[...Array.from({length:18},(_,i)=>'QM'+String(i+1).padStart(2,'0')),'fasting'],
  strategy:['strategic-controle-de-narcoticos',
    'strategic-abreviaturas-perigosas',
    'strategic-transferencia-de-informacao',

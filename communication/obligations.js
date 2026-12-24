@@ -104,7 +104,10 @@ export function validateObligation(value){
   if(!Number.isSafeInteger(value.version)||value.version<1||![value.minimumScore,value.maxScore].every(v=>Number.isFinite(v)&&v>0&&v<=1000)||value.minimumScore>value.maxScore)throw fail('COMM_INVALID_ACTIVITY');
  }else if(isPhaseOne(value)){
   const item=phaseActivity(value.id);
-  if(value.cycle!==item.cycle||value.title!==item.title)throw fail('COMM_INVALID_ACTIVITY');
+  // Previously issued invitations retain their exact roster, cycle and identity.
+  const legacy=value.id.startsWith('phase1-qmentum-')&&value.title===item.title.replace('Indicadores Obrigatórios','Qmentum');
+  if(value.cycle!==item.cycle||value.title!==item.title&&!legacy)throw fail('COMM_INVALID_ACTIVITY');
+  if(legacy)return {...item};
  }else if(isFunctionalSelfEvaluation(value)){
   if(typeof value.cycle!=='string'||!/^[a-f0-9]{32}$/.test(value.cycle))throw fail('COMM_INVALID_ACTIVITY');
  }else if(value.kind!=='SURVEY'||!Object.hasOwn(SURVEY_ACTIVITIES,value.id)||!/^20\d{2}$/.test(value.cycle)||value.id==='vaccination'&&!VACCINATION_YEARS.includes(Number(value.cycle)))throw fail('COMM_INVALID_ACTIVITY');
