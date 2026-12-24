@@ -8,7 +8,7 @@ const titles={qmentum:QMENTUM_DISPLAY_TITLE,rops:'Práticas Organizacionais (ROP
 const headings={qmentum:'INDICADORES OBRIGATÓRIOS · ANÁLISE TRIMESTRAL',rops:'PRÁTICAS ORGANIZACIONAIS · ANÁLISE TRIMESTRAL',strategy:'ESTRATÉGIA INSTITUCIONAL · ANÁLISE TRIMESTRAL',others:'PORTFÓLIO SAHMT · ANÁLISE TRIMESTRAL',quality:'QUALIDADE ASSISTENCIAL · ANÁLISE TRIMESTRAL'};
 
 export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,allowed=()=>true},prepare){
- const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
+ const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(family!=='others'||item.periodicity==='quarterly')&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
  const areas=new Map(catalog.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
  let area='';
  const doc=host.ownerDocument,dialog=doc.createElement('dialog'),session=new AbortController();

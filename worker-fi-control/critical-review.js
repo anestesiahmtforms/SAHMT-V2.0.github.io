@@ -2,7 +2,7 @@ import {indicators,kind} from '../src/indicator-calendar.js';
 import {dashboardGoal} from '../src/qmentum-institutional-targets.js';
 import {quarterFigures} from '../src/quarterly-figures.js';
 import {monthlyLabels,usesMonthlyMean} from '../src/quarterly-months.js';
-import {quarterFor,quarterKey,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
+import {quarterFor,quarterKey,periodKey,cycleMonthRange,cycleValueLabels,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
 
 const heading=(text,part)=>({type:'h2',text,part});
 const p=text=>({type:'p',text});
@@ -19,7 +19,11 @@ const change=(first,last)=>Math.abs(last-first)<1e-9?'a taxa ficou igual':
 // may be quoted after release. Draft actions, identities and suggestions stay private.
 export function priorPeriod(period){
  const item=quarterFor(period);
- if(item)return quarterKey(item.year-Number(item.q===1),item.q===1?4:item.q-1,item.id);
+ if(item){
+  if(item.cadence==='semiannual')return item.q===2?periodKey(item,item.year,1):periodKey(item,item.year-1,1);
+  if(item.cadence==='annual')return periodKey(item,item.year-1,1);
+  return quarterKey(item.year-Number(item.q===1),item.q===1?4:item.q-1,item.id);
+ }
  if(period.startsWith('pessoas-'))return period.replace(/20\d\d/,year=>String(Number(year)-1));
  return period.endsWith('-2')?period.slice(0,4)+'-1':(Number(period.slice(0,4))-1)+'-2';
 }
@@ -191,11 +195,12 @@ async function quarterHistory(fk,item,blocks){
 
 function quarterlyAnalysis(item,blocks){
  const rows=blocks.find(b=>b.type==='bars')?.rows||[];
- const monthly=usesMonthlyMean(item.family)||rows.some(r=>r.label==='Média mensal');
- const labels=monthly?monthlyLabels(quarterLabels(item.q)):quarterLabels(item.q);
+ const monthly=usesMonthlyMean(item)||rows.some(r=>r.label==='Média mensal');
+ const labels=monthly?cycleValueLabels(item):quarterLabels(item.q),monthCount=monthly?cycleMonthRange(item).length:3;
  const values=labels.map(name=>rows.find(r=>r.label===name)?.value);
- const months=values.slice(0,3).map((value,i)=>({name:monthName(labels[i]),value})).filter(m=>percent(m.value));
- const [,,,total,prior]=values,provisional=blocks.some(b=>b.type==='p'&&/^Resultados provisórios/i.test(b.text));
+ const months=values.slice(0,monthCount).map((value,i)=>({name:monthName(labels[i]),value})).filter(m=>percent(m.value));
+ const total=values[monthCount],prior=values[monthCount+1],periodName=item.cadence==='semiannual'?'semestre':item.cadence==='annual'?'ano':'trimestre';
+ const provisional=blocks.some(b=>b.type==='p'&&/^Resultados provisórios/i.test(b.text));
  const target=goal(item),known=percent(item.target)&&item.direction;
  const adopted=item.family==='qmentum'&&item.id!=='fasting'?dashboardGoal(item.id):null;
  const institutional=adopted&&{direction:adopted.direction,inclusive:adopted.targetInclusive!==false,target:Number((adopted.target*100).toFixed(6))};
@@ -208,10 +213,10 @@ function quarterlyAnalysis(item,blocks){
  const detailed=item.family==='qmentum'||monthly;
  const comparison=[];
  if(months.length>1)comparison.push('De '+first.name+' a '+last.name+', '+change(first.value,last.value)+' ('+rate(first.value)+' para '+rate(last.value)+').');
- else comparison.push('Faltam medições mensais para comparar a evolução dentro do trimestre.');
- if(percent(total)&&percent(prior))comparison.push('Em relação ao trimestre anterior ('+rate(prior)+'), '+change(prior,total)+'.');
- else if(!detailed)comparison.push(monthly?'Ainda não há média mensal anterior para comparar.':'Ainda não há dois trimestres com resultados consolidados comparáveis.');
- const result=percent(total)?(monthly?'Média mensal de ':'')+rate(total):months.length?months.map(m=>m.name+' '+rate(m.value)).join(', ')+'. Sem consolidado trimestral.':'Sem medição no período.';
+ else comparison.push('Faltam medições mensais para comparar a evolução dentro do período.');
+ if(percent(total)&&percent(prior))comparison.push('Em relação à '+(monthly?labels.at(-1).toLocaleLowerCase('pt-BR'):'período anterior')+' ('+rate(prior)+'), '+change(prior,total)+'.');
+ else if(!detailed)comparison.push(monthly?'Ainda não há média mensal anterior para comparar.':'Ainda não há dois períodos com resultados consolidados comparáveis.');
+ const result=percent(total)?(monthly?(item.cadence==='quarterly'?'Média mensal do trimestre de ':'Média do período de '):'')+rate(total):months.length?months.map(m=>m.name+' '+rate(m.value)).join(', ')+'. Sem consolidado do período.':'Sem medição no período.';
  if(detailed&&known&&months.length>0){
   const sorted=[...months].sort((a,b)=>gap(b.value)-gap(a.value));
   const peak=sorted[0];
@@ -237,10 +242,10 @@ function quarterlyAnalysis(item,blocks){
   problems.push(problem(issue,'O volume, o perfil dos casos ou a forma de registro podem ter mudado entre os meses.',
     probes[item.id]||'O que mudou no processo nos períodos em que o resultado foi menos favorável?'));
  }
- if(months.length<3||!percent(total)||provisional||!known){
-  const missing=labels.slice(0,3).filter((_,i)=>!percent(values[i])).map(monthName);
+ if(months.length<monthCount||!percent(total)||provisional||!known){
+  const missing=labels.slice(0,monthCount).filter((_,i)=>!percent(values[i])).map(monthName);
   const issue=missing.length?'Faltam medições em '+missing.join(' e '):provisional?'Resultado provisório que precisa de validação':
-    !percent(total)?(monthly?'A média mensal depende dos três lançamentos':'Falta o consolidado do trimestre'):'Falta definir a meta';
+    !percent(total)?(monthly?'A média do período depende de todos os lançamentos mensais':'Falta o consolidado do período'):'Falta definir a meta';
   problems.push(problem(issue,missing.length?'Pode ter faltado o registro ou pode não ter havido casos elegíveis.':
    !known&&percent(total)&&!provisional?'A referência pode ainda não ter sido pactuada.':
    'Pode haver pendências de conferência dos registros ou dos critérios de inclusão.',
@@ -250,7 +255,7 @@ function quarterlyAnalysis(item,blocks){
  const criterion=institutionalSignal?'A prioridade é verificar os desvios da meta institucional e se eles se repetem entre os meses.':signal?'A prioridade considera quantos meses tiveram desvio e a distância até a referência de '+target+'.':
    worsening||previousWorse?'A tendência desfavorável merece investigação, mesmo quando a meta ainda é atendida.':
    problems.length?'A prioridade é a qualidade das informações. Sem uma base comparável, uma variação isolada pode levar a uma conclusão errada.':
-   (monthly?'Os três meses e a média mensal':'Os três meses e o consolidado')+' estão dentro da referência, sem piora entre o início e o fim da série. Não foi identificado problema que justifique um plano de ação neste ciclo.';
+   (monthly?'Os meses do período e a média mensal':'Os meses e o consolidado')+' estão dentro da referência, sem piora entre o início e o fim da série. Não foi identificado problema que justifique um plano de ação neste ciclo.';
  return {name:item.title,period:item.label,target:distinct?goal(institutional)+' (SAHMT) · '+target+' (referência da análise e das questões)':target,result:(provisional?'Provisório · ':'')+result,comparison:comparison.join(' '),criterion,problems};
 }
 
@@ -267,8 +272,8 @@ export async function criticalReview({fk,plans,row,blocks}){
  const quarter=quarterFor(row.period);
  const {evidence,reading}=splitEvidence(blocks);
  const review=quarter?quarterlyAnalysis(quarter,evidence):await surveyAnalysis(fk,plans,row,evidence);
- const detailed=quarter?.family==='qmentum'||usesMonthlyMean(quarter?.family);
- const history=detailed?await quarterHistory(fk,quarter,evidence):null;
+ const detailed=quarter?.family==='qmentum'||usesMonthlyMean(quarter);
+ const history=detailed&&quarter.cadence==='quarterly'?await quarterHistory(fk,quarter,evidence):null;
  const {name,period,target,result,comparison,criterion,problems}=review;
  const effect=await previousEffect(fk,row.period);
  const sections=[...(history?.figures||evidence),heading('Análise crítica','analysis'),

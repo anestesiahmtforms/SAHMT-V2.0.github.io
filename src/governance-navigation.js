@@ -17,10 +17,11 @@ const paths={
  calendar:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 18h2'
 };
 export const governanceIcon=kind=>'<svg class="management-hub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[kind]+'"></path></svg>';
-import {otherIndicators,qualityQuarterlyIndicatorIds} from './other-indicators.js';
+import {otherIndicators,otherIndicatorPeriodicity,qualityQuarterlyIndicatorIds} from './other-indicators.js';
 
 const qualityQuarterlyIndicators=otherIndicators.filter(([id])=>qualityQuarterlyIndicatorIds.includes(id));
 const remainingOtherIndicators=otherIndicators.filter(([id])=>!qualityQuarterlyIndicatorIds.includes(id));
+const otherPeriodLabels={quarterly:'Trimestral · 4 ciclos ao ano',semiannual:'Semestral · 2 ciclos ao ano',annual:'Anual · 1 ciclo ao ano'};
 
 export const governancePanels={
  home:{title:'Governança',icon:'groups',items:[
@@ -47,7 +48,7 @@ export const governancePanels={
   ...area.items.map(([id,title])=>['rop-'+id,{title,icon:'indicators',parent:'rop-area-'+area.id,access:'records',ropId:id,area:area.title}])
  ])),
  otherIndicators:{title:'OUTROS INDICADORES - SAHMT',icon:'indicators',parent:'results',access:'clientSatisfaction',items:[
-  ...remainingOtherIndicators.map(([panel,label,icon])=>({label,icon,panel,access:'clientSatisfaction'}))
+  ...remainingOtherIndicators.map(([panel,label,icon])=>({label,subtitle:otherPeriodLabels[otherIndicatorPeriodicity[panel]]||'Trimestral',icon,panel,access:'clientSatisfaction'}))
  ]},
  ...Object.fromEntries(remainingOtherIndicators.map(([panel,title,icon])=>[panel,{
   title,icon,parent:'otherIndicators',access:'clientSatisfaction',message:'Conteúdo a cadastrar.'

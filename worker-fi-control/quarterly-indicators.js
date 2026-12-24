@@ -1,7 +1,7 @@
-import {monthlyMean,monthlyLabels,usesMonthlyMean} from '../src/quarterly-months.js';
+import {monthlyMean,usesMonthlyMean} from '../src/quarterly-months.js';
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
-import {quarterEnded,families,quarterFor,quarterKey,quarterLabels,rate,goal,quarterlyAccessPath} from '../src/quarterly-catalog.js';
+import {quarterEnded,families,quarterFor,quarterKey,cycleMonthRange,cycleValueLabels,rate,goal,quarterlyAccessPath} from '../src/quarterly-catalog.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {qualityQuarterlyIndicatorIds} from '../src/other-indicators.js';
 
@@ -20,15 +20,15 @@ export async function quarterOpen(guard,item){
 
 function contextFor(item,values,provisional=false){
   if(typeof provisional!=='boolean')invalid();
-  if(!Array.isArray(values)||values.length!==5||!values.every(rateValid)||!values.slice(0,4).some(Number.isFinite))invalid();
+  if(!Array.isArray(values)||!values.every(rateValid))invalid();
   const monthly=usesMonthlyMean(item.family);
   if(monthly){
-    const mean=monthlyMean(values.slice(0,3));
+    const monthCount=cycleMonthRange(item).length,labels=cycleValueLabels(item),mean=monthlyMean(values.slice(0,monthCount));
     const max=item.id==='strategic-ocupacao-das-agendas'?1e8:100;
-    if(mean===null||values.some(v=>v!==null&&v>max)||item.q===1&&values[4]!==null)invalid();
-    values=[...values.slice(0,3),mean,values[4]];
-  }
-  const labels=monthly?monthlyLabels(quarterLabels(item.q)):quarterLabels(item.q);
+    if(values.length!==labels.length||mean===null||values.some(v=>v!==null&&v>max)||item.q===1&&values.at(-1)!==null)invalid();
+    values=[...values.slice(0,monthCount),mean,values.at(-1)];
+  }else if(values.length!==5||!values.slice(0,4).some(Number.isFinite))invalid();
+  const labels=monthly?cycleValueLabels(item):quarterLabels(item.q);
   const results=values.map((v,i)=>({label:labels[i],value:v===null?null:Number(v.toFixed(6))}));
   const {target,direction,inclusive}=item;
   return {...(monthly?{method:'monthlyMean'}:{}),family:item.family,name:item.title,group:qualityQuarterlyIndicatorIds.includes(item.id)?'Indicadores da Qualidade':families[item.family],period:item.label,unit:'%',provisional,target,direction,inclusive,results};
@@ -36,10 +36,10 @@ function contextFor(item,values,provisional=false){
 function evidence(item,facts){
   const rows=facts.results.filter(r=>r.value!=null).map(r=>({...r,display:rate(r.value)}));
   return [{type:'title',text:item.title},{type:'p',text:facts.group+' · '+item.label},
-    {type:'h2',text:'Resultados do trimestre'},{type:'p',text:goal(item)},
+    {type:'h2',text:item.cadence==='quarterly'?'Resultados do trimestre':'Resultados do período'},{type:'p',text:goal(item)},
     {type:'bars',text:'Resultados disponíveis',scale:Math.max(1,...rows.map(r=>r.value)),rows},
     {type:'table',rows:[['Período','Resultado'],...facts.results.map(r=>[r.label,rate(r.value)])]},
-    ...(facts.method==='monthlyMean'?[{type:'p',text:'A média mensal é a soma dos três percentuais dividida por três. Cada mês tem o mesmo peso, independentemente do volume de atendimentos.'}]:[]),
+    ...(facts.method==='monthlyMean'?[{type:'p',text:'A média do período é a soma dos percentuais mensais disponíveis, dividida pelo número de meses registrados. Cada mês tem o mesmo peso.'}]:[]),
     {type:'p',text:facts.provisional?'Resultados provisórios. Confira as medições na origem antes de concluir sobre a meta.':'Fonte · Resultados agregados informados pela gestão. Ausência de medição não equivale a zero.'}];
 }
 async function generate(ai,uid,item,facts,revision){
@@ -48,7 +48,7 @@ async function generate(ai,uid,item,facts,revision){
   if(!ticket)throw fiError('FI_AI_BUDGET',429);
   let usage;
   try{
-    const reply=await ai.model.generate({kind:'quarter',period:item.period,context:facts});
+    const reply=await ai.model.generate({kind:item.cadence==='quarterly'?'quarter':'period',period:item.period,context:facts});
     usage=reply.usage;
     const {diagnosis,items,personalPrompt}=reply.data;
     if(personalPrompt!==undefined&&(typeof personalPrompt!=='string'||!personalPrompt.trim()||personalPrompt.length>500))throw Error();

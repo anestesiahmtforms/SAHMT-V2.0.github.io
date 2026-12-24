@@ -335,11 +335,11 @@ const indicatorHeading=(name,spec,indicatorView)=>{
    }
   }
   const otherQuarter=panel==='otherIndicators'||spec.parent==='otherIndicators'&&panel!=='clientSatisfaction'||qualityQuarterlyIndicatorIds.includes(panel);
-  if(showQuarters&&(panel==='results'||otherQuarter)&&panelFolderAllowed('results')&&panelFolderAllowed(panel)&&folderAllowed('indicadores')){
+  if(showQuarters&&(panel==='results'||otherQuarter&&panel!=='otherIndicators')&&panelFolderAllowed('results')&&panelFolderAllowed(panel)&&folderAllowed('indicadores')){
    const button=document.createElement('button');
    button.className='secondary-button';
    button.type='button';
-   button.textContent='Indicadores trimestrais · Fases I e II';
+   button.textContent='Análises por período · Fases I e II';
    button.style.cssText='display:block;width:100%;margin:var(--banner-control-gap) auto 0';
    button.onclick=()=>openQuarters(button,otherQuarter?'others':'',otherQuarter&&panel!=='otherIndicators'?panel:'',{},ticket);
    body.append(button);
