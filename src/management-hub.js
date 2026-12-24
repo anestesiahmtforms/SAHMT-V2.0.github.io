@@ -272,16 +272,13 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   if(panel==='home'&&folderControls?.admin()){
    body.insertAdjacentHTML('beforeend',folderControls.otherFolders([
     'ciencia-acoes','operacao','operacao/eventos','operacao/pessoas','operacao/escala/ferias','operacao/checklist/desempenho',
+    'registros','registros/analises-indicadores',
     'desempenho','desempenho/fb','desempenho/fc','desempenho/fe',
     'consultas/pesquisas','consultas/biosseguranca','funcional/pesquisas-institucionais',
     'funcional/biosseguranca','funcional/biosseguranca/manual','gestao/area-gestao-de-pessoas/avaliacao',
     ...['documentacao','documentacao/cadastral','documentacao/certificados','documentacao/profissional',
      'biosseguranca','biosseguranca/manual'].map(id=>'gestao/area-gestao-de-pessoas/'+id)
    ]));
-  }
-  if(panel==='results'&&folderControls?.admin()){
-   // Keep the legacy records root and delegated team-analysis switch accessible.
-   body.insertAdjacentHTML('beforeend',folderControls.otherFolders(['registros','registros/analises-indicadores']));
   }
   if(panel==='enquetes'){
    if(panels.enquetes.items.some(itemNavigable))refreshActivityProgress(ticket);
@@ -339,12 +336,12 @@ const indicatorHeading=(name,spec,indicatorView)=>{
     if(options.canEnterData)body.querySelector('[data-strategic-entry]')?.click();
    }
   }
-  if(showQuarters&&(panel==='results'||spec.periodicity)&&panelFolderAllowed('results')&&panelFolderAllowed(panel)&&folderAllowed('indicadores')){
+  if(showQuarters&&spec.periodicity&&panelFolderAllowed('results')&&panelFolderAllowed(panel)&&folderAllowed('indicadores')){
    const button=document.createElement('button');
    button.className='indicator-analysis-link';
    button.type='button';
    button.textContent='Análises por período · Fases I e II';
-   button.onclick=()=>openQuarters(button,spec.periodicity?'quality':'',spec.periodicity?panel:'',{},ticket);
+   button.onclick=()=>openQuarters(button,'quality',panel,{},ticket);
    body.append(button);
   }
   if(panel==='communication'&&communicationAllowed&&panelFolderAllowed('communication')&&openCommunication){

@@ -98,7 +98,10 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  assert.equal(await page.getByRole('button',{name:/Práticas Organizacionais \(ROPs\)/}).count(),1);
  assert.equal(await page.getByRole('button',{name:/Qualidade Assistencial/}).count(),0);
  await show('results');
- await page.locator('.folder-extras').evaluate(el=>el.open=true);
+ assert.equal(await page.locator('.folder-extras').count(),0);
+ await show('home');
+ await page.getByText('Outras pastas',{exact:true}).click();
+ assert.equal(await toggle('registros/analises-indicadores').count(),1);
  await toggle('registros').click();
  await page.locator('[data-folder-switch="registros"][data-state="inactive"]').waitFor({state:'attached'});
  for(const role of ['team','member']){
@@ -110,14 +113,14 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
   assert.equal(await page.locator('dialog').getAttribute('data-panel'),'home');
  }
  await show('home');await click('indicadores','active');
- await show('results');
- await page.locator('.folder-extras').evaluate(el=>el.open=true);
+ await page.getByText('Outras pastas',{exact:true}).click();
  await toggle('registros').click();
  await page.locator('[data-folder-switch="registros"][data-state="active"]').waitFor({state:'attached'});
  for(const role of ['admin','member']){
   for(const [width,height] of [[320,568],[390,844],[740,360],[1280,850]]){
    await page.setViewportSize({width,height});
    await show('results',role);
+   assert.equal(await page.locator('.folder-extras,.indicator-analysis-link').count(),0);
    for(const [panel,title,route] of [
     ['qualityIndicators','Qualidade Assistencial','modulo/satisfacao-cliente'],
     ['results','Gestão Administrativa','modulo/indicadores-pessoas']]){

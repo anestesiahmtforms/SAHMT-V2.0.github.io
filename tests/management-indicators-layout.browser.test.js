@@ -29,7 +29,7 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
    await page.addScriptTag({type:'module',content:outputFiles[0].text});
    await page.waitForFunction(()=>typeof window.mount==='function');
    await page.evaluate(()=>window.mount(document.querySelector('#hub'),{
-    access:{results:true,records:true,qmentum:true,clientSatisfaction:true,satisfactionResults:true},initialPanel:'records',isSurveySessionCurrent:()=>true,
+    access:{results:true,records:true,qmentum:true,clientSatisfaction:true,satisfactionResults:true,peopleIndicators:true},initialPanel:'records',isSurveySessionCurrent:()=>true,
     showQuarters:async(host,current,family,id)=>window.quarters(host,{current,family,id,admin:true,restrictFamily:true,year:2026}),
     openClientSatisfaction:async()=>({load:async()=>({feedback:{},report:{
      result:{period:'01/06/2026 a 31/07/2026',total:718,nps:90,promoters:515,neutral:36,detractors:10,
@@ -85,6 +85,8 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
    assert.equal(await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',exact:true}).count(),0);
    await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
    await check('results');
+   assert.equal(await page.locator('.indicator-analysis-link,.folder-extras').count(),0);
+   assert.equal(await page.locator('[data-hub-item]').count(),5);
    await page.getByRole('button',{name:/Qualidade Assistencial/}).click();
    await check('qualityIndicators');
    assert.equal(await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',exact:true}).count(),1);
@@ -112,6 +114,8 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
     openStrategicRepository:()=>{throw Error('unexpected monthly read');},
     showQuarters:async (host,live,group)=>{window.chosen.push(group);}
    }));
+   assert.equal(await page.locator('.indicator-analysis-link,.folder-extras').count(),0);
+   assert.equal(await page.getByRole('button',{name:/Gestão Administrativa/}).count(),0);
    await page.getByRole('button',{name:/Práticas Organizacionais \(ROPs\)/}).click();
    await page.getByRole('button',{name:/Estratégia Institucional/}).click();
    assert.deepEqual(await page.evaluate(()=>window.chosen.slice(1)),['rops','strategy']);

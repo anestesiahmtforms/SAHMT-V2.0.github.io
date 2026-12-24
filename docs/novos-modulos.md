@@ -6,16 +6,22 @@ Para criar um módulo, abra a pasta do projeto SAHMT no Codex e descreva a ativi
 
 > Crie o módulo [nome] em [caminho do menu]. A equipe [ação permitida]. A administração [ação permitida]. A atividade [não pontua ou vale X por evento, limitado a Y]. Mostre o resultado em [local]. Aplique as instruções de AGENTS.md e docs/novos-modulos.md. Reutilize o catálogo do PWA, valide as permissões no servidor e faça leituras sob demanda. Teste a tela no celular, a integração e a reversão. Deixe como rascunho até a liberação prevista no pedido.
 
-## Padrão dos novos banners
+## Padrão dos novos módulos e banners
 
-Aplique em todo o SAHMT, inclusive ao incluir um banner em uma tela existente. A referência visual é o menu Indicadores – SAHMT da V3.296. Mantenha o componente da própria área quando ele já seguir esse padrão. Para um novo diálogo, use o modelo abaixo com os estilos compartilhados de `src/styles.css`.
+Use a identidade de Governança e Operação da V3.337 em todo módulo novo do SAHMT e em cada novo banner, inclusive nas telas existentes. Preserve a centralização e os espaçamentos adaptáveis da V3.296. O gerador `npm run module:new` já cria o diálogo com título e retorno à Home. Se a entrada vier de outra pasta, ajuste o retorno à pasta de origem.
+
+- Separe o título do conteúdo em um cartão azul e verde com texto branco centralizado. Mantenha a descrição legível e evite repetir o nome do módulo acima do título.
+- Use `.sahmt-menu-button` nos cartões de navegação. Em telas fora do catálogo, use `governanceIcon` de `src/governance-icons.js` antes do texto. Em módulos do catálogo, crie os elementos com `createElement` e use `textContent`, como no rascunho gerado. Preserve as cores de situação, os avisos e os controles de ativação. Os comandos de salvar, confirmar ou excluir mantêm o estilo próprio de cada ação.
+- Reutilize `src/styles.css`, `src/governance-palette.css` e `src/governance-theme.css`, já carregados no app. Em telas com estrutura própria, aplique os mesmos estilos compartilhados ao cabeçalho, aos cartões, aos ícones e ao retorno.
+
+O exemplo abaixo serve para um banner aberto dentro de uma tela.
 
 ```html
 <dialog class="sahmt-banner" aria-labelledby="titulo-pesquisas">
   <h2 id="titulo-pesquisas">Pesquisas da equipe</h2>
   <div class="sahmt-banner-body">
-    <button class="primary-button" type="button">Consultar resultados</button>
-    <button class="primary-button" type="button">Ver plano de ação</button>
+    <button class="sahmt-menu-button" type="button">Consultar resultados</button>
+    <button class="sahmt-menu-button" type="button">Ver plano de ação</button>
   </div>
   <footer>
     <form method="dialog"><button class="secondary-button">Voltar</button></form>

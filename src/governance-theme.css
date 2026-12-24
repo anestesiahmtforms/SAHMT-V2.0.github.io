@@ -16,6 +16,7 @@
   dialog:is(.management-area-dialog,.management-document-dialog) > .management-area-dialog__header,
   dialog#management-actions > #management-actions-title,
   dialog.evaluation-governance-dialog > header,
+  dialog.sahmt-banner:not(.ip) > h2,
   dialog.sahmt-banner.ip > #ip-title,
   .score-theme-dialog #score-theme-title,
   .functional-evaluation--banner #functional-evaluation-title,
@@ -68,6 +69,7 @@
     letter-spacing:.015em;
   }
   .management-hub-dialog[data-panel]:not([data-heading-kind]) > .management-hub-content-panel,
+  dialog.sahmt-banner:not(.ip),
   dialog.functional-dialog, dialog.functional-detail, dialog.fi-admin-dialog[open],
   .fi-control-stage .fi-control--menu, dialog#management-groups-dialog,
   dialog.management-area-dialog, dialog.management-document-dialog {
@@ -156,6 +158,7 @@
   /* Linhas de navegação. As cores de conclusão continuam sob controle de cada módulo. */
   .fi-control-stage .fi-control--menu .fi-control-navigation > button,
   .communication.communication--menu .comm-menu > button,
+  .sahmt-banner button.sahmt-menu-button,
   .communication .comm-history-folders button,
   .functional-evaluation--banner .functional-evaluation-actions button,
   dialog.functional-dialog .functional-tile:not([data-response-status=complete],[data-response-status=incomplete],[data-response-status=unanswered]),
@@ -185,6 +188,7 @@
     color:var(--folder-text)!important;
     box-shadow:var(--gov-tile-shadow)!important;
   }
+  .sahmt-banner button.sahmt-menu-button[data-folder-state=inactive],
   #management-groups-dialog .management-area-card[data-folder-state=inactive],
   dialog.functional-dialog .functional-tile[data-folder-state=inactive]:not([data-response-status=complete],[data-response-status=incomplete],[data-response-status=unanswered]),
   .mp-dialog .mp .mp-grid button[data-folder-state=inactive] {
@@ -193,6 +197,7 @@
     --folder-text:#50380f;
   }
   .fi-control-stage .fi-control--menu .fi-control-navigation > button,
+  .sahmt-banner button.sahmt-menu-button,
   .communication.communication--menu .comm-menu > button {
     display:grid;
     grid-template-columns:auto minmax(0,1fr) auto;
@@ -203,6 +208,16 @@
     text-align:left;
     font-size:clamp(.93rem,3.4vw,1.04rem);
   }
+  .sahmt-banner button.sahmt-menu-button {
+    width:100%;
+    grid-template-columns:minmax(0,1fr) auto;
+    cursor:pointer;
+  }
+  .sahmt-banner button.sahmt-menu-button:has(> .management-hub-icon) {
+    grid-template-columns:auto minmax(0,1fr) auto;
+  }
+  .sahmt-banner button.sahmt-menu-button:disabled {cursor:default}
+  .sahmt-banner button.sahmt-menu-button::after,
   .fi-control--menu .fi-control-navigation > button::after,
   .communication--menu .comm-menu > button::after {
     content:"";
@@ -214,6 +229,7 @@
     transform:rotate(45deg);
   }
   .fi-control--menu .fi-control-navigation .management-hub-icon,
+  .sahmt-banner .sahmt-menu-button > .management-hub-icon,
   .communication--menu .comm-menu .management-hub-icon,
   dialog.functional-dialog .functional-source .functional-tile .functional-tile-icon,
   #management-groups-dialog .management-area-card .management-area-icon,
@@ -228,6 +244,7 @@
     pointer-events:none;
   }
   .fi-control--menu .fi-control-navigation .management-hub-icon,
+  .sahmt-banner .sahmt-menu-button > .management-hub-icon,
   .communication--menu .comm-menu .management-hub-icon {
     width:clamp(32px,8vw,40px);
     height:clamp(32px,8vw,40px);
@@ -238,11 +255,13 @@
   dialog.functional-dialog .functional-source-grid {gap:var(--banner-gap,14px)}
   dialog.functional-dialog .functional-tile small {color:inherit;font-weight:500}
   dialog.functional-dialog .functional-tile strong {line-height:1.28;text-wrap:balance}
+  .sahmt-banner button.sahmt-menu-button:focus-visible,
   .fi-control--menu .fi-control-navigation > button:focus-visible,
   .communication--menu .comm-menu button:focus-visible,
   .functional-dialog .functional-tile:focus-visible {outline:3px solid #00736f;outline-offset:0}
 
   /* Retorno centralizado sem afetar outros comandos do rodapé. */
+  dialog.sahmt-banner:not(.ip) > footer .secondary-button:only-child,
   .functional-evaluation--banner footer .secondary-button:only-child,
   .score-theme-dialog > footer button:only-child,
   dialog.functional-dialog > footer > button:only-child,
