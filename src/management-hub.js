@@ -105,7 +105,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
  const profilePanelAllowed=name=>Object.hasOwn(menuAccess,name)?menuAccess[name]():biosafetyPanels.includes(name)?access.biosafety===true:participantSurveyPanels.includes(name)?access.participantSurveys:name==='home'||access[panels[name]?.access??(name==='yearEnd'?'yearEndSchedule':name)]===true;
  const invitedRegistration=name=>['professional','epidemiological'].includes(name)&&name===requiredRegistrationPanel;
  let cleanupYearEnd=()=>{},cleanupSurvey=()=>{},cleanupRegistration=()=>{},cleanupIndicators=()=>{},renderId=0,disposed=false,panel=Object.hasOwn(panels,initialPanel)&&(panelAllowed(initialPanel)||invitedRegistration(initialPanel))?initialPanel:'home';
- root.innerHTML='<dialog class="management-hub-dialog" aria-labelledby="management-hub-title"><header class="management-hub-header"><div data-hub-heading-icon></div><div class="management-hub-user-row identity-card__user-row"><div class="management-hub-user" data-hub-user></div><div data-hub-sync></div></div><div class="management-hub-title-card" data-indicator-heading><span>INDICADORES · SAHMT</span><h2 id="management-hub-title" tabindex="-1"></h2></div><div data-hub-activity-actions></div></header><div class="management-hub-content-panel"><section class="management-hub-body" data-hub-body></section><footer class="management-hub-footer"><button class="secondary-button" type="button" data-hub-back></button></footer></div></dialog>';
+ root.innerHTML='<dialog class="management-hub-dialog" aria-labelledby="management-hub-title"><header class="management-hub-header"><div data-hub-heading-icon></div><div class="management-hub-user-row identity-card__user-row"><div class="management-hub-user" data-hub-user></div><div data-hub-sync></div></div><div class="management-hub-title-card" data-indicator-heading><h2 id="management-hub-title" tabindex="-1"></h2></div><div data-hub-activity-actions></div></header><div class="management-hub-content-panel"><section class="management-hub-body" data-hub-body></section><footer class="management-hub-footer"><button class="secondary-button" type="button" data-hub-back></button></footer></div></dialog>';
  const dialog=root.querySelector('dialog'),body=dialog.querySelector('[data-hub-body]'),back=dialog.querySelector('[data-hub-back]');
  let monthlyEntryMenu=false;
  let strategicYear=null,strategicQuarter=null,strategicController=null,ropYear=null,ropController=null;
@@ -212,8 +212,16 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   }
   dialog.querySelector('[data-hub-user]').textContent=['climateForm','stressForm','epidemiological'].includes(panel)?'Participação por grupo':displayName;
   dialog.querySelector('#management-hub-title').textContent=spec.title;
-  if(titleContext){dialog.dataset.headingKind=titleContext.kind;dialog.querySelector('[data-indicator-heading]>span').textContent=titleContext.label;}
-  else{delete dialog.dataset.headingKind;dialog.querySelector('[data-indicator-heading]>span').textContent='INDICADORES · SAHMT';}
+  const headingCard=dialog.querySelector('[data-indicator-heading]');
+  let headingLabel=headingCard.querySelector('span');
+  if(titleContext){
+   dialog.dataset.headingKind=titleContext.kind;
+   if(!headingLabel){headingLabel=root.ownerDocument.createElement('span');headingCard.prepend(headingLabel);}
+   headingLabel.textContent=titleContext.label;
+  }else{
+   delete dialog.dataset.headingKind;
+   headingLabel?.remove();
+  }
   const folder=panelFolders[panel],activityActions=dialog.querySelector('[data-hub-activity-actions]');
   dialog.querySelector('#management-hub-title').setAttribute('data-folder-state',indicatorView&&panelFolderState(panel)==='active'?'':panelFolderState(panel)||'');
   activityActions.innerHTML='';
