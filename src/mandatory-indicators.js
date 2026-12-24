@@ -4,7 +4,7 @@ import {localDateKey} from './schedule-date.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 
-const titles={qmentum:QMENTUM_TITLE,rops:'INDICADORES DAS ROPs',strategy:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO'};
+const titles={qmentum:QMENTUM_TITLE,rops:'INDICADORES DAS ROPs',strategy:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',others:'OUTROS INDICADORES - SAHMT'};
 
 export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,allowed=()=>true},prepare){
  const catalog=quarterlyIndicators.filter(item=>item.family===family&&(family==='qmentum'||allowed(item.path)));
@@ -116,29 +116,34 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
     const ended=year<=2099&&item&&quarterEnded(item,today);
     const b=button(q+'º trimestre',null);
     b.dataset.mandatoryQuarter=q;b.disabled=true;
-    if(!ended)b.append(make('small','Inativo'));
+    if(!ended)b.append(make('small',family==='others'&&admin?'Em andamento · Lançar dados':'Inativo'));
     buttons.push({item,b,ended});quarters.append(b);
    }
-   if(!buttons.some(x=>x.ended))return;
+   if(!buttons.some(x=>x.ended)&&!(admin&&family==='others'))return;
    status.textContent='Consultando os períodos liberados…';
-   void request('satisfaction.quarter.list',{year},ctrl.signal).then(({available})=>{
+   void request('satisfaction.quarter.list',{year,id:selected.id},ctrl.signal).then(({available,reviewOnly})=>{
     if(!valid())return;
-    status.textContent='';
+    status.textContent=reviewOnly?'Pasta desativada · Consulta administrativa.':'';
     for(const {item,b,ended} of buttons){
-     if(!ended)continue;
+     if(!ended){
+      if(admin&&family==='others'){b.disabled=false;b.onclick=()=>{if(valid()&&!child&&field.reportValidity())setup(item);};}
+      continue;
+     }
      const released=available.includes(item.period);
-     b.disabled=!released&&!admin;
-     if(!released)b.append(make('small',admin?'Preparar análise':'Aguardando liberação'));
+     b.disabled=!released&&(!admin||reviewOnly===true);
+     if(!released)b.append(make('small',reviewOnly?'Sem publicação':admin?'Preparar análise':'Aguardando liberação'));
      b.onclick=()=>{if(valid()&&!child&&field.reportValidity())released?report(item):setup(item);};
     }
-    if(admin&&buttons.some(({item})=>item&&available.includes(item.period))){
+    if(admin&&!reviewOnly&&buttons.some(({item})=>item&&available.includes(item.period))){
      const manage=make('details');manage.append(make('summary','Gerenciar publicações'));
      for(const {item} of buttons)if(item&&available.includes(item.period))
       manage.append(button(item.q+'º trimestre · Revisar publicação',()=>setup(item),'sat-secondary'));
      quarters.append(manage);
     }
-   }).catch(()=>{
-    if(valid())status.replaceChildren(make('span','Não foi possível consultar os períodos.'),button('Tentar novamente',refresh,'sat-secondary'));
+   }).catch(error=>{
+    if(!valid())return;
+    if(error.code==='FOLDER_DISABLED'){status.textContent='Pasta desativada. Volte à lista de indicadores.';return;}
+    status.replaceChildren(make('span','Não foi possível consultar os períodos.'),button('Tentar novamente',refresh,'sat-secondary'));
    });
   }
   field.onchange=()=>{

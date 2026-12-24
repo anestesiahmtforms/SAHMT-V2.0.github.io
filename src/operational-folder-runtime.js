@@ -29,12 +29,16 @@ export function operationalContentAllowed(id) {
  if(id==='comunicacao'||id==='fi-control')return true;
  return !operationalFolderPolicyEnabled||administrator||operationalFolderAllowed(policy,id);
 }
-export function operationalFolderState(id) {
+export function operationalFolderConfiguredState(id) {
  if(typeof id!=='string')return null;
  if(id==='funcional'||id.startsWith('funcional/'))return functionalFolderState(id);
  if(id==='comunicacao'||id==='fi-control')return 'active';
  if(!operationalFolderPolicyEnabled||!policy)return null;
  return operationalFolderAllowed(policy,id)?'active':'inactive';
+}
+export function operationalFolderState(id) {
+ if(typeof id!=='string')return null;
+ return administrator?'active':operationalFolderConfiguredState(id);
 }
 
 export function assertOperationalContentAllowed(id) {

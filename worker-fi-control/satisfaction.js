@@ -116,7 +116,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
   return async function run(actor,action,input,ai){
     if(!active(actor?.profile,actor?.uid)||!display(actor.profile))denied();
     if(quarterlyActions.includes(action))return quarterlyRequest({plans,actor,action,input,ai,fk,guard,clock,
-      admin:actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true});
+      admin:!actor.participantOnly&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true)});
     if(planningActions.includes(action)){
       if(actor.profile.role!=='administrador_app'&&actor.profile.permissions?.admin!==true)denied();
       return planningRequest({actor,action,input,ai,fk,guard,clock});
@@ -129,7 +129,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
     const annual=typeof period==='string'&&/^pessoas-(20\d{2})-(epidemiological|climate|stress)$/.exec(period);
     if(typeof period!=='string'||(!quarter&&!annual&&!/^20\d{2}-[12]$/.test(period))||!fields.every(k=>Object.hasOwn(input,k))||
       Object.keys(input).length!==fields.length+1)fail();
-    const {uid}=actor,admin=actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true;
+    const {uid}=actor,admin=!actor.participantOnly&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);
     if(quarter&&!quarterEnded(quarter,localDateKey(new Date(clock()))))fail('SATISFACTION_UNPUBLISHED',404);
     let reviewOnly=false;
     try{
@@ -142,7 +142,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
     const stateKey=[periods,period],receiptKey=[receipts,hash(period,uid)];
     const canManage=row=>mayManage(row,actor,admin);
     if(op==='open'){
-      const [row,report,receipt]=await fk.getMany([stateKey,[reports,period],receiptKey]);
+      const [row,report,receipt]=await fk.getMany([stateKey,[reports,period],...reviewOnly?[]:[receiptKey]]);
       checkPeriod(row,period);
       if(report?.period!==period||row.revision!==report.revision||!report.body)stale();
       // The detailed distributions are never supplied to members or designated managers.
@@ -154,10 +154,11 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       }
       if(quarter?.family==='qmentum')blocks=blocks.map(b=>b.type==='p'&&/^Qmentum · /i.test(b.text)?
         {...b,text:b.text.replace(/^Qmentum/i,'Indicadores Obrigatórios')}:b);
-      if(reviewOnly)return {period,reviewOnly:true,blocks};
+      if(reviewOnly&&!quarter)return {period,reviewOnly:true,blocks};
       if(row.phaseQuestion?.items&&blocks.some(b=>b.type==='bars'||b.type==='chart'||b.type==='table')){
         blocks=await criticalReview({fk,plans,row,blocks});
       }else if(row.masterCycle?.diagnosis)blocks.push({type:'h2',text:'O que merece atenção da equipe'},{type:'p',text:row.masterCycle.diagnosis});
+      if(reviewOnly)return {period,reviewOnly:true,blocks};
       const kinds=['result',...(row.releasedAt||canManage(row)?['actions']:[]),...(canManage(row)?['action','comment']:[])];
       const at=clock(),policies={};
       const keys=[['functionalPerformanceRuntime','current'],...kinds.map(k=>['functionalScoringRules',ruleNames[k]])];

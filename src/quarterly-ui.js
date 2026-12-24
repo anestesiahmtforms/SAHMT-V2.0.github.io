@@ -3,7 +3,7 @@ import {renderReport} from './modules/satisfacao-cliente/report.js';
 import {openIndicatorDirectory} from './mandatory-indicators.js';
 import {usesMonthlyMean,monthlyLabels,monthlyMean} from './quarterly-months.js';
 import {localDateKey} from './schedule-date.js';
-import {quarterEnded,quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,goal,rate} from './quarterly-catalog.js';
+import {quarterEnded,quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,monthLabels,goal,rate} from './quarterly-catalog.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 import './satisfaction.css';
@@ -27,7 +27,7 @@ function preview(item,draft){
 
 export function openQuarterly(host,optionsForView){
   if(optionsForView.restrictFamily&&!optionsForView.id&&!optionsForView.areaId&&
-    (optionsForView.family==='qmentum'||usesMonthlyMean(optionsForView.family))){
+    (optionsForView.family==='qmentum'||usesMonthlyMean(optionsForView.family)||optionsForView.family==='others')){
     return openIndicatorDirectory(host,optionsForView,(item,onReturn)=>openQuarterly(host,{
       ...optionsForView,year:item.year,quarter:item.q,id:item.id,direct:true,onReturn
     }));
@@ -149,16 +149,63 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       request:(action,input)=>request(action,input,child.signal),quarterly:{...selected,close:returnToPeriod?back:closeReport}},[[selected.id,selected.title]]);
   }
   const fields=()=>Array.from(analysis.querySelectorAll('input[type=number]'));
+  function otherMonthlyEntry(){
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    const form=document.createElement('div'),periodYear=document.createElement('input'),month=document.createElement('select'),
+     percentage=document.createElement('input'),notes=document.createElement('textarea'),save=document.createElement('button'),
+     message=document.createElement('p');
+    details.className='ip-stack';summary.textContent='Entrada de dados';details.append(summary);
+    periodYear.type='number';periodYear.min='2026';periodYear.max='2099';periodYear.value=String(year);
+    periodYear.inputMode='numeric';periodYear.setAttribute('aria-label','Ano do registro');
+    const yearLabel=document.createElement('label');yearLabel.append('Ano',periodYear);
+    for(let m=1;m<=12;m++){const option=document.createElement('option');option.value=String(m);option.textContent=monthLabels[m-1];month.append(option);}
+    month.value=String(Math.max(1,Math.min(12,Number(localDateKey(new Date()).slice(5,7)))));
+    month.setAttribute('aria-label','Mês do registro');
+    percentage.type='text';percentage.inputMode='decimal';percentage.placeholder='Ex.: 87,5';percentage.setAttribute('aria-label','Percentual do mês');
+    notes.rows=2;notes.maxLength=2000;notes.setAttribute('aria-label','Observações do lançamento');
+    save.type='button';save.className='sat-secondary';save.textContent='Salvar percentual';
+    message.setAttribute('role','status');
+    const field=(caption,node)=>{const label=document.createElement('label');label.append(caption,node);return label;};
+    form.className='ip-fields';form.append(yearLabel,field('Mês',month),field('Percentual (%)',percentage),field('Observações',notes),save,message);
+    details.append(form);attachYearPicker(periodYear);
+    let rows=Array(12).fill(null),loadedYear=null,busyEntry=false;
+    const fill=()=>{const row=rows[Number(month.value)-1];percentage.value=row?.percentage??'';notes.value=row?.notes||'';save.dataset.version=String(row?.version||0);};
+    const load=async()=>{
+      if(!periodYear.reportValidity())return;
+      const selectedYear=Number(periodYear.value);
+      if(selectedYear<2026||selectedYear>2099){message.textContent='Escolha um ano entre 2026 e 2099.';return;}
+      busyEntry=true;save.disabled=true;message.textContent='Consultando lançamentos…';
+      try{const result=await send('monthly.list',{id:selected.id,year:selectedYear});if(!alive())return;
+       rows=(result.rows||[]).map(row=>row&&Number.isFinite(row.percentage)?row:null);loadedYear=selectedYear;
+       fill();message.textContent='Percentuais mensais de '+selectedYear+'.';
+      }catch(error){message.textContent=error.code==='FOLDER_DISABLED'?'A pasta está desativada.':'Não foi possível consultar os lançamentos.';}
+      finally{busyEntry=false;save.disabled=false;}
+    };
+    periodYear.onchange=()=>{attachYearPicker(periodYear);loadedYear=null;if(details.open)void load();};
+    month.onchange=fill;
+    details.ontoggle=()=>{if(details.open&&loadedYear!==Number(periodYear.value))void load();};
+    save.onclick=async()=>{
+      if(busyEntry||loadedYear!==Number(periodYear.value))return;
+      const raw=percentage.value.trim(),value=raw===''?null:/^\d+(?:[.,]\d{1,6})?$/.test(raw)?Number(raw.replace(',','.')):NaN;
+      if(value!==null&&(!Number.isFinite(value)||value<0||value>100)){message.textContent='Informe um percentual entre 0 e 100.';return;}
+      const m=Number(month.value);busyEntry=true;save.disabled=true;message.textContent='Salvando…';
+      try{const result=await send('monthly.save',{id:selected.id,year:loadedYear,month:m,percentage:value,notes:notes.value,version:Number(save.dataset.version||0)});
+       if(!alive())return;rows[m-1]=result.row;fill();message.textContent='Percentual salvo.';source.history[m-1]=value;source.values=quarterLabels(item.q).slice(0,3).map((_,i)=>source.history[(item.q-1)*3+i]??null);source.values.push(monthlyMean(source.values.slice(0,3)),item.q>1?monthlyMean(source.history.slice((item.q-2)*3,(item.q-1)*3+3)):null);draft=null;draw();notify('Percentual salvo.');
+      }catch(error){message.textContent=error.code==='SATISFACTION_CHANGED'?'O registro mudou. Consulte novamente antes de salvar.':'Não foi possível salvar o percentual.';}
+      finally{busyEntry=false;save.disabled=false;}
+    };
+    return details;
+  }
   function monthlyControls(){
-    const ready=source&&monthlyMean(source.values.slice(0,3))!==null;
+    const ready=source&&monthlyMean(source.values.slice(0,3))!==null,ended=quarterEnded(item,localDateKey());
     const labels=monthlyLabels(quarterLabels(item.q));
     return '<section class="ip-stack"><h3>Percentuais mensais</h3>'+
       (source?'<div class="ip-metrics">'+source.values.map((n,i)=>'<span>'+labels[i]+'<b>'+rate(n)+'</b></span>').join('')+'</div>':'')+
       (source?.provisional?'<p>Há registros provisórios. Confira os resultados antes de publicar.</p>':'')+
-      (!direct?btn('source','Buscar resultados no SAHMT'):'')+
-      (ready?'<p>Cada mês tem o mesmo peso na média mensal. Confira os três valores antes de preparar a análise.</p>'+
-        btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA'):
-        '<p>Para preparar a análise, registre os três percentuais em Entrada de dados na pasta do indicador.</p>')+
+      (item.family==='others'||!direct?btn('source',item.family==='others'?'Carregar percentuais mensais':'Buscar resultados no SAHMT'):'')+
+      (ready&&ended?'<p>Cada mês tem o mesmo peso na média mensal. Confira os três valores antes de preparar a análise.</p>'+
+        btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA'):!ended?'<p>O trimestre está em andamento. Registre os meses e prepare a análise após o encerramento.</p>':
+        '<p>Para preparar a análise, registre os três percentuais em Entrada de dados neste indicador.</p>')+
       '<small>Somente a administração vê o rascunho. A equipe participa depois da ativação da Fase I.</small></section>';
   }
   function draw(){
@@ -180,6 +227,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       '<label><input type="checkbox" data-provisional'+(draft?.provisional?' checked':'')+'> Resultados provisórios</label>'+
       btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA')+
       '<small>O rascunho é exclusivo da administração até a publicação. Depois da ativação, as perguntas ficam preservadas.</small></section>');
+    if(monthly&&item.family==='others'&&admin)analysis.append(otherMonthlyEntry());
     if(monthly&&(source||draft)){
       // Short previews use the same figures as the released report. Only published
       // editions expose the questions, personal contributions and scored actions.
@@ -203,12 +251,19 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     }
   };
   function select(selected){
-    if(!selected||!quarterEnded(selected,localDateKey()))return;
+    if(!selected||!quarterEnded(selected,localDateKey())&&!(admin&&selected.family==='others'))return;
     if(!admin)return participate(selected);
     return run(async()=>{
       const result=await send('inspect',{period:selected.period});
       if(!alive())return;
       item=selected;draft=result.draft;paused=result.paused===true;
+      if(item.family==='others'&&!paused){
+        const measurements=await send('monthly.list',{id:item.id,year:item.year});
+        if(!alive())return;
+        const history=(measurements.rows||[]).map(row=>row&&Number.isFinite(row.percentage)?row.percentage:null);
+        const values=quarterLabels(item.q).slice(0,3).map((_,i)=>history[(item.q-1)*3+i]??null);
+        source={history,values:[...values,monthlyMean(values),item.q>1?monthlyMean(history.slice((item.q-2)*3,(item.q-1)*3+3)):null],provisional:false};
+      }
       if(direct&&usesMonthlyMean(item.family)&&draft?.enabled&&!paused&&!managePublication){
         participate(item,true);
       }else draw();
@@ -224,19 +279,24 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     if(!item||!admin)return;
     if(op==='source')return run(async()=>{
       try{
+        if(item.family==='others'){
+          const result=await send('monthly.list',{id:item.id,year:item.year});
+          if(!alive())return;
+          const history=(result.rows||[]).map(row=>row&&Number.isFinite(row.percentage)?row.percentage:null);
+          const values=quarterLabels(item.q).slice(0,3).map((_,i)=>history[(item.q-1)*3+i]??null);
+          source={history,values:[...values,monthlyMean(values),item.q>1?monthlyMean(history.slice((item.q-2)*3,(item.q-1)*3+3)):null],provisional:false};
+          draw();return;
+        }
         const {readQuarter}=await import('./quarterly-source.js');
         if(!alive())return;
-        const {values,provisional}=await readQuarter(item,uid,alive);
+        const {values,provisional,history}=await readQuarter(item,uid,alive);
         if(!alive())return;
-        if(usesMonthlyMean(item.family)){
-          source={values,provisional};draw();return;
-        }
+        if(usesMonthlyMean(item.family)){source={values,provisional,history};draw();return;}
         if(!values.slice(0,4).some(Number.isFinite)){notify('Não há medições válidas neste trimestre. Confira a pasta de origem.');return;}
-        find('[data-provisional]').checked=provisional;
-        analysis.oninput();
+        find('[data-provisional]').checked=provisional;analysis.oninput();
         fields().forEach((el,i)=>{el.value=values[i]??'';});
-        notify(provisional?'Há resultados provisórios na origem. Confira as medições antes de publicar.':'Confira os valores importados. O total só é preenchido quando a base permite consolidar o trimestre.');
-      }catch{throw {code:'FC_SOURCE'};}
+        notify(provisional?'Há resultados provisórios na origem. Confira as medições antes de concluir sobre a meta.':'Confira os valores importados. O total só é preenchido quando a base permite consolidar o trimestre.');
+      }catch(error){if(error.code==='FOLDER_DISABLED')throw error;throw {code:'FC_SOURCE'};}
     });
     const payload={period:item.period,version:draft?.version||0};
     if(op==='draft'){

@@ -191,7 +191,7 @@ async function quarterHistory(fk,item,blocks){
 
 function quarterlyAnalysis(item,blocks){
  const rows=blocks.find(b=>b.type==='bars')?.rows||[];
- const monthly=rows.some(r=>r.label==='Média mensal');
+ const monthly=usesMonthlyMean(item.family)||rows.some(r=>r.label==='Média mensal');
  const labels=monthly?monthlyLabels(quarterLabels(item.q)):quarterLabels(item.q);
  const values=labels.map(name=>rows.find(r=>r.label===name)?.value);
  const months=values.slice(0,3).map((value,i)=>({name:monthName(labels[i]),value})).filter(m=>percent(m.value));

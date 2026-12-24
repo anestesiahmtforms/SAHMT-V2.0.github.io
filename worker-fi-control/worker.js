@@ -83,7 +83,12 @@ function runtime(env,fetchImpl=fetch,ranking=false){
   fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
   people:projections.FA,assignments:participantGroups,guard:folders(false)
  });
- return {store,quiz,satisfaction,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
+ const satisfactionFor=administrator=>administrator?satisfactionService(true):satisfaction;
+ function satisfactionService(administrator){
+  return createSatisfaction({fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
+   people:projections.FA,assignments:participantGroups,guard:folders(administrator)});
+ }
+ return {store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -142,7 +147,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
   return {async dispatch(actor,action,input,receivedAt,quizWindow){
-   if(satisfactionActions.has(action)||planningActions.includes(action))return rt.satisfaction(actor,action,input,
+   if(satisfactionActions.has(action)||planningActions.includes(action))return (rt.satisfactionFor?rt.satisfactionFor(isAdmin(actor)):rt.satisfaction)(actor,action,input,
      (action==='satisfaction.plan.review'||action==='satisfaction.quarter.draft'||action==='satisfaction.closePhase'||action==='satisfaction.retryAnalysis')?{model:modelProvider,budget:createAiBudget({store:rt.store,now:Date.now,config:settings})}:undefined);
    if(quizActions.has(action))return rt.quiz(actor,action,input,receivedAt,quizWindow);
    if(action==='search'){

@@ -17,13 +17,13 @@ export function obligationFolder(activity){
 }
 
 // All cards share the two existing policy subscriptions. No per-card requests.
-export function createFolderSwitches({session,state,policy,functionalPolicy,publish,notify}){
+export function createFolderSwitches({session,state,policyState=state,policy,functionalPolicy,publish,notify}){
  let saving=false;
  const admin=()=>folderAdministrator(session());
  const source=id=>Object.hasOwn(functionalFolders,id)?functionalPolicy():policy();
  function toggle(id){
   if(!admin()||!managed(id))return '';
-  const current=source(id),value=state(id),active=value==='active';
+  const current=source(id),value=policyState(id),active=value==='active';
   const unavailable=!current||!value||current.revision===0||current.pending;
   const label=escape(operationalFolders[id]);
   const action=!current||!value?'Aguardando confirmação':current.pending?'Atualização pendente':current.revision===0?'Inicialize as pastas':active?'Desativar':'Ativar';
@@ -58,7 +58,7 @@ export function createFolderSwitches({session,state,policy,functionalPolicy,publ
   let data;
   if(command==='resume'&&old.pending)data={resume:true,revision:old.revision};
   else if(command==='initialize'&&old.revision===0)data={initialize:true,revision:0};
-  else if(!command&&!old.pending&&old.revision>0&&shown===state(id)&&['active','inactive'].includes(shown)){
+  else if(!command&&!old.pending&&old.revision>0&&shown===policyState(id)&&['active','inactive'].includes(shown)){
    data={id,enabled:shown==='inactive',revision:old.revision};
   }else return;
   saving=true;

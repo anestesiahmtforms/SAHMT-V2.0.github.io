@@ -1,11 +1,12 @@
 import {monthlyMean,monthlyLabels,usesMonthlyMean} from '../src/quarterly-months.js';
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
-import {quarterEnded,families,quarterFor,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
+import {quarterEnded,families,quarterFor,quarterKey,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
 import {localDateKey} from '../src/schedule-date.js';
 
 const prefix='satisfaction.quarter.';
-export const quarterlyActions=['list','inspect','draft','toggle'].map(k=>prefix+k);
+const monthlyKey=(id,year,month)=>'other-month-'+id+'-'+year+'-'+String(month).padStart(2,'0');
+export const quarterlyActions=['list','inspect','draft','toggle','monthly.list','monthly.save'].map(k=>prefix+k);
 const periods='functionalSatisfaction',reports='functionalSatisfactionReports';
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const stale=()=>{throw fiError('SATISFACTION_CHANGED',409);};
@@ -63,19 +64,59 @@ async function generate(ai,uid,item,facts,revision){
 export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,guard,clock}){
   const op=action.slice(prefix.length);
   if(!input||typeof input!=='object')invalid();
+  if(op==='monthly.list'||op==='monthly.save'){
+    if(!admin)throw fiError('FI_FORBIDDEN',403);
+    const {id,year,month}=input,item=quarterFor(quarterKey(year,1,id));
+    if(!item||item.archived||item.family!=='others'||!Number.isInteger(year)||year<2026||year>2099||
+       Object.keys(input).length!==(op==='monthly.list'?2:6)||
+       op==='monthly.save'&&(!Number.isInteger(month)||month<1||month>12||
+        input.percentage!==null&&(!Number.isFinite(input.percentage)||input.percentage<0||input.percentage>100)||
+        typeof input.notes!=='string'||input.notes.length>2000||!Number.isSafeInteger(input.version)||input.version<0))invalid();
+    await quarterOpen(guard,item);
+    if(op==='monthly.list'){
+      const keys=Array.from({length:12},(_,i)=>[plans,monthlyKey(id,year,i+1)]);
+      const values=await fk.getMany(keys);
+      return {rows:values.map((row,i)=>row?.indicatorId===id&&row.year===year&&row.month===i+1?row:null)};
+    }
+    const key=[plans,monthlyKey(id,year,month)],now=clock();
+    const row=await fk.transaction(async tx=>{
+      const old=await tx.get(...key);
+      if((old?.version||0)!==input.version)stale();
+      const next={indicatorId:id,year,month,percentage:input.percentage,notes:input.notes.trim(),
+       version:input.version+1,updatedBy:actor.uid,updatedAt:now,...(!old?{createdBy:actor.uid,createdAt:now}:{})};
+      old?tx.set(...key,next):tx.create(...key,next);
+      return next;
+    });
+    await guard.recheck?.();
+    return {row};
+  }
   if(op==='list'){
-    const {year}=input;
-    if(!Number.isInteger(year)||year<2026||year>2099||Object.keys(input).length!==1)invalid();
-    await guard.assertOpen('indicadores');
+    const {year,id}=input;
+    const scope=id===undefined?null:quarterFor(quarterKey(year,1,id));
+    if(!Number.isInteger(year)||year<2026||year>2099||Object.keys(input).length!==(scope?2:1)||
+       (id!==undefined&&(!scope||scope.archived||typeof id!=='string')))invalid();
+    // A manual administrative review uses exactly the same gate as satisfaction.open.
+    // An inactive parent never grants participation or permission to publish.
+    const readable=async check=>{
+      try{await check();return true;}
+      catch(error){if(error.code!=='FOLDER_DISABLED'||!admin)throw error;return false;}
+    };
+    const open=await readable(()=>scope?quarterOpen(guard,scope):guard.assertOpen('indicadores'));
     const index=await fk.get(plans,'quarters-'+year);
-    const available=[],today=localDateKey(new Date(clock()));
+    const available=[],today=localDateKey(new Date(clock())),paths=new Map();
     for(const period of index?.active||[]){
       const item=quarterFor(period);
-      if(item?.archived||item?.year!==year||!quarterEnded(item,today))continue;
-      try{await quarterOpen(guard,item);available.push(period);}
-      catch(e){if(e.code!=='FOLDER_DISABLED')throw e;}
+      if(item?.archived||item?.year!==year||scope&&item.id!==scope.id||!quarterEnded(item,today))continue;
+      if(!admin){
+        if(!paths.has(item.path)){
+          try{await quarterOpen(guard,item);paths.set(item.path,true);}
+          catch(e){if(e.code!=='FOLDER_DISABLED')throw e;paths.set(item.path,false);}
+        }
+        if(!paths.get(item.path))continue;
+      }
+      available.push(period);
     }
-    return {available};
+    return open?{available}:{available,reviewOnly:true};
   }
   if(!admin)throw fiError('FI_FORBIDDEN',403);
   const {period,version,enabled,values,provisional=false}=input,item=quarterFor(period);

@@ -1,6 +1,6 @@
 // Annual records are stored as ratios. A monthly percentage has equal
 // weight regardless of the number of events that produced it.
-export const usesMonthlyMean=family=>family==='strategy'||family==='rops';
+export const usesMonthlyMean=family=>family==='strategy'||family==='rops'||family==='others';
 export const monthlyMean=values=>values.length===3&&values.every(Number.isFinite)
  ?Number(((values[0]+values[1]+values[2])/3).toFixed(6)):null;
 export const monthlyLabels=months=>[...months.slice(0,3),'Média mensal','Média mensal do trimestre anterior'];
