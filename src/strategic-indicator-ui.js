@@ -220,7 +220,7 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
      const selectedQuarter=entryScope==='strategic'?(Number.isInteger(quarter)&&quarter>=1&&quarter<=4?quarter:Math.ceil(Number(localDateKey(now).slice(5,7))/3)):null;
      const firstMonth=selectedQuarter?(selectedQuarter-1)*3+1:1,lastMonth=selectedQuarter?firstMonth+2:12;
      const currentMonth=Number(localDateKey(now).slice(5,7));
-     const previousMonth=lastSelection?.year===year&&lastSelection?.quarter===selectedQuarter?lastSelection.month:null;
+     const previousMonth=lastSelection?.year===year&&(entryScope!=='strategic'||lastSelection?.quarter===selectedQuarter)?lastSelection.month:null;
      const month=previousMonth&&previousMonth>=firstMonth&&previousMonth<=lastMonth?previousMonth:currentMonth>=firstMonth&&currentMonth<=lastMonth?currentMonth:firstMonth;
      entry={year,month,indicatorId:indicatorId||lastSelection?.indicatorId||indicators[0].id,...(selectedQuarter?{quarter:selectedQuarter}:{})};
      entryError='';redraw();lastHost?.querySelector('[data-strategic-month]')?.focus();

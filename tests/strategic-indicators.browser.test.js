@@ -128,8 +128,6 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-year')),true);
   await page.locator('[data-strategic-year]').fill('2026');await page.locator('[data-strategic-year]').dispatchEvent('change');
   await entry.waitFor();
-  await page.locator('[data-open-quarter="1"]').click();
-  await page.locator('[data-return]').click();
   for(const width of [320,390]){
    await page.setViewportSize({width,height:844});
    await assertYearLayout(page, entry);
@@ -138,18 +136,18 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   }
   await entry.click();
   assert.equal(await page.locator('dialog[open]').count(),1);
-  assert.deepEqual(await page.locator('[data-strategic-month] option').evaluateAll(nodes=>nodes.map(node=>node.value)),['1','2','3']);
+  assert.deepEqual(await page.locator('[data-strategic-month] option').evaluateAll(nodes=>nodes.map(node=>node.value)),['10','11','12']);
   assert.equal(await page.locator('[data-strategic-indicator],[data-strategic-mode],[data-strategic-input="notes"]').count(),0);
-  await page.locator('[data-strategic-month]').selectOption('1');
+  await page.locator('[data-strategic-month]').selectOption('12');
   await page.locator('[data-strategic-input="percentage"]').fill('30');
   await page.locator('[data-strategic-save]').click();
   await page.locator('[data-strategic-data-entry]').waitFor({state:'detached'});
   assert.equal(await page.evaluate(()=>window.strategic.operations.length),1);
   assert.deepEqual(await page.evaluate(id=>window.strategic.rows.find(row=>row.indicatorId===id),other.indicatorId),other);
   const card=page.locator('[data-strategic-detail="strategic-reunioes-administrativas"]');
-  assert.equal(await card.locator('[data-qm-column="1"]').getAttribute('data-qm-rate-band'),'green');
-  assert.equal(await card.locator('[data-qm-column="1"] .qm-annual-value').textContent(),'30,00%');
-  assert.match(await card.locator('[data-qm-column="1"]').getAttribute('aria-label'),/30,00%/);
+  assert.equal(await card.locator('[data-qm-column="12"]').getAttribute('data-qm-rate-band'),'green');
+  assert.equal(await card.locator('[data-qm-column="12"] .qm-annual-value').textContent(),'30,00%');
+  assert.match(await card.locator('[data-qm-column="12"]').getAttribute('aria-label'),/30,00%/);
   await entry.click();
   await page.locator('[data-strategic-input="percentage"]').fill('50');
   await page.evaluate(()=>{window.strategic.failWrites=true;});
@@ -160,8 +158,8 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   await page.evaluate(()=>{window.strategic.failWrites=false;});
   await page.locator('[data-strategic-save]').click();
   await page.locator('[data-strategic-data-entry]').waitFor({state:'detached'});
-  assert.equal(await card.locator('[data-qm-column="1"]').getAttribute('data-qm-rate-band'),'yellow');
-  assert.equal(await card.locator('[data-qm-column="1"] .qm-annual-value').textContent(),'50,00%');
+  assert.equal(await card.locator('[data-qm-column="12"]').getAttribute('data-qm-rate-band'),'yellow');
+  assert.equal(await card.locator('[data-qm-column="12"] .qm-annual-value').textContent(),'50,00%');
   await page.locator('[data-hub-back]').click();
   await page.locator('[data-strategic-card="strategic-faturamento"]').click();
   await entry.click();
