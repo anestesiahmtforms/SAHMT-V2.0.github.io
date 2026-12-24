@@ -26,7 +26,7 @@ test('Governance indicators and the update notice work above mobile dialogs',{ti
    await result.click();
    assert.equal(await page.evaluate(()=>window.hubRoute),'modulo/satisfacao-cliente');
    assert.equal(await page.locator('#management-hub-title').textContent(),'INDICADORES DA QUALIDADE');
-   assert.equal(await page.locator('[data-hub-body] button').count(),1);
+   assert.equal(await page.locator('[data-hub-body] button').count(),3);
    assert.deepEqual(await page.evaluate(()=>window.indicatorCalls),[]);
    assert.equal(await page.locator('iframe').count(),0);
    await page.locator('[data-hub-back]').click();
