@@ -1,12 +1,12 @@
 import {createFolderSwitches} from './folder-switches.js';
-import {operationalFolderState,operationalFolderConfiguredState,operationalFolderPolicy} from './operational-folder-runtime.js';
+import {operationalFolderState,operationalFolderPolicy} from './operational-folder-runtime.js';
 import {functionalFolderPolicy} from './functional-folder-policy.js';
 import {deployment} from './deployment-context.js';
 import './folder-switches.css';
 
 export function installFolderSwitches(root,session){
  const controls=createFolderSwitches({
-  session,state:operationalFolderState,policyState:operationalFolderConfiguredState,policy:operationalFolderPolicy,functionalPolicy:functionalFolderPolicy,
+  session,state:operationalFolderState,policy:operationalFolderPolicy,functionalPolicy:functionalFolderPolicy,
   notify:text=>root.ownerDocument.defaultView.alert(text),
   async publish({functional,data,uid,valid}){
    if(functional){
