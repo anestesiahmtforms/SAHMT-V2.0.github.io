@@ -2,6 +2,7 @@ import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {bindSurveySession,surveyDraftScope,SURVEY_FE_ORIGIN} from './survey-session-bridge.js';
 import {renderOperationalFolderDirectory} from './operational-folder-directory.js';
 import {governanceIcon as icon,governancePanels as panels,governancePanelFolders as panelFolders} from './governance-navigation.js';
+import {qualityQuarterlyIndicatorIds} from './other-indicators.js';
 import './management-hub.css';
 import {renderStrategicOverview,renderStrategicIndicator,strategicIndicatorYear,createStrategicIndicatorController} from './strategic-indicator-ui.js';
 import './satisfaction.css';
@@ -181,7 +182,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
    strategicController=record&&strategicView?makeController(record,false):null;
    ropController=record&&ropView?makeController(spec.ropId,true):null;
   }
-  if(strategicView||panel==='ropIndicators'||panel.startsWith('rop-area-')||spec.ropId||spec.parent==='otherIndicators'||
+  if(strategicView||panel==='ropIndicators'||panel.startsWith('rop-area-')||spec.ropId||spec.parent==='otherIndicators'||qualityQuarterlyIndicatorIds.includes(panel)||
      ['otherIndicators','clientSatisfaction','clientSatisfaction2026'].includes(panel)){
    dialog.dataset.indicatorPanel=spec.items?'menu':'detail';
   }else delete dialog.dataset.indicatorPanel;
@@ -307,7 +308,7 @@ export function mountManagementHub(root,{readActivityProgress=null,access={},onF
     if(options.canEnterData)body.querySelector('[data-strategic-entry]')?.click();
    }
   }
-  const otherQuarter=panel==='otherIndicators'||spec.parent==='otherIndicators'&&panel!=='clientSatisfaction';
+  const otherQuarter=panel==='otherIndicators'||spec.parent==='otherIndicators'&&panel!=='clientSatisfaction'||qualityQuarterlyIndicatorIds.includes(panel);
   if(showQuarters&&(panel==='results'||otherQuarter)&&panelFolderAllowed('results')&&panelFolderAllowed(panel)&&folderAllowed('indicadores')){
    const button=document.createElement('button');
    button.className='secondary-button';

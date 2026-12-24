@@ -3,9 +3,10 @@ import {QMENTUM_INDICATORS} from './qmentum-catalog.js';
 import {currentAnalysisReference} from './qmentum-analysis-reference.js';
 import {ROP_INDICATORS} from './rop-indicator-catalog.js';
 import {STRATEGIC_INDICATORS,STRATEGIC_RECORD_DEFINITIONS} from './strategic-indicator-catalog.js';
-import {otherIndicators} from './other-indicators.js';
+import {otherIndicators,qualityQuarterlyIndicatorIds} from './other-indicators.js';
 
-export const families={qmentum:'Indicadores Obrigatórios',strategy:'Planejamento Estratégico',rops:'ROPs',others:'Outros Indicadores'};
+export const families={qmentum:'Indicadores Obrigatórios',strategy:'Planejamento Estratégico',rops:'ROPs',others:'Outros Indicadores',quality:'Indicadores da Qualidade'};
+export const quarterlyDisplayFamily=item=>qualityQuarterlyIndicatorIds.includes(item.id)?'quality':item.family;
 function item(family,path,{id,title,name,direction,benchmark}){
   const target=benchmark?.target;
   return {family,path,id,title:title||name,direction:benchmark?.direction||direction||null,
@@ -16,7 +17,7 @@ export const quarterlyIndicators=[
   item('qmentum','registros/qmentum',{id:'fasting',...fastingIndicator}),
   ...STRATEGIC_INDICATORS.map(s=>({...item('strategy','registros/estrategicos/'+s.id,s),manual:s.pendingDefinition})),
   ...ROP_INDICATORS.map(r=>({...item('rops','registros/rops/'+r.areaId+'/'+r.id,r),areaId:r.areaId,areaTitle:r.areaTitle})),
-  ...otherIndicators.map(([id,title])=>item('others','registros/outros/'+id,{id,title}))
+  ...otherIndicators.map(([id,title])=>item('others',qualityQuarterlyIndicatorIds.includes(id)?'indicadores/satisfacao-cliente':'registros/outros/'+id,{id,title}))
 ];
 // Existing invitations retain the original period and folder. The current
 // selector and new invitations only include the institutional planning list.

@@ -3,6 +3,7 @@ import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
 import {quarterEnded,families,quarterFor,quarterKey,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
 import {localDateKey} from '../src/schedule-date.js';
+import {qualityQuarterlyIndicatorIds} from '../src/other-indicators.js';
 
 const prefix='satisfaction.quarter.';
 const monthlyKey=(id,year,month)=>'other-month-'+id+'-'+year+'-'+String(month).padStart(2,'0');
@@ -30,7 +31,7 @@ function contextFor(item,values,provisional=false){
   const labels=monthly?monthlyLabels(quarterLabels(item.q)):quarterLabels(item.q);
   const results=values.map((v,i)=>({label:labels[i],value:v===null?null:Number(v.toFixed(6))}));
   const {target,direction,inclusive}=item;
-  return {...(monthly?{method:'monthlyMean'}:{}),name:item.title,group:families[item.family],period:item.label,unit:'%',provisional,target,direction,inclusive,results};
+  return {...(monthly?{method:'monthlyMean'}:{}),name:item.title,group:qualityQuarterlyIndicatorIds.includes(item.id)?'Indicadores da Qualidade':families[item.family],period:item.label,unit:'%',provisional,target,direction,inclusive,results};
 }
 function evidence(item,facts){
   const rows=facts.results.filter(r=>r.value!=null).map(r=>({...r,display:rate(r.value)}));

@@ -17,8 +17,10 @@ const paths={
  calendar:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 18h2'
 };
 export const governanceIcon=kind=>'<svg class="management-hub-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[kind]+'"></path></svg>';
-import {otherIndicators} from './other-indicators.js';
+import {otherIndicators,qualityQuarterlyIndicatorIds} from './other-indicators.js';
 
+const qualityQuarterlyIndicators=otherIndicators.filter(([id])=>qualityQuarterlyIndicatorIds.includes(id));
+const remainingOtherIndicators=otherIndicators.filter(([id])=>!qualityQuarterlyIndicatorIds.includes(id));
 
 export const governancePanels={
  home:{title:'Governança',icon:'groups',items:[
@@ -45,9 +47,9 @@ export const governancePanels={
   ...area.items.map(([id,title])=>['rop-'+id,{title,icon:'indicators',parent:'rop-area-'+area.id,access:'records',ropId:id,area:area.title}])
  ])),
  otherIndicators:{title:'OUTROS INDICADORES - SAHMT',icon:'indicators',parent:'results',access:'clientSatisfaction',items:[
-  ...otherIndicators.map(([panel,label,icon])=>({label,icon,panel,access:'clientSatisfaction'}))
+  ...remainingOtherIndicators.map(([panel,label,icon])=>({label,icon,panel,access:'clientSatisfaction'}))
  ]},
- ...Object.fromEntries(otherIndicators.map(([panel,title,icon])=>[panel,{
+ ...Object.fromEntries(remainingOtherIndicators.map(([panel,title,icon])=>[panel,{
   title,icon,parent:'otherIndicators',access:'clientSatisfaction',message:'Conteúdo a cadastrar.'
  }])),
  clientSatisfaction:{title:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',icon:'surveys',parent:'otherIndicators',access:'clientSatisfaction',items:[
@@ -68,8 +70,12 @@ export const governancePanels={
   {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}
  ]},
  qualityIndicators:{title:'INDICADORES DA QUALIDADE',icon:'results',parent:'results',access:'satisfactionResults',items:[
-  {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'}
+  {label:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',icon:'surveys',route:'modulo/satisfacao-cliente',access:'satisfactionResults'},
+  ...qualityQuarterlyIndicators.map(([panel,label,icon])=>({label,icon,panel,access:'satisfactionResults'}))
  ]},
+ ...Object.fromEntries(qualityQuarterlyIndicators.map(([panel,title,icon])=>[panel,{
+  title,icon,parent:'qualityIndicators',access:'satisfactionResults',message:'Consulte os resultados e as Fases I e II no fluxo trimestral abaixo.'
+ }])),
  administrativeIndicators:{title:'INDICADORES ADMINISTRATIVOS',icon:'groups',parent:'results',access:'peopleIndicators',items:[
   {label:'INDICADORES-GESTÃO DE PESSOAS',icon:'groups',route:'modulo/indicadores-pessoas',access:'peopleIndicators'}
  ]},
@@ -132,9 +138,12 @@ for(const area of ropIndicatorAreas){
  governancePanelFolders['rop-area-'+area.id]=branch;
  for(const [id] of area.items)governancePanelFolders['rop-'+id]=branch+'/'+id;
 }
-for(const [panel] of otherIndicators)governancePanelFolders[panel]='registros/outros/'+panel;
-export const governanceFolderCatalog=Object.freeze(Object.fromEntries(
+for(const [panel] of remainingOtherIndicators)governancePanelFolders[panel]='registros/outros/'+panel;
+for(const [panel] of qualityQuarterlyIndicators)governancePanelFolders[panel]='indicadores/satisfacao-cliente';
+const governanceFolderLabels=Object.fromEntries(
  Object.values(governancePanels).flatMap(panel=>panel.items||[]).map(item=>[
   governancePanelFolders[item.panel||item.route],item.label
  ]).filter(([id])=>id&&id!=='fi-control')
-));
+);
+governanceFolderLabels['indicadores/satisfacao-cliente']='INDICADORES DA QUALIDADE';
+export const governanceFolderCatalog=Object.freeze(governanceFolderLabels);

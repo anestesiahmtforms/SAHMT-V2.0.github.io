@@ -4,10 +4,16 @@ import {readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {chromium,webkit} from 'playwright';
 import {quarterlyRates} from '../src/quarterly-source.js';
-import {quarterFor,quarterlyIndicators} from '../src/quarterly-catalog.js';
+import {quarterFor,quarterlyIndicators,quarterlyDisplayFamily} from '../src/quarterly-catalog.js';
 
 test('Média mensal simples exige os três percentuais mesmo com volumes diferentes',()=>{
   assert.equal(new Set(quarterlyIndicators.map(i=>i.id)).size,59);
+  for(const id of ['pesquisa-cultura-qualidade-seguranca','pesquisa-politica-comunicacao']){
+    const item=quarterlyIndicators.find(entry=>entry.id===id);
+    assert.equal(item.family,'others');
+    assert.equal(quarterlyDisplayFamily(item),'quality');
+    assert.equal(item.path,'indicadores/satisfacao-cliente');
+  }
   const item=quarterFor('tri-2026-1-narcoticos');
   const rows=[1,2,3].map((month,i)=>({month,year:2026,indicatorId:item.id,result:{ratio:i ? .75 : .5,N:i?3:1,D:i?4:2}}));
   assert.deepEqual(quarterlyRates(item,rows),[50,75,75,66.666667,null]);

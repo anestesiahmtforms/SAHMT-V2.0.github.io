@@ -1,13 +1,13 @@
 import {QMENTUM_TITLE} from './qmentum-catalog.js';
-import {quarterFor,quarterKey,quarterEnded,quarterlyIndicators} from './quarterly-catalog.js';
+import {quarterFor,quarterKey,quarterEnded,quarterlyIndicators,quarterlyDisplayFamily} from './quarterly-catalog.js';
 import {localDateKey} from './schedule-date.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 
-const titles={qmentum:QMENTUM_TITLE,rops:'INDICADORES DAS ROPs',strategy:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',others:'OUTROS INDICADORES - SAHMT'};
+const titles={qmentum:QMENTUM_TITLE,rops:'INDICADORES DAS ROPs',strategy:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',others:'OUTROS INDICADORES - SAHMT',quality:'INDICADORES DA QUALIDADE'};
 
 export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,allowed=()=>true},prepare){
- const catalog=quarterlyIndicators.filter(item=>item.family===family&&(family==='qmentum'||allowed(item.path)));
+ const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(family==='qmentum'||allowed(item.path)));
  const areas=new Map(catalog.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
  let area='';
  const doc=host.ownerDocument,dialog=doc.createElement('dialog'),session=new AbortController();
@@ -116,17 +116,18 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
     const ended=year<=2099&&item&&quarterEnded(item,today);
     const b=button(q+'º trimestre',null);
     b.dataset.mandatoryQuarter=q;b.disabled=true;
-    if(!ended)b.append(make('small',family==='others'&&admin?'Em andamento · Lançar dados':'Inativo'));
+    if(!ended)b.append(make('small',(family==='others'||family==='quality')&&admin?'Em andamento · Lançar dados':'Inativo'));
     buttons.push({item,b,ended});quarters.append(b);
    }
-   if(!buttons.some(x=>x.ended)&&!(admin&&family==='others'))return;
+   const manualMonthly=family==='others'||family==='quality';
+   if(!buttons.some(x=>x.ended)&&!(admin&&manualMonthly))return;
    status.textContent='Consultando os períodos liberados…';
    void request('satisfaction.quarter.list',{year,id:selected.id},ctrl.signal).then(({available,reviewOnly})=>{
     if(!valid())return;
     status.textContent=reviewOnly?'Pasta desativada · Consulta administrativa.':'';
     for(const {item,b,ended} of buttons){
      if(!ended){
-      if(admin&&family==='others'){b.disabled=false;b.onclick=()=>{if(valid()&&!child&&field.reportValidity())setup(item);};}
+      if(admin&&manualMonthly){b.disabled=false;b.onclick=()=>{if(valid()&&!child&&field.reportValidity())setup(item);};}
       continue;
      }
      const released=available.includes(item.period);

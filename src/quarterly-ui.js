@@ -3,7 +3,7 @@ import {renderReport} from './modules/satisfacao-cliente/report.js';
 import {openIndicatorDirectory} from './mandatory-indicators.js';
 import {usesMonthlyMean,monthlyLabels,monthlyMean} from './quarterly-months.js';
 import {localDateKey} from './schedule-date.js';
-import {quarterEnded,quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,monthLabels,goal,rate} from './quarterly-catalog.js';
+import {quarterEnded,quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,monthLabels,goal,rate,quarterlyDisplayFamily} from './quarterly-catalog.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 import './satisfaction.css';
@@ -27,7 +27,7 @@ function preview(item,draft){
 
 export function openQuarterly(host,optionsForView){
   if(optionsForView.restrictFamily&&!optionsForView.id&&!optionsForView.areaId&&
-    (optionsForView.family==='qmentum'||usesMonthlyMean(optionsForView.family)||optionsForView.family==='others')){
+    (optionsForView.family==='qmentum'||usesMonthlyMean(optionsForView.family)||optionsForView.family==='others'||optionsForView.family==='quality')){
     return openIndicatorDirectory(host,optionsForView,(item,onReturn)=>openQuarterly(host,{
       ...optionsForView,year:item.year,quarter:item.q,id:item.id,direct:true,onReturn
     }));
@@ -83,7 +83,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     dialog.className=pick?'sat-dialog sat-compact ip':'sahmt-banner ip';
     if(pick){
       dialog.dataset.view='choose';
-      heading.textContent=families[family]+' · Análises trimestrais';
+      heading.textContent=(id&&quarterlyDisplayFamily({id,family})==='quality'?families.quality:families[family])+' · Análises trimestrais';
       head.firstElementChild.append(heading);
       dialog.prepend(head);
     }else{
@@ -97,20 +97,21 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     body.scrollTop=0;
   }
   function render(){
-    const list=quarterlyIndicators.filter(i=>(!areaId||i.areaId===areaId)&&(!restrictFamily||i.family===family)&&(admin||available.some(p=>quarterFor(p)?.id===i.id))&&(!id||id===i.id));
-    const groups=Object.entries(families).filter(([group])=>list.some(i=>i.family===group));
-    if(!admin&&!list.some(i=>i.family===family&&available.includes(quarterKey(year,q,i.id)))&&!restrictFamily&&!id){
+    if(id){const selected=quarterlyIndicators.find(i=>i.id===id);if(selected)family=quarterlyDisplayFamily(selected);}
+    const list=quarterlyIndicators.filter(i=>(!areaId||i.areaId===areaId)&&(!restrictFamily||quarterlyDisplayFamily(i)===family||id===i.id&&i.family===family)&&(admin||available.some(p=>quarterFor(p)?.id===i.id))&&(!id||id===i.id));
+    const groups=Object.entries(families).filter(([group])=>list.some(i=>quarterlyDisplayFamily(i)===group));
+    if(!admin&&!list.some(i=>quarterlyDisplayFamily(i)===family&&available.includes(quarterKey(year,q,i.id)))&&!restrictFamily&&!id){
       const first=list.find(i=>available.includes(quarterKey(year,q,i.id)));
       if(first)family=first.family;
     }
     if(!restrictFamily&&!groups.some(([g])=>g===family))family=groups[0]?.[0]||'';
     const ended=quarterEnded({year,q},localDateKey());
-    const rows=list.filter(i=>i.family===family&&(admin||available.includes(quarterKey(year,q,i.id))));
+    const rows=list.filter(i=>quarterlyDisplayFamily(i)===family&&(admin||available.includes(quarterKey(year,q,i.id))));
     const areas=new Map(rows.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
     const folders=restrictFamily&&family==='rops'&&!id&&!areaId;
     if(areas.size&&!areas.has(selectedArea))selectedArea=folders?'':areas.keys().next().value;
     const inFolder=rows.filter(i=>!i.areaId||i.areaId===selectedArea);
-    const pick=family==='rops'||family==='strategy';
+    const pick=family==='rops'||family==='strategy'||family==='quality';
     setPickerLayout(pick);
     const choices=inFolder.map(i=>btn('choose',i.title,'data-id="'+i.id+'"'+(pick?' class="sat-primary"':''))).join('');
     const results=folders&&areas.size&&!selectedArea?'<h3>Áreas das ROPs</h3><div class="sat-indicators">'+
@@ -130,13 +131,13 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     };
     find('[data-q]').onchange=e=>{q=Number(e.target.value);render();};
     if(find('[data-area]'))find('[data-area]').onchange=e=>{selectedArea=e.target.value;render();};
-    if(find('[data-family]'))find('[data-family]').onchange=e=>{family=e.target.value;const first=available.map(quarterFor).find(p=>p?.family===family);if(first&&!available.some(k=>quarterFor(k)?.family===family&&quarterFor(k)?.q===q))q=first.q;render();};
+    if(find('[data-family]'))find('[data-family]').onchange=e=>{family=e.target.value;const first=available.map(quarterFor).find(p=>p&&quarterlyDisplayFamily(p)===family);if(first&&!available.some(k=>{const p=quarterFor(k);return p&&quarterlyDisplayFamily(p)===family&&p.q===q;}))q=first.q;render();};
   }
   async function load(next){
     const result=await send('list',{year:next});
     if(!alive())return;
     available=result.available;year=next;
-    const visible=available.map(quarterFor).filter(i=>i&&(!areaId||i.areaId===areaId)&&(!id||i.id===id)&&(!restrictFamily||i.family===family));
+    const visible=available.map(quarterFor).filter(i=>i&&(!areaId||i.areaId===areaId)&&(!id||i.id===id)&&(!restrictFamily||quarterlyDisplayFamily(i)===family||id===i.id&&i.family===family));
     if(visible.length&&!visible.some(i=>i.q===q))q=visible[0].q;
     render();
   }

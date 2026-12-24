@@ -1,3 +1,4 @@
+export const qualityQuarterlyIndicatorIds=Object.freeze(['pesquisa-cultura-qualidade-seguranca','pesquisa-politica-comunicacao']);
 export const otherIndicators=[
  ['mapa-de-risco','Mapa De Risco do SAHMT','indicators'],
  ['relatorios-trimestrais-de-seguranca','Relatórios Trimestrais de Segurança','records'],

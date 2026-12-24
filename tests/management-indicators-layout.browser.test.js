@@ -65,8 +65,6 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
    for(const [name,panel] of [
     ['Mapa De Risco do SAHMT','mapa-de-risco'],
     ['Relatórios Trimestrais de Segurança','relatorios-trimestrais-de-seguranca'],
-    ['Pesquisa da Cultura da Qualidade e Segurança','pesquisa-cultura-qualidade-seguranca'],
-    ['Pesquisa da Política de Comunicação','pesquisa-politica-comunicacao'],
     ['Plano de Segurança do Paciente','plano-de-seguranca-do-paciente']
    ]){
     await page.getByRole('button',{name,exact:true}).click();
@@ -79,6 +77,8 @@ test('ROP and other indicator banners stay centered inside the app shell',async(
    await page.getByRole('button',{name:'INDICADORES DA QUALIDADE',exact:true}).click();
    await check('qualityIndicators');
    assert.equal(await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT',exact:true}).count(),1);
+   assert.equal(await page.getByRole('button',{name:'Pesquisa da Cultura da Qualidade e Segurança',exact:true}).count(),1);
+   assert.equal(await page.getByRole('button',{name:'Pesquisa da Política de Comunicação',exact:true}).count(),1);
    await page.evaluate(()=>{
     window.chosen=[];
     window.mount(document.querySelector('#hub'),{

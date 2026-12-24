@@ -274,7 +274,9 @@ test('client satisfaction appears only under quality indicators',()=>{
  assert.equal(h.dialog.dataset.panel,'results');
  clickItem(h,5);
  assert.equal(h.dialog.dataset.panel,'otherIndicators');
- assert.equal(panels.otherIndicators.items.length,5);
+ assert.equal(panels.otherIndicators.items.length,3);
+ assert.equal(panels.otherIndicators.items.some(item=>item.panel==='pesquisa-cultura-qualidade-seguranca'),false);
+ assert.equal(panels.otherIndicators.items.some(item=>item.panel==='pesquisa-politica-comunicacao'),false);
  assert.equal(panels.otherIndicators.items.some(item=>item.panel==='clientSatisfaction'),false);
  for(const [index,item] of panels.otherIndicators.items.entries()){
   clickItem(h,index);
@@ -289,6 +291,16 @@ test('client satisfaction appears only under quality indicators',()=>{
  clickItem(h,0);
  assert.equal(h.dialog.dataset.panel,'qualityIndicators');
  assert.equal(panels.qualityIndicators.items[0].label,'PESQUISA DE SATISFAÇÃO DO CLIENTE - SAHMT');
+ assert.deepEqual(panels.qualityIndicators.items.slice(1).map(item=>item.panel),[
+  'pesquisa-cultura-qualidade-seguranca','pesquisa-politica-comunicacao'
+ ]);
+ for(const [index,item] of panels.qualityIndicators.items.slice(1).entries()){
+  clickItem(h,index+1);
+  assert.equal(h.dialog.dataset.panel,item.panel);
+  assert.equal(h.dialog.dataset.indicatorPanel,'detail');
+  h.handlers['back-click']();
+  assert.equal(h.dialog.dataset.panel,'qualityIndicators');
+ }
  assert.equal(hub({},'clientSatisfaction2026').dialog.dataset.panel,'home');
 });
 
