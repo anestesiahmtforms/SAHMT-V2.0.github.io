@@ -1,5 +1,5 @@
 import {ropIndicatorAreas} from './rop-indicator-catalog.js';
-import {QMENTUM_TITLE} from './qmentum-catalog.js';
+import {QMENTUM_DISPLAY_TITLE} from './qmentum-catalog.js';
 import {STRATEGIC_INDICATORS as strategicIndicators} from './strategic-indicator-catalog.js';
 
 const paths={
@@ -64,7 +64,7 @@ export const governancePanels={
 results:{title:'Painel de Indicadores SAHMT',icon:'results',parent:'home',items:[
   {label:'Qualidade Assistencial',subtitle:'Experiência, resultados e melhoria',icon:'results',panel:'qualityIndicators',access:'satisfactionResults'},
   {label:'Gestão Administrativa',subtitle:'Pessoas, processos e desenvolvimento',icon:'groups',panel:'administrativeIndicators',access:'peopleIndicators'},
-  {label:QMENTUM_TITLE,subtitle:'Obrigatórios · qualidade e segurança',icon:'indicators',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
+  {label:QMENTUM_DISPLAY_TITLE,subtitle:'Obrigatórios · qualidade e segurança',icon:'indicators',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
   {label:'Estratégia Institucional',subtitle:'Metas e resultados do planejamento',icon:'indicators',panel:'strategicIndicators',access:'records'},
   {label:'Práticas Organizacionais (ROPs)',subtitle:'Segurança e conformidade',icon:'indicators',panel:'ropIndicators',access:'records'},
   {label:'OUTROS INDICADORES - SAHMT',icon:'indicators',panel:'otherIndicators',access:'clientSatisfaction'}

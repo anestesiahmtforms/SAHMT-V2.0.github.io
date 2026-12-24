@@ -1,10 +1,10 @@
-import {QMENTUM_TITLE} from './qmentum-catalog.js';
+import {QMENTUM_DISPLAY_TITLE} from './qmentum-catalog.js';
 import {quarterFor,quarterKey,quarterEnded,quarterlyIndicators,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
 import {localDateKey} from './schedule-date.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 
-const titles={qmentum:QMENTUM_TITLE,rops:'Práticas Organizacionais (ROPs)',strategy:'Estratégia e Resultados',others:'Outros Indicadores',quality:'Qualidade Assistencial'};
+const titles={qmentum:QMENTUM_DISPLAY_TITLE,rops:'Práticas Organizacionais (ROPs)',strategy:'Estratégia e Resultados',others:'Outros Indicadores',quality:'Qualidade Assistencial'};
 const headings={qmentum:'INDICADORES OBRIGATÓRIOS · ANÁLISE TRIMESTRAL',rops:'PRÁTICAS ORGANIZACIONAIS · ANÁLISE TRIMESTRAL',strategy:'ESTRATÉGIA INSTITUCIONAL · ANÁLISE TRIMESTRAL',others:'PORTFÓLIO SAHMT · ANÁLISE TRIMESTRAL',quality:'QUALIDADE ASSISTENCIAL · ANÁLISE TRIMESTRAL'};
 
 export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,allowed=()=>true},prepare){

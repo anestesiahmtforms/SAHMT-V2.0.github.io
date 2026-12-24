@@ -5,7 +5,7 @@ import {obligationFolder} from './folder-switches.js';
 import {installFolderSwitches} from './folder-switch-runtime.js';
 import {isObligationBannerExempt,participantDisplayName} from './system-account-exclusions.js';
 import {formatDisplayDate, formatDisplayDateTime} from './date-format.js';
-import {QMENTUM_TITLE} from './qmentum-catalog.js';
+import {QMENTUM_DISPLAY_TITLE} from './qmentum-catalog.js';
 import {homeScheduleCache} from './home-entry-cache.js';
 import {operationalFolderPolicy, operationalFolderRouteAllowed, operationalRouteActivityAllowed, operationalContentAllowed, watchOperationalFolderPolicy, setOperationalFolderSession, operationalFolderState} from './operational-folder-runtime.js';
 import {createConsultationsAccessReader} from './governance-consultations-access.js';
@@ -138,8 +138,8 @@ const labels = {
   'management-hub': ['Governança', 'Áreas de governança'],
   functional: ['Funcional', 'Sua situação funcional na equipe'],
   'year-end-schedule': ['ESCALA FINAL DE ANO', 'Confirme suas escolhas de plantão e grupo de trabalho.'],
-  qmentum: [QMENTUM_TITLE, 'Indicadores obrigatórios · qualidade e segurança'],
-  'qmentum-team': [QMENTUM_TITLE, 'Participação da equipe · análise trimestral'],
+  qmentum: [QMENTUM_DISPLAY_TITLE, 'Indicadores obrigatórios · qualidade e segurança'],
+  'qmentum-team': [QMENTUM_DISPLAY_TITLE, 'Participação da equipe · análise trimestral'],
   'fg-performance': ['Desempenho FG', 'Checklist'],
   'fc-performance': ['Desempenho FC', 'Pontuação das ações em FC'],
   checklist: ['Checklist', 'Acompanhar operações'],
@@ -1893,7 +1893,7 @@ async function loadModule(route) {
       const [{getIndicatorsAuth,getIndicatorsFirestore,waitForIndicatorsSession},{waitForFcModuleSession},{createQmentumRepository},{mountQmentumModule}]=await Promise.all([import('./fc-module-firebase.js'),import('./fc-module-session.js'),import('./qmentum-data.js'),import('./qmentum-ui.js')]);
       if(!current())return;
       const fcAuth=getIndicatorsAuth(),db=getIndicatorsFirestore();if(!fcAuth||!db)throw Error('FC_MODULE_CONFIG_REQUIRED');
-      const auth=await waitForFcModuleSession(content,{auth:fcAuth,sourceUid:uid,title:QMENTUM_TITLE,isCurrent:current,restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});if(!auth||!current())return;
+      const auth=await waitForFcModuleSession(content,{auth:fcAuth,sourceUid:uid,title:QMENTUM_DISPLAY_TITLE,isCurrent:current,restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});if(!auth||!current())return;
       const showQuarter=typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled?async selection=>{
         const [{openQuarterly},{fiControlRequest}]=await Promise.all([import('./quarterly-ui.js'),import('./fi-control-client.js')]);
         if(!current())return;

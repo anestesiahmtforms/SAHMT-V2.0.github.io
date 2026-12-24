@@ -2,7 +2,7 @@ import {attachYearPicker,yearNotice} from './year-picker.js';
 import {formatDisplayDate, formatDisplayDateTime} from './date-format.js';
 import {localDateKey} from './schedule-date.js';
 import './qmentum-ui.css';
-import {QMENTUM_TITLE,QMENTUM_INDICATORS,FIELD_LABELS,emptyInputs,getIndicator} from './qmentum-catalog.js';
+import {QMENTUM_DISPLAY_TITLE,QMENTUM_INDICATORS,FIELD_LABELS,emptyInputs,getIndicator} from './qmentum-catalog.js';
 import {calculateMonth,monthlySeries,productionTotals,aggregateResults,periodKey,percent,RESULT_LABELS} from './qmentum-engine.js';
 import {createDraftStore} from './qmentum-data.js';
 import {escapeQ as e,MONTHS,chartPercent,annualColumnChart,exportQmentumCsv,indicatorRate} from './qmentum-charts.js';
@@ -97,7 +97,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   </article>`;
   grid.scrollTop=scroll;
  };
- root.innerHTML=`<section class="qm-module" aria-label="${e(QMENTUM_TITLE)}">
+ root.innerHTML=`<section class="qm-module" aria-label="${e(QMENTUM_DISPLAY_TITLE)}">
   <div class="qm-controls">
    <label class="qm-field qm-year-field">Ano<select id="qm-year" aria-label="Escolher ano">${yearOptions}</select></label>
    ${button('entry','ENTRADA DE DADOS')}
