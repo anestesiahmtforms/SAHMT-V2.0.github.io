@@ -570,3 +570,23 @@ dialog.management-hub-dialog[data-panel=home][data-compact-menu] .management-hub
   dialog.management-hub-dialog[data-panel=home][data-compact-menu] .management-hub-header {row-gap:4px}
   .management-hub-dialog[data-panel=home] .management-hub-diamond {width:28px;height:28px}
 }
+
+/* No percurso de autoavaliação há uma única opção por etapa. */
+dialog.management-hub-dialog[data-compact-menu]:is([data-panel=managementGroups],[data-panel=peopleManagement]) {
+  --gov-title-inset:10px;
+  width:min(92vw,27rem);
+  gap:12px;
+}
+dialog.management-hub-dialog[data-compact-menu]:is([data-panel=managementGroups],[data-panel=peopleManagement]) .management-hub-body {
+  padding-block:3px 12px;
+}
+@media(max-height:660px) {
+  .management-hub-dialog[data-panel=enquetes] .management-hub-grid .management-hub-button {
+    min-height:50px;
+    padding-block:5px;
+  }
+  .management-hub-dialog[data-panel=enquetes] .management-hub-grid .management-hub-button[data-activity-completion=incomplete] {
+    padding-block:4px 17px;
+  }
+  dialog.management-hub-dialog[data-panel=enquetes][data-compact-menu] .management-hub-body {padding-bottom:10px}
+}

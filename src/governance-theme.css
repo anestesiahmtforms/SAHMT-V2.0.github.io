@@ -26,7 +26,7 @@
     --folder-text:#fff;
     box-sizing:border-box;
     min-width:0;
-    padding:clamp(11px,2dvh,17px) clamp(12px,3vw,20px);
+    padding:var(--gov-title-inset,clamp(11px,2dvh,17px)) clamp(12px,3vw,20px);
     border:1px solid #508a9e;
     border-radius:17px;
     background:var(--gov-title);
@@ -293,6 +293,7 @@
     background:var(--gov-symbol)!important;
     color:#fff!important;
   }
+  .functional-evaluation--banner:has([data-evaluation-view="self"]:only-child) {--gov-title-inset:10px}
   .functional-dialog #functional-title, .functional-detail #fk-detail-title {text-wrap:balance}
   .functional-dialog :is(#functional-title,#fk-topics-title)[tabindex="-1"]:focus {outline:none}
   .functional-dialog #functional-title[data-folder-state=inactive],
