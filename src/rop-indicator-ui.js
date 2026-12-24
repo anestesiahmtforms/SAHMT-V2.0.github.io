@@ -12,5 +12,5 @@ export function renderRopIndicator(options={}) {
 }
 
 export function createRopIndicatorController(options) {
- return createStrategicIndicatorController({...options,indicators:ROP_INDICATORS});
+ return createStrategicIndicatorController({...options,indicators:ROP_INDICATORS,entryScope:'rop'});
 }

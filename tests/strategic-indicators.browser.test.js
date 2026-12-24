@@ -37,6 +37,7 @@ test('strategic overview shows thirteen planning indicators without ROPs',{timeo
    assert.equal(await dialog.getAttribute('data-panel'),'strategicIndicators');
    assert.equal(await page.locator('dialog[open]').count(),1);
    assert.equal(await cards.count(),13);
+   assert.equal(await page.locator('[data-monthly-entry]').count(),0);
    assert.equal(await page.locator('[data-strategic-year]').inputValue(),'2026');
    assert.equal(await dialog.locator('.sat-pick .sat-primary').count(),13);
    assert.equal(await page.locator('[data-qm-column]').count(),0);
@@ -120,11 +121,15 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   await page.locator('[data-strategic-card="strategic-reunioes-administrativas"]').click();
   const entry=page.getByRole('button',{name:'ENTRADA DE DADOS',exact:true});
   await entry.waitFor();
+  const yearBounds=await page.locator('[data-strategic-year]').boundingBox(),entryBounds=await entry.boundingBox();
+  assert.ok(entryBounds.y>=yearBounds.y+yearBounds.height);
   await page.locator('[data-strategic-year]').fill('2027');await page.locator('[data-strategic-year]').dispatchEvent('change');
   await entry.waitFor();
   assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-strategic-year')),true);
   await page.locator('[data-strategic-year]').fill('2026');await page.locator('[data-strategic-year]').dispatchEvent('change');
   await entry.waitFor();
+  await page.locator('[data-open-quarter="1"]').click();
+  await page.locator('[data-return]').click();
   for(const width of [320,390]){
    await page.setViewportSize({width,height:844});
    await assertYearLayout(page, entry);
@@ -133,6 +138,8 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   }
   await entry.click();
   assert.equal(await page.locator('dialog[open]').count(),1);
+  assert.deepEqual(await page.locator('[data-strategic-month] option').evaluateAll(nodes=>nodes.map(node=>node.value)),['1','2','3']);
+  assert.equal(await page.locator('[data-strategic-indicator],[data-strategic-mode],[data-strategic-input="notes"]').count(),0);
   await page.locator('[data-strategic-month]').selectOption('1');
   await page.locator('[data-strategic-input="percentage"]').fill('30');
   await page.locator('[data-strategic-save]').click();
@@ -158,7 +165,8 @@ test('monthly data entry confirms one record, preserves other indicators and ret
   await page.locator('[data-hub-back]').click();
   await page.locator('[data-strategic-card="strategic-faturamento"]').click();
   await entry.click();
-  assert.equal(await page.locator('[data-strategic-indicator] option').count(),1);
+  assert.equal(await page.locator('[data-strategic-indicator]').count(),0);
+  assert.deepEqual(await page.locator('[data-strategic-month] option').evaluateAll(nodes=>nodes.map(node=>node.value)),['10','11','12']);
   assert.equal(await page.locator('[data-strategic-save]').isDisabled(),false);
   assert.equal(await page.locator('[data-strategic-mode]').count(),0);
   await page.locator('[data-strategic-input="percentage"]').fill('77,5');

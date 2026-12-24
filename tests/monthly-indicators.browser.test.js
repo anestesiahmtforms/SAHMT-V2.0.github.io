@@ -51,13 +51,17 @@ for(const engine of [chromium,webkit])test('ROPs e Planejamento · lançamentos 
     const hub='.management-hub-dialog',panel='dialog.ip';
     await check(hub);
     assert.equal(await page.locator('[data-strategic-year]').count(),0);
-    await page.locator('[data-monthly-entry]').click();
     if(family==='rops'){
+     await page.locator('[data-monthly-entry]').click();
      assert.equal(await page.locator('.rop-area-navigation [data-hub-item]').count(),6);
      await page.locator('.rop-area-navigation [data-hub-item]').first().click();
-    }else assert.equal(await page.locator('[data-strategic-card]').count(),13);
+    }else{
+     assert.equal(await page.locator('[data-monthly-entry]').count(),0);
+     assert.equal(await page.locator('[data-strategic-card]').count(),13);
+    }
     assert.deepEqual(await page.evaluate(()=>window.reads),[]);
     await page.locator('[data-rop-card],[data-strategic-card]').first().click();
+    if(family==='strategy')await page.locator('[data-strategic-entry]').click();
     const percentage=page.locator('[data-strategic-input=percentage]');
     await percentage.waitFor();
     assert.equal(await percentage.inputValue(),'');
@@ -65,25 +69,41 @@ for(const engine of [chromium,webkit])test('ROPs e Planejamento · lançamentos 
     await check(hub);
     assert.equal(await page.locator('[data-open-quarter]').count(),4);
     assert.equal(await page.locator('[data-open-quarter="4"]').isDisabled(),true);
+    if(family==='strategy'){
+     await page.locator('[data-open-quarter="1"]').click();
+     await check(panel);
+     await page.locator('[data-return]').click();
+     for(const [month,value] of [[1,'0'],[2,'20'],[3,'40']]){
+      await page.locator('[data-strategic-entry]').click();
+      assert.deepEqual(await page.locator('[data-strategic-month] option').evaluateAll(nodes=>nodes.map(node=>node.value)),['1','2','3']);
+      await page.locator('[data-strategic-month]').selectOption(String(month));
+      await percentage.fill(value);
+      await page.locator('[data-strategic-save]').click();
+     }
+    }
     const second=page.locator('[data-open-quarter="2"]');
     await second.click();
     await check(panel);
     const graph=page.locator('[data-analysis] .sat-bars').first();
-    assert.deepEqual(await graph.locator('[data-missing] strong').allTextContents(),Array(6).fill('0%'));
+    if(family==='strategy')assert.deepEqual(await graph.locator('strong').allTextContents(),['0%','20%','40%','0%','0%','0%']);
+    else assert.deepEqual(await graph.locator('[data-missing] strong').allTextContents(),Array(6).fill('0%'));
     assert.equal(await page.locator('[data-analysis] .sat-phase:disabled').count(),2);
     assert.equal(await page.locator('[data-action=draft]').count(),0);
     await page.locator('[data-return]').click();
-    for(const [month,value] of [[1,'0'],[4,'87,5'],[5,'50'],[6,'12,5']]){
+    const quarterEntries=family==='strategy'?[[4,'87,5'],[5,'50'],[6,'12,5']]:[[1,'0'],[4,'87,5'],[5,'50'],[6,'12,5']];
+    for(const [month,value] of quarterEntries){
      await page.locator('[data-strategic-entry]').click();
+     if(family==='strategy')assert.deepEqual(await page.locator('[data-strategic-month] option').evaluateAll(nodes=>nodes.map(node=>node.value)),['4','5','6']);
      await page.locator('[data-strategic-month]').selectOption(String(month));
      await percentage.fill(value);
      await page.locator('[data-strategic-save]').click();
     }
-    assert.deepEqual(await page.evaluate(()=>window.saves.map(r=>[r.month,r.input.percentage])),[[1,0],[4,87.5],[5,50],[6,12.5]]);
+    const expected=family==='strategy'?[[1,0],[2,20],[3,40],[4,87.5],[5,50],[6,12.5]]:[[1,0],[4,87.5],[5,50],[6,12.5]];
+    assert.deepEqual(await page.evaluate(()=>window.saves.map(r=>[r.month,r.input.percentage])),expected);
     await second.click();
     await page.locator('[data-action=draft]').waitFor();
-    assert.deepEqual(await graph.locator('strong').allTextContents(),['0%','0%','0%','87,5%','50%','12,5%']);
-    assert.equal(await graph.locator('[data-missing]').count(),2);
+    assert.deepEqual(await graph.locator('strong').allTextContents(),family==='strategy'?['0%','20%','40%','87,5%','50%','12,5%']:['0%','0%','0%','87,5%','50%','12,5%']);
+    assert.equal(await graph.locator('[data-missing]').count(),family==='strategy'?0:2);
     assert.equal(await page.locator('[data-analysis] .sat-bars').nth(1).locator('strong').last().innerText(),'50%');
     await page.locator('[data-return]').click();
     await page.evaluate(()=>window.active=true);

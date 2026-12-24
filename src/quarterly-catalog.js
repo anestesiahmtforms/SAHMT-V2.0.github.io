@@ -7,6 +7,7 @@ import {otherIndicators,qualityQuarterlyIndicatorIds} from './other-indicators.j
 
 export const families={qmentum:'Indicadores Obrigatórios',strategy:'Planejamento Estratégico',rops:'ROPs',others:'Outros Indicadores',quality:'Indicadores da Qualidade'};
 export const quarterlyDisplayFamily=item=>qualityQuarterlyIndicatorIds.includes(item.id)?'quality':item.family;
+export const quarterlyAccessPath=item=>item.family==='strategy'?'registros/estrategicos':item.path;
 function item(family,path,{id,title,name,direction,benchmark}){
   const target=benchmark?.target;
   return {family,path,id,title:title||name,direction:benchmark?.direction||direction||null,

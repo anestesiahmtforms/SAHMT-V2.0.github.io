@@ -131,7 +131,7 @@ Object.assign(governancePanelFolders,{
  clientSatisfaction:'registros/outros/satisfacao',clientSatisfaction2026:'registros/outros/satisfacao/2026-1'
 });
 for(const {panel} of governancePanels.tools.items)governancePanelFolders[panel]=governancePanelFolders.tools+'/'+panel;
-for(const {id} of strategicIndicators)governancePanelFolders[id]='registros/estrategicos/'+id;
+for(const {id} of strategicIndicators)governancePanelFolders[id]='registros/estrategicos';
 governancePanelFolders['qmentum-team']='registros/analises-indicadores';
 for(const area of ropIndicatorAreas){
  const branch='registros/rops/'+area.id;
@@ -146,4 +146,5 @@ const governanceFolderLabels=Object.fromEntries(
  ]).filter(([id])=>id&&id!=='fi-control')
 );
 governanceFolderLabels['indicadores/satisfacao-cliente']='INDICADORES DA QUALIDADE';
+governanceFolderLabels['registros/estrategicos']='INDICADORES DO PLANEJAMENTO ESTRATÉGICO';
 export const governanceFolderCatalog=Object.freeze(governanceFolderLabels);

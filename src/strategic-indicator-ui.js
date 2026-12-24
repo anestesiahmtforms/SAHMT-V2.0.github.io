@@ -61,8 +61,8 @@ export function renderStrategicIndicator({indicatorId,quarterly=false,year=null,
  const publications=manage.length?'<details class="strategic-annual"><summary>Gerenciar publicações</summary><div class="sat-indicators">'+manage.map(q=>'<button type="button" class="sat-secondary" data-manage-quarter="'+q+'">'+q+'º trimestre · Revisar publicação</button>').join('')+'</div></details>':'';
  const tools=canEnterData?'<button type="button" class="sat-secondary" data-strategic-entry>Entrada de dados</button>':'';
  return `<section class="strategic-indicators strategic-indicator-detail" data-${prefix}-detail="${e(indicator.id)}">
-  ${yearControl(selected,!periods&&canEnterData,firstYear,prefix)}
-  ${periods&&!loading&&!error?quarterChoices(selected,now,seriesById[indicator.id]||[])+tools+publications:''}
+  ${yearControl(selected,scope==='strategic'?canEnterData:!periods&&canEnterData,firstYear,prefix)}
+  ${periods&&!loading&&!error?quarterChoices(selected,now,seriesById[indicator.id]||[])+(scope==='rop'?tools:'')+publications:''}
   ${periods&&!loading&&!error?'<details class="strategic-annual"><summary>Histórico anual e definição</summary>':''}
   ${dataNotice(selected,{seriesById:{[indicator.id]:seriesById[indicator.id]||[]},loading,error,readOnly})}${pendingNotice(indicator)}${loading||error?'':chart(indicator,seriesById)}
   <section class="strategic-indicator-definition" aria-label="Definição do indicador">
@@ -87,7 +87,7 @@ const inputDraft=row=>({baseVersion:row?.version||0,mode:row?.input?.mode||'RATE
  percentage:row?.input?.percentage??'',notes:row?.input?.notes||''});
 
 /** Repository access is supplied by the authenticated hub. Drafts live only in this view. */
-export function createStrategicIndicatorController({openRepository,isCurrent,onChange,now=new Date(),indicators=STRATEGIC_INDICATORS,indicatorAllowed=()=>true}) {
+export function createStrategicIndicatorController({openRepository,isCurrent,onChange,now=new Date(),indicators=STRATEGIC_INDICATORS,indicatorAllowed=()=>true,entryScope='strategic'}) {
  indicators=indicators.filter(item=>indicatorAllowed(item.id));
  const getIndicator=id=>indicators.find(indicator=>indicator.id===id);
  const years=new Map(),loading=new Set(),errors=new Map(),drafts=new Map();
@@ -116,7 +116,14 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
  const rowFor=selection=>(years.get(selection.year)||[]).find(row=>row.indicatorId===selection.indicatorId&&row.month===selection.month);
  const draftFor=selection=>{
   const key=entryKey(selection);
-  if(!drafts.has(key))drafts.set(key,inputDraft(rowFor(selection)));
+  if(!drafts.has(key)){
+   const row=rowFor(selection),draft=inputDraft(row);
+   if(entryScope==='strategic'){
+    draft.mode='RATE';
+    if(row?.input?.mode==='COUNTS'&&Number.isFinite(row.result?.ratio))draft.percentage=String(Number((row.result.ratio*100).toFixed(6)));
+   }
+   drafts.set(key,draft);
+  }
   return drafts.get(key);
  };
  const capture=host=>{
@@ -130,8 +137,8 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
  const payload=()=>{
   const indicator=getIndicator(entry.indicatorId),draft=draftFor(entry),overflow=indicator.id==='strategic-ocupacao-das-agendas';
   if(draft.notes.length>2000)throw Error('As observações devem ter até 2.000 caracteres.');
-  const input={mode:draft.mode,numerator:null,denominator:null,percentage:null,notes:draft.notes.trim()};
-  if(draft.mode==='COUNTS'){
+  const input={mode:entryScope==='strategic'?'RATE':draft.mode,numerator:null,denominator:null,percentage:null,notes:entryScope==='strategic'?'':draft.notes.trim()};
+  if(entryScope!=='strategic'&&draft.mode==='COUNTS'){
    const rawN=String(draft.numerator).trim(),rawD=String(draft.denominator).trim();
    const numerator=rawN===''?null:Number(rawN),denominator=rawD===''?null:Number(rawD);
    if(!(overflow?Number.isFinite(numerator):Number.isSafeInteger(numerator))||!(overflow?Number.isFinite(denominator):Number.isSafeInteger(denominator))||numerator<0||denominator<0)throw Error(overflow?'Informe numerador e denominador válidos, iguais ou maiores que zero.':'Informe numerador e denominador como contagens inteiras iguais ou maiores que zero.');
@@ -147,7 +154,7 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
   if(busy||!entry||!canWrite||!current())return;
   capture(host);let input;
   try{input=payload();}catch(error){entryError=error.message;redraw();return;}
-  const selection={...entry},draft=draftFor(selection);
+  const selection={indicatorId:entry.indicatorId,year:entry.year,month:entry.month},quarter=entry.quarter,draft=draftFor(selection);
   busy=true;entryError='';redraw();
   try{
    const saved=await repository.save({...selection,input,baseVersion:draft.baseVersion});
@@ -155,7 +162,7 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
    if(saved?.indicatorId!==selection.indicatorId||saved.year!==selection.year||saved.month!==selection.month||!Number.isSafeInteger(saved.version)||saved.version<=draft.baseVersion)throw Error('STRATEGIC_SAVE_UNCONFIRMED');
    const rows=years.get(selection.year)||[];
    years.set(selection.year,[...rows.filter(row=>row.indicatorId!==selection.indicatorId||row.month!==selection.month),saved]);
-   drafts.delete(entryKey(selection));lastSelection=selection;entry=null;
+   drafts.delete(entryKey(selection));lastSelection={...selection,...(quarter?{quarter}:{})};entry=null;
   }catch(error){if(current())entryError=inputMessage(error);}
   finally{busy=false;redraw();if(current()&&!entry)lastHost?.querySelector('[data-strategic-entry]')?.focus({preventScroll:true});}
  };
@@ -174,6 +181,19 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
   },
   renderEntry(){
    const indicator=getIndicator(entry.indicatorId),draft=draftFor(entry),legacy=rowFor(entry)?.input?.mode==='COUNTS',step=indicator.id==='strategic-ocupacao-das-agendas'?'any':'1';
+   if(entryScope==='strategic'){
+    const firstMonth=(entry.quarter-1)*3+1,months=MONTH_NAMES.slice(firstMonth-1,firstMonth+2);
+    return `<section class="strategic-entry" data-strategic-data-entry>
+     <form data-strategic-entry-form>
+      <label class="qm-field">Ano<input value="${entry.year}" readonly aria-label="Ano do registro"></label>
+      <label class="qm-field">Mês<select data-strategic-month${busy?' disabled':''}>${months.map((label,index)=>`<option value="${firstMonth+index}"${entry.month===firstMonth+index?' selected':''}>${label}</option>`).join('')}</select></label>
+      <label class="qm-field">Valor (%)<input type="text" inputmode="decimal" data-strategic-input="percentage" value="${e(draft.percentage)}"${busy?' disabled':''}></label>
+      ${busy||entryError?`<p role="status" class="strategic-entry-status" data-strategic-entry-status>${busy?'Salvando e aguardando confirmação…':e(entryError)}</p>`:''}
+      ${entryError?'<button type="button" class="secondary-button" data-strategic-entry-reload>RECARREGAR REGISTRO SEM SALVAR ALTERAÇÕES</button>':''}
+      <button type="submit" class="secondary-button strategic-entry-save" data-strategic-save${busy?' disabled':''}>SALVAR E VOLTAR</button>
+     </form>
+    </section>`;
+   }
    return `<section class="strategic-entry" data-strategic-data-entry>
     <p class="strategic-indicator-notice">Informe o percentual de cada mês. O trimestre terá a média mensal dos três percentuais.</p>
     <form data-strategic-entry-form>
@@ -190,14 +210,19 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
     </form>
    </section>`;
   },
-  bind(host,{year,indicatorId=null}){
+  bind(host,{year,indicatorId=null,quarter=null}){
    lastHost=host;
    if(!entry){
     const button=host.querySelector('[data-strategic-entry]');
     if(button)button.onclick=()=>{
      if(!indicators.length||!canWrite||!current())return;
      if(!getIndicator(indicatorId))indicatorId=null;
-     entry={year,month:lastSelection?.year===year?lastSelection.month:Number(localDateKey(now).slice(5,7)),indicatorId:indicatorId||lastSelection?.indicatorId||indicators[0].id};
+     const selectedQuarter=entryScope==='strategic'?(Number.isInteger(quarter)&&quarter>=1&&quarter<=4?quarter:Math.ceil(Number(localDateKey(now).slice(5,7))/3)):null;
+     const firstMonth=selectedQuarter?(selectedQuarter-1)*3+1:1,lastMonth=selectedQuarter?firstMonth+2:12;
+     const currentMonth=Number(localDateKey(now).slice(5,7));
+     const previousMonth=lastSelection?.year===year&&lastSelection?.quarter===selectedQuarter?lastSelection.month:null;
+     const month=previousMonth&&previousMonth>=firstMonth&&previousMonth<=lastMonth?previousMonth:currentMonth>=firstMonth&&currentMonth<=lastMonth?currentMonth:firstMonth;
+     entry={year,month,indicatorId:indicatorId||lastSelection?.indicatorId||indicators[0].id,...(selectedQuarter?{quarter:selectedQuarter}:{})};
      entryError='';redraw();lastHost?.querySelector('[data-strategic-month]')?.focus();
     };
     const retry=host.querySelector('[data-strategic-reload]');if(retry)retry.onclick=()=>{void load(year,true);};
@@ -206,7 +231,8 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
    const form=host.querySelector('[data-strategic-entry-form]');
    form.oninput=()=>capture(host);
    form.onsubmit=event=>{event.preventDefault();void save(host);};
-   for(const [selector,key] of [['[data-strategic-month]','month'],['[data-strategic-indicator]','indicatorId']]){
+   const fields=[['[data-strategic-month]','month'],...(entryScope==='rop'?[['[data-strategic-indicator]','indicatorId']]:[])];
+   for(const [selector,key] of fields){
     host.querySelector(selector).onchange=event=>{
      capture(host);entry={...entry,[key]:key==='month'?Number(event.target.value):event.target.value};entryError='';redraw();lastHost?.querySelector(selector)?.focus();
     };

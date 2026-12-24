@@ -1,7 +1,7 @@
 import {parseFragment} from 'parse5';
 
 // Only the controller's form event surface is emulated; HTML is parsed from its real renderer.
-export function indicatorUiHarness({createController,renderOverview,resultFor,year=2026,indicatorId=null,canWrite=true,rows=[],write=null}={}) {
+export function indicatorUiHarness({createController,renderOverview,resultFor,year=2026,indicatorId=null,quarter=null,canWrite=true,rows=[],write=null}={}) {
  const state={rows:structuredClone(rows),writes:[],opens:0,reads:0,html:'',active:null};
  let nodes=[],controller;
  const text=node=>node.value??(node.childNodes||[]).map(text).join('');
@@ -38,7 +38,7 @@ export function indicatorUiHarness({createController,renderOverview,resultFor,ye
    for(const child of node.childNodes||[])walk(child);
   };
   walk(parseFragment(state.html));
-  controller.bind(host,{year,indicatorId});
+  controller.bind(host,{year,indicatorId,quarter});
  };
  controller=createController({openRepository:async()=>repo,isCurrent:()=>true,onChange:draw,now:new Date('2026-12-07T15:00:00Z')});
  const choose=(selector,value)=>{const node=host.querySelector(selector);node.value=value;node.onchange({target:node});};

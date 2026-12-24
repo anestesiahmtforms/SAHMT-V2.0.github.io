@@ -1,5 +1,5 @@
 import {QMENTUM_TITLE} from './qmentum-catalog.js';
-import {quarterFor,quarterKey,quarterEnded,quarterlyIndicators,quarterlyDisplayFamily} from './quarterly-catalog.js';
+import {quarterFor,quarterKey,quarterEnded,quarterlyIndicators,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
 import {localDateKey} from './schedule-date.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
@@ -7,7 +7,7 @@ import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 const titles={qmentum:QMENTUM_TITLE,rops:'INDICADORES DAS ROPs',strategy:'INDICADORES DO PLANEJAMENTO ESTRATÉGICO',others:'OUTROS INDICADORES - SAHMT',quality:'INDICADORES DA QUALIDADE'};
 
 export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,allowed=()=>true},prepare){
- const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(family==='qmentum'||allowed(item.path)));
+ const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
  const areas=new Map(catalog.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
  let area='';
  const doc=host.ownerDocument,dialog=doc.createElement('dialog'),session=new AbortController();

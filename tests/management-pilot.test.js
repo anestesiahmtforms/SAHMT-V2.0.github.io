@@ -209,6 +209,7 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
  const labels=[...h.body.innerHTML.matchAll(/data-strategic-title>([^<]+)/g)].map(match=>match[1]);
  assert.equal(labels.length,13);
  assert.equal((h.body.innerHTML.match(/data-strategic-card=/g)||[]).length,13);
+ assert.doesNotMatch(h.body.innerHTML,/data-monthly-entry/);
  assert.doesNotMatch(h.body.innerHTML,/data-qm-column|data-strategic-entry/);
  assert.match(h.body.innerHTML,/sat-pick/);
  assert.doesNotMatch(h.body.innerHTML,/data-state="zero"|data-qm-rate-band/);
@@ -220,7 +221,7 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
   clickItem(h,index);
   assert.equal(h.dialog.dataset.panel,item.panel);
   assert.equal(h.heading.textContent,labels[index]);
-  assert.equal(panelFolders[item.panel],'registros/estrategicos/'+item.panel);
+  assert.equal(panelFolders[item.panel],'registros/estrategicos');
   assert.match(h.body.innerHTML,/data-strategic-detail/);
   assert.match(h.body.innerHTML,/Fórmula de cálculo/);
   assert.equal((h.body.innerHTML.match(/data-state="missing"/g)||[]).length,12);

@@ -8,7 +8,7 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 const countInput=(numerator,denominator)=>({mode:'COUNTS',numerator,denominator,percentage:null,notes:''});
 const indicatorId='strategic-reunioes-administrativas';
 
-const harness=options=>indicatorUiHarness({createController:createStrategicIndicatorController,renderOverview:props=>renderStrategicIndicator({...props,indicatorId:options?.indicatorId||indicatorId}),resultFor:strategicResult,...options});
+const harness=options=>indicatorUiHarness({createController:createStrategicIndicatorController,renderOverview:props=>renderStrategicIndicator({...props,indicatorId:options?.indicatorId||indicatorId}),resultFor:strategicResult,quarter:options?.quarter??1,...options});
 
 test('monthly entry saves only the selected indicator and updates the graph after acknowledgement',async()=>{
  const other={indicatorId:'strategic-reunioes-clinicas',year:2026,month:1,version:3,input:countInput(8,10)};
@@ -28,7 +28,7 @@ test('monthly entry saves only the selected indicator and updates the graph afte
 });
 
 test('an unconfirmed write preserves fields, does not claim success and can reload the actual saved record',async()=>{
- const view=harness({write:async(command,state)=>{
+ const view=harness({quarter:4,write:async(command,state)=>{
   state.rows.push({indicatorId,year:2026,month:12,version:1,input:command.input});
   throw Error('unavailable');
  }});await settle();
@@ -50,12 +50,13 @@ test('pending definitions accept manual percentages only and read-only access ca
  assert.equal(readOnly.host.querySelector('[data-strategic-entry]'),null);
  assert.equal(readOnly.controller.props(2026).canEnterData,false);
  assert.deepEqual(readOnly.state.writes,[]);readOnly.controller.dispose();
- const view=harness();await settle();view.host.querySelector('[data-strategic-entry]').onclick();
- view.choose('[data-strategic-indicator]','strategic-faturamento');
- assert.match(view.state.html,/Meta aguardando proposta do SAHMT/);
+ const view=harness({indicatorId:'strategic-faturamento'});await settle();view.host.querySelector('[data-strategic-entry]').onclick();
+ assert.equal(view.host.querySelector('[data-strategic-indicator]'),null);
+ assert.doesNotMatch(view.state.html,/Meta aguardando proposta do SAHMT/);
  assert.equal(view.host.querySelector('[data-strategic-input="numerator"]'),null);
  view.fill('percentage','83,5');view.submit();await settle();
  assert.equal(view.state.writes[0].input.percentage,83.5);
+ assert.match(view.state.html,/Meta aguardando proposta do SAHMT/);
  view.controller.dispose();
 });
 

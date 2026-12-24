@@ -1,7 +1,7 @@
 import {monthlyMean,monthlyLabels,usesMonthlyMean} from '../src/quarterly-months.js';
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
-import {quarterEnded,families,quarterFor,quarterKey,quarterLabels,rate,goal} from '../src/quarterly-catalog.js';
+import {quarterEnded,families,quarterFor,quarterKey,quarterLabels,rate,goal,quarterlyAccessPath} from '../src/quarterly-catalog.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {qualityQuarterlyIndicatorIds} from '../src/other-indicators.js';
 
@@ -14,7 +14,7 @@ const stale=()=>{throw fiError('SATISFACTION_CHANGED',409);};
 const rateValid=v=>v===null||Number.isFinite(v)&&v>=0&&v<=1e8;
 export async function quarterOpen(guard,item){
   await guard.assertOpen('indicadores');
-  await guard.assertOpen(item.path);
+  await guard.assertOpen(quarterlyAccessPath(item));
   if(item.family==='qmentum')await guard.assertOpen('registros/analises-indicadores');
 }
 
@@ -31,7 +31,7 @@ function contextFor(item,values,provisional=false){
   const labels=monthly?monthlyLabels(quarterLabels(item.q)):quarterLabels(item.q);
   const results=values.map((v,i)=>({label:labels[i],value:v===null?null:Number(v.toFixed(6))}));
   const {target,direction,inclusive}=item;
-  return {...(monthly?{method:'monthlyMean'}:{}),name:item.title,group:qualityQuarterlyIndicatorIds.includes(item.id)?'Indicadores da Qualidade':families[item.family],period:item.label,unit:'%',provisional,target,direction,inclusive,results};
+  return {...(monthly?{method:'monthlyMean'}:{}),family:item.family,name:item.title,group:qualityQuarterlyIndicatorIds.includes(item.id)?'Indicadores da Qualidade':families[item.family],period:item.label,unit:'%',provisional,target,direction,inclusive,results};
 }
 function evidence(item,facts){
   const rows=facts.results.filter(r=>r.value!=null).map(r=>({...r,display:rate(r.value)}));
@@ -109,11 +109,12 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
       const item=quarterFor(period);
       if(item?.archived||item?.year!==year||scope&&item.id!==scope.id||!quarterEnded(item,today))continue;
       if(!admin){
-        if(!paths.has(item.path)){
-          try{await quarterOpen(guard,item);paths.set(item.path,true);}
-          catch(e){if(e.code!=='FOLDER_DISABLED')throw e;paths.set(item.path,false);}
+        const path=quarterlyAccessPath(item);
+        if(!paths.has(path)){
+          try{await quarterOpen(guard,item);paths.set(path,true);}
+          catch(e){if(e.code!=='FOLDER_DISABLED')throw e;paths.set(path,false);}
         }
-        if(!paths.get(item.path))continue;
+        if(!paths.get(path))continue;
       }
       available.push(period);
     }

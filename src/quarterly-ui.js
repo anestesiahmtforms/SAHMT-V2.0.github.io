@@ -3,7 +3,7 @@ import {renderReport} from './modules/satisfacao-cliente/report.js';
 import {openIndicatorDirectory} from './mandatory-indicators.js';
 import {usesMonthlyMean,monthlyLabels,monthlyMean} from './quarterly-months.js';
 import {localDateKey} from './schedule-date.js';
-import {quarterEnded,quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,monthLabels,goal,rate,quarterlyDisplayFamily} from './quarterly-catalog.js';
+import {quarterEnded,quarterlyIndicators,families,quarterKey,quarterFor,quarterLabels,monthLabels,goal,rate,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 import './satisfaction.css';
@@ -215,7 +215,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     setPickerLayout(monthly);
     catalog.hidden=true;
     if(monthly){heading.textContent=item.title+' · '+item.label;dialog.dataset.view='report';}
-    const writable=!paused&&enabled&&allowed(item.path)&&(item.family!=='qmentum'||allowed('registros/analises-indicadores'))&&allowed('indicadores');
+    const writable=!paused&&enabled&&allowed(quarterlyAccessPath(item))&&(item.family!=='qmentum'||allowed('registros/analises-indicadores'))&&allowed('indicadores');
     const active=!!draft?.enabled;
     analysis.innerHTML=(outdated?'<p class="ip-alert">Confira os lançamentos mensais e atualize o rascunho antes de publicar.</p>':'')+(draft?preview(item,draft):'<h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>')+
       (draft?btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',

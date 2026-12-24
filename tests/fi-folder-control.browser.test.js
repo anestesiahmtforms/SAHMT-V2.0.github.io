@@ -167,6 +167,10 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  assert.equal(await page.locator('[data-hub-item="2"]').count(),1);
  await show('strategicIndicators');
  assert.equal(await page.locator('[data-strategic-card]').count(),13);
+ assert.equal(await page.locator('[data-folder-switch^="registros/estrategicos/"]').count(),0);
+ await show('results');
+ assert.equal(await toggle('registros/estrategicos').count(),1);
+ await show('strategicIndicators');
  await show('ropIndicators');
  assert.equal(await page.locator('[data-rop-card]').count(),0);
  assert.equal(await page.locator('.rop-area-navigation [data-hub-item]').count(),6);

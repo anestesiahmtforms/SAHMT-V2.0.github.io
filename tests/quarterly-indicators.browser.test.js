@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {chromium,webkit} from 'playwright';
 import {quarterlyRates} from '../src/quarterly-source.js';
-import {quarterFor,quarterlyIndicators,quarterlyDisplayFamily} from '../src/quarterly-catalog.js';
+import {quarterFor,quarterlyIndicators,quarterlyDisplayFamily,quarterlyAccessPath} from '../src/quarterly-catalog.js';
 
 test('Média mensal simples exige os três percentuais mesmo com volumes diferentes',()=>{
   assert.equal(new Set(quarterlyIndicators.map(i=>i.id)).size,59);
@@ -14,6 +14,7 @@ test('Média mensal simples exige os três percentuais mesmo com volumes diferen
     assert.equal(quarterlyDisplayFamily(item),'quality');
     assert.equal(item.path,'indicadores/satisfacao-cliente');
   }
+  assert.equal(quarterlyAccessPath(quarterFor('tri-2026-1-strategic-faturamento')),'registros/estrategicos');
   const item=quarterFor('tri-2026-1-narcoticos');
   const rows=[1,2,3].map((month,i)=>({month,year:2026,indicatorId:item.id,result:{ratio:i ? .75 : .5,N:i?3:1,D:i?4:2}}));
   assert.deepEqual(quarterlyRates(item,rows),[50,75,75,66.666667,null]);
