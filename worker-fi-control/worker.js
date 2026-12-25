@@ -243,7 +243,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const actor=body.accountMode==='team'?participantActor(verified,body.action,pilotRoute):verified;
    if(!pilotRoute&&body.action==='participation.change'){
     if(!actor||!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
-    return json(await changeParticipation(rt.participationDb,rt.projections.FA,actor,body.input));
+    return json(await changeParticipation(rt.participationDb,rt.projections.FA,actor,body.input,Date.now,rt.store));
    }
    if(!pilotRoute&&body.action==='participation.read'){
     if(!actor)throw fiError('FI_FORBIDDEN',403);

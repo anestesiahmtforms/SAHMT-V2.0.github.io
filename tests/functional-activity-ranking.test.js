@@ -504,3 +504,16 @@ test('Apenas o administrador altera participação e uma reativação não resga
  assert.equal(JSON.parse(runtime().teamRows)[1].total,0);
  assert.equal(data.get('functionalPerformance/other').total,4);
 });
+
+test('Cadastro de escala sem login exige vínculo confirmado na Central para mudar apenas a participação',async()=>{
+ const {changeParticipation}=await import('../worker-fi-control/participation.js');
+ const actor={uid:'administrator',profile:{role:'administrador_app'}};
+ const input={uid:'member',disabled:true,version:0};
+ const people={get:async()=>null};
+ const changed=[];
+ const db={transaction:fn=>fn({getMany:async()=>[],set:(c,id)=>changed.push(c+'/'+id)})};
+ const directory=email=>({getMany:async()=>[{uid:'member',email:'sample@example.test'},{faUid:'member',active:true,email}]});
+ await assert.rejects(changeParticipation(db,people,actor,input,Date.now,directory('other@example.test')),/FI_USER_MISSING/);
+ await changeParticipation(db,people,actor,input,Date.now,directory('sample@example.test'));
+ assert.deepEqual(changed,['runtimePolicy/scoredParticipation']);
+});

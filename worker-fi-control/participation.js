@@ -3,7 +3,7 @@ import {fiError} from './store.js';
 
 const path=['runtimePolicy','scoredParticipation'];
 export const readPolicy=async db=>(await db.get(...path))?.members??{};
-export async function changeParticipation(db,people,actor,input,now=Date.now){
+export async function changeParticipation(db,people,actor,input,now=Date.now,directory){
   if(actor.participantOnly||!(actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true))
     throw fiError('FI_FORBIDDEN',403);
   const {uid,disabled,version}=input;
@@ -11,7 +11,14 @@ export async function changeParticipation(db,people,actor,input,now=Date.now){
       typeof disabled!=='boolean'||!Number.isSafeInteger(version)||Object.keys(input).length!==3)
     throw fiError('FI_INPUT_INVALID',400);
   const profile=await people.get('users',uid);
-  if(profile?.uid!==uid)throw fiError('FI_USER_MISSING',404);
+  if(profile?.uid!==uid){
+    // A member may remain scheduled in FI after losing the FA login.
+    // A matching directory binding permits only a change to the scoring policy.
+    if(profile||!directory)throw fiError('FI_USER_MISSING',404);
+    const [member,link]=await directory.getMany([['fiAdminUsers',uid],['fiAdminIdentityLinks',uid]]);
+    if(member?.uid!==uid||!member.email||link?.active!==true||link.faUid!==uid||link.email!==member.email)
+      throw fiError('FI_USER_MISSING',404);
+  }
   return db.transaction(async tx=>{
     const keys=[path,['functionalPerformance',uid],['functionalPerformanceDetails',uid],
       ['functionalActivityDetails',uid],['functionalPerformanceRuntime','current'],['functionalContributionTotals',uid]];
