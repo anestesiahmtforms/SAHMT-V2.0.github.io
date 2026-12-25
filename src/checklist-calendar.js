@@ -22,15 +22,18 @@ function goodFridayKey(year) {
 // Exceção pontual do Checklist, sem repetição anual. Vigências 3 e 4 da Central de Pontuação.
 export const initialDemandPeriod = Object.freeze({start:'2026-12-24', end:'2027-01-03'});
 
+export function demandPeriods(periods) {
+  return periods[0]?.start===initialDemandPeriod.start?periods:[initialDemandPeriod,...periods];
+}
+
 export function checklistDemandPeriod(day, periods=[]) {
-  return isValidDateKey(day) && (day >= initialDemandPeriod.start && day <= initialDemandPeriod.end ||
-    periods.some(({start,end}) => day >= start && day <= end));
+  return isValidDateKey(day) && demandPeriods(periods).some(({start,end}) => day >= start && day <= end);
 }
 
 export function validateDemandCalendar(calendar) {
   if (!Number.isSafeInteger(calendar?.revision) || calendar.revision < 0 || !Array.isArray(calendar.periods) ||
       calendar.periods.length > calendar.revision || calendar.periods.some((p,i) => typeof p?.start !== 'string' || typeof p.end !== 'string' || !isValidDateKey(p.start) || !isValidDateKey(p.end) ||
-        p.start > p.end || p.start <= (calendar.periods[i-1] || initialDemandPeriod).end)) {
+        p.start > p.end || (i ? p.start <= calendar.periods[i-1].end : p.start!==initialDemandPeriod.start && p.start<=initialDemandPeriod.end))) {
     throw Error('FG_DEMAND_UNAVAILABLE');
   }
   return calendar;

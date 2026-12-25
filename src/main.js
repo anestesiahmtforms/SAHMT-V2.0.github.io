@@ -446,7 +446,7 @@ function checklistScienceDeadlinePassed(scope){return typeof fgChecklistEnabled!
 let checklistDemandLive=null;
 const checklistByDemandLabel = 'Checklist por demanda';
 function checklistReportByDemand(day, scope) {
-  if(scope && checklistDemandLive?.key===scope.key && checklistDemandLive.onDemand)return true;
+  if(scope && checklistDemandLive?.key===scope.key && typeof checklistDemandLive.onDemand==='boolean')return checklistDemandLive.onDemand;
   return isValidDateKey(day) && checklistScoringDayExemption(day) !== null;
 }
 function updateChecklistResponsibilityUI() {
@@ -701,7 +701,7 @@ async function startReportLive(kind, options = {}) {
   if(kind==='checklist'){
     checklistDemandLive=null;
     if(scope.mode==='daily'&&typeof fgChecklistEnabled!=='undefined'&&fgChecklistEnabled&&
-       scope.day>'2027-01-03'&&!checklistReportByDemand(scope.day)){
+       scope.day>='2026-12-24'&&(scope.day<='2027-01-03'||!checklistReportByDemand(scope.day))){
       const lookup=checklistDemandLive={key:scope.key,pending:true};
       const finish=result=>{
         if(lookup!==checklistDemandLive||!reportScopeCurrent(scope))return;

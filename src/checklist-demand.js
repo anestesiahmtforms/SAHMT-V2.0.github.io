@@ -1,4 +1,4 @@
-import {initialDemandPeriod,validateDemandCalendar} from './checklist-calendar.js';
+import {demandPeriods,checklistDemandPeriod,validateDemandCalendar} from './checklist-calendar.js';
 import {isValidDateKey} from './schedule-date.js';
 
 const label=day=>day.split('-').reverse().join('/');
@@ -6,12 +6,12 @@ const range=p=>label(p.start)+' a '+label(p.end);
 const following=day=>new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
 
 export function demandIssue({start,end,original=null},calendar) {
-  const prior=calendar.periods.find(p=>p.start===original);
+  const prior=demandPeriods(calendar.periods).find(p=>p.start===original);
   if(!isValidDateKey(start)||!isValidDateKey(end)||end==='9999-12-31')return 'Informe as duas datas válidas.';
   if(end<start)return 'A data final deve ser igual ou posterior à inicial.';
   if(start<calendar.day&&start!==prior?.start||end<calendar.day)return 'Mantenha os dias anteriores sem alteração.';
   if(prior?.start<=calendar.day&&start!==prior.start)return 'O início de um período em andamento não pode mudar.';
-  const overlap=[initialDemandPeriod,...calendar.periods].find(p=>p!==prior&&start<=p.end&&end>=p.start);
+  const overlap=demandPeriods(calendar.periods).find(p=>p!==prior&&start<=p.end&&end>=p.start);
   if(overlap)return 'Já existe um período de '+range(overlap)+'. Escolha outras datas.';
   return '';
 }
@@ -22,7 +22,7 @@ export async function readDemandDay(uid,day) {
   ]);
   const db=await getOperationalModuleDatabase('FG',uid);
   const snapshot=await getDoc(doc(db,'fgScoringPublic','checklist-demand'));
-  return snapshot.exists()&&validateDemandCalendar(snapshot.data()).periods.some(p=>day>=p.start&&day<=p.end);
+  return checklistDemandPeriod(day,snapshot.exists()?validateDemandCalendar(snapshot.data()).periods:[]);
 }
 
 export function openDemandDialog({launcher,uid,allowed,request}) {
@@ -76,7 +76,7 @@ export function openDemandDialog({launcher,uid,allowed,request}) {
     heading.textContent=p?'Editar período':'Novo período';
     start.value=original||'';end.value=p?.end||'';
     start.disabled=!!p&&p.start<=calendar.day;
-    start.min=start.disabled?p.start:calendar.day>initialDemandPeriod.end?calendar.day:following(initialDemandPeriod.end);
+    start.min=start.disabled?p.start:calendar.day;
     reset.hidden=!p;
     status.textContent='';
     previewPeriod();
@@ -84,19 +84,19 @@ export function openDemandDialog({launcher,uid,allowed,request}) {
   }
   function render(){
     periods.replaceChildren();
-    for(const p of [initialDemandPeriod,...calendar.periods]){
+    for(const p of demandPeriods(calendar.periods)){
       if(p.end<calendar.day)continue;
       const row=document.createElement('div'),title=document.createElement('strong'),dates=document.createElement('span');
       title.textContent=p.start<=calendar.day?'Em andamento':'Agendado';
       dates.textContent=range(p);
       row.append(title,dates);
-      if(p!==initialDemandPeriod){
+      {
         const action=(text,click)=>{
           const button=document.createElement('button');
           button.type='button';button.className='secondary-button';button.textContent=text;
-          button.setAttribute('aria-label',text+' período de '+range(p));button.onclick=click;row.append(button);
+          button.setAttribute('aria-label',text+' do período de '+range(p));button.onclick=click;row.append(button);
         };
-        action('Editar',()=>edit(p));
+        action(p.start<=calendar.day?'Alterar data final':'Editar',()=>edit(p));
         if(p.start>calendar.day)action('Cancelar',()=>{
           if(confirm('Cancelar o período de '+range(p)+'?'))void run('remove',{original:p.start,revision:calendar.revision});
         });

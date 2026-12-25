@@ -1,5 +1,5 @@
 import {isValidDateKey} from '../src/schedule-date.js';
-import {checklistDemandPeriod} from '../src/checklist-calendar.js';
+
 
 const SAO_PAULO = 'America/Sao_Paulo';
 const NATIONAL_HOLIDAYS = new Set(['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25']);
@@ -31,13 +31,13 @@ export function checklistConferenceWindow(timestamp) {
     hourCycle: 'h23', weekday: 'short'
   }).formatToParts(new Date(timestamp)).map(({type, value}) => [type, value]));
   const day = `${parts.year}-${parts.month}-${parts.day}`;
-  if (parts.hour !== '08' || !isValidDateKey(day) || ['Sat', 'Sun'].includes(parts.weekday) || isNationalHoliday(day) || checklistDemandPeriod(day)) return null;
+  if (parts.hour !== '08' || !isValidDateKey(day) || ['Sat', 'Sun'].includes(parts.weekday) || isNationalHoliday(day)) return null;
   return day;
 }
 
 // Na dúvida, não cobrar o escalado. A próxima execução das 8h pode tentar novamente.
 export async function shouldNotifyChecklist(day,env,fetchImpl=fetch){
-  if(!isValidDateKey(day)||checklistDemandPeriod(day))return false;
+  if(!isValidDateKey(day))return false;
   if(!/^[A-Za-z0-9_-]{43}$/.test(env.CHECKLIST_NOTICE_KEY||''))throw Error('COMM_CHECKLIST_CALENDAR_UNAVAILABLE');
   const response=await fetchImpl('https://sahmt-fg-checklist.sahmt-fg-32d626bf.workers.dev/internal/v1/checklist-notice',{
     redirect:'error',signal:AbortSignal.timeout(12000),

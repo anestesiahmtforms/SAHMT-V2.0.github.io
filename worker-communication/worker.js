@@ -127,12 +127,10 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
     await history.recover();
    }
   },
-  async sendChecklistConference(day){
-   if(await shouldNotifyChecklist(day,env,fetchImpl))return service.sendChecklistConference(day);
-  }
+  async sendChecklistConference(day){return service.sendChecklistConference(day);}
  };
 }
-export function createCommunicationWorker({verify=verifyCommunicationActor,buildService}={}){
+export function createCommunicationWorker({verify=verifyCommunicationActor,buildService,notifyChecklist=shouldNotifyChecklist}={}){
  return {
   async fetch(request,env,ctx){
    const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'};
@@ -180,6 +178,7 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
    const timestamp=Number(event?.scheduledTime)||Date.now(),day=checklistConferenceWindow(timestamp);
    const month=monthlyPendingWindow(timestamp);
    if(!day&&!month)return;
+   if(day&&!await notifyChecklist(day,env,limitedFetch('CHECKLIST_CONFERENCE_AUTO')))return;
    const service=await runtime(env,limitedFetch(day?'CHECKLIST_CONFERENCE_AUTO':'SCHEDULE_RELEASE_NOTICE'),buildService,undefined,undefined,{scheduled:true});
    if(day)await service.sendChecklistConference(day);
    if(month)await service.captureMonthlyPendingPenalties(month);

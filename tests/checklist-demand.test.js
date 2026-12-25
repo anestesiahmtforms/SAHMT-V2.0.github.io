@@ -123,3 +123,22 @@ test('a Comunicação só recebe a decisão do dia, sem identidade, e suspende o
   assert.equal(await shouldNotifyChecklist(date,env,api),false);
   await assert.rejects(shouldNotifyChecklist(date,env,async()=>new Response('',{status:503})));
 });
+
+test('encurtar e prorrogar o recesso original preserva os dias encerrados e a regra da versão 3',()=>{
+ const {c,rows,save}=fixture();
+ const original='2026-12-24';
+ c.checklistSaoPauloDay_=()=> '2026-12-25';
+ Object.assign(rows.get(control),{version:3,latestDay:original,effectiveDays:[rule.effectiveDay,'2026-12-18',original]});
+ rows.set('fgScoringVersions/'+original,{...rule,effectiveDay:original,version:3,extraHolidays:['12-08','12-28','12-29','12-30','12-31']});
+ const change=(end,revision=0)=>save({original,start:original,end,revision});
+ assert.equal(change(original).code,'FG_RULE_DATE');
+ const result=change('2026-12-27');
+ assert.equal(result.code,'FG_DEMAND_SAVED');
+ assert.equal(c.fgScoringRuleForDay_(original).onDemand,true);
+ const day='2026-12-28';
+ assert.equal(c.checklistScoringDayExemption(day,c.fgScoringRuleForDay_(day)),null);
+ assert.equal(checklistScoringDayExemption(day,validateDemandCalendar(result.data).periods),null);
+ assert.equal(change('2027-01-06',1).code,'FG_DEMAND_SAVED');
+ assert.equal(c.fgScoringRuleForDay_('2027-01-06').onDemand,true);
+ assert.equal(c.fgScoringRuleForDay_('2027-01-07').onDemand,undefined);
+});

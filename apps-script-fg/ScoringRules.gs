@@ -55,7 +55,12 @@ function fgScoringRuleForDay_(day,transaction){
     error.status=503;
     throw error;
   }
-  const onDemand=day>='2026-12-24'&&day<='2027-01-03'||fgDemandCalendar_(state).periods.some(function(p){return day>=p.start&&day<=p.end;});
+  const periods=fgDemandPeriods_(fgDemandCalendar_(state).periods);
+  const onDemand=periods.some(function(p){return day>=p.start&&day<=p.end;});
+  // A versão 3 contém dias úteis do recesso original. Fora do intervalo
+  // ajustado, retire só essas isenções temporárias sem reescrever a versão.
+  if(!onDemand&&version.version===3&&values.effectiveDay==='2026-12-24')
+    values.extraHolidays=values.extraHolidays.filter(function(d){return !['12-24','12-28','12-29','12-30','12-31'].includes(d);});
   return {...values,version:version.version,...(onDemand?{onDemand:true}:{})};
 }
 
@@ -134,12 +139,16 @@ function fgScoringRulesCommand_(action,actorUid,data){
 
 // O calendário é independente das versões de valores. Alterar a regra de pontos
 // nunca sobrescreve os períodos, e nenhuma exceção se repete no ano seguinte.
+function fgDemandPeriods_(periods){
+  return periods[0]?.start==='2026-12-24'?periods:[{start:'2026-12-24',end:'2027-01-03'},...periods];
+}
+
 function fgDemandCalendar_(state){
   const periods=state?.demandPeriods??[], revision=state?.demandRevision??0;
   if(!Number.isSafeInteger(revision)||revision<0||!Array.isArray(periods)||periods.length>revision||
       periods.some(function(p,i){
         return typeof p?.start!=='string'||typeof p.end!=='string'||!isValidDateKey(p.start)||!isValidDateKey(p.end)||
-          p.start>p.end||p.start<=(i?periods[i-1].end:'2027-01-03');
+          p.start>p.end||(i?p.start<=periods[i-1].end:p.start!=='2026-12-24'&&p.start<='2027-01-03');
       }))throw Error('FG_RULE_UNAVAILABLE');
   return {periods,revision};
 }
@@ -167,14 +176,14 @@ function fgDemandCommand_(action,uid,email,data){
     const reply=function(code,calendar,writes){return {writes,result:{code,data:{day,...calendar}}};};
     if(read)return reply('FG_DEMAND_CALENDAR',{periods,revision},[]);
     if(data.revision!==revision)return stop('FG_RULE_CONFLICT');
-    const original=periods.find(function(p){return p.start===data.original;});
+    const original=fgDemandPeriods_(periods).find(function(p){return p.start===data.original;});
     if(data.original&&!original)return stop('FG_RULE_CONFLICT');
     if(original&&(original.end<day||original.start<=day&&(remove||data.start!==original.start||data.end<day)))
       return stop('FG_RULE_DATE');
     const next=periods.filter(function(p){return p!==original;});
     if(!remove){
       if(data.start<day&&data.start!==original?.start)return stop('FG_RULE_DATE');
-      if(data.start<='2027-01-03'||next.some(function(p){return data.start<=p.end&&data.end>=p.start;}))
+      if((original?.start!=='2026-12-24'&&data.start<=fgDemandPeriods_(periods)[0].end)||next.some(function(p){return data.start<=p.end&&data.end>=p.start;}))
         return stop('FG_RULE_OVERLAP');
       if(data.start===day&&original?.start!==day&&
           (evaluationGet_('fgPerformanceReceipts',day,tx)||evaluationGet_('fgScoringIncidents',day,tx)))

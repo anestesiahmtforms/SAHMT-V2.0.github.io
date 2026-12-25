@@ -13,7 +13,6 @@ export async function demandToday(request,env,{createService=serviceIdentity,fet
   try{
     if(env.MODULE_CUTOVER_ACTIVE!=='true'||env.MODULE_PROJECT_ID!=='sahmt-checklist-fg')throw Error();
     const day=localDateKey(now());
-    if(checklistDemandPeriod(day))return reply({day,notify:false});
     const service=createService(JSON.parse(env.MODULE_SERVICE_ACCOUNT_JSON),'FG',{fetchImpl});
     const token=await service.accessToken();
     async function read(path){
@@ -33,6 +32,6 @@ export async function demandToday(request,env,{createService=serviceIdentity,fet
         return reply({day,notify:false});
     }
     const data=await read('fgScoringPublic/checklist-demand');
-    return reply({day,notify:!data||!checklistDemandPeriod(day,validateDemandCalendar(data).periods)});
+    return reply({day,notify:!checklistDemandPeriod(day,data?validateDemandCalendar(data).periods:[])});
   }catch{return reply({code:'FG_DEMAND_UNAVAILABLE'},503);}
 }

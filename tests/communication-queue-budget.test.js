@@ -113,7 +113,7 @@ test('FF keeps the timed obligations but does not poll history between requests'
  const config=JSON.parse(readFileSync(new URL('../worker-communication/wrangler.jsonc',import.meta.url),'utf8'));
  assert.deepEqual(config.triggers.crons,['*/15 11 * * *','*/15 3 1 * *']);
  const calls=[];let builds=0;
- const worker=createCommunicationWorker({buildService:()=>{builds++;return {
+ const worker=createCommunicationWorker({notifyChecklist:async day=>day<'2026-12-24'||day>'2027-01-03',buildService:()=>{builds++;return {
   sendChecklistConference:async day=>calls.push(day),
   captureMonthlyPendingPenalties:async w=>calls.push(w),
   recoverHistory:async()=>assert.fail('idle history')
