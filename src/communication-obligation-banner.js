@@ -17,8 +17,9 @@ function restoredActivity(item,serverNow){
 }
 
 /** One controller per authenticated session. Responses, never the device clock, advance age. */
-export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>true,activityAvailable=()=>true,onOpenActivity,root=document.body}={}){
+export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisplay=false,isCurrent=()=>true,activityAvailable=()=>true,onOpenActivity,root=document.body}={}){
  const doc=root.ownerDocument,win=doc.defaultView;
+ let participationConfirmed=!confirmBeforeDisplay;
  let disposed=false,items=[],completed=[],activeId=null,serverNow=null,error='',inFlight=null,position=null,drag=null,blocking=false,interacting=0,completionPending=false;
  let confirmedAt=win.performance.now(),refreshTimer;
  let omittedCursor=0,verificationCursor=0;
@@ -148,7 +149,7 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
  }
  function render(){
   if(!alive())return;
-  if(!items.length){blocking=false;restoreInert();node.remove();return;}
+  if(!participationConfirmed||!items.length){blocking=false;restoreInert();node.remove();return;}
   if(!node.isConnected)root.append(node);
   const required=mandatoryRegistration();
   const focusedId=list.contains(doc.activeElement)?doc.activeElement.dataset.open:null;
@@ -215,7 +216,18 @@ export function mountCommunicationObligationBanner({client,uid,isCurrent=()=>tru
     const pending=await client.request('PENDING_ACTIVITIES',{});if(!alive())return;
     confirmedClock(pending.serverNow);
     if(!Array.isArray(pending.items))throw Error('COMM_INVALID_PENDING');
-    const live=new Map(pending.items.filter(item=>item?.activity&&typeof item.id==='string'&&Number.isSafeInteger(item.publishAt)&&item.publishAt>=0&&!verifiedCompletedIds.has(item.id)&&!['COMPLETED','CANCELLED'].includes(item.status)).map(item=>[item.id,item]));
+    participationConfirmed=true;
+    if(pending.participationDisabled===true){
+     items=[];paused=[];completed=[];activeId=null;error='';
+     verifiedCompletedIds.clear();
+     persistActivities();
+     return;
+    }
+    if(Number.isSafeInteger(pending.participationSince)){
+     const recent=item=>item.publishAt>pending.participationSince;
+     items=items.filter(recent);paused=paused.filter(recent);completed=completed.filter(recent);
+    }
+    const live=new Map(pending.items.filter(item=>item?.activity&&(!pending.participationSince||item.publishAt>pending.participationSince)&&typeof item.id==='string'&&Number.isSafeInteger(item.publishAt)&&item.publishAt>=0&&!verifiedCompletedIds.has(item.id)&&!['COMPLETED','CANCELLED'].includes(item.status)).map(item=>[item.id,item]));
     const dismissed=new Set(Array.isArray(pending.dismissedIds)?pending.dismissedIds:[]);
     const known=new Map([...items,...paused].filter(item=>!dismissed.has(item.id)&&!verifiedCompletedIds.has(item.id)).map(item=>[item.id,item]));
     for(const [id,item] of live)known.set(id,item);

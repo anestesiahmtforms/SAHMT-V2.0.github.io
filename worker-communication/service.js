@@ -1,3 +1,4 @@
+import {participation} from '../src/activity-eligibility.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {resolveChecklistRotationCore} from '../src/checklist-rotation-core.js';
 import {createHash} from 'node:crypto';
@@ -12,7 +13,7 @@ import {OBLIGATION_HOUR,effectiveObligationDueAt,sameObligation,validObligationH
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const counters=()=>({published:0,sent:0,devices:0,accepted:0,failed:0,unknown:0,categories:{}});
 const actorData=a=>({uid:a.uid,sourceUid:a.sourceUid,email:a.email});
-export function createCommunicationService({store,fa,scheduleSource=fa,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,now=Date.now,uuid=()=>crypto.randomUUID()}){
+export function createCommunicationService({store,fa,scheduleSource=fa,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation=async()=>({}),now=Date.now,uuid=()=>crypto.randomUUID()}){
  const audit=(tx,a,action,subject,detail={})=>tx.create('communicationAuditLogs',uuid(),{...actorData(a),at:now(),action,subject,detail});
  const admin=a=>{if(!adminIdentity(a))throw fail('COMM_FORBIDDEN',403);};
  const profile=async(uid,email)=>{
@@ -48,7 +49,12 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const used=operations?.requests||0,reads=operations?.reads||0,changes=operations?.changes||0;
   return {day:period.day,resetsAt:period.resetsAt,operations:{used,limit:COMMUNICATION_LIMITS.dailyOperations,reads,changes,unclassified:Math.max(0,used-reads-changes)},publications:{used:published,limit:COMMUNICATION_LIMITS.dailyPublications,remaining:Math.max(0,COMMUNICATION_LIMITS.dailyPublications-published)},minuteLimit:COMMUNICATION_LIMITS.minuteOperations};
  }
+ async function eligibleForBanner(uid,published){
+  const rule=participation(uid,await readParticipation());
+  return !rule.disabled&&(!rule.since||published>rule.since);
+ }
  async function audience(m,p,localUid){
+  if(m.activity&&!await eligibleForBanner(localUid,m.publishAt))return false;
   if(isSystemOwnerEmail(p?.email)||m.activity&&isObligationBannerExempt(p?.email))return false;
   if(m.history&&!m.historyLegacy){const snapshot=await store.get('communicationMessageRecipients',m.id);return activeProfile(p)&&snapshot?.items?.some(item=>item.uid===localUid)===true;}
   if(m.audienceType==='GROUP'){
@@ -88,6 +94,10 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   }else{
    const page=await store.page('communicationMessages',{cursor,limit:PAGE_SIZE,publishedBefore:now(),individualUid:uid});
    rows=page.filter(m=>individual(m,uid)&&(!withoutObligations||!m.activity));
+   if(rows.some(m=>m.activity)){
+    const rule=participation(uid,await readParticipation());
+    rows=rows.filter(m=>!m.activity||!rule.disabled&&(!rule.since||m.publishAt>rule.since));
+   }
    const [stored,snapshots]=await Promise.all([personalReceipts(uid,rows),store.getMany('communicationMessageRecipients',rows.map(m=>m.id))]);
    readTimes=rows.map((m,index)=>snapshots[index]?.items?.find(person=>person.uid===uid)?.readAt||stored[index]?.readAt||null);
    const last=page.at(-1);
@@ -178,7 +188,11 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
  }
  const obligations=history&&activitySource?createObligationService({
   store,source:activitySource,history,now,uuid,
-  resolveRecipients:async selection=>(await resolveRecipients(selection)).filter(person=>!isObligationBannerExempt(person.email)),
+  readParticipation,
+  resolveRecipients:async selection=>{
+   const policy=await readParticipation();
+   return (await resolveRecipients(selection)).filter(person=>!isObligationBannerExempt(person.email)&&!participation(person.uid,policy).disabled);
+  },
   saveActivity:(input,a)=>saveMessage({
    id:input.id,version:0,message:{
     title:input.title,message:input.description,category:'ENQUETES E CONSULTAS',priority:'HIGH',

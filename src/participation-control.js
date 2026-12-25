@@ -19,10 +19,17 @@ export function installParticipationControl(getSession,admin,onUpdate){
     viewer=uid;last=Date.now();
     const was=functionalOnly(uid);
     try{
-      await sync(uid);
+      const members=await sync(uid);
+      if(functionalOnly(uid,members)){
+        try{
+          window.localStorage.removeItem('sahmt:activity-obligations:v1:'+uid);
+          window.localStorage.removeItem('sahmt:professional-obligation:2026:'+uid);
+        }catch{/* Storage may be unavailable. */}
+      }
       if(getSession().user?.uid===uid&&was!==functionalOnly(uid))onUpdate(uid);
     }catch{last=0;}
   }
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refresh();});
   window.addEventListener('focus',refresh);
   window.addEventListener('online',refresh);
   document.addEventListener('toggle',async event=>{

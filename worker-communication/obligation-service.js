@@ -1,3 +1,4 @@
+import {participation} from '../src/activity-eligibility.js';
 import {Buffer} from 'node:buffer';
 import {isPhaseOne} from '../communication/phase-one.js';
 import {createHash} from 'node:crypto';
@@ -71,7 +72,7 @@ export async function readOverdueObligationScores(store,uids,serverNow,{readTime
  }
 
 /** Parent authenticates the FF profile/admin and admits the operation before calling execute. */
-export function createObligationService({store,source,history,saveActivity,resolveRecipients,now=Date.now,uuid=()=>crypto.randomUUID()}={}){
+export function createObligationService({store,source,history,saveActivity,resolveRecipients,readParticipation=async()=>({}),now=Date.now,uuid=()=>crypto.randomUUID()}={}){
  if(!store?.get||!store?.getMany||!store?.transaction||typeof saveActivity!=='function'||typeof resolveRecipients!=='function')throw TypeError('COMM_OBLIGATION_CONFIG_REQUIRED');
  const clock=()=>{const value=now();if(!Number.isSafeInteger(value)||value<=0)throw unavailable();return value;};
  async function authoritative(requested){
@@ -124,6 +125,12 @@ export function createObligationService({store,source,history,saveActivity,resol
    if(action==='PENDING_ACTIVITIES'&&exact(input,[]))return {items:[],serverNow};
    if(action==='VERIFY_ACTIVITY'||action==='REGISTRATION_INVITATION')throw fail('COMM_FORBIDDEN',403);
   }
+  const rule=['PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action)?
+   participation(actor.sourceUid,await readParticipation()):null;
+  if(rule?.disabled){
+   if(action==='PENDING_ACTIVITIES'&&exact(input,[]))return {items:[],serverNow,participationDisabled:true};
+   throw fail('COMM_FORBIDDEN',403);
+  }
   if(action==='ACTIVITY_CATALOG'){
    if(!exact(input,['kind'])||!['TRAINING','SURVEY'].includes(input.kind))throw fail('COMM_INVALID_INPUT');
    return source.catalog({kind:input.kind});
@@ -172,13 +179,13 @@ export function createObligationService({store,source,history,saveActivity,resol
    const dismissal=await store.get(OBLIGATION_BANNER_DISMISSALS,actor.sourceUid);
    const dismissedIds=Array.isArray(dismissal?.ids)?dismissal.ids:[];
    const visibleIds=ids.filter(id=>!dismissedIds.includes(id));
-   const cleared=dismissedIds.length?{dismissedIds}:{};
+   const cleared={...(dismissedIds.length?{dismissedIds}:{}),...(rule.since?{participationSince:rule.since}:{})};
    if(!visibleIds.length)return {items:[],serverNow,...cleared};
    const [messages,snapshots]=await Promise.all([store.getMany(MESSAGES,visibleIds),store.getMany(RECIPIENTS,visibleIds)]);
    const items=[];
    for(let n=0;n<visibleIds.length;n++){
     const message=messages[n];
-    if(message?.status==='archived')continue;
+    if(message?.status==='archived'||rule.since&&message?.publishAt<=rule.since)continue;
     if(!message||message.id!==visibleIds[n]||message.hasActivity!==true)throw unavailable();
     const row=ownRow(snapshots[n],visibleIds[n],actor.sourceUid);
     if(row.status!=='PENDING'||message.status!=='published'||message.publishAt>serverNow)continue;
@@ -194,6 +201,7 @@ export function createObligationService({store,source,history,saveActivity,resol
    const messageId=id(input.id);
    const [message,snapshot]=await Promise.all([store.get(MESSAGES,messageId),store.get(RECIPIENTS,messageId)]);
    const affiliation=message?.audienceType==='GROUP'&&registrationConvocationGroup(message.activity,message.audienceValue);
+   if(rule.since&&message?.publishAt<=rule.since)throw fail('COMM_FORBIDDEN',403);
    if(message?.id!==messageId||message.hasActivity!==true||message.status!=='published'||
       !Number.isSafeInteger(message.publishAt)||message.publishAt>serverNow||
       !affiliation||
@@ -205,6 +213,7 @@ export function createObligationService({store,source,history,saveActivity,resol
    if(!exact(input,['id']))throw fail('COMM_INVALID_INPUT');const messageId=id(input.id);
    const [message,snapshot]=await Promise.all([store.get(MESSAGES,messageId),store.get(RECIPIENTS,messageId)]);
    if(!message||message.hasActivity!==true)throw fail('COMM_NOT_FOUND',404);
+   if(rule.since&&message.publishAt<=rule.since)throw fail('COMM_FORBIDDEN',403);
    const row=ownRow(snapshot,messageId,actor.sourceUid);
    if(row.status==='COMPLETED'){await removeIndex(messageId,actor.sourceUid);return {id:messageId,...evidence(row),serverNow};}
    if(message.status!=='published'||row.status==='CANCELLED')return {id:messageId,completed:false,unavailable:true,reason:'ACTIVITY_CANCELLED',serverNow};

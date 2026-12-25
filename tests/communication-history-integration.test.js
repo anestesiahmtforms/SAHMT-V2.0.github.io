@@ -1,17 +1,18 @@
+import {participationKey} from '../src/activity-eligibility.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {communicationMemory} from './helpers/communication-history-memory.js';
 import {createCommunicationService} from '../worker-communication/service.js';
 import {createCommunicationHistory} from '../worker-communication/history-service.js';
 import {isCurrentMessage} from '../communication/domain.js';
 const time=1794740400000,admin={uid:'ff-admin',sourceUid:'admin',email:'wx2064@gmail.com',emailVerified:true},person={uid:'ff-one',sourceUid:'one',email:'one@example.test',emailVerified:true};
-function fixture(historyDrive,now=()=>time){
+function fixture(historyDrive,now=()=>time,readParticipation){
  const store=communicationMemory(),queue=[];let n=0;
  store.data.set('users/admin',{uid:'admin',email:admin.email,active:true,access:true});
  store.data.set('users/one',{uid:'one',email:person.email,displayName:'Pessoa Um',institutionalGroup:'team',active:true,access:true});
  store.data.set('users/two',{uid:'two',email:'two@example.test',displayName:'Pessoa Dois',institutionalGroup:'resident',active:true,access:true});
  const history=createCommunicationHistory({store,drive:{write:async()=>({saved:true})},pushQueue:{send:async v=>queue.push(v)},now});
  const source={catalog:async()=>({items:[{kind:'SURVEY',id:'climate',cycle:'2026',title:'Clima'}]}),eligibility:async({recipients})=>({eligibleUids:recipients.filter(r=>r.institutionalGroup==='team').map(r=>r.uid),excluded:recipients.filter(r=>r.institutionalGroup!=='team').map(r=>({uid:r.uid,reason:'SURVEY_FORBIDDEN'}))}),completion:async()=>({completed:true})};
- const service=createCommunicationService({store,history,historyDrive,activitySource:source,now,uuid:()=>`preview-${++n}`,pushQueue:{send:async v=>queue.push(v)}});
+ const service=createCommunicationService({store,history,historyDrive,activitySource:source,now,readParticipation,uuid:()=>`preview-${++n}`,pushQueue:{send:async v=>queue.push(v)}});
  const call=(action,input={},a=admin)=>service.execute(action,input,a);
  return {store,call,queue};
 }
@@ -184,4 +185,27 @@ test('FF duplicate daily run stops before reading the FJ schedule and publishing
   checklistRotationInputs:()=>assert.fail('duplicate rotation')
  }});
  assert.deepEqual(await service.sendChecklistConference(day),{sent:false,alreadySent:true,id});
+});
+
+test('A desativação impede convocações novas, pendências antigas e confirmação tardia',async()=>{
+ const policy={},key=participationKey('one');
+ const f=fixture(undefined,()=>time,async()=>policy);
+ const activity={kind:'SURVEY',id:'climate',title:'Clima',cycle:'2026'};
+ const preview=()=>f.call('PREVIEW_ACTIVITY',{activity,audience:'ALL'});
+ const initial=await preview();
+ const input={id:'activity-one',previewId:initial.previewId,title:'Pesquisa obrigatória',description:'Responda ao ciclo',confirmed:true};
+ policy[key]={disabled:true,since:time};
+ await assert.rejects(f.call('CREATE_ACTIVITY',input),{code:'COMM_ACTIVITY_AUDIENCE_CHANGED'});
+ assert.equal((await preview()).recipients.length,0);
+ delete policy[key];
+ await f.call('CREATE_ACTIVITY',input);
+ const pending=()=>f.call('PENDING_ACTIVITIES',{},person);
+ assert.equal((await pending()).items.length,1);
+ policy[key]={disabled:true,since:time+1};
+ assert.deepEqual((await pending()).items,[]);
+ assert.equal((await pending()).participationDisabled,true);
+ await assert.rejects(f.call('VERIFY_ACTIVITY',{id:input.id},person),{code:'COMM_FORBIDDEN'});
+ policy[key]={disabled:false,since:time+2};
+ assert.deepEqual((await pending()).items,[]);
+ assert.equal((await preview()).recipients.length,1);
 });

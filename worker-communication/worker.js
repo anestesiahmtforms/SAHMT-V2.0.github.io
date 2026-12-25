@@ -104,7 +104,18 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
  }):null;
  const history=historyDrive?createCommunicationHistory({store,drive:historyDrive,pushQueue}):null;
  const activitySource=history&&actor?createActivitySource({fetchImpl,headers,actor,professionalInFc:env.FC_PROFESSIONAL_REGISTRATION_ENABLED==='true'}):null;
- const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource});
+ // One read per request, shared by the preview, recipient and push checks.
+ let policy;
+ const readParticipation=()=>policy??=(async()=>{
+  if(!env.FF_BANNER_POLICY_KEY)throw fail('COMM_CONFIG_REQUIRED',503);
+  const response=await fetchImpl('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/internal/obligation-policy',{
+   method:'POST',headers:{Authorization:'Bearer '+env.FF_BANNER_POLICY_KEY},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw fail('COMM_SOURCE_UNAVAILABLE',503);
+  const {members}=await boundedJson(response,262144);
+  if(!members||typeof members!=='object'||Array.isArray(members))throw fail('COMM_SOURCE_UNAVAILABLE',503);
+  return members;
+ })();
+ const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation});
  return {
   execute:service.execute,consumePush:service.consumePush,
   async captureMonthlyPendingPenalties(window){return captureMonthlyPendingPenalties(store,window);},

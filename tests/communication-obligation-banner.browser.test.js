@@ -367,3 +367,27 @@ test('as atividades reabertas ficam acessíveis antes da expansão em 4 de dezem
   assert.match(await panel(page).locator('[data-deadline]').textContent(),/08\/12\/2026, 16:00/);
  }finally{await page.close();}
 });
+
+test('A suspensão não exibe o cache nem mantém a tela bloqueada enquanto confirma a participação',async()=>{
+ const page=await pageFor({viewport:{width:375,height:750}});
+ try{
+  await page.evaluate(async()=>{
+   await age(500);
+   banner.cleanup();
+   localStorage.setItem('sahmt:activity-obligations:v1:synthetic-user',JSON.stringify({items:fixture.items,serverNow:fixture.now}));
+   fixture.confirmBeforeDisplay=true;
+   fixture.hold=true;
+   fixture.disabled=true;
+   fixture.empty=true;
+   fixture.calls=[];
+   mount();
+  });
+  assert.equal(await panel(page).count(),0);
+  assert.equal(await page.evaluate(()=>!!localStorage.getItem('sahmt:activity-obligations:v1:synthetic-user')),true);
+  await page.evaluate(async()=>{fixture.hold=false;fixture.release();await banner.refresh();});
+  assert.equal(await panel(page).count(),0);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('sahmt:activity-obligations:v1:synthetic-user')),null);
+  assert.equal(await page.locator('#general').evaluate(b=>!b.closest('[inert]')),true);
+  assert.deepEqual(await page.evaluate(()=>fixture.calls.map(c=>c.action)),['PENDING_ACTIVITIES']);
+ }finally{await page.close();}
+});

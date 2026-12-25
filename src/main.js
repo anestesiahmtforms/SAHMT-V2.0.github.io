@@ -5565,7 +5565,7 @@ function syncObligationBanner(){
     if(!isCurrent())return;
     const client=communication.createCommunicationClient({isCurrent});
     const controller=banner.mountCommunicationObligationBanner({
-      uid,client,isCurrent,
+      uid,client,isCurrent,confirmBeforeDisplay:true,
       activityAvailable:activity=>isPhaseOne(activity)
         ?(!quarterPhase(activity.id)||folderSwitches.automatic('indicadores')&&
            (quarterPhase(activity.id).family!=='qmentum'||folderSwitches.automatic('registros/analises-indicadores')))&&

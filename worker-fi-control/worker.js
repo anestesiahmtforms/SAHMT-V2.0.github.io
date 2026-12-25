@@ -195,6 +195,14 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
  return {async fetch(request,env){
   const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'},json=(data,status=200)=>Response.json(data,{status,headers});
   const url=new URL(request.url);
+  if(url.pathname==='/internal/obligation-policy'&&request.method==='POST'){
+   if(!env.FF_BANNER_POLICY_KEY||request.headers.get('Authorization')!=='Bearer '+env.FF_BANNER_POLICY_KEY)
+    return json({code:'FI_FORBIDDEN'},403);
+   try{
+    const members=await readPolicy(runtime(env,fetchImpl).participationDb);
+    return json({members});
+   }catch{return json({code:'FI_UNAVAILABLE'},503);}
+  }
   if(url.pathname==='/health'&&request.method==='GET')return json({station:'FI',projectId:FI_PROJECTS.FI,purpose:'ADMINISTRATIVE_CONTROL_AND_AI',controlEnabled:env.FI_CONTROL_ENABLED==='true',quizEnabled:env.FI_QUIZ_ENABLED==='true'||env.FI_CONTROL_ENABLED==='true',aiEnabled:env.FI_AI_ENABLED==='true'&&!!env.OPENAI_API_KEY,monthlyEnabled:false,pilotEnabled:env.FI_PILOT_ENABLED==='true'});
   if(request.headers.get('Origin')!==origin)return json({code:'FI_ORIGIN_DENIED'},403);
   Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Firebase-AppCheck'});
