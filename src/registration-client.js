@@ -1,4 +1,4 @@
-import {functionalOnly} from './activity-eligibility.js';
+import {participationBlocked} from './activity-eligibility.js';
 import {feSurveyEndpoint} from './institutional-survey-client.js';
 import {fcProfessionalRegistrationEnabled,fcProfessionalRegistrationEndpoint} from './fc-integration-config.js';
 import {announceRegistrationChange} from './registration-refresh.js';
@@ -6,7 +6,7 @@ import {announceRegistrationChange} from './registration-refresh.js';
 const legacyOrigin = 'https://sahmt-html-training.anestesiahmtforms.workers.dev';
 
 export async function callRegistrationApi({uid,isCurrent,kind,action,input={},signal,invitationId}={}) {
-  if(functionalOnly(uid)&&['SUBMIT','SAVE'].includes(action))throw Error('Perfil sem participação em atividades pontuadas.');
+  if(participationBlocked(uid)&&['SUBMIT','SAVE'].includes(action))throw Error('Perfil sem participação em atividades pontuadas.');
  const {auth} = await import('./firebase-auth.js');
  await auth?.authStateReady();
  const mainUser = auth?.currentUser;

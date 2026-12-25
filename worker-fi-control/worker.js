@@ -1,5 +1,5 @@
 import {readPolicy,changeParticipation} from './participation.js';
-import {functionalOnly} from '../src/activity-eligibility.js';
+import {functionalOnly,participationBlocked} from '../src/activity-eligibility.js';
 import {planningActions} from './indicator-planning.js';
 import {createAiBudget} from './fi-ai-budget.js';
 import {createSatisfaction,satisfactionActions,satisfactionCollections} from './satisfaction.js';
@@ -251,7 +251,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    }
    if(actor&&rt&&(activity||quiz||satisfaction||body.action==='actions.acknowledge')){
     actor.scoredPolicy=await readPolicy(rt.participationDb);
-    if(functionalOnly(actor.uid,actor.scoredPolicy)&&body.action==='actions.acknowledge')throw fiError('FI_FORBIDDEN',403);
+    if(participationBlocked(actor.uid,actor.scoredPolicy)&&body.action==='actions.acknowledge')throw fiError('FI_FORBIDDEN',403);
    }
    if(activity){
     try{return json(await readActivity(actor,body.input,rt.participantGroups,rt.activity));}

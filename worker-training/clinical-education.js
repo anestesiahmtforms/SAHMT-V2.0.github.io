@@ -31,7 +31,7 @@ async function roster(tx){
 export async function clinicalEducation(tx,action,input,identity,now,policyMembers={}){
   const eligible=(member,when)=>{
     const rule=participation(member,policyMembers);
-    return !rule.disabled&&(!rule.since||when>rule.since);
+    return (!rule.disabled||rule.unscored===true)&&(!rule.since||when>rule.since);
   };
   const team=action.startsWith('CLINICAL_TEAM_');
   const collection=team?'clinicalTeamTrainings':'clinicalInstitutionalTrainings';

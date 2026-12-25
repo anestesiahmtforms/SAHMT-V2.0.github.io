@@ -1,4 +1,4 @@
-import {functionalOnly} from './activity-eligibility.js';
+import {participationBlocked} from './activity-eligibility.js';
 import {formatDisplayDate} from './date-format.js';
 import './html-training.css';
 import { deployment } from './deployment-context.js';
@@ -23,7 +23,7 @@ export function createHtmlTrainingApi(auth,uid,current=()=>true) {
   if (url.protocol !== 'https:' && !(['localhost','127.0.0.1'].includes(url.hostname) && import.meta.env.DEV)) throw new Error('Endereço do serviço de treinamentos inválido.');
   const valid = () => current()&&auth?.currentUser?.uid === uid && auth.app?.options?.projectId === 'sahmt-gestao-5ae66';
   return async (action,input,{signal}={})=>{
-    if(functionalOnly(uid)&&['BEGIN','SUBMIT'].includes(action))throw Error('Perfil sem participação em atividades pontuadas.');
+    if(participationBlocked(uid)&&['BEGIN','SUBMIT'].includes(action))throw Error('Perfil sem participação em atividades pontuadas.');
     if (!valid()) throw Object.assign(new Error('Sua sessão mudou. Entre novamente.'),{code:'SESSION_CHANGED'});
     const user=auth.currentUser,token=await user.getIdToken();
     if (!valid()||auth.currentUser!==user) throw Object.assign(new Error('Sua sessão mudou.'),{code:'SESSION_CHANGED'});

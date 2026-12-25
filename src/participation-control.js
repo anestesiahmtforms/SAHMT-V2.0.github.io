@@ -1,4 +1,4 @@
-import {participation,setParticipationPolicy,functionalOnly} from './activity-eligibility.js';
+import {unscoredParticipant,participation,setParticipationPolicy,functionalOnly} from './activity-eligibility.js';
 import {fiControlRequest} from './fi-control-client.js';
 
 let sequence=0;
@@ -38,6 +38,11 @@ export function installParticipationControl(getSession,admin,onUpdate){
     const button=row.querySelector('[data-scored-participation]');
     const note=row.querySelector('[data-scored-status]');
     const uid=row.dataset.adminUserRow,actor=getSession().user?.uid;
+    if(button&&unscoredParticipant(uid)){
+      button.hidden=true;
+      if(note)note.textContent='Participa sem pontuação de atividades';
+      return;
+    }
     if(!button||!actor||actor===uid)return;
     const current=()=>button.isConnected&&getSession().user?.uid===actor&&admin();
     async function run(change){

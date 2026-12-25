@@ -1,3 +1,4 @@
+import {unscoredParticipant} from '../src/activity-eligibility.js';
 import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
 import {fiError} from './store.js';
 import {analysisActionSources,sourceActions,actionId,finalActionGroups} from './analysis-actions.js';
@@ -44,7 +45,7 @@ export function createFinalActionAcknowledgements({fc,fk,people,now=Date.now}){
    const pending=[...topics],policies=await fiScoringPolicies(fk,pending.map(creditRule),now());
    const amounts=new Map(pending.map((topic,index)=>[topic,policies[index].creditPoints]));
    return {items:distinct.map(({source,reference,label,topic,ids},index)=>({source,reference,label,topic,
-     points:marked[index]?.uid===actor.uid?marked[index].cents/100:amounts.get(topic),
+     points:unscoredParticipant(actor.uid)?0:marked[index]?.uid===actor.uid?marked[index].cents/100:amounts.get(topic),
      completedAt:Math.max(...ids.map(id=>completed.get(id))),acknowledged:marked[index]?.uid===actor.uid}))
     .sort((a,b)=>b.completedAt-a.completedAt)};
   }
@@ -55,12 +56,16 @@ export function createFinalActionAcknowledgements({fc,fk,people,now=Date.now}){
   const id=await completionId(actor.uid,item.key);
   return fk.transaction(async tx=>{
    const [previous,...states]=await tx.getMany([[scores,id],...item.ids.map(key=>[workflow,key])]);
-   if(previous?.uid===actor.uid)return {acknowledged:true,points:previous.cents/100};
+   if(previous?.uid===actor.uid)return {acknowledged:true,points:unscoredParticipant(actor.uid)?0:previous.cents/100};
    await eligibility(actor);
    if(!states.every(state=>state?.source===source&&state.reference===reference&&Number.isFinite(state.completedAt)&&Number.isInteger(state.minimumPoints)&&state.minimumPoints>0&&state.points>=state.minimumPoints))
     throw fiError('FI_ACTION_PENDING',409);
    const prefix=item.topic==='occurrence'?'Ciência final após cumprimento da ação de ocorrência':'Ciência final trimestral do indicador';
    const timestamp=now();
+   if(unscoredParticipant(actor.uid)){
+     tx.create(scores,id,{id,uid:actor.uid,cents:0,source:'unscored-ack',updatedAt:timestamp,version:1});
+     return {acknowledged:true,points:0};
+   }
    const policy=await fiScoringPolicy(tx,creditRule(item.topic),timestamp);
    await recordActionCredit(tx,{policy,id,uid:actor.uid,title:prefix+' · '+item.label,actorUid:actor.uid,timestamp,
      source:item.topic==='occurrence'?'occurrence-final-ack':'indicator-final-ack'});

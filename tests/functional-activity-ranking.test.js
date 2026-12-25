@@ -517,3 +517,15 @@ test('Cadastro de escala sem login exige vínculo confirmado na Central para mud
  await changeParticipation(db,people,actor,input,Date.now,directory('sample@example.test'));
  assert.deepEqual(changed,['runtimePolicy/scoredParticipation']);
 });
+
+test('participação sem pontuação separa acesso, classificação e bloqueio',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {participationKey}=await import('../src/activity-eligibility.js');
+ const source=await readFile(new URL('../src/activity-eligibility.js',import.meta.url),'utf8');
+ const api=await import('data:text/javascript,'+encodeURIComponent(source.replace('p3623178b_5cfc44f1',participationKey('demo'))));
+ api.setParticipationPolicy({[participationKey('blocked')]:{disabled:true},[participationKey('demo')]:{disabled:false}});
+ for(const [uid,blocked,excluded] of [['demo',false,true],['regular',false,false],['blocked',true,true]]){
+   assert.equal(api.participationBlocked(uid),blocked);
+   assert.equal(api.functionalOnly(uid),excluded);
+ }
+});

@@ -1,3 +1,4 @@
+import {unscoredParticipant} from '../src/activity-eligibility.js';
 import {participation,participationKey} from '../src/activity-eligibility.js';
 import {fiError} from './store.js';
 
@@ -7,7 +8,7 @@ export async function changeParticipation(db,people,actor,input,now=Date.now,dir
   if(actor.participantOnly||!(actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true))
     throw fiError('FI_FORBIDDEN',403);
   const {uid,disabled,version}=input;
-  if(typeof uid!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)||uid===actor.uid||
+  if(typeof uid!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)||uid===actor.uid||unscoredParticipant(uid)||
       typeof disabled!=='boolean'||!Number.isSafeInteger(version)||Object.keys(input).length!==3)
     throw fiError('FI_INPUT_INVALID',400);
   const profile=await people.get('users',uid);

@@ -1,3 +1,4 @@
+import {unscoredParticipant} from '../src/activity-eligibility.js';
 import {fiError} from './store.js';
 import {trainingAccessPath,validTrainingFolderPath} from '../src/html-training-folders.js';
 import {getIndicator} from '../src/qmentum-catalog.js';
@@ -35,7 +36,7 @@ const isAdmin=actor=>actor.profile?.role==='administrador_app'||actor.profile?.p
 export function createGraContributionReviewer({fc,fk,now=Date.now}){
  return async (actor,input)=>{
   const {reference,uid,points,version}=input;
-  if(Object.keys(input).length!==4||!segment(reference)||!segment(uid)||uid.length>128||
+  if(unscoredParticipant(uid)||Object.keys(input).length!==4||!segment(reference)||!segment(uid)||uid.length>128||
     !Number.isFinite(points)||points<0||points>1000||
     !Number.isSafeInteger(version)||version<0)throw fiError('FI_INPUT_INVALID',400);
   const cents=Math.round(points*100);

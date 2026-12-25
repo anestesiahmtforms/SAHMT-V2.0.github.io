@@ -1,10 +1,10 @@
-import {functionalOnly} from './activity-eligibility.js';
+import {participationBlocked} from './activity-eligibility.js';
 import {registrationConvocationScope} from '../communication/obligations.js';
 import {announceRegistrationChange} from './registration-refresh.js';
 
 export const feSurveyEndpoint='https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/institutional-surveys';
 export async function callInstitutionalSurvey({uid,isCurrent,survey,action,response,affiliation,signal,authClient,includeCompletion=false,fetchImpl=fetch}) {
-  if(functionalOnly(uid)&&action==='SUBMIT')throw Error('Perfil sem participação em atividades pontuadas.');
+  if(participationBlocked(uid)&&action==='SUBMIT')throw Error('Perfil sem participação em atividades pontuadas.');
   const auth=authClient||(await import('./firebase-auth.js')).auth;
   await auth?.authStateReady();
   const valid=()=>isCurrent()&&auth?.currentUser?.uid===uid&&auth.app?.options?.projectId==='sahmt-17a16';

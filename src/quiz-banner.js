@@ -92,7 +92,7 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
       const countdown = el('span', '', 'quiz-time');
       countdown.setAttribute('role', 'timer');
       head.append(countdown);
-      dialog.append(el('p', 'Você tem 30 segundos para responder. Acerto no prazo vale ' + attempt.points +
+      dialog.append(el('p', attempt.points===0?'Você tem 30 segundos para responder. Participação sem pontuação.':'Você tem 30 segundos para responder. Acerto no prazo vale ' + attempt.points +
         (attempt.points === 1 ? ' ponto.' : ' pontos.')));
       const options = el('div', '', 'quiz-options');
       attempt.options.forEach((option, i) => {
@@ -121,7 +121,7 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
     } else {
       const result = model.state === 'late' ? 'O período continua aberto, mas não restam 30 segundos para iniciar e responder a uma nova questão.' :
         model.state === 'closed' ? 'Este período do Quiz já foi encerrado.' :
-        model.state === 'correct' ? 'Acertou! +' + model.points +
+        model.state === 'correct' && model.points===0 ? 'Acertou! Participação sem pontuação.' : model.state === 'correct' ? 'Acertou! +' + model.points +
         (model.points === 1 ? ' ponto' : ' pontos') + ' em Funcional › Desempenho em Atividades.' :
         model.state === 'incorrect' ? 'Resposta incorreta. Sem desconto de pontos.' : 'Tempo esgotado. Sem desconto de pontos.';
       dialog.append(el('p', result));

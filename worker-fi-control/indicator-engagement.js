@@ -1,3 +1,4 @@
+import {unscoredParticipant} from '../src/activity-eligibility.js';
 import {phaseIPrompt,phaseIIPrompt} from './phase-prompts.js';
 import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import {recordActionCredit} from './action-credit.js';
@@ -23,7 +24,7 @@ export function participationStats(row){
   return {prompt,hits,total,percent:percent(hits,total)};
  });
  const hits=questions.reduce((n,q)=>n+q.hits,0),total=questions.reduce((n,q)=>n+q.total,0);
- const commitments=row.comments.filter(c=>c.stage==='result');
+ const commitments=row.comments.filter(c=>c.stage==='result'&&!unscoredParticipant(c.uid));
  const subjects=themes.map(([topic])=>({topic,count:0}));
  let other=0;
  for(const c of commitments){
@@ -91,7 +92,7 @@ export async function analyzeClosure(ai,uid,row,blocks,evidence=blocks){
 
 export async function gradeGroup({tx,row,points,ruleVersion,uid,now,policy,hash,title}){
  const cycle=row.masterCycle,cents=Math.round(points*100);
- const members=[...new Set(row.comments.filter(c=>c.stage==='result').map(c=>c.uid))];
+ const members=[...new Set(row.comments.filter(c=>c.stage==='result'&&!unscoredParticipant(c.uid)).map(c=>c.uid))];
  if(!cycle.closedAt||cycle.groupGrade||!members.length||members.length!==cycle.completed||
     ruleVersion!==policy.ruleVersion)throw fiError('SATISFACTION_CHANGED',409);
  if(!Number.isFinite(points)||points<policy.minimumPoints||points>1000||Math.abs(cents-100*points)>1e-6)

@@ -12,8 +12,12 @@ export function participationKey(uid){
 let current={};
 export function participation(uid,policy=current){
   const key=participationKey(uid);
+  if(unscoredParticipant(uid))return {disabled:true,unscored:true,version:0,since:0};
   return policy?.[key]??{disabled:key==='p40abc76a_ce0e9d22',version:0,since:0};
 }
+// Account-level scoring exception, independent of the selected role. Never grants permissions.
+export function unscoredParticipant(uid){return participationKey(uid)==='p3623178b_5cfc44f1';}
+export function participationBlocked(uid,policy=current){return !unscoredParticipant(uid)&&functionalOnly(uid,policy);}
 export function functionalOnly(uid,policy=current){return participation(uid,policy).disabled===true;}
 export function setParticipationPolicy(policy){current=policy??{};}
 export function afterReset(item,since){

@@ -177,6 +177,7 @@ function fkParticipationKey_(uid){
 
 function fkParticipation_(uid,policy){
   const key=fkParticipationKey_(uid);
+  if(key==='p3623178b_5cfc44f1')return {disabled:true,unscored:true,version:0,since:0};
   return policy?.[key]??{disabled:key==='p40abc76a_ce0e9d22',version:0,since:0};
 }
 
@@ -443,7 +444,8 @@ function submitFunctionalSurvey_(payload) {
   if (!allowed || payload.cycle !== '2026' || typeof payload.faIdToken !== 'string') throw new Error('FK_SURVEY_INPUT_INVALID');
   var access = authorizeFaUser_(payload.faIdToken);
   if (access.group !== 'EQUIPE' && access.group !== 'ADMINISTRADOR') throw new Error('FK_SURVEY_ACCESS_DENIED');
-  if(fkParticipation_(access.uid,fkScoredPolicy_(getFkSnapshotAccessToken_(fkSetting_('reader')))).disabled)throw Error('FK_SURVEY_ACCESS_DENIED');
+  var rule=fkParticipation_(access.uid,fkScoredPolicy_(getFkSnapshotAccessToken_(fkSetting_('reader'))));
+  if(rule.disabled&&!rule.unscored)throw Error('FK_SURVEY_ACCESS_DENIED');
   var surveyFolder={climate:'funcional/pesquisas-institucionais/clima',stress:'funcional/pesquisas-institucionais/estresse-fadiga',epidemiological:'funcional/cadastro-epidemiologico'}[payload.survey];
   assertFunctionalFolderEnabled_(access,surveyFolder);
   var response = validateFunctionalSurveyResponse_(payload.survey, payload.response);
@@ -454,20 +456,23 @@ function submitFunctionalSurvey_(payload) {
   writes.push(createOnlyWrite_(documentRoot + 'surveyParticipation/' + participationId, {
     uid:uid, survey:survey, cycle:cycle, completed:true
   }));
-  var responseFields = {survey_cycle:cycle, survey_version:response.survey_version, group:'team', answers:response.answers};
-  if (response.stress_rating !== undefined) responseFields.stress_rating = response.stress_rating;
-  writes.push(createOnlyWrite_(documentRoot + response.collection + '/' + response.submissionId, responseFields));
-  if (survey === 'climate' && Object.keys(response.comments || {}).length || survey === 'epidemiological' && response.comments) {
-    var commentId = Utilities.getUuid().replace(/-/g, '').toLowerCase();
-    if (!/^[a-f0-9]{32}$/.test(commentId) || commentId === response.submissionId) throw new Error('FK_SURVEY_RANDOM_ID_INVALID');
-    writes.push(createOnlyWrite_(documentRoot + (survey === 'climate' ? 'climateComments/' : 'epidemiologicalComments/') + commentId,
-      {survey_cycle:cycle, comments:response.comments}));
+  // Keep the personal completion receipt outside anonymous results and awards.
+  if(!rule.unscored){
+    var responseFields = {survey_cycle:cycle, survey_version:response.survey_version, group:'team', answers:response.answers};
+    if (response.stress_rating !== undefined) responseFields.stress_rating = response.stress_rating;
+    writes.push(createOnlyWrite_(documentRoot + response.collection + '/' + response.submissionId, responseFields));
+    if (survey === 'climate' && Object.keys(response.comments || {}).length || survey === 'epidemiological' && response.comments) {
+      var commentId = Utilities.getUuid().replace(/-/g, '').toLowerCase();
+      if (!/^[a-f0-9]{32}$/.test(commentId) || commentId === response.submissionId) throw new Error('FK_SURVEY_RANDOM_ID_INVALID');
+      writes.push(createOnlyWrite_(documentRoot + (survey === 'climate' ? 'climateComments/' : 'epidemiologicalComments/') + commentId,
+        {survey_cycle:cycle, comments:response.comments}));
+    }
+    writes.push(createOnlyWrite_(documentRoot + 'functionalPerformanceAwards/' + participationId, {
+      uid:uid, source:'FK', category:'SURVEYS', points:1, survey:survey, cycle:cycle, createdAt:Date.now()
+    }));
+    writes.push({update:{name:documentRoot+'rankingSignals/current',fields:{}},
+      updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]});
   }
-  writes.push(createOnlyWrite_(documentRoot + 'functionalPerformanceAwards/' + participationId, {
-    uid:uid, source:'FK', category:'SURVEYS', points:1, survey:survey, cycle:cycle, createdAt:Date.now()
-  }));
-  writes.push({update:{name:documentRoot+'rankingSignals/current',fields:{}},
-    updateTransforms:[{fieldPath:'updatedAt',setToServerValue:'REQUEST_TIME'}]});
   var result = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + fkSetting_('fkProject')
     + '/databases/(default)/documents:commit', {
       method:'post', contentType:'application/json',

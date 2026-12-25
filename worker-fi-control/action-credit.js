@@ -1,3 +1,4 @@
+import {unscoredParticipant} from '../src/activity-eligibility.js';
 import {fiError} from './store.js';
 
 // Read the FK activation marker and the rule in the same transaction as the award.
@@ -23,6 +24,7 @@ function validatedPolicy(from,ruleId,rule,at){
 }
 
 export async function recordActionCredit(tx, {id, uid, cents, title, actorUid, timestamp, policy, source='actions'}) {
+  if(unscoredParticipant(uid))return {};
   if(policy.creditPoints!=null)cents=policy.creditPoints*100;
   else if(cents<policy.minimumPoints*100)throw fiError('FI_INPUT_INVALID',400);
   const scores = 'functionalContributionScores';

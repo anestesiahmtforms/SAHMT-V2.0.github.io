@@ -1,4 +1,4 @@
-import {functionalOnly} from '../src/activity-eligibility.js';
+import {participationBlocked,unscoredParticipant} from '../src/activity-eligibility.js';
 import {randomInt, randomUUID, createHash} from 'node:crypto';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import {assignedInstitutionalGroup, institutionalAssignmentKey} from '../src/institutional-group.js';
@@ -208,7 +208,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
     else exact(input);
     if (isSystemOwnerEmail(actor.email)) denied();
     const uid = actor.uid;
-    if(functionalOnly(uid,actor.scoredPolicy))return {state:'empty'};
+    if(participationBlocked(uid,actor.scoredPolicy))return {state:'empty'};
     const progress = progressKey(uid);
     if (action === 'quiz.feedback') {
       // A timeout needs no bank read or write, even if the window has just closed.
@@ -258,7 +258,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
         const correct = inTime && hash([attempt.id, input.choice]) === attempt.commitment;
         const result = {state: !inTime ? 'expired' : correct ? 'correct' : 'incorrect', points: 0,
           ...(attempt.feedback ? {feedback:attempt.feedback} : {})};
-        if (correct) {
+        if (correct && !unscoredParticipant(uid)) {
           const id = hash(['quiz', uid, attempt.questionId]);
           await recordActionCredit(tx, {id, uid, title: 'Quiz de Conhecimentos · ' + attempt.day,
             actorUid: uid, timestamp: now, policy: attempt.policy, source: 'quiz'});
@@ -271,7 +271,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       const pool = poolFor(bank,slot.source).filter(q => !q.restricted || group === 'team');
       const used = previous?.used ?? [];
       const item = pool.find(q => q.id === attempt?.questionId);
-      const show = (q, a) => ({state: 'question', attempt: a.id, question: q.question, points:a.policy.creditPoints,
+      const show = (q, a) => ({state: 'question', attempt: a.id, question: q.question, points:unscoredParticipant(uid)?0:a.policy.creditPoints,
         options: a.order.map(i => q.options[i]), deadline: a.deadline});
       if (attempt && !attempt.result && attempt.deadline > now && item) return show(await resolveQuestion(tx,bank,item), attempt);
       if (attempt || slot.until - now < durationMs) return {state: 'done'};

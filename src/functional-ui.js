@@ -1,4 +1,4 @@
-import {functionalOnly} from './activity-eligibility.js';
+import {functionalOnly,participationBlocked} from './activity-eligibility.js';
 import {attachYearPicker} from './year-picker.js';
 import {formatCalendarDuration,formatDisplayDateTime} from './date-format.js';
 import {mountFunctionalDosimetryImport} from './functional-dosimetry-import.js';
@@ -231,8 +231,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       + '<select id="fk-team-subject" data-fk-subject disabled><option value="">Meu perfil</option></select><p data-fk-team-status role="status"></p></div>'
       + (operationalContentAllowed(sourceFolders.dosimetry)?'<button class="secondary-button" type="button" data-fk-dose-admin>Atualizar histórico de dosimetria</button>':'')+'</div>':'';
     const shortcut=(id,html)=>html&&folderControls?folderControls.card(id,html):html;
-    const activityButton=!functionalOnly(uid)&&(activityGroup||administrator)?'<button class="secondary-button" type="button" data-fk-activities>Desempenho em Atividades</button>':'';
-    const finalActions=activityGroup&&!functionalOnly(uid)?'<button class="secondary-button" type="button" data-fk-final-actions data-progress-summary="final-actions" data-progress-color="red">Ciência de ações concluídas</button>':'';
+    const activityButton=!participationBlocked(uid)&&(activityGroup||administrator)?'<button class="secondary-button" type="button" data-fk-activities>Desempenho em Atividades</button>':'';
+    const finalActions=activityGroup&&!participationBlocked(uid)?'<button class="secondary-button" type="button" data-fk-final-actions data-progress-summary="final-actions" data-progress-color="red">Ciência de ações concluídas</button>':'';
     visibleSources=ownSources;
     showOwner(displayName||'Meu perfil');
     showRecognition(ownRecognition);
@@ -977,7 +977,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   function openActivities() {
-    if(functionalOnly(uid))return;
+    if(participationBlocked(uid))return;
     if(rankingOnly&&!operationalContentAllowed(sourceFolders.performance)){
       openSource='ranking';
       const title=detailDialog.querySelector('#fk-detail-title');
@@ -1210,7 +1210,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
   // Returning from a form preserves the current topics, session and scroll position.
   function openParticipantForm(key) {
-    if(functionalOnly(uid))return;
+    if(participationBlocked(uid))return;
     if(activeForm||detailDialog.open||!Object.hasOwn(forms,key)||!ownSession()||(!rankingOnly&&!formAvailable(key)))return;
     const host=root.ownerDocument.createElement('div');
     root.append(host);

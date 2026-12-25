@@ -455,7 +455,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       send.disabled=answered?!draft.trim():!Number.isInteger(choice);
     }
     if(!answered){
-      section.append(make('small',quiz?'0,25 ponto por acerto · Uma única tentativa.':'Escolha uma alternativa. Você tem uma única tentativa.'));
+      section.append(make('small',state.unscored?'Participação sem pontuação · Uma única tentativa.':quiz?'0,25 ponto por acerto · Uma única tentativa.':'Escolha uma alternativa. Você tem uma única tentativa.'));
       const choices=make('div','','sat-options');
       choices.setAttribute('role','radiogroup');
       choices.setAttribute('aria-labelledby',prompt.id);
@@ -506,7 +506,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       }
       if(personal&&c.participated){
         section.append(make('p','✓ Compromisso registrado. Participação concluída.','sat-confirm'));
-        if(c.grade)section.append(make('p','Nota geral de participação · '+points(c.grade.points)));
+        if(c.grade&&!state.unscored)section.append(make('p','Nota geral de participação · '+points(c.grade.points)));
         main.append(section);participationManagement();feed();return;
       }
       if(state.cycle?.closed){
@@ -657,7 +657,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     const secondDone=state.actionsPoints!=null;
     const firstStatus=firstDone?'✓ Participação registrada':state.cycle?.closed?'Interação encerrada':
       state.cycle?.personalPrompt&&!state.phaseI.next?'Falta registrar seu compromisso pessoal':state.phaseI?
-      state.phaseI.feedback.length+' de 4 respondidas · 0,25 ponto por acerto':
+      state.phaseI.feedback.length+' de 4 respondidas'+(state.unscored?' · Sem pontuação':' · 0,25 ponto por acerto'):
       state.question?'Responda à pergunta sobre os resultados':'Aguardando as questões da equipe';
     const release=state.cycle?.deadline&&!state.released?'Prazo das ações · '+dateLabel(state.cycle.deadline):state.releasedDate?'Liberada em '+dateLabel(state.releasedDate):
       state.releaseDate?'Previsão de liberação em '+dateLabel(state.releaseDate):'Data a definir pela gestão';

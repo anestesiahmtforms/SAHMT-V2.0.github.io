@@ -1,4 +1,4 @@
-import {functionalOnly} from '../src/activity-eligibility.js';
+import {participationBlocked,unscoredParticipant} from '../src/activity-eligibility.js';
 import {analyzeClosure,engagementView,gradeGroup,startClosure} from './indicator-engagement.js';
 import {criticalReview} from './critical-review.js';
 import {quarterFor,quarterEnded,quarterlyIndicators,quarterlyAccessPath,quarterlyDisplayFamily} from '../src/quarterly-catalog.js';
@@ -95,9 +95,9 @@ function view(row,actor,admin,receipt,now){
   const manage=mayManage(row,actor,admin);
   const item=({id,uid,name,text,stage,finishedAt,outcome,points,at})=>({
     id,name,text,stage,at,finishedAt,outcome,mine:uid===actor.uid,
-    ...(manage||uid===actor.uid?{points}:{}),canScore:manage&&uid!==actor.uid&&points==null
+    ...(manage||uid===actor.uid?{points}:{}),canScore:manage&&!unscoredParticipant(uid)&&uid!==actor.uid&&points==null
   });
-  return {...(functionalOnly(actor.uid,actor.scoredPolicy)?{functionalOnly:true}:{}),...masterView(row,manage,receipt),period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
+  return {...(participationBlocked(actor.uid,actor.scoredPolicy)?{functionalOnly:true}:{}),...(unscoredParticipant(actor.uid)?{unscored:true}:{}),...masterView(row,manage,receipt),period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
     releaseDate:row.releaseDate||null,releasedDate:row.releasedAt?localDateKey(new Date(row.releasedAt)):null,
     ...(manage?{today:localDateKey(new Date(now))}:{}),
     summary:manage||row.releasedAt?row.summary||'':'',
@@ -178,7 +178,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
     if(typeof period!=='string'||(!quarter&&!annual&&!/^20\d{2}-[12]$/.test(period))||!fields.every(k=>Object.hasOwn(input,k))||
       Object.keys(input).length!==fields.length+1)fail();
     const {uid}=actor,admin=!actor.participantOnly&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);
-    if(functionalOnly(uid,actor.scoredPolicy)&&['answer','ack','comment'].includes(op))denied();
+    if(participationBlocked(uid,actor.scoredPolicy)&&['answer','ack','comment'].includes(op))denied();
     if(quarter&&!quarterEnded(quarter,localDateKey(new Date(clock()))))fail('SATISFACTION_UNPUBLISHED',404);
     let reviewOnly=false;
     try{
@@ -265,6 +265,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       const titleFor=label=>quarter?quarter.title+' · '+quarter.label+' · '+label:annual?'Gestão de Pessoas · '+indicatorTitles[annual[2]]+' · '+annual[1]+' · '+label:
         'Satisfação do cliente · '+period.slice(-1)+'º semestre de '+period.slice(0,4)+' · '+label;
       const credit=async(kind,subject,id,label,cents,ruleVersion)=>{
+        if(unscoredParticipant(subject))return {at:now,points:0,ruleVersion:0};
         await guard.assertOpen('funcional/desempenho');
         const p=await policy(tx,kind,now);
         // The Central defines the total for one indicator. Each of four unique awards is a quarter.
@@ -307,16 +308,18 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         const saved={...receipt,period,uid,answers:[...answers,answer]};
         // Obligations read result.at. Partial attempts must never dismiss the banner.
         if(engaged){
+          if(!unscoredParticipant(uid)){
           if(!answers.length)m.started=(m.started||0)+1;
           m.stats??=questions.map(()=>({hits:0,total:0}));
           const position=row.phaseQuestion.items.findIndex(q=>q.prompt.trim()===questions[index].prompt);
           m.stats[position].total++;
           if(correct)m.stats[position].hits++;
           saveState();
+          }
         }else if(saved.answers.length===questions.length){
-          if(row.masterCycle){row.masterCycle.completed++;saveState();}
+          if(row.masterCycle&&!unscoredParticipant(uid)){row.masterCycle.completed++;saveState();}
           saved.result={at:now,points:saved.answers.reduce((sum,a)=>sum+a.earned,0)};
-        }else if(row.masterCycle&&!answers.length){
+        }else if(row.masterCycle&&!answers.length&&!unscoredParticipant(uid)){
           // Mark the first legacy answer so a concurrent bank revision cannot replace it.
           row.masterCycle.started=(row.masterCycle.started||0)+1;
           saveState();
@@ -349,7 +352,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(op==='ack'){
           if(receipt?.[stage])return respond();
           const ack=await credit(stage,uid,uid,'Ciência das ações de melhoria');
-          if(row.masterCycle){row.masterCycle.seen++;saveState();}
+          if(row.masterCycle&&!unscoredParticipant(uid)){row.masterCycle.seen++;saveState();}
           const saved={...receipt,period,uid,[stage]:ack};
           tx.set(...receiptKey,saved);
           return view(row,actor,admin,saved,now);
@@ -422,10 +425,10 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
           if(receipt.result||items.some(x=>x.uid===uid&&x.stage==='result'))stale();
           if((content.match(/\p{L}+/gu)||[]).length<4)fail('SATISFACTION_COMMITMENT');
           receipt.result={at:now,points:receipt.answers.reduce((n,a)=>n+a.earned,0)};
-          cycle.completed++;
+          if(!unscoredParticipant(uid))cycle.completed++;
           tx.set(...receiptKey,receipt);
         }
-        if(!add&&cycle)cycle.suggestions++;
+        if(!add&&cycle&&!unscoredParticipant(uid))cycle.suggestions++;
         if(items.length>=(add?30:300))fail('SATISFACTION_LIMIT');
         if(items.some(x=>x.text===content&&(add||x.uid===uid&&x.stage===stage)))fail('SATISFACTION_DUPLICATE',409);
         const person=add?await member(input.uid):{uid,name:display(actor.profile),stage};
@@ -455,6 +458,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         const item=items.find(x=>x.id===input.id);
         if(!item||kind==='action'&&!item.finishedAt)stale();
         if(item.uid===uid)fail('FI_ACTION_SELF_REVIEW');
+        if(unscoredParticipant(item.uid))denied();
         if(item.points!=null){
           if(item.points===points&&item.scoredBy===uid)return respond();
           stale();
