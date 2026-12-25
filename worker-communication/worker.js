@@ -7,7 +7,7 @@ import {createActivitySource} from './activity-source.js';
 import {createCommunicationHistoryDrive} from './history-drive.js';
 import {createCommunicationHistory} from './history-service.js';
 import {captureMonthlyPendingPenalties,monthlyPendingWindow} from './monthly-pending-penalties.js';
-import {checklistConferenceWindow} from './checklist-conference-schedule.js';
+import {checklistConferenceWindow,shouldNotifyChecklist} from './checklist-conference-schedule.js';
 const ORIGIN='https://anestesiahmtforms.github.io';
 function limitedFetch(action){let calls=0;return async (url,options)=>{
  const target=new URL(url),path=decodeURIComponent(target.pathname);
@@ -127,7 +127,9 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
     await history.recover();
    }
   },
-  async sendChecklistConference(day){return service.sendChecklistConference(day);}
+  async sendChecklistConference(day){
+   if(await shouldNotifyChecklist(day,env,fetchImpl))return service.sendChecklistConference(day);
+  }
  };
 }
 export function createCommunicationWorker({verify=verifyCommunicationActor,buildService}={}){

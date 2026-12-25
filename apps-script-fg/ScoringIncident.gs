@@ -103,6 +103,7 @@ function fgScoringIncidentCommand_(action,actorUid,data){
       return fgIncidentResult_([],{incident:fgIncidentView_(incident)});
     }
     const rule=fgScoringRuleForDay_(day,tx);
+    if(rule?.onDemand&&!incident)return fgIncidentResult_([],{available:true,onDemand:true,allowedKinds:[]});
     if(action==='incident-read'){
       const schedule=!incident&&rule?fgIncidentSchedule_(day,tx):null;
       const now=fgIncidentNow_();

@@ -20,15 +20,27 @@ function goodFridayKey(year) {
 }
 
 // Exceção pontual do Checklist, sem repetição anual. Vigências 3 e 4 da Central de Pontuação.
-export function checklistDemandPeriod(day) {
-  return isValidDateKey(day) && day >= '2026-12-24' && day <= '2027-01-03';
+export const initialDemandPeriod = Object.freeze({start:'2026-12-24', end:'2027-01-03'});
+
+export function checklistDemandPeriod(day, periods=[]) {
+  return isValidDateKey(day) && (day >= initialDemandPeriod.start && day <= initialDemandPeriod.end ||
+    periods.some(({start,end}) => day >= start && day <= end));
 }
 
-export function checklistScoringDayExemption(day) {
+export function validateDemandCalendar(calendar) {
+  if (!Number.isSafeInteger(calendar?.revision) || calendar.revision < 0 || !Array.isArray(calendar.periods) ||
+      calendar.periods.length > calendar.revision || calendar.periods.some((p,i) => typeof p?.start !== 'string' || typeof p.end !== 'string' || !isValidDateKey(p.start) || !isValidDateKey(p.end) ||
+        p.start > p.end || p.start <= (calendar.periods[i-1] || initialDemandPeriod).end)) {
+    throw Error('FG_DEMAND_UNAVAILABLE');
+  }
+  return calendar;
+}
+
+export function checklistScoringDayExemption(day, periods=[]) {
   if (!isValidDateKey(day)) throw new Error('FG_PERFORMANCE_DAY_INVALID');
   const weekday = new Date(day + 'T12:00:00Z').getUTCDay();
   if (weekday === 0 || weekday === 6) return 'WEEKEND';
   if (['08-15', '12-08'].includes(day.slice(5))) return 'LOCAL_HOLIDAY';
   if (nationalFixedHolidays.includes(day.slice(5)) || goodFridayKey(Number(day.slice(0, 4))) === day) return 'NATIONAL_HOLIDAY';
-  return checklistDemandPeriod(day) ? 'ON_DEMAND' : null;
+  return checklistDemandPeriod(day, periods) ? 'ON_DEMAND' : null;
 }

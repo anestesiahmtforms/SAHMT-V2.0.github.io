@@ -1,5 +1,5 @@
 const FG_SCIENCE_SECRET_PROPERTY='FG_SCIENCE_HMAC_SECRET';
-const FG_SCIENCE_ADMIN_ACTIONS_=['recover-scoring','rules-read','rules-draft','rules-publish','rules-preview','incident-read','incident-record','incident-correct'];
+const FG_SCIENCE_ADMIN_ACTIONS_=['recover-scoring','rules-demand-read','rules-demand-save','rules-demand-remove','rules-read','rules-draft','rules-publish','rules-preview','incident-read','incident-record','incident-correct'];
 
 function fgPrepareConference_(day,uid){
   checklistScienceAssertOperator_();
@@ -42,12 +42,12 @@ function fgConferenceProjection_(day){
 }
 
 function fgScienceAdministrativeReply_(request,secret){
-  const recovery=request.action==='recover-scoring';
-  if(!/^[^/\s\x00-\x1f]{1,128}$/.test(request.uid||'')||(!recovery&&request.email!=='wx2064@gmail.com')||
+  const recovery=request.action==='recover-scoring',demand=request.action.startsWith('rules-demand-');
+  if(!/^[^/\s\x00-\x1f]{1,128}$/.test(request.uid||'')||(!recovery&&!demand&&request.email!=='wx2064@gmail.com')||
     !request.data||typeof request.data!=='object'||Array.isArray(request.data))return ospReply_(request.nonce,'FG_WEBHOOK_DENIED',secret);
   const profile=evaluationGet_('users',request.uid),permissions=profile?.permissions||{};
   if(!evaluationActiveProfile_(profile,request.uid)||String(profile.email||'').toLowerCase()!==request.email||
-    !(profile.role==='administrador_app'||permissions.admin===true||(!recovery&&permissions.checklistManage===true))||(recovery&&Object.keys(request.data).length))return ospReply_(request.nonce,'FG_WEBHOOK_DENIED',secret);
+    !(profile.role==='administrador_app'||permissions.admin===true||(!recovery&&!demand&&permissions.checklistManage===true))||(recovery&&Object.keys(request.data).length))return ospReply_(request.nonce,'FG_WEBHOOK_DENIED',secret);
   let result;
   try{
     const activation=checklistScienceAssertOperator_();
@@ -55,7 +55,8 @@ function fgScienceAdministrativeReply_(request,secret){
     if(recovery){
       const work=fgRecoverOnDemand_(activation);
       result={code:work.code,data:{retry:work.retry,more:!!work.more}};
-    }else result=request.action.indexOf('rules-')===0
+    }else if(demand)result=fgDemandCommand_(request.action,request.uid,request.email,request.data);
+    else result=request.action.indexOf('rules-')===0
       ?fgScoringRulesCommand_(request.action,request.uid,request.data)
       :fgScoringIncidentCommand_(request.action,request.uid,request.data);
   }catch(error){

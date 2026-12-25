@@ -10,7 +10,7 @@ test('Checklist editor simulates a draft, saves a revision and displays confirme
     await page.route('https://fixture.test/**',async route=>{
       const name=new URL(route.request().url()).pathname.slice(1);
       if(!name)return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><section></section>'});
-      if(!['fg-scoring-center.js','fg-scoring-incident.js','communication-notice-text.js'].includes(name))return route.abort();
+      if(!['fg-scoring-center.js','fg-scoring-incident.js','checklist-calendar.js','schedule-date.js','communication-notice-text.js'].includes(name))return route.abort();
       await route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../src/'+name,import.meta.url),'utf8')});
     });
     await page.goto('https://fixture.test/');

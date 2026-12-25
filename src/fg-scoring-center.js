@@ -88,7 +88,7 @@ export async function mountChecklistRules(section,uid,legacy,current,request){
         const selection=++revision;
         host.replaceChildren();
         if(!incidentDate.validity.valid)return;
-        mountFgScoringIncident(host,uid,incidentDate.value,request,()=>current()&&selection===revision);
+        mountFgScoringIncident(host,uid,incidentDate.value,request,()=>current()&&selection===revision,data.demandPeriods);
       }
       incidentDate.max=data.day;
       incidentDate.addEventListener('input',selectDay);

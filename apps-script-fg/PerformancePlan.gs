@@ -40,6 +40,7 @@ function goodFridayKey(year) {
 
 function checklistScoringDayExemption(day, rule) {
   if (!isValidDateKey(day)) throw new Error('FG_PERFORMANCE_DAY_INVALID');
+  if (rule?.onDemand === true) return 'ON_DEMAND';
   const weekday = new Date(day + 'T12:00:00Z').getUTCDay();
   if ((rule?.exemptWeekends ?? true) && (weekday === 0 || weekday === 6)) return 'WEEKEND';
   if ((rule?.extraHolidays ?? ['08-15', '12-08']).includes(day.slice(5))) return 'LOCAL_HOLIDAY';

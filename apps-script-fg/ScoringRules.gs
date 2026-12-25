@@ -55,7 +55,8 @@ function fgScoringRuleForDay_(day,transaction){
     error.status=503;
     throw error;
   }
-  return {...values,version:version.version};
+  const onDemand=day>='2026-12-24'&&day<='2027-01-03'||fgDemandCalendar_(state).periods.some(function(p){return day>=p.start&&day<=p.end;});
+  return {...values,version:version.version,...(onDemand?{onDemand:true}:{})};
 }
 
 function fgScoringRulesPage_(state,day,before,transaction){
@@ -65,7 +66,7 @@ function fgScoringRulesPage_(state,day,before,transaction){
       publishedAt:row.publishedAt,publishedBy:row.publishedBy};
   });
   const active=fgScoringRuleForDay_(day,transaction);
-  return {day,revision:state?.revision??0,draft:state?.draft??null,versions,active,
+  return {day,demandPeriods:fgDemandCalendar_(state).periods,revision:state?.revision??0,draft:state?.draft??null,versions,active,
     nextBefore:rows.length>FG_SCORING_RULE_PAGE?versions[versions.length-1].effectiveDay:null};
 }
 
@@ -129,4 +130,66 @@ function fgScoringRulesCommand_(action,actorUid,data){
   });
   if(saved==='FG_RULE_CONFLICT'||saved==='FG_RULE_DATE')return code(saved);
   return {code:saved,data:fgScoringRulesPage_(evaluationGet_('fgScoringControl',FG_SCORING_RULE_ID),day)};
+}
+
+// O calendário é independente das versões de valores. Alterar a regra de pontos
+// nunca sobrescreve os períodos, e nenhuma exceção se repete no ano seguinte.
+function fgDemandCalendar_(state){
+  const periods=state?.demandPeriods??[], revision=state?.demandRevision??0;
+  if(!Number.isSafeInteger(revision)||revision<0||!Array.isArray(periods)||periods.length>revision||
+      periods.some(function(p,i){
+        return typeof p?.start!=='string'||typeof p.end!=='string'||!isValidDateKey(p.start)||!isValidDateKey(p.end)||
+          p.start>p.end||p.start<=(i?periods[i-1].end:'2027-01-03');
+      }))throw Error('FG_RULE_UNAVAILABLE');
+  return {periods,revision};
+}
+
+function fgDemandCommand_(action,uid,email,data){
+  const read=action==='rules-demand-read',remove=action==='rules-demand-remove';
+  if(!read&&!remove&&action!=='rules-demand-save')return {code:'FG_RULE_INVALID',data:null};
+  const fields=read?[]:remove?['revision','original']:['revision','original','start','end'];
+  const validDate=function(value){return typeof value==='string'&&isValidDateKey(value);};
+  const refuse=function(code){return {code,data:null};};
+  if(Object.keys(data).length!==fields.length||!fields.every(function(k){return Object.hasOwn(data,k);})||
+      (!read&&(!Number.isSafeInteger(data.revision)||data.revision<0||
+        ((remove||data.original!==null)&&!validDate(data.original))||
+        (!remove&&(!validDate(data.start)||!validDate(data.end)||data.end<data.start||data.end==='9999-12-31')))))
+    return refuse('FG_RULE_INVALID');
+  return checklistSourceTransaction_(function(tx){
+    const stop=function(code){return {writes:[],result:refuse(code)};};
+    const actor=evaluationGet_('users',uid,tx);
+    if(!evaluationActiveProfile_(actor,uid)||String(actor.email||'').toLowerCase()!==email||
+        !(actor.role==='administrador_app'||actor.permissions?.admin===true))return stop('FG_WEBHOOK_DENIED');
+    const state=evaluationGet_('fgScoringControl',FG_SCORING_RULE_ID,tx);
+    if(!state?.version)return stop('FG_RULE_UNAVAILABLE');
+    const day=checklistSaoPauloDay_();
+    const {periods,revision}=fgDemandCalendar_(state);
+    const reply=function(code,calendar,writes){return {writes,result:{code,data:{day,...calendar}}};};
+    if(read)return reply('FG_DEMAND_CALENDAR',{periods,revision},[]);
+    if(data.revision!==revision)return stop('FG_RULE_CONFLICT');
+    const original=periods.find(function(p){return p.start===data.original;});
+    if(data.original&&!original)return stop('FG_RULE_CONFLICT');
+    if(original&&(original.end<day||original.start<=day&&(remove||data.start!==original.start||data.end<day)))
+      return stop('FG_RULE_DATE');
+    const next=periods.filter(function(p){return p!==original;});
+    if(!remove){
+      if(data.start<day&&data.start!==original?.start)return stop('FG_RULE_DATE');
+      if(data.start<='2027-01-03'||next.some(function(p){return data.start<=p.end&&data.end>=p.start;}))
+        return stop('FG_RULE_OVERLAP');
+      if(data.start===day&&original?.start!==day&&
+          (evaluationGet_('fgPerformanceReceipts',day,tx)||evaluationGet_('fgScoringIncidents',day,tx)))
+        return stop('FG_RULE_DAY_SETTLED');
+      next.push({start:data.start,end:data.end});
+      next.sort(function(a,b){return a.start.localeCompare(b.start);});
+    }
+    const calendar={revision:revision+1,periods:next};
+    const published=evaluationGet_('fgScoringPublic','checklist-demand',tx);
+    if((published?.revision??0)!==revision)return stop('FG_RULE_UNAVAILABLE');
+    if(checklistSaoPauloDay_()!==day)return stop('FG_RULE_CONFLICT');
+    return reply('FG_DEMAND_SAVED',calendar,[
+      evaluationWrite_('fgScoringControl',FG_SCORING_RULE_ID,
+        {demandPeriods:next,demandRevision:calendar.revision,demandUpdatedBy:uid},state,['demandUpdatedAt']),
+      evaluationWrite_('fgScoringPublic','checklist-demand',calendar,published,[])
+    ]);
+  });
 }

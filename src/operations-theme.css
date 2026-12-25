@@ -453,3 +453,45 @@
     .app-shell.app-shell--checklist .module-view--checklist {padding-block:5px 7px}
   }
 }
+
+@media screen {
+  .app-shell.app-shell--checklist .module-view--checklist:has([data-checklist-demand]) {
+    --checklist-menu-reports:calc(3 * var(--checklist-menu-report) + 2 * var(--checklist-menu-report-gap));
+    overflow-y:auto;
+  }
+  .app-shell.app-shell--checklist .checklist-report-launchers:has([data-checklist-demand]) {
+    grid-template-rows:repeat(3,minmax(0,1fr));
+    min-height:var(--checklist-menu-reports);
+  }
+  .checklist-report-launchers>[data-checklist-demand] {
+    --op-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M7 3v4m10-4v4M8 15l3 3 5-5'/%3E%3C/svg%3E");
+  }
+  dialog.checklist-demand.sahmt-banner {width:min(94vw,31rem)}
+  .checklist-demand [hidden],.checklist-demand [data-periods]:empty,.checklist-demand p:empty {display:none!important}
+  .checklist-demand p,.checklist-demand strong {margin:0;text-align:center;text-wrap:pretty}
+  .checklist-demand p {font-size:.93rem;line-height:1.38}
+  .checklist-demand [data-periods] {display:grid;gap:10px}
+  .checklist-demand [data-periods]>div {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;
+    padding:12px;border:1px solid #bfd6de;border-radius:14px;background:#e6f4f2;color:#124a4e;text-align:center
+  }
+  .checklist-demand [data-periods] :is(strong,span,button:only-of-type){grid-column:1/-1}
+  .checklist-demand .demand-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,166px),1fr));gap:12px}
+  .checklist-demand label {display:grid;gap:6px;text-align:center;font-weight:700;min-width:0}
+  .checklist-demand input[type=date] {box-sizing:border-box;width:100%;min-height:46px;padding:8px 6px;font-size:1rem;color:#153b52;background:white;border:1px solid #8eb4c6;border-radius:10px}
+  .checklist-demand .demand-invalid {color:#a21d32}
+  .checklist-demand [role=status] {font-weight:700}
+  .checklist-demand button[type=submit]:disabled {opacity:.58}
+  @media(max-height:600px){
+    dialog.sahmt-banner.checklist-demand .sahmt-banner-body {padding-block:2px 4px;gap:6px}
+    .checklist-demand .sahmt-banner-controls [data-heading] {font-size:.9rem}
+    .checklist-demand .demand-fields label {gap:3px;font-size:.9rem}
+    .checklist-demand [data-periods]>div {font-size:.9rem}
+    .checklist-demand input[type=date] {min-height:40px}
+  }
+  @media(max-height:680px){
+    dialog.sahmt-banner.checklist-demand, .checklist-demand :is(.sahmt-banner-body,.sahmt-banner-controls,.demand-fields){gap:9px}
+    .checklist-demand [data-periods]>div{padding:7px}
+    .checklist-demand p {font-size:.875rem;line-height:1.28}
+  }
+}

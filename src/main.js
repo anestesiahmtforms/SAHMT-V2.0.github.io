@@ -404,7 +404,7 @@ function closeReportLive(kind, reason = 'close') {
   const waiter = reportWaiters.get(kind); if (waiter) settleReportWaiter(kind, waiter.key, false);
   if (kind === 'labels') { loadedLabelRecords = []; if (reason === 'close') document.querySelector('#label-report-results')?.replaceChildren(); }
   if (kind === 'events') { loadedEventReportRecords = []; eventReportSourceRecords = []; if (reason === 'close') document.querySelector('#event-report-results')?.replaceChildren(); }
-  if (kind === 'checklist') { checklistReportContext = null; checklistResponsibilityLive = null; checklistRotationLive = null; checklistConferenceLive = null; }
+  if (kind === 'checklist') { checklistDemandLive = null; checklistReportContext = null; checklistResponsibilityLive = null; checklistRotationLive = null; checklistConferenceLive = null; }
 }
 function invalidateChecklistSignature(message) {
   const dialog = document.querySelector('#checklist-confirmation-dialog');
@@ -443,8 +443,10 @@ function checklistConferenceCanOpen(scope) {
     !conference.fromCache && !conference.hasPendingWrites;
 }
 function checklistScienceDeadlinePassed(scope){return typeof fgChecklistEnabled!=='undefined'&&fgChecklistEnabled&&!isChecklistScienceOpen(scope.day);}
+let checklistDemandLive=null;
 const checklistByDemandLabel = 'Checklist por demanda';
-function checklistReportByDemand(day) {
+function checklistReportByDemand(day, scope) {
+  if(scope && checklistDemandLive?.key===scope.key && checklistDemandLive.onDemand)return true;
   return isValidDateKey(day) && checklistScoringDayExemption(day) !== null;
 }
 function updateChecklistResponsibilityUI() {
@@ -453,10 +455,12 @@ function updateChecklistResponsibilityUI() {
   const name = document.querySelector('#checklist-rotation-name');
   const rotation = checklistRotationLive?.key === scope.key ? checklistRotationLive : null;
   if (name) {
-    const byDemand = checklistReportByDemand(scope.day);
+    const byDemand = checklistReportByDemand(scope.day, scope);
+    const calendar=checklistDemandLive?.key===scope.key?checklistDemandLive:null;
     const selected = rotation?.rotation;
     name.classList.toggle('checklist-rotation-name--by-demand', byDemand);
-    name.textContent = byDemand ? checklistByDemandLabel : selected?.name
+    name.textContent = byDemand ? checklistByDemandLabel :
+      calendar?.pending ? 'Consultando calendário…' : calendar?.error ? 'Calendário indisponível. Reabra o relatório.' : selected?.name
       ? selected.name + (!rotation.current ? ' · aguardando atualização' : '')
       : rotation?.ready || rotation?.error ? (rotation.reason || 'Escalado indisponível para esta data.') : 'Consultando escala…';
   }
@@ -694,6 +698,20 @@ async function startReportLive(kind, options = {}) {
     reportPaintKeys.delete(kind); reportPayloads.delete(kind);
     if (!options.append) { scope.targetNode.innerHTML = '<p class="loading">Atualizando registros…</p>'; if (kind === 'events') loadedEventReportRecords = []; if (kind === 'labels') loadedLabelRecords = []; }
   }
+  if(kind==='checklist'){
+    checklistDemandLive=null;
+    if(scope.mode==='daily'&&typeof fgChecklistEnabled!=='undefined'&&fgChecklistEnabled&&
+       scope.day>'2027-01-03'&&!checklistReportByDemand(scope.day)){
+      const lookup=checklistDemandLive={key:scope.key,pending:true};
+      const finish=result=>{
+        if(lookup!==checklistDemandLive||!reportScopeCurrent(scope))return;
+        Object.assign(lookup,result,{pending:false});
+        updateChecklistResponsibilityUI();
+      };
+      void import('./checklist-demand.js').then(m=>lookup===checklistDemandLive&&reportScopeCurrent(scope)
+        ?m.readDemandDay(scope.uid,scope.day):false).then(onDemand=>finish({onDemand}),()=>finish({error:true}));
+    }
+  }
   const lease = startupReports.takeLive(scope.key);
   // Runtime owns the same controller before and after the startup lease handoff.
   void lease;
@@ -848,6 +866,10 @@ function canOpenRestrictedModule(route) {
 function canBrowseInactiveGovernanceFolder(folder) {
   return canUseGovernanceHub(session) && typeof operationalContentAllowed === 'function'
     && !operationalContentAllowed(folder);
+}
+
+function canConfigureChecklistDemand(){
+  return session.accountMode!=='team' && session.user?.emailVerified===true && can('admin') && canManageChecklistPermissions();
 }
 
 function canManageChecklistPermissions() {
@@ -1142,7 +1164,7 @@ function shellView() {
   const checklistQrAccessPending = route === 'checklist' && typeof fgChecklistEnabled !== 'undefined' && fgChecklistEnabled &&
     (!session.checklistProfileLoaded || Boolean(session.checklistProfileError));
   const checklistQrLauncher = checklistQrCanWrite || checklistQrAccessPending ? `<button class="checklist-qr-launcher" id="checklist-scan-qr" type="button" ${checklistQrCanWrite ? 'aria-label="Abrir leitor de QR Code"' : session.checklistProfileError ? 'data-retry-checklist-access aria-label="Verificar acesso ao leitor de QR Code"' : 'disabled aria-busy="true"'}><svg viewBox="0 0 64 64" role="img" aria-label="Imagem de QR Code"><path d="M5 5h20v20H5zM39 5h20v20H39zM5 39h20v20H5zM31 31h8v8h-8zM43 31h6v6h-6zM53 31h6v12h-6zM31 43h6v6h-6zM41 41h8v8h-8zM53 49h6v10h-6zM31 53h6v6h-6zM39 53h10v6H39z" fill="currentColor"/><path d="M10 10h10v10H10zM44 10h10v10H44zM10 44h10v10H10z" fill="var(--paper,#fffaf0)"/></svg><span>LER QR Code</span>${checklistQrCanWrite ? '' : `<small data-checklist-qr-access-status>${session.checklistProfileError ? 'Toque para verificar acesso novamente' : 'Verificando acesso…'}</small>`}</button>` : '';
-  const checklistReportLaunchers = route === 'checklist' ? `<div class="event-report-launchers checklist-report-launchers" aria-label="Relatórios do Checklist"><button type="button" data-checklist-report-launch="daily" disabled>RELATÓRIO DIÁRIO</button><button type="button" data-checklist-report-launch="monthly" disabled>RELATÓRIO MENSAL</button></div>` : '';
+  const checklistReportLaunchers = route === 'checklist' ? `<div class="event-report-launchers checklist-report-launchers" aria-label="Relatórios do Checklist"><button type="button" data-checklist-report-launch="daily" disabled>RELATÓRIO DIÁRIO</button><button type="button" data-checklist-report-launch="monthly" disabled>RELATÓRIO MENSAL</button>${session.checklistProfile && canConfigureChecklistDemand() ? '<button type="button" data-checklist-demand disabled>CHECKLIST POR DEMANDA</button>' : ''}</div>` : '';
   const checklistReportDialog = route === 'checklist' ? `<dialog class="checklist-report-dialog" id="checklist-report-dialog" aria-label="Relatórios do Checklist"><header class="checklist-report-dialog__header"><h2 id="checklist-report-title" tabindex="-1" autofocus>RELATÓRIO DIÁRIO - CHECKLIST</h2></header><div class="checklist-report-periods"><section class="checklist-report-calendar" id="checklist-day-control" ${checklistReportMode !== 'daily' ? 'hidden' : ''}><input id="checklist-report-day" type="date" value="${todayInputValue()}" max="${todayInputValue()}" aria-label="Data do relatório"><nav class="schedule-day-nav" aria-label="Navegar pelos dias do relatório"><button class="secondary-button" id="checklist-report-previous" type="button">Anterior</button><button class="primary-button" id="checklist-report-today" type="button">Hoje</button><button class="secondary-button" id="checklist-report-next" type="button">Próximo</button></nav></section><section class="checklist-report-month" id="checklist-month-control" ${checklistReportMode !== 'monthly' ? 'hidden' : ''}><label>MÊS DE REFERÊNCIA<input id="checklist-month" type="month" value="${todayInputValue().slice(0, 7)}" max="${todayInputValue().slice(0, 7)}"></label></section><p class="checklist-report-sync" id="checklist-report-sync" role="status" aria-live="polite"><span aria-hidden="true"></span> Aguardando relatório</p></div><div id="module-content" class="module-content checklist-report-content" aria-live="polite"><p class="loading">Abra o relatório para carregar as estações…</p></div><footer class="checklist-report-footer"><form method="dialog"><button class="secondary-button" type="submit">Voltar</button></form></footer></dialog>` : '';
   const pendingLabelShare = typeof pendingLabelImageShare === 'undefined' ? null : pendingLabelImageShare;
   const labelSharePanel = route === 'labels' && pendingLabelShare && pendingLabelShare.uid === session.user?.uid && (can('labelsWrite') || can('labelsManage')) ? `<section class="label-share-ready" aria-label="Imagem da etiqueta confirmada">
@@ -2254,6 +2276,21 @@ async function loadModule(route) {
       items=hasFinanceOnlyManagementAccess(session.profile)?items:[...areas.values()];
     }
     if (route === 'checklist') {
+      const demandLauncher=document.querySelector('[data-checklist-demand]');
+      if(demandLauncher){
+        demandLauncher.onclick=async()=>{
+          const uid=session.user?.uid;
+          const allowed=()=>session.user?.uid===uid&&currentRoute()==='checklist'&&canConfigureChecklistDemand();
+          if(!allowed()||demandLauncher.disabled)return;
+          demandLauncher.disabled=true;
+          try{
+            const [{openDemandDialog},{requestFgScoring}]=await Promise.all([import('./checklist-demand.js'),import('./fg-scoring-client.js')]);
+            openDemandDialog({launcher:demandLauncher,uid,allowed,request:requestFgScoring});
+          }catch{if(allowed()&&demandLauncher.isConnected)demandLauncher.textContent='Tentar abrir Checklist por demanda';}
+          finally{demandLauncher.disabled=false;}
+        };
+        demandLauncher.disabled=false;
+      }
       const reportDialog = document.querySelector('#checklist-report-dialog');
       reportDialog?.addEventListener('close', () => { checklistReportOpen = false; closeReportLive('checklist'); stopChecklistQrScanner(false); });
       const reportDay = document.querySelector('#checklist-report-day');
@@ -2787,7 +2824,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
           ? 'Cadastre ao menos uma estação vigente antes de revisar o relatório.'
           : '';
     const canPrepareSignature = dayMode === 'today' && applicableStations.length > 0 && conferenceReadiness.ready && !pendingChecklistWrites && !result.historyIncomplete && !result.truncated;
-    const byDemand = checklistReportByDemand(day);
+    const byDemand = checklistReportByDemand(day, scope);
     const signatureMarkup = `<footer class="checklist-confirmation-footer"><div class="checklist-rotation-summary"><span>ESCALADO</span><strong id="checklist-rotation-name"${byDemand ? ' class="checklist-rotation-name--by-demand"' : ''} role="status" aria-live="polite">${byDemand ? checklistByDemandLabel : 'Consultando escala…'}</strong></div><div class="checklist-confirmation-actions"><button class="secondary-button checklist-confirmation-button" id="checklist-signature-prepare" type="button" disabled><span>CONFERÊNCIA DO PRECEPTOR</span><strong id="checklist-conference-signer" hidden></strong></button></div></footer><div class="checklist-scoring-retry"><button class="secondary-button" id="checklist-retry-scoring" type="button" hidden>Reprocessar pontuação</button><small id="checklist-retry-scoring-status" role="status"></small></div><dialog class="checklist-confirmation-dialog" id="checklist-confirmation-dialog" aria-labelledby="checklist-confirmation-title"><header><h3 id="checklist-confirmation-title" tabindex="-1">CONFERÊNCIA DO PRECEPTOR</h3></header><p class="checklist-preceptor-name"><strong id="checklist-preceptor-name"></strong></p><p id="checklist-signature-status" class="record-meta" role="status" aria-live="polite">${signatureUnavailableReason}</p><div id="checklist-signature-preview"></div><footer class="checklist-confirmation-dialog__footer"><form method="dialog"><button class="secondary-button" type="submit">VOLTAR</button></form></footer></dialog>`;
     reconcileReportMarkup(content, `<div class="checklist-daily-layout"><div class="checklist-daily-notices">${result.recordsUnavailable ? '<p class="sync-state">Arsenais salvos neste aparelho. Os registros deste dia ainda não estão disponíveis; a conferência aguarda validação.</p>' : result.stale ? '<p class="sync-state">Sem conexão: exibindo os registros salvos neste aparelho.</p>' : ''}${result.historyIncomplete && !result.recordsUnavailable ? '<p class="sync-state">Sem conexão: o catálogo mudou desde a última consulta; algumas heranças podem estar ausentes.</p>' : ''}${dayMode === 'history' ? '<p class="sync-state">Data histórica: consulta somente; registros são feitos no Checklist de hoje.</p>' : ''}${summaryCards}</div>${stationGrid}${signatureMarkup}</div>`, {preserveSelectors: ['#checklist-confirmation-dialog[open]']});
     content.querySelectorAll('[data-checklist-select]').forEach((button) => button.onclick = () => {

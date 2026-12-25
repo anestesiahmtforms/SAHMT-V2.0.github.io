@@ -19,7 +19,7 @@ async function request(url,token,{method='GET',body}={}){
 
 async function tokenForEditor(){
   const path=resolve(process.env.USERPROFILE||'C:/Users/HYPER-IA','.clasprc.json');
-  const credentials=JSON.parse(await readFile(path,'utf8')).tokens?.default;
+  const credentials=JSON.parse(await readFile(path,'utf8')).tokens?.[process.argv.includes('--fg-owner')?'sahmt-fg-owner':'default'];
   demand(credentials?.client_id&&credentials?.client_secret&&credentials?.refresh_token,'FG_CLASP_SESSION_UNAVAILABLE');
   const response=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
     body:new URLSearchParams({client_id:credentials.client_id,client_secret:credentials.client_secret,
@@ -84,7 +84,7 @@ try{
       staged=true;
       const readback=await request(api+'/content',token);
       demand(identical(liveCandidate,readback.files),'FG_APPS_SCRIPT_CONTENT_READBACK_FAILED');
-      version=await request(api+'/versions',token,{method:'POST',body:{description:'Checklist FG · regras versionadas e recuperação de pontuação'}});
+      version=await request(api+'/versions',token,{method:'POST',body:{description:'Checklist FG · períodos por demanda, regras e recuperação de pontuação'}});
       const snapshot=await request(api+'/content?versionNumber='+version.versionNumber,token);
       demand(identical(liveCandidate,snapshot.files),'FG_APPS_SCRIPT_VERSION_CONTENT_MISMATCH');
     }finally{

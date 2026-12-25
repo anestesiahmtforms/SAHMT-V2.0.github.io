@@ -34,3 +34,17 @@ export function checklistConferenceWindow(timestamp) {
   if (parts.hour !== '08' || !isValidDateKey(day) || ['Sat', 'Sun'].includes(parts.weekday) || isNationalHoliday(day) || checklistDemandPeriod(day)) return null;
   return day;
 }
+
+// Na dúvida, não cobrar o escalado. A próxima execução das 8h pode tentar novamente.
+export async function shouldNotifyChecklist(day,env,fetchImpl=fetch){
+  if(!isValidDateKey(day)||checklistDemandPeriod(day))return false;
+  if(!/^[A-Za-z0-9_-]{43}$/.test(env.CHECKLIST_NOTICE_KEY||''))throw Error('COMM_CHECKLIST_CALENDAR_UNAVAILABLE');
+  const response=await fetchImpl('https://sahmt-fg-checklist.sahmt-fg-32d626bf.workers.dev/internal/v1/checklist-notice',{
+    redirect:'error',signal:AbortSignal.timeout(12000),
+    headers:{Authorization:'Bearer '+env.CHECKLIST_NOTICE_KEY}
+  });
+  if(!response.ok)throw Error('COMM_CHECKLIST_CALENDAR_UNAVAILABLE');
+  const result=await response.json();
+  if(result.day!==day||typeof result.notify!=='boolean')throw Error('COMM_CHECKLIST_CALENDAR_UNAVAILABLE');
+  return result.notify;
+}

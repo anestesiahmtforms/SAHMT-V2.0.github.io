@@ -31,8 +31,8 @@ export function incidentFormHtml({available,allowedKinds=[],incident,name,alread
  return html.join('');
 }
 
-export function mountFgScoringIncident(host,uid,day,request,current){
- if(checklistDemandPeriod(day)){
+export function mountFgScoringIncident(host,uid,day,request,current,periods=[]){
+ if(checklistDemandPeriod(day,periods)){
   host.textContent='Checklist por demanda · Dia sem pontuação ou penalidade por atraso ou ausência.';
   return;
  }
@@ -49,6 +49,7 @@ export function mountFgScoringIncident(host,uid,day,request,current){
   try{
    const {data:result}=await request(uid,action,{day,...data});
    if(!current())return;
+   if(result.onDemand){host.textContent='Checklist por demanda · Dia sem pontuação ou penalidade por atraso ou ausência.';return;}
    body.innerHTML=incidentFormHtml(result);
    status.textContent='';
    open.textContent='Atualizar registro de ausência ou atraso';
