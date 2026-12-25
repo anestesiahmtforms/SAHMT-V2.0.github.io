@@ -662,6 +662,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     const release=state.cycle?.deadline&&!state.released?'Prazo das ações · '+dateLabel(state.cycle.deadline):state.releasedDate?'Liberada em '+dateLabel(state.releasedDate):
       state.releaseDate?'Previsão de liberação em '+dateLabel(state.releaseDate):'Data a definir pela gestão';
     const secondStatus=!state.released?(indicators?'Aguardando o resultado das ações':'Aguarda liberação'):secondDone?'✓ Concluída':'Aguardando sua ciência';
+    if(state.functionalOnly){main.append(paper);return;}
     section.append(make('h3','INTERAÇÃO DA EQUIPE'),phase(phaseI,state.manage&&!state.question&&!state.phaseI?'questions':'participation',firstDone,
       state.manage&&!state.question&&!state.phaseI?'Publicar questões da Fase I':firstStatus,!state.manage&&!state.question&&!state.phaseI),
       phase(phaseII,state.manage?'manage':'actions',secondDone,release+' · '+(state.manage&&!state.released?(state.cycle?.personalPrompt?'Acompanhar ações':'Gerenciar ação e responsável'):secondStatus),!state.manage&&!state.released));

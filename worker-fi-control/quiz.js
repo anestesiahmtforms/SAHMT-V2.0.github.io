@@ -1,3 +1,4 @@
+import {functionalOnly} from '../src/activity-eligibility.js';
 import {randomInt, randomUUID, createHash} from 'node:crypto';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import {assignedInstitutionalGroup, institutionalAssignmentKey} from '../src/institutional-group.js';
@@ -207,6 +208,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
     else exact(input);
     if (isSystemOwnerEmail(actor.email)) denied();
     const uid = actor.uid;
+    if(functionalOnly(uid))return {state:'empty'};
     const progress = progressKey(uid);
     if (action === 'quiz.feedback') {
       // A timeout needs no bank read or write, even if the window has just closed.

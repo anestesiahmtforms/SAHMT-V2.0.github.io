@@ -1,3 +1,4 @@
+import {functionalOnly} from './activity-eligibility.js';
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDate,formatDisplayDateTime} from './date-format.js';
@@ -113,6 +114,7 @@ export function summarizeActivityScore(base,items,rules,from=base?.centralScorin
 
 export function buildActivityRanking(people,performance,rules,contributionTotals=new Map(),from){
   return people.flatMap(person=>{
+    if(functionalOnly(person.uid))return [];
     const group=recipientCategory(person)?.id;
     if(!group||!Object.hasOwn(rankingGroups,group))return [];
     const snapshot=performance.get(person.uid);

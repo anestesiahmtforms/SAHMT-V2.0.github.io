@@ -165,3 +165,12 @@ test('a média usa somente a pontuação consolidada do grupo e da publicação 
  assert.equal(activityFromRanking(rank(a,b),'substitute','a'),null);
  assert.equal(activityFromRanking({group:'team',rows:[a,b]},'team','a'),null);
 });
+
+test('Perfil exclusivamente funcional mostra a avaliação sem média ou extrato de atividades',()=>{
+ const data={functionalOnly:true,functionalPercentage:82,activityPercentage:5,activityPoints:-3,activityMaximum:40};
+ const html=renderFunctionalTotalPerformance(data);
+ assert.match(html,/DESEMPENHO FUNCIONAL/);
+ assert.match(html,/82%/);
+ assert.doesNotMatch(html,/data-fk-activities|data-fk-final|[Aa]tividades|pontos|÷/);
+ assert.match(renderFunctionalTotalPerformance({...data,functionalOnly:false}),/data-fk-activities/);
+});

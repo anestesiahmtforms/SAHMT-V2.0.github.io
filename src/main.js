@@ -1,3 +1,4 @@
+import {functionalOnly} from './activity-eligibility.js';
 import {moduleHost} from './module-host.js';
 import {phaseOneLink} from './phase-one-link.js';
 import {isPhaseOne,reportsFor,quarterPhase} from '../communication/phase-one.js';
@@ -1650,6 +1651,7 @@ async function loadModule(route) {
   function activityServices({uid,currentHub,surveyParticipant,professionalAllowed,epidemiologicalAllowed,requiredActivity=null,inRequiredRegistration=()=>false}){
     return {
       performSurvey:async(survey,action,response)=>{
+        if(functionalOnly(uid)&&action==='SUBMIT')throw Error('Perfil sem participação em atividades pontuadas.');
         const {callInstitutionalSurvey}=await import('./institutional-survey-client.js');
         const result=await callInstitutionalSurvey({uid,isCurrent:()=>currentHub()&&(action==='GET_PERFORMANCE'||surveyParticipant),survey,action,response});
         if(action==='SUBMIT'&&result?.accepted===true)window.dispatchEvent(new Event('communication:activity-completed'));
@@ -1669,6 +1671,7 @@ async function loadModule(route) {
         }});
       },
       performRegistration:async(kind,action,input,signal)=>{
+        if(functionalOnly(uid)&&['SUBMIT','SAVE'].includes(action))throw Error('Perfil sem participação em atividades pontuadas.');
         const {callRegistrationApi}=await import('./registration-client.js');
         const normalAccess=kind==='epidemiological'?epidemiologicalAllowed:professionalAllowed;
         // The registration services check current membership, including when an open
@@ -6461,7 +6464,7 @@ watchSession(next=>{
     checklistProfileLoadSequence++;
     next = {...next, checklistProfile:null, checklistProfileLoaded:false};
   }
-  sessionChanged(accountMode.update({...next,obligationBannerExempt:isObligationBannerExempt(next.user?.email)}));
+  sessionChanged(accountMode.update({...next,obligationBannerExempt:isObligationBannerExempt(next.user?.email)||functionalOnly(next.user?.uid)}));
   if (next.status === 'signed-in' && next.offline !== true && currentRoute()==='labels') void loadOwnLabelModuleProfile(next.user?.uid);
   if (next.status === 'signed-in' && next.offline !== true && currentRoute()==='checklist') void loadOwnChecklistModuleProfile(next.user?.uid);
   if(blocked&&!targetedAppUpdates.blocked)void render();

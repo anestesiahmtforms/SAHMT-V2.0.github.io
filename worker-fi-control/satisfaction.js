@@ -1,3 +1,4 @@
+import {functionalOnly} from '../src/activity-eligibility.js';
 import {analyzeClosure,engagementView,gradeGroup,startClosure} from './indicator-engagement.js';
 import {criticalReview} from './critical-review.js';
 import {quarterFor,quarterEnded} from '../src/quarterly-catalog.js';
@@ -96,7 +97,7 @@ function view(row,actor,admin,receipt,now){
     id,name,text,stage,at,finishedAt,outcome,mine:uid===actor.uid,
     ...(manage||uid===actor.uid?{points}:{}),canScore:manage&&uid!==actor.uid&&points==null
   });
-  return {...masterView(row,manage,receipt),period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
+  return {...(functionalOnly(actor.uid)?{functionalOnly:true}:{}),...masterView(row,manage,receipt),period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
     releaseDate:row.releaseDate||null,releasedDate:row.releasedAt?localDateKey(new Date(row.releasedAt)):null,
     ...(manage?{today:localDateKey(new Date(now))}:{}),
     summary:manage||row.releasedAt?row.summary||'':'',
@@ -165,6 +166,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
     if(typeof period!=='string'||(!quarter&&!annual&&!/^20\d{2}-[12]$/.test(period))||!fields.every(k=>Object.hasOwn(input,k))||
       Object.keys(input).length!==fields.length+1)fail();
     const {uid}=actor,admin=!actor.participantOnly&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);
+    if(functionalOnly(uid)&&['answer','ack','comment'].includes(op))denied();
     if(quarter&&!quarterEnded(quarter,localDateKey(new Date(clock()))))fail('SATISFACTION_UNPUBLISHED',404);
     let reviewOnly=false;
     try{

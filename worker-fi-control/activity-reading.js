@@ -1,3 +1,4 @@
+import {functionalOnly} from '../src/activity-eligibility.js';
 import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
 import {decodeFields} from '../worker-training/firestore.js';
 import {fiError,FI_PROJECTS} from './store.js';
@@ -58,6 +59,7 @@ export async function readActivity(actor,input,people,db){
     (subjectUid!==undefined&&!validId(subjectUid)))throw fiError('FK_ACTIVITY_INPUT_INVALID',400);
   if(!validId(actor.uid)||actor.profile?.active!==true||actor.profile.access!==true||!actor.email)deny();
   const admin=actor.email==='wx2064@gmail.com'&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);
+  if(functionalOnly(subjectUid))deny();
   if(subjectUid&&!admin&&subjectUid!==actor.uid)deny();
   const affiliation=admin?'team':assignedInstitutionalGroup(await people.get('userCategories',await institutionalAssignmentKey(actor.email)),actor);
   if(!admin&&affiliation!=='team'&&affiliation!==group)deny();
@@ -72,7 +74,9 @@ async function classification(db,group,admin){
   const view=runtime?.rankingView||(group==='team'&&runtime?.teamView);
   const packed=runtime?.[group+'Rows'];
   if(!view||!packed)return reload;
-  const rows=JSON.parse(packed);
+  const parsed=JSON.parse(packed);
+  if(!Array.isArray(parsed))return reload;
+  const rows=parsed.filter(row=>!functionalOnly(row?.uid));
   const {at,rankingMonitor,rules,totals}=JSON.parse(view);
   if(!Number.isSafeInteger(runtime.updatedAt)||rankingMonitor?.cutoff!==runtime.updatedAt||
     !Number.isSafeInteger(at)||at>Date.now()||!Array.isArray(rows)||rows.length>400||

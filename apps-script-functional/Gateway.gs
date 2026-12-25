@@ -165,6 +165,16 @@ function isEffectiveAssignment_(assignment, uid, email) {
   return fkInstitutionalGroup_(assignment, uid, email) === 'team';
 }
 
+function fkFunctionalOnly_(uid){
+  if(typeof uid!=='string'||uid.length!==28)return false;
+  let a=2166136261,b=5381;
+  for(const ch of uid){
+    a=Math.imul(a^ch.charCodeAt(0),16777619);
+    b=Math.imul(b,33)^ch.charCodeAt(0);
+  }
+  return a===1084999530&&b===-837903070;
+}
+
 function readActivityRanking_(input) {
   if(!['team','resident','substitute'].includes(input.group)||
      (input.subjectUid!==undefined&&!/^[A-Za-z0-9_-]{1,128}$/.test(input.subjectUid||'')))
@@ -217,6 +227,7 @@ function readActivityRanking_(input) {
   }
   function equal(field,value){return {fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:{stringValue:value}}};}
   var runtimePath='functionalPerformanceRuntime/current',watermark;
+  if(fkFunctionalOnly_(input.subjectUid))throw Error("FK_AUTH_DENIED");
   if(input.subjectUid){
     var metadata=UrlFetchApp.fetchAll([documentRequest(runtimePath),documentRequest('functionalPerformance/'+input.subjectUid)]);
     watermark=documentResult(metadata[0]);
@@ -357,6 +368,7 @@ function readActivityRanking_(input) {
   }
   var rules=catalogue(rulePlan,results[0]);
   var totals=catalogue(totalPlan,results[1]);
+  rows=rows.filter(function(member){return !fkFunctionalOnly_(member.uid);});
   var ranking={code:'FK_ACTIVITY_RANKING',group:input.group,centralScoringFrom:watermark?.centralScoringFrom??null,rankingMonitor:{
     cutoff:watermark?.updatedAt??null,publishedAt:watermark?.publishedAt??null,samples:watermark?.rankingSamples||{},
     ...fkRankingCheckState_(),...(checkFailed?{stage:'error'}:{})
@@ -415,6 +427,7 @@ function submitFunctionalSurvey_(payload) {
   if (!allowed || payload.cycle !== '2026' || typeof payload.faIdToken !== 'string') throw new Error('FK_SURVEY_INPUT_INVALID');
   var access = authorizeFaUser_(payload.faIdToken);
   if (access.group !== 'EQUIPE' && access.group !== 'ADMINISTRADOR') throw new Error('FK_SURVEY_ACCESS_DENIED');
+  if(fkFunctionalOnly_(access.uid))throw Error('FK_SURVEY_ACCESS_DENIED');
   var surveyFolder={climate:'funcional/pesquisas-institucionais/clima',stress:'funcional/pesquisas-institucionais/estresse-fadiga',epidemiological:'funcional/cadastro-epidemiologico'}[payload.survey];
   assertFunctionalFolderEnabled_(access,surveyFolder);
   var response = validateFunctionalSurveyResponse_(payload.survey, payload.response);
@@ -1821,7 +1834,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
   var credits=fkObligationCredits_(team,ledgers[2].rows,ledgers[0].rows||fbCredits,fbRevision,Date.parse(readTime));
   var maximum=0;
   totals.forEach(function(total,uid){
-    if(groups.get(uid)==='team')maximum=Math.max(maximum,total);
+    if(!fkFunctionalOnly_(uid)&&groups.get(uid)==='team')maximum=Math.max(maximum,total);
   });
   var detail=fkPerformanceDetails_(team,ledgers,refs);
   var last=PropertiesService.getScriptProperties();
@@ -1837,7 +1850,12 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
     writes.push.apply(writes,group);batchSize+=size;
   }
   team.forEach(function(uid){
-    var total=totals.get(uid);
+    var exempt=fkFunctionalOnly_(uid);
+    if(exempt){
+      credits.set(uid,[]);
+      detail.get(uid).forEach(function(section){section.entries=[];section.total=0;});
+    }
+    var total=exempt?0:totals.get(uid);
     var institutionalGroup=groups.get(uid);
     var detailPath=root+'functionalPerformanceDetails/'+uid;
     var detailRecord={uid:uid,updatedAt:updatedAt,sections:detail.get(uid)};
@@ -1846,7 +1864,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
       return entry.occurrenceMonth?sum+entry.points:sum;
     },0);
     var summary={uid:uid,institutionalGroup:institutionalGroup,total:total,updatedAt:updatedAt,obligationCredits:credits.get(uid)};
-    groupRows[institutionalGroup].push({...summary});
+    if(!exempt)groupRows[institutionalGroup].push({...summary});
     if(centralFrom)summary.centralScoringFrom=centralFrom;
     if(records.complete)summary.occurrencePoints=Number(occurrencePoints.toFixed(6));
     if(institutionalGroup==='team')summary.percentage=maximum>0?Math.max(0,Math.min(100,Math.round(total/maximum*100))):0;
