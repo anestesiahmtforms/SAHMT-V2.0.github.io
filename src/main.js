@@ -169,6 +169,11 @@ const userPermissions = [
   ['usersManage', 'Gerenciar acessos'], ['admin', 'Acesso administrativo total']
 ].filter(([permission])=>!fgChecklistEnabled||!['checklistRead','checklistWrite','checklistSign','checklistManage'].includes(permission));
 let session = {status: firebaseConfigured ? 'checking' : 'unconfigured'};
+const resetActivityColors=installActivityColors(document,()=>session,async(uid,year,signal)=>{
+  const {fiControlRequest}=await import('./fi-control-client.js');
+  if(signal.aborted||session.user?.uid!==uid)throw Error('SESSION_CHANGED');
+  return fiControlRequest('satisfaction.quarter.list',{year,progress:true},uid,{signal});
+});
 const folderSwitches=installFolderSwitches(app,()=>session);
 const accountMode = createAccountMode();
 const yearEndStartup=createYearEndStartup({enabled:deployment.target==='FA'&&YEAR_END_STARTUP_ENABLED,
@@ -6438,11 +6443,6 @@ async function loadOwnChecklistModuleProfile(uid) {
   }
   if (sequence === checklistProfileLoadSequence && currentRoute() === 'checklist' && session.status === 'signed-in' && session.user?.uid === uid) await render();
 }
-const resetActivityColors=installActivityColors(document,()=>session,async(uid,year,signal)=>{
-  const {fiControlRequest}=await import('./fi-control-client.js');
-  if(signal.aborted||session.user?.uid!==uid)throw Error('SESSION_CHANGED');
-  return fiControlRequest('satisfaction.quarter.list',{year,progress:true},uid,{signal});
-});
 watchSession(next=>{
   const blocked=targetedAppUpdates.blocked;
   targetedAppUpdates.setSession(next);
