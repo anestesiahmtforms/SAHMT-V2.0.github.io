@@ -50,7 +50,7 @@ function checkedIdentity(identity) {
  * Trusted, storage-independent domain service. transaction callbacks may retry;
  * they perform no external side effects and create all writes atomically.
  */
-export function createHtmlTrainingService({ store, now = Date.now, uuid = () => globalThis.crypto.randomUUID(), readingRequired = false } = {}) {
+export function createHtmlTrainingService({ store, readParticipation=async()=>({}), now = Date.now, uuid = () => globalThis.crypto.randomUUID(), readingRequired = false } = {}) {
   if (!store || !['get', 'list', 'transaction'].every(method => typeof store[method] === 'function')) throw new TypeError('TRAINING_STORE_REQUIRED');
 
   async function authorize(tx, identity, action) {
@@ -158,9 +158,10 @@ export function createHtmlTrainingService({ store, now = Date.now, uuid = () => 
     documentSize(input, 10000000);
     const timestamp = now(); if (!Number.isSafeInteger(timestamp) || timestamp < 0) throw new TypeError('TRAINING_CLOCK_INVALID');
     const publish = action === 'PUBLISH' ? publication(input) : null;
+    const participationPolicy=action.startsWith('CLINICAL_')?await readParticipation():null;
     const runId = action === 'BEGIN' ? identifier(uuid()) : null;
     return store.transaction(async tx => {
-      if(action.startsWith('CLINICAL_'))return clinicalEducation(tx,action,input,identity,timestamp);
+      if(action.startsWith('CLINICAL_'))return clinicalEducation(tx,action,input,identity,timestamp,participationPolicy);
       const auth = await authorize(tx, identity, action);
       if(action.startsWith('OBLIGATION_')){
         const exact=keys=>Object.keys(input).length===keys.length&&keys.every(k=>Object.hasOwn(input,k));

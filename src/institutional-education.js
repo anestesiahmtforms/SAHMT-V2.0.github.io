@@ -6,6 +6,7 @@ const stamp=value=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao
 const action=(key,label)=>'<button type="button" class="secondary-button" data-action="'+key+'">'+label+'</button>';
 function progress(item){
   const n=item.people.filter(p=>p.at!==null).length,total=item.people.length;
+  if(!total)return '<strong>Sem participantes habilitados</strong>';
   return '<strong>'+n+' de '+total+' presentes · '+Math.round(n/total*100)+'%</strong>'+
     '<progress max="'+total+'" value="'+n+'" aria-label="Participação"></progress><small>Pendentes · '+(total-n)+'</small>';
 }
@@ -82,7 +83,7 @@ export function renderAnnualReport(report){
 export function teamParticipation({items,today,manage}){
   const years=new Map();
   for(const item of items){
-    if(item.date>today)continue;
+    if(item.date>today||manage&&!item.people.length)continue;
     const year=item.date.slice(0,4);
     if(!years.has(year))years.set(year,new Map());
     const groups=years.get(year);
@@ -156,7 +157,7 @@ export function mountInstitutionalEducation(root,api,{team=false}={}){
     screen='list';
     show((team?'':renderAnnualReport(data.annual))+'<h3>Treinamentos com lista de presença</h3><div class="clinical-toolbar">'+(data.manage?action('create','Cadastrar treinamento'):'')+actionButton()+'</div>'+
       (data.items.length?data.items.map((t,i)=>'<article>'+description(t)+
-        (data.manage?progress(t)+action('open-'+i,'Acompanhar participação'):
+        (data.manage?progress(t)+(t.people.length?action('open-'+i,'Acompanhar participação'):''):
         '<strong>'+(t.ownAt===null?'Participação pendente':'Participação confirmada em '+stamp(t.ownAt))+'</strong>')+
         '</article>').join(''):'<p>Nenhum treinamento disponível.</p>')+(team?teamParticipation(data):''));
   }

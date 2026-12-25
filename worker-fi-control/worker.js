@@ -169,7 +169,10 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     }
     if(action==='contributions.review')return createGraContributionReviewer({fc,fk})(actor,input);
     if(actor.email==='wx2064@gmail.com'&&!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
-    return createFiContributionReader({stores:rt.contributionSources,people:rt.projections.FA,fk})(actor,input);
+    const page=await createFiContributionReader({stores:rt.contributionSources,people:rt.projections.FA,fk})(actor,input);
+    if(!page.items?.length||!rt.participationDb)return page;
+    const policy=await readPolicy(rt.participationDb);
+    return {...page,items:page.items.filter(item=>!functionalOnly(item.uid,policy))};
    }
    if(finalActions.has(action))return createFinalActionAcknowledgements({fc:rt.analysisSources,fk:rt.analysisScores,people:rt.participantGroups})(actor,action,input);
    if(analysisActions.has(action)){
@@ -196,7 +199,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'},json=(data,status=200)=>Response.json(data,{status,headers});
   const url=new URL(request.url);
   if(url.pathname==='/internal/obligation-policy'&&request.method==='POST'){
-   if(!env.FF_BANNER_POLICY_KEY||request.headers.get('Authorization')!=='Bearer '+env.FF_BANNER_POLICY_KEY)
+   if(![env.FF_BANNER_POLICY_KEY,env.FB_PARTICIPATION_KEY].some(key=>key&&request.headers.get('Authorization')==='Bearer '+key))
     return json({code:'FI_FORBIDDEN'},403);
    try{
     const members=await readPolicy(runtime(env,fetchImpl).participationDb);

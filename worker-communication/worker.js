@@ -118,7 +118,7 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
  const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation});
  return {
   execute:service.execute,consumePush:service.consumePush,
-  async captureMonthlyPendingPenalties(window){return captureMonthlyPendingPenalties(store,window);},
+  async captureMonthlyPendingPenalties(window){return captureMonthlyPendingPenalties(store,window,readParticipation);},
   async recoverHistory(){
    if(!history)return;
    let verified=false;

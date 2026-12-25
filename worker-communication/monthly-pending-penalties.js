@@ -22,10 +22,10 @@ export function monthlyPendingWindow(timestamp){
  return {month,cutoff};
 }
 
-export async function captureMonthlyPendingPenalties(store,{month,cutoff}){
+export async function captureMonthlyPendingPenalties(store,{month,cutoff},readParticipation=async()=>({})){
  if(await store.get(MONTHLY_PENDING_PENALTIES,month))return;
  const readTime=new Date(cutoff).toISOString();
- const scores=await readOverdueObligationScores(store,null,cutoff,{readTime});
+ const scores=await readOverdueObligationScores(store,null,cutoff,{readTime,policy:await readParticipation()});
  const byMember=new Map();
  for(const score of scores){
   if(!byMember.has(score.uid))byMember.set(score.uid,new Map());

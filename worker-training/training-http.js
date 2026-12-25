@@ -13,8 +13,17 @@ export function sharedRuntime(env){
  }
  return runtimes.get(env);
 }
+async function readParticipation(env){
+ if(!env.FB_PARTICIPATION_KEY)throw Error('TRAINING_POLICY_UNAVAILABLE');
+ const response=await fetch('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/internal/obligation-policy',{
+  method:'POST',headers:{Authorization:'Bearer '+env.FB_PARTICIPATION_KEY},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+ if(!response.ok)throw Error('TRAINING_POLICY_UNAVAILABLE');
+ const {members}=await response.json();
+ if(!members||typeof members!=='object'||Array.isArray(members))throw Error('TRAINING_POLICY_UNAVAILABLE');
+ return members;
+}
 function buildRuntime(env){
  const runtime=sharedRuntime(env);
- return runtime.training??=createHtmlTrainingService({store:runtime.store,now:Date.now,uuid:()=>crypto.randomUUID(),readingRequired:env.HTML_TRAINING_READING_REQUIRED==='true'});
+ return runtime.training??=createHtmlTrainingService({store:runtime.store,readParticipation:()=>readParticipation(env),now:Date.now,uuid:()=>crypto.randomUUID(),readingRequired:env.HTML_TRAINING_READING_REQUIRED==='true'});
 }
 export const trainingRoute={prefix:'TRAINING',max:8*1024*1024,flag:'HTML_TRAINING_ENABLED',build:buildRuntime};

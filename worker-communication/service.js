@@ -49,6 +49,20 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const used=operations?.requests||0,reads=operations?.reads||0,changes=operations?.changes||0;
   return {day:period.day,resetsAt:period.resetsAt,operations:{used,limit:COMMUNICATION_LIMITS.dailyOperations,reads,changes,unclassified:Math.max(0,used-reads-changes)},publications:{used:published,limit:COMMUNICATION_LIMITS.dailyPublications,remaining:Math.max(0,COMMUNICATION_LIMITS.dailyPublications-published)},minuteLimit:COMMUNICATION_LIMITS.minuteOperations};
  }
+ async function participationDetail(result){
+  const {message,recipients}=result;
+  if(!message?.activity||!result.recipientsRecorded)return result;
+  const policy=await readParticipation();
+  const eligible=recipients.filter(person=>{
+   const rule=participation(person.uid,policy);
+   return !rule.disabled&&(!rule.since||message.publishAt>rule.since);
+  });
+  const completed=eligible.filter(p=>p.status==='COMPLETED').length;
+  const pending=eligible.filter(p=>p.status==='PENDING').length;
+  const total=completed+pending;
+  return {...result,recipients:eligible,participation:{completed,pending,total,
+   percent:total?Number((completed*100/total).toFixed(2)):null}};
+ }
  async function eligibleForBanner(uid,published){
   const rule=participation(uid,await readParticipation());
   return !rule.disabled&&(!rule.since||published>rule.since);
@@ -568,7 +582,8 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    }
    if(!isEffective(subject))throw fail('COMM_FORBIDDEN',403);
    if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
-   const items=await activityRows(subject.uid,Promise.resolve([subject.uid]));
+   const rule=participation(subject.uid,await readParticipation());
+   const items=rule.disabled?[]:await activityRows(subject.uid,Promise.resolve([subject.uid]));
    return {uid:subject.uid,items:items.map(({uid:_uid,...score})=>score)};
   }
   if(action==='ACTIVITY_RANKING'){
@@ -579,9 +594,10 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    const groups=group==='team'?['team','resident','substitute']:
      ['resident','substitute'].includes(group)?[group]:[];
    if(!groups.length||(input.group&&!groups.includes(input.group)))throw fail('COMM_FORBIDDEN',403);
+   const policy=await readParticipation();
    const visibleGroups=input.group?[input.group]:groups;
    const list=Promise.all(visibleGroups.map(group=>store.eligibleRecipients(group))).then(groups=>groups.flat())
-    .then(profiles=>profiles.filter(row=>row.uid===row.id&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
+    .then(profiles=>profiles.filter(row=>row.uid===row.id&&!participation(row.uid,policy).disabled&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
    const [people,items]=await Promise.all([list,activityRows(undefined,list.then(rows=>rows.map(row=>row.uid)))]);
    const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:participantDisplayName(row.email,row.displayName?.trim()||'Nome não cadastrado'),
     institutionalGroup:row.institutionalGroup,items:[]}]));
@@ -610,7 +626,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
     if(m.activity)result.message={...result.message,dueAt:effectiveObligationDueAt(m,undefined,now())};
     const dispatch=await store.get('communicationDispatches',key);
     if(dispatch)result.message={...result.message,pushStatus:dispatch.status==='completed'?('Aceitos pelo provedor: '+(dispatch.accepted||0)+' · Falhas: '+(dispatch.failed||0)):'Processamento: '+dispatch.status};
-    return result;
+    return participationDetail(result);
    }
    if(!historyDrive)throw fail('COMM_NOT_FOUND',404);
    const archived=await historyDrive.readMessage({row:m?.history?.messageRow||input.historyRow});
@@ -622,7 +638,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
     const [receipt]=await personalReceipts(archived.audienceValue,[archived]);
     if(receipt?.readAt&&!recipients[0].readAt&&recipients[0].uid===archived.audienceValue)recipients[0].readAt=receipt.readAt;
    }
-   return {message:{...archived,...(m?.dueAt?{dueAt:m.dueAt}:{}),...(m?.activityTitle&&archived.activity?{activity:{...archived.activity,title:m.activityTitle}}:{})},recipients,recipientsRecorded:archived.recipientsRecorded,syncPending:false,serverNow:now()};
+   return participationDetail({message:{...archived,...(m?.dueAt?{dueAt:m.dueAt}:{}),...(m?.activityTitle&&archived.activity?{activity:{...archived.activity,title:m.activityTitle}}:{})},recipients,recipientsRecorded:archived.recipientsRecorded,syncPending:false,serverNow:now()});
   }
   if(['BOOTSTRAP','INBOX','REGISTER_DEVICE'].includes(action))await presence(input.installation,a);
   if(action==='USAGE')return usage();

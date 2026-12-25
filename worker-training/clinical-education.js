@@ -1,3 +1,4 @@
+import {participation} from '../src/activity-eligibility.js';
 import {clinicalPolicy,annualView} from '../src/clinical-annual.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import {assignedInstitutionalGroup} from '../src/institutional-group.js';
@@ -27,7 +28,11 @@ async function roster(tx){
   }).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
 }
 
-export async function clinicalEducation(tx,action,input,identity,now){
+export async function clinicalEducation(tx,action,input,identity,now,policyMembers={}){
+  const eligible=(member,when)=>{
+    const rule=participation(member,policyMembers);
+    return !rule.disabled&&(!rule.since||when>rule.since);
+  };
   const team=action.startsWith('CLINICAL_TEAM_');
   const collection=team?'clinicalTeamTrainings':'clinicalInstitutionalTrainings';
   const history=team?'clinicalTeamAttendanceHistory':'clinicalAttendanceHistory';
@@ -49,19 +54,20 @@ export async function clinicalEducation(tx,action,input,identity,now){
     const mine=t.people.find(p=>p.uid===uid);
     const summary={id,title,date,description,url,ownAt:mine?.at??null};
     if(!manage)return summary;
-    return {...summary,version:t.version,people:t.people.map(({uid,name,group,at})=>({uid,name,group,at}))};
+    return {...summary,version:t.version,people:t.people.filter(p=>eligible(p.uid,t.createdAt)).map(({uid,name,group,at})=>({uid,name,group,at}))};
   };
   if(action==='CLINICAL_LIST'){
     exact([]);
     const rows=await tx.list(collection,manage?[]:[{field:'audience',op:'ARRAY_CONTAINS',value:uid}],1000);
-    const annual=team?null:annualView(await tx.get('clinicalAnnualReports',clinicalPolicy.id),manage,uid);
-    return {manage,annual,today:today(now),items:rows.filter(t=>manage||t.people.some(p=>p.uid===uid))
+    const record=team?null:await tx.get('clinicalAnnualReports',clinicalPolicy.id);
+    const annual=annualView(record?{...record,people:record.people.filter(p=>eligible(p.uid,record.createdAt))}:null,manage,uid);
+    return {manage,annual,today:today(now),items:rows.filter(t=>manage||eligible(uid,t.createdAt)&&t.people.some(p=>p.uid===uid))
       .sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt-a.createdAt).map(view)};
   }
   if(!manage)denied();
   if(action==='CLINICAL_ROSTER'){
     exact([]);
-    return {people:await roster(tx)};
+    return {people:(await roster(tx)).filter(p=>eligible(p.uid,now))};
   }
   const id=identifier(input.id);
   const old=await tx.get(collection,id);
@@ -84,7 +90,7 @@ export async function clinicalEducation(tx,action,input,identity,now){
     }
     const directory=new Map((await roster(tx)).map(p=>[p.uid,p]));
     const people=audience.map(key=>{
-      if(!directory.has(key))invalid();
+      if(!directory.has(key)||!eligible(key,now))invalid();
       return {...directory.get(key),at:null};
     });
     const record={id,title,date,description,url,audience,people,createdAt:now,createdBy:uid,version:1};
@@ -99,7 +105,7 @@ export async function clinicalEducation(tx,action,input,identity,now){
   if(present.size!==input.present.length||input.present.some(key=>!old.audience.includes(key)))invalid();
   const changes=[];
   const people=old.people.map(p=>{
-    if((p.at!==null)===present.has(p.uid))return p;
+    if(!eligible(p.uid,old.createdAt)||(p.at!==null)===present.has(p.uid))return p;
     changes.push({uid:p.uid,present:present.has(p.uid)});
     return {...p,at:present.has(p.uid)?now:null};
   });

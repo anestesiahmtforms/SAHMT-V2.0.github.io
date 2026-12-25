@@ -209,3 +209,22 @@ test('A desativação impede convocações novas, pendências antigas e confirma
  assert.deepEqual((await pending()).items,[]);
  assert.equal((await preview()).recipients.length,1);
 });
+
+test('Participação ignora dispensados pendentes e concluídos sem mudar o histórico original',async()=>{
+ const policy={},f=fixture(undefined,()=>time,async()=>policy);
+ const activity={kind:'SURVEY',id:'climate',title:'Clima',cycle:'2026'};
+ const {previewId}=await f.call('PREVIEW_ACTIVITY',{activity,audience:'ALL'});
+ const id='activity-one';
+ await f.call('CREATE_ACTIVITY',{id,previewId,title:'Pesquisa obrigatória',description:'Responda ao ciclo',confirmed:true});
+ const snapshot=f.store.data.get('communicationMessageRecipients/'+id);
+ snapshot.items.push({...snapshot.items[0],uid:'two',status:'COMPLETED',completedAt:time});
+ const detail=()=>f.call('SENT_DETAIL',{id});
+ assert.equal((await detail()).participation.percent,50);
+ policy[participationKey('one')]={disabled:true};
+ const view=await detail();
+ assert.deepEqual(view.recipients.map(r=>r.uid),['two']);
+ assert.deepEqual(view.participation,{completed:1,pending:0,total:1,percent:100});
+ policy[participationKey('two')]={disabled:true};
+ assert.equal((await detail()).participation.percent,null);
+ assert.equal(snapshot.items.length,2);
+});

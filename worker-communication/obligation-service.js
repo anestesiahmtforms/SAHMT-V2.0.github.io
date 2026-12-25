@@ -44,7 +44,7 @@ function ownRow(snapshot,messageId,uid){
  return rows[0];
 }
 
-export async function readOverdueObligationScores(store,uids,serverNow,{readTime}={}){
+export async function readOverdueObligationScores(store,uids,serverNow,{readTime,policy={}}={}){
   // The recipient IDs and pending index are independent. Filter before reading any messages.
   const [members,current]=await Promise.all([uids,readTime?store.getAt(INDEX,'current',readTime):store.get(INDEX,'current')]);
   const subjects=members===null?null:new Set(members);
@@ -62,6 +62,8 @@ export async function readOverdueObligationScores(store,uids,serverNow,{readTime
    if(!Array.isArray(snapshots[i]?.items))throw unavailable();
    const deadlineAt=effectiveObligationDueAt(message,undefined,serverNow);
    for(const row of snapshots[i].items){
+    const rule=participation(row.uid,policy);
+    if(rule.disabled||rule.since&&message.publishAt<=rule.since)continue;
     if(row.status==='PENDING'&&(!subjects||subjects.has(row.uid))){
      items.push({uid:row.uid,kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),
       title:activity.title,deadlineAt,completedAt:null,status:'OVERDUE'});
@@ -247,5 +249,5 @@ export function createObligationService({store,source,history,saveActivity,resol
   }
   throw fail('COMM_INVALID_ACTION');
  }
- return Object.freeze({execute,reserveIndex,overdueScores:(uids,serverNow)=>readOverdueObligationScores(store,uids,serverNow)});
+ return Object.freeze({execute,reserveIndex,overdueScores:async(uids,serverNow)=>readOverdueObligationScores(store,uids,serverNow,{policy:await readParticipation()})});
 }

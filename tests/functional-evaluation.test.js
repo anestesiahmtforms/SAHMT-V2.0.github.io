@@ -16,7 +16,7 @@ const reviewers = [
 const roster = [...reviewers.map(person=>({...person,group:'team'})),{uid:'ana',name:'Ana',group:'team'},{uid:'bia',name:'Bia',group:'team'},
   {uid:'caio',name:'Caio',group:'substitute'},{uid:'duda',name:'Duda',group:'resident'}];
 
-function fixture({affiliations={},inactive=[],extraPeople=[],individualRetired=false}={}) {
+function fixture({affiliations={},inactive=[],extraPeople=[],individualRetired=false,disabled=[]}={}) {
   const people=[...roster,...extraPeople];
   const reviewerEmails={francisco:'wx2064@gmail.com',marcio:'marcio.henrique82@gmail.com',
     adriano:'adrianonevesdealmeida1966@gmail.com',leonardo:'bovino3.lf@gmail.com'};
@@ -46,6 +46,7 @@ function fixture({affiliations={},inactive=[],extraPeople=[],individualRetired=f
     readFaDocuments_: (token,paths)=>paths.map(path=>readFaDocument(token,path)),
     fkReadFaRoster_: ()=>[profiles,categories()],
     assertFunctionalFolderEnabled_() {},
+    fkScoredPolicy_:()=>({}),fkParticipation_:uid=>({disabled:disabled.includes(uid)}),
     fkSetting_: () => 'fake',
     getFkSnapshotAccessToken_: () => 'fake-token',
     functionalDosimetryBatchGet_: names => {
@@ -411,4 +412,14 @@ test('itens sem observação preservam o peso de cada gestor e o máximo de vint
   assert.equal(f.percentage('ana'),(4+2+3.5)/3*25);
   submit('ana','self',[3,3,3,3,3]);
   assert.equal(f.act('francisco','SELF_REPORT').members.find(person=>person.name==='Ana').questionnaireVersion,2);
+});
+
+test('A participação desativada sai da pendência de autoavaliação e do total da campanha',()=>{
+ const disabled=[],f=fixture({individualRetired:true,disabled});
+ f.publish('team');
+ const before=f.act('francisco','ADMIN').groups[0].total;
+ disabled.push('ana');
+ assert.equal(f.act('francisco','ADMIN').groups[0].total,before-1);
+ assert.equal(f.act('francisco','SELF_REPORT',{group:'team'}).members.some(p=>p.name==='Ana'),false);
+ assert.equal(f.act('ana','TASKS').tasks.some(p=>p.kind==='self'),false);
 });

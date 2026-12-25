@@ -587,7 +587,7 @@ test('splitting disabled ancestors requires a complete index but exact activatio
  assert.deepEqual((await h.exec('SET_FOLDER_ACCESS',{path:['ROPs'],enabled:true,expectedVersion:1},'admin')).folderAccess,{version:2,disabled:[]});
 });
 
-function clinicalFixture(){
+function clinicalFixture(policy={}){
   const store=memoryStore();
   const area=(managerUids)=>store.seed('managementAreas','area-coordenacao-clinica',{active:true,managerUids});
   area(['manager']);
@@ -597,7 +597,7 @@ function clinicalFixture(){
     store.seed('users',uid,{uid,id:uid,email,displayName:uid,active:uid!=='inactive',access:true,role:uid==='admin'?'administrador_app':'member'});
     store.seed('userCategories',uid,{uid,email,schemaVersion:1,identityStatus:'LINKED',memberCategories:['EFETIVO']});
   }
-  const service=createHtmlTrainingService({store,now:()=>Date.parse('2026-12-11T12:00Z')});
+  const service=createHtmlTrainingService({store,readParticipation:async()=>policy,now:()=>Date.parse('2026-12-11T12:00Z')});
   const run=(action,input={},uid='manager')=>service.execute('CLINICAL_'+action,input,identity(uid));
   const training={id:'session-1',title:'Qualidade',description:'Sala 1',date:'2026-12-11',url:'',audience:['participant']};
   return {store,area,run,training};
@@ -750,4 +750,26 @@ test('25 cursos preservam o teto dos 12 iniciais e individualizam as 13 presenç
   const mine=(await run('LIST',{},'other')).annual;
   assert.equal(mine.people.length,1);
   assert.doesNotMatch(renderAnnualReport(mine),/clinical-indices|25\/25/);
+});
+
+test('Participação da equipe ignora dispensados sem apagar as presenças anteriores',async()=>{
+ const {participationKey}=await import('../src/activity-eligibility.js');
+ const {teamParticipation,renderAnnualReport}=await import('../src/institutional-education.js');
+ const policy={}, {run,training,store}=clinicalFixture(policy);
+ const id='clinical-ead-2026';
+ store.seed('clinicalAnnualReports',id,{id,courses:Array.from({length:12},(_,i)=>String(i)),people:[
+  {uid:'participant',name:'Presente',group:'team',raw:12,credited:true},
+  {uid:'other',name:'Dispensado',group:'team',raw:0,credited:false}
+ ]});
+ const item=await run('TEAM_CREATE',{...training,audience:['participant','other']});
+ await run('TEAM_ATTENDANCE',{id:item.id,version:1,present:['participant']});
+ assert.match(teamParticipation(await run('TEAM_LIST')),/50%/);
+ policy[participationKey('other')]={disabled:true};
+ assert.match(teamParticipation(await run('TEAM_LIST')),/100%/);
+ const report=renderAnnualReport((await run('LIST')).annual);
+ assert.match(report,/100%/);assert.doesNotMatch(report,/Dispensado/);
+ policy[participationKey('participant')]={disabled:true};
+ const empty=teamParticipation(await run('TEAM_LIST'));
+ assert.doesNotMatch(empty,/NaN|Infinity|50%|100%/);
+ assert.ok((await store.get('clinicalTeamTrainings',item.id)).people.find(p=>p.uid==='participant').at);
 });

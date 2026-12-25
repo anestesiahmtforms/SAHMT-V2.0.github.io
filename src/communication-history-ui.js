@@ -76,13 +76,16 @@ export function openCommunicationHistory({root,client,render,status,report,isCur
     try{const result=await client.request('SENT_DETAIL',{id:item.id,...(item.historyRow?{historyRow:item.historyRow}:{})});if(!current()||!card.isConnected)return;
       const message=result.message;card.querySelector('.comm-message').innerHTML=linkedNoticeText(message.message||message.description||'');
       const dueAt=message.activity?(message.dueAt||(!item.historyRow||message.hasActivity?obligationDueAt(message):0)):0;
+      const stat=result.participation;
+      const progress=stat?'<p class="comm-note"><strong>Participação da equipe · '+
+        (stat.total?stat.percent.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%</strong><br>'+stat.completed+' de '+stat.total+' concluíram · '+stat.pending+' pendente(s)':'Sem participantes habilitados</strong>')+'</p>':'';
       const canChangeDeadline=dueAt>0&&message.status==='published'&&result.recipients.some(person=>person.status==='PENDING');
       container.innerHTML=`${message.activity?`<p>${esc(activityDescription(message.activity))}</p>`:''}
         ${dueAt?`<p>Prazo atual: <strong>${esc(communicationDate(dueAt))}</strong></p>`:''}
         <p>${result.syncPending?'Arquivamento pendente de sincronização.':'Sem sincronização pendente informada.'}</p>
         ${message.cancellationReason?`<p>Cancelamento: ${esc(message.cancellationReason)}</p>`:''}
         <p class="comm-note">Push: ${esc(message.pushStatus||'situação não registrada neste histórico')}.</p>
-        ${!result.recipientsRecorded?'<p>Destinatários e leituras: não registrado no envio original.</p>':`<h4>${result.recipients.length} destinatário(s) registrado(s) no envio</h4>
+        ${!result.recipientsRecorded?'<p>Destinatários e leituras: não registrado no envio original.</p>':`${progress}<h4>${result.recipients.length} ${stat?'destinatário(s) habilitado(s)':'destinatário(s) registrado(s) no envio'}</h4>
         <div class="comm-history-recipients">${result.recipients.map(person=>`<article class="comm-recipient-record"><h4 data-member-name data-member-group="${esc(person.institutionalGroup||'')}">${esc(person.displayName||person.email||person.uid)}</h4><p>${esc(person.email)} · ${esc(person.institutionalGroup)} · ${esc(person.uid)}</p><p>${esc(recipientStatus(person,message.activity))}</p><p>Mensagem aberta: ${person.readAt?esc(communicationDate(person.readAt)):'não registrada'}</p>${message.activity?`<p>Conclusão confirmada: ${person.completedAt?esc(communicationDate(person.confirmedAt||person.completedAt)):'não registrada'}</p>${person.sourceCompletedAt?`<p>Conclusão na origem: ${esc(communicationDate(person.sourceCompletedAt))}</p>`:''}${person.score!=null?`<p>Nota confirmada: ${esc(person.score)}</p>`:''}`:''}</article>`).join('')}</div>`}
         ${result.syncPending?'<button type="button" data-history-retry>REPETIR SINCRONIZAÇÃO</button>':''}
         ${canChangeDeadline?`<form data-update-activity-deadline data-due-at="${dueAt}">${activityDeadlineFields('Novo prazo a partir de agora')}<button type="submit">ALTERAR PRAZO</button></form>`:''}
