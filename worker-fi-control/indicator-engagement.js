@@ -77,9 +77,9 @@ export async function analyzeClosure(ai,uid,row,blocks,evidence=blocks){
   const issues=blocks.find(b=>b.layout==='causes')?.rows.slice(1).map(r=>r[0]);
   const context={indicador:identity,problemas:issues,participacao:s,
     evidencias:row.phaseQuestion.items.map(x=>x.explanation),analise:row.masterCycle.diagnosis||''};
-  // Use the three published measurements, never the year-to-date display or placeholder zeros.
-  const months=evidence.find(b=>b.type==='bars'&&b.rows?.some(r=>r.label==='Média mensal'))?.rows;
-  if(months&&row.period.startsWith('tri-'))context.meses=months.map(({label,value})=>({label,value}));
+  // Use the published measurements for this cycle, never the year-to-date display or placeholder zeros.
+  const months=evidence.find(b=>b.type==='bars'&&b.rows?.some(r=>['Média mensal','Média anual','Média do semestre'].includes(r.label)))?.rows;
+  if(months&&/^(tri|sem|ano)-/.test(row.period))context.meses=months.map(({label,value})=>({label,value}));
   const reply=await ai.model.generate({kind:'phaseClosure',period:row.period,context});
   usage=reply.usage;
   const parts=['compromissos','leitura','acompanhamento'].map(k=>reply.data?.[k]);

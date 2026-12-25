@@ -1,6 +1,8 @@
 export const qualityQuarterlyIndicatorIds=Object.freeze(['pesquisa-cultura-qualidade-seguranca','pesquisa-politica-comunicacao']);
 export const otherIndicatorPeriodicity=Object.freeze({
- 'mapa-de-risco':'semiannual',
+ 'mapa-de-risco':'annual',
+ 'pesquisa-cultura-qualidade-seguranca':'annual',
+ 'pesquisa-politica-comunicacao':'annual',
  'relatorios-trimestrais-de-seguranca':'quarterly',
  'plano-de-seguranca-do-paciente':'annual'
 });

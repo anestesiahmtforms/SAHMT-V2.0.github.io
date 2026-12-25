@@ -30,7 +30,11 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
    await page.waitForFunction(()=>typeof window.mount==='function');
    await page.evaluate(()=>window.mount(document.querySelector('#hub'),{
     access:{results:true,records:true,qmentum:true,clientSatisfaction:true,satisfactionResults:true,peopleIndicators:true},initialPanel:'records',isSurveySessionCurrent:()=>true,
-    showQuarters:async(host,current,family,id)=>window.quarters(host,{current,family,id,admin:true,restrictFamily:true,year:2026}),
+    showQuarters:async(host,current,family,id)=>window.quarters(host,{current,family,id,request:async(op,input)=>{
+     if(op.endsWith('monthly.save')){window.saved=input;return {row:input};}
+     if(op.endsWith('monthly.list'))return {rows:Array(12).fill(null)};
+     return {available:[]};
+    },admin:true,restrictFamily:true,year:2026}),
     openClientSatisfaction:async()=>({load:async()=>({feedback:{},report:{
      result:{period:'01/06/2026 a 31/07/2026',total:718,nps:90,promoters:515,neutral:36,detractors:10,
       monthlyScores:{june:87.96,july:90.51},answers:Array.from({length:6},()=>({yes:9,no:1}))},
@@ -65,21 +69,31 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
    await page.getByRole('button',{name:/Qualidade Assistencial/}).click();
    await check('qualityIndicators');
    for(const [name,panel] of [
+    ['Pesquisa da Cultura da Qualidade e Segurança','pesquisa-cultura-qualidade-seguranca'],
+    ['Pesquisa da Política de Comunicação','pesquisa-politica-comunicacao'],
     ['Mapa De Risco do SAHMT','mapa-de-risco'],
     ['Relatórios Trimestrais de Segurança','relatorios-trimestrais-de-seguranca'],
     ['Plano de Segurança do Paciente','plano-de-seguranca-do-paciente']
    ]){
     await page.getByRole('button',{name,exact:true}).click();
-    await check(panel);
-    assert.match(await page.locator('[data-indicator-heading]').innerText(),/QUALIDADE ASSISTENCIAL/);
-    const open=page.locator('.indicator-analysis-link');
-    if(viewport.height>=640)assert.ok(await open.evaluate(button=>button.getBoundingClientRect().bottom<=document.querySelector('[data-hub-back]').getBoundingClientRect().top));
-    await open.click();
-    assert.match(await page.locator('#quarter-title').innerText(),/Qualidade Assistencial/i);
-    const ranges={'mapa-de-risco':['1º semestre','2º semestre'],'relatorios-trimestrais-de-seguranca':['1º trimestre','2º trimestre','3º trimestre','4º trimestre'],'plano-de-seguranca-do-paciente':['Ano']};
-    assert.deepEqual(await page.locator('[data-q] option').allTextContents(),ranges[panel]);
-    await page.locator('[data-return]').click();
-    await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
+    const picker=page.locator('[data-mandatory-directory="quality"]');
+    assert.equal(await picker.locator('h2').innerText(),name);
+    assert.equal(await picker.locator('input[type=number]').count(),1);
+    assert.equal(await picker.locator('[data-mandatory-quarter]').count(),panel==='relatorios-trimestrais-de-seguranca'?4:1);
+    if(panel==='mapa-de-risco'){
+     await picker.locator('[data-mandatory-quarter]').click();
+     const report=page.locator('dialog.ip');
+     await report.getByText('Entrada de dados',{exact:true}).click();
+     await report.getByText(/Percentuais mensais de/).waitFor({timeout:5000});
+     assert.equal(await report.locator('[aria-label="Mês do registro"] option').count(),12);
+     await report.getByLabel('Percentual do mês').fill('72,5');
+     await report.getByText('Salvar percentual').click();
+     await report.getByText('Percentual salvo.',{exact:true}).waitFor({timeout:5000});
+     assert.equal(await page.evaluate(()=>window.saved.id),'mapa-de-risco');
+     assert.equal(await page.evaluate(()=>window.saved.percentage),72.5);
+     await report.locator('[data-return]').click();
+    }
+    await picker.locator('[data-return]').click();
     await check('qualityIndicators');
    }
    assert.equal(await page.getByRole('button',{name:'PESQUISA DE SATISFAÇÃO DOS CLIENTES - SAHMT',exact:true}).count(),0);
@@ -117,7 +131,7 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
    assert.equal(await page.locator('.indicator-analysis-link,.folder-extras').count(),0);
    assert.equal(await page.getByRole('button',{name:/Gestão Administrativa/}).count(),0);
    await page.getByRole('button',{name:/Práticas Organizacionais \(ROPs\)/}).click();
-   await page.getByRole('button',{name:/Estratégia Institucional/}).click();
+   await page.getByRole('button',{name:/Indicadores do Planejamento Estratégico/}).click();
    assert.deepEqual(await page.evaluate(()=>window.chosen.slice(1)),['rops','strategy']);
    assert.equal(await page.locator('[data-strategic-entry]').count(),0);
    await page.close();

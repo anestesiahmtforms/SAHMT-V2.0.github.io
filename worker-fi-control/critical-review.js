@@ -20,7 +20,7 @@ const change=(first,last)=>Math.abs(last-first)<1e-9?'a taxa ficou igual':
 export function priorPeriod(period){
  const item=quarterFor(period);
  if(item){
-  if(item.cadence==='semiannual')return item.q===2?periodKey(item,item.year,1):periodKey(item,item.year-1,1);
+  if(item.cadence==='semiannual')return 'sem-'+(item.q===2?item.year:item.year-1)+'-'+(item.q===2?1:2)+'-'+item.id;
   if(item.cadence==='annual')return periodKey(item,item.year-1,1);
   return quarterKey(item.year-Number(item.q===1),item.q===1?4:item.q-1,item.id);
  }
@@ -238,7 +238,7 @@ function quarterlyAnalysis(item,blocks){
  if(signal||worsening||previousWorse){
   const issue=institutionalSignal?'Meta institucional de '+goal(institutional)+' não atingida '+(unmet.length?'em '+unmet.map(m=>m.name).join(', '):'no consolidado'):
     worse.length?'Taxa fora da referência de '+target+' em '+worse.map(m=>m.name).join(', '):
-    outside(total)?(monthly?'Média mensal fora da referência':'Consolidado fora da referência'):previousWorse?'Variação desfavorável entre os trimestres':'Variação desfavorável entre '+first.name+' e '+last.name;
+    outside(total)?(monthly?'Média mensal fora da referência':'Consolidado fora da referência'):previousWorse?'Variação desfavorável entre os períodos':'Variação desfavorável entre '+first.name+' e '+last.name;
   problems.push(problem(issue,'O volume, o perfil dos casos ou a forma de registro podem ter mudado entre os meses.',
     probes[item.id]||'O que mudou no processo nos períodos em que o resultado foi menos favorável?'));
  }
@@ -250,7 +250,7 @@ function quarterlyAnalysis(item,blocks){
    !known&&percent(total)&&!provisional?'A referência pode ainda não ter sido pactuada.':
    'Pode haver pendências de conferência dos registros ou dos critérios de inclusão.',
    missing.length?'Houve casos elegíveis nos meses sem medição?':
-   (!signal&&!worsening&&!previousWorse&&probes[item.id])||'A equipe conferiu os registros e a base de cálculo dos três meses?'));
+   (!signal&&!worsening&&!previousWorse&&probes[item.id])||'A equipe conferiu os registros e a base de cálculo de todos os meses do período?'));
  }
  const criterion=institutionalSignal?'A prioridade é verificar os desvios da meta institucional e se eles se repetem entre os meses.':signal?'A prioridade considera quantos meses tiveram desvio e a distância até a referência de '+target+'.':
    worsening||previousWorse?'A tendência desfavorável merece investigação, mesmo quando a meta ainda é atendida.':
@@ -308,7 +308,7 @@ export async function criticalReview({fk,plans,row,blocks}){
     rank+priority+' A equipe ainda precisa confirmar as causas. Dê prioridade à que explicar mais ocorrências ou tiver maior impacto.'),
   label('Plano de ação'),
   ...phaseOneAction(row),
-  ...(detailed&&!row.releasedAt&&!row.masterCycle?.closedAt?[p('Revisar os registros do trimestre com a equipe. '+problems[0].check+' Registrar as conclusões e comparar os próximos resultados.')]:[]),
+  ...(detailed&&!row.releasedAt&&!row.masterCycle?.closedAt?[p('Revisar os registros do período com a equipe. '+problems[0].check+' Registrar as conclusões e comparar os próximos resultados.')]:[]),
   p(row.releasedAt?'A gestão já liberou o resultado das ações. Consulte a Fase II.':row.masterCycle?.closedAt?'A gestão encerrou as contribuições. As ações e a avaliação de eficácia serão apresentadas na Fase II.':'Depois das contribuições, a gestão avaliará as causas e definirá as ações com responsáveis, prazos e evidências. A Fase II apresentará os resultados após a liberação.'));
  return sections;
 }

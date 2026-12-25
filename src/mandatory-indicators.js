@@ -1,15 +1,15 @@
 import {QMENTUM_DISPLAY_TITLE} from './qmentum-catalog.js';
-import {quarterFor,quarterKey,quarterEnded,quarterlyIndicators,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
+import {quarterFor,periodOptions,periodKey,quarterEnded,quarterlyIndicators,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
 import {localDateKey} from './schedule-date.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 
-const titles={qmentum:QMENTUM_DISPLAY_TITLE,rops:'Práticas Organizacionais (ROPs)',strategy:'Estratégia e Resultados',quality:'Qualidade Assistencial'};
-const headings={qmentum:'INDICADORES OBRIGATÓRIOS · ANÁLISE TRIMESTRAL',rops:'PRÁTICAS ORGANIZACIONAIS · ANÁLISE TRIMESTRAL',strategy:'ESTRATÉGIA INSTITUCIONAL · ANÁLISE TRIMESTRAL',quality:'QUALIDADE ASSISTENCIAL · ANÁLISE TRIMESTRAL'};
+const titles={qmentum:QMENTUM_DISPLAY_TITLE,rops:'Práticas Organizacionais (ROPs)',strategy:'Indicadores do Planejamento Estratégico',quality:'Qualidade Assistencial'};
+const headings={qmentum:'INDICADORES OBRIGATÓRIOS · ANÁLISE TRIMESTRAL',rops:'PRÁTICAS ORGANIZACIONAIS · ANÁLISE TRIMESTRAL',strategy:'PLANEJAMENTO ESTRATÉGICO · ANÁLISE TRIMESTRAL',quality:'QUALIDADE ASSISTENCIAL'};
 
-export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,allowed=()=>true},prepare){
+export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,id:requestedId,allowed=()=>true},prepare){
  if(family==='others')family='quality';
- const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(family!=='quality'||item.periodicity==='quarterly')&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
+ const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(!requestedId||item.id===requestedId)&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
  const areas=new Map(catalog.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
  let area='';
  const doc=host.ownerDocument,dialog=doc.createElement('dialog'),session=new AbortController();
@@ -29,7 +29,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
  const close=()=>{session.abort();loading?.abort();child?.();dialog.close();dialog.remove();};
  const back=()=>{
   if(foot.inert)return;
-  if(selected){const id=selected.id;selected=null;directory();body.scrollTop=lastScroll;body.querySelector('[data-mandatory="'+id+'"]')?.focus({preventScroll:true});}
+  if(selected&&!requestedId){const id=selected.id;selected=null;directory();body.scrollTop=lastScroll;body.querySelector('[data-mandatory="'+id+'"]')?.focus({preventScroll:true});}
   else if(area){const key=area;area='';directory();body.querySelector('[data-folder="'+key+'"]')?.focus();}
   else{close();exit?.();}
  };
@@ -42,13 +42,13 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
   for(const u of records.units)unit.append(Object.assign(make('option',u.name||u.unitId),{value:u.unitId}));
   unit.setAttribute('aria-label','Unidade');
   if(records.units.length>1)container.append(unit);
-  const open=async q=>{
+  const open=async (q,tool)=>{
    const ticket=version;
    if(!live()||body.inert||!initial&&!body.querySelector('input').reportValidity())return;
    body.inert=foot.inert=true;
    status.textContent='Carregando registros…';
    try{
-    await records.open(initial?null:selected.id,initial?Math.max(2026,currentSahmtYear()):year,q,unit.value);
+    await records.open(initial?null:selected.id,initial?Math.max(2026,currentSahmtYear()):year,q,unit.value,...(tool?[tool]:[]));
     status.textContent='';
    }catch{if(live()&&ticket===version)status.textContent='Não foi possível consultar os registros da unidade. Tente novamente.';}
    finally{body.inert=foot.inert=false;}
@@ -57,6 +57,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
   entry.dataset.recordsEntry='';
   container.append(entry,status);
   if(initial)return;
+  for(const [action,caption] of records.tools||[])container.append(button(caption,()=>open(0,action),'sat-secondary'));
   const sheet=records.sheet(selected.id);
   if(sheet)container.append(Object.assign(make('a','Ficha técnica'),{href:sheet,target:'_blank',rel:'noopener noreferrer'}));
   if(selected.id!=='fasting'){
@@ -114,11 +115,11 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
    function setup(item){
     child=prepare(item,()=>{child=null;if(active())refresh();});
    }
-   for(let q=1;q<=4;q++){
-    const item=quarterFor(quarterKey(year,q,selected.id));
+   for(const {index:q,label} of periodOptions(selected)){
+    const item=quarterFor(periodKey(selected,year,q));
     const ended=year<=2099&&item&&quarterEnded(item,today);
-    const b=button(q+'º trimestre',null);
-    b.dataset.progressYear=year;b.dataset.indicatorProgress='period:'+quarterKey(year,q,selected.id);
+    const b=button(selected.periodicity==='annual'?'Abrir '+selected.title:label,null);
+    b.dataset.progressYear=year;b.dataset.indicatorProgress='period:'+periodKey(selected,year,q);
     b.dataset.mandatoryQuarter=q;b.disabled=true;
     if(!ended)b.append(make('small',(family==='others'||family==='quality')&&admin?'Em andamento · Lançar dados':'Inativo'));
     buttons.push({item,b,ended});quarters.append(b);
@@ -142,7 +143,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
     if(admin&&!reviewOnly&&buttons.some(({item})=>item&&available.includes(item.period))){
      const manage=make('details');manage.append(make('summary','Gerenciar publicações'));
      for(const {item} of buttons)if(item&&available.includes(item.period))
-      manage.append(button(item.q+'º trimestre · Revisar publicação',()=>setup(item),'sat-secondary'));
+      manage.append(button(item.label+' · Revisar publicação',()=>setup(item),'sat-secondary'));
      quarters.append(manage);
     }
    }).catch(error=>{
@@ -164,6 +165,8 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
   heading.focus({preventScroll:true});
   refresh();
  }
- directory();dialog.showModal();heading.focus({preventScroll:true});
+ if(requestedId)selected=catalog[0];
+ if(selected)periods();else directory();
+ dialog.showModal();heading.focus({preventScroll:true});
  return close;
 }

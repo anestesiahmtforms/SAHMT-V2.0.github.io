@@ -184,7 +184,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
   mode='prints';const selected={unitId,year,month,period:periodKey(year,month)};show('ENTRADA POR PRINTS','<div data-qm-print-host></div>',{back:returnToEntry});
   printCleanup=mountQmentumPrintInput(modal.querySelector('[data-qm-print-host]'),{unitId,period:selected.period,client:repo.prints,isCurrent:()=>current()&&mode==='prints',onSaved:()=>{void run(async()=>{await load({unitId:selected.unitId,year:selected.year,month:selected.month});if(current()){dismiss();notice('Importação conferida e confirmada no FC.');}});}});
  };
- const openTool=action=>{switch(action){case 'prints':return printInput();case 'dashboard':return dashboard();case 'history':return history();case 'config':if(manager)return config();break;case 'import':if(manager)return importer();break;}};
+ const openTool=action=>{switch(action){case 'prints':if(manager&&repo.prints)return printInput();break;case 'dashboard':return dashboard();case 'history':return history();case 'config':if(manager)return config();break;case 'import':if(manager)return importer();break;}};
  const returnToEntry=()=>renderEntrySelection(month);
  const renderEntrySelection=(selectedMonth=year===todayYear?todayMonth:month)=>{
   mode='entry-selection';
@@ -193,13 +193,9 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
    <label class="qm-field">Mês<select data-entry-month>${FULL_MONTHS.map((label,index)=>`<option value="${index+1}"${selectedMonth===index+1?' selected':''}>${label}</option>`).join('')}</select></label>
   </div><div class="qm-banner__actions">
    ${button('manual-entry','Entrada Manual')}
-   ${button('fasting-entry','Jejum pré-operatório')}
+
    ${button('scan-image','Escanear Imagem')}
-  </div><details class="qm-entry-options"><summary>Histórico e outras opções</summary><div class="qm-actions">
-   ${button('history','Histórico')}${button('dashboard','Painel e exportação')}
-   ${manager?button('import','Importar XLSX')+button('config','Definições e metas'):''}
-   ${manager&&repo.prints?button('prints','Importação histórica de imagens'):''}
-  </div></details>`,{showPeriod:false,banner:true});
+  </div>`,{showPeriod:false,banner:true});
   const yearSelect=modal.querySelector('[data-entry-year]');
   yearSelect.value=String(year);
   attachYearPicker(yearSelect,{currentYear:todayYear});
@@ -219,7 +215,7 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
     monthlyPreview=null;
    }
    const action=node.dataset.qmAction;
-   if(action==='fasting-entry')return renderFasting(selectedMonth);
+
    if(action==='manual-entry')return renderEntry();
    if(action==='scan-image'){
     if(manager&&record?.status!=='CLOSED')return renderImageScanner();
@@ -546,13 +542,17 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  if(showQuarter){
   root.querySelector('.qm-module').hidden=true;
   closeQuarter=await showQuarter({records:{units:context.units,sheet:qmentumTechnicalSheetUrl,
-   async open(id,selectedYear,quarter,selectedUnit){
+   tools:[['history','Histórico de versões'],['dashboard','Painel e exportação'],
+    ...(manager?[['import','Importar XLSX'],['config','Definições e metas']]:[]),
+    ...(manager&&repo.prints?[['prints','Importação histórica de imagens']]:[])],
+   async open(id,selectedYear,quarter,selectedUnit,tool){
     if(busy||!current()||!remember())return;
     opener=null;
     busy=true;
     try{
      if(!await load({year:selectedYear,unitId:selectedUnit,latestMonth:true})||!current())return;
-     if(quarter)await quarterly(id,quarter,selectedYear);
+     if(tool)await openTool(tool);
+     else if(quarter)await quarterly(id,quarter,selectedYear);
      else if(id==='fasting')renderFasting(month);
      else if(id)renderEntrySelection(month);
      else renderEntrySelection();

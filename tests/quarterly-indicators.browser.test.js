@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {chromium,webkit} from 'playwright';
+import {monthlyMean} from '../src/quarterly-months.js';
+import {quarterFigures} from '../src/quarterly-figures.js';
 import {quarterlyRates} from '../src/quarterly-source.js';
 import {quarterFor,quarterlyIndicators,quarterlyDisplayFamily,quarterlyAccessPath} from '../src/quarterly-catalog.js';
 
@@ -146,4 +148,14 @@ for(const browserType of [chromium,webkit])test('Rascunho trimestral e participa
  await page.getByRole('button',{name:'Voltar'}).click();
  assert.equal(await page.locator('dialog[open]').count(),0);
  assert.deepEqual(errors,[]);
+});
+
+test('a média anual considera os doze meses e mantém o histórico semestral',()=>{
+ const annual=quarterFor('ano-2026-mapa-de-risco');
+ const values=[0,0,0,100,100,100,100,100,100,100,100,100];
+ assert.equal(monthlyMean(values),75);
+ assert.equal(monthlyMean(values.slice(0,6)),50);
+ assert.equal(monthlyMean([...values.slice(0,11),null]),null);
+ assert.ok(quarterFigures(annual,values).some(b=>b.rows?.some(r=>r.label==='Ano 2026'&&r.value===75)));
+ assert.equal(quarterFor('sem-2026-2-mapa-de-risco').legacyPeriod,true);
 });

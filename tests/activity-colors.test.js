@@ -38,3 +38,19 @@ test('a cor acompanha o compromisso, a ciência e o encerramento do gestor',asyn
  assert.equal(await color(true),'green');
  assert.doesNotMatch(JSON.stringify(await read(true)),/choice|teste|uid/);
 });
+
+test('quatro indicadores ativos, incluindo um sem publicação, determinam a cor da pasta',()=>{
+ const expected=['a','b','c','d'].map(id=>({id,family:'quality'}));
+ const rows=expected.slice(0,3).map(item=>({...item,first:'green',second:'green'}));
+ const color=()=>progressFor(rows,'family:quality',expected);
+ assert.equal(progressFor([],'family:quality',expected),'red');
+ assert.equal(color(),'yellow');
+ assert.equal(progressFor(rows,'id:d',expected),'red');
+ assert.equal(progressFor(rows,'id:a',expected),'green');
+ rows.push({...expected[3],first:'yellow',second:'red'});
+ assert.equal(color(),'yellow');
+ rows[3].first='green';
+ assert.equal(color(),'yellow');
+ rows[3].second='green';
+ assert.equal(color(),'green');
+});

@@ -210,13 +210,14 @@ export function createStrategicIndicatorController({openRepository,isCurrent,onC
     </form>
    </section>`;
   },
-  bind(host,{year,indicatorId=null,quarter=null}){
+  bind(host,{year,indicatorId=null,quarter:initialQuarter=null,getQuarter=()=>initialQuarter}){
    lastHost=host;
    if(!entry){
     const button=host.querySelector('[data-strategic-entry]');
     if(button)button.onclick=()=>{
      if(!indicators.length||!canWrite||!current())return;
      if(!getIndicator(indicatorId))indicatorId=null;
+     const quarter=getQuarter();
      const selectedQuarter=entryScope==='strategic'?(Number.isInteger(quarter)&&quarter>=1&&quarter<=4?quarter:Math.ceil(Number(localDateKey(now).slice(5,7))/3)):null;
      const firstMonth=selectedQuarter?(selectedQuarter-1)*3+1:1,lastMonth=selectedQuarter?firstMonth+2:12;
      const currentMonth=Number(localDateKey(now).slice(5,7));

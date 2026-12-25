@@ -37,7 +37,7 @@ export const governancePanels={
   {label:'PRIMEIRO SEMESTRE - 2026',icon:'calendar',panel:'clientSatisfaction2026',access:'clientSatisfaction'}
  ]},
  clientSatisfaction2026:{title:'PRIMEIRO SEMESTRE - 2026',icon:'results',parent:'clientSatisfaction',access:'clientSatisfaction'},
- strategicIndicators:{title:'Estratégia e Resultados',icon:'indicators',parent:'results',access:'records',
+ strategicIndicators:{title:'Indicadores do Planejamento Estratégico',icon:'indicators',parent:'results',access:'records',
   items:strategicIndicators.map(({id,title})=>({label:title,icon:'indicators',panel:id,access:'records'}))},
  ...Object.fromEntries(strategicIndicators.map(({id,title})=>[id,{
   title,icon:'indicators',parent:'strategicIndicators',access:'records'
@@ -46,7 +46,7 @@ results:{title:'Painel de Indicadores SAHMT',icon:'results',parent:'home',items:
   {label:'Qualidade Assistencial',subtitle:'Pesquisas, riscos e segurança do paciente',icon:'quality',panel:'qualityIndicators',access:'satisfactionResults'},
   {label:'Gestão Administrativa',subtitle:'Pessoas, processos e desenvolvimento',icon:'climate',route:'modulo/indicadores-pessoas',access:'peopleIndicators'},
   {label:QMENTUM_DISPLAY_TITLE,subtitle:'Obrigatórios · qualidade e segurança',icon:'essential',route:'qmentum',access:'qmentum',participantRoute:'qmentum-team'},
-  {label:'Estratégia Institucional',subtitle:'Metas e resultados do planejamento',icon:'strategy',panel:'strategicIndicators',access:'records'},
+  {label:'Indicadores do Planejamento Estratégico',subtitle:'Metas e resultados do planejamento',icon:'strategy',panel:'strategicIndicators',access:'records'},
   {label:'Práticas Organizacionais (ROPs)',subtitle:'Segurança e conformidade',icon:'practice',panel:'ropIndicators',access:'records'}
  ]},
  qualityIndicators:{title:'Qualidade Assistencial',icon:'results',parent:'results',access:'satisfactionResults',items:[
@@ -55,7 +55,7 @@ results:{title:'Painel de Indicadores SAHMT',icon:'results',parent:'home',items:
   ...safetyIndicators.map(([panel,label,icon])=>({label,subtitle:otherPeriodLabels[otherIndicatorPeriodicity[panel]],icon,panel,access:'clientSatisfaction'}))
  ]},
  ...Object.fromEntries(qualityQuarterlyIndicators.map(([panel,title,icon])=>[panel,{
-  title,icon,parent:'qualityIndicators',access:'satisfactionResults',periodicity:'quarterly',message:'Consulte os resultados e as Fases I e II no fluxo trimestral abaixo.'
+  title,icon,parent:'qualityIndicators',access:'satisfactionResults',periodicity:otherIndicatorPeriodicity[panel],message:'Consulte os resultados e as Fases I e II do ano selecionado.'
  }])),
  ...Object.fromEntries(safetyIndicators.map(([panel,title,icon])=>[panel,{
   title,icon,parent:'qualityIndicators',access:'clientSatisfaction',periodicity:otherIndicatorPeriodicity[panel],
@@ -129,5 +129,5 @@ const governanceFolderLabels=Object.fromEntries(
  ]).filter(([id])=>id&&id!=='fi-control')
 );
 governanceFolderLabels['indicadores/satisfacao-cliente']='Qualidade Assistencial';
-governanceFolderLabels['registros/estrategicos']='Estratégia Institucional';
+governanceFolderLabels['registros/estrategicos']='Indicadores do Planejamento Estratégico';
 export const governanceFolderCatalog=Object.freeze(governanceFolderLabels);

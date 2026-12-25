@@ -16,7 +16,7 @@ export function quarterFigures(item,values,consolidated=[]){
   return [{type:'h2',text:'Resultados de janeiro a '+months.at(-1).label.toLocaleLowerCase('pt-BR')},
     bars('Percentuais mensais · '+item.year,months),
     bars(semiannual?'Média mensal por semestre':'Média mensal do ano',summaries),
-    {type:'h2',text:'Resultados do '+item.label},bars('Meses do período selecionado',months.slice(-6))];
+    ...(semiannual&&item.q===2?[{type:'h2',text:'Resultados do '+item.label},bars('Meses do período selecionado',months.slice(-6))]:[])];
  }
  const monthly=usesMonthlyMean(item.family);
  const months=monthLabels.slice(0,item.q*3).map((label,i)=>point(label,values[i]));

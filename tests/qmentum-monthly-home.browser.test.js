@@ -253,7 +253,7 @@ test('the annual indicator panel opens directly with read-only charts and dedica
    page.on('pageerror',error=>errors.push(error.message));
    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
    await fixture(page,base);
-   assert.equal(await page.getByRole('heading',{level:1,name:'Indicadores Essenciais'}).count(),1,name);
+   assert.equal(await page.getByRole('heading',{level:1,name:'Indicadores Obrigatórios'}).count(),1,name);
    const year=page.locator('#qm-year');
    assert.equal(await year.inputValue(),'2026',name);
    assert.equal(await page.getByText('Ferramentas',{exact:true}).count(),0,name);
@@ -438,11 +438,8 @@ test('year selection and the shared entry modal keep each month isolated',async(
   await page.locator('#qm-year').selectOption('2026');
   await page.locator('[data-qm-card="QM01"] [data-qm-column="8"][data-state="zero"]').waitFor();
   await openEntry(page,8);
-  await page.getByText('Histórico e outras opções',{exact:true}).click();
-  await page.getByRole('button',{name:'Importação histórica de imagens',exact:true}).click();
-  await page.getByRole('heading',{name:'ENTRADA POR PRINTS'}).waitFor();
-  await close(page);
-  await page.getByRole('heading',{name:'Entrada de dados'}).waitFor();
+  assert.equal(await page.locator('.qm-entry-options,[data-entry-month] ~ [data-qm-action=fasting-entry]').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Jejum pré-operatório',exact:true}).count(),0);
   assert.equal(await page.locator('[data-entry-month]').inputValue(),'8');
   await close(page);
   await fixture(page,base,{closedMonth:6});
@@ -484,8 +481,8 @@ test('jejum usa as próprias contagens por competência, separado de cirurgia se
   assert.match(await captionText(card,'Jejum'),/Limite mínimo: ≥ 95,00%/);
   assert.equal(await card.locator('[data-state="missing"]').count(),10);
   assert.ok(await page.locator('[data-qm-card="QM18"]').count());
-  await openEntry(page,4);
-  await page.getByRole('button',{name:'Jejum pré-operatório',exact:true}).click();
+  await card.getByRole('button',{name:'Dados mensais de jejum'}).click();
+  await page.locator('[data-fasting-month]').selectOption('4');
   assert.equal(await page.getByLabel('Total de pacientes avaliados').inputValue(),'20');
  }finally{await browser?.close();await server.close();}
 });

@@ -5,10 +5,15 @@ export function combinedProgress(colors){
   return colors.every(c=>c==='green')?'green':'yellow';
 }
 
-export function progressFor(rows,key){
+export function progressFor(rows,key,expected=[]){
   const [field,value]=key.split(':');
   const items=field==='all'?rows:rows.filter(r=>r[field]===value);
-  return combinedProgress(items.flatMap(r=>[r.first,r.second]));
+  const colors=items.flatMap(r=>[r.first,r.second]);
+  if(['family','area','all'].includes(field)){
+    const covered=new Set(items.map(r=>r.id));
+    if(expected.some(r=>(field==='all'||r[field]===value)&&!covered.has(r.id)))colors.push('red');
+  }
+  return combinedProgress(colors);
 }
 
 const labels={red:'Não iniciado',yellow:'Em andamento',green:'Concluído'};
@@ -42,7 +47,7 @@ export function installActivityColors(doc,getSession,read){
       const cached=cache.get(year);
       if(cached){
         for(const button of buttons){
-          const color=progressFor(cached.rows,button.dataset.indicatorProgress);
+          const color=progressFor(cached.rows,button.dataset.indicatorProgress,cached.expected);
           button.dataset.progressColor=color;
           button.setAttribute('aria-description',labels[color]);
         }
@@ -52,9 +57,9 @@ export function installActivityColors(doc,getSession,read){
       if(buttons.every(b=>b.dataset.indicatorProgress==='all:*')||pending.has(year))continue;
       const controller=new AbortController();
       pending.set(year,controller);
-      void read(uid,year,controller.signal).then(({progress})=>{
+      void read(uid,year,controller.signal).then(({progress,expected})=>{
         if(controller.signal.aborted||!Array.isArray(progress)||getSession()?.user?.uid!==uid||getSession()?.accountMode!==session.accountMode)return;
-        cache.set(year,{rows:progress,at:Date.now()});schedule();
+        cache.set(year,{rows:progress,expected,at:Date.now()});schedule();
       }).catch(()=>{}).finally(()=>{if(pending.get(year)===controller)pending.delete(year);});
     }
   }

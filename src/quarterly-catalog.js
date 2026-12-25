@@ -5,7 +5,7 @@ import {ROP_INDICATORS} from './rop-indicator-catalog.js';
 import {STRATEGIC_INDICATORS,STRATEGIC_RECORD_DEFINITIONS} from './strategic-indicator-catalog.js';
 import {otherIndicators,otherIndicatorPeriodicity,qualityQuarterlyIndicatorIds} from './other-indicators.js';
 
-export const families={qmentum:'Indicadores Essenciais',strategy:'Estratégia e Resultados',rops:'Práticas Organizacionais (ROPs)',others:'Qualidade Assistencial',quality:'Qualidade Assistencial'};
+export const families={qmentum:'Indicadores Obrigatórios',strategy:'Indicadores do Planejamento Estratégico',rops:'Práticas Organizacionais (ROPs)',others:'Qualidade Assistencial',quality:'Qualidade Assistencial'};
 export const quarterlyDisplayFamily=item=>item.family==='others'?'quality':item.family;
 export const quarterlyAccessPath=item=>item.family==='strategy'?'registros/estrategicos':item.path;
 function item(family,path,{id,title,name,direction,benchmark}){
@@ -59,8 +59,8 @@ export function periodFor(period){
  const year=Number(match[1]),index=Number(quarterly?match[2]:semiannual?match[2]:1),id=quarterly?match[3]:semiannual?match[3]:match[2];
  if(year<2026)return null;
  const base=quarterlyIndicators.find(row=>row.id===id)||archived.find(row=>row.id===id);
- if(!base||!quarterly&&base.periodicity!==cadence)return null;
- const item={...base,period,year,q:index,cycleIndex:index,cadence,legacyPeriod:quarterly&&base.periodicity!=='quarterly'};
+ if(!base||!quarterly&&base.periodicity!==cadence&&!(semiannual&&base.id==='mapa-de-risco'))return null;
+ const item={...base,period,year,q:index,cycleIndex:index,cadence,legacyPeriod:cadence!==(base.periodicity||'quarterly')};
  item.label=cadence==='semiannual'?index+'º semestre de '+year:cadence==='annual'?'Ano de '+year:index+'º trimestre de '+year;
  return item;
 }

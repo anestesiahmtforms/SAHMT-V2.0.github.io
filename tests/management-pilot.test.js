@@ -183,7 +183,7 @@ test('the same mandatory-indicators entry gives participants access to their tea
  const participant=hub({qmentumTeam:true,inactiveFolderNavigation:true},'home',null,false,folderAllowed);
  clickItem(participant,panels.home.items.findIndex(item=>item.panel==='results'));
  assert.equal(participant.dialog.dataset.panel,'results');
- assert.equal((participant.body.innerHTML.match(/Indicadores Essenciais/g)||[]).length,1);
+ assert.equal((participant.body.innerHTML.match(/Indicadores Obrigatórios/g)||[]).length,1);
  assert.match(participant.body.innerHTML,/data-hub-item="2" data-folder-state="active"/);
  clickItem(participant,2);
  assert.deepEqual(participant.navigations,['qmentum-team']);
@@ -199,7 +199,7 @@ test('Indicadores SAHMT includes all former records and opens each strategic ind
  assert.equal(h.dialog.dataset.panel,'results');
  assert.equal(h.heading.textContent,'Painel de Indicadores SAHMT');
  assert.deepEqual([...h.body.innerHTML.matchAll(/class="management-hub-label(?: management-hub-label--detail)?">([^<]+)/g)].map(match=>match[1]),
-  ['Qualidade Assistencial','Indicadores Essenciais','Estratégia Institucional',
+  ['Qualidade Assistencial','Indicadores Obrigatórios','Indicadores do Planejamento Estratégico',
    'Práticas Organizacionais (ROPs)']);
  clickItem(h,2);
  assert.deepEqual(h.navigations,['qmentum']);
@@ -285,7 +285,7 @@ test('client satisfaction appears only under quality indicators',()=>{
   'pesquisa-cultura-qualidade-seguranca','pesquisa-politica-comunicacao',
   'mapa-de-risco','relatorios-trimestrais-de-seguranca','plano-de-seguranca-do-paciente'
  ]);
- for(const [id,prefix,count] of [['mapa-de-risco','sem-2026-1-',2],['relatorios-trimestrais-de-seguranca','tri-2026-1-',4],['plano-de-seguranca-do-paciente','ano-2026-',1]]){
+ for(const [id,prefix,count] of [['mapa-de-risco','ano-2026-',1],['pesquisa-politica-comunicacao','ano-2026-',1],['pesquisa-cultura-qualidade-seguranca','ano-2026-',1],['relatorios-trimestrais-de-seguranca','tri-2026-1-',4],['plano-de-seguranca-do-paciente','ano-2026-',1]]){
   const definition=quarterlyIndicators.find(item=>item.id===id);
   assert.equal(quarterlyDisplayFamily(definition),'quality');
   assert.equal(periodKey(definition,2026,1),prefix+id);
@@ -401,14 +401,14 @@ test('Consolidated indicators preserve each legacy root, profile access and retu
  const full=hub(all,'results');
  assert.equal((full.body.innerHTML.match(/data-hub-item=/g)||[]).length,5);
  const allowedOnlyRecords=hub(all,'records',null,false,id=>!id.startsWith('indicadores'));
- assert.match(allowedOnlyRecords.body.innerHTML,/Estratégia Institucional/);
+ assert.match(allowedOnlyRecords.body.innerHTML,/Indicadores do Planejamento Estratégico/);
  assert.doesNotMatch(allowedOnlyRecords.body.innerHTML,/Qualidade Assistencial|Gestão Administrativa/);
  const allowedOnlyResults=hub(all,'results',null,false,id=>!id.startsWith('registros'));
  assert.match(allowedOnlyResults.body.innerHTML,/Qualidade Assistencial|Gestão Administrativa/);
- assert.doesNotMatch(allowedOnlyResults.body.innerHTML,/Estratégia Institucional|Práticas Organizacionais|OUTROS INDICADORES/);
+ assert.doesNotMatch(allowedOnlyResults.body.innerHTML,/Indicadores do Planejamento Estratégico|Práticas Organizacionais|OUTROS INDICADORES/);
  const ordinary=hub({results:true,satisfactionResults:true,peopleIndicators:true},'results');
  assert.equal((ordinary.body.innerHTML.match(/data-hub-item=/g)||[]).length,2);
- assert.doesNotMatch(ordinary.body.innerHTML,/Indicadores Essenciais|Práticas Organizacionais/);
+ assert.doesNotMatch(ordinary.body.innerHTML,/Indicadores Obrigatórios|Práticas Organizacionais/);
  for(const panel of ['strategicIndicators','ropIndicators','qualityIndicators']){
   assert.equal(panels[panel].parent,'results');
   assert.match(panelFolders[panel],panel==='qualityIndicators'?/^indicadores\//:/^registros\//);

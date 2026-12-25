@@ -350,7 +350,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
      };
     }
    }
-   controller?.bind(body,{year,indicatorId:spec.ropId||panel,quarter:strategicQuarter});
+   controller?.bind(body,{year,indicatorId:spec.ropId||panel,getQuarter:()=>strategicQuarter});
    if(monthlyEntryMenu&&!pick&&!options.loading&&ticket===renderId){
     monthlyEntryMenu=false;
     if(options.canEnterData)body.querySelector('[data-strategic-entry]')?.click();
@@ -544,6 +544,10 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   const items=panels[panel].items;
   const item=resolveItem(items?.[Number(button.dataset.hubItem)]);
   if(!item||!itemNavigable(item)||folderControls&&!panelFolderAllowed(item.panel||item.route))return;
+  if(panel==='qualityIndicators'&&panels[item.panel]?.periodicity&&showQuarters&&panelFolderAllowed('results')&&panelFolderAllowed(item.panel)&&folderAllowed('indicadores')){
+   void openQuarters(button,'quality',item.panel,{},renderId);
+   return;
+  }
   if(teamQuarter(item.panel)){
    if(panelFolderAllowed(item.panel))void openQuarters(button,teamQuarter(item.panel),'',{},renderId);
    return;

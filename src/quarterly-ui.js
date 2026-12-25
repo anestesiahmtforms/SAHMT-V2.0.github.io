@@ -33,10 +33,10 @@ function preview(item,draft){
 }
 
 export function openQuarterly(host,optionsForView){
-  if(optionsForView.restrictFamily&&!optionsForView.id&&!optionsForView.areaId&&
+  if(optionsForView.restrictFamily&&!optionsForView.direct&&(!optionsForView.id||optionsForView.family==='quality')&&!optionsForView.areaId&&
     (optionsForView.family==='qmentum'||usesMonthlyMean(optionsForView.family)||optionsForView.family==='others'||optionsForView.family==='quality')){
     return openIndicatorDirectory(host,optionsForView,(item,onReturn)=>openQuarterly(host,{
-      ...optionsForView,year:item.year,quarter:item.q,id:item.id,direct:true,onReturn
+      ...optionsForView,year:item.year,quarter:item.q,id:item.id,direct:true,managePublication:true,onReturn
     }));
   }
   return openQuarterSelection(host,optionsForView);
@@ -163,6 +163,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
   }
   const fields=()=>Array.from(analysis.querySelectorAll('input[type=number]'));
   function otherMonthlyEntry(){
+    const selected=item;
     const details=document.createElement('details'),summary=document.createElement('summary');
     const form=document.createElement('div'),periodYear=document.createElement('input'),month=document.createElement('select'),
      percentage=document.createElement('input'),notes=document.createElement('textarea'),save=document.createElement('button'),
@@ -203,9 +204,14 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       if(busyEntry||loadedYear!==Number(periodYear.value))return;
       const raw=percentage.value.trim(),value=raw===''?null:/^\d+(?:[.,]\d{1,6})?$/.test(raw)?Number(raw.replace(',','.')):NaN;
       if(value!==null&&(!Number.isFinite(value)||value<0||value>100)){message.textContent='Informe um percentual entre 0 e 100.';return;}
-      const m=Number(month.value);busyEntry=true;save.disabled=true;message.textContent='Salvando…';
+      const m=Number(month.value),savedYear=loadedYear;busyEntry=true;save.disabled=true;message.textContent='Salvando…';
       try{const result=await send('monthly.save',{id:selected.id,year:loadedYear,month:m,percentage:value,notes:notes.value,version:Number(save.dataset.version||0)});
-       if(!alive())return;rows[m-1]=result.row;fill();message.textContent='Percentual salvo.';source.history[m-1]=value;source=monthlySource(item,source.history);draft=null;draw();notify('Percentual salvo.');
+       if(!alive()||item!==selected||savedYear!==loadedYear)return;
+       rows[m-1]=result.row;fill();message.textContent='Percentual salvo.';
+       if(savedYear===item.year){
+        source=monthlySource(item,rows.map(row=>row?.percentage??null));
+        draw();notify('Percentual salvo.');
+       }
       }catch(error){message.textContent=error.code==='SATISFACTION_CHANGED'?'O registro mudou. Consulte novamente antes de salvar.':'Não foi possível salvar o percentual.';}
       finally{busyEntry=false;save.disabled=false;}
     };
@@ -241,7 +247,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       '<label><input type="checkbox" data-provisional'+(draft?.provisional?' checked':'')+'> Resultados provisórios</label>'+
       btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA')+
       '<small>O rascunho é exclusivo da administração até a publicação. Depois da ativação, as perguntas ficam preservadas.</small></section>');
-    if(monthly&&item.family==='others'&&admin)analysis.append(otherMonthlyEntry());
+    if(monthly&&item.family==='others'&&admin&&writable)analysis.append(otherMonthlyEntry());
     if(monthly&&(source||draft)){
       // Short previews use the same figures as the released report. Only published
       // editions expose the questions, personal contributions and scored actions.
@@ -339,7 +345,8 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     });
   };
   dialog.showModal();
-  if(admin&&direct&&id&&(family==='qmentum'||usesMonthlyMean(family))&&quarterEnded({year,q,cadence:quarterlyIndicators.find(i=>i.id===id)?.periodicity||'quarterly'},localDateKey()))void select(quarterFor(periodKey(quarterlyIndicators.find(i=>i.id===id),year,q)));
+  if(admin&&direct&&id&&family==='quality')void select(quarterFor(periodKey(quarterlyIndicators.find(i=>i.id===id),year,q)));
+  else if(admin&&direct&&id&&(family==='qmentum'||usesMonthlyMean(family))&&quarterEnded({year,q,cadence:quarterlyIndicators.find(i=>i.id===id)?.periodicity||'quarterly'},localDateKey()))void select(quarterFor(periodKey(quarterlyIndicators.find(i=>i.id===id),year,q)));
   else if(admin)render();else void run(()=>load(year));
   return close;
 }

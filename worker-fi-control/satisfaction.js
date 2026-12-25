@@ -1,7 +1,7 @@
 import {functionalOnly} from '../src/activity-eligibility.js';
 import {analyzeClosure,engagementView,gradeGroup,startClosure} from './indicator-engagement.js';
 import {criticalReview} from './critical-review.js';
-import {quarterFor,quarterEnded} from '../src/quarterly-catalog.js';
+import {quarterFor,quarterEnded,quarterlyIndicators,quarterlyAccessPath,quarterlyDisplayFamily} from '../src/quarterly-catalog.js';
 import {quarterlyActions,quarterlyRequest,quarterOpen} from './quarterly-indicators.js';
 import {planningActions,planningRequest,plans} from './indicator-planning.js';
 import {createHash} from 'node:crypto';
@@ -120,11 +120,22 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       if(Object.keys(input).length!==2||!Number.isInteger(input.year)||input.year<2026||input.year>2099)fail();
       const {year}=input;
       const {available}=await quarterlyRequest({plans,actor,admin:false,action,input:{year},fk,guard,clock});
-      const keys=new Set(available);
+      // One catalog entry per enabled indicator. Unpublished future periods are not tasks.
+      const expected=[],paths=new Map();
+      for(const item of quarterlyIndicators){
+        const path=quarterlyAccessPath(item);
+        if(!paths.has(path)){
+          try{await quarterOpen(guard,item);paths.set(path,true);}
+          catch(error){if(error.code!=='FOLDER_DISABLED')throw error;paths.set(path,false);}
+        }
+        if(paths.get(path))expected.push({id:item.id,family:quarterlyDisplayFamily(item),area:item.areaId||''});
+      }
+      const keys=new Set(available.filter(period=>!quarterFor(period)?.legacyPeriod));
       for(const id of ['1','2',...Object.keys(indicatorTitles)]){
         const people=id.length>1;
         try{
           await guard.assertOpen(people?'indicadores/gestao-pessoas/'+id:'indicadores/satisfacao-cliente');
+          if(people||id==='1')expected.push({id:people?id:'satisfaction',family:people?'people':'quality'});
           keys.add((people?'pessoas-':'')+year+'-'+id);
         }catch(error){if(error.code!=='FOLDER_DISABLED')throw error;}
       }
@@ -149,7 +160,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
             area:q?.areaId||'',first,second});
         });
       }
-      return {progress};
+      return {progress,expected};
     }
     if(quarterlyActions.includes(action))return quarterlyRequest({plans,actor,action,input,ai,fk,guard,clock,
       admin:!actor.participantOnly&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true)});

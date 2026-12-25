@@ -3,7 +3,7 @@ import {recommendImprovement} from './improvement.js';
 
 const points=n=>n.toLocaleString('pt-BR')+(n>0&&n<=1?' ponto':' pontos');
 const dateLabel=day=>day.split('-').reverse().join('/');
-const indicatorDirectory=family=>['qmentum','strategy','rops'].includes(family);
+const indicatorDirectory=family=>['qmentum','strategy','rops','others'].includes(family);
 const phaseI='FASE I - CIÊNCIA E INTERAÇÃO';
 const phaseII='FASE II - PLANO DE AÇÃO E RESULTADOS';
 const errors={
