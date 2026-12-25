@@ -120,9 +120,10 @@ test('FF keeps the timed obligations but does not poll history between requests'
  };}});
  const run=iso=>worker.scheduled({scheduledTime:Date.parse(iso)},env);
  for(const iso of ['2026-12-14T15:00Z','2026-12-12T11:00Z','2026-12-25T11:00Z','2026-12-01T03:00Z','2027-01-01T04:00Z'])await run(iso);
+ for(let i=0;i<11;i++)await run(new Date(Date.UTC(2026,11,24+i,11,15)).toISOString());
  assert.equal(builds,0);
- await run('2026-12-14T11:15Z');await run('2027-01-01T03:45Z');
- assert.deepEqual(calls,['2026-12-14',{month:'2027-01',cutoff:Date.parse('2027-01-01T03:00Z')}]);
+ await run('2026-12-14T11:15Z');await run('2026-12-23T11:00Z');await run('2027-01-01T03:45Z');await run('2027-01-04T11:45Z');
+ assert.deepEqual(calls,['2026-12-14','2026-12-23',{month:'2027-01',cutoff:Date.parse('2027-01-01T03:00Z')},'2027-01-04']);
 });
 
 test('FF queues history maintenance only after an authorized first page and never sends a notification for it',async()=>{

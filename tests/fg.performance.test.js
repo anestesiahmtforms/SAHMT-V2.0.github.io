@@ -28,6 +28,29 @@ test('weekends and national holidays prohibit both transfers and absence debits 
     assert.deepEqual(planChecklistDailyAbsence({...closing(),day,closedThroughDay:day,eligibleFromDay:day}).entries,[]);
   }
 });
+test('Checklist por demanda de 24/12/2026 a 03/01/2027 sem transferências ou créditos',()=>{
+ // Deployments 3 and 4 of the Checklist rules, effective in São Paulo.
+ const normal={version:2,ownCredit:0,substituteCredit:1,debit:1,ownCutoff:'11:00:00',closeTime:'23:59',
+   exemptWeekends:true,exemptNational:true,extraHolidays:['08-15','12-08']};
+ const rule={...normal,version:3,extraHolidays:[...normal.extraHolidays,'12-24','12-28','12-29','12-30','12-31']};
+ for(let i=0;i<11;i++){
+  const day=new Date(Date.UTC(2026,11,24+i)).toISOString().slice(0,10);
+  assert.ok(checklistScoringDayExemption(day),day);
+  assert.ok(fg.checklistScoringDayExemption(day,rule),day);
+  for(const who of [scheduled,signer]){
+   const plan=planChecklistDailyPerformance({...input(),day,signer:who,rule,acknowledgedAt:new Date(day+'T10:00:00-03:00')});
+   assert.equal(plan.receipt.outcome,'NON_SCORING_DAY',day);
+   assert.deepEqual(plan.entries,[],day);
+  }
+ }
+ for(const day of ['2026-12-23','2027-01-04','2025-12-24','2027-12-28']){
+  assert.equal(checklistScoringDayExemption(day),null,day);
+  const rule=day>='2027-01-04'?{...normal,version:4}:normal;
+  assert.equal(fg.checklistScoringDayExemption(day,rule),null,day);
+  assert.deepEqual(planChecklistDailyPerformance({...input(),day,rule,acknowledgedAt:new Date(day+'T10:00:00-03:00')}).entries.map(e=>e.points),[1,-1],day);
+ }
+});
+
 test('Carnaval and Corpus Christi are optional observances in the federal calendar',()=>{
   for(const day of ['2026-02-17','2026-06-04','2026-11-06']){
     assert.equal(checklistScoringDayExemption(day),null);

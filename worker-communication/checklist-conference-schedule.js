@@ -1,4 +1,5 @@
 import {isValidDateKey} from '../src/schedule-date.js';
+import {checklistDemandPeriod} from '../src/checklist-calendar.js';
 
 const SAO_PAULO = 'America/Sao_Paulo';
 const NATIONAL_HOLIDAYS = new Set(['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25']);
@@ -30,6 +31,6 @@ export function checklistConferenceWindow(timestamp) {
     hourCycle: 'h23', weekday: 'short'
   }).formatToParts(new Date(timestamp)).map(({type, value}) => [type, value]));
   const day = `${parts.year}-${parts.month}-${parts.day}`;
-  if (parts.hour !== '08' || !isValidDateKey(day) || ['Sat', 'Sun'].includes(parts.weekday) || isNationalHoliday(day)) return null;
+  if (parts.hour !== '08' || !isValidDateKey(day) || ['Sat', 'Sun'].includes(parts.weekday) || isNationalHoliday(day) || checklistDemandPeriod(day)) return null;
   return day;
 }

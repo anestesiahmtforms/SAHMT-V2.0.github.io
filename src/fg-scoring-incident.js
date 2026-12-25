@@ -1,4 +1,5 @@
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
+import {checklistDemandPeriod} from './checklist-calendar.js';
 
 const outcomes={
  DEBIT_RECORDED:'Débito lançado.',ZERO:'Registro confirmado com valor zero.',EXEMPT:'Registro confirmado em dia isento.',
@@ -31,6 +32,10 @@ export function incidentFormHtml({available,allowedKinds=[],incident,name,alread
 }
 
 export function mountFgScoringIncident(host,uid,day,request,current){
+ if(checklistDemandPeriod(day)){
+  host.textContent='Checklist por demanda · Dia sem pontuação ou penalidade por atraso ou ausência.';
+  return;
+ }
  host.innerHTML='<button type="button" class="secondary-button" data-incident-open>Registrar ausência ou atraso</button>'+
   '<div data-incident-content></div><p role="status" data-incident-status></p>';
  const open=host.querySelector('[data-incident-open]'),body=host.querySelector('[data-incident-content]'),status=host.querySelector('[data-incident-status]');

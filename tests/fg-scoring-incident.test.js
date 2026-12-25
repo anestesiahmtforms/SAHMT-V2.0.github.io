@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-function setup(now='2027-01-04T16:00:00Z'){
- const day='2027-01-04', records=new Map(), rule={version:2,debit:3};
+function setup(now='2027-01-04T16:00:00Z',day='2027-01-04'){
+ const records=new Map(), rule={version:2,debit:3};
  const key=(c,id)=>c+'/'+id;
  const set=(c,id,value)=>records.set(key(c,id),value);
  set('users','admin',{uid:'admin',email:'wx2064@gmail.com',active:true,access:true,permissions:{admin:true}});
@@ -55,6 +55,32 @@ test('cutoffs, signature and pending guards',()=>{
  const s=setup();s.set('checklistSignatures','some',{date:s.day});assert.throws(()=>s.submit());
  assert.equal(s.run('read').alreadySigned,true);
  assert.equal(s.run('read').allowedKinds.length,0);
+});
+
+test('a regra 3 dispensa todos os débitos mesmo se uma tela antiga enviar atraso ou ausência',()=>{
+ for(let i=0;i<11;i++){
+  const day=new Date(Date.UTC(2026,11,24+i)).toISOString().slice(0,10);
+  for(const kind of ['LATE','ABSENCE']){
+   const h=setup(undefined,day);
+   Object.assign(h.rule,{version:3,debit:1,exemptWeekends:true,exemptNational:true,
+    extraHolidays:['08-15','12-08','12-24','12-28','12-29','12-30','12-31']});
+   vm.runInContext(fs.readFileSync(new URL('../apps-script-fg/PerformancePlan.gs',import.meta.url),'utf8'),h.context);
+   h.context.fgScoringCutoff_=(_,rule,close)=>new Date(Date.parse(day+'T00:00:00-03:00')+(close?24:11)*3600000);
+   h.context.fgIncidentNow_=()=>new Date(Date.parse(day+'T00:00:00-03:00')+(kind==='ABSENCE'?25:15)*3600000);
+   assert.equal(h.submit(kind).incident.outcome,'EXEMPT',day);
+   assert.equal(h.records.has('fgPerformanceLedger/'+day+'_debit'),false,day);
+  }
+ }
+});
+
+test('o período por demanda não oferece registro de atraso ou ausência na Central',async()=>{
+ const {mountFgScoringIncident}=await import('../src/fg-scoring-incident.js');
+ for(const day of ['2026-12-24','2026-12-28','2026-12-31','2027-01-03']){
+  const host={};
+  mountFgScoringIncident(host,'admin',day,()=>assert.fail('consulta desnecessária'),()=>true);
+  assert.match(host.textContent,/Checklist por demanda/);
+  assert.equal(host.innerHTML,undefined);
+ }
 });
 
 test('permission, altered payload and exempt/zero days',()=>{

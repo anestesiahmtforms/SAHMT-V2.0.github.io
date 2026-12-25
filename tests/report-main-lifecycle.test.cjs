@@ -69,20 +69,20 @@ function confirmedRotation(scope) {
 
 test('relatório diário mostra Checklist por demanda em fins de semana e nos feriados cadastrados',async()=>{
   const h=await harness({kind:'checklist'});
-  h.ctx.todayInputValue=()=> '2026-12-31';
+  h.ctx.todayInputValue=()=> '2027-01-04';
   const dateInput=h.nodes.get('#checklist-report-day'), status={textContent:'',classList:{
     classes:new Set(),toggle(name,active){if(active)this.classes.add(name);else this.classes.delete(name);}
   }};
   h.nodes.set('#checklist-rotation-name',status);
   const color='checklist-rotation-name--by-demand';
   try {
-    for(const day of ['2026-12-05','2026-12-06','2026-11-20','2026-04-03','2025-08-15','2026-12-08','2026-12-09']){
+    for(const day of ['2026-12-05','2026-12-06','2026-11-20','2026-04-03','2025-08-15','2026-12-08','2026-12-09','2026-12-23','2026-12-24','2026-12-28','2026-12-31','2027-01-03','2027-01-04']){
       dateInput.value=day;
       const open=h.ctx.startReportLive('checklist');await settle();
       const {scope}=h.subscriptions.at(-1);
       h.ctx.testReports.setRotation(confirmedRotation(scope));
       h.ctx.updateChecklistResponsibilityUI();
-      const onDemand=day!=='2026-12-09';
+      const onDemand=!['2026-12-09','2026-12-23','2027-01-04'].includes(day);
       assert.equal(status.textContent,onDemand?'Checklist por demanda':'Escalado fictício',day);
       assert.equal(status.classList.classes.has(color),onDemand,day);
       h.ctx.closeReportLive('checklist');assert.equal(await open,false);

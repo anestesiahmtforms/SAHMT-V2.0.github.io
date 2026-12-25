@@ -19,11 +19,16 @@ function goodFridayKey(year) {
   return friday.toISOString().slice(0, 10);
 }
 
+// Exceção pontual do Checklist, sem repetição anual. Vigências 3 e 4 da Central de Pontuação.
+export function checklistDemandPeriod(day) {
+  return isValidDateKey(day) && day >= '2026-12-24' && day <= '2027-01-03';
+}
+
 export function checklistScoringDayExemption(day) {
   if (!isValidDateKey(day)) throw new Error('FG_PERFORMANCE_DAY_INVALID');
   const weekday = new Date(day + 'T12:00:00Z').getUTCDay();
   if (weekday === 0 || weekday === 6) return 'WEEKEND';
   if (['08-15', '12-08'].includes(day.slice(5))) return 'LOCAL_HOLIDAY';
   if (nationalFixedHolidays.includes(day.slice(5)) || goodFridayKey(Number(day.slice(0, 4))) === day) return 'NATIONAL_HOLIDAY';
-  return null;
+  return checklistDemandPeriod(day) ? 'ON_DEMAND' : null;
 }
