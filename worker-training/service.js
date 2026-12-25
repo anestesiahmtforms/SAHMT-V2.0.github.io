@@ -1,3 +1,4 @@
+import {unscoredParticipant} from '../src/activity-eligibility.js';
 import {clinicalEducation} from './clinical-education.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import { documentGroupsFromAccess, normalizeDocumentAccessEmail } from '../src/document-access.js';
@@ -125,6 +126,7 @@ export function createHtmlTrainingService({ store, readParticipation=async()=>({
   }
   const mayReadAggregate=auth=>admin(auth.profile)||auth.folderAccess.disabled.length===0;
   async function readOrUpdateScore(tx, uid, timestamp, state) {
+    if(unscoredParticipant(uid))return summarizeScore(uid,null,{},timestamp);
     const existing = await tx.get(C.score, uid);
     const pending = await tx.get(C.pendingScores, uid);
     if (!pending && !state) return existing;
@@ -142,6 +144,7 @@ export function createHtmlTrainingService({ store, readParticipation=async()=>({
     return score;
   }
   async function recordScore(tx, auth, state, timestamp) {
+    if(unscoredParticipant(state.uid))return {score:null};
     if (mayReadAggregate(auth)) return {score:await readOrUpdateScore(tx,state.uid,timestamp,state)};
     // Store only routing metadata here. The earned points are in the training's own state.
     const pending = await tx.get(C.pendingScores,state.uid);
@@ -436,7 +439,7 @@ export function createHtmlTrainingService({ store, readParticipation=async()=>({
 
       if (action === 'REVIEW') {
         version(input.expectedVersion);
-        if (uid === identity.uid) fail('SELF_REVIEW', 403);
+        if (unscoredParticipant(uid)||uid === identity.uid) fail('SELF_REVIEW', 403);
         if (typeof input.points !== 'number' || !Number.isFinite(input.points) || input.points < 0 || input.points > 2) fail('INVALID_INPUT');
         const note = text(input.note ?? '', 8000, true);
         if (state.version !== input.expectedVersion) fail('VERSION_CONFLICT', 409);
@@ -528,7 +531,7 @@ export function createHtmlTrainingService({ store, readParticipation=async()=>({
         const points = questions.reduce((sum, q) => sum + (run.answers[q.id] === q.correctOptionId ? q.points : 0), 0);
         state.attempts.push({ runId: run.id, beginRequestId: run.beginRequestId, requestId: input.requestId, trainingVersion: run.trainingVersion,
           answers: copy(run.answers), score: points, maxScore: training.maxScore, suggestion: input.suggestion ?? '', acknowledgedAt: run.acknowledgedAt, completedAt: timestamp });
-        state.bestScore = Math.max(state.bestScore, points); state.ackPoints = 1;
+        state.bestScore = Math.max(state.bestScore, points); state.ackPoints = unscoredParticipant(uid)?0:1;
         run.stage = 'COMPLETED'; run.completedAt = timestamp;
         const result = await recordScore(tx,auth,state,timestamp);
         saveState(tx,state,timestamp);return {state,...result};

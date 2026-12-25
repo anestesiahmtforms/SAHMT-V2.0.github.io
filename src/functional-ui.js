@@ -1312,14 +1312,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         button.type='button';
         button.disabled=item.acknowledged;
         button.dataset.progressColor=item.acknowledged?'green':'red';
-        const caption=(done,points)=>(done?'Ciência registrada':'Registrar ciência')+(Number.isFinite(points)?' · +'+pointLabel(points):'');
+        const caption=(done,points)=>(done?'Ciência registrada':'Registrar ciência')+(points===0?' · Sem pontuação':Number.isFinite(points)?' · +'+pointLabel(points):'');
         button.textContent=caption(item.acknowledged,item.points);
         button.onclick=async()=>{
           if(!current()||button.disabled)return;
           button.disabled=true;
           try{
             const receipt=await fiControlRequest('actions.acknowledge',{source:item.source,reference:item.reference},uid,{signal:AbortSignal.timeout(15000)});
-            if(current()){item.acknowledged=true;button.dataset.progressColor='green';updateColor();button.textContent=caption(true,receipt.points);status.textContent='O crédito já foi registrado no ranking.';}
+            if(current()){item.acknowledged=true;button.dataset.progressColor='green';updateColor();button.textContent=caption(true,receipt.points);status.textContent=receipt.points===0?'Ciência registrada sem pontuação.':'O crédito já foi registrado no ranking.';}
           }catch{
             if(current()){button.disabled=false;status.textContent='Não foi possível confirmar a ciência. Tente novamente.';}
           }

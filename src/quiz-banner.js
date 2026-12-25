@@ -82,7 +82,7 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
       const remaining = model.until - now();
       if (!Number.isFinite(remaining) || remaining <= 0) return hide();
       view.timer = setTimeout(() => {model = {state: 'empty'}; hide();}, remaining);
-      dialog.append(el('p', 'Responda ao quiz, acerte a pergunta e ganhe pontos na sua Avaliação de Desempenho!'),
+      dialog.append(el('p', model.unscored?'Responda ao quiz e confira a explicação. Participação sem pontuação.':'Responda ao quiz, acerte a pergunta e ganhe pontos na sua Avaliação de Desempenho!'),
         button('Vamos começar?', () => {
           if (now() < model.until) refresh('quiz.start', {slot: model.slot});
           else hide();

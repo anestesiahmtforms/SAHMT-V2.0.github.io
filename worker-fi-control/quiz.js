@@ -242,7 +242,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
       }
       // An invitation needs only the active window and this participant's progress.
       // Defer roster, document permissions, banks and the scoring rule until they tap Respond.
-      if (offer) return {state:'available', durationMs, slot:slot.id,
+      if (offer) return {...(unscoredParticipant(uid)?{unscored:true}:{}),state:'available', durationMs, slot:slot.id,
         availableMs:Math.max(0, (attempt ? attempt.deadline : slot.until)-now)};
       const assignment = answer ? null : await people.get('userCategories', await institutionalAssignmentKey(actor.email));
       const area = answer ? null : await fb.get('managementAreas', areaId);
