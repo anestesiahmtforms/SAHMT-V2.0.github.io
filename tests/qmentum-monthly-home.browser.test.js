@@ -13,12 +13,38 @@ const launchOptions={
 };
 const viewports=[['iphone',440,894],['mobile',390,844],['tablet',768,1024],['desktop',1440,1000],['compact',320,568],['landscape',740,430]];
 
+// The fixtures use local modules and PDFs. Keep their server independent of other
+// suites' dependency scans, file watchers and hot reloads.
+function createMonthlyServer(){
+ return createServer({
+  cacheDir:'node_modules/.vite-qmentum-monthly',
+  optimizeDeps:{noDiscovery:true,include:[]},
+  server:{host:'127.0.0.1',port:0,strictPort:false,hmr:false,watch:null}
+ });
+}
+
 async function fixture(page,base,options={}) {
- await page.goto(base+'tests/fixtures/qmentum-runtime.html');
- await page.evaluate(async({base,options})=>{
-  const {mountMonthlyFixture}=await import(base+'tests/fixtures/qmentum-monthly-fixture.js');
-  window.monthly=await mountMonthlyFixture(document.querySelector('#root'),options);
- },{base,options});
+ const failures=[];
+ const record=(url,reason)=>{
+  if(url.startsWith(base))failures.push(new URL(url).pathname+' '+reason);
+ };
+ const failed=req=>record(req.url(),req.failure()?.errorText);
+ const response=res=>{if(res.status()>=400)record(res.url(),res.status());};
+ page.on('requestfailed',failed);
+ page.on('response',response);
+ try{
+  await page.goto(base+'tests/fixtures/qmentum-runtime.html');
+  await page.evaluate(async({base,options})=>{
+   const {mountMonthlyFixture}=await import(base+'tests/fixtures/qmentum-monthly-fixture.js');
+   window.monthly=await mountMonthlyFixture(document.querySelector('#root'),options);
+  },{base,options});
+ }catch(error){
+  if(failures.length)throw new Error('Falha ao carregar a tela de teste: '+failures.join(', '),{cause:error});
+  throw error;
+ }finally{
+  page.off('requestfailed',failed);
+  page.off('response',response);
+ }
 }
 
 const openEntry=async(page,month)=>{
@@ -34,7 +60,7 @@ const captionText=async(card,context)=>{
 };
 
 test('provisional and informed monthly rates use the numeric color bands without approving or writing data',async()=>{
- const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ const server=await createMonthlyServer();let browser;
  try{
   await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+server.config.base;
   browser=await engine.launch(launchOptions);
@@ -67,7 +93,7 @@ test('provisional and informed monthly rates use the numeric color bands without
 });
 
 test('published references supersede legacy and future targets without rewriting historical records',async()=>{
- const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ const server=await createMonthlyServer();let browser;
  try{
   await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+server.config.base;
   browser=await engine.launch(launchOptions);
@@ -100,7 +126,7 @@ test('published references supersede legacy and future targets without rewriting
 });
 
 test('users without registry management can give acknowledgement from the team directory',async()=>{
- const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ const server=await createMonthlyServer();let browser;
  try{
   await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+server.config.base;
   browser=await engine.launch(launchOptions);
@@ -138,7 +164,7 @@ test('users without registry management can give acknowledgement from the team d
 });
 
 test('team analysis opens acknowledgement after completion and records one credit or debit per participant',async()=>{
- const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ const server=await createMonthlyServer();let browser;
  try{
   await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port;
   browser=await engine.launch(launchOptions);
@@ -217,7 +243,7 @@ test('team analysis opens acknowledgement after completion and records one credi
 
 test('the annual indicator panel opens directly with read-only charts and dedicated analysis buttons',async()=>{
  await mkdir('.local-preview/qmentum',{recursive:true});
- const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ const server=await createMonthlyServer();let browser;
  try {
   await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+server.config.base;
   browser=await engine.launch(launchOptions);
@@ -348,7 +374,7 @@ test('the annual indicator panel opens directly with read-only charts and dedica
 });
 
 test('year selection and the shared entry modal keep each month isolated',async()=>{
- const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ const server=await createMonthlyServer();let browser;
  try{
   await server.listen();const origin='http://127.0.0.1:'+server.httpServer.address().port,base=origin+server.config.base;
   browser=await engine.launch(launchOptions);
@@ -438,7 +464,7 @@ test('year selection and the shared entry modal keep each month isolated',async(
 });
 
 test('jejum usa as próprias contagens por competência, separado de cirurgia segura',async()=>{
- const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ const server=await createMonthlyServer();let browser;
  try{
   await server.listen();const base='http://127.0.0.1:'+server.httpServer.address().port+server.config.base;
   browser=await engine.launch(launchOptions);
@@ -465,7 +491,7 @@ test('jejum usa as próprias contagens por competência, separado de cirurgia se
 });
 
 test('abre as fichas técnicas vinculadas em outra aba e mantém acesso em anos sem dados',async()=>{
- const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:false}});let browser;
+ const server=await createMonthlyServer();let browser;
  try{
   await server.listen();const base='http://127.0.0.1:'+server.httpServer.address().port+server.config.base;
   browser=await engine.launch(launchOptions);
