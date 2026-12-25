@@ -1,3 +1,4 @@
+import {functionalOnly} from '../src/activity-eligibility.js';
 import {isFunctionalSelfEvaluation} from '../communication/obligations.js';
 import {contributionActivitySource,obligationScoreTopic,scoreActivityCard} from '../src/scoring-activity-links.js';
 import {renderRankingMonitor} from '../src/functional-ranking-monitor.js';
@@ -214,7 +215,7 @@ function ui({folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'
  const context=vm.createContext({AbortController,obligationModule,attachYearPicker,renderOperationalFolderDirectory,formatCalendarDuration:date=>formatCalendarDuration(date,'2026-11-19'),formatDisplayDateTime,...clock,...firestore,setInterval:fn=>{timers.set(fn,fn);return fn;},clearInterval:id=>timers.delete(id),env:{VITE_FK_INSTITUTIONAL_SURVEYS_ENABLED:'true',VITE_FK_EVALUATION_ENABLED:assessment===undefined?'false':'true'},
   resultYears:()=>[],functionalResponseTopics:responseTopics,functionalSurveyTopics:['climate','stress','epidemiological'],
   loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
-  contributionActivitySource,obligationScoreTopic,scoreActivityCard,renderRankingMonitor,renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,activityFromRanking,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
+  functionalOnly,contributionActivitySource,obligationScoreTopic,scoreActivityCard,renderRankingMonitor,renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,activityFromRanking,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
   communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
   scoreRulesModule:{...scoreContext,readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
