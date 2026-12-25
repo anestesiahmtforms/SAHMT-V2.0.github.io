@@ -36,9 +36,17 @@ export function installActivityColors(doc,getSession,read){
     }
     const years=new Map();
     if(uid&&session.status==='signed-in')for(const button of doc.querySelectorAll('button[data-indicator-progress]')){
-      if(button.closest('[data-folder-state="inactive"]'))continue;
+
       const year=Number(button.dataset.progressYear||localDateKey().slice(0,4));
       if(!Number.isInteger(year)||year<2026||year>2099)continue;
+      // Inactive folders never trigger a background request.
+      if(button.closest('[data-folder-state="inactive"]')){
+        const snapshot=cache.get(year);
+        const color=snapshot?progressFor(snapshot.rows,button.dataset.indicatorProgress,snapshot.expected):'red';
+        button.dataset.progressColor=color;
+        button.setAttribute('aria-description',labels[color]);
+        continue;
+      }
       if(!years.has(year))years.set(year,[]);
       years.get(year).push(button);
     }
@@ -69,7 +77,7 @@ export function installActivityColors(doc,getSession,read){
     if(changes.some(c=>c.type==='attributes'||[...c.addedNodes,...c.removedNodes].some(n=>
       n.nodeType===1&&(n.matches(selector)||n.querySelector(selector)))))schedule();
   });
-  observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-indicator-progress','data-progress-year']});
+  observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-indicator-progress','data-progress-year','data-folder-state']});
   doc.addEventListener('indicator-updated',()=>{reset();schedule();});
   schedule();
   return ()=>{reset();schedule();};

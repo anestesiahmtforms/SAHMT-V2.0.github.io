@@ -614,7 +614,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     const first=label===phaseI;
     const closed=!!state.cycle?.closed||state.released;
     const finished=state.manage?(first?closed:state.released):done;
-    const started=state.manage?(first?!!(state.phaseI||state.question):closed||state.actions?.length>0):
+    const started=state.manage?(first?!!(state.cycle?.stats?.started||state.cycle?.completed||state.phaseI?.feedback?.length||Number.isInteger(state.question?.choice)):closed||state.actions?.length>0):
       first&&(state.phaseI?.feedback?.length>0||Number.isInteger(state.question?.choice));
     btn.dataset.progressColor=finished?'green':started?'yellow':'red';
     btn.setAttribute('aria-description',finished?'Concluído':started?'Em andamento':'Não iniciado');

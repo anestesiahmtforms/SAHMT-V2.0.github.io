@@ -144,7 +144,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       for(let offset=0;offset<keys.size;offset+=180){
         const page=[...keys].slice(offset,offset+180);
         const rows=await fk.getMany(page.flatMap(p=>[[periods,p],[receipts,hash(p,actor.uid)]]),
-          ['uid','period','enabled','manager.uid','masterCycle.closedAt','masterCycle.personalPrompt','releasedAt','answers','answer','result.at','actions.at']);
+          ['uid','period','enabled','manager.uid','masterCycle.started','masterCycle.completed','masterCycle.closedAt','masterCycle.personalPrompt','releasedAt','answers','answer','result.at','actions.at']);
         page.forEach((period,i)=>{
           const row=rows[2*i],receipt=rows[2*i+1];
           if(row?.period!==period||row.enabled!==true)return;
@@ -153,7 +153,8 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
           const manage=mayManage(row,actor,actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);
           const closed=!!row.masterCycle?.closedAt||!!row.releasedAt;
           const done=receipt?.result?.at||(!row.masterCycle?.personalPrompt&&receipt?.answer);
-          const first=manage?(closed?'green':'yellow'):done?'green':receipt?.answers?.length?'yellow':'red';
+          const started=row.masterCycle?.started>0||row.masterCycle?.completed>0||!!receipt?.answers?.length||!!done;
+          const first=manage?(closed?'green':started?'yellow':'red'):done?'green':receipt?.answers?.length?'yellow':'red';
           const second=manage?(row.releasedAt?'green':closed?'yellow':'red'):receipt?.actions?.at?'green':'red';
           progress.push({period,id:q?.id||(/pessoas-/.test(period)?period.slice(13):'satisfaction'),
             family:q?(q.family==='others'?'quality':q.family):period.startsWith('pessoas-')?'people':'quality',

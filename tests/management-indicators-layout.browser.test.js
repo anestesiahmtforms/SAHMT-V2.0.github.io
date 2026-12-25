@@ -138,3 +138,22 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
   }
  }finally{await browser.close();}
 });
+
+test('cartões inativos do painel sem participação são vermelhos e não consultam o serviço',async t=>{
+ const browser=await chromium.launch({headless:true,...(process.env.SAHMT_TEST_BROWSER_PATH?{executablePath:process.env.SAHMT_TEST_BROWSER_PATH}:{})});
+ t.after(()=>browser.close());
+ const page=await browser.newPage();
+ await page.setContent('<dialog open class="management-hub-dialog" data-panel="results"><button class="management-hub-button" data-indicator-progress="family:quality" data-folder-state="inactive">Qualidade</button></dialog>');
+ for(const file of ['styles','management-hub','activity-colors'])await page.addStyleTag({content:await readFile(new URL('../src/'+file+'.css',import.meta.url),'utf8')});
+ const {outputFiles}=await build({entryPoints:['src/activity-colors.js'],bundle:true,write:false,format:'iife',globalName:'colors'});
+ await page.addScriptTag({content:outputFiles[0].text});
+ const result=await page.evaluate(async()=>{
+  let reads=0;
+  window.colors.installActivityColors(document,()=>({status:'signed-in',user:{uid:'test'}}),async()=>{reads++;return {progress:[]};});
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  const button=document.querySelector('button');
+  return [reads,button.dataset.progressColor,getComputedStyle(button).backgroundImage];
+ });
+ assert.deepEqual(result.slice(0,2),[0,'red']);
+ assert.match(result[2],/rgb\(255, 237, 235\)/);
+});

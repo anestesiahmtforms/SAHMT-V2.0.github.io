@@ -9,7 +9,7 @@
   :is(button,a):is([data-progress-color=green],[data-response-status=complete],[data-activity-completion=complete],[data-activity-state=green],[data-training-state=green],.sat-completed:not([data-progress-color]),button:has(>span>.mp-status--done)){
     --activity-top:#e3f7ec;--activity-base:#b8e7cd;--activity-ink:#104e36;--activity-edge:#4a9873;
   }
-  html body :is(button,a):is([data-progress-color],[data-response-status=unanswered],[data-response-status=complete],[data-response-status=incomplete],[data-activity-completion],[data-activity-state=green],[data-activity-state=red],[data-activity-state=yellow],[data-training-state],.sat-completed,.sat-pending,.sat-locked,button:has(>span>.mp-status)):not([data-folder-state=inactive]){
+  html body :is(button,a):is([data-progress-color],[data-response-status=unanswered],[data-response-status=complete],[data-response-status=incomplete],[data-activity-completion],[data-activity-state=green],[data-activity-state=red],[data-activity-state=yellow],[data-training-state],.sat-completed,.sat-pending,.sat-locked,button:has(>span>.mp-status)):not([data-folder-state=inactive]:not([data-indicator-progress])){
     background:linear-gradient(145deg,var(--activity-top),var(--activity-base))!important;
     border:1px solid var(--activity-edge)!important;color:var(--activity-ink)!important;
     box-shadow:0 3px 0 var(--activity-edge),0 6px 12px #122e4119!important;

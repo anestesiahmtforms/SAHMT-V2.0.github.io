@@ -21,7 +21,10 @@ test('a cor acompanha o compromisso, a ciência e o encerramento do gestor',asyn
  const read=async participantOnly=>(await service({...actor,participantOnly},'satisfaction.quarter.list',{year:2026,progress:true})).progress;
  const color=async participantOnly=>progressFor(await read(participantOnly),'family:quality');
  assert.equal(await color(true),'red');
+ assert.equal(await color(false),'red');
+ row.masterCycle.started=1;
  assert.equal(await color(false),'yellow');
+ assert.equal(await color(true),'red');
  receipt.answers=[{choice:2}];
  assert.equal(await color(true),'yellow');
  receipt.result={at:5};
