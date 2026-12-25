@@ -831,9 +831,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(current()&&visibleSources){
       renderSourceCards();
       if(!selection){
-        const states=Array.from(root.querySelectorAll('[data-fk-source]')).filter(card=>functionalResponseTopics.includes(card.dataset.fkSource)).map(card=>card.dataset.responseStatus);
+        const states=functionalResponseTopics.filter(key=>root.querySelector('[data-fk-source="'+key+'"]'))
+          .map(key=>responseStatuses[key]);
         const topics=root.querySelector('[data-fk-open-topics]');
-        if(topics&&states.length){
+        if(topics?.dataset&&states.length){
           topics.dataset.progressSource='functional-topics';
           topics.dataset.progressColor=states.every(s=>s==='complete')?'green':states.some(s=>s==='complete'||s==='incomplete')?'yellow':'red';
         }
