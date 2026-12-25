@@ -73,3 +73,9 @@ A equipe só vê as atividades ativas. O administrador pode revisar a pasta desa
 ## Primeiro módulo integrado
 
 O Quiz de Conhecimentos usa a entrada em Educação Continuada na FB. Ele abre o editor autenticado na FA, envia as operações à FI e registra os créditos na FK. O participante só recebe a pergunta no banner da entrada principal. O controle de publicação da pergunta é independente da publicação do código. Consulte [o guia do Quiz](quiz-de-conhecimentos.md).
+
+## Cores de atividades pontuadas
+
+Nos cartões de atividades e suas pastas, use `data-progress-color` com `red` antes da primeira participação, `yellow` quando houver início e pendências e `green` após a conclusão. Para agrupar os cartões use `combinedProgress` de `src/activity-colors.js`. Uma pasta com três concluídos e um sem início fica amarela. Preserve os critérios de cada atividade e o perfil efetivo da sessão. Pontos recebidos, publicação e acesso ao conteúdo não comprovam conclusão. Na gestão use o encerramento previsto no próprio fluxo.
+
+O interruptor de acesso continua com o estado da pasta. Uma troca de acesso não altera os registros de participação. Reutilize a situação disponível na tela, sem iniciar leitura de pasta desativada. Para cartões sem situação disponível, não presuma conclusão. Mantenha os atalhos de consulta, ferramentas administrativas e os avisos de segurança com os estilos próprios.

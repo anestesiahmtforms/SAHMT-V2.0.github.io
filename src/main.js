@@ -483,6 +483,12 @@ function updateChecklistResponsibilityUI() {
   const retry = document.querySelector('#checklist-retry-scoring');
   if (retry) retry.hidden = !confirmation?.pending || !confirmation?.canRetry || conference.fromCache || conference.hasPendingWrites;
   if (prepare) {
+    if(prepare.dataset){
+      const started=checklistReportContext?.day===scope.day&&(checklistReportContext.started||checklistReportContext.conferenceComplete);
+      prepare.dataset.progressColor=confirmation?.validated?'green':confirmation||localPending||started?'yellow':'red';
+      if(scope.day===todayInputValue())prepare.dataset.progressSource='checklist';
+      else delete prepare.dataset.progressSource;
+    }
     prepare.classList?.toggle('checklist-confirmation-button--scheduled', confirmation?.kind === 'scheduled');
     prepare.classList?.toggle('checklist-confirmation-button--alternate', confirmation?.kind === 'alternate');
     prepare.classList?.toggle('checklist-confirmation-button--recorded', confirmation?.kind === 'recorded');
@@ -2806,7 +2812,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
     for (const record of result.priorRecords || []) if (!priorByStation.has(record.stationId)) priorByStation.set(record.stationId, record);
     const conferenceReadiness = checklistConferenceReadiness(day, applicableStations, records);
     checklistReportContext = {day, stations: applicableStations, latestByStation, priorByStation, fingerprint, scopeKey: scope.key,
-      conferenceComplete: conferenceReadiness.ready};
+      conferenceComplete: conferenceReadiness.ready,started:records.some(r=>r.date===day&&!r.inherited)};
     checklistReportContext.localConferenceComplete = (isOfflineRuntimeForced() || !navigator.onLine) && localChecklistConferenceReady({day, today: todayInputValue(), stations: applicableStations, records, profile: checklistIdentityProfile(), rotation: checklistRotationLive?.key === scope.key ? checklistRotationLive.rotation : null, incomplete: result.historyIncomplete || result.truncated});
     const summary = summarizeChecklistDay(day, todayInputValue(), applicableStations, records);
     const resolvedRecordFor = (station) => resolveChecklistDayRecord(station, latestByStation.get(station.id), priorByStation.get(station.id), day, todayInputValue());
@@ -2819,7 +2825,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
       const recordedAt = record?.createdAt ? `<small>Último registro: ${escapeHtml(interactionDateTime(record.createdAt))}</small>` : '';
       const action = '';
       const pending = result.recordsUnavailable && !record ? '<small class="record-meta">Registros do dia ainda indisponíveis</small>' : record?.provisionalShared ? '<small class="record-meta channel-provisional-status">Compartilhado · confirmação pendente</small>' : record?.pendingSync ? '<small class="record-meta">Aguardando sincronização</small>' : record?.syncFailed ? `<small class="sync-error">Falha ao sincronizar: ${escapeHtml(record.syncError || 'revise as permissões e tente novamente')}</small>` : '';
-      return `<article class="checklist-station checklist-station-${stationStateClass}" data-checklist-station="${escapeHtml(station.id)}" tabindex="-1"><div><button class="checklist-station-select" type="button" data-checklist-select="${escapeHtml(station.id)}" aria-label="Selecionar estação ${escapeHtml(station.name || station.id)}" aria-pressed="false">${checklistArsenalFunction(station) ? `<span class="checklist-arsenal-function">${escapeHtml(checklistArsenalFunction(station))}</span>` : ''}<span>${escapeHtml(checklistArsenalButtonLabel(station))}</span></button>${recordedAt}${note}${pending}</div>${action}</article>`;
+      return `<article class="checklist-station checklist-station-${stationStateClass}" data-checklist-station="${escapeHtml(station.id)}" tabindex="-1"><div><button class="checklist-station-select" type="button" ${station.active===true&&!result.recordsUnavailable?'data-progress-color="'+(!record||record.inherited?'red':record.provisionalShared||record.pendingSync||record.syncFailed||record.condition!=='SIM'?'yellow':'green')+'" ':''}data-checklist-select="${escapeHtml(station.id)}" aria-label="Selecionar estação ${escapeHtml(station.name || station.id)}" aria-pressed="false">${checklistArsenalFunction(station) ? `<span class="checklist-arsenal-function">${escapeHtml(checklistArsenalFunction(station))}</span>` : ''}<span>${escapeHtml(checklistArsenalButtonLabel(station))}</span></button>${recordedAt}${note}${pending}</div>${action}</article>`;
     }).join('');
     const summaryCards = '';
     const stationGrid = cards ? `<section class="checklist-station-grid" aria-label="Estações do Checklist">${cards}</section>` : '<p class="empty-state">Nenhuma estação vigente está cadastrada para esta data.</p>';
@@ -4269,8 +4275,16 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
       const interactions = canReadConversation ? `<details class="activity-interactions" data-activity-interactions="${escapeHtml(item.id)}" data-read-all="${canReadConversation}"><summary>Interações${participant && !responsible ? ' · Participante' : ''} · Ver ou comentar</summary><ul class="activity-interaction-list"><li class="loading">Carregando quando abrir…</li></ul><form class="activity-interaction-form"><label>Comentário<textarea name="content" rows="2" maxlength="1000" required></textarea></label><button class="secondary-button" type="submit">Enviar comentário</button></form></details>` : '';
       const assigneeCount = Array.isArray(item.responsibleUids) ? item.responsibleUids.length : 0;
       const participantCount = Array.isArray(item.participantUids) ? item.participantUids.length : 0;
-      return `<li><strong>${escapeHtml(item.title || 'Atividade')}</strong>${item.description ? `<small>${escapeHtml(item.description)}</small>` : ''}<small class="record-meta">${overdue ? 'Atrasada' : escapeHtml(item.status || 'OPEN')}${item.priority ? ` · ${escapeHtml(item.priority)}` : ''}${item.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(item.dueAt))}` : ''}${Object.hasOwn(managementPeriods,item.periodicity) ? ` · ${managementPeriods[item.periodicity]}` : ''}${assigneeCount > 1 ? ` · Equipe responsável: ${assigneeCount}` : ''}${participantCount ? ` · Participantes: ${participantCount}` : ''}</small>${evidenceNote}${scoreReviewLabel ? `<small class="record-meta">${scoreReviewLabel}</small>${scoreReviewNote}` : ''}${action}${reviewAction}${taskApproval}${cancelAction}${interactions}</li>`;
+      const scored=item.pointsEnabled===true&&['OPEN','IN_PROGRESS','COMPLETED'].includes(item.status);
+      const progress=item.status==='COMPLETED'?'green':item.status==='IN_PROGRESS'?'yellow':'red';
+      return `<li${scored?' data-scored-card data-progress-color="'+progress+'"':''}><strong>${escapeHtml(item.title || 'Atividade')}</strong>${item.description ? `<small>${escapeHtml(item.description)}</small>` : ''}<small class="record-meta">${overdue ? 'Atrasada' : escapeHtml(item.status || 'OPEN')}${item.priority ? ` · ${escapeHtml(item.priority)}` : ''}${item.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(item.dueAt))}` : ''}${Object.hasOwn(managementPeriods,item.periodicity) ? ` · ${managementPeriods[item.periodicity]}` : ''}${assigneeCount > 1 ? ` · Equipe responsável: ${assigneeCount}` : ''}${participantCount ? ` · Participantes: ${participantCount}` : ''}</small>${evidenceNote}${scoreReviewLabel ? `<small class="record-meta">${scoreReviewLabel}</small>${scoreReviewNote}` : ''}${action}${reviewAction}${taskApproval}${cancelAction}${interactions}</li>`;
     }).join('')}</ul>` : '<p class="empty-state">Nenhuma atividade nesta área.</p>'}`;
+    const areaButton=Array.from(document.querySelectorAll('[data-management-area]')).find(b=>b.dataset.managementArea===area.id);
+    if(areaButton){
+      const tasks=activities.filter(t=>t.pointsEnabled===true&&['OPEN','IN_PROGRESS','COMPLETED'].includes(t.status));
+      if(tasks.length)areaButton.dataset.progressColor=tasks.every(t=>t.status==='COMPLETED')?'green':tasks.every(t=>t.status==='OPEN')?'red':'yellow';
+      else delete areaButton.dataset.progressColor;
+    }
     if (area.id === 'area-gestao-de-equipamentos' && can('equipmentManage')) {
       const {mountEquipmentManager} = await import('./equipment.js');
       await mountEquipmentManager(detail.querySelector('#equipment-management-root'), {managementAreaId: area.id, uid: session.user.uid});

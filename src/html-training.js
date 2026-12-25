@@ -99,7 +99,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     const folders=level.folders.filter(folder=>navigationAllowed(folder.path)&&(accessAdmin()||!folderInactive(folder.path))).map(folder=>({...folder,materials:[]}));
     const byName=new Map(folders.map(folder=>[folder.name,folder]));
     for(const training of catalog){
-      if(!canCheckProgress(training))continue;
+      if(!canCheckProgress(training)&&!(accessAdmin()&&training.status==='PUBLISHED'&&folderInactive(trainingAccessPath(training))))continue;
       const path=trainingAccessPath(training);
       if(!navigationAllowed(path)||!folderPath.every((part,i)=>part===path[i]))continue;
       byName.get(path[folderPath.length])?.materials.push(training);
@@ -113,7 +113,10 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   const rememberActivity=(training,state)=>activityStates.set(training.id,{
     version:training.version,activity:htmlTrainingActivityState(training,state,uid)
   });
-  const folderActivity=folder=>htmlTrainingFolderActivityState(folder.materials.map(activityFor));
+  const folderActivity=folder=>htmlTrainingFolderActivityState(folder.materials.map(t=>{
+    const activity=activityFor(t);
+    return activity.color==='unknown'&&folderInactive(trainingAccessPath(t))?{color:'red'}:activity;
+  }));
   const folderCaption={red:'Não iniciado',yellow:'Incompleto',green:'Concluído',unknown:'Consultando…'};
   function readTrainingProgress(training,token) {
     const prior=progressRequests.get(training.id);
@@ -131,7 +134,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     const folders=new Map(Array.from(root.querySelectorAll('[data-ht="folder"]'),button=>[button.dataset.folder,button]));
     const folderByDocument=new Map(level.folders.flatMap(folder=>folder.materials.map(training=>[training.id,folder])));
     const visible=[...level.trainings.filter(canCheckProgress),
-      ...level.folders.flatMap(folder=>folder.materials)].filter(training=>activityFor(training).color==='unknown');
+      ...level.folders.flatMap(folder=>folder.materials)].filter(training=>canCheckProgress(training)&&activityFor(training).color==='unknown');
     const validProgress=()=>current(token)&&mode==='catalog'&&generation===progressGeneration;
     const paint=(button,activity,statusSelector)=>{
       if(!button)return;
@@ -234,7 +237,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     const folders=level.folders.map(folder=>{
       const activity=folderActivity(folder);
       const caption=activity?folderCaption[activity.color]:folderInactive(folder.path)?'Pasta inativa':'Sem treinamento';
-      const entry=folderButton(folder.path,`${book}<span class="ht-folder-copy"><strong>${h(folder.name)}</strong><small class="ht-folder-progress">${h(caption)}</small></span><span class="ht-folder-arrow" aria-hidden="true">›</span>`,`class="ht-folder ht-navigation-book" aria-label="${h(folder.name)}" aria-description="${h(activity?.label||caption)}"${activity?` data-activity-state="${activity.color}"`:''}`);
+      const entry=folderButton(folder.path,`${book}<span class="ht-folder-copy"><strong>${h(folder.name)}</strong><small class="ht-folder-progress">${h(caption)}</small></span><span class="ht-folder-arrow" aria-hidden="true">›</span>`,`class="ht-folder ht-navigation-book" aria-label="${h(folder.name)}" aria-description="${h(folderInactive(folder.path)?'Pasta inativa':activity?.label||caption)}"${activity?` data-activity-state="${activity.color}"`:''}`);
       if(!accessAdmin())return entry;
        return `<div class="ht-navigation-card">${entry}${trainingFolderToggle(folder.path)}</div>`;
     }).join('');

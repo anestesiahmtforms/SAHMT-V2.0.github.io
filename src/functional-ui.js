@@ -96,8 +96,9 @@ function sourceCards(performanceAllowed,responseStatuses,rankingOnly,forms,folde
     const id=(rankingOnly&&forms[key]?.folder)||sourceFolders[key];
     const state=operationalFolderState(id);
     const responseStatus=responseStatuses[key]&&responseStatusAllowed(key)?responseStatuses[key]:'';
+    const initialColor=functionalResponseTopics.includes(key)&&!responseStatus?' data-progress-color="red"':'';
     const label=responseStatusLabels[responseStatus]||'';
-    const tile='<button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" '+(rankingOnly&&forms[key]?'':'aria-controls="fk-detail" ')+'data-folder-state="'+(state||'')+'" data-response-status="'+responseStatus+'">'
+    const tile='<button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" '+(rankingOnly&&forms[key]?'':'aria-controls="fk-detail" ')+'data-folder-state="'+(state||'')+'"'+initialColor+' data-response-status="'+responseStatus+'">'
       + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>Atividades e avaliação funcional</small>':key==='functionalAssessment'&&!evaluationEnabled?'<small>Em preparação</small>':'')+'</span>'
       + '<span class="functional-chevron" aria-hidden="true">›</span>'
       + '<span class="functional-response-status'+(responseStatus==='complete'?' sr-only':'')+'"'+(label?'':' hidden')+'>'+label+'</span></button>';
@@ -231,11 +232,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       + (operationalContentAllowed(sourceFolders.dosimetry)?'<button class="secondary-button" type="button" data-fk-dose-admin>Atualizar histórico de dosimetria</button>':'')+'</div>':'';
     const shortcut=(id,html)=>html&&folderControls?folderControls.card(id,html):html;
     const activityButton=!functionalOnly(uid)&&(activityGroup||administrator)?'<button class="secondary-button" type="button" data-fk-activities>Desempenho em Atividades</button>':'';
-    const finalActions=activityGroup&&!functionalOnly(uid)?'<button class="secondary-button" type="button" data-fk-final-actions>Ciência de ações concluídas</button>':'';
+    const finalActions=activityGroup&&!functionalOnly(uid)?'<button class="secondary-button" type="button" data-fk-final-actions data-progress-summary="final-actions" data-progress-color="red">Ciência de ações concluídas</button>':'';
     visibleSources=ownSources;
     showOwner(displayName||'Meu perfil');
     showRecognition(ownRecognition);
-    paint('<div class="functional-intro-actions" data-fk-intro><button class="secondary-button" type="button" data-fk-open-topics>Entrar nos tópicos funcionais</button></div>'
+    paint('<div class="functional-intro-actions" data-fk-intro><button class="secondary-button" type="button" data-fk-open-topics data-progress-summary="functional-topics">Entrar nos tópicos funcionais</button></div>'
       + '<section class="functional-page" data-fk-topics hidden>'+shortcut('desempenho-atividades',activityButton)+shortcut('ciencia-acoes',finalActions)+selector+'<div data-fk-sources>' +sourceCards(administrator||effectiveMember,responseStatuses,rankingOnly,forms,folderControls)+'</div>'
       + '<p class="functional-status" data-fk-refresh-status role="status">'+ownStatus+'</p>'
       + '</section><dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">'
@@ -819,6 +820,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const card=root.querySelector('[data-fk-source="'+key+'"]');
       const badge=card?.querySelector('.functional-response-status');
       if(badge){
+        if(status)delete card.dataset.progressColor;
         card.dataset.responseStatus=status;
         badge.textContent=responseStatusLabels[status]||'';
         badge.classList.toggle('sr-only',status==='complete');
@@ -826,7 +828,17 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       }
     }));
     // Keep completed (green) activities last even after asynchronous status updates.
-    if(current()&&visibleSources)renderSourceCards();
+    if(current()&&visibleSources){
+      renderSourceCards();
+      if(!selection){
+        const states=Array.from(root.querySelectorAll('[data-fk-source]')).filter(card=>functionalResponseTopics.includes(card.dataset.fkSource)).map(card=>card.dataset.responseStatus);
+        const topics=root.querySelector('[data-fk-open-topics]');
+        if(topics&&states.length){
+          topics.dataset.progressSource='functional-topics';
+          topics.dataset.progressColor=states.every(s=>s==='complete')?'green':states.some(s=>s==='complete'||s==='incomplete')?'yellow':'red';
+        }
+      }
+    }
   }
 
   async function openTeamPicker(button) {
@@ -1281,6 +1293,15 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const {fiControlRequest}=await import('./fi-control-client.js');
       const {items}=await fiControlRequest('actions.finalList',{},uid,{signal:AbortSignal.timeout(15000)});
       if(!current())return;
+      const updateColor=()=>{
+        const parent=root.querySelector('[data-fk-final-actions]');
+        if(parent){
+          parent.dataset.progressSource='final-actions';
+          parent.dataset.progressEmpty=String(items.length===0);
+        }
+        if(parent)parent.dataset.progressColor=items.length&&items.every(i=>i.acknowledged)?'green':items.some(i=>i.acknowledged)?'yellow':'red';
+      };
+      updateColor();
       status.textContent=items.length?'O crédito é registrado uma vez por ciência.':'Nenhuma ação concluída disponível para ciência.';
       for(const item of items){
         const line=body.ownerDocument.createElement('li'),name=body.ownerDocument.createElement('p');
@@ -1289,6 +1310,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         button.className='secondary-button';
         button.type='button';
         button.disabled=item.acknowledged;
+        button.dataset.progressColor=item.acknowledged?'green':'red';
         const caption=(done,points)=>(done?'Ciência registrada':'Registrar ciência')+(Number.isFinite(points)?' · +'+pointLabel(points):'');
         button.textContent=caption(item.acknowledged,item.points);
         button.onclick=async()=>{
@@ -1296,7 +1318,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
           button.disabled=true;
           try{
             const receipt=await fiControlRequest('actions.acknowledge',{source:item.source,reference:item.reference},uid,{signal:AbortSignal.timeout(15000)});
-            if(current()){button.textContent=caption(true,receipt.points);status.textContent='O crédito já foi registrado no ranking.';}
+            if(current()){item.acknowledged=true;button.dataset.progressColor='green';updateColor();button.textContent=caption(true,receipt.points);status.textContent='O crédito já foi registrado no ranking.';}
           }catch{
             if(current()){button.disabled=false;status.textContent='Não foi possível confirmar a ciência. Tente novamente.';}
           }

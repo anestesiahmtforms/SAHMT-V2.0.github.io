@@ -139,6 +139,12 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
       }
       dialog.append(button('Fechar', dismiss, 'primary-button'));
     }
+    const color=model?.state==='available'?'red':['question','waiting','retry'].includes(model?.state)?'yellow':
+      ['correct','incorrect','timeout','expired'].includes(model?.state)?'green':null;
+    if(color){
+      title.setAttribute('data-scored-card','');
+      title.setAttribute('data-progress-color',color);
+    }
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
   }

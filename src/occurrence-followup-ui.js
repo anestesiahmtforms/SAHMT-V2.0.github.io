@@ -36,7 +36,7 @@ function descriptionMarkup(entry,original) {
 }
 
 export function mountOccurrenceFollowup(host,{
-  repository,uid,isCurrent,groupsMarkup,canInteract,canShowHospital,isAdministrator,onChainChanged
+  repository,uid,isCurrent,groupsMarkup,canInteract,canShowHospital,isAdministrator,onChainChanged,onProgress
 }) {
   host.innerHTML='<dialog class="occurrence-dialog occurrence-followup" aria-labelledby="occurrence-followup-title">'+
     '<div class="occurrence-dialog__form"><header class="occurrence-dialog__header">'+
@@ -51,6 +51,18 @@ export function mountOccurrenceFollowup(host,{
   const resultActions=host.querySelector('[data-followup-result]');
   let revision=0,group='',origin='app',formId='',shown=pageSize,back=()=>dialog.close(),writing=false;
   let overview=null,overviewRequest=null,graEditor=Promise.resolve(false);
+  const responses=new Set();
+  function paintProgress(button,entries){
+    if(origin!=='app'||!entries.length)return;
+    const complete=e=>e.acknowledged===true;
+    button.dataset.progressColor=entries.every(complete)?'green':
+      entries.some(e=>complete(e)||e.responded||responses.has(e.id))?'yellow':'red';
+  }
+  function updateParent(){
+    if(origin!=='app'||!overview)return;
+    const colors=overview.map(e=>e.acknowledged?'green':responses.has(e.id)||e.responded?'yellow':'red');
+    onProgress?.(colors.every(c=>c==='red')?'red':colors.every(c=>c==='green')?'green':'yellow');
+  }
   const groupForms=()=>OCCURRENCE_FORMS.filter(form=>form.group===group);
   function render(title,markup,nextBack) {
     const version=++revision;
@@ -83,7 +95,7 @@ export function mountOccurrenceFollowup(host,{
     if (overviewRequest) return overviewRequest;
     if (overview&&!refresh) return Promise.resolve(overview);
     const request=fetchOverview(origin).then(records=>{
-      if(overviewRequest===request)overview=records;
+      if(overviewRequest===request){overview=records;updateParent();}
       return records;
     }).finally(()=>{
       if(overviewRequest===request)overviewRequest=null;
@@ -112,7 +124,9 @@ export function mountOccurrenceFollowup(host,{
       if(!current())return;
       for(const button of buttons) {
         const theme=button.dataset.occurrenceGroup;
-        setOccurrenceAnalysisState(button,occurrenceChainState(items.filter(entry=>getOccurrenceForm(entry.formId)?.group===theme),origin),origin);
+        const groupEntries=items.filter(entry=>getOccurrenceForm(entry.formId)?.group===theme);
+        setOccurrenceAnalysisState(button,occurrenceChainState(groupEntries,origin),origin);
+        paintProgress(button,groupEntries);
       }
       if(origin==='app'&&(canEdit||isAdministrator())&&canInteract())showGroupTools(items,current,groups,true);
     }).catch(()=>{
@@ -134,7 +148,9 @@ export function mountOccurrenceFollowup(host,{
     void Promise.all([getOverview(),graEditor]).then(([items,canEdit])=>{
       if(!current())return;
       for(const button of buttons) {
-        setOccurrenceAnalysisState(button,occurrenceChainState(items.filter(entry=>entry.formId===button.dataset.followupForm),origin),origin);
+        const groupEntries=items.filter(entry=>entry.formId===button.dataset.followupForm);
+        setOccurrenceAnalysisState(button,occurrenceChainState(groupEntries,origin),origin);
+        paintProgress(button,groupEntries);
       }
       if(origin==='app'&&canEdit&&canInteract())
         showGroupTools(items.filter(entry=>getOccurrenceForm(entry.formId)?.group===group),current,categories);
@@ -177,6 +193,7 @@ export function mountOccurrenceFollowup(host,{
       for(const [index,button] of [...list.querySelectorAll('button')].entries()) {
         const state=occurrenceAnalysisState(found[index]);
         setOccurrenceAnalysisState(button,state,origin);
+        paintProgress(button,[found[index]]);
         button.disabled=state==='preparing'&&!canEdit;
       }
       status.textContent=found.length?'':'Nenhuma ocorrência registrada neste tema.';
@@ -313,6 +330,7 @@ export function mountOccurrenceFollowup(host,{
         onChainChanged?.();
         records(true);
       },
+      onParticipation:()=>{responses.add(entry.id);updateParent();},
       onPrepared:()=>{
         const description=body.querySelector('[data-occurrence-description]');
         description.textContent=entry.preparedDescription;
@@ -345,7 +363,7 @@ export function mountOccurrenceFollowup(host,{
           entry.resultAt=resultAt;entry.acknowledged=false;onChainChanged?.();
         }
       },
-      onAcknowledged:()=>{if(sahmt){entry.acknowledged=true;onChainChanged?.();}},
+      onAcknowledged:()=>{if(sahmt){entry.acknowledged=true;updateParent();onChainChanged?.();}},
       onEventFinalized:()=>onChainChanged?.(),
       onEditorReady:options=>{closePromptInteraction=bindOccurrencePromptActions(promptActions,promptPanel,{
         ...options,entry,original:promptSource,isCurrent:current,isWriting,setWriting:value=>{writing=value;},

@@ -10,7 +10,12 @@ import {showOccurrenceConfirmation} from './occurrence-confirmation.js';
 import {graDeadlineLabel,mountGraDocumentDownload,mountGraFinalDocumentTools} from './occurrence-document-workflow-ui.js';
 
 function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,canInteract,isWriting,setWriting,
-  questionnaireRevision,inline=false,responseMode}) {
+  questionnaireRevision,inline=false,responseMode,onParticipation}) {
+  section.dataset.scoredCard='';
+  section.dataset.progressColor='red';
+  section.addEventListener('input',()=>{
+    if(section.dataset.progressColor!=='green')section.dataset.progressColor='yellow';
+  },{once:true});
   const total=questions.length;
   const open=responseMode==='open';
   const answers=Array(total).fill(0);
@@ -19,6 +24,8 @@ function mountOccurrenceResponse(section,{repository,uid,id,questions,isCurrent,
   const content=section.querySelector('[data-ethical-poll-content]');
   const status=section.querySelector('[data-ethical-poll-status]');
   function confirmed(at) {
+    onParticipation?.();
+    section.dataset.progressColor='green';
     content.replaceChildren();
     status.textContent='Sua resposta foi registrada.'+(occurrenceTime(at)?' '+occurrenceTime(at):'');
   }
@@ -182,7 +189,9 @@ function bindOccurrenceResult(panel,{
       resultActions.hidden=false;
     }
     const resultAt=published.updatedAt;
+    ack.dataset.progressColor='red';
     function showAcknowledged(at) {
+      ack.dataset.progressColor='green';
       if(occurrenceTime(at))status.textContent='Ciência registrada em '+occurrenceTime(at);
       ack.textContent='CIÊNCIA REGISTRADA';
       ack.disabled=true;
@@ -516,7 +525,7 @@ export function mountOccurrenceQuestionnaire(host,options) {
     if(entry.analysisClosed!==true){
       if(entry.responsesClosedAt)response.innerHTML='<p role="status">Respostas da equipe encerradas.</p>';
       else if(published?.responsesUntil<=Date.now())response.innerHTML='<p role="status">O prazo de resposta terminou.</p>';
-      else mountOccurrenceResponse(response,{...options,questions,questionnaireRevision,inline:published?.hasDocument,
+      else mountOccurrenceResponse(response,{...options,questions,onParticipation:()=>{entry.responded=true;options.onParticipation?.();},questionnaireRevision,inline:published?.hasDocument,
         responseMode:published?.responseMode,
         isCurrent:()=>isCurrent()&&!entry.responsesClosedAt&&!entry.analysisClosed});
     }

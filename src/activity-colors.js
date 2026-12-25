@@ -19,7 +19,28 @@ export function progressFor(rows,key,expected=[]){
 const labels={red:'Não iniciado',yellow:'Em andamento',green:'Concluído'};
 export function installActivityColors(doc,getSession,read){
   let scope,queue=false;
-  const cache=new Map(),pending=new Map();
+  const cache=new Map(),pending=new Map(),summaries=new Map();
+  // Only reuse states seen in this session. Home must not open producers or poll paused folders.
+  function paintSummaries(){
+    const topics=doc.querySelector('[data-fk-open-topics]');
+    if(topics){
+      if(!doc.querySelector('[data-fk-final-actions]'))summaries.delete('final-actions');
+      else if(!summaries.has('final-actions'))summaries.set('final-actions','red');
+    }
+    for(const source of doc.querySelectorAll('[data-progress-source][data-progress-color]')){
+      const {progressSource,progressColor}=source.dataset;
+      if(source.dataset.progressEmpty==='true')summaries.delete(progressSource);
+      else if(Object.hasOwn(labels,progressColor))summaries.set(progressSource,progressColor);
+    }
+    for(const card of doc.querySelectorAll('.module-card[data-route="checklist"],.module-card[data-route="occurrences"],[data-progress-summary]')){
+      const key=card.dataset.progressSummary||card.dataset.route;
+      const color=key==='functional'?combinedProgress(['functional-topics','final-actions'].filter(id=>id==='functional-topics'||summaries.has(id)).map(id=>summaries.get(id)||'red')):summaries.get(key)||'red';
+      if(card.dataset.progressColor!==color)card.dataset.progressColor=color;
+      const description=card.dataset.progressDescription??card.getAttribute('aria-description')??'';
+      card.dataset.progressDescription=description;
+      card.setAttribute('aria-description',[description,labels[color]].filter(Boolean).join(' · '));
+    }
+  }
   function reset(){
     for(const task of pending.values())task.abort();
     pending.clear();cache.clear();
@@ -27,13 +48,14 @@ export function installActivityColors(doc,getSession,read){
   function update(){
     queue=false;
     const session=getSession(),uid=session?.user?.uid;
-    const key=JSON.stringify([uid,session?.accountMode,session?.profile?.role,session?.profile?.permissions?.admin]);
+    const key=JSON.stringify([uid,localDateKey(),session?.accountMode,session?.profile?.role,session?.profile?.permissions?.admin]);
     if(scope!==key){
-      reset();scope=key;
+      reset();summaries.clear();scope=key;
       for(const button of doc.querySelectorAll('button[data-indicator-progress]')){
         delete button.dataset.progressColor;button.removeAttribute('aria-description');
       }
     }
+    if(uid&&session.status==='signed-in')paintSummaries();
     const years=new Map();
     if(uid&&session.status==='signed-in')for(const button of doc.querySelectorAll('button[data-indicator-progress]')){
 
@@ -72,12 +94,12 @@ export function installActivityColors(doc,getSession,read){
     }
   }
   function schedule(){if(!queue){queue=true;queueMicrotask(update);}}
-  const selector='[data-indicator-progress]';
+  const selector='[data-indicator-progress],[data-progress-source],[data-progress-summary],.module-card[data-route="checklist"],.module-card[data-route="occurrences"]';
   const observer=new MutationObserver(changes=>{
-    if(changes.some(c=>c.type==='attributes'||[...c.addedNodes,...c.removedNodes].some(n=>
+    if(changes.some(c=>c.type==='attributes'?c.attributeName!=='data-progress-color'||c.target.hasAttribute('data-progress-source'):[...c.addedNodes,...c.removedNodes].some(n=>
       n.nodeType===1&&(n.matches(selector)||n.querySelector(selector)))))schedule();
   });
-  observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-indicator-progress','data-progress-year','data-folder-state']});
+  observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-indicator-progress','data-progress-year','data-folder-state','data-progress-source','data-progress-color']});
   doc.addEventListener('indicator-updated',()=>{reset();schedule();});
   schedule();
   return ()=>{reset();schedule();};

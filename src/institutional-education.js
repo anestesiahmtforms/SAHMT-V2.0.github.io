@@ -115,7 +115,7 @@ export function teamParticipation({items,today,manage}){
   }).join('');
 }
 
-export function mountInstitutionalEducation(root,api,{team=false}={}){
+export function mountInstitutionalEducation(root,api,{team=false,onProgress}={}){
   let disposed=false,screen='list',data,ticket=0,busy=false;
   const show=html=>{
     root.innerHTML=html+'<p role="status"></p>';
@@ -155,8 +155,14 @@ export function mountInstitutionalEducation(root,api,{team=false}={}){
   }
   function renderList(){
     screen='list';
+    const colors=data.items.map(t=>{
+      if(!data.manage)return t.ownAt==null?'red':'green';
+      const count=t.people.filter(p=>p.at!=null).length;
+      return !count?'red':count===t.people.length?'green':'yellow';
+    });
+    onProgress?.(colors.every(c=>c==='red')?'red':colors.every(c=>c==='green')?'green':'yellow');
     show((team?'':renderAnnualReport(data.annual))+'<h3>Treinamentos com lista de presença</h3><div class="clinical-toolbar">'+(data.manage?action('create','Cadastrar treinamento'):'')+actionButton()+'</div>'+
-      (data.items.length?data.items.map((t,i)=>'<article>'+description(t)+
+      (data.items.length?data.items.map((t,i)=>'<article data-scored-card data-progress-color="'+colors[i]+'">'+description(t)+
         (data.manage?progress(t)+(t.people.length?action('open-'+i,'Acompanhar participação'):''):
         '<strong>'+(t.ownAt===null?'Participação pendente':'Participação confirmada em '+stamp(t.ownAt))+'</strong>')+
         '</article>').join(''):'<p>Nenhum treinamento disponível.</p>')+(team?teamParticipation(data):''));

@@ -157,3 +157,39 @@ test('cartões inativos do painel sem participação são vermelhos e não consu
  assert.deepEqual(result.slice(0,2),[0,'red']);
  assert.match(result[2],/rgb\(255, 237, 235\)/);
 });
+
+test('cores das atividades independem da chave, inclusive em cartões pausados e no retorno à Home',async t=>{
+ const browser=await chromium.launch({headless:true,...(process.env.SAHMT_TEST_BROWSER_PATH?{executablePath:process.env.SAHMT_TEST_BROWSER_PATH}:{})});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ await page.setContent('<main class="app-shell--home"><div class="module-grid"></div></main>');
+ for(const file of ['styles','management-hub','governance-theme','operations-theme','activity-colors'])await page.addStyleTag({content:await readFile(new URL('../src/'+file+'.css',import.meta.url),'utf8')});
+ const {outputFiles}=await build({entryPoints:['src/activity-colors.js'],bundle:true,write:false,format:'iife',globalName:'colors'});
+ await page.addScriptTag({content:outputFiles[0].text});
+ const result=await page.evaluate(async()=>{
+  let reads=0;
+  const session={status:'signed-in',accountMode:'team',user:{uid:'test'}};
+  const refresh=window.colors.installActivityColors(document,()=>session,async()=>{reads++;return {progress:[]};});
+  const host=document.querySelector('.module-grid'),samples=[];
+  const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+  for(const state of ['active','inactive']){
+   for(const [key,values] of Object.entries({'activity-completion':['unanswered','incomplete','complete'],'response-status':['unanswered','incomplete','complete'],'training-state':['blue','yellow','green'],'activity-state':['red','yellow','green'],'progress-color':['red','yellow','green']})){
+    host.innerHTML=values.map(v=>'<button class="module-card" data-folder-state="'+state+'" data-'+key+'="'+v+'">Atividade</button>').join('')+'<button class="folder-switch" role="switch"></button>';
+    samples.push([...host.querySelectorAll('.module-card')].map(el=>getComputedStyle(el).backgroundImage.match(/rgb\([^)]+\)/)?.[0]));
+    if(host.lastChild.dataset.progressColor)throw Error('A chave recebeu a cor da atividade');
+   }
+  }
+  host.innerHTML='<button data-progress-source="checklist" data-progress-color="yellow"></button>';
+  await tick();
+  host.innerHTML='<button class="module-card" data-route="checklist" data-folder-state="inactive"></button><button data-route="labels">Consulta</button>';
+  await tick();
+  const before=host.firstChild.dataset.progressColor;
+  session.accountMode='administrator';refresh();await tick();
+  return {reads,samples,before,after:host.firstChild.dataset.progressColor,neutral:!host.lastChild.dataset.progressColor};
+ });
+ for(const row of result.samples)assert.deepEqual(row,['rgb(255, 237, 235)','rgb(255, 246, 216)','rgb(227, 247, 236)']);
+ assert.equal(result.reads,0);
+ assert.equal(result.before,'yellow');
+ assert.equal(result.after,'red');
+ assert.ok(result.neutral);
+});

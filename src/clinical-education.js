@@ -62,6 +62,9 @@ export function configureClinicalArea(area,detail,form,enabled,api,{institutiona
   let selected=null,controller=null,generation=0;
   host.firstElementChild.onclick=()=>dialog.showModal();
   const teamOption = options.children[1];
+  const courses=[options.firstElementChild,teamOption].filter(b=>!b.hidden);
+  for(const course of courses)course.dataset.progressColor='red';
+  host.firstElementChild.dataset.progressColor='red';
   for(const button of [options.firstElementChild,teamOption])button.onclick=async()=>{
     if(button.hidden)return;
     selected=button;
@@ -75,7 +78,12 @@ export function configureClinicalArea(area,detail,form,enabled,api,{institutiona
     dialog.classList.add('is-institutional');
     try{
       const {mountInstitutionalEducation}=await import('./institutional-education.js');
-      if(current===generation&&dialog.isConnected)controller=mountInstitutionalEducation(panel,api,{team:button===teamOption});
+      if(current===generation&&dialog.isConnected)controller=mountInstitutionalEducation(panel,api,{team:button===teamOption,onProgress:color=>{
+        if(current!==generation)return;
+        button.dataset.progressColor=color;
+        const colors=courses.map(b=>b.dataset.progressColor);
+        host.firstElementChild.dataset.progressColor=colors.every(c=>c==='green')?'green':colors.every(c=>c==='red')?'red':'yellow';
+      }});
     }catch{
       if(current===generation)panel.textContent='Não foi possível carregar a seção. Reabra para tentar novamente.';
     }

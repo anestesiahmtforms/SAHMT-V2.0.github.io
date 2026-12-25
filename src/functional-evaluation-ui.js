@@ -72,7 +72,7 @@ function questionnaire(people,self,grouped=false) {
       '</span><select aria-label="Pergunta ' + (index + 1) + ' · ' + question.title + '" name="score' + index + '" required><option value="">Selecione a frequência</option>' +
       scale.map((label,score) => '<option value="' + (score + 1) + '">' + (score + 1) + ' · ' + label + '</option>').join('') +
       (self ? '' : '<option value="0">' + unobservedLabel + '</option>') + '</select></label>').join('') +
-    '<button type="submit" class="primary-button">Enviar questionário</button></fieldset></form>';
+    '<button type="submit" data-progress-color="red" class="primary-button">Enviar questionário</button></fieldset></form>';
 }
 
 function selfReportMarkup(members) {
@@ -139,6 +139,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
   const panel = host.querySelector('[data-evaluation-panel]');
   const back = host.querySelector('[data-evaluation-back]');
   const exit = host.querySelector('footer a');
+  const sent=new Set();
   const views = () => [
     (data.selfEligible || data.canReadGroup) && 'self',
     data.canReviewLeadership && 'leadership',
@@ -227,6 +228,13 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
         '<button type="button" data-evaluation-view="' + key + '">' + titles[key] + '</button>').join('') + '</nav>' +
         (data.canPublish ? '<details data-evaluation-rounds><summary>Rodadas de autoavaliação</summary><div data-evaluation-admin></div></details>' : '') :
         '<p>Desempenho Funcional indisponível para esta conta.</p>';
+      for(const button of panel.querySelectorAll('[data-evaluation-view]')){
+        const key=button.dataset.evaluationView;
+        if(key==='self'&&data.selfEligible){
+          const pending=data.tasks.some(task=>task.kind==='self');
+          if(pending||sent.has(key))button.dataset.progressColor=pending?(sent.has(key)?'yellow':'red'):'green';
+        }
+      }
       if (focus) panel.querySelector('[data-evaluation-view]')?.focus();
       return;
     }
@@ -259,6 +267,11 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
       (report && !self ? '<section class="functional-evaluation-report-panel" aria-label="' + reportTitle + '">' +
         '<div data-evaluation-report aria-live="polite"></div></section>' : '');
     attachYearPicker(panel.querySelector('[data-evaluation-year]'), {currentYear: data.year});
+    const ballotForm=panel.querySelector('[data-evaluation-ballot]');
+    if(ballotForm)ballotForm.addEventListener('change',()=>{
+      const started=Array.from(ballotForm.querySelectorAll('[name^="score"]')).some(field=>field.value!=='');
+      ballotForm.querySelector('[type=submit]').dataset.progressColor=started?'yellow':'red';
+    });
     if (focus) panel.querySelector('[data-evaluation-form-title]')?.focus();
     void loadPanel();
   }
@@ -358,7 +371,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
     try {
       await request(input);
       if (!live()) return;
-      if (input.kind === 'self') onSelfSubmitted();
+      if (input.kind === 'self') {sent.add('self');onSelfSubmitted();}
       if (publishing) {
         adminData = null;
         await load('Questionário publicado.');

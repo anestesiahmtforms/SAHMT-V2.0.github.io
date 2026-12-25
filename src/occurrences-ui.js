@@ -282,6 +282,8 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
   const analysisButtons=[...root.querySelectorAll('[data-occurrence-followup]')];
   const analysesMenuButton=root.querySelector('[data-occurrence-open="analysis"]');
   const appAnalysis=analysisButtons.find(button=>button.dataset.occurrenceFollowup==='app');
+  if(analysesMenuButton)analysesMenuButton.dataset.progressSummary='occurrences';
+  if(appAnalysis)appAnalysis.dataset.progressSummary='occurrences';
   let analysisRefresh=0;
   function setGraMenuState(state) {
     if(appAnalysis)setOccurrenceAnalysisState(appAnalysis,state,'app');
@@ -303,7 +305,14 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
     module.insertAdjacentHTML('beforeend','<div data-occurrence-followup-host></div>');
     const openFollowup=mountOccurrenceFollowup(module.querySelector('[data-occurrence-followup-host]'),
       {repository,uid,isCurrent,groupsMarkup:occurrenceGroupMarkup,canInteract,canShowHospital,isAdministrator,
-        onChainChanged:refreshAnalysisButtons});
+        onChainChanged:refreshAnalysisButtons,onProgress:color=>{
+          if(!isCurrent())return;
+          if(appAnalysis){
+            appAnalysis.dataset.progressSource='occurrences';
+            appAnalysis.dataset.progressColor=color;
+          }
+          if(analysesMenuButton)analysesMenuButton.dataset.progressColor=color;
+        }});
     for(const button of analysisButtons) {
       button.addEventListener('click',()=>openFollowup(button.dataset.occurrenceFollowup));
     }

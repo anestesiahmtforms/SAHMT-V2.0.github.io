@@ -13,11 +13,14 @@ export function mountManagementTaskApprovals(host, {request, current}) {
     const minimum=task.minimumPoints??managementTaskPoints.minimum;
     const card = host.ownerDocument.createElement('article');
     card.className = 'fi-contribution-card';
+    card.dataset.scoredCard='';
+    card.dataset.progressColor='yellow';
     card.innerHTML = '<h4></h4><p></p><div></div><p role="status"></p>';
     const [title, context, controls, message] = card.children;
     title.textContent = task.title || 'Tarefa de Gestão';
     context.textContent = [task.area, task.responsibleName].filter(Boolean).join(' · ');
     const showCredit = points => {
+      card.dataset.progressColor='green';
       controls.replaceChildren();
       message.textContent = 'Conclusão aprovada · ' + pointLabel(points) + ' no ranking';
     };

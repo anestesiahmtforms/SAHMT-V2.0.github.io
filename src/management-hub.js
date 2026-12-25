@@ -125,6 +125,8 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   const children=panels.enquetes.items.filter(item=>item.progress&&itemNavigable(item)&&panelFolderAllowed(item.panel)&&
     (!folderControls||folderControls.automatic(panelFolders[item.panel])));
   const values=new Map();
+  const visible=panels.enquetes.items.filter(item=>item.progress&&(folderControls?.admin()||itemNavigable(item)&&panelFolderAllowed(item.panel)));
+  for(const item of visible)values.set(item.progress,activityStatus.get(item.progress)?.value||'unanswered');
   const targets=parent?children.map(item=>[parent,item]):Array.from(body.querySelectorAll('[data-hub-item]'),
     button=>[button,panels.enquetes.items[Number(button.dataset.hubItem)]]);
   for(const [button,item] of targets){
@@ -133,7 +135,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
    const show=value=>{
     if(parent){
      values.set(item.progress,value);
-     if(values.size===children.length){
+     if(values.size){
       const states=[...values.values()];
       parent.dataset.progressColor=states.every(v=>v==='complete')?'green':states.every(v=>v==='unanswered')?'red':'yellow';
      }
@@ -279,14 +281,14 @@ const indicatorHeading=(name,spec,indicatorView)=>{
    const progress=panel==='results'?({qualityIndicators:'quality',strategicIndicators:'strategy',ropIndicators:'rops',
      'modulo/indicadores-pessoas':'people',qmentum:'qmentum','qmentum-team':'qmentum'})[item.panel||item.route]:null;
    const tracker=item.panel==='results'&&access.results&&folderAllowed('indicadores')?'all:*':progress?'family:'+progress:panel==='qualityIndicators'?'id:'+(item.panel||'satisfaction'):'';
-   const surveyItems=item.panel==='surveys'?panels.enquetes.items.filter(child=>child.progress&&itemNavigable(child)&&panelFolderAllowed(child.panel)):[];
-   const known=surveyItems.map(child=>activityStatus.get(child.progress)?.value);
-   const surveyColor=known.length&&known.every(Boolean)?known.every(v=>v==='complete')?'green':known.every(v=>v==='unanswered')?'red':'yellow':'';
+   const surveyItems=['surveys','enquetes'].includes(item.panel)?panels.enquetes.items.filter(child=>child.progress&&(folderControls?.admin()||itemNavigable(child)&&panelFolderAllowed(child.panel))):[];
+   const known=surveyItems.map(child=>activityStatus.get(child.progress)?.value||'unanswered');
+   const surveyColor=known.length?known.every(v=>v==='complete')?'green':known.every(v=>v==='unanswered')?'red':'yellow':'';
    const buttonLabel=item.route==='training'&&fbPerformanceReleased?'Desempenho FB':item.label;
    const labelClass=item.subtitle?'management-hub-label management-hub-label--detail':'management-hub-label';
    const description=item.subtitle?' aria-describedby="hub-description-'+index+'"':'';
    const subtitle=item.subtitle?'<small id="hub-description-'+index+'" aria-hidden="true">'+item.subtitle+'</small>':'';
-   return folderButton(item.panel||item.route,'<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'" data-folder-state="'+(state||'')+'"'+description+(surveyColor?' data-progress-color="'+surveyColor+'"':'')+(tracker&&allowed?' data-indicator-progress="'+tracker+'"':'')+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="'+labelClass+'">'+buttonLabel+subtitle+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>');
+   return folderButton(item.panel||item.route,'<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'" data-folder-state="'+(state||'')+'"'+description+(item.panel==='enquetes'?' data-progress-source="surveys"':item.panel==='surveys'?' data-progress-summary="surveys"':item.route==='functional'?' data-progress-summary="functional"':'')+(item.progress&&!surveySelection?' data-activity-completion="'+(activityStatus.get(item.progress)?.value||'unanswered')+'"':'')+(surveyColor?' data-progress-color="'+surveyColor+'"':'')+(tracker&&allowed?' data-indicator-progress="'+tracker+'"':'')+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="'+labelClass+'">'+buttonLabel+subtitle+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>');
   }).join('')+'</div>':'<div class="management-hub-empty">'+icon(spec.icon)+'<p>'+spec.message+'</p></div>';
   if(panel==='home'&&folderControls?.admin()){
    body.insertAdjacentHTML('beforeend',folderControls.otherFolders([

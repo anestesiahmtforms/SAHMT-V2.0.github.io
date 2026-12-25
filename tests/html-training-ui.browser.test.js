@@ -176,6 +176,7 @@ test('HTML training opens directly with compact personal folders on desktop/mobi
   await rops.waitFor();
   assert.equal(await rops.getAttribute('data-folder-state'),'inactive');
   assert.equal(await rops.getAttribute('aria-description'),'Pasta inativa');
+  assert.equal(await rops.getAttribute('data-activity-state'),'red');
   assert.deepEqual(await page.evaluate(start=>window.calls.slice(start).map(call=>call.action),reviewStart),['LIST']);
   await page.evaluate(()=>window.mount('manager'));
   await enterFolder();
