@@ -1,3 +1,4 @@
+import {participationKey} from '../src/activity-eligibility.js';
 import {projectFbPerformance} from '../fb-performance/domain.js';
 import {summarizeActivityScore} from '../src/functional-activity-ranking.js';
 import {functionalDeploymentConfig} from './helpers/functional-deployment-config.js';
@@ -70,6 +71,7 @@ test('a single group refresh publishes a private shared catalogue without reread
   scope.fkRankingCheckState_=()=>({checkedAt:Date.now()});
   const packed=JSON.stringify([{uid:'own',updatedAt:17,institutionalGroup:group,total:7,obligationCredits:[]}]);
   scope.UrlFetchApp={fetch(url,options){
+    if(url.endsWith('/runtimePolicy/scoredParticipation'))return response({fields:{}});
     if(url.endsWith(':commit')){writes.push(...JSON.parse(options.payload).writes);return response({});}
     assert.ok(url.endsWith('/functionalPerformanceRuntime/current'));
     return response({updateTime:'v1',fields:scope.toFirestoreFields_({updatedAt:17,[group+'Rows']:packed})});
@@ -129,6 +131,7 @@ test('ranking history reads more than 400 contributions at a single Firestore sn
  const requests=[];
  const response=value=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(value)});
  const scope={UrlFetchApp:{fetch(url,options){
+  if(url.endsWith('/runtimePolicy/scoredParticipation'))return response({fields:{}});
   if(url.endsWith('/functionalPerformanceRuntime/current'))return response({fields:{updatedAt:{integerValue:'17'}}});
   if(url.endsWith('/functionalPerformance/member'))return response({fields:{uid:{stringValue:'member'},
    institutionalGroup:{stringValue:'team'},updatedAt:{integerValue:'17'}}});
@@ -395,6 +398,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
   const project=url.split('/projects/')[1].split('/')[0];
   const prefix='projects/'+project+'/databases/(default)/documents/';
   const json=(value,status=200)=>({getResponseCode:()=>status,getContentText:()=>JSON.stringify(value)});
+  if(url.endsWith('/runtimePolicy/scoredParticipation'))return json({fields:env.toFirestoreFields_({members:data.participation??{}})});
   if(url.endsWith(':commit')){writes.push(...body.writes);return json({});}
   if(url.endsWith(':batchGet'))return json(body.documents.map(name=>{
    const [collection,id]=name.slice(prefix.length).split('/');
@@ -1210,4 +1214,16 @@ test('monthly V5 resets for all groups, rejects duplicate protocols and restores
  assert.deepEqual(check(records.slice(0,3).map((r,i)=>({...r,value:{...r.value,uid:users[i]}}))),[5,5,5]);
  assert.deepEqual(check(records.slice(0,1),[{id:records[0].id,value:{status:'ANNULLED'}}]),[-5,-5,-5]);
  assert.throws(()=>check([records[0],records[0]]),/RECORD_INVALID/);
+});
+
+test('Perfis suspensos ou reativados não recuperam os lançamentos antigos na consolidação',()=>{
+ for(const disabled of [true,false]){
+  const {env,writes,data}=performanceFixture({moreOccurrences:true});
+  data.participation={[participationKey('member')]:{disabled,since:Date.now()+864000000000,version:2}};
+  env.syncTeamPerformance_();
+  const fields=kind=>env.decodeFirestoreFields_(writes.find(row=>row.update.name.endsWith('/'+kind)).update.fields);
+  assert.equal(fields('functionalPerformance/member').total,0);
+  assert.equal(fields('functionalActivityDetails/member').sections.flatMap(s=>s.entries).length,0);
+  assert.equal(JSON.parse(fields('functionalPerformanceRuntime/current').teamRows).some(r=>r.uid==='member'),!disabled);
+ }
 });

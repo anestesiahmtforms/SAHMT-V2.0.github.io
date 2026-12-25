@@ -1,4 +1,4 @@
-import {functionalOnly} from './activity-eligibility.js';
+import {functionalOnly,participation,afterReset} from './activity-eligibility.js';
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDate,formatDisplayDateTime} from './date-format.js';
@@ -112,9 +112,9 @@ export function summarizeActivityScore(base,items,rules,from=base?.centralScorin
   return {total,otherPoints,activities,replacedCredits};
 }
 
-export function buildActivityRanking(people,performance,rules,contributionTotals=new Map(),from){
+export function buildActivityRanking(people,performance,rules,contributionTotals=new Map(),from,policy){
   return people.flatMap(person=>{
-    if(functionalOnly(person.uid))return [];
+    if(functionalOnly(person.uid,policy))return [];
     const group=recipientCategory(person)?.id;
     if(!group||!Object.hasOwn(rankingGroups,group))return [];
     const snapshot=performance.get(person.uid);
@@ -122,7 +122,8 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
       (group==='EFETIVO'&&snapshot?.institutionalGroup===undefined)?snapshot:null;
     const rows=base&&!Array.isArray(base.obligationCredits)
       ?person.items.filter(row=>row.kind==='MONTHLY') : person.items;
-    const summary=summarizeActivityScore(base,rows,rules,from);
+    const {since}=participation(person.uid,policy);
+    const summary=summarizeActivityScore(base,since?rows.filter(row=>afterReset(row,since)):rows,rules,from);
     const contributionPoints=contributionTotals.get(person.uid)??0;
     summary.total=Number((summary.total+contributionPoints).toFixed(6));
     summary.contributionPoints=contributionPoints;

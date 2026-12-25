@@ -500,7 +500,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(!row.uid||contributions.has(row.uid)||!Number.isSafeInteger(row.cents))throw Error('FK_ACTIVITY_UNAVAILABLE');
       contributions.set(row.uid,row.cents/100);
     }
-    return buildActivityRanking(people,performance,rules,contributions,native.centralScoringFrom);
+    return buildActivityRanking(people,performance,rules,contributions,native.centralScoringFrom,native.scoredPolicy);
   }
 
   async function readGroupRanking(group,isCurrent,signal,{force=false,final=false}={}){

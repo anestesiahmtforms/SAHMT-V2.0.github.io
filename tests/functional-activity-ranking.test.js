@@ -1,3 +1,4 @@
+import {participation} from '../src/activity-eligibility.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildActivityRanking,renderActivityRanking,renderRankingActivityDetails,summarizeActivityScore} from '../src/functional-activity-ranking.js';
@@ -282,7 +283,7 @@ test('contribution history skips the list without a total but shows explicitly s
     .replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'');
   let known=false,lists=0;
   const score={id:'a',cents:0,version:1,title:'Exemplo',source:'documents'};
-  const context=vm.createContext({getFunctionalFirestore:()=>({}),doc:()=>({}),
+  const context=vm.createContext({participation,getFunctionalFirestore:()=>({}),doc:()=>({}),
     getDocFromServer:async()=>({exists:()=>known,data:()=>({cents:0})}),
     query(){},collection(){},where(){},orderBy(){},documentId(){},limit(){},
     getDocsFromServer:async()=>{lists++;return {docs:[{id:'a',data:()=>score}]};}
@@ -468,4 +469,38 @@ test('saldo mensal V5 e adicional aparecem tanto no perfil quanto na classifica�
    assert.doesNotMatch(html,/duas ocorrências|0,19999|0,39999/);
   }
  }
+});
+
+test('Apenas o administrador altera participação e uma reativação não resgata a nota anterior',async()=>{
+ const {changeParticipation}=await import('../worker-fi-control/participation.js');
+ const {functionalOnly}=await import('../src/activity-eligibility.js');
+ const actor={uid:'admin',profile:{permissions:{admin:true}}};
+ const people={get:async()=>({uid:'member'})};
+ const rows=[{uid:'member',total:12},{uid:'other',total:4}];
+ const data=new Map([
+  ['functionalPerformance/member',{uid:'member',institutionalGroup:'team',total:12,updatedAt:1}],
+  ['functionalPerformance/other',rows[1]],
+  ['functionalPerformanceRuntime/current',{updatedAt:1,teamRows:JSON.stringify(rows),rankingView:JSON.stringify({totals:[{uid:'member',cents:50}]})}],
+  ['functionalActivityDetails/member',{sections:[{entries:[{points:1}]}]}],
+  ['functionalContributionTotals/member',{uid:'member',cents:50}]
+ ]);
+ const db={transaction:fn=>fn({getMany:keys=>keys.map(k=>data.get(k.join('/'))),set:(c,k,v)=>data.set(c+'/'+k,v)})};
+ const input={uid:'member',disabled:true,version:0};
+ for(const invalid of [{uid:'manager',profile:{permissions:{usersManage:true}}},{...actor,participantOnly:true}])
+   await assert.rejects(changeParticipation(db,people,invalid,input),/FI_FORBIDDEN/);
+ await assert.rejects(changeParticipation(db,people,actor,{...input,uid:'admin'}),/FI_INPUT_INVALID/);
+ const saved=await changeParticipation(db,people,actor,input,()=>100);
+ assert.equal(functionalOnly('member',saved.members),true);
+ assert.equal(data.get('functionalPerformance/member').total,0);
+ assert.equal(data.get('functionalContributionTotals/member').cents,0);
+ assert.equal(data.get('functionalActivityDetails/member').sections[0].entries.length,0);
+ const runtime=()=>data.get('functionalPerformanceRuntime/current');
+ assert.deepEqual(JSON.parse(runtime().teamRows),[rows[1]]);
+ assert.deepEqual(JSON.parse(runtime().rankingView).totals,[]);
+ await assert.rejects(changeParticipation(db,people,actor,input),/FI_PARTICIPATION_CHANGED/);
+ const restored=await changeParticipation(db,people,actor,{uid:'member',disabled:false,version:1},()=>200);
+ assert.equal(functionalOnly('member',restored.members),false);
+ assert.equal(participation('member',restored.members).since,200);
+ assert.equal(JSON.parse(runtime().teamRows)[1].total,0);
+ assert.equal(data.get('functionalPerformance/other').total,4);
 });

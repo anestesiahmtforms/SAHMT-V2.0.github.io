@@ -165,14 +165,27 @@ function isEffectiveAssignment_(assignment, uid, email) {
   return fkInstitutionalGroup_(assignment, uid, email) === 'team';
 }
 
-function fkFunctionalOnly_(uid){
-  if(typeof uid!=='string'||uid.length!==28)return false;
+function fkParticipationKey_(uid){
+  if(typeof uid!=='string'||!uid)return false;
   let a=2166136261,b=5381;
   for(const ch of uid){
     a=Math.imul(a^ch.charCodeAt(0),16777619);
     b=Math.imul(b,33)^ch.charCodeAt(0);
   }
-  return a===1084999530&&b===-837903070;
+  return 'p'+(a>>>0).toString(16)+'_'+(b>>>0).toString(16);
+}
+
+function fkParticipation_(uid,policy){
+  const key=fkParticipationKey_(uid);
+  return policy?.[key]??{disabled:key==='p40abc76a_ce0e9d22',version:0,since:0};
+}
+
+function fkScoredPolicy_(token){
+  var response=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/'+fkSetting_('fkProject')+'/databases/(default)/documents/runtimePolicy/scoredParticipation',{
+    headers:{Authorization:'Bearer '+token},muteHttpExceptions:true});
+  if(response.getResponseCode()===404)return {};
+  if(response.getResponseCode()!==200)throw Error('FK_ACTIVITY_UNAVAILABLE');
+  return decodeFirestoreFields_(JSON.parse(response.getContentText()).fields).members||{};
 }
 
 function readActivityRanking_(input) {
@@ -227,7 +240,8 @@ function readActivityRanking_(input) {
   }
   function equal(field,value){return {fieldFilter:{field:{fieldPath:field},op:'EQUAL',value:{stringValue:value}}};}
   var runtimePath='functionalPerformanceRuntime/current',watermark;
-  if(fkFunctionalOnly_(input.subjectUid))throw Error("FK_AUTH_DENIED");
+  var scoredPolicy=fkScoredPolicy_(token);
+  if(fkParticipation_(input.subjectUid,scoredPolicy).disabled)throw Error("FK_AUTH_DENIED");
   if(input.subjectUid){
     var metadata=UrlFetchApp.fetchAll([documentRequest(runtimePath),documentRequest('functionalPerformance/'+input.subjectUid)]);
     watermark=documentResult(metadata[0]);
@@ -263,7 +277,9 @@ function readActivityRanking_(input) {
       historyCursor=nextHistory;
     }
     var byTopic={CONTRIBUTION:[],CLINICAL_EDUCATION:[],ADMINISTRATIVE_ADJUSTMENT:[]};
+    var since=fkParticipation_(input.subjectUid,scoredPolicy).since;
     contributions.forEach(function(row){
+      if(since&&!(fkScoreDate_(row.updatedAt)>since))return;
       var adjustment=row.source==='checklist-adjustment'||row.source==='administrative-adjustment';
       var activityAt=adjustment?fkScoreDate_(row.activityAt):null;
       var topic=adjustment?'ADMINISTRATIVE_ADJUSTMENT':/^clinical-ead-\d{4}$/.test(row.source)?'CLINICAL_EDUCATION':'CONTRIBUTION';
@@ -278,7 +294,7 @@ function readActivityRanking_(input) {
   var runtimeResponse=UrlFetchApp.fetch(root+'/'+runtimePath,options);
   watermark=documentResult(runtimeResponse);
   var batch=watermark?.updatedAt;
-  var prefix='fk-ranking-v2:'+fkSetting_('fkProject')+':'+batch+':';
+  var prefix='fk-ranking-v2:'+fkSetting_('fkProject')+':'+batch+':'+Object.keys(scoredPolicy).reduce(function(n,k){return n+scoredPolicy[k].version;},0)+':';
   function cached(key){
     if(!Number.isSafeInteger(batch))return null;
     try{
@@ -368,8 +384,8 @@ function readActivityRanking_(input) {
   }
   var rules=catalogue(rulePlan,results[0]);
   var totals=catalogue(totalPlan,results[1]);
-  rows=rows.filter(function(member){return !fkFunctionalOnly_(member.uid);});
-  var ranking={code:'FK_ACTIVITY_RANKING',group:input.group,centralScoringFrom:watermark?.centralScoringFrom??null,rankingMonitor:{
+  rows=rows.filter(function(member){return !fkParticipation_(member.uid,scoredPolicy).disabled;});
+  var ranking={scoredPolicy:scoredPolicy,code:'FK_ACTIVITY_RANKING',group:input.group,centralScoringFrom:watermark?.centralScoringFrom??null,rankingMonitor:{
     cutoff:watermark?.updatedAt??null,publishedAt:watermark?.publishedAt??null,samples:watermark?.rankingSamples||{},
     ...fkRankingCheckState_(),...(checkFailed?{stage:'error'}:{})
   },canInspectAllActivityScores:canInspectAllActivityScores,rows:rows.map(function(row){
@@ -427,7 +443,7 @@ function submitFunctionalSurvey_(payload) {
   if (!allowed || payload.cycle !== '2026' || typeof payload.faIdToken !== 'string') throw new Error('FK_SURVEY_INPUT_INVALID');
   var access = authorizeFaUser_(payload.faIdToken);
   if (access.group !== 'EQUIPE' && access.group !== 'ADMINISTRADOR') throw new Error('FK_SURVEY_ACCESS_DENIED');
-  if(fkFunctionalOnly_(access.uid))throw Error('FK_SURVEY_ACCESS_DENIED');
+  if(fkParticipation_(access.uid,fkScoredPolicy_(getFkSnapshotAccessToken_(fkSetting_('reader')))).disabled)throw Error('FK_SURVEY_ACCESS_DENIED');
   var surveyFolder={climate:'funcional/pesquisas-institucionais/clima',stress:'funcional/pesquisas-institucionais/estresse-fadiga',epidemiological:'funcional/cadastro-epidemiologico'}[payload.survey];
   assertFunctionalFolderEnabled_(access,surveyFolder);
   var response = validateFunctionalSurveyResponse_(payload.survey, payload.response);
@@ -1832,11 +1848,23 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
   fkReconcileScoreRows_(ledgers,refs,rules,grades,totals,centralFrom,cutoffMs);
   fkAddMonthlyOccurrencePoints_(ledgers[1],monthlyOccurrenceRows,records(occurrenceReviews,15000),totals,joinedAt,Date.parse(readTime));
   var credits=fkObligationCredits_(team,ledgers[2].rows,ledgers[0].rows||fbCredits,fbRevision,Date.parse(readTime));
+  var detail=fkPerformanceDetails_(team,ledgers,refs);
+  var scoredPolicy=fkScoredPolicy_(getFkSnapshotAccessToken_(fkSetting_('reader')));
   var maximum=0;
   totals.forEach(function(total,uid){
-    if(!fkFunctionalOnly_(uid)&&groups.get(uid)==='team')maximum=Math.max(maximum,total);
+    var policy=fkParticipation_(uid,scoredPolicy);
+    if(policy.disabled||policy.since){
+      total=0;
+      credits.set(uid,credits.get(uid).filter(function(credit){return !policy.disabled&&credit.earnedAt>policy.since;}));
+      detail.get(uid).forEach(function(section){
+        section.entries=section.entries.filter(function(entry){return !policy.disabled&&(Number(entry.when)||Date.parse(entry.when))>policy.since;});
+        section.total=section.entries.reduce(function(sum,item){return sum+item.points;},0);
+        total+=section.total;
+      });
+      totals.set(uid,Number(total.toFixed(6)));
+    }
+    if(!policy.disabled&&groups.get(uid)==='team')maximum=Math.max(maximum,total);
   });
-  var detail=fkPerformanceDetails_(team,ledgers,refs);
   var last=PropertiesService.getScriptProperties();
   var updatedAt=Date.parse(readTime);
   if(updatedAt<=Number(last.getProperty('FK_PERFORMANCE_UPDATED_AT')||0))return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
@@ -1850,12 +1878,8 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
     writes.push.apply(writes,group);batchSize+=size;
   }
   team.forEach(function(uid){
-    var exempt=fkFunctionalOnly_(uid);
-    if(exempt){
-      credits.set(uid,[]);
-      detail.get(uid).forEach(function(section){section.entries=[];section.total=0;});
-    }
-    var total=exempt?0:totals.get(uid);
+    var exempt=fkParticipation_(uid,scoredPolicy).disabled;
+    var total=totals.get(uid);
     var institutionalGroup=groups.get(uid);
     var detailPath=root+'functionalPerformanceDetails/'+uid;
     var detailRecord={uid:uid,updatedAt:updatedAt,sections:detail.get(uid)};

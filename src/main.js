@@ -1,3 +1,5 @@
+import {installParticipationControl} from './participation-control.js';
+import './participation-control.css';
 import {functionalOnly} from './activity-eligibility.js';
 import {moduleHost} from './module-host.js';
 import {phaseOneLink} from './phase-one-link.js';
@@ -2573,7 +2575,7 @@ async function preparePeopleAdministration({content,profiles,isCurrent,readPushS
       const cohortSummary = firstLoginCohortAdminUiEnabled && can('admin') ? `<small>Primeiro login: ${cohort}${profile.firstLoginCohort ? '' : ' · não classificado'}</small>` : '';
       const fhControl=(can('labelsManage')||(typeof fhLabelsEnabled!=='undefined'&&fhLabelsEnabled&&!session.labelProfileLoaded))&&(typeof operationalRouteActivityAllowed!=='function'||operationalRouteActivityAllowed('labels'))?`<details class="fh-label-permissions" data-fh-profile="${escapeHtml(profile.uid)}"><summary>Permissões de Etiquetas · FH</summary><fieldset><legend>Acesso independente em FH</legend>${[['labelsRead','Consultar etiquetas'],['labelsWrite','Registrar e editar etiquetas'],['labelsManage','Administrar Etiquetas e permissões']].map(([key,title])=>`<label class="permission-option"><input type="checkbox" data-fh-label-permission="${key}" disabled><span>${title}</span></label>`).join('')}</fieldset><button type="button" class="secondary-button" data-save-fh-label-permissions="${escapeHtml(profile.uid)}" disabled>Salvar permissões em FH</button><small role="status" data-fh-permission-status></small></details>`:'';
       const initialStatus=can('admin')?'Aguardando consulta':'Disponível para administradores';
-      return `<details class="people-account-actions" data-admin-user-row="${escapeHtml(profile.uid)}"><summary class="people-manage-trigger">Gerenciar usuário</summary>${contactInfo}<dl class="people-pwa-status" aria-live="polite"><div><dt>Última conexão com o PWA</dt><dd data-pwa-last-seen>${initialStatus}</dd></div><div><dt>Versão atual do PWA</dt><dd data-pwa-version>—</dd></div><div><dt>Último acesso pelo navegador</dt><dd data-browser-last-seen>${initialStatus}</dd><dd data-browser-version hidden></dd></div><div><dt>Push</dt><dd data-people-push>${readPushStatus?'Aguardando consulta':'Status indisponível'}</dd></div></dl><p class="record-meta" data-people-connection-status role="status" hidden></p><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small>${cohortSummary}</div><div class="admin-user-actions">${editControl}</div><div data-user-editor-slot></div>${cohortControl}${fhControl}</details>`;
+      return `<details class="people-account-actions" data-admin-user-row="${escapeHtml(profile.uid)}"><summary class="people-manage-trigger">Gerenciar usuário</summary>${contactInfo}<dl class="people-pwa-status" aria-live="polite"><div><dt>Última conexão com o PWA</dt><dd data-pwa-last-seen>${initialStatus}</dd></div><div><dt>Versão atual do PWA</dt><dd data-pwa-version>—</dd></div><div><dt>Último acesso pelo navegador</dt><dd data-browser-last-seen>${initialStatus}</dd><dd data-browser-version hidden></dd></div><div><dt>Push</dt><dd data-people-push>${readPushStatus?'Aguardando consulta':'Status indisponível'}</dd></div></dl><p class="record-meta" data-people-connection-status role="status" hidden></p><div><small>${active?'Acesso ativo':'Acesso bloqueado'} · ${permissionSummary} permissões gerais${self?' · sua conta':''}</small>${cohortSummary}</div><div class="admin-user-actions">${editControl}</div><div data-user-editor-slot></div>${!self&&can('admin')?`<div class="scored-control"><small data-scored-status role="status"></small><button type="button" data-scored-participation="${escapeHtml(profile.displayName||profile.email||'este usuário')}" disabled>Participação em atividades pontuadas</button></div>`:''}${cohortControl}${fhControl}</details>`;
     };
 
     function bind(){
@@ -6399,6 +6401,11 @@ document.addEventListener('click',async event=>{
   await navigate('people');
 });
 const targetedAppUpdates=installTargetedAppUpdates({target:deployment.target,signOut:signOutGlobal});
+const refreshParticipation=installParticipationControl(()=>session,()=>can('admin'),uid=>{
+  session.obligationBannerExempt=isObligationBannerExempt(session.user?.email)||functionalOnly(uid);
+  syncObligationBanner();
+  void render();
+});
 let labelProfileLoadUid = '';
 let labelProfileLoadSequence = 0;
 async function loadOwnLabelModuleProfile(uid) {
@@ -6463,6 +6470,7 @@ watchSession(next=>{
     next = {...next, checklistProfile:null, checklistProfileLoaded:false};
   }
   sessionChanged(accountMode.update({...next,obligationBannerExempt:isObligationBannerExempt(next.user?.email)||functionalOnly(next.user?.uid)}));
+  void refreshParticipation();
   if (next.status === 'signed-in' && next.offline !== true && currentRoute()==='labels') void loadOwnLabelModuleProfile(next.user?.uid);
   if (next.status === 'signed-in' && next.offline !== true && currentRoute()==='checklist') void loadOwnChecklistModuleProfile(next.user?.uid);
   if(blocked&&!targetedAppUpdates.blocked)void render();

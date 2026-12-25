@@ -208,7 +208,7 @@ export function createQuiz({fk, fb, people, clock = Date.now, draw = randomInt})
     else exact(input);
     if (isSystemOwnerEmail(actor.email)) denied();
     const uid = actor.uid;
-    if(functionalOnly(uid))return {state:'empty'};
+    if(functionalOnly(uid,actor.scoredPolicy))return {state:'empty'};
     const progress = progressKey(uid);
     if (action === 'quiz.feedback') {
       // A timeout needs no bank read or write, even if the window has just closed.

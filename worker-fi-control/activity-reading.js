@@ -59,16 +59,16 @@ export async function readActivity(actor,input,people,db){
     (subjectUid!==undefined&&!validId(subjectUid)))throw fiError('FK_ACTIVITY_INPUT_INVALID',400);
   if(!validId(actor.uid)||actor.profile?.active!==true||actor.profile.access!==true||!actor.email)deny();
   const admin=actor.email==='wx2064@gmail.com'&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);
-  if(functionalOnly(subjectUid))deny();
+  if(functionalOnly(subjectUid,actor.scoredPolicy))deny();
   if(subjectUid&&!admin&&subjectUid!==actor.uid)deny();
   const affiliation=admin?'team':assignedInstitutionalGroup(await people.get('userCategories',await institutionalAssignmentKey(actor.email)),actor);
   if(!admin&&affiliation!=='team'&&affiliation!==group)deny();
   if(subjectUid)return details(db,group,subjectUid,subjectUid===actor.uid&&group===affiliation);
-  return classification(db,group,admin);
+  return classification(db,group,admin,actor.scoredPolicy);
 }
 
 
-async function classification(db,group,admin){
+async function classification(db,group,admin,policy){
   const [runtime]=await db.documents(['functionalPerformanceRuntime/current']);
   const reload={code:'FK_ACTIVITY_RELOAD',group};
   const view=runtime?.rankingView||(group==='team'&&runtime?.teamView);
@@ -76,7 +76,7 @@ async function classification(db,group,admin){
   if(!view||!packed)return reload;
   const parsed=JSON.parse(packed);
   if(!Array.isArray(parsed))return reload;
-  const rows=parsed.filter(row=>!functionalOnly(row?.uid));
+  const rows=parsed.filter(row=>!functionalOnly(row?.uid,policy));
   const {at,rankingMonitor,rules,totals}=JSON.parse(view);
   if(!Number.isSafeInteger(runtime.updatedAt)||rankingMonitor?.cutoff!==runtime.updatedAt||
     !Number.isSafeInteger(at)||at>Date.now()||!Array.isArray(rows)||rows.length>400||
@@ -84,7 +84,7 @@ async function classification(db,group,admin){
     !rows.every(r=>validId(r.uid)&&r.updatedAt===runtime.updatedAt&&r.institutionalGroup===group))return reload;
   const members=new Set(rows.map(row=>row.uid));
   if(members.size!==rows.length)return reload;
-  return {code:'FK_ACTIVITY_RANKING',group,centralScoringFrom:runtime.centralScoringFrom??null,
+  return {...(policy?{scoredPolicy:policy}:{}),code:'FK_ACTIVITY_RANKING',group,centralScoringFrom:runtime.centralScoringFrom??null,
     rankingMonitor,canInspectAllActivityScores:admin,rows,rules,totals:totals.filter(row=>members.has(row.uid)),confirmedAt:at,
     refreshNeeded:Date.now()-at>=900000||!rankingMonitor.checkedAt||Date.now()-rankingMonitor.checkedAt>=7200000};
 }

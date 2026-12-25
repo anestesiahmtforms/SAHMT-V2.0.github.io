@@ -1,3 +1,5 @@
+import {readPolicy,changeParticipation} from './participation.js';
+import {functionalOnly} from '../src/activity-eligibility.js';
 import {planningActions} from './indicator-planning.js';
 import {createAiBudget} from './fi-ai-budget.js';
 import {createSatisfaction,satisfactionActions,satisfactionCollections} from './satisfaction.js';
@@ -26,7 +28,7 @@ const isAdmin=actor=>actor.profile?.role==='administrador_app'||actor.profile?.p
 const publicControlActions=new Set(['search','service.status']);
 // This optional request scope can only remove authority from a verified account.
 // Explicit opt-in keeps newly added and delegated operations out of team mode.
-const teamActions=new Set(['service.status','actions.finalList','actions.acknowledge',
+const teamActions=new Set(['participation.read','service.status','actions.finalList','actions.acknowledge',
  'activity.read','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
  'satisfaction.open','satisfaction.quarter.list','satisfaction.phaseStatus',
  'satisfaction.answer','satisfaction.ack','satisfaction.comment']);
@@ -88,7 +90,9 @@ function runtime(env,fetchImpl=fetch,ranking=false){
   return createSatisfaction({fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
    people:projections.FA,assignments:participantGroups,guard:folders(administrator)});
  }
- return {store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
+ const participationDb=createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,
+   allowedCollections:['runtimePolicy','functionalPerformance','functionalPerformanceDetails','functionalActivityDetails','functionalPerformanceRuntime','functionalContributionTotals']});
+ return {participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -214,7 +218,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const activity=!pilotRoute&&body.action==='activity.read';
    const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
    const satisfaction=!pilotRoute&&(satisfactionActions.has(body.action)||planningActions.includes(body.action));
-   const options=quiz||activity||satisfaction?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   const options=quiz||activity||satisfaction||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
     if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);
@@ -226,6 +230,18 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    if(activity&&rt)options.onVerified=rt.activity.prepare;
    const verified=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
    const actor=body.accountMode==='team'?participantActor(verified,body.action,pilotRoute):verified;
+   if(!pilotRoute&&body.action==='participation.change'){
+    if(!actor||!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
+    return json(await changeParticipation(rt.participationDb,rt.projections.FA,actor,body.input));
+   }
+   if(!pilotRoute&&body.action==='participation.read'){
+    if(!actor)throw fiError('FI_FORBIDDEN',403);
+    return json({members:await readPolicy(rt.participationDb)});
+   }
+   if(actor&&rt&&(activity||quiz||satisfaction||body.action==='actions.acknowledge')){
+    actor.scoredPolicy=await readPolicy(rt.participationDb);
+    if(functionalOnly(actor.uid,actor.scoredPolicy)&&body.action==='actions.acknowledge')throw fiError('FI_FORBIDDEN',403);
+   }
    if(activity){
     try{return json(await readActivity(actor,body.input,rt.participantGroups,rt.activity));}
     catch(error){

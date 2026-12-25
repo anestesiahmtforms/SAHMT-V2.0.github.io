@@ -1,0 +1,5 @@
+.scored-control{display:grid;gap:.65rem;margin:1rem auto;text-align:center;max-width:32rem}
+.scored-control button{padding:.85rem 1rem;border-radius:1rem;line-height:1.35;font:inherit;font-weight:700;white-space:normal;overflow-wrap:anywhere;min-height:48px;border:1px solid #688797;color:#103652;background:#e5f1f8}
+.scored-control button[data-enabled=true]{color:#064b31;background:#def6e9;border-color:#22865d}
+.scored-control button[data-enabled=false]{color:#852130;background:#ffe6e5;border-color:#be545e}
+.scored-control button:disabled{opacity:.72}

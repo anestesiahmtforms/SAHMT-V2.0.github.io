@@ -1,3 +1,4 @@
+import {participation} from './activity-eligibility.js';
 import {collection,doc,documentId,getDocFromServer,getDocsFromServer,limit,orderBy,query,runTransaction,serverTimestamp,startAfter,where} from 'firebase/firestore';
 import {scoringModuleLinks} from './scoring-activity-links.js';
 import {getFunctionalFirestore} from './functional-firebase.js';
@@ -42,6 +43,11 @@ export async function saveContributionScore(item,source,points,version,administr
 }
 
 // The list already has the aggregate. Query only the selected person's entries.
+function visibleContribution(uid,row){
+ const {disabled,since}=participation(uid);
+ const time=row.updatedAt?.toMillis?.()??row.updatedAt;
+ return !disabled&&(!since||(Number(time)||Date.parse(time))>since);
+}
 export async function readRankedContributions(uid){
  const db=getFunctionalFirestore();
  const snapshot=await getDocsFromServer(query(collection(db,scores),where('uid','==',uid)));
@@ -49,6 +55,7 @@ export async function readRankedContributions(uid){
  for(const doc of snapshot.docs){
   const row=doc.data();
   if(row.uid!==uid||!Number.isSafeInteger(row.cents))throw Error('FK_ACTIVITY_UNAVAILABLE');
+  if(!visibleContribution(uid,row))continue;
   const adjusted=isAdjustment(row.source);
   const topic=adjusted?'ADMINISTRATIVE_ADJUSTMENT':/^clinical-ead-\d{4}$/.test(row.source)?'CLINICAL_EDUCATION':'CONTRIBUTION';
   const at=row.activityAt?.toMillis?.()??row.activityAt;
@@ -69,6 +76,7 @@ export async function readContributionHistory(uid,after=null,onTotal=()=>{}){
  const snapshot=await getDocsFromServer(query(collection(db,scores),where('uid','==',uid),orderBy(documentId()),...(after?[startAfter(after)]:[]),limit(pageSize)));
  return {total:points,rows:snapshot.docs.filter(row=>{
   const data=row.data();
+  if(!visibleContribution(uid,data))return false;
   return validScore(data,row.id)||(isAdjustment(data.source)&&data.id===row.id&&Number.isInteger(data.version)&&Number.isSafeInteger(data.cents)&&data.cents<0);
  }).map(row=>{
   const {title,source,cents}=row.data();
