@@ -115,6 +115,41 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
   }
   return async function run(actor,action,input,ai){
     if(!active(actor?.profile,actor?.uid)||!display(actor.profile))denied();
+    if(action==='satisfaction.quarter.list'&&input?.progress===true){
+      if(Object.keys(input).length!==2||!Number.isInteger(input.year)||input.year<2026||input.year>2099)fail();
+      const {year}=input;
+      const {available}=await quarterlyRequest({plans,actor,admin:false,action,input:{year},fk,guard,clock});
+      const keys=new Set(available);
+      for(const id of ['1','2',...Object.keys(indicatorTitles)]){
+        const people=id.length>1;
+        try{
+          await guard.assertOpen(people?'indicadores/gestao-pessoas/'+id:'indicadores/satisfacao-cliente');
+          keys.add((people?'pessoas-':'')+year+'-'+id);
+        }catch(error){if(error.code!=='FOLDER_DISABLED')throw error;}
+      }
+      // Only the signed-in person's receipts. Never send answers or manager identities.
+      const progress=[];
+      for(let offset=0;offset<keys.size;offset+=180){
+        const page=[...keys].slice(offset,offset+180);
+        const rows=await fk.getMany(page.flatMap(p=>[[periods,p],[receipts,hash(p,actor.uid)]]),
+          ['uid','period','enabled','manager.uid','masterCycle.closedAt','masterCycle.personalPrompt','releasedAt','answers','answer','result.at','actions.at']);
+        page.forEach((period,i)=>{
+          const row=rows[2*i],receipt=rows[2*i+1];
+          if(row?.period!==period||row.enabled!==true)return;
+          if(receipt&&(receipt.uid!==actor.uid||receipt.period!==period))throw fiError('FI_STORE_RESPONSE_INVALID',503);
+          const q=quarterFor(period);
+          const manage=mayManage(row,actor,actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);
+          const closed=!!row.masterCycle?.closedAt||!!row.releasedAt;
+          const done=receipt?.result?.at||(!row.masterCycle?.personalPrompt&&receipt?.answer);
+          const first=manage?(closed?'green':'yellow'):done?'green':receipt?.answers?.length?'yellow':'red';
+          const second=manage?(row.releasedAt?'green':closed?'yellow':'red'):receipt?.actions?.at?'green':'red';
+          progress.push({period,id:q?.id||(/pessoas-/.test(period)?period.slice(13):'satisfaction'),
+            family:q?(q.family==='others'?'quality':q.family):period.startsWith('pessoas-')?'people':'quality',
+            area:q?.areaId||'',first,second});
+        });
+      }
+      return {progress};
+    }
     if(quarterlyActions.includes(action))return quarterlyRequest({plans,actor,action,input,ai,fk,guard,clock,
       admin:!actor.participantOnly&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true)});
     if(planningActions.includes(action)){

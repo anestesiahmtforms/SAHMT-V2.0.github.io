@@ -1,0 +1,71 @@
+import {localDateKey} from './schedule-date.js';
+
+export function combinedProgress(colors){
+  if(!colors.length||colors.every(c=>c==='red'))return 'red';
+  return colors.every(c=>c==='green')?'green':'yellow';
+}
+
+export function progressFor(rows,key){
+  const [field,value]=key.split(':');
+  const items=field==='all'?rows:rows.filter(r=>r[field]===value);
+  return combinedProgress(items.flatMap(r=>[r.first,r.second]));
+}
+
+const labels={red:'Não iniciado',yellow:'Em andamento',green:'Concluído'};
+export function installActivityColors(doc,getSession,read){
+  let scope,queue=false;
+  const cache=new Map(),pending=new Map();
+  function reset(){
+    for(const task of pending.values())task.abort();
+    pending.clear();cache.clear();
+  }
+  function update(){
+    queue=false;
+    const session=getSession(),uid=session?.user?.uid;
+    const key=JSON.stringify([uid,session?.accountMode,session?.profile?.role,session?.profile?.permissions?.admin]);
+    if(scope!==key){
+      reset();scope=key;
+      for(const button of doc.querySelectorAll('button[data-indicator-progress]')){
+        delete button.dataset.progressColor;button.removeAttribute('aria-description');
+      }
+    }
+    const years=new Map();
+    if(uid&&session.status==='signed-in')for(const button of doc.querySelectorAll('button[data-indicator-progress]')){
+      if(button.closest('[data-folder-state="inactive"]'))continue;
+      const year=Number(button.dataset.progressYear||localDateKey().slice(0,4));
+      if(!Number.isInteger(year)||year<2026||year>2099)continue;
+      if(!years.has(year))years.set(year,[]);
+      years.get(year).push(button);
+    }
+    for(const [year,task] of pending)if(!years.has(year)){task.abort();pending.delete(year);}
+    for(const [year,buttons] of years){
+      const cached=cache.get(year);
+      if(cached){
+        for(const button of buttons){
+          const color=progressFor(cached.rows,button.dataset.indicatorProgress);
+          button.dataset.progressColor=color;
+          button.setAttribute('aria-description',labels[color]);
+        }
+        if(Date.now()-cached.at<60000)continue;
+      }
+      // Home can reuse the last confirmed summary without opening any activity.
+      if(buttons.every(b=>b.dataset.indicatorProgress==='all:*')||pending.has(year))continue;
+      const controller=new AbortController();
+      pending.set(year,controller);
+      void read(uid,year,controller.signal).then(({progress})=>{
+        if(controller.signal.aborted||!Array.isArray(progress)||getSession()?.user?.uid!==uid||getSession()?.accountMode!==session.accountMode)return;
+        cache.set(year,{rows:progress,at:Date.now()});schedule();
+      }).catch(()=>{}).finally(()=>{if(pending.get(year)===controller)pending.delete(year);});
+    }
+  }
+  function schedule(){if(!queue){queue=true;queueMicrotask(update);}}
+  const selector='[data-indicator-progress]';
+  const observer=new MutationObserver(changes=>{
+    if(changes.some(c=>c.type==='attributes'||[...c.addedNodes,...c.removedNodes].some(n=>
+      n.nodeType===1&&(n.matches(selector)||n.querySelector(selector)))))schedule();
+  });
+  observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-indicator-progress','data-progress-year']});
+  doc.addEventListener('indicator-updated',()=>{reset();schedule();});
+  schedule();
+  return ()=>{reset();schedule();};
+}

@@ -125,9 +125,9 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     const inFolder=rows.filter(i=>!i.areaId||i.areaId===selectedArea);
     const pick=family==='rops'||family==='strategy'||family==='quality';
     setPickerLayout(pick);
-    const choices=inFolder.map(i=>btn('choose',i.title,'data-id="'+i.id+'"'+(pick?' class="sat-primary"':''))).join('');
+    const choices=inFolder.map(i=>btn('choose',i.title,'data-id="'+i.id+'" data-progress-year="'+year+'" data-indicator-progress="period:'+periodKey(i,year,q)+'"'+(pick?' class="sat-primary"':''))).join('');
     const results=folders&&areas.size&&!selectedArea?'<h3>Áreas das ROPs</h3><div class="sat-indicators">'+
-      [...areas].map(([key,title])=>btn('area',title,'class="sat-primary" data-folder="'+esc(key)+'"')).join('')+'</div>':pick&&choices?'<h3>Resultados gerais</h3><div class="sat-indicators">'+choices+'</div>':choices;
+      [...areas].map(([key,title])=>btn('area',title,'class="sat-primary" data-indicator-progress="area:'+esc(key)+'" data-progress-year="'+year+'" data-folder="'+esc(key)+'"')).join('')+'</div>':pick&&choices?'<h3>Resultados gerais</h3><div class="sat-indicators">'+choices+'</div>':choices;
     catalog.innerHTML='<div class="sat-year"><label>Ano<input type="number" inputmode="numeric" required min="2026" max="'+Math.max(2027,currentSahmtYear()+1,year)+'" value="'+year+'" data-yr></label></div>'+
       '<label>'+ (cycle==='semiannual'?'Semestre':cycle==='annual'?'Periodicidade':'Trimestre') +'<select data-q>'+options(cycleOptions.map(entry=>[entry.index,entry.label]),q)+'</select></label>'+
       (groups.length&&!restrictFamily?'<label>Pasta<select data-family>'+options(groups,family)+'</select></label>':'')+
@@ -385,6 +385,7 @@ export function openRequiredQuarter(host,{uid,current,link,request,exit}){
       const button=document.createElement('button');
       button.className='sat-phase '+(state.completed?'sat-completed':state.closed?'sat-locked':'sat-pending');
       button.textContent=(state.completed?'✓ Concluído':state.closed?'Encerrado':'Pendente')+' · '+item.title;
+      button.dataset.progressColor=state.completed?'green':state.started?'yellow':'red';
       button.disabled=!!state.closed&&!state.completed;
       button.onclick=()=>open(item);
       list.append(button);

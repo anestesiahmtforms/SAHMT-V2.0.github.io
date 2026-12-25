@@ -13,9 +13,9 @@ export function professionalProgress(record, uid) {
   }
 }
 
-export async function vaccinationProgress(client, uid, year) {
+export async function vaccinationProgress(client, uid, year, empty='incomplete') {
   const {record} = await client.api('BOOTSTRAP', {year});
-  if (record === null) return 'incomplete';
+  if (record === null) return empty;
   if (record?.uid !== uid || record?.year !== year || !Number.isSafeInteger(record.version) || record.version < 1) return null;
   try {
     validateVaccinationInput({year, truth:record.truth, awareness:record.awareness, states:record.states,
@@ -35,7 +35,7 @@ export async function readGovernanceActivityProgress(activity, {user, affiliatio
     signal?.addEventListener('abort', dispose, {once:true});
     try {
       if (!isCurrent() || signal?.aborted) return null;
-      return await vaccinationProgress(client, user.uid, vaccinationDefaultYear());
+      return await vaccinationProgress(client, user.uid, vaccinationDefaultYear(),'unanswered');
     } finally {
       signal?.removeEventListener('abort', dispose);
       dispose();
@@ -44,9 +44,9 @@ export async function readGovernanceActivityProgress(activity, {user, affiliatio
   if (activity === 'professional') {
     const {callRegistrationApi} = await import('./registration-client.js');
     const {record} = await callRegistrationApi({uid:user.uid, isCurrent, signal, kind:'professional', action:'BOOTSTRAP'});
-    return professionalProgress(record, user.uid);
+    return record===null?'unanswered':professionalProgress(record, user.uid);
   }
   const {callInstitutionalSurvey} = await import('./institutional-survey-client.js');
   const result = await callInstitutionalSurvey({uid:user.uid, isCurrent, signal, survey:activity, action:'OBLIGATION_STATUS', affiliation});
-  return result.completed ? 'complete' : result.available ? 'incomplete' : null;
+  return result.completed ? 'complete' : result.available ? 'unanswered' : null;
 }

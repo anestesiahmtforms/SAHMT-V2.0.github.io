@@ -67,12 +67,13 @@ export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
     const available=await published(groups.flatMap(group=>group.reports));
     return groups.map(g=>quarterInvitation(g.family,g.year,g.q,available)).filter(Boolean);
   }
-  async function receipts(entries,items){
-    const docs=await batches(entries.flatMap(({uid})=>items.map(r=>['functionalSatisfactionReceipts',hash(r.period,uid)])),['uid','period','result.at']);
+  async function receipts(entries,items,started){
+    const docs=await batches(entries.flatMap(({uid})=>items.map(r=>['functionalSatisfactionReceipts',hash(r.period,uid)])),['uid','period','result.at',...(started?['answers']:[])]);
     return entries.map(({uid},n)=>items.map(({period},i)=>{
       const d=docs[n*items.length+i],at=d?.result?.at;
       if(!d)return null;
       if(d.uid!==uid||d.period!==period)throw fiError('FI_STORE_RESPONSE_INVALID',503);
+      if(started&&d.answers?.length)started.add(period);
       return Number.isSafeInteger(at)&&at>0&&at<=clock()?at:null;
     }));
   }
@@ -98,11 +99,12 @@ export function createPhaseChecks({fk,people,assignments,guard,hash,clock}){
       throw fiError('FOLDER_DISABLED',403);
     }
     if(status){
-      const [times]=await receipts([actor],items);
+      const started=new Set();
+      const [times]=await receipts([actor],items,started);
       const complete=times.every(Boolean);
       if(!complete&&items.every((r,i)=>times[i]||closed.has(r.id)))return {completed:false,unavailable:true,reason:'PHASE_CLOSED'};
       return {completed:complete,...(complete?{completedAt:Math.max(...times)}:{}),
-        items:items.map((item,i)=>({id:item.id,completed:Boolean(times[i]),...(closed.has(item.id)?{closed:true}:{})}))};
+        items:items.map((item,i)=>({id:item.id,completed:Boolean(times[i]),...(!times[i]&&started.has(item.period)?{started:true}:{}),...(closed.has(item.id)?{closed:true}:{})}))};
     }
     const {recipients}=input;
     if(!Array.isArray(recipients)||!recipients.length||recipients.length>32||

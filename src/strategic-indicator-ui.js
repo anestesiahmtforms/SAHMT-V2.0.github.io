@@ -28,7 +28,7 @@ export function renderStrategicOverview({year,now,quarterly=false,entryMenu=fals
  const buttons=indicators.map(({id,title},index)=>{
   const key=areas?'rop-area-'+id:scope==='rop'?'rop-'+id:id;
   const action=scope==='rop'&&!areas?'data-indicator-open="'+e(key)+'"':'data-hub-item="'+index+'"';
-  return folderButton(key,'<button type="button" class="sat-primary" '+action+
+  return folderButton(key,'<button type="button" class="sat-primary" data-indicator-progress="'+(areas?'area:':'id:')+e(id)+'" '+action+
    (areas?'':' data-'+scope+'-card="'+e(id)+'"')+'><span data-'+scope+'-title>'+e(title)+'</span></button>');
  }).join('');
  const entry=offerEntry&&!entryMenu?'<button class="sat-secondary" type="button" data-monthly-entry>Entrada de dados</button>':'';
@@ -39,7 +39,7 @@ export function renderStrategicOverview({year,now,quarterly=false,entryMenu=fals
   (buttons||'<p>Nenhum indicador disponível neste momento.</p>')+'</div></section>';
 }
 
-function quarterChoices(year,now,series){
+function quarterChoices(year,now,series,id){
  if(year<2026)return '<p>As análises trimestrais começam em 2026.</p>';
  const today=localDateKey(now);
  const display=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:6})+'%';
@@ -48,7 +48,7 @@ function quarterChoices(year,now,series){
    const values=monthlyRates(q,series);
    const ended=today.slice(0,7)>year+'-'+String(3*q).padStart(2,'0');
    const summary=!ended?'Inativo':values[3]===null?'Lançamentos · '+values.slice(0,3).filter(Number.isFinite).length+' de 3':'Média mensal '+display(values[3]);
-   return '<button class="sat-primary" type="button" data-open-quarter="'+q+'"'+(!ended?' disabled':'')+'><span>'+q+'º trimestre<br><small>'+summary+'</small></span></button>';
+   return '<button class="sat-primary" type="button" data-open-quarter="'+q+'" data-progress-year="'+year+'" data-indicator-progress="period:tri-'+year+'-'+q+'-'+e(id)+'"'+(!ended?' disabled':'')+'><span>'+q+'º trimestre<br><small>'+summary+'</small></span></button>';
   }).join('')+'</div></section>';
 }
 
@@ -62,7 +62,7 @@ export function renderStrategicIndicator({indicatorId,quarterly=false,year=null,
  const tools=canEnterData?'<button type="button" class="sat-secondary" data-strategic-entry>Entrada de dados</button>':'';
  return `<section class="strategic-indicators strategic-indicator-detail" data-${prefix}-detail="${e(indicator.id)}">
   ${yearControl(selected,scope==='strategic'?canEnterData:!periods&&canEnterData,firstYear,prefix)}
-  ${periods&&!loading&&!error?quarterChoices(selected,now,seriesById[indicator.id]||[])+(scope==='rop'?tools:'')+publications:''}
+  ${periods&&!loading&&!error?quarterChoices(selected,now,seriesById[indicator.id]||[],indicator.id)+(scope==='rop'?tools:'')+publications:''}
   ${periods&&!loading&&!error?'<details class="strategic-annual"><summary>Histórico anual e definição</summary>':''}
   ${dataNotice(selected,{seriesById:{[indicator.id]:seriesById[indicator.id]||[]},loading,error,readOnly})}${pendingNotice(indicator)}${loading||error?'':chart(indicator,seriesById)}
   <section class="strategic-indicator-definition" aria-label="Definição do indicador">

@@ -72,12 +72,13 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
   if(family==='rops'&&!area){
    for(const [key,title] of areas){
     const folder=button(title,()=>{area=key;directory();heading.focus();});
-    folder.dataset.action='area';folder.dataset.folder=key;
+    folder.dataset.indicatorProgress='area:'+key;folder.dataset.action='area';folder.dataset.folder=key;
     list.append(folder);
    }
   }else for(const item of catalog){
    if(area&&item.areaId!==area)continue;
    const entry=button(item.title,()=>{lastScroll=body.scrollTop;selected=item;periods();});
+   entry.dataset.indicatorProgress='id:'+item.id;entry.dataset.progressYear=year;
    entry.dataset.mandatory=entry.dataset.id=item.id;
    list.append(entry);
   }
@@ -117,6 +118,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
     const item=quarterFor(quarterKey(year,q,selected.id));
     const ended=year<=2099&&item&&quarterEnded(item,today);
     const b=button(q+'º trimestre',null);
+    b.dataset.progressYear=year;b.dataset.indicatorProgress='period:'+quarterKey(year,q,selected.id);
     b.dataset.mandatoryQuarter=q;b.disabled=true;
     if(!ended)b.append(make('small',(family==='others'||family==='quality')&&admin?'Em andamento · Lançar dados':'Inativo'));
     buttons.push({item,b,ended});quarters.append(b);

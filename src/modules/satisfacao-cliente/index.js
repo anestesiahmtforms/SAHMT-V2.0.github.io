@@ -224,6 +224,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
           const complete=done.has(entry.id);
           const btn=button('',()=>{if(isCurrent())doc.defaultView.location.hash=entry.hash;},
             'sat-phase '+(complete?'sat-completed':closed.has(entry.id)?'sat-locked':'sat-pending'));
+          btn.dataset.progressColor=complete?'green':result.items.find(i=>i.id===entry.id)?.started?'yellow':'red';
           btn.disabled=closed.has(entry.id)&&!complete;
           btn.append(make('strong',entry.label),make('span',complete?'✓ Ciência registrada':btn.disabled?'Interação encerrada':'Pendente · Ver resultado'));
           choices.append(btn);
@@ -235,6 +236,12 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     }
     for(const [key,caption] of indicators||[[1,'Primeiro semestre'],[2,'Segundo semestre']]){
       const choice=button(caption,()=>openReport(key,caption),'sat-primary');
+      const mark=()=>{
+        const y=year.valueAsNumber;
+        choice.dataset.progressYear=String(y);
+        choice.dataset.indicatorProgress='period:'+(indicators?'pessoas-'+y+'-'+key:y+'-'+key);
+      };
+      mark();year.addEventListener('change',mark,{signal});
       const entry=indicators&&activityButton?activityButton(key,choice):choice;
       if(entry)choices.append(entry);
     }
@@ -248,6 +255,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       const result=await request('satisfaction.'+action,{period,...input});
       if(!isCurrent())return;
       state={...state,...result};
+      doc.dispatchEvent(new CustomEvent('indicator-updated'));
       if(result.blocks)paper=renderReport(doc,state.blocks,period);
       if(!state.manage){people=null;planDraft=null;}
       after();
@@ -603,6 +611,14 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
   }
   function phase(label,target,done,detail,locked=false){
     const btn=button('',()=>show(target),'sat-phase '+(locked?'sat-locked':done?'sat-completed':'sat-pending'));
+    const first=label===phaseI;
+    const closed=!!state.cycle?.closed||state.released;
+    const finished=state.manage?(first?closed:state.released):done;
+    const started=state.manage?(first?!!(state.phaseI||state.question):closed||state.actions?.length>0):
+      first&&(state.phaseI?.feedback?.length>0||Number.isInteger(state.question?.choice));
+    btn.dataset.progressColor=finished?'green':started?'yellow':'red';
+    btn.setAttribute('aria-description',finished?'Concluído':started?'Em andamento':'Não iniciado');
+    if(state.manage&&finished)detail=first?'Interação encerrada':'Ações finalizadas e resultado liberado';
     btn.disabled=locked;
     btn.append(make('strong',label),make('span',detail));
     return btn;
@@ -726,6 +742,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
           const result=await request('satisfaction.'+action,{period,...input});
           if(!isCurrent())throw new DOMException('Acesso interrompido','AbortError');
           state={...state,...result};
+          doc.dispatchEvent(new CustomEvent('indicator-updated'));
         };
         if(!state.actions.length)await step('add',{uid:owner,text:recommendation.text,key:actionKey});
         if(state.actions.length!==1)throw Object.assign(Error(),{code:'SATISFACTION_CHANGED'});

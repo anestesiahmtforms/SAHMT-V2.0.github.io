@@ -121,20 +121,33 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   activityRequest=controller;
   const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]);
   const current=()=>!disposed&&ticket===renderId&&!signal.aborted&&isSurveySessionCurrent();
-  for(const button of body.querySelectorAll('[data-hub-item]')){
-   const item=panels.enquetes.items[Number(button.dataset.hubItem)];
+  const parent=panel==='surveys'?body.querySelector('[data-hub-item="0"]'):null;
+  const children=panels.enquetes.items.filter(item=>item.progress&&itemNavigable(item)&&panelFolderAllowed(item.panel)&&
+    (!folderControls||folderControls.automatic(panelFolders[item.panel])));
+  const values=new Map();
+  const targets=parent?children.map(item=>[parent,item]):Array.from(body.querySelectorAll('[data-hub-item]'),
+    button=>[button,panels.enquetes.items[Number(button.dataset.hubItem)]]);
+  for(const [button,item] of targets){
    const label=button.querySelector('[data-hub-completion]');
-   if(!item?.progress||!label||button.disabled||!panelFolderAllowed(item.panel)||folderControls&&!folderControls.automatic(panelFolders[item.panel]))continue;
+   if(!item?.progress||(!parent&&!label)||button.disabled||!panelFolderAllowed(item.panel)||folderControls&&!folderControls.automatic(panelFolders[item.panel]))continue;
    const show=value=>{
+    if(parent){
+     values.set(item.progress,value);
+     if(values.size===children.length){
+      const states=[...values.values()];
+      parent.dataset.progressColor=states.every(v=>v==='complete')?'green':states.every(v=>v==='unanswered')?'red':'yellow';
+     }
+     return;
+    }
     button.dataset.activityCompletion=value;
-    label.textContent=value==='complete'?'Concluído':'Incompleto';
+    label.textContent=value==='complete'?'Concluído':value==='unanswered'?'Não iniciado':'Incompleto';
     label.classList.toggle('sr-only',value==='complete');
     label.hidden=false;
    };
    const cached=activityStatus.get(item.progress);
    if(cached&&Date.now()-cached.checkedAt<60_000){show(cached.value);continue;}
    void Promise.resolve().then(()=>current()&&readActivityProgress(item.progress,{isCurrent:current,signal})).then(value=>{
-    if(current()&&panelFolderAllowed(item.panel)&&['complete','incomplete'].includes(value)){
+    if(current()&&panelFolderAllowed(item.panel)&&['complete','incomplete','unanswered'].includes(value)){
      activityStatus.set(item.progress,{value,checkedAt:Date.now()});
      show(value);
     }
@@ -263,11 +276,17 @@ const indicatorHeading=(name,spec,indicatorView)=>{
    if(['performance','fcPerformance'].includes(item.access)&&access[item.access]!==true)return '';
    const state=panelFolderState(item.panel||item.route);
    const allowed=itemNavigable(item);
+   const progress=panel==='results'?({qualityIndicators:'quality',strategicIndicators:'strategy',ropIndicators:'rops',
+     'modulo/indicadores-pessoas':'people',qmentum:'qmentum','qmentum-team':'qmentum'})[item.panel||item.route]:null;
+   const tracker=item.panel==='results'&&access.results&&folderAllowed('indicadores')?'all:*':progress?'family:'+progress:panel==='qualityIndicators'?'id:'+(item.panel||'satisfaction'):'';
+   const surveyItems=item.panel==='surveys'?panels.enquetes.items.filter(child=>child.progress&&itemNavigable(child)&&panelFolderAllowed(child.panel)):[];
+   const known=surveyItems.map(child=>activityStatus.get(child.progress)?.value);
+   const surveyColor=known.length&&known.every(Boolean)?known.every(v=>v==='complete')?'green':known.every(v=>v==='unanswered')?'red':'yellow':'';
    const buttonLabel=item.route==='training'&&fbPerformanceReleased?'Desempenho FB':item.label;
    const labelClass=item.subtitle?'management-hub-label management-hub-label--detail':'management-hub-label';
    const description=item.subtitle?' aria-describedby="hub-description-'+index+'"':'';
    const subtitle=item.subtitle?'<small id="hub-description-'+index+'" aria-hidden="true">'+item.subtitle+'</small>':'';
-   return folderButton(item.panel||item.route,'<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'" data-folder-state="'+(state||'')+'"'+description+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="'+labelClass+'">'+buttonLabel+subtitle+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>');
+   return folderButton(item.panel||item.route,'<button type="button" class="management-hub-button '+(item.className||'')+'" data-hub-item="'+index+'" data-folder-state="'+(state||'')+'"'+description+(surveyColor?' data-progress-color="'+surveyColor+'"':'')+(tracker&&allowed?' data-indicator-progress="'+tracker+'"':'')+(item.access==='communication'?' data-comm-hub':'')+(allowed?'':' disabled aria-disabled="true" title="Acesso não liberado para este perfil"')+'><span class="management-hub-medallion">'+icon(item.icon)+'</span><span class="'+labelClass+'">'+buttonLabel+subtitle+'</span>'+(item.progress&&!surveySelection&&readActivityProgress?'<small class="management-hub-completion" data-hub-completion hidden></small>':'')+'<span class="management-hub-arrow" aria-hidden="true">›</span></button>');
   }).join('')+'</div>':'<div class="management-hub-empty">'+icon(spec.icon)+'<p>'+spec.message+'</p></div>';
   if(panel==='home'&&folderControls?.admin()){
    body.insertAdjacentHTML('beforeend',folderControls.otherFolders([
@@ -280,6 +299,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
      'biosseguranca','biosseguranca/manual'].map(id=>'gestao/area-gestao-de-pessoas/'+id)
    ]));
   }
+  if(panel==='surveys'&&pollsAllowed())refreshActivityProgress(ticket);
   if(panel==='enquetes'){
    if(panels.enquetes.items.some(itemNavigable))refreshActivityProgress(ticket);
    else body.innerHTML='<p class="management-hub-empty" role="status">Nenhuma pesquisa disponível para o seu perfil.</p>';

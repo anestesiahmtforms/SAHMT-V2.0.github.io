@@ -99,6 +99,8 @@ import './communication.css';
 import './governance-palette.css';
 import './governance-theme.css';
 import './operations-theme.css';
+import './activity-colors.css';
+import {installActivityColors} from './activity-colors.js';
 import {loadCommunicationModules,preloadCommunicationModules} from './communication-loader.js';
 import {googleProjectAuthEnabled} from './google-project-auth-config.js';
 const app = document.querySelector('#app');
@@ -6216,6 +6218,7 @@ function sessionChanged(next) {
   }
   startupBannerActive=['checking','loading-profile'].includes(next.status)||(['signed-in','auth-limited'].includes(next.status)&&next.validatingProfile===true);
   session = next;
+  if(typeof resetActivityColors==='function'&&(userChanged||next.status!=='signed-in'))resetActivityColors();
   connectionRecovery?.sessionChanged();
   if (globalThis.sahmtProvisionalChannelEnabled) window.dispatchEvent(new CustomEvent('sahmt-channel-session'));
   setOfflineRuntimeMode(next.status !== 'signed-in' || next.offline === true || !navigator.onLine || onlineValidationRequired || backendFailureDisplayed);
@@ -6435,6 +6438,11 @@ async function loadOwnChecklistModuleProfile(uid) {
   }
   if (sequence === checklistProfileLoadSequence && currentRoute() === 'checklist' && session.status === 'signed-in' && session.user?.uid === uid) await render();
 }
+const resetActivityColors=installActivityColors(document,()=>session,async(uid,year,signal)=>{
+  const {fiControlRequest}=await import('./fi-control-client.js');
+  if(signal.aborted||session.user?.uid!==uid)throw Error('SESSION_CHANGED');
+  return fiControlRequest('satisfaction.quarter.list',{year,progress:true},uid,{signal});
+});
 watchSession(next=>{
   const blocked=targetedAppUpdates.blocked;
   targetedAppUpdates.setSession(next);
