@@ -11,7 +11,7 @@ const otherPeriodLabels={quarterly:'Trimestral · 4 ciclos ao ano',semiannual:'S
 
 export const governancePanels={
  home:{title:'Governança',icon:'groups',items:[
-  {label:'PESQUISAS - SAHMT',icon:'practice',panel:'surveys',access:'surveys'},
+  {label:'ATIVIDADES E FERRAMENTAS',icon:'practice',panel:'surveys',access:'surveys'},
   {label:'FUNCIONAL',icon:'identity',route:'functional',access:'functional'},
   {label:'PAINEL DE INDICADORES',icon:'results',panel:'results',access:'results'},
   {label:'Grupos de Gestão',icon:'groups',route:'management',access:'groups',className:'management-hub-button--wide'},
@@ -61,7 +61,7 @@ results:{title:'Painel de Indicadores SAHMT',icon:'results',parent:'home',items:
   title,icon,parent:'qualityIndicators',access:'clientSatisfaction',periodicity:otherIndicatorPeriodicity[panel],
   message:otherPeriodLabels[otherIndicatorPeriodicity[panel]]+'. Consulte os resultados e as Fases I e II por período.'
  }])),
- surveys:{title:'PESQUISAS - SAHMT',icon:'surveys',parent:'home',items:[
+ surveys:{title:'ATIVIDADES E FERRAMENTAS',icon:'surveys',parent:'home',items:[
   {label:'PESQUISAS',icon:'surveys',panel:'enquetes'},
   {label:'CONSULTAS DE ESCALAS',icon:'calendar',panel:'consultations'},
   {label:'FERRAMENTAS - ANESTESIA',icon:'groups',panel:'tools'}

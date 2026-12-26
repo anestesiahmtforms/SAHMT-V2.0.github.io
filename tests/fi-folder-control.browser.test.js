@@ -75,7 +75,7 @@ for(const engine of [chromium,webkit])test('Controles nas próprias pastas, revi
  };
  const central=await page.evaluate(()=>window.central);
  assert.doesNotMatch(central,/Controle de pastas|data-fi-folder/);
- assert.match(central,/Central de pontuação/);assert.match(central,/Contribuições da Equipe/);
+ assert.match(central,/Central de pontuação/);assert.doesNotMatch(central,/Contribuições da Equipe/);
  assert.equal(await toggle('comunicacao').count(),0);
  assert.equal(await toggle('fi-control').count(),0);
  for(const [width,height] of [[320,565],[390,680],[812,375],[1280,850]]){

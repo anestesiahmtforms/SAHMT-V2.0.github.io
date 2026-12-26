@@ -1,3 +1,4 @@
+import {contactActionLinks} from './contact-actions.js';
 import {COMMUNITY_CARD_TEMPLATES,DEFAULT_BIRTHDAY_MESSAGE,DEFAULT_BIRTHDAY_TEMPLATE,MANUAL_CARD_KINDS,manualCardPreset} from './community-cards.js';
 import './community-cards.css';
 
@@ -10,7 +11,7 @@ const formatDate=value=>{
 };
 const localDate=value=>value?new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(new Date(value)):'horário indisponível';
 
-function renderPreview(host,{templateId,title,names,message}={}){
+function renderPreview(host,{templateId,title,names,message,birthday=false,onMessage}={}){
  host.replaceChildren();
  const card=document.createElement('div');card.className='community-card-preview';card.dataset.template=templateId||DEFAULT_BIRTHDAY_TEMPLATE;
  card.style.setProperty('--birthday-art-url',`url("${import.meta.env.BASE_URL}assets/aniversario-sahmt.png")`);
@@ -19,8 +20,18 @@ function renderPreview(host,{templateId,title,names,message}={}){
  const people=document.createElement('p');people.className='community-card-preview__names';people.textContent=(names||[]).join(' · ')||'Nome(s) da homenagem';
  const copy=document.createElement('p');copy.className='community-card-preview__message';copy.textContent=message||'';
  const actions=document.createElement('div');actions.className='community-card-preview__actions';
- for(const label of ['ENVIAR MENSAGEM!','Sair']){const item=document.createElement('span');item.textContent=label;actions.append(item);}
- card.append(brand,heading,people,copy,actions);host.append(card);
+ if(birthday){
+  if(onMessage)for(const [index,name] of names.entries()){
+   const button=document.createElement('button');
+   button.type='button';button.className='primary-button';
+   button.textContent=names.length===1?'Enviar mensagem no WhatsApp':'WhatsApp · '+name;
+   button.addEventListener('click',()=>onMessage(button,index));
+   actions.append(button);
+  }else actions.textContent='Prévia · WhatsApp disponível no dia do aniversário';
+ }else for(const label of ['ENVIAR MENSAGEM!','Sair']){const item=document.createElement('span');item.textContent=label;actions.append(item);}
+ card.append(brand,heading,people,copy);
+ host.append(card);
+ (birthday?host:card).append(actions);
 }
 
 function renderUpcoming(host,items){
@@ -121,7 +132,33 @@ export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
   birthdayForm.elements.message.value=settings.message||DEFAULT_BIRTHDAY_MESSAGE;
   const upcoming=state.upcoming?.[0];
   const birthdayPreview=workspace.querySelector('[data-birthday-preview]');
-  const drawBirthdayPreview=()=>renderPreview(birthdayPreview,{templateId:birthdayForm.elements.templateId.value,
+  async function openBirthdayContact(button,index){
+   if(!current()||button.disabled)return;
+   button.disabled=true;
+   let popup;
+   try{
+    popup=window.open('about:blank','_blank');
+    if(popup)popup.opener=null;
+    const feed=await call('BIRTHDAYS_TODAY');
+    if(!current()||!button.isConnected){popup?.close();return;}
+    const recipients=feed.birthdayCard?.recipients;
+    if(feed.day!==upcoming.date||!Array.isArray(recipients)||recipients.length!==upcoming.names.length||
+       !recipients.every((r,i)=>r.name===upcoming.names[i]))throw Error();
+    const {token,name}=recipients[index];
+    const contact=await call('BIRTHDAY_WHATSAPP',{token});
+    if(!current()||!button.isConnected){popup?.close();return;}
+    if(contact.day!==feed.day||contact.name!==name)throw Error();
+    const url=new URL(contactActionLinks({phone:contact.phone}).whatsApp);
+    url.searchParams.set('text','Feliz aniversário, '+name+'! '+birthdayForm.elements.message.value);
+    if(popup&&!popup.closed)popup.location.replace(url.href);
+    else window.location.assign(url.href);
+   }catch{
+    popup?.close();
+    if(current())setStatus('Não foi possível confirmar o contato de hoje. Confira o cartão ativo e o cadastro profissional.',true);
+   }finally{button.disabled=false;}
+  }
+  const drawBirthdayPreview=()=>renderPreview(birthdayPreview,{birthday:true,
+   onMessage:upcoming&&upcoming.date===state.today&&state.settings?.enabled?openBirthdayContact:null,templateId:birthdayForm.elements.templateId.value,
    title:'Feliz Aniversário!',names:upcoming?.names||[],message:birthdayForm.elements.message.value});
   birthdayForm.addEventListener('input',drawBirthdayPreview,{signal});
   drawBirthdayPreview();
@@ -132,7 +169,7 @@ export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
     const result=await call('BIRTHDAY_SETTINGS_SAVE',{expectedVersion:state.settings?.version||0,enabled:birthdayForm.elements.enabled.checked,
      templateId:birthdayForm.elements.templateId.value,message:birthdayForm.elements.message.value});
     if(!current())return;
-    state.settings=result.settings;setStatus('Cartão de aniversário salvo. A nova versão será usada nas próximas aberturas do banner.');
+    state.settings=result.settings;drawBirthdayPreview();setStatus('Cartão de aniversário salvo. A nova versão será usada nas próximas aberturas do banner.');
    }catch(error){if(current())setStatus(error.code==='REGISTRATION_BIRTHDAY_CONFLICT'?'A configuração foi alterada em outra sessão. Consulte a agenda novamente.':'Não foi possível salvar. Confira a mensagem e tente novamente.',true);}
    finally{if(current())button.disabled=false;}
   },{signal});

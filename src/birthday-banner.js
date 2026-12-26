@@ -84,27 +84,42 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestPrivate
   dialog.querySelector('.birthday-leave').addEventListener('click',dismiss);
   const whatsappButton=dialog.querySelector('.birthday-whatsapp'),whatsappStatus=dialog.querySelector('.birthday-whatsapp-status');
   const birthday=card.kind==='BIRTHDAY';
+  let picker;
   if(birthday){
+   if(card.recipients.length>1){
+    picker=document.createElement('select');
+    picker.className='birthday-contact';
+    picker.setAttribute('aria-label','Aniversariante no WhatsApp');
+    picker.add(new Option('Escolha o aniversariante',''));
+    card.recipients.forEach(({name},index)=>picker.add(new Option(name,String(index))));
+    whatsappButton.before(picker);
+   }
    dialog.querySelector('.birthday-x').remove();
    dialog.querySelector('.birthday-leave').remove();
    whatsappButton.textContent='ENVIE UMA MENSAGEM';
-   whatsappButton.autofocus=true;
+   whatsappButton.autofocus=!picker;
+   if(picker)picker.autofocus=true;
+   whatsappStatus.textContent=card.recipients.length?'Abra a conversa no WhatsApp e revise a mensagem antes de enviar.':'Escolha o contato no WhatsApp.';
   }
   if(card===personal){whatsappButton.remove();whatsappStatus.remove();}
   else whatsappButton.addEventListener('click',async()=>{
    if(!current()||!dialog?.isConnected||whatsappButton.disabled)return;
+   if(picker&&!picker.value){whatsappStatus.textContent='Selecione quem vai receber a mensagem.';picker.focus();return;}
+   const recipient=picker?card.recipients[Number(picker.value)]:card.recipients[0];
+   if(picker)picker.disabled=true;
    whatsappButton.disabled=true;whatsappStatus.textContent='Preparando a mensagem…';
    let popup;try{popup=window.open('about:blank','_blank');}catch{}
-   const message=whatsappMessage(card),shareUrl=()=>`https://wa.me/?text=${encodeURIComponent(message)}`;
+   const message=whatsappMessage(picker?{...card,names:[recipient.name]}:card),shareUrl=()=>`https://wa.me/?text=${encodeURIComponent(message)}`;
    let target='',fallback=false;
-   const directRequest=card.names.length===1&&card.recipients.length===1
+   const directRequest=picker||card.names.length===1&&card.recipients.length===1
     ?card.kind==='BIRTHDAY'?requestWhatsApp:requestCardWhatsApp:null;
    if(directRequest){
     try{
-     const options=card.kind==='BIRTHDAY'?{token:card.recipients[0].token,uid:user.uid,isCurrent:current}
+     const options=card.kind==='BIRTHDAY'?{token:recipient.token,uid:user.uid,isCurrent:current,signal:AbortSignal.timeout(15000)}
       :{cardId:card.id,token:card.recipients[0].token,uid:user.uid,isCurrent:current};
      const contact=await directRequest(options);
      if(!current()||!dialog?.isConnected){popup?.close();return;}
+     if(birthday&&contact?.name&&contact.name!==recipient.name)throw Error('Contato divergente');
      const link=contactActionLinks({phone:contact?.phone}).whatsApp;
      if(link){const url=new URL(link);url.searchParams.set('text',message);target=url.href;}else fallback=true;
     }catch{fallback=true;}

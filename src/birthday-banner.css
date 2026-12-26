@@ -86,6 +86,18 @@
   padding-top:5px;
   background:#fff;
 }
+.sahmt-birthday .birthday-contact {
+  width:100%;
+  min-width:0;
+  min-height:44px;
+  padding:8px;
+  font-size:16px;
+  color:#12334c;
+  background:white;
+  border:1px solid #77a9bc;
+  border-radius:12px;
+}
+.sahmt-birthday .birthday-actions {grid-template-columns:minmax(0,1fr)}
 .sahmt-birthday .birthday-whatsapp {
   background:#0c6b3e;
   color:white;

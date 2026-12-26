@@ -24,7 +24,9 @@ test('administra agenda, textos e emissão manual sem consultar antes do clique'
     upcoming:[{date:'2026-12-16',names:['Ana Exemplo']}],roster:[{uid:'person-a',name:'Ana Exemplo'}],manualCard:null};
    const request=async(action,input)=>{
     window.calls.push({action,input});
-    if(action==='BIRTHDAY_ADMIN_SUMMARY')return summary;
+    if(action==='BIRTHDAY_ADMIN_SUMMARY')return window.today?{...summary,today:'2026-12-16'}:summary;
+    if(action==='BIRTHDAYS_TODAY')return {day:'2026-12-16',birthdayCard:{recipients:[{token:'example-token-12345',name:'Ana Exemplo'}]}};
+    if(action==='BIRTHDAY_WHATSAPP'&&input.token==='example-token-12345')return {day:'2026-12-16',name:'Ana Exemplo',phone:'5531999990000'};
     if(action==='BIRTHDAY_SETTINGS_SAVE')return {saved:true,settings:{...input,version:1,updatedAt:1}};
     if(action==='MANUAL_CARD_PUBLISH')return {published:true,manualCard:{id:'manual-card-1234567890abcd',active:true,kind:input.kind,
      templateId:input.templateId,title:input.title,message:input.message,names:['Ana Exemplo'],issuedAt:1}};
@@ -95,9 +97,17 @@ test('administra agenda, textos e emissão manual sem consultar antes do clique'
   await open.waitFor();
   assert.equal(await dialog.count(),0);
   await page.setViewportSize({width:320,height:568});
-  await page.evaluate(()=>{window.calls=[];window.openFromCommunication();});
+  await page.evaluate(()=>{window.calls=[];window.today=true;window.openFromCommunication();});
   await dialog.getByRole('button',{name:'Elogios e homenagens'}).click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'manual-card-heading');
   assert.deepEqual(await page.evaluate(()=>window.calls.map(c=>c.action)),['BIRTHDAY_ADMIN_SUMMARY']);
+  await page.context().route('https://wa.me/**',route=>route.fulfill({body:'Test'}));
+  const opened=page.waitForEvent('popup');
+  await page.getByRole('button',{name:'Enviar mensagem no WhatsApp'}).click();
+  const chat=await opened;
+  await chat.waitForURL(url=>url.hostname==='wa.me',{waitUntil:'commit'});
+  assert.equal(new URL(chat.url()).pathname,'/5531999990000');
+  assert.match(new URL(chat.url()).searchParams.get('text'),/Ana Exemplo/);
+  await chat.close();
  }finally{await browser?.close();await vite.close();}
 });

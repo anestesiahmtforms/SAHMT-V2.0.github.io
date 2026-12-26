@@ -386,7 +386,7 @@ test('Governança orders the modules and hides Grupos de Gestão even when an or
  const admin=hub({...permissions,groups:true,communication:true,fiControl:true});
  const common=hub(permissions,'home',null,false,id=>id!=='gestao');
  const labels=view=>[...view.body.innerHTML.matchAll(/class="management-hub-label">([^<]+)/g)].map(match=>match[1]);
- const first=['PESQUISAS - SAHMT','FUNCIONAL','PAINEL DE INDICADORES'];
+ const first=['ATIVIDADES E FERRAMENTAS','FUNCIONAL','PAINEL DE INDICADORES'];
  assert.deepEqual(labels(admin),[...first,'Grupos de Gestão','CENTRAL DE COMUNICAÇÃO','CENTRAL ADMINISTRATIVA E IA']);
  assert.deepEqual(labels(common),first);
  const group=String(panels.home.items.findIndex(item=>item.route==='management'));

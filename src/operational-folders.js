@@ -28,7 +28,7 @@ export const operationalFolders = Object.freeze({
  'registros/ocorrencias':'Ocorrências',
  'registros/qmentum':QMENTUM_TITLE,
  'registros/analises-indicadores':'Análises de Indicadores',
- 'consultas':'PESQUISAS - SAHMT',
+ 'consultas':'ATIVIDADES E FERRAMENTAS',
  'consultas/pesquisas':'Pesquisas institucionais',
  'consultas/pesquisas/clima':'Pesquisa de clima',
  'consultas/pesquisas/estresse':'Pesquisa de estresse e fadiga',

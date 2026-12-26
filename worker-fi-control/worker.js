@@ -2,6 +2,7 @@ import {readPolicy,changeParticipation} from './participation.js';
 import {functionalOnly,participationBlocked} from '../src/activity-eligibility.js';
 import {planningActions} from './indicator-planning.js';
 import {createAiBudget} from './fi-ai-budget.js';
+import {homeHighlight} from './weekly-highlight.js';
 import {createSatisfaction,satisfactionActions,satisfactionCollections} from './satisfaction.js';
 import {createQuiz,quizActions} from './quiz.js';
 import {activityStore,readActivity} from './activity-reading.js';
@@ -41,7 +42,7 @@ export async function privateTeamCard(store,viewer,now,mode){
 const publicControlActions=new Set(['search','service.status']);
 // This optional request scope can only remove authority from a verified account.
 // Explicit opt-in keeps newly added and delegated operations out of team mode.
-const teamActions=new Set(['cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
+const teamActions=new Set(['indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
  'activity.read','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
  'satisfaction.open','satisfaction.quarter.list','satisfaction.phaseStatus',
  'satisfaction.answer','satisfaction.ack','satisfaction.comment']);
@@ -105,7 +106,8 @@ function runtime(env,fetchImpl=fetch,ranking=false){
  }
  const participationDb=createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,
    allowedCollections:['runtimePolicy','functionalPerformance','functionalPerformanceDetails','functionalActivityDetails','functionalPerformanceRuntime','functionalContributionTotals']});
- return {participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
+ const weekly=now=>homeHighlight(createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections,readOnly:true}),now);
+ return {weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -244,7 +246,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const activity=!pilotRoute&&body.action==='activity.read';
    const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
    const satisfaction=!pilotRoute&&(satisfactionActions.has(body.action)||planningActions.includes(body.action));
-   const options=quiz||activity||satisfaction||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   const options=quiz||activity||satisfaction||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
     if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);
@@ -256,6 +258,10 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    if(activity&&rt)options.onVerified=rt.activity.prepare;
    const verified=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
    const actor=body.accountMode==='team'?participantActor(verified,body.action,pilotRoute):verified;
+   if(!pilotRoute&&body.action==='indicator.weekly'){
+    if(!actor?.uid||Object.keys(body.input).length)throw fiError('FI_FORBIDDEN',403);
+    return json(await rt.weekly(receivedAt));
+   }
    if(!pilotRoute&&body.action==='cards.private'){
     if(!actor?.participantOnly||!isAdmin(verified)||Object.keys(body.input).length)throw fiError('FI_FORBIDDEN',403);
     return json(await privateTeamCard(rt.store,verified,receivedAt,body.accountMode));

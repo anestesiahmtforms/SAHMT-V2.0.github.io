@@ -47,7 +47,7 @@ export function activityBreadcrumb(activity) {
   const section = activity.kind === 'TRAINING'
     ? ['Grupos de Gestão', 'Gestão de Documentos', ...folders]
     : isFunctionalSelfEvaluation(activity) ? ['Grupos de Gestão', 'Gestão de Pessoas']
-    : ['PESQUISAS - SAHMT', 'PESQUISAS'];
+    : ['ATIVIDADES E FERRAMENTAS', 'PESQUISAS'];
   return ['Home', 'Governança', ...section, activity.title].join(' › ');
 }
 

@@ -115,9 +115,9 @@ test('NSP contributions retain manual scoring through the authorized administrat
  assert.equal(writes[1].row.cents,325);
 });
 
-test('GRA reviewers can open Contribuições da Equipe without other administrative controls',()=>{
+test('Central omits contributions shortcut for GRA reviewers',()=>{
  const panel=renderFiControl({profile:{displayName:'Gestor'},graReviewer:true});
- assert.match(panel,/data-fi-contributions/);
+ assert.doesNotMatch(panel,/data-fi-contributions/);
  assert.doesNotMatch(panel,/data-fi-scoring|data-fi-planning-route|data-fi-nav="people"/);
 });
 
@@ -224,7 +224,7 @@ test('the evaluations tab selects only indexed suggestion statuses before readin
 
 test('the button is scoped to the scoring administrator and cards escape contributions and include saved scores',()=>{
  const profile={permissions:{admin:true}};
- assert.match(renderFiControl({profile,scoreAdministrator:true}),/Contribuições da Equipe/);
+ assert.doesNotMatch(renderFiControl({profile,scoreAdministrator:true}),/Contribuições da Equipe/);
  assert.doesNotMatch(renderFiControl({profile}),/Contribuições da Equipe/);
  assert.doesNotMatch(renderFiControl({profile:{},scoreAdministrator:true}),/Contribuições da Equipe/);
  const item={title:'Tema A',name:'Ana',text:'<img src=x onerror=alert(1)>',nativePoints:null};

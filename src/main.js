@@ -1748,12 +1748,9 @@ async function loadModule(route) {
     const groupRegistrations=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
     const surveyParticipant=epidemiologicalAllowed||groupRegistrations;
     const fiAdministrator=typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&!participantOnly&&can('admin');
-    const [consultationsAllowed,functionalAccess,analysisDelegate]=await Promise.all([
+    const [consultationsAllowed,functionalAccess]=await Promise.all([
       !groupRegistrations&&(can('admin')||(typeof folderSwitches==='undefined'||folderSwitches.automatic('consultas'))&&readConsultationsAccess({uid,email:session.user.email,isCurrent:currentHub}).catch(()=>false)),
-      functionalEnabled?(groupRegistrations||typeof folderSwitches!=='undefined'&&!folderSwitches.automatic('funcional')?{allowed:true}:getFunctionalAccess(session)):{allowed:false},
-      typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&deployment.target==='FA'&&!fiAdministrator&&!participantOnly
-        ?import('./fi-control-client.js').then(({readFiReviewAccess})=>readFiReviewAccess(uid))
-          .then(access=>access.some(Boolean)).catch(()=>false):false
+      functionalEnabled?(groupRegistrations||typeof folderSwitches!=='undefined'&&!folderSwitches.automatic('funcional')?{allowed:true}:getFunctionalAccess(session)):{allowed:false}
     ]);
     if(!currentHub())return;
     const professionalAllowed=consultationsAllowed||epidemiologicalAllowed||groupRegistrations;
@@ -1813,7 +1810,7 @@ async function loadModule(route) {
         return participantOnly?{...result,isAdmin:false}:result;
       },
       ...activityServices({uid,currentHub,surveyParticipant,professionalAllowed,epidemiologicalAllowed:epidemiologicalAllowed||groupRegistrations,requiredActivity,inRequiredRegistration}),
-      access:{peopleManagement,fiControl:fiAdministrator||analysisDelegate,inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&canOpenRestrictedModule('management')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,quarterParticipant:!fiAdministrator&&canUseGovernanceHub(session),records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),peopleIndicators:Boolean(typeof moduleHost!=='undefined'&&moduleHost.resolve?.('modulo/indicadores-pessoas',session)),satisfactionResults:Boolean(typeof moduleHost!=='undefined'&&moduleHost.resolve?.('modulo/satisfacao-cliente',session)),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
+      access:{peopleManagement,fiControl:fiAdministrator,inactiveFolderNavigation:canUseGovernanceHub(session),inactiveConsultations:canBrowseInactiveGovernanceFolder('consultas'),surveyDirectory:canUseGovernanceHub(session),vacations2027:consultationsAllowed,institutionalSurveys:!groupRegistrations,participantSurveys:surveyParticipant,biosafety:surveyParticipant,fePerformance:!groupRegistrations&&import.meta.env.VITE_FE_PERFORMANCE_ENABLED==='true',groups:session.accountMode!=='team'&&canOpenRestrictedModule('management')&&featureEnabledForRoute('management',appFeatures),performance:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),functional:functionalEnabled&&functionalAccess.allowed,quarterParticipant:!fiAdministrator&&canUseGovernanceHub(session),records:can('admin')||canBrowseInactiveGovernanceFolder('registros'),clientSatisfaction:can('admin')||epidemiologicalAllowed,results:canUseGovernanceHub(session),peopleIndicators:Boolean(typeof moduleHost!=='undefined'&&moduleHost.resolve?.('modulo/indicadores-pessoas',session)),satisfactionResults:Boolean(typeof moduleHost!=='undefined'&&moduleHost.resolve?.('modulo/satisfacao-cliente',session)),surveys:consultationsAllowed,professional:professionalAllowed,epidemiological:epidemiologicalAllowed||groupRegistrations,yearEndSchedule:consultationsAllowed&&canUseYearEndSchedule(session),qmentum:canOpenRestrictedModule('qmentum'),qmentumTeam:qmentumTeamAccess,fcPerformance:canOpenRestrictedModule('fc-performance')},
       onNavigate:route=>navigate(route,route==='functional-evaluation'?{panel:'pessoas'}:{}),
       onExit:()=>navigate('home'),onPanelChange:panel=>{
         if(!canUseGovernanceHub(session)&&panel==='home'){navigate('home');return;}
@@ -5649,6 +5646,14 @@ function releaseExpiredBirthdayBanner(){
     homeBirthdayBanner=null;
   }
 }
+async function showWeeklyIndicator(current){
+  const uid=session.user?.uid,mode=session.accountMode;
+  if(!uid||!fiAdminControlEnabled||deployment.target!=='FA'||session.offline||!canUseGovernanceHub(session))return;
+  const {mountWeeklyIndicator}=await import('./weekly-indicator.js');
+  const active=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.accountMode===mode;
+  if(active())globalThis.weeklyIndicatorCleanup=mountWeeklyIndicator(document.querySelector('.home-welcome__copy'),uid,mode,active);
+}
+
 async function showHomeBirthdays(current){
   if(deployment.target!=='FA'||!fcProfessionalRegistrationEnabled||homeBirthdayBanner)return;
   const user=session.user,mode=session.accountMode;
@@ -5678,6 +5683,8 @@ async function render() {
   if(typeof releaseExpiredBirthdayBanner==='function')releaseExpiredBirthdayBanner();
   if(typeof isAppUpdateRequired==='function'&&isAppUpdateRequired())return;
   if(typeof syncObligationBanner==='function')syncObligationBanner();
+  globalThis.weeklyIndicatorCleanup?.();
+  globalThis.weeklyIndicatorCleanup=null;
   globalThis.communicationHomeBannerCleanup?.();
   globalThis.communicationHomeBannerCleanup=null;
   if (typeof moduleHost !== 'undefined') moduleHost.hideBanner?.();
@@ -6089,6 +6096,7 @@ async function render() {
   void updateOutboxStatus();
   if (['home','schedule'].includes(currentRoute())) {
     if(currentRoute()==='home'){
+      if(typeof showWeeklyIndicator==='function')void showWeeklyIndicator(current).catch(()=>{});
       if(typeof showHomeBirthdays==='function')void showHomeBirthdays(current).catch(()=>{});
       const quizRoot = document.querySelector('[data-quiz-banner]');
       if (quizRoot && typeof moduleHost !== 'undefined') moduleHost.showBanner(quizRoot, () => session, current);

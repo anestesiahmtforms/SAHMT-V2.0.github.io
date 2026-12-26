@@ -65,14 +65,19 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
   assert.equal(await dialog.locator('button').count(),1);
   await page.keyboard.press('Escape');
   assert.equal(await dialog.count(),1);
+  await dialog.locator('.birthday-whatsapp').click();
+  assert.equal(await page.evaluate(()=>window.whatsappRequests),0);
+  await dialog.getByRole('combobox').selectOption('1');
   const multiPopup=page.waitForEvent('popup');
   await dialog.getByRole('button',{name:'ENVIE UMA MENSAGEM'}).click();
   const multiWindow=await multiPopup;
   await multiWindow.waitForURL(url=>['wa.me','api.whatsapp.com'].includes(url.hostname),{waitUntil:'commit'});
-  assert.equal(new URL(multiWindow.url()).searchParams.get('text')?.includes('Maria Clara de Albuquerque')&&
+  assert.equal(new URL(multiWindow.url()).pathname,'/5531999990000');
+  assert.equal(!new URL(multiWindow.url()).searchParams.get('text')?.includes('Maria Clara de Albuquerque')&&
    new URL(multiWindow.url()).searchParams.get('text')?.includes('João Francisco dos Santos'),true);
   assert.equal(await dialog.count(),0);
-  assert.equal(await page.evaluate(()=>window.whatsappRequests),0);
+  assert.equal(await page.evaluate(()=>window.whatsappRequests),1);
+  assert.equal(await page.evaluate(()=>window.whatsappToken),'birthday-token-1231');
   await multiWindow.close();
   await page.evaluate(()=>window.start('one'));
   assert.equal(await dialog.count(),0);
@@ -93,7 +98,7 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
   const directUrl=new URL(directWindow.url());
   assert.equal(directUrl.hostname==='wa.me'?directUrl.pathname.slice(1):directUrl.searchParams.get('phone'),'5531999990000');
   assert.match(directUrl.searchParams.get('text')||'',/Feliz aniversário, Maria Clara de Albuquerque!/);
-  assert.equal(await page.evaluate(()=>window.whatsappRequests),1);
+  assert.equal(await page.evaluate(()=>window.whatsappRequests),2);
   assert.equal(await page.evaluate(()=>window.whatsappToken),'birthday-token-single-1');
   assert.equal(await dialog.count(),0);
   await directWindow.close();
