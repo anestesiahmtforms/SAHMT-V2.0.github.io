@@ -232,12 +232,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       + (operationalContentAllowed(sourceFolders.dosimetry)?'<button class="secondary-button" type="button" data-fk-dose-admin>Atualizar histórico de dosimetria</button>':'')+'</div>':'';
     const shortcut=(id,html)=>html&&folderControls?folderControls.card(id,html):html;
     const activityButton=!participationBlocked(uid)&&(activityGroup||administrator)?'<button class="secondary-button" type="button" data-fk-activities>Desempenho em Atividades</button>':'';
-    const finalActions=activityGroup&&!participationBlocked(uid)?'<button class="secondary-button" type="button" data-fk-final-actions data-progress-summary="final-actions" data-progress-color="red">Ciência de ações concluídas</button>':'';
     visibleSources=ownSources;
     showOwner(displayName||'Meu perfil');
     showRecognition(ownRecognition);
     paint('<div class="functional-intro-actions" data-fk-intro><button class="secondary-button" type="button" data-fk-open-topics data-progress-summary="functional-topics">Entrar nos tópicos funcionais</button></div>'
-      + '<section class="functional-page" data-fk-topics hidden>'+shortcut('desempenho-atividades',activityButton)+shortcut('ciencia-acoes',finalActions)+selector+'<div data-fk-sources>' +sourceCards(administrator||effectiveMember,responseStatuses,rankingOnly,forms,folderControls)+'</div>'
+      + '<section class="functional-page" data-fk-topics hidden>'+shortcut('desempenho-atividades',activityButton)+selector+'<div data-fk-sources>' +sourceCards(administrator||effectiveMember,responseStatuses,rankingOnly,forms,folderControls)+'</div>'
       + '<p class="functional-status" data-fk-refresh-status role="status">'+ownStatus+'</p>'
       + '</section><dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">'
       + '<header><span class="functional-detail-icon" data-fk-detail-icon></span><h2 id="fk-detail-title" tabindex="-1" autofocus></h2><p data-ranking-person-name data-member-name hidden></p></header>'
@@ -255,14 +254,13 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       stopRegistrationWatch();stopRegistrationWatch=()=>{};
       const key=openSource;
       if(directEntry&&ownSession()&&!detailTransition)onReturnToGovernance();
-      if(key==='finalActions')root.querySelector('[data-fk-final-actions]')?.focus({preventScroll:true});
       const returnToActivities=key==='performance'&&performanceView==='activities'||key==='ranking';
       openSource='';
       performanceView='total';
       detailDialog.classList.remove('functional-ranking-chooser','functional-ranking-list','functional-ranking-person','functional-activity-banner');
       detailDialog.querySelector('#fk-detail-title').removeAttribute('data-fk-ranking-title');
       detailDialog.querySelector('[data-fk-detail-body]').replaceChildren();
-      if(key&&key!=='finalActions'&&ownSession())root.querySelector(returnToActivities?'[data-fk-activities]':'[data-fk-source="'+key+'"]')?.focus({preventScroll:true});
+      if(key&&ownSession())root.querySelector(returnToActivities?'[data-fk-activities]':'[data-fk-source="'+key+'"]')?.focus({preventScroll:true});
     });
     root.addEventListener('click', onFunctionalClick);
     detailDialog?.addEventListener('change',event=>{
@@ -275,7 +273,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         formAllowed:formAvailable(key)}];
     }));
     let folders=folderAccess();
-    const shortcuts=()=>['funcional','desempenho-atividades','ciencia-acoes'].map(operationalFolderState).join('/');
+    const shortcuts=()=>['funcional','desempenho-atividades'].map(operationalFolderState).join('/');
     const shortcutStates=shortcuts();
     cleanup.updateFunctionalView=()=>{
       if(!ownSession()||!isScopeCurrent()||!detailDialog?.isConnected||!operationalContentAllowed('funcional'))return false;
@@ -1278,60 +1276,6 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     );
   }
 
-  async function openFinalActions(){
-    openSource='finalActions';
-    const body=detailDialog.querySelector('[data-fk-detail-body]');
-    const title=detailDialog.querySelector('#fk-detail-title');
-    title.textContent='Ciência de ações concluídas';
-    title.removeAttribute('data-folder-state');
-    detailDialog.querySelector('[data-fk-detail-icon]').innerHTML='';
-    body.innerHTML='<p role="status">Consultando ações concluídas…</p><ul></ul>';
-    detailDialog.showModal();
-    const ticket=++resultRequest;
-    const current=()=>ownSession()&&detailDialog.open&&openSource==='finalActions'&&ticket===resultRequest;
-    const status=body.querySelector('[role="status"]'),list=body.querySelector('ul');
-    try{
-      const {fiControlRequest}=await import('./fi-control-client.js');
-      const {items}=await fiControlRequest('actions.finalList',{},uid,{signal:AbortSignal.timeout(15000)});
-      if(!current())return;
-      const updateColor=()=>{
-        const parent=root.querySelector('[data-fk-final-actions]');
-        if(parent){
-          parent.dataset.progressSource='final-actions';
-          parent.dataset.progressEmpty=String(items.length===0);
-        }
-        if(parent)parent.dataset.progressColor=items.length&&items.every(i=>i.acknowledged)?'green':items.some(i=>i.acknowledged)?'yellow':'red';
-      };
-      updateColor();
-      status.textContent=items.length?'O crédito é registrado uma vez por ciência.':'Nenhuma ação concluída disponível para ciência.';
-      for(const item of items){
-        const line=body.ownerDocument.createElement('li'),name=body.ownerDocument.createElement('p');
-        const button=body.ownerDocument.createElement('button');
-        name.textContent=(item.topic==='indicator'?'Indicador · ':'Ocorrência · ')+item.label+' · Conclusão em '+formatDisplayDateTime(item.completedAt);
-        button.className='secondary-button';
-        button.type='button';
-        button.disabled=item.acknowledged;
-        button.dataset.progressColor=item.acknowledged?'green':'red';
-        const caption=(done,points)=>(done?'Ciência registrada':'Registrar ciência')+(points===0?' · Sem pontuação':Number.isFinite(points)?' · +'+pointLabel(points):'');
-        button.textContent=caption(item.acknowledged,item.points);
-        button.onclick=async()=>{
-          if(!current()||button.disabled)return;
-          button.disabled=true;
-          try{
-            const receipt=await fiControlRequest('actions.acknowledge',{source:item.source,reference:item.reference},uid,{signal:AbortSignal.timeout(15000)});
-            if(current()){item.acknowledged=true;button.dataset.progressColor='green';updateColor();button.textContent=caption(true,receipt.points);status.textContent=receipt.points===0?'Ciência registrada sem pontuação.':'O crédito já foi registrado no ranking.';}
-          }catch{
-            if(current()){button.disabled=false;status.textContent='Não foi possível confirmar a ciência. Tente novamente.';}
-          }
-        };
-        line.append(name,button);
-        list.append(line);
-      }
-    }catch{
-      if(current())status.textContent='Não foi possível consultar as ações concluídas. Reabra o cartão para tentar novamente.';
-    }
-  }
-
   function onFunctionalClick(event) {
     if(event.target.closest('[data-fk-retry-activity]')&&rankedPerformance?.state==='UNAVAILABLE'&&
        ownSession()&&detailDialog?.open&&openSource==='performance'&&performanceView==='total'&&
@@ -1346,10 +1290,6 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const topic=event.target.closest('.fk-topic-button');
     if(topic&&ownSession()){toggleScoreTopic(topic);toggleParticipation(topic);return;}
     if(ownSession()&&event.target.closest('[data-fk-open-topics]')){openTopics();return;}
-    if(event.target.closest('[data-fk-final-actions]')&&activityGroup&&ownSession()&&operationalContentAllowed('ciencia-acoes')){
-      switchDetail(()=>void openFinalActions());
-      return;
-    }
     if(event.target.closest('[data-fk-activities]')&&(activityGroup||administrator)&&ownSession()&&operationalContentAllowed('desempenho-atividades')){
       // When coming from DESEMPENHO FINAL, reuse its open dialog. On iOS,
       // closing and waiting for the native close event can leave this action inert.

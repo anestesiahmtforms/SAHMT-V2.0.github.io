@@ -204,7 +204,8 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   await page.locator('[data-ranking-chooser]').waitFor();
   await tap('.functional-detail-back');
   await page.locator('[data-fk-topics]').waitFor();
-  await tap('[data-fk-final-actions]');
+  assert.equal(await page.locator('[data-fk-final-actions]').count(),0);
+  await tap('[data-fk-activities]');
   await page.evaluate(()=>window.finishStatus());
   await page.waitForFunction(()=>document.querySelector('[data-fk-source="climate"]')?.dataset.responseStatus==='complete');
   assert.equal(await detail.isVisible(),true,'a delayed badge response closed the active panel');

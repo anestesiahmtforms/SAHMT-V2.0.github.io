@@ -22,11 +22,6 @@ export function installActivityColors(doc,getSession,read){
   const cache=new Map(),pending=new Map(),summaries=new Map();
   // Only reuse states seen in this session. Home must not open producers or poll paused folders.
   function paintSummaries(){
-    const topics=doc.querySelector('[data-fk-open-topics]');
-    if(topics){
-      if(!doc.querySelector('[data-fk-final-actions]'))summaries.delete('final-actions');
-      else if(!summaries.has('final-actions'))summaries.set('final-actions','red');
-    }
     for(const source of doc.querySelectorAll('[data-progress-source][data-progress-color]')){
       const {progressSource,progressColor}=source.dataset;
       if(source.dataset.progressEmpty==='true')summaries.delete(progressSource);
@@ -34,7 +29,7 @@ export function installActivityColors(doc,getSession,read){
     }
     for(const card of doc.querySelectorAll('.module-card[data-route="checklist"],.module-card[data-route="occurrences"],[data-progress-summary]')){
       const key=card.dataset.progressSummary||card.dataset.route;
-      const color=key==='functional'?combinedProgress(['functional-topics','final-actions'].filter(id=>id==='functional-topics'||summaries.has(id)).map(id=>summaries.get(id)||'red')):summaries.get(key)||'red';
+      const color=summaries.get(key==='functional'?'functional-topics':key)||'red';
       if(card.dataset.progressColor!==color)card.dataset.progressColor=color;
       const description=card.dataset.progressDescription??card.getAttribute('aria-description')??'';
       card.dataset.progressDescription=description;

@@ -296,7 +296,7 @@
     background:linear-gradient(160deg,#071e32,#123c55);
   }
   .functional-dialog .functional-intro-actions [data-fk-open-topics],
-  .functional-dialog .functional-page :is([data-fk-activities],[data-fk-final-actions],[data-fk-team],[data-fk-dose-admin]) {
+  .functional-dialog .functional-page :is([data-fk-activities],[data-fk-team],[data-fk-dose-admin]) {
     padding:11px;
     border:1px solid #a3c9e2!important;
     background:var(--gov-tile)!important;

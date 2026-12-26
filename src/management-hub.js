@@ -292,7 +292,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   }).join('')+'</div>':'<div class="management-hub-empty">'+icon(spec.icon)+'<p>'+spec.message+'</p></div>';
   if(panel==='home'&&folderControls?.admin()){
    body.insertAdjacentHTML('beforeend',folderControls.otherFolders([
-    'ciencia-acoes','operacao','operacao/eventos','operacao/pessoas','operacao/escala/ferias','operacao/checklist/desempenho',
+    'operacao','operacao/eventos','operacao/pessoas','operacao/escala/ferias','operacao/checklist/desempenho',
     'registros','registros/analises-indicadores',
     'desempenho','desempenho/fb','desempenho/fc','desempenho/fe',
     'consultas/pesquisas','consultas/biosseguranca','funcional/pesquisas-institucionais',
