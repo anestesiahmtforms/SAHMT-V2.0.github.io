@@ -1215,7 +1215,7 @@ function shellView() {
     <dialog class="checklist-qr-dialog" id="checklist-qr-dialog" aria-label="Leitor QR do Checklist"><div class="checklist-qr-container"><div class="checklist-qr-stage"><video id="checklist-qr-video" playsinline muted hidden></video><div class="checklist-qr-focus" id="checklist-qr-focus" hidden aria-hidden="true"></div></div><div class="checklist-qr-tools"><div class="checklist-qr-zoom" role="group" aria-label="Ampliação do QR"><button type="button" data-checklist-qr-zoom="1" aria-pressed="false">1×</button><button type="button" data-checklist-qr-zoom="2" aria-pressed="true">2×</button></div><button id="checklist-qr-camera-switch" type="button" hidden disabled>Trocar câmera</button></div><p id="checklist-qr-status" role="status" aria-live="polite" hidden></p><button class="secondary-button" id="checklist-qr-close" type="button" autofocus>Voltar</button></div></dialog><dialog class="checklist-station-dialog" id="checklist-station-dialog" aria-labelledby="checklist-station-title"><div id="checklist-station-actions" class="checklist-station-banner-actions"><section class="checklist-station-block checklist-station-block--status" aria-labelledby="checklist-station-title"><header><h3 id="checklist-station-title" tabindex="-1">Checklist da estação</h3></header><section id="checklist-station-result" class="checklist-station-result"></section><div id="checklist-station-responses"></div><div id="checklist-station-checker"></div></section><div id="checklist-station-controls"></div></div><p id="checklist-station-status" role="status" aria-live="polite"></p><form method="dialog" class="checklist-station-footer"><button class="secondary-button" id="checklist-station-close" type="submit">Voltar</button></form></dialog>
     <dialog class="schedule-contact-dialog" id="schedule-contact-dialog" aria-labelledby="schedule-contact-heading"><div id="schedule-contact-details" data-schedule-panel><h3 id="schedule-contact-heading">Contato</h3></div>${scheduleEventPanels}<form method="dialog" data-schedule-close><button class="secondary-button" type="submit">Fechar</button></form></dialog>
     ${route === 'schedule' ? '' : `<dialog class="schedule-contact-dialog" id="event-schedule-choice-dialog" aria-labelledby="event-schedule-choice-title"><h3 id="event-schedule-choice-title">Escolha o anestesiologista</h3><p class="record-meta">Esta posição da escala reúne mais de uma sigla.</p><div id="event-schedule-choice-options" class="event-schedule-choice-options"></div><form method="dialog"><button class="secondary-button" type="submit" value="cancel">Cancelar</button></form></dialog>`}
-    <footer class="app-footer">${route === 'home' ? `<section class="home-welcome" aria-labelledby="home-welcome-title"><div class="home-welcome__copy"><span class="home-welcome__eyebrow"><i aria-hidden="true"></i> SAHMT · AMBIENTE INTEGRADO</span><h1 id="home-welcome-title">Seu dia começa <span>em sintonia.</span></h1><p data-home-welcome-message>Acolher, colaborar e cuidar: um propósito compartilhado.</p></div><span class="home-welcome__glint" aria-hidden="true"></span></section>` : ''}${route === 'schedule' ? '<button type="button" class="secondary-button schedule-home-button" data-route="home">HOME</button>' : ''}${route === 'occurrences' ? '<button type="button" class="secondary-button occurrences-home-button" data-route="home">VOLTAR</button>' : ''}<span>By Francisco Tadeu da Mota Albuquerque</span></footer>
+    <footer class="app-footer">${route === 'home' ? `<section class="home-welcome" aria-labelledby="home-welcome-title"><div class="home-welcome__copy" aria-live="polite" aria-atomic="true"><span class="home-welcome__eyebrow">Indicador da semana</span><h1 id="home-welcome-title"></h1><p data-home-welcome-message></p></div><span class="home-welcome__glint" aria-hidden="true"></span></section>` : ''}${route === 'schedule' ? '<button type="button" class="secondary-button schedule-home-button" data-route="home">HOME</button>' : ''}${route === 'occurrences' ? '<button type="button" class="secondary-button occurrences-home-button" data-route="home">VOLTAR</button>' : ''}<span>By Francisco Tadeu da Mota Albuquerque</span></footer>
   </div>`;
 }
 
@@ -5648,10 +5648,16 @@ function releaseExpiredBirthdayBanner(){
 }
 async function showWeeklyIndicator(current){
   const uid=session.user?.uid,mode=session.accountMode;
-  if(!uid||!fiAdminControlEnabled||deployment.target!=='FA'||session.offline||!canUseGovernanceHub(session))return;
-  const {mountWeeklyIndicator}=await import('./weekly-indicator.js');
+  const root=document.querySelector('.home-welcome__copy');
+  if(!root)return;
+  if(!uid||!fiAdminControlEnabled||deployment.target!=='FA'||session.offline||!canUseGovernanceHub(session)){
+    root.querySelector('p').textContent=session.offline?'Conecte-se para consultar o resultado.':'Resultado indisponível no momento.';
+    return;
+  }
+  const {mountWeeklyIndicator}=await import('./weekly-indicator.js').catch(()=>({}));
+  if(!mountWeeklyIndicator){root.querySelector('p').textContent='Resultado indisponível no momento.';return;}
   const active=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.accountMode===mode;
-  if(active())globalThis.weeklyIndicatorCleanup=mountWeeklyIndicator(document.querySelector('.home-welcome__copy'),uid,mode,active);
+  if(active())globalThis.weeklyIndicatorCleanup=mountWeeklyIndicator(root,uid,mode,active);
 }
 
 async function showHomeBirthdays(current){

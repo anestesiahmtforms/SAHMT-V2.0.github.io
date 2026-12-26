@@ -53,7 +53,11 @@
   border:2px solid #a9e4eb;
   box-shadow:0 0 0 1px #052238,0 4px 0 #061c30,inset 0 0 0 1px #efffff35;
 }
-.app-shell--home>.app-footer .home-welcome__copy{gap:4px}
+.app-shell--home>.app-footer .home-welcome__copy{gap:4px;min-height:clamp(80px,11dvh,102px);align-content:center}
+.app-shell--home>.app-footer .home-welcome__copy>p strong{color:#9bffeb;font-size:1.22em;font-weight:850}
+.app-shell--home>.app-footer .home-welcome__copy>h1#home-welcome-title{font-size:clamp(.9rem,2.05dvh,1.15rem);line-height:1.16;letter-spacing:-.012em;text-wrap:balance}
+.app-shell--home>.app-footer .home-welcome__copy>span.home-welcome__eyebrow{letter-spacing:.055em;white-space:normal;line-height:1.25}
+.app-shell--home>.app-footer .home-welcome__copy>h1:empty{display:none}
 .app-shell--home>.app-footer .home-welcome__eyebrow{font-size:.6rem}
 .app-shell--home>.app-footer .home-welcome h1{font-size:clamp(1rem,2.4dvh,1.3rem);line-height:1.08}
 .app-shell--home>.app-footer .home-welcome__copy>p{font-size:clamp(.69rem,1.6dvh,.83rem);line-height:1.25}

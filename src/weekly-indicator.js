@@ -23,13 +23,26 @@ export function mountWeeklyIndicator(root,uid,mode,active,request=fiControlReque
     if(!valid()||data.week!==number||indicatorWeek(Date.now()).number!==number)return;
     cache={uid,mode,week:number,until:Date.now()+900000,highlight:data.highlight};
    }
-   if(!cache.highlight)return;
+   if(!cache.highlight){
+    root.querySelector('p').textContent='Nenhum resultado publicado disponível para esta semana.';
+    return;
+   }
    const {value,description,period}=cache.highlight;
-   root.querySelector('.home-welcome__eyebrow').textContent='Indicador da semana · '+period;
-   root.querySelector('h1').textContent=value;
-   root.querySelector('p').textContent=description;
+   const survey=period.includes('º sem.');
+   root.querySelector('.home-welcome__eyebrow').textContent='Indicador da semana · '+period.replace('º sem. ','º semestre de ');
+   root.querySelector('h1').textContent=survey?'Pesquisa de Satisfação do Cliente':description;
+   const result=root.querySelector('p'),metric=document.createElement('strong');
+   metric.textContent=value;
+   if(survey){
+    const explanation=description.includes('promotores no NPS')
+     ?'dos participantes foram classificados como promotores, o grupo mais disposto a recomendar o serviço de anestesia.'
+     :description;
+    result.replaceChildren(metric,' '+explanation);
+   }else result.replaceChildren('Resultado do mês · ',metric);
    displayed=number;
-  }catch{/* Preserve the welcome message when the service is unavailable. */}
+  }catch{
+   if(valid())root.querySelector('p').textContent='Resultado indisponível no momento.';
+  }
   finally{loading=false;}
  }
  document.addEventListener('visibilitychange',refresh,{signal});

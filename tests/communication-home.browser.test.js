@@ -13,10 +13,17 @@ test('Home keeps full-width entries separated and auxiliary actions reachable',a
  const browser=await chromium.launch({headless:true,channel:'msedge'});
  try{const page=await browser.newPage();await page.route('**/*',r=>r.abort());await page.emulateMedia({reducedMotion:'reduce'});for(const [width,height]of [[320,568],[390,844],[430,932],[844,390],[1280,900]]){
   await page.setViewportSize({width,height});await page.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+read('src/styles.css')+read('src/home-layout.css')+read('src/communication.css')+'</style>'+ctx.markup);
-  assert.equal(await page.locator('[data-home-welcome-message]').textContent(),"Acolher, colaborar e cuidar: um propósito compartilhado.");
+  assert.doesNotMatch(await page.locator('.home-welcome').innerText(),/Seu dia começa|Acolher, colaborar|AMBIENTE INTEGRADO/);
+  assert.equal(await page.locator('[data-home-welcome-message]').textContent(),'');
   await page.addScriptTag({content:"(()=>{const indicatorWeek=()=>({number:1});"+read('src/weekly-indicator.js').replace(/^import .*$/gm,'').replace('export function','function')+
-   "mountWeeklyIndicator(document.querySelector('.home-welcome__copy'),'u','team',()=>true,async()=>({week:1,highlight:{value:'0,111607%',period:'Setembro 2026',description:'Incidência de hipotermia não intencional do intraoperatório até a alta anestésica'}}));})();"});
-  assert.equal(await page.locator('#home-welcome-title').textContent(),'0,111607%');
+   "window.showWeekly=mountWeeklyIndicator;mountWeeklyIndicator(document.querySelector('.home-welcome__copy'),'u','team',()=>true,async()=>({week:1,highlight:{value:'0,111607%',period:'Setembro 2026',description:'Incidência de hipotermia não intencional do intraoperatório até a alta anestésica'}}));})();"});
+  assert.match(await page.locator('#home-welcome-title').textContent(),/Incidência de hipotermia/);
+  assert.match(await page.locator('[data-home-welcome-message]').textContent(),/0,111607%/);
+  assert.equal(await page.locator('[data-home-welcome-message]').evaluate(p=>p.getBoundingClientRect().bottom<=p.closest('.home-welcome').getBoundingClientRect().bottom+1),true);
+  await page.evaluate(()=>{window.showWeekly(document.querySelector('.home-welcome__copy'),'second','team',()=>true,async()=>({week:1,highlight:{value:'91,80%',period:'1º sem. 2026',description:'dos clientes foram classificados como promotores no NPS.'}}))});
+  assert.equal(await page.locator('#home-welcome-title').textContent(),'Pesquisa de Satisfação do Cliente');
+  assert.match(await page.locator('.home-welcome__eyebrow').textContent(),/1º semestre de 2026/);
+  assert.match(await page.locator('[data-home-welcome-message]').textContent(),/91,80%.*recomendar o serviço de anestesia/);
   assert.equal(await page.locator('[data-home-welcome-message]').evaluate(p=>p.getBoundingClientRect().bottom<=p.closest('.home-welcome').getBoundingClientRect().bottom+1),true);
   assert.equal(await page.locator('.main-content > .comm-forward').count(),0);
   assert.equal(await page.locator('.schedule-card,.home-header-scale').count(),0);
