@@ -79,8 +79,16 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
     assert.equal(await picker.locator('h2').innerText(),name);
     assert.equal(await picker.locator('input[type=number]').count(),1);
     assert.equal(await picker.locator('[data-mandatory-quarter]').count(),panel==='relatorios-trimestrais-de-seguranca'?4:1);
+    const entry=picker.getByRole('button',{name:'ENTRADA DE DADOS',exact:true});
+    assert.ok(await entry.isVisible());
+    assert.equal(await picker.locator('[data-mandatory-quarter]:enabled').count(),0);
+    assert.equal(await picker.locator('[data-quality-upload]').count(),0);
+    await entry.click();
+    assert.equal(await picker.locator('h2').innerText(),'Entrada de dados');
+    assert.equal(await picker.locator('[data-mandatory-quarter]').count(),0);
+    assert.equal(await picker.locator('[data-quality-upload]').count(),panel==='relatorios-trimestrais-de-seguranca'?4:1);
     if(panel==='mapa-de-risco'){
-     await picker.locator('[data-mandatory-quarter]').click();
+     await picker.locator('[data-quality-upload]').click();
      const report=page.locator('dialog.ip');
      assert.equal(await report.locator('input[type=number]').count(),0);
      await report.locator('[data-quality-file]').setInputFiles({name:'mapa.csv',mimeType:'text/csv',buffer:Buffer.from('risco;total')});
@@ -89,6 +97,8 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
      assert.equal(await page.evaluate(()=>window.saved.period),'ano-2026-mapa-de-risco');
      await report.locator('[data-return]').click();
     }
+    await picker.locator('[data-return]').click();
+    assert.equal(await picker.locator('h2').innerText(),name);
     await picker.locator('[data-return]').click();
     await check('qualityIndicators');
    }

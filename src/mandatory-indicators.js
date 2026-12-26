@@ -24,11 +24,13 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
  dialog.dataset.mandatoryDirectory=family;dialog.dataset.view='choose';
  dialog.setAttribute('aria-labelledby',heading.id);
  dialog.append(top,body,foot);host.append(dialog);
+ let dataMode=false;
  let loading=null,year=Math.max(2026,currentSahmtYear()),selected=null,child=null,version=0,lastScroll=0;
  const live=()=>!session.signal.aborted&&dialog.isConnected&&current();
  const close=()=>{session.abort();loading?.abort();child?.();dialog.close();dialog.remove();};
  const back=()=>{
-  if(foot.inert)return;
+  if(foot.inert||child)return;
+  if(dataMode){periods();return;}
   if(selected&&!requestedId){const id=selected.id;selected=null;directory();body.scrollTop=lastScroll;body.querySelector('[data-mandatory="'+id+'"]')?.focus({preventScroll:true});}
   else if(area){const key=area;area='';directory();body.querySelector('[data-folder="'+key+'"]')?.focus();}
   else{close();exit?.();}
@@ -95,14 +97,21 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
    request:(op,input)=>request(op,input,controller.signal),attachYearPicker,
    quarterly:{...item,close:finish}},[[item.id,item.title]]);
  }
- function periods(){
+ function periods(entry=false){
+  const quality=family==='quality';
+  dataMode=entry&&quality&&admin;
   const ticket=++version,active=()=>live()&&version===ticket;
-  heading.textContent=selected.title;
+  heading.textContent=dataMode?'Entrada de dados':selected.title;
   const pick=make('div','','sat-pick'),yearBox=make('div','','sat-year'),yearLabel=make('label','Ano');
   const field=Object.assign(make('input'),{type:'number',inputMode:'numeric',min:'2026',max:family==='qmentum'?'2200':'2099',value:String(year),required:true});
   yearLabel.append(field);yearBox.append(yearLabel);
   const quarters=make('div','','sat-indicators'),status=make('p','','sat-status');
   status.setAttribute('role','status');
+  if(dataMode)pick.append(make('h3',selected.title));
+  else if(quality&&admin){
+   const entryButton=button('ENTRADA DE DADOS',()=>{if(active()&&!child&&field.reportValidity())periods(true);},'sat-data-button');
+   pick.append(entryButton);
+  }
   pick.append(yearBox,quarters,status);
   body.replaceChildren(pick);body.scrollTop=0;
   attachYearPicker(field);
@@ -118,29 +127,33 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
    for(const {index:q,label} of periodOptions(selected)){
     const item=quarterFor(periodKey(selected,year,q));
     const ended=year<=2099&&item&&quarterEnded(item,today);
+    if(dataMode){
+     const upload=button(selected.periodicity==='annual'?'Arquivo anual · '+year:label,()=>{
+      if(valid()&&!child&&field.reportValidity())setup(item);
+     });
+     upload.dataset.qualityUpload=q;
+     quarters.append(upload);
+     continue;
+    }
     const b=button(selected.periodicity==='annual'?'Abrir '+selected.title:label,null);
     b.dataset.progressYear=year;b.dataset.indicatorProgress='period:'+periodKey(selected,year,q);
     b.dataset.mandatoryQuarter=q;b.disabled=true;
-    if(!ended)b.append(make('small',(family==='others'||family==='quality')&&admin?'Em andamento · Enviar arquivo':'Inativo'));
+    if(!ended)b.append(make('small',quality?'Aguardando publicação':'Inativo'));
     buttons.push({item,b,ended});quarters.append(b);
    }
-   const manualMonthly=family==='others'||family==='quality';
-   if(!buttons.some(x=>x.ended)&&!(admin&&manualMonthly))return;
+   if(dataMode||!buttons.some(x=>x.ended))return;
    status.textContent='Consultando os períodos liberados…';
    void request('satisfaction.quarter.list',{year,id:selected.id},ctrl.signal).then(({available,reviewOnly})=>{
     if(!valid())return;
     status.textContent=reviewOnly?'Pasta desativada · Consulta administrativa.':'';
     for(const {item,b,ended} of buttons){
-     if(!ended){
-      if(admin&&manualMonthly){b.disabled=false;b.onclick=()=>{if(valid()&&!child&&field.reportValidity())setup(item);};}
-      continue;
-     }
+     if(!ended)continue;
      const released=available.includes(item.period);
-     b.disabled=!released&&(!admin||reviewOnly===true);
-     if(!released)b.append(make('small',reviewOnly?'Sem publicação':admin?'Preparar análise':'Aguardando liberação'));
-     b.onclick=()=>{if(valid()&&!child&&field.reportValidity())released?report(item):setup(item);};
+     b.disabled=!released&&(quality||!admin||reviewOnly===true);
+     if(!released)b.append(make('small',reviewOnly?'Sem publicação':admin&&!quality?'Preparar análise':'Aguardando liberação'));
+     if(!b.disabled)b.onclick=()=>{if(valid()&&!child&&field.reportValidity())released?report(item):setup(item);};
     }
-    if(admin&&!reviewOnly&&buttons.some(({item})=>item&&available.includes(item.period))){
+    if(!quality&&admin&&!reviewOnly&&buttons.some(({item})=>item&&available.includes(item.period))){
      const manage=make('details');manage.append(make('summary','Gerenciar publicações'));
      for(const {item} of buttons)if(item&&available.includes(item.period))
       manage.append(button(item.label+' · Revisar publicação',()=>setup(item),'sat-secondary'));
