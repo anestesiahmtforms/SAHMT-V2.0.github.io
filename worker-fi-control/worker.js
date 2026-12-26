@@ -229,11 +229,13 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   try{
    if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw fiError('FI_INPUT_INVALID',400);
    const upload=!pilotRoute&&request.headers.get('Content-Type')==='application/json; profile=quiz-import';
-   const bodyLimit=upload?610000:196608;
+   const surveyFile=!pilotRoute&&request.headers.get('Content-Type')==='application/json; profile=survey-file';
+   const bodyLimit=surveyFile?7000000:upload?610000:196608;
    if(Number(request.headers.get('Content-Length'))>bodyLimit)throw fiError('FI_BODY_LIMIT',413);
    if(pilotRoute&&(env.FI_PILOT_ENABLED!=='true'||env.FI_REQUIRE_APP_CHECK!=='true'))throw fiError('FI_NOT_READY');
    const requestFetch=boundedFetch(fetchImpl);
    const body=await boundedJson(request,bodyLimit),receivedAt=Date.now();
+   if(surveyFile&&(body?.action!=='satisfaction.collection'||body.input?.mode!=='publish'))throw fiError('FI_INPUT_INVALID',400);
    if(upload&&(body?.action!=='quiz.import'||!body.input?.external))throw fiError('FI_INPUT_INVALID',400);
    if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['action','input','accountMode'].includes(k))||
     (Object.hasOwn(body,'accountMode')&&body.accountMode!=='team')||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);

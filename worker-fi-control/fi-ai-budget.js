@@ -6,16 +6,17 @@ export function createAiBudget({store,now,config={}}) {
  const limit=Number.isSafeInteger(config.monthlyBudgetMicros)&&config.monthlyBudgetMicros>0?config.monthlyBudgetMicros:0;
  const quota=Number.isSafeInteger(config.dailyUserLimit)&&config.dailyUserLimit>0?Math.min(config.dailyUserLimit,100):30;
  return {
-  async reserve(uid){
+  async reserve(uid,file=false){
+   const amount=file?120000:RESERVATION_MICROS;
    if(!limit)return null;
    const timestamp=now(), day=new Date(timestamp).toISOString().slice(0,10),month=day.slice(0,7),id=crypto.randomUUID(),quotaId=`${day}_${encodeURIComponent(uid)}`;
    return store.transaction(async tx=>{
     const [budget,daily]=await tx.getMany([['fiAiBudget',month],['fiAiQuota',quotaId]]);
     const committed=budget?.committedMicros??0,count=daily?.count??0;
-    if(!Number.isSafeInteger(committed)||committed<0||!Number.isSafeInteger(count)||count<0||committed+RESERVATION_MICROS>limit||count>=quota)return null;
-    await tx.set('fiAiBudget',month,{committedMicros:committed+RESERVATION_MICROS,updatedAt:timestamp});
+    if(!Number.isSafeInteger(committed)||committed<0||!Number.isSafeInteger(count)||count<0||committed+amount>limit||count>=quota)return null;
+    await tx.set('fiAiBudget',month,{committedMicros:committed+amount,updatedAt:timestamp});
     await tx.set('fiAiQuota',quotaId,{count:count+1,updatedAt:timestamp});
-    await tx.create('fiAiReservations',id,{month,reservedMicros:RESERVATION_MICROS,status:'reserved',createdAt:timestamp});
+    await tx.create('fiAiReservations',id,{month,reservedMicros:amount,status:'reserved',createdAt:timestamp});
     return {id,month};
    });
   },

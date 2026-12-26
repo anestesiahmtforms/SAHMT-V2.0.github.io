@@ -1,5 +1,5 @@
 
-import {groups} from './survey-fields.js';
+
 import {renderReport} from './report.js';
 import {recommendImprovement} from './improvement.js';
 
@@ -9,6 +9,8 @@ const indicatorDirectory=family=>['qmentum','strategy','rops','others'].includes
 const phaseI='FASE I - CIÊNCIA E INTERAÇÃO';
 const phaseII='FASE II - PLANO DE AÇÃO E RESULTADOS';
 const errors={
+  SURVEY_DOCUMENT_INVALID:'Não foi possível confirmar os dados do semestre. Confira o período, a base, o NPS e as respostas por quesito no arquivo.',
+  FI_BODY_LIMIT:'Escolha um arquivo de até 5 MB.',
   FI_AI_DISABLED:'A análise está desativada. Confira a configuração da Central.',
   FI_AI_BUDGET:'Limite de análise atingido. Tente novamente mais tarde.',
   FI_AI_UNAVAILABLE:'A análise não foi concluída. Revise os dados e tente novamente.',
@@ -159,7 +161,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       if(!isCurrent())return;
       screen='entry';
       navigation();
-      title.textContent='Dados da pesquisa';
+      title.textContent='Entrada de dados';
       edition.textContent=key+'º semestre de '+year.value;
       const form=make('form','','sat-entry');
       const stamp={version:info.version,published:info.published};
@@ -186,33 +188,28 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         form.append(make('p','Relatório já publicado. Os dados e as participações estão preservados.'));
         return;
       }
-      const dates=['Início da coleta','Fim da coleta'].map(label=>{
-        const el=Object.assign(make('input'),{type:'date',required:true});
-        form.append(field(label,el));
-        return el;
-      });
-      const counts=[];
-      for(const [caption,labels] of groups){
-        form.append(make('h3',caption));
-        if(counts.length===5)form.append(make('small','Cada paciente deve ter respondido Sim ou Não aos três quesitos. O sistema calcula as respostas negativas.'));
-        if(counts.length===8)form.append(make('small','Conte uma vez por manifestação em cada tema. Use zero quando não houver registro.'));
-        for(const label of labels){
-          const el=Object.assign(make('input'),{type:'number',inputMode:'numeric',required:true,min:counts.length?'0':'1',step:'1',max:'10000000'});
-          counts.push(el);
-          form.append(field(label,el));
-        }
-      }
-      const publish=button('Gerar relatório e publicar a Fase I',()=>{
+      const file=Object.assign(make('input'),{type:'file',required:true,accept:'.pdf,.docx,.xlsx,.csv'});
+      form.append(field('Relatório da pesquisa',file),
+        make('small','PDF, Word (.docx), Excel (.xlsx) ou CSV · até 5 MB. Envie somente resultados consolidados, sem dados pessoais. Em planilhas, mantenha os totais nas primeiras 1.000 linhas de cada aba.'),
+        make('small','Inclua o período da coleta, total de pacientes, promotores, neutros, detratores, manifestações e respostas sobre segurança, recuperação e orientações.'));
+      const publish=button('Enviar arquivo e gerar a Fase I',()=>{
         if(!form.reportValidity())return;
         if(managerSelect&&managerSelect.value!==savedManager){status.textContent='Salve a alteração do gestor antes de publicar.';return;}
-        const [start,end]=dates.map(d=>d.value),values=counts.map(c=>c.valueAsNumber);
-        if(start>end){status.textContent='Confira o intervalo de coleta.';return;}
-        if(values[1]+values[2]+values[3]!==values[0]){status.textContent='Promotores, neutros e detratores devem somar o total de pacientes.';return;}
-        if(values.some(n=>n>values[0])||values.slice(8).some(n=>n>values[4])){status.textContent='Confira o total de pacientes e a quantidade de manifestações por tema.';return;}
-        if(!doc.defaultView.confirm('Publicar o '+key+'º semestre de '+year.value+' para os usuários autorizados? Os dados não poderão ser substituídos por esta tela.'))return;
+        const source=file.files[0],ext=source.name.split('.').pop().toLowerCase();
+        if(!source.size||source.size>5242880||!['pdf','docx','xlsx','csv'].includes(ext)){
+          status.textContent='Escolha um PDF, DOCX, XLSX ou CSV válido de até 5 MB.';return;
+        }
+        if(!doc.defaultView.confirm('Analisar o documento com IA e publicar a Fase I do '+key+'º semestre de '+year.value+' para os usuários autorizados? Confira se o arquivo está sem dados pessoais.'))return;
         void run(async()=>{
-          status.textContent='Gerando gráficos, análise crítica e questões…';
-          await collection(target,'publish',{...stamp,data:{start,end,counts:values}});
+          status.textContent='Lendo o arquivo e preparando gráficos, análise e questões…';
+          const content=await new Promise((resolve,reject)=>{
+            const reader=new FileReader();
+            reader.onload=()=>resolve(reader.result.split(',')[1]);
+            reader.onerror=reject;
+            reader.readAsDataURL(source);
+          });
+          if(!isCurrent())return;
+          await collection(target,'publish',{...stamp,data:{ext,content}});
           if(!isCurrent())return;
           choose();
           status.textContent='Fase I publicada para o '+key+'º semestre de '+year.value+'.';
@@ -233,7 +230,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     title.textContent=indicators?'Indicadores da Gestão Administrativa':'Pesquisa de Satisfação do Cliente';
     edition.textContent=indicators?'PAINEL DE INDICADORES · SAHMT':'QUALIDADE ASSISTENCIAL · SAHMT';
     navigation();
-    if(dataMode)title.textContent='Dados da pesquisa';
+    if(dataMode)title.textContent='Entrada de dados';
     const pick=make('section','','sat-pick');
     const label=make('h3',indicators?'Resultados gerais':'Semestre');
     label.id=indicators?'sat-indicators':'sat-semester';
@@ -331,11 +328,11 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     pick.append(yearGroup,label,choices);
     main.replaceChildren(pick);
     if(customerEntry&&!indicators&&!requiredPhase&&!quarterly){
-      const sphere=button('DADOS',()=>choose(true),'sat-data-button');
+      const entryButton=button('ENTRADA DE DADOS',()=>choose(true),'sat-data-button');
       let seq=0;
       const refresh=async()=>{
         const token=++seq;
-        sphere.remove();
+        entryButton.remove();
         if(dataMode)for(const el of choices.children)el.disabled=true;
         if(!year.checkValidity())return;
         const valid=()=>isCurrent()&&token===seq&&main.contains(pick);
@@ -345,11 +342,11 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
           if(dataMode){
             [...choices.children].forEach((b,i)=>{b.disabled=!access.allowed.includes(i+1);});
             if(!access.allowed.length)status.textContent='Nenhum semestre atribuído neste ano.';
-          }else if(access.allowed.length)head.append(sphere);
+          }else if(access.allowed.length)pick.prepend(entryButton);
         }catch{if(valid())status.textContent='Não foi possível verificar o acesso aos dados. Volte e tente novamente.';}
       };
       year.onchange=refresh;
-      year.oninput=()=>{status.textContent='';sphere.remove();seq++;if(dataMode)for(const el of choices.children)el.disabled=true;};
+      year.oninput=()=>{status.textContent='';entryButton.remove();seq++;if(dataMode)for(const el of choices.children)el.disabled=true;};
       void refresh();
     }
   }

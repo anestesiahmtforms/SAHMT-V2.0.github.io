@@ -17,7 +17,7 @@ test('Gestão por semestre, troca de gestor, publicação única e leitura sem g
   transaction:fn=>fn(db),set:(c,k,v)=>records.set(c+'/'+k,v),create:(c,k,v)=>{assert(!records.has(c+'/'+k));db.set(c,k,v);}};
  const run=createSatisfaction({fk:db,guard:{assertOpen:async()=>{}},people:{get:(_,uid)=>profile(uid),list:async()=>[]}});
  const items=Array.from({length:4},(_,i)=>({prompt:'Qual o resultado '+i+'?',options:['A','B','C','D'],correct:i,explanation:'Explicação da resposta'}));
- const ai={model:{enabled:true,generate:async()=>({data:{items,diagnosis:'Análise',personalPrompt:'Como ajudar?'}})},budget:{reserve:()=>true,settle:()=>{}}};
+ const ai={model:{enabled:true,generate:async({kind})=>kind==='customerFile'?{data:{...data,valid:true}}:({data:{items,diagnosis:'Análise',personalPrompt:'Como ajudar?'}})},budget:{reserve:()=>true,settle:()=>{}}};
  const call=(uid,mode,extra={})=>run({uid,profile:profile(uid)},'satisfaction.collection',{period,mode,version:0,published:false,data:null,uid:null,...extra},ai);
  await assert.rejects(call('team','read'),/FORBIDDEN/);
  await call('admin','assign',{uid:'first'});
@@ -25,7 +25,8 @@ test('Gestão por semestre, troca de gestor, publicação única e leitura sem g
  await assert.rejects(call('first','publish',{version:2,data}),/FORBIDDEN/);
  assert.deepEqual((await call('second','access')).allowed,[2]);
  await assert.rejects(call('second','assign',{uid:'first',version:2}),/FORBIDDEN/);
- await call('second','publish',{version:2,data});
+ await assert.rejects(call('second','publish',{version:2,data}),/DOCUMENT_INVALID/);
+ await call('second','publish',{version:2,data:{ext:'csv',content:'YWJj'}});
  await assert.rejects(call('admin','publish',{version:2,data}),/CHANGED/);
  db.set('functionalPerformanceRuntime','current',{centralScoringFrom:11});
  db.set('functionalScoringRules','satisfaction-result-ack',{version:1,revisions:[],updatedAt:15,points:1,module:'Indicadores – SAHMT'});
@@ -33,4 +34,25 @@ test('Gestão por semestre, troca de gestor, publicação única e leitura sem g
  assert.ok(result.blocks.some(b=>b.text==='Análise crítica'));
  assert.ok(result.phaseI);
  assert.ok(!JSON.stringify(result).includes('"correct":'));
+});
+
+test('Anexos do semestre chegam ao extrator sem nome original nem armazenamento na API',async()=>{
+ const {createOpenAIProvider}=await import('../worker-fi-control/ai-provider.js');
+ const {zipSync,strToU8}=await import('fflate');
+ const {jsPDF}=await import('jspdf');
+ const pdf=new jsPDF();pdf.text('Total: 561',12,14);
+ for(const [ext,bytes] of Object.entries({csv:strToU8('total;promotores\n561;515'),pdf:pdf.output('arraybuffer'),
+   docx:zipSync({'word/document.xml':strToU8('<w:t>561</w:t>')}),
+   xlsx:zipSync({'xl/worksheets/sheet1.xml':strToU8('<v>561</v>')})})){
+  const provider=createOpenAIProvider({apiKey:'example',fetchImpl:async(_,options)=>{
+   const body=JSON.parse(options.body),file=body.input[0].content[1];
+   assert.equal(body.store,false);
+   assert.equal(file.filename,'pesquisa.'+ext);
+   assert.deepEqual(Buffer.from(file.file_data.split(',')[1],'base64'),Buffer.from(bytes));
+   assert.equal(body.text.format.name,'survey_data');
+   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({...data,valid:true})}]}]});
+  }});
+  const result=await provider.generate({kind:'customerFile',period,ext,file:'data:application/octet-stream;base64,'+Buffer.from(bytes).toString('base64')});
+  assert.equal(result.data.counts[0],561);
+ }
 });

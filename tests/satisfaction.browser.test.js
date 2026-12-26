@@ -548,21 +548,21 @@ test('Dados semestrais · escolha do gestor, lançamento e retorno',async t=>{
   });
   await page.goto('http://localhost/');
   const click=name=>page.getByRole('button',{name,exact:true}).click();
-  await click('DADOS');
+  await click('ENTRADA DE DADOS');
   await click('Segundo semestre');
   await page.locator('select').selectOption('a');
   await click('Salvar gestor');
   assert.equal(await page.evaluate(()=>window.last.uid),'a');
   const form=page.locator('.sat-entry');
   assert.ok(await form.evaluate(f=>f.scrollWidth<=f.clientWidth+1));
-  const fields=form.locator('input');
-  const values=['2026-07-01','2026-09-01',10,7,2,1,0,10,9,8,0,0,0,0,0,0];
-  for(const [i,v] of values.entries())await fields.nth(i).fill(String(v));
+  assert.equal(await form.locator('input[type=number]').count(),0);
+  await form.locator('input[type=file]').setInputFiles({name:'pesquisa.csv',mimeType:'text/csv',buffer:Buffer.from('total;promotores')});
   page.on('dialog',d=>d.accept());
-  await click('Gerar relatório e publicar a Fase I');
+  await click('Enviar arquivo e gerar a Fase I');
   await page.locator('.sat-data-button').waitFor();
   assert.equal(await page.evaluate(()=>window.last.version),1);
   assert.equal(await page.evaluate(()=>window.last.mode),'publish');
+  assert.equal(await page.evaluate(()=>window.last.data.ext),'csv');
   await browser.close();
  }
 });

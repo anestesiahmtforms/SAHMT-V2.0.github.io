@@ -5,13 +5,32 @@ import {fiError} from './store.js';
 const fail=(code='FI_INPUT_INVALID',status=400)=>{throw fiError(code,status);};
 const deny=()=>fail('FI_FORBIDDEN',403);
 const stale=()=>fail('SATISFACTION_CHANGED',409);
+const types={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv'};
+async function readSurvey(ai,uid,period,data){
+ const {content,ext}=data||{};
+ const invalid=()=>fail('SURVEY_DOCUMENT_INVALID');
+ if(typeof ext!=='string'||!Object.hasOwn(types,ext)||typeof content!=='string'||!content.length||
+   content.length>6990508||content.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(content))invalid();
+ const head=atob(content.slice(0,16));
+ if(ext==='pdf'?!head.startsWith('%PDF-'):ext==='csv'?head.includes('\0'):!head.startsWith('PK\x03\x04'))invalid();
+ const ticket=await ai.budget.reserve(uid,true);
+ if(!ticket)fail('FI_AI_BUDGET',429);
+ let reply;
+ try{
+  reply=await ai.model.generate({kind:'customerFile',period,ext,file:'data:'+types[ext]+';base64,'+content});
+ }catch(e){reply={usage:e.usage};fail('FI_AI_UNAVAILABLE',503);}
+ finally{await ai.budget.settle(ticket,reply?.usage);}
+ if(reply?.data?.valid!==true)invalid();
+ try{return customerEvidence(period,reply.data);}catch{invalid();}
+}
 export function customerEvidence(period,data){
  const {start,end,counts:c}=data||{};
  if(![start,end].every(d=>typeof d==='string'&&isValidDateKey(d))||start>end||
-    !Array.isArray(c)||c.length!==8+themes.length||!c.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000000))fail();
+    !Array.isArray(c)||c.length!==8+themes.length||!c.every((n,i)=>Number.isSafeInteger(n)&&n>=(i>=8?-1:0)&&n<=10000000))fail();
  const [total,promoters,neutral,detractors,comments]=c;
  if(!total||promoters+neutral+detractors!==total||c.some(n=>n>total)||c.slice(8).some(n=>n>comments))fail();
  const pct=(n,base=total)=>(100*n/base).toFixed(2).replace('.',',');
+ const available=themes.map((label,i)=>({label,n:c[i+8]})).filter(x=>x.n>=0);
  const stats=questions.map((label,i)=>({label,no:total-c[i+5]})).sort((a,b)=>b.no-a.no);
  const bars=(text,labels,values,base=total)=>({type:'bars',text,scale:100,rows:labels.map((label,i)=>({
   label,value:100*values[i]/base,display:values[i]+' · '+pct(values[i],base)+'%'
@@ -27,9 +46,9 @@ export function customerEvidence(period,data){
   {type:'h2',text:'3. Qualidade assistencial'},
   ...questions.map((label,i)=>bars(label,['Sim','Não'],[c[5+i],total-c[5+i]])),
   {type:'h2',text:'4. Motivos das manifestações espontâneas'},
-  ...(comments?[bars('Percentual entre as '+comments+' manifestações',themes,c.slice(8),comments),
-   {type:'p',text:'Uma manifestação pode citar vários temas ou não ter motivo classificado.'}]:
-   [{type:'p',text:'Nenhuma manifestação registrada. Isso não comprova satisfação.'}])];
+  ...(comments&&available.length?[bars('Percentual entre as '+comments+' manifestações',available.map(x=>x.label),available.map(x=>x.n),comments),
+   {type:'p',text:'Somente temas com contagem disponível. Uma manifestação pode citar vários temas ou não ter motivo classificado.'}]:
+   [{type:'p',text:comments?'Sem contagens disponíveis por tema.':'Nenhuma manifestação registrada. Isso não comprova satisfação.'}])];
  return {blocks,stats};
 }
 
@@ -70,8 +89,9 @@ export async function customerData({actor,admin,input,fk,plans,people,member,gua
   });
  }
  if(mode!=='publish'||rows[1])stale();
- const {blocks,stats}=customerEvidence(period,input.data);
+
  if(!ai?.model?.enabled)fail('FI_AI_DISABLED',503);
+ const {blocks,stats}=await readSurvey(ai,actor.uid,period,input.data);
  const ticket=await ai.budget.reserve(actor.uid);
  if(!ticket)fail('FI_AI_BUDGET',429);
  const revision=period+'-customer-v1';
