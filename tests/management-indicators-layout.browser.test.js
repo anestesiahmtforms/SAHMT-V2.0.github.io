@@ -31,8 +31,7 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
    await page.evaluate(()=>window.mount(document.querySelector('#hub'),{
     access:{results:true,records:true,qmentum:true,clientSatisfaction:true,satisfactionResults:true,peopleIndicators:true},initialPanel:'records',isSurveySessionCurrent:()=>true,
     showQuarters:async(host,current,family,id)=>window.quarters(host,{current,family,id,request:async(op,input)=>{
-     if(op.endsWith('monthly.save')){window.saved=input;return {row:input};}
-     if(op.endsWith('monthly.list'))return {rows:Array(12).fill(null)};
+     if(op.endsWith('quarter.draft')){window.saved=input;return {draft:null};}
      return {available:[]};
     },admin:true,restrictFamily:true,year:2026}),
     openClientSatisfaction:async()=>({load:async()=>({feedback:{},report:{
@@ -83,14 +82,11 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
     if(panel==='mapa-de-risco'){
      await picker.locator('[data-mandatory-quarter]').click();
      const report=page.locator('dialog.ip');
-     await report.getByText('Entrada de dados',{exact:true}).click();
-     await report.getByText(/Percentuais mensais de/).waitFor({timeout:5000});
-     assert.equal(await report.locator('[aria-label="Mês do registro"] option').count(),12);
-     await report.getByLabel('Percentual do mês').fill('72,5');
-     await report.getByText('Salvar percentual').click();
-     await report.getByText('Percentual salvo.',{exact:true}).waitFor({timeout:5000});
-     assert.equal(await page.evaluate(()=>window.saved.id),'mapa-de-risco');
-     assert.equal(await page.evaluate(()=>window.saved.percentage),72.5);
+     assert.equal(await report.locator('input[type=number]').count(),0);
+     await report.locator('[data-quality-file]').setInputFiles({name:'mapa.csv',mimeType:'text/csv',buffer:Buffer.from('risco;total')});
+     await report.locator('[data-action=upload]').click();
+     await page.waitForFunction(()=>window.saved?.file?.ext==='csv',{},{timeout:4000});
+     assert.equal(await page.evaluate(()=>window.saved.period),'ano-2026-mapa-de-risco');
      await report.locator('[data-return]').click();
     }
     await picker.locator('[data-return]').click();

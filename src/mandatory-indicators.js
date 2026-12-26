@@ -121,7 +121,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
     const b=button(selected.periodicity==='annual'?'Abrir '+selected.title:label,null);
     b.dataset.progressYear=year;b.dataset.indicatorProgress='period:'+periodKey(selected,year,q);
     b.dataset.mandatoryQuarter=q;b.disabled=true;
-    if(!ended)b.append(make('small',(family==='others'||family==='quality')&&admin?'Em andamento · Lançar dados':'Inativo'));
+    if(!ended)b.append(make('small',(family==='others'||family==='quality')&&admin?'Em andamento · Enviar arquivo':'Inativo'));
     buttons.push({item,b,ended});quarters.append(b);
    }
    const manualMonthly=family==='others'||family==='quality';

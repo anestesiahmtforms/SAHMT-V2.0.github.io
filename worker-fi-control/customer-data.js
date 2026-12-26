@@ -6,7 +6,7 @@ const fail=(code='FI_INPUT_INVALID',status=400)=>{throw fiError(code,status);};
 const deny=()=>fail('FI_FORBIDDEN',403);
 const stale=()=>fail('SATISFACTION_CHANGED',409);
 const types={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv'};
-async function readSurvey(ai,uid,period,data){
+export async function extractFile(ai,uid,period,data,id){
  const {content,ext}=data||{};
  const invalid=()=>fail('SURVEY_DOCUMENT_INVALID');
  if(typeof ext!=='string'||!Object.hasOwn(types,ext)||typeof content!=='string'||!content.length||
@@ -17,10 +17,11 @@ async function readSurvey(ai,uid,period,data){
  if(!ticket)fail('FI_AI_BUDGET',429);
  let reply;
  try{
-  reply=await ai.model.generate({kind:'customerFile',period,ext,file:'data:'+types[ext]+';base64,'+content});
+  reply=await ai.model.generate({kind:id?'qualityFile':'customerFile',id,period,ext,file:'data:'+types[ext]+';base64,'+content});
  }catch(e){reply={usage:e.usage};fail('FI_AI_UNAVAILABLE',503);}
  finally{await ai.budget.settle(ticket,reply?.usage);}
  if(reply?.data?.valid!==true)invalid();
+ if(id)return reply.data;
  try{return customerEvidence(period,reply.data);}catch{invalid();}
 }
 export function customerEvidence(period,data){
@@ -101,7 +102,7 @@ export async function customerData({actor,admin,input,fk,plans,people,member,gua
  if(mode!=='publish'||rows[1])stale();
 
  if(!ai?.model?.enabled)fail('FI_AI_DISABLED',503);
- const {blocks,stats}=await readSurvey(ai,actor.uid,period,input.data);
+ const {blocks,stats}=await extractFile(ai,actor.uid,period,input.data);
  const ticket=await ai.budget.reserve(actor.uid);
  if(!ticket)fail('FI_AI_BUDGET',429);
  const revision=period+'-customer-v1';

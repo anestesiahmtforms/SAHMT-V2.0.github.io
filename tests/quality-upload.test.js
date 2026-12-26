@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {otherIndicators} from '../src/other-indicators.js';
+import {indicatorPeriodKey} from '../src/quarterly-catalog.js';
+import {quarterlyRequest} from '../worker-fi-control/quarterly-indicators.js';
+import {compareSeries} from '../worker-fi-control/quality-report.js';
+import {assessmentView} from '../worker-fi-control/indicator-question.js';
+import {createOpenAIProvider} from '../worker-fi-control/ai-provider.js';
+const plans='functionalIndicatorPlanning';
+const file={ext:'csv',content:'YWJj'};
+const raw={valid:true,collection:'Em 2026',target:'Sem meta definida',evidence:'Leitura da base completa.',
+ charts:[{title:'Cobertura',unit:'%',base:'Equipe ativa',rows:[{label:'Realizado',value:80},{label:'Pendente',value:20}]},
+ {title:'Ações',unit:'ações',base:'Plano',rows:[{label:'Realizadas',value:4},{label:'Pendentes',value:1}]}]};
+const review={efficacy:'Faltam evidências.',result:'80%',comparison:'Sem outra coleta.',criterion:'Impacto',priority:'Conferir o processo.',diagnosis:'Faltam registros.',personalPrompt:'Como participar?',
+ problems:[{name:'Pendências',process:'Registro incompleto?',check:'O que falta?',action:'Verificar a base.'}],
+ items:Array.from({length:4},(_,i)=>({prompt:'Qual o valor '+i+'?',options:['1','2','3','4'],correct:i,explanation:'Valor do gráfico.'}))};
+const instructions=new Set();
+for(const [id] of otherIndicators)test(id+' · arquivo, rascunho, ativação e questões',async()=>{
+ const docs=new Map([[plans+'/control',{enabled:true,version:1}]]);
+ const fk={getMany:async keys=>keys.map(k=>docs.get(k.join('/'))||null),transaction:fn=>fn(fk),set:(c,k,v)=>docs.set(c+'/'+k,v),create:(c,k,v)=>fk.set(c,k,v)};
+ const period=indicatorPeriodKey(2026,1,id);
+ const ai={model:createOpenAIProvider({apiKey:'example',fetchImpl:async(_,opts)=>{
+  const body=JSON.parse(opts.body);
+  const extract=body.input instanceof Array;
+  if(!extract)instructions.add(body.instructions);
+  assert.equal(body.text.format.name,extract?'quality_file':'quality_review');
+  return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(extract?raw:review)}]}]});
+ }}),budget:{reserve:()=>true,settle:()=>{}}};
+ const call=(op,input,admin=true,year=2027)=>quarterlyRequest({actor:{uid:'admin'},admin,action:'satisfaction.quarter.'+op,input:{period,...input},ai,plans,fk,clock:()=>Date.UTC(year,0,2),guard:{assertOpen:async()=>{}}});
+ await assert.rejects(call('draft',{version:0,file},false),/FORBIDDEN/);
+ await assert.rejects(call('draft',{version:0,values:[1,2,3]}),/INVALID/);
+ const {draft}=await call('draft',{version:0,file});
+ assert.equal(draft.published,false);
+ assert.ok(draft.preview.some(b=>b.layout==='causes'));
+ assert.equal(draft.preview.filter(b=>b.type==='bars').length,2);
+ assert.equal(docs.has('functionalSatisfaction/'+period),false);
+ await assert.rejects(call('toggle',{version:1,enabled:true},true,2026),/INVALID/);
+ await call('toggle',{version:1,enabled:true});
+ const row=docs.get('functionalSatisfaction/'+period);
+ const view=assessmentView(row,'user',null);
+ assert.equal(view.total,4);
+ assert.equal(view.next.correct,undefined);
+ assert.equal(row.masterCycle.personalPrompt,review.personalPrompt);
+ await assert.rejects(call('draft',{version:2,file}),/CHANGED/);
+});
+test('Cinco instruções específicas e comparação de bases equivalentes',()=>{
+ assert.equal(instructions.size,5);
+ const bar={series:'Cobertura',unit:'%',text:'Cobertura',base:'Equipe',scale:100,rows:[{label:'Sim',value:72,display:'72 %'}]};
+ const old={...bar,rows:[{label:'Sim',value:65,display:'65 %'}]};
+ assert.match(compareSeries([bar],[old],'2026','2025')[0].rows[1].display,/\+7 p\.p\./);
+ assert.deepEqual(compareSeries([bar],[{...old,base:'Pacientes'}],'2026','2025'),[]);
+});

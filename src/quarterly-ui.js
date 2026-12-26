@@ -1,9 +1,9 @@
 import {quarterFigures} from './quarterly-figures.js';
 import {renderReport} from './modules/satisfacao-cliente/report.js';
 import {openIndicatorDirectory} from './mandatory-indicators.js';
-import {usesMonthlyMean,monthlyLabels,monthlyMean} from './quarterly-months.js';
+import {usesMonthlyMean,monthlyMean} from './quarterly-months.js';
 import {localDateKey} from './schedule-date.js';
-import {quarterEnded,quarterlyIndicators,families,periodKey,periodOptions,cycleMonthRange,cycleValueLabels,quarterFor,quarterLabels,monthLabels,goal,rate,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
+import {quarterEnded,quarterlyIndicators,families,periodKey,periodOptions,cycleMonthRange,cycleValueLabels,quarterFor,quarterLabels,goal,rate,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 import './satisfaction.css';
@@ -13,20 +13,16 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const options=(entries,selected)=>entries.map(([id,label])=>'<option value="'+esc(id)+'"'+(selected===id?' selected':'')+'>'+esc(label)+'</option>').join('');
 const btn=(name,label,props='')=>'<button type="button" data-action="'+name+'" '+props+'>'+esc(label)+'</button>';
 
-function monthlySource(item,history){
-  const range=cycleMonthRange(item),current=range.map(index=>history[index]??null);
-  const previousRange=item.q>1?Array.from({length:range.length},(_,index)=>range[0]-range.length+index):[];
-  const previous=previousRange.length&&previousRange[0]>=0?previousRange.map(index=>history[index]??null):[];
-  return {history,values:[...current,monthlyMean(current),previous.length?monthlyMean(previous):null],provisional:false};
-}
-
 function preview(item,draft){
   const labels=usesMonthlyMean(item.family)?cycleValueLabels(item):quarterLabels(item.q);
   return '<section class="ip-stack"><h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>'+
     (draft.provisional?'<p class="ip-alert">Resultados provisórios · Conferir a base antes de concluir sobre a meta.</p>':'')+
     '<div class="ip-metrics">'+draft.values.map((n,i)=>'<span>'+labels[i]+'<b>'+rate(n)+'</b></span>').join('')+'</div>'+
     '<h3>O que merece atenção da equipe</h3><p>'+esc(draft.diagnosis)+'</p>'+
-    '<h3>Fase I · Conferência administrativa</h3>'+draft.items.map((q,i)=>'<details><summary>'+(i+1)+'. '+esc(q.prompt)+'</summary><div>'+
+    quizPreview(draft);
+}
+function quizPreview(draft){
+  return '<h3>Fase I · Conferência administrativa</h3>'+draft.items.map((q,i)=>'<details><summary>'+(i+1)+'. '+esc(q.prompt)+'</summary><div>'+
       '<ol type="A">'+q.options.map((label,j)=>'<li>'+esc(label)+(q.correct===j?' ✓':'')+'</li>').join('')+'</ol><p>'+esc(q.explanation)+'</p></div></details>').join('')+
     (draft.personalPrompt?'<h3>Compromisso pessoal</h3><p>'+esc(draft.personalPrompt)+'</p>':'')+
     '<p>Fase II · Encerre a interação, confira a análise, registre as ações extras e finalize para liberar a ciência.</p></section>';
@@ -72,7 +68,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     try{await task();if(alive()&&status.textContent==='Aguarde…')status.textContent='';}
     catch(e){
       if(!alive())return;
-      const errors={FI_AI_BUDGET:'Limite da IA atingido. Tente mais tarde.',FI_AI_DISABLED:'A IA está desativada.',
+      const errors={SURVEY_DOCUMENT_INVALID:'O arquivo não contém dados suficientes ou não corresponde ao indicador e ao período. Confira as bases e envie novamente.',FI_AI_BUDGET:'Limite da IA atingido. Tente mais tarde.',FI_AI_DISABLED:'A IA está desativada.',
         FI_AI_UNAVAILABLE:'A IA não retornou uma análise válida. O rascunho anterior foi preservado.',
         FI_INPUT_INVALID:'Confira os números e selecione um período já encerrado.',
         SATISFACTION_CHANGED:'Os dados mudaram. Volte e consulte o indicador novamente.',
@@ -162,61 +158,6 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       request:(action,input)=>request(action,input,child.signal),quarterly:{...selected,close:returnToPeriod?back:closeReport}},[[selected.id,selected.title]]);
   }
   const fields=()=>Array.from(analysis.querySelectorAll('input[type=number]'));
-  function otherMonthlyEntry(){
-    const selected=item;
-    const details=document.createElement('details'),summary=document.createElement('summary');
-    const form=document.createElement('div'),periodYear=document.createElement('input'),month=document.createElement('select'),
-     percentage=document.createElement('input'),notes=document.createElement('textarea'),save=document.createElement('button'),
-     message=document.createElement('p');
-    details.className='ip-stack';summary.textContent='Entrada de dados';details.append(summary);
-    periodYear.type='number';periodYear.min='2026';periodYear.max='2099';periodYear.value=String(year);
-    periodYear.inputMode='numeric';periodYear.setAttribute('aria-label','Ano do registro');
-    const yearLabel=document.createElement('label');yearLabel.append('Ano',periodYear);
-    const allowedMonths=cycleMonthRange(item);
-    for(const index of allowedMonths){const option=document.createElement('option');option.value=String(index+1);option.textContent=monthLabels[index];month.append(option);}
-    const currentMonth=Number(localDateKey(new Date()).slice(5,7))-1;
-    month.value=String(allowedMonths.includes(currentMonth)?currentMonth+1:allowedMonths[0]+1);
-    month.setAttribute('aria-label','Mês do registro');
-    percentage.type='text';percentage.inputMode='decimal';percentage.placeholder='Ex.: 87,5';percentage.setAttribute('aria-label','Percentual do mês');
-    notes.rows=2;notes.maxLength=2000;notes.setAttribute('aria-label','Observações do lançamento');
-    save.type='button';save.className='sat-secondary';save.textContent='Salvar percentual';
-    message.setAttribute('role','status');
-    const field=(caption,node)=>{const label=document.createElement('label');label.append(caption,node);return label;};
-    form.className='ip-fields';form.append(yearLabel,field('Mês',month),field('Percentual (%)',percentage),field('Observações',notes),save,message);
-    details.append(form);attachYearPicker(periodYear);
-    let rows=Array(12).fill(null),loadedYear=null,busyEntry=false;
-    const fill=()=>{const row=rows[Number(month.value)-1];percentage.value=row?.percentage??'';notes.value=row?.notes||'';save.dataset.version=String(row?.version||0);};
-    const load=async()=>{
-      if(!periodYear.reportValidity())return;
-      const selectedYear=Number(periodYear.value);
-      if(selectedYear<2026||selectedYear>2099){message.textContent='Escolha um ano entre 2026 e 2099.';return;}
-      busyEntry=true;save.disabled=true;message.textContent='Consultando lançamentos…';
-      try{const result=await send('monthly.list',{id:selected.id,year:selectedYear});if(!alive())return;
-       rows=(result.rows||[]).map(row=>row&&Number.isFinite(row.percentage)?row:null);loadedYear=selectedYear;
-       fill();message.textContent='Percentuais mensais de '+selectedYear+'.';
-      }catch(error){message.textContent=error.code==='FOLDER_DISABLED'?'A pasta está desativada.':'Não foi possível consultar os lançamentos.';}
-      finally{busyEntry=false;save.disabled=false;}
-    };
-    periodYear.onchange=()=>{attachYearPicker(periodYear);loadedYear=null;if(details.open)void load();};
-    month.onchange=fill;
-    details.ontoggle=()=>{if(details.open&&loadedYear!==Number(periodYear.value))void load();};
-    save.onclick=async()=>{
-      if(busyEntry||loadedYear!==Number(periodYear.value))return;
-      const raw=percentage.value.trim(),value=raw===''?null:/^\d+(?:[.,]\d{1,6})?$/.test(raw)?Number(raw.replace(',','.')):NaN;
-      if(value!==null&&(!Number.isFinite(value)||value<0||value>100)){message.textContent='Informe um percentual entre 0 e 100.';return;}
-      const m=Number(month.value),savedYear=loadedYear;busyEntry=true;save.disabled=true;message.textContent='Salvando…';
-      try{const result=await send('monthly.save',{id:selected.id,year:loadedYear,month:m,percentage:value,notes:notes.value,version:Number(save.dataset.version||0)});
-       if(!alive()||item!==selected||savedYear!==loadedYear)return;
-       rows[m-1]=result.row;fill();message.textContent='Percentual salvo.';
-       if(savedYear===item.year){
-        source=monthlySource(item,rows.map(row=>row?.percentage??null));
-        draw();notify('Percentual salvo.');
-       }
-      }catch(error){message.textContent=error.code==='SATISFACTION_CHANGED'?'O registro mudou. Consulte novamente antes de salvar.':'Não foi possível salvar o percentual.';}
-      finally{busyEntry=false;save.disabled=false;}
-    };
-    return details;
-  }
   function monthlyControls(){
     const labels=cycleValueLabels(item),range=cycleMonthRange(item),ready=source&&monthlyMean(source.values.slice(0,range.length))!==null,ended=quarterEnded(item,localDateKey());
     return '<section class="ip-stack"><h3>Percentuais mensais</h3>'+
@@ -230,12 +171,29 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
   }
   function draw(){
     const monthly=usesMonthlyMean(item);
-    const outdated=monthly&&draft&&!draft.published&&(!source||draft.values.some((v,i)=>v!==source.values[i])||draft.provisional!==source.provisional);
+    const outdated=item.family!=='others'&&monthly&&draft&&!draft.published&&(!source||draft.values.some((v,i)=>v!==source.values[i])||draft.provisional!==source.provisional);
     setPickerLayout(monthly);
     catalog.hidden=true;
     if(monthly){heading.textContent=item.title+' · '+item.label;dialog.dataset.view='report';}
     const writable=!paused&&enabled&&allowed(quarterlyAccessPath(item))&&(item.family!=='qmentum'||allowed('registros/analises-indicadores'))&&allowed('indicadores');
     const active=!!draft?.enabled;
+    if(item.family==='others'){
+      analysis.replaceChildren();
+      const section=document.createElement('section');
+      section.className='ip-stack';
+      if(draft?.preview){
+        analysis.append(renderReport(document,draft.preview,item.period));
+        section.innerHTML='<section class="ip-stack">'+quizPreview(draft);
+      }
+      if(draft&&(draft.quality||draft.published))section.insertAdjacentHTML('beforeend',btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',writable&&quarterEnded(item,localDateKey())?'':'disabled'));
+      if(active)section.insertAdjacentHTML('beforeend',btn('open','Abrir resultados e fases'));
+      if(!draft?.published){
+        if(!quarterEnded(item,localDateKey()))section.insertAdjacentHTML('beforeend','<p>Período em andamento. O rascunho só poderá ser publicado após o encerramento.</p>');
+        if(!writable)section.insertAdjacentHTML('beforeend','<p>Para enviar o arquivo, ative o planejamento e a pasta do indicador.</p>');
+        else section.insertAdjacentHTML('beforeend','<label class="ip-upload">Entrada de dados<input type="file" accept=".docx,.xlsx,.csv,.pdf" data-quality-file></label><small>PDF, DOCX, XLSX ou CSV de até 5 MB. Envie dados consolidados sem identificação pessoal. Mantenha os totais nas primeiras 1.000 linhas por aba. A IA preparará um rascunho para conferência.</small>'+btn('upload','Enviar arquivo e preparar a Fase I'));
+      }
+      analysis.append(section);return;
+    }
     analysis.innerHTML=(outdated?'<p class="ip-alert">Confira os lançamentos mensais e atualize o rascunho antes de publicar.</p>':'')+(draft?preview(item,draft):'<h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>')+
       (draft?btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',
         'class="ip-switch" aria-pressed="'+active+'"'+(outdated||!enabled||!active&&!writable?' disabled':'')):'')+
@@ -247,7 +205,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       '<label><input type="checkbox" data-provisional'+(draft?.provisional?' checked':'')+'> Resultados provisórios</label>'+
       btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA')+
       '<small>O rascunho é exclusivo da administração até a publicação. Depois da ativação, as perguntas ficam preservadas.</small></section>');
-    if(monthly&&item.family==='others'&&admin&&writable)analysis.append(otherMonthlyEntry());
+
     if(monthly&&(source||draft)){
       // Short previews use the same figures as the released report. Only published
       // editions expose the questions, personal contributions and scored actions.
@@ -268,7 +226,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     const activate=find('[data-action=toggle]');
     if(activate&&!draft?.published){
       activate.disabled=true;
-      notify('Os valores mudaram. Gere o rascunho novamente antes de ativar.');
+      notify(item.family==='others'?'Envie o novo arquivo para atualizar o rascunho antes de ativar.':'Os valores mudaram. Gere o rascunho novamente antes de ativar.');
     }
   };
   function select(selected){
@@ -278,12 +236,6 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       const result=await send('inspect',{period:selected.period});
       if(!alive())return;
       item=selected;draft=result.draft;paused=result.paused===true;
-      if(item.family==='others'&&!paused){
-        const measurements=await send('monthly.list',{id:item.id,year:item.year});
-        if(!alive())return;
-        const history=(measurements.rows||[]).map(row=>row&&Number.isFinite(row.percentage)?row.percentage:null);
-        source=monthlySource(item,history);
-      }
       if(direct&&usesMonthlyMean(item)&&draft?.enabled&&!paused&&!managePublication){
         participate(item,true);
       }else draw();
@@ -300,15 +252,26 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       return select(quarterFor(periodKey(definition,year,q)));
     }
     if(!item||!admin)return;
+    if(op==='upload'&&item.family==='others'){
+      const file=find('[data-quality-file]')?.files[0],ext=file?.name.split('.').pop().toLowerCase();
+      if(!file?.size||file.size>5242880||!['pdf','docx','xlsx','csv'].includes(ext))return notify('Escolha um PDF, DOCX, XLSX ou CSV de até 5 MB.');
+      if(draft&&!confirm('Substituir o rascunho deste período?'))return;
+      return run(async()=>{
+        notify('Lendo o arquivo e preparando a análise e as quatro questões…');
+        const content=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result.split(',')[1]);
+          reader.onerror=reject;
+          reader.readAsDataURL(file);
+        });
+        if(!alive())return;
+        const result=await send('draft',{period:item.period,version:draft?.version||0,file:{ext,content}});
+        if(!alive())return;
+        draft=result.draft;draw();notify('Rascunho salvo. Confira gráficos, análise e gabarito antes de ativar.');
+      });
+    }
     if(op==='source')return run(async()=>{
       try{
-        if(item.family==='others'){
-          const result=await send('monthly.list',{id:item.id,year:item.year});
-          if(!alive())return;
-          const history=(result.rows||[]).map(row=>row&&Number.isFinite(row.percentage)?row.percentage:null);
-          source=monthlySource(item,history);
-          draw();return;
-        }
         const {readQuarter}=await import('./quarterly-source.js');
         if(!alive())return;
         const {values,provisional,history}=await readQuarter(item,uid,alive);

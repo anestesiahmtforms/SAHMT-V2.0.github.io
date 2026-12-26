@@ -1,3 +1,4 @@
+import {prepareQuality} from './quality-report.js';
 import {monthlyMean,usesMonthlyMean} from '../src/quarterly-months.js';
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
@@ -6,8 +7,7 @@ import {localDateKey} from '../src/schedule-date.js';
 import {qualityQuarterlyIndicatorIds} from '../src/other-indicators.js';
 
 const prefix='satisfaction.quarter.';
-const monthlyKey=(id,year,month)=>'other-month-'+id+'-'+year+'-'+String(month).padStart(2,'0');
-export const quarterlyActions=['list','inspect','draft','toggle','monthly.list','monthly.save'].map(k=>prefix+k);
+export const quarterlyActions=['list','inspect','draft','toggle'].map(k=>prefix+k);
 const periods='functionalSatisfaction',reports='functionalSatisfactionReports';
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const stale=()=>{throw fiError('SATISFACTION_CHANGED',409);};
@@ -65,32 +65,6 @@ async function generate(ai,uid,item,facts,revision){
 export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,guard,clock}){
   const op=action.slice(prefix.length);
   if(!input||typeof input!=='object')invalid();
-  if(op==='monthly.list'||op==='monthly.save'){
-    if(!admin)throw fiError('FI_FORBIDDEN',403);
-    const {id,year,month}=input,item=quarterFor(quarterKey(year,1,id));
-    if(!item||item.archived||item.family!=='others'||!Number.isInteger(year)||year<2026||year>2099||
-       Object.keys(input).length!==(op==='monthly.list'?2:6)||
-       op==='monthly.save'&&(!Number.isInteger(month)||month<1||month>12||
-        input.percentage!==null&&(!Number.isFinite(input.percentage)||input.percentage<0||input.percentage>100)||
-        typeof input.notes!=='string'||input.notes.length>2000||!Number.isSafeInteger(input.version)||input.version<0))invalid();
-    await quarterOpen(guard,item);
-    if(op==='monthly.list'){
-      const keys=Array.from({length:12},(_,i)=>[plans,monthlyKey(id,year,i+1)]);
-      const values=await fk.getMany(keys);
-      return {rows:values.map((row,i)=>row?.indicatorId===id&&row.year===year&&row.month===i+1?row:null)};
-    }
-    const key=[plans,monthlyKey(id,year,month)],now=clock();
-    const row=await fk.transaction(async tx=>{
-      const old=await tx.get(...key);
-      if((old?.version||0)!==input.version)stale();
-      const next={indicatorId:id,year,month,percentage:input.percentage,notes:input.notes.trim(),
-       version:input.version+1,updatedBy:actor.uid,updatedAt:now,...(!old?{createdBy:actor.uid,createdAt:now}:{})};
-      old?tx.set(...key,next):tx.create(...key,next);
-      return next;
-    });
-    await guard.recheck?.();
-    return {row};
-  }
   if(op==='list'){
     const {year,id}=input;
     const scope=id===undefined?null:quarterFor(quarterKey(year,1,id));
@@ -137,21 +111,23 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     if(control?.enabled!==true)throw fiError('FOLDER_DISABLED',403);
     if((draft?.version||0)!==version)stale();
   };
-  if((op==='draft'||enabled===true)&&!quarterEnded(item,localDateKey(new Date(now))))invalid();
+  if(((op==='draft'&&item.family!=='others')||enabled===true)&&!quarterEnded(item,localDateKey(new Date(now))))invalid();
   if(op==='draft'){
     await quarterOpen(guard,item);
-    const facts=contextFor(item,values,provisional);
+    const quality=item.family==='others';
+    if(quality&&(!input.file||Object.hasOwn(input,'values')||Object.hasOwn(input,'provisional')))invalid();
+    const facts=quality?null:contextFor(item,values,provisional);
     const [control,draft]=await fk.getMany([config,key]);
     check(control,draft);
     if(draft?.published)stale();
     const revision=period+'-v'+(version+1);
-    const content=await generate(ai,actor.uid,item,facts,revision);
+    const content=quality?await prepareQuality({ai,item,actor,file:input.file,revision,fk,plans}):await generate(ai,actor.uid,item,facts,revision);
     await guard.recheck?.();
     return fk.transaction(async tx=>{
       const [current,existing,row]=await tx.getMany([config,key,state]);
       check(current,existing);
       if(current.version!==control.version||row||existing?.published)stale();
-      const next={...content,period,version:version+1,revision,values:facts.results.map(r=>r.value),provisional,enabled:false,published:false,createdAt:now,createdBy:actor.uid};
+      const next={...content,period,version:version+1,revision,values:quality?[]:facts.results.map(r=>r.value),provisional,enabled:false,published:false,createdAt:now,createdBy:actor.uid};
       tx.set(...key,next);
       return {draft:next};
     });
@@ -169,10 +145,11 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
       tx.set(...state,{...row,...stamp,enabled,version:row.version+1});
     }else{
       const {revision,diagnosis,items}=draft;
-      const blocks=evidence(item,contextFor(item,draft.values,draft.provisional));
+      if(item.family==='others'&&!draft.quality)stale();
+      const blocks=draft.quality?draft.blocks:evidence(item,contextFor(item,draft.values,draft.provisional));
       tx.create(...result,{period,revision,body:JSON.stringify(blocks),...stamp});
       tx.create(...state,{period,revision,enabled,version:1,manager:null,actions:[],comments:[],
-        phaseQuestion:validateQuestion({items},revision),masterCycle:{completed:0,seen:0,suggestions:0,diagnosis,...(draft.personalPrompt?{personalPrompt:draft.personalPrompt}:{})},...stamp});
+        ...(draft.quality?{quality:draft.quality}:{}),phaseQuestion:validateQuestion({items},revision),masterCycle:{completed:0,seen:0,suggestions:0,diagnosis,...(draft.personalPrompt?{personalPrompt:draft.personalPrompt}:{})},...stamp});
     }
     const active=new Set(registry?.active||[]);
     if(enabled)active.add(period);else active.delete(period);

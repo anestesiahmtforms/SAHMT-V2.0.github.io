@@ -81,6 +81,7 @@ export async function analyzeClosure(ai,uid,row,blocks,evidence=blocks){
   // Use the published measurements for this cycle, never the year-to-date display or placeholder zeros.
   const months=evidence.find(b=>b.type==='bars'&&b.rows?.some(r=>['Média mensal','Média anual','Média do semestre'].includes(r.label)))?.rows;
   if(months&&/^(tri|sem|ano)-/.test(row.period))context.meses=months.map(({label,value})=>({label,value}));
+  if(row.quality)context.qualidade={resultado:row.quality.result,criterio:row.quality.criterion,prioridade:row.quality.priority,propostasParaValidar:row.quality.problems.map(p=>p.action)};
   const reply=await ai.model.generate({kind:'phaseClosure',period:row.period,context});
   usage=reply.usage;
   const parts=['compromissos','leitura','acompanhamento'].map(k=>reply.data?.[k]);

@@ -41,3 +41,7 @@ dialog.sahmt-banner.ip {width:min(94vw,44rem);line-height:1.45}
 .ip [data-analysis] li+li{margin-top:8px}
 .ip [data-analysis] .ip-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
 .ip [data-archive] button:disabled{opacity:.55}
+
+.ip .ip-upload{display:grid;gap:12px;min-width:0;background:#e6f4fa;border:1px solid #accbdc;padding:16px;border-radius:14px;color:#0e3853;font-weight:800;text-align:center}
+.ip .ip-upload input{max-width:100%;min-width:0;box-sizing:border-box;font-size:16px}
+.ip .ip-upload input::file-selector-button{background:#075b61;color:white;border:none;border-radius:10px;padding:12px}
