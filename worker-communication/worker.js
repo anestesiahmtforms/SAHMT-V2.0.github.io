@@ -109,7 +109,7 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
  const readParticipation=()=>policy??=(async()=>{
   if(!env.FF_BANNER_POLICY_KEY)throw fail('COMM_CONFIG_REQUIRED',503);
   const response=await fetchImpl('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/internal/obligation-policy',{
-   method:'POST',headers:{Authorization:'Bearer '+env.FF_BANNER_POLICY_KEY},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+   method:'POST',headers:{Authorization:'Bearer '+env.FF_BANNER_POLICY_KEY},cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw fail('COMM_SOURCE_UNAVAILABLE',503);
   const {members}=await boundedJson(response,262144);
   if(!members||typeof members!=='object'||Array.isArray(members))throw fail('COMM_SOURCE_UNAVAILABLE',503);

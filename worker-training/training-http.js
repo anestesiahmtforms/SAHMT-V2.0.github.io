@@ -16,7 +16,7 @@ export function sharedRuntime(env){
 async function readParticipation(env){
  if(!env.FB_PARTICIPATION_KEY)throw Error('TRAINING_POLICY_UNAVAILABLE');
  const response=await fetch('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/internal/obligation-policy',{
-  method:'POST',headers:{Authorization:'Bearer '+env.FB_PARTICIPATION_KEY},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+  method:'POST',headers:{Authorization:'Bearer '+env.FB_PARTICIPATION_KEY},cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(8000)});
  if(!response.ok)throw Error('TRAINING_POLICY_UNAVAILABLE');
  const {members}=await response.json();
  if(!members||typeof members!=='object'||Array.isArray(members))throw Error('TRAINING_POLICY_UNAVAILABLE');

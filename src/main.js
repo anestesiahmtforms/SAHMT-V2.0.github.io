@@ -2029,7 +2029,9 @@ async function loadModule(route) {
         canShowHospital:()=>session.accountMode!=='team',isAdministrator:()=>can('admin')&&session.accountMode!=='team'});
       cleanup.canPauseOccurrenceView = awaitingProfile;
       cleanup.updateOccurrenceView = () => {
-        if(!viewCurrent()||typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed('occurrences'))return false;
+        if(!viewCurrent())return false;
+        // During transient validation the modal blocks editing. Recheck folder access on recovery.
+        if(!awaitingProfile(session)&&typeof operationalRouteActivityAllowed==='function'&&!operationalRouteActivityAllowed('occurrences'))return false;
         cleanup.updateConnection?.();
         const identity = document.querySelector('.identity-card__user');
         if(identity)identity.textContent=session.profile?.displayName||session.user?.displayName||'Usuário';

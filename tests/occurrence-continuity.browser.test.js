@@ -91,6 +91,7 @@ test('pré-análise mantém o editor durante reconexão e o descarta quando o ac
     await page.evaluate(()=>window.emitProfile({
       status:'auth-limited',offline:true,profileFailureCode:'ONLINE_PROFILE_REQUIRED',profile:{active:false,access:false}
     }));
+    assert.equal(await editor.inputValue(),'Pré-análise em edição');
     await editor.evaluate(field=>field.form.requestSubmit());
     assert.equal(await page.evaluate(()=>window.savedPreAnalysis),undefined);
     await page.context().setOffline(false);

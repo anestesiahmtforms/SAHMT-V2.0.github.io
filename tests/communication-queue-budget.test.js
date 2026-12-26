@@ -141,3 +141,12 @@ test('FF queues history maintenance only after an authorized first page and neve
  await worker.queue({messages:[{body:jobs[0],ack:()=>ack++,retry:()=>assert.fail('unexpected retry')}]},env);
  assert.equal(recovered,1);assert.equal(ack,1);
 });
+
+test('consulta da participação em Comunicação e Treinamento não segue redirecionamentos no Workers',()=>{
+ for(const file of ['worker-communication/worker.js','worker-training/training-http.js']){
+  const code=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+  const request=code.split('/internal/obligation-policy')[1].split('const {members}')[0];
+  assert.match(request,/redirect:'manual'/);
+  assert.match(request,/if\(!response\.ok\)throw/);
+ }
+});
