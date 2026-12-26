@@ -83,3 +83,13 @@
   .app-shell--home .module-card small{font-size:.6rem}
   .app-shell--home .module-card .arrow{flex-basis:23px;width:23px;height:23px}
 }
+
+@media(max-height:620px) and (orientation:portrait){
+  .app-shell--home{--home-gap:5px}
+  .app-shell--home .home-logo-stage{height:40px;min-height:0;padding:2px}
+  .app-shell--home .home-logo-stage>img{width:34px;height:34px;padding:2px;border-radius:9px}
+  .app-shell--home>.app-footer .home-welcome{padding:5px 9px}
+  .app-shell--home>.app-footer .home-welcome__copy{gap:2px;min-height:72px}
+  .app-shell--home>.app-footer .home-welcome__copy>h1#home-welcome-title{font-size:.84rem;margin:0}
+  .app-shell--home>.app-footer .home-welcome__copy>p{margin:0}
+}
