@@ -394,3 +394,6 @@
 .communication--received .comm-card[data-read-state="read"]{background:#e3f4e6;border-color:#699675}
 .comm-received-date .comm-read-state{margin-inline-start:8px;font-weight:800}
 .app-shell .comm-inbox-shortcut[data-unread="true"]{background:#a91d2d!important;border-color:#7f1421!important;color:#fff!important}
+
+.communication--menu [data-community-cards] > span:last-child { min-width:0; white-space:normal; }
+.communication--menu [data-community-cards] small { display:block; margin-top:4px; font-size:.86rem; font-weight:600; color:inherit; text-transform:none; }

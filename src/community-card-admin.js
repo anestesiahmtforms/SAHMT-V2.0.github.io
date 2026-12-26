@@ -60,11 +60,11 @@ function renderActiveCard(host,card){
  }
 }
 
-export function mountCommunityCardDialog(root,{request,isCurrent,onExit}){
+export function mountCommunityCardDialog(root,{request,isCurrent,onExit,loadOnOpen=false}){
  const dialog=document.createElement('dialog');
  dialog.className='community-card-admin-dialog';
  dialog.setAttribute('aria-labelledby','community-card-admin-title');
- dialog.innerHTML='<div data-card-body></div><footer><button type="button" class="secondary-button">Fechar</button></footer>';
+ dialog.innerHTML='<div data-card-body></div><footer><button type="button" class="secondary-button">Voltar</button></footer>';
  root.replaceChildren(dialog);
  const close=()=>{if(isCurrent()&&dialog.open)onExit();};
  dialog.querySelector('footer button').addEventListener('click',close);
@@ -73,6 +73,7 @@ export function mountCommunityCardDialog(root,{request,isCurrent,onExit}){
   request,isCurrent:()=>dialog.open&&isCurrent()
  });
  dialog.showModal();
+ if(loadOnOpen)dialog.querySelector('[data-card-admin-load]').click();
  return ()=>{cleanup();dialog.close();dialog.remove();};
 }
 
@@ -104,7 +105,15 @@ export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
 
  function drawWorkspace(){
   workspace.hidden=false;
-  workspace.innerHTML='<div class="community-card-admin__grid"><section class="community-card-admin__panel" aria-labelledby="birthday-admin-heading"><h3 id="birthday-admin-heading">Aniversário automático</h3><p>O banner fica disponível a partir das 7h, quando a equipe acessa o PWA. Cada pessoa pode fechá-lo para si.</p><div class="community-card-admin__next"><strong>Próximos aniversários</strong><ul data-upcoming-birthdays></ul></div><form data-birthday-settings><label class="community-card-admin__toggle"><input type="checkbox" name="enabled"><span>Exibir homenagem automática de aniversário</span></label><label>Modelo visual<select name="templateId">'+templateOptions()+'</select></label><label>Mensagem<textarea name="message" rows="3" maxlength="600" required></textarea></label><div data-birthday-preview></div><button type="submit" class="primary-button">Salvar cartão de aniversário</button></form></section><section class="community-card-admin__panel" aria-labelledby="manual-card-heading"><h3 id="manual-card-heading">Homenagem manual</h3><p>O cartão aparece para toda a equipe ativa na próxima abertura do PWA. As pessoas selecionadas são homenageadas e aparecem no botão do WhatsApp.</p><div class="community-card-admin__active" data-manual-active></div><form data-manual-card><label>Tipo de mensagem<select name="kind">'+kindOptions()+'</select></label><label>Modelo visual<select name="templateId">'+templateOptions(false)+'</select></label><label>Título<input name="title" maxlength="100" required></label><label>Mensagem<textarea name="message" rows="4" maxlength="700" required></textarea></label><label>Filtrar pessoas<input type="search" data-recipient-search placeholder="Digite um nome"></label><fieldset class="community-card-admin__recipients"><legend>Pessoas homenageadas</legend><div data-recipient-list></div></fieldset><div data-manual-preview></div><button type="submit" class="primary-button">Publicar cartão para a equipe</button></form></section></div>';
+  workspace.innerHTML='<nav class="card-section-links" aria-label="Acessos aos cartões"><button class="secondary-button" type="button" data-section-link="birthday-admin-heading">Aniversários</button><button class="secondary-button" type="button" data-section-link="manual-card-heading">Elogios e homenagens</button></nav><div class="community-card-admin__grid"><section class="community-card-admin__panel" aria-labelledby="birthday-admin-heading"><h3 id="birthday-admin-heading">Aniversário automático</h3><p>O banner aparece no primeiro acesso entre 00h01 e 23h59, no horário de Brasília. Cada pessoa pode fechá-lo para si.</p><div class="community-card-admin__next"><strong>Próximos aniversários</strong><ul data-upcoming-birthdays></ul></div><form data-birthday-settings><label class="community-card-admin__toggle"><input type="checkbox" name="enabled"><span>Exibir homenagem automática de aniversário</span></label><label>Modelo visual<select name="templateId">'+templateOptions()+'</select></label><label>Mensagem<textarea name="message" rows="3" maxlength="600" required></textarea></label><div data-birthday-preview></div><button type="submit" class="primary-button">Salvar cartão de aniversário</button></form></section><section class="community-card-admin__panel" aria-labelledby="manual-card-heading"><h3 id="manual-card-heading">Homenagem manual</h3><p>Escolha elogio e reconhecimento, agradecimento, solidariedade, congratulações ou outra mensagem. Selecione até 20 pessoas.</p><p>O cartão aparece para toda a equipe ativa na próxima abertura do PWA. As pessoas selecionadas são homenageadas e aparecem no botão do WhatsApp.</p><div class="community-card-admin__active" data-manual-active></div><form data-manual-card><label>Tipo de mensagem<select name="kind">'+kindOptions()+'</select></label><label>Modelo visual<select name="templateId">'+templateOptions(false)+'</select></label><label>Título<input name="title" maxlength="100" required></label><label>Mensagem<textarea name="message" rows="4" maxlength="700" required></textarea></label><label>Filtrar pessoas<input type="search" data-recipient-search placeholder="Digite um nome"></label><fieldset class="community-card-admin__recipients"><legend>Pessoas homenageadas</legend><div data-recipient-list></div></fieldset><div data-manual-preview></div><button type="submit" class="primary-button">Publicar cartão para a equipe</button></form></section></div>';
+  for(const link of workspace.querySelectorAll('[data-section-link]')){
+   link.addEventListener('click',()=>{
+    const heading=workspace.querySelector('#'+link.dataset.sectionLink);
+    heading.tabIndex=-1;
+    heading.focus({preventScroll:true});
+    heading.scrollIntoView({block:'start'});
+   });
+  }
   renderUpcoming(workspace.querySelector('[data-upcoming-birthdays]'),state.upcoming);
   const birthdayForm=workspace.querySelector('[data-birthday-settings]'),settings=state.settings||{};
   birthdayForm.elements.enabled.checked=settings.enabled!==false;
@@ -148,6 +157,7 @@ export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
   manualForm.addEventListener('submit',async event=>{
    event.preventDefault();
    const honoreeUids=[...manualForm.querySelectorAll('input[name="honoreeUid"]:checked')].map(item=>item.value);
+   if(honoreeUids.length>20){setStatus('Selecione até 20 pessoas para cada cartão.',true);return;}
    if(!honoreeUids.length){setStatus('Escolha ao menos uma pessoa para homenagear.',true);return;}
    if(state.manualCard?.active===true&&!window.confirm('Publicar este cartão substituirá o que está atualmente ativo. Deseja continuar?'))return;
    const button=manualForm.querySelector('[type="submit"]');button.disabled=true;setStatus('Publicando o cartão manual…');
@@ -164,13 +174,15 @@ export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
 
  async function load(){
   if(!current())return;
-  loadButton.disabled=true;setStatus('Consultando os cadastros ativos e a configuração…');
+  if(loadButton.disabled||workspace.querySelector('button:disabled'))return;
+  if(state&&!window.confirm('Atualizar a agenda vai substituir os textos e as seleções ainda não salvos. Continuar?'))return;
+  loadButton.disabled=true;workspace.inert=true;setStatus('Consultando os cadastros ativos e a configuração…');
   try{
    const result=await call('BIRTHDAY_ADMIN_SUMMARY');
    if(!current())return;
-   state=result;drawWorkspace();setStatus('Agenda e configuração atualizadas.');
+   state=result;drawWorkspace();loadButton.textContent='Atualizar agenda e configurações';setStatus('Agenda e configuração atualizadas.');
   }catch(error){if(current())setStatus(error.code==='REGISTRATION_FORBIDDEN'?'Apenas a administração pode gerenciar os cartões.':'Não foi possível consultar a agenda. Tente novamente.',true);}
-  finally{if(current())loadButton.disabled=false;}
+  finally{if(current()){loadButton.disabled=false;workspace.inert=false;}}
  }
  loadButton.addEventListener('click',load,{signal});
  return ()=>{disposed=true;controller.abort();host.replaceChildren();};

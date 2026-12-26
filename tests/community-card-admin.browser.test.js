@@ -31,6 +31,7 @@ test('administra agenda, textos e emissão manual sem consultar antes do clique'
     if(action==='MANUAL_CARD_CLOSE')return {closed:true,id:input.id};
     throw Error('Unexpected action '+action);
    };
+   window.openFromCommunication=()=>mountCommunityCardDialog(host,{isCurrent:()=>true,request,loadOnOpen:true,onExit:()=>{}});
    const menu=()=>mountPeopleActivityMenu(host,{current:()=>true,onRecords:()=>{},evaluationHref:'#/functional-evaluation/gestao',onCards:()=>{
     const dispose=mountCommunityCardDialog(host,{isCurrent:()=>true,request,onExit:()=>{dispose();menu();}});
    }});
@@ -40,7 +41,7 @@ test('administra agenda, textos e emissão manual sem consultar antes do clique'
   });
   const open=page.getByRole('button',{name:'CARTÕES E HOMENAGENS'});
   const dialog=page.getByRole('dialog',{name:'Cartões e homenagens'});
-  const close=dialog.getByRole('button',{name:'Fechar'});
+  const close=dialog.getByRole('button',{name:'Voltar'});
   const sizes=[{width:400,height:301},{width:320,height:568},{width:390,height:844},{width:1100,height:900}];
   async function checkDialog(size){
    const rect=await dialog.boundingBox();
@@ -67,6 +68,9 @@ test('administra agenda, textos e emissão manual sem consultar antes do clique'
   }
   assert.equal(await page.evaluate(()=>window.calls.length),1);
   const manual=page.locator('[data-manual-card]');
+  assert.match(await dialog.innerText(),/00h01 e 23h59/);
+  await manual.locator('select[name="kind"]').selectOption('PRIDE');
+  assert.equal(await manual.locator('input[name="title"]').inputValue(),'Nosso orgulho');
   await manual.locator('select[name="kind"]').selectOption('SOLIDARITY');
   await manual.locator('input[name="title"]').fill('Estamos com você');
   await manual.locator('textarea[name="message"]').fill('Conte com a equipe.');
@@ -90,5 +94,10 @@ test('administra agenda, textos e emissão manual sem consultar antes do clique'
   await close.click();
   await open.waitFor();
   assert.equal(await dialog.count(),0);
+  await page.setViewportSize({width:320,height:568});
+  await page.evaluate(()=>{window.calls=[];window.openFromCommunication();});
+  await dialog.getByRole('button',{name:'Elogios e homenagens'}).click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'manual-card-heading');
+  assert.deepEqual(await page.evaluate(()=>window.calls.map(c=>c.action)),['BIRTHDAY_ADMIN_SUMMARY']);
  }finally{await browser?.close();await vite.close();}
 });

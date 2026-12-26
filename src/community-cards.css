@@ -77,7 +77,7 @@
 .community-card-admin-dialog::backdrop{background:#041d33d9;backdrop-filter:blur(5px);}
 .community-card-admin-dialog [data-card-body]{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;}
 .community-card-admin-dialog>footer{padding:10px 14px 14px;border-top:1px solid #c7d9e1;}
-.community-card-admin-dialog>footer button{width:100%;min-height:44px;}
+.community-card-admin-dialog>footer button{display:block;margin:auto;width:min(100%,18rem);min-height:44px;}
 .community-card-admin-dialog .community-card-admin{padding:0 14px 8px;overflow-wrap:anywhere;}
 .community-card-admin-dialog .community-card-admin>header{margin:0 -14px 14px;padding:16px;background:linear-gradient(110deg,#124674,#125c63);color:#fff;text-align:center;}
 .community-card-admin-dialog .community-card-admin>header h2{color:inherit;font-size:clamp(1.1rem,4.3vw,1.4rem);}
@@ -127,4 +127,11 @@
  .community-card-admin__panel .primary-button,.community-card-admin>.secondary-button{width:100%;}
  .community-card-admin__recipients{max-height:180px;}
  .sahmt-birthday:not([data-template="birthday-blue"]) .birthday-headline{font-size:clamp(20px,6vw,30px);}
+}
+
+.community-card-admin .card-section-links {display:none}
+@media(max-width:850px){
+ .community-card-admin .card-section-links{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:0 auto 16px}
+ .community-card-admin .card-section-links button{min-height:44px;white-space:normal}
+ .community-card-admin__panel h3{scroll-margin-top:12px}
 }

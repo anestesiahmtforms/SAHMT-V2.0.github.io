@@ -29,7 +29,7 @@ const errors = {
 const needsGoogle = error => ['COMM_SESSION_INVALID', 'COMM_IDENTITY_MISMATCH'].includes(error.code);
 const audienceOptions = [{id: 'ALL', name: 'TODOS'}, ...BUILTIN_GROUPS, {id: 'USER', name: 'INDIVIDUAL'}];
 
-export function mountCommunication(host, {client, adminMode = false, appSession = null, trainingFolderAvailable, isCurrent = () => true, onBack = () => {}} = {}) {
+export function mountCommunication(host, {client, adminMode = false, appSession = null, onCards, trainingFolderAvailable, isCurrent = () => true, onBack = () => {}} = {}) {
   const inboxDialog = adminMode ? null : host.ownerDocument.createElement('dialog');
   if (inboxDialog) {
     inboxDialog.className = 'comm-received-dialog';
@@ -49,6 +49,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
   const dialog = root.closest('.management-hub-dialog');
   const canCreateEvents = adminMode && adminIdentity(appSession?.user) && Boolean(communicationSenderRole(appSession.user.email));
   const canManageCommunication = canCreateEvents && !operationalNoticeIdentity(appSession.user);
+  const canOpenCards=canManageCommunication&&appSession?.accountMode!=='team'&&typeof onCards==='function';
   if (canManageCommunication) activityState = restoreActivitySelection(appSession.user);
 
   async function pendingEventKey(payload) {
@@ -78,7 +79,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
       sent ? '<button type="button" data-home>VOLTAR</button>' : inbox ? '<button type="button" data-back>VOLTAR PARA HOME</button>' : '';
     root.innerHTML = `${heading}<section class="comm-content">${content}</section><div class="comm-status" role="status" aria-live="polite"></div>${navigation ? `<footer class="comm-actions">${navigation}</footer>` : ''}`;
     if(menu)addGovernanceIcons(root.querySelector('.comm-menu'),{
-      '[data-create-event]':'calendar','[data-create-activity]':'practice','[data-sent-messages]':'send'
+      '[data-create-event]':'calendar','[data-community-cards]':'award','[data-create-activity]':'practice','[data-sent-messages]':'send'
     });
     (root.querySelector('h2') || hubHeading)?.focus({preventScroll: true});
   }
@@ -118,12 +119,24 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
     composeState = undefined;
     activityState = undefined;
     if (canCreateEvents) {
-      if(!directory){const request=loadDirectory();directory=request;void request.catch(()=>{if(directory===request)directory=undefined;});}
+      // Load recipients only when an individual audience is selected.
       render('Central de Comunicação', '<div class="comm-menu"><button type="button" data-create-event>CRIAR E ENVIAR EVENTO</button>'+ 
-        (canManageCommunication?'<button type="button" data-create-activity>TREINAMENTOS E ENQUETES</button><button type="button" data-sent-messages>MENSAGENS ENVIADAS</button>':'')+'</div>', {menu: true});
+        (canManageCommunication?'<button type="button" data-create-activity>TREINAMENTOS E ENQUETES</button>'+
+          (canOpenCards?'<button type="button" data-community-cards aria-haspopup="dialog" aria-label="CARTÕES E HOMENAGENS"><span>CARTÕES E HOMENAGENS<small>Aniversários, elogios e agradecimentos</small></span></button>':'')+
+          '<button type="button" data-sent-messages>MENSAGENS ENVIADAS</button>':'')+'</div>', {menu: true});
       return;
     }
     void inbox();
+  }
+
+  function recipients(refresh=false){
+    if(refresh)directory=undefined;
+    if(!directory){
+      const request=loadDirectory();
+      directory=request;
+      void request.catch(()=>{if(directory===request)directory=undefined;});
+    }
+    return directory;
   }
 
   async function loadDirectory() {
@@ -163,7 +176,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
     audienceValue.innerHTML = '<option value="">Carregando destinatários…</option>';
     delete form.dataset.recipientsReady;
     setComposeControls(form);
-    const request = directory ??= loadDirectory();
+    const request = recipients();
     try {
       const users = await request;
       if (!active() || !form.isConnected || audienceType.value !== 'USER') return;
@@ -276,7 +289,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
     composeState = undefined;
     activityState ??= {};
     openActivityComposer({root, client, render, status, report, isCurrent: active, audienceOptions,
-      trainingFolderAvailable, loadDirectory, state: activityState, onRecover: recoverGoogle});
+      trainingFolderAvailable, loadDirectory:recipients, state: activityState, onRecover: recoverGoogle});
   }
   function receivedCard(message, open = false, individual = false) {
     const legacyLink = message.linkUrl && /^https:\/\//.test(message.linkUrl) ?
@@ -407,6 +420,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
     if (!button || button.disabled || button.type === 'submit') return;
     if (button.hasAttribute('data-back')) return onBack();
     if (button.hasAttribute('data-home')) return canCreateEvents ? adminMenu() : void inbox();
+    if (button.hasAttribute('data-community-cards')&&canOpenCards&&active()) return onCards();
     if (button.hasAttribute('data-sent-messages')) return void loadSentMessages();
     if (button.hasAttribute('data-create-event')) return eventForm();
     if (button.hasAttribute('data-create-activity')) return activityForm();

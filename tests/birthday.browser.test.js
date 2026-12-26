@@ -35,6 +35,7 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
     const session={status:'signed-in',user:{uid,emailVerified:true},profile:{uid,active:true,access:true}};
     window.stopNotice=mountBirthdayBanner({getSession:()=>session,isCurrent:()=>true,request:async()=>{
      window.calls++;
+     if(window.failOnce){window.failOnce=false;throw Error('offline');}
      if(window.manualCard)return {day:birthdayTime().day,birthdayCard:null,manualCard:window.manualCard};
      return {day:birthdayTime().day,names:window.names,recipients:window.recipients};
     },requestWhatsApp:async({token})=>{
@@ -136,7 +137,13 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
   await dialog.waitFor({timeout:3000});
   await page.evaluate(()=>{window.dispatchEvent(new Event('online'));window.dispatchEvent(new Event('pageshow'));});
   assert.equal(await page.evaluate(()=>window.crossing),2);
-  await page.evaluate(()=>window.stopNotice());
+  await page.evaluate(()=>{window.failOnce=true;window.start('retry-after-connection');});
+  assert.equal(await dialog.count(),0);
+  const beforeRecovery=await page.evaluate(()=>window.calls);
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await dialog.waitFor({timeout:3000});
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  assert.equal(await page.evaluate(()=>window.calls),beforeRecovery+1);
   await page.evaluate(()=>window.stopNotice());
   await page.clock.setSystemTime(new Date('2026-12-15T02:59:50Z'));
   await page.evaluate(()=>{window.names=['Ana no fim do dia'];window.manualCard=null;window.start('late-first-open');});

@@ -140,12 +140,12 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
     form.querySelector('[data-activity-preview]').replaceChildren();
     f.preview.hidden=false;
   }
-  async function recipients(){
+  async function recipients(refresh=false){
     const ticket=++recipientTicket;
     f.recipient.required=f.audience.value==='USER';form.querySelector('[data-recipient-label]').hidden=!f.recipient.required;
     if(!f.recipient.required){f.recipient.innerHTML='<option value="">Selecione Individual</option>';busy();return;}
     f.recipient.innerHTML='<option value="">Carregando destinatários…</option>';busy();
-    try{const users=await loadDirectory();if(!current()||ticket!==recipientTicket)return;
+    try{const users=await loadDirectory(refresh);if(!current()||ticket!==recipientTicket)return;
       f.recipient.innerHTML=communicationRecipientOptions(users,{selected:state.recipient});
     }catch(error){if(current()&&ticket===recipientTicket)report(error,'Não foi possível carregar os integrantes. Recarregue as atividades para tentar novamente.');}
     finally{if(current()&&ticket===recipientTicket)busy();}
@@ -223,7 +223,7 @@ export function openActivityComposer({root,client,render,status,report,isCurrent
     if(!current())return;
     const button=event.target.closest('button');if(!button||button.disabled)return;
     if(button.hasAttribute('data-recover-activity')){remember();onRecover();return;}
-    if(button.hasAttribute('data-reload-activities')){remember();clearPreview();void load();void recipients();return;}
+    if(button.hasAttribute('data-reload-activities')){remember();clearPreview();void load();void recipients(true);return;}
     if(button.hasAttribute('data-edit-activity')){clearPreview();return;}
     if(!button.hasAttribute('data-confirm-activity')||state.sending||state.sent||!state.preview?.recipients.length)return;
     const activity={...state.preview.activity,folderPath:selectedActivity()?.folderPath};

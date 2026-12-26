@@ -31,7 +31,8 @@ export async function navigate(route, {panel} = {}) {
   if (!routes.has(route)||isAppUpdateRequired()) return;
   const generation=++navigationGeneration,sourceHash=location.hash;
   const isCurrent=()=>generation===navigationGeneration&&location.hash===sourceHash&&!isAppUpdateRequired();
-  const suffix = route === 'management-hub' && ['records', 'strategicIndicators', 'indicators', 'results', 'qualityIndicators', 'surveys', 'enquetes', 'consultations', 'institutional', 'general', 'tools', 'neuroaxis', 'frail', 'anestheticPorte', 'mallampati', 'vacations2027', 'managementGroups', 'peopleManagement'].includes(panel)
+  const suffix = ['community-cards','management-hub'].includes(route)&&panel==='communication'?'/communication'
+    : route === 'management-hub' && ['records', 'strategicIndicators', 'indicators', 'results', 'qualityIndicators', 'surveys', 'enquetes', 'consultations', 'institutional', 'general', 'tools', 'neuroaxis', 'frail', 'anestheticPorte', 'mallampati', 'vacations2027', 'managementGroups', 'peopleManagement'].includes(panel)
     ? '/' + panel : route === 'functional' && ['activities','dosimetry'].includes(panel) ? '/'+panel
     : route === 'functional-evaluation' && panel === 'pessoas' ? '/pessoas' : '';
   if (deployment.target === 'FB' && !['management','training'].includes(route)) {

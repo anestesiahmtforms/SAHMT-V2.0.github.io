@@ -40,7 +40,7 @@ export async function shouldNotifyChecklist(day,env,fetchImpl=fetch){
   if(!isValidDateKey(day))return false;
   if(!/^[A-Za-z0-9_-]{43}$/.test(env.CHECKLIST_NOTICE_KEY||''))throw Error('COMM_CHECKLIST_CALENDAR_UNAVAILABLE');
   const response=await fetchImpl('https://sahmt-fg-checklist.sahmt-fg-32d626bf.workers.dev/internal/v1/checklist-notice',{
-    redirect:'error',signal:AbortSignal.timeout(12000),
+    redirect:'manual',signal:AbortSignal.timeout(12000),
     headers:{Authorization:'Bearer '+env.CHECKLIST_NOTICE_KEY}
   });
   if(!response.ok)throw Error('COMM_CHECKLIST_CALENDAR_UNAVAILABLE');

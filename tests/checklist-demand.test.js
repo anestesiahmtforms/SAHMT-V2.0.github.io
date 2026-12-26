@@ -122,6 +122,12 @@ test('a Comunicação só recebe a decisão do dia, sem identidade, e suspende o
   disabled=true;
   assert.equal(await shouldNotifyChecklist(date,env,api),false);
   await assert.rejects(shouldNotifyChecklist(date,env,async()=>new Response('',{status:503})));
+  let redirect;
+  await assert.rejects(shouldNotifyChecklist(date,env,async(_,options)=>{
+    redirect=options.redirect;
+    return new Response(null,{status:302});
+  }),/COMM_CHECKLIST_CALENDAR_UNAVAILABLE/);
+  assert.equal(redirect,'manual');
 });
 
 test('encurtar e prorrogar o recesso original preserva os dias encerrados e a regra da versão 3',()=>{

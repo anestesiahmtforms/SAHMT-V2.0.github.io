@@ -1765,7 +1765,10 @@ async function loadModule(route) {
       return canManageActivity()&&policy?.revision>0&&!policy.pending?operationalFolderAllowed(policy,folder):null;
     };
     const qmentumTeamAccess=typeof qmentumTeamEnabled!=='undefined'&&qmentumTeamEnabled&&currentHub()&&operationalContentAllowed('registros/analises-indicadores');
-    cleanupCurrentModule=mountManagementHub(content,{initialPanel,folderControls:typeof folderSwitches==='undefined'?null:folderSwitches,requiredRegistrationPanel,requiredActivityPanel:requiredActivity?initialPanel:null,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,trainingFolderAvailable:()=>folderSwitches.automatic('gestao/area-gestao-de-documentos'),onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:participantDisplayName(session.user.email,session.profile.displayName||session.user.displayName||'Usuário'),climateEnabled:climateSurveyEnabled,surveyBase:deployment.faBase+'tools/enquetes/',
+    cleanupCurrentModule=mountManagementHub(content,{initialPanel,folderControls:typeof folderSwitches==='undefined'?null:folderSwitches,requiredRegistrationPanel,requiredActivityPanel:requiredActivity?initialPanel:null,folderAllowed:operationalContentAllowed,folderState:typeof operationalFolderState==='function'?operationalFolderState:()=>null,communicationAllowed:communicationAdminSession(session),openCommunication:async(host,isCurrent)=>{const [{mountCommunication},{createCommunicationClient}]=await loadCommunicationModules();if(!isCurrent())return()=>{};return mountCommunication(host,{client:createCommunicationClient({isCurrent}),adminMode:true,appSession:session,isCurrent,
+      onCards:isCommunityCardAdminAuthorized({target:deployment.target,enabled:fcProfessionalRegistrationEnabled,session,administrator:can('admin')})
+        ?()=>{if(isCurrent()&&communicationAdminSession(session)&&can('admin'))void navigate('community-cards',{panel:'communication'});}:null,
+      trainingFolderAvailable:()=>folderSwitches.automatic('gestao/area-gestao-de-documentos'),onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:participantDisplayName(session.user.email,session.profile.displayName||session.user.displayName||'Usuário'),climateEnabled:climateSurveyEnabled,surveyBase:deployment.faBase+'tools/enquetes/',
       activityAvailability,
       readActivityProgress:async(activity,{isCurrent,signal})=>{
         const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
@@ -5752,6 +5755,7 @@ async function render() {
     if(!active()){navigate('home');return;}
     const back=()=>{
       if(!active())return;
+      if(location.hash==='#/community-cards/communication'&&communicationAdminSession(session)){navigate('management-hub',{panel:'communication'});return;}
       if(location.hash!=='#/community-cards/gestao'){navigate('management-hub');return;}
       const base=deployment.externalManagementEnabled?deployment.fbBase:deployment.faBase;
       rememberModuleNavigation(base);
@@ -5762,6 +5766,7 @@ async function render() {
       const {mountCommunityCardDialog}=await import('./community-card-admin.js');
       if(!active())return;
       cleanupCurrentModule=mountCommunityCardDialog(app,{
+        loadOnOpen:location.hash==='#/community-cards/communication',
         isCurrent:active,onExit:back,
         request:async(action,input,{signal})=>{
           const {callRegistrationApi}=await import('./registration-client.js');

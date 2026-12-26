@@ -142,7 +142,11 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestWhatsAp
    if(current()&&!sameWindow())void update();
   }
  }
- function resume(){void update();}
+ function resume(event){
+  // A failed read may recover with connectivity. Reuse successful feeds for the current day.
+  if(event.type==='online'&&current())failedKey=null;
+  void update();
+ }
  function storage(event){if(event.key?.startsWith(`sahmt.community-card.closed.${user.uid}.`))void update();}
  document.addEventListener('visibilitychange',resume);
  window.addEventListener('pageshow',resume);
