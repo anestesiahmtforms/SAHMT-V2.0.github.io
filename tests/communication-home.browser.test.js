@@ -33,6 +33,20 @@ test('Home keeps full-width entries separated and auxiliary actions reachable',a
   for(const b of await page.locator('.module-card,.comm-inbox-shortcut').all()){await b.scrollIntoViewIfNeeded();const box=await b.boundingBox();assert.ok(box.y>=0&&box.y+box.height<=height,JSON.stringify({width,height,box}));}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.locator('.module-card').first().scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('.weekly-fireworks').count(),0);
+  if(width===390||width===1280){
+   await page.emulateMedia({reducedMotion:'no-preference'});
+   await page.evaluate(()=>{window.endHighlight=window.showWeekly(document.querySelector('.home-welcome__copy'),'second','team',()=>true,()=>{throw Error('unexpected request')})});
+   const fx=page.locator('.home-welcome>.weekly-fireworks');
+   await fx.waitFor({state:'visible',timeout:3000});
+   assert.equal(await fx.evaluate(c=>{
+    const r=c.getBoundingClientRect(),b=c.parentElement.getBoundingClientRect();
+    return getComputedStyle(c).pointerEvents==='none'&&r.left>=b.left&&r.right<=b.right&&r.top>=b.top&&r.bottom<=b.bottom;
+   }),true);
+   if(width===390)await page.evaluate(()=>window.endHighlight());
+   await fx.waitFor({state:'detached',timeout:4000});
+   await page.emulateMedia({reducedMotion:'reduce'});
+  }
   if(process.env.HOME_PREVIEW_PATH&&width===390)await page.screenshot({path:process.env.HOME_PREVIEW_PATH});
  }}finally{await browser.close();}
 });
