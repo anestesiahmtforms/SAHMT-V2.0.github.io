@@ -239,9 +239,10 @@ test('ações de agenda e cartões recusam quem não é administrador',async()=>
 test('Private praise requires exact account, team mode and valid time',async()=>{
  const {privateTeamCard}=await import('../worker-fi-control/worker.js');
  const viewer={uid:'one',profile:{permissions:{admin:true}}};
- const db={get:async()=>({uid:'one',mode:'team',kind:'PRIDE',sentAt:10,expiresAt:20,cardId:'private-praise-1234'})};
+ const db={get:async(_,key)=>({uid:'one',mode:'team',kind:key==='privateTeamBirthday'?'BIRTHDAY':'PRIDE',sentAt:10,expiresAt:20,cardId:'private-praise-1234'})};
  assert.equal((await privateTeamCard(db,viewer,12,'team')).card.id,'private-praise-1234');
+ assert.equal((await privateTeamCard(db,viewer,12,'team')).birthday.templateId,'birthday-blue');
  for(const [actor,time,mode] of [[viewer,12,'administrator'],[viewer,20,'team'],[viewer,9,'team'],[{...viewer,uid:'two'},12,'team'],[{uid:'one'},12,'team']]){
-  assert.equal((await privateTeamCard(db,actor,time,mode)).card,null);
+  assert.deepEqual(await privateTeamCard(db,actor,time,mode),{card:null,birthday:null});
  }
 });

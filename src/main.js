@@ -5666,7 +5666,7 @@ async function showHomeBirthdays(current){
       const {fiControlRequest}=await import('./fi-control-client.js');
       if(!isCurrent()||signal.aborted)return null;
       const result=await fiControlRequest('cards.private',{},user.uid,{signal});
-      return isCurrent()?result.card:null;
+      return isCurrent()?result:null;
     }:null,
     request:options=>callBirthdayApi('BIRTHDAYS_TODAY',{},options),
     requestWhatsApp:options=>callBirthdayApi('BIRTHDAY_WHATSAPP',{token:options.token},options),

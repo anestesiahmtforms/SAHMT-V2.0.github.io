@@ -49,9 +49,9 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestPrivate
   observer?.disconnect();observer=null;
   if(dialog){dialog.close();dialog.remove();dialog=null;}
  }
- let personal;
+ let personal,privateBirthday;
  const privateLoad=new AbortController();
- function findNextCard(){return personal&&!closed(personal.id)?personal:queue.find(card=>!closed(card.id));}
+ function findNextCard(){return privateBirthday&&!closed(privateBirthday.id)?privateBirthday:personal&&!closed(personal.id)?personal:queue.find(card=>!closed(card.id));}
  function presentNext(){
   if(!current()||dialog||document.hidden)return;
   const card=findNextCard();if(card)present(card);
@@ -144,7 +144,7 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestPrivate
    return latest.day===day&&latest.open===open;
   };
   if(lastFeed&&(lastFeed.day!==day||lastFeed.open!==open)){lastFeed=null;queue=[];}
-  if(shownCard?.kind==='BIRTHDAY'&&(!open||shownCard.day!==day)){shownCard=null;hide();}
+  if(shownCard!==privateBirthday&&shownCard?.kind==='BIRTHDAY'&&(!open||shownCard.day!==day)){shownCard=null;hide();}
   if(document.hidden||navigator.onLine===false)return;
   timer=setTimeout(update,delay);
   if(lastFeed?.day===day&&lastFeed.open===open){queue=lastFeed.cards;presentNext();return;}
@@ -174,7 +174,9 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestPrivate
  if(requestPrivate&&getSession().accountMode==='team'){
   void requestPrivate(AbortSignal.any([privateLoad.signal,AbortSignal.timeout(20000)])).then(value=>{
    if(!current()||getSession().accountMode!=='team')return;
-   personal=manualCardFromFeed(value);
+   personal=manualCardFromFeed(value?.card);
+   const birthday=manualCardFromFeed(value?.birthday);
+   if(birthday)privateBirthday={...birthday,kind:'BIRTHDAY',recipients:[]};
    presentNext();
   }).catch(()=>{ /* Public cards remain independent of private delivery. */ });
  }

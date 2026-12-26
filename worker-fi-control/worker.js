@@ -27,12 +27,16 @@ const origin='https://anestesiahmtforms.github.io';
 const isAdmin=actor=>actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true;
 // Separate mailbox for a private test. Never include it in the shared birthday feed.
 export async function privateTeamCard(store,viewer,now,mode){
- if(mode!=='team'||!viewer?.uid||!isAdmin(viewer))return {card:null};
- const item=await store.get('fiControlConfig','privateTeamPraise');
- if(item?.uid!==viewer.uid||item.mode!=='team'||item.kind!=='PRIDE'||
-    !Number.isSafeInteger(item.expiresAt)||item.expiresAt<=now||!Number.isSafeInteger(item.sentAt)||item.sentAt>now)return {card:null};
- const {cardId:id,title,message,name}=item;
- return {card:{id,title,message,names:[name],templateId:'pride-colors'}};
+ if(mode!=='team'||!viewer?.uid||!isAdmin(viewer))return {card:null,birthday:null};
+ async function load(key,kind,templateId){
+  const item=await store.get('fiControlConfig',key);
+  if(item?.uid!==viewer.uid||item.mode!=='team'||item.kind!==kind||
+     !Number.isSafeInteger(item.expiresAt)||item.expiresAt<=now||!Number.isSafeInteger(item.sentAt)||item.sentAt>now)return null;
+  const {cardId:id,title,message,name}=item;
+  return {id,title,message,names:[name],templateId};
+ }
+ const [card,birthday]=await Promise.all([load('privateTeamPraise','PRIDE','pride-colors'),load('privateTeamBirthday','BIRTHDAY','birthday-blue')]);
+ return {card,birthday};
 }
 const publicControlActions=new Set(['search','service.status']);
 // This optional request scope can only remove authority from a verified account.

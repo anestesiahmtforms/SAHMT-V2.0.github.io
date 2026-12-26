@@ -160,7 +160,8 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
     const session={status:'signed-in',accountMode:mode,user:{uid:'demo',emailVerified:true},profile:{uid:'demo',active:true,access:true}};
     window.stopNotice=mountBirthdayBanner({getSession:()=>session,isCurrent:()=>true,request:async()=>({}),requestPrivate:async()=>{
      window.privateCalls++;
-     return {id:'private-praise-1234',title:'Teste privado',names:['Pessoa'],templateId:'pride-colors',message:'Teste de entrega.'};
+     return {birthday:{id:'private-birthday-1234',title:'Aniversario',names:['Pessoa'],templateId:'birthday-blue',message:'Parabens!'},
+      card:{id:'private-praise-1234',title:'Teste privado',names:['Pessoa'],templateId:'pride-colors',message:'Teste de entrega.'}};
     }});
    };
    window.asMode('administrator');
@@ -168,6 +169,15 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
   assert.equal(await page.evaluate(()=>window.privateCalls),0);
   await page.evaluate(()=>window.asMode('team'));
   await dialog.waitFor({timeout:3500});
+  assert.equal(await dialog.getAttribute('data-template'),'birthday-blue');
+  assert.equal(await dialog.locator('button').count(),1);
+  const birthdayPopup=page.waitForEvent('popup');
+  await dialog.locator('.birthday-whatsapp').click();
+  const birthdayWindow=await birthdayPopup;
+  await birthdayWindow.waitForURL(url=>url.hostname==='wa.me',{waitUntil:'commit'});
+  assert.equal(new URL(birthdayWindow.url()).pathname,'/');
+  await birthdayWindow.close();
+  assert.equal(await dialog.getAttribute('data-template'),'pride-colors');
   assert.equal(await dialog.locator('.birthday-whatsapp').count(),0);
   await dialog.locator('.birthday-leave').click();
   await page.evaluate(()=>window.asMode('team'));
