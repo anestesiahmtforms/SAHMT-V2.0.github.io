@@ -1003,11 +1003,22 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     // Watch authorized FK documents. Other projects (including FF) publish
     // independently, so also reconcile while this specific view is visible.
     let stopLive=()=>{},busy=false,personId='',detailMarkup='',listMarkup='';
+    const incomplete=value=>['error','waiting'].includes(value?.rankingMonitor?.stage);
+    function batchNotice(pending){
+      const notice=body.querySelector('[data-ranking-partial]');
+      if(!pending){notice?.remove();return;}
+      if(notice||!body.prepend)return;
+      const message=root.ownerDocument.createElement('p');
+      message.dataset.rankingPartial='';
+      message.setAttribute('role','status');
+      message.textContent='Consolidação geral pendente. Os créditos já confirmados continuam sendo consultados.';
+      body.prepend(message);
+    }
     function watchRanking(){
       stopLive();
       const page=root.ownerDocument,win=page.defaultView;
       if(!win)return;
-      let timer,controller,queued=false,closed=false,failures=0;
+      let timer,controller,batch,queued=false,closed=false,failures=0;
       const watches=[];
       const group=selected;
       const allowed=()=>!closed&&listing()&&selected===group&&!page.hidden&&win.navigator.onLine!==false&&
@@ -1023,6 +1034,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       function pause(){
         clearTimeout(timer);
         controller?.abort();
+        batch?.abort();
+        batch=null;
         for(const off of watches.splice(0))off();
       }
       function subscribe(){
@@ -1046,6 +1059,27 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         pause();
         if(allowed()){subscribe();changed();}
       }
+      // The batch check can exceed a refresh interval. It may invalidate the
+      // view but must never replace newer direct balances with its older rows.
+      async function checkBatch(cutoff){
+        if(batch||!allowed())return;
+        const check=batch=new AbortController();
+        const valid=()=>allowed()&&check===batch&&!check.signal.aborted;
+        try{
+          const latest=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,isCurrent:valid,signal:check.signal}),
+            30000,'FK_RANKING_TIMEOUT',check.signal);
+          if(!valid())return;
+          batchNotice(incomplete(latest));
+          if(!incomplete(latest)&&latest.rankingMonitor?.cutoff>cutoff)changed();
+        }catch(error){
+          if(!valid())return;
+          if(/DENIED|FORBIDDEN|SESSION_CHANGED/.test(error?.message)){detailDialog.close();return;}
+          batchNotice(true);
+        }finally{
+          check.abort();
+          if(batch===check)batch=null;
+        }
+      }
       async function reconcile(){
         if(!allowed())return pause();
         if(busy||controller){queued=true;schedule(600);return;}
@@ -1053,9 +1087,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const turn=controller=new AbortController();
         const valid=()=>allowed()&&!turn.signal.aborted&&controller===turn;
         try{
-          const {native,ff}=await waitWithTimeout(readGroupRanking(group,valid,turn.signal,{force:true}),30000,'FK_RANKING_TIMEOUT',turn.signal);
+          const {native,ff}=await waitWithTimeout(readGroupRanking(group,valid,turn.signal),30000,'FK_RANKING_TIMEOUT',turn.signal);
           if(!valid())return;
-          if(native.rankingMonitor?.stage==='error'||native.rankingMonitor?.stage==='waiting')throw Error('FK_REFRESH_PENDING');
           const next=rankGroup(native,ff,group);
           const inspect=administrator&&native.canInspectAllActivityScores===true;
           const person=personId&&next.find(row=>row.uid===personId);
@@ -1063,7 +1096,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
             detailDialog.close();
             return;
           }
-          paintList(native,next,inspect,group);
+          paintList({...native,refreshNeeded:false},next,inspect,group);
+          if(native.refreshNeeded)void checkBatch(native.rankingMonitor?.cutoff);
+          else batchNotice(incomplete(native));
           if(person){
             const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent:valid,fast:true,signal:turn.signal}),
               25000,'FK_RANKING_TIMEOUT',turn.signal);
@@ -1190,6 +1225,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       }
       request++;
       selected='';
+      batchNotice(false);
       rows=[];
       canInspectAllActivityScores=false;
       result.replaceChildren();
@@ -1307,13 +1343,16 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         if(!isCurrent()||showingPerson)return;
         const display=value=>paintList(value,rankGroup(value,ff,group),administrator&&value.canInspectAllActivityScores===true,group);
         display(native);
+        batchNotice(incomplete(native));
         if(native.refreshNeeded){
           const valid=()=>isCurrent()&&!showingPerson;
           try{
             const latest=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,isCurrent:valid,signal:controller.signal}),
               25000,'FK_RANKING_TIMEOUT',controller.signal);
-            if(valid()&&(!native.liveChecklist||latest.rankingMonitor?.stage==='ok'&&latest.rankingMonitor.cutoff>native.rankingMonitor.cutoff))display(latest);
-            else if(valid())throw Error('FK_REFRESH_PENDING');
+            if(!valid())return;
+            batchNotice(incomplete(latest));
+            if(!incomplete(latest)&&(!native.liveChecklist||latest.rankingMonitor?.stage==='ok'&&latest.rankingMonitor.cutoff>native.rankingMonitor.cutoff))display(latest);
+            else display({...native,refreshNeeded:false});
           }catch{
             controller.abort();
             if(valid()){

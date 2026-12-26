@@ -81,10 +81,17 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   `,
   'fi-control-client.js':'export async function fiControlRequest(){return {items:[]};}',
   'functional-client.js':`
-    export async function readFunctionalActivityRanking({group,subjectUid}){
+    export async function readFunctionalActivityRanking({group,subjectUid,fast}){
      window.rankingReads=(window.rankingReads||0)+1;
      if(window.failOnce){window.failOnce=false;throw Error('timeout');}
      window.requestedGroup=group;
+     if(!subjectUid&&window.batchTest){
+       const stage=fast?'ok':window.batchTest;
+       const totals=[{uid:'fixture',cents:fast?window.balance:2400}];
+       const rows=[{uid:'fixture',total:12.8},{uid:'other',total:37},...[44,42,39].map(total=>({uid:'test'+total,total}))].map(row=>({...row,institutionalGroup:group,obligationCredits:[]}));
+       if(!fast&&stage==='slow')await new Promise(resolve=>window.resumeBatch=resolve);
+       return {rows,totals,rules:[],refreshNeeded:!!fast,rankingMonitor:{stage:stage==='slow'?'ok':stage,cutoff:1}};
+     }
      if(subjectUid&&new URLSearchParams(location.search).has('paused')){
       const row=(label,day)=>({label,points:1,when:'2026-11-'+day+'T13:00:00Z'});
       return {sections:[
@@ -109,7 +116,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export function requestFunctionalEvaluation(){}
   `,
   'communication-client.js':`
-    export function createCommunicationClient(){return {dispose(){},request:async action=>{if(action==='ACTIVITY_RANKING')window.ffReads=(window.ffReads||0)+1;return {people:['fixture','other'].map(uid=>({uid,name:uid==='fixture'?'Teste':'Outra pessoa',institutionalGroup:window.fixtureGroup||'team',items:[]}))};}};}
+    export function createCommunicationClient(){return {dispose(){},request:async action=>{if(action==='ACTIVITY_RANKING')window.ffReads=(window.ffReads||0)+1;return {people:['fixture','other',...(window.batchTest?['test44','test42','test39']:[])].map(uid=>({uid,name:uid==='fixture'?'Teste':'Outra pessoa',institutionalGroup:window.fixtureGroup||'team',items:[]}))};}};}
   `
  };
  const server=await createServer({configFile:false,base:'/',cacheDir:'.local-preview/vite-fk-continuity',
@@ -220,6 +227,9 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   });
   await page.waitForFunction(()=>document.querySelector('[data-fk-activity-person]').getAttribute('aria-label').includes('2º lugar'));
   assert.equal(await page.locator('.functional-ranking-points').first().innerText(),'12 pontos');
+  await page.evaluate(()=>window.finishStatus());
+  await page.waitForFunction(()=>document.querySelector('[data-fk-source="climate"]')?.dataset.responseStatus==='complete');
+  assert.equal(await detail.isVisible(),true,'a delayed badge response closed the active panel');
   await page.evaluate(()=>{window.points.fixture=13;});
   await page.waitForFunction(()=>document.querySelector('.functional-ranking-points')?.textContent==='13 pontos',null,{timeout:22000});
   await page.evaluate(()=>{window.failOnce=true;window.liveScores.get('functionalPerformance')(4);});
@@ -227,6 +237,22 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   assert.equal(await page.locator('.functional-ranking-points').first().innerText(),'13 pontos');
   await page.evaluate(()=>{window.points.fixture=14;window.liveScores.get('functionalPerformance')(5);});
   await page.waitForFunction(()=>document.querySelector('.functional-ranking-points')?.textContent==='14 pontos');
+  const sameDialog=await page.locator('#fk-detail').elementHandle();
+  await page.evaluate(()=>{window.batchTest='error';window.balance=2400;window.liveScores.get('functionalPerformance')(6);});
+  await page.locator('[data-ranking-partial]').waitFor();
+  assert.match(await own.getAttribute('aria-label'),/5º lugar.*36,8 pontos/);
+  // A teammate's balance changes without any listener event for the viewer.
+  await page.evaluate(()=>{window.balance=2425;});
+  await page.waitForFunction(()=>document.querySelector('[data-fk-activity-person]').getAttribute('aria-label').includes('37,05 pontos'),null,{timeout:22000});
+  assert.match(await own.getAttribute('aria-label'),/4º lugar.*37,05 pontos/);
+  await page.evaluate(()=>{window.batchTest='slow';window.liveScores.get('functionalPerformance')(7);});
+  await page.waitForFunction(()=>!!window.resumeBatch);
+  await page.evaluate(()=>{window.balance=2400;window.liveScores.get('functionalPerformance')(8);});
+  await page.waitForFunction(()=>document.querySelector('[data-fk-activity-person]').getAttribute('aria-label').includes('36,8 pontos'));
+  assert.match(await own.getAttribute('aria-label'),/5º lugar.*36,8 pontos/);
+  assert.equal(await sameDialog.evaluate(el=>el.isConnected&&el.open),true);
+  await page.evaluate(()=>{window.resumeBatch();window.batchTest='ok';});
+  await page.locator('[data-ranking-partial]').waitFor({state:'hidden'});
   await tap('.functional-detail-back');
   await page.locator('[data-ranking-chooser]').waitFor();
   assert.equal(await page.evaluate(()=>window.liveScores.size),0);
@@ -234,9 +260,6 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   await page.locator('[data-fk-topics]').waitFor();
   assert.equal(await page.locator('[data-fk-final-actions]').count(),0);
   await tap('[data-fk-activities]');
-  await page.evaluate(()=>window.finishStatus());
-  await page.waitForFunction(()=>document.querySelector('[data-fk-source="climate"]')?.dataset.responseStatus==='complete');
-  assert.equal(await detail.isVisible(),true,'a delayed badge response closed the active panel');
   await tap('.functional-detail-back');
   await tap('[data-fk-activities]');
   await page.evaluate(()=>window.notifyProfile({status:'blocked',profile:{active:false,access:false}}));
