@@ -51,3 +51,17 @@ test('Cinco instruções específicas e comparação de bases equivalentes',()=>
  assert.match(compareSeries([bar],[old],'2026','2025')[0].rows[1].display,/\+7 p\.p\./);
  assert.deepEqual(compareSeries([bar],[{...old,base:'Pacientes'}],'2026','2025'),[]);
 });
+
+test('Ação 1 considera somente as quatro respostas de cada concluinte e exclui as notas da gestão',async()=>{
+ const {completedAccuracy,participationStats,startClosure}=await import('../worker-fi-control/indicator-engagement.js');
+ const {assessmentFor}=await import('../worker-fi-control/indicator-question.js');
+ const row={period:'2026-1',revision:'r',phaseQuestion:{revision:'r',items:review.items},
+  comments:['a','b'].map(uid=>({uid,text:'Vou verificar as orientações amanhã.',stage:'result',points:10})),
+  masterCycle:{completed:2,started:3,stats:Array.from({length:4},()=>({hits:3,total:3}))}};
+ const records=['a','b'].map((uid,j)=>({uid,period:row.period,result:{at:1},answers:assessmentFor(row,uid).map((q,i)=>({questionId:q.id,choice:i<3-j?q.correct:(q.correct+1)%4}))}));
+ await completedAccuracy({getMany:async keys=>{assert.equal(keys.length,2);return records;}},row,'receipts',(_,uid)=>uid);
+ startClosure(row,Date.now(),'admin');
+ const s=participationStats(row);
+ assert.equal(s.hits,5);assert.equal(s.total,8);assert.equal(s.percent,62.5);
+ assert.match(row.masterCycle.actionOne,/62,5%/);
+});

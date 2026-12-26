@@ -6,7 +6,30 @@ import {fiError} from './store.js';
 
 // Only fixed vocabulary and counts leave this module. No raw free text, names,
 // account identifiers, timestamps or per-person answer sequences go to the model.
+import {assessmentFor} from './indicator-question.js';
+export const clinicalQuality=row=>!!row.quality||/^20\d{2}-[12]$/.test(row.period)||/(mapa-de-risco|pesquisa-politica-comunicacao|pesquisa-cultura-qualidade-seguranca|plano-de-seguranca-do-paciente|relatorios-trimestrais-de-seguranca)$/.test(row.period);
+export async function completedAccuracy(tx,row,receipts,hash){
+ const members=[...new Set(row.comments.filter(c=>c.stage==='result'&&!unscoredParticipant(c.uid)).map(c=>c.uid))];
+ if(!members.length||members.length!==row.masterCycle.completed)throw fiError('SATISFACTION_CHANGED',409);
+ const records=await tx.getMany(members.map(uid=>[receipts,hash(row.period,uid)]));
+ const stats=row.phaseQuestion.items.map(()=>({hits:0,total:members.length}));
+ for(const [i,uid] of members.entries()){
+  const receipt=records[i],questions=assessmentFor(row,uid);
+  if(receipt?.uid!==uid||receipt.period!==row.period||!receipt.result?.at||receipt.answers?.length!==4||!questions)throw fiError('SATISFACTION_CHANGED',409);
+  for(const [index,q] of questions.entries()){
+   const answer=receipt.answers[index];
+   if(answer?.questionId!==q.id)throw fiError('SATISFACTION_CHANGED',409);
+   const pos=row.phaseQuestion.items.findIndex(item=>item.prompt.trim()===q.prompt);
+   if(q.correct===answer.choice)stats[pos].hits++;
+  }
+ }
+ row.masterCycle.completedStats=stats;
+}
 const themes=[
+ ['avaliar riscos e barreiras de segurança',/risco|barreira|seguranc|prevenc/],
+ ['acolher e ouvir pacientes e familiares',/acolh|escut|ouvir|familia|paciente/],
+ ['dar retorno e esclarecer dúvidas',/retorno|feedback|respond|esclare|duvida/],
+ ['identificar falhas e oportunidades de melhoria',/falha|dificuldade|problema|oportunidade|fragilidade/],
  ['explicar e confirmar o entendimento',/explic|orient|esclare|entend|duvid|compreen|informar/],
  ['conversar com a equipe e repassar informações',/comunic|convers|discut|compartilh|passagem|dialog|relatar|reuniao/],
  ['rever registros e notificações',/registr|anotar|notific|document|preench|ficha|prontuario/],
@@ -20,7 +43,7 @@ const percent=(a,b)=>b?Number((a*100/b).toFixed(2)):null;
 export function participationStats(row){
  const m=row.masterCycle;
  const questions=row.phaseQuestion.items.map(({prompt},i)=>{
-  const {hits=0,total=0}=m.stats?.[i]||{};
+  const {hits=0,total=0}=(m.completedStats||m.stats)?.[i]||{};
   return {prompt,hits,total,percent:percent(hits,total)};
  });
  const hits=questions.reduce((n,q)=>n+q.hits,0),total=questions.reduce((n,q)=>n+q.total,0);
@@ -41,24 +64,26 @@ export function engagementView(row,manage,receipt){
  const m=row.masterCycle;
  if(!m.personalPrompt)return {};
  const g=m.groupGrade;
- return {personalPrompt:m.personalPrompt,participated:!!receipt?.result?.at,
+ return {qualityClosure:clinicalQuality(row),personalPrompt:m.personalPrompt,participated:!!receipt?.result?.at,
   ...(manage?{prompts:[phaseIPrompt,phaseIIPrompt],stats:participationStats(row)}:{}),
   ...(g&&(manage||receipt?.result?.at)?{grade:{points:g.points,count:g.count}}:{}),
   ...(manage||row.releasedAt?{actionOne:m.actionOne||'',deadline:m.deadline||'',extra:m.extra||'',
-    outcome:m.outcome||'',analysisSource:m.analysisSource||''}:{})};
+    expected:m.expected||'',outcome:m.outcome||'',analysisSource:m.analysisSource||''}:{})};
 }
 
 export function startClosure(row,now,uid){
  const m=row.masterCycle,s=participationStats(row);
  if(!s.completed||s.completed!==m.completed||m.closedAt)throw fiError('SATISFACTION_CHANGED',409);
- const actionOne=s.completed===1?'Uma pessoa respondeu às quatro questões e registrou seu compromisso pessoal.':
+ const complete=!!m.completedStats;
+ const count=s.completed===1?'Uma pessoa respondeu às quatro questões e registrou seu compromisso pessoal.':
    s.completed+' pessoas responderam às quatro questões e registraram seus compromissos pessoais.';
+ const actionOne=complete?count+' Aproveitamento médio da equipe nas quatro questões: '+s.percent.toLocaleString('pt-BR')+'% ('+s.hits+' acertos em '+s.total+' respostas). As notas de participação não entram nesta média.':count;
  const topics=s.topics.map(t=>t.topic+' ('+t.count+')').join(', ');
  const weakest=s.questions.slice().sort((a,b)=>a.percent-b.percent)[0];
  const synthesis=[
   topics?'Os compromissos abordaram '+topics+'. Um compromisso pode abranger mais de um tema.':'A gestão deve consultar os compromissos individuais para identificar as propostas.',
   s.other?'Contribuições que exigem leitura individual para identificar o tema principal · '+s.other+'.':'',
-  'A equipe acertou '+s.hits+' das '+s.total+' respostas registradas ('+s.percent.toLocaleString('pt-BR')+'%), incluindo tentativas parciais.',
+  'A equipe acertou '+s.hits+' das '+s.total+' respostas registradas ('+s.percent.toLocaleString('pt-BR')+(complete?'%), considerando apenas quem concluiu a Fase I.':'%), incluindo tentativas parciais.'),
   weakest.percent<100?'Vale retomar a pergunta “'+weakest.prompt+'” com '+weakest.percent.toLocaleString('pt-BR')+'% de acertos.':'Todas as respostas registradas estavam corretas.',
   'Na próxima medição, compare o mesmo indicador e confira quais compromissos foram colocados em prática. A participação por si só não comprova melhora.'
  ].filter(Boolean).join('\n\n');
@@ -81,6 +106,12 @@ export async function analyzeClosure(ai,uid,row,blocks,evidence=blocks){
   // Use the published measurements for this cycle, never the year-to-date display or placeholder zeros.
   const months=evidence.find(b=>b.type==='bars'&&b.rows?.some(r=>['Média mensal','Média anual','Média do semestre'].includes(r.label)))?.rows;
   if(months&&/^(tri|sem|ano)-/.test(row.period))context.meses=months.map(({label,value})=>({label,value}));
+  if(clinicalQuality(row)){
+   context.fechamentoEquipe={aproveitamentoPercentual:s.percent,participacoesIncompletas:Math.max(0,s.started-s.completed),base:row.masterCycle.completedStats?'Apenas as quatro respostas de quem concluiu':'Histórico incluindo respostas parciais',perguntaDeCompromisso:row.masterCycle.personalPrompt};
+   context.graficos=evidence.filter(b=>b.type==='bars').map(b=>({titulo:b.text,dados:b.rows.map(r=>[r.label,r.display])}));
+   context.conclusoes=evidence.filter(b=>b.type==='p').map(b=>b.text);
+   context.analiseCritica=blocks.filter(b=>b.layout==='causes'||b.layout==='identity').map(b=>b.rows);
+  }
   if(row.quality)context.qualidade={resultado:row.quality.result,criterio:row.quality.criterion,prioridade:row.quality.priority,propostasParaValidar:row.quality.problems.map(p=>p.action)};
   const reply=await ai.model.generate({kind:'phaseClosure',period:row.period,context});
   usage=reply.usage;

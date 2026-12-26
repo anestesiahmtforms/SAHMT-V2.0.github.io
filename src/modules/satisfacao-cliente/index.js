@@ -17,6 +17,7 @@ const errors={
   FI_INPUT_INVALID:'Confira os valores e as datas da coleta.',
   SATISFACTION_COMMITMENT:'Descreva em uma frase o que você fará e quando começará.',
   SATISFACTION_DATE:'Confira a data da Fase II. A liberação só pode ocorrer a partir da data definida.',
+  QUALITY_ACTION_REQUIRED:'Descreva a ação da gestão e o resultado esperado para o próximo ciclo.',
   SATISFACTION_OUTCOME_REQUIRED:'Registre o resultado final das ações antes de liberar a Fase II.',
   SATISFACTION_ANSWER_REQUIRED:'Conclua as questões da Fase I para registrar sua participação.',
   SATISFACTION_ALREADY_ANSWERED:'Sua primeira resposta já foi registrada. Reabra o indicador para conferir o resultado.',
@@ -439,7 +440,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     box.append(make('h3','Gestão da Fase I'),make('p',s.completed+' participações completas · '+(s.started-s.completed)+' em andamento'));
     if(s.total){
       box.append(make('strong','Acertos do grupo · '+s.percent.toLocaleString('pt-BR')+'%'),
-        make('small',s.hits+' acertos em '+s.total+' respostas. Inclui as respostas de quem ainda não concluiu.'));
+        make('small',s.hits+' acertos em '+s.total+(c.closed&&c.qualityClosure?' respostas de quem concluiu a Fase I.':' respostas. Inclui as respostas de quem ainda não concluiu.')));
       const details=make('details','','sat-quiz-review');
       details.append(make('summary','Acertos por pergunta'));
       for(const q of s.questions){
@@ -483,7 +484,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     const box=make('section','','sat-box sat-engagement');
     main.append(box);
     const action=make('article','','sat-action-one');
-    action.append(make('small','AÇÃO 1 · PARTICIPAÇÃO CONFIRMADA'),
+    action.append(make('small',c.qualityClosure?'AÇÃO 1 · EQUIPE':'AÇÃO 1 · PARTICIPAÇÃO CONFIRMADA'),
       make('h3','Conscientização e compromisso pessoal de melhoria'),make('p',c.actionOne),
       make('small','A participação registra a intenção de agir. A melhoria do indicador depende de nova verificação.'));
     box.append(make('h3','Resultados das ações'),action,make('h4','Análise final da equipe'),make('p',c.synthesis));
@@ -492,7 +493,8 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       box.append(button('Ver contribuições e nota geral na Fase I',()=>show('participation')));
     }
     if(state.released){
-      if(c.extra)box.append(make('h4','Ações extras da gestão'),make('p',c.extra));
+      if(c.extra)box.append(make('h4',c.qualityClosure?'AÇÃO II · ADMINISTRADOR OU GESTOR':'Ações extras da gestão'),make('p',c.extra));
+      if(c.expected)box.append(make('h4','Resultados esperados para o próximo ciclo'),make('p',c.expected));
       box.append(make('p','Prazo definido · '+dateLabel(c.deadline)));
       if(c.outcome)box.append(make('h4','Resultados e evidências'),make('p',c.outcome));
       box.append(acknowledgeActions());
@@ -501,22 +503,27 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     if(!manage)return;
     const form=make('form'),extra=area('O que será feito, por quem, onde, como e com quais recursos? Qual medida será acompanhada?',3000);
     const outcome=area('O que foi realizado? Registre as evidências, a medição e o efeito observado, quando disponíveis.',3000);
+    const expected=area('Qual mudança a equipe espera observar na próxima medição? Descreva a meta, o indicador e como será verificado.',3000);
+    expected.value=c.expected||'';
     extra.value=c.extra;outcome.value=c.outcome;
     extra.required=outcome.required=false;
     const day=Object.assign(make('input'),{type:'date',min:c.deadline<state.today?c.deadline:state.today,max:'2099-12-31',value:c.deadline,required:true});
     function save(finalize){
-      outcome.required=finalize&&!!extra.value.trim();
+      extra.required=expected.required=finalize&&!!c.qualityClosure;
+      outcome.required=!c.qualityClosure&&finalize&&!!extra.value.trim();
       if(!form.reportValidity())return;
       if(finalize&&!doc.defaultView.confirm('Finalizar as ações e liberar a Fase II para ciência da equipe? O conteúdo ficará fechado para edição.'))return;
-      write(finalize?'finalize':'saveImprovements',{version:state.version,extra:extra.value.trim(),deadline:day.value,outcome:outcome.value.trim()},()=>{
+      write(finalize?'finalize':'saveImprovements',{version:state.version,extra:extra.value.trim(),...(c.qualityClosure?{expected:expected.value.trim()}:{}),deadline:day.value,outcome:outcome.value.trim()},()=>{
         show('manage',!finalize);
         status.textContent=finalize?'Resultado liberado para ciência.':'Prazo e ações salvos.';
       });
     }
-    form.append(field('Ações extras da gestão (opcional)',extra),
+    if(c.qualityClosure)form.append(make('h3','AÇÃO II · ADMINISTRADOR OU GESTOR'),field('Ações da gestão',extra),field('Resultados esperados para o próximo ciclo',expected));
+    else form.append(field('Ações extras da gestão (opcional)',extra));
+    form.append(
       field('Prazo para as ações',day),make('small','Prazo inicial de 90 dias a partir do encerramento. Você pode reduzir ou ampliar.'),
-      field('Resultados e evidências das ações extras',outcome),button('Salvar ações e prazo',()=>save(false)),
-      button('Finalizar ações de melhoria e liberar para ciência',()=>save(true),'sat-primary'));
+      field(c.qualityClosure?'Resultados e evidências já disponíveis (opcional)':'Resultados e evidências das ações extras',outcome),button('Salvar ações e prazo',()=>save(false)),
+      button(c.qualityClosure?'Finalizar Fase II e liberar para ciência':'Finalizar ações de melhoria e liberar para ciência',()=>save(true),'sat-primary'));
     box.append(form);
     assignments();
   }

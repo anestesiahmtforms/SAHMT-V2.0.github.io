@@ -1,5 +1,5 @@
 import {participationBlocked,unscoredParticipant} from '../src/activity-eligibility.js';
-import {analyzeClosure,engagementView,gradeGroup,startClosure} from './indicator-engagement.js';
+import {clinicalQuality,completedAccuracy,analyzeClosure,engagementView,gradeGroup,startClosure} from './indicator-engagement.js';
 import {criticalReview} from './critical-review.js';
 import {quarterFor,quarterEnded,quarterlyIndicators,quarterlyAccessPath,quarterlyDisplayFamily} from '../src/quarterly-catalog.js';
 import {quarterlyActions,quarterlyRequest,quarterOpen} from './quarterly-indicators.js';
@@ -174,7 +174,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
     if(!satisfactionActions.has(action))fail();
     if(phaseChecks.includes(action))return phaseCheck(actor,action,input);
     const op=action.slice('satisfaction.'.length),{period}=input;
-    const fields=op==='question'&&Object.hasOwn(input,'items')?(Object.hasOwn(input,'personalPrompt')?['items','version','personalPrompt']:['items','version']):actions[op];
+    const fields=['saveImprovements','finalize'].includes(op)&&Object.hasOwn(input,'expected')?[...actions[op],'expected']:op==='question'&&Object.hasOwn(input,'items')?(Object.hasOwn(input,'personalPrompt')?['items','version','personalPrompt']:['items','version']):actions[op];
     const quarter=quarterFor(period);
     const annual=typeof period==='string'&&/^pessoas-(20\d{2})-(epidemiological|climate|stress)$/.exec(period);
     if(typeof period!=='string'||(!quarter&&!annual&&!/^20\d{2}-[12]$/.test(period))||!fields.every(k=>Object.hasOwn(input,k))||
@@ -236,7 +236,10 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(!canManage(row))denied();
         const m=row.masterCycle;
         if(!m?.personalPrompt||row.version!==input.version||row.releasedAt||report?.revision!==row.revision)stale();
-        if(op==='closePhase')startClosure(row,clock(),uid);
+        if(op==='closePhase'){
+          if(clinicalQuality(row))await completedAccuracy(tx,row,receipts,hash);
+          startClosure(row,clock(),uid);
+        }
         else if(!m.closedAt||m.analysisSource!=='local')stale();
         row.version++;
         row.updatedBy=uid;row.updatedAt=clock();
@@ -376,9 +379,13 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
           const today=localDateKey(new Date(now));
           if(!isValidDateKey(deadline)||!deadline.startsWith('20')||
             deadline<today&&deadline!==cycle.deadline)fail('SATISFACTION_DATE');
+          if(clinicalQuality(row)&&Object.hasOwn(input,'expected')){
+            cycle.expected=input.expected===''?'':text(input.expected,3000);
+            if(op==='finalize'&&(!extra||!cycle.expected))fail('QUALITY_ACTION_REQUIRED',409);
+          }
           Object.assign(cycle,{extra,outcome,deadline,editedBy:uid,editedAt:now});
           if(op==='finalize'){
-            if(!cycle.actionOne||!cycle.synthesis||extra&&!outcome)fail('SATISFACTION_OUTCOME_REQUIRED',409);
+            if(!cycle.actionOne||!cycle.synthesis||extra&&!outcome&&!cycle.expected)fail('SATISFACTION_OUTCOME_REQUIRED',409);
             Object.assign(row,{releasedAt:now,releasedBy:uid,releaseDate:today,summary:outcome||cycle.actionOne});
           }
         }
