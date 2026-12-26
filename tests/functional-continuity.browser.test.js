@@ -211,6 +211,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   assert.equal(await page.evaluate(()=>window.rankingReads),4);
   await tap('.functional-detail-back');
   await page.locator('[data-fk-activity-person]').waitFor();
+  assert.equal(await page.getByRole('button',{name:'Recarregar lista'}).count(),0);
   const own=page.locator('[data-fk-activity-person="fixture"]');
   assert.match(await own.getAttribute('aria-label'),/1º lugar.*8 pontos/);
   await page.evaluate(()=>{

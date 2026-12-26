@@ -1113,7 +1113,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const monitorOpen=result.querySelector?.('.functional-ranking-monitor')?.open;
       const confirmed=native.liveChecklist?'<p role="status">Checklist atualizado com os lançamentos confirmados.</p>':native.confirmedAt?'<p role="status">Classificação de '+escapeHtml(formatDisplayDateTime(native.confirmedAt))+
         (native.refreshNeeded?' · Atualizando…':'')+'</p>':'';
-      const markup=reloadButton+confirmed+renderRankingMonitor(native.rankingMonitor,native.totals)+list;
+      const markup=confirmed+renderRankingMonitor(native.rankingMonitor,native.totals)+list;
       if(listMarkup===markup)return;
       const existing=result.querySelector?.('.functional-activity-ranking');
       if(existing&&listMarkup.endsWith(list)&&list.startsWith('<ol')){
@@ -1233,15 +1233,6 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       buttons.append(button);
     }
     result.onclick=event=>{
-      const refresh=event.target.closest('[data-ranking-refresh]');
-      if(refresh){
-        if(!refresh.disabled&&listing()&&!showingPerson){
-          refresh.disabled=true;
-          watchRanking();
-          void load();
-        }
-        return;
-      }
       const button=event.target.closest('[data-fk-activity-person]');
       if(button)return openRankedPerson(rows.find(row=>row.uid===button.dataset.fkActivityPerson),button);
     };
@@ -1299,7 +1290,6 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       back.textContent='Voltar';
       title.removeAttribute('data-member-group');
     };
-    const reloadButton='<button type="button" class="secondary-button" data-ranking-refresh>Recarregar lista</button>';
     if(directEntry)buttons.querySelector('button')?.click();
     async function load(force=true){
       if(!listing())return;
@@ -1336,9 +1326,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         if(!isCurrent()||showingPerson)return;
         reading?.abort();
         if(error?.message==='FK_RANKING_TIMEOUT'&&!force)return load(true);
-        result.innerHTML=reloadButton+'<p role="status">'+(error?.message==='FK_RANKING_TIMEOUT'
-          ?'A consulta demorou mais que o esperado. Toque em Recarregar lista para tentar novamente.'
-          :'Não foi possível carregar a pontuação.')+'</p>';
+        const message=error?.message==='FK_RANKING_TIMEOUT'
+          ?'A consulta demorou mais que o esperado.'
+          :'Não foi possível carregar a pontuação.';
+        result.innerHTML='<p role="status" data-ranking-retry>'+message+' Nova tentativa automática em breve.</p>';
       }finally{if(isCurrent())busy=false;}
     }
   }
