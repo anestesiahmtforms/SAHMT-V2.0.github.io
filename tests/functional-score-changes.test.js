@@ -105,43 +105,26 @@ test('measures only eligible records newly captured in this ranking cutoff',()=>
   assert.deepEqual(JSON.parse(JSON.stringify(sample)),{FG:{count:2,oldestAt:102,newestAt:105,batch:110}});
 });
 
-test('FK shares one demand check across viewers, retries after failure and recovers only on access',()=>{
- let now=Date.parse('2026-12-12T15:00:00Z'),checks=0,rebuilds=0,fail=false;
- const props=new Map([['FK_PERFORMANCE_UPDATED_AT',String(now-60_000)]]);
+test('FK checks consecutive requests and can recover immediately after a failed check',()=>{
+ const now=Date.parse('2026-12-12T15:00:00Z');
+ let previous=now-60000,changed=false,checks=0;
  const scope={Date:class extends Date{static now(){return now;}},
-   LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock(){}})},
-   PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})}};
- vm.runInNewContext(gateway,scope);scope.fkConfig_=functionalDeploymentConfig;
- let sourceCalls=0;scope.fkRefreshSources_=()=>{sourceCalls++;return now;};
- scope.fkScoresChanged_=()=>{checks++;if(fail)throw Error('PENDING');scope.fkRecordRankingCheck_('ok',{},scope.fkCentralScoringFrom_(now-10000));return false;};
- scope.consolidateTeamPerformance_=()=>{rebuilds++;return {code:'FK_PERFORMANCE_SYNCED'};};
- const demand=()=>scope.syncChangedScores_();
- for(let i=0;i<100;i++)demand();
- assert.equal(sourceCalls,1);
- assert.equal(checks,1);
- now+=7200000;
- assert.equal(checks,1);
- fail=true;
- assert.throws(demand,/PENDING/);
- now+=599999;
- assert.throws(demand,/FK_CHECK_RETRY_LATER/);
+  LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock(){}})},
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='FK_PERFORMANCE_UPDATED_AT'?String(previous):'{"stage":"ok","checkedAt":'+now+'}',setProperty(){}})}};
+ vm.runInNewContext(gateway,scope);
+ scope.fkRefreshSources_=()=>now;
+ scope.fkScoresChanged_=()=>{checks++;return changed;};
+ scope.consolidateTeamPerformance_=()=>{previous=now;return {code:'FK_PERFORMANCE_SYNCED'};};
+ assert.equal(scope.syncChangedScores_().code,'FK_PERFORMANCE_ALREADY_CURRENT');
+ changed=true;
+ assert.equal(scope.syncChangedScores_().code,'FK_PERFORMANCE_SYNCED');
  assert.equal(checks,2);
- now++;fail=false;demand();
- assert.equal(checks,3);
- scope.fkConfig_={...functionalDeploymentConfig,centralScoringFrom:new Date(now-15000).toISOString()};
- demand();assert.equal(checks,4);
- props.set('FK_PERFORMANCE_UPDATED_AT',String(now-10000));
- now+=1000;
- demand();assert.equal(checks,4);
- // Changing an already effective date or removing it must bypass the shared cache.
- scope.fkConfig_={...functionalDeploymentConfig,centralScoringFrom:new Date(now-25000).toISOString()};
- demand();assert.equal(checks,5);
- scope.fkConfig_=functionalDeploymentConfig;
- demand();assert.equal(checks,6);
- demand();assert.equal(checks,6);
- now+=86400000;
- assert.equal(rebuilds,0);
- demand();assert.equal(rebuilds,1);
+ scope.syncChangedScores_();assert.equal(checks,2);
+ previous=now-1000;
+ scope.fkRefreshSources_=()=>{throw Error('PENDING');};
+ assert.throws(()=>scope.syncChangedScores_(),/PENDING/);
+ scope.fkRefreshSources_=()=>now;
+ assert.equal(scope.syncChangedScores_().code,'FK_PERFORMANCE_SYNCED');
 });
 
 test('FK caches only authorized group batches and picks up changes to totals and rules',()=>{
@@ -155,6 +138,7 @@ test('FK caches only authorized group batches and picks up changes to totals and
   base64Encode:buf=>buf.toString('base64'),base64Decode:value=>Buffer.from(value,'base64')},
  CacheService:{getScriptCache:()=>({get:k=>cache.get(k),put:(k,v,ttl)=>{cache.set(k,v);lifetimes.push(ttl);}})},
  UrlFetchApp:{fetch(url,options){
+   if(url.endsWith('/runtimePolicy/scoredParticipation'))return response({fields:{}});
    if(url.endsWith('/functionalPerformanceRuntime/current'))return response({fields:{updatedAt:{integerValue:String(batch)}}});
    const q=JSON.parse(options.payload).structuredQuery,name=q.from[0].collectionId;
    const incremental=q.where?.fieldFilter?.op==='GREATER_THAN_OR_EQUAL';
@@ -178,7 +162,7 @@ test('FK caches only authorized group batches and picks up changes to totals and
  scope.syncChangedScores_=()=>{checks++;};
  const open=()=>scope.readActivityRanking_({group:'team'});
  assert.equal(open().totals[0].cents,1);
- const key=name=>[...cache.keys()].find(k=>k.endsWith(':'+batch+':'+name));
+ const key=name=>[...cache.keys()].find(k=>k.endsWith(':'+batch+':0:'+name));
  assert.ok(cache.get(key('team')).length<200);
  assert.ok(cache.get(key('functionalScoringRules')).startsWith('gz:'));
  now+=120000;const again=open();

@@ -26,10 +26,7 @@ import {activityFromRanking,normalizePercentage,renderFunctionalTotalPerformance
 import './functional-total-performance.css';
 
 let activeFunctionalMountCleanup = null;
-// Only the group list may survive navigation, in memory, for the same pair
-// of authenticated users and role. Private statements stay in the dialog.
-const recentRankings=new WeakMap();
-const rankingReuseMs=60000;
+const receiptReuseMs=60000;
 const waitWithTimeout = (promise,milliseconds,code,signal) => {
   let timer,stop;
   const timeout=new Promise((_,reject)=>{
@@ -504,14 +501,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
 
   async function readGroupRanking(group,isCurrent,signal,{force=false,final=false}={}){
     const viewer=faAuth.currentUser,fkViewer=getFunctionalAuth().currentUser;
-    const lists=recentRankings.get(viewer)??new Map();
-    recentRankings.set(viewer,lists);
-    const key=JSON.stringify([uid,administrator,activityGroup,group]);
-    const previous=lists.get(key);
     const active=()=>!signal.aborted&&isCurrent()&&viewer===faAuth.currentUser&&fkViewer===getFunctionalAuth()?.currentUser;
     if(!active())throw Error('FK_SESSION_CHANGED');
-    if(!force&&previous?.fkViewer===fkViewer&&previous.until>Date.now()&&(!final||previous.fresh))return previous;
-    lists.delete(key);
     async function readObligations(){
       const {createCommunicationClient}=await import('./communication-client.js');
       if(!active())throw Error('FK_SESSION_CHANGED');
@@ -531,12 +522,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       readObligations()
     ]);
     if(!active())throw Error('FK_SESSION_CHANGED');
-    const remember=(result,fresh)=>{
-      if(active()&&!result.refreshNeeded&&result.rankingMonitor?.stage!=='error'){
-        lists.set(key,{fkViewer,native:result,ff,fresh,until:Date.now()+rankingReuseMs});
-      }
-    };
-    return {native,ff,remember};
+    return {native,ff};
   }
 
   function watchFinalActivities(group,retry){
@@ -558,7 +544,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       rankedPerformance={state:'UNREAD'};
       renderSourceDetail();
       try{
-        const {native,ff,remember}=await waitWithTimeout(
+        const {native,ff}=await waitWithTimeout(
           readGroupRanking(group,active,controller.signal,{force,final:true}),30000,'FK_ACTIVITY_TIMEOUT');
         if(!active())return;
         if(subjectUid!==uid&&(!administrator||native.canInspectAllActivityScores!==true))throw Error('FK_TEAM_ACCESS_DENIED');
@@ -567,7 +553,6 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
           if(data&&!force)return void load(true);
           throw Error('FK_ACTIVITY_UNAVAILABLE');
         }
-        remember?.(native,true);
         latest=data.updatedAt;
         rankedPerformance={state:'READY',data};
       }catch{
@@ -809,7 +794,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       let status='';
       try{
         const onReceipt=receipt=>{
-          if(isCurrent()&&receipt.status)recentReceipts.set(receiptKey(subjectUid,subjectGroup,key),{receipt,until:Date.now()+rankingReuseMs});
+          if(isCurrent()&&receipt.status)recentReceipts.set(receiptKey(subjectUid,subjectGroup,key),{receipt,until:Date.now()+receiptReuseMs});
         };
         status=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent,onReceipt}),20000,'FK_RESPONSE_STATUS_TIMEOUT')||'';
       }catch{/* Leave the status neutral if the source could not be checked. */}
@@ -968,7 +953,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         subjectGroup:subject.group,administrator,faAuth,isCurrent,onReceipt:value=>{receipt=value;}}),20000,'FK_RESPONSE_STATUS_TIMEOUT');
       if(status&&isCurrent()){
         receipt??={status};
-        recentReceipts.set(id,{receipt,until:Date.now()+rankingReuseMs});
+        recentReceipts.set(id,{receipt,until:Date.now()+receiptReuseMs});
       }
       return receipt;
     }});
@@ -995,7 +980,6 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(!Object.hasOwn(ids,activityGroup))return;
     let selected='', rows=[], request=0, detailRequest=0, showingPerson=false, savedScroll=0, memberButton;
     let canInspectAllActivityScores=false,reading;
-    const statements=new Map();
     const ticket=++resultRequest;
     openSource='ranking';
     const current=()=>ownSession()&&detailDialog.open&&openSource==='ranking'&&ticket===resultRequest;
@@ -1117,18 +1101,12 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const isCurrent=()=>listing()&&showingPerson&&target===detailRequest&&selected===group;
       surveySubject={uid:person.uid,group,current:()=>isCurrent()&&(person.uid===uid||administrator&&canInspectAllActivityScores)};
       try{
-        const previous=statements.get(person.uid);
-        if(previous&&previous.group===group&&previous.until>Date.now()){
-          content.innerHTML=renderRankingActivityDetails(person,previous.sections);
-          return;
-        }
         reading?.abort();
         reading=new AbortController();
         const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent,fast:true,signal:reading.signal}),
           25000,'FK_RANKING_TIMEOUT',reading.signal);
         if(isCurrent()){
           content.innerHTML=renderRankingActivityDetails(person,data.sections);
-          statements.set(person.uid,{group,sections:data.sections,until:Date.now()+rankingReuseMs});
         }
       }catch{
         if(isCurrent()){
@@ -1161,29 +1139,28 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const controller=reading;
         if(force)result.innerHTML='<p role="status">Atualizando a classificação…</p>';
         // Bound both sources and their session checks. Retry a stalled fast read once.
-        const {native,ff,remember}=await waitWithTimeout(readGroupRanking(group,isCurrent,controller.signal,{force}),
+        const {native,ff}=await waitWithTimeout(readGroupRanking(group,isCurrent,controller.signal,{force}),
           force?25000:12000,'FK_RANKING_TIMEOUT',controller.signal);
         if(!isCurrent()||showingPerson)return;
-        function display(native,fresh){
-          statements.clear();
+        function display(native){
           rows=rankGroup(native,ff,group);
           canInspectAllActivityScores=administrator&&native.canInspectAllActivityScores===true;
           const monitorOpen=result.querySelector?.('.functional-ranking-monitor')?.open;
-          const confirmed=native.confirmedAt?'<p role="status">Classificação de '+escapeHtml(formatDisplayDateTime(native.confirmedAt))+
+          const confirmed=native.liveChecklist?'<p role="status">Checklist atualizado com os lançamentos confirmados.</p>':native.confirmedAt?'<p role="status">Classificação de '+escapeHtml(formatDisplayDateTime(native.confirmedAt))+
             (native.refreshNeeded?' · Atualizando…':'')+'</p>':'';
           result.innerHTML=reloadButton+confirmed+renderRankingMonitor(native.rankingMonitor,native.totals)+
             renderActivityRanking(rows,ids[group],uid,canInspectAllActivityScores);
           const monitor=result.querySelector?.('.functional-ranking-monitor');
           if(monitor&&monitorOpen)monitor.open=true;
-          remember?.(native,fresh);
         }
-        display(native,force);
+        display(native);
         if(native.refreshNeeded){
           const valid=()=>isCurrent()&&!showingPerson;
           try{
             const latest=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,isCurrent:valid,signal:controller.signal}),
               25000,'FK_RANKING_TIMEOUT',controller.signal);
-            if(valid())display(latest,true);
+            if(valid()&&(!native.liveChecklist||latest.rankingMonitor?.stage==='ok'&&latest.rankingMonitor.cutoff>native.rankingMonitor.cutoff))display(latest);
+            else if(valid())throw Error('FK_REFRESH_PENDING');
           }catch{
             controller.abort();
             if(valid()){

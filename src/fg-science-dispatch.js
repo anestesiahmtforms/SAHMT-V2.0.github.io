@@ -55,6 +55,11 @@ export async function dispatchFgScience({day,uid}){
       if(response.ok){
         const result=await response.json();
         if(auth.currentUser!==user)return;
+        if(result.code==='VALIDATED'){
+          const isCurrent=()=>auth.currentUser===user;
+          void import('./functional-client.js').then(({refreshFunctionalRanking})=>
+            refreshFunctionalRanking({faAuth:auth,uid,checkOnly:true,isCurrent})).catch(()=>{});
+        }
         if(settledStatuses.has(result.code))return result.code;
       }else{
         await response.body?.cancel().catch(()=>{});

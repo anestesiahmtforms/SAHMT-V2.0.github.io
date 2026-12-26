@@ -252,7 +252,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    await tap('.functional-detail-back');
    await tap('[data-fk-activity-person]');
    await card.waitFor();
-   assert.equal(await page.evaluate(()=>window.rankingReads),2);
+   assert.equal(await page.evaluate(()=>window.rankingReads),3);
    await tap('.functional-detail-back');
    await tap('.functional-detail-back');
    await tap('.functional-detail-back');
@@ -273,7 +273,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     assert.equal(await page.locator('.management-hub-dialog').count(),0);
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.fkSource),key);
    }
-   assert.equal(await page.evaluate(()=>window.rankingReads),2);
+   assert.equal(await page.evaluate(()=>window.rankingReads),3);
    assert.equal(await page.evaluate(()=>window.ffReads),1);
    await tap('#functional-dialog [data-route="management-hub"]');
    await hub.waitFor();
@@ -284,7 +284,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    await page.evaluate(()=>{window.disabledFolder='funcional/desempenho';window.notifyFolders();});
    await page.locator('[data-fk-activity-person]').waitFor({state:'detached'});
    assert.equal(await page.locator('[data-fk-activity-person]').count(),0);
-   assert.equal(await page.evaluate(()=>window.rankingReads),2);
+   assert.equal(await page.evaluate(()=>window.rankingReads),4);
   }
   await page.goto(origin+'/fk-fixture?inspect=1#/functional',{timeout:40000});
   await tap('[data-fk-open-topics]');

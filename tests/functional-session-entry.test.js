@@ -562,16 +562,17 @@ test('activity ranking gives effective members all groups and reloads confirmed 
   f.tick();await turn();
   assert.equal(f.detail.open,true);
   assert.equal(requested.length,2);
+  total=9;
   f.rankingButtons.children[1].onclick();await turn();
-  assert.equal(requested.length,2);
-  assert.match(f.rankingResults.innerHTML,/functional-ranking-points">8 pontos/);
+  assert.equal(requested.length,3);
+  assert.match(f.rankingResults.innerHTML,/functional-ranking-points">9 pontos/);
   f.rankingBack.click({preventDefault(){}});
   now+=60001;
   f.rankingButtons.children[1].onclick();await turn();
-  assert.equal(requested.length,3);
+  assert.equal(requested.length,4);
   f.detail.close();f.tick();await turn();
   assert.equal(f.detail.open,false);
-  assert.equal(requested.length,3);
+  assert.equal(requested.length,4);
  }finally{cleanup();}
 });
 
@@ -977,7 +978,7 @@ test('o desempenho final usa os totais completos de ambos os integrantes mesmo c
    assert.doesNotMatch(f.detailBody.innerHTML,/47,5%|Pessoa 1/);
    f.show('activities');await turn();f.rankingButtons.children[0].onclick();await turn();
    assert.match(f.rankingResults.innerHTML,/46,2 pontos[\s\S]*27 pontos/);
-   assert.deepEqual(calls,[false]);
+   assert.deepEqual(calls,[false,true]);
   }finally{cleanup();}
  }
 });

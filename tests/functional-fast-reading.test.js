@@ -39,6 +39,29 @@ function fixture(age=0){
  const read=input=>readActivity(actor,{group:'team',...input},people,db);
  return {read,requests,runtime,records};
 }
+test('Checklist confirmado entra no histórico e na soma uma só vez, inclusive enquanto a FK consolida',async()=>{
+ const {runtime,records}=fixture();
+ const people={get:async()=>({uid:actor.uid,email:actor.email,identityStatus:'LINKED',schemaVersion:1,memberCategories:['EFETIVO']})};
+ const db={documents:async paths=>paths.map(p=>records[p]),
+  liveTotals:async ids=>ids.map(uid=>({uid,cents:75})),
+  checklistSince:async()=>[{uid:'tester',day:'2026-12-23',delta:1,createdAt:2},{uid:'other',day:'2026-12-23',delta:2,createdAt:2}]};
+ const read=subjectUid=>readActivity(actor,{group:'team',subjectUid},people,db);
+ const first=await read();
+ assert.equal(first.rows[0].total,11);
+ assert.equal(first.totals[0].cents,75);
+ const detail=await read('tester');
+ assert.equal(detail.sections[0].entries.length,1);
+ assert.equal(detail.sections[0].entries[0].points,1);
+ runtime.updatedAt=2;
+ runtime.teamRows=JSON.stringify([{...member,total:11,updatedAt:2}]);
+ const view=JSON.parse(runtime.teamView);
+ view.rankingMonitor.cutoff=2;
+ runtime.teamView=JSON.stringify(view);
+ records['functionalPerformance/tester']={...member,total:11,updatedAt:2};
+ records['functionalActivityDetails/tester']={updatedAt:2,sections:detail.sections};
+ assert.equal((await read()).rows[0].total,11);
+ assert.equal((await read('tester')).sections.length,1);
+});
 test('team uses a single FK read plus FA affiliation, never reads individual data',async()=>{
  const {requests,read}=fixture();
  const result=await read();

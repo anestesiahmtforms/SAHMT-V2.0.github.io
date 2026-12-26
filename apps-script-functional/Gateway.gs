@@ -1585,25 +1585,21 @@ function fkRefreshSources_(){
 }
 
 function syncChangedScores_() {
-  var lock=LockService.getUserLock();
-  if(!lock.tryLock(0))throw new Error('FK_PERFORMANCE_SYNC_BUSY');
+  // Only coalesce requests whose confirmed snapshot covers the time of arrival.
+  var requested=Date.now(),lock=LockService.getUserLock();
+  if(!lock.tryLock(10000))throw new Error('FK_PERFORMANCE_SYNC_BUSY');
   try {
     var previous=Number(PropertiesService.getScriptProperties().getProperty('FK_PERFORMANCE_UPDATED_AT')||0);
-    var cutoff=Date.now()-10000;
-    // A shared gate under the owner lock. Elapsed time alone never starts work.
-    var state=fkRankingCheckState_(),age=Date.now()-state.checkedAt;
-    if(state.stage==='error'&&age>=0&&age<10*60*1000)throw Error('FK_CHECK_RETRY_LATER');
-    if(previous>0&&state.stage==='ok'&&state.rosterPolicy===FK_ROSTER_POLICY_&&state.occurrenceRegistrationPolicy===FK_OCCURRENCE_MONTHLY_POLICY_&&state.checkedAt>=previous&&age>=0&&age<2*60*60*1000&&
-       (state.centralScoringFrom??null)===fkCentralScoringFrom_(cutoff)&&fkOccurrenceMonth_(previous)===fkOccurrenceMonth_(cutoff))
-      return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
-    cutoff=fkRefreshSources_();
+    var state=fkRankingCheckState_();
+    if(previous>=requested&&state.stage==='ok')return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
+    var cutoff=fkRefreshSources_();
     // Recover missed signals and roster changes on first use after a day.
     if(!previous||cutoff-previous>=86400000)return consolidateTeamPerformance_(true,cutoff);
     if(previous>=cutoff || (previous>0 && !fkScoresChanged_(previous,cutoff)))
       return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
     return consolidateTeamPerformance_(true,cutoff);
   } catch(error){
-    if(error.message!=='FK_CHECK_RETRY_LATER')fkRecordRankingCheck_('error');
+    fkRecordRankingCheck_('error');
     throw error;
   } finally {lock.releaseLock();}
 }

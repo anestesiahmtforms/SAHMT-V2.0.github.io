@@ -1,4 +1,4 @@
-import {functionalOnly} from '../src/activity-eligibility.js';
+import {functionalOnly,participation} from '../src/activity-eligibility.js';
 import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
 import {decodeFields} from '../worker-training/firestore.js';
 import {fiError,FI_PROJECTS} from './store.js';
@@ -11,8 +11,8 @@ const prefix='projects/'+FI_PROJECTS.FK+'/databases/(default)/documents/';
 const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
 
 export function activityStore(fetchImpl,getAccessToken){
-  async function read(method,body){
-    const response=await fetchImpl('https://firestore.googleapis.com/v1/'+prefix.slice(0,-1)+':'+method,{
+  async function read(method,body,project=FI_PROJECTS.FK){
+    const response=await fetchImpl('https://firestore.googleapis.com/v1/'+prefix.slice(0,-1).replace(FI_PROJECTS.FK,project)+':'+method,{
       method:'POST',redirect:'manual',signal:AbortSignal.timeout(12000),
       headers:{Authorization:'Bearer '+await getAccessToken(),'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(!response.ok)throw fiError('FK_BATCH_HTTP_'+response.status,503);
@@ -27,10 +27,50 @@ export function activityStore(fetchImpl,getAccessToken){
     if(rows.length!==paths.length||!documents.every(d=>result.has(d)))throw fiError('FK_BATCH_INVALID',503);
     return documents.map(d=>result.get(d));
   }
-  return {documents,prepare:()=>getAccessToken().catch(()=>{})};
+  async function checklistSince(cutoff){
+    const records=await read('runQuery',{structuredQuery:{
+      from:[{collectionId:'fgPerformanceLedger'}],
+      select:{fields:['uid','day','delta','reason','createdAt','ruleVersion'].map(fieldPath=>({fieldPath}))},
+      where:{fieldFilter:{field:{fieldPath:'createdAt'},op:'GREATER_THAN',value:{timestampValue:new Date(cutoff).toISOString()}}},
+      limit:401
+    }},FI_PROJECTS.FG);
+    if(records.length>400)unavailable();
+    return records.filter(r=>r.document).map(r=>decodeFields(r.document.fields));
+  }
+  async function liveTotals(ids){
+    if(!ids.length)return [];
+    const docs=await documents(ids.map(id=>'functionalContributionTotals/'+id));
+    return docs.flatMap((row,i)=>{
+      if(!row)return [];
+      if(row.uid!==ids[i]||!Number.isSafeInteger(row.cents))unavailable();
+      return [{uid:row.uid,cents:row.cents,updatedAt:row.updatedAt}];
+    });
+  }
+  return {documents,checklistSince,liveTotals,prepare:()=>getAccessToken().catch(()=>{})};
 }
 
-async function details(db,group,uid,own){
+// The FK batch includes all source writes through its readTime. Only bridge newer
+// confirmed ledger items, never a pending signature or a projected schedule.
+async function checklist(db,cutoff,members,policy){
+  const entries=new Map();
+  if(!db.checklistSince)return entries;
+  for(const row of await db.checklistSince(cutoff)){
+    if(!members.has(row.uid)||!Number.isSafeInteger(row.createdAt)||row.createdAt<=cutoff||
+      row.createdAt<=participation(row.uid,policy).since)continue;
+    if(!Number.isSafeInteger(row.delta)||!/^20\d\d-\d\d-\d\d$/.test(row.day))unavailable();
+    const label={CHECKLIST_LATE_COMPENSATION:'Compensação por conferência tardia do escalado',
+      CHECKLIST_INCIDENT_REVERSAL:'Estorno de ausência ou atraso no Checklist',
+      CHECKLIST_INCIDENT:'Ausência ou atraso registrado no Checklist',
+      CHECKLIST_SUBSTITUTION:'Conferência do Checklist por outro integrante',
+      PRECEPTOR_DEADLINE:'Conferência do Checklist fora do prazo'}[row.reason]||
+      (row.delta>0?'Conferência do Checklist':'Pendência de conferência do Checklist');
+    if(!entries.has(row.uid))entries.set(row.uid,[]);
+    entries.get(row.uid).push({label,when:row.createdAt,points:row.delta,ruleVersion:row.ruleVersion});
+  }
+  return entries;
+}
+
+async function details(db,group,uid,own,policy){
   // A verified member requesting their own group's statement may read the
   // same three documents in one round trip. Keep cross-user reads staged.
   const path='functionalActivityDetails/'+uid;
@@ -50,6 +90,8 @@ async function details(db,group,uid,own){
       }
     }
   }
+  const pending=await checklist(db,runtime.updatedAt,new Set([uid]),policy);
+  if(pending.has(uid))sections.push({source:'FG',entries:pending.get(uid)});
   return {code:'FK_ACTIVITY_DETAILS',group,uid,sections};
 }
 
@@ -63,7 +105,7 @@ export async function readActivity(actor,input,people,db){
   if(subjectUid&&!admin&&subjectUid!==actor.uid)deny();
   const affiliation=admin?'team':assignedInstitutionalGroup(await people.get('userCategories',await institutionalAssignmentKey(actor.email)),actor);
   if(!admin&&affiliation!=='team'&&affiliation!==group)deny();
-  if(subjectUid)return details(db,group,subjectUid,subjectUid===actor.uid&&group===affiliation);
+  if(subjectUid)return details(db,group,subjectUid,subjectUid===actor.uid&&group===affiliation,actor.scoredPolicy);
   return classification(db,group,admin,actor.scoredPolicy);
 }
 
@@ -84,7 +126,14 @@ async function classification(db,group,admin,policy){
     !rows.every(r=>validId(r.uid)&&r.updatedAt===runtime.updatedAt&&r.institutionalGroup===group))return reload;
   const members=new Set(rows.map(row=>row.uid));
   if(members.size!==rows.length)return reload;
+  const [pending,currentTotals]=await Promise.all([
+    checklist(db,runtime.updatedAt,members,policy),
+    db.liveTotals?db.liveTotals([...members]):totals.filter(row=>members.has(row.uid))
+  ]);
+  for(const row of rows){
+    for(const entry of pending.get(row.uid)||[])row.total+=entry.points;
+  }
   return {...(policy?{scoredPolicy:policy}:{}),code:'FK_ACTIVITY_RANKING',group,centralScoringFrom:runtime.centralScoringFrom??null,
-    rankingMonitor,canInspectAllActivityScores:admin,rows,rules,totals:totals.filter(row=>members.has(row.uid)),confirmedAt:at,
-    refreshNeeded:Date.now()-at>=900000||!rankingMonitor.checkedAt||Date.now()-rankingMonitor.checkedAt>=7200000};
+    rankingMonitor,canInspectAllActivityScores:admin,rows,rules,totals:currentTotals,confirmedAt:at,liveChecklist:pending.size>0,
+    refreshNeeded:!!db.liveTotals||Date.now()-at>=900000||!rankingMonitor.checkedAt||Date.now()-rankingMonitor.checkedAt>=7200000};
 }
