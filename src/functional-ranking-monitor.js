@@ -49,7 +49,7 @@ export function renderRankingMonitor(monitor={},totals=[],now=Date.now()){
     '<p>Última publicação do ranking consolidado · '+esc(date(publication))+'</p>'+
     (!Number.isFinite(publication)&&Number.isFinite(cutoff)?'<p>Dados consolidados até '+esc(date(cutoff))+'</p>':'')+
     '<p>Última verificação · '+esc(date(checked))+' · '+esc(status)+'</p>'+
-    '<p>O tempo vai da gravação na origem à publicação no ranking. Verificação sob demanda. O resultado da verificação pode ser reutilizado por até 2 horas.</p><ul>'+lines+
+    '<p>O tempo vai da gravação na origem à publicação no ranking. Com a classificação visível, o aplicativo confere automaticamente os lançamentos confirmados.</p><ul>'+lines+
     '<li><strong>Contribuições, ações e Educação Continuada</strong><span>Crédito e saldo gravados juntos · último lançamento consultado neste grupo · '+esc(date(latestDirect))+'</span></li>'+
     '<li><strong>Convocações e atividades obrigatórias</strong><span>Consulta direta à Comunicação · última leitura · '+esc(date(now))+'</span></li></ul></details>';
 }

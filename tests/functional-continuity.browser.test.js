@@ -83,6 +83,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   'functional-client.js':`
     export async function readFunctionalActivityRanking({group,subjectUid}){
      window.rankingReads=(window.rankingReads||0)+1;
+     if(window.failOnce){window.failOnce=false;throw Error('timeout');}
      window.requestedGroup=group;
      if(subjectUid&&new URLSearchParams(location.search).has('paused')){
       const row=(label,day)=>({label,points:1,when:'2026-11-'+day+'T13:00:00Z'});
@@ -93,8 +94,9 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
        {source:'FG',entries:[row('Conferência do Checklist',20),{...row('Ausência ou atraso registrado no Checklist',19),points:-1}]}
       ]};
      }
+     if(subjectUid&&window.newEntry)return {sections:[{source:'FG',entries:[{label:'Crédito confirmado ao vivo',points:1,when:'2026-12-23T13:00:00Z'}]}]};
      if(subjectUid)return {sections:[{source:'FC',entries:[{label:'Débito mensal por registros de ocorrências',points:-5,occurrenceCount:0,occurrenceMonth:'2026-12'}]}]};
-     return {rows:['fixture','other'].map(uid=>({uid,institutionalGroup:group,total:7,obligationCredits:[]})),rules:[],totals:[],canInspectAllActivityScores:window.canInspect};
+     return {rows:['fixture','other'].map(uid=>({uid,institutionalGroup:group,total:window.points?.[uid]??7,obligationCredits:[]})),rules:[],totals:[],canInspectAllActivityScores:window.canInspect};
     }
     export function refreshFunctionalOverview(){}
     export function refreshFunctionalRanking(){return Promise.resolve();}
@@ -116,7 +118,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    const file=id.match(/\/src\/([^/?]+\.js)$/)?.[1];
    if(file==='functional-ui.js')return readFileSync(id,'utf8')
     .replace(/import .* from 'firebase\/auth';/,"const onAuthStateChanged=()=>()=>{};")
-    .replace(/import .* from 'firebase\/firestore';/,`const doc=(_,c)=>c,onSnapshot=()=>()=>{},getDocFromServer=async c=>({exists:()=>c==='functionalProfiles',data:()=>({uid:'fixture',sources:{}})});`);
+    .replace(/import .* from 'firebase\/firestore';/,`const doc=(_,c)=>c,onSnapshot=(c,cb)=>{if(typeof cb!=='function')return ()=>{};const map=window.liveScores??=new Map();const emit=n=>cb({metadata:{},data:()=>({updatedAt:n})});map.set(c,emit);emit(1);return ()=>map.delete(c)},getDocFromServer=async c=>({exists:()=>c==='functionalProfiles',data:()=>({uid:'fixture',sources:{}})});`);
    return stubs[file]??null;
   },configureServer(server){
    server.middlewares.use((req,res,next)=>{
@@ -198,10 +200,35 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   assert.equal(await page.locator('[data-fk-source="dosimetry"]').count(),0);
   assert.equal(await card.getAttribute('aria-expanded'),'true');
   assert.equal(await page.evaluate(()=>window.rankingReads),2);
+  await page.evaluate(()=>{
+   window.points={fixture:8,other:7};
+   window.newEntry=true;
+   window.liveScores.get('functionalContributionTotals')(2);
+   window.liveScores.get('functionalContributionTotals')(2);
+  });
+  await page.waitForFunction(()=>document.querySelector('[data-activity-banner]').textContent.includes('Crédito confirmado ao vivo'));
+  assert.equal(await card.getAttribute('aria-expanded'),'true');
+  assert.equal(await page.evaluate(()=>window.rankingReads),4);
   await tap('.functional-detail-back');
   await page.locator('[data-fk-activity-person]').waitFor();
+  const own=page.locator('[data-fk-activity-person="fixture"]');
+  assert.match(await own.getAttribute('aria-label'),/1º lugar.*8 pontos/);
+  await page.evaluate(()=>{
+   window.points.other=12;
+   window.liveScores.get('functionalPerformance')(3);
+  });
+  await page.waitForFunction(()=>document.querySelector('[data-fk-activity-person]').getAttribute('aria-label').includes('2º lugar'));
+  assert.equal(await page.locator('.functional-ranking-points').first().innerText(),'12 pontos');
+  await page.evaluate(()=>{window.points.fixture=13;});
+  await page.waitForFunction(()=>document.querySelector('.functional-ranking-points')?.textContent==='13 pontos',null,{timeout:22000});
+  await page.evaluate(()=>{window.failOnce=true;window.liveScores.get('functionalPerformance')(4);});
+  await page.locator('[data-ranking-retry]').waitFor();
+  assert.equal(await page.locator('.functional-ranking-points').first().innerText(),'13 pontos');
+  await page.evaluate(()=>{window.points.fixture=14;window.liveScores.get('functionalPerformance')(5);});
+  await page.waitForFunction(()=>document.querySelector('.functional-ranking-points')?.textContent==='14 pontos');
   await tap('.functional-detail-back');
   await page.locator('[data-ranking-chooser]').waitFor();
+  assert.equal(await page.evaluate(()=>window.liveScores.size),0);
   await tap('.functional-detail-back');
   await page.locator('[data-fk-topics]').waitFor();
   assert.equal(await page.locator('[data-fk-final-actions]').count(),0);

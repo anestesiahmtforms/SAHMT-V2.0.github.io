@@ -1000,14 +1000,179 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const back=detailDialog.querySelector('.functional-detail-back');
     const listing=()=>current()&&selected!=='';
     const buttons=body.querySelector('.functional-ranking-groups');
+    // Watch authorized FK documents. Other projects (including FF) publish
+    // independently, so also reconcile while this specific view is visible.
+    let stopLive=()=>{},busy=false,personId='',detailMarkup='',listMarkup='';
+    function watchRanking(){
+      stopLive();
+      const page=root.ownerDocument,win=page.defaultView;
+      if(!win)return;
+      let timer,controller,queued=false,closed=false,failures=0;
+      const watches=[];
+      const group=selected;
+      const allowed=()=>!closed&&listing()&&selected===group&&!page.hidden&&win.navigator.onLine!==false&&
+        (!folderControls||['funcional','desempenho-atividades',sourceFolders.performance].every(id=>folderControls.automatic(id)));
+      function schedule(ms){
+        clearTimeout(timer);
+        if(allowed())timer=setTimeout(reconcile,ms);
+      }
+      function changed(){
+        if(controller){queued=true;return;}
+        schedule(180);
+      }
+      function pause(){
+        clearTimeout(timer);
+        controller?.abort();
+        for(const off of watches.splice(0))off();
+      }
+      function subscribe(){
+        if(!allowed()||watches.length)return;
+        const target=personId||uid;
+        for(const collection of ['functionalContributionTotals',...(group==='team'&&activityGroup==='team'?['functionalPerformance']:[])]){
+          let initial=true,previous;
+          try{
+            watches.push(onSnapshot(doc(getFunctionalFirestore(),collection,target),snapshot=>{
+              if(!allowed()||snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
+              const row=snapshot.data();
+              const key=JSON.stringify([row?.updatedAt,row?.total,row?.cents]);
+              if(!initial&&key!==previous)changed();
+              initial=false;
+              previous=key;
+            },()=>{}));
+          }catch{/* Reconciliation is independently authorized. */}
+        }
+      }
+      function resume(){
+        pause();
+        if(allowed()){subscribe();changed();}
+      }
+      async function reconcile(){
+        if(!allowed())return pause();
+        if(busy||controller){queued=true;schedule(600);return;}
+        queued=false;
+        const turn=controller=new AbortController();
+        const valid=()=>allowed()&&!turn.signal.aborted&&controller===turn;
+        try{
+          const {native,ff}=await waitWithTimeout(readGroupRanking(group,valid,turn.signal,{force:true}),30000,'FK_RANKING_TIMEOUT',turn.signal);
+          if(!valid())return;
+          if(native.rankingMonitor?.stage==='error'||native.rankingMonitor?.stage==='waiting')throw Error('FK_REFRESH_PENDING');
+          const next=rankGroup(native,ff,group);
+          const inspect=administrator&&native.canInspectAllActivityScores===true;
+          const person=personId&&next.find(row=>row.uid===personId);
+          if(personId&&(!person||personId!==uid&&!inspect)){
+            detailDialog.close();
+            return;
+          }
+          paintList(native,next,inspect,group);
+          if(person){
+            const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent:valid,fast:true,signal:turn.signal}),
+              25000,'FK_RANKING_TIMEOUT',turn.signal);
+            if(!valid())return;
+            paintDetails(person,data.sections);
+          }
+          failures=0;
+          body.querySelector('[data-ranking-retry]')?.remove();
+        }catch(error){
+          if(!valid())return;
+          if(/DENIED|FORBIDDEN|SESSION_CHANGED/.test(error?.message)){detailDialog.close();return;}
+          failures++;
+          if(!body.querySelector('[data-ranking-retry]')){
+            const notice=page.createElement('p');
+            notice.dataset.rankingRetry='';
+            notice.setAttribute('role','status');
+            notice.textContent='Últimos dados disponíveis. Tentando reconectar…';
+            (showingPerson?content:result).append(notice);
+          }
+        }finally{
+          turn.abort();
+          controller=null;
+          schedule(queued?300:Math.min(60000,15000*2**failures));
+        }
+      }
+      page.addEventListener('visibilitychange',resume);
+      win.addEventListener('online',resume);
+      win.addEventListener('offline',pause);
+      win.addEventListener('pageshow',resume);
+      win.addEventListener('pagehide',pause);
+      stopLive=()=>{
+        closed=true;
+        pause();
+        page.removeEventListener('visibilitychange',resume);
+        win.removeEventListener('online',resume);
+        win.removeEventListener('offline',pause);
+        win.removeEventListener('pageshow',resume);
+        win.removeEventListener('pagehide',pause);
+      };
+      subscribe();
+      schedule(15000);
+    }
+    function paintList(native,next,inspect,group){
+      rows=next;
+      canInspectAllActivityScores=inspect;
+      const list=renderActivityRanking(rows,ids[group],uid,inspect);
+      const monitorOpen=result.querySelector?.('.functional-ranking-monitor')?.open;
+      const confirmed=native.liveChecklist?'<p role="status">Checklist atualizado com os lançamentos confirmados.</p>':native.confirmedAt?'<p role="status">Classificação de '+escapeHtml(formatDisplayDateTime(native.confirmedAt))+
+        (native.refreshNeeded?' · Atualizando…':'')+'</p>':'';
+      const markup=reloadButton+confirmed+renderRankingMonitor(native.rankingMonitor,native.totals)+list;
+      if(listMarkup===markup)return;
+      const existing=result.querySelector?.('.functional-activity-ranking');
+      if(existing&&listMarkup.endsWith(list)&&list.startsWith('<ol')){
+        const template=root.ownerDocument.createElement('template');
+        template.innerHTML=markup;
+        const updated=template.content.querySelector('.functional-ranking-monitor');
+        if(monitorOpen)updated.open=true;
+        const old=result.querySelector('.functional-ranking-monitor');
+        if(old&&old.outerHTML!==updated.outerHTML){
+          const focused=old.contains(root.ownerDocument.activeElement);
+          old.replaceWith(updated);
+          if(focused)updated.querySelector('summary').focus({preventScroll:true});
+        }
+        const status=result.querySelector('[role=status]'),nextStatus=template.content.querySelector('[role=status]');
+        if(status&&!nextStatus)status.remove();
+        else if(nextStatus&&!status)updated.before(nextStatus);
+        else if(status&&status.outerHTML!==nextStatus.outerHTML)status.replaceWith(nextStatus);
+        listMarkup=markup;
+        return;
+      }
+      const top=body.scrollTop,focused=root.ownerDocument.activeElement?.dataset?.fkActivityPerson;
+      listMarkup=markup;
+      result.innerHTML=markup;
+      const monitor=result.querySelector?.('.functional-ranking-monitor');
+      if(monitor&&monitorOpen)monitor.open=true;
+      if(personId||focused){
+        const button=Array.from(result.querySelectorAll?.('[data-fk-activity-person]')||[]).find(el=>el.dataset.fkActivityPerson===(personId||focused));
+        if(personId&&button)memberButton=button;
+        else button?.focus({preventScroll:true});
+      }
+      body.scrollTop=top;
+    }
+    function paintDetails(person,sections){
+      const markup=renderRankingActivityDetails(person,sections);
+      if(detailMarkup===markup)return;
+      const top=body.scrollTop;
+      const expanded=new Set(Array.from(content.querySelectorAll?.('.fk-topic-button[aria-expanded=true]')||[],b=>b.firstElementChild.textContent));
+      if(detailMarkup)recentReceipts.clear();
+      detailMarkup=markup;
+      content.innerHTML=markup;
+      for(const button of content.querySelectorAll?.('.fk-topic-button')||[]){
+        if(expanded.has(button.firstElementChild.textContent)){
+          button.setAttribute('aria-expanded','true');
+          button.parentElement.nextElementSibling.hidden=false;
+          if(button.parentElement.nextElementSibling.querySelector('[data-fk-survey-receipts]'))toggleParticipation(button);
+        }
+      }
+      body.scrollTop=top;
+    }
     let groupButton;
     function returnToGroups(event){
       if(!listing())return;
       if(directEntry&&!showingPerson)return;
       event.preventDefault();
+      stopLive();busy=false;personId='';
       reading?.abort();
       if(showingPerson){
         showingPerson=false;
+        watchRanking();
         surveySubject=null;
         detailRequest++;
         name.textContent='';
@@ -1050,6 +1215,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         if(button.disabled||!current()||selected)return;
         groupButton=button;
         selected=group;
+        listMarkup='';
+        watchRanking();
         rows=[];
         chooser.hidden=true;
         result.hidden=false;
@@ -1070,6 +1237,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(refresh){
         if(!refresh.disabled&&listing()&&!showingPerson){
           refresh.disabled=true;
+          watchRanking();
           void load();
         }
         return;
@@ -1082,6 +1250,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(!person||(!canInspectAllActivityScores&&person.uid!==uid)||!listing()||showingPerson)return;
       const target=++detailRequest,group=selected;
       showingPerson=true;
+      request++;
+      personId=person.uid;detailMarkup='';busy=true;
+      watchRanking();
       memberButton=button;
       savedScroll=body.scrollTop;
       result.hidden=true;
@@ -1106,18 +1277,19 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent,fast:true,signal:reading.signal}),
           25000,'FK_RANKING_TIMEOUT',reading.signal);
         if(isCurrent()){
-          content.innerHTML=renderRankingActivityDetails(person,data.sections);
+          paintDetails(person,data.sections);
         }
       }catch{
         if(isCurrent()){
           reading?.abort();
           content.innerHTML=renderRankingActivityDetails(person,[],{available:false})+'<p>O extrato consolidado está indisponível neste momento.</p>';
         }
-      }
+      }finally{if(isCurrent())busy=false;}
     }
     if(!detailDialog.open)detailDialog.showModal();
     else title.focus({preventScroll:true});
     stopRanking=()=>{
+      stopLive();
       surveySubject=null;
       reading?.abort();
       name.textContent='';
@@ -1131,6 +1303,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(directEntry)buttons.querySelector('button')?.click();
     async function load(force=true){
       if(!listing())return;
+      busy=true;listMarkup='';
       const revision=++request,group=selected;
       const isCurrent=()=>listing()&&revision===request&&group===selected;
       try{
@@ -1142,17 +1315,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const {native,ff}=await waitWithTimeout(readGroupRanking(group,isCurrent,controller.signal,{force}),
           force?25000:12000,'FK_RANKING_TIMEOUT',controller.signal);
         if(!isCurrent()||showingPerson)return;
-        function display(native){
-          rows=rankGroup(native,ff,group);
-          canInspectAllActivityScores=administrator&&native.canInspectAllActivityScores===true;
-          const monitorOpen=result.querySelector?.('.functional-ranking-monitor')?.open;
-          const confirmed=native.liveChecklist?'<p role="status">Checklist atualizado com os lançamentos confirmados.</p>':native.confirmedAt?'<p role="status">Classificação de '+escapeHtml(formatDisplayDateTime(native.confirmedAt))+
-            (native.refreshNeeded?' · Atualizando…':'')+'</p>':'';
-          result.innerHTML=reloadButton+confirmed+renderRankingMonitor(native.rankingMonitor,native.totals)+
-            renderActivityRanking(rows,ids[group],uid,canInspectAllActivityScores);
-          const monitor=result.querySelector?.('.functional-ranking-monitor');
-          if(monitor&&monitorOpen)monitor.open=true;
-        }
+        const display=value=>paintList(value,rankGroup(value,ff,group),administrator&&value.canInspectAllActivityScores===true,group);
         display(native);
         if(native.refreshNeeded){
           const valid=()=>isCurrent()&&!showingPerson;
@@ -1176,7 +1339,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         result.innerHTML=reloadButton+'<p role="status">'+(error?.message==='FK_RANKING_TIMEOUT'
           ?'A consulta demorou mais que o esperado. Toque em Recarregar lista para tentar novamente.'
           :'Não foi possível carregar a pontuação.')+'</p>';
-      }
+      }finally{if(isCurrent())busy=false;}
     }
   }
   function formAvailable(key) {
