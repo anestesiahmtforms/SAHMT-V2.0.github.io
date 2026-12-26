@@ -35,7 +35,7 @@ const whatsappMessage=card=>card.kind==='BIRTHDAY'
  ?`Feliz aniversário, ${phrase(card.names)}! ${card.message}`
  :`${card.title} ${phrase(card.names)}! ${card.message}`;
 
-export function mountBirthdayBanner({getSession,isCurrent,request,requestWhatsApp,requestCardWhatsApp,now=Date.now}){
+export function mountBirthdayBanner({getSession,isCurrent,request,requestPrivate,requestWhatsApp,requestCardWhatsApp,now=Date.now}){
  const user=getSession()?.user;
  if(!eligible(getSession()))return ()=>{};
  const current=()=>!disposed&&isCurrent()&&getSession()?.user===user&&eligible(getSession());
@@ -49,7 +49,9 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestWhatsAp
   observer?.disconnect();observer=null;
   if(dialog){dialog.close();dialog.remove();dialog=null;}
  }
- function findNextCard(){return queue.find(card=>!closed(card.id));}
+ let personal;
+ const privateLoad=new AbortController();
+ function findNextCard(){return personal&&!closed(personal.id)?personal:queue.find(card=>!closed(card.id));}
  function presentNext(){
   if(!current()||dialog||document.hidden)return;
   const card=findNextCard();if(card)present(card);
@@ -81,7 +83,15 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestWhatsAp
   dialog.querySelector('.birthday-x').addEventListener('click',dismiss);
   dialog.querySelector('.birthday-leave').addEventListener('click',dismiss);
   const whatsappButton=dialog.querySelector('.birthday-whatsapp'),whatsappStatus=dialog.querySelector('.birthday-whatsapp-status');
-  whatsappButton.addEventListener('click',async()=>{
+  const birthday=card.kind==='BIRTHDAY';
+  if(birthday){
+   dialog.querySelector('.birthday-x').remove();
+   dialog.querySelector('.birthday-leave').remove();
+   whatsappButton.textContent='ENVIE UMA MENSAGEM';
+   whatsappButton.autofocus=true;
+  }
+  if(card===personal){whatsappButton.remove();whatsappStatus.remove();}
+  else whatsappButton.addEventListener('click',async()=>{
    if(!current()||!dialog?.isConnected||whatsappButton.disabled)return;
    whatsappButton.disabled=true;whatsappStatus.textContent='Preparando a mensagem…';
    let popup;try{popup=window.open('about:blank','_blank');}catch{}
@@ -100,6 +110,15 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestWhatsAp
     }catch{fallback=true;}
    }else target=shareUrl();
    if(!target)target=shareUrl();
+   if(!current()||shownCard!==card||!whatsappButton.isConnected){popup?.close();return;}
+   if(birthday){
+    dismiss();
+    if(popup&&!popup.closed){
+     try{popup.opener=null;popup.location.replace(target);return;}catch{popup.close();}
+    }
+    window.location.assign(target);
+    return;
+   }
    if(popup){popup.opener=null;try{popup.location.replace(target);}catch{popup.close();fallback=true;}}
    else fallback=true;
    whatsappStatus.textContent=fallback?'Escolha o contato no WhatsApp. Revise a mensagem antes de enviar.'
@@ -108,7 +127,7 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestWhatsAp
    if(fallback){const link=document.createElement('a');link.href=target;link.target='_blank';link.rel='noopener noreferrer';link.textContent='ABRIR WHATSAPP';whatsappStatus.append(' ',link);}
    whatsappButton.disabled=false;
   });
-  dialog.addEventListener('cancel',event=>{event.preventDefault();dismiss();});
+  dialog.addEventListener('cancel',event=>{event.preventDefault();if(!birthday)dismiss();});
   document.body.append(dialog);dialog.showModal();
  }
  function normalizedFeed(result,day,open){
@@ -152,9 +171,16 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestWhatsAp
  window.addEventListener('pageshow',resume);
  window.addEventListener('online',resume);
  window.addEventListener('storage',storage);
+ if(requestPrivate&&getSession().accountMode==='team'){
+  void requestPrivate(AbortSignal.any([privateLoad.signal,AbortSignal.timeout(20000)])).then(value=>{
+   if(!current()||getSession().accountMode!=='team')return;
+   personal=manualCardFromFeed(value);
+   presentNext();
+  }).catch(()=>{ /* Public cards remain independent of private delivery. */ });
+ }
  void update();
  return ()=>{
-  disposed=true;clearTimeout(timer);controller?.abort();hide();
+  disposed=true;privateLoad.abort();clearTimeout(timer);controller?.abort();hide();
   document.removeEventListener('visibilitychange',resume);
   window.removeEventListener('pageshow',resume);
   window.removeEventListener('online',resume);

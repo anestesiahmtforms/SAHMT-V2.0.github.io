@@ -5651,8 +5651,8 @@ function releaseExpiredBirthdayBanner(){
 }
 async function showHomeBirthdays(current){
   if(deployment.target!=='FA'||!fcProfessionalRegistrationEnabled||homeBirthdayBanner)return;
-  const user=session.user;
-  const isCurrent=()=>currentRoute()==='home'&&session.user===user&&session.status==='signed-in'&&
+  const user=session.user,mode=session.accountMode;
+  const isCurrent=()=>currentRoute()==='home'&&session.accountMode===mode&&session.user===user&&session.status==='signed-in'&&
     user?.emailVerified===true&&session.profile?.uid===user.uid&&session.profile.active===true&&
     session.profile.access===true&&!session.offline&&!session.validatingProfile&&!session.profileFailureCode;
   const {mountBirthdayBanner}=await import('./birthday-banner.js');
@@ -5662,6 +5662,12 @@ async function showHomeBirthdays(current){
     return callRegistrationApi({...options,kind:'professional',action,input});
   };
   const stop=mountBirthdayBanner({getSession:()=>session,isCurrent,
+    requestPrivate:mode==='team'&&Date.now()<Date.parse('2027-01-03T03:00:00Z')?async signal=>{
+      const {fiControlRequest}=await import('./fi-control-client.js');
+      if(!isCurrent()||signal.aborted)return null;
+      const result=await fiControlRequest('cards.private',{},user.uid,{signal});
+      return isCurrent()?result.card:null;
+    }:null,
     request:options=>callBirthdayApi('BIRTHDAYS_TODAY',{},options),
     requestWhatsApp:options=>callBirthdayApi('BIRTHDAY_WHATSAPP',{token:options.token},options),
     requestCardWhatsApp:options=>callBirthdayApi('CARD_WHATSAPP',{cardId:options.cardId,token:options.token},options)

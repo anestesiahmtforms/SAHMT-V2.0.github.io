@@ -25,10 +25,19 @@ import {analysisActionSources,createAnalysisActions} from './analysis-actions.js
 import {createManagementTaskApproval,managementTaskActions,managementTaskCollections} from './management-task-approval.js';
 const origin='https://anestesiahmtforms.github.io';
 const isAdmin=actor=>actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true;
+// Separate mailbox for a private test. Never include it in the shared birthday feed.
+export async function privateTeamCard(store,viewer,now,mode){
+ if(mode!=='team'||!viewer?.uid||!isAdmin(viewer))return {card:null};
+ const item=await store.get('fiControlConfig','privateTeamPraise');
+ if(item?.uid!==viewer.uid||item.mode!=='team'||item.kind!=='PRIDE'||
+    !Number.isSafeInteger(item.expiresAt)||item.expiresAt<=now||!Number.isSafeInteger(item.sentAt)||item.sentAt>now)return {card:null};
+ const {cardId:id,title,message,name}=item;
+ return {card:{id,title,message,names:[name],templateId:'pride-colors'}};
+}
 const publicControlActions=new Set(['search','service.status']);
 // This optional request scope can only remove authority from a verified account.
 // Explicit opt-in keeps newly added and delegated operations out of team mode.
-const teamActions=new Set(['participation.read','service.status','actions.finalList','actions.acknowledge',
+const teamActions=new Set(['cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
  'activity.read','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
  'satisfaction.open','satisfaction.quarter.list','satisfaction.phaseStatus',
  'satisfaction.answer','satisfaction.ack','satisfaction.comment']);
@@ -229,7 +238,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const activity=!pilotRoute&&body.action==='activity.read';
    const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
    const satisfaction=!pilotRoute&&(satisfactionActions.has(body.action)||planningActions.includes(body.action));
-   const options=quiz||activity||satisfaction||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   const options=quiz||activity||satisfaction||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
     if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);
@@ -241,6 +250,10 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    if(activity&&rt)options.onVerified=rt.activity.prepare;
    const verified=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
    const actor=body.accountMode==='team'?participantActor(verified,body.action,pilotRoute):verified;
+   if(!pilotRoute&&body.action==='cards.private'){
+    if(!actor?.participantOnly||!isAdmin(verified)||Object.keys(body.input).length)throw fiError('FI_FORBIDDEN',403);
+    return json(await privateTeamCard(rt.store,verified,receivedAt,body.accountMode));
+   }
    if(!pilotRoute&&body.action==='participation.change'){
     if(!actor||!isAdmin(actor))throw fiError('FI_FORBIDDEN',403);
     return json(await changeParticipation(rt.participationDb,rt.projections.FA,actor,body.input,Date.now,rt.store));

@@ -62,16 +62,18 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
    (await dialog.locator('.birthday-names').boundingBox()).height-1);
   assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   if(process.env.BIRTHDAY_PREVIEW)await page.screenshot({path:'.local-preview/birthday-mobile.png'});
+  assert.equal(await dialog.locator('button').count(),1);
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.count(),1);
   const multiPopup=page.waitForEvent('popup');
-  await dialog.getByRole('button',{name:'ENVIAR MENSAGEM!'}).click();
+  await dialog.getByRole('button',{name:'ENVIE UMA MENSAGEM'}).click();
   const multiWindow=await multiPopup;
   await multiWindow.waitForURL(url=>['wa.me','api.whatsapp.com'].includes(url.hostname),{waitUntil:'commit'});
   assert.equal(new URL(multiWindow.url()).searchParams.get('text')?.includes('Maria Clara de Albuquerque')&&
    new URL(multiWindow.url()).searchParams.get('text')?.includes('João Francisco dos Santos'),true);
-  assert.match(await dialog.locator('.birthday-whatsapp-status').innerText(),/digite @ para marcar/);
+  assert.equal(await dialog.count(),0);
   assert.equal(await page.evaluate(()=>window.whatsappRequests),0);
   await multiWindow.close();
-  await page.getByRole('button',{name:'Sair'}).click();
   await page.evaluate(()=>window.start('one'));
   assert.equal(await dialog.count(),0);
   assert.equal(await page.evaluate(()=>window.calls),3);
@@ -85,7 +87,7 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
   await dialog.waitFor({timeout:5000});
   if(process.env.BIRTHDAY_PREVIEW)await page.screenshot({path:'.local-preview/birthday-desktop.png'});
   const directPopup=page.waitForEvent('popup');
-  await dialog.getByRole('button',{name:'ENVIAR MENSAGEM!'}).click();
+  await dialog.getByRole('button',{name:'ENVIE UMA MENSAGEM'}).click();
   const directWindow=await directPopup;
   await directWindow.waitForURL(url=>['wa.me','api.whatsapp.com'].includes(url.hostname),{waitUntil:'commit'});
   const directUrl=new URL(directWindow.url());
@@ -93,9 +95,8 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
   assert.match(directUrl.searchParams.get('text')||'',/Feliz aniversário, Maria Clara de Albuquerque!/);
   assert.equal(await page.evaluate(()=>window.whatsappRequests),1);
   assert.equal(await page.evaluate(()=>window.whatsappToken),'birthday-token-single-1');
-  assert.match(await dialog.locator('.birthday-whatsapp-status').innerText(),/Conversa aberta no WhatsApp/);
+  assert.equal(await dialog.count(),0);
   await directWindow.close();
-  await page.getByRole('button',{name:'Fechar homenagem'}).click();
   await page.clock.fastForward(17*3600000);
   assert.equal(await dialog.count(),0);
   await page.clock.fastForward(23*3600000+200);
@@ -150,6 +151,27 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
   await dialog.waitFor({timeout:5000});
   assert.match(await dialog.locator('.birthday-names div').first().innerText(),/Ana no fim do dia/);
   assert.equal(await page.evaluate(()=>window.calls>=1),true);
+  await page.evaluate(async()=>{
+   window.stopNotice();
+   const {mountBirthdayBanner}=await import('/src/birthday-banner.js');
+   window.privateCalls=0;
+   window.asMode=mode=>{
+    window.stopNotice?.();
+    const session={status:'signed-in',accountMode:mode,user:{uid:'demo',emailVerified:true},profile:{uid:'demo',active:true,access:true}};
+    window.stopNotice=mountBirthdayBanner({getSession:()=>session,isCurrent:()=>true,request:async()=>({}),requestPrivate:async()=>{
+     window.privateCalls++;
+     return {id:'private-praise-1234',title:'Teste privado',names:['Pessoa'],templateId:'pride-colors',message:'Teste de entrega.'};
+    }});
+   };
+   window.asMode('administrator');
+  });
+  assert.equal(await page.evaluate(()=>window.privateCalls),0);
+  await page.evaluate(()=>window.asMode('team'));
+  await dialog.waitFor({timeout:3500});
+  assert.equal(await dialog.locator('.birthday-whatsapp').count(),0);
+  await dialog.locator('.birthday-leave').click();
+  await page.evaluate(()=>window.asMode('team'));
+  assert.equal(await dialog.count(),0);
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await vite.close();}
 });
