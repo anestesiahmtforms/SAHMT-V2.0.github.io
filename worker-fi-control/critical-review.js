@@ -115,13 +115,15 @@ async function surveyAnalysis(fk,plans,row,blocks){
  // Specific themes only belong to the reviewed 2026 report. Do not reuse
  // last year's findings as the diagnosis for a new collection.
  const known=historical&&year===2026&&measured&&c.sourceRevision===row.revision&&row.masterCycle?.diagnosis;
- const problems=known?surveyPrompts[key]:
+ const problems=row.customerStats?.length?row.customerStats.map(({label,no})=>problem(label+' · '+no+' respostas negativas',
+   no?'Verificar em que momento do atendimento surgem as dificuldades.':'Preservar as práticas atuais e acompanhar a próxima coleta.',
+   'Como confirmar a percepção do paciente sobre '+label.toLowerCase()+'?')):known?surveyPrompts[key]:
    [problem('Verificar a distribuição das respostas sobre '+metric.metric.toLocaleLowerCase('pt-BR'),
     'A composição do grupo ou a época da coleta podem ter influenciado as respostas.',
     'As perguntas e a composição da equipe foram comparáveis entre as coletas?')];
  return {period,result,target,name:blocks.find(b=>b.type==='title')?.text||metric.name,
   comparison:[comparison,note].filter(Boolean).join(' '),problems,
-  criterion:known?({
+  criterion:(known||row.customerStats)?({
    customer:'A ordem segue o número de respostas negativas por quesito. Uma pessoa pode ter assinalado mais de uma dificuldade.',
    epidemiological:'Os dois temas têm a mesma frequência. As pausas vêm primeiro porque a equipe pode discutir a organização dos turnos diretamente.',
    climate:'A prioridade é a dimensão com menor média. A comparação considera também a proporção de respostas favoráveis.',

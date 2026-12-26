@@ -27,7 +27,7 @@ test('Indicadores mostram todas as evidências, com índice e faixas sem contage
   await page.route('**/*',route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>'+css+'</style><main></main><script type="module">import {attachYearPicker} from "/year-picker.js";import {mountIndicator} from "/index.js";mountIndicator(document.querySelector("main"),{attachYearPicker,signal:new AbortController().signal,isCurrent:()=>true,request:async()=>({blocks:'+JSON.stringify(blocks)+',comments:[],actions:[],question:{prompt:"Qual prioridade?",options:["A","B","C","D","E"],id:"q"}})},[["climate","Clima"]]);</script></html>'});
-    if(['/index.js','/report.js','/improvement.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
+    if(['/index.js','/report.js','/improvement.js','/survey-fields.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
     if(path==='/year-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync('src/year-picker.js')});
     return route.abort();
   });
@@ -93,7 +93,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
    if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+readFileSync('src/styles.css','utf8')+'\n'+css+'</style>'+
     '<div class="app-shell"><main class="main-content"><section class="module-view panel"><div id="module-content" class="module-content"><div id="panel"></div></div></section></main></div>'+
     '<script type="module">import {attachYearPicker} from "/year-picker.js";import {mount} from "/index.js";mount(document.getElementById("panel"),{uid:'+JSON.stringify(actor)+',attachYearPicker,signal:new AbortController().signal,isCurrent:()=>true,request:async(a,i)=>{const r=await localRequest(a,i);if(r.error)throw Object.assign(Error(),{code:r.error});return r;}})</script></html>'});
-   if(['/index.js','/report.js','/improvement.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
+   if(['/index.js','/report.js','/improvement.js','/survey-fields.js'].includes(path))return route.fulfill({contentType:'text/javascript',body:readFileSync('src/modules/satisfacao-cliente'+path)});
     if(path==='/year-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync('src/year-picker.js')});
    return route.abort();
   });
@@ -493,7 +493,7 @@ test('Banner conjunto em tela pequena abre as quatro edições corretas e acompa
       addEventListener('hashchange',show);
       location.hash=phaseOneHash(phaseOneBundle,'activity-synthetic');
     </script></html>`});
-    if(/^\/(?:src\/year-picker|src\/phase-one-link|communication\/phase-one|src\/modules\/(?:indicadores-pessoas|satisfacao-cliente)\/(?:index|report|improvement))\.js$/.test(path))
+    if(/^\/(?:src\/year-picker|src\/phase-one-link|communication\/phase-one|src\/modules\/(?:indicadores-pessoas|satisfacao-cliente)\/(?:index|report|improvement|survey-fields))\.js$/.test(path))
       return route.fulfill({contentType:'text/javascript',body:readFileSync(path.slice(1))});
     return route.abort();
   });
@@ -522,4 +522,47 @@ test('Banner conjunto em tela pequena abre as quatro edições corretas e acompa
   assert.equal(await page.locator('.sat-indicators .sat-completed').count(),4);
   assert.equal(await page.locator('.sat-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   assert.deepEqual(errors,[]);
+});
+
+test('Dados semestrais · escolha do gestor, lançamento e retorno',async t=>{
+ for(const [engine,width] of [[chromium,1280],[webkit,360]]){
+  const browser=await engine.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width,height:720}});
+  page.setDefaultTimeout(6000);
+  await page.route('**/*',route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path==='/')return route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>${css}</style><main></main>
+   <script type="module">
+    import {attachYearPicker} from '/src/year-picker.js';
+    import {mount} from '/src/modules/satisfacao-cliente/index.js';
+    mount(document.querySelector('main'),{customerEntry:true,attachYearPicker,signal:new AbortController().signal,isCurrent:()=>true,request:async(_,input)=>{
+     if(input.mode==='access')return {allowed:[1,2]};
+     if(input.mode==='read')return {admin:true,people:[{uid:'a',name:'Gestor'}],published:false,version:0};
+     window.last=input;return {};
+    }});
+   </script>`});
+   if(/^\/src\/(?:year-picker|modules\/satisfacao-cliente\/(?:index|improvement|report|survey-fields))\.js$/.test(path))
+    return route.fulfill({contentType:'text/javascript',body:readFileSync(path.slice(1))});
+   return route.abort();
+  });
+  await page.goto('http://localhost/');
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  await click('DADOS');
+  await click('Segundo semestre');
+  await page.locator('select').selectOption('a');
+  await click('Salvar gestor');
+  assert.equal(await page.evaluate(()=>window.last.uid),'a');
+  const form=page.locator('.sat-entry');
+  assert.ok(await form.evaluate(f=>f.scrollWidth<=f.clientWidth+1));
+  const fields=form.locator('input');
+  const values=['2026-07-01','2026-09-01',10,7,2,1,0,10,9,8,0,0,0,0,0,0];
+  for(const [i,v] of values.entries())await fields.nth(i).fill(String(v));
+  page.on('dialog',d=>d.accept());
+  await click('Gerar relatório e publicar a Fase I');
+  await page.locator('.sat-data-button').waitFor();
+  assert.equal(await page.evaluate(()=>window.last.version),1);
+  assert.equal(await page.evaluate(()=>window.last.mode),'publish');
+  await browser.close();
+ }
 });

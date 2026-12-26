@@ -14,7 +14,9 @@ import {createPhaseChecks,phaseChecks} from './phase-one.js';
 const indicatorTitles={epidemiological:'Perfil Epidemiológico',climate:'Pesquisa de Clima Organizacional',stress:'Avaliação de Estresse'};
 const periods='functionalSatisfaction', reports='functionalSatisfactionReports', receipts='functionalSatisfactionReceipts';
 export const satisfactionCollections=[periods,reports,receipts,plans,'functionalScoringRules','functionalPerformanceRuntime','functionalContributionScores','functionalContributionTotals'];
+import {customerData} from './customer-data.js';
 const actions={
+  collection:['mode','version','published','uid','data'],
   closePhase:['version'],retryAnalysis:['version'],groupGrade:['version','points','ruleVersion'],
   saveImprovements:['version','extra','deadline','outcome'],finalize:['version','extra','deadline','outcome'],
   answer:['questionId','choice'],question:['prompt','options','correct','explanation','version'],
@@ -190,6 +192,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
     }
     const stateKey=[periods,period],receiptKey=[receipts,hash(period,uid)];
     const canManage=row=>mayManage(row,actor,admin);
+    if(op==='collection')return customerData({actor,admin,input,fk,plans,people,member,guard,ai,clock});
     if(op==='open'){
       const [row,report,receipt]=await fk.getMany([stateKey,[reports,period],...reviewOnly?[]:[receiptKey]]);
       checkPeriod(row,period);

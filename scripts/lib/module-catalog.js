@@ -10,7 +10,7 @@ const indicatorWorkflow={access: 'members', placement: 'indicators',
     actions: ["satisfaction.open","satisfaction.answer","satisfaction.question","satisfaction.people","satisfaction.ack","satisfaction.comment","satisfaction.manager","satisfaction.add","satisfaction.finish","satisfaction.schedule","satisfaction.release","satisfaction.score","satisfaction.consolidate","satisfaction.approve","satisfaction.evaluate", "satisfaction.closePhase", "satisfaction.retryAnalysis", "satisfaction.groupGrade", "satisfaction.saveImprovements", "satisfaction.finalize"],
     scoreRules: ["satisfaction-result-ack","satisfaction-actions-ack","satisfaction-interaction-minimum","fi-action-minimum"]};
 const reviewedAdapters = new Map([
-  ['satisfacao-cliente', {...indicatorWorkflow,folder:'indicadores/satisfacao-cliente'}],
+  ['satisfacao-cliente', {...indicatorWorkflow,actions:['satisfaction.collection',...indicatorWorkflow.actions],folder:'indicadores/satisfacao-cliente'}],
   ['indicadores-pessoas', {...indicatorWorkflow,actions:[...indicatorWorkflow.actions,'satisfaction.phaseStatus'],folder:'indicadores/gestao-pessoas'}],
   ['quiz-de-conhecimentos', {folder: 'gestao/area-coordenacao-clinica', access: 'members', placement: 'clinical',
     actions: ['quiz.bank', 'quiz.import', 'quiz.toggle', 'quiz.sync', 'quiz.schedule', 'quiz.stop'], scoreRules: ['fi-quiz-bonus']}]

@@ -7,7 +7,7 @@
   "access": "members",
   "placement": "indicators",
   "actions": [
-    "satisfaction.open", "satisfaction.answer", "satisfaction.question",
+    "satisfaction.collection", "satisfaction.open", "satisfaction.answer", "satisfaction.question",
     "satisfaction.people",
     "satisfaction.ack",
     "satisfaction.comment",

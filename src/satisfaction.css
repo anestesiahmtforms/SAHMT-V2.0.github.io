@@ -16,7 +16,7 @@ dialog.sat-dialog.sat-compact{
   inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%);
   max-height:92vh;max-height:92dvh
 }
-dialog.sat-dialog[data-view=choose]{width:min(94vw,430px)}
+dialog.sat-dialog:is([data-view=choose],[data-view=data]){width:min(94vw,430px)}
 dialog.sat-score{width:min(92vw,420px);height:fit-content;overflow:auto;padding:22px;background:white}
 .sat-dialog::backdrop,.sat-score::backdrop{background:#061f38b3;backdrop-filter:blur(4px)}
 :is(.sat-dialog,.sat-score,.sat-standalone) *{box-sizing:border-box;min-width:0;letter-spacing:normal}
@@ -482,3 +482,12 @@ dialog.ip-required.sahmt-banner .sahmt-banner-controls button{height:auto;paddin
   }
   .sat-dialog .sat-end button.sat-phase :is(small,span) {color:inherit}
 }
+.sat-dialog .sat-head .sat-data-button{
+ grid-column:3;grid-row:1;justify-self:center;border-radius:50%;background:#effaff;color:#103c55;
+ width:46px;height:46px;min-height:46px;padding:0;font-size:11px;font-weight:850;border:2px solid #8dd6ca;
+}
+.sat-dialog .sat-head:has(.sat-data-button){display:grid;grid-template-columns:46px minmax(0,1fr) 46px}
+.sat-dialog .sat-head:has(.sat-data-button) .sat-heading{grid-column:2;grid-row:1;min-width:0}
+.sat-dialog .sat-entry{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr);color:#123752;text-align:left}
+.sat-entry :is(input,select){display:block;box-sizing:border-box;width:100%;min-width:0;min-height:44px;margin-top:5px;background:white;color:#123752;font-size:16px;border:1px solid #88afbf;border-radius:10px;padding:8px}
+.sat-entry h3{text-align:center;background:#e6f3f7;padding:10px;border-radius:12px}
