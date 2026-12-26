@@ -9,11 +9,11 @@ import {createOpenAIProvider} from '../worker-fi-control/ai-provider.js';
 const plans='functionalIndicatorPlanning';
 const file={ext:'csv',content:'YWJj'};
 const raw={valid:true,collection:'Em 2026',target:'Sem meta definida',evidence:'Leitura da base completa.',
- charts:[{title:'Cobertura',unit:'%',base:'Equipe ativa',rows:[{label:'Realizado',value:80},{label:'Pendente',value:20}]},
+ charts:[{title:'Cobertura',unit:'%',base:'Equipe ativa',rows:[{label:'Realizado',value:80,count:40},{label:'Pendente',value:20}]},
  {title:'Ações',unit:'ações',base:'Plano',rows:[{label:'Realizadas',value:4},{label:'Pendentes',value:1}]}]};
 const review={efficacy:'Faltam evidências.',result:'80%',comparison:'Sem outra coleta.',criterion:'Impacto',priority:'Conferir o processo.',diagnosis:'Faltam registros.',personalPrompt:'Como participar?',
  problems:[{name:'Pendências',process:'Registro incompleto?',check:'O que falta?',action:'Verificar a base.'}],
- items:Array.from({length:4},(_,i)=>({prompt:'Qual o valor '+i+'?',options:['1','2','3','4'],correct:i,explanation:'Valor do gráfico.'}))};
+ items:Array.from({length:4},(_,i)=>({prompt:'Qual o valor '+i+'?',options:['1','2','3','4'],correct:i,explanation:'No gráfico, 80%.'}))};
 const instructions=new Set();
 for(const [id] of otherIndicators)test(id+' · arquivo, rascunho, ativação e questões',async()=>{
  const docs=new Map([[plans+'/control',{enabled:true,version:1}]]);
@@ -31,6 +31,7 @@ for(const [id] of otherIndicators)test(id+' · arquivo, rascunho, ativação e q
  await assert.rejects(call('draft',{version:0,values:[1,2,3]}),/INVALID/);
  const {draft}=await call('draft',{version:0,file});
  assert.equal(draft.published,false);
+ assert.equal(draft.blocks.find(b=>b.series).rows[0].display,'n=40 · 80 %');
  assert.ok(draft.preview.some(b=>b.layout==='causes'));
  assert.equal(draft.preview.filter(b=>b.type==='bars').length,2);
  assert.equal(docs.has('functionalSatisfaction/'+period),false);
@@ -46,7 +47,7 @@ for(const [id] of otherIndicators)test(id+' · arquivo, rascunho, ativação e q
 test('Cinco instruções específicas e comparação de bases equivalentes',()=>{
  assert.equal(instructions.size,5);
  const bar={series:'Cobertura',unit:'%',text:'Cobertura',base:'Equipe',scale:100,rows:[{label:'Sim',value:72,display:'72 %'}]};
- const old={...bar,rows:[{label:'Sim',value:65,display:'65 %'}]};
+ const old={...bar,series:'Cobertura — 2025',rows:[{label:'Sim',value:65,display:'65 %'}]};
  assert.match(compareSeries([bar],[old],'2026','2025')[0].rows[1].display,/\+7 p\.p\./);
  assert.deepEqual(compareSeries([bar],[{...old,base:'Pacientes'}],'2026','2025'),[]);
 });

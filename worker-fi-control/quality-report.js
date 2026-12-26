@@ -7,8 +7,12 @@ import {quarterFor} from '../src/quarterly-catalog.js';
 const normalized=v=>v.trim().toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
 export function compareSeries(current,earlier,currentLabel,priorLabel){
  const comparisons=[];
+ const titleKey=(s,period)=>{
+  const year=period.match(/20\d{2}/)?.[0];
+  return normalized(s).replace(/\s*[-·–—,(/]?\s*(?:ano de )?(20\d{2})\)?$/i,(part,y)=>y===year?'':part).trim();
+ };
  for(const chart of current.filter(b=>b.series)){
-  const matches=earlier.filter(b=>b.series&&normalized(b.series)===normalized(chart.series)&&normalized(b.unit)===normalized(chart.unit)&&normalized(b.base)===normalized(chart.base));
+  const matches=earlier.filter(b=>b.series&&titleKey(b.series,priorLabel)===titleKey(chart.series,currentLabel)&&normalized(b.unit)===normalized(chart.unit)&&normalized(b.base)===normalized(chart.base));
   if(matches.length!==1||/não informad|desconhecid|indisponível/i.test(chart.base))continue;
   const rows=[];
   for(const row of chart.rows){
@@ -42,10 +46,12 @@ export async function prepareQuality({ai,item,actor,file,revision,fk,plans}){
   const unit=/^(%|percentual|porcentagem)$/i.test(sourceUnit)?'%':sourceUnit;
   const series=clean(chart.title),base=clean(chart.base);
   if(!Array.isArray(chart.rows)||!chart.rows.length||chart.rows.length>80)invalid();
-  const rows=chart.rows.map(({label,value})=>{
+  const rows=chart.rows.map(({label,value,count:quantity=-1})=>{
    if(!Number.isFinite(value)||value<0||value>1e9||(/^(%|percentual|porcentagem)$/i.test(unit)&&value>100))invalid();
+   if(!Number.isSafeInteger(quantity)||quantity< -1||quantity>1e9)invalid();
    count++;
-   return {label:clean(label,250),value,display:value.toLocaleString('pt-BR',{maximumFractionDigits:6})+' '+unit};
+   const amount=quantity>=0&&unit==='%'?'n='+quantity+' · ':'';
+   return {label:clean(label,250),value,display:amount+value.toLocaleString('pt-BR',{maximumFractionDigits:6})+' '+unit};
   });
   blocks.push({type:'bars',series,base,unit,text:series+' · '+base,scale:unit==='%'?100:Math.max(1,...rows.map(r=>r.value)),rows});
  }
@@ -74,6 +80,11 @@ export async function prepareQuality({ai,item,actor,file,revision,fk,plans}){
   const quality={target,efficacy:clean(d.efficacy,1000),result:clean(d.result,900),comparison:clean(d.comparison,900),criterion:clean(d.criterion,900),priority:problems.length?clean(d.priority,900):'',problems};
   const diagnosis=clean(d.diagnosis,3600),personalPrompt=clean(d.personalPrompt);
   const {items}=validateQuestion({items:d.items},revision);
+  const numbers=new Set(blocks.filter(b=>b.series).flatMap(b=>b.rows.flatMap(r=>r.display.startsWith('n=')?[r.value,Number(r.display.slice(2).split(' ')[0])]:[r.value])));
+  for(const q of items){
+   const cited=q.explanation.match(/\d+(?:[.,]\d+)?/g)||[];
+   if(!cited.some(v=>numbers.has(Number(v.replace(',','.'))))||/não (mede|informa|apresenta)|não foi (avaliad|medid)|não há dados/i.test(q.options[q.correct]))invalid();
+  }
   const preview=await criticalReview({fk,plans,row:{period:item.period,quality,masterCycle:{diagnosis,personalPrompt}},blocks});
   return {quality,blocks,preview,diagnosis,personalPrompt,items};
  }catch(error){usage??=error.usage;throw fiError('FI_AI_UNAVAILABLE',503);}
