@@ -5779,6 +5779,7 @@ async function render() {
       const {mountCommunityCardDialog}=await import('./community-card-admin.js');
       if(!active())return;
       cleanupCurrentModule=mountCommunityCardDialog(app,{
+        sender:session.profile.displayName||session.profile.name||session.user.displayName,
         loadOnOpen:location.hash==='#/community-cards/communication',
         isCurrent:active,onExit:back,
         request:async(action,input,{signal})=>{

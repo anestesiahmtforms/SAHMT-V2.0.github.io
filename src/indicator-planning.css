@@ -36,8 +36,8 @@ dialog.sahmt-banner.ip {width:min(94vw,44rem);line-height:1.45}
 .ip .ip-paper section{display:grid;gap:8px}
 .ip .ip-paper h3{color:#11615f}
 .ip :is([data-catalog],[data-analysis]){overflow-wrap:anywhere}
-.ip [data-catalog] select{width:100%;max-width:100%;min-height:44px;border-radius:10px;font-size:1rem}
-.ip [data-catalog] label{display:grid;gap:6px;min-width:0}
+.ip [data-catalog] select,.ip [data-quality-manager]{width:100%;min-width:0;max-width:100%;min-height:44px;border-radius:10px;font-size:1rem}
+.ip [data-catalog] label,.ip label:has([data-quality-manager]){display:grid;gap:6px;min-width:0}
 .ip [data-analysis] li+li{margin-top:8px}
 .ip [data-analysis] .ip-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}
 .ip [data-archive] button:disabled{opacity:.55}

@@ -31,6 +31,8 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
    await page.evaluate(()=>window.mount(document.querySelector('#hub'),{
     access:{results:true,records:true,qmentum:true,clientSatisfaction:true,satisfactionResults:true,peopleIndicators:true},initialPanel:'records',isSurveySessionCurrent:()=>true,
     showQuarters:async(host,current,family,id)=>window.quarters(host,{current,family,id,request:async(op,input)=>{
+     if(op.endsWith('quarter.inspect'))return {draft:null,assignment:{editable:true,version:0,people:[{uid:'person',name:'Pessoa de teste'}]}};
+     if(op.endsWith('quarter.assign')){window.assigned=input;return {manager:{uid:input.uid,name:'Pessoa de teste'},version:2};}
      if(op.endsWith('quarter.draft')){window.saved=input;return {draft:null};}
      return {available:[]};
     },admin:true,restrictFamily:true,year:2026}),
@@ -91,6 +93,9 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
      await picker.locator('[data-quality-upload]').click();
      const report=page.locator('dialog.ip');
      assert.equal(await report.locator('input[type=number]').count(),0);
+     await report.getByLabel('Gestor responsável').selectOption('person');
+     await report.getByRole('button',{name:'Salvar gestor'}).click();
+     assert.deepEqual(await page.evaluate(()=>window.assigned),{uid:'person',version:0,period:'ano-2026-mapa-de-risco'});
      await report.locator('[data-quality-file]').setInputFiles({name:'mapa.csv',mimeType:'text/csv',buffer:Buffer.from('risco;total')});
      await report.locator('[data-action=upload]').click();
      await page.waitForFunction(()=>window.saved?.file?.ext==='csv',{},{timeout:4000});
@@ -140,6 +145,24 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
    await page.getByRole('button',{name:/Indicadores do Planejamento Estratégico/}).click();
    assert.deepEqual(await page.evaluate(()=>window.chosen.slice(1)),['rops','strategy']);
    assert.equal(await page.locator('[data-strategic-entry]').count(),0);
+   await page.evaluate(()=>{
+    const host=document.createElement('div');document.body.append(host);
+    window.quarters(host,{current:()=>true,restrictFamily:true,family:'quality',id:'relatorios-trimestrais-de-seguranca',
+     request:async(op,input)=>{
+      if(op.endsWith('.list'))return {allowed:[2],available:[]};
+      window.period=input.period;
+      return {draft:null,assignment:{editable:false,manager:{name:'Pessoa de teste'}}};
+     }});
+   });
+   const manager=page.locator('[data-mandatory-directory=quality]');
+   await manager.getByText('ENTRADA DE DADOS',{exact:true}).click({timeout:4000});
+   assert.equal(await manager.locator('[data-quality-upload]:enabled').count(),1);
+   await manager.locator('[data-quality-upload="2"]').click({timeout:4000});
+   const input=page.locator('dialog.ip');
+   await input.locator('[data-quality-file]').waitFor({timeout:4000});
+   assert.equal(await input.locator('select,[data-action=assign]').count(),0);
+   assert.match(await input.innerText(),/Gestor responsável · Pessoa de teste/);
+   assert.match(await page.evaluate(()=>window.period),/^tri-\d{4}-2-relatorios-trimestrais-de-seguranca$/);
    await page.close();
   }
  }finally{await browser.close();}

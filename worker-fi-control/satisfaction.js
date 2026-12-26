@@ -165,7 +165,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       }
       return {progress,expected};
     }
-    if(quarterlyActions.includes(action))return quarterlyRequest({plans,actor,action,input,ai,fk,guard,clock,
+    if(quarterlyActions.includes(action))return quarterlyRequest({plans,actor,action,input,ai,fk,guard,clock,people,member,
       admin:!actor.participantOnly&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true)});
     if(planningActions.includes(action)){
       if(actor.profile.role!=='administrador_app'&&actor.profile.permissions?.admin!==true)denied();

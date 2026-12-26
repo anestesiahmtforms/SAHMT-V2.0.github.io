@@ -1,6 +1,6 @@
 import {birthdayTime} from './birthday-time.js';
 import {contactActionLinks} from './contact-actions.js';
-import {DEFAULT_BIRTHDAY_MESSAGE,DEFAULT_BIRTHDAY_TEMPLATE,isCommunityCardTemplate} from './community-cards.js';
+import {personalBirthdayMessage,DEFAULT_BIRTHDAY_MESSAGE,DEFAULT_BIRTHDAY_TEMPLATE,isCommunityCardTemplate} from './community-cards.js';
 import './birthday-banner.css';
 import './community-cards.css';
 
@@ -31,8 +31,8 @@ function manualCardFromFeed(card){
 }
 
 const phrase=names=>names.length===1?names[0]:names.length===2?`${names[0]} e ${names[1]}`:`${names.slice(0,-1).join(', ')} e ${names.at(-1)}`;
-const whatsappMessage=card=>card.kind==='BIRTHDAY'
- ?`Feliz aniversário, ${phrase(card.names)}! ${card.message}`
+const whatsappMessage=(card,session)=>card.kind==='BIRTHDAY'
+ ?personalBirthdayMessage(phrase(card.names),session.profile.displayName||session.profile.name||session.user.displayName)
  :`${card.title} ${phrase(card.names)}! ${card.message}`;
 
 export function mountBirthdayBanner({getSession,isCurrent,request,requestPrivate,requestWhatsApp,requestCardWhatsApp,now=Date.now}){
@@ -116,7 +116,7 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestPrivate
    if(picker)picker.disabled=true;
    whatsappButton.disabled=true;whatsappStatus.textContent='Preparando a mensagem…';
    let popup;try{popup=window.open('about:blank','_blank');}catch{}
-   const message=whatsappMessage(picker?{...card,names:[recipient.name]}:card),shareUrl=()=>`https://wa.me/?text=${encodeURIComponent(message)}`;
+   const message=whatsappMessage(picker?{...card,names:[recipient.name]}:card,getSession()),shareUrl=()=>`https://wa.me/?text=${encodeURIComponent(message)}`;
    let target='',fallback=false;
    const directRequest=picker||card.names.length===1&&card.recipients.length===1
     ?card.kind==='BIRTHDAY'?requestWhatsApp:requestCardWhatsApp:null;

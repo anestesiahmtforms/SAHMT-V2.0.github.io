@@ -32,12 +32,12 @@ export function openQuarterly(host,optionsForView){
   if(optionsForView.restrictFamily&&!optionsForView.direct&&(!optionsForView.id||optionsForView.family==='quality')&&!optionsForView.areaId&&
     (optionsForView.family==='qmentum'||usesMonthlyMean(optionsForView.family)||optionsForView.family==='others'||optionsForView.family==='quality')){
     return openIndicatorDirectory(host,optionsForView,(item,onReturn)=>openQuarterly(host,{
-      ...optionsForView,year:item.year,quarter:item.q,id:item.id,direct:true,managePublication:true,onReturn
+      ...optionsForView,qualityEntry:item.family==='others',year:item.year,quarter:item.q,id:item.id,direct:true,managePublication:true,onReturn
     }));
   }
   return openQuarterSelection(host,optionsForView);
 }
-function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',areaId='',quarter=1,direct=false,managePublication=false,source=null,allowed=()=>true,restrictFamily=false}){
+function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,enabled=true,current,request,year=currentSahmtYear(),family='',id='',areaId='',quarter=1,direct=false,managePublication=false,source=null,allowed=()=>true,restrictFamily=false}){
   const dialog=document.createElement('dialog'),controller=new AbortController();
   dialog.className='sahmt-banner ip';
   dialog.setAttribute('aria-labelledby','quarter-title');
@@ -47,6 +47,8 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
   host.append(dialog);
   const find=s=>dialog.querySelector(s),catalog=find('[data-catalog]'),analysis=find('[data-analysis]'),status=find('[role=status]');
   const alive=()=>dialog.isConnected&&!controller.signal.aborted&&current();
+  let assignment=null;
+  const qualityEditor=qualityEntry&&direct&&family==='quality';
   let selectedArea=areaId,q=quarter,available=[],item=null,draft=null,paused=false,busy=false,closeReport=null;
   const send=(op,input)=>request('satisfaction.quarter.'+op,input,controller.signal);
   function close(){controller.abort();closeReport?.();dialog.close();dialog.remove();}
@@ -68,7 +70,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     try{await task();if(alive()&&status.textContent==='Aguarde…')status.textContent='';}
     catch(e){
       if(!alive())return;
-      const errors={SURVEY_DOCUMENT_INVALID:'O arquivo não contém dados suficientes ou não corresponde ao indicador e ao período. Confira as bases e envie novamente.',FI_AI_BUDGET:'Limite da IA atingido. Tente mais tarde.',FI_AI_DISABLED:'A IA está desativada.',
+      const errors={FI_FORBIDDEN:'Você não tem acesso à entrada de dados deste período.',FI_ACTION_MEMBER_NOT_ELIGIBLE:'Escolha um usuário ativo e com acesso ao aplicativo.',SURVEY_DOCUMENT_INVALID:'O arquivo não contém dados suficientes ou não corresponde ao indicador e ao período. Confira as bases e envie novamente.',FI_AI_BUDGET:'Limite da IA atingido. Tente mais tarde.',FI_AI_DISABLED:'A IA está desativada.',
         FI_AI_UNAVAILABLE:'A IA não retornou uma análise válida. O rascunho anterior foi preservado.',
         FI_INPUT_INVALID:'Confira os números e selecione um período já encerrado.',
         SATISFACTION_CHANGED:'Os dados mudaram. Volte e consulte o indicador novamente.',
@@ -178,14 +180,33 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     const writable=!paused&&enabled&&allowed(quarterlyAccessPath(item))&&(item.family!=='qmentum'||allowed('registros/analises-indicadores'))&&allowed('indicadores');
     const active=!!draft?.enabled;
     if(item.family==='others'){
+      heading.textContent=item.title+' · '+item.label;
       analysis.replaceChildren();
+      if(assignment){
+        const form=document.createElement('section');
+        form.className='ip-stack';
+        if(assignment.editable){
+          const label=document.createElement('label'),select=document.createElement('select');
+          label.textContent='Gestor responsável';
+          select.dataset.qualityManager='';
+          select.add(new Option('Sem gestor indicado',''));
+          for(const person of assignment.people)select.add(new Option(person.name,person.uid));
+          if(assignment.manager&&!assignment.people.some(p=>p.uid===assignment.manager.uid)){
+            select.add(new Option(assignment.manager.name+' · Indisponível',assignment.manager.uid));
+          }
+          select.value=assignment.manager?.uid||'';
+          label.append(select);form.append(label);
+          form.insertAdjacentHTML('beforeend',btn('assign','Salvar gestor'));
+        }else form.textContent='Gestor responsável · '+(assignment.manager?.name||'Sem indicação');
+        analysis.append(form);
+      }
       const section=document.createElement('section');
       section.className='ip-stack';
       if(draft?.preview){
         analysis.append(renderReport(document,draft.preview,item.period));
         section.innerHTML='<section class="ip-stack">'+quizPreview(draft);
       }
-      if(draft&&(draft.quality||draft.published))section.insertAdjacentHTML('beforeend',btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',writable&&quarterEnded(item,localDateKey())?'':'disabled'));
+      if(draft&&(draft.quality||draft.published)&&(admin||!draft.published))section.insertAdjacentHTML('beforeend',btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',writable&&quarterEnded(item,localDateKey())?'':'disabled'));
       if(active)section.insertAdjacentHTML('beforeend',btn('open','Abrir resultados e fases'));
       if(!draft?.published){
         if(!quarterEnded(item,localDateKey()))section.insertAdjacentHTML('beforeend','<p>Período em andamento. O rascunho só poderá ser publicado após o encerramento.</p>');
@@ -222,7 +243,8 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       }
     }
   }
-  analysis.oninput=()=>{
+  analysis.oninput=event=>{
+    if(event?.target?.matches('[data-quality-manager]'))return;
     const activate=find('[data-action=toggle]');
     if(activate&&!draft?.published){
       activate.disabled=true;
@@ -230,11 +252,12 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     }
   };
   function select(selected){
-    if(!selected||!quarterEnded(selected,localDateKey())&&!(admin&&selected.family==='others'))return;
-    if(!admin)return participate(selected);
+    if(!selected||!quarterEnded(selected,localDateKey())&&!((admin||qualityEditor)&&selected.family==='others'))return;
+    if(!admin&&!qualityEditor)return participate(selected);
     return run(async()=>{
       const result=await send('inspect',{period:selected.period});
       if(!alive())return;
+      assignment=result.assignment||null;
       item=selected;draft=result.draft;paused=result.paused===true;
       if(direct&&usesMonthlyMean(item)&&draft?.enabled&&!paused&&!managePublication){
         participate(item,true);
@@ -251,7 +274,16 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
       const definition=quarterlyIndicators.find(i=>i.id===button.dataset.id);
       return select(quarterFor(periodKey(definition,year,q)));
     }
-    if(!item||!admin)return;
+    if(!item||(!admin&&!qualityEditor))return;
+    if(op==='assign'&&admin&&assignment?.editable){
+      const select=find('[data-quality-manager]');
+      return run(async()=>{
+        const saved=await send('assign',{period:item.period,version:assignment.version,uid:select.value||null});
+        if(!alive())return;
+        Object.assign(assignment,saved);
+        notify(saved.manager?'Gestor salvo para este período.':'Gestor removido deste período.');
+      });
+    }
     if(op==='upload'&&item.family==='others'){
       const file=find('[data-quality-file]')?.files[0],ext=file?.name.split('.').pop().toLowerCase();
       if(!file?.size||file.size>5242880||!['pdf','docx','xlsx','csv'].includes(ext))return notify('Escolha um PDF, DOCX, XLSX ou CSV de até 5 MB.');
@@ -303,12 +335,18 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,enabled=true,curren
     run(async()=>{
       const result=await send(op,payload);
       if(!alive())return;
-      draft=result.draft;draw();
-        notify(op==='draft'?'Rascunho salvo. Confira a análise e as respostas antes de ativar.':draft.enabled?'Fase I disponível.':'Atividade desativada. Pontos preservados.');
+      draft=result.draft;
+      if(op==='toggle'&&assignment?.editable){
+        const updated=await send('inspect',{period:item.period});
+        if(!alive())return;
+        assignment=updated.assignment;
+      }
+      draw();
+      notify(op==='draft'?'Rascunho salvo. Confira a análise e as respostas antes de ativar.':draft.enabled?'Fase I disponível.':'Atividade desativada. Pontos preservados.');
     });
   };
   dialog.showModal();
-  if(admin&&direct&&id&&family==='quality')void select(quarterFor(periodKey(quarterlyIndicators.find(i=>i.id===id),year,q)));
+  if((admin||qualityEditor)&&direct&&id&&family==='quality')void select(quarterFor(periodKey(quarterlyIndicators.find(i=>i.id===id),year,q)));
   else if(admin&&direct&&id&&(family==='qmentum'||usesMonthlyMean(family))&&quarterEnded({year,q,cadence:quarterlyIndicators.find(i=>i.id===id)?.periodicity||'quarterly'},localDateKey()))void select(quarterFor(periodKey(quarterlyIndicators.find(i=>i.id===id),year,q)));
   else if(admin)render();else void run(()=>load(year));
   return close;

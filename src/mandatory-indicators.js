@@ -24,7 +24,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
  dialog.dataset.mandatoryDirectory=family;dialog.dataset.view='choose';
  dialog.setAttribute('aria-labelledby',heading.id);
  dialog.append(top,body,foot);host.append(dialog);
- let dataMode=false;
+ let dataMode=false,delegated=[];
  let loading=null,year=Math.max(2026,currentSahmtYear()),selected=null,child=null,version=0,lastScroll=0;
  const live=()=>!session.signal.aborted&&dialog.isConnected&&current();
  const close=()=>{session.abort();loading?.abort();child?.();dialog.close();dialog.remove();};
@@ -99,7 +99,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
  }
  function periods(entry=false){
   const quality=family==='quality';
-  dataMode=entry&&quality&&admin;
+  dataMode=entry&&quality&&(admin||delegated.length>0);
   const ticket=++version,active=()=>live()&&version===ticket;
   heading.textContent=dataMode?'Entrada de dados':selected.title;
   const pick=make('div','','sat-pick'),yearBox=make('div','','sat-year'),yearLabel=make('label','Ano');
@@ -108,10 +108,8 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
   const quarters=make('div','','sat-indicators'),status=make('p','','sat-status');
   status.setAttribute('role','status');
   if(dataMode)pick.append(make('h3',selected.title));
-  else if(quality&&admin){
-   const entryButton=button('ENTRADA DE DADOS',()=>{if(active()&&!child&&field.reportValidity())periods(true);},'sat-data-button');
-   pick.append(entryButton);
-  }
+  const entryButton=button('ENTRADA DE DADOS',()=>{if(active()&&!child&&field.reportValidity())periods(true);},'sat-data-button');
+  if(!dataMode&&quality&&admin)pick.append(entryButton);
   pick.append(yearBox,quarters,status);
   body.replaceChildren(pick);body.scrollTop=0;
   attachYearPicker(field);
@@ -120,6 +118,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
    const ctrl=new AbortController();loading=ctrl;
    const valid=()=>active()&&loading===ctrl;
    const today=localDateKey(),buttons=[];
+   if(quality&&!admin){entryButton.remove();delegated=[];}
    quarters.replaceChildren();status.replaceChildren();
    function setup(item){
     child=prepare(item,()=>{child=null;if(active())refresh();});
@@ -131,6 +130,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
      const upload=button(selected.periodicity==='annual'?'Arquivo anual · '+year:label,()=>{
       if(valid()&&!child&&field.reportValidity())setup(item);
      });
+     upload.disabled=!admin;
      upload.dataset.qualityUpload=q;
      quarters.append(upload);
      continue;
@@ -141,11 +141,20 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
     if(!ended)b.append(make('small',quality?'Aguardando publicação':'Inativo'));
     buttons.push({item,b,ended});quarters.append(b);
    }
-   if(dataMode||!buttons.some(x=>x.ended))return;
+   if(!(quality&&!admin)&&(dataMode||!buttons.some(x=>x.ended)))return;
    status.textContent='Consultando os períodos liberados…';
-   void request('satisfaction.quarter.list',{year,id:selected.id},ctrl.signal).then(({available,reviewOnly})=>{
+   void request('satisfaction.quarter.list',{year,id:selected.id},ctrl.signal).then(({available,reviewOnly,allowed=[]})=>{
     if(!valid())return;
     status.textContent=reviewOnly?'Pasta desativada · Consulta administrativa.':'';
+    if(quality&&!admin&&!reviewOnly){
+     delegated=allowed;
+     if(dataMode){
+      for(const b of quarters.querySelectorAll('[data-quality-upload]'))b.disabled=!allowed.includes(Number(b.dataset.qualityUpload));
+      if(!allowed.length)status.textContent='Nenhum período atribuído a você neste ano.';
+      return;
+     }
+     if(allowed.length)pick.prepend(entryButton);
+    }
     for(const {item,b,ended} of buttons){
      if(!ended)continue;
      const released=available.includes(item.period);

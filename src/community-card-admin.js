@@ -1,5 +1,5 @@
 import {contactActionLinks} from './contact-actions.js';
-import {COMMUNITY_CARD_TEMPLATES,DEFAULT_BIRTHDAY_MESSAGE,DEFAULT_BIRTHDAY_TEMPLATE,MANUAL_CARD_KINDS,manualCardPreset} from './community-cards.js';
+import {personalBirthdayMessage,COMMUNITY_CARD_TEMPLATES,DEFAULT_BIRTHDAY_MESSAGE,DEFAULT_BIRTHDAY_TEMPLATE,MANUAL_CARD_KINDS,manualCardPreset} from './community-cards.js';
 import './community-cards.css';
 
 const templateOptions=(includeBirthday=true)=>COMMUNITY_CARD_TEMPLATES.filter(item=>includeBirthday||item.id!==DEFAULT_BIRTHDAY_TEMPLATE).map(item=>`<option value="${item.id}">${item.label}</option>`).join('');
@@ -71,7 +71,7 @@ function renderActiveCard(host,card){
  }
 }
 
-export function mountCommunityCardDialog(root,{request,isCurrent,onExit,loadOnOpen=false}){
+export function mountCommunityCardDialog(root,{sender,request,isCurrent,onExit,loadOnOpen=false}){
  const dialog=document.createElement('dialog');
  dialog.className='community-card-admin-dialog';
  dialog.setAttribute('aria-labelledby','community-card-admin-title');
@@ -81,14 +81,14 @@ export function mountCommunityCardDialog(root,{request,isCurrent,onExit,loadOnOp
  dialog.querySelector('footer button').addEventListener('click',close);
  dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
  const cleanup=mountCommunityCardAdmin(dialog.querySelector('[data-card-body]'),{
-  request,isCurrent:()=>dialog.open&&isCurrent()
+  sender,request,isCurrent:()=>dialog.open&&isCurrent()
  });
  dialog.showModal();
  if(loadOnOpen)dialog.querySelector('[data-card-admin-load]').click();
  return ()=>{cleanup();dialog.close();dialog.remove();};
 }
 
-export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
+export function mountCommunityCardAdmin(host,{sender,request,isCurrent=()=>true}={}){
  if(!host||typeof request!=='function')return ()=>{};
  const controller=new AbortController(),signal=controller.signal;
  let state=null,disposed=false;
@@ -149,7 +149,7 @@ export function mountCommunityCardAdmin(host,{request,isCurrent=()=>true}={}){
     if(!current()||!button.isConnected){popup?.close();return;}
     if(contact.day!==feed.day||contact.name!==name)throw Error();
     const url=new URL(contactActionLinks({phone:contact.phone}).whatsApp);
-    url.searchParams.set('text','Feliz aniversário, '+name+'! '+birthdayForm.elements.message.value);
+    url.searchParams.set('text',personalBirthdayMessage(name,sender));
     if(popup&&!popup.closed)popup.location.replace(url.href);
     else window.location.assign(url.href);
    }catch{

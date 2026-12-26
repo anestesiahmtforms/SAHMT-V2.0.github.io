@@ -32,7 +32,7 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
    window.recipients=window.names.map((name,i)=>({name,token:'birthday-token-123'+i}));
    window.start=uid=>{
     window.stopNotice?.();
-    const session={status:'signed-in',user:{uid,emailVerified:true},profile:{uid,active:true,access:true}};
+    const session={status:'signed-in',user:{uid,emailVerified:true},profile:{uid,displayName:"Joana Teste",active:true,access:true}};
     window.stopNotice=mountBirthdayBanner({getSession:()=>session,isCurrent:()=>true,request:async()=>{
      window.calls++;
      if(window.failOnce){window.failOnce=false;throw Error('offline');}
@@ -97,6 +97,8 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
   await directWindow.waitForURL(url=>['wa.me','api.whatsapp.com'].includes(url.hostname),{waitUntil:'commit'});
   const directUrl=new URL(directWindow.url());
   assert.equal(directUrl.hostname==='wa.me'?directUrl.pathname.slice(1):directUrl.searchParams.get('phone'),'5531999990000');
+  assert.match(directUrl.searchParams.get('text'),/Joana Teste$/);
+  assert.doesNotMatch(directUrl.searchParams.get('text'),/SAHMT/);
   assert.match(directUrl.searchParams.get('text')||'',/Feliz aniversário, Maria Clara de Albuquerque!/);
   assert.equal(await page.evaluate(()=>window.whatsappRequests),2);
   assert.equal(await page.evaluate(()=>window.whatsappToken),'birthday-token-single-1');

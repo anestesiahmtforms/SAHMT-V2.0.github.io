@@ -33,7 +33,7 @@ test('administra agenda, textos e emissão manual sem consultar antes do clique'
     if(action==='MANUAL_CARD_CLOSE')return {closed:true,id:input.id};
     throw Error('Unexpected action '+action);
    };
-   window.openFromCommunication=()=>mountCommunityCardDialog(host,{isCurrent:()=>true,request,loadOnOpen:true,onExit:()=>{}});
+   window.openFromCommunication=()=>mountCommunityCardDialog(host,{sender:"Joana Teste",isCurrent:()=>true,request,loadOnOpen:true,onExit:()=>{}});
    const menu=()=>mountPeopleActivityMenu(host,{current:()=>true,onRecords:()=>{},evaluationHref:'#/functional-evaluation/gestao',onCards:()=>{
     const dispose=mountCommunityCardDialog(host,{isCurrent:()=>true,request,onExit:()=>{dispose();menu();}});
    }});
@@ -108,6 +108,8 @@ test('administra agenda, textos e emissão manual sem consultar antes do clique'
   await chat.waitForURL(url=>url.hostname==='wa.me',{waitUntil:'commit'});
   assert.equal(new URL(chat.url()).pathname,'/5531999990000');
   assert.match(new URL(chat.url()).searchParams.get('text'),/Ana Exemplo/);
+  assert.match(new URL(chat.url()).searchParams.get('text'),/Joana Teste$/);
+  assert.doesNotMatch(new URL(chat.url()).searchParams.get('text'),/SAHMT|Mensagem padrão/);
   await chat.close();
  }finally{await browser?.close();await vite.close();}
 });

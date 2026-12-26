@@ -14,6 +14,11 @@ export const MANUAL_CARD_KINDS=Object.freeze([
  {id:'OTHER',label:'Outra mensagem',title:'Uma mensagem da equipe SAHMT',message:''}
 ]);
 
+export function personalBirthdayMessage(recipient,sender){
+ const signature=String(sender||'').trim().replace(/\s+/g,' ');
+ return 'Feliz aniversário, '+recipient+'! 🎉\n\nDesejo a você muita saúde, alegria e bons momentos ao lado de quem você ama. Que este novo ano de vida traga muitas realizações!\n\nUm abraço'+(signature?',\n'+signature:'!');
+}
+
 export const DEFAULT_BIRTHDAY_MESSAGE='A equipe SAHMT deseja um dia especial, com muita saúde, alegria e muitas conquistas.';
 export const DEFAULT_BIRTHDAY_TEMPLATE='birthday-blue';
 
