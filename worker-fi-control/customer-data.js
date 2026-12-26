@@ -31,6 +31,14 @@ export function customerEvidence(period,data){
  if(!total||promoters+neutral+detractors!==total||c.some(n=>n>total)||c.slice(8).some(n=>n>comments))fail();
  const pct=(n,base=total)=>(100*n/base).toFixed(2).replace('.',',');
  const available=themes.map((label,i)=>({label,n:c[i+8]})).filter(x=>x.n>=0);
+ const {opportunities=-1,classifications=-1}=data;
+ const sum=available.reduce((n,x)=>n+x.n,0);
+ if(![opportunities,classifications].every(n=>Number.isSafeInteger(n)&&n>=-1)||
+    opportunities>comments||classifications>themes.length*comments||
+    opportunities>=0&&available.some(x=>x.n>opportunities)||
+    classifications>=0&&(sum>classifications||available.length===themes.length&&sum!==classifications||
+      opportunities>=0&&(classifications<opportunities||classifications>opportunities*themes.length)))fail();
+ const base=opportunities>0?opportunities:comments;
  const stats=questions.map((label,i)=>({label,no:total-c[i+5]})).sort((a,b)=>b.no-a.no);
  const bars=(text,labels,values,base=total)=>({type:'bars',text,scale:100,rows:labels.map((label,i)=>({
   label,value:100*values[i]/base,display:values[i]+' · '+pct(values[i],base)+'%'
@@ -46,7 +54,9 @@ export function customerEvidence(period,data){
   {type:'h2',text:'3. Qualidade assistencial'},
   ...questions.map((label,i)=>bars(label,['Sim','Não'],[c[5+i],total-c[5+i]])),
   {type:'h2',text:'4. Motivos das manifestações espontâneas'},
-  ...(comments&&available.length?[bars('Percentual entre as '+comments+' manifestações',available.map(x=>x.label),available.map(x=>x.n),comments),
+  {type:'p',text:comments+' manifestações espontâneas. '+(opportunities>=0?opportunities+' registros únicos com queixas ou oportunidades de melhoria. ':'Quantidade de registros com oportunidades não informada. ')+(classifications>=0?classifications+' classificações temáticas. Uma manifestação pode receber mais de uma classificação.':'Total de classificações não informado.')},
+  ...(comments&&opportunities>=0?[bars('Entre as '+comments+' manifestações',['Com oportunidades de melhoria','Demais manifestações'],[opportunities,comments-opportunities],comments)]:[]),
+  ...(comments&&available.length&&opportunities!==0?[bars('Temas entre '+base+(opportunities>0?' registros com oportunidades de melhoria':' manifestações'),available.map(x=>x.label),available.map(x=>x.n),base),
    {type:'p',text:'Somente temas com contagem disponível. Uma manifestação pode citar vários temas ou não ter motivo classificado.'}]:
    [{type:'p',text:comments?'Sem contagens disponíveis por tema.':'Nenhuma manifestação registrada. Isso não comprova satisfação.'}])];
  return {blocks,stats};

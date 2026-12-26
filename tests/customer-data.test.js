@@ -56,3 +56,14 @@ test('Anexos do semestre chegam ao extrator sem nome original nem armazenamento 
   assert.equal(result.data.counts[0],561);
  }
 });
+
+test('Manifestações, oportunidades e classificações usam bases distintas',()=>{
+ const source={...data,opportunities:13,classifications:15};
+ const {blocks}=customerEvidence(period,source);
+ const [subset,themes]=blocks.filter(b=>b.type==='bars').slice(-2);
+ assert.equal(subset.rows[0].display,'13 · 46,43%');
+ assert.equal(themes.rows[0].display,'8 · 61,54%');
+ assert.ok(blocks.some(b=>b.text?.includes('15 classificações temáticas')));
+ for(const change of [{opportunities:29},{opportunities:7},{classifications:14},{classifications:16}])
+  assert.throws(()=>customerEvidence(period,{...source,...change}));
+});
