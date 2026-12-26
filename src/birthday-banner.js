@@ -84,6 +84,13 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestPrivate
   dialog.querySelector('.birthday-leave').addEventListener('click',dismiss);
   const whatsappButton=dialog.querySelector('.birthday-whatsapp'),whatsappStatus=dialog.querySelector('.birthday-whatsapp-status');
   const birthday=card.kind==='BIRTHDAY';
+  // Only the account owner can receive this private self-test in team mode.
+  const selfContact=()=>{
+   if(card!==privateBirthday||!card.id.startsWith('private-self-'))return '';
+   const {profile,accountMode}=getSession();
+   if(accountMode!=='team'||profile?.uid!==user.uid||profile.displayName!==card.names[0])return '';
+   return contactActionLinks({phone:profile.phone}).whatsApp;
+  };
   let picker;
   if(birthday){
    if(card.recipients.length>1){
@@ -99,7 +106,7 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestPrivate
    whatsappButton.textContent='ENVIE UMA MENSAGEM';
    whatsappButton.autofocus=!picker;
    if(picker)picker.autofocus=true;
-   whatsappStatus.textContent=card.recipients.length?'Abra a conversa no WhatsApp e revise a mensagem antes de enviar.':'Escolha o contato no WhatsApp.';
+   whatsappStatus.textContent=selfContact()?'Teste privado · A conversa será aberta com o seu próprio número.':card.recipients.length?'Abra a conversa no WhatsApp e revise a mensagem antes de enviar.':'Escolha o contato no WhatsApp.';
   }
   if(card===personal){whatsappButton.remove();whatsappStatus.remove();}
   else whatsappButton.addEventListener('click',async()=>{
@@ -113,7 +120,12 @@ export function mountBirthdayBanner({getSession,isCurrent,request,requestPrivate
    let target='',fallback=false;
    const directRequest=picker||card.names.length===1&&card.recipients.length===1
     ?card.kind==='BIRTHDAY'?requestWhatsApp:requestCardWhatsApp:null;
-   if(directRequest){
+   const ownLink=selfContact();
+   if(ownLink){
+    const url=new URL(ownLink);
+    url.searchParams.set('text',message);
+    target=url.href;
+   }else if(directRequest){
     try{
      const options=card.kind==='BIRTHDAY'?{token:recipient.token,uid:user.uid,isCurrent:current,signal:AbortSignal.timeout(15000)}
       :{cardId:card.id,token:card.recipients[0].token,uid:user.uid,isCurrent:current};

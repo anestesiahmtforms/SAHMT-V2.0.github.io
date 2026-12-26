@@ -162,10 +162,10 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
    window.privateCalls=0;
    window.asMode=mode=>{
     window.stopNotice?.();
-    const session={status:'signed-in',accountMode:mode,user:{uid:'demo',emailVerified:true},profile:{uid:'demo',active:true,access:true}};
+    const session={status:'signed-in',accountMode:mode,user:{uid:'demo',emailVerified:true},profile:{uid:'demo',displayName:'Pessoa',phone:'+55 (31) 99999-2222',active:true,access:true}};
     window.stopNotice=mountBirthdayBanner({getSession:()=>session,isCurrent:()=>true,request:async()=>({}),requestPrivate:async()=>{
      window.privateCalls++;
-     return {birthday:{id:'private-birthday-1234',title:'Aniversario',names:['Pessoa'],templateId:'birthday-blue',message:'Parabens!'},
+     return {birthday:{id:'private-self-12345678',title:'Aniversario',names:['Pessoa'],templateId:'birthday-blue',message:'Parabens!'},
       card:{id:'private-praise-1234',title:'Teste privado',names:['Pessoa'],templateId:'pride-colors',message:'Teste de entrega.'}};
     }});
    };
@@ -180,7 +180,8 @@ test('Home mostra a arte a partir das 00:01 e também no primeiro acesso às 23:
   await dialog.locator('.birthday-whatsapp').click();
   const birthdayWindow=await birthdayPopup;
   await birthdayWindow.waitForURL(url=>url.hostname==='wa.me',{waitUntil:'commit'});
-  assert.equal(new URL(birthdayWindow.url()).pathname,'/');
+  assert.equal(new URL(birthdayWindow.url()).pathname,'/5531999992222');
+  assert.match(new URL(birthdayWindow.url()).searchParams.get('text'),/Feliz aniversário, Pessoa!/);
   await birthdayWindow.close();
   assert.equal(await dialog.getAttribute('data-template'),'pride-colors');
   assert.equal(await dialog.locator('.birthday-whatsapp').count(),0);
