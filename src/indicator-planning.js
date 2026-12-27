@@ -91,8 +91,8 @@ export function report(data){
       info(c.priority+' · '+title(c.id),c.reason)).join('')+
       info('A cada trimestre','Verificar pendências, participação por grupo, prazos, evidências, metas e necessidade de ajuste. Comparar o mesmo indicador em períodos equivalentes.')+
       info('Evidências','Relatório agregado, memória das sugestões, aprovação, registro da execução e nova medição com a mesma fórmula.'))+
-    panel('Participação e pontuação',groups.map(group=>info(group,cycles.length*2+' pontos automáticos possíveis por participante elegível.')).join('')+
-     '<p>Em cada edição, quatro questões valem 0,25 ponto por acerto e a ciência da Fase II vale 1 ponto. A gestão avalia as sugestões separadamente. O calendário não dispara avisos ou créditos. Use a Central de Comunicação para decidir sobre a obrigatoriedade.</p>')+
+    panel('Participação e pontuação',groups.map(group=>info(group,cycles.reduce((sum,c)=>sum+(kind(c.id)==='customer'?5:2),0)+' pontos automáticos possíveis por participante elegível.')).join('')+
+     '<p>Na Qualidade Assistencial, cada acerto vale 1 ponto (até 4 por edição). Nos demais grupos, vale 0,25 ponto (até 1 por edição). A ciência da Fase II vale 1 ponto. A gestão avalia as sugestões separadamente. O calendário não dispara avisos ou créditos. Use a Central de Comunicação para decidir sobre a obrigatoriedade.</p>')+
     '<h3>Fichas dos indicadores</h3>'+cycles.map((c,i)=>cycleCard(c,live[i],data,i)).join('')+
     '<section class="ip-stack"><h3>Revisão do planejamento</h3>'+
     '<p>A IA recebe apenas datas, metas e indicadores agregados. A revisão fica para conferência do gestor.</p>'+

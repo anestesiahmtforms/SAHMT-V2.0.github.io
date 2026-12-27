@@ -93,7 +93,7 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
         'Versão '+saved.version+(time?' · '+time+' (São Paulo)':'');
       form.append(versionNote);
       let guidance=' A alteração vale a partir do salvamento. O histórico será preservado.';
-      if(id==='satisfaction-result-ack')guidance=' Cada acerto vale 0,25 ponto. As quatro questões valem até 1 ponto por pesquisa. O erro vale zero.';
+      if(id==='satisfaction-result-ack')guidance=' Na Qualidade Assistencial, cada acerto vale 1 ponto (até 4 por edição). Nos demais grupos, cada acerto vale 0,25 ponto (até 1 por edição). O erro vale zero.';
       else if(id==='satisfaction-interaction-minimum')guidance=' Cada sugestão pode ser pontuada pelo administrador ou gestor indicado, independentemente do acerto.';
       else if(id==='fi-quiz-bonus')guidance=' O valor fica registrado no início de cada tentativa.';
       else if(id.startsWith('fi-'))guidance=id.endsWith('-ack')

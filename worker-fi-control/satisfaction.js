@@ -106,7 +106,7 @@ function view(row,actor,admin,receipt,now){
     manager:admin?row.manager:undefined,
     actions:manage||row.releasedAt?row.actions.map(item):[],
     comments:row.comments.filter(c=>c.stage==='result'||manage||row.releasedAt).map(item),
-    phaseI:assessmentView(row,actor.uid,receipt),question:questionView(row,receipt),resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
+    pointsPerCorrect:clinicalQuality(row)?1:0.25,phaseI:assessmentView(row,actor.uid,receipt),question:questionView(row,receipt),resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
 }
 export function createSatisfaction({fk,people,assignments,guard,clock=Date.now}){
   const phaseCheck=createPhaseChecks({fk,people,assignments,guard,hash,clock});
@@ -274,8 +274,8 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         if(unscoredParticipant(subject))return {at:now,points:0,ruleVersion:0};
         await guard.assertOpen('funcional/desempenho');
         const p=await policy(tx,kind,now);
-        // The Central defines the total for one indicator. Each of four unique awards is a quarter.
-        if(kind==='result'&&row.phaseQuestion?.items)p.creditPoints/=4;
+        // Qualidade Assistencial recebe o crédito integral da Central por acerto.
+        if(kind==='result'&&row.phaseQuestion?.items&&!clinicalQuality(row))p.creditPoints/=4;
         if(ruleVersion!==undefined&&p.ruleVersion!==ruleVersion)stale();
         if(cents!=null&&cents<p.minimumPoints*100)fail('SATISFACTION_MINIMUM');
         // A zero is a completed assessment, with no credit to post to FK.

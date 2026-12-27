@@ -1,3 +1,5 @@
+import {otherIndicators} from '../../src/other-indicators.js';
+import {indicatorPeriodKey} from '../../src/quarterly-catalog.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -193,7 +195,7 @@ test('Fase I protege as respostas, retoma a sequência e só conclui depois das 
    const answer=await call('team','answer',attempt);
    const saved=answer.phaseI.feedback[i];
    assert.equal(saved.correct,correct);
-   assert.equal(saved.earned,i===1?0:.25);
+   assert.equal(saved.earned,i===1?0:1);
    assert.equal(saved.explanation,source.explanation);
    const count=writes();
    assert.deepEqual(await call('team','answer',attempt),answer);
@@ -206,18 +208,18 @@ test('Fase I protege as respostas, retoma a sequência e só conclui depois das 
      await assert.rejects(call('team','comment',{stage:'result',key,text:'Sugestão'}),/ANSWER_REQUIRED/);
    }else{
      assert.equal(answer.phaseI.next,null);
-     assert.equal(receipt.result.points,.75);
+     assert.equal(receipt.result.points,3);
      assert.ok(receipt.result.at);
    }
  }
  const scores=[...entries].filter(([k])=>k.startsWith('functionalContributionScores/'));
  assert.equal(scores.length,3);
- assert.ok(scores.every(([,v])=>v.cents===25&&v.uid==='team'));
- assert.equal(entries.get('functionalContributionTotals/team').cents,200);
+ assert.ok(scores.every(([,v])=>v.cents===100&&v.uid==='team'));
+ assert.equal(entries.get('functionalContributionTotals/team').cents,425);
  await call('team','comment',{stage:'result',key,text:'Sugestão'});
  assert.equal((await call('other','open')).phaseI.feedback.length,0);
 });
-test('A ordem varia por pessoa, quatro acertos valem 1 ponto e quatro erros também encerram a pendência',async()=>{
+test('A ordem varia por pessoa, quatro acertos valem 4 pontos e quatro erros também encerram a pendência',async()=>{
  const {entries,call}=await startFour();
  const prompts=new Set(),options=new Set();
  for(let n=0;n<6;n++){
@@ -232,8 +234,8 @@ test('A ordem varia por pessoa, quatro acertos valem 1 ponto e quatro erros tamb
    result=await call(who,'answer',{questionId:q.id,choice:n?(right+1)%4:right});
   }
   prompts.add(order.join());
-  assert.equal(result.resultPoints,n?0:1);
-  assert.equal(entries.get('functionalContributionTotals/'+who)?.cents??0,n?0:100);
+  assert.equal(result.resultPoints,n?0:4);
+  assert.equal(entries.get('functionalContributionTotals/'+who)?.cents??0,n?0:400);
   assert.equal(result.phaseI.next,null);
  }
  assert.ok(prompts.size>1&&options.size>1);
@@ -531,7 +533,7 @@ test('Compromisso, acertos agregados por questão, nota geral e extra, encerrame
  await answer('team',4);
  await assert.rejects(commit('team','Ok'),/COMMITMENT/);
  const done=await commit('team','Vou revisar pausas com Fulano em 9999-7777 todos os dias.');
- assert.equal(done.resultPoints,1);
+ assert.equal(done.resultPoints,4);
  assert.equal(done.cycle.participated,true);
  assert.equal(done.cycle.stats,undefined);
  assert.equal(done.cycle.prompts,undefined);
@@ -571,9 +573,9 @@ test('Compromisso, acertos agregados por questão, nota geral e extra, encerrame
  assert.equal(v.cycle.grade.count,2);
  await assert.rejects(award(),/CHANGED/);
  const score=id=>entries.get('functionalContributionTotals/'+id).cents;
- assert.equal(score('team'),275);
+ assert.equal(score('team'),575);
  assert.equal(score('other'),50);
- assert.equal(score('partial'),25);
+ assert.equal(score('partial'),100);
  v=await call('adm','score',{kind:'comment',ruleVersion:1,points:.25,id:v.comments[1].id});
  assert.equal(score('other'),75);
  const plan={extra:'Rever pausas',outcome:'',deadline:'2027-04-15'};
@@ -585,5 +587,25 @@ test('Compromisso, acertos agregados por questão, nota geral e extra, encerrame
  await assert.rejects(call('adm','saveImprovements',{version:v.version,...plan}),/CHANGED/);
  assert.equal((await call('team','open')).cycle.outcome,'Pausas registradas.');
  for(let i=0;i<2;i++)await call('team','ack',{stage:'actions'});
- assert.equal(score('team'),375);
+ assert.equal(score('team'),675);
+});
+
+for(const [id] of otherIndicators)test('Qualidade Assistencial · quatro créditos de 1 ponto · '+id,async()=>{
+ const {entries,service,advance}=await startFour();
+ advance('2027-01-05T12:00:00Z');
+ const target=indicatorPeriodKey(2026,1,id);
+ entries.set('functionalIndicatorPlanning/control',{enabled:true,version:1});
+ for(const name of ['functionalSatisfaction/','functionalSatisfactionReports/']){
+  entries.set(name+target,{...entries.get(name+period),period:target});
+ }
+ const send=(op,data={})=>service(user('team'),'satisfaction.'+op,{period:target,...data});
+ let result=await send('open');
+ assert.equal(result.pointsPerCorrect,1);
+ for(let i=0;i<4;i++){
+  const q=result.phaseI.next,source=items.find(a=>a.prompt===q.prompt);
+  result=await send('answer',{questionId:q.id,choice:q.options.indexOf(source.options[source.correct])});
+  assert.equal(result.phaseI.feedback[i].earned,1);
+  assert.equal(entries.get('functionalContributionTotals/team').cents,125+100*(i+1));
+ }
+ assert.equal(result.resultPoints,4);
 });

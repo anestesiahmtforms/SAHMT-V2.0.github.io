@@ -389,7 +389,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
     await click('Confirmar resposta');
     await visible('.sat-answer');
     await fits();
-    assert.match(await page.locator('.sat-answer').innerText(),i===1?/Você errou/:/Você acertou · 0,25/);
+    assert.match(await page.locator('.sat-answer').innerText(),i===1?/Você errou/:/Você acertou · 1 ponto/);
     assert.match(await page.locator('.sat-answer').innerText(),/No gráfico/);
     assert.equal(await options.count(),0);
     if(i===0){
@@ -399,8 +399,8 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
       assert.match(await page.locator('.sat-quiz-progress').innerText(),/Questão 2 de 4/);
     }else if(i<3)await click('Próxima questão');
   }
-  assert.equal(data.get('functionalContributionTotals/another').cents,75);
-  assert.match(await page.locator('.sat-quiz-progress').innerText(),/0,75/);
+  assert.equal(data.get('functionalContributionTotals/another').cents,300);
+  assert.match(await page.locator('.sat-quiz-progress').innerText(),/3 pontos/);
   await page.locator('.sat-quiz-review summary').click();
   assert.equal(await page.locator('.sat-quiz-review article').count(),4);
   await advanceTo(page.getByText('4. Sua contribuição',{exact:true}));
@@ -454,7 +454,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await fits();
   await click('Estou ciente do resultado apresentado');
   await visible('.sat-end');
-  assert.equal(data.get('functionalContributionTotals/another').cents,250);
+  assert.equal(data.get('functionalContributionTotals/another').cents,475);
   assert.deepEqual(errors,[]);
  });
 }

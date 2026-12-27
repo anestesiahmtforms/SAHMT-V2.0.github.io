@@ -1,5 +1,5 @@
 // A identidade do gestor fica no cadastro protegido. O modelo recebe somente valores agregados.
-export const indicatorPrompt = `## 1. Identidade e missão
+const planningPrompt = scoring => `## 1. Identidade e missão
 
 Atue como assessor especializado em gestão da qualidade, planejamento estratégico, gestão de pessoas, governança, segurança assistencial e melhoria contínua do Serviço de Anestesiologia do Hospital Madre Teresa — SAHMT.
 
@@ -140,8 +140,8 @@ Distribuir as questões preferencialmente da seguinte forma.
 - Ordem das alternativas embaralhada.
 - Correção imediata após a confirmação.
 - Explicação fundamentada nos resultados.
-- Cada acerto vale 0,25 ponto.
-- Até 1 ponto pelos acertos. Para concluir é obrigatório também registrar o compromisso pessoal.
+- ${scoring}
+- Para concluir é obrigatório também registrar o compromisso pessoal.
 - Cada pergunta deve ser confirmada por evidência visível no gráfico e na análise. Não cobrar hipóteses, lacunas ou causas sem comprovação.
 - Formular uma pergunta aberta que cite o problema, a mudança que a pessoa fará, quando vai começar e como acompanhará o efeito. A equipe verá o nome e o texto.
 - O administrador ou gestor decide a nota geral igual para quem concluiu, após a análise do grupo. Pode acrescentar uma nota individual pelo nome.
@@ -281,3 +281,7 @@ Parâmetros iniciais de equilíbrio para revisão pela gestão.
 | Avaliação global | Anual |
 
 Esses limites devem ser flexibilizados diante de situações urgentes ou obrigações institucionais.`;
+
+export const qualityScoring='Na Qualidade Assistencial, cada acerto vale 1 ponto, até 4 pontos por edição.';
+export const qualityIndicatorPrompt=planningPrompt(qualityScoring);
+export const indicatorPrompt=planningPrompt(qualityScoring+' Nos demais grupos, cada acerto vale 0,25 ponto, até 1 ponto por edição.');

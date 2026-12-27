@@ -81,6 +81,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
   score.setAttribute('aria-labelledby','sat-score-title');
   const scoreStatus=make('div','','sat-status');
   scoreStatus.setAttribute('role','alert');
+  const perAnswer=()=>points(state.pointsPerCorrect??(state.cycle?.qualityClosure||(!quarterly&&!indicators)?1:0.25))+' por acerto';
   let state,period,people,paper,busy=false,screen='choose',returnScroll=0;
   let draft='',planDraft=null,choice=null,reviewAnswer=false;
   const year=make('input');
@@ -562,7 +563,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       send.disabled=answered?!draft.trim():!Number.isInteger(choice);
     }
     if(!answered){
-      section.append(make('small',state.unscored?'Participação sem pontuação · Uma única tentativa.':quiz?'0,25 ponto por acerto · Uma única tentativa.':'Escolha uma alternativa. Você tem uma única tentativa.'));
+      section.append(make('small',state.unscored?'Participação sem pontuação · Uma única tentativa.':quiz?perAnswer()+' · Uma única tentativa.':'Escolha uma alternativa. Você tem uma única tentativa.'));
       const choices=make('div','','sat-options');
       choices.setAttribute('role','radiogroup');
       choices.setAttribute('aria-labelledby',prompt.id);
@@ -764,7 +765,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     const secondDone=state.actionsPoints!=null;
     const firstStatus=firstDone?'✓ Participação registrada':state.cycle?.closed?'Interação encerrada':
       state.cycle?.personalPrompt&&!state.phaseI.next?'Falta registrar seu compromisso pessoal':state.phaseI?
-      state.phaseI.feedback.length+' de 4 respondidas'+(state.unscored?' · Sem pontuação':' · 0,25 ponto por acerto'):
+      state.phaseI.feedback.length+' de 4 respondidas'+(state.unscored?' · Sem pontuação':' · '+perAnswer()):
       state.question?'Responda à pergunta sobre os resultados':'Aguardando as questões da equipe';
     const release=state.cycle?.deadline&&!state.released?'Prazo das ações · '+dateLabel(state.cycle.deadline):state.releasedDate?'Liberada em '+dateLabel(state.releasedDate):
       state.releaseDate?'Previsão de liberação em '+dateLabel(state.releaseDate):'Data a definir pela gestão';
