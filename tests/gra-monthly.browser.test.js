@@ -48,7 +48,7 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
   const entries=['2026-12','2027-01','2026-12','2026-11'].map((registrationPeriod,i)=>({
     registrationPeriod,analysisClosed:i===1,id:'id'+i,formId:i===3?'F08':'F03',origin:'app',sequence:i+1
   }));
-  window.followup.mountOccurrenceFollowup(host,{repository:{listFollowups:async()=>({entries})},
+  window.followup.mountOccurrenceFollowup(host,{analysisActive:()=>!window.manualOnly,repository:{listFollowups:async()=>({entries})},
     groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',graRequest:async()=>{
       window.comparisons=(window.comparisons||0)+1;
       return {period:'2026-12',groups:[{title:'Situação comum',reason:'Mesma etapa',items:['id0','id2'].map(id=>({id,protocol:id,data:{tema:'T',dados:[]}}))}]};
@@ -77,4 +77,18 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await page.locator('[data-gra-month="2027-01"]').click();
  await page.locator('[data-followup-record="id1"]').waitFor();
  assert.equal(await page.locator('[data-followup-record]').count(),1);
+ await page.evaluate(()=>{window.manualOnly=true;});
+ await page.locator('[data-followup-back]').click();
+ await page.locator('[data-gra-month="2026-12"]').click();
+ const compare=page.getByRole('button',{name:'Identificar relatos semelhantes'});
+ await compare.waitFor();
+ for(let n=0;n<3;n++){
+  await page.locator('[data-followup-refresh]').click();
+  await page.locator('[data-followup-refresh]:enabled').waitFor();
+  assert.equal(await compare.count(),1);
+ }
+ assert.equal(await page.evaluate(()=>window.comparisons),1);
+ await compare.click();
+ await page.locator('[data-similar="1"]').first().waitFor();
+ assert.equal(await page.evaluate(()=>window.comparisons),2);
 });

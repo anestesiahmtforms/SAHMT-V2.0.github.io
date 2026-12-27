@@ -301,7 +301,7 @@ export function mountOccurrenceFollowup(host,{
         if (!current()) return;
         found=items.filter(entry=>entry.formId===formId&&(selectedPeriod===null||(entry.registrationPeriod||'')===selectedPeriod)).filter((e,i,list)=>
           !e.gra||list.findIndex(x=>x.gra?.id===e.gra.id)===i);
-        batch=null;clusters.clear();hint.hidden=true;
+        batch=null;clusters.clear();hint.replaceChildren();hint.hidden=true;
         if(force)shown=pageSize;
         showEntries(canEdit);
         if(canEdit&&selectedPeriod&&canInteract()&&graRequest){
@@ -312,7 +312,13 @@ export function mountOccurrenceFollowup(host,{
               hint.hidden=false;
               const check=document.createElement('button');
               check.className='secondary-button';check.type='button';check.textContent='Identificar relatos semelhantes';
-              check.onclick=()=>compare(pending,true);hint.append(check);
+              check.onclick=async()=>{
+                if(loading||!current())return;
+                loading=true;refresh.disabled=true;
+                try{await compare(pending,true);}
+                finally{loading=false;refresh.disabled=false;}
+              };
+              hint.replaceChildren(check);
             }
           }
         }
