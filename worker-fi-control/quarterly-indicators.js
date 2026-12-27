@@ -1,4 +1,4 @@
-import {prepareQuality} from './quality-report.js';
+import {prepareQuality,reviewEvidence} from './quality-report.js';
 import {monthlyMean,usesMonthlyMean} from '../src/quarterly-months.js';
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
@@ -175,7 +175,9 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     check(control,draft);
     if(draft?.published||published)stale();
     const revision=period+'-v'+(version+1);
-    const content=quality?await prepareQuality({ai,item,actor,file:input.file,revision,fk,plans}):await generate(ai,actor.uid,item,facts,revision);
+    const content=quality?await prepareQuality({ai,item,actor,file:input.file,revision,fk,plans}):
+      item.family==='qmentum'?await reviewEvidence({ai,item,actor,revision,fk,plans,blocks:evidence(item,facts),target:goal(item),facts}):
+      await generate(ai,actor.uid,item,facts,revision);
     await guard.recheck?.();
     return fk.transaction(async tx=>{
       const [current,existing,row,currentOwner]=await tx.getMany([config,key,state,...qualityPeriod?[ownerKey]:[]]);

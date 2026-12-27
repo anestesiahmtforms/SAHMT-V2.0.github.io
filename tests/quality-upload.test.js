@@ -89,3 +89,28 @@ test('Ação 1 considera somente as quatro respostas de cada concluinte e exclui
  assert.equal(s.hits,5);assert.equal(s.total,8);assert.equal(s.percent,62.5);
  assert.match(row.masterCycle.actionOne,/62,5%/);
 });
+
+for(const item of quarterlyIndicators.filter(i=>i.family==='qmentum'))test(item.id+' · análise de medições sem arquivo',async()=>{
+ const period=periodKey(item,2026,1);
+ const docs=new Map([[plans+'/control',{enabled:true,version:1}]]);
+ const fk={getMany:async keys=>keys.map(k=>docs.get(k.join('/'))||null),transaction:fn=>fn(fk),set:(c,k,v)=>docs.set(c+'/'+k,v),create:(c,k,v)=>fk.set(c,k,v)};
+ const ai={model:createOpenAIProvider({apiKey:'test',fetchImpl:async(_,opts)=>{
+  const body=JSON.parse(opts.body);
+  assert.equal(body.text.format.name,'quality_review');
+  assert.equal(typeof body.input,'string');
+  assert.ok(body.instructions.includes(item.title));
+  assert.ok(!body.instructions.includes('undefined'));
+  assert.match(body.instructions,/Não tire a média/);
+  assert.deepEqual(JSON.parse(body.input).snapshot.results.map(r=>r.value),[80,null,0,40,null]);
+  return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(review)}]}]});
+ }}),budget:{reserve:()=>true,settle:()=>{}}};
+ const run=(op,input)=>quarterlyRequest({actor:{uid:'admin'},admin:true,action:'satisfaction.quarter.'+op,input:{period,...input},ai,plans,fk,clock:()=>Date.UTC(2027,0,2),guard:{assertOpen:async()=>{}}});
+ await assert.rejects(run('draft',{version:0,file}),/INVALID/);
+ const {draft}=await run('draft',{version:0,values:[80,null,0,40,null]});
+ assert.equal(draft.items.length,4);
+ assert.deepEqual(draft.preview.find(b=>b.type==='bars').rows.map(r=>r.value),[80,null,0]);
+ assert.ok(draft.preview.some(b=>b.type==='action-one'));
+ assert.ok(draft.preview.some(b=>b.layout==='causes'));
+ await run('toggle',{version:1,enabled:true});
+ assert.ok(docs.get('functionalSatisfaction/'+period).quality);
+});

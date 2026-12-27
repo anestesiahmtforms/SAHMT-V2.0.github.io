@@ -226,7 +226,8 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
       if(section.childElementCount)analysis.append(section);
       return;
     }
-    analysis.innerHTML=(outdated?'<p class="ip-alert">Confira os lançamentos mensais e atualize o rascunho antes de publicar.</p>':'')+(draft?preview(item,draft):'<h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>')+
+    const reviewed=item.family==='qmentum'&&draft?.preview;
+    analysis.innerHTML=(outdated?'<p class="ip-alert">Confira os lançamentos mensais e atualize o rascunho antes de publicar.</p>':'')+(reviewed?'<section class="ip-stack">'+quizPreview(draft):draft?preview(item,draft):'<h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>')+
       (draft?btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',
         'class="ip-switch" aria-pressed="'+active+'"'+(outdated||!enabled||!active&&!writable?' disabled':'')):'')+
       (active?btn('open','Abrir resultados e fases'):'')+
@@ -238,6 +239,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
       btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA')+
       '<small>O rascunho é exclusivo da administração até a publicação. Depois da ativação, as perguntas ficam preservadas.</small></section>');
 
+    if(reviewed)analysis.prepend(renderReport(document,draft.preview,item.period));
     if(monthly&&(source||draft)){
       // Short previews use the same figures as the released report. Only published
       // editions expose the questions, personal contributions and scored actions.

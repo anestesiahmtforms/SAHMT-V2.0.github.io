@@ -68,11 +68,16 @@ export async function prepareQuality({ai,item,actor,file,revision,fk,plans}){
   }
  }
  blocks.push({type:'p',text:clean(raw.evidence,3000)});
+ return reviewEvidence({ai,item,actor,revision,fk,plans,blocks,target,previous});
+}
+
+export async function reviewEvidence({ai,item,actor,revision,fk,plans,blocks,target,previous,facts}){
+ if(!ai?.model?.enabled)throw fiError('FI_AI_DISABLED',503);
  const ticket=await ai.budget.reserve(actor.uid);
  if(!ticket)throw fiError('FI_AI_BUDGET',429);
  let usage;
  try{
-  const reply=await ai.model.generate({kind:'quality',id:item.id,period:item.period,context:{name:item.title,period:item.label,target,blocks,previous}});
+  const reply=await ai.model.generate({kind:'quality',id:item.id,period:item.period,context:{...facts,name:item.title,period:item.label,target,blocks,previous}});
   usage=reply.usage;
   const d=reply.data;
   if(!Array.isArray(d.problems)||d.problems.length>3)invalid();
@@ -80,7 +85,7 @@ export async function prepareQuality({ai,item,actor,file,revision,fk,plans}){
   const quality={target,efficacy:clean(d.efficacy,1000),result:clean(d.result,900),comparison:clean(d.comparison,900),criterion:clean(d.criterion,900),priority:problems.length?clean(d.priority,900):'',problems};
   const diagnosis=clean(d.diagnosis,3600),personalPrompt=clean(d.personalPrompt);
   const {items}=validateQuestion({items:d.items},revision);
-  const numbers=new Set(blocks.filter(b=>b.series).flatMap(b=>b.rows.flatMap(r=>r.display.startsWith('n=')?[r.value,Number(r.display.slice(2).split(' ')[0])]:[r.value])));
+  const numbers=new Set(blocks.filter(b=>b.series||item.family==='qmentum'&&b.type==='bars').flatMap(b=>b.rows.filter(r=>item.family!=='qmentum'||r.label!=='Trimestre anterior').flatMap(r=>r.display.startsWith('n=')?[r.value,Number(r.display.slice(2).split(' ')[0])]:[r.value])));
   for(const q of items){
    const cited=q.explanation.match(/\d+(?:[.,]\d+)?/g)||[];
    if(!cited.some(v=>numbers.has(Number(v.replace(',','.'))))||/não (mede|informa|apresenta)|não foi (avaliad|medid)|não há dados/i.test(q.options[q.correct]))invalid();

@@ -56,7 +56,10 @@ test('Trimestres independentes com rascunho privado, quatro acertos, plano, libe
  entries.set(controls+'control',{enabled:true,version:1});
  let context;
  const ai={model:{enabled:true,generate:async input=>{
-   context=input.context;return {data:{diagnosis:'Conferir a variação do trimestre.',items}};
+   context=input.context;return {data:{diagnosis:'Conferir a variação do trimestre.',personalPrompt:'Como você vai acompanhar as mudanças de técnica?',
+     comparison:'Comparar os meses medidos.',criterion:'Maior taxa.',priority:'Revisar junho.',efficacy:'Ainda sem evidência.',result:'Junho com 40%.',
+     problems:[{name:'Mudança de técnica',process:'Verificar o contexto.',check:'Em quais casos?',action:'Revisar os registros.'}],
+     items:items.map(q=>({...q,explanation:'Junho teve 40%.'}))}};
  }},budget:{reserve:async()=>true,settle:async()=>{}}};
  const run=(who,op,payload)=>service(user(who),'satisfaction.'+op,payload,ai);
  const admin=(op,payload={})=>run('adm',op,{period,...payload});
@@ -73,6 +76,8 @@ test('Trimestres independentes com rascunho privado, quatro acertos, plano, libe
  const draft=await admin('quarter.draft',{version:0,values});
  assert.equal(draft.draft.enabled,false);
  assert.deepEqual(context.results.map(r=>r.value),values);
+ assert.ok(draft.draft.preview.some(b=>b.layout==='causes'));
+ assert.ok(draft.draft.preview.some(b=>b.type==='action-one'));
  assert.doesNotMatch(JSON.stringify(context),/Nome|@example|uid/);
  assert.deepEqual(await list(),[]);
  await assert.rejects(team('open'),/UNPUBLISHED/);
@@ -100,6 +105,8 @@ test('Trimestres independentes com rascunho privado, quatro acertos, plano, libe
  const row=await admin('open');
  const closed=await admin('closePhase',{version:row.version});
  assert.equal(closed.cycle.analysisSource,'local');
+ assert.equal(closed.cycle.qualityClosure,true);
+ assert.equal(closed.cycle.stats.percent,100);
  assert.equal(closed.cycle.deadline,'2027-03-20');
  await assert.rejects(admin('release',{version:closed.version}),/CHANGED/);
  await admin('finalize',{version:closed.version,extra:'Revisar os registros',deadline:'2027-01-31',outcome:'Registro conferido.'});

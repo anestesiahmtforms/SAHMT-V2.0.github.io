@@ -132,7 +132,7 @@ async function surveyAnalysis(fk,plans,row,blocks){
   })[key]:'A prioridade é entender a frequência das respostas desfavoráveis e sua relação com o resultado geral.'};
 }
 
-const probes={
+export const probes={
  QM01:'Que circunstâncias levaram à mudança de técnica no mês em destaque?',
  QM02:'Quais informações estavam disponíveis antes do procedimento e quais surgiram durante a anestesia?',
  QM03:'Houve casos elegíveis em todos os meses registrados?',
@@ -275,13 +275,18 @@ export async function criticalReview({fk,plans,row,blocks}){
  const quarter=row.quality?reportPeriod(row.period):quarterFor(row.period);
  const {evidence,reading}=splitEvidence(blocks);
  const quality=quarter&&row.quality;
- const review=quality?{...quality,name:quarter.title,period:quarter.label}:quarter?quarterlyAnalysis(quarter,evidence):await surveyAnalysis(fk,plans,row,evidence);
- const detailed=!quality&&(quarter?.family==='qmentum'||usesMonthlyMean(quarter));
+ const mandatory=quarter?.family==='qmentum';
+ const baseline=mandatory?quarterlyAnalysis(quarter,evidence):null;
+ const review=quality?{...quality,name:quarter.title,period:quarter.label,...(baseline?{
+  target:baseline.target,result:baseline.result,comparison:[baseline.comparison,quality.comparison].filter(Boolean).join(' '),
+  problems:quality.problems.length?quality.problems:baseline.problems
+ }:{})}:baseline||(quarter?quarterlyAnalysis(quarter,evidence):await surveyAnalysis(fk,plans,row,evidence));
+ const detailed=mandatory||(!quality&&usesMonthlyMean(quarter));
  const history=detailed&&quarter.cadence==='quarterly'?await quarterHistory(fk,quarter,evidence):null;
  const {name,period,target,result,comparison,criterion,problems}=review;
  const effect=await previousEffect(fk,row.period);
  const cumulative=[];
- if(quality&&quarter.cadence==='quarterly'&&quarter.q>1){
+ if(quality&&!mandatory&&quarter.cadence==='quarterly'&&quarter.q>1){
   const earlier=Array.from({length:quarter.q-1},(_,i)=>quarterKey(quarter.year,i+1,quarter.id));
   const docs=await fk.getMany(earlier.flatMap(id=>[['functionalSatisfaction',id],['functionalSatisfactionReports',id]]),['period','revision','enabled','body']);
   earlier.forEach((id,i)=>{
@@ -305,7 +310,7 @@ export async function criticalReview({fk,plans,row,blocks}){
  }
  sections.push(p([comparison,history?.compare].filter(Boolean).join(' ')),label('Verificação de eficácia das ações implantadas'),...(quality?.efficacy?[p(quality.efficacy),p('Histórico do SAHMT · '+effect)]:[p(effect)]),
   label('Identificação do problema'),p(criterion));
- if(quality&&!problems.length)return sections;
+ if(quality&&!mandatory&&!problems.length)return sections;
  if(!problems.length)return sections.concat(label('Identificação das causas'),p('Sem desvio identificado que exija investigação.'),
    label('Priorização das causas'),p('Não há causas a priorizar neste período.'),
    label('Plano de ação'),...phaseOneAction(row),
@@ -319,14 +324,19 @@ export async function criticalReview({fk,plans,row,blocks}){
   {type:'table',layout:'causes',rows:[['Problema ou oportunidade','Possíveis causas para discutir em equipe','O que conferir'],
     ...problems.map(v=>[v.name,v.process,v.check])]},
   label('Priorização das causas'),
-  p(quality?quality.priority:detailed?'Começar por “'+problems[0].name+'”. '+(/^(Taxa fora|Meta institucional)/.test(problems[0].name)?
+  p(quality?.priority?quality.priority:detailed?'Começar por “'+problems[0].name+'”. '+(/^(Taxa fora|Meta institucional)/.test(problems[0].name)?
     'Conferir primeiro os meses com maior desvio e verificar se o mesmo fator se repetiu.':
     'Conferir a consistência dos registros antes de atribuir a variação a uma mudança no processo avaliado.'):
     rank+priority+' A equipe ainda precisa confirmar as causas. Dê prioridade à que explicar mais ocorrências ou tiver maior impacto.'),
   label('Plano de ação'),
   ...phaseOneAction(row),
-  ...(quality&&!row.masterCycle?.closedAt?[label('Propostas para avaliação após a participação da equipe'),...problems.map((issue,i)=>p((i+1)+'. '+issue.action))]:[]),
-  ...(detailed&&!row.releasedAt&&!row.masterCycle?.closedAt?[p('Revisar os registros do período com a equipe. '+problems[0].check+' Registrar as conclusões e comparar os próximos resultados.')]:[]),
+  ...(quality?.problems.length&&!row.masterCycle?.closedAt?[label('Propostas para avaliação após a participação da equipe'),...problems.map((issue,i)=>p((i+1)+'. '+issue.action))]:[]),
+  ...(mandatory&&!quality?.problems.length&&!row.releasedAt&&!row.masterCycle?.closedAt?[
+    label('Propostas para avaliação após a participação da equipe'),
+    ...problems.map((issue,i)=>p((i+1)+'. Revisar com a equipe os registros referentes a “'+issue.name+'”. '+issue.check)),
+    p('Registrar o que foi confirmado, definir quem vai acompanhar a mudança e comparar o próximo trimestre com os mesmos critérios.')
+  ]:[]),
+  ...(!mandatory&&detailed&&!row.releasedAt&&!row.masterCycle?.closedAt?[p('Revisar os registros do período com a equipe. '+problems[0].check+' Registrar as conclusões e comparar os próximos resultados.')]:[]),
   p(row.releasedAt?'A gestão já liberou o resultado das ações. Consulte a Fase II.':row.masterCycle?.closedAt?'A gestão encerrou as contribuições. As ações e a avaliação de eficácia serão apresentadas na Fase II.':'Depois das contribuições, a gestão avaliará as causas e definirá as ações com responsáveis, prazos e evidências. A Fase II apresentará os resultados após a liberação.'));
  return sections;
 }
