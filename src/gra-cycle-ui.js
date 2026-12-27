@@ -37,7 +37,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
  function start(){
   id=entry.id;
   screen('Análise de ocorrências · SAHMT');
-  add('h4',entry.title);add('p','A triagem considera os relatos ainda sem análise no mês deste registro. Revise os temas antes de publicar.');
+  add('h4',entry.title);add('p','A triagem considera os relatos deste tema ainda sem análise no mês deste registro. Revise os temas antes de publicar.');
   button('Preparar ocorrência',()=>run('prepare',{},triage,'Analisando relevância e recorrência dos relatos do mês…'));
  }
  function triage(batch){

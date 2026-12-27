@@ -39,4 +39,28 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await click('Enviar escolha e compromisso');
  assert.equal(await page.evaluate(()=>window.vote.choice),1);
  assert.equal(await page.getByRole('button',{name:'FASE I – CIÊNCIA E INTERAÇÃO'}).getAttribute('data-progress-color'),'green');
+ const {build}=await import('esbuild');
+ const bundle=await build({entryPoints:['src/occurrence-followup-ui.js'],write:false,bundle:true,format:'esm',plugins:[{name:'local',setup(b){b.onResolve({filter:/.*/},a=>a.kind==='dynamic-import'?{external:true}:undefined);}}],logLevel:'error'});
+ await page.route('**/followup.js',r=>r.fulfill({contentType:'application/javascript',body:bundle.outputFiles[0].text}));
+ await page.evaluate(async()=>{
+  window.followup=await import('/followup.js');
+  const host=document.querySelector('#root');
+  const entries=['2026-12','2027-01','2026-12','2026-11'].map((registrationPeriod,i)=>({
+    registrationPeriod,id:'id'+i,formId:i===3?'F08':'F03',origin:'app',sequence:i+1
+  }));
+  window.followup.mountOccurrenceFollowup(host,{repository:{listFollowups:async()=>({entries})},
+    groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',graRequest:()=>{},uid:'tester',
+    isCurrent:()=>true,canInteract:()=>true,canShowHospital:()=>false,isAdministrator:()=>false})('app');
+ });
+ await page.locator('[data-occurrence-group="A"]').click();
+ await page.locator('[data-followup-form="F03"]').click();
+ await page.locator('[data-gra-month="2027-01"]').waitFor();
+ assert.deepEqual(await page.locator('[data-gra-month]').allTextContents(),['Janeiro de 2027 · 1 registro','Dezembro de 2026 · 2 registros']);
+ await page.locator('[data-gra-month="2026-12"]').click();
+ await page.locator('[data-followup-record="id2"]').waitFor();
+ assert.equal(await page.locator('[data-followup-record]').count(),2);
+ await page.locator('[data-followup-back]').click();
+ await page.locator('[data-gra-month="2027-01"]').click();
+ await page.locator('[data-followup-record="id1"]').waitFor();
+ assert.equal(await page.locator('[data-followup-record]').count(),1);
 });

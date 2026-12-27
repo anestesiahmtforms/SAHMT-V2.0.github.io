@@ -8,8 +8,8 @@ function fixture(){
   set:(c,id,v)=>db.set(c+'/'+id,structuredClone(v)),create:(c,id,v)=>{assert.equal(store.get(c,id),undefined);store.set(c,id,v);},
   transaction:fn=>fn(store),list:c=>[...db].filter(([k])=>k.startsWith(c+'/')).map(([,v])=>v)};
  for(const uid of ['admin','a','b','c'])store.set('users',uid,{uid,email:uid+'@test.net',access:true,active:true,displayName:'Membro '+uid});
- for(const [i,id] of ['r','s','t','legacy'].entries()){
-  store.set('occurrenceFollowups',id,{id,origin:'app',formId:'F10',sequence:i+1,occurredOn:'2026-05-02',
+ for(const [i,id] of ['r','s','t','legacy','other'].entries()){
+  store.set('occurrenceFollowups',id,{id,origin:'app',formId:id==='other'?'F03':'F10',sequence:i+1,occurredOn:'2026-05-02',
    createdAt:Date.parse(id==='t'?'2027-01-01T04:00Z':'2027-01-01T02:00Z'),description:'Atraso na passagem de turno teste@test.net'});
   store.set('occurrenceAnalysisCards',id,{analysisStarted:id==='legacy'});
  }
@@ -33,6 +33,9 @@ test('triagem por mês de registro em Brasília, sem duplicar ou incluir ciclos 
  response.graRank.grupos[0].indices=[0,0];
  await assert.rejects(run('prepare'));
  await assert.rejects(run('generate',{ids:['r','t']}));
+ await assert.rejects(run('generate',{ids:['r','other']}));
+ const {periods}=await run('status',{ids:['r','t','legacy'],includePeriods:true},'b');
+ assert.deepEqual(periods.map(p=>p.period),['2026-12','2027-01','2026-12']);
  await assert.rejects(run('prepare',{},'a'));
  await publish();
  await assert.rejects(publish());

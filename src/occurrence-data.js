@@ -670,10 +670,11 @@ export function createOccurrenceRepository({graRequest,db, auth, firestore = {},
     if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
     const entries=page.docs.map(doc=>doc.data());
     if(graRequest&&origin!=='hospital'){
-      const ids=entries.filter(e=>!e.analysisStarted&&!e.analysisClosed).map(e=>e.id);
+      const ids=entries.filter(e=>includeAcknowledgements||!e.analysisStarted&&!e.analysisClosed).map(e=>e.id);
       if(ids.length){
-        const {items}=await graRequest('status',{ids});
+        const {items,periods=[]}=await graRequest('status',{ids,includePeriods:includeAcknowledgements});
         for(const e of entries){
+          if(includeAcknowledgements)e.registrationPeriod=periods.find(p=>p.id===e.id)?.period||'';
           const gra=items.find(g=>g.ids.includes(e.id));
           if(gra)Object.assign(e,{gra,analysisStarted:true,responsesClosedAt:gra.closedAt,
             analysisClosed:!!gra.releasedAt,responded:gra.responded,acknowledged:!!gra.ackAt,

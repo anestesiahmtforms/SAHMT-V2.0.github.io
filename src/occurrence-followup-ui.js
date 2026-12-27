@@ -121,7 +121,7 @@ export function mountOccurrenceFollowup(host,{
       const forms=groupForms();
       if (forms.length!==1) {categories();return;}
       formId=forms[0].id;
-      records();
+      months();
     });
     void Promise.all([getOverview(),graEditor]).then(([items,canEdit])=>{
       if(!current())return;
@@ -146,7 +146,7 @@ export function mountOccurrenceFollowup(host,{
     const buttons=[...body.querySelectorAll('[data-followup-form]')];
     for(const button of buttons)button.addEventListener('click',()=>{
       formId=button.dataset.followupForm;
-      records();
+      months();
     });
     void Promise.all([getOverview(),graEditor]).then(([items,canEdit])=>{
       if(!current())return;
@@ -174,14 +174,49 @@ export function mountOccurrenceFollowup(host,{
     });
   }
 
+  let selectedPeriod=null;
+  function monthLabel(period){
+    if(!period)return 'Mês de registro indisponível';
+    const [year,month]=period.split('-');
+    const name=new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(+year,+month-1,1)));
+    return name[0].toUpperCase()+name.slice(1)+' de '+year;
+  }
+  function months(){
+    selectedPeriod=null;
+    if(origin!=='app'||!graRequest){records();return;}
+    const current=render(getOccurrenceForm(formId).title,
+      '<div class="occurrence-followup-list" data-gra-months></div><p role="status">Consultando meses de registro…</p>',
+      groupForms().length===1?groups:categories);
+    const list=body.querySelector('[data-gra-months]'),status=body.querySelector('[role=status]');
+    getOverview().then(items=>{
+      if(!current())return;
+      const rows=items.filter(e=>e.formId===formId);
+      if(rows.length&&rows.every(e=>e.registrationPeriod===undefined)){records();return;}
+      const periods=[...new Set(rows.map(e=>e.registrationPeriod||''))].sort().reverse();
+      status.textContent=rows.length?'':'Nenhuma ocorrência registrada neste tema.';
+      for(const period of periods){
+        const entries=rows.filter(e=>(e.registrationPeriod||'')===period);
+        const button=document.createElement('button');
+        button.className='occurrence-form-launch';button.type='button';button.dataset.graMonth=period;
+        const label=document.createElement('span');
+        label.textContent=monthLabel(period)+' · '+entries.length+(entries.length===1?' registro':' registros');
+        button.append(label);
+        setOccurrenceAnalysisState(button,occurrenceChainState(entries,origin),origin);
+        paintProgress(button,entries);
+        button.onclick=()=>{if(current()){selectedPeriod=period;records();}};
+        list.append(button);
+      }
+    }).catch(()=>{if(current())status.textContent='Não foi possível consultar os meses. Volte e tente novamente.';});
+  }
+
   function records(resume=false) {
     if (!resume) shown=pageSize;
-    const current=render(getOccurrenceForm(formId).title,
+    const current=render(getOccurrenceForm(formId).title+(selectedPeriod===null?'':' · '+monthLabel(selectedPeriod)),
       '<div class="occurrence-followup-list" data-followup-entries></div>'+
       '<p role="status" data-followup-status></p><div class="occurrence-followup-list">'+
       '<button type="button" class="secondary-button" data-followup-more hidden>CARREGAR MAIS</button>'+
       '<button type="button" class="secondary-button" data-followup-refresh>ATUALIZAR REGISTROS</button></div>'+
-      '<div data-gra-group-tools></div>',groupForms().length===1?groups:categories);
+      '<div data-gra-group-tools></div>',selectedPeriod!==null?months:groupForms().length===1?groups:categories);
     const list=body.querySelector('[data-followup-entries]'),status=body.querySelector('[data-followup-status]'),
       more=body.querySelector('[data-followup-more]'),refresh=body.querySelector('[data-followup-refresh]');
     let found=[],loading=false;
@@ -212,7 +247,7 @@ export function mountOccurrenceFollowup(host,{
       try {
         const [items,canEdit]=await Promise.all([getOverview(force),editor]);
         if (!current()) return;
-        found=items.filter(entry=>entry.formId===formId).filter((e,i,list)=>
+        found=items.filter(entry=>entry.formId===formId&&(selectedPeriod===null||(entry.registrationPeriod||'')===selectedPeriod)).filter((e,i,list)=>
           !e.gra||list.findIndex(x=>x.gra?.id===e.gra.id)===i);
         if(force)shown=pageSize;
         showEntries(canEdit);

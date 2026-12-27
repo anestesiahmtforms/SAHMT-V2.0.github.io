@@ -33,8 +33,8 @@ async function sources(fc,fk,id,selection){
  if(root?.origin!=='app'||!root.createdAt)invalid();
  const period=month(root);
  const rows=selection?(await fc.getMany(selection.map(k=>[reports,k]))).map((r,i)=>({...r,id:selection[i]})):
-  (await fc.list(reports,[{field:'origin',value:'app'}])).filter(r=>r.createdAt&&month(r)===period);
- if(!rows.length||rows.length>225||rows.some(r=>r.origin!=='app'||!r.createdAt||month(r)!==period||!key(r.id)))invalid();
+  (await fc.list(reports,[{field:'formId',value:root.formId}])).filter(r=>r.origin==='app'&&r.formId===root.formId&&r.createdAt&&month(r)===period);
+ if(!rows.length||rows.length>225||rows.some(r=>r.origin!=='app'||r.formId!==root.formId||!r.createdAt||month(r)!==period||!key(r.id)))invalid();
  const [taken,cards,contexts]=await Promise.all([fk.getMany(rows.map(r=>[links,r.id])),
   fc.getMany(rows.map(r=>['occurrenceAnalysisCards',r.id])),
   fc.getMany(rows.map(r=>[reports+'/'+r.id+'/preparationContext','current']),['fields'])]);
@@ -98,9 +98,11 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  if(profile?.uid!==uid||!profile.active||!profile.access||profile.email?.toLowerCase()!==actor.email)forbidden();
  if(action==='gra.status'){
   if(!Array.isArray(ids)||ids.length>450||!ids.every(key))invalid();
-  const refs=await fk.getMany(ids.map(k=>[links,k]));
+  const [refs,dates]=await Promise.all([fk.getMany(ids.map(k=>[links,k])),
+   input.includePeriods===true?fc.getMany(ids.map(k=>[reports,k]),['createdAt','origin']):[]]);
+  const periods=dates.map((r,i)=>({id:ids[i],period:r?.origin==='app'&&Number.isFinite(r.createdAt)?month(r):''}));
   const unique=[...new Set(refs.filter(Boolean).map(r=>r.id))];
-  return {items:(await fk.getMany(unique.map(k=>[cycles,k]))).filter(Boolean).map(c=>state(c,actor))};
+  return {periods,items:(await fk.getMany(unique.map(k=>[cycles,k]))).filter(Boolean).map(c=>state(c,actor))};
  }
  if(!key(id))invalid();
  const manager=!actor.participantOnly&&await canReviewGraContributions(actor,fc);
