@@ -463,7 +463,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
       close.disabled=!s.completed;
       box.append(close,make('small','A nota geral ficará disponível depois do encerramento e da análise das participações.'));
     }else{
-      box.append(make('p','Fase I encerrada','sat-confirm'),make('h4','Análise do grupo'),make('p',c.synthesis));
+      box.append(make('p','Fase I encerrada','sat-confirm'),make('h4','Análise do grupo'),make('p',c.actionOne),make('p',c.synthesis));
       if(c.analysisSource==='local')box.append(make('small','Resumo local disponível. A análise da Central ainda não foi concluída.'),
         button('Tentar análise da Central novamente',()=>write('retryAnalysis',{version:state.version})));
     }

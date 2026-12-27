@@ -79,21 +79,30 @@ function averageCorrect(stats){
  return stats.total===4*stats.completed&&stats.completed?Number((stats.hits/stats.completed).toFixed(2)):null;
 }
 
+function teamSummary(row,s,summary=''){
+ const count=s.completed===1?'Uma pessoa concluiu':s.completed+' pessoas concluíram';
+ const average=averageCorrect(s);
+ const score=row.masterCycle.completedStats&&average!==null
+  ?' Média de '+average.toLocaleString('pt-BR')+' acertos em 4 ('+s.percent.toLocaleString('pt-BR')+'%).'
+  :' Há respostas parciais na base histórica.';
+ const topics=s.topics.slice(0,3).map(t=>t.topic);
+ const short=summary.trim().replace(/\s+/g,' ');
+ const commitments=!topics.length?'Os compromissos precisam de leitura pela gestão.':
+  short&&short.length<=260&&!/[0-9%]/.test(short)?short:
+  'Os compromissos destacam '+new Intl.ListFormat('pt-BR').format(topics)+'.';
+ return count+' a Fase I.'+score+' '+commitments;
+}
+
 export function startClosure(row,now,uid){
  const m=row.masterCycle,s=participationStats(row);
  if(!s.completed||s.completed!==m.completed||m.closedAt)throw fiError('SATISFACTION_CHANGED',409);
  const complete=!!m.completedStats;
  if(complete&&averageCorrect(s)===null)throw fiError('SATISFACTION_CHANGED',409);
- const count=s.completed===1?'Uma pessoa respondeu às quatro questões e registrou seu compromisso pessoal.':
-   s.completed+' pessoas responderam às quatro questões e registraram seus compromissos pessoais.';
- const actionOne=complete?count+' Média de '+averageCorrect(s).toLocaleString('pt-BR')+' acertos em 4 por participante. Aproveitamento médio da equipe nas quatro questões: '+s.percent.toLocaleString('pt-BR')+'% ('+s.hits+' acertos em '+s.total+' respostas). As notas de participação não entram nesta média.':count;
- const topics=s.topics.map(t=>t.topic+' ('+t.count+')').join(', ');
+ const actionOne=teamSummary(row,s);
  const lowest=Math.min(...s.questions.map(q=>q.percent));
  const weakest=s.questions.filter(q=>q.percent===lowest);
  const synthesis=[
-  topics?'Os compromissos abordaram '+topics+'. Um compromisso pode abranger mais de um tema.':'A gestão deve consultar os compromissos individuais para identificar as propostas.',
   s.other?'Contribuições que exigem leitura individual para identificar o tema principal · '+s.other+'.':'',
-  'A equipe acertou '+s.hits+' das '+s.total+' respostas registradas ('+s.percent.toLocaleString('pt-BR')+(complete?'%), considerando apenas quem concluiu a Fase I.':'%), incluindo tentativas parciais.'),
   lowest<100?'Vale retomar '+(weakest.length===1?'a pergunta ':'as perguntas ')+weakest.map(q=>'“'+q.prompt+'”').join(' e ')+' com '+lowest.toLocaleString('pt-BR')+'% de acertos.':'Todas as respostas registradas estavam corretas.',
   'Na próxima medição, compare o mesmo indicador e confira quais compromissos foram colocados em prática. A participação por si só não comprova melhora.'
  ].filter(Boolean).join('\n\n');
@@ -130,7 +139,7 @@ export async function analyzeClosure(ai,uid,row,blocks,evidence=blocks){
   usage=reply.usage;
   const parts=['compromissos','leitura','acompanhamento'].map(k=>reply.data?.[k]);
   if(!parts.every(p=>typeof p==='string'&&p.trim()&&p.length<=1600&&!/https?:|@|\d{8}/i.test(p)))return null;
-  return parts.map(p=>p.trim()).join('\n\n');
+  return {actionOne:teamSummary(row,s,parts[0]),synthesis:parts.slice(1).map(p=>p.trim()).join('\n\n')};
  }catch(error){usage??=error.usage;return null;}
  finally{if(ticket)await ai.budget.settle(ticket,usage).catch(()=>{});}
 }

@@ -248,14 +248,14 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
       });
       const evidence=resultsForDiscussion(JSON.parse(snapshot.report.body),period);
       const blocks=await criticalReview({fk,plans,row:snapshot.row,blocks:evidence});
-      const synthesis=await analyzeClosure(ai,uid,snapshot.row,blocks,evidence);
+      const analysis=await analyzeClosure(ai,uid,snapshot.row,blocks,evidence);
       await guard.recheck?.();
       return fk.transaction(async tx=>{
         const [row,receipt]=await tx.getMany([stateKey,receiptKey]);
         checkPeriod(row,period);
         if(!canManage(row))denied();
-        if(synthesis&&row.version===snapshot.row.version&&!row.releasedAt){
-          Object.assign(row.masterCycle,{synthesis,analysisSource:'central'});
+        if(analysis&&row.version===snapshot.row.version&&!row.releasedAt){
+          Object.assign(row.masterCycle,{...analysis,analysisSource:'central'});
           row.version++;row.updatedAt=clock();
           tx.set(...stateKey,row);
         }

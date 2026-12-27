@@ -111,6 +111,8 @@ test('Ação 1 considera somente as quatro respostas de cada concluinte e exclui
  assert.equal(s.hits,5);assert.equal(s.total,8);assert.equal(s.percent,62.5);
  assert.match(row.masterCycle.actionOne,/62,5%/);
  assert.match(row.masterCycle.actionOne,/2,5 acertos em 4/);
+ assert.match(row.masterCycle.actionOne,/explicar e confirmar o entendimento/);
+ assert.doesNotMatch(row.masterCycle.synthesis,/62,5%/);
 });
 
 for(const item of quarterlyIndicators.filter(i=>i.family==='qmentum'))test(item.id+' · análise de medições sem arquivo',async()=>{
@@ -158,7 +160,9 @@ test('Fase II · análise, compromissos e aproveitamento nos cinco grupos',async
   const ai={model,budget:{reserve:async()=>true,settle:async()=>{}}};
   const blocks=[{layout:'identity',rows:[['Indicador',item.title]]},{type:'p',text:'Prioridade observada'}];
   const result=await analyzeClosure(ai,'adm',row,blocks);
-  assert.equal(result,'Temas\n\nResultados\n\nProposta');
+  assert.equal(result.synthesis,'Resultados\n\nProposta');
+  assert.equal(result.actionOne,'2 pessoas concluíram a Fase I. Média de 2,5 acertos em 4 (62,5%). Temas');
+  assert.match(payload.instructions,/até 260 caracteres/);
   assert.equal(payload.instructions,engagementView(row,true).prompts[1]);
   assert.match(payload.instructions,/Ação II/);
   assert.doesNotMatch(payload.input,/PessoaTeste|privado|Vou verificar/);
