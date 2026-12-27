@@ -23,8 +23,9 @@ function mandatoryPrompt({id,name,numeratorLabel,denominator}){
   'Indicadores Obrigatórios · '+name+'.',
   id==='fasting'?'Use a medida de jejum pré-operatório registrada no SAHMT. Não estime duração a partir de percentuais.':
    'Numerador do SAHMT · '+numeratorLabel+'. Base · '+(PRODUCTION[denominator]||eligible[denominator])+'.',
-  'Pergunta para investigar com a equipe · '+probes[id]+' Use como hipótese, nunca como um achado ou uma questão de prova.',
+  'Pergunta para investigar com a equipe · '+probes[id]+' Não trate a causa como comprovada. É permitido perguntar qual verificação a análise recomenda, sem pedir que o participante adivinhe a causa.',
   'Use apenas os resultados agregados registrados. Valores já em porcentagem. Não tire a média das taxas mensais nem deduza contagens. Respeite a direção e a inclusão da meta. Só use o consolidado informado. Não conclua cumprimento de meta em resultados provisórios.',
+  'Redija quatro questões distintas. Uma pede reconhecer o achado prioritário do gráfico. Outra interpreta o dado diante da meta ou de uma comparação válida. A terceira identifica o que a análise recomenda investigar. A quarta escolhe como verificar a execução da melhoria proposta. Se faltar uma referência, use outro resultado medido. Varie as alternativas com distratores plausíveis. O diagnóstico deve explicar a verificação e a forma de acompanhamento. Não afirme que uma proposta já foi aprovada ou executada.',
   'Priorize o desvio observado, a evolução entre os meses e a comparação com o trimestre anterior quando comparável. Cite em cada explicação ao menos um percentual do gráfico do trimestre atual. Peça compromisso pessoal, prazo, forma de verificação e sugestão coletiva, sem dados de pacientes nem recomendações clínicas individuais.'
  ].join(' ');
 }
