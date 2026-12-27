@@ -151,6 +151,32 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
    await page.getByRole('button',{name:/Indicadores do Planejamento Estratégico/}).click();
    assert.deepEqual(await page.evaluate(()=>window.chosen.slice(1)),['rops','strategy']);
    assert.equal(await page.locator('[data-strategic-entry]').count(),0);
+   for(const [family,id,count] of [['people','climate',1],['strategy','strategic-faturamento',4]]){
+    await page.evaluate(family=>{
+     const host=document.createElement('div');document.body.append(host);
+     window.quarters(host,{admin:true,current:()=>true,restrictFamily:true,family,request:async(op,input)=>{
+      if(op.endsWith('.list'))return {available:family==='people'?['pessoas-'+input.year+'-climate']:[]};
+      if(op.endsWith('.inspect'))return {draft:null,assignment:{editable:true,people:[],version:0}};
+      if(op.endsWith('.draft')){window.saved=input;return {draft:null};}
+      throw Error(op);
+     }});
+    },family);
+    const list=page.locator('[data-mandatory-directory='+family+']');
+    assert.equal(await list.locator('[data-mandatory]').count(),family==='people'?3:13);
+    await list.locator('[data-mandatory="'+id+'"]').click();
+    const year=await list.locator('input[type=number]').inputValue();
+    assert.equal(await list.locator('[data-mandatory-quarter]').count(),count);
+    if(family==='people')await list.locator('[data-mandatory-quarter]:enabled').waitFor({timeout:4000});
+    await list.getByRole('button',{name:'ENTRADA DE DADOS',exact:true}).click();
+    await list.locator('[data-quality-upload]').first().click();
+    const form=page.locator('dialog.ip');
+    await form.getByLabel('Gestor responsável').waitFor({timeout:4000});
+    await form.locator('[data-quality-file]').setInputFiles({name:'dados.csv',mimeType:'text/csv',buffer:Buffer.from('itens;total')});
+    await form.getByRole('button',{name:'Enviar arquivo e gerar a Fase I'}).click();
+    await page.waitForFunction(p=>window.saved?.period===p,family==='people'?'pessoas-'+year+'-climate':'tri-'+year+'-1-'+id,{timeout:4000});
+    await form.locator('[data-return]').click();
+    for(let i=0;i<3;i++)await list.locator('[data-return]').click();
+   }
    await page.evaluate(()=>{
     const host=document.createElement('div');document.body.append(host);
     window.quarters(host,{current:()=>true,restrictFamily:true,family:'quality',id:'relatorios-trimestrais-de-seguranca',

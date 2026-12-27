@@ -2,7 +2,7 @@ import {prepareQuality} from './quality-report.js';
 import {monthlyMean,usesMonthlyMean} from '../src/quarterly-months.js';
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
-import {periodOptions,periodKey,quarterEnded,families,quarterFor,quarterKey,cycleMonthRange,cycleValueLabels,quarterLabels,rate,goal,quarterlyAccessPath} from '../src/quarterly-catalog.js';
+import {reportPeriod,peopleIndicators,fileFamily,periodOptions,periodKey,quarterEnded,families,quarterFor,quarterKey,cycleMonthRange,cycleValueLabels,quarterLabels,rate,goal,quarterlyAccessPath} from '../src/quarterly-catalog.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {qualityQuarterlyIndicatorIds} from '../src/other-indicators.js';
 
@@ -67,7 +67,8 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
   if(!input||typeof input!=='object')invalid();
   if(op==='list'){
     const {year,id}=input;
-    const scope=id===undefined?null:quarterFor(quarterKey(year,1,id));
+    const person=peopleIndicators.find(i=>i.id===id);
+    const scope=id===undefined?null:person?reportPeriod(periodKey(person,year,1)):quarterFor(quarterKey(year,1,id));
     if(!Number.isInteger(year)||year<2026||year>2099||Object.keys(input).length!==(scope?2:1)||
        (id!==undefined&&(!scope||scope.archived||typeof id!=='string')))invalid();
     // A manual administrative review uses exactly the same gate as satisfaction.open.
@@ -77,6 +78,11 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
       catch(error){if(error.code!=='FOLDER_DISABLED'||!admin)throw error;return false;}
     };
     const open=await readable(()=>scope?quarterOpen(guard,scope):guard.assertOpen('indicadores'));
+    if(person){
+      const [owner,row]=await fk.getMany([[plans,'owner-'+scope.period],[periods,scope.period]],['period','enabled','manager.uid']);
+      const allowed=open&&!actor.participantOnly&&actor.uid&&(row||owner)?.manager?.uid===actor.uid?[1]:[];
+      return {available:row?.enabled&&row.period===scope.period?[scope.period]:[],allowed,reviewOnly:!open};
+    }
     const index=await fk.get(plans,'quarters-'+year);
     const available=[],today=localDateKey(new Date(clock())),paths=new Map();
     for(const period of index?.active||[]){
@@ -92,7 +98,7 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
       }
       available.push(period);
     }
-    if(open&&scope?.family==='others'&&!admin&&!actor.participantOnly){
+    if(open&&scope&&fileFamily(scope.family)&&!admin&&!actor.participantOnly){
       const options=periodOptions(scope);
       const rows=await fk.getMany(options.flatMap(({index})=>{
         const id=periodKey(scope,year,index);
@@ -103,8 +109,8 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     }
     return open?{available}:{available,reviewOnly:true};
   }
-  const {period,version,enabled,values,provisional=false}=input,item=quarterFor(period);
-  const qualityPeriod=item?.family==='others'&&!item.archived&&!item.legacyPeriod&&item.period===period;
+  const {period,version,enabled,values,provisional=false}=input,item=reportPeriod(period);
+  const qualityPeriod=item&&fileFamily(item.family)&&!item.archived&&!item.legacyPeriod&&item.period===period;
   const deny=()=>{throw fiError('FI_FORBIDDEN',403);};
   if(!admin&&(!qualityPeriod||actor.participantOnly||!actor.uid))deny();
   if(!item||item.archived||Object.keys(input).length!==(op==='inspect'?1:op==='draft'&&Object.hasOwn(input,'provisional')?4:3))invalid();
@@ -143,7 +149,7 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
       const list=admin&&!locked?await people.list('users',[{field:'active',op:'EQUAL',value:true}],501):[];
       const candidates=list.filter(u=>u.id===u.uid&&u.active&&u.access&&u.displayName)
         .map(u=>({uid:u.uid,name:u.displayName})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
-      return {draft:draft||null,paused,assignment:{manager:record?.manager||null,editable:admin&&!locked,
+      return {draft:draft||(row?{published:true,enabled:!!row.enabled,existing:true}:null),paused,assignment:{manager:record?.manager||null,editable:admin&&!locked,
         people:candidates,version:(record?.version||0)*2+Number(!!row)}};
     }
     const draft=await fk.get(...key);
@@ -155,16 +161,19 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     if(control?.enabled!==true)throw fiError('FOLDER_DISABLED',403);
     if((draft?.version||0)!==version)stale();
   };
-  if(((op==='draft'&&item.family!=='others')||enabled===true)&&!quarterEnded(item,localDateKey(new Date(now))))invalid();
+  const quality=qualityPeriod&&(item.family!=='strategy'||Object.hasOwn(input,'file'));
+  if(!admin&&op==='draft'&&!quality)deny();
+  if(item.family==='people'&&enabled===true&&item.year>Number(localDateKey(new Date(now)).slice(0,4)))invalid();
+  if(item.family!=='people'&&((op==='draft'&&!quality)||enabled===true)&&!quarterEnded(item,localDateKey(new Date(now))))invalid();
   if(op==='draft'){
     await quarterOpen(guard,item);
-    const quality=item.family==='others';
+    if(item.family==='others'&&!quality)invalid();
     if(quality&&(!input.file||Object.hasOwn(input,'values')||Object.hasOwn(input,'provisional')))invalid();
     const facts=quality?null:contextFor(item,values,provisional);
     const [control,draft,owner,published]=await fk.getMany([config,key,...qualityPeriod?[ownerKey,state]:[]]);
     authorize(owner,published);
     check(control,draft);
-    if(draft?.published)stale();
+    if(draft?.published||published)stale();
     const revision=period+'-v'+(version+1);
     const content=quality?await prepareQuality({ai,item,actor,file:input.file,revision,fk,plans}):await generate(ai,actor.uid,item,facts,revision);
     await guard.recheck?.();
@@ -194,7 +203,7 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
       tx.set(...state,{...row,...stamp,enabled,version:row.version+1});
     }else{
       const {revision,diagnosis,items}=draft;
-      if(item.family==='others'&&!draft.quality)stale();
+      if((item.family==='others'||item.family==='people'||!admin)&&!draft.quality)stale();
       const blocks=draft.quality?draft.blocks:evidence(item,contextFor(item,draft.values,draft.provisional));
       tx.create(...result,{period,revision,body:JSON.stringify(blocks),...stamp});
       tx.create(...state,{period,revision,enabled,version:1,manager:owner?.manager||null,actions:[],comments:[],
@@ -202,7 +211,7 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     }
     const active=new Set(registry?.active||[]);
     if(enabled)active.add(period);else active.delete(period);
-    tx.set(...index,{active:[...active],...stamp});
+    if(item.family!=='people')tx.set(...index,{active:[...active],...stamp});
     const next={...draft,...stamp,enabled,published:true,version:version+1};
     tx.set(...key,next);
     return {draft:next};

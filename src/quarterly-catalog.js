@@ -5,7 +5,7 @@ import {ROP_INDICATORS} from './rop-indicator-catalog.js';
 import {STRATEGIC_INDICATORS,STRATEGIC_RECORD_DEFINITIONS} from './strategic-indicator-catalog.js';
 import {otherIndicators,otherIndicatorPeriodicity,qualityQuarterlyIndicatorIds} from './other-indicators.js';
 
-export const families={qmentum:'Indicadores Obrigatórios',strategy:'Indicadores do Planejamento Estratégico',rops:'Práticas Organizacionais (ROPs)',others:'Qualidade Assistencial',quality:'Qualidade Assistencial'};
+export const families={people:'Indicadores da Gestão Administrativa',qmentum:'Indicadores Obrigatórios',strategy:'Indicadores do Planejamento Estratégico',rops:'Práticas Organizacionais (ROPs)',others:'Qualidade Assistencial',quality:'Qualidade Assistencial'};
 export const quarterlyDisplayFamily=item=>item.family==='others'?'quality':item.family;
 export const quarterlyAccessPath=item=>item.family==='strategy'?'registros/estrategicos':item.path;
 function item(family,path,{id,title,name,direction,benchmark}){
@@ -29,7 +29,18 @@ export function quarterEnded(item,today){return periodEnded(item,today);}
 export const quarterKey=(year,q,id)=>'tri-'+year+'-'+q+'-'+id;
 export const periodOptions=item=>item?.periodicity==='semiannual'?[1,2].map(index=>({index,label:index+'º semestre'})):
  item?.periodicity==='annual'?[{index:1,label:'Ano'}]:[1,2,3,4].map(index=>({index,label:index+'º trimestre'}));
+export const peopleIndicators=[
+ ['epidemiological','Perfil Epidemiológico'],['climate','Pesquisa de Clima Organizacional'],['stress','Avaliação de Estresse']
+].map(([id,title])=>({...item('people','indicadores/gestao-pessoas/'+id,{id,title}),periodicity:'annual'}));
+export const fileFamily=family=>['people','strategy','quality','others'].includes(family);
+export function reportPeriod(period){
+ const match=/^pessoas-(20\d{2})-([a-z]+)$/.exec(period);
+ if(!match)return quarterFor(period);
+ const base=peopleIndicators.find(i=>i.id===match[2]),year=Number(match[1]);
+ return base&&year>=2026?{...base,year,period,q:1,cycleIndex:1,cadence:'annual',label:'Ano de '+year}:null;
+}
 export function periodKey(item,year,index){
+ if(item?.family==='people')return 'pessoas-'+year+'-'+item.id;
  if(!item)return '';
  if(item.periodicity==='semiannual')return 'sem-'+year+'-'+index+'-'+item.id;
  if(item.periodicity==='annual')return 'ano-'+year+'-'+item.id;

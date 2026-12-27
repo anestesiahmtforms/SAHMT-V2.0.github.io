@@ -7,5 +7,6 @@ const indicators=[
 ];
 
 export function mount(panel,context){
+  if(context.peopleDirectory)return context.peopleDirectory();
   return mountIndicator(panel,context,indicators);
 }

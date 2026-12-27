@@ -61,7 +61,7 @@ for(const browserType of [chromium,webkit])test('Rascunho trimestral e participa
  assert.equal(await page.locator('.sat-dialog .sat-pick .sat-primary[data-action=choose]').count(),13);
  assert.ok(await page.locator('.sat-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  await page.locator('[data-action=choose]').first().click();
- await page.locator('[data-action=source]').waitFor();
+ await page.getByRole('button',{name:'Enviar arquivo e gerar a Fase I'}).waitFor();
  assert.equal(await page.locator('[data-action=draft]').count(),0);
  assert.equal(await page.locator('[data-catalog]').isVisible(),false);
  await page.locator('[data-return]').click();

@@ -3,7 +3,7 @@ import {topics} from './quality-prompts.js';
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
 import {criticalReview,priorPeriod} from './critical-review.js';
-import {quarterFor} from '../src/quarterly-catalog.js';
+import {reportPeriod} from '../src/quarterly-catalog.js';
 const normalized=v=>v.trim().toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
 export function compareSeries(current,earlier,currentLabel,priorLabel){
  const comparisons=[];
@@ -59,10 +59,10 @@ export async function prepareQuality({ai,item,actor,file,revision,fk,plans}){
  const prior=priorPeriod(item.period);
  const [status]=await fk.getMany([['functionalSatisfaction',prior]],['period','enabled','revision','quality.result']);
  const previous=status?.enabled&&status.period===prior&&status.quality?.result?{period:prior,result:status.quality.result}:null;
- if(previous&&quarterFor(prior)){
+ if(previous&&reportPeriod(prior)){
   const [report]=await fk.getMany([['functionalSatisfactionReports',prior]],['period','revision','body']);
   if(report?.period===prior&&report.revision===status.revision){
-   const comparisons=compareSeries(blocks,JSON.parse(report.body),item.label,quarterFor(prior).label);
+   const comparisons=compareSeries(blocks,JSON.parse(report.body),item.label,reportPeriod(prior).label);
    blocks.push(...comparisons);
    if(!comparisons.length)blocks.push({type:'p',text:'O relatório anterior não tem séries com as mesmas unidades, bases e rótulos para comparação direta.'});
   }

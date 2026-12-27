@@ -104,7 +104,7 @@ export function createModuleHost(entries, {target, folderState}) {
           if(controller.signal.aborted)abortListener();
           else controller.signal.addEventListener('abort',abortListener,{once:true});
         })]),{
-          timeoutMs:action==='satisfaction.collection'&&data.mode==='publish'?80000:indicatorReads.has(action)?20000:45000,
+          timeoutMs:(action==='satisfaction.collection'&&data.mode==='publish'||action==='satisfaction.quarter.draft')?80000:indicatorReads.has(action)?20000:45000,
           code:'INDICATOR_TIMEOUT',onTimeout:error=>controller.abort(error)
         }):work;
         call.promise = guarded.then(result => {
@@ -138,7 +138,15 @@ export function createModuleHost(entries, {target, folderState}) {
         return row;
       }
       const requiredPhase=phaseLink?.route===route?phaseLink:null;
-      const close = await view.mount(panel, Object.freeze({signal, isCurrent, activityButton, attachYearPicker, requiredPhase, uid, customerEntry:item.id==='satisfacao-cliente'&&getSession().accountMode!=='team', request: requester(adapter)}));
+      const peopleDirectory=async()=>{
+        const {openQuarterly}=await import('./quarterly-ui.js');
+        if(!isCurrent())return;
+        const session=getSession();
+        const admin=session.accountMode!=='team'&&(session.profile.role==='administrador_app'||session.profile.permissions?.admin===true);
+        return openQuarterly(panel,{uid,admin,activityButton,current:isCurrent,request:requester(adapter),
+          family:'people',restrictFamily:true,exit:()=>{if(isCurrent())doc.defaultView.location.hash='#/management-hub/results';}});
+      };
+      const close = await view.mount(panel, Object.freeze({...(item.id==='indicadores-pessoas'&&!requiredPhase?{peopleDirectory}:{}),signal, isCurrent, activityButton, attachYearPicker, requiredPhase, uid, customerEntry:item.id==='satisfacao-cliente'&&getSession().accountMode!=='team', request: requester(adapter)}));
       if (typeof close === 'function') {
         if (signal.aborted) await close();
         else cleanup = close;

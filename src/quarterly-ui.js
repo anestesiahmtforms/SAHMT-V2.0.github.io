@@ -3,7 +3,7 @@ import {renderReport} from './modules/satisfacao-cliente/report.js';
 import {openIndicatorDirectory} from './mandatory-indicators.js';
 import {usesMonthlyMean,monthlyMean} from './quarterly-months.js';
 import {localDateKey} from './schedule-date.js';
-import {quarterEnded,quarterlyIndicators,families,periodKey,periodOptions,cycleMonthRange,cycleValueLabels,quarterFor,quarterLabels,goal,rate,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
+import {fileFamily,peopleIndicators,reportPeriod,quarterEnded,quarterlyIndicators,families,periodKey,periodOptions,cycleMonthRange,cycleValueLabels,quarterFor,quarterLabels,goal,rate,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 import './satisfaction.css';
@@ -29,10 +29,10 @@ function quizPreview(draft){
 }
 
 export function openQuarterly(host,optionsForView){
-  if(optionsForView.restrictFamily&&!optionsForView.direct&&(!optionsForView.id||optionsForView.family==='quality')&&!optionsForView.areaId&&
-    (optionsForView.family==='qmentum'||usesMonthlyMean(optionsForView.family)||optionsForView.family==='others'||optionsForView.family==='quality')){
+  if(optionsForView.restrictFamily&&!optionsForView.direct&&(!optionsForView.id||fileFamily(optionsForView.family))&&!optionsForView.areaId&&
+    (optionsForView.family==='qmentum'||usesMonthlyMean(optionsForView.family)||optionsForView.family==='others'||fileFamily(optionsForView.family))){
     return openIndicatorDirectory(host,optionsForView,(item,onReturn)=>openQuarterly(host,{
-      ...optionsForView,qualityEntry:item.family==='others',year:item.year,quarter:item.q,id:item.id,direct:true,managePublication:true,onReturn
+      ...optionsForView,qualityEntry:fileFamily(item.family),year:item.year,quarter:item.q,id:item.id,direct:true,managePublication:true,onReturn
     }));
   }
   return openQuarterSelection(host,optionsForView);
@@ -48,7 +48,9 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
   const find=s=>dialog.querySelector(s),catalog=find('[data-catalog]'),analysis=find('[data-analysis]'),status=find('[role=status]');
   const alive=()=>dialog.isConnected&&!controller.signal.aborted&&current();
   let assignment=null;
-  const qualityEditor=qualityEntry&&direct&&family==='quality';
+  const qualityEditor=qualityEntry&&direct&&fileFamily(family);
+  const fileEntry=selected=>fileFamily(selected.family)&&(!direct||qualityEditor||selected.family==='others'||draft?.quality);
+  const canRelease=selected=>selected.family==='people'?selected.year<=currentSahmtYear():quarterEnded(selected,localDateKey());
   let selectedArea=areaId,q=quarter,available=[],item=null,draft=null,paused=false,busy=false,closeReport=null;
   const send=(op,input)=>request('satisfaction.quarter.'+op,input,controller.signal);
   function close(){controller.abort();closeReport?.();dialog.close();dialog.remove();}
@@ -121,7 +123,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     const folders=restrictFamily&&family==='rops'&&!id&&!areaId;
     if(areas.size&&!areas.has(selectedArea))selectedArea=folders?'':areas.keys().next().value;
     const inFolder=rows.filter(i=>!i.areaId||i.areaId===selectedArea);
-    const pick=family==='rops'||family==='strategy'||family==='quality';
+    const pick=family==='rops'||fileFamily(family);
     setPickerLayout(pick);
     const choices=inFolder.map(i=>btn('choose',i.title,'data-id="'+i.id+'" data-progress-year="'+year+'" data-indicator-progress="period:'+periodKey(i,year,q)+'"'+(pick?' class="sat-primary"':''))).join('');
     const results=folders&&areas.size&&!selectedArea?'<h3>Áreas das ROPs</h3><div class="sat-indicators">'+
@@ -172,14 +174,14 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
       '<small>Somente a administração vê o rascunho. A equipe participa depois da ativação da Fase I.</small></section>';
   }
   function draw(){
-    const monthly=usesMonthlyMean(item);
-    const outdated=item.family!=='others'&&monthly&&draft&&!draft.published&&(!source||draft.values.some((v,i)=>v!==source.values[i])||draft.provisional!==source.provisional);
+    const monthly=usesMonthlyMean(item)||fileEntry(item);
+    const outdated=!fileEntry(item)&&monthly&&draft&&!draft.published&&(!source||draft.values.some((v,i)=>v!==source.values[i])||draft.provisional!==source.provisional);
     setPickerLayout(monthly);
     catalog.hidden=true;
     if(monthly){heading.textContent=item.title+' · '+item.label;dialog.dataset.view='report';}
     const writable=!paused&&enabled&&allowed(quarterlyAccessPath(item))&&(item.family!=='qmentum'||allowed('registros/analises-indicadores'))&&allowed('indicadores');
     const active=!!draft?.enabled;
-    if(item.family==='others'){
+    if(fileEntry(item)){
       heading.textContent=item.title+' · '+item.label;
       analysis.replaceChildren();
       if(assignment){
@@ -210,7 +212,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
           '<small>PDF, Word (.docx), Excel (.xlsx) ou CSV · até 5 MB. Envie dados consolidados, sem identificação pessoal. Em planilhas, mantenha os totais nas primeiras 1.000 linhas de cada aba.</small>'+
           btn('upload','Enviar arquivo e gerar a Fase I','class="sat-primary"'+locked)+
           (!writable?'<p>Para enviar o arquivo, ative o planejamento e a pasta do indicador.</p>':
-            '<small>Confira o rascunho antes de publicar para a equipe.'+(quarterEnded(item,localDateKey())?'':' A publicação ficará disponível após o encerramento do período.')+'</small>');
+            '<small>Confira o rascunho antes de publicar para a equipe.'+(canRelease(item)?'':' A publicação ficará disponível após o encerramento do período.')+'</small>');
         analysis.append(upload);
       }else{
         section.innerHTML='<p>Relatório já publicado. Os dados e as participações estão preservados.</p>';
@@ -219,7 +221,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
         analysis.append(renderReport(document,draft.preview,item.period));
         section.insertAdjacentHTML('beforeend','<section class="ip-stack">'+quizPreview(draft));
       }
-      if(draft&&(draft.quality||draft.published)&&(admin||!draft.published))section.insertAdjacentHTML('beforeend',btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',writable&&quarterEnded(item,localDateKey())?'':'disabled'));
+      if(draft&&!draft.existing&&(draft.quality||draft.published)&&(admin||!draft.published))section.insertAdjacentHTML('beforeend',btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',writable&&canRelease(item)?'':'disabled'));
       if(active)section.insertAdjacentHTML('beforeend',btn('open','Abrir resultados e fases'));
       if(section.childElementCount)analysis.append(section);
       return;
@@ -257,11 +259,11 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     const activate=find('[data-action=toggle]');
     if(activate&&!draft?.published){
       activate.disabled=true;
-      notify(item.family==='others'?'Envie o novo arquivo para atualizar o rascunho antes de ativar.':'Os valores mudaram. Gere o rascunho novamente antes de ativar.');
+      notify(fileEntry(item)?'Envie o novo arquivo para atualizar o rascunho antes de ativar.':'Os valores mudaram. Gere o rascunho novamente antes de ativar.');
     }
   };
   function select(selected){
-    if(!selected||!quarterEnded(selected,localDateKey())&&!((admin||qualityEditor)&&selected.family==='others'))return;
+    if(!selected||!canRelease(selected)&&!((admin||qualityEditor)&&fileEntry(selected)))return;
     if(!admin&&!qualityEditor)return participate(selected);
     return run(async()=>{
       const result=await send('inspect',{period:selected.period});
@@ -293,7 +295,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
         notify(saved.manager?'Gestor salvo para este período.':'Gestor removido deste período.');
       });
     }
-    if(op==='upload'&&item.family==='others'){
+    if(op==='upload'&&fileEntry(item)){
       const manager=find('[data-quality-manager]');
       if(manager&&manager.value!==(assignment?.manager?.uid||''))return notify('Salve a alteração do gestor antes de enviar o arquivo.');
       const file=find('[data-quality-file]')?.files[0],ext=file?.name.split('.').pop().toLowerCase();
@@ -357,7 +359,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     });
   };
   dialog.showModal();
-  if((admin||qualityEditor)&&direct&&id&&family==='quality')void select(quarterFor(periodKey(quarterlyIndicators.find(i=>i.id===id),year,q)));
+  if(qualityEditor&&id)void select(reportPeriod(periodKey((family==='people'?peopleIndicators:quarterlyIndicators).find(i=>i.id===id),year,q)));
   else if(admin&&direct&&id&&(family==='qmentum'||usesMonthlyMean(family))&&quarterEnded({year,q,cadence:quarterlyIndicators.find(i=>i.id===id)?.periodicity||'quarterly'},localDateKey()))void select(quarterFor(periodKey(quarterlyIndicators.find(i=>i.id===id),year,q)));
   else if(admin)render();else void run(()=>load(year));
   return close;

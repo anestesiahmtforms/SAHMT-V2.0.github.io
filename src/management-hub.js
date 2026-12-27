@@ -546,6 +546,10 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   const items=panels[panel].items;
   const item=resolveItem(items?.[Number(button.dataset.hubItem)]);
   if(!item||!itemNavigable(item)||folderControls&&!panelFolderAllowed(item.panel||item.route))return;
+  if(panel==='results'&&item.panel==='strategicIndicators'&&showQuarters&&panelFolderAllowed('results')&&folderAllowed('indicadores')){
+   void openQuarters(button,'strategy','',{},renderId);
+   return;
+  }
   if(panel==='qualityIndicators'&&panels[item.panel]?.periodicity&&showQuarters&&panelFolderAllowed('results')&&panelFolderAllowed(item.panel)&&folderAllowed('indicadores')){
    void openQuarters(button,'quality',item.panel,{},renderId);
    return;

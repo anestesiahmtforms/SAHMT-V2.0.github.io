@@ -7,7 +7,7 @@ import {fiError} from './store.js';
 // Only fixed vocabulary and counts leave this module. No raw free text, names,
 // account identifiers, timestamps or per-person answer sequences go to the model.
 import {assessmentFor} from './indicator-question.js';
-export const clinicalQuality=row=>!!row.quality||/^20\d{2}-[12]$/.test(row.period)||/(mapa-de-risco|pesquisa-politica-comunicacao|pesquisa-cultura-qualidade-seguranca|plano-de-seguranca-do-paciente|relatorios-trimestrais-de-seguranca)$/.test(row.period);
+export const clinicalQuality=row=>!!row.quality||/^(pessoas-20\d{2}-|tri-20\d{2}-[1-4]-strategic-)/.test(row.period)||/^20\d{2}-[12]$/.test(row.period)||/(mapa-de-risco|pesquisa-politica-comunicacao|pesquisa-cultura-qualidade-seguranca|plano-de-seguranca-do-paciente|relatorios-trimestrais-de-seguranca)$/.test(row.period);
 export async function completedAccuracy(tx,row,receipts,hash){
  const members=[...new Set(row.comments.filter(c=>c.stage==='result'&&!unscoredParticipant(c.uid)).map(c=>c.uid))];
  if(!members.length||members.length!==row.masterCycle.completed)throw fiError('SATISFACTION_CHANGED',409);

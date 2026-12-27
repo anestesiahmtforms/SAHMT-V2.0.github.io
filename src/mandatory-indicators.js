@@ -1,15 +1,15 @@
 import {QMENTUM_DISPLAY_TITLE} from './qmentum-catalog.js';
-import {quarterFor,periodOptions,periodKey,quarterEnded,quarterlyIndicators,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
+import {reportPeriod,peopleIndicators,fileFamily,periodOptions,periodKey,quarterEnded,quarterlyIndicators,quarterlyDisplayFamily,quarterlyAccessPath} from './quarterly-catalog.js';
 import {localDateKey} from './schedule-date.js';
 import {attachYearPicker,currentSahmtYear} from './year-picker.js';
 import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 
-const titles={qmentum:QMENTUM_DISPLAY_TITLE,rops:'Práticas Organizacionais (ROPs)',strategy:'Indicadores do Planejamento Estratégico',quality:'Qualidade Assistencial'};
-const headings={qmentum:'INDICADORES OBRIGATÓRIOS · ANÁLISE TRIMESTRAL',rops:'PRÁTICAS ORGANIZACIONAIS · ANÁLISE TRIMESTRAL',strategy:'PLANEJAMENTO ESTRATÉGICO · ANÁLISE TRIMESTRAL',quality:'QUALIDADE ASSISTENCIAL'};
+const titles={people:'Indicadores da Gestão Administrativa',qmentum:QMENTUM_DISPLAY_TITLE,rops:'Práticas Organizacionais (ROPs)',strategy:'Indicadores do Planejamento Estratégico',quality:'Qualidade Assistencial'};
+const headings={people:'GESTÃO ADMINISTRATIVA · ANÁLISE ANUAL',qmentum:'INDICADORES OBRIGATÓRIOS · ANÁLISE TRIMESTRAL',rops:'PRÁTICAS ORGANIZACIONAIS · ANÁLISE TRIMESTRAL',strategy:'PLANEJAMENTO ESTRATÉGICO · ANÁLISE TRIMESTRAL',quality:'QUALIDADE ASSISTENCIAL'};
 
-export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,family,id:requestedId,allowed=()=>true},prepare){
+export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,activityButton,family,id:requestedId,allowed=()=>true},prepare){
  if(family==='others')family='quality';
- const catalog=quarterlyIndicators.filter(item=>quarterlyDisplayFamily(item)===family&&(!requestedId||item.id===requestedId)&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
+ const catalog=(family==='people'?peopleIndicators:quarterlyIndicators).filter(item=>quarterlyDisplayFamily(item)===family&&(!requestedId||item.id===requestedId)&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
  const areas=new Map(catalog.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
  let area='';
  const doc=host.ownerDocument,dialog=doc.createElement('dialog'),session=new AbortController();
@@ -81,9 +81,10 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
   }else for(const item of catalog){
    if(area&&item.areaId!==area)continue;
    const entry=button(item.title,()=>{lastScroll=body.scrollTop;selected=item;periods();});
-   entry.dataset.indicatorProgress='id:'+item.id;entry.dataset.progressYear=year;
+   entry.dataset.indicatorProgress=family==='people'?'period:'+periodKey(item,year,1):'id:'+item.id;entry.dataset.progressYear=year;
    entry.dataset.mandatory=entry.dataset.id=item.id;
-   list.append(entry);
+   const card=activityButton?activityButton(item.id,entry):entry;
+   if(card)list.append(card);
   }
   if(!list.childElementCount)list.append(make('p','Nenhum indicador disponível neste momento.'));
   body.replaceChildren(list);body.scrollTop=0;
@@ -98,7 +99,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
    quarterly:{...item,close:finish}},[[item.id,item.title]]);
  }
  function periods(entry=false){
-  const quality=family==='quality';
+  const quality=fileFamily(family);
   dataMode=entry&&quality&&(admin||delegated.length>0);
   const ticket=++version,active=()=>live()&&version===ticket;
   heading.textContent=dataMode?'Entrada de dados':selected.title;
@@ -124,8 +125,8 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
     child=prepare(item,()=>{child=null;if(active())refresh();});
    }
    for(const {index:q,label} of periodOptions(selected)){
-    const item=quarterFor(periodKey(selected,year,q));
-    const ended=year<=2099&&item&&quarterEnded(item,today);
+    const item=reportPeriod(periodKey(selected,year,q));
+    const ended=year<=2099&&item&&(family==='people'?year<=Number(today.slice(0,4)):quarterEnded(item,today));
     if(dataMode){
      const upload=button(selected.periodicity==='annual'?'Arquivo anual · '+year:label,()=>{
       if(valid()&&!child&&field.reportValidity())setup(item);

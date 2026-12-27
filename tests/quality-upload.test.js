@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {otherIndicators} from '../src/other-indicators.js';
-import {indicatorPeriodKey} from '../src/quarterly-catalog.js';
+
+import {peopleIndicators,quarterlyIndicators,periodKey} from '../src/quarterly-catalog.js';
 import {quarterlyRequest} from '../worker-fi-control/quarterly-indicators.js';
 import {compareSeries} from '../worker-fi-control/quality-report.js';
 import {assessmentView} from '../worker-fi-control/indicator-question.js';
@@ -15,10 +15,11 @@ const review={efficacy:'Faltam evidências.',result:'80%',comparison:'Sem outra 
  problems:[{name:'Pendências',process:'Registro incompleto?',check:'O que falta?',action:'Verificar a base.'}],
  items:Array.from({length:4},(_,i)=>({prompt:'Qual o valor '+i+'?',options:['1','2','3','4'],correct:i,explanation:'No gráfico, 80%.'}))};
 const instructions=new Set();
-for(const [id] of otherIndicators)test(id+' · arquivo, rascunho, ativação e questões',async()=>{
+const uploads=[...peopleIndicators,...quarterlyIndicators.filter(i=>['others','strategy'].includes(i.family))];
+for(const item of uploads)test(item.id+' · arquivo, rascunho, ativação e questões',async()=>{
  const docs=new Map([[plans+'/control',{enabled:true,version:1}]]);
  const fk={getMany:async keys=>keys.map(k=>docs.get(k.join('/'))||null),transaction:fn=>fn(fk),set:(c,k,v)=>docs.set(c+'/'+k,v),create:(c,k,v)=>fk.set(c,k,v)};
- const period=indicatorPeriodKey(2026,1,id);
+ const period=periodKey(item,2026,1);
  const ai={model:createOpenAIProvider({apiKey:'example',fetchImpl:async(_,opts)=>{
   const body=JSON.parse(opts.body);
   const extract=body.input instanceof Array;
@@ -35,7 +36,7 @@ for(const [id] of otherIndicators)test(id+' · arquivo, rascunho, ativação e q
  assert.ok(draft.preview.some(b=>b.layout==='causes'));
  assert.equal(draft.preview.filter(b=>b.type==='bars').length,2);
  assert.equal(docs.has('functionalSatisfaction/'+period),false);
- await assert.rejects(call('toggle',{version:1,enabled:true},true,2026),/INVALID/);
+ await assert.rejects(call('toggle',{version:1,enabled:true},true,item.family==='people'?2025:2026),/INVALID/);
  await call('toggle',{version:1,enabled:true});
  const row=docs.get('functionalSatisfaction/'+period);
  const view=assessmentView(row,'user',null);
@@ -44,8 +45,8 @@ for(const [id] of otherIndicators)test(id+' · arquivo, rascunho, ativação e q
  assert.equal(row.masterCycle.personalPrompt,review.personalPrompt);
  await assert.rejects(call('draft',{version:2,file}),/CHANGED/);
 });
-test('Cinco instruções específicas e comparação de bases equivalentes',()=>{
- assert.equal(instructions.size,5);
+test('Instruções específicas dos três grupos e comparação de bases equivalentes',()=>{
+ assert.equal(instructions.size,21);
  const bar={series:'Cobertura',unit:'%',text:'Cobertura',base:'Equipe',scale:100,rows:[{label:'Sim',value:72,display:'72 %'}]};
  const old={...bar,series:'Cobertura — 2025',rows:[{label:'Sim',value:65,display:'65 %'}]};
  assert.match(compareSeries([bar],[old],'2026','2025')[0].rows[1].display,/\+7 p\.p\./);

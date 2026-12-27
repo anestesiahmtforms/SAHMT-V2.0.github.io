@@ -1,3 +1,4 @@
+import {reportPeriod} from '../src/quarterly-catalog.js';
 import {indicators,kind} from '../src/indicator-calendar.js';
 import {dashboardGoal} from '../src/qmentum-institutional-targets.js';
 import {quarterFigures} from '../src/quarterly-figures.js';
@@ -271,9 +272,9 @@ function phaseOneAction(row){
 }
 
 export async function criticalReview({fk,plans,row,blocks}){
- const quarter=quarterFor(row.period);
+ const quarter=row.quality?reportPeriod(row.period):quarterFor(row.period);
  const {evidence,reading}=splitEvidence(blocks);
- const quality=quarter?.family==='others'&&row.quality;
+ const quality=quarter&&row.quality;
  const review=quality?{...quality,name:quarter.title,period:quarter.label}:quarter?quarterlyAnalysis(quarter,evidence):await surveyAnalysis(fk,plans,row,evidence);
  const detailed=!quality&&(quarter?.family==='qmentum'||usesMonthlyMean(quarter));
  const history=detailed&&quarter.cadence==='quarterly'?await quarterHistory(fk,quarter,evidence):null;
