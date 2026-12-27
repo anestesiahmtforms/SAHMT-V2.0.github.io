@@ -25,11 +25,12 @@ function extractFunction(name, {async = false} = {}) {
   return main.slice(start, end + 2).replaceAll('import.meta.env.BASE_URL', "'/'").replaceAll('import.meta.env', 'env');
 }
 
-test('A Home não consulta ocorrências pausadas para pintar o botão de revisão do administrador',async()=>{
+for(const paused of ['registros/ocorrencias','registros/ocorrencias/analises'])
+test('A Home suspende consultas de análises para o administrador com a pasta pausada · '+paused,async()=>{
   let imports=0;
   const source=extractFunction('updateHomeOccurrenceState',{async:true}).replaceAll('import(', 'load(');
   const context={session:approved({admin:true}),document:{querySelector:()=>({isConnected:true})},
-    folderSwitches:{automatic:id=>{assert.equal(id,'registros/ocorrencias');return false;}},
+    folderSwitches:{automatic:id=>id!==paused},
     currentRoute:()=>'home',load:()=>{imports++;return {};}};
   await vm.runInNewContext(source+';updateHomeOccurrenceState(()=>true)',context);
   assert.equal(imports,0);

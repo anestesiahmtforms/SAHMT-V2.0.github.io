@@ -5627,7 +5627,7 @@ function syncObligationBanner(){
 
 async function updateHomeOccurrenceState(isCurrent) {
   const button=document.querySelector('.app-shell--home [data-route="occurrences"]'),uid=session.user?.uid;
-  const enabled=()=>folderSwitches.automatic('registros/ocorrencias/analises');
+  const enabled=()=>folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises');
   if(!button||!uid||!enabled())return;
   const current=()=>button.isConnected&&enabled()&&isCurrent()&&currentRoute()==='home'&&session.status==='signed-in'&&session.user?.uid===uid;
   try {
