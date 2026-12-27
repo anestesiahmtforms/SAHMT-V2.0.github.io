@@ -1,12 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {assertOnlineOperation} from '../src/online-only.js';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const source = readFileSync(new URL('../src/data.js', import.meta.url), 'utf8');
 const extract = name => {const start = source.indexOf(`function ${name}(`), end = source.indexOf('\n}', start) + 2; return source.slice(source.lastIndexOf('\n', start) + 1, end).replace('export ', '');};
 function harness() {
   const records = new Map(); let writes = 0;
-  const ctx = vm.createContext({db: {}, crypto, doc: (_db, ...parts) => parts.join('/'), serverTimestamp: () => 'server-time',
+  const ctx = vm.createContext({assertOnlineOperation, crypto,
+    operationalModuleEnabled: module => module === 'FH',
+    operationalDatabase: async (module, uid) => {
+      assert.equal(module, 'FH');
+      assert.equal(uid, 'actor');
+      return {};
+    }, doc: (_db, ...parts) => parts.join('/'), serverTimestamp: () => 'server-time',
     runTransaction: async (_db, action) => action({get: async ref => ({exists: () => records.has(ref), data: () => records.get(ref)}),
       set(ref, value) {writes++; records.set(ref, value);}, update(ref, value) {writes++; records.set(ref, {...records.get(ref), ...value});}}),
     buildRecordBatch(tx, {collectionName, data, uid, requestId}) {tx.set(collectionName + '/' + requestId, {...data, id: requestId, clientMutationId: requestId, createdByUid: uid, version: 1});}});

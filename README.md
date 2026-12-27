@@ -11,7 +11,7 @@ Consulte a [matriz de arquitetura e auditoria](docs/ECOSYSTEM_AUDIT_20261108.md)
 ## Modelo
 
 - O UID do Firebase Authentication identifica o perfil mínimo em `users/{uid}`; as Firestore Rules conferem perfil e permissão a cada acesso do cliente.
-- Home, Eventos, Etiquetas, Gestão, Checklist, Treinamentos, Administração e sincronização offline permanecem dentro do mesmo PWA. Administradores também controlam sem código a visibilidade dos módulos configuráveis.
+- Home, Eventos, Etiquetas, Gestão, Checklist, Treinamentos e Administração permanecem dentro do mesmo PWA. Administradores também controlam sem código a visibilidade dos módulos configuráveis.
 - Firebase Auth e Firestore Rules continuam autenticando e autorizando o PWA. ESCALA/FÉRIAS tem uma planilha privada como fonte de autoria; o Apps Script V2 publica manualmente snapshots validados no Firestore. O PWA não grava posições da escala nem acessa Sheets por chamadas de dados. Os demais registros operacionais seguem gravações diretas autorizadas no Firestore.
 
 ## Estado atual — 28/09/2026
@@ -54,4 +54,6 @@ Para conferir a prévia privada de usuários/contatos, abra [`tools/user-contact
 
 ## Validação pendente
 
-Login confirma Auth → perfil UID → Home. Consultas e gravações autenticadas por módulo, fluxos offline em dispositivo, conferência da ordem das estações e comparação visual interna em Android/iPhone ainda precisam de homologação.
+Em ambiente de homologação, confirmar o login (Auth → perfil pelo UID → Home), as consultas e gravações autenticadas por módulo e a ordem das estações. Comparar as telas internas no Android e no iPhone.
+
+As operações exigem conexão. No dispositivo, interromper a rede e verificar se o aplicativo bloqueia gravações sem criar fila de envio. Ao reconectar, confirmar a revalidação do perfil e a retomada da navegação. Se uma resposta se perder durante uma gravação, conferir o relatório antes de repetir a operação.
