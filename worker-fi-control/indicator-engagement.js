@@ -71,6 +71,7 @@ export function engagementView(row,manage,receipt){
  return {qualityClosure:clinicalQuality(row),personalPrompt:m.personalPrompt,participated:!!receipt?.result?.at,
   ...(manage?{prompts:[phaseIPrompt,closurePrompt(groupFor(row),false)],stats:participationStats(row)}:{}),
   ...(g&&(manage||receipt?.result?.at)?{grade:{points:g.points,count:g.count}}:{}),
+  ...(manage&&m.suggestedPlan&&!row.releasedAt?{suggestedPlan:true}:{}),
   ...(manage||row.releasedAt?{actionOne:m.actionOne||'',deadline:m.deadline||'',extra:m.extra||'',
     expected:m.expected||'',outcome:m.outcome||'',analysisSource:m.analysisSource||''}:{})};
 }
@@ -110,6 +111,23 @@ export function startClosure(row,now,uid){
    deadline:shiftDateKey(localDateKey(new Date(now)),90),extra:'',outcome:''});
 }
 
+function improvementDraft(row,actions){
+ const cycle=row.masterCycle;
+ // A retry must never replace a manager's saved draft, even if deliberately cleared.
+ if(!clinicalQuality(row)||cycle.editedAt||cycle.extra||cycle.expected||cycle.outcome)return {};
+ if(!Array.isArray(actions)||!actions.length||actions.length>3||!cycle.closedAt)return null;
+ const start=localDateKey(new Date(cycle.closedAt));
+ const valid=t=>typeof t==='string'&&t.trim()&&t.length<=650&&!/https?:|@|\d{8}/i.test(t);
+ const steps=[],results=[];
+ for(const [i,item] of actions.entries()){
+  if(!valid(item?.acao)||!valid(item.resultadoEsperado)||!Number.isInteger(item.prazoDias)||item.prazoDias<1||item.prazoDias>90)return null;
+  const date=shiftDateKey(start,item.prazoDias).split('-').reverse().join('/');
+  steps.push((i+1)+'. Até '+date+' · '+item.acao.trim());
+  results.push((i+1)+'. '+item.resultadoEsperado.trim());
+ }
+ return {extra:steps.join('\n\n'),expected:results.join('\n\n'),suggestedPlan:true};
+}
+
 export async function analyzeClosure(ai,uid,row,blocks,evidence=blocks){
  if(!ai?.model?.enabled)return null;
  let ticket,usage;
@@ -139,7 +157,9 @@ export async function analyzeClosure(ai,uid,row,blocks,evidence=blocks){
   usage=reply.usage;
   const parts=['compromissos','leitura','acompanhamento'].map(k=>reply.data?.[k]);
   if(!parts.every(p=>typeof p==='string'&&p.trim()&&p.length<=1600&&!/https?:|@|\d{8}/i.test(p)))return null;
-  return {actionOne:teamSummary(row,s,parts[0]),synthesis:parts.slice(1).map(p=>p.trim()).join('\n\n')};
+  const draft=reply.data.acoes===undefined?{}:improvementDraft(row,reply.data.acoes);
+  if(!draft)return null;
+  return {...draft,actionOne:teamSummary(row,s,parts[0]),synthesis:parts.slice(1).map(p=>p.trim()).join('\n\n')};
  }catch(error){usage??=error.usage;return null;}
  finally{if(ticket)await ai.budget.settle(ticket,usage).catch(()=>{});}
 }

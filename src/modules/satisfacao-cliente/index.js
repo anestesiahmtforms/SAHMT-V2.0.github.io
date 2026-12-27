@@ -519,10 +519,15 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         status.textContent=finalize?'Resultado liberado para ciência.':'Prazo e ações salvos.';
       });
     }
-    if(c.qualityClosure)form.append(make('h3','AÇÃO II · ADMINISTRADOR OU GESTOR'),field('Ações da gestão',extra),field('Resultados esperados para o próximo ciclo',expected));
+    if(c.qualityClosure){
+      form.append(make('h3','AÇÃO II · ADMINISTRADOR OU GESTOR'));
+      if(c.suggestedPlan)form.append(make('p','Proposta da IA para revisão. Você pode editar as ações, os prazos e os resultados esperados antes de salvar.','sat-confirm'));
+      if(extra.value||expected.value)extra.rows=expected.rows=7;
+      form.append(field('Ações da gestão',extra),field('Resultados esperados para o próximo ciclo',expected));
+    }
     else form.append(field('Ações extras da gestão (opcional)',extra));
     form.append(
-      field('Prazo para as ações',day),make('small','Prazo inicial de 90 dias a partir do encerramento. Você pode reduzir ou ampliar.'),
+      field('Prazo para as ações',day),make('small','Prazo inicial de 90 dias a partir do encerramento. Você pode reduzir ou ampliar.'+(c.qualityClosure?' Se alterar o prazo geral, revise também as datas no texto das ações.':'')),
       field(c.qualityClosure?'Resultados e evidências já disponíveis (opcional)':'Resultados e evidências das ações extras',outcome),button('Salvar ações e prazo',()=>save(false)),
       button(c.qualityClosure?'Finalizar Fase II e liberar para ciência':'Finalizar ações de melhoria e liberar para ciência',()=>save(true),'sat-primary'));
     box.append(form);

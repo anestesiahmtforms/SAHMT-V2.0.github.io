@@ -85,7 +85,10 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   let actor='team',calls=0;
   await page.exposeFunction('localRequest',async(action,input)=>{
     calls++;
-    try{return await service({profile:profile(actor),uid:actor},action,input);}
+    const ai=action==='satisfaction.closePhase'?{budget:{reserve:async()=>true,settle:async()=>{}},
+      model:{enabled:true,generate:async()=>({data:{compromissos:'Combinar pausas.',leitura:'Revisar a cobertura.',acompanhamento:'Avaliar as pausas.',
+        acoes:[{acao:'Combinar a cobertura.',prazoDias:30,resultadoEsperado:'Aumentar as pausas realizadas.'}]}})}}:undefined;
+    try{return await service({profile:profile(actor),uid:actor},action,input,ai);}
     catch(e){return {error:e.code};}
   });
   await page.route('**/*',route=>{
@@ -439,11 +442,16 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
   await click('Confirmar pontuação');
   await visible('.sat-badge');
   await click('Voltar');await second.click();
+  assert.equal(await page.getByLabel('Ações da gestão').inputValue(),'1. Até 19/01/2027 · Combinar a cobertura.');
+  assert.equal(await page.getByLabel('Resultados esperados para o próximo ciclo').inputValue(),'1. Aumentar as pausas realizadas.');
+  assert.equal(await page.getByLabel('Resultados e evidências já disponíveis (opcional)').inputValue(),'');
   await page.getByLabel('Ações da gestão').fill('Revisar as escalas.');
   await page.getByLabel('Resultados esperados para o próximo ciclo').fill('Reduzir pendências na próxima medição.');
   await page.getByLabel('Prazo para as ações').fill('2027-02-18');
   await click('Salvar ações e prazo');
   await page.getByText('Prazo e ações salvos.').waitFor();
+  assert.equal(await page.getByLabel('Ações da gestão').inputValue(),'Revisar as escalas.');
+  assert.equal(await page.getByLabel('Prazo para as ações').inputValue(),'2027-02-18');
   await page.getByLabel('Resultados e evidências já disponíveis (opcional)').fill('Escalas conferidas.');
   await click('Finalizar Fase II e liberar para ciência');
   await page.getByText('Resultado liberado para ciência.').waitFor();

@@ -146,21 +146,35 @@ test('Fase II · análise, compromissos e aproveitamento nos cinco grupos',async
  const groups=new Set();
  for(const item of [...peopleIndicators,...quarterlyIndicators]){
   const row={period:periodKey(item,2026,1),phaseQuestion:{items:review.items},
-   masterCycle:{personalPrompt:'Como contribuir?',started:3,completed:2,completedStats:[2,1,1,1].map(hits=>({hits,total:2}))},
+   masterCycle:{closedAt:Date.parse('2026-12-21T01:30:00Z'),personalPrompt:'Como contribuir?',started:3,completed:2,completedStats:[2,1,1,1].map(hits=>({hits,total:2}))},
    comments:['privado1','privado2'].map(uid=>({uid,stage:'result',points:9,text:'Vou verificar a escala com PessoaTeste.'}))};
   assert.ok(clinicalQuality(row),row.period);
   if(groups.has(item.family))continue;
   groups.add(item.family);
+  const step={acao:'Revisar as rotinas.',prazoDias:15,resultadoEsperado:'Mais registros completos.'};
   let payload;
   const model=createOpenAIProvider({apiKey:'example',fetchImpl:async(_,options)=>{
    payload=JSON.parse(options.body);
-   const text=JSON.stringify({compromissos:'Temas',leitura:'Resultados',acompanhamento:'Proposta'});
+   const text=JSON.stringify({compromissos:'Temas',leitura:'Resultados',acompanhamento:'Proposta',acoes:[step]});
    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]});
   }});
   const ai={model,budget:{reserve:async()=>true,settle:async()=>{}}};
   const blocks=[{layout:'identity',rows:[['Indicador',item.title]]},{type:'p',text:'Prioridade observada'}];
   const result=await analyzeClosure(ai,'adm',row,blocks);
   assert.equal(result.synthesis,'Resultados\n\nProposta');
+  assert.equal(result.extra,'1. Até 04/01/2027 · Revisar as rotinas.');
+  assert.equal(result.expected,'1. Mais registros completos.');
+  assert.equal(result.outcome,undefined);
+  assert.ok(payload.text.format.schema.required.includes('acoes'));
+  assert.match(payload.instructions,/prazoDias/);
+  const draft={...row,masterCycle:{...row.masterCycle,...result}};
+  assert.equal(engagementView(draft,true).suggestedPlan,true);
+  assert.equal(engagementView(draft,false).extra,undefined);
+  assert.equal(engagementView(draft,false).expected,undefined);
+  assert.equal(engagementView(draft,false).suggestedPlan,undefined);
+  assert.equal((await analyzeClosure(ai,'adm',draft,blocks)).extra,undefined);
+  step.prazoDias=91;
+  assert.equal(await analyzeClosure(ai,'adm',row,blocks),null);
   assert.equal(result.actionOne,'2 pessoas concluíram a Fase I. Média de 2,5 acertos em 4 (62,5%). Temas');
   assert.match(payload.instructions,/até 260 caracteres/);
   assert.equal(payload.instructions,engagementView(row,true).prompts[1]);

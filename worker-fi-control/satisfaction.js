@@ -381,7 +381,7 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
             cycle.expected=input.expected===''?'':text(input.expected,3000);
             if(op==='finalize'&&(!extra||!cycle.expected))fail('QUALITY_ACTION_REQUIRED',409);
           }
-          Object.assign(cycle,{extra,outcome,deadline,editedBy:uid,editedAt:now});
+          Object.assign(cycle,{extra,outcome,deadline,suggestedPlan:false,editedBy:uid,editedAt:now});
           if(op==='finalize'){
             if(!cycle.actionOne||!cycle.synthesis||extra&&!outcome&&!cycle.expected)fail('SATISFACTION_OUTCOME_REQUIRED',409);
             Object.assign(row,{releasedAt:now,releasedBy:uid,releaseDate:today,summary:outcome||cycle.actionOne});
