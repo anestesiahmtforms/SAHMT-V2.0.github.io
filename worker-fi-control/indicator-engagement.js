@@ -1,5 +1,6 @@
 import {unscoredParticipant} from '../src/activity-eligibility.js';
-import {phaseIPrompt,phaseIIPrompt} from './phase-prompts.js';
+import {reportPeriod} from '../src/quarterly-catalog.js';
+import {phaseIPrompt,closurePrompt} from './phase-prompts.js';
 import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import {recordActionCredit} from './action-credit.js';
 import {fiError} from './store.js';
@@ -7,7 +8,8 @@ import {fiError} from './store.js';
 // Only fixed vocabulary and counts leave this module. No raw free text, names,
 // account identifiers, timestamps or per-person answer sequences go to the model.
 import {assessmentFor} from './indicator-question.js';
-export const clinicalQuality=row=>!!row.quality||/^(pessoas-20\d{2}-|tri-20\d{2}-[1-4]-(?:strategic-|QM(?:0[1-9]|1[0-8])$|fasting$))/.test(row.period)||/^20\d{2}-[12]$/.test(row.period)||/(mapa-de-risco|pesquisa-politica-comunicacao|pesquisa-cultura-qualidade-seguranca|plano-de-seguranca-do-paciente|relatorios-trimestrais-de-seguranca)$/.test(row.period);
+const groupFor=row=>reportPeriod(row.period)?.family||(/^20\d{2}-[12]$/.test(row.period)?'quality':undefined);
+export const clinicalQuality=row=>!!row.quality||!!groupFor(row)||/^(pessoas-20\d{2}-|tri-20\d{2}-[1-4]-(?:strategic-|QM(?:0[1-9]|1[0-8])$|fasting$))/.test(row.period)||/^20\d{2}-[12]$/.test(row.period)||/(mapa-de-risco|pesquisa-politica-comunicacao|pesquisa-cultura-qualidade-seguranca|plano-de-seguranca-do-paciente|relatorios-trimestrais-de-seguranca)$/.test(row.period);
 export async function completedAccuracy(tx,row,receipts,hash){
  const members=[...new Set(row.comments.filter(c=>c.stage==='result'&&!unscoredParticipant(c.uid)).map(c=>c.uid))];
  if(!members.length||members.length!==row.masterCycle.completed)throw fiError('SATISFACTION_CHANGED',409);
@@ -37,6 +39,8 @@ const themes=[
  ['conferir etapas do trabalho',/confer|verific|chec|revis|protocolo|checklist|validar/],
  ['organizar pausas, descanso e rotina',/pausa|descans|sono|dormir|horario|turno|escala|jornada|cansaco/],
  ['dividir tarefas e apoiar colegas',/ajudar|apoi|divid|distribui|cobertura|colabor|sobrecarga/],
+ ['participação em reuniões e atividades',/particip|presenca|comparecer|assiduidade/],
+ ['revisão de fluxos e prazos',/fluxo|prazo|agenda|atraso|espera/],
  ['buscar capacitação',/estud|trein|capacit|atualiz|aprend/]
 ];
 const percent=(a,b)=>b?Number((a*100/b).toFixed(2)):null;
@@ -65,26 +69,32 @@ export function engagementView(row,manage,receipt){
  if(!m.personalPrompt)return {};
  const g=m.groupGrade;
  return {qualityClosure:clinicalQuality(row),personalPrompt:m.personalPrompt,participated:!!receipt?.result?.at,
-  ...(manage?{prompts:[phaseIPrompt,phaseIIPrompt],stats:participationStats(row)}:{}),
+  ...(manage?{prompts:[phaseIPrompt,closurePrompt(groupFor(row),false)],stats:participationStats(row)}:{}),
   ...(g&&(manage||receipt?.result?.at)?{grade:{points:g.points,count:g.count}}:{}),
   ...(manage||row.releasedAt?{actionOne:m.actionOne||'',deadline:m.deadline||'',extra:m.extra||'',
     expected:m.expected||'',outcome:m.outcome||'',analysisSource:m.analysisSource||''}:{})};
+}
+
+function averageCorrect(stats){
+ return stats.total===4*stats.completed&&stats.completed?Number((stats.hits/stats.completed).toFixed(2)):null;
 }
 
 export function startClosure(row,now,uid){
  const m=row.masterCycle,s=participationStats(row);
  if(!s.completed||s.completed!==m.completed||m.closedAt)throw fiError('SATISFACTION_CHANGED',409);
  const complete=!!m.completedStats;
+ if(complete&&averageCorrect(s)===null)throw fiError('SATISFACTION_CHANGED',409);
  const count=s.completed===1?'Uma pessoa respondeu às quatro questões e registrou seu compromisso pessoal.':
    s.completed+' pessoas responderam às quatro questões e registraram seus compromissos pessoais.';
- const actionOne=complete?count+' Aproveitamento médio da equipe nas quatro questões: '+s.percent.toLocaleString('pt-BR')+'% ('+s.hits+' acertos em '+s.total+' respostas). As notas de participação não entram nesta média.':count;
+ const actionOne=complete?count+' Média de '+averageCorrect(s).toLocaleString('pt-BR')+' acertos em 4 por participante. Aproveitamento médio da equipe nas quatro questões: '+s.percent.toLocaleString('pt-BR')+'% ('+s.hits+' acertos em '+s.total+' respostas). As notas de participação não entram nesta média.':count;
  const topics=s.topics.map(t=>t.topic+' ('+t.count+')').join(', ');
- const weakest=s.questions.slice().sort((a,b)=>a.percent-b.percent)[0];
+ const lowest=Math.min(...s.questions.map(q=>q.percent));
+ const weakest=s.questions.filter(q=>q.percent===lowest);
  const synthesis=[
   topics?'Os compromissos abordaram '+topics+'. Um compromisso pode abranger mais de um tema.':'A gestão deve consultar os compromissos individuais para identificar as propostas.',
   s.other?'Contribuições que exigem leitura individual para identificar o tema principal · '+s.other+'.':'',
   'A equipe acertou '+s.hits+' das '+s.total+' respostas registradas ('+s.percent.toLocaleString('pt-BR')+(complete?'%), considerando apenas quem concluiu a Fase I.':'%), incluindo tentativas parciais.'),
-  weakest.percent<100?'Vale retomar a pergunta “'+weakest.prompt+'” com '+weakest.percent.toLocaleString('pt-BR')+'% de acertos.':'Todas as respostas registradas estavam corretas.',
+  lowest<100?'Vale retomar '+(weakest.length===1?'a pergunta ':'as perguntas ')+weakest.map(q=>'“'+q.prompt+'”').join(' e ')+' com '+lowest.toLocaleString('pt-BR')+'% de acertos.':'Todas as respostas registradas estavam corretas.',
   'Na próxima medição, compare o mesmo indicador e confira quais compromissos foram colocados em prática. A participação por si só não comprova melhora.'
  ].filter(Boolean).join('\n\n');
  Object.assign(m,{closedAt:now,closedBy:uid,actionOne,synthesis,analysisSource:'local',
@@ -101,15 +111,18 @@ export async function analyzeClosure(ai,uid,row,blocks,evidence=blocks){
   // Use the published report only. Never serialize a row, receipt or the feed.
   const identity=blocks.find(b=>b.layout==='identity')?.rows.slice(0,4);
   const issues=blocks.find(b=>b.layout==='causes')?.rows.slice(1).map(r=>r[0]);
-  const context={indicador:identity,problemas:issues,participacao:s,
+  const context={grupo:groupFor(row),indicador:identity,problemas:issues,participacao:s,
     evidencias:row.phaseQuestion.items.map(x=>x.explanation),analise:row.masterCycle.diagnosis||''};
   // Use the published measurements for this cycle, never the year-to-date display or placeholder zeros.
   const months=evidence.find(b=>b.type==='bars'&&b.rows?.some(r=>['Média mensal','Média anual','Média do semestre'].includes(r.label)))?.rows;
   if(months&&/^(tri|sem|ano)-/.test(row.period))context.meses=months.map(({label,value})=>({label,value}));
   if(clinicalQuality(row)){
-   context.fechamentoEquipe={aproveitamentoPercentual:s.percent,participacoesIncompletas:Math.max(0,s.started-s.completed),base:row.masterCycle.completedStats?'Apenas as quatro respostas de quem concluiu':'Histórico incluindo respostas parciais',perguntaDeCompromisso:row.masterCycle.personalPrompt};
+   context.fechamentoEquipe={mediaAcertosEmQuatro:row.masterCycle.completedStats?averageCorrect(s):null,aproveitamentoPercentual:s.percent,participacoesIncompletas:Math.max(0,s.started-s.completed),base:row.masterCycle.completedStats?'Apenas as quatro respostas de quem concluiu':'Histórico incluindo respostas parciais',perguntaDeCompromisso:row.masterCycle.personalPrompt};
    context.graficos=evidence.filter(b=>b.type==='bars').map(b=>({titulo:b.text,dados:b.rows.map(r=>[r.label,r.display])}));
    context.conclusoes=evidence.filter(b=>b.type==='p').map(b=>b.text);
+   const analysis=blocks.findIndex(b=>b.layout==='identity');
+   if(analysis>=0)context.leituraCritica=blocks.slice(analysis+1)
+    .filter(b=>['h3','p'].includes(b.type)&&b.text!==context.analise).map(b=>b.text);
    context.analiseCritica=blocks.filter(b=>b.layout==='causes'||b.layout==='identity').map(b=>b.rows);
   }
   if(row.quality)context.qualidade={resultado:row.quality.result,criterio:row.quality.criterion,prioridade:row.quality.priority,propostasParaValidar:row.quality.problems.map(p=>p.action)};

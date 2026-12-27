@@ -110,6 +110,7 @@ test('Ação 1 considera somente as quatro respostas de cada concluinte e exclui
  const s=participationStats(row);
  assert.equal(s.hits,5);assert.equal(s.total,8);assert.equal(s.percent,62.5);
  assert.match(row.masterCycle.actionOne,/62,5%/);
+ assert.match(row.masterCycle.actionOne,/2,5 acertos em 4/);
 });
 
 for(const item of quarterlyIndicators.filter(i=>i.family==='qmentum'))test(item.id+' · análise de medições sem arquivo',async()=>{
@@ -136,4 +137,39 @@ for(const item of quarterlyIndicators.filter(i=>i.family==='qmentum'))test(item.
  assert.ok(draft.preview.some(b=>b.layout==='causes'));
  await run('toggle',{version:1,enabled:true});
  assert.ok(docs.get('functionalSatisfaction/'+period).quality);
+});
+
+test('Fase II · análise, compromissos e aproveitamento nos cinco grupos',async()=>{
+ const {clinicalQuality,analyzeClosure,engagementView}=await import('../worker-fi-control/indicator-engagement.js');
+ const groups=new Set();
+ for(const item of [...peopleIndicators,...quarterlyIndicators]){
+  const row={period:periodKey(item,2026,1),phaseQuestion:{items:review.items},
+   masterCycle:{personalPrompt:'Como contribuir?',started:3,completed:2,completedStats:[2,1,1,1].map(hits=>({hits,total:2}))},
+   comments:['privado1','privado2'].map(uid=>({uid,stage:'result',points:9,text:'Vou verificar a escala com PessoaTeste.'}))};
+  assert.ok(clinicalQuality(row),row.period);
+  if(groups.has(item.family))continue;
+  groups.add(item.family);
+  let payload;
+  const model=createOpenAIProvider({apiKey:'example',fetchImpl:async(_,options)=>{
+   payload=JSON.parse(options.body);
+   const text=JSON.stringify({compromissos:'Temas',leitura:'Resultados',acompanhamento:'Proposta'});
+   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text}]}]});
+  }});
+  const ai={model,budget:{reserve:async()=>true,settle:async()=>{}}};
+  const blocks=[{layout:'identity',rows:[['Indicador',item.title]]},{type:'p',text:'Prioridade observada'}];
+  const result=await analyzeClosure(ai,'adm',row,blocks);
+  assert.equal(result,'Temas\n\nResultados\n\nProposta');
+  assert.equal(payload.instructions,engagementView(row,true).prompts[1]);
+  assert.match(payload.instructions,/Ação II/);
+  assert.doesNotMatch(payload.input,/PessoaTeste|privado|Vou verificar/);
+  const c=JSON.parse(payload.input).snapshot;
+  assert.equal(c.grupo,item.family);
+  assert.equal(c.fechamentoEquipe.mediaAcertosEmQuatro,2.5);
+  assert.equal(c.fechamentoEquipe.aproveitamentoPercentual,62.5);
+  assert.equal(c.fechamentoEquipe.participacoesIncompletas,1);
+  assert.deepEqual(c.participacao.questions.map(q=>q.percent),[100,50,50,50]);
+  assert.equal(c.participacao.topics[0].count,2);
+  assert.deepEqual(c.leituraCritica,['Prioridade observada']);
+ }
+ assert.deepEqual([...groups].sort(),['others','people','qmentum','rops','strategy']);
 });

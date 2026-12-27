@@ -148,7 +148,7 @@ Antes do embaralhamento, elaborar uma questão por objetivo, nesta ordem.
 
 ## 8. Consolidação das sugestões
 
-Ao encerrar a Fase I, acionar a análise das respostas agregadas e dos temas dos compromissos. Começar pela Ação 1, conscientização e compromisso pessoal, sem presumir melhora. A gestão poderá registrar ações extras e mudar o prazo inicial de 90 dias. Liberar o resultado apenas após a finalização pela gestão.
+Ao encerrar a Fase I, analisar o resultado, a prioridade, a investigação e o acompanhamento com os acertos por questão e os temas agregados dos compromissos. Registrar a média de acertos em quatro e o percentual apenas de quem respondeu às quatro perguntas e registrou o compromisso, sem notas da gestão. Começar pela Ação 1, conscientização e compromisso pessoal, sem presumir melhora. A gestão poderá registrar ações extras e mudar o prazo inicial de 90 dias. Liberar o resultado apenas após a finalização pela gestão.
 
 - Agrupar propostas semelhantes.
 - Identificar sugestões recorrentes.
@@ -158,7 +158,7 @@ Ao encerrar a Fase I, acionar a análise das respostas agregadas e dos temas dos
 - Avaliar recursos necessários.
 - Identificar impactos financeiros.
 - Classificar as prioridades.
-- Preservar a autoria das contribuições.
+- Preservar a autoria no aplicativo. Enviar à análise automática somente temas agregados, sem texto pessoal ou identificação.
 
 Apresentar ao gestor uma proposta consolidada para avaliação e aprovação.
 
