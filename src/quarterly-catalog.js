@@ -32,7 +32,7 @@ export const periodOptions=item=>item?.periodicity==='semiannual'?[1,2].map(inde
 export const peopleIndicators=[
  ['epidemiological','Perfil Epidemiológico'],['climate','Pesquisa de Clima Organizacional'],['stress','Avaliação de Estresse']
 ].map(([id,title])=>({...item('people','indicadores/gestao-pessoas/'+id,{id,title}),periodicity:'annual'}));
-export const fileFamily=family=>['people','strategy','quality','others'].includes(family);
+export const fileFamily=family=>['people','strategy','quality','others','rops'].includes(family);
 export function reportPeriod(period){
  const match=/^pessoas-(20\d{2})-([a-z]+)$/.exec(period);
  if(!match)return quarterFor(period);

@@ -7,7 +7,7 @@ import {mountIndicator} from './modules/satisfacao-cliente/index.js';
 const titles={people:'Indicadores da Gestão Administrativa',qmentum:QMENTUM_DISPLAY_TITLE,rops:'Práticas Organizacionais (ROPs)',strategy:'Indicadores do Planejamento Estratégico',quality:'Qualidade Assistencial'};
 const headings={people:'GESTÃO ADMINISTRATIVA · ANÁLISE ANUAL',qmentum:'INDICADORES OBRIGATÓRIOS · ANÁLISE TRIMESTRAL',rops:'PRÁTICAS ORGANIZACIONAIS · ANÁLISE TRIMESTRAL',strategy:'PLANEJAMENTO ESTRATÉGICO · ANÁLISE TRIMESTRAL',quality:'QUALIDADE ASSISTENCIAL'};
 
-export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,activityButton,family,id:requestedId,allowed=()=>true},prepare){
+export function openIndicatorDirectory(host,{uid,current,request,admin=false,records,exit,activityButton,folderControls,family,id:requestedId,allowed=()=>true},prepare){
  if(family==='others')family='quality';
  const catalog=(family==='people'?peopleIndicators:quarterlyIndicators).filter(item=>quarterlyDisplayFamily(item)===family&&(!requestedId||item.id===requestedId)&&(family==='qmentum'||allowed(quarterlyAccessPath(item))));
  const areas=new Map(catalog.filter(i=>i.areaId).map(i=>[i.areaId,i.areaTitle]));
@@ -66,6 +66,14 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
    for(let q=1;q<=4;q++)container.append(button('Histórico · '+q+'º trimestre',()=>open(q),'sat-secondary'));
   }
  }
+ function ropCard(path,card){
+  const toggle=admin&&folderControls?.toggle?.(path);
+  if(!toggle)return card;
+  const row=make('div','','folder-switch-row');
+  row.append(card);
+  row.insertAdjacentHTML('beforeend',toggle);
+  return row;
+ }
  function directory(){
   loading?.abort();++version;
   heading.textContent=areas.get(area)||titles[family];
@@ -76,7 +84,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
    for(const [key,title] of areas){
     const folder=button(title,()=>{area=key;directory();heading.focus();});
     folder.dataset.indicatorProgress='area:'+key;folder.dataset.action='area';folder.dataset.folder=key;
-    list.append(folder);
+    list.append(ropCard('registros/rops/'+key,folder));
    }
   }else for(const item of catalog){
    if(area&&item.areaId!==area)continue;
@@ -84,7 +92,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
    entry.dataset.indicatorProgress=family==='people'?'period:'+periodKey(item,year,1):'id:'+item.id;entry.dataset.progressYear=year;
    entry.dataset.mandatory=entry.dataset.id=item.id;
    const card=activityButton?activityButton(item.id,entry):entry;
-   if(card)list.append(card);
+   if(card)list.append(family==='rops'?ropCard(item.path,card):card);
   }
   if(!list.childElementCount)list.append(make('p','Nenhum indicador disponível neste momento.'));
   body.replaceChildren(list);body.scrollTop=0;

@@ -1,5 +1,21 @@
+import {ROP_INDICATORS} from '../src/rop-indicator-catalog.js';
 import {phaseIPrompt} from './phase-prompts.js';
+// The same institutional definition drives extraction and review for each ROP.
+function ropPrompt({areaTitle,title,definition,benchmark}){
+ return [
+  'Prática organizacional · '+areaTitle+' · '+title+'.',
+  'Analise o trimestre selecionado e discrimine os meses efetivamente medidos. Confira a competência e a prática no documento. Não misture indicadores de nomes parecidos.',
+  'Numerador do SAHMT · '+definition.numerator,
+  'Denominador do SAHMT · '+definition.denominator,
+  'Critérios desta prática · '+definition.note,
+  'A referência local de conformidade é '+(benchmark.target*100)+'%. '+benchmark.adaptation,
+  'Diferencie requisitos não aplicáveis, ausência de auditoria e descumprimento observado. Sem denominador válido não calcule adesão. Separe frequência de incidentes de conformidade do processo.',
+  'Só consolide como taxa trimestral a soma dos numeradores dividida pela soma dos denominadores de bases equivalentes e sem duplicação. Se houver apenas três percentuais mensais, identifique a média simples como média mensal. Não preencha meses ausentes.',
+  'Priorize desvios comprovados, recorrência e impacto documentado. Vincule cada pergunta e sua explicação a uma evidência dos gráficos desta prática. No compromisso, pergunte qual conduta observável a pessoa adotará, quando começará e como verificará a mudança. Não peça identificação de paciente, profissional ou caso.'
+ ].join(' ');
+}
 export const topics={
+ ...Object.fromEntries(ROP_INDICATORS.map(rop=>[rop.id,ropPrompt(rop)])),
  epidemiological:'Perfil epidemiológico. Analise hábitos, fatores de proteção, condições de trabalho e agravos autorreferidos. Compare prevalências por item com base válida, sem inferir diagnóstico, causalidade ou identificar grupos pequenos.',
  climate:'Clima organizacional. Distinga adesão, respostas favoráveis, neutras e desfavoráveis por dimensão. Respeite a escala e o sentido de cada item. Priorize barreiras ao trabalho coletivo sem identificar autores de relatos.',
  stress:'Estresse e fadiga. Separe carga de trabalho, descanso, pausas e sinais autorreferidos. Use apenas os cortes declarados do instrumento. Não faça diagnóstico individual. Identifique condições de trabalho modificáveis.',

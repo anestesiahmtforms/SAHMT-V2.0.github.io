@@ -35,7 +35,7 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
      if(op.endsWith('quarter.assign')){window.assigned=input;return {manager:{uid:input.uid,name:'Pessoa de teste'},version:2};}
      if(op.endsWith('quarter.draft')){window.saved=input;return {draft:null};}
      return {available:[]};
-    },admin:true,restrictFamily:true,year:2026}),
+    },admin:true,restrictFamily:true,year:2026,folderControls:{toggle:path=>'<button role="switch" data-folder-switch="'+path+'">Ativar</button>'}}),
     openClientSatisfaction:async()=>({load:async()=>({feedback:{},report:{
      result:{period:'01/06/2026 a 31/07/2026',total:718,nps:90,promoters:515,neutral:36,detractors:10,
       monthlyScores:{june:87.96,july:90.51},answers:Array.from({length:6},()=>({yes:9,no:1}))},
@@ -55,17 +55,27 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
     assert.ok(await body.evaluate(node=>node.scrollWidth<=node.clientWidth+1),panel+' must fit without horizontal scrolling');
    }
    await page.getByRole('button',{name:/Práticas Organizacionais \(ROPs\)/}).click();
-   await check('ropIndicators');
-   assert.equal(await page.locator('dialog.sat-dialog.sat-compact .sat-pick .sat-primary').count(),6);
-   assert.equal(await page.locator('[data-qm-column]').count(),0);
-   assert.equal(await page.locator('[data-hub-item]').count(),6);
-   await page.getByRole('button',{name:'Comunicação',exact:true}).click();
-   await check('rop-area-comunicacao');
-   assert.equal(await page.locator('[data-rop-card]').count(),7);
-   await page.getByRole('button',{name:/pacientes internados/}).click();
-   await page.locator('[data-rop-detail]').waitFor();
-   await check('rop-conciliacao-internados');
-   for(let step=0;step<3;step++)await page.getByRole('button',{name:'VOLTAR',exact:true}).click();
+   const rops=page.locator('[data-mandatory-directory=rops]');
+   await rops.waitFor({timeout:5000});
+   assert.equal(await rops.locator('[data-action=area]').count(),6);
+   assert.equal(await rops.getByRole('switch').count(),6);
+   await rops.getByRole('button',{name:'Comunicação',exact:true}).click();
+   assert.equal(await rops.locator('[data-mandatory]').count(),7);
+   assert.equal(await rops.getByRole('switch').count(),7);
+   await rops.getByRole('button',{name:/pacientes internados/}).click();
+   assert.equal(await rops.locator('[data-mandatory-quarter]').count(),4);
+   const ropYear=await rops.locator('input[type=number]').inputValue();
+   await rops.getByRole('button',{name:'ENTRADA DE DADOS'}).click();
+   assert.equal(await rops.locator('[data-quality-upload]').count(),4);
+   await rops.locator('[data-quality-upload="2"]').click();
+   const ropForm=page.locator('dialog.ip');
+   await ropForm.getByLabel('Gestor responsável').waitFor({timeout:4000});
+   await ropForm.locator('[data-quality-file]').setInputFiles({name:'dados.csv',mimeType:'text/csv',buffer:Buffer.from('itens;total')});
+   await ropForm.getByRole('button',{name:'Enviar arquivo e gerar a Fase I'}).click();
+   await page.waitForFunction(p=>window.saved?.period===p,'tri-'+ropYear+'-2-conciliacao-internados',{timeout:4000});
+   await ropForm.locator('[data-return]').click();
+   for(let step=0;step<4;step++)await rops.locator('[data-return]').click();
+   await check('results');
    assert.equal(await page.getByRole('button',{name:/OUTROS INDICADORES/i}).count(),0);
    await page.getByRole('button',{name:/Qualidade Assistencial/}).click();
    await check('qualityIndicators');

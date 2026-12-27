@@ -546,8 +546,8 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   const items=panels[panel].items;
   const item=resolveItem(items?.[Number(button.dataset.hubItem)]);
   if(!item||!itemNavigable(item)||folderControls&&!panelFolderAllowed(item.panel||item.route))return;
-  if(panel==='results'&&item.panel==='strategicIndicators'&&showQuarters&&panelFolderAllowed('results')&&folderAllowed('indicadores')){
-   void openQuarters(button,'strategy','',{},renderId);
+  if(panel==='results'&&['strategicIndicators','ropIndicators'].includes(item.panel)&&showQuarters&&panelFolderAllowed(item.panel)&&panelFolderAllowed('results')&&folderAllowed('indicadores')){
+   void openQuarters(button,item.panel==='ropIndicators'?'rops':'strategy','',{},renderId);
    return;
   }
   if(panel==='qualityIndicators'&&panels[item.panel]?.periodicity&&showQuarters&&panelFolderAllowed('results')&&panelFolderAllowed(item.panel)&&folderAllowed('indicadores')){

@@ -1740,7 +1740,7 @@ async function loadModule(route) {
     const participantOnly=session.accountMode==='team';
     const requestedPanel=location.hash.split('/')[2]||'home';
     const initialPanel=typeof fiAdminControlEnabled!=='undefined'&&fiAdminControlEnabled&&
-      (requestedPanel==='strategicIndicators'||requestedPanel.startsWith('strategic-'))?'results':requestedPanel;
+      (requestedPanel==='strategicIndicators'||requestedPanel.startsWith('strategic-')||requestedPanel==='ropIndicators'||requestedPanel.startsWith('rop-'))?'results':requestedPanel;
     const requiredActivity=location.hash.includes('/required/')?activeObligationId():null;
     const affiliation=await readOwnInstitutionalGroup(session.user).catch(()=>null);
     if(!currentHub())return;
@@ -1787,7 +1787,7 @@ async function loadModule(route) {
         if(!current())return;
         const request=(action,input,signal)=>fiControlRequest(action,input,uid,{signal});
         const enabled=fiAdministrator?(await request('satisfaction.plan.status',{},AbortSignal.timeout(12000))).enabled:true;
-        if(current())return openQuarterly(host,{uid,admin:fiAdministrator,enabled,current,request,family,id,...period,restrictFamily:!!family,allowed:operationalContentAllowed});
+        if(current())return openQuarterly(host,{uid,admin:fiAdministrator,enabled,current,request,family,id,...period,restrictFamily:!!family,allowed:operationalContentAllowed,folderControls:typeof folderSwitches==='undefined'?null:folderSwitches});
       }:null,
       openClientSatisfaction:async isCurrent=>{
         const {openClientSatisfactionRepository}=await import('./client-satisfaction-repository.js');

@@ -15,15 +15,20 @@ const review={efficacy:'Faltam evidências.',result:'80%',comparison:'Sem outra 
  problems:[{name:'Pendências',process:'Registro incompleto?',check:'O que falta?',action:'Verificar a base.'}],
  items:Array.from({length:4},(_,i)=>({prompt:'Qual o valor '+i+'?',options:['1','2','3','4'],correct:i,explanation:'No gráfico, 80%.'}))};
 const instructions=new Set();
-const uploads=[...peopleIndicators,...quarterlyIndicators.filter(i=>['others','strategy'].includes(i.family))];
+const uploads=[...peopleIndicators,...quarterlyIndicators.filter(i=>['others','strategy','rops'].includes(i.family))];
 for(const item of uploads)test(item.id+' · arquivo, rascunho, ativação e questões',async()=>{
  const docs=new Map([[plans+'/control',{enabled:true,version:1}]]);
- const fk={getMany:async keys=>keys.map(k=>docs.get(k.join('/'))||null),transaction:fn=>fn(fk),set:(c,k,v)=>docs.set(c+'/'+k,v),create:(c,k,v)=>fk.set(c,k,v)};
+ const fk={get:async(c,k)=>docs.get(c+'/'+k),getMany:async keys=>keys.map(k=>docs.get(k.join('/'))||null),transaction:fn=>fn(fk),set:(c,k,v)=>docs.set(c+'/'+k,v),create:(c,k,v)=>fk.set(c,k,v)};
  const period=periodKey(item,2026,1);
  const ai={model:createOpenAIProvider({apiKey:'example',fetchImpl:async(_,opts)=>{
   const body=JSON.parse(opts.body);
   const extract=body.input instanceof Array;
   if(!extract)instructions.add(body.instructions);
+  if(item.family==='rops'){
+   const {getRopIndicator}=await import('../src/rop-indicator-catalog.js');
+   const {definition}=getRopIndicator(item.id);
+   for(const text of [item.title,definition.numerator,definition.denominator,definition.note])assert.ok(body.instructions.includes(text));
+  }
   assert.equal(body.text.format.name,extract?'quality_file':'quality_review');
   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(extract?raw:review)}]}]});
  }}),budget:{reserve:()=>true,settle:()=>{}}};
@@ -44,9 +49,27 @@ for(const item of uploads)test(item.id+' · arquivo, rascunho, ativação e ques
  assert.equal(view.next.correct,undefined);
  assert.equal(row.masterCycle.personalPrompt,review.personalPrompt);
  await assert.rejects(call('draft',{version:2,file}),/CHANGED/);
+ if(item.family==='rops'){
+  const second=periodKey(item,2026,2);
+  const invoke=(op,input,admin=false)=>quarterlyRequest({actor:{uid:admin?'admin':'manager'},admin,
+   action:'satisfaction.quarter.'+op,input,ai,plans,fk,clock:()=>Date.UTC(2027,0,2),guard:{assertOpen:async()=>{}},
+   member:async uid=>({uid,name:'Gestor'})});
+  await invoke('assign',{period:second,uid:'manager',version:0},true);
+  const permissions=await invoke('list',{id:item.id,year:2026});
+  assert.deepEqual(permissions.allowed,[2]);
+  assert.deepEqual(permissions.available,[period]);
+  await assert.rejects(invoke('inspect',{period}),/FORBIDDEN/);
+  const next=await invoke('draft',{period:second,version:0,file});
+  assert.ok(next.draft.preview.some(b=>b.text==='1º trimestre de 2026'));
+  assert.ok(next.draft.preview.some(b=>b.text==='2º trimestre de 2026'));
+  await invoke('toggle',{period:second,version:1,enabled:true});
+  assert.equal(docs.get('functionalSatisfaction/'+second).manager.uid,'manager');
+  assert.deepEqual((await invoke('list',{id:item.id,year:2026})).available,[period,second]);
+ }
+
 });
-test('Instruções específicas dos três grupos e comparação de bases equivalentes',()=>{
- assert.equal(instructions.size,21);
+test('Instruções específicas dos quatro grupos e comparação de bases equivalentes',()=>{
+ assert.equal(instructions.size,43);
  const bar={series:'Cobertura',unit:'%',text:'Cobertura',base:'Equipe',scale:100,rows:[{label:'Sim',value:72,display:'72 %'}]};
  const old={...bar,series:'Cobertura — 2025',rows:[{label:'Sim',value:65,display:'65 %'}]};
  assert.match(compareSeries([bar],[old],'2026','2025')[0].rows[1].display,/\+7 p\.p\./);

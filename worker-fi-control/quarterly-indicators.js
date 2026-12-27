@@ -161,7 +161,7 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     if(control?.enabled!==true)throw fiError('FOLDER_DISABLED',403);
     if((draft?.version||0)!==version)stale();
   };
-  const quality=qualityPeriod&&(item.family!=='strategy'||Object.hasOwn(input,'file'));
+  const quality=qualityPeriod&&(!['strategy','rops'].includes(item.family)||Object.hasOwn(input,'file'));
   if(!admin&&op==='draft'&&!quality)deny();
   if(item.family==='people'&&enabled===true&&item.year>Number(localDateKey(new Date(now)).slice(0,4)))invalid();
   if(item.family!=='people'&&((op==='draft'&&!quality)||enabled===true)&&!quarterEnded(item,localDateKey(new Date(now))))invalid();
