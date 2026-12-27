@@ -14,6 +14,28 @@ const raw={valid:true,collection:'Em 2026',target:'Sem meta definida',evidence:'
 const review={efficacy:'Faltam evidências.',result:'80%',comparison:'Sem outra coleta.',criterion:'Impacto',priority:'Conferir o processo.',diagnosis:'Faltam registros.',personalPrompt:'Como participar?',
  problems:[{name:'Pendências',process:'Registro incompleto?',check:'O que falta?',action:'Verificar a base.'}],
  items:Array.from({length:4},(_,i)=>({prompt:'Qual o valor '+i+'?',options:['1','2','3','4'],correct:i,explanation:'No gráfico, 80%.'}))};
+function checkQuestions(prompt){
+ const objectives=['Reconhecer no gráfico','Interpretar o resultado','Identificar o que a análise recomenda investigar','Escolher como acompanhar a melhoria proposta'];
+ let last=-1;
+ for(const objective of objectives){
+  const i=prompt.indexOf(objective);
+  assert.ok(i>last,objective);
+  last=i;
+ }
+ assert.match(prompt,/valor exato do gráfico/);
+ assert.match(prompt,/sugestão para a equipe/);
+}
+test('Satisfação e períodos usam os quatro objetivos antes do embaralhamento',async()=>{
+ for(const kind of ['customer','quarter','period']){
+  let instructions;
+  const provider=createOpenAIProvider({apiKey:'example',fetchImpl:async(_,options)=>{
+   instructions=JSON.parse(options.body).instructions;
+   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(review)}]}]});
+  }});
+  await provider.generate({kind,period:'2026-1',context:{}});
+  checkQuestions(instructions);
+ }
+});
 const instructions=new Set();
 const uploads=[...peopleIndicators,...quarterlyIndicators.filter(i=>['others','strategy','rops'].includes(i.family))];
 for(const item of uploads)test(item.id+' · arquivo, rascunho, ativação e questões',async()=>{
@@ -23,7 +45,7 @@ for(const item of uploads)test(item.id+' · arquivo, rascunho, ativação e ques
  const ai={model:createOpenAIProvider({apiKey:'example',fetchImpl:async(_,opts)=>{
   const body=JSON.parse(opts.body);
   const extract=body.input instanceof Array;
-  if(!extract)instructions.add(body.instructions);
+  if(!extract){checkQuestions(body.instructions);instructions.add(body.instructions);}
   if(item.family==='rops'){
    const {getRopIndicator}=await import('../src/rop-indicator-catalog.js');
    const {definition}=getRopIndicator(item.id);
@@ -100,6 +122,7 @@ for(const item of quarterlyIndicators.filter(i=>i.family==='qmentum'))test(item.
   assert.equal(typeof body.input,'string');
   assert.ok(body.instructions.includes(item.title));
   assert.ok(!body.instructions.includes('undefined'));
+  checkQuestions(body.instructions);
   assert.match(body.instructions,/Não tire a média/);
   assert.deepEqual(JSON.parse(body.input).snapshot.results.map(r=>r.value),[80,null,0,40,null]);
   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(review)}]}]});

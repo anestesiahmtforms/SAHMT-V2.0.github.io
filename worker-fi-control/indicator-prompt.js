@@ -124,14 +124,14 @@ Cada questão deverá.
 - Evitar respostas óbvias ou identificáveis pelo tamanho do texto.
 - Utilizar linguagem simples e natural.
 
-Distribuir as questões preferencialmente da seguinte forma.
+Antes do embaralhamento, elaborar uma questão por objetivo, nesta ordem.
 
 | Questão | Objetivo |
 |---|---|
-| 1 | Identificar a principal fragilidade |
-| 2 | Reconhecer a frequência ou dimensão do problema |
-| 3 | Comparar resultados relevantes |
-| 4 | Compreender uma situação que merece atenção prioritária |
+| 1 | Reconhecer o achado prioritário do gráfico |
+| 2 | Interpretar a meta ou comparação válida, ou dimensionar o achado na base medida |
+| 3 | Identificar a verificação proposta na análise para entender o resultado |
+| 4 | Escolher a medida que permitirá acompanhar a melhoria ou a manutenção do desempenho |
 
 ### Regras de participação
 
@@ -143,7 +143,7 @@ Distribuir as questões preferencialmente da seguinte forma.
 - Cada acerto da Fase I vale 1 ponto, até 4 pontos por edição, em todos os grupos de indicadores.
 - Para concluir é obrigatório também registrar o compromisso pessoal.
 - Cada pergunta deve ser confirmada por evidência visível no gráfico e na análise. Não cobrar hipóteses, lacunas ou causas sem comprovação.
-- Formular uma pergunta aberta que cite o problema, a mudança que a pessoa fará, quando vai começar e como acompanhará o efeito. A equipe verá o nome e o texto.
+- Formular uma pergunta aberta que cite o problema, a mudança que a pessoa fará, quando vai começar e como acompanhará o efeito e o que sugere à equipe. A equipe verá o nome e o texto.
 - O administrador ou gestor decide a nota geral igual para quem concluiu, após a análise do grupo. Pode acrescentar uma nota individual pelo nome.
 
 ## 8. Consolidação das sugestões
