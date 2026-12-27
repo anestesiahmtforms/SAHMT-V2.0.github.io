@@ -81,7 +81,7 @@ export function validateOccurrenceCatalogDocument(value) {
   return Object.freeze({schemaVersion:1, catalogs:Object.freeze(catalogs)});
 }
 
-export function createOccurrenceRepository({db, auth, firestore = {}, idGenerator = () => crypto.randomUUID(), isCurrent = () => true,
+export function createOccurrenceRepository({graRequest,db, auth, firestore = {}, idGenerator = () => crypto.randomUUID(), isCurrent = () => true,
   notifyScore = options => import('./occurrence-scoring-delivery.js').then(module=>module.notifyConfiguredOccurrenceScore(options))} = {}) {
   const api = {
     collection: firestore.collection || collection,
@@ -669,8 +669,20 @@ export function createOccurrenceRepository({db, auth, firestore = {}, idGenerato
     const page = await api.getDocsFromServer(api.query(api.collection(db,origin==='hospital'?FOLLOWUPS:CARDS),...criteria));
     if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
     const entries=page.docs.map(doc=>doc.data());
+    if(graRequest&&origin!=='hospital'){
+      const ids=entries.filter(e=>!e.analysisStarted&&!e.analysisClosed).map(e=>e.id);
+      if(ids.length){
+        const {items}=await graRequest('status',{ids});
+        for(const e of entries){
+          const gra=items.find(g=>g.ids.includes(e.id));
+          if(gra)Object.assign(e,{gra,analysisStarted:true,responsesClosedAt:gra.closedAt,
+            analysisClosed:!!gra.releasedAt,responded:gra.responded,acknowledged:!!gra.ackAt,
+            acknowledgedAt:gra.ackAt,resultAt:gra.releasedAt,title:gra.protocols.join(' · ')});
+        }
+      }
+    }
     if(origin!=='hospital'&&includeAcknowledgements){
-      await Promise.all(entries.filter(entry=>entry.resultAt).map(async entry=>{
+      await Promise.all(entries.filter(entry=>!entry.gra&&entry.resultAt).map(async entry=>{
         try{
           const receipt=await api.getDocFromServer(analysisRef(entry.id,'analysisAcknowledgements',uid));
           entry.acknowledged=receipt.data()?.resultAt?.isEqual(entry.resultAt)===true;

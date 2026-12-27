@@ -230,7 +230,7 @@ export function createOccurrenceSessionGate({auth,uid,isCurrent}={}) {
 }
 
 export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions={},isCurrent=()=>false,idGenerator=()=>crypto.randomUUID(),
-  followupAllowed=false,folderControls=null,canInteract=()=>true,canShowHospital=()=>true,isAdministrator=()=>false,
+  graRequest,followupAllowed=false,folderControls=null,canInteract=()=>true,canShowHospital=()=>true,isAdministrator=()=>false,
   connectionReady=()=>true,onReconnect=async()=>{}}={}) {
   const pageCurrent=isCurrent;
   let disposed=false;
@@ -241,7 +241,7 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
   followupAllowed=followupAllowed&&analysisAllowed();
   const access=occurrenceModuleAccess(permissions);
   if((!access.any&&!followupAllowed)||!uid||!db||!auth||!isCurrent()) { root.innerHTML='<p class="empty-state" role="status">Sessão de Resultados ou autorização específica indisponível.</p>'; return ()=>{}; }
-  const repository=createOccurrenceRepository({db,auth,idGenerator,isCurrent:()=>isCurrent()&&connectionReady()});
+  const repository=createOccurrenceRepository({graRequest,db,auth,idGenerator,isCurrent:()=>isCurrent()&&connectionReady()});
   const ensureSession=createOccurrenceSessionGate({auth,uid,isCurrent});
   let catalogs={},saving=false,loading=false,pendingRecordId=null,catalogLoadSequence=0,activeCatalogDialog=null;
   const cancelCatalogLoad=dialog=>{
@@ -312,7 +312,7 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
     const module=root.querySelector('.occurrence-module');
     module.insertAdjacentHTML('beforeend','<div data-occurrence-followup-host></div>');
     const openFollowup=mountOccurrenceFollowup(module.querySelector('[data-occurrence-followup-host]'),
-      {repository,uid,isCurrent:()=>isCurrent()&&analysisAllowed(),groupsMarkup:occurrenceGroupMarkup,canInteract:()=>analysisAllowed()&&canInteract(),canShowHospital,isAdministrator,
+      {graRequest,repository,uid,isCurrent:()=>isCurrent()&&analysisAllowed(),groupsMarkup:occurrenceGroupMarkup,canInteract:()=>analysisAllowed()&&canInteract(),canShowHospital,isAdministrator,
         onChainChanged:refreshAnalysisButtons,onProgress:color=>{
           if(!isCurrent())return;
           if(appAnalysis){

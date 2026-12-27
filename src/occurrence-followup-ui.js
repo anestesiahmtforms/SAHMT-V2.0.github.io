@@ -1,3 +1,4 @@
+import {openGra} from './gra-cycle-ui.js';
 import {occurrenceStamp,occurrenceTime} from './occurrence-time.js';
 import {formatDisplayDate} from './date-format.js';
 import {
@@ -36,7 +37,7 @@ function descriptionMarkup(entry,original) {
 }
 
 export function mountOccurrenceFollowup(host,{
-  repository,uid,isCurrent,groupsMarkup,canInteract,canShowHospital,isAdministrator,onChainChanged,onProgress
+  graRequest,repository,uid,isCurrent,groupsMarkup,canInteract,canShowHospital,isAdministrator,onChainChanged,onProgress
 }) {
   host.innerHTML='<dialog class="occurrence-dialog occurrence-followup" aria-labelledby="occurrence-followup-title">'+
     '<div class="occurrence-dialog__form"><header class="occurrence-dialog__header">'+
@@ -49,6 +50,7 @@ export function mountOccurrenceFollowup(host,{
   const promptActions=host.querySelector('[data-occurrence-ai-actions]');
   const interactionActions=host.querySelector('[data-followup-interaction]');
   const resultActions=host.querySelector('[data-followup-result]');
+  let graController;
   let revision=0,group='',origin='app',formId='',shown=pageSize,back=()=>dialog.close(),writing=false;
   let overview=null,overviewRequest=null,graEditor=Promise.resolve(false);
   const responses=new Set();
@@ -65,6 +67,7 @@ export function mountOccurrenceFollowup(host,{
   }
   const groupForms=()=>OCCURRENCE_FORMS.filter(form=>form.group===group);
   function render(title,markup,nextBack) {
+    graController?.abort();
     const version=++revision;
     heading.textContent=title;
     body.innerHTML=markup;
@@ -158,6 +161,8 @@ export function mountOccurrenceFollowup(host,{
   }
 
   function showGroupTools(items,current,reopen,all=false) {
+    if(graRequest)items=items.filter(e=>!e.gra&&e.analysisStarted);
+    if(!items.length)return;
     mountGraGroupDocuments(body.querySelector('[data-gra-group-tools]'),{
       items,repository,uid,all,current:()=>current()&&canInteract(),
       onPublished:entry=>{
@@ -207,7 +212,8 @@ export function mountOccurrenceFollowup(host,{
       try {
         const [items,canEdit]=await Promise.all([getOverview(force),editor]);
         if (!current()) return;
-        found=items.filter(entry=>entry.formId===formId);
+        found=items.filter(entry=>entry.formId===formId).filter((e,i,list)=>
+          !e.gra||list.findIndex(x=>x.gra?.id===e.gra.id)===i);
         if(force)shown=pageSize;
         showEntries(canEdit);
         if(origin==='app'&&canEdit&&canInteract())showGroupTools(found,current,()=>records(true));
@@ -228,6 +234,13 @@ export function mountOccurrenceFollowup(host,{
     if(entry.origin!=='app'){detail(entry,editor,entry);return;}
     const canEdit=await editor;
     if(!current())return;
+    if(graRequest&&(entry.gra||canEdit&&!entry.analysisStarted&&!entry.analysisClosed)){
+      return openGra({entry:{...entry,title:entry.title||labelFor(entry)},request:(action,input)=>{
+          graController=new AbortController();
+          return graRequest(action,input,graController.signal);
+        },render,body,canInteract,
+        changed:()=>{overview=null;onChainChanged?.();},back:()=>records(true)});
+    }
     if(!canEdit){detail(entry,editor,entry);return;}
     const pending=render(occurrenceProtocol(entry),'<p role="status">Abrindo ocorrência…</p>',()=>records(true));
     try{
@@ -379,6 +392,7 @@ export function mountOccurrenceFollowup(host,{
     back();
   }
   host.querySelector('[data-followup-back]').addEventListener('click',goBack);
+  dialog.addEventListener('close',()=>graController?.abort());
   dialog.addEventListener('cancel',event=>{event.preventDefault();goBack();});
   return source=>{
     if(!isCurrent()||dialog.open)return;

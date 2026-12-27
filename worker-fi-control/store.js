@@ -17,7 +17,7 @@ export function createFiStore({projectId,getAccessToken,allowedCollections=FI_CO
   return encodeFields({v:value}).v;
  }
  const validCollection=c=>typeof c==='string'&&(allowedCollections.includes(c)||(allowedCollections.includes('users')&&/^users\/[^/\s]{1,128}\/appInstallations$/.test(c))||(projectId===FI_PROJECTS.FC&&allowedCollections.includes('qmentumUnits')&&/^qmentumUnits\/[A-Za-z0-9_-]{1,80}\/(months|quarterlyAnalyses)$/.test(c))||
-  (projectId===FI_PROJECTS.FC&&/^occurrenceFollowups\/[A-Za-z0-9_-]{1,180}\/(?:analysisQuestionnaire|ethicalPollResponses)$/.test(c)&&allowedCollections.includes(c.split('/').at(-1))));
+  (projectId===FI_PROJECTS.FC&&/^occurrenceFollowups\/[A-Za-z0-9_-]{1,180}\/(?:analysisQuestionnaire|ethicalPollResponses|preparationContext)$/.test(c)&&allowedCollections.includes(c.split('/').at(-1))));
  const name=(c,id)=>{if(!validCollection(c)||!segment(id))throw fiError('FI_STORE_PATH_DENIED',400);return `${prefix}/${c}/${id}`;};
  async function call(suffix,body){
   let response;try{response=await fetchImpl(root+suffix,{method:'POST',headers:{Authorization:'Bearer '+await getAccessToken(),'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'manual',signal:AbortSignal.timeout(20000)});}catch{throw fiError('FI_STORE_UNAVAILABLE');}

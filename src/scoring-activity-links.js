@@ -35,7 +35,7 @@ export function contributionActivitySource(source,title=''){
   }
   if(source==='indicators'||source==='CONTRIBUTION'&&/^Sugestão em indicador\b/.test(title))return 'INDICATORS';
   if(source==='documents')return 'TRAINING';
-  if(source==='occurrences')return 'OCCURRENCE_ANALYSIS';
+  if(source==='occurrences'||source==='CONTRIBUTION'&&/^Ocorrência · /.test(title))return 'OCCURRENCE_ANALYSIS';
   if(source==='checklist-adjustment'||source==='administrative-adjustment')return 'ADMINISTRATIVE_ADJUSTMENT';
   return /^clinical-ead-\d{4}$/.test(source)?'CLINICAL_EDUCATION':'CONTRIBUTION';
 }

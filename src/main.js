@@ -826,6 +826,13 @@ function moduleCards() {
   }).join('');
 }
 
+function graClient(uid){
+  return async(action,input,signal)=>{
+    const {fiControlRequest}=await import('./fi-control-client.js');
+    return fiControlRequest('gra.'+action,input,uid,{signal});
+  };
+}
+
 function hasOccurrencePermission() {
   return canUseGovernanceHub(session);
 }
@@ -2029,7 +2036,7 @@ async function loadModule(route) {
         !onlineValidationRequired && !isOfflineRuntimeForced();
       const cleanup = mountOccurrenceModule(content,{uid:requestUid,displayName:session.profile?.displayName||session.user?.displayName||'Usuário',
         auth,db,permissions:{...session.profile.permissions,occurrencesWrite:true},isCurrent:viewCurrent,connectionReady,onReconnect:()=>connectionRecovery.recover('manual'),
-        followupAllowed:true,folderControls:analysisControls,canInteract:()=>operationalRouteActivityAllowed('occurrences'),
+        graRequest:(action,input,signal)=>graClient(requestUid)(action,input,signal),followupAllowed:true,folderControls:analysisControls,canInteract:()=>operationalRouteActivityAllowed('occurrences'),
         canShowHospital:()=>session.accountMode!=='team',isAdministrator:()=>can('admin')&&session.accountMode!=='team'});
       cleanup.canPauseOccurrenceView = awaitingProfile;
       cleanup.updateOccurrenceView = () => {
@@ -5635,7 +5642,7 @@ async function updateHomeOccurrenceState(isCurrent) {
       import('./fc-module-firebase.js'),import('./occurrence-data.js'),import('./occurrence-analysis-state.js')
     ]);
     if(!current()||!await fc.waitForIndicatorsSession({isCurrent:current})||!current())return;
-    const repository=createOccurrenceRepository({db:fc.getIndicatorsFirestore(),auth:fc.getIndicatorsAuth(),isCurrent:current});
+    const repository=createOccurrenceRepository({graRequest:graClient(uid),db:fc.getIndicatorsFirestore(),auth:fc.getIndicatorsAuth(),isCurrent:current});
     const state=await readOccurrenceChain(repository,uid,'app');
     if(current())setOccurrenceAnalysisState(button,state,'app');
   } catch {}

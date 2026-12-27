@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {graRequest} from '../worker-fi-control/gra.js';
+import {contributionActivitySource} from '../src/scoring-activity-links.js';
+function fixture(){
+ const db=new Map();
+ const store={get:(c,id)=>structuredClone(db.get(c+'/'+id)),getMany:keys=>keys.map(k=>store.get(...k)),
+  set:(c,id,v)=>db.set(c+'/'+id,structuredClone(v)),create:(c,id,v)=>{assert.equal(store.get(c,id),undefined);store.set(c,id,v);},
+  transaction:fn=>fn(store),list:c=>[...db].filter(([k])=>k.startsWith(c+'/')).map(([,v])=>v)};
+ for(const uid of ['admin','a','b','c'])store.set('users',uid,{uid,email:uid+'@test.net',access:true,active:true,displayName:'Membro '+uid});
+ for(const [i,id] of ['r','s','t','legacy'].entries()){
+  store.set('occurrenceFollowups',id,{id,origin:'app',formId:'F10',sequence:i+1,occurredOn:'2026-05-02',
+   createdAt:Date.parse(id==='t'?'2027-01-01T04:00Z':'2027-01-01T02:00Z'),description:'Atraso na passagem de turno teste@test.net'});
+  store.set('occurrenceAnalysisCards',id,{analysisStarted:id==='legacy'});
+ }
+ const calls=[];
+ const response={graRank:{grupos:[{tema:'Passagem de turno',motivo:'Dois relatos',indices:[0,1]}]},
+  graStart:{analise:'Análise',opcoes:['Conferir','Registrar','Revisar'],compromisso:'Como vai conferir?'},
+  graClose:{analise:'Revisão',acao1:'Compromissos',acao2:'Plano',esperado:'Conferências'}};
+ const ai={model:{enabled:true,generate:v=>{calls.push(v);return {data:response[v.kind]};}},budget:{reserve:()=>1,settle:async()=>{}}};
+ const run=(action,params={},uid='admin')=>graRequest({action:'gra.'+action,input:{id:'r',...params},
+  actor:{uid,email:uid+'@test.net',profile:{role:uid==='admin'?'administrador_app':''}},fc:store,fk:store,
+  guard:{assertOpen(){},recheck(){}},ai,now:()=>Date.parse('2027-01-01T12:00Z')});
+ const publish=async()=>{const ids=['r','s'];await run('publish',{ids,...await run('generate',{ids})});};
+ return {store,run,publish,calls,response};
+}
+test('triagem por mês de registro em Brasília, sem duplicar ou incluir ciclos em andamento',async()=>{
+ const {run,publish,calls,response}=fixture();
+ const batch=await run('prepare');
+ assert.equal(batch.period,'2026-12');
+ assert.deepEqual(batch.groups[0].items.map(i=>i.id),['r','s']);
+ assert.ok(!JSON.stringify(calls).includes('teste@test.net'));
+ response.graRank.grupos[0].indices=[0,0];
+ await assert.rejects(run('prepare'));
+ await assert.rejects(run('generate',{ids:['r','t']}));
+ await assert.rejects(run('prepare',{},'a'));
+ await publish();
+ await assert.rejects(publish());
+ assert.equal((await run('status',{ids:['r','s']},'b')).items.length,1);
+});
+test('voto único, desempate pela primeira empatada, análise integral, notas, ciência e extrato',async()=>{
+ const {run,store,publish,calls}=fixture();await publish();
+ await assert.rejects(run('vote',{choice:1,text:''},'c'));
+ await run('vote',{choice:2,text:'Vou revisar a passagem.'},'a');
+ await assert.rejects(run('vote',{choice:0,text:'Repetição'},'a'));
+ await run('vote',{choice:1,text:'Vou conferir o registro.'},'b');
+ await assert.rejects(run('close',{},'a'));
+ await run('close');
+ const c=await run('open');
+ assert.equal(c.deadline,'2027-04-01');
+ assert.equal(c.votes.winner,1);
+ assert.equal(calls.at(-1).context.respostas.length,2);
+ assert.ok(!JSON.stringify(calls).includes('Membro'));
+ await assert.rejects(run('vote',{choice:0,text:'Atraso'},'c'));
+ await run('grade',{target:'a',cents:50});await run('grade',{target:'group',cents:75});
+ assert.equal(store.get('functionalContributionTotals','b').cents,175);
+ assert.equal((await run('open',{},'a')).result,undefined);
+ await assert.rejects(run('ack',{},'a'));
+ await run('finalize',{version:1,acao2:'Revisar',esperado:'Mais registros',observado:'Feito'});
+ await run('ack',{},'a');await assert.rejects(run('ack',{},'a'));
+ assert.equal(store.get('functionalContributionTotals','a').cents,250);
+ assert.equal((await run('open',{},'b')).responses,undefined);
+ for(const score of store.list('functionalContributionScores'))assert.equal(contributionActivitySource('CONTRIBUTION',score.title),'OCCURRENCE_ANALYSIS');
+});
+test('falha da IA preserva encerramento e permite retomar sem inventar votos',async()=>{
+ const {run,publish,response}=fixture();await publish();
+ const original=response.graClose;response.graClose=null;
+ await assert.rejects(run('close'));
+ assert.ok((await run('open')).closedAt);
+ response.graClose=original;await run('close');
+ assert.equal((await run('open')).votes.winner,-1);
+});
+
+test('contratos de IA para triagem, preparação e fechamento sem armazenamento',async()=>{
+ const {createOpenAIProvider}=await import('../worker-fi-control/ai-provider.js');
+ for(const kind of ['graRank','graStart','graClose']){
+  let sent;
+  const model=createOpenAIProvider({apiKey:'fake',fetchImpl:async(url,options)=>{
+   sent=JSON.parse(options.body);
+   return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{}'}]}]});
+  }});
+  await model.generate({kind,period:'2026-12',context:{relatos:[]}});
+  assert.equal(sent.store,false);
+  assert.equal(sent.text.format.name,kind);
+  assert.ok(sent.instructions.includes('evidências'));
+  if(kind==='graStart')assert.equal(sent.text.format.schema.properties.opcoes.maxItems,3);
+ }
+});

@@ -14,6 +14,7 @@ export const scoringSections = [
       ['Registro anônimo','0 pontos'],
       ['Resposta à análise pela equipe','1 ponto por pessoa em cada GRA'],
       ['Ciência da análise final','1 ponto por pessoa em cada GRA.'],
+      ['Análise mensal de ocorrências','A participação na Fase I vale 1 ponto por análise. O compromisso recebe nota individual ou coletiva. A ciência da Fase II vale 1 ponto.'],
       ['Ação de ocorrência executada','O crédito aprovado em Ações aparece no cartão Análise de Ocorrências.'],
       ['Ciência após cumprimento','Após a aprovação de todas as ações, vale o crédito por pessoa definido em Ações de melhoria.'],
       ['Sugestão em GRA aprovada','1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Análise de Ocorrências. Sem aprovação, vale 0.']

@@ -4,7 +4,7 @@ import {trainingAccessPath,validTrainingFolderPath} from '../src/html-training-f
 import {getIndicator} from '../src/qmentum-catalog.js';
 
 export const contributionCollections = {
- FC:['ethicalPollResponses','occurrenceFollowups','analysisQuestionnaire','occurrenceGraGrants','qmentumParticipations','qmentumUnits','users'],
+ FC:['preparationContext','occurrenceAnalysisCards','ethicalPollResponses','occurrenceFollowups','analysisQuestionnaire','occurrenceGraGrants','qmentumParticipations','qmentumUnits','users'],
  FB:['htmlTrainingStates','htmlTrainings','evaluationParticipations','evaluationActivities','users']
 };
 const pageSize=16;

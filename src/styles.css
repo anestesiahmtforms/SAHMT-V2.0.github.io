@@ -3130,3 +3130,14 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 @media(max-width: 420px) {
   .app-shell--schedule .schedule-siglas-grid .sigla-token--duty + .sigla-index {font-size: 9px}
 }
+
+.gra-cycle{display:grid;gap:clamp(12px,2vh,20px);padding:12px;line-height:1.5;color:#123451;overflow-wrap:anywhere}
+.gra-cycle :is(p,h4){margin:0;white-space:pre-line}
+.gra-cycle h4{text-align:center;background:linear-gradient(120deg,#103554,#006a69);color:white;padding:14px;border-radius:16px}
+.gra-cycle :is(label,details){display:block;background:#eff7fa;border:1px solid #bad4dd;padding:14px;border-radius:14px}
+.gra-cycle input:is([type=checkbox],[type=radio]){width:20px;height:20px;vertical-align:middle;margin:0 12px 0 0;accent-color:#006864}
+.gra-cycle textarea{display:block;box-sizing:border-box;width:100%;padding:10px;margin-top:8px;font:inherit;border-radius:10px}
+.gra-cycle button.secondary-button{height:auto;min-height:48px;padding:12px;white-space:normal}
+.gra-cycle button[data-progress-color=green]{background:#d0f2dc;color:#06432c}
+.gra-cycle button[data-progress-color=yellow]{background:#ffedb7;color:#543606}
+.gra-cycle button[data-progress-color=red]{background:#ffd9dc;color:#781f2a}
