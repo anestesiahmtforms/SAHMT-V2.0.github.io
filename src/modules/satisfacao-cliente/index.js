@@ -81,7 +81,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
   score.setAttribute('aria-labelledby','sat-score-title');
   const scoreStatus=make('div','','sat-status');
   scoreStatus.setAttribute('role','alert');
-  const perAnswer=()=>points(state.pointsPerCorrect??(state.cycle?.qualityClosure||(!quarterly&&!indicators)?1:0.25))+' por acerto';
+  const perAnswer=()=>points(state.pointsPerCorrect??1)+' por acerto';
   let state,period,people,paper,busy=false,screen='choose',returnScroll=0;
   let draft='',planDraft=null,choice=null,reviewAnswer=false;
   const year=make('input');

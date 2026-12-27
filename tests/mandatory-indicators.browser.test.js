@@ -28,7 +28,7 @@ for(const engine of [chromium,webkit])test('Indicadores Obrigatórios · lista, 
        {type:'bars',scale:100,showMissing:true,text:'Evolução mensal',rows:[{label:'Janeiro',value:0,display:'0%'},{label:'Fevereiro',value:null}]},
        {type:'h2',text:'Análise crítica',part:'analysis'},{type:'p',text:'Conferir os registros.'}],
       cycle:{closed:false,personalPrompt:'Como você pretende contribuir?'},
-      phaseI:{total:4,points:1,next:null,feedback:Array.from({length:4},(_,i)=>({prompt:'Questão '+i,id:String(i),earned:.25,correct:0,choice:0,options:['A','B','C','D'],explanation:'Valor observado.'}))}};
+      phaseI:{total:4,points:4,next:null,feedback:Array.from({length:4},(_,i)=>({prompt:'Questão '+i,id:String(i),earned:1,correct:0,choice:0,options:['A','B','C','D'],explanation:'Valor observado.'}))}};
     };
     const root=document.querySelector('#root');
     if(admin){

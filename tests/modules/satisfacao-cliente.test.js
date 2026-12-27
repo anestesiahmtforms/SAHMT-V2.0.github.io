@@ -91,12 +91,12 @@ test('Trimestres independentes com rascunho privado, quatro acertos, plano, libe
    const answer=items.find(x=>x.prompt===next.prompt);
    const choice=next.options.indexOf(answer.options[answer.correct]);
    const response=await team('answer',{questionId:next.id,choice});
-   assert.equal(response.phaseI.feedback.at(-1).earned,.25);
+   assert.equal(response.phaseI.feedback.at(-1).earned,1);
    await assert.rejects(team('answer',{questionId:next.id,choice:(choice+1)%4}),/ALREADY_ANSWERED/);
  }
  assert.equal((await team('open')).resultPoints,undefined);
  await team('comment',{key,stage:'result',text:'Vou revisar os registros a cada plantão.'});
- assert.equal((await team('open')).resultPoints,1);
+ assert.equal((await team('open')).resultPoints,4);
  const row=await admin('open');
  const closed=await admin('closePhase',{version:row.version});
  assert.equal(closed.cycle.analysisSource,'local');
@@ -105,14 +105,14 @@ test('Trimestres independentes com rascunho privado, quatro acertos, plano, libe
  await admin('finalize',{version:closed.version,extra:'Revisar os registros',deadline:'2027-01-31',outcome:'Registro conferido.'});
  assert.equal((await team('ack',{stage:'actions'})).actionsPoints,1);
  const score=()=>entries.get('functionalContributionTotals/team').cents;
- assert.equal(score(),325);
+ assert.equal(score(),625);
  await admin('quarter.toggle',{version:2,enabled:false});
  assert.deepEqual(await list(),[]);
  await assert.rejects(team('open'),/UNPUBLISHED/);
- assert.equal(score(),325);
+ assert.equal(score(),625);
  await admin('quarter.toggle',{version:3,enabled:true});
  assert.equal((await team('open')).actionsPoints,1);
- assert.equal(score(),325);
+ assert.equal(score(),625);
 });
 
 for(const code of ['narcoticos','strategic-faturamento'])test('Média mensal, participação e pontuação de '+code,async()=>{
@@ -146,7 +146,7 @@ for(const code of ['narcoticos','strategic-faturamento'])test('Média mensal, pa
  for(let i=0;i<4;i++){
   const {next}=(await member('open')).phaseI;
   const x=items.find(q=>q.prompt===next.prompt),answer={questionId:next.id,choice:next.options.indexOf(x.options[x.correct])};
-  assert.equal((await member('answer',answer)).phaseI.feedback.at(-1).earned,.25);
+  assert.equal((await member('answer',answer)).phaseI.feedback.at(-1).earned,1);
   await member('answer',answer);
   await assert.rejects(member('answer',{...answer,choice:(answer.choice+1)%4}),/ALREADY_ANSWERED/);
  }
@@ -159,7 +159,7 @@ for(const code of ['narcoticos','strategic-faturamento'])test('Média mensal, pa
  await adm('score',{kind:'comment',ruleVersion:1,points:.25,id:grade.comments[0].id});
  await adm('finalize',{version:(await adm('open')).version,extra:'Conferir registros',deadline:'2027-03-20',outcome:'Conferido'});
  await member('ack',{stage:'actions'});await member('ack',{stage:'actions'});
- assert.equal(entries.get('functionalContributionTotals/team').cents,125+100+50+25+100);
+ assert.equal(entries.get('functionalContributionTotals/team').cents,125+400+50+25+100);
 });
 async function startFour(){
  const fixture=setup();
@@ -590,10 +590,10 @@ test('Compromisso, acertos agregados por questão, nota geral e extra, encerrame
  assert.equal(score('team'),675);
 });
 
-for(const [id] of otherIndicators)test('Qualidade Assistencial · quatro créditos de 1 ponto · '+id,async()=>{
+for(const target of [...otherIndicators.map(([id])=>indicatorPeriodKey(2026,1,id)),
+ 'pessoas-2026-epidemiological','pessoas-2026-climate','pessoas-2026-stress'])test('Fase I · quatro créditos de 1 ponto · '+target,async()=>{
  const {entries,service,advance}=await startFour();
  advance('2027-01-05T12:00:00Z');
- const target=indicatorPeriodKey(2026,1,id);
  entries.set('functionalIndicatorPlanning/control',{enabled:true,version:1});
  for(const name of ['functionalSatisfaction/','functionalSatisfactionReports/']){
   entries.set(name+target,{...entries.get(name+period),period:target});

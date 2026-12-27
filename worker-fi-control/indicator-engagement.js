@@ -1,5 +1,5 @@
 import {unscoredParticipant} from '../src/activity-eligibility.js';
-import {phaseIPrompt,qualityPhaseIPrompt,phaseIIPrompt} from './phase-prompts.js';
+import {phaseIPrompt,phaseIIPrompt} from './phase-prompts.js';
 import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import {recordActionCredit} from './action-credit.js';
 import {fiError} from './store.js';
@@ -65,7 +65,7 @@ export function engagementView(row,manage,receipt){
  if(!m.personalPrompt)return {};
  const g=m.groupGrade;
  return {qualityClosure:clinicalQuality(row),personalPrompt:m.personalPrompt,participated:!!receipt?.result?.at,
-  ...(manage?{prompts:[clinicalQuality(row)?qualityPhaseIPrompt:phaseIPrompt,phaseIIPrompt],stats:participationStats(row)}:{}),
+  ...(manage?{prompts:[phaseIPrompt,phaseIIPrompt],stats:participationStats(row)}:{}),
   ...(g&&(manage||receipt?.result?.at)?{grade:{points:g.points,count:g.count}}:{}),
   ...(manage||row.releasedAt?{actionOne:m.actionOne||'',deadline:m.deadline||'',extra:m.extra||'',
     expected:m.expected||'',outcome:m.outcome||'',analysisSource:m.analysisSource||''}:{})};
