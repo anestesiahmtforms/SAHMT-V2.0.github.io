@@ -1584,6 +1584,26 @@ function fkRefreshSources_(){
   return Date.now();
 }
 
+// Keep the last failure private. Never persist raw messages, URLs, payloads or identities.
+function fkRecordSyncFailure_(error){
+  try{
+    var message=String(error?.message||''),code=/^FK_[A-Z0-9_]{2,70}$/.test(message)?message:
+      /quota|too many times|limit exceeded/i.test(message)?'SERVICE_LIMIT':
+      /permission|authorized/i.test(message)?'SERVICE_ACCESS':'UNEXPECTED';
+    var frames=String(error?.stack||'').match(/(?:Gateway|Código|Code)(?:\.gs)?:\d+/g)||[];
+    var lines=frames.slice(0,5).map(function(frame){return frame.split(':').pop();}).join(',');
+    var props=PropertiesService.getScriptProperties(),key='FK_LAST_ERROR_DIAGNOSTIC';
+    var stamp=code+'|'+lines+'|'+Math.floor(Date.now()/300000);
+    if(props.getProperty(key)===stamp)return;
+    var project=fkSetting_('fkProject'),root='projects/'+project+'/databases/(default)/documents';
+    var doc={name:root+'/functionalPerformanceRuntime/lastFailure',fields:{code:{stringValue:code},lines:{stringValue:lines}}};
+    var result=UrlFetchApp.fetch('https://firestore.googleapis.com/v1/'+root+':commit',{method:'post',
+      headers:{Authorization:'Bearer '+getFkSnapshotAccessToken_()},contentType:'application/json',muteHttpExceptions:true,
+      payload:JSON.stringify({writes:[{update:doc,updateTransforms:[{fieldPath:'at',setToServerValue:'REQUEST_TIME'}]}]})});
+    if(result.getResponseCode()===200)props.setProperty(key,stamp);
+  }catch(_){/* A failed diagnostic must not mask the original error. */}
+}
+
 function syncChangedScores_() {
   // Only coalesce requests whose confirmed snapshot covers the time of arrival.
   var requested=Date.now(),lock=LockService.getUserLock();
@@ -1600,6 +1620,7 @@ function syncChangedScores_() {
     return consolidateTeamPerformance_(true,cutoff);
   } catch(error){
     fkRecordRankingCheck_('error');
+    fkRecordSyncFailure_(error);
     throw error;
   } finally {lock.releaseLock();}
 }

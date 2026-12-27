@@ -199,3 +199,20 @@ test('FK restringe a vigência desta publicação à produção e respeita a rev
  scope.ScriptApp.getScriptId=()=>'development';
  assert.equal(scope.fkCentralScoringFrom_(at),null);
 });
+
+test('sync diagnostics discard raw exceptions and throttle identical failures',()=>{
+ const values=new Map(),writes=[];
+ const scope=vm.createContext({PropertiesService:{getScriptProperties:()=>({
+   getProperty:k=>values.get(k),setProperty:(k,v)=>values.set(k,v)})},
+   UrlFetchApp:{fetch:(_,options)=>{writes.push(JSON.parse(options.payload));return {getResponseCode:()=>200};}}});
+ vm.runInContext(gateway,scope);
+ scope.getFkSnapshotAccessToken_=()=> 'unused';
+ scope.fkSetting_=()=> 'fixture';
+ const failure={message:'private text',stack:'Error: private text at Gateway.gs:123'};
+ scope.fkRecordSyncFailure_(failure);
+ scope.fkRecordSyncFailure_(failure);
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].writes[0].update.fields.code.stringValue,'UNEXPECTED');
+ assert.equal(writes[0].writes[0].update.fields.lines.stringValue,'123');
+ assert.doesNotMatch(JSON.stringify(writes),/private text/);
+});
