@@ -46,19 +46,33 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
   window.followup=await import('/followup.js');
   const host=document.querySelector('#root');
   const entries=['2026-12','2027-01','2026-12','2026-11'].map((registrationPeriod,i)=>({
-    registrationPeriod,id:'id'+i,formId:i===3?'F08':'F03',origin:'app',sequence:i+1
+    registrationPeriod,analysisClosed:i===1,id:'id'+i,formId:i===3?'F08':'F03',origin:'app',sequence:i+1
   }));
   window.followup.mountOccurrenceFollowup(host,{repository:{listFollowups:async()=>({entries})},
-    groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',graRequest:()=>{},uid:'tester',
-    isCurrent:()=>true,canInteract:()=>true,canShowHospital:()=>false,isAdministrator:()=>false})('app');
+    groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',graRequest:async()=>{
+      window.comparisons=(window.comparisons||0)+1;
+      return {period:'2026-12',groups:[{title:'Situação comum',reason:'Mesma etapa',items:['id0','id2'].map(id=>({id,protocol:id,data:{tema:'T',dados:[]}}))}]};
+    },uid:'tester',
+    isCurrent:()=>true,canInteract:()=>true,canShowHospital:()=>true,isAdministrator:()=>true})('app');
  });
  await page.locator('[data-occurrence-group="A"]').click();
  await page.locator('[data-followup-form="F03"]').click();
  await page.locator('[data-gra-month="2027-01"]').waitFor();
- assert.deepEqual(await page.locator('[data-gra-month]').allTextContents(),['Janeiro de 2027 · 1 registro','Dezembro de 2026 · 2 registros']);
+ assert.deepEqual(await page.locator('[data-gra-month] span').evaluateAll(els=>els.map(e=>e.firstChild.textContent)),['Janeiro de 2027 · 1 registro','Dezembro de 2026 · 2 registros']);
+ assert.equal(await page.locator('[data-gra-month="2027-01"]').getAttribute('data-deadline-color'),'blue');
+ assert.match(await page.locator('[data-gra-month="2026-12"]').textContent(),/31\/01\/2027/);
  await page.locator('[data-gra-month="2026-12"]').click();
  await page.locator('[data-followup-record="id2"]').waitFor();
  assert.equal(await page.locator('[data-followup-record]').count(),2);
+ await page.locator('[data-similar="1"]').first().waitFor();
+ assert.equal(await page.locator('[data-similar="1"]').count(),2);
+ const fills=await page.locator('[data-similar="1"]').evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundImage));
+ assert.equal(fills[0],fills[1]);assert.notEqual(fills[0],'none');
+ await page.locator('[data-followup-record="id2"]').click();
+ assert.equal(await page.locator('.gra-cycle input:checked').count(),2);
+ await page.locator('[data-followup-back]').click();
+ await page.locator('[data-followup-record="id2"]').waitFor();
+ assert.equal(await page.evaluate(()=>window.comparisons),1);
  await page.locator('[data-followup-back]').click();
  await page.locator('[data-gra-month="2027-01"]').click();
  await page.locator('[data-followup-record="id1"]').waitFor();

@@ -1,3 +1,4 @@
+import {graMonthStatus} from './gra-month.js';
 import {openGra} from './gra-cycle-ui.js';
 import {occurrenceStamp,occurrenceTime} from './occurrence-time.js';
 import {formatDisplayDate} from './date-format.js';
@@ -37,7 +38,7 @@ function descriptionMarkup(entry,original) {
 }
 
 export function mountOccurrenceFollowup(host,{
-  graRequest,repository,uid,isCurrent,groupsMarkup,canInteract,canShowHospital,isAdministrator,onChainChanged,onProgress
+  graRequest,analysisActive=()=>true,repository,uid,isCurrent,groupsMarkup,canInteract,canShowHospital,isAdministrator,onChainChanged,onProgress
 }) {
   host.innerHTML='<dialog class="occurrence-dialog occurrence-followup" aria-labelledby="occurrence-followup-title">'+
     '<div class="occurrence-dialog__form"><header class="occurrence-dialog__header">'+
@@ -174,6 +175,7 @@ export function mountOccurrenceFollowup(host,{
     });
   }
 
+  const comparisons=new Map();
   let selectedPeriod=null;
   function monthLabel(period){
     if(!period)return 'Mês de registro indisponível';
@@ -201,8 +203,12 @@ export function mountOccurrenceFollowup(host,{
         const label=document.createElement('span');
         label.textContent=monthLabel(period)+' · '+entries.length+(entries.length===1?' registro':' registros');
         button.append(label);
-        setOccurrenceAnalysisState(button,occurrenceChainState(entries,origin),origin);
-        paintProgress(button,entries);
+        const state=graMonthStatus(period,entries);
+        button.dataset.analysisState='monthly-deadline';
+        button.dataset.deadlineColor=state.color;
+        const detail=document.createElement('small');
+        detail.textContent=state.label+(state.deadline?' · Prazo até '+formatDisplayDate(state.deadline):'');
+        label.append(detail);
         button.onclick=()=>{if(current()){selectedPeriod=period;records();}};
         list.append(button);
       }
@@ -212,7 +218,7 @@ export function mountOccurrenceFollowup(host,{
   function records(resume=false) {
     if (!resume) shown=pageSize;
     const current=render(getOccurrenceForm(formId).title+(selectedPeriod===null?'':' · '+monthLabel(selectedPeriod)),
-      '<div class="occurrence-followup-list" data-followup-entries></div>'+
+      '<p data-gra-similarity role="status" hidden></p><div class="occurrence-followup-list" data-followup-entries></div>'+
       '<p role="status" data-followup-status></p><div class="occurrence-followup-list">'+
       '<button type="button" class="secondary-button" data-followup-more hidden>CARREGAR MAIS</button>'+
       '<button type="button" class="secondary-button" data-followup-refresh>ATUALIZAR REGISTROS</button></div>'+
@@ -223,6 +229,51 @@ export function mountOccurrenceFollowup(host,{
     const editorAccess=()=>origin==='app'?(isAdministrator()?Promise.resolve(true):graEditor):canShowHospital()
       ?repository.descriptionAccess({uid}).catch(()=>false):Promise.resolve(false);
     let editor=editorAccess();
+    const hint=body.querySelector('[data-gra-similarity]');
+    let batch=null;
+    const clusters=new Map();
+    function markSimilar(){
+      for(const button of list.querySelectorAll('[data-followup-record]')){
+        const cluster=clusters.get(button.dataset.followupRecord);
+        if(!cluster)continue;
+        const {group,number}=cluster;
+        delete button.dataset.progressColor;
+        delete button.dataset.graStage;
+        button.dataset.similar=String(number);
+        button.style.setProperty('--gra-hue',String((268+137*(number-1))%360));
+        const caption=document.createElement('small');
+        caption.textContent='Grupo '+number+' · '+group.items.length+' relatos semelhantes · '+group.title;
+        button.querySelector('span').append(caption);
+      }
+    }
+    async function compare(pending,force){
+      const ids=pending.map(e=>e.id).sort();
+      const cacheKey=JSON.stringify([formId,selectedPeriod,ids]);
+      hint.hidden=false;
+      hint.textContent='Comparando os relatos deste mês…';
+      try{
+        graController=new AbortController();
+        const result=(!force&&comparisons.get(cacheKey))||
+          await graRequest('prepare',{id:pending[0].id},graController.signal);
+        if(!current())return;
+        const returned=result.groups.flatMap(g=>g.items.map(x=>x.id)).sort();
+        if(result.period!==selectedPeriod||JSON.stringify(returned)!==JSON.stringify(ids))throw Error('CHANGED');
+        comparisons.set(cacheKey,result);
+        batch=result;
+        let number=0;
+        for(const group of batch.groups){
+          if(group.items.length<2)continue;
+          number++;
+          for(const item of group.items)clusters.set(item.id,{group,number});
+        }
+        hint.textContent=number?'Os cartões da mesma cor e número podem ser analisados juntos. Abra um deles para conferir os relatos.':'Nenhum grupo de relatos semelhantes foi sugerido.';
+        const order=new Map(batch.groups.flatMap(g=>g.items).map((x,i)=>[x.id,i]));
+        found.sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity));
+        showEntries(true);
+      }catch{
+        if(current())hint.textContent='Comparação indisponível. Use Atualizar registros para tentar novamente.';
+      }
+    }
     function showEntries(canEdit=false) {
       list.innerHTML=found.slice(0,shown).map(entry=>
         '<button type="button" class="occurrence-form-launch" data-followup-record="'+escape(entry.id)+'">'+
@@ -236,6 +287,7 @@ export function mountOccurrenceFollowup(host,{
         paintProgress(button,[found[index]]);
         button.disabled=state==='preparing'&&!canEdit;
       }
+      markSimilar();
       status.textContent=found.length?'':'Nenhuma ocorrência registrada neste tema.';
       more.hidden=shown>=found.length;
     }
@@ -249,8 +301,22 @@ export function mountOccurrenceFollowup(host,{
         if (!current()) return;
         found=items.filter(entry=>entry.formId===formId&&(selectedPeriod===null||(entry.registrationPeriod||'')===selectedPeriod)).filter((e,i,list)=>
           !e.gra||list.findIndex(x=>x.gra?.id===e.gra.id)===i);
+        batch=null;clusters.clear();hint.hidden=true;
         if(force)shown=pageSize;
         showEntries(canEdit);
+        if(canEdit&&selectedPeriod&&canInteract()&&graRequest){
+          const pending=found.filter(e=>!e.analysisStarted&&!e.analysisClosed);
+          if(pending.length>1){
+            if(analysisActive())await compare(pending,force);
+            else {
+              hint.hidden=false;
+              const check=document.createElement('button');
+              check.className='secondary-button';check.type='button';check.textContent='Identificar relatos semelhantes';
+              check.onclick=()=>compare(pending,true);hint.append(check);
+            }
+          }
+        }
+        if(!current())return;
         if(origin==='app'&&canEdit&&canInteract())showGroupTools(found,current,()=>records(true));
       } catch {
         if(current())status.textContent='Não foi possível consultar as ocorrências.';
@@ -258,19 +324,19 @@ export function mountOccurrenceFollowup(host,{
     }
     list.addEventListener('click',event=>{
       const button=event.target.closest('[data-followup-record]');
-      if(button&&!button.disabled&&current())void openDetail(found.find(entry=>entry.id===button.dataset.followupRecord),editor,current);
+      if(button&&!button.disabled&&current())void openDetail(found.find(entry=>entry.id===button.dataset.followupRecord),editor,current,batch);
     });
     more.addEventListener('click',()=>void editor.then(canEdit=>{if(current()){shown+=pageSize;showEntries(canEdit);}}));
     refresh.addEventListener('click',()=>void load(true));
     void load();
   }
 
-  async function openDetail(entry,editor,current) {
+  async function openDetail(entry,editor,current,batch) {
     if(entry.origin!=='app'){detail(entry,editor,entry);return;}
     const canEdit=await editor;
     if(!current())return;
     if(graRequest&&(entry.gra||canEdit&&!entry.analysisStarted&&!entry.analysisClosed)){
-      return openGra({entry:{...entry,title:entry.title||labelFor(entry)},request:(action,input)=>{
+      return openGra({batch:canEdit?batch:null,entry:{...entry,title:entry.title||labelFor(entry)},request:(action,input)=>{
           graController=new AbortController();
           return graRequest(action,input,graController.signal);
         },render,body,canInteract,
@@ -427,7 +493,7 @@ export function mountOccurrenceFollowup(host,{
     back();
   }
   host.querySelector('[data-followup-back]').addEventListener('click',goBack);
-  dialog.addEventListener('close',()=>graController?.abort());
+  dialog.addEventListener('close',()=>{graController?.abort();comparisons.clear();});
   dialog.addEventListener('cancel',event=>{event.preventDefault();goBack();});
   return source=>{
     if(!isCurrent()||dialog.open)return;

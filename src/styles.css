@@ -3141,3 +3141,13 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 .gra-cycle button[data-progress-color=green]{background:#d0f2dc;color:#06432c}
 .gra-cycle button[data-progress-color=yellow]{background:#ffedb7;color:#543606}
 .gra-cycle button[data-progress-color=red]{background:#ffd9dc;color:#781f2a}
+
+.occurrence-followup button[data-gra-month],.occurrence-followup button[data-similar]{height:auto;min-height:68px;padding:14px;white-space:normal;text-align:left}
+.occurrence-followup :is([data-gra-month],[data-similar]) small{display:block;margin-top:6px;font-size:.9em;text-transform:none;line-height:1.4}
+.occurrence-followup button[data-deadline-color=green]{background:linear-gradient(145deg,#effff6,#b3e6c8)!important;color:#14452c!important;border-color:#66ac89}
+.occurrence-followup button[data-deadline-color=yellow]{background:linear-gradient(145deg,#fff9e4,#ffde87)!important;color:#593908!important;border-color:#c39226}
+.occurrence-followup button[data-deadline-color=red]{background:linear-gradient(145deg,#fff2f0,#ffbcbc)!important;color:#711f29!important;border-color:#d47a7b}
+.occurrence-followup button[data-deadline-color=blue]{background:linear-gradient(145deg,#ebf6ff,#a6d3ff)!important;color:#113962!important;border-color:#649dcc}
+.occurrence-followup button[data-deadline-color=neutral]{background:#edf2f5!important;color:#314659!important}
+.occurrence-followup [data-followup-entries] button.occurrence-form-launch[data-similar]{background:linear-gradient(140deg,#fff,hsl(var(--gra-hue) 72% 88%))!important;border-color:hsl(var(--gra-hue) 53% 46%)!important;border-left-width:8px!important;color:hsl(var(--gra-hue) 67% 19%)!important}
+.occurrence-followup [data-gra-similarity]:not([hidden]){color:#173851;background:#eff7fa;border-radius:14px;padding:12px;margin:0 0 14px;line-height:1.45}

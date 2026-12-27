@@ -1,6 +1,6 @@
 import {formatDisplayDate} from './date-format.js';
 
-export function openGra({entry,request,render,body,back,changed,canInteract}){
+export function openGra({batch,entry,request,render,body,back,changed,canInteract}){
  let id=entry.gra?.id||entry.id,current,root,status,busy=false,serial=0;
  function screen(title,previous=back){
   current=render(title,'<section class="gra-cycle"></section><p role="status"></p>',previous);
@@ -49,8 +49,9 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
    button(group.items.map(x=>x.protocol).join(' · ')+(group.items.some(x=>x.id===entry.id)?' · Registro aberto':''),()=>choose(batch,group));
   });
  }
- function choose(batch,group){
-  screen(group.title,()=>triage(batch));
+ function choose(batch,group,previous=()=>triage(batch)){
+  screen(group.title,previous);
+  add('p',group.reason);
   add('p','Confirme os relatos deste tema. Cada protocolo só poderá integrar uma análise.');
   const choices=[];
   for(const g of [group,...batch.groups.filter(x=>x!==group)]){
@@ -67,7 +68,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
    const ids=choices.filter(x=>x.box.checked).map(x=>x.item.id);
    if(!ids.length){status.textContent='Selecione pelo menos um relato.';return;}
    id=ids[0];
-   run('generate',{ids},d=>review(d,ids,()=>choose(batch,group)),'Elaborando a análise e as três ações…');
+   run('generate',{ids},d=>review(d,ids,()=>choose(batch,group,previous)),'Elaborando a análise e as três ações…');
   });
  }
  const question='Das ações propostas, qual você prioriza?';
@@ -157,5 +158,8 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
    else if(!c.blocked&&canInteract())button('Estou ciente do resultado apresentado',()=>run('ack',{},load));
   }
  }
- if(entry.gra)load();else start();
+ const suggested=batch?.groups.find(g=>g.items.some(x=>x.id===entry.id));
+ if(entry.gra)load();
+ else if(suggested)choose(batch,suggested,back);
+ else start();
 }

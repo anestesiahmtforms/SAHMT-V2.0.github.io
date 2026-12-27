@@ -89,3 +89,16 @@ test('contratos de IA para triagem, preparação e fechamento sem armazenamento'
   if(kind==='graStart')assert.equal(sent.text.format.schema.properties.opcoes.maxItems,3);
  }
 });
+
+import {graMonthStatus} from '../src/gra-month.js';
+test('prazo da pasta mensal, corte no dia 15 e conclusão independente de ciência',()=>{
+ const rows=[{analysisClosed:true,acknowledged:false},{analysisClosed:false}];
+ for(const [today,color] of [['2026-11-30','neutral'],['2026-12-01','green'],['2026-12-15','green'],['2026-12-16','yellow'],['2026-12-31','yellow'],['2027-01-01','red']]){
+  const state=graMonthStatus('2026-11',rows,today);
+  assert.equal(state.deadline,'2026-12-31');assert.equal(state.color,color);
+ }
+ assert.equal(graMonthStatus('2026-12',rows).deadline,'2027-01-31');
+ assert.equal(graMonthStatus('2028-01',rows).deadline,'2028-02-29');
+ assert.equal(graMonthStatus('2027-01',rows).deadline,'2027-02-28');
+ assert.equal(graMonthStatus('2026-11',rows.slice(0,1),'2027-01-01').color,'blue');
+});
