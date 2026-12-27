@@ -89,17 +89,23 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
     assert.equal(await picker.locator('h2').innerText(),'Entrada de dados');
     assert.equal(await picker.locator('[data-mandatory-quarter]').count(),0);
     assert.equal(await picker.locator('[data-quality-upload]').count(),panel==='relatorios-trimestrais-de-seguranca'?4:1);
-    if(panel==='mapa-de-risco'){
-     await picker.locator('[data-quality-upload]').click();
+    for(const option of await picker.locator('[data-quality-upload]').all()){
+     const q=await option.getAttribute('data-quality-upload');
+     const period=panel==='relatorios-trimestrais-de-seguranca'?'tri-2026-'+q+'-'+panel:'ano-2026-'+panel;
+     await option.click();
      const report=page.locator('dialog.ip');
+     const send=report.getByRole('button',{name:'Enviar arquivo e gerar a Fase I',exact:true});
+     await send.waitFor({timeout:4000});
+     assert.ok(await send.isEnabled());
      assert.equal(await report.locator('input[type=number]').count(),0);
-     await report.getByLabel('Gestor responsável').selectOption('person');
-     await report.getByRole('button',{name:'Salvar gestor'}).click();
-     assert.deepEqual(await page.evaluate(()=>window.assigned),{uid:'person',version:0,period:'ano-2026-mapa-de-risco'});
-     await report.locator('[data-quality-file]').setInputFiles({name:'mapa.csv',mimeType:'text/csv',buffer:Buffer.from('risco;total')});
-     await report.locator('[data-action=upload]').click();
-     await page.waitForFunction(()=>window.saved?.file?.ext==='csv',{},{timeout:4000});
-     assert.equal(await page.evaluate(()=>window.saved.period),'ano-2026-mapa-de-risco');
+     if(panel==='mapa-de-risco'){
+      await report.getByLabel('Gestor responsável').selectOption('person');
+      await report.getByRole('button',{name:'Salvar gestor'}).click();
+      assert.deepEqual(await page.evaluate(()=>window.assigned),{uid:'person',version:0,period});
+     }
+     await report.locator('[data-quality-file]').setInputFiles({name:'dados.csv',mimeType:'text/csv',buffer:Buffer.from('risco;total')});
+     await send.click({timeout:4000});
+     await page.waitForFunction(p=>window.saved?.period===p&&window.saved.file.ext==='csv',period,{timeout:4000});
      await report.locator('[data-return]').click();
     }
     await picker.locator('[data-return]').click();
@@ -160,6 +166,7 @@ test('ROP and clinical quality banners stay centered inside the app shell',async
    await manager.locator('[data-quality-upload="2"]').click({timeout:4000});
    const input=page.locator('dialog.ip');
    await input.locator('[data-quality-file]').waitFor({timeout:4000});
+   assert.ok(await input.getByRole('button',{name:'Enviar arquivo e gerar a Fase I',exact:true}).isEnabled());
    assert.equal(await input.locator('select,[data-action=assign]').count(),0);
    assert.match(await input.innerText(),/Gestor responsável · Pessoa de teste/);
    assert.match(await page.evaluate(()=>window.period),/^tri-\d{4}-2-relatorios-trimestrais-de-seguranca$/);

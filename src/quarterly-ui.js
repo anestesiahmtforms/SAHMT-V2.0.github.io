@@ -202,18 +202,27 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
       }
       const section=document.createElement('section');
       section.className='ip-stack';
+      if(!draft?.published){
+        const upload=document.createElement('section');
+        upload.className='ip-stack ip-quality-entry';
+        const locked=writable?'':' disabled';
+        upload.innerHTML='<label>Relatório do indicador<input type="file" accept=".pdf,.docx,.xlsx,.csv" data-quality-file'+locked+'></label>'+
+          '<small>PDF, Word (.docx), Excel (.xlsx) ou CSV · até 5 MB. Envie dados consolidados, sem identificação pessoal. Em planilhas, mantenha os totais nas primeiras 1.000 linhas de cada aba.</small>'+
+          btn('upload','Enviar arquivo e gerar a Fase I','class="sat-primary"'+locked)+
+          (!writable?'<p>Para enviar o arquivo, ative o planejamento e a pasta do indicador.</p>':
+            '<small>Confira o rascunho antes de publicar para a equipe.'+(quarterEnded(item,localDateKey())?'':' A publicação ficará disponível após o encerramento do período.')+'</small>');
+        analysis.append(upload);
+      }else{
+        section.innerHTML='<p>Relatório já publicado. Os dados e as participações estão preservados.</p>';
+      }
       if(draft?.preview){
         analysis.append(renderReport(document,draft.preview,item.period));
-        section.innerHTML='<section class="ip-stack">'+quizPreview(draft);
+        section.insertAdjacentHTML('beforeend','<section class="ip-stack">'+quizPreview(draft));
       }
       if(draft&&(draft.quality||draft.published)&&(admin||!draft.published))section.insertAdjacentHTML('beforeend',btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',writable&&quarterEnded(item,localDateKey())?'':'disabled'));
       if(active)section.insertAdjacentHTML('beforeend',btn('open','Abrir resultados e fases'));
-      if(!draft?.published){
-        if(!quarterEnded(item,localDateKey()))section.insertAdjacentHTML('beforeend','<p>Período em andamento. O rascunho só poderá ser publicado após o encerramento.</p>');
-        if(!writable)section.insertAdjacentHTML('beforeend','<p>Para enviar o arquivo, ative o planejamento e a pasta do indicador.</p>');
-        else section.insertAdjacentHTML('beforeend','<label class="ip-upload">Entrada de dados<input type="file" accept=".docx,.xlsx,.csv,.pdf" data-quality-file></label><small>PDF, DOCX, XLSX ou CSV de até 5 MB. Envie dados consolidados sem identificação pessoal. Mantenha os totais nas primeiras 1.000 linhas por aba. A IA preparará um rascunho para conferência.</small>'+btn('upload','Enviar arquivo e preparar a Fase I'));
-      }
-      analysis.append(section);return;
+      if(section.childElementCount)analysis.append(section);
+      return;
     }
     analysis.innerHTML=(outdated?'<p class="ip-alert">Confira os lançamentos mensais e atualize o rascunho antes de publicar.</p>':'')+(draft?preview(item,draft):'<h3>'+esc(item.title)+'</h3><p>'+item.label+' · '+goal(item)+'</p>')+
       (draft?btn('toggle',active?'Ativo · Desativar':draft.published?'Desativado · Reativar':'Ativar e publicar a Fase I',
@@ -285,6 +294,8 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
       });
     }
     if(op==='upload'&&item.family==='others'){
+      const manager=find('[data-quality-manager]');
+      if(manager&&manager.value!==(assignment?.manager?.uid||''))return notify('Salve a alteração do gestor antes de enviar o arquivo.');
       const file=find('[data-quality-file]')?.files[0],ext=file?.name.split('.').pop().toLowerCase();
       if(!file?.size||file.size>5242880||!['pdf','docx','xlsx','csv'].includes(ext))return notify('Escolha um PDF, DOCX, XLSX ou CSV de até 5 MB.');
       if(draft&&!confirm('Substituir o rascunho deste período?'))return;
