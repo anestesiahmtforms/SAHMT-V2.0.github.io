@@ -26,6 +26,7 @@ export const operationalFolders = Object.freeze({
  'indicadores/gestao-pessoas/stress':'Avaliação de Estresse',
  'registros':'Registros',
  'registros/ocorrencias':'Ocorrências',
+ 'registros/ocorrencias/analises':'Análises de Ocorrências',
  'registros/qmentum':QMENTUM_TITLE,
  'registros/analises-indicadores':'Análises de Indicadores',
  'consultas':'ATIVIDADES E FERRAMENTAS',

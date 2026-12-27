@@ -230,11 +230,15 @@ export function createOccurrenceSessionGate({auth,uid,isCurrent}={}) {
 }
 
 export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions={},isCurrent=()=>false,idGenerator=()=>crypto.randomUUID(),
-  followupAllowed=false,canInteract=()=>true,canShowHospital=()=>true,isAdministrator=()=>false,
+  followupAllowed=false,folderControls=null,canInteract=()=>true,canShowHospital=()=>true,isAdministrator=()=>false,
   connectionReady=()=>true,onReconnect=async()=>{}}={}) {
   const pageCurrent=isCurrent;
   let disposed=false;
   isCurrent=()=>!disposed&&root.isConnected&&pageCurrent();
+  const analysisId='registros/ocorrencias/analises';
+  const analysisActive=()=>!folderControls||folderControls.automatic(analysisId);
+  const analysisAllowed=()=>analysisActive()||folderControls?.admin();
+  followupAllowed=followupAllowed&&analysisAllowed();
   const access=occurrenceModuleAccess(permissions);
   if((!access.any&&!followupAllowed)||!uid||!db||!auth||!isCurrent()) { root.innerHTML='<p class="empty-state" role="status">Sessão de Resultados ou autorização específica indisponível.</p>'; return ()=>{}; }
   const repository=createOccurrenceRepository({db,auth,idGenerator,isCurrent:()=>isCurrent()&&connectionReady()});
@@ -246,12 +250,14 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
   };
   const menuTitles={registration:'REGISTROS DE OCORRÊNCIAS',analysis:'ANÁLISES DE OCORRÊNCIAS'};
   const menuButton=(view,icon)=>`<button type="button" class="occurrence-group occurrence-menu-choice occurrence-menu-choice--${view}" data-occurrence-open="${view}">${iconMarkup(icon)}<span class="occurrence-button-label">${menuTitles[view]}</span><span class="occurrence-group__arrow" aria-hidden="true">›</span></button>`;
+  const choice=menuButton('analysis','analysis');
+  const analysisChoice=followupAllowed?(folderControls?.card(analysisId,choice)??choice):'';
   const followupBlock=followupAllowed?
     '<section class="occurrence-menu-block occurrence-analysis-menu" data-occurrence-view="analysis" aria-label="Análises de ocorrências" hidden>'+
     '<button type="button" class="primary-button occurrence-followup-launch" data-occurrence-followup="app">ANÁLISE DE OCORRÊNCIAS - SAHMT</button>'+
     '<button type="button" class="primary-button occurrence-followup-launch" data-occurrence-followup="hospital">ANÁLISE DE OCORRÊNCIAS - NSP</button></section>':'';
   root.innerHTML=`<section class="occurrence-module" aria-label="Registros e análises de ocorrências"><p class="occurrence-module-status" role="status" aria-live="polite"></p><div class="occurrence-menu">
-    <div class="occurrence-menu-choices" data-occurrence-view="home">${menuButton('registration','checklist')}${followupAllowed?menuButton('analysis','analysis'):''}</div>
+    <div class="occurrence-menu-choices" data-occurrence-view="home">${menuButton('registration','checklist')}${analysisChoice}</div>
     <section class="occurrence-menu-block occurrence-groups" data-occurrence-view="registration" aria-label="Categorias de registro" hidden>${occurrenceGroupMarkup()}</section>${followupBlock}</div><div data-occurrence-category-host></div><div data-occurrence-dialog-host></div></section>`;
   const shell=root.closest('.app-shell--occurrences');
   const title=shell?.querySelector('.occurrences-title'),homeTitle=title?.textContent;
@@ -268,6 +274,7 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
     button.addEventListener('click',()=>{
       if(!isCurrent())return;
       const view=button.dataset.occurrenceOpen;
+      if(view==='analysis'&&!analysisAllowed())return;
       showMenu(view,views.find(panel=>panel.dataset.occurrenceView===view)?.querySelector('button'));
     });
   }
@@ -291,10 +298,11 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
   }
   function refreshAnalysisButtons() {
     const refresh=++analysisRefresh;
+    if(!analysisActive())return;
     for(const button of analysisButtons) {
       const origin=button.dataset.occurrenceFollowup;
       void readOccurrenceChain(repository,uid,origin).then(state=>{
-        if(!isCurrent()||refresh!==analysisRefresh)return;
+        if(!isCurrent()||!analysisActive()||refresh!==analysisRefresh)return;
         if(origin==='app')setGraMenuState(state);
         else setOccurrenceAnalysisState(button,state,origin);
       }).catch(()=>{});
@@ -304,7 +312,7 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
     const module=root.querySelector('.occurrence-module');
     module.insertAdjacentHTML('beforeend','<div data-occurrence-followup-host></div>');
     const openFollowup=mountOccurrenceFollowup(module.querySelector('[data-occurrence-followup-host]'),
-      {repository,uid,isCurrent,groupsMarkup:occurrenceGroupMarkup,canInteract,canShowHospital,isAdministrator,
+      {repository,uid,isCurrent:()=>isCurrent()&&analysisAllowed(),groupsMarkup:occurrenceGroupMarkup,canInteract:()=>analysisAllowed()&&canInteract(),canShowHospital,isAdministrator,
         onChainChanged:refreshAnalysisButtons,onProgress:color=>{
           if(!isCurrent())return;
           if(appAnalysis){
@@ -314,7 +322,7 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
           if(analysesMenuButton)analysesMenuButton.dataset.progressColor=color;
         }});
     for(const button of analysisButtons) {
-      button.addEventListener('click',()=>openFollowup(button.dataset.occurrenceFollowup));
+      button.addEventListener('click',()=>isCurrent()&&analysisAllowed()&&openFollowup(button.dataset.occurrenceFollowup));
     }
     refreshAnalysisButtons();
   }
@@ -420,6 +428,11 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
   root.append(connectionDialog);
   function updateConnection() {
     if(!isCurrent())return;
+    // A policy revision may finish without changing visibility. Refresh the
+    // switch in place so unrelated folder changes keep the open editor intact.
+    const toggle=root.querySelector('[data-folder-switch="'+analysisId+'"]');
+    if(toggle&&folderControls?.toggle&&connectionReady()&&
+      (toggle.disabled||folderControls.stale(toggle)))toggle.outerHTML=folderControls.toggle(analysisId);
     if(connectionReady()) {
       if(connectionDialog.open)connectionDialog.close();
     } else if(!connectionDialog.open)connectionDialog.showModal();

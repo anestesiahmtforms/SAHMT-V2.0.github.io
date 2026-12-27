@@ -31,6 +31,7 @@ before(async()=>{
 after(async()=>env?.cleanup());
 beforeEach(async()=>{await env.clearFirestore();await env.withSecurityRulesDisabled(async c=>{
  const db=c.firestore();await Promise.all([
+  setDoc(doc(db,'runtimePolicy','folders'),{schemaVersion:1,revision:1,disabled:[]}),
   setDoc(doc(db,'users',uid),{uid,active:true,access:true,permissions:{occurrencesCatalogRead:true,occurrencesWrite:true}}),
   setDoc(doc(db,'users','reader-synthetic'),{uid:'reader-synthetic',active:true,access:true,permissions:{occurrencesRead:true}}),
   setDoc(doc(db,'users','unauthorized-synthetic'),{uid:'unauthorized-synthetic',active:true,access:true,permissions:{}}),
@@ -780,4 +781,23 @@ test('occurrence score claims reject a foreign project even in a paired write',a
  batch.set(doc(database,'occurrenceScoreClaims',id),{schemaVersion:1,id,source:'REGISTRO_OCORRENCIA',sourceId:id,
   originProjectId:'other-project',uid,formId:'F10',points:3,status:'PENDING_VALIDATION',createdAt:serverTimestamp()});
  await assertFails(batch.commit());
+});
+
+test('Somente análises fechadas preservam o registro e a revisão do administrador',async()=>{
+ const db=google(uid),member=google('reader-synthetic');
+ await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'runtimePolicy','folders'),
+   {schemaVersion:1,revision:2,disabled:['registros/ocorrencias/analises']}));
+ const repo=createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},
+  auth:{currentUser:{uid}},notifyScore:async()=>{},firestore:{doc:(_,name,key,...path)=>doc(db,name,key,...path),getDocFromServer,
+   runTransaction:(_,callback)=>runTransaction(db,callback)}});
+ const input={uid,formId:'F10',recordId:id,displayName:'Autor sintético',catalogs,
+  values:{sourceSector:catalogs.SETORES_55[0],destinationSector:catalogs.SETORES_55[1],
+   patientOrAttendance:'Paciente sintético',immediateAction:'Ação sintética',eventClassification,...patientValues,...actionValues}};
+ await repo.save(input);
+ assert.equal((await repo.save(input)).status,'already-saved');
+ await assertFails(getDocFromServer(card(member)));
+ await assertFails(getDocs(query(collection(member,'occurrenceAnalysisCards'),limit(30))));
+ await assertSucceeds(getDocFromServer(card(google(fixtureAdmin))));
+ await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'runtimePolicy','folders'),{schemaVersion:1,revision:3,disabled:[]}));
+ await assertSucceeds(getDocFromServer(card(member)));
 });

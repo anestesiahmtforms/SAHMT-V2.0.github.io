@@ -31,7 +31,7 @@ async function prepareFinalIndex(tx,item,timestamp){
  group.done[item.id]=timestamp;
  return {schemaVersion:1,groups};
 }
-const sourceFolders={occurrencePublishedActions:'registros/ocorrencias',occurrencePublishedHospitalActions:'registros/ocorrencias',
+const sourceFolders={occurrencePublishedActions:'registros/ocorrencias/analises',occurrencePublishedHospitalActions:'registros/ocorrencias/analises',
  qmentumImprovementActions:'registros/analises-indicadores'};
 const allowedSource=source=>analysisActionSources.includes(source);
 const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);

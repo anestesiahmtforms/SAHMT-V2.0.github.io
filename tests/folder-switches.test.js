@@ -62,3 +62,19 @@ test('Convocação segue o estado da pasta de origem, mesmo para um administrado
  assert.equal(obligationFolder({kind:'TRAINING'}),'gestao/area-gestao-de-documentos');
  assert.equal(obligationFolder({kind:'SURVEY',id:'functional-self-evaluation'}),'gestao/area-gestao-de-pessoas/avaliacao');
 });
+
+test('Análises de Ocorrências têm controle separado dos registros e respeitam o perfil Efetivos',async()=>{
+ const {controls,fa,session,click,changes}=setup();
+ const id='registros/ocorrencias/analises';
+ assert.match(controls.card(id,'Análises'),/Desativar Análises de Ocorrências/);
+ await click(id);
+ assert.deepEqual(changes[0].data,{id,revision:2,enabled:false});
+ fa.disabled.push(id);
+ assert.match(controls.card(id,'Análises'),/Ativar Análises de Ocorrências/);
+ assert.equal(controls.automatic(id),false);
+ session.accountMode='team';
+ assert.equal(controls.card(id,'Análises'),'');
+ assert.equal(controls.automatic('registros/ocorrencias'),true);
+ fa.disabled=[];
+ assert.equal(controls.card(id,'Análises'),'Análises');
+});

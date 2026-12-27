@@ -648,6 +648,35 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await hospitalCare.locator('xpath=self::*[@data-analysis-state="pending"]').waitFor();
   await back.click();
   await hospitalFollowup.waitFor({state:'hidden'});
+  await page.addStyleTag({url:origin+'/src/folder-switches.css?direct'});
+  await page.evaluate(async()=>{
+    const {mountOccurrenceModule}=await import('/src/occurrences-ui.js');
+    const {createFolderSwitches}=await import('/src/folder-switches.js');
+    const user={uid:'synthetic',email:'test@example.test',emailVerified:true};
+    const session={status:'signed-in',user,profile:{...user,active:true,access:true,role:'administrador_app'}};
+    const controls=createFolderSwitches({session:()=>session,state:()=> 'inactive',policy:()=>({revision:3}),
+      publish:async input=>{window.change=input.data;},notify:()=>{}});
+    window.remount=team=>{
+      window.dispose();
+      session.accountMode=team?'team':'admin';
+      window.dispose=mountOccurrenceModule(document.querySelector('#root'),{
+        uid:user.uid,auth:{currentUser:user},db:{},permissions:{occurrencesWrite:true},isCurrent:()=>true,
+        followupAllowed:true,isAdministrator:()=>!team,folderControls:controls});
+    };
+    document.addEventListener('click',controls.click,true);
+    window.remount(false);
+  });
+  const control=page.getByRole('switch',{name:'Ativar Análises de Ocorrências'});
+  await control.click();
+  assert.deepEqual(await page.evaluate(()=>window.change),{id:'registros/ocorrencias/analises',enabled:true,revision:3});
+  assert.equal(await recordsMenu.isVisible(),true);
+  await analysesMenu.click();
+  assert.equal(await page.locator('[data-occurrence-followup="app"]').isVisible(),true);
+  await page.evaluate(()=>window.remount(true));
+  assert.equal(await control.count(),0);
+  assert.equal(await analysesMenu.count(),0);
+  assert.equal(await page.locator('[data-occurrence-followup]').count(),0);
+  assert.equal(await recordsMenu.isVisible(),true);
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await server.close();}
 });

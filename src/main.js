@@ -2015,7 +2015,9 @@ async function loadModule(route) {
       const auth=await waitForFcModuleSession(content,{auth:fcAuth,sourceUid:requestUid,title:'Registro de Ocorrências',isCurrent:current,
         restoreSession:()=>waitForIndicatorsSession({isCurrent:current})});
       if(!auth||!current())return;
+      const analysisControls=typeof folderSwitches==='undefined'?null:folderSwitches;
       const accessSignature = () => JSON.stringify([session.accountMode,can('admin'),
+        analysisControls?.automatic('registros/ocorrencias/analises'),
         can('occurrencesRead'),can('occurrencesAuditRead')]);
       const mountedAccess = accessSignature();
       // A transient profile read failure removes server access while the editor waits in memory.
@@ -2027,7 +2029,7 @@ async function loadModule(route) {
         !onlineValidationRequired && !isOfflineRuntimeForced();
       const cleanup = mountOccurrenceModule(content,{uid:requestUid,displayName:session.profile?.displayName||session.user?.displayName||'Usuário',
         auth,db,permissions:{...session.profile.permissions,occurrencesWrite:true},isCurrent:viewCurrent,connectionReady,onReconnect:()=>connectionRecovery.recover('manual'),
-        followupAllowed:true,canInteract:()=>operationalRouteActivityAllowed('occurrences'),
+        followupAllowed:true,folderControls:analysisControls,canInteract:()=>operationalRouteActivityAllowed('occurrences'),
         canShowHospital:()=>session.accountMode!=='team',isAdministrator:()=>can('admin')&&session.accountMode!=='team'});
       cleanup.canPauseOccurrenceView = awaitingProfile;
       cleanup.updateOccurrenceView = () => {
@@ -5625,7 +5627,7 @@ function syncObligationBanner(){
 
 async function updateHomeOccurrenceState(isCurrent) {
   const button=document.querySelector('.app-shell--home [data-route="occurrences"]'),uid=session.user?.uid;
-  const enabled=()=>folderSwitches.automatic('registros/ocorrencias');
+  const enabled=()=>folderSwitches.automatic('registros/ocorrencias/analises');
   if(!button||!uid||!enabled())return;
   const current=()=>button.isConnected&&enabled()&&isCurrent()&&currentRoute()==='home'&&session.status==='signed-in'&&session.user?.uid===uid;
   try {

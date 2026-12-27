@@ -170,12 +170,19 @@ service cloud.firestore {
     function occurrenceCardMatches(id, entry) {
       return entry.origin == 'hospital' || validOccurrenceCard(id,getAfter(occurrenceCardPath(id)).data,entry);
     }
+    // Preserve the parent folder's existing rules for registrations and historical reads.
+    // A separate pause applies to both SAHMT and NSP analyses.
+    function occurrenceAnalysisOpen() {
+      let path = /databases/$(database)/documents/runtimePolicy/folders;
+      return !exists(path) || !get(path).data.disabled.hasAny(['registros/ocorrencias/analises']) || occurrenceAdministrator();
+    }
     match /occurrenceAnalysisCards/{id} {
-      allow get: if activeUser();
-      allow list: if activeUser() && request.query.limit != null && request.query.limit <= 30;
+      // The author can retry a saved registration without opening the analysis list.
+      allow get: if activeUser() && (occurrenceAnalysisOpen() || (fcRecordsFolderOpen_('registros/ocorrencias') && get(auditPath(id)).data.uid == request.auth.uid));
+      allow list: if occurrenceAnalysisOpen() && activeUser() && request.query.limit != null && request.query.limit <= 30;
       allow create: if canWrite() && getAfter(occurrenceFollowupPath(id)).data.createdAt == request.time &&
         validOccurrenceCard(id,request.resource.data,getAfter(occurrenceFollowupPath(id)).data);
-      allow update: if canManageGra() &&
+      allow update: if occurrenceAnalysisOpen() && canManageGra() &&
         validOccurrenceCard(id,request.resource.data,getAfter(occurrenceFollowupPath(id)).data);
       allow delete: if false;
     }
@@ -474,14 +481,14 @@ service cloud.firestore {
         occurrenceText(analysis.review,3000) && occurrenceText(analysis.correction,3000) && occurrenceText(analysis.plan,3000);
     }
     match /occurrenceFollowups/{id} {
-      allow get: if activeUser() && (id.matches('^gr-[1-9][0-9]{0,11}$') || canManageGra());
-      allow list: if activeUser() && (resource.data.origin == 'hospital' || canManageGra()) &&
+      allow get: if occurrenceAnalysisOpen() && activeUser() && (id.matches('^gr-[1-9][0-9]{0,11}$') || canManageGra());
+      allow list: if occurrenceAnalysisOpen() && activeUser() && (resource.data.origin == 'hospital' || canManageGra()) &&
         request.query.limit != null && request.query.limit <= 30;
       allow create: if fcRecordsFolderOpen_('registros/ocorrencias') && validOccurrenceFollowup(id,request.resource.data) &&
         occurrenceCardMatches(id,request.resource.data) &&
         ((request.resource.data.origin == 'app' && canWrite() && validAppOccurrenceFollowup(id,request.resource.data)) ||
-          (request.resource.data.origin == 'hospital' && canRegisterHospitalOccurrence() && validHospitalOccurrenceFollowup(id,request.resource.data)));
-      allow update: if canManageOccurrence(id) && occurrenceCardMatches(id,request.resource.data) && (
+          (request.resource.data.origin == 'hospital' && occurrenceAnalysisOpen() && canRegisterHospitalOccurrence() && validHospitalOccurrenceFollowup(id,request.resource.data)));
+      allow update: if occurrenceAnalysisOpen() && canManageOccurrence(id) && occurrenceCardMatches(id,request.resource.data) && (
         (resource.data.get('analysisStarted',false) && !resource.data.get('analysisClosed',false) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['preparedDescription']) &&
           !exists(graDocumentPath(id,'preparation')) &&
@@ -503,7 +510,7 @@ service cloud.firestore {
       );
       allow delete: if false;
       match /preparationContext/current {
-        allow get: if canManageOccurrence(id);
+        allow get: if occurrenceAnalysisOpen() && canManageOccurrence(id);
         allow create: if canWrite() && !exists(reportPath(id)) &&
           getAfter(occurrenceFollowupPath(id)).data.origin == 'app' &&
           getAfter(auditPath(id)).data.uid == request.auth.uid &&
@@ -522,9 +529,9 @@ service cloud.firestore {
         allow list, update, delete: if false;
       }
       match /analyses/{uid} {
-        allow get: if activeUser() && (request.auth.uid == uid || occurrenceAdministrator());
-        allow list: if canManageOccurrence(id) && request.query.limit != null && request.query.limit <= 30;
-        allow create, update: if activeUser() && request.auth.uid == uid && fcRecordsFolderOpen_('registros/ocorrencias') &&
+        allow get: if occurrenceAnalysisOpen() && activeUser() && (request.auth.uid == uid || occurrenceAdministrator());
+        allow list: if occurrenceAnalysisOpen() && canManageOccurrence(id) && request.query.limit != null && request.query.limit <= 30;
+        allow create, update: if occurrenceAnalysisOpen() && activeUser() && request.auth.uid == uid && fcRecordsFolderOpen_('registros/ocorrencias') &&
           get(occurrenceFollowupPath(id)).data.origin == 'hospital' &&
           get(occurrenceFollowupPath(id)).data.get('responsesClosedAt',null) == null &&
           !get(occurrenceFollowupPath(id)).data.get('analysisClosed',false) &&
@@ -532,21 +539,21 @@ service cloud.firestore {
         allow delete: if false;
       }
       match /ethicalReview/current {
-        allow get: if canManageOccurrence(id) && get(occurrenceFollowupPath(id)).data.formId == 'F08';
-        allow create, update: if canManageOccurrence(id) && get(occurrenceFollowupPath(id)).data.formId == 'F08' &&
+        allow get: if occurrenceAnalysisOpen() && canManageOccurrence(id) && get(occurrenceFollowupPath(id)).data.formId == 'F08';
+        allow create, update: if occurrenceAnalysisOpen() && canManageOccurrence(id) && get(occurrenceFollowupPath(id)).data.formId == 'F08' &&
           request.resource.data.keys().hasOnly(['text','updatedAt']) &&
           request.resource.data.text is string && request.resource.data.text.size() <= 20000 &&
           request.resource.data.updatedAt == request.time;
         allow delete: if false;
       }
       match /analysisQuestionnaire/current {
-        allow get: if activeUser() && (canManageOccurrence(id) ||
+        allow get: if occurrenceAnalysisOpen() && activeUser() && (canManageOccurrence(id) ||
           get(occurrenceFollowupPath(id)).data.get('analysisStarted',false) ||
           get(occurrenceFollowupPath(id)).data.origin == 'hospital');
-        allow create: if canManageOccurrence(id) && exists(occurrenceFollowupPath(id)) &&
+        allow create: if occurrenceAnalysisOpen() && canManageOccurrence(id) && exists(occurrenceFollowupPath(id)) &&
           !get(occurrenceFollowupPath(id)).data.get('analysisClosed',false) &&
           getAfter(occurrenceFollowupPath(id)).data.get('analysisStarted',false) && validOccurrenceQuestionnaire(id,request.resource.data);
-        allow update: if resource.data.get('canRevise',false) && resource.data.get('lockedAt',null) == null &&
+        allow update: if occurrenceAnalysisOpen() && resource.data.get('canRevise',false) && resource.data.get('lockedAt',null) == null &&
           (validOccurrenceQuestionLock(id) ||
             (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['questions','revision']) &&
               canManageOccurrence(id) && get(occurrenceFollowupPath(id)).data.get('analysisStarted',false) &&
@@ -557,19 +564,19 @@ service cloud.firestore {
         allow delete: if false;
       }
       match /ethicalPollResponses/{uid} {
-        allow get: if activeUser() && request.auth.uid == uid && exists(occurrenceFollowupPath(id));
-        allow list: if canManageOccurrence(id) && occurrenceResponseDeadlinePassed(id) &&
+        allow get: if occurrenceAnalysisOpen() && activeUser() && request.auth.uid == uid && exists(occurrenceFollowupPath(id));
+        allow list: if occurrenceAnalysisOpen() && canManageOccurrence(id) && occurrenceResponseDeadlinePassed(id) &&
           request.query.limit != null && request.query.limit <= 30;
-        allow create: if activeUser() && request.auth.uid == uid && fcRecordsFolderOpen_('registros/ocorrencias') &&
+        allow create: if occurrenceAnalysisOpen() && activeUser() && request.auth.uid == uid && fcRecordsFolderOpen_('registros/ocorrencias') &&
           exists(occurrenceFollowupPath(id)) && !getAfter(occurrenceFollowupPath(id)).data.get('analysisClosed',false) &&
           (id.matches('^gr-[1-9][0-9]{0,11}$') || getAfter(occurrenceFollowupPath(id)).data.get('analysisStarted',false)) &&
           getAfter(occurrenceFollowupPath(id)).data.get('responsesClosedAt',null) == null && validOccurrenceResponse(id,request.resource.data);
         allow update, delete: if false;
       }
       match /ethicalPollResult/current {
-        allow get: if activeUser() && (canManageOccurrence(id) ||
+        allow get: if occurrenceAnalysisOpen() && activeUser() && (canManageOccurrence(id) ||
           get(occurrenceFollowupPath(id)).data.get('analysisClosed',false));
-        allow create, update: if canManageOccurrence(id) && exists(occurrenceFollowupPath(id)) &&
+        allow create, update: if occurrenceAnalysisOpen() && canManageOccurrence(id) && exists(occurrenceFollowupPath(id)) &&
           (get(occurrenceFollowupPath(id)).data.get('analysisClosed',false) ||
             get(occurrenceFollowupPath(id)).data.get('responsesClosedAt',null) is timestamp) &&
           !get(occurrenceFollowupPath(id)).data.get('eventClosed',false) &&
@@ -587,16 +594,16 @@ service cloud.firestore {
         allow delete: if false;
       }
       match /analysisResultDraft/current {
-        allow get: if canManageGra();
-        allow create, update: if canManageGra() && !request.resource.data.keys().hasAny(['hasDocument']) &&
+        allow get: if occurrenceAnalysisOpen() && canManageGra();
+        allow create, update: if occurrenceAnalysisOpen() && canManageGra() && !request.resource.data.keys().hasAny(['hasDocument']) &&
           get(occurrenceFollowupPath(id)).data.origin == 'app' &&
           get(occurrenceFollowupPath(id)).data.get('responsesClosedAt',null) is timestamp &&
           !get(occurrenceFollowupPath(id)).data.get('analysisClosed',false) && validOccurrenceResultText(request.resource.data);
         allow delete: if false;
       }
       match /analysisAcknowledgements/{uid} {
-        allow get: if activeUser() && request.auth.uid == uid && exists(occurrenceFollowupPath(id));
-        allow create, update: if activeUser() && request.auth.uid == uid &&
+        allow get: if occurrenceAnalysisOpen() && activeUser() && request.auth.uid == uid && exists(occurrenceFollowupPath(id));
+        allow create, update: if occurrenceAnalysisOpen() && activeUser() && request.auth.uid == uid &&
           get(occurrenceFollowupPath(id)).data.get('analysisClosed',false) &&
           request.resource.data.keys().hasOnly(['resultAt','acknowledgedAt']) &&
           request.resource.data.resultAt == get(occurrenceResultPath(id)).data.updatedAt &&
@@ -605,10 +612,10 @@ service cloud.firestore {
         allow list, delete: if false;
       }
       match /graDocuments/{stage} {
-        allow get: if activeUser() && fcRecordsFolderOpen_('registros/ocorrencias') &&
+        allow get: if occurrenceAnalysisOpen() && activeUser() && fcRecordsFolderOpen_('registros/ocorrencias') &&
           ((stage == 'preparation' && get(occurrenceFollowupPath(id)).data.get('analysisStarted',false)) ||
            (stage == 'final' && get(occurrenceFollowupPath(id)).data.get('analysisClosed',false)));
-        allow create: if canManageGra() &&
+        allow create: if occurrenceAnalysisOpen() && canManageGra() &&
           getAfter(occurrenceFollowupPath(id)).data.origin == 'app' &&
           validGraDocument(request.resource.data) &&
           ((stage == 'preparation' && getAfter(occurrenceQuestionnairePath(id)).data.publishedAt == request.time &&
@@ -660,7 +667,7 @@ service cloud.firestore {
     match /occurrenceScoreClaims/{claimId} {
       allow get: if activeUser() && resource.data.uid == request.auth.uid &&
         resource.data.source in ['ANALISE_OCORRENCIA','CIENCIA_OCORRENCIA'];
-      allow create: if activeUser() && validParticipationScore(claimId,request.resource.data);
+      allow create: if occurrenceAnalysisOpen() && activeUser() && validParticipationScore(claimId,request.resource.data);
     }
     function occurrenceQuestionnairePath(id) {
       return /databases/$(database)/documents/occurrenceFollowups/$(id)/analysisQuestionnaire/current;
@@ -779,7 +786,7 @@ service cloud.firestore {
     }
     match /occurrenceHospitalAudit/{id} {
       allow get: if canAudit() || occurrenceAdministrator();
-      allow create: if fcRecordsFolderOpen_('registros/ocorrencias') && canRegisterHospitalOccurrence() &&
+      allow create: if occurrenceAnalysisOpen() && fcRecordsFolderOpen_('registros/ocorrencias') && canRegisterHospitalOccurrence() &&
         request.resource.data.keys().hasOnly(['uid','createdAt']) && request.resource.data.uid == request.auth.uid &&
         request.resource.data.createdAt == request.time && getAfter(occurrenceFollowupPath(id)).data.createdAt == request.time &&
         getAfter(occurrenceFollowupPath(id)).data.origin == 'hospital';
@@ -833,15 +840,15 @@ service cloud.firestore {
         (result.get('hasDocument',false) || data.actions == result.get('actions',[])) && validPublishedOccurrenceActions(data.actions);
     }
     match /occurrencePublishedActions/{id} {
-      allow get: if canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias');
-      allow list: if canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias') &&
+      allow get: if occurrenceAnalysisOpen() && canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias');
+      allow list: if occurrenceAnalysisOpen() && canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias') &&
         request.query.limit != null && request.query.limit <= 30;
-      allow create: if !id.matches('^gr-[1-9][0-9]{0,11}$') && canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias') &&
+      allow create: if occurrenceAnalysisOpen() && !id.matches('^gr-[1-9][0-9]{0,11}$') && canManageGra() && fcRecordsFolderOpen_('registros/ocorrencias') &&
         validOccurrenceActionPublication(id,request.resource.data);
       allow update, delete: if false;
     }
     match /occurrencePublishedHospitalActions/{id} {
-      allow create: if id.matches('^gr-[1-9][0-9]{0,11}$') && canEditOccurrenceDescription() && fcRecordsFolderOpen_('registros/ocorrencias') &&
+      allow create: if occurrenceAnalysisOpen() && id.matches('^gr-[1-9][0-9]{0,11}$') && canEditOccurrenceDescription() && fcRecordsFolderOpen_('registros/ocorrencias') &&
         validOccurrenceActionPublication(id,request.resource.data);
       allow read, update, delete: if false;
     }
