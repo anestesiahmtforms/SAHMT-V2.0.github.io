@@ -50,7 +50,7 @@ test('FK signed demand reaches FB and stops on failure',()=>{
  const {c,call}=fixture();let n=0;c.fbPerformanceCalculate_=()=>n++;
  const ctx={Utilities:utilities,PropertiesService:{getScriptProperties:()=>({getProperty:k=>k.endsWith('_URL')?url:key})},
  UrlFetchApp:{fetchAll:opts=>opts.map((opt,i)=>{if(i)return {getResponseCode:()=>200,getContentText:()=>'{"code":"FC_CONFIRMED"}'};assert.equal(opt.url,url);const code=call(JSON.parse(opt.payload));return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({code})}})}};
- vm.runInNewContext(fk,ctx);assert.ok(ctx.fkRefreshSources_()>0);assert.equal(n,1);
+ vm.runInNewContext(fk,ctx);ctx.fkFbPaused_=()=>false;assert.ok(ctx.fkRefreshSources_()>0);assert.equal(n,1);
  c.fbPerformanceCalculate_=()=>{throw Error('synthetic')};
  assert.throws(()=>ctx.fkRefreshSources_(),/FK_PERFORMANCE_FB_PENDING/);
 });

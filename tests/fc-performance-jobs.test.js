@@ -128,6 +128,7 @@ test('FK waits for both sources and refuses stale output if FC is busy or has un
  const scope={Utilities:utility,PropertiesService:{getScriptProperties:()=>({getProperty:k=>k.endsWith('URL')?'https://script.google.com/macros/s/test/exec':f.fk})},
   UrlFetchApp:{fetchAll:requests=>requests.map((r,i)=>{const result=i?f.post(r.payload):{code:'FB_CONFIRMED'};return {getResponseCode:()=>200,getContentText:()=>JSON.stringify(result)}})}};
  vm.runInNewContext(gateway,scope);
+ scope.fkFbPaused_=()=>false;
  assert.ok(scope.fkRefreshSources_()>0);assert.equal(f.cycles(),1);
  for(const result of [{code:'FC_PERFORMANCE_BUSY'},{code:'FC_PERFORMANCE_CYCLE',summary:{status:'CONFIRMED'},occurrences:{pools:{pending:1}}}]){
   f.c.executarDesempenhoFcV1=()=>result;

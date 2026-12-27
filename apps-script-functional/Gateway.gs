@@ -1575,8 +1575,32 @@ function fkPerformanceRequest_(station){
     payload:JSON.stringify({at:at,caller:'FK',nonce:nonce,signature:signature})};
 }
 
+// Mirror the FB producer's two folder gates. A pause preserves only an
+// already confirmed publication. The rebuild still verifies revision and roster.
+function fkFbPaused_(){
+  var docs=fkReadScoreDocuments_(fkSetting_('fbProject'),
+    ['runtimePolicy/folders','htmlTrainingSettings/folders','fbPerformanceReference/team','fbPerformanceRuntime/current'],
+    ['disabled','revision','schemaVersion','version','status','confirmedAt','eligibleCount','enabled','projectId','mode'],
+    getFkSnapshotAccessToken_(fkSetting_('reader')),new Date().toISOString());
+  var policy=docs.get('runtimePolicy/folders'),training=docs.get('htmlTrainingSettings/folders');
+  function valid(list){return Array.isArray(list)&&list.every(function(id){return typeof id==='string'&&id.length>0;});}
+  if(policy&&(policy.schemaVersion!==1||!Number.isSafeInteger(policy.revision)||policy.revision<1||!valid(policy.disabled))||
+    training&&(!Number.isSafeInteger(training.version)||training.version<0||!valid(training.disabled)))
+    throw Error('FK_FB_FOLDER_POLICY_INVALID');
+  var paused=policy?.disabled.some(function(id){
+    return ['desempenho','desempenho/fb','gestao'].includes(id)||id.indexOf('gestao/')===0;
+  })||training?.disabled.length>0;
+  if(!paused)return false;
+  var ref=docs.get('fbPerformanceReference/team'),runtime=docs.get('fbPerformanceRuntime/current');
+  if(!runtime?.enabled||runtime.enabled!==true||runtime.projectId!==fkSetting_('fbProject')||runtime.mode!=='FB_ONLY'||
+     ref?.status!=='CONFIRMED'||!Number.isSafeInteger(ref.revision)||ref.revision<1||
+     !Number.isSafeInteger(ref.eligibleCount)||ref.eligibleCount<0||!Number.isSafeInteger(ref.confirmedAt)||ref.confirmedAt<=0||ref.confirmedAt>Date.now())
+    throw Error('FK_PERFORMANCE_FB_PENDING');
+  return true;
+}
+
 function fkRefreshSources_(){
-  var stations=['FB','FC'],results=UrlFetchApp.fetchAll(stations.map(fkPerformanceRequest_));
+  var stations=fkFbPaused_()?['FC']:['FB','FC'],results=UrlFetchApp.fetchAll(stations.map(fkPerformanceRequest_));
   stations.forEach(function(station,i){
     if(results[i]?.getResponseCode()!==200||JSON.parse(results[i].getContentText()).code!==station+'_CONFIRMED')
       throw Error('FK_PERFORMANCE_'+station+'_PENDING');

@@ -216,3 +216,23 @@ test('sync diagnostics discard raw exceptions and throttle identical failures',(
  assert.equal(writes[0].writes[0].update.fields.lines.stringValue,'123');
  assert.doesNotMatch(JSON.stringify(writes),/private text/);
 });
+
+test('FB paused keeps the confirmed revision, still checks FC and rejects invalid reference or policy',()=>{
+ const policy={revision:140,schemaVersion:1,disabled:['gestao/area-gestao-de-documentos']};
+ const training={version:0,disabled:[]},ref={revision:631,status:'CONFIRMED',eligibleCount:62,confirmedAt:123};
+ const docs=new Map([['runtimePolicy/folders',policy],['htmlTrainingSettings/folders',training],
+   ['fbPerformanceReference/team',ref],['fbPerformanceRuntime/current',{enabled:true,projectId:'FB',mode:'FB_ONLY'}]]);
+ const called=[];
+ const scope=vm.createContext({UrlFetchApp:{fetchAll:stations=>stations.map(id=>{
+   called.push(id);return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({code:id+'_CONFIRMED'})};
+ })}});
+ vm.runInContext(gateway,scope);
+ scope.fkReadScoreDocuments_=()=>docs;scope.getFkSnapshotAccessToken_=()=>'';scope.fkSetting_=()=> 'FB';
+ scope.fkPerformanceRequest_=id=>id;
+ scope.fkRefreshSources_();assert.deepEqual(called,['FC']);
+ ref.status='PENDING';assert.throws(()=>scope.fkRefreshSources_(),/FB_PENDING/);
+ ref.status='CONFIRMED';policy.disabled=['indicadores'];scope.fkRefreshSources_();
+ assert.deepEqual(called,['FC','FB','FC']);
+ training.disabled=['area'];assert.equal(scope.fkFbPaused_(),true);
+ policy.disabled=null;assert.throws(()=>scope.fkRefreshSources_(),/POLICY_INVALID/);
+});
