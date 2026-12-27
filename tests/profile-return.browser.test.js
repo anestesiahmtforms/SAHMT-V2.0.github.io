@@ -7,7 +7,8 @@ import {chromium,webkit} from 'playwright';
 // identity/Watch and application records are synthetic; no production reads.
 for(const engine of ['edge','webkit'])test(`${engine}: returning to Checklist recovers a stalled profile without restarting`,{timeout:100000},async()=>{
  const base='/SAHMT-V2.0.github.io/';
- const profile={uid:'navigation-fixture',displayName:'Teste de navegação',active:true,access:true,role:'administrador_app',permissions:{admin:true,checklistRead:true,checklistWrite:true,scheduleRead:true}};
+ // A conta de teste precisa satisfazer governanceSessionReady, inclusive após o retorno.
+ const profile={uid:'navigation-fixture',email:'fixture@example.test',displayName:'Teste de navegação',active:true,access:true,role:'administrador_app',permissions:{admin:true,checklistRead:true,checklistWrite:true,scheduleRead:true}};
  const stubs={
   'firebase-app.js':'export const firebaseConfigured=false,app=null,appCheckReady=Promise.resolve(null);',
   'firebase-auth.js':'export const auth={currentUser:window.fixture.user};',
@@ -40,7 +41,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: returning to Checklist re
   browser=await (engine==='edge'?chromium.launch({channel:'msedge',headless:true}):webkit.launch({headless:true}));
   const page=await browser.newPage({viewport:{width:390,height:844}});const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(profile=>{
-   const user={uid:profile.uid,email:'fixture@example.test',getIdToken:async()=> 'synthetic-token'};
+   const user={uid:profile.uid,email:profile.email,emailVerified:true,getIdToken:async()=> 'synthetic-token'};
    window.fixture={profile,user,stallCacheRead:sessionStorage.getItem('stallCacheRead')==='true',pageId:crypto.randomUUID(),authApi:{onAuthStateChanged:(_auth,fn)=>{queueMicrotask(()=>fn(user));return()=>{};}}};
   },profile);
   let mode='success',reads=0;
@@ -66,7 +67,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: returning to Checklist re
   await page.waitForFunction(()=>!document.querySelector('[data-local-profile-notice]')&&document.body.textContent.includes('LER QR Code'),{},{timeout:30000});
   assert.equal(await page.evaluate(()=>window.fixture.pageId),pageId);
   assert.ok(reads>=3);const before=reads;
-  for(let i=0;i<3;i++){await page.evaluate(()=>location.hash='#/home');await page.waitForSelector('#schedule-date');await page.evaluate(()=>location.hash='#/checklist');await page.waitForFunction(()=>document.body.textContent.includes('LER QR Code'));}
+  for(let i=0;i<3;i++){await page.evaluate(()=>location.hash='#/home');await page.waitForSelector('.app-shell--home');await page.evaluate(()=>location.hash='#/checklist');await page.waitForFunction(()=>document.body.textContent.includes('LER QR Code'));}
   assert.equal(reads,before,'healthy internal navigation must not reread the profile');
   // A stalled local cache read must also leave a bounded path to server validation.
   await page.evaluate(()=>sessionStorage.setItem('stallCacheRead','true'));await page.goto(origin+base+'tests/other-module.html');

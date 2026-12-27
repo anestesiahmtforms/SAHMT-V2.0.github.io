@@ -23,16 +23,12 @@ async function seed(uid, ageHours, extra = {}) {
   finally {Date.now = now;}
 }
 
-test('perfil já validado de 25 horas continua disponível localmente sem renovar sua data', async () => {
+test('perfil de 25 horas não é mantido no dispositivo', async () => {
   await seed('continuity', 25);
-  const profile = await outbox.readCachedProfile('continuity');
-  assert.ok(profile);
-  assert.equal(profile.uid, 'continuity');
-  assert.deepEqual(profile.permissions, {checklistRead: true});
-  assert.ok(Date.now() - profile.cachedAt >= 25 * HOUR);
+  assert.equal(await outbox.readCachedProfile('continuity'), null);
 });
 
-test('limite explícito de 24h e limite padrão de sete dias são respeitados', async () => {
+test('perfis antigos não são retornados com ou sem limite de idade', async () => {
   await seed('explicit-age', 25);
   assert.equal(await outbox.readCachedProfile('explicit-age', 24 * HOUR), null);
   await seed('expired', 169);
@@ -57,18 +53,18 @@ function harness(code, uid) {
   return {states, run: () => context.onAuthChangedProfile({uid}, state => states.push(state), 1, () => 1, () => {})};
 }
 
-test('cota indisponível usa perfil de 25h somente em sessão offline', async () => {
+test('cota indisponível não concede permissões pelo perfil anterior', async () => {
   await seed('quota-profile', 25);
   const h = harness('resource-exhausted', 'quota-profile'); await h.run();
-  assert.equal(h.states.at(-1).status, 'signed-in');
+  assert.equal(h.states.at(-1).status, 'auth-limited');
   assert.equal(h.states.at(-1).offline, true);
-  assert.deepEqual(h.states.at(-1).profile.permissions, {checklistRead: true});
+  assert.equal(Object.keys(h.states.at(-1).profile.permissions).length, 0);
 });
 
-test('cache ausente continua restrito e explica a falta de perfil local', async () => {
+test('cache ausente exige confirmação online', async () => {
   const h = harness('resource-exhausted', 'missing-profile'); await h.run();
   assert.equal(h.states.at(-1).status, 'auth-limited');
-  assert.equal(h.states.at(-1).profileFailureCode, 'LOCAL_PROFILE_UNAVAILABLE');
+  assert.equal(h.states.at(-1).profileFailureCode, 'ONLINE_PROFILE_REQUIRED');
   assert.equal(Object.keys(h.states.at(-1).profile.permissions).length, 0);
 });
 
@@ -83,15 +79,15 @@ test('negação explícita não é contornada pelo cache de sete dias', async ()
 test('perfil desativado continua bloqueado', async () => {
   await seed('inactive-profile', 25, {active: false});
   const h = harness('resource-exhausted', 'inactive-profile'); await h.run();
-  assert.equal(h.states.at(-1).status, 'blocked');
+  assert.equal(h.states.at(-1).status, 'auth-limited');
 });
 
-test('falha no armazenamento local é identificada sem expor exceções', async () => {
+test('validação online é exigida mesmo sem armazenamento local', async () => {
   const context = vm.createContext({withinDeadline,readCachedProfile: async () => {throw Error('private storage details');}, profileForPresentation: value => value});
   const slice = source.slice(source.indexOf('async function showCachedSession('), source.indexOf('function watchSession('));
   vm.runInContext(slice, context); const states = [];
   await context.showCachedSession({uid: 'storage-fixture'}, state => states.push(state));
-  assert.equal(states[0].profileFailureCode, 'LOCAL_STORAGE_UNAVAILABLE');
+  assert.equal(states[0].profileFailureCode, 'ONLINE_PROFILE_REQUIRED');
   assert.doesNotMatch(JSON.stringify(states), /private storage/);
 });
 

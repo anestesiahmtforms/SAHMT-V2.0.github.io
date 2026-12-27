@@ -6,10 +6,10 @@ import {readFileSync} from 'node:fs';
 const source = readFileSync(new URL('../src/auth.js', import.meta.url), 'utf8');
 const fn = source.slice(source.indexOf('async function showCachedSession('), source.indexOf('export function watchSession('));
 test('resposta do perfil local após troca de usuário é descartada', async () => {
-  let finish, current = true; const states = [];
-  const ctx = vm.createContext({withinDeadline,readCachedProfile: () => new Promise(resolve => {finish = resolve;}), profileForPresentation: value => value}); vm.runInContext(fn, ctx);
-  const loading = ctx.showCachedSession({uid: 'a'}, state => states.push(state), () => current);
-  await Promise.resolve();current = false; finish({uid: 'a', active: true, access: true}); await loading;
+  const states = [];
+  const ctx = vm.createContext({readCachedProfile: () => assert.fail('leitura local')});
+  vm.runInContext(fn, ctx);
+  await ctx.showCachedSession({uid: 'a'}, state => states.push(state), () => false);
   assert.equal(states.length, 0);
 });
 test('perfil local de outra identidade nunca abre a sessão', async () => {

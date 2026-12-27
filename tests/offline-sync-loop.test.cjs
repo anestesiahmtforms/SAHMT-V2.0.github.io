@@ -3,15 +3,20 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
-const source = readFileSync(join(__dirname, '../src/main.js'), 'utf8');
-test('backend suspenso não faz flush nem rearma tentativas imediatas da outbox', async () => {
-  let writes = 0, timers = 0;
-  const ctx = vm.createContext({navigator: {onLine: true}, onlineValidationRequired: false, isOfflineRuntimeForced: () => true,
-    session: {status: 'signed-in', user: {uid: 'fixture'}, profile: {active: true, access: true}},
-    operationCounts: async () => ({queued: 1}), pendingTrainingProgressCount: async () => 0,
-    mockData: {flushOutbox: async () => {writes++;}, syncPendingTrainingProgress: async () => {}}, canConfirmOfflineOperation: () => true,
-    updateOutboxStatus: async () => {}, currentRoute: () => 'home', scheduleNextOutboxRetry: async () => {timers++;}, console});
-  const fn = source.slice(source.indexOf('async function syncOutbox()'), source.indexOf('async function revalidateOnlineSession()')).replace("import('./data.js')", 'Promise.resolve(mockData)');
-  vm.runInContext(fn, ctx); await ctx.syncOutbox();
-  assert.equal(writes, 0); assert.equal(timers, 0);
+
+test('a rotina de sincronização cancela o temporizador antigo sem agendar reenvios', () => {
+  const source = readFileSync(join(__dirname, '../src/main.js'), 'utf8');
+  const start = source.indexOf('function scheduleOutboxRetry(');
+  const end = source.indexOf('async function revalidateOnlineSession()', start);
+  assert.ok(start >= 0 && end > start);
+  const cleared = [];
+  const ctx = vm.createContext({
+    outboxRetryTimer: 42,
+    clearTimeout: id => cleared.push(id),
+    setTimeout: () => assert.fail('reenvio agendado')
+  });
+  vm.runInContext(source.slice(start, end), ctx);
+  ctx.scheduleOutboxRetry();
+  assert.deepEqual(cleared, [42]);
+  assert.equal(ctx.outboxRetryTimer, null);
 });
