@@ -33,7 +33,7 @@ async function sources(fc,fk,id,selection){
  if(root?.origin!=='app'||!root.createdAt)invalid();
  const period=month(root);
  const rows=selection?(await fc.getMany(selection.map(k=>[reports,k]))).map((r,i)=>({...r,id:selection[i]})):
-  (await fc.list(reports,[{field:'formId',value:root.formId}])).filter(r=>r.origin==='app'&&r.formId===root.formId&&r.createdAt&&month(r)===period);
+  (await fc.list(reports,[{field:'formId',op:'EQUAL',value:root.formId}])).filter(r=>r.origin==='app'&&r.formId===root.formId&&r.createdAt&&month(r)===period);
  if(!rows.length||rows.length>225||rows.some(r=>r.origin!=='app'||r.formId!==root.formId||!r.createdAt||month(r)!==period||!key(r.id)))invalid();
  const [taken,cards,contexts]=await Promise.all([fk.getMany(rows.map(r=>[links,r.id])),
   fc.getMany(rows.map(r=>['occurrenceAnalysisCards',r.id])),

@@ -102,3 +102,28 @@ test('prazo da pasta mensal, corte no dia 15 e conclusão independente de ciênc
  assert.equal(graMonthStatus('2027-01',rows).deadline,'2027-02-28');
  assert.equal(graMonthStatus('2026-11',rows.slice(0,1),'2027-01-01').color,'blue');
 });
+
+test('a preparação de incidentes usa a consulta real da FC com igualdade por formulário',async()=>{
+ const {createFiStore,FI_PROJECTS}=await import('../worker-fi-control/store.js');
+ const {contributionCollections}=await import('../worker-fi-control/contributions.js');
+ const {encodeFields}=await import('../worker-training/firestore.js');
+ const {store,run,response,calls}=fixture();
+ const records=['i1','i2','i3'].map((id,i)=>{
+  const row={id,origin:'app',formId:'F03',sequence:i+1,createdAt:Date.parse('2026-11-10T15:00Z'),description:'Relato fictício'};
+  store.set('occurrenceFollowups',id,row);
+  store.set('occurrenceAnalysisCards',id,{analysisStarted:false});
+  return {document:{name:'projects/'+FI_PROJECTS.FC+'/databases/(default)/documents/occurrenceFollowups/'+id,fields:encodeFields(row)}};
+ });
+ let sent;
+ store.list=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:contributionCollections.FC,readOnly:true,
+  getAccessToken:async()=>'test',fetchImpl:async(url,options)=>{
+   sent=JSON.parse(options.body).structuredQuery;
+   return Response.json(records);
+  }}).list;
+ response.graRank.grupos[0].indices=[0,1,2];
+ const batch=await run('prepare',{id:'i3'});
+ assert.deepEqual(sent.where.fieldFilter,{field:{fieldPath:'formId'},op:'EQUAL',value:{stringValue:'F03'}});
+ assert.equal(batch.period,'2026-11');
+ assert.equal(calls[0].context.relatos.length,3);
+ assert.equal(batch.groups[0].items.length,3);
+});
