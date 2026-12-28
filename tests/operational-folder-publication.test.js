@@ -7,7 +7,7 @@ import {encodeFields} from '../worker-training/firestore.js';
 
 const run = (store, data, actor='admin') => publishFolderAvailability({store,actor,data});
 const id='operacao/escala';
-const closed=['consultas','desempenho','gestao','indicadores','operacao/checklist/desempenho','registros'];
+const closed=['assessor','consultas','desempenho','gestao','indicadores','operacao/checklist/desempenho','registros'];
 const state=(revision,disabled)=>({schemaVersion:1,revision,disabled});
 
 function memory() {

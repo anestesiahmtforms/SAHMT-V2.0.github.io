@@ -1,0 +1,186 @@
+import {topics,issues} from './luna-topics.js';
+import {lunaView} from './luna-view.js';
+
+const routes={'management-hub':'management','fi-control':'management','functional-evaluation':'performance',
+ 'community-cards':'communication',notifications:'communication',functional:'performance',qmentum:'indicators',
+ 'qmentum-team':'indicators','fg-performance':'performance','fc-performance':'performance'};
+const themes=[
+ [/fase i\b|interação da equipe/i,'phase'],[/análise de ocorrências|preparo das ocorrências|incidentes assistenciais/i,'gra'],
+ [/indicador|qmentum|qualidade assistencial/i,'indicators'],[/desempenho|classificação|pontuação/i,'performance'],
+ [/comunicação|homenagens|mensagens/i,'communication'],[/pesquisa|questionário/i,'surveys'],
+ [/documento|evidência/i,'documents'],[/treinamento|educação continuada/i,'training'],
+ [/pessoas|gerenciar usuário/i,'people'],[/escala/i,'schedule'],[/etiqueta/i,'labels'],[/checklist/i,'checklist']
+];
+export function topicFor(route,heading=''){
+ return themes.find(([pattern])=>pattern.test(heading))?.[1]||
+  (Object.hasOwn(topics,route)?route:Object.hasOwn(routes,route)?routes[route]:'general');
+}
+const sessions=new Map();
+function guidance(code,el){
+ if(code==='range'&&el?.type==='number'){
+  const {min,max,step}=el;
+  if(el.validity.rangeUnderflow&&min)return 'O mínimo permitido é '+min+'. Confira o valor antes de salvar.';
+  if(el.validity.rangeOverflow&&max)return 'O máximo permitido é '+max+'. Confira o valor antes de salvar.';
+  if(el.validity.stepMismatch&&step)return 'Confira o valor. Este campo aceita incrementos de '+step+'.';
+ }
+ if(code==='format'&&el?.type==='email')return 'Confira o endereço de e-mail. Inclua o @ e o domínio.';
+ return issues[code];
+}
+function issueFor(el){
+ if(!el?.matches?.('input:not([type=password]):not([type=hidden]):not([type=file]),textarea,select')||el.disabled||el.readOnly)return;
+ const v=el.validity;
+ if(v?.valueMissing)return 'required';
+ if(v?.rangeOverflow||v?.rangeUnderflow||v?.stepMismatch)return 'range';
+ if(v?.typeMismatch||v?.patternMismatch||v?.badInput)return 'format';
+ if(v?.valid===false||el.getAttribute('aria-invalid')==='true')return 'invalid';
+ if(el.type==='date'&&el.value&&/fim|final|enddate|end-date|termino/i.test(el.name+' '+el.id)){
+  const dates=[...(el.form||el.closest('dialog')||el.parentElement).querySelectorAll('input[type=date]')];
+  const first=dates.find(d=>/inicio|inicial|start/i.test(d.name+' '+d.id));
+  if(dates.length===2&&first&&first!==el&&first.value&&el.value<first.value)return 'date';
+ }
+ if(el.closest('.sahmt-year-alert'))return 'year';
+}
+export function mountLuna({uid,mode,route,active,available,controls,request}){
+ const key=uid+'|'+mode;
+ if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map()});
+ const prefs=sessions.get(key);
+ const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
+ shadow.innerHTML=lunaView;
+ host.dataset.luna='';
+ const find=s=>shadow.querySelector(s);
+ const mascot=find('#mascot'),panel=find('#bubble'),wrap=find('#wrap'),more=find('#more'),mute=find('#mute'),review=find('#review');
+ const controller=new AbortController(),{signal}=controller;
+ const valid=()=>!signal.aborted&&active();
+ let current,topic,issue,field,timer,arrival,query,drag,skipClick,raf;
+ const dialogs=[];
+ const admin=controls?.admin()&&route==='home';
+ if(admin){
+  const area=find('#admin');
+  area.insertAdjacentHTML('beforeend',controls.toggle('assessor'));
+  area.hidden=false;
+  area.addEventListener('click',e=>{if(e.target.closest('[data-folder-switch]'))controls.click(e);});
+ }
+ const clamp=(v,max)=>Math.max(8,Math.min(v,max));
+ function position(){
+  const x=clamp(prefs.x??(route==='home'?12:innerWidth-64),innerWidth-62);
+  let y=clamp(prefs.y??(route==='home'&&current===document.body?16:Math.round(innerHeight*.65)),innerHeight-65);
+  if(field?.isConnected&&!panel.hidden){
+   const r=field.getBoundingClientRect();
+   y=r.top>innerHeight-r.bottom?clamp(r.top-68,innerHeight-65):clamp(r.bottom+10,innerHeight-65);
+  }
+  host.style.setProperty('--lx',x+'px');host.style.setProperty('--ly',y+'px');
+  if(panel.hidden)return;
+  const above=field?.isConnected?field.getBoundingClientRect().top>innerHeight-field.getBoundingClientRect().bottom:y>innerHeight/2;
+  host.style.setProperty('--bh',Math.max(90,above?y-18:innerHeight-y-72)+'px');
+  host.style.setProperty('--bx',clamp(x+27-panel.offsetWidth/2,innerWidth-panel.offsetWidth-8)-x+'px');
+  host.style.setProperty('--by',(above?-panel.offsetHeight-8:62)+'px');
+ }
+ function close(){
+  clearTimeout(timer);clearTimeout(arrival);query?.abort();query=null;
+  panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent='Dica com IA';
+ }
+ function show(code='tip',target=null,manual=false){
+  if(!valid()||document.hidden||!host.isConnected||(!manual&&(prefs.muted||!available())))return;
+  close();issue=code;field=target;
+  const enabled=available();
+  find('header').textContent='Luna · '+topics[topic][0];
+  find('p').textContent=!enabled?'O assessor está desativado para a equipe.':code==='tip'?topics[topic][1]:guidance(code,target);
+  review.hidden=!target;more.hidden=!enabled;mute.hidden=!enabled;
+  mute.textContent=prefs.muted?'Ativar dicas':'Silenciar dicas';
+  wrap.classList.toggle('warn',!!target);
+  wrap.classList.remove('spray');panel.hidden=false;mascot.setAttribute('aria-expanded','true');
+  position();wrap.classList.add('spray');
+  if(!manual)timer=setTimeout(close,7800);
+ }
+ async function ask(){
+  clearTimeout(timer);
+  if(!valid()||!available()||query)return;
+  const token=topic+':'+issue;
+  const cached=prefs.tips.get(token);
+  if(cached){find('p').textContent=cached;position();return;}
+  const job=query=new AbortController();more.disabled=true;more.textContent='Consultando…';
+  const timeout=setTimeout(()=>job.abort(),12000);
+  try{
+   const result=await request({topic,issue},job.signal);
+   if(!valid()||job.signal.aborted||!available()||query!==job)return;
+   if(!result?.tip)throw Error();
+   prefs.tips.set(token,result.tip);find('p').textContent=result.tip;
+  }catch{
+   if(query===job&&valid())find('p').textContent='IA indisponível agora. '+(issue==='tip'?topics[topic][1]:issues[issue]);
+  }finally{
+   clearTimeout(timeout);
+   if(query===job){query=null;more.disabled=false;more.textContent='Dica com IA';position();}
+  }
+ }
+ function sync(){
+  if(!valid())return destroy();
+  const opened=[...document.querySelectorAll('dialog[open]')];
+  for(let i=dialogs.length-1;i>=0;i--)if(!opened.includes(dialogs[i]))dialogs.splice(i,1);
+  for(const d of opened)if(!dialogs.includes(d))dialogs.push(d);
+  const parent=dialogs.at(-1)||document.body;
+  const blocked=parent.matches('.required-app-update,[data-obligation],.startup-logo')||document.hidden||(!available()&&!admin);
+  const next=topicFor(route,parent===document.body?'':parent.querySelector('h1,h2,h3,[role=heading],header')?.textContent||'');
+  if(!blocked&&parent===current&&next===topic&&host.parentElement===parent){
+   if(field&&!field.isConnected)close();
+   return;
+  }
+  close();host.remove();current=null;
+  if(blocked)return;
+  current=parent;topic=next;
+  if(host.showPopover)host.setAttribute('popover','manual');
+  parent.append(host);
+  if(host.showPopover)host.showPopover();
+  position();
+  if(topic!=='general'&&!prefs.seen.has(topic)&&!prefs.muted&&available()){
+   arrival=setTimeout(()=>{
+    if(!panel.hidden||document.activeElement?.matches('input,textarea,select'))return;
+    prefs.seen.add(topic);show();
+   },1600);
+  }
+ }
+ function check(e){
+  if(!valid()||!available()||prefs.muted||!host.isConnected||e.target===host)return;
+  const el=e.target;
+  if(current!==document.body&&!current?.contains(el))return;
+  const code=issueFor(el);
+  if(code&&e.type!=='input'){
+   if(e.type==='invalid'&&field&&field!==el&&!panel.hidden&&issueFor(field))return;
+   show(code,el);
+  }else if(!panel.hidden&&(!field||el===field)&&!code)close();
+ }
+ function destroy(){
+  close();controller.abort();observer.disconnect();cancelAnimationFrame(raf);host.remove();
+ }
+ const observer=new MutationObserver(changes=>{
+  for(const m of changes)if(m.attributeName==='aria-invalid'&&m.target.getAttribute('aria-invalid')==='true'){
+   check({type:'invalid',target:m.target});
+  }
+  if(raf||!changes.some(m=>m.type==='attributes'||m.target.closest?.('dialog[open]')||
+    [...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&n!==host&&(n.matches('dialog')||n.querySelector('dialog[open]')))))return;
+  raf=requestAnimationFrame(()=>{raf=0;sync();});
+ });
+ observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-invalid']});
+ document.addEventListener('visibilitychange',sync,{signal});
+ window.addEventListener('resize',position,{signal});
+ for(const name of ['invalid','change','focusout','input'])document.addEventListener(name,check,{capture:true,signal});
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!panel.hidden){e.preventDefault();e.stopPropagation();close();mascot.focus();}
+ },{capture:true,signal});
+ document.addEventListener('pointerdown',e=>{if(e.target!==host&&!panel.hidden)close();},{capture:true,signal});
+ mascot.onpointerdown=e=>{
+  const r=host.getBoundingClientRect();skipClick=false;
+  drag={x:e.clientX,y:e.clientY,left:r.left,top:r.top};mascot.setPointerCapture(e.pointerId);
+ };
+ mascot.onpointermove=e=>{
+  if(!drag||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
+  skipClick=true;prefs.x=drag.left+e.clientX-drag.x;prefs.y=drag.top+e.clientY-drag.y;position();
+ };
+ mascot.onlostpointercapture=()=>{drag=null;};
+ mascot.onclick=e=>{if(e.detail&&skipClick)return;if(panel.hidden)show('tip',null,true);else close();};
+ find('#close').onclick=()=>{close();mascot.focus();};
+ panel.onfocusin=()=>clearTimeout(timer);
+ review.onclick=()=>{const target=field;close();position();if(target?.isConnected)target.focus();};
+ more.onclick=ask;
+ mute.onclick=()=>{prefs.muted=!prefs.muted;close();mascot.focus();};
+ sync();return destroy;
+}

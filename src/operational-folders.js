@@ -5,6 +5,7 @@ import {governanceFolderCatalog} from './governance-navigation.js';
 
 export const operationalFolders = Object.freeze({
  ...governanceFolderCatalog,
+ 'assessor':'Luna · Orientações do SAHMT',
  'comunicacao':'Central de Comunicação',
  'funcional':'Funcional',
  'notificacoes':'Notificações',
@@ -98,7 +99,7 @@ const routes = Object.freeze({
 // Communication and Administrative Centers are permanently outside this
 // folder policy; their own role checks continue to control who can enter.
 export const governanceFolderRoots=Object.freeze([
- 'gestao','indicadores','registros','consultas','desempenho',
+ 'assessor','gestao','indicadores','registros','consultas','desempenho',
  'operacao/checklist/desempenho'
 ]);
 export const initialOperationalFolderPolicy=Object.freeze({schemaVersion:1,revision:0,disabled:governanceFolderRoots});

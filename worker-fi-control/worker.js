@@ -2,6 +2,7 @@ import {graActions,graRequest} from './gra.js';
 import {readPolicy,changeParticipation} from './participation.js';
 import {functionalOnly,participationBlocked} from '../src/activity-eligibility.js';
 import {planningActions} from './indicator-planning.js';
+import {advise} from './luna.js';
 import {createAiBudget,createGraBudget} from './fi-ai-budget.js';
 import {homeHighlight} from './weekly-highlight.js';
 import {createSatisfaction,satisfactionActions,satisfactionCollections} from './satisfaction.js';
@@ -40,10 +41,10 @@ export async function privateTeamCard(store,viewer,now,mode){
  const [card,birthday]=await Promise.all([load('privateTeamPraise','PRIDE','pride-colors'),load('privateTeamBirthday','BIRTHDAY','birthday-blue')]);
  return {card,birthday};
 }
-const publicControlActions=new Set(['search','service.status']);
+const publicControlActions=new Set(['advisor.tip','search','service.status']);
 // This optional request scope can only remove authority from a verified account.
 // Explicit opt-in keeps newly added and delegated operations out of team mode.
-const teamActions=new Set(['gra.status','gra.open','gra.vote','gra.ack','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
+const teamActions=new Set(['advisor.tip','gra.status','gra.open','gra.vote','gra.ack','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
  'activity.read','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
  'satisfaction.open','satisfaction.quarter.list','satisfaction.phaseStatus',
  'satisfaction.answer','satisfaction.ack','satisfaction.comment']);
@@ -167,6 +168,8 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
   return {async dispatch(actor,action,input,receivedAt,quizWindow){
+   if(action==='advisor.tip')return advise({actor,input,guard:rt.folders(false),model:modelProvider,
+    budget:createAiBudget({store:rt.store,now:Date.now,config:settings})});
    if(graActions.has(action))return graRequest({fc:rt.contributionSources.FC,fk:rt.graStore,guard,actor,action,input,ai:{model:modelProvider,budget:createGraBudget({store:rt.store,now:Date.now,config:settings,admin:isAdmin(actor)&&!actor.participantOnly})}});
    if(satisfactionActions.has(action)||planningActions.includes(action))return (rt.satisfactionFor?rt.satisfactionFor(isAdmin(actor)):rt.satisfaction)(actor,action,input,
      (action==='satisfaction.plan.review'||action==='satisfaction.collection'||action==='satisfaction.quarter.draft'||action==='satisfaction.closePhase'||action==='satisfaction.retryAnalysis')?{model:modelProvider,budget:createAiBudget({store:rt.store,now:Date.now,config:settings})}:undefined);
@@ -248,7 +251,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const activity=!pilotRoute&&body.action==='activity.read';
    const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
    const satisfaction=!pilotRoute&&(graActions.has(body.action)||satisfactionActions.has(body.action)||planningActions.includes(body.action));
-   const options=quiz||activity||satisfaction||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   const options=quiz||activity||satisfaction||body.action==='advisor.tip'||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
     if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);

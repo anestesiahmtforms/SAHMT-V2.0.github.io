@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {chromium,webkit} from 'playwright';
+for(const engine of [chromium,webkit])test('Luna no cartão, formulário e modal · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+ const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+ for(const width of [390,1280]){
+  const page=await browser.newPage({viewport:{width,height:800}});
+  page.setDefaultTimeout(3500);
+  await page.setContent('<style>body{background:#0c2d41;font:16px system-ui}dialog{border:0;border-radius:12px;padding:24px}input{display:block;padding:10px}</style><dialog><h2>Etiquetas</h2><form><input required type="number" min="0"><button>Salvar</button></form></dialog>');
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.requests=[];
+   window.end=Luna.mountLuna({uid:'sample',mode:'team',route:'home',active:()=>true,available:()=>true,
+    request:async data=>{requests.push(data);return {tip:'Confira a unidade do valor.'}}});
+   document.querySelector('dialog').showModal();
+  });
+  const root=page.locator('dialog [data-luna]');
+  await root.waitFor();
+  await page.fill('input','-733');
+  await page.press('input','Tab');
+  await root.locator('#review').waitFor();
+  assert.equal(await page.evaluate(()=>requests.length),0);
+  await root.locator('#more').click();
+  await root.getByText('Confira a unidade do valor.').waitFor();
+  assert.deepEqual(await page.evaluate(()=>requests),[{topic:'labels',issue:'range'}]);
+  assert.equal(await page.inputValue('input'),'-733');
+  const b=await root.locator('section').boundingBox();
+  assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=width&&b.y+b.height<=800);
+  await root.locator('#review').click();
+  assert.equal(await page.evaluate(()=>document.activeElement.tagName),'INPUT');
+  await page.fill('input','2');
+  await page.evaluate(()=>document.querySelector('dialog').close());
+  await page.locator('body > [data-luna]').waitFor();
+  await page.evaluate(()=>window.end());
+  assert.equal(await page.locator('[data-luna]').count(),0);
+  await page.close();
+ }
+ }finally{await browser.close();}
+});

@@ -10,7 +10,7 @@ import {isObligationBannerExempt,participantDisplayName} from './system-account-
 import {formatDisplayDate, formatDisplayDateTime} from './date-format.js';
 import {QMENTUM_DISPLAY_TITLE} from './qmentum-catalog.js';
 import {homeScheduleCache} from './home-entry-cache.js';
-import {operationalFolderPolicy, operationalFolderRouteAllowed, operationalRouteActivityAllowed, operationalContentAllowed, watchOperationalFolderPolicy, setOperationalFolderSession, operationalFolderState} from './operational-folder-runtime.js';
+import {subscribeOperationalFolderPolicy, operationalFolderPolicy, operationalFolderRouteAllowed, operationalRouteActivityAllowed, operationalContentAllowed, watchOperationalFolderPolicy, setOperationalFolderSession, operationalFolderState} from './operational-folder-runtime.js';
 import {createConsultationsAccessReader} from './governance-consultations-access.js';
 import {isChecklistScienceOpen} from './checklist-science-clock.js';
 import {createAccountMode,effectiveModeProfile} from './account-mode.js';
@@ -5727,6 +5727,8 @@ async function render() {
       featureEnabledForRoute(currentRoute(),appFeatures)&&cleanupCurrentModule.canPreserveIndicatorView())return;
   if(cleanupCurrentModule?.updateOccurrenceView?.()||
       (cleanupCurrentModule?.canPreserveSurveyView?.()&&featureEnabledForRoute('management-hub',appFeatures)))return;
+  globalThis.lunaCleanup?.();
+  globalThis.lunaCleanup=null;
   const generation=++evaluationModuleGeneration,requestRoute=currentRoute();
   const current=()=>generation===evaluationModuleGeneration&&requestRoute===currentRoute();
   if(typeof watchOperationalFolderPolicy==='function'){
@@ -5776,6 +5778,27 @@ async function render() {
     return;
   }
   const requestedRoute = currentRoute();
+  if(!authLimited&&typeof subscribeOperationalFolderPolicy==='function'&&typeof folderSwitches!=='undefined'&&session.profile?.active===true&&session.profile?.access===true){
+    const uid=session.user.uid,mode=session.accountMode;
+    const live=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&
+      session.accountMode===mode&&session.profile?.active===true&&session.profile?.access===true&&!session.offline;
+    const enabled=()=>operationalFolderPolicy()?.revision>0&&folderSwitches.automatic('assessor');
+    let stop,version=0;
+    const unsubscribe=subscribeOperationalFolderPolicy(()=>{
+     const revision=++version;
+     stop?.();stop=null;
+     if(enabled()||folderSwitches.admin())void import('./luna.js').then(({mountLuna})=>{
+      if(!live()||version!==revision)return;
+      stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
+        request:async(input,signal)=>{
+          const {fiControlRequest}=await import('./fi-control-client.js');
+          if(!live()||signal.aborted||!enabled())throw Error('FI_SESSION_CHANGED');
+          return fiControlRequest('advisor.tip',input,uid,{signal});
+        }});
+     }).catch(()=>{});
+    });
+    globalThis.lunaCleanup=()=>{version++;unsubscribe();stop?.();};
+  }
   if (!authLimited && requestedRoute.startsWith('modulo/') && !moduleHost.resolve(requestedRoute, session)) {
     if (moduleHost.pending(requestedRoute) && !session.offline) {
       app.innerHTML = '<main class="main-content"><p role="status">Verificando acesso ao módulo…</p><button type="button" class="secondary-button">Voltar ao início</button></main>';
