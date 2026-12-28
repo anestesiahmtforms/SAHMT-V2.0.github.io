@@ -154,7 +154,9 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
    assert.equal(await controls.locator('xpath=self::*[not(@required)]').count(),0,id);
    const names=await controls.evaluateAll(elements=>elements.map(element=>element.name));
    assert.deepEqual(names,occurrenceOrderedInputFields(getOccurrenceForm(id)).map(item=>item.id),id);
-   await formDialog.getByText(/Cada mês começa com −5 pontos.*10 pontos.*0,2 ponto/).waitFor();
+   const scoring=formDialog.getByText(/Cada mês começa com −5 pontos.*10 pontos.*0,2 ponto/);
+   assert.equal(await scoring.count(),group==='A'?0:1,id);
+   assert.equal(await formDialog.getByText(/No texto do relato, evite nomes/).count(),1,id);
    const eventClassification=formDialog.getByLabel(/Classificação do evento/);
    assert.deepEqual(await eventClassification.locator('option:not([value=""])').allTextContents(),[
     'Circunstância de Risco','Evento Adverso Grave','Evento Adverso Leve','Evento Adverso Moderado',
