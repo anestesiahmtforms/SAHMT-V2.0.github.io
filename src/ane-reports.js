@@ -1,4 +1,6 @@
 import {checklistConferenceReadiness} from './checklist-date.js';
+import {stationIsInDateRange} from './checklist-qr.js';
+import {checklistMaintenanceOverdue} from './checklist-maintenance.js';
 import {checklistArsenalButtonLabel} from './checklist-display.js';
 import {checklistScoringDayExemption} from './checklist-calendar.js';
 
@@ -34,7 +36,23 @@ const types=new Map(['Particular','Complementação','Plantão','Convênio','SAD
  .map(label=>[normalize(label),label]));
 function normalize(value){return String(value).normalize('NFD').replace(/[^a-zA-Z]/g,'').toLowerCase();}
 
-export function formatSummary(scope,payload,assignment={}){
+function maintenanceAlerts(catalog,day){
+ if(catalog?.fromCache!==false||catalog.hasPendingWrites||catalog.stale||catalog.error||catalog.ready===false)return [];
+ const lines=[];
+ for(const station of catalog.records||[]){
+  if(!station?.id||station.active!==true||!confirmed(station)||!stationIsInDateRange(station,day))continue;
+  const overdue=checklistMaintenanceOverdue(station.maintenance,day,station.maintenanceReportedOverdue);
+  const items=[];
+  if(overdue.preventiveAnnual)items.push('preventiva anual');
+  if(overdue.electricalAnnual)items.push('elétrica anual');
+  if(overdue.calibrationSemiannual)items.push(station.maintenanceCalibrationPeriod==='annual'?'calibração anual':'calibração semestral');
+  if(items.length)lines.push('Arsenal '+checklistArsenalButtonLabel(station)+' · '+items.join(', '));
+ }
+ return lines.length?['Atenção! O cadastro indica manutenção vencida.',...lines,
+  'Confirme os prazos no equipamento e comunique qualquer divergência.']:[];
+}
+
+export function formatSummary(scope,payload,assignment={},today){
  const {kind,mode,month,day,from,to}=scope;
  const period=(mode==='monthly'?month:day).split('-').reverse().join('/');
  const lines=[names[kind]+' · '+period];
@@ -45,6 +63,7 @@ export function formatSummary(scope,payload,assignment={}){
   const rows=visible.filter(confirmed);
   const partial=!!(report.hasMore||report.truncated||report.nextCursor||payload.catalog?.truncated);
   if(partial)lines.push('Resumo parcial dos registros carregados.');
+  if(kind==='checklist'&&mode==='daily'&&day===today)lines.push(...maintenanceAlerts(payload.catalog,day));
   if(kind==='checklist'&&mode==='daily'&&!partial){
    const stations=payload.catalog?.records;
    if(!Array.isArray(stations)||payload.catalog.fromCache||payload.catalog.hasPendingWrites)throw Error('CATALOG_UNCONFIRMED');
@@ -71,9 +90,10 @@ export function formatSummary(scope,payload,assignment={}){
  }
  if(['checklist','schedule'].includes(kind)&&mode==='daily'){
   const {onDemand,rotation,conference}=assignment;
-  if(onDemand===true)lines.push('Checklist por demanda. Não há conferência obrigatória.');
+  if(onDemand===true)lines.push('Checklist por demanda. O preceptor escalado não precisa fazer a conferência diária. A checagem dos arsenais que serão usados continua obrigatória.');
   else if(onDemand===false&&rotation?.name)lines.push('Escalado para conferir o Checklist: '+rotation.name+'.');
   else lines.push('Não foi possível confirmar a escala do Checklist.');
+  if(onDemand===false&&day===today&&!conference?.confirmation)lines.push('O preceptor escalado deve concluir a conferência até as 11h, no horário de Brasília.');
   if(conference?.confirmation){
    const {validated,signerName}=conference.confirmation;
    lines.push((validated?'Conferência validada':conference.confirmation.underReview?'Conferência em revisão':'Conferência em análise')+(signerName?' · '+signerName:'')+'.');
@@ -130,7 +150,7 @@ export async function readReportSummary(scope,options){
  const info=await assignment;
  if(!current())return;
  if(info&&!allowSchedule())info.rotation=null;
- return formatSummary(scope,payload,info);
+ return formatSummary(scope,payload,info,options.today?.());
 }
 
 export async function scheduledForMe(scope,options){

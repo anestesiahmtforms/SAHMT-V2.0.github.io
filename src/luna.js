@@ -4,6 +4,7 @@ import {topics,issues,extraTips,participantTip} from './luna-topics.js';
 import {injectBubble} from './luna-stream.js';
 import {injectWeek} from './luna-week.js';
 import {lunaView} from './luna-view.js';
+import {teamTipOrder} from './ane-repertoire.js';
 
 const routes={'year-end-schedule':'schedule','modulo/satisfacao-cliente':'indicators','modulo/indicadores-pessoas':'indicators','management-hub':'management','fi-control':'management','functional-evaluation':'performance',
  'community-cards':'communication',notifications:'communication',functional:'performance',qmentum:'indicators',
@@ -17,6 +18,10 @@ const themes=[
  [/pessoas|gerenciar usuário/i,'people'],[/escala/i,'schedule']
 ];
 export function topicFor(route,heading=''){
+ if(route==='occurrences'){
+  if(/análises? (?:de|das) ocorrências|preparo das ocorrências|fase ii?\b|interação da equipe/i.test(heading))return 'gra';
+  return 'occurrences';
+ }
  return themes.find(([pattern])=>pattern.test(heading))?.[1]||
   (Object.hasOwn(topics,route)?route:Object.hasOwn(routes,route)?routes[route]:'general');
 }
@@ -59,7 +64,7 @@ function issueFor(el){
 }
 export function mountLuna({uid,mode,route,active,available,controls,request,readSummary,readActivities,personal,readScore,previewAllowed,previewActivity}){
  const key=uid+'|'+mode;
- if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map()});
+ if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map(),positions:new Map()});
  const prefs=sessions.get(key);
  const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
  shadow.innerHTML=lunaView;
@@ -352,8 +357,9 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(!valid()||document.hidden||!host.isConnected||(!manual&&(!available())))return;
   close();issue=code;field=target;
   const enabled=available();
+  reminders=enabled&&code==='tip'?teamTipOrder(topic,prefs.positions):[];
   tone(manual?'blue':code==='tip'?'green':['required','year'].includes(code)?'yellow':'red');
-  find('p').textContent=!enabled?'O assessor está desativado para a equipe.':code==='tip'?topics[topic][1]:guidance(code,target);
+  find('p').textContent=!enabled?'O assessor está desativado para a equipe.':code==='tip'?(reminders[0]||topics[topic][1]):guidance(code,target);
   if(manual&&canPreview()){setupPreview();preview.hidden=false;}
   status.hidden=!enabled||!personal?.();review.hidden=!target;more.hidden=!enabled;
 
@@ -363,7 +369,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   panel.scrollTop=0;
   if(!manual)scheduleInvitations();
  }
- let summarized=false,offset=0;
+ let summarized=false,offset=0,reminders=[];
  const hasSummary=()=>readSummary&&issue==='tip'&&['checklist','labels','events','schedule'].includes(topic)&&
    (route===topic||route==='schedule'&&topic==='events');
  async function ask(refresh=false){
@@ -386,6 +392,18 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    find('p').textContent=text;
    panel.scrollTop=0;position();
   };
+  const [,first,...others]=reminders;
+  const advance=()=>{
+   const candidates=first
+    ?[first,prefs.tips.get(token)||guidance[0],...others,...guidance,topics[topic][1],reminders[0]]
+    :[prefs.tips.get(token),...guidance].filter(Boolean);
+   const previous=find('p').textContent;
+   for(let i=0;i<candidates.length;i++){
+    const next=candidates[offset++%candidates.length];
+    if(next!==previous)return next;
+   }
+   return topics[topic][1];
+  };
   try{
    if(report){
     summarized=true;
@@ -394,21 +412,17 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
     if(job.signal.aborted)throw Error();
     if(result){summary.hidden=false;display(result);return;}
    }
-   if(!prefs.tips.has(token)&&offset===0){
+   // First offer a team reminder, then alternate with the optional service tip.
+   if(!prefs.tips.has(token)&&offset===(first?1:0)){
     const response=await untilClosed(request({topic,issue},job.signal));
     if(!current()||job.signal.aborted||typeof response?.tip!=='string'||!response.tip.trim())throw Error();
     prefs.tips.set(token,participantTip(response.tip,topic));
    }
-   const candidates=[prefs.tips.get(token),...guidance].filter(Boolean);
-   const previous=find('p').textContent;
-   for(let i=0;i<candidates.length;i++){
-    const next=candidates[offset++%candidates.length];
-    if(next!==previous&&next!==topics[topic][1]){display(next);break;}
-   }
+   display(advance());
   }catch{
    if(current()){
     if(report)summary.hidden=false;
-    display((report?'Não foi possível confirmar o resumo. Tente atualizar em instantes.\n':'')+guidance[offset++%guidance.length]);
+    display((report?'Não foi possível confirmar o resumo. Tente atualizar em instantes.\n':'')+advance());
    }
   }finally{
    clearTimeout(timeout);
@@ -426,7 +440,10 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   for(const d of opened)if(!dialogs.includes(d))dialogs.push(d);
   const parent=dialogs.at(-1)||document.body;
   const blocked=parent.matches('.required-app-update,[data-obligation],.startup-logo')||(!available()&&!admin);
-  const next=topicFor(route,parent===document.body?'':parent.querySelector('h1,h2,h3,[role=heading],header')?.textContent||'');
+  const analysis=route==='occurrences'&&(parent.matches('.occurrence-followup')||
+   !!document.querySelector('[data-occurrence-view="analysis"]:not([hidden])'));
+  const heading=parent===document.body?'':parent.querySelector('h1,h2,h3,[role=heading],header')?.textContent||'';
+  const next=analysis?'gra':topicFor(route,heading);
   if(!blocked&&parent===current&&next===topic&&host.parentElement===parent){
    if(field&&!field.isConnected)show('tip',null,true);
    return;

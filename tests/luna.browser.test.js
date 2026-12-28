@@ -371,3 +371,41 @@ for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o
   assert.ok(await page.locator('[data-luna] #tail').isHidden());
  }finally{await browser.close();}
 });
+
+for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorrências têm dicas próprias mesmo sem conexão com o serviço de dicas · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const page=await browser.newPage({viewport:{width:375,height:667},reducedMotion:'reduce'});
+  page.setDefaultTimeout(5500);
+  await page.setContent('<section data-occurrence-view="registration"></section><section data-occurrence-view="analysis" hidden></section><dialog class="occurrence-followup"><h3>Fase I · Ciência e interação</h3></dialog>');
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.queries=[];
+   window.stopA=Luna.mountLuna({uid:'sample',mode:'team',route:'occurrences',active:()=>true,available:()=>true,
+    request:async({topic})=>{queries.push(topic);throw Error('offline');}});
+  });
+  const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
+  await bubble.waitFor();
+  const lines=[];
+  for(let i=0;i<7;i++){
+   if(i)await host.locator('#more').click();
+   lines.push(await bubble.locator('p').first().textContent());
+  }
+  assert.match(lines.join(' '),/Preencha.*mesmo evento.*novo registro.*detalhes.*Anestesiologia.*melhoria.*vermelha/);
+  await host.locator('#close').click();
+  await page.evaluate(()=>{
+   document.querySelector('[data-occurrence-view="registration"]').hidden=true;
+   document.querySelector('[data-occurrence-view="analysis"]').hidden=false;
+  });
+  await bubble.waitFor();
+  assert.match(await bubble.innerText(),/Qual medida.*priorizaria/);
+  await page.evaluate(()=>document.querySelector('dialog').showModal());
+  await page.locator('dialog [data-luna]').waitFor();
+  await host.locator('#mascot').click();
+  await host.locator('#more').click();
+  assert.match(await bubble.innerText(),/compromisso pessoal/);
+  await host.locator('#more').click();
+  assert.deepEqual(await page.evaluate(()=>queries),['occurrences','gra']);
+ }finally{await browser.close();}
+});

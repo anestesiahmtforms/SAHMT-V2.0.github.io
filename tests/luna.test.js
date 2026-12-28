@@ -29,6 +29,10 @@ test('ANE valida o tema e a cota, sem repassar texto, valores nem identidade',as
  assert.equal(settled,2);
  assert.equal(topicFor('management-hub','Painel de Indicadores'),'indicators');
  assert.equal(topicFor('occurrences','PREPARO DAS OCORRÊNCIAS'),'gra');
+ assert.equal(topicFor('occurrences','Registros de ocorrências'),'occurrences');
+ assert.equal(topicFor('occurrences','Notificação de incidentes assistenciais'),'occurrences');
+ assert.equal(topicFor('occurrences','Fase I · Ciência e interação'),'gra');
+ assert.equal(topicFor('qmentum','Fase I · Ciência e interação'),'phase');
 });
 
 test('ANE · dicas de todos os temas são para quem participa da atividade',()=>{

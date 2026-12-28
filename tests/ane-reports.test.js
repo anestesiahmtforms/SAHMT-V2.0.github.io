@@ -80,3 +80,42 @@ test('ANE · consulta um único lote do trimestre e não convida para fase fecha
  const missing=await activeFirstPhases(rows,async()=>({unavailable:true}),new AbortController().signal);
  assert.equal(missing.size,0);
 });
+
+import {teamTips,teamTipOrder} from '../src/ane-repertoire.js';
+
+test('ANE · dicas de cada tela alternam sem misturar o repertório das pessoas',()=>{
+ const state=new Map();
+ for(const [topic,count] of [['checklist',6],['labels',7],['home',3],['occurrences',6],['gra',3]]){
+  const tips=Array.from({length:count},()=>teamTipOrder(topic,state)[0]);
+  assert.deepEqual(tips,teamTips[topic]);
+  assert.equal(new Set(tips).size,count);
+  assert.equal(teamTipOrder(topic,state)[0],tips[0]);
+  assert.equal(teamTipOrder(topic,new Map())[0],tips[0]);
+ }
+ assert.deepEqual(teamTipOrder('other',state),[]);
+ assert.match(teamTips.home.join(' '),/vermelho.*Amarelo.*Verde.*azul/);
+ assert.match(teamTips.labels.join(' '),/Relatório diário.*manual.*financeiro.*complementação.*endoscopia/);
+});
+
+test('ANE · resumo de hoje identifica a manutenção vencida de cada arsenal ativo com dados confirmados',()=>{
+ const station={id:'02',name:'Arsenal 02',active:true,maintenance:{preventiveAnnual:'2026-10',electricalAnnual:day,calibrationSemiannual:'2026-11-22'}};
+ const data={report,catalog:{fromCache:false,hasPendingWrites:false,records:[
+  station,{...station,id:'03',name:'Arsenal 03',maintenance:{},maintenanceReportedOverdue:['electricalAnnual']},
+  {...station,id:'04',name:'Arsenal 04',active:false},
+  {...station,id:'05',name:'Arsenal 05',end:'2026-10-12'},
+  {...station,id:'06',name:'Arsenal 06',hasPendingWrites:true},
+  {...station,id:'07',name:'Arsenal 07',maintenance:{preventiveAnnual:'2026-11',electricalAnnual:'invalid',calibrationSemiannual:'2027-03'}}
+ ]}};
+ const text=formatSummary(scope,data,{onDemand:false},day);
+ assert.match(text,/Arsenal 02 · preventiva anual, calibração semestral/);
+ assert.match(text,/Arsenal 03 · elétrica anual/);
+ assert.doesNotMatch(text,/Arsenal 0[4567] ·/);
+ assert.match(text,/11h/);
+ const demand=formatSummary(scope,data,{onDemand:true},day);
+ assert.match(demand,/por demanda.*arsenais.*obrigatória/);
+ assert.doesNotMatch(demand,/11h/);
+ assert.doesNotMatch(formatSummary(scope,data,{onDemand:false},'2026-11-24'),/manutenção vencida|11h/);
+ assert.doesNotMatch(formatSummary(scope,{...data,catalog:{...data.catalog,stale:true}},{},day),/manutenção vencida/);
+ const annual=formatSummary(scope,{report,catalog:{...data.catalog,records:[{...station,maintenanceCalibrationPeriod:'annual'}]}},{},day);
+ assert.match(annual,/calibração anual/);
+});

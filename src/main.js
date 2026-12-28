@@ -5890,7 +5890,7 @@ async function render() {
           if(existing&&(!snapshot.confirmed||snapshot.error||!reportPayloads.has(source)))throw Error('REPORT_UNCONFIRMED');
           const {readReportSummary}=await import('./ane-reports.js');
           if(!current())return null;
-          return readReportSummary({...scope,kind},{signal,current,allowSchedule,fg:fgChecklistEnabled,
+          return readReportSummary({...scope,kind},{signal,current,allowSchedule,fg:fgChecklistEnabled,today:todayInputValue,
             ownSigla:source==='checklist'?checklistIdentityProfile()?.sigla:undefined,
             opened:existing?reportPayloads.get(source):null});
         },
