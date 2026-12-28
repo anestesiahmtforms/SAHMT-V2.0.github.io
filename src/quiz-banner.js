@@ -57,6 +57,7 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
     const button = (name, onClick, cls = 'secondary-button') => {
       const node = el('button', name, cls);
       node.type = 'button';
+      if(name==='Vamos começar?'&&model.state==='available'&&!model.unscored)node.dataset.anePending='Quiz de Conhecimentos';
       node.onclick = onClick;
       return node;
     };

@@ -85,7 +85,7 @@ const responseStatusAllowed=key=>functionalSurveyTopics.includes(key)||operation
 
 const evaluationEnabled=import.meta.env.VITE_FK_EVALUATION_ENABLED==='true';
 
-function sourceCards(performanceAllowed,responseStatuses,rankingOnly,forms,folderControls) {
+function sourceCards(performanceAllowed,responseStatuses,rankingOnly,forms,folderControls,answerable) {
   const keys = Object.keys(sourceLabels).filter(key=>key!=='functionalAssessment'&&
     (!rankingOnly||key==='dosimetry'||Object.hasOwn(forms,key))&&(key!=='performance'||performanceAllowed))
     .sort((a,b)=>Number(responseStatuses[a]==='complete')-Number(responseStatuses[b]==='complete'));
@@ -95,7 +95,9 @@ function sourceCards(performanceAllowed,responseStatuses,rankingOnly,forms,folde
     const responseStatus=responseStatuses[key]&&responseStatusAllowed(key)?responseStatuses[key]:'';
     const initialColor=functionalResponseTopics.includes(key)&&!responseStatus?' data-progress-color="red"':'';
     const label=responseStatusLabels[responseStatus]||'';
-    const tile='<button class="functional-tile" type="button" data-fk-source="'+key+'" aria-haspopup="dialog" '+(rankingOnly&&forms[key]?'':'aria-controls="fk-detail" ')+'data-folder-state="'+(state||'')+'"'+initialColor+' data-response-status="'+responseStatus+'">'
+    const invitation=answerable?.has(key)&&state==='active'&&['unanswered','incomplete'].includes(responseStatus)
+      ? ' data-ane-key="'+(key==='professionalRegistration'?'professional':key)+'" data-ane-pending="'+escapeHtml(sourceLabels[key])+'"':'';
+    const tile='<button class="functional-tile"'+invitation+' type="button" data-fk-source="'+key+'" aria-haspopup="dialog" '+(rankingOnly&&forms[key]?'':'aria-controls="fk-detail" ')+'data-folder-state="'+(state||'')+'"'+initialColor+' data-response-status="'+responseStatus+'">'
       + sourceIcon(key) + '<span><strong>'+escapeHtml(sourceLabels[key])+'</strong>'+(key==='performance'&&operationalContentAllowed(sourceFolders[key])?'<small>Atividades e avaliação funcional</small>':key==='functionalAssessment'&&!evaluationEnabled?'<small>Em preparação</small>':'')+'</span>'
       + '<span class="functional-chevron" aria-hidden="true">›</span>'
       + '<span class="functional-response-status'+(responseStatus==='complete'?' sr-only':'')+'"'+(label?'':' hidden')+'>'+label+'</span></button>';
@@ -143,6 +145,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   let surveySubject=null;
   const recentReceipts=new Map();
   const receiptKey=(subject,group,key)=>JSON.stringify([subject,group,key]);
+  const answerable=new Set();
   let responseStatuses={},topicsOpened=false,stopResponseWatch=()=>{},responseRevision=0;
   let subjectRevision = 0, selection = '', roster = [], loadingRoster = false, ownSources = {}, ownStatus = '', ownRecognition = 'Sua dedicação e seu trabalho fazem a diferença na nossa equipe.', ownPerformance = {state:'UNREAD'};
   const functionalDialog=root.closest('.functional-dialog');
@@ -347,7 +350,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const host=root.querySelector('[data-fk-sources]');
     if(host){
       const focused = host.ownerDocument?.activeElement?.dataset.fkSource;
-      host.innerHTML=visibleSources?sourceCards(administrator||effectiveMember||Boolean(selection),responseStatuses,rankingOnly,forms,folderControls):'';
+      host.innerHTML=visibleSources?sourceCards(administrator||effectiveMember||Boolean(selection),responseStatuses,rankingOnly,forms,folderControls,!selection&&ownSession()?answerable:null):'';
       if(focused)host.querySelector('[data-fk-source="'+focused+'"]')?.focus({preventScroll:true});
     }
   }
@@ -775,6 +778,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   async function refreshResponseStatuses() {
     if(!topicsOpened||!visibleSources||!ownSession())return;
     const revision=++responseRevision,subjectUid=selection||uid;
+    answerable.clear();
     recentReceipts.clear();
     const subjectGroup=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
     const current=()=>ownSession()&&revision===responseRevision&&(selection||uid)===subjectUid;
@@ -786,7 +790,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const onReceipt=receipt=>{
           if(isCurrent()&&receipt.status)recentReceipts.set(receiptKey(subjectUid,subjectGroup,key),{receipt,until:Date.now()+receiptReuseMs});
         };
-        status=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent,onReceipt}),20000,'FK_RESPONSE_STATUS_TIMEOUT')||'';
+        let open=true;
+        status=await waitWithTimeout(loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent,onReceipt,onAvailability:value=>{open=value;}}),20000,'FK_RESPONSE_STATUS_TIMEOUT')||'';
+        if(isCurrent()&&open&&subjectUid===uid&&formAvailable(key))answerable.add(key);
       }catch{/* Leave the status neutral if the source could not be checked. */}
       if(!isCurrent())return;
       responseStatuses[key]=status;

@@ -176,6 +176,14 @@ const resetActivityColors=installActivityColors(document,()=>session,async(uid,y
   const {fiControlRequest}=await import('./fi-control-client.js');
   if(signal.aborted||session.user?.uid!==uid)throw Error('SESSION_CHANGED');
   return fiControlRequest('satisfaction.quarter.list',{year,progress:true},uid,{signal});
+},async(uid,rows,signal)=>{
+  const allowed=()=>!signal.aborted&&session.user?.uid===uid&&!functionalOnly(uid)&&
+    !session.obligationBannerExempt&&folderSwitches.automatic('assessor')&&folderSwitches.automatic('indicadores');
+  if(!allowed())return null;
+  const [{activeFirstPhases},{fiControlRequest}]=await Promise.all([import('./ane-indicators.js'),import('./fi-control-client.js')]);
+  const active=await activeFirstPhases(rows,async id=>allowed()?
+    fiControlRequest('satisfaction.phaseStatus',{id},uid,{signal}):null,signal);
+  return allowed()?active:null;
 });
 const folderSwitches=installFolderSwitches(app,()=>session);
 const accountMode = createAccountMode();
@@ -496,6 +504,15 @@ function updateChecklistResponsibilityUI() {
     prepare.classList?.toggle('checklist-confirmation-button--alternate', confirmation?.kind === 'alternate');
     prepare.classList?.toggle('checklist-confirmation-button--recorded', confirmation?.kind === 'recorded');
     prepare.disabled = checklistScienceDeadlinePassed(scope) || !checklistLocalConferenceCurrent(scope, checklistReportContext?.fingerprint) && (!checklistConferenceCanOpen(scope) || !checklistSignatureCurrent(scope, checklistReportContext?.fingerprint));
+    if(prepare.dataset){
+      const calendar=checklistDemandLive?.key===scope.key?checklistDemandLive:null;
+      const assigned=!prepare.disabled&&!confirmation&&!localPending&&scope.day===todayInputValue()&&
+        !calendar?.pending&&!calendar?.error&&!checklistReportByDemand(scope.day,scope)&&
+        rotation?.current&&rotation.rotation?.sigla&&rotation.rotation.sigla===checklistIdentityProfile()?.sigla&&
+        can('checklistSign')&&can('scheduleRead')&&folderSwitches.automatic('operacao/checklist')&&folderSwitches.automatic('operacao/escala');
+      if(assigned)prepare.dataset.anePending='Conferência do Checklist de hoje';
+      else delete prepare.dataset.anePending;
+    }
     if (confirmation) prepare.title = 'Conferência registrada por ' + confirmation.signerName;
     else if(checklistScienceDeadlinePassed(scope))prepare.title='Prazo de ciência encerrado (horário de Brasília).';
   }
@@ -1788,9 +1805,9 @@ async function loadModule(route) {
         ?()=>{if(isCurrent()&&communicationAdminSession(session)&&can('admin'))void navigate('community-cards',{panel:'communication'});}:null,
       trainingFolderAvailable:()=>folderSwitches.automatic('gestao/area-gestao-de-documentos'),onBack:()=>navigate('management-hub')});},performanceUid:uid,fbPerformanceReleased:typeof fbPerformanceReleaseEnabled==='boolean'&&fbPerformanceReleaseEnabled,syncStatusElement:document.querySelector('#outbox-status'),assetBase:import.meta.env.BASE_URL,displayName:participantDisplayName(session.user.email,session.profile.displayName||session.user.displayName||'Usuário'),climateEnabled:climateSurveyEnabled,surveyBase:deployment.faBase+'tools/enquetes/',
       activityAvailability,
-      readActivityProgress:async(activity,{isCurrent,signal})=>{
+      readActivityProgress:async(activity,{isCurrent,signal,onAvailability})=>{
         const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
-        return readGovernanceActivityProgress(activity,{user:session.user,affiliation,isCurrent:()=>currentHub()&&isCurrent(),signal});
+        return readGovernanceActivityProgress(activity,{user:session.user,affiliation,onAvailability,isCurrent:()=>currentHub()&&isCurrent(),signal});
       },
       setActivityAvailability:async(folder,enabled,isCurrent)=>{
         const {fiControlRequest}=await import('./fi-control-client.js');
@@ -4307,7 +4324,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
       const participantCount = Array.isArray(item.participantUids) ? item.participantUids.length : 0;
       const scored=item.pointsEnabled===true&&['OPEN','IN_PROGRESS','COMPLETED'].includes(item.status);
       const progress=item.status==='COMPLETED'?'green':item.status==='IN_PROGRESS'?'yellow':'red';
-      return `<li${scored?' data-scored-card data-progress-color="'+progress+'"':''}><strong>${escapeHtml(item.title || 'Atividade')}</strong>${item.description ? `<small>${escapeHtml(item.description)}</small>` : ''}<small class="record-meta">${overdue ? 'Atrasada' : escapeHtml(item.status || 'OPEN')}${item.priority ? ` · ${escapeHtml(item.priority)}` : ''}${item.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(item.dueAt))}` : ''}${Object.hasOwn(managementPeriods,item.periodicity) ? ` · ${managementPeriods[item.periodicity]}` : ''}${assigneeCount > 1 ? ` · Equipe responsável: ${assigneeCount}` : ''}${participantCount ? ` · Participantes: ${participantCount}` : ''}</small>${evidenceNote}${scoreReviewLabel ? `<small class="record-meta">${scoreReviewLabel}</small>${scoreReviewNote}` : ''}${action}${reviewAction}${taskApproval}${cancelAction}${interactions}</li>`;
+      return `<li${responsible&&['OPEN','IN_PROGRESS'].includes(item.status)?' data-ane-task="'+escapeHtml(item.title||'Atividade de gestão')+'"':''}${scored?' data-scored-card data-progress-color="'+progress+'"':''}><strong>${escapeHtml(item.title || 'Atividade')}</strong>${item.description ? `<small>${escapeHtml(item.description)}</small>` : ''}<small class="record-meta">${overdue ? 'Atrasada' : escapeHtml(item.status || 'OPEN')}${item.priority ? ` · ${escapeHtml(item.priority)}` : ''}${item.dueAt ? ` · Prazo ${escapeHtml(formatRecordDate(item.dueAt))}` : ''}${Object.hasOwn(managementPeriods,item.periodicity) ? ` · ${managementPeriods[item.periodicity]}` : ''}${assigneeCount > 1 ? ` · Equipe responsável: ${assigneeCount}` : ''}${participantCount ? ` · Participantes: ${participantCount}` : ''}</small>${evidenceNote}${scoreReviewLabel ? `<small class="record-meta">${scoreReviewLabel}</small>${scoreReviewNote}` : ''}${action}${reviewAction}${taskApproval}${cancelAction}${interactions}</li>`;
     }).join('')}</ul>` : '<p class="empty-state">Nenhuma atividade nesta área.</p>'}`;
     const areaButton=Array.from(document.querySelectorAll('[data-management-area]')).find(b=>b.dataset.managementArea===area.id);
     if(areaButton){
@@ -4361,14 +4378,14 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
       if (loadId !== managementActivityLoad || session.user?.uid !== requestUid || !detail.isConnected) return;
       cleanupDocumentTraining=data.watchTrainingParticipation({actorUid:requestUid,activityIds:trainingIds,onData(snapshot){
         if(loadId !== managementActivityLoad || session.user?.uid !== requestUid || !detail.isConnected)return;
-        if(snapshot.confirmed!==true){for(const button of detail.querySelectorAll('[data-training-activity]')){delete button.dataset.trainingState;button.title='Aguardando confirmação do progresso no servidor.';}return;}
+        if(snapshot.confirmed!==true){for(const button of detail.querySelectorAll('[data-training-activity]')){delete button.dataset.anePending;delete button.dataset.trainingState;button.title='Aguardando confirmação do progresso no servidor.';}return;}
         for(const button of detail.querySelectorAll('[data-training-activity]')){
           const activity=snapshot.activities.find(row=>row.id===button.dataset.trainingActivity);
           paintTrainingButton(button,trainingParticipationState(activity,snapshot.participations,{uid:requestUid}));
         }
       },onError(){
         // Never show a stale green confirmation when permission or connectivity fails.
-        for(const button of detail.querySelectorAll('.training-state-button')){delete button.dataset.trainingState;button.title='Progresso não confirmado. Atualize a consulta.';}
+        for(const button of detail.querySelectorAll('.training-state-button')){delete button.dataset.anePending;delete button.dataset.trainingState;button.title='Progresso não confirmado. Atualize a consulta.';}
       }});
     }
     const documentEditor = detail.querySelector('#management-document-form');
@@ -5798,6 +5815,70 @@ async function render() {
      if(enabled()||folderSwitches.admin())void import('./luna.js').then(({mountLuna})=>{
       if(!live()||version!==revision)return;
       stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
+        readActivities:async signal=>{
+          const allowed=()=>live()&&enabled()&&!signal.aborted&&requestedRoute===currentRoute()&&
+            !functionalOnly(uid)&&!session.obligationBannerExempt&&!activeObligationId()&&deployment.target==='FA';
+          if(!allowed())return [];
+          if(requestedRoute==='checklist'){
+            const day=todayInputValue(),ownSigla=checklistIdentityProfile()?.sigla;
+            const current=()=>allowed()&&day===todayInputValue()&&!!ownSigla&&checklistIdentityProfile()?.sigla===ownSigla&&
+              reportAllowed('checklist')&&can('checklistRead')&&can('checklistSign')&&can('scheduleRead')&&
+              folderSwitches.automatic('operacao/checklist')&&folderSwitches.automatic('operacao/escala')&&
+              !checklistScienceDeadlinePassed({day});
+            if(!current())return [];
+            const {scheduledForMe}=await import('./ane-reports.js');
+            if(!current()||!await scheduledForMe({day,uid},{signal,current,fg:fgChecklistEnabled,ownSigla,allowSchedule:current}))return [];
+            const valid=()=>current()&&!document.querySelector('#checklist-report-dialog[open]')&&
+              !(checklistConferenceLive?.confirmation&&checklistConferenceLive.key===liveReports.get('checklist')?.snapshot()?.scope?.key);
+            return [{id:'checklist-'+day,title:'Sua conferência do Checklist de hoje',valid,open:()=>{
+              if(!valid())return;
+              ensureChecklistDailyReportOpen(day);
+              void startReportLive('checklist',{suppliedDay:day});
+            }}];
+          }
+          if(requestedRoute!=='home'||!canUseGovernanceHub(session)||!folderSwitches.automatic('consultas'))return [];
+          const activities=Object.keys(surveyActivityPanels).filter(id=>folderSwitches.automatic(obligationFolder({kind:'SURVEY',id})));
+          if(!activities.length)return [];
+          const affiliation=await readOwnInstitutionalGroup(session.user).catch(()=>null);
+          if(!allowed()||!(affiliation==='team'||['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation)))return [];
+          const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
+          const titles={professional:'Cadastro profissional',epidemiological:'Cadastro epidemiológico',vaccination:'Meu histórico vacinal',
+            climate:'Pesquisa de clima organizacional',stress:'Avaliação de estresse e fadiga'};
+          const rows=await Promise.allSettled(activities.map(async id=>{
+            const valid=()=>allowed()&&canUseGovernanceHub(session)&&folderSwitches.automatic('consultas')&&
+              folderSwitches.automatic(obligationFolder({kind:'SURVEY',id}))&&
+              (!['climate','stress'].includes(id)||climateSurveyEnabled&&folderSwitches.automatic('consultas/pesquisas'));
+            if(!valid())return;
+            let available=true;
+            const status=await readGovernanceActivityProgress(id,{user:session.user,affiliation,isCurrent:valid,signal,onAvailability:open=>{available=open;}});
+            if(!available||!valid()||!['incomplete','unanswered'].includes(status))return;
+            return {id:'survey-'+id,activityId:id,title:titles[id],valid,open:()=>{
+              if(valid())location.hash='#/management-hub/'+surveyActivityPanels[id];
+            }};
+          }));
+          return rows.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
+        },
+        readSummary:async(topic,signal)=>{
+          const kind=topic==='schedule'&&eventReportOpen?'events':topic;
+          const source=kind==='schedule'?'checklist':kind;
+          const allowSchedule=()=>can('scheduleRead')&&folderSwitches.automatic('operacao/escala');
+          const allowed=()=>live()&&enabled()&&!signal.aborted&&currentRoute()===requestedRoute&&
+            (requestedRoute===kind||requestedRoute==='schedule'&&kind==='events'&&eventReportOpen)&&
+            ['checklist','labels','events'].includes(source)&&reportAllowed(source)&&folderSwitches.automatic(operationalRouteFolder(source))&&
+            (source==='labels'?can('labelsRead')||can('labelsManage'):source==='events'?can('eventsRead')||canManageScheduleEvents():can('checklistRead'))&&
+            (kind!=='schedule'||allowSchedule());
+          if(!allowed())return null;
+          const snapshot=liveReports.get(source)?.snapshot();
+          const existing=kind!=='schedule'&&snapshot?.scope&&!snapshot.scope.warm&&reportScopeCurrent(snapshot.scope);
+          const scope=existing?snapshot.scope:makeReportScope(source,{warm:true});
+          const current=()=>allowed()&&reportScopeCurrent(scope)&&(existing?liveReports.get(source)?.snapshot().scope?.key===scope.key:scope.day===todayInputValue());
+          if(existing&&(!snapshot.confirmed||snapshot.error||!reportPayloads.has(source)))throw Error('REPORT_UNCONFIRMED');
+          const {readReportSummary}=await import('./ane-reports.js');
+          if(!current())return null;
+          return readReportSummary({...scope,kind},{signal,current,allowSchedule,fg:fgChecklistEnabled,
+            ownSigla:source==='checklist'?checklistIdentityProfile()?.sigla:undefined,
+            opened:existing?reportPayloads.get(source):null});
+        },
         previewAllowed:()=>live()&&unscoredParticipant(uid)&&canPreviewAne(session),
         readScore:async signal=>{
           const allowed=()=>live()&&enabled()&&!signal.aborted&&!functionalOnly(uid)&&

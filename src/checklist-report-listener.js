@@ -234,5 +234,6 @@ export async function watchChecklistReport(options, onNext, onError) {
       if (typeof globalThis.CustomEvent === 'function') globalThis.dispatchEvent?.(new CustomEvent('sahmt-write-synced', {detail: {uid: options.uid, requestId, type: 'checklists', reconciled: true}}));
     });
   };
+  if(options.readOnly)return createChecklistReportListener(options,onNext,onError,{sdk,db:targetDb});
   return createChecklistReportListener(options, onNext, onError, {sdk, db: targetDb, writeSafeCache: outbox.writeSafeCache, reconcileConfirmedOutbox});
 }

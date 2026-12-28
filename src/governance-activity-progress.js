@@ -26,7 +26,7 @@ export async function vaccinationProgress(client, uid, year, empty='incomplete')
   return 'complete';
 }
 
-export async function readGovernanceActivityProgress(activity, {user, affiliation, isCurrent, signal}) {
+export async function readGovernanceActivityProgress(activity, {user, affiliation, isCurrent, signal, onAvailability}) {
   if (!user?.uid || !isCurrent()) return null;
   if (activity === 'vaccination') {
     const {createVaccinationClient} = await import('./vaccination-client.js');
@@ -47,6 +47,6 @@ export async function readGovernanceActivityProgress(activity, {user, affiliatio
     return record===null?'unanswered':professionalProgress(record, user.uid);
   }
   const {callInstitutionalSurvey} = await import('./institutional-survey-client.js');
-  const result = await callInstitutionalSurvey({uid:user.uid, isCurrent, signal, survey:activity, action:'OBLIGATION_STATUS', affiliation});
+  const result = await callInstitutionalSurvey({uid:user.uid, isCurrent, signal, survey:activity, action:'OBLIGATION_STATUS', onAvailability, affiliation});
   return result.completed ? 'complete' : result.available ? 'unanswered' : null;
 }

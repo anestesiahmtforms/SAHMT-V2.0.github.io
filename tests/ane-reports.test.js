@@ -1,0 +1,82 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {formatSummary,firstConfirmed,readReportSummary} from '../src/ane-reports.js';
+import {mergePending} from '../src/ane-pending.js';
+import {situation} from '../src/ane-situation.js';
+const day='2026-11-23';
+const scope={day,from:day,to:day,month:'2026-11',mode:'daily',kind:'checklist'};
+const catalog={records:['01','02','03','04'].map(id=>({id,name:'Arsenal '+id,active:id!=='04'}))};
+const report={records:[
+ {date:day,stationId:'01',condition:'NAO'},
+ {date:day,stationId:'02',condition:'SIM',pendingSync:true},
+ {date:day,stationId:'03',condition:'SIM',inherited:true}
+]};
+test('ANE · checagem confirmada, pendências por arsenal e rodízio sem confundir o substituto',()=>{
+ const data=formatSummary(scope,{catalog,report},{onDemand:false,rotation:{name:'Pessoa A'},conference:{confirmation:{signerName:'Pessoa B',validated:true}}});
+ assert.match(data,/1 de 3/);
+ assert.match(data,/Arsenal 02, Arsenal 03/);
+ assert.doesNotMatch(data,/Arsenal 01|Arsenal 04/);
+ assert.match(data,/Escalado.*Pessoa A/);
+ assert.match(data,/validada.*Pessoa B/);
+ assert.doesNotMatch(formatSummary(scope,{catalog,report},{onDemand:true,rotation:{name:'Pessoa A'}}),/Escalado|Pessoa A/);
+ assert.doesNotMatch(formatSummary(scope,{catalog,report:{...report,truncated:true}}),/Arsenal 02/);
+ assert.throws(()=>formatSummary(scope,{catalog,report:{...report,stale:true}}));
+});
+test('ANE · resumos por mês, sem exibir valores, texto livre nem identificação de pacientes',async()=>{
+ const labels={...scope,kind:'labels',mode:'monthly',from:'2026-11-01',to:'2026-11-30'};
+ const data=formatSummary(labels,{records:[
+  {type:'CONVENIO',patientName:'Pessoa A',amount:217,date:day},
+  {type:'SADT',patientName:'Pessoa B',date:'2026-11-24'},
+  {type:'Pessoa C',date:day},{type:'SADT',date:'2026-12-01'},{date:day,pendingSync:true}
+ ],hasMore:true});
+ assert.match(data,/11\/2026/);
+ assert.match(data,/parcial/);
+ assert.match(data,/Convênio: 1 · SADT: 1 · Outras: 1/);
+ assert.match(data,/Dias com registros: 2/);
+ assert.match(data,/sincronização: 1/);
+ assert.doesNotMatch(data,/Pessoa|217/);
+ assert.equal(await readReportSummary(labels,{current:()=>false}),undefined);
+});
+test('ANE · só usa a primeira resposta confirmada e cancela assinaturas na saída',async()=>{
+ let stopped=0;
+ const controller=new AbortController();
+ const item=await firstConfirmed(next=>{
+  next({fromCache:true});next({fromCache:false,hasPendingWrites:true});next({fromCache:false,count:2});
+  return ()=>stopped++;
+ },controller.signal);
+ assert.equal(item.count,2);
+ await new Promise(r=>setImmediate(r));
+ assert.equal(stopped,1);
+ const job=firstConfirmed(async()=>{controller.abort();return ()=>stopped++;},controller.signal);
+ await assert.rejects(job,{name:'AbortError'});
+ await new Promise(r=>setImmediate(r));
+ assert.equal(stopped,2);
+});
+test('ANE · a mesma convocação aparece uma única vez e não inventa prazos para atividades abertas',()=>{
+ const obligation={id:'a',title:'Clima',activityId:'climate',dueAt:1800000000000};
+ const direct={id:'b',title:'Pesquisa de clima',activityId:'climate'};
+ assert.deepEqual(mergePending([obligation],[direct]),[obligation]);
+ assert.equal(mergePending(null,[]),null);
+ assert.equal(situation({items:[direct]}).rows[0].label,direct.title);
+});
+
+import {activeFirstPhases,markFirstPhase} from '../src/ane-indicators.js';
+import {reportsFor} from '../communication/phase-one.js';
+test('ANE · consulta um único lote do trimestre e não convida para fase fechada ou só pela cor',async()=>{
+ const rows=['QM01','QM02','QM03','QM04'].map((id,i)=>({family:'qmentum',period:'tri-2026-2-'+id,id,first:i===3?'green':'red'}));
+ let calls=0;
+ const pending=await activeFirstPhases(rows,async id=>{
+  calls++;
+  return {items:reportsFor(id).map((r,i)=>({id:r.id,completed:i===1,closed:i===2}))};
+ },new AbortController().signal);
+ assert.equal(calls,1);
+ assert.deepEqual([...pending],['tri-2026-2-QM01']);
+ const b={textContent:'Indicadores Obrigatórios',dataset:{indicatorProgress:'family:qmentum'},closest:()=>null,querySelector:()=>null};
+ markFirstPhase(b,rows,pending);
+ assert.match(b.dataset.anePending,/Fase I/);
+ b.disabled=true;
+ markFirstPhase(b,rows,pending);
+ assert.equal(b.dataset.anePending,undefined);
+ const missing=await activeFirstPhases(rows,async()=>({unavailable:true}),new AbortController().signal);
+ assert.equal(missing.size,0);
+});

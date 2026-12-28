@@ -26,6 +26,10 @@ export function trainingParticipationState(activity, participations = [], {uid, 
 
 export function paintTrainingButton(button, state) {
   button.dataset.trainingState = state.color;
+  if(!state.complete&&(state.label==='Treinamento disponível'||state.label==='Treinamento parcial')){
+    button.dataset.aneKey=button.dataset.trainingActivity;
+    button.dataset.anePending=button.dataset.trainingTitle||button.textContent.trim();
+  }else delete button.dataset.anePending;
   button.classList.add('training-state-button');
   button.title = state.label;
   button.setAttribute('aria-label', (button.dataset.trainingTitle || button.textContent.trim()) + ' · ' + state.label);

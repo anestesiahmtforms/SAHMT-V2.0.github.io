@@ -289,6 +289,13 @@ export function mountOccurrenceFollowup(host,{
         const state=occurrenceAnalysisState(found[index]);
         setOccurrenceAnalysisState(button,state,origin);
         paintProgress(button,[found[index]]);
+        const row=found[index];
+        const phase=state==='awaiting-acknowledgement'?'Fase II':
+          state==='pre-analysis'&&!row.responded&&!responses.has(row.id)?'Fase I':null;
+        if(phase&&canInteract()&&row.origin==='app'){
+          button.dataset.aneKey='gra-'+row.id;
+          button.dataset.anePending=occurrenceProtocol(row)+' · '+phase;
+        }
         button.disabled=state==='preparing'&&(!!monthly||!canEdit);
       }
 

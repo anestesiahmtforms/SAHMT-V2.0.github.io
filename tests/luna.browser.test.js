@@ -179,3 +179,52 @@ for(const engine of [chromium,webkit])test('ANE · 15 segundos ou mais nas dicas
   }
  }finally{await browser.close();}
 });
+
+for(const engine of [chromium,webkit])test('ANE · resumo local, dicas alternadas e alerta amarelo sem convocação · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  for(const width of [390,1280]){
+   const page=await browser.newPage({viewport:{width,height:790},reducedMotion:'reduce'});
+   page.setDefaultTimeout(5000);
+   await page.setContent('<button type="button" id="start">Abrir formulário</button><button disabled data-ane-pending="Fechada">Fechada</button><button data-folder-state="inactive" data-ane-pending="Outro grupo">Outro grupo</button>');
+   await page.addScriptTag({content:bundle.outputFiles[0].text});
+   await page.evaluate(()=>{
+    window.queries=[];window.opened=0;window.loads=0;
+    document.querySelector('#start').onclick=()=>{opened++;delete document.querySelector('#start').dataset.anePending;};
+    window.stop=Luna.mountLuna({uid:'example',mode:'team',route:'labels',active:()=>true,available:()=>true,
+     personal:()=>({items:null}),request:async input=>{queries.push(input);throw Error('offline');},
+     readSummary:async()=> 'Etiquetas · dia escolhido · '+(++loads)+' registro(s)'});
+   });
+   const root=page.locator('[data-luna]');
+   await root.locator('#mascot').click();
+   assert.equal(await root.locator('#mute').count(),0);
+   await root.locator('#more').click();
+   assert.match(await root.locator('p').first().textContent(),/1 registro/);
+   assert.deepEqual(await page.evaluate(()=>queries),[]);
+   await root.locator('#more').click();
+   const first=await root.locator('p').first().textContent();
+   await root.locator('#more').click();
+   assert.notEqual(await root.locator('p').first().textContent(),first);
+   assert.deepEqual(await page.evaluate(()=>queries),[{topic:'labels',issue:'tip'}]);
+   await root.locator('#summary').click();
+   assert.match(await root.locator('p').first().textContent(),/2 registro/);
+   await root.locator('#close').click();
+   await page.evaluate(()=>{document.querySelector('#start').dataset.anePending='Treinamento aberto';});
+   await root.getByText('Vamos fazer agora?',{exact:true}).waitFor();
+   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'yellow');
+   assert.equal(await root.locator('#personal button').count(),1);
+   await root.getByText(/Treinamento aberto/).click();
+   assert.equal(await page.evaluate(()=>opened),1);
+   await page.evaluate(()=>window.stop());
+   await page.evaluate(()=>{
+    window.end=Luna.mountLuna({uid:'example',mode:'team',route:'home',active:()=>true,available:()=>true,
+     personal:()=>({items:[]}),readActivities:async()=>[{id:'survey',title:'Minha pesquisa',open:()=>opened++}]});
+   });
+   await root.getByText(/Minha pesquisa/).waitFor();
+   await root.getByText(/Minha pesquisa/).click();
+   assert.equal(await page.evaluate(()=>opened),2);
+   await page.close();
+  }
+ }finally{await browser.close();}
+});

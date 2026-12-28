@@ -19,7 +19,7 @@ p{margin:10px 7px;overflow-wrap:anywhere}
  #personal button:disabled{cursor:default;color:#586877}
  #personal button{border-radius:10px;background:#dcecf4;min-height:42px;width:100%;padding:7px;margin-top:4px}#personal p{margin:4px 2px 8px}#actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 #actions button{min-height:40px;flex:auto;border-radius:11px;background:#e0eff6;padding:7px 10px;font-size:13px}
-#actions #more{background:#006962;color:white}
+#bubble p[role=status]{white-space:pre-line;overflow-wrap:anywhere}#actions #more{background:#006962;color:white}
 #actions #preview{flex-basis:100%;background:linear-gradient(110deg,#103253,#006764);color:white}
 #examples{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
 #examples small{flex-basis:100%;display:block;text-align:center;color:#35546a;margin:3px 0 6px}
@@ -99,6 +99,6 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 <p role="status" aria-live="polite"></p>
 <strong id="invite" hidden>Vamos fazer agora?</strong>
 <div id="personal" hidden></div>
-<div id="actions"><button id="status" type="button" hidden>Minha situação</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="mute" type="button">Silenciar dicas</button></div>
+<div id="actions"><button id="status" type="button" hidden>Minha situação</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
 <div id="admin" hidden>Assessor para a equipe</div>
 </section></div>`;

@@ -732,6 +732,10 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     btn.dataset.progressColor=finished?'green':started?'yellow':'red';
     btn.setAttribute('aria-description',finished?'Concluído':started?'Em andamento':'Não iniciado');
     if(state.manage&&finished)detail=first?'Interação encerrada':'Ações finalizadas e resultado liberado';
+    if(!locked&&!done&&!state.manage&&!state.functionalOnly&&(first?!closed&&state.question?.closed!==true:state.released)){
+      btn.dataset.aneKey=period+(first?'|1':'|2');
+      btn.dataset.anePending=title.textContent+' · '+(first?'Fase I':'Fase II');
+    }
     btn.disabled=locked;
     btn.append(make('strong',label),make('span',detail));
     return btn;

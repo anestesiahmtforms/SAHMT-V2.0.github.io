@@ -12,7 +12,7 @@ export function exampleSituation(key,now=Date.now()){
 }
 
 export function situation({score,items}){
- const rows=(items||[]).slice().sort((a,b)=>a.dueAt-b.dueAt);
+ const rows=(items||[]).slice().sort((a,b)=>(a.dueAt??Infinity)-(b.dueAt??Infinity));
  const known=Array.isArray(items);
  const eligible=Number.isFinite(score?.points)&&Number.isFinite(score.maximum)&&score.maximum>0&&score.points<=score.maximum;
  const points=eligible?Math.max(0,Math.round(score.points*1e6)):0;
@@ -28,8 +28,8 @@ export function situation({score,items}){
   if(low)messages.push('Faltam '+number.format((Math.ceil(max*3/5)-points)/1e6)+' pontos para atingir 60% com a referência atual.');
  }else messages.push('Ainda não há comparação confirmada. Consulte Desempenho em Atividades.');
  if(!known)messages.push('Não foi possível confirmar as pendências.');
- else if(rows.length)messages.push(rows.length===1?'1 atividade obrigatória pendente.':rows.length+' atividades obrigatórias pendentes.');
+ else if(rows.length)messages.push(rows.length===1?'1 atividade pendente.':rows.length+' atividades pendentes.');
  else if(tone!=='green')messages.push('Nenhuma atividade obrigatória pendente.');
  return {tone,text:messages.join(' '),rows:rows.map(row=>({...row,
-  label:row.title+' · '+(row.late?'Prazo vencido':row.remaining<=48*3600000?'Vence em até 48 h':'Prazo')+' · '+date.format(row.dueAt)+' (Brasília)'}))};
+  label:!Number.isFinite(row.dueAt)?row.title:row.title+' · '+(row.late?'Prazo vencido':row.remaining<=48*3600000?'Vence em até 48 h':'Prazo')+' · '+date.format(row.dueAt)+' (Brasília)'}))};
 }

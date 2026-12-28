@@ -232,6 +232,7 @@ export function mountFunctionalEvaluation(host,{request,isCurrent=()=>true,requi
         const key=button.dataset.evaluationView;
         if(key==='self'&&data.selfEligible){
           const pending=data.tasks.some(task=>task.kind==='self');
+          if(pending){button.dataset.aneKey='functional-self-evaluation';button.dataset.anePending='Autoavaliação funcional';}
           if(pending||sent.has(key))button.dataset.progressColor=pending?(sent.has(key)?'yellow':'red'):'green';
         }
       }

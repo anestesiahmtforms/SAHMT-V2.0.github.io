@@ -79,3 +79,11 @@ O Quiz de Conhecimentos usa a entrada em Educação Continuada na FB. Ele abre o
 Nos cartões de atividades e suas pastas, use `data-progress-color` com `red` antes da primeira participação, `yellow` quando houver início e pendências e `green` após a conclusão. Para agrupar os cartões use `combinedProgress` de `src/activity-colors.js`. Uma pasta com três concluídos e um sem início fica amarela. Preserve os critérios de cada atividade e o perfil efetivo da sessão. Pontos recebidos, publicação e acesso ao conteúdo não comprovam conclusão. Na gestão use o encerramento previsto no próprio fluxo.
 
 O interruptor de acesso continua com o estado da pasta. Uma troca de acesso não altera os registros de participação. Reutilize a situação disponível na tela, sem iniciar leitura de pasta desativada. Para cartões sem situação disponível, não presuma conclusão. Mantenha os atalhos de consulta, ferramentas administrativas e os avisos de segurança com os estilos próprios.
+
+## Convites da ANE
+
+Ao confirmar pelo serviço do módulo que uma atividade está liberada e pendente para a pessoa da sessão, defina no botão de abertura `data-ane-pending` com o título e `data-ane-key` com uma chave estável da atividade e do período. Use o mesmo identificador da Comunicação quando houver uma convocação equivalente. Remova os atributos ao concluir, encerrar, trocar o perfil, entrar em modo de consulta ou perder a confirmação. Não marque botões de envio, ciência, pontuação ou publicação. O convite abre a tela e deixa a realização com o participante.
+
+O aviso de participação funciona sem convocação. Prazos obrigatórios, bloqueios e consequências de pontuação continuam sob as regras próprias da Central. A cor da pasta, isoladamente, não indica se a pessoa pode responder.
+
+Os resumos de Dicas usam apenas o acesso atual. Não inclua dados de pessoas ou registros no pedido remoto, limitado a tema e tipo de orientação. Teste uma pendência aberta, uma atividade fechada, uma concluída, troca de usuário e perda de acesso durante a consulta.

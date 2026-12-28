@@ -132,7 +132,7 @@ const indicatorHeading=(name,spec,indicatorView)=>{
   for(const [button,item] of targets){
    const label=button.querySelector('[data-hub-completion]');
    if(!item?.progress||(!parent&&!label)||button.disabled||!panelFolderAllowed(item.panel)||folderControls&&!folderControls.automatic(panelFolders[item.panel]))continue;
-   const show=value=>{
+   const show=(value,open)=>{
     if(parent){
      values.set(item.progress,value);
      if(values.size){
@@ -142,16 +142,20 @@ const indicatorHeading=(name,spec,indicatorView)=>{
      return;
     }
     button.dataset.activityCompletion=value;
+    button.dataset.aneKey=item.progress;
+    if(value==='complete'||open!==true)delete button.dataset.anePending;
+    else button.dataset.anePending=item.label;
     label.textContent=value==='complete'?'Concluído':value==='unanswered'?'Não iniciado':'Incompleto';
     label.classList.toggle('sr-only',value==='complete');
     label.hidden=false;
    };
    const cached=activityStatus.get(item.progress);
-   if(cached&&Date.now()-cached.checkedAt<60_000){show(cached.value);continue;}
-   void Promise.resolve().then(()=>current()&&readActivityProgress(item.progress,{isCurrent:current,signal})).then(value=>{
+   if(cached&&Date.now()-cached.checkedAt<60_000){show(cached.value,cached.open);continue;}
+   let open=true;
+   void Promise.resolve().then(()=>current()&&readActivityProgress(item.progress,{isCurrent:current,signal,onAvailability:value=>{open=value;}})).then(value=>{
     if(current()&&panelFolderAllowed(item.panel)&&['complete','incomplete','unanswered'].includes(value)){
-     activityStatus.set(item.progress,{value,checkedAt:Date.now()});
-     show(value);
+     activityStatus.set(item.progress,{value,open,checkedAt:Date.now()});
+     show(value,open);
     }
    }).catch(()=>{});
   }

@@ -1,3 +1,4 @@
+import {markFirstPhase} from './ane-indicators.js';
 import {localDateKey} from './schedule-date.js';
 
 export function combinedProgress(colors){
@@ -17,7 +18,7 @@ export function progressFor(rows,key,expected=[]){
 }
 
 const labels={red:'Não iniciado',yellow:'Em andamento',green:'Concluído'};
-export function installActivityColors(doc,getSession,read){
+export function installActivityColors(doc,getSession,read,readPhases){
   let scope,queue=false;
   const cache=new Map(),pending=new Map(),summaries=new Map();
   // Only reuse states seen in this session. Home must not open producers or poll paused folders.
@@ -48,6 +49,7 @@ export function installActivityColors(doc,getSession,read){
       reset();summaries.clear();scope=key;
       for(const button of doc.querySelectorAll('button[data-indicator-progress]')){
         delete button.dataset.progressColor;button.removeAttribute('aria-description');
+        markFirstPhase(button,[],null);
       }
     }
     if(uid&&session.status==='signed-in')paintSummaries();
@@ -58,6 +60,7 @@ export function installActivityColors(doc,getSession,read){
       if(!Number.isInteger(year)||year<2026||year>2099)continue;
       // Inactive folders never trigger a background request.
       if(button.closest('[data-folder-state="inactive"]')){
+        markFirstPhase(button,[],null);
         const snapshot=cache.get(year);
         const color=snapshot?progressFor(snapshot.rows,button.dataset.indicatorProgress,snapshot.expected):'red';
         button.dataset.progressColor=color;
@@ -72,6 +75,7 @@ export function installActivityColors(doc,getSession,read){
       const cached=cache.get(year);
       if(cached){
         for(const button of buttons){
+          markFirstPhase(button,cached.rows,cached.active);
           const color=progressFor(cached.rows,button.dataset.indicatorProgress,cached.expected);
           button.dataset.progressColor=color;
           button.setAttribute('aria-description',labels[color]);
@@ -84,7 +88,12 @@ export function installActivityColors(doc,getSession,read){
       pending.set(year,controller);
       void read(uid,year,controller.signal).then(({progress,expected})=>{
         if(controller.signal.aborted||!Array.isArray(progress)||getSession()?.user?.uid!==uid||getSession()?.accountMode!==session.accountMode)return;
-        cache.set(year,{rows:progress,expected,at:Date.now()});schedule();
+        const snapshot={rows:progress,expected,at:Date.now()};
+        cache.set(year,snapshot);schedule();
+        if(readPhases&&progress.length)return readPhases(uid,progress,controller.signal).then(active=>{
+          if(controller.signal.aborted||cache.get(year)!==snapshot||getSession()?.user?.uid!==uid)return;
+          snapshot.active=active;schedule();
+        });
       }).catch(()=>{}).finally(()=>{if(pending.get(year)===controller)pending.delete(year);});
     }
   }

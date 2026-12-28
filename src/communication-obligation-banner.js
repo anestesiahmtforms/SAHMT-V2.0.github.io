@@ -326,7 +326,7 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
   if(items.some(item=>!confirmedIds.has(item.id)))return null;
   return items.filter(item=>confirmedIds.has(item.id)&&!item.completed&&activityAvailable(item.activity)).map(item=>{
    const dueAt=dueFor(item);
-   return {id:item.id,title:item.activity.title,dueAt,remaining:dueAt-now,
+   return {id:item.id,activityId:item.activity.id,opened:item.id===activeId,title:item.activity.title,dueAt,remaining:dueAt-now,
     late:obligationDeadlinePassed(item,now,dueAt),unavailable:!!item.unavailable,
     open:()=>openActivity(item.id)};
   });

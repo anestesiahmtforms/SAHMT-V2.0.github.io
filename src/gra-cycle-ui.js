@@ -62,7 +62,9 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
    add('p',c.responded?'Sua participação foi registrada.':c.closedAt?'Interações encerradas.':'Consulta disponível.');
   }
   const available=c.releasedAt||c.manager&&c.result;
-  button('FASE II – PLANO DE AÇÃO E RESULTADOS',()=>second(c),c.ackAt?'green':available?'yellow':'red').disabled=!available;
+  const nextPhase=button('FASE II – PLANO DE AÇÃO E RESULTADOS',()=>second(c),c.ackAt?'green':available?'yellow':'red');
+  nextPhase.disabled=!available;
+  if(c.releasedAt&&!c.ackAt&&!c.blocked&&canInteract())nextPhase.dataset.anePending='Ciência da Fase II · '+c.protocols.join(' / ');
   if(!available)add('p','Fase II aguardando a gestão.');
   if(!c.manager)return;
   add('h4','Interações da equipe · '+c.responses.length);

@@ -3,7 +3,7 @@ import {registrationConvocationScope} from '../communication/obligations.js';
 import {announceRegistrationChange} from './registration-refresh.js';
 
 export const feSurveyEndpoint='https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/institutional-surveys';
-export async function callInstitutionalSurvey({uid,isCurrent,survey,action,response,affiliation,signal,authClient,includeCompletion=false,fetchImpl=fetch}) {
+export async function callInstitutionalSurvey({uid,isCurrent,survey,action,response,affiliation,signal,authClient,onAvailability,includeCompletion=false,fetchImpl=fetch}) {
   if(participationBlocked(uid)&&action==='SUBMIT')throw Error('Perfil sem participação em atividades pontuadas.');
   const auth=authClient||(await import('./firebase-auth.js')).auth;
   await auth?.authStateReady();
@@ -28,6 +28,7 @@ export async function callInstitutionalSurvey({uid,isCurrent,survey,action,respo
   const data=await result.json();
   if(!valid())throw Error('SURVEY_SESSION_CHANGED');
   if(action==='GET_PERFORMANCE'||action==='FK_AGGREGATE'||action==='ADMIN_PARTICIPATION')return data;
+  if(checkingProgress&&typeof data.completed==='boolean')onAvailability?.(data.unavailable!==true&&data.reason!=='SURVEY_CYCLE_CLOSED');
   if(checkingProgress&&typeof data.completed==='boolean')return {
     ...(includeCompletion?{cycle:input.cycle,completedAt:data.completed===true&&Number.isSafeInteger(data.completedAt)&&data.completedAt>0?data.completedAt:null}:{}),
     completed:data.completed, available:data.unavailable!==true||data.reason==='SURVEY_CYCLE_CLOSED'

@@ -51,7 +51,7 @@ export async function loadFunctionalResult({key,year,uid,subjectUid,administrato
 
 export const functionalResponseTopics=Object.freeze(['professionalRegistration','vaccination',...functionalSurveyTopics]);
 
-export async function loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent,onReceipt}){
+export async function loadFunctionalResponseStatus({key,uid,subjectUid,subjectGroup,administrator,faAuth,isCurrent,onReceipt,onAvailability}){
   if(subjectUid!==uid&&!administrator)return null;
   // Share only the participation receipt. Answers, files and other users never enter the score card.
   const finish=(status,cycle,completedAt)=>{
@@ -60,7 +60,7 @@ export async function loadFunctionalResponseStatus({key,uid,subjectUid,subjectGr
   };
   if(functionalSurveyTopics.includes(key)){
     const own=subjectUid===uid;
-    const result=await callInstitutionalSurvey({uid,isCurrent,authClient:faAuth,survey:key,includeCompletion:Boolean(onReceipt),
+    const result=await callInstitutionalSurvey({uid,isCurrent,authClient:faAuth,survey:key,onAvailability,includeCompletion:Boolean(onReceipt),
       action:own?'OBLIGATION_STATUS':'ADMIN_PARTICIPATION'});
     const completed=own
       ?(result.available===true?result.completed:null)
