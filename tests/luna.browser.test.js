@@ -144,3 +144,35 @@ for(const engine of [chromium,webkit])test('ANE · prévia privada na Home, sem 
   }
  }finally{await browser.close();}
 });
+
+for(const engine of [chromium,webkit])test('ANE · 15 segundos ou mais nas dicas e alertas automáticos, leitura manual sem limite · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const page=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce'});
+  await page.clock.install({time:new Date('2026-12-28T12:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-12-28T12:01:00Z'));
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  const bubble=page.locator('[data-luna] #bubble');
+  for(const route of ['labels','home']){
+   await page.evaluate(route=>{
+    window.stopCase?.();
+    window.stopCase=Luna.mountLuna({uid:'test',mode:'team',route,active:()=>true,available:()=>true,
+     personal:()=>({items:[{title:'Treinamento da equipe',id:'a1',dueAt:Date.now()+86400000,remaining:86400000,late:false}],score:{points:10,maximum:40}})});
+   },route);
+   await page.clock.runFor(route==='home'?4600:1600);
+   assert.ok(await bubble.isVisible());
+   const words=await bubble.locator('p,#personal button').evaluateAll(rows=>
+    rows.map(r=>r.textContent).join(' ').split(/\s+/).filter(w=>/[a-z0-9]/i.test(w)).length);
+   const duration=route==='home'?15000+(words-25)*500:15000;
+   if(route==='home')assert.ok(duration>15000);
+   await page.clock.runFor(duration-1);
+   assert.ok(await bubble.isVisible());
+   await page.clock.runFor(1);
+   assert.ok(await bubble.isHidden());
+   await page.locator('[data-luna] #mascot').evaluate(b=>b.click());
+   await page.clock.runFor(30000);
+   assert.ok(await bubble.isVisible());
+  }
+ }finally{await browser.close();}
+});

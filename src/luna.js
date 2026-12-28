@@ -157,10 +157,10 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
   mute.textContent=prefs.muted?'Ativar dicas':'Silenciar dicas';
   panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
   if(!motion.matches)flight=injectBubble(host,panel);
-  if(automatic)timer=setTimeout(close,12000);
+  if(automatic)startReading();
  }
  status.onclick=async()=>{
-  clearTimeout(timer);
+  stopReading();
   if(!personal?.()||!valid()||!available())return;
   if(!personal().score&&readScore){
    homeRead=true;
@@ -202,7 +202,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
  function close(){
   if(examples){examples.hidden=true;preview.hidden=true;}
   clearTimeout(reminder);reminder=null;checking?.abort();checking=null;status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;
-  cancelFlight();clearTimeout(timer);clearTimeout(arrival);query?.abort();query=null;
+  cancelFlight();stopReading();clearTimeout(arrival);query?.abort();query=null;
   if(topic)tone('green');
   panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent='Dicas';
  }
@@ -219,10 +219,10 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
   wrap.classList.remove('spray');panel.hidden=false;mascot.setAttribute('aria-expanded','true');
   position();wrap.classList.add('spray');
   if(!motion.matches)flight=injectBubble(host,panel);
-  if(!manual)timer=setTimeout(close,7800);
+  if(!manual)startReading();
  }
  async function ask(){
-  clearTimeout(timer);
+  stopReading();
   if(!valid()||!available()||query)return;
   cancelFlight();tone('blue');
   const token=topic+':'+issue;
@@ -310,7 +310,27 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
  mascot.onlostpointercapture=()=>{drag=null;};
  mascot.onclick=e=>{if(e.detail&&skipClick)return;if(panel.hidden)show('tip',null,true);else close();};
  find('#close').onclick=()=>{close();mascot.focus();};
- panel.onfocusin=()=>clearTimeout(timer);
+ // Only automatic tips expire. A tap or keyboard focus keeps the tip open.
+ let readingTime=0;
+ function stopReading(){
+  clearTimeout(timer);
+  readingTime=0;
+ }
+ function restartReading(){
+  clearTimeout(timer);
+  if(readingTime&&!panel.hidden&&!panel.matches(':hover'))timer=setTimeout(close,readingTime);
+ }
+ function startReading(){
+  const text=[find('p'),...details.children].map(el=>el.textContent).join(' ');
+  const words=text.split(/\s+/).filter(word=>/[\p{L}\p{N}]/u.test(word)).length;
+  readingTime=15000+Math.max(0,words-25)*500;
+  restartReading();
+ }
+ panel.addEventListener('pointerenter',()=>clearTimeout(timer),{signal});
+ panel.addEventListener('pointerleave',restartReading,{signal});
+ panel.addEventListener('scroll',restartReading,{passive:true,signal});
+ panel.addEventListener('pointerdown',stopReading,{signal});
+ panel.onfocusin=stopReading;
  review.onclick=()=>{const target=field;close();position();if(target?.isConnected)target.focus();};
  more.onclick=ask;
  mute.onclick=()=>{prefs.muted=!prefs.muted;close();mascot.focus();};
