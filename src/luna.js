@@ -1,6 +1,6 @@
 import {pendingOnScreen,mergePending,pendingChange} from './ane-pending.js';
 import {situation,exampleSituation} from './ane-situation.js';
-import {topics,issues,extraTips} from './luna-topics.js';
+import {topics,issues,extraTips,participantTip} from './luna-topics.js';
 import {injectBubble} from './luna-stream.js';
 import {injectWeek} from './luna-week.js';
 import {lunaView} from './luna-view.js';
@@ -69,7 +69,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  const moreLabel=more.textContent;
  const controller=new AbortController(),{signal}=controller;
  const valid=()=>!signal.aborted&&active();
- let current,topic,issue,field,timer,arrival,query,drag,skipClick,raf;
+ let current,topic,issue,field,arrival,query,drag,skipClick,raf;
  const dialogs=[];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
  let flight;
@@ -120,7 +120,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   host.style.setProperty('--tail-y',above?'1':'-1');
  }
  const details=find('#personal'),status=find('#status'),invite=find('#invite');
- let reminder,checking,homeRead=false,invitations;
+ let reminder,checking,homeRead=false,invitations,entryTip=false;
  let discovered=[],lookup;
  const shownInvitations=new Set();
  async function discover(){
@@ -269,10 +269,10 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   status.hidden=!pending||!!trial;
   panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
   if(!motion.matches)flight=injectBubble(host,panel);
-  if(automatic)startReading();
+
  }
  status.onclick=async()=>{
-  stopReading();
+  entryTip=false;
   if(!personal?.()||!valid()||!available())return;
   if(!personal().score&&readScore){
    homeRead=true;
@@ -292,12 +292,18 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    if(!valid()||!available()||document.hidden||!host.isConnected||!current)return;
    const rows=mine()?.items?.filter(item=>!item.unavailable&&!item.opened&&typeof item.open==='function')||[];
    if(!panel.hidden&&find('header').textContent==='ANE · Atividades pendentes'){
-    if(!rows.length||rows.length!==details.children.length||rows.some((r,i)=>details.children[i].dataset.id!==r.id))close();
-    else return;
+    if(!rows.length){
+     shownInvitations.clear();
+     if(mine())displayStatus();else show('tip',null,true);
+     return;
+    }
+    if(rows.length!==details.children.length||rows.some((r,i)=>details.children[i].dataset.id!==r.id))
+     displayStatus(true,null,rows);
+    return;
    }
    if(!rows.length){if(trial)close();shownInvitations.clear();return;}
    if(drag||document.activeElement?.matches('input,textarea,select')||
-       document.querySelector('[data-obligation-banner][data-blocking=true]')||!panel.hidden&&(!readingTime||field))return;
+       document.querySelector('[data-obligation-banner][data-blocking=true]')||!panel.hidden&&!entryTip)return;
    const stamp='pending:'+route+':'+topic+':'+rows.map(r=>r.id+'-'+(r.dueAt||'')+'-'+!!r.late).sort().join('|');
    if(shownInvitations.has(stamp))return;
    shownInvitations.add(stamp);
@@ -310,7 +316,9 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(!panel.hidden&&find('header').textContent==='ANE · Minha situação'){
    const data=mine();
    const next=data&&situation(data);
-   if(!next||next.text!==find('p').textContent||next.rows.some((r,i)=>!details.children[i]?.textContent.startsWith(r.label)))close();
+   if(!next)show('tip',null,true);
+   else if(next.text!==find('p').textContent||next.rows.length!==details.children.length||
+     next.rows.some((r,i)=>!details.children[i]?.textContent.startsWith(r.label)))displayStatus();
   }
   if(!(route==='home'&&current===document.body||topic==='performance')||reminder)return;
   reminder=setTimeout(async()=>{
@@ -336,7 +344,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   summary.hidden=true;summary.disabled=false;summarized=false;offset=0;
   if(examples){examples.hidden=true;preview.hidden=true;}
   clearTimeout(invitations);clearTimeout(reminder);reminder=null;checking?.abort();checking=null;status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;invite.hidden=true;invite.onclick=null;
-  cancelFlight();stopReading();clearTimeout(arrival);query?.abort();query=null;
+  cancelFlight();entryTip=false;clearTimeout(arrival);query?.abort();query=null;
   if(topic)tone('green');
   panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent=moreLabel;
  }
@@ -351,13 +359,15 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
 
   panel.hidden=false;mascot.setAttribute('aria-expanded','true');position();
   if(!motion.matches)flight=injectBubble(host,panel);
-  if(!manual){startReading();scheduleInvitations();}
+  entryTip=!manual&&code==='tip';
+  panel.scrollTop=0;
+  if(!manual)scheduleInvitations();
  }
  let summarized=false,offset=0;
  const hasSummary=()=>readSummary&&issue==='tip'&&['checklist','labels','events','schedule'].includes(topic)&&
    (route===topic||route==='schedule'&&topic==='events');
  async function ask(refresh=false){
-  stopReading();
+  entryTip=false;
   if(!valid()||!available()||query)return;
   cancelFlight();tone('blue');
   const token=topic+':'+issue;
@@ -387,7 +397,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    if(!prefs.tips.has(token)&&offset===0){
     const response=await untilClosed(request({topic,issue},job.signal));
     if(!current()||job.signal.aborted||typeof response?.tip!=='string'||!response.tip.trim())throw Error();
-    prefs.tips.set(token,response.tip.trim());
+    prefs.tips.set(token,participantTip(response.tip,topic));
    }
    const candidates=[prefs.tips.get(token),...guidance].filter(Boolean);
    const previous=find('p').textContent;
@@ -410,14 +420,15 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  }
  function sync(){
   if(!valid())return destroy();
+  if(document.hidden)return;
   const opened=[...document.querySelectorAll('dialog[open]')];
   for(let i=dialogs.length-1;i>=0;i--)if(!opened.includes(dialogs[i]))dialogs.splice(i,1);
   for(const d of opened)if(!dialogs.includes(d))dialogs.push(d);
   const parent=dialogs.at(-1)||document.body;
-  const blocked=parent.matches('.required-app-update,[data-obligation],.startup-logo')||document.hidden||(!available()&&!admin);
+  const blocked=parent.matches('.required-app-update,[data-obligation],.startup-logo')||(!available()&&!admin);
   const next=topicFor(route,parent===document.body?'':parent.querySelector('h1,h2,h3,[role=heading],header')?.textContent||'');
   if(!blocked&&parent===current&&next===topic&&host.parentElement===parent){
-   if(field&&!field.isConnected)close();
+   if(field&&!field.isConnected)show('tip',null,true);
    return;
   }
   lookup?.abort();discovered=[];close();host.remove();current=null;
@@ -445,7 +456,9 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    if(e.type==='invalid'&&field&&field!==el&&!panel.hidden&&issueFor(field))return;
    show(code,el);
    if(e.type==='invalid')tone('red');
-  }else if(!panel.hidden&&(!field||el===field)&&!code)close();
+  }else if(!panel.hidden&&field===el&&!code){
+   show('tip',null,true);
+  }
  }
  function destroy(){
   lookup?.abort();close();controller.abort();observer.disconnect();cancelAnimationFrame(raf);host.remove();
@@ -460,15 +473,18 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   raf=requestAnimationFrame(()=>{raf=0;sync();});
  });
  observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-invalid','data-ane-pending','data-activity-state','disabled','hidden','data-folder-state']});
- document.addEventListener('visibilitychange',sync,{signal});
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)return;
+  sync();
+  if(!signal.aborted)schedulePersonal();
+ },{signal});
  document.addEventListener('focusout',scheduleInvitations,{signal});
  for(const event of ['communication:activity-completed','online'])window.addEventListener(event,()=>void discover(),{signal});
  window.addEventListener('resize',()=>{cancelFlight();position();},{signal});
  for(const name of ['invalid','change','focusout','input'])document.addEventListener(name,check,{capture:true,signal});
- document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!panel.hidden){e.preventDefault();e.stopPropagation();close();mascot.focus();}
- },{capture:true,signal});
- document.addEventListener('pointerdown',e=>{if(e.target!==host&&!panel.hidden)close();},{capture:true,signal});
+ // A click on the page, typing or pressing Escape is not a dismissal.
+ panel.addEventListener('pointerdown',()=>{entryTip=false;},{signal});
+ panel.onfocusin=()=>{entryTip=false;};
  mascot.onpointerdown=e=>{
   cancelFlight();const r=host.getBoundingClientRect();skipClick=false;
   drag={x:e.clientX,y:e.clientY,left:r.left,top:r.top};mascot.setPointerCapture(e.pointerId);
@@ -480,28 +496,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  mascot.onlostpointercapture=()=>{drag=null;};
  mascot.onclick=e=>{if(e.detail&&skipClick)return;if(panel.hidden)show('tip',null,true);else close();};
  find('#close').onclick=()=>{close();mascot.focus();};
- // Only automatic tips expire. A tap or keyboard focus keeps the tip open.
- let readingTime=0;
- function stopReading(){
-  clearTimeout(timer);
-  readingTime=0;
- }
- function restartReading(){
-  clearTimeout(timer);
-  if(readingTime&&!panel.hidden&&!panel.matches(':hover'))timer=setTimeout(close,readingTime);
- }
- function startReading(){
-  const text=[find('p'),...(invite.hidden?[]:[invite]),...details.children].map(el=>el.textContent).join(' ');
-  const words=text.split(/\s+/).filter(word=>/[\p{L}\p{N}]/u.test(word)).length;
-  readingTime=15000+Math.max(0,words-25)*500;
-  restartReading();
- }
- panel.addEventListener('pointerenter',()=>clearTimeout(timer),{signal});
- panel.addEventListener('pointerleave',restartReading,{signal});
- panel.addEventListener('scroll',restartReading,{passive:true,signal});
- panel.addEventListener('pointerdown',stopReading,{signal});
- panel.onfocusin=stopReading;
- review.onclick=()=>{const target=field;close();position();if(target?.isConnected)target.focus();};
+ review.onclick=()=>{if(field?.isConnected)field.focus();};
  more.onclick=()=>{
   if(find('header').textContent==='ANE · Atividades pendentes')show('tip',null,true);
   void ask();

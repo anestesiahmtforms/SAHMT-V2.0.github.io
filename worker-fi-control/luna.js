@@ -1,4 +1,4 @@
-import {topics,issues} from '../src/luna-topics.js';
+import {topics,issues,participantTip} from '../src/luna-topics.js';
 import {fiError} from './store.js';
 
 export async function advise({actor,input,guard,budget,model}){
@@ -17,7 +17,7 @@ export async function advise({actor,input,guard,budget,model}){
   const tip=result.data?.tip;
   if(typeof tip!=='string'||!tip.trim()||tip.length>280||/https?:|www\.|@|[<>]/i.test(tip))throw Error();
   await guard.recheck();
-  return {tip:tip.trim()};
+  return {tip:participantTip(tip,topic)};
  }catch(error){usage??=error.usage;throw fiError('FI_AI_UNAVAILABLE');}
  finally{await budget.settle(ticket,usage).catch(()=>{});}
 }

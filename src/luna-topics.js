@@ -1,21 +1,21 @@
 // Apenas instruções públicas de navegação. Nenhum valor digitado compõe o contexto enviado.
 export const topics=Object.freeze({
- home:['Home','Toque em mim para ver uma dica da tela atual. Você pode me arrastar para outro canto.'],
- schedule:['Escala','Antes de liberar, confira a data, a sigla e o turno. Pessoas com nomes parecidos podem estar em horários diferentes.'],
- checklist:['Checklist','Confira a estação e o dia. Se você substituiu o escalado, confira quem ficará registrado como responsável pela conferência.'],
- labels:['Etiquetas','Confira o tipo de etiqueta, a data e o valor antes de confirmar. Se a conexão falhar, consulte o histórico antes de repetir.'],
- occurrences:['Ocorrências','Descreva o que aconteceu e o que já foi feito. Evite nomes e separe o que você observou das possíveis causas.'],
- gra:['Análise de ocorrências','Procure a ocorrência pelo mês de registro. Antes de liberar a Fase I, confira se os relatos agrupados admitem a mesma ação preventiva.'],
- indicators:['Indicadores','Confira o período do gráfico antes de comparar resultados. Um mês sem lançamento pode aparecer zerado.'],
- phase:['Interação da equipe','Leia a análise antes de responder. No compromisso pessoal, descreva uma mudança que você pode fazer e como acompanhará o resultado.'],
- performance:['Desempenho','Consulte o histórico da atividade antes de refazê-la. A nota de uma contribuição pode depender da avaliação do gestor.'],
- surveys:['Pesquisas','Confira o período da pesquisa e revise as respostas antes de enviar. Evite dados pessoais em comentários livres.'],
- communication:['Comunicação','Confira o público escolhido e o prazo antes do envio. Um aviso obrigatório pode alcançar todo o grupo selecionado.'],
- people:['Pessoas','Confira o cadastro e o perfil selecionados antes de alterar permissões. Desativar atividades pontuadas pode apagar participações.'],
- training:['Educação continuada','Confira o material e o período da atividade. Antes de sair, verifique se a conclusão ficou registrada.'],
- management:['Gestão','Ao definir uma ação, registre o responsável, o prazo e como será possível verificar o resultado.'],
- events:['Eventos','Confira as datas de início e término e a lista de participantes antes de confirmar.'],
- documents:['Documentos','Confira a versão, o período e o arquivo escolhido antes de publicar.'],
+ home:['Home','Na tela inicial, toque na pasta da atividade que você quer fazer. Se eu avisar de uma pendência, toque no nome dela para abrir.'],
+ schedule:['Escala','Confira seu nome, o dia e o turno na escala. Se houve uma troca, veja se o novo horário já aparece para você.'],
+ checklist:['Checklist','Confira a estação e o dia antes de registrar sua checagem. Se estiver substituindo um colega, veja se o seu nome aparece na conferência.'],
+ labels:['Etiquetas','Antes de confirmar a etiqueta, confira o tipo, a data e o valor. Se a conexão cair, procure seu registro no histórico antes de repetir.'],
+ occurrences:['Ocorrências','Conte o que você observou e o que já fez. Evite nomes e deixe claro quando algo for apenas uma hipótese.'],
+ gra:['Análise de ocorrências','Leia o relato e escolha a medida que você considera mais útil para evitar que a situação se repita. Depois, diga o que você vai fazer na sua rotina.'],
+ indicators:['Indicadores','Veja qual período o gráfico cobre e o que está sendo medido. Antes de interpretar um zero, confira se há dados daquele período.'],
+ phase:['Interação da equipe','Leia a análise e confira os resultados antes de responder. No compromisso pessoal, descreva uma mudança que você consegue fazer na rotina.'],
+ performance:['Desempenho','Confira as datas e as atividades no seu histórico. Se uma contribuição ainda estiver em avaliação, a nota pode aparecer depois.'],
+ surveys:['Pesquisas','Confira o período da pesquisa e revise suas respostas antes de enviar. Evite dados pessoais nos comentários.'],
+ communication:['Comunicação','Leia o aviso até o fim. Veja se ele pede uma resposta, uma confirmação de leitura ou a realização de uma atividade.'],
+ people:['Pessoas','Confira se o seu nome, a sua sigla e o seu grupo estão corretos no cadastro. Se notar alguma diferença, peça a correção.'],
+ training:['Educação continuada','Leia o material e confira o período da atividade. Antes de sair, veja se sua conclusão ficou registrada.'],
+ management:['Gestão','Veja se há uma atividade atribuída a você. Confira o prazo e o que precisa entregar antes de começar.'],
+ events:['Eventos','Confira o dia, o horário e o local do evento. Veja se você está na escala desse período.'],
+ documents:['Documentos','Confira a versão e a data do documento. Depois de ler, veja se precisa registrar sua ciência.'],
  general:['SAHMT','Antes de confirmar, confira a data e os campos obrigatórios. Se tiver dúvida sobre um registro anterior, consulte o histórico.']
 });
 export const issues=Object.freeze({
@@ -30,21 +30,32 @@ export const issues=Object.freeze({
 
 // Independent of the optional remote tip. Keep all record values on this device.
 export const extraTips={
- home:['Em Minha situação, abra uma atividade pendente pelo nome para realizá-la.','Em Funcional, consulte Desempenho em Atividades e abra o seu histórico para conferir os créditos.'],
- checklist:['Antes de conferir o dia, veja quais arsenais ainda estão sem checagem confirmada.','Se houver uma não conformidade, registre o que encontrou e confira a sincronização antes de repetir a checagem.'],
- schedule:['Confirme o dia selecionado na escala antes de consultar o responsável. O resumo da ANE usa a data de hoje.','Confira se houve troca de turno antes de liberar uma sigla.'],
- labels:['Abra o relatório mensal de Etiquetas e toque em Dicas para consultar os totais do período selecionado.','Se uma etiqueta estiver aguardando sincronização, confirme o envio no histórico antes de fazer outro registro.'],
- events:['Compare o dia do evento com a escala antes de confirmar os participantes.','No relatório mensal, verifique se ainda há registros para carregar antes de usar os totais.'],
- occurrences:['Confira o mês do registro para localizar o relato na análise.','Revise o relato e retire informações que identifiquem pacientes antes de enviar.'],
- gra:['Veja se a ação que você escolheu pode prevenir a situação descrita.','No compromisso pessoal, explique em que momento da rotina você vai mudar sua conduta.'],
- indicators:['Confira a unidade do gráfico e compare períodos de mesma duração.','Na Fase I, confira se enviou também o compromisso pessoal. A Fase II aguarda a liberação dos resultados.'],
- phase:['Antes de confirmar cada alternativa, volte ao gráfico que sustenta a sua escolha.','Relacione seu compromisso a um problema da análise e diga como vai perceber a melhora.'],
- performance:['Abra seu nome na classificação para conferir as atividades e as datas dos lançamentos.','A posição muda conforme a pontuação do seu grupo. Verifique também a data do último crédito no histórico.'],
- surveys:['Antes de fechar, procure a confirmação do envio.','Se você começou e ainda não enviou, confira se ficou alguma pergunta obrigatória em branco.'],
- communication:['Confira se o aviso deve chegar a todos os grupos ou apenas a um deles.','Para um compromisso com prazo, confira o dia e o horário indicados na mensagem.'],
- people:['Confirme o nome e a sigla antes de editar o cadastro.','Revise o grupo e as permissões de acesso antes de salvar uma alteração.'],
- training:['Além da leitura, veja se há um questionário para concluir o treinamento.','Se a atividade continuar parcial, confira o resultado do teste e as etapas que faltam.'],
- management:['Ao registrar uma meta, indique como medir o resultado e quando revisar o progresso.','Confira o andamento e o prazo de cada ação antes de fechar o período.'],
- documents:['Veja se existe uma revisão mais recente antes de usar o arquivo.','Após a leitura, verifique se este documento pede uma confirmação de ciência.'],
- general:['Confira se o período escolhido é o da atividade que pretende realizar.','Antes de sair, aguarde a confirmação do registro. Se a conexão cair, consulte o histórico antes de reenviar.']
+ home:['Você pode me arrastar para outro canto. Para fechar o balão, toque no X ou na seringa.','Toque em +DICAS para ver outras orientações sobre a tela em que você está.'],
+ checklist:['Toque em +DICAS para ver quais arsenais ainda estão sem checagem confirmada e quem está escalado para a conferência.','Se sua checagem ainda não apareceu, confira a conexão e consulte o relatório do dia antes de repetir o registro.'],
+ schedule:['Confira o dia selecionado antes de consultar sua escala. O resumo do Checklist mostra quem está escalado hoje.','Se a sua sigla aparecer mais de uma vez, confira o horário e o local de cada turno.'],
+ labels:['No relatório de Etiquetas, escolha o mês e toque em +DICAS para conferir os totais do período.','Se uma etiqueta estiver aguardando sincronização, veja se o envio foi confirmado no histórico antes de registrá-la outra vez.'],
+ events:['Antes de confirmar presença, veja se o evento coincide com seu turno.','Para localizar um registro, confira se o mês selecionado é o mesmo em que o evento ocorreu.'],
+ occurrences:['Para acompanhar um relato, procure o mês em que você o registrou no app.','Antes de enviar, releia o relato e retire informações que possam identificar pacientes.'],
+ gra:['Na hora de escolher uma ação, pense em qual delas ajudaria mais na situação descrita.','No seu compromisso, conte em que momento da rotina você vai agir de forma diferente.'],
+ indicators:['Compare resultados de períodos de mesma duração e veja o que mudou.','Na Fase I, confira se você enviou seu compromisso pessoal. Na Fase II, leia os resultados antes de registrar sua ciência.'],
+ phase:['Antes de confirmar a resposta, volte ao trecho da análise que sustenta a sua escolha.','Escolha um problema citado na análise e conte como você vai perceber se a sua mudança ajudou.'],
+ performance:['Em Desempenho em Atividades, toque no seu nome na classificação para consultar os seus lançamentos.','Para conferir um crédito, procure o nome da atividade e a data no seu histórico antes de refazê-la.'],
+ surveys:['Antes de sair, veja se apareceu a confirmação do envio das suas respostas.','Se não conseguir concluir, confira se alguma pergunta obrigatória ficou em branco.'],
+ communication:['Ao receber um convite, confira a data e o horário antes de confirmar sua participação.','Se o aviso indicar um prazo, confira até quando você pode responder e se precisa concluir outra etapa.'],
+ people:['Se houver nomes parecidos, use a sua sigla para conferir se abriu o cadastro certo.','Confira seu e-mail de acesso antes de procurar os registros da sua conta.'],
+ training:['Depois da leitura, veja se há um questionário para concluir o treinamento.','Se a atividade continuar parcial, confira o resultado do teste e as etapas que faltam.'],
+ management:['Abra sua atividade e leia a descrição. Veja se você precisa anexar algum comprovante.','Depois de registrar sua participação, confira se ficou alguma etapa pendente para você.'],
+ documents:['Antes de usar uma cópia salva, confira se existe uma versão mais recente no app.','Se o documento pedir confirmação de leitura, confira se a sua ciência ficou registrada.'],
+ general:['Confira se o período escolhido é o da atividade que você pretende realizar.','Antes de sair, aguarde a confirmação do registro. Se a conexão cair, consulte o histórico antes de reenviar.']
 };
+
+// Keep the same participant-facing rules for every profile, including team preview.
+// An out-of-scope suggestion falls back to a reviewed tip for this screen.
+export function participantTip(value,topic){
+ const text=typeof value==='string'?value.trim():'';
+ const normalized=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const management=/\b(?:administr\w*|gestor\w*|gestao|gerenc\w*|coordena\w*|supervis\w*|permisso\w*|permissao|credencia\w*|privilegio\w*|aprova\w*|aprove\w*|desativ\w*|ativar|ative|liber\w*|publi(?:c|qu)\w*|configur\w*|encerr\w*|pontue\w*|pontuar\w*|convoc\w*|atribua\w*|dispar\w*|habilit\w*|destinatari\w*|autorize\w*|deleg\w*)\b/;
+ const staffAction=/\b(?:dar|aplicar|definir|alterar|lancar|distribuir|conceder|defina|altere|lance|aplique|distribua|conceda|edite|escolha|selecione|ajuste|monte|envie|escalar|escale|avaliar|avalie|crie|criar|excluir|exclua|remova|bloqueie|feche|finalize)\b.{0,60}\b(?:nota|notas|pontos|pontuacao|meta|metas|escalas?|prazos?|grupos?|turmas?|usuarios?|colaboradores?|equipes?|acessos?|publico|responsaveis|responsavel|convites?|avisos?|fases?|indicadores?|banners?|pastas?|participantes?|campanhas?)\b/;
+ if(!text||text.length>280||/https?:|www\.|@|[<>]/i.test(text)||management.test(normalized)||staffAction.test(normalized))return (extraTips[topic]||extraTips.general)[0];
+ return text;
+}

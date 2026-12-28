@@ -38,12 +38,14 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   const b=await root.locator('section').boundingBox();
   assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=width&&b.y+b.height<=800);
   await root.locator('#review').click();
+  assert.ok(await root.locator('#bubble').isVisible());
   assert.equal(await page.evaluate(()=>document.activeElement.tagName),'INPUT');
   await page.fill('input','');await page.press('input','Tab');
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'yellow');
   await page.evaluate(()=>document.querySelector('form').checkValidity());
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'red');
   await page.fill('input','2');
+  assert.ok(await root.locator('#bubble').isVisible());
   await page.evaluate(()=>document.querySelector('dialog').close());
   await page.locator('body > [data-luna]').waitFor();
   await page.evaluate(()=>{
@@ -185,7 +187,7 @@ for(const engine of [chromium,webkit])test('ANE · prévia privada na Home, sem 
  }finally{await browser.close();}
 });
 
-for(const engine of [chromium,webkit])test('ANE · 15 segundos ou mais nas dicas e alertas automáticos, leitura manual sem limite · '+engine.name(),async()=>{
+for(const engine of [chromium,webkit])test('ANE · balão permanece até tocar no X ou na seringa · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
   const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
@@ -207,17 +209,27 @@ for(const engine of [chromium,webkit])test('ANE · 15 segundos ou mais nas dicas
    assert.ok(tail&&tail.x>=0&&tail.x+tail.width<=390);
    if(route==='home')assert.ok(icon.y+icon.height<tail.y&&tail.y+tail.height>=box.y);
    else assert.ok(box.y+box.height>=tail.y&&tail.y+tail.height<icon.y);
-   const words=await bubble.locator('p,#invite:visible,#personal button').evaluateAll(rows=>
-    rows.map(r=>r.textContent).join(' ').split(/\s+/).filter(w=>/[a-z0-9]/i.test(w)).length);
-   const duration=route==='home'?15000+(words-25)*500:15000;
-   if(route==='home')assert.ok(duration>15000);
-   await page.clock.runFor(duration-1);
+   await page.clock.runFor(120000);
    assert.ok(await bubble.isVisible());
-   await page.clock.runFor(1);
+   await page.evaluate(()=>{
+    const field=document.createElement('input');
+    document.body.append(field);
+    field.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    field.focus();field.value='exemplo';
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    field.blur();
+    field.remove();
+   });
+   await page.keyboard.press('Escape');
+   assert.ok(await bubble.isVisible());
+   await bubble.locator('#close').evaluate(b=>b.click());
    assert.ok(await bubble.isHidden());
-   await page.locator('[data-luna] #mascot').evaluate(b=>b.click());
-   await page.clock.runFor(30000);
+   const mascot=page.locator('[data-luna] #mascot');
+   await mascot.evaluate(b=>b.click());
+   await page.clock.runFor(120000);
    assert.ok(await bubble.isVisible());
+   await mascot.evaluate(b=>b.click());
+   assert.ok(await bubble.isHidden());
   }
  }finally{await browser.close();}
 });
@@ -319,7 +331,7 @@ for(const engine of [chromium,webkit])test('ANE · convite privado usa o alerta 
 
 
 // Run the real Checklist profile loader and the ANE mount block with a slow, local profile.
-for(const engine of [chromium,webkit])test('ANE · o perfil do Checklist chega antes da dica e ela permanece pelo tempo de leitura · '+engine.name(),async()=>{
+for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o perfil e permanece aberta até o fechamento manual · '+engine.name(),async()=>{
  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
  const mount=main.slice(main.indexOf('  const requestedRoute = currentRoute();'),main.indexOf("  if (!authLimited && requestedRoute.startsWith('modulo/')"));
  const loader=main.slice(main.indexOf("let checklistProfileLoadUid = ''"),main.indexOf('watchSession(next=>'));
@@ -352,9 +364,9 @@ for(const engine of [chromium,webkit])test('ANE · o perfil do Checklist chega a
   await page.clock.runFor(1600);
   assert.ok(await bubble.isVisible());
   assert.match(await bubble.locator('p').textContent(),/Confira a estação/);
-  await page.clock.runFor(14999);
+  await page.clock.runFor(120000);
   assert.ok(await bubble.isVisible());
-  await page.clock.runFor(1);
+  await page.locator('[data-luna] #mascot').evaluate(b=>b.click());
   assert.ok(await bubble.isHidden());
   assert.ok(await page.locator('[data-luna] #tail').isHidden());
  }finally{await browser.close();}
