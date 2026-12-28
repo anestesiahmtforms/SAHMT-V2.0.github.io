@@ -1,4 +1,5 @@
 import {occurrenceProtocol} from './occurrence-schema.js';
+import {renderGraEvent} from './gra-event-ui.js';
 
 function watchDraft({parts,save,notice,retry,active,signal}){
  let dirty=false,task,timer;
@@ -217,15 +218,15 @@ export function prepareGraMonth({getSignal,period,title,entries,render,body,requ
    state.version=result.version;
   }});
   const inputs=[];
-  function field(label,obj,k,max){
-   const box=add('label',label),input=add('textarea','',box);
+  function field(label,obj,k,max,parent=root){
+   const box=add('label',label,parent),input=add('textarea','',box);
    input.value=obj[k];input.maxLength=max;input.rows=Math.min(14,Math.max(3,Math.ceil(input.value.length/48)));
    input.oninput=()=>{obj[k]=input.value;watcher.edit();};input.onblur=watcher.flush;inputs.push(input);
   }
   prepared.forEach((g,i)=>{
    const d=parts[i];
    add('h4',(i+1)+' · '+g.items.map(x=>x.protocol).join(' · '));
-   field('Análise crítica',d,'analise',6000);
+   renderGraEvent(add,d,d.formId||pending[0].formId,field);
    add('strong','Das ações propostas, qual você prioriza?');
    d.opcoes.forEach((_,n)=>field('Ação '+(n+1),d.opcoes,n,600));
    field('Compromisso pessoal',d,'compromisso',700);

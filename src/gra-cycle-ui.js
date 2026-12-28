@@ -1,3 +1,4 @@
+import {renderGraEvent} from './gra-event-ui.js';
 import {formatDisplayDate} from './date-format.js';
 
 export function openGra({entry,request,render,body,back,changed,canInteract}){
@@ -43,7 +44,8 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
  function first(c){
   screen('Fase I · Ciência e interação');
   add('h4',c.protocols.join(' · ')+' · '+c.period.split('-').reverse().join('/'));
-  add('p',c.analise);add('h4',question);
+  renderGraEvent(add,c,c.formId||entry.formId);
+  add('h4',question);
   const active=!c.closedAt&&!c.responded&&!c.blocked&&canInteract();
   const options=c.opcoes.map(text=>{
    const line=add('label'),radio=add('input','',line);

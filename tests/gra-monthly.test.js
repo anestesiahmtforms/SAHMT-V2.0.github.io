@@ -2,17 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {graRequest} from '../worker-fi-control/gra.js';
 import {graFocus} from '../worker-fi-control/gra-prompts.js';
-import {OCCURRENCE_FORMS} from '../src/occurrence-schema.js';
+import {graLayout,protectedField} from '../src/gra-event-layout.js';
+import {OCCURRENCE_FORMS,occurrenceOrderedInputFields} from '../src/occurrence-schema.js';
 test('cada tema usa seu foco na triagem e nas duas fases',async()=>{
  assert.equal(new Set(Object.values(graFocus)).size,OCCURRENCE_FORMS.length);
  for(const {id} of OCCURRENCE_FORMS){
   const {store,run,publish,calls}=fixture();
   assert.ok(graFocus[id]);
+  const form=OCCURRENCE_FORMS.find(f=>f.id===id);
+  const layout=graLayout(id);
+  assert.deepEqual(layout.filter(f=>f.id!=='author').map(f=>[f.id,f.label]),occurrenceOrderedInputFields(form).map(f=>[f.id,f.label]));
+  assert.deepEqual(layout.filter(f=>f.factor).map(f=>f.id),form.actionFollowup?.factors.map(f=>f.id)||[]);
   for(const key of ['r','s','other']){
    const row=store.get('occurrenceFollowups',key);
    store.set('occurrenceFollowups',key,{...row,formId:key==='other'?(id==='F03'?'F10':'F03'):id});
   }
   await run('prepare');await publish();await run('close');
+  assert.deepEqual(calls[1].context.estrutura.map(f=>f.id),layout.filter(f=>!protectedField(f)&&!f.fixedValue).map(f=>f.id));
+  assert.equal((await run('open')).formId,id);
   assert.deepEqual(calls.map(c=>[c.kind,c.formId]),['graRank','graStart','graClose'].map(k=>[k,id]));
  }
 });
@@ -97,11 +104,15 @@ test('contratos de IA para triagem, preparação e fechamento sem armazenamento'
    sent=JSON.parse(options.body);
    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{}'}]}]});
   }});
-  await model.generate({kind,period:'2026-12',context:{relatos:[]}});
+  await model.generate({kind,period:'2026-12',context:{relatos:[],estrutura:[{id:'immediateAction',reformular:true},{id:'incidentType',reformular:false}]}});
   assert.equal(sent.store,false);
   assert.equal(sent.text.format.name,kind);
   assert.ok(sent.instructions.includes('evidências'));
-  if(kind==='graStart')assert.equal(sent.text.format.schema.properties.opcoes.maxItems,3);
+  if(kind==='graStart'){
+   assert.equal(sent.text.format.schema.properties.opcoes.maxItems,3);
+   assert.deepEqual(sent.text.format.schema.properties.campos.required,['immediateAction']);
+   assert.match(sent.instructions,/resumo crítico integrado/);
+  }
  }
 });
 
@@ -202,4 +213,67 @@ test('rascunho só da gestão, versões concorrentes, edição parcial, publica�
  assert.equal(store.list('functionalGraLinks').length,2);
  await assert.rejects(run('draftSave',{...blank,...final}));
  assert.equal(store.list('functionalContributionScores').length,0);
+});
+
+test('Fase I mantém opções divergentes, grava a revisão e exclui dados protegidos em todas as etapas',async()=>{
+ const {store,run,calls,response}=fixture();
+ for(const id of ['r','s']){
+  store.set('occurrenceFollowups',id,{...store.get('occurrenceFollowups',id),formId:'F06',title:'Falha de leitura',
+   details:{immediateAction:'A equipe repetiu a leitura.',serialNumber:'segredo',attendance:'segredo',sex:'segredo',failureDate:'segredo',
+    eventClassification:id==='r'?'Evento sem Dano':'Circunstância de Risco',causedDamage:'Não'}});
+  store.set('occurrenceFollowups/'+id+'/preparationContext','current',{fields:{teamFactors:'Nenhuma',chartDisclosure:'Sim'}});
+ }
+ response.graStart.campos={immediateAction:'A leitura foi repetida.',attendance:'segredo',causedDamage:'Sim',equipmentName:'Inventado'};
+ await run('prepare');
+ const ref={period:'2026-12'},part=await run('generate',{ids:['r','s'],persist:true});
+ assert.equal(part.campos.causedDamage,'Não');
+ assert.equal(part.campos.teamFactors,'Nenhuma');
+ assert.equal(part.campos.immediateAction,'A leitura foi repetida.');
+ assert.match(part.campos.eventClassification,/Relato 1 · Evento sem Dano\nRelato 2 · Circunstância de Risco/);
+ assert.equal(part.campos.equipmentName,undefined);
+ const saved=await run('draftRead',ref);
+ Object.assign(saved.parts[0].campos,{immediateAction:'Leitura repetida pela equipe.',attendance:'segredo',causedDamage:'Sim'});
+ await run('draftSave',{...ref,...saved});
+ const ready=await run('draftRead',ref);
+ await run('publishMonth',{...ref,...ready});
+ const cycle=await run('open',{},'a');
+ assert.equal(cycle.campos.immediateAction,'Leitura repetida pela equipe.');
+ assert.equal(cycle.campos.causedDamage,'Não');
+ await run('close');
+ assert.equal(calls.at(-1).context.campos.immediateAction,cycle.campos.immediateAction);
+ assert.doesNotMatch(JSON.stringify([calls,ready,cycle]),/segredo|Inventado|teste@test/);
+});
+test('Fase I anterior conserva o resumo, sem liberar texto não revisado',async()=>{
+ const {store,run,publish}=fixture();
+ for(const id of ['r','s'])store.set('occurrenceFollowups',id,{...store.get('occurrenceFollowups',id),
+  classification:{immediateAction:'Texto reservado',sourceSector:'Bloco'},details:{eventClassification:'Evento sem Dano'}});
+ await publish();
+ const original=store.get('functionalGraCycles','r');
+ delete original.campos;
+ store.set('functionalGraCycles','r',original);
+ const result=await run('open',{},'a');
+ assert.equal(result.analise,original.analise);
+ assert.equal(result.campos.eventClassification,'Evento sem Dano');
+ assert.equal(result.campos.immediateAction,undefined);
+ assert.deepEqual(store.get('functionalGraCycles','r'),original);
+});
+
+test('rascunhos antigos recuperam os campos para revisão sem gerar nem publicar ao abrir',async()=>{
+ const {store,run,calls}=fixture(),ref={period:'2026-12'};
+ for(const id of ['r','s'])store.set('occurrenceFollowups',id,{...store.get('occurrenceFollowups',id),
+  classification:{immediateAction:'Conferência feita',patientOrAttendance:'reservado'}});
+ await run('generate',{ids:['r','s'],persist:true});
+ const old=store.get('functionalGraDrafts','F10_2026-12');
+ delete old.parts[0].campos;
+ delete old.parts[0].formId;
+ store.set('functionalGraDrafts','F10_2026-12',old);
+ const saved=await run('draftRead',ref);
+ assert.equal(calls.length,1);
+ assert.equal(store.list('functionalGraCycles').length,0);
+ assert.equal(saved.parts[0].campos.immediateAction,'Conferência feita');
+ assert.doesNotMatch(JSON.stringify(saved),/reservado/);
+ saved.parts[0].campos.immediateAction='A equipe fez a conferência.';
+ const version=await run('draftSave',{...ref,...saved});
+ await run('publishMonth',{...ref,...saved,...version});
+ assert.equal((await run('open',{},'a')).campos.immediateAction,'A equipe fez a conferência.');
 });

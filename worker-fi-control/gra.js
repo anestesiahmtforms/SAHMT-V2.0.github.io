@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {graLayout,protectedField,narrativeField} from '../src/gra-event-layout.js';
 import {graFocus} from './gra-prompts.js';
 import {fiError} from './store.js';
 import {canReviewGraContributions} from './contributions.js';
@@ -29,6 +30,55 @@ function narrative(row,context){
  return {tema:form.title,relato:scrub([row.title,row.description].filter(Boolean).join('\n')),
   dados:details.map(f=>({campo:f.label,valor:scrub(data[f.id])}))};
 }
+// Keep the original revision input stable for saved drafts. Only the filtered records go to the model.
+function eventRecord(row,context){
+ const data={...row.classification,...row.details,...context?.fields,occurrence:row.title,description:row.description};
+ return Object.fromEntries(graLayout(row.formId).flatMap(f=>{
+  if(protectedField(f)||f.fixedValue||typeof data[f.id]!=='string')return [];
+  const value=data[f.id].trim();
+  if(!value||f.options&&!f.options.includes(value))return [];
+  return [[f.id,f.type==='select'?value:protect(value)]];
+ }));
+}
+function protect(value){
+ return scrub(value).replace(/\b(?:senha|password|token|login|chave de acesso|lote|número de série)\s*[:=#-]?\s*\S+/giu,'[omitido]')
+  .replace(/\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d\d?:\d\d)\b/g,'[omitido]');
+}
+function structure(formId,records){
+ return graLayout(formId).filter(f=>!protectedField(f)&&!f.fixedValue).map(f=>({
+  secao:f.factor?'FATORES CONTRIBUINTES':f.section,id:f.id,campo:f.label,
+  reformular:narrativeField(f)&&records.some(r=>r[f.id])
+ }));
+}
+function eventFields(formId,records,edits={},closedOnly=false,reviewed=false){
+ const campos={};
+ for(const f of graLayout(formId)){
+  if(protectedField(f)||f.fixedValue||f.id==='description'||closedOnly&&narrativeField(f))continue;
+  const values=records.map(r=>r[f.id]||'');
+  if(!values.some(Boolean))continue;
+  const distinct=[...new Set(values)];
+  const original=distinct.length===1?distinct[0]:values.map((v,i)=>'Relato '+(i+1)+' · '+(v||'Não informado')).join('\n');
+  if(f.type==='select')campos[f.id]=original;
+  else if(reviewed)campos[f.id]=protect(clean(edits?.[f.id],3000));
+  else if(!edits?.[f.id]&&original.length>3000)campos[f.id]='';
+  else campos[f.id]=protect(clean(edits?.[f.id]??original,3000));
+ }
+ return campos;
+}
+// Read old cycles on demand. Never expose free text that was not reviewed for publication.
+async function oldRecords(fc,formId,ids){
+ const [rows,contexts]=await Promise.all([
+  fc.getMany(ids.map(id=>[reports,id]),['formId','classification','details','title']),
+  fc.getMany(ids.map(id=>[reports+'/'+id+'/preparationContext','current']),['fields'])
+ ]);
+ return new Map(ids.map((id,i)=>[id,rows[i]?.formId===formId?eventRecord(rows[i],contexts[i]):{}]));
+}
+async function restoreParts(fc,formId,parts){
+ const ids=parts.filter(p=>!p.campos).flatMap(p=>p.ids);
+ if(!ids.length)return parts;
+ const records=await oldRecords(fc,formId,ids);
+ return parts.map(p=>p.campos?p:{...p,formId,campos:eventFields(formId,p.ids.map(id=>records.get(id)))});
+}
 export async function sources(fc,fk,id,selection){
  const root=await fc.get(reports,id);
  if(root?.origin!=='app'||!root.createdAt)invalid();
@@ -43,7 +93,8 @@ export async function sources(fc,fk,id,selection){
   [{id:r.id,protocol:occurrenceProtocol(r),data:narrative(r,contexts[i])}]);
  const first=items.find(x=>x.id===id);
  if(!first||selection&&items.length!==selection.length)changed();
- return {period,items,formId:root.formId};
+ const records=new Map(rows.map((r,i)=>[r.id,eventRecord(r,contexts[i])]));
+ return {period,items,formId:root.formId,records};
 }
 async function generate(ai,uid,kind,period,context,formId){
  if(formId && !Object.hasOwn(graFocus,formId))invalid();
@@ -95,13 +146,18 @@ async function award(tx,c,rows,type,cents,actor,at,policy){
 const drafts='functionalGraDrafts';
 const draftId=(form,period)=>form+'_'+period;
 const editable=(value,max)=>typeof value==='string'&&value.length<=max?value:invalid();
-function editParts(saved,parts){
+function editParts(saved,parts,formId){
  if(!Array.isArray(parts)||parts.length!==saved.length)changed();
  return saved.map(old=>{
   const item=parts.find(p=>p?.revision===old.revision);
   if(!item||JSON.stringify(item.ids)!==JSON.stringify(old.ids))changed();
   if(!Array.isArray(item.opcoes)||item.opcoes.length!==3)invalid();
-  return {...old,analise:editable(item.analise,6000),opcoes:item.opcoes.map(x=>editable(x,600)),compromisso:editable(item.compromisso,700)};
+  if(old.campos&&!item.campos)changed();
+  const campos={...old.campos};
+  for(const f of graLayout(formId)){
+   if(narrativeField(f)&&Object.hasOwn(campos,f.id)&&item.campos)campos[f.id]=editable(item.campos[f.id],3000);
+  }
+  return {...old,...(old.campos?{campos}:{}),analise:editable(item.analise,6000),opcoes:item.opcoes.map(x=>editable(x,600)),compromisso:editable(item.compromisso,700)};
  });
 }
 async function readOrEdit({action,input,fc,fk,uid,guard,now}){
@@ -109,14 +165,15 @@ async function readOrEdit({action,input,fc,fk,uid,guard,now}){
  if(root?.origin!=='app'||!getOccurrenceForm(root.formId)||!root.createdAt||month(root)!==input.period)invalid();
  const doc=draftId(root.formId,input.period);
  if(action==='gra.draftRead'){
-  const row=await fk.get(drafts,doc);
-  return {version:row?.version||0,parts:row?.parts||[]};
+  const stored=await fk.get(drafts,doc);
+  return {version:stored?.version||0,parts:await restoreParts(fc,root.formId,stored?.parts||[])};
  }
  await guard.recheck();
  return fk.transaction(async tx=>{
   const row=await tx.get(drafts,doc);
   if(!row||row.version!==input.version)changed();
-  const parts=editParts(row.parts,input.parts);
+  const restored=await restoreParts(fc,root.formId,row.parts);
+  const parts=editParts(restored,input.parts,root.formId);
   const version=row.version+1;
   tx.set(drafts,doc,{...row,parts,version,updatedAt:now(),updatedBy:uid});
   return {version};
@@ -141,16 +198,16 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  if(!manager&&!['gra.open','gra.vote','gra.ack'].includes(action))forbidden();
  if(action==='gra.draftRead'||action==='gra.draftSave')return readOrEdit({action,input,fc,fk,uid,guard,now});
  if(action==='gra.prepare'){
-  const {period,items:all,formId}=await sources(fc,fk,id);
+  const {period,items:all,formId,records}=await sources(fc,fk,id);
   const saved=await fk.get(drafts,draftId(formId,period));
   const usedIds=new Set(saved?.parts.flatMap(p=>p.ids)||[]);
-  const items=all.filter(item=>!usedIds.has(item.id));
+  const items=all.filter(item=>!usedIds.has(item.id)).map(({id,protocol})=>({id,protocol}));
   if(!items.length)changed();
   if(items.length===1){
    await guard.recheck();
    return {period,groups:[{title:'Análise individual',reason:'Um relato pendente',items}]};
   }
-  const {grupos}=await generate(ai,uid,'graRank',period,{relatos:items.map((x,indice)=>({indice,...x.data}))},formId);
+  const {grupos}=await generate(ai,uid,'graRank',period,{relatos:items.map((x,indice)=>({indice,tema:getOccurrenceForm(formId).title,campos:records.get(x.id)}))},formId);
   const used=new Set();
   const groups=grupos.map(g=>{
    if(!g.indices.length)invalid();
@@ -168,7 +225,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  if(action==='gra.publishMonth'){
   const {parts}=input;
   if(!Array.isArray(parts)||!parts.length||parts.length>225)invalid();
-  const {period,items,formId}=await sources(fc,fk,id);
+  const {period,items,formId,records}=await sources(fc,fk,id);
   const available=new Map(items.map(x=>[x.id,x]));
   if(period!==input.period)changed();
   const createdAt=now();
@@ -182,6 +239,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
    });
    if(part.revision!==digest(group))changed();
    return {formId,id:part.ids[0],ids:part.ids,period,protocols:group.map(x=>x.protocol),...draft(part),
+    campos:eventFields(formId,part.ids.map(k=>records.get(k)),part.campos,!part.campos,true),
     createdBy:uid,createdAt,responses:[],acks:[],closedAt:0,releasedAt:0};
   });
   if(available.size)changed();
@@ -190,7 +248,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
   return fk.transaction(async tx=>{
    const doc=draftId(formId,period),saved=await tx.get(drafts,doc);
    if((saved?.version||0)!==(input.version??0))changed();
-   if(saved&&digest(editParts(saved.parts,parts))!==digest(saved.parts))changed();
+   if(saved&&digest(editParts(saved.parts,parts,formId))!==digest(saved.parts))changed();
    if((await tx.getMany(items.map(x=>[links,x.id]))).some(Boolean))changed();
    // The FI service may create and update FK documents, but cannot delete them.
    // Retain the version guard without retaining a second copy of the published text.
@@ -204,7 +262,8 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  }
  if(action==='gra.generate'||action==='gra.publish'){
   if(!Array.isArray(ids)||!ids.length||ids[0]!==id||!ids.every(key)||new Set(ids).size!==ids.length)invalid();
-  const {period,items,formId}=await sources(fc,fk,id,ids);
+  const {period,items,formId,records}=await sources(fc,fk,id,ids);
+  const relatos=ids.map(k=>records.get(k));
   const doc=draftId(formId,period);
   const revision=digest(items);
   if(action==='gra.generate'){
@@ -212,8 +271,8 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
     const saved=await fk.get(drafts,doc);
     if(saved?.parts.some(p=>p.ids.some(k=>ids.includes(k))))changed();
    }
-   const result=await generate(ai,uid,'graStart',period,{relatos:items.map(x=>x.data)},formId);
-   const part={revision,...draft(result),ids};
+   const result=await generate(ai,uid,'graStart',period,{estrutura:structure(formId,relatos),relatos},formId);
+   const part={revision,...draft(result),ids,formId,campos:eventFields(formId,relatos,result.campos)};
    if(!input.persist)return part;
    await guard.recheck();
    if(!await canReviewGraContributions(actor,fc))forbidden();
@@ -227,7 +286,8 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
    });
   }
   if(input.revision!==revision)changed();
-  const cycle={formId,id,ids,period,protocols:items.map(x=>x.protocol),...draft(input),createdBy:uid,createdAt:now(),
+  const cycle={formId,id,ids,period,protocols:items.map(x=>x.protocol),...draft(input),
+   campos:eventFields(formId,relatos,input.campos,!input.campos,true),createdBy:uid,createdAt:now(),
    responses:[],acks:[],closedAt:0,releasedAt:0};
   await guard.recheck();
   return fk.transaction(async tx=>{
@@ -241,7 +301,10 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
   const c=await fk.get(cycles,id);
   if(!c)changed();
   const rows=participants(c,actor.scoredPolicy);
-  return {...state(c,actor),period:c.period,analise:c.analise,opcoes:c.opcoes,compromisso:c.compromisso,manager,version:c.version||0,
+  const formId=c.formId||(await fc.get(reports,c.ids[0]))?.formId;
+  const previous=c.campos?null:await oldRecords(fc,formId,c.ids);
+  const campos=c.campos||eventFields(formId,c.ids.map(k=>previous.get(k)),{},true);
+  return {...state(c,actor),formId,campos,legacy:!c.campos,period:c.period,analise:c.analise,opcoes:c.opcoes,compromisso:c.compromisso,manager,version:c.version||0,
    blocked:participationBlocked(uid,actor.scoredPolicy),
    ...(manager?{responses:rows}:{}),
    ...(manager||c.releasedAt?{result:c.result||null,votes:c.votes||tally(c,rows),deadline:c.deadline||''}:{})};
@@ -296,7 +359,8 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  });
  if(action!=='gra.close')return frozen;
  const c=frozen;
- const result=await generate(ai,uid,'graClose',c.period,{analise:scrub(c.analise),acoes:c.opcoes.map(scrub),
+ const result=await generate(ai,uid,'graClose',c.period,{campos:Object.fromEntries(Object.entries(c.campos||{}).map(([k,v])=>[k,protect(v)])),
+  analise:scrub(c.analise),acoes:c.opcoes.map(scrub),
   pergunta:scrub(c.compromisso),votos:c.votes.counts,empate:c.votes.tie,
   prioridade:c.votes.winner<0?'Sem votos':scrub(c.opcoes[c.votes.winner]),respostas:c.commitments,prazo:c.deadline},c.formId||getOccurrenceForm((await fc.get(reports,c.ids[0]))?.formId)?.id);
  await guard.recheck();

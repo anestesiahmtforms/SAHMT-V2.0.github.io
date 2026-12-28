@@ -3120,6 +3120,13 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
   .app-shell--schedule .schedule-siglas-grid .sigla-token--duty + .sigla-index {font-size: 9px}
 }
 
+.gra-cycle .gra-event{min-width:0;background:#f6fbfd;border:1px solid #bdd5e0;border-radius:16px;padding:clamp(8px,2vw,16px)}
+.gra-event [data-gra-field]{padding:10px 4px}
+.gra-event [data-gra-field]+[data-gra-field]{border-top:1px solid #cedfe6}
+.gra-event [data-gra-field] strong,.gra-event legend{display:block;color:#0b5359;font-weight:800}
+.gra-event [data-gra-field] small{display:block;font-size:.9em;color:#405e70;margin-top:3px}
+.gra-event fieldset{min-inline-size:0;border:1px solid #accdd1;border-radius:12px;margin:8px 0;padding:0 10px}
+.gra-event legend{padding:0 6px;max-width:100%}
 .gra-cycle{display:grid;gap:clamp(12px,2vh,20px);padding:12px;line-height:1.5;color:#123451;overflow-wrap:anywhere}
 .gra-cycle :is(p,h4){margin:0;white-space:pre-line}
 .gra-cycle h4{text-align:center;background:linear-gradient(120deg,#103554,#006a69);color:white;padding:14px;border-radius:16px}

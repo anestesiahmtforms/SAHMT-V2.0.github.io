@@ -44,7 +44,7 @@ export function createOpenAIProvider({apiKey,fetchImpl=fetch,timeoutMs=30000}={}
   const customer=input.kind==='customer'||extract;
   const quarter=quality||input.kind==='quarter'||period||customer;
   const gra=input.kind==='graRank'||input.kind==='graStart'||input.kind==='graClose';
-  const graSchema=input.kind==='graRank'?object({grupos:{type:'array',items:object({tema:string,motivo:string,indices:{type:'array',items:{type:'integer'}}})}}):input.kind==='graStart'?object({analise:string,opcoes:{...stringArray,minItems:3,maxItems:3},compromisso:string}):object({acao1:string,analise:string,acao2:string,esperado:string});
+  const graSchema=input.kind==='graRank'?object({grupos:{type:'array',items:object({tema:string,motivo:string,indices:{type:'array',items:{type:'integer'}}})}}):input.kind==='graStart'?object({analise:string,campos:object(Object.fromEntries((input.context?.estrutura||[]).filter(f=>f.reformular).map(f=>[f.id,string]))),opcoes:{...stringArray,minItems:3,maxItems:3},compromisso:string}):object({acao1:string,analise:string,acao2:string,esperado:string});
   const closure=input.kind==='phaseClosure';
   const advisor=input.kind==='advisor';
   if(!advisor&&!gra&&!closure&&!quarter&&!planning&&input.kind!=='monthly')throw Error('PROVIDER_INPUT_INVALID');
