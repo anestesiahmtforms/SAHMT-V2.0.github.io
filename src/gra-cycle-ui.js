@@ -1,7 +1,8 @@
 import {formatDisplayDate} from './date-format.js';
 
-export function openGra({batch,entry,request,render,body,back,changed,canInteract}){
- let id=entry.gra?.id||entry.id,current,root,status,busy=false,serial=0;
+export function openGra({entry,request,render,body,back,changed,canInteract}){
+ const id=entry.gra.id;
+ let current,root,status,busy=false,serial=0;
  function screen(title,previous=back){
   current=render(title,'<section class="gra-cycle"></section><p role="status"></p>',previous);
   root=body.querySelector('.gra-cycle');status=root.nextElementSibling;
@@ -34,67 +35,11 @@ export function openGra({batch,entry,request,render,body,back,changed,canInterac
    }
   }finally{area.inert=false;if(token===serial)busy=false;}
  }
- function start(){
-  id=entry.id;
-  screen('Análise de ocorrências · SAHMT');
-  add('h4',entry.title);add('p','A triagem considera os relatos deste tema ainda sem análise no mês deste registro. Revise os temas antes de publicar.');
-  button('Preparar ocorrência',()=>run('prepare',{},triage,'Analisando relevância e recorrência dos relatos do mês…'));
- }
- function triage(batch){
-  screen('Prioridades do mês · '+batch.period.split('-').reverse().join('/'),start);
-  add('p','Os temas estão em ordem de prioridade. A quantidade representa relatos, que podem tratar do mesmo evento.');
-  batch.groups.forEach((group,i)=>{
-   add('h4',(i+1)+'º · '+group.title+' · '+group.items.length+' relato(s)');
-   add('p',group.reason);
-   button(group.items.map(x=>x.protocol).join(' · ')+(group.items.some(x=>x.id===entry.id)?' · Registro aberto':''),()=>choose(batch,group));
-  });
- }
- function choose(batch,group,previous=()=>triage(batch)){
-  screen(group.title,previous);
-  add('p',group.reason);
-  add('p','Confirme os relatos deste tema. Cada protocolo só poderá integrar uma análise.');
-  const choices=[];
-  for(const g of [group,...batch.groups.filter(x=>x!==group)]){
-   if(g!==group)add('h4','Outro tema · '+g.title);
-   for(const item of g.items){
-    const label=add('label'),box=add('input','',label);box.type='checkbox';box.checked=g===group;
-    label.append(item.protocol+' · '+item.data.tema);
-    const detail=add('details');add('summary','Conferir relato',detail);
-    add('p',[item.data.relato,...item.data.dados.map(d=>d.campo+' · '+d.valor)].join('\n'),detail);
-    choices.push({item,box});
-   }
-  }
-  button('Gerar análise da Fase I',()=>{
-   const ids=choices.filter(x=>x.box.checked).map(x=>x.item.id);
-   if(!ids.length){status.textContent='Selecione pelo menos um relato.';return;}
-   id=ids[0];
-   run('generate',{ids},d=>review(d,ids,()=>choose(batch,group,previous)),'Elaborando a análise e as três ações…');
-  });
- }
  const question='Das ações propostas, qual você prioriza?';
- function review(d,ids,previous){
-  screen('Revisar análise · Fase I',previous);
-  add('p','Confira a análise e remova qualquer informação que identifique pessoas antes de publicar.');
-  const analysis=field('Análise crítica',d.analise,6000);
-  add('h4',question);
-  const actions=d.opcoes.map((s,i)=>field('Ação '+(i+1),s,600));
-  const personal=field('Compromisso pessoal',d.compromisso,700);
-  button('Publicar Fase I',()=>run('publish',{ids,revision:d.revision,analise:analysis(),opcoes:actions.map(x=>x()),compromisso:personal()},load));
- }
- function load(){
-  screen('Análise de ocorrências · SAHMT');
-  run('open',{},menu,'Consultando as fases…');
- }
- function menu(c){
-  screen('Análise de ocorrências · '+c.period.split('-').reverse().join('/'));
-  add('h4',c.protocols.join(' · '));add('p',c.analise);
-  button('FASE I – CIÊNCIA E INTERAÇÃO',()=>first(c),c.responded?'green':c.manager?'yellow':'red');
-  const available=c.releasedAt||c.manager&&c.result;
-  button('FASE II – PLANO DE AÇÃO E RESULTADOS',()=>second(c),c.ackAt?'green':available?'yellow':'red').disabled=!available;
-  if(!available)add('p','Fase II aguardando a gestão.');
- }
+ function load(){refresh(first);}
  function first(c){
-  screen('Fase I · Ciência e interação',load);
+  screen('Fase I · Ciência e interação');
+  add('h4',c.protocols.join(' · ')+' · '+c.period.split('-').reverse().join('/'));
   add('p',c.analise);add('h4',question);
   const active=!c.closedAt&&!c.responded&&!c.blocked&&canInteract();
   const options=c.opcoes.map(text=>{
@@ -109,10 +54,16 @@ export function openGra({batch,entry,request,render,body,back,changed,canInterac
     if(choice<0||!text()){status.textContent='Escolha uma ação e descreva seu compromisso.';return;}
     run('vote',{choice,text:text()},load);
    });
-  }else add('p',c.responded?'Sua participação foi registrada.':c.closedAt?'Interações encerradas.':'Consulta disponível.');
+  }else{
+   add('strong',c.compromisso);
+   add('p',c.responded?'Sua participação foi registrada.':c.closedAt?'Interações encerradas.':'Consulta disponível.');
+  }
+  const available=c.releasedAt||c.manager&&c.result;
+  button('FASE II – PLANO DE AÇÃO E RESULTADOS',()=>second(c),c.ackAt?'green':available?'yellow':'red').disabled=!available;
+  if(!available)add('p','Fase II aguardando a gestão.');
   if(!c.manager)return;
   add('h4','Interações da equipe · '+c.responses.length);
-  if(!c.result)button(c.closedAt?'Retomar análise da Fase II':'Encerrar interações da Fase I',()=>{
+  if(!c.result)button(c.closedAt?'Retomar análise da Fase II':'Finalizar Fase I e preparar Fase II',()=>{
    if(c.closedAt||confirm('Encerrar a votação e analisar todos os compromissos?'))run('close',{},load,'Compilando os compromissos e apurando as escolhas…');
   });
   const grade=(target,name)=>{
@@ -158,8 +109,5 @@ export function openGra({batch,entry,request,render,body,back,changed,canInterac
    else if(!c.blocked&&canInteract())button('Estou ciente do resultado apresentado',()=>run('ack',{},load));
   }
  }
- const suggested=batch?.groups.find(g=>g.items.some(x=>x.id===entry.id));
- if(entry.gra)load();
- else if(suggested)choose(batch,suggested,back);
- else start();
+ load();
 }

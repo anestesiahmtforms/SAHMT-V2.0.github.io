@@ -312,7 +312,7 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
     const module=root.querySelector('.occurrence-module');
     module.insertAdjacentHTML('beforeend','<div data-occurrence-followup-host></div>');
     const openFollowup=mountOccurrenceFollowup(module.querySelector('[data-occurrence-followup-host]'),
-      {graRequest,analysisActive,repository,uid,isCurrent:()=>isCurrent()&&analysisAllowed(),groupsMarkup:occurrenceGroupMarkup,canInteract:()=>analysisAllowed()&&canInteract(),canShowHospital,isAdministrator,
+      {graRequest,repository,uid,isCurrent:()=>isCurrent()&&analysisAllowed(),groupsMarkup:occurrenceGroupMarkup,canInteract:()=>analysisAllowed()&&canInteract(),canShowHospital,isAdministrator,
         onChainChanged:refreshAnalysisButtons,onProgress:color=>{
           if(!isCurrent())return;
           if(appAnalysis){

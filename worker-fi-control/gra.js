@@ -6,7 +6,7 @@ import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import {occurrenceProtocol,getOccurrenceForm,occurrenceActionFollowupFields,OCCURRENCE_PRIVATE_FIELDS} from '../src/occurrence-schema.js';
 import {participation,participationBlocked} from '../src/activity-eligibility.js';
 
-export const graActions=new Set('status prepare generate publish open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
+export const graActions=new Set('status prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
 const links='functionalGraLinks',cycles='functionalGraCycles',reports='occurrenceFollowups';
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const changed=()=>{throw fiError('FI_ACTION_CHANGED',409);};
@@ -123,6 +123,37 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
   if(used.size!==items.length)invalid();
   await guard.recheck();
   return {period,groups};
+ }
+ if(action==='gra.publishMonth'){
+  const {parts}=input;
+  if(!Array.isArray(parts)||!parts.length||parts.length>225)invalid();
+  const {period,items}=await sources(fc,fk,id);
+  const available=new Map(items.map(x=>[x.id,x]));
+  if(period!==input.period)changed();
+  const createdAt=now();
+  const planned=parts.map(part=>{
+   if(!Array.isArray(part?.ids)||!part.ids.length)invalid();
+   const group=part.ids.map(k=>{
+    if(!key(k)||!available.has(k))changed();
+    const item=available.get(k);
+    available.delete(k);
+    return item;
+   });
+   if(part.revision!==digest(group))changed();
+   return {id:part.ids[0],ids:part.ids,period,protocols:group.map(x=>x.protocol),...draft(part),
+    createdBy:uid,createdAt,responses:[],acks:[],closedAt:0,releasedAt:0};
+  });
+  if(available.size)changed();
+  await guard.recheck();
+  if(!await canReviewGraContributions(actor,fc))forbidden();
+  return fk.transaction(async tx=>{
+   if((await tx.getMany(items.map(x=>[links,x.id]))).some(Boolean))changed();
+   for(const cycle of planned){
+    for(const k of cycle.ids)tx.create(links,k,{id:cycle.id});
+    tx.create(cycles,cycle.id,cycle);
+   }
+   return {ok:true,count:planned.length};
+  });
  }
  if(action==='gra.generate'||action==='gra.publish'){
   if(!Array.isArray(ids)||!ids.length||ids[0]!==id||!ids.every(key)||new Set(ids).size!==ids.length)invalid();

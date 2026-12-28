@@ -127,3 +127,26 @@ test('a preparação de incidentes usa a consulta real da FC com igualdade por f
  assert.equal(calls[0].context.relatos.length,3);
  assert.equal(batch.groups[0].items.length,3);
 });
+
+test('liberação em bloco preserva protocolo conjunto, separa o individual e impede lançamentos parciais',async()=>{
+ const {store,run}=fixture();
+ store.set('occurrenceFollowups','u',{...store.get('occurrenceFollowups','r'),id:'u',sequence:9});
+ store.set('occurrenceAnalysisCards','u',{analysisStarted:false});
+ const parts=[];
+ for(const ids of [['s','r'],['u']])parts.push({ids,...await run('generate',{id:ids[0],ids})});
+ const batch={parts,period:'2026-12'};
+ await assert.rejects(run('publishMonth',batch,'a'));
+ await assert.rejects(run('publishMonth',{...batch,parts:parts.slice(0,1)}));
+ await assert.rejects(run('publishMonth',{...batch,parts:[parts[0],parts[0]]}));
+ await assert.rejects(run('publishMonth',{...batch,parts:[parts[0],{...parts[1],revision:'stale'}]}));
+ assert.equal(store.list('functionalGraCycles').length,0);
+ assert.equal(store.list('functionalGraLinks').length,0);
+ assert.equal((await run('publishMonth',batch)).count,2);
+ const status=await run('status',{ids:['r','s','u']},'b');
+ assert.equal(status.items.length,2);
+ assert.equal(store.get('functionalGraLinks','r').id,'s');
+ assert.equal(store.get('functionalGraLinks','u').id,'u');
+ assert.ok(!store.get('functionalGraLinks','legacy'));
+ await assert.rejects(run('publishMonth',batch));
+ assert.equal(store.list('functionalContributionScores').length,0);
+});
