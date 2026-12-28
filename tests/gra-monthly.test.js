@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {graRequest} from '../worker-fi-control/gra.js';
+import {graFocus} from '../worker-fi-control/gra-prompts.js';
+import {OCCURRENCE_FORMS} from '../src/occurrence-schema.js';
+test('cada tema usa seu foco na triagem e nas duas fases',async()=>{
+ assert.equal(new Set(Object.values(graFocus)).size,OCCURRENCE_FORMS.length);
+ for(const {id} of OCCURRENCE_FORMS){
+  const {store,run,publish,calls}=fixture();
+  assert.ok(graFocus[id]);
+  for(const key of ['r','s','other']){
+   const row=store.get('occurrenceFollowups',key);
+   store.set('occurrenceFollowups',key,{...row,formId:key==='other'?(id==='F03'?'F10':'F03'):id});
+  }
+  await run('prepare');await publish();await run('close');
+  assert.deepEqual(calls.map(c=>[c.kind,c.formId]),['graRank','graStart','graClose'].map(k=>[k,id]));
+ }
+});
 import {contributionActivitySource} from '../src/scoring-activity-links.js';
 function fixture(){
  const db=new Map();

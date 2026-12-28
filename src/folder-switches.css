@@ -26,5 +26,17 @@
 .management-hub-body:has(.folder-extras){overflow-y:auto}
 .management-hub-body:has(.folder-extras) .management-hub-grid{flex:none;grid-auto-rows:minmax(54px,auto)}
 .functional-source>.folder-switch-row{height:100%}
+
+/* Mesmo cartão visual, dois controles independentes de teclado e toque. */
+.folder-switch-row:has(>button:first-child + button.folder-switch){
+  grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(44px,1fr);gap:0;
+}
+.folder-switch-row>button:first-child:has(+button.folder-switch){
+  grid-area:1/1;box-sizing:border-box;padding-right:56px!important;overflow-wrap:anywhere;
+}
+.folder-switch-row>button:first-child + button.folder-switch{
+  grid-area:1/1;z-index:2;margin-right:6px;justify-self:end;align-self:center;
+}
+.folder-switch-row>button:first-child:has(+button.folder-switch) .arrow{display:none}
 .html-trainings button.ht-access-toggle[aria-checked=true]{background:#087646;color:#fff;border-color:#095637}
 .html-trainings button.ht-access-toggle[aria-checked=false]{background:#b22437;color:#fff;border-color:#92192d}

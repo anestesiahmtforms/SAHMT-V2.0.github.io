@@ -2965,6 +2965,33 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 }
 
 /* Fix mobile identity panel: stretch the card and its topbar to the same width as the Home tiles. */
+.app-shell--home .home-logo-stage:has(.home-motto){
+  padding:4px 0;grid-template-rows:minmax(0,1fr) auto;row-gap:3px;
+}
+.app-shell--home .home-logo-stage:has(.home-motto)>img{
+  grid-area:1/1;object-fit:contain;width:auto;height:100%;aspect-ratio:1;
+  min-height:0;box-sizing:border-box;transform-origin:center;animation:none;
+}
+.home-logo-stage .home-motto{
+  grid-area:2/1;z-index:1;color:#fff;font-weight:750;letter-spacing:.02em;
+  text-align:center;font-size:clamp(12px,1.8dvh,17px);line-height:1.25;
+  text-shadow:0 1px 3px #092c49;
+}
+.home-logo-stage:has(.home-motto) .app-version{top:5px;bottom:auto}
+@keyframes sahmt-beats{
+  0%{transform:scale(.035)}
+  8%{transform:scale(.29)} 14%{transform:scale(.22)}
+  21%{transform:scale(.42)} 31%{transform:scale(.36)}
+  43%{transform:scale(.59)} 49%{transform:scale(.51)}
+  56%{transform:scale(.74)} 67%{transform:scale(.68)}
+  78%{transform:scale(.92)} 84%{transform:scale(.84)}
+  92%{transform:scale(1.02)} 100%{transform:scale(1)}
+}
+@keyframes sahmt-motto{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+  .app-shell--home .home-logo-stage:has(.home-motto)>img{animation:sahmt-beats 2.7s ease-in-out both}
+  .home-logo-stage .home-motto{animation:sahmt-motto .55s 2.7s ease-out both}
+}
 .app-shell--home>.home-top-stack>.home-identity-topbar{
   display:block;
   box-sizing:border-box;

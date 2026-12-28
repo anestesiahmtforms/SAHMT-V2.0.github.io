@@ -24,11 +24,12 @@ function celebrateHighlight(root,signal){
  function draw(now){
   start??=now;
   const elapsed=now-start;
-  if(elapsed>=1900||!canvas.isConnected)return stop();
+  if(elapsed>=4700||!canvas.isConnected)return stop();
   ctx.clearRect(0,0,w,h);
   ctx.lineCap='round';
   for(const [x,y,delay,color] of bursts){
-   const t=(elapsed-delay)/1000;
+   if(elapsed-delay>=4200)continue;
+   const t=((elapsed-delay)%1400)/1000;
    if(t<0||t>=1)continue;
    ctx.strokeStyle=color;
    ctx.fillStyle='#fffde3';

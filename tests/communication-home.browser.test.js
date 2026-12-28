@@ -44,7 +44,7 @@ test('Home keeps full-width entries separated and auxiliary actions reachable',a
     return getComputedStyle(c).pointerEvents==='none'&&r.left>=b.left&&r.right<=b.right&&r.top>=b.top&&r.bottom<=b.bottom;
    }),true);
    if(width===390)await page.evaluate(()=>window.endHighlight());
-   await fx.waitFor({state:'detached',timeout:4000});
+   await fx.waitFor({state:'detached',timeout:6500});
    await page.emulateMedia({reducedMotion:'reduce'});
   }
   if(process.env.HOME_PREVIEW_PATH&&width===390)await page.screenshot({path:process.env.HOME_PREVIEW_PATH});

@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {graFocus} from './gra-prompts.js';
 import {fiError} from './store.js';
 import {canReviewGraContributions} from './contributions.js';
 import {recordActionCredit} from './action-credit.js';
@@ -44,14 +45,15 @@ export async function sources(fc,fk,id,selection){
  if(!first||selection&&items.length!==selection.length)changed();
  return {period,items,formId:root.formId};
 }
-async function generate(ai,uid,kind,period,context){
+async function generate(ai,uid,kind,period,context,formId){
+ if(formId && !Object.hasOwn(graFocus,formId))invalid();
  if(!ai.model.enabled)throw fiError('FI_NOT_READY');
  const large=new TextEncoder().encode(JSON.stringify(context)).length>42000;
  const ticket=await ai.budget.reserve(uid,large);
  if(!ticket)throw fiError('FI_AI_LIMIT',429);
  let usage;
  try{
-  const reply=await ai.model.generate({kind,period,context});
+  const reply=await ai.model.generate({kind,period,context,formId});
   usage=reply.usage;
   return reply.data;
  }catch(e){usage=e.usage;throw fiError('FI_AI_UNAVAILABLE');}
@@ -144,7 +146,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
   const usedIds=new Set(saved?.parts.flatMap(p=>p.ids)||[]);
   const items=all.filter(item=>!usedIds.has(item.id));
   if(!items.length)changed();
-  const {grupos}=await generate(ai,uid,'graRank',period,{relatos:items.map((x,indice)=>({indice,...x.data}))});
+  const {grupos}=await generate(ai,uid,'graRank',period,{relatos:items.map((x,indice)=>({indice,...x.data}))},formId);
   const used=new Set();
   const groups=grupos.map(g=>{
    if(!g.indices.length)invalid();
@@ -175,7 +177,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
     return item;
    });
    if(part.revision!==digest(group))changed();
-   return {id:part.ids[0],ids:part.ids,period,protocols:group.map(x=>x.protocol),...draft(part),
+   return {formId,id:part.ids[0],ids:part.ids,period,protocols:group.map(x=>x.protocol),...draft(part),
     createdBy:uid,createdAt,responses:[],acks:[],closedAt:0,releasedAt:0};
   });
   if(available.size)changed();
@@ -202,7 +204,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
   const doc=draftId(formId,period);
   const revision=digest(items);
   if(action==='gra.generate'){
-   const result=await generate(ai,uid,'graStart',period,{relatos:items.map(x=>x.data)});
+   const result=await generate(ai,uid,'graStart',period,{relatos:items.map(x=>x.data)},formId);
    const part={revision,...draft(result),ids};
    if(!input.persist)return part;
    await guard.recheck();
@@ -217,7 +219,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
    });
   }
   if(input.revision!==revision)changed();
-  const cycle={id,ids,period,protocols:items.map(x=>x.protocol),...draft(input),createdBy:uid,createdAt:now(),
+  const cycle={formId,id,ids,period,protocols:items.map(x=>x.protocol),...draft(input),createdBy:uid,createdAt:now(),
    responses:[],acks:[],closedAt:0,releasedAt:0};
   await guard.recheck();
   return fk.transaction(async tx=>{
@@ -288,7 +290,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  const c=frozen;
  const result=await generate(ai,uid,'graClose',c.period,{analise:scrub(c.analise),acoes:c.opcoes.map(scrub),
   pergunta:scrub(c.compromisso),votos:c.votes.counts,empate:c.votes.tie,
-  prioridade:c.votes.winner<0?'Sem votos':scrub(c.opcoes[c.votes.winner]),respostas:c.commitments,prazo:c.deadline});
+  prioridade:c.votes.winner<0?'Sem votos':scrub(c.opcoes[c.votes.winner]),respostas:c.commitments,prazo:c.deadline},c.formId||getOccurrenceForm((await fc.get(reports,c.ids[0]))?.formId)?.id);
  await guard.recheck();
  if(!await canReviewGraContributions(actor,fc))forbidden();
  return fk.transaction(async tx=>{
