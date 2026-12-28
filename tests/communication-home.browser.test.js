@@ -16,7 +16,7 @@ test('Home keeps full-width entries separated and auxiliary actions reachable',a
   assert.doesNotMatch(await page.locator('.home-welcome').innerText(),/Seu dia começa|Acolher, colaborar|AMBIENTE INTEGRADO/);
   assert.equal(await page.locator('[data-home-welcome-message]').textContent(),'');
   await page.addScriptTag({content:"(()=>{const indicatorWeek=()=>({number:1});"+read('src/weekly-indicator.js').replace(/^import .*$/gm,'').replace('export function','function')+
-   "window.showWeekly=mountWeeklyIndicator;mountWeeklyIndicator(document.querySelector('.home-welcome__copy'),'u','team',()=>true,async()=>({week:1,highlight:{value:'0,111607%',period:'Setembro 2026',description:'Incidência de hipotermia não intencional do intraoperatório até a alta anestésica'}}));})();"});
+   "window.showWeekly=(...args)=>{window.endHighlight?.();return window.endHighlight=mountWeeklyIndicator(...args)};window.showWeekly(document.querySelector('.home-welcome__copy'),'u','team',()=>true,async()=>({week:1,highlight:{value:'0,111607%',period:'Setembro 2026',description:'Incidência de hipotermia não intencional do intraoperatório até a alta anestésica'}}));})();"});
   assert.match(await page.locator('#home-welcome-title').textContent(),/Incidência de hipotermia/);
   assert.match(await page.locator('[data-home-welcome-message]').textContent(),/0,111607%/);
   assert.equal(await page.locator('[data-home-welcome-message]').evaluate(p=>p.getBoundingClientRect().bottom<=p.closest('.home-welcome').getBoundingClientRect().bottom+1),true);
@@ -43,8 +43,23 @@ test('Home keeps full-width entries separated and auxiliary actions reachable',a
     const r=c.getBoundingClientRect(),b=c.parentElement.getBoundingClientRect();
     return getComputedStyle(c).pointerEvents==='none'&&r.left>=b.left&&r.right<=b.right&&r.top>=b.top&&r.bottom<=b.bottom;
    }),true);
-   if(width===390)await page.evaluate(()=>window.endHighlight());
-   await fx.waitFor({state:'detached',timeout:6500});
+   if(width===390){
+    await page.waitForTimeout(5100);
+    const snapshot=()=>fx.evaluate(c=>c.toDataURL());
+    const before=await snapshot();
+    await page.waitForTimeout(180);
+    assert.ok(await snapshot()!==before);
+    await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+    assert.equal(await fx.count(),0);
+    await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+    await fx.waitFor({state:'visible'});
+   }
+   await page.emulateMedia({reducedMotion:'reduce'});
+   await fx.waitFor({state:'detached',timeout:3000});
+   await page.emulateMedia({reducedMotion:'no-preference'});
+   await fx.waitFor({state:'visible'});
+   await page.evaluate(()=>window.endHighlight());
+   assert.equal(await fx.count(),0);
    await page.emulateMedia({reducedMotion:'reduce'});
   }
   if(process.env.HOME_PREVIEW_PATH&&width===390)await page.screenshot({path:process.env.HOME_PREVIEW_PATH});

@@ -1,9 +1,9 @@
 import {fiControlRequest} from './fi-control-client.js';
 import {indicatorWeek} from './indicator-week.js';
 
-function celebrateHighlight(root,signal){
+function celebrateHighlight(root){
  const card=root.closest('.home-welcome');
- if(!card||document.hidden||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ if(!card)return;
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
  if(!ctx)return;
  const w=card.clientWidth,h=card.clientHeight,dpr=Math.min(window.devicePixelRatio||1,2);
@@ -14,21 +14,22 @@ function celebrateHighlight(root,signal){
  ctx.scale(dpr,dpr);
  card.prepend(canvas);
  const bursts=[[.87,.42,0,'#ffda75'],[.10,.55,290,'#68ffeb'],[.72,.29,570,'#9deaff'],[.94,.64,850,'#ffcf72']];
- let frame,start;
+ let frame,start,last=-Infinity;
  function stop(){
   cancelAnimationFrame(frame);
   canvas.remove();
-  signal.removeEventListener('abort',stop);
-  document.removeEventListener('visibilitychange',stop);
  }
  function draw(now){
+  if(!canvas.isConnected)return stop();
+  frame=requestAnimationFrame(draw);
+  // Limita a pintura contínua a cerca de 30 quadros por segundo.
+  if(now-last<32)return;
+  last=now;
   start??=now;
   const elapsed=now-start;
-  if(elapsed>=4700||!canvas.isConnected)return stop();
   ctx.clearRect(0,0,w,h);
   ctx.lineCap='round';
   for(const [x,y,delay,color] of bursts){
-   if(elapsed-delay>=4200)continue;
    const t=((elapsed-delay)%1400)/1000;
    if(t<0||t>=1)continue;
    ctx.strokeStyle=color;
@@ -51,11 +52,9 @@ function celebrateHighlight(root,signal){
     ctx.beginPath();ctx.arc(...tip,1.55-p,0,Math.PI*2);ctx.fill();
    }
   }
-  frame=requestAnimationFrame(draw);
  }
- signal.addEventListener('abort',stop,{once:true});
- document.addEventListener('visibilitychange',stop,{once:true});
  frame=requestAnimationFrame(draw);
+ return stop;
 }
 
 let cache;
@@ -63,8 +62,15 @@ export function mountWeeklyIndicator(root,uid,mode,active,request=fiControlReque
  if(!root)return;
  const controller=new AbortController(),{signal}=controller;
  const original=root.cloneNode(true);
- let loading=false,displayed;
+ let loading=false,displayed,stopFireworks;
+ const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
  const valid=()=>!signal.aborted&&active()&&root.isConnected;
+ function syncFireworks(){
+  if(!valid()||document.hidden||motion.matches||displayed===undefined){
+   stopFireworks?.();
+   stopFireworks=undefined;
+  }else stopFireworks??=celebrateHighlight(root);
+ }
  async function refresh(){
   if(!valid()||document.hidden||loading)return;
   const {number}=indicatorWeek(Date.now());
@@ -72,6 +78,7 @@ export function mountWeeklyIndicator(root,uid,mode,active,request=fiControlReque
   if(displayed!==undefined){
    root.replaceChildren(...original.cloneNode(true).childNodes);
    displayed=undefined;
+   syncFireworks();
   }
   loading=true;
   try{
@@ -97,13 +104,16 @@ export function mountWeeklyIndicator(root,uid,mode,active,request=fiControlReque
     result.replaceChildren(metric,' '+explanation);
    }else result.replaceChildren('Resultado do mês · ',metric);
    displayed=number;
-   celebrateHighlight(root,signal);
+   syncFireworks();
   }catch{
    if(valid())root.querySelector('p').textContent='Resultado indisponível no momento.';
   }
   finally{loading=false;}
  }
  document.addEventListener('visibilitychange',refresh,{signal});
+ document.addEventListener('visibilitychange',syncFireworks,{signal});
+ motion.addEventListener('change',syncFireworks,{signal});
+ signal.addEventListener('abort',syncFireworks,{once:true});
  void refresh();
  return ()=>controller.abort();
 }
