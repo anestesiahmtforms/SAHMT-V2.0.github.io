@@ -85,7 +85,7 @@ import {teamTips,teamTipOrder} from '../src/ane-repertoire.js';
 
 test('ANE · dicas de cada tela alternam sem misturar o repertório das pessoas',()=>{
  const state=new Map();
- for(const [topic,count] of [['checklist',6],['labels',7],['home',3],['occurrences',6],['gra',3],['schedule',10]]){
+ for(const [topic,count] of [['checklist',7],['labels',7],['home',3],['occurrences',6],['gra',3],['schedule',10]]){
   const tips=Array.from({length:count},()=>teamTipOrder(topic,state)[0]);
   assert.deepEqual(tips,teamTips[topic]);
   assert.equal(new Set(tips).size,count);
@@ -93,6 +93,7 @@ test('ANE · dicas de cada tela alternam sem misturar o repertório das pessoas'
   assert.equal(teamTipOrder(topic,new Map())[0],tips[0]);
  }
  assert.deepEqual(teamTipOrder('other',state),[]);
+ assert.ok(teamTips.checklist.includes('Antes de usar o equipamento, confira a validade da cal sodada.'));
  assert.match(teamTips.home.join(' '),/vermelho.*Amarelo.*Verde.*azul/);
  assert.match(teamTips.labels.join(' '),/Relatório diário.*manual.*financeiro.*complementação.*endoscopia/);
 });
@@ -107,9 +108,9 @@ test('ANE · resumo de hoje identifica a manutenção vencida de cada arsenal at
   {...station,id:'07',name:'Arsenal 07',maintenance:{preventiveAnnual:'2026-11',electricalAnnual:'invalid',calibrationSemiannual:'2027-03'}}
  ]}};
  const text=formatSummary(scope,data,{onDemand:false},day);
- assert.match(text,/Arsenal 02 · preventiva anual, calibração semestral/);
- assert.match(text,/Arsenal 03 · elétrica anual/);
- assert.doesNotMatch(text,/Arsenal 0[4567] ·/);
+ assert.match(text,/Arsenal 02\nPreventiva anual · 10\/2026\nCalibração semestral · 22\/11\/2026/);
+ assert.match(text,/Arsenal 03\nElétrica anual · em atraso no plano, data não confirmada/);
+ assert.doesNotMatch(text,/Arsenal 0[4567]\n|23\/11\/2026\nCalibração/);
  assert.match(text,/11h/);
  const demand=formatSummary(scope,data,{onDemand:true},day);
  assert.match(demand,/por demanda.*arsenais.*obrigatória/);
@@ -117,5 +118,40 @@ test('ANE · resumo de hoje identifica a manutenção vencida de cada arsenal at
  assert.doesNotMatch(formatSummary(scope,data,{onDemand:false},'2026-11-24'),/manutenção vencida|11h/);
  assert.doesNotMatch(formatSummary(scope,{...data,catalog:{...data.catalog,stale:true}},{},day),/manutenção vencida/);
  const annual=formatSummary(scope,{report,catalog:{...data.catalog,records:[{...station,maintenanceCalibrationPeriod:'annual'}]}},{},day);
- assert.match(annual,/calibração anual/);
+ assert.match(annual,/Calibração anual · 22\/11\/2026/);
+});
+
+import {homeFirstPhases} from '../src/ane-indicators.js';
+import {anePhaseLink} from '../src/phase-one-link.js';
+import {readOccurrenceChain} from '../src/occurrence-analysis-state.js';
+test('Home · consulta apenas fases abertas, sem confundir atalhos com convocações',async()=>{
+ let enabled=false,opened='',calls=0;
+ const options={allowed:()=>enabled,year:2026,signal:new AbortController().signal,open:hash=>{opened=hash;},
+  request:async(action,input)=>{
+   calls++;
+   if(action==='satisfaction.quarter.list')return {progress:[{period:'2026-1',first:'red'},
+    {period:'tri-2026-2-QM01',family:'qmentum',first:'yellow'},{period:'tri-2026-2-QM02',family:'qmentum',first:'red'}]};
+   return {items:reportsFor(input.id).map(report=>({id:report.id,completed:false,closed:report.period.endsWith('QM02')}))};
+  }};
+ assert.deepEqual(await homeFirstPhases(options),[]);assert.equal(calls,0);
+ enabled=true;
+ const items=await homeFirstPhases(options);
+ assert.equal(items.length,2);
+ items[0].open();
+ assert.equal(anePhaseLink(opened).report.period,'2026-1');
+ assert.equal(anePhaseLink(opened).messageId,undefined);
+ assert.equal(mergePending([{id:'notice',title:'Aviso',activityId:'phase1-all-2026-1'}],items).length,2);
+ items[1].open();
+ assert.deepEqual(anePhaseLink(opened).group.reports.map(r=>r.period),['tri-2026-2-QM01']);
+ enabled=false;opened='';items[1].open();assert.equal(opened,'');
+ assert.equal(anePhaseLink('#/modulo/indicadores-pessoas?ane=desconhecido'),null);
+});
+test('Home · agrupa ocorrências, exclui fases encerradas e participações já realizadas',async()=>{
+ const records=[{id:'joined',responded:false},{id:'joined',responded:false},{id:'done',responded:true},
+  {id:'closed',closedAt:1,responded:false},{id:'read',releasedAt:1,ackAt:2},{id:'new',releasedAt:1,ackAt:0}];
+ let total;
+ const state=await readOccurrenceChain({listFollowups:async({after})=>after?
+  {entries:records.map(gra=>({origin:'app',analysisStarted:true,gra}))}:
+  {entries:[{origin:'app'}],next:1}},'me','app',count=>{total=count;});
+ assert.equal(state,'awaiting-preparation');assert.equal(total,2);
 });

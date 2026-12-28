@@ -347,18 +347,26 @@ for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o
    const currentRoute=()=>'checklist',current=()=>true,operationalContentAllowed=()=>true;
    const subscribeOperationalFolderPolicy=f=>{f();return ()=>{}},folderSwitches={automatic:()=>true,admin:()=>false};
    const operationalFolderPolicy=()=>({revision:1}),personalPerformance=null,functionalOnly=()=>true;
+   const reportAllowed=kind=>kind==='checklist',todayInputValue=()=>'2026-12-28';
+   window.catalogReads=0;
+   const reports={readMaintenanceAlerts:async({current})=>{
+    if(!current())throw Error('Sem permissão');
+    return ++window.catalogReads===1?[]:['Arsenal 12\\nPreventiva anual · 01/12/2026'];
+   }};
    let session={status:'signed-in',accountMode:'team',user:{uid:'member'},profile:{active:true,access:true}};
    const withinDeadline=read=>read(),data={readChecklistModuleProfile:()=>new Promise(resolve=>{window.finishProfile=resolve})};
    ${loader.replace("import('./data.js')","Promise.resolve(data)")}
    function render(){
     globalThis.lunaCleanup?.();
-    ${mount.replace("import('./luna.js')","Promise.resolve(Luna)")}
+    ${mount.replace("import('./luna.js')","Promise.resolve(Luna)").replaceAll("import('./ane-reports.js')","Promise.resolve(reports)")}
     if(!session.checklistProfileLoaded)void loadOwnChecklistModuleProfile(session.user.uid);
    }
+   window.reenter=render;
    render();
   }`});
   const bubble=page.locator('[data-luna] #bubble');
   await page.clock.runFor(2000);
+  assert.equal(await page.evaluate(()=>catalogReads),0);
   assert.equal(await bubble.isVisible(),false,'A dica não deve começar durante a consulta do perfil');
   await page.evaluate(()=>finishProfile({uid:'member'}));
   await page.clock.runFor(1600);
@@ -369,6 +377,10 @@ for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o
   await page.locator('[data-luna] #mascot').evaluate(b=>b.click());
   assert.ok(await bubble.isHidden());
   assert.ok(await page.locator('[data-luna] #tail').isHidden());
+  await page.evaluate(()=>reenter());
+  await page.clock.runFor(2000);
+  assert.equal(await page.evaluate(()=>catalogReads),2);
+  assert.match(await bubble.innerText(),/Arsenal 12.*Preventiva anual · 01\/12\/2026/s);
  }finally{await browser.close();}
 });
 
@@ -439,5 +451,108 @@ for(const engine of [chromium,webkit])test('ANE · Escala Diária orienta a equi
   await page.evaluate(()=>{stopA();window.stopA=openA('year-end-schedule');});
   await host.locator('#mascot').click();
   assert.doesNotMatch(await bubble.innerText(),/toque em Hoje|Anterior e Próximo/);
+ }finally{await browser.close();}
+});
+
+for(const engine of [chromium,webkit])test('ANE · alerta de vencimentos na entrada do Checklist, inclusive no retorno · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const page=await browser.newPage({viewport:engine===webkit?{width:320,height:568}:{width:1280,height:720},reducedMotion:'reduce'});
+  page.setDefaultTimeout(5000);
+  await page.setContent('<dialog><h2>Relatório diário</h2></dialog>');
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.calls=0;window.queries=0;
+   window.enter=(route='checklist',enabled=true)=>{
+    window.cleanup?.();
+    window.cleanup=Luna.mountLuna({uid:'member',mode:'team',route,active:()=>true,available:()=>enabled,
+     request:async()=>{queries++;},readMaintenance:signal=>new Promise(resolve=>{
+      calls++;window.finish=resolve;window.job=signal;
+     })});
+   };
+   enter();
+  });
+  const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
+  const alerts=Array.from({length:6},(_,i)=>'Arsenal 0'+(i+1)+'\nPreventiva anual · 02/10/2026\nCalibração semestral · 09/2026');
+  await page.evaluate(rows=>finish(rows),alerts);
+  await bubble.waitFor();
+  assert.equal(await host.locator('#wrap').getAttribute('data-tone'),'red');
+  assert.equal(await bubble.locator('strong').count(),6);
+  assert.match(await bubble.innerText(),/Arsenal 06.*?Preventiva anual · 02\/10\/2026.*?Calibração semestral · 09\/2026/s);
+  assert.ok(await bubble.evaluate(node=>node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().top>=0));
+  await host.locator('#close').click();
+  await page.evaluate(()=>document.querySelector('dialog').showModal());
+  await page.locator('dialog [data-luna]').waitFor();
+  await page.evaluate(()=>document.querySelector('dialog').close());
+  await page.locator('body > [data-luna]').waitFor();
+  assert.equal(await page.evaluate(()=>calls),1);
+  await page.evaluate(rows=>{enter();finish(rows);},alerts);
+  await bubble.waitFor();
+  await host.locator('#more').click();
+  assert.match(await bubble.innerText(),/validade da cal sodada/);
+  await host.locator('#mascot').click();
+  assert.ok(await bubble.isHidden());
+  await page.evaluate(()=>{
+   enter();const delayed=window.finish;window.oldJob=job;
+   enter('labels');delayed(['Arsenal oculto']);
+   enter('checklist',false);
+  });
+  assert.deepEqual(await page.evaluate(()=>[calls,queries,oldJob.aborted]),[3,0,true]);
+  await page.evaluate(()=>{enter();finish([]);});
+  await bubble.waitFor();
+  assert.doesNotMatch(await bubble.innerText(),/vencidas|Arsenal oculto/);
+  await page.evaluate(()=>cleanup());
+ }finally{await browser.close();}
+});
+
+for(const engine of [chromium,webkit])test('ANE · Home prioriza atrasos, muda de faixa e reabre na volta sem duplicar · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const page=await browser.newPage({viewport:engine===webkit?{width:375,height:667}:{width:1280,height:820},reducedMotion:'reduce'});
+  await page.clock.install({time:new Date('2026-12-28T12:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-12-28T12:01:00Z'));
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.opened=[];window.reads=0;
+   const activity=(id,delta)=>{
+    const dueAt=Date.now()+delta;
+    return {id,title:id,activityId:id,dueAt,get remaining(){return dueAt-Date.now();},
+     get late(){return this.remaining<0;},open:()=>opened.push(id)};
+   };
+   window.items=[activity('Clima',48*3600000+4500),activity('Pendente',3600000),activity('Atrasada',-1000),
+    {...activity('Indisponível',-10),unavailable:true}];
+   window.home=(enabled=true)=>{
+    window.cleanup?.();
+    window.cleanup=Luna.mountLuna({uid:'home',mode:'team',route:'home',active:()=>true,available:()=>true,
+     personal:()=>enabled?{items}:null,readActivities:async()=>{reads++;return [
+      ...(window.climateDone?[]:[{id:'other',activityId:'Clima',title:'Outra pesquisa',open:()=>{}}]),
+      {id:'direct',title:'Cadastro',open:()=>opened.push('Cadastro')}]}
+    });
+   };
+   home();
+  });
+  const host=page.locator('[data-luna]'),rows=host.locator('#personal button'),bubble=host.locator('#bubble');
+  await page.clock.runFor(900);
+  assert.deepEqual(await rows.evaluateAll(list=>list.map(b=>b.dataset.urgency)),['late','soon','active','active']);
+  assert.match(await bubble.innerText(),/Atrasada · Prazo vencido.*Pendente · Vence em até 48 h.*Clima · Prazo ·.*Cadastro · Ativa/s);
+  await host.locator('#close').evaluate(b=>b.click());
+  await page.clock.runFor(2600);
+  assert.ok(await bubble.isHidden());
+  await page.clock.runFor(2200);
+  assert.ok(await bubble.isVisible());
+  assert.equal(await rows.nth(2).getAttribute('data-urgency'),'soon');
+  await rows.nth(2).evaluate(b=>b.click());
+  assert.deepEqual(await page.evaluate(()=>[reads,opened]),[1,['Clima']]);
+  await page.evaluate(()=>{window.items=[];window.climateDone=true;home();});
+  await page.clock.runFor(1000);
+  assert.equal(await rows.count(),1);
+  await host.locator('#invite').evaluate(b=>b.click());
+  assert.deepEqual(await page.evaluate(()=>opened),['Clima','Cadastro']);
+  await page.evaluate(()=>home(false));
+  await page.clock.runFor(6000);
+  assert.ok(await bubble.isHidden());
+  assert.equal(await page.evaluate(()=>reads),2);
  }finally{await browser.close();}
 });

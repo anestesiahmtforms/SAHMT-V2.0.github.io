@@ -11,8 +11,15 @@ export function exampleSituation(key,now=Date.now()){
  if(key==='done')return {score:{points:32,maximum:40},items:[]};
 }
 
+export function deadlineBand(item){
+ if(item.late)return 'late';
+ if(Number.isFinite(item.remaining)&&item.remaining<=48*3600000)return 'soon';
+ return 'active';
+}
 export function situation({score,items}){
- const rows=(items||[]).slice().sort((a,b)=>(a.dueAt??Infinity)-(b.dueAt??Infinity));
+ const priority={late:0,soon:1,active:2};
+ const rows=(items||[]).slice().sort((a,b)=>priority[deadlineBand(a)]-priority[deadlineBand(b)]||
+   (a.dueAt??Infinity)-(b.dueAt??Infinity));
  const known=Array.isArray(items);
  const eligible=Number.isFinite(score?.points)&&Number.isFinite(score.maximum)&&score.maximum>0&&score.points<=score.maximum;
  const points=eligible?Math.max(0,Math.round(score.points*1e6)):0;
@@ -31,5 +38,5 @@ export function situation({score,items}){
  else if(rows.length)messages.push(rows.length===1?'1 atividade pendente.':rows.length+' atividades pendentes.');
  else if(tone!=='green')messages.push('Nenhuma atividade obrigatória pendente.');
  return {tone,text:messages.join(' '),rows:rows.map(row=>({...row,
-  label:!Number.isFinite(row.dueAt)?row.title:row.title+' · '+(row.late?'Prazo vencido':row.remaining<=48*3600000?'Vence em até 48 h':'Prazo')+' · '+date.format(row.dueAt)+' (Brasília)'}))};
+  label:!Number.isFinite(row.dueAt)?row.title:row.title+' · '+(row.late?'Prazo vencido':deadlineBand(row)==='soon'?'Vence em até 48 h':'Prazo')+' · '+date.format(row.dueAt)+' (Brasília)'}))};
 }

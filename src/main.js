@@ -2,7 +2,7 @@ import {installParticipationControl} from './participation-control.js';
 import './participation-control.css';
 import {functionalOnly,unscoredParticipant} from './activity-eligibility.js';
 import {moduleHost} from './module-host.js';
-import {phaseOneLink} from './phase-one-link.js';
+import {phaseOneLink,anePhaseLink} from './phase-one-link.js';
 import {isPhaseOne,reportsFor,quarterPhase} from '../communication/phase-one.js';
 import {obligationFolder} from './folder-switches.js';
 import {installFolderSwitches} from './folder-switch-runtime.js';
@@ -1731,7 +1731,7 @@ async function loadModule(route) {
     const generation = evaluationModuleGeneration, moduleHash=location.hash;
     cleanupCurrentModule = moduleHost.open(route, document.querySelector('#module-content'), () => session,
       () => generation === evaluationModuleGeneration && currentRoute() === route && location.hash===moduleHash, typeof folderSwitches==='undefined'?null:folderSwitches,
-      location.hash.includes('?required=')?phaseOneLink(location.hash):null);
+      location.hash.includes('?required=')?phaseOneLink(location.hash):location.hash.includes('?ane=')?anePhaseLink(location.hash):null);
     return;
   }
   if (route === 'notifications') {navigate('home');return;}
@@ -1763,8 +1763,8 @@ async function loadModule(route) {
     const functionalEnabled=deployment.target==='FA'&&import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true';
     if(!content?.isConnected||generation!==evaluationModuleGeneration||currentRoute()!==route||session.status!=='signed-in'||session.user?.uid!==uid||!(canUseGovernanceHub(session)||canUseVacationModule(session)))return;
     const currentHub=()=>generation===evaluationModuleGeneration&&content.isConnected&&session.status==='signed-in'&&session.user?.uid===uid&&currentRoute()===route&&canUseGovernanceHub(session);
-    if(location.hash.startsWith('#/management-hub/indicators/required/')){
-      const hash=location.hash,link=phaseOneLink(hash);
+    if(location.hash.startsWith('#/management-hub/indicators/required/')||location.hash.startsWith('#/management-hub/indicators/ane/')){
+      const hash=location.hash,link=hash.includes('/ane/')?anePhaseLink(hash):phaseOneLink(hash);
       if(!link?.group||!currentHub()||!fiAdminControlEnabled||!operationalContentAllowed('indicadores')){navigate('home');return;}
       const [{openRequiredQuarter},{fiControlRequest}]=await Promise.all([import('./quarterly-ui.js'),import('./fi-control-client.js')]);
       const current=()=>currentHub()&&location.hash===hash;
@@ -5677,7 +5677,13 @@ async function updateHomeOccurrenceState(isCurrent) {
     ]);
     if(!current()||!await fc.waitForIndicatorsSession({isCurrent:current})||!current())return;
     const repository=createOccurrenceRepository({graRequest:graClient(uid),db:fc.getIndicatorsFirestore(),auth:fc.getIndicatorsAuth(),isCurrent:current});
-    const state=await readOccurrenceChain(repository,uid,'app');
+    const invites=()=>current()&&!functionalOnly(uid)&&!session.obligationBannerExempt&&
+      folderSwitches.automatic('assessor')&&operationalRouteActivityAllowed('occurrences');
+    const state=await readOccurrenceChain(repository,uid,'app',invites()?count=>{
+      if(!invites()||!count)return;
+      button.dataset.aneKey='gra-home';
+      button.dataset.anePending='Análise de ocorrências · '+count+(count===1?' participação pendente':' participações pendentes');
+    }:null);
     if(current())setOccurrenceAnalysisState(button,state,'app');
   } catch {}
 }
@@ -5827,13 +5833,19 @@ async function render() {
           return valid()?{id:'preview-checklist',title:'Checklist',review:true,valid,
             open:()=>{if(valid())navigate('checklist');}}:null;
         },
-        readActivities:async (signal,privateTest=false)=>{
+        readActivities:async (signal,privateTest=false,notify)=>{
           const allowed=()=>live()&&enabled()&&!signal.aborted&&requestedRoute===currentRoute()&&
             !activeObligationId()&&deployment.target==='FA'&&
             (privateTest?requestedRoute==='home'&&unscoredParticipant(uid)&&canPreviewAne(session):
               !functionalOnly(uid)&&!session.obligationBannerExempt);
           if(!allowed())return [];
-          if(requestedRoute==='checklist'){
+          const checklist=async()=>{
+            const home=requestedRoute==='home';
+            if(home){
+              if(!allowed()||privateTest||!can('scheduleRead')||!folderSwitches.automatic('operacao/checklist')||
+                !folderSwitches.automatic('operacao/escala')||!app.querySelector('button[data-route="checklist"]:not(:disabled)'))return [];
+              if(!session.checklistProfileLoaded)await loadOwnChecklistModuleProfile(uid);
+            }
             const day=todayInputValue(),ownSigla=checklistIdentityProfile()?.sigla;
             const current=()=>allowed()&&day===todayInputValue()&&!!ownSigla&&checklistIdentityProfile()?.sigla===ownSigla&&
               reportAllowed('checklist')&&can('checklistRead')&&can('checklistSign')&&can('scheduleRead')&&
@@ -5844,34 +5856,65 @@ async function render() {
             if(!current()||!await scheduledForMe({day,uid},{signal,current,fg:fgChecklistEnabled,ownSigla,allowSchedule:current}))return [];
             const valid=()=>current()&&!document.querySelector('#checklist-report-dialog[open]')&&
               !(checklistConferenceLive?.confirmation&&checklistConferenceLive.key===liveReports.get('checklist')?.snapshot()?.scope?.key);
-            return [{id:'checklist-'+day,title:'Sua conferência do Checklist de hoje',valid,open:()=>{
+            const dueAt=Date.parse(day+'T11:00:00-03:00');
+            return [{id:'checklist-'+day,title:'Sua conferência do Checklist de hoje',valid,
+             dueAt,get remaining(){return dueAt-Date.now();},get late(){return this.remaining<0;},open:()=>{
               if(!valid())return;
+              if(home){void navigate('checklist');return;}
               ensureChecklistDailyReportOpen(day);
               void startReportLive('checklist',{suppliedDay:day});
             }}];
-          }
-          if(requestedRoute!=='home'||!canUseGovernanceHub(session)||!folderSwitches.automatic('consultas'))return [];
-          const activities=Object.keys(surveyActivityPanels).filter(id=>folderSwitches.automatic(obligationFolder({kind:'SURVEY',id})));
-          if(!activities.length)return [];
-          const affiliation=await readOwnInstitutionalGroup(session.user).catch(()=>null);
-          if(!allowed()||!(affiliation==='team'||['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation)))return [];
-          const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
-          const titles={professional:'Cadastro profissional',epidemiological:'Cadastro epidemiológico',vaccination:'Meu histórico vacinal',
-            climate:'Pesquisa de clima organizacional',stress:'Avaliação de estresse e fadiga'};
-          const rows=await Promise.allSettled(activities.map(async id=>{
-            const valid=()=>allowed()&&canUseGovernanceHub(session)&&folderSwitches.automatic('consultas')&&
-              folderSwitches.automatic(obligationFolder({kind:'SURVEY',id}))&&
-              (!['climate','stress'].includes(id)||climateSurveyEnabled&&folderSwitches.automatic('consultas/pesquisas'));
-            if(!valid())return;
-            let available=true;
-            const status=await readGovernanceActivityProgress(id,{user:session.user,affiliation,isCurrent:valid,signal,onAvailability:open=>{available=open;}});
-            const review=privateTest&&status==='complete'&&['professional','vaccination'].includes(id);
-            if(!available||!valid()||!review&&!['incomplete','unanswered'].includes(status))return;
-            return {id:'survey-'+id,activityId:id,title:titles[id],review,valid,open:()=>{
-              if(valid())location.hash='#/management-hub/'+surveyActivityPanels[id];
-            }};
+          };
+          if(requestedRoute==='checklist')return checklist();
+          if(requestedRoute!=='home')return [];
+          const surveys=async()=>{
+            if(!canUseGovernanceHub(session)||!folderSwitches.automatic('consultas'))return [];
+            const activities=Object.keys(surveyActivityPanels).filter(id=>folderSwitches.automatic(obligationFolder({kind:'SURVEY',id})));
+            if(!activities.length)return [];
+            const {readOwnInstitutionalGroup}=await import('./functional-access.js');
+            if(!allowed())return [];
+            const affiliation=await readOwnInstitutionalGroup(session.user).catch(()=>null);
+            if(!allowed()||!(affiliation==='team'||['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation)))return [];
+            const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
+            const titles={professional:'Cadastro profissional',epidemiological:'Cadastro epidemiológico',vaccination:'Meu histórico vacinal',
+              climate:'Pesquisa de clima organizacional',stress:'Avaliação de estresse e fadiga'};
+            const rows=await Promise.allSettled(activities.map(async id=>{
+              const valid=()=>allowed()&&canUseGovernanceHub(session)&&folderSwitches.automatic('consultas')&&
+                folderSwitches.automatic(obligationFolder({kind:'SURVEY',id}))&&
+                (!['climate','stress'].includes(id)||climateSurveyEnabled&&folderSwitches.automatic('consultas/pesquisas'));
+              if(!valid())return;
+              let available=true;
+              const status=await readGovernanceActivityProgress(id,{user:session.user,affiliation,isCurrent:valid,signal,onAvailability:open=>{available=open;}});
+              const review=privateTest&&status==='complete'&&['professional','vaccination'].includes(id);
+              if(!available||!valid()||!review&&!['incomplete','unanswered'].includes(status))return;
+              return {id:'survey-'+id,activityId:id,title:titles[id],review,valid,open:()=>{
+                if(valid())location.hash='#/management-hub/'+surveyActivityPanels[id];
+              }};
+            }));
+            return rows.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
+          };
+          const indicators=async()=>{
+            const available=folder=>allowed()&&!privateTest&&fiAdminControlEnabled&&canUseGovernanceHub(session)&&
+              folderSwitches.automatic('indicadores')&&(!folder||folderSwitches.automatic(folder));
+            if(!available())return [];
+            const [{homeFirstPhases},{fiControlRequest}]=await Promise.all([import('./ane-indicators.js'),import('./fi-control-client.js')]);
+            return homeFirstPhases({year:+todayInputValue().slice(0,4),signal,allowed:available,
+              request:(action,input)=>fiControlRequest(action,input,uid,{signal}),open:hash=>{location.hash=hash;}});
+          };
+          const found=[];
+          await Promise.allSettled([surveys,checklist,indicators].map(async read=>{
+            const rows=await read();
+            if(!allowed()||!rows.length)return;
+            found.push(...rows);notify?.([...found]);
           }));
-          return rows.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
+          return found;
+        },
+        readMaintenance:requestedRoute!=='checklist'?null:async signal=>{
+          const permitted=()=>live()&&enabled()&&!signal.aborted&&currentRoute()==='checklist'&&
+            folderSwitches.automatic('operacao/checklist')&&reportAllowed('checklist');
+          if(!permitted())return;
+          const {readMaintenanceAlerts}=await import('./ane-reports.js');
+          return readMaintenanceAlerts({signal,current:permitted,today:todayInputValue});
         },
         readSummary:async(topic,signal)=>{
           const kind=topic==='schedule'&&eventReportOpen?'events':topic;

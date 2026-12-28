@@ -2,7 +2,7 @@ import {phaseOneReports,phaseOneBundle,quarterInvitation,reportsFor} from '../co
 
 // Progress colors alone say nothing about whether a phase has been released.
 // Ask for the participant's own status in batches using the published catalog.
-export async function activeFirstPhases(rows,request,signal){
+export async function activeFirstPhases(rows,request,signal,confirmed){
  const quarters=new Map(),calls=[];
  const pending=rows.filter(row=>row.first!=='green');
  for(const {period,family} of pending){
@@ -27,12 +27,42 @@ export async function activeFirstPhases(rows,request,signal){
   const reports=reportsFor(id);
   for(const item of result.items){
    const report=reports.find(r=>r.id===item.id);
-   if(report&&item.completed===false&&!item.closed)active.add(report.period);
+   if(report&&item.completed===false&&!item.closed){
+    active.add(report.period);confirmed?.(report,id);
+   }
   }
  }
  async function next(){while(calls.length&&!signal.aborted)await check(calls.shift());}
  await Promise.all([next(),next()]);
  return active;
+}
+
+export async function homeFirstPhases({request,year,allowed,signal,open}){
+ if(!allowed())return [];
+ const result=await request('satisfaction.quarter.list',{year,progress:true});
+ if(!allowed()||!Array.isArray(result?.progress))return [];
+ const activities=new Map();
+ const valid=id=>allowed()&&reportsFor(id).every(r=>allowed(r.folder)&&
+   (!id.startsWith('phase1-qmentum-')||allowed('registros/analises-indicadores')));
+ const groups=new Map();
+ await activeFirstPhases(result.progress,id=>valid(id)?request('satisfaction.phaseStatus',{id}):Promise.resolve(null),
+  signal,(r,id)=>{
+   if(!r.module){
+    if(!groups.has(id))groups.set(id,new Set());
+    groups.get(id).add(r.period);
+    return;
+   }
+   const hash='#/modulo/'+r.module+'?ane='+r.id;
+   activities.set(r.id,{title:'Fase I · '+r.label,hash,periods:[r.period]});
+  });
+ for(const [id,periods] of groups){
+  const [,family,y,q]=id.split('-');
+  const activity=quarterInvitation(family,+y,+q,periods);
+  if(activity)activities.set(activity.id,{title:activity.title,hash:'#/management-hub/indicators/ane/'+activity.id,periods:[...periods]});
+ }
+ return [...activities].filter(([id])=>valid(id)).map(([id,{title,hash,periods}])=>({
+  id:'ane-'+id,activityId:id,title,periods,valid:()=>valid(id),open:()=>{if(valid(id))open(hash);}
+ }));
 }
 
 export function markFirstPhase(button,rows,active){

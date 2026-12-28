@@ -6,6 +6,15 @@ export function phaseOneHash(id,messageId,itemId){
   if(!entry&&(id!==phaseOneBundle||itemId))return null;
   return '#/modulo/'+(entry?.module||'indicadores-pessoas')+'?required='+messageId+'&phase1='+id+(itemId?'&item='+itemId:'');
 }
+// Personal shortcuts never create a Communication obligation or message ID.
+export function anePhaseLink(hash){
+ const survey=phaseOneReports.find(r=>hash==='#/modulo/'+r.module+'?ane='+r.id);
+ if(survey)return {route:'modulo/'+survey.module,id:survey.id,report:survey};
+ const id=/^#\/management-hub\/indicators\/ane\/([a-z0-9-]+)$/.exec(hash)?.[1];
+ const group=id&&quarterPhase(id);
+ return group?{route:'management-hub',id,group}:null;
+}
+
 export function phaseOneLink(hash){
   const quarterly=typeof hash==='string'&&/^#\/management-hub\/indicators\/required\/(activity-[a-zA-Z0-9-]{1,100})\?phase1=([a-z0-9-]+)$/.exec(hash);
   if(quarterly){

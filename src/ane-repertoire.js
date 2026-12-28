@@ -15,6 +15,7 @@ export const teamTips=Object.freeze({
  ],
  checklist:[
   'Confira a estação e o dia. Faça o Checklist completo, item por item, e confirme apenas o que você verificou.',
+  'Antes de usar o equipamento, confira a validade da cal sodada.',
   'Confira os prazos de manutenção preventiva, elétrica e de calibração dos equipamentos. Compare as datas do cadastro com as do equipamento.',
   'Se você é o preceptor escalado, conclua a conferência diária até as 11h, no horário de Brasília. Essa regra vale nos dias de conferência obrigatória.',
   'Se identificar uma falha em um equipamento, comunique-a imediatamente à equipe responsável.',

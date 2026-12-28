@@ -53,15 +53,24 @@ export function occurrenceChainState(records,origin) {
   return records.some(entry=>entry.eventClosed!==true)?'pending':'clear';
 }
 
-export async function readOccurrenceChain(repository,uid,origin) {
+export async function readOccurrenceChain(repository,uid,origin,onParticipation) {
+  const pending=new Set();
   let after=null;
   let aggregate=origin==='app'?'empty':'clear';
   do {
     const page=await repository.listFollowups({uid,origin,after,includeAcknowledgements:false});
+    if(onParticipation)for(const {gra} of page.entries){
+      if(gra?.id&&((!gra.closedAt&&!gra.releasedAt&&gra.responded===false)||
+         (gra.releasedAt&&gra.ackAt===0)))pending.add(gra.id);
+    }
     const state=occurrenceChainState(page.entries,origin);
-    if(state==='pending'||state==='awaiting-preparation')return state;
-    if(state==='pre-analysis'||(aggregate==='empty'&&state==='clear'))aggregate=state;
+    if(state==='pending'||state==='awaiting-preparation'){
+      if(!onParticipation)return state;
+      aggregate=state;
+    }
+    if(aggregate!=='awaiting-preparation'&&(state==='pre-analysis'||(aggregate==='empty'&&state==='clear')))aggregate=state;
     after=page.next;
   } while(after);
+  onParticipation?.(pending.size);
   return aggregate;
 }

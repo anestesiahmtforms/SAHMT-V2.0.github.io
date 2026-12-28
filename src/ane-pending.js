@@ -1,3 +1,5 @@
+import {reportsFor} from '../communication/phase-one.js';
+
 // Only producer-confirmed, personal activities. Never infer a task from a folder color.
 // Launchers open an existing view. They cannot submit an answer or issue points.
 const selector='button[data-ane-pending],a[data-ane-pending],li[data-ane-task],button[data-ht="open"][data-activity-state]';
@@ -28,6 +30,8 @@ export function pendingOnScreen(root){
 export function mergePending(primary,extra){
  const result=[...(primary||[])];
  for(const row of extra){
+  if(row.periods?.length&&row.periods.every(period=>result.some(r=>r.activityId?.startsWith('phase1-')&&
+    reportsFor(r.activityId).some(report=>report.period===period))))continue;
   if(result.some(r=>r.id===row.id||r.activityId&&r.activityId===row.activityId||
       r.title.trim().toLowerCase()===row.title.trim().toLowerCase()))continue;
   result.push(row);

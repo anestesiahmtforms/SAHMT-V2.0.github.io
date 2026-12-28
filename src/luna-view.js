@@ -22,10 +22,15 @@ header{background:linear-gradient(110deg,#103253,#006764);padding:10px 34px;colo
  min-height:40px;border-radius:17px;text-align:center;text-wrap:balance;overflow-wrap:anywhere;font-weight:800}
 #close{position:absolute;top:10px;right:10px;background:transparent;color:white;width:38px;height:40px;font-size:21px;border-radius:50%}
 p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-weight:500}
+#bubble[data-maintenance] p{margin:8px 2px;font-size:14px}
+#bubble[data-maintenance] strong{display:block;margin-top:8px;border-top:1px solid #dfbfc1;padding-top:6px;color:#802133}
+#bubble[data-maintenance] small{display:block;margin-top:10px;font-size:13px}
 #invite{display:block;width:100%;background:#006962;color:white;padding:10px;border-radius:13px;min-height:44px;text-align:center;}#invite:disabled{cursor:default;background:transparent;color:#075c60;border-top:1px solid #bcd4de;border-radius:0;min-height:0;font-size:16px;padding:8px 0 0}
  #personal{margin:6px 0;padding:0 6px 6px}
  #personal button:enabled{color:#123751;box-shadow:0 2px 0 #aec8d6;border:1px solid #b3d1df;margin-bottom:5px}
  #personal button:enabled:hover{background:#c7e5f1}
+ #personal button[data-urgency=late]{background:#ffe6e3;border-color:#d78b89;color:#782327}
+ #personal button[data-urgency=soon]{background:#fff0c7;border-color:#dda94b;color:#664200}
  #personal button:disabled{cursor:default;color:#586877}
  #personal button{border-radius:10px;background:#dcecf4;min-height:42px;width:100%;padding:7px;margin-top:4px}#personal p{margin:4px 2px 8px}#actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 #actions button{min-height:42px;flex:auto;border-radius:18px;background:#e0eff6;padding:7px 10px;font-size:13px}

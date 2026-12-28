@@ -1,4 +1,4 @@
-import {phaseOneLink} from './phase-one-link.js';
+import {phaseOneLink,anePhaseLink} from './phase-one-link.js';
 import {deployment} from './deployment-context.js';
 import {rememberModuleNavigation,rememberManagementReturn} from './module-navigation.js';
 import {repairAppFiles,staleModuleFailure} from './app-repair.js';
@@ -21,6 +21,7 @@ export function currentRoute() {
   if(path==='management-hub/administrativeIndicators'&&routes.has('modulo/indicadores-pessoas'))return 'modulo/indicadores-pessoas';
   let route = path.startsWith('modulo/') ? path : path.split('/')[0] || 'home';
   if(path.startsWith('modulo/')&&path.includes('?required='))route=phaseOneLink(location.hash)?.route||route;
+  if(path.startsWith('modulo/')&&path.includes('?ane='))route=anePhaseLink(location.hash)?.route||route;
   route=canonicalRoute(route);
   if (deployment.target === 'FB') return ['management','training','qmentum','fg-performance', 'fc-performance','people'].includes(route) ? route : 'management';
   return routes.has(route) ? route : 'home';

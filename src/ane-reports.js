@@ -36,20 +36,38 @@ const types=new Map(['Particular','Complementação','Plantão','Convênio','SAD
  .map(label=>[normalize(label),label]));
 function normalize(value){return String(value).normalize('NFD').replace(/[^a-zA-Z]/g,'').toLowerCase();}
 
-function maintenanceAlerts(catalog,day){
+export function maintenanceAlerts(catalog,day){
  if(catalog?.fromCache!==false||catalog.hasPendingWrites||catalog.stale||catalog.error||catalog.ready===false)return [];
  const lines=[];
  for(const station of catalog.records||[]){
   if(!station?.id||station.active!==true||!confirmed(station)||!stationIsInDateRange(station,day))continue;
-  const overdue=checklistMaintenanceOverdue(station.maintenance,day,station.maintenanceReportedOverdue);
+  const overdue=checklistMaintenanceOverdue(station.maintenance,day);
   const items=[];
-  if(overdue.preventiveAnnual)items.push('preventiva anual');
-  if(overdue.electricalAnnual)items.push('elétrica anual');
-  if(overdue.calibrationSemiannual)items.push(station.maintenanceCalibrationPeriod==='annual'?'calibração anual':'calibração semestral');
-  if(items.length)lines.push('Arsenal '+checklistArsenalButtonLabel(station)+' · '+items.join(', '));
+  const types=[
+   ['preventiveAnnual','Preventiva anual'],
+   ['electricalAnnual','Elétrica anual'],
+   ['calibrationSemiannual',station.maintenanceCalibrationPeriod==='annual'?'Calibração anual':'Calibração semestral']
+  ];
+  for(const [key,type] of types){
+   if(!overdue[key]&&!station.maintenanceReportedOverdue?.includes(key))continue;
+   const date=station.maintenance?.[key]?.trim?.();
+   // An overdue marker may be the only information in the maintenance plan.
+   const due=overdue[key]?date.split('-').reverse().join('/'):'em atraso no plano, data não confirmada';
+   items.push(type+' · '+due);
+  }
+  if(items.length)lines.push(['Arsenal '+checklistArsenalButtonLabel(station),...items].join('\n'));
  }
- return lines.length?['Atenção! O cadastro indica manutenção vencida.',...lines,
-  'Confirme os prazos no equipamento e comunique qualquer divergência.']:[];
+ return lines;
+}
+
+export async function readMaintenanceAlerts({signal,current,today}){
+ if(signal.aborted||!current())return;
+ const {watchChecklistStations}=await import('./report-live-data.js');
+ if(signal.aborted||!current())return;
+ const catalog=await firstConfirmed(watchChecklistStations,signal);
+ if(signal.aborted||!current())return;
+ if(catalog.truncated||catalog.stale||!Array.isArray(catalog.records))throw Error('CATALOG_UNCONFIRMED');
+ return maintenanceAlerts(catalog,today());
 }
 
 export function formatSummary(scope,payload,assignment={},today){
@@ -63,7 +81,11 @@ export function formatSummary(scope,payload,assignment={},today){
   const rows=visible.filter(confirmed);
   const partial=!!(report.hasMore||report.truncated||report.nextCursor||payload.catalog?.truncated);
   if(partial)lines.push('Resumo parcial dos registros carregados.');
-  if(kind==='checklist'&&mode==='daily'&&day===today)lines.push(...maintenanceAlerts(payload.catalog,day));
+  if(kind==='checklist'&&mode==='daily'&&day===today){
+   const alerts=maintenanceAlerts(payload.catalog,day);
+   if(alerts.length)lines.push('Atenção! O cadastro indica manutenção vencida.',...alerts,
+    'Confirme os prazos no equipamento e comunique qualquer divergência.');
+  }
   if(kind==='checklist'&&mode==='daily'&&!partial){
    const stations=payload.catalog?.records;
    if(!Array.isArray(stations)||payload.catalog.fromCache||payload.catalog.hasPendingWrites)throw Error('CATALOG_UNCONFIRMED');
@@ -102,7 +124,7 @@ export function formatSummary(scope,payload,assignment={},today){
  return lines.join('\n');
 }
 
-async function readAssignment(scope,{allowSchedule,fg,signal,current,ownSigla}){
+async function readAssignment(scope,{allowSchedule,fg,signal,current,ownSigla,onlyPending=false}){
  const {day,uid}=scope;
  let onDemand=checklistScoringDayExemption(day)!==null;
  if(fg&&day>='2026-12-24'&&(day<='2027-01-03'||!onDemand)){
@@ -110,7 +132,7 @@ async function readAssignment(scope,{allowSchedule,fg,signal,current,ownSigla}){
   if(!current())return {};
   onDemand=await demand.readDemandDay(uid,day).catch(()=>null);
  }
- if(!current())return {};
+ if(!current()||onlyPending&&onDemand!==false)return {};
  const limited=AbortSignal.any([signal,AbortSignal.timeout(6500)]);
  const [rotation,conference]=await Promise.all([
   onDemand===false&&allowSchedule()?firstConfirmed(async(next,fail)=>{
@@ -154,6 +176,6 @@ export async function readReportSummary(scope,options){
 }
 
 export async function scheduledForMe(scope,options){
- const {rotation,onDemand,conference}=await readAssignment(scope,options);
+ const {rotation,onDemand,conference}=await readAssignment(scope,{...options,onlyPending:true});
  return options.current()&&onDemand===false&&rotation?.sigla===options.ownSigla&&conference?.ready===true&&!conference.confirmation;
 }
