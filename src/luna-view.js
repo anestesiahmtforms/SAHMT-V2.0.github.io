@@ -22,8 +22,21 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 .folder-switch span:before{content:'';background:white;width:18px;height:18px;border-radius:50%}
 .folder-switch[aria-checked=true] span{background:#087646;justify-content:end}
 .folder-switch:disabled{opacity:.6}
-.warn #mascot{border-color:#ffbd52}
-.warn header{background:linear-gradient(110deg,#753e07,#9c5406)}
+#wrap{--liquid:#43eb97}
+#wrap[data-tone=blue]{--liquid:#46baff}
+#wrap[data-tone=yellow]{--liquid:#ffd22e}
+#wrap[data-tone=red]{--liquid:#ff545f}
+#wrap #mascot{border-color:var(--liquid);transition:border-color .22s}
+#wrap[data-tone=yellow] header{background:linear-gradient(110deg,#753e07,#9c5406)}
+#wrap[data-tone=red] header{background:linear-gradient(110deg,#731b36,#ac2d34)}
+#wrap[data-tone=blue] header{background:linear-gradient(110deg,#143253,#076599)}
+#liquid,.bead,.spray-ink{fill:var(--liquid);transition:fill .2s}
+.drop{opacity:0}
+:host([data-injecting]){pointer-events:none}
+:host([data-injecting]) #wrap #mascot{background:transparent;border-color:transparent;box-shadow:none}
+:host([data-injecting]) svg{filter:drop-shadow(0 1px 1px #fff) drop-shadow(1px 4px 3px #04233e99)}
+#liquid{transform-origin:36px 52px}
+
 @media(prefers-reduced-motion:no-preference){
  .spray svg{animation:tilt .65s ease-out}
  .spray .drop{animation:drop .8s ease-out both}
@@ -37,17 +50,20 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 <button id="mascot" type="button" aria-label="Luna, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="Luna · Toque para dicas ou arraste">
 <svg viewBox="0 0 72 72" aria-hidden="true">
  <g transform="rotate(35 36 36)" stroke="#092f49" stroke-width="2.2" stroke-linejoin="round">
- <path fill="#eefcff" d="M31 7H41V19H31Z"/><rect x="24" y="3" width="24" height="7" rx="3.5" fill="#ffc970"/>
+ <g id="plunger"><path fill="#eefcff" d="M31 7H41V19H31Z"/><rect x="24" y="3" width="24" height="7" rx="3.5" fill="#ffb13a"/></g>
  <path d="M32 51H40L39 59H33Z" fill="#ffc970"/><path d="M36 59V66" stroke="white" stroke-linecap="round"/>
  <rect x="21" y="17" width="30" height="37" rx="8" fill="#f6ffff"/>
- <path d="M23 31Q30 28 37 31T49 31V46Q49 52 43 52H29Q23 52 23 46Z" fill="#53e4d5" stroke="none"/>
+ <path id="liquid" d="M23 27Q29 24 36 27T49 27V46Q49 52 43 52H29Q23 52 23 46Z" stroke="none"/>
+ <path d="M26 30V44" stroke="white" stroke-opacity=".62" stroke-linecap="round"/>
+ <circle cx="44" cy="32" r="1.6" fill="white" stroke="none"/>
  <rect x="16" y="15" width="40" height="6" rx="3" fill="#b6edfa"/>
  <path d="M23 25h7m-7 4h4m16-4h6" stroke-linecap="round" stroke="#378295" stroke-width="1.4"/>
  </g>
+ <path d="M24 37h3m13 0h3" stroke="#ff8c86" stroke-width="2.6" stroke-linecap="round"/>
  <g fill="#092f49"><ellipse cx="27" cy="33" rx="2.1" ry="3"/><ellipse cx="40" cy="33" rx="2.1" ry="3"/></g>
  <path d="M30 39Q33 43 37 39" stroke="#10344b" stroke-width="2" stroke-linecap="round" fill="none"/>
- <path d="M19 62q-6 7 0 8q6-1 0-8" fill="#73f7f0"/>
- <g fill="#43dfed" stroke="#096e89"><circle class="drop" cx="19" cy="61" r="3" style="--x:-9px;--y:22px"/><circle class="drop" cx="19" cy="61" r="4" style="--x:-22px;--y:9px"/><circle class="drop" cx="19" cy="61" r="2.5" style="--x:6px;--y:18px"/></g>
+ <path d="M19 62q-6 7 0 8q6-1 0-8" class="bead"/>
+ <g class="spray-ink" stroke="#096e89"><circle class="drop" cx="19" cy="61" r="3" style="--x:-9px;--y:22px"/><circle class="drop" cx="19" cy="61" r="4" style="--x:-22px;--y:9px"/><circle class="drop" cx="19" cy="61" r="2.5" style="--x:6px;--y:18px"/></g>
 </svg></button>
 <section id="bubble" hidden aria-label="Dica da Luna">
 <header></header><button id="close" type="button" aria-label="Fechar dica">×</button>

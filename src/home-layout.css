@@ -96,13 +96,6 @@
   .app-shell--home>.app-footer .home-welcome__copy>p{margin:0}
 }
 
-.app-shell--home>.app-footer .home-welcome>.weekly-fireworks{
-  position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;
-  pointer-events:none;z-index:1;
-}
-.app-shell--home>.app-footer .weekly-fireworks~.home-welcome__copy{text-shadow:0 1px 3px #04213b,0 0 4px #04213b}
-@media(prefers-reduced-motion:reduce){.weekly-fireworks{display:none}}
-
 /* Cabeçalho único da Home */
 .app-shell--home .home-heading{
   width:var(--home-width);max-width:100%;min-width:0;

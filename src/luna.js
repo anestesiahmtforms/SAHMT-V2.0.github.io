@@ -1,4 +1,5 @@
 import {topics,issues} from './luna-topics.js';
+import {injectWeek} from './luna-week.js';
 import {lunaView} from './luna-view.js';
 
 const routes={'management-hub':'management','fi-control':'management','functional-evaluation':'performance',
@@ -53,6 +54,26 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
  const valid=()=>!signal.aborted&&active();
  let current,topic,issue,field,timer,arrival,query,drag,skipClick,raf;
  const dialogs=[];
+ const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+ let flight;
+ const cancelFlight=()=>{flight?.();flight=null;};
+ function tone(color){
+  const label={green:'Orientação',yellow:'Atenção',red:'Erro',blue:'A pedido'}[color];
+  wrap.dataset.tone=color;
+  find('header').textContent=label+' · '+topics[topic][0];
+  mascot.setAttribute('aria-label','Luna · '+label+' · '+topics[topic][0]);
+ }
+ function weekly(){
+  if(route!=='home'||!valid()||current!==document.body||!available()||document.hidden)return;
+  const copy=document.querySelector('.home-welcome__copy[data-week-ready]');
+  if(!copy||copy.dataset.injected)return;
+  copy.dataset.injected='true';
+  if(motion.matches||prefs.muted||!panel.hidden||drag)return;
+  cancelFlight();tone('green');
+  flight=injectWeek(host,copy);
+ }
+ document.addEventListener('sahmt-week-ready',weekly,{signal});
+ motion.addEventListener('change',cancelFlight,{signal});
  const admin=controls?.admin()&&route==='home';
  if(admin){
   const area=find('#admin');
@@ -76,18 +97,19 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
   host.style.setProperty('--by',(above?-panel.offsetHeight-8:62)+'px');
  }
  function close(){
-  clearTimeout(timer);clearTimeout(arrival);query?.abort();query=null;
+  cancelFlight();clearTimeout(timer);clearTimeout(arrival);query?.abort();query=null;
+  if(topic)tone('green');
   panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent='Dica com IA';
  }
  function show(code='tip',target=null,manual=false){
   if(!valid()||document.hidden||!host.isConnected||(!manual&&(prefs.muted||!available())))return;
   close();issue=code;field=target;
   const enabled=available();
-  find('header').textContent='Luna · '+topics[topic][0];
+  tone(manual?'blue':code==='tip'?'green':['required','year'].includes(code)?'yellow':'red');
   find('p').textContent=!enabled?'O assessor está desativado para a equipe.':code==='tip'?topics[topic][1]:guidance(code,target);
   review.hidden=!target;more.hidden=!enabled;mute.hidden=!enabled;
   mute.textContent=prefs.muted?'Ativar dicas':'Silenciar dicas';
-  wrap.classList.toggle('warn',!!target);
+
   wrap.classList.remove('spray');panel.hidden=false;mascot.setAttribute('aria-expanded','true');
   position();wrap.classList.add('spray');
   if(!manual)timer=setTimeout(close,7800);
@@ -95,6 +117,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
  async function ask(){
   clearTimeout(timer);
   if(!valid()||!available()||query)return;
+  tone('blue');
   const token=topic+':'+issue;
   const cached=prefs.tips.get(token);
   if(cached){find('p').textContent=cached;position();return;}
@@ -131,7 +154,8 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
   parent.append(host);
   if(host.showPopover)host.showPopover();
   position();
-  if(topic!=='general'&&!prefs.seen.has(topic)&&!prefs.muted&&available()){
+  tone('green');weekly();
+  if(topic!=='home'&&topic!=='general'&&!prefs.seen.has(topic)&&!prefs.muted&&available()){
    arrival=setTimeout(()=>{
     if(!panel.hidden||document.activeElement?.matches('input,textarea,select'))return;
     prefs.seen.add(topic);show();
@@ -146,6 +170,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
   if(code&&e.type!=='input'){
    if(e.type==='invalid'&&field&&field!==el&&!panel.hidden&&issueFor(field))return;
    show(code,el);
+   if(e.type==='invalid')tone('red');
   }else if(!panel.hidden&&(!field||el===field)&&!code)close();
  }
  function destroy(){
@@ -161,7 +186,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
  });
  observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-invalid']});
  document.addEventListener('visibilitychange',sync,{signal});
- window.addEventListener('resize',position,{signal});
+ window.addEventListener('resize',()=>{cancelFlight();position();},{signal});
  for(const name of ['invalid','change','focusout','input'])document.addEventListener(name,check,{capture:true,signal});
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!panel.hidden){e.preventDefault();e.stopPropagation();close();mascot.focus();}

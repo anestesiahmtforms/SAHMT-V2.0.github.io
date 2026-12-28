@@ -37,29 +37,10 @@ test('Home keeps full-width entries separated and auxiliary actions reachable',a
   if(width===390||width===1280){
    await page.emulateMedia({reducedMotion:'no-preference'});
    await page.evaluate(()=>{window.endHighlight=window.showWeekly(document.querySelector('.home-welcome__copy'),'second','team',()=>true,()=>{throw Error('unexpected request')})});
-   const fx=page.locator('.home-welcome>.weekly-fireworks');
-   await fx.waitFor({state:'visible',timeout:3000});
-   assert.equal(await fx.evaluate(c=>{
-    const r=c.getBoundingClientRect(),b=c.parentElement.getBoundingClientRect();
-    return getComputedStyle(c).pointerEvents==='none'&&r.left>=b.left&&r.right<=b.right&&r.top>=b.top&&r.bottom<=b.bottom;
-   }),true);
-   if(width===390){
-    await page.waitForTimeout(5100);
-    const snapshot=()=>fx.evaluate(c=>c.toDataURL());
-    const before=await snapshot();
-    await page.waitForTimeout(180);
-    assert.ok(await snapshot()!==before);
-    await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
-    assert.equal(await fx.count(),0);
-    await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
-    await fx.waitFor({state:'visible'});
-   }
-   await page.emulateMedia({reducedMotion:'reduce'});
-   await fx.waitFor({state:'detached',timeout:3000});
-   await page.emulateMedia({reducedMotion:'no-preference'});
-   await fx.waitFor({state:'visible'});
+   assert.equal(await page.locator('[data-week-ready]').count(),1);
+   assert.equal(await page.locator('canvas.weekly-fireworks').count(),0);
    await page.evaluate(()=>window.endHighlight());
-   assert.equal(await fx.count(),0);
+   assert.equal(await page.locator('[data-week-ready]').count(),0);
    await page.emulateMedia({reducedMotion:'reduce'});
   }
   if(process.env.HOME_PREVIEW_PATH&&width===390)await page.screenshot({path:process.env.HOME_PREVIEW_PATH});
