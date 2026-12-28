@@ -75,7 +75,10 @@ export function prepareGraMonth({getSignal,period,title,entries,render,body,requ
   try{await work(current);}
   catch(error){
    if(current())status.textContent=error.code==='FI_ACTION_CHANGED'?'Os registros mudaram. Atualize e revise o mês novamente.':
-    error.code==='FI_AI_LIMIT'?'Limite da IA atingido. Os rascunhos desta sessão foram preservados.':
+    error.code==='FI_AI_DAILY_LIMIT'?'Você atingiu a cota diária de IA. Ela é renovada às 21h de Brasília. Os rascunhos salvos foram preservados.':
+    error.code==='FI_AI_MONTHLY_LIMIT'?'O saldo mensal de IA do sistema é insuficiente para esta análise. Os rascunhos salvos foram preservados.':
+    error.code==='FI_AI_BUDGET_CONFIG'?'A administração precisa verificar a configuração do orçamento de IA. Os rascunhos salvos foram preservados.':
+    error.code==='FI_AI_LIMIT'?'A cota diária ou o orçamento mensal de IA chegou ao limite. Os rascunhos salvos foram preservados.':
     error.code==='FI_FORBIDDEN'?'Seu perfil não tem permissão para esta operação.':
     error.code==='FI_INPUT_INVALID'?'Confira os campos e as três opções de cada análise.':
     publishing?'Não foi possível confirmar a liberação da Fase I. Reabra o mês para verificar os protocolos antes de repetir.':
@@ -119,6 +122,12 @@ export function prepareGraMonth({getSignal,period,title,entries,render,body,requ
  }
  async function identify(current){
   const todo=remaining();
+  if(todo.length===1){
+   const [entry]=todo;
+   state.groups=[...savedGroups(),{title:'Análise individual',reason:'Um relato pendente',
+    items:[{id:entry.id,protocol:occurrenceProtocol(entry)}]}];
+   return;
+  }
   const result=await request('prepare',{id:todo[0].id});
   if(!current())return;
   const ids=result.groups.flatMap(g=>g.items.map(i=>i.id)).sort();
@@ -143,11 +152,14 @@ export function prepareGraMonth({getSignal,period,title,entries,render,body,requ
    if(state.groups.length===savedGroups().length)await identify(current);
    if(!current())return;
    const queue=state.groups.filter(g=>!state.drafts.has(partKey(g)));
-   let completed=state.groups.length-queue.length;
+   let completed=state.groups.length-queue.length,stopped=false;
    const generate=async()=>{
-    while(queue.length&&current()){
+    while(!stopped&&queue.length&&current()){
      const group=queue.shift(),ids=group.items.map(i=>i.id);
-     const {version,...draft}=await request('generate',{id:ids[0],ids,persist:true});
+     const {version,...draft}=await request('generate',{id:ids[0],ids,persist:true}).catch(error=>{
+      stopped=true;
+      throw error;
+     });
      state.version=Math.max(state.version,version);
      if(!current())return;
      state.drafts.set(partKey(group),{...draft,ids});

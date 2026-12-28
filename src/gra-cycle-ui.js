@@ -29,7 +29,10 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
    if(valid()){status.textContent='';done(result);}
   }catch(error){
    if(valid()){
-    status.textContent=error.code==='FI_AI_LIMIT'?'Limite de uso da IA atingido. Tente novamente mais tarde.':error.code==='FI_ACTION_CHANGED'?'Este registro mudou. Volte e consulte novamente.':
+    status.textContent=error.code==='FI_AI_DAILY_LIMIT'?'Você atingiu a cota diária de IA. Ela é renovada às 21h de Brasília.':
+     error.code==='FI_AI_MONTHLY_LIMIT'?'O saldo mensal de IA do sistema é insuficiente para esta análise.':
+     error.code==='FI_AI_BUDGET_CONFIG'?'A administração precisa verificar a configuração do orçamento de IA.':
+     error.code==='FI_AI_LIMIT'?'A cota diária ou o orçamento mensal de IA chegou ao limite.':error.code==='FI_ACTION_CHANGED'?'Este registro mudou. Volte e consulte novamente.':
      action==='close'?'Consulte a ocorrência novamente. Se a Fase I já estiver encerrada, retome a análise sem reabrir a votação.':
      'Não foi possível concluir. Verifique os dados, a conexão e tente novamente.';
    }

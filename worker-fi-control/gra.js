@@ -146,6 +146,10 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
   const usedIds=new Set(saved?.parts.flatMap(p=>p.ids)||[]);
   const items=all.filter(item=>!usedIds.has(item.id));
   if(!items.length)changed();
+  if(items.length===1){
+   await guard.recheck();
+   return {period,groups:[{title:'Análise individual',reason:'Um relato pendente',items}]};
+  }
   const {grupos}=await generate(ai,uid,'graRank',period,{relatos:items.map((x,indice)=>({indice,...x.data}))},formId);
   const used=new Set();
   const groups=grupos.map(g=>{
@@ -204,6 +208,10 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
   const doc=draftId(formId,period);
   const revision=digest(items);
   if(action==='gra.generate'){
+   if(input.persist){
+    const saved=await fk.get(drafts,doc);
+    if(saved?.parts.some(p=>p.ids.some(k=>ids.includes(k))))changed();
+   }
    const result=await generate(ai,uid,'graStart',period,{relatos:items.map(x=>x.data)},formId);
    const part={revision,...draft(result),ids};
    if(!input.persist)return part;

@@ -2,7 +2,7 @@ import {graActions,graRequest} from './gra.js';
 import {readPolicy,changeParticipation} from './participation.js';
 import {functionalOnly,participationBlocked} from '../src/activity-eligibility.js';
 import {planningActions} from './indicator-planning.js';
-import {createAiBudget} from './fi-ai-budget.js';
+import {createAiBudget,createGraBudget} from './fi-ai-budget.js';
 import {homeHighlight} from './weekly-highlight.js';
 import {createSatisfaction,satisfactionActions,satisfactionCollections} from './satisfaction.js';
 import {createQuiz,quizActions} from './quiz.js';
@@ -167,7 +167,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
   return {async dispatch(actor,action,input,receivedAt,quizWindow){
-   if(graActions.has(action))return graRequest({fc:rt.contributionSources.FC,fk:rt.graStore,guard,actor,action,input,ai:{model:modelProvider,budget:createAiBudget({store:rt.store,now:Date.now,config:settings})}});
+   if(graActions.has(action))return graRequest({fc:rt.contributionSources.FC,fk:rt.graStore,guard,actor,action,input,ai:{model:modelProvider,budget:createGraBudget({store:rt.store,now:Date.now,config:settings,admin:isAdmin(actor)&&!actor.participantOnly})}});
    if(satisfactionActions.has(action)||planningActions.includes(action))return (rt.satisfactionFor?rt.satisfactionFor(isAdmin(actor)):rt.satisfaction)(actor,action,input,
      (action==='satisfaction.plan.review'||action==='satisfaction.collection'||action==='satisfaction.quarter.draft'||action==='satisfaction.closePhase'||action==='satisfaction.retryAnalysis')?{model:modelProvider,budget:createAiBudget({store:rt.store,now:Date.now,config:settings})}:undefined);
    if(quizActions.has(action))return rt.quiz(actor,action,input,receivedAt,quizWindow);

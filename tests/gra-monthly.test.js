@@ -167,7 +167,7 @@ test('liberação em bloco preserva protocolo conjunto, separa o individual e im
 });
 
 test('rascunho só da gestão, versões concorrentes, edição parcial, publicação e retirada do rascunho',async()=>{
- const {run,store,response}=fixture();
+ const {run,store,response,calls}=fixture();
  const ref={period:'2026-12'};
  assert.equal((await run('draftRead',ref)).version,0);
  await run('generate',{ids:['r'],persist:true});
@@ -177,6 +177,7 @@ test('rascunho só da gestão, versões concorrentes, edição parcial, publica�
  assert.deepEqual((await run('prepare',{id:'s'})).groups[0].items.map(i=>i.id),['s']);
  await assert.rejects(run('draftRead',ref,'a'));
  await assert.rejects(run('generate',{ids:['r'],persist:true}));
+ assert.deepEqual(calls.map(c=>c.kind),['graStart']);
  await run('generate',{id:'s',ids:['s'],persist:true});
  const saved=await run('draftRead',ref);
  assert.equal(saved.parts.length,2);
