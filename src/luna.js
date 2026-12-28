@@ -61,8 +61,8 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
  function tone(color){
   const label={green:'Orientação',yellow:'Atenção',red:'Erro',blue:'A pedido'}[color];
   wrap.dataset.tone=color;
-  find('header').textContent=label+' · '+topics[topic][0];
-  mascot.setAttribute('aria-label','Luna · '+label+' · '+topics[topic][0]);
+  find('header').textContent='ANE · '+label+' · '+topics[topic][0];
+  mascot.setAttribute('aria-label','ANE · '+label+' · '+topics[topic][0]);
  }
  function weekly(){
   if(route!=='home'||!valid()||current!==document.body||!available()||document.hidden)return;

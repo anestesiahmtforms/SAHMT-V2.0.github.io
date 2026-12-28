@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {advise} from '../worker-fi-control/luna.js';
 import {createOpenAIProvider} from '../worker-fi-control/ai-provider.js';
 import {topicFor} from '../src/luna.js';
-test('Luna valida o tema e a cota, sem repassar texto, valores nem identidade',async()=>{
+test('ANE valida o tema e a cota, sem repassar texto, valores nem identidade',async()=>{
  let sent,settled=0;
  const model=createOpenAIProvider({apiKey:'fake',fetchImpl:async(url,{body})=>{
   sent=JSON.parse(body);

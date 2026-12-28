@@ -59,7 +59,7 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 }
 </style>
 <div id="wrap">
-<button id="mascot" type="button" aria-label="Luna, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="Luna · Toque para dicas ou arraste">
+<button id="mascot" type="button" aria-label="ANE, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="ANE · Toque para dicas ou arraste">
 <svg viewBox="0 0 72 72" aria-hidden="true">
  <g transform="rotate(35 36 36)" stroke="#092f49" stroke-width="2.2" stroke-linejoin="round">
  <path d="M32 51H40L39 59H33Z" fill="#ffad43"/><path d="M36 59V66" stroke="white" stroke-linecap="round"/>
@@ -82,7 +82,7 @@ p{margin:10px 7px;overflow-wrap:anywhere}
  </g>
  <path d="M19 62q-6 7 0 8q6-1 0-8" class="bead"/>
 </svg></button>
-<section id="bubble" hidden aria-label="Dica da Luna">
+<section id="bubble" hidden aria-label="Dica da ANE">
 <header></header><button id="close" type="button" aria-label="Fechar dica">×</button>
 <p role="status" aria-live="polite"></p>
 <div id="actions"><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dica com IA</button><button id="mute" type="button">Silenciar dicas</button></div>

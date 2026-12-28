@@ -5,7 +5,7 @@ import {governanceFolderCatalog} from './governance-navigation.js';
 
 export const operationalFolders = Object.freeze({
  ...governanceFolderCatalog,
- 'assessor':'Luna · Orientações do SAHMT',
+ 'assessor':'ANE · Orientações do SAHMT',
  'comunicacao':'Central de Comunicação',
  'funcional':'Funcional',
  'notificacoes':'Notificações',

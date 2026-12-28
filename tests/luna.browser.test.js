@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {chromium,webkit} from 'playwright';
-for(const engine of [chromium,webkit])test('Luna no cartão, formulário e modal · '+engine.name(),async()=>{
+for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
@@ -19,6 +19,8 @@ for(const engine of [chromium,webkit])test('Luna no cartão, formulário e modal
   });
   const root=page.locator('dialog [data-luna]');
   await root.waitFor();
+  assert.match(await root.locator('#mascot').getAttribute('aria-label'),/^ANE /);
+  assert.match(await root.locator('header').textContent(),/^ANE /);
   await page.fill('input','-733');
   await page.press('input','Tab');
   await root.locator('#review').waitFor();
