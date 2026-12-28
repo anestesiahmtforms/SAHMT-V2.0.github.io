@@ -2977,7 +2977,14 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
   text-align:center;font-size:clamp(12px,1.8dvh,17px);line-height:1.25;
   text-shadow:0 1px 3px #092c49;
 }
-.home-logo-stage:has(.home-motto) .app-version{top:5px;bottom:auto}
+.app-shell--home .home-logo-stage:has(.home-motto){container-type:inline-size}
+@container (max-width:350px){
+  .home-logo-stage .home-motto{font-size:min(11px,4cqw);letter-spacing:0}
+  .home-logo-stage:has(.home-motto) .app-version{font-size:9px;padding:2px 3px;right:3px}
+}
+@container (max-width:245px){
+  .home-logo-stage .home-motto{max-width:calc(100cqw - 94px);font-size:9px;line-height:1.05}
+}
 @keyframes sahmt-beats{
   0%{transform:scale(.035)}
   8%{transform:scale(.29)} 14%{transform:scale(.22)}
