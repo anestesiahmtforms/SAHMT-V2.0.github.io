@@ -1,3 +1,4 @@
+import {situation} from './ane-situation.js';
 import {topics,issues} from './luna-topics.js';
 import {injectBubble} from './luna-stream.js';
 import {injectWeek} from './luna-week.js';
@@ -42,7 +43,7 @@ function issueFor(el){
  }
  if(el.closest('.sahmt-year-alert'))return 'year';
 }
-export function mountLuna({uid,mode,route,active,available,controls,request}){
+export function mountLuna({uid,mode,route,active,available,controls,request,personal,readScore}){
  const key=uid+'|'+mode;
  if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map()});
  const prefs=sessions.get(key);
@@ -98,10 +99,82 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
   host.style.setProperty('--bx',clamp(x+27-panel.offsetWidth/2,innerWidth-panel.offsetWidth-8)-x+'px');
   host.style.setProperty('--by',(above?-panel.offsetHeight-gap:54+gap)+'px');
  }
+ const details=find('#personal'),status=find('#status');
+ let reminder,checking,homeRead=false;
+ function displayStatus(automatic=false){
+  const snapshot=valid()&&available()&&personal?.();
+  if(!snapshot||document.hidden||!host.isConnected)return;
+  const {tone:color,text,rows}=situation(snapshot);
+  const stamp=color+'|'+text+'|'+rows.map(r=>r.id+r.label).join('|');
+  if(automatic){
+   if(prefs.muted||!panel.hidden||drag||color==='blue'||prefs.seen.has(stamp)||
+     document.activeElement?.matches('input,textarea,select')||document.querySelector('[data-obligation-banner][data-blocking=true]'))return;
+   prefs.seen.add(stamp);
+  }
+  close();tone(color);find('header').textContent='ANE · Minha situação';
+  find('p').textContent=text;
+  details.hidden=!rows.length;
+  for(const row of rows){
+   const b=document.createElement('button');b.type='button';
+   b.textContent=row.label+(row.unavailable?' · Indisponível':' · Abrir');
+   b.disabled=!!row.unavailable;
+   b.onclick=()=>{
+    const item=valid()&&available()&&personal()?.items?.find(i=>i.id===row.id);
+    close();if(item&&!item.unavailable)item.open();
+   };
+   details.append(b);
+  }
+  review.hidden=more.hidden=status.hidden=true;mute.hidden=false;
+  mute.textContent=prefs.muted?'Ativar dicas':'Silenciar dicas';
+  panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
+  if(!motion.matches)flight=injectBubble(host,panel);
+  if(automatic)timer=setTimeout(close,12000);
+ }
+ status.onclick=async()=>{
+  clearTimeout(timer);
+  if(!personal?.()||!valid()||!available())return;
+  if(!personal().score&&readScore){
+   homeRead=true;
+   const job=checking=new AbortController();
+   status.disabled=true;status.textContent='Consultando…';
+   const timeout=setTimeout(()=>job.abort(),22000);
+   try{await readScore(job.signal);}catch{}finally{clearTimeout(timeout);}
+   if(checking!==job)return;
+   checking=null;status.disabled=false;status.textContent='Minha situação';
+  }
+  displayStatus();
+ };
+ function schedulePersonal(){
+  if(!personal||!valid()||!available())return;
+  if(!panel.hidden&&find('header').textContent==='ANE · Minha situação'){
+   const data=personal();
+   const next=data&&situation(data);
+   if(!next||next.text!==find('p').textContent||next.rows.some((r,i)=>!details.children[i]?.textContent.startsWith(r.label)))close();
+  }
+  if(prefs.muted||!(route==='home'&&current===document.body||topic==='performance')||reminder)return;
+  reminder=setTimeout(async()=>{
+   reminder=null;
+   if(!panel.hidden||prefs.muted||!valid()||!available()||document.hidden||checking)return;
+   const data=personal();
+   if(!data)return;
+   if(!homeRead&&route==='home'&&current===document.body&&!data.score&&readScore&&Date.now()-(prefs.checked||0)>60000){
+    homeRead=true;
+    prefs.checked=Date.now();
+    const job=checking=new AbortController();
+    const timeout=setTimeout(()=>job.abort(),20000);
+    try{await readScore(job.signal);}catch{}finally{clearTimeout(timeout);}
+    if(job!==checking)return;
+    checking=null;
+   }
+   displayStatus(true);
+  },topic==='performance'?850:4600);
+ }
+ window.addEventListener('sahmt-deadlines-changed',schedulePersonal,{signal});
  function close(){
+  clearTimeout(reminder);reminder=null;checking?.abort();checking=null;status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;
   cancelFlight();clearTimeout(timer);clearTimeout(arrival);query?.abort();query=null;
   if(topic)tone('green');
-  panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent='Dica com IA';
+  panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent='Dicas';
  }
  function show(code='tip',target=null,manual=false){
   if(!valid()||document.hidden||!host.isConnected||(!manual&&(prefs.muted||!available())))return;
@@ -109,7 +182,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
   const enabled=available();
   tone(manual?'blue':code==='tip'?'green':['required','year'].includes(code)?'yellow':'red');
   find('p').textContent=!enabled?'O assessor está desativado para a equipe.':code==='tip'?topics[topic][1]:guidance(code,target);
-  review.hidden=!target;more.hidden=!enabled;mute.hidden=!enabled;
+  status.hidden=!enabled||!personal?.();review.hidden=!target;more.hidden=!enabled;mute.hidden=!enabled;
   mute.textContent=prefs.muted?'Ativar dicas':'Silenciar dicas';
 
   wrap.classList.remove('spray');panel.hidden=false;mascot.setAttribute('aria-expanded','true');
@@ -132,10 +205,10 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
    if(!result?.tip)throw Error();
    prefs.tips.set(token,result.tip);find('p').textContent=result.tip;
   }catch{
-   if(query===job&&valid())find('p').textContent='IA indisponível agora. '+(issue==='tip'?topics[topic][1]:issues[issue]);
+   if(query===job&&valid())find('p').textContent='Dicas adicionais indisponíveis agora. '+(issue==='tip'?topics[topic][1]:issues[issue]);
   }finally{
    clearTimeout(timeout);
-   if(query===job){query=null;more.disabled=false;more.textContent='Dica com IA';position();}
+   if(query===job){query=null;more.disabled=false;more.textContent='Dicas';position();}
   }
  }
  function sync(){
@@ -157,7 +230,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
   parent.append(host);
   if(host.showPopover)host.showPopover();
   position();
-  tone('green');weekly();
+  tone('green');weekly();schedulePersonal();
   if(topic!=='home'&&topic!=='general'&&!prefs.seen.has(topic)&&!prefs.muted&&available()){
    arrival=setTimeout(()=>{
     if(!panel.hidden||document.activeElement?.matches('input,textarea,select'))return;

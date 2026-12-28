@@ -336,3 +336,15 @@ export function renderRankingActivityDetails(person, sections=[], {available=tru
     return renderScoreTopic(theme,entries,null,index,{available:available||entries.length>0});
   }).join('');
 }
+
+export function rankGroup(native,ff,group){
+    const people=ff.people.filter(person=>person.institutionalGroup===group);
+    const performance=new Map(native.rows.map(row=>[row.uid,row]));
+    const rules=new Map(native.rules.map(row=>[row.documentId,row]));
+    const contributions=new Map();
+    for(const row of native.totals){
+      if(!row.uid||contributions.has(row.uid)||!Number.isSafeInteger(row.cents))throw Error('FK_ACTIVITY_UNAVAILABLE');
+      contributions.set(row.uid,row.cents/100);
+    }
+    return buildActivityRanking(people,performance,rules,contributions,native.centralScoringFrom,native.scoredPolicy);
+  }

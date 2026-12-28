@@ -67,7 +67,7 @@ function errorResponse(error, origin) {
   const known = error instanceof WorkerError;
   const status = known ? error.status : 503;
   const code = known ? error.code : 'SERVICE_UNAVAILABLE';
-  const message = known ? error.message : 'Não foi possível realizar a leitura por IA. Tente novamente ou preencha os campos manualmente.';
+  const message = known ? error.message : 'Não foi possível realizar a leitura automática. Tente novamente ou preencha os campos manualmente.';
   return jsonResponse(status, {error: {code, message}}, origin);
 }
 
@@ -271,11 +271,11 @@ function parseOpenAiOutput(payload) {
   const text = String(payload?.output_text || (payload?.output || [])
     .flatMap((item) => item?.type === 'message' ? (item.content || []).filter((part) => part?.type === 'output_text').map((part) => part.text || '') : [])
     .join('\n')).trim();
-  if (!text) throw new WorkerError(502, 'AI_INVALID_RESPONSE', 'A IA não retornou campos legíveis. Tente novamente ou faça o registro manual.');
+  if (!text) throw new WorkerError(502, 'AI_INVALID_RESPONSE', 'A leitura não retornou campos legíveis. Tente novamente ou faça o registro manual.');
   let extracted;
   try { extracted = JSON.parse(text); }
-  catch { throw new WorkerError(502, 'AI_INVALID_RESPONSE', 'A IA retornou campos inválidos. Tente novamente ou faça o registro manual.'); }
-  if (!extracted || typeof extracted !== 'object' || Array.isArray(extracted)) throw new WorkerError(502, 'AI_INVALID_RESPONSE', 'A IA retornou campos inválidos. Tente novamente ou faça o registro manual.');
+  catch { throw new WorkerError(502, 'AI_INVALID_RESPONSE', 'A leitura retornou campos inválidos. Tente novamente ou faça o registro manual.'); }
+  if (!extracted || typeof extracted !== 'object' || Array.isArray(extracted)) throw new WorkerError(502, 'AI_INVALID_RESPONSE', 'A leitura retornou campos inválidos. Tente novamente ou faça o registro manual.');
 
   const name = cleanText(extracted.nomePaciente, 160);
   const insurance = cleanText(extracted.convenio, 120);
@@ -291,7 +291,7 @@ function parseOpenAiOutput(payload) {
 }
 
 async function extractWithOpenAi(images, apiKey, fetchImpl) {
-  if (typeof apiKey !== 'string' || !apiKey.trim()) throw new WorkerError(503, 'AI_NOT_CONFIGURED', 'A leitura por IA está temporariamente indisponível. Use o registro manual.');
+  if (typeof apiKey !== 'string' || !apiKey.trim()) throw new WorkerError(503, 'AI_NOT_CONFIGURED', 'A leitura automática está temporariamente indisponível. Use o registro manual.');
   const imageParts = [
     {type: 'input_image', image_url: images.imageDataUrl, detail: 'high'},
     ...images.numericImageDataUrls.map((image_url) => ({type: 'input_image', image_url, detail: 'high'}))
@@ -312,15 +312,15 @@ async function extractWithOpenAi(images, apiKey, fetchImpl) {
       signal: AbortSignal.timeout(50_000)
     });
   } catch {
-    throw new WorkerError(503, 'AI_UNAVAILABLE', 'Não foi possível realizar a leitura por IA. Tente novamente ou preencha os campos manualmente.');
+    throw new WorkerError(503, 'AI_UNAVAILABLE', 'Não foi possível realizar a leitura automática. Tente novamente ou preencha os campos manualmente.');
   }
-  if (response.status === 429) throw new WorkerError(429, 'AI_RATE_LIMIT', 'A leitura por IA está temporariamente ocupada. Tente novamente ou preencha os campos manualmente.');
-  if (response.status === 401 || response.status === 403) throw new WorkerError(502, 'AI_CONFIGURATION_ERROR', 'A leitura por IA está temporariamente indisponível. Use o registro manual.');
-  if (!response.ok) throw new WorkerError(response.status >= 500 ? 503 : 502, 'AI_UNAVAILABLE', 'Não foi possível realizar a leitura por IA. Tente novamente ou preencha os campos manualmente.');
+  if (response.status === 429) throw new WorkerError(429, 'AI_RATE_LIMIT', 'A leitura automática está temporariamente ocupada. Tente novamente ou preencha os campos manualmente.');
+  if (response.status === 401 || response.status === 403) throw new WorkerError(502, 'AI_CONFIGURATION_ERROR', 'A leitura automática está temporariamente indisponível. Use o registro manual.');
+  if (!response.ok) throw new WorkerError(response.status >= 500 ? 503 : 502, 'AI_UNAVAILABLE', 'Não foi possível realizar a leitura automática. Tente novamente ou preencha os campos manualmente.');
   let payload;
   try { payload = await response.json(); }
-  catch { throw new WorkerError(502, 'AI_INVALID_RESPONSE', 'A IA retornou uma resposta inválida. Tente novamente ou faça o registro manual.'); }
-  if (payload?.status && payload.status !== 'completed') throw new WorkerError(502, 'AI_INVALID_RESPONSE', 'A IA não concluiu a leitura. Tente novamente ou faça o registro manual.');
+  catch { throw new WorkerError(502, 'AI_INVALID_RESPONSE', 'A leitura retornou uma resposta inválida. Tente novamente ou faça o registro manual.'); }
+  if (payload?.status && payload.status !== 'completed') throw new WorkerError(502, 'AI_INVALID_RESPONSE', 'Não foi possível concluir a leitura. Tente novamente ou faça o registro manual.');
   return parseOpenAiOutput(payload);
 }
 

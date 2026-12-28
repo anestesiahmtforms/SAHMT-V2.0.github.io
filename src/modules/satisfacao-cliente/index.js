@@ -201,7 +201,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         if(!source.size||source.size>5242880||!['pdf','docx','xlsx','csv'].includes(ext)){
           status.textContent='Escolha um PDF, DOCX, XLSX ou CSV válido de até 5 MB.';return;
         }
-        if(!doc.defaultView.confirm('Analisar o documento com IA e publicar a Fase I do '+key+'º semestre de '+year.value+' para os usuários autorizados? Confira se o arquivo está sem dados pessoais.'))return;
+        if(!doc.defaultView.confirm('Analisar o documento e publicar a Fase I do '+key+'º semestre de '+year.value+' para os usuários autorizados? Confira se o arquivo está sem dados pessoais.'))return;
         void run(async()=>{
           status.textContent='Lendo o arquivo e preparando gráficos, análise e questões…';
           const content=await new Promise((resolve,reject)=>{
@@ -521,7 +521,7 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
     }
     if(c.qualityClosure){
       form.append(make('h3','AÇÃO II · ADMINISTRADOR OU GESTOR'));
-      if(c.suggestedPlan)form.append(make('p','Proposta da IA para revisão. Você pode editar as ações, os prazos e os resultados esperados antes de salvar.','sat-confirm'));
+      if(c.suggestedPlan)form.append(make('p','Proposta de ações para revisão. Você pode editar as ações, os prazos e os resultados esperados antes de salvar.','sat-confirm'));
       if(extra.value||expected.value)extra.rows=expected.rows=7;
       form.append(field('Ações da gestão',extra),field('Resultados esperados para o próximo ciclo',expected));
     }

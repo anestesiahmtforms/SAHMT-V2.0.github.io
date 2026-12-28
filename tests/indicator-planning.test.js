@@ -38,9 +38,9 @@ test('O calendário distribui cinco ciclos sem superposição entre atividades d
 });
 test('Apenas a administração abre o planejamento e ativa a edição. Nada abre pesquisas ou pontua',async()=>{
  const {actor,call,db}=demo();
- assert.match(renderFiControl({profile:actor.profile}),/Planejamento Inteligente/);
+ assert.match(renderFiControl({profile:actor.profile}),/Planejamento/);
  actor.profile.role='member';
- assert.doesNotMatch(renderFiControl({profile:actor.profile,graReviewer:true}),/Planejamento Inteligente/);
+ assert.doesNotMatch(renderFiControl({profile:actor.profile,graReviewer:true}),/Planejamento/);
  await assert.rejects(call('read',{year:2027}),/FORBIDDEN/);
  actor.profile.role='administrador_app';
  assert.deepEqual(await call('status',{}),{enabled:false,version:0});

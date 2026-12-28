@@ -127,7 +127,7 @@ export function mountGraGroupDocuments(host,{items,repository,uid,current,onPubl
   host.innerHTML='<div class="occurrence-result-actions">'+
     '<button type="button" class="secondary-button" data-export-group '+(!items.length?'disabled':'')+'>'+
       (all?'BAIXAR TODOS OS REGISTROS EM WORD':'BAIXAR REGISTROS EM WORD')+'</button>'+
-    '<button type="button" class="secondary-button" data-gra-prompt>COPIAR PROMPT PARA IA</button>'+
+    '<button type="button" class="secondary-button" data-gra-prompt>COPIAR INSTRUÇÕES DE ANÁLISE</button>'+
     '<button type="button" class="primary-button" data-import-group '+(!pending.length?'disabled':'')+'>IMPORTAR ANÁLISES PELA EQUIPE</button></div>'+
     '<p role="status"></p>';
   const status=host.querySelector('[role=status]');

@@ -6,12 +6,12 @@ import {imageEndpoint as fhImageEndpoint} from './firebase-config-fh.js';
 const workerEndpoint = import.meta.env.VITE_LABEL_AI_ENDPOINT?.trim() || '';
 const workerOrigin = operationalModuleEnabled('FH') ? new URL(fhImageEndpoint).origin : 'https://sahmt-label-ai.anestesiahmtforms.workers.dev';
 const workerPath = '/v1/labels/extract';
-const unavailableMessage = 'Não foi possível realizar a leitura por IA. Tente novamente ou preencha os campos manualmente.';
+const unavailableMessage = 'Não foi possível realizar a leitura automática. Tente novamente ou preencha os campos manualmente.';
 
 function configuredWorkerEndpoint() {
   let endpoint;
   try { endpoint = new URL(workerEndpoint); }
-  catch { throw new Error('A leitura por IA está aguardando a configuração pública do Worker. Use o registro manual.'); }
+  catch { throw new Error('A leitura automática está aguardando a configuração pública do Worker. Use o registro manual.'); }
   if (endpoint.protocol !== 'https:' || endpoint.origin !== workerOrigin || endpoint.pathname !== workerPath || endpoint.search || endpoint.hash) {
     throw new Error('O endereço do leitor de etiquetas não é válido. Use o registro manual.');
   }
@@ -56,7 +56,7 @@ export async function extractLabelWithAi(file) {
   const user = auth.currentUser;
   if (!user) throw new Error('Entre novamente no SAHMT para ler a etiqueta.');
   const appCheck = await appCheckReady;
-  if (!appCheck) throw new Error('A leitura por IA aguarda a configuração do App Check para este domínio. Você pode continuar pelo registro manual.');
+  if (!appCheck) throw new Error('A leitura automática aguarda a configuração do App Check para este domínio. Você pode continuar pelo registro manual.');
   let idToken;
   let appCheckToken;
   try {

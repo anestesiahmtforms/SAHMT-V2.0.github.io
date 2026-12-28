@@ -391,3 +391,13 @@ test('A suspensão não exibe o cache nem mantém a tela bloqueada enquanto conf
   assert.deepEqual(await page.evaluate(()=>fixture.calls.map(c=>c.action)),['PENDING_ACTIVITIES']);
  }finally{await page.close();}
 });
+
+test('ANE só consulta obrigações confirmadas do perfil e de pastas ativas',async()=>{
+ const page=await pageFor();
+ try{
+  const count=await page.evaluate(async()=>{await banner.refresh();return banner.personalDeadlines()?.length;});
+  assert.ok(count>0);
+  assert.equal(await page.evaluate(()=>{fixture.paused=fixture.items.map(i=>i.activity.id);banner.policyChanged();return banner.personalDeadlines()?.length;}),0);
+  assert.equal(await page.evaluate(async()=>{fixture.disabled=true;await banner.refresh();return banner.personalDeadlines();}),null);
+ }finally{await page.close();}
+});

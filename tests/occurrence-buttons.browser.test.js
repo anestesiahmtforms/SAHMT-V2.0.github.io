@@ -322,17 +322,17 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await actionFooter.getByRole('button',{name:'PREPARAR OCORRÊNCIA'}).click();
   const prep=followupBanner.locator('.occurrence-ai-pane:visible');
   await prep.getByText('Revise o texto antes de copiar.',{exact:true}).waitFor();
-  const prepText=await prep.getByRole('textbox',{name:'Prompt para a IA'}).inputValue();
+  const prepText=await prep.getByRole('textbox',{name:'Instruções de análise'}).inputValue();
   assert.match(prepText,/"protocolo": "GR 001"[\s\S]*"relato": "Relato completo aqui"/);
   const draft={protocolo:'GR 999',descricao:'Texto revisado',perguntas:Array.from({length:5},(_,index)=>({
    prompt:index===4?OCCURRENCE_IMPROVEMENT_QUESTION:'Pergunta do Núcleo '+(index+1),options:['Resposta 1','Resposta 2']
   }))};
-  const aiResponse=prep.getByRole('textbox',{name:'Resposta da IA em JSON'});
+  const aiResponse=prep.getByRole('textbox',{name:'Resposta da análise em JSON'});
   await aiResponse.fill(JSON.stringify(draft));
   await prep.getByRole('button',{name:'CARREGAR RASCUNHO'}).click();
   await prep.getByText('O protocolo do rascunho deve ser GR 001.',{exact:true}).waitFor();
   const preparedJson=JSON.stringify({...draft,protocolo:'GR 001'});
-  const execute=prep.getByRole('button',{name:'EXECUTAR NO CHATGPT'});
+  const execute=prep.getByRole('button',{name:'EXECUTAR NO ATALHO'});
   await execute.waitFor();
   if(engine==='webkit'){
    await execute.click();
@@ -395,14 +395,14 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await analyzeButton.click();
   const closeReplies=followupBanner.getByRole('button',{name:'ENCERRAR INTERAÇÃO'});
   await closeReplies.waitFor();
-  assert.equal(await analysis.getByRole('textbox',{name:'Prompt para a IA'}).count(),0);
+  assert.equal(await analysis.getByRole('textbox',{name:'Instruções de análise'}).count(),0);
   await closeReplies.click();
   await followupBanner.getByText('Respostas da equipe encerradas.',{exact:true}).waitFor();
   await analyzeButton.click();
   await analysis.getByText('Revise o texto antes de copiar.',{exact:true}).waitFor();
-  const archivePrompt=await analysis.getByRole('textbox',{name:'Prompt para a IA'}).inputValue();
+  const archivePrompt=await analysis.getByRole('textbox',{name:'Instruções de análise'}).inputValue();
   assert.match(archivePrompt,/GR 001[\s\S]*"relato": "Relato completo aqui"[\s\S]*"preparacaoPublicada": "Texto ajustado pelo administrador"[\s\S]*ANÁLISE ANTERIOR 1[\s\S]*Linha um\.\nLinha dois\./);
-  await analysis.getByRole('textbox',{name:'Resposta da IA em JSON'}).fill(JSON.stringify({
+  await analysis.getByRole('textbox',{name:'Resposta da análise em JSON'}).fill(JSON.stringify({
    protocolo:'GR 001',resultado:'3. Número do atendimento — [[NUMERO_DO_ATENDIMENTO]]',prazoSugerido:'2026-11-30'
   }));
   await analysis.getByRole('button',{name:'CARREGAR RASCUNHO'}).click();
@@ -469,10 +469,10 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await followupBanner.getByText('Respostas da equipe encerradas.',{exact:true}).waitFor();
   await sahmtAnalysisButton.click();
   const finalLauncher=page.getByRole('dialog',{name:'Análise final',exact:true});
-  assert.deepEqual(await finalLauncher.getByRole('button').allTextContents(),['EXECUTAR NO CHATGPT']);
+  assert.deepEqual(await finalLauncher.getByRole('button').allTextContents(),['EXECUTAR NO ATALHO']);
   assert.equal(await finalLauncher.getByRole('textbox').count(),0);
   assert.equal(await page.evaluate(id=>window.closedReplies[id],GRA_001_RECORD_ID),true);
-  await finalLauncher.getByRole('button',{name:'EXECUTAR NO CHATGPT'}).click();
+  await finalLauncher.getByRole('button',{name:'EXECUTAR NO ATALHO'}).click();
   const analysisPrompt=await page.evaluate(()=>window.shortcutOutput);
   assert.match(analysisPrompt,/"protocolo": "GRA 001"[\s\S]*CONTAGEM POR ALTERNATIVA[\s\S]*Comentário de teste/);
   assert.match(analysisPrompt,/Total de respostas: 2/);
@@ -533,9 +533,9 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   assert.equal(await page.evaluate(()=>window.reviewLog['ethical-test'].status),'ANNULLED');
   await actionFooter.getByRole('button',{name:'PREPARAR OCORRÊNCIA'}).click();
   const preparationLauncher=page.getByRole('dialog',{name:'Preparar ocorrência',exact:true});
-  assert.deepEqual(await preparationLauncher.getByRole('button').allTextContents(),['EXECUTAR NO CHATGPT']);
+  assert.deepEqual(await preparationLauncher.getByRole('button').allTextContents(),['EXECUTAR NO ATALHO']);
   assert.equal(await preparationLauncher.getByRole('textbox').count(),0);
-  await preparationLauncher.getByRole('button',{name:'EXECUTAR NO CHATGPT'}).click();
+  await preparationLauncher.getByRole('button',{name:'EXECUTAR NO ATALHO'}).click();
   assert.match(await page.evaluate(()=>window.shortcutOutput),/"protocolo": "GRA 002"/);
   const bringResponse=preparationLauncher.getByRole('button',{name:'IMPORTAR RESPOSTA DO IPHONE'});
   await bringResponse.click();
@@ -581,7 +581,7 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   await followup.locator('[data-occurrence-group="D"]').click();
   await followupBanner.getByRole('button',{name:'GRA 004 · Evento de teste'}).click();
   await actionFooter.getByRole('button',{name:'PREPARAR OCORRÊNCIA'}).click();
-  await preparationLauncher.getByRole('button',{name:'EXECUTAR NO CHATGPT'}).click();
+  await preparationLauncher.getByRole('button',{name:'EXECUTAR NO ATALHO'}).click();
   assert.match(await page.evaluate(()=>window.shortcutOutput),/"itensDoRegistro"[\s\S]*"valor": "Oito meses"/);
   const otherQuestions=Array.from({length:4},(_,index)=>({prompt:'Pergunta '+(index+1),options:['A','B']}));
   const vote={prompt:OCCURRENCE_IMPROVEMENT_QUESTION,options:['Rever a checagem','Revisar o fluxo']};
@@ -613,9 +613,9 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
   });
   await actionFooter.getByRole('button',{name:'FINALIZAR ANÁLISE PELA EQUIPE'}).click();
   await sahmtAnalysisButton.click();
-  assert.deepEqual(await finalLauncher.getByRole('button').allTextContents(),['EXECUTAR NO CHATGPT']);
+  assert.deepEqual(await finalLauncher.getByRole('button').allTextContents(),['EXECUTAR NO ATALHO']);
   assert.equal(await finalLauncher.getByRole('textbox').count(),0);
-  await finalLauncher.getByRole('button',{name:'EXECUTAR NO CHATGPT'}).click();
+  await finalLauncher.getByRole('button',{name:'EXECUTAR NO ATALHO'}).click();
   const finalPrompt=await page.evaluate(()=>window.shortcutOutput);
   assert.doesNotMatch(finalPrompt,/Rever a checagem|Revisar o fluxo|7319/);
   assert.match(finalPrompt,/Comentário sobre o contexto/);

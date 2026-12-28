@@ -27,6 +27,7 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   assert.equal(await root.locator('.jet').count(),1);
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'red');
   assert.equal(await page.evaluate(()=>requests.length),0);
+  assert.equal(await root.locator('#more').textContent(),'Dicas');
   await root.locator('#more').click();
   await root.getByText('Confira a unidade do valor.').waitFor();
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'blue');
@@ -71,5 +72,34 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   assert.equal(await page.locator('[data-luna]').count(),0);
   await page.close();
  }
+ }finally{await browser.close();}
+});
+
+for(const engine of [chromium,webkit])test('ANE · minha situação e abertura de pendência · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const page=await browser.newPage({viewport:{width:390,height:740}});
+  page.setDefaultTimeout(4800);
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.mine={items:[],score:{points:60,maximum:100}};
+   window.stopAne=Luna.mountLuna({uid:'demo',mode:'team',route:'home',active:()=>true,available:()=>true,personal:()=>mine});
+  });
+  const button=page.locator('[data-luna] #mascot');
+  for(const color of ['green','yellow','red']){
+   await button.click();
+   await page.locator('[data-luna] #status').click();
+   assert.equal(await page.locator('[data-luna] #wrap').getAttribute('data-tone'),color);
+   if(color==='yellow'){
+    await page.locator('[data-luna] #personal button').click();
+    assert.ok(await page.evaluate(()=>window.opened));
+    await page.evaluate(()=>mine.score.points=59);
+   }else{
+    await page.locator('[data-luna] #close').click();
+    await page.evaluate(()=>mine.items=[{id:'abc',dueAt:Date.now(),title:'Atividade',late:true,open:()=>window.opened=true}]);
+   }
+  }
+  await page.evaluate(()=>stopAne());
  }finally{await browser.close();}
 });

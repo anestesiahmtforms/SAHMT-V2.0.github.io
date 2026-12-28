@@ -16,7 +16,7 @@ export const governancePanels={
   {label:'PAINEL DE INDICADORES',icon:'results',panel:'results',access:'results'},
   {label:'Grupos de Gestão',icon:'groups',route:'management',access:'groups',className:'management-hub-button--wide'},
   {label:'CENTRAL DE COMUNICAÇÃO',icon:'message',panel:'communication',access:'communication',className:'management-hub-button--wide'},
-  {label:'CENTRAL ADMINISTRATIVA E IA',icon:'control',route:'fi-control',access:'fiControl',className:'management-hub-button--wide'}
+  {label:'CENTRAL ADMINISTRATIVA',icon:'control',route:'fi-control',access:'fiControl',className:'management-hub-button--wide'}
  ]},
  managementGroups:{title:'GRUPOS DE GESTÃO',icon:'groups',parent:'home',items:[
   {label:'MINHAS ÁREAS DE GESTÃO',icon:'groups',route:'management',access:'assignedGroups'},

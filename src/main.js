@@ -249,6 +249,9 @@ let checklistReportContext = null;
 let stopChecklistQrScan = null;
 let qrDecoderPromise = null;
 let cleanupCurrentModule = null;
+let personalPerformance=null;
+if(typeof window!=='undefined')for(const name of ['communication:activity-completed','html-training-score-updated'])
+  window.addEventListener(name,()=>{personalPerformance=null;});
 let obligationBanner = null;
 let obligationBannerUid = '';
 let cleanupDocumentTraining = null;
@@ -1157,7 +1160,7 @@ function actionForm(route) {
     <p id="event-catalog-stale" class="record-meta" role="status" hidden></p>
     <input name="editEventId" type="hidden"><input name="editEventVersion" type="hidden"><div class="admin-user-actions"><button class="primary-button" type="submit" disabled>Salvar evento</button><button class="secondary-button" id="event-edit-cancel" type="button" hidden>Cancelar edição</button></div><p id="event-form-status" class="record-meta" role="status" aria-live="polite"></p><button class="secondary-button" id="event-conflict-refresh" type="button" hidden>Atualizar relatório para comparar</button></form><footer class="event-launch-footer"><form method="dialog"><button class="secondary-button" id="event-launch-back" type="submit" aria-label="Voltar ao app">Voltar</button></form></footer></dialog>`;
   }
-  if (route === 'labels' && (can('labelsWrite') || can('labelsManage'))) return `<section class="label-workspace" aria-label="Ações de Etiquetas"><div class="label-action-grid"><button class="primary-button${renderLabelCameraConfirmation() ? ' label-camera--has-status' : ''}" type="button" id="label-camera-open"><span class="label-camera-label">ABRIR CÂMERA</span>${renderLabelCameraConfirmation()}</button><input id="label-image-file" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" tabindex="-1" aria-label="Capturar imagem da etiqueta"><button class="secondary-button${renderLabelManualConfirmation() ? ' label-manual--has-status' : ''}" type="button" id="label-manual-open"><span>REGISTRO MANUAL</span>${renderLabelManualConfirmation()}</button></div><p id="label-ai-status" class="sr-only" role="status" aria-live="polite">${labelAiEnabled ? 'Abra a câmera e toque em Capturar e Ler Etiqueta.' : 'Leitura por IA desativada. Você pode continuar pelo registro manual.'}</p><dialog class="label-camera-dialog" id="label-camera-dialog" aria-labelledby="label-camera-title"><header><div><h3 id="label-camera-title">CAPTURAR ETIQUETA</h3></div><button class="secondary-button" id="label-camera-close" type="button">Fechar</button></header><p id="label-camera-status" role="status" aria-live="polite">Centralize a etiqueta na moldura.</p><div class="label-camera-stage"><video id="label-camera-video" playsinline muted></video><div class="label-camera-target" aria-hidden="true"><span>Centralize a etiqueta</span></div></div><button class="primary-button" id="label-camera-capture" type="button" disabled>CAPTURAR E LER ETIQUETA</button></dialog></section><dialog class="label-entry-dialog" id="label-entry-dialog" aria-labelledby="label-entry-title"><header><h3 id="label-entry-title">REGISTRO DE ETIQUETA</h3><button class="secondary-button" type="button" id="label-entry-close" aria-label="Fechar registro">Fechar</button></header><form data-module-form="labels" autocomplete="off" novalidate><div class="form-grid"><label class="label-entry-date"><input name="date" type="date" value="${todayInputValue()}" readonly required aria-readonly="true" aria-label="Data da leitura, preenchida automaticamente"></label><label class="label-entry-patient"><span>Nome do Paciente</span><input name="patientName" autocomplete="off" required maxlength="160"></label><label class="label-entry-insurance" data-label-field="insurance"><span>Convênio</span><input name="insurance" maxlength="120"></label><label class="label-entry-attendance"><span>Atendimento</span><input name="encounterCode" inputmode="numeric" required maxlength="80"></label><label class="label-entry-procedure" data-label-field="procedure"><span>Cirurgia</span><input name="procedureCode" inputmode="numeric" maxlength="80"></label><label class="label-entry-type"><span>Tipo</span><select name="type" required><option value="">Selecione</option><option>Particular</option><option>Complementação</option><option>Convênio</option><option>Consulta Pré-anestésica</option><option>SADT</option></select></label><label class="label-entry-creditor"><span>Credor</span><select name="creditor" required><option value="">Selecione</option><option>Caixa</option><option>Plantão</option><option>Plantão/Caixa</option></select></label><label class="label-entry-amount" data-label-field="amount" hidden><span>Valor em Real · opcional</span><input name="amount" inputmode="decimal" placeholder="R$ 0,00" maxlength="32"></label><div class="label-staff-field" data-label-field="staff"><label class="label-staff-heading"><span>PLANTONISTAS</span><input name="staffSiglas" type="text" readonly placeholder="Selecione abaixo" aria-label="Siglas dos plantonistas selecionados" aria-live="polite"></label><div id="label-staff-options" class="label-staff-options" role="group" aria-label="Selecionar plantonistas"></div></div></div><input name="editLabelId" type="hidden"><input name="editLabelVersion" type="hidden"><div class="admin-user-actions"><button class="primary-button" type="submit">Salvar registro</button><button class="secondary-button" id="label-edit-cancel" type="button" hidden>Cancelar edição</button></div><p id="label-form-status" class="record-meta" role="status" aria-live="polite"></p><button class="secondary-button" id="label-conflict-refresh" type="button" hidden>Atualizar relatório para comparar</button></form></dialog>`;  if (route === 'checklist' && (can('checklistRead') || can('checklistWrite') || can('checklistManage'))) return '';
+  if (route === 'labels' && (can('labelsWrite') || can('labelsManage'))) return `<section class="label-workspace" aria-label="Ações de Etiquetas"><div class="label-action-grid"><button class="primary-button${renderLabelCameraConfirmation() ? ' label-camera--has-status' : ''}" type="button" id="label-camera-open"><span class="label-camera-label">ABRIR CÂMERA</span>${renderLabelCameraConfirmation()}</button><input id="label-image-file" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" tabindex="-1" aria-label="Capturar imagem da etiqueta"><button class="secondary-button${renderLabelManualConfirmation() ? ' label-manual--has-status' : ''}" type="button" id="label-manual-open"><span>REGISTRO MANUAL</span>${renderLabelManualConfirmation()}</button></div><p id="label-ai-status" class="sr-only" role="status" aria-live="polite">${labelAiEnabled ? 'Abra a câmera e toque em Capturar e Ler Etiqueta.' : 'Leitura automática desativada. Você pode continuar pelo registro manual.'}</p><dialog class="label-camera-dialog" id="label-camera-dialog" aria-labelledby="label-camera-title"><header><div><h3 id="label-camera-title">CAPTURAR ETIQUETA</h3></div><button class="secondary-button" id="label-camera-close" type="button">Fechar</button></header><p id="label-camera-status" role="status" aria-live="polite">Centralize a etiqueta na moldura.</p><div class="label-camera-stage"><video id="label-camera-video" playsinline muted></video><div class="label-camera-target" aria-hidden="true"><span>Centralize a etiqueta</span></div></div><button class="primary-button" id="label-camera-capture" type="button" disabled>CAPTURAR E LER ETIQUETA</button></dialog></section><dialog class="label-entry-dialog" id="label-entry-dialog" aria-labelledby="label-entry-title"><header><h3 id="label-entry-title">REGISTRO DE ETIQUETA</h3><button class="secondary-button" type="button" id="label-entry-close" aria-label="Fechar registro">Fechar</button></header><form data-module-form="labels" autocomplete="off" novalidate><div class="form-grid"><label class="label-entry-date"><input name="date" type="date" value="${todayInputValue()}" readonly required aria-readonly="true" aria-label="Data da leitura, preenchida automaticamente"></label><label class="label-entry-patient"><span>Nome do Paciente</span><input name="patientName" autocomplete="off" required maxlength="160"></label><label class="label-entry-insurance" data-label-field="insurance"><span>Convênio</span><input name="insurance" maxlength="120"></label><label class="label-entry-attendance"><span>Atendimento</span><input name="encounterCode" inputmode="numeric" required maxlength="80"></label><label class="label-entry-procedure" data-label-field="procedure"><span>Cirurgia</span><input name="procedureCode" inputmode="numeric" maxlength="80"></label><label class="label-entry-type"><span>Tipo</span><select name="type" required><option value="">Selecione</option><option>Particular</option><option>Complementação</option><option>Convênio</option><option>Consulta Pré-anestésica</option><option>SADT</option></select></label><label class="label-entry-creditor"><span>Credor</span><select name="creditor" required><option value="">Selecione</option><option>Caixa</option><option>Plantão</option><option>Plantão/Caixa</option></select></label><label class="label-entry-amount" data-label-field="amount" hidden><span>Valor em Real · opcional</span><input name="amount" inputmode="decimal" placeholder="R$ 0,00" maxlength="32"></label><div class="label-staff-field" data-label-field="staff"><label class="label-staff-heading"><span>PLANTONISTAS</span><input name="staffSiglas" type="text" readonly placeholder="Selecione abaixo" aria-label="Siglas dos plantonistas selecionados" aria-live="polite"></label><div id="label-staff-options" class="label-staff-options" role="group" aria-label="Selecionar plantonistas"></div></div></div><input name="editLabelId" type="hidden"><input name="editLabelVersion" type="hidden"><div class="admin-user-actions"><button class="primary-button" type="submit">Salvar registro</button><button class="secondary-button" id="label-edit-cancel" type="button" hidden>Cancelar edição</button></div><p id="label-form-status" class="record-meta" role="status" aria-live="polite"></p><button class="secondary-button" id="label-conflict-refresh" type="button" hidden>Atualizar relatório para comparar</button></form></dialog>`;  if (route === 'checklist' && (can('checklistRead') || can('checklistWrite') || can('checklistManage'))) return '';
   if (route === 'management' && (can('managementActivityWrite') || can('qualityManage'))) return `<details class="quick-form" open><summary>Nova atividade</summary><form data-module-form="activity">
     <div class="form-grid"><label>Área de Gestão<select name="managementAreaId" id="activity-area" required><option value="">Carregando áreas…</option></select></label><label>Título<input name="title" required maxlength="160"></label>
     <label>Prazo<input name="dueAt" type="date"></label><label>Prioridade<select name="priority"><option>Normal</option><option>Alta</option><option>Urgente</option></select></label>${can('managementManage') ? '<label>UID(s) de responsáveis da equipe · um por linha<textarea name="responsibleUids" rows="3" maxlength="2600" placeholder="UID Firebase cadastrado como membro da área" required></textarea></label><label>Participantes da equipe · um UID por linha<textarea name="participantUids" rows="2" maxlength="13000" placeholder="Opcional · podem comentar, não iniciar ou concluir"></textarea></label>' : ''}</div>
@@ -1880,6 +1883,11 @@ async function loadModule(route) {
     }
     const cleanup=await mountFunctionalModule(content,{uid,displayName,participantForms,folderControls:typeof folderSwitches==='undefined'?null:folderSwitches,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:true,isCurrent,
       isScopeCurrent:()=>mountedScope===functionalScope()&&document.querySelector('#functional-dialog')?.open,
+      onPersonalPerformance:result=>{
+        if(!isCurrent())return;
+        personalPerformance=result?{...result,account:session.user,mode:session.accountMode,at:performance.now()}:null;
+        window.dispatchEvent(new Event('sahmt-deadlines-changed'));
+      },
       entryPanel:access.rankingOnly?location.hash.split('/')[2]:'',
       onReturnToGovernance:()=>{if(isCurrent())navigate('management-hub');},
       onRetry:()=>{if(isCurrent())void render();},onSessionRequired:()=>{
@@ -5193,7 +5201,7 @@ function bindLabelAi(workspace, form) {
     cancelRead();
     labelEntryGeneration++;
     updateLabelCameraConfirmation('', session.user?.uid || '');
-    setStatus(labelAiEnabled ? 'Enquadre a etiqueta e toque em Capturar e Ler Etiqueta.' : 'Leitura por IA desativada. Você pode continuar pelo registro manual.');
+    setStatus(labelAiEnabled ? 'Enquadre a etiqueta e toque em Capturar e Ler Etiqueta.' : 'Leitura automática desativada. Você pode continuar pelo registro manual.');
   }, {signal});
   manualButton?.addEventListener('click', () => {
     cancelRead();
@@ -5213,7 +5221,7 @@ function bindLabelAi(workspace, form) {
       return;
     }
     if (!labelAiEnabled) {
-      setStatus('Leitura por IA desativada. Use Registro Manual; a imagem não será enviada para a IA.', true);
+      setStatus('Leitura automática desativada. Use Registro Manual; a imagem não será enviada.', true);
       return;
     }
     const current = ++generation;
@@ -5241,13 +5249,13 @@ function bindLabelAi(workspace, form) {
       const names = {patientName: 'nome', insurance: 'convênio', procedureCode: 'cirurgia', encounterCode: 'atendimento'};
       const uncertain = (result.uncertain || []).map((field) => names[field] || field);
       setStatus(uncertain.length
-        ? `Rascunho lido por IA. Confira todos os campos; pendente ou incerto: ${uncertain.join(', ')}. Nada foi salvo ainda.`
-        : 'Rascunho lido por IA. Confira os campos, especialmente os números, antes de salvar.');
+        ? `Leitura automática concluída. Confira todos os campos; pendente ou incerto: ${uncertain.join(', ')}. Nada foi salvo ainda.`
+        : 'Leitura automática concluída. Confira os campos, especialmente os números, antes de salvar.');
       const formStatus = document.querySelector('#label-form-status');
       if (formStatus) formStatus.textContent = status?.textContent || '';
       form.elements.patientName.focus({preventScroll: true});
     } catch (error) {
-      if (currentRead()) setStatus(error?.message || 'Não foi possível realizar a leitura por IA. Tente novamente ou preencha os campos manualmente.', true);
+      if (currentRead()) setStatus(error?.message || 'Não foi possível realizar a leitura automática. Tente novamente ou preencha os campos manualmente.', true);
     } finally {
       if (currentRequest()) {
         fileInput.value = '';
@@ -5790,6 +5798,24 @@ async function render() {
      if(enabled()||folderSwitches.admin())void import('./luna.js').then(({mountLuna})=>{
       if(!live()||version!==revision)return;
       stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
+        readScore:async signal=>{
+          const allowed=()=>live()&&enabled()&&!signal.aborted&&!functionalOnly(uid)&&
+            folderSwitches.automatic('desempenho-atividades')&&folderSwitches.automatic('funcional');
+          if(!allowed())return;
+          const {ownScore}=await import('./ane-performance.js');
+          if(!allowed())return;
+          const result=await ownScore(session,allowed,signal);
+          if(allowed()&&result)personalPerformance={...result,account:session.user,mode,at:performance.now()};
+        },
+        personal:()=>{
+          if(!live()||!enabled())return null;
+          const score=personalPerformance;
+          const own=score&&score.account===session.user&&score.mode===mode&&performance.now()-score.at<300000&&
+            folderSwitches.automatic('funcional')&&folderSwitches.automatic('desempenho-atividades')&&!functionalOnly(uid);
+          if(functionalOnly(uid)||session.obligationBannerExempt)return null;
+          return {items:obligationBannerUid===uid
+            ?obligationBanner?.personalDeadlines?.():null,score:own?score:null};
+        },
         request:async(input,signal)=>{
           const {fiControlRequest}=await import('./fi-control-client.js');
           if(!live()||signal.aborted||!enabled())throw Error('FI_SESSION_CHANGED');

@@ -176,11 +176,11 @@ test('team analysis opens acknowledgement after completion and records one credi
   await page.locator('[data-qm-indicator="QM01"]').click();
   await button('1º TRIMESTRE 2026').click();
   await button('ANÁLISE DA EQUIPE').click();
-  await dialog.getByText('USAR MODELO DO CHATGPT',{exact:true}).click();
+  await dialog.getByText('USAR MODELO EXTERNO',{exact:true}).click();
   assert.match(await dialog.getByLabel('Prompt com dados fictícios').inputValue(),/Exemplo fictício/);
   const template={cause:['Causa A','Causa B','Causa C'],priority:['Prioridade A','Prioridade B','Prioridade C'],
    action:['Revisar formulário A','Revisar formulário B','Revisar formulário C']};
-  await dialog.getByLabel('Resposta do ChatGPT em JSON').fill(JSON.stringify(template));
+  await dialog.getByLabel('Resposta externa em JSON').fill(JSON.stringify(template));
   await button('CARREGAR MODELO').click();
   await button('MONTAR COM O MODELO').waitFor();
   assert.equal(await page.evaluate(()=>window.monthly.team),undefined);

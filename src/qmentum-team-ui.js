@@ -55,11 +55,11 @@ const teamForm=analysis=>TEAM_ITEMS.map((item,index)=>`<fieldset data-team-item=
 
 export function teamAnalysisView({view, name, summary, receipt, management, admin, manager, corrections={}}){
  if(!summary)return view==='team'
-  ? (admin?btn('GENERATE','MONTAR ANÁLISE')+`<details class="qm-team-template"><summary>USAR MODELO DO CHATGPT</summary>
+  ? (admin?btn('GENERATE','MONTAR ANÁLISE')+`<details class="qm-team-template"><summary>USAR MODELO EXTERNO</summary>
       <label class="qm-field">Prompt com dados fictícios<textarea data-team-prompt rows="7" readonly>${e(TEAM_TEMPLATE_PROMPT)}</textarea></label>
       <button type="button" class="secondary-button" data-team-copy>COPIAR PROMPT</button>
-      <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Abrir ChatGPT</a>
-      <label class="qm-field">Resposta do ChatGPT em JSON<textarea data-team-template rows="4" required></textarea></label>
+      <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Abrir serviço externo</a>
+      <label class="qm-field">Resposta externa em JSON<textarea data-team-template rows="4" required></textarea></label>
       ${btn('IMPORT_TEMPLATE','CARREGAR MODELO')}
       <div data-team-template-preview hidden></div>
       <button type="button" class="secondary-button" data-team-confirm-template hidden>MONTAR COM O MODELO</button>

@@ -10,7 +10,7 @@ function draftErrorMessage(error,{formId,protocol,fallback='Confira se o JSON re
       ?'Use três ações distintas na última pergunta.':'Use duas ou três ações distintas na última pergunta.';
     case 'OCCURRENCE_PREPARATION_QUESTION_COUNT_INVALID':return formId==='F08'?'Inclua as quatro perguntas do roteiro IDEA.'
       :'Inclua de cinco a dez perguntas, contando a votação final.';
-    case 'OCCURRENCE_PREPARATION_DESCRIPTION_TOO_LONG':return 'A análise pela equipe ultrapassou 5.000 caracteres. Peça ao ChatGPT uma versão mais concisa.';
+    case 'OCCURRENCE_PREPARATION_DESCRIPTION_TOO_LONG':return 'A análise pela equipe ultrapassou 5.000 caracteres. Solicite uma versão mais concisa.';
     case 'OCCURRENCE_ANALYSIS_ITEMS_INVALID':return 'A resposta precisa trazer uma análise para cada item numerado. Execute o atalho novamente.';
     case 'OCCURRENCE_ANALYSIS_DATE_INVALID':return 'Confira o prazo sugerido. Use uma data válida ou deixe o campo vazio.';
     case 'OCCURRENCE_DRAFT_PROTOCOL':return 'O protocolo do rascunho deve ser '+protocol+'.';
@@ -22,7 +22,7 @@ function openSahmtPrompt(host,{mode,title,isCurrent,isWriting,formId,protocol}){
   const dialog=document.createElement('dialog');
   dialog.className='occurrence-preparation-dialog';
   dialog.setAttribute('aria-label',title);
-  dialog.innerHTML='<button class="primary-button" type="button">EXECUTAR NO CHATGPT</button>'+
+  dialog.innerHTML='<button class="primary-button" type="button">EXECUTAR NO ATALHO</button>'+
     '<p role="status"></p>';
   host.append(dialog);
   const button=dialog.querySelector('button'),status=dialog.querySelector('[role="status"]');
@@ -148,14 +148,14 @@ export function bindOccurrencePromptActions(footer,host,{
     pane.className='occurrence-followup-analysis occurrence-ai-pane';
     pane.hidden=true;
     pane.innerHTML='<h4 tabindex="-1">'+escape(mode.label)+'</h4>'+
-      '<div data-ai-fields><p>Revise o prompt antes de executar no ChatGPT.</p>'+
-      '<label class="occurrence-field"><span>Prompt para a IA</span><textarea rows="5"></textarea></label>'+
-      '<button class="primary-button" type="button" data-ai-iphone>EXECUTAR NO CHATGPT</button>'+
+      '<div data-ai-fields><p>Revise as instruções antes de executar o atalho.</p>'+
+      '<label class="occurrence-field"><span>Instruções de análise</span><textarea rows="5"></textarea></label>'+
+      '<button class="primary-button" type="button" data-ai-iphone>EXECUTAR NO ATALHO</button>'+
         '<a class="secondary-button" data-ai-shortcut href="'+shortcutUrl+'" hidden>ABRIR ATALHOS</a>'+
         '<details><summary>Configurar o atalho</summary><p>No app Atalhos, crie “SAHMT Ocorrências” com “Obter Área de Transferência”, '+
-        '“Usar Modelo” com a extensão ChatGPT, e “Copiar para a Área de Transferência” usando a resposta do modelo.</p></details>'+
+        '“Usar Modelo” com a extensão do serviço externo, e “Copiar para a Área de Transferência” usando a resposta do modelo.</p></details>'+
       '<button class="secondary-button" type="button" data-ai-copy disabled>COPIAR PROMPT</button>'+
-      '<form><label class="occurrence-field"><span>Resposta da IA em JSON</span>'+
+      '<form><label class="occurrence-field"><span>Resposta da análise em JSON</span>'+
       '<textarea rows="4" required></textarea></label>'+
       '<button class="primary-button" type="submit">CARREGAR RASCUNHO</button></form></div><p role="status"></p>';
     host.append(pane);
@@ -172,7 +172,7 @@ export function bindOccurrencePromptActions(footer,host,{
       prompt.value='';
       sentPrompt='';
       chatgpt.disabled=false;
-      chatgpt.textContent='EXECUTAR NO CHATGPT';
+      chatgpt.textContent='EXECUTAR NO ATALHO';
       shortcut.hidden=true;
       fields.hidden=true;
       if(key==='analysis'&&!entry.responsesClosedAt){

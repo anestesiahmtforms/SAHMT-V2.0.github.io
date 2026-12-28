@@ -17,7 +17,7 @@ import {operationalContentAllowed,operationalFolderState} from './operational-fo
 import {retryFunctionalFolderPolicy} from './functional-folder-policy.js';
 import {functionalResponseTopics,functionalSurveyTopics,loadFunctionalResponseStatus,loadFunctionalResult,renderFunctionalResult,resultYears} from './functional-results.js';
 import {watchRegistrationChanges} from './registration-refresh.js';
-import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
+import {renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,rankGroup,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails} from './functional-activity-ranking.js';
 import {contributionActivitySource,obligationScoreTopic,scoreActivityCard} from './scoring-activity-links.js';
 import {showSurveyParticipation} from './functional-survey-participation.js';
 import {renderRankingMonitor} from './functional-ranking-monitor.js';
@@ -120,7 +120,7 @@ function performanceSource(score,uid,group='team') {
 }
 
 export async function mountFunctionalModule(root, {uid, displayName = '', faAuth, administrator = false, effectiveMember = false, activityGroup = effectiveMember ? 'team' : null, rankingOnly = false, isCurrent = () => true,
-  folderControls = null, participantForms = {}, personalAccount = false, isScopeCurrent = () => true, entryPanel = '', onReturnToGovernance = () => {},
+  folderControls = null, participantForms = {}, personalAccount = false, isScopeCurrent = () => true, entryPanel = '', onPersonalPerformance=()=>{}, onReturnToGovernance = () => {},
   onSessionRequired = () => {}, onRetry = () => {}} = {}) {
   const directEntry=rankingOnly&&['resident','substitute'].includes(activityGroup)&&['activities','dosimetry'].includes(entryPanel)&&
     (!folderControls||operationalContentAllowed(entryPanel==='activities'?'desempenho-atividades':sourceFolders.dosimetry));
@@ -396,6 +396,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       return;
     }
     if(performanceView==='total'){
+      if(!selection&&ownSession())onPersonalPerformance(base&&!functionalOnly(uid)
+        &&base.confirmedForAdvisor?{points:base.points,maximum:base.maximum}:null);
       body.innerHTML=renderFunctionalTotalPerformance({
         functionalOnly: functionalOnly(selection||uid),activityPercentage:base?.percentage,activityGroup:subjectGroup,
         activityPoints:base?.points,activityMaximum:base?.maximum,
@@ -487,18 +489,6 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   // Both the leaderboard and the final score use this exact calculation.
-  function rankGroup(native,ff,group){
-    const people=ff.people.filter(person=>person.institutionalGroup===group);
-    const performance=new Map(native.rows.map(row=>[row.uid,row]));
-    const rules=new Map(native.rules.map(row=>[row.documentId,row]));
-    const contributions=new Map();
-    for(const row of native.totals){
-      if(!row.uid||contributions.has(row.uid)||!Number.isSafeInteger(row.cents))throw Error('FK_ACTIVITY_UNAVAILABLE');
-      contributions.set(row.uid,row.cents/100);
-    }
-    return buildActivityRanking(people,performance,rules,contributions,native.centralScoringFrom,native.scoredPolicy);
-  }
-
   async function readGroupRanking(group,isCurrent,signal,{force=false,final=false}={}){
     const viewer=faAuth.currentUser,fkViewer=getFunctionalAuth().currentUser;
     const active=()=>!signal.aborted&&isCurrent()&&viewer===faAuth.currentUser&&fkViewer===getFunctionalAuth()?.currentUser;
@@ -554,7 +544,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
           throw Error('FK_ACTIVITY_UNAVAILABLE');
         }
         latest=data.updatedAt;
-        rankedPerformance={state:'READY',data};
+        rankedPerformance={state:'READY',data:{...data,confirmedForAdvisor:!native.refreshNeeded&&!['error','waiting'].includes(native.rankingMonitor?.stage)}};
       }catch{
         if(!active())return;
         rankedPerformance={state:'UNAVAILABLE'};
@@ -1142,6 +1132,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       schedule(15000);
     }
     function paintList(native,next,inspect,group){
+      if(ownSession()&&group===activityGroup&&!functionalOnly(uid)){
+        const score=!native.refreshNeeded&&!incomplete(native)&&activityFromRanking(native,group,uid,next);
+        onPersonalPerformance(score?{points:score.points,maximum:score.maximum}:null);
+      }
       rows=next;
       canInspectAllActivityScores=inspect;
       const list=renderActivityRanking(rows,ids[group],uid,inspect);

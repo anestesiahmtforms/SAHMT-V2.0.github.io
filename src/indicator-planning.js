@@ -95,8 +95,8 @@ export function report(data){
      '<p>Na Fase I de todos os indicadores, cada acerto vale 1 ponto (até 4 por edição). A ciência da Fase II vale 1 ponto. A gestão avalia as sugestões separadamente. O calendário não dispara avisos ou créditos. Use a Central de Comunicação para decidir sobre a obrigatoriedade.</p>')+
     '<h3>Fichas dos indicadores</h3>'+cycles.map((c,i)=>cycleCard(c,live[i],data,i)).join('')+
     '<section class="ip-stack"><h3>Revisão do planejamento</h3>'+
-    '<p>A IA recebe apenas datas, metas e indicadores agregados. A revisão fica para conferência do gestor.</p>'+
-    (enabled?'<button type="button" data-op="review">Revisar com IA</button>':'')+
+    '<p>A revisão automática utiliza apenas datas, metas e indicadores agregados. A revisão fica para conferência do gestor.</p>'+
+    (enabled?'<button type="button" data-op="review">Revisar planejamento</button>':'')+
     '<div data-review></div>'+
     panel('Consultar o Prompt Mestre','<pre>'+esc(data.prompt)+'</pre><button type="button" data-op="copy">Copiar prompt</button>')+'</section>';
 }
@@ -107,7 +107,7 @@ export function mountIndicatorPlanning(host,{request,current,exit,uid,allowed}){
   const controller=new AbortController();
   const active=()=>!disposed&&current()&&host.isConnected;
   const send=(op,input={})=>request('satisfaction.plan.'+op,input,controller.signal);
-  host.innerHTML='<dialog class="sahmt-banner ip" aria-labelledby="ip-title"><h2 id="ip-title">Planejamento Inteligente de Indicadores</h2>'+
+  host.innerHTML='<dialog class="sahmt-banner ip" aria-labelledby="ip-title"><h2 id="ip-title">Planejamento de Indicadores</h2>'+
     '<div class="sahmt-banner-body"><div class="ip-stack" data-selection></div><p role="status"></p><div data-result class="ip-stack"></div></div>'+
     '<footer><button type="button" class="secondary-button" data-back>Voltar</button></footer></dialog>';
   const find=s=>host.querySelector(s),dialog=find('dialog'),body=find('.sahmt-banner-body');
@@ -124,7 +124,7 @@ export function mountIndicatorPlanning(host,{request,current,exit,uid,allowed}){
       (data.enabled?'Ativo · Desativar planejamento':'Desativado · Ativar planejamento')+'</button>'+
       '<label>Exercício<select data-year>'+Array.from({length:Math.max(2027,now+1)-2025},(_,i)=>'<option '+(year===i+2026?'selected':'')+'>'+(i+2026)+'</option>').join('')+'</select></label>'+
       (year===2026?'<button type="button" data-op="next">Ver planejamento de 2027</button>':'')+
-      (!data.enabled?'<small>Revisão administrativa disponível. A ativação permite editar e consultar a IA. As pesquisas mantêm seus próprios controles.</small>':'');
+      (!data.enabled?'<small>Revisão administrativa disponível. A ativação permite editar e solicitar uma revisão. As pesquisas mantêm seus próprios controles.</small>':'');
     attachYearPicker(find('[data-year]'));
     if(data.plan)container.innerHTML=report(data);
     else if(data.plan===null)container.innerHTML='<p>Ainda não há um plano para este exercício.</p>'+
@@ -141,9 +141,9 @@ export function mountIndicatorPlanning(host,{request,current,exit,uid,allowed}){
     try{await task();if(active()&&status.textContent==='Consultando o planejamento…')status.textContent='';}
     catch(e){
       if(!active())return;
-      const messages={FI_AI_BUDGET:'Limite de IA atingido ou sem orçamento disponível. O calendário e as verificações locais continuam disponíveis.',
-        FI_AI_DISABLED:'A IA está desativada. O planejamento segue disponível.',
-        FI_AI_UNAVAILABLE:'A IA não concluiu a revisão. O planejamento foi preservado.',
+      const messages={FI_AI_BUDGET:'Limite de revisões atingido ou sem orçamento disponível. O calendário e as verificações locais continuam disponíveis.',
+        FI_AI_DISABLED:'A análise automática está desativada. O planejamento segue disponível.',
+        FI_AI_UNAVAILABLE:'Não foi possível concluir a revisão. O planejamento foi preservado.',
         FI_INPUT_INVALID:'Confira a sequência das datas, o exercício e os percentuais.',
         SATISFACTION_CHANGED:'O plano ou o relatório mudou. Reabra a tela para conferir a versão atual.',
         FOLDER_DISABLED:'A pasta foi desativada. Reabra para consultar em modo de revisão.'};

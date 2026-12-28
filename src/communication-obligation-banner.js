@@ -19,6 +19,7 @@ function restoredActivity(item,serverNow){
 /** One controller per authenticated session. Responses, never the device clock, advance age. */
 export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisplay=false,isCurrent=()=>true,activityAvailable=()=>true,onOpenActivity,root=document.body}={}){
  const doc=root.ownerDocument,win=doc.defaultView;
+ let confirmedIds=null, disabled=false;
  let participationConfirmed=!confirmBeforeDisplay;
  let disposed=false,items=[],completed=[],activeId=null,serverNow=null,error='',inFlight=null,position=null,drag=null,blocking=false,interacting=0,completionPending=false;
  let confirmedAt=win.performance.now(),refreshTimer;
@@ -149,6 +150,7 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
  }
  function render(){
   if(!alive())return;
+  if(typeof win.CustomEvent==='function')win.dispatchEvent(new win.CustomEvent('sahmt-deadlines-changed'));
   if(!participationConfirmed||!items.length){blocking=false;restoreInert();node.remove();return;}
   if(!node.isConnected)root.append(node);
   const required=mandatoryRegistration();
@@ -217,7 +219,9 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
     confirmedClock(pending.serverNow);
     if(!Array.isArray(pending.items))throw Error('COMM_INVALID_PENDING');
     participationConfirmed=true;
-    if(pending.participationDisabled===true){
+    disabled=pending.participationDisabled===true;
+    confirmedIds=new Set(pending.items.map(item=>item?.id));
+    if(disabled){
      items=[];paused=[];completed=[];activeId=null;error='';
      verifiedCompletedIds.clear();
      persistActivities();
@@ -316,5 +320,16 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
   render();
  }
  if(uid&&isCurrent()){restoreActivities();render();scheduleRefresh();void refresh();}else cleanup();
- return {cleanup,refresh,setActivityActive,policyChanged};
+ function personalDeadlines(){
+  if(disposed||!isCurrent()||!participationConfirmed||serverNow===null||error||disabled||!confirmedIds||inFlight)return null;
+  const now=registrationNow();
+  if(items.some(item=>!confirmedIds.has(item.id)))return null;
+  return items.filter(item=>confirmedIds.has(item.id)&&!item.completed&&activityAvailable(item.activity)).map(item=>{
+   const dueAt=dueFor(item);
+   return {id:item.id,title:item.activity.title,dueAt,remaining:dueAt-now,
+    late:obligationDeadlinePassed(item,now,dueAt),unavailable:!!item.unavailable,
+    open:()=>openActivity(item.id)};
+  });
+ }
+ return {cleanup,refresh,setActivityActive,policyChanged,personalDeadlines};
 }

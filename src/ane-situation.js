@@ -1,0 +1,24 @@
+const date=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
+const number=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
+export function situation({score,items}){
+ const rows=(items||[]).slice().sort((a,b)=>a.dueAt-b.dueAt);
+ const known=Array.isArray(items);
+ const eligible=Number.isFinite(score?.points)&&Number.isFinite(score.maximum)&&score.maximum>0&&score.points<=score.maximum;
+ const points=eligible?Math.max(0,Math.round(score.points*1e6)):0;
+ const max=eligible?Math.round(score.maximum*1e6):0;
+ const low=max>0&&points*5<max*3;
+ const tone=low?'red':rows.length?'yellow':known&&max?'green':'blue';
+ const messages=[];
+ if(low)messages.push('Atenção! Abaixo de 60% da maior pontuação do grupo, você perde o direito a concessões.');
+ if(tone==='green')messages.push('Parabéns! Você está em dia com as atividades obrigatórias e atingiu o mínimo para concessões.');
+ if(max){
+  const pct=number.format(points/max*100);
+  messages.push('Você tem '+number.format(points/1e6)+' de '+number.format(max/1e6)+' pontos no grupo ('+(low&&pct==='60'?'<60':pct)+'%).');
+  if(low)messages.push('Faltam '+number.format((Math.ceil(max*3/5)-points)/1e6)+' pontos para atingir 60% com a referência atual.');
+ }else messages.push('Ainda não há comparação confirmada. Consulte Desempenho em Atividades.');
+ if(!known)messages.push('Não foi possível confirmar as pendências.');
+ else if(rows.length)messages.push(rows.length===1?'1 atividade obrigatória pendente.':rows.length+' atividades obrigatórias pendentes.');
+ else if(tone!=='green')messages.push('Nenhuma atividade obrigatória pendente.');
+ return {tone,text:messages.join(' '),rows:rows.map(row=>({...row,
+  label:row.title+' · '+(row.late?'Prazo vencido':row.remaining<=48*3600000?'Vence em até 48 h':'Prazo')+' · '+date.format(row.dueAt)+' (Brasília)'}))};
+}

@@ -72,8 +72,8 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     try{await task();if(alive()&&status.textContent==='Aguarde…')status.textContent='';}
     catch(e){
       if(!alive())return;
-      const errors={FI_FORBIDDEN:'Você não tem acesso à entrada de dados deste período.',FI_ACTION_MEMBER_NOT_ELIGIBLE:'Escolha um usuário ativo e com acesso ao aplicativo.',SURVEY_DOCUMENT_INVALID:'O arquivo não contém dados suficientes ou não corresponde ao indicador e ao período. Confira as bases e envie novamente.',FI_AI_BUDGET:'Limite da IA atingido. Tente mais tarde.',FI_AI_DISABLED:'A IA está desativada.',
-        FI_AI_UNAVAILABLE:'A IA não retornou uma análise válida. O rascunho anterior foi preservado.',
+      const errors={FI_FORBIDDEN:'Você não tem acesso à entrada de dados deste período.',FI_ACTION_MEMBER_NOT_ELIGIBLE:'Escolha um usuário ativo e com acesso ao aplicativo.',SURVEY_DOCUMENT_INVALID:'O arquivo não contém dados suficientes ou não corresponde ao indicador e ao período. Confira as bases e envie novamente.',FI_AI_BUDGET:'Limite de análises atingido. Tente mais tarde.',FI_AI_DISABLED:'A análise automática está desativada.',
+        FI_AI_UNAVAILABLE:'Não foi possível gerar uma análise válida. O rascunho anterior foi preservado.',
         FI_INPUT_INVALID:'Confira os números e selecione um período já encerrado.',
         SATISFACTION_CHANGED:'Os dados mudaram. Volte e consulte o indicador novamente.',
         FOLDER_DISABLED:'Uma das pastas está desativada. Confira o planejamento e a pasta de origem.',
@@ -169,7 +169,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
       (source?.provisional?'<p>Há registros provisórios. Confira os resultados antes de publicar.</p>':'')+
       (item.family==='others'||!direct?btn('source',item.family==='others'?'Carregar percentuais mensais':'Buscar resultados no SAHMT'):'')+
       (ready&&ended?'<p>Cada mês tem o mesmo peso na média do período. Confira os valores mensais antes de preparar a análise.</p>'+
-        btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA'):!ended?'<p>O período está em andamento. Registre os meses e prepare a análise após o encerramento.</p>':
+        btn('draft',draft?'Gerar novo rascunho':'Preparar análise e questões'):!ended?'<p>O período está em andamento. Registre os meses e prepare a análise após o encerramento.</p>':
         '<p>Para preparar a análise, registre os percentuais mensais do período em Entrada de dados neste indicador.</p>')+
       '<small>Somente a administração vê o rascunho. A equipe participa depois da ativação da Fase I.</small></section>';
   }
@@ -236,7 +236,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
       (item.family==='others'||item.manual?'':btn('source','Buscar resultados no SAHMT'))+
       '<div class="ip-fields">'+quarterLabels(q).map((label,i)=>'<label>'+label+' (%)<input type="number" inputmode="decimal" min="0" max="100000000" step="any" value="'+(draft?.values[i]??'')+'"></label>').join('')+'</div>'+
       '<label><input type="checkbox" data-provisional'+(draft?.provisional?' checked':'')+'> Resultados provisórios</label>'+
-      btn('draft',draft?'Gerar novo rascunho com IA':'Preparar análise e questões com IA')+
+      btn('draft',draft?'Gerar novo rascunho':'Preparar análise e questões')+
       '<small>O rascunho é exclusivo da administração até a publicação. Depois da ativação, as perguntas ficam preservadas.</small></section>');
 
     if(reviewed)analysis.prepend(renderReport(document,draft.preview,item.period));

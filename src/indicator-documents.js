@@ -9,13 +9,13 @@ export function archiveButtons(plan){
   return '<h3>Documentos de '+plan.year+'</h3>'+pair('calendar','calendário',calendar)+
     (!calendar?'<small>O histórico deste exercício não contém um calendário de participação.</small>':'')+
     pair('review','parecer',review)+(review?'<small>'+plan.reviewCount+' parecer(es) arquivado(s) com o calendário da revisão.</small>':
-    '<small>Ainda não há parecer salvo. Use Revisar com IA para registrar a primeira revisão.</small>');
+    '<small>Ainda não há parecer salvo. Use Revisar planejamento para registrar a primeira revisão.</small>');
 }
 export function documentBody(doc,currentVersion){
   const {review,year,version,cycles,owner}=doc;
   const dated=cycles.filter(c=>c.dates).sort((a,b)=>a.dates.start.localeCompare(b.dates.start));
-  const header='<header><small>SAHMT · Planejamento Inteligente de Indicadores</small><h2>'+
-    (review?'Parecer da revisão com IA nº '+doc.number:'Calendário anual')+' · '+year+'</h2>'+
+  const header='<header><small>SAHMT · Planejamento de Indicadores</small><h2>'+
+    (review?'Parecer da revisão nº '+doc.number:'Calendário anual')+' · '+year+'</h2>'+
     '<p>Versão '+version+' do planejamento'+(currentVersion!==version?' · O plano atual está na versão '+currentVersion:'')+'</p>'+
     (doc.savedAt?'<p>'+(doc.imported?'Parecer anterior arquivado':'Salvo')+' em '+new Date(doc.savedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'})+'</p>':'')+
     paragraph('Gestor',owner)+'</header>';
