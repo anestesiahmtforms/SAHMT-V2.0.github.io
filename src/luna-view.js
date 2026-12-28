@@ -7,18 +7,28 @@ button{font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation;col
 button:focus-visible{outline:3px solid #efaf28;outline-offset:2px}
 #mascot{position:relative;display:block;background:radial-gradient(ellipse at 70% 25%,#177c86,#0c3c5b 70%);border:2px solid #b7f7eb;border-radius:50%;width:54px;height:54px;box-shadow:0 3px 10px #04283b55,inset 0 1px 3px #fff5;touch-action:none;user-select:none;padding:0}
 #mascot>*{pointer-events:none}
-svg{width:62px;height:62px;position:absolute;left:-6px;top:-7px;overflow:visible;filter:drop-shadow(0 2px 1px #03213755)}
-#bubble{position:absolute;left:var(--bx);top:var(--by);width:min(295px,calc(100vw - 24px));max-height:var(--bh);overflow:auto;border-radius:17px;background:#f8fcff;box-shadow:0 9px 30px #092a4750;border:1px solid #a4cfda;padding:8px}
-header{background:linear-gradient(110deg,#103253,#006764);padding:9px 36px 9px 12px;color:white;border-radius:11px;text-align:center;font-weight:800}
-#close{position:absolute;top:8px;right:8px;background:transparent;color:white;width:36px;height:38px;font-size:21px}
-p{margin:10px 7px;overflow-wrap:anywhere}
+#mascot svg{width:62px;height:62px;position:absolute;left:-6px;top:-7px;overflow:visible;filter:drop-shadow(0 2px 1px #03213755)}
+#bubble{
+ position:absolute;left:var(--bx);top:var(--by);width:min(324px,calc(100vw - 24px));
+ max-height:var(--bh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ background:var(--paper);border:2px solid var(--liquid);border-radius:26px;
+ box-shadow:0 10px 26px #062b4640,0 2px 5px #062b461f;padding:10px;
+}
+#tail{display:none;position:absolute;left:24px;top:var(--tail-edge);width:64px;height:28px;
+ pointer-events:none;transform-origin:3px 1px;transform:scale(var(--tail-x),var(--tail-y));
+ fill:var(--paper);stroke:var(--liquid);stroke-width:2;stroke-linejoin:round}
+#bubble:not([hidden])+#tail{display:block}
+header{background:linear-gradient(110deg,#103253,#006764);padding:10px 34px;color:white;
+ min-height:40px;border-radius:17px;text-align:center;text-wrap:balance;overflow-wrap:anywhere;font-weight:800}
+#close{position:absolute;top:10px;right:10px;background:transparent;color:white;width:38px;height:40px;font-size:21px;border-radius:50%}
+p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-weight:500}
 #invite{display:block;width:100%;background:#006962;color:white;padding:10px;border-radius:13px;min-height:44px;text-align:center;}#invite:disabled{cursor:default;background:transparent;color:#075c60;border-top:1px solid #bcd4de;border-radius:0;min-height:0;font-size:16px;padding:8px 0 0}
  #personal{margin:6px 0;padding:0 6px 6px}
  #personal button:enabled{color:#123751;box-shadow:0 2px 0 #aec8d6;border:1px solid #b3d1df;margin-bottom:5px}
  #personal button:enabled:hover{background:#c7e5f1}
  #personal button:disabled{cursor:default;color:#586877}
  #personal button{border-radius:10px;background:#dcecf4;min-height:42px;width:100%;padding:7px;margin-top:4px}#personal p{margin:4px 2px 8px}#actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
-#actions button{min-height:40px;flex:auto;border-radius:11px;background:#e0eff6;padding:7px 10px;font-size:13px}
+#actions button{min-height:42px;flex:auto;border-radius:18px;background:#e0eff6;padding:7px 10px;font-size:13px}
 #bubble p[role=status]{white-space:pre-line;overflow-wrap:anywhere}#actions #more{background:#006962;color:white}
 #actions #preview{flex-basis:100%;background:linear-gradient(110deg,#103253,#006764);color:white}
 #examples{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
@@ -34,7 +44,7 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 .folder-switch span:before{content:'';background:white;width:18px;height:18px;border-radius:50%}
 .folder-switch[aria-checked=true] span{background:#087646;justify-content:end}
 .folder-switch:disabled{opacity:.6}
-#wrap{--liquid:#43eb97}
+#wrap{--liquid:#43eb97;--paper:#f8fcff}
 #wrap[data-tone=blue]{--liquid:#46baff}
 #wrap[data-tone=yellow]{--liquid:#ffd22e}
 #wrap[data-tone=red]{--liquid:#ff545f}
@@ -57,17 +67,13 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 .jet span{position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--liquid);border:1px solid white;box-shadow:0 0 6px var(--liquid)}
 .jet em{width:9px;height:9px;left:-4px;top:-4px;border-radius:50%;background:white;box-shadow:0 0 6px white}
 .jet b{right:-14px;top:-14px;width:28px;height:28px;border-radius:50%;border:3px solid var(--liquid);box-shadow:0 0 0 1px #fff,inset 0 0 10px var(--liquid),0 0 8px var(--liquid)}
-#bubble{border-radius:36px;padding:12px 14px;border:2px solid var(--liquid);box-shadow:0 6px 28px #07213c42}
-#bubble header{border-radius:32px;font-size:14px}
-#bubble #close{top:13px;right:16px}
-#bubble p{line-height:1.48;font-weight:550}
-#bubble #actions button{border-radius:24px}
-#wrap.spray:has(#bubble:not([hidden]))::before{
- content:'';position:absolute;pointer-events:none;left:calc(var(--bx) + 18px);top:calc(var(--by) - 21px);
- width:min(259px,calc(100vw - 60px));height:40px;
- background:radial-gradient(ellipse 14% 76% at 18% 100%,#f8fcff 93%,var(--liquid) 94% 99%,transparent 100%),
- radial-gradient(ellipse 21% 100% at 43% 100%,#f8fcff 93%,var(--liquid) 94% 99%,transparent 100%),
- radial-gradient(ellipse 18% 87% at 70% 100%,#f8fcff 93%,var(--liquid) 94% 99%,transparent 100%);
+#actions #more{font-weight:800;letter-spacing:.04em}
+@media(max-height:620px){
+ #bubble{padding:8px}
+ #close{top:8px;right:8px}
+ p{font-size:14px;margin:8px}
+ #personal{margin:4px 0;padding-bottom:0}
+ #examples{gap:4px}
 }
 </style>
 <div id="wrap">
@@ -99,6 +105,9 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 <p role="status" aria-live="polite"></p>
 <button type="button" id="invite" aria-controls="personal" hidden>Vamos fazer agora?</button>
 <div id="personal" hidden></div>
-<div id="actions"><button id="status" type="button" hidden>Minha situação</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
+<div id="actions"><button id="status" type="button" hidden>Minha situação</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">+DICAS</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
 <div id="admin" hidden>Assessor para a equipe</div>
-</section></div>`;
+</section>
+<svg id="tail" viewBox="0 0 64 28" aria-hidden="true">
+ <path d="M12 1 C17 8 10 19 3 24 Q1 27 6 26 C31 23 37 1 53 1"/>
+</svg></div>`;

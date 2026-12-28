@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {chromium,webkit} from 'playwright';
@@ -27,9 +28,10 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   assert.equal(await root.locator('.jet').count(),1);
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'red');
   assert.equal(await page.evaluate(()=>requests.length),0);
-  assert.equal(await root.locator('#more').textContent(),'Dicas');
+  assert.equal(await root.locator('#more').textContent(),'+DICAS');
   await root.locator('#more').click();
   await root.getByText('Confira a unidade do valor.').waitFor();
+  assert.equal(await root.locator('#more').textContent(),'+DICAS');
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'blue');
   assert.deepEqual(await page.evaluate(()=>requests),[{topic:'labels',issue:'range'}]);
   assert.equal(await page.inputValue('input'),'-733');
@@ -200,6 +202,11 @@ for(const engine of [chromium,webkit])test('ANE · 15 segundos ou mais nas dicas
    },route);
    await page.clock.runFor(route==='home'?4600:1600);
    assert.ok(await bubble.isVisible());
+   const tail=await page.locator('[data-luna] #tail').boundingBox();
+   const box=await bubble.boundingBox(),icon=await page.locator('[data-luna] #mascot').boundingBox();
+   assert.ok(tail&&tail.x>=0&&tail.x+tail.width<=390);
+   if(route==='home')assert.ok(icon.y+icon.height<tail.y&&tail.y+tail.height>=box.y);
+   else assert.ok(box.y+box.height>=tail.y&&tail.y+tail.height<icon.y);
    const words=await bubble.locator('p,#invite:visible,#personal button').evaluateAll(rows=>
     rows.map(r=>r.textContent).join(' ').split(/\s+/).filter(w=>/[a-z0-9]/i.test(w)).length);
    const duration=route==='home'?15000+(words-25)*500:15000;
@@ -307,5 +314,48 @@ for(const engine of [chromium,webkit])test('ANE · convite privado usa o alerta 
   assert.deepEqual(await page.evaluate(()=>opened),['real','real']);
   await root.getByRole('button',{name:/Segunda · Abrir/}).click();
   assert.deepEqual(await page.evaluate(()=>opened),['real','real','Segunda']);
+ }finally{await browser.close();}
+});
+
+
+// Run the real Checklist profile loader and the ANE mount block with a slow, local profile.
+for(const engine of [chromium,webkit])test('ANE · o perfil do Checklist chega antes da dica e ela permanece pelo tempo de leitura · '+engine.name(),async()=>{
+ const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ const mount=main.slice(main.indexOf('  const requestedRoute = currentRoute();'),main.indexOf("  if (!authLimited && requestedRoute.startsWith('modulo/')"));
+ const loader=main.slice(main.indexOf("let checklistProfileLoadUid = ''"),main.indexOf('watchSession(next=>'));
+ const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const page=await browser.newPage({viewport:{width:engine===webkit?375:1280,height:720}});
+  await page.clock.install({time:new Date('2026-12-28T12:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-12-28T12:01:00Z'));
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.addScriptTag({content:`{
+   const authLimited=false,deployment={target:'FA'},fgChecklistEnabled=true;
+   const currentRoute=()=>'checklist',current=()=>true,operationalContentAllowed=()=>true;
+   const subscribeOperationalFolderPolicy=f=>{f();return ()=>{}},folderSwitches={automatic:()=>true,admin:()=>false};
+   const operationalFolderPolicy=()=>({revision:1}),personalPerformance=null,functionalOnly=()=>true;
+   let session={status:'signed-in',accountMode:'team',user:{uid:'member'},profile:{active:true,access:true}};
+   const withinDeadline=read=>read(),data={readChecklistModuleProfile:()=>new Promise(resolve=>{window.finishProfile=resolve})};
+   ${loader.replace("import('./data.js')","Promise.resolve(data)")}
+   function render(){
+    globalThis.lunaCleanup?.();
+    ${mount.replace("import('./luna.js')","Promise.resolve(Luna)")}
+    if(!session.checklistProfileLoaded)void loadOwnChecklistModuleProfile(session.user.uid);
+   }
+   render();
+  }`});
+  const bubble=page.locator('[data-luna] #bubble');
+  await page.clock.runFor(2000);
+  assert.equal(await bubble.isVisible(),false,'A dica não deve começar durante a consulta do perfil');
+  await page.evaluate(()=>finishProfile({uid:'member'}));
+  await page.clock.runFor(1600);
+  assert.ok(await bubble.isVisible());
+  assert.match(await bubble.locator('p').textContent(),/Confira a estação/);
+  await page.clock.runFor(14999);
+  assert.ok(await bubble.isVisible());
+  await page.clock.runFor(1);
+  assert.ok(await bubble.isHidden());
+  assert.ok(await page.locator('[data-luna] #tail').isHidden());
  }finally{await browser.close();}
 });

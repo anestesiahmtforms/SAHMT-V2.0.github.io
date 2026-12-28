@@ -5803,7 +5803,11 @@ async function render() {
     return;
   }
   const requestedRoute = currentRoute();
-  if(!authLimited&&typeof subscribeOperationalFolderPolicy==='function'&&typeof folderSwitches!=='undefined'&&session.profile?.active===true&&session.profile?.access===true){
+  // Loading the Checklist profile renders the shell again. Mount ANE on that
+  // settled view so a slow response cannot dismiss an already consumed tip.
+  const waitingForChecklistProfile=requestedRoute==='checklist'&&typeof fgChecklistEnabled!=='undefined'&&
+    fgChecklistEnabled&&deployment.target==='FA'&&!session.checklistProfileLoaded;
+  if(!authLimited&&!waitingForChecklistProfile&&typeof subscribeOperationalFolderPolicy==='function'&&typeof folderSwitches!=='undefined'&&session.profile?.active===true&&session.profile?.access===true){
     const uid=session.user.uid,mode=session.accountMode;
     const live=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&
       session.accountMode===mode&&session.profile?.active===true&&session.profile?.access===true&&!session.offline;
