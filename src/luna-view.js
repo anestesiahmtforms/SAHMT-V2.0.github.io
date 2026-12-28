@@ -30,40 +30,57 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 #wrap[data-tone=yellow] header{background:linear-gradient(110deg,#753e07,#9c5406)}
 #wrap[data-tone=red] header{background:linear-gradient(110deg,#731b36,#ac2d34)}
 #wrap[data-tone=blue] header{background:linear-gradient(110deg,#143253,#076599)}
-#liquid,.bead,.spray-ink{fill:var(--liquid);transition:fill .2s}
-.drop{opacity:0}
+#liquid,.bead{fill:var(--liquid);transition:fill .2s}
+
 :host([data-injecting]){pointer-events:none}
 :host([data-injecting]) #wrap #mascot{background:transparent;border-color:transparent;box-shadow:none}
 :host([data-injecting]) svg{filter:drop-shadow(0 1px 1px #fff) drop-shadow(1px 4px 3px #04233e99)}
 #liquid{transform-origin:36px 52px}
 
-@media(prefers-reduced-motion:no-preference){
- .spray svg{animation:tilt .65s ease-out}
- .spray .drop{animation:drop .8s ease-out both}
- .spray #bubble{animation:rise .25s ease-out}
- @keyframes tilt{35%{transform:rotate(-13deg) scale(1.12)}}
- @keyframes drop{0%,15%{opacity:0;transform:translate(0,0)}30%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y))}}
- @keyframes rise{from{opacity:.25;translate:0 5px}}
+#face{transform-origin:36px 36px}
+.jet{position:absolute;height:0;transform-origin:0 0;pointer-events:none;z-index:4}
+.jet i,.jet b,.jet em{position:absolute;display:block;box-sizing:border-box}
+.jet i{width:100%;height:11px;top:-5.5px;left:0;border:1px solid #fbffff;border-radius:50% 7px 7px 50%;transform-origin:left center;
+ background:linear-gradient(180deg,#fff9,transparent 55%,#06364b50),var(--liquid);box-shadow:0 0 0 1px #04395c77,0 0 12px var(--liquid),0 0 5px var(--liquid)}
+.jet span{position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--liquid);border:1px solid white;box-shadow:0 0 6px var(--liquid)}
+.jet em{width:9px;height:9px;left:-4px;top:-4px;border-radius:50%;background:white;box-shadow:0 0 6px white}
+.jet b{right:-14px;top:-14px;width:28px;height:28px;border-radius:50%;border:3px solid var(--liquid);box-shadow:0 0 0 1px #fff,inset 0 0 10px var(--liquid),0 0 8px var(--liquid)}
+#bubble{border-radius:36px;padding:12px 14px;border:2px solid var(--liquid);box-shadow:0 6px 28px #07213c42}
+#bubble header{border-radius:32px;font-size:14px}
+#bubble #close{top:13px;right:16px}
+#bubble p{line-height:1.48;font-weight:550}
+#bubble #actions button{border-radius:24px}
+#wrap.spray:has(#bubble:not([hidden]))::before{
+ content:'';position:absolute;pointer-events:none;left:calc(var(--bx) + 18px);top:calc(var(--by) - 21px);
+ width:min(259px,calc(100vw - 60px));height:40px;
+ background:radial-gradient(ellipse 14% 76% at 18% 100%,#f8fcff 93%,var(--liquid) 94% 99%,transparent 100%),
+ radial-gradient(ellipse 21% 100% at 43% 100%,#f8fcff 93%,var(--liquid) 94% 99%,transparent 100%),
+ radial-gradient(ellipse 18% 87% at 70% 100%,#f8fcff 93%,var(--liquid) 94% 99%,transparent 100%);
 }
 </style>
 <div id="wrap">
 <button id="mascot" type="button" aria-label="Luna, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="Luna · Toque para dicas ou arraste">
 <svg viewBox="0 0 72 72" aria-hidden="true">
  <g transform="rotate(35 36 36)" stroke="#092f49" stroke-width="2.2" stroke-linejoin="round">
- <g id="plunger"><path fill="#eefcff" d="M31 7H41V19H31Z"/><rect x="24" y="3" width="24" height="7" rx="3.5" fill="#ffb13a"/></g>
- <path d="M32 51H40L39 59H33Z" fill="#ffc970"/><path d="M36 59V66" stroke="white" stroke-linecap="round"/>
- <rect x="21" y="17" width="30" height="37" rx="8" fill="#f6ffff"/>
- <path id="liquid" d="M23 27Q29 24 36 27T49 27V46Q49 52 43 52H29Q23 52 23 46Z" stroke="none"/>
- <path d="M26 30V44" stroke="white" stroke-opacity=".62" stroke-linecap="round"/>
- <circle cx="44" cy="32" r="1.6" fill="white" stroke="none"/>
- <rect x="16" y="15" width="40" height="6" rx="3" fill="#b6edfa"/>
- <path d="M23 25h7m-7 4h4m16-4h6" stroke-linecap="round" stroke="#378295" stroke-width="1.4"/>
+ <path d="M32 51H40L39 59H33Z" fill="#ffad43"/><path d="M36 59V66" stroke="white" stroke-linecap="round"/>
+ <rect x="25.5" y="24" width="21" height="30" rx="4" fill="#eafaff"/>
+ <rect id="liquid" x="26.6" y="30" width="18.8" height="22" rx="1.4" stroke="none"/>
+ <g id="plunger">
+  <rect x="32.7" y="4" width="6.6" height="24" fill="#a3edff" stroke-width="1.6"/>
+  <path d="M35 6V27" stroke="white" stroke-width="1.3"/>
+  <rect x="25" y="1" width="22" height="5.2" rx="2.6" fill="#ffb13a" stroke-width="1.7"/>
+  <rect x="27" y="27" width="18" height="3.5" rx="1.5" fill="#154e69" stroke="none"/>
  </g>
- <path d="M24 37h3m13 0h3" stroke="#ff8c86" stroke-width="2.6" stroke-linecap="round"/>
- <g fill="#092f49"><ellipse cx="27" cy="33" rx="2.1" ry="3"/><ellipse cx="40" cy="33" rx="2.1" ry="3"/></g>
- <path d="M30 39Q33 43 37 39" stroke="#10344b" stroke-width="2" stroke-linecap="round" fill="none"/>
+ <rect x="21.5" y="22" width="29" height="4.6" rx="2.3" fill="#c2f7ff" stroke-width="1.6"/>
+ <path d="M28.5 30V49" stroke="white" stroke-opacity=".75" stroke-linecap="round"/>
+ <path d="M45 31h-4m4 4h-2m2 4h-4m4 4h-2m2 4h-4" stroke="#126380" stroke-width="1.1"/>
+ </g>
+ <g id="face">
+  <path d="M29 40h1m10 0h1" stroke="#ff938e" stroke-width="2.5" stroke-linecap="round"/>
+  <g fill="#052342" stroke="#fff" stroke-width=".7"><ellipse cx="31" cy="36" rx="2.1" ry="2.9"/><ellipse cx="39" cy="36" rx="2.1" ry="2.9"/></g>
+  <path d="M32 41Q35 45 38 41" stroke="#10344b" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+ </g>
  <path d="M19 62q-6 7 0 8q6-1 0-8" class="bead"/>
- <g class="spray-ink" stroke="#096e89"><circle class="drop" cx="19" cy="61" r="3" style="--x:-9px;--y:22px"/><circle class="drop" cx="19" cy="61" r="4" style="--x:-22px;--y:9px"/><circle class="drop" cx="19" cy="61" r="2.5" style="--x:6px;--y:18px"/></g>
 </svg></button>
 <section id="bubble" hidden aria-label="Dica da Luna">
 <header></header><button id="close" type="button" aria-label="Fechar dica">×</button>

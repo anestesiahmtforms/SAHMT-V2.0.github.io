@@ -1,4 +1,5 @@
 import {topics,issues} from './luna-topics.js';
+import {injectBubble} from './luna-stream.js';
 import {injectWeek} from './luna-week.js';
 import {lunaView} from './luna-view.js';
 
@@ -92,9 +93,10 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
   host.style.setProperty('--lx',x+'px');host.style.setProperty('--ly',y+'px');
   if(panel.hidden)return;
   const above=field?.isConnected?field.getBoundingClientRect().top>innerHeight-field.getBoundingClientRect().bottom:y>innerHeight/2;
-  host.style.setProperty('--bh',Math.max(90,above?y-18:innerHeight-y-72)+'px');
+  const gap=Math.max(16,Math.min(57,(above?y:innerHeight-y-54)-220));
+  host.style.setProperty('--bh',Math.max(90,(above?y:innerHeight-y-54)-gap-32)+'px');
   host.style.setProperty('--bx',clamp(x+27-panel.offsetWidth/2,innerWidth-panel.offsetWidth-8)-x+'px');
-  host.style.setProperty('--by',(above?-panel.offsetHeight-8:62)+'px');
+  host.style.setProperty('--by',(above?-panel.offsetHeight-gap:54+gap)+'px');
  }
  function close(){
   cancelFlight();clearTimeout(timer);clearTimeout(arrival);query?.abort();query=null;
@@ -112,12 +114,13 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
 
   wrap.classList.remove('spray');panel.hidden=false;mascot.setAttribute('aria-expanded','true');
   position();wrap.classList.add('spray');
+  if(!motion.matches)flight=injectBubble(host,panel);
   if(!manual)timer=setTimeout(close,7800);
  }
  async function ask(){
   clearTimeout(timer);
   if(!valid()||!available()||query)return;
-  tone('blue');
+  cancelFlight();tone('blue');
   const token=topic+':'+issue;
   const cached=prefs.tips.get(token);
   if(cached){find('p').textContent=cached;position();return;}
@@ -193,7 +196,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request}){
  },{capture:true,signal});
  document.addEventListener('pointerdown',e=>{if(e.target!==host&&!panel.hidden)close();},{capture:true,signal});
  mascot.onpointerdown=e=>{
-  const r=host.getBoundingClientRect();skipClick=false;
+  cancelFlight();const r=host.getBoundingClientRect();skipClick=false;
   drag={x:e.clientX,y:e.clientY,left:r.left,top:r.top};mascot.setPointerCapture(e.pointerId);
  };
  mascot.onpointermove=e=>{

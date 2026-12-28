@@ -22,6 +22,7 @@ for(const engine of [chromium,webkit])test('Luna no cartão, formulário e modal
   await page.fill('input','-733');
   await page.press('input','Tab');
   await root.locator('#review').waitFor();
+  assert.equal(await root.locator('.jet').count(),1);
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'red');
   assert.equal(await page.evaluate(()=>requests.length),0);
   await root.locator('#more').click();
@@ -46,7 +47,23 @@ for(const engine of [chromium,webkit])test('Luna no cartão, formulário e modal
   });
   await page.locator('[data-injecting]').waitFor();
   assert.equal(await page.locator('#wrap').getAttribute('data-tone'),'green');
-  await page.locator('[data-injecting]').waitFor({state:'detached'});
+  assert.equal(await page.locator('[data-injecting] .jet').count(),1);
+  const phases=await page.evaluate(()=>{
+   const host=document.querySelector('[data-injecting]'),shadow=host.shadowRoot;
+   const animations=shadow.getAnimations();
+   const levels=[.4,.53,.69].map(part=>{
+    for(const a of animations){a.pause();a.currentTime=3450*part;}
+    const read=id=>new DOMMatrix(getComputedStyle(shadow.querySelector(id)).transform);
+    const jet=shadow.querySelector('.jet b').getBoundingClientRect();
+    return [read('#liquid').d,read('#plunger').f,jet.y+jet.height/2-document.querySelector('footer').getBoundingClientRect().top];
+   });
+   for(const a of animations)a.play();
+   return levels;
+  });
+  assert.ok(phases[0][0]>phases[1][0]&&phases[1][0]>phases[2][0]&&phases[2][0]<.05);
+  assert.ok(phases[0][1]<phases[1][1]&&phases[2][1]>20&&phases[1][2]>5);
+  await page.locator('[data-injecting]').waitFor({state:'detached',timeout:6500});
+  assert.equal(await page.locator('[data-luna] .jet').count(),0);
   assert.equal(await page.locator('footer div').evaluate(e=>getComputedStyle(e).opacity),'1');
   await page.evaluate(()=>window.end());
   assert.equal(await page.locator('[data-luna]').count(),0);
