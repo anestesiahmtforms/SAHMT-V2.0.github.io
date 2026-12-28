@@ -409,3 +409,35 @@ for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorr�
   assert.deepEqual(await page.evaluate(()=>queries),['occurrences','gra']);
  }finally{await browser.close();}
 });
+
+for(const engine of [chromium,webkit])test('ANE · Escala Diária orienta a equipe sem misturar o fim de ano · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const page=await browser.newPage({viewport:engine===webkit?{width:375,height:667}:{width:1280,height:800},reducedMotion:'reduce'});
+  page.setDefaultTimeout(5500);
+  await page.setContent('<main><input type="date" id="schedule-date" value="2026-11-18"></main>');
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.queries=[];
+   window.openA=route=>Luna.mountLuna({uid:'schedule-user',mode:'team',route,active:()=>true,available:()=>true,
+    readSummary:async()=>'Checklist de hoje',request:async payload=>{queries.push(payload);throw Error('offline');}});
+   window.stopA=openA('schedule');
+  });
+  const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
+  await bubble.waitFor();
+  const lines=[];
+  for(let i=0;i<12;i++){
+   if(i)await host.locator('#more').click();
+   lines.push(await bubble.locator('p').first().textContent());
+  }
+  assert.equal(lines[1],'Checklist de hoje');
+  assert.match(lines.join(' '),/Hoje.*Anterior.*Próximo.*função.*WhatsApp.*Contatos vinculados.*DC.*férias.*✓.*Brasília.*Relatório diário.*Relatório mensal.*folga/);
+  assert.doesNotMatch(lines.join(' '),/cancelar liberação|lançar evento|administrador|gestor/i);
+  assert.deepEqual(await page.evaluate(()=>queries),[{topic:'schedule',issue:'tip'}]);
+  assert.equal(await page.locator('#schedule-date').inputValue(),'2026-11-18');
+  await page.evaluate(()=>{stopA();window.stopA=openA('year-end-schedule');});
+  await host.locator('#mascot').click();
+  assert.doesNotMatch(await bubble.innerText(),/toque em Hoje|Anterior e Próximo/);
+ }finally{await browser.close();}
+});

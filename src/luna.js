@@ -357,7 +357,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(!valid()||document.hidden||!host.isConnected||(!manual&&(!available())))return;
   close();issue=code;field=target;
   const enabled=available();
-  reminders=enabled&&code==='tip'?teamTipOrder(topic,prefs.positions):[];
+  reminders=enabled&&code==='tip'&&(topic!=='schedule'||route==='schedule')?teamTipOrder(topic,prefs.positions):[];
   tone(manual?'blue':code==='tip'?'green':['required','year'].includes(code)?'yellow':'red');
   find('p').textContent=!enabled?'O assessor está desativado para a equipe.':code==='tip'?(reminders[0]||topics[topic][1]):guidance(code,target);
   if(manual&&canPreview()){setupPreview();preview.hidden=false;}

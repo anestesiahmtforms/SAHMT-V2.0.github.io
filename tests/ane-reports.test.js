@@ -85,7 +85,7 @@ import {teamTips,teamTipOrder} from '../src/ane-repertoire.js';
 
 test('ANE · dicas de cada tela alternam sem misturar o repertório das pessoas',()=>{
  const state=new Map();
- for(const [topic,count] of [['checklist',6],['labels',7],['home',3],['occurrences',6],['gra',3]]){
+ for(const [topic,count] of [['checklist',6],['labels',7],['home',3],['occurrences',6],['gra',3],['schedule',10]]){
   const tips=Array.from({length:count},()=>teamTipOrder(topic,state)[0]);
   assert.deepEqual(tips,teamTips[topic]);
   assert.equal(new Set(tips).size,count);

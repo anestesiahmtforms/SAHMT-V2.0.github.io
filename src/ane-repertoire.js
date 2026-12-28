@@ -34,6 +34,18 @@ export const teamTips=Object.freeze({
   'Confira suas atividades pendentes e os prazos. Quando eu mostrar uma pendência, toque no nome da atividade para abri-la.',
   'As atividades pontuadas contam para a sua avaliação de desempenho na equipe. Confira os créditos em Funcional, na opção Desempenho em Atividades.',
   'Nas atividades, vermelho pode indicar que você ainda não começou ou que o prazo venceu. Amarelo indica uma etapa em andamento ou um prazo próximo. Verde indica conclusão. Em algumas telas, azul indica atividade finalizada ou inativa. Confira a legenda do módulo.'
+ ],
+ schedule:[
+  'Vai conferir seu turno? Veja a data e o dia da semana no topo da escala. Para voltar à data atual, toque em Hoje.',
+  'Use Anterior e Próximo para consultar um dia de cada vez. Para ir direto a uma data mais distante, toque no campo da data.',
+  'Encontrou sua sigla? Confira o turno e veja a função ou a posição logo abaixo dela. Se houve uma troca, confira se ela já aparece na escala.',
+  'Precisa falar com um colega? Toque na sigla dele. Conforme os dados cadastrados, você pode escolher WhatsApp, Ligar ou Enviar e-mail.',
+  'Apareceu “Contatos vinculados”? A mesma posição pode ter mais de um contato. Confira o nome antes de ligar ou enviar uma mensagem.',
+  'Viu DC na escala? Confira as siglas logo abaixo de DC para saber quem está nessa posição na data escolhida. Elas podem mudar de um dia para outro.',
+  'Viu um número pequeno junto à sigla de alguém em férias? Ele indica a posição dessa pessoa na escala de férias.',
+  'Na Escala Diária, o ✓ na sua sigla indica que sua liberação foi confirmada. Se aparecer um horário de liberação, ele segue o horário de Brasília.',
+  'Para consultar eventos, escolha a data e toque em uma sigla. Se os relatórios estiverem disponíveis, use Relatório diário para ver o dia escolhido ou Relatório mensal para ver o mês inteiro.',
+  'Apareceu “Nenhuma escala publicada para esta data”? Confira o dia escolhido e consulte novamente mais tarde. Essa mensagem, por si só, não confirma folga.'
  ]
 });
 
