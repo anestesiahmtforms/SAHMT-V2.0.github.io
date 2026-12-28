@@ -85,6 +85,8 @@
 }
 
 @media(max-height:620px) and (orientation:portrait){
+  .app-shell--home .home-logo-stage:has(.home-motto){height:52px;padding:2px 0;row-gap:1px}
+  .home-logo-stage .home-motto{font-size:11px}
   .app-shell--home{--home-gap:5px}
   .app-shell--home .home-logo-stage{height:40px;min-height:0;padding:2px}
   .app-shell--home .home-logo-stage>img{width:34px;height:34px;padding:2px;border-radius:9px}

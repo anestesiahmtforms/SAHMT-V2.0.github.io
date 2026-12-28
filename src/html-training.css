@@ -180,6 +180,20 @@
  .management-document-banner .ht-folder-copy{flex:1;min-width:0}
 }
 @media(max-width:360px){.management-document-banner .html-trainings .ht-access-toggle{flex-basis:64px;width:64px}}
+.html-trainings .ht-navigation-card:has(>button.ht-access-toggle){
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:0;
+}
+.html-trainings .ht-navigation-card:has(>button.ht-access-toggle)>button.ht-navigation-book{
+  box-sizing:border-box;width:100%;padding-right:90px!important;overflow-wrap:anywhere;
+}
+.html-trainings .ht-navigation-card:has(>button.ht-access-toggle) .ht-folder-arrow{display:none}
+.html-trainings .ht-navigation-card>button.ht-access-toggle{
+  position:absolute;right:7px;top:50%;transform:translateY(-50%);z-index:2;
+  width:76px;min-height:44px;padding:4px;margin:0;
+}
+@media(max-width:360px){
+  .html-trainings .ht-navigation-card:has(>button.ht-access-toggle)>button.ht-navigation-book{padding-right:78px!important}
+}
 
 /* Final document folders fit together in one stationary banner. */
 .management-area-dialog--leaf-banner .management-area-dialog__body{overflow:hidden}

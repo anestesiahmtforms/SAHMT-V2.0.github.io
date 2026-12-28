@@ -25,6 +25,11 @@ test('Home shows Ocorrências directly below Etiquetas and fits all five cards w
    assert.ok(await page.locator('.home-welcome').evaluate(element=>parseFloat(getComputedStyle(element).borderTopWidth)>=2));
    for(const viewport of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932},{width:568,height:320},{width:844,height:390},{width:1366,height:900}]){
     await page.setViewportSize(viewport);await page.waitForTimeout(70);
+    assert.ok(await page.locator('.home-logo-stage').evaluate(stage=>{
+      const img=stage.querySelector('img'),motto=stage.querySelector('.home-motto');
+      return motto?.textContent==='Gestão na palma da mão'&&img.offsetHeight>=24&&
+        img.offsetTop+img.offsetHeight<=motto.offsetTop+1&&motto.offsetTop+motto.offsetHeight<=stage.clientHeight+1;
+    }),JSON.stringify(viewport));
     const result=await page.evaluate(()=>{
      const rect=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
      const main=document.querySelector('.app-shell--home .main-content'),grid=document.querySelector('.module-grid');
@@ -49,6 +54,8 @@ test('Home shows Ocorrências directly below Etiquetas and fits all five cards w
   }
   assert.deepEqual(errors,[]);
   await mkdir('.local-preview',{recursive:true});
-  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'.local-preview/home-search-'+engine.name()+'.png'});
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.home-motto')).opacity==='1');
+  await page.screenshot({path:'.local-preview/home-search-'+engine.name()+'.png'});
  }finally{await browser?.close();await preview.close();}
 });
