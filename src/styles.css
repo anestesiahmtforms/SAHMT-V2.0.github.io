@@ -3154,3 +3154,7 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 .occurrence-followup button[data-gra-prepare][hidden]{display:none!important}
 .occurrence-followup .gra-prep button:disabled{opacity:.6}
 .occurrence-followup .gra-prep textarea:focus{min-height:12rem}
+
+.gra-prep .gra-draft-state{position:sticky;top:0;z-index:2;padding:10px 14px;background:#e4f5f1;color:#074943;border:1px solid #91cfc2;border-radius:12px;text-align:center;font-weight:700}
+.gra-prep .gra-draft-state:has(button:not([hidden])){background:#fff0d6;color:#6d4005}
+.gra-prep button[hidden]{display:none!important}

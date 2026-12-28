@@ -6,7 +6,7 @@ import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import {occurrenceProtocol,getOccurrenceForm,occurrenceActionFollowupFields,OCCURRENCE_PRIVATE_FIELDS} from '../src/occurrence-schema.js';
 import {participation,participationBlocked} from '../src/activity-eligibility.js';
 
-export const graActions=new Set('status prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
+export const graActions=new Set('status draftRead draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
 const links='functionalGraLinks',cycles='functionalGraCycles',reports='occurrenceFollowups';
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const changed=()=>{throw fiError('FI_ACTION_CHANGED',409);};
@@ -28,7 +28,7 @@ function narrative(row,context){
  return {tema:form.title,relato:scrub([row.title,row.description].filter(Boolean).join('\n')),
   dados:details.map(f=>({campo:f.label,valor:scrub(data[f.id])}))};
 }
-async function sources(fc,fk,id,selection){
+export async function sources(fc,fk,id,selection){
  const root=await fc.get(reports,id);
  if(root?.origin!=='app'||!root.createdAt)invalid();
  const period=month(root);
@@ -42,7 +42,7 @@ async function sources(fc,fk,id,selection){
   [{id:r.id,protocol:occurrenceProtocol(r),data:narrative(r,contexts[i])}]);
  const first=items.find(x=>x.id===id);
  if(!first||selection&&items.length!==selection.length)changed();
- return {period,items};
+ return {period,items,formId:root.formId};
 }
 async function generate(ai,uid,kind,period,context){
  if(!ai.model.enabled)throw fiError('FI_NOT_READY');
@@ -90,6 +90,36 @@ async function award(tx,c,rows,type,cents,actor,at,policy){
    actorUid:actor.uid,timestamp:at,policy:{ruleId:type==='Compromisso'?'gra-commitment':type==='Fase I'?'gra-vote':'gra-ack',ruleVersion:1,...(type==='Compromisso'?{minimumPoints:0}:{creditPoints:1})}});
  }
 }
+const drafts='functionalGraDrafts';
+const draftId=(form,period)=>form+'_'+period;
+const editable=(value,max)=>typeof value==='string'&&value.length<=max?value:invalid();
+function editParts(saved,parts){
+ if(!Array.isArray(parts)||parts.length!==saved.length)changed();
+ return saved.map(old=>{
+  const item=parts.find(p=>p?.revision===old.revision);
+  if(!item||JSON.stringify(item.ids)!==JSON.stringify(old.ids))changed();
+  if(!Array.isArray(item.opcoes)||item.opcoes.length!==3)invalid();
+  return {...old,analise:editable(item.analise,6000),opcoes:item.opcoes.map(x=>editable(x,600)),compromisso:editable(item.compromisso,700)};
+ });
+}
+async function readOrEdit({action,input,fc,fk,uid,guard,now}){
+ const [root]=await fc.getMany([[reports,input.id]],['formId','createdAt','origin']);
+ if(root?.origin!=='app'||!getOccurrenceForm(root.formId)||!root.createdAt||month(root)!==input.period)invalid();
+ const doc=draftId(root.formId,input.period);
+ if(action==='gra.draftRead'){
+  const row=await fk.get(drafts,doc);
+  return {version:row?.version||0,parts:row?.parts||[]};
+ }
+ await guard.recheck();
+ return fk.transaction(async tx=>{
+  const row=await tx.get(drafts,doc);
+  if(!row||row.version!==input.version)changed();
+  const parts=editParts(row.parts,input.parts);
+  const version=row.version+1;
+  tx.set(drafts,doc,{...row,parts,version,updatedAt:now(),updatedBy:uid});
+  return {version};
+ });
+}
 export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now}){
  if(!actor?.uid||!graActions.has(action))forbidden();
  await guard.assertOpen('registros/ocorrencias/analises');
@@ -107,8 +137,13 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  if(!key(id))invalid();
  const manager=!actor.participantOnly&&await canReviewGraContributions(actor,fc);
  if(!manager&&!['gra.open','gra.vote','gra.ack'].includes(action))forbidden();
+ if(action==='gra.draftRead'||action==='gra.draftSave')return readOrEdit({action,input,fc,fk,uid,guard,now});
  if(action==='gra.prepare'){
-  const {period,items}=await sources(fc,fk,id);
+  const {period,items:all,formId}=await sources(fc,fk,id);
+  const saved=await fk.get(drafts,draftId(formId,period));
+  const usedIds=new Set(saved?.parts.flatMap(p=>p.ids)||[]);
+  const items=all.filter(item=>!usedIds.has(item.id));
+  if(!items.length)changed();
   const {grupos}=await generate(ai,uid,'graRank',period,{relatos:items.map((x,indice)=>({indice,...x.data}))});
   const used=new Set();
   const groups=grupos.map(g=>{
@@ -127,7 +162,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  if(action==='gra.publishMonth'){
   const {parts}=input;
   if(!Array.isArray(parts)||!parts.length||parts.length>225)invalid();
-  const {period,items}=await sources(fc,fk,id);
+  const {period,items,formId}=await sources(fc,fk,id);
   const available=new Map(items.map(x=>[x.id,x]));
   if(period!==input.period)changed();
   const createdAt=now();
@@ -147,7 +182,11 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
   await guard.recheck();
   if(!await canReviewGraContributions(actor,fc))forbidden();
   return fk.transaction(async tx=>{
+   const doc=draftId(formId,period),saved=await tx.get(drafts,doc);
+   if((saved?.version||0)!==(input.version??0))changed();
+   if(saved&&digest(editParts(saved.parts,parts))!==digest(saved.parts))changed();
    if((await tx.getMany(items.map(x=>[links,x.id]))).some(Boolean))changed();
+   if(saved)tx.delete(drafts,doc);
    for(const cycle of planned){
     for(const k of cycle.ids)tx.create(links,k,{id:cycle.id});
     tx.create(cycles,cycle.id,cycle);
@@ -157,18 +196,30 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  }
  if(action==='gra.generate'||action==='gra.publish'){
   if(!Array.isArray(ids)||!ids.length||ids[0]!==id||!ids.every(key)||new Set(ids).size!==ids.length)invalid();
-  const {period,items}=await sources(fc,fk,id,ids);
+  const {period,items,formId}=await sources(fc,fk,id,ids);
+  const doc=draftId(formId,period);
   const revision=digest(items);
   if(action==='gra.generate'){
    const result=await generate(ai,uid,'graStart',period,{relatos:items.map(x=>x.data)});
-   return {revision,...draft(result)};
+   const part={revision,...draft(result),ids};
+   if(!input.persist)return part;
+   await guard.recheck();
+   if(!await canReviewGraContributions(actor,fc))forbidden();
+   return fk.transaction(async tx=>{
+    const [row,...taken]=await tx.getMany([[drafts,doc],...ids.map(k=>[links,k])]);
+    const prior=row?.parts||[];
+    if(taken.some(Boolean)||prior.some(p=>p.ids.some(k=>ids.includes(k))))changed();
+    const version=(row?.version||0)+1;
+    tx.set(drafts,doc,{formId,period,version,parts:[...prior,part],updatedBy:uid,updatedAt:now()});
+    return {...part,version};
+   });
   }
   if(input.revision!==revision)changed();
   const cycle={id,ids,period,protocols:items.map(x=>x.protocol),...draft(input),createdBy:uid,createdAt:now(),
    responses:[],acks:[],closedAt:0,releasedAt:0};
   await guard.recheck();
   return fk.transaction(async tx=>{
-   if((await tx.getMany(ids.map(k=>[links,k]))).some(Boolean))changed();
+   if(await tx.get(drafts,doc)||(await tx.getMany(ids.map(k=>[links,k]))).some(Boolean))changed();
    for(const k of ids)tx.create(links,k,{id});
    tx.create(cycles,id,cycle);
    return {ok:true};

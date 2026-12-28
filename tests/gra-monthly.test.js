@@ -4,7 +4,7 @@ import {graRequest} from '../worker-fi-control/gra.js';
 import {contributionActivitySource} from '../src/scoring-activity-links.js';
 function fixture(){
  const db=new Map();
- const store={get:(c,id)=>structuredClone(db.get(c+'/'+id)),getMany:keys=>keys.map(k=>store.get(...k)),
+ const store={delete:(c,id)=>db.delete(c+'/'+id),get:(c,id)=>structuredClone(db.get(c+'/'+id)),getMany:keys=>keys.map(k=>store.get(...k)),
   set:(c,id,v)=>db.set(c+'/'+id,structuredClone(v)),create:(c,id,v)=>{assert.equal(store.get(c,id),undefined);store.set(c,id,v);},
   transaction:fn=>fn(store),list:c=>[...db].filter(([k])=>k.startsWith(c+'/')).map(([,v])=>v)};
  for(const uid of ['admin','a','b','c'])store.set('users',uid,{uid,email:uid+'@test.net',access:true,active:true,displayName:'Membro '+uid});
@@ -148,5 +148,38 @@ test('liberação em bloco preserva protocolo conjunto, separa o individual e im
  assert.equal(store.get('functionalGraLinks','u').id,'u');
  assert.ok(!store.get('functionalGraLinks','legacy'));
  await assert.rejects(run('publishMonth',batch));
+ assert.equal(store.list('functionalContributionScores').length,0);
+});
+
+test('rascunho só da gestão, versões concorrentes, edição parcial, publicação e retirada do rascunho',async()=>{
+ const {run,store,response}=fixture();
+ const ref={period:'2026-12'};
+ assert.equal((await run('draftRead',ref)).version,0);
+ await run('generate',{ids:['r'],persist:true});
+ const one=await run('draftRead',ref);
+ assert.equal(one.parts.length,1);
+ response.graRank.grupos[0].indices=[0];
+ assert.deepEqual((await run('prepare',{id:'s'})).groups[0].items.map(i=>i.id),['s']);
+ await assert.rejects(run('draftRead',ref,'a'));
+ await assert.rejects(run('generate',{ids:['r'],persist:true}));
+ await run('generate',{id:'s',ids:['s'],persist:true});
+ const saved=await run('draftRead',ref);
+ assert.equal(saved.parts.length,2);
+ assert.equal(saved.version,2);
+ assert.equal(store.list('functionalGraLinks').length,0);
+ saved.parts[0].analise='';
+ const blank={...saved,...ref};
+ await assert.rejects(run('draftSave',blank,'a'));
+ const {version}=await run('draftSave',blank);
+ await assert.rejects(run('draftSave',blank),{code:'FI_ACTION_CHANGED'});
+ assert.equal((await run('draftRead',ref)).parts[0].analise,'');
+ await assert.rejects(run('publishMonth',{...blank,version}));
+ saved.parts[0].analise='Texto revisado';
+ const final=await run('draftSave',{...blank,version});
+ await assert.rejects(run('publishMonth',{...blank,version}));
+ await run('publishMonth',{...blank,...final});
+ assert.equal((await run('open')).analise,'Texto revisado');
+ assert.equal((await run('draftRead',ref)).parts.length,0);
+ await assert.rejects(run('draftSave',{...blank,...final}));
  assert.equal(store.list('functionalContributionScores').length,0);
 });

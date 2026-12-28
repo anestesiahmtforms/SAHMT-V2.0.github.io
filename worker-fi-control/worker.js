@@ -108,7 +108,7 @@ function runtime(env,fetchImpl=fetch,ranking=false){
  const participationDb=createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,
    allowedCollections:['runtimePolicy','functionalPerformance','functionalPerformanceDetails','functionalActivityDetails','functionalPerformanceRuntime','functionalContributionTotals']});
  const weekly=now=>homeHighlight(createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections,readOnly:true}),now);
- return {graStore:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy','functionalGraLinks','functionalGraCycles','functionalContributionScores','functionalContributionTotals']}),weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
+ return {graStore:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy','functionalGraDrafts','functionalGraLinks','functionalGraCycles','functionalContributionScores','functionalContributionTotals']}),weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');

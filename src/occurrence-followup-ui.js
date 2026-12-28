@@ -236,7 +236,7 @@ export function mountOccurrenceFollowup(host,{
     const inMonth=items=>items.filter(e=>e.formId===formId&&(selectedPeriod===null||(e.registrationPeriod||'')===selectedPeriod));
     function startPreparation(entries){
       prepareGraMonth({
-        entries,body,period:selectedPeriod,title:getOccurrenceForm(formId).title+' · '+monthLabel(selectedPeriod),
+        getSignal:()=>graController.signal,entries,body,period:selectedPeriod,title:getOccurrenceForm(formId).title+' · '+monthLabel(selectedPeriod),
         render:(...args)=>{
           const check=render(...args);
           return ()=>check()&&canInteract();

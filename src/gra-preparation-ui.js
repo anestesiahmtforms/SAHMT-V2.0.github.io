@@ -1,6 +1,51 @@
 import {occurrenceProtocol} from './occurrence-schema.js';
 
-export function prepareGraMonth({period,title,entries,render,body,request,back,refresh,original,changed,cache}){
+function watchDraft({parts,save,notice,retry,active,signal}){
+ let dirty=false,task,timer;
+ const message=(text,failed=false)=>{
+  notice.textContent=text;
+  retry.hidden=!failed;
+ };
+ const warn=e=>{if(dirty||task){e.preventDefault();e.returnValue='';}};
+ const flush=()=>{
+  clearTimeout(timer);
+  if(task)return task;
+  if(!dirty)return Promise.resolve(true);
+  task=(async()=>{
+   try{
+    while(dirty&&active()){
+     dirty=false;
+     message('Salvando rascunho…');
+     await save(structuredClone(parts));
+    }
+    if(!dirty)message('Rascunho salvo · Acesso restrito à gestão');
+    return !dirty;
+   }catch(error){
+    dirty=true;
+    const conflict=error.code==='FI_ACTION_CHANGED';
+    message(conflict?'Outra sessão alterou este rascunho. Copie suas edições e reabra o mês para consultar a versão salva.':
+     'Edições pendentes. Mantenha a janela aberta e tente salvar novamente.',true);
+    return false;
+   }
+  })().finally(()=>{task=null;});
+  return task;
+ };
+ retry.onclick=flush;
+ message('Rascunho salvo · Acesso restrito à gestão');
+ const opts={signal};
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)void flush();},opts);
+ window.addEventListener('online',flush,opts);
+ window.addEventListener('beforeunload',warn,opts);
+ signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+ return {flush,edit(){
+  dirty=true;
+  message('Salvando rascunho…');
+  clearTimeout(timer);
+  timer=setTimeout(flush,450);
+ }};
+}
+
+export function prepareGraMonth({getSignal,period,title,entries,render,body,request,back,refresh,original,changed,cache}){
  const pending=entries.filter(e=>!e.analysisStarted&&!e.analysisClosed);
  const key=JSON.stringify([title,period,pending.map(e=>e.id).sort()]);
  const state=cache.get(key)||{groups:[],drafts:new Map()};
@@ -35,13 +80,45 @@ export function prepareGraMonth({period,title,entries,render,body,request,back,r
    if(current()&&status.textContent===message)status.textContent='';
   }
  }
+ function savedGroups(){
+  return state.groups.filter(g=>state.drafts.has(partKey(g)));
+ }
+ function remaining(){
+  const done=new Set(savedGroups().flatMap(g=>g.items.map(i=>i.id)));
+  return pending.filter(e=>!done.has(e.id));
+ }
+ async function restore(){
+  if(!pending.length){list();return;}
+  screen('Preparo das ocorrências',back);
+  const retry=button('Consultar rascunhos novamente',restore);
+  retry.hidden=true;
+  await run('Consultando rascunhos…',async current=>{
+   const saved=await request('draftRead',{id:pending[0].id,period});
+   if(!current())return;
+   const entriesById=new Map(pending.map(e=>[e.id,e]));
+   const groups=saved.parts.map(part=>{
+    const items=part.ids.map(id=>{
+     const entry=entriesById.get(id);
+     if(!entry)throw Object.assign(Error(),{code:'FI_ACTION_CHANGED'});
+     return {id,protocol:occurrenceProtocol(entry)};
+    });
+    return {items,title:'Rascunho salvo',reason:items.length>1?'Análise conjunta':'Análise individual'};
+   });
+   state.version=saved.version;
+   state.groups=groups;
+   state.drafts=new Map(groups.map((g,i)=>[partKey(g),saved.parts[i]]));
+   list();
+  });
+  retry.hidden=false;
+ }
  async function identify(current){
-  const result=await request('prepare',{id:pending[0].id});
+  const todo=remaining();
+  const result=await request('prepare',{id:todo[0].id});
   if(!current())return;
   const ids=result.groups.flatMap(g=>g.items.map(i=>i.id)).sort();
-  if(result.period!==period||JSON.stringify(ids)!==JSON.stringify(pending.map(e=>e.id).sort()))
+  if(result.period!==period||JSON.stringify(ids)!==JSON.stringify(todo.map(e=>e.id).sort()))
    throw Object.assign(Error(),{code:'FI_ACTION_CHANGED'});
-  state.groups=result.groups;
+  state.groups=[...savedGroups(),...result.groups];
  }
  function partKey(group){return JSON.stringify(group.items.map(i=>i.id));}
  function list(){
@@ -51,18 +128,21 @@ export function prepareGraMonth({period,title,entries,render,body,request,back,r
    const latest=await refresh();
    if(current()){cache.delete(key);latest();}
   }));
+  const todo=remaining();
+  if(state.drafts.size)button('Retomar revisão da Fase I',review,true);
   button('Identificar relatos semelhantes',()=>run('Comparando relatos…',async current=>{
    await identify(current);if(current())list();
-  })).disabled=pending.length<2;
-  button('Gerar Fase I de todas as ocorrências',()=>run('Preparando as análises do mês…',async current=>{
-   if(!state.groups.length)await identify(current);
+  })).disabled=todo.length<2;
+  if(todo.length)button(state.drafts.size?'Preparar análises restantes':'Gerar Fase I de todas as ocorrências',()=>run('Preparando as análises do mês…',async current=>{
+   if(state.groups.length===savedGroups().length)await identify(current);
    if(!current())return;
    const queue=state.groups.filter(g=>!state.drafts.has(partKey(g)));
    let completed=state.groups.length-queue.length;
    const generate=async()=>{
     while(queue.length&&current()){
      const group=queue.shift(),ids=group.items.map(i=>i.id);
-     const draft=await request('generate',{id:ids[0],ids});
+     const {version,...draft}=await request('generate',{id:ids[0],ids,persist:true});
+     state.version=Math.max(state.version,version);
      if(!current())return;
      state.drafts.set(partKey(group),{...draft,ids});
      status.textContent='Análises preparadas · '+(++completed)+' de '+state.groups.length;
@@ -74,7 +154,7 @@ export function prepareGraMonth({period,title,entries,render,body,request,back,r
    if(current())review();
   }),true).disabled=!pending.length;
   if(!pending.length)add('p','Todas as ocorrências já têm análise iniciada.');
-  else add('p',pending.length+' de '+entries.length+' para preparar. A equipe só terá acesso após a revisão e a liberação.');
+  else add('p',state.drafts.size+' rascunho(s) salvo(s) · '+todo.length+' registro(s) para preparar. A equipe só terá acesso após a revisão e a liberação.');
   const byId=new Map(entries.map(e=>[e.id,e]));
   function row(entry,number){
    const b=button(occurrenceProtocol(entry)+(entry.analysisStarted||entry.analysisClosed?' · Análise já iniciada':''),()=>{
@@ -94,7 +174,7 @@ export function prepareGraMonth({period,title,entries,render,body,request,back,r
    add('strong',(i+1)+' · '+group.title);
    add('p',group.reason);
    group.items.forEach(item=>row(byId.get(item.id),group.items.length>1?i+1:0));
-   if(group.items.length>1)button('Analisar estes relatos separadamente',()=>{
+   if(group.items.length>1&&!state.drafts.has(partKey(group)))button('Analisar estes relatos separadamente',()=>{
     state.groups.splice(i,1,...group.items.map(item=>({title:item.protocol,reason:'Análise individual',items:[item]})));
     list();
    });
@@ -102,17 +182,29 @@ export function prepareGraMonth({period,title,entries,render,body,request,back,r
   for(const entry of byId.values())row(entry,0);
  }
  function review(){
-  screen('Revisão da Fase I',list);
+  screen('Revisão da Fase I',async()=>{
+   if(busy)return;
+   if(await watcher.flush()&&valid())list();
+   else if(valid()&&confirm('Sair sem salvar as alterações pendentes?'))back();
+  });
   add('h4',title);
   add('p','Confira os protocolos e as análises. Remova qualquer identificação de pessoas antes de liberar o mês.');
-  const parts=state.groups.map(group=>state.drafts.get(partKey(group)));
+  const prepared=savedGroups();
+  const parts=prepared.map(group=>state.drafts.get(partKey(group)));
+  const saveBar=add('div');saveBar.className='gra-draft-state';
+  const notice=add('span','',saveBar);notice.setAttribute('role','status');
+  const retry=add('button','Tentar salvar novamente',saveBar);retry.type='button';retry.className='secondary-button';
+  const watcher=watchDraft({parts,active:valid,notice,retry,signal:getSignal(),save:async copy=>{
+   const result=await request('draftSave',{id:pending[0].id,period,parts:copy,version:state.version});
+   state.version=result.version;
+  }});
   const inputs=[];
   function field(label,obj,k,max){
    const box=add('label',label),input=add('textarea','',box);
    input.value=obj[k];input.maxLength=max;input.rows=Math.min(14,Math.max(3,Math.ceil(input.value.length/48)));
-   input.oninput=()=>{obj[k]=input.value;};inputs.push(input);
+   input.oninput=()=>{obj[k]=input.value;watcher.edit();};input.onblur=watcher.flush;inputs.push(input);
   }
-  state.groups.forEach((g,i)=>{
+  prepared.forEach((g,i)=>{
    const d=parts[i];
    add('h4',(i+1)+' · '+g.items.map(x=>x.protocol).join(' · '));
    field('Análise crítica',d,'analise',6000);
@@ -120,6 +212,10 @@ export function prepareGraMonth({period,title,entries,render,body,request,back,r
    d.opcoes.forEach((_,n)=>field('Ação '+(n+1),d.opcoes,n,600));
    field('Compromisso pessoal',d,'compromisso',700);
   });
+  if(remaining().length){
+   add('p','Há registros pendentes. Volte e prepare as análises restantes antes de liberar o mês.');
+   return;
+  }
   button('Liberar a Fase I do mês para a equipe',()=>{
    const empty=inputs.find(x=>!x.value.trim());
    if(empty){empty.focus();status.textContent='Preencha todos os campos.';return;}
@@ -127,10 +223,11 @@ export function prepareGraMonth({period,title,entries,render,body,request,back,r
     status.textContent='Cada análise precisa de três ações diferentes.';return;
    }
    run('Liberando o mês…',async current=>{
-    await request('publishMonth',{id:pending[0].id,period,parts});
+    if(!await watcher.flush()||!current()){status.textContent='Salve as edições antes de liberar.';return;}
+    await request('publishMonth',{id:pending[0].id,period,parts,version:state.version});
     if(current()){cache.clear();changed();back();}
    });
   },true);
  }
- list();
+ void restore();
 }

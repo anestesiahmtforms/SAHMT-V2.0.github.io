@@ -48,11 +48,22 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
   const entries=['2026-12','2027-01','2026-12','2026-11','2026-12'].map((registrationPeriod,i)=>({
     registrationPeriod,analysisClosed:i===1,id:'id'+i,formId:i===3?'F08':'F03',origin:'app',sequence:i+1
   }));
+  let saved={version:0,parts:[]};
   const draft=id=>({analise:'Analyse '+id,opcoes:['a','b','c'],compromisso:'Como melhorar?',revision:'rev'});
   window.followup.mountOccurrenceFollowup(host,{repository:{listFollowups:async()=>({entries}),
     readOccurrenceFollowup:async({id})=>({entry:{...entries.find(e=>e.id===id),description:'Descrição original '+id}})},
     groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',graRequest:async(action,input)=>{
-      if(action==='generate')return draft(input.id);
+      if(action==='draftRead')return structuredClone(saved);
+      if(action==='draftSave'){
+       if(input.version!==saved.version)throw Error('VERSION');
+       saved={parts:structuredClone(input.parts),version:saved.version+1};
+       return {version:saved.version};
+      }
+      if(action==='generate'){
+       const part={...draft(input.id),ids:input.ids};
+       saved.parts.push(structuredClone(part));
+       return {...part,version:++saved.version};
+      }
       if(action==='publishMonth'){
        window.published=input.parts.map(p=>p.ids);
        for(const ids of window.published)for(const id of ids)Object.assign(entries.find(e=>e.id===id),{analysisStarted:true,gra:{ids,id:ids[0],protocols:ids}});
@@ -88,6 +99,14 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  assert.equal(await page.locator('.gra-prep textarea').count(),10);
  assert.equal(await page.evaluate(()=>window.comparisons),1);
  assert.equal(await page.evaluate(()=>window.published),undefined);
+ await page.locator('.gra-prep textarea').first().fill('Revisão salva');
+ await page.getByText(/Rascunho salvo · Acesso/).waitFor();
+ await page.locator('[data-followup-back]').click();
+ await page.locator('[data-followup-back]').click();
+ await prep.click();
+ await click('Retomar revisão da Fase I');
+ assert.equal(await page.locator('.gra-prep textarea').first().inputValue(),'Revisão salva');
+ assert.equal(await page.evaluate(()=>window.comparisons),1);
  await click('Liberar a Fase I do mês para a equipe');
  await page.locator('[data-followup-record="id2"]:enabled').waitFor();
  assert.deepEqual(await page.evaluate(()=>window.published),[['id0','id2'],['id4']]);
