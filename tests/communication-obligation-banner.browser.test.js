@@ -401,3 +401,28 @@ test('ANE só consulta obrigações confirmadas do perfil e de pastas ativas',as
   assert.equal(await page.evaluate(async()=>{fixture.disabled=true;await banner.refresh();return banner.personalDeadlines();}),null);
  }finally{await page.close();}
 });
+
+test('ANE encaminha a pendência selecionada para o formulário sem enviar respostas',async()=>{
+ const page=await pageFor({viewport:{width:390,height:844}});
+ try{
+  await page.evaluate(async()=>{
+   const {mountLuna}=await import('/src/luna.js');
+   const publishAt=Date.parse('2026-11-30T12:00:00Z');
+   fixture.now=publishAt+3600000;
+   fixture.epidemiologicalGroup='team';
+   fixture.dismissed=fixture.items.map(i=>i.id);
+   fixture.items=[{id:'activity-epidemiological',publishAt,dueAt:publishAt+86400000,
+    activity:{kind:'SURVEY',id:'epidemiological',title:'Cadastro Epidemiológico SAHMT',cycle:'2026'}}];
+   await banner.refresh();
+   window.stopAne=mountLuna({uid:'synthetic-user',mode:'team',route:'home',active:()=>true,available:()=>true,
+    personal:()=>({items:banner.personalDeadlines(),score:{points:30,maximum:40}})});
+  });
+  const root=page.locator('[data-luna]');
+  await root.locator('#mascot').click();
+  await root.locator('#status').click();
+  await root.getByText('Vamos fazer agora?',{exact:true}).waitFor();
+  await root.getByRole('button',{name:/Cadastro Epidemiológico SAHMT.*Abrir/}).click();
+  await page.getByRole('heading',{name:'Equipe',exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>[fixture.opens,fixture.submitted,fixture.completed]),[['activity-epidemiological'],0,[]]);
+ }finally{await page.close();}
+});

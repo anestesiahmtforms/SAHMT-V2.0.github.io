@@ -99,7 +99,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
   host.style.setProperty('--bx',clamp(x+27-panel.offsetWidth/2,innerWidth-panel.offsetWidth-8)-x+'px');
   host.style.setProperty('--by',(above?-panel.offsetHeight-gap:54+gap)+'px');
  }
- const details=find('#personal'),status=find('#status');
+ const details=find('#personal'),status=find('#status'),invite=find('#invite');
  let reminder,checking,homeRead=false;
  const canPreview=()=>route==='home'&&mode==='team'&&valid()&&available()&&previewAllowed?.()===true;
  let preview,examples;
@@ -139,6 +139,10 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
   }
   find('p').textContent=text;
   details.hidden=!rows.length;
+  invite.hidden=!rows.some(row=>!row.unavailable);
+  if(example)examples.querySelector('small').textContent=rows.length
+   ?'Exemplo · As atividades não serão abertas aqui.'
+   :'Dados de exemplo · Sem efeito na pontuação';
   for(const row of rows){
    if(example){
     const line=document.createElement('p');line.className='example';line.textContent=row.label;
@@ -148,8 +152,14 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
    b.textContent=row.label+(row.unavailable?' · Indisponível':' · Abrir');
    b.disabled=!!row.unavailable;
    b.onclick=()=>{
-    const item=valid()&&available()&&personal()?.items?.find(i=>i.id===row.id);
-    close();if(item&&!item.unavailable)item.open();
+    if(!valid()||!available())return close();
+    const item=personal()?.items?.find(i=>i.id===row.id);
+    if(!item||item.unavailable){
+     displayStatus();
+     return;
+    }
+    close();
+    item.open();
    };
    details.append(b);
   }
@@ -201,7 +211,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
  window.addEventListener('sahmt-deadlines-changed',schedulePersonal,{signal});
  function close(){
   if(examples){examples.hidden=true;preview.hidden=true;}
-  clearTimeout(reminder);reminder=null;checking?.abort();checking=null;status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;
+  clearTimeout(reminder);reminder=null;checking?.abort();checking=null;status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;invite.hidden=true;
   cancelFlight();stopReading();clearTimeout(arrival);query?.abort();query=null;
   if(topic)tone('green');
   panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent='Dicas';
@@ -321,7 +331,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
   if(readingTime&&!panel.hidden&&!panel.matches(':hover'))timer=setTimeout(close,readingTime);
  }
  function startReading(){
-  const text=[find('p'),...details.children].map(el=>el.textContent).join(' ');
+  const text=[find('p'),...(invite.hidden?[]:[invite]),...details.children].map(el=>el.textContent).join(' ');
   const words=text.split(/\s+/).filter(word=>/[\p{L}\p{N}]/u.test(word)).length;
   readingTime=15000+Math.max(0,words-25)*500;
   restartReading();

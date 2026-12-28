@@ -12,7 +12,12 @@ svg{width:62px;height:62px;position:absolute;left:-6px;top:-7px;overflow:visible
 header{background:linear-gradient(110deg,#103253,#006764);padding:9px 36px 9px 12px;color:white;border-radius:11px;text-align:center;font-weight:800}
 #close{position:absolute;top:8px;right:8px;background:transparent;color:white;width:36px;height:38px;font-size:21px}
 p{margin:10px 7px;overflow-wrap:anywhere}
-#personal{margin:6px 0;padding:8px 6px;border-top:1px solid #bcd4de}#personal button{border-radius:10px;background:#dcecf4;min-height:42px;width:100%;padding:7px;margin-top:4px}#personal p{margin:4px 2px 8px}#actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+#invite{display:block;text-align:center;color:#075c60;font-size:16px;padding-top:8px;border-top:1px solid #bcd4de}
+ #personal{margin:6px 0;padding:0 6px 6px}
+ #personal button:enabled{color:#123751;box-shadow:0 2px 0 #aec8d6;border:1px solid #b3d1df;margin-bottom:5px}
+ #personal button:enabled:hover{background:#c7e5f1}
+ #personal button:disabled{cursor:default;color:#586877}
+ #personal button{border-radius:10px;background:#dcecf4;min-height:42px;width:100%;padding:7px;margin-top:4px}#personal p{margin:4px 2px 8px}#actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 #actions button{min-height:40px;flex:auto;border-radius:11px;background:#e0eff6;padding:7px 10px;font-size:13px}
 #actions #more{background:#006962;color:white}
 #actions #preview{flex-basis:100%;background:linear-gradient(110deg,#103253,#006764);color:white}
@@ -92,6 +97,7 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 <section id="bubble" hidden aria-label="Dica da ANE">
 <header></header><button id="close" type="button" aria-label="Fechar dica">×</button>
 <p role="status" aria-live="polite"></p>
+<strong id="invite" hidden>Vamos fazer agora?</strong>
 <div id="personal" hidden></div>
 <div id="actions"><button id="status" type="button" hidden>Minha situação</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="mute" type="button">Silenciar dicas</button></div>
 <div id="admin" hidden>Assessor para a equipe</div>

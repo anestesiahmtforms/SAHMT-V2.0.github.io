@@ -86,11 +86,13 @@ for(const engine of [chromium,webkit])test('ANE · minha situação e abertura d
    window.mine={items:[],score:{points:60,maximum:100}};
    window.stopAne=Luna.mountLuna({uid:'demo',mode:'team',route:'home',active:()=>true,available:()=>true,personal:()=>mine});
   });
-  const button=page.locator('[data-luna] #mascot');
+  const root=page.locator('[data-luna]');
+  const button=root.locator('#mascot');
   for(const color of ['green','yellow','red']){
    await button.click();
    await page.locator('[data-luna] #status').click();
    assert.equal(await page.locator('[data-luna] #wrap').getAttribute('data-tone'),color);
+   assert.equal(await root.getByText('Vamos fazer agora?',{exact:true}).isVisible(),color!=='green');
    if(color==='yellow'){
     await page.locator('[data-luna] #personal button').click();
     assert.ok(await page.evaluate(()=>window.opened));
@@ -133,6 +135,7 @@ for(const engine of [chromium,webkit])test('ANE · prévia privada na Home, sem 
     await root.locator('#'+key).click();
     assert.equal(await root.locator('#wrap').getAttribute('data-tone'),color);
     assert.match(await root.locator('#bubble').innerText(),pattern);
+    assert.equal(await root.getByText('Vamos fazer agora?',{exact:true}).isVisible(),color==='yellow');
     assert.equal(await root.locator('#personal button').count(),0);
     assert.equal(await root.locator('#more').isVisible(),false);
     assert.equal(await root.locator('#bubble').evaluate(b=>b.clientWidth>=b.scrollWidth&&b.clientHeight>=b.scrollHeight),true);
@@ -162,7 +165,7 @@ for(const engine of [chromium,webkit])test('ANE · 15 segundos ou mais nas dicas
    },route);
    await page.clock.runFor(route==='home'?4600:1600);
    assert.ok(await bubble.isVisible());
-   const words=await bubble.locator('p,#personal button').evaluateAll(rows=>
+   const words=await bubble.locator('p,#invite:visible,#personal button').evaluateAll(rows=>
     rows.map(r=>r.textContent).join(' ').split(/\s+/).filter(w=>/[a-z0-9]/i.test(w)).length);
    const duration=route==='home'?15000+(words-25)*500:15000;
    if(route==='home')assert.ok(duration>15000);
