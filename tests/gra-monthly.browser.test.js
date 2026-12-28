@@ -45,7 +45,8 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  assert.equal(await page.evaluate(()=>window.vote.choice),1);
  await page.getByText('Sua participação foi registrada.').waitFor();
  const {build}=await import('esbuild');
- const bundle=await build({entryPoints:['src/occurrence-followup-ui.js'],write:false,bundle:true,format:'esm',plugins:[{name:'local',setup(b){b.onResolve({filter:/.*/},a=>a.kind==='dynamic-import'?{external:true}:undefined);}}],logLevel:'error'});
+ await page.addStyleTag({content:readFileSync('src/folder-switches.css','utf8')});
+ const bundle=await build({stdin:{contents:"export * from './src/occurrence-followup-ui.js';export * from './src/gra-folder-controls.js';",resolveDir:process.cwd()},write:false,bundle:true,format:'esm',plugins:[{name:'local',setup(b){b.onResolve({filter:/.*/},a=>a.kind==='dynamic-import'?{external:true}:undefined);}}],logLevel:'error'});
  await page.route('**/followup.js',r=>r.fulfill({contentType:'application/javascript',body:bundle.outputFiles[0].text}));
  await page.evaluate(async()=>{
   window.followup=await import('/followup.js');
@@ -54,8 +55,20 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
     registrationPeriod,analysisClosed:i===1,id:'id'+i,formId:i===3?'F08':'F03',origin:'app',sequence:i+1
   }));
   let saved={version:0,parts:[]};
+  window.policy={version:0,disabled:[],months:[]};
+  const graFolders=window.followup.createGraFolderControls({admin:()=>true,current:()=>true,request:async(action,input)=>{
+   if(action==='folderSet'){
+    const p=window.policy;
+    if(input.version!==p.version)throw Error('stale');
+    if(input.path==='app/A/F03/2026-12')p.months=input.enabled?[input.path]:[];
+    else p.disabled=input.enabled?[]:[input.path];
+    p.version++;
+   }
+   return structuredClone(window.policy);
+  }});
+  await graFolders.load();
   const draft=id=>({campos:{immediateAction:'Passagem revisada'},analise:'Analyse '+id,opcoes:['a','b','c'],compromisso:'Como melhorar?',revision:'rev'});
-  window.followup.mountOccurrenceFollowup(host,{repository:{listFollowups:async()=>({entries}),
+  window.followup.mountOccurrenceFollowup(host,{graFolders,repository:{listFollowups:async()=>({entries}),
     readOccurrenceFollowup:async({id})=>({entry:{...entries.find(e=>e.id===id),description:'Descrição original '+id}})},
     groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',graRequest:async(action,input)=>{
       if(action==='draftRead')return structuredClone(saved);
@@ -81,12 +94,28 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
     },uid:'tester',
     isCurrent:()=>true,canInteract:()=>true,canShowHospital:()=>true,isAdministrator:()=>true})('app');
  });
+ const toggle=path=>page.locator('[data-gra-switch="'+path+'"]');
+ await toggle('app/A').click();
+ assert.equal(await toggle('app/A').getAttribute('aria-checked'),'false');
+ await toggle('app/A').click();
  await page.locator('[data-occurrence-group="A"]').click();
+ assert.equal(await page.getByRole('switch').count(),7);
+ assert.equal(await toggle('app/A/F03').getAttribute('aria-checked'),'true');
  await page.locator('[data-followup-form="F03"]').click();
  await page.locator('[data-gra-month="2027-01"]').waitFor();
  assert.deepEqual(await page.locator('[data-gra-month] span').evaluateAll(els=>els.map(e=>e.firstChild.textContent)),['Janeiro de 2027 · 1 registro','Dezembro de 2026 · 3 registros']);
  assert.equal(await page.locator('[data-gra-month="2027-01"]').getAttribute('data-deadline-color'),'blue');
  assert.match(await page.locator('[data-gra-month="2026-12"]').textContent(),/31\/01\/2027/);
+ const month=toggle('app/A/F03/2026-12');
+ assert.equal(await month.getAttribute('aria-checked'),'false');
+ await month.click();
+ assert.equal(await month.getAttribute('aria-checked'),'true');
+ assert.equal(await toggle('app/A/F03/2027-01').getAttribute('aria-checked'),'false');
+ assert.equal(await page.locator('[data-followup-entries]').count(),0);
+ assert.ok(await month.evaluate(el=>{
+  const a=el.getBoundingClientRect(),b=el.previousElementSibling.getBoundingClientRect();
+  return a.x>b.x+b.width/2&&a.right<=b.right+1&&a.y>=b.y-1&&a.bottom<=b.bottom+1;
+ }));
  await page.locator('[data-gra-month="2026-12"]').click();
  const prep=page.locator('[data-gra-prepare]');
  await prep.waitFor();
@@ -133,4 +162,24 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await page.locator('[data-gra-month="2027-01"]').click();
  await page.locator('[data-followup-record="id1"]').waitFor();
  assert.equal(await page.locator('[data-followup-record]').count(),1);
+ await page.evaluate(async()=>{
+  const host=document.querySelector('#root');
+  host.replaceChildren();
+  const policy={version:7,disabled:['app/A/F01','hospital'],months:['app/A/F03/2026-12']};
+  const graFolders=window.followup.createGraFolderControls({admin:()=>false,current:()=>true,request:async()=>policy});
+  await graFolders.load();
+  window.followup.mountOccurrenceFollowup(host,{graFolders,uid:'member',isCurrent:()=>true,isAdministrator:()=>false,
+   canShowHospital:()=>false,canInteract:()=>true,graRequest:async()=>({}),groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',
+   repository:{listFollowups:async()=>({entries:['2026-12','2027-01'].map((registrationPeriod,i)=>({
+    id:'entry'+i,origin:'app',formId:'F03',sequence:i+1,registrationPeriod,analysisStarted:true
+   }))})}
+  })('app');
+ });
+ await page.locator('[data-occurrence-group="A"]').click();
+ assert.equal(await page.locator('[data-followup-form="F01"]').isVisible(),false);
+ assert.equal(await page.getByRole('switch').count(),0);
+ await page.locator('[data-followup-form="F03"]').click();
+ await page.locator('[data-gra-month="2026-12"]').waitFor();
+ assert.equal(await page.locator('[data-gra-month="2027-01"]').isVisible(),false);
+ assert.equal(await page.getByRole('switch').count(),0);
 });

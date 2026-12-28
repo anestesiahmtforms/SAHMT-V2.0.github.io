@@ -1,3 +1,4 @@
+import {graHasMonths,graPathOpen} from './gra-folders.js';
 import {requestFcPerformance} from './fc-performance-demand.js';
 import {Bytes, FieldPath, collection, doc, documentId, getDocFromServer, getDocsFromServer, limit, orderBy, query, runTransaction, serverTimestamp, startAfter, where} from 'firebase/firestore';
 import {FIREBASE_PROJECTS} from './firebase-projects.js';
@@ -81,7 +82,7 @@ export function validateOccurrenceCatalogDocument(value) {
   return Object.freeze({schemaVersion:1, catalogs:Object.freeze(catalogs)});
 }
 
-export function createOccurrenceRepository({graRequest,db, auth, firestore = {}, idGenerator = () => crypto.randomUUID(), isCurrent = () => true,
+export function createOccurrenceRepository({graRequest,graFolders,db, auth, firestore = {}, idGenerator = () => crypto.randomUUID(), isCurrent = () => true,
   notifyScore = options => import('./occurrence-scoring-delivery.js').then(module=>module.notifyConfiguredOccurrenceScore(options))} = {}) {
   const api = {
     collection: firestore.collection || collection,
@@ -660,6 +661,10 @@ export function createOccurrenceRepository({graRequest,db, auth, firestore = {},
   };
   const listFollowups = async ({uid,formId,origin,after,includeAcknowledgements=true} = {}) => {
     const {user} = await requirePermission(uid);
+    if(graRequest&&!includeAcknowledgements&&!after){
+      const policy=graFolders?await graFolders.load():await graRequest('folders',{});
+      if(!(origin==='hospital'?graPathOpen(policy,'hospital'):graHasMonths(policy)))return {entries:[],next:null};
+    }
     if ((origin!==undefined&&!['app','hospital'].includes(origin)) || (formId !== undefined && !getOccurrenceForm(formId))) throw new Error('OCCURRENCE_INPUT_INVALID');
     const pageSize = 30;
     const criteria = [api.orderBy(api.documentId()),api.limit(pageSize)];
@@ -668,11 +673,13 @@ export function createOccurrenceRepository({graRequest,db, auth, firestore = {},
     if (after) criteria.push(api.startAfter(after));
     const page = await api.getDocsFromServer(api.query(api.collection(db,origin==='hospital'?FOLLOWUPS:CARDS),...criteria));
     if (!isCurrent() || auth.currentUser !== user) throw new Error('OCCURRENCE_SESSION_CHANGED');
-    const entries=page.docs.map(doc=>doc.data());
-    if(graRequest&&origin!=='hospital'){
-      const ids=entries.filter(e=>includeAcknowledgements||!e.analysisStarted&&!e.analysisClosed).map(e=>e.id);
+    let entries=page.docs.map(doc=>doc.data());
+    if(graRequest){
+      const ids=entries.map(e=>e.id);
       if(ids.length){
-        const {items,periods=[]}=await graRequest('status',{ids,includePeriods:includeAcknowledgements});
+        const {items,periods=[],visible=[]}=await graRequest('status',{ids,origin,includePeriods:includeAcknowledgements});
+        const allowed=new Set(visible);
+        entries=entries.filter(e=>allowed.has(e.id));
         for(const e of entries){
           if(includeAcknowledgements)e.registrationPeriod=periods.find(p=>p.id===e.id)?.period||'';
           const gra=items.find(g=>g.ids.includes(e.id));

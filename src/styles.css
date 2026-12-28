@@ -3138,6 +3138,9 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 .gra-cycle button[data-progress-color=yellow]{background:#ffedb7;color:#543606}
 .gra-cycle button[data-progress-color=red]{background:#ffd9dc;color:#781f2a}
 
+.gra-folder-row .occurrence-group__arrow{display:none}
+.occurrence-followup-list .gra-folder-row>.occurrence-group{padding:10px;font-size:.86rem}
+.occurrence-followup-list .gra-folder-row>button:first-child{min-height:48px}
 .occurrence-followup button[data-gra-month],.occurrence-followup button[data-similar]{height:auto;min-height:68px;padding:14px;white-space:normal;text-align:left}
 .occurrence-followup :is([data-gra-month],[data-similar]) small{display:block;margin-top:6px;font-size:.9em;text-transform:none;line-height:1.4}
 .occurrence-followup button[data-deadline-color=green]{background:linear-gradient(145deg,#effff6,#b3e6c8)!important;color:#14452c!important;border-color:#66ac89}

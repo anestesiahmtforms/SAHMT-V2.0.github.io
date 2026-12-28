@@ -44,7 +44,7 @@ export async function privateTeamCard(store,viewer,now,mode){
 const publicControlActions=new Set(['advisor.tip','search','service.status']);
 // This optional request scope can only remove authority from a verified account.
 // Explicit opt-in keeps newly added and delegated operations out of team mode.
-const teamActions=new Set(['advisor.tip','gra.status','gra.open','gra.vote','gra.ack','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
+const teamActions=new Set(['advisor.tip','gra.folders','gra.status','gra.open','gra.vote','gra.ack','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
  'activity.read','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
  'satisfaction.open','satisfaction.quarter.list','satisfaction.phaseStatus',
  'satisfaction.answer','satisfaction.ack','satisfaction.comment']);

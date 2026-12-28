@@ -46,7 +46,7 @@ function watchDraft({parts,save,notice,retry,active,signal}){
  }};
 }
 
-export function prepareGraMonth({getSignal,period,title,entries,render,body,request,back,refresh,original,changed,cache}){
+export function prepareGraMonth({getSignal,monthOff,period,title,entries,render,body,request,back,refresh,original,changed,cache}){
  const pending=entries.filter(e=>!e.analysisStarted&&!e.analysisClosed);
  const key=JSON.stringify([title,period,pending.map(e=>e.id).sort()]);
  const state=cache.get(key)||{groups:[],drafts:new Map()};
@@ -235,7 +235,8 @@ export function prepareGraMonth({getSignal,period,title,entries,render,body,requ
    add('p','Há registros pendentes. Volte e prepare as análises restantes antes de liberar o mês.');
    return;
   }
-  button('Liberar a Fase I do mês para a equipe',()=>{
+  if(monthOff)add('p','A pasta está desativada. A finalização mantém a Fase I reservada até a ativação do mês e das pastas superiores.');
+  button(monthOff?'Finalizar revisão e manter a Fase I reservada':'Liberar a Fase I do mês para a equipe',()=>{
    const empty=inputs.find(x=>!x.value.trim());
    if(empty){empty.focus();status.textContent='Preencha todos os campos.';return;}
    if(parts.some(p=>new Set(p.opcoes.map(x=>x.trim().toLowerCase())).size!==3)){

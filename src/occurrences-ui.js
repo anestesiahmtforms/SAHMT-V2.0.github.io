@@ -1,3 +1,4 @@
+import {createGraFolderControls} from './gra-folder-controls.js';
 import {assertOnlineOperation,unconfirmedWrite} from './online-only.js';
 import {OCCURRENCE_GROUPS, getOccurrenceForm, occurrenceFormSections, validateOccurrenceValues, withOccurrencePatientFields} from './occurrence-schema.js';
 import {createOccurrenceRepository} from './occurrence-data.js';
@@ -241,7 +242,10 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
   followupAllowed=followupAllowed&&analysisAllowed();
   const access=occurrenceModuleAccess(permissions);
   if((!access.any&&!followupAllowed)||!uid||!db||!auth||!isCurrent()) { root.innerHTML='<p class="empty-state" role="status">Sessão de Resultados ou autorização específica indisponível.</p>'; return ()=>{}; }
-  const repository=createOccurrenceRepository({graRequest,db,auth,idGenerator,isCurrent:()=>isCurrent()&&connectionReady()});
+  const graFolders=followupAllowed&&graRequest?createGraFolderControls({
+    request:graRequest,admin:isAdministrator,current:isCurrent,onChange:refreshAnalysisButtons
+  }):null;
+  const repository=createOccurrenceRepository({graRequest,graFolders,db,auth,idGenerator,isCurrent:()=>isCurrent()&&connectionReady()});
   const ensureSession=createOccurrenceSessionGate({auth,uid,isCurrent});
   let catalogs={},saving=false,loading=false,pendingRecordId=null,catalogLoadSequence=0,activeCatalogDialog=null;
   const cancelCatalogLoad=dialog=>{
@@ -275,6 +279,10 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
       if(!isCurrent())return;
       const view=button.dataset.occurrenceOpen;
       if(view==='analysis'&&!analysisAllowed())return;
+      if(view==='analysis'&&graFolders)void graFolders.load(true).then(()=>{
+        if(!isCurrent())return;
+        moduleStatus.textContent=analysisButtons.every(b=>b.hidden)?'Nenhuma pasta de análise ativa.':'';
+      }).catch(()=>{if(isCurrent())moduleStatus.textContent='Não foi possível consultar o acesso. Volte e tente novamente.';});
       showMenu(view,views.find(panel=>panel.dataset.occurrenceView===view)?.querySelector('button'));
     });
   }
@@ -312,7 +320,7 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
     const module=root.querySelector('.occurrence-module');
     module.insertAdjacentHTML('beforeend','<div data-occurrence-followup-host></div>');
     const openFollowup=mountOccurrenceFollowup(module.querySelector('[data-occurrence-followup-host]'),
-      {graRequest,repository,uid,isCurrent:()=>isCurrent()&&analysisAllowed(),groupsMarkup:occurrenceGroupMarkup,canInteract:()=>analysisAllowed()&&canInteract(),canShowHospital,isAdministrator,
+      {graRequest,graFolders,repository,uid,isCurrent:()=>isCurrent()&&analysisAllowed(),groupsMarkup:occurrenceGroupMarkup,canInteract:()=>analysisAllowed()&&canInteract(),canShowHospital,isAdministrator,
         onChainChanged:refreshAnalysisButtons,onProgress:color=>{
           if(!isCurrent())return;
           if(appAnalysis){
@@ -322,7 +330,9 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
           if(analysesMenuButton)analysesMenuButton.dataset.progressColor=color;
         }});
     for(const button of analysisButtons) {
-      button.addEventListener('click',()=>isCurrent()&&analysisAllowed()&&openFollowup(button.dataset.occurrenceFollowup));
+      const path=button.dataset.occurrenceFollowup;
+      graFolders?.attach(button,path,{status:moduleStatus});
+      button.addEventListener('click',()=>isCurrent()&&analysisAllowed()&&(!graFolders||graFolders.allowed(path))&&openFollowup(path));
     }
     refreshAnalysisButtons();
   }

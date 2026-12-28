@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {graStaticFolders,graPathOpen,graHasMonths,graMonthPath,graFormPath} from '../src/gra-folders.js';
 import {graLayout,protectedField,narrativeField} from '../src/gra-event-layout.js';
 import {graFocus} from './gra-prompts.js';
 import {fiError} from './store.js';
@@ -8,7 +9,7 @@ import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import {occurrenceProtocol,getOccurrenceForm,occurrenceActionFollowupFields,OCCURRENCE_PRIVATE_FIELDS} from '../src/occurrence-schema.js';
 import {participation,participationBlocked} from '../src/activity-eligibility.js';
 
-export const graActions=new Set('status draftRead draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
+export const graActions=new Set('folders folderSet status draftRead draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
 const links='functionalGraLinks',cycles='functionalGraCycles',reports='occurrenceFollowups';
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const changed=()=>{throw fiError('FI_ACTION_CHANGED',409);};
@@ -179,23 +180,83 @@ async function readOrEdit({action,input,fc,fk,uid,guard,now}){
   return {version};
  });
 }
+const accessRef=['runtimePolicy','graFolders'];
+const administrator=actor=>!actor.participantOnly&&(actor.profile?.role==='administrador_app'||actor.profile?.permissions?.admin===true);
+const policyOf=row=>({version:row?.version||0,disabled:row?.disabled||[],months:row?.months||[]});
+const readFolders=async db=>policyOf(await db.get(...accessRef));
+const unavailable=()=>{throw fiError('GRA_FOLDER_CLOSED',403);};
+async function changeFolder({input,fc,fk,actor,guard,now}){
+ if(!administrator(actor))forbidden();
+ const {path,enabled,version,id}=input;
+ if(typeof enabled!=='boolean'||!Number.isSafeInteger(version)||typeof path!=='string'||!path)invalid();
+ const fixed=graStaticFolders.has(path);
+ if(!fixed){
+  if(!key(id))invalid();
+  const [row]=await fc.getMany([[reports,id]],['origin','formId','createdAt']);
+  if(row?.origin!=='app'||!Number.isFinite(row.createdAt)||path!==graMonthPath(row.formId,month(row)))invalid();
+ }
+ await guard.recheck();
+ return fk.transaction(async tx=>{
+  const policy=await readFolders(tx);
+  if(policy.version!==version)changed();
+  const list=fixed?'disabled':'months';
+  const updated=new Set(policy[list]);
+  if(fixed?!enabled:enabled)updated.add(path);
+  else updated.delete(path);
+  policy[list]=[...updated].sort();
+  policy.version++;
+  tx.set(...accessRef,{...policy,updatedAt:now(),updatedBy:actor.uid});
+  return policy;
+ });
+}
+async function checkCycle(db,fc,actor,c){
+ const formId=c.formId||(await fc.getMany([[reports,c.ids[0]]],['formId']))[0]?.formId;
+ if(!administrator(actor)&&!graPathOpen(await readFolders(db),graMonthPath(formId,c.period)))unavailable();
+ return formId;
+}
 export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now}){
  if(!actor?.uid||!graActions.has(action))forbidden();
  await guard.assertOpen('registros/ocorrencias/analises');
  const {uid}=actor,{id,ids}=input;
  const [profile]=await fc.getMany([['users',uid]],['uid','email','access','active','name','displayName']);
  if(profile?.uid!==uid||!profile.active||!profile.access||profile.email?.toLowerCase()!==actor.email)forbidden();
+ if(action==='gra.folders')return readFolders(fk);
+ if(action==='gra.folderSet')return changeFolder({input,fc,fk,actor,guard,now});
  if(action==='gra.status'){
   if(!Array.isArray(ids)||ids.length>450||!ids.every(key))invalid();
-  const [refs,dates]=await Promise.all([fk.getMany(ids.map(k=>[links,k])),
-   input.includePeriods===true?fc.getMany(ids.map(k=>[reports,k]),['createdAt','origin']):[]]);
-  const periods=dates.map((r,i)=>({id:ids[i],period:r?.origin==='app'&&Number.isFinite(r.createdAt)?month(r):''}));
+  const review=administrator(actor)&&input.includePeriods===true;
+  const policy=await readFolders(fk);
+  const hospital=input.origin==='hospital';
+  if(!review&&!(hospital?graPathOpen(policy,'hospital'):graHasMonths(policy)))return {periods:[],visible:[],items:[]};
+  const dates=await fc.getMany(ids.map(k=>[reports,k]),['createdAt','origin','formId','analysisStarted','analysisClosed']);
+  const editor=review||(!hospital&&input.includePeriods===true&&!actor.participantOnly&&await canReviewGraContributions(actor,fc));
+  const periods=[],visible=[],allowed=[],forms=new Map();
+  for(const [i,row] of dates.entries()){
+   if(row?.origin!==(hospital?'hospital':'app'))continue;
+   const period=Number.isFinite(row.createdAt)?month(row):'';
+   const path=hospital?graFormPath('hospital',row.formId):graMonthPath(row.formId,period);
+   if(!review&&!graPathOpen(policy,path))continue;
+   if(input.includePeriods===true)periods.push({id:ids[i],period});
+   if(editor||hospital||row.analysisStarted||row.analysisClosed)visible.push(ids[i]);
+   forms.set(ids[i],row.formId);
+   if(!hospital)allowed.push(ids[i]);
+  }
+  const refs=await fk.getMany(allowed.map(k=>[links,k]));
   const unique=[...new Set(refs.filter(Boolean).map(r=>r.id))];
-  return {periods,items:(await fk.getMany(unique.map(k=>[cycles,k]))).filter(Boolean).map(c=>state(c,actor))};
+  const items=(await fk.getMany(unique.map(k=>[cycles,k]))).filter(c=>{
+   if(!c)return false;
+   const formId=c.formId||forms.get(c.ids.find(k=>forms.has(k)));
+   return review||graPathOpen(policy,graMonthPath(formId,c.period));
+  }).map(c=>state(c,actor));
+  return {periods,visible:[...new Set([...visible,...items.flatMap(c=>c.ids)])],items};
  }
  if(!key(id))invalid();
  const manager=!actor.participantOnly&&await canReviewGraContributions(actor,fc);
  if(!manager&&!['gra.open','gra.vote','gra.ack'].includes(action))forbidden();
+ if(manager&&!administrator(actor)&&!['gra.open','gra.vote','gra.ack','gra.close','gra.grade','gra.save','gra.finalize'].includes(action)){
+  const [row]=await fc.getMany([[reports,id]],['formId','createdAt','origin']);
+  if(row?.origin!=='app'||!Number.isFinite(row.createdAt)||!graPathOpen(await readFolders(fk),graMonthPath(row.formId,month(row))))unavailable();
+ }
  if(action==='gra.draftRead'||action==='gra.draftSave')return readOrEdit({action,input,fc,fk,uid,guard,now});
  if(action==='gra.prepare'){
   const {period,items:all,formId,records}=await sources(fc,fk,id);
@@ -300,8 +361,8 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  if(action==='gra.open'){
   const c=await fk.get(cycles,id);
   if(!c)changed();
+  const formId=await checkCycle(fk,fc,actor,c);
   const rows=participants(c,actor.scoredPolicy);
-  const formId=c.formId||(await fc.get(reports,c.ids[0]))?.formId;
   const previous=c.campos?null:await oldRecords(fc,formId,c.ids);
   const campos=c.campos||eventFields(formId,c.ids.map(k=>previous.get(k)),{},true);
   return {...state(c,actor),formId,campos,legacy:!c.campos,period:c.period,analise:c.analise,opcoes:c.opcoes,compromisso:c.compromisso,manager,version:c.version||0,
@@ -313,6 +374,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
  const frozen=await fk.transaction(async tx=>{
   const [c,settings]=await tx.getMany([[cycles,id],['runtimePolicy','scoredParticipation']]);
   if(!c)changed();
+  await checkCycle(tx,fc,actor,c);
   const policy=settings?.members||{},at=now();
   const rows=participants(c,policy);
   if(action==='gra.vote'||action==='gra.ack'){

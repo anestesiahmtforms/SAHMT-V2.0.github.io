@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {graRequest} from '../worker-fi-control/gra.js';
 import {graFocus} from '../worker-fi-control/gra-prompts.js';
+import {graMonthPath,graFormPath,graPathOpen,graHasMonths} from '../src/gra-folders.js';
 import {graLayout,protectedField} from '../src/gra-event-layout.js';
 import {OCCURRENCE_FORMS,occurrenceOrderedInputFields} from '../src/occurrence-schema.js';
 test('cada tema usa seu foco na triagem e nas duas fases',async()=>{
@@ -24,7 +25,7 @@ test('cada tema usa seu foco na triagem e nas duas fases',async()=>{
  }
 });
 import {contributionActivitySource} from '../src/scoring-activity-links.js';
-function fixture(){
+function fixture(active=true){
  const db=new Map();
  const store={delete:()=>assert.fail('FI não pode excluir documentos na FK'),get:(c,id)=>structuredClone(db.get(c+'/'+id)),getMany:keys=>keys.map(k=>store.get(...k)),
   set:(c,id,v)=>db.set(c+'/'+id,structuredClone(v)),create:(c,id,v)=>{assert.equal(store.get(c,id),undefined);store.set(c,id,v);},
@@ -35,13 +36,14 @@ function fixture(){
    createdAt:Date.parse(id==='t'?'2027-01-01T04:00Z':'2027-01-01T02:00Z'),description:'Atraso na passagem de turno teste@test.net'});
   store.set('occurrenceAnalysisCards',id,{analysisStarted:id==='legacy'});
  }
+ if(active)store.set('runtimePolicy','graFolders',{version:1,disabled:[],months:OCCURRENCE_FORMS.map(f=>graMonthPath(f.id,'2026-12'))});
  const calls=[];
  const response={graRank:{grupos:[{tema:'Passagem de turno',motivo:'Dois relatos',indices:[0,1]}]},
   graStart:{analise:'Análise',opcoes:['Conferir','Registrar','Revisar'],compromisso:'Como vai conferir?'},
   graClose:{analise:'Revisão',acao1:'Compromissos',acao2:'Plano',esperado:'Conferências'}};
  const ai={model:{enabled:true,generate:v=>{calls.push(v);return {data:response[v.kind]};}},budget:{reserve:()=>1,settle:async()=>{}}};
- const run=(action,params={},uid='admin')=>graRequest({action:'gra.'+action,input:{id:'r',...params},
-  actor:{uid,email:uid+'@test.net',profile:{role:uid==='admin'?'administrador_app':''}},fc:store,fk:store,
+ const run=(action,params={},uid='admin',participantOnly=false)=>graRequest({action:'gra.'+action,input:{id:'r',...params},
+  actor:{uid,participantOnly,email:uid+'@test.net',profile:{role:uid==='admin'?'administrador_app':''}},fc:store,fk:store,
   guard:{assertOpen(){},recheck(){}},ai,now:()=>Date.parse('2027-01-01T12:00Z')});
  const publish=async()=>{const ids=['r','s'];await run('publish',{ids,...await run('generate',{ids})});};
  return {store,run,publish,calls,response};
@@ -57,7 +59,7 @@ test('triagem por mês de registro em Brasília, sem duplicar ou incluir ciclos 
  await assert.rejects(run('generate',{ids:['r','t']}));
  await assert.rejects(run('generate',{ids:['r','other']}));
  const {periods}=await run('status',{ids:['r','t','legacy'],includePeriods:true},'b');
- assert.deepEqual(periods.map(p=>p.period),['2026-12','2027-01','2026-12']);
+ assert.deepEqual(periods.map(p=>p.period),['2026-12','2026-12']);
  await assert.rejects(run('prepare',{},'a'));
  await publish();
  await assert.rejects(publish());
@@ -250,6 +252,7 @@ test('Fase I anterior conserva o resumo, sem liberar texto não revisado',async(
  await publish();
  const original=store.get('functionalGraCycles','r');
  delete original.campos;
+ delete original.formId;
  store.set('functionalGraCycles','r',original);
  const result=await run('open',{},'a');
  assert.equal(result.analise,original.analise);
@@ -276,4 +279,88 @@ test('rascunhos antigos recuperam os campos para revisão sem gerar nem publicar
  const version=await run('draftSave',{...ref,...saved});
  await run('publishMonth',{...ref,...saved,...version});
  assert.equal((await run('open',{},'a')).campos.immediateAction,'A equipe fez a conferência.');
+});
+
+test('pastas de análise começam com todos os meses fechados e só o administrador altera o acesso',async()=>{
+ const {run,store,publish}=fixture(false);
+ const path=graMonthPath('F10','2026-12');
+ const request={version:0,path,enabled:true};
+ const query={ids:['r','s','t','other'],includePeriods:true};
+ assert.deepEqual((await run('folders')).months,[]);
+ await publish();
+ assert.deepEqual((await run('status',query,'a')).visible,[]);
+ assert.equal((await run('status',query)).items.length,1);
+ assert.equal((await run('status',query,'admin',true)).items.length,0);
+ await assert.rejects(run('open',{},'a'),{code:'GRA_FOLDER_CLOSED'});
+ await assert.rejects(run('vote',{choice:1,text:'Ação'},'a'),{code:'GRA_FOLDER_CLOSED'});
+ assert.equal(store.list('functionalContributionScores').length,0);
+ store.set('occurrenceGraGrants','b',{enabled:true});
+ for(const user of ['a','b','admin'])await assert.rejects(run('folderSet',request,user,user==='admin'),{code:'FI_FORBIDDEN'});
+ for(const bad of ['app/D/2027-01','app/A/F03/2026-12','app/D/2026-13','app/X','hospital/D/2026-12']){
+  await assert.rejects(run('folderSet',{...request,path:bad}),{code:'FI_INPUT_INVALID'});
+ }
+ const opened=await run('folderSet',request);
+ assert.ok(graPathOpen(opened,path));
+ await assert.rejects(run('folderSet',request),{code:'FI_ACTION_CHANGED'});
+ assert.deepEqual((await run('status',query,'a')).visible.sort(),['r','s']);
+ assert.equal((await run('open',{},'admin',true)).manager,false);
+ await run('vote',{choice:0,text:'Conferir antes do turno.'},'a');
+ const scores=store.list('functionalContributionScores');
+ assert.equal(scores.length,1);
+ const paused=await run('folderSet',{path:'app/D',enabled:false,version:1});
+ assert.equal(graHasMonths(paused),false);
+ assert.ok(paused.months.includes(path));
+ await assert.rejects(run('open',{},'b'),{code:'GRA_FOLDER_CLOSED'});
+ assert.equal((await run('status',{ids:query.ids})).items.length,0);
+ await run('folderSet',{path:'app/D',enabled:true,version:2});
+ assert.equal((await run('open',{},'a')).responded,true);
+ await run('close');
+ await run('finalize',{version:1,acao2:'Revisar',esperado:'Mais registros',observado:'Feito'});
+ await run('folderSet',{path,enabled:false,version:3});
+ await assert.rejects(run('ack',{},'a'),{code:'GRA_FOLDER_CLOSED'});
+ assert.deepEqual(store.list('functionalContributionScores'),scores);
+ await run('folderSet',{path,enabled:true,version:4});
+ await run('ack',{},'a');
+ assert.equal(store.list('functionalContributionScores').length,2);
+});
+test('todos os temas respeitam seus níveis e o controle do NSP é independente',async()=>{
+ const {run,store}=fixture(false);
+ for(const f of OCCURRENCE_FORMS){
+  const path=graMonthPath(f.id,'2026-11');
+  const policy={disabled:[],months:[path]};
+  assert.equal(graPathOpen(policy,path),true);
+  for(const parent of ['app','app/'+f.group,graFormPath('app',f.id)]){
+   assert.equal(graPathOpen({...policy,disabled:[parent]},path),false);
+  }
+  assert.equal(graPathOpen(policy,graMonthPath(f.id,'2025-11')),false);
+ }
+ store.set('occurrenceFollowups','gr-1',{origin:'hospital',formId:'F03'});
+ const query={ids:['gr-1'],origin:'hospital',includePeriods:true};
+ assert.deepEqual((await run('status',query,'a')).visible,['gr-1']);
+ await run('folderSet',{path:'hospital/A/F03',enabled:false,version:0});
+ assert.deepEqual((await run('status',query,'a')).visible,[]);
+ assert.deepEqual((await run('status',query)).visible,['gr-1']);
+ assert.ok(graPathOpen(await run('folders'),'app/A/F03'));
+});
+
+test('Home e ANE ignoram meses pausados sem consultar os cartões enquanto todos estiverem fechados',async()=>{
+ const {createOccurrenceRepository}=await import('../src/occurrence-data.js');
+ const {readOccurrenceChain}=await import('../src/occurrence-analysis-state.js');
+ const {run,publish}=fixture(false);
+ await publish();
+ let reads=0;
+ const auth={currentUser:{uid:'a'}};
+ const repository=createOccurrenceRepository({db:{app:{options:{projectId:'indicadores---sahmt'}}},auth,
+  firestore:{doc:()=>({}),getDocFromServer:async()=>({exists:()=>true,data:()=>({uid:'a',access:true,active:true})}),
+   collection:()=>({}),orderBy:()=>null,limit:()=>null,query:()=>null,
+   getDocsFromServer:async()=>{reads++;return {docs:['r','s','t'].map(id=>({data:()=>({id,origin:'app',formId:'F10'})}))};}},
+  graRequest:(action,input)=>run(action,input,'a')});
+ let count;
+ const refresh=()=>readOccurrenceChain(repository,'a','app',n=>{count=n;});
+ assert.equal(await refresh(),'empty');assert.equal(count,0);assert.equal(reads,0);
+ const path=graMonthPath('F10','2026-12');
+ await run('folderSet',{path,enabled:true,version:0});
+ assert.equal(await refresh(),'pre-analysis');assert.equal(count,1);assert.equal(reads,1);
+ await run('folderSet',{path,enabled:false,version:1});
+ assert.equal(await refresh(),'empty');assert.equal(count,0);assert.equal(reads,1);
 });

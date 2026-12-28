@@ -30,7 +30,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
    if(valid()){status.textContent='';done(result);}
   }catch(error){
    if(valid()){
-    status.textContent=error.code==='FI_AI_DAILY_LIMIT'?'Você atingiu a cota diária de análises. Ela é renovada às 21h de Brasília.':
+    status.textContent=error.code==='GRA_FOLDER_CLOSED'?'A pasta foi desativada. Volte à lista de análises.':error.code==='FI_AI_DAILY_LIMIT'?'Você atingiu a cota diária de análises. Ela é renovada às 21h de Brasília.':
      error.code==='FI_AI_MONTHLY_LIMIT'?'O saldo mensal de análises é insuficiente para esta análise.':
      error.code==='FI_AI_BUDGET_CONFIG'?'A administração precisa verificar a configuração do orçamento de análises.':
      error.code==='FI_AI_LIMIT'?'A cota diária ou o orçamento mensal de análises chegou ao limite.':error.code==='FI_ACTION_CHANGED'?'Este registro mudou. Volte e consulte novamente.':
@@ -66,7 +66,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
   const available=c.releasedAt||c.manager&&c.result;
   const nextPhase=button('FASE II – PLANO DE AÇÃO E RESULTADOS',()=>second(c),c.ackAt?'green':available?'yellow':'red');
   nextPhase.disabled=!available;
-  if(c.releasedAt&&!c.ackAt&&!c.blocked&&canInteract())nextPhase.dataset.anePending='Ciência da Fase II · '+c.protocols.join(' / ');
+  if(!entry.paused&&c.releasedAt&&!c.ackAt&&!c.blocked&&canInteract())nextPhase.dataset.anePending='Ciência da Fase II · '+c.protocols.join(' / ');
   if(!available)add('p','Fase II aguardando a gestão.');
   if(!c.manager)return;
   add('h4','Interações da equipe · '+c.responses.length);

@@ -1,4 +1,5 @@
 import {prepareGraMonth} from './gra-preparation-ui.js';
+import {graMonthPath,graFormPath} from './gra-folders.js';
 import {graMonthStatus} from './gra-month.js';
 import {openGra} from './gra-cycle-ui.js';
 import {occurrenceStamp,occurrenceTime} from './occurrence-time.js';
@@ -39,7 +40,7 @@ function descriptionMarkup(entry,original) {
 }
 
 export function mountOccurrenceFollowup(host,{
-  graRequest,repository,uid,isCurrent,groupsMarkup,canInteract,canShowHospital,isAdministrator,onChainChanged,onProgress
+  graRequest,graFolders,repository,uid,isCurrent,groupsMarkup,canInteract,canShowHospital,isAdministrator,onChainChanged,onProgress
 }) {
   host.innerHTML='<dialog class="occurrence-dialog occurrence-followup" aria-labelledby="occurrence-followup-title">'+
     '<div class="occurrence-dialog__form"><header class="occurrence-dialog__header">'+
@@ -119,7 +120,11 @@ export function mountOccurrenceFollowup(host,{
     if(origin==='app'&&isAdministrator()&&canInteract())
       mountGraManagerAccess(body.querySelector('[data-gra-access]'),{repository,uid,current});
     const buttons=[...body.querySelectorAll('[data-occurrence-group]')];
+    const status=body.querySelector('[data-followup-status]');
+    for(const button of buttons)graFolders?.attach(button,origin+'/'+button.dataset.occurrenceGroup,{status});
+    if(buttons.every(b=>b.hidden))status.textContent='Nenhum grupo de análise ativo.';
     for(const button of buttons)button.addEventListener('click',()=>{
+      if(button.hidden)return;
       group=button.dataset.occurrenceGroup;
       const forms=groupForms();
       if (forms.length!==1) {categories();return;}
@@ -147,7 +152,11 @@ export function mountOccurrenceFollowup(host,{
       '<span>'+occurrenceSubtopicMarker(form)+escape(form.title)+'</span></button>'
     ).join('')+'</div><div data-gra-group-tools></div>',groups);
     const buttons=[...body.querySelectorAll('[data-followup-form]')];
+    const notice=document.createElement('p');notice.setAttribute('role','status');body.append(notice);
+    for(const button of buttons)graFolders?.attach(button,graFormPath(origin,button.dataset.followupForm),{status:notice});
+    if(buttons.every(b=>b.hidden))notice.textContent='Nenhum tema ativo neste grupo.';
     for(const button of buttons)button.addEventListener('click',()=>{
+      if(button.hidden)return;
       formId=button.dataset.followupForm;
       months();
     });
@@ -197,7 +206,7 @@ export function mountOccurrenceFollowup(host,{
       const rows=items.filter(e=>e.formId===formId);
       if(rows.length&&rows.every(e=>e.registrationPeriod===undefined)){records();return;}
       const periods=[...new Set(rows.map(e=>e.registrationPeriod||''))].sort().reverse();
-      status.textContent=rows.length?'':'Nenhuma ocorrência registrada neste tema.';
+      status.textContent=rows.length?'':isAdministrator()?'Nenhuma ocorrência registrada neste tema.':'Nenhuma análise disponível neste tema.';
       for(const period of periods){
         const entries=rows.filter(e=>(e.registrationPeriod||'')===period);
         const button=document.createElement('button');
@@ -211,8 +220,9 @@ export function mountOccurrenceFollowup(host,{
         const detail=document.createElement('small');
         detail.textContent=state.label+(state.deadline?' · Prazo até '+formatDisplayDate(state.deadline):'');
         label.append(detail);
-        button.onclick=()=>{if(current()){selectedPeriod=period;records();}};
+        button.onclick=()=>{if(current()&&!button.hidden){selectedPeriod=period;records();}};
         list.append(button);
+        if(period)graFolders?.attach(button,graMonthPath(formId,period),{id:entries[0].id,label:monthLabel(period),status});
       }
     }).catch(()=>{if(current())status.textContent='Não foi possível consultar os meses. Volte e tente novamente.';});
   }
@@ -230,7 +240,9 @@ export function mountOccurrenceFollowup(host,{
     if(Number.isInteger(publishedCount)&&publishedCount>0){
       const notice=document.createElement('p');
       notice.setAttribute('role','status');notice.className='gra-release-notice';
-      notice.textContent='Fase I liberada · '+publishedCount+(publishedCount===1?' análise publicada.':' análises publicadas.');
+      notice.textContent=graFolders&&!graFolders.open(graMonthPath(formId,selectedPeriod))?
+        'Fase I preparada. A equipe terá acesso quando a pasta do mês e as pastas superiores estiverem ativas.':
+        'Fase I liberada · '+publishedCount+(publishedCount===1?' análise publicada.':' análises publicadas.');
       body.prepend(notice);
     }
     let found=[],loading=false;
@@ -242,7 +254,7 @@ export function mountOccurrenceFollowup(host,{
     const inMonth=items=>items.filter(e=>e.formId===formId&&(selectedPeriod===null||(e.registrationPeriod||'')===selectedPeriod));
     function startPreparation(entries){
       prepareGraMonth({
-        getSignal:()=>graController.signal,entries,body,period:selectedPeriod,title:getOccurrenceForm(formId).title+' · '+monthLabel(selectedPeriod),
+        getSignal:()=>graController.signal,entries,body,monthOff:graFolders&&!graFolders.open(graMonthPath(formId,selectedPeriod)),period:selectedPeriod,title:getOccurrenceForm(formId).title+' · '+monthLabel(selectedPeriod),
         render:(...args)=>{
           const check=render(...args);
           return ()=>check()&&canInteract();
@@ -292,7 +304,7 @@ export function mountOccurrenceFollowup(host,{
         const row=found[index];
         const phase=state==='awaiting-acknowledgement'?'Fase II':
           state==='pre-analysis'&&!row.responded&&!responses.has(row.id)?'Fase I':null;
-        if(phase&&canInteract()&&row.origin==='app'){
+        if(phase&&canInteract()&&row.origin==='app'&&(!graFolders||graFolders.open(graMonthPath(row.formId,row.registrationPeriod)))){
           button.dataset.aneKey='gra-'+row.id;
           button.dataset.anePending=occurrenceProtocol(row)+' · '+phase;
         }
@@ -332,7 +344,7 @@ export function mountOccurrenceFollowup(host,{
     const canEdit=await editor;
     if(!current())return;
     if(graRequest&&entry.gra){
-      return openGra({entry:{...entry,title:entry.title||labelFor(entry)},request:(action,input)=>{
+      return openGra({entry:{...entry,title:entry.title||labelFor(entry),paused:graFolders&&!graFolders.open(graMonthPath(entry.formId,entry.registrationPeriod))},request:(action,input)=>{
           graController=new AbortController();
           return graRequest(action,input,graController.signal);
         },render,body,canInteract,
