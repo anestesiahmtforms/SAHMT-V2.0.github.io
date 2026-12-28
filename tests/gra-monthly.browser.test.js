@@ -65,9 +65,10 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
        return {...part,version:++saved.version};
       }
       if(action==='publishMonth'){
+       if(!window.retryPublish){window.retryPublish=true;throw Error('FI_STORE_UNAVAILABLE');}
        window.published=input.parts.map(p=>p.ids);
        for(const ids of window.published)for(const id of ids)Object.assign(entries.find(e=>e.id===id),{analysisStarted:true,gra:{ids,id:ids[0],protocols:ids}});
-       return {ok:true};
+       return {ok:true,count:input.parts.length};
       }
       if(action==='open')return {...draft(input.id),period:'2026-12',protocols:[input.id],responses:[]};
       window.comparisons=(window.comparisons||0)+1;
@@ -104,10 +105,15 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await page.locator('[data-followup-back]').click();
  await page.locator('[data-followup-back]').click();
  await prep.click();
+ await click('Atualizar registros');
  await click('Retomar revisão da Fase I');
  assert.equal(await page.locator('.gra-prep textarea').first().inputValue(),'Revisão salva');
  assert.equal(await page.evaluate(()=>window.comparisons),1);
  await click('Liberar a Fase I do mês para a equipe');
+ await page.getByText(/Não foi possível confirmar a liberação/).waitFor();
+ assert.equal(await page.evaluate(()=>window.published),undefined);
+ await click('Liberar a Fase I do mês para a equipe');
+ await page.getByText('Fase I liberada · 2 análises publicadas.').waitFor();
  await page.locator('[data-followup-record="id2"]:enabled').waitFor();
  assert.deepEqual(await page.evaluate(()=>window.published),[['id0','id2'],['id4']]);
  assert.equal(await page.locator('[data-followup-record]:enabled').count(),3);

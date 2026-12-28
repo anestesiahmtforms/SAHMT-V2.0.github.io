@@ -186,7 +186,9 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
    if((saved?.version||0)!==(input.version??0))changed();
    if(saved&&digest(editParts(saved.parts,parts))!==digest(saved.parts))changed();
    if((await tx.getMany(items.map(x=>[links,x.id]))).some(Boolean))changed();
-   if(saved)tx.delete(drafts,doc);
+   // The FI service may create and update FK documents, but cannot delete them.
+   // Retain the version guard without retaining a second copy of the published text.
+   if(saved)tx.set(drafts,doc,{formId,period,version:saved.version+1,parts:[],publishedAt:createdAt,updatedAt:createdAt,updatedBy:uid});
    for(const cycle of planned){
     for(const k of cycle.ids)tx.create(links,k,{id:cycle.id});
     tx.create(cycles,cycle.id,cycle);
@@ -219,7 +221,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
    responses:[],acks:[],closedAt:0,releasedAt:0};
   await guard.recheck();
   return fk.transaction(async tx=>{
-   if(await tx.get(drafts,doc)||(await tx.getMany(ids.map(k=>[links,k]))).some(Boolean))changed();
+   if((await tx.get(drafts,doc))?.parts?.length||(await tx.getMany(ids.map(k=>[links,k]))).some(Boolean))changed();
    for(const k of ids)tx.create(links,k,{id});
    tx.create(cycles,id,cycle);
    return {ok:true};

@@ -3158,3 +3158,6 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 .gra-prep .gra-draft-state{position:sticky;top:0;z-index:2;padding:10px 14px;background:#e4f5f1;color:#074943;border:1px solid #91cfc2;border-radius:12px;text-align:center;font-weight:700}
 .gra-prep .gra-draft-state:has(button:not([hidden])){background:#fff0d6;color:#6d4005}
 .gra-prep button[hidden]{display:none!important}
+
+.occurrence-followup .gra-release-notice{padding:14px;margin:0 0 14px;border:1px solid #74b89b;background:#ddf6ea;color:#10462d;text-align:center;font-weight:750;border-radius:14px}
+.occurrence-followup .gra-prep + [role=status]:not(:empty){color:#793e06;background:#fff2d2;border-radius:12px;padding:13px}

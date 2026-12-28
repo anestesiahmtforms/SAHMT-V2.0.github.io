@@ -217,7 +217,7 @@ export function mountOccurrenceFollowup(host,{
     }).catch(()=>{if(current())status.textContent='Não foi possível consultar os meses. Volte e tente novamente.';});
   }
 
-  function records(resume=false) {
+  function records(resume=false,publishedCount=0) {
     if (!resume) shown=pageSize;
     const current=render(getOccurrenceForm(formId).title+(selectedPeriod===null?'':' · '+monthLabel(selectedPeriod)),
       '<button type="button" class="secondary-button" data-gra-prepare hidden>PREPARO DAS OCORRÊNCIAS</button><div class="occurrence-followup-list" data-followup-entries></div>'+
@@ -227,6 +227,12 @@ export function mountOccurrenceFollowup(host,{
       '<div data-gra-group-tools></div>',selectedPeriod!==null?months:groupForms().length===1?groups:categories);
     const list=body.querySelector('[data-followup-entries]'),status=body.querySelector('[data-followup-status]'),
       more=body.querySelector('[data-followup-more]'),refresh=body.querySelector('[data-followup-refresh]');
+    if(Number.isInteger(publishedCount)&&publishedCount>0){
+      const notice=document.createElement('p');
+      notice.setAttribute('role','status');notice.className='gra-release-notice';
+      notice.textContent='Fase I liberada · '+publishedCount+(publishedCount===1?' análise publicada.':' análises publicadas.');
+      body.prepend(notice);
+    }
     let found=[],loading=false;
     const editorAccess=()=>origin==='app'?(isAdministrator()?Promise.resolve(true):graEditor):canShowHospital()
       ?repository.descriptionAccess({uid}).catch(()=>false):Promise.resolve(false);
@@ -241,7 +247,7 @@ export function mountOccurrenceFollowup(host,{
           const check=render(...args);
           return ()=>check()&&canInteract();
         },
-        cache:comparisons,back:()=>records(true),
+        cache:comparisons,back:count=>records(true,count),
         request:(action,input)=>{
           if(!canInteract())throw Error('OCCURRENCE_PERMISSION_DENIED');
           return graRequest(action,input,graController.signal);

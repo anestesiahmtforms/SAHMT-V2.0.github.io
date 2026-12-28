@@ -4,7 +4,7 @@ import {graRequest} from '../worker-fi-control/gra.js';
 import {contributionActivitySource} from '../src/scoring-activity-links.js';
 function fixture(){
  const db=new Map();
- const store={delete:(c,id)=>db.delete(c+'/'+id),get:(c,id)=>structuredClone(db.get(c+'/'+id)),getMany:keys=>keys.map(k=>store.get(...k)),
+ const store={delete:()=>assert.fail('FI não pode excluir documentos na FK'),get:(c,id)=>structuredClone(db.get(c+'/'+id)),getMany:keys=>keys.map(k=>store.get(...k)),
   set:(c,id,v)=>db.set(c+'/'+id,structuredClone(v)),create:(c,id,v)=>{assert.equal(store.get(c,id),undefined);store.set(c,id,v);},
   transaction:fn=>fn(store),list:c=>[...db].filter(([k])=>k.startsWith(c+'/')).map(([,v])=>v)};
  for(const uid of ['admin','a','b','c'])store.set('users',uid,{uid,email:uid+'@test.net',access:true,active:true,displayName:'Membro '+uid});
@@ -179,7 +179,11 @@ test('rascunho só da gestão, versões concorrentes, edição parcial, publica�
  await assert.rejects(run('publishMonth',{...blank,version}));
  await run('publishMonth',{...blank,...final});
  assert.equal((await run('open')).analise,'Texto revisado');
- assert.equal((await run('draftRead',ref)).parts.length,0);
+ const after=await run('draftRead',ref);
+ assert.equal(after.parts.length,0);
+ assert.equal(after.version,final.version+1);
+ assert.equal(store.list('functionalGraCycles').length,2);
+ assert.equal(store.list('functionalGraLinks').length,2);
  await assert.rejects(run('draftSave',{...blank,...final}));
  assert.equal(store.list('functionalContributionScores').length,0);
 });

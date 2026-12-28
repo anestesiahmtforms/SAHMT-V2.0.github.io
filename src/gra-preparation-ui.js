@@ -64,17 +64,23 @@ export function prepareGraMonth({getSignal,period,title,entries,render,body,requ
   b.onclick=()=>{if(valid()&&!busy)fn();};
   return b;
  }
- async function run(message,work){
+ async function run(message,work,publishing=false){
   const current=valid,area=root;
   busy=true;area.inert=true;status.textContent=message;
-  area.before(status);body.scrollTop=0;
+  if(publishing){
+   area.after(status);
+   status.setAttribute('tabindex','-1');
+   status.focus();status.scrollIntoView({block:'nearest'});
+  }else{area.before(status);body.scrollTop=0;}
   try{await work(current);}
   catch(error){
    if(current())status.textContent=error.code==='FI_ACTION_CHANGED'?'Os registros mudaram. Atualize e revise o mês novamente.':
     error.code==='FI_AI_LIMIT'?'Limite da IA atingido. Os rascunhos desta sessão foram preservados.':
     error.code==='FI_FORBIDDEN'?'Seu perfil não tem permissão para esta operação.':
     error.code==='FI_INPUT_INVALID'?'Confira os campos e as três opções de cada análise.':
+    publishing?'Não foi possível confirmar a liberação da Fase I. Reabra o mês para verificar os protocolos antes de repetir.':
     'Não foi possível concluir. Atualize os registros para confirmar a situação do mês.';
+   if(current()&&publishing)status.scrollIntoView({block:'nearest'});
   }finally{
    area.inert=false;busy=false;
    if(current()&&status.textContent===message)status.textContent='';
@@ -224,9 +230,10 @@ export function prepareGraMonth({getSignal,period,title,entries,render,body,requ
    }
    run('Liberando o mês…',async current=>{
     if(!await watcher.flush()||!current()){status.textContent='Salve as edições antes de liberar.';return;}
-    await request('publishMonth',{id:pending[0].id,period,parts,version:state.version});
-    if(current()){cache.clear();changed();back();}
-   });
+    const receipt=await request('publishMonth',{id:pending[0].id,period,parts,version:state.version});
+    if(!receipt?.ok||receipt.count!==parts.length)throw Error('GRA_RECEIPT_INVALID');
+    if(current()){cache.clear();changed();back(receipt.count);}
+   },true);
   },true);
  }
  void restore();
