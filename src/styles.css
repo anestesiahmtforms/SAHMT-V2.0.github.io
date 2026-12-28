@@ -2840,14 +2840,10 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 @media(max-height:600px){.app-shell--home{--home-gap:11px}.app-shell--home .home-welcome__emblem{width:74px}.app-shell--home .module-grid{grid-auto-rows:minmax(70px,1fr)}.app-shell--home .module-card,.app-shell--home .module-card:nth-child(n){min-height:70px}}
 @media(prefers-reduced-motion:reduce){.app-shell--home .module-card,.app-shell--home .home-welcome__orbit--outer,.app-shell--home .home-welcome__eyebrow i{transition:none;animation:none}}
 
-/* Home composition: animated mark, legacy account header, welcome message. */
+/* Home composition: branding, user identity and welcome message. */
 .app-shell--home>.home-top-stack{position:relative;z-index:2;display:grid;justify-items:center;gap:clamp(3px,.8dvh,8px);width:100%;padding-top:max(5px,env(safe-area-inset-top))}
 .app-shell--home .home-logo-stage{position:relative;display:grid;place-items:center;width:clamp(66px,10dvh,90px);height:clamp(66px,10dvh,90px);overflow:visible}
 .app-shell--home .home-logo-stage>img{z-index:1;width:clamp(44px,7dvh,62px);height:clamp(44px,7dvh,62px);padding:6px;border:1px solid #ffffff96;border-radius:17px;background:linear-gradient(145deg,#fff,#d8eef1);box-shadow:0 8px 22px #061b3270,0 0 26px #90eaf252}
-.app-shell--home .home-logo-stage .home-welcome__orbit{inset:2px}
-.app-shell--home .home-logo-stage .home-welcome__orbit--inner{inset:12px}
-.app-shell--home .home-logo-stage .home-welcome__pulse{top:12%;right:12%;width:7px;height:7px}
-.app-shell--home .home-logo-stage .home-welcome__glint{top:-35px;right:-24px;height:160px;width:105px}
 .app-shell--home .home-identity-topbar{position:relative;top:auto;display:block;width:var(--home-width);min-height:0;margin:0;padding:0;background:transparent;box-shadow:none}
 .app-shell--home .home-identity-topbar .identity-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:5px 12px;width:100%;min-height:0;margin:0;padding:clamp(9px,1.4dvh,14px) clamp(12px,2.4vw,22px);border:1px solid #efca82a8;border-radius:16px;background:linear-gradient(110deg,#263b59 0%,#34405b 52%,#584d47 100%);box-shadow:0 5px 0 #17263d,0 11px 24px #020e1b4d,inset 0 1px #ffffff24;color:#fff}
 .app-shell--home .home-identity-topbar .identity-card__user-row{grid-column:1;grid-row:1;display:flex;align-items:center;gap:10px;min-width:0;padding:0}
@@ -2866,10 +2862,6 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 .app-shell--home>.home-top-stack{width:100%;gap:clamp(8px,1.4dvh,14px);padding-top:max(8px,env(safe-area-inset-top))}
 .app-shell--home .home-logo-stage{width:clamp(180px,27dvh,250px);height:clamp(180px,27dvh,250px);max-width:90vw}
 .app-shell--home .home-logo-stage>img{width:clamp(132px,20dvh,186px);height:clamp(132px,20dvh,186px);max-width:76vw;max-height:76vw;padding:10px;border-radius:28px}
-.app-shell--home .home-logo-stage .home-welcome__orbit{inset:3px}
-.app-shell--home .home-logo-stage .home-welcome__orbit--inner{inset:clamp(22px,3.4dvh,34px)}
-.app-shell--home .home-logo-stage .home-welcome__pulse{width:10px;height:10px;top:11%;right:11%}
-.app-shell--home .home-logo-stage .home-welcome__glint{top:-55px;right:-38px;width:170px;height:270px}
 .app-shell--home .home-identity-topbar .identity-card{grid-template-columns:minmax(0,1.45fr) minmax(105px,.8fr) minmax(120px,1fr);grid-template-rows:auto;gap:8px 14px;align-items:center}
 .app-shell--home .home-identity-topbar .identity-card__user-row{grid-column:1;grid-row:1}
 .app-shell--home .home-identity-topbar .sync-pill{grid-column:2;grid-row:1;justify-self:center;min-width:0}
@@ -2896,9 +2888,6 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
   .app-shell--home .home-logo-stage>img{width:clamp(90px,18.5dvh,116px);height:clamp(90px,18.5dvh,116px);padding:6px;border-radius:20px}
   .app-shell--home>.home-top-stack{gap:4px}
 }
-@media(prefers-reduced-motion:reduce){
-  .app-shell--home .home-logo-stage .home-welcome__orbit--outer{animation:none}
-}
 
 /* Home visual balance: framed logo, taller welcome panel and more compact module tiles. */
 .app-shell--home .home-logo-stage{
@@ -2919,9 +2908,6 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
   padding:8px;
   border-radius:22px;
 }
-.app-shell--home .home-logo-stage .home-welcome__orbit{inset:5px}
-.app-shell--home .home-logo-stage .home-welcome__orbit--inner{inset:clamp(20px,3dvh,28px)}
-.app-shell--home .home-logo-stage .home-welcome__glint{top:-28px;right:-22px;width:120px;height:190px}
 .app-shell--home>.app-footer .home-welcome{
   min-height:clamp(112px,15dvh,160px);
   padding:clamp(16px,2.5dvh,26px) clamp(14px,3vw,28px);
@@ -2964,7 +2950,7 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
   }
 }
 
-/* Fix mobile identity panel: stretch the card and its topbar to the same width as the Home tiles. */
+/* Home branding */
 .app-shell--home .home-logo-stage:has(.home-motto){
   padding:4px 0;grid-template-rows:minmax(0,1fr) auto;row-gap:3px;
 }
@@ -2985,25 +2971,11 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 @container (max-width:245px){
   .home-logo-stage .home-motto{max-width:calc(100cqw - 94px);font-size:9px;line-height:1.05}
 }
-@keyframes sahmt-beats{
-  0%{transform:scale(.035)}
-  8%{transform:scale(.29)} 14%{transform:scale(.22)}
-  21%{transform:scale(.42)} 31%{transform:scale(.36)}
-  43%{transform:scale(.59)} 49%{transform:scale(.51)}
-  56%{transform:scale(.74)} 67%{transform:scale(.68)}
-  78%{transform:scale(.92)} 84%{transform:scale(.84)}
-  92%{transform:scale(1.02)} 100%{transform:scale(1)}
-}
-@keyframes sahmt-motto{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:no-preference){
-  .app-shell--home .home-logo-stage:has(.home-motto)>img{animation:sahmt-beats 2.7s ease-in-out both}
-  .home-logo-stage .home-motto{animation:sahmt-motto .55s 2.7s ease-out both}
-}
-.app-shell--home>.home-top-stack>.home-identity-topbar{
-  display:block;
+.app-shell--home .home-heading>.home-identity-topbar{
+  display:block;background:transparent!important;backdrop-filter:none;
   box-sizing:border-box;
-  width:var(--home-width)!important;
-  max-width:var(--home-width)!important;
+  width:100%!important;
+  max-width:100%!important;
   min-width:0;
   justify-self:center;
 }
@@ -3017,9 +2989,9 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
   align-self:stretch;
 }
 @media(max-width:600px){
-  .app-shell--home>.home-top-stack>.home-identity-topbar{
-    width:var(--home-width)!important;
-    max-width:var(--home-width)!important;
+  .app-shell--home .home-heading>.home-identity-topbar{
+    width:100%!important;
+    max-width:100%!important;
   }
   .app-shell--home .home-identity-topbar>.identity-card{
     width:100%!important;
@@ -3028,23 +3000,6 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
   .app-shell--home .home-identity-topbar>.identity-card{
     grid-template-columns:minmax(0,1fr) auto;
   }
-}
-
-/* Increase orbital contrast so the animated mark reads clearly on mobile screens. */
-.app-shell--home .home-logo-stage .home-welcome__orbit{
-  border-width:2px;
-  opacity:1;
-  box-shadow:0 0 10px #54efffc7,inset 0 0 7px #54efff78;
-  filter:drop-shadow(0 0 7px #54efffc7);
-}
-.app-shell--home .home-logo-stage .home-welcome__orbit--outer{
-  border-color:#aafaff;
-  animation-duration:13s;
-}
-.app-shell--home .home-logo-stage .home-welcome__orbit--inner{
-  border-color:#c0e6ff;
-  box-shadow:0 0 9px #8ccaffbf,inset 0 0 6px #8ccaff78;
-  filter:drop-shadow(0 0 6px #8ccaffbf);
 }
 
 /* Give the daily Home message enough visual weight for its welcome panel. */

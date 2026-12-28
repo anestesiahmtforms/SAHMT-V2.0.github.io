@@ -23,11 +23,14 @@ test('Home shows Ocorrências directly below Etiquetas and fits all five cards w
    assert.match(await occurrence.locator('img').getAttribute('src'),/home-occurrences\.svg$/);
    await occurrence.locator('img').evaluate(image=>image.decode());
    assert.ok(await page.locator('.home-welcome').evaluate(element=>parseFloat(getComputedStyle(element).borderTopWidth)>=2));
+   if(account==='mode-owner')await page.locator('.home-heading .identity-card__user').evaluate(el=>{el.textContent='Pessoa de teste com nome completo para conferência';});
    for(const viewport of [{width:320,height:568},{width:360,height:640},{width:390,height:844},{width:430,height:932},{width:568,height:320},{width:844,height:390},{width:1366,height:900}]){
     await page.setViewportSize(viewport);await page.waitForTimeout(70);
     assert.ok(await page.locator('.home-logo-stage').evaluate(stage=>{
       const img=stage.querySelector('img'),motto=stage.querySelector('.home-motto');
-      return motto?.textContent==='Gestão na palma da mão'&&img.offsetHeight>=24&&
+      const heading=stage.closest('.home-heading'),user=heading?.querySelector('.identity-card__user');
+      return user?.textContent.trim()&&user.getBoundingClientRect().top>=motto.getBoundingClientRect().bottom-1&&
+        !stage.getAnimations({subtree:true}).length&&motto?.textContent==='Gestão na palma da mão'&&img.offsetHeight>=24&&
         img.offsetTop+img.offsetHeight<=motto.offsetTop+1&&motto.offsetTop+motto.offsetHeight<=stage.clientHeight+1;
     }),JSON.stringify(viewport));
     const result=await page.evaluate(()=>{
