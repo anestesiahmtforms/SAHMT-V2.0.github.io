@@ -5815,9 +5815,19 @@ async function render() {
      if(enabled()||folderSwitches.admin())void import('./luna.js').then(({mountLuna})=>{
       if(!live()||version!==revision)return;
       stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
-        readActivities:async signal=>{
+        previewActivity:()=>{
+          // The same enabled launcher as Home. Never start a check or a signature.
+          const valid=()=>live()&&enabled()&&canPreviewAne(session)&&unscoredParticipant(uid)&&
+            deployment.target==='FA'&&currentRoute()==='home'&&folderSwitches.automatic('operacao/checklist')&&
+            !!app.querySelector('button[data-route="checklist"]:not(:disabled):not([data-folder-state="inactive"])');
+          return valid()?{id:'preview-checklist',title:'Checklist',review:true,valid,
+            open:()=>{if(valid())navigate('checklist');}}:null;
+        },
+        readActivities:async (signal,privateTest=false)=>{
           const allowed=()=>live()&&enabled()&&!signal.aborted&&requestedRoute===currentRoute()&&
-            !functionalOnly(uid)&&!session.obligationBannerExempt&&!activeObligationId()&&deployment.target==='FA';
+            !activeObligationId()&&deployment.target==='FA'&&
+            (privateTest?requestedRoute==='home'&&unscoredParticipant(uid)&&canPreviewAne(session):
+              !functionalOnly(uid)&&!session.obligationBannerExempt);
           if(!allowed())return [];
           if(requestedRoute==='checklist'){
             const day=todayInputValue(),ownSigla=checklistIdentityProfile()?.sigla;
@@ -5851,8 +5861,9 @@ async function render() {
             if(!valid())return;
             let available=true;
             const status=await readGovernanceActivityProgress(id,{user:session.user,affiliation,isCurrent:valid,signal,onAvailability:open=>{available=open;}});
-            if(!available||!valid()||!['incomplete','unanswered'].includes(status))return;
-            return {id:'survey-'+id,activityId:id,title:titles[id],valid,open:()=>{
+            const review=privateTest&&status==='complete'&&['professional','vaccination'].includes(id);
+            if(!available||!valid()||!review&&!['incomplete','unanswered'].includes(status))return;
+            return {id:'survey-'+id,activityId:id,title:titles[id],review,valid,open:()=>{
               if(valid())location.hash='#/management-hub/'+surveyActivityPanels[id];
             }};
           }));

@@ -21,6 +21,18 @@ export function topicFor(route,heading=''){
   (Object.hasOwn(topics,route)?route:Object.hasOwn(routes,route)?routes[route]:'general');
 }
 const sessions=new Map();
+// The footer is rebuilt on each return to Home. Keep the intro scoped to the open app.
+const introKey='sahmt:ane:footer-shown';
+let introSeen=false;
+function firstFooter(){
+ if(introSeen)return false;
+ introSeen=true;
+ try{
+  if(sessionStorage.getItem(introKey)==='1')return false;
+  sessionStorage.setItem(introKey,'1');
+ }catch{/* In-memory guard for browsers without session storage. */}
+ return true;
+}
 function guidance(code,el){
  if(code==='range'&&el?.type==='number'){
   const {min,max,step}=el;
@@ -45,7 +57,7 @@ function issueFor(el){
  }
  if(el.closest('.sahmt-year-alert'))return 'year';
 }
-export function mountLuna({uid,mode,route,active,available,controls,request,readSummary,readActivities,personal,readScore,previewAllowed}){
+export function mountLuna({uid,mode,route,active,available,controls,request,readSummary,readActivities,personal,readScore,previewAllowed,previewActivity}){
  const key=uid+'|'+mode;
  if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map()});
  const prefs=sessions.get(key);
@@ -70,8 +82,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  function weekly(){
   if(route!=='home'||!valid()||current!==document.body||!available()||document.hidden)return;
   const copy=document.querySelector('.home-welcome__copy[data-week-ready]');
-  if(!copy||copy.dataset.injected)return;
-  copy.dataset.injected='true';
+  if(!copy||!firstFooter())return;
   if(motion.matches||!panel.hidden||drag)return;
   cancelFlight();tone('green');
   flight=injectWeek(host,copy);
@@ -107,7 +118,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  const shownInvitations=new Set();
  async function discover(){
   lookup?.abort();lookup=null;discovered=[];
-  if(!readActivities||!personal?.()||!valid()||!available()||document.hidden||
+  if(probe||!readActivities||!personal?.()||!valid()||!available()||document.hidden||
      !['home','checklist'].includes(route)||current!==document.body)return;
   const job=lookup=new AbortController();
   const timeout=setTimeout(()=>job.abort(),21000);
@@ -120,6 +131,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   finally{clearTimeout(timeout);}
  }
  function mine(){
+  if(trial)return canPreview()&&trial.valid()?{items:[trial]}:null;
   const data=personal?.();
   if(!data)return null;
   const local=discovered.filter(row=>!row.valid||row.valid());
@@ -127,6 +139,39 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  }
 
  const canPreview=()=>route==='home'&&mode==='team'&&valid()&&available()&&previewAllowed?.()===true;
+ let trial,probe;
+ function stopTrial(){
+  probe?.abort();probe=null;trial=null;
+ }
+ async function testInvitation(){
+  if(!canPreview()||!readActivities||probe)return;
+  close();
+  const job=probe=new AbortController();
+  const active=()=>probe===job&&canPreview()&&host.isConnected&&!document.hidden;
+  tone('blue');
+  find('header').textContent='ANE · Teste privado';
+  find('p').textContent='Consultando as atividades disponíveis para você…';
+  review.hidden=status.hidden=more.hidden=true;
+  panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
+  const timer=setTimeout(()=>job.abort(),22000);
+  let rows=[];
+  try{
+   rows=await Promise.race([readActivities(job.signal,true),new Promise(resolve=>
+    job.signal.addEventListener('abort',()=>resolve([]),{once:true}))]);
+  }catch{/* The enabled Home launcher is a review option, never a confirmed task. */}
+  finally{clearTimeout(timer);}
+  if(!active()){if(probe===job)close();return;}
+  const allowed=(rows||[]).filter(r=>!r.unavailable&&r.open&&r.valid?.());
+  trial=allowed.find(r=>!r.review)||allowed[0]||previewActivity?.();
+  if(!trial){
+   find('p').textContent='Nenhuma atividade disponível para este teste agora.';
+   stopTrial();position();return;
+  }
+  // Enter the normal automatic reminder path with just one authorized destination.
+  panel.hidden=true;mascot.setAttribute('aria-expanded','false');
+  shownInvitations.clear();
+  scheduleInvitations();
+ }
  let preview,examples;
  function setupPreview(){
   if(preview||!canPreview())return;
@@ -144,6 +189,12 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    button.onclick=()=>key==='back'?show('tip',null,true):displayStatus(false,key);
    examples.append(button);
   }
+  if(readActivities){
+   const run=document.createElement('button');
+   run.id='test-invitation';run.type='button';run.textContent='Testar convite com atividade real';
+   run.onclick=testInvitation;
+   examples.querySelector('#back').before(run);
+  }
   details.after(examples);
  }
  function displayStatus(automatic=false,example,pending){
@@ -160,14 +211,27 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
      document.activeElement?.matches('input,textarea,select')||document.querySelector('[data-obligation-banner][data-blocking=true]'))return;
    prefs.seen.add(stamp);
   }
-  close();tone(color);find('header').textContent=example?'ANE · Prévia privada':pending?'ANE · Atividades pendentes':'ANE · Minha situação';
+  close(!!trial&&!!pending);tone(color);find('header').textContent=trial?'ANE · Teste privado':example?'ANE · Prévia privada':pending?'ANE · Atividades pendentes':'ANE · Minha situação';
   if(example){
    examples.hidden=false;
    for(const b of examples.querySelectorAll('button:not(#back)'))b.setAttribute('aria-pressed',String(b.id===example));
   }
-  find('p').textContent=text;
+  find('p').textContent=trial
+   ? (trial.review?'Teste de abertura com uma atividade disponível. Nenhuma pendência foi criada.':'Você tem uma atividade pendente.')+' Sem pontuação.'
+   : text;
   details.hidden=!rows.length;
   invite.hidden=!rows.some(row=>!row.unavailable);
+  invite.textContent='Vamos fazer agora?';
+  invite.disabled=!!example;
+  invite.onclick=example?null:()=>{
+   if(!valid()||!available())return close();
+   const choices=details.querySelectorAll('button:not(:disabled)');
+   if(choices.length===1)return choices[0].click();
+   if(choices.length>1){
+    invite.textContent='Escolha uma atividade abaixo';
+    choices[0].focus();
+   }
+  };
   if(example)examples.querySelector('small').textContent=rows.length
    ?'Exemplo · As atividades não serão abertas aqui.'
    :'Dados de exemplo · Sem efeito na pontuação';
@@ -183,17 +247,19 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    b.onclick=()=>{
     if(!valid()||!available())return close();
     const item=mine()?.items?.find(i=>i.id===row.id);
-    if(!item||item.unavailable||item.opened){
+    if(!item||item.unavailable||item.opened||typeof item.open!=='function'){
+     if(trial)return close();
      displayStatus();
      return;
     }
+    if(trial){try{item.open();}finally{close();}return;}
     close();
     item.open();
    };
    details.append(b);
   }
-  review.hidden=true;more.hidden=!pending;
-  status.hidden=!pending;
+  review.hidden=true;more.hidden=!pending||!!trial;
+  status.hidden=!pending||!!trial;
   panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
   if(!motion.matches)flight=injectBubble(host,panel);
   if(automatic)startReading();
@@ -222,7 +288,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
     if(!rows.length||rows.length!==details.children.length||rows.some((r,i)=>details.children[i].dataset.id!==r.id))close();
     else return;
    }
-   if(!rows.length){shownInvitations.clear();return;}
+   if(!rows.length){if(trial)close();shownInvitations.clear();return;}
    if(drag||document.activeElement?.matches('input,textarea,select')||
        document.querySelector('[data-obligation-banner][data-blocking=true]')||!panel.hidden&&(!readingTime||field))return;
    const stamp='pending:'+route+':'+topic+':'+rows.map(r=>r.id+'-'+(r.dueAt||'')+'-'+!!r.late).sort().join('|');
@@ -258,10 +324,11 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   },topic==='performance'?850:4600);
  }
  window.addEventListener('sahmt-deadlines-changed',schedulePersonal,{signal});
- function close(){
+ function close(keepTrial=false){
+  if(keepTrial!==true)stopTrial();
   summary.hidden=true;summary.disabled=false;summarized=false;offset=0;
   if(examples){examples.hidden=true;preview.hidden=true;}
-  clearTimeout(invitations);clearTimeout(reminder);reminder=null;checking?.abort();checking=null;status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;invite.hidden=true;
+  clearTimeout(invitations);clearTimeout(reminder);reminder=null;checking?.abort();checking=null;status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;invite.hidden=true;invite.onclick=null;
   cancelFlight();stopReading();clearTimeout(arrival);query?.abort();query=null;
   if(topic)tone('green');
   panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent='Dicas';
@@ -363,7 +430,8 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   }
  }
  function check(e){
-  if(!valid()||!available()||!host.isConnected||e.target===host)return;
+  if(!valid()||!available()||!host.isConnected||e.target===host||
+     e.type==='focusout'&&e.relatedTarget===host)return;
   const el=e.target;
   if(current!==document.body&&!current?.contains(el))return;
   const code=issueFor(el);

@@ -75,6 +75,41 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
  }finally{await browser.close();}
 });
 
+for(const engine of [chromium,webkit])test('ANE · injeção do rodapé apenas na primeira abertura · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const context=await browser.newContext({viewport:{width:390,height:812},reducedMotion:'no-preference'});
+  await context.route('https://ane.test/**',r=>r.fulfill({contentType:'text/html',body:'<body></body>'}));
+  async function open(page,expected){
+   await page.goto('https://ane.test/');
+   await page.addScriptTag({content:bundle.outputFiles[0].text});
+   const states=await page.evaluate(()=>{
+    function home(mode){
+     document.body.innerHTML='<footer class="home-welcome" style="position:fixed;bottom:10px;width:95%"><div class="home-welcome__copy" data-week-ready>Indicador da semana</div></footer>';
+     const stop=Luna.mountLuna({uid:'sample',mode,route:'home',active:()=>true,available:()=>true});
+     const text=document.querySelector('footer div');
+     text.dispatchEvent(new Event('sahmt-week-ready',{bubbles:true}));
+     const active=!!document.querySelector('[data-injecting]');
+     const visible=getComputedStyle(text).opacity==='1';
+     stop();
+     return active?'injection':visible?'visible':'hidden';
+    }
+    const first=home('team');
+    const leave=Luna.mountLuna({uid:'sample',mode:'team',route:'labels',active:()=>true,available:()=>true});
+    leave();
+    return [first,home('team'),home('admin')];
+   });
+   assert.deepEqual(states,[expected,'visible','visible']);
+  }
+  const page=await context.newPage();
+  await open(page,'injection');
+  await open(page,'visible');
+  await page.close();
+  await open(await context.newPage(),'injection');
+ }finally{await browser.close();}
+});
+
 for(const engine of [chromium,webkit])test('ANE · minha situação e abertura de pendência · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
@@ -226,5 +261,51 @@ for(const engine of [chromium,webkit])test('ANE · resumo local, dicas alternada
    assert.equal(await page.evaluate(()=>opened),2);
    await page.close();
   }
+ }finally{await browser.close();}
+});
+
+for(const engine of [chromium,webkit])test('ANE · convite privado usa o alerta automático e abre a atividade pelo nome e pela pergunta sem pontuar · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const page=await browser.newPage({viewport:{width:390,height:812},reducedMotion:'reduce'});
+  page.setDefaultTimeout(5000);
+  await page.setContent('<dialog><h1>Homenagem</h1></dialog><main></main>');
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.evaluate(()=>{
+   document.querySelector('dialog').showModal();
+   window.opened=[];window.checks=0;window.scores=0;window.allowed=true;
+   window.stopExample=Luna.mountLuna({uid:'owner',mode:'team',route:'home',active:()=>true,available:()=>true,
+    personal:()=>null,previewAllowed:()=>allowed,readScore:()=>scores++,
+    readActivities:async(signal,trial)=>{
+     if(!trial)throw Error('automatic discovery not allowed for this account');
+     checks++;
+     return [{id:'review',review:true,title:'Já concluída',valid:()=>true,open:()=>opened.push('review')},
+      {id:'real',title:'Cadastro profissional',valid:()=>allowed&&!signal.aborted,open:()=>{if(!signal.aborted)opened.push('real');}}];
+    }});
+  });
+  const root=page.locator('dialog [data-luna]');
+  for(const selector of ['#personal button','#invite','#invite']){
+   await root.locator('#mascot').click();
+   await root.locator('#preview').click();
+   await root.locator('#test-invitation').click();
+   await root.getByRole('button',{name:'Vamos fazer agora?'}).waitFor();
+   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'yellow');
+   assert.equal(await root.locator('#personal button').count(),1);
+   assert.match(await root.locator('#personal button').textContent(),/Cadastro profissional/);
+   if(await page.evaluate(()=>checks===3))await page.evaluate(()=>{allowed=false;});
+   await root.locator(selector).click();
+   assert.ok(await root.locator('#bubble').isHidden());
+  }
+  assert.deepEqual(await page.evaluate(()=>[opened,checks,scores]),[['real','real'],3,0]);
+  await page.evaluate(()=>stopExample());
+  await page.evaluate(()=>{
+   Luna.mountLuna({uid:'two',mode:'team',route:'labels',active:()=>true,available:()=>true,
+    personal:()=>({items:['Primeira','Segunda'].map(id=>({id,title:id,open:()=>opened.push(id)}))})});
+  });
+  await root.getByRole('button',{name:'Vamos fazer agora?'}).click();
+  assert.deepEqual(await page.evaluate(()=>opened),['real','real']);
+  await root.getByRole('button',{name:/Segunda · Abrir/}).click();
+  assert.deepEqual(await page.evaluate(()=>opened),['real','real','Segunda']);
  }finally{await browser.close();}
 });

@@ -12,7 +12,7 @@ svg{width:62px;height:62px;position:absolute;left:-6px;top:-7px;overflow:visible
 header{background:linear-gradient(110deg,#103253,#006764);padding:9px 36px 9px 12px;color:white;border-radius:11px;text-align:center;font-weight:800}
 #close{position:absolute;top:8px;right:8px;background:transparent;color:white;width:36px;height:38px;font-size:21px}
 p{margin:10px 7px;overflow-wrap:anywhere}
-#invite{display:block;text-align:center;color:#075c60;font-size:16px;padding-top:8px;border-top:1px solid #bcd4de}
+#invite{display:block;width:100%;background:#006962;color:white;padding:10px;border-radius:13px;min-height:44px;text-align:center;}#invite:disabled{cursor:default;background:transparent;color:#075c60;border-top:1px solid #bcd4de;border-radius:0;min-height:0;font-size:16px;padding:8px 0 0}
  #personal{margin:6px 0;padding:0 6px 6px}
  #personal button:enabled{color:#123751;box-shadow:0 2px 0 #aec8d6;border:1px solid #b3d1df;margin-bottom:5px}
  #personal button:enabled:hover{background:#c7e5f1}
@@ -25,7 +25,7 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 #examples small{flex-basis:100%;display:block;text-align:center;color:#35546a;margin:3px 0 6px}
 #examples button{background:#e0eff6;border-radius:15px;min-height:38px;padding:6px 8px;font-size:12px}
 #examples button[aria-pressed=true]{background:#103253;color:white;box-shadow:inset 0 -3px var(--liquid)}
-#examples #back{flex-basis:64%;margin-top:5px}
+#examples #test-invitation{background:#006962;color:white;flex-basis:100%;min-height:44px}#examples #back{flex-basis:64%;margin-top:5px}
 #personal .example{background:#e0eff6;padding:7px 9px;font-size:13px;line-height:1.4;border-radius:10px}
 #actions button:disabled{opacity:.65}
 #admin{display:flex;align-items:center;justify-content:space-between;margin:8px 5px 0;border-top:1px solid #cadae1;font-size:12px;font-weight:650}
@@ -97,7 +97,7 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 <section id="bubble" hidden aria-label="Dica da ANE">
 <header></header><button id="close" type="button" aria-label="Fechar dica">×</button>
 <p role="status" aria-live="polite"></p>
-<strong id="invite" hidden>Vamos fazer agora?</strong>
+<button type="button" id="invite" aria-controls="personal" hidden>Vamos fazer agora?</button>
 <div id="personal" hidden></div>
 <div id="actions"><button id="status" type="button" hidden>Minha situação</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
 <div id="admin" hidden>Assessor para a equipe</div>
