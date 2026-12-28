@@ -1,5 +1,16 @@
 const date=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
 const number=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:6});
+// Ephemeral examples only. No activity IDs, callbacks or live scores.
+export function exampleSituation(key,now=Date.now()){
+ const day=86400000;
+ if(key==='score')return {score:{points:18,maximum:40},items:[]};
+ if(key==='pending')return {score:{points:24,maximum:40},items:[
+  {title:'Pesquisa de satisfação',dueAt:now-day,remaining:-day,late:true},
+  {title:'Avaliação de estresse',dueAt:now+day,remaining:day,late:false}
+ ]};
+ if(key==='done')return {score:{points:32,maximum:40},items:[]};
+}
+
 export function situation({score,items}){
  const rows=(items||[]).slice().sort((a,b)=>a.dueAt-b.dueAt);
  const known=Array.isArray(items);

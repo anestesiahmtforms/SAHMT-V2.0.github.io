@@ -21,6 +21,12 @@ export function effectiveModeProfile(profile, operationalModule = '') {
     role:'temporario',memberCategories:['EFETIVO'],permissions};
 }
 
+// The owner may review examples in the projected team view, never in admin mode.
+export function canPreviewAne(session) {
+  return governanceSessionReady(session) && session.accountMode === 'team' &&
+    session.user.email.trim().toLowerCase() === modeEmail && !session.offline && !session.validatingProfile;
+}
+
 function hasModeSelector(session) {
   return governanceSessionReady(session) && session.user.email.trim().toLowerCase() === modeEmail &&
     (session.profile.role === 'administrador_app' || session.profile.permissions?.admin === true);

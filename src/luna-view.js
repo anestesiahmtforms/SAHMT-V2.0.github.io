@@ -15,6 +15,13 @@ p{margin:10px 7px;overflow-wrap:anywhere}
 #personal{margin:6px 0;padding:8px 6px;border-top:1px solid #bcd4de}#personal button{border-radius:10px;background:#dcecf4;min-height:42px;width:100%;padding:7px;margin-top:4px}#personal p{margin:4px 2px 8px}#actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 #actions button{min-height:40px;flex:auto;border-radius:11px;background:#e0eff6;padding:7px 10px;font-size:13px}
 #actions #more{background:#006962;color:white}
+#actions #preview{flex-basis:100%;background:linear-gradient(110deg,#103253,#006764);color:white}
+#examples{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
+#examples small{flex-basis:100%;display:block;text-align:center;color:#35546a;margin:3px 0 6px}
+#examples button{background:#e0eff6;border-radius:15px;min-height:38px;padding:6px 8px;font-size:12px}
+#examples button[aria-pressed=true]{background:#103253;color:white;box-shadow:inset 0 -3px var(--liquid)}
+#examples #back{flex-basis:64%;margin-top:5px}
+#personal .example{background:#e0eff6;padding:7px 9px;font-size:13px;line-height:1.4;border-radius:10px}
 #actions button:disabled{opacity:.65}
 #admin{display:flex;align-items:center;justify-content:space-between;margin:8px 5px 0;border-top:1px solid #cadae1;font-size:12px;font-weight:650}
 .folder-switch{display:grid;place-items:center;width:44px;height:44px;background:transparent;padding:0}

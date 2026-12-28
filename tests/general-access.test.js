@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {GENERAL_READ_PERMISSIONS, withGeneralReadPermissions} from '../src/general-access.js';
 import {FIRST_LOGIN_COHORTS} from '../src/management-first-login-cohort.js';
-import {createAccountMode,effectiveModeProfile} from '../src/account-mode.js';
+import {createAccountMode,effectiveModeProfile,canPreviewAne} from '../src/account-mode.js';
 
 test('only the verified administrator can use the team view without changing the authenticated profile', () => {
   const uid = 'mode-test';
@@ -17,6 +17,12 @@ test('only the verified administrator can use the team view without changing the
   assert.equal(mode.select('invalid'), null);
   const team = mode.select('team');
   assert.equal(team.user, admin.user);
+  assert.equal(canPreviewAne(team),true);
+  assert.equal(canPreviewAne({...team,accountMode:'administrator'}),false);
+  assert.equal(canPreviewAne({...team,user:{...team.user,emailVerified:false}}),false);
+  const other='other@example.org';
+  assert.equal(canPreviewAne({...team,user:{...team.user,email:other},profile:{...team.profile,email:other}}),false);
+  assert.equal(canPreviewAne({...team,offline:true}),false);
   assert.equal(team.profile.sigla, 'FR');
   assert.equal(team.profile.role, 'temporario');
   assert.deepEqual(team.profile.memberCategories, ['EFETIVO']);

@@ -1,6 +1,6 @@
 import {installParticipationControl} from './participation-control.js';
 import './participation-control.css';
-import {functionalOnly} from './activity-eligibility.js';
+import {functionalOnly,unscoredParticipant} from './activity-eligibility.js';
 import {moduleHost} from './module-host.js';
 import {phaseOneLink} from './phase-one-link.js';
 import {isPhaseOne,reportsFor,quarterPhase} from '../communication/phase-one.js';
@@ -13,7 +13,7 @@ import {homeScheduleCache} from './home-entry-cache.js';
 import {subscribeOperationalFolderPolicy, operationalFolderPolicy, operationalFolderRouteAllowed, operationalRouteActivityAllowed, operationalContentAllowed, watchOperationalFolderPolicy, setOperationalFolderSession, operationalFolderState} from './operational-folder-runtime.js';
 import {createConsultationsAccessReader} from './governance-consultations-access.js';
 import {isChecklistScienceOpen} from './checklist-science-clock.js';
-import {createAccountMode,effectiveModeProfile} from './account-mode.js';
+import {createAccountMode,effectiveModeProfile,canPreviewAne} from './account-mode.js';
 import {canUseVacationModule} from './vacations-2027-domain.js';
 import {fbPerformanceEnabled,fbPerformanceReleaseEnabled} from './fb-performance-client.js';
 import {mountPeopleActivityMenu, peopleActivitiesHash} from './management-people-activities.js';
@@ -5798,6 +5798,7 @@ async function render() {
      if(enabled()||folderSwitches.admin())void import('./luna.js').then(({mountLuna})=>{
       if(!live()||version!==revision)return;
       stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
+        previewAllowed:()=>live()&&unscoredParticipant(uid)&&canPreviewAne(session),
         readScore:async signal=>{
           const allowed=()=>live()&&enabled()&&!signal.aborted&&!functionalOnly(uid)&&
             folderSwitches.automatic('desempenho-atividades')&&folderSwitches.automatic('funcional');

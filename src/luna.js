@@ -1,4 +1,4 @@
-import {situation} from './ane-situation.js';
+import {situation,exampleSituation} from './ane-situation.js';
 import {topics,issues} from './luna-topics.js';
 import {injectBubble} from './luna-stream.js';
 import {injectWeek} from './luna-week.js';
@@ -43,7 +43,7 @@ function issueFor(el){
  }
  if(el.closest('.sahmt-year-alert'))return 'year';
 }
-export function mountLuna({uid,mode,route,active,available,controls,request,personal,readScore}){
+export function mountLuna({uid,mode,route,active,available,controls,request,personal,readScore,previewAllowed}){
  const key=uid+'|'+mode;
  if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map()});
  const prefs=sessions.get(key);
@@ -101,8 +101,29 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
  }
  const details=find('#personal'),status=find('#status');
  let reminder,checking,homeRead=false;
- function displayStatus(automatic=false){
-  const snapshot=valid()&&available()&&personal?.();
+ const canPreview=()=>route==='home'&&mode==='team'&&valid()&&available()&&previewAllowed?.()===true;
+ let preview,examples;
+ function setupPreview(){
+  if(preview||!canPreview())return;
+  preview=document.createElement('button');
+  preview.id='preview';preview.type='button';preview.textContent='Prévia dos alertas';
+  preview.onclick=()=>displayStatus(false,'score');
+  find('#actions').prepend(preview);
+  examples=document.createElement('div');examples.id='examples';examples.hidden=true;
+  const note=document.createElement('small');
+  note.textContent='Dados de exemplo · Sem efeito na pontuação';
+  examples.append(note);
+  for(const [key,label] of [['score','Desempenho'],['pending','Prazos'],['done','Em dia'],['back','Voltar']]){
+   const button=document.createElement('button');
+   button.type='button';button.id=key;button.textContent=label;
+   button.onclick=()=>key==='back'?show('tip',null,true):displayStatus(false,key);
+   examples.append(button);
+  }
+  details.after(examples);
+ }
+ function displayStatus(automatic=false,example){
+  if(example&&(!canPreview()||automatic))return close();
+  const snapshot=example?exampleSituation(example):valid()&&available()&&personal?.();
   if(!snapshot||document.hidden||!host.isConnected)return;
   const {tone:color,text,rows}=situation(snapshot);
   const stamp=color+'|'+text+'|'+rows.map(r=>r.id+r.label).join('|');
@@ -111,10 +132,18 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
      document.activeElement?.matches('input,textarea,select')||document.querySelector('[data-obligation-banner][data-blocking=true]'))return;
    prefs.seen.add(stamp);
   }
-  close();tone(color);find('header').textContent='ANE · Minha situação';
+  close();tone(color);find('header').textContent=example?'ANE · Prévia privada':'ANE · Minha situação';
+  if(example){
+   examples.hidden=false;
+   for(const b of examples.querySelectorAll('button:not(#back)'))b.setAttribute('aria-pressed',String(b.id===example));
+  }
   find('p').textContent=text;
   details.hidden=!rows.length;
   for(const row of rows){
+   if(example){
+    const line=document.createElement('p');line.className='example';line.textContent=row.label;
+    details.append(line);continue;
+   }
    const b=document.createElement('button');b.type='button';
    b.textContent=row.label+(row.unavailable?' · Indisponível':' · Abrir');
    b.disabled=!!row.unavailable;
@@ -124,7 +153,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
    };
    details.append(b);
   }
-  review.hidden=more.hidden=status.hidden=true;mute.hidden=false;
+  review.hidden=more.hidden=status.hidden=true;mute.hidden=!!example;
   mute.textContent=prefs.muted?'Ativar dicas':'Silenciar dicas';
   panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
   if(!motion.matches)flight=injectBubble(host,panel);
@@ -171,6 +200,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
  }
  window.addEventListener('sahmt-deadlines-changed',schedulePersonal,{signal});
  function close(){
+  if(examples){examples.hidden=true;preview.hidden=true;}
   clearTimeout(reminder);reminder=null;checking?.abort();checking=null;status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;
   cancelFlight();clearTimeout(timer);clearTimeout(arrival);query?.abort();query=null;
   if(topic)tone('green');
@@ -182,6 +212,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,pers
   const enabled=available();
   tone(manual?'blue':code==='tip'?'green':['required','year'].includes(code)?'yellow':'red');
   find('p').textContent=!enabled?'O assessor está desativado para a equipe.':code==='tip'?topics[topic][1]:guidance(code,target);
+  if(manual&&canPreview()){setupPreview();preview.hidden=false;}
   status.hidden=!enabled||!personal?.();review.hidden=!target;more.hidden=!enabled;mute.hidden=!enabled;
   mute.textContent=prefs.muted?'Ativar dicas':'Silenciar dicas';
 

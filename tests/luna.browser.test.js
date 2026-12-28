@@ -103,3 +103,44 @@ for(const engine of [chromium,webkit])test('ANE · minha situação e abertura d
   await page.evaluate(()=>stopAne());
  }finally{await browser.close();}
 });
+
+for(const engine of [chromium,webkit])test('ANE · prévia privada na Home, sem ações reais · '+engine.name(),async()=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  for(const width of [360,1280]){
+   const page=await browser.newPage({viewport:{width,height:740}});
+   page.setDefaultTimeout(6000);
+   await page.addScriptTag({content:bundle.outputFiles[0].text});
+   await page.evaluate(()=>{
+    window.calls=0;
+    window.startCase=(mode,allowed,route='home')=>{
+     window.stopCase?.();
+     window.stopCase=Luna.mountLuna({uid:'local',mode,route,active:()=>true,available:()=>true,
+      previewAllowed:()=>allowed,personal:()=>null,readScore:()=>calls++,request:()=>calls++});
+    };
+   });
+   const root=page.locator('[data-luna]');
+   for(const args of [['administrator',true],['team',false],['team',true,'labels']]){
+    await page.evaluate(args=>window.startCase(...args),args);
+    await root.locator('#mascot').click();
+    assert.equal(await root.locator('#preview').count(),0);
+   }
+   await page.evaluate(()=>window.startCase('team',true));
+   await root.locator('#mascot').click();
+   assert.equal(await root.locator('#status').isVisible(),false);
+   for(const [key,color,pattern] of [['preview','red',/45%/],['pending','yellow',/Prazo vencido.*Vence em até 48 h/s],['done','green',/Parabéns/]]){
+    await root.locator('#'+key).click();
+    assert.equal(await root.locator('#wrap').getAttribute('data-tone'),color);
+    assert.match(await root.locator('#bubble').innerText(),pattern);
+    assert.equal(await root.locator('#personal button').count(),0);
+    assert.equal(await root.locator('#more').isVisible(),false);
+    assert.equal(await root.locator('#bubble').evaluate(b=>b.clientWidth>=b.scrollWidth&&b.clientHeight>=b.scrollHeight),true);
+   }
+   await root.locator('#back').click();
+   assert.equal(await root.locator('#preview').isVisible(),true);
+   assert.equal(await page.evaluate(()=>window.calls),0);
+   await page.close();
+  }
+ }finally{await browser.close();}
+});
