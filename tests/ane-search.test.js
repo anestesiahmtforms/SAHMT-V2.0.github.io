@@ -29,13 +29,32 @@ for(const engine of [chromium,webkit])test('Pesquisa · '+engine.name(),async()=
   window.allowed=true;window.opens=0;window.calls=0;
   Ane.mountLuna({uid:'one',mode:'team',route:'home',active:()=>true,available:()=>true,
    search:async()=>allowed?[{key:'read',title:'Manual',text:'Somente consulta',group:'Orientações'},{key:'x',title:'Escala diária',group:'Operação',open:()=>opens++}]:[],
-   request:async input=>{if(input.issue!=='bank')calls++;return {items:['Dica']}}});
+   request:async input=>{if(input.issue!=='bank')calls++;return {items:['Dica','Outra dica']}}});
  });
  const host=page.locator('[data-luna]');
  for(const allowed of [false,true]){
-  await host.locator('#mascot').click();await host.locator('#search').click();
+  await page.emulateMedia({reducedMotion:allowed?"reduce":"no-preference"});
+  const checkBurst=async selector=>{
+   if(allowed){assert.equal(await host.locator('.jet').count(),0);return;}
+   await host.locator(selector).evaluate(el=>{
+    const root=el.getRootNode(),letters=root.querySelectorAll('.jet b');
+    if(letters.length<144||!el.getAnimations().length)throw Error('Sequência ausente em '+[el.id,letters.length,el.getAnimations().length,el.innerText,root.querySelector('header').innerText]);
+    for(const anim of root.getAnimations()){anim.pause();anim.currentTime=1220*.56;}
+    if(getComputedStyle(el).opacity!=='0')throw Error('O texto apareceu antes da explosão');
+    for(const anim of root.getAnimations())if(Number.isFinite(anim.effect.getComputedTiming().endTime))anim.finish();
+   });
+  };
+  await host.locator('#mascot').click();
+  await checkBurst('#activity-body');
+  await host.locator('#more').click();
+  await checkBurst('#activity-body');
+  await host.locator('#search').click();
+  await checkBurst('#search-count');
   await host.locator('#search-input').fill('manual');
+  await host.locator('#matches button').waitFor();
+  await checkBurst('#matches');
   await host.locator('#matches button').click();
+  await checkBurst('#matches');
   assert.equal(await host.locator('article').innerText(),'Somente consulta');
   await host.locator('#search-pane > button').click();
   await host.locator('#search-input').fill('diaria');

@@ -244,8 +244,14 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
    const host=document.querySelector('[data-injecting]'),shadow=host.shadowRoot;
    const target=document.querySelector('footer div');
    const animations=[...shadow.getAnimations(),...target.getAnimations()];
-   for(const a of animations){a.pause();a.currentTime=2100*.71;}
    const card=target.parentElement.getBoundingClientRect();
+   for(const a of animations){a.pause();a.currentTime=2100*.56;}
+   for(const b of shadow.querySelectorAll('.jet b')){
+    const r=b.getBoundingClientRect();
+    if(Math.hypot(r.x+r.width/2-card.x-card.width/2,r.y+r.height/2-card.y-card.height/2)>31)
+     throw Error('As letras precisam se juntar antes da explosão');
+   }
+   for(const a of animations)a.currentTime=2100*.76;
    const cells=new Set();
    for(const b of shadow.querySelectorAll('.jet b')){
     const r=b.getBoundingClientRect();

@@ -186,11 +186,12 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    x=side?84:0;y=side?0:64;w=Math.min(width-x,860);layout();
   }
  }
- const messages=new MutationObserver(()=>{
-  if(!valid()||panel.hidden||motion.matches||!host.isConnected)return;
-  const target=find(panel.hasAttribute('data-search')?'#matches':'#activity-body');
-  if(!target.textContent.trim())return;
+ function composeMessage(target){
+  if(!valid()||panel.hidden||motion.matches||!host.isConnected||!target.textContent.trim())return;
   cancelFlight();position();flight=letters(host,target);
+ }
+ const messages=new MutationObserver(()=>{
+  if(!panel.hasAttribute('data-search'))composeMessage(find('#activity-body'));
  });
  messages.observe(panel,{subtree:true,childList:true,characterData:true});
  signal.addEventListener('abort',()=>messages.disconnect(),{once:true});
@@ -200,7 +201,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  let incomplete=!!readActivities,scoreJob;
  const homeScreen=()=>route==='home'&&current===document.body;
  const shownInvitations=new Set();
- const clearSearch=search&&attachSearch({find,search,valid:()=>valid()&&available(),close,position,
+ const clearSearch=search&&attachSearch({find,search,composeMessage,valid:()=>valid()&&available(),close,position,
   activities:()=> [...screenLinks(current),...(mine()?.items||[]).filter(actionable).map(row=>({key:row.id,title:row.title,group:'Atividades pendentes',dynamic:true,
    open:()=>{rememberActivity(row,mine());shownInvitations.clear();row.open();}}))],
   start(){

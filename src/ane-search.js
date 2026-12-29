@@ -38,15 +38,22 @@ export function matchAne(entries,query){
  }).sort((a,b)=>b.rank-a.rank||a.title.localeCompare(b.title,'pt-BR'));
 }
 
-export function attachSearch({find,search,valid,close,position,start,activities}){
+export function attachSearch({find,search,valid,close,position,start,activities,composeMessage=()=>{}}){
  const box=find('#search-pane'),input=find('#search-input'),list=find('#matches'),message=find('#search-count');
  let generation=0,entries=[],note='',reading=false;
  let scan=null,done=0,failed=0,total=0;
+ let typing;
+ function reveal(){
+  clearTimeout(typing);
+  list.style.removeProperty('visibility');
+  composeMessage(list.childElementCount?list:message);
+ }
  function clear(){
+  clearTimeout(typing);list.style.removeProperty('visibility');
   scan?.abort();scan=null;done=failed=total=0;
   generation++;entries=[];note='';reading=false;box.hidden=true;box.querySelector(':scope > button')?.remove();input.hidden=false;input.value='';list.replaceChildren();message.textContent='';
  }
- function render(keep=false){
+ function render(keep=false,typingNow=false){
   const scroll=keep===true?list.scrollTop:0;
   list.replaceChildren();
   const results=matchAne(entries,input.value);
@@ -116,7 +123,7 @@ export function attachSearch({find,search,valid,close,position,start,activities}
      }else article.textContent=item.text;
      reading=true;article.tabIndex=0;
      list.replaceChildren(article);list.scrollTop=0;input.hidden=true;
-     box.append(back);article.focus();position();
+     box.append(back);article.focus();position();reveal();
      if(item.section!=null)article.querySelectorAll('strong')[item.section]?.scrollIntoView({block:'start'});
      back.onclick=()=>{reading=false;back.remove();input.hidden=false;render();input.focus();};
      return;
@@ -134,8 +141,14 @@ export function attachSearch({find,search,valid,close,position,start,activities}
    list.append(b);
   }
   list.scrollTop=scroll;position();
+  if(!typingNow&&(!keep||done===total))reveal();
  }
- input.oninput=render;
+ input.oninput=()=>{
+  clearTimeout(typing);
+  list.style.visibility='hidden';
+  render(true,true);
+  typing=setTimeout(reveal,160);
+ };
  find('#search').onclick=async()=>{
   if(!valid())return;
   start();box.hidden=false;const ticket=++generation;
