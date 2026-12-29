@@ -1,4 +1,4 @@
-import {renderGraEvent} from './gra-event-ui.js';
+import {graProtocolHeading,graProtocolLabel,renderGraEvent} from './gra-event-ui.js';
 import {formatDisplayDate} from './date-format.js';
 
 export function openGra({entry,request,render,body,back,changed,canInteract}){
@@ -43,7 +43,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
  function load(){refresh(first);}
  function first(c){
   screen('Fase I · Ciência e interação');
-  add('h4',c.protocols.join(' · ')+' · '+c.period.split('-').reverse().join('/'));
+  graProtocolHeading(add,c.protocols,c.period);
   renderGraEvent(add,c,c.formId||entry.formId);
   add('h4',question);
   const active=!c.closedAt&&!c.responded&&!c.blocked&&canInteract();
@@ -66,7 +66,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
   const available=c.releasedAt||c.manager&&c.result;
   const nextPhase=button('FASE II – PLANO DE AÇÃO E RESULTADOS',()=>second(c),c.ackAt?'green':available?'yellow':'red');
   nextPhase.disabled=!available;
-  if(!entry.paused&&c.releasedAt&&!c.ackAt&&!c.blocked&&canInteract())nextPhase.dataset.anePending='Ciência da Fase II · '+c.protocols.join(' / ');
+  if(!entry.paused&&c.releasedAt&&!c.ackAt&&!c.blocked&&canInteract())nextPhase.dataset.anePending='Ciência da Fase II · '+graProtocolLabel(c.protocols);
   if(!available)add('p','Fase II aguardando a gestão.');
   if(!c.manager)return;
   add('h4','Interações da equipe · '+c.responses.length);
@@ -94,7 +94,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
  function refresh(fn){screen('Análise de ocorrências');run('open',{},fn);}
  function second(c){
   screen('Fase II · Plano de ação e resultados',load);
-  if(c.protocols.length>1)add('h4',c.protocols.join(' · ')+' · '+c.period.split('-').reverse().join('/'));
+  if(c.protocols.length>1)graProtocolHeading(add,c.protocols,c.period);
   const v=c.votes,r=c.result;
   add('h4','Ação 1 · Comprometimento e propostas da equipe');add('p',r.acao1);
   add('h4','Prioridade da equipe · '+v.total+' voto(s)');

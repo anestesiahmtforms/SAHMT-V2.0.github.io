@@ -1,5 +1,21 @@
 import {graLayout,protectedField,narrativeField} from './gra-event-layout.js';
 
+const compareProtocols=(a,b)=>a.localeCompare(b,'pt-BR',{numeric:true});
+
+export function graProtocolLabel(protocols){
+ if(protocols.length<2)return protocols.join('');
+ return [...protocols].sort(compareProtocols).join(' / ')+' · OCORRÊNCIAS AGRUPADAS';
+}
+
+export function graProtocolHeading(add,protocols,period){
+ const label=graProtocolLabel(protocols);
+ add('h4',label+(period?' · '+period.split('-').reverse().join('/'):''));
+ // Os campos dos relatórios salvos referem-se à ordem original dos relatos.
+ if(protocols.some((p,i)=>i>0&&compareProtocols(protocols[i-1],p)>0)){
+  add('small',protocols.map((p,i)=>'Relato '+(i+1)+' · '+p).join('  |  '));
+ }
+}
+
 const guidance={
  eventClassification:'Classificação indicada por quem registrou o evento.',
  causingSector:'Setor indicado no relato. Isso, por si só, não determina responsabilidade.',

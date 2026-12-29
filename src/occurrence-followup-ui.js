@@ -1,6 +1,7 @@
 import {prepareGraMonth} from './gra-preparation-ui.js';
 import {graMonthPath,graFormPath} from './gra-folders.js';
 import {graMonthStatus,graPresentationEntries} from './gra-month.js';
+import {graProtocolLabel} from './gra-event-ui.js';
 import {openGra} from './gra-cycle-ui.js';
 import {occurrenceStamp,occurrenceTime} from './occurrence-time.js';
 import {formatDisplayDate} from './date-format.js';
@@ -19,8 +20,7 @@ const dateLabel = (value,kind) => kind === 'date' ? formatDisplayDate(value) : v
 const labelFor = entry => entry.title || getOccurrenceForm(entry.formId)?.title || 'Ocorrência';
 const originTitles = {app:'OCORRÊNCIAS - SAHMT',hospital:'OCORRÊNCIAS - NÚCLEO DE SEGURANÇA'};
 const pageSize = 30;
-const grouped = entry => entry.gra?.ids?.length>1;
-const protocolLabel = entry => grouped(entry)?entry.gra.protocols.join(' / '):occurrenceProtocol(entry);
+const protocolLabel = entry => entry.gra?.ids?.length>1?graProtocolLabel(entry.gra.protocols):occurrenceProtocol(entry);
 
 function authorMarkup(original) {
   return '<p data-occurrence-author><strong>Autor do registro:</strong> '+escape(occurrenceAuthorLabel(original))+'</p>';
@@ -344,7 +344,7 @@ export function mountOccurrenceFollowup(host,{
       list.innerHTML=found.slice(0,shown).map(entry=>
         '<button type="button" class="occurrence-form-launch" data-followup-record="'+escape(entry.id)+'">'+
         '<span class="'+(entry.origin==='hospital'?'occurrence-hospital-title':'')+'"><strong>'+escape(protocolLabel(entry))+
-        '</strong> · '+(grouped(entry)?'Análise conjunta · ':'')+escape(monthly?
+        '</strong> · '+escape(monthly?
           occurrenceAnalysisState(entry)==='preparing'?'Aguardando preparo':entry.analysisClosed?'Fase II disponível':entry.responsesClosedAt?'Fase I encerrada':'Fase I disponível':labelFor(entry))+
         occurrenceStamp('Registro',entry.createdAt)+occurrenceStamp('Resultado',entry.resultAt)+
         occurrenceStamp('Sua ciência',entry.acknowledgedAt)+'</span></button>').join('');

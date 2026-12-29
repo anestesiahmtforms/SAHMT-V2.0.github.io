@@ -178,15 +178,15 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  assert.deepEqual(await page.evaluate(()=>window.published),[['id0','id2'],['id4']]);
  assert.equal(await page.locator('[data-followup-record]:enabled').count(),2);
  const joint=page.locator('[data-followup-record="id0"]');
- assert.equal(await joint.textContent(),'GRA 001 / GRA 003 · Análise conjunta · Fase I disponível');
- assert.equal(await joint.getAttribute('data-ane-pending'),'GRA 001 / GRA 003 · Fase I');
+ assert.equal(await joint.textContent(),'GRA 001 / GRA 003 · OCORRÊNCIAS AGRUPADAS · Fase I disponível');
+ assert.equal(await joint.getAttribute('data-ane-pending'),'GRA 001 / GRA 003 · OCORRÊNCIAS AGRUPADAS · Fase I');
  assert.equal(await page.locator('[data-followup-record="id4"]').textContent(),'GRA 005 · Fase I disponível');
  assert.ok(await joint.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1));
  for(const text of await page.locator('[data-followup-record]').allTextContents()){
   assert.doesNotMatch(text,/1969|Resultado ·|Sua ciência ·/i);
  }
  await joint.click();
- await page.getByText('GRA 001 · GRA 003 · 12/2026',{exact:true}).waitFor();
+ await page.getByText('GRA 001 / GRA 003 · OCORRÊNCIAS AGRUPADAS · 12/2026',{exact:true}).waitFor();
  await page.getByText('Analyse id0').waitFor();
  assert.equal(await page.locator('[data-occurrence-author],[data-gra-author]').count(),0);
  assert.equal(await page.locator('input[type=radio]').count(),3);
@@ -212,7 +212,7 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
   const policy={version:7,disabled:['app/A/F01','hospital'],months:['app/A/F03/2026-12']};
   const graFolders=window.followup.createGraFolderControls({admin:()=>false,current:()=>true,request:async()=>policy});
   await graFolders.load();
-  const gra={id:'entry0',ids:['entry0','entry2'],protocols:['GRA 001','GRA 003'],period:'2026-12',releasedAt:1,closedAt:1};
+  const gra={id:'entry2',ids:['entry2','entry0'],protocols:['GRA 003','GRA 001'],period:'2026-12',releasedAt:1,closedAt:1};
   const rows=['2026-12','2027-01','2026-12'].map((registrationPeriod,i)=>({
    id:'entry'+i,origin:'app',formId:'F03',sequence:i+1,registrationPeriod,analysisStarted:true,
    ...(i===1?{}:{gra,analysisClosed:true})
@@ -240,10 +240,11 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await only.waitFor();
  assert.equal(await only.count(),1);
  assert.equal(await prep.isVisible(),false);
- assert.equal(await only.textContent(),'GRA 001 / GRA 003 · Análise conjunta · Fase II disponível');
- assert.equal(await only.getAttribute('data-ane-pending'),'GRA 001 / GRA 003 · Fase II');
+ assert.equal(await only.textContent(),'GRA 001 / GRA 003 · OCORRÊNCIAS AGRUPADAS · Fase II disponível');
+ assert.equal(await only.getAttribute('data-ane-pending'),'GRA 001 / GRA 003 · OCORRÊNCIAS AGRUPADAS · Fase II');
  await only.click();
+ await page.getByText('Relato 1 · GRA 003  |  Relato 2 · GRA 001',{exact:true}).waitFor();
  await click('FASE II – PLANO DE AÇÃO E RESULTADOS');
- await page.getByText('GRA 001 · GRA 003 · 12/2026',{exact:true}).waitFor();
+ await page.getByText('GRA 001 / GRA 003 · OCORRÊNCIAS AGRUPADAS · 12/2026',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Estou ciente do resultado apresentado'}).count(),1);
 });

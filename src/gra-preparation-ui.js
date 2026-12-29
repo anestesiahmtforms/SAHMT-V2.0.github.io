@@ -1,5 +1,5 @@
 import {occurrenceProtocol} from './occurrence-schema.js';
-import {renderGraEvent} from './gra-event-ui.js';
+import {graProtocolHeading,renderGraEvent} from './gra-event-ui.js';
 
 function watchDraft({parts,save,notice,retry,active,signal}){
  let dirty=false,task,timer;
@@ -249,7 +249,9 @@ export function prepareGraMonth({getSignal,isAdministrator,monthOff,period,title
   }
   prepared.forEach((g,i)=>{
    const d=parts[i];
-   add('h4',(i+1)+' · '+g.items.map(x=>x.protocol).join(' · '));
+   const protocols=g.items.map(x=>x.protocol);
+   if(protocols.length>1)graProtocolHeading(add,protocols);
+   else add('h4',(i+1)+' · '+protocols[0]);
    renderGraEvent(add,d,d.formId||pending[0].formId,field,views.find(v=>v.revision===d.revision));
    add('strong','Das ações propostas, qual você prioriza?');
    d.opcoes.forEach((_,n)=>field('Ação '+(n+1),d.opcoes,n,600));
