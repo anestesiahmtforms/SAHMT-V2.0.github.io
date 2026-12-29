@@ -97,7 +97,8 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
    return {text:draft.text,count:draft.questions.length,options:draft.questions[0].options};
   });
   assert.deepEqual(importedWord,{text:'Relato sintético.',count:4,options:['Revisar a orientação','Manter a orientação']});
-  const recordsMenu=page.getByRole('button',{name:'REGISTROS DE OCORRÊNCIAS',exact:true});
+  const registrationTitle='REGISTRO DE OCORRÊNCIAS EXCLUSIVO DA ANESTESIOLOGIA';
+  const recordsMenu=page.getByRole('button',{name:registrationTitle,exact:true});
   const analysesMenu=page.getByRole('button',{name:'ANÁLISES DE OCORRÊNCIAS',exact:true});
   const menuBack=page.locator('.occurrences-home-button');
   await recordsMenu.waitFor();
@@ -127,7 +128,11 @@ for(const engine of ['edge','webkit'])test(`${engine}: all ten occurrence button
    assert.equal(await page.locator('.occurrence-analysis-menu button:visible').count(),2);
    assert.equal(await page.locator('.occurrence-groups button:visible').count(),0);
    await menuBack.click();
+   assert.ok(await recordsMenu.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),hint);
    await recordsMenu.click();
+   const header=page.locator('.occurrences-title');
+   assert.equal(await header.textContent(),registrationTitle);
+   assert.ok(await header.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),hint);
    assert.equal(await page.locator('.occurrence-groups button:visible').count(),4);
    assert.equal(await page.locator('.occurrence-analysis-menu button:visible').count(),0);
    const registrationColors=await page.locator('.occurrence-groups button').evaluateAll(

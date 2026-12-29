@@ -3153,6 +3153,9 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 .occurrence-followup button[data-gra-prepare]:not([hidden]),.occurrence-followup .gra-prep button[data-master]{display:block;width:100%;background:linear-gradient(125deg,#103654,#006961)!important;color:white!important;min-height:52px;padding:14px;border-radius:15px;margin:0 auto 16px;font-weight:850;white-space:normal}
 .occurrence-followup button[data-gra-prepare][hidden]{display:none!important}
 .occurrence-followup .gra-prep button:disabled{opacity:.6}
+.occurrence-followup .gra-prep button:has([data-gra-author]){display:block;height:auto;white-space:normal;line-height:1.35;padding:12px}
+.occurrence-followup [data-gra-author]{display:block;margin-top:4px;font-size:.91em;font-weight:600;text-transform:none;color:#204660;overflow-wrap:anywhere}
+.occurrence-followup [data-occurrence-author]{margin:0 0 var(--banner-control-gap);padding:10px 14px;border-radius:12px;background:#e3f4f3;color:#0c4850;overflow-wrap:anywhere}
 .occurrence-followup .gra-prep textarea:focus{min-height:12rem}
 
 .gra-prep .gra-draft-state{position:sticky;top:0;z-index:2;padding:10px 14px;background:#e4f5f1;color:#074943;border:1px solid #91cfc2;border-radius:12px;text-align:center;font-weight:700}

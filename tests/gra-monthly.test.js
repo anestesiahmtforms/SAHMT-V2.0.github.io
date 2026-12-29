@@ -410,3 +410,24 @@ test('os dez formulários projetam somente campos do esquema, incluindo os fator
   assert.equal(result.incomplete,false);
  }
 });
+
+test('autoria dos originais é restrita ao administrador em preparo e respeita anonimato e mês de registro',async()=>{
+ const {run,store,calls}=fixture(false);
+ const query={ids:['r','s','legacy','absent'],formId:'F10',period:'2026-12'};
+ const row={formId:'F10',createdAt:Date.parse('2027-01-01T02:59Z'),anonymous:false,authorLabel:'  Pessoa de teste  ',description:'privado'};
+ store.set('occurrenceReports','r',row);
+ store.set('occurrenceReports','s',{...row,anonymous:true,authorLabel:'Confidencial'});
+ store.set('occurrenceReports','legacy',{...row,anonymous:undefined});
+ await assert.rejects(run('originalAuthors',query),{code:'FI_FORBIDDEN'});
+ store.set('users','admin',{...store.get('users','admin'),permissions:{admin:true}});
+ for(const [uid,team] of [['a',false],['admin',true]])await assert.rejects(run('originalAuthors',query,uid,team),{code:'FI_FORBIDDEN'});
+ for(const bad of [{formId:'F03'},{period:'2027-01'},{ids:[]},{ids:['r','r']},{ids:['../r']}]){
+  await assert.rejects(run('originalAuthors',{...query,...bad}),{code:'FI_INPUT_INVALID'});
+ }
+ assert.deepEqual((await run('originalAuthors',query)).authors,[
+  {id:'r',label:'Pessoa de teste'},{id:'s',label:'Anônimo'},{id:'legacy',label:'Não disponível'},{id:'absent',label:'Não disponível'}
+ ]);
+ assert.equal(calls.length,0);
+ const details=await run('status',{ids:['r','s'],includePeriods:true});
+ assert.doesNotMatch(JSON.stringify(details),/Confidencial|Pessoa de teste|authorLabel/);
+});

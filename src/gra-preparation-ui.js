@@ -46,7 +46,7 @@ function watchDraft({parts,save,notice,retry,active,signal}){
  }};
 }
 
-export function prepareGraMonth({getSignal,monthOff,period,title,entries,render,body,request,back,refresh,original,changed,cache}){
+export function prepareGraMonth({getSignal,isAdministrator,monthOff,period,title,entries,render,body,request,back,refresh,original,changed,cache}){
  const pending=entries.filter(e=>!e.analysisStarted&&!e.analysisClosed);
  const key=JSON.stringify([title,period,pending.map(e=>e.id).sort()]);
  const state=cache.get(key)||{groups:[],drafts:new Map()};
@@ -137,6 +137,22 @@ export function prepareGraMonth({getSignal,monthOff,period,title,entries,render,
   state.groups=[...savedGroups(),...result.groups];
  }
  function partKey(group){return JSON.stringify(group.items.map(i=>i.id));}
+ // Keep names local to this preparation screen, separate from comparisons, drafts and prompts.
+ const authors=new Map();
+ async function showAuthors(labels,current){
+  if(!labels.size)return;
+  const needed=[...labels.keys()].filter(id=>!authors.has(id));
+  for(let start=0;start<needed.length;start+=450){
+   const ids=needed.slice(start,start+450);
+   let result;
+   try{result=await request('originalAuthors',{ids,formId:entries[0].formId,period});}
+   catch{result=null;}
+   if(!current()||!isAdministrator())return;
+   for(const {id,label} of result?.authors||[])if(labels.has(id))authors.set(id,label);
+  }
+  if(!current()||!isAdministrator())return;
+  for(const [id,line] of labels)line.textContent='Autor do registro: '+(authors.get(id)||'Consulte o original');
+ }
  function list(){
   screen('Preparo das ocorrências',back);
   add('h4',title);
@@ -174,7 +190,7 @@ export function prepareGraMonth({getSignal,monthOff,period,title,entries,render,
   }),true).disabled=!pending.length;
   if(!pending.length)add('p','Todas as ocorrências já têm análise iniciada.');
   else add('p',state.drafts.size+' rascunho(s) salvo(s) · '+todo.length+' registro(s) para preparar. A equipe só terá acesso após a revisão e a liberação.');
-  const byId=new Map(entries.map(e=>[e.id,e]));
+  const byId=new Map(entries.map(e=>[e.id,e])),labels=new Map();
   function row(entry,number){
    const b=button(occurrenceProtocol(entry)+(entry.analysisStarted||entry.analysisClosed?' · Análise já iniciada':''),()=>{
     const check=render(occurrenceProtocol(entry),'<p role="status">Abrindo relato…</p>',list);
@@ -182,6 +198,11 @@ export function prepareGraMonth({getSignal,monthOff,period,title,entries,render,
      if(check())body.innerHTML=html;
     }).catch(()=>{if(check())body.querySelector('p').textContent='Não foi possível consultar o registro original.';});
    });
+   if(isAdministrator()){
+    const line=add('span','Autor do registro: …',b);
+    line.dataset.graAuthor='';
+    labels.set(entry.id,line);
+   }
    if(number){
     b.dataset.similar=String(number);
     b.style.setProperty('--gra-hue',String((268+137*(number-1))%360));
@@ -199,6 +220,7 @@ export function prepareGraMonth({getSignal,monthOff,period,title,entries,render,
    });
   });
   for(const entry of byId.values())row(entry,0);
+  void showAuthors(labels,valid);
  }
  async function review(current){
   const {parts:views}=await request('reviewFields',{id:pending[0].id,period,version:state.version});

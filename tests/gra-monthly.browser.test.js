@@ -74,8 +74,13 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
   await graFolders.load();
   const draft=id=>({campos:{immediateAction:'Passagem revisada'},analise:'Analyse '+id,opcoes:['a','b','c'],compromisso:'Como melhorar?',revision:'rev'});
   window.followup.mountOccurrenceFollowup(host,{graFolders,repository:{listFollowups:async()=>({entries}),
-    readOccurrenceFollowup:async({id})=>({entry:{...entries.find(e=>e.id===id),description:'Descrição original '+id}})},
+    readOccurrenceFollowup:async({id,includeOriginal})=>({entry:{...entries.find(e=>e.id===id),description:'Descrição original '+id},
+     original:includeOriginal?{description:'Descrição original '+id,anonymous:id!=='id2',authorLabel:id==='id2'?'Teste <B> & equipe':'Oculto'}:undefined})},
     groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',graRequest:async(action,input)=>{
+      if(action==='originalAuthors'){
+       window.authorLoads=(window.authorLoads||0)+1;
+       return {authors:input.ids.map(id=>({id,label:id==='id2'?'Teste <B> & equipe':'Anônimo'}))};
+      }
       if(action==='draftRead')return structuredClone(saved);
       if(action==='reviewFields')return {parts:saved.parts.map(({revision})=>({revision,registro:{attendance:'ATD-456'}}))};
       if(['draftSave','publishMonth'].includes(action)&&JSON.stringify(input).includes('ATD-456'))throw Error('RAW_DATA');
@@ -131,7 +136,17 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await prep.click();
  await page.locator('.gra-prep button').filter({hasText:'GRA 003'}).click();
  await page.getByText('Descrição original id2').waitFor();
+ assert.equal(await page.locator('[data-occurrence-author]').textContent(),'Autor do registro: Teste <B> & equipe');
+ assert.equal(await page.locator('[data-occurrence-author] b').count(),0);
  await page.locator('[data-followup-back]').click();
+ const originals=page.locator('.gra-prep button').filter({hasText:'GRA 003'});
+ assert.equal(await originals.locator('[data-gra-author]').textContent(),'Autor do registro: Teste <B> & equipe');
+ assert.ok(await originals.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1));
+ await page.locator('.gra-prep button').filter({hasText:'GRA 001'}).click();
+ assert.equal(await page.locator('[data-occurrence-author]').textContent(),'Autor do registro: Anônimo');
+ assert.doesNotMatch(await page.locator('[data-followup-body]').textContent(),/Oculto/);
+ await page.locator('[data-followup-back]').click();
+ assert.equal(await page.evaluate(()=>window.authorLoads),1);
  for(let i=0;i<3;i++)await click('Atualizar registros');
  assert.equal(await page.getByRole('button',{name:'Identificar relatos semelhantes'}).count(),1);
  await click('Identificar relatos semelhantes');
@@ -139,6 +154,7 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await click('Gerar Fase I de todas as ocorrências');
  await page.getByText('Revisão da Fase I',{exact:true}).waitFor();
  assert.equal(await page.locator('.gra-prep textarea').count(),12);
+ assert.equal(await page.locator('[data-occurrence-author],[data-gra-author]').count(),0);
  assert.equal(await page.locator('[data-gra-field=attendance] p').first().textContent(),'ATD-456');
  assert.equal(await page.evaluate(()=>window.comparisons),1);
  assert.equal(await page.evaluate(()=>window.published),undefined);
@@ -166,6 +182,7 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  }
  await page.locator('[data-followup-record="id2"]').click();
  await page.getByText('Analyse id0').waitFor();
+ assert.equal(await page.locator('[data-occurrence-author],[data-gra-author]').count(),0);
  assert.equal(await page.locator('input[type=radio]').count(),3);
  assert.ok(await page.getByRole('button',{name:'FASE II – PLANO DE AÇÃO E RESULTADOS'}).isDisabled());
  await page.locator('[data-followup-back]').click();

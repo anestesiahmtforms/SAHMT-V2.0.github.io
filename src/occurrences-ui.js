@@ -252,7 +252,7 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
     if(activeCatalogDialog!==dialog)return;
     catalogLoadSequence++;loading=false;activeCatalogDialog=null;
   };
-  const menuTitles={registration:'REGISTROS DE OCORRÊNCIAS',analysis:'ANÁLISES DE OCORRÊNCIAS'};
+  const menuTitles={registration:'REGISTRO DE OCORRÊNCIAS EXCLUSIVO DA ANESTESIOLOGIA',analysis:'ANÁLISES DE OCORRÊNCIAS'};
   const menuButton=(view,icon)=>`<button type="button" class="occurrence-group occurrence-menu-choice occurrence-menu-choice--${view}" data-occurrence-open="${view}">${iconMarkup(icon)}<span class="occurrence-button-label">${menuTitles[view]}</span><span class="occurrence-group__arrow" aria-hidden="true">›</span></button>`;
   const choice=menuButton('analysis','analysis');
   const analysisChoice=followupAllowed?(folderControls?.card(analysisId,choice)??choice):'';

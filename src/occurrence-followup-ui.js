@@ -6,7 +6,7 @@ import {occurrenceStamp,occurrenceTime} from './occurrence-time.js';
 import {formatDisplayDate} from './date-format.js';
 import {
   OCCURRENCE_FORMS, OCCURRENCE_GROUPS,
-  getOccurrenceForm, occurrenceProtocol, withOccurrencePatientFields, occurrenceActionFollowupFields
+  getOccurrenceForm, occurrenceProtocol, occurrenceAuthorLabel, withOccurrencePatientFields, occurrenceActionFollowupFields
 } from './occurrence-schema.js';
 import {escapeNoticeHtml as escape} from './communication-notice-text.js';
 import {mountOccurrenceQuestionnaire} from './occurrence-questionnaire-ui.js';
@@ -19,6 +19,10 @@ const dateLabel = (value,kind) => kind === 'date' ? formatDisplayDate(value) : v
 const labelFor = entry => entry.title || getOccurrenceForm(entry.formId)?.title || 'Ocorrência';
 const originTitles = {app:'OCORRÊNCIAS - SAHMT',hospital:'OCORRÊNCIAS - NÚCLEO DE SEGURANÇA'};
 const pageSize = 30;
+
+function authorMarkup(original) {
+  return '<p data-occurrence-author><strong>Autor do registro:</strong> '+escape(occurrenceAuthorLabel(original))+'</p>';
+}
 
 function descriptionMarkup(entry,original) {
   const form = getOccurrenceForm(entry.formId);
@@ -285,7 +289,7 @@ export function mountOccurrenceFollowup(host,{
         return;
       }
       prepareGraMonth({
-        getSignal:()=>graController.signal,entries,body,monthOff,period:selectedPeriod,title:getOccurrenceForm(formId).title+' · '+monthLabel(selectedPeriod),
+        getSignal:()=>graController.signal,isAdministrator,entries,body,monthOff,period:selectedPeriod,title:getOccurrenceForm(formId).title+' · '+monthLabel(selectedPeriod),
         render:(...args)=>{
           const check=render(...args);
           return ()=>check()&&canInteract();
@@ -309,7 +313,9 @@ export function mountOccurrenceFollowup(host,{
             data=await repository.readOccurrenceFollowup(options);
           }
           if(!data.entry)throw Error('OCCURRENCE_RECORD_NOT_FOUND');
-          return descriptionMarkup({...data.entry,analysisStarted:false},data.original);
+          const admin=isAdministrator()&&data.entry.origin==='app';
+          return (admin?authorMarkup(data.original):'')+
+            descriptionMarkup({...data.entry,analysisStarted:false},admin?data.original:undefined);
         },
         changed:()=>{overview=null;onChainChanged?.();}
       });
@@ -452,13 +458,8 @@ export function mountOccurrenceFollowup(host,{
     const report=sahmt&&entry.analysisClosed?'':descriptionMarkup(
       !sahmt||!entry.analysisStarted?promptSource:entry,mayShowOriginal?original:undefined);
     // Keep identity separate from the redacted description, questionnaire and AI context.
-    const authorLabel=sahmt&&isAdministrator()&&!entry.responsesClosedAt&&!entry.analysisClosed&&
-      !promptSource.responsesClosedAt&&!promptSource.analysisClosed
-      ? original?.anonymous===true?'Anônimo'
-        : original?.anonymous===false&&typeof original.authorLabel==='string'&&original.authorLabel.trim()
-          ? original.authorLabel.trim():'Não disponível'
-      : '';
-    const author=authorLabel?'<p data-occurrence-author><strong>Autor do registro:</strong> '+escape(authorLabel)+'</p>':'';
+    const author=sahmt&&isAdministrator()&&!entry.responsesClosedAt&&!entry.analysisClosed&&
+      !promptSource.responsesClosedAt&&!promptSource.analysisClosed?authorMarkup(original):'';
     const questionnaire='<div data-occurrence-questionnaire></div>';
     const times=occurrenceStamp('Registro',promptSource.createdAt??entry.createdAt)+
       occurrenceStamp('Encerramento das respostas',promptSource.responsesClosedAt);

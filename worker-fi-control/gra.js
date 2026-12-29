@@ -7,10 +7,10 @@ import {fiError} from './store.js';
 import {canReviewGraContributions} from './contributions.js';
 import {recordActionCredit} from './action-credit.js';
 import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
-import {occurrenceProtocol,getOccurrenceForm,occurrenceActionFollowupFields,OCCURRENCE_PRIVATE_FIELDS} from '../src/occurrence-schema.js';
+import {occurrenceProtocol,occurrenceAuthorLabel,getOccurrenceForm,occurrenceActionFollowupFields,OCCURRENCE_PRIVATE_FIELDS} from '../src/occurrence-schema.js';
 import {participation,participationBlocked} from '../src/activity-eligibility.js';
 
-export const graActions=new Set('folders folderSet status draftRead reviewFields draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
+export const graActions=new Set('folders folderSet status originalAuthors draftRead reviewFields draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
 const links='functionalGraLinks',cycles='functionalGraCycles',reports='occurrenceFollowups';
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const changed=()=>{throw fiError('FI_ACTION_CHANGED',409);};
@@ -225,8 +225,22 @@ export async function graRequest({fc,fk,graReports,guard,actor,action,input,ai,n
  if(!actor?.uid||!graActions.has(action))forbidden();
  await guard.assertOpen('registros/ocorrencias/analises');
  const {uid}=actor,{id,ids}=input;
- const [profile]=await fc.getMany([['users',uid]],['uid','email','access','active','name','displayName']);
+ const [profile]=await fc.getMany([['users',uid]],['uid','email','access','active','name','displayName',...(action==='gra.originalAuthors'?['role','permissions.admin']:[])]);
  if(profile?.uid!==uid||!profile.active||!profile.access||profile.email?.toLowerCase()!==actor.email)forbidden();
+ if(action==='gra.originalAuthors'){
+  // Same restrictions as opening an original report, including the FC administrator check.
+  if(!administrator(actor)||!administrator({profile}))forbidden();
+  const {formId,period}=input;
+  if(!getOccurrenceForm(formId)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)||
+   !Array.isArray(ids)||!ids.length||ids.length>450||!ids.every(key)||new Set(ids).size!==ids.length)invalid();
+  const rows=await graReports.getMany(ids.map(k=>['occurrenceReports',k]),['formId','createdAt','anonymous','authorLabel']);
+  const authors=rows.map((row,i)=>{
+   if(row&&(row.formId!==formId||!Number.isFinite(row.createdAt)||month(row)!==period))invalid();
+   return {id:ids[i],label:occurrenceAuthorLabel(row)};
+  });
+  await guard.recheck();
+  return {authors};
+ }
  if(action==='gra.folders')return readFolders(fk);
  if(action==='gra.folderSet')return changeFolder({input,fc,fk,actor,guard,now});
  if(action==='gra.status'){

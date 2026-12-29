@@ -179,6 +179,15 @@ export const OCCURRENCE_GROUPS = Object.freeze([
 ]);
 export const OCCURRENCE_PENDING_FORM = Object.freeze({group: 'A', label: 'Notificação de Farmacovigilância Oncológica - Reação Adversa ao Medicamento', status: 'Em preparação'});
 
+// Only an explicitly identified report can supply its author's name.
+export function occurrenceAuthorLabel(report) {
+  if (report?.anonymous === true) return 'Anônimo';
+  if (report?.anonymous === false && typeof report.authorLabel === 'string' && report.authorLabel.trim()) {
+    return report.authorLabel.trim();
+  }
+  return 'Não disponível';
+}
+
 export function getOccurrenceForm(formId) {
   return OCCURRENCE_FORMS.find(form => form.id === formId) || null;
 }
