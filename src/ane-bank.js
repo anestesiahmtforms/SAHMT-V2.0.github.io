@@ -1,4 +1,6 @@
-import {topics,participantTip} from './luna-topics.js';
+import {topics,participantTip,extraTips} from './luna-topics.js';
+
+import {teamTips} from './ane-repertoire.js';
 
 export function openBank(parent,request,current){
  const dialog=document.createElement('dialog');
@@ -70,6 +72,14 @@ export function openBank(parent,request,current){
    find('.sahmt-banner-body').scrollTop=0;
   }catch(error){
    if(!live())return;
+   if(loading&&['FI_ADMIN_ACTION_UNKNOWN','FI_ADMIN_CUTOVER_PENDING'].includes(error.code)){
+    const topic=area.value;
+    render([...(teamTips[topic]||[]),topics[topic][1],...extraTips[topic]]);
+    list.querySelectorAll('article > div').forEach(actions=>actions.remove());
+    status.textContent+=' · Somente consulta. Cadastro e edição aguardam a atualização da Central.';
+    reload.hidden=false;
+    return;
+   }
    const conflict=error.code==='FI_STORE_CONFLICT';
    status.textContent=conflict?'A lista mudou. Copie sua dica e recarregue a área.':
     error.code==='ANE_DUPLICATE'?'Esta dica já existe na área.':'Não foi possível concluir. Tente novamente.';

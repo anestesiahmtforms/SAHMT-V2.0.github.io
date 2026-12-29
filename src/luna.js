@@ -5,7 +5,7 @@ import {injectBubble} from './luna-stream.js';
 import {injectWeek} from './luna-week.js';
 import {lunaView} from './luna-view.js';
 import {measuredRead} from './ane-reads.js';
-import {teamTipOrder} from './ane-repertoire.js';
+import {teamTipOrder,teamTips} from './ane-repertoire.js';
 
 const routes={'year-end-schedule':'schedule','modulo/satisfacao-cliente':'indicators','modulo/indicadores-pessoas':'indicators','management-hub':'management','fi-control':'management','functional-evaluation':'performance',
  'community-cards':'communication',notifications:'communication',functional:'performance',qmentum:'indicators',
@@ -477,7 +477,14 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   const live=()=>bankJob===job&&valid()&&available()&&area===topic&&!panel.hidden;
   const timer=setTimeout(()=>job.abort(),10000);
   try{
-   const data=await request({topic:area,issue:'bank'},job.signal);
+   let data;
+   try{data=await request({topic:area,issue:'bank'},job.signal);}
+   catch(error){
+    // Only an older FI rejecting the new issue may use the bundled list.
+    // Never reintroduce deleted tips on network errors or an empty bank.
+    if(error.code!=='FI_INPUT_INVALID')throw error;
+    data={items:[...(teamTips[area]||[]),topics[area][1],...extraTips[area]]};
+   }
    if(!live()||job.signal.aborted)return;
    if(!Array.isArray(data?.items))throw Error();
    const items=data.items.filter(tip=>typeof tip==='string'&&tip.trim());
