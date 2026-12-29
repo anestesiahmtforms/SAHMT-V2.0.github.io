@@ -591,7 +591,7 @@ for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o
    ${loader.replace("import('./data.js')","Promise.resolve(data)")}
    function render(){
     globalThis.lunaCleanup?.();
-    ${mount.replaceAll("import.meta.env.VITE_FK_FUNCTIONAL_ENABLED","'false'").replace("import('./luna.js')","Promise.resolve(Luna)").replaceAll("import('./ane-reports.js')","Promise.resolve(reports)")
+    ${mount.replace("import('./luna.js')","Promise.resolve(Luna)").replaceAll("import('./ane-reports.js')","Promise.resolve(reports)")
       .replaceAll("import('./fi-control-client.js')","Promise.resolve({fiControlRequest:(_,input)=>Luna.advisor()(input)})")}
     if(!session.checklistProfileLoaded)void loadOwnChecklistModuleProfile(session.user.uid);
    }

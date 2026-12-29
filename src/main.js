@@ -134,6 +134,7 @@ const labelAiEnabled = import.meta.env.VITE_LABEL_AI_ENABLED === 'true' &&
   import.meta.env.VITE_LABEL_AI_ENDPOINT?.trim() === (import.meta.env.VITE_FH_LABELS_ENABLED === 'true' ? 'https://sahmt-fh-etiquetas.sahmt-fh-f7b8a88b.workers.dev/v1/labels/extract' : 'https://sahmt-label-ai.anestesiahmtforms.workers.dev/v1/labels/extract') &&
   Boolean(import.meta.env.VITE_APP_CHECK_SITE_KEY?.trim());
 const firstLoginCohortAdminUiEnabled = deployment.target === 'FA' && firstLoginCohortAdminEnabled();
+const aneFunctionalEnabled=import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true';
 const fiAdminControlEnabled=import.meta.env.VITE_FI_ADMIN_ENABLED==='true';
 const functionalEvaluationEnabled=import.meta.env.VITE_FK_EVALUATION_ENABLED==='true';
 const fiPilotEnabled=import.meta.env.VITE_FI_PILOT_ENABLED==='true';
@@ -5938,7 +5939,7 @@ async function render() {
             const {getFunctionalAccess,readOwnInstitutionalGroup}=await import('./functional-access.js');
             const [affiliation,access]=await Promise.all([
               readOwnInstitutionalGroup(session.user).catch(()=>null),
-              !external&&(flags.review||allowed('funcional'))&&import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true'?getFunctionalAccess(session).catch(()=>null):null]);
+              !external&&(flags.review||allowed('funcional'))&&aneFunctionalEnabled?getFunctionalAccess(session).catch(()=>null):null]);
             flags.team=affiliation==='team';flags.functional=access?.allowed===true;
             flags.scores=!participationBlocked(uid);
             const group=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
