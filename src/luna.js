@@ -149,21 +149,33 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   if(valid()&&!panel.hidden&&!drag&&host.isConnected)position();
  });
  function position(){
+  delete panel.dataset.expanded;
+  place(false);
+  if(panel.hidden)return;
+  const viewport=window.visualViewport;
+  const top=viewport?.offsetTop||0,left=viewport?.offsetLeft||0;
+  const bounds=panel.getBoundingClientRect();
+  const outside=bounds.top<top||bounds.left<left||bounds.right>left+(viewport?.width||innerWidth)||bounds.bottom>top+(viewport?.height||innerHeight);
+  const clipped=[panel,find('#activity-body'),find('#matches')].some(el=>el.clientHeight&&el.scrollHeight>el.clientHeight+1);
+  if(outside||clipped)place(true);
+ }
+ function place(expand){
   let x=clamp(prefs.x??12,innerWidth-62);
   let y=clamp(prefs.y??12,innerHeight-65);
-  if(!panel.hidden&&(panel.hasAttribute('data-queue')||panel.hasAttribute('data-finished'))){
+  if(!panel.hidden&&(expand||panel.hasAttribute('data-queue')||panel.hasAttribute('data-finished'))){
+   if(expand)panel.dataset.expanded='';
    // Anchor the full list to the top corner, including when the last tip was below a dialog.
    delete panel.dataset.compact;delete panel.dataset.flank;
    const viewport=window.visualViewport;
    const width=Math.min(innerWidth,viewport?.width||innerWidth);
    const height=Math.min(innerHeight,viewport?.height||innerHeight);
    const left=(viewport?.offsetLeft||0)+12,top=(viewport?.offsetTop||0)+12;
-   const landscape=height<460&&width>=520;
-   const aboveList=landscape?0:82;
+   const landscape=(height<460&&width>=410)||(expand&&width>=690);
+   const aboveList=landscape?0:expand?64:82;
    const inset=landscape?84:0;
-   const maxWidth=panel.hasAttribute('data-finished')?390:landscape?740:490;
+   const maxWidth=expand?860:panel.hasAttribute('data-finished')?390:landscape?740:490;
    const w=Math.min(maxWidth,width-24-inset);
-   const availableHeight=Math.max(48,height-24-aboveList);
+   const availableHeight=Math.max(1,height-24-aboveList);
    panel.style.width=w+'px';
    if(landscape)panel.dataset.flank='right';
    host.style.setProperty('--bh',availableHeight+'px');
@@ -927,6 +939,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   void discover();schedulePersonal();
  },{signal});
  window.addEventListener('resize',()=>{cancelFlight();position();},{signal});
+ window.visualViewport?.addEventListener('scroll',()=>{if(!panel.hidden)position();},{signal});
  window.visualViewport?.addEventListener('resize',()=>{if(!panel.hidden)position();},{signal});
  for(const name of ['invalid','change','focusout','input'])document.addEventListener(name,check,{capture:true,signal});
  // A click on the page, typing or pressing Escape is not a dismissal.

@@ -6,6 +6,8 @@ export const lunaView=`
 button{font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation;color:#10334e;border:0}
 button:focus-visible{outline:3px solid #efaf28;outline-offset:2px}
 #mascot{position:relative;display:block;background:radial-gradient(ellipse at 70% 25%,#177c86,#0c3c5b 70%);border:2px solid #b7f7eb;border-radius:50%;width:54px;height:54px;box-shadow:0 3px 10px #04283b55,inset 0 1px 3px #fff5;touch-action:none;user-select:none;padding:0}
+#mascot::before{content:"";position:absolute;inset:0;border-radius:50%;background:center/cover no-repeat url("./assets/sahmt-logo.png");opacity:.15;pointer-events:none}
+:host([data-injecting]) #mascot::before{opacity:0}
 #mascot>*{pointer-events:none}
 #mascot svg{width:62px;height:62px;position:absolute;left:-6px;top:-7px;overflow:visible;filter:drop-shadow(0 2px 1px #03213755)}
 #bubble{
@@ -67,7 +69,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #bubble[data-compact] header{padding:5px 103px 5px 8px;text-align:left;font-size:12px;min-height:42px;display:grid;align-items:center}
 #bubble[data-compact] #close{top:8px;right:5px}
 #bubble[data-compact] #more{position:absolute;right:42px;top:10px;min-height:38px;padding:4px 7px;font-size:12px;background:#ffffff26;border:1px solid #ffffff70}
-#bubble[data-compact] p[role=status]{margin:6px 7px 2px;line-height:1.36}
+#bubble[data-compact] p[role=status]{margin:4px 4px 0;font-size:14px;line-height:1.32}
 #wrap[data-tone=blue]{--liquid:#46baff}
 #wrap[data-tone=yellow]{--liquid:#ffd22e}
 #wrap[data-tone=red]{--liquid:#ff545f}
@@ -183,6 +185,15 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 @media (prefers-reduced-motion:reduce){.ane-spray{display:none}}
 @media (forced-colors:active){#bubble[data-queue],#bubble[data-finished]{background:Canvas}}
 #actions #search{background:linear-gradient(115deg,#103253,#006764);color:white}
+#bubble[data-expanded]{overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin}
+#bubble[data-expanded] #activity-body,#bubble[data-expanded] #actions{flex-shrink:0;overflow:visible}
+#bubble[data-expanded] header{flex:none}
+#bubble[data-expanded] #search-pane{min-height:min(145px,var(--bh))}
+#bubble[data-expanded] #personal b{white-space:normal}
+#bubble[data-expanded]:not([data-flank])+#tail{display:none}
+#search-pane>input,#search-count,#search-pane>button{flex:none}
+#matches{grid-template-columns:minmax(0,1fr)}
+#matches>*{min-width:0}
 #search-pane{display:flex;flex-direction:column;min-height:0;gap:7px;padding:3px}
 #search-input{font:inherit;font-size:16px;padding:10px;border:1px solid #427894;color:#103253;background:white;border-radius:12px;width:100%;min-height:42px}
 #search-count{text-align:center;font-weight:650;font-size:13px}
