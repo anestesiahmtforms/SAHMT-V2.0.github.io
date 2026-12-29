@@ -188,6 +188,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #search-count{text-align:center;font-weight:650;font-size:13px}
 #matches{display:grid;gap:8px;overflow:auto;overscroll-behavior:contain;min-height:0;padding:3px}
 #matches button{padding:10px 13px;text-align:left;overflow-wrap:anywhere;border:1px solid #98bdd1;background:#e4f2fc;border-radius:13px;box-shadow:0 2px #96b3be}
+#matches iframe{width:100%;height:42dvh;border:none;display:block}
 #matches article{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55;border-radius:12px;background:#f7fcff;padding:12px}
 #search-pane>button{background:#daedf4;min-height:42px;border-radius:14px}
 #matches small{display:block;color:#075d60;margin-top:3px}

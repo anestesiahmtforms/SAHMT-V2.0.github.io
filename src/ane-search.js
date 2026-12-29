@@ -40,27 +40,46 @@ export function matchAne(entries,query){
 
 export function attachSearch({find,search,valid,close,position,start,activities}){
  const box=find('#search-pane'),input=find('#search-input'),list=find('#matches'),message=find('#search-count');
- let generation=0,entries=[];
+ let generation=0,entries=[],note='',reading=false;
  function clear(){
-  generation++;entries=[];box.hidden=true;box.querySelector(':scope > button')?.remove();input.hidden=false;input.value='';list.replaceChildren();message.textContent='';
+  generation++;entries=[];note='';reading=false;box.hidden=true;box.querySelector(':scope > button')?.remove();input.hidden=false;input.value='';list.replaceChildren();message.textContent='';
  }
  function render(){
   list.replaceChildren();
   const results=matchAne(entries,input.value);
   message.textContent=!input.value.trim()?'Digite um tema ou palavra.':!results.length?'Nenhum resultado disponível.':results.length+(results.length===1?' resultado':' resultados');
+  message.textContent+=note;
   for(const item of results){
    const b=document.createElement('button'),label=document.createElement('span'),group=document.createElement('small');
    b.type='button';label.textContent=item.title;group.textContent=item.group+'  ›';b.append(label,group);
    b.onclick=async()=>{
     if(!valid())return;
-    if(item.text){
+    if(item.text||item.read){
+     const ticket=generation;
+     let pages;
+     if(item.read){
+      reading=true;input.hidden=true;list.replaceChildren();message.textContent='Abrindo documento…';
+      try{pages=await item.read();}
+      catch{
+       if(ticket===generation&&valid()){reading=false;input.hidden=false;render();message.textContent='Documento indisponível. Consulte o acervo novamente.';}
+       return;
+      }
+      if(ticket!==generation||!valid())return;
+     }
      const article=document.createElement('article'),back=document.createElement('button');
      back.type='button';back.textContent='Voltar aos resultados';
      message.textContent=item.title;
-     article.textContent=item.text;article.tabIndex=0;
+     if(pages){
+      for(const page of pages){
+       const frame=document.createElement('iframe');
+       frame.setAttribute('sandbox','');frame.referrerPolicy='no-referrer';frame.title=page.title;
+       frame.srcdoc=page.body;article.append(frame);
+      }
+     }else article.textContent=item.text;
+     reading=true;article.tabIndex=0;
      list.replaceChildren(article);list.scrollTop=0;input.hidden=true;
      box.append(back);article.focus();position();
-     back.onclick=()=>{back.remove();input.hidden=false;render();input.focus();};
+     back.onclick=()=>{reading=false;back.remove();input.hidden=false;render();input.focus();};
      return;
     }
     const ticket=generation;
@@ -83,9 +102,16 @@ export function attachSearch({find,search,valid,close,position,start,activities}
   start();box.hidden=false;const ticket=++generation;
   message.textContent='Conferindo seus acessos…';position();input.focus();
   try{
-   const links=await search();
+   const links=await search({documents:true});
    if(ticket!==generation||!valid())return;
-   entries=[...activities(),...links];render();
+   entries=[...activities(),...links];note=links.catalog?' Consultando acervo…':'';render();
+   if(links.catalog){
+    let docs;
+    try{docs=await links.catalog();}catch{}
+    if(ticket!==generation||!valid())return;
+    note=docs?'':' Acervo documental indisponível.';
+    entries.push(...(docs||[]));if(!reading)render();
+   }
   }catch{if(ticket===generation)message.textContent='Não foi possível conferir os acessos. Tente novamente.';}
  };
  return clear;

@@ -5921,7 +5921,7 @@ async function render() {
       let verifiedCatalog;
       stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
         activitySession:session.user,activityScope:operationalFolderPolicy()?.revision,
-        search:async()=>{
+        search:async({documents=false}={})=>{
           const ready=()=>live()&&enabled()&&!session.validatingProfile&&!isAppUpdateRequired()&&!activeObligationId();
           if(!ready())return [];
           const {aneDirectory}=await import('./ane-directory.js');
@@ -5949,11 +5949,15 @@ async function render() {
             flags.yearEnd=flags.vacations&&canUseYearEndSchedule(session);
           }
           if(!ready())return [];
-          return aneDirectory({allowed,flags,external,resolve:key=>moduleHost.resolve(key,session),go:key=>{
+          const links=aneDirectory({allowed,flags,external,resolve:key=>moduleHost.resolve(key,session),go:key=>{
             if(!ready())return;
             if(key.startsWith('management-hub/')||key==='functional/activities')location.hash='#/'+key;
             else void navigate(key);
           }});
+          if(documents&&(hub||external)&&flags.participant){
+            links.catalog=()=>import('./ane-documents.js').then(m=>m.catalog({external,user:session.user,ready,team:flags.team}));
+          }
+          return links;
         },
         returnHome:()=>{if(live()&&enabled()&&requestedRoute===currentRoute()&&!isAppUpdateRequired())void navigate('home');},
         // Explicit private check only. Keep this separate from the participant inbox and score reads.

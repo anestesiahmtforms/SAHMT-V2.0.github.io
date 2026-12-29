@@ -1,0 +1,30 @@
+import {readerDocument} from './html-training-model.js';
+
+export async function documentLinks(api,valid,team,uid){
+ const {trainings}=await api('LIST',{});
+ if(!valid())return [];
+ return trainings.flatMap(row=>{
+  if(row.status!=='PUBLISHED'||!row.id||!row.title||!Number.isSafeInteger(row.version))return [];
+  const path=[row.category,row.subcategory,...(Array.isArray(row.folderPath)?row.folderPath:[])].filter(Boolean);
+  const restricted=row.audienceGroup==='RESTRICTED'||path.some(x=>/restrito|privado/i.test(x));
+  if(!['GENERAL','RESTRICTED'].includes(row.audienceGroup)||restricted&&!team)return [];
+  return [{key:'document:'+row.id+':'+row.version,title:row.title,
+   group:['Documentos',...new Set(path),'Somente leitura'].join(' · '),
+   terms:'acervo documento '+path.map(x=>String(x).replace(/s\b/g,'')).join(' '),
+   async read(){
+    if(!valid())throw Error('SESSION_CHANGED');
+    const {sections,revision}=await api('CONTENT',{trainingId:row.id,version:row.version});
+    if(!valid()||revision!==row.version||!sections?.length)throw Error('CONTENT_UNAVAILABLE');
+    return sections.map(section=>({title:section.title||row.title,body:readerDocument(section.html,uid,new Date().toLocaleDateString('pt-BR'))}));
+   }}];
+ });
+}
+
+export async function catalog({external,user,ready,team}){
+ const {createHtmlTrainingApi,createHtmlTrainingClient}=await import('./html-training.js');
+ if(!ready())return [];
+ if(external)return documentLinks((await createHtmlTrainingClient(user)).api,ready,team,user.uid);
+ const {waitForGoogleProjectSession,getGoogleProjectAuth}=await import('./google-project-auth-runtime.js');
+ if(!await waitForGoogleProjectSession('FB',{isCurrent:ready})||!ready())throw Error('FB_SESSION_REQUIRED');
+ return documentLinks(createHtmlTrainingApi(getGoogleProjectAuth('FB'),user.uid,ready),ready,team,user.uid);
+}
