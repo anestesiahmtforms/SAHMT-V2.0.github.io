@@ -231,19 +231,27 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   await page.evaluate(()=>document.querySelector('dialog').close());
   await page.locator('body > [data-luna]').waitFor();
   await page.evaluate(()=>{
-   document.body.insertAdjacentHTML('beforeend','<footer class="home-welcome" style="position:fixed;bottom:10px;width:95%;color:white"><div class="home-welcome__copy" data-week-ready="true">Indicador da semana</div></footer>');
+   document.body.insertAdjacentHTML('beforeend','<footer class="home-welcome" style="position:fixed;bottom:10px;width:95%;height:100px;color:white"><div class="home-welcome__copy" data-week-ready="true">Indicador da semana</div></footer>');
    document.querySelector('footer div').dispatchEvent(new Event('sahmt-week-ready',{bubbles:true}));
   });
   await page.locator('[data-injecting]').waitFor();
   assert.equal(await page.locator('#wrap').getAttribute('data-tone'),'green');
   assert.equal(await page.locator('[data-injecting] .jet').count(),1);
   const burst=page.locator('[data-injecting] .jet b');
-  assert.equal(await burst.count(),56);
+  assert.ok(await burst.count()>=144);
   assert.equal(await burst.evaluateAll(items=>new Set(items.map(i=>getComputedStyle(i).color)).size),5);
   const phases=await page.evaluate(()=>{
    const host=document.querySelector('[data-injecting]'),shadow=host.shadowRoot;
    const target=document.querySelector('footer div');
    const animations=[...shadow.getAnimations(),...target.getAnimations()];
+   for(const a of animations){a.pause();a.currentTime=2100*.71;}
+   const card=target.parentElement.getBoundingClientRect();
+   const cells=new Set();
+   for(const b of shadow.querySelectorAll('.jet b')){
+    const r=b.getBoundingClientRect();
+    cells.add(Math.floor(4*(r.x+r.width/2-card.x)/card.width)+'/'+Math.floor(3*(r.y+r.height/2-card.y)/card.height));
+   }
+   if(cells.size!==12)throw Error('Distribuição das letras incompleta');
    const samples=[.55,.99].map(part=>{
     for(const a of animations){a.pause();a.currentTime=2100*part;}
     const jet=shadow.querySelector('.jet b').getBoundingClientRect();
