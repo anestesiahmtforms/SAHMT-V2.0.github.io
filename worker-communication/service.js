@@ -1,3 +1,4 @@
+import {ownSummary} from './ane-summary.js';
 import {participation} from '../src/activity-eligibility.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {resolveChecklistRotationCore} from '../src/checklist-rotation-core.js';
@@ -13,7 +14,7 @@ import {OBLIGATION_HOUR,effectiveObligationDueAt,sameObligation,validObligationH
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const counters=()=>({published:0,sent:0,devices:0,accepted:0,failed:0,unknown:0,categories:{}});
 const actorData=a=>({uid:a.uid,sourceUid:a.sourceUid,email:a.email});
-export function createCommunicationService({store,fa,scheduleSource=fa,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation=async()=>({}),now=Date.now,uuid=()=>crypto.randomUUID()}){
+export function createCommunicationService({store,fa,scheduleSource=fa,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readNative,readParticipation=async()=>({}),now=Date.now,uuid=()=>crypto.randomUUID()}){
  const audit=(tx,a,action,subject,detail={})=>tx.create('communicationAuditLogs',uuid(),{...actorData(a),at:now(),action,subject,detail});
  const admin=a=>{if(!adminIdentity(a))throw fail('COMM_FORBIDDEN',403);};
  const profile=async(uid,email)=>{
@@ -544,9 +545,9 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   }catch(error){await store.transaction(async tx=>{const receipt=await tx.get('communicationPushDeliveries',receiptId);if(receipt?.status==='processing')tx.set('communicationPushDeliveries',receiptId,{...receipt,status:'retry'});}).catch(()=>{});throw error;}
  }
  async function consumePush(input,options){if(input?.kind==='history'){if(!history)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);return history.consume(input);}if(typeof input?.dispatchId==='string'&&!input.dispatchId.startsWith('release-'))return {done:true};if(!pushQueue)throw fail('COMM_PUSH_QUEUE_UNAVAILABLE',503);if(input?.kind==='fanout')return queueFanout(input);if(input?.kind==='device')return queueDevice(input,options);throw fail('COMM_INVALID_INPUT');}
- async function activityRows(subjectUid,subjects){
+ async function activityRows(subjectUid,subjects,summary=false){
   const asOf=now();
-  const saved=store.activityScores(subjectUid);
+  const saved=summary&&store.summaryScores?store.summaryScores():store.activityScores(subjectUid);
   const [scores,overdue,monthly]=await Promise.all([
    saved,obligations.overdueScores(subjects,asOf),
    monthlyPendingScoreRows(store,subjectUid,saved)
@@ -587,7 +588,8 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    return {uid:subject.uid,items:items.map(({uid:_uid,...score})=>score)};
   }
   if(action==='ACTIVITY_RANKING'){
-   if(Object.keys(input).some(key=>key!=='group')||
+   const personal=input.personal===true;
+   if(Object.keys(input).some(key=>key!=='group'&&!(personal&&key==='personal'))||
       (input.group!==undefined&&!['team','resident','substitute'].includes(input.group)))throw fail('COMM_INVALID_INPUT');
    if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
    const group=ownProfile.institutionalGroup;
@@ -595,13 +597,16 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
      ['resident','substitute'].includes(group)?[group]:[];
    if(!groups.length||(input.group&&!groups.includes(input.group)))throw fail('COMM_FORBIDDEN',403);
    const policy=await readParticipation();
+   if(personal&&(!readNative||ownProfile.uid!==a.faUid||group!==input.group||participation(ownProfile.uid,policy).disabled||isSystemOwnerEmail(a.email)))throw fail('COMM_FORBIDDEN',403);
    const visibleGroups=input.group?[input.group]:groups;
    const list=Promise.all(visibleGroups.map(group=>store.eligibleRecipients(group))).then(groups=>groups.flat())
     .then(profiles=>profiles.filter(row=>row.uid===row.id&&!participation(row.uid,policy).disabled&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
-   const [people,items]=await Promise.all([list,activityRows(undefined,list.then(rows=>rows.map(row=>row.uid)))]);
+   const [people,items,native]=await Promise.all([list,activityRows(undefined,list.then(rows=>rows.map(row=>row.uid)),personal),
+    personal?readNative(group):null]);
    const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:participantDisplayName(row.email,row.displayName?.trim()||'Nome não cadastrado'),
     institutionalGroup:row.institutionalGroup,items:[]}]));
    for(const {uid,...score} of items)entries.get(uid)?.items.push(score);
+   if(personal)return ownSummary(native,[...entries.values()],group,ownProfile.uid,now());
    return {people:[...entries.values()]};
   }
   if(['PREVIEW_ACTIVITY','CREATE_ACTIVITY','CANCEL_ACTIVITY','UPDATE_ACTIVITY_DEADLINE','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action)){

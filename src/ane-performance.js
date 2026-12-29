@@ -1,9 +1,6 @@
 import {auth} from './firebase-auth.js';
 import {getFunctionalAccess,readOwnInstitutionalGroup} from './functional-access.js';
-import {readFunctionalActivityRanking} from './functional-client.js';
 import {createCommunicationClient} from './communication-client.js';
-import {rankGroup} from './functional-activity-ranking.js';
-import {activityFromRanking} from './functional-total-performance.js';
 
 export async function ownScore(session,allowed,signal){
  const user=session.user,uid=user.uid;
@@ -17,12 +14,10 @@ export async function ownScore(session,allowed,signal){
  const dispose=()=>client.dispose();
  signal.addEventListener('abort',dispose,{once:true});
  try{
-  const [native,ff]=await Promise.all([
-   readFunctionalActivityRanking({faAuth:auth,uid,group,isCurrent,signal,fast:true}),
-   client.request('ACTIVITY_RANKING',{group})
-  ]);
-  if(!isCurrent()||native.refreshNeeded||['error','waiting'].includes(native.rankingMonitor?.stage))return;
-  const score=activityFromRanking(native,group,uid,rankGroup(native,ff,group));
-  return score&&{points:score.points,maximum:score.maximum};
+  const result=await client.request('ACTIVITY_RANKING',{group,personal:true});
+  if(!isCurrent())return;
+  if(result?.uid===uid&&result.group===group&&Number.isFinite(result.points)&&Number.isFinite(result.maximum)&&
+     Number.isSafeInteger(result.cutoff)&&Number.isSafeInteger(result.confirmedAt))
+    return {points:result.points,maximum:result.maximum,cutoff:result.cutoff};
  }finally{signal.removeEventListener('abort',dispose);dispose();}
 }

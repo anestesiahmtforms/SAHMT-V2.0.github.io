@@ -16,11 +16,11 @@ export function deadlineBand(item){
  if(Number.isFinite(item.remaining)&&item.remaining<=48*3600000)return 'soon';
  return 'active';
 }
-export function situation({score,items}){
+export function situation({score,items,partial=false}){
  const priority={late:0,soon:1,active:2};
  const rows=(items||[]).slice().sort((a,b)=>priority[deadlineBand(a)]-priority[deadlineBand(b)]||
    (a.dueAt??Infinity)-(b.dueAt??Infinity));
- const known=Array.isArray(items);
+ const known=Array.isArray(items)&&!partial&&items.every(item=>!item.unavailable);
  const eligible=Number.isFinite(score?.points)&&Number.isFinite(score.maximum)&&score.maximum>0&&score.points<=score.maximum;
  const points=eligible?Math.max(0,Math.round(score.points*1e6)):0;
  const max=eligible?Math.round(score.maximum*1e6):0;
@@ -34,9 +34,9 @@ export function situation({score,items}){
   messages.push('Você tem '+number.format(points/1e6)+' de '+number.format(max/1e6)+' pontos no grupo ('+(low&&pct==='60'?'<60':pct)+'%).');
   if(low)messages.push('Faltam '+number.format((Math.ceil(max*3/5)-points)/1e6)+' pontos para atingir 60% com a referência atual.');
  }else messages.push('Ainda não há comparação confirmada. Consulte Desempenho em Atividades.');
- if(!known)messages.push('Não foi possível confirmar as pendências.');
- else if(rows.length)messages.push(rows.length===1?'1 atividade pendente.':rows.length+' atividades pendentes.');
- else if(tone!=='green')messages.push('Nenhuma atividade obrigatória pendente.');
+ if(!known)messages.push('Ainda não consegui conferir todas as atividades.');
+ if(rows.length)messages.push(rows.length===1?'1 atividade pendente.':rows.length+' atividades pendentes.');
+ else if(known&&tone!=='green')messages.push('Nenhuma atividade obrigatória pendente.');
  return {tone,text:messages.join(' '),rows:rows.map(row=>({...row,
   label:!Number.isFinite(row.dueAt)?row.title:row.title+' · '+(row.late?'Prazo vencido':deadlineBand(row)==='soon'?'Vence em até 48 h':'Prazo')+' · '+date.format(row.dueAt)+' (Brasília)'}))};
 }

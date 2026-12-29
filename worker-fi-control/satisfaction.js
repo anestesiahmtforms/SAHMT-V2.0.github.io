@@ -119,7 +119,8 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
   return async function run(actor,action,input,ai){
     if(!active(actor?.profile,actor?.uid)||!display(actor.profile))denied();
     if(action==='satisfaction.quarter.list'&&input?.progress===true){
-      if(Object.keys(input).length!==2||!Number.isInteger(input.year)||input.year<2026||input.year>2099)fail();
+      const invitations=input.invitations===true;
+      if(Object.keys(input).length!==(invitations?3:2)||!Number.isInteger(input.year)||input.year<2026||input.year>2099)fail();
       const {year}=input;
       const {available}=await quarterlyRequest({plans,actor,admin:false,action,input:{year},fk,guard,clock});
       // One catalog entry per enabled indicator. Unpublished future periods are not tasks.
@@ -142,11 +143,13 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
         }catch(error){if(error.code!=='FOLDER_DISABLED')throw error;}
       }
       // Only the signed-in person's receipts. Never send answers or manager identities.
-      const progress=[];
+      const progress=[],candidates=[];
+      let partial=false;
+      const today=localDateKey(new Date(clock()));
       for(let offset=0;offset<keys.size;offset+=180){
         const page=[...keys].slice(offset,offset+180);
         const rows=await fk.getMany(page.flatMap(p=>[[periods,p],[receipts,hash(p,actor.uid)]]),
-          ['uid','period','enabled','manager.uid','masterCycle.started','masterCycle.completed','masterCycle.closedAt','masterCycle.personalPrompt','releasedAt','answers','answer','result.at','actions.at']);
+          [...(invitations?['revision','phaseQuestion']:[]),'uid','period','enabled','manager.uid','masterCycle.started','masterCycle.completed','masterCycle.closedAt','masterCycle.personalPrompt','releasedAt','answers','answer','result.at','actions.at']);
         page.forEach((period,i)=>{
           const row=rows[2*i],receipt=rows[2*i+1];
           if(row?.period!==period||row.enabled!==true)return;
@@ -160,10 +163,25 @@ export function createSatisfaction({fk,people,assignments,guard,clock=Date.now})
           const second=manage?(row.releasedAt?'green':closed?'yellow':'red'):receipt?.actions?.at?'green':'red';
           progress.push({period,id:q?.id||(/pessoas-/.test(period)?period.slice(13):'satisfaction'),
             family:q?(q.family==='others'?'quality':q.family):period.startsWith('pessoas-')?'people':'quality',
-            area:q?.areaId||'',first,second});
+            area:q?.areaId||'',first,second,...(invitations?{invited:false}:{})});
+          if(invitations&&!closed&&!done&&first!=='green'&&(!q||quarterEnded(q,today)&&row.phaseQuestion?.items?.length===4)&&row.revision){
+            try{
+              if(questionFor(row))candidates.push({entry:progress.at(-1),revision:row.revision});
+            }catch(error){
+              if(error.code!=='FI_INPUT_INVALID')throw error;
+              partial=true;
+            }
+          }
         });
       }
-      return {progress,expected};
+      // Same publication and receipt as phaseStatus, without transmitting questions or answers.
+      if(candidates.length){
+        const editions=await fk.getMany(candidates.map(({entry})=>[reports,entry.period]),['period','revision']);
+        candidates.forEach(({entry,revision},i)=>{
+          entry.invited=editions[i]?.period===entry.period&&editions[i]?.revision===revision;
+        });
+      }
+      return {progress,expected,...(partial?{partial:true}:{})};
     }
     if(quarterlyActions.includes(action))return quarterlyRequest({plans,actor,action,input,ai,fk,guard,clock,people,member,
       admin:!actor.participantOnly&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true)});

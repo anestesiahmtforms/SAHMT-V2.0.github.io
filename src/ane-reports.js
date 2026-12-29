@@ -60,13 +60,20 @@ export function maintenanceAlerts(catalog,day){
  return lines;
 }
 
-export async function readMaintenanceAlerts({signal,current,today}){
+export function usableCatalog(catalog){
+ return catalog?.fromCache===false&&catalog.hasPendingWrites===false&&!catalog.truncated&&!catalog.stale&&
+  !catalog.error&&catalog.ready!==false&&Array.isArray(catalog.records)&&catalog.records.every(confirmed);
+}
+
+export async function readMaintenanceAlerts({signal,current,today,catalog:confirmedCatalog,save}){
  if(signal.aborted||!current())return;
+ if(usableCatalog(confirmedCatalog))return maintenanceAlerts(confirmedCatalog,today());
  const {watchChecklistStations}=await import('./report-live-data.js');
  if(signal.aborted||!current())return;
  const catalog=await firstConfirmed(watchChecklistStations,signal);
  if(signal.aborted||!current())return;
- if(catalog.truncated||catalog.stale||!Array.isArray(catalog.records))throw Error('CATALOG_UNCONFIRMED');
+ if(!usableCatalog(catalog))throw Error('CATALOG_UNCONFIRMED');
+ save?.(catalog);
  return maintenanceAlerts(catalog,today());
 }
 
@@ -124,6 +131,14 @@ export function formatSummary(scope,payload,assignment={},today){
  return lines.join('\n');
 }
 
+export async function pendingConference(ownSigla,rotation,read,current){
+ if(!current()||rotation?.current!==true||rotation.truncated||!rotation.rotation?.sigla)throw Error('ROTATION_UNCONFIRMED');
+ if(rotation.rotation.sigla!==ownSigla)return null;
+ const entry=await read();
+ if(!current()||entry?.ready!==true||entry.error||entry.fromCache!==false||entry.hasPendingWrites)throw Error('CONFERENCE_UNCONFIRMED');
+ return entry;
+}
+
 async function readAssignment(scope,{allowSchedule,fg,signal,current,ownSigla,onlyPending=false}){
  const {day,uid}=scope;
  let onDemand=checklistScoringDayExemption(day)!==null;
@@ -132,18 +147,19 @@ async function readAssignment(scope,{allowSchedule,fg,signal,current,ownSigla,on
   if(!current())return {};
   onDemand=await demand.readDemandDay(uid,day).catch(()=>null);
  }
+ if(onlyPending&&onDemand===null)throw Error('DEMAND_UNCONFIRMED');
  if(!current()||onlyPending&&onDemand!==false)return {};
  const limited=AbortSignal.any([signal,AbortSignal.timeout(6500)]);
- const [rotation,conference]=await Promise.all([
-  onDemand===false&&allowSchedule()?firstConfirmed(async(next,fail)=>{
+ const rotationJob=onDemand===false&&allowSchedule()?firstConfirmed(async(next,fail)=>{
    const mod=await import('./checklist-rotation-listener.js');
    if(current()&&allowSchedule()&&!limited.aborted)return mod.watchChecklistRotation(scope,next,fail);
-  },limited).catch(()=>null):null,
-  firstConfirmed(async(next,fail)=>{
+  },limited).catch(()=>null):null;
+ const read=()=>firstConfirmed(async(next,fail)=>{
    const mod=await import('./checklist-conference-listener.js');
    if(current()&&!limited.aborted)return mod.watchChecklistConference({...scope,ownSigla,readSignatures:true},next,fail);
-  },limited).catch(()=>null)
- ]);
+  },limited).catch(()=>null);
+ const [rotation,conference]=await Promise.all([rotationJob,onlyPending?
+  pendingConference(ownSigla,await rotationJob,read,current):read()]);
  return {onDemand,conference,rotation:allowSchedule()&&rotation?.current&&!rotation.truncated?rotation.rotation:null};
 }
 
@@ -159,7 +175,7 @@ export async function readReportSummary(scope,options){
    const [catalog,records]=await Promise.all([import('./report-live-data.js'),import('./checklist-report-listener.js')]);
    if(!current())return;
    const [stations,report]=await Promise.all([
-    firstConfirmed(catalog.watchChecklistStations,signal),
+    usableCatalog(options.catalog)?options.catalog:firstConfirmed(catalog.watchChecklistStations,signal),
     firstConfirmed((next,fail)=>records.watchChecklistReport({uid:scope.uid,day:scope.day,readOnly:true},next,fail),signal)
    ]);
    payload={catalog:stations,report};

@@ -99,7 +99,13 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
    if(!prefetched.has(ref))throw fail('COMM_STORE_UNAVAILABLE',503);
    return prefetched.get(ref);
   };
-  try{const result=await work(tx);if(writes.length>40)throw fail('COMM_OPERATION_WORK_LIMIT',429);await request(writes.length?':commit':':rollback',writes.length?{transaction:t,writes}:{transaction:t});return result;}
+  try{const result=await work(tx);
+   if(writes.length>40)throw fail('COMM_OPERATION_WORK_LIMIT',429);
+   if(writes.some(w=>(w.update?.name||w.delete||'').startsWith(name+'/communicationActivityScores/'))){
+    // Invalidate atomically, including reversals. A racing rebuild uses updateTime below.
+    tx.set('communicationScoreViews','ane-v1',{dirty:true});
+   }
+   await request(writes.length?':commit':':rollback',writes.length?{transaction:t,writes}:{transaction:t});return result;}
   catch(e){await request(':rollback',{transaction:t}).catch(()=>{});throw e;}
  }
  async function countPublished(start,end,transaction){
@@ -160,6 +166,25 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   }
   throw fail('COMM_ACTIVITY_SCORE_CAPACITY',503);
  }
+ async function summaryScores(){
+  if(source)throw fail('COMM_SOURCE_DENIED',403);
+  const key='communicationScoreViews/ane-v1',at=Date.now();
+  const snapshot=await request('/'+key).catch(()=>undefined);
+  const data=snapshot&&decodeFields(snapshot.fields||{});
+  // Every application mutation marks the view dirty in the same commit.
+  // Bound its age as an additional safeguard for out-of-band maintenance.
+  if(data?.at<=at&&at-data.at<3600000&&typeof data.packed==='string'){
+   try{const rows=JSON.parse(data.packed);if(Array.isArray(rows)&&rows.length===data.count)return rows;}catch{}
+  }
+  const rows=await activityScores();
+  // A title is display-only. Keep free text out of the private scoring projection.
+  const packed=JSON.stringify(rows.map(({title,...score})=>score));
+  if(snapshot!==undefined&&new TextEncoder().encode(packed).length<400000){
+   await request(':commit',{writes:[{update:{name:name+'/'+key,fields:encodeFields({at,packed,count:rows.length})},
+    currentDocument:snapshot?{updateTime:snapshot.updateTime}:{exists:false}}]}).catch(()=>{});
+  }
+  return rows;
+ }
  async function historyDue(now,limit){
   if(source||!Number.isSafeInteger(now)||!Number.isSafeInteger(limit)||limit<1||limit>4)throw fail('COMM_INVALID_INPUT');
   const data=await request(':runQuery',{structuredQuery:{
@@ -170,5 +195,5 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   }});
   return data.filter(row=>row.document).map(({document})=>document.name.split('/').at(-1));
  }
- return {get,getAt,getMany,page,eligibleRecipients,activityScores,monthlyPendingPenalties,historyDue,listUserAppInstallations,transaction,countPublished,checklistRotationInputs};
+ return {get,getAt,getMany,page,eligibleRecipients,activityScores,summaryScores,monthlyPendingPenalties,historyDue,listUserAppInstallations,transaction,countPublished,checklistRotationInputs};
 }

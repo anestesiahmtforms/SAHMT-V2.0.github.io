@@ -1,5 +1,6 @@
 import {FF,fail,adminIdentity} from '../communication/domain.js';
 import {verifyCommunicationActor,serviceToken,assertFreeProject,boundedJson} from './google.js';
+import {readNative} from './ane-summary.js';
 import {createStore} from './store.js';
 import {createCommunicationService} from './service.js';
 import {COMMUNICATION_LIMITS} from '../src/communication-usage.js';
@@ -115,7 +116,7 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
   if(!members||typeof members!=='object'||Array.isArray(members))throw fail('COMM_SOURCE_UNAVAILABLE',503);
   return members;
  })();
- const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation});
+ const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation,readNative:group=>readNative(headers,fetchImpl,group)});
  return {
   execute:service.execute,consumePush:service.consumePush,
   async captureMonthlyPendingPenalties(window){return captureMonthlyPendingPenalties(store,window,readParticipation);},
@@ -159,7 +160,7 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
     if(!body||typeof body.action!=='string'||Object.keys(body).some(k=>!['action','input'].includes(k)))throw fail('COMM_INVALID_INPUT');
     const fetchImpl=limitedFetch(body.action);
     // Only project metadata can overlap sign-in. No user documents until both gates pass.
-    const [actor,checkedToken]=await Promise.all([verify(request,{fetchImpl,action:body.action}),
+    const [actor,checkedToken]=await Promise.all([verify(request,{fetchImpl,action:body.action,personal:body.input?.personal===true}),
      !buildService&&body.action==='ACTIVITY_RANKING'&&request.headers.has('Authorization')?checkedServiceToken(env,fetchImpl,true):undefined]);
     const service=await runtime(env,fetchImpl,buildService,actor,request.headers,{checkedToken});
     const result=await service.execute(body.action,body.input||{},actor);

@@ -4,7 +4,8 @@ import {phaseOneReports,phaseOneBundle,quarterInvitation,reportsFor} from '../co
 // Ask for the participant's own status in batches using the published catalog.
 export async function activeFirstPhases(rows,request,signal,confirmed){
  const quarters=new Map(),calls=[];
- const pending=rows.filter(row=>row.first!=='green');
+ const integrated=rows.every(r=>typeof r.invited==='boolean');
+ const pending=rows.filter(row=>row.first!=='green'&&(!integrated||row.invited));
  for(const {period,family} of pending){
   const parts=/^tri-(20\d\d)-([1-4])-/.exec(period);
   if(!parts||!['qmentum','strategy','rops'].includes(family))continue;
@@ -22,9 +23,16 @@ export async function activeFirstPhases(rows,request,signal,confirmed){
  const active=new Set();
  async function check(id){
   if(signal.aborted)return;
-  const result=await request(id).catch(()=>null);
-  if(signal.aborted||!result||result.unavailable||!Array.isArray(result.items))return;
+  const result=await request(id,integrated).catch(()=>null);
+  if(signal.aborted||result?.unavailable)return;
   const reports=reportsFor(id);
+  if(integrated&&result){
+   for(const report of reports)if(pending.some(row=>row.period===report.period)){
+    active.add(report.period);confirmed?.(report,id);
+   }
+   return;
+  }
+  if(!Array.isArray(result?.items)){active.partial=true;return;}
   for(const item of result.items){
    const report=reports.find(r=>r.id===item.id);
    if(report&&item.completed===false&&!item.closed){
@@ -40,12 +48,14 @@ export async function activeFirstPhases(rows,request,signal,confirmed){
 export async function homeFirstPhases({request,year,allowed,signal,open}){
  if(!allowed())return [];
  const result=await request('satisfaction.quarter.list',{year,progress:true});
- if(!allowed()||!Array.isArray(result?.progress))return [];
+ if(!allowed())return [];
+ if(!Array.isArray(result?.progress))throw Error('INDICATORS_UNCONFIRMED');
  const activities=new Map();
  const valid=id=>allowed()&&reportsFor(id).every(r=>allowed(r.folder)&&
    (!id.startsWith('phase1-qmentum-')||allowed('registros/analises-indicadores')));
  const groups=new Map();
- await activeFirstPhases(result.progress,id=>valid(id)?request('satisfaction.phaseStatus',{id}):Promise.resolve(null),
+ const active=await activeFirstPhases(result.progress,(id,integrated)=>!valid(id)?Promise.resolve({unavailable:true}):
+  integrated?Promise.resolve(true):request('satisfaction.phaseStatus',{id}),
   signal,(r,id)=>{
    if(!r.module){
     if(!groups.has(id))groups.set(id,new Set());
@@ -60,9 +70,11 @@ export async function homeFirstPhases({request,year,allowed,signal,open}){
   const activity=quarterInvitation(family,+y,+q,periods);
   if(activity)activities.set(activity.id,{title:activity.title,hash:'#/management-hub/indicators/ane/'+activity.id,periods:[...periods]});
  }
- return [...activities].filter(([id])=>valid(id)).map(([id,{title,hash,periods}])=>({
+ const rows=[...activities].filter(([id])=>valid(id)).map(([id,{title,hash,periods}])=>({
   id:'ane-'+id,activityId:id,title,periods,valid:()=>valid(id),open:()=>{if(valid(id))open(hash);}
  }));
+ if(active.partial||result.partial)rows.partial=true;
+ return rows;
 }
 
 export function markFirstPhase(button,rows,active){

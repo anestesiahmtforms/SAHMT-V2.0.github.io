@@ -1,3 +1,4 @@
+import {openAneControl} from './ane-control.js';
 import {addGovernanceIcons} from './governance-icons.js';
 import {isValidDateKey} from './schedule-date.js';
 
@@ -15,7 +16,8 @@ export function renderFiControl({profile={},pilot=false,searchOnly=false,scoreAd
  const userName=profile.displayName?.trim()||'Usuário';
  const navigation=!searchOnly&&!pilot?
   (admin(profile)?'<button type="button" data-fi-nav="people">Pessoas</button>'+
-   '<button type="button" data-fi-planning-route="indicadores">Planejamento de Indicadores</button>':'')+
+   '<button type="button" data-fi-planning-route="indicadores">Planejamento de Indicadores</button>'+
+   '<button type="button" data-fi-ane>ANE · Dicas adicionais</button>':'')+
   (scoreAdministrator?'<button type="button" data-fi-scoring>Central de pontuação</button>':'') : '';
  const search=searchOnly||pilot?`<section class="fi-control-panel"><h2>Pesquisar no app</h2><p>Digite palavras-chave ou faça uma pergunta, como “Qual minha posição na escala amanhã?”. A pesquisa respeita a disponibilidade das pastas e suas permissões.</p><form data-fi-search><label>O que você procura?<input name="query" type="search" maxlength="1000" required autocomplete="off" placeholder="Ex.: protocolo de segurança"></label><button type="submit">Pesquisar</button></form><p data-fi-status role="status" aria-live="polite"></p><div data-fi-results></div></section>`:'';
  if(!searchOnly)return `<section class="fi-control fi-control--center${pilot?'':' fi-control--menu'}" aria-labelledby="fi-control-title"><header class="fi-control-heading">${pilot?'<span class="fi-control-kicker">SAHMT · PILOTO FI</span>':''}<h1 id="fi-control-title">${title}</h1><p class="fi-control-user">${esc(userName)}</p></header><div class="fi-control-center-content">${navigation?`<nav class="fi-control-navigation" aria-label="Navegação">${navigation}</nav>`:''}${search}</div><footer class="fi-control-center-footer">${back}</footer></section>`;
@@ -69,7 +71,7 @@ export function mountFiControl(host,{request,isCurrent=()=>true,onNavigate=()=>{
  host.innerHTML=renderFiControl({profile,pilot,searchOnly,scoreAdministrator,graReviewer,analysisActionManager});let disposed=false,searchGeneration=0;
  if(!searchOnly&&!pilot)addGovernanceIcons(host.querySelector('.fi-control-navigation'),{
   '[data-fi-nav="people"]':'climate','[data-fi-planning-route="indicadores"]':'results',
-  '[data-fi-scoring]':'award'
+  '[data-fi-ane]':'results','[data-fi-scoring]':'award'
  });
  const current=()=>!disposed&&isCurrent(),search=host.querySelector('[data-fi-search]'),status=host.querySelector('[data-fi-status]');
  const resultHost=host.querySelector('[data-fi-results]');
@@ -81,6 +83,7 @@ export function mountFiControl(host,{request,isCurrent=()=>true,onNavigate=()=>{
   resultHost.innerHTML=renderFiResults(found,visible);
   resultHost.querySelectorAll('.fi-result')[firstNew]?.focus();
  });
+ host.querySelector('[data-fi-ane]')?.addEventListener('click',()=>{if(current()&&admin(profile)&&!pilot&&!searchOnly)openAneControl(host,request,current);});
  host.querySelector('[data-fi-scoring]')?.addEventListener('click',()=>{if(current())location.hash='#/fi-control/pontuacao';});
  for(const button of host.querySelectorAll('[data-fi-planning-route]')){
   button.addEventListener('click',()=>{if(current())location.hash='#/fi-control/'+button.dataset.fiPlanningRoute;});

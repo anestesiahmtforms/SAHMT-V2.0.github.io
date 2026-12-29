@@ -11,7 +11,7 @@ export function createGraBudget({store,now,config,admin}){
   return {async reserve(){throw fiError('FI_AI_BUDGET_CONFIG');}};
  return createAiBudget({store,now,config:{...config,dailyUserLimit},explain:true});
 }
-export function createAiBudget({store,now,config={},explain=false}) {
+export function createAiBudget({store,now,config={},explain=false,advisor=false}) {
  function reject(code){
   if(explain)throw fiError(code,code==='FI_AI_BUDGET_CONFIG'?503:429);
   return null;
@@ -31,7 +31,7 @@ export function createAiBudget({store,now,config={},explain=false}) {
     if(count>=quota)return reject('FI_AI_DAILY_LIMIT');
     await tx.set('fiAiBudget',month,{committedMicros:committed+amount,updatedAt:timestamp});
     await tx.set('fiAiQuota',quotaId,{count:count+1,updatedAt:timestamp});
-    await tx.create('fiAiReservations',id,{month,reservedMicros:amount,status:'reserved',createdAt:timestamp});
+    await tx.create('fiAiReservations',id,{month,...(advisor?{feature:'ane.tip'}:{}),reservedMicros:amount,status:'reserved',createdAt:timestamp});
     return {id,month};
    });
   },
@@ -42,7 +42,7 @@ export function createAiBudget({store,now,config={},explain=false}) {
     const [entry,budget]=await tx.getMany([['fiAiReservations',reservation.id],['fiAiBudget',reservation.month]]);
     if(entry?.status!=='reserved'||!budget)return;
     await tx.set('fiAiBudget',reservation.month,{...budget,committedMicros:Math.max(0,budget.committedMicros-entry.reservedMicros+cost),updatedAt:now()});
-    await tx.set('fiAiReservations',reservation.id,{...entry,status:'settled',actualMicros:cost,updatedAt:now()});
+    await tx.set('fiAiReservations',reservation.id,{...entry,status:'settled',actualMicros:cost,...(advisor?{inputTokens:usage.inputTokens,outputTokens:usage.outputTokens}:{}),updatedAt:now()});
    });
   }
  };

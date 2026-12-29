@@ -59,6 +59,13 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
   try{
    const ffToken=await target.getIdToken();
    const headers={Authorization:'Bearer '+ffToken,'Content-Type':'application/json'};
+   if(action==='ACTIVITY_RANKING'&&input.personal===true){
+    const {appCheckReady}=await import('./firebase-app.js'),appCheck=await appCheckReady;
+    if(!appCheck)throw fail('COMM_SESSION_INVALID');
+    const {getToken}=await import('firebase/app-check');
+    headers['X-SAHMT-FA-AppCheck']=(await getToken(appCheck)).token;
+    headers['X-SAHMT-FA-Authorization']='Bearer '+await source.getIdToken();
+   }
    if(action==='SCHEDULE_RELEASE_NOTICE')headers['X-SAHMT-FA-Authorization']='Bearer '+await source.getIdToken();
    if(['ACTIVITY_CATALOG','PREVIEW_ACTIVITY','CREATE_ACTIVITY','VERIFY_ACTIVITY'].includes(action)){
     const kind=input.kind||input.activity?.kind||activityKind;

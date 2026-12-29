@@ -172,16 +172,35 @@ const userPermissions = [
   ['usersManage', 'Gerenciar acessos'], ['admin', 'Acesso administrativo total']
 ].filter(([permission])=>!fgChecklistEnabled||!['checklistRead','checklistWrite','checklistSign','checklistManage'].includes(permission));
 let session = {status: firebaseConfigured ? 'checking' : 'unconfigured'};
+import {sharedStatus,sharedSurvey,resetAneReads,invalidateSection} from './ane-reads.js';
+function aneScope(){
+ return JSON.stringify([todayInputValue(),session.accountMode,session.profile?.role,session.profile?.permissions,
+  operationalFolderPolicy()?.revision,session.obligationBannerExempt,functionalOnly(session.user?.uid)]);
+}
+async function progressForAne(uid,year,signal,request){
+ const invitations=folderSwitches.automatic('assessor')&&!functionalOnly(uid)&&!session.obligationBannerExempt;
+ return sharedStatus(session.user,aneScope(),'indicator:'+year+':'+invitations,signal,async inner=>{
+  const input={year,progress:true,...(invitations?{invitations:true}:{})};
+  let result;
+  try{result=await request('satisfaction.quarter.list',input,uid,{signal:inner});}
+  catch(e){
+   if(!invitations||inner.aborted||e.code!=='FI_INPUT_INVALID')throw e;
+   result=await request('satisfaction.quarter.list',{year,progress:true},uid,{signal:inner});
+  }
+  if(!Array.isArray(result?.progress))throw Error('PROGRESS_UNCONFIRMED');
+  return result;
+ });
+}
 const resetActivityColors=installActivityColors(document,()=>session,async(uid,year,signal)=>{
   const {fiControlRequest}=await import('./fi-control-client.js');
   if(signal.aborted||session.user?.uid!==uid)throw Error('SESSION_CHANGED');
-  return fiControlRequest('satisfaction.quarter.list',{year,progress:true},uid,{signal});
+  return progressForAne(uid,year,signal,fiControlRequest);
 },async(uid,rows,signal)=>{
   const allowed=()=>!signal.aborted&&session.user?.uid===uid&&!functionalOnly(uid)&&
     !session.obligationBannerExempt&&folderSwitches.automatic('assessor')&&folderSwitches.automatic('indicadores');
   if(!allowed())return null;
   const [{activeFirstPhases},{fiControlRequest}]=await Promise.all([import('./ane-indicators.js'),import('./fi-control-client.js')]);
-  const active=await activeFirstPhases(rows,async id=>allowed()?
+  const active=await activeFirstPhases(rows,async (id,integrated)=>allowed()?integrated?true:
     fiControlRequest('satisfaction.phaseStatus',{id},uid,{signal}):null,signal);
   return allowed()?active:null;
 });
@@ -258,7 +277,8 @@ let stopChecklistQrScan = null;
 let qrDecoderPromise = null;
 let cleanupCurrentModule = null;
 let personalPerformance=null;
-if(typeof window!=='undefined')for(const name of ['communication:activity-completed','html-training-score-updated'])
+if(typeof document!=='undefined')document.addEventListener?.('indicator-updated',()=>{personalPerformance=null;});
+if(typeof window!=='undefined')for(const name of ['communication:activity-completed','html-training-score-updated','online','sahmt-activities-changed'])
   window.addEventListener(name,()=>{personalPerformance=null;});
 let obligationBanner = null;
 let obligationBannerUid = '';
@@ -279,6 +299,11 @@ const reportPaintKeys = new Map();
 const reportWaiters = new Map();
 const reportRefreshFlights = new Map();
 let checklistCatalogLive = null;
+function confirmedAneCatalog(uid){
+ const data=checklistCatalogLive;
+ return data?.uid===uid&&data.permissionKey===reportPermissionKey('checklist')&&data.day===todayInputValue()&&
+   data.aneScope===aneScope()&&Date.now()-data.checkedAt<30000?data:null;
+}
 let checklistModuleStations = [];
 let checklistResponsibilityLive = null;
 let checklistRotationLive = null;
@@ -661,7 +686,8 @@ async function subscribeLiveReportUnbounded(kind, scope, callbacks) {
           void Promise.resolve().then(() => current() && ownWrite === catalogWriteSequence ? writeSafeCache(scope.uid, 'stations', 'all', payload.records) : null).catch(() => {});
         }
       }
-      checklistCatalogLive = {...payload, uid: scope.uid};
+      checklistCatalogLive = {...payload, uid: scope.uid,permissionKey:scope.permissionKey,day:scope.day,
+        ...(serverConfirmed&&typeof aneScope==='function'?{aneScope:aneScope(),checkedAt:Date.now()}:{})};
       const stationIds = payload.records.filter(station => scope.mode === 'monthly' || stationIsInDateRange(station, scope.day)).map(station => station.id).sort();
       const key = JSON.stringify(stationIds);
       if (key !== idsKey) reportServerSeen = false;
@@ -706,7 +732,7 @@ function receiveLiveReport(kind, payload, scope) {
     }
   }
   if (kind === 'checklist' && payload?.catalog) {
-    checklistCatalogLive = {...payload.catalog, uid: scope.uid};
+    if(checklistCatalogLive?.records!==payload.catalog.records)checklistCatalogLive = {...payload.catalog, uid: scope.uid};
     if (checklistModuleStations.length || currentRoute() === 'checklist') checklistModuleStations.splice(0, checklistModuleStations.length, ...payload.catalog.records);
   }
   if (scope.warm) return;
@@ -1807,7 +1833,7 @@ async function loadModule(route) {
       activityAvailability,
       readActivityProgress:async(activity,{isCurrent,signal,onAvailability})=>{
         const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
-        return readGovernanceActivityProgress(activity,{user:session.user,affiliation,onAvailability,isCurrent:()=>currentHub()&&isCurrent(),signal});
+        return sharedSurvey(activity,{user:session.user,scope:aneScope(),affiliation,onAvailability,isCurrent:()=>currentHub()&&isCurrent(),signal},readGovernanceActivityProgress);
       },
       setActivityAvailability:async(folder,enabled,isCurrent)=>{
         const {fiControlRequest}=await import('./fi-control-client.js');
@@ -1902,7 +1928,7 @@ async function loadModule(route) {
       isScopeCurrent:()=>mountedScope===functionalScope()&&document.querySelector('#functional-dialog')?.open,
       onPersonalPerformance:result=>{
         if(!isCurrent())return;
-        personalPerformance=result?{...result,account:session.user,mode:session.accountMode,at:performance.now()}:null;
+        personalPerformance=result?{...result,account:session.user,mode:session.accountMode,scope:aneScope(),at:performance.now()}:null;
         window.dispatchEvent(new Event('sahmt-deadlines-changed'));
       },
       entryPanel:access.rankingOnly?location.hash.split('/')[2]:'',
@@ -3031,6 +3057,9 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
             // The explicit confirmation keeps the existing acknowledgement contract and server-side scoring.
             const result = await signChecklistReport({day, revision: preview.revision, declaration: true, uid,
               signerName, signerSigla: checklistIdentityProfile()?.sigla || '', rotationSigla: rotation.sigla, rotationPosition: rotation.position});
+            if(typeof invalidateSection==='function'&&result.signerUid===uid){
+              invalidateSection('scheduled');invalidateSection('score');personalPerformance=null;
+            }
             if(typeof fgChecklistEnabled!=='undefined'&&fgChecklistEnabled&&result.signerUid===uid&&result.status==='PENDING_VALIDATION'){
               void import('./fg-science-dispatch.js').then(({dispatchFgScience})=>dispatchFgScience({day,uid})).catch(()=>{});
             }
@@ -5669,7 +5698,8 @@ function syncObligationBanner(){
 async function updateHomeOccurrenceState(isCurrent) {
   const button=document.querySelector('.app-shell--home [data-route="occurrences"]'),uid=session.user?.uid;
   const enabled=()=>folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises');
-  if(!button||!uid||!enabled())return;
+  if(!button||!uid||!enabled()||button.dataset.aneChecked==='checking')return;
+  button.dataset.aneChecked='checking';
   const current=()=>button.isConnected&&enabled()&&isCurrent()&&currentRoute()==='home'&&session.status==='signed-in'&&session.user?.uid===uid;
   try {
     const [fc,{createOccurrenceRepository},{readOccurrenceChain,setOccurrenceAnalysisState}]=await Promise.all([
@@ -5680,12 +5710,21 @@ async function updateHomeOccurrenceState(isCurrent) {
     const invites=()=>current()&&!functionalOnly(uid)&&!session.obligationBannerExempt&&
       folderSwitches.automatic('assessor')&&operationalRouteActivityAllowed('occurrences');
     const state=await readOccurrenceChain(repository,uid,'app',invites()?count=>{
-      if(!invites()||!count)return;
+      if(!invites())return;
+      if(!count){delete button.dataset.anePending;delete button.dataset.aneKey;return;}
       button.dataset.aneKey='gra-home';
       button.dataset.anePending='Análise de ocorrências · '+count+(count===1?' participação pendente':' participações pendentes');
     }:null);
-    if(current())setOccurrenceAnalysisState(button,state,'app');
-  } catch {}
+    if(current()){
+      setOccurrenceAnalysisState(button,state,'app');
+      button.dataset.aneChecked='confirmed';
+    }
+  } catch {}finally{
+    if(current()){
+      if(button.dataset.aneChecked==='checking')button.dataset.aneChecked='failed';
+      window.dispatchEvent(new Event('sahmt-deadlines-changed'));
+    }
+  }
 }
 
 // The dialog lives on document.body. Its lifetime is the authenticated Home
@@ -5824,6 +5863,7 @@ async function render() {
      stop?.();stop=null;
      if(enabled()||folderSwitches.admin())void import('./luna.js').then(({mountLuna})=>{
       if(!live()||version!==revision)return;
+      let verifiedCatalog;
       stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
         previewActivity:()=>{
           // The same enabled launcher as Home. Never start a check or a signature.
@@ -5838,13 +5878,14 @@ async function render() {
             !activeObligationId()&&deployment.target==='FA'&&
             (privateTest?requestedRoute==='home'&&unscoredParticipant(uid)&&canPreviewAne(session):
               !functionalOnly(uid)&&!session.obligationBannerExempt);
-          if(!allowed())return [];
+          if(!allowed())return Object.assign([],{partial:true});
           const checklist=async()=>{
             const home=requestedRoute==='home';
             if(home){
               if(!allowed()||privateTest||!can('scheduleRead')||!folderSwitches.automatic('operacao/checklist')||
                 !folderSwitches.automatic('operacao/escala')||!app.querySelector('button[data-route="checklist"]:not(:disabled)'))return [];
-              if(!session.checklistProfileLoaded)await loadOwnChecklistModuleProfile(uid);
+              if(!session.checklistProfileLoaded||session.checklistProfileError)await loadOwnChecklistModuleProfile(uid);
+              if(fgChecklistEnabled&&(!session.checklistProfileLoaded||session.checklistProfileError))throw Error('PROFILE_UNCONFIRMED');
             }
             const day=todayInputValue(),ownSigla=checklistIdentityProfile()?.sigla;
             const current=()=>allowed()&&day===todayInputValue()&&!!ownSigla&&checklistIdentityProfile()?.sigla===ownSigla&&
@@ -5853,7 +5894,10 @@ async function render() {
               !checklistScienceDeadlinePassed({day});
             if(!current())return [];
             const {scheduledForMe}=await import('./ane-reports.js');
-            if(!current()||!await scheduledForMe({day,uid},{signal,current,fg:fgChecklistEnabled,ownSigla,allowSchedule:current}))return [];
+            if(!current())return [];
+            const scheduled=await sharedStatus(session.user,aneScope(),'scheduled:'+day+':'+ownSigla,signal,
+             inner=>scheduledForMe({day,uid},{signal:inner,current,fg:fgChecklistEnabled,ownSigla,allowSchedule:current}),15000);
+            if(!scheduled||!current())return [];
             const valid=()=>current()&&!document.querySelector('#checklist-report-dialog[open]')&&
               !(checklistConferenceLive?.confirmation&&checklistConferenceLive.key===liveReports.get('checklist')?.snapshot()?.scope?.key);
             const dueAt=Date.parse(day+'T11:00:00-03:00');
@@ -5873,7 +5917,11 @@ async function render() {
             if(!activities.length)return [];
             const {readOwnInstitutionalGroup}=await import('./functional-access.js');
             if(!allowed())return [];
-            const affiliation=await readOwnInstitutionalGroup(session.user).catch(()=>null);
+            const affiliation=await sharedStatus(session.user,aneScope(),'affiliation',signal,async()=>{
+              const group=await readOwnInstitutionalGroup(session.user);
+              if(!group)throw Error('GROUP_UNCONFIRMED');
+              return group;
+            });
             if(!allowed()||!(affiliation==='team'||['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation)))return [];
             const {readGovernanceActivityProgress}=await import('./governance-activity-progress.js');
             const titles={professional:'Cadastro profissional',epidemiological:'Cadastro epidemiológico',vaccination:'Meu histórico vacinal',
@@ -5884,14 +5932,16 @@ async function render() {
                 (!['climate','stress'].includes(id)||climateSurveyEnabled&&folderSwitches.automatic('consultas/pesquisas'));
               if(!valid())return;
               let available=true;
-              const status=await readGovernanceActivityProgress(id,{user:session.user,affiliation,isCurrent:valid,signal,onAvailability:open=>{available=open;}});
+              const status=await sharedSurvey(id,{user:session.user,scope:aneScope(),affiliation,isCurrent:valid,signal,onAvailability:open=>{available=open;}},readGovernanceActivityProgress);
               const review=privateTest&&status==='complete'&&['professional','vaccination'].includes(id);
               if(!available||!valid()||!review&&!['incomplete','unanswered'].includes(status))return;
               return {id:'survey-'+id,activityId:id,title:titles[id],review,valid,open:()=>{
                 if(valid())location.hash='#/management-hub/'+surveyActivityPanels[id];
               }};
             }));
-            return rows.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
+            const confirmed=rows.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
+            if(rows.some(r=>r.status==='rejected'))confirmed.partial=true;
+            return confirmed;
           };
           const indicators=async()=>{
             const available=folder=>allowed()&&!privateTest&&fiAdminControlEnabled&&canUseGovernanceHub(session)&&
@@ -5899,14 +5949,17 @@ async function render() {
             if(!available())return [];
             const [{homeFirstPhases},{fiControlRequest}]=await Promise.all([import('./ane-indicators.js'),import('./fi-control-client.js')]);
             return homeFirstPhases({year:+todayInputValue().slice(0,4),signal,allowed:available,
-              request:(action,input)=>fiControlRequest(action,input,uid,{signal}),open:hash=>{location.hash=hash;}});
+              request:(action,input)=>action==='satisfaction.quarter.list'?progressForAne(uid,input.year,signal,fiControlRequest):
+               fiControlRequest(action,input,uid,{signal}),open:hash=>{location.hash=hash;}});
           };
           const found=[];
-          await Promise.allSettled([surveys,checklist,indicators].map(async read=>{
+          const checks=await Promise.allSettled([surveys,checklist,indicators].map(async read=>{
             const rows=await read();
+            if(rows.partial)found.partial=true;
             if(!allowed()||!rows.length)return;
             found.push(...rows);notify?.([...found]);
           }));
+          if(checks.some(r=>r.status==='rejected')||!allowed())found.partial=true;
           return found;
         },
         readMaintenance:requestedRoute!=='checklist'?null:async signal=>{
@@ -5914,7 +5967,9 @@ async function render() {
             folderSwitches.automatic('operacao/checklist')&&reportAllowed('checklist');
           if(!permitted())return;
           const {readMaintenanceAlerts}=await import('./ane-reports.js');
-          return readMaintenanceAlerts({signal,current:permitted,today:todayInputValue});
+          return readMaintenanceAlerts({signal,current:permitted,today:todayInputValue,
+            catalog:typeof confirmedAneCatalog==='function'?confirmedAneCatalog(uid):null,
+            save:data=>{if(permitted())verifiedCatalog={data,scope:aneScope(),at:Date.now()};}});
         },
         readSummary:async(topic,signal)=>{
           const kind=topic==='schedule'&&eventReportOpen?'events':topic;
@@ -5935,6 +5990,8 @@ async function render() {
           if(!current())return null;
           return readReportSummary({...scope,kind},{signal,current,allowSchedule,fg:fgChecklistEnabled,today:todayInputValue,
             ownSigla:source==='checklist'?checklistIdentityProfile()?.sigla:undefined,
+            catalog:source==='checklist'?confirmedAneCatalog(uid)||
+             (verifiedCatalog?.scope===aneScope()&&Date.now()-verifiedCatalog.at<30000?verifiedCatalog.data:null):null,
             opened:existing?reportPayloads.get(source):null});
         },
         previewAllowed:()=>live()&&unscoredParticipant(uid)&&canPreviewAne(session),
@@ -5944,16 +6001,28 @@ async function render() {
           if(!allowed())return;
           const {ownScore}=await import('./ane-performance.js');
           if(!allowed())return;
-          const result=await ownScore(session,allowed,signal);
-          if(allowed()&&result)personalPerformance={...result,account:session.user,mode,at:performance.now()};
+          const result=await sharedStatus(session.user,aneScope(),'score',signal,async inner=>{
+            const value=await ownScore(session,()=>live()&&enabled()&&!inner.aborted&&folderSwitches.automatic('funcional')&&folderSwitches.automatic('desempenho-atividades')&&!functionalOnly(uid),inner);
+            if(!value)throw Error('SCORE_UNCONFIRMED');
+            return value;
+          },0);
+          if(allowed()&&result)personalPerformance={...result,account:session.user,mode,scope:aneScope(),at:performance.now()};
+        },
+        retrySources:()=>{
+          if(!live()||!enabled())return;
+          const deadlines=obligationBannerUid===uid?obligationBanner?.personalDeadlines?.():null;
+          if(obligationBannerUid===uid&&(!deadlines||deadlines.some(row=>row.unavailable)))void obligationBanner?.refresh?.();
+          if(requestedRoute==='home'&&app.querySelector('[data-route="occurrences"][data-ane-checked="failed"]'))void updateHomeOccurrenceState(current);
         },
         personal:()=>{
           if(!live()||!enabled())return null;
           const score=personalPerformance;
-          const own=score&&score.account===session.user&&score.mode===mode&&performance.now()-score.at<300000&&
+          const own=score&&score.account===session.user&&score.mode===mode&&score.scope===aneScope()&&performance.now()-score.at<300000&&
             folderSwitches.automatic('funcional')&&folderSwitches.automatic('desempenho-atividades')&&!functionalOnly(uid);
           if(functionalOnly(uid)||session.obligationBannerExempt)return null;
-          return {items:obligationBannerUid===uid
+          const events=requestedRoute==='home'&&folderSwitches.automatic('registros/ocorrencias')&&
+            folderSwitches.automatic('registros/ocorrencias/analises')&&app.querySelector('[data-route="occurrences"]');
+          return {partial:!!events&&events.dataset.aneChecked!=='confirmed',items:obligationBannerUid===uid
             ?obligationBanner?.personalDeadlines?.():null,score:own?score:null};
         },
         request:async(input,signal)=>{
@@ -6478,6 +6547,9 @@ function sessionChanged(next) {
   startupBannerActive=['checking','loading-profile'].includes(next.status)||(['signed-in','auth-limited'].includes(next.status)&&next.validatingProfile===true);
   session = next;
   if(typeof resetActivityColors==='function'&&(userChanged||next.status!=='signed-in'))resetActivityColors();
+  if(typeof resetAneReads==='function'&&(modeChanged||userChanged||next.status!=='signed-in')){
+    resetAneReads();personalPerformance=null;
+  }
   connectionRecovery?.sessionChanged();
   if (globalThis.sahmtProvisionalChannelEnabled) window.dispatchEvent(new CustomEvent('sahmt-channel-session'));
   setOfflineRuntimeMode(next.status !== 'signed-in' || next.offline === true || !navigator.onLine || onlineValidationRequired || backendFailureDisplayed);

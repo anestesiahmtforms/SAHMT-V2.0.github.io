@@ -7,6 +7,7 @@ import {createAiBudget,createGraBudget} from './fi-ai-budget.js';
 import {homeHighlight} from './weekly-highlight.js';
 import {createSatisfaction,satisfactionActions,satisfactionCollections} from './satisfaction.js';
 import {createQuiz,quizActions} from './quiz.js';
+import {advisorControl} from './ane-usage.js';
 import {activityStore,readActivity} from './activity-reading.js';
 import {createFiFolderReader} from './folders.js';
 import {createFolderPolicyStore} from '../worker-folder-policy/worker.js';
@@ -168,9 +169,14 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     return result;
    }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
-  return {async dispatch(actor,action,input,receivedAt,quizWindow){
-   if(action==='advisor.tip')return advise({actor,input,guard:rt.folders(false),model:modelProvider,
-    budget:createAiBudget({store:rt.store,now:Date.now,config:settings})});
+  return {async dispatch(actor,action,input,receivedAt,quizWindow,client={}){
+   if(action==='advisor.control'){
+    if(!isAdmin(actor)||actor.participantOnly||pilot)throw fiError('FI_FORBIDDEN',403);
+    return advisorControl(rt.store,input);
+   }
+   if(action==='advisor.tip')return advise({actor,input,guard:rt.folders(false),model:modelProvider,store:rt.store,
+    enabled:settings.advisorGeneration!==false,signal:client.signal,wait:client.wait,
+    budget:createAiBudget({store:rt.store,now:Date.now,config:settings,advisor:true})});
    if(graActions.has(action))return graRequest({graReports:rt.graReports,fc:rt.contributionSources.FC,fk:rt.graStore,guard,actor,action,input,ai:{model:modelProvider,budget:createGraBudget({store:rt.store,now:Date.now,config:settings,admin:isAdmin(actor)&&!actor.participantOnly})}});
    if(satisfactionActions.has(action)||planningActions.includes(action))return (rt.satisfactionFor?rt.satisfactionFor(isAdmin(actor)):rt.satisfaction)(actor,action,input,
      (action==='satisfaction.plan.review'||action==='satisfaction.collection'||action==='satisfaction.quarter.draft'||action==='satisfaction.closePhase'||action==='satisfaction.retryAnalysis')?{model:modelProvider,budget:createAiBudget({store:rt.store,now:Date.now,config:settings})}:undefined);
@@ -216,7 +222,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    return result;
   }};
  });
- return {async fetch(request,env){
+ return {async fetch(request,env,ctx){
   const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'},json=(data,status=200)=>Response.json(data,{status,headers});
   const url=new URL(request.url);
   if(url.pathname==='/internal/obligation-policy'&&request.method==='POST'){
@@ -315,7 +321,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     const result=await publishFolderAvailability({store,actor:actor.uid,data:body.input});
     return json(result,result.pending?202:200);
    }
-   return json(await (await createServices(env,rt,requestFetch,pilot,actor)).dispatch(actor,body.action,body.input,receivedAt,quizWindow));
+   return json(await (await createServices(env,rt,requestFetch,pilot,actor)).dispatch(actor,body.action,body.input,receivedAt,quizWindow,{signal:request.signal,wait:ctx?.waitUntil?.bind(ctx)}));
   }catch(error){
    const code=/^[A-Z0-9_]{1,100}$/.test(error.code||error.message||'')?(error.code||error.message):'FI_UNAVAILABLE';
    const status=[400,401,403,404,409,413,429,503].includes(error.status)?error.status:code==='FORBIDDEN'?403:/INVALID|REQUIRED$/.test(code)?400:503;
