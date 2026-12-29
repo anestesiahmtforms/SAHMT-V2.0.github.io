@@ -3122,6 +3122,7 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 
 .gra-cycle .gra-event{min-width:0;background:#f6fbfd;border:1px solid #bdd5e0;border-radius:16px;padding:clamp(8px,2vw,16px)}
 .gra-event [data-gra-field]{padding:10px 4px}
+.gra-event [data-gra-field] p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}
 .gra-event [data-gra-field]+[data-gra-field]{border-top:1px solid #cedfe6}
 .gra-event [data-gra-field] strong,.gra-event legend{display:block;color:#0b5359;font-weight:800}
 .gra-event [data-gra-field] small{display:block;font-size:.9em;color:#405e70;margin-top:3px}

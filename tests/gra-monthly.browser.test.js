@@ -21,7 +21,7 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
   const dialog=document.querySelector('dialog'),body=dialog.querySelector('.occurrence-dialog__body');
   dialog.showModal();
   const item={id:'a',protocol:'GRA 001',data:{tema:'Processo',relato:'Comunicação incompleta',dados:[]}};
-  const c={period:'2026-12',formId:'F03',campos:{eventClassification:'Evento sem Dano',immediateAction:'Checagem repetida',attendance:'reservado'},analise:'Relatos de comunicação incompleta',opcoes:['Revisar','Conferir','Comunicar'],compromisso:'Como vai conferir?',protocols:[item.protocol],responses:[]};
+  const c={period:'2026-12',formId:'F03',registro:{attendance:'ATD-123',eventDate:'22/11/2026',description:'Descrição inicial',diagnosisOrTreatment:'Diagnóstico registrado'},campos:{eventClassification:'Evento sem Dano',immediateAction:'Checagem repetida',attendance:'reservado'},analise:'Relatos de comunicação incompleta',opcoes:['Revisar','Conferir','Comunicar'],compromisso:'Como vai conferir?',protocols:[item.protocol],responses:[]};
   openGra({entry:{id:'a',gra:{id:'a'},title:'Processo'},body,back(){},changed(){},canInteract:()=>true,
    render(title,html,back){dialog.querySelector('h3').textContent=title;body.innerHTML=html;dialog.querySelector('footer button').onclick=back;return ()=>true;},
    request:async(action,input)=>{
@@ -33,7 +33,11 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  const click=s=>page.getByRole('button',{name:s,exact:true}).click();
  await page.locator('input[type=radio]').first().waitFor();
  assert.equal(await page.locator('input[type=radio]').count(),3);
- assert.equal(await page.locator('[data-gra-field=description] p').textContent(),'Relatos de comunicação incompleta');
+ assert.deepEqual(await page.locator('[data-gra-field=description] p').allTextContents(),['Descrição inicial','Relatos de comunicação incompleta']);
+ assert.equal(await page.locator('[data-gra-field=attendance] p').textContent(),'ATD-123');
+ assert.equal(await page.locator('[data-gra-field=eventDate] p').textContent(),'22/11/2026');
+ assert.equal(await page.locator('[data-gra-field=diagnosisOrTreatment] p').textContent(),'Diagnóstico registrado');
+ assert.equal(await page.locator('[data-gra-field=author]').count(),0);
  assert.equal(await page.locator('[data-gra-field=eventClassification] p').textContent(),'Evento sem Dano');
  assert.equal(await page.locator('[data-gra-field=immediateAction] p').textContent(),'Checagem repetida');
  assert.ok(!(await page.locator('.gra-cycle').textContent()).includes('reservado'));
@@ -73,6 +77,8 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
     readOccurrenceFollowup:async({id})=>({entry:{...entries.find(e=>e.id===id),description:'Descrição original '+id}})},
     groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',graRequest:async(action,input)=>{
       if(action==='draftRead')return structuredClone(saved);
+      if(action==='reviewFields')return {parts:saved.parts.map(({revision})=>({revision,registro:{attendance:'ATD-456'}}))};
+      if(['draftSave','publishMonth'].includes(action)&&JSON.stringify(input).includes('ATD-456'))throw Error('RAW_DATA');
       if(action==='draftSave'){
        if(input.version!==saved.version)throw Error('VERSION');
        saved={parts:structuredClone(input.parts),version:saved.version+1};
@@ -133,6 +139,7 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await click('Gerar Fase I de todas as ocorrências');
  await page.getByText('Revisão da Fase I',{exact:true}).waitFor();
  assert.equal(await page.locator('.gra-prep textarea').count(),12);
+ assert.equal(await page.locator('[data-gra-field=attendance] p').first().textContent(),'ATD-456');
  assert.equal(await page.evaluate(()=>window.comparisons),1);
  assert.equal(await page.evaluate(()=>window.published),undefined);
  await page.locator('.gra-prep textarea').first().fill('Revisão salva');

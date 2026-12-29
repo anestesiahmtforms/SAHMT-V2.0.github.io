@@ -109,7 +109,8 @@ function runtime(env,fetchImpl=fetch,ranking=false){
  const participationDb=createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,
    allowedCollections:['runtimePolicy','functionalPerformance','functionalPerformanceDetails','functionalActivityDetails','functionalPerformanceRuntime','functionalContributionTotals']});
  const weekly=now=>homeHighlight(createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections,readOnly:true}),now);
- return {graStore:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy','functionalGraDrafts','functionalGraLinks','functionalGraCycles','functionalContributionScores','functionalContributionTotals']}),weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
+ const graReports=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:['occurrenceReports'],getAccessToken,fetchImpl,readOnly:true});
+ return {graReports,graStore:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy','functionalGraDrafts','functionalGraLinks','functionalGraCycles','functionalContributionScores','functionalContributionTotals']}),weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -170,7 +171,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   return {async dispatch(actor,action,input,receivedAt,quizWindow){
    if(action==='advisor.tip')return advise({actor,input,guard:rt.folders(false),model:modelProvider,
     budget:createAiBudget({store:rt.store,now:Date.now,config:settings})});
-   if(graActions.has(action))return graRequest({fc:rt.contributionSources.FC,fk:rt.graStore,guard,actor,action,input,ai:{model:modelProvider,budget:createGraBudget({store:rt.store,now:Date.now,config:settings,admin:isAdmin(actor)&&!actor.participantOnly})}});
+   if(graActions.has(action))return graRequest({graReports:rt.graReports,fc:rt.contributionSources.FC,fk:rt.graStore,guard,actor,action,input,ai:{model:modelProvider,budget:createGraBudget({store:rt.store,now:Date.now,config:settings,admin:isAdmin(actor)&&!actor.participantOnly})}});
    if(satisfactionActions.has(action)||planningActions.includes(action))return (rt.satisfactionFor?rt.satisfactionFor(isAdmin(actor)):rt.satisfaction)(actor,action,input,
      (action==='satisfaction.plan.review'||action==='satisfaction.collection'||action==='satisfaction.quarter.draft'||action==='satisfaction.closePhase'||action==='satisfaction.retryAnalysis')?{model:modelProvider,budget:createAiBudget({store:rt.store,now:Date.now,config:settings})}:undefined);
    if(quizActions.has(action))return rt.quiz(actor,action,input,receivedAt,quizWindow);

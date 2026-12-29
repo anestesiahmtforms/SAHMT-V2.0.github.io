@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {graStaticFolders,graPathOpen,graHasMonths,graMonthPath,graFormPath} from '../src/gra-folders.js';
 import {graLayout,protectedField,narrativeField} from '../src/gra-event-layout.js';
+import {registrationViews} from './gra-registration.js';
 import {graFocus} from './gra-prompts.js';
 import {fiError} from './store.js';
 import {canReviewGraContributions} from './contributions.js';
@@ -9,7 +10,7 @@ import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import {occurrenceProtocol,getOccurrenceForm,occurrenceActionFollowupFields,OCCURRENCE_PRIVATE_FIELDS} from '../src/occurrence-schema.js';
 import {participation,participationBlocked} from '../src/activity-eligibility.js';
 
-export const graActions=new Set('folders folderSet status draftRead draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
+export const graActions=new Set('folders folderSet status draftRead reviewFields draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
 const links='functionalGraLinks',cycles='functionalGraCycles',reports='occurrenceFollowups';
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const changed=()=>{throw fiError('FI_ACTION_CHANGED',409);};
@@ -66,7 +67,7 @@ function eventFields(formId,records,edits={},closedOnly=false,reviewed=false){
  }
  return campos;
 }
-// Read old cycles on demand. Never expose free text that was not reviewed for publication.
+// Reconstruct reviewed fields for legacy cycles separately from the read-only registration view.
 async function oldRecords(fc,formId,ids){
  const [rows,contexts]=await Promise.all([
   fc.getMany(ids.map(id=>[reports,id]),['formId','classification','details','title']),
@@ -161,10 +162,16 @@ function editParts(saved,parts,formId){
   return {...old,...(old.campos?{campos}:{}),analise:editable(item.analise,6000),opcoes:item.opcoes.map(x=>editable(x,600)),compromisso:editable(item.compromisso,700)};
  });
 }
-async function readOrEdit({action,input,fc,fk,uid,guard,now}){
+async function readOrEdit({action,input,fc,fk,graReports,uid,guard,now}){
  const [root]=await fc.getMany([[reports,input.id]],['formId','createdAt','origin']);
  if(root?.origin!=='app'||!getOccurrenceForm(root.formId)||!root.createdAt||month(root)!==input.period)invalid();
  const doc=draftId(root.formId,input.period);
+ if(action==='gra.reviewFields'){
+  const saved=await fk.get(drafts,doc);
+  if(!saved?.parts?.length||saved.version!==input.version)changed();
+  const views=await registrationViews(graReports,root.formId,saved.parts);
+  return {parts:views.map(({registro,incomplete},i)=>({revision:saved.parts[i].revision,registro,incomplete}))};
+ }
  if(action==='gra.draftRead'){
   const stored=await fk.get(drafts,doc);
   return {version:stored?.version||0,parts:await restoreParts(fc,root.formId,stored?.parts||[])};
@@ -214,7 +221,7 @@ async function checkCycle(db,fc,actor,c){
  if(!administrator(actor)&&!graPathOpen(await readFolders(db),graMonthPath(formId,c.period)))unavailable();
  return formId;
 }
-export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now}){
+export async function graRequest({fc,fk,graReports,guard,actor,action,input,ai,now=Date.now}){
  if(!actor?.uid||!graActions.has(action))forbidden();
  await guard.assertOpen('registros/ocorrencias/analises');
  const {uid}=actor,{id,ids}=input;
@@ -257,7 +264,7 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
   const [row]=await fc.getMany([[reports,id]],['formId','createdAt','origin']);
   if(row?.origin!=='app'||!Number.isFinite(row.createdAt)||!graPathOpen(await readFolders(fk),graMonthPath(row.formId,month(row))))unavailable();
  }
- if(action==='gra.draftRead'||action==='gra.draftSave')return readOrEdit({action,input,fc,fk,uid,guard,now});
+ if(['gra.draftRead','gra.reviewFields','gra.draftSave'].includes(action))return readOrEdit({action,input,fc,fk,graReports,uid,guard,now});
  if(action==='gra.prepare'){
   const {period,items:all,formId,records}=await sources(fc,fk,id);
   const saved=await fk.get(drafts,draftId(formId,period));
@@ -365,7 +372,10 @@ export async function graRequest({fc,fk,guard,actor,action,input,ai,now=Date.now
   const rows=participants(c,actor.scoredPolicy);
   const previous=c.campos?null:await oldRecords(fc,formId,c.ids);
   const campos=c.campos||eventFields(formId,c.ids.map(k=>previous.get(k)),{},true);
-  return {...state(c,actor),formId,campos,legacy:!c.campos,period:c.period,analise:c.analise,opcoes:c.opcoes,compromisso:c.compromisso,manager,version:c.version||0,
+  const [{registro,incomplete,redact}]=await registrationViews(graReports,formId,[c]);
+  const reviewed=Object.fromEntries(Object.entries(campos).map(([k,v])=>[k,redact(v)]));
+  return {...state(c,actor),formId,registro,incomplete,campos:reviewed,legacy:!c.campos,period:c.period,
+   analise:redact(c.analise),opcoes:c.opcoes.map(redact),compromisso:redact(c.compromisso),manager,version:c.version||0,
    blocked:participationBlocked(uid,actor.scoredPolicy),
    ...(manager?{responses:rows}:{}),
    ...(manager||c.releasedAt?{result:c.result||null,votes:c.votes||tally(c,rows),deadline:c.deadline||''}:{})};

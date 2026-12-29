@@ -34,8 +34,9 @@ const guidance={
  previousOccurrence:'Indica se já havia relato de situação semelhante.'
 };
 
-export function renderGraEvent(add,data,formId,edit){
- const fields=graLayout(formId);
+export function renderGraEvent(add,data,formId,edit,view=data){
+ const fields=graLayout(formId).filter(f=>f.id!=='author');
+ if(view.incomplete)add('p','Parte do registro original está indisponível. Confira os dados antes de prosseguir.');
  const summary=(parent,label)=>edit?edit(label,data,'analise',6000,parent):add('p',data.analise,parent);
  if(!fields.length){summary(undefined,'Análise crítica');return;}
  let section,card,factors;
@@ -51,14 +52,21 @@ export function renderGraEvent(add,data,formId,edit){
   }
   const row=add('div','',f.factor?factors:card);
   row.dataset.graField=f.id;
-  const value=data.campos?.[f.id];
+  const original=view.registro?.[f.id];
+  const value=protectedField(f)?undefined:data.campos?.[f.id];
   const editable=edit&&narrativeField(f)&&typeof value==='string';
-  if(!editable&&!(edit&&f.id==='description'))add('strong',f.label,row);
-  if(f.id==='description')summary(row,f.label);
-  else if(protectedField(f))add('small','Dado protegido por sigilo.',row);
-  else if(editable)edit(f.label,data.campos,f.id,3000,row);
-  else if(f.fixedValue||value)add('p',f.fixedValue||value,row);
-  else add('small',data.campos&&!data.legacy?'Não informado no registro.':'Sem detalhamento na análise original.',row);
+  const description=f.id==='description';
+  const revised=description?data.analise:value;
+  const both=original&&(description||narrativeField(f))&&(editable||edit&&description||revised&&revised!==original);
+  if(both||!editable&&!(edit&&description))add('strong',f.label,row);
+  if(both){
+   add('p',original,row);
+   if(!edit)add('small',description?'Síntese da análise':'Explicação da análise',row);
+  }
+  if(description)summary(row,both?'Síntese da análise':f.label);
+  else if(editable)edit(both?'Explicação da análise':f.label,data.campos,f.id,3000,row);
+  else if(both||f.fixedValue||original||value)add('p',both?value:f.fixedValue||original||value,row);
+  else add('small',view.incomplete?'Registro original indisponível.':'Não informado no registro.',row);
   if(guidance[f.id])add('small',guidance[f.id],row);
  }
  if(!fields.some(f=>f.id==='description')){

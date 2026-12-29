@@ -145,7 +145,7 @@ export function prepareGraMonth({getSignal,monthOff,period,title,entries,render,
    if(current()){cache.delete(key);latest();}
   }));
   const todo=remaining();
-  if(state.drafts.size)button('Retomar revisão da Fase I',review,true);
+  if(state.drafts.size)button('Retomar revisão da Fase I',()=>run('Consultando os registros…',review),true);
   button('Identificar relatos semelhantes',()=>run('Comparando relatos…',async current=>{
    await identify(current);if(current())list();
   })).disabled=todo.length<2;
@@ -170,7 +170,7 @@ export function prepareGraMonth({getSignal,monthOff,period,title,entries,render,
    const results=await Promise.allSettled([generate(),generate()]);
    const failure=results.find(r=>r.status==='rejected');
    if(failure)throw failure.reason;
-   if(current())review();
+   if(current())await review(current);
   }),true).disabled=!pending.length;
   if(!pending.length)add('p','Todas as ocorrências já têm análise iniciada.');
   else add('p',state.drafts.size+' rascunho(s) salvo(s) · '+todo.length+' registro(s) para preparar. A equipe só terá acesso após a revisão e a liberação.');
@@ -200,14 +200,16 @@ export function prepareGraMonth({getSignal,monthOff,period,title,entries,render,
   });
   for(const entry of byId.values())row(entry,0);
  }
- function review(){
+ async function review(current){
+  const {parts:views}=await request('reviewFields',{id:pending[0].id,period,version:state.version});
+  if(!current())return;
   screen('Revisão da Fase I',async()=>{
    if(busy)return;
    if(await watcher.flush()&&valid())list();
    else if(valid()&&confirm('Sair sem salvar as alterações pendentes?'))back();
   });
   add('h4',title);
-  add('p','Confira os protocolos e as análises. Remova qualquer identificação de pessoas antes de liberar o mês.');
+  add('p','Confira cada protocolo. Os dados do registro são apenas para leitura. Mantenha o nome do autor fora da análise.');
   const prepared=savedGroups();
   const parts=prepared.map(group=>state.drafts.get(partKey(group)));
   const saveBar=add('div');saveBar.className='gra-draft-state';
@@ -226,7 +228,7 @@ export function prepareGraMonth({getSignal,monthOff,period,title,entries,render,
   prepared.forEach((g,i)=>{
    const d=parts[i];
    add('h4',(i+1)+' · '+g.items.map(x=>x.protocol).join(' · '));
-   renderGraEvent(add,d,d.formId||pending[0].formId,field);
+   renderGraEvent(add,d,d.formId||pending[0].formId,field,views.find(v=>v.revision===d.revision));
    add('strong','Das ações propostas, qual você prioriza?');
    d.opcoes.forEach((_,n)=>field('Ação '+(n+1),d.opcoes,n,600));
    field('Compromisso pessoal',d,'compromisso',700);

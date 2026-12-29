@@ -43,7 +43,7 @@ function fixture(active=true){
   graClose:{analise:'Revisão',acao1:'Compromissos',acao2:'Plano',esperado:'Conferências'}};
  const ai={model:{enabled:true,generate:v=>{calls.push(v);return {data:response[v.kind]};}},budget:{reserve:()=>1,settle:async()=>{}}};
  const run=(action,params={},uid='admin',participantOnly=false)=>graRequest({action:'gra.'+action,input:{id:'r',...params},
-  actor:{uid,participantOnly,email:uid+'@test.net',profile:{role:uid==='admin'?'administrador_app':''}},fc:store,fk:store,
+  actor:{uid,participantOnly,email:uid+'@test.net',profile:{role:uid==='admin'?'administrador_app':''}},fc:store,fk:store,graReports:store,
   guard:{assertOpen(){},recheck(){}},ai,now:()=>Date.parse('2027-01-01T12:00Z')});
  const publish=async()=>{const ids=['r','s'];await run('publish',{ids,...await run('generate',{ids})});};
  return {store,run,publish,calls,response};
@@ -363,4 +363,50 @@ test('Home e ANE ignoram meses pausados sem consultar os cartões enquanto todos
  assert.equal(await refresh(),'pre-analysis');assert.equal(count,1);assert.equal(reads,1);
  await run('folderSet',{path,enabled:false,version:1});
  assert.equal(await refresh(),'empty');assert.equal(count,0);assert.equal(reads,1);
+});
+
+test('Fase I consulta somente os protocolos autorizados e separa registro, análise e dados de autoria',async()=>{
+ const {run,store,calls}=fixture(false);
+ const period='2026-12',path=graMonthPath('F02',period);
+ for(const id of ['r','s']){
+  store.set('occurrenceFollowups',id,{...store.get('occurrenceFollowups',id),formId:'F02'});
+  store.set('occurrenceReports',id,{formId:'F02',authorLabel:'José do Carmo',occurredOn:'2026-11-28',
+   description:'Eu, JOSE DO CARMO, registrei a reação. Contato teste@local.test. Dr. Carmo confirmou.',
+   details:{attendance:'ATD-'+id,prescriptionNumber:'RX-531',diagnosisOrTreatment:'Informação clínica',uid:'privado'}});
+ }
+ await run('generate',{ids:['r','s'],persist:true});
+ const saved=await run('draftRead',{period});
+ const req={period,version:saved.version};
+ await assert.rejects(run('reviewFields',req,'a'),{code:'FI_FORBIDDEN'});
+ await assert.rejects(run('reviewFields',{period,version:0}),{code:'FI_ACTION_CHANGED'});
+ const [preview]=(await run('reviewFields',req)).parts;
+ assert.equal(preview.revision,saved.parts[0].revision);
+ assert.equal(preview.registro.prescriptionNumber,'RX-531');
+ await run('publishMonth',{period,...saved});
+ await assert.rejects(run('open',{},'a'),{code:'GRA_FOLDER_CLOSED'});
+ await run('folderSet',{path,enabled:true,version:0});
+ const opened=await run('open',{ids:['other']},'a');
+ assert.deepEqual(opened.registro,preview.registro);
+ assert.equal(opened.registro.attendance,'Relato 1 · ATD-r\nRelato 2 · ATD-s');
+ assert.equal(opened.registro.eventDate,'28/11/2026');
+ assert.equal(opened.registro.diagnosisOrTreatment,'Informação clínica');
+ assert.match(opened.registro.description,/registrei a reação/);
+ assert.doesNotMatch(JSON.stringify([preview,opened]),/authorLabel|jos[eé]|carmo|@local|privado/i);
+ assert.doesNotMatch(JSON.stringify(await run('status',{ids:['r','s']},'a')),/ATD-|RX-531/);
+ await run('close');
+ assert.doesNotMatch(JSON.stringify([calls,saved,store.list('functionalGraCycles')]),/RX-531|ATD-|Informação clínica|Carmo/);
+ await run('folderSet',{path,enabled:false,version:1});
+ await assert.rejects(run('open',{},'a'),{code:'GRA_FOLDER_CLOSED'});
+});
+test('os dez formulários projetam somente campos do esquema, incluindo os fatores do registro',async()=>{
+ const {registrationViews}=await import('../worker-fi-control/gra-registration.js');
+ for(const {id} of OCCURRENCE_FORMS){
+  const fields=graLayout(id).filter(f=>f.id!=='author'&&!f.fixedValue);
+  const details={actionFollowup:{}};
+  for(const f of fields)(f.factor?details.actionFollowup:details)[f.id]='valor';
+  const source={formId:id,occurredOn:'2026-12-05',description:'Detalhe',occurrence:'Evento',details,authorLabel:'Anônimo'};
+  const [result]=await registrationViews({getMany:()=>[source]},id,[{ids:['r']}]);
+  assert.deepEqual(Object.keys(result.registro),fields.map(f=>f.id));
+  assert.equal(result.incomplete,false);
+ }
 });
