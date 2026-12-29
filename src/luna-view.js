@@ -11,8 +11,8 @@ button:focus-visible{outline:3px solid #efaf28;outline-offset:2px}
 #bubble{
  position:absolute;left:var(--bx);top:var(--by);width:min(324px,calc(100vw - 24px));
  max-height:var(--bh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
- background:var(--paper);border:2px solid var(--liquid);border-radius:26px;
- box-shadow:0 10px 26px #062b4640,0 2px 5px #062b461f;padding:10px;
+ background:var(--paper);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);border:2px solid var(--liquid);border-radius:26px;
+ box-shadow:0 10px 26px #062b4629,0 2px 5px #062b4614;padding:10px;
 }
 #tail{display:none;position:absolute;left:24px;top:var(--tail-edge);width:64px;height:28px;
  pointer-events:none;transform-origin:3px 1px;transform:scale(var(--tail-x),var(--tail-y));
@@ -49,7 +49,18 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 .folder-switch span:before{content:'';background:white;width:18px;height:18px;border-radius:50%}
 .folder-switch[aria-checked=true] span{background:#087646;justify-content:end}
 .folder-switch:disabled{opacity:.6}
-#wrap{--liquid:#43eb97;--paper:#f8fcff}
+#wrap{--liquid:#43eb97;--paper:rgba(248,252,255,.84)}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){#wrap{--paper:#f8fcff}}
+#bubble[data-flank=left]+#tail{left:-36px;top:26px;transform:rotate(-90deg)}
+#bubble[data-flank=right]+#tail{left:84px;top:26px;transform:rotate(90deg)}
+#bubble[data-flank] header{padding:8px 32px 8px 12px;font-size:13px}
+#bubble[data-flank] p{margin:8px 5px;font-size:14px}
+#bubble[data-flank] #close{right:8px}
+#bubble[data-compact]{padding:6px}
+#bubble[data-compact] header{padding:5px 103px 5px 8px;text-align:left;font-size:12px;min-height:42px;display:grid;align-items:center}
+#bubble[data-compact] #close{top:8px;right:5px}
+#bubble[data-compact] #more{position:absolute;right:42px;top:10px;min-height:38px;padding:4px 7px;font-size:12px;background:#ffffff26;border:1px solid #ffffff70}
+#bubble[data-compact] p[role=status]{margin:6px 7px 2px;line-height:1.36}
 #wrap[data-tone=blue]{--liquid:#46baff}
 #wrap[data-tone=yellow]{--liquid:#ffd22e}
 #wrap[data-tone=red]{--liquid:#ff545f}

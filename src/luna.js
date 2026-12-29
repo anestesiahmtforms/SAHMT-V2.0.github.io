@@ -103,6 +103,9 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   area.addEventListener('click',e=>{if(e.target.closest('[data-folder-switch]'))controls.click(e);});
  }
  const clamp=(v,max)=>Math.max(8,Math.min(v,max));
+ const resizeBanner=new ResizeObserver(()=>{
+  if(valid()&&!panel.hidden&&!drag&&host.isConnected)position();
+ });
  function position(){
   let x=clamp(prefs.x??(route==='home'?12:innerWidth-64),innerWidth-62);
   let y=clamp(prefs.y??(route==='home'&&current===document.body?16:Math.round(innerHeight*.65)),innerHeight-65);
@@ -117,6 +120,8 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
     target?.closest('[data-banner],.banner,[class$="-banner"],.module-view,form')||
     document.querySelector('.module-view:not([hidden]),.main-content');
    const box=banner?.getBoundingClientRect();
+   delete panel.dataset.flank;
+   delete panel.dataset.compact;
    panel.style.removeProperty('width');
    const width=panel.offsetWidth;
    left=clamp(x+27-width/2,innerWidth-width-8);
@@ -131,13 +136,44 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
      left=useLeft?Math.min(left,box.left-12-w):Math.max(left,box.right+12);
      x=Math.max(left,Math.min(x,left+w-54));
     }else{
-     // Keep the tail attached and leave room for the actions on short screens.
      const top=box.top-20,bottom=innerHeight-box.bottom-20;
-     const needed=Math.min(180,panel.scrollHeight+4);
-     if(Math.max(top,bottom)>=needed){
-      above=top>=needed&&(bottom<needed||top>=bottom);
-      y=above?box.top-12+gap:box.bottom+12-gap-54;
-      y=clamp(y,innerHeight-65);
+     let room=Math.floor(Math.max(top,bottom));
+     let strip;
+     if(room<124&&current!==document.body&&innerWidth>=320){
+      // On a tall dialog, look for an unused strip clear of controls and headings.
+      const controls=banner.querySelectorAll('header,footer,h1,h2,h3,h4,button,input,select,textarea,a,[role=button]');
+      if(controls.length<=120){
+       const bounds=Array.from(controls,el=>el.getBoundingClientRect())
+        .filter(b=>b.width&&b.height&&b.bottom>0&&b.top<innerHeight).sort((a,b)=>a.top-b.top);
+       let start=8;
+       for(const b of [...bounds,{top:innerHeight,bottom:innerHeight}]){
+        const height=Math.floor(b.top-8-start);
+        if(height>=124&&height>room){room=height;strip=start;}
+        start=Math.max(start,b.bottom+8);
+       }
+      }
+     }
+     if(room>=124){
+      above=top>=bottom;
+      // In a short margin the syringe and bubble share a row outside the dialog.
+      if(strip!=null||room<panel.scrollHeight+4+gap+54&&innerWidth>=320){
+       const right=x>=innerWidth/2;
+       const w=Math.min(width,innerWidth-16-54-gap);
+       panel.dataset.flank=right?'left':'right';
+       if(room<200&&w>=240&&[status,summary,review].every(b=>b.hidden))panel.dataset.compact='';
+       panel.style.width=w+'px';
+       host.style.setProperty('--bh',(strip==null?room:Math.min(room,230))+'px');
+       const h=panel.offsetHeight;
+       const start=Math.round((innerWidth-w-54-gap)/2);
+       x=right?start+w+gap:start;
+       const panelTop=strip==null?(above?box.top-12-h:box.bottom+12):strip+(room-h)/2;
+       y=panelTop+(h-54)/2;
+       host.style.setProperty('--lx',x+'px');host.style.setProperty('--ly',y+'px');
+       host.style.setProperty('--bx',(right?-w-gap:54+gap)+'px');
+       host.style.setProperty('--by',((54-h)/2)+'px');
+       return;
+      }
+      y=above?box.top-12-54:box.bottom+12;
      }
     }
    }
@@ -558,9 +594,11 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    if(field&&!field.isConnected)show('tip',null,true);
    return;
   }
+  resizeBanner.disconnect();
   lookup?.abort();discovered=[];close();host.remove();current=null;
   if(blocked)return;
   current=parent;topic=next;
+  if(parent!==document.body)resizeBanner.observe(parent);
   if(host.showPopover)host.setAttribute('popover','manual');
   parent.append(host);
   if(host.showPopover)host.showPopover();
@@ -586,7 +624,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  }
  function destroy(){
   clearTimeout(deadlineTimer);
-  lookup?.abort();close();controller.abort();observer.disconnect();cancelAnimationFrame(raf);host.remove();
+  lookup?.abort();close();controller.abort();observer.disconnect();resizeBanner.disconnect();cancelAnimationFrame(raf);host.remove();
  }
  const observer=new MutationObserver(changes=>{
   if(changes.some(pendingChange))scheduleInvitations();
@@ -626,7 +664,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(!drag||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
   skipClick=true;prefs.x=drag.left+e.clientX-drag.x;prefs.y=drag.top+e.clientY-drag.y;position();
  };
- mascot.onlostpointercapture=()=>{drag=null;};
+ mascot.onlostpointercapture=()=>{drag=null;if(skipClick&&!panel.hidden)position();};
  function dismiss(){
   const wasMaintenance=panel.hasAttribute('data-maintenance');
   close();

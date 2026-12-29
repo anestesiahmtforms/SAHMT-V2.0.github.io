@@ -559,3 +559,41 @@ for(const engine of [chromium,webkit])test('ANE · Home prioriza atrasos, muda d
   assert.equal(await page.evaluate(()=>reads),2);
  }finally{await browser.close();}
 });
+
+for(const engine of [chromium,webkit])test('ANE ocupa a margem superior ou inferior e acompanha o banner · '+engine.name(),async t=>{
+ const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
+ t.after(()=>browser.close());
+ const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+ const page=await browser.newPage({viewport:{width:375,height:800},reducedMotion:'reduce'});
+ page.setDefaultTimeout(4000);
+ await page.setContent('<style>body{background:#09253d}dialog{box-sizing:border-box;position:fixed;margin:0;inset:160px 10px auto;width:355px;height:480px;padding:12px;border:0;border-radius:18px;text-align:center}</style><dialog><h2>Checklist</h2><button>Voltar</button></dialog>');
+ await page.addScriptTag({content:bundle.outputFiles[0].text});
+ await page.evaluate(()=>{
+  window.end=Luna.mountLuna({uid:'outside',mode:'team',route:'checklist',active:()=>true,available:()=>true,request:async()=>({tip:'Confira a identificação do equipamento e registre qualquer falha antes de iniciar o uso.'})});
+  document.querySelector('dialog').showModal();
+ });
+ const root=page.locator('dialog [data-luna]');
+ await root.waitFor();
+ if(!await root.locator('#bubble').isVisible())await root.locator('#mascot').click();
+ const outside=async side=>page.waitForFunction(side=>{
+  const d=document.querySelector('dialog'),box=d.getBoundingClientRect(),s=d.querySelector('[data-luna]').shadowRoot;
+  return ['#mascot','#bubble'].every(id=>{
+   const b=s.querySelector(id).getBoundingClientRect();
+   return b.width>0&&b.x>=0&&b.right<=innerWidth&&b.y>=0&&b.bottom<=innerHeight&&
+    (side==='above'?b.bottom<=box.top:b.top>=box.bottom);
+  });
+ },side,{timeout:3000});
+ await outside('above');
+ const alpha=await root.locator('#bubble').evaluate(el=>getComputedStyle(el).backgroundColor);
+ assert.match(alpha,/rgba\(.*0\.[0-9]+\)/);
+ assert.equal(await root.locator('#bubble').evaluate(el=>getComputedStyle(el).opacity),'1');
+ await page.locator('dialog').evaluate(d=>Object.assign(d.style,{top:'24px',height:'575px'}));
+ await outside('below');
+ const firstTip=await root.locator('p[role=status]').textContent();
+ await root.locator('#more').click();
+ assert.notEqual(await root.locator('p[role=status]').textContent(),firstTip);
+ await outside('below');
+ await root.locator('#close').click();
+ assert.ok(await root.locator('#bubble').isHidden());
+ await page.evaluate(()=>window.end());
+});

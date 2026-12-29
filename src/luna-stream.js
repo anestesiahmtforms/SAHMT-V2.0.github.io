@@ -49,7 +49,8 @@ export function injectBubble(host,panel){
  const shadow=host.shadowRoot,icon=shadow.querySelector('#mascot');
  const base=host.getBoundingClientRect(),b=panel.getBoundingClientRect();
  const up=b.top<base.top,from={x:27,y:27};
- const to={x:Math.max(b.left-base.left+52,Math.min(b.right-base.left-52,27)),
+ const to=panel.dataset.flank?{x:(panel.dataset.flank==='left'?b.right-12:b.left+12)-base.left,y:27}:
+  {x:Math.max(b.left-base.left+52,Math.min(b.right-base.left-52,27)),
   y:(up?b.bottom-12:b.top+10)-base.top};
  const angle=Math.atan2(to.y-27,to.x-27)*180/Math.PI-125;
  const turn=angle<-180?angle+360:angle;
