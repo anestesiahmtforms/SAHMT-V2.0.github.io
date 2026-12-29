@@ -1,7 +1,7 @@
 import {pendingOnScreen,mergePending,pendingChange,pendingAttributes,actionable} from './ane-pending.js';
 import {situation,exampleSituation,deadlineBand,urgentActivity,urgentWindow} from './ane-situation.js';
 import {topics,issues,extraTips,participantTip} from './luna-topics.js';
-import {injectBubble,celebrateActivities} from './luna-stream.js';
+import {letters} from './luna-stream.js';
 import {injectWeek} from './luna-week.js';
 import {attachSearch,screenLinks} from './ane-search.js';
 import {lunaView} from './luna-view.js';
@@ -80,7 +80,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  const moreLabel=more.textContent;
  const controller=new AbortController(),{signal}=controller;
  const valid=()=>!signal.aborted&&active();
- let current,topic,issue,field,query,drag,skipClick,raf;
+ let current,topic,issue,field,query,raf;
  const dialogs=[];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
  let flight;
@@ -129,7 +129,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   const copy=document.querySelector('.home-welcome__copy[data-week-ready]');
   if(!copy||!firstFooter())return;
   clearTimeout(footerTimer);footerTimer=null;
-  if(motion.matches||!panel.hidden||drag){afterFooter();return;}
+  if(motion.matches||!panel.hidden){afterFooter();return;}
   cancelFlight();tone('green');
   flight=injectWeek(host,copy,afterFooter);
   if(!flight)afterFooter();
@@ -144,126 +144,56 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   area.hidden=false;
   area.addEventListener('click',e=>{if(e.target.closest('[data-folder-switch]'))controls.click(e);});
  }
- const clamp=(v,max)=>Math.max(8,Math.min(v,max));
  const resizeBanner=new ResizeObserver(()=>{
-  if(valid()&&!panel.hidden&&!drag&&host.isConnected)position();
+  if(valid()&&!panel.hidden&&host.isConnected)position();
  });
  function position(){
-  delete panel.dataset.expanded;
-  place(false);
+  const view=window.visualViewport;
+  const width=Math.min(innerWidth,view?.width||innerWidth)-24;
+  const height=Math.min(innerHeight,view?.height||innerHeight)-24;
+  const top=(view?.offsetTop||0)+12,left=(view?.offsetLeft||0)+12;
+  const set=(key,value)=>host.style.setProperty('--'+key,value+'px');
+  set('lx',left);set('ly',top);
   if(panel.hidden)return;
-  const viewport=window.visualViewport;
-  const top=viewport?.offsetTop||0,left=viewport?.offsetLeft||0;
-  const bounds=panel.getBoundingClientRect();
-  const outside=bounds.top<top||bounds.left<left||bounds.right>left+(viewport?.width||innerWidth)||bounds.bottom>top+(viewport?.height||innerHeight);
-  const clipped=[panel,find('#activity-body'),find('#matches')].some(el=>el.clientHeight&&el.scrollHeight>el.clientHeight+1);
-  if(outside||clipped)place(true);
- }
- function place(expand){
-  let x=clamp(prefs.x??12,innerWidth-62);
-  let y=clamp(prefs.y??12,innerHeight-65);
-  if(!panel.hidden&&(expand||panel.hasAttribute('data-queue')||panel.hasAttribute('data-finished'))){
-   if(expand)panel.dataset.expanded='';
-   // Anchor the full list to the top corner, including when the last tip was below a dialog.
-   delete panel.dataset.compact;delete panel.dataset.flank;
-   const viewport=window.visualViewport;
-   const width=Math.min(innerWidth,viewport?.width||innerWidth);
-   const height=Math.min(innerHeight,viewport?.height||innerHeight);
-   const left=(viewport?.offsetLeft||0)+12,top=(viewport?.offsetTop||0)+12;
-   const landscape=(height<460&&width>=410)||(expand&&width>=690);
-   const aboveList=landscape?0:expand?64:82;
-   const inset=landscape?84:0;
-   const maxWidth=expand?860:panel.hasAttribute('data-finished')?390:landscape?740:490;
-   const w=Math.min(maxWidth,width-24-inset);
-   const availableHeight=Math.max(1,height-24-aboveList);
-   panel.style.width=w+'px';
-   if(landscape)panel.dataset.flank='right';
-   host.style.setProperty('--bh',availableHeight+'px');
-   host.style.setProperty('--lx',left+'px');host.style.setProperty('--ly',top+'px');
-   host.style.setProperty('--bx',inset+'px');host.style.setProperty('--by',aboveList+'px');
-   host.style.setProperty('--tail-edge','82px');host.style.setProperty('--tail-x','1');host.style.setProperty('--tail-y','-1');
-   return;
-  }
-  const target=field?.isConnected&&!panel.hidden?field:null;
-  const r=target?.getBoundingClientRect();
-  let above=r?r.top>innerHeight-r.bottom:y>innerHeight/2;
-  if(r)y=above?clamp(r.top-68,innerHeight-65):clamp(r.bottom+10,innerHeight-65);
-  const gap=34;
-  let left;
-  if(!panel.hidden){
-   const banner=current!==document.body?current:
-    target?.closest('[data-banner],.banner,[class$="-banner"],.module-view,form')||
-    document.querySelector('.module-view:not([hidden]),.main-content');
-   const box=banner?.getBoundingClientRect();
-   delete panel.dataset.flank;
-   delete panel.dataset.compact;
-   panel.style.removeProperty('width');
-   const width=panel.offsetWidth;
-   left=clamp(x+27-width/2,innerWidth-width-8);
-   if(box?.width&&box.height&&!drag&&box.right>0&&box.left<innerWidth&&box.bottom>0&&box.top<innerHeight){
-    const before=box.left-20,after=innerWidth-box.right-20;
-    const side=x<innerWidth/2?before:after;
-    const fits=Math.min(width,256);
-    if(Math.max(before,after)>=fits){
-     const useLeft=side>=fits?x<innerWidth/2:before>after;
-     const w=Math.min(width,useLeft?before:after);
-     panel.style.width=w+'px';
-     left=useLeft?Math.min(left,box.left-12-w):Math.max(left,box.right+12);
-     x=Math.max(left,Math.min(x,left+w-54));
-    }else{
-     const top=box.top-20,bottom=innerHeight-box.bottom-20;
-     let room=Math.floor(Math.max(top,bottom));
-     let strip;
-     if(room<124&&current!==document.body&&innerWidth>=320){
-      // On a tall dialog, look for an unused strip clear of controls and headings.
-      const controls=banner.querySelectorAll('header,footer,h1,h2,h3,h4,button,input,select,textarea,a,[role=button]');
-      if(controls.length<=120){
-       const bounds=Array.from(controls,el=>el.getBoundingClientRect())
-        .filter(b=>b.width&&b.height&&b.bottom>0&&b.top<innerHeight).sort((a,b)=>a.top-b.top);
-       let start=8;
-       for(const b of [...bounds,{top:innerHeight,bottom:innerHeight}]){
-        const height=Math.floor(b.top-8-start);
-        if(height>=124&&height>room){room=height;strip=start;}
-        start=Math.max(start,b.bottom+8);
-       }
-      }
-     }
-     if(room>=124){
-      above=top>=bottom;
-      // In a short margin the syringe and bubble share a row outside the dialog.
-      if(strip!=null||room<panel.scrollHeight+4+gap+54&&innerWidth>=320){
-       const right=x>=innerWidth/2;
-       const w=Math.min(width,innerWidth-16-54-gap);
-       panel.dataset.flank=right?'left':'right';
-       if(room<200&&w>=240&&[status,summary,review].every(b=>b.hidden))panel.dataset.compact='';
-       panel.style.width=w+'px';
-       host.style.setProperty('--bh',(strip==null?room:Math.min(room,230))+'px');
-       const h=panel.offsetHeight;
-       const start=Math.round((innerWidth-w-54-gap)/2);
-       x=right?start+w+gap:start;
-       const panelTop=strip==null?(above?box.top-12-h:box.bottom+12):strip+(room-h)/2;
-       y=panelTop+(h-54)/2;
-       host.style.setProperty('--lx',x+'px');host.style.setProperty('--ly',y+'px');
-       host.style.setProperty('--bx',(right?-w-gap:54+gap)+'px');
-       host.style.setProperty('--by',((54-h)/2)+'px');
-       return;
-      }
-      y=above?box.top-12-54:box.bottom+12;
-     }
-    }
+  delete panel.dataset.expanded;delete panel.dataset.compact;delete panel.dataset.flank;
+  const list=panel.hasAttribute('data-queue')||panel.hasAttribute('data-finished');
+  const box=current!==document.body?current?.getBoundingClientRect():null;
+  let side=width>=550||height<415&&width>=360;
+  let x=side?84:0,y=side?0:82;
+  let w=Math.min(width-x,list?490:324);
+  if(!list&&box?.height){
+   const above=box.top-top-8,below=top+height-box.bottom-8;
+   if(box.left-left>=340){x=0;y=82;side=false;}
+   else if(Math.max(above,below)>=124){
+    const room=Math.max(above,below);
+    side=room<270&&width>=325;
+    x=side?72:0;w=Math.min(width-x,324);
+    if(side&&room<205&&[status,summary,review].every(b=>b.hidden))panel.dataset.compact='';
+    y=above>=below?(side?0:82):box.bottom-top+8;
    }
   }
-  host.style.setProperty('--lx',x+'px');host.style.setProperty('--ly',y+'px');
-  if(panel.hidden)return;
-  const edge=above?-gap:54+gap;
-  host.style.setProperty('--bh',Math.max(24,(above?y:innerHeight-y-54)-gap-8)+'px');
-  host.style.setProperty('--bx',left-x+'px');
-  host.style.setProperty('--by',(above?edge-panel.offsetHeight:edge)+'px');
-  // The tail stays anchored to the mascot when the message scrolls or flips.
-  host.style.setProperty('--tail-edge',(above?edge-2:edge)+'px');
-  host.style.setProperty('--tail-x',x+27>left+panel.offsetWidth/2?'-1':'1');
-  host.style.setProperty('--tail-y',above?'1':'-1');
+  function layout(){
+   if(side)panel.dataset.flank='right';else delete panel.dataset.flank;
+   panel.style.width=Math.max(1,w)+'px';
+   set('bh',Math.max(1,height-y));set('bx',x);set('by',y);
+   set('tail-edge',y);host.style.setProperty('--tail-x','1');host.style.setProperty('--tail-y','-1');
+   find('#tail').style.visibility=y>90||side&&y>0?'hidden':'';
+  }
+  layout();
+  if([panel,find('#activity-body'),find('#matches')].some(el=>el.clientHeight&&el.scrollHeight>el.clientHeight+1)){
+   panel.dataset.expanded='';delete panel.dataset.compact;
+   side=width>=550||height<415&&width>=360;
+   x=side?84:0;y=side?0:64;w=Math.min(width-x,860);layout();
+  }
  }
+ const messages=new MutationObserver(()=>{
+  if(!valid()||panel.hidden||motion.matches||!host.isConnected)return;
+  const target=find(panel.hasAttribute('data-search')?'#matches':'#activity-body');
+  if(!target.textContent.trim())return;
+  cancelFlight();position();flight=letters(host,target);
+ });
+ messages.observe(panel,{subtree:true,childList:true,characterData:true});
+ signal.addEventListener('abort',()=>messages.disconnect(),{once:true});
  const details=find('#personal'),status=find('#status'),invite=find('#invite');
  let reminder,checking,homeRead=false,invitations,autoStatus=false,repeatTimer;
  let discovered=[],lookup,maintenanceJob,checkedMaintenance=false,deadlineTimer,discovering=false;
@@ -310,7 +240,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  function finishIfReady(snapshot,rows){
   const item=run();
   if(panel.hasAttribute('data-search')||!item?.confirmed||trial||!homeScreen()||!snapshot||snapshot.partial||!Array.isArray(snapshot.items)||
-     snapshot.items.some(r=>r.unavailable||r.opened)||drag||
+     snapshot.items.some(r=>r.unavailable||r.opened)||
      document.querySelector('[data-obligation-banner][data-blocking=true]'))return false;
   if(rows.length||!item.last){launched.delete(owner);return false;}
   if(!panel.hidden&&!panel.hasAttribute('data-queue')&&!autoStatus)return false;
@@ -325,7 +255,6 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   panel.setAttribute('aria-label','Atividades concluídas');
   find('p').textContent='Obrigado! Sua contribuição é muito importante para o nosso serviço.';
   panel.hidden=false;mascot.setAttribute('aria-expanded','true');position();
-  if(!motion.matches)flight=celebrateActivities(host);
   return true;
  }
  async function discover(){
@@ -467,7 +396,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   const stamp=color+'|'+text+'|'+rows.map(r=>r.id+r.label).join('|');
   if(automatic&&!pending){
    if(color!=='red'||waitForFooter()||rows.some(actionable))return;
-   if(!panel.hidden||drag||prefs.seen.has(stamp)||
+   if(!panel.hidden||prefs.seen.has(stamp)||
      document.activeElement?.matches('input,textarea,select')||document.querySelector('[data-obligation-banner][data-blocking=true]'))return;
    prefs.seen.add(stamp);
   }
@@ -552,7 +481,6 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   if(retry&&!pending)status.textContent='Conferir pendências e pontos';
   autoStatus=automatic&&!pending&&homeScreen();
   panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
-  if(!motion.matches)flight=injectBubble(host,panel);
   if(pending&&!trial&&!snapshot.onlyGra&&homeScreen()&&!snapshot.score&&readScore&&!homeRead&&Date.now()-(prefs.checked||0)>60000){
    homeRead=true;prefs.checked=Date.now();
    void checkScore().then(()=>{if(valid()&&available()&&!document.hidden)scheduleInvitations();});
@@ -623,7 +551,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
     return;
    }
    if(!rows.length){if(trial)close();shownInvitations.clear();return;}
-   if(maintenanceJob||drag||current!==document.body&&current.querySelector('.gra-cycle')||document.activeElement?.matches('input,textarea,select')||
+   if(maintenanceJob||current!==document.body&&current.querySelector('.gra-cycle')||document.activeElement?.matches('input,textarea,select')||
        document.querySelector('[data-obligation-banner][data-blocking=true]')||
        !panel.hidden&&!autoStatus)return;
    if(shownInvitations.has(stamp))return;
@@ -749,7 +677,6 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   status.hidden=!enabled||!personal?.();review.hidden=!target;more.hidden=!enabled||!!priorities().length;
 
   panel.hidden=false;mascot.setAttribute('aria-expanded','true');position();
-  if(!motion.matches)flight=injectBubble(host,panel);
   if(enabled&&manual&&request&&code==='tip'&&!alerts)bankReady=loadBank(false);
   panel.scrollTop=0;
   if(!manual)scheduleInvitations();
@@ -825,7 +752,6 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    clearTimeout(timeout);
    if(query===job){
     job.abort();query=null;more.disabled=summary.disabled=false;more.textContent=moreLabel;position();
-    if(!motion.matches&&valid()&&!panel.hidden)flight=injectBubble(host,panel);
    }
   }
  }
@@ -939,21 +865,12 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   void discover();schedulePersonal();
  },{signal});
  window.addEventListener('resize',()=>{cancelFlight();position();},{signal});
- window.visualViewport?.addEventListener('scroll',()=>{if(!panel.hidden)position();},{signal});
- window.visualViewport?.addEventListener('resize',()=>{if(!panel.hidden)position();},{signal});
+ window.visualViewport?.addEventListener('scroll',position,{signal});
+ window.visualViewport?.addEventListener('resize',position,{signal});
  for(const name of ['invalid','change','focusout','input'])document.addEventListener(name,check,{capture:true,signal});
  // A click on the page, typing or pressing Escape is not a dismissal.
  panel.addEventListener('pointerdown',()=>{autoStatus=false;},{signal});
  panel.onfocusin=()=>{autoStatus=false;};
- mascot.onpointerdown=e=>{
-  cancelFlight();const r=host.getBoundingClientRect();skipClick=false;
-  drag={x:e.clientX,y:e.clientY,left:r.left,top:r.top};mascot.setPointerCapture(e.pointerId);
- };
- mascot.onpointermove=e=>{
-  if(!drag||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
-  skipClick=true;prefs.x=drag.left+e.clientX-drag.x;prefs.y=drag.top+e.clientY-drag.y;position();
- };
- mascot.onlostpointercapture=()=>{drag=null;if(skipClick&&!panel.hidden)position();};
  function dismiss(){
   const wasMaintenance=panel.hasAttribute('data-maintenance');
   const pending=find('header').textContent==='ANE · Atividades pendentes';
@@ -961,7 +878,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   if(pending)repeatLater();
   if(wasMaintenance||homeScreen()||priorities().length)scheduleInvitations();
  }
- mascot.onclick=e=>{if(e.detail&&skipClick)return;if(panel.hidden)show('tip',null,true);else dismiss();};
+ mascot.onclick=()=>{if(panel.hidden)show('tip',null,true);else dismiss();};
  find('#close').onclick=()=>{dismiss();mascot.focus();};
  review.onclick=()=>{if(field?.isConnected)field.focus();};
  more.onclick=()=>{

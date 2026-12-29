@@ -68,9 +68,9 @@ for(const engine of [chromium,webkit])test('ANE · lista no alto, retorno e conc
   await page.evaluate(()=>{partial=false;window.dispatchEvent(new Event('sahmt-deadlines-changed'));});
   await page.clock.runFor(780);
   assert.match(await bubble.innerText(),/Obrigado!.*contribuição/i);
-  assert.ok(await host.locator('.ane-spray i').count()>=12);
+  assert.ok(await host.locator('.jet b').count()>=12);
   await page.clock.runFor(7000);
-  assert.equal(await host.locator('.ane-spray').count(),0);
+  assert.equal(await host.locator('.jet').count(),0);
   assert.ok(await bubble.isVisible());
   await host.locator('#close').evaluate(b=>b.click());await tick();
   await page.evaluate(()=>mount('home'));await tick();
@@ -79,7 +79,7 @@ for(const engine of [chromium,webkit])test('ANE · lista no alto, retorno e conc
   await page.evaluate(()=>{tasks=['007'];mount('home');});await tick();
   await openFirst();await page.evaluate(()=>confirmTask('007'));await tick();
   assert.match(await bubble.innerText(),/Obrigado!/);
-  assert.equal(await host.locator('.ane-spray').count(),0);
+  assert.equal(await host.locator('.jet').count(),0);
   await page.evaluate(()=>{tasks=['008'];mount('home');});await tick();
   await openFirst();
   await page.evaluate(()=>{confirmTask('009');tasks=[];mount('home');});await tick();

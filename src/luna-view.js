@@ -5,9 +5,7 @@ export const lunaView=`
 *{box-sizing:border-box} [hidden]{display:none!important}
 button{font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation;color:#10334e;border:0}
 button:focus-visible{outline:3px solid #efaf28;outline-offset:2px}
-#mascot{position:relative;display:block;background:radial-gradient(ellipse at 70% 25%,#177c86,#0c3c5b 70%);border:2px solid #b7f7eb;border-radius:50%;width:54px;height:54px;box-shadow:0 3px 10px #04283b55,inset 0 1px 3px #fff5;touch-action:none;user-select:none;padding:0}
-#mascot::before{content:"";position:absolute;inset:0;border-radius:50%;background:center/cover no-repeat url("./assets/sahmt-logo.png");opacity:.15;pointer-events:none}
-:host([data-injecting]) #mascot::before{opacity:0}
+#mascot{position:relative;display:block;background:radial-gradient(ellipse at 70% 25%,#177c86,#0c3c5b 70%);border:2px solid #b7f7eb;border-radius:50%;width:54px;height:54px;box-shadow:0 3px 10px #04283b55,inset 0 1px 3px #fff5;touch-action:manipulation;user-select:none;padding:0}
 #mascot>*{pointer-events:none}
 #mascot svg{width:62px;height:62px;position:absolute;left:-6px;top:-7px;overflow:visible;filter:drop-shadow(0 2px 1px #03213755)}
 #bubble{
@@ -77,11 +75,8 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #wrap[data-tone=yellow] header{background:linear-gradient(110deg,#753e07,#9c5406)}
 #wrap[data-tone=red] header{background:linear-gradient(110deg,#731b36,#ac2d34)}
 #wrap[data-tone=blue] header{background:linear-gradient(110deg,#143253,#076599)}
-#liquid,.bead{fill:var(--liquid);transition:fill .2s}
+#liquid{fill:var(--liquid);transition:fill .2s}
 
-:host([data-injecting]){pointer-events:none}
-:host([data-injecting]) #wrap #mascot{background:transparent;border-color:transparent;box-shadow:none}
-:host([data-injecting]) svg{filter:drop-shadow(0 1px 1px #fff) drop-shadow(1px 4px 3px #04233e99)}
 #liquid{transform-origin:36px 52px}
 
 #face{transform-origin:36px 36px}
@@ -103,7 +98,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #mascot[data-answer=wrong] #pose{transform:translateY(5px)}
 #mascot[data-answer=wrong] #mood{transform:rotate(10deg) translateY(1px)}
 #mascot[data-urgent]:not([data-answer]) #worry{display:block}
-#mascot[data-answer] .bead{opacity:0}
+
 @media(prefers-reduced-motion:no-preference){
  #barrel,#rod,#mood,#pose{transition:transform .28s ease-out}
  #mascot[data-answer=right] #pose{animation:ane-cheer .84s ease-out}
@@ -125,13 +120,8 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 @keyframes ane-shine{0%,100%{transform:scale(.86);opacity:.65}50%{transform:scale(1.08);opacity:1}}
 @keyframes ane-sigh{0%{transform:none}55%{transform:translateY(7px) scaleY(.93)}100%{transform:translateY(5px)}}
 @keyframes ane-droop{0%{transform:none}54%{transform:rotate(45deg) scaleY(.7)}100%{transform:rotate(31deg) scaleY(.76)}}
-.jet{position:absolute;height:0;transform-origin:0 0;pointer-events:none;z-index:4}
-.jet i,.jet b,.jet em{position:absolute;display:block;box-sizing:border-box}
-.jet i{width:100%;height:11px;top:-5.5px;left:0;border:1px solid #fbffff;border-radius:50% 7px 7px 50%;transform-origin:left center;
- background:linear-gradient(180deg,#fff9,transparent 55%,#06364b50),var(--liquid);box-shadow:0 0 0 1px #04395c77,0 0 12px var(--liquid),0 0 5px var(--liquid)}
-.jet span{position:absolute;right:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:var(--liquid);border:1px solid white;box-shadow:0 0 6px var(--liquid)}
-.jet em{width:9px;height:9px;left:-4px;top:-4px;border-radius:50%;background:white;box-shadow:0 0 6px white}
-.jet b{right:-14px;top:-14px;width:28px;height:28px;border-radius:50%;border:3px solid var(--liquid);box-shadow:0 0 0 1px #fff,inset 0 0 10px var(--liquid),0 0 8px var(--liquid)}
+.jet{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:4}
+.jet b{position:absolute;left:0;top:0;font:900 10px/1 system-ui,sans-serif;text-shadow:0 1px 2px #05273b,0 0 2px white}
 #actions #more{font-weight:800;letter-spacing:.04em}
 @media(max-height:620px){
  #bubble{padding:8px}
@@ -141,7 +131,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
  #examples{gap:4px}
 }
 /* Keep the heading and its close button visible while long lists scroll. */
-#activity-body{display:contents}
+#activity-body{display:block}
 #bubble[data-queue],#bubble[data-finished]{
  display:flex;flex-direction:column;padding:9px;gap:7px;overflow:hidden;
  border-radius:22px;background:rgba(241,249,252,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
@@ -167,9 +157,6 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #bubble[data-finished] p{margin:10px 8px 14px;text-align:center;font-weight:650;font-size:16px;line-height:1.45}
 #bubble[data-finished] #actions{display:none}
 #bubble[data-finished] header{background:linear-gradient(115deg,#0d405c,#00715f)}
-.ane-spray{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:1;contain:strict}
-.ane-spray i{position:absolute;left:0;top:0;border-radius:65% 35% 60% 40% / 70% 39% 61% 30%;border:1px solid #fff9;
- box-shadow:inset 2px 2px 2px #ffffff90,0 2px 3px #002d4040}
 @media (max-height:740px),(max-width:460px){
  #bubble[data-queue]{padding:7px;gap:5px}
  #bubble[data-queue] header{padding:10px 34px 9px 10px;font-size:14px}
@@ -182,7 +169,6 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
  #bubble[data-queue] #personal{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
  #bubble[data-queue] #actions{flex-shrink:1}
 }
-@media (prefers-reduced-motion:reduce){.ane-spray{display:none}}
 @media (forced-colors:active){#bubble[data-queue],#bubble[data-finished]{background:Canvas}}
 #actions #search{background:linear-gradient(115deg,#103253,#006764);color:white}
 #bubble[data-expanded]{overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin}
@@ -206,7 +192,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #bubble[data-search] #activity-body,#bubble[data-search] #actions,#bubble[data-search] #admin{display:none}
 </style>
 <div id="wrap">
-<button id="mascot" type="button" aria-label="ANE, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="ANE · Toque para dicas ou arraste">
+<button id="mascot" type="button" aria-label="ANE, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="ANE">
 <svg viewBox="0 0 72 72" aria-hidden="true">
  <g id="pose"><g id="barrel">
  <g transform="rotate(35 36 36)" stroke="#092f49" stroke-width="2.2" stroke-linejoin="round">
@@ -262,7 +248,6 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
  </g></g>
  <path id="sparkles" fill="#ffdf59" stroke="#fff4ae" d="M16 12l2.4 6.5L25 21l-6.6 2.4L16 30l-2.4-6.6L7 21l6.6-2.5zM56 33l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM53 10l1.4 3.6L58 15l-3.6 1.4L53 20l-1.4-3.6L48 15l3.6-1.4z"/>
  <path id="worry" d="M49 47l6 4m-8 0 4 6m-7-4 1 5" fill="none" stroke="#fff0bc" stroke-linecap="round" stroke-width="2.6"/>
- <path d="M19 62q-6 7 0 8q6-1 0-8" class="bead"/>
  </g>
 </svg></button>
 <section id="bubble" hidden aria-label="Dica da ANE">

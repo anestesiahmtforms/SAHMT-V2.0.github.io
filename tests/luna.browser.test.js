@@ -237,20 +237,23 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   await page.locator('[data-injecting]').waitFor();
   assert.equal(await page.locator('#wrap').getAttribute('data-tone'),'green');
   assert.equal(await page.locator('[data-injecting] .jet').count(),1);
+  const burst=page.locator('[data-injecting] .jet b');
+  assert.equal(await burst.count(),56);
+  assert.equal(await burst.evaluateAll(items=>new Set(items.map(i=>getComputedStyle(i).color)).size),5);
   const phases=await page.evaluate(()=>{
    const host=document.querySelector('[data-injecting]'),shadow=host.shadowRoot;
-   const animations=shadow.getAnimations();
-   const levels=[.4,.53,.69].map(part=>{
-    for(const a of animations){a.pause();a.currentTime=3450*part;}
-    const read=id=>new DOMMatrix(getComputedStyle(shadow.querySelector(id)).transform);
+   const target=document.querySelector('footer div');
+   const animations=[...shadow.getAnimations(),...target.getAnimations()];
+   const samples=[.55,.99].map(part=>{
+    for(const a of animations){a.pause();a.currentTime=2100*part;}
     const jet=shadow.querySelector('.jet b').getBoundingClientRect();
-    return [read('#liquid').d,read('#plunger').f,jet.y+jet.height/2-document.querySelector('footer').getBoundingClientRect().top];
+    return [getComputedStyle(target).opacity,jet.y+jet.height/2-target.getBoundingClientRect().top,shadow.querySelector('#mascot').getBoundingClientRect().x];
    });
    for(const a of animations)a.play();
-   return levels;
+   return samples;
   });
-  assert.ok(phases[0][0]>phases[1][0]&&phases[1][0]>phases[2][0]&&phases[2][0]<.05);
-  assert.ok(phases[0][1]<phases[1][1]&&phases[2][1]>20&&phases[1][2]>5);
+  assert.equal(phases[0][0],'0');assert.ok(Number(phases[1][0])>.95);
+  assert.equal(phases[0][2],phases[1][2]);
   await page.locator('[data-injecting]').waitFor({state:'detached',timeout:6500});
   assert.equal(await page.locator('[data-luna] .jet').count(),0);
   assert.equal(await page.locator('footer div').evaluate(e=>getComputedStyle(e).opacity),'1');
@@ -820,7 +823,8 @@ for(const engine of [chromium,webkit])test('ANE ocupa a margem superior ou infer
  if(!await root.locator('#bubble').isVisible())await root.locator('#mascot').click();
  const outside=async side=>page.waitForFunction(side=>{
   const d=document.querySelector('dialog'),box=d.getBoundingClientRect(),s=d.querySelector('[data-luna]').shadowRoot;
-  return ['#mascot','#bubble'].every(id=>{
+  const icon=s.querySelector('#mascot').getBoundingClientRect();
+  return icon.x===12&&icon.y===12&&['#bubble'].every(id=>{
    const b=s.querySelector(id).getBoundingClientRect();
    return b.width>0&&b.x>=0&&b.right<=innerWidth&&b.y>=0&&b.bottom<=innerHeight&&
     (side==='above'?b.bottom<=box.top:b.top>=box.bottom);
