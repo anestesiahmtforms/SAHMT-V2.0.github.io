@@ -68,3 +68,44 @@ export function injectBubble(host,panel){
  anim[0].onfinish=clear;
  return clear;
 }
+
+// A single burst from the tip. No timers or particles survive dismissal.
+export function celebrateActivities(host){
+ const shadow=host.shadowRoot;
+ const icon=shadow.querySelector('#mascot');
+ if(!icon.animate)return;
+ const spray=document.createElement('div');
+ spray.className='ane-spray';
+ spray.setAttribute('aria-hidden','true');
+ shadow.querySelector('#wrap').append(spray);
+ const box=icon.getBoundingClientRect();
+ const w=spray.clientWidth,h=spray.clientHeight;
+ const angle=Math.atan2(h,w),turn=angle*180/Math.PI-125;
+ const ox=box.left+box.width/2+32*Math.cos(angle),oy=box.top+box.height/2+32*Math.sin(angle);
+ const animations=[];
+ const play=(element,frames,options)=>animations.push(element.animate(frames,options));
+ for(const [el,pose] of [[icon,'rotate('+turn+'deg) scale(1.13)'],[shadow.querySelector('#face'),'rotate('+(-turn)+'deg)'],
+  [shadow.querySelector('#liquid'),'scaleY(.06)'],[shadow.querySelector('#plunger'),'translateY(20px)']]){
+  const inject=el.id==='plunger'||el.id==='liquid';
+  play(el,[{transform:'none',offset:inject?.25:0},{transform:pose,offset:inject?.65:.24},
+   {transform:pose,offset:.7},{transform:'none'}],{duration:1560,easing:'ease-in-out'});
+ }
+ const colors=['#07c984','#ffcb33','#178ef2'];
+ for(let i=0;i<42;i++){
+  const drop=document.createElement('i'),size=7+i*7%13;
+  const dx=(w-ox-18)*(.06+.93*((i*17)%43)/43);
+  const dy=(h-oy-18)*(.15+.82*((i*29)%43)/43);
+  drop.style.backgroundColor=colors[i%3];
+  drop.style.width=size+'px';drop.style.height=(size*1.32)+'px';
+  spray.append(drop);
+  const frame=(t,scale,opacity)=>({
+   opacity,offset:t,transform:'translate('+(ox+dx*t)+'px,'+(oy+dy*t*(.48+.52*t))+'px) rotate('+(turn+t*115)+'deg) scale('+scale+')'
+  });
+  play(drop,[frame(0,.3,0),frame(.13,.75,1),frame(.7,1,.95),frame(1,.46,0)],
+   {duration:940+i%7*90,delay:390+(i%14)*42,fill:'both',easing:'cubic-bezier(.15,.45,.43,1)'});
+ }
+ let timer;
+ const stop=()=>{clearTimeout(timer);for(const animation of animations)animation.cancel();spray.remove();};
+ timer=setTimeout(stop,2600);
+ return stop;
+}

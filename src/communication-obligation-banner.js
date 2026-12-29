@@ -258,6 +258,8 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
       if(receipt.completed===true||receipt.reason==='ACTIVITY_CANCELLED'){
        verifiedCompletedIds.add(item.id);
        items=items.filter(value=>value.id!==item.id);
+       if(receipt.completed===true&&typeof win.CustomEvent==='function')
+        win.dispatchEvent(new win.CustomEvent('sahmt-ane-confirmed',{detail:{id:item.id}}));
        if(receipt.completed===true&&item.activity.kind==='TRAINING')completed.push({...item,completed:true});
        if(!items.length)completed=[];
        persistActivities();

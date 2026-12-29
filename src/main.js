@@ -1723,7 +1723,10 @@ async function loadModule(route) {
       performSurvey:async(survey,action,response)=>{
         const {callInstitutionalSurvey}=await import('./institutional-survey-client.js');
         const result=await callInstitutionalSurvey({uid,isCurrent:()=>currentHub()&&(action==='GET_PERFORMANCE'||surveyParticipant),survey,action,response});
-        if(action==='SUBMIT'&&result?.accepted===true)window.dispatchEvent(new Event('communication:activity-completed'));
+        if(action==='SUBMIT'&&result?.accepted===true){
+          window.dispatchEvent(new Event('communication:activity-completed'));
+          if(currentHub())window.dispatchEvent(new CustomEvent('sahmt-ane-confirmed',{detail:{id:'survey-'+survey}}));
+        }
         return result;
       },
       openOccupationalHistory:async(host,panel,isCurrent,onBack)=>{
@@ -1734,7 +1737,10 @@ async function loadModule(route) {
         const user=session.user;
         const requiredYear=vaccination&&requiredActivity?Number(new URLSearchParams(location.hash.split('?')[1]).get('year')):undefined;
         return mount(host,{user,profile:session.profile,onBack,requiredYear,
-          onSaved:()=>window.dispatchEvent(new Event('communication:activity-completed')),clientFactory:async()=>{
+          onSaved:()=>{
+            window.dispatchEvent(new Event('communication:activity-completed'));
+            if(vaccination&&currentHub()&&isCurrent())window.dispatchEvent(new CustomEvent('sahmt-ane-confirmed',{detail:{id:'survey-vaccination'}}));
+          },clientFactory:async()=>{
           const {createVaccinationClient}=await import('./vaccination-client.js');
           return createVaccinationClient(user,{isCurrent:()=>currentHub()&&isCurrent()});
         }});
@@ -1747,7 +1753,10 @@ async function loadModule(route) {
         const result=await callRegistrationApi({uid,isCurrent:()=>currentHub()&&(normalAccess||inRequiredRegistration(kind)),kind,action,input,signal});
         const surveySubmitted=kind==='epidemiological'&&action==='SUBMIT'&&result?.accepted===true;
         const registrationSaved=kind==='professional'&&action==='SAVE'&&result?.record;
-        if(surveySubmitted||registrationSaved)window.dispatchEvent(new Event('communication:activity-completed'));
+        if(surveySubmitted||registrationSaved){
+          window.dispatchEvent(new Event('communication:activity-completed'));
+          if(currentHub())window.dispatchEvent(new CustomEvent('sahmt-ane-confirmed',{detail:{id:'survey-'+kind}}));
+        }
         return result;
       },
       isSurveySessionCurrent:()=>currentHub(),
@@ -3075,6 +3084,10 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
             status.textContent = 'Conferência registrada por ' + result.signerName + '.';
             confirmationDialog.close();
             updateChecklistResponsibilityUI();
+            if(result.signerUid===uid){
+              invalidateSection('scheduled');
+              window.dispatchEvent(new CustomEvent('sahmt-ane-confirmed',{detail:{id:'checklist-'+day}}));
+            }
             await loadDailyChecklist(stations, day);
           } catch (error) {
             if (!previewCurrent()) return;
@@ -5906,6 +5919,8 @@ async function render() {
       if(!live()||version!==revision)return;
       let verifiedCatalog;
       stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
+        activitySession:session.user,activityScope:operationalFolderPolicy()?.revision,
+        returnHome:()=>{if(live()&&enabled()&&requestedRoute===currentRoute()&&!isAppUpdateRequired())void navigate('home');},
         // Explicit private check only. Keep this separate from the participant inbox and score reads.
         previewOccurrences:async signal=>{
           const button=app.querySelector('button[data-route="occurrences"]');
@@ -6100,7 +6115,7 @@ async function render() {
           if(functionalOnly(uid)||session.obligationBannerExempt)return null;
           const events=requestedRoute==='home'&&folderSwitches.automatic('registros/ocorrencias')&&
             folderSwitches.automatic('registros/ocorrencias/analises')&&app.querySelector('[data-route="occurrences"]');
-          const items=obligationBannerUid===uid?obligationBanner?.personalDeadlines?.():null;
+          const items=!communicationFeatureEnabled?[]:obligationBannerUid===uid?obligationBanner?.personalDeadlines?.():null;
           const inbox=requestedRoute!=='home'&&typeof aneGraInbox!=='undefined'?aneGraInbox:null;
           const carry=()=>live()&&enabled()&&requestedRoute!=='home'&&requestedRoute!=='occurrences'&&
             inbox?.account===session.user&&inbox.scope===aneScope()&&inbox===aneGraInbox&&

@@ -393,8 +393,8 @@ for(const engine of [chromium,webkit])test('ANE · balão permanece até tocar n
    const tail=await page.locator('[data-luna] #tail').boundingBox();
    const box=await bubble.boundingBox(),icon=await page.locator('[data-luna] #mascot').boundingBox();
    assert.ok(tail&&tail.x>=0&&tail.x+tail.width<=390);
-   if(route==='home')assert.ok(icon.y+icon.height<tail.y&&tail.y+tail.height>=box.y);
-   else assert.ok(box.y+box.height>=tail.y&&tail.y+tail.height<icon.y);
+   assert.ok(icon.x<=16&&icon.y<=16);
+   assert.ok(icon.y+icon.height<tail.y&&tail.y+tail.height>=box.y);
    await page.clock.runFor(120000);
    assert.ok(await bubble.isVisible());
    await page.evaluate(()=>{

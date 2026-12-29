@@ -659,7 +659,10 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         write('comment',{stage:'result',text:input.value.trim(),key},()=>{
           draft='';
           show('participation');
-          if(personal)doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
+          if(personal){
+            doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
+            doc.defaultView.dispatchEvent(new doc.defaultView.CustomEvent('sahmt-ane-confirmed',{detail:{period}}));
+          }
           status.textContent=personal?'Participação registrada.':'Sugestão publicada.';
         });
       }else{
@@ -671,7 +674,10 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
             const win=doc.defaultView;
             win.dispatchEvent(new win.CustomEvent('sahmt-answer-feedback',{detail:{correct:result.choice===result.correct}}));
           }
-          if(!personal&&!state.phaseI?.next)doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
+          if(!personal&&!state.phaseI?.next){
+            doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
+            doc.defaultView.dispatchEvent(new doc.defaultView.CustomEvent('sahmt-ane-confirmed',{detail:{period}}));
+          }
         });
       }
     };

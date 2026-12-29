@@ -138,6 +138,50 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
  #personal{margin:4px 0;padding-bottom:0}
  #examples{gap:4px}
 }
+/* Keep the heading and its close button visible while long lists scroll. */
+#activity-body{display:contents}
+#bubble[data-queue],#bubble[data-finished]{
+ display:flex;flex-direction:column;padding:9px;gap:7px;overflow:hidden;
+ border-radius:22px;background:rgba(241,249,252,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+ box-shadow:0 10px 26px #062b4633,0 2px 5px #062b4614;
+}
+#bubble[data-queue] header,#bubble[data-finished] header{
+ background:linear-gradient(110deg,#103253,#006764);line-height:1.22;
+ padding:11px 34px 10px 14px;flex:none;min-height:40px;font-size:15px;
+}
+#bubble[data-queue] #close,#bubble[data-finished] #close{right:10px;top:10px;width:40px}
+#bubble[data-queue] #activity-body,#bubble[data-finished] #activity-body{
+ display:block;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+#bubble[data-queue] p{margin:2px 4px 8px;text-align:center;font-size:13px;line-height:1.35;color:#0a3148}
+#bubble[data-queue] #personal{padding:2px 2px 4px;margin:6px 0 0;display:grid;gap:7px;grid-template-columns:minmax(0,1fr)}
+#bubble[data-queue] #personal button{padding:8px 11px;margin:0;line-height:1.23;font-size:14px;min-height:48px;border-radius:13px}
+#bubble[data-queue] #personal small{font-size:12px;margin-top:3px;line-height:1.25;font-weight:550}
+#bubble[data-queue] #personal b{color:inherit;white-space:nowrap;font-size:13px;text-decoration:none}
+#bubble[data-queue] #invite{min-height:42px;padding:7px}
+#bubble[data-queue] #actions:not(:has(button:not([hidden]))){display:none}
+#bubble[data-queue] #actions{flex:none}
+#bubble[data-queue] #admin{margin-top:0}
+#bubble[data-finished] p{margin:10px 8px 14px;text-align:center;font-weight:650;font-size:16px;line-height:1.45}
+#bubble[data-finished] #actions{display:none}
+#bubble[data-finished] header{background:linear-gradient(115deg,#0d405c,#00715f)}
+.ane-spray{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:1;contain:strict}
+.ane-spray i{position:absolute;left:0;top:0;border-radius:65% 35% 60% 40% / 70% 39% 61% 30%;border:1px solid #fff9;
+ box-shadow:inset 2px 2px 2px #ffffff90,0 2px 3px #002d4040}
+@media (max-height:740px),(max-width:460px){
+ #bubble[data-queue]{padding:7px;gap:5px}
+ #bubble[data-queue] header{padding:10px 34px 9px 10px;font-size:14px}
+ #bubble[data-queue] #close{top:8px;right:8px}
+ #bubble[data-queue] #personal{gap:6px}
+ #bubble[data-queue] #personal button{padding:6px 9px;min-height:46px}
+ #bubble[data-queue] #personal small{margin-top:2px}
+}
+@media (max-height:440px){
+ #bubble[data-queue] #personal{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr))}
+ #bubble[data-queue] #actions{flex-shrink:1}
+}
+@media (prefers-reduced-motion:reduce){.ane-spray{display:none}}
+@media (forced-colors:active){#bubble[data-queue],#bubble[data-finished]{background:Canvas}}
 </style>
 <div id="wrap">
 <button id="mascot" type="button" aria-label="ANE, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="ANE · Toque para dicas ou arraste">
@@ -201,9 +245,11 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 </svg></button>
 <section id="bubble" hidden aria-label="Dica da ANE">
 <header></header><button id="close" type="button" aria-label="Fechar dica">×</button>
+<div id="activity-body">
 <p role="status" aria-live="polite"></p>
 <button type="button" id="invite" aria-controls="personal" hidden>Vamos fazer agora?</button>
 <div id="personal" hidden></div>
+</div>
 <div id="actions"><button id="status" type="button" hidden>Minha situação</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">+DICAS</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
 <div id="admin" hidden>Assessor para a equipe</div>
 </section>
