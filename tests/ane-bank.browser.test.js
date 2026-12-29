@@ -26,6 +26,11 @@ test('Banco da ANE · cadastro, edição, rotação e exclusão no celular e com
    await page.click('[data-bank]');
    const d=page.locator('.ane-bank');
    await d.locator('select').selectOption('labels');
+   await page.evaluate(()=>{window.watchBank=App.mountLuna({uid:'editor',mode:'administrator',route:'fi-control',active:()=>true,available:()=>true});});
+   await d.locator('[data-add]').click();
+   await d.getByRole('button',{name:'Cancelar'}).click();
+   assert.equal(await d.getByText(/Falta preencher este campo/).count(),0);
+   await page.evaluate(()=>window.watchBank());
    await d.locator('[data-add]').click();
    await d.locator('textarea').fill('Dica de exemplo.');
    await d.locator('[type=submit]').click();

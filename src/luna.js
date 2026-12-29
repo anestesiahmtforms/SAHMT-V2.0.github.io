@@ -90,7 +90,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(route!=='home'||!valid()||current!==document.body||!available()||document.hidden)return;
   const copy=document.querySelector('.home-welcome__copy[data-week-ready]');
   if(!copy||!firstFooter())return;
-  if(motion.matches||!panel.hidden||drag)return;
+  if(motion.matches||!panel.hidden||drag||priorities().length)return;
   cancelFlight();tone('green');
   flight=injectWeek(host,copy);
  }
@@ -717,6 +717,8 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(!valid()||!available()||!host.isConnected||e.target===host||
      e.type==='focusout'&&e.relatedTarget===host)return;
   const el=e.target;
+  // The bank validates on submit. Cancelling or leaving the empty editor is allowed.
+  if(el.matches?.('.ane-bank textarea')&&e.type!=='invalid')return;
   if(current!==document.body&&!current?.contains(el))return;
   const code=issueFor(el);
   if(code&&e.type!=='input'){

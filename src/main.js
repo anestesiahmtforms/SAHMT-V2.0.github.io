@@ -5699,9 +5699,6 @@ function syncObligationBanner(){
 }
 
 let aneGraTarget,aneGraInbox;
-window.addEventListener('sahmt-gra-completed',event=>{
-  if(aneGraInbox&&aneGraInbox.account===session.user)aneGraInbox.items=aneGraInbox.items.filter(row=>row.cycle!==event.detail?.id);
-});
 async function updateHomeOccurrenceState(isCurrent) {
   const button=document.querySelector('.app-shell--home [data-route="occurrences"]'),uid=session.user?.uid;
   const enabled=()=>folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises');
@@ -6747,6 +6744,9 @@ window.addEventListener('sahmt-backend-status', event => {
   invalidateChecklistSignature('A validação remota está indisponível.');
   void render();
   void updateOutboxStatus();
+});
+window.addEventListener('sahmt-gra-completed',event=>{
+  if(aneGraInbox&&aneGraInbox.account===session.user)aneGraInbox.items=aneGraInbox.items.filter(row=>row.cycle!==event.detail?.id);
 });
 window.addEventListener('sahmt-operational-access-denied', event => {
   if (session.user?.uid !== event.detail?.uid) return;
