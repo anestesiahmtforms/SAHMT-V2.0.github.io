@@ -253,8 +253,39 @@ export function mountOccurrenceFollowup(host,{
     const prepare=body.querySelector('[data-gra-prepare]');
     const inMonth=items=>items.filter(e=>e.formId===formId&&(selectedPeriod===null||(e.registrationPeriod||'')===selectedPeriod));
     function startPreparation(entries){
+      const active=render('Preparo das ocorrências',
+        '<p role="status">Abrindo o preparo…</p><button type="button" class="secondary-button" hidden>Tentar novamente</button>',
+        ()=>records(true));
+      const message=body.querySelector('[role=status]'),retry=body.querySelector('button');
+      let monthOff;
+      try{
+        monthOff=graFolders&&!graFolders.open(graMonthPath(formId,selectedPeriod));
+      }catch{
+        message.textContent='Não foi possível verificar a pasta do mês.';
+        retry.hidden=false;
+        retry.onclick=async()=>{
+          if(!active()||!canInteract()){
+            message.textContent='Reabra o acompanhamento para verificar sua sessão e seu acesso.';
+            return;
+          }
+          retry.disabled=true;
+          message.textContent='Atualizando acesso…';
+          try{
+            await graFolders.load(true);
+            if(!active())return;
+            if(!canInteract()){records(true);return;}
+            startPreparation(entries);
+          }catch{
+            if(active()){
+              message.textContent='Não foi possível atualizar o acesso. Verifique a conexão.';
+              retry.disabled=false;
+            }
+          }
+        };
+        return;
+      }
       prepareGraMonth({
-        getSignal:()=>graController.signal,entries,body,monthOff:graFolders&&!graFolders.open(graMonthPath(formId,selectedPeriod)),period:selectedPeriod,title:getOccurrenceForm(formId).title+' · '+monthLabel(selectedPeriod),
+        getSignal:()=>graController.signal,entries,body,monthOff,period:selectedPeriod,title:getOccurrenceForm(formId).title+' · '+monthLabel(selectedPeriod),
         render:(...args)=>{
           const check=render(...args);
           return ()=>check()&&canInteract();
@@ -286,7 +317,14 @@ export function mountOccurrenceFollowup(host,{
     function showEntries(canEdit=false) {
       if(monthly){
         prepare.hidden=!canEdit||!canInteract();
-        prepare.onclick=()=>{if(current()&&canEdit&&canInteract())startPreparation(found);};
+        prepare.onclick=()=>{
+          if(!current()||!canEdit||!canInteract()){
+            prepare.after(status);
+            status.textContent='Preparo indisponível. Reabra o acompanhamento para verificar sua sessão e seu acesso.';
+            return;
+          }
+          startPreparation(found);
+        };
         refresh.hidden=true;
         shown=found.length;
       }
