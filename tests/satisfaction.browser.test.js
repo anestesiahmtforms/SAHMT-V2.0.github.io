@@ -379,6 +379,9 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
     options:['Pausas com cobertura','Pausas sem cobertura','Reuniões','Treinamento'],
     correct:0,explanation:'No gráfico '+i+', a equipe identificou dificuldade para fazer pausas.'
   }))};
+  const reactions=[];
+  await page.exposeFunction('recordReaction',reaction=>{reactions.push(reaction);});
+  await page.addInitScript(()=>window.addEventListener('sahmt-answer-feedback',e=>window.recordReaction(e.detail)));
   await open();
   await first.click();
   for(let i=0;i<4;i++){
@@ -391,6 +394,7 @@ for(const [engine,width,height] of [[chromium,1280,800],[webkit,375,667],[chromi
     await page.getByRole('radio',{name:i===1?/Reuniões/:/Pausas com cobertura/}).check();
     await click('Confirmar resposta');
     await visible('.sat-answer');
+    assert.deepEqual(reactions,Array.from({length:i+1},(_,j)=>({correct:j!==1})));
     await fits();
     assert.match(await page.locator('.sat-answer').innerText(),i===1?/Você errou/:/Você acertou · 1 ponto/);
     assert.match(await page.locator('.sat-answer').innerText(),/No gráfico/);

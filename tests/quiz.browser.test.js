@@ -36,6 +36,8 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
           }});
       };
       window.clock=0;
+      window.reactions=[];
+      window.addEventListener('sahmt-answer-feedback',e=>window.reactions.push(e.detail));
       window.banner=banners.createQuizBanner(async (action,data)=>{
         window.calls.push([action,data]);
         if(action==='quiz.offer')return {state:'available',durationMs:30000,availableMs:60000,slot:'abc'};
@@ -121,6 +123,7 @@ test('Quiz no celular — menu clínico, importação de banco, horário manual 
     await dialog.getByText(/Acertou! \+1 ponto/).waitFor();
     await dialog.getByText('Gabarito · B · Quatro').waitFor();
     assert.deepEqual(await p.evaluate(()=>window.calls.at(-1)),['quiz.answer',{attempt:'x',choice:1}]);
+    assert.deepEqual(await p.evaluate(()=>window.reactions),[{correct:true}]);
     await button('Fechar').click();
     await p.evaluate(()=>{window.banner.reset();window.showBanner();});
     await button('Vamos começar?').click();

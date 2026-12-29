@@ -29,6 +29,8 @@ for(const engine of [chromium,webkit])test('ANE prioriza o vencimento, repete ap
   await page.clock.runFor(2000);
   const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
   assert.match(await bubble.innerText(),/Prioridade.*Análise de ocorrências.*GRA1C 001.*31\/12\/2026/s);
+  assert.ok(await host.locator('#mascot').evaluate(el=>el.hasAttribute('data-urgent')));
+  assert.equal(await host.locator('#pose').evaluate(el=>getComputedStyle(el).animationName),'none');
   assert.ok(await host.locator('#more').isHidden());
   await host.locator('#close').evaluate(b=>b.click());
   await page.clock.fastForward(299000);
@@ -39,8 +41,45 @@ for(const engine of [chromium,webkit])test('ANE prioriza o vencimento, repete ap
   assert.deepEqual(await page.evaluate(()=>[opens,checks,reads]),[1,1,0]);
   await page.evaluate(()=>{window.tasks=[];window.dispatchEvent(new Event('sahmt-deadlines-changed'));});
   await page.clock.runFor(1000);
+  assert.equal(await host.locator('#mascot').getAttribute('data-urgent'),null);
   await host.locator('#mascot').evaluate(b=>b.click());
   assert.match(await bubble.innerText(),/Confira a data/);
+  await page.evaluate(()=>stopAne());
+ }finally{await browser.close();}
+});
+for(const engine of [chromium,webkit])test('ANE · expressões, ansiedade e retorno ao estado anterior · '+engine.name(),async()=>{
+ const browser=await engine.launch();
+ try{
+  const page=await browser.newPage({viewport:{width:375,height:720},reducedMotion:'no-preference'});
+  await page.clock.install({time:new Date('2026-12-29T12:00Z')});
+  await page.clock.pauseAt(new Date('2026-12-29T12:01Z'));
+  await page.addScriptTag({content:(await withBank()).outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.tasks=[];
+   window.stopAne=Luna.mountLuna({uid:'mood',route:'home',mode:'team',active:()=>true,available:()=>true,
+    personal:()=>({items:tasks})});
+   window.react=correct=>window.dispatchEvent(new CustomEvent('sahmt-answer-feedback',{detail:{correct}}));
+  });
+  const host=page.locator('[data-luna]'),button=host.locator('#mascot');
+  const faces=()=>host.locator('#face>g').evaluateAll(nodes=>nodes.filter(n=>getComputedStyle(n).display!=='none').map(n=>n.id));
+  const bounds=await button.boundingBox();
+  assert.deepEqual(await faces(),['smile']);
+  await button.evaluate(b=>b.click());
+  assert.deepEqual(await faces(),['calm']);
+  await button.evaluate(b=>b.click());
+  await page.evaluate(()=>{tasks.push({id:'g',title:'Ocorrência',priority:true,dueAt:Date.now()+60000,open:()=>{}});
+   window.dispatchEvent(new Event('sahmt-deadlines-changed'));});
+  await page.clock.runFor(2300);
+  assert.deepEqual(await faces(),['alert-face']);
+  assert.equal(await host.locator('#pose').evaluate(el=>getComputedStyle(el).animationName),'ane-urgent');
+  await page.evaluate(()=>react(false));
+  assert.deepEqual(await faces(),['disappointed']);
+  await page.clock.runFor(500);
+  await page.evaluate(()=>react(true));
+  assert.deepEqual(await faces(),['delight']);
+  await page.clock.runFor(3300);
+  assert.deepEqual(await faces(),['alert-face']);
+  assert.deepEqual(await button.boundingBox(),bounds);
   await page.evaluate(()=>stopAne());
  }finally{await browser.close();}
 });
@@ -68,6 +107,7 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   await root.locator('#review').waitFor();
   assert.equal(await root.locator('.jet').count(),1);
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'red');
+  assert.ok(await root.locator('#alarm').isVisible());
   assert.equal(await page.evaluate(()=>requests.length),0);
   assert.equal(await root.locator('#more').textContent(),'+DICAS');
   await root.locator('#more').click();

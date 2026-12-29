@@ -42,6 +42,10 @@ export function createQuizBanner(send, {now = () => performance.now()} = {}) {
       pending = null;
       if (model?.state === 'empty' && action !== 'quiz.offer') model = {state: 'closed'};
       paint();
+      if(action==='quiz.answer'&&view?.current()&&view.dialog.open&&['correct','incorrect'].includes(model?.state)){
+        const win=view.doc.defaultView;
+        win?.dispatchEvent(new win.CustomEvent('sahmt-answer-feedback',{detail:{correct:model.state==='correct'}}));
+      }
     });
   }
 

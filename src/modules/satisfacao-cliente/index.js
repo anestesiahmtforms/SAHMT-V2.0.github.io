@@ -664,8 +664,13 @@ export function mountIndicator(panel,{signal,isCurrent,request,activityButton,at
         });
       }else{
         write('answer',{questionId:q.id,choice},()=>{
+          const result=state.phaseI?.feedback?.at(-1)??state.question;
           draft='';choice=null;reviewAnswer=!!state.phaseI;
           show('participation');
+          if(Number.isInteger(result?.choice)&&Number.isInteger(result.correct)){
+            const win=doc.defaultView;
+            win.dispatchEvent(new win.CustomEvent('sahmt-answer-feedback',{detail:{correct:result.choice===result.correct}}));
+          }
           if(!personal&&!state.phaseI?.next)doc.defaultView.dispatchEvent(new doc.defaultView.Event('communication:activity-completed'));
         });
       }

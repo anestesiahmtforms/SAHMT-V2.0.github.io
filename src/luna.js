@@ -80,6 +80,23 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
  let flight;
  const cancelFlight=()=>{flight?.();flight=null;};
+ let emotionTimer;
+ function resetExpression(){
+  clearTimeout(emotionTimer);
+  delete mascot.dataset.answer;
+  mascot.removeAttribute('aria-description');
+ }
+ window.addEventListener('sahmt-answer-feedback',event=>{
+  const correct=event.detail?.correct;
+  if(typeof correct!=='boolean'||!valid()||!available()||document.hidden)return;
+  // The Quiz repaints its dialog on every answer. Reattach the same mascot first.
+  sync();
+  if(!host.isConnected||!current)return;
+  cancelFlight();resetExpression();
+  mascot.dataset.answer=correct?'right':'wrong';
+  mascot.setAttribute('aria-description',correct?'ANE comemora seu acerto.':'ANE mostra desapontamento. Confira a explicação.');
+  emotionTimer=setTimeout(resetExpression,3200);
+ },{signal});
  function tone(color){
   const label={green:'Orientação',yellow:'Atenção',red:'Erro',blue:'A pedido'}[color];
   wrap.dataset.tone=color;
@@ -431,6 +448,9 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    }
    const alert=situation({...mine(),items:rows});
    const urgent=!trial&&rows.some(row=>urgentActivity(row));
+   mascot.toggleAttribute('data-urgent',urgent);
+   if(panel.hidden&&urgent)tone('yellow');
+   if(panel.hidden&&!urgent&&wrap.dataset.tone==='yellow')tone('green');
    const stamp='pending:'+route+':'+topic+':'+urgent+':'+JSON.stringify(rows.map(r=>[r.id,r.title,r.dueAt,deadlineBand(r)]));
    if(!panel.hidden&&find('header').textContent==='ANE · Atividades pendentes'){
     if(!rows.length){
@@ -493,7 +513,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(examples){examples.hidden=true;preview.hidden=true;}
   clearTimeout(invitations);clearTimeout(reminder);reminder=null;checking?.abort();checking=null;status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;invite.hidden=true;invite.onclick=null;
   cancelFlight();entryTip=false;clearTimeout(arrival);query?.abort();query=null;
-  if(topic)tone('green');
+  if(topic)tone(mascot.hasAttribute('data-urgent')?'yellow':'green');
   panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent=moreLabel;
  }
  let bankJob,bankReady,bank;
@@ -700,6 +720,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    return;
   }
   resizeBanner.disconnect();
+  resetExpression();mascot.removeAttribute('data-urgent');
   lookup?.abort();discovered=[];close();host.remove();current=null;
   if(blocked)return;
   current=parent;topic=next;
@@ -730,6 +751,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   }
  }
  function destroy(){
+  resetExpression();
   clearTimeout(repeatTimer);
   clearTimeout(deadlineTimer);
   scoreJob?.abort();lookup?.abort();close();controller.abort();observer.disconnect();resizeBanner.disconnect();cancelAnimationFrame(raf);host.remove();

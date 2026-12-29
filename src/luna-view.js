@@ -78,6 +78,46 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #liquid{transform-origin:36px 52px}
 
 #face{transform-origin:36px 36px}
+/* The clickable circle stays still. Only the drawing changes posture. */
+#pose,#barrel,#mood,#rod{transform-origin:36px 36px}
+#rod{transform-origin:36px 23px}
+#face>g,#sparkles,#worry{display:none}
+#wrap[data-tone=green] #smile,#wrap[data-tone=yellow] #alert-face,
+#wrap[data-tone=blue] #calm,#wrap[data-tone=red] #alarm{display:block}
+#mascot[data-answer] #face>g{display:none}
+#wrap #mascot[data-answer=right] #delight,#mascot[data-answer=right] #sparkles,
+#wrap #mascot[data-answer=wrong] #disappointed,#mascot[data-answer=wrong] #worry{display:block}
+#mascot[data-answer=right]{--liquid:#3ef0a5}
+#mascot[data-answer=wrong]{--liquid:#ffb858}
+#mascot[data-answer=right] #barrel{transform:rotate(-35deg)}
+#mascot[data-answer=right] #pose{transform:translateY(-2px)}
+#mascot[data-answer=wrong] #barrel{transform:rotate(28deg)}
+#mascot[data-answer=wrong] #rod{transform:rotate(31deg) scaleY(.76)}
+#mascot[data-answer=wrong] #pose{transform:translateY(5px)}
+#mascot[data-answer=wrong] #mood{transform:rotate(10deg) translateY(1px)}
+#mascot[data-urgent]:not([data-answer]) #worry{display:block}
+#mascot[data-answer] .bead{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+ #barrel,#rod,#mood,#pose{transition:transform .28s ease-out}
+ #mascot[data-answer=right] #pose{animation:ane-cheer .84s ease-out}
+ #mascot[data-answer=right] #sparkles{animation:ane-shine 1s ease-in-out 2;transform-origin:36px 36px}
+ #mascot[data-answer=wrong] #pose{animation:ane-sigh .95s ease-in-out}
+ #mascot[data-answer=wrong] #rod{animation:ane-droop .88s ease-out}
+ :host(:not([data-injecting])) #mascot[data-urgent]:not([data-answer]) #pose{animation:ane-urgent 2.6s ease-in-out infinite}
+}
+@keyframes ane-urgent{
+ 0%,32%,100%{transform:none}
+ 5%,18%{transform:translate(-2px,-1.5px) rotate(-7deg)}
+ 11%,24%{transform:translate(2px,-2.5px) rotate(6deg)}
+}
+@keyframes ane-cheer{
+ 0%{transform:none}16%{transform:translateY(3px) scale(1.06,.92)}
+ 42%{transform:translateY(-7px) scale(.97,1.06)}66%{transform:translateY(1px) scale(1.04,.97)}
+ 83%{transform:translateY(-4px)}100%{transform:translateY(-2px)}
+}
+@keyframes ane-shine{0%,100%{transform:scale(.86);opacity:.65}50%{transform:scale(1.08);opacity:1}}
+@keyframes ane-sigh{0%{transform:none}55%{transform:translateY(7px) scaleY(.93)}100%{transform:translateY(5px)}}
+@keyframes ane-droop{0%{transform:none}54%{transform:rotate(45deg) scaleY(.7)}100%{transform:rotate(31deg) scaleY(.76)}}
 .jet{position:absolute;height:0;transform-origin:0 0;pointer-events:none;z-index:4}
 .jet i,.jet b,.jet em{position:absolute;display:block;box-sizing:border-box}
 .jet i{width:100%;height:11px;top:-5.5px;left:0;border:1px solid #fbffff;border-radius:50% 7px 7px 50%;transform-origin:left center;
@@ -97,26 +137,62 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 <div id="wrap">
 <button id="mascot" type="button" aria-label="ANE, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="ANE · Toque para dicas ou arraste">
 <svg viewBox="0 0 72 72" aria-hidden="true">
+ <g id="pose"><g id="barrel">
  <g transform="rotate(35 36 36)" stroke="#092f49" stroke-width="2.2" stroke-linejoin="round">
  <path d="M32 51H40L39 59H33Z" fill="#ffad43"/><path d="M36 59V66" stroke="white" stroke-linecap="round"/>
  <rect x="25.5" y="24" width="21" height="30" rx="4" fill="#eafaff"/>
  <rect id="liquid" x="26.6" y="30" width="18.8" height="22" rx="1.4" stroke="none"/>
  <g id="plunger">
+  <g id="rod">
   <rect x="32.7" y="4" width="6.6" height="24" fill="#a3edff" stroke-width="1.6"/>
   <path d="M35 6V27" stroke="white" stroke-width="1.3"/>
   <rect x="25" y="1" width="22" height="5.2" rx="2.6" fill="#ffb13a" stroke-width="1.7"/>
+  </g>
   <rect x="27" y="27" width="18" height="3.5" rx="1.5" fill="#154e69" stroke="none"/>
  </g>
  <rect x="21.5" y="22" width="29" height="4.6" rx="2.3" fill="#c2f7ff" stroke-width="1.6"/>
  <path d="M28.5 30V49" stroke="white" stroke-opacity=".75" stroke-linecap="round"/>
- <path d="M45 31h-4m4 4h-2m2 4h-4m4 4h-2m2 4h-4" stroke="#126380" stroke-width="1.1"/>
+ <path d="M45 31h-2m2 4h-1m1 4h-2m2 4h-1m1 4h-2" stroke="#126380" stroke-width="1" opacity=".55"/>
  </g>
- <g id="face">
-  <path d="M29 40h1m10 0h1" stroke="#ff938e" stroke-width="2.5" stroke-linecap="round"/>
-  <g fill="#052342" stroke="#fff" stroke-width=".7"><ellipse cx="31" cy="36" rx="2.1" ry="2.9"/><ellipse cx="39" cy="36" rx="2.1" ry="2.9"/></g>
-  <path d="M32 41Q35 45 38 41" stroke="#10344b" stroke-width="1.8" stroke-linecap="round" fill="none"/>
  </g>
+ <g id="mood"><g id="face" stroke="#09283d" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-width="2.1">
+  <g id="smile">
+   <path d="M28 40h2m10 0h2" stroke="#ff908b" stroke-width="2.8"/>
+   <g fill="#07233b" stroke="white" stroke-width="1"><ellipse cx="31" cy="35" rx="2.5" ry="3.4"/><ellipse cx="40" cy="35" rx="2.5" ry="3.4"/></g>
+   <path d="M31 40Q35.5 47 40 40"/>
+  </g>
+  <g id="calm">
+   <path d="M28 35q3 4.5 6 0m3 0q3 4.5 6 0M33 41q2.5 2.4 5 0"/>
+   <path d="M28 40h2m11 0h2" stroke="#ffd2bf"/>
+  </g>
+  <g id="alert-face">
+   <path d="M28 31l5-1m5 1.5 5-1" stroke-width="1.8"/>
+   <g fill="#fff" stroke-width="1.2"><circle cx="31" cy="35.8" r="3.7"/><circle cx="40" cy="35.8" r="3.7"/></g>
+   <path d="M32 35v1m9-1v1" stroke-width="3.7"/><ellipse cx="35.5" cy="43" rx="2" ry="2.4" fill="#09283d" stroke="none"/>
+   <path d="M17 21l1 7m.8 5v.1" stroke="#ffe568" stroke-width="3.8"/>
+  </g>
+  <g id="alarm">
+   <path d="M26 32l6-3m7 0 6 3"/>
+   <g fill="#fff" stroke-width="1.3"><circle cx="30.5" cy="36" r="4.4"/><circle cx="40.5" cy="36" r="4.4"/></g>
+   <path d="M31 36h.1m9 0h.1" stroke-width="3.3"/>
+   <path d="M30 46q5.5-11 11 0q-5 3-11 0" fill="#461b32" stroke="#461b32"/>
+   <path d="M33 46q2.5-2 5 0" stroke="#ffadb6"/>
+   <path d="M19 27q-6 7 0 8q6-1 0-8" fill="#78dfff" stroke="white" stroke-width="1.2"/>
+  </g>
+  <g id="delight">
+   <path d="M28 36q3-7 6 0m4 0q3-7 6 0" stroke-width="2.7"/>
+   <path d="M29 39h14q-1 9-7 9t-7-9" fill="#182943" stroke-width="1.3"/>
+   <path d="M32 39.7h8" stroke="#fff"/><path d="M33 46q3-3 6 0" stroke="#ff8689" stroke-width="2.5"/>
+  </g>
+  <g id="disappointed">
+   <path d="M27 34q4 0 6-4m5 0q2 4 6 4M28 37q3 3 5 0m5 0q3 3 5 0M32 45q4-5 8 0"/>
+   <path d="M28 40q-4 5 0 6q4-1 0-6" fill="#74d9ff" stroke="white" stroke-width="1"/>
+  </g>
+ </g></g>
+ <path id="sparkles" fill="#ffdf59" stroke="#fff4ae" d="M16 12l2.4 6.5L25 21l-6.6 2.4L16 30l-2.4-6.6L7 21l6.6-2.5zM56 33l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM53 10l1.4 3.6L58 15l-3.6 1.4L53 20l-1.4-3.6L48 15l3.6-1.4z"/>
+ <path id="worry" d="M49 47l6 4m-8 0 4 6m-7-4 1 5" fill="none" stroke="#fff0bc" stroke-linecap="round" stroke-width="2.6"/>
  <path d="M19 62q-6 7 0 8q6-1 0-8" class="bead"/>
+ </g>
 </svg></button>
 <section id="bubble" hidden aria-label="Dica da ANE">
 <header></header><button id="close" type="button" aria-label="Fechar dica">×</button>
