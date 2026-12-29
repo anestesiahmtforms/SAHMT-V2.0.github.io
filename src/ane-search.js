@@ -26,7 +26,7 @@ export function matchAne(entries,query){
  const words=tokens(query).slice(0,10);
  if(!words.length)return [];
  return entries.flatMap(item=>{
-  const label=normalize(item.title),index=tokens([label,item.group,item.terms||''].join(' '));
+  const label=normalize(item.title),index=tokens([label,item.group,item.terms||'',item.text||''].join(' '));
   let rank=label===normalize(query)?40:0;
   for(const word of words){
    const score=label.split(' ').includes(word)?9:index.includes(word)?6:index.some(s=>s.startsWith(word))?4:
@@ -41,14 +41,50 @@ export function matchAne(entries,query){
 export function attachSearch({find,search,valid,close,position,start,activities}){
  const box=find('#search-pane'),input=find('#search-input'),list=find('#matches'),message=find('#search-count');
  let generation=0,entries=[],note='',reading=false;
+ let scan=null,done=0,failed=0,total=0;
  function clear(){
+  scan?.abort();scan=null;done=failed=total=0;
   generation++;entries=[];note='';reading=false;box.hidden=true;box.querySelector(':scope > button')?.remove();input.hidden=false;input.value='';list.replaceChildren();message.textContent='';
  }
- function render(){
+ function render(keep=false){
+  const scroll=keep===true?list.scrollTop:0;
   list.replaceChildren();
   const results=matchAne(entries,input.value);
+  const words=tokens(input.value);
+  const docs=entries.filter(item=>item.extract);
+  if(words.length&&docs.length&&!scan){
+   const deeper=document.createElement('button');
+   deeper.type='button';deeper.textContent='Pesquisar também no texto dos documentos';
+   deeper.onclick=()=>{
+    const controller=scan=new AbortController();
+    total=docs.length;
+    let cursor=0;
+    async function worker(){
+     while(cursor<total&&scan===controller&&valid()){
+      const doc=docs[cursor++];
+      let pages;
+      try{pages=await doc.extract(controller.signal);}catch{}
+      if(scan!==controller||!valid())return;
+      if(pages)doc.sections=pages;else failed++;
+      done++;
+      if(!reading&&(done===total||done%8===0))render(true);
+     }
+    }
+    render();void worker();void worker();
+   };
+   list.append(deeper);
+  }
+  if(words.length&&scan)for(const doc of docs){
+   const section=doc.sections?.find(p=>words.every(w=>p.fold.includes(w)));
+   if(!section)continue;
+   const start=Math.max(0,section.fold.indexOf(words[0])-60);
+   const hit={...doc,section:section.index,group:'Seção '+(section.index+1)+' · '+(section.title||'')+' — '+(start?'…':'')+section.text.slice(start,start+185)+(section.text.length>start+185?'…':'')};
+   const i=results.findIndex(r=>r.key===doc.key);
+   if(i<0)results.push(hit);else results[i]=hit;
+  }
   message.textContent=!input.value.trim()?'Digite um tema ou palavra.':!results.length?'Nenhum resultado disponível.':results.length+(results.length===1?' resultado':' resultados');
   message.textContent+=note;
+  if(scan)message.textContent+=' · '+done+'/'+total+' documentos verificados'+(failed?' · '+failed+' indisponíveis':'');
   for(const item of results){
    const b=document.createElement('button'),label=document.createElement('span'),group=document.createElement('small');
    b.type='button';label.textContent=item.title;group.textContent=item.group+'  ›';b.append(label,group);
@@ -70,15 +106,18 @@ export function attachSearch({find,search,valid,close,position,start,activities}
      back.type='button';back.textContent='Voltar aos resultados';
      message.textContent=item.title;
      if(pages){
-      for(const page of pages){
+      for(const [index,page] of pages.entries()){
        const frame=document.createElement('iframe');
        frame.setAttribute('sandbox','');frame.referrerPolicy='no-referrer';frame.title=page.title;
-       frame.srcdoc=page.body;article.append(frame);
+       frame.srcdoc=page.body;
+       const heading=document.createElement('strong');heading.textContent=(index+1)+' · '+page.title;
+       article.append(heading,frame);
       }
      }else article.textContent=item.text;
      reading=true;article.tabIndex=0;
      list.replaceChildren(article);list.scrollTop=0;input.hidden=true;
      box.append(back);article.focus();position();
+     if(item.section!=null)article.querySelectorAll('strong')[item.section]?.scrollIntoView({block:'start'});
      back.onclick=()=>{reading=false;back.remove();input.hidden=false;render();input.focus();};
      return;
     }
@@ -94,7 +133,7 @@ export function attachSearch({find,search,valid,close,position,start,activities}
    };
    list.append(b);
   }
-  list.scrollTop=0;position();
+  list.scrollTop=scroll;position();
  }
  input.oninput=render;
  find('#search').onclick=async()=>{
