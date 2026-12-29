@@ -6236,7 +6236,7 @@ async function render() {
       }
       const [{mountFiControl},{fiControlRequest}]=await Promise.all([import('./fi-control-ui.js'),import('./fi-control-client.js'),import('./fi-control.css')]);
       if(!isCurrent())return;
-      const request=(action,input)=>fiControlRequest(action,input,uid,{pilot});
+      const request=(action,input,signal)=>fiControlRequest(action,input,uid,{pilot,signal});
       const host=document.querySelector('#fi-control-content');
       if(!searchOnly&&!pilot&&['pastas','funcional'].includes(location.hash.split('/')[2])){
         navigate('management-hub');return;

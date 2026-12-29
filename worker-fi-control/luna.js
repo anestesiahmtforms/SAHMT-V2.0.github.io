@@ -1,3 +1,4 @@
+import {readBank,remember} from './ane-bank.js';
 import {topics,issues,participantTip} from '../src/luna-topics.js';
 import {fiError} from './store.js';
 import {recordUsage} from './ane-usage.js';
@@ -7,14 +8,18 @@ export async function advise({actor,input,guard,budget,model,store,enabled=true,
  if(!actor?.uid)throw fiError('FI_FORBIDDEN',403);
  const {topic,issue}=input;
  if(Object.keys(input).length!==2||typeof topic!=='string'||typeof issue!=='string'||
-    !Object.hasOwn(topics,topic)||!Object.hasOwn(issues,issue))throw fiError('FI_INPUT_INVALID',400);
+    !Object.hasOwn(topics,topic)||(issue!=='bank'&&!Object.hasOwn(issues,issue)))throw fiError('FI_INPUT_INVALID',400);
  if(!await guard.assertOpen('assessor'))throw fiError('FI_NOT_READY');
  // Only enumerated prompt keys and participant-safe generic output. No clinical input.
- const key='ane-luna-v1-'+topic+'-'+issue;
+ const bank=store?await readBank(store,topic):null;
+ if(issue==='bank'){
+  await guard.recheck();
+  return {items:bank?.items||[]};
+ }
  const stats={start:now(),requests:1};
  let usage,ticket;
  try{
-  const cached=await store?.get('fiAiRuns',key).catch(()=>null);
+  const cached=bank?.recent[issue];
   if(cached?.at<=now()&&now()-cached.at<week&&cached.tip&&participantTip(cached.tip,topic)===cached.tip){
    await guard.recheck();
    stats.hits=1;
@@ -31,7 +36,7 @@ export async function advise({actor,input,guard,budget,model,store,enabled=true,
   if(typeof tip!=='string'||!tip.trim()||tip.length>280||/https?:|www\.|@|[<>]/i.test(tip))throw Error();
   await guard.recheck();
   const clean=participantTip(tip,topic),at=now();
-  if(store)await store.transaction(tx=>tx.set('fiAiRuns',key,{at,tip:clean})).catch(()=>{});
+  if(store&&!await remember(store,topic,issue,clean,at))throw fiError('FI_NOT_READY');
   return {tip:clean,expiresAt:at+week};
  }catch(error){
   if(!stats.paused)stats.failed=1;

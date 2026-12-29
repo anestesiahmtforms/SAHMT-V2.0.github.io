@@ -2,6 +2,7 @@ import {graActions,graRequest} from './gra.js';
 import {readPolicy,changeParticipation} from './participation.js';
 import {functionalOnly,participationBlocked} from '../src/activity-eligibility.js';
 import {planningActions} from './indicator-planning.js';
+import {manageBank} from './ane-bank.js';
 import {advise} from './luna.js';
 import {createAiBudget,createGraBudget} from './fi-ai-budget.js';
 import {homeHighlight} from './weekly-highlight.js';
@@ -170,8 +171,9 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    }finally{requestFetch.reserve(2);await lease.finish().catch(()=>{});requestFetch.reserve(0);}
   }
   return {async dispatch(actor,action,input,receivedAt,quizWindow,client={}){
-   if(action==='advisor.control'){
+   if(action==='advisor.control'||action==='advisor.bank'){
     if(!isAdmin(actor)||actor.participantOnly||pilot)throw fiError('FI_FORBIDDEN',403);
+    if(action==='advisor.bank')return manageBank(rt.store,input);
     return advisorControl(rt.store,input);
    }
    if(action==='advisor.tip')return advise({actor,input,guard:rt.folders(false),model:modelProvider,store:rt.store,

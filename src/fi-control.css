@@ -258,3 +258,12 @@
 .fi-planning-form fieldset > button { margin-top: .7rem; }
 .fi-planning-form p { margin: 0; overflow-wrap: anywhere; }
 .fi-planning-form [data-planning-preview] { margin-top: .6rem; }
+
+dialog.ane-bank {width:min(94vw,36rem)}
+.ane-bank > h2 {background:linear-gradient(110deg,#103f67,#087569);color:white;border-radius:14px;padding:14px}
+.ane-bank article,.ane-bank .sahmt-banner-body form {padding:14px;background:white;border:1px solid #c9dce3;border-radius:14px}
+.ane-bank :is(article,form) > div {display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ane-bank :is(article,form) button {flex:1;padding:8px}
+.ane-bank p {margin:0;white-space:pre-wrap;text-align:left;line-height:1.45}
+.ane-bank :is(select,textarea) {width:100%;box-sizing:border-box;padding:10px;border:1px solid #91b5c4;border-radius:9px;background:white;color:#153f58;font:inherit;font-size:16px}
+.ane-bank [hidden] {display:none!important}

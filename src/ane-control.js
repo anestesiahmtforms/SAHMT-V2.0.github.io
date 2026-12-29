@@ -1,3 +1,4 @@
+import {openBank} from './ane-bank.js';
 import {sessionCounters} from './ane-reads.js';
 // The control is mounted only on the Administrator menu, never in team mode.
 export function openAneControl(host,request,current){
@@ -7,9 +8,11 @@ export function openAneControl(host,request,current){
  dialog.innerHTML='<h2 id="ane-control-title">ANE · Dicas adicionais</h2>'+
   '<div class="sahmt-banner-body"><p role="status">Consultando…</p>'+
   '<button class="sahmt-menu-button" type="button" hidden></button><p>As dicas já disponíveis, os alertas e os atalhos continuam funcionando com a geração pausada.</p>'+
+  '<button type="button" class="secondary-button" data-bank>Banco de dicas</button>'+
   '<section aria-label="Uso nos últimos sete dias"></section></div>'+
   '<footer><form method="dialog"><button class="secondary-button">Voltar</button></form></footer>';
  const status=dialog.querySelector('[role=status]'),toggle=dialog.querySelector('.sahmt-menu-button'),body=dialog.querySelector('section');
+ dialog.querySelector('[data-bank]').onclick=()=>openBank(dialog,request,current);
  async function load(input={}){
   if(!current()||!dialog.open)return;
   toggle.disabled=true;

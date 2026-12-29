@@ -459,6 +459,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  }
  window.addEventListener('sahmt-deadlines-changed',schedulePersonal,{signal});
  function close(keepTrial=false){
+  bankJob?.abort();bankJob=null;bankReady=null;bank=null;
   maintenanceJob?.abort();maintenanceJob=null;
   delete panel.dataset.maintenance;
   if(keepTrial!==true)stopTrial();
@@ -469,13 +470,41 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(topic)tone('green');
   panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent=moreLabel;
  }
+ let bankJob,bankReady,bank;
+ const emptyBank='Ainda não há dicas nesta área.';
+ async function loadBank(alerts){
+  const job=bankJob=new AbortController(),area=topic;
+  const live=()=>bankJob===job&&valid()&&available()&&area===topic&&!panel.hidden;
+  const timer=setTimeout(()=>job.abort(),10000);
+  try{
+   const data=await request({topic:area,issue:'bank'},job.signal);
+   if(!live()||job.signal.aborted)return;
+   if(!Array.isArray(data?.items))throw Error();
+   const items=data.items.filter(tip=>typeof tip==='string'&&tip.trim());
+   const start=(prefs.positions.get(area)||0) % (items.length||1);
+   bank=items.slice(start).concat(items.slice(0,start));
+   if(issue==='tip'&&!alerts&&!summarized){
+    prefs.positions.set(area,start+1);
+    find('p').textContent=bank[0]||emptyBank;
+    position();
+   }
+   for(const [key,value] of prefs.tips){
+    if(key.startsWith(area+':')&&!items.includes(value.tip))prefs.tips.delete(key);
+   }
+  }catch{
+   if(live()&&issue==='tip'&&!alerts&&!summarized){
+    find('p').textContent='Não foi possível consultar as dicas desta área.';
+    position();
+   }
+  }finally{clearTimeout(timer);}
+ }
  function show(code='tip',target=null,manual=false,alerts=null){
   if(!valid()||document.hidden||!host.isConnected||(!manual&&(!available())))return;
   close();issue=code;field=target;
   const enabled=available();
-  reminders=enabled&&code==='tip'&&(topic!=='schedule'||route==='schedule')?teamTipOrder(topic,prefs.positions):[];
+  reminders=!request&&enabled&&code==='tip'&&(topic!=='schedule'||route==='schedule')?teamTipOrder(topic,prefs.positions):[];
   tone(manual?'blue':code==='tip'?'green':['required','year'].includes(code)?'yellow':'red');
-  find('p').textContent=!enabled?'O assessor está desativado para a equipe.':code==='tip'?(reminders[0]||topics[topic][1]):guidance(code,target);
+  find('p').textContent=!enabled?'O assessor está desativado para a equipe.':code==='tip'?(request?'Consultando dicas…':reminders[0]||topics[topic][1]):guidance(code,target);
   if(alerts){
    // +DICAS starts with the local rotation instead of repeating the maintenance summary.
    summarized=true;summary.hidden=!readSummary;
@@ -505,6 +534,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   panel.hidden=false;mascot.setAttribute('aria-expanded','true');position();
   if(!motion.matches)flight=injectBubble(host,panel);
   entryTip=!manual&&!alerts&&code==='tip';
+  if(enabled&&request&&code==='tip'&&!alerts)bankReady=loadBank(false);
   panel.scrollTop=0;
   if(!manual)scheduleInvitations();
  }
@@ -535,7 +565,8 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   };
   const [,first,...others]=reminders;
   const advance=()=>{
-   const candidates=first
+   const rotation=bank||[];
+   const candidates=request?rotation:first
     ?[first,prefs.tips.get(token)?.tip||guidance[0],...others,...guidance,topics[topic][1],reminders[0]]
     :[prefs.tips.get(token)?.tip,...guidance].filter(Boolean);
    const previous=find('p').textContent;
@@ -543,7 +574,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
     const next=candidates[offset++%candidates.length];
     if(next!==previous)return next;
    }
-   return topics[topic][1];
+   return request?(rotation[0]||(bank?emptyBank:'Não foi possível consultar as dicas desta área.')):topics[topic][1];
   };
   try{
    if(report){
@@ -553,11 +584,20 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
     if(job.signal.aborted)throw Error();
     if(result){summary.hidden=false;display(result);return;}
    }
-   // First offer a team reminder, then alternate with the optional service tip.
-   if(!prefs.tips.has(token)&&offset===(first?1:0)){
+   if(request){
+    bankReady??=loadBank(true);
+    await untilClosed(bankReady);
+    if(!bank)bankReady=null;
+    if(!current()||job.signal.aborted)return;
+   }
+   // Offer a saved reminder before asking for an optional generated suggestion.
+   if(bank&&!prefs.tips.has(token)&&offset===(bank.length>1?2:0)){
     const response=await untilClosed(request({topic,issue},job.signal));
     if(!current()||job.signal.aborted||typeof response?.tip!=='string'||!response.tip.trim())throw Error();
-    prefs.tips.set(token,{tip:participantTip(response.tip,topic),expiresAt:Math.min(Date.now()+604800000,response.expiresAt||Date.now()+604800000)});
+    const clean=participantTip(response.tip,topic);
+    if(clean!==response.tip)throw Error();
+    if(bank&&!bank.includes(clean))bank.splice(offset,0,clean);
+    prefs.tips.set(token,{tip:clean,expiresAt:Math.min(Date.now()+604800000,response.expiresAt||Date.now()+604800000)});
    }
    display(advance());
   }catch{
