@@ -37,6 +37,9 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   assert.equal(await page.inputValue('input'),'-733');
   const b=await root.locator('section').boundingBox();
   assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=width&&b.y+b.height<=800);
+  const box=await page.locator('dialog').boundingBox();
+  const outside=b.x+b.width<=box.x||b.x>=box.x+box.width||b.y+b.height<=box.y||b.y>=box.y+box.height;
+  assert.ok(outside,'ANE fora do banner em '+width+'px');
   await root.locator('#review').click();
   assert.ok(await root.locator('#bubble').isVisible());
   assert.equal(await page.evaluate(()=>document.activeElement.tagName),'INPUT');

@@ -104,19 +104,48 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  }
  const clamp=(v,max)=>Math.max(8,Math.min(v,max));
  function position(){
-  const x=clamp(prefs.x??(route==='home'?12:innerWidth-64),innerWidth-62);
+  let x=clamp(prefs.x??(route==='home'?12:innerWidth-64),innerWidth-62);
   let y=clamp(prefs.y??(route==='home'&&current===document.body?16:Math.round(innerHeight*.65)),innerHeight-65);
-  if(field?.isConnected&&!panel.hidden){
-   const r=field.getBoundingClientRect();
-   y=r.top>innerHeight-r.bottom?clamp(r.top-68,innerHeight-65):clamp(r.bottom+10,innerHeight-65);
+  const target=field?.isConnected&&!panel.hidden?field:null;
+  const r=target?.getBoundingClientRect();
+  let above=r?r.top>innerHeight-r.bottom:y>innerHeight/2;
+  if(r)y=above?clamp(r.top-68,innerHeight-65):clamp(r.bottom+10,innerHeight-65);
+  const gap=34;
+  let left;
+  if(!panel.hidden){
+   const banner=current!==document.body?current:
+    target?.closest('[data-banner],.banner,[class$="-banner"],.module-view,form')||
+    document.querySelector('.module-view:not([hidden]),.main-content');
+   const box=banner?.getBoundingClientRect();
+   panel.style.removeProperty('width');
+   const width=panel.offsetWidth;
+   left=clamp(x+27-width/2,innerWidth-width-8);
+   if(box?.width&&box.height&&!drag&&box.right>0&&box.left<innerWidth&&box.bottom>0&&box.top<innerHeight){
+    const before=box.left-20,after=innerWidth-box.right-20;
+    const side=x<innerWidth/2?before:after;
+    const fits=Math.min(width,256);
+    if(Math.max(before,after)>=fits){
+     const useLeft=side>=fits?x<innerWidth/2:before>after;
+     const w=Math.min(width,useLeft?before:after);
+     panel.style.width=w+'px';
+     left=useLeft?Math.min(left,box.left-12-w):Math.max(left,box.right+12);
+     x=Math.max(left,Math.min(x,left+w-54));
+    }else{
+     // Keep the tail attached and leave room for the actions on short screens.
+     const top=box.top-20,bottom=innerHeight-box.bottom-20;
+     const needed=Math.min(180,panel.scrollHeight+4);
+     if(Math.max(top,bottom)>=needed){
+      above=top>=needed&&(bottom<needed||top>=bottom);
+      y=above?box.top-12+gap:box.bottom+12-gap-54;
+      y=clamp(y,innerHeight-65);
+     }
+    }
+   }
   }
   host.style.setProperty('--lx',x+'px');host.style.setProperty('--ly',y+'px');
   if(panel.hidden)return;
-  const above=field?.isConnected?field.getBoundingClientRect().top>innerHeight-field.getBoundingClientRect().bottom:y>innerHeight/2;
-  const gap=34;
-  const left=clamp(x+27-panel.offsetWidth/2,innerWidth-panel.offsetWidth-8);
   const edge=above?-gap:54+gap;
-  host.style.setProperty('--bh',Math.max(90,(above?y:innerHeight-y-54)-gap-12)+'px');
+  host.style.setProperty('--bh',Math.max(24,(above?y:innerHeight-y-54)-gap-8)+'px');
   host.style.setProperty('--bx',left-x+'px');
   host.style.setProperty('--by',(above?edge-panel.offsetHeight:edge)+'px');
   // The tail stays anchored to the mascot when the message scrolls or flips.
