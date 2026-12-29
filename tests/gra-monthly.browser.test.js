@@ -54,6 +54,7 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
   const entries=['2026-12','2027-01','2026-12','2026-11','2026-12'].map((registrationPeriod,i)=>({
     registrationPeriod,analysisClosed:i===1,id:'id'+i,formId:i===3?'F08':'F03',origin:'app',sequence:i+1
   }));
+  Object.assign(entries[1],{resultAt:Date.parse('2027-01-16T02:05:00Z'),acknowledgedAt:Date.parse('2027-01-16T03:20:00Z')});
   let saved={version:0,parts:[]};
   window.policy={version:0,disabled:[],months:[]};
   const graFolders=window.followup.createGraFolderControls({admin:()=>true,current:()=>true,request:async(action,input)=>{
@@ -85,7 +86,7 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
       if(action==='publishMonth'){
        if(!window.retryPublish){window.retryPublish=true;throw Error('FI_STORE_UNAVAILABLE');}
        window.published=input.parts.map(p=>p.ids);
-       for(const ids of window.published)for(const id of ids)Object.assign(entries.find(e=>e.id===id),{analysisStarted:true,gra:{ids,id:ids[0],protocols:ids}});
+       for(const ids of window.published)for(const id of ids)Object.assign(entries.find(e=>e.id===id),{analysisStarted:true,resultAt:0,acknowledgedAt:0,gra:{ids,id:ids[0],protocols:ids}});
        return {ok:true,count:input.parts.length};
       }
       if(action==='open')return {...draft(input.id),period:'2026-12',protocols:[input.id],responses:[]};
@@ -153,6 +154,9 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await page.locator('[data-followup-record="id2"]:enabled').waitFor();
  assert.deepEqual(await page.evaluate(()=>window.published),[['id0','id2'],['id4']]);
  assert.equal(await page.locator('[data-followup-record]:enabled').count(),3);
+ for(const text of await page.locator('[data-followup-record]').allTextContents()){
+  assert.doesNotMatch(text,/1969|Resultado ·|Sua ciência ·/i);
+ }
  await page.locator('[data-followup-record="id2"]').click();
  await page.getByText('Analyse id0').waitFor();
  assert.equal(await page.locator('input[type=radio]').count(),3);
@@ -161,6 +165,9 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await page.locator('[data-followup-back]').click();
  await page.locator('[data-gra-month="2027-01"]').click();
  await page.locator('[data-followup-record="id1"]').waitFor();
+ const finished=await page.locator('[data-followup-record="id1"]').textContent();
+ assert.match(finished,/Resultado · 15\/01\/2027 às 23:05/);
+ assert.match(finished,/Sua ciência · 16\/01\/2027 às 00:20/);
  assert.equal(await page.locator('[data-followup-record]').count(),1);
  await page.evaluate(async()=>{
   const host=document.querySelector('#root');

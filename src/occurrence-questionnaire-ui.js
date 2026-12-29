@@ -596,8 +596,9 @@ export function mountOccurrenceQuestionnaire(host,options) {
       if(questions) {
         interaction.hidden=!canEdit||!!entry.responsesClosedAt||entry.analysisClosed===true;
         if(published.hasDocument&&!entry.analysisClosed){
-          documentHost.innerHTML='<p><strong>Prazo de resposta</strong> '+escape(graDeadlineLabel(published.responsesUntil))+
-            ' (horário de Brasília)</p><div data-download></div>';
+          const deadline=graDeadlineLabel(published.responsesUntil);
+          documentHost.innerHTML=(deadline?'<p><strong>Prazo de resposta</strong> '+escape(deadline)+
+            ' (horário de Brasília)</p>':'')+'<div data-download></div>';
           mountGraDocumentDownload(documentHost.querySelector('[data-download]'),{repository,uid,entry,stage:'preparation',current:isCurrent});
           interaction.querySelector('[data-interaction-edit]').hidden=true;
           interaction.querySelector('[data-interaction-close]').textContent='ENCERRAR INTERAÇÃO';

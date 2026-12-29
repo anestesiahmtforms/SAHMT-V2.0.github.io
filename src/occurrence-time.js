@@ -5,7 +5,8 @@ const formatter = new Intl.DateTimeFormat('pt-BR', {
 export function occurrenceTime(value) {
   const ms = value?.toMillis?.() ?? (value instanceof Date ? value.getTime()
     : Number.isFinite(value?.seconds) ? value.seconds * 1000 : value);
-  if (!Number.isFinite(ms) || !Number.isFinite(new Date(ms).getTime())) return '';
+  // Pending results and acknowledgements use 0, not a recorded instant.
+  if (!Number.isFinite(ms) || ms <= 0 || !Number.isFinite(new Date(ms).getTime())) return '';
   return formatter.format(ms).replace(', ', ' às ') + ' (Brasília)';
 }
 

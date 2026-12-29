@@ -181,7 +181,7 @@ export function mountGraFinalDocumentTools(host,{entry,repository,uid,current,re
   });
 }
 
-export function graDeadlineLabel(ms){return formatDisplayDateTime(new Date(ms));}
+export function graDeadlineLabel(ms){return Number.isFinite(ms)&&ms>0?formatDisplayDateTime(ms):'';}
 
 export function mountGraManagerAccess(host,{repository,uid,current}) {
   host.innerHTML='<button class="secondary-button" type="button">ACESSO DE GESTORES ÀS GRAs</button>'+
