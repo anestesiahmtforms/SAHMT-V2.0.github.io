@@ -1,7 +1,7 @@
 import {graProtocolHeading,graProtocolLabel,renderGraEvent} from './gra-event-ui.js';
 import {formatDisplayDate} from './date-format.js';
 
-export function openGra({entry,request,render,body,back,changed,canInteract}){
+export function openGra({entry,request,render,body,back,changed,canInteract,returnToAne}){
  const id=entry.gra.id;
  let current,root,status,busy=false,serial=0;
  function screen(title,previous=back){
@@ -28,6 +28,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
    const result=await request(action,{id,...input});
    if(valid()&&!['prepare','generate','open'].includes(action)){
     if(action==='vote'||action==='ack')window.dispatchEvent(new CustomEvent('sahmt-gra-completed',{detail:{id}}));
+    if(returnToAne&&(action==='vote'||action==='ack')){returnToAne();return;}
     changed();
    }
    if(valid()){status.textContent='';done(result);}
@@ -66,6 +67,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
    add('strong',c.compromisso);
    add('p',c.responded?'Sua participação foi registrada.':c.closedAt?'Interações encerradas.':'Consulta disponível.');
   }
+  if(entry.initialPhase)return;
   const available=c.releasedAt||c.manager&&c.result;
   const nextPhase=button('FASE II – PLANO DE AÇÃO E RESULTADOS',()=>second(c),c.ackAt?'green':available?'yellow':'red');
   nextPhase.disabled=!available;
@@ -96,7 +98,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
  }
  function refresh(fn){screen('Análise de ocorrências');run('open',{},fn);}
  function second(c){
-  screen('Fase II · Plano de ação e resultados',load);
+  screen('Fase II · Plano de ação e resultados',entry.initialPhase==='II'?back:load);
   if(c.protocols.length>1)graProtocolHeading(add,c.protocols,c.period);
   const v=c.votes,r=c.result;
   add('h4','Ação 1 · Comprometimento e propostas da equipe');add('p',r.acao1);

@@ -2104,7 +2104,7 @@ async function loadModule(route) {
       const connectionReady = () => current() && navigator.onLine && !session.offline && !session.validatingProfile &&
         !onlineValidationRequired && !isOfflineRuntimeForced();
       const pendingAnalysis=aneGraTarget?.uid===requestUid&&aneGraTarget.mode===session.accountMode&&aneGraTarget.until>Date.now()
-        ?aneGraTarget:null;
+        ?{...aneGraTarget,returnToAne:()=>{if(current()&&currentRoute()==='occurrences')void navigate('home');}}:null;
       aneGraTarget=null;
       const cleanup = mountOccurrenceModule(content,{uid:requestUid,pendingAnalysis,displayName:session.profile?.displayName||session.user?.displayName||'Usuário',
         auth,db,permissions:{...session.profile.permissions,occurrencesWrite:true},isCurrent:viewCurrent,connectionReady,onReconnect:()=>connectionRecovery.recover('manual'),

@@ -393,7 +393,7 @@ export function mountOccurrenceFollowup(host,{
     void load();
   }
 
-  async function openDetail(entry,editor,current) {
+  async function openDetail(entry,editor,current,returnToAne) {
     if(entry.origin!=='app'){detail(entry,editor,entry);return;}
     const canEdit=await editor;
     if(!current())return;
@@ -402,7 +402,7 @@ export function mountOccurrenceFollowup(host,{
           graController=new AbortController();
           return graRequest(action,input,graController.signal);
         },render,body,canInteract,
-        changed:()=>{overview=null;onChainChanged?.();},back:()=>records(true)});
+        changed:()=>{overview=null;onChainChanged?.();},returnToAne,back:returnToAne||(()=>records(true))});
     }
     if(!canEdit){detail(entry,editor,entry);return;}
     const pending=render(occurrenceProtocol(entry),'<p role="status">Abrindo ocorrência…</p>',()=>records(true));
@@ -562,7 +562,7 @@ export function mountOccurrenceFollowup(host,{
       :Promise.resolve(false);
     dialog.showModal();
     if(target&&origin==='app'){
-      const current=render('Análise de ocorrências','<p role="status">Conferindo sua participação…</p>',groups);
+      const current=render('Análise de ocorrências','<p role="status">Conferindo sua participação…</p>',target.returnToAne||groups);
       void getOverview().then(items=>{
         if(!current())return;
         const entry=graPresentationEntries(items).find(e=>e.gra?.id===target.cycle);
@@ -574,7 +574,7 @@ export function mountOccurrenceFollowup(host,{
           return;
         }
         group=form.group;formId=entry.formId;selectedPeriod=entry.registrationPeriod;
-        return openDetail({...entry,initialPhase:target.phase},graEditor,current);
+        return openDetail({...entry,initialPhase:target.phase},graEditor,current,target.returnToAne);
       }).catch(()=>{if(current())body.querySelector('[role=status]').textContent='Não foi possível conferir a análise. Volte e tente novamente.';});
       return;
     }

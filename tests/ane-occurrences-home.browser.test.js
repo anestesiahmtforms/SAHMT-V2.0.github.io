@@ -60,7 +60,7 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
      graRequest:async(action,input)=>{
       actions.push([action,input.id]);return {protocols:['GRA1C '+input.id],period:'2026-11',analise:'Registro de teste',opcoes:['A','B','C'],compromisso:'Como participar?'};
      }});
-    open('app',aneGraTarget);
+    open('app',{...aneGraTarget,returnToAne:()=>{window.returned=true;document.querySelector('dialog[open]').close();}});
    };
   }`});
   const links=page.locator('[data-luna] #personal button');
@@ -79,11 +79,17 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
    await page.clock.runFor(250);
    assert.equal(await page.locator('dialog[open] input[type=radio]:enabled').count(),3,JSON.stringify(errors));
    assert.equal(await page.locator('input:checked').count(),0);
-   await page.evaluate(()=>document.querySelector('dialog[open]').close());
+   assert.equal(await page.locator('dialog[open] button').filter({hasText:'FASE II'}).count(),0);
+   if(group==='substitute'){
+    await page.evaluate(()=>{window.returned=false;const d=document.querySelector('dialog[open]');d.querySelector('input').click();d.querySelector('textarea').value='Compromisso fictício';});
+    await page.locator('dialog[open] button').filter({hasText:'Enviar escolha'}).evaluate(b=>b.click());
+    await page.clock.runFor(100);
+   }else await page.locator('dialog[open] button').filter({hasText:/^voltar$/i}).evaluate(b=>{window.returned=false;b.click();});
+   assert.equal(await page.evaluate(()=>window.returned),true);
    await page.clock.runFor(200);
   }
   assert.deepEqual(errors,[]);
-  assert.deepEqual(await page.evaluate(()=>actions),Array(5).fill(['open','001']));
+  assert.deepEqual(await page.evaluate(()=>actions),[...Array(5).fill(['open','001']),['vote','001']]);
   assert.equal(await page.evaluate(()=>scoreReads),0);
  }finally{await browser.close();}
 });
