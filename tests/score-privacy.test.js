@@ -35,12 +35,32 @@ test('FK · a posição privada não muda o máximo ou os 60% de outro usuário 
  assert.equal(all.rows.length,3);
  assert.equal(all.totals.length,1);
 });
-test('FI · a origem ao vivo também filtra lançamentos e o extrato privativo',async()=>{
- const output=await build({entryPoints:['worker-fi-control/activity-reading.js'],bundle:true,write:false,platform:'node',format:'esm',
+async function withTestOwner(entry){
+ const output=await build({stdin:{contents:entry,resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'esm',
   plugins:[{name:'test-user',setup(build){
    build.onLoad({filter:/activity-eligibility\.js$/},args=>({contents:localSource(args.path)}));
   }}]});
- const {readActivity}=await import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].contents).toString('base64'));
+ return import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].contents).toString('base64'));
+}
+test('O administrador vê sua posição privada sem renumerar a equipe ou alterar o percentual do colega consultado',async()=>{
+ const ui=await withTestOwner("export * from './src/functional-activity-ranking.js'; export * from './src/functional-total-performance.js';");
+ const people=base.map(row=>({...row,name:row.uid,items:[]}));
+ const rows=ui.rankGroup(all,{people},'team');
+ const view=ui.renderActivityRanking(rows,'EFETIVO','owner',true);
+ assert.equal(ui.activityFromRanking(all,'team','member',rows).percentage,60);
+ assert.equal(ui.activityFromRanking(all,'team','owner',rows).percentage,100);
+ assert.match(view,/1º lugar, owner, 100 pontos.*Posição privada/);
+ assert.match(view,/1º lugar, top, 50 pontos/);
+ assert.match(view,/2º lugar, member, 30 pontos/);
+ assert.doesNotMatch(ui.renderActivityRanking(rows,'EFETIVO','member'),/owner|privada/);
+ const shuffled=rows.map(row=>row.uid==='owner'?{...row,total:40}:row);
+ const second=ui.renderActivityRanking(shuffled,'EFETIVO','owner',true);
+ assert.match(second,/2º lugar, owner, 40 pontos/);
+ assert.match(second,/2º lugar, member, 30 pontos/);
+ assert.equal(ui.activityFromRanking(all,'team','owner',shuffled).percentage,80);
+});
+test('FI · a origem ao vivo também filtra lançamentos e o extrato privativo',async()=>{
+ const {readActivity}=await withTestOwner("export * from './worker-fi-control/activity-reading.js';");
  const db={documents:async()=>[{updatedAt:1000,teamRows:JSON.stringify(base),rankingView:JSON.stringify({...all,at:Date.now()})}],
   liveTotals:async()=>totals};
  const read=(uid,input={})=>{

@@ -1,4 +1,4 @@
-import {functionalOnly,participation,afterReset} from './activity-eligibility.js';
+import {functionalOnly,participation,afterReset,canSeeActivityScore,privateActivityScore} from './activity-eligibility.js';
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDate,formatDisplayDateTime} from './date-format.js';
@@ -135,21 +135,24 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
 }
 
 export function renderActivityRanking(rows,group,viewerUid='',canInspectAllActivityScores=false){
-  const people=rows.filter(person=>person.group===group).sort((a,b)=>
+  const people=rows.filter(person=>person.group===group&&canSeeActivityScore(person.uid,viewerUid)).sort((a,b)=>
     (Number.isFinite(b.total)?b.total:-Infinity)-(Number.isFinite(a.total)?a.total:-Infinity)||
     a.name.localeCompare(b.name,'pt-BR'));
   if(!people.length)return '<p>Nenhum integrante cadastrado neste grupo.</p>';
+  let publicPosition=0;
   return '<ol class="functional-activity-ranking" role="list" data-activity-group="'+esc(group)+'">'+people.map((person,index)=>{
     const confirmed=Number.isFinite(person.total);
     const points=confirmed?pointLabel(person.total):'Aguardando consolidação';
-    const position=confirmed?(index+1)+'º':'—';
+    const privateRow=privateActivityScore(person.uid);
+    const position=confirmed?(privateRow?index+1:++publicPosition)+'º':'—';
+    const note=privateRow?'Posição privada':'';
     const own=viewerUid!==''&&person.uid===viewerUid;
     const canOpen=own||canInspectAllActivityScores;
     const action=own?'. Consultar minhas atividades pontuadas':'. Consultar atividades pontuadas';
-    const label=(confirmed?position+' lugar, ':'')+person.name+', '+points+(canOpen?action:'');
+    const label=(confirmed?position+' lugar, ':'')+person.name+', '+points+(note?'. '+note:'')+(canOpen?action:'');
     const contents='<span class="functional-ranking-position" aria-hidden="true">'+position+'</span>'+
       '<span class="functional-ranking-name" data-member-name data-member-group="'+esc(group)+'">'+esc(person.name)+'</span>'+
-      '<span class="'+(confirmed?'functional-ranking-points':'functional-ranking-pending')+'">'+esc(points)+'</span>';
+      '<span class="'+(confirmed?'functional-ranking-points':'functional-ranking-pending')+'">'+esc(points)+(note?'<br><small>'+note+'</small>':'')+'</span>';
     return canOpen
       ?'<li><button type="button" class="functional-ranking-member" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+esc(label)+'">'+contents+'</button></li>'
       :'<li><div class="functional-ranking-member" aria-label="'+esc(label)+'">'+contents+'</div></li>';

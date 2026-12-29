@@ -1,3 +1,5 @@
+import {canSeeActivityScore} from './activity-eligibility.js';
+
 const percentageFormatter=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
@@ -28,7 +30,8 @@ export function activityFromRanking(ranking,group,subjectUid,rows){
   if(row.total===null)continue;
   if(!Number.isFinite(row.total))return null;
   if(ids.has(row.uid)?row.performanceUpdatedAt!==cutoff:group==='team')return null;
-  maximum=Math.max(maximum,row.total);
+  // An administrator may be looking at someone else's final performance.
+  if(canSeeActivityScore(row.uid,subjectUid))maximum=Math.max(maximum,row.total);
   if(row.uid===subjectUid&&ids.has(subjectUid))points=row.total;
  }
  if(points===undefined)return null;
