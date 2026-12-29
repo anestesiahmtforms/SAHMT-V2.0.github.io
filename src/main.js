@@ -1940,7 +1940,7 @@ async function loadModule(route) {
         personalPerformance=result?{...result,account:session.user,mode:session.accountMode,scope:aneScope(),at:performance.now()}:null;
         window.dispatchEvent(new Event('sahmt-deadlines-changed'));
       },
-      entryPanel:access.rankingOnly?location.hash.split('/')[2]:'',
+      entryPanel:access.rankingOnly||location.hash==='#/functional/activities'?location.hash.split('/')[2]:'',
       onReturnToGovernance:()=>{if(isCurrent())navigate('management-hub');},
       onRetry:()=>{if(isCurrent())void render();},onSessionRequired:()=>{
       if(!isCurrent())return;
@@ -5920,6 +5920,40 @@ async function render() {
       let verifiedCatalog;
       stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
         activitySession:session.user,activityScope:operationalFolderPolicy()?.revision,
+        search:async()=>{
+          const ready=()=>live()&&enabled()&&!session.validatingProfile&&!isAppUpdateRequired()&&!activeObligationId();
+          if(!ready())return [];
+          const {aneDirectory}=await import('./ane-directory.js');
+          const external=deployment.target==='FB',allowed=key=>!!key&&folderSwitches.automatic(key);
+          const hub=!external&&canUseGovernanceHub(session);
+          const flags={hub,review:folderSwitches.admin()&&mode!=='team',management:canOpenRestrictedModule('management')&&featureEnabledForRoute('management',appFeatures),
+            training:canOpenRestrictedModule('training')&&featureEnabledForRoute('training',appFeatures),
+            checklist:fgChecklistEnabled&&featureEnabledForRoute('checklist',appFeatures),
+            labels:fhLabelsEnabled&&featureEnabledForRoute('labels',appFeatures),schedule:featureEnabledForRoute('schedule',appFeatures),
+            occurrences:hasOccurrencePermission(),communications:communicationFeatureEnabled,
+            admin:fiAdminControlEnabled&&mode!=='team'&&can('admin'),communication:communicationAdminSession(session),
+            cards:isCommunityCardAdminAuthorized({target:deployment.target,enabled:fcProfessionalRegistrationEnabled,session,administrator:can('admin')}),
+            climate:climateSurveyEnabled,qmentum:canOpenRestrictedModule('qmentum'),quarters:qmentumTeamEnabled};
+          if(hub&&ready()){
+            const {getFunctionalAccess,readOwnInstitutionalGroup}=await import('./functional-access.js');
+            const [affiliation,access]=await Promise.all([
+              allowed('consultas')?readOwnInstitutionalGroup(session.user).catch(()=>null):null,
+              (flags.review||allowed('funcional'))&&import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true'?getFunctionalAccess(session).catch(()=>null):null]);
+            flags.team=affiliation==='team';flags.functional=access?.allowed===true;
+            flags.scores=!participationBlocked(uid);
+            const group=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
+            flags.participant=affiliation==='team'||group;
+            flags.tools=!!affiliation&&!group;
+            flags.vacations=!!affiliation&&!group&&ready()&&(can('admin')||await readConsultationsAccess({uid,email:session.user.email,isCurrent:ready}).catch(()=>false));
+            flags.yearEnd=flags.vacations&&canUseYearEndSchedule(session);
+          }
+          if(!ready())return [];
+          return aneDirectory({allowed,flags,external,resolve:key=>moduleHost.resolve(key,session),go:key=>{
+            if(!ready())return;
+            if(key.startsWith('management-hub/')||key==='functional/activities')location.hash='#/'+key;
+            else void navigate(key);
+          }});
+        },
         returnHome:()=>{if(live()&&enabled()&&requestedRoute===currentRoute()&&!isAppUpdateRequired())void navigate('home');},
         // Explicit private check only. Keep this separate from the participant inbox and score reads.
         previewOccurrences:async signal=>{

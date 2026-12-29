@@ -3,6 +3,7 @@ import {situation,exampleSituation,deadlineBand,urgentActivity,urgentWindow} fro
 import {topics,issues,extraTips,participantTip} from './luna-topics.js';
 import {injectBubble,celebrateActivities} from './luna-stream.js';
 import {injectWeek} from './luna-week.js';
+import {attachSearch,screenLinks} from './ane-search.js';
 import {lunaView} from './luna-view.js';
 import {measuredRead} from './ane-reads.js';
 import {teamTipOrder,teamTips} from './ane-repertoire.js';
@@ -67,7 +68,7 @@ function issueFor(el){
  }
  if(el.closest('.sahmt-year-alert'))return 'year';
 }
-export function mountLuna({uid,mode,route,active,available,controls,activitySession,activityScope,returnHome,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,readScore,previewAllowed,previewActivity,previewOccurrences}){
+export function mountLuna({uid,mode,route,active,available,controls,search,activitySession,activityScope,returnHome,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,readScore,previewAllowed,previewActivity,previewOccurrences}){
  const key=uid+'|'+mode;
  if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map(),positions:new Map()});
  const prefs=sessions.get(key);
@@ -257,6 +258,15 @@ export function mountLuna({uid,mode,route,active,available,controls,activitySess
  let incomplete=!!readActivities,scoreJob;
  const homeScreen=()=>route==='home'&&current===document.body;
  const shownInvitations=new Set();
+ const clearSearch=search&&attachSearch({find,search,valid:()=>valid()&&available(),close,position,
+  activities:()=> [...screenLinks(current),...(mine()?.items||[]).filter(actionable).map(row=>({key:row.id,title:row.title,group:'Atividades pendentes',dynamic:true,
+   open:()=>{rememberActivity(row,mine());shownInvitations.clear();row.open();}}))],
+  start(){
+   close();tone('blue');panel.dataset.queue='';panel.dataset.search='';
+   find('header').textContent='Pesquisar no SAHMT';panel.setAttribute('aria-label','Pesquisa no SAHMT');
+   panel.hidden=false;mascot.setAttribute('aria-expanded','true');
+  }
+ });
  // Only keep identifiers in memory for the current authenticated visit.
  const owner=activitySession||prefs;
  const run=()=>{const item=launched.get(owner);return item?.key===key&&item.scope===activityScope?item:null;};
@@ -287,7 +297,7 @@ export function mountLuna({uid,mode,route,active,available,controls,activitySess
  for(const name of ['sahmt-gra-completed','sahmt-ane-confirmed'])window.addEventListener(name,confirmedActivity,{signal});
  function finishIfReady(snapshot,rows){
   const item=run();
-  if(!item?.confirmed||trial||!homeScreen()||!snapshot||snapshot.partial||!Array.isArray(snapshot.items)||
+  if(panel.hasAttribute('data-search')||!item?.confirmed||trial||!homeScreen()||!snapshot||snapshot.partial||!Array.isArray(snapshot.items)||
      snapshot.items.some(r=>r.unavailable||r.opened)||drag||
      document.querySelector('[data-obligation-banner][data-blocking=true]'))return false;
   if(rows.length||!item.last){launched.delete(owner);return false;}
@@ -452,6 +462,7 @@ export function mountLuna({uid,mode,route,active,available,controls,activitySess
   close(!!trial&&!!pending);tone(color);find('header').textContent=trial?'ANE · Teste privado':example?'ANE · Prévia privada':pending?'ANE · Atividades pendentes':'ANE · Minha situação';
   if(pending&&!trial){
    panel.dataset.queue='';
+   find('#search').hidden=!search;
    panel.setAttribute('aria-label','Atividades pendentes');
    find('#activity-body').scrollTop=0;
   }
@@ -641,6 +652,7 @@ export function mountLuna({uid,mode,route,active,available,controls,activitySess
   bankJob?.abort();bankJob=null;bankReady=null;bank=null;
   maintenanceJob?.abort();maintenanceJob=null;
   delete panel.dataset.maintenance;
+  clearSearch?.();delete panel.dataset.search;find('#search').hidden=true;
   delete panel.dataset.queue;delete panel.dataset.finished;
   panel.setAttribute('aria-label','Dica da ANE');
   if(keepTrial!==true)stopTrial();
@@ -720,6 +732,7 @@ export function mountLuna({uid,mode,route,active,available,controls,activitySess
     message.append(note);
    }
   }
+  find('#search').hidden=!manual||!enabled||!search;
   if(manual&&canPreview()){setupPreview();preview.hidden=false;}
   status.hidden=!enabled||!personal?.();review.hidden=!target;more.hidden=!enabled||!!priorities().length;
 

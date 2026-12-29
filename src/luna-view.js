@@ -182,6 +182,14 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 }
 @media (prefers-reduced-motion:reduce){.ane-spray{display:none}}
 @media (forced-colors:active){#bubble[data-queue],#bubble[data-finished]{background:Canvas}}
+#actions #search{background:linear-gradient(115deg,#103253,#006764);color:white}
+#search-pane{display:flex;flex-direction:column;min-height:0;gap:7px;padding:3px}
+#search-input{font:inherit;font-size:16px;padding:10px;border:1px solid #427894;color:#103253;background:white;border-radius:12px;width:100%;min-height:42px}
+#search-count{text-align:center;font-weight:650;font-size:13px}
+#matches{display:grid;gap:8px;overflow:auto;overscroll-behavior:contain;min-height:0;padding:3px}
+#matches button{padding:10px 13px;text-align:left;overflow-wrap:anywhere;border:1px solid #98bdd1;background:#e4f2fc;border-radius:13px;box-shadow:0 2px #96b3be}
+#matches small{display:block;color:#075d60;margin-top:3px}
+#bubble[data-search] #activity-body,#bubble[data-search] #actions,#bubble[data-search] #admin{display:none}
 </style>
 <div id="wrap">
 <button id="mascot" type="button" aria-label="ANE, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="ANE · Toque para dicas ou arraste">
@@ -250,7 +258,8 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 <button type="button" id="invite" aria-controls="personal" hidden>Vamos fazer agora?</button>
 <div id="personal" hidden></div>
 </div>
-<div id="actions"><button id="status" type="button" hidden>Minha situação</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">+DICAS</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
+<div id="search-pane" hidden><input type="search" id="search-input" aria-label="Pesquisar no SAHMT" placeholder="Ex. vacina, escala, ocorrência" autocomplete="off" spellcheck="false" maxlength="90"><div role="status" id="search-count"></div><div id="matches"></div></div>
+<div id="actions"><button type="button" id="search" hidden>Pesquisar no SAHMT</button><button id="status" type="button" hidden>Minha situação</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">+DICAS</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
 <div id="admin" hidden>Assessor para a equipe</div>
 </section>
 <svg id="tail" viewBox="0 0 64 28" aria-hidden="true">

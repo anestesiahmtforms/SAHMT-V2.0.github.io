@@ -316,6 +316,9 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       }
       return cleanup;
     }
+    if(entryPanel==='activities'&&!participationBlocked(uid)&&operationalContentAllowed('desempenho-atividades')){
+      openTopics();openActivities();
+    }
     if(!profile&&(!folderControls||folderControls.automatic('funcional')))void prepareOverview();
     void waitWithTimeout(getDocFromServer(doc(db,'functionalRecognition',uid)),10000,'FK_RECOGNITION_TIMEOUT')
       .then(snapshot=>{
