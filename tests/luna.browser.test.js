@@ -414,6 +414,53 @@ for(const engine of [chromium,webkit])test('ANE · convite privado usa o alerta 
 });
 
 
+for(const engine of [chromium,webkit])test('ANE · a prévia particular usa só os prazos reais de ocorrências, sem ler pontos · '+engine.name(),async()=>{
+ const browser=await engine.launch();
+ try{
+  const page=await browser.newPage({viewport:engine===webkit?{width:375,height:720}:{width:1280,height:800},reducedMotion:'no-preference'});
+  await page.clock.install({time:new Date('2026-12-29T12:00Z')});
+  await page.clock.pauseAt(new Date('2026-12-29T12:01Z'));
+  await page.addScriptTag({content:(await withBank()).outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.checks=0;window.scores=0;window.opens=[];window.enabled=true;
+   window.mount=mode=>Luna.mountLuna({uid:'test',mode,route:'home',active:()=>true,available:()=>true,
+    personal:()=>null,previewAllowed:()=>enabled,readScore:()=>scores++,
+    previewOccurrences:async signal=>{
+     checks++;
+     return ['GRA1C 001','GRA4 002 / 003','Outro mês','Sem permissão'].map((title,i)=>({
+      id:String(i),title,priority:true,valid:()=>enabled&&!signal.aborted&&i!==3,
+      dueAt:Date.parse(i===2?'2027-01-31T23:59:59-03:00':'2026-12-31T23:59:59-03:00'),open:()=>opens.push(i)
+     }));
+    }});
+   window.stopAne=mount('admin');
+  });
+  const host=page.locator('[data-luna]'),mascot=host.locator('#mascot');
+  const click=selector=>host.locator(selector).evaluate(b=>b.click());
+  await click('#mascot');
+  assert.equal(await host.locator('#test-occurrences').count(),0);
+  await page.evaluate(()=>{stopAne();window.stopAne=mount('team');});
+  await page.clock.runFor(2000);
+  assert.equal(await page.evaluate(()=>checks),0);
+  for(const action of ['#close','#invite','#personal button:first-child']){
+   await click('#mascot');await click('#preview');await click('#test-occurrences');
+   await page.clock.runFor(2600);
+   assert.equal(await host.locator('#personal button').count(),2);
+   assert.match(await host.locator('#bubble').innerText(),/Teste privado.*Prioridade.*ocorrências.*Sem pontuação.*GRA1C 001.*31\/12\/2026.*GRA4 002/s);
+   assert.equal(await host.locator('#wrap').getAttribute('data-tone'),'yellow');
+   assert.equal(await host.locator('#pose').evaluate(el=>getComputedStyle(el).animationName),'ane-urgent');
+   assert.ok(await host.locator('#more').isHidden());
+   if(action.startsWith('#personal'))await page.evaluate(()=>{enabled=false;});
+   await click(action);
+   assert.equal(await mascot.getAttribute('data-urgent'),null);
+   assert.ok(await host.locator('#bubble').isHidden());
+  }
+  await page.clock.fastForward(301000);
+  assert.deepEqual(await page.evaluate(()=>[checks,scores,opens]),[3,0,[0]]);
+  assert.ok(await host.locator('#bubble').isHidden());
+  await page.evaluate(()=>stopAne());
+ }finally{await browser.close();}
+});
+
 // Run the real Checklist profile loader and the ANE mount block with a slow, local profile.
 for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o perfil e permanece aberta até o fechamento manual · '+engine.name(),async()=>{
  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');

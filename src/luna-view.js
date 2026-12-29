@@ -41,7 +41,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #examples small{flex-basis:100%;display:block;text-align:center;color:#0c263b;margin:3px 0 6px}
 #examples button{background:#e0eff6;border-radius:15px;min-height:38px;padding:6px 8px;font-size:12px}
 #examples button[aria-pressed=true]{background:#103253;color:white;box-shadow:inset 0 -3px var(--liquid)}
-#examples #test-invitation{background:#006962;color:white;flex-basis:100%;min-height:44px}#examples #back{flex-basis:64%;margin-top:5px}
+#examples #test-invitation,#examples #test-occurrences{background:#006962;color:white;flex-basis:100%;min-height:44px}#examples #back{flex-basis:64%;margin-top:5px}
 #personal .example{background:#e0eff6;padding:7px 9px;font-size:13px;line-height:1.4;border-radius:10px}
 #actions button:disabled{opacity:.65}
 #admin{display:flex;align-items:center;justify-content:space-between;margin:8px 5px 0;border-top:1px solid #cadae1;font-size:12px;font-weight:650}

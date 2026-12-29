@@ -63,7 +63,7 @@ function issueFor(el){
  }
  if(el.closest('.sahmt-year-alert'))return 'year';
 }
-export function mountLuna({uid,mode,route,active,available,controls,request,readSummary,readMaintenance,readActivities,personal,retrySources,refreshOccurrences,readScore,previewAllowed,previewActivity}){
+export function mountLuna({uid,mode,route,active,available,controls,request,readSummary,readMaintenance,readActivities,personal,retrySources,refreshOccurrences,readScore,previewAllowed,previewActivity,previewOccurrences}){
  const key=uid+'|'+mode;
  if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map(),positions:new Map()});
  const prefs=sessions.get(key);
@@ -236,13 +236,13 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   }
  }
  function mine(){
-  if(trial)return canPreview()&&trial.valid()?{items:[trial]}:null;
-  const data=personal?.();
+  if(trial&&!canPreview())return null;
+  const data=trial?{items:trial.filter(item=>item.valid())}:personal?.();
   if(!data)return null;
   const local=discovered.filter(row=>!row.valid||row.valid());
   const partial=!!(data.partial||!Array.isArray(data.items)||incomplete||discovering||
     (readActivities&&!homeScreen())||local.length!==discovered.length);
-  const items=mergePending(data.items,[...local,...pendingOnScreen(current)]);
+  const items=trial?data.items:mergePending(data.items,[...local,...pendingOnScreen(current)]);
   const now=Date.now();
   return {...data,partial,items:items?.map(row=>Number.isFinite(row.dueAt)&&row.dueAt>0
    ?{...row,remaining:row.dueAt-now,late:row.dueAt<now}:row)??null};
@@ -269,10 +269,11 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  const canPreview=()=>route==='home'&&mode==='team'&&valid()&&available()&&previewAllowed?.()===true;
  let trial,probe;
  function stopTrial(){
+  if(trial)mascot.removeAttribute('data-urgent');
   probe?.abort();probe=null;trial=null;
  }
- async function testInvitation(){
-  if(!canPreview()||!readActivities||probe)return;
+ async function testInvitation(occurrences=false){
+  if(!canPreview()||!(occurrences?previewOccurrences:readActivities)||probe)return;
   close();
   const job=probe=new AbortController();
   const active=()=>probe===job&&canPreview()&&host.isConnected&&!document.hidden;
@@ -282,20 +283,22 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   review.hidden=status.hidden=more.hidden=true;
   panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
   const timer=setTimeout(()=>job.abort(),22000);
-  let rows=[];
+  let rows=[],failed=false;
   try{
-   rows=await Promise.race([readActivities(job.signal,true),new Promise(resolve=>
+   rows=await Promise.race([occurrences?previewOccurrences(job.signal):readActivities(job.signal,true),new Promise(resolve=>
     job.signal.addEventListener('abort',()=>resolve([]),{once:true}))]);
-  }catch{/* The enabled Home launcher is a review option, never a confirmed task. */}
+  }catch{failed=true;}
   finally{clearTimeout(timer);}
   if(!active()){if(probe===job)close();return;}
   const allowed=(rows||[]).filter(r=>!r.unavailable&&r.open&&r.valid?.());
-  trial=allowed.find(r=>!r.review)||allowed[0]||previewActivity?.();
-  if(!trial){
-   find('p').textContent='Nenhuma atividade disponível para este teste agora.';
+  trial=occurrences?allowed.filter(row=>urgentActivity(row)):
+   [allowed.find(r=>!r.review)||allowed[0]||previewActivity?.()].filter(Boolean);
+  if(!trial.length){
+   find('p').textContent=occurrences?(failed||job.signal.aborted?'Não consegui consultar as ocorrências. Tente novamente.':
+    'Nenhuma análise pendente com prazo vencido ou a vencer nas próximas 72 horas.'):'Nenhuma atividade disponível para este teste agora.';
    stopTrial();position();return;
   }
-  // Enter the normal automatic reminder path with just one authorized destination.
+  // Use the regular alert renderer, scoped to this explicit preview until dismissed.
   panel.hidden=true;mascot.setAttribute('aria-expanded','false');
   shownInvitations.clear();
   scheduleInvitations();
@@ -320,7 +323,13 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(readActivities){
    const run=document.createElement('button');
    run.id='test-invitation';run.type='button';run.textContent='Testar convite com atividade real';
-   run.onclick=testInvitation;
+   run.onclick=()=>testInvitation();
+   examples.querySelector('#back').before(run);
+  }
+  if(previewOccurrences){
+   const run=document.createElement('button');
+   run.id='test-occurrences';run.type='button';run.textContent='Testar prazos de ocorrências';
+   run.onclick=()=>testInvitation(true);
    examples.querySelector('#back').before(run);
   }
   details.after(examples);
@@ -346,11 +355,11 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    examples.hidden=false;
    for(const b of examples.querySelectorAll('button:not(#back)'))b.setAttribute('aria-pressed',String(b.id===example));
   }
-  const urgent=!trial&&!example&&rows.some(row=>urgentActivity(row));
-  find('p').textContent=trial
-   ? (trial.review?'Teste de abertura com uma atividade disponível. Nenhuma pendência foi criada.':'Você tem uma atividade pendente.')+' Sem pontuação.'
-   : urgent?(rows[0].priority?'Prioridade · Análise de ocorrências. ':'Prioridade · ')+
+  const urgent=!example&&rows.some(row=>urgentActivity(row));
+  const priorityText=urgent?(rows[0].priority?'Prioridade · Análise de ocorrências. ':'Prioridade · ')+
     (rows[0].late?'O prazo venceu.':'O prazo está próximo.')+' Conclua sua participação.'+(color==='red'?' '+text:''):text;
+  find('p').textContent=trial?(urgent?priorityText:trial[0].review?'Teste de abertura com uma atividade disponível. Nenhuma pendência foi criada.':
+   'Você tem uma atividade pendente.')+' Sem pontuação.':priorityText;
   details.hidden=!rows.length;
   invite.hidden=!rows.some(row=>!row.unavailable);
   invite.textContent='Vamos fazer agora?';
@@ -374,7 +383,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    }
    const b=document.createElement('button');b.type='button';
    b.dataset.id=row.id;
-   const homeAlert=pending&&homeScreen()&&!trial;
+   const homeAlert=pending&&homeScreen()&&(!trial||urgent);
    if(homeAlert)b.dataset.urgency=deadlineBand(row);
    b.textContent=row.label+(homeAlert&&!Number.isFinite(row.dueAt)?' · Ativa':'')+(row.unavailable?' · Indisponível':' · Abrir');
    b.disabled=!!row.unavailable;
@@ -447,7 +456,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
     if(delays.length)deadlineTimer=setTimeout(scheduleInvitations,Math.min(2147483647,Math.min(...delays)+100));
    }
    const alert=situation({...mine(),items:rows});
-   const urgent=!trial&&rows.some(row=>urgentActivity(row));
+   const urgent=rows.some(row=>urgentActivity(row));
    mascot.toggleAttribute('data-urgent',urgent);
    if(panel.hidden&&urgent)tone('yellow');
    if(panel.hidden&&!urgent&&wrap.dataset.tone==='yellow')tone('green');

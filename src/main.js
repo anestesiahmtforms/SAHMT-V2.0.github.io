@@ -5886,6 +5886,29 @@ async function render() {
       if(!live()||version!==revision)return;
       let verifiedCatalog;
       stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
+        // Explicit private check only. Keep this separate from the participant inbox and score reads.
+        previewOccurrences:async signal=>{
+          const button=app.querySelector('button[data-route="occurrences"]');
+          const valid=()=>live()&&enabled()&&!signal.aborted&&deployment.target==='FA'&&currentRoute()==='home'&&
+            canPreviewAne(session)&&unscoredParticipant(uid)&&button?.isConnected&&!button.disabled&&
+            folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises')&&
+            operationalRouteActivityAllowed('occurrences');
+          if(!valid())return [];
+          const [fc,{createOccurrenceRepository},{readOccurrenceChain}]=await Promise.all([
+            import('./fc-module-firebase.js'),import('./occurrence-data.js'),import('./occurrence-analysis-state.js')
+          ]);
+          if(!valid()||!await fc.waitForIndicatorsSession({isCurrent:valid})||!valid())throw Error('PREVIEW_UNAVAILABLE');
+          const repository=createOccurrenceRepository({db:fc.getIndicatorsFirestore(),auth:fc.getIndicatorsAuth(),isCurrent:valid,
+            graRequest:(action,input)=>graClient(uid)(action,input,signal)});
+          let pending=[];
+          await readOccurrenceChain(repository,uid,'app',(_,rows)=>{pending=rows;});
+          if(!valid())return [];
+          return pending.filter(item=>item.phase==='I'&&item.priority).map(({cycle,phase,...item})=>({...item,valid,open(){
+            if(!valid())return;
+            aneGraTarget={uid,mode,cycle,phase,until:Date.now()+30000};
+            button.click();
+          }}));
+        },
         previewActivity:()=>{
           // The same enabled launcher as Home. Never start a check or a signature.
           const valid=()=>live()&&enabled()&&canPreviewAne(session)&&unscoredParticipant(uid)&&
