@@ -30,8 +30,13 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
  #personal{margin:6px 0;padding:0 6px 6px}
  #personal button:enabled{color:#123751;box-shadow:0 2px 0 #aec8d6;border:1px solid #b3d1df;margin-bottom:5px}
  #personal button:enabled:hover{background:#c7e5f1}
- #personal button[data-urgency=late]{background:#ffe6e3;border-color:#d78b89;color:#782327}
- #personal button[data-urgency=soon]{background:#fff0c7;border-color:#dda94b;color:#664200}
+ #personal button[data-progress=red],#personal button[data-urgency=late]{background:#ffe6e3;border-color:#d78b89;color:#782327}
+ #personal button[data-progress=yellow]:not([data-urgency=late]){background:#fff0c7;border-color:#dda94b;color:#664200}
+ #personal button[data-progress]{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:7px;padding:9px 10px}
+ #personal button[data-progress] span{min-width:0;overflow-wrap:anywhere}
+ #personal button[data-progress] small{display:block;font-weight:600;line-height:1.35;margin-top:3px}
+ #personal button[data-progress] b{flex:none;font-size:12px;text-decoration:underline;text-underline-offset:3px}
+ #personal button[data-progress]:hover{filter:brightness(.97)}
  #personal button:disabled{cursor:default;color:#586877}
  #personal button{border-radius:10px;background:#dcecf4;min-height:42px;width:100%;padding:7px;margin-top:4px}#personal p{margin:4px 2px 8px}#actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 #actions button{min-height:42px;flex:auto;border-radius:18px;background:#e0eff6;padding:7px 10px;font-size:13px}

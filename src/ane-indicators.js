@@ -71,7 +71,9 @@ export async function homeFirstPhases({request,year,allowed,signal,open}){
   if(activity)activities.set(activity.id,{title:activity.title,hash:'#/management-hub/indicators/ane/'+activity.id,periods:[...periods]});
  }
  const rows=[...activities].filter(([id])=>valid(id)).map(([id,{title,hash,periods}])=>({
-  id:'ane-'+id,activityId:id,title,periods,valid:()=>valid(id),open:()=>{if(valid(id))open(hash);}
+  id:'ane-'+id,activityId:id,title,periods,
+  progress:result.progress.some(row=>periods.includes(row.period)&&row.first==='yellow')?'yellow':'red',
+  valid:()=>valid(id),open:()=>{if(valid(id))open(hash);}
  }));
  if(active.partial||result.partial)rows.partial=true;
  return rows;

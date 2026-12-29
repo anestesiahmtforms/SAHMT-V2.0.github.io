@@ -1,6 +1,6 @@
 import {liquidJet} from './luna-stream.js';
 // Move the one mascot already in the top layer. No second copy or extra data request.
-export function injectWeek(host,copy){
+export function injectWeek(host,copy,onFinish){
  const card=copy.closest('.home-welcome'),shadow=host.shadowRoot;
  const start=host.getBoundingClientRect(),target=card.getBoundingClientRect();
  if(!target.width||target.top<52||target.top>=innerHeight||!host.animate)return;
@@ -15,10 +15,14 @@ export function injectWeek(host,copy){
  function animate(el,frames){
   animations.push(el.animate(frames,{duration,easing:'linear'}));
  }
+ let finished=false;
  function clear(){
+  if(finished)return;
+  finished=true;
   clearJet?.();
   for(const a of animations)a.cancel();
   host.removeAttribute('data-injecting');
+  onFinish?.();
  }
  try{
   host.dataset.injecting='true';

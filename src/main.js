@@ -5761,12 +5761,17 @@ async function showWeeklyIndicator(current){
   const uid=session.user?.uid,mode=session.accountMode;
   const root=document.querySelector('.home-welcome__copy');
   if(!root)return;
+  const unavailable=text=>{
+    root.querySelector('p').textContent=text;
+    root.dataset.weekSettled='true';
+    root.dispatchEvent(new Event('sahmt-week-settled',{bubbles:true}));
+  };
   if(!uid||!fiAdminControlEnabled||deployment.target!=='FA'||session.offline||!canUseGovernanceHub(session)){
-    root.querySelector('p').textContent=session.offline?'Conecte-se para consultar o resultado.':'Resultado indisponível no momento.';
+    unavailable(session.offline?'Conecte-se para consultar o resultado.':'Resultado indisponível no momento.');
     return;
   }
   const {mountWeeklyIndicator}=await import('./weekly-indicator.js').catch(()=>({}));
-  if(!mountWeeklyIndicator){root.querySelector('p').textContent='Resultado indisponível no momento.';return;}
+  if(!mountWeeklyIndicator){unavailable('Resultado indisponível no momento.');return;}
   const active=()=>current()&&session.status==='signed-in'&&session.user?.uid===uid&&session.accountMode===mode;
   if(active())globalThis.weeklyIndicatorCleanup=mountWeeklyIndicator(root,uid,mode,active);
 }
@@ -5979,7 +5984,7 @@ async function render() {
               const status=await sharedSurvey(id,{user:session.user,scope:aneScope(),affiliation,isCurrent:valid,signal,onAvailability:open=>{available=open;}},readGovernanceActivityProgress);
               const review=privateTest&&status==='complete'&&['professional','vaccination'].includes(id);
               if(!available||!valid()||!review&&!['incomplete','unanswered'].includes(status))return;
-              return {id:'survey-'+id,activityId:id,title:titles[id],review,valid,open:()=>{
+              return {id:'survey-'+id,activityId:id,title:titles[id],progress:status==='incomplete'?'yellow':'red',review,valid,open:()=>{
                 if(valid())location.hash='#/management-hub/'+surveyActivityPanels[id];
               }};
             }));

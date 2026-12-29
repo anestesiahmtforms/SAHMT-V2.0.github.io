@@ -12,6 +12,104 @@ const withBank=()=>build({stdin:{resolveDir:process.cwd(),contents:`
  export const advisor=(generate,items)=>input=>input.issue==='bank'
   ?{items:items||[...(teamTips[input.topic]||[]),topics[input.topic][1],...extraTips[input.topic]]}
   :generate(input);`},bundle:true,write:false,format:'iife',globalName:'Luna'});
+for(const engine of [chromium,webkit])test('ANE · primeiro o rodapé, depois só os links liberados e, ao voltar, o que resta · '+engine.name(),async()=>{
+ const browser=await engine.launch();
+ try{
+  const page=await browser.newPage({viewport:engine===webkit?{width:375,height:667}:{width:1280,height:820},reducedMotion:'no-preference'});
+  page.setDefaultTimeout(7800);
+  await page.setContent(`<footer class="home-welcome" style="position:fixed;bottom:10px;width:94%;height:96px"><div class="home-welcome__copy"></div></footer>
+   <button data-ane-pending="Cadastro" data-progress-color="yellow">Cadastro</button>
+   <button data-ane-pending="Encerrada" data-progress-color="blue">Encerrada</button>
+   <button data-ane-pending="Concluída" data-progress-color="green">Concluída</button>
+   <button data-ane-pending="Inativa" disabled>Inativa</button>
+   <button data-progress-color="red">Pasta</button><dialog><h2>Participação</h2></dialog>`);
+  await page.addScriptTag({content:(await withBank()).outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.opens=[];window.reads=0;
+   const open=()=>{opens.push('Clima');document.querySelector('dialog').showModal();};
+   window.tasks=[{id:'clima',title:'Clima',open,dueAt:Date.now()+3600000},
+    {id:'prazo',title:'Vencida',dueAt:Date.now()-10000,open:()=>opens.push('Vencida')},
+    {id:'livre',title:'Avaliação',open:()=>opens.push('Avaliação')},
+    ...['closed','completed','unavailable','opened'].map(id=>({id,title:id,open,[id]:true}))];
+   window.home=()=>{
+    window.stopAne?.();
+    window.stopAne=Luna.mountLuna({uid:'local',route:'home',mode:'team',active:()=>true,available:()=>true,
+     request:()=>{reads++;return {items:['Dica solicitada.']};},personal:()=>({items:[]}),readActivities:async()=>tasks});
+   };
+   home();
+  });
+  const host=page.locator('[data-luna]'),bubble=host.locator('#bubble'),rows=host.locator('#personal button');
+  await page.waitForTimeout(950);
+  assert.ok(await bubble.isHidden());
+  await page.evaluate(()=>{
+   const copy=document.querySelector('.home-welcome__copy');
+   copy.textContent='Informação do dia';copy.dataset.weekReady='true';
+   copy.dispatchEvent(new Event('sahmt-week-ready',{bubbles:true}));
+  });
+  await page.locator('[data-injecting]').waitFor();
+  await page.waitForTimeout(1050);
+  assert.ok(await bubble.isHidden());
+  await rows.nth(3).waitFor();
+  assert.equal(await page.locator('[data-injecting]').count(),0);
+  assert.deepEqual(await rows.evaluateAll(list=>list.map(b=>[b.dataset.id,b.dataset.progress,b.querySelector('b').textContent])),
+   [['prazo','red','Abrir ›'],['clima','yellow','Abrir ›'],['screen:Cadastro','yellow','Abrir ›'],['livre','red','Abrir ›']]);
+  assert.ok(await rows.evaluateAll(list=>list.every(b=>b.scrollWidth<=b.clientWidth+1)));
+  await rows.nth(1).click();
+  await page.locator('dialog [data-luna]').waitFor();
+  assert.ok(await bubble.isHidden());
+  await page.evaluate(()=>{window.tasks=tasks.filter(t=>t.id!=='clima');document.querySelector('dialog').close();});
+  await rows.nth(2).waitFor();
+  assert.deepEqual(await rows.evaluateAll(list=>list.map(b=>b.dataset.id)),['prazo','screen:Cadastro','livre']);
+  await page.evaluate(()=>document.querySelector('[data-ane-pending="Cadastro"]').dataset.progressColor='green');
+  await rows.nth(2).waitFor({state:'detached'});
+  await rows.first().click();
+  await page.evaluate(()=>{window.tasks=tasks.filter(t=>t.id==='livre');home();});
+  await rows.first().waitFor();
+  assert.equal(await rows.first().getAttribute('data-id'),'livre');
+  assert.equal(await page.locator('[data-injecting]').count(),0);
+  assert.deepEqual(await page.evaluate(()=>[opens,reads]),[['Clima','Vencida'],0]);
+  await page.evaluate(()=>{window.tasks=[];window.dispatchEvent(new Event('sahmt-activities-changed'));});
+  await bubble.waitFor({state:'hidden'});
+  await host.locator('#mascot').click();
+  await bubble.getByText('Dica solicitada.').waitFor();
+  assert.equal(await page.evaluate(()=>reads),1);
+ }finally{await browser.close();}
+});
+for(const engine of [chromium,webkit])test('ANE · falha do rodapé não bloqueia os acessos e um link desativado não abre · '+engine.name(),async()=>{
+ const browser=await engine.launch();
+ try{
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  await page.clock.install({time:new Date('2026-12-29T12:00Z')});
+  await page.clock.pauseAt(new Date('2026-12-29T12:01Z'));
+  await page.setContent('<footer class="home-welcome"><div class="home-welcome__copy"></div></footer>');
+  await page.addScriptTag({content:(await withBank()).outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.enabled=true;window.opens=0;window.reads=0;
+   window.mount=()=>Luna.mountLuna({uid:'isolated',route:'home',mode:'team',active:()=>true,available:()=>true,
+    request:()=>{reads++;return {items:['Dica']};},personal:()=>({items:[
+     {id:'item',title:'Minha tarefa',valid:()=>enabled,open:()=>opens++}]})});
+   window.cleanup=mount();
+  });
+  const root=page.locator('[data-luna]'),bubble=root.locator('#bubble');
+  await page.clock.runFor(2000);
+  assert.ok(await bubble.isHidden());
+  await page.clock.runFor(5000);
+  assert.ok(await bubble.isVisible());
+  await page.evaluate(()=>{
+   cleanup();
+   window.cleanup=mount();
+   const copy=document.querySelector('.home-welcome__copy');
+   copy.dataset.weekSettled='true';
+   copy.dispatchEvent(new Event('sahmt-week-settled',{bubbles:true}));
+  });
+  await page.clock.runFor(1000);
+  assert.ok(await bubble.isVisible());
+  await root.locator('#personal button').evaluate(b=>{window.enabled=false;b.click();});
+  await page.clock.runFor(6500);
+  assert.ok(await bubble.isHidden());
+  assert.deepEqual(await page.evaluate(()=>[opens,reads]),[0,0]);
+ }finally{await browser.close();}
+});
 for(const engine of [chromium,webkit])test('ANE prioriza o vencimento, repete após dispensa e retoma as dicas depois de concluir · '+engine.name(),async()=>{
  const browser=await engine.launch();
  try{
@@ -129,7 +227,7 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   await page.evaluate(()=>document.querySelector('form').checkValidity());
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'red');
   await page.fill('input','2');
-  assert.ok(await root.locator('#bubble').isVisible());
+  assert.ok(await root.locator('#bubble').isHidden());
   await page.evaluate(()=>document.querySelector('dialog').close());
   await page.locator('body > [data-luna]').waitFor();
   await page.evaluate(()=>{
@@ -287,6 +385,10 @@ for(const engine of [chromium,webkit])test('ANE · balão permanece até tocar n
      personal:()=>({items:[{title:'Treinamento da equipe',id:'a1',dueAt:Date.now()+86400000,remaining:86400000,late:false}],score:{points:10,maximum:40}})});
    },route);
    await page.clock.runFor(route==='home'?4600:1600);
+   if(route==='labels'){
+    assert.ok(await bubble.isHidden());
+    await page.locator('[data-luna] #mascot').evaluate(b=>b.click());
+   }
    assert.ok(await bubble.isVisible());
    const tail=await page.locator('[data-luna] #tail').boundingBox();
    const box=await bubble.boundingBox(),icon=await page.locator('[data-luna] #mascot').boundingBox();
@@ -502,6 +604,8 @@ for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o
   assert.equal(await bubble.isVisible(),false,'A dica não deve começar durante a consulta do perfil');
   await page.evaluate(()=>finishProfile({uid:'member'}));
   await page.clock.runFor(1600);
+  assert.ok(await bubble.isHidden());
+  await page.locator('[data-luna] #mascot').evaluate(b=>b.click());
   assert.ok(await bubble.isVisible());
   assert.match(await bubble.locator('p').textContent(),/Confira a estação/);
   await page.clock.runFor(120000);
@@ -530,6 +634,7 @@ for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorr�
     request:Luna.advisor(async({topic})=>{queries.push(topic);throw Error('offline');})});
   });
   const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
+  await host.locator('#mascot').click();
   await bubble.waitFor();
   const lines=[];
   for(let i=0;i<7;i++){
@@ -543,6 +648,8 @@ for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorr�
    document.querySelector('[data-occurrence-view="registration"]').hidden=true;
    document.querySelector('[data-occurrence-view="analysis"]').hidden=false;
   });
+  await host.locator('#mascot[aria-label*="Análise de ocorrências"]').waitFor();
+  await host.locator('#mascot').click();
   await bubble.waitFor();
   assert.match(await bubble.innerText(),/Qual medida.*priorizaria/);
   await page.evaluate(()=>document.querySelector('dialog').showModal());
@@ -570,6 +677,7 @@ for(const engine of [chromium,webkit])test('ANE · Escala Diária orienta a equi
    window.stopA=openA('schedule');
   });
   const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
+  await host.locator('#mascot').click();
   await bubble.waitFor();
   const lines=[];
   for(let i=0;i<12;i++){
@@ -635,6 +743,9 @@ for(const engine of [chromium,webkit])test('ANE · alerta de vencimentos na entr
   });
   assert.deepEqual(await page.evaluate(()=>[calls,queries,oldJob.aborted]),[3,0,true]);
   await page.evaluate(()=>{enter();finish([]);});
+  await page.waitForTimeout(1650);
+  assert.ok(await bubble.isHidden());
+  await host.locator('#mascot').click();
   await bubble.waitFor();
   assert.doesNotMatch(await bubble.innerText(),/vencidas|Arsenal oculto/);
   await page.evaluate(()=>cleanup());
@@ -671,7 +782,7 @@ for(const engine of [chromium,webkit])test('ANE · Home prioriza atrasos, muda d
   const host=page.locator('[data-luna]'),rows=host.locator('#personal button'),bubble=host.locator('#bubble');
   await page.clock.runFor(900);
   assert.deepEqual(await rows.evaluateAll(list=>list.map(b=>b.dataset.urgency)),['late','soon','active','active']);
-  assert.match(await bubble.innerText(),/Atrasada · Prazo vencido.*Pendente · Vence em até 48 h.*Clima · Prazo ·.*Cadastro · Ativa/s);
+  assert.match(await bubble.innerText(),/Atrasada.*Prazo vencido.*Pendente.*Vence em até 48 h.*Clima.*Prazo ·.*Cadastro.*Não iniciada/s);
   await host.locator('#close').evaluate(b=>b.click());
   await page.clock.runFor(2600);
   assert.ok(await bubble.isHidden());

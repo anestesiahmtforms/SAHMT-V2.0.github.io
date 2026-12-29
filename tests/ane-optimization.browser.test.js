@@ -20,6 +20,8 @@ for(const engine of [chromium,webkit])test('ANE · recuperação, alerta vermelh
    });
    await page.clock.runFor(5200);
    const root=page.locator('[data-luna]'),tone=()=>root.locator('#wrap').getAttribute('data-tone');
+   assert.ok(await root.locator('#bubble').isHidden());
+   await root.locator('#mascot').evaluate(b=>b.click());
    assert.equal(await tone(),'blue');assert.doesNotMatch(await root.locator('#bubble').innerText(),/Parabéns/);
    await page.evaluate(()=>window.ok=true);
    await root.locator('#status').evaluate(b=>b.click());

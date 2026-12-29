@@ -1,4 +1,4 @@
-import {pendingOnScreen,mergePending,pendingChange} from './ane-pending.js';
+import {pendingOnScreen,mergePending,pendingChange,pendingAttributes,actionable} from './ane-pending.js';
 import {situation,exampleSituation,deadlineBand,urgentActivity,urgentWindow} from './ane-situation.js';
 import {topics,issues,extraTips,participantTip} from './luna-topics.js';
 import {injectBubble} from './luna-stream.js';
@@ -30,11 +30,14 @@ const sessions=new Map();
 // The footer is rebuilt on each return to Home. Keep the intro scoped to the open app.
 const introKey='sahmt:ane:footer-shown';
 let introSeen=false;
+function needsFooter(){
+ if(!introSeen)try{introSeen=sessionStorage.getItem(introKey)==='1';}catch{}
+ return !introSeen;
+}
 function firstFooter(){
- if(introSeen)return false;
+ if(!needsFooter())return false;
  introSeen=true;
  try{
-  if(sessionStorage.getItem(introKey)==='1')return false;
   sessionStorage.setItem(introKey,'1');
  }catch{/* In-memory guard for browsers without session storage. */}
  return true;
@@ -75,7 +78,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  const moreLabel=more.textContent;
  const controller=new AbortController(),{signal}=controller;
  const valid=()=>!signal.aborted&&active();
- let current,topic,issue,field,arrival,query,drag,skipClick,raf;
+ let current,topic,issue,field,query,drag,skipClick,raf;
  const dialogs=[];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
  let flight;
@@ -103,15 +106,34 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   find('header').textContent='ANE · '+label+' · '+topics[topic][0];
   mascot.setAttribute('aria-label','ANE · '+label+' · '+topics[topic][0]);
  }
+ // The first Home visit gives the footer priority, even when activities load first.
+ let footerTimer,footerExpired=false;
+ function afterFooter(){
+  clearTimeout(footerTimer);footerTimer=null;
+  if(valid()&&homeScreen()&&!document.hidden)schedulePersonal();
+ }
+ function waitForFooter(){
+  if(!homeScreen()||trial)return false;
+  if(host.hasAttribute('data-injecting'))return true;
+  if(footerExpired||!needsFooter())return false;
+  const copy=document.querySelector('.home-welcome__copy');
+  if(!copy||copy.dataset.weekSettled||copy.dataset.weekReady)return false;
+  // A service outage must never hide the list of activities.
+  footerTimer??=setTimeout(()=>{footerExpired=true;afterFooter();},5000);
+  return true;
+ }
  function weekly(){
   if(route!=='home'||!valid()||current!==document.body||!available()||document.hidden)return;
   const copy=document.querySelector('.home-welcome__copy[data-week-ready]');
   if(!copy||!firstFooter())return;
-  if(motion.matches||!panel.hidden||drag||priorities().length)return;
+  clearTimeout(footerTimer);footerTimer=null;
+  if(motion.matches||!panel.hidden||drag){afterFooter();return;}
   cancelFlight();tone('green');
-  flight=injectWeek(host,copy);
+  flight=injectWeek(host,copy,afterFooter);
+  if(!flight)afterFooter();
  }
  document.addEventListener('sahmt-week-ready',weekly,{signal});
+ document.addEventListener('sahmt-week-settled',afterFooter,{signal});
  motion.addEventListener('change',cancelFlight,{signal});
  const admin=controls?.admin()&&route==='home';
  if(admin){
@@ -208,7 +230,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   host.style.setProperty('--tail-y',above?'1':'-1');
  }
  const details=find('#personal'),status=find('#status'),invite=find('#invite');
- let reminder,checking,homeRead=false,invitations,entryTip=false,repeatTimer;
+ let reminder,checking,homeRead=false,invitations,autoStatus=false,repeatTimer;
  let discovered=[],lookup,maintenanceJob,checkedMaintenance=false,deadlineTimer,discovering=false;
  let incomplete=!!readActivities,scoreJob;
  const homeScreen=()=>route==='home'&&current===document.body;
@@ -249,7 +271,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  }
  function priorities(){
   if(trial||!available())return [];
-  return mine()?.items?.filter(item=>urgentActivity(item))||[];
+  return mine()?.items?.filter(item=>actionable(item)&&urgentActivity(item))||[];
  }
  function repeatLater(){
   clearTimeout(repeatTimer);
@@ -345,8 +367,8 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   }:state;
   const stamp=color+'|'+text+'|'+rows.map(r=>r.id+r.label).join('|');
   if(automatic&&!pending){
-   if(homeScreen()&&rows.some(row=>row.open&&!row.unavailable&&!row.opened))return;
-   if(!panel.hidden||drag||color==='blue'&&!(homeScreen()&&snapshot.partial&&snapshot.score)||color==='yellow'&&rows.some(row=>row.open&&!row.unavailable)||prefs.seen.has(stamp)||
+   if(color!=='red'||waitForFooter()||rows.some(actionable))return;
+   if(!panel.hidden||drag||prefs.seen.has(stamp)||
      document.activeElement?.matches('input,textarea,select')||document.querySelector('[data-obligation-banner][data-blocking=true]'))return;
    prefs.seen.add(stamp);
   }
@@ -355,13 +377,13 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    examples.hidden=false;
    for(const b of examples.querySelectorAll('button:not(#back)'))b.setAttribute('aria-pressed',String(b.id===example));
   }
-  const urgent=!example&&rows.some(row=>urgentActivity(row));
+  const urgent=!example&&rows.some(row=>actionable(row)&&urgentActivity(row));
   const priorityText=urgent?(rows[0].priority?'Prioridade · Análise de ocorrências. ':'Prioridade · ')+
     (rows[0].late?'O prazo venceu.':'O prazo está próximo.')+' Conclua sua participação.'+(color==='red'?' '+text:''):text;
   find('p').textContent=trial?(urgent?priorityText:trial[0].review?'Teste de abertura com uma atividade disponível. Nenhuma pendência foi criada.':
    'Você tem uma atividade pendente.')+' Sem pontuação.':priorityText;
   details.hidden=!rows.length;
-  invite.hidden=!rows.some(row=>!row.unavailable);
+  invite.hidden=example?!rows.length:!rows.some(actionable);
   invite.textContent='Vamos fazer agora?';
   invite.disabled=!!example;
   invite.onclick=example?null:()=>{
@@ -383,19 +405,30 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    }
    const b=document.createElement('button');b.type='button';
    b.dataset.id=row.id;
-   const homeAlert=pending&&homeScreen()&&(!trial||urgent);
-   if(homeAlert)b.dataset.urgency=deadlineBand(row);
-   b.textContent=row.label+(homeAlert&&!Number.isFinite(row.dueAt)?' · Ativa':'')+(row.unavailable?' · Indisponível':' · Abrir');
-   b.disabled=!!row.unavailable;
+   const link=pending&&(!trial||urgent);
+   if(link){
+    const band=deadlineBand(row);
+    b.dataset.urgency=band;
+    b.dataset.progress=band==='late'?'red':row.progress==='yellow'||urgentActivity(row)?'yellow':'red';
+    const title=document.createElement('span'),description=document.createElement('small'),open=document.createElement('b');
+    title.textContent=row.title;
+    const progress=row.progress==='yellow'?'Em andamento':'Não iniciada';
+    description.textContent=row.deadline||progress;
+    b.setAttribute('aria-label',row.title+' · Abrir · '+description.textContent);
+    open.textContent='Abrir ›';
+    title.append(description);b.append(title,open);
+   }else b.textContent=row.label+(row.unavailable?' · Indisponível':' · Abrir');
+   b.disabled=!actionable(row);
    b.onclick=()=>{
     if(!valid()||!available())return close();
     const item=mine()?.items?.find(i=>i.id===row.id);
-    if(!item||item.unavailable||item.opened||typeof item.open!=='function'){
-     if(trial)return close();
-     displayStatus();
+    if(!actionable(item)){
+     close();shownInvitations.clear();scheduleInvitations();
      return;
     }
     if(trial){try{item.open();}finally{close();}return;}
+    // The next view must recheck participation, even if it has the same heading.
+    shownInvitations.clear();
     close();
     item.open();
    };
@@ -405,7 +438,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   const retry=!trial&&!example&&(homeScreen()&&snapshot.partial||!snapshot.score&&readScore||snapshot.items?.some(r=>r.unavailable));
   status.hidden=(!pending&&!retry)||!!trial;
   if(retry&&!pending)status.textContent='Conferir pendências e pontos';
-  entryTip=automatic&&!pending&&homeScreen();
+  autoStatus=automatic&&!pending&&homeScreen();
   panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
   if(!motion.matches)flight=injectBubble(host,panel);
   if(pending&&!trial&&homeScreen()&&!snapshot.score&&readScore&&!homeRead&&Date.now()-(prefs.checked||0)>60000){
@@ -424,7 +457,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   return job.promise;
  }
  status.onclick=async()=>{
-  entryTip=false;
+  autoStatus=false;
   if(!personal?.()||!valid()||!available())return;
   if(mine()?.partial||personal().items?.some(row=>row.unavailable)){
    retrySources?.();
@@ -445,8 +478,10 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(!personal||!valid()||!available()||document.hidden||!current||!host.isConnected)return;
   invitations=setTimeout(()=>{
    if(!valid()||!available()||document.hidden||!host.isConnected||!current)return;
-   const items=mine()?.items?.filter(item=>!item.unavailable&&!item.opened&&typeof item.open==='function')||[];
-   const rows=situation({items}).rows;
+   if(waitForFooter())return;
+   const snapshot=mine();
+   const items=snapshot?.items?.filter(actionable)||[];
+   const alert=situation({...snapshot,items}),rows=alert.rows;
    clearTimeout(deadlineTimer);
    if(!trial){
     // Re-evaluate the next change of urgency locally, without polling the services.
@@ -455,17 +490,15 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
        row.remaining>48*3600000?row.remaining-48*3600000:row.remaining);
     if(delays.length)deadlineTimer=setTimeout(scheduleInvitations,Math.min(2147483647,Math.min(...delays)+100));
    }
-   const alert=situation({...mine(),items:rows});
    const urgent=rows.some(row=>urgentActivity(row));
    mascot.toggleAttribute('data-urgent',urgent);
    if(panel.hidden&&urgent)tone('yellow');
    if(panel.hidden&&!urgent&&wrap.dataset.tone==='yellow')tone('green');
-   const stamp='pending:'+route+':'+topic+':'+urgent+':'+JSON.stringify(rows.map(r=>[r.id,r.title,r.dueAt,deadlineBand(r)]));
+   const stamp='pending:'+route+':'+topic+':'+urgent+':'+JSON.stringify(rows.map(r=>[r.id,r.title,r.dueAt,deadlineBand(r),r.progress]));
    if(!panel.hidden&&find('header').textContent==='ANE · Atividades pendentes'){
     if(!rows.length){
      shownInvitations.clear();
-     if(homeScreen())close();
-     else if(mine())displayStatus();else show('tip',null,true);
+     close();
      return;
     }
     if(!shownInvitations.has(stamp)||(alert.tone==='red')!==(wrap.dataset.tone==='red')||
@@ -478,7 +511,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    if(!rows.length){if(trial)close();shownInvitations.clear();return;}
    if(maintenanceJob||drag||document.activeElement?.matches('input,textarea,select')||
        document.querySelector('[data-obligation-banner][data-blocking=true]')||
-       !panel.hidden&&!entryTip&&!(urgent&&!field&&!panel.hasAttribute('data-maintenance')&&issue==='tip'))return;
+       !panel.hidden&&!autoStatus)return;
    if(shownInvitations.has(stamp))return;
    shownInvitations.clear();
    shownInvitations.add(stamp);
@@ -491,7 +524,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(!panel.hidden&&find('header').textContent==='ANE · Minha situação'){
    const data=mine();
    const next=data&&situation(data);
-   if(!next)show('tip',null,true);
+   if(!next)close();
    else if(next.text!==find('p').textContent||next.rows.length!==details.children.length||
      next.rows.some((r,i)=>!details.children[i]?.textContent.startsWith(r.label)))displayStatus();
   }
@@ -521,7 +554,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   summary.hidden=true;summary.disabled=false;summarized=false;offset=0;
   if(examples){examples.hidden=true;preview.hidden=true;}
   clearTimeout(invitations);clearTimeout(reminder);reminder=null;checking?.abort();checking=null;status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;invite.hidden=true;invite.onclick=null;
-  cancelFlight();entryTip=false;clearTimeout(arrival);query?.abort();query=null;
+  cancelFlight();autoStatus=false;query?.abort();query=null;
   if(topic)tone(mascot.hasAttribute('data-urgent')?'yellow':'green');
   panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent=moreLabel;
  }
@@ -564,12 +597,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  }
  function show(code='tip',target=null,manual=false,alerts=null){
   if(!valid()||document.hidden||!host.isConnected||(!manual&&(!available())))return;
-  if(code==='tip'&&!alerts&&!manual&&topic==='gra'&&current?.querySelector('.gra-cycle input[name="gra-priority"]:enabled'))return;
-  if(code==='tip'&&!alerts&&priorities().length){
-   if(manual)displayStatus(true,null,mine().items.filter(item=>!item.unavailable&&!item.opened&&typeof item.open==='function'));
-   else scheduleInvitations();
-   return;
-  }
+  if(code==='tip'&&!manual&&!alerts)return;
   close();issue=code;field=target;
   const enabled=available();
   reminders=!request&&enabled&&code==='tip'&&(topic!=='schedule'||route==='schedule')?teamTipOrder(topic,prefs.positions):[];
@@ -603,8 +631,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
 
   panel.hidden=false;mascot.setAttribute('aria-expanded','true');position();
   if(!motion.matches)flight=injectBubble(host,panel);
-  entryTip=!manual&&!alerts&&code==='tip';
-  if(enabled&&request&&code==='tip'&&!alerts)bankReady=loadBank(false);
+  if(enabled&&manual&&request&&code==='tip'&&!alerts)bankReady=loadBank(false);
   panel.scrollTop=0;
   if(!manual)scheduleInvitations();
  }
@@ -612,7 +639,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  const hasSummary=()=>readSummary&&issue==='tip'&&['checklist','labels','events','schedule'].includes(topic)&&
    (route===topic||route==='schedule'&&topic==='events');
  async function ask(refresh=false){
-  entryTip=false;
+  autoStatus=false;
   if(!valid()||!available()||query)return;
   delete panel.dataset.maintenance;
   cancelFlight();tone('blue');
@@ -683,14 +710,6 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    }
   }
  }
- function offerEntryTip(){
-  if(topic!=='home'&&!prefs.seen.has('module:'+route+':'+topic)&&available()){
-   arrival=setTimeout(()=>{
-    if(!panel.hidden||document.activeElement?.matches('input,textarea,select'))return;
-    prefs.seen.add('module:'+route+':'+topic);show();
-   },1600);
-  }
- }
  // One confirmed catalog per Checklist entry. Never interrupt an open form or a manual tip.
  async function checkMaintenance(){
   checkedMaintenance=true;
@@ -709,7 +728,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(alerts===null||alerts?.length){
    show('tip',null,false,alerts||[]);
   }else{
-   offerEntryTip();scheduleInvitations();
+   scheduleInvitations();
   }
  }
  function sync(){
@@ -725,11 +744,12 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   const heading=parent===document.body?'':parent.querySelector('h1,h2,h3,[role=heading],header')?.textContent||'';
   const next=analysis?'gra':topicFor(route,heading);
   if(!blocked&&parent===current&&next===topic&&host.parentElement===parent){
-   if(field&&!field.isConnected)show('tip',null,true);
+   if(field&&!field.isConnected){close();scheduleInvitations();}
    return;
   }
   resizeBanner.disconnect();
   resetExpression();mascot.removeAttribute('data-urgent');
+  shownInvitations.clear();
   lookup?.abort();discovered=[];close();host.remove();current=null;
   if(blocked)return;
   current=parent;topic=next;
@@ -741,7 +761,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   tone('green');weekly();schedulePersonal();void discover();
   if(route==='checklist'&&readMaintenance&&available()&&parent===document.body){
    if(!document.hidden&&!checkedMaintenance)void checkMaintenance();
-  }else offerEntryTip();
+  }
  }
  function check(e){
   if(!valid()||!available()||!host.isConnected||e.target===host||
@@ -756,13 +776,13 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    show(code,el);
    if(e.type==='invalid')tone('red');
   }else if(!panel.hidden&&field===el&&!code){
-   show('tip',null,true);
+   close();scheduleInvitations();
   }
  }
  function destroy(){
   resetExpression();
   clearTimeout(repeatTimer);
-  clearTimeout(deadlineTimer);
+  clearTimeout(deadlineTimer);clearTimeout(footerTimer);
   scoreJob?.abort();lookup?.abort();close();controller.abort();observer.disconnect();resizeBanner.disconnect();cancelAnimationFrame(raf);host.remove();
  }
  const observer=new MutationObserver(changes=>{
@@ -774,7 +794,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
     [...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&n!==host&&(n.matches('dialog')||n.querySelector('dialog[open]')))))return;
   raf=requestAnimationFrame(()=>{raf=0;sync();});
  });
- observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-invalid','data-ane-pending','data-activity-state','disabled','hidden','data-folder-state']});
+ observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-invalid',...pendingAttributes]});
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden)return;
   const resume=homeScreen();
@@ -782,6 +802,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   if(!signal.aborted){
    if(resume&&homeScreen()){
     shownInvitations.clear();
+    weekly();
     if(!trial){
      if(!personal?.()?.score)homeRead=false;
      void discover();
@@ -799,8 +820,8 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  window.addEventListener('resize',()=>{cancelFlight();position();},{signal});
  for(const name of ['invalid','change','focusout','input'])document.addEventListener(name,check,{capture:true,signal});
  // A click on the page, typing or pressing Escape is not a dismissal.
- panel.addEventListener('pointerdown',()=>{entryTip=false;},{signal});
- panel.onfocusin=()=>{entryTip=false;};
+ panel.addEventListener('pointerdown',()=>{autoStatus=false;},{signal});
+ panel.onfocusin=()=>{autoStatus=false;};
  mascot.onpointerdown=e=>{
   cancelFlight();const r=host.getBoundingClientRect();skipClick=false;
   drag={x:e.clientX,y:e.clientY,left:r.left,top:r.top};mascot.setPointerCapture(e.pointerId);
@@ -821,8 +842,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  find('#close').onclick=()=>{dismiss();mascot.focus();};
  review.onclick=()=>{if(field?.isConnected)field.focus();};
  more.onclick=()=>{
-  if(priorities().length)return show('tip',null,true);
-  if(find('header').textContent==='ANE · Atividades pendentes')show('tip',null,true);
+  if(find('header').textContent==='ANE · Atividades pendentes')return show('tip',null,true);
   void ask();
  };
  summary.onclick=()=>ask(true);

@@ -21,6 +21,7 @@ export function mountWeeklyIndicator(root,uid,mode,active,request=fiControlReque
    delete root.dataset.weekReady;
   }
   loading=true;
+  delete root.dataset.weekSettled;
   try{
    if(cache?.uid!==uid||cache.mode!==mode||cache.day!==date||cache.until<=Date.now()){
     // Retain the authenticated endpoint used by already-installed versions.
@@ -62,6 +63,10 @@ export function mountWeeklyIndicator(root,uid,mode,active,request=fiControlReque
   }
   finally{
    loading=false;
+   if(valid()&&!root.dataset.weekReady){
+    root.dataset.weekSettled='true';
+    root.dispatchEvent(new Event('sahmt-week-settled',{bubbles:true}));
+   }
    if(valid()&&!document.hidden&&indicatorDay(Date.now()).date!==date)void refresh();
   }
  }

@@ -23,9 +23,9 @@ export function urgentActivity(item,now=Date.now()){
 }
 export function situation({score,items,partial=false}){
  const priority={late:0,soon:1,active:2};
- const first=row=>row.priority&&row.remaining<=urgentWindow?0:row.remaining<=urgentWindow?1:2;
+ const first=row=>row.late?0:row.priority&&row.remaining<=urgentWindow?1:row.remaining<=urgentWindow?2:3;
  const rows=(items||[]).slice().sort((a,b)=>first(a)-first(b)||priority[deadlineBand(a)]-priority[deadlineBand(b)]||
-   (a.dueAt??Infinity)-(b.dueAt??Infinity));
+   (a.dueAt??Infinity)-(b.dueAt??Infinity)||Number(b.progress==='yellow')-Number(a.progress==='yellow'));
  const known=Array.isArray(items)&&!partial&&items.every(item=>!item.unavailable);
  const eligible=Number.isFinite(score?.points)&&Number.isFinite(score.maximum)&&score.maximum>0&&score.points<=score.maximum;
  const points=eligible?Math.max(0,Math.round(score.points*1e6)):0;
@@ -43,6 +43,9 @@ export function situation({score,items,partial=false}){
  if(!known)messages.push('Ainda não consegui conferir todas as atividades.');
  if(rows.length)messages.push(rows.length===1?'1 atividade pendente.':rows.length+' atividades pendentes.');
  else if(known&&tone!=='green')messages.push('Nenhuma atividade obrigatória pendente.');
- return {tone,text:messages.join(' '),rows:rows.map(row=>({...row,
-  label:!Number.isFinite(row.dueAt)?row.title:row.title+' · '+(row.late?'Prazo vencido':deadlineBand(row)==='soon'?'Vence em até 48 h':'Prazo')+' · '+date.format(row.dueAt)+' (Brasília)'}))};
+ return {tone,text:messages.join(' '),rows:rows.map(row=>{
+  const deadline=Number.isFinite(row.dueAt)&&row.dueAt>0
+   ?(row.late?'Prazo vencido':deadlineBand(row)==='soon'?'Vence em até 48 h':'Prazo')+' · '+date.format(row.dueAt)+' (Brasília)':'';
+  return {...row,deadline,label:deadline?row.title+' · '+deadline:row.title};
+ })};
 }
