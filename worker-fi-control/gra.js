@@ -268,7 +268,7 @@ export async function graRequest({fc,fk,graReports,guard,actor,action,input,ai,n
    if(!c)return false;
    const formId=c.formId||forms.get(c.ids.find(k=>forms.has(k)));
    return review||graPathOpen(policy,graMonthPath(formId,c.period));
-  }).map(c=>state(c,actor));
+  }).map(c=>({...state(c,actor),period:c.period}));
   return {periods,visible:[...new Set([...visible,...items.flatMap(c=>c.ids)])],items};
  }
  if(!key(id))invalid();

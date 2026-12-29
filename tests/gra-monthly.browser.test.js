@@ -219,14 +219,20 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
    id:'entry'+i,origin:'app',formId:'F03',sequence:i+1,registrationPeriod,analysisStarted:true,
    ...(i===1?{}:{gra,analysisClosed:true})
   }));
-  window.followup.mountOccurrenceFollowup(host,{graFolders,uid:'member',isCurrent:()=>true,isAdministrator:()=>false,
+  const launch=window.followup.mountOccurrenceFollowup(host,{graFolders,uid:'member',isCurrent:()=>true,isAdministrator:()=>false,
    canShowHospital:()=>false,canInteract:()=>true,graRequest:async(action,input)=>{
     if(action!=='open'||input.id!==gra.id)throw Error('unexpected');
     return {...gra,analise:'Análise conjunta encerrada',opcoes:['a','b','c'],compromisso:'Medidas',votes:{total:1,counts:[1,0,0],winner:0},
      deadline:'2027-04-01',result:{acao1:'Compromissos',analise:'Síntese',acao2:'Plano',esperado:'Meta',observado:'Resultado'}};
    },groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',
    repository:{graAccess:async()=>false,listFollowups:async({after})=>after?{entries:rows.slice(2)}:{entries:rows.slice(0,2),next:'last'}}
-  })('app');
+  });
+  window.openFromAne=()=>{
+   Object.assign(gra,{releasedAt:0,closedAt:0,responded:false});
+   host.querySelector('dialog').close();
+   launch('app',{cycle:gra.id,phase:'I'});
+  };
+  launch('app');
  });
  await page.locator('[data-occurrence-group="A"]').click();
  assert.equal(await page.locator('[data-followup-form="F01"]').isVisible(),false);
@@ -249,4 +255,9 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await click('FASE II – PLANO DE AÇÃO E RESULTADOS');
  await page.getByText('GRA 001 / GRA 003 · OCORRÊNCIAS AGRUPADAS · 12/2026',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Estou ciente do resultado apresentado'}).count(),1);
+ await page.evaluate(()=>window.openFromAne());
+ await page.getByRole('button',{name:'Enviar escolha e compromisso'}).waitFor();
+ assert.equal(await page.locator('input[type=radio]:checked').count(),0);
+ await page.locator('[data-followup-back]').click();
+ await page.locator('[data-followup-record="entry2"]').waitFor();
 });

@@ -26,7 +26,10 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
   busy=true;area.inert=true;status.textContent=message;status.scrollIntoView({block:'nearest'});
   try{
    const result=await request(action,{id,...input});
-   if(valid()&&!['prepare','generate','open'].includes(action))changed();
+   if(valid()&&!['prepare','generate','open'].includes(action)){
+    if(action==='vote'||action==='ack')window.dispatchEvent(new CustomEvent('sahmt-gra-completed',{detail:{id}}));
+    changed();
+   }
    if(valid()){status.textContent='';done(result);}
   }catch(error){
    if(valid()){
@@ -117,5 +120,6 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
    else if(!c.blocked&&canInteract())button('Estou ciente do resultado apresentado',()=>run('ack',{},load));
   }
  }
- load();
+ if(entry.initialPhase==='II')refresh(c=>c.releasedAt&&c.result?second(c):first(c));
+ else load();
 }

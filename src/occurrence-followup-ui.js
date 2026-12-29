@@ -12,7 +12,7 @@ import {
 import {escapeNoticeHtml as escape} from './communication-notice-text.js';
 import {mountOccurrenceQuestionnaire} from './occurrence-questionnaire-ui.js';
 import {bindOccurrencePromptActions} from './occurrence-ai-ui.js';
-import {occurrenceAnalysisState,occurrenceChainState,setOccurrenceAnalysisState} from './occurrence-analysis-state.js';
+import {occurrenceAnalysisState,occurrenceChainState,setOccurrenceAnalysisState,graInvitation} from './occurrence-analysis-state.js';
 import {occurrenceTopicLabel, occurrenceSubtopicMarker} from './occurrence-navigation-labels.js';
 import {mountGraGroupDocuments,mountGraManagerAccess} from './occurrence-document-workflow-ui.js';
 
@@ -357,6 +357,8 @@ export function mountOccurrenceFollowup(host,{
           state==='pre-analysis'&&!row.responded&&!responses.has(row.id)?'Fase I':null;
         if(phase&&canInteract()&&row.origin==='app'&&(!graFolders||graFolders.open(graMonthPath(row.formId,row.registrationPeriod)))){
           button.dataset.aneKey='gra-'+(row.gra?.id||row.id);
+          const task=graInvitation(row.gra);
+          if(task?.priority)button.dataset.aneDue=String(task.dueAt);
           button.dataset.anePending=protocolLabel(row)+' · '+phase;
         }
         button.disabled=state==='preparing'&&(!!monthly||!canEdit);
@@ -550,7 +552,7 @@ export function mountOccurrenceFollowup(host,{
   host.querySelector('[data-followup-back]').addEventListener('click',goBack);
   dialog.addEventListener('close',()=>{graController?.abort();comparisons.clear();});
   dialog.addEventListener('cancel',event=>{event.preventDefault();goBack();});
-  return source=>{
+  return (source,target)=>{
     if(!isCurrent()||dialog.open)return;
     origin=source==='hospital'?'hospital':'app';
     overview=null;
@@ -559,6 +561,23 @@ export function mountOccurrenceFollowup(host,{
       ?isAdministrator()?Promise.resolve(true):repository.graAccess({uid}).catch(()=>false)
       :Promise.resolve(false);
     dialog.showModal();
+    if(target&&origin==='app'){
+      const current=render('Análise de ocorrências','<p role="status">Conferindo sua participação…</p>',groups);
+      void getOverview().then(items=>{
+        if(!current())return;
+        const entry=graPresentationEntries(items).find(e=>e.gra?.id===target.cycle);
+        const form=entry&&getOccurrenceForm(entry.formId);
+        const pending=entry&&(target.phase==='I'?!entry.gra.closedAt&&!entry.gra.releasedAt&&entry.gra.responded===false:
+          entry.gra.releasedAt&&entry.gra.ackAt===0);
+        if(!pending||!form||!canInteract()||!graFolders?.open(graMonthPath(entry.formId,entry.registrationPeriod))){
+          body.querySelector('[role=status]').textContent='Esta análise já foi respondida ou não está mais disponível.';
+          return;
+        }
+        group=form.group;formId=entry.formId;selectedPeriod=entry.registrationPeriod;
+        return openDetail({...entry,initialPhase:target.phase},graEditor,current);
+      }).catch(()=>{if(current())body.querySelector('[role=status]').textContent='Não foi possível conferir a análise. Volte e tente novamente.';});
+      return;
+    }
     groups();
   };
 }

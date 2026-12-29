@@ -16,9 +16,15 @@ export function deadlineBand(item){
  if(Number.isFinite(item.remaining)&&item.remaining<=48*3600000)return 'soon';
  return 'active';
 }
+export const urgentWindow=72*3600000;
+export function urgentActivity(item,now=Date.now()){
+ return !item.unavailable&&!item.opened&&typeof item.open==='function'&&
+  Number.isFinite(item.dueAt)&&item.dueAt>0&&item.dueAt-now<=urgentWindow;
+}
 export function situation({score,items,partial=false}){
  const priority={late:0,soon:1,active:2};
- const rows=(items||[]).slice().sort((a,b)=>priority[deadlineBand(a)]-priority[deadlineBand(b)]||
+ const first=row=>row.priority&&row.remaining<=urgentWindow?0:row.remaining<=urgentWindow?1:2;
+ const rows=(items||[]).slice().sort((a,b)=>first(a)-first(b)||priority[deadlineBand(a)]-priority[deadlineBand(b)]||
    (a.dueAt??Infinity)-(b.dueAt??Infinity));
  const known=Array.isArray(items)&&!partial&&items.every(item=>!item.unavailable);
  const eligible=Number.isFinite(score?.points)&&Number.isFinite(score.maximum)&&score.maximum>0&&score.points<=score.maximum;

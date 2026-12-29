@@ -3,10 +3,51 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {chromium,webkit} from 'playwright';
+// The permanent bank is independent of optional generation. Keep the latter
+// offline (or counted) in these tests while serving actual team reminders.
+const withBank=()=>build({stdin:{resolveDir:process.cwd(),contents:`
+ export * from './src/luna.js';
+ import {topics,extraTips} from './src/luna-topics.js';
+ import {teamTips} from './src/ane-repertoire.js';
+ export const advisor=(generate,items)=>input=>input.issue==='bank'
+  ?{items:items||[...(teamTips[input.topic]||[]),topics[input.topic][1],...extraTips[input.topic]]}
+  :generate(input);`},bundle:true,write:false,format:'iife',globalName:'Luna'});
+for(const engine of [chromium,webkit])test('ANE prioriza o vencimento, repete após dispensa e retoma as dicas depois de concluir · '+engine.name(),async()=>{
+ const browser=await engine.launch();
+ try{
+  const page=await browser.newPage({viewport:{width:375,height:720},reducedMotion:'reduce'});
+  await page.clock.install({time:new Date('2026-12-29T12:00Z')});
+  await page.clock.pauseAt(new Date('2026-12-29T12:01Z'));
+  await page.addScriptTag({content:(await withBank()).outputFiles[0].text});
+  await page.evaluate(()=>{
+   window.opens=0;window.checks=0;window.reads=0;
+   window.tasks=[{id:'other',title:'Pesquisa',open:()=>{}},{id:'g',title:'GRA1C 001',priority:true,
+    dueAt:Date.parse('2026-12-31T23:59:59-03:00'),open:()=>opens++}];
+   window.stopAne=Luna.mountLuna({uid:'local',route:'labels',mode:'team',active:()=>true,available:()=>true,
+    request:()=>{reads++;return {items:['Confira a data.']};},personal:()=>({items:tasks}),refreshOccurrences:async()=>checks++});
+  });
+  await page.clock.runFor(2000);
+  const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
+  assert.match(await bubble.innerText(),/Prioridade.*Análise de ocorrências.*GRA1C 001.*31\/12\/2026/s);
+  assert.ok(await host.locator('#more').isHidden());
+  await host.locator('#close').evaluate(b=>b.click());
+  await page.clock.fastForward(299000);
+  assert.ok(await bubble.isHidden());
+  await page.clock.runFor(2200);
+  assert.ok(await bubble.isVisible());
+  await host.locator('#invite').evaluate(b=>b.click());
+  assert.deepEqual(await page.evaluate(()=>[opens,checks,reads]),[1,1,0]);
+  await page.evaluate(()=>{window.tasks=[];window.dispatchEvent(new Event('sahmt-deadlines-changed'));});
+  await page.clock.runFor(1000);
+  await host.locator('#mascot').evaluate(b=>b.click());
+  assert.match(await bubble.innerText(),/Confira a data/);
+  await page.evaluate(()=>stopAne());
+ }finally{await browser.close();}
+});
 for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
- const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+ const bundle=await withBank();
  for(const width of [390,1280]){
   const page=await browser.newPage({viewport:{width,height:800}});
   page.setDefaultTimeout(3500);
@@ -15,7 +56,7 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   await page.evaluate(()=>{
    window.requests=[];
    window.end=Luna.mountLuna({uid:'sample',mode:'team',route:'home',active:()=>true,available:()=>true,
-    request:async data=>{requests.push(data);return {tip:'Confira a unidade do valor.'}}});
+    request:Luna.advisor(async data=>{requests.push(data);return {tip:'Confira a unidade do valor.'}},['Confira o preenchimento.'])});
    document.querySelector('dialog').showModal();
   });
   const root=page.locator('dialog [data-luna]');
@@ -85,7 +126,7 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
 for(const engine of [chromium,webkit])test('ANE · injeção do rodapé apenas na primeira abertura · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
-  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const bundle=await withBank();
   const context=await browser.newContext({viewport:{width:390,height:812},reducedMotion:'no-preference'});
   await context.route('https://ane.test/**',r=>r.fulfill({contentType:'text/html',body:'<body></body>'}));
   async function open(page,expected){
@@ -120,7 +161,7 @@ for(const engine of [chromium,webkit])test('ANE · injeção do rodapé apenas n
 for(const engine of [chromium,webkit])test('ANE · minha situação e abertura de pendência · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
-  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const bundle=await withBank();
   const page=await browser.newPage({viewport:{width:390,height:740}});
   page.setDefaultTimeout(4800);
   await page.addScriptTag({content:bundle.outputFiles[0].text});
@@ -151,7 +192,7 @@ for(const engine of [chromium,webkit])test('ANE · minha situação e abertura d
 for(const engine of [chromium,webkit])test('ANE · prévia privada na Home, sem ações reais · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
-  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const bundle=await withBank();
   for(const width of [360,1280]){
    const page=await browser.newPage({viewport:{width,height:740}});
    page.setDefaultTimeout(6000);
@@ -161,7 +202,7 @@ for(const engine of [chromium,webkit])test('ANE · prévia privada na Home, sem 
     window.startCase=(mode,allowed,route='home')=>{
      window.stopCase?.();
      window.stopCase=Luna.mountLuna({uid:'local',mode,route,active:()=>true,available:()=>true,
-      previewAllowed:()=>allowed,personal:()=>null,readScore:()=>calls++,request:()=>calls++});
+      previewAllowed:()=>allowed,personal:()=>null,readScore:()=>calls++,request:Luna.advisor(()=>calls++)});
     };
    });
    const root=page.locator('[data-luna]');
@@ -193,7 +234,7 @@ for(const engine of [chromium,webkit])test('ANE · prévia privada na Home, sem 
 for(const engine of [chromium,webkit])test('ANE · balão permanece até tocar no X ou na seringa · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
-  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const bundle=await withBank();
   const page=await browser.newPage({viewport:{width:390,height:760},reducedMotion:'reduce'});
   await page.clock.install({time:new Date('2026-12-28T12:00:00Z')});
   await page.clock.pauseAt(new Date('2026-12-28T12:01:00Z'));
@@ -240,7 +281,7 @@ for(const engine of [chromium,webkit])test('ANE · balão permanece até tocar n
 for(const engine of [chromium,webkit])test('ANE · resumo local, dicas alternadas e alerta amarelo sem convocação · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
-  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const bundle=await withBank();
   for(const width of [390,1280]){
    const page=await browser.newPage({viewport:{width,height:790},reducedMotion:'reduce'});
    page.setDefaultTimeout(5000);
@@ -250,7 +291,7 @@ for(const engine of [chromium,webkit])test('ANE · resumo local, dicas alternada
     window.queries=[];window.opened=0;window.loads=0;
     document.querySelector('#start').onclick=()=>{opened++;delete document.querySelector('#start').dataset.anePending;};
     window.stop=Luna.mountLuna({uid:'example',mode:'team',route:'labels',active:()=>true,available:()=>true,
-     personal:()=>({items:null}),request:async input=>{queries.push(input);throw Error('offline');},
+     personal:()=>({items:null}),request:Luna.advisor(async input=>{queries.push(input);throw Error('offline');}),
      readSummary:async()=> 'Etiquetas · dia escolhido · '+(++loads)+' registro(s)'});
    });
    const root=page.locator('[data-luna]');
@@ -289,7 +330,7 @@ for(const engine of [chromium,webkit])test('ANE · resumo local, dicas alternada
 for(const engine of [chromium,webkit])test('ANE · convite privado usa o alerta automático e abre a atividade pelo nome e pela pergunta sem pontuar · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
-  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const bundle=await withBank();
   const page=await browser.newPage({viewport:{width:390,height:812},reducedMotion:'reduce'});
   page.setDefaultTimeout(5000);
   await page.setContent('<dialog><h1>Homenagem</h1></dialog><main></main>');
@@ -338,7 +379,7 @@ for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o
  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
  const mount=main.slice(main.indexOf('  const requestedRoute = currentRoute();'),main.indexOf("  if (!authLimited && requestedRoute.startsWith('modulo/')"));
  const loader=main.slice(main.indexOf("let checklistProfileLoadUid = ''"),main.indexOf('watchSession(next=>'));
- const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+ const bundle=await withBank();
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
   const page=await browser.newPage({viewport:{width:engine===webkit?375:1280,height:720}});
@@ -361,7 +402,8 @@ for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o
    ${loader.replace("import('./data.js')","Promise.resolve(data)")}
    function render(){
     globalThis.lunaCleanup?.();
-    ${mount.replace("import('./luna.js')","Promise.resolve(Luna)").replaceAll("import('./ane-reports.js')","Promise.resolve(reports)")}
+    ${mount.replace("import('./luna.js')","Promise.resolve(Luna)").replaceAll("import('./ane-reports.js')","Promise.resolve(reports)")
+      .replaceAll("import('./fi-control-client.js')","Promise.resolve({fiControlRequest:(_,input)=>Luna.advisor()(input)})")}
     if(!session.checklistProfileLoaded)void loadOwnChecklistModuleProfile(session.user.uid);
    }
    window.reenter=render;
@@ -387,10 +429,10 @@ for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o
  }finally{await browser.close();}
 });
 
-for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorrências têm dicas próprias mesmo sem conexão com o serviço de dicas · '+engine.name(),async()=>{
+for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorrências têm dicas próprias mesmo sem geração adicional · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
-  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const bundle=await withBank();
   const page=await browser.newPage({viewport:{width:375,height:667},reducedMotion:'reduce'});
   page.setDefaultTimeout(5500);
   await page.setContent('<section data-occurrence-view="registration"></section><section data-occurrence-view="analysis" hidden></section><dialog class="occurrence-followup"><h3>Fase I · Ciência e interação</h3></dialog>');
@@ -398,7 +440,7 @@ for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorr�
   await page.evaluate(()=>{
    window.queries=[];
    window.stopA=Luna.mountLuna({uid:'sample',mode:'team',route:'occurrences',active:()=>true,available:()=>true,
-    request:async({topic})=>{queries.push(topic);throw Error('offline');}});
+    request:Luna.advisor(async({topic})=>{queries.push(topic);throw Error('offline');})});
   });
   const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
   await bubble.waitFor();
@@ -429,7 +471,7 @@ for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorr�
 for(const engine of [chromium,webkit])test('ANE · Escala Diária orienta a equipe sem misturar o fim de ano · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
-  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const bundle=await withBank();
   const page=await browser.newPage({viewport:engine===webkit?{width:375,height:667}:{width:1280,height:800},reducedMotion:'reduce'});
   page.setDefaultTimeout(5500);
   await page.setContent('<main><input type="date" id="schedule-date" value="2026-11-18"></main>');
@@ -437,7 +479,7 @@ for(const engine of [chromium,webkit])test('ANE · Escala Diária orienta a equi
   await page.evaluate(()=>{
    window.queries=[];
    window.openA=route=>Luna.mountLuna({uid:'schedule-user',mode:'team',route,active:()=>true,available:()=>true,
-    readSummary:async()=>'Checklist de hoje',request:async payload=>{queries.push(payload);throw Error('offline');}});
+    readSummary:async()=>'Checklist de hoje',request:Luna.advisor(async payload=>{queries.push(payload);throw Error('offline');})});
    window.stopA=openA('schedule');
   });
   const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
@@ -461,7 +503,7 @@ for(const engine of [chromium,webkit])test('ANE · Escala Diária orienta a equi
 for(const engine of [chromium,webkit])test('ANE · alerta de vencimentos na entrada do Checklist, inclusive no retorno · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
-  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const bundle=await withBank();
   const page=await browser.newPage({viewport:engine===webkit?{width:320,height:568}:{width:1280,height:720},reducedMotion:'reduce'});
   page.setDefaultTimeout(5000);
   await page.setContent('<dialog><h2>Relatório diário</h2></dialog>');
@@ -471,7 +513,7 @@ for(const engine of [chromium,webkit])test('ANE · alerta de vencimentos na entr
    window.enter=(route='checklist',enabled=true)=>{
     window.cleanup?.();
     window.cleanup=Luna.mountLuna({uid:'member',mode:'team',route,active:()=>true,available:()=>enabled,
-     request:async()=>{queries++;},readMaintenance:signal=>new Promise(resolve=>{
+     request:Luna.advisor(async()=>{queries++;}),readMaintenance:signal=>new Promise(resolve=>{
       calls++;window.finish=resolve;window.job=signal;
      })});
    };
@@ -494,6 +536,8 @@ for(const engine of [chromium,webkit])test('ANE · alerta de vencimentos na entr
   await page.evaluate(rows=>{enter();finish(rows);},alerts);
   await bubble.waitFor();
   await host.locator('#more').click();
+  assert.match(await bubble.innerText(),/Confira a estação/);
+  await host.locator('#more').click();
   assert.match(await bubble.innerText(),/validade da cal sodada/);
   await host.locator('#mascot').click();
   assert.ok(await bubble.isHidden());
@@ -513,7 +557,7 @@ for(const engine of [chromium,webkit])test('ANE · alerta de vencimentos na entr
 for(const engine of [chromium,webkit])test('ANE · Home prioriza atrasos, muda de faixa e reabre na volta sem duplicar · '+engine.name(),async()=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  try{
-  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+  const bundle=await withBank();
   const page=await browser.newPage({viewport:engine===webkit?{width:375,height:667}:{width:1280,height:820},reducedMotion:'reduce'});
   await page.clock.install({time:new Date('2026-12-28T12:00:00Z')});
   await page.clock.pauseAt(new Date('2026-12-28T12:01:00Z'));
@@ -564,13 +608,13 @@ for(const engine of [chromium,webkit])test('ANE · Home prioriza atrasos, muda d
 for(const engine of [chromium,webkit])test('ANE ocupa a margem superior ou inferior e acompanha o banner · '+engine.name(),async t=>{
  const browser=await engine.launch(engine===chromium&&!process.env.CI?{channel:'msedge'}:{});
  t.after(()=>browser.close());
- const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
+ const bundle=await withBank();
  const page=await browser.newPage({viewport:{width:375,height:800},reducedMotion:'reduce'});
  page.setDefaultTimeout(4000);
  await page.setContent('<style>body{background:#09253d}dialog{box-sizing:border-box;position:fixed;margin:0;inset:160px 10px auto;width:355px;height:480px;padding:12px;border:0;border-radius:18px;text-align:center}</style><dialog><h2>Checklist</h2><button>Voltar</button></dialog>');
  await page.addScriptTag({content:bundle.outputFiles[0].text});
  await page.evaluate(()=>{
-  window.end=Luna.mountLuna({uid:'outside',mode:'team',route:'checklist',active:()=>true,available:()=>true,request:async()=>({tip:'Confira a identificação do equipamento e registre qualquer falha antes de iniciar o uso.'})});
+  window.end=Luna.mountLuna({uid:'outside',mode:'team',route:'checklist',active:()=>true,available:()=>true,request:Luna.advisor(async()=>({tip:'Confira a identificação do equipamento e registre qualquer falha antes de iniciar o uso.'}))});
   document.querySelector('dialog').showModal();
  });
  const root=page.locator('dialog [data-luna]');
@@ -587,6 +631,7 @@ for(const engine of [chromium,webkit])test('ANE ocupa a margem superior ou infer
  await outside('above');
  const alpha=await root.locator('#bubble').evaluate(el=>getComputedStyle(el).backgroundColor);
  assert.match(alpha,/rgba\(.*0\.[0-9]+\)/);
+ assert.ok(Number(alpha.match(/0\.\d+/)[0])<.7,alpha);
  assert.equal(await root.locator('#bubble').evaluate(el=>getComputedStyle(el).opacity),'1');
  await page.locator('dialog').evaluate(d=>Object.assign(d.style,{top:'24px',height:'575px'}));
  await outside('below');

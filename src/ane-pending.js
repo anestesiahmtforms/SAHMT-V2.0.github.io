@@ -11,12 +11,17 @@ export function pendingOnScreen(root){
     button.closest('[hidden],[inert],[data-folder-state="inactive"],[aria-hidden="true"]')||
     !button.getClientRects().length||button.closest('dialog')!==(root.matches('dialog')?root:null))continue;
   const data=button.dataset;
+  if(data.aneKey==='gra-home'&&button.aneActivities){
+   rows.push(...button.aneActivities.filter(item=>item.valid()));
+   continue;
+  }
   const training=data.ht==='open'?data.id:null;
   const title=training?button.title: data.aneTask||data.anePending;
   if(!title||button.hasAttribute('data-material-inactive')||training&&!['red','yellow'].includes(data.activityState))continue;
   const id='screen:'+(training||data.aneKey||title);
   if(rows.some(row=>row.id===id))continue;
-  rows.push({id,title,activityId:training||data.aneKey,open:()=>{
+  const deadline=data.aneKey?.startsWith('gra-')&&Number(data.aneDue);
+  rows.push({id,title,activityId:training||data.aneKey,...(deadline?{dueAt:deadline,priority:true}:{}),open:()=>{
    if(!button.isConnected||button.disabled)return;
    if(data.aneTask){
     button.scrollIntoView({block:'center'});

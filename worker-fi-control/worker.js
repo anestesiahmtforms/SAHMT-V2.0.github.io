@@ -110,7 +110,8 @@ function runtime(env,fetchImpl=fetch,ranking=false){
  }
  const participationDb=createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,
    allowedCollections:['runtimePolicy','functionalPerformance','functionalPerformanceDetails','functionalActivityDetails','functionalPerformanceRuntime','functionalContributionTotals']});
- const weekly=now=>homeHighlight(createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections,readOnly:true}),now);
+ const weekly=(now,lessons)=>homeHighlight(createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,
+  allowedCollections:[...satisfactionCollections,'functionalQuiz'],readOnly:true}),now,lessons);
  const graReports=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:['occurrenceReports'],getAccessToken,fetchImpl,readOnly:true});
  return {graReports,graStore:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy','functionalGraDrafts','functionalGraLinks','functionalGraCycles','functionalContributionScores','functionalContributionTotals']}),weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
 }
@@ -273,8 +274,9 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const verified=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
    const actor=body.accountMode==='team'?participantActor(verified,body.action,pilotRoute):verified;
    if(!pilotRoute&&body.action==='indicator.weekly'){
-    if(!actor?.uid||Object.keys(body.input).length)throw fiError('FI_FORBIDDEN',403);
-    return json(await rt.weekly(receivedAt));
+    const lessons=body.input.lessons===true;
+    if(!actor?.uid||Object.keys(body.input).length!==(lessons?1:0))throw fiError('FI_FORBIDDEN',403);
+    return json(await rt.weekly(receivedAt,lessons));
    }
    if(!pilotRoute&&body.action==='cards.private'){
     if(!actor?.participantOnly||!isAdmin(verified)||Object.keys(body.input).length)throw fiError('FI_FORBIDDEN',403);

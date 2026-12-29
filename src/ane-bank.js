@@ -10,7 +10,7 @@ export function openBank(parent,request,current){
   <h2 id="ane-bank-title">Banco de dicas</h2>
   <div class="sahmt-banner-body">
    <label class="sahmt-banner-controls">Área<select></select></label>
-   <button type="button" class="sahmt-menu-button" data-add>+ Cadastrar dica</button>
+   <button type="button" class="sahmt-menu-button" data-add hidden>+ Cadastrar dica</button>
    <form hidden>
     <label class="sahmt-banner-controls">Dica<textarea required maxlength="280" rows="5"></textarea></label>
     <small>Até 280 caracteres. Oriente a equipe sem dados pessoais, links ou instruções administrativas.</small>
@@ -33,11 +33,13 @@ export function openBank(parent,request,current){
  function editor(i,text){
   index=i;
   form.hidden=text===undefined;
-  area.disabled=add.hidden=list.hidden=!form.hidden;
+  area.disabled=list.hidden=!form.hidden;
+  add.hidden=!form.hidden||!revision;
   field.value=text||'';
   if(!form.hidden){
    status.textContent='';
    find('[type=submit]').textContent=i===undefined?'Salvar dica':'Salvar alterações';
+   find('.sahmt-banner-body').scrollTop=0;
    field.focus();
   }
  }
@@ -60,13 +62,14 @@ export function openBank(parent,request,current){
   if(!live()||job)return;
   job=new AbortController();
   const loading=input.op==='list';
-  if(loading){editor();list.replaceChildren();revision=null;}
+  if(loading){revision=null;editor();list.replaceChildren();}
   status.textContent=loading?'Consultando…':'Salvando…';
   reload.hidden=true;
   area.disabled=field.disabled=add.disabled=list.inert=form.inert=true;
   try{
    const data=await request('advisor.bank',{topic:area.value,...input},job.signal);
    if(!live())return;
+   if(!Number.isSafeInteger(data?.revision)||data.revision<1||!Array.isArray(data.items))throw Error('ANE_BANK_INVALID');
    revision=data.revision;
    editor();render(data.items);
    find('.sahmt-banner-body').scrollTop=0;
@@ -88,6 +91,7 @@ export function openBank(parent,request,current){
    job=null;
    area.disabled=!form.hidden;
    add.disabled=!revision;
+   add.hidden=!form.hidden||!revision;
    field.disabled=list.inert=form.inert=false;
   }
  }

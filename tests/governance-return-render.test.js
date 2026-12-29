@@ -191,6 +191,7 @@ test('approved regular users open Occurrences without an individual grant or fea
  session.profile.permissions={};
  const auth={currentUser:{uid:session.user.uid}},db={};
  const ctx=vm.createContext({route:'occurrences',session,content,evaluationModuleGeneration:0,
+  aneGraTarget:{uid:'outro-usuario',mode:session.accountMode,cycle:'g',phase:'I',until:Date.now()+30000},
   currentRoute:()=> 'occurrences',can:key=>session.profile.role==='administrador_app'||session.profile.permissions[key]===true,
   canUseManagementPilot,canUseGovernanceHub,featureEnabledForRoute,appFeatures:DEFAULT_APP_FEATURES,
   moduleFirebase:{getIndicatorsAuth:()=>auth,getIndicatorsFirestore:()=>db,waitForIndicatorsSession:async()=>{}},
@@ -205,6 +206,7 @@ test('approved regular users open Occurrences without an individual grant or fea
  vm.runInContext(occurrencePermission,ctx);
  await vm.runInContext('(async()=>{'+branch+'})()',ctx);
  assert.equal(opened.length,1);assert.equal(opened[0].permissions.occurrencesWrite,true);
+ assert.equal(opened[0].pendingAnalysis,null);assert.equal(ctx.aneGraTarget,null);
  assert.equal(opened[0].permissions.occurrencesRead,undefined);assert.equal(opened[0].isCurrent(),true);
  session.profile.active=false;
  assert.equal(ctx.hasOccurrencePermission(),false);

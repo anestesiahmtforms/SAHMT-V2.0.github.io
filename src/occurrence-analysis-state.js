@@ -1,3 +1,6 @@
+import {graMonthStatus} from './gra-month.js';
+import {graProtocolLabel} from './gra-event-ui.js';
+
 const labels={
   pending:'Ocorrências aguardando encerramento',
   clear:'Sem pendências em análise',
@@ -53,15 +56,27 @@ export function occurrenceChainState(records,origin) {
   return records.some(entry=>entry.eventClosed!==true)?'pending':'clear';
 }
 
+export function graInvitation(gra){
+  if(!gra?.id)return;
+  const phase=gra.releasedAt&&gra.ackAt===0?'II':
+    !gra.releasedAt&&!gra.closedAt&&gra.responded===false?'I':null;
+  if(!phase)return;
+  const {deadline}=graMonthStatus(gra.period||'',[]);
+  const label=graProtocolLabel(gra.protocols||[]);
+  return {cycle:gra.id,activityId:'gra-'+gra.id,id:'screen:gra-'+gra.id,phase,
+    title:'Análise de ocorrências · Fase '+phase+(label?' · '+label:''),
+    ...(phase==='I'&&deadline?{priority:true,dueAt:Date.parse(deadline+'T23:59:59.999-03:00')}:{})};
+}
+
 export async function readOccurrenceChain(repository,uid,origin,onParticipation) {
-  const pending=new Set();
+  const pending=new Map();
   let after=null;
   let aggregate=origin==='app'?'empty':'clear';
   do {
     const page=await repository.listFollowups({uid,origin,after,includeAcknowledgements:false});
     if(onParticipation)for(const {gra} of page.entries){
-      if(gra?.id&&((!gra.closedAt&&!gra.releasedAt&&gra.responded===false)||
-         (gra.releasedAt&&gra.ackAt===0)))pending.add(gra.id);
+      const invitation=graInvitation(gra);
+      if(invitation)pending.set(gra.id,invitation);
     }
     const state=occurrenceChainState(page.entries,origin);
     if(state==='pending'||state==='awaiting-preparation'){
@@ -71,6 +86,6 @@ export async function readOccurrenceChain(repository,uid,origin,onParticipation)
     if(aggregate!=='awaiting-preparation'&&(state==='pre-analysis'||(aggregate==='empty'&&state==='clear')))aggregate=state;
     after=page.next;
   } while(after);
-  onParticipation?.(pending.size);
+  onParticipation?.(pending.size,[...pending.values()]);
   return aggregate;
 }

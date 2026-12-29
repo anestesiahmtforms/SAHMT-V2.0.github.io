@@ -124,6 +124,23 @@ test('ANE · resumo de hoje identifica a manutenção vencida de cada arsenal at
 import {homeFirstPhases} from '../src/ane-indicators.js';
 import {anePhaseLink} from '../src/phase-one-link.js';
 import {readOccurrenceChain} from '../src/occurrence-analysis-state.js';
+test('Uma pendência por análise agrupada, prazo no fim do mês seguinte e baixa após resposta',async()=>{
+ const cycle={id:'a',period:'2026-11',protocols:['002','001'],responded:false,ackAt:0};
+ const repository={listFollowups:async()=>({entries:[cycle,cycle,{...cycle,id:'b',responded:true},
+  {...cycle,id:'c',closedAt:5}].map(gra=>({origin:'app',gra,analysisStarted:true}))})};
+ let items;
+ const read=()=>readOccurrenceChain(repository,'user','app',(_,rows)=>{items=rows;});
+ await read();
+ assert.equal(items.length,1);
+ assert.match(items[0].title,/001.*002/);
+ assert.equal(new Date(items[0].dueAt).toISOString(),'2027-01-01T02:59:59.999Z');
+ cycle.responded=true;
+ await read();assert.equal(items.length,0);
+ cycle.releasedAt=10;
+ await read();assert.equal(items[0].phase,'II');assert.equal(items[0].dueAt,undefined);
+ cycle.ackAt=20;
+ await read();assert.equal(items.length,0);
+});
 test('Home · consulta apenas fases abertas, sem confundir atalhos com convocações',async()=>{
  let enabled=false,opened='',calls=0;
  const options={allowed:()=>enabled,year:2026,signal:new AbortController().signal,open:hash=>{opened=hash;},

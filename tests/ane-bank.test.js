@@ -24,6 +24,19 @@ test('ANE reúne todas as orientações e importa o último cache mesmo vencido'
   assert.deepEqual(await read(topic),{items});
  }
 });
+test('Toda dica de origem é editável e a equipe recebe a nova versão sem gasto de geração',async()=>{
+ const {list,store,read}=setup();
+ for(const topic of Object.keys(topics)){
+  const {items}=await list(topic);
+  for(const [index,text] of items.entries()){
+   const tip=text[0].toLowerCase()+text.slice(1);
+   assert.notEqual(tip,text);
+   const {revision}=await list(topic);
+   await manageBank(store,{topic,op:'edit',revision,index,tip});
+   assert.equal((await read(topic)).items[index],tip);
+  }
+ }
+});
 test('ANE mantém as alterações por área, protege edições concorrentes e respeita lista vazia',async()=>{
  const {store,list,read}=setup(),topic='labels';
  const update=input=>manageBank(store,{topic,...input});

@@ -1277,7 +1277,7 @@ function shellView() {
     <dialog class="checklist-qr-dialog" id="checklist-qr-dialog" aria-label="Leitor QR do Checklist"><div class="checklist-qr-container"><div class="checklist-qr-stage"><video id="checklist-qr-video" playsinline muted hidden></video><div class="checklist-qr-focus" id="checklist-qr-focus" hidden aria-hidden="true"></div></div><div class="checklist-qr-tools"><div class="checklist-qr-zoom" role="group" aria-label="Ampliação do QR"><button type="button" data-checklist-qr-zoom="1" aria-pressed="false">1×</button><button type="button" data-checklist-qr-zoom="2" aria-pressed="true">2×</button></div><button id="checklist-qr-camera-switch" type="button" hidden disabled>Trocar câmera</button></div><p id="checklist-qr-status" role="status" aria-live="polite" hidden></p><button class="secondary-button" id="checklist-qr-close" type="button" autofocus>Voltar</button></div></dialog><dialog class="checklist-station-dialog" id="checklist-station-dialog" aria-labelledby="checklist-station-title"><div id="checklist-station-actions" class="checklist-station-banner-actions"><section class="checklist-station-block checklist-station-block--status" aria-labelledby="checklist-station-title"><header><h3 id="checklist-station-title" tabindex="-1">Checklist da estação</h3></header><section id="checklist-station-result" class="checklist-station-result"></section><div id="checklist-station-responses"></div><div id="checklist-station-checker"></div></section><div id="checklist-station-controls"></div></div><p id="checklist-station-status" role="status" aria-live="polite"></p><form method="dialog" class="checklist-station-footer"><button class="secondary-button" id="checklist-station-close" type="submit">Voltar</button></form></dialog>
     <dialog class="schedule-contact-dialog" id="schedule-contact-dialog" aria-labelledby="schedule-contact-heading"><div id="schedule-contact-details" data-schedule-panel><h3 id="schedule-contact-heading">Contato</h3></div>${scheduleEventPanels}<form method="dialog" data-schedule-close><button class="secondary-button" type="submit">Fechar</button></form></dialog>
     ${route === 'schedule' ? '' : `<dialog class="schedule-contact-dialog" id="event-schedule-choice-dialog" aria-labelledby="event-schedule-choice-title"><h3 id="event-schedule-choice-title">Escolha o anestesiologista</h3><p class="record-meta">Esta posição da escala reúne mais de uma sigla.</p><div id="event-schedule-choice-options" class="event-schedule-choice-options"></div><form method="dialog"><button class="secondary-button" type="submit" value="cancel">Cancelar</button></form></dialog>`}
-    <footer class="app-footer">${route === 'home' ? `<section class="home-welcome" aria-labelledby="home-welcome-title"><div class="home-welcome__copy" aria-live="polite" aria-atomic="true"><span class="home-welcome__eyebrow">Indicador da semana</span><h1 id="home-welcome-title"></h1><p data-home-welcome-message></p></div><span class="home-welcome__glint" aria-hidden="true"></span></section>` : ''}${route === 'schedule' ? '<button type="button" class="secondary-button schedule-home-button" data-route="home">HOME</button>' : ''}${route === 'occurrences' ? '<button type="button" class="secondary-button occurrences-home-button" data-route="home">VOLTAR</button>' : ''}<span>By Francisco Tadeu da Mota Albuquerque</span></footer>
+    <footer class="app-footer">${route === 'home' ? `<section class="home-welcome" aria-labelledby="home-welcome-title"><div class="home-welcome__copy" aria-live="polite" aria-atomic="true"><span class="home-welcome__eyebrow">Indicador do dia</span><h1 id="home-welcome-title"></h1><p data-home-welcome-message></p></div><span class="home-welcome__glint" aria-hidden="true"></span></section>` : ''}${route === 'schedule' ? '<button type="button" class="secondary-button schedule-home-button" data-route="home">HOME</button>' : ''}${route === 'occurrences' ? '<button type="button" class="secondary-button occurrences-home-button" data-route="home">VOLTAR</button>' : ''}<span>By Francisco Tadeu da Mota Albuquerque</span></footer>
   </div>`;
 }
 
@@ -2094,7 +2094,10 @@ async function loadModule(route) {
         (awaitingProfile(session) || (current() && accessSignature() === mountedAccess));
       const connectionReady = () => current() && navigator.onLine && !session.offline && !session.validatingProfile &&
         !onlineValidationRequired && !isOfflineRuntimeForced();
-      const cleanup = mountOccurrenceModule(content,{uid:requestUid,displayName:session.profile?.displayName||session.user?.displayName||'Usuário',
+      const pendingAnalysis=aneGraTarget?.uid===requestUid&&aneGraTarget.mode===session.accountMode&&aneGraTarget.until>Date.now()
+        ?aneGraTarget:null;
+      aneGraTarget=null;
+      const cleanup = mountOccurrenceModule(content,{uid:requestUid,pendingAnalysis,displayName:session.profile?.displayName||session.user?.displayName||'Usuário',
         auth,db,permissions:{...session.profile.permissions,occurrencesWrite:true},isCurrent:viewCurrent,connectionReady,onReconnect:()=>connectionRecovery.recover('manual'),
         graRequest:(action,input,signal)=>graClient(requestUid)(action,input,signal),followupAllowed:true,folderControls:analysisControls,canInteract:()=>operationalRouteActivityAllowed('occurrences'),
         canShowHospital:()=>session.accountMode!=='team',isAdministrator:()=>can('admin')&&session.accountMode!=='team'});
@@ -5695,26 +5698,47 @@ function syncObligationBanner(){
   }).catch(()=>{if(isCurrent())obligationBannerUid='';});
 }
 
+let aneGraTarget,aneGraInbox;
+window.addEventListener('sahmt-gra-completed',event=>{
+  if(aneGraInbox&&aneGraInbox.account===session.user)aneGraInbox.items=aneGraInbox.items.filter(row=>row.cycle!==event.detail?.id);
+});
 async function updateHomeOccurrenceState(isCurrent) {
   const button=document.querySelector('.app-shell--home [data-route="occurrences"]'),uid=session.user?.uid;
   const enabled=()=>folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises');
   if(!button||!uid||!enabled()||button.dataset.aneChecked==='checking')return;
+  aneGraInbox=null;
   button.dataset.aneChecked='checking';
   const current=()=>button.isConnected&&enabled()&&isCurrent()&&currentRoute()==='home'&&session.status==='signed-in'&&session.user?.uid===uid;
   try {
-    const [fc,{createOccurrenceRepository},{readOccurrenceChain,setOccurrenceAnalysisState}]=await Promise.all([
+    const [fc,{createOccurrenceRepository},{readOccurrenceChain,setOccurrenceAnalysisState,graInvitation}]=await Promise.all([
       import('./fc-module-firebase.js'),import('./occurrence-data.js'),import('./occurrence-analysis-state.js')
     ]);
     if(!current()||!await fc.waitForIndicatorsSession({isCurrent:current})||!current())return;
     const repository=createOccurrenceRepository({graRequest:graClient(uid),db:fc.getIndicatorsFirestore(),auth:fc.getIndicatorsAuth(),isCurrent:current});
     const invites=()=>current()&&!functionalOnly(uid)&&!session.obligationBannerExempt&&
       folderSwitches.automatic('assessor')&&operationalRouteActivityAllowed('occurrences');
-    const state=await readOccurrenceChain(repository,uid,'app',invites()?count=>{
+    const apply=items=>{
       if(!invites())return;
+      aneGraInbox={account:session.user,scope:aneScope(),items,graInvitation};
+      const count=items.length;
+      button.aneActivities=items.map(({cycle,phase,...item})=>({...item,valid:invites,open(){
+        if(!invites()||button.disabled)return;
+        aneGraTarget={uid,mode:session.accountMode,cycle,phase,until:Date.now()+30000};
+        button.click();
+      }}));
       if(!count){delete button.dataset.anePending;delete button.dataset.aneKey;return;}
       button.dataset.aneKey='gra-home';
       button.dataset.anePending='Análise de ocorrências · '+count+(count===1?' participação pendente':' participações pendentes');
-    }:null);
+    };
+    const state=await readOccurrenceChain(repository,uid,'app',invites()?(_,rows)=>apply(rows):null);
+    // On a reminder, recheck only the published cycles previously identified.
+    if(invites())button.refreshAne=async signal=>{
+      if(!invites()||signal.aborted)return;
+      const ids=aneGraInbox?.account===session.user?aneGraInbox.items.map(item=>item.cycle):[];
+      if(!ids.length)return;
+      const {items}=await graClient(uid)('status',{origin:'app',ids,includePeriods:false},signal);
+      if(!signal.aborted&&invites())apply(items.map(graInvitation).filter(Boolean));
+    };
     if(current()){
       setOccurrenceAnalysisState(button,state,'app');
       button.dataset.aneChecked='confirmed';
@@ -6008,6 +6032,15 @@ async function render() {
           },0);
           if(allowed()&&result)personalPerformance={...result,account:session.user,mode,scope:aneScope(),at:performance.now()};
         },
+        refreshOccurrences:async signal=>{
+          if(!live()||!enabled()||signal.aborted)return;
+          if(requestedRoute==='home')return app.querySelector('[data-route="occurrences"]')?.refreshAne?.(signal);
+          const inbox=aneGraInbox;
+          if(!inbox?.items.length||inbox.account!==session.user||inbox.scope!==aneScope()||requestedRoute==='occurrences')return;
+          const ids=inbox.items.map(row=>row.cycle);
+          const {items}=await graClient(uid)('status',{origin:'app',ids,includePeriods:false},signal);
+          if(live()&&!signal.aborted&&inbox===aneGraInbox)inbox.items=items.map(inbox.graInvitation).filter(Boolean);
+        },
         retrySources:()=>{
           if(!live()||!enabled())return;
           const deadlines=obligationBannerUid===uid?obligationBanner?.personalDeadlines?.():null;
@@ -6022,8 +6055,20 @@ async function render() {
           if(functionalOnly(uid)||session.obligationBannerExempt)return null;
           const events=requestedRoute==='home'&&folderSwitches.automatic('registros/ocorrencias')&&
             folderSwitches.automatic('registros/ocorrencias/analises')&&app.querySelector('[data-route="occurrences"]');
-          return {partial:!!events&&events.dataset.aneChecked!=='confirmed',items:obligationBannerUid===uid
-            ?obligationBanner?.personalDeadlines?.():null,score:own?score:null};
+          const items=obligationBannerUid===uid?obligationBanner?.personalDeadlines?.():null;
+          const inbox=requestedRoute!=='home'&&typeof aneGraInbox!=='undefined'?aneGraInbox:null;
+          const carry=()=>live()&&enabled()&&requestedRoute!=='home'&&requestedRoute!=='occurrences'&&
+            inbox?.account===session.user&&inbox.scope===aneScope()&&inbox===aneGraInbox&&
+            folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises')&&
+            operationalRouteActivityAllowed('occurrences');
+          const extra=inbox&&carry()?inbox.items.filter(row=>row.priority&&row.dueAt-Date.now()<=72*3600000)
+            .map(({cycle,phase,...row})=>({...row,open(){
+              if(!carry())return;
+              aneGraTarget={uid,mode,cycle,phase,until:Date.now()+30000};
+              navigate('occurrences');
+            }})):[];
+          return {partial:!!events&&events.dataset.aneChecked!=='confirmed'||!!extra.length&&!items,
+            items:extra.length?[...extra,...(items||[])]:items,score:own?score:null};
         },
         request:async(input,signal)=>{
           const {fiControlRequest}=await import('./fi-control-client.js');

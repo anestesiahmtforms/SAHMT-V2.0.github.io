@@ -53,7 +53,11 @@ export const extraTips={
 // An out-of-scope suggestion falls back to a reviewed tip for this screen.
 export function participantTip(value,topic){
  const text=typeof value==='string'?value.trim():'';
- const normalized=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const plain=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ // Reading a shift status is a team action. Keep commands to release or publish restricted.
+ const normalized=topic==='schedule'
+  ?plain.replace(/\b(?:sua liberacao|horario de liberacao|nenhuma escala publicada)\b/g,'situacao do turno')
+  :plain;
  const management=/\b(?:administr\w*|gestor\w*|gestao|gerenc\w*|coordena\w*|supervis\w*|permisso\w*|permissao|credencia\w*|privilegio\w*|aprova\w*|aprove\w*|desativ\w*|ativar|ative|liber\w*|publi(?:c|qu)\w*|configur\w*|encerr\w*|pontue\w*|pontuar\w*|convoc\w*|atribua\w*|dispar\w*|habilit\w*|destinatari\w*|autorize\w*|deleg\w*)\b/;
  const staffAction=/\b(?:dar|aplicar|definir|alterar|lancar|distribuir|conceder|defina|altere|lance|aplique|distribua|conceda|edite|escolha|selecione|ajuste|monte|envie|escalar|escale|avaliar|avalie|crie|criar|excluir|exclua|remova|bloqueie|feche|finalize)\b.{0,60}\b(?:nota|notas|pontos|pontuacao|meta|metas|escalas?|prazos?|grupos?|turmas?|usuarios?|colaboradores?|equipes?|acessos?|publico|responsaveis|responsavel|convites?|avisos?|fases?|indicadores?|banners?|pastas?|participantes?|campanhas?)\b/;
  if(!text||text.length>280||/https?:|www\.|@|[<>]/i.test(text)||management.test(normalized)||staffAction.test(normalized))return (extraTips[topic]||extraTips.general)[0];

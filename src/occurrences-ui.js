@@ -231,7 +231,7 @@ export function createOccurrenceSessionGate({auth,uid,isCurrent}={}) {
 }
 
 export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions={},isCurrent=()=>false,idGenerator=()=>crypto.randomUUID(),
-  graRequest,followupAllowed=false,folderControls=null,canInteract=()=>true,canShowHospital=()=>true,isAdministrator=()=>false,
+  graRequest,pendingAnalysis,followupAllowed=false,folderControls=null,canInteract=()=>true,canShowHospital=()=>true,isAdministrator=()=>false,
   connectionReady=()=>true,onReconnect=async()=>{}}={}) {
   const pageCurrent=isCurrent;
   let disposed=false;
@@ -334,7 +334,14 @@ export function mountOccurrenceModule(root,{uid,displayName,auth,db,permissions=
       graFolders?.attach(button,path,{status:moduleStatus});
       button.addEventListener('click',()=>isCurrent()&&analysisAllowed()&&(!graFolders||graFolders.allowed(path))&&openFollowup(path));
     }
-    refreshAnalysisButtons();
+    if(pendingAnalysis&&graFolders&&analysisActive()&&canInteract()){
+      void graFolders.load().then(()=>{
+        if(!isCurrent()||!analysisActive()||!canInteract())return;
+        if(!graFolders.open('app')){moduleStatus.textContent='A pasta de análises foi desativada.';return;}
+        showMenu('analysis');
+        openFollowup('app',pendingAnalysis);
+      }).catch(()=>{if(isCurrent())moduleStatus.textContent='Não foi possível abrir a análise. Tente novamente.';});
+    }else refreshAnalysisButtons();
   }
   const categoryHost=root.querySelector('[data-occurrence-category-host]');
   const showCategory=groupId=>{
