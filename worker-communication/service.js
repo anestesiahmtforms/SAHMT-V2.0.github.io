@@ -1,5 +1,5 @@
 import {ownSummary} from './ane-summary.js';
-import {participation} from '../src/activity-eligibility.js';
+import {participation,canSeeActivityScore} from '../src/activity-eligibility.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {resolveChecklistRotationCore} from '../src/checklist-rotation-core.js';
 import {createHash} from 'node:crypto';
@@ -581,7 +581,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
     subject=await store.get('users',id(input.subjectUid));
     if(subject?.uid!==input.subjectUid)throw fail('COMM_FORBIDDEN',403);
    }
-   if(!isEffective(subject))throw fail('COMM_FORBIDDEN',403);
+   if(!isEffective(subject)||!canSeeActivityScore(subject.uid,ownProfile.uid))throw fail('COMM_FORBIDDEN',403);
    if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
    const rule=participation(subject.uid,await readParticipation());
    const items=rule.disabled?[]:await activityRows(subject.uid,Promise.resolve([subject.uid]));
@@ -600,7 +600,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    if(personal&&(!readNative||ownProfile.uid!==a.faUid||group!==input.group||participation(ownProfile.uid,policy).disabled||isSystemOwnerEmail(a.email)))throw fail('COMM_FORBIDDEN',403);
    const visibleGroups=input.group?[input.group]:groups;
    const list=Promise.all(visibleGroups.map(group=>store.eligibleRecipients(group))).then(groups=>groups.flat())
-    .then(profiles=>profiles.filter(row=>row.uid===row.id&&!participation(row.uid,policy).disabled&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
+    .then(profiles=>profiles.filter(row=>row.uid===row.id&&canSeeActivityScore(row.uid,ownProfile.uid)&&!participation(row.uid,policy).disabled&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
    const [people,items,native]=await Promise.all([list,activityRows(undefined,list.then(rows=>rows.map(row=>row.uid)),personal),
     personal?readNative(group):null]);
    const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:participantDisplayName(row.email,row.displayName?.trim()||'Nome não cadastrado'),

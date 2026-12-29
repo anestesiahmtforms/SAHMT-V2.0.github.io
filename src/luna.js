@@ -66,7 +66,7 @@ function issueFor(el){
  }
  if(el.closest('.sahmt-year-alert'))return 'year';
 }
-export function mountLuna({uid,mode,route,active,available,controls,request,readSummary,readMaintenance,readActivities,personal,retrySources,refreshOccurrences,readScore,previewAllowed,previewActivity,previewOccurrences}){
+export function mountLuna({uid,mode,route,active,available,controls,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,readScore,previewAllowed,previewActivity,previewOccurrences}){
  const key=uid+'|'+mode;
  if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map(),positions:new Map()});
  const prefs=sessions.get(key);
@@ -260,13 +260,18 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  function mine(){
   if(trial&&!canPreview())return null;
   const data=trial?{items:trial.filter(item=>item.valid())}:personal?.();
-  if(!data)return null;
+  // The Home launcher already checked the profile, active month and current phase.
+  // Exempt accounts may receive these links without opting into scores or obligations.
+  const onlyGra=!data&&homeScreen()&&available();
+  if(!data&&!onlyGra)return null;
+  const screen=trial?[]:pendingOnScreen(current,onlyGra);
+  if(onlyGra&&!screen.length)return null;
   const local=discovered.filter(row=>!row.valid||row.valid());
-  const partial=!!(data.partial||!Array.isArray(data.items)||incomplete||discovering||
+  const partial=!!(onlyGra||data.partial||!Array.isArray(data.items)||incomplete||discovering||
     (readActivities&&!homeScreen())||local.length!==discovered.length);
-  const items=trial?data.items:mergePending(data.items,[...local,...pendingOnScreen(current)]);
+  const items=onlyGra?screen:trial?data.items:mergePending(data.items,[...local,...screen]);
   const now=Date.now();
-  return {...data,partial,items:items?.map(row=>Number.isFinite(row.dueAt)&&row.dueAt>0
+  return {...data,partial,onlyGra,items:items?.map(row=>Number.isFinite(row.dueAt)&&row.dueAt>0
    ?{...row,remaining:row.dueAt-now,late:row.dueAt<now}:row)??null};
  }
  function priorities(){
@@ -436,12 +441,12 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
   }
   review.hidden=true;more.hidden=urgent||!pending||!!trial;
   const retry=!trial&&!example&&(homeScreen()&&snapshot.partial||!snapshot.score&&readScore||snapshot.items?.some(r=>r.unavailable));
-  status.hidden=(!pending&&!retry)||!!trial;
+  status.hidden=snapshot.onlyGra||(!pending&&!retry)||!!trial;
   if(retry&&!pending)status.textContent='Conferir pendências e pontos';
   autoStatus=automatic&&!pending&&homeScreen();
   panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
   if(!motion.matches)flight=injectBubble(host,panel);
-  if(pending&&!trial&&homeScreen()&&!snapshot.score&&readScore&&!homeRead&&Date.now()-(prefs.checked||0)>60000){
+  if(pending&&!trial&&!snapshot.onlyGra&&homeScreen()&&!snapshot.score&&readScore&&!homeRead&&Date.now()-(prefs.checked||0)>60000){
    homeRead=true;prefs.checked=Date.now();
    void checkScore().then(()=>{if(valid()&&available()&&!document.hidden)scheduleInvitations();});
   }
@@ -534,7 +539,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
    if(!valid()||!available()||document.hidden||checking||trial)return;
    if(!panel.hidden&&find('header').textContent!=='ANE · Atividades pendentes')return;
    const data=mine();
-   if(!data)return;
+   if(!data||data.onlyGra)return;
    if(!homeRead&&route==='home'&&current===document.body&&!data.score&&readScore&&Date.now()-(prefs.checked||0)>60000){
     homeRead=true;
     prefs.checked=Date.now();
@@ -805,6 +810,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
     weekly();
     if(!trial){
      if(!personal?.()?.score)homeRead=false;
+     reloadHomeOccurrences?.();
      void discover();
     }
    }
@@ -815,6 +821,7 @@ export function mountLuna({uid,mode,route,active,available,controls,request,read
  document.addEventListener('focusout',scheduleInvitations,{signal});
  for(const event of ['communication:activity-completed','html-training-score-updated','sahmt-activities-changed','online'])window.addEventListener(event,()=>{
   scoreJob?.abort();scoreJob=null;homeRead=false;prefs.checked=0;
+  if((event==='online'||event==='sahmt-activities-changed')&&homeScreen()&&!document.hidden&&!trial)reloadHomeOccurrences?.();
   void discover();schedulePersonal();
  },{signal});
  window.addEventListener('resize',()=>{cancelFlight();position();},{signal});

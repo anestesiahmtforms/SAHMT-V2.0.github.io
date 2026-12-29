@@ -1,6 +1,6 @@
 import {installParticipationControl} from './participation-control.js';
 import './participation-control.css';
-import {functionalOnly,unscoredParticipant} from './activity-eligibility.js';
+import {functionalOnly,participationBlocked,unscoredParticipant} from './activity-eligibility.js';
 import {moduleHost} from './module-host.js';
 import {phaseOneLink,anePhaseLink} from './phase-one-link.js';
 import {isPhaseOne,reportsFor,quarterPhase} from '../communication/phase-one.js';
@@ -5699,27 +5699,41 @@ function syncObligationBanner(){
 }
 
 let aneGraTarget,aneGraInbox;
+// Voluntary links use the same participation rule as gra.vote/ack. Exemption
+// from compulsory banners does not prevent a member from opening a released case.
+function canInviteHomeOccurrences(uid){
+  if(!uid||session.user?.uid!==uid||session.status!=='signed-in'||session.offline||
+     !session.profile?.active||!session.profile.access||participationBlocked(uid))return false;
+  if(unscoredParticipant(uid))return canPreviewAne(session);
+  return !session.obligationBannerExempt||isObligationBannerExempt(session.user.email);
+}
 async function updateHomeOccurrenceState(isCurrent) {
-  const button=document.querySelector('.app-shell--home [data-route="occurrences"]'),uid=session.user?.uid;
+  const button=document.querySelector('.app-shell--home [data-route="occurrences"]'),uid=session.user?.uid,mode=session.accountMode;
   const enabled=()=>folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises');
   if(!button||!uid||!enabled()||button.dataset.aneChecked==='checking')return;
   aneGraInbox=null;
   button.dataset.aneChecked='checking';
-  const current=()=>button.isConnected&&enabled()&&isCurrent()&&currentRoute()==='home'&&session.status==='signed-in'&&session.user?.uid===uid;
+  delete button.aneActivities;
+  delete button.refreshAne;
+  delete button.dataset.anePending;
+  delete button.dataset.aneKey;
+  const current=()=>button.isConnected&&enabled()&&isCurrent()&&currentRoute()==='home'&&session.status==='signed-in'&&
+    session.user?.uid===uid&&session.accountMode===mode;
+  const invites=()=>current()&&canInviteHomeOccurrences(uid)&&!button.disabled&&
+    folderSwitches.automatic('assessor')&&operationalRouteActivityAllowed('occurrences');
   try {
     const [fc,{createOccurrenceRepository},{readOccurrenceChain,setOccurrenceAnalysisState,graInvitation}]=await Promise.all([
       import('./fc-module-firebase.js'),import('./occurrence-data.js'),import('./occurrence-analysis-state.js')
     ]);
     if(!current()||!await fc.waitForIndicatorsSession({isCurrent:current})||!current())return;
     const repository=createOccurrenceRepository({graRequest:graClient(uid),db:fc.getIndicatorsFirestore(),auth:fc.getIndicatorsAuth(),isCurrent:current});
-    const invites=()=>current()&&!functionalOnly(uid)&&!session.obligationBannerExempt&&
-      folderSwitches.automatic('assessor')&&operationalRouteActivityAllowed('occurrences');
     const apply=items=>{
       if(!invites())return;
-      aneGraInbox={account:session.user,scope:aneScope(),items,graInvitation};
+      const inbox=aneGraInbox={account:session.user,scope:aneScope(),items,graInvitation};
+      const valid=()=>invites()&&aneGraInbox===inbox;
       const count=items.length;
-      button.aneActivities=items.map(({cycle,phase,...item})=>({...item,valid:invites,open(){
-        if(!invites()||button.disabled)return;
+      button.aneActivities=items.map(({cycle,phase,...item})=>({...item,valid,open(){
+        if(!valid())return;
         aneGraTarget={uid,mode:session.accountMode,cycle,phase,until:Date.now()+30000};
         button.click();
       }}));
@@ -5731,10 +5745,11 @@ async function updateHomeOccurrenceState(isCurrent) {
     // On a reminder, recheck only the published cycles previously identified.
     if(invites())button.refreshAne=async signal=>{
       if(!invites()||signal.aborted)return;
-      const ids=aneGraInbox?.account===session.user?aneGraInbox.items.map(item=>item.cycle):[];
+      const inbox=aneGraInbox;
+      const ids=inbox?.account===session.user?inbox.items.map(item=>item.cycle):[];
       if(!ids.length)return;
       const {items}=await graClient(uid)('status',{origin:'app',ids,includePeriods:false},signal);
-      if(!signal.aborted&&invites())apply(items.map(graInvitation).filter(Boolean));
+      if(!signal.aborted&&inbox===aneGraInbox&&invites())apply(items.map(graInvitation).filter(Boolean));
     };
     if(current()){
       setOccurrenceAnalysisState(button,state,'app');
@@ -6056,6 +6071,11 @@ async function render() {
             return value;
           },0);
           if(allowed()&&result)personalPerformance={...result,account:session.user,mode,scope:aneScope(),at:performance.now()};
+        },
+        // A list of previously known IDs cannot discover a newly released month.
+        reloadHomeOccurrences:()=>{
+          if(live()&&enabled()&&requestedRoute==='home'&&canInviteHomeOccurrences(uid))
+            void updateHomeOccurrenceState(current);
         },
         refreshOccurrences:async signal=>{
           if(!live()||!enabled()||signal.aborted)return;

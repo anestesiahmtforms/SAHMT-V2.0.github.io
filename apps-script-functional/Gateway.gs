@@ -175,9 +175,18 @@ function fkParticipationKey_(uid){
   return 'p'+(a>>>0).toString(16)+'_'+(b>>>0).toString(16);
 }
 
+function fkPrivateActivityScore_(uid){
+  return fkParticipationKey_(uid)==='p3623178b_5cfc44f1';
+}
+
+function fkVisibleRanking_(ranking,viewerUid){
+  // Filter only the response. The shared cache must not depend on the last viewer.
+  var visible=function(row){return row.uid===viewerUid||!fkPrivateActivityScore_(row.uid);};
+  return {...ranking,rows:ranking.rows.filter(visible),totals:ranking.totals.filter(visible)};
+}
+
 function fkParticipation_(uid,policy){
   const key=fkParticipationKey_(uid);
-  if(key==='p3623178b_5cfc44f1')return {disabled:true,unscored:true,version:0,since:0};
   return policy?.[key]??{disabled:key==='p40abc76a_ce0e9d22',version:0,since:0};
 }
 
@@ -196,7 +205,8 @@ function readActivityRanking_(input) {
   var access=authorizeFaUser_(input.faIdToken,true);
   var canInspectAllActivityScores=access.administrator===true;
   if(!canInspectAllActivityScores&&access.affiliation!=='team'&&access.affiliation!==input.group)throw Error('FK_AUTH_DENIED');
-  if(input.subjectUid!==undefined&&input.subjectUid!==access.uid&&!canInspectAllActivityScores)throw Error('FK_AUTH_DENIED');
+  if(input.subjectUid!==undefined&&input.subjectUid!==access.uid&&
+     (!canInspectAllActivityScores||fkPrivateActivityScore_(input.subjectUid)))throw Error('FK_AUTH_DENIED');
   // Only an authorized group request can initiate a check. Individual statements use the published batch.
   var checkFailed=false;
   if(!input.subjectUid){
@@ -423,7 +433,7 @@ function readActivityRanking_(input) {
       }
     }catch(_){/* A conflicting publication wins. The original response is still valid. */}
   }
-  return ranking;
+  return fkVisibleRanking_(ranking,access.uid);
 }
 
 function fkInstitutionalGroup_(assignment, uid, email) {
@@ -852,7 +862,7 @@ var FK_OCCURRENCE_MONTHLY_DEBIT_=-5;
 var FK_OCCURRENCE_MONTHLY_POINTS_=10;
 var FK_OCCURRENCE_EXTRA_CENTS_=20;
 var FK_OCCURRENCE_MONTHLY_DEBIT_LABEL_='Débito mensal por registros de ocorrências';
-var FK_ROSTER_POLICY_='LINKED_ACTIVE_GROUPS_V2';
+var FK_ROSTER_POLICY_='LINKED_ACTIVE_GROUPS_V3';
 var FK_OCCURRENCE_MONTHLY_POLICY_='MONTHLY_FIRST_PLUS_EXTRAS_V5';
 var FK_OCCURRENCE_MONTHLY_LABEL_='Ganho mensal por registros de ocorrências';
 var FK_OCCURRENCE_SCORE_LABELS_={FC_OCCURRENCE_VERIFIED:'Registro de ocorrência',FA_OCCURRENCE_VERIFIED:'Registro de ocorrência',
@@ -1909,7 +1919,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
       });
       totals.set(uid,Number(total.toFixed(6)));
     }
-    if(!policy.disabled&&groups.get(uid)==='team')maximum=Math.max(maximum,total);
+    if(!policy.disabled&&!fkPrivateActivityScore_(uid)&&groups.get(uid)==='team')maximum=Math.max(maximum,total);
   });
   var last=PropertiesService.getScriptProperties();
   var updatedAt=Date.parse(readTime);

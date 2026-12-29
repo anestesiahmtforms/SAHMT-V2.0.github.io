@@ -16,7 +16,7 @@ export function actionable(item){
   (!item.progress||colors.includes(item.progress))&&typeof item.open==='function'&&(!item.valid||item.valid());
 }
 
-export function pendingOnScreen(root){
+export function pendingOnScreen(root,onlyGra=false){
  if(!root?.isConnected)return [];
  const rows=[];
  for(const button of root.querySelectorAll(selector)){
@@ -26,6 +26,7 @@ export function pendingOnScreen(root){
    rows.push(...button.aneActivities.filter(item=>item.valid()));
    continue;
   }
+  if(onlyGra)continue;
   const training=data.ht==='open'?data.id:null;
   const title=training?button.title: data.aneTask||data.anePending;
   const color=data.progressColor||data.trainingState||data.activityState;
