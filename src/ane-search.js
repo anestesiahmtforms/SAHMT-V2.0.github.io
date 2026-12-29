@@ -2,7 +2,7 @@
 export function screenLinks(root){
  if(!root?.isConnected)return [];
  const rows=[];
- for(const button of root.querySelectorAll('button[data-ht="open"],button[data-hub-item],button[data-followup-form],button[data-fk-source]')){
+ for(const button of root.querySelectorAll('button[data-hub-item],button[data-followup-form],button[data-fk-source]')){
   if(button.matches(':disabled,[aria-disabled="true"]')||!button.getClientRects().length||
      button.closest('[hidden],[inert],[aria-hidden="true"],[data-folder-state="inactive"],[data-material-inactive]')||
      button.closest('dialog')!==(root.matches('dialog')?root:null))continue;
@@ -42,7 +42,7 @@ export function attachSearch({find,search,valid,close,position,start,activities}
  const box=find('#search-pane'),input=find('#search-input'),list=find('#matches'),message=find('#search-count');
  let generation=0,entries=[];
  function clear(){
-  generation++;entries=[];box.hidden=true;input.value='';list.replaceChildren();message.textContent='';
+  generation++;entries=[];box.hidden=true;box.querySelector(':scope > button')?.remove();input.hidden=false;input.value='';list.replaceChildren();message.textContent='';
  }
  function render(){
   list.replaceChildren();
@@ -52,6 +52,17 @@ export function attachSearch({find,search,valid,close,position,start,activities}
    const b=document.createElement('button'),label=document.createElement('span'),group=document.createElement('small');
    b.type='button';label.textContent=item.title;group.textContent=item.group+'  ›';b.append(label,group);
    b.onclick=async()=>{
+    if(!valid())return;
+    if(item.text){
+     const article=document.createElement('article'),back=document.createElement('button');
+     back.type='button';back.textContent='Voltar aos resultados';
+     message.textContent=item.title;
+     article.textContent=item.text;article.tabIndex=0;
+     list.replaceChildren(article);list.scrollTop=0;input.hidden=true;
+     box.append(back);article.focus();position();
+     back.onclick=()=>{back.remove();input.hidden=false;render();input.focus();};
+     return;
+    }
     const ticket=generation;
     b.disabled=true;
     try{

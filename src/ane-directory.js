@@ -1,21 +1,24 @@
 import {governancePanels,governancePanelFolders} from './governance-navigation.js';
+import {readingLibrary} from './ane-library.js';
 import {QMENTUM_INDICATORS} from './qmentum-catalog.js';
 import {operationalFolders,operationalRouteFolder} from './operational-folders.js';
 
 export function aneDirectory({allowed:active,flags,resolve,go,external}){
- const entries=[];
- const allowed=key=>!!key&&(flags.review||active(key));
+ const entries=readingLibrary(active);
+ const allowed=key=>!!key&&active(key);
  function add(key,title,group,terms='',folder=operationalRouteFolder(key)||governancePanelFolders[key.split('/')[1]]){
   const off=folder&&!active(folder)||key==='functional/activities'&&!active('desempenho-atividades')||
     (key==='management-hub/results'||key==='management-hub/qualityIndicators'||key.startsWith('modulo/'))&&!active('indicadores');
-  if(off&&!flags.review)return;
-  entries.push({key:key+'|'+title,title,group:off?'Desativada · '+group:group,terms,open:()=>go(key)});
+  if(off)return;
+  entries.push({key:key+'|'+title,title,group,terms,open:()=>go(key)});
  }
  function route(key,title,group,terms){
   const folder=operationalRouteFolder(key);
   if(!folder||allowed(folder))add(key,title,group,terms);
  }
  add('home','Home','SAHMT','início tela inicial');
+ if(flags.team&&flags.management&&active('gestao')&&active('gestao/area-gestao-de-documentos'))
+  add('management','Documentos administrativos','Gestão · Acesso restrito','documentos privados acesso restrito');
  if(external){
   if(flags.management)route('management','Grupos de gestão','Gestão');
   if(flags.training)route('training','Treinamentos','Gestão','educação continuada documentos protocolos');
@@ -55,7 +58,7 @@ export function aneDirectory({allowed:active,flags,resolve,go,external}){
  }
  // Only catalogue labels. A reference without its own URL names the destination explicitly.
  const link=(folder,title,destination,group,terms)=>{
-  if(!allowed(folder)||entries.some(r=>r.title.toLowerCase()===title.toLowerCase()))return;
+  if(!allowed(folder)||entries.some(r=>!r.text&&r.title.toLowerCase()===title.toLowerCase()))return;
   add(destination,title,'Abrir em '+group,terms,folder);
  };
  if(allowed('indicadores')){
@@ -72,7 +75,7 @@ export function aneDirectory({allowed:active,flags,resolve,go,external}){
    for(const item of governancePanels.qualityIndicators.items)if(item.panel&&(flags.team||item.access==='satisfactionResults'))
     link(governancePanelFolders[item.panel],item.label,'management-hub/qualityIndicators','Qualidade assistencial','indicador segurança');
  }
- if(flags.review){
+ if(flags.review&&flags.team){
   for(const [folder,title] of Object.entries(operationalFolders)){
    if(folder.startsWith('gestao/')&&flags.management)link(folder,title,'management','Grupos de gestão','área planejamento gestão');
    if(folder.startsWith('indicadores/gestao-pessoas/')&&resolve('modulo/indicadores-pessoas'))

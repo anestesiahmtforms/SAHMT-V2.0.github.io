@@ -8,13 +8,15 @@ import {chromium,webkit} from 'playwright';
 test('ANE · pesquisa local por termo, permissão e pasta',()=>{
  const list=review=>aneDirectory({flags:{review,hub:true,participant:true,labels:true,checklist:true,admin:review,tools:true,quarters:true},
   allowed:key=>!['operacao/etiquetas','indicadores'].includes(key),resolve:()=>false,go(){}});
- assert.equal(matchAne(list(false),'etiqueta').length,0);
- assert.equal(matchAne(list(false),'rop').length,0);
- assert.equal(matchAne(list(false),'administrativa').length,0);
- assert.match(matchAne(list(true),'etiqueta')[0].group,/Desativada/);
- assert.match(matchAne(list(false),'vacina')[0].title,/VACINAL/);
- assert.match(matchAne(list(false),'manutencao')[0].title,/Checklist/);
- assert.match(matchAne(list(false),'checklis')[0].title,/Checklist/);
+ for(const word of ['etiqueta','rop']){
+  const blocked=matchAne(list(false),word);
+  assert.ok(blocked.length&&blocked.every(r=>r.text&&!r.open));
+ }
+ assert.equal(list(false).some(r=>r.key.startsWith('fi-control|')),false);
+ assert.match(matchAne(list(true),'etiqueta')[0].group,/desativada/i);
+ assert.match(matchAne(list(false),'vacina').find(r=>r.open).title,/VACINAL/);
+ assert.match(matchAne(list(false),'manutencao').find(r=>r.open).title,/Checklist/);
+ assert.match(matchAne(list(false),'checklis').find(r=>r.open).title,/Checklist/);
 });
 for(const engine of [chromium,webkit])test('Pesquisa · '+engine.name(),async()=>{
  const browser=await engine.launch();
@@ -26,12 +28,16 @@ for(const engine of [chromium,webkit])test('Pesquisa · '+engine.name(),async()=
  await page.evaluate(()=>{
   window.allowed=true;window.opens=0;window.calls=0;
   Ane.mountLuna({uid:'one',mode:'team',route:'home',active:()=>true,available:()=>true,
-   search:async()=>allowed?[{key:'x',title:'Escala diária',group:'Operação',open:()=>opens++}]:[],
+   search:async()=>allowed?[{key:'read',title:'Manual',text:'Somente consulta',group:'Orientações'},{key:'x',title:'Escala diária',group:'Operação',open:()=>opens++}]:[],
    request:async input=>{if(input.issue!=='bank')calls++;return {items:['Dica']}}});
  });
  const host=page.locator('[data-luna]');
  for(const allowed of [false,true]){
   await host.locator('#mascot').click();await host.locator('#search').click();
+  await host.locator('#search-input').fill('manual');
+  await host.locator('#matches button').click();
+  assert.equal(await host.locator('article').innerText(),'Somente consulta');
+  await host.locator('#search-pane > button').click();
   await host.locator('#search-input').fill('diaria');
   const link=host.locator('#matches button');await link.waitFor();
   assert.equal(await host.locator('#bubble').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);

@@ -5934,17 +5934,17 @@ async function render() {
             admin:fiAdminControlEnabled&&mode!=='team'&&can('admin'),communication:communicationAdminSession(session),
             cards:isCommunityCardAdminAuthorized({target:deployment.target,enabled:fcProfessionalRegistrationEnabled,session,administrator:can('admin')}),
             climate:climateSurveyEnabled,qmentum:canOpenRestrictedModule('qmentum'),quarters:qmentumTeamEnabled};
-          if(hub&&ready()){
+          if((hub||external)&&ready()){
             const {getFunctionalAccess,readOwnInstitutionalGroup}=await import('./functional-access.js');
             const [affiliation,access]=await Promise.all([
-              allowed('consultas')?readOwnInstitutionalGroup(session.user).catch(()=>null):null,
-              (flags.review||allowed('funcional'))&&import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true'?getFunctionalAccess(session).catch(()=>null):null]);
+              readOwnInstitutionalGroup(session.user).catch(()=>null),
+              !external&&(flags.review||allowed('funcional'))&&import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true'?getFunctionalAccess(session).catch(()=>null):null]);
             flags.team=affiliation==='team';flags.functional=access?.allowed===true;
             flags.scores=!participationBlocked(uid);
             const group=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
             flags.participant=affiliation==='team'||group;
             flags.tools=!!affiliation&&!group;
-            flags.vacations=!!affiliation&&!group&&ready()&&(can('admin')||await readConsultationsAccess({uid,email:session.user.email,isCurrent:ready}).catch(()=>false));
+            flags.vacations=hub&&allowed('consultas')&&!!affiliation&&!group&&ready()&&(can('admin')||await readConsultationsAccess({uid,email:session.user.email,isCurrent:ready}).catch(()=>false));
             flags.yearEnd=flags.vacations&&canUseYearEndSchedule(session);
           }
           if(!ready())return [];
