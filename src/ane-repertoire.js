@@ -4,7 +4,7 @@ export const teamTips=Object.freeze({
   'Preencha todos os campos que se aplicam ao caso. Antes de enviar, confira se as informações estão completas.',
   'Confira se você já registrou esse mesmo evento no mês. Se aconteceu de novo, faça um novo registro, mesmo que seja do mesmo tipo.',
   'Descreva o evento em detalhes. Conte o que aconteceu antes, durante e depois, sem identificar pacientes ou colegas.',
-  'Neste módulo, registre eventos relacionados à Anestesiologia. Explique em que momento do atendimento ou da rotina o problema ocorreu.',
+  'Registre aqui apenas ocorrências ligadas à assistência da Anestesiologia. O Núcleo de Segurança do Paciente (NSP) acompanha os casos já registrados pela Enfermagem e os eventos moderados, graves ou que evoluem para óbito. Comunique riscos imediatamente pelo canal da instituição.',
   'Inclua uma sugestão de melhoria no relato. Que mudança na rotina poderia evitar que o problema se repetisse?',
   'A pasta de Registros e Análises de Ocorrências está vermelha? Abra a pasta e veja de quais análises você já pode participar.'
  ],

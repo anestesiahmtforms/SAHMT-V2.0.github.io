@@ -408,6 +408,7 @@ for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorr�
    lines.push(await bubble.locator('p').first().textContent());
   }
   assert.match(lines.join(' '),/Preencha.*mesmo evento.*novo registro.*detalhes.*Anestesiologia.*melhoria.*vermelha/);
+  assert.ok(lines.some(t=>/apenas ocorrências ligadas à assistência da Anestesiologia.*Núcleo de Segurança do Paciente.*Enfermagem.*moderados, graves ou que evoluem para óbito.*Comunique riscos imediatamente/.test(t)));
   await host.locator('#close').click();
   await page.evaluate(()=>{
    document.querySelector('[data-occurrence-view="registration"]').hidden=true;
