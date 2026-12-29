@@ -165,7 +165,9 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await page.locator('[data-followup-back]').click();
  await prep.click();
  await click('Atualizar registros');
+ await page.getByText('GRA 001 / GRA 003 · OCORRÊNCIAS AGRUPADAS',{exact:true}).waitFor();
  await click('Retomar revisão da Fase I');
+ await page.getByRole('heading',{name:'GRA 001 / GRA 003 · OCORRÊNCIAS AGRUPADAS',exact:true}).waitFor();
  assert.equal(await page.locator('.gra-prep textarea').first().inputValue(),'Revisão salva');
  assert.equal(await page.locator('[data-gra-field=immediateAction] textarea').first().inputValue(),'Alerta comunicado');
  assert.equal(await page.evaluate(()=>window.comparisons),1);

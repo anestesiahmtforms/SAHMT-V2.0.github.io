@@ -1,5 +1,5 @@
 import {occurrenceProtocol} from './occurrence-schema.js';
-import {graProtocolHeading,renderGraEvent} from './gra-event-ui.js';
+import {graProtocolHeading,graProtocolLabel,renderGraEvent} from './gra-event-ui.js';
 
 function watchDraft({parts,save,notice,retry,active,signal}){
  let dirty=false,task,timer;
@@ -112,7 +112,7 @@ export function prepareGraMonth({getSignal,isAdministrator,monthOff,period,title
      if(!entry)throw Object.assign(Error(),{code:'FI_ACTION_CHANGED'});
      return {id,protocol:occurrenceProtocol(entry)};
     });
-    return {items,title:'Rascunho salvo',reason:items.length>1?'Análise conjunta':'Análise individual'};
+    return {items,title:'Rascunho salvo',reason:items.length>1?graProtocolLabel(items.map(item=>item.protocol)):'Análise individual'};
    });
    state.version=saved.version;
    state.groups=groups;
