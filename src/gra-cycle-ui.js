@@ -94,6 +94,7 @@ export function openGra({entry,request,render,body,back,changed,canInteract}){
  function refresh(fn){screen('Análise de ocorrências');run('open',{},fn);}
  function second(c){
   screen('Fase II · Plano de ação e resultados',load);
+  if(c.protocols.length>1)add('h4',c.protocols.join(' · ')+' · '+c.period.split('-').reverse().join('/'));
   const v=c.votes,r=c.result;
   add('h4','Ação 1 · Comprometimento e propostas da equipe');add('p',r.acao1);
   add('h4','Prioridade da equipe · '+v.total+' voto(s)');

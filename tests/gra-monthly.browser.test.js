@@ -97,10 +97,10 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
       if(action==='publishMonth'){
        if(!window.retryPublish){window.retryPublish=true;throw Error('FI_STORE_UNAVAILABLE');}
        window.published=input.parts.map(p=>p.ids);
-       for(const ids of window.published)for(const id of ids)Object.assign(entries.find(e=>e.id===id),{analysisStarted:true,resultAt:0,acknowledgedAt:0,gra:{ids,id:ids[0],protocols:ids}});
+       for(const ids of window.published)for(const id of ids)Object.assign(entries.find(e=>e.id===id),{analysisStarted:true,resultAt:0,acknowledgedAt:0,gra:{ids,id:ids[0],protocols:ids.map(k=>'GRA 00'+(Number(k.slice(2))+1))}});
        return {ok:true,count:input.parts.length};
       }
-      if(action==='open')return {...draft(input.id),period:'2026-12',protocols:[input.id],responses:[]};
+      if(action==='open')return {...draft(input.id),period:'2026-12',protocols:entries.find(e=>e.id===input.id).gra.protocols,responses:[]};
       window.comparisons=(window.comparisons||0)+1;
       return {period:'2026-12',groups:[['id0','id2'],['id4']].map(ids=>({title:'Situação',reason:'Teste',items:ids.map(id=>({id,protocol:id}))}))};
     },uid:'tester',
@@ -174,19 +174,32 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  assert.equal(await page.evaluate(()=>window.published),undefined);
  await click('Liberar a Fase I do mês para a equipe');
  await page.getByText('Fase I liberada · 2 análises publicadas.').waitFor();
- await page.locator('[data-followup-record="id2"]:enabled').waitFor();
+ await page.locator('[data-followup-record="id0"]:enabled').waitFor();
  assert.deepEqual(await page.evaluate(()=>window.published),[['id0','id2'],['id4']]);
- assert.equal(await page.locator('[data-followup-record]:enabled').count(),3);
+ assert.equal(await page.locator('[data-followup-record]:enabled').count(),2);
+ const joint=page.locator('[data-followup-record="id0"]');
+ assert.equal(await joint.textContent(),'GRA 001 / GRA 003 · Análise conjunta · Fase I disponível');
+ assert.equal(await joint.getAttribute('data-ane-pending'),'GRA 001 / GRA 003 · Fase I');
+ assert.equal(await page.locator('[data-followup-record="id4"]').textContent(),'GRA 005 · Fase I disponível');
+ assert.ok(await joint.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1));
  for(const text of await page.locator('[data-followup-record]').allTextContents()){
   assert.doesNotMatch(text,/1969|Resultado ·|Sua ciência ·/i);
  }
- await page.locator('[data-followup-record="id2"]').click();
+ await joint.click();
+ await page.getByText('GRA 001 · GRA 003 · 12/2026',{exact:true}).waitFor();
  await page.getByText('Analyse id0').waitFor();
  assert.equal(await page.locator('[data-occurrence-author],[data-gra-author]').count(),0);
  assert.equal(await page.locator('input[type=radio]').count(),3);
  assert.ok(await page.getByRole('button',{name:'FASE II – PLANO DE AÇÃO E RESULTADOS'}).isDisabled());
  await page.locator('[data-followup-back]').click();
+ await prep.click();
+ await page.getByText('Ocorrências originais',{exact:true}).waitFor();
+ assert.equal(await page.locator('.gra-prep button').filter({hasText:'Análise já iniciada'}).count(),3);
  await page.locator('[data-followup-back]').click();
+ await joint.waitFor();
+ await page.locator('[data-followup-back]').click();
+ await page.locator('[data-gra-month="2026-12"]').waitFor();
+ assert.match(await page.locator('[data-gra-month="2026-12"]').textContent(),/3 registros · 2 análises/);
  await page.locator('[data-gra-month="2027-01"]').click();
  await page.locator('[data-followup-record="id1"]').waitFor();
  const finished=await page.locator('[data-followup-record="id1"]').textContent();
@@ -199,11 +212,18 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
   const policy={version:7,disabled:['app/A/F01','hospital'],months:['app/A/F03/2026-12']};
   const graFolders=window.followup.createGraFolderControls({admin:()=>false,current:()=>true,request:async()=>policy});
   await graFolders.load();
+  const gra={id:'entry0',ids:['entry0','entry2'],protocols:['GRA 001','GRA 003'],period:'2026-12',releasedAt:1,closedAt:1};
+  const rows=['2026-12','2027-01','2026-12'].map((registrationPeriod,i)=>({
+   id:'entry'+i,origin:'app',formId:'F03',sequence:i+1,registrationPeriod,analysisStarted:true,
+   ...(i===1?{}:{gra,analysisClosed:true})
+  }));
   window.followup.mountOccurrenceFollowup(host,{graFolders,uid:'member',isCurrent:()=>true,isAdministrator:()=>false,
-   canShowHospital:()=>false,canInteract:()=>true,graRequest:async()=>({}),groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',
-   repository:{listFollowups:async()=>({entries:['2026-12','2027-01'].map((registrationPeriod,i)=>({
-    id:'entry'+i,origin:'app',formId:'F03',sequence:i+1,registrationPeriod,analysisStarted:true
-   }))})}
+   canShowHospital:()=>false,canInteract:()=>true,graRequest:async(action,input)=>{
+    if(action!=='open'||input.id!==gra.id)throw Error('unexpected');
+    return {...gra,analise:'Análise conjunta encerrada',opcoes:['a','b','c'],compromisso:'Medidas',votes:{total:1,counts:[1,0,0],winner:0},
+     deadline:'2027-04-01',result:{acao1:'Compromissos',analise:'Síntese',acao2:'Plano',esperado:'Meta',observado:'Resultado'}};
+   },groupsMarkup:()=>'<button data-occurrence-group="A">A</button>',
+   repository:{graAccess:async()=>false,listFollowups:async({after})=>after?{entries:rows.slice(2)}:{entries:rows.slice(0,2),next:'last'}}
   })('app');
  });
  await page.locator('[data-occurrence-group="A"]').click();
@@ -213,4 +233,17 @@ for(const mobile of [false,true])test('GRA mensal '+(mobile?'celular':'computado
  await page.locator('[data-gra-month="2026-12"]').waitFor();
  assert.equal(await page.locator('[data-gra-month="2027-01"]').isVisible(),false);
  assert.equal(await page.getByRole('switch').count(),0);
+ const folder=page.locator('[data-gra-month="2026-12"]');
+ assert.match(await folder.textContent(),/2 registros · 1 análise/);
+ await folder.click();
+ const only=page.locator('[data-followup-record]');
+ await only.waitFor();
+ assert.equal(await only.count(),1);
+ assert.equal(await prep.isVisible(),false);
+ assert.equal(await only.textContent(),'GRA 001 / GRA 003 · Análise conjunta · Fase II disponível');
+ assert.equal(await only.getAttribute('data-ane-pending'),'GRA 001 / GRA 003 · Fase II');
+ await only.click();
+ await click('FASE II – PLANO DE AÇÃO E RESULTADOS');
+ await page.getByText('GRA 001 · GRA 003 · 12/2026',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Estou ciente do resultado apresentado'}).count(),1);
 });

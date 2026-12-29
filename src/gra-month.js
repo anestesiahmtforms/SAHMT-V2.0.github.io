@@ -12,3 +12,18 @@ export function graMonthStatus(period,entries,today=localDateKey()){
  if(today.slice(-2)<='15')return {deadline,color:'green',label:'Dentro do prazo'};
  return {deadline,color:'yellow',label:'Atenção ao prazo'};
 }
+
+/** Uma linha por análise publicada, na posição do registro mais recente do grupo. */
+export function graPresentationEntries(entries){
+ const rows=[],positions=new Map();
+ for(const entry of entries){
+  const id=entry.gra?.id;
+  if(id&&positions.has(id)){
+   if(entry.id===id)rows[positions.get(id)]=entry;
+   continue;
+  }
+  if(id)positions.set(id,rows.length);
+  rows.push(entry);
+ }
+ return rows;
+}

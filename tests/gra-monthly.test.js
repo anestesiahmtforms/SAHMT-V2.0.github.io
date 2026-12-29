@@ -118,7 +118,17 @@ test('contratos de IA para triagem, preparação e fechamento sem armazenamento'
  }
 });
 
-import {graMonthStatus} from '../src/gra-month.js';
+import {graMonthStatus,graPresentationEntries} from '../src/gra-month.js';
+test('o banner mantém uma linha por análise, todos os originais e as ocorrências independentes',()=>{
+ const rows=['g','f','e','d','c','b','a'].map(id=>({id,title:'Mesmo tema'}));
+ for(const ids of [['a','d','g'],['c','f']]){
+  for(const row of rows.filter(e=>ids.includes(e.id)))row.gra={id:ids[0],ids};
+ }
+ const original=structuredClone(rows);
+ assert.deepEqual(graPresentationEntries(rows).map(e=>e.id),['a','c','e','b']);
+ assert.deepEqual(graPresentationEntries(rows.slice(0,4)).map(e=>e.id),['g','f','e']);
+ assert.deepEqual(rows,original);
+});
 test('prazo da pasta mensal, corte no dia 15 e conclusão independente de ciência',()=>{
  const rows=[{analysisClosed:true,acknowledged:false},{analysisClosed:false}];
  for(const [today,color] of [['2026-11-30','neutral'],['2026-12-01','green'],['2026-12-15','green'],['2026-12-16','yellow'],['2026-12-31','yellow'],['2027-01-01','red']]){

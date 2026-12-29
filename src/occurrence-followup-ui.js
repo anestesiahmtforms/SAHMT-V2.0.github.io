@@ -1,6 +1,6 @@
 import {prepareGraMonth} from './gra-preparation-ui.js';
 import {graMonthPath,graFormPath} from './gra-folders.js';
-import {graMonthStatus} from './gra-month.js';
+import {graMonthStatus,graPresentationEntries} from './gra-month.js';
 import {openGra} from './gra-cycle-ui.js';
 import {occurrenceStamp,occurrenceTime} from './occurrence-time.js';
 import {formatDisplayDate} from './date-format.js';
@@ -19,6 +19,8 @@ const dateLabel = (value,kind) => kind === 'date' ? formatDisplayDate(value) : v
 const labelFor = entry => entry.title || getOccurrenceForm(entry.formId)?.title || 'Ocorrência';
 const originTitles = {app:'OCORRÊNCIAS - SAHMT',hospital:'OCORRÊNCIAS - NÚCLEO DE SEGURANÇA'};
 const pageSize = 30;
+const grouped = entry => entry.gra?.ids?.length>1;
+const protocolLabel = entry => grouped(entry)?entry.gra.protocols.join(' / '):occurrenceProtocol(entry);
 
 function authorMarkup(original) {
   return '<p data-occurrence-author><strong>Autor do registro:</strong> '+escape(occurrenceAuthorLabel(original))+'</p>';
@@ -217,6 +219,11 @@ export function mountOccurrenceFollowup(host,{
         button.className='occurrence-form-launch';button.type='button';button.dataset.graMonth=period;
         const label=document.createElement('span');
         label.textContent=monthLabel(period)+' · '+entries.length+(entries.length===1?' registro':' registros');
+        const rowsForMonth=graPresentationEntries(entries);
+        if(rowsForMonth.length<entries.length){
+          const count=rowsForMonth.filter(e=>occurrenceAnalysisState(e)!=='preparing').length;
+          label.textContent+=' · '+count+(count===1?' análise':' análises');
+        }
         button.append(label);
         const state=graMonthStatus(period,entries);
         button.dataset.analysisState='monthly-deadline';
@@ -249,7 +256,7 @@ export function mountOccurrenceFollowup(host,{
         'Fase I liberada · '+publishedCount+(publishedCount===1?' análise publicada.':' análises publicadas.');
       body.prepend(notice);
     }
-    let found=[],loading=false;
+    let originals=[],found=[],loading=false;
     const editorAccess=()=>origin==='app'?(isAdministrator()?Promise.resolve(true):graEditor):canShowHospital()
       ?repository.descriptionAccess({uid}).catch(()=>false):Promise.resolve(false);
     let editor=editorAccess();
@@ -329,15 +336,15 @@ export function mountOccurrenceFollowup(host,{
             status.textContent='Preparo indisponível. Reabra o acompanhamento para verificar sua sessão e seu acesso.';
             return;
           }
-          startPreparation(found);
+          startPreparation(originals);
         };
         refresh.hidden=true;
         shown=found.length;
       }
       list.innerHTML=found.slice(0,shown).map(entry=>
         '<button type="button" class="occurrence-form-launch" data-followup-record="'+escape(entry.id)+'">'+
-        '<span class="'+(entry.origin==='hospital'?'occurrence-hospital-title':'')+'"><strong>'+escape(occurrenceProtocol(entry))+
-        '</strong> · '+escape(monthly?entry.gra?.ids.length>1?'Análise conjunta · '+entry.gra.protocols.join(' / '):
+        '<span class="'+(entry.origin==='hospital'?'occurrence-hospital-title':'')+'"><strong>'+escape(protocolLabel(entry))+
+        '</strong> · '+(grouped(entry)?'Análise conjunta · ':'')+escape(monthly?
           occurrenceAnalysisState(entry)==='preparing'?'Aguardando preparo':entry.analysisClosed?'Fase II disponível':entry.responsesClosedAt?'Fase I encerrada':'Fase I disponível':labelFor(entry))+
         occurrenceStamp('Registro',entry.createdAt)+occurrenceStamp('Resultado',entry.resultAt)+
         occurrenceStamp('Sua ciência',entry.acknowledgedAt)+'</span></button>').join('');
@@ -349,8 +356,8 @@ export function mountOccurrenceFollowup(host,{
         const phase=state==='awaiting-acknowledgement'?'Fase II':
           state==='pre-analysis'&&!row.responded&&!responses.has(row.id)?'Fase I':null;
         if(phase&&canInteract()&&row.origin==='app'&&(!graFolders||graFolders.open(graMonthPath(row.formId,row.registrationPeriod)))){
-          button.dataset.aneKey='gra-'+row.id;
-          button.dataset.anePending=occurrenceProtocol(row)+' · '+phase;
+          button.dataset.aneKey='gra-'+(row.gra?.id||row.id);
+          button.dataset.anePending=protocolLabel(row)+' · '+phase;
         }
         button.disabled=state==='preparing'&&(!!monthly||!canEdit);
       }
@@ -366,7 +373,8 @@ export function mountOccurrenceFollowup(host,{
       try {
         const [items,canEdit]=await Promise.all([getOverview(force),editor]);
         if (!current()) return;
-        found=inMonth(items);
+        originals=inMonth(items);
+        found=monthly?graPresentationEntries(originals):originals;
         if(force)shown=pageSize;
         showEntries(canEdit);
         if(!monthly&&origin==='app'&&canEdit&&canInteract())showGroupTools(found,current,()=>records(true));
