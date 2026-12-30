@@ -246,7 +246,7 @@ export async function graRequest({fc,fk,source,activity,graReports,guard,actor,a
   if(Object.keys(input).length)invalid();
   if(participationBlocked(uid,actor.scoredPolicy))forbidden();
   const folders=await readFolders(fk);
-  const rows=await activeGraCycles({source,folders,fc});
+  const rows=await activeGraCycles({source,folders,fk});
   const items=rows.map(c=>({...state(c,actor),period:c.period}))
    .filter(c=>c.releasedAt?!c.ackAt:!c.closedAt&&!c.responded)
    .map(({ids,...item})=>item);
@@ -257,7 +257,7 @@ export async function graRequest({fc,fk,source,activity,graReports,guard,actor,a
   if(!administrator(actor))forbidden();
   if(Object.keys(input).length)invalid();
   const folders=await readFolders(fk);
-  const summary=await graParticipation({source,activity,folders,fc,policy:actor.scoredPolicy});
+  const summary=await graParticipation({source,activity,folders,fk,policy:actor.scoredPolicy});
   await guard.recheck();
   return summary;
  }

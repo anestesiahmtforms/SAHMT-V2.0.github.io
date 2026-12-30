@@ -11,12 +11,15 @@ import {chromium,webkit} from 'playwright';
 const cycle={id:'a',ids:['a','b'],formId:'F03',period:'2026-11',releasedAt:5,
  responses:['e','e','r','disabled','unknown'].map(uid=>({uid,at:2,choice:1,text:'Compromisso'})),acks:[{uid:'s',at:10}]};
 const folders={months:[graMonthPath('F03','2026-11')],disabled:[]};
+const index=rows=>({
+ fk:{get:async()=>folders,getMany:async keys=>keys.map(([collection,id])=>collection==='functionalGraLinks'?{id:rows[+id].id}:rows.find(c=>c.id===id))},
+ source:{page:async()=>rows.map((c,i)=>({path:'occurrenceFollowups/'+i,data:{origin:'app',formId:c.formId,createdAt:Date.parse(c.period+'-12T12:00:00Z')}}))}
+});
 const request=(extra={})=>graRequest({
  actor:{uid:'admin',email:'a@example.org',profile:{role:'administrador_app'},scoredPolicy:{[participationKey('disabled')]:{disabled:true}}},
  action:'gra.participation',input:{},guard:{assertOpen(){},recheck(){}},
  fc:{getMany:async()=>[{uid:'admin',email:'a@example.org',active:true,access:true}]},
- fk:{get:async()=>folders},
- source:{page:async()=>[cycle,cycle,{...cycle,id:'x',releasedAt:0},{...cycle,id:'z',period:'2026-12'}].map(data=>({data}))},
+ ...index([cycle,cycle,{...cycle,id:'x',releasedAt:0},{...cycle,id:'z',period:'2026-12'}]),
  activity:{documents:async()=>[Object.fromEntries([['team',['e','disabled']],['resident',['r']],['substitute',['s']]].map(([institutionalGroup,ids])=>[institutionalGroup+'Rows',JSON.stringify(ids.map(uid=>({uid,institutionalGroup})))]))]},
  ...extra});
 test('GRA · uma participação por ciclo, fase, pessoa e pasta ativa',async()=>{
@@ -31,8 +34,8 @@ test('GRA · uma participação por ciclo, fase, pessoa e pasta ativa',async()=>
 test('GRA · pendências pessoais sem expor respostas ou identificação da equipe',async()=>{
  const info=await request({action:'gra.pending',actor:{uid:'e',email:'a@example.org',participantOnly:true},
   fc:{getMany:async()=>[{uid:'e',email:'a@example.org',active:true,access:true}]},
-  source:{page:async()=>[cycle,{...cycle,id:'done',releasedAt:0},{...cycle,id:'open',releasedAt:0,responses:[]},
-    {...cycle,id:'inactive',period:'2026-12'}].map(data=>({data}))}});
+  ...index([cycle,{...cycle,id:'done',releasedAt:0},{...cycle,id:'open',releasedAt:0,responses:[]},
+    {...cycle,id:'inactive',period:'2026-12'}])});
  assert.deepEqual(info.items.map(r=>r.id),['a','open']);
  assert.ok(info.items.every(row=>!('responses' in row)&&!('acks' in row)&&!('ids' in row)));
 });

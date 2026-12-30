@@ -5993,8 +5993,19 @@ async function render() {
             if(home){
               if(!allowed()||privateTest||!can('scheduleRead')||!folderSwitches.automatic('operacao/checklist')||
                 !folderSwitches.automatic('operacao/escala')||!full&&!app.querySelector('button[data-route="checklist"]:not(:disabled)'))return [];
-              if(!session.checklistProfileLoaded||session.checklistProfileError)await loadOwnChecklistModuleProfile(uid);
-              if(fgChecklistEnabled&&(!session.checklistProfileLoaded||session.checklistProfileError))throw Error('PROFILE_UNCONFIRMED');
+              if(fgChecklistEnabled){
+                const day=todayInputValue();
+                const valid=()=>allowed()&&todayInputValue()===day&&can('scheduleRead')&&can('checklistRead')&&can('checklistSign')&&
+                  folderSwitches.automatic('operacao/checklist')&&folderSwitches.automatic('operacao/escala');
+                if(!valid())return [];
+                const {fiControlRequest}=await import('./fi-control-client.js');
+                const result=await sharedStatus(session.user,aneScope(),'scheduled:'+day+':own',signal,
+                  inner=>fiControlRequest('advisor.checklist',{},uid,{signal:inner}),15000);
+                if(result.day!==day||typeof result.pending!=='boolean')throw Error('PROFILE_UNCONFIRMED');
+                if(!valid()||!result.pending)return [];
+                return [{id:'checklist-'+day,title:'Sua conferência do Checklist de hoje',valid,
+                  dueAt:Date.parse(day+'T11:00:00-03:00'),open:()=>{if(valid())navigate('checklist');}}];
+              }
             }
             const day=todayInputValue(),ownSigla=checklistIdentityProfile()?.sigla;
             const current=()=>allowed()&&day===todayInputValue()&&!!ownSigla&&checklistIdentityProfile()?.sigla===ownSigla&&

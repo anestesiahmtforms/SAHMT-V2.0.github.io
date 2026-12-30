@@ -1,3 +1,4 @@
+import {checklistPending} from './ane-checklist.js';
 import {graActions,graRequest} from './gra.js';
 import {readPolicy,changeParticipation} from './participation.js';
 import {functionalOnly,participationBlocked} from '../src/activity-eligibility.js';
@@ -43,10 +44,10 @@ export async function privateTeamCard(store,viewer,now,mode){
  const [card,birthday]=await Promise.all([load('privateTeamPraise','PRIDE','pride-colors'),load('privateTeamBirthday','BIRTHDAY','birthday-blue')]);
  return {card,birthday};
 }
-const publicControlActions=new Set(['advisor.tip','search','service.status']);
+const publicControlActions=new Set(['advisor.checklist','advisor.tip','search','service.status']);
 // This optional request scope can only remove authority from a verified account.
 // Explicit opt-in keeps newly added and delegated operations out of team mode.
-const teamActions=new Set(['advisor.tip','gra.pending','gra.folders','gra.status','gra.open','gra.vote','gra.ack','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
+const teamActions=new Set(['advisor.checklist','advisor.tip','gra.pending','gra.folders','gra.status','gra.open','gra.vote','gra.ack','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
  'activity.read','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
  'satisfaction.open','satisfaction.quarter.list','satisfaction.phaseStatus',
  'satisfaction.answer','satisfaction.ack','satisfaction.comment']);
@@ -113,8 +114,10 @@ function runtime(env,fetchImpl=fetch,ranking=false){
  const weekly=(now,lessons)=>homeHighlight(createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,
   allowedCollections:[...satisfactionCollections,'functionalQuiz'],readOnly:true}),now,lessons);
  const graReports=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:['occurrenceReports'],getAccessToken,fetchImpl,readOnly:true});
- const graParticipationSource=createFiStore({projectId:FI_PROJECTS.FK,allowedCollections:['functionalGraCycles'],getAccessToken,fetchImpl,readOnly:true});
- return {graParticipationSource,graReports,graStore:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy','functionalGraDrafts','functionalGraLinks','functionalGraCycles','functionalContributionScores','functionalContributionTotals']}),weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
+ const graParticipationSource=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:['occurrenceFollowups'],getAccessToken,fetchImpl,readOnly:true});
+ const checkSource=(projectId,allowedCollections)=>createFiStore({projectId,getAccessToken,fetchImpl,allowedCollections,readOnly:true});
+ return {checkFg:checkSource(FI_PROJECTS.FG,['users','fgScoringPublic','checklistSignatureRequests','checklistSignatures']),
+ checkFj:checkSource(FI_PROJECTS.FJ,['users','scheduleDays','vacations']),graParticipationSource,graReports,graStore:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy','functionalGraDrafts','functionalGraLinks','functionalGraCycles','functionalContributionScores','functionalContributionTotals']}),weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -177,6 +180,12 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     if(!isAdmin(actor)||actor.participantOnly||pilot)throw fiError('FI_FORBIDDEN',403);
     if(action==='advisor.bank')return manageBank(rt.store,input);
     return advisorControl(rt.store,input);
+   }
+   if(action==='advisor.checklist'){
+    if(!actor.uid||Object.keys(input).length||pilot)throw fiError('FI_INPUT_INVALID',400);
+    const checkGuard=rt.folders(false);
+    await checkGuard.assertOpen('assessor');
+    return checklistPending({actor,fg:rt.checkFg,fj:rt.checkFj,guard:checkGuard,now:receivedAt});
    }
    if(action==='advisor.tip')return advise({actor,input,guard:rt.folders(false),model:modelProvider,store:rt.store,
     enabled:settings.advisorGeneration!==false,signal:client.signal,wait:client.wait,
@@ -262,7 +271,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const activity=!pilotRoute&&body.action==='activity.read';
    const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
    const satisfaction=!pilotRoute&&(graActions.has(body.action)||satisfactionActions.has(body.action)||planningActions.includes(body.action));
-   const options=quiz||activity||satisfaction||body.action==='advisor.tip'||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   const options=quiz||activity||satisfaction||body.action==='advisor.checklist'||body.action==='advisor.tip'||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
     if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);

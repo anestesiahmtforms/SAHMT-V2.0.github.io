@@ -1,3 +1,5 @@
+import {localDateKey} from '../src/schedule-date.js';
+import {OCCURRENCE_FORMS} from '../src/occurrence-schema.js';
 import {graMonthPath,graPathOpen} from '../src/gra-folders.js';
 import {participation,privateActivityScore} from '../src/activity-eligibility.js';
 import {fiError} from './store.js';
@@ -43,31 +45,39 @@ export function aggregateParticipation(cycles,runtime,policy){
 }
 
 // Read published cycles, never drafts or copies linked to individual protocols.
-export async function activeGraCycles({source,folders,fc}){
- const periods=[...new Set(folders.months.filter(path=>graPathOpen(folders,path)).map(path=>path.split('/').at(-1)))];
- const cycles=[];
- for(let i=0;i<periods.length;i+=10){
+export async function activeGraCycles({source,folders,fk}){
+ const forms=OCCURRENCE_FORMS.map(f=>f.id).filter(id=>folders.months.some(path=>{
+  const period=path.split('/').at(-1);
+  return graPathOpen(folders,path)&&graMonthPath(id,period)===path;
+ }));
+ const refs=new Map();
+ // FC permits indexed queries. FK permits only reads by document ID.
+ for(let i=0;i<forms.length;i+=10){
   let cursor=null;
   do{
-   const page=await source.page('functionalGraCycles',{cursor,limit:15,
-    fields:['id','ids','formId','period','responses','acks','releasedAt','closedAt','protocols'],
-    filter:{field:'period',op:'IN',value:periods.slice(i,i+10)}});
-   const legacy=page.filter(({data})=>!data.formId&&data.ids?.length);
-   if(legacy.length){
-    const forms=await fc.getMany(legacy.map(({data})=>['occurrenceFollowups',data.ids[0]]),['formId']);
-    legacy.forEach(({data},index)=>{data.formId=forms[index]?.formId;});
-   }
-   for(const {data} of page){
-    if(graPathOpen(folders,graMonthPath(data.formId,data.period)))cycles.push(data);
-   }
-   cursor=page.length===15?page.at(-1).path:null;
+   const page=await source.page('occurrenceFollowups',{cursor,limit:30,
+    fields:['formId','origin','createdAt'],filter:{field:'formId',op:'IN',value:forms.slice(i,i+10)}});
+   const records=page.filter(({data:r})=>r.origin==='app'&&Number.isFinite(r.createdAt)&&
+    graPathOpen(folders,graMonthPath(r.formId,localDateKey(new Date(r.createdAt)).slice(0,7))));
+   const links=await fk.getMany(records.map(r=>['functionalGraLinks',r.path.split('/').at(-1)]),['id']);
+   links.forEach((link,j)=>{if(link?.id)refs.set(link.id,records[j].data.formId);});
+   cursor=page.length===30?page.at(-1).path:null;
   }while(cursor);
+ }
+ const cycles=[],ids=[...refs.keys()];
+ for(let i=0;i<ids.length;i+=15){
+  const batch=await fk.getMany(ids.slice(i,i+15).map(id=>['functionalGraCycles',id]),
+   ['id','ids','formId','period','responses','acks','releasedAt','closedAt','protocols']);
+  for(const c of batch){
+   if(!c||!refs.has(c.id))fail();
+   if(graPathOpen(folders,graMonthPath(c.formId||refs.get(c.id),c.period)))cycles.push(c);
+  }
  }
  return cycles;
 }
 
-export async function graParticipation({source,activity,folders,fc,policy}){
- const cycles=await activeGraCycles({source,folders,fc});
+export async function graParticipation({source,activity,folders,fk,policy}){
+ const cycles=await activeGraCycles({source,folders,fk});
  const [runtime]=cycles.length?await activity.documents(['functionalPerformanceRuntime/current']):[];
  return aggregateParticipation(cycles,runtime,policy);
 }

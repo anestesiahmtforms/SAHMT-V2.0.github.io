@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {checklistPending} from '../worker-fi-control/ane-checklist.js';
+test('ANE · consulta apenas atribuição própria, respeita demanda e baixa por substituto',async()=>{
+ const actor={uid:'a',email:'a@example.org'};
+ const profile={...actor,active:true,access:true,sigla:'AB',permissions:{checklistRead:true,checklistSign:true,scheduleRead:true}};
+ let signatures=[];
+ const fg={get:async c=>c==='users'?profile:null,list:async()=>signatures};
+ const fj={get:async c=>c==='users'?profile:{positions:[{position:1,sigla:'AB'}]},list:async()=>[]};
+ const guard={assertOpen(){},recheck(){}};
+ const check=day=>checklistPending({actor,fg,fj,guard,now:Date.parse(day+'T12:00:00Z')});
+ const day='2026-12-22';
+ assert.deepEqual(await check(day),{day,pending:true});
+ assert.equal((await check('2026-12-29')).pending,false);
+ profile.sigla='CD';
+ assert.equal((await check(day)).pending,false);
+ profile.sigla='AB';
+ signatures=[{date:day,declaration:true,signerUid:'b',signerName:'Teste'}];
+ assert.equal((await check(day)).pending,false);
+});
