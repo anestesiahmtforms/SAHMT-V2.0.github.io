@@ -136,7 +136,7 @@ export function openIndicatorDirectory(host,{uid,current,request,admin=false,rec
     const item=reportPeriod(periodKey(selected,year,q));
     const ended=year<=2099&&item&&(family==='people'?year<=Number(today.slice(0,4)):quarterEnded(item,today));
     if(dataMode){
-     const upload=button(selected.periodicity==='annual'?'Arquivo anual · '+year:label,()=>{
+     const upload=button(selected.id==='mapa-de-risco'?'Mapa anual · '+year:selected.periodicity==='annual'?'Arquivo anual · '+year:label,()=>{
       if(valid()&&!child&&field.reportValidity())setup(item);
      });
      upload.disabled=!admin;

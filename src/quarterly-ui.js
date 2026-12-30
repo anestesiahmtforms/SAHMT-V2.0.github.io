@@ -1,4 +1,6 @@
 import {safetyId} from './rop-safety-template.js';
+import {isRiskMap} from './risk-map.js';
+import {riskForm} from './risk-map-form.js';
 import {safetyForm} from './rop-safety-form.js';
 import {quarterFigures} from './quarterly-figures.js';
 import {renderReport} from './modules/satisfacao-cliente/report.js';
@@ -49,7 +51,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
   host.append(dialog);
   const find=s=>dialog.querySelector(s),catalog=find('[data-catalog]'),analysis=find('[data-analysis]'),status=find('[role=status]');
   const alive=()=>dialog.isConnected&&!controller.signal.aborted&&current();
-  let assignment=null,safety=null,editor=null,sources=null;
+  let assignment=null,safety=null,editor=null,sources=null,riskMap=null;
   const qualityEditor=qualityEntry&&direct&&fileFamily(family);
   const fileEntry=selected=>fileFamily(selected.family)&&(!direct||qualityEditor||selected.family==='others'||draft?.quality);
   const canRelease=selected=>selected.family==='people'?selected.year<=currentSahmtYear():quarterEnded(selected,localDateKey());
@@ -129,6 +131,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     const inFolder=rows.filter(i=>!i.areaId||i.areaId===selectedArea);
     const pick=family==='rops'||fileFamily(family);
     setPickerLayout(pick);
+    dialog.classList.remove('ip-risk');
     const choices=inFolder.map(i=>btn('choose',i.title,'data-id="'+i.id+'" data-progress-year="'+year+'" data-indicator-progress="period:'+periodKey(i,year,q)+'"'+(pick?' class="sat-primary"':''))).join('');
     const results=folders&&areas.size&&!selectedArea?'<h3>Áreas das ROPs</h3><div class="sat-indicators">'+
       [...areas].map(([key,title])=>btn('area',title,'class="sat-primary" data-indicator-progress="area:'+esc(key)+'" data-progress-year="'+year+'" data-folder="'+esc(key)+'"')).join('')+'</div>':pick&&choices?'<h3>Resultados gerais</h3><div class="sat-indicators">'+choices+'</div>':choices;
@@ -185,6 +188,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     if(monthly){heading.textContent=item.title+' · '+item.label;dialog.dataset.view='report';}
     const writable=!paused&&enabled&&allowed(quarterlyAccessPath(item))&&(item.family!=='qmentum'||allowed('registros/analises-indicadores'))&&allowed('indicadores');
     const active=!!draft?.enabled;
+    dialog.classList.toggle('ip-risk',isRiskMap(item));
     if(fileEntry(item)){
       heading.textContent=item.title+' · '+item.label;
       analysis.replaceChildren();
@@ -206,6 +210,21 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
         }else form.textContent='Gestor responsável · '+(assignment.manager?.name||'Sem indicação');
         analysis.append(form);
       }
+      if(isRiskMap(item)){
+        editor??=riskForm({year:item.year,record:riskMap,locked:paused||!!draft?.published,save:(data,done)=>run(async()=>{
+          const saved=await send('riskMap',{period:item.period,version:riskMap?.version||0,data});
+          if(!alive())return;
+          riskMap={...saved,data};done(riskMap);
+          draw();
+          notify(draft?.riskVersion?'Mapa salvo. Atualize a Fase I antes de publicar.':'Mapa anual salvo. Confira a análise e prepare a Fase I.');
+        })});
+        analysis.append(editor.root);
+        if(!draft?.published){
+          analysis.insertAdjacentHTML('beforeend',btn('generate-map',draft?'Atualizar a Fase I com o mapa salvo':'Preparar a Fase I com o mapa salvo','class="sat-primary"'+(writable&&riskMap?'':' disabled'))+
+            '<small>O relatório usa os dados do mapa salvo. As propostas em aberto ficam disponíveis para revisão na Fase II, após a interação da equipe.</small>'+
+            (!canRelease(item)?'<p>Publicação da Fase I disponível a partir de 01/01/'+(item.year+1)+'.</p>':''));
+        }else analysis.insertAdjacentHTML('beforeend','<p>Mapa publicado. Para acompanhar as ações da Fase II, abra os resultados e fases.</p>');
+      }
       if(item.family==='rops'&&item.id===safetyId){
         editor??=safetyForm(item,safety,(data,done)=>run(async()=>{
           const saved=await send('safety',{period:item.period,version:safety?.version||0,data});
@@ -220,7 +239,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
       }
       const section=document.createElement('section');
       section.className='ip-stack';
-      if(!draft?.published&&!editor){
+      if(!draft?.published&&(!editor||isRiskMap(item))){
         const upload=document.createElement('section');
         upload.className='ip-stack ip-quality-entry';
         const locked=writable?'':' disabled';
@@ -229,7 +248,11 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
           btn('upload','Enviar arquivo e gerar a Fase I','class="sat-primary"'+locked)+
           (!writable?'<p>Para enviar o arquivo, ative o planejamento e a pasta do indicador.</p>':
             '<small>Confira o rascunho antes de publicar para a equipe.'+(canRelease(item)?'':' A publicação ficará disponível após o encerramento do período.')+'</small>');
-        analysis.append(upload);
+        if(isRiskMap(item)&&riskMap){
+          const alternative=document.createElement('details');
+          alternative.innerHTML='<summary>Usar outro relatório para a Fase I</summary><p>Esta opção usa somente o arquivo anexado. As propostas do mapa não serão transferidas.</p>';
+          alternative.append(upload);analysis.append(alternative);
+        }else analysis.append(upload);
       }else if(draft?.published){
         section.innerHTML='<p>Relatório já publicado. Os dados e as participações estão preservados.</p>';
       }
@@ -273,7 +296,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     }
   }
   analysis.oninput=event=>{
-    if(event?.target?.closest('.rop-safety')||event?.target?.matches('[data-quality-manager]'))return;
+    if(event?.target?.closest('.rop-safety,.risk-map')||event?.target?.matches('[data-quality-manager]'))return;
     const activate=find('[data-action=toggle]');
     if(activate&&!draft?.published){
       activate.disabled=true;
@@ -286,7 +309,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     return run(async()=>{
       const result=await send('inspect',{period:selected.period});
       if(!alive())return;
-      assignment=result.assignment||null;safety=result.safety||null;sources=result.sources;editor=null;
+      assignment=result.assignment||null;safety=result.safety||null;riskMap=result.riskMap||null;sources=result.sources;editor=null;
       item=selected;draft=result.draft;paused=result.paused===true;
       if(direct&&usesMonthlyMean(item)&&draft?.enabled&&!paused&&!managePublication){
         participate(item,true);
@@ -297,7 +320,8 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     const button=event.target.closest('[data-action]');
     if(!button||busy)return;
     const op=button.dataset.action;
-    if(editor?.dirty()&&['open','upload','toggle','generate-safety'].includes(op))return notify('Salve o relatório antes de continuar.');
+    if(editor?.dirty()&&['open','upload','toggle','generate-safety','generate-map'].includes(op))return notify('Salve as alterações antes de continuar.');
+    if(op==='toggle'&&draft?.riskVersion&&!draft.published&&draft.riskVersion!==riskMap?.version)return notify('O mapa foi alterado. Atualize a Fase I antes de publicar.');
     if(op==='toggle'&&editor&&!draft?.published&&draft?.safetyVersion&&draft.safetyVersion!==safety?.version)return notify('O relatório mudou. Gere novamente a Fase I antes de publicar.');
     if(op==='open')return participate(item);
     if(op==='area'){selectedArea=button.dataset.folder;render();return;}
@@ -315,7 +339,18 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
         notify(saved.manager?'Gestor salvo para este período.':'Gestor removido deste período.');
       });
     }
-    if((op==='upload'&&!editor||op==='generate-safety'&&editor)&&fileEntry(item)){
+    if(op==='generate-map'&&isRiskMap(item)&&riskMap&&!draft?.published){
+      const manager=find('[data-quality-manager]');
+      if(manager&&manager.value!==(assignment?.manager?.uid||''))return notify('Salve a alteração do gestor antes de preparar a Fase I.');
+      if(draft&&!confirm('Substituir o rascunho deste período pelo mapa salvo?'))return;
+      return run(async()=>{
+        const result=await send('draft',{period:item.period,version:draft?.version||0,file:{riskVersion:riskMap.version}});
+        if(!alive())return;
+        draft=result.draft;draw();notify('Rascunho preparado. Confira a análise, as questões e o compromisso antes de publicar.');
+        find('.sat-paper')?.scrollIntoView({block:'start'});
+      });
+    }
+    if((op==='upload'&&(!editor||isRiskMap(item))||op==='generate-safety'&&editor)&&fileEntry(item)){
       const savedForm=op==='generate-safety';
       if(savedForm&&!safety)return notify('Preencha e salve o relatório deste trimestre antes de gerar a Fase I.');
       if(savedForm&&!Object.entries(safety.data).some(([key,value])=>/^[abc]\d+$/.test(key)&&value.trim()))return notify('Registre os resultados mensais medidos e salve o relatório antes de gerar a Fase I.');

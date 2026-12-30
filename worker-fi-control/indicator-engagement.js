@@ -108,7 +108,8 @@ export function startClosure(row,now,uid){
   'Na próxima medição, compare o mesmo indicador e confira quais compromissos foram colocados em prática. A participação por si só não comprova melhora.'
  ].filter(Boolean).join('\n\n');
  Object.assign(m,{closedAt:now,closedBy:uid,actionOne,synthesis,analysisSource:'local',
-   deadline:shiftDateKey(localDateKey(new Date(now)),90),extra:'',outcome:''});
+   deadline:shiftDateKey(localDateKey(new Date(now)),90),extra:'',outcome:'',...m.riskPlan});
+ delete m.riskPlan;
 }
 
 function improvementDraft(row,actions){
