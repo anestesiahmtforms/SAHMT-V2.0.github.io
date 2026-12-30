@@ -28,6 +28,14 @@ test('GRA · uma participação por ciclo, fase, pessoa e pasta ativa',async()=>
  assert.match(participationContent(empty),/Aguardando/);
  await assert.rejects(request({actor:{uid:'admin',email:'a@example.org',participantOnly:true,profile:{role:'administrador_app'}}}),/FI_FORBIDDEN/);
 });
+test('GRA · pendências pessoais sem expor respostas ou identificação da equipe',async()=>{
+ const info=await request({action:'gra.pending',actor:{uid:'e',email:'a@example.org',participantOnly:true},
+  fc:{getMany:async()=>[{uid:'e',email:'a@example.org',active:true,access:true}]},
+  source:{page:async()=>[cycle,{...cycle,id:'done',releasedAt:0},{...cycle,id:'open',releasedAt:0,responses:[]},
+    {...cycle,id:'inactive',period:'2026-12'}].map(data=>({data}))}});
+ assert.deepEqual(info.items.map(r=>r.id),['a','open']);
+ assert.ok(info.items.every(row=>!('responses' in row)&&!('acks' in row)&&!('ids' in row)));
+});
 for(const engine of [chromium,webkit])test('GRA · participação no banner '+engine.name(),async()=>{
  const browser=await engine.launch();
  try{

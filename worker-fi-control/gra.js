@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {graStaticFolders,graPathOpen,graHasMonths,graMonthPath,graFormPath} from '../src/gra-folders.js';
 import {graLayout,protectedField,narrativeField} from '../src/gra-event-layout.js';
 import {registrationViews} from './gra-registration.js';
-import {graParticipation} from './gra-participation.js';
+import {activeGraCycles,graParticipation} from './gra-participation.js';
 import {graFocus} from './gra-prompts.js';
 import {fiError} from './store.js';
 import {canReviewGraContributions} from './contributions.js';
@@ -11,7 +11,7 @@ import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import {occurrenceProtocol,occurrenceAuthorLabel,getOccurrenceForm,occurrenceActionFollowupFields,OCCURRENCE_PRIVATE_FIELDS} from '../src/occurrence-schema.js';
 import {participation,participationBlocked} from '../src/activity-eligibility.js';
 
-export const graActions=new Set('participation folders folderSet status originalAuthors draftRead reviewFields draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
+export const graActions=new Set('pending participation folders folderSet status originalAuthors draftRead reviewFields draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
 const links='functionalGraLinks',cycles='functionalGraCycles',reports='occurrenceFollowups';
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const changed=()=>{throw fiError('FI_ACTION_CHANGED',409);};
@@ -241,6 +241,17 @@ export async function graRequest({fc,fk,source,activity,graReports,guard,actor,a
   });
   await guard.recheck();
   return {authors};
+ }
+ if(action==='gra.pending'){
+  if(Object.keys(input).length)invalid();
+  if(participationBlocked(uid,actor.scoredPolicy))forbidden();
+  const folders=await readFolders(fk);
+  const rows=await activeGraCycles({source,folders,fc});
+  const items=rows.map(c=>({...state(c,actor),period:c.period}))
+   .filter(c=>c.releasedAt?!c.ackAt:!c.closedAt&&!c.responded)
+   .map(({ids,...item})=>item);
+  await guard.recheck();
+  return {items};
  }
  if(action==='gra.participation'){
   if(!administrator(actor))forbidden();

@@ -125,9 +125,10 @@ export function mountOccurrenceFollowup(host,{
       const data=await graRequest('participation',{},graController.signal);
       if(!current()||!isAdministrator())return;
       body.innerHTML=participationContent(data);
-    }catch{
+    }catch(error){
       if(!current())return;
-      body.innerHTML='<p role="status">Não foi possível conferir a participação da equipe.</p><button type="button" class="secondary-button" data-refresh-team>Tentar novamente</button>';
+      const code=/^(FI|FK|GRA)_[A-Z0-9_]{1,64}$/.test(error?.code)?error.code:'CONSULTA_INDISPONIVEL';
+      body.innerHTML='<p role="status">Não foi possível conferir a participação da equipe. ('+code+')</p><button type="button" class="secondary-button" data-refresh-team>Tentar novamente</button>';
     }
     body.querySelector('[data-refresh-team]').onclick=participation;
   }

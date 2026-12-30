@@ -291,11 +291,16 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   const graChecked=onlyGra&&!!current.querySelector('[data-route="occurrences"][data-ane-checked="confirmed"]');
   if(onlyGra&&!screen.length&&!(run()?.confirmed&&graChecked))return null;
   const local=discovered.filter(row=>!row.valid||row.valid());
-  const partial=onlyGra?!graChecked:!!(data.partial||!Array.isArray(data.items)||incomplete||discovering||
+  const missing=[...(discovered.missing||[])];
+  if(!onlyGra&&!trial){
+   if(!Array.isArray(data.items)||data.items.some(r=>r.unavailable))missing.push('Comunicação');
+   if(data.graPartial&&!discovered.checkedGra)missing.push('Ocorrências');
+  }
+  const partial=onlyGra?!graChecked:!!(missing.length||data.partial||!Array.isArray(data.items)||incomplete||discovering||
     (readActivities&&!homeScreen()&&!lookup?.full)||local.length!==discovered.length);
-  const items=onlyGra?screen:trial?data.items:mergePending(data.items,[...local,...screen]);
+  const items=onlyGra?screen:trial?data.items:mergePending(data.items,[...local,...screen.filter(row=>!discovered.checkedGra||!row.activityId?.startsWith('gra-'))]);
   const now=Date.now();
-  return {...data,partial,onlyGra,items:items?.map(row=>Number.isFinite(row.dueAt)&&row.dueAt>0
+  return {...data,partial,onlyGra,checkingTasks:discovering,missing:[...new Set(missing)],items:items?.map(row=>Number.isFinite(row.dueAt)&&row.dueAt>0
    ?{...row,remaining:row.dueAt-now,late:row.dueAt<now}:row)??null};
  }
  function priorities(){
@@ -502,10 +507,10 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    panel.hidden=false;mascot.setAttribute('aria-expanded','true');position();return;
   }
   const retry=mine()?.partial||data.items?.some(row=>row.unavailable);
+  if(readActivities&&(!lookup?.full||!discovering))void discover(true);
   displayStatus();
   if(retry){
    try{void Promise.resolve(retrySources?.()).catch(()=>{});}catch{}
-   if(!homeScreen()&&!lookup?.full||!discovering&&incomplete)void discover(true);
   }
  };
  function scheduleInvitations(){

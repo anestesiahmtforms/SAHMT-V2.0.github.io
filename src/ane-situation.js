@@ -21,7 +21,7 @@ export function urgentActivity(item,now=Date.now()){
  return !item.unavailable&&!item.opened&&typeof item.open==='function'&&
   Number.isFinite(item.dueAt)&&item.dueAt>0&&item.dueAt-now<=urgentWindow;
 }
-export function situation({score,items,partial=false,checkingScore=false,onlyTasks=false}){
+export function situation({score,items,partial=false,checkingScore=false,onlyTasks=false,checkingTasks=false,missing=[]}){
  const priority={late:0,soon:1,active:2};
  const first=row=>row.late?0:row.priority&&row.remaining<=urgentWindow?1:row.remaining<=urgentWindow?2:3;
  const rows=(items||[]).slice().sort((a,b)=>first(a)-first(b)||priority[deadlineBand(a)]-priority[deadlineBand(b)]||
@@ -55,7 +55,7 @@ export function situation({score,items,partial=false,checkingScore=false,onlyTas
    known?'Nenhuma atividade obrigatória pendente.':'',
   overdue?'Com prazo vencido: '+overdue+'.':'',
   soon?'Vencem em até 48 horas: '+soon+'.':'',
-  !known?'Ainda não consegui conferir todas as atividades.':''
+  !known?(checkingTasks?'Conferindo suas pendências…':missing.length?'Consulta incompleta em '+missing.join(', ')+'.':'Ainda não consegui conferir todas as atividades.'):''
  ].filter(Boolean).join(' ');
  if(onlyTasks){
   tone=tasks.length?'yellow':known?'green':'blue';

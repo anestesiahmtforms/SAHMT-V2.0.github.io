@@ -43,14 +43,14 @@ export function aggregateParticipation(cycles,runtime,policy){
 }
 
 // Read published cycles, never drafts or copies linked to individual protocols.
-export async function graParticipation({source,activity,folders,fc,policy}){
+export async function activeGraCycles({source,folders,fc}){
  const periods=[...new Set(folders.months.filter(path=>graPathOpen(folders,path)).map(path=>path.split('/').at(-1)))];
  const cycles=[];
  for(let i=0;i<periods.length;i+=10){
   let cursor=null;
   do{
    const page=await source.page('functionalGraCycles',{cursor,limit:15,
-    fields:['id','ids','formId','period','responses','acks','releasedAt'],
+    fields:['id','ids','formId','period','responses','acks','releasedAt','closedAt','protocols'],
     filter:{field:'period',op:'IN',value:periods.slice(i,i+10)}});
    const legacy=page.filter(({data})=>!data.formId&&data.ids?.length);
    if(legacy.length){
@@ -63,6 +63,11 @@ export async function graParticipation({source,activity,folders,fc,policy}){
    cursor=page.length===15?page.at(-1).path:null;
   }while(cursor);
  }
+ return cycles;
+}
+
+export async function graParticipation({source,activity,folders,fc,policy}){
+ const cycles=await activeGraCycles({source,folders,fc});
  const [runtime]=cycles.length?await activity.documents(['functionalPerformanceRuntime/current']):[];
  return aggregateParticipation(cycles,runtime,policy);
 }

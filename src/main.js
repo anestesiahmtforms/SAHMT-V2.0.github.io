@@ -6021,16 +6021,14 @@ async function render() {
           if(!full&&requestedRoute==='checklist')return checklist();
           if(!full&&requestedRoute!=='home')return [];
           const occurrences=async()=>{
-            if(!full||requestedRoute==='home'||privateTest)return [];
+            if(!full||privateTest)return [];
             const valid=()=>allowed()&&canInviteHomeOccurrences(uid)&&operationalRouteActivityAllowed('occurrences')&&
               folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises');
             if(!valid())return [];
-            const [fc,{createOccurrenceRepository},{readOccurrenceChain}]=await Promise.all([
-              import('./fc-module-firebase.js'),import('./occurrence-data.js'),import('./occurrence-analysis-state.js')]);
-            if(!valid()||!await fc.waitForIndicatorsSession({isCurrent:valid})||!valid())throw Error('OCCURRENCES_UNAVAILABLE');
-            const repository=createOccurrenceRepository({graRequest:graClient(uid),db:fc.getIndicatorsFirestore(),auth:fc.getIndicatorsAuth(),isCurrent:valid});
-            let pending=[];
-            await readOccurrenceChain(repository,uid,'app',(_,rows)=>{pending=rows;});
+            const [{graInvitation},{items}]=await Promise.all([
+              import('./occurrence-analysis-state.js'),graClient(uid)('pending',{},signal)]);
+            if(!valid())throw Error('OCCURRENCES_UNAVAILABLE');
+            const pending=items.map(graInvitation).filter(Boolean);
             return pending.map(({cycle,phase,...row})=>({...row,valid,open(){
               if(!valid())return;
               aneGraTarget={uid,mode,cycle,phase,until:Date.now()+30000};
@@ -6078,14 +6076,16 @@ async function render() {
               request:(action,input)=>action==='satisfaction.quarter.list'?progressForAne(uid,input.year,signal,fiControlRequest):
                fiControlRequest(action,input,uid,{signal}),open:hash=>{location.hash=hash;}});
           };
-          const found=[];
+          const found=[],names=['Pesquisas','Checklist','Indicadores','Ocorrências'];
           const checks=await Promise.allSettled([surveys,checklist,indicators,occurrences].map(async read=>{
             const rows=await read();
             if(rows.partial)found.partial=true;
-            if(!allowed()||!rows.length)return;
-            found.push(...rows);notify?.([...found]);
+            if(!allowed()||!rows.length)return rows;
+            found.push(...rows);notify?.([...found]);return rows;
           }));
-          if(checks.some(r=>r.status==='rejected')||!allowed())found.partial=true;
+          found.missing=checks.flatMap((r,i)=>r.status==='rejected'||r.value?.partial?[names[i]]:[]);
+          if(found.missing.length||!allowed())found.partial=true;
+          if(full&&checks[3].status==='fulfilled')found.checkedGra=true;
           return found;
         },
         readMaintenance:requestedRoute!=='checklist'?null:async signal=>{
@@ -6158,7 +6158,7 @@ async function render() {
               aneGraTarget={uid,mode,cycle,phase,until:Date.now()+30000};
               navigate('occurrences');
             }})):[];
-          return {partial:!!events&&events.dataset.aneChecked!=='confirmed'||!!extra.length&&!items,
+          return {graPartial:!!events&&events.dataset.aneChecked!=='confirmed',partial:!!extra.length&&!items,
             items:extra.length?[...extra,...(items||[])]:items};
         },
         request:async(input,signal)=>{
