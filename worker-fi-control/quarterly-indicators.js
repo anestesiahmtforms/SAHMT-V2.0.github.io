@@ -192,6 +192,7 @@ export async function quarterlyRequest({safetyFc,plans,actor,admin,action,input,
     const facts=quality?null:contextFor(item,values,provisional);
     const [control,draft,owner,published]=await fk.getMany([config,key,...qualityPeriod?[ownerKey,state]:[]]);
     authorize(owner,published);
+    if(safety&&(!quality||!Number.isSafeInteger(input.file?.safetyVersion)||Object.keys(input.file).length!==1))invalid();
     check(control,draft);
     if(draft?.published||published)stale();
     const revision=period+'-v'+(version+1);

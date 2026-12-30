@@ -57,7 +57,16 @@ for(const item of uploads)test(item.id+' · arquivo, rascunho, ativação e ques
  const call=(op,input,admin=true,year=2027)=>quarterlyRequest({actor:{uid:'admin'},admin,action:'satisfaction.quarter.'+op,input:{period,...input},ai,plans,fk,clock:()=>Date.UTC(year,0,2),guard:{assertOpen:async()=>{}}});
  await assert.rejects(call('draft',{version:0,file},false),/FORBIDDEN/);
  await assert.rejects(call('draft',{version:0,values:[1,2,3]}),/INVALID/);
- const {draft}=await call('draft',{version:0,file});
+ let firstFile=file;
+ if(item.family==='rops'&&item.id==='relatorios-trimestrais'){
+  await assert.rejects(call('draft',{version:0,file}),/INVALID/);
+  const {fields}=await import('../src/rop-safety-template.js');
+  const data=Object.fromEntries(Object.keys(fields).map(k=>[k,'']));
+  Object.assign(data,{name0:'Cobertura',a0:'80%',goal0:'90%'});
+  await call('safety',{version:0,data});
+  firstFile={safetyVersion:1};
+ }
+ const {draft}=await call('draft',{version:0,file:firstFile});
  assert.equal(draft.published,false);
  assert.equal(draft.blocks.find(b=>b.series).rows[0].display,'n=40 · 80 %');
  assert.ok(draft.preview.some(b=>b.layout==='causes'));
@@ -70,7 +79,7 @@ for(const item of uploads)test(item.id+' · arquivo, rascunho, ativação e ques
  assert.equal(view.total,4);
  assert.equal(view.next.correct,undefined);
  assert.equal(row.masterCycle.personalPrompt,review.personalPrompt);
- await assert.rejects(call('draft',{version:2,file}),/CHANGED/);
+ await assert.rejects(call('draft',{version:2,file:firstFile}),/CHANGED/);
  if(item.family==='rops'){
   const second=periodKey(item,2026,2);
   const invoke=(op,input,admin=false)=>quarterlyRequest({actor:{uid:admin?'admin':'manager'},admin,

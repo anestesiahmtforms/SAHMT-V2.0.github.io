@@ -76,7 +76,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     try{await task();if(alive()&&status.textContent==='Aguarde…')status.textContent='';}
     catch(e){
       if(!alive())return;
-      const errors={FI_FORBIDDEN:'Você não tem acesso à entrada de dados deste período.',FI_ACTION_MEMBER_NOT_ELIGIBLE:'Escolha um usuário ativo e com acesso ao aplicativo.',SURVEY_DOCUMENT_INVALID:'O arquivo não contém dados suficientes ou não corresponde ao indicador e ao período. Confira as bases e envie novamente.',FI_AI_BUDGET:'Limite de análises atingido. Tente mais tarde.',FI_AI_DISABLED:'A análise automática está desativada.',
+      const errors={FI_FORBIDDEN:'Você não tem acesso à entrada de dados deste período.',FI_ACTION_MEMBER_NOT_ELIGIBLE:'Escolha um usuário ativo e com acesso ao aplicativo.',SURVEY_DOCUMENT_INVALID:editor?'Confira os dados do relatório e salve os ajustes antes de gerar a Fase I.':'O arquivo não contém dados suficientes ou não corresponde ao indicador e ao período. Confira as bases e envie novamente.',FI_AI_BUDGET:'Limite de análises atingido. Tente mais tarde.',FI_AI_DISABLED:'A análise automática está desativada.',
         FI_AI_UNAVAILABLE:'Não foi possível gerar uma análise válida. O rascunho anterior foi preservado.',
         FI_INPUT_INVALID:'Confira os números e selecione um período já encerrado.',
         SATISFACTION_CHANGED:'Os dados mudaram. Volte e consulte o indicador novamente.',
@@ -220,7 +220,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
       }
       const section=document.createElement('section');
       section.className='ip-stack';
-      if(!draft?.published){
+      if(!draft?.published&&!editor){
         const upload=document.createElement('section');
         upload.className='ip-stack ip-quality-entry';
         const locked=writable?'':' disabled';
@@ -230,7 +230,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
           (!writable?'<p>Para enviar o arquivo, ative o planejamento e a pasta do indicador.</p>':
             '<small>Confira o rascunho antes de publicar para a equipe.'+(canRelease(item)?'':' A publicação ficará disponível após o encerramento do período.')+'</small>');
         analysis.append(upload);
-      }else{
+      }else if(draft?.published){
         section.innerHTML='<p>Relatório já publicado. Os dados e as participações estão preservados.</p>';
       }
       if(draft?.preview){
@@ -277,7 +277,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     const activate=find('[data-action=toggle]');
     if(activate&&!draft?.published){
       activate.disabled=true;
-      notify(fileEntry(item)?'Envie o novo arquivo para atualizar o rascunho antes de ativar.':'Os valores mudaram. Gere o rascunho novamente antes de ativar.');
+      notify(fileEntry(item)&&!editor?'Envie o novo arquivo para atualizar o rascunho antes de ativar.':'Os valores mudaram. Gere o rascunho novamente antes de ativar.');
     }
   };
   function select(selected){
@@ -315,12 +315,12 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
         notify(saved.manager?'Gestor salvo para este período.':'Gestor removido deste período.');
       });
     }
-    if((op==='upload'||op==='generate-safety'&&editor)&&fileEntry(item)){
+    if((op==='upload'&&!editor||op==='generate-safety'&&editor)&&fileEntry(item)){
       const savedForm=op==='generate-safety';
       if(savedForm&&!safety)return notify('Preencha e salve o relatório deste trimestre antes de gerar a Fase I.');
       if(savedForm&&!Object.entries(safety.data).some(([key,value])=>/^[abc]\d+$/.test(key)&&value.trim()))return notify('Registre os resultados mensais medidos e salve o relatório antes de gerar a Fase I.');
       const manager=find('[data-quality-manager]');
-      if(manager&&manager.value!==(assignment?.manager?.uid||''))return notify('Salve a alteração do gestor antes de enviar o arquivo.');
+      if(manager&&manager.value!==(assignment?.manager?.uid||''))return notify('Salve a alteração do gestor antes de gerar a Fase I.');
       const file=find('[data-quality-file]')?.files[0],ext=file?.name.split('.').pop().toLowerCase();
       if(!savedForm&&(!file?.size||file.size>5242880||!['pdf','docx','xlsx','csv'].includes(ext)))return notify('Escolha um PDF, DOCX, XLSX ou CSV de até 5 MB.');
       if(draft&&!confirm('Substituir o rascunho deste período?'))return;

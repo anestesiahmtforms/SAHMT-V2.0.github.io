@@ -45,7 +45,9 @@ for(const engine of [chromium,webkit])test('ROPs · registro trimestral '+engine
  },safetyId);
  for(const q of [1,2,3,4,1]){
   await page.evaluate(q=>openQ(q),q);
-  await page.locator('.rop-safety>summary').click();
+  assert.equal(await page.locator('.rop-safety[open]').count(),1);
+  assert.equal(await page.locator('input[type=file]').count(),0);
+  assert.equal(await page.getByText(/Enviar arquivo/).count(),0);
   const a=page.locator('.rop-safety [name=a0]');
   assert.equal(await a.locator('..').textContent(),['Jan','Abr','Jul','Out'][q-1]+' 2026');
   assert.equal(await page.locator('.rop-safety [name=goal1]').inputValue(),'90%');

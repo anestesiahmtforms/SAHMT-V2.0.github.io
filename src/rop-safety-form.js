@@ -3,9 +3,10 @@ import './rop-safety.css';
 
 export function safetyForm(item,record,save,sources){
  const root=document.createElement('details');
+ root.open=true;
  root.className='rop-safety';
  const quarter=months.slice(3*item.q-3,3*item.q);
- root.innerHTML='<summary>Preencher relatório · '+item.label+'</summary><p>Registre dados consolidados, sem nomes ou identificações pessoais. Deixe em branco o que ainda não foi medido. Salvar não publica a Fase I.</p>';
+ root.innerHTML='<summary>Relatório trimestral de segurança · '+item.label+'</summary><p>Confira os dados preenchidos pelo SAHMT. Complete ou ajuste os campos manualmente. Registre dados consolidados, sem nomes ou identificações pessoais. Deixe em branco o que ainda não foi medido. Salvar não publica a Fase I.</p>';
  const section=(title,open=false)=>{
   const el=document.createElement('details');
   el.innerHTML='<summary>'+title+'</summary>';el.open=open;root.append(el);return el;
