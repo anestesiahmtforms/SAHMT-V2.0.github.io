@@ -4,7 +4,15 @@ import {probes} from './critical-review.js';
 import {ROP_INDICATORS} from '../src/rop-indicator-catalog.js';
 import {phaseIPrompt} from './phase-prompts.js';
 // The same institutional definition drives extraction and review for each ROP.
-function ropPrompt({areaTitle,title,definition,benchmark}){
+function ropPrompt({id,areaTitle,title,definition,benchmark}){
+ if(id==='relatorios-trimestrais')return [
+  title, 'Somente para a avaliação de entrega do relatório à governança, quando houver evidência suficiente:',definition.numerator,definition.denominator,definition.note,
+  'Cultura de segurança · Relatório trimestral do NSP. Confira ano e trimestre. Relacione reuniões planejadas e realizadas apenas na competência. Não deduza entrega à governança sem comprovação.',
+  'Apresente por indicador os resultados mensais medidos. Separe número de incidentes e percentuais de auditoria. Use a meta específica de cada linha. Branco ou traço não é zero. Não atribua metas ausentes, não repita auditorias semestrais nem calcule taxas sem base.',
+  'Inclua oportunidades, ações planejadas, melhorias comprovadas, recomendações, motivo, execução, validação, status e parecer da Alta Direção quando registrados. Diferencie planos de resultados. Não invente causas, prazos ou desfechos.',
+  'Trate o acompanhamento do mês final do trimestre anterior separadamente. O prazo de análise vai até o último dia do mês seguinte. Não some notificações anteriores ao trimestre atual. Prazo não comprova conclusão nem atraso. Use apenas o critério mensal escolhido para os totais.',
+  'Priorize desvios relevantes medidos nas quatro questões e no compromisso pessoal. Preserve o fluxo institucional das Fases I e II.'
+ ].join(' ');
  return [
   'Prática organizacional · '+areaTitle+' · '+title+'.',
   'Analise o trimestre selecionado e discrimine os meses efetivamente medidos. Confira a competência e a prática no documento. Não misture indicadores de nomes parecidos.',

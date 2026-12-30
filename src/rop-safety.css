@@ -1,0 +1,10 @@
+.ip .rop-safety{min-width:0;color:#103758}
+.ip .rop-safety summary{background:linear-gradient(110deg,#103453,#006966);color:white;text-align:center;border-radius:14px;font-weight:800;cursor:pointer;padding:13px;overflow-wrap:anywhere}
+.ip .rop-safety details summary{background:#dcecf7;color:#123753;margin:12px 0}
+.ip .rop-safety fieldset,.ip .rop-safety .rop-save{min-width:0;margin:10px 0;padding:10px;background:#f5fafc;border:1px solid #bfd5df;border-radius:13px}
+.ip .rop-safety legend{font-weight:800;color:#09665d}
+.ip .rop-safety label{display:grid;min-width:0;gap:4px;margin-bottom:7px;font-size:14px}
+.ip .rop-safety :is(input,textarea){width:100%;min-width:0;box-sizing:border-box;font-size:16px;resize:vertical}
+.ip .rop-safety .rop-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr))}
+.ip .rop-safety .rop-save{display:grid;gap:7px;position:sticky;bottom:0;z-index:1;text-align:center;grid-template-columns:1fr 1fr}
+.ip .rop-safety .rop-save span{grid-column:1/-1;font-size:13px}

@@ -81,7 +81,16 @@ for(const item of uploads)test(item.id+' · arquivo, rascunho, ativação e ques
   assert.deepEqual(permissions.allowed,[2]);
   assert.deepEqual(permissions.available,[period]);
   await assert.rejects(invoke('inspect',{period}),/FORBIDDEN/);
-  const next=await invoke('draft',{period:second,version:0,file});
+  let secondFile=file;
+  if(item.id==='relatorios-trimestrais'){
+   const {fields}=await import('../src/rop-safety-template.js');
+   const data=Object.fromEntries(Object.keys(fields).map(k=>[k,'']));
+   Object.assign(data,{name0:'Cobertura',a0:'80%',goal0:'90%'});
+   await invoke('safety',{period:second,version:0,data});
+   secondFile={safetyVersion:1};
+   await assert.rejects(invoke('draft',{period:second,version:0,file:{safetyVersion:2}}),/CHANGED/);
+  }
+  const next=await invoke('draft',{period:second,version:0,file:secondFile});
   assert.ok(next.draft.preview.some(b=>b.text==='1º trimestre de 2026'));
   assert.ok(next.draft.preview.some(b=>b.text==='2º trimestre de 2026'));
   await invoke('toggle',{period:second,version:1,enabled:true});

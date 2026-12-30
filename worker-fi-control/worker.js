@@ -1,3 +1,4 @@
+import {safetyCollections} from './rop-safety-sources.js';
 import {checklistPending} from './ane-checklist.js';
 import {graActions,graRequest} from './gra.js';
 import {readPolicy,changeParticipation} from './participation.js';
@@ -100,13 +101,14 @@ function runtime(env,fetchImpl=fetch,ranking=false){
  const trainingPolicy=createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,allowedCollections:['htmlTrainingSettings'],readOnly:true});
  const policyStore=createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy'],readOnly:true});
  const folders=(administrator=false)=>createFiFolderReader({administrator,readPolicy:()=>policyStore.get('runtimePolicy','folders'),readTrainingPolicy:()=>trainingPolicy.get('htmlTrainingSettings','folders')});
- const satisfaction=createSatisfaction({
+ const safetyFc=createFiStore({projectId:FI_PROJECTS.FC,getAccessToken,fetchImpl,readOnly:true,allowedCollections:safetyCollections});
+ const satisfaction=createSatisfaction({safetyFc,
   fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
   people:projections.FA,assignments:participantGroups,guard:folders(false)
  });
  const satisfactionFor=administrator=>administrator?satisfactionService(true):satisfaction;
  function satisfactionService(administrator){
-  return createSatisfaction({fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
+  return createSatisfaction({safetyFc,fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
    people:projections.FA,assignments:participantGroups,guard:folders(administrator)});
  }
  const participationDb=createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,

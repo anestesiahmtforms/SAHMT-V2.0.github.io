@@ -1,3 +1,6 @@
+import {safetySources} from './rop-safety-sources.js';
+import {Buffer} from 'node:buffer';
+import {validSafety,safetyId,safetyCsv} from '../src/rop-safety-template.js';
 import {prepareQuality,reviewEvidence} from './quality-report.js';
 import {monthlyMean,usesMonthlyMean} from '../src/quarterly-months.js';
 import {fiError} from './store.js';
@@ -7,7 +10,7 @@ import {localDateKey} from '../src/schedule-date.js';
 import {qualityQuarterlyIndicatorIds} from '../src/other-indicators.js';
 
 const prefix='satisfaction.quarter.';
-export const quarterlyActions=['list','inspect','draft','toggle','assign'].map(k=>prefix+k);
+export const quarterlyActions=['list','inspect','draft','toggle','assign','safety'].map(k=>prefix+k);
 const periods='functionalSatisfaction',reports='functionalSatisfactionReports';
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const stale=()=>{throw fiError('SATISFACTION_CHANGED',409);};
@@ -62,7 +65,7 @@ async function generate(ai,uid,item,facts,revision){
   }finally{await ai.budget.settle(ticket,usage);}
 }
 
-export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,guard,clock,people,member}){
+export async function quarterlyRequest({safetyFc,plans,actor,admin,action,input,ai,fk,guard,clock,people,member}){
   const op=action.slice(prefix.length);
   if(!input||typeof input!=='object')invalid();
   if(op==='list'){
@@ -121,6 +124,22 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     if(!admin&&record?.manager?.uid!==actor.uid)deny();
     return record;
   };
+  const safety=qualityPeriod&&item.family==='rops'&&item.id===safetyId;
+  const safetyKey=[plans,'safety-'+period];
+  if(op==='safety'){
+    if(!safety||actor.participantOnly||!actor.uid)deny();
+    if(!Number.isSafeInteger(version)||version<0||!validSafety(input.data))invalid();
+    if(!admin)await quarterOpen(guard,item);
+    await guard.recheck?.();
+    return fk.transaction(async tx=>{
+      const [owner,row,old]=await tx.getMany([ownerKey,state,safetyKey]);
+      authorize(owner,row);
+      if((old?.version||0)!==version)stale();
+      const updatedAt=clock();
+      tx.set(...safetyKey,{period,version:version+1,updatedAt,updatedBy:actor.uid,data:input.data});
+      return {version:version+1,updatedAt};
+    });
+  }
   if(op==='assign'){
     if(!admin||!qualityPeriod)deny();
     if(!Number.isSafeInteger(version)||version<0||!Object.hasOwn(input,'uid'))invalid();
@@ -143,13 +162,14 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     catch(error){if(error.code!=='FOLDER_DISABLED')throw error;paused=true;}
     if(qualityPeriod){
       if(paused&&!admin)deny();
-      const [owner,row,draft]=await fk.getMany([ownerKey,state,key]);
+      const [owner,row,draft,report]=await fk.getMany([ownerKey,state,key,...(safety?[safetyKey]:[])]);
       const record=authorize(owner,row);
+      const sources=safety&&safetyFc?await safetySources({fc:safetyFc,fk,item,guard,clock}):null;
       const locked=!!record?.masterCycle?.plan||paused;
       const list=admin&&!locked?await people.list('users',[{field:'active',op:'EQUAL',value:true}],501):[];
       const candidates=list.filter(u=>u.id===u.uid&&u.active&&u.access&&u.displayName)
         .map(u=>({uid:u.uid,name:u.displayName})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
-      return {draft:draft||(row?{published:true,enabled:!!row.enabled,existing:true}:null),paused,assignment:{manager:record?.manager||null,editable:admin&&!locked,
+      return {...(sources?{sources}:{}),...(safety&&report?{safety:{version:report.version,updatedAt:report.updatedAt,data:report.data}}:{}),draft:draft||(row?{published:true,enabled:!!row.enabled,existing:true}:null),paused,assignment:{manager:record?.manager||null,editable:admin&&!locked,
         people:candidates,version:(record?.version||0)*2+Number(!!row)}};
     }
     const draft=await fk.get(...key);
@@ -175,7 +195,15 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
     check(control,draft);
     if(draft?.published||published)stale();
     const revision=period+'-v'+(version+1);
-    const content=quality?await prepareQuality({ai,item,actor,file:input.file,revision,fk,plans}):
+    let file=input.file;
+    const fromForm=safety&&quality&&Object.hasOwn(file,'safetyVersion');
+    if(fromForm){
+      const report=await fk.get(...safetyKey);
+      if(!report||report.version!==file.safetyVersion)stale();
+      if(!Object.entries(report.data).some(([k,v])=>/^[abc]\d+$/.test(k)&&v.trim()))invalid();
+      file={ext:'csv',content:Buffer.from(safetyCsv(item,report.data),'utf8').toString('base64')};
+    }
+    const content=quality?await prepareQuality({ai,item,actor,file,revision,fk,plans}):
       item.family==='qmentum'?await reviewEvidence({ai,item,actor,revision,fk,plans,blocks:evidence(item,facts),target:goal(item),facts}):
       await generate(ai,actor.uid,item,facts,revision);
     await guard.recheck?.();
@@ -184,7 +212,8 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
       authorize(currentOwner,row);
       check(current,existing);
       if(current.version!==control.version||row||existing?.published)stale();
-      const next={...content,period,version:version+1,revision,values:quality?[]:facts.results.map(r=>r.value),provisional,enabled:false,published:false,createdAt:now,createdBy:actor.uid};
+      if(fromForm&&(await tx.get(...safetyKey))?.version!==input.file.safetyVersion)stale();
+      const next={...content,...(fromForm?{safetyVersion:input.file.safetyVersion}:{}),period,version:version+1,revision,values:quality?[]:facts.results.map(r=>r.value),provisional,enabled:false,published:false,createdAt:now,createdBy:actor.uid};
       tx.set(...key,next);
       return {draft:next};
     });
@@ -204,6 +233,7 @@ export async function quarterlyRequest({plans,actor,admin,action,input,ai,fk,gua
       if(row.revision!==draft.revision||row.period!==period||row.enabled!==draft.enabled)stale();
       tx.set(...state,{...row,...stamp,enabled,version:row.version+1});
     }else{
+      if(safety&&draft.safetyVersion&&(await tx.get(...safetyKey))?.version!==draft.safetyVersion)stale();
       const {revision,diagnosis,items}=draft;
       if((item.family==='others'||item.family==='people'||!admin)&&!draft.quality)stale();
       const blocks=draft.quality?draft.blocks:evidence(item,contextFor(item,draft.values,draft.provisional));

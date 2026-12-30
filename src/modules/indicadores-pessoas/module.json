@@ -11,7 +11,7 @@
     "satisfaction.add", "satisfaction.finish", "satisfaction.schedule", "satisfaction.release", "satisfaction.score",
     "satisfaction.consolidate", "satisfaction.approve", "satisfaction.evaluate", "satisfaction.closePhase", "satisfaction.retryAnalysis", "satisfaction.groupGrade", "satisfaction.saveImprovements", "satisfaction.finalize",
     "satisfaction.phaseStatus",
-    "satisfaction.quarter.list", "satisfaction.quarter.inspect", "satisfaction.quarter.draft", "satisfaction.quarter.toggle", "satisfaction.quarter.assign"
+    "satisfaction.quarter.list", "satisfaction.quarter.inspect", "satisfaction.quarter.draft", "satisfaction.quarter.toggle", "satisfaction.quarter.assign", "satisfaction.quarter.safety"
   ],
   "scoreRules": [
     "satisfaction-result-ack", "satisfaction-actions-ack", "satisfaction-interaction-minimum", "fi-action-minimum"

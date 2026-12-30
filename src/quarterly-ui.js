@@ -1,3 +1,5 @@
+import {safetyId} from './rop-safety-template.js';
+import {safetyForm} from './rop-safety-form.js';
 import {quarterFigures} from './quarterly-figures.js';
 import {renderReport} from './modules/satisfacao-cliente/report.js';
 import {openIndicatorDirectory} from './mandatory-indicators.js';
@@ -47,7 +49,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
   host.append(dialog);
   const find=s=>dialog.querySelector(s),catalog=find('[data-catalog]'),analysis=find('[data-analysis]'),status=find('[role=status]');
   const alive=()=>dialog.isConnected&&!controller.signal.aborted&&current();
-  let assignment=null;
+  let assignment=null,safety=null,editor=null,sources=null;
   const qualityEditor=qualityEntry&&direct&&fileFamily(family);
   const fileEntry=selected=>fileFamily(selected.family)&&(!direct||qualityEditor||selected.family==='others'||draft?.quality);
   const canRelease=selected=>selected.family==='people'?selected.year<=currentSahmtYear():quarterEnded(selected,localDateKey());
@@ -55,6 +57,8 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
   const send=(op,input)=>request('satisfaction.quarter.'+op,input,controller.signal);
   function close(){controller.abort();closeReport?.();dialog.close();dialog.remove();}
   function back(){
+    if(editor?.dirty()&&(busy||!confirm('Sair sem salvar as alterações do relatório?')))return;
+    editor=null;
     if(direct){close();onReturn?.();return;}
     if(item&&!busy){source=null;item=null;draft=null;analysis.replaceChildren();status.textContent='';catalog.hidden=false;render();return;}
     if(restrictFamily&&selectedArea&&!areaId&&!id){selectedArea='';render();return;}
@@ -202,6 +206,18 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
         }else form.textContent='Gestor responsável · '+(assignment.manager?.name||'Sem indicação');
         analysis.append(form);
       }
+      if(item.family==='rops'&&item.id===safetyId){
+        editor??=safetyForm(item,safety,(data,done)=>run(async()=>{
+          const saved=await send('safety',{period:item.period,version:safety?.version||0,data});
+          if(!alive())return;
+          safety={...saved,data};done(safety);
+          status.textContent='Relatório salvo · '+item.label;
+        }),sources);
+        analysis.append(editor.root);
+        if(!draft?.published){
+          analysis.insertAdjacentHTML('beforeend',btn('generate-safety','Gerar Fase I com o relatório salvo','class="sat-primary"'+(writable?'':' disabled')));
+        }else analysis.insertAdjacentHTML('beforeend','<p>As alterações no formulário não modificam o relatório já publicado.</p>');
+      }
       const section=document.createElement('section');
       section.className='ip-stack';
       if(!draft?.published){
@@ -257,7 +273,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     }
   }
   analysis.oninput=event=>{
-    if(event?.target?.matches('[data-quality-manager]'))return;
+    if(event?.target?.closest('.rop-safety')||event?.target?.matches('[data-quality-manager]'))return;
     const activate=find('[data-action=toggle]');
     if(activate&&!draft?.published){
       activate.disabled=true;
@@ -270,7 +286,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     return run(async()=>{
       const result=await send('inspect',{period:selected.period});
       if(!alive())return;
-      assignment=result.assignment||null;
+      assignment=result.assignment||null;safety=result.safety||null;sources=result.sources;editor=null;
       item=selected;draft=result.draft;paused=result.paused===true;
       if(direct&&usesMonthlyMean(item)&&draft?.enabled&&!paused&&!managePublication){
         participate(item,true);
@@ -281,6 +297,8 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     const button=event.target.closest('[data-action]');
     if(!button||busy)return;
     const op=button.dataset.action;
+    if(editor?.dirty()&&['open','upload','toggle','generate-safety'].includes(op))return notify('Salve o relatório antes de continuar.');
+    if(op==='toggle'&&editor&&!draft?.published&&draft?.safetyVersion&&draft.safetyVersion!==safety?.version)return notify('O relatório mudou. Gere novamente a Fase I antes de publicar.');
     if(op==='open')return participate(item);
     if(op==='area'){selectedArea=button.dataset.folder;render();return;}
     if(op==='choose'){
@@ -297,22 +315,25 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
         notify(saved.manager?'Gestor salvo para este período.':'Gestor removido deste período.');
       });
     }
-    if(op==='upload'&&fileEntry(item)){
+    if((op==='upload'||op==='generate-safety'&&editor)&&fileEntry(item)){
+      const savedForm=op==='generate-safety';
+      if(savedForm&&!safety)return notify('Preencha e salve o relatório deste trimestre antes de gerar a Fase I.');
+      if(savedForm&&!Object.entries(safety.data).some(([key,value])=>/^[abc]\d+$/.test(key)&&value.trim()))return notify('Registre os resultados mensais medidos e salve o relatório antes de gerar a Fase I.');
       const manager=find('[data-quality-manager]');
       if(manager&&manager.value!==(assignment?.manager?.uid||''))return notify('Salve a alteração do gestor antes de enviar o arquivo.');
       const file=find('[data-quality-file]')?.files[0],ext=file?.name.split('.').pop().toLowerCase();
-      if(!file?.size||file.size>5242880||!['pdf','docx','xlsx','csv'].includes(ext))return notify('Escolha um PDF, DOCX, XLSX ou CSV de até 5 MB.');
+      if(!savedForm&&(!file?.size||file.size>5242880||!['pdf','docx','xlsx','csv'].includes(ext)))return notify('Escolha um PDF, DOCX, XLSX ou CSV de até 5 MB.');
       if(draft&&!confirm('Substituir o rascunho deste período?'))return;
       return run(async()=>{
-        notify('Lendo o arquivo e preparando a análise e as quatro questões…');
-        const content=await new Promise((resolve,reject)=>{
+        notify('Lendo o relatório e preparando a análise e as quatro questões…');
+        const content=savedForm?null:await new Promise((resolve,reject)=>{
           const reader=new FileReader();
           reader.onload=()=>resolve(reader.result.split(',')[1]);
           reader.onerror=reject;
           reader.readAsDataURL(file);
         });
         if(!alive())return;
-        const result=await send('draft',{period:item.period,version:draft?.version||0,file:{ext,content}});
+        const result=await send('draft',{period:item.period,version:draft?.version||0,file:savedForm?{safetyVersion:safety.version}:{ext,content}});
         if(!alive())return;
         draft=result.draft;draw();notify('Rascunho salvo. Confira gráficos, análise e gabarito antes de ativar.');
       });
