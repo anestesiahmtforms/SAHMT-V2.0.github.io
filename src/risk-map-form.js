@@ -74,11 +74,43 @@ export function riskForm({year,record,save,offline=false,locked=false}){
   $('[data-review]').innerHTML='<details class="rm-report"><summary>'+(phase===1?'Análise anual e quatro questões da Fase I':'Resumo do plano de ação por setor')+'</summary><div>'+
    '<p>'+esc(quality.result)+'</p><p>'+esc(quality.comparison)+'</p><p>'+esc(quality.efficacy)+'</p>'+
    m.groups.map(g=>'<div class="rm-group"><b>'+g.label+'</b><span>'+g.size+' registros · '+g.done+' conferidos · '+g.plans+' com plano · Maior residual '+(g.max||'—')+'</span></div>').join('')+
-   (phase===1?'<h4>Análise do gestor</h4><p>'+esc(diagnosis)+'</p>'+(!locked?btn('analysis','Editar análise e compromisso'):'')+
+   (phase===1?'<h4>Análise do gestor</h4><p>'+esc(diagnosis)+'</p>'+(!locked?btn('analysis','Editar análise e compromisso')+btn('questions','Editar questões e gabarito')+(data.questions?'<small>Questões personalizadas. Confira os números após editar o mapa.</small>'+btn('automatic','Restaurar questões automáticas'):''):'')+
     '<h4>Conferência das questões e do gabarito</h4>'+items.map((q,i)=>'<div class="rm-question"><b>'+(i+1)+'. '+esc(q.prompt)+'</b><ol type="A">'+q.options.map((opt,k)=>'<li>'+(k===q.correct?'<strong>'+esc(opt)+' ✓</strong>':esc(opt))+'</li>').join('')+'</ol><p>'+esc(q.explanation)+'</p></div>').join('')+
     '<h4>Compromisso pessoal</h4><p>'+esc(personalPrompt)+'</p>':
     m.plans.map(r=>'<div class="rm-question"><b>'+riskKey(r)+' · '+sectors[r.sector]+' · '+esc(r.stage||'Em definição')+'</b><p>'+esc(r.action||'Ação a definir')+'</p><p>'+esc(r.owner||'Responsável a definir')+' · '+date(r.due)+'</p><p>Resultado esperado — '+esc(r.expected||'A definir')+'</p><p>Evidência — '+esc(r.evidence||'Pendente')+'</p><p>Resultado observado — '+esc(r.outcome||'Pendente')+'</p></div>').join(''))+
     '</div></details>';
+ }
+ function editQuestions(){
+  if(locked)return;
+  const modal=document.createElement('dialog');
+  modal.className='rm-modal';
+  const questions=riskReview(data).items;
+  modal.innerHTML='<form><header><small>Fase I · '+year+'</small><h3>Questões e gabarito</h3></header>'+
+   '<div class="rm-body"><div class="rm-form"><small>Confira os valores com o mapa. As questões personalizadas ficam fixas até que você restaure a versão automática.</small>'+
+   questions.map((q,i)=>'<h4>Questão '+(i+1)+'</h4><label>Enunciado<textarea required name="q'+i+'" rows="3" maxlength="400">'+esc(q.prompt)+'</textarea></label>'+
+    q.options.map((opt,j)=>'<label>Alternativa '+('ABCD'[j])+'<textarea required rows="2" maxlength="180" name="o'+i+j+'">'+esc(opt)+'</textarea></label>').join('')+
+    '<label>Resposta correta<select name="a'+i+'">'+options([...('ABCD')].map((c,j)=>[j,c]),q.correct)+'</select></label>'+
+    '<label>Explicação<textarea required rows="3" maxlength="800" name="e'+i+'">'+esc(q.explanation)+'</textarea></label>').join('')+
+   '</div></div><footer><p role="alert"></p>'+btn('cancel','Cancelar')+'<button class="rm-primary" type="submit">Aplicar alterações</button></footer></form>';
+  root.append(modal);
+  const form=modal.querySelector('form');
+  let changed=false;
+  const close=()=>{modal.close();modal.remove();};
+  function cancel(){if(!changed||confirm('Descartar as alterações nas questões?'))close();}
+  modal.onclick=e=>e.stopPropagation();
+  modal.oncancel=e=>{e.preventDefault();cancel();};
+  modal.oninput=()=>{changed=true;};
+  modal.querySelector('[data-rm=cancel]').onclick=cancel;
+  form.onsubmit=e=>{
+   e.preventDefault();
+   const values=new FormData(form);
+   const next={...data,questions:questions.map((q,i)=>({prompt:values.get('q'+i).trim(),correct:Number(values.get('a'+i)),
+    explanation:values.get('e'+i).trim(),options:q.options.map((_,j)=>values.get('o'+i+j).trim())}))};
+   const error=checkMap(next,year);
+   if(error){modal.querySelector('[role=alert]').textContent=error;return;}
+   data=next;dirty=true;close();draw();$('.rm-report').open=true;
+  };
+  modal.showModal();
  }
  function edit(i,notes=false){
   const isNew=i===-1,s=Number(sector||0);
@@ -191,6 +223,10 @@ export function riskForm({year,record,save,offline=false,locked=false}){
   const b=e.target.closest('[data-rm]');if(!b)return;
   const k=b.dataset.rm;
   if(k==='load')return $('[data-load]').click();
+  if(k==='questions')return editQuestions();
+  if(k==='automatic'&&!locked&&confirm('Restaurar as quatro questões com base nos dados atuais do mapa?')){
+   delete data.questions;dirty=true;draw();$('.rm-report').open=true;return;
+  }
   if(k==='backup')return download(name+'.json',JSON.stringify(data),'application/json');
   if(k==='csv')return download(name+'.csv',riskCsv(data),'text/csv;charset=utf-8');
   if(k==='print')return window.print();

@@ -27,6 +27,13 @@ test('Mapa anual · totais informados, lacunas, data e campos protegidos',()=>{
  assert.equal(checkMap({...example,rows:[{...example.rows[0],note:'Total conferido',checked:true,date:'2026-03-10'}]},2026),'');
  assert.match(riskCsv({...example,rows:[{...example.rows[0],control:'=1+2'}]}),/"'=1\+2"/);
  assert.equal(riskReview(example).items.length,4);
+ const questions=riskReview(example).items;
+ questions[0].prompt='Qual é o total do mapa?';
+ assert.equal(checkMap({...example,questions},2026),'');
+ assert.equal(riskReview({...example,questions}).items[0].prompt,questions[0].prompt);
+ assert.ok(checkMap({...example,questions:questions.slice(1)},2026));
+ questions[1].options[0]=questions[1].options[1];
+ assert.ok(checkMap({...example,questions},2026));
  assert.doesNotMatch(JSON.stringify(planDraft(example)),/Evidência interna|Função interna/);
 });
 function setup(){
@@ -102,6 +109,10 @@ for(const engine of [chromium,webkit])test('Mapa anual · importar, editar, salv
   await start();
   const source=process.env.TEST_RISK_JSON?readFileSync(process.env.TEST_RISK_JSON):Buffer.from(JSON.stringify(example));
   await loc('[data-load]').setInputFiles({name:'mapa.json',mimeType:'application/json',buffer:source});
+  await loc('[data-rm=summary]').click();
+  await loc('[data-rm=questions]').click();
+  await loc('[name=q0]').fill('Qual é a quantidade de registros no mapa anual?');
+  await loc('.rm-modal button[type=submit]').click();
   await loc('[data-rm=second]').click();
   for(const viewport of [{width:1280,height:880},{width:360,height:640},{width:844,height:390}]){
    await page.setViewportSize(viewport);
@@ -121,6 +132,8 @@ for(const engine of [chromium,webkit])test('Mapa anual · importar, editar, salv
   await loc('.sat-paper').waitFor();
   await loc('[data-return]').click();
   await start();
+  await loc('[data-rm=summary]').click();
+  assert.match(await loc('.rm-question').first().innerText(),/quantidade de registros/);
   await loc('[data-rm=second]').click();
   if(process.env.RISK_SHOTS)await page.screenshot({path:process.env.RISK_SHOTS+'/overview-'+engine.name()+'.png'});
   await loc('[data-rm=edit]').first().click();

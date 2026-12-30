@@ -257,6 +257,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
         section.innerHTML='<p>Relatório já publicado. Os dados e as participações estão preservados.</p>';
       }
       if(draft?.preview){
+        if(isRiskMap(item)&&draft.riskVersion&&draft.riskVersion!==riskMap?.version)analysis.insertAdjacentHTML('beforeend','<p class="ip-alert">O rascunho abaixo pertence à versão anterior. Atualize a Fase I para incorporar o mapa salvo.</p>');
         analysis.append(renderReport(document,draft.preview,item.period));
         section.insertAdjacentHTML('beforeend','<section class="ip-stack">'+quizPreview(draft));
       }

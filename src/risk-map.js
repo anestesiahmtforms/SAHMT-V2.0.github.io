@@ -30,9 +30,18 @@ export function missingReview(r,year){
 export function checkMap(data,year){
  const bad='Arquivo de mapa inválido. Use a cópia JSON exportada pelo editor.';
  if(!data||data.schema!==1||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>450||
-    !Object.keys(data).every(k=>['year','schema','rows','prompt','analysis'].includes(k))||
+    !Object.keys(data).every(k=>['year','schema','rows','prompt','analysis','questions'].includes(k))||
     !validText(data.prompt??'',500)||!validText(data.analysis??'',1600))return bad;
  if(data.year!==year)return 'O arquivo deve corresponder ao ciclo anual de '+year+'.';
+ if(data.questions!==undefined){
+  const key=v=>v.trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
+  const text=(v,n)=>validText(v,n)&&v.trim().length>0;
+  const qs=data.questions;
+  if(!Array.isArray(qs)||qs.length!==4||!qs.every(q=>q&&Object.keys(q).length===4&&text(q.prompt,400)&&text(q.explanation,800)&&
+    Number.isInteger(q.correct)&&q.correct>=0&&q.correct<=3&&Array.isArray(q.options)&&q.options.length===4&&
+    q.options.every(v=>text(v,180))&&new Set(q.options.map(key)).size===4)||new Set(qs.map(q=>key(q.prompt))).size!==4)
+   return 'Preencha quatro questões diferentes, com alternativas distintas, resposta correta e explicação.';
+ }
  const keys=new Set();
  for(const r of data.rows){
   if(!r||!Number.isInteger(r.sector)||!sectors[r.sector]||!Number.isInteger(r.n)||r.n<1||r.n>999||
@@ -110,7 +119,7 @@ export function riskReview(data){
   {prompt:'O que a equipe deve investigar ao analisar o risco residual'+(max?' de '+max+' pontos':'')+'?',options:['Somente o volume de pacientes','Se as barreiras foram aplicadas e quais evidências demonstram seu efeito','Somente a quantidade de treinamentos','Se a revisão administrativa foi concluída'],correct:1,explanation:max?'O maior risco residual foi '+max+' em '+atTop+'. É preciso verificar os controles no contexto de cada setor.':'Confira a implementação e a eficácia em cada um dos '+size+' registros.'},
   {prompt:'Que registro permite acompanhar o efeito de uma ação na Fase II?',options:['Só o número de riscos do setor','Somente a data da reunião','Apenas a confirmação de que a ação começou','A ação, o responsável, o prazo e a comparação do resultado com a evidência'],correct:3,explanation:'Para cada um dos '+size+' registros, distinga a execução da ação da avaliação do resultado e guarde a evidência usada.'}
  ];
- return {blocks,quality,items,diagnosis,personalPrompt:data.prompt?.trim()||defaultPrompt};
+ return {blocks,quality,items:data.questions||items,diagnosis,personalPrompt:data.prompt?.trim()||defaultPrompt};
 }
 
 // Only proposed steps and expected results enter the editable phase II draft.
