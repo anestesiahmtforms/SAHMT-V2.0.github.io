@@ -222,7 +222,7 @@ async function checkCycle(db,fc,actor,c){
  if(!administrator(actor)&&!graPathOpen(await readFolders(db),graMonthPath(formId,c.period)))unavailable();
  return formId;
 }
-export async function graRequest({fc,fk,source,activity,graReports,guard,actor,action,input,ai,now=Date.now}){
+export async function graRequest({directory,fc,fk,source,activity,graReports,guard,actor,action,input,ai,now=Date.now}){
  if(!actor?.uid||!graActions.has(action))forbidden();
  await guard.assertOpen('registros/ocorrencias/analises');
  const {uid}=actor,{id,ids}=input;
@@ -257,7 +257,7 @@ export async function graRequest({fc,fk,source,activity,graReports,guard,actor,a
   if(!administrator(actor))forbidden();
   if(Object.keys(input).length)invalid();
   const folders=await readFolders(fk);
-  const summary=await graParticipation({source,activity,folders,fk,policy:actor.scoredPolicy});
+  const summary=await graParticipation({directory,source,activity,folders,fk,policy:actor.scoredPolicy});
   await guard.recheck();
   return summary;
  }

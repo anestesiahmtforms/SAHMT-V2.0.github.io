@@ -190,7 +190,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    if(action==='advisor.tip')return advise({actor,input,guard:rt.folders(false),model:modelProvider,store:rt.store,
     enabled:settings.advisorGeneration!==false,signal:client.signal,wait:client.wait,
     budget:createAiBudget({store:rt.store,now:Date.now,config:settings,advisor:true})});
-   if(graActions.has(action))return graRequest({source:rt.graParticipationSource,activity:rt.activity,graReports:rt.graReports,fc:rt.contributionSources.FC,fk:rt.graStore,guard,actor,action,input,ai:{model:modelProvider,budget:createGraBudget({store:rt.store,now:Date.now,config:settings,admin:isAdmin(actor)&&!actor.participantOnly})}});
+   if(graActions.has(action))return graRequest({directory:rt.projections?.FA,source:rt.graParticipationSource,activity:rt.activity,graReports:rt.graReports,fc:rt.contributionSources.FC,fk:rt.graStore,guard,actor,action,input,ai:{model:modelProvider,budget:createGraBudget({store:rt.store,now:Date.now,config:settings,admin:isAdmin(actor)&&!actor.participantOnly})}});
    if(satisfactionActions.has(action)||planningActions.includes(action))return (rt.satisfactionFor?rt.satisfactionFor(isAdmin(actor)):rt.satisfaction)(actor,action,input,
      (action==='satisfaction.plan.review'||action==='satisfaction.collection'||action==='satisfaction.quarter.draft'||action==='satisfaction.closePhase'||action==='satisfaction.retryAnalysis')?{model:modelProvider,budget:createAiBudget({store:rt.store,now:Date.now,config:settings})}:undefined);
    if(quizActions.has(action))return rt.quiz(actor,action,input,receivedAt,quizWindow);

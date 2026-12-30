@@ -3185,3 +3185,13 @@ button.evaluation-link.material-viewer-trigger{padding:0;border:0;background:tra
 
 .occurrence-followup .gra-release-notice{padding:14px;margin:0 0 14px;border:1px solid #74b89b;background:#ddf6ea;color:#10462d;text-align:center;font-weight:750;border-radius:14px}
 .occurrence-followup .gra-prep + [role=status]:not(:empty){color:#793e06;background:#fff2d2;border-radius:12px;padding:13px}
+.gra-roster{padding:12px;background:white;border:1px solid #bbd2dd;border-radius:18px;min-width:0}
+.gra-roster article{margin-top:14px;border:1px solid #c5dbe4;border-radius:14px;background:#f6fafc;padding:10px}
+.gra-roster h5,.gra-roster h6{margin:0;font-size:17px;color:#113758}
+.gra-roster h6{font-size:15px;margin:12px 0 8px}
+.gra-names{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+.gra-names>div{border-radius:10px;padding:9px;background:#dff6ed;color:#104e3d;font-size:14px}
+.gra-names>div+div{background:#ffebec;color:#792333}
+.gra-names ul{list-style:none;padding:0;margin:6px 0 0}
+.gra-names li{display:flex;justify-content:space-between;text-align:left;gap:6px;padding:7px 0;border-top:1px solid #12375325;overflow-wrap:anywhere}
+.gra-names strong{white-space:nowrap}

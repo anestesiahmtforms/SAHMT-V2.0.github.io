@@ -20,13 +20,17 @@ const request=(extra={})=>graRequest({
  action:'gra.participation',input:{},guard:{assertOpen(){},recheck(){}},
  fc:{getMany:async()=>[{uid:'admin',email:'a@example.org',active:true,access:true}]},
  ...index([cycle,cycle,{...cycle,id:'x',releasedAt:0},{...cycle,id:'z',period:'2026-12'}]),
+ directory:{getMany:async keys=>keys.map(([,uid])=>({name:'Pessoa <'+uid+'>'}))},
  activity:{documents:async()=>[Object.fromEntries([['team',['e','disabled']],['resident',['r']],['substitute',['s']]].map(([institutionalGroup,ids])=>[institutionalGroup+'Rows',JSON.stringify(ids.map(uid=>({uid,institutionalGroup})))]))]},
  ...extra});
 test('GRA · uma participação por ciclo, fase, pessoa e pasta ativa',async()=>{
  const stats=await request();
- assert.deepEqual(stats,{first:2,second:1,groups:[{id:'team',size:26,first:2,second:0},{id:'resident',size:18,first:2,second:0},{id:'substitute',size:5,first:0,second:1}]});
+ assert.deepEqual({...stats,groups:stats.groups.map(({people,...group})=>group)},{first:2,second:1,groups:[{id:'team',size:26,first:2,second:0},{id:'resident',size:18,first:2,second:0},{id:'substitute',size:5,first:0,second:1}]});
  assert.match(participationContent(stats),/3,85%/);
  assert.match(participationContent(stats),/20%/);
+ assert.deepEqual(stats.groups.map(g=>g.people),[[{name:'Pessoa <e>',first:2,second:0}],[{name:'Pessoa <r>',first:2,second:0}],[{name:'Pessoa <s>',first:0,second:1}]]);
+ assert.match(participationContent(stats),/Pessoa &lt;e&gt;/);
+ assert.doesNotMatch(JSON.stringify(stats),/disabled|Compromisso|uid/);
  const empty=await request({fk:{get:async()=>({months:[]})}});
  assert.match(participationContent(empty),/Aguardando/);
  await assert.rejects(request({actor:{uid:'admin',email:'a@example.org',participantOnly:true,profile:{role:'administrador_app'}}}),/FI_FORBIDDEN/);
@@ -59,6 +63,8 @@ for(const engine of [chromium,webkit])test('GRA · participação no banner '+en
   await open.click();
   await page.locator('.gra-pie').first().waitFor();
   assert.equal(await page.locator('.gra-pie').count(),6);
+  assert.equal(await page.locator('.gra-roster article').count(),3);
+  assert.equal(await page.locator('.gra-names li').count(),6);
   assert.ok(await page.locator('[data-followup-body]').evaluate(b=>b.scrollWidth<=b.clientWidth+1));
   await page.locator('[data-refresh-team]').click();
   assert.equal(await page.evaluate(()=>calls),2);
