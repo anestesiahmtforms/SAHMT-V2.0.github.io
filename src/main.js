@@ -179,7 +179,7 @@ function aneScope(){
   operationalFolderPolicy()?.revision,session.obligationBannerExempt,functionalOnly(session.user?.uid)]);
 }
 async function progressForAne(uid,year,signal,request){
- const invitations=folderSwitches.automatic('assessor')&&!functionalOnly(uid)&&!session.obligationBannerExempt;
+ const invitations=folderSwitches.automatic('assessor')&&!functionalOnly(uid);
  return sharedStatus(session.user,aneScope(),'indicator:'+year+':'+invitations,signal,async inner=>{
   const input={year,progress:true,...(invitations?{invitations:true}:{})};
   let result;
@@ -198,7 +198,7 @@ const resetActivityColors=installActivityColors(document,()=>session,async(uid,y
   return progressForAne(uid,year,signal,fiControlRequest);
 },async(uid,rows,signal)=>{
   const allowed=()=>!signal.aborted&&session.user?.uid===uid&&!functionalOnly(uid)&&
-    !session.obligationBannerExempt&&folderSwitches.automatic('assessor')&&folderSwitches.automatic('indicadores');
+    folderSwitches.automatic('assessor')&&folderSwitches.automatic('indicadores');
   if(!allowed())return null;
   const [{activeFirstPhases},{fiControlRequest}]=await Promise.all([import('./ane-indicators.js'),import('./fi-control-client.js')]);
   const active=await activeFirstPhases(rows,async (id,integrated)=>allowed()?integrated?true:
@@ -5986,7 +5986,7 @@ async function render() {
           const allowed=()=>live()&&enabled()&&!signal.aborted&&requestedRoute===currentRoute()&&
             !activeObligationId()&&deployment.target==='FA'&&
             (privateTest?requestedRoute==='home'&&unscoredParticipant(uid)&&canPreviewAne(session):
-              !functionalOnly(uid)&&!session.obligationBannerExempt);
+              !functionalOnly(uid));
           if(!allowed())return Object.assign([],{partial:true});
           const checklist=async()=>{
             const home=requestedRoute==='home'||full&&requestedRoute!=='checklist';
@@ -6154,10 +6154,11 @@ async function render() {
         },
         personal:()=>{
           if(!live()||!enabled())return null;
-          if(functionalOnly(uid)||session.obligationBannerExempt)return null;
+          // Banner exemptions silence compulsory notices, not the user's own pending list.
+          if(functionalOnly(uid))return null;
           const events=requestedRoute==='home'&&folderSwitches.automatic('registros/ocorrencias')&&
             folderSwitches.automatic('registros/ocorrencias/analises')&&app.querySelector('[data-route="occurrences"]');
-          const items=!communicationFeatureEnabled?[]:obligationBannerUid===uid?obligationBanner?.personalDeadlines?.():null;
+          const items=!communicationFeatureEnabled||session.obligationBannerExempt?[]:obligationBannerUid===uid?obligationBanner?.personalDeadlines?.():null;
           const inbox=requestedRoute!=='home'&&typeof aneGraInbox!=='undefined'?aneGraInbox:null;
           const carry=()=>live()&&enabled()&&requestedRoute!=='home'&&requestedRoute!=='occurrences'&&
             inbox?.account===session.user&&inbox.scope===aneScope()&&inbox===aneGraInbox&&

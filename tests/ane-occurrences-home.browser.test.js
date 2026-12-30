@@ -51,7 +51,7 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
     session.accountMode='team';session.obligationBannerExempt=group.startsWith('test-')||group==='blocked';
     window.released=false;
     window.cleanup=App.mountLuna({uid:group,mode:'team',route:'home',active:()=>true,available:()=>true,
-     reloadHomeOccurrences:reload,personal:()=>session.obligationBannerExempt?null:{items:[],score:{points:61,maximum:100}},readScore:()=>scoreReads++});
+     reloadHomeOccurrences:reload,personal:()=>group==='blocked'?null:{items:[],score:{points:61,maximum:100}},readScore:()=>scoreReads++});
     await reload();
    };
    button.onclick=()=>{
@@ -71,7 +71,13 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
    await page.evaluate(()=>{window.released=true;window.dispatchEvent(new Event('sahmt-activities-changed'));});
    await page.clock.runFor(1300);
    if(group==='blocked'){assert.equal(await links.count(),0);continue;}
-   if(group.startsWith('test-'))assert.equal(await links.count(),1,JSON.stringify([errors,await page.evaluate(()=>[reads,document.querySelector('[data-route]').dataset])]));
+   if(group.startsWith('test-'))assert.equal(await links.count(),2,JSON.stringify([errors,await page.evaluate(()=>[reads,document.querySelector('[data-route]').dataset])]));
+   if(group.startsWith('test-')){
+    const status=page.locator('[data-luna] #status');
+    assert.ok(await status.isVisible());
+    await status.evaluate(b=>b.click());
+    assert.match(await page.locator('[data-luna] #bubble').innerText(),/Minha situação/);
+   }
    const pending=links.filter({hasText:'GRA1C'});
    assert.equal(await pending.count(),1,group);
    assert.match(await pending.innerText(),/001.*31\/12\/2026/s);
