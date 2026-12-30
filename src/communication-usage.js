@@ -12,3 +12,15 @@ export function communicationLimitMessage(error){
  const reset=Number.isSafeInteger(error.resetsAt)?' Renova em '+new Date(error.resetsAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília).':'';
  return base+usage+reset;
 }
+
+export const reserves=Object.freeze({messages:145,activities:200,scores:75,history:30,administration:50});
+export function usageLane(action){
+ if(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ'].includes(action))return 'messages';
+ if(['PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action))return 'activities';
+ if(['ACTIVITY_SCORECARD','ACTIVITY_RANKING'].includes(action))return 'scores';
+ if(['SENT_MESSAGES','SENT_DETAIL','HISTORY','AUDIT','METRICS'].includes(action))return 'history';
+ return 'administration';
+}
+export function economyLevel(used,limit=COMMUNICATION_LIMITS.dailyOperations){
+ return [60,75,85,95].filter(threshold=>used*100>=threshold*limit).length;
+}

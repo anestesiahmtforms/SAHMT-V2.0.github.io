@@ -48,7 +48,7 @@ Não há listeners permanentes. Listas administrativas paginam 20 registros. A c
 
 ## Limites e faturamento
 
-Limites internos da aplicação: 200 novos avisos publicados por dia UTC, separados da proteção de 2.500 operações autenticadas por dia UTC. As últimas 500 ficam reservadas para acesso pessoal, leitura de mensagens, pendências, confirmação e desempenho. Permanecem 20 operações por minuto por UID e 44 chamadas externas por requisição. Consultas, rascunhos, edições e tentativas repetidas não são novas publicações. O painel USO E LIMITES DIÁRIOS mostra os dois contadores e a renovação (21h de Brasília). Os limites do provedor são independentes, e o serviço continua exigindo faturamento desativado e banco elegível ao plano gratuito.
+Limites internos da aplicação: 200 novos avisos publicados por dia UTC, separados da proteção de 2.500 operações autenticadas por dia UTC. As últimas 500 ficam divididas entre mensagens (145), atividades (200), pontuação (75), histórico (30) e administração (50). A consulta administrativa USAGE continua disponível enquanto o provedor permitir. Permanecem 20 operações por minuto por UID e 44 chamadas externas por requisição. Consultas, rascunhos, edições e tentativas repetidas não são novas publicações. O painel USO E LIMITES DIÁRIOS mostra os dois contadores e a renovação (21h de Brasília). Os limites do provedor são independentes, e o serviço continua exigindo faturamento desativado e banco elegível ao plano gratuito.
 
 Workers Free publica limites de 100 mil requisições/dia, 50 subrequisições/invocação e 10 ms de CPU. A conta disponível retornou `default_usage_model: standard`, o que não comprova Free; consulta de assinaturas retornou 403 por falta de acesso de faturamento. **O plano gratuito ainda precisa ser confirmado antes de implantação.** `WORKERS_FREE_CONFIRMED=false` bloqueia operação. CPU real de OAuth/Firestore deve ser homologada no Free; testes locais não comprovam esse limite. Não contratar plano pago caso o fluxo não caiba.
 
@@ -116,3 +116,9 @@ Ao abrir Governança, os arquivos da Central e a restauração da sessão Google
 A lista de usuários carrega seus dois diretórios em paralelo, respeitando os cursores e os limites existentes. Os nomes aparecem durante o carregamento; dispositivos ainda não consultados ficam identificados como pendentes. O resultado completo mantém Push ativo primeiro. Na mesma instância da Central, a última lista completa pode ser reaproveitada por 30 segundos, com horário visível. ATUALIZAR LISTA sempre faz nova consulta. Esses dados permanecem apenas na memória da tela e são descartados ao sair ou trocar de conta; não são gravados em cache persistente.
 
 Telas de consulta mostram seu estado de carregamento imediatamente e mantêm a navegação disponível. Respostas atrasadas não substituem uma tela que já foi abandonada. Se a sessão precisar ser reconectada durante a criação de um aviso, o texto fica preservado na memória, e o envio depende de nova ação explícita do usuário.
+
+### Economia de consultas
+
+A Home ajusta os intervalos a 60%, 75%, 85% e 95% do contador interno FF. Uma falha de cota do provedor interrompe novas tentativas de leitura por até um minuto na sessão. Uma contagem anterior é apenas informativa. Conclusões exigem confirmação. A classificação visível consulta novamente após dez minutos sem eventos, ao retornar à tela ou por solicitação.
+
+Execute `node scripts/free-usage.mjs` em ambiente administrativo com as contas do Firebase CLI para consultar FA até FK. Os totais do Cloud Monitoring são estimativas de operações do Firestore desde a meia-noite do Pacífico. Valores nulos indicam ausência de medição. Os níveis 0 a 4 seguem as mesmas faixas, sem acionar controles remotos ou habilitar faturamento.

@@ -41,6 +41,21 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   const vacations=rows.slice(0,100).map(({document})=>({...decodeFields(document.fields||{}),id:document.name.split('/').at(-1)}));
   return {schedule,vacations,truncated};
  }
+ // Single-field expiry index. Status, publication time and audience are
+ // still checked by the service. Never return expired history to the Home scan.
+ async function activeNotices(stamp,cursor,limit){
+  if(source||!Number.isSafeInteger(stamp)||!Number.isInteger(limit)||limit<1||limit>20)throw fail('COMM_INVALID_INPUT');
+  const match=cursor&&/^(\d{1,16})\|(.+)$/.exec(cursor);
+  if(cursor&&(!match||!Number.isSafeInteger(Number(match[1]))))throw fail('COMM_INVALID_INPUT');
+  const collectionId='communicationMessages';
+  const rows=await request(':runQuery',{structuredQuery:{
+   from:[{collectionId}],limit,
+   where:{fieldFilter:{field:{fieldPath:'expiresAt'},op:'GREATER_THAN',value:{integerValue:String(stamp)}}},
+   orderBy:['expiresAt','__name__'].map(fieldPath=>({field:{fieldPath},direction:'DESCENDING'})),
+   ...(match?{startAt:{values:[{integerValue:match[1]},{referenceValue:name+'/'+collectionId+'/'+id(match[2])}],before:false}}:{})
+  }});
+  return rows.filter(r=>r.document).map(({document})=>({...decodeFields(document.fields||{}),id:document.name.split('/').at(-1)}));
+ }
  async function page(c,{cursor='',limit=20,filters=[],fields,publishedBefore,individualUid}={}){
   if(source)throw fail('COMM_SOURCE_DENIED',403);
   checkCollection(c);if(!Number.isInteger(limit)||limit<1||limit>21)throw fail('COMM_INVALID_INPUT');
@@ -213,5 +228,5 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   }});
   return data.filter(row=>row.document).map(({document})=>document.name.split('/').at(-1));
  }
- return {get,getAt,getMany,page,eligibleRecipients,activityScores,personalView,summaryScores,monthlyPendingPenalties,historyDue,listUserAppInstallations,transaction,countPublished,checklistRotationInputs};
+ return {get,getAt,getMany,page,activeNotices,eligibleRecipients,activityScores,personalView,summaryScores,monthlyPendingPenalties,historyDue,listUserAppInstallations,transaction,countPublished,checklistRotationInputs};
 }

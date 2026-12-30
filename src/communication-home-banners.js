@@ -160,7 +160,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     }
   }
 
-  async function load() {
+  async function load(force=false) {
     if (loading || !active() || document.visibilityState === 'hidden') return;
     loading = true;
     lastLoadAt = Date.now();
@@ -173,7 +173,16 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     try {
       do {
         if (!active() || document.visibilityState === 'hidden') return;
-        const result = await client.request('INBOX', {ane: true, todayChecklist: true, recent: true, chronological: true, cursor});
+        const combined=!!client.economy&&!!inboxShortcut&&!cursor;
+        const result = await client.request('INBOX', {ane:true,todayChecklist:true,recent:true,chronological:true,cursor,...(combined?{summary:true,force}:{})});
+        if(combined&&active()){
+          const info=result.unread;
+          if(typeof info?.hasUnread==='boolean'&&(info.hasUnread||!info.cursor)){
+            unreadCursor='';nextUnreadCheck=Date.now()+30000;unread(info.hasUnread);
+          }else{
+            unreadCursor=info?.cursor||'';nextUnreadCheck=0;void checkUnread(false);
+          }
+        }
         if (!active()) return;
         for (const item of result.items || []) {
           if (typeof item?.id === 'string' && !seen.has(item.id)) {
@@ -185,13 +194,16 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
         pages++;
         if(!cursor||(!result.ane&&items.every(isChecklistConference)))render(items);
       } while (cursor && pages < MAX_INBOX_PAGES);
-    } catch {
+    } catch(error) {
+      if(active()&&lastLoadAt&&client.economy&&[401,403].includes(error?.status)){
+        pushedItems=[];visibleItems=[];items.length=0;
+      }
       // Home refresh failures are silent: preserve already loaded notices without
       // repeatedly presenting a connection warning every time the app resumes.
       loadFailed = true;
     } finally {
       loading = false;
-      if(refreshPending){refreshPending=false;void load();}
+      if(refreshPending){refreshPending=false;void load(true);}
     }
     if (active()) render(loadFailed && !items.length ? visibleItems : items);
   }
@@ -235,8 +247,8 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     if (data?.source === 'SAHMT_FF' && data.type === 'NEW_COMMUNICATION') {
       if(isReleasePush(data.communicationId)||data.communicationId===checklistNoticeId())void appendPushedMessage(data.communicationId);
       else if(loading)refreshPending=true;
-      else void load();
-      void checkUnread(true);
+      else void load(true);
+      if(!client.economy||isReleasePush(data.communicationId)||data.communicationId===checklistNoticeId())void checkUnread(true);
     }
   };
 
@@ -244,7 +256,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     if (!active()) return;
     if (document.visibilityState === 'hidden') { nextUnreadCheck=0; lastLoadAt=0; return; }
     if (lastLoadAt && Date.now() - lastLoadAt <= 2000) return;
-    void checkUnread(false);
+    if(!client.economy)void checkUnread(false);
     void load();
     void client.refreshPushRegistration?.().catch(() => {});
   };
@@ -254,7 +266,10 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
   root.addEventListener('click', onClick);
   navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage);
   document.addEventListener('visibilitychange', onResume);
-  const onFocus=()=>{if(!lastLoadAt||Date.now()-lastLoadAt>=30000||!inboxShortcut)onResume();};
+  const onFocus=()=>{
+    const level=client.economy?.()?.level()||0;
+    if(!lastLoadAt||!inboxShortcut||Date.now()-lastLoadAt>=[30000,60000,120000,300000,900000][level])onResume();
+  };
   window.addEventListener('focus', onFocus);
   const cached=inboxShortcut?inboxUnread(user.uid):undefined;
   if(cached!==undefined)unread(cached);

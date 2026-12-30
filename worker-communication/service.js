@@ -1,3 +1,4 @@
+import {usageLane,reserves,economyLevel} from '../src/communication-usage.js';
 import {personalRows} from './ane-summary.js';
 import {participation,canSeeActivityScore,privateActivityScore,exemptFromObligations} from '../src/activity-eligibility.js';
 import {localDateKey} from '../src/schedule-date.js';
@@ -24,20 +25,31 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
  };
  const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_SCORECARD','ACTIVITY_RANKING','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
  const quota=(code,used,limit,resetsAt)=>Object.assign(fail(code,429),{used,limit,...(resetsAt?{resetsAt}:{})});
- // Reserve the final 500 requests for personal access and confirmation.
- const continuity=new Set(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION','ACTIVITY_SCORECARD','ACTIVITY_RANKING']);
  async function admit(a,action){
   const {day,resetsAt}=communicationUsagePeriod(now()),minute=Math.floor(now()/60000),key=digest(a.uid);
   const reserve=()=>store.transaction(async tx=>{
-   const [usage,rate]=await Promise.all([tx.get('communicationBudgets',day),tx.get('communicationRateLimits',key)]);
-   const d=usage||{requests:0},u=rate||{};
-   const ceiling=continuity.has(action)?COMMUNICATION_LIMITS.dailyOperations:COMMUNICATION_LIMITS.regularOperations;
-   if(action!=='USAGE'&&d.requests>=ceiling)throw quota('COMM_DAILY_OPERATION_LIMIT',d.requests,ceiling,resetsAt);
-   if(u.minute===minute&&u.count>=COMMUNICATION_LIMITS.minuteOperations)throw quota('COMM_RATE_LIMIT',u.count,COMMUNICATION_LIMITS.minuteOperations,(minute+1)*60000);
+   const d=await tx.get('communicationBudgets',day)||{requests:0};
+   const lane=usageLane(action),used=d.requests,limit=COMMUNICATION_LIMITS.dailyOperations;
+   const reserved={...d.reserved},counts={...d.counts};
+   if(action!=='USAGE'&&used>=COMMUNICATION_LIMITS.regularOperations){
+    if(used>=limit)throw quota('COMM_DAILY_OPERATION_LIMIT',used,limit,resetsAt);
+    if((reserved[lane]||0)>=reserves[lane])throw quota('COMM_DAILY_OPERATION_LIMIT',reserved[lane],reserves[lane],resetsAt);
+    reserved[lane]=(reserved[lane]||0)+1;
+   }
+   // One atomic document instead of two writes per request. Discard old minute buckets.
+   const rates=d.minute===minute?{...d.rates}:{};
+   let count=rates[key]||0;
+   if(!count&&((d.minute===undefined&&d.at>=minute*60000)||d.migrationMinute===minute)){
+    const old=await tx.get('communicationRateLimits',key);
+    if(old?.minute===minute)count=old.count;
+   }
+   if(count>=COMMUNICATION_LIMITS.minuteOperations)throw quota('COMM_RATE_LIMIT',count,COMMUNICATION_LIMITS.minuteOperations,(minute+1)*60000);
+   rates[key]=count+1;
    const kind=readActions.has(action)?'reads':'changes';
-   tx.set('communicationBudgets',day,{...d,requests:d.requests+1,[kind]:(d[kind]||0)+1,at:now()});
-   tx.set('communicationRateLimits',key,{minute,count:u.minute===minute?u.count+1:1});
-  },action==='ACTIVITY_RANKING'?{day,key}:undefined);
+   counts[lane]=(counts[lane]||0)+1;
+   tx.set('communicationBudgets',day,{...d,requests:used+1,[kind]:(d[kind]||0)+1,minute,migrationMinute:d.migrationMinute??minute,rates,counts,reserved,at:now()});
+   return economyLevel(used+1);
+  });
   for(let attempt=0;;attempt++){
    try{return await reserve();}
    catch(error){
@@ -51,7 +63,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const period=communicationUsagePeriod(now()),[operations,publications]=await Promise.all([store.get('communicationBudgets',period.day),store.get('communicationPublicationBudgets',period.day)]);
   const published=Number.isSafeInteger(publications?.published)?publications.published:await store.countPublished(period.startsAt,period.resetsAt);
   const used=operations?.requests||0,reads=operations?.reads||0,changes=operations?.changes||0;
-  return {day:period.day,resetsAt:period.resetsAt,operations:{used,limit:COMMUNICATION_LIMITS.dailyOperations,reads,changes,unclassified:Math.max(0,used-reads-changes)},publications:{used:published,limit:COMMUNICATION_LIMITS.dailyPublications,remaining:Math.max(0,COMMUNICATION_LIMITS.dailyPublications-published)},minuteLimit:COMMUNICATION_LIMITS.minuteOperations};
+  return {day:period.day,resetsAt:period.resetsAt,economy:economyLevel(used),lanes:Object.entries(reserves).map(([name,limit])=>({name,limit,used:operations?.counts?.[name]||0,reserved:operations?.reserved?.[name]||0})),operations:{used,limit:COMMUNICATION_LIMITS.dailyOperations,reads,changes,unclassified:Math.max(0,used-reads-changes)},publications:{used:published,limit:COMMUNICATION_LIMITS.dailyPublications,remaining:Math.max(0,COMMUNICATION_LIMITS.dailyPublications-published)},minuteLimit:COMMUNICATION_LIMITS.minuteOperations};
  }
  async function participationDetail(result){
   const {message,recipients}=result;
@@ -576,7 +588,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
    return obligations.execute(action,input,a);
   }
-  await admit(a,action);
+  const economy=await admit(a,action);
   if(action==='ACTIVITY_SCORECARD'){
    if(!Object.keys(input).every(key=>key==='subjectUid'))throw fail('COMM_INVALID_INPUT');
    let subject=ownProfile;
@@ -683,10 +695,12 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    if(input.individual===true)return individualInbox(a.sourceUid,input.cursor||'',input.unreadOnly===true,isObligationBannerExempt(a.email));
    if(input.ane===true){
     const stamp=now(),uid=a.sourceUid;
-    const page=await store.page('communicationMessages',{cursor:input.cursor||'',limit:PAGE_SIZE,publishedBefore:stamp});
+    const indexed=!!store.activeNotices;
+    const page=indexed?await store.activeNotices(stamp,input.cursor||'',PAGE_SIZE):
+     await store.page('communicationMessages',{cursor:input.cursor||'',limit:PAGE_SIZE,publishedBefore:stamp});
     const more=page.length===PAGE_SIZE;
     const today='event-checklist-conference-'+localDateKey(new Date(stamp));
-    if(!input.cursor&&!page.some(m=>m.id===today)){
+    if(!indexed&&!input.cursor&&!page.some(m=>m.id===today)){
      const checklist=await store.get('communicationMessages',today);
      if(checklist)page.unshift(checklist);
     }
@@ -709,7 +723,14 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
      else if(!readAt)items.push(m);
     }
     const last=page.at(-1);
-    return {ane:true,items,cursor:more?String(last.publishAt)+'|'+last.id:null};
+    let unread;
+    if(input.summary===true&&!input.cursor&&!collective){
+     try{
+      const check=await individualInbox(uid,'',true,isObligationBannerExempt(a.email));
+      unread={hasUnread:check.hasUnread,cursor:check.cursor};
+     }catch{/* Keep confirmed notices when the individual history is unavailable. */}
+    }
+    return {ane:true,economy,...(unread?{unread}:{}),items,cursor:more?String(indexed?last.expiresAt:last.publishAt)+'|'+last.id:null};
    }
    if(input.todayChecklist===true){
     const key='event-checklist-conference-'+localDateKey(new Date(now()));

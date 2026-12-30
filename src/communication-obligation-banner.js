@@ -22,7 +22,7 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
  let confirmedIds=null, disabled=false;
  let participationConfirmed=!confirmBeforeDisplay;
  let disposed=false,items=[],completed=[],activeId=null,serverNow=null,error='',inFlight=null,position=null,drag=null,blocking=false,interacting=0,completionPending=false;
- let lastAttempt=-Infinity;
+ let lastAttempt=-Infinity,lastSummary=null,temporary=false;
  let confirmedAt=win.performance.now(),refreshTimer;
  let omittedCursor=0,verificationCursor=0;
  const verifiedCompletedIds=new Set();
@@ -34,7 +34,7 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
   paused=all.filter(item=>!activityAvailable(item.activity));
   if(!items.length)error='';
  }
- function policyChanged(){
+ function policyChanged(){lastSummary=null;
   if(!alive())return;
   const resumed=paused.some(item=>activityAvailable(item.activity));
   applyAvailability();
@@ -98,8 +98,9 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
    render();
    // Keep deadlines current locally. Push, completion and foreground events refresh independently.
    const elapsed=win.performance.now()-lastAttempt;
+   const level=client.economy?.()?.level()||0;
    if(doc.visibilityState!=='hidden'&&win.navigator.onLine!==false&&!inFlight&&
-      (elapsed>=15*60_000||deadlines.some(delay=>delay<=remaining)))void refresh();
+      (elapsed>=[15,30,60,120,Infinity][level]*60_000||deadlines.some(delay=>delay<=remaining)))void refresh();
    else scheduleRefresh();
   },remaining);
  }
@@ -221,13 +222,13 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
    try{
     lastAttempt=win.performance.now();
     const pending=await client.request('PENDING_ACTIVITIES',{});if(!alive())return;
-    confirmedClock(pending.serverNow);
+    confirmedClock(pending.serverNow);temporary=false;
     if(!Array.isArray(pending.items))throw Error('COMM_INVALID_PENDING');
     participationConfirmed=true;
     disabled=pending.participationDisabled===true;
     confirmedIds=new Set(pending.items.map(item=>item?.id));
     if(disabled){
-     items=[];paused=[];completed=[];activeId=null;error='';
+     lastSummary=null;items=[];paused=[];completed=[];activeId=null;error='';
      verifiedCompletedIds.clear();
      persistActivities();
      return;
@@ -271,7 +272,12 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
       }else item.unavailable=Boolean(receipt.unavailable);
      }catch{if(alive())error='Não foi possível verificar a conclusão agora.';}
     }
-   }catch{if(alive())error='Não foi possível verificar a conclusão agora.';}
+    if(!error&&!items.some(item=>item.unavailable))lastSummary={at:Date.now(),count:items.filter(item=>confirmedIds.has(item.id)).length};
+   }catch(e){
+    temporary=e?.status===429||e?.status>=500||e?.name==='TypeError'||e?.name==='AbortError';
+    if(!temporary)lastSummary=null;
+    if(alive())error='Não foi possível verificar a conclusão agora.';
+   }
   };
   inFlight=run();
   try{await inFlight;}finally{
@@ -312,7 +318,7 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
  let lastFocus=-Infinity;
  listen(win,'focus',()=>{
   const now=win.performance.now();
-  if(now-lastFocus<30_000)return;
+  if(now-lastFocus<[30,60,120,300,900][client.economy?.()?.level()||0]*1000)return;
   lastFocus=now;
   void refresh();
  });
@@ -320,6 +326,7 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
   if(event.data?.source==='SAHMT_FF'&&event.data.type==='NEW_COMMUNICATION'&&event.data.communicationId?.startsWith('activity-'))void refresh();
  });
  for(const type of ['communication:activity-completed','html-training-score-updated'])listen(win,type,()=>{
+  lastSummary=null;
   if(inFlight)completionPending=true;
   else void refresh();
  });
@@ -345,5 +352,8 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
     open:()=>openActivity(item.id)};
   });
  }
- return {cleanup,refresh,setActivityActive,policyChanged,personalDeadlines};
+ function lastConfirmed(){
+  return alive()&&temporary&&error&&lastSummary&&Date.now()-lastSummary.at<1800000?lastSummary:null;
+ }
+ return {cleanup,refresh,setActivityActive,policyChanged,personalDeadlines,lastConfirmed};
 }

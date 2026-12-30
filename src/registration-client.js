@@ -3,6 +3,7 @@ import {feSurveyEndpoint} from './institutional-survey-client.js';
 import {fcProfessionalRegistrationEnabled,fcProfessionalRegistrationEndpoint} from './fc-integration-config.js';
 import {announceRegistrationChange} from './registration-refresh.js';
 
+const cooldowns=new WeakMap();
 const legacyOrigin = 'https://sahmt-html-training.anestesiahmtforms.workers.dev';
 
 export async function callRegistrationApi({uid,isCurrent,kind,action,input={},signal,invitationId}={}) {
@@ -32,6 +33,10 @@ export async function callRegistrationApi({uid,isCurrent,kind,action,input={},si
  const payload = kind === 'epidemiological' ? {survey:'epidemiological',cycle:'2026',...(action === 'SUBMIT' ? {response:input} : {})} : input;
  const invitation=invitationId?await (await import('./communication-client.js')).registrationInvitationProof(invitationId,valid):null;
  if(!valid()) throw Error('Sua sessão mudou. Entre novamente.');
+ const guarded=useFc&&!invitationId&&['BOOTSTRAP','LIST_OWN','BIRTHDAYS_TODAY'].includes(action);
+ const key=kind+':'+action;
+ const cooldown=guarded&&cooldowns.get(mainUser)?.get(key);
+ if(cooldown?.until>Date.now())throw Object.assign(Error(cooldown.code),{code:cooldown.code,status:429});
  const response = await fetch(endpoint,{
   method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer ' + token},
   body:JSON.stringify({action,input:invitation?{...payload,invitation}:payload}),credentials:'omit',referrerPolicy:'no-referrer',
@@ -40,6 +45,10 @@ export async function callRegistrationApi({uid,isCurrent,kind,action,input={},si
  if (!valid()) throw Error('Sua sessão mudou. Entre novamente.');
  const data = await response.json();
  if (!valid()) throw Error('Sua sessão mudou. Entre novamente.');
+ if(guarded&&response.status===429){
+  if(!cooldowns.has(mainUser))cooldowns.set(mainUser,new Map());
+  cooldowns.get(mainUser).set(key,{until:Date.now()+60000,code:data.code||'UNAVAILABLE'});
+ }
  if (!response.ok) throw Object.assign(Error(data.code || 'UNAVAILABLE'),{code:data.code,status:response.status});
  if (kind === 'epidemiological' && action === 'SUBMIT' && data.accepted === true ||
      kind === 'professional' && action === 'SAVE' && data.record?.uid === uid ||

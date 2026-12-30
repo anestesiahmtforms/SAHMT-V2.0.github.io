@@ -231,6 +231,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   await page.waitForFunction(()=>document.querySelector('[data-fk-source="climate"]')?.dataset.responseStatus==='complete');
   assert.equal(await detail.isVisible(),true,'a delayed badge response closed the active panel');
   await page.evaluate(()=>{window.points.fixture=13;});
+  await page.getByRole('button',{name:'Atualizar classificação'}).click();
   await page.waitForFunction(()=>document.querySelector('.functional-ranking-points')?.textContent==='13 pontos',null,{timeout:22000});
   await page.evaluate(()=>{window.failOnce=true;window.liveScores.get('functionalPerformance')(4);});
   await page.locator('[data-ranking-retry]').waitFor();
@@ -243,6 +244,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   assert.match(await own.getAttribute('aria-label'),/5º lugar.*36,8 pontos/);
   // A teammate's balance changes without any listener event for the viewer.
   await page.evaluate(()=>{window.balance=2425;});
+  await page.getByRole('button',{name:'Atualizar classificação'}).click();
   await page.waitForFunction(()=>document.querySelector('[data-fk-activity-person]').getAttribute('aria-label').includes('37,05 pontos'),null,{timeout:22000});
   assert.match(await own.getAttribute('aria-label'),/4º lugar.*37,05 pontos/);
   await page.evaluate(()=>{window.batchTest='slow';window.liveScores.get('functionalPerformance')(7);});

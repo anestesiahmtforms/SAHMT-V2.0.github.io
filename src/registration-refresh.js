@@ -1,6 +1,7 @@
 const channelName = 'sahmt-professional-registration';
 const changedEvent = 'sahmt:professional-registration-saved';
-const refreshIntervalMs = 60_000;
+// Save, upload, cross-tab, online and visibility events still refresh immediately.
+const refreshIntervalMs = 600_000;
 
 function openChannel(appWindow) {
  try { return typeof appWindow.BroadcastChannel === 'function' ? new appWindow.BroadcastChannel(channelName) : null; }

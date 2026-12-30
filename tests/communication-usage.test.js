@@ -72,11 +72,12 @@ test('duas publicações concorrentes no último saldo liberam só uma e preserv
 
 test('reserva de continuidade mantém acesso pessoal sem zerar uso nem ampliar publicação',async()=>{
  const f=fixture(),key='communicationBudgets/2026-11-04';
- f.store.data.set(key,{requests:2000});
- await assert.rejects(f.call('SAVE_MESSAGE',draft('blocked','draft')),{code:'COMM_DAILY_OPERATION_LIMIT',limit:2000});
+ f.store.data.set(key,{requests:2050});
+ f.store.data.get(key).reserved={administration:50};
+ await assert.rejects(f.call('SAVE_MESSAGE',draft('blocked','draft')),{code:'COMM_DAILY_OPERATION_LIMIT',limit:50});
  await f.call('BOOTSTRAP');
  await f.call('INBOX');
- assert.equal(f.store.data.get(key).requests,2002);
+ assert.equal(f.store.data.get(key).requests,2052);
  assert.equal(COMMUNICATION_LIMITS.dailyPublications,200);
 });
 
@@ -122,4 +123,40 @@ test('Worker devolve somente números de diagnóstico autorizados, sem detalhes 
  const app=createCommunicationWorker({verify:async()=>actor,buildService:()=>({execute:async()=>{throw error;}})});
  const response=await app.fetch(new Request('https://worker.example/v1/communication',{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},body:JSON.stringify({action:'SAVE_MESSAGE'})}),{COMMUNICATION_ENABLED:'true',WORKERS_FREE_CONFIRMED:'true'});
  assert.equal(response.status,429);assert.deepEqual(await response.json(),{code:error.code,used:200,limit:200,resetsAt:error.resetsAt});
+});
+
+import {economyFor,resetEconomy} from '../src/resource-economy.js';
+import {economyLevel,reserves} from '../src/communication-usage.js';
+import {sharedStatus} from '../src/ane-reads.js';
+test('reserves and pressure stages',()=>{
+ assert.equal(Object.values(reserves).reduce((a,b)=>a+b),500);
+ assert.deepEqual([1499,1500,1875,2125,2375].map(n=>economyLevel(n)),[0,1,2,3,4]);
+});
+test('confirmed cache respects identity, revision, expiration and reset',()=>{
+ let now=0;
+ const user={},scope={},cache=economyFor(user,scope,1,()=>now);
+ cache.save('k',{items:[1]},cache.version());
+ cache.read('k',100).value.items.pop();
+ assert.deepEqual(cache.read('k',100).value.items,[1]);
+ assert.equal(economyFor({},scope,1,()=>now).read('k',100),undefined);
+ now=100;assert.equal(cache.read('k',100),undefined);
+ economyFor(user,scope,2,()=>now);assert.equal(cache.read('k',200),undefined);
+ resetEconomy();
+});
+test('quota cooldown isolates queries and users',async()=>{
+ const user={},scope={};let calls=0;
+ const read=()=>{calls++;throw Object.assign(Error('quota'),{status:429});};
+ for(const who of [user,user,{}])await assert.rejects(sharedStatus(who,scope,'score',null,read),/quota/);
+ assert.equal(calls,2);
+ assert.equal(await sharedStatus(user,scope,'survey',null,()=>1),1);
+});
+test('ANE active page filters expired messages and continues at the document',async()=>{
+ let query;
+ const store=createStore({getToken:async()=>'fake',fetchImpl:async(_,init)=>{
+  query=JSON.parse(init.body).structuredQuery;return Response.json([]);
+ }});
+ await store.activeNotices(NOW,NOW+'|message-123',20);
+ assert.equal(query.where.fieldFilter.field.fieldPath,'expiresAt');
+ assert.equal(query.startAt.before,false);
+ assert.match(query.startAt.values[1].referenceValue,/message-123$/);
 });

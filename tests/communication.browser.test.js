@@ -141,7 +141,7 @@ test('a caixa permite repetir uma leitura interrompida e a ativação fica na Ho
   const dialog=page.getByRole('dialog',{name:'Mensagens recebidas'});
   await dialog.getByRole('button',{name:'TENTAR NOVAMENTE',exact:true}).waitFor();
   assert.equal(await dialog.getByRole('button',{name:/ativar notificações/i}).count(),0);
-  assert.equal(await dialog.getByText(/Não foi possível carregar as mensagens/).count(),0);
+  assert.equal(await dialog.getByText(/Não foi possível carregar as mensagens/).count(),1);
   await dialog.getByRole('button',{name:'TENTAR NOVAMENTE',exact:true}).click();
   await dialog.getByText('Nenhuma mensagem recebida.',{exact:true}).waitFor();
   assert.equal(await dialog.getByRole('button',{name:'TENTAR NOVAMENTE',exact:true}).isVisible(),false);

@@ -1014,7 +1014,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       message.textContent='Consolidação geral pendente. Os créditos já confirmados continuam sendo consultados.';
       body.prepend(message);
     }
-    function watchRanking(){
+    function watchRanking(delay=600000){
       stopLive();
       const page=root.ownerDocument,win=page.defaultView;
       if(!win)return;
@@ -1121,8 +1121,17 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         }finally{
           turn.abort();
           controller=null;
-          schedule(queued?300:Math.min(60000,15000*2**failures));
+          schedule(queued?300:failures?Math.min(600000,15000*2**failures):600000);
         }
+      }
+      const updates=['communication:activity-completed','html-training-score-updated','sahmt-activities-changed'];
+      for(const event of updates)win.addEventListener(event,changed);
+      const refresh=page.createElement?.('button');
+      if(refresh){
+        refresh.type='button';
+        refresh.textContent='Atualizar classificação';
+        refresh.onclick=changed;
+        body.append?.(refresh);
       }
       page.addEventListener('visibilitychange',resume);
       win.addEventListener('online',resume);
@@ -1132,6 +1141,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       stopLive=()=>{
         closed=true;
         pause();
+        refresh?.remove?.();
+        for(const event of updates)win.removeEventListener(event,changed);
         page.removeEventListener('visibilitychange',resume);
         win.removeEventListener('online',resume);
         win.removeEventListener('offline',pause);
@@ -1139,7 +1150,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         win.removeEventListener('pagehide',pause);
       };
       subscribe();
-      schedule(15000);
+      schedule(delay);
     }
     function paintList(native,next,inspect,group){
       if(ownSession()&&group===activityGroup&&!functionalOnly(uid)){
@@ -1372,6 +1383,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const message=error?.message==='FK_RANKING_TIMEOUT'
           ?'A consulta demorou mais que o esperado.'
           :'Não foi possível carregar a pontuação.';
+        watchRanking(15000);
         result.innerHTML='<p role="status" data-ranking-retry>'+message+' Nova tentativa automática em breve.</p>';
       }finally{if(isCurrent())busy=false;}
     }

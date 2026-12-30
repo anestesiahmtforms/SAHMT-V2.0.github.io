@@ -49,7 +49,10 @@ export async function sharedStatus(user,scope,key,signal,read,ttl=30000){
    task.until=Date.now()+(value?.partial?0:ttl);
    return value;
   }).catch(error=>{
-   if(entries.get(key)===task)entries.delete(key);
+   // Suppress repeated quota failures only for this session and query.
+   if(error?.status===429||/RESOURCE_EXHAUSTED|resource-exhausted|QUOTA_EXHAUSTED/.test(error?.code||error?.message)){
+    task.until=Date.now()+60000;
+   }else if(entries.get(key)===task)entries.delete(key);
    throw error;
   }).finally(()=>{task.done=true;});
  }else measurement(key).hits++;

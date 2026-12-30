@@ -21,9 +21,9 @@ export async function callInstitutionalSurvey({uid,isCurrent,survey,action,respo
   if(!result.ok){
     if(action==='FK_AGGREGATE'){
       const failure=await result.json().catch(()=>null);
-      throw Object.assign(Error('SURVEY_UNAVAILABLE'),{code:failure?.code});
+      throw Object.assign(Error('SURVEY_UNAVAILABLE'),{code:failure?.code,status:result.status});
     }
-    await result.body?.cancel();throw Error('SURVEY_UNAVAILABLE');
+    await result.body?.cancel();throw Object.assign(Error('SURVEY_UNAVAILABLE'),{status:result.status});
   }
   const data=await result.json();
   if(!valid())throw Error('SURVEY_SESSION_CHANGED');

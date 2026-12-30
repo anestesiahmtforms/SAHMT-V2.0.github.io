@@ -1,3 +1,6 @@
+import {economyFor} from './resource-economy.js';
+import {accountRequestScope} from './account-mode.js';
+import {operationalFolderPolicy} from './operational-folder-runtime.js';
 import {operationalContentAllowed} from './operational-folder-runtime.js';
 import {auth} from './firebase-auth.js';
 import {getGoogleProjectAuth,waitForGoogleProjectSession} from './google-project-auth-runtime.js';
@@ -40,6 +43,10 @@ export async function registrationInvitationProof(id,isCurrent){
 export function createCommunicationClient({isCurrent=()=>true}={}){
  let disposed=false,presenceReported=false,enrollment;const controllers=new Set(),widgets=new Set(),reads=new Map();
  const current=()=>!disposed&&isCurrent()&&document.visibilityState!=='hidden'&&operationalContentAllowed('comunicacao');
+ const economy=()=>{
+  const owner=auth.currentUser;
+  return owner&&typeof economyFor==='function'?economyFor(owner,accountRequestScope(owner.uid),operationalFolderPolicy()?.revision):null;
+ };
  const suspend=()=>{if(document.visibilityState==='hidden')for(const c of controllers)c.abort();};
  document.addEventListener('visibilitychange',suspend);
  async function sessions(){
@@ -57,6 +64,14 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
   const {source,target,ff}=await sessions(),controller=new AbortController();controllers.add(controller);
   const timer=setTimeout(()=>controller.abort(),60000);
   try{
+   const budget=economy(),version=budget?.version();
+   const home=action==='INBOX'&&input.ane===true&&input.summary===true&&!input.cursor&&!input.collective;
+   const cacheKey='home:'+target.uid;
+   if(readActions.has(action)&&budget?.read('provider',60000))throw fail('COMM_PROVIDER_QUOTA_EXHAUSTED',429);
+   if(home&&budget&&!input.force){
+    const hit=budget.read(cacheKey,[12000,30000,60000,120000,180000][budget.level()]);
+    if(hit&&current()&&auth.currentUser===source&&ff.currentUser===target)return hit.value;
+   }
    const ffToken=await target.getIdToken();
    const headers={Authorization:'Bearer '+ffToken,'Content-Type':'application/json'};
    if(action==='ACTIVITY_RANKING'&&input.personal===true){
@@ -96,8 +111,17 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
    }
    if(!current()||auth.currentUser!==source||ff.currentUser!==target)throw fail('COMM_SESSION_INVALID');
    const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({action,input}),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
-   const d=await r.json();if(!r.ok){const error=fail(d.code||'COMM_SERVICE_UNAVAILABLE',r.status);for(const key of ['used','limit','resetsAt'])if(Number.isSafeInteger(d[key])&&d[key]>=0)error[key]=d[key];throw error;}
-   if(!current()||auth.currentUser!==source||ff.currentUser!==target)throw fail('COMM_SESSION_INVALID');if(input.installation)presenceReported=true;return d;
+   const d=await r.json();if(!r.ok){
+    if(r.status===401||r.status===403)budget?.clear();
+    if(d.code==='COMM_PROVIDER_QUOTA_EXHAUSTED')budget?.save('provider',true,version);
+    const error=fail(d.code||'COMM_SERVICE_UNAVAILABLE',r.status);for(const key of ['used','limit','resetsAt'])if(Number.isSafeInteger(d[key])&&d[key]>=0)error[key]=d[key];throw error;}
+   if(!current()||auth.currentUser!==source||ff.currentUser!==target)throw fail('COMM_SESSION_INVALID');if(input.installation)presenceReported=true;
+   if(!readActions.has(action))budget?.clear();
+   if(home&&d.ane){
+    budget?.report(d.economy);
+    if(!d.cursor&&d.unread&&(d.unread.hasUnread||!d.unread.cursor))budget?.save(cacheKey,d,version);
+   }
+   return d;
   }finally{clearTimeout(timer);controllers.delete(controller);}
  }
  function request(action,input={},options){
@@ -160,5 +184,5 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
   host.replaceChildren(link);
   return cleanup;
  }
- return {request,enable,disable,refreshPushRegistration,connectGoogle,dispose(){disposed=true;reads.clear();for(const c of controllers)c.abort();for(const w of widgets)w.dispose();widgets.clear();document.removeEventListener('visibilitychange',suspend);}};
+ return {economy,request,enable,disable,refreshPushRegistration,connectGoogle,dispose(){disposed=true;reads.clear();for(const c of controllers)c.abort();for(const w of widgets)w.dispose();widgets.clear();document.removeEventListener('visibilitychange',suspend);}};
 }

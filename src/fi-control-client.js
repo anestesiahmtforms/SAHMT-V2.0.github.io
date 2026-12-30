@@ -20,7 +20,7 @@ export function createFiControlRequest({uid,isCurrent=()=>true,getIdToken,getApp
    const reader=response.body?.getReader();if(!reader)throw failure('FI_RESPONSE_INVALID');let size=0;const parts=[];try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>3*1024*1024)throw failure('FI_RESPONSE_INVALID');parts.push(part.value);}}finally{await reader.cancel().catch(()=>{});}
    check();const bytes=new Uint8Array(size);let pos=0;for(const part of parts){bytes.set(part,pos);pos+=part.length;}const body=JSON.parse(new TextDecoder().decode(bytes));
    if(team&&(body?.admin===true||body?.manage===true||body?.reviewOnly===true||body?.canInspectAllActivityScores===true))throw failure('FI_FORBIDDEN');
-   if(!response.ok)throw failure(typeof body.code==='string'&&/^[A-Z0-9_]+$/.test(body.code)?body.code:'FI_UNAVAILABLE');return body;
+   if(!response.ok)throw Object.assign(failure(typeof body.code==='string'&&/^[A-Z0-9_]+$/.test(body.code)?body.code:'FI_UNAVAILABLE'),{status:response.status});return body;
   }finally{modeSignal?.removeEventListener('abort',abort);controllers.delete(controller);signal?.removeEventListener('abort',abort);}
  }
  send.dispose=()=>{disposed=true;for(const c of controllers)c.abort();controllers.clear();};return send;

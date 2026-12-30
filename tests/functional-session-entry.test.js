@@ -553,7 +553,8 @@ test('activity ranking gives effective members all groups and automatically upda
   total=8;f.tick();await turn();
   assert.deepEqual(requested,['resident']);
   assert.doesNotMatch(f.rankingResults.innerHTML,/Recarregar lista|data-ranking-refresh/);
-  timers.get(15000)();await turn();
+  assert.equal(timers.has(15000),false);
+  timers.get(600000)();await turn();
   assert.match(f.rankingResults.innerHTML,/1º.*Ana.*functional-ranking-points">8 pontos/);
   assert.deepEqual(requested,['resident','resident']);
   assert.match(f.detailBody.innerHTML,/data-activity-banner aria-live="polite" hidden/);

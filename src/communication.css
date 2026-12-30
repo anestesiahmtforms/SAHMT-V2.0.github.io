@@ -406,3 +406,5 @@
 
 /* Keep notices queued while ANE presents the user's activities. */
 body:has(> [data-luna][data-pending-alert]) .comm-home-notices:not(:empty){display:none}
+
+.communication [data-usage]{margin:14px auto;max-width:480px;padding:12px;background:#edf5f7;color:#123952;border-radius:14px;font-size:.9rem}.communication [data-usage] summary{cursor:pointer;font-weight:700;text-align:center}.communication [data-usage] p{margin:8px 0}

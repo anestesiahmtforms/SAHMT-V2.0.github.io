@@ -6169,7 +6169,7 @@ async function render() {
               aneGraTarget={uid,mode,cycle,phase,until:Date.now()+30000};
               navigate('occurrences');
             }})):[];
-          return {optional:voluntaryParticipant(uid),privateScore:voluntaryParticipant(uid)&&!unscoredParticipant(uid),graPartial:!!events&&events.dataset.aneChecked!=='confirmed',partial:!!extra.length&&!items,
+          return {lastConfirmed:!items&&obligationBannerUid===uid?obligationBanner?.lastConfirmed?.():null,optional:voluntaryParticipant(uid),privateScore:voluntaryParticipant(uid)&&!unscoredParticipant(uid),graPartial:!!events&&events.dataset.aneChecked!=='confirmed',partial:!!extra.length&&!items,
             items:extra.length?[...extra,...(items||[])]:items};
         },
         request:async(input,signal)=>{

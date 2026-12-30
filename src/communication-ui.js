@@ -123,7 +123,25 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
       render('Central de Comunicação', '<div class="comm-menu"><button type="button" data-create-event>CRIAR E ENVIAR EVENTO</button>'+ 
         (canManageCommunication?'<button type="button" data-create-activity>TREINAMENTOS E ENQUETES</button>'+
           (canOpenCards?'<button type="button" data-community-cards aria-haspopup="dialog" aria-label="CARTÕES E HOMENAGENS"><span>CARTÕES E HOMENAGENS<small>Aniversários, elogios e agradecimentos</small></span></button>':'')+
-          '<button type="button" data-sent-messages>MENSAGENS ENVIADAS</button>':'')+'</div>', {menu: true});
+          '<button type="button" data-sent-messages>MENSAGENS ENVIADAS</button>':'')+'</div>'+(canManageCommunication?'<details data-usage><summary>Uso e limites diários</summary><div role="status"></div></details>':''), {menu: true});
+      const usage=root.querySelector('[data-usage]');
+      if(usage)usage.ontoggle=async()=>{
+        if(!active()||!usage.open||usage.dataset.busy)return;
+        const box=usage.querySelector('div');
+        usage.dataset.busy='true';box.textContent='Consultando…';
+        try{
+          const info=await client.request('USAGE');
+          if(!active()||!usage.isConnected)return;
+          const labels={messages:'Mensagens',activities:'Pendências',scores:'Desempenho',history:'Histórico',administration:'Administração'};
+          const modes=['Normal','Reutilização ampliada','Consultas reduzidas','Prioridade às consultas essenciais','Contingência'];
+          const rows=['FF · '+(modes[info.economy]||modes[0]),'Operações internas: '+info.operations.used+' de '+info.operations.limit,
+            'Publicações: '+info.publications.used+' de '+info.publications.limit,
+            ...(info.lanes||[]).map(l=>labels[l.name]+' · '+l.used+' operações · reserva usada '+l.reserved+'/'+l.limit),
+            'Renovação às 21h de Brasília. As cotas do provedor são independentes.'];
+          box.replaceChildren(...rows.map(text=>{const p=document.createElement('p');p.textContent=text;return p;}));
+        }catch{if(active()&&usage.isConnected)box.textContent='Uso indisponível. Feche e abra para tentar novamente.';}
+        finally{delete usage.dataset.busy;}
+      };
       return;
     }
     void inbox();
@@ -362,12 +380,18 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
         if (page.cursor && page.cursor === cursor) throw Error('COMM_CURSOR_REPEATED');
         cursor = page.cursor || null;
         reviewInbox();
+        const budget=client.economy?.();
+        if(budget)budget.save('inbox-count:'+collective,{count:seen.size,more:!!cursor},budget.version());
         end.textContent = !seen.size && cursor === null ? 'Nenhuma mensagem recebida.' : '';
         if (cursor !== null) inboxObserver.observe(end);
       } catch (error) {
         if (!active() || generation !== ticket) return;
         if (needsGoogle(error)) return recoverGoogle();
         end.textContent = communicationLimitMessage(error) || errors[error.code] || 'Não foi possível carregar as mensagens. Tente novamente.';
+        if(!seen.size&&(!error.status||error.status===429||error.status>=500)){
+          const last=client.economy?.()?.read('inbox-count:'+collective,1800000);
+          if(last)end.textContent+=' Última consulta às '+new Date(last.at).toLocaleTimeString('pt-BR')+': '+last.value.count+(last.value.more?'+':'')+' mensagens carregadas. A lista atual não foi confirmada.';
+        }
         retry.hidden = false;
       } finally {
         loading = false;
