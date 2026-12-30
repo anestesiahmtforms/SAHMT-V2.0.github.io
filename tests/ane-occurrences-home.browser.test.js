@@ -34,7 +34,7 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
    const button=document.querySelector('[data-route]'),session={profile:{active:true,access:true},status:'signed-in'};
    const mockFc={waitForIndicatorsSession:async()=>true,getIndicatorsFirestore(){},getIndicatorsAuth(){}};
    const currentRoute=()=>'home',folderSwitches={automatic:()=>true},operationalRouteActivityAllowed=()=>true,aneScope=()=>'scope',graClient=()=>{};
-   const participationBlocked=uid=>uid==='blocked',unscoredParticipant=uid=>uid==='voluntary';
+   const participationBlocked=uid=>uid==='blocked',voluntaryParticipant=uid=>uid==='voluntary';
    const isObligationBannerExempt=mail=>mail.startsWith('test-'),canPreviewAne=()=>false;
    window.reads=0;window.scoreReads=0;window.actions=[];
    const mockRepository={listFollowups:async()=>{
@@ -48,10 +48,10 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
    window.enter=async group=>{
     window.cleanup?.();
     session.user={uid:group,email:group+'@example.invalid'};
-    session.accountMode='team';session.obligationBannerExempt=group.startsWith('test-')||group==='blocked'||unscoredParticipant(group);
+    session.accountMode='team';session.obligationBannerExempt=group.startsWith('test-')||group==='blocked'||voluntaryParticipant(group);
     window.released=false;
     window.cleanup=App.mountLuna({uid:group,mode:'team',route:'home',active:()=>true,available:()=>true,
-     reloadHomeOccurrences:reload,personal:()=>group==='blocked'?null:{items:[],optional:unscoredParticipant(group),score:{points:61,maximum:100}},readScore:()=>scoreReads++});
+     reloadHomeOccurrences:reload,personal:()=>group==='blocked'?null:{items:[],optional:voluntaryParticipant(group),score:{points:61,maximum:100}},readScore:()=>scoreReads++});
     await reload();
    };
    button.onclick=()=>{

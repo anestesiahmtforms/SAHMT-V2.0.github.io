@@ -57,6 +57,7 @@ async function checklist(db,cutoff,members,policy){
   for(const row of await db.checklistSince(cutoff)){
     if(!members.has(row.uid)||!Number.isSafeInteger(row.createdAt)||row.createdAt<=cutoff||
       row.createdAt<=participation(row.uid,policy).since)continue;
+    if(participation(row.uid,policy).optional&&(row.delta<=0||['CHECKLIST_LATE_COMPENSATION','CHECKLIST_INCIDENT_REVERSAL'].includes(row.reason)))continue;
     if(!Number.isSafeInteger(row.delta)||!/^20\d\d-\d\d-\d\d$/.test(row.day))unavailable();
     const label={CHECKLIST_LATE_COMPENSATION:'Compensação por conferência tardia do escalado',
       CHECKLIST_INCIDENT_REVERSAL:'Estorno de ausência ou atraso no Checklist',
@@ -102,7 +103,7 @@ export async function readActivity(actor,input,people,db){
     (subjectUid!==undefined&&!validId(subjectUid)))throw fiError('FK_ACTIVITY_INPUT_INVALID',400);
   if(!validId(actor.uid)||actor.profile?.active!==true||actor.profile.access!==true||!actor.email)deny();
   const admin=actor.email==='wx2064@gmail.com'&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);
-  if(functionalOnly(subjectUid,actor.scoredPolicy)||!canSeeActivityScore(subjectUid,actor.uid))deny();
+  if(functionalOnly(subjectUid,actor.scoredPolicy)||!canSeeActivityScore(subjectUid,actor.uid,admin))deny();
   if(subjectUid&&!admin&&subjectUid!==actor.uid)deny();
   const affiliation=admin?'team':assignedInstitutionalGroup(await people.get('userCategories',await institutionalAssignmentKey(actor.email)),actor);
   if(!admin&&affiliation!=='team'&&affiliation!==group)deny();
@@ -119,7 +120,7 @@ async function classification(db,group,admin,policy,viewerUid,summaryAt){
   if(!view||!packed)return reload;
   const parsed=JSON.parse(packed);
   if(!Array.isArray(parsed))return reload;
-  const rows=parsed.filter(row=>canSeeActivityScore(row?.uid,viewerUid)&&!functionalOnly(row?.uid,policy));
+  const rows=parsed.filter(row=>canSeeActivityScore(row?.uid,viewerUid,admin&&!summaryAt)&&!functionalOnly(row?.uid,policy));
   const {at,rankingMonitor,rules,totals}=JSON.parse(view);
   if(!Number.isSafeInteger(runtime.updatedAt)||rankingMonitor?.cutoff!==runtime.updatedAt||
     !Number.isSafeInteger(at)||at>Date.now()||!Array.isArray(rows)||rows.length>400||

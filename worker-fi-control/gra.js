@@ -9,7 +9,7 @@ import {canReviewGraContributions} from './contributions.js';
 import {recordActionCredit} from './action-credit.js';
 import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import {occurrenceProtocol,occurrenceAuthorLabel,getOccurrenceForm,occurrenceActionFollowupFields,OCCURRENCE_PRIVATE_FIELDS} from '../src/occurrence-schema.js';
-import {participation,participationBlocked} from '../src/activity-eligibility.js';
+import {participation,participationBlocked,voluntaryParticipant,earnsPrivateCredit} from '../src/activity-eligibility.js';
 
 export const graActions=new Set('pending participation folders folderSet status originalAuthors draftRead reviewFields draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
 const links='functionalGraLinks',cycles='functionalGraCycles',reports='occurrenceFollowups';
@@ -122,7 +122,7 @@ function draft(data){
 function participants(c,policy){
  return c.responses.filter(r=>{
   const p=participation(r.uid,policy);
-  return !p.disabled&&r.at>(p.since||0);
+  return !p.disabled&&!p.optional&&r.at>(p.since||0);
  });
 }
 function tally(c,rows){
@@ -131,7 +131,7 @@ function tally(c,rows){
  return {counts,total:rows.length,winner:max?counts.indexOf(max):-1,tie:max>0&&counts.filter(n=>n===max).length>1};
 }
 function state(c,actor){
- const since=participation(actor.uid,actor.scoredPolicy).since||0;
+ const since=voluntaryParticipant(actor.uid,actor.scoredPolicy)?0:participation(actor.uid,actor.scoredPolicy).since||0;
  return {id:c.id,ids:c.ids,protocols:c.protocols,closedAt:c.closedAt,releasedAt:c.releasedAt,
   responded:c.responses.some(r=>r.uid===actor.uid&&r.at>since),ackAt:c.acks.find(r=>r.uid===actor.uid&&r.at>since)?.at||0};
 }
@@ -427,7 +427,7 @@ export async function graRequest({directory,fc,fk,source,activity,graReports,gua
    if(vote?c.closedAt:!c.releasedAt)changed();
    const prior=list.findIndex(r=>r.uid===uid);
    if(prior>=0){
-    if(list[prior].at>(participation(uid,policy).since||0))changed();
+    if(voluntaryParticipant(uid,policy)||list[prior].at>(participation(uid,policy).since||0))changed();
     list.splice(prior,1);
    }
    const r={uid,at};
@@ -450,6 +450,7 @@ export async function graRequest({directory,fc,fk,source,activity,graReports,gua
    if(!c.closedAt||!Number.isInteger(input.cents)||input.cents<0||input.cents>100000)invalid();
    const selected=rows.filter(r=>r.cents==null&&(input.target==='group'||input.target===r.uid));
    if(!selected.length)changed();
+   if(input.target==='group')selected.push(...c.responses.filter(r=>r.cents==null&&earnsPrivateCredit(r.uid,r.at,policy)));
    await award(tx,c,selected,'Compromisso',input.cents,actor,at,policy);
    for(const r of selected)Object.assign(r,{cents:input.cents,gradedBy:uid,gradedAt:at});
   }else if(action==='gra.save'||action==='gra.finalize'){

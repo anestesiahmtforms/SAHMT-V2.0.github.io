@@ -1,4 +1,4 @@
-import {participationBlocked,unscoredParticipant} from '../src/activity-eligibility.js';
+import {participationBlocked,unscoredParticipant,voluntaryParticipant,earnsPrivateCredit} from '../src/activity-eligibility.js';
 import {clinicalQuality,completedAccuracy,analyzeClosure,engagementView,gradeGroup,startClosure} from './indicator-engagement.js';
 import {criticalReview} from './critical-review.js';
 import {quarterFor,quarterEnded,quarterlyIndicators,quarterlyAccessPath,quarterlyDisplayFamily} from '../src/quarterly-catalog.js';
@@ -97,9 +97,10 @@ function view(row,actor,admin,receipt,now){
   const manage=mayManage(row,actor,admin);
   const item=({id,uid,name,text,stage,finishedAt,outcome,points,at})=>({
     id,name,text,stage,at,finishedAt,outcome,mine:uid===actor.uid,
-    ...(manage||uid===actor.uid?{points}:{}),canScore:manage&&!unscoredParticipant(uid)&&uid!==actor.uid&&points==null
+    ...(uid===actor.uid||manage&&!voluntaryParticipant(uid)?{points}:{}),
+    canScore:manage&&(!voluntaryParticipant(uid)||earnsPrivateCredit(uid,finishedAt||at,actor.scoredPolicy))&&uid!==actor.uid&&points==null
   });
-  return {...(participationBlocked(actor.uid,actor.scoredPolicy)?{functionalOnly:true}:{}),...(unscoredParticipant(actor.uid)?{unscored:true}:{}),...masterView(row,manage,receipt),period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
+  return {...(participationBlocked(actor.uid,actor.scoredPolicy)?{functionalOnly:true}:{}),...(unscoredParticipant(actor.uid,actor.scoredPolicy)?{unscored:true}:{}),...masterView(row,manage,receipt),period:row.period,version:row.version,admin,manage,released:!!row.releasedAt,
     releaseDate:row.releaseDate||null,releasedDate:row.releasedAt?localDateKey(new Date(row.releasedAt)):null,
     ...(manage?{today:localDateKey(new Date(now))}:{}),
     summary:manage||row.releasedAt?row.summary||'':'',
@@ -289,7 +290,7 @@ export function createSatisfaction({safetyFc,safetyReads,fk,people,assignments,g
       const titleFor=label=>quarter?quarter.title+' · '+quarter.label+' · '+label:annual?'Gestão de Pessoas · '+indicatorTitles[annual[2]]+' · '+annual[1]+' · '+label:
         'Satisfação do cliente · '+period.slice(-1)+'º semestre de '+period.slice(0,4)+' · '+label;
       const credit=async(kind,subject,id,label,cents,ruleVersion)=>{
-        if(unscoredParticipant(subject))return {at:now,points:0,ruleVersion:0};
+        if(unscoredParticipant(subject,actor.scoredPolicy))return {at:now,points:0,ruleVersion:0};
         await guard.assertOpen('funcional/desempenho');
         const p=await policy(tx,kind,now);
         if(ruleVersion!==undefined&&p.ruleVersion!==ruleVersion)stale();
@@ -330,7 +331,7 @@ export function createSatisfaction({safetyFc,safetyReads,fk,people,assignments,g
         const saved={...receipt,period,uid,answers:[...answers,answer]};
         // Obligations read result.at. Partial attempts must never dismiss the banner.
         if(engaged){
-          if(!unscoredParticipant(uid)){
+          if(!voluntaryParticipant(uid)){
           if(!answers.length)m.started=(m.started||0)+1;
           m.stats??=questions.map(()=>({hits:0,total:0}));
           const position=row.phaseQuestion.items.findIndex(q=>q.prompt.trim()===questions[index].prompt);
@@ -339,9 +340,9 @@ export function createSatisfaction({safetyFc,safetyReads,fk,people,assignments,g
           saveState();
           }
         }else if(saved.answers.length===questions.length){
-          if(row.masterCycle&&!unscoredParticipant(uid)){row.masterCycle.completed++;saveState();}
+          if(row.masterCycle&&!voluntaryParticipant(uid)){row.masterCycle.completed++;saveState();}
           saved.result={at:now,points:saved.answers.reduce((sum,a)=>sum+a.earned,0)};
-        }else if(row.masterCycle&&!answers.length&&!unscoredParticipant(uid)){
+        }else if(row.masterCycle&&!answers.length&&!voluntaryParticipant(uid)){
           // Mark the first legacy answer so a concurrent bank revision cannot replace it.
           row.masterCycle.started=(row.masterCycle.started||0)+1;
           saveState();
@@ -374,7 +375,7 @@ export function createSatisfaction({safetyFc,safetyReads,fk,people,assignments,g
         if(op==='ack'){
           if(receipt?.[stage])return respond();
           const ack=await credit(stage,uid,uid,'Ciência das ações de melhoria');
-          if(row.masterCycle&&!unscoredParticipant(uid)){row.masterCycle.seen++;saveState();}
+          if(row.masterCycle&&!voluntaryParticipant(uid)){row.masterCycle.seen++;saveState();}
           const saved={...receipt,period,uid,[stage]:ack};
           tx.set(...receiptKey,saved);
           return view(row,actor,admin,saved,now);
@@ -385,7 +386,7 @@ export function createSatisfaction({safetyFc,safetyReads,fk,people,assignments,g
         if(!engaged||!cycle.closedAt||row.version!==input.version)stale();
         if(op==='groupGrade'){
           await guard.assertOpen('funcional/desempenho');
-          await gradeGroup({tx,row,points:input.points,ruleVersion:input.ruleVersion,uid,now,
+          await gradeGroup({tx,row,points:input.points,ruleVersion:input.ruleVersion,uid,now,scoredPolicy:actor.scoredPolicy,
             policy:await policy(tx,'comment',now),hash,title:titleFor('Fase I · Nota geral de participação')});
         }else{
           if(row.releasedAt)stale();
@@ -451,10 +452,10 @@ export function createSatisfaction({safetyFc,safetyReads,fk,people,assignments,g
           if(receipt.result||items.some(x=>x.uid===uid&&x.stage==='result'))stale();
           if((content.match(/\p{L}+/gu)||[]).length<4)fail('SATISFACTION_COMMITMENT');
           receipt.result={at:now,points:receipt.answers.reduce((n,a)=>n+a.earned,0)};
-          if(!unscoredParticipant(uid))cycle.completed++;
+          if(!voluntaryParticipant(uid))cycle.completed++;
           tx.set(...receiptKey,receipt);
         }
-        if(!add&&cycle&&!unscoredParticipant(uid))cycle.suggestions++;
+        if(!add&&cycle&&!voluntaryParticipant(uid))cycle.suggestions++;
         if(items.length>=(add?30:300))fail('SATISFACTION_LIMIT');
         if(items.some(x=>x.text===content&&(add||x.uid===uid&&x.stage===stage)))fail('SATISFACTION_DUPLICATE',409);
         const person=add?await member(input.uid):{uid,name:display(actor.profile),stage};
@@ -484,7 +485,7 @@ export function createSatisfaction({safetyFc,safetyReads,fk,people,assignments,g
         const item=items.find(x=>x.id===input.id);
         if(!item||kind==='action'&&!item.finishedAt)stale();
         if(item.uid===uid)fail('FI_ACTION_SELF_REVIEW');
-        if(unscoredParticipant(item.uid))denied();
+        if(voluntaryParticipant(item.uid)&&!earnsPrivateCredit(item.uid,item.finishedAt||item.at,actor.scoredPolicy))denied();
         if(item.points!=null){
           if(item.points===points&&item.scoredBy===uid)return respond();
           stale();

@@ -2,7 +2,7 @@ import {safetyCollections} from './rop-safety-sources.js';
 import {checklistPending} from './ane-checklist.js';
 import {graActions,graRequest} from './gra.js';
 import {readPolicy,changeParticipation} from './participation.js';
-import {functionalOnly,participationBlocked} from '../src/activity-eligibility.js';
+import {functionalOnly,participationBlocked,canSeeActivityScore} from '../src/activity-eligibility.js';
 import {planningActions} from './indicator-planning.js';
 import {manageBank} from './ane-bank.js';
 import {advise} from './luna.js';
@@ -218,7 +218,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     const page=await createFiContributionReader({stores:rt.contributionSources,people:rt.projections.FA,fk})(actor,input);
     if(!page.items?.length||!rt.participationDb)return page;
     const policy=await readPolicy(rt.participationDb);
-    return {...page,items:page.items.filter(item=>!functionalOnly(item.uid,policy))};
+    return {...page,items:page.items.filter(item=>!functionalOnly(item.uid,policy)&&canSeeActivityScore(item.uid,actor.uid))};
    }
    if(finalActions.has(action))return createFinalActionAcknowledgements({fc:rt.analysisSources,fk:rt.analysisScores,people:rt.participantGroups})(actor,action,input);
    if(analysisActions.has(action)){
@@ -306,7 +306,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     if(!actor)throw fiError('FI_FORBIDDEN',403);
     return json({members:await readPolicy(rt.participationDb)});
    }
-   if(actor&&rt&&(activity||quiz||satisfaction||body.action==='actions.acknowledge')){
+   if(actor&&rt&&(activity||quiz||satisfaction||finalActions.has(body.action))){
     actor.scoredPolicy=await readPolicy(rt.participationDb);
     if(participationBlocked(actor.uid,actor.scoredPolicy)&&body.action==='actions.acknowledge')throw fiError('FI_FORBIDDEN',403);
    }

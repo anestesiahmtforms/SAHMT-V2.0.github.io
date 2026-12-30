@@ -1,4 +1,4 @@
-import {functionalOnly,participation,afterReset,canSeeActivityScore,privateActivityScore} from './activity-eligibility.js';
+import {functionalOnly,participation,afterReset,canSeeActivityScore,privateActivityScore,voluntaryParticipant} from './activity-eligibility.js';
 import {recipientCategory} from './communication-recipient-directory.js';
 import {escapeNoticeHtml as esc} from './communication-notice-text.js';
 import {formatDisplayDate,formatDisplayDateTime} from './date-format.js';
@@ -122,8 +122,8 @@ export function buildActivityRanking(people,performance,rules,contributionTotals
       (group==='EFETIVO'&&snapshot?.institutionalGroup===undefined)?snapshot:null;
     const rows=base&&!Array.isArray(base.obligationCredits)
       ?person.items.filter(row=>row.kind==='MONTHLY') : person.items;
-    const {since}=participation(person.uid,policy);
-    const summary=summarizeActivityScore(base,since?rows.filter(row=>afterReset(row,since)):rows,rules,from);
+    const {since,optional}=participation(person.uid,policy);
+    const summary=summarizeActivityScore(base,optional?[]:since?rows.filter(row=>afterReset(row,since)):rows,rules,from);
     const contributionPoints=contributionTotals.get(person.uid)??0;
     summary.total=Number((summary.total+contributionPoints).toFixed(6));
     summary.contributionPoints=contributionPoints;
@@ -138,7 +138,16 @@ export function renderActivityRanking(rows,group,viewerUid='',canInspectAllActiv
   const people=rows.filter(person=>person.group===group&&canSeeActivityScore(person.uid,viewerUid)).sort((a,b)=>
     (Number.isFinite(b.total)?b.total:-Infinity)-(Number.isFinite(a.total)?a.total:-Infinity)||
     a.name.localeCompare(b.name,'pt-BR'));
-  if(!people.length)return '<p>Nenhum integrante cadastrado neste grupo.</p>';
+  // Administrative access must not insert private balances into the public order.
+  const statements=canInspectAllActivityScores?rows.filter(row=>row.group===group&&row.uid!==viewerUid&&
+    privateActivityScore(row.uid)&&canSeeActivityScore(row.uid,viewerUid,true))
+    .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')):[];
+  const privateList=statements.length?'<section data-private-statements><h3>Extratos privados</h3>'+
+    '<ul class="functional-activity-ranking" role="list">'+statements.map(person=>
+      '<li><button type="button" class="functional-ranking-member" data-fk-activity-person="'+esc(person.uid)+'" aria-label="Abrir extrato privado de '+esc(person.name)+'">'+
+      '<span class="functional-ranking-position" aria-hidden="true">—</span><span class="functional-ranking-name" data-member-name data-member-group="'+esc(group)+'">'+esc(person.name)+'</span>'+
+      '<span class="functional-ranking-points">Ver extrato</span></button></li>').join('')+'</ul></section>':'';
+  if(!people.length)return privateList||'<p>Nenhum integrante cadastrado neste grupo.</p>';
   let publicPosition=0;
   return '<ol class="functional-activity-ranking" role="list" data-activity-group="'+esc(group)+'">'+people.map((person,index)=>{
     const confirmed=Number.isFinite(person.total);
@@ -156,7 +165,7 @@ export function renderActivityRanking(rows,group,viewerUid='',canInspectAllActiv
     return canOpen
       ?'<li><button type="button" class="functional-ranking-member" data-fk-activity-person="'+esc(person.uid)+'" aria-label="'+esc(label)+'">'+contents+'</button></li>'
       :'<li><div class="functional-ranking-member" aria-label="'+esc(label)+'">'+contents+'</div></li>';
-  }).join('')+'</ol>';
+  }).join('')+'</ol>'+privateList;
 }
 
 
@@ -270,7 +279,7 @@ export function monthlyOccurrenceEntry(entry){
     entry.occurrenceCount>=1&&entry.points===(1000+20*(entry.occurrenceCount-1))/100;
 }
 
-function renderMonthlyOccurrenceHistory(entries){
+function renderMonthlyOccurrenceHistory(entries,optional){
   const timeZone='America/Sao_Paulo';
   const monthLabel=new Intl.DateTimeFormat('pt-BR',{timeZone,year:'numeric',month:'long'});
   return renderScoreHistory(entries,entry=>renderScoreEntry(entry,{
@@ -285,17 +294,18 @@ function renderMonthlyOccurrenceHistory(entries){
       '<p>Primeiro registro do mês · +10 pontos</p>'+
       (entry.occurrenceCount>1?'<p>'+(entry.occurrenceCount-1)+(entry.occurrenceCount===2?' registro extra':' registros extras')+
         ' × 0,2 · +'+pointLabel(Number((entry.points-10).toFixed(2)))+'</p>':'<p>Cada novo registro válido no mês vale +0,2 ponto.</p>')+
-      '<p>Saldo do mês com o débito inicial · <strong>+'+pointLabel(Number((entry.points-5).toFixed(2)))+'</strong></p>')+
+      (optional?'<p>Participação opcional, sem débito mensal.</p>':
+       '<p>Saldo do mês com o débito inicial · <strong>+'+pointLabel(Number((entry.points-5).toFixed(2)))+'</strong></p>'))+
     '<p><strong>O SAHMT agradece sua colaboração na identificação de oportunidades de melhoria, contribuindo para o fortalecimento da cultura de segurança, da qualidade assistencial e da excelência em nosso trabalho.</strong></p>'+
     '<p>Juntos, construímos um serviço cada vez mais seguro, eficiente e comprometido com a melhoria contínua.</p>'
   }));
 }
 
-export function renderMonthlyOccurrenceCard(entries){
+export function renderMonthlyOccurrenceCard(entries,optional=false){
   if(!entries.length)return '';
   const latest=entries.reduce((month,entry)=>entry.occurrenceMonth>month?entry.occurrenceMonth:month,'');
   return renderScoreTopic(scoreActivityCard('OCCURRENCES'),entries.filter(entry=>entry.occurrenceMonth===latest),
-    renderMonthlyOccurrenceHistory(entries),5);
+    renderMonthlyOccurrenceHistory(entries,optional),5);
 }
 
 function rankingEntrySource(source,entry){
@@ -331,10 +341,12 @@ export function renderRankingActivityDetails(person, sections=[], {available=tru
   }
   for(const row of person.activities.values())add(obligationScoreTopic(row),{...row,when:row.completedAt??row.deadlineAt});
   const occurrenceTheme=scoreActivityCard('OCCURRENCES');
-  const occurrenceCard=monthly.length?renderMonthlyOccurrenceCard(monthly):
+  const optional=voluntaryParticipant(person.uid);
+  const occurrenceCard=monthly.length?renderMonthlyOccurrenceCard(monthly,optional):
     renderScoreTopic(occurrenceTheme,[],'',5,{available});
   const themes=new Set([...scoredActivityCards.filter(theme=>theme!==occurrenceTheme),...grouped.keys()]);
-  return occurrenceCard+[...themes].map((theme,index)=>{
+  const balance=optional&&Number.isFinite(person.total)?'<p><strong>'+esc(pointLabel(person.total))+'</strong> em atividades opcionais</p>':'';
+  return balance+occurrenceCard+[...themes].map((theme,index)=>{
     const entries=grouped.get(theme)??[];
     return renderScoreTopic(theme,entries,null,index,{available:available||entries.length>0});
   }).join('');

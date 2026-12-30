@@ -1,4 +1,4 @@
-import {unscoredParticipant,participation,setParticipationPolicy,functionalOnly} from './activity-eligibility.js';
+import {unscoredParticipant,participation,setParticipationPolicy,functionalOnly,voluntaryParticipant,exemptFromObligations} from './activity-eligibility.js';
 import {fiControlRequest} from './fi-control-client.js';
 
 let sequence=0;
@@ -20,7 +20,7 @@ export function installParticipationControl(getSession,admin,onUpdate){
     const was=functionalOnly(uid);
     try{
       const members=await sync(uid);
-      if(functionalOnly(uid,members)){
+      if(exemptFromObligations(uid,members)){
         try{
           window.localStorage.removeItem('sahmt:activity-obligations:v1:'+uid);
           window.localStorage.removeItem('sahmt:professional-obligation:2026:'+uid);
@@ -38,9 +38,10 @@ export function installParticipationControl(getSession,admin,onUpdate){
     const button=row.querySelector('[data-scored-participation]');
     const note=row.querySelector('[data-scored-status]');
     const uid=row.dataset.adminUserRow,actor=getSession().user?.uid;
-    if(button&&unscoredParticipant(uid)){
+    if(button&&voluntaryParticipant(uid)){
       button.hidden=true;
-      if(note)note.textContent='Participação opcional · Sem pontuação nem avaliação funcional';
+      if(note)note.textContent=unscoredParticipant(uid)?'Participação opcional · Sem pontuação nem avaliação funcional':
+        'Participação opcional · Pontuação privada, sem penalidades nem avaliação funcional';
       return;
     }
     if(!button||!actor||actor===uid)return;

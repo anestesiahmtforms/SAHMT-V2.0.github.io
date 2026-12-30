@@ -1,6 +1,6 @@
 import {installParticipationControl} from './participation-control.js';
 import './participation-control.css';
-import {functionalOnly,participationBlocked,unscoredParticipant} from './activity-eligibility.js';
+import {exemptFromObligations,participationBlocked,voluntaryParticipant,unscoredParticipant} from './activity-eligibility.js';
 import {moduleHost} from './module-host.js';
 import {phaseOneLink,anePhaseLink} from './phase-one-link.js';
 import {isPhaseOne,reportsFor,quarterPhase} from '../communication/phase-one.js';
@@ -5709,7 +5709,7 @@ let aneGraTarget,aneGraInbox;
 function canInviteHomeOccurrences(uid){
   if(!uid||session.user?.uid!==uid||session.status!=='signed-in'||session.offline||
      !session.profile?.active||!session.profile.access||participationBlocked(uid))return false;
-  return unscoredParticipant(uid)||!session.obligationBannerExempt||isObligationBannerExempt(session.user.email);
+  return voluntaryParticipant(uid)||!session.obligationBannerExempt||isObligationBannerExempt(session.user.email);
 }
 async function updateHomeOccurrenceState(isCurrent) {
   const button=document.querySelector('.app-shell--home [data-route="occurrences"]'),uid=session.user?.uid,mode=session.accountMode;
@@ -5954,7 +5954,7 @@ async function render() {
         previewOccurrences:async signal=>{
           const button=app.querySelector('button[data-route="occurrences"]');
           const valid=()=>live()&&enabled()&&!signal.aborted&&deployment.target==='FA'&&currentRoute()==='home'&&
-            canPreviewAne(session)&&unscoredParticipant(uid)&&button?.isConnected&&!button.disabled&&
+            canPreviewAne(session)&&voluntaryParticipant(uid)&&button?.isConnected&&!button.disabled&&
             folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises')&&
             operationalRouteActivityAllowed('occurrences');
           if(!valid())return [];
@@ -5975,7 +5975,7 @@ async function render() {
         },
         previewActivity:()=>{
           // The same enabled launcher as Home. Never start a check or a signature.
-          const valid=()=>live()&&enabled()&&canPreviewAne(session)&&unscoredParticipant(uid)&&
+          const valid=()=>live()&&enabled()&&canPreviewAne(session)&&voluntaryParticipant(uid)&&
             deployment.target==='FA'&&currentRoute()==='home'&&folderSwitches.automatic('operacao/checklist')&&
             !!app.querySelector('button[data-route="checklist"]:not(:disabled):not([data-folder-state="inactive"])');
           return valid()?{id:'preview-checklist',title:'Checklist',review:true,valid,
@@ -5984,7 +5984,7 @@ async function render() {
         readActivities:async (signal,privateTest=false,notify,full=false)=>{
           const allowed=()=>live()&&enabled()&&!signal.aborted&&requestedRoute===currentRoute()&&
             !activeObligationId()&&deployment.target==='FA'&&
-            (privateTest?requestedRoute==='home'&&unscoredParticipant(uid)&&canPreviewAne(session):
+            (privateTest?requestedRoute==='home'&&voluntaryParticipant(uid)&&canPreviewAne(session):
               !participationBlocked(uid));
           if(!allowed())return Object.assign([],{partial:true});
           const checklist=async()=>{
@@ -6130,7 +6130,7 @@ async function render() {
              (verifiedCatalog?.scope===aneScope()&&Date.now()-verifiedCatalog.at<30000?verifiedCatalog.data:null):null,
             opened:existing?reportPayloads.get(source):null});
         },
-        previewAllowed:()=>live()&&unscoredParticipant(uid)&&canPreviewAne(session),
+        previewAllowed:()=>live()&&voluntaryParticipant(uid)&&canPreviewAne(session),
         // A list of previously known IDs cannot discover a newly released month.
         reloadHomeOccurrences:()=>{
           if(live()&&enabled()&&requestedRoute==='home'&&canInviteHomeOccurrences(uid))
@@ -6169,7 +6169,7 @@ async function render() {
               aneGraTarget={uid,mode,cycle,phase,until:Date.now()+30000};
               navigate('occurrences');
             }})):[];
-          return {optional:unscoredParticipant(uid),graPartial:!!events&&events.dataset.aneChecked!=='confirmed',partial:!!extra.length&&!items,
+          return {optional:voluntaryParticipant(uid),privateScore:voluntaryParticipant(uid)&&!unscoredParticipant(uid),graPartial:!!events&&events.dataset.aneChecked!=='confirmed',partial:!!extra.length&&!items,
             items:extra.length?[...extra,...(items||[])]:items};
         },
         request:async(input,signal)=>{
@@ -6229,7 +6229,7 @@ async function render() {
     const fromManagement=location.hash==='#/functional-evaluation/gestao';
     const requiredCampaign=activeObligationId()?new URLSearchParams(location.hash.split('?')[1]).get('campaign'):'';
     const fromPeoplePanel=location.hash==='#/functional-evaluation/pessoas'||Boolean(requiredCampaign);
-    if (deployment.target!=='FA'||!functionalEvaluationEnabled||unscoredParticipant(session.user?.uid)||
+    if (deployment.target!=='FA'||!functionalEvaluationEnabled||voluntaryParticipant(session.user?.uid)||
         session.profile?.active!==true||session.profile?.access!==true) {
       navigate('home');return;
     }
@@ -6875,7 +6875,7 @@ document.addEventListener('click',async event=>{
 });
 const targetedAppUpdates=installTargetedAppUpdates({target:deployment.target,signOut:signOutGlobal});
 const refreshParticipation=installParticipationControl(()=>session,()=>can('admin'),uid=>{
-  session.obligationBannerExempt=isObligationBannerExempt(session.user?.email)||functionalOnly(uid);
+  session.obligationBannerExempt=isObligationBannerExempt(session.user?.email)||exemptFromObligations(uid);
   syncObligationBanner();
   void render();
 });
@@ -6942,7 +6942,7 @@ watchSession(next=>{
     checklistProfileLoadSequence++;
     next = {...next, checklistProfile:null, checklistProfileLoaded:false};
   }
-  sessionChanged(accountMode.update({...next,obligationBannerExempt:isObligationBannerExempt(next.user?.email)||functionalOnly(next.user?.uid)}));
+  sessionChanged(accountMode.update({...next,obligationBannerExempt:isObligationBannerExempt(next.user?.email)||exemptFromObligations(next.user?.uid)}));
   void refreshParticipation();
   if (next.status === 'signed-in' && next.offline !== true && currentRoute()==='labels') void loadOwnLabelModuleProfile(next.user?.uid);
   if (next.status === 'signed-in' && next.offline !== true && currentRoute()==='checklist') void loadOwnChecklistModuleProfile(next.user?.uid);

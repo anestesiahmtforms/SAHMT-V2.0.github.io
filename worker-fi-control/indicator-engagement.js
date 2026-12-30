@@ -1,4 +1,4 @@
-import {unscoredParticipant} from '../src/activity-eligibility.js';
+import {voluntaryParticipant,earnsPrivateCredit} from '../src/activity-eligibility.js';
 import {reportPeriod} from '../src/quarterly-catalog.js';
 import {phaseIPrompt,closurePrompt} from './phase-prompts.js';
 import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
@@ -11,7 +11,7 @@ import {assessmentFor} from './indicator-question.js';
 const groupFor=row=>reportPeriod(row.period)?.family||(/^20\d{2}-[12]$/.test(row.period)?'quality':undefined);
 export const clinicalQuality=row=>!!row.quality||!!groupFor(row)||/^(pessoas-20\d{2}-|tri-20\d{2}-[1-4]-(?:strategic-|QM(?:0[1-9]|1[0-8])$|fasting$))/.test(row.period)||/^20\d{2}-[12]$/.test(row.period)||/(mapa-de-risco|pesquisa-politica-comunicacao|pesquisa-cultura-qualidade-seguranca|plano-de-seguranca-do-paciente|relatorios-trimestrais-de-seguranca)$/.test(row.period);
 export async function completedAccuracy(tx,row,receipts,hash){
- const members=[...new Set(row.comments.filter(c=>c.stage==='result'&&!unscoredParticipant(c.uid)).map(c=>c.uid))];
+ const members=[...new Set(row.comments.filter(c=>c.stage==='result'&&!voluntaryParticipant(c.uid)).map(c=>c.uid))];
  if(!members.length||members.length!==row.masterCycle.completed)throw fiError('SATISFACTION_CHANGED',409);
  const records=await tx.getMany(members.map(uid=>[receipts,hash(row.period,uid)]));
  const stats=row.phaseQuestion.items.map(()=>({hits:0,total:members.length}));
@@ -51,7 +51,7 @@ export function participationStats(row){
   return {prompt,hits,total,percent:percent(hits,total)};
  });
  const hits=questions.reduce((n,q)=>n+q.hits,0),total=questions.reduce((n,q)=>n+q.total,0);
- const commitments=row.comments.filter(c=>c.stage==='result'&&!unscoredParticipant(c.uid));
+ const commitments=row.comments.filter(c=>c.stage==='result'&&!voluntaryParticipant(c.uid));
  const subjects=themes.map(([topic])=>({topic,count:0}));
  let other=0;
  for(const c of commitments){
@@ -165,16 +165,19 @@ export async function analyzeClosure(ai,uid,row,blocks,evidence=blocks){
  finally{if(ticket)await ai.budget.settle(ticket,usage).catch(()=>{});}
 }
 
-export async function gradeGroup({tx,row,points,ruleVersion,uid,now,policy,hash,title}){
+export async function gradeGroup({tx,row,points,ruleVersion,uid,now,policy,hash,title,scoredPolicy}){
  const cycle=row.masterCycle,cents=Math.round(points*100);
- const members=[...new Set(row.comments.filter(c=>c.stage==='result'&&!unscoredParticipant(c.uid)).map(c=>c.uid))];
+ const members=[...new Set(row.comments.filter(c=>c.stage==='result'&&!voluntaryParticipant(c.uid)).map(c=>c.uid))];
  if(!cycle.closedAt||cycle.groupGrade||!members.length||members.length!==cycle.completed||
     ruleVersion!==policy.ruleVersion)throw fiError('SATISFACTION_CHANGED',409);
  if(!Number.isFinite(points)||points<policy.minimumPoints||points>1000||Math.abs(cents-100*points)>1e-6)
    throw fiError('FI_INPUT_INVALID',400);
  if(members.length>224)throw fiError('SATISFACTION_LIMIT',409);
  if(cents){
-  const events=members.map(member=>({uid:member,id:hash('satisfaction',row.period,'group',member)}));
+  const extra=row.comments.filter(c=>c.stage==='result'&&earnsPrivateCredit(c.uid,c.at,scoredPolicy)).map(c=>c.uid);
+  const recipients=[...new Set([...members,...extra])];
+  if(recipients.length>224)throw fiError('SATISFACTION_LIMIT',409);
+  const events=recipients.map(member=>({uid:member,id:hash('satisfaction',row.period,'group',member)}));
   // Firestore requires all reads before the first write. One atomic batch, two keys per participant.
   const keys=events.flatMap(e=>[['functionalContributionScores',e.id],['functionalContributionTotals',e.uid]]);
   const values=await tx.getMany(keys);

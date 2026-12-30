@@ -175,19 +175,31 @@ function fkParticipationKey_(uid){
   return 'p'+(a>>>0).toString(16)+'_'+(b>>>0).toString(16);
 }
 
-function fkPrivateActivityScore_(uid){
-  return fkParticipationKey_(uid)==='p3623178b_5cfc44f1';
+function fkVoluntaryKey_(key){
+  return ['p66d5a155_3fdaf7cf','p40abc76a_ce0e9d22','pdb105841_27176261'].includes(key);
 }
 
-function fkVisibleRanking_(ranking,viewerUid){
+function fkPrivateActivityScore_(uid){
+  var key=fkParticipationKey_(uid);
+  return key==='p3623178b_5cfc44f1'||fkVoluntaryKey_(key);
+}
+
+function fkCanReadActivity_(uid,viewerUid,inspect){
+  return uid===viewerUid||!fkPrivateActivityScore_(uid)||inspect===true&&fkVoluntaryKey_(fkParticipationKey_(uid));
+}
+
+function fkVisibleRanking_(ranking,viewerUid,inspect){
   // Filter only the response. The shared cache must not depend on the last viewer.
-  var visible=function(row){return row.uid===viewerUid||!fkPrivateActivityScore_(row.uid);};
+  var visible=function(row){return fkCanReadActivity_(row.uid,viewerUid,inspect);};
   return {...ranking,rows:ranking.rows.filter(visible),totals:ranking.totals.filter(visible)};
 }
 
 function fkParticipation_(uid,policy){
   const key=fkParticipationKey_(uid);
-  return policy?.[key]??{disabled:key==='p40abc76a_ce0e9d22',version:0,since:0};
+  var rule=policy?.[key]??{disabled:false,version:0,since:0};
+  if(!fkVoluntaryKey_(key))return rule;
+  var active=rule.privateScore===true&&rule.disabled===false&&Number.isSafeInteger(rule.since)&&rule.since>0;
+  return {...rule,optional:true,disabled:!active,unscored:!active,evaluationInactive:true};
 }
 
 function fkScoredPolicy_(token){
@@ -206,7 +218,7 @@ function readActivityRanking_(input) {
   var canInspectAllActivityScores=access.administrator===true;
   if(!canInspectAllActivityScores&&access.affiliation!=='team'&&access.affiliation!==input.group)throw Error('FK_AUTH_DENIED');
   if(input.subjectUid!==undefined&&input.subjectUid!==access.uid&&
-     (!canInspectAllActivityScores||fkPrivateActivityScore_(input.subjectUid)))throw Error('FK_AUTH_DENIED');
+     (!canInspectAllActivityScores||!fkCanReadActivity_(input.subjectUid,access.uid,canInspectAllActivityScores)))throw Error('FK_AUTH_DENIED');
   // Only an authorized group request can initiate a check. Individual statements use the published batch.
   var checkFailed=false;
   if(!input.subjectUid){
@@ -433,7 +445,7 @@ function readActivityRanking_(input) {
       }
     }catch(_){/* A conflicting publication wins. The original response is still valid. */}
   }
-  return fkVisibleRanking_(ranking,access.uid);
+  return fkVisibleRanking_(ranking,access.uid,canInspectAllActivityScores);
 }
 
 function fkInstitutionalGroup_(assignment, uid, email) {
@@ -644,7 +656,8 @@ function readTeamOverview_(idToken, subjectUid) {
   var responses = UrlFetchApp.fetchAll([
     Object.assign({url:root + 'functionalProfiles/' + encodeURIComponent(subjectUid)}, options),
     Object.assign({url:root + 'functionalRecognition/' + encodeURIComponent(subjectUid)}, options),
-    Object.assign({url:root + 'functionalPerformance/' + encodeURIComponent(subjectUid)}, options)
+    ...(fkCanReadActivity_(subjectUid,access.uid,access.administrator)
+      ?[Object.assign({url:root + 'functionalPerformance/' + encodeURIComponent(subjectUid)}, options)]:[])
   ]);
   var response = responses[0], recognitionResponse = responses[1];
   var recognition = recognitionResponse.getResponseCode() === 200
@@ -654,7 +667,7 @@ function readTeamOverview_(idToken, subjectUid) {
   var teamJoinedOn = recognition && recognition.uid === subjectUid && typeof recognition.teamJoinedOn === 'string'
     ? recognition.teamJoinedOn : null;
   var scoreResponse = responses[2];
-  var performance = scoreResponse.getResponseCode() === 200
+  var performance = scoreResponse?.getResponseCode() === 200
     ? decodeFirestoreFields_(JSON.parse(scoreResponse.getContentText()).fields || {}) : null;
   if (performance && performance.uid !== subjectUid) performance = null;
   var status = response.getResponseCode();
@@ -1278,7 +1291,7 @@ function fkOccurrenceMonth_(when) {
   return new Date(when-3*60*60*1000).toISOString().slice(0,7);
 }
 
-function fkAddMonthlyOccurrencePoints_(ledger,records,reviews,totals,joinedAt,cutoff) {
+function fkAddMonthlyOccurrencePoints_(ledger,records,reviews,totals,joinedAt,cutoff,scoredPolicy) {
   if(!ledger.rows)throw Error('FK_SCORING_LEDGER_UNAVAILABLE');
   var monthGroups=new Map(),seen=new Set(),begin=Date.parse(FK_OCCURRENCE_MONTHLY_FROM_);
   var decisions=new Map(reviews.map(function(row){return [row.id,row.value];}));
@@ -1290,6 +1303,8 @@ function fkAddMonthlyOccurrencePoints_(ledger,records,reviews,totals,joinedAt,cu
        !/^F(?:0[1-9]|10)$/.test(d.formId)||!Number.isFinite(when)||(!exception&&when<begin)||when>cutoff||seen.has(row.id))
       throw Error('FK_MONTHLY_OCCURRENCE_RECORD_INVALID');
     seen.add(row.id);
+    var participation=fkParticipation_(d.uid,scoredPolicy);
+    if(participation.optional&&(participation.disabled||when<=participation.since))return;
     var decision=decisions.get(row.id);
     if(decision?.status==='ANNULLED')return;
     var month=fkOccurrenceMonth_(when);
@@ -1321,7 +1336,7 @@ function fkAddMonthlyOccurrencePoints_(ledger,records,reviews,totals,joinedAt,cu
     var start=new Date(from+'-01T00:00:00.000Z');
     for(var cursor=start.getTime();new Date(cursor).toISOString().slice(0,7)<=lastMonth;){
       var month=new Date(cursor).toISOString().slice(0,7),dates=monthGroups.get(uid+':'+month)||[];
-      add(uid,month,FK_OCCURRENCE_MONTHLY_DEBIT_,cursor+10800000,dates.length);
+      if(!fkParticipation_(uid,scoredPolicy).optional)add(uid,month,FK_OCCURRENCE_MONTHLY_DEBIT_,cursor+10800000,dates.length);
       if(dates.length){
         // One stable credit per month. Recompute from distinct, non-annulled reports.
         var creditCents=100*FK_OCCURRENCE_MONTHLY_POINTS_+(dates.length-1)*FK_OCCURRENCE_EXTRA_CENTS_;
@@ -1373,7 +1388,7 @@ function fkAddVaccinationHistoryPoints_(ledger,records,totals,cutoff) {
   });
 }
 
-function fkPerformanceDetails_(team,inputs,refs) {
+function fkPerformanceDetails_(team,inputs,refs,scoredPolicy) {
   var details=new Map(team.map(function(uid){return [uid,[]];}));
   inputs.forEach(function(input){
     var entries=new Map(team.map(function(uid){return [uid,[]];}));
@@ -1381,7 +1396,10 @@ function fkPerformanceDetails_(team,inputs,refs) {
       var list=entries.get(row.value.uid);
       if(!list||input.source==='FB'&&row.value.revision!==input.revision||
         ['FB','FC','FE'].includes(input.source)&&row.value.category!=='PERFORMANCE')return;
+      // A reversal of a waived debit cannot become a bonus.
       var entry=fkScoreEntry_(input.source,row,refs);
+      if(entry&&fkParticipation_(row.value.uid,scoredPolicy).optional&&
+        (input.source==='FJ'||input.source==='FG'&&['CHECKLIST_INCIDENT_REVERSAL','CHECKLIST_LATE_COMPENSATION'].includes(row.value.reason)))entry.waived=true;
       if(entry)list.push(entry);
     });
     team.forEach(function(uid){
@@ -1902,10 +1920,10 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
     (centralFrom||rules.has('check-credit')||rules.has('check-debit'))&&!ledgers[3].rows||
     (centralFrom||rules.has('delay-debit'))&&!ledgers[4].rows)throw new Error('FK_SCORING_LEDGER_UNAVAILABLE');
   fkReconcileScoreRows_(ledgers,refs,rules,grades,totals,centralFrom,cutoffMs);
-  fkAddMonthlyOccurrencePoints_(ledgers[1],monthlyOccurrenceRows,records(occurrenceReviews,15000),totals,joinedAt,Date.parse(readTime));
-  var credits=fkObligationCredits_(team,ledgers[2].rows,ledgers[0].rows||fbCredits,fbRevision,Date.parse(readTime));
-  var detail=fkPerformanceDetails_(team,ledgers,refs);
   var scoredPolicy=fkScoredPolicy_(getFkSnapshotAccessToken_(fkSetting_('reader')));
+  fkAddMonthlyOccurrencePoints_(ledgers[1],monthlyOccurrenceRows,records(occurrenceReviews,15000),totals,joinedAt,Date.parse(readTime),scoredPolicy);
+  var credits=fkObligationCredits_(team,ledgers[2].rows,ledgers[0].rows||fbCredits,fbRevision,Date.parse(readTime));
+  var detail=fkPerformanceDetails_(team,ledgers,refs,scoredPolicy);
   var maximum=0;
   totals.forEach(function(total,uid){
     var policy=fkParticipation_(uid,scoredPolicy);
@@ -1913,7 +1931,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
       total=0;
       credits.set(uid,credits.get(uid).filter(function(credit){return !policy.disabled&&credit.earnedAt>policy.since;}));
       detail.get(uid).forEach(function(section){
-        section.entries=section.entries.filter(function(entry){return !policy.disabled&&(Number(entry.when)||Date.parse(entry.when))>policy.since;});
+        section.entries=section.entries.filter(function(entry){return !policy.disabled&&(!policy.optional||entry.points>0&&!entry.waived)&&(Number(entry.when)||Date.parse(entry.when))>policy.since;});
         section.total=section.entries.reduce(function(sum,item){return sum+item.points;},0);
         total+=section.total;
       });

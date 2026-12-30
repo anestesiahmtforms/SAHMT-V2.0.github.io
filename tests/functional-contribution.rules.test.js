@@ -163,6 +163,8 @@ test('only the administrator can post an immutable themed adjustment with the ex
   const balance=(await assertSucceeds(getDoc(doc(member,total)))).data();
   assert.equal(balance.cents,-275);
   await assertFails(getDoc(doc(manager,score)));
+  await assertSucceeds(getDoc(doc(owner,score)));
+  await assertSucceeds(getDocs(query(collection(owner,'functionalContributionScores'),where('uid','==','adjustment-member'))));
   await assertSucceeds(adjustment(owner,'owner',125,-150,{},'e'.repeat(64)));
   assert.equal((await getDoc(doc(member,total))).data().cents,-150);
   assert.equal((await getDoc(doc(member,score))).data().cents,-275);

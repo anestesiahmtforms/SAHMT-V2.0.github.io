@@ -21,7 +21,7 @@ export function urgentActivity(item,now=Date.now()){
  return !item.unavailable&&!item.opened&&typeof item.open==='function'&&
   Number.isFinite(item.dueAt)&&item.dueAt>0&&item.dueAt-now<=urgentWindow;
 }
-export function situation({score,items,partial=false,checkingScore=false,onlyTasks=false,checkingTasks=false,missing=[],optional=false}){
+export function situation({score,items,partial=false,checkingScore=false,onlyTasks=false,checkingTasks=false,missing=[],optional=false,privateScore=false}){
  const priority={late:0,soon:1,active:2};
  const first=row=>row.late?0:row.priority&&row.remaining<=urgentWindow?1:row.remaining<=urgentWindow?2:3;
  const rows=(items||[]).slice().sort((a,b)=>first(a)-first(b)||priority[deadlineBand(a)]-priority[deadlineBand(b)]||
@@ -53,7 +53,7 @@ export function situation({score,items,partial=false,checkingScore=false,onlyTas
  const activityText=[
   tasks.length?(tasks.length===1?'1 atividade pendente.':tasks.length+' atividades pendentes.'):
    known?(optional?'Nenhuma atividade opcional pendente.':'Nenhuma atividade obrigatória pendente.'):'',
-  tasks.length&&optional?'Participação opcional e sem pontuação.':'',
+  tasks.length&&optional?(privateScore?'Participação opcional. Seu extrato é visível para você e para o administrador.':'Participação opcional e sem pontuação.'):'',
   overdue?'Com prazo vencido: '+overdue+'.':'',
   soon?'Vencem em até 48 horas: '+soon+'.':'',
   !known?(checkingTasks?'Conferindo suas pendências…':missing.length?'Consulta incompleta em '+missing.join(', ')+'.':'Ainda não consegui conferir todas as atividades.'):''

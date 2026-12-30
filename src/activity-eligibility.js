@@ -9,18 +9,38 @@ export function participationKey(uid){
 }
 
 // Backward-compatible default until the administrator explicitly changes this profile.
-// Voluntary profiles must also be recognized by scoring services without a session policy.
+// Keep voluntary members out of public results even before the FK policy arrives.
 const voluntaryProfiles=new Set(['p66d5a155_3fdaf7cf','p40abc76a_ce0e9d22','pdb105841_27176261']);
 let current={};
 export function participation(uid,policy=current){
   const key=participationKey(uid);
-  if(voluntaryProfiles.has(key))return {...(policy?.[key]??{version:0,since:0}),disabled:true,unscored:true,evaluationInactive:true};
+  if(voluntaryProfiles.has(key)){
+    const rule=policy?.[key]??{version:0,since:0};
+    const active=rule.privateScore===true&&rule.disabled===false&&Number.isSafeInteger(rule.since)&&rule.since>0;
+    return {...rule,optional:true,disabled:!active,unscored:!active,evaluationInactive:true};
+  }
   return policy?.[key]??{disabled:false,version:0,since:0};
 }
-// Visibility is independent of scoring. Only the authenticated owner receives
-// the private member's row, contribution totals and statement.
-export function privateActivityScore(uid){return participationKey(uid)==='p3623178b_5cfc44f1';}
-export function canSeeActivityScore(uid,viewerUid){return uid===viewerUid||!privateActivityScore(uid);}
+// The original private profile remains owner-only. The scoring administrator
+// can inspect voluntary statements separately from the public leaderboard.
+export function privateActivityScore(uid){
+  const key=participationKey(uid);
+  return key==='p3623178b_5cfc44f1'||voluntaryProfiles.has(key);
+}
+export function voluntaryParticipant(uid,policy=current){
+  const rule=participation(uid,policy);
+  return rule.optional===true||rule.unscored===true;
+}
+export function earnsPrivateCredit(uid,when,policy=current){
+  const rule=participation(uid,policy);
+  return rule.optional===true&&!rule.disabled&&when>rule.since;
+}
+export function exemptFromObligations(uid,policy=current){
+  return functionalOnly(uid,policy)||voluntaryParticipant(uid,policy);
+}
+export function canSeeActivityScore(uid,viewerUid,inspect=false){
+  return uid===viewerUid||!privateActivityScore(uid)||inspect===true&&voluntaryProfiles.has(participationKey(uid));
+}
 export function unscoredParticipant(uid,policy=current){return participation(uid,policy).unscored===true;}
 export function participationBlocked(uid,policy=current){return !unscoredParticipant(uid,policy)&&functionalOnly(uid,policy);}
 export function functionalOnly(uid,policy=current){return participation(uid,policy).disabled===true;}

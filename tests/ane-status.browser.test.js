@@ -71,8 +71,8 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
   await page.clock.pauseAt(new Date('2026-12-29T12:01Z'));
   await page.addScriptTag({content:bundle.outputFiles[0].text});
   await page.addScriptTag({content:`{
-   const {participationKey,setParticipationPolicy,participationBlocked,unscoredParticipant,functionalOnly,sharedStatus,sharedSurvey}=Ane;
-   setParticipationPolicy({[participationKey('volunteer')]:{disabled:true,unscored:true},[participationKey('blocked')]:{disabled:true}});
+   const {participationKey,setParticipationPolicy,participationBlocked,unscoredParticipant,voluntaryParticipant,exemptFromObligations,sharedStatus,sharedSurvey}=Ane;
+   setParticipationPolicy({[participationKey('volunteer')]:{disabled:false,optional:true,privateScore:true,since:1},[participationKey('blocked')]:{disabled:true}});
    const app=document.body,authLimited=false,deployment={target:'FA'},fiAdminControlEnabled=true,communicationFeatureEnabled=true;
    const currentRoute=()=>'home',current=()=>true,activeObligationId=()=>null,canPreviewAne=()=>false;
    const operationalFolderPolicy=()=>({revision:1}),subscribeOperationalFolderPolicy=f=>{f();return ()=>{};};
@@ -95,7 +95,7 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
    ${progress}
    window.enter=(uid,access=true)=>{
     globalThis.lunaCleanup?.();
-    session={user:{uid},status:'signed-in',profile:{active:true,access},obligationBannerExempt:functionalOnly(uid)};
+    session={user:{uid},status:'signed-in',profile:{active:true,access},obligationBannerExempt:exemptFromObligations(uid)};
     ${mount}
    };
   }`});
@@ -109,7 +109,8 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
   await page.evaluate(()=>enter('volunteer'));
   await page.clock.runFor(1500);
   assert.ok(await bubble.isVisible(),JSON.stringify(errors));
-  assert.match(await bubble.innerText(),/Atividades pendentes.*2 atividades pendentes.*opcional e sem pontuação/s);
+  assert.match(await bubble.innerText(),/Atividades pendentes.*2 atividades pendentes.*opcional.*extrato é visível para você e para o administrador/s);
+  assert.doesNotMatch(await bubble.innerText(),/sem pontuação|obrigatória/i);
   assert.equal(await host.locator('#personal button').count(),2);
   assert.deepEqual(await page.evaluate(()=>reads.slice().sort()),['advisor.checklist','professional',['satisfaction.quarter.list',true]]);
   assert.match(await bubble.innerText(),/Conferindo suas pendências/);
@@ -117,7 +118,7 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
   assert.doesNotMatch(await bubble.innerText(),/Conferindo suas pendências/);
   await host.locator('#status').evaluate(b=>b.click());
   await page.clock.runFor(800);
-  assert.match(await bubble.innerText(),/Minhas Pendências.*opcional e sem pontuação.*Cadastro profissional.*Em andamento/s);
+  assert.match(await bubble.innerText(),/Minhas Pendências.*extrato é visível para você e para o administrador.*Cadastro profissional.*Em andamento/s);
   await host.locator('[data-id="survey-professional"]').evaluate(b=>b.click());
   assert.equal(await page.evaluate(()=>location.hash),'#/management-hub/professional');
   await page.evaluate(()=>{window.done=true;window.dispatchEvent(new Event('sahmt-activities-changed'));});

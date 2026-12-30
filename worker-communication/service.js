@@ -1,5 +1,5 @@
 import {personalRows} from './ane-summary.js';
-import {participation,canSeeActivityScore,privateActivityScore} from '../src/activity-eligibility.js';
+import {participation,canSeeActivityScore,privateActivityScore,exemptFromObligations} from '../src/activity-eligibility.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {resolveChecklistRotationCore} from '../src/checklist-rotation-core.js';
 import {createHash} from 'node:crypto';
@@ -56,7 +56,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const policy=await readParticipation();
   const eligible=recipients.filter(person=>{
    const rule=participation(person.uid,policy);
-   return !rule.disabled&&(!rule.since||message.publishAt>rule.since);
+   return !rule.disabled&&!rule.optional&&(!rule.since||message.publishAt>rule.since);
   });
   const completed=eligible.filter(p=>p.status==='COMPLETED').length;
   const pending=eligible.filter(p=>p.status==='PENDING').length;
@@ -66,7 +66,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
  }
  async function eligibleForBanner(uid,published){
   const rule=participation(uid,await readParticipation());
-  return !rule.disabled&&(!rule.since||published>rule.since);
+  return !rule.disabled&&!rule.optional&&(!rule.since||published>rule.since);
  }
  async function audience(m,p,localUid){
   if(m.activity&&!await eligibleForBanner(localUid,m.publishAt))return false;
@@ -111,7 +111,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    rows=page.filter(m=>individual(m,uid)&&(!withoutObligations||!m.activity));
    if(rows.some(m=>m.activity)){
     const rule=participation(uid,await readParticipation());
-    rows=rows.filter(m=>!m.activity||!rule.disabled&&(!rule.since||m.publishAt>rule.since));
+    rows=rows.filter(m=>!m.activity||!rule.disabled&&!rule.optional&&(!rule.since||m.publishAt>rule.since));
    }
    const [stored,snapshots]=await Promise.all([personalReceipts(uid,rows),store.getMany('communicationMessageRecipients',rows.map(m=>m.id))]);
    readTimes=rows.map((m,index)=>snapshots[index]?.items?.find(person=>person.uid===uid)?.readAt||stored[index]?.readAt||null);
@@ -206,7 +206,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   readParticipation,
   resolveRecipients:async selection=>{
    const policy=await readParticipation();
-   return (await resolveRecipients(selection)).filter(person=>!isObligationBannerExempt(person.email)&&!participation(person.uid,policy).disabled);
+   return (await resolveRecipients(selection)).filter(person=>!isObligationBannerExempt(person.email)&&!exemptFromObligations(person.uid,policy));
   },
   saveActivity:(input,a)=>saveMessage({
    id:input.id,version:0,message:{
@@ -562,6 +562,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   if(action==='SENT_MESSAGES'&&!communicationSenderRole(a.email))throw fail('COMM_FORBIDDEN',403);
   // Validate authorization before accessing directory, rate records or messages.
   const ownProfile=await profile(a.uid,a.email);a={...a,sourceUid:ownProfile.uid};
+  const scoreAdmin=adminIdentity(a)&&a.email==='wx2064@gmail.com'&&a.faUid===ownProfile.uid;
   if(isObligationBannerExempt(a.email)){
    if(action==='PENDING_ACTIVITIES'&&Object.keys(input).length===0)return {items:[],serverNow:now()};
    if(['VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action))throw fail('COMM_FORBIDDEN',403);
@@ -581,10 +582,10 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
     subject=await store.get('users',id(input.subjectUid));
     if(subject?.uid!==input.subjectUid)throw fail('COMM_FORBIDDEN',403);
    }
-   if(!isEffective(subject)||!canSeeActivityScore(subject.uid,ownProfile.uid))throw fail('COMM_FORBIDDEN',403);
+   if(!isEffective(subject)||!canSeeActivityScore(subject.uid,ownProfile.uid,scoreAdmin))throw fail('COMM_FORBIDDEN',403);
    if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
    const rule=participation(subject.uid,await readParticipation());
-   const items=rule.disabled?[]:await activityRows(subject.uid,Promise.resolve([subject.uid]));
+   const items=rule.disabled||rule.optional?[]:await activityRows(subject.uid,Promise.resolve([subject.uid]));
    return {uid:subject.uid,items:items.map(({uid:_uid,...score})=>score)};
   }
   if(action==='ACTIVITY_RANKING'){
@@ -614,12 +615,12 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    if(verified?.code==='ANE_CURRENT'&&verified.uid===ownProfile.uid&&verified.group===group&&verified.cutoff===cached.cutoff)return response(cached);
    const visibleGroups=input.group?[input.group]:groups;
    const list=Promise.all(visibleGroups.map(group=>store.eligibleRecipients(group))).then(groups=>groups.flat())
-    .then(profiles=>profiles.filter(row=>row.uid===row.id&&canSeeActivityScore(row.uid,ownProfile.uid)&&!participation(row.uid,policy).disabled&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
+    .then(profiles=>profiles.filter(row=>row.uid===row.id&&canSeeActivityScore(row.uid,ownProfile.uid,scoreAdmin&&!personal)&&!participation(row.uid,policy).disabled&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
    const [people,items,native]=await Promise.all([list,activityRows(undefined,list.then(rows=>rows.map(row=>row.uid)),personal),
     personal?(verified?.code==='FK_ACTIVITY_RANKING'?verified:readNative(group)):null]);
    const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:participantDisplayName(row.email,row.displayName?.trim()||'Nome não cadastrado'),
     institutionalGroup:row.institutionalGroup,items:[]}]));
-   for(const {uid,...score} of items)entries.get(uid)?.items.push(score);
+   for(const {uid,...score} of items)if(!participation(uid,policy).optional)entries.get(uid)?.items.push(score);
    if(personal){
     const isolated=privateActivityScore(ownProfile.uid);
     const rows=personalRows(native,[...entries.values()],group,ownProfile.uid,now(),isolated);

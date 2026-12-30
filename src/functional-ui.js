@@ -1,4 +1,4 @@
-import {functionalOnly,participationBlocked,unscoredParticipant} from './activity-eligibility.js';
+import {functionalOnly,participationBlocked,voluntaryParticipant} from './activity-eligibility.js';
 import {attachYearPicker} from './year-picker.js';
 import {formatCalendarDuration,formatDisplayDateTime} from './date-format.js';
 import {mountFunctionalDosimetryImport} from './functional-dosimetry-import.js';
@@ -236,7 +236,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     showOwner(displayName||'Meu perfil');
     showRecognition(ownRecognition);
     paint('<div class="functional-intro-actions" data-fk-intro><button class="secondary-button" type="button" data-fk-open-topics data-progress-summary="functional-topics">Entrar nos tópicos funcionais</button></div>'
-      + '<section class="functional-page" data-fk-topics hidden>'+shortcut('desempenho-atividades',activityButton)+selector+'<div data-fk-sources>' +sourceCards(administrator||effectiveMember&&!unscoredParticipant(uid),responseStatuses,rankingOnly,forms,folderControls)+'</div>'
+      + '<section class="functional-page" data-fk-topics hidden>'+shortcut('desempenho-atividades',activityButton)+selector+'<div data-fk-sources>' +sourceCards(administrator||effectiveMember&&!voluntaryParticipant(uid),responseStatuses,rankingOnly,forms,folderControls)+'</div>'
       + '<p class="functional-status" data-fk-refresh-status role="status">'+ownStatus+'</p>'
       + '</section><dialog class="functional-detail" id="fk-detail" aria-labelledby="fk-detail-title">'
       + '<header><span class="functional-detail-icon" data-fk-detail-icon></span><h2 id="fk-detail-title" tabindex="-1" autofocus></h2><p data-ranking-person-name data-member-name hidden></p></header>'
@@ -353,7 +353,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const host=root.querySelector('[data-fk-sources]');
     if(host){
       const focused = host.ownerDocument?.activeElement?.dataset.fkSource;
-      host.innerHTML=visibleSources?sourceCards(!unscoredParticipant(selection||uid)&&(administrator||effectiveMember||Boolean(selection)),responseStatuses,rankingOnly,forms,folderControls,!selection&&ownSession()?answerable:null):'';
+      host.innerHTML=visibleSources?sourceCards(!voluntaryParticipant(selection||uid)&&(administrator||effectiveMember||Boolean(selection)),responseStatuses,rankingOnly,forms,folderControls,!selection&&ownSession()?answerable:null):'';
       if(focused)host.querySelector('[data-fk-source="'+focused+'"]')?.focus({preventScroll:true});
     }
   }
@@ -371,12 +371,12 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
 
   function hasSource(key) {
     if(rankingOnly)return Boolean(visibleSources)&&key==='dosimetry';
-    return visibleSources&&Object.hasOwn(sourceFolders,key)&&(key!=='performance'||!unscoredParticipant(selection||uid)&&(administrator||effectiveMember||Boolean(selection)))&&
+    return visibleSources&&Object.hasOwn(sourceFolders,key)&&(key!=='performance'||!voluntaryParticipant(selection||uid)&&(administrator||effectiveMember||Boolean(selection)))&&
       (key!=='functionalAssessment'||canOpenFunctionalAssessment());
   }
 
   function canOpenFunctionalAssessment() {
-    if(unscoredParticipant(selection||uid))return false;
+    if(voluntaryParticipant(selection||uid))return false;
     if(administrator&&!selection&&!rankingOnly)return true;
     const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
     return !rankingOnly&&group==='team'||group==='substitute'&&(evaluationEnabled||administrator&&!rankingOnly);
@@ -745,7 +745,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   async function readEvaluationScore(subjectUid, source) {
-    if(!evaluationEnabled||unscoredParticipant(subjectUid))return;
+    if(!evaluationEnabled||voluntaryParticipant(subjectUid))return;
     const revision=++evaluationRevision;
     const isCurrent=()=>ownSession()&&detailDialog.open&&openSource===source&&
       revision===evaluationRevision&&(selection||uid)===subjectUid;
@@ -1291,12 +1291,12 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       name.textContent=person.name;
       name.setAttribute('data-member-group',group);
       name.hidden=false;
-      title.textContent='Atividades pontuadas';
+      title.textContent=voluntaryParticipant(person.uid)?'Extrato privado':'Atividades pontuadas';
       back.textContent='Voltar aos integrantes';
       detailDialog.classList.remove('functional-ranking-list');
       detailDialog.classList.add('functional-ranking-person','functional-activity-banner');
       const summary=Number.isFinite(person.total)
-        ? '<p><strong>'+escapeHtml(pointLabel(person.total))+'</strong> na classificação</p>' : '';
+        ? '<p><strong>'+escapeHtml(pointLabel(person.total))+'</strong> '+(voluntaryParticipant(person.uid)?'em atividades opcionais':'na classificação')+'</p>' : '';
       content.innerHTML=summary+'<p role="status">Carregando atividades…</p>';
       body.scrollTop=0;
       title.focus({preventScroll:true});

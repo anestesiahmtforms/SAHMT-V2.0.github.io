@@ -63,7 +63,7 @@ export async function readOverdueObligationScores(store,uids,serverNow,{readTime
    const deadlineAt=effectiveObligationDueAt(message,undefined,serverNow);
    for(const row of snapshots[i].items){
     const rule=participation(row.uid,policy);
-    if(rule.disabled||rule.since&&message.publishAt<=rule.since)continue;
+    if(rule.disabled||rule.optional||rule.since&&message.publishAt<=rule.since)continue;
     if(row.status==='PENDING'&&(!subjects||subjects.has(row.uid))){
      items.push({uid:row.uid,kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),
       title:activity.title,deadlineAt,completedAt:null,status:'OVERDUE'});
@@ -129,7 +129,7 @@ export function createObligationService({store,source,history,saveActivity,resol
   }
   const rule=['PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action)?
    participation(actor.sourceUid,await readParticipation()):null;
-  if(rule?.disabled){
+  if(rule?.disabled||rule?.optional){
    if(action==='PENDING_ACTIVITIES'&&exact(input,[]))return {items:[],serverNow,participationDisabled:true};
    throw fail('COMM_FORBIDDEN',403);
   }

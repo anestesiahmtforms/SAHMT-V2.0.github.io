@@ -1,4 +1,4 @@
-import {unscoredParticipant} from '../src/activity-eligibility.js';
+import {voluntaryParticipant} from '../src/activity-eligibility.js';
 import {readFePerformance} from '../worker-fe-surveys/performance-read.js';
 import {awardFeParticipation,performanceActive} from '../worker-fe-surveys/performance-award.js';
 import {validateCompleteEpidemiologicalSubmission} from '../src/registration-domain.js';
@@ -43,7 +43,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
         {field:'survey',op:'EQUAL',value:survey},
         {field:'cycle',op:'EQUAL',value:CYCLE}
       ],1000);
-      const completions=records.filter(({record})=>!unscoredParticipant(record?.uid)).map(({id,record,createdAt})=>{
+      const completions=records.filter(({record})=>!voluntaryParticipant(record?.uid)).map(({id,record,createdAt})=>{
         if(!participationValid(record,record?.uid,survey)||!validUid(record.uid)||
           id!==`${record.uid}_${survey}_${CYCLE}`)
           fail('SURVEY_PARTICIPATION_INVALID',503);
@@ -102,7 +102,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
           const profile=typeof uid==='string'&&/^[-A-Za-z0-9_.@+:%]{1,128}$/.test(uid)?await profileStore.get('users',uid):null;
           const group=assignedInstitutionalGroup(assignment,{uid,email});
           let reason;
-          if(unscoredParticipant(uid)||!profile||profile.uid!==uid||profile.email?.trim().toLowerCase()!==email||profile.active!==true||profile.access!==true||!group||!registrationMailboxAllowed(email,input.survey==='epidemiological'?group:null))reason='SOURCE_MEMBER_UNAVAILABLE';
+          if(voluntaryParticipant(uid)||!profile||profile.uid!==uid||profile.email?.trim().toLowerCase()!==email||profile.active!==true||profile.access!==true||!group||!registrationMailboxAllowed(email,input.survey==='epidemiological'?group:null))reason='SOURCE_MEMBER_UNAVAILABLE';
           else{
             const p=await tx.get('surveyParticipation',`${uid}_${input.survey}_${CYCLE}`);
             if(p&&!participationValid(p,uid,input.survey))fail('SURVEY_PARTICIPATION_INVALID',503);
@@ -163,7 +163,7 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
       // commit metadata and infrastructure logs can still correlate the writes.
       tx.create('surveyParticipation',ledgerKey,{uid:identity.uid,survey:input.survey,cycle:CYCLE,completed:true});
       tx.create(kind.responseCollection,response.submission_id,{survey_cycle:CYCLE,survey_version:kind.version,group,answers:response.answers,...(response.stress_rating!==undefined?{stress_rating:response.stress_rating}:{})});
-      if(performanceEnabled&&!unscoredParticipant(identity.uid)&&actorGroup.affiliation==='team')await awardFeParticipation(tx,{uid:identity.uid,survey:input.survey,cycle:CYCLE,at:now()});
+      if(performanceEnabled&&actorGroup.affiliation==='team')await awardFeParticipation(tx,{uid:identity.uid,survey:input.survey,cycle:CYCLE,at:now()});
       if(input.survey==='climate'&&Object.keys(response.comments).length||input.survey==='epidemiological'&&response.comments){const id=uuid();if(!validId(id)||id===response.submission_id)fail('SURVEY_RANDOM_ID_INVALID',503);tx.create(input.survey==='climate'?'climateComments':'epidemiologicalComments',id,{survey_cycle:CYCLE,comments:response.comments});}
       return {accepted:true,alreadyResponded:false};
     });

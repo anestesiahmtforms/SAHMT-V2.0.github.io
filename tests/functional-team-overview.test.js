@@ -1227,3 +1227,34 @@ test('Perfis suspensos ou reativados não recuperam os lançamentos antigos na c
   assert.equal(JSON.parse(fields('functionalPerformanceRuntime/current').teamRows).some(r=>r.uid==='member'),!disabled);
  }
 });
+
+test('FK · atividade voluntária privada só inclui créditos posteriores e preserva a dispensa',()=>{
+ const {env,writes,data}=performanceFixture();
+ const key=participationKey('member'),since=Date.parse('2026-11-24T00:00:00Z');
+ env.fkVoluntaryKey_=id=>id===key;
+ data.participation={[key]:{disabled:false,version:2,since,privateScore:true}};
+ assert.equal(env.fkParticipation_('member',data.participation).evaluationInactive,true);
+ env.syncTeamPerformance_();
+ const fields=kind=>env.decodeFirestoreFields_(writes.find(row=>row.update.name.endsWith('/'+kind)).update.fields);
+ const entries=fields('functionalActivityDetails/member').sections.flatMap(s=>s.entries);
+ assert.ok(entries.length>0);
+ assert.ok(entries.every(row=>row.points>0&&(Number(row.when)||Date.parse(row.when))>since));
+ assert.equal(fields('functionalPerformance/member').total,entries.reduce((sum,r)=>sum+r.points,0));
+ const ranking={rows:JSON.parse(fields('functionalPerformanceRuntime/current').teamRows),totals:[{uid:'member',cents:100}]};
+ for(const viewer of ['member','other']){
+  const visible=env.fkVisibleRanking_(ranking,viewer);
+  assert.equal(visible.rows.some(r=>r.uid==='member'),viewer==='member');
+  assert.equal(env.fkVisibleRanking_(ranking,viewer,true).rows.length,1);
+  assert.equal(visible.totals.length,viewer==='member'?1:0);
+ }
+ const ledger={rows:[],totals:new Map()},totals=new Map([['member',0]]);
+ const at=Date.parse('2026-12-10T12:00Z');
+ const reports=[at-1,at,at+1].map((createdAt,i)=>{
+  const id='00000000-0000-4000-8000-00000000000'+i;
+  return {id,value:{uid:'member',anonymous:false,reportId:id,formId:'F01',createdAt}};
+ });
+ env.fkAddMonthlyOccurrencePoints_(ledger,reports,[],totals,new Map(),at+10,{[key]:{disabled:false,since:at,privateScore:true}});
+ assert.equal(totals.get('member'),10);
+ assert.equal(ledger.rows.length,1);
+ assert.equal(ledger.rows[0].value.occurrenceCount,1);
+});
