@@ -71,6 +71,7 @@ for(const engine of [chromium,webkit])test('ANE · primeiro o rodapé, depois s�
   await page.evaluate(()=>{window.tasks=[];window.dispatchEvent(new Event('sahmt-activities-changed'));});
   await bubble.waitFor({state:'hidden'});
   await host.locator('#mascot').click();
+  await host.locator('#more').click();
   await bubble.getByText('Dica solicitada.').waitFor();
   assert.equal(await page.evaluate(()=>reads),1);
  }finally{await browser.close();}
@@ -141,6 +142,7 @@ for(const engine of [chromium,webkit])test('ANE prioriza o vencimento, repete ap
   await page.clock.runFor(1000);
   assert.equal(await host.locator('#mascot').getAttribute('data-urgent'),null);
   await host.locator('#mascot').evaluate(b=>b.click());
+  await host.locator('#more').click();
   assert.match(await bubble.innerText(),/Confira a data/);
   await page.evaluate(()=>stopAne());
  }finally{await browser.close();}
@@ -207,10 +209,10 @@ for(const engine of [chromium,webkit])test('ANE no cartão, formulário e modal 
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'red');
   assert.ok(await root.locator('#alarm').isVisible());
   assert.equal(await page.evaluate(()=>requests.length),0);
-  assert.equal(await root.locator('#more').textContent(),'+DICAS');
+  assert.equal(await root.locator('#more').textContent(),'Dicas');
   await root.locator('#more').click();
   await root.getByText('Confira a unidade do valor.').waitFor();
-  assert.equal(await root.locator('#more').textContent(),'+DICAS');
+  assert.equal(await root.locator('#more').textContent(),'Dicas');
   assert.equal(await root.locator('#wrap').getAttribute('data-tone'),'blue');
   assert.deepEqual(await page.evaluate(()=>requests),[{topic:'labels',issue:'range'}]);
   assert.equal(await page.inputValue('input'),'-733');
@@ -368,6 +370,7 @@ for(const engine of [chromium,webkit])test('ANE · prévia privada na Home, sem 
    }
    await page.evaluate(()=>window.startCase('team',true));
    await root.locator('#mascot').click();
+  await root.locator('#more').click();
    assert.equal(await root.locator('#status').isVisible(),false);
    for(const [key,color,pattern] of [['preview','red',/45%/],['pending','yellow',/Prazo vencido.*Vence em até 48 h/s],['done','green',/Parabéns/]]){
     await root.locator('#'+key).click();
@@ -455,6 +458,7 @@ for(const engine of [chromium,webkit])test('ANE · resumo local, dicas alternada
    });
    const root=page.locator('[data-luna]');
    await root.locator('#mascot').click();
+  await root.locator('#more').click();
    assert.equal(await root.locator('#mute').count(),0);
    await root.locator('#more').click();
    assert.match(await root.locator('p').first().textContent(),/1 registro/);
@@ -509,6 +513,7 @@ for(const engine of [chromium,webkit])test('ANE · convite privado usa o alerta 
   const root=page.locator('dialog [data-luna]');
   for(const selector of ['#personal button','#invite','#invite']){
    await root.locator('#mascot').click();
+  await root.locator('#more').click();
    await root.locator('#preview').click();
    await root.locator('#test-invitation').click();
    await root.getByRole('button',{name:'Vamos fazer agora?'}).waitFor();
@@ -561,7 +566,7 @@ for(const engine of [chromium,webkit])test('ANE · a prévia particular usa só 
   await page.clock.runFor(2000);
   assert.equal(await page.evaluate(()=>checks),0);
   for(const action of ['#close','#invite','#personal button:first-child']){
-   await click('#mascot');await click('#preview');await click('#test-occurrences');
+   await click('#mascot');await click('#more');await click('#preview');await click('#test-occurrences');
    await page.clock.runFor(2600);
    assert.equal(await host.locator('#personal button').count(),2);
    assert.match(await host.locator('#bubble').innerText(),/Teste privado.*Prioridade.*ocorrências.*Sem pontuação.*GRA1C 001.*31\/12\/2026.*GRA4 002/s);
@@ -623,6 +628,7 @@ for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o
   await page.clock.runFor(1600);
   assert.ok(await bubble.isHidden());
   await page.locator('[data-luna] #mascot').evaluate(b=>b.click());
+  await page.locator('[data-luna]').locator('#more').click();
   assert.ok(await bubble.isVisible());
   assert.match(await bubble.locator('p').textContent(),/Confira a estação/);
   await page.clock.runFor(120000);
@@ -652,6 +658,7 @@ for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorr�
   });
   const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
   await host.locator('#mascot').click();
+  await host.locator('#more').click();
   await bubble.waitFor();
   const lines=[];
   for(let i=0;i<7;i++){
@@ -667,11 +674,13 @@ for(const engine of [chromium,webkit])test('ANE · registro e análise de ocorr�
   });
   await host.locator('#mascot[aria-label*="Análise de ocorrências"]').waitFor();
   await host.locator('#mascot').click();
+  await host.locator('#more').click();
   await bubble.waitFor();
   assert.match(await bubble.innerText(),/Qual medida.*priorizaria/);
   await page.evaluate(()=>document.querySelector('dialog').showModal());
   await page.locator('dialog [data-luna]').waitFor();
   await host.locator('#mascot').click();
+  await host.locator('#more').click();
   await host.locator('#more').click();
   assert.match(await bubble.innerText(),/compromisso pessoal/);
   await host.locator('#more').click();
@@ -695,6 +704,7 @@ for(const engine of [chromium,webkit])test('ANE · Escala Diária orienta a equi
   });
   const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
   await host.locator('#mascot').click();
+  await host.locator('#more').click();
   await bubble.waitFor();
   const lines=[];
   for(let i=0;i<12;i++){
@@ -708,6 +718,7 @@ for(const engine of [chromium,webkit])test('ANE · Escala Diária orienta a equi
   assert.equal(await page.locator('#schedule-date').inputValue(),'2026-11-18');
   await page.evaluate(()=>{stopA();window.stopA=openA('year-end-schedule');});
   await host.locator('#mascot').click();
+  await host.locator('#more').click();
   assert.doesNotMatch(await bubble.innerText(),/toque em Hoje|Anterior e Próximo/);
  }finally{await browser.close();}
 });
@@ -835,6 +846,7 @@ for(const engine of [chromium,webkit])test('ANE ocupa a margem superior ou infer
  const root=page.locator('dialog [data-luna]');
  await root.waitFor();
  if(!await root.locator('#bubble').isVisible())await root.locator('#mascot').click();
+  await root.locator('#more').click();
  const outside=async side=>page.waitForFunction(side=>{
   const d=document.querySelector('dialog'),box=d.getBoundingClientRect(),s=d.querySelector('[data-luna]').shadowRoot;
   const icon=s.querySelector('#mascot').getBoundingClientRect();

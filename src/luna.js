@@ -191,7 +191,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   cancelFlight();position();flight=letters(host,target);
  }
  const messages=new MutationObserver(()=>{
-  if(!panel.hasAttribute('data-search'))composeMessage(find('#activity-body'));
+  if(!panel.hasAttribute('data-menu')&&!panel.hasAttribute('data-search'))composeMessage(find('#activity-body'));
  });
  messages.observe(panel,{subtree:true,childList:true,characterData:true});
  signal.addEventListener('abort',()=>messages.disconnect(),{once:true});
@@ -407,10 +407,10 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
      document.activeElement?.matches('input,textarea,select')||document.querySelector('[data-obligation-banner][data-blocking=true]'))return;
    prefs.seen.add(stamp);
   }
-  close(!!trial&&!!pending);tone(color);find('header').textContent=trial?'ANE · Teste privado':example?'ANE · Prévia privada':pending?'ANE · Atividades pendentes':'ANE · Minha situação';
+  close(!!trial&&!!pending);tone(color);find('header').textContent=trial?'ANE · Teste privado':example?'ANE · Prévia privada':pending?'ANE · Atividades pendentes':'ANE · Minhas Pendências';
   if(personalView){
    panel.dataset.queue='';
-   panel.setAttribute('aria-label','Minha situação');
+   panel.setAttribute('aria-label','Minhas Pendências');
    find('#activity-body').scrollTop=0;
   }
   if(pending&&!trial){
@@ -501,7 +501,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   if(!valid()||!available())return;
   const data=personal?.();
   if(!data){
-   close();tone('blue');find('header').textContent='ANE · Minha situação';
+   close();tone('blue');find('header').textContent='ANE · Minhas Pendências';
    find('p').textContent='A consulta não está disponível para o perfil atual.';
    status.hidden=more.hidden=review.hidden=true;
    panel.hidden=false;mascot.setAttribute('aria-expanded','true');position();return;
@@ -563,7 +563,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  function schedulePersonal(){
   scheduleInvitations();
   if(!personal||!valid()||!available())return;
-  if(!panel.hidden&&find('header').textContent==='ANE · Minha situação'){
+  if(!panel.hidden&&find('header').textContent==='ANE · Minhas Pendências'){
    const data=mine();
    const next=data&&situation({...data,onlyTasks:true});
    if(!next)close();
@@ -576,6 +576,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  function close(keepTrial=false){
   bankJob?.abort();bankJob=null;bankReady=null;bank=null;
   maintenanceJob?.abort();maintenanceJob=null;
+  delete panel.dataset.menu;
   delete panel.dataset.maintenance;
   clearSearch?.();delete panel.dataset.search;find('#search').hidden=true;
   delete panel.dataset.queue;delete panel.dataset.finished;
@@ -584,7 +585,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   summary.hidden=true;summary.disabled=false;summarized=false;offset=0;
   if(examples){examples.hidden=true;preview.hidden=true;}
   clearTimeout(invitations);
-  status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;invite.hidden=true;invite.onclick=null;
+  status.disabled=false;status.textContent='Minhas Pendências';details.replaceChildren();details.hidden=true;invite.hidden=true;invite.onclick=null;
   cancelFlight();autoStatus=false;query?.abort();query=null;
   if(topic)tone(mascot.hasAttribute('data-urgent')?'yellow':'green');
   panel.hidden=true;field=null;mascot.setAttribute('aria-expanded','false');more.disabled=false;more.textContent=moreLabel;
@@ -636,7 +637,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   tone(manual?'blue':code==='tip'?'green':['required','year'].includes(code)?'yellow':'red');
   find('p').textContent=!enabled?'O assessor está desativado para a equipe.':code==='tip'?(request?'Consultando dicas…':reminders[0]||topics[topic][1]):guidance(code,target);
   if(alerts){
-   // +DICAS starts with the local rotation instead of repeating the maintenance summary.
+   // Dicas starts with the local rotation instead of repeating the maintenance summary.
    summarized=true;summary.hidden=!readSummary;
    reminders.unshift('');
    const title=alerts.length?'ANE · Manutenções vencidas':'ANE · Verifique a manutenção';
@@ -847,7 +848,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  document.addEventListener('indicator-updated',()=>{void discover(!panel.hidden);schedulePersonal();},{signal});
  for(const event of ['communication:activity-completed','html-training-score-updated','sahmt-activities-changed','online'])window.addEventListener(event,()=>{
   if((event==='online'||event==='sahmt-activities-changed')&&homeScreen()&&!document.hidden&&!trial)reloadHomeOccurrences?.();
-  void discover(!panel.hidden&&find('header').textContent==='ANE · Minha situação');schedulePersonal();
+  void discover(!panel.hidden&&find('header').textContent==='ANE · Minhas Pendências');schedulePersonal();
  },{signal});
  window.addEventListener('resize',()=>{cancelFlight();position();},{signal});
  window.visualViewport?.addEventListener('scroll',position,{signal});
@@ -863,11 +864,29 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   if(pending)repeatLater();
   if(wasMaintenance||homeScreen()||priorities().length)scheduleInvitations();
  }
- mascot.onclick=()=>{if(panel.hidden)show('tip',null,true);else dismiss();};
+ function openMenu(){
+  if(!valid()||document.hidden||!host.isConnected)return;
+  close();
+  const enabled=available();
+  panel.dataset.menu='';
+  panel.setAttribute('aria-label','Menu da ANE');
+  tone('blue');find('header').textContent='ANE';
+  find('p').replaceChildren();
+  find('#search').hidden=!search||!enabled;
+  status.hidden=!enabled||!personal?.();
+  review.hidden=true;
+  more.hidden=!enabled;
+  if(!enabled){
+   delete panel.dataset.menu;
+   find('p').textContent='O assessor está desativado para a equipe.';
+  }
+  panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
+ }
+ mascot.onclick=()=>{if(panel.hidden)openMenu();else dismiss();};
  find('#close').onclick=()=>{dismiss();mascot.focus();};
  review.onclick=()=>{if(field?.isConnected)field.focus();};
  more.onclick=()=>{
-  if(find('header').textContent==='ANE · Atividades pendentes')return show('tip',null,true);
+  if(panel.hasAttribute('data-menu')||find('header').textContent==='ANE · Atividades pendentes')return show('tip',null,true);
   void ask();
  };
  summary.onclick=()=>ask(true);

@@ -30,10 +30,10 @@ export const issues=Object.freeze({
 
 // Independent of the optional remote tip. Keep all record values on this device.
 export const extraTips={
- home:['Você pode me arrastar para outro canto. Para fechar o balão, toque no X ou na seringa.','Toque em +DICAS para ver outras orientações sobre a tela em que você está.'],
- checklist:['Toque em +DICAS para ver quais arsenais ainda estão sem checagem confirmada e quem está escalado para a conferência.','Se sua checagem ainda não apareceu, confira a conexão e consulte o relatório do dia antes de repetir o registro.'],
+ home:['Você pode me arrastar para outro canto. Para fechar o balão, toque no X ou na seringa.','Toque em Dicas para ver outras orientações sobre a tela em que você está.'],
+ checklist:['Toque em Dicas para ver quais arsenais ainda estão sem checagem confirmada e quem está escalado para a conferência.','Se sua checagem ainda não apareceu, confira a conexão e consulte o relatório do dia antes de repetir o registro.'],
  schedule:['Confira o dia selecionado antes de consultar sua escala. O resumo do Checklist mostra quem está escalado hoje.','Se a sua sigla aparecer mais de uma vez, confira o horário e o local de cada turno.'],
- labels:['No relatório de Etiquetas, escolha o mês e toque em +DICAS para conferir os totais do período.','Se uma etiqueta estiver aguardando sincronização, veja se o envio foi confirmado no histórico antes de registrá-la outra vez.'],
+ labels:['No relatório de Etiquetas, escolha o mês e toque em Dicas para conferir os totais do período.','Se uma etiqueta estiver aguardando sincronização, veja se o envio foi confirmado no histórico antes de registrá-la outra vez.'],
  events:['Antes de confirmar presença, veja se o evento coincide com seu turno.','Para localizar um registro, confira se o mês selecionado é o mesmo em que o evento ocorreu.'],
  occurrences:['Para acompanhar um relato, procure o mês em que você o registrou no app.','Antes de enviar, releia o relato e retire informações que possam identificar pacientes.'],
  gra:['Na hora de escolher uma ação, pense em qual delas ajudaria mais na situação descrita.','No seu compromisso, conte em que momento da rotina você vai agir de forma diferente.'],

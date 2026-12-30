@@ -45,7 +45,8 @@ for(const engine of [chromium,webkit])test('Pesquisa · '+engine.name(),async()=
    });
   };
   await host.locator('#mascot').click();
-  await checkBurst('#activity-body');
+  assert.ok(await host.locator('#activity-body').isHidden());
+  assert.equal(await host.locator('.jet').count(),0);
   await host.locator('#more').click();
   await checkBurst('#activity-body');
   await host.locator('#search').click();

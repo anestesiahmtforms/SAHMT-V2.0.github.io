@@ -76,7 +76,7 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
     const status=page.locator('[data-luna] #status');
     assert.ok(await status.isVisible());
     await status.evaluate(b=>b.click());
-    assert.match(await page.locator('[data-luna] #bubble').innerText(),/Minha situação/);
+    assert.match(await page.locator('[data-luna] #bubble').innerText(),/Minhas Pendências/);
    }
    const pending=links.filter({hasText:'GRA1C'});
    assert.equal(await pending.count(),1,group);

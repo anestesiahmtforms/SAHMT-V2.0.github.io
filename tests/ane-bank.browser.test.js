@@ -47,6 +47,7 @@ test('Banco da ANE · cadastro, edição, rotação e exclusão no celular e com
      request:({topic})=>window.bank({op:'list',topic})});
    });
    await page.locator('#mascot').evaluate(el=>el.click());
+   await page.locator('#more').click();
    await page.locator('#bubble').getByText('Confira a data da etiqueta.').waitFor();
    await page.evaluate(()=>window.stopAne());
    await page.click('[data-fi-ane]');
