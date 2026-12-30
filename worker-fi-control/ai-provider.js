@@ -61,7 +61,7 @@ export function createOpenAIProvider({apiKey,fetchImpl=fetch,timeoutMs=30000}={}
   const serialized=JSON.stringify(body);
   if(new TextEncoder().encode(serialized).length>(extract?7010000:gra?350000:48000))throw Error('PROVIDER_INPUT_TOO_LARGE');
   let response;
-  try {response=await fetchImpl('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},body:serialized,redirect:'manual',signal:AbortSignal.timeout(Math.min(Math.max(timeoutMs,1000),60000))});}catch{throw Error('PROVIDER_UNAVAILABLE');}
+  try {response=await fetchImpl('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},body:serialized,redirect:'manual',signal:AbortSignal.timeout(Math.min(Math.max(input.kind==='quality'&&input.id==='relatorios-trimestrais'?60000:timeoutMs,1000),60000))});}catch{throw Error('PROVIDER_UNAVAILABLE');}
   if(!response.ok)throw Error('PROVIDER_UNAVAILABLE');
   let payload;try{payload=await boundedJson(response,262144);}catch{throw Error('PROVIDER_RESPONSE_INVALID');}
   const usage=payload.usage?{inputTokens:payload.usage.input_tokens,outputTokens:payload.usage.output_tokens}:undefined;

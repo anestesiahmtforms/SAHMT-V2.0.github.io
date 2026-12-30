@@ -92,3 +92,15 @@ test('Agrupamentos, propostas, planos e resultados não expõem os relatos',asyn
  assert.match(b.note2,/medicamentos/);
  assert.doesNotMatch(JSON.stringify(b),/sigilos|sem aprovação/);
 });
+
+import {safetyEvidence} from '../worker-fi-control/safety-evidence.js';
+test('Gráficos de menções não somam rascunhos nem preenchem meses vazios',()=>{
+ const data=Object.fromEntries(Object.keys(fields).map(k=>[k,'']));
+ Object.assign(data,{name0:'Incidentes',b0:'4',c0:'5',note0:'Incidentes assistenciais · 9 registros em 9 análises por mês de registro. Temas mencionados nas análises: comunicação entre equipes (7), equipamentos e monitorização (4).\nNão conformidades · 5 registros em 3 análises por mês de registro. Temas mencionados nas análises: tempo de atendimento (2).\nNão conformidades · 2026-12 · 7 rascunhos para revisar (9 registros).'});
+ const measured=()=>safetyEvidence({q:4,year:2026},data).blocks.filter(b=>b.rows).map(b=>b.rows.map(r=>r.value));
+ assert.deepEqual(measured(),[[4,5],[7,4],[2]]);
+ data.a0='0';
+ assert.deepEqual(measured()[0],[0,4,5]);
+ data.b0='-1';
+ assert.throws(measured,/SURVEY_DOCUMENT_INVALID/);
+});

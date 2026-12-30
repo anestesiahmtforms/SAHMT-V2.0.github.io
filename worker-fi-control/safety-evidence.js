@@ -27,6 +27,15 @@ export function safetyEvidence(item,d){
   blocks.push({type:'bars',series,base,unit,rows,text:series+' · '+base,scale:unit==='%'?100:Math.max(1,...rows.map(r=>r.value))});
  });
  if(!goals.length)invalid();
+ // Only parse complete summaries matching the aggregate format produced by safetyNotes.
+ for(const m of d.note0.matchAll(/(?:^|\s)(Incidentes assistenciais|Não conformidades) · (\d+) registros em (\d+) análises por mês de registro\. Temas mencionados nas análises: ([^.]+)\./gu)){
+  const [,title,total,n,summary]=m;
+  const terms=summary.split(', ').map(t=>/^([\p{L} /-]{2,90}) \((\d+)\)$/u.exec(t));
+  if(!terms.length||terms.length>20||+n<1||+n>+total||+total>1e9||terms.some(t=>!t||+t[2]>+n))continue;
+  const rows=terms.map(([,label,v])=>({label,value:+v,display:v+' '+(+v===1?'menção':'menções')}));
+  const series=title+' · temas mencionados',base=total+' registros em '+n+' análises por mês de registro. Uma análise pode citar vários temas.';
+  blocks.push({type:'bars',series,base,unit:'menções',rows,text:series+' · '+base,scale:Math.max(1,...rows.map(r=>r.value))});
+ }
  const add=(title,value)=>{if(value?.trim())blocks.push({type:'p',text:title+' · '+value.trim()});};
  add('Acompanhamento anterior',[d.carry,d.followup].filter(Boolean).join(' '));
  quarter.forEach((month,j)=>{
