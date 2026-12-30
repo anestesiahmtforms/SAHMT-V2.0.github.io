@@ -326,7 +326,7 @@ for(const engine of [chromium,webkit])test('ANE · minha situação e abertura d
   });
   const root=page.locator('[data-luna]');
   const button=root.locator('#mascot');
-  for(const color of ['green','yellow','red']){
+  for(const color of ['green','yellow']){
    await button.click();
    await page.locator('[data-luna] #status').click();
    assert.equal(await page.locator('[data-luna] #wrap').getAttribute('data-tone'),color);
@@ -334,7 +334,7 @@ for(const engine of [chromium,webkit])test('ANE · minha situação e abertura d
    if(color==='yellow'){
     await page.locator('[data-luna] #personal button').click();
     assert.ok(await page.evaluate(()=>window.opened));
-    await page.evaluate(()=>mine.score.points=59);
+
    }else{
     await page.locator('[data-luna] #close').click();
     await page.evaluate(()=>mine.items=[{id:'abc',dueAt:Date.now(),title:'Atividade',late:true,open:()=>window.opened=true}]);
@@ -399,7 +399,7 @@ for(const engine of [chromium,webkit])test('ANE · balão permanece até tocar n
    await page.evaluate(route=>{
     window.stopCase?.();
     window.stopCase=Luna.mountLuna({uid:'test',mode:'team',route,active:()=>true,available:()=>true,
-     personal:()=>({items:[{title:'Treinamento da equipe',id:'a1',dueAt:Date.now()+86400000,remaining:86400000,late:false}],score:{points:10,maximum:40}})});
+     personal:()=>({items:[{title:'Treinamento da equipe',id:'a1',dueAt:Date.now()+86400000,remaining:86400000,late:false,open:route==='home'?()=>{}:null}]})});
    },route);
    await page.clock.runFor(route==='home'?4600:1600);
    if(route==='labels'){

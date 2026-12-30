@@ -68,7 +68,7 @@ function issueFor(el){
  }
  if(el.closest('.sahmt-year-alert'))return 'year';
 }
-export function mountLuna({uid,mode,route,active,available,controls,search,activitySession,activityScope,returnHome,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,readScore,previewAllowed,previewActivity,previewOccurrences}){
+export function mountLuna({uid,mode,route,active,available,controls,search,activitySession,activityScope,returnHome,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,previewAllowed,previewActivity,previewOccurrences}){
  const key=uid+'|'+mode;
  if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map(),positions:new Map()});
  const prefs=sessions.get(key);
@@ -196,9 +196,9 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  messages.observe(panel,{subtree:true,childList:true,characterData:true});
  signal.addEventListener('abort',()=>messages.disconnect(),{once:true});
  const details=find('#personal'),status=find('#status'),invite=find('#invite');
- let reminder,checking,homeRead=false,invitations,autoStatus=false,repeatTimer;
+ let invitations,autoStatus=false,repeatTimer;
  let discovered=[],lookup,maintenanceJob,checkedMaintenance=false,deadlineTimer,discovering=false;
- let incomplete=!!readActivities,scoreJob;
+ let incomplete=!!readActivities;
  const homeScreen=()=>route==='home'&&current===document.body;
  const shownInvitations=new Set();
  const clearSearch=search&&attachSearch({find,search,composeMessage,valid:()=>valid()&&available(),close,position,
@@ -390,8 +390,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   const snapshot=example?exampleSituation(example):valid()&&available()&&mine();
   if(!snapshot||document.hidden||!host.isConnected)return;
   const personalView=!automatic&&!example&&!pending&&!trial;
-  const activeCheck=personalView&&checking;
-  const state=situation(pending?{...snapshot,items:pending}:{...snapshot,checkingScore:!!activeCheck});
+  const state=situation({...snapshot,items:pending||snapshot.items,onlyTasks:!example});
   const {tone:color,text,rows}=pending&&state.tone!=='red'?{
    tone:'yellow',text:pending.length===1?'Você tem uma atividade pendente.':'Você tem '+pending.length+' atividades pendentes.',
    rows:state.rows
@@ -403,13 +402,11 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
      document.activeElement?.matches('input,textarea,select')||document.querySelector('[data-obligation-banner][data-blocking=true]'))return;
    prefs.seen.add(stamp);
   }
-  close(!!trial&&!!pending,activeCheck);tone(color);find('header').textContent=trial?'ANE · Teste privado':example?'ANE · Prévia privada':pending?'ANE · Atividades pendentes':'ANE · Minha situação';
+  close(!!trial&&!!pending);tone(color);find('header').textContent=trial?'ANE · Teste privado':example?'ANE · Prévia privada':pending?'ANE · Atividades pendentes':'ANE · Minha situação';
   if(personalView){
    panel.dataset.queue='';
    panel.setAttribute('aria-label','Minha situação');
    find('#activity-body').scrollTop=0;
-   find('#personal-score').hidden=false;
-   find('#personal-score div').textContent=state.performanceText;
   }
   if(pending&&!trial){
    panel.dataset.queue='';
@@ -488,34 +485,15 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    details.append(b);
   }
   review.hidden=true;more.hidden=urgent||!pending||!!trial;
-  const retry=!trial&&!example&&(homeScreen()&&snapshot.partial||!snapshot.score&&readScore||snapshot.items?.some(r=>r.unavailable));
+  const retry=!trial&&!example&&(snapshot.partial||snapshot.items?.some(r=>r.unavailable));
   status.hidden=snapshot.onlyGra||(!pending&&!retry)||!!trial;
-  if(activeCheck){
-   status.hidden=false;status.disabled=true;status.textContent='Atualizando pontuação…';
-  }else if(retry&&!pending)status.textContent='Conferir pendências e pontos';
+  if(retry&&!pending)status.textContent='Atualizar pend\u00eancias';
   autoStatus=automatic&&!pending&&homeScreen();
   panel.hidden=false;panel.scrollTop=0;mascot.setAttribute('aria-expanded','true');position();
-  if(pending&&!trial&&!snapshot.onlyGra&&homeScreen()&&!snapshot.score&&readScore&&!homeRead&&Date.now()-(prefs.checked||0)>60000){
-   homeRead=true;prefs.checked=Date.now();
-   void checkScore().then(()=>{if(valid()&&available()&&!document.hidden)scheduleInvitations();});
-  }
  }
- async function checkScore(){
-  if(scoreJob)return scoreJob.promise;
-  const job=scoreJob=new AbortController();
-  const timeout=setTimeout(()=>job.abort(),35000);
-  job.promise=Promise.race([
-   Promise.resolve().then(()=>readScore(job.signal)),
-   new Promise(resolve=>job.signal.addEventListener('abort',()=>resolve(),{once:true}))
-  ]).catch(()=>{}).finally(()=>{
-   clearTimeout(timeout);
-   if(scoreJob===job)scoreJob=null;
-  });
-  return job.promise;
- }
- status.onclick=async()=>{
+ status.onclick=()=>{
   autoStatus=false;
-  if(!valid()||!available()||checking)return;
+  if(!valid()||!available())return;
   const data=personal?.();
   if(!data){
    close();tone('blue');find('header').textContent='ANE · Minha situação';
@@ -524,19 +502,11 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    panel.hidden=false;mascot.setAttribute('aria-expanded','true');position();return;
   }
   const retry=mine()?.partial||data.items?.some(row=>row.unavailable);
-  const job=!data.score&&readScore?new AbortController():null;
-  checking=job;
   displayStatus();
   if(retry){
    try{void Promise.resolve(retrySources?.()).catch(()=>{});}catch{}
    if(!homeScreen()&&!lookup?.full||!discovering&&incomplete)void discover(true);
   }
-  if(!job||checking!==job)return;
-  homeRead=true;
-  await checkScore();
-  if(checking!==job)return;
-  checking=null;status.disabled=false;status.textContent='Minha situação';
-  if(valid()&&available()&&!panel.hidden&&!document.hidden)displayStatus();
  };
  function scheduleInvitations(){
   clearTimeout(invitations);
@@ -546,7 +516,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    if(waitForFooter())return;
    const snapshot=mine();
    const items=snapshot?.items?.filter(actionable)||[];
-   const alert=situation({...snapshot,items}),rows=alert.rows;
+   const alert=situation({...snapshot,items,onlyTasks:true}),rows=alert.rows;
    clearTimeout(deadlineTimer);
    if(!trial){
     // Re-evaluate the next change of urgency locally, without polling the services.
@@ -590,43 +560,25 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   if(!personal||!valid()||!available())return;
   if(!panel.hidden&&find('header').textContent==='ANE · Minha situação'){
    const data=mine();
-   const next=data&&situation({...data,checkingScore:!!checking});
+   const next=data&&situation({...data,onlyTasks:true});
    if(!next)close();
-   else if(next.activityText!==find('p').textContent||next.performanceText!==find('#personal-score div').textContent||
+   else if(next.activityText!==find('p').textContent||
      next.rows.length!==details.children.length||next.rows.some((r,i)=>details.children[i]?.dataset.id!==String(r.id)||
       details.children[i]?.dataset.state!==JSON.stringify([r.label,r.progress,!!actionable(r)])))displayStatus();
   }
-  if(!(route==='home'&&current===document.body||topic==='performance')||reminder)return;
-  reminder=setTimeout(async()=>{
-   reminder=null;
-   if(!valid()||!available()||document.hidden||checking||trial)return;
-   if(!panel.hidden&&find('header').textContent!=='ANE · Atividades pendentes')return;
-   const data=mine();
-   if(!data||data.onlyGra)return;
-   if(!homeRead&&route==='home'&&current===document.body&&!data.score&&readScore&&Date.now()-(prefs.checked||0)>60000){
-    homeRead=true;
-    prefs.checked=Date.now();
-    await checkScore();
-    if(!valid()||!available()||document.hidden)return;
-    scheduleInvitations();
-   }
-   if(!discovering)displayStatus(true);
-  },topic==='performance'?850:4600);
  }
  window.addEventListener('sahmt-deadlines-changed',schedulePersonal,{signal});
- function close(keepTrial=false,retainCheck=false){
+ function close(keepTrial=false){
   bankJob?.abort();bankJob=null;bankReady=null;bank=null;
   maintenanceJob?.abort();maintenanceJob=null;
   delete panel.dataset.maintenance;
   clearSearch?.();delete panel.dataset.search;find('#search').hidden=true;
   delete panel.dataset.queue;delete panel.dataset.finished;
-  find('#personal-score').hidden=true;find('#personal-score div').textContent='';
   panel.setAttribute('aria-label','Dica da ANE');
   if(keepTrial!==true)stopTrial();
   summary.hidden=true;summary.disabled=false;summarized=false;offset=0;
   if(examples){examples.hidden=true;preview.hidden=true;}
-  clearTimeout(invitations);clearTimeout(reminder);reminder=null;
-  if(!retainCheck){checking?.abort();checking=null;}
+  clearTimeout(invitations);
   status.disabled=false;status.textContent='Minha situação';details.replaceChildren();details.hidden=true;invite.hidden=true;invite.onclick=null;
   cancelFlight();autoStatus=false;query?.abort();query=null;
   if(topic)tone(mascot.hasAttribute('data-urgent')?'yellow':'green');
@@ -857,7 +809,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   resetExpression();
   clearTimeout(repeatTimer);
   clearTimeout(deadlineTimer);clearTimeout(footerTimer);
-  scoreJob?.abort();lookup?.abort();close();controller.abort();observer.disconnect();resizeBanner.disconnect();cancelAnimationFrame(raf);host.remove();
+  lookup?.abort();close();controller.abort();observer.disconnect();resizeBanner.disconnect();cancelAnimationFrame(raf);host.remove();
  }
  const observer=new MutationObserver(changes=>{
   if(changes.some(pendingChange))scheduleInvitations();
@@ -878,7 +830,6 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
     shownInvitations.clear();
     weekly();
     if(!trial){
-     if(!personal?.()?.score)homeRead=false;
      reloadHomeOccurrences?.();
      void discover();
     }
@@ -888,21 +839,9 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   }
  },{signal});
  document.addEventListener('focusout',scheduleInvitations,{signal});
- let refreshTimer;
- function refreshAfterCredit(){
-  clearTimeout(refreshTimer);
-  refreshTimer=setTimeout(async()=>{
-   if(!valid()||!available()||document.hidden||!readScore||!personal?.()||personal().score||trial)return;
-   await checkScore();
-   if(valid()&&available()&&!document.hidden)schedulePersonal();
-  },900);
- }
- signal.addEventListener('abort',()=>clearTimeout(refreshTimer),{once:true});
- document.addEventListener('indicator-updated',refreshAfterCredit,{signal});
+ document.addEventListener('indicator-updated',()=>{void discover(!panel.hidden);schedulePersonal();},{signal});
  for(const event of ['communication:activity-completed','html-training-score-updated','sahmt-activities-changed','online'])window.addEventListener(event,()=>{
-  scoreJob?.abort();scoreJob=null;homeRead=false;prefs.checked=0;
   if((event==='online'||event==='sahmt-activities-changed')&&homeScreen()&&!document.hidden&&!trial)reloadHomeOccurrences?.();
-  if(event!=='online')refreshAfterCredit();
   void discover(!panel.hidden&&find('header').textContent==='ANE · Minha situação');schedulePersonal();
  },{signal});
  window.addEventListener('resize',()=>{cancelFlight();position();},{signal});

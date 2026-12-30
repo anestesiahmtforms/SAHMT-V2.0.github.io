@@ -183,9 +183,11 @@ export function mountGraFinalDocumentTools(host,{entry,repository,uid,current,re
 
 export function graDeadlineLabel(ms){return Number.isFinite(ms)&&ms>0?formatDisplayDateTime(ms):'';}
 
-export function mountGraManagerAccess(host,{repository,uid,current}) {
-  host.innerHTML='<button class="secondary-button" type="button">ACESSO DE GESTORES ÀS GRAs</button>'+
+export function mountGraManagerAccess(host,{repository,uid,current,onParticipation}) {
+  host.innerHTML='<div class="gra-team-actions"><button class="secondary-button" type="button">ACESSO DE GESTORES ÀS GRAs</button>'+
+    '<button type="button" class="secondary-button" data-team-stats>Participação da Equipe</button></div>'+
     '<div data-access-form></div><p role="status"></p>';
+  host.querySelector('[data-team-stats]').onclick=onParticipation;
   const open=host.querySelector('button'),box=host.querySelector('[data-access-form]'),status=host.querySelector('[role=status]');
   open.onclick=async()=>{
     open.disabled=true;

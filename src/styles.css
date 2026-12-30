@@ -2362,6 +2362,27 @@ html:has(.app-shell--labels),body:has(.app-shell--labels){overflow:hidden;oversc
 .occurrence-result-actions{display:flex;flex-wrap:wrap;gap:8px}
 .occurrence-result-actions>button{flex:1 1 auto;min-height:44px}
 .occurrence-followup :is([data-gra-group-tools],[data-gra-access],[data-gra-final-tools]):not(:empty){margin-top:16px}
+.gra-team-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
+.occurrence-dialog .gra-team-actions button{font-size:clamp(12px,2.9vw,15px);height:auto;min-height:52px;width:100%;white-space:normal;margin:0;padding:10px 6px}
+.gra-team-stats{text-align:center;color:#123753;display:grid;gap:15px;width:100%;container-type:inline-size}
+.gra-team-stats h4{margin:0;padding:10px;color:white;border-radius:14px;background:linear-gradient(115deg,#103453,#006966);font-size:16px}
+.gra-team-stats p{font-size:14px;line-height:1.4;margin:6px auto 10px}
+.gra-key,.gra-key span{display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:700;flex-wrap:wrap}
+.gra-key{gap:14px}
+.gra-key span:before{content:'';border-radius:50%;width:12px;height:12px;background:#00786f}
+.gra-key span+span:before{background:#d7e3ed;box-shadow:inset 0 0 0 1px #aac3d4}
+.gra-pies{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.gra-pies article{display:grid;place-items:center;gap:7px;border:1px solid #bdd7e5;background:#f5faff;padding:12px 5px;border-radius:15px}
+.gra-pies strong,.gra-pies small,.gra-pies b{display:block;font-size:14px}
+.gra-pies b{color:#00665e;font-size:22px}
+.gra-pies small{font-size:12px}
+.gra-pie{width:86px;aspect-ratio:1;border-radius:50%;background:conic-gradient(#00786f var(--slice),#d7e3ed 0);box-shadow:0 0 0 3px white,0 2px 8px #12375330}
+.gra-team-stats button{justify-self:center}
+@container (max-width:455px){
+ .gra-pies{grid-template-columns:1fr}
+ .gra-pies article{grid-template-columns:30% 1fr;text-align:left;justify-items:start;padding:9px 12px}
+ .gra-pie{width:min(64px,100%);justify-self:center}
+}
 .occurrence-dialog [data-word-review] article{margin-top:14px;padding:14px;border:1px solid #bfd0d9;border-radius:12px;background:#f8fcff}
 .occurrence-dialog [data-word-review] h4{margin-top:0}
 .occurrence-dialog :is([data-gra-group-tools],[data-gra-access],[data-gra-final-tools],[data-preparation-word]) p[role="status"]:empty{display:none}

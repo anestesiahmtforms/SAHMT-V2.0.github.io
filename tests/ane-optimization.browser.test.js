@@ -33,8 +33,8 @@ for(const engine of [chromium,webkit])test('ANE · recuperação, alerta vermelh
      readActivities:async()=>[{id:'demo',title:'Teste',open:()=>opens++}]});
    });
    await page.clock.runFor(750);assert.equal(await tone(),'yellow');
-   await page.clock.runFor(2500);assert.equal(await tone(),'red');
-   assert.match(await root.locator('#bubble').innerText(),/60%/);
+   await page.clock.runFor(2500);assert.equal(await tone(),'yellow');
+   assert.doesNotMatch(await root.locator('#bubble').innerText(),/60%/);
    await root.locator('#invite').evaluate(b=>b.click());
    assert.equal(await page.evaluate(()=>opens),1);
    await page.evaluate(()=>end());

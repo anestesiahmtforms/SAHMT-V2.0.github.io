@@ -277,11 +277,6 @@ let checklistReportContext = null;
 let stopChecklistQrScan = null;
 let qrDecoderPromise = null;
 let cleanupCurrentModule = null;
-let personalPerformance=null,aneScoreRevision=0,aneScoreReadRevision=0;
-function invalidatePersonalScore(){personalPerformance=null;aneScoreRevision++;}
-if(typeof document!=='undefined')document.addEventListener?.('indicator-updated',invalidatePersonalScore);
-if(typeof window!=='undefined')for(const name of ['communication:activity-completed','html-training-score-updated','online','sahmt-activities-changed'])
-  window.addEventListener(name,invalidatePersonalScore);
 let obligationBanner = null;
 let obligationBannerUid = '';
 let cleanupDocumentTraining = null;
@@ -1937,11 +1932,6 @@ async function loadModule(route) {
     }
     const cleanup=await mountFunctionalModule(content,{uid,displayName,participantForms,folderControls:typeof folderSwitches==='undefined'?null:folderSwitches,faAuth:auth,administrator:access.admin===true,effectiveMember,activityGroup,rankingOnly:access.rankingOnly,personalAccount:true,isCurrent,
       isScopeCurrent:()=>mountedScope===functionalScope()&&document.querySelector('#functional-dialog')?.open,
-      onPersonalPerformance:result=>{
-        if(!isCurrent())return;
-        personalPerformance=result?{...result,account:session.user,mode:session.accountMode,scope:aneScope(),at:performance.now()}:null;
-        window.dispatchEvent(new Event('sahmt-deadlines-changed'));
-      },
       entryPanel:access.rankingOnly||location.hash==='#/functional/activities'?location.hash.split('/')[2]:'',
       onReturnToGovernance:()=>{if(isCurrent())navigate('management-hub');},
       onRetry:()=>{if(isCurrent())void render();},onSessionRequired:()=>{
@@ -3072,7 +3062,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
             const result = await signChecklistReport({day, revision: preview.revision, declaration: true, uid,
               signerName, signerSigla: checklistIdentityProfile()?.sigla || '', rotationSigla: rotation.sigla, rotationPosition: rotation.position});
             if(typeof invalidateSection==='function'&&result.signerUid===uid){
-              invalidateSection('scheduled');invalidateSection('score');invalidatePersonalScore();
+              invalidateSection('scheduled');invalidateSection('score');
             }
             if(typeof fgChecklistEnabled!=='undefined'&&fgChecklistEnabled&&result.signerUid===uid&&result.status==='PENDING_VALIDATION'){
               void import('./fg-science-dispatch.js').then(({dispatchFgScience})=>dispatchFgScience({day,uid})).catch(()=>{});
@@ -6131,24 +6121,6 @@ async function render() {
             opened:existing?reportPayloads.get(source):null});
         },
         previewAllowed:()=>live()&&unscoredParticipant(uid)&&canPreviewAne(session),
-        readScore:async signal=>{
-          const allowed=()=>live()&&enabled()&&!signal.aborted&&!functionalOnly(uid)&&
-            folderSwitches.automatic('desempenho-atividades')&&folderSwitches.automatic('funcional');
-          if(!allowed())return;
-          const {ownScore}=await import('./ane-performance.js');
-          if(!allowed())return;
-          const revision=aneScoreRevision;
-          const result=await sharedStatus(session.user,aneScope(),'score',signal,async inner=>{
-            const value=await ownScore(session,()=>live()&&enabled()&&!inner.aborted&&folderSwitches.automatic('funcional')&&folderSwitches.automatic('desempenho-atividades')&&!functionalOnly(uid),inner,revision!==aneScoreReadRevision);
-            if(!value)throw Error('SCORE_UNCONFIRMED');
-            return value;
-          },0);
-          if(allowed()&&result&&revision===aneScoreRevision){
-            aneScoreReadRevision=revision;
-            const age=Math.min(300000,Math.max(0,Date.now()-result.updatedAt));
-            personalPerformance={...result,account:session.user,mode,scope:aneScope(),at:performance.now()-age};
-          }
-        },
         // A list of previously known IDs cannot discover a newly released month.
         reloadHomeOccurrences:()=>{
           if(live()&&enabled()&&requestedRoute==='home'&&canInviteHomeOccurrences(uid))
@@ -6171,9 +6143,6 @@ async function render() {
         },
         personal:()=>{
           if(!live()||!enabled())return null;
-          const score=personalPerformance;
-          const own=score&&score.account===session.user&&score.mode===mode&&score.scope===aneScope()&&performance.now()-score.at<300000&&
-            folderSwitches.automatic('funcional')&&folderSwitches.automatic('desempenho-atividades')&&!functionalOnly(uid);
           if(functionalOnly(uid)||session.obligationBannerExempt)return null;
           const events=requestedRoute==='home'&&folderSwitches.automatic('registros/ocorrencias')&&
             folderSwitches.automatic('registros/ocorrencias/analises')&&app.querySelector('[data-route="occurrences"]');
@@ -6190,7 +6159,7 @@ async function render() {
               navigate('occurrences');
             }})):[];
           return {partial:!!events&&events.dataset.aneChecked!=='confirmed'||!!extra.length&&!items,
-            items:extra.length?[...extra,...(items||[])]:items,score:own?score:null};
+            items:extra.length?[...extra,...(items||[])]:items};
         },
         request:async(input,signal)=>{
           const {fiControlRequest}=await import('./fi-control-client.js');
@@ -6715,7 +6684,7 @@ function sessionChanged(next) {
   session = next;
   if(typeof resetActivityColors==='function'&&(userChanged||next.status!=='signed-in'))resetActivityColors();
   if(typeof resetAneReads==='function'&&(modeChanged||userChanged||next.status!=='signed-in')){
-    resetAneReads();personalPerformance=null;
+    resetAneReads();
   }
   connectionRecovery?.sessionChanged();
   if (globalThis.sahmtProvisionalChannelEnabled) window.dispatchEvent(new CustomEvent('sahmt-channel-session'));

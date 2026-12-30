@@ -14,6 +14,7 @@ import {mountOccurrenceQuestionnaire} from './occurrence-questionnaire-ui.js';
 import {bindOccurrencePromptActions} from './occurrence-ai-ui.js';
 import {occurrenceAnalysisState,occurrenceChainState,setOccurrenceAnalysisState,graInvitation} from './occurrence-analysis-state.js';
 import {occurrenceTopicLabel, occurrenceSubtopicMarker} from './occurrence-navigation-labels.js';
+import {participationContent} from './gra-participation.js';
 import {mountGraGroupDocuments,mountGraManagerAccess} from './occurrence-document-workflow-ui.js';
 
 const dateLabel = (value,kind) => kind === 'date' ? formatDisplayDate(value) : value;
@@ -117,6 +118,20 @@ export function mountOccurrenceFollowup(host,{
     return request;
   }
 
+  async function participation(){
+    if(origin!=='app'||!isAdministrator()||!canInteract())return;
+    const current=render('Participação da Equipe','<p role="status">Conferindo as análises ativas…</p>',groups);
+    try{
+      const data=await graRequest('participation',{},graController.signal);
+      if(!current()||!isAdministrator())return;
+      body.innerHTML=participationContent(data);
+    }catch{
+      if(!current())return;
+      body.innerHTML='<p role="status">Não foi possível conferir a participação da equipe.</p><button type="button" class="secondary-button" data-refresh-team>Tentar novamente</button>';
+    }
+    body.querySelector('[data-refresh-team]').onclick=participation;
+  }
+
   function groups() {
     const current=render(originTitles[origin],
       '<div class="occurrence-followup-list">'+groupsMarkup()+'</div><p role="status" data-followup-status></p>'+
@@ -124,7 +139,7 @@ export function mountOccurrenceFollowup(host,{
       ()=>dialog.close());
     heading.classList.toggle('occurrence-hospital-heading',origin==='hospital');
     if(origin==='app'&&isAdministrator()&&canInteract())
-      mountGraManagerAccess(body.querySelector('[data-gra-access]'),{repository,uid,current});
+      mountGraManagerAccess(body.querySelector('[data-gra-access]'),{repository,uid,current,onParticipation:participation});
     const buttons=[...body.querySelectorAll('[data-occurrence-group]')];
     const status=body.querySelector('[data-followup-status]');
     for(const button of buttons)graFolders?.attach(button,origin+'/'+button.dataset.occurrenceGroup,{status});

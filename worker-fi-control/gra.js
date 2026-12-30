@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {graStaticFolders,graPathOpen,graHasMonths,graMonthPath,graFormPath} from '../src/gra-folders.js';
 import {graLayout,protectedField,narrativeField} from '../src/gra-event-layout.js';
 import {registrationViews} from './gra-registration.js';
+import {graParticipation} from './gra-participation.js';
 import {graFocus} from './gra-prompts.js';
 import {fiError} from './store.js';
 import {canReviewGraContributions} from './contributions.js';
@@ -10,7 +11,7 @@ import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import {occurrenceProtocol,occurrenceAuthorLabel,getOccurrenceForm,occurrenceActionFollowupFields,OCCURRENCE_PRIVATE_FIELDS} from '../src/occurrence-schema.js';
 import {participation,participationBlocked} from '../src/activity-eligibility.js';
 
-export const graActions=new Set('folders folderSet status originalAuthors draftRead reviewFields draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
+export const graActions=new Set('participation folders folderSet status originalAuthors draftRead reviewFields draftSave prepare generate publish publishMonth open vote close grade save finalize ack'.split(' ').map(k=>'gra.'+k));
 const links='functionalGraLinks',cycles='functionalGraCycles',reports='occurrenceFollowups';
 const invalid=()=>{throw fiError('FI_INPUT_INVALID',400);};
 const changed=()=>{throw fiError('FI_ACTION_CHANGED',409);};
@@ -221,7 +222,7 @@ async function checkCycle(db,fc,actor,c){
  if(!administrator(actor)&&!graPathOpen(await readFolders(db),graMonthPath(formId,c.period)))unavailable();
  return formId;
 }
-export async function graRequest({fc,fk,graReports,guard,actor,action,input,ai,now=Date.now}){
+export async function graRequest({fc,fk,source,activity,graReports,guard,actor,action,input,ai,now=Date.now}){
  if(!actor?.uid||!graActions.has(action))forbidden();
  await guard.assertOpen('registros/ocorrencias/analises');
  const {uid}=actor,{id,ids}=input;
@@ -240,6 +241,14 @@ export async function graRequest({fc,fk,graReports,guard,actor,action,input,ai,n
   });
   await guard.recheck();
   return {authors};
+ }
+ if(action==='gra.participation'){
+  if(!administrator(actor))forbidden();
+  if(Object.keys(input).length)invalid();
+  const folders=await readFolders(fk);
+  const summary=await graParticipation({source,activity,folders,fc,policy:actor.scoredPolicy});
+  await guard.recheck();
+  return summary;
  }
  if(action==='gra.folders')return readFolders(fk);
  if(action==='gra.folderSet')return changeFolder({input,fc,fk,actor,guard,now});
