@@ -277,10 +277,11 @@ let checklistReportContext = null;
 let stopChecklistQrScan = null;
 let qrDecoderPromise = null;
 let cleanupCurrentModule = null;
-let personalPerformance=null;
-if(typeof document!=='undefined')document.addEventListener?.('indicator-updated',()=>{personalPerformance=null;});
+let personalPerformance=null,aneScoreRevision=0,aneScoreReadRevision=0;
+function invalidatePersonalScore(){personalPerformance=null;aneScoreRevision++;}
+if(typeof document!=='undefined')document.addEventListener?.('indicator-updated',invalidatePersonalScore);
 if(typeof window!=='undefined')for(const name of ['communication:activity-completed','html-training-score-updated','online','sahmt-activities-changed'])
-  window.addEventListener(name,()=>{personalPerformance=null;});
+  window.addEventListener(name,invalidatePersonalScore);
 let obligationBanner = null;
 let obligationBannerUid = '';
 let cleanupDocumentTraining = null;
@@ -3071,7 +3072,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
             const result = await signChecklistReport({day, revision: preview.revision, declaration: true, uid,
               signerName, signerSigla: checklistIdentityProfile()?.sigla || '', rotationSigla: rotation.sigla, rotationPosition: rotation.position});
             if(typeof invalidateSection==='function'&&result.signerUid===uid){
-              invalidateSection('scheduled');invalidateSection('score');personalPerformance=null;
+              invalidateSection('scheduled');invalidateSection('score');invalidatePersonalScore();
             }
             if(typeof fgChecklistEnabled!=='undefined'&&fgChecklistEnabled&&result.signerUid===uid&&result.status==='PENDING_VALIDATION'){
               void import('./fg-science-dispatch.js').then(({dispatchFgScience})=>dispatchFgScience({day,uid})).catch(()=>{});
@@ -5991,17 +5992,17 @@ async function render() {
           return valid()?{id:'preview-checklist',title:'Checklist',review:true,valid,
             open:()=>{if(valid())navigate('checklist');}}:null;
         },
-        readActivities:async (signal,privateTest=false,notify)=>{
+        readActivities:async (signal,privateTest=false,notify,full=false)=>{
           const allowed=()=>live()&&enabled()&&!signal.aborted&&requestedRoute===currentRoute()&&
             !activeObligationId()&&deployment.target==='FA'&&
             (privateTest?requestedRoute==='home'&&unscoredParticipant(uid)&&canPreviewAne(session):
               !functionalOnly(uid)&&!session.obligationBannerExempt);
           if(!allowed())return Object.assign([],{partial:true});
           const checklist=async()=>{
-            const home=requestedRoute==='home';
+            const home=requestedRoute==='home'||full&&requestedRoute!=='checklist';
             if(home){
               if(!allowed()||privateTest||!can('scheduleRead')||!folderSwitches.automatic('operacao/checklist')||
-                !folderSwitches.automatic('operacao/escala')||!app.querySelector('button[data-route="checklist"]:not(:disabled)'))return [];
+                !folderSwitches.automatic('operacao/escala')||!full&&!app.querySelector('button[data-route="checklist"]:not(:disabled)'))return [];
               if(!session.checklistProfileLoaded||session.checklistProfileError)await loadOwnChecklistModuleProfile(uid);
               if(fgChecklistEnabled&&(!session.checklistProfileLoaded||session.checklistProfileError))throw Error('PROFILE_UNCONFIRMED');
             }
@@ -6027,8 +6028,25 @@ async function render() {
               void startReportLive('checklist',{suppliedDay:day});
             }}];
           };
-          if(requestedRoute==='checklist')return checklist();
-          if(requestedRoute!=='home')return [];
+          if(!full&&requestedRoute==='checklist')return checklist();
+          if(!full&&requestedRoute!=='home')return [];
+          const occurrences=async()=>{
+            if(!full||requestedRoute==='home'||privateTest)return [];
+            const valid=()=>allowed()&&canInviteHomeOccurrences(uid)&&operationalRouteActivityAllowed('occurrences')&&
+              folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises');
+            if(!valid())return [];
+            const [fc,{createOccurrenceRepository},{readOccurrenceChain}]=await Promise.all([
+              import('./fc-module-firebase.js'),import('./occurrence-data.js'),import('./occurrence-analysis-state.js')]);
+            if(!valid()||!await fc.waitForIndicatorsSession({isCurrent:valid})||!valid())throw Error('OCCURRENCES_UNAVAILABLE');
+            const repository=createOccurrenceRepository({graRequest:graClient(uid),db:fc.getIndicatorsFirestore(),auth:fc.getIndicatorsAuth(),isCurrent:valid});
+            let pending=[];
+            await readOccurrenceChain(repository,uid,'app',(_,rows)=>{pending=rows;});
+            return pending.map(({cycle,phase,...row})=>({...row,valid,open(){
+              if(!valid())return;
+              aneGraTarget={uid,mode,cycle,phase,until:Date.now()+30000};
+              navigate('occurrences');
+            }}));
+          };
           const surveys=async()=>{
             if(!canUseGovernanceHub(session)||!folderSwitches.automatic('consultas'))return [];
             const activities=Object.keys(surveyActivityPanels).filter(id=>folderSwitches.automatic(obligationFolder({kind:'SURVEY',id})));
@@ -6071,7 +6089,7 @@ async function render() {
                fiControlRequest(action,input,uid,{signal}),open:hash=>{location.hash=hash;}});
           };
           const found=[];
-          const checks=await Promise.allSettled([surveys,checklist,indicators].map(async read=>{
+          const checks=await Promise.allSettled([surveys,checklist,indicators,occurrences].map(async read=>{
             const rows=await read();
             if(rows.partial)found.partial=true;
             if(!allowed()||!rows.length)return;
@@ -6119,12 +6137,17 @@ async function render() {
           if(!allowed())return;
           const {ownScore}=await import('./ane-performance.js');
           if(!allowed())return;
+          const revision=aneScoreRevision;
           const result=await sharedStatus(session.user,aneScope(),'score',signal,async inner=>{
-            const value=await ownScore(session,()=>live()&&enabled()&&!inner.aborted&&folderSwitches.automatic('funcional')&&folderSwitches.automatic('desempenho-atividades')&&!functionalOnly(uid),inner);
+            const value=await ownScore(session,()=>live()&&enabled()&&!inner.aborted&&folderSwitches.automatic('funcional')&&folderSwitches.automatic('desempenho-atividades')&&!functionalOnly(uid),inner,revision!==aneScoreReadRevision);
             if(!value)throw Error('SCORE_UNCONFIRMED');
             return value;
           },0);
-          if(allowed()&&result)personalPerformance={...result,account:session.user,mode,scope:aneScope(),at:performance.now()};
+          if(allowed()&&result&&revision===aneScoreRevision){
+            aneScoreReadRevision=revision;
+            const age=Math.min(300000,Math.max(0,Date.now()-result.updatedAt));
+            personalPerformance={...result,account:session.user,mode,scope:aneScope(),at:performance.now()-age};
+          }
         },
         // A list of previously known IDs cannot discover a newly released month.
         reloadHomeOccurrences:()=>{

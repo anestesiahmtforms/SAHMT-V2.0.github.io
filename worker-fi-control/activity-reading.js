@@ -96,8 +96,9 @@ async function details(db,group,uid,own,policy){
 }
 
 export async function readActivity(actor,input,people,db){
-  const {group,subjectUid}=input;
-  if(!groups.includes(group)||Object.keys(input).some(k=>!['group','subjectUid'].includes(k))||
+  const {group,subjectUid,summaryAt}=input;
+  if(!groups.includes(group)||Object.keys(input).some(k=>!['group','subjectUid','summaryAt'].includes(k))||
+    (summaryAt!==undefined&&(subjectUid!==undefined||!Number.isSafeInteger(summaryAt)||summaryAt<=0))||
     (subjectUid!==undefined&&!validId(subjectUid)))throw fiError('FK_ACTIVITY_INPUT_INVALID',400);
   if(!validId(actor.uid)||actor.profile?.active!==true||actor.profile.access!==true||!actor.email)deny();
   const admin=actor.email==='wx2064@gmail.com'&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);
@@ -106,11 +107,11 @@ export async function readActivity(actor,input,people,db){
   const affiliation=admin?'team':assignedInstitutionalGroup(await people.get('userCategories',await institutionalAssignmentKey(actor.email)),actor);
   if(!admin&&affiliation!=='team'&&affiliation!==group)deny();
   if(subjectUid)return details(db,group,subjectUid,subjectUid===actor.uid&&group===affiliation,actor.scoredPolicy);
-  return classification(db,group,admin,actor.scoredPolicy,actor.uid);
+  return classification(db,group,admin,actor.scoredPolicy,actor.uid,summaryAt);
 }
 
 
-async function classification(db,group,admin,policy,viewerUid){
+async function classification(db,group,admin,policy,viewerUid,summaryAt){
   const [runtime]=await db.documents(['functionalPerformanceRuntime/current']);
   const reload={code:'FK_ACTIVITY_RELOAD',group};
   const view=runtime?.rankingView||(group==='team'&&runtime?.teamView);
@@ -126,6 +127,10 @@ async function classification(db,group,admin,policy,viewerUid){
     !rows.every(r=>validId(r.uid)&&r.updatedAt===runtime.updatedAt&&r.institutionalGroup===group))return reload;
   const members=new Set(rows.map(row=>row.uid));
   if(members.size!==rows.length)return reload;
+  if(summaryAt===at&&members.has(viewerUid)&&rankingMonitor.stage==='ok'&&Date.now()-at<900000&&
+     Date.now()-rankingMonitor.checkedAt<7200000){
+   return {code:'ANE_CURRENT',group,uid:viewerUid,cutoff:runtime.updatedAt};
+  }
   const [pending,currentTotals]=await Promise.all([
     checklist(db,runtime.updatedAt,members,policy),
     db.liveTotals?db.liveTotals([...members]):totals.filter(row=>members.has(row.uid))

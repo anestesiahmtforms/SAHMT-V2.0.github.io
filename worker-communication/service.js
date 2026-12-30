@@ -1,5 +1,5 @@
-import {ownSummary} from './ane-summary.js';
-import {participation,canSeeActivityScore} from '../src/activity-eligibility.js';
+import {personalRows} from './ane-summary.js';
+import {participation,canSeeActivityScore,privateActivityScore} from '../src/activity-eligibility.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {resolveChecklistRotationCore} from '../src/checklist-rotation-core.js';
 import {createHash} from 'node:crypto';
@@ -589,7 +589,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   }
   if(action==='ACTIVITY_RANKING'){
    const personal=input.personal===true;
-   if(Object.keys(input).some(key=>key!=='group'&&!(personal&&key==='personal'))||
+   if(Object.keys(input).some(key=>key!=='group'&&!(personal&&(key==='personal'||key==='refresh'&&input.refresh===true)))||
       (input.group!==undefined&&!['team','resident','substitute'].includes(input.group)))throw fail('COMM_INVALID_INPUT');
    if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
    const group=ownProfile.institutionalGroup;
@@ -598,15 +598,40 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    if(!groups.length||(input.group&&!groups.includes(input.group)))throw fail('COMM_FORBIDDEN',403);
    const policy=await readParticipation();
    if(personal&&(!readNative||ownProfile.uid!==a.faUid||group!==input.group||participation(ownProfile.uid,policy).disabled||isSystemOwnerEmail(a.email)))throw fail('COMM_FORBIDDEN',403);
+   // Authorization precedes every lookup. Cache only the private numeric view.
+   const stamp=personal?digest(JSON.stringify(policy)):'';
+   const at=now();
+   const view=personal&&store.personalView?await store.personalView().catch(()=>null):null;
+   const day=personal?localDateKey(at):'';
+   const current=row=>row?.policy===stamp&&row.updatedAt<=at&&at-row.updatedAt<300000&&
+    row.confirmedAt<=at&&at-row.confirmedAt<900000&&row.until>at&&row.day===day;
+   const own=rows=>rows.find(row=>row.uid===ownProfile.uid&&row.group===group);
+   const response=({uid,group,points,maximum,cutoff,confirmedAt,percentage,updatedAt})=>
+    ({uid,group,points,maximum,cutoff,confirmedAt,percentage,updatedAt});
+   const cached=view&&!input.refresh&&own(view.rows.filter(current));
+   // Revalidate FA profile, App Check, group and source revision before reusing points.
+   const verified=cached?await readNative(group,cached.confirmedAt):null;
+   if(verified?.code==='ANE_CURRENT'&&verified.uid===ownProfile.uid&&verified.group===group&&verified.cutoff===cached.cutoff)return response(cached);
    const visibleGroups=input.group?[input.group]:groups;
    const list=Promise.all(visibleGroups.map(group=>store.eligibleRecipients(group))).then(groups=>groups.flat())
     .then(profiles=>profiles.filter(row=>row.uid===row.id&&canSeeActivityScore(row.uid,ownProfile.uid)&&!participation(row.uid,policy).disabled&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
    const [people,items,native]=await Promise.all([list,activityRows(undefined,list.then(rows=>rows.map(row=>row.uid)),personal),
-    personal?readNative(group):null]);
+    personal?(verified?.code==='FK_ACTIVITY_RANKING'?verified:readNative(group)):null]);
    const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:participantDisplayName(row.email,row.displayName?.trim()||'Nome não cadastrado'),
     institutionalGroup:row.institutionalGroup,items:[]}]));
    for(const {uid,...score} of items)entries.get(uid)?.items.push(score);
-   if(personal)return ownSummary(native,[...entries.values()],group,ownProfile.uid,now());
+   if(personal){
+    const isolated=privateActivityScore(ownProfile.uid);
+    const rows=personalRows(native,[...entries.values()],group,ownProfile.uid,now(),isolated);
+    const selected=own(rows);
+    if(!selected)return {unconfirmed:true};
+    if(view){
+     const keep=view.rows.filter(row=>current(row)&&!rows.some(fresh=>fresh.uid===row.uid));
+     const until=native.rankingMonitor.checkedAt+7200000;
+     await view.save([...keep,...rows.map(row=>({...row,until,policy:stamp,day}))]).catch(()=>{});
+    }
+    return response(selected);
+   }
    return {people:[...entries.values()]};
   }
   if(['PREVIEW_ACTIVITY','CREATE_ACTIVITY','CANCEL_ACTIVITY','UPDATE_ACTIVITY_DEADLINE','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action)){

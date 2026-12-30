@@ -103,6 +103,7 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
    if(writes.length>40)throw fail('COMM_OPERATION_WORK_LIMIT',429);
    if(writes.some(w=>(w.update?.name||w.delete||'').startsWith(name+'/communicationActivityScores/'))){
     // Invalidate atomically, including reversals. A racing rebuild uses updateTime below.
+    tx.set('communicationScoreViews','ane-personal-v1',{dirty:true});
     tx.set('communicationScoreViews','ane-v1',{dirty:true});
    }
    await request(writes.length?':commit':':rollback',writes.length?{transaction:t,writes}:{transaction:t});return result;}
@@ -166,6 +167,23 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   }
   throw fail('COMM_ACTIVITY_SCORE_CAPACITY',503);
  }
+ async function personalView(){
+  if(source)throw fail('COMM_SOURCE_DENIED',403);
+  const key='communicationScoreViews/ane-personal-v1';
+  const snapshot=await request('/'+key);
+  const saved=snapshot&&decodeFields(snapshot.fields||{});
+  let rows=[];
+  try{
+   const data=JSON.parse(saved?.packed||'[]');
+   if(Array.isArray(data))rows=data;
+  }catch{}
+  return {rows,async save(next){
+   const packed=JSON.stringify(next);
+   if(new TextEncoder().encode(packed).length>350000)return;
+   await request(':commit',{writes:[{update:{name:name+'/'+key,fields:encodeFields({packed})},
+    currentDocument:snapshot?{updateTime:snapshot.updateTime}:{exists:false}}]});
+  }};
+ }
  async function summaryScores(){
   if(source)throw fail('COMM_SOURCE_DENIED',403);
   const key='communicationScoreViews/ane-v1',at=Date.now();
@@ -195,5 +213,5 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   }});
   return data.filter(row=>row.document).map(({document})=>document.name.split('/').at(-1));
  }
- return {get,getAt,getMany,page,eligibleRecipients,activityScores,summaryScores,monthlyPendingPenalties,historyDue,listUserAppInstallations,transaction,countPublished,checklistRotationInputs};
+ return {get,getAt,getMany,page,eligibleRecipients,activityScores,personalView,summaryScores,monthlyPendingPenalties,historyDue,listUserAppInstallations,transaction,countPublished,checklistRotationInputs};
 }

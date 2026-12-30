@@ -39,6 +39,14 @@ function fixture(age=0){
  const read=input=>readActivity(actor,{group:'team',...input},people,db);
  return {read,requests,runtime,records};
 }
+test('ANE validates a current summary without returning other participants or reading their totals',async()=>{
+ const {read,requests,runtime}=fixture();
+ const view=JSON.parse(runtime.teamView);view.rankingMonitor.stage='ok';runtime.teamView=JSON.stringify(view);
+ assert.deepEqual(await read({summaryAt:view.at}),{code:'ANE_CURRENT',group:'team',uid:actor.uid,cutoff:1});
+ assert.deepEqual(requests,['userCategories','functionalPerformanceRuntime/current']);
+ await assert.rejects(read({summaryAt:view.at,subjectUid:'tester'}));
+ await assert.rejects(read({summaryAt:-1}));
+});
 test('Checklist confirmado entra no histórico e na soma uma só vez, inclusive enquanto a FK consolida',async()=>{
  const {runtime,records}=fixture();
  const people={get:async()=>({uid:actor.uid,email:actor.email,identityStatus:'LINKED',schemaVersion:1,memberCategories:['EFETIVO']})};

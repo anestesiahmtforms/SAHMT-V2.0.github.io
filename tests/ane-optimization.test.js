@@ -116,12 +116,22 @@ test('ANE · resumo autenticado não admite outro usuário ou grupo e não retor
  const group='team';
  for(const uid of ['one','two'])store.data.set('users/'+uid,{uid,email:uid+'@example.test',displayName:uid,institutionalGroup:group,active:true,access:true});
  const rows=['one','two'].map((uid,i)=>({uid,institutionalGroup:group,total:i+1,obligationCredits:[],updatedAt:now}));
- const svc=createCommunicationService({store,now:()=>now,history:{},activitySource:{},readNative:async()=>({
+ let saved=[],reads=0;
+ store.personalView=async()=>({rows:saved,save:async rows=>{saved=rows;}});
+ const svc=createCommunicationService({store,now:()=>now,history:{},activitySource:{},readNative:async(g,at)=>at===now?{code:'ANE_CURRENT',uid:'one',group:g,cutoff:now}:(reads++,{
   code:'FK_ACTIVITY_RANKING',group,rows,totals:[],rules:[],confirmedAt:now,rankingMonitor:{stage:'ok',cutoff:now,checkedAt:now}
  })});
  const read=(options,who=actor)=>svc.execute('ACTIVITY_RANKING',{group,personal:true,...options},who);
  await assert.rejects(read({group:'resident'}));
  await assert.rejects(read({subjectUid:'two'}));
  await assert.rejects(read({},{...actor,faUid:'two'}));
- assert.deepEqual(await read({}),{uid:'one',points:1,maximum:2,group,confirmedAt:now,cutoff:now});
+ const expected={uid:'one',points:1,maximum:2,percentage:50,updatedAt:now,group,confirmedAt:now,cutoff:now};
+ assert.deepEqual(await read({}),expected);
+ assert.deepEqual(await read({}),expected);
+ assert.deepEqual(await read({},{...actor,faUid:'two',email:'two@example.test'}),{...expected,uid:'two',points:2,percentage:100});
+ assert.equal(reads,2); // a different session cannot reuse the first actor's verification
+ rows[0].total=2;
+ assert.deepEqual(await read({refresh:true}),{...expected,points:2,percentage:100});
+ assert.equal(reads,3);
+ await assert.rejects(read({subjectUid:'two'}));
 });

@@ -132,6 +132,8 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 }
 /* Keep the heading and its close button visible while long lists scroll. */
 #activity-body{display:block}
+#personal-score{margin:10px 0 2px;padding:12px;border:1px solid #a7c8d4;background:#ebf6fa;color:#113650;border-radius:14px;font-size:14px;line-height:1.45}
+#personal-score b{display:block;text-align:center;margin-bottom:5px}
 #bubble[data-queue],#bubble[data-finished]{
  display:flex;flex-direction:column;padding:9px;gap:7px;overflow:hidden;
  border-radius:22px;background:rgba(241,249,252,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
@@ -256,6 +258,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 <p role="status" aria-live="polite"></p>
 <button type="button" id="invite" aria-controls="personal" hidden>Vamos fazer agora?</button>
 <div id="personal" hidden></div>
+<div id="personal-score" hidden><b>Desempenho em atividades</b><div></div></div>
 </div>
 <div id="search-pane" hidden><input type="search" id="search-input" aria-label="Pesquisar no SAHMT" placeholder="Ex. vacina, escala, ocorrência" autocomplete="off" spellcheck="false" maxlength="90"><div role="status" id="search-count"></div><div id="matches"></div></div>
 <div id="actions"><button type="button" id="search" hidden>Pesquisar no SAHMT</button><button id="status" type="button" hidden>Minha situação</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">+DICAS</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>

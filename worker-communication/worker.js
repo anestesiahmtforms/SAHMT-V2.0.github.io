@@ -116,7 +116,7 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
   if(!members||typeof members!=='object'||Array.isArray(members))throw fail('COMM_SOURCE_UNAVAILABLE',503);
   return members;
  })();
- const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation,readNative:group=>readNative(headers,fetchImpl,group)});
+ const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation,readNative:(group,summaryAt)=>readNative(headers,fetchImpl,group,summaryAt)});
  return {
   execute:service.execute,consumePush:service.consumePush,
   async captureMonthlyPendingPenalties(window){return captureMonthlyPendingPenalties(store,window,readParticipation);},
