@@ -54,3 +54,37 @@ test('ANE aguarda rodapé, ordena, adia, confirma e recupera pendências',async(
   }
  }finally{await browser.close();}
 });
+
+test('ANE prioriza pendências confirmadas na abertura e libera os avisos ao fechar',async()=>{
+ const browser=await chromium.launch();
+ try{
+  const page=await browser.newPage({viewport:{width:375,height:740},reducedMotion:'reduce'});
+  page.setDefaultTimeout(4000);
+  await page.setContent('<div class="home-welcome__copy"></div><div class="comm-home-notices">Aviso da equipe</div><div data-obligation-banner data-blocking="true"></div>');
+  await page.addStyleTag({path:'src/communication.css'});
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,format:'iife',globalName:'Ane',write:false});
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.evaluate(()=>{
+   const task={id:'primeira',title:'Treinamento',dueAt:Date.now()+10*86400000,open(){}};
+   window.tasks=[task,{...task,id:'segunda',title:'Concluída',completed:true}];
+   Ane.mountLuna({uid:'one',mode:'team',route:'home',active:()=>true,available:()=>true,
+    personal:()=>({items:window.tasks})});
+   const footer=document.querySelector('.home-welcome__copy');
+   footer.dataset.weekSettled='true';
+   footer.dispatchEvent(new Event('sahmt-week-settled',{bubbles:true}));
+  });
+  const bubble=page.locator('[data-pending-alert] #bubble');
+  const notice=page.locator('.comm-home-notices');
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+  assert.equal(await bubble.count(),0);
+  await page.locator('[data-obligation-banner]').evaluate(el=>el.remove());
+  await bubble.waitFor();
+  assert.match(await bubble.innerText(),/Treinamento/i);
+  assert.doesNotMatch(await bubble.innerText(),/Concluída/);
+  assert.ok(await notice.isHidden());
+  await page.locator('#mascot').click();
+  await notice.waitFor();
+  await page.evaluate(()=>{window.tasks=[];window.dispatchEvent(new Event('sahmt-deadlines-changed'));});
+  assert.equal(await bubble.count(),0);
+ }finally{await browser.close();}
+});

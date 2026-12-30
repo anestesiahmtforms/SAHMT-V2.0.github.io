@@ -221,6 +221,10 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  let incomplete=!!readActivities;
  const homeScreen=()=>route==='home'&&current===document.body;
  const shownInvitations=new Set();
+ // Only accelerate startup. Keep the normal delay after the user interacts with ANE.
+ let openingHome=route==='home';
+ host.addEventListener('pointerdown',()=>{openingHome=false;},{signal,capture:true});
+ host.addEventListener('keydown',()=>{openingHome=false;},{signal,capture:true});
  const clearSearch=search&&attachSearch({find,search,composeMessage,valid:()=>valid()&&available(),close,position,
   activities:()=> [...screenLinks(current),...(mine()?.items||[]).filter(actionable).map(row=>({key:row.id,title:row.title,group:'Atividades pendentes',dynamic:true,
    open:()=>{rememberActivity(row,mine());shownInvitations.clear();row.open();}}))],
@@ -434,6 +438,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    find('#activity-body').scrollTop=0;
   }
   if(pending&&!trial){
+   if(homeScreen())host.dataset.pendingAlert='true';
    panel.dataset.queue='';
    find('#search').hidden=!search;
    panel.setAttribute('aria-label','Atividades pendentes');
@@ -580,7 +585,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    shownInvitations.clear();
    shownInvitations.add(stamp);
    displayStatus(true,null,rows);
-  },620);
+  },openingHome&&homeScreen()&&panel.hidden?0:620);
  }
  function schedulePersonal(){
   scheduleInvitations();
@@ -596,6 +601,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  }
  window.addEventListener('sahmt-deadlines-changed',schedulePersonal,{signal});
  function close(keepTrial=false){
+  delete host.dataset.pendingAlert;
   bankJob?.abort();bankJob=null;bankReady=null;bank=null;
   maintenanceJob?.abort();maintenanceJob=null;
   delete panel.dataset.menu;
@@ -840,7 +846,10 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   lookup?.abort();close();controller.abort();observer.disconnect();resizeBanner.disconnect();cancelAnimationFrame(raf);host.remove();
  }
  const observer=new MutationObserver(changes=>{
-  if(changes.some(pendingChange))scheduleInvitations();
+  const unblocked=homeScreen()&&changes.some(change=>
+   change.attributeName==='data-blocking'&&change.target.matches('[data-obligation-banner]')||
+   [...change.removedNodes].some(node=>node.matches?.('[data-obligation-banner]')));
+  if(unblocked||changes.some(pendingChange))scheduleInvitations();
   for(const m of changes)if(m.attributeName==='aria-invalid'&&m.target.getAttribute('aria-invalid')==='true'){
    check({type:'invalid',target:m.target});
   }
@@ -848,13 +857,14 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
     [...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&n!==host&&(n.matches('dialog')||n.querySelector('dialog[open]')))))return;
   raf=requestAnimationFrame(()=>{raf=0;sync();});
  });
- observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-invalid',...pendingAttributes]});
+ observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-invalid','data-blocking',...pendingAttributes]});
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden)return;
   const resume=homeScreen();
   sync();
   if(!signal.aborted){
    if(resume&&homeScreen()){
+    openingHome=true;
     shownInvitations.clear();
     weekly();
     if(!trial){

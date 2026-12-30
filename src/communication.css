@@ -403,3 +403,6 @@
 .comm-home-notice header span{font-weight:500}
 .comm-home-notices .comm-home-notice--urgent header{background:#992c25}
 .comm-home-notice [data-dismiss-comm]{margin:10px auto;background:#edf6fa;color:#12405c;border:1px solid #b6d7e0;min-height:44px;border-radius:12px}
+
+/* Keep notices queued while ANE presents the user's activities. */
+body:has(> [data-luna][data-pending-alert]) .comm-home-notices:not(:empty){display:none}
