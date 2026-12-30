@@ -162,9 +162,8 @@ export function createSurveyService({profileStore,responseStore,performanceProfi
       // The ledger has no answer reference, group or explicit time. Firestore
       // commit metadata and infrastructure logs can still correlate the writes.
       tx.create('surveyParticipation',ledgerKey,{uid:identity.uid,survey:input.survey,cycle:CYCLE,completed:true});
-      if(unscoredParticipant(identity.uid))return {accepted:true,alreadyResponded:false};
       tx.create(kind.responseCollection,response.submission_id,{survey_cycle:CYCLE,survey_version:kind.version,group,answers:response.answers,...(response.stress_rating!==undefined?{stress_rating:response.stress_rating}:{})});
-      if(performanceEnabled&&actorGroup.affiliation==='team')await awardFeParticipation(tx,{uid:identity.uid,survey:input.survey,cycle:CYCLE,at:now()});
+      if(performanceEnabled&&!unscoredParticipant(identity.uid)&&actorGroup.affiliation==='team')await awardFeParticipation(tx,{uid:identity.uid,survey:input.survey,cycle:CYCLE,at:now()});
       if(input.survey==='climate'&&Object.keys(response.comments).length||input.survey==='epidemiological'&&response.comments){const id=uuid();if(!validId(id)||id===response.submission_id)fail('SURVEY_RANDOM_ID_INVALID',503);tx.create(input.survey==='climate'?'climateComments':'epidemiologicalComments',id,{survey_cycle:CYCLE,comments:response.comments});}
       return {accepted:true,alreadyResponded:false};
     });

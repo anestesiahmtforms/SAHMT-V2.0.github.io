@@ -6230,7 +6230,7 @@ async function render() {
     const fromManagement=location.hash==='#/functional-evaluation/gestao';
     const requiredCampaign=activeObligationId()?new URLSearchParams(location.hash.split('?')[1]).get('campaign'):'';
     const fromPeoplePanel=location.hash==='#/functional-evaluation/pessoas'||Boolean(requiredCampaign);
-    if (deployment.target!=='FA'||!functionalEvaluationEnabled||
+    if (deployment.target!=='FA'||!functionalEvaluationEnabled||unscoredParticipant(session.user?.uid)||
         session.profile?.active!==true||session.profile?.access!==true) {
       navigate('home');return;
     }

@@ -9,10 +9,13 @@ export function participationKey(uid){
 }
 
 // Backward-compatible default until the administrator explicitly changes this profile.
+// Voluntary profiles must also be recognized by scoring services without a session policy.
+const voluntaryProfiles=new Set(['p66d5a155_3fdaf7cf','p40abc76a_ce0e9d22','pdb105841_27176261']);
 let current={};
 export function participation(uid,policy=current){
   const key=participationKey(uid);
-  return policy?.[key]??{disabled:key==='p40abc76a_ce0e9d22',version:0,since:0};
+  if(voluntaryProfiles.has(key))return {...(policy?.[key]??{version:0,since:0}),disabled:true,unscored:true,evaluationInactive:true};
+  return policy?.[key]??{disabled:false,version:0,since:0};
 }
 // Visibility is independent of scoring. Only the authenticated owner receives
 // the private member's row, contribution totals and statement.

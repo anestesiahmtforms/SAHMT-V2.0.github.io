@@ -532,3 +532,15 @@ test('pontuação privada mantém participação normal e acesso exclusivo ao pr
    assert.equal(api.canSeeActivityScore(uid,'regular'),uid!=='demo');
  }
 });
+
+test('participação voluntária preserva respostas sem classificação ou avaliação',async()=>{
+ const source=await (await import('node:fs/promises')).readFile(new URL('../src/activity-eligibility.js',import.meta.url),'utf8');
+ const {participationKey}=await import('../src/activity-eligibility.js');
+ const api=await import('data:text/javascript,'+encodeURIComponent(source.replace(/voluntaryProfiles=new Set\(.*\)/,'voluntaryProfiles=new Set(["'+participationKey('voluntary')+'"])')));
+ for(const policy of [{},{[participationKey('voluntary')]:{disabled:true,version:1}}]){
+  assert.equal(api.participationBlocked('voluntary',policy),false);
+  assert.equal(api.functionalOnly('voluntary',policy),true);
+  assert.equal(api.unscoredParticipant('voluntary',policy),true);
+  assert.equal(api.participation('voluntary',policy).evaluationInactive,true);
+ }
+});

@@ -40,7 +40,7 @@ export function installParticipationControl(getSession,admin,onUpdate){
     const uid=row.dataset.adminUserRow,actor=getSession().user?.uid;
     if(button&&unscoredParticipant(uid)){
       button.hidden=true;
-      if(note)note.textContent='Participa sem pontuação de atividades';
+      if(note)note.textContent='Participação opcional · Sem pontuação nem avaliação funcional';
       return;
     }
     if(!button||!actor||actor===uid)return;
