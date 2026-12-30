@@ -68,10 +68,10 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const rule=participation(uid,await readParticipation());
   return !rule.disabled&&!rule.optional&&(!rule.since||published>rule.since);
  }
- async function audience(m,p,localUid){
+ async function audience(m,p,localUid,recipients){
   if(m.activity&&!await eligibleForBanner(localUid,m.publishAt))return false;
   if(isSystemOwnerEmail(p?.email)||m.activity&&isObligationBannerExempt(p?.email))return false;
-  if(m.history&&!m.historyLegacy){const snapshot=await store.get('communicationMessageRecipients',m.id);return activeProfile(p)&&snapshot?.items?.some(item=>item.uid===localUid)===true;}
+  if(m.history&&!m.historyLegacy){const snapshot=recipients===undefined?await store.get('communicationMessageRecipients',m.id):recipients;return activeProfile(p)&&snapshot?.items?.some(item=>item.uid===localUid)===true;}
   if(m.audienceType==='GROUP'){
    if(BUILTIN_GROUPS.some(g=>g.id===m.audienceValue))return activeProfile(p)&&p.institutionalGroup===m.audienceValue.slice('institutional-'.length);
    const g=await store.get('communicationGroups',m.audienceValue);
@@ -678,6 +678,36 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   if(action==='REGISTER_DEVICE'||action==='DISABLE_DEVICE')return device(input,a,action==='REGISTER_DEVICE');
   if(action==='INBOX'){
    if(input.individual===true)return individualInbox(a.sourceUid,input.cursor||'',input.unreadOnly===true,isObligationBannerExempt(a.email));
+   if(input.ane===true){
+    const stamp=now(),uid=a.sourceUid;
+    const page=await store.page('communicationMessages',{cursor:input.cursor||'',limit:PAGE_SIZE,publishedBefore:stamp});
+    const more=page.length===PAGE_SIZE;
+    const today='event-checklist-conference-'+localDateKey(new Date(stamp));
+    if(!input.cursor&&!page.some(m=>m.id===today)){
+     const checklist=await store.get('communicationMessages',today);
+     if(checklist)page.unshift(checklist);
+    }
+    // Obligations retain their own eligibility, deadlines and completion workflow.
+    const collective=input.collective===true;
+    const live=page.filter(m=>isCurrentMessage(m,stamp)&&!m.activity&&(!collective||m.audienceType!=='USER')&&
+      (!m.id.startsWith('event-checklist-conference-')||m.id===today));
+    const tracked=live.filter(m=>m.history&&!m.historyLegacy);
+    const snapshots=tracked.length?await store.getMany('communicationMessageRecipients',tracked.map(m=>m.id)):[];
+    const byId=new Map(tracked.map((m,i)=>[m.id,snapshots[i]||null]));
+    const personal=live.filter(m=>individual(m,uid)&&!byId.has(m.id));
+    const receipts=personal.length?await personalReceipts(uid,personal):[];
+    const reads=new Map(personal.map((m,i)=>[m.id,receipts[i]?.readAt]));
+    const items=[];
+    for(const m of live){
+     const snapshot=byId.get(m.id);
+     if(!await audience(m,ownProfile,uid,snapshot))continue;
+     const readAt=snapshot?.items?.find(r=>r.uid===uid)?.readAt||reads.get(m.id);
+     if(collective)items.push({...m,readAt:readAt||null});
+     else if(!readAt)items.push(m);
+    }
+    const last=page.at(-1);
+    return {ane:true,items,cursor:more?String(last.publishAt)+'|'+last.id:null};
+   }
    if(input.todayChecklist===true){
     const key='event-checklist-conference-'+localDateKey(new Date(now()));
     const message=await store.get('communicationMessages',key);

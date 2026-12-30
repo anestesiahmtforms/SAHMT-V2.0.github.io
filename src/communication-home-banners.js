@@ -40,13 +40,46 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
   let disposed = false;
   let visibleItems = [];
   let pushedItems = [];
-  let loading = false;
+  let loading = false, refreshPending = false;
   let lastLoadAt = 0;
   let renderedMarkup = '';
   const acknowledging = new Set();
   const acknowledgementErrors = new Map();
   const active = () => !disposed && root.isConnected && isCurrent();
   const dismissed = readDismissed(user.uid);
+  const deferred = new Set();
+  let footerReady=false, footerTimer, observer;
+  const copy=document.querySelector?.('.home-welcome__copy');
+  function checkFooter(timeout=false){
+    if(!active()||footerReady)return;
+    if(copy&&!timeout&&!copy.dataset.weekReady&&!copy.dataset.weekSettled)return;
+    const flight=document.querySelector?.('[data-luna][data-injecting]');
+    if(flight){
+      observer?.disconnect();
+      observer=new MutationObserver(()=>checkFooter(true));
+      observer.observe(flight,{attributes:true,attributeFilter:['data-injecting']});
+      return;
+    }
+    footerReady=true;
+    if(footerTimer)clearTimeout(footerTimer);
+    observer?.disconnect();
+    render(visibleItems);
+  }
+  if(copy){
+    observer=new MutationObserver(()=>checkFooter());
+    observer.observe(copy,{attributes:true,attributeFilter:['data-week-ready','data-week-settled']});
+    footerTimer=setTimeout(()=>checkFooter(true),5000);
+  }
+  function rank(item){
+    if(item.audienceType==='USER')return 0;
+    if(item.audienceType==='GROUP'&&!item.audienceValue?.startsWith('institutional-'))return 1;
+    if(['AREA','ROLE','GROUP'].includes(item.audienceType))return 2;
+    return item.category==='INFORMAÇÃO INSTITUCIONAL'?4:3;
+  }
+  const urgent=m=>m.priority==='URGENT'||m.category==='AVISO URGENTE';
+  const compare=(a,b)=>Number(urgent(b))-Number(urgent(a))||rank(a)-rank(b)||
+    Number(b.priority==='HIGH')-Number(a.priority==='HIGH')||b.publishAt-a.publishAt||a.id.localeCompare(b.id);
+
 
 
   let nextUnreadCheck=0,checkingUnread=false,checkAgain=false,unreadCursor='';
@@ -87,22 +120,30 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
   }
   function render(items) {
     if (!active()) return;
-    // Only the daily checklist is restored at startup. A release appears here
-    // only when its push arrives while Home is open.
-    const merged = new Map(items.filter(isChecklistConference).map(item => [item.id, item]));
+    const merged = new Map(items.map(item => [item.id, item]));
     for (const item of pushedItems) if (!merged.has(item.id)) merged.set(item.id, item);
-    visibleItems = [...merged.values()].filter(item => !dismissed.has(item.id)).sort((a, b) => Number(b.publishAt || 0) - Number(a.publishAt || 0));
-    const markup = visibleItems.map(item => {
+    visibleItems = [...merged.values()].filter(m=>!dismissed.has(m.id)&&!m.activity&&
+      (!m.status||m.status==='published')&&(!m.expiresAt||m.expiresAt>Date.now())&&
+      (!m.id.startsWith('event-checklist-conference-')||isChecklistConference(m))).sort(compare);
+    if(!footerReady)return;
+    if(root.dataset&&root.dataset.pending!==String(visibleItems.length)){
+      root.dataset.pending=String(visibleItems.length);
+      document.dispatchEvent(new Event('sahmt-ane-inbox'));
+    }
+    const queue=visibleItems.filter(m=>!deferred.has(m.id));
+    const markup = queue.slice(0,1).map(item => {
       const checklistConference = item.id.startsWith('event-checklist-conference-');
-      return `<article class="comm-home-notice${item.priority === 'URGENT' ? ' comm-home-notice--urgent' : ''}${checklistConference ? ' comm-home-notice--checklist-conference' : ''}" role="status" aria-label="${checklistConference ? 'Conferência do Checklist' : 'Novo aviso institucional'}">
-        <header><strong>${checklistConference ? '📋 CONFERÊNCIA DO CHECKLIST' : `🔔 NOVO AVISO · ${escapeHtml(item.category)}`}</strong>${checklistConference ? '' : `<button type="button" class="comm-home-notice__close" data-dismiss-comm="${escapeHtml(item.id)}" aria-label="Fechar aviso">×</button>`}</header>
+      return `<article class="comm-home-notice${urgent(item) ? ' comm-home-notice--urgent' : ''}${checklistConference ? ' comm-home-notice--checklist-conference' : ''}" role="status" aria-label="${checklistConference ? 'Conferência do Checklist' : 'Novo aviso institucional'}">
+        <header><strong>ANE · ${urgent(item) ? "URGENTE · " : ""}${checklistConference ? "Conferência do Checklist" : ["Para você","Para seu grupo","Para sua equipe","Para todos","Informativo"][rank(item)]}</strong><span>${queue.length} pendente${queue.length===1?"":"s"}</span></header>
         <h2>${escapeHtml(item.title)}</h2><p>${linkedNoticeText(item.message)}</p>
         ${item.linkUrl&&/^https:\/\//.test(item.linkUrl)?`<a class="comm-home-notice__destination" href="${escapeHtml(item.linkUrl)}"${item.linkUrl.startsWith('https://anestesiahmtforms.github.io/')?'':' target="_blank" rel="noopener noreferrer"'}>${escapeHtml(item.linkLabel||'ABRIR DESTINO')}</a>`:''}
-        ${checklistConference ? `<p class="comm-home-notice__ack-status" role="status">${escapeHtml(acknowledgementErrors.get(item.id) || '')}</p><button type="button" class="comm-home-notice__ack" data-ack-comm="${escapeHtml(item.id)}" ${acknowledging.has(item.id) ? 'disabled' : ''}>${acknowledging.has(item.id) ? 'REGISTRANDO…' : 'OK'}</button>` : `<a class="comm-home-notice__details" href="#/communications/message/${encodeURIComponent(item.id)}">ABRIR COMUNICAÇÃO</a>`}
+        <p class="comm-home-notice__ack-status" role="status">${escapeHtml(acknowledgementErrors.get(item.id) || '')}</p><button type="button" class="comm-home-notice__ack" data-ack-comm="${escapeHtml(item.id)}" ${acknowledging.has(item.id) ? 'disabled' : ''}>${acknowledging.has(item.id) ? 'REGISTRANDO…' : 'Entendi'}</button>
+        ${checklistConference ? '' : `<button type="button" data-dismiss-comm="${escapeHtml(item.id)}">Lembrar depois</button><a class="comm-home-notice__details" href="#/communications/message/${encodeURIComponent(item.id)}">ABRIR COMUNICAÇÃO</a>`}
       </article>`;
     }).join('');
     if (markup !== renderedMarkup) {
       root.innerHTML = markup;
+      root.scrollTop=0;
       renderedMarkup = markup;
     }
   }
@@ -128,11 +169,11 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     let loadFailed = false;
     const items = [];
     const seen = new Set();
-    const todayStart = Date.parse(`${localDateKey()}T00:00:00-03:00`);
+
     try {
       do {
         if (!active() || document.visibilityState === 'hidden') return;
-        const result = await client.request('INBOX', {todayChecklist: true, recent: true, chronological: true, cursor});
+        const result = await client.request('INBOX', {ane: true, todayChecklist: true, recent: true, chronological: true, cursor});
         if (!active()) return;
         for (const item of result.items || []) {
           if (typeof item?.id === 'string' && !seen.has(item.id)) {
@@ -142,9 +183,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
         }
         cursor = typeof result.cursor === 'string' ? result.cursor : '';
         pages++;
-        const crossedDayBoundary = (result.items || []).some(item => Number(item.publishAt) < todayStart);
-        render(items);
-        if (crossedDayBoundary) cursor = '';
+        if(!cursor||(!result.ane&&items.every(isChecklistConference)))render(items);
       } while (cursor && pages < MAX_INBOX_PAGES);
     } catch {
       // Home refresh failures are silent: preserve already loaded notices without
@@ -152,6 +191,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
       loadFailed = true;
     } finally {
       loading = false;
+      if(refreshPending){refreshPending=false;void load();}
     }
     if (active()) render(loadFailed && !items.length ? visibleItems : items);
   }
@@ -164,9 +204,10 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
       acknowledging.add(id);
       acknowledgementErrors.delete(id);
       render(visibleItems);
-      void client.request('MESSAGE_READ', {id}).then(result => {
+      const item=visibleItems.find(m=>m.id===id);
+      void client.request('MESSAGE_READ', item?.audienceType==='USER'?{id,individual:true}:{id}).then(result => {
         if (!active()) return;
-        if (result.recorded !== true) throw new Error('O servidor ainda não confirmou o registro de leitura. Tente novamente.');
+        if (result.recorded !== true && !result.legacy) throw new Error('O servidor ainda não confirmou o registro de leitura. Tente novamente.');
         dismissed.add(id);
         saveDismissed(user.uid, dismissed);
         acknowledgementErrors.delete(id);
@@ -185,15 +226,16 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     if (!button || !root.contains(button)) return;
     const id = button.dataset.dismissComm;
     if (typeof id !== 'string') return;
-    dismissed.add(id);
-    saveDismissed(user.uid, dismissed);
+    deferred.add(id);
     render(visibleItems);
   };
 
   const onServiceWorkerMessage = event => {
     const data = event.data;
     if (data?.source === 'SAHMT_FF' && data.type === 'NEW_COMMUNICATION') {
-      void appendPushedMessage(data.communicationId);
+      if(isReleasePush(data.communicationId)||data.communicationId===checklistNoticeId())void appendPushedMessage(data.communicationId);
+      else if(loading)refreshPending=true;
+      else void load();
       void checkUnread(true);
     }
   };
@@ -207,15 +249,21 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     void client.refreshPushRegistration?.().catch(() => {});
   };
 
+  const review=()=>{deferred.clear();render(visibleItems);};
+  root.addEventListener('ane-review',review);
   root.addEventListener('click', onClick);
   navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage);
   document.addEventListener('visibilitychange', onResume);
   window.addEventListener('focus', onResume);
   const cached=inboxShortcut?inboxUnread(user.uid):undefined;
   if(cached!==undefined)unread(cached);
+  checkFooter();
   onResume();
   return () => {
     disposed = true;
+    observer?.disconnect();
+    if(footerTimer)clearTimeout(footerTimer);
+    root.removeEventListener('ane-review',review);
     root.removeEventListener('click', onClick);
     navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage);
     document.removeEventListener('visibilitychange', onResume);

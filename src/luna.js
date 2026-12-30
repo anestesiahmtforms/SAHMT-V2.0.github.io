@@ -80,6 +80,26 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  const moreLabel=more.textContent;
  const controller=new AbortController(),{signal}=controller;
  const valid=()=>!signal.aborted&&active();
+ if(route==='home'){
+  const messages=find('#communications');
+  const syncMessages=()=>{
+   const notices=document.querySelector('[data-comm-home-notices]');
+   messages.hidden=!notices;
+   const count=Number(notices?.dataset.pending||0);
+   if(count)mascot.dataset.messages=String(count);
+   else delete mascot.dataset.messages;
+   messages.textContent=count?'Mensagens pendentes ('+count+')':'Mensagens recebidas';
+  };
+  syncMessages();
+  document.addEventListener('sahmt-ane-inbox',syncMessages,{signal});
+  messages.onclick=()=>{
+   if(!valid())return;
+   close();
+   const notices=document.querySelector('[data-comm-home-notices]');
+   if(Number(notices?.dataset.pending))notices.dispatchEvent(new Event('ane-review'));
+   else document.querySelector('.comm-inbox-shortcut')?.click();
+  };
+ }
  let current,topic,issue,field,query,raf;
  const dialogs=[];
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');

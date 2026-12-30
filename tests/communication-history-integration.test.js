@@ -228,3 +228,15 @@ test('Participação ignora dispensados pendentes e concluídos sem mudar o hist
  assert.equal((await detail()).participation.percent,null);
  assert.equal(snapshot.items.length,2);
 });
+
+test('ANE entrega apenas ao destinatário e retira a mensagem após confirmação',async()=>{
+ const f=fixture();
+ const {message}=await f.call('CREATE_EVENT',{id:'event-ane',title:'Reunião',description:'Hoje',audience:'institutional-team'});
+ const inbox=async who=>(await f.call('INBOX',{ane:true,todayChecklist:true},who)).items.map(m=>m.id);
+ assert.deepEqual(await inbox(person),[message.id]);
+ assert.deepEqual(await inbox({...person,uid:'ff-two',sourceUid:'two',email:'two@example.test'}),[]);
+ await f.call('MESSAGE_READ',{id:message.id},person);
+ assert.deepEqual(await inbox(person),[]);
+ const history=await f.call('INBOX',{ane:true,collective:true},person);
+ assert.deepEqual(history.items.map(m=>[m.id,m.readAt]),[[message.id,time]]);
+});

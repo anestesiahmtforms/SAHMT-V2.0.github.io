@@ -95,6 +95,6 @@ test('FF Home waits for use, visibility or push, without an idle timer',async()=
  home.document.visibilityState='visible';home.documentEvents.get('visibilitychange')();home.windowEvents.get('focus')();
  await tick();assert.equal(calls.length,4);
  home.workerEvents.get('message')({data:{source:'SAHMT_FF',type:'NEW_COMMUNICATION',communicationId:'event-x'}});
- await tick();assert.equal(calls.length,5);assert.equal(calls.at(-1)[1].unreadOnly,true);
+ await tick();assert.equal(calls.length,6);assert.equal(calls.at(-2)[1].ane,true);assert.equal(calls.at(-1)[1].unreadOnly,true);
  home.cleanup();assert.equal(home.workerEvents.size,0);
 });

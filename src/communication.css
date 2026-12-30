@@ -397,3 +397,9 @@
 
 .communication--menu [data-community-cards] > span:last-child { min-width:0; white-space:normal; }
 .communication--menu [data-community-cards] small { display:block; margin-top:4px; font-size:.86rem; font-weight:600; color:inherit; text-transform:none; }
+
+.comm-home-notices .comm-home-notice{background:white;border-radius:20px;border:1px solid #bdd9de;box-shadow:0 10px 32px #072b4830;text-align:center;pointer-events:auto}
+.comm-home-notices .comm-home-notice header{background:linear-gradient(110deg,#103e66,#096756);border-radius:14px;color:white;padding:14px;justify-content:center;flex-wrap:wrap}
+.comm-home-notice header span{font-weight:500}
+.comm-home-notices .comm-home-notice--urgent header{background:#992c25}
+.comm-home-notice [data-dismiss-comm]{margin:10px auto;background:#edf6fa;color:#12405c;border:1px solid #b6d7e0;min-height:44px;border-radius:12px}

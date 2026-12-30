@@ -196,6 +196,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #bubble #actions #status{background:linear-gradient(115deg,#fff0ac,#ffd356);border:1px solid #c88e13;color:#543400;font-weight:850;box-shadow:0 3px 0 #c79331}
 #bubble[data-menu] #actions button{min-height:46px;font-size:15px;font-weight:800;border-radius:14px}
 #bubble[data-menu] #actions #more{position:static;background:#006962;color:white}
+#mascot[data-messages]::after{content:attr(data-messages);position:absolute;right:-6px;top:-5px;min-width:20px;padding:3px;border:2px solid white;border-radius:16px;background:#aa3027;color:white;font:700 12px system-ui}
 </style>
 <div id="wrap">
 <button id="mascot" type="button" aria-label="ANE, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="ANE">
@@ -264,7 +265,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 <div id="personal" hidden></div>
 </div>
 <div id="search-pane" hidden><input type="search" id="search-input" aria-label="Pesquisar no SAHMT" placeholder="Ex. vacina, escala, ocorrência" autocomplete="off" spellcheck="false" maxlength="90"><div role="status" id="search-count"></div><div id="matches"></div></div>
-<div id="actions"><button type="button" id="search" hidden>Pesquisar no SAHMT</button><button id="status" type="button" hidden>Minhas Pendências</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
+<div id="actions"><button id="communications" type="button" hidden>Mensagens</button><button type="button" id="search" hidden>Pesquisar no SAHMT</button><button id="status" type="button" hidden>Minhas Pendências</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
 <div id="admin" hidden>Assessor para a equipe</div>
 </section>
 <svg id="tail" viewBox="0 0 64 28" aria-hidden="true">

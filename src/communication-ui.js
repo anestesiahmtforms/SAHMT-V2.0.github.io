@@ -296,8 +296,8 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
       `<a class="comm-home-notice__destination" href="${esc(message.linkUrl)}"${message.linkUrl.startsWith('https://anestesiahmtforms.github.io/') ? '' : ' target="_blank" rel="noopener noreferrer"'}>${esc(message.linkLabel || 'ABRIR DESTINO')}</a>` : '';
     const date = communicationDate(message.publishAt);
     const seen = Boolean(message.readAt);
-    const receipt = individual ? ` data-individual="true" data-read-state="${seen?'read':'unread'}"${seen?' data-read-recorded="true"' :''}` : '';
-    return `<details class="comm-card" data-message-id="${esc(message.id)}"${receipt}${open?' open':''}><summary><h3>${esc(message.title)}</h3><span class="comm-received-date">${esc(date)}${message.category?' · '+esc(message.category):''}<span class="comm-read-state" data-comm-read-label>${individual?(seen?'Lida':'Não lida'):''}</span></span></summary><div class="comm-received-body"><p class="comm-message">${linkedNoticeText(message.message)}</p>${legacyLink}<p class="comm-note" data-read-status></p></div></details>`;
+    const receipt = individual || message.audienceType ? `${individual?' data-individual="true"':''} data-read-state="${seen?'read':'unread'}"${seen?' data-read-recorded="true"' :''}` : '';
+    return `<details class="comm-card" data-message-id="${esc(message.id)}"${receipt}${open?' open':''}><summary><h3>${esc(message.title)}</h3><span class="comm-received-date">${esc(date)}${message.category?' · '+esc(message.category):''}<span class="comm-read-state" data-comm-read-label>${individual||message.audienceType?(seen?'Lida':'Não lida'):''}</span></span></summary><div class="comm-received-body"><p class="comm-message">${linkedNoticeText(message.message)}</p>${legacyLink}<p class="comm-note" data-read-status></p></div></details>`;
   }
 
   async function recordRead(card) {
@@ -310,7 +310,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
       if (!active() || !card.isConnected) return;
       if (result.recorded === true) {
         card.dataset.readRecorded = 'true';
-        if(card.dataset.individual){card.dataset.readState='read';card.querySelector('[data-comm-read-label]').textContent='Lida';reviewInbox();}
+        if(card.dataset.readState){card.dataset.readState='read';card.querySelector('[data-comm-read-label]').textContent='Lida';reviewInbox();}
         readStatus.textContent = `Abertura registrada: ${communicationDate(result.readAt)}`;
       } else if (result.legacy) {
         card.dataset.readRecorded = 'legacy';
@@ -330,15 +330,17 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
     if (root.ownerDocument.visibilityState === 'visible') for (const card of root.querySelectorAll('[data-message-id][open]')) void recordRead(card);
   }
 
-  function inbox() {
-    render('MENSAGENS RECEBIDAS', '<button type="button" data-retry-received hidden>TENTAR NOVAMENTE</button><div data-received-list></div><p data-received-end role="status"></p>', {inbox: true});
+  function inbox(collective=false) {
+    render('MENSAGENS RECEBIDAS', `<button type="button" class="secondary-button" data-switch-inbox>${collective?'Voltar às individuais':'Grupos e avisos gerais vigentes'}</button>`+'<button type="button" data-retry-received hidden>TENTAR NOVAMENTE</button><div data-received-list></div><p data-received-end role="status"></p>', {inbox: true});
     const ticket = generation;
+    root.querySelector('[data-switch-inbox]').onclick=()=>inbox(!collective);
     const retry = root.querySelector('[data-retry-received]');
     const list = root.querySelector('[data-received-list]');
     const end = root.querySelector('[data-received-end]');
     const seen = new Map();
     let cursor = '', loading = false;
     reviewInbox=()=>{
+      if(collective)return;
       const hasUnread=Boolean(list.querySelector('[data-read-state="unread"]'));
       if(hasUnread||cursor===null)setInboxUnread(appSession?.user?.uid,hasUnread);
     };
@@ -349,12 +351,12 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
       retry.hidden = true;
       end.textContent = 'Carregando mensagens…';
       try {
-        const page = await client.request('INBOX', {individual: true, cursor});
+        const page = await client.request('INBOX', collective?{ane:true,collective:true,cursor}:{individual: true, cursor});
         if (!active() || generation !== ticket) return;
         for (const message of page.items) {
           if (seen.has(message.id)) continue;
           seen.set(message.id,message.publishAt);
-          list.insertAdjacentHTML('beforeend', receivedCard(message,false,true));
+          list.insertAdjacentHTML('beforeend', receivedCard(message,false,!collective));
         }
         for(const card of [...list.children].sort((a,b)=>seen.get(b.dataset.messageId)-seen.get(a.dataset.messageId)||b.dataset.messageId.localeCompare(a.dataset.messageId)))if(card!==list.lastElementChild)list.append(card);
         if (page.cursor && page.cursor === cursor) throw Error('COMM_CURSOR_REPEATED');

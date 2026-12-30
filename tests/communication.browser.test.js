@@ -148,3 +148,15 @@ test('a caixa permite repetir uma leitura interrompida e a ativação fica na Ho
   assert.equal(await page.evaluate(()=>window.calls.filter(call=>call.action==='INBOX').length),2);
  }finally{await browser.close();}
 });
+
+test('a caixa alterna entre individuais e grupos sem alterar o destinatário',async()=>{
+ const browser=await chromium.launch();
+ try{
+  const page=await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.goto(url+'?common');
+  await page.locator('[data-switch-inbox]').click();
+  await page.getByText('Voltar às individuais').click();
+  assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c.action==='INBOX').map(c=>c.input.collective?'grupo':'individual')),['individual','grupo','individual']);
+ }finally{await browser.close();}
+});
