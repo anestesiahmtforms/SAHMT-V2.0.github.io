@@ -218,6 +218,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
           draw();
           notify(draft?.riskVersion?'Mapa salvo. Atualize a Fase I antes de publicar.':'Mapa anual salvo. Confira a análise e prepare a Fase I.');
         })});
+        if(admin&&safety&&!draft?.published)analysis.insertAdjacentHTML('beforeend',btn('preview-safety','Testar Fase I sem salvar ou publicar',writable?'':'disabled'));
         analysis.append(editor.root);
         if(!draft?.published){
           analysis.insertAdjacentHTML('beforeend',btn('generate-map',draft?'Atualizar a Fase I com o mapa salvo':'Preparar a Fase I com o mapa salvo','class="sat-primary"'+(writable&&riskMap?'':' disabled'))+
@@ -324,6 +325,16 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
     if(editor?.dirty()&&['open','upload','toggle','generate-safety','generate-map'].includes(op))return notify('Salve as alterações antes de continuar.');
     if(op==='toggle'&&draft?.riskVersion&&!draft.published&&draft.riskVersion!==riskMap?.version)return notify('O mapa foi alterado. Atualize a Fase I antes de publicar.');
     if(op==='toggle'&&editor&&!draft?.published&&draft?.safetyVersion&&draft.safetyVersion!==safety?.version)return notify('O relatório mudou. Gere novamente a Fase I antes de publicar.');
+    if(op==='restore-safety'){draw();notify('Exibindo a versão salva.');return;}
+    if(op==='preview-safety'&&admin&&safety&&editor&&item.id===safetyId)return run(async()=>{
+      notify('Gerando prévia com a versão salva, sem substituir o rascunho…');
+      const {simulation}=await send('draft',{period:item.period,version:draft?.version||0,file:{safetyVersion:safety.version,previewOnly:true}});
+      if(!alive())return;
+      analysis.replaceChildren(renderReport(document,simulation.preview,item.period));
+      analysis.insertAdjacentHTML('beforeend','<section class="ip-stack">'+quizPreview(simulation));
+      analysis.insertAdjacentHTML('afterbegin',btn('restore-safety','Voltar ao relatório'));
+      notify('Prévia temporária · quatro questões geradas. Nenhuma alteração salva ou publicada.');
+    });
     if(op==='open')return participate(item);
     if(op==='area'){selectedArea=button.dataset.folder;render();return;}
     if(op==='choose'){

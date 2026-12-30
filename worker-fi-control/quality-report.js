@@ -56,6 +56,9 @@ export async function prepareQuality({ai,item,actor,file,revision,fk,plans}){
   blocks.push({type:'bars',series,base,unit,text:series+' · '+base,scale:unit==='%'?100:Math.max(1,...rows.map(r=>r.value)),rows});
  }
  if(count<1)invalid();
+ return reviewMeasured({ai,item,actor,revision,fk,plans,blocks,target,extra:[{type:'p',text:clean(raw.evidence,3000)}]});
+}
+export async function reviewMeasured({ai,item,actor,revision,fk,plans,blocks,target,extra=[]}){
  const prior=priorPeriod(item.period);
  const [status]=await fk.getMany([['functionalSatisfaction',prior]],['period','enabled','revision','quality.result']);
  const previous=status?.enabled&&status.period===prior&&status.quality?.result?{period:prior,result:status.quality.result}:null;
@@ -67,7 +70,7 @@ export async function prepareQuality({ai,item,actor,file,revision,fk,plans}){
    if(!comparisons.length)blocks.push({type:'p',text:'O relatório anterior não tem séries com as mesmas unidades, bases e rótulos para comparação direta.'});
   }
  }
- blocks.push({type:'p',text:clean(raw.evidence,3000)});
+ blocks.push(...extra);
  return reviewEvidence({ai,item,actor,revision,fk,plans,blocks,target,previous});
 }
 

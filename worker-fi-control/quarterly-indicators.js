@@ -2,8 +2,9 @@ import {safetySources} from './rop-safety-sources.js';
 import {isRiskMap,checkMap,riskReview,planDraft} from '../src/risk-map.js';
 import {criticalReview} from './critical-review.js';
 import {Buffer} from 'node:buffer';
-import {validSafety,safetyId,safetyCsv} from '../src/rop-safety-template.js';
-import {prepareQuality,reviewEvidence} from './quality-report.js';
+import {safetyEvidence} from './safety-evidence.js';
+import {validSafety,safetyId} from '../src/rop-safety-template.js';
+import {prepareQuality,reviewEvidence,reviewMeasured} from './quality-report.js';
 import {monthlyMean,usesMonthlyMean} from '../src/quarterly-months.js';
 import {fiError} from './store.js';
 import {validateQuestion} from './indicator-question.js';
@@ -224,17 +225,19 @@ export async function quarterlyRequest({safetyFc,safetyReads,plans,actor,admin,a
     const facts=quality?null:contextFor(item,values,provisional);
     const [control,draft,owner,published]=await fk.getMany([config,key,...qualityPeriod?[ownerKey,state]:[]]);
     authorize(owner,published);
-    if(safety&&(!quality||!Number.isSafeInteger(input.file?.safetyVersion)||Object.keys(input.file).length!==1))invalid();
+    const previewOnly=safety&&admin&&input.file?.previewOnly===true;
+    if(safety&&(!quality||!Number.isSafeInteger(input.file?.safetyVersion)||Object.keys(input.file).length!==(previewOnly?2:1)))invalid();
     check(control,draft);
     if(draft?.published||published)stale();
     const revision=period+'-v'+(version+1);
     let file=input.file;
     const fromForm=safety&&quality&&Object.hasOwn(file,'safetyVersion');
+    let structured;
     if(fromForm){
       const report=await fk.get(...safetyKey);
       if(!report||report.version!==file.safetyVersion)stale();
       if(!Object.entries(report.data).some(([k,v])=>/^[abc]\d+$/.test(k)&&v.trim()))invalid();
-      file={ext:'csv',content:Buffer.from(safetyCsv(item,report.data),'utf8').toString('base64')};
+      structured=safetyEvidence(item,report.data);
     }
     const fromMap=risk&&quality&&Object.hasOwn(file,'riskVersion');
     let content;
@@ -247,10 +250,13 @@ export async function quarterlyRequest({safetyFc,safetyReads,plans,actor,admin,a
       const {quality:summary,diagnosis,personalPrompt,blocks}=review;
       const preview=await criticalReview({fk,plans,row:{period,quality:summary,masterCycle:{diagnosis,personalPrompt}},blocks});
       content={...review,preview,items:validateQuestion(review,revision).items,riskVersion:record.version,riskPlan:planDraft(data)};
+    }else if(fromForm){
+      content=await reviewMeasured({ai,item,actor,revision,fk,plans,...structured});
     }else content=quality?await prepareQuality({ai,item,actor,file,revision,fk,plans}):
       item.family==='qmentum'?await reviewEvidence({ai,item,actor,revision,fk,plans,blocks:evidence(item,facts),target:goal(item),facts}):
       await generate(ai,actor.uid,item,facts,revision);
     await guard.recheck?.();
+    if(previewOnly)return {simulation:content};
     return fk.transaction(async tx=>{
       const [current,existing,row,currentOwner]=await tx.getMany([config,key,state,...qualityPeriod?[ownerKey]:[]]);
       authorize(currentOwner,row);

@@ -67,10 +67,16 @@ for(const item of uploads)test(item.id+' · arquivo, rascunho, ativação e ques
   firstFile={safetyVersion:1};
  }
  const {draft}=await call('draft',{version:0,file:firstFile});
+ if(firstFile.safetyVersion){
+  const before=JSON.stringify([...docs]);
+  const {simulation}=await call('draft',{version:1,file:{...firstFile,previewOnly:true}});
+  assert.equal(simulation.items.length,4);
+  assert.equal(JSON.stringify([...docs]),before);
+ }
  assert.equal(draft.published,false);
- assert.equal(draft.blocks.find(b=>b.series).rows[0].display,'n=40 · 80 %');
+ assert.equal(draft.blocks.find(b=>b.series).rows[0].display,firstFile.safetyVersion?'80 %':'n=40 · 80 %');
  assert.ok(draft.preview.some(b=>b.layout==='causes'));
- assert.equal(draft.preview.filter(b=>b.type==='bars').length,2);
+ assert.equal(draft.preview.filter(b=>b.type==='bars').length,firstFile.safetyVersion?1:2);
  assert.equal(docs.has('functionalSatisfaction/'+period),false);
  await assert.rejects(call('toggle',{version:1,enabled:true},true,item.family==='people'?2025:2026),/INVALID/);
  await call('toggle',{version:1,enabled:true});
