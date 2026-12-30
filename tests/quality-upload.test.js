@@ -11,9 +11,9 @@ const file={ext:'csv',content:'YWJj'};
 const raw={valid:true,collection:'Em 2026',target:'Sem meta definida',evidence:'Leitura da base completa.',
  charts:[{title:'Cobertura',unit:'%',base:'Equipe ativa',rows:[{label:'Realizado',value:80,count:40},{label:'Pendente',value:20}]},
  {title:'Ações',unit:'ações',base:'Plano',rows:[{label:'Realizadas',value:4},{label:'Pendentes',value:1}]}]};
-const review={efficacy:'Faltam evidências.',result:'80%',comparison:'Sem outra coleta.',criterion:'Impacto',priority:'Conferir o processo.',diagnosis:'Faltam registros.',personalPrompt:'Como participar?',
+const review={themes:['Cobertura'],efficacy:'Faltam evidências.',result:'80%',comparison:'Sem outra coleta.',criterion:'Impacto',priority:'Conferir o processo.',diagnosis:'Faltam registros.',personalPrompt:'Como participar?',
  problems:[{name:'Pendências',process:'Registro incompleto?',check:'O que falta?',action:'Verificar a base.'}],
- items:Array.from({length:4},(_,i)=>({prompt:'Qual o valor '+i+'?',options:['1','2','3','4'],correct:i,explanation:'No gráfico, 80%.'}))};
+ items:Array.from({length:4},(_,i)=>({topic:0,prompt:'Qual o valor '+i+'?',options:['1','2','3','4'],correct:i,explanation:'No gráfico, 80%.'}))};
 function checkQuestions(prompt){
  const objectives=['Reconhecer no gráfico','Interpretar o resultado','Identificar o que a análise recomenda investigar','Escolher como acompanhar a melhoria proposta'];
  let last=-1;
@@ -214,4 +214,15 @@ test('Fase II · análise, compromissos e aproveitamento nos cinco grupos',async
   assert.deepEqual(c.leituraCritica,['Prioridade observada']);
  }
  assert.deepEqual([...groups].sort(),['others','people','qmentum','rops','strategy']);
+});
+
+import {balancedTopics} from '../worker-fi-control/ai-provider.js';
+test('Fase I · distribui quatro questões sem exigir temas fictícios',()=>{
+ const check=(themes,ids)=>balancedTopics({themes,items:ids.map(topic=>({topic}))});
+ const topics=['Comunicação','Equipamentos','Espera','Medicamentos'];
+ for(const [n,ids] of [[1,[0,0,0,0]],[2,[0,1,0,1]],[3,[0,1,2,0]],[4,[0,1,2,3]]])assert.equal(check(topics.slice(0,n),ids),true);
+ assert.equal(check(topics.slice(0,3),[0,0,0,2]),false);
+ assert.equal(check(['Comunicação',' comunicacao '],[0,1,0,1]),false);
+ assert.equal(check(topics,[1,2,3,0]),false);
+ assert.equal(check(topics,[0,1,2,4]),false);
 });

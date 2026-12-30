@@ -80,7 +80,7 @@ export function overview({rows}){
    differences:rows.filter(mismatch),missing:rows.filter(r=>!r.task?.trim())};
 }
 
-export const defaultPrompt='Qual controle do seu setor você vai conferir, quando fará a verificação e que evidência mostrará se ele funciona?';
+export const defaultPrompt='Que controle do seu setor você vai conferir, quando começará e como vai acompanhar se ele funciona? Dê um exemplo da sua rotina e sugira uma melhoria para a equipe, sem identificar pessoas.';
 const countOptions=n=>[n,n+1,Math.max(n-1,n===0?2:0),n+3].map(String);
 export function riskReview(data){
  const {year,rows}=data,{size,groups,checked,alerts,notEffective,differences,missing}=overview(data);
@@ -108,7 +108,7 @@ export function riskReview(data){
   'Compare os controles com as evidências do próprio setor antes de concluir se foram eficazes.'].filter(Boolean).join(' ');
  const problems=[];
  if(alerts.length)problems.push({name:'Controles a verificar em '+alerts.length+' registros',process:'A execução ou a avaliação do controle pode estar incompleta.',check:'Que evidência do setor permite verificar a implementação e a eficácia?',action:'Rever os controles com a equipe do setor e registrar o resultado da verificação.'});
- if(differences.length||missing.length)problems.push({name:'Conferência das informações da matriz',process:'Uma etapa ficou em branco ou o total foi registrado com outro critério.',check:'A equipe confirma a etapa e o critério utilizado para a pontuação?',action:'Revisar os campos sinalizados e documentar o critério para as notas divergentes.'});
+ if(differences.length||missing.length)problems.push({name:'Conferência das informações da matriz',process:'Pode haver uma etapa sem registro ou uma diferença no critério de cálculo.',check:'A equipe confirma a etapa e o critério utilizado para a pontuação?',action:'Revisar os campos sinalizados e documentar o critério para as notas divergentes.'});
  if(!problems.length)problems.push({name:'Acompanhamento dos controles',process:'As condições de execução podem variar entre turnos.',check:'A evidência representa os diferentes turnos?',action:'Conferir o resultado observado com a equipe e documentar mudanças.'});
  const quality={result,comparison,efficacy,problems,target:'Sem meta quantitativa informada nas matrizes.',
   criterion:'Considere o risco residual e a eficácia do controle em cada setor. A revisão administrativa pode ocorrer após a avaliação.',
@@ -119,7 +119,7 @@ export function riskReview(data){
   {prompt:'O que a equipe deve investigar ao analisar o risco residual'+(max?' de '+max+' pontos':'')+'?',options:['Somente o volume de pacientes','Se as barreiras foram aplicadas e quais evidências demonstram seu efeito','Somente a quantidade de treinamentos','Se a revisão administrativa foi concluída'],correct:1,explanation:max?'O maior risco residual foi '+max+' em '+atTop+'. É preciso verificar os controles no contexto de cada setor.':'Confira a implementação e a eficácia em cada um dos '+size+' registros.'},
   {prompt:'Que registro permite acompanhar o efeito de uma ação na Fase II?',options:['Só o número de riscos do setor','Somente a data da reunião','Apenas a confirmação de que a ação começou','A ação, o responsável, o prazo e a comparação do resultado com a evidência'],correct:3,explanation:'Para cada um dos '+size+' registros, distinga a execução da ação da avaliação do resultado e guarde a evidência usada.'}
  ];
- return {blocks,quality,items:data.questions||items,diagnosis,personalPrompt:data.prompt?.trim()||defaultPrompt};
+ return {blocks,quality,items:data.questions||items,diagnosis,personalPrompt:data.prompt?.trim()||((alerts.length?'O mapa aponta '+alerts.length+' registros com controles a verificar. ':max?'O maior risco residual foi de '+max+' pontos. ':'')+defaultPrompt)};
 }
 
 // Only proposed steps and expected results enter the editable phase II draft.
