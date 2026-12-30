@@ -16,7 +16,7 @@ const reviewers = [
 const roster = [...reviewers.map(person=>({...person,group:'team'})),{uid:'ana',name:'Ana',group:'team'},{uid:'bia',name:'Bia',group:'team'},
   {uid:'caio',name:'Caio',group:'substitute'},{uid:'duda',name:'Duda',group:'resident'}];
 
-function fixture({affiliations={},inactive=[],extraPeople=[],individualRetired=false,disabled=[]}={}) {
+function fixture({affiliations={},inactive=[],extraPeople=[],individualRetired=false,disabled=[],voluntary=[]}={}) {
   const people=[...roster,...extraPeople];
   const reviewerEmails={francisco:'wx2064@gmail.com',marcio:'marcio.henrique82@gmail.com',
     adriano:'adrianonevesdealmeida1966@gmail.com',leonardo:'bovino3.lf@gmail.com'};
@@ -46,7 +46,7 @@ function fixture({affiliations={},inactive=[],extraPeople=[],individualRetired=f
     readFaDocuments_: (token,paths)=>paths.map(path=>readFaDocument(token,path)),
     fkReadFaRoster_: ()=>[profiles,categories()],
     assertFunctionalFolderEnabled_() {},
-    fkScoredPolicy_:()=>({}),fkParticipation_:uid=>({disabled:disabled.includes(uid)}),
+    fkScoredPolicy_:()=>({}),fkParticipation_:uid=>({disabled:disabled.includes(uid),evaluationInactive:voluntary.includes(uid)}),
     fkSetting_: () => 'fake',
     getFkSnapshotAccessToken_: () => 'fake-token',
     functionalDosimetryBatchGet_: names => {
@@ -422,4 +422,11 @@ test('A participação desativada sai da pendência de autoavaliação e do tota
  assert.equal(f.act('francisco','ADMIN').groups[0].total,before-1);
  assert.equal(f.act('francisco','SELF_REPORT',{group:'team'}).members.some(p=>p.name==='Ana'),false);
  assert.equal(f.act('ana','TASKS').tasks.some(p=>p.kind==='self'),false);
+});
+
+test('participante voluntário fica fora da avaliação da liderança',()=>{
+ const f=fixture({individualRetired:true,voluntary:['ana']});
+ const tasks=f.act('francisco','LEADERSHIP').tasks;
+ assert.ok(tasks.some(t=>t.subjectUid==='bia'));
+ assert.ok(tasks.every(t=>t.subjectUid!=='ana'));
 });

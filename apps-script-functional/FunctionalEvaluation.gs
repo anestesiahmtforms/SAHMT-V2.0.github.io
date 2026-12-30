@@ -57,8 +57,13 @@ function functionalEvaluation_(idToken, input) {
   function tallyPath(campaign, uid) { return 'functionalEvaluationTallies/' + campaign + '_' + uid; }
   function resultPath(group, uid) { return 'functionalEvaluationResults/' + group + '_' + uid + yearSuffix(year); }
   function record(doc) { return doc ? doc.record : null; }
+  var scoringPolicy;
+  function evaluationActive(uid) {
+    if (!scoringPolicy) scoringPolicy = fkScoredPolicy_(token);
+    return fkParticipation_(uid, scoringPolicy).evaluationInactive !== true;
+  }
   function campaignMembers(campaign) {
-    return campaign ? campaign.members : [];
+    return campaign ? campaign.members.filter(function(person){ return year < currentYear || evaluationActive(person.uid); }) : [];
   }
   function receiptPath(campaign, subject, kind, reviewerUid) {
     if (!receiptKey) receiptKey = PropertiesService.getScriptProperties().getProperty('FK_HMAC_SECRET');
@@ -131,14 +136,15 @@ function functionalEvaluation_(idToken, input) {
   var coordinatorUid = configuration && configuration.coordinatorUid;
   var canReviewLeadership = managerSlot > 0 || canPublish && actor.uid === coordinatorUid;
   var individualRetired = configuration?.individualManagerEvaluationsRetired === true;
-  var scoringPolicy;
   function participates(member){
+    if(!evaluationActive(member.uid))return false;
     if(!individualRetired)return true;
     if(!scoringPolicy)scoringPolicy=fkScoredPolicy_(token);
     return !fkParticipation_(member.uid,scoringPolicy).disabled;
   }
   var leadershipReady = managerUids.length === FK_EVALUATION_REVIEWERS_ && /^[A-Za-z0-9_-]{1,128}$/.test(coordinatorUid || '') && !managerUids.includes(coordinatorUid);
 
+  if (operation === 'SUBMIT' && (!evaluationActive(actor.uid) || !evaluationActive(input.subjectUid))) throw Error('FK_AUTH_DENIED');
   if (operation === 'RESULT') {
     var uid = input.subjectUid;
     if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid) || (uid !== actor.uid && !canPublish))
@@ -170,7 +176,7 @@ function functionalEvaluation_(idToken, input) {
 
   function leadershipRoster(reader) {
     var eligible = functionalEvaluationRoster_(reader).filter(function(person) {
-      return FK_EVALUATION_GROUPS_.includes(person.group) &&
+      return evaluationActive(person.uid) && FK_EVALUATION_GROUPS_.includes(person.group) &&
         (person.uid !== coordinatorUid || person.email === FK_EVALUATION_COORDINATOR_);
     });
     return FK_EVALUATION_GROUPS_.flatMap(function(group) {
@@ -368,7 +374,7 @@ function functionalEvaluation_(idToken, input) {
     var campaign = leadershipCampaign(currentYear);
     if (input.kind !== 'leadership' || input.campaign !== campaign || input.subjectUid === actor.uid ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(input.subjectUid || '') ||
-        !fkCanReceiveLeadershipEvaluation_(input.subjectUid, coordinatorUid)) throw Error('FK_AUTH_DENIED');
+        !evaluationActive(input.subjectUid) || !fkCanReceiveLeadershipEvaluation_(input.subjectUid, coordinatorUid)) throw Error('FK_AUTH_DENIED');
     return saveQuestionnaire(receiptPath(campaign, input.subjectUid, 'leadership'));
   }
   if (!FK_EVALUATION_GROUPS_.includes(input.group)) throw Error('FK_EVALUATION_INPUT');
