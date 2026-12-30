@@ -1,15 +1,15 @@
-import {participantDisplayName} from '../src/system-account-exclusions.js';
+import {isTestAccount,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {OCCURRENCE_FORMS} from '../src/occurrence-schema.js';
 import {graMonthPath,graPathOpen} from '../src/gra-folders.js';
 import {participation,privateActivityScore} from '../src/activity-eligibility.js';
 import {fiError} from './store.js';
 
-const sizes={team:26,resident:18,substitute:5};
+const groupIds=['team','resident','substitute'];
 const fail=()=>{throw fiError('FI_STORE_RESPONSE_INVALID',503);};
 
-export function aggregateParticipation(cycles,runtime,policy,people=new Map()){
- const groups=Object.entries(sizes).map(([id,size])=>({id,size,first:0,second:0}));
+function aggregateParticipation(cycles,runtime,policy,people=new Map()){
+ const groups=groupIds.map(id=>({id,size:0,first:0,second:0,people:[]}));
  const members=new Map();
  if(cycles.length){
   for(const group of groups){
@@ -40,7 +40,7 @@ export function aggregateParticipation(cycles,runtime,policy,people=new Map()){
     if(!member||counted.has(r.uid)||!(r.at>member.since))continue;
     if(phase==='first'&&(![0,1,2].includes(r.choice)||!r.text?.trim()))continue;
     counted.add(r.uid);
-    member.group[phase]++;
+
     member.person[phase]++;
    }
   }
@@ -86,13 +86,17 @@ export async function graParticipation({directory,source,activity,folders,fk,pol
  const people=new Map();
  const result=aggregateParticipation(cycles,runtime,policy,people);
  if(people.size){
-  const profiles=await directory.getMany([...people.keys()].map(uid=>['users',uid]),undefined,['displayName','name','email']);
-  for(const group of result.groups)group.people=[];
+  const profiles=await directory.getMany([...people.keys()].map(uid=>['users',uid]),undefined,['displayName','name','email','active','access']);
+
   let i=0;
   for(const {group,person} of people.values()){
    const profile=profiles[i++];
+   if(!profile?.active||!profile.access||!profile.email||isTestAccount(profile.email)||isSystemOwnerEmail(profile.email))continue;
+   group.size++;
+   group.first+=person.first;
+   group.second+=person.second;
    const name=[profile?.displayName,profile?.name].find(v=>typeof v==='string'&&v.trim()&&!v.includes('@'));
-   group.people.push({...person,name:participantDisplayName(profile?.email,name?.trim()||'Nome indisponível')});
+   group.people.push({...person,name:name?.trim()||'Nome indisponível'});
   }
   for(const group of result.groups)group.people.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
  }

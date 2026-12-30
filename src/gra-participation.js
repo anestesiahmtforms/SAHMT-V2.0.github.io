@@ -15,7 +15,7 @@ function roster(data){
    };
    return '<h6>'+label+'</h6><div class="gra-names">'+list(true)+list(false)+'</div>';
   };
-  return '<article><h5>'+labels[group.id]+' · '+group.people.length+'</h5>'+(group.people.length!==group.size?'<p>Base fixa do gráfico · '+group.size+' pessoas. A lista inclui os '+group.people.length+' cadastros elegíveis, inclusive contas de teste.</p>':'')+phase('first','Fase I · Respostas')+phase('second','Fase II · Ciências')+'</article>';
+  return '<article><h5>'+labels[group.id]+' · '+group.people.length+'</h5>'+phase('first','Fase I · Respostas')+phase('second','Fase II · Ciências')+'</article>';
  }).join('')+'</section>';
 }
 
@@ -27,7 +27,8 @@ export function participationContent(data){
   if(!count)return '<section>'+heading+'<p>'+(phase==='first'?'Nenhuma análise ativa.':'Aguardando a liberação dos resultados.')+'</p></section>';
   const cards=data.groups.map(row=>{
    const n=row[phase],base=row.size*count;
-   if(!Object.hasOwn(labels,row.id)||!Number.isSafeInteger(base)||base<1||!Number.isSafeInteger(n)||n<0)throw Error('Invalid group');
+   if(!Object.hasOwn(labels,row.id)||!Number.isSafeInteger(base)||base<0||!Number.isSafeInteger(n)||n<0)throw Error('Invalid group');
+   if(!base)return '<article><div><strong>'+labels[row.id]+'</strong><small>Sem integrantes elegíveis</small></div></article>';
    const rate=n/base;
    const value=percentage.format(rate);
    const chart=rate>1?'<span>Revisar base</span>':'<div class="gra-pie" role="img" aria-label="'+labels[row.id]+' · '+value+' de participação" style="--slice:'+rate*360+'deg"></div>';
@@ -39,7 +40,7 @@ export function participationContent(data){
  return '<div class="gra-team-stats"><div class="gra-key"><span>Participação</span><span>Sem participação</span></div>'+
   charts('first','Fase I · Ciência e interação','Respostas enviadas')+
   charts('second','Fase II · Plano de ação e resultados','Ciências registradas')+
-  '<p>O total esperado é o tamanho do grupo multiplicado pelas análises liberadas nas pastas ativas. Protocolos agrupados contam uma vez.</p>'+
+  '<p>O total esperado é o número de integrantes elegíveis do grupo, sem contas de teste, multiplicado pelas análises liberadas nas pastas ativas. Protocolos agrupados contam uma vez.</p>'+
   roster(data)+
   '<button type="button" class="secondary-button" data-refresh-team>Atualizar participação</button></div>';
 }

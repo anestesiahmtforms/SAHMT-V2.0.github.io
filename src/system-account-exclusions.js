@@ -21,5 +21,9 @@ export function participantDisplayName(email,original){
 }
 
 export function isObligationBannerExempt(value){
+ return isTestAccount(value);
+}
+
+export function isTestAccount(value){
  return typeof value==='string'&&testProfiles.has(value.trim().toLowerCase());
 }
