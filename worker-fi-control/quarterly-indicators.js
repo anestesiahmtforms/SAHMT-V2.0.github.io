@@ -65,7 +65,7 @@ async function generate(ai,uid,item,facts,revision){
   }finally{await ai.budget.settle(ticket,usage);}
 }
 
-export async function quarterlyRequest({safetyFc,plans,actor,admin,action,input,ai,fk,guard,clock,people,member}){
+export async function quarterlyRequest({safetyFc,safetyReads,plans,actor,admin,action,input,ai,fk,guard,clock,people,member}){
   const op=action.slice(prefix.length);
   if(!input||typeof input!=='object')invalid();
   if(op==='list'){
@@ -164,7 +164,7 @@ export async function quarterlyRequest({safetyFc,plans,actor,admin,action,input,
       if(paused&&!admin)deny();
       const [owner,row,draft,report]=await fk.getMany([ownerKey,state,key,...(safety?[safetyKey]:[])]);
       const record=authorize(owner,row);
-      const sources=safety&&safetyFc?await safetySources({fc:safetyFc,fk,item,guard,clock}):null;
+      const sources=safety&&safetyFc?await safetySources({fc:safetyFc,safetyReads,admin,fk,item,guard,clock}):null;
       const locked=!!record?.masterCycle?.plan||paused;
       const list=admin&&!locked?await people.list('users',[{field:'active',op:'EQUAL',value:true}],501):[];
       const candidates=list.filter(u=>u.id===u.uid&&u.active&&u.access&&u.displayName)

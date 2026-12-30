@@ -65,7 +65,29 @@ export function safetyForm(item,record,save,sources){
   grid(box,field('goal'+i,'Meta',goal),...quarter.map((m,j)=>field('abc'[j]+i,m+' '+item.year)));
   results.append(box);
  });
- for(let i=0;i<3;i++)root.append(field('note'+i,notes[i],'',true));
+ const suggested=[];
+ for(let i=0;i<3;i++){
+  const key='note'+i,text=sources?.notes?.[key]||'';
+  const block=field(key,notes[i],text,true),box=block.querySelector('textarea');
+  root.append(block);
+  if(text&&!record)suggested.push(key);
+  if(!sources?.notes)continue;
+  const hint=document.createElement('small');
+  hint.textContent=text?'Sugestão editável · confira os dados antes de salvar. Os temas podem se repetir entre análises.':
+   ['Sem análises disponíveis para este período.','Sem ações identificadas nas fontes consultadas. Complete manualmente, se aplicável.','Sem resultados observados disponíveis. Registre apenas melhorias verificadas.'][i];
+  root.append(hint);
+  if(text&&box.value!==text){
+   const view=section('Conferir sugestão atualizada');
+   const preview=document.createElement('p'),apply=document.createElement('button');
+   preview.style.whiteSpace='pre-line';preview.textContent=text;
+   apply.type='button';apply.textContent='Usar esta sugestão';
+   apply.onclick=()=>{
+    if(box.value&&!confirm('Substituir o texto deste campo pela sugestão?'))return;
+    box.value=text;mark();view.open=false;
+   };
+   view.append(preview,apply);
+  }
+ }
  const rec=section('Recomendações para a Alta Direção');
  for(let i=0;i<3;i++){
   const box=document.createElement('fieldset');
@@ -84,6 +106,7 @@ export function safetyForm(item,record,save,sources){
  status.textContent=message();
  let dirty=false;
  const mark=()=>{dirty=true;status.textContent='Alterações não salvas';};
+ if(suggested.length)mark();
  if(carry&&(carry.events||carry.registrations)){
   const box=root.querySelector('[name=carry]');
   const text=carry.period+' · por evento '+(carry.events??'sem dados')+' / por registro '+(carry.registrations??'sem dados')+' · analisar até '+carry.deadline+'. Não somar ao trimestre atual.';

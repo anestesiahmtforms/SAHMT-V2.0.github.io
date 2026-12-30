@@ -73,3 +73,21 @@ test('Prazo de dezembro acompanha janeiro sem duplicar incidentes',async()=>{
  assert.deepEqual(jan.carry,{period:'12/2026',deadline:'31/01/2027',events:1,registrations:2});
  assert.equal(jan.values.a0,undefined);
 });
+
+import {safetyNotes} from '../worker-fi-control/rop-safety-notes.js';
+test('Agrupamentos, propostas, planos e resultados não expõem os relatos',async()=>{
+ const row={ids:['1','2'],formId:'F10',period:'2026-12',analise:'Comunicação sigilosa',releasedAt:0};
+ const list=[row,{...row,ids:['3']}];
+ const gra={page:async()=>list.map(data=>({data})),getMany:async()=>[]};
+ const read=()=>safetyNotes({item:{year:2026,q:4},gra,fb:{page:async()=>[]},guard:{assertOpen(){}},admin:true,dates:[{key:'2026-12'}],attempt:async(_,job)=>job()});
+ const a=await read();
+ assert.match(a.note0,/3 registros em 2 análises/);
+ assert.match(a.note1,/sem aprovação/);
+ assert.equal(a.note2,'');
+ row.result={acao2:'comunicação sigilosa',observado:'medicamentos sigilosos'};
+ assert.equal((await read()).note2,'');
+ row.releasedAt=123;
+ const b=await read();
+ assert.match(b.note2,/medicamentos/);
+ assert.doesNotMatch(JSON.stringify(b),/sigilos|sem aprovação/);
+});

@@ -108,7 +108,7 @@ function view(row,actor,admin,receipt,now){
     comments:row.comments.filter(c=>c.stage==='result'||manage||row.releasedAt).map(item),
     pointsPerCorrect:1,phaseI:assessmentView(row,actor.uid,receipt),question:questionView(row,receipt),resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
 }
-export function createSatisfaction({safetyFc,fk,people,assignments,guard,clock=Date.now}){
+export function createSatisfaction({safetyFc,safetyReads,fk,people,assignments,guard,clock=Date.now}){
   const phaseCheck=createPhaseChecks({fk,people,assignments,guard,hash,clock});
   async function member(uid){
     if(!validUid(uid))fail();
@@ -183,7 +183,7 @@ export function createSatisfaction({safetyFc,fk,people,assignments,guard,clock=D
       }
       return {progress,expected,...(partial?{partial:true}:{})};
     }
-    if(quarterlyActions.includes(action))return quarterlyRequest({safetyFc,plans,actor,action,input,ai,fk,guard,clock,people,member,
+    if(quarterlyActions.includes(action))return quarterlyRequest({safetyFc,safetyReads,plans,actor,action,input,ai,fk,guard,clock,people,member,
       admin:!actor.participantOnly&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true)});
     if(planningActions.includes(action)){
       if(actor.profile.role!=='administrador_app'&&actor.profile.permissions?.admin!==true)denied();

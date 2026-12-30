@@ -1,3 +1,4 @@
+import {safetyNotes} from './rop-safety-notes.js';
 import {localDateKey,isValidDateKey} from '../src/schedule-date.js';
 import {ROP_INDICATORS} from '../src/rop-indicator-catalog.js';
 import {ropResult} from '../src/rop-indicator-data.js';
@@ -17,7 +18,7 @@ function publishedValue(body,month,year){
   .flatMap(b=>b.rows.filter(r=>labels.includes(normalized(r.label))));
  return matches.length===1?pct(matches[0].value):null;
 }
-export async function safetySources({fc,fk,item,guard,clock}){
+export async function safetySources({fc,fk,item,guard,clock,safetyReads,admin}){
  const values={},registrations={},missing=[],year=item.year,today=localDateKey(new Date(clock())).slice(0,7);
  const dates=Array.from({length:3},(_,i)=>{
   const month=(item.q-1)*3+i+1;
@@ -99,6 +100,7 @@ export async function safetySources({fc,fk,item,guard,clock}){
    });
   })
  ]);
+ const notes=safetyReads?await safetyNotes({...safetyReads,dates,item,attempt,guard,admin}):{};
  await guard.recheck?.();
- return {values,missing,registrations,carry};
+ return {values,missing,registrations,carry,notes};
 }
