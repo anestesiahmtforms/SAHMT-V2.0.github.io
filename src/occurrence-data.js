@@ -111,12 +111,21 @@ export function createOccurrenceRepository({graRequest,graFolders,db, auth, fire
     });
   }
 
+  // Share only concurrent profile reads. Every caller rechecks its own permission.
+  const profileReads=new WeakMap();
   const requirePermission = async (uid, claimName) => {
     if (db?.app?.options?.projectId !== SOURCE_PROJECT || !auth || !boundedText(uid, 128) || typeof isCurrent !== 'function' || !isCurrent()) throw new Error('OCCURRENCE_SESSION_INVALID');
     const user = auth.currentUser;
     if (!user || user.uid !== uid) throw new Error('OCCURRENCE_SESSION_INVALID');
     let snapshot;
-    try { snapshot = await api.getDocFromServer(api.doc(db, 'users', uid)); }
+    try {
+      let read=profileReads.get(user);
+      if(!read){
+        read=Promise.resolve(api.getDocFromServer(api.doc(db,'users',uid))).finally(()=>profileReads.delete(user));
+        profileReads.set(user,read);
+      }
+      snapshot=await read;
+    }
     catch (error) {
       if (error?.code === 'permission-denied') throw new Error('OCCURRENCE_PERMISSION_DENIED');
       throw new Error('OCCURRENCE_AUTHORIZATION_UNAVAILABLE');
@@ -145,7 +154,7 @@ export function createOccurrenceRepository({graRequest,graFolders,db, auth, fire
     const value = validateOccurrenceCatalogDocument(snapshot.data());
     if (!isCurrent()) throw new Error('OCCURRENCE_SESSION_CHANGED');
     catalogCache = {uid, value};
-    void requestFcPerformance({auth,uid,isCurrent,access:'occurrences'});
+    void requestFcPerformance({auth,uid,isCurrent,access:'occurrences',passive:true});
     return value;
   };
 

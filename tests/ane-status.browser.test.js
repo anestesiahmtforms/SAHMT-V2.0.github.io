@@ -76,8 +76,21 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
    const app=document.body,authLimited=false,deployment={target:'FA'},fiAdminControlEnabled=true,communicationFeatureEnabled=true;
    const currentRoute=()=>'home',current=()=>true,activeObligationId=()=>null,canPreviewAne=()=>false;
    const operationalFolderPolicy=()=>({revision:1}),subscribeOperationalFolderPolicy=f=>{f();return ()=>{};};
-   const folderSwitches={automatic:key=>!['registros/ocorrencias','vaccination'].includes(key),admin:()=>false};
-   const can=()=>true,fgChecklistEnabled=true,canInviteHomeOccurrences=()=>false,canUseGovernanceHub=()=>true,todayInputValue=()=>'2026-12-29';
+   const folderSwitches={automatic:key=>key!=='vaccination',admin:()=>false};
+   const can=()=>true,fgChecklistEnabled=true,canInviteHomeOccurrences=()=>!!aneGraInbox,canUseGovernanceHub=()=>true,todayInputValue=()=>'2026-12-29';
+   const operationalRouteActivityAllowed=()=>true;
+   let aneGraInbox;
+   window.mockHomeScan=()=>{
+    const button=document.createElement('button');
+    button.dataset.route='occurrences';button.dataset.aneChecked='checking';app.append(button);
+    aneGraInbox={account:session.user,scope:aneScope(),items:[]};
+    button.aneCheck=new Promise(resolve=>setTimeout(()=>{
+     button.dataset.aneChecked='confirmed';
+     aneGraInbox.checkedAt=Date.now();
+     button.aneActivities=[{id:'gra1',activityId:'gra-1',title:'Análise confirmada na Home',valid:()=>true,open(){}}];
+     resolve();
+    },400));
+   };
    app.innerHTML='<button data-route="checklist">Checklist</button>';
    const surveyActivityPanels={professional:'professional',vaccination:'vaccinationHistory'},obligationFolder=a=>a.id;
    let session;
@@ -101,6 +114,8 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
    ${progress}
    window.enter=(uid,access=true)=>{
     globalThis.lunaCleanup?.();
+    aneGraInbox=null;
+    app.querySelector('[data-route="occurrences"]')?.remove();
     session={user:{uid},status:'signed-in',profile:{active:true,access},obligationBannerExempt:exemptFromObligations(uid)};
     ${mount}
    };
@@ -138,8 +153,11 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
   await page.evaluate(()=>{done=false;reads.length=0;enter('regular');});
   await page.clock.runFor(3200);
   assert.match(await bubble.innerText(),/Cadastro profissional/);
+  await page.evaluate(()=>mockHomeScan());
   await host.locator('#status').evaluate(b=>b.click());
   await page.clock.runFor(3200);
+  assert.match(await bubble.innerText(),/Análise confirmada na Home/);
+  await page.evaluate(()=>{document.querySelector('[data-route="occurrences"]').aneActivities=[];});
   assert.match(await bubble.innerText(),/Minhas Pendências.*Cadastro profissional/s);
   assert.doesNotMatch(await bubble.innerText(),/Comunicação|Consulta incompleta/);
   await page.evaluate(()=>{done=true;window.dispatchEvent(new Event('sahmt:professional-registration-saved'));});

@@ -86,11 +86,12 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
      if(window.failOnce){window.failOnce=false;throw Error('timeout');}
      window.requestedGroup=group;
      if(!subjectUid&&window.batchTest){
+       if(!fast)window.batchReads=(window.batchReads||0)+1;
        const stage=fast?'ok':window.batchTest;
        const totals=[{uid:'fixture',cents:fast?window.balance:2400}];
        const rows=[{uid:'fixture',total:12.8},{uid:'other',total:37},...[44,42,39].map(total=>({uid:'test'+total,total}))].map(row=>({...row,institutionalGroup:group,obligationCredits:[]}));
        if(!fast&&stage==='slow')await new Promise(resolve=>window.resumeBatch=resolve);
-       return {rows,totals,rules:[],refreshNeeded:!!fast,rankingMonitor:{stage:stage==='slow'?'ok':stage,cutoff:1}};
+       return {rows,totals,rules:[],refreshNeeded:!!fast,rankingMonitor:{stage:stage==='slow'?'ok':stage,cutoff:window.advance&&!fast?2:1}};
      }
      if(subjectUid&&new URLSearchParams(location.search).has('paused')){
       const row=(label,day)=>({label,points:1,when:'2026-11-'+day+'T13:00:00Z'});
@@ -255,6 +256,11 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   assert.equal(await sameDialog.evaluate(el=>el.isConnected&&el.open),true);
   await page.evaluate(()=>{window.resumeBatch();window.batchTest='ok';});
   await page.locator('[data-ranking-partial]').waitFor({state:'hidden'});
+  const counts=await page.evaluate(()=>{window.advance=true;return [window.batchReads,window.rankingReads];});
+  await page.getByRole('button',{name:'Atualizar classificação'}).click();
+  await page.waitForFunction(n=>window.rankingReads>=n+3,counts[1]);
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(()=>window.batchReads),counts[0]+1,'a newer cutoff must not start another consolidation');
   await tap('.functional-detail-back');
   await page.locator('[data-ranking-chooser]').waitFor();
   assert.equal(await page.evaluate(()=>window.liveScores.size),0);

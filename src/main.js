@@ -5716,6 +5716,8 @@ async function updateHomeOccurrenceState(isCurrent) {
   if(!button||!uid||!enabled()||button.dataset.aneChecked==='checking')return;
   aneGraInbox=null;
   button.dataset.aneChecked='checking';
+  let settle;
+  button.aneCheck=new Promise(resolve=>{settle=resolve;});
   delete button.aneActivities;
   delete button.refreshAne;
   delete button.dataset.anePending;
@@ -5732,7 +5734,7 @@ async function updateHomeOccurrenceState(isCurrent) {
     const repository=createOccurrenceRepository({graRequest:graClient(uid),db:fc.getIndicatorsFirestore(),auth:fc.getIndicatorsAuth(),isCurrent:current});
     const apply=items=>{
       if(!invites())return;
-      const inbox=aneGraInbox={account:session.user,scope:aneScope(),items,graInvitation};
+      const inbox=aneGraInbox={account:session.user,scope:aneScope(),items,graInvitation,checkedAt:Date.now()};
       const valid=()=>invites()&&aneGraInbox===inbox;
       const count=items.length;
       button.aneActivities=items.map(({cycle,phase,...item})=>({...item,valid,open(){
@@ -5759,6 +5761,7 @@ async function updateHomeOccurrenceState(isCurrent) {
       button.dataset.aneChecked='confirmed';
     }
   } catch {}finally{
+    settle();
     if(current()){
       if(button.dataset.aneChecked==='checking')button.dataset.aneChecked='failed';
       window.dispatchEvent(new Event('sahmt-deadlines-changed'));
@@ -6031,6 +6034,13 @@ async function render() {
             const valid=()=>allowed()&&canInviteHomeOccurrences(uid)&&operationalRouteActivityAllowed('occurrences')&&
               folderSwitches.automatic('registros/ocorrencias')&&folderSwitches.automatic('registros/ocorrencias/analises');
             if(!valid())return [];
+            // The Home scan includes personal participation for every page.
+            const home=requestedRoute==='home'&&app.querySelector('[data-route="occurrences"]');
+            if(home?.dataset.aneChecked==='checking')await home.aneCheck;
+            if(!valid())throw Error('OCCURRENCES_UNAVAILABLE');
+            if(home?.dataset.aneChecked==='confirmed'&&aneGraInbox?.account===session.user&&
+               aneGraInbox.scope===aneScope()&&Date.now()>=aneGraInbox.checkedAt&&Date.now()-aneGraInbox.checkedAt<60000&&
+               home.aneActivities?.every(row=>row.valid()))return [...home.aneActivities];
             const [{graInvitation},{items}]=await Promise.all([
               import('./occurrence-analysis-state.js'),graClient(uid)('pending',{},signal)]);
             if(!valid())throw Error('OCCURRENCES_UNAVAILABLE');

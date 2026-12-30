@@ -95,6 +95,19 @@ test('as filas FC buscam só a data do cursor e uma fila vazia sem cursor não g
 
 import {relayFcPerformance} from '../worker-fc-integration/performance.js';
 import {requestFcPerformance} from '../src/fc-performance-demand.js';
+test('FC agrupa aberturas passivas sem suprimir alterações ou consultas explícitas',async()=>{
+ let calls=0;
+ const user={uid:'u',getIdToken:async()=>'test'};
+ const auth={currentUser:user,app:{options:{projectId:'indicadores---sahmt'}}};
+ const invoke=(passive,access='qmentum')=>requestFcPerformance({auth,uid:'u',access,passive,isCurrent:()=>true,
+  endpoint:'https://sahmt-fc-integration.anestesiahmtforms3.workers.dev/v1/performance/refresh',
+  fetchImpl:async()=>{calls++;return Response.json({code:'FC_CONFIRMED'});}});
+ await Promise.all([invoke(true),invoke(true)]);
+ await invoke(true);assert.equal(calls,1);
+ await invoke(false);await invoke(false);assert.equal(calls,3);
+ await invoke(true,'occurrences');assert.equal(calls,4);
+ auth.currentUser={...user};await invoke(true);assert.equal(calls,5);
+});
 import {randomUUID,createHmac} from 'node:crypto';
 const fcUrl='https://sahmt-fc-integration.anestesiahmtforms3.workers.dev/v1/performance/refresh';
 const utility={Charset:{UTF_8:'utf8'},getUuid:randomUUID,computeHmacSha256Signature:(text,k)=>createHmac('sha256',k).update(text).digest(),base64EncodeWebSafe:v=>v.toString('base64url')};

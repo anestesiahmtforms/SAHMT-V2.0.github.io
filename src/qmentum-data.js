@@ -12,7 +12,7 @@ const canonical=value=>value&&typeof value==='object'?Array.isArray(value)?'['+v
 export {transitionMonth} from './qmentum-workflow.js';
 export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,canCheckManagement=()=>true,firestore=sdk,writeCommand,writeEndpoint}={}) {
  const api=firestore,definitions=new Map();
- const notify=(access='qmentum')=>{void requestFcPerformance({auth,uid,isCurrent,access});};
+ const notify=(access='qmentum',passive=false)=>{void requestFcPerformance({auth,uid,isCurrent,access,passive});};
  const ensure=()=>{
   if(db?.app?.options?.projectId!==FIREBASE_PROJECTS.FC.projectId||auth?.app?.options?.projectId!==FIREBASE_PROJECTS.FC.projectId)throw Error('QMENTUM_FC_REQUIRED');
   if(!uid||!isCurrent()||auth.currentUser?.uid!==uid){definitions.clear();throw Error('QMENTUM_SESSION_CHANGED');}
@@ -46,7 +46,7 @@ export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,canCheck
   const config=await read('qmentumConfig','current');
   if(config?.enabled!==true||!Number.isSafeInteger(config.definitionVersion))throw Error('QMENTUM_CONFIG_REQUIRED');
   const definitions=await definition(config.definitionVersion);
-  notify();
+  notify('qmentum',true);
   return {access:a,units,definitions,teamAnalysisEnabled:config.teamAnalysisEnabled===true};
  };
  const printClient=createQmentumPrintClient({auth,uid,isCurrent,endpoint:writeEndpoint});
@@ -175,7 +175,7 @@ export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,canCheck
   const snapshot=await api.getDocsFromServer(api.query(api.collection(db,'qmentumTeamDirectory'),
    api.orderBy('updatedAt','desc'),...(cursor?[api.startAfter(cursor)]:[]),api.limit(40)));
   ensure();
-  if(!cursor)notify('team');
+  if(!cursor)notify('team',true);
   return {entries:snapshot.docs.map(row=>row.data()),next:snapshot.docs.length===40?snapshot.docs.at(-1):null};
  };
  return {open,access,month,year,fastingYear,saveFasting,latest,history,save,prints,stageImport,publishDefinition,quarterlyAnalyses,requestAnalysisReview,participate,participations,reviewSuggestion,teamAnalysis,writeTeamAnalysis,teamDirectory,definition:async version=>{await access();const config=await read('qmentumConfig','current');if(config?.enabled!==true)throw Error('QMENTUM_CONFIG_REQUIRED');return definition(version);}};

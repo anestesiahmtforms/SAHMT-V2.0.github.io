@@ -1061,6 +1061,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       }
       // The batch check can exceed a refresh interval. It may invalidate the
       // view but must never replace newer direct balances with its older rows.
+      // A newly published cutoff needs one repaint, never another source consolidation.
+      let repaintOnly=false;
       async function checkBatch(cutoff){
         if(batch||!allowed())return;
         const check=batch=new AbortController();
@@ -1070,7 +1072,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
             30000,'FK_RANKING_TIMEOUT',check.signal);
           if(!valid())return;
           batchNotice(incomplete(latest));
-          if(!incomplete(latest)&&latest.rankingMonitor?.cutoff>cutoff)changed();
+          if(!incomplete(latest)&&latest.rankingMonitor?.cutoff>cutoff){repaintOnly=true;changed();}
         }catch(error){
           if(!valid())return;
           if(/DENIED|FORBIDDEN|SESSION_CHANGED/.test(error?.message)){detailDialog.close();return;}
@@ -1084,6 +1086,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         if(!allowed())return pause();
         if(busy||controller){queued=true;schedule(600);return;}
         queued=false;
+        const repaint=repaintOnly;repaintOnly=false;
         const turn=controller=new AbortController();
         const valid=()=>allowed()&&!turn.signal.aborted&&controller===turn;
         try{
@@ -1097,7 +1100,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
             return;
           }
           paintList({...native,refreshNeeded:false},next,inspect,group);
-          if(native.refreshNeeded)void checkBatch(native.rankingMonitor?.cutoff);
+          if(native.refreshNeeded&&!repaint)void checkBatch(native.rankingMonitor?.cutoff);
           else batchNotice(incomplete(native));
           if(person){
             const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent:valid,fast:true,signal:turn.signal}),

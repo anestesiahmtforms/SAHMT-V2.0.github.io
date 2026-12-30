@@ -40,6 +40,16 @@ const input={uid:'uid-synthetic',displayName:'Profissional Sintético',anonymous
     immediateAction:'Ação sintética',eventPeriod:'Opção sintética 1',...actionValues}};
 const allClaims={sahmtOccurrencesCatalogRead:true,sahmtOccurrencesWrite:true,sahmtOccurrencesRead:true};
 
+test('FC compartilha só a leitura simultânea do perfil e mantém permissões distintas',async()=>{
+  const {repository,calls}=harness({claims:allClaims});
+  const [reports,audit]=await Promise.allSettled([repository.list({uid:input.uid}),repository.listAudit({uid:input.uid})]);
+  assert.equal(reports.status,'fulfilled');
+  assert.equal(audit.reason.message,'OCCURRENCE_PERMISSION_DENIED');
+  assert.equal(calls.filter(([name])=>name==='profile').length,1);
+  await repository.list({uid:input.uid});
+  assert.equal(calls.filter(([name])=>name==='profile').length,2);
+});
+
 test('consultas consecutivas no FC usam o token gerenciado pelo SDK sem renovação forçada', async()=>{
   const {repository,calls,store}=harness({claims:{...allClaims,sahmtOccurrencesAuditRead:true}});
   store.set('occurrenceCatalogs/current',{schemaVersion:1,catalogs});

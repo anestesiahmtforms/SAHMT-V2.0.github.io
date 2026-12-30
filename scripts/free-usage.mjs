@@ -3,7 +3,7 @@ import {firebaseCliAccountToken} from './lib/firebase-cli-account-token.js';
 import {firestoreQuotaDayStart} from './lib/management-read-budget.js';
 import {economyLevel} from '../src/communication-usage.js';
 const ids=['sahmt-17a16','sahmt-gestao-5ae66','indicadores---sahmt','rotinas-8a617','outros-48120','sahmt-comunicacao-ff','sahmt-checklist-fg','sahmt-etiquetas-fh','sahmt-operacional-fi','sahmt-escala-fj','sahmt-funcional-fk'];
-const now=Date.now(),start=firestoreQuotaDayStart(now);
+const now=Math.floor(Date.now()/60000)*60000,start=firestoreQuotaDayStart(now);
 const limits={read:50000,write:20000,delete:20000};
 const projects=[];
 for(const [index,id] of ids.entries()){
@@ -22,10 +22,13 @@ for(const [index,id] of ids.entries()){
   for(const kind of Object.keys(limits)){
    const params=new URLSearchParams({filter:'metric.type="firestore.googleapis.com/document/'+kind+'_ops_count"',
     'interval.startTime':start,'interval.endTime':new Date(now).toISOString(),
-    'aggregation.alignmentPeriod':'86400s','aggregation.perSeriesAligner':'ALIGN_SUM'});
+    pageSize:'10000'});
    const result=await get('https://monitoring.googleapis.com/v3/projects/'+id+'/timeSeries?'+params);
    if(result.nextPageToken)throw Error('PARTIAL');
-   const values=(result.timeSeries||[]).flatMap(series=>series.points||[]).map(p=>Number(p.value.int64Value));
+   // DELTA samples. A 24 h aligner reaches into the previous quota day.
+   const values=(result.timeSeries||[]).flatMap(series=>series.points||[])
+    .filter(p=>Date.parse(p.interval.startTime)>=Date.parse(start)&&Date.parse(p.interval.endTime)<=now)
+    .map(p=>Number(p.value.int64Value));
    row[kind]=values.length&&values.every(Number.isSafeInteger)?values.reduce((x,y)=>x+y,0):null;
   }
   const levels=Object.entries(limits).filter(([k])=>row[k]!=null).map(([k,max])=>economyLevel(row[k],max));
