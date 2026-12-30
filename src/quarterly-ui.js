@@ -218,7 +218,6 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
           draw();
           notify(draft?.riskVersion?'Mapa salvo. Atualize a Fase I antes de publicar.':'Mapa anual salvo. Confira a análise e prepare a Fase I.');
         })});
-        if(admin&&safety&&!draft?.published)analysis.insertAdjacentHTML('beforeend',btn('preview-safety','Testar Fase I sem salvar ou publicar',writable?'':'disabled'));
         analysis.append(editor.root);
         if(!draft?.published){
           analysis.insertAdjacentHTML('beforeend',btn('generate-map',draft?'Atualizar a Fase I com o mapa salvo':'Preparar a Fase I com o mapa salvo','class="sat-primary"'+(writable&&riskMap?'':' disabled'))+
@@ -233,6 +232,7 @@ function openQuarterSelection(host,{uid,onReturn,admin=false,qualityEntry=false,
           safety={...saved,data};done(safety);
           status.textContent='Relatório salvo · '+item.label;
         }),sources);
+        if(admin&&safety&&!draft?.published)analysis.insertAdjacentHTML('beforeend',btn('preview-safety','Testar Fase I sem salvar ou publicar',writable?'':'disabled'));
         analysis.append(editor.root);
         if(!draft?.published){
           analysis.insertAdjacentHTML('beforeend',btn('generate-safety','Gerar Fase I com o relatório salvo','class="sat-primary"'+(writable?'':' disabled')));
