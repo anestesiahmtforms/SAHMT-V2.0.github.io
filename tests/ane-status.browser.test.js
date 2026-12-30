@@ -1,9 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 import {chromium,webkit} from 'playwright';
 
-const bundle=await build({entryPoints:['src/luna.js'],bundle:true,format:'iife',globalName:'Ane',write:false});
+const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
+ export {mountLuna} from './src/luna.js';
+ export * from './src/activity-eligibility.js';
+ export {sharedStatus,sharedSurvey} from './src/ane-reads.js';
+ export {homeFirstPhases} from './src/ane-indicators.js';
+`},bundle:true,format:'iife',globalName:'Ane',write:false});
 for(const engine of [chromium,webkit])test('Minhas Pendências mostra pendências sem consultar pontos · '+engine.name(),async()=>{
  const browser=await engine.launch();
  try{
@@ -41,5 +47,86 @@ for(const engine of [chromium,webkit])test('Minhas Pendências mostra pendência
   await click('mascot');await click('status');await click('close');
 
   assert.ok(await host.locator('#bubble').isHidden());
+ }finally{await browser.close();}
+});
+
+// Run the Home callbacks with a synthetic participation policy and local services.
+const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+const progress=main.slice(main.indexOf('function aneScope()'),main.indexOf('const resetActivityColors='));
+const mount=main.slice(main.indexOf('  const requestedRoute = currentRoute();'),main.indexOf("  if (!authLimited && requestedRoute.startsWith('modulo/')"))
+ .replace("import('./luna.js')","Promise.resolve(Ane)")
+ .replace('}).catch(()=>{});','}).catch(error=>{throw error;});')
+ .replaceAll("import('./functional-access.js')","Promise.resolve({readOwnInstitutionalGroup:async()=>'team'})")
+ .replace("import('./governance-activity-progress.js')","Promise.resolve(services)")
+ .replace("import('./ane-indicators.js')","Promise.resolve(Ane)")
+ .replaceAll("import('./fi-control-client.js')","Promise.resolve(services)");
+
+for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pessoal para participação opcional · '+engine.name(),async()=>{
+ const browser=await engine.launch();
+ try{
+  const page=await browser.newPage({viewport:{width:engine===webkit?375:1200,height:720},reducedMotion:'reduce'});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.clock.install({time:new Date('2026-12-29T12:00Z')});
+  await page.clock.pauseAt(new Date('2026-12-29T12:01Z'));
+  await page.addScriptTag({content:bundle.outputFiles[0].text});
+  await page.addScriptTag({content:`{
+   const {participationKey,setParticipationPolicy,participationBlocked,unscoredParticipant,functionalOnly,sharedStatus,sharedSurvey}=Ane;
+   setParticipationPolicy({[participationKey('volunteer')]:{disabled:true,unscored:true},[participationKey('blocked')]:{disabled:true}});
+   const app=document.body,authLimited=false,deployment={target:'FA'},fiAdminControlEnabled=true,communicationFeatureEnabled=true;
+   const currentRoute=()=>'home',current=()=>true,activeObligationId=()=>null,canPreviewAne=()=>false;
+   const operationalFolderPolicy=()=>({revision:1}),subscribeOperationalFolderPolicy=f=>{f();return ()=>{};};
+   const folderSwitches={automatic:key=>!['registros/ocorrencias','vaccination'].includes(key),admin:()=>false};
+   const can=()=>true,fgChecklistEnabled=true,canInviteHomeOccurrences=()=>false,canUseGovernanceHub=()=>true,todayInputValue=()=>'2026-12-29';
+   app.innerHTML='<button data-route="checklist">Checklist</button>';
+   const surveyActivityPanels={professional:'professional',vaccination:'vaccinationHistory'},obligationFolder=a=>a.id;
+   let session;
+   window.reads=[];window.done=false;
+   const readGovernanceActivityProgress=async id=>{reads.push(id);return done?'complete':'incomplete';};
+   const fiControlRequest=async(action,input)=>{
+    if(action==='advisor.checklist'){
+     reads.push(action);
+     return new Promise(resolve=>setTimeout(()=>resolve({day:todayInputValue(),pending:false}),2000));
+    }
+    reads.push([action,input.invitations]);
+    return {progress:[{period:'2026-1',first:'red',invited:!done&&input.invitations===true}]};
+   };
+   const services={readGovernanceActivityProgress,fiControlRequest};
+   ${progress}
+   window.enter=(uid,access=true)=>{
+    globalThis.lunaCleanup?.();
+    session={user:{uid},status:'signed-in',profile:{active:true,access},obligationBannerExempt:functionalOnly(uid)};
+    ${mount}
+   };
+  }`});
+  const host=page.locator('[data-luna]'),bubble=host.locator('#bubble');
+  for(const [id,access] of [['blocked',true],['volunteer',false]]){
+   await page.evaluate(([id,access])=>enter(id,access),[id,access]);
+   await page.clock.runFor(1200);
+   assert.ok(await bubble.isHidden());
+   assert.deepEqual(await page.evaluate(()=>reads),[]);
+  }
+  await page.evaluate(()=>enter('volunteer'));
+  await page.clock.runFor(1500);
+  assert.ok(await bubble.isVisible(),JSON.stringify(errors));
+  assert.match(await bubble.innerText(),/Atividades pendentes.*2 atividades pendentes.*opcional e sem pontuação/s);
+  assert.equal(await host.locator('#personal button').count(),2);
+  assert.deepEqual(await page.evaluate(()=>reads.slice().sort()),['advisor.checklist','professional',['satisfaction.quarter.list',true]]);
+  assert.match(await bubble.innerText(),/Conferindo suas pendências/);
+  await page.clock.runFor(1500);
+  assert.doesNotMatch(await bubble.innerText(),/Conferindo suas pendências/);
+  await host.locator('#status').evaluate(b=>b.click());
+  await page.clock.runFor(800);
+  assert.match(await bubble.innerText(),/Minhas Pendências.*opcional e sem pontuação.*Cadastro profissional.*Em andamento/s);
+  await host.locator('[data-id="survey-professional"]').evaluate(b=>b.click());
+  assert.equal(await page.evaluate(()=>location.hash),'#/management-hub/professional');
+  await page.evaluate(()=>{window.done=true;window.dispatchEvent(new Event('sahmt-activities-changed'));});
+  await page.clock.runFor(3000);
+  assert.ok(await bubble.isHidden());
+  await host.locator('#mascot').evaluate(b=>b.click());
+  await host.locator('#status').evaluate(b=>b.click());
+  await page.clock.runFor(800);
+  assert.match(await bubble.innerText(),/Nenhuma atividade opcional pendente/);
+  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

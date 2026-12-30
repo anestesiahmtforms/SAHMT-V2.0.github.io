@@ -176,10 +176,10 @@ let session = {status: firebaseConfigured ? 'checking' : 'unconfigured'};
 import {sharedStatus,sharedSurvey,resetAneReads,invalidateSection} from './ane-reads.js';
 function aneScope(){
  return JSON.stringify([todayInputValue(),session.accountMode,session.profile?.role,session.profile?.permissions,
-  operationalFolderPolicy()?.revision,session.obligationBannerExempt,functionalOnly(session.user?.uid)]);
+  operationalFolderPolicy()?.revision,session.obligationBannerExempt,participationBlocked(session.user?.uid)]);
 }
 async function progressForAne(uid,year,signal,request){
- const invitations=folderSwitches.automatic('assessor')&&!functionalOnly(uid);
+ const invitations=folderSwitches.automatic('assessor')&&!participationBlocked(uid);
  return sharedStatus(session.user,aneScope(),'indicator:'+year+':'+invitations,signal,async inner=>{
   const input={year,progress:true,...(invitations?{invitations:true}:{})};
   let result;
@@ -197,7 +197,7 @@ const resetActivityColors=installActivityColors(document,()=>session,async(uid,y
   if(signal.aborted||session.user?.uid!==uid)throw Error('SESSION_CHANGED');
   return progressForAne(uid,year,signal,fiControlRequest);
 },async(uid,rows,signal)=>{
-  const allowed=()=>!signal.aborted&&session.user?.uid===uid&&!functionalOnly(uid)&&
+  const allowed=()=>!signal.aborted&&session.user?.uid===uid&&!participationBlocked(uid)&&
     folderSwitches.automatic('assessor')&&folderSwitches.automatic('indicadores');
   if(!allowed())return null;
   const [{activeFirstPhases},{fiControlRequest}]=await Promise.all([import('./ane-indicators.js'),import('./fi-control-client.js')]);
@@ -5709,8 +5709,7 @@ let aneGraTarget,aneGraInbox;
 function canInviteHomeOccurrences(uid){
   if(!uid||session.user?.uid!==uid||session.status!=='signed-in'||session.offline||
      !session.profile?.active||!session.profile.access||participationBlocked(uid))return false;
-  if(unscoredParticipant(uid))return canPreviewAne(session);
-  return !session.obligationBannerExempt||isObligationBannerExempt(session.user.email);
+  return unscoredParticipant(uid)||!session.obligationBannerExempt||isObligationBannerExempt(session.user.email);
 }
 async function updateHomeOccurrenceState(isCurrent) {
   const button=document.querySelector('.app-shell--home [data-route="occurrences"]'),uid=session.user?.uid,mode=session.accountMode;
@@ -5986,7 +5985,7 @@ async function render() {
           const allowed=()=>live()&&enabled()&&!signal.aborted&&requestedRoute===currentRoute()&&
             !activeObligationId()&&deployment.target==='FA'&&
             (privateTest?requestedRoute==='home'&&unscoredParticipant(uid)&&canPreviewAne(session):
-              !functionalOnly(uid));
+              !participationBlocked(uid));
           if(!allowed())return Object.assign([],{partial:true});
           const checklist=async()=>{
             const home=requestedRoute==='home'||full&&requestedRoute!=='checklist';
@@ -6155,7 +6154,7 @@ async function render() {
         personal:()=>{
           if(!live()||!enabled())return null;
           // Banner exemptions silence compulsory notices, not the user's own pending list.
-          if(functionalOnly(uid))return null;
+          if(participationBlocked(uid))return null;
           const events=requestedRoute==='home'&&folderSwitches.automatic('registros/ocorrencias')&&
             folderSwitches.automatic('registros/ocorrencias/analises')&&app.querySelector('[data-route="occurrences"]');
           const items=!communicationFeatureEnabled||session.obligationBannerExempt?[]:obligationBannerUid===uid?obligationBanner?.personalDeadlines?.():null;
@@ -6170,7 +6169,7 @@ async function render() {
               aneGraTarget={uid,mode,cycle,phase,until:Date.now()+30000};
               navigate('occurrences');
             }})):[];
-          return {graPartial:!!events&&events.dataset.aneChecked!=='confirmed',partial:!!extra.length&&!items,
+          return {optional:unscoredParticipant(uid),graPartial:!!events&&events.dataset.aneChecked!=='confirmed',partial:!!extra.length&&!items,
             items:extra.length?[...extra,...(items||[])]:items};
         },
         request:async(input,signal)=>{

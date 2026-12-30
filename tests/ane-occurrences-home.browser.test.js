@@ -34,7 +34,7 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
    const button=document.querySelector('[data-route]'),session={profile:{active:true,access:true},status:'signed-in'};
    const mockFc={waitForIndicatorsSession:async()=>true,getIndicatorsFirestore(){},getIndicatorsAuth(){}};
    const currentRoute=()=>'home',folderSwitches={automatic:()=>true},operationalRouteActivityAllowed=()=>true,aneScope=()=>'scope',graClient=()=>{};
-   const participationBlocked=uid=>uid==='blocked',unscoredParticipant=()=>false;
+   const participationBlocked=uid=>uid==='blocked',unscoredParticipant=uid=>uid==='voluntary';
    const isObligationBannerExempt=mail=>mail.startsWith('test-'),canPreviewAne=()=>false;
    window.reads=0;window.scoreReads=0;window.actions=[];
    const mockRepository={listFollowups:async()=>{
@@ -48,10 +48,10 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
    window.enter=async group=>{
     window.cleanup?.();
     session.user={uid:group,email:group+'@example.invalid'};
-    session.accountMode='team';session.obligationBannerExempt=group.startsWith('test-')||group==='blocked';
+    session.accountMode='team';session.obligationBannerExempt=group.startsWith('test-')||group==='blocked'||unscoredParticipant(group);
     window.released=false;
     window.cleanup=App.mountLuna({uid:group,mode:'team',route:'home',active:()=>true,available:()=>true,
-     reloadHomeOccurrences:reload,personal:()=>group==='blocked'?null:{items:[],score:{points:61,maximum:100}},readScore:()=>scoreReads++});
+     reloadHomeOccurrences:reload,personal:()=>group==='blocked'?null:{items:[],optional:unscoredParticipant(group),score:{points:61,maximum:100}},readScore:()=>scoreReads++});
     await reload();
    };
    button.onclick=()=>{
@@ -64,7 +64,7 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
    };
   }`});
   const links=page.locator('[data-luna] #personal button');
-  for(const group of ['blocked','test-resident','test-substitute','team','resident','substitute']){
+  for(const group of ['blocked','voluntary','test-resident','test-substitute','team','resident','substitute']){
    await page.evaluate(name=>enter(name),group);
    await page.clock.runFor(1200);
    assert.equal(await links.filter({hasText:'GRA1C'}).count(),0);
@@ -80,6 +80,11 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
    }
    const pending=links.filter({hasText:'GRA1C'});
    assert.equal(await pending.count(),1,group);
+   if(group==='voluntary'){
+    const text=await page.locator('[data-luna] #bubble').innerText();
+    assert.match(text,/Participação opcional e sem pontuação/);
+    assert.doesNotMatch(text,/Conclua sua participação|obrigatória|Teste privado/);
+   }
    assert.match(await pending.innerText(),/001.*31\/12\/2026/s);
    await pending.evaluate(button=>button.click());
    await page.clock.runFor(250);
@@ -95,7 +100,7 @@ for(const engine of [chromium,webkit])test('Home · convites de ocorrências, gr
    await page.clock.runFor(200);
   }
   assert.deepEqual(errors,[]);
-  assert.deepEqual(await page.evaluate(()=>actions),[...Array(5).fill(['open','001']),['vote','001']]);
+  assert.deepEqual(await page.evaluate(()=>actions),[...Array(6).fill(['open','001']),['vote','001']]);
   assert.equal(await page.evaluate(()=>scoreReads),0);
  }finally{await browser.close();}
 });

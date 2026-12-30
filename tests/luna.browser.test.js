@@ -601,7 +601,7 @@ for(const engine of [chromium,webkit])test('ANE · a dica do Checklist aguarda o
    const authLimited=false,deployment={target:'FA'},fgChecklistEnabled=true;
    const currentRoute=()=>'checklist',current=()=>true,operationalContentAllowed=()=>true;
    const subscribeOperationalFolderPolicy=f=>{f();return ()=>{}},folderSwitches={automatic:()=>true,admin:()=>false};
-   const operationalFolderPolicy=()=>({revision:1}),personalPerformance=null,functionalOnly=()=>true;
+   const operationalFolderPolicy=()=>({revision:1}),personalPerformance=null,participationBlocked=()=>true;
    const reportAllowed=kind=>kind==='checklist',todayInputValue=()=>'2026-12-28';
    window.catalogReads=0;
    const reports={readMaintenanceAlerts:async({current})=>{

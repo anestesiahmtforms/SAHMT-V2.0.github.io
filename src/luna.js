@@ -428,9 +428,10 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
     (rows[0].late?'O prazo venceu.':'O prazo está próximo.')+' Conclua sua participação.'+(color==='red'?' '+text:''):text;
   find('p').textContent=trial?(urgent?priorityText:trial[0].review?'Teste de abertura com uma atividade disponível. Nenhuma pendência foi criada.':
    'Você tem uma atividade pendente.')+' Sem pontuação.':priorityText;
-  if(personalView)find('p').textContent=state.activityText;
   const allCases=pending&&!trial&&rows.every(row=>row.title.startsWith('Análise de ocorrências · '));
-  if(allCases&&color!=='red'){
+  if(personalView||snapshot.optional){
+   find('p').textContent=(allCases?'Análise de ocorrências · ':'')+state.activityText;
+  }else if(allCases&&color!=='red'){
    const count=rows.length===1?'1 pendência':rows.length+' pendências';
    find('p').textContent=(urgent?'Prioridade · ':'')+'Análise de ocorrências · '+count;
   }
@@ -544,6 +545,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
      return;
     }
     if(!shownInvitations.has(stamp)||(alert.tone==='red')!==(wrap.dataset.tone==='red')||
+       snapshot.optional&&!find('p').textContent.endsWith(alert.activityText)||
        alert.tone==='red'&&!find('p').textContent.endsWith(alert.text)||rows.length!==details.children.length||rows.some((r,i)=>details.children[i].dataset.id!==r.id)){
      shownInvitations.clear();shownInvitations.add(stamp);
      displayStatus(true,null,rows);
