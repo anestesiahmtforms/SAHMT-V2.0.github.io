@@ -367,7 +367,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
       } catch (error) {
         if (!active() || generation !== ticket) return;
         if (needsGoogle(error)) return recoverGoogle();
-        end.textContent = '';
+        end.textContent = communicationLimitMessage(error) || errors[error.code] || 'Não foi possível carregar as mensagens. Tente novamente.';
         retry.hidden = false;
       } finally {
         loading = false;

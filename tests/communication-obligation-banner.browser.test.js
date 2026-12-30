@@ -418,8 +418,7 @@ test('ANE encaminha a pendência selecionada para o formulário sem enviar respo
     personal:()=>({items:banner.personalDeadlines(),score:{points:30,maximum:40}})});
   });
   const root=page.locator('[data-luna]');
-  await root.locator('#mascot').click();
-  await root.locator('#status').click();
+  await root.locator('#bubble[aria-label="Atividades pendentes"]').waitFor();
   await root.getByText('Vamos fazer agora?',{exact:true}).waitFor();
   await root.getByRole('button',{name:/Cadastro Epidemiológico SAHMT.*Abrir/}).click();
   await page.getByRole('heading',{name:'Equipe',exact:true}).waitFor();

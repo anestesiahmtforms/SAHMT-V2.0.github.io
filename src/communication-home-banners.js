@@ -254,7 +254,8 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
   root.addEventListener('click', onClick);
   navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage);
   document.addEventListener('visibilitychange', onResume);
-  window.addEventListener('focus', onResume);
+  const onFocus=()=>{if(!lastLoadAt||Date.now()-lastLoadAt>=30000||!inboxShortcut)onResume();};
+  window.addEventListener('focus', onFocus);
   const cached=inboxShortcut?inboxUnread(user.uid):undefined;
   if(cached!==undefined)unread(cached);
   checkFooter();
@@ -267,7 +268,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     root.removeEventListener('click', onClick);
     navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage);
     document.removeEventListener('visibilitychange', onResume);
-    window.removeEventListener('focus', onResume);
+    window.removeEventListener('focus', onFocus);
     root.replaceChildren();
     client.dispose();
   };

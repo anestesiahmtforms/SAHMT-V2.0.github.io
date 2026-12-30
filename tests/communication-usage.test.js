@@ -70,10 +70,20 @@ test('duas publicações concorrentes no último saldo liberam só uma e preserv
  assert.equal((await f.call('INBOX')).items.length,1);await f.call('SAVE_MESSAGE',draft('draft-after-cap','draft'));
 });
 
+test('reserva de continuidade mantém acesso pessoal sem zerar uso nem ampliar publicação',async()=>{
+ const f=fixture(),key='communicationBudgets/2026-11-04';
+ f.store.data.set(key,{requests:2000});
+ await assert.rejects(f.call('SAVE_MESSAGE',draft('blocked','draft')),{code:'COMM_DAILY_OPERATION_LIMIT',limit:2000});
+ await f.call('BOOTSTRAP');
+ await f.call('INBOX');
+ assert.equal(f.store.data.get(key).requests,2002);
+ assert.equal(COMMUNICATION_LIMITS.dailyPublications,200);
+});
+
 test('limite geral continua fechando operações, mas o diagnóstico autorizado continua acessível',async()=>{
  const f=fixture();f.store.data.set('communicationBudgets/2026-11-04',{requests:COMMUNICATION_LIMITS.dailyOperations});
- await assert.rejects(f.call('INBOX'),{code:'COMM_DAILY_OPERATION_LIMIT',used:2000,limit:2000});
- const usage=await f.call('USAGE');assert.equal(usage.operations.used,2001);
+ await assert.rejects(f.call('INBOX'),{code:'COMM_DAILY_OPERATION_LIMIT',used:2500,limit:2500});
+ const usage=await f.call('USAGE');assert.equal(usage.operations.used,2501);
  const person={...actor,email:'ordinary@example.test'};
  await assert.rejects(f.call('USAGE',{},person),{code:'COMM_FORBIDDEN'});
  f.store.data.get('users/'+actor.sourceUid).access=false;await assert.rejects(f.call('USAGE'),{code:'COMM_FORBIDDEN'});

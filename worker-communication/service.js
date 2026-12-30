@@ -24,12 +24,15 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
  };
  const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_SCORECARD','ACTIVITY_RANKING','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
  const quota=(code,used,limit,resetsAt)=>Object.assign(fail(code,429),{used,limit,...(resetsAt?{resetsAt}:{})});
+ // Reserve the final 500 requests for personal access and confirmation.
+ const continuity=new Set(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION','ACTIVITY_SCORECARD','ACTIVITY_RANKING']);
  async function admit(a,action){
   const {day,resetsAt}=communicationUsagePeriod(now()),minute=Math.floor(now()/60000),key=digest(a.uid);
   const reserve=()=>store.transaction(async tx=>{
    const [usage,rate]=await Promise.all([tx.get('communicationBudgets',day),tx.get('communicationRateLimits',key)]);
    const d=usage||{requests:0},u=rate||{};
-   if(action!=='USAGE'&&d.requests>=COMMUNICATION_LIMITS.dailyOperations)throw quota('COMM_DAILY_OPERATION_LIMIT',d.requests,COMMUNICATION_LIMITS.dailyOperations,resetsAt);
+   const ceiling=continuity.has(action)?COMMUNICATION_LIMITS.dailyOperations:COMMUNICATION_LIMITS.regularOperations;
+   if(action!=='USAGE'&&d.requests>=ceiling)throw quota('COMM_DAILY_OPERATION_LIMIT',d.requests,ceiling,resetsAt);
    if(u.minute===minute&&u.count>=COMMUNICATION_LIMITS.minuteOperations)throw quota('COMM_RATE_LIMIT',u.count,COMMUNICATION_LIMITS.minuteOperations,(minute+1)*60000);
    const kind=readActions.has(action)?'reads':'changes';
    tx.set('communicationBudgets',day,{...d,requests:d.requests+1,[kind]:(d[kind]||0)+1,at:now()});

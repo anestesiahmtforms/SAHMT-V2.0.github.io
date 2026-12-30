@@ -1,4 +1,4 @@
-export const COMMUNICATION_LIMITS=Object.freeze({dailyOperations:2000,dailyPublications:200,minuteOperations:20,externalCalls:44});
+export const COMMUNICATION_LIMITS=Object.freeze({dailyOperations:2500,regularOperations:2000,dailyPublications:200,minuteOperations:20,externalCalls:44});
 
 export function communicationUsagePeriod(now=Date.now()){
  const day=new Date(now).toISOString().slice(0,10),startsAt=Date.parse(day+'T00:00:00Z');

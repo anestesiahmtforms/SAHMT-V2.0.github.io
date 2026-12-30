@@ -117,7 +117,7 @@ test('source forwarding is disabled for every project',async()=>{
  await assert.rejects(f.call('SAVE_MESSAGE',{version:0,message:message(),source:{project:'FB',collection:'notifications',id:'one'}}),{code:'COMM_SOURCE_UNSUPPORTED'});
 });
 test('quota exhaustion fails closed; incomplete dispatch reconciliation never resends reserved devices',async()=>{
- const f=fixture();f.store.data.set('communicationBudgets/2026-11-03',{requests:2000});await assert.rejects(f.call('BOOTSTRAP'),{code:'COMM_DAILY_OPERATION_LIMIT'});
+ const f=fixture();f.store.data.set('communicationBudgets/2026-11-03',{requests:2500});await assert.rejects(f.call('BOOTSTRAP'),{code:'COMM_DAILY_OPERATION_LIMIT'});
  const g=fixture();g.store.data.set('communicationDispatches/interrupted',{id:'interrupted',status:'processing',batchStartedAt:NOW-180000,batchId:'one',pendingCount:3,batches:1,cursor:'last',unknown:0,processed:0});const d=await g.call('RECONCILE',{id:'interrupted',confirmed:true});assert.equal(d.dispatch.unknown,3);assert.equal(d.dispatch.cursor,'last');assert.equal(g.sent.length,0);
 });
 test('FF identity requires the same Firebase UID and Google subject as FA',()=>{
