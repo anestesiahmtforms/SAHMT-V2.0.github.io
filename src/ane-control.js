@@ -25,7 +25,7 @@ export function openAneControl(host,request,current){
    toggle.onclick=()=>load({enabled:!result.enabled});
    toggle.hidden=false;
    body.replaceChildren();
-   const labels={indicator:'Indicadores',scheduled:'Conferência',survey:'Pesquisas',score:'Desempenho',affiliation:'Grupo',maintenance:'Manutenções',summary:'Relatórios'};
+   const labels={indicator:'Indicadores',scheduled:'Conferência',survey:'Pesquisas',affiliation:'Grupo',maintenance:'Manutenções',summary:'Relatórios'};
    const local=document.createElement('details'),caption=document.createElement('summary');
    caption.textContent='Consultas neste aparelho · hoje nesta sessão';local.append(caption);
    for(const item of sessionCounters()){

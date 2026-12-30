@@ -6,7 +6,6 @@ const revisions=new Map();
 export function invalidateSection(name){revisions.set(name,(revisions.get(name)||0)+1);}
 if(typeof document!=='undefined')document.addEventListener?.('indicator-updated',()=>{
  invalidateSection('indicator');
- invalidateSection('score');
 });
 export function sessionCounters(){
  const day=localDateKey();

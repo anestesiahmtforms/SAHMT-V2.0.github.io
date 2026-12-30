@@ -18,7 +18,7 @@ test('ANE · dados incompletos nunca confirmam atividades em dia',()=>{
  }
  assert.equal(situation({score,items:[],partial:true}).tone,'blue');
  assert.equal(situation({score,items:[]}).tone,'green');
- assert.equal(situation({score:{points:59,maximum:100},items:[{id:'x',title:'T',open(){}}]}).tone,'red');
+ assert.equal(situation({score:{points:59,maximum:100},items:[{id:'x',title:'T',open(){}}]}).tone,'yellow');
 });
 test('ANE · consultas compartilhadas respeitam assinante, falhas, escopo, sessão e invalidação',async()=>{
  const user={},one=new AbortController(),two=new AbortController();

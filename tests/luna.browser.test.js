@@ -372,10 +372,11 @@ for(const engine of [chromium,webkit])test('ANE · prévia privada na Home, sem 
    await root.locator('#mascot').click();
   await root.locator('#more').click();
    assert.equal(await root.locator('#status').isVisible(),false);
-   for(const [key,color,pattern] of [['preview','red',/45%/],['pending','yellow',/Prazo vencido.*Vence em até 48 h/s],['done','green',/Parabéns/]]){
+   for(const [key,color,pattern] of [['preview','yellow',/2 atividades pendentes/],['pending','yellow',/Prazo vencido.*Vence em até 48 h/s],['done','green',/Nenhuma atividade obrigatória pendente/]]){
     await root.locator('#'+key).click();
     assert.equal(await root.locator('#wrap').getAttribute('data-tone'),color);
     assert.match(await root.locator('#bubble').innerText(),pattern);
+    assert.doesNotMatch(await root.locator('#bubble').innerText(),/pontos|classificação|desempenho|%/i);
     assert.equal(await root.getByText('Vamos fazer agora?',{exact:true}).isVisible(),color==='yellow');
     assert.equal(await root.locator('#personal button').count(),0);
     assert.equal(await root.locator('#more').isVisible(),false);

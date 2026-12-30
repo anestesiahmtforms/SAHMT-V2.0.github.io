@@ -8,13 +8,13 @@ import {lunaView} from './luna-view.js';
 import {measuredRead} from './ane-reads.js';
 import {teamTipOrder,teamTips} from './ane-repertoire.js';
 
-const routes={'year-end-schedule':'schedule','modulo/satisfacao-cliente':'indicators','modulo/indicadores-pessoas':'indicators','management-hub':'management','fi-control':'management','functional-evaluation':'performance',
- 'community-cards':'communication',notifications:'communication',functional:'performance',qmentum:'indicators',
- 'qmentum-team':'indicators','fg-performance':'performance','fc-performance':'performance'};
+const routes={'year-end-schedule':'schedule','modulo/satisfacao-cliente':'indicators','modulo/indicadores-pessoas':'indicators','management-hub':'management','fi-control':'management',
+ 'community-cards':'communication',notifications:'communication',qmentum:'indicators',
+ 'qmentum-team':'indicators'};
 const themes=[
  [/etiquetas?/i,'labels'],[/checklist|arsenais|arsenal/i,'checklist'],[/eventos? da escala|relatório de eventos/i,'events'],[/escala diária/i,'schedule'],[/quiz|capacitação/i,'training'],[/ocorrências/i,'gra'],
  [/fase i\b|interação da equipe/i,'phase'],[/análise de ocorrências|preparo das ocorrências|incidentes assistenciais/i,'gra'],
- [/indicador|qmentum|qualidade assistencial/i,'indicators'],[/desempenho|classificação|pontuação/i,'performance'],
+ [/indicador|qmentum|qualidade assistencial/i,'indicators'],
  [/comunicação|homenagens|mensagens/i,'communication'],[/pesquisa|questionário/i,'surveys'],
  [/documento|evidência/i,'documents'],[/treinamento|educação continuada/i,'training'],
  [/pessoas|gerenciar usuário/i,'people'],[/escala/i,'schedule']
@@ -388,13 +388,13 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   if(preview||!canPreview())return;
   preview=document.createElement('button');
   preview.id='preview';preview.type='button';preview.textContent='Prévia dos alertas';
-  preview.onclick=()=>displayStatus(false,'score');
+  preview.onclick=()=>displayStatus(false,'pending');
   find('#actions').prepend(preview);
   examples=document.createElement('div');examples.id='examples';examples.hidden=true;
   const note=document.createElement('small');
-  note.textContent='Dados de exemplo · Sem efeito na pontuação';
+  note.textContent='Dados de exemplo · Prévia privada';
   examples.append(note);
-  for(const [key,label] of [['score','Desempenho'],['pending','Prazos'],['done','Em dia'],['back','Voltar']]){
+  for(const [key,label] of [['pending','Prazos'],['done','Em dia'],['back','Voltar']]){
    const button=document.createElement('button');
    button.type='button';button.id=key;button.textContent=label;
    button.onclick=()=>key==='back'?show('tip',null,true):displayStatus(false,key);
@@ -419,7 +419,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   const snapshot=example?exampleSituation(example):valid()&&available()&&mine();
   if(!snapshot||document.hidden||!host.isConnected)return;
   const personalView=!automatic&&!example&&!pending&&!trial;
-  const state=situation({...snapshot,items:pending||snapshot.items,onlyTasks:!example});
+  const state=situation({...snapshot,items:pending||snapshot.items});
   const {tone:color,text,rows}=pending&&state.tone!=='red'?{
    tone:'yellow',text:pending.length===1?'Você tem uma atividade pendente.':'Você tem '+pending.length+' atividades pendentes.',
    rows:state.rows
@@ -475,7 +475,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   };
   if(example)examples.querySelector('small').textContent=rows.length
    ?'Exemplo · As atividades não serão abertas aqui.'
-   :'Dados de exemplo · Sem efeito na pontuação';
+   :'Dados de exemplo · Prévia privada';
   for(const row of rows){
    if(example){
     const line=document.createElement('p');line.className='example';line.textContent=row.label;
@@ -547,7 +547,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    if(waitForFooter())return;
    const snapshot=mine();
    const items=snapshot?.items?.filter(actionable)||[];
-   const alert=situation({...snapshot,items,onlyTasks:true}),rows=alert.rows;
+   const alert=situation({...snapshot,items}),rows=alert.rows;
    clearTimeout(deadlineTimer);
    if(!trial){
     // Re-evaluate the next change of urgency locally, without polling the services.
@@ -592,7 +592,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   if(!personal||!valid()||!available())return;
   if(!panel.hidden&&find('header').textContent==='ANE · Minhas Pendências'){
    const data=mine();
-   const next=data&&situation({...data,onlyTasks:true});
+   const next=data&&situation({...data});
    if(!next)close();
    else if(next.activityText!==find('p').textContent||
      next.rows.length!==details.children.length||next.rows.some((r,i)=>details.children[i]?.dataset.id!==String(r.id)||

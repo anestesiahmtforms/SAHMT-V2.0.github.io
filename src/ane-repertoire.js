@@ -33,7 +33,7 @@ export const teamTips=Object.freeze({
  ],
  home:[
   'Confira suas atividades pendentes e os prazos. Quando eu mostrar uma pendência, toque no nome da atividade para abri-la.',
-  'As atividades pontuadas contam para a sua avaliação de desempenho na equipe. Confira os créditos em Funcional, na opção Desempenho em Atividades.',
+  'Abra Minhas Pendências para consultar os prazos e acessar as atividades que ainda precisam da sua atenção.',
   'Nas atividades, vermelho pode indicar que você ainda não começou ou que o prazo venceu. Amarelo indica uma etapa em andamento ou um prazo próximo. Verde indica conclusão. Em algumas telas, azul indica atividade finalizada ou inativa. Confira a legenda do módulo.'
  ],
  schedule:[

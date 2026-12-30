@@ -134,7 +134,6 @@ const labelAiEnabled = import.meta.env.VITE_LABEL_AI_ENABLED === 'true' &&
   import.meta.env.VITE_LABEL_AI_ENDPOINT?.trim() === (import.meta.env.VITE_FH_LABELS_ENABLED === 'true' ? 'https://sahmt-fh-etiquetas.sahmt-fh-f7b8a88b.workers.dev/v1/labels/extract' : 'https://sahmt-label-ai.anestesiahmtforms.workers.dev/v1/labels/extract') &&
   Boolean(import.meta.env.VITE_APP_CHECK_SITE_KEY?.trim());
 const firstLoginCohortAdminUiEnabled = deployment.target === 'FA' && firstLoginCohortAdminEnabled();
-const aneFunctionalEnabled=import.meta.env.VITE_FK_FUNCTIONAL_ENABLED==='true';
 const fiAdminControlEnabled=import.meta.env.VITE_FI_ADMIN_ENABLED==='true';
 const functionalEvaluationEnabled=import.meta.env.VITE_FK_EVALUATION_ENABLED==='true';
 const fiPilotEnabled=import.meta.env.VITE_FI_PILOT_ENABLED==='true';
@@ -3062,7 +3061,7 @@ async function loadDailyChecklist(stations, suppliedDay, suppliedResult = null, 
             const result = await signChecklistReport({day, revision: preview.revision, declaration: true, uid,
               signerName, signerSigla: checklistIdentityProfile()?.sigla || '', rotationSigla: rotation.sigla, rotationPosition: rotation.position});
             if(typeof invalidateSection==='function'&&result.signerUid===uid){
-              invalidateSection('scheduled');invalidateSection('score');
+              invalidateSection('scheduled');
             }
             if(typeof fgChecklistEnabled!=='undefined'&&fgChecklistEnabled&&result.signerUid===uid&&result.status==='PENDING_VALIDATION'){
               void import('./fg-science-dispatch.js').then(({dispatchFgScience})=>dispatchFgScience({day,uid})).catch(()=>{});
@@ -5926,12 +5925,9 @@ async function render() {
             cards:isCommunityCardAdminAuthorized({target:deployment.target,enabled:fcProfessionalRegistrationEnabled,session,administrator:can('admin')}),
             climate:climateSurveyEnabled,qmentum:canOpenRestrictedModule('qmentum'),quarters:qmentumTeamEnabled};
           if((hub||external)&&ready()){
-            const {getFunctionalAccess,readOwnInstitutionalGroup}=await import('./functional-access.js');
-            const [affiliation,access]=await Promise.all([
-              readOwnInstitutionalGroup(session.user).catch(()=>null),
-              !external&&(flags.review||allowed('funcional'))&&aneFunctionalEnabled?getFunctionalAccess(session).catch(()=>null):null]);
-            flags.team=affiliation==='team';flags.functional=access?.allowed===true;
-            flags.scores=!participationBlocked(uid);
+            const {readOwnInstitutionalGroup}=await import('./institutional-group-reader.js');
+            const affiliation=await readOwnInstitutionalGroup(session.user).catch(()=>null);
+            flags.team=affiliation==='team';
             const group=['resident','substitute'].includes(affiliation)&&registrationMailboxAllowed(session.user.email,affiliation);
             flags.participant=affiliation==='team'||group;
             flags.tools=!!affiliation&&!group;
@@ -5941,7 +5937,7 @@ async function render() {
           if(!ready())return [];
           const links=aneDirectory({allowed,flags,external,resolve:key=>moduleHost.resolve(key,session),go:key=>{
             if(!ready())return;
-            if(key.startsWith('management-hub/')||key==='functional/activities')location.hash='#/'+key;
+            if(key.startsWith('management-hub/'))location.hash='#/'+key;
             else void navigate(key);
           }});
           if(documents&&(hub||external)&&flags.participant){
@@ -6049,7 +6045,7 @@ async function render() {
             if(!canUseGovernanceHub(session)||!folderSwitches.automatic('consultas'))return [];
             const activities=Object.keys(surveyActivityPanels).filter(id=>folderSwitches.automatic(obligationFolder({kind:'SURVEY',id})));
             if(!activities.length)return [];
-            const {readOwnInstitutionalGroup}=await import('./functional-access.js');
+            const {readOwnInstitutionalGroup}=await import('./institutional-group-reader.js');
             if(!allowed())return [];
             const affiliation=await sharedStatus(session.user,aneScope(),'affiliation',signal,async()=>{
               const group=await readOwnInstitutionalGroup(session.user);

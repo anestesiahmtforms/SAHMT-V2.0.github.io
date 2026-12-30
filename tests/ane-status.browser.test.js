@@ -56,7 +56,7 @@ const progress=main.slice(main.indexOf('function aneScope()'),main.indexOf('cons
 const mount=main.slice(main.indexOf('  const requestedRoute = currentRoute();'),main.indexOf("  if (!authLimited && requestedRoute.startsWith('modulo/')"))
  .replace("import('./luna.js')","Promise.resolve(Ane)")
  .replace('}).catch(()=>{});','}).catch(error=>{throw error;});')
- .replaceAll("import('./functional-access.js')","Promise.resolve({readOwnInstitutionalGroup:async()=>'team'})")
+ .replaceAll("import('./institutional-group-reader.js')","Promise.resolve({readOwnInstitutionalGroup:async()=>'team'})")
  .replace("import('./governance-activity-progress.js')","Promise.resolve(services)")
  .replace("import('./ane-indicators.js')","Promise.resolve(Ane)")
  .replaceAll("import('./fi-control-client.js')","Promise.resolve(services)");

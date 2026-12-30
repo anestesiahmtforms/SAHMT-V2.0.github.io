@@ -70,3 +70,9 @@ for(const engine of [chromium,webkit])test('Pesquisa · '+engine.name(),async()=
  assert.deepEqual(await page.evaluate(()=>[opens,calls]),[1,0]);
  }finally{await browser.close()}
 });
+test('ANE mantém Governança sem oferecer Funcional ou classificação',()=>{
+ const list=aneDirectory({flags:{hub:true,functional:true,scores:true,review:true,team:true},
+  allowed:()=>true,resolve:()=>true,go(){}});
+ assert.ok(list.some(row=>row.key.startsWith('management-hub|')));
+ assert.ok(!list.some(row=>/^functional[|/-]/.test(row.key)));
+});

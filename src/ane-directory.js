@@ -7,7 +7,7 @@ export function aneDirectory({allowed:active,flags,resolve,go,external}){
  const entries=readingLibrary(active);
  const allowed=key=>!!key&&active(key);
  function add(key,title,group,terms='',folder=operationalRouteFolder(key)||governancePanelFolders[key.split('/')[1]]){
-  const off=folder&&!active(folder)||key==='functional/activities'&&!active('desempenho-atividades')||
+  const off=folder&&!active(folder)||
     (key==='management-hub/results'||key==='management-hub/qualityIndicators'||key.startsWith('modulo/'))&&!active('indicadores');
   if(off)return;
   entries.push({key:key+'|'+title,title,group,terms,open:()=>go(key)});
@@ -33,10 +33,6 @@ export function aneDirectory({allowed:active,flags,resolve,go,external}){
  ])if(flags[key])route(key,title,'Operação',terms);
  if(!flags.hub)return entries;
  add('management-hub','Governança','SAHMT','gestão');
- if(flags.functional&&allowed('funcional')){
-  route('functional','Funcional','Governança','desempenho final dados funcionais avaliação');
-  if(flags.scores&&active('desempenho-atividades'))add('functional/activities','Desempenho em atividades','Funcional','classificação ranking pontuação pontos histórico');
- }
  if(flags.management)route('management','Grupos de gestão','Governança','gestor planejamento');
  if(flags.admin)add('fi-control','Central Administrativa','Governança','pessoas administrar');
  if(flags.cards)add('community-cards','Cartões e homenagens','Comunicação','aniversário elogios');
