@@ -1,3 +1,4 @@
+import {invitationPublisher} from './confirmed-invitations.js';
 import {decemberSurveyReopening,obligationDeadlinePassed,effectiveObligationDueAt,legacyRegistrationDeadline,obligationStage,OBLIGATION_SCORING_START_AT,registrationConvocationAffiliation,registrationConvocationScope,validateObligation} from '../communication/obligations.js';
 import {isPhaseOne,phaseOneBundle,quarterPhase} from '../communication/phase-one.js';
 import {activityBreadcrumb} from './communication-activity-selection.js';
@@ -17,8 +18,9 @@ function restoredActivity(item,serverNow){
 }
 
 /** One controller per authenticated session. Responses, never the device clock, advance age. */
-export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisplay=false,isCurrent=()=>true,activityAvailable=()=>true,onOpenActivity,root=document.body}={}){
+export function mountCommunicationObligationBanner({client,uid,invitationOwner,confirmBeforeDisplay=false,isCurrent=()=>true,activityAvailable=()=>true,onOpenActivity,root=document.body}={}){
  const doc=root.ownerDocument,win=doc.defaultView;
+ const publishInvitations=invitationPublisher(invitationOwner);
  let confirmedIds=null, disabled=false;
  let participationConfirmed=!confirmBeforeDisplay;
  let disposed=false,items=[],completed=[],activeId=null,serverNow=null,error='',inFlight=null,position=null,drag=null,blocking=false,interacting=0,completionPending=false;
@@ -155,6 +157,7 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
  }
  function render(){
   if(!alive())return;
+  if(invitationOwner)publishInvitations(personalDeadlines()||[]);
   if(typeof win.CustomEvent==='function')win.dispatchEvent(new win.CustomEvent('sahmt-deadlines-changed'));
   if(!participationConfirmed||!items.length){blocking=false;restoreInert();node.remove();return;}
   if(!node.isConnected)root.append(node);
@@ -327,13 +330,14 @@ export function mountCommunicationObligationBanner({client,uid,confirmBeforeDisp
  });
  for(const type of ['communication:activity-completed','html-training-score-updated'])listen(win,type,()=>{
   lastSummary=null;
+  if(!inFlight&&confirmedIds&&!items.length&&!paused.length&&!activeId&&!error)return;
   if(inFlight)completionPending=true;
   else void refresh();
  });
  listen(doc,'visibilitychange',()=>{if(doc.visibilityState==='visible')void refresh();});
  const observer=new MutationObserver(records=>{if(!alive())return;for(const record of records){if(record.type==='attributes'&&record.target.matches('dialog')){const index=modals.indexOf(record.target);if(index>=0)modals.splice(index,1);if(record.target.matches(':modal'))modals.push(record.target);}}const relevant=records.some(record=>record.type==='attributes'||[...record.addedNodes,...record.removedNodes].some(el=>el!==node&&!node.contains(el)));if(relevant){if(node.isConnected)host();else if(items.length||error)render();}});
  observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
- function cleanup(){if(disposed)return;disposed=true;win.clearTimeout(refreshTimer);observer.disconnect();for(const remove of listeners)remove();restoreInert();node.remove();items=[];paused=[];completed=[];verifiedCompletedIds.clear();serverNow=null;activeId=null;position=drag=null;blocking=false;}
+ function cleanup(){if(disposed)return;disposed=true;publishInvitations(null);win.clearTimeout(refreshTimer);observer.disconnect();for(const remove of listeners)remove();restoreInert();node.remove();items=[];paused=[];completed=[];verifiedCompletedIds.clear();serverNow=null;activeId=null;position=drag=null;blocking=false;}
  function setActivityActive(idOrNull){
   if(!alive()||activeId===idOrNull)return;
   activeId=idOrNull||null;

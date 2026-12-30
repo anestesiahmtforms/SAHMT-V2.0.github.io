@@ -34,3 +34,29 @@ test('montagem da ANE e consultas de pendências ficam independentes do Funciona
   assert.doesNotMatch(code,/ACTIVITY_(RANKING|SCORECARD)|getFunctionalAccess|ownScore|ane-performance|functional-access|functional-client|functional\/activities/);
  }
 });
+
+import {invitationPublisher,confirmedInvitations} from '../src/confirmed-invitations.js';
+test('Convocações locais são opcionais e isoladas por sessão e por controlador',()=>{
+ const account={},publish=invitationPublisher(account);
+ assert.deepEqual(confirmedInvitations(account),[]);
+ const item={id:'notice',dueAt:123};
+ publish([item,{id:'failed',unavailable:true}]);
+ assert.deepEqual(confirmedInvitations(account),[item]);
+ assert.deepEqual(confirmedInvitations({}),[]);
+ const next=invitationPublisher(account);
+ publish([item]);
+ assert.deepEqual(confirmedInvitations(account),[]);
+ next([item]);publish(null);
+ assert.deepEqual(confirmedInvitations(account),[item]);
+ next(null);assert.deepEqual(confirmedInvitations(account),[]);
+});
+test('A ANE não consulta a Central para descobrir ou atualizar pendências',()=>{
+ const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ const sources=main.split('readActivities:async (signal,privateTest')[1].split('readMaintenance:')[0];
+ const personal=main.split('retrySources:()=>{')[1].split('request:async(input')[0];
+ for(const block of [sources,personal]){
+  assert.doesNotMatch(block,/obligationBanner|personalDeadlines|PENDING_ACTIVITIES|VERIFY_ACTIVITY|communication-client|communicationFeatureEnabled/);
+ }
+ assert.match(sources,/sharedSurvey/);
+ assert.match(personal,/nativeActivities:true/);
+});

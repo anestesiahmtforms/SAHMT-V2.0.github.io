@@ -1,3 +1,4 @@
+import {confirmedInvitations} from './confirmed-invitations.js';
 import {pendingOnScreen,mergePending,pendingChange,pendingAttributes,actionable} from './ane-pending.js';
 import {situation,exampleSituation,deadlineBand,urgentActivity,urgentWindow} from './ane-situation.js';
 import {topics,issues,extraTips,participantTip} from './luna-topics.js';
@@ -317,12 +318,16 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   const local=discovered.filter(row=>!row.valid||row.valid());
   const missing=[...(discovered.missing||[])];
   if(!onlyGra&&!trial){
-   if(!Array.isArray(data.items)||data.items.some(r=>r.unavailable))missing.push('Comunicação');
+   if(data.items?.some(r=>r.unavailable))missing.push('Atividades');
    if(data.graPartial&&!discovered.checkedGra)missing.push('Ocorrências');
   }
   const partial=onlyGra?!graChecked:!!(missing.length||data.partial||!Array.isArray(data.items)||incomplete||discovering||
     (readActivities&&!homeScreen()&&!lookup?.full)||local.length!==discovered.length);
-  const items=onlyGra?screen:trial?data.items:mergePending(data.items,[...local,...screen.filter(row=>!discovered.checkedGra||!row.activityId?.startsWith('gra-'))]);
+  const campaigns=!onlyGra&&!trial&&data.nativeActivities?confirmedInvitations(activitySession):[];
+  const native=onlyGra?screen:trial?data.items:mergePending(data.items,
+    [...local,...screen.filter(row=>!discovered.checkedGra||!row.activityId?.startsWith('gra-'))]);
+  // Only confirmed campaigns can add a Central-only deadline. Their absence never gates native results.
+  const items=campaigns.length?mergePending(campaigns,native||[]):native;
   const now=Date.now();
   return {...data,partial,onlyGra,checkingTasks:discovering,missing:[...new Set(missing)],items:items?.map(row=>Number.isFinite(row.dueAt)&&row.dueAt>0
    ?{...row,remaining:row.dueAt-now,late:row.dueAt<now}:row)??null};
@@ -878,7 +883,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  },{signal});
  document.addEventListener('focusout',scheduleInvitations,{signal});
  document.addEventListener('indicator-updated',()=>{void discover(!panel.hidden);schedulePersonal();},{signal});
- for(const event of ['communication:activity-completed','html-training-score-updated','sahmt-activities-changed','online'])window.addEventListener(event,()=>{
+ for(const event of ['communication:activity-completed','html-training-score-updated','sahmt:professional-registration-saved','sahmt-activities-changed','online'])window.addEventListener(event,()=>{
   if((event==='online'||event==='sahmt-activities-changed')&&homeScreen()&&!document.hidden&&!trial)reloadHomeOccurrences?.();
   void discover(!panel.hidden&&find('header').textContent==='ANE · Minhas Pendências');schedulePersonal();
  },{signal});

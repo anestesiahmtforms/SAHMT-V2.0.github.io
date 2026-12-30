@@ -5662,7 +5662,7 @@ function syncObligationBanner(){
     if(!isCurrent())return;
     const client=communication.createCommunicationClient({isCurrent});
     const controller=banner.mountCommunicationObligationBanner({
-      uid,client,isCurrent,confirmBeforeDisplay:true,
+      uid,client,isCurrent,confirmBeforeDisplay:true,invitationOwner:session.user,
       activityAvailable:activity=>isPhaseOne(activity)
         ?(!quarterPhase(activity.id)||folderSwitches.automatic('indicadores')&&
            (quarterPhase(activity.id).family!=='qmentum'||folderSwitches.automatic('registros/analises-indicadores')))&&
@@ -6065,9 +6065,12 @@ async function render() {
               const status=await sharedSurvey(id,{user:session.user,scope:aneScope(),affiliation,isCurrent:valid,signal,onAvailability:open=>{available=open;}},readGovernanceActivityProgress);
               const review=privateTest&&status==='complete'&&['professional','vaccination'].includes(id);
               if(!available||!valid()||!review&&!['incomplete','unanswered'].includes(status))return;
-              return {id:'survey-'+id,activityId:id,title:titles[id],progress:status==='incomplete'?'yellow':'red',review,valid,open:()=>{
+              const row={id:'survey-'+id,activityId:id,title:titles[id],progress:status==='incomplete'?'yellow':'red',review,valid,open:()=>{
                 if(valid())location.hash='#/management-hub/'+surveyActivityPanels[id];
               }};
+              // Publish confirmed rows without waiting for a slower independent survey.
+              collect([row]);
+              return row;
             }));
             const confirmed=rows.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[]);
             if(rows.some(r=>r.status==='rejected'))confirmed.partial=true;
@@ -6083,11 +6086,16 @@ async function render() {
                fiControlRequest(action,input,uid,{signal}),open:hash=>{location.hash=hash;}});
           };
           const found=[],names=['Pesquisas','Checklist','Indicadores','Ocorrências'];
+          const collect=rows=>{
+            if(!allowed()||!rows.length)return;
+            found.push(...rows);
+            notify?.([...found]);
+          };
           const checks=await Promise.allSettled([surveys,checklist,indicators,occurrences].map(async read=>{
             const rows=await read();
             if(rows.partial)found.partial=true;
-            if(!allowed()||!rows.length)return rows;
-            found.push(...rows);notify?.([...found]);return rows;
+            if(read!==surveys)collect(rows);
+            return rows;
           }));
           found.missing=checks.flatMap((r,i)=>r.status==='rejected'||r.value?.partial?[names[i]]:[]);
           if(found.missing.length||!allowed())found.partial=true;
@@ -6143,17 +6151,14 @@ async function render() {
         },
         retrySources:()=>{
           if(!live()||!enabled())return;
-          const deadlines=obligationBannerUid===uid?obligationBanner?.personalDeadlines?.():null;
-          if(obligationBannerUid===uid&&(!deadlines||deadlines.some(row=>row.unavailable)))void obligationBanner?.refresh?.();
           if(requestedRoute==='home'&&app.querySelector('[data-route="occurrences"][data-ane-checked="failed"]'))void updateHomeOccurrenceState(current);
         },
         personal:()=>{
           if(!live()||!enabled())return null;
-          // Banner exemptions silence compulsory notices, not the user's own pending list.
+          // Native sources remain available regardless of the Central or its banner.
           if(participationBlocked(uid))return null;
           const events=requestedRoute==='home'&&folderSwitches.automatic('registros/ocorrencias')&&
             folderSwitches.automatic('registros/ocorrencias/analises')&&app.querySelector('[data-route="occurrences"]');
-          const items=!communicationFeatureEnabled||session.obligationBannerExempt?[]:obligationBannerUid===uid?obligationBanner?.personalDeadlines?.():null;
           const inbox=requestedRoute!=='home'&&typeof aneGraInbox!=='undefined'?aneGraInbox:null;
           const carry=()=>live()&&enabled()&&requestedRoute!=='home'&&requestedRoute!=='occurrences'&&
             inbox?.account===session.user&&inbox.scope===aneScope()&&inbox===aneGraInbox&&
@@ -6165,8 +6170,7 @@ async function render() {
               aneGraTarget={uid,mode,cycle,phase,until:Date.now()+30000};
               navigate('occurrences');
             }})):[];
-          return {lastConfirmed:!items&&obligationBannerUid===uid?obligationBanner?.lastConfirmed?.():null,optional:voluntaryParticipant(uid),privateScore:voluntaryParticipant(uid)&&!unscoredParticipant(uid),graPartial:!!events&&events.dataset.aneChecked!=='confirmed',partial:!!extra.length&&!items,
-            items:extra.length?[...extra,...(items||[])]:items};
+          return {nativeActivities:true,optional:voluntaryParticipant(uid),privateScore:voluntaryParticipant(uid)&&!unscoredParticipant(uid),graPartial:!!events&&events.dataset.aneChecked!=='confirmed',items:extra};
         },
         request:async(input,signal)=>{
           const {fiControlRequest}=await import('./fi-control-client.js');

@@ -81,8 +81,14 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
    app.innerHTML='<button data-route="checklist">Checklist</button>';
    const surveyActivityPanels={professional:'professional',vaccination:'vaccinationHistory'},obligationFolder=a=>a.id;
    let session;
+   const obligationBannerUid='regular',obligationBanner=new Proxy({},{get(){throw Error('FF must not be accessed');}});
    window.reads=[];window.done=false;
-   const readGovernanceActivityProgress=async id=>{reads.push(id);return done?'complete':'incomplete';};
+   const readGovernanceActivityProgress=async id=>{
+    reads.push(id);
+    if(id==='epidemiological'){await new Promise(resolve=>setTimeout(resolve,4500));throw Error('FE_UNAVAILABLE');}
+    return done?'complete':'incomplete';
+   };
+   window.testSurveyOutage=()=>{surveyActivityPanels.epidemiological='epidemiological';done=false;enter('regular');};
    const fiControlRequest=async(action,input)=>{
     if(action==='advisor.checklist'){
      reads.push(action);
@@ -128,6 +134,26 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
   await host.locator('#status').evaluate(b=>b.click());
   await page.clock.runFor(800);
   assert.match(await bubble.innerText(),/Nenhuma atividade opcional pendente/);
+  // Ordinary account, Central enabled but every FF lookup would throw.
+  await page.evaluate(()=>{done=false;reads.length=0;enter('regular');});
+  await page.clock.runFor(3200);
+  assert.match(await bubble.innerText(),/Cadastro profissional/);
+  await host.locator('#status').evaluate(b=>b.click());
+  await page.clock.runFor(3200);
+  assert.match(await bubble.innerText(),/Minhas Pendências.*Cadastro profissional/s);
+  assert.doesNotMatch(await bubble.innerText(),/Comunicação|Consulta incompleta/);
+  await page.evaluate(()=>{done=true;window.dispatchEvent(new Event('sahmt:professional-registration-saved'));});
+  await page.clock.runFor(3200);
+  assert.match(await bubble.innerText(),/Nenhuma pendência nas atividades consultadas/);
+  assert.doesNotMatch(await bubble.innerText(),/Cadastro profissional|Comunicação/);
+  await page.evaluate(()=>testSurveyOutage());
+  await page.clock.runFor(1500);
+  assert.match(await bubble.innerText(),/Cadastro profissional/);
+  await host.locator('#status').evaluate(b=>b.click());
+  await page.clock.runFor(6000);
+  assert.match(await bubble.innerText(),/Consulta incompleta em Pesquisas/);
+  assert.match(await bubble.innerText(),/Cadastro profissional/);
+  assert.doesNotMatch(await bubble.innerText(),/Comunicação|Nenhuma pendência/);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

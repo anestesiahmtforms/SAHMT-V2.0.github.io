@@ -415,7 +415,7 @@ test('ANE encaminha a pendência selecionada para o formulário sem enviar respo
     activity:{kind:'SURVEY',id:'epidemiological',title:'Cadastro Epidemiológico SAHMT',cycle:'2026'}}];
    await banner.refresh();
    window.stopAne=mountLuna({uid:'synthetic-user',mode:'team',route:'home',active:()=>true,available:()=>true,
-    personal:()=>({items:banner.personalDeadlines(),score:{points:30,maximum:40}})});
+    activitySession:fixture,personal:()=>({items:[],nativeActivities:true})});
   });
   const root=page.locator('[data-luna]');
   await root.locator('#bubble[aria-label="Atividades pendentes"]').waitFor();
@@ -423,5 +423,29 @@ test('ANE encaminha a pendência selecionada para o formulário sem enviar respo
   await root.getByRole('button',{name:/Cadastro Epidemiológico SAHMT.*Abrir/}).click();
   await page.getByRole('heading',{name:'Equipe',exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>[fixture.opens,fixture.submitted,fixture.completed]),[['activity-epidemiological'],0,[]]);
+ }finally{await page.close();}
+});
+
+test('ANE mantém o prazo nativo quando a Central falha, sem repetir a leitura FF',async()=>{
+ const page=await pageFor({viewport:{width:390,height:844}});
+ try{
+  const calls=await page.evaluate(async()=>{
+   const {mountLuna}=await import('/src/luna.js');
+   fixture.fail=true;
+   await banner.refresh();
+   const count=fixture.calls.length;
+   const native={id:'check',title:'Conferência local',dueAt:Date.now()+3600000,open(){}};
+   window.stopAne=mountLuna({uid:'synthetic-user',mode:'team',route:'home',active:()=>true,available:()=>true,
+    activitySession:fixture,personal:()=>({items:[],nativeActivities:true}),readActivities:async()=>[native]});
+   return count;
+  });
+  const root=page.locator('[data-luna]');
+  await root.locator('[data-id="check"]').waitFor();
+  await root.locator('#status').evaluate(b=>b.click());
+  await root.locator('[data-id="check"]').waitFor();
+  const text=await root.locator('#bubble').innerText();
+  assert.match(text,/Conferência local.*Vence em até 48 h/s);
+  assert.doesNotMatch(text,/Consulta incompleta|Treinamento seguro|Comunicação/);
+  assert.equal(await page.evaluate(()=>fixture.calls.length),calls);
  }finally{await page.close();}
 });

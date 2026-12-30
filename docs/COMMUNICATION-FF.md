@@ -122,3 +122,9 @@ Telas de consulta mostram seu estado de carregamento imediatamente e mantêm a n
 A Home ajusta os intervalos a 60%, 75%, 85% e 95% do contador interno FF. Uma falha de cota do provedor interrompe novas tentativas de leitura por até um minuto na sessão. Uma contagem anterior é apenas informativa. Conclusões exigem confirmação. A classificação visível consulta novamente após dez minutos sem eventos, ao retornar à tela ou por solicitação.
 
 Execute `node scripts/free-usage.mjs` em ambiente administrativo com as contas do Firebase CLI para consultar FA até FK. Os totais do Cloud Monitoring são estimativas de operações do Firestore desde a meia-noite do Pacífico. Valores nulos indicam ausência de medição. Os níveis 0 a 4 seguem as mesmas faixas, sem acionar controles remotos ou habilitar faturamento.
+
+### Pendências da ANE
+
+A ANE consulta as origens do cadastro, das pesquisas, do checklist, dos indicadores e das ocorrências. Cada origem pode entregar resultados parciais. A lista informa quais consultas falharam e usa apenas prazos conhecidos. As mudanças de urgência são calculadas no dispositivo.
+
+A Central continua responsável pelas convocações explícitas, inclusive a verificação de destinatários, prazos e conclusão. O banner oferece à ANE apenas convocações confirmadas em memória na sessão atual. Abrir ou atualizar Minhas Pendências não dispara consultas à Central. Sem confirmação do FF, a ANE mantém os resultados independentes e não atribui um prazo definido exclusivamente pela Central. A ausência de uma convocação nessa lista não cancela a obrigação nem confirma sua conclusão.

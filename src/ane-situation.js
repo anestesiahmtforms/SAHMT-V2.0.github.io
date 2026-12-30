@@ -19,7 +19,7 @@ export function urgentActivity(item,now=Date.now()){
  return !item.unavailable&&!item.opened&&typeof item.open==='function'&&
   Number.isFinite(item.dueAt)&&item.dueAt>0&&item.dueAt-now<=urgentWindow;
 }
-export function situation({items,lastConfirmed,partial=false,checkingTasks=false,missing=[],optional=false,privateScore=false}){
+export function situation({items,nativeActivities=false,partial=false,checkingTasks=false,missing=[],optional=false,privateScore=false}){
  const priority={late:0,soon:1,active:2};
  const first=row=>row.late?0:row.priority&&row.remaining<=urgentWindow?1:row.remaining<=urgentWindow?2:3;
  const rows=(items||[]).slice().sort((a,b)=>first(a)-first(b)||priority[deadlineBand(a)]-priority[deadlineBand(b)]||
@@ -30,11 +30,10 @@ export function situation({items,lastConfirmed,partial=false,checkingTasks=false
  const soon=tasks.filter(row=>!row.late&&deadlineBand(row)==='soon').length;
  const activityText=[
   tasks.length?(tasks.length===1?'1 atividade pendente.':tasks.length+' atividades pendentes.'):
-   known?(optional?'Nenhuma atividade opcional pendente.':'Nenhuma atividade obrigatória pendente.'):'',
+   known?(optional?'Nenhuma atividade opcional pendente.':nativeActivities?'Nenhuma pendência nas atividades consultadas.':'Nenhuma atividade obrigatória pendente.'):'',
   tasks.length&&optional?(privateScore?'Participação opcional. Seu extrato é visível para você e para o administrador.':'Participação opcional e sem pontuação.'):'',
   overdue?'Com prazo vencido: '+overdue+'.':'',
   soon?'Vencem em até 48 horas: '+soon+'.':'',
-  !known&&lastConfirmed&&!checkingTasks?'Última consulta à Comunicação às '+new Date(lastConfirmed.at).toLocaleTimeString('pt-BR')+' · '+lastConfirmed.count+' pendência(s) naquela consulta.':'',
   !known?(checkingTasks?'Conferindo suas pendências…':missing.length?'Consulta incompleta em '+missing.join(', ')+'.':'Ainda não consegui conferir todas as atividades.'):''
  ].filter(Boolean).join(' ');
  const tone=tasks.length?'yellow':known?'green':'blue';

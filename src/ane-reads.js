@@ -26,7 +26,7 @@ export async function measuredRead(name,read){
 let generation=0;
 export function resetAneReads(){generation++;}
 if(typeof window!=='undefined'&&window.addEventListener){
- for(const name of ['online','offline','communication:activity-completed','html-training-score-updated','sahmt-activities-changed'])
+ for(const name of ['online','offline','communication:activity-completed','html-training-score-updated','sahmt:professional-registration-saved','sahmt-activities-changed'])
   window.addEventListener(name,resetAneReads);
 }
 export async function sharedStatus(user,scope,key,signal,read,ttl=30000){
