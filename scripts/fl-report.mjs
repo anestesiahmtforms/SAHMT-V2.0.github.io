@@ -2,7 +2,7 @@ import {firebaseCliAccountToken} from './lib/firebase-cli-account-token.js';
 import {openPrivateJson} from './lib/windows-protected-json.js';
 import {readFile} from 'node:fs/promises';
 import {cycle,ids} from '../worker-fl/core.js';
-import {projects} from '../worker-fl/projects.js';
+import {projects} from '../src/fl-projects.js';
 const minute=60000,hour=60*minute,iso=t=>new Date(t).toISOString();
 const check=(ok,msg)=>{if(!ok)throw Error(msg)};
 async function metric(p,kind,start,end,token){

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {summary,cycle,valid,merge,ids,hour} from '../worker-fl/core.js';
-import {projects} from '../worker-fl/projects.js';
+import {projects} from '../src/fl-projects.js';
 import {protect} from '../src/fl-read-control.js';
 test('FL acompanha mudança do horário do Pacífico sem misturar dias',()=>{
  for(const [date,hours] of [['2027-03-14',23],['2027-11-07',25],['2027-01-01',24]]){

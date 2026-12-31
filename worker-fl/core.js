@@ -1,4 +1,4 @@
-import {projects} from './projects.js';
+import {projects} from '../src/fl-projects.js';
 export const ids=Object.keys(projects),minute=60000,hour=60*minute,day=24*hour;
 const iso=t=>new Date(t).toISOString();const check=(ok,msg)=>{if(!ok)throw Error(msg);};
 export function cycle(now){

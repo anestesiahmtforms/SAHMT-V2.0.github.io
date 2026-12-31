@@ -1,4 +1,4 @@
-import {projects} from '../worker-fl/projects.js';
+import {projects} from './fl-projects.js';
 
 const base='https://sahmt-fl-monitoramento.sahmt-fl-886c1e77.workers.dev';
 const aliases=new Map(Object.entries(projects).map(([alias,id])=>[id,alias]));
