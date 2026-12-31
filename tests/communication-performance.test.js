@@ -94,7 +94,8 @@ test('directory and Push scan overlap and emit pending users before every page f
 test('FF encerra a tela sem interromper ou repetir uma gravação já despachada',async()=>{
  for(const action of ['MESSAGE_READ','CREATE_EVENT','SAVE_MESSAGE','SEND_BATCH']){
   let signal,finish,calls=0;
-  const h=clientHarness(async(_,init)=>{signal=init.signal;calls++;return new Promise(resolve=>finish=resolve);});
+  const h=clientHarness(async(_,init)=>{assert.equal(init.keepalive,action==='MESSAGE_READ'?true:undefined);
+   signal=init.signal;calls++;return new Promise(resolve=>finish=resolve);});
   const pending=h.client.request(action,{id:'test'});await tick();
   h.document.visibilityState='hidden';h.listeners.get('visibilitychange')();
   h.client.dispose();assert.equal(signal.aborted,false);

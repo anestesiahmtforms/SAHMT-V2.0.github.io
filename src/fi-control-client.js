@@ -12,13 +12,16 @@ export function createFiControlRequest({uid,isCurrent=()=>true,getIdToken,getApp
   const controller=new AbortController();controllers.add(controller);const abort=()=>controller.abort();signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
   modeSignal?.addEventListener('abort',abort,{once:true});
   try{
-   const token=await getIdToken();check();const appCheck=await getAppCheckToken();check();
+   const ensureActive=()=>{check();if(controller.signal.aborted)throw controller.signal.reason||failure('FI_SESSION_CHANGED');};
+   ensureActive();
+   const token=await getIdToken();ensureActive();
+   const appCheck=await getAppCheckToken();ensureActive();
    const endpoint=pilot?FI_CONTROL_ENDPOINT.replace(/control$/,'pilot'):FI_CONTROL_ENDPOINT;
    const contentType=(action==='satisfaction.collection'&&input.mode==='publish'||action==='satisfaction.quarter.draft'&&input.file||action==='satisfaction.quarter.riskMap')?'application/json; profile=survey-file':action==='quiz.import'&&input.external?'application/json; profile=quiz-import':'application/json';
-   const response=await fetchImpl(endpoint,{method:'POST',...(action==='gra.draftSave'&&JSON.stringify(input).length<30000?{keepalive:true}:{}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal,headers:{...((action==='obligation.check'||action==='scoring.catalog')&&sourceTokens?.FB?{'X-SAHMT-FB-Authorization':'Bearer '+sourceTokens.FB}:{}),...((action==='obligation.check'||action==='scoring.catalog')&&sourceTokens?.FC?{'X-SAHMT-FC-Authorization':'Bearer '+sourceTokens.FC}:{}),Authorization:'Bearer '+token,'Content-Type':contentType,...(appCheck?{'X-Firebase-AppCheck':appCheck}:{})},body:JSON.stringify(team?{action,input,accountMode:'team'}:{action,input})});check();
+   const response=await fetchImpl(endpoint,{method:'POST',...(action==='gra.draftSave'&&JSON.stringify(input).length<30000?{keepalive:true}:{}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal,headers:{...((action==='obligation.check'||action==='scoring.catalog')&&sourceTokens?.FB?{'X-SAHMT-FB-Authorization':'Bearer '+sourceTokens.FB}:{}),...((action==='obligation.check'||action==='scoring.catalog')&&sourceTokens?.FC?{'X-SAHMT-FC-Authorization':'Bearer '+sourceTokens.FC}:{}),Authorization:'Bearer '+token,'Content-Type':contentType,...(appCheck?{'X-Firebase-AppCheck':appCheck}:{})},body:JSON.stringify(team?{action,input,accountMode:'team'}:{action,input})});ensureActive();
    if(!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||''))throw failure('FI_RESPONSE_INVALID');
    const reader=response.body?.getReader();if(!reader)throw failure('FI_RESPONSE_INVALID');let size=0;const parts=[];try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>3*1024*1024)throw failure('FI_RESPONSE_INVALID');parts.push(part.value);}}finally{await reader.cancel().catch(()=>{});}
-   check();const bytes=new Uint8Array(size);let pos=0;for(const part of parts){bytes.set(part,pos);pos+=part.length;}const body=JSON.parse(new TextDecoder().decode(bytes));
+   ensureActive();const bytes=new Uint8Array(size);let pos=0;for(const part of parts){bytes.set(part,pos);pos+=part.length;}const body=JSON.parse(new TextDecoder().decode(bytes));
    if(team&&(body?.admin===true||body?.manage===true||body?.reviewOnly===true||body?.canInspectAllActivityScores===true))throw failure('FI_FORBIDDEN');
    if(!response.ok)throw Object.assign(failure(typeof body.code==='string'&&/^[A-Z0-9_]+$/.test(body.code)?body.code:'FI_UNAVAILABLE'),{status:response.status});return body;
   }finally{modeSignal?.removeEventListener('abort',abort);controllers.delete(controller);signal?.removeEventListener('abort',abort);}

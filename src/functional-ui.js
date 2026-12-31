@@ -1050,8 +1050,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         }
       }
       function resume(){
-        pause();
-        if(allowed()){subscribe();changed();}
+        if(!allowed())return pause();
+        // pageshow, online and visibilitychange may describe the same return.
+        // Keep a live FI/FK read and its subscriptions until a real pause.
+        subscribe();
+        if(!controller||controller.signal.aborted)changed();
       }
       // The batch check can exceed a refresh interval. It may invalidate the
       // view but must never replace newer direct balances with its older rows.

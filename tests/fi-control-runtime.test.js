@@ -250,3 +250,11 @@ test('FI continuation is bound to the user, query, remaining sources and a singl
  now+=90001;
  await assert.rejects(quota.consume('b','two',another),{code:'FI_INPUT_INVALID'});
 });
+
+test('FI drops cancelled ranking reads before App Check and transport',async()=>{
+ const cancel=new AbortController(),calls=[];
+ const send=createFiControlRequest({uid:'cancel-test',getIdToken:async()=>{calls.push('id');cancel.abort();return 'id';},
+  getAppCheckToken:async()=>calls.push('check'),fetchImpl:async()=>calls.push('fetch')});
+ for(let i=0;i<2;i++)await assert.rejects(send('activity.read',{},cancel.signal),{name:'AbortError'});
+ assert.deepEqual(calls,['id']);send.dispose();
+});

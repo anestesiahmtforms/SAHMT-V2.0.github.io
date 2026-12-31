@@ -63,13 +63,14 @@ export async function readFunctionalActivityRanking({faAuth,uid,group,subjectUid
 async function requestFunctional(endpoint,{faAuth,uid,isCurrent,fetchImpl,input={},signal}) {
   const source=faAuth?.currentUser;
   if(!endpoint||!source||source.uid!==uid||!isCurrent())throw new Error('FK_SESSION_REQUIRED');
+  if(signal?.aborted)throw Error('FK_SESSION_CHANGED');
   const faIdToken=await source.getIdToken();
-  if(!isCurrent()||faAuth.currentUser!==source)throw new Error('FK_SESSION_CHANGED');
+  if(signal?.aborted||!isCurrent()||faAuth.currentUser!==source)throw new Error('FK_SESSION_CHANGED');
   const timeout=AbortSignal.timeout(45000);
   const response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({faIdToken,...input}),credentials:'omit',cache:'no-store',redirect:'manual',signal:signal&&AbortSignal.any?AbortSignal.any([timeout,signal]):timeout});
-  if(!isCurrent()||faAuth.currentUser!==source)throw new Error('FK_SESSION_CHANGED');
+  if(signal?.aborted||!isCurrent()||faAuth.currentUser!==source)throw new Error('FK_SESSION_CHANGED');
   const result=await response.json().catch(()=>null);
-  if(!isCurrent()||faAuth.currentUser!==source)throw new Error('FK_SESSION_CHANGED');
+  if(signal?.aborted||!isCurrent()||faAuth.currentUser!==source)throw new Error('FK_SESSION_CHANGED');
   if(!response.ok||!result)throw new Error(result?.code||'FK_REFRESH_UNAVAILABLE');
   return result;
 }

@@ -81,7 +81,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   `,
   'fi-control-client.js':`export async function fiControlRequest(action,input){if(input.history!=='ranking')return {items:[]};window.fiReads=(window.fiReads||0)+1;return {people:['fixture','other',...(window.batchTest?['test44','test42','test39']:[])].map(uid=>({uid,name:uid==='fixture'?'Teste':'Outra pessoa',institutionalGroup:window.fixtureGroup||'team',items:[]}))};}`,
   'functional-client.js':`
-    export async function readFunctionalActivityRanking({group,subjectUid,fast}){
+    export async function readFunctionalActivityRanking({group,subjectUid,fast,signal}){
      window.rankingReads=(window.rankingReads||0)+1;
      if(window.failOnce){window.failOnce=false;throw Error('timeout');}
      window.requestedGroup=group;
@@ -90,7 +90,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
        const stage=fast?'ok':window.batchTest;
        const totals=[{uid:'fixture',cents:fast?window.balance:2400}];
        const rows=[{uid:'fixture',total:12.8},{uid:'other',total:37},...[44,42,39].map(total=>({uid:'test'+total,total}))].map(row=>({...row,institutionalGroup:group,obligationCredits:[]}));
-       if(!fast&&stage==='slow')await new Promise(resolve=>window.resumeBatch=resolve);
+       if(!fast&&stage==='slow')await new Promise(resolve=>{window.batchSignal=signal;window.resumeBatch=resolve;});
        return {rows,totals,rules:[],refreshNeeded:!!fast,rankingMonitor:{stage:stage==='slow'?'ok':stage,cutoff:window.advance&&!fast?2:1}};
      }
      if(subjectUid&&new URLSearchParams(location.search).has('paused')){
@@ -250,6 +250,11 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
   assert.match(await own.getAttribute('aria-label'),/4º lugar.*37,05 pontos/);
   await page.evaluate(()=>{window.batchTest='slow';window.liveScores.get('functionalPerformance')(7);});
   await page.waitForFunction(()=>!!window.resumeBatch);
+  assert.equal(await page.evaluate(()=>{
+   window.dispatchEvent(new Event('online'));
+   window.dispatchEvent(new Event('pageshow'));
+   return window.batchSignal.aborted;
+  }),false);
   await page.evaluate(()=>{window.balance=2400;window.liveScores.get('functionalPerformance')(8);});
   await page.waitForFunction(()=>document.querySelector('[data-fk-activity-person]').getAttribute('aria-label').includes('36,8 pontos'));
   assert.match(await own.getAttribute('aria-label'),/5º lugar.*36,8 pontos/);

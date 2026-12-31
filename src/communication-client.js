@@ -144,7 +144,9 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
    let r,d;
    const payload=JSON.stringify({action,input});
    try{
-    r=await fetch(endpoint,{method:'POST',headers,body:payload,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
+    // Allow only small read receipts to finish during page unload. Never retry a write.
+    const receipt=action==='MESSAGE_READ'&&payload.length<=1024;
+    r=await fetch(endpoint,{method:'POST',headers,body:payload,...(receipt?{keepalive:true}:{}),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
     d=await r.json();
    }catch(error){
     if(typeof ffOutcome==='function')ffOutcome(controller.signal.aborted?6:7);

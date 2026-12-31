@@ -281,6 +281,9 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
   navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage);
   document.addEventListener('visibilitychange', onResume);
   const onFocus=()=>{
+    // A slow inbox request already covers focus. A real hide resets lastLoadAt,
+    // and a push still explicitly queues a fresh read.
+    if(loading&&lastLoadAt)return;
     const level=client.economy?.()?.level()||0;
     if(!lastLoadAt||!inboxShortcut||Date.now()-lastLoadAt>=[30000,60000,120000,300000,900000][level])onResume();
   };

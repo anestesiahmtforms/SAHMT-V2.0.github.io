@@ -98,3 +98,10 @@ test('FF Home waits for use, visibility or push, without an idle timer',async()=
  await tick();assert.equal(calls.length,6);assert.equal(calls.at(-2)[1].ane,true);assert.equal(calls.at(-1)[1].unreadOnly,true);
  home.cleanup();assert.equal(home.workerEvents.size,0);
 });
+
+test('slow FF inbox survives focus without forced duplicate',async()=>{
+ let release,calls=0;
+ const h=homeHarness(async()=>{if(++calls===1)await new Promise(r=>release=r);return {items:[]};});
+ await tick();h.advance(35000);h.windowEvents.get('focus')();
+ release();await tick();assert.equal(calls,1);h.cleanup();
+});
