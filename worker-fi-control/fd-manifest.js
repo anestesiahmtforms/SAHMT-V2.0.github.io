@@ -1,0 +1,191 @@
+// Verified, immutable releases only. No report bodies.
+export const releases={
+ "2026-1": [
+  "8a3504900406a15e9db395490db3b855602dec5f937332f6a4289ec007adda8c",
+  "45871cda441184904d9f2e7ae99947ac36bcfcbd317604521bc6d4d68e29ad3f"
+ ],
+ "pessoas-2026-climate": [
+  "c03465f457bd3739c881a6e0bc3cf9fbd0082af4f699d6c3f700c89a6bdbc3b0",
+  "65a5542853de1a901988550e3bc6c7f5771aef780ffa9e949d21a07a30da4c44"
+ ],
+ "pessoas-2026-epidemiological": [
+  "c2c50da671299d4a245bd2fd49103d436dd415b1e49769a2d3107a763e3060ab",
+  "4c04b00cf5be7f5c82af4bad0e15eae96e76b530f17d2adbc154f4d9529d2d05"
+ ],
+ "pessoas-2026-stress": [
+  "e9fb542b4c5f7eb42819a9fe8b6ceada122a8949af5a99b7c1cf6071c983b96f",
+  "15227bac81f2a154127e0e7ef7bec2ed058d7e302e8ada162b95ad3a10151420"
+ ],
+ "tri-2026-1-QM01": [
+  "tri-2026-1-QM01-v1",
+  "19cccc78fd2898675e26abbbd8c366b677aff2f0d388abc9ce53cd3be5ec143a"
+ ],
+ "tri-2026-1-QM02": [
+  "tri-2026-1-QM02-v1",
+  "82ee2a1a625ed26299bcc1de9548a805a8e5da281a636c6a82ab6b9e41d351af"
+ ],
+ "tri-2026-1-QM04": [
+  "tri-2026-1-QM04-v1",
+  "f317dc976ca885c20e1f42a3957fe8ffa355cb28452736798251be44c01f7a6a"
+ ],
+ "tri-2026-1-QM05": [
+  "tri-2026-1-QM05-v1",
+  "1ea16bb915db70dafcf54e8576d4b4127576035ca961e0cc5257c07d6eed88ff"
+ ],
+ "tri-2026-1-QM06": [
+  "tri-2026-1-QM06-v1",
+  "d2a8d3b8c76fd08f8e7ec1a4476b7d3508c0d1aebae34b37bd859ec9958a6882"
+ ],
+ "tri-2026-1-QM07": [
+  "tri-2026-1-QM07-v1",
+  "5a1169dcafc1cbd17388a0f0956b5af83975f4db75bdbd60e3e4299c764fd54d"
+ ],
+ "tri-2026-1-QM08": [
+  "tri-2026-1-QM08-v1",
+  "db168798b5bf2200969d56f6f114bd79b6577bbaf42a9237e02af8b4d2dfe349"
+ ],
+ "tri-2026-1-QM09": [
+  "tri-2026-1-QM09-v1",
+  "84554766efb3f5f3b99bd16f4819f50bc2e1836899a9535a7b01b18c0265285a"
+ ],
+ "tri-2026-1-QM10": [
+  "tri-2026-1-QM10-v1",
+  "d1bff733bb2ec16d7efa85856a39954d08e16e653629a35798f163ee1eebefe8"
+ ],
+ "tri-2026-1-QM11": [
+  "tri-2026-1-QM11-v1",
+  "2e603bf3da2f4a7b1e19806a532dba9229bdae4aebc2dbc46290ccdbec7a45d7"
+ ],
+ "tri-2026-1-QM12": [
+  "tri-2026-1-QM12-v1",
+  "36a7f7c8ab2bd9668232a725445c1c58be1f285bf6f25b493ae6676c0c1616bb"
+ ],
+ "tri-2026-1-QM13": [
+  "tri-2026-1-QM13-v1",
+  "601f8ca32d932062307e29c4c2ff621ef3b517573b312a549b6c40ba77ac64bf"
+ ],
+ "tri-2026-1-QM14": [
+  "tri-2026-1-QM14-v1",
+  "5b96ff05ee56ed6e5aa3a1c92e69adca10b358f0b799f6e9f36c876e0279fc48"
+ ],
+ "tri-2026-1-QM15": [
+  "tri-2026-1-QM15-v1",
+  "d15aba9e0f9736d40cf96e33b666999c8978cc58e5ff13f0dbf8bed9025c71b1"
+ ],
+ "tri-2026-1-QM16": [
+  "tri-2026-1-QM16-v1",
+  "6c2b984059599eab1538b34d8c0859754c92f6f01553116a43c6a9edc273ce0f"
+ ],
+ "tri-2026-1-QM17": [
+  "tri-2026-1-QM17-v1",
+  "f97cb824c7864285a0165441f61d746a8c3b7614b5994ead853995c977dc49d8"
+ ],
+ "tri-2026-1-QM18": [
+  "tri-2026-1-QM18-v1",
+  "de9b426b311e5f15c532df2683ad250e7ba5e3166dc826dbdd3bab1a7aa4d115"
+ ],
+ "tri-2026-2-QM01": [
+  "tri-2026-2-QM01-v1",
+  "eaf588dadc3c3d932758fb8f12d7952c5b2f745edc7c9903d46022e358c8c669"
+ ],
+ "tri-2026-2-QM02": [
+  "tri-2026-2-QM02-v1",
+  "b317bda5673f1cf27440b093c08d4a668e0c42a41c1c0ee648bc9a5bf3fe31d2"
+ ],
+ "tri-2026-2-QM03": [
+  "tri-2026-2-QM03-v1",
+  "ecb0ad49acc7fe7d107f3b66ff669f62b72b1e3ca5ba8e81e9453729e4b28c79"
+ ],
+ "tri-2026-2-QM04": [
+  "tri-2026-2-QM04-v1",
+  "483449af6182d879132a0bcecb160e44d14ac2026ff6f591d9263570045c6b68"
+ ],
+ "tri-2026-2-QM05": [
+  "tri-2026-2-QM05-v1",
+  "6b8d4763086a2761e5eb9ba6ae3b66d09fee0545d040c2a0c52b9720665e966c"
+ ],
+ "tri-2026-2-QM06": [
+  "tri-2026-2-QM06-v1",
+  "2c7fdc02608241aabfd65e9566d248759bb25ec3082d83426294dd8b1a3abd8b"
+ ],
+ "tri-2026-2-QM07": [
+  "tri-2026-2-QM07-v1",
+  "389b90d748117431c05092975cc5d868591dfdfe0a6511acd10d50c64459ef33"
+ ],
+ "tri-2026-2-QM08": [
+  "tri-2026-2-QM08-v1",
+  "5b5b976ccb139125a73ca1fc7ff4cfed73ae0aea3c7642de78b40c5639e4bba2"
+ ],
+ "tri-2026-2-QM09": [
+  "tri-2026-2-QM09-v1",
+  "ecaaa349751b25eeed08b125be4839eee9ac07a958de0461c9ea0fbebe4fe7de"
+ ],
+ "tri-2026-2-QM10": [
+  "tri-2026-2-QM10-v1",
+  "a914081d0bed43f949ee0de8d541c19e743c3639cd1bbd0f7cdbf8b36e54cfda"
+ ],
+ "tri-2026-2-QM11": [
+  "tri-2026-2-QM11-v1",
+  "5cb84af26fa07bc6d3fa9d11c6dc93124855cb93389f4ebcc5d31ad2f3589830"
+ ],
+ "tri-2026-2-QM12": [
+  "tri-2026-2-QM12-v1",
+  "b7a2bf1b8541f0a422b847047b2ff492e93a9ce81029da9973c4cad2fd4364c6"
+ ],
+ "tri-2026-2-QM13": [
+  "tri-2026-2-QM13-v1",
+  "f64bdd185684adb12d333c1af1e66794ffbf3d6f1c0675a539dbb2c04f73c09c"
+ ],
+ "tri-2026-2-QM14": [
+  "tri-2026-2-QM14-v1",
+  "731db3dab8f02dbfd2dac5880b6baaef27eb1994059f708b659508b2ea2fb29f"
+ ],
+ "tri-2026-2-QM15": [
+  "tri-2026-2-QM15-v1",
+  "a4f33f64cc1ef29f1290409a2944178e92907baba855bf5b67e3964a1a1aa2ba"
+ ],
+ "tri-2026-2-QM16": [
+  "tri-2026-2-QM16-v1",
+  "0abc19b89306be68687bd4265d73d02fda887f6b416b34b0cea498baf2866153"
+ ],
+ "tri-2026-2-QM17": [
+  "tri-2026-2-QM17-v1",
+  "21a2b5fc8a58dd75470f97dbcdc02fcdcee90c55bc6623670ccefd278be6b587"
+ ],
+ "tri-2026-2-QM18": [
+  "tri-2026-2-QM18-v1",
+  "7807211ef83dac70670f6570fc98733ffb0ef545676adb0731e5a54d30e1f39b"
+ ],
+ "tri-2026-3-QM01": [
+  "tri-2026-3-QM01-v1",
+  "15c7282274e1e523eea4dcf32b3d29fbf7a648c46beb374edd9216e435de9be6"
+ ],
+ "tri-2026-3-QM02": [
+  "tri-2026-3-QM02-v1",
+  "0cfa4a36e68e8b61a7af1a8905bb1e7d6cbd9c318316c0ef165026935491470a"
+ ],
+ "tri-2026-3-QM04": [
+  "tri-2026-3-QM04-v1",
+  "28301c9d928eccd4ec5ffa47486fd5cb163465b7e777534b71b24f142caaf3ca"
+ ],
+ "tri-2026-3-QM05": [
+  "tri-2026-3-QM05-v1",
+  "28818876589c4a875e53828eb1de18d6069a423a8f0106d10bd3dacdb301c97e"
+ ],
+ "tri-2026-3-QM06": [
+  "tri-2026-3-QM06-v1",
+  "4a9c1479d4200134736d8b46474bfd309b1fae708dffd37a90995addaf2d626c"
+ ],
+ "tri-2026-3-QM08": [
+  "tri-2026-3-QM08-v1",
+  "cbc0d8fe40637b32f31c087f8d78178fe03103d0eec9c9fedf352dd16a6a006b"
+ ],
+ "tri-2026-3-QM09": [
+  "tri-2026-3-QM09-v1",
+  "9d7755b873cf729a91ffafc92a45cb3df72dfc55591daee5813f57609ce92134"
+ ],
+ "tri-2026-3-QM10": [
+  "tri-2026-3-QM10-v1",
+  "14e41cb2027efde3233af78c93474d87a7762ea806b1649454bf2a362ee43ab7"
+ ]
+};

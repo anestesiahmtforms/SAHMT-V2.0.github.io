@@ -79,6 +79,16 @@ export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,canCheck
   const response=await api.getDocsFromServer(api.query(api.collection(db,'qmentumUnits',unitId,'months'),api.where('year','==',year),api.orderBy('month','asc'),api.limit(12)));
   ensure();return materialize(response.docs.map(d=>({...d.data(),id:d.id})));
  };
+ // The quarter calculation compares exactly two consecutive quarters.
+ const quarterWindow=async(unitId,year,quarter)=>{
+  if(!Number.isInteger(quarter)||quarter<1||quarter>4)throw Error('QMENTUM_QUARTER_INVALID');
+  const end=periodKey(year,quarter*3);
+  const start=quarter===1?periodKey(year-1,10):periodKey(year,quarter*3-5);
+  await access(unitId);
+  const result=await api.getDocsFromServer(api.query(api.collection(db,'qmentumUnits',unitId,'months'),
+   api.orderBy(api.documentId()),api.startAt(start),api.endAt(end),api.limit(6)));
+  ensure();return materialize(result.docs.map(d=>({...d.data(),id:d.id})));
+ };
  const latest=async unitId=>{
   await access(unitId);let cursor=null;
   // The existing unit capacity is 120 months. Keep every query within FC's
@@ -178,7 +188,7 @@ export function createQmentumRepository({db,auth,uid,isCurrent=()=>true,canCheck
   if(!cursor)notify('team',true);
   return {entries:snapshot.docs.map(row=>row.data()),next:snapshot.docs.length===40?snapshot.docs.at(-1):null};
  };
- return {open,access,month,year,fastingYear,saveFasting,latest,history,save,prints,stageImport,publishDefinition,quarterlyAnalyses,requestAnalysisReview,participate,participations,reviewSuggestion,teamAnalysis,writeTeamAnalysis,teamDirectory,definition:async version=>{await access();const config=await read('qmentumConfig','current');if(config?.enabled!==true)throw Error('QMENTUM_CONFIG_REQUIRED');return definition(version);}};
+ return {open,access,month,year,quarterWindow,fastingYear,saveFasting,latest,history,save,prints,stageImport,publishDefinition,quarterlyAnalyses,requestAnalysisReview,participate,participations,reviewSuggestion,teamAnalysis,writeTeamAnalysis,teamDirectory,definition:async version=>{await access();const config=await read('qmentumConfig','current');if(config?.enabled!==true)throw Error('QMENTUM_CONFIG_REQUIRED');return definition(version);}};
 }
 
 export function createDraftStore() {

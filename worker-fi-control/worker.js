@@ -110,13 +110,15 @@ function runtime(env,fetchImpl=fetch,ranking=false){
   fb:createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,readOnly:true,allowedCollections:['actionPlans','actionPlanItems']})
  };
  const safetyFc=createFiStore({projectId:FI_PROJECTS.FC,getAccessToken,fetchImpl,readOnly:true,allowedCollections:safetyCollections});
- const satisfaction=createSatisfaction({safetyFc,safetyReads,
+ const fd=createFiStore({projectId:FI_PROJECTS.FD,getAccessToken,readOnly:true,
+  allowedCollections:['publishedIndicatorReports'],fetchImpl:(url,init)=>fetchImpl(url,{...init,signal:AbortSignal.timeout(2500)})});
+ const satisfaction=createSatisfaction({fd,safetyFc,safetyReads,
   fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
   people:projections.FA,assignments:participantGroups,guard:folders(false)
  });
  const satisfactionFor=administrator=>administrator?satisfactionService(true):satisfaction;
  function satisfactionService(administrator){
-  return createSatisfaction({safetyFc,safetyReads,fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
+  return createSatisfaction({fd,safetyFc,safetyReads,fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
    people:projections.FA,assignments:participantGroups,guard:folders(administrator)});
  }
  const participationDb=createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,

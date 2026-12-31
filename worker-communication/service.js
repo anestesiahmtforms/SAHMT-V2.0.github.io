@@ -288,6 +288,8 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    }
    if(firstPublish&&activityInput)await obligations.reserveIndex(tx,record,recipients);
    if(release)await rememberRelease(tx,m.audienceValue,key,releaseAt);
+   // Only ordinary notices belong to the Home index. Activity cards use FI.
+   if(!record.activity&&record.status==='published')record.noticeExpiresAt=record.expiresAt;
    tx.set('communicationMessages',key,record);
    const settings=release?await tx.get('communicationSettings','main'):null;
    const automaticDispatch=release&&m.status==='published'&&settings?.pushEnabled===true?{id:key,messageId:key,title:m.title,category:m.category,audienceType:m.audienceType,audienceValue:m.audienceValue,author:actorData(a),createdAt:now(),status:releaseDevices?'processing':'queueing',cursor:'',version:record.version,processed:0,accepted:0,failed:0,skipped:0,unknown:0,batches:0,pendingCount:releaseDevices?.length??1,automatic:true,enqueueStatus:'starting',enqueueStartedAt:now(),...(releaseDevices?{directDeviceIds:releaseDevices}:{})}:null;

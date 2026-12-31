@@ -36,8 +36,8 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   const collectionId='communicationMessages';
   const rows=await request(':runQuery',{structuredQuery:{
    from:[{collectionId}],limit,
-   where:{fieldFilter:{field:{fieldPath:'expiresAt'},op:'GREATER_THAN',value:{integerValue:String(stamp)}}},
-   orderBy:['expiresAt','__name__'].map(fieldPath=>({field:{fieldPath},direction:'DESCENDING'})),
+   where:{fieldFilter:{field:{fieldPath:'noticeExpiresAt'},op:'GREATER_THAN',value:{integerValue:String(stamp)}}},
+   orderBy:['noticeExpiresAt','__name__'].map(fieldPath=>({field:{fieldPath},direction:'DESCENDING'})),
    ...(match?{startAt:{values:[{integerValue:match[1]},{referenceValue:name+'/'+collectionId+'/'+id(match[2])}],before:false}}:{})
   }});
   return rows.filter(r=>r.document).map(({document})=>({...decodeFields(document.fields||{}),id:document.name.split('/').at(-1)}));

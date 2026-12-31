@@ -40,6 +40,8 @@ test('retries an aborted usage reservation and records the operation only once',
 test('o antigo saldo de 200 operações não bloqueia um aviso novo nem é apagado',async()=>{
  const f=fixture();f.store.data.set('communicationBudgets/2026-11-04',{requests:200,at:NOW-1000});
  const saved=await f.call('SAVE_MESSAGE',draft('first'));
+ const notice=f.store.data.get('communicationMessages/first');
+ assert.equal(notice.noticeExpiresAt,notice.expiresAt);
  assert.equal(saved.publicationUsage.used,1);assert.equal(saved.publicationUsage.limit,200);
  const usage=await f.call('USAGE');assert.equal(usage.operations.used,202);assert.equal(usage.operations.unclassified,200);assert.equal(usage.publications.used,1);assert.equal(usage.publications.remaining,199);
 });
@@ -156,7 +158,7 @@ test('ANE active page filters expired messages and continues at the document',as
   query=JSON.parse(init.body).structuredQuery;return Response.json([]);
  }});
  await store.activeNotices(NOW,NOW+'|message-123',20);
- assert.equal(query.where.fieldFilter.field.fieldPath,'expiresAt');
+ assert.equal(query.where.fieldFilter.field.fieldPath,'noticeExpiresAt');
  assert.equal(query.startAt.before,false);
  assert.match(query.startAt.values[1].referenceValue,/message-123$/);
 });

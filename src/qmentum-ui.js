@@ -296,8 +296,8 @@ export async function mountQmentumModule(root,{repository:repo,uid,isCurrent=()=
  };
  const quarterly=async(id,selectedQuarter,selectedYear)=>{
   mode='quarterly';let facts=null,versions=[];
-  const data=await repo.year(unitId,selectedYear);
-  const prior=await repo.year(unitId,selectedYear-1);
+  const data=repo.quarterWindow?await repo.quarterWindow(unitId,selectedYear,selectedQuarter):await repo.year(unitId,selectedYear);
+  const prior=!repo.quarterWindow&&selectedQuarter===1?await repo.year(unitId,selectedYear-1):[];
   if(!current())return;
   try{facts=quarterFacts({rows:[...data,...prior],indicatorId:id,year:selectedYear,quarter:selectedQuarter,now});}catch(error){if(error.message!=='QMENTUM_QUARTER_NOT_ENDED')throw error;}
   if(repo.quarterlyAnalyses)versions=await repo.quarterlyAnalyses(unitId,selectedYear,selectedQuarter,id);

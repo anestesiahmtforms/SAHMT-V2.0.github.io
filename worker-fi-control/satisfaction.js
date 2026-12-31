@@ -5,6 +5,8 @@ import {quarterFor,quarterEnded,quarterlyIndicators,quarterlyAccessPath,quarterl
 import {quarterlyActions,quarterlyRequest,quarterOpen} from './quarterly-indicators.js';
 import {planningActions,planningRequest,plans} from './indicator-planning.js';
 import {createHash} from 'node:crypto';
+import {publishedReport} from './fd-reports.js';
+import {releases} from './fd-manifest.js';
 import {assessmentFor,assessmentView,questionFor,questionView,validateQuestion} from './indicator-question.js';
 import {fiError} from './store.js';
 import {recordActionCredit,fiScoringPolicy} from './action-credit.js';
@@ -109,7 +111,7 @@ function view(row,actor,admin,receipt,now){
     comments:row.comments.filter(c=>c.stage==='result'||manage||row.releasedAt).map(item),
     pointsPerCorrect:1,phaseI:assessmentView(row,actor.uid,receipt),question:questionView(row,receipt),resultPoints:receipt?.result?.points,actionsPoints:receipt?.actions?.points};
 }
-export function createSatisfaction({safetyFc,safetyReads,fk,people,assignments,guard,clock=Date.now}){
+export function createSatisfaction({fd,safetyFc,safetyReads,fk,people,assignments,guard,clock=Date.now}){
   const phaseCheck=createPhaseChecks({fk,people,assignments,guard,hash,clock});
   async function member(uid){
     if(!validUid(uid))fail();
@@ -213,8 +215,11 @@ export function createSatisfaction({safetyFc,safetyReads,fk,people,assignments,g
     const canManage=row=>mayManage(row,actor,admin);
     if(op==='collection')return customerData({actor,admin,input,fk,plans,people,member,guard,ai,clock});
     if(op==='open'){
-      const [row,report,receipt]=await fk.getMany([stateKey,[reports,period],...reviewOnly?[]:[receiptKey]]);
+      const mirrored=fd&&Object.hasOwn(releases,period)&&!(annual&&admin);
+      const [row,...parts]=await fk.getMany([stateKey,...mirrored?[]:[[reports,period]],...reviewOnly?[]:[receiptKey]]);
       checkPeriod(row,period);
+      const report=mirrored?await publishedReport(fd,fk,period,row.revision):parts.shift();
+      const receipt=parts[0];
       if(report?.period!==period||row.revision!==report.revision||!report.body)stale();
       // The detailed distributions are never supplied to members or designated managers.
       const body=annual&&admin&&typeof report.adminBody==='string'&&report.adminBody?report.adminBody:report.body;
