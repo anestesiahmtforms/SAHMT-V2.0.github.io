@@ -38,7 +38,7 @@ test('esfera preenchida e botões em sequência cabem a 320 px, com faixas acess
     await page.evaluate(options=>window.renderFunctionalTotalFixture(options),{activityPercentage:value,functionalPercentage:value,subjectName:'Pessoa sintética para teste de desempenho',
      activityReference:'7 de dezembro de 2026 às 10:30, referência sintética '+ 'x'.repeat(90)});
     await page.locator('.functional-detail-body').evaluate(node=>{node.scrollTop=0;});
-    const first=page.locator('[data-fk-activities]'),second=page.locator('[data-fk-source="functionalAssessment"]'),sphere=page.locator('[data-fk-final]');
+    const first=page.locator('[data-fk-activities]'),second=page.locator('[data-fk-source="functionalAssessment"]'),sphere=page.locator('[data-fk-activity-score]');
     const one=await first.boundingBox(),two=await second.boundingBox();
     assert.ok(one.height>=44&&two.height>=44&&two.y>=one.y+one.height,JSON.stringify({viewport,one,two}));
     const geometry=await sphere.evaluate(node=>{
@@ -76,17 +76,17 @@ test('botões têm navegação por teclado, estados sem zero fictício e bloquei
   const activities=page.getByRole('button',{name:/DESEMPENHO EM ATIVIDADES/});
   const functional=page.getByRole('button',{name:/DESEMPENHO FUNCIONAL/});
   assert.match(await activities.textContent(),/Carregando/);assert.equal(await activities.getAttribute('aria-busy'),'true');
-  assert.match(await page.locator('[data-fk-final]').textContent(),/Aguardando resultados/);
+  assert.match(await page.locator('[data-fk-activity-score]').textContent(),/Carregando/);
   await activities.focus();await page.keyboard.press('Enter');await page.keyboard.press('Tab');
   assert.equal(await functional.evaluate(node=>document.activeElement===node),true);
   await page.keyboard.press('Space');assert.deepEqual(await page.evaluate(()=>window.functionalActions),['activities','functionalAssessment']);
   await page.evaluate(()=>window.renderFunctionalTotalFixture({activityPercentage:80,canOpenFunctional:false}));
   assert.equal(await functional.isDisabled(),true);assert.equal(await activities.isEnabled(),true);
-  assert.match(await page.locator('[data-fk-final]').textContent(),/Aguardando avaliação/);
-  assert.doesNotMatch(await page.locator('[data-fk-final]').textContent(),/\d+%/);
-  await page.evaluate(()=>window.renderFunctionalTotalFixture({activityPercentage:60,functionalPercentage:60.0078125}));
-  assert.equal(await page.locator('[data-fk-final]').getAttribute('data-tone'),'high');
-  assert.match(await page.locator('[data-fk-final]').textContent(),/>60%/);
+  assert.match(await functional.textContent(),/Aguardando avaliação/);
+  assert.match(await activities.textContent(),/80%/);
+  await page.evaluate(()=>window.renderFunctionalTotalFixture({activityPercentage:60.003,functionalPercentage:0}));
+  assert.equal(await page.locator('[data-fk-activity-score]').getAttribute('data-tone'),'high');
+  assert.match(await page.locator('[data-fk-activity-score]').textContent(),/>60%/);
  });
 });
 

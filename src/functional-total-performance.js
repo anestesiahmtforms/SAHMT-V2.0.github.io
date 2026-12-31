@@ -42,10 +42,8 @@ export function activityFromRanking(ranking,group,subjectUid,rows){
 export function buildFunctionalTotalPerformance({activityPercentage,functionalPercentage}={}){
  const activity=normalizePercentage(activityPercentage);
  const functional=normalizePercentage(functionalPercentage);
- const finalPercentage=activity===null||functional===null?null:
-  activity===functional?activity:(activity*7+functional*3)/10;
- const tone=finalPercentage===null?'pending':finalPercentage<=40?'low':finalPercentage<=60?'medium':'high';
- return {activityPercentage:activity,functionalPercentage:functional,finalPercentage,tone};
+ const tone=activity===null?'pending':activity<=40?'low':activity<=60?'medium':'high';
+ return {activityPercentage:activity,functionalPercentage:functional,tone};
 }
 
 export function formatPerformancePercentage(value){
@@ -58,42 +56,36 @@ export function renderFunctionalTotalPerformance({functionalOnly=false,activityP
  const state=typeof activityState==='string'?activityState.toLowerCase():'pending';
  const activityStatus=result.activityPercentage!==null?'ready':state==='loading'?'loading':
   ['unavailable','error'].includes(state)?'unavailable':'pending';
- const activityText=result.activityPercentage!==null?formatPerformancePercentage(result.activityPercentage):
+ let activityText=result.activityPercentage!==null?formatPerformancePercentage(result.activityPercentage):
   {loading:'Carregando…',unavailable:'Indisponível',pending:'Aguardando consolidação'}[activityStatus];
  const functionalText=result.functionalPercentage===null?'Aguardando avaliação':formatPerformancePercentage(result.functionalPercentage);
- const waiting=activityStatus==='unavailable'?'Atividades indisponíveis':
-  result.activityPercentage===null&&result.functionalPercentage===null?'Aguardando resultados':
-  result.functionalPercentage===null?'Aguardando avaliação':'Aguardando consolidação';
- let finalText=result.finalPercentage===null?waiting:formatPerformancePercentage(result.finalPercentage);
- for(const boundary of [40,60])if(result.finalPercentage>boundary&&finalText===`${boundary}%`)finalText=`>${boundary}%`;
+ for(const boundary of [40,60])if(result.activityPercentage>boundary&&activityText===`${boundary}%`)activityText=`>${boundary}%`;
  const band={low:'Faixa vermelha',medium:'Faixa amarela',high:'Faixa verde'}[result.tone];
  const name=typeof subjectName==='string'?subjectName.trim():'';
  const reference=typeof activityReference==='string'?activityReference.trim():'';
  const score=Number.isFinite(activityPoints)&&Number.isFinite(activityMaximum)&&activityStatus==='ready'
   ? '<small>'+activityPoints.toLocaleString('pt-BR',{maximumFractionDigits:6})+(Math.abs(activityPoints)===1?' ponto':' pontos')+' · Maior pontuação do grupo: '+activityMaximum.toLocaleString('pt-BR',{maximumFractionDigits:6})+'</small>':'';
  const groupLabel=activityGroup==='substitute'?'substitutos':activityGroup==='resident'?'residentes':'efetivos';
- return `<section class="functional-total-performance" data-fk-total-performance aria-label="${escapeHtml(name?'Desempenho de '+name:'Desempenho total')}">
+ return `<section class="functional-total-performance" data-fk-total-performance aria-label="${escapeHtml(name?'Desempenho de '+name:'Desempenho')}">
   ${name?`<p class="functional-total-subject">${escapeHtml(name)}</p>`:''}
   <div class="functional-total-actions">
 ${functionalOnly?'':`   <button type="button" class="functional-total-link" data-fk-activities aria-busy="${activityStatus==='loading'}">
-    <span class="functional-total-link-copy"><strong>DESEMPENHO EM ATIVIDADES</strong><span class="functional-total-link-value" data-state="${activityStatus}">${escapeHtml(activityText)}</span>${score}</span>
-    <span class="functional-total-chevron" aria-hidden="true">›</span>
+    <strong>DESEMPENHO EM ATIVIDADES</strong>
+    <span class="functional-total-orb" data-fk-activity-score data-tone="${result.tone}" role="status" aria-live="polite" aria-atomic="true">
+     <span class="functional-total-orb-value" data-state="${activityStatus}">${escapeHtml(activityText)}</span>
+     ${band?`<span class="functional-total-orb-band">${band}</span>`:''}
+    </span>
+    <span class="functional-concessions">Referência para a manutenção das concessões</span>
+    ${score}
+    <span class="functional-activity-detail">Ver atividades ›</span>
    </button>
    ${activityStatus==='unavailable'?'<button type="button" class="secondary-button" data-fk-retry-activity>Tentar novamente</button>':''}
+   <ul class="functional-total-legend" data-fk-activity-legend aria-label="Faixas do desempenho em atividades"><li data-tone="low"><span aria-hidden="true"></span>≤ 40%</li><li data-tone="medium"><span aria-hidden="true"></span>&gt; 40% a ≤ 60%</li><li data-tone="high"><span aria-hidden="true"></span>&gt; 60%</li></ul>
+   ${reference?`<p class="functional-total-reference">A maior pontuação dos ${groupLabel} corresponde a 100%.<br>Consolidação de ${escapeHtml(reference)}.</p>`:''}
 `}   <button type="button" class="functional-total-link" data-fk-source="functionalAssessment"${canOpenFunctional===false?' disabled':''}>
     <span class="functional-total-link-copy"><strong>DESEMPENHO FUNCIONAL</strong><span class="functional-total-link-value" data-state="${result.functionalPercentage===null?'pending':'ready'}">${escapeHtml(functionalText)}</span></span>
     <span class="functional-total-chevron" aria-hidden="true">›</span>
    </button>
   </div>
-${functionalOnly?'':`  <div class="functional-total-summary">
-   <h3>SEU DESEMPENHO FINAL</h3>
-   <div class="functional-total-orb" data-fk-final data-tone="${result.tone}" role="status" aria-live="polite" aria-atomic="true">
-    <strong class="functional-total-orb-value">${escapeHtml(finalText)}</strong>${band?`<span class="functional-total-orb-band">${band}</span>`:''}
-   </div>
-   <p class="functional-total-formula">Desempenho final = 70% do desempenho em atividades + 30% do desempenho funcional.</p>
-   ${result.finalPercentage===null?'<p class="functional-total-waiting">O resultado aparece quando os dois percentuais estiverem disponíveis.</p>':''}
-   <ul class="functional-total-legend" data-fk-final-legend aria-label="Faixas do desempenho final"><li data-tone="low"><span aria-hidden="true"></span>≤ 40%</li><li data-tone="medium"><span aria-hidden="true"></span>&gt; 40% a ≤ 60%</li><li data-tone="high"><span aria-hidden="true"></span>&gt; 60%</li></ul>
-   ${reference?`<p class="functional-total-reference">Atividades: percentual em relação à maior pontuação dos ${groupLabel} na consolidação de ${escapeHtml(reference)}.</p>`:''}
-  </div>
-`} </section>`;
+ </section>`;
 }

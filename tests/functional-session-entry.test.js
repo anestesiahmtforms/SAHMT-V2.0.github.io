@@ -248,7 +248,7 @@ test('a non-effective user cannot open individual performance from a saved FK pr
  }finally{cleanup();}
 });
 
-test('functional topics show only Desempenho Final without the redundant assessment button',async()=>{
+test('functional topics show only Desempenho without the redundant assessment button',async()=>{
  for(const options of [{effectiveMember:true},{administrator:true,effectiveMember:false}]){
   const f=ui(options),cleanup=await f.run();
   try{
@@ -257,7 +257,7 @@ test('functional topics show only Desempenho Final without the redundant assessm
    assert.doesNotMatch(f.root.innerHTML,/data-fk-source="functionalAssessment"/);
    f.openSource('performance');await turn();
    assert.equal(f.detail.open,true);
-   assert.equal(f.detailTitle.textContent,'DESEMPENHO FINAL');
+   assert.equal(f.detailTitle.textContent,'DESEMPENHO');
    f.detail.close();
   }finally{cleanup();}
  }
@@ -294,7 +294,7 @@ test('a saved FK profile opens without Apps Script refresh or eager performance 
  }finally{cleanup();}
 });
 
-test('Desempenho Funcional displays the same average percentage in the assessment and final performance',async()=>{
+test('Desempenho Funcional displays the same average percentage in the assessment and performance panel',async()=>{
  const f=ui({assessment:3.25});
  const cleanup=await f.run();
  try{
@@ -331,10 +331,10 @@ test('the total view shows the confirmed activity percentage and waits for a rea
   contributionHistory:async()=>{contributionReads++;throw Error('not expected');}}),cleanup=await f.run();
  try{
   f.openSource('performance');await turn();
-  assert.equal(f.detailTitle.textContent,'DESEMPENHO FINAL');
+  assert.equal(f.detailTitle.textContent,'DESEMPENHO');
   assert.match(f.detailBody.innerHTML,/DESEMPENHO EM ATIVIDADES[\s\S]*81%/);
   assert.match(f.detailBody.innerHTML,/DESEMPENHO FUNCIONAL[\s\S]*Aguardando avaliação/);
-  assert.match(f.detailBody.innerHTML,/SEU DESEMPENHO FINAL[\s\S]*data-fk-final data-tone="pending"/);
+  assert.match(f.detailBody.innerHTML,/data-fk-activity-score data-tone="high"/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Atividades pontuadas|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|25 pontos/);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformanceDetails')));
   assert.equal(contributionReads,0);
@@ -344,8 +344,8 @@ test('the total view shows the confirmed activity percentage and waits for a rea
   stamp=updatedAt+2;points=40;
   f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:10,percentage:40,updatedAt:stamp}});await turn();
   assert.match(f.detailBody.innerHTML,/DESEMPENHO EM ATIVIDADES[\s\S]*40%/);
-  assert.match(f.detailBody.innerHTML,/data-fk-final data-tone="pending"/);
-  assert.doesNotMatch(f.detailBody.innerHTML,/81%|data-fk-final data-tone="low"/);
+  assert.match(f.detailBody.innerHTML,/data-fk-activity-score data-tone="low"/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/81%|data-fk-final/);
   f.openSource('functionalAssessment');await turn();
   assert.equal(f.detailTitle.textContent,'Desempenho Funcional');
   assert.match(f.detailBody.innerHTML,/ainda não está disponível para preenchimento/);
@@ -353,7 +353,7 @@ test('the total view shows the confirmed activity percentage and waits for a rea
  }finally{cleanup();}
 });
 
-test('opening activities from DESEMPENHO FINAL keeps the dialog open on iOS',async()=>{
+test('opening activities from DESEMPENHO keeps the dialog open on iOS',async()=>{
  const f=ui({rankingPeople:[{uid:'ana',name:'Ana',institutionalGroup:'team',items:[]}]});
  const cleanup=await f.run();
  try{
@@ -748,10 +748,10 @@ test('administrator selection clears the previous profile and ignores responses 
   own.resolve();await first;await turn();
   f.openSource('performance');
   assert.equal(f.detail.open,true);
-  assert.equal(f.detailTitle.textContent,'DESEMPENHO FINAL');
+  assert.equal(f.detailTitle.textContent,'DESEMPENHO');
   await turn();
   assert.match(f.detailBody.innerHTML,/DESEMPENHO EM ATIVIDADES[\s\S]*81%/);
-  assert.match(f.detailBody.innerHTML,/data-fk-final data-tone="pending"/);
+  assert.match(f.detailBody.innerHTML,/data-fk-activity-score data-tone="high"/);
   assert.doesNotMatch(f.detailBody.innerHTML,/12,5 pontos|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação/);
   assert.match(f.detailBody.innerHTML,/DESEMPENHO FUNCIONAL[\s\S]*Aguardando avaliação/);
   assert.match(f.sources.innerHTML,/Histórico Vacinal/);
@@ -964,7 +964,7 @@ function confirmedRanking(uid,group='team',admin=false,cutoff=1797000000000,poin
   rows:[[uid,points],['leader',max]].map(([uid,total])=>({uid,total,institutionalGroup:group,updatedAt:cutoff,obligationCredits:[]}))};
 }
 
-test('o desempenho final usa os totais completos de ambos os integrantes mesmo com percentual individual zero',async()=>{
+test('o desempenho em atividades usa os totais completos de ambos os integrantes mesmo com percentual individual zero',async()=>{
  for(const admin of [false,true]){
   const uid=admin?'ana':person.uid,cutoff=Date.now(),path='functionalPerformance/'+uid;
   const items=[{kind:'SURVEY',activityId:'climate',edition:'2026',status:'COMPLETED',title:'Atividade',completedAt:100,deadlineAt:200}];
@@ -980,8 +980,8 @@ test('o desempenho final usa os totais completos de ambos os integrantes mesmo c
    assert.match(f.detailBody.innerHTML,/data-state="ready">58,44%/);
    assert.match(f.detailBody.innerHTML,/27 pontos.*46,2/);
    assert.match(f.detailBody.innerHTML,/data-state="ready">95%/);
-   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">69,41%/);
-   assert.match(f.detailBody.innerHTML,/Faixa verde/);
+   assert.match(f.detailBody.innerHTML,/functional-total-orb-value" data-state="ready">58,44%/);
+   assert.match(f.detailBody.innerHTML,/Faixa amarela/);
    assert.doesNotMatch(f.detailBody.innerHTML,/47,5%|Pessoa 1/);
    f.show('activities');await turn();f.rankingButtons.children[0].onclick();await turn();
    assert.match(f.rankingResults.innerHTML,/46,2 pontos[\s\S]*27 pontos/);
@@ -990,17 +990,17 @@ test('o desempenho final usa os totais completos de ambos os integrantes mesmo c
  }
 });
 
-test('percentuais decimais e saldo zero ou negativo entram na média após a consolidação',async()=>{
+test('percentuais decimais e saldo zero ou negativo aparecem separadamente após a consolidação',async()=>{
  const uid=person.uid,path='functionalPerformance/'+uid;
  let stamp=Date.now(),points=80.25;
  const f=ui({assessment:3.5,rankingPeople:groupPeople(uid),nativeRanking:async()=>confirmedRanking(uid,'team',false,stamp,points,100)}),cleanup=await f.run();
  try{
   f.openSource('performance');await turn();
   assert.match(f.detailBody.innerHTML,/data-state="ready">80,25%/);
-  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">82,43%/);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value" data-state="ready">80,25%/);
   for(points of [0,-1]){
    f.emit(path,{[uid]:{uid,total:points,percentage:0,updatedAt:++stamp}});await turn();
-   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">26,25%/);
+   assert.match(f.detailBody.innerHTML,/functional-total-orb-value" data-state="ready">0%/);
   }
  }finally{cleanup();}
 });
@@ -1012,11 +1012,11 @@ test('leitura individual travada ou percentual parcial tardio não substituem o 
  try{
   f.openSource('performance');await turn();
   assert.match(f.detailBody.innerHTML,/data-state="ready">60%/);
-  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">66%/);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value" data-state="ready">60%/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Carregando|leader|Tentar novamente/);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformanceDetails')));
   pending.resolve({uid,total:0,percentage:0,updatedAt:1797000000000});await turn();
-  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">66%/);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value" data-state="ready">60%/);
  }finally{cleanup();pending.resolve();}
 });
 
@@ -1032,7 +1032,7 @@ test('não atribui zero a uma falha e permite tentar novamente sem perder a aval
   assert.match(f.detailBody.innerHTML,/data-state="ready">80%/);
   f.show('retry-activity');await turn();
   assert.deepEqual(requests,[false,false]);
-  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">66%/);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value" data-state="ready">60%/);
   assert.doesNotMatch(f.detailBody.innerHTML,/data-fk-retry-activity/);
  }finally{cleanup();}
 });
@@ -1047,7 +1047,7 @@ test('perfil selecionado usa somente seu grupo, seu UID e autorização administ
    f.openPicker();await turn();await f.choose(uid);f.openSource('performance');await turn();
    assert.deepEqual(groups,[group]);
    if(allowed){
-    assert.match(f.detailBody.innerHTML,/functional-total-orb-value">66%/);
+    assert.match(f.detailBody.innerHTML,/functional-total-orb-value" data-state="ready">60%/);
     assert.match(f.detailBody.innerHTML,group==='team'?/dos efetivos/:/dos substitutos/);
    }else assert.match(f.detailBody.innerHTML,/data-state="unavailable"/);
   }finally{cleanup();}
@@ -1107,7 +1107,7 @@ test('duas leituras sem resposta encerram o carregamento e descartam a resposta 
   assert.equal(signal.aborted,true);
   second.resolve(confirmedRanking(uid));await turn();
   assert.match(f.detailBody.innerHTML,/data-fk-retry-activity/);
-  assert.match(f.detailBody.innerHTML,/Atividades indisponíveis/);
-  assert.doesNotMatch(f.detailBody.innerHTML,/Carregando|functional-total-orb-value">66%/);
+  assert.match(f.detailBody.innerHTML,/data-state="unavailable">Indisponível/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Carregando|functional-total-orb-value" data-state="ready">60%/);
  }finally{cleanup();first.resolve();second.resolve();}
 });

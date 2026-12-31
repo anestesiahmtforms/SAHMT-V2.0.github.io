@@ -42,7 +42,7 @@ const waitWithTimeout = (promise,milliseconds,code,signal) => {
 };
 
 const sourceLabels = Object.freeze({
-  performance: 'DESEMPENHO FINAL',
+  performance: 'DESEMPENHO',
   functionalAssessment: 'Desempenho Funcional',
   professionalRegistration: 'Cadastro Profissional',
   dosimetry: 'Dosimetria',
@@ -1477,7 +1477,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(topic&&ownSession()){toggleScoreTopic(topic);toggleParticipation(topic);return;}
     if(ownSession()&&event.target.closest('[data-fk-open-topics]')){openTopics();return;}
     if(event.target.closest('[data-fk-activities]')&&(activityGroup||administrator)&&ownSession()&&operationalContentAllowed('desempenho-atividades')){
-      // When coming from DESEMPENHO FINAL, reuse its open dialog. On iOS,
+      // When coming from DESEMPENHO, reuse its open dialog. On iOS,
       // closing and waiting for the native close event can leave this action inert.
       if(detailDialog?.open&&openSource==='performance'&&Object.hasOwn({team:1,resident:1,substitute:1},activityGroup)){
         stopPerformance();stopPerformance=()=>{};
