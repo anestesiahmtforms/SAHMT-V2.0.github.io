@@ -27,6 +27,21 @@ test('ranking reuses only completed service grants for the same project, key and
  }
 });
 const actor={uid:'tester',email:'test@example.org',profile:{active:true,access:true}};
+test('FI · nomes da classificação vêm do cadastro ativo, sem acessar mensagens ou revelar e-mails',async()=>{
+ const {institutionalAssignmentKey}=await import('../src/institutional-group.js');
+ const assignment=async(uid,kind)=>({uid,email:uid+'@example.org',id:await institutionalAssignmentKey(uid+'@example.org'),
+  schemaVersion:1,identityStatus:'LINKED',memberCategories:[kind]});
+ const rows=await Promise.all(['a','inactive','revoked'].map(uid=>assignment(uid,'EFETIVO')));
+ const people={get:async()=>({...await assignment('tester','EFETIVO'),email:actor.email}),list:async()=>rows};
+ const profiles={getMany:async keys=>keys.map(([,uid])=>({uid,email:uid+'@example.org',displayName:'Equipe',
+  active:uid!=='inactive',access:uid!=='revoked'}))};
+ const input={group:'team',directory:true};
+ const result=await readActivity(actor,input,people,null,profiles);
+ assert.deepEqual(result.people,[{uid:'a',name:'Equipe',institutionalGroup:'team'}]);
+ await assert.rejects(readActivity(actor,{...input,subjectUid:'a'},people,null,profiles),/INVALID/);
+ people.get=async()=>({...await assignment('tester','RESIDENTE'),email:actor.email});
+ await assert.rejects(readActivity(actor,input,people,null,profiles),/DENIED/);
+});
 const member={uid:actor.uid,institutionalGroup:'team',updatedAt:1,total:10};
 function fixture(age=0){
  const requests=[];

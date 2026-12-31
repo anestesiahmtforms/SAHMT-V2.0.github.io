@@ -25,7 +25,7 @@ export async function recordActivityScore(tx,uid,activity,{deadlineAt,completedA
 }
 const exactId=input=>{if(!input||Object.keys(input).length!==1)throw fail('COMM_INVALID_INPUT');return id(input.id);};
 const pending=(messageId)=>({messageId,events:[],lease:null,done:false});
-export function createCommunicationHistory({store,drive,pushQueue,now=Date.now,year=2026,uuid=()=>crypto.randomUUID()}={}){
+export function createCommunicationHistory({store,drive,pushQueue,notifyReceipt,now=Date.now,year=2026,uuid=()=>crypto.randomUUID()}={}){
  if(!store?.transaction||!drive?.write||!Number.isSafeInteger(year))throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
  const send=async messageId=>{try{await pushQueue.send({kind:'history',messageId});return true;}catch{return false;}};
  const nextCounter=async tx=>await tx.get('communicationHistoryState',String(year))||{year,nextMessageRow:2,nextRecipientRow:2,nextEventRow:2};
@@ -60,7 +60,7 @@ export function createCommunicationHistory({store,drive,pushQueue,now=Date.now,y
       person.late=true;
       person.deadlineAtCompletion=deadlineAt;
      }
-     await recordActivityScore(tx,uid,activity,{deadlineAt,completedAt:person.completedAt,status,asOf:person.confirmedAt});
+     if(!notifyReceipt)await recordActivityScore(tx,uid,activity,{deadlineAt,completedAt:person.completedAt,status,asOf:person.confirmedAt});
     }
    }
    const work=job?.done===true?pending(key):job||pending(key);if(work.events.length>=500)throw fail('COMM_HISTORY_CAPACITY',409);
@@ -144,6 +144,7 @@ export function createCommunicationHistory({store,drive,pushQueue,now=Date.now,y
   if(snapshot.items.length)data.push({range:`Destinatarios!A${b.recipientStart}:K${b.recipientStart+snapshot.items.length-1}`,values:snapshot.items.map(r=>historyRecipientRow(message,r))});
   for(const e of events)data.push({range:`Eventos!A${e.row}:F${e.row}`,values:[historyEventRow(e)]});
   try{
+   if(notifyReceipt&&message.hasActivity&&events.some(e=>e.type!=='READ'))await notifyReceipt(key);
    await drive.write(data);
    const more=await store.transaction(async tx=>{
     const [work,current]=await Promise.all([tx.get('communicationHistoryPending',key),tx.get('communicationMessageRecipients',key)]);

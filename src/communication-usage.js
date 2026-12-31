@@ -13,11 +13,10 @@ export function communicationLimitMessage(error){
  return base+usage+reset;
 }
 
-export const reserves=Object.freeze({messages:145,activities:200,scores:75,history:30,administration:50});
+export const reserves=Object.freeze({messages:220,activities:200,history:30,administration:50});
 export function usageLane(action){
  if(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ'].includes(action))return 'messages';
  if(['PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action))return 'activities';
- if(['ACTIVITY_SCORECARD','ACTIVITY_RANKING'].includes(action))return 'scores';
  if(['SENT_MESSAGES','SENT_DETAIL','HISTORY','AUDIT','METRICS'].includes(action))return 'history';
  return 'administration';
 }

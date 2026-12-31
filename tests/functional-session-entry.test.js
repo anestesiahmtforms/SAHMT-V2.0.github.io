@@ -146,7 +146,7 @@ test('FK folder policy waits for verified auth and reopens after a terminated li
 function ui({folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'inactive',retryFunctionalFolderPolicy=()=>{},connected=true,fkState={status:'pending',code:'AUTH_GOOGLE_SESSION_REQUIRED'},refresh=async()=>{},initialReadFails=false,profileUid=person.uid,administrator=false,effectiveMember=true,activityGroup=effectiveMember?'team':null,rankingOnly=false,personalAccount=false,participantForms={},nativeRanking=async()=>({rows:[],rules:[],totals:[]}),readTeam=async()=>({snapshot:null,recognition:null}),contributionHistory=async(_uid,_after,onTotal)=>{onTotal?.(0);return {total:0,rows:[],next:null};},obligationItems=[],scoreDocs=new Map(),rankingPeople=[],responseTopics=[],readResponseStatus=async()=>null,now=Date.now,assessment,clock={setTimeout,clearTimeout}}={}){
  const source=readFileSync(new URL('../src/functional-ui.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env')
   .replaceAll("import('./functional-contribution-scores.js')",'Promise.resolve(contributionModule)')
-  .replaceAll("import('./communication-client.js')",'Promise.resolve(communicationModule)')
+  .replaceAll("import('./fi-control-client.js')",'Promise.resolve(communicationModule)')
   .replaceAll("import('./functional-obligation-scores.js')",'Promise.resolve(obligationModule)')
   .replaceAll("import('./functional-score-rules.js')",'Promise.resolve(scoreRulesModule)')
   .replace("    detailDialog=root.querySelector('#fk-detail');","    detailDialog=root.querySelector('#fk-detail');\n    root.__testOpenDetailedActivities=()=>switchDetail(()=>openPerformanceView('activities'));");
@@ -186,7 +186,7 @@ function ui({folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'
  const updates=[],paths=[],auth={currentUser:{uid:person.uid}},sources=renderedHost(),status={textContent:''};
  const obligationModule=vm.createContext({isFunctionalSelfEvaluation,renderScoreHistory,renderScoreTopic,esc:escapeNoticeHtml,formatDisplayDateTime,activityScoreLabel,summarizeActivityScore,toRankedActivity,
   loadOwnActivityRules:async()=>{},
-  createCommunicationClient:()=>({request:async(_action,input)=>{updates.push('scorecard');return {uid:input.subjectUid||person.uid,items:obligationItems};},dispose(){}})
+  AbortController,fiControlRequest:async(_action,input)=>{updates.push('scorecard');return {uid:input.subjectUid||person.uid,items:obligationItems};}
  });
  vm.runInContext(readFileSync(new URL('../src/functional-obligation-scores.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,''),obligationModule);
  let recovery=0,retries=0,reads=0,authChanged;
@@ -217,7 +217,7 @@ function ui({folderAllowed=()=>true,folderState=id=>folderAllowed(id)?'active':'
   loadFunctionalResponseStatus:readResponseStatus,watchRegistrationChanges:()=>()=>{},
   functionalOnly,participationBlocked,voluntaryParticipant,contributionActivitySource,obligationScoreTopic,scoreActivityCard,renderRankingMonitor,renderScoreHistory,renderScoreTopic,showNextScorePage,toggleScoreTopic,rankGroup,buildActivityRanking,pointLabel,rankingGroups,renderActivityRanking,renderRankingActivityDetails,renderFunctionalPerformanceDetails,activityFromRanking,normalizePercentage,renderFunctionalTotalPerformance,document:{createElement:()=>({setAttribute(){}})},
   Date:class extends Date{static now(){return now();}},
-  communicationModule:{createCommunicationClient:()=>({request:async()=>{updates.push('FF');return {people:structuredClone(rankingPeople)};},dispose(){}})},
+  communicationModule:{fiControlRequest:async()=>{updates.push('FI');return {people:structuredClone(rankingPeople)};}},
   scoreRulesModule:{...scoreContext,readScoreRules:async()=>{updates.push('rules');return new Map();},readRankingPerformance:async()=>{updates.push('ranking');return new Map();}},
   onAuthStateChanged:(_auth,callback)=>{authChanged=callback;return()=>{};},
   getFunctionalAuth:()=>auth,getFunctionalFirestore:()=>({}),waitForGoogleProjectSession:async()=>connected,
@@ -338,7 +338,7 @@ test('the total view shows the confirmed activity percentage and waits for a rea
   assert.doesNotMatch(f.detailBody.innerHTML,/Atividades pontuadas|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|25 pontos/);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformanceDetails')));
   assert.equal(contributionReads,0);
-  assert.deepEqual(f.updates,['FF']);
+  assert.deepEqual(f.updates,['FI']);
   f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:30,percentage:90,updatedAt:updatedAt+1}},{fromCache:true});
   assert.match(f.detailBody.innerHTML,/81%/);
   stamp=updatedAt+2;points=40;

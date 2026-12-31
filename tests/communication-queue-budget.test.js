@@ -111,7 +111,7 @@ test('repetição da fila aguarda 30 segundos sem consumir todas as tentativas i
 test('FF keeps the timed obligations but does not poll history between requests',async()=>{
  const env={COMMUNICATION_ENABLED:'true',WORKERS_FREE_CONFIRMED:'true',FF_HISTORY_SPREADSHEET_ID:'stub'};
  const config=JSON.parse(readFileSync(new URL('../worker-communication/wrangler.jsonc',import.meta.url),'utf8'));
- assert.deepEqual(config.triggers.crons,['*/15 11 * * *','*/15 3 1 * *']);
+ assert.deepEqual(config.triggers.crons,['*/15 11 * * *']);
  const calls=[];let builds=0;
  const worker=createCommunicationWorker({notifyChecklist:async day=>day<'2026-12-24'||day>'2027-01-03',buildService:()=>{builds++;return {
   sendChecklistConference:async day=>calls.push(day),
@@ -123,7 +123,7 @@ test('FF keeps the timed obligations but does not poll history between requests'
  for(let i=0;i<11;i++)await run(new Date(Date.UTC(2026,11,24+i,11,15)).toISOString());
  assert.equal(builds,0);
  await run('2026-12-14T11:15Z');await run('2026-12-23T11:00Z');await run('2027-01-01T03:45Z');await run('2027-01-04T11:45Z');
- assert.deepEqual(calls,['2026-12-14','2026-12-23',{month:'2027-01',cutoff:Date.parse('2027-01-01T03:00Z')},'2027-01-04']);
+ assert.deepEqual(calls,['2026-12-14','2026-12-23','2027-01-04']);
 });
 
 test('FF queues history maintenance only after an authorized first page and never sends a notification for it',async()=>{

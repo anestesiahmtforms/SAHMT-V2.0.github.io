@@ -1,5 +1,6 @@
 import {functionalOnly,participation,canSeeActivityScore} from '../src/activity-eligibility.js';
 import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
+import {participantDisplayName,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 import {decodeFields} from '../worker-training/firestore.js';
 import {fiError,FI_PROJECTS} from './store.js';
 import {boundedJson} from '../worker-operational-domain/identity.js';
@@ -96,9 +97,32 @@ async function details(db,group,uid,own,policy){
   return {code:'FK_ACTIVITY_DETAILS',group,uid,sections};
 }
 
-export async function readActivity(actor,input,people,db){
+// Only return labels for the authorized institutional group. Personal records,
+// e-mail addresses, category documents and permission flags stay on the server.
+async function activityMembers(group,actor,admin,people,profiles){
+  const categories={team:['EFETIVO'],resident:['RESIDENTE','RESIDENTE_1','RESIDENTE_2','RESIDENTE_3'],substitute:['SUBSTITUTO']};
+  const assignments=(await Promise.all(categories[group].map(value=>
+    people.list('userCategories',[{field:'memberCategories',op:'ARRAY_CONTAINS',value}],401)))).flat();
+  const candidates=assignments.filter(a=>validId(a.uid)&&typeof a.email==='string'&&
+    assignedInstitutionalGroup(a,a)===group&&!isSystemOwnerEmail(a.email)&&
+    canSeeActivityScore(a.uid,actor.uid,admin)&&!functionalOnly(a.uid,actor.scoredPolicy));
+  if(candidates.length>400)unavailable();
+  const rows=await profiles.getMany(candidates.map(a=>['users',a.uid]),['uid','email','displayName','sigla','access','active']);
+  const members=new Map();
+  for(const [i,p] of rows.entries()){
+    const a=candidates[i];
+    if(p?.active!==true||p.access!==true||p.uid!==a.uid||typeof p.email!=='string'||
+       assignedInstitutionalGroup(a,p)!==group||a.id!==await institutionalAssignmentKey(p.email))continue;
+    members.set(p.uid,{uid:p.uid,institutionalGroup:group,
+      name:participantDisplayName(p.email,p.displayName?.trim()||p.sigla?.trim()||'Nome não cadastrado')});
+  }
+  return {code:'FK_ACTIVITY_MEMBERS',group,people:[...members.values()]};
+}
+
+export async function readActivity(actor,input,people,db,profiles){
   const {group,subjectUid,summaryAt}=input;
-  if(!groups.includes(group)||Object.keys(input).some(k=>!['group','subjectUid','summaryAt'].includes(k))||
+  const directory=input.directory===true;
+  if(!groups.includes(group)||Object.keys(input).some(k=>!(directory?['group','directory']:['group','subjectUid','summaryAt']).includes(k))||
     (summaryAt!==undefined&&(subjectUid!==undefined||!Number.isSafeInteger(summaryAt)||summaryAt<=0))||
     (subjectUid!==undefined&&!validId(subjectUid)))throw fiError('FK_ACTIVITY_INPUT_INVALID',400);
   if(!validId(actor.uid)||actor.profile?.active!==true||actor.profile.access!==true||!actor.email)deny();
@@ -107,6 +131,7 @@ export async function readActivity(actor,input,people,db){
   if(subjectUid&&!admin&&subjectUid!==actor.uid)deny();
   const affiliation=admin?'team':assignedInstitutionalGroup(await people.get('userCategories',await institutionalAssignmentKey(actor.email)),actor);
   if(!admin&&affiliation!=='team'&&affiliation!==group)deny();
+  if(directory)return activityMembers(group,actor,admin,people,profiles);
   if(subjectUid)return details(db,group,subjectUid,subjectUid===actor.uid&&group===affiliation,actor.scoredPolicy);
   return classification(db,group,admin,actor.scoredPolicy,actor.uid,summaryAt);
 }

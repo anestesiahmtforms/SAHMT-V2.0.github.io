@@ -14,7 +14,7 @@ const endpoint=import.meta.env.VITE_COMMUNICATION_FF_ENDPOINT||'';
 const vapidKey=import.meta.env.VITE_COMMUNICATION_FF_VAPID_KEY||'';
 const pushRefreshPeriod=86400000;
 const pushRefreshKey=uid=>'sahmt-ff-push-refreshed:'+uid;
-const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_CATALOG','ACTIVITY_SCORECARD','ACTIVITY_RANKING','PENDING_ACTIVITIES','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','USAGE']);
+const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_CATALOG','PENDING_ACTIVITIES','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','USAGE']);
 const onFb=()=>typeof deployment!=='undefined'&&deployment.target==='FB';
 async function projectSession(target,source,current){
  if(onFb()){
@@ -74,13 +74,6 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
    }
    const ffToken=await target.getIdToken();
    const headers={Authorization:'Bearer '+ffToken,'Content-Type':'application/json'};
-   if(action==='ACTIVITY_RANKING'&&input.personal===true){
-    const {appCheckReady}=await import('./firebase-app.js'),appCheck=await appCheckReady;
-    if(!appCheck)throw fail('COMM_SESSION_INVALID');
-    const {getToken}=await import('firebase/app-check');
-    headers['X-SAHMT-FA-AppCheck']=(await getToken(appCheck)).token;
-    headers['X-SAHMT-FA-Authorization']='Bearer '+await source.getIdToken();
-   }
    if(action==='SCHEDULE_RELEASE_NOTICE')headers['X-SAHMT-FA-Authorization']='Bearer '+await source.getIdToken();
    if(['ACTIVITY_CATALOG','PREVIEW_ACTIVITY','CREATE_ACTIVITY','VERIFY_ACTIVITY'].includes(action)){
     const kind=input.kind||input.activity?.kind||activityKind;

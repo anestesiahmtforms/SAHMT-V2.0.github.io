@@ -7,7 +7,6 @@ import {COMMUNICATION_LIMITS} from '../src/communication-usage.js';
 import {createActivitySource} from './activity-source.js';
 import {createCommunicationHistoryDrive} from './history-drive.js';
 import {createCommunicationHistory} from './history-service.js';
-import {captureMonthlyPendingPenalties,monthlyPendingWindow} from './monthly-pending-penalties.js';
 import {checklistConferenceWindow,shouldNotifyChecklist} from './checklist-conference-schedule.js';
 const ORIGIN='https://anestesiahmtforms.github.io';
 function limitedFetch(action){let calls=0;return async (url,options)=>{
@@ -103,7 +102,12 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
  const historyDrive=env.FF_HISTORY_SPREADSHEET_ID?createCommunicationHistoryDrive({
   getToken:serviceToken(credentials,fetchImpl,{history:true}),fetchImpl,spreadsheetId:env.FF_HISTORY_SPREADSHEET_ID
  }):null;
- const history=historyDrive?createCommunicationHistory({store,drive:historyDrive,pushQueue}):null;
+ const history=historyDrive?createCommunicationHistory({store,drive:historyDrive,pushQueue,notifyReceipt:async key=>{
+  if(!env.FF_BANNER_POLICY_KEY)throw fail('COMM_CONFIG_REQUIRED',503);
+  const response=await fetchImpl('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/internal/message-receipt',{
+   method:'POST',headers:{Authorization:'Bearer '+env.FF_BANNER_POLICY_KEY,'X-Message-Id':key},redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!response.ok||(await boundedJson(response,1024)).ok!==true)throw fail('COMM_SOURCE_UNAVAILABLE',503);
+ }}):null;
  const activitySource=history&&actor?createActivitySource({fetchImpl,headers,actor,professionalInFc:env.FC_PROFESSIONAL_REGISTRATION_ENABLED==='true'}):null;
  // One read per request, shared by the preview, recipient and push checks.
  let policy;
@@ -119,7 +123,6 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
  const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation,readNative:(group,summaryAt)=>readNative(headers,fetchImpl,group,summaryAt)});
  return {
   execute:service.execute,consumePush:service.consumePush,
-  async captureMonthlyPendingPenalties(window){return captureMonthlyPendingPenalties(store,window,readParticipation);},
   async recoverHistory(){
    if(!history)return;
    let verified=false;
@@ -158,11 +161,11 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
     if(Number(request.headers.get('Content-Length'))>16384)throw fail('COMM_BODY_LIMIT',413);
     let body;try{body=await boundedJson(request,16384);}catch(e){throw e.code==='COMM_RESPONSE_LIMIT'?fail('COMM_BODY_LIMIT',413):fail('COMM_INVALID_INPUT');}
     if(!body||typeof body.action!=='string'||Object.keys(body).some(k=>!['action','input'].includes(k)))throw fail('COMM_INVALID_INPUT');
+    if(['ACTIVITY_RANKING','ACTIVITY_SCORECARD'].includes(body.action))return json({code:'COMM_UPDATE_REQUIRED'},410);
     const fetchImpl=limitedFetch(body.action);
     // Only project metadata can overlap sign-in. No user documents until both gates pass.
-    const [actor,checkedToken]=await Promise.all([verify(request,{fetchImpl,action:body.action,personal:body.input?.personal===true}),
-     !buildService&&body.action==='ACTIVITY_RANKING'&&request.headers.has('Authorization')?checkedServiceToken(env,fetchImpl,true):undefined]);
-    const service=await runtime(env,fetchImpl,buildService,actor,request.headers,{checkedToken});
+    const actor=await verify(request,{fetchImpl,action:body.action});
+    const service=await runtime(env,fetchImpl,buildService,actor,request.headers);
     const result=await service.execute(body.action,body.input||{},actor);
     // Only an authorized visit to the sent folder requests a maintenance pass.
     // The queue keeps the archive work outside the request's subrequest budget.
@@ -188,12 +191,10 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
   async scheduled(event,env){
    if(env.COMMUNICATION_ENABLED!=='true'||env.WORKERS_FREE_CONFIRMED!=='true')return;
    const timestamp=Number(event?.scheduledTime)||Date.now(),day=checklistConferenceWindow(timestamp);
-   const month=monthlyPendingWindow(timestamp);
-   if(!day&&!month)return;
+   if(!day)return;
    if(day&&!await notifyChecklist(day,env,limitedFetch('CHECKLIST_CONFERENCE_AUTO')))return;
-   const service=await runtime(env,limitedFetch(day?'CHECKLIST_CONFERENCE_AUTO':'SCHEDULE_RELEASE_NOTICE'),buildService,undefined,undefined,{scheduled:true});
+   const service=await runtime(env,limitedFetch('CHECKLIST_CONFERENCE_AUTO'),buildService,undefined,undefined,{scheduled:true});
    if(day)await service.sendChecklistConference(day);
-   if(month)await service.captureMonthlyPendingPenalties(month);
   }
  };
 }

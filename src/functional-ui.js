@@ -501,17 +501,11 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     const active=()=>!signal.aborted&&isCurrent()&&viewer===faAuth.currentUser&&fkViewer===getFunctionalAuth()?.currentUser;
     if(!active())throw Error('FK_SESSION_CHANGED');
     async function readObligations(){
-      const {createCommunicationClient}=await import('./communication-client.js');
+      const {fiControlRequest}=await import('./fi-control-client.js');
       if(!active())throw Error('FK_SESSION_CHANGED');
-      const client=createCommunicationClient({isCurrent:active});
-      const dispose=()=>client.dispose();
-      signal.addEventListener('abort',dispose,{once:true});
-      try{
-        return await client.request('ACTIVITY_RANKING',{group});
-      }finally{
-        signal.removeEventListener('abort',dispose);
-        dispose();
-      }
+      const result=await fiControlRequest('activity.read',{history:'ranking',group},uid,{signal});
+      if(!active()||!Array.isArray(result?.people))throw Error('FK_ACTIVITY_UNAVAILABLE');
+      return result;
     }
     // The standard FK endpoint checks for new points and reads current contribution totals.
     const [native,ff]=await Promise.all([

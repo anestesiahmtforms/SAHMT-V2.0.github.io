@@ -118,7 +118,8 @@ test('FI health exposes readiness without credentials or personal details and sc
  const worker=createFiControlWorker({buildServices:()=>{throw Error('MUST_NOT_BUILD');}});
  const result=await worker.fetch(new Request('https://fi.test/health'),{});
  const body=await result.json();assert.equal(body.station,'FI');assert.equal(body.projectId,'sahmt-operacional-fi');assert.equal(body.aiEnabled,false);
- assert.equal(worker.scheduled,undefined);
+ await worker.scheduled({scheduledTime:Date.parse('2027-01-01T03:15:00Z')},{});
+ await worker.scheduled({scheduledTime:Date.parse('2027-01-02T03:15:00Z')},{FI_CONTROL_ENABLED:'true'});
 });
 test('actor verification uses current FA gate and explicit distinct FI identity, never browser fields',async()=>{
  let link={faUid:'fa-user',fiUid:'fi-user',email:actor.email,active:true};

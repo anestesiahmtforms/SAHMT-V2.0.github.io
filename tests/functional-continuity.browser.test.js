@@ -79,7 +79,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     export async function loadFunctionalResult(){}
     export function renderFunctionalResult(){return '';}
   `,
-  'fi-control-client.js':'export async function fiControlRequest(){return {items:[]};}',
+  'fi-control-client.js':`export async function fiControlRequest(action,input){if(input.history!=='ranking')return {items:[]};window.fiReads=(window.fiReads||0)+1;return {people:['fixture','other',...(window.batchTest?['test44','test42','test39']:[])].map(uid=>({uid,name:uid==='fixture'?'Teste':'Outra pessoa',institutionalGroup:window.fixtureGroup||'team',items:[]}))};}`,
   'functional-client.js':`
     export async function readFunctionalActivityRanking({group,subjectUid,fast}){
      window.rankingReads=(window.rankingReads||0)+1;
@@ -304,7 +304,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
    assert.equal(await page.locator('#fk-detail-title').textContent(),'Classificação · '+label);
    assert.equal(await page.locator('.functional-ranking-groups button').count(),1);
    assert.equal(await page.evaluate(()=>window.requestedGroup),group);
-   assert.equal(await page.evaluate(()=>window.ffReads),1);
+   assert.deepEqual(await page.evaluate(()=>[window.ffReads||0,window.fiReads]),[0,1]);
    await tap('[data-fk-activity-person]');
    await page.evaluate(()=>window.notifyFolders());
    await card.waitFor();
@@ -333,7 +333,7 @@ test('Funcional mantém a navegação em atualizações e fecha ao perder o aces
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.fkSource),key);
    }
    assert.equal(await page.evaluate(()=>window.rankingReads),3);
-   assert.equal(await page.evaluate(()=>window.ffReads),1);
+   assert.deepEqual(await page.evaluate(()=>[window.ffReads||0,window.fiReads]),[0,1]);
    await tap('#functional-dialog [data-route="management-hub"]');
    await hub.waitFor();
    await hub.getByText('FUNCIONAL',{exact:true}).tap();

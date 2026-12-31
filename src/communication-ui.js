@@ -132,7 +132,7 @@ export function mountCommunication(host, {client, adminMode = false, appSession 
         try{
           const info=await client.request('USAGE');
           if(!active()||!usage.isConnected)return;
-          const labels={messages:'Mensagens',activities:'Pendências',scores:'Desempenho',history:'Histórico',administration:'Administração'};
+          const labels={messages:'Mensagens',activities:'Pendências',history:'Histórico',administration:'Administração'};
           const modes=['Normal','Reutilização ampliada','Consultas reduzidas','Prioridade às consultas essenciais','Contingência'];
           const rows=['FF · '+(modes[info.economy]||modes[0]),'Operações internas: '+info.operations.used+' de '+info.operations.limit,
             'Publicações: '+info.publications.used+' de '+info.publications.limit,

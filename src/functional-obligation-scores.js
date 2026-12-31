@@ -1,13 +1,13 @@
-import {createCommunicationClient} from './communication-client.js';
+import {fiControlRequest} from './fi-control-client.js';
 import {renderScoreHistory,renderScoreTopic,summarizeActivityScore,toRankedActivity} from './functional-activity-ranking.js';
 import {isFunctionalSelfEvaluation} from '../communication/obligations.js';
 import {loadOwnActivityRules} from './functional-score-rules.js';
 
 export function functionalObligationScorecard({isCurrent,uid,subjectUid}){
-  const client=createCommunicationClient({isCurrent});
+  const controller=new AbortController();
   return {
     async load(){
-      const {uid:owner,items}=await client.request('ACTIVITY_SCORECARD',subjectUid?{subjectUid}:{});
+      const {uid:owner,items}=await fiControlRequest('activity.read',{history:'card',...(subjectUid?{subjectUid}:{})},uid,{signal:controller.signal});
       if(owner!==(subjectUid||uid)||!Array.isArray(items)||!isCurrent())throw Error('FK_SCORECARD_INVALID');
       const rules=new Map();
       const activities=[],additional=new Set();
@@ -24,7 +24,7 @@ export function functionalObligationScorecard({isCurrent,uid,subjectUid}){
       await loadOwnActivityRules(activities,rules,[...additional]);
       return base=>summarizeActivityScore(base,items,rules);
     },
-    dispose:()=>client.dispose()
+    dispose:()=>controller.abort()
   };
 }
 

@@ -1,3 +1,5 @@
+import {ledger,historyResponse} from './receipt-ledger.js';
+import {monthlyPendingWindow} from '../worker-communication/monthly-pending-penalties.js';
 import {safetyCollections} from './rop-safety-sources.js';
 import {checklistPending} from './ane-checklist.js';
 import {graActions,graRequest} from './gra.js';
@@ -123,7 +125,7 @@ function runtime(env,fetchImpl=fetch,ranking=false){
  const graParticipationSource=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:['occurrenceFollowups'],getAccessToken,fetchImpl,readOnly:true});
  const checkSource=(projectId,allowedCollections)=>createFiStore({projectId,getAccessToken,fetchImpl,allowedCollections,readOnly:true});
  return {checkFg:checkSource(FI_PROJECTS.FG,['users','fgScoringPublic','checklistSignatureRequests','checklistSignatures']),
- checkFj:checkSource(FI_PROJECTS.FJ,['users','scheduleDays','vacations']),graParticipationSource,graReports,graStore:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy','functionalGraDrafts','functionalGraLinks','functionalGraCycles','functionalContributionScores','functionalContributionTotals']}),weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,activity:activityStore(fetchImpl,getAccessToken)};
+ checkFj:checkSource(FI_PROJECTS.FJ,['users','scheduleDays','vacations']),graParticipationSource,graReports,graStore:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy','functionalGraDrafts','functionalGraLinks','functionalGraCycles','functionalContributionScores','functionalContributionTotals']}),weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,receipts:()=>ledger(getAccessToken,fetchImpl),activity:activityStore(fetchImpl,getAccessToken)};
 }
 function folderPublisher(env,fetchImpl){
  const credentials=JSON.parse(env.FOLDER_POLICY_SERVICE_ACCOUNT_JSON||'null');
@@ -241,9 +243,21 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    return result;
   }};
  });
- return {async fetch(request,env,ctx){
+ return {async scheduled(event,env){
+  const window=monthlyPendingWindow(event.scheduledTime);
+  if(!window||env.FI_CONTROL_ENABLED!=='true')return;
+  const rt=runtime(env,boundedFetch(fetchImpl));
+  await rt.receipts().close(window,await readPolicy(rt.participationDb));
+ },async fetch(request,env,ctx){
   const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'},json=(data,status=200)=>Response.json(data,{status,headers});
   const url=new URL(request.url);
+  if(url.pathname==='/internal/message-receipt'&&request.method==='POST'){
+   if(env.FI_CONTROL_ENABLED!=='true'||!env.FF_BANNER_POLICY_KEY||request.headers.get('Authorization')!=='Bearer '+env.FF_BANNER_POLICY_KEY)return json({code:'FI_FORBIDDEN'},403);
+   try{
+    await runtime(env,boundedFetch(fetchImpl)).receipts().receive(request.headers.get('X-Message-Id'));
+    return json({ok:true});
+   }catch{return json({code:'FI_UNAVAILABLE'},503);}
+  }
   if(url.pathname==='/internal/obligation-policy'&&request.method==='POST'){
    if(![env.FF_BANNER_POLICY_KEY,env.FB_PARTICIPATION_KEY].some(key=>key&&request.headers.get('Authorization')==='Bearer '+key))
     return json({code:'FI_FORBIDDEN'},403);
@@ -311,13 +325,17 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     if(participationBlocked(actor.uid,actor.scoredPolicy)&&body.action==='actions.acknowledge')throw fiError('FI_FORBIDDEN',403);
    }
    if(activity){
-    try{return json(await readActivity(actor,body.input,rt.participantGroups,rt.activity));}
+    if(body.input.history!==undefined){
+     const directory=()=>readActivity(actor,{directory:true,group:body.input.group},rt.participantGroups,rt.activity,rt.projections.FA);
+     return json(await historyResponse(actor,body.input,rt.receipts(),directory,rt.projections.FA));
+    }
+    try{return json(await readActivity(actor,body.input,rt.participantGroups,rt.activity,rt.projections.FA));}
     catch(error){
      if(error.status&&error.status!==503)throw error;
      const reason=/^[A-Z0-9_]{1,48}$/.test(error.code||'')?error.code:
        error instanceof TypeError?'TYPE':error instanceof ReferenceError?'REFERENCE':'INTERNAL';
      console.warn('FK_DIAG_'+reason);
-     if(!body.input.subjectUid)return json({code:'FK_ACTIVITY_RELOAD',group:body.input.group});
+     if(!body.input.subjectUid&&!body.input.directory)return json({code:'FK_ACTIVITY_RELOAD',group:body.input.group});
      throw error;
     }
    }
