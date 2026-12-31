@@ -25,7 +25,7 @@ Content callbacks must return buffered data and must not stream, send messages, 
 | FC `indicadores---sahmt` | `worker-fc-integration/worker.js` calls direct proof readers in `worker-management-auth/{qmentum-write-relay,qmentum-print-relay,occurrence-score-relay}.js`; Apps Script FC workflow readers and Firestore rules |
 | FD `rotinas-8a617` | `worker-indicators/store.js`, `sources.js`, `sahmt-performance-sources.js`; check each source dependency before cross-project collection reads |
 | FE `outros-48120` | `worker-training/firestore.js` is reused by FE survey and vacation workers, including nested year-end records; `worker-fe-surveys/performance-read.js` is a separate direct reader |
-| FF `sahmt-comunicacao-ff`, database **`comunicacao`** | `worker-communication/store.js:request()` including aggregation; `worker-communication/worker.js:queue()` before loading jobs and messages. `worker-ff-communication` is a retired 404 stub |
+| FF `sahmt-comunicacao-ff`, database **`comunicacao`** | `worker-communication/store.js:request()` including aggregation; `worker-communication/worker.js:queue()` before loading jobs and messages. |
 | FG `sahmt-checklist-fg` | Firestore rules; `worker-checklist-fg/science-relay.js`; local Apps Script config and direct `Firestore.gs` transport |
 | FH `sahmt-etiquetas-fh` | Firestore rules; `worker-label-fh/worker.js` delegates label-image requests to `worker-label-ai/worker.js`; local Apps Script |
 | FI `sahmt-operacional-fi` / FJ `sahmt-escala-fj` | Firestore rules; `worker-operational-domain/module-store.js:request()` and scheduled projection drain before `listPending()`; local Apps Script. Resolve active migration routing rather than assuming UI station equals physical source |
