@@ -164,7 +164,11 @@ async function classification(db,group,admin,policy,viewerUid,summaryAt){
   for(const row of rows){
     for(const entry of pending.get(row.uid)||[])row.total+=entry.points;
   }
+  // Balances were read live above. A recent successful batch needs no second source scan.
+  const now=Date.now();
+  const fresh=rankingMonitor.stage==='ok'&&Number.isSafeInteger(rankingMonitor.checkedAt)&&
+    rankingMonitor.checkedAt<=now&&now-rankingMonitor.checkedAt<7200000&&now-at<60000&&!pending.size;
   return {...(policy?{scoredPolicy:policy}:{}),code:'FK_ACTIVITY_RANKING',group,centralScoringFrom:runtime.centralScoringFrom??null,
     rankingMonitor,canInspectAllActivityScores:admin,rows,rules,totals:currentTotals.filter(row=>members.has(row.uid)),confirmedAt:at,liveChecklist:pending.size>0,
-    refreshNeeded:!!db.liveTotals||Date.now()-at>=900000||!rankingMonitor.checkedAt||Date.now()-rankingMonitor.checkedAt>=7200000};
+    refreshNeeded:db.liveTotals?!fresh:now-at>=900000||!rankingMonitor.checkedAt||now-rankingMonitor.checkedAt>=7200000};
 }

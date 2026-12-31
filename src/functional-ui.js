@@ -1056,7 +1056,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       // The batch check can exceed a refresh interval. It may invalidate the
       // view but must never replace newer direct balances with its older rows.
       // A newly published cutoff needs one repaint, never another source consolidation.
-      let repaintOnly=false;
+      let repaintOnly=false,manual=false;
       async function checkBatch(cutoff){
         if(batch||!allowed())return;
         const check=batch=new AbortController();
@@ -1080,7 +1080,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         if(!allowed())return pause();
         if(busy||controller){queued=true;schedule(600);return;}
         queued=false;
-        const repaint=repaintOnly;repaintOnly=false;
+        const repaint=repaintOnly,forceCheck=manual;repaintOnly=false;manual=false;
         const turn=controller=new AbortController();
         const valid=()=>allowed()&&!turn.signal.aborted&&controller===turn;
         try{
@@ -1094,7 +1094,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
             return;
           }
           paintList({...native,refreshNeeded:false},next,inspect,group);
-          if(native.refreshNeeded&&!repaint)void checkBatch(native.rankingMonitor?.cutoff);
+          if(forceCheck||native.refreshNeeded&&!repaint)void checkBatch(native.rankingMonitor?.cutoff);
           else batchNotice(incomplete(native));
           if(person){
             const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent:valid,fast:true,signal:turn.signal}),
@@ -1127,7 +1127,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(refresh){
         refresh.type='button';
         refresh.textContent='Atualizar classificação';
-        refresh.onclick=changed;
+        refresh.onclick=()=>{manual=true;changed();};
         body.append?.(refresh);
       }
       page.addEventListener('visibilitychange',resume);

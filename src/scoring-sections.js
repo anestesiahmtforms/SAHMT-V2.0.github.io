@@ -24,7 +24,7 @@ export const scoringSections = [
       ['event-pre','Resposta à análise do NSP',null],
       ['event-final','Ciência da análise final do NSP',null]
     ]},
-  {title:'Participação em pesquisas',link:{producer:'Pesquisas da equipe',sources:['FE']},note:'A participação aceita conta uma vez por pesquisa e edição. Para entregas obrigatórias, consulte Prazos e Convocações — FF.',items:[
+  {title:'Participação em pesquisas',link:{producer:'Pesquisas da equipe',sources:['FE']},note:'A participação aceita conta uma vez por pesquisa e edição. Para entregas obrigatórias, consulte Prazos e Convocações.',items:[
     ['participation-climate','Participação em Clima Organizacional',null],
     ['participation-stress','Participação em Estresse e Fadiga',null],
     ['participation-epidemiological','Participação no Cadastro Epidemiológico',null]]},
@@ -60,9 +60,9 @@ export const scoringSections = [
     ['Índice de participação','Participações computadas divididas por '+clinicalPolicy.limit+'. O relatório preserva a contagem original acima do limite.'],
     ['Conferência dos créditos','Os 12 cursos EAD têm um lançamento consolidado por pessoa. Cada um dos 13 treinamentos complementares gera um crédito único por presença confirmada.']
   ],items:[]},
-  {title:'Prazos e Convocações — FF',link:{producer:'Convocações da Comunicação',sources:['MONTHLY','TRAINING']},note:'O prazo é definido na convocação da FF. Sem prazo específico, valem cinco dias a partir da publicação. Os horários seguem Brasília. Consultar escalas ou férias vale 0.',fixedItems:[
+  {title:'Prazos e Convocações',link:{producer:'Convocações da Comunicação',sources:['MONTHLY','TRAINING']},note:'O prazo é definido na mensagem de convocação. Sem prazo específico, valem cinco dias a partir da publicação. Os horários seguem Brasília. Consultar escalas ou férias vale 0.',fixedItems:[
     ['Entrega antecipada ou no prazo','A entrega vale uma vez, sem bônus por antecipação. O crédito da convocação substitui o da pesquisa ou da ciência do treinamento. A avaliação continua separada.'],
-    ['Prorrogação e reabertura','Confira o prazo vigente na FF. Na reabertura das pesquisas e cadastros de 2026, o limite foi 7 de dezembro às 18h, inclusive.'],
+    ['Prorrogação e reabertura','Confira o prazo vigente na convocação. Na reabertura das pesquisas e cadastros de 2026, o limite foi 7 de dezembro às 18h, inclusive.'],
     ['Cancelamento','A pendência cancelada vale 0 e não gera novos descontos.'],
     ['Atividade vencida','O desconto é aplicado no vencimento. A entrega em atraso mantém o desconto original.'],
     ['Desconto mensal a partir de janeiro de 2027','O desconto é multiplicado pelas atividades vencidas e pendentes à meia-noite do dia 1, no horário de Brasília. A entrega comprovada até esse instante evita a cobrança daquele mês.']

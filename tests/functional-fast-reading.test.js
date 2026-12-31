@@ -183,3 +183,20 @@ test('FF ranking reserves its two quota records once, even if batchGet returns t
  },{day:'day',key:'key'});
  assert.deepEqual(methods,['batchGet','commit']);
 });
+
+test('Current live totals do not force a second batch until the published view ages',async()=>{
+ const {runtime,records}=fixture();
+ const view=JSON.parse(runtime.teamView);
+ view.rankingMonitor.stage='ok';
+ const db={documents:async paths=>paths.map(p=>records[p]),liveTotals:async ids=>ids.map(uid=>({uid,cents:250}))};
+ const admin={...actor,email:'wx2064@gmail.com',profile:{...actor.profile,role:'administrador_app'}};
+ const read=()=>{runtime.teamView=JSON.stringify(view);return readActivity(admin,{group:'team'},{},db);};
+ const fresh=await read();
+ assert.equal(fresh.refreshNeeded,false);
+ assert.equal(fresh.totals[0].cents,250);
+ view.rankingMonitor.stage='waiting';
+ assert.equal((await read()).refreshNeeded,true);
+ view.rankingMonitor.stage='ok';
+ view.at-=61000;
+ assert.equal((await read()).refreshNeeded,true);
+});

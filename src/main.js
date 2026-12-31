@@ -6370,16 +6370,27 @@ async function render() {
       }
       if (!pilot && !searchOnly && page === 'pontuacao') {
         if (!scoreAdministrator) {navigate('fi-control');return;}
-        const [{mountScoringCenter},{createCommunicationClient},{waitForGoogleProjectSession}] = await Promise.all([
-          import('./functional-scoring-center.js'),import('./communication-client.js'),import('./google-project-auth-runtime.js'),import('./fi-control.css')
+        const [{mountScoringCenter},{fiControlRequest},{waitForGoogleProjectSession,getGoogleProjectAuth}] = await Promise.all([
+          import('./functional-scoring-center.js'),import('./fi-control-client.js'),import('./google-project-auth-runtime.js'),import('./fi-control.css')
         ]);
         if (!isCurrent()) return;
         app.innerHTML = renderFiAdminDialog({title:'Central de pontuação',displayName:session.profile.displayName,body:'<section data-score-host>Carregando regras…</section>'});
         const close = mountFiAdminDialog(app.querySelector('dialog'),{isCurrent,onExit:()=>navigate('fi-control')});
         const host = app.querySelector('[data-score-host]');
         const live = () => isCurrent() && host.isConnected;
-        const client = createCommunicationClient({isCurrent:live});
-        cleanupCurrentModule = () => {client.dispose();close();};
+        const controller=new AbortController();
+        cleanupCurrentModule=()=>{controller.abort();close();};
+        const client={async catalog(kind){
+          const project=kind==='TRAINING'?'FB':'FC',sourceTokens={};
+          try{
+            if(await waitForGoogleProjectSession(project,{isCurrent:live})){
+              const user=getGoogleProjectAuth(project)?.currentUser;
+              if(user)sourceTokens[project]=await user.getIdToken();
+            }
+          }catch{ /* The survey catalogue can still show independent sources. */ }
+          if(!live()||controller.signal.aborted)throw Error('FI_SESSION_CHANGED');
+          return fiControlRequest('scoring.catalog',{kind},uid,{sourceTokens,signal:controller.signal});
+        }};
         try {
           if (!await waitForGoogleProjectSession('FK',{isCurrent:live})) throw Error('FK_SESSION_REQUIRED');
           const [{saveAdministrativeAdjustment},{listFunctionalTeam}]=await Promise.all([

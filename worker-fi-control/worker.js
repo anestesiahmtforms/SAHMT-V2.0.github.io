@@ -1,4 +1,4 @@
-import {createActivitySource} from '../worker-communication/activity-source.js';
+import {createActivitySource} from '../communication/activity-source.js';
 import {isPhaseOne} from '../communication/phase-one.js';
 import {ledger,historyResponse} from './receipt-ledger.js';
 import {monthlyPendingWindow} from '../worker-fi-control/monthly-pending-penalties.js';
@@ -301,11 +301,12 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     (Object.hasOwn(body,'accountMode')&&body.accountMode!=='team')||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
    const quiz=!pilotRoute&&quizActions.has(body.action);
    if(!pilotRoute&&(quiz?env.FI_QUIZ_ENABLED!=='true'&&env.FI_CONTROL_ENABLED!=='true':env.FI_CONTROL_ENABLED!=='true'))throw fiError('FI_NOT_READY');
+   const scoringCatalog=!pilotRoute&&body.action==='scoring.catalog';
    const obligation=!pilotRoute&&['obligation.list','obligation.check'].includes(body.action);
    const activity=!pilotRoute&&body.action==='activity.read';
    const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
    const satisfaction=!pilotRoute&&(graActions.has(body.action)||satisfactionActions.has(body.action)||planningActions.includes(body.action));
-   const options=obligation||quiz||activity||satisfaction||body.action==='advisor.checklist'||body.action==='advisor.tip'||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   const options=scoringCatalog||obligation||quiz||activity||satisfaction||body.action==='advisor.checklist'||body.action==='advisor.tip'||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
     if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);
@@ -314,10 +315,21 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
      return quizWindow && !quizWindow.stopped && quizWindow.until>Date.now();
     };
    }
-   if(obligation&&body.action==='obligation.check')options.googleProviderId=true;
+   if(scoringCatalog||obligation&&body.action==='obligation.check')options.googleProviderId=true;
    if(activity&&rt)options.onVerified=rt.activity.prepare;
    const verified=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
    const actor=body.accountMode==='team'?participantActor(verified,body.action,pilotRoute):verified;
+   if(scoringCatalog){
+    if(!actor||actor.participantOnly||!isAdmin(actor)||actor.email!=='wx2064@gmail.com'||!actor.googleUid)throw fiError('FI_FORBIDDEN',403);
+    const {kind}=body.input;
+    if(Object.keys(body.input).length!==1||!['TRAINING','SURVEY'].includes(kind))throw fiError('FI_INPUT_INVALID',400);
+    const headers=new Headers(request.headers);
+    headers.set('X-SAHMT-FA-Authorization',headers.get('Authorization'));
+    headers.set('X-SAHMT-FA-AppCheck',headers.get('X-Firebase-AppCheck')||'');
+    const catalog=createActivitySource({fetchImpl:requestFetch,headers,actor,
+     phaseCatalog:()=>rt.satisfactionFor(true)(actor,'satisfaction.phaseCatalog',{})});
+    return json(await catalog.catalog({kind}));
+   }
    if(!pilotRoute&&body.action==='indicator.weekly'){
     const lessons=body.input.lessons===true;
     if(!actor?.uid||Object.keys(body.input).length!==(lessons?1:0))throw fiError('FI_FORBIDDEN',403);

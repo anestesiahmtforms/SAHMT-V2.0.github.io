@@ -11,7 +11,7 @@ import {mountScheduleRules} from './fj-scoring-center.js';
 import {readFjScoring,saveFjScoring} from './fj-scoring-config.js';
 
 export async function mountScoringCenter(body, client, uid, current, {adjustment,openAdjustment=false}={}) {
-  const rules = await readScoreRules();
+  const rules = await readScoreRules(uid);
   if (!current()) return;
   body.innerHTML='<nav class="score-menu" aria-label="Temas de pontuação"></nav>'+
     '<dialog class="score-theme-dialog" aria-labelledby="score-theme-title">'+
@@ -138,8 +138,18 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
     }
     section.append(form);
   }
+  const started=new Set();
+  function onDemand(key,load){
+    if(started.has(key)||!current())return;
+    started.add(key);
+    void load().catch(()=>{started.delete(key);});
+  }
   const sections=scoringSections.map(({title,note,items,fixedItems,settingsTitle,link=scoringModuleLinks[title]},i)=>{
-    const section=addSection((i+1)+'. '+title,i===1?'':note);
+    const section=addSection((i+1)+'. '+title,i===1?'':note,()=>{
+      if(i===0)onDemand('checklist',()=>mountChecklistRules(section,uid,rules,current,requestFgScoring));
+      if(i===1)onDemand('schedule',()=>mountScheduleRules(section,uid,rules,current,readFjScoring,saveFjScoring));
+      if(section===deadlines)onDemand('catalog',loadCatalogues);
+    });
     if(link) section.insertAdjacentHTML('beforeend','<aside class="score-source"><small>Origem: '+esc(link.producer)+
       ' · Ranking: '+esc(link.sources.map(scoreActivityCard).join(', '))+'</small></aside>');
     if(i<2){
@@ -169,7 +179,7 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
   for(const [id,title] of Object.entries(SURVEY_ACTIVITIES))if(id!=='vaccination')row(deadlines, activityRuleId({kind:'SURVEY',id}), 'Pesquisas obrigatórias', title,undefined,{parent:'SURVEY'});
   deadlines.insertAdjacentHTML('beforeend','<p>Os créditos do Meu Histórico Vacinal ficam no cartão Comprovantes profissionais e vacinais.</p>');
   const catalogue=addSection('Atividades vinculadas',
-    'Novas atividades aparecem aqui quando o módulo de origem as disponibiliza para pontuação. As regras por edição valem para novas conclusões.');
+    'Novas atividades aparecem aqui quando o módulo de origem as disponibiliza para pontuação. As regras por edição valem para novas conclusões.',()=>onDemand('catalog',loadCatalogues));
   let loadAdjustment;
   const adjustments=addSection('Ajuste Administrativo',
     'Selecione o integrante e o tema para corrigir a pontuação.',()=>void loadAdjustment?.());
@@ -217,7 +227,7 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
   }
   async function loadCatalogues(){
     const kinds=Object.keys(catalogTypes);
-    const results=await Promise.allSettled(kinds.map(kind=>client.request('ACTIVITY_CATALOG',{kind})));
+    const results=await Promise.allSettled(kinds.map(kind=>client.catalog(kind)));
     if(!current())return;
     const unavailable=[];
     results.forEach((result,index)=>{
@@ -245,9 +255,5 @@ export async function mountScoringCenter(body, client, uid, current, {adjustment
     }else historical.hidden=true;
   }
   const feedback=(section,message)=>{const p=document.createElement('p');p.textContent=message;section.append(p);};
-  await Promise.all([
-    mountChecklistRules(sections[0],uid,rules,current,requestFgScoring),
-    mountScheduleRules(sections[1],uid,rules,current,readFjScoring,saveFjScoring),
-    loadCatalogues()
-  ]);
+
 }

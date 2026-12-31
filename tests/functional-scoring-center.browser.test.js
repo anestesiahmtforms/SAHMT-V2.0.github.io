@@ -39,13 +39,13 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     await page.goto('https://fixture.test/');
     await page.evaluate(async()=>{
       const {mountScoringCenter}=await import('/src/functional-scoring-center.js');
-      window.savedRules=[];
+      window.catalogCalls=[];window.savedRules=[];
       window.adjustments=[];
       const {renderFiAdminDialog,mountFiAdminDialog}=await import('/src/fi-admin-dialog.js');
       const main=document.querySelector('main');
       main.innerHTML=renderFiAdminDialog({displayName:'Administrador',title:'Central de pontuação',body:'<section data-score-host></section>'});
       mountFiAdminDialog(main.querySelector('dialog'),{onExit:()=>{window.exited=true;}});
-      await mountScoringCenter(main.querySelector('[data-score-host]'),{request:async(_action,{kind})=>({items:kind==='TRAINING'?
+      await mountScoringCenter(main.querySelector('[data-score-host]'),{catalog:async kind=>(window.catalogCalls.push(kind),{items:kind==='TRAINING'?
         [{kind,id:'treinamento-novo',version:2,title:'Novo treinamento'}]:
         [{kind,id:'vaccination',cycle:'2027',title:'Vacinas do ano'}]})},'admin',()=>true,{adjustment:{
         loadPeople:async()=>[{uid:'member',name:'Integrante de teste',group:'resident'}],
@@ -55,6 +55,7 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     page.setDefaultTimeout(5000);
     const menu=page.locator('.score-menu-button'),modal=page.locator('.score-theme-dialog');
     assert.equal(await menu.count(),15);
+    assert.deepEqual(await page.evaluate(()=>window.catalogCalls),[]);
     const coverage=page.locator('.score-coverage');
     assert.match(await coverage.locator('summary').textContent(),/2 de 27 cadastradas/);
     await coverage.locator('summary').click();
@@ -89,6 +90,7 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
       await open(i);
       assert.ok(await modal.locator('.score-sections').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'tema '+i);
     }
+    assert.deepEqual(await page.evaluate(()=>window.catalogCalls.sort()),['SURVEY','TRAINING']);
     await open(3);
     const occurrences=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'3. Registros de ocorrências'})});
     const activeRules=occurrences.locator('dl');
@@ -98,6 +100,7 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
       'Débito automático de 5 pontos por integrante no ranking.','Crédito único de 10 pontos, com saldo mensal de +5.','Cada nova ocorrência válida soma +0,2 ponto. Com três registros, o saldo é +5,4.',
       'O administrador ou gestor autorizado de GRA pode anular um registro com justificativa. O saldo é recalculado pelos registros válidos restantes. Sem registros válidos, fica em −5.','0 pontos',
       '1 ponto por pessoa em cada GRA','1 ponto por pessoa em cada GRA.',
+      'A participação na Fase I vale 1 ponto por análise. O compromisso recebe nota individual ou coletiva. A ciência da Fase II vale 1 ponto.',
       'O crédito aprovado em Ações aparece no cartão Análise de Ocorrências.',
       'Após a aprovação de todas as ações, vale o crédito por pessoa definido em Ações de melhoria.',
       '1 ponto por sugestão aprovada pelo administrador ou gestor autorizado do GRA em Contribuições da Equipe. O crédito aparece em Análise de Ocorrências. Sem aprovação, vale 0.'
@@ -147,7 +150,7 @@ test('a Central apresenta a regra mensal de registros e preserva os ajustes de a
     assert.equal(await modal.getByText(/Sem regra publicada/).count(),3);
     await open(12);
     assert.match(await modal.innerText(),/sem bônus por antecipação/);
-    const surveys=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'12. Prazos e Convocações — FF'})});
+    const surveys=page.locator('.score-sections > section').filter({has:page.getByRole('heading',{name:'12. Prazos e Convocações'})});
     assert.equal(await surveys.getByLabel('Valor padrão da enquete obrigatória entregue no prazo').inputValue(),'1');
     assert.equal(await surveys.getByText(/Sem regra publicada/).count(),4);
     assert.equal(await surveys.getByLabel('Autoavaliação funcional no prazo').inputValue(),'');
