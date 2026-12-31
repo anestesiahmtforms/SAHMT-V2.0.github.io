@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {chromium} from 'playwright';
+test('ANE mostra o relatório somente à administração, sem depender de FL para abrir',async()=>{
+ const browser=await chromium.launch({headless:true,...(process.env.CI?{}:{channel:'msedge'})});
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,format:'iife',globalName:'ANE',write:false,
+   plugins:[{name:'fixture',setup(b){
+    b.onResolve({filter:/^\.\/firebase-auth\.js$/},()=>({path:'auth',namespace:'fixture'}));
+    b.onResolve({filter:/^\.\/firebase-app\.js$/},()=>({path:'app',namespace:'fixture'}));
+    b.onResolve({filter:/^firebase\/app-check$/},()=>({path:'check',namespace:'fixture'}));
+    b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:"export const auth={currentUser:{uid:'test',getIdToken:async()=>'test'}},appCheckReady=Promise.resolve({}),getToken=async()=>({token:'test'});"}));
+   }}]});
+  for(const width of [360,1280]){
+   const page=await browser.newPage({viewport:{width,height:720}});
+   page.setDefaultTimeout(4500);
+   let calls=0;
+   await page.route('**/admin/report*',route=>{
+    calls++;
+    return route.fulfill({json:{at:Date.now(),rows:[...'ABCDEFGHIJK'].map(c=>({alias:'F'+c,official:c==='D'?null:{reads:34680,end:Date.now()},partial:{docs:12,calls:36,shared:4,errors:0,quota:0},level:2,forecast:51000}))}});
+   });
+   await page.setContent('<div class="home-welcome__copy"></div>');
+   await page.addScriptTag({content:bundle.outputFiles[0].text});
+   for(const admin of [false,true]){
+    await page.evaluate(admin=>{window.stopAne=ANE.mountLuna({uid:'test',mode:'admin',route:'home',active:()=>true,available:()=>true,controls:{admin:()=>admin,toggle:()=>''},request:async()=>({items:[]})});},admin);
+    assert.equal(await page.locator('#fl-report').count(),admin?1:0);
+    if(admin){
+     await page.locator('#mascot').click();assert.equal(calls,0);
+     await page.locator('#fl-report').click();
+     await page.locator('#fl h3').last().waitFor();
+     assert.equal(await page.locator('#fl article').count(),12);
+     assert.equal(await page.locator('#fl').evaluate(d=>d.scrollWidth<=d.clientWidth&&d.getBoundingClientRect().right<=innerWidth),true);
+     await page.locator('#fl select').selectOption({index:1});
+     await page.locator('#fl article').last().waitFor();assert.equal(calls,2);
+     await page.getByText('Voltar à ANE').click();
+     await page.locator('#fl-report').waitFor();
+    }
+    await page.evaluate(()=>stopAne());
+   }
+   await page.close();
+  }
+ }finally{await browser.close();}
+});

@@ -1,6 +1,8 @@
 // The overlay is isolated from the host forms, their button styles and submit handlers.
 export const lunaView=`
 <style>
+#bubble:not([data-menu]) #fl-report{display:none}
+#actions #fl-report{background:#075c64;color:white}
 :host{all:initial;position:fixed!important;inset:auto!important;margin:0!important;left:var(--lx)!important;top:var(--ly)!important;z-index:2147483000;width:54px;height:54px;background:none!important;border:0!important;overflow:visible!important;padding:0!important;color:#10334e;font:14px/1.4 system-ui,sans-serif;isolation:isolate}
 *{box-sizing:border-box} [hidden]{display:none!important}
 button{font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation;color:#10334e;border:0}

@@ -1,0 +1,1 @@
+export const projects=Object.freeze({FA:'sahmt-17a16',FB:'sahmt-gestao-5ae66',FC:'indicadores---sahmt',FD:'rotinas-8a617',FE:'outros-48120',FF:'sahmt-comunicacao-ff',FG:'sahmt-checklist-fg',FH:'sahmt-etiquetas-fh',FI:'sahmt-operacional-fi',FJ:'sahmt-escala-fj',FK:'sahmt-funcional-fk'});

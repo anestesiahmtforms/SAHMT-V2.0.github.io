@@ -1,4 +1,5 @@
 import {defineConfig,loadEnv} from 'vite';
+import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {validateAppPublication} from './scripts/lib/app-publication.js';
 import {GOOGLE_PROJECT_CONFIG} from './src/google-project-auth-config.js';
@@ -16,7 +17,14 @@ export default defineConfig(({mode,command})=>{
   if(command==='build')assertGoogleProjectAuthRelease({enabled:env.VITE_GOOGLE_PROJECT_AUTH_ENABLED,entries:GOOGLE_PROJECT_CONFIG,target,
     legacyEnabled:['VITE_FIREBASE_PROJECT_AUTH_ENABLED','VITE_FIREBASE_PROJECT_AUTH_AUTO_CONNECT_ENABLED','VITE_MANAGEMENT_FA_FIRST_LOGIN_ENABLED'].some(key=>env[key]==='true')});
   return {
-  plugins: [dosimetryOcrAssets(), moduleCatalog(target)],
+  plugins: [dosimetryOcrAssets(), moduleCatalog(target),{
+    name:'sahmt-fl-browser-reads',enforce:'pre',apply:'build',
+    resolveId(id,importer){
+      if(!importer||importer.includes('node_modules')||!importer.replaceAll('\\','/').includes('/src/')||/fl-(full|lite)\.js$/.test(importer))return null;
+      if(id!=='firebase/firestore'&&id!=='firebase/firestore/lite')return null;
+      return fileURLToPath(new URL(id.endsWith('/lite')?'./src/fl-lite.js':'./src/fl-full.js',import.meta.url));
+    }
+  }],
   define: {
     __SAHMT_DEPLOYMENT__: JSON.stringify({target, externalManagementEnabled:process.env.SAHMT_FB_CUTOVER === 'true'}),
     ...(publication?{__SAHMT_PUBLISHED_APP_VERSION__:JSON.stringify(publication.appVersion)}:{})

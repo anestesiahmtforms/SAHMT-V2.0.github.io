@@ -160,6 +160,20 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
  motion.addEventListener('change',cancelFlight,{signal});
  const admin=controls?.admin()&&route==='home';
  if(admin){
+  const audit=document.createElement('button');
+  audit.type='button';audit.id='fl-report';audit.textContent='Relatório FL';
+  find('#actions').append(audit);
+  audit.onclick=async()=>{
+   if(!valid()||!controls.admin()||audit.disabled)return;
+   audit.disabled=true;
+   try{
+    const {openFlReport}=await import('./fl-admin-report.js');
+    if(!valid()||!controls.admin())return;
+    close();
+    openFlReport({shadow,uid,signal,current:()=>valid()&&controls.admin(),back:openMenu});
+   }catch{if(valid())find('header').textContent='Relatório indisponível';}
+   finally{audit.disabled=false;}
+  };
   const area=find('#admin');
   area.insertAdjacentHTML('beforeend',controls.toggle('assessor'));
   area.hidden=false;

@@ -1,0 +1,91 @@
+import {createFiActorVerifier} from '../worker-fi-control/identity.js';
+import {DurableObject} from 'cloudflare:workers';
+import {valid,merge,summary,ids,cycle} from './core.js';
+const origin='https://anestesiahmtforms.github.io',minute=60000;
+export class AuditBucket extends DurableObject{
+ constructor(ctx,env){
+  super(ctx,env);this.sql=ctx.storage.sql;
+  this.sql.exec('CREATE TABLE IF NOT EXISTS bins (time INTEGER PRIMARY KEY, counts TEXT NOT NULL)');
+ }
+ record(delta){
+  const t=Math.floor(Date.now()/(5*minute))*5*minute;
+  const old=this.sql.exec('SELECT counts FROM bins WHERE time=?',t).toArray()[0];
+  const value=merge(old?JSON.parse(old.counts):{},delta);
+  this.sql.exec('INSERT OR REPLACE INTO bins VALUES(?,?)',t,JSON.stringify(value));
+ }
+ read(now){
+  this.sql.exec('DELETE FROM bins WHERE time<?',now-8*86400000);
+  const [start]=cycle(now);
+  return this.sql.exec('SELECT * FROM bins WHERE time>=? AND time<=?',Math.min(start,now-3600000),now).toArray().map(r=>({time:r.time,value:JSON.parse(r.counts)}));
+ }
+}
+const bucket=env=>env.BUCKET.get(env.BUCKET.idFromName('fl-v1'));
+async function consolidate(now,env,official){
+ const report=summary(now,await bucket(env).read(now),official||await env.AUDIT.get('official','json'));
+ const stamp=new Date(now-3*3600000).toISOString();
+ if(stamp.slice(11,16)==='00:52'){
+  const keys=Array.from({length:7},(_,i)=>'daily:'+new Date(now-3*3600000-(i+1)*86400000).toISOString().slice(0,10));
+  const previous=await env.AUDIT.get(keys,{type:'json'});
+  for(const row of report.rows){
+   const counts=Array.from(previous.values(),d=>d?.rows?.find(r=>r.alias===row.alias)?.partial?.docs).filter(Number.isFinite);
+   row.days=counts.length;
+   row.mean=counts.length?Math.round(counts.reduce((a,b)=>a+b)/counts.length):null;
+   row.spike=counts.length>=3&&row.partial?.docs>Math.max(100,2*row.mean);
+  }
+  await env.AUDIT.put('daily:'+stamp.slice(0,10),JSON.stringify(report),{expirationTtl:32*86400});
+ }
+ await env.AUDIT.put('report',JSON.stringify(report),{expirationTtl:2*86400});
+ await env.AUDIT.put('policy',JSON.stringify({at:now,until:Math.min(now+22*minute,report.reset),levels:report.levels}),{expirationTtl:1500});
+ return report;
+}
+const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}});
+export default {
+ async scheduled(event,env){await consolidate(event.scheduledTime,env);},
+ async fetch(req,env){
+  const path=new URL(req.url).pathname;
+  if(path==='/admin/report'){
+   if(req.headers.get('Origin')!==origin)return json({},403);
+   const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Authorization, X-Firebase-AppCheck',Vary:'Origin'};
+   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
+   if(req.method!=='GET')return json({},405,cors);
+   const date=new URL(req.url).searchParams.get('date');
+   if(date!==null&&!/^20\d\d-\d\d-\d\d$/.test(date))return json({},400,cors);
+   try{
+    const actor=await createFiActorVerifier({})(req,{FA_PUBLIC_API_KEY:env.FA_PUBLIC_API_KEY,FI_REQUIRE_APP_CHECK:'true'},{participant:true,googleActor:true});
+    if(actor.profile.role!=='administrador_app'&&actor.profile.permissions?.admin!==true)return json({},403,cors);
+    const data=await env.AUDIT.get(date?'daily:'+date:'report','json');
+    return json(data,data?200:404,cors);
+   }catch(e){return json({},[401,403].includes(e.status)?403:503,cors);}
+  }
+  if(path==='/health'&&req.method==='GET')return json({station:'FL',configured:!!env.AUDIT_KEY&&!!env.AUDIT&&!!env.BUCKET});
+  if(path==='/policy'||path==='/counts'){
+   if(req.headers.get('Origin')!==origin)return json({},403);
+   const cors={'Access-Control-Allow-Origin':origin,Vary:'Origin'};
+   if(path==='/policy'&&req.method==='GET'){
+    const v=await env.AUDIT.get('policy',{type:'json',cacheTtl:60});
+    return json(v?.until>Date.now()?v:{levels:{}},200,{...cors,'Cache-Control':'public, max-age=180'});
+   }
+   if(path==='/counts'&&req.method==='POST'&&Number(req.headers.get('content-length')||Infinity)<=1024){
+    const data=await req.json().catch(()=>null);
+    if(!valid(data))return json({},400);
+    await bucket(env).record(data);
+    return new Response(null,{status:204,headers:cors});
+   }
+   return json({},405);
+  }
+  if(!env.AUDIT_KEY||req.headers.get('Authorization')!=='Bearer '+env.AUDIT_KEY)return json({},403);
+  if(req.method==='GET'&&/^\/daily\/\d{4}-\d{2}-\d{2}$/.test(path))return json(await env.AUDIT.get('daily:'+path.slice(7),'json'));
+  if(req.method==='GET'&&path==='/report')return json(await env.AUDIT.get('report','json'));
+  if(req.method==='POST'&&path==='/official'){
+   const data=await req.json(),now=Date.now();
+   if(!data||Object.keys(data).length!==ids.length||!ids.every(a=>{
+    const r=data[a];
+    return r===null||r&&r.start===cycle(now)[0]&&r.end<=now&&r.end>now-1800000&&Object.keys(r).every(k=>['start','end','reads','writes','deletes','recent'].includes(k)&&(r[k]===null||Number.isSafeInteger(r[k])&&r[k]>=0));
+   }))return json({},400);
+   await env.AUDIT.put('official',JSON.stringify(data),{expirationTtl:90000});
+   return json(await consolidate(now,env,data));
+  }
+  if(req.method==='POST'&&path==='/consolidate')return json(await consolidate(Date.now(),env));
+  return json({},404);
+ }
+};

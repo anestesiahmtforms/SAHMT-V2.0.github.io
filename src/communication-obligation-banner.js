@@ -1,3 +1,4 @@
+import {level as flLevel} from './fl-read-control.js';
 import {invitationPublisher} from './confirmed-invitations.js';
 import {decemberSurveyReopening,obligationDeadlinePassed,effectiveObligationDueAt,legacyRegistrationDeadline,obligationStage,OBLIGATION_SCORING_START_AT,registrationConvocationAffiliation,registrationConvocationScope,validateObligation} from '../communication/obligations.js';
 import {isPhaseOne,phaseOneBundle,quarterPhase} from '../communication/phase-one.js';
@@ -322,7 +323,7 @@ export function mountCommunicationObligationBanner({client,uid,invitationOwner,c
  const resume=()=>{
   if(doc.visibilityState==='hidden'||win.navigator.onLine===false||!alive())return;
   const now=win.performance.now();
-  const interval=[30,60,120,300,900][client.economy?.()?.level()||0]*1000;
+  const interval=[30,60,120,300,900][Math.max(client.economy?.()?.level()||0,Math.min(2,flLevel('FF')))]*1000;
   if(!error&&confirmedIds&&now-lastAttempt<interval){
    const serverTime=registrationNow();
    if(!items.some(item=>dueFor(item)>serverNow&&dueFor(item)<=serverTime)){
