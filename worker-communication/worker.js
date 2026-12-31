@@ -1,6 +1,5 @@
 import {FF,fail,adminIdentity} from '../communication/domain.js';
 import {verifyCommunicationActor,serviceToken,assertFreeProject,boundedJson} from './google.js';
-import {readNative} from './ane-summary.js';
 import {createStore} from './store.js';
 import {createCommunicationService} from './service.js';
 import {COMMUNICATION_LIMITS} from '../src/communication-usage.js';
@@ -109,7 +108,13 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
   if(!members||typeof members!=='object'||Array.isArray(members))throw fail('COMM_SOURCE_UNAVAILABLE',503);
   return members;
  })();
- const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation,readNative:(group,summaryAt)=>readNative(headers,fetchImpl,group,summaryAt)});
+ const service=createCommunicationService({store,fa,scheduleSource,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readParticipation,readPending:async uid=>{
+  if(!env.FF_BANNER_POLICY_KEY)throw fail('COMM_CONFIG_REQUIRED',503);
+  const r=await fetchImpl('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/internal/obligation-list',{
+   method:'POST',redirect:'manual',headers:{Authorization:'Bearer '+env.FF_BANNER_POLICY_KEY,'X-Recipient-Uid':uid},signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw fail('COMM_SOURCE_UNAVAILABLE',503);
+  return boundedJson(r,524288);
+ }});
  return {
   execute:service.execute,consumePush:service.consumePush,
   async recoverHistory(){

@@ -5,7 +5,7 @@ import {ADMINS} from '../../communication/domain.js';
 import {quarterInvitation,quarterPhase,phaseFamilies,phaseOneActivities,phaseOneReports,phaseOneBundle} from '../../communication/phase-one.js';
 import {validateObligation,decemberSurveyReopening} from '../../communication/obligations.js';
 import {createSatisfaction} from '../../worker-fi-control/satisfaction.js';
-import {recordActivityScore} from '../../worker-communication/history-service.js';
+import {recordActivityScore} from '../../worker-fi-control/receipt-score.js';
 import {createActivitySource} from '../../worker-communication/activity-source.js';
 import {institutionalAssignmentKey} from '../../src/institutional-group.js';
 import {phaseOneLink,phaseOneHash} from '../../src/phase-one-link.js';

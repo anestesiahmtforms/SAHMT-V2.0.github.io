@@ -1,5 +1,7 @@
+import {createActivitySource} from '../worker-communication/activity-source.js';
+import {isPhaseOne} from '../communication/phase-one.js';
 import {ledger,historyResponse} from './receipt-ledger.js';
-import {monthlyPendingWindow} from '../worker-communication/monthly-pending-penalties.js';
+import {monthlyPendingWindow} from '../worker-fi-control/monthly-pending-penalties.js';
 import {safetyCollections} from './rop-safety-sources.js';
 import {checklistPending} from './ane-checklist.js';
 import {graActions,graRequest} from './gra.js';
@@ -51,7 +53,7 @@ const publicControlActions=new Set(['advisor.checklist','advisor.tip','search','
 // This optional request scope can only remove authority from a verified account.
 // Explicit opt-in keeps newly added and delegated operations out of team mode.
 const teamActions=new Set(['advisor.checklist','advisor.tip','gra.pending','gra.folders','gra.status','gra.open','gra.vote','gra.ack','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
- 'activity.read','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
+ 'activity.read','obligation.list','obligation.check','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
  'satisfaction.open','satisfaction.quarter.list','satisfaction.phaseStatus',
  'satisfaction.answer','satisfaction.ack','satisfaction.comment']);
 function participantActor(actor,action,pilot){
@@ -258,6 +260,17 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     return json({ok:true});
    }catch{return json({code:'FI_UNAVAILABLE'},503);}
   }
+  // Compatibility for already installed clients with an FF-authenticated identity.
+  if(url.pathname==='/internal/obligation-list'&&request.method==='POST'){
+   const uid=request.headers.get('X-Recipient-Uid');
+   if(env.FI_CONTROL_ENABLED!=='true'||!env.FF_BANNER_POLICY_KEY||request.headers.get('Authorization')!=='Bearer '+env.FF_BANNER_POLICY_KEY||!uid||!/^[A-Za-z0-9_-]{1,128}$/.test(uid))return json({code:'FI_FORBIDDEN'},403);
+   try{
+    const rt=runtime(env,boundedFetch(fetchImpl));
+    const profile=await rt.projections.FA.get('users',uid);
+    if(!profile?.active||profile.access!==true||profile.uid!==uid||!profile.email)return json({code:'FI_FORBIDDEN'},403);
+    return json(await rt.receipts().pending({uid,email:profile.email,scoredPolicy:await readPolicy(rt.participationDb)}));
+   }catch{return json({code:'FI_UNAVAILABLE'},503);}
+  }
   if(url.pathname==='/internal/obligation-policy'&&request.method==='POST'){
    if(![env.FF_BANNER_POLICY_KEY,env.FB_PARTICIPATION_KEY].some(key=>key&&request.headers.get('Authorization')==='Bearer '+key))
     return json({code:'FI_FORBIDDEN'},403);
@@ -268,7 +281,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   }
   if(url.pathname==='/health'&&request.method==='GET')return json({station:'FI',projectId:FI_PROJECTS.FI,purpose:'ADMINISTRATIVE_CONTROL_AND_AI',controlEnabled:env.FI_CONTROL_ENABLED==='true',quizEnabled:env.FI_QUIZ_ENABLED==='true'||env.FI_CONTROL_ENABLED==='true',aiEnabled:env.FI_AI_ENABLED==='true'&&!!env.OPENAI_API_KEY,monthlyEnabled:false,pilotEnabled:env.FI_PILOT_ENABLED==='true'});
   if(request.headers.get('Origin')!==origin)return json({code:'FI_ORIGIN_DENIED'},403);
-  Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Firebase-AppCheck'});
+  Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Firebase-AppCheck, X-SAHMT-FB-Authorization, X-SAHMT-FC-Authorization'});
   const pilotRoute=url.pathname==='/v1/pilot';
   if((!pilotRoute&&url.pathname!=='/v1/control')||url.search)return json({code:'FI_NOT_FOUND'},404);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'Access-Control-Max-Age':'600'}});
@@ -288,10 +301,11 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     (Object.hasOwn(body,'accountMode')&&body.accountMode!=='team')||typeof body.action!=='string'||!/^[a-z][A-Za-z0-9.]{0,80}$/.test(body.action)||!body.input||Array.isArray(body.input)||typeof body.input!=='object')throw fiError('FI_INPUT_INVALID',400);
    const quiz=!pilotRoute&&quizActions.has(body.action);
    if(!pilotRoute&&(quiz?env.FI_QUIZ_ENABLED!=='true'&&env.FI_CONTROL_ENABLED!=='true':env.FI_CONTROL_ENABLED!=='true'))throw fiError('FI_NOT_READY');
+   const obligation=!pilotRoute&&['obligation.list','obligation.check'].includes(body.action);
    const activity=!pilotRoute&&body.action==='activity.read';
    const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
    const satisfaction=!pilotRoute&&(graActions.has(body.action)||satisfactionActions.has(body.action)||planningActions.includes(body.action));
-   const options=quiz||activity||satisfaction||body.action==='advisor.checklist'||body.action==='advisor.tip'||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   const options=obligation||quiz||activity||satisfaction||body.action==='advisor.checklist'||body.action==='advisor.tip'||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
     if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);
@@ -300,6 +314,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
      return quizWindow && !quizWindow.stopped && quizWindow.until>Date.now();
     };
    }
+   if(obligation&&body.action==='obligation.check')options.googleProviderId=true;
    if(activity&&rt)options.onVerified=rt.activity.prepare;
    const verified=await (verifyActor||createFiActorVerifier({store:rt.store,fetchImpl:requestFetch}))(request,env,options);
    const actor=body.accountMode==='team'?participantActor(verified,body.action,pilotRoute):verified;
@@ -320,9 +335,29 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     if(!actor)throw fiError('FI_FORBIDDEN',403);
     return json({members:await readPolicy(rt.participationDb)});
    }
-   if(actor&&rt&&(activity||quiz||satisfaction||finalActions.has(body.action))){
+   if(actor&&rt&&(obligation||activity||quiz||satisfaction||finalActions.has(body.action))){
     actor.scoredPolicy=await readPolicy(rt.participationDb);
     if(participationBlocked(actor.uid,actor.scoredPolicy)&&body.action==='actions.acknowledge')throw fiError('FI_FORBIDDEN',403);
+   }
+   if(obligation&&rt){
+    const listing=body.action==='obligation.list',id=body.input.id;
+    if(Object.keys(body.input).length!==(listing?0:1)||!listing&&(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(id)))throw fiError('FI_INPUT_INVALID',400);
+    const pending=await rt.receipts().pending(actor);
+    if(listing)return json(pending);
+    const item=pending.items.find(m=>m.id===id);
+    // An omitted row is never proof of completion. Only FF can confirm a receipt.
+    if(!item)return json({id,receiptRequired:true});
+    let result;
+    if(isPhaseOne(item.activity)){
+     result=await rt.satisfactionFor(isAdmin(actor))(actor,'satisfaction.phaseStatus',{id:item.activity.id});
+    }else{
+     const headers=new Headers(request.headers);
+     headers.set('X-SAHMT-FA-Authorization',headers.get('Authorization'));
+     const source=createActivitySource({fetchImpl:requestFetch,headers,actor:{...actor,googleUid:verified.googleUid}});
+     result=await source.completion(item);
+    }
+    if(typeof result?.completed!=='boolean')throw fiError('FI_SOURCE_UNAVAILABLE',503);
+    return json(result.completed?{id,receiptRequired:true}:{id,completed:false,serverNow:Date.now(),unavailable:result.unavailable===true});
    }
    if(activity){
     if(body.input.history!==undefined){

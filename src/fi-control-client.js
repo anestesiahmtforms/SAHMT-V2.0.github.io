@@ -2,7 +2,7 @@ import {accountRequestScope} from './account-mode.js';
 
 export const FI_CONTROL_ENDPOINT='https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/v1/control';
 const failure=code=>Object.assign(Error(code),{code});
-export function createFiControlRequest({uid,isCurrent=()=>true,getIdToken,getAppCheckToken=async()=>null,fetchImpl=fetch,pilot=false}){
+export function createFiControlRequest({uid,isCurrent=()=>true,getIdToken,getAppCheckToken=async()=>null,sourceTokens,fetchImpl=fetch,pilot=false}){
  const scope=accountRequestScope(uid),modeSignal=scope?.controller.signal;
  const team=scope?.mode==='team';
  let disposed=false;const active=()=>!disposed&&!modeSignal?.aborted&&scope===accountRequestScope(uid)&&isCurrent(),controllers=new Set();
@@ -15,7 +15,7 @@ export function createFiControlRequest({uid,isCurrent=()=>true,getIdToken,getApp
    const token=await getIdToken();check();const appCheck=await getAppCheckToken();check();
    const endpoint=pilot?FI_CONTROL_ENDPOINT.replace(/control$/,'pilot'):FI_CONTROL_ENDPOINT;
    const contentType=(action==='satisfaction.collection'&&input.mode==='publish'||action==='satisfaction.quarter.draft'&&input.file||action==='satisfaction.quarter.riskMap')?'application/json; profile=survey-file':action==='quiz.import'&&input.external?'application/json; profile=quiz-import':'application/json';
-   const response=await fetchImpl(endpoint,{method:'POST',...(action==='gra.draftSave'&&JSON.stringify(input).length<30000?{keepalive:true}:{}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':contentType,...(appCheck?{'X-Firebase-AppCheck':appCheck}:{})},body:JSON.stringify(team?{action,input,accountMode:'team'}:{action,input})});check();
+   const response=await fetchImpl(endpoint,{method:'POST',...(action==='gra.draftSave'&&JSON.stringify(input).length<30000?{keepalive:true}:{}),mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal,headers:{...(action==='obligation.check'&&sourceTokens?.FB?{'X-SAHMT-FB-Authorization':'Bearer '+sourceTokens.FB}:{}),...(action==='obligation.check'&&sourceTokens?.FC?{'X-SAHMT-FC-Authorization':'Bearer '+sourceTokens.FC}:{}),Authorization:'Bearer '+token,'Content-Type':contentType,...(appCheck?{'X-Firebase-AppCheck':appCheck}:{})},body:JSON.stringify(team?{action,input,accountMode:'team'}:{action,input})});check();
    if(!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')||''))throw failure('FI_RESPONSE_INVALID');
    const reader=response.body?.getReader();if(!reader)throw failure('FI_RESPONSE_INVALID');let size=0;const parts=[];try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>3*1024*1024)throw failure('FI_RESPONSE_INVALID');parts.push(part.value);}}finally{await reader.cancel().catch(()=>{});}
    check();const bytes=new Uint8Array(size);let pos=0;for(const part of parts){bytes.set(part,pos);pos+=part.length;}const body=JSON.parse(new TextDecoder().decode(bytes));
@@ -25,11 +25,11 @@ export function createFiControlRequest({uid,isCurrent=()=>true,getIdToken,getApp
  }
  send.dispose=()=>{disposed=true;for(const c of controllers)c.abort();controllers.clear();};return send;
 }
-export async function fiControlRequest(action,input,uid,{pilot=false,signal}={}){
+export async function fiControlRequest(action,input,uid,{pilot=false,signal,sourceTokens}={}){
  const scope=accountRequestScope(uid);
  const {auth}=await import('./firebase-auth.js'),user=auth?.currentUser;
  if(!uid||user?.uid!==uid||scope!==accountRequestScope(uid))throw failure('FI_SESSION_CHANGED');
- const transport=createFiControlRequest({uid,pilot,isCurrent:()=>auth.currentUser===user,getIdToken:()=>user.getIdToken(),getAppCheckToken:async()=>{
+ const transport=createFiControlRequest({uid,pilot,sourceTokens,isCurrent:()=>auth.currentUser===user,getIdToken:()=>user.getIdToken(),getAppCheckToken:async()=>{
   const {appCheckReady}=await import('./firebase-app.js');const appCheck=await appCheckReady;if(!appCheck)return null;const {getToken}=await import('firebase/app-check');return (await getToken(appCheck)).token;
  }});
  try{return await transport(action,input,signal);}finally{transport.dispose();}

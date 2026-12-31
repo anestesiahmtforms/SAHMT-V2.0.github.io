@@ -1,9 +1,10 @@
+import {pendingFor} from './pending.js';
 import {createHistoryReader} from './fh-score-history.js';
 import {createFiStore,FI_PROJECTS,fiError} from './store.js';
 import {createStore} from '../worker-communication/store.js';
-import {recordActivityScore} from '../worker-communication/history-service.js';
-import {readOverdueObligationScores} from '../worker-communication/obligation-service.js';
-import {monthlyPendingScoreRows,captureMonthlyPendingPenalties} from '../worker-communication/monthly-pending-penalties.js';
+import {recordActivityScore} from './receipt-score.js';
+import {readOverdueObligationScores} from '../worker-fi-control/overdue.js';
+import {monthlyPendingScoreRows,captureMonthlyPendingPenalties} from '../worker-fi-control/monthly-pending-penalties.js';
 import {effectiveObligationDueAt,obligationScoreStatus,reconcileDecemberSurveyScore} from '../communication/obligations.js';
 import {participation,canSeeActivityScore} from '../src/activity-eligibility.js';
 
@@ -15,9 +16,10 @@ export function initial(since){return {version,since,pending:[],scores:[],months
 export async function applyReceipt(state,message,snapshot,base){
  check(message?.hasActivity&&message.activity&&snapshot?.messageId===message.id&&Array.isArray(snapshot.items));
  const {id,activity,publishAt,dueAt,status,activityDeadlineHistory,deadlineAdjusted,audienceValue,audienceType}=message;
+ const bannerExcluded=state.pending.find(m=>m.id===id)?.bannerExcluded;
  const assignments=state.pending.filter(p=>p.id!==id);
  const uids=snapshot.items.filter(p=>p.status==='PENDING').map(p=>p.uid);
- if(status==='published'&&uids.length)assignments.push({id,activity,publishAt,dueAt,status,activityDeadlineHistory,deadlineAdjusted,audienceValue,audienceType,hasActivity:true,uids});
+ if(status==='published'&&uids.length)assignments.push({id,...(bannerExcluded?{bannerExcluded}:{}),title:message.title,message:message.message,activity,publishAt,dueAt,status,activityDeadlineHistory,deadlineAdjusted,audienceValue,audienceType,hasActivity:true,uids});
  state.pending=assignments;
  const known=new Map(base.map(r=>[r.id,r]));
  for(const item of state.scores)known.set(item.id,item);
@@ -111,7 +113,7 @@ export function ledger(getAccessToken,fetchImpl){
   };
   return captureMonthlyPendingPenalties(adapter,window,async()=>policy);
  }
- return {receive,rows,close};
+ return {receive,rows,close,pending:async actor=>pendingFor(parse(await fk.get(collection,'current')),actor,Date.now())};
 }
 export async function historyResponse(actor,input,source,directory,profiles){
  const admin=actor.email==='wx2064@gmail.com'&&(actor.profile.role==='administrador_app'||actor.profile.permissions?.admin===true);

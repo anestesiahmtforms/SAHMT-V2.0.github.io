@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createObligationService,OBLIGATION_BANNER_DISMISSALS} from '../worker-communication/obligation-service.js';
-import {captureMonthlyPendingPenalties,monthlyPendingWindow,monthlyPendingScoreRows} from '../worker-communication/monthly-pending-penalties.js';
+import {captureMonthlyPendingPenalties,monthlyPendingWindow,monthlyPendingScoreRows} from '../worker-fi-control/monthly-pending-penalties.js';
 import {summarizeActivityScore} from '../src/functional-activity-ranking.js';
 
 test('perfis de teste não recebem pendências nem confirmam atividades existentes',async()=>{

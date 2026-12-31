@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {activityEditionKey,monthlyPendingTitle} from '../communication/obligations.js';
-import {readOverdueObligationScores} from './obligation-service.js';
+import {readOverdueObligationScores} from './overdue.js';
 import {isObligationBannerExempt,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 
 export const MONTHLY_PENDING_PENALTIES='communicationMonthlyPendingPenalties';

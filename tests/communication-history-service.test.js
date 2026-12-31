@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-let api={};try{api=await import('../worker-communication/history-service.js');}catch(e){if(e.code!=='ERR_MODULE_NOT_FOUND')throw e;}
+let api={};try{api={...await import('../worker-communication/history-service.js'),...await import('../worker-fi-control/receipt-score.js')};}catch(e){if(e.code!=='ERR_MODULE_NOT_FOUND')throw e;}
 const now=1794740400000;
 function fixture(){
  const data=new Map(),queue=[],writes=[];let clock=now,lock=Promise.resolve(),fail=false;
@@ -8,7 +8,7 @@ function fixture(){
  const drive={async write(rows){writes.push(rows);if(fail){fail=false;throw Error('Drive unavailable');}return {saved:true};}};
  const message={id:'event-1',title:'Teste',message:'Completa',createdBy:{email:'admin@example.test'},publishAt:now,expiresAt:now+86400000,status:'published',audienceType:'GROUP',audienceValue:'institutional-team'};
  const recipients=[{uid:'one',email:'one@example.test',displayName:'Um',institutionalGroup:'team'},{uid:'two',email:'two@example.test',displayName:'Dois',institutionalGroup:'team'}];
- return {data,store,queue,writes,message,recipients,setClock:v=>clock=v,fail:()=>{fail=true;},create:()=>api.createCommunicationHistory({store,drive,pushQueue:{send:async item=>queue.push(item)},now:()=>clock,year:2026,uuid:()=>crypto.randomUUID()})};
+ return {data,store,queue,writes,message,recipients,setClock:v=>clock=v,fail:()=>{fail=true;},create:()=>api.createCommunicationHistory({onCompletion:api.recordActivityScore,store,drive,pushQueue:{send:async item=>queue.push(item)},now:()=>clock,year:2026,uuid:()=>crypto.randomUUID()})};
 }
 async function seed(f,h){await f.store.transaction(async tx=>{const binding=await h.reserve(tx,f.message,f.recipients);tx.set('communicationMessages',f.message.id,{...f.message,history:binding});});}
 test('history reserves stable recipient snapshot and first-read receipt cannot be forged or moved',async()=>{

@@ -3,7 +3,7 @@ import {encodeFields,decodeFields} from '../worker-training/firestore.js';
 import {FF,fail,id} from '../communication/domain.js';
 import {boundedJson} from './google.js';
 export {encodeFields,decodeFields};
-export function createStore({getToken,fetchImpl=fetch,source=null,administrator=false}){
+export function createStore({getToken,fetchImpl=fetch,source=null,administrator=false,archiveReader}){
  if(source&&!['FA','FJ'].includes(source))throw fail('COMM_CONFIG_REQUIRED',503);
  const project=source==='FA'?'sahmt-17a16':source==='FJ'?'sahmt-escala-fj':FF.projectId;
  const name=`projects/${project}/databases/${source?'(default)':FF.databaseId}/documents`,root='https://firestore.googleapis.com/v1/'+name;
@@ -102,11 +102,6 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   };
   try{const result=await work(tx);
    if(writes.length>40)throw fail('COMM_OPERATION_WORK_LIMIT',429);
-   if(writes.some(w=>(w.update?.name||w.delete||'').startsWith(name+'/communicationActivityScores/'))){
-    // Invalidate atomically, including reversals. A racing rebuild uses updateTime below.
-    tx.set('communicationScoreViews','ane-personal-v1',{dirty:true});
-    tx.set('communicationScoreViews','ane-v1',{dirty:true});
-   }
    await request(writes.length?':commit':':rollback',writes.length?{transaction:t,writes}:{transaction:t});return result;}
   catch(e){await request(':rollback',{transaction:t}).catch(()=>{});throw e;}
  }
@@ -141,69 +136,6 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   if(rows.length>200)throw fail('COMM_AUDIENCE_LIMIT',409);
   return rows;
  }
- async function monthlyPendingPenalties(){
-  const collection='communicationMonthlyPendingPenalties',rows=[];
-  let cursor='';
-  do{
-   const batch=await page(collection,{limit:21,cursor,fields:['cutoff','entries']});
-   rows.push(...batch);
-   cursor=batch.length===21?batch.at(-1).id:'';
-  }while(cursor);
-  return rows;
- }
- async function activityScores(uid){
-  if(source)throw fail('COMM_SOURCE_DENIED',403);
-  const collection='communicationActivityScores',items=[];
-  const query={
-   from:[{collectionId:collection}],limit:uid?250:750,
-   orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],
-   select:{fields:['uid','kind','activityId','edition','title','deadlineAt','completedAt','status'].map(fieldPath=>({fieldPath}))},
-   ...(uid?{where:{fieldFilter:{field:{fieldPath:'uid'},op:'EQUAL',value:{stringValue:id(uid)}}}}:{})
-  };
-  for(let page=0;page<3000/query.limit;page++){
-   const rows=(await request(':runQuery',{structuredQuery:query},uid?undefined:1536*1024)).filter(row=>row.document);
-   for(const {document} of rows)items.push(decodeFields(document.fields||{}));
-   if(rows.length<query.limit)return items;
-   query.startAt={values:[{referenceValue:rows.at(-1).document.name}],before:false};
-  }
-  throw fail('COMM_ACTIVITY_SCORE_CAPACITY',503);
- }
- async function personalView(){
-  if(source)throw fail('COMM_SOURCE_DENIED',403);
-  const key='communicationScoreViews/ane-personal-v1';
-  const snapshot=await request('/'+key);
-  const saved=snapshot&&decodeFields(snapshot.fields||{});
-  let rows=[];
-  try{
-   const data=JSON.parse(saved?.packed||'[]');
-   if(Array.isArray(data))rows=data;
-  }catch{}
-  return {rows,async save(next){
-   const packed=JSON.stringify(next);
-   if(new TextEncoder().encode(packed).length>350000)return;
-   await request(':commit',{writes:[{update:{name:name+'/'+key,fields:encodeFields({packed})},
-    currentDocument:snapshot?{updateTime:snapshot.updateTime}:{exists:false}}]});
-  }};
- }
- async function summaryScores(){
-  if(source)throw fail('COMM_SOURCE_DENIED',403);
-  const key='communicationScoreViews/ane-v1',at=Date.now();
-  const snapshot=await request('/'+key).catch(()=>undefined);
-  const data=snapshot&&decodeFields(snapshot.fields||{});
-  // Every application mutation marks the view dirty in the same commit.
-  // Bound its age as an additional safeguard for out-of-band maintenance.
-  if(data?.at<=at&&at-data.at<3600000&&typeof data.packed==='string'){
-   try{const rows=JSON.parse(data.packed);if(Array.isArray(rows)&&rows.length===data.count)return rows;}catch{}
-  }
-  const rows=await activityScores();
-  // A title is display-only. Keep free text out of the private scoring projection.
-  const packed=JSON.stringify(rows.map(({title,...score})=>score));
-  if(snapshot!==undefined&&new TextEncoder().encode(packed).length<400000){
-   await request(':commit',{writes:[{update:{name:name+'/'+key,fields:encodeFields({at,packed,count:rows.length})},
-    currentDocument:snapshot?{updateTime:snapshot.updateTime}:{exists:false}}]}).catch(()=>{});
-  }
-  return rows;
- }
  async function historyDue(now,limit){
   if(source||!Number.isSafeInteger(now)||!Number.isSafeInteger(limit)||limit<1||limit>4)throw fail('COMM_INVALID_INPUT');
   const data=await request(':runQuery',{structuredQuery:{
@@ -214,5 +146,5 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   }});
   return data.filter(row=>row.document).map(({document})=>document.name.split('/').at(-1));
  }
- return {get,getAt,getMany,page,activeNotices,eligibleRecipients,activityScores,personalView,summaryScores,monthlyPendingPenalties,historyDue,listUserAppInstallations,transaction,countPublished};
+ return {get,getAt,getMany,page,activeNotices,eligibleRecipients,...archiveReader?.({page,request,source}),historyDue,listUserAppInstallations,transaction,countPublished};
 }

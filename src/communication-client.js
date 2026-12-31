@@ -59,7 +59,29 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
   if(!target||auth.currentUser!==source)throw fail('COMM_SESSION_INVALID');
   return {source,target,ff};
  }
- async function performRequest(action,input={}, {activityKind}={}){
+ async function performRequest(action,input={}, {activityKind,activityId}={}){
+  if(!onFb()&&(action==='PENDING_ACTIVITIES'||action==='VERIFY_ACTIVITY')){
+   const user=auth.currentUser,controller=new AbortController();
+   if(!user||!current())throw fail('COMM_SESSION_INVALID');
+   controllers.add(controller);
+   const timer=setTimeout(()=>controller.abort(),45000);
+   try{
+    const {fiControlRequest}=await import('./fi-control-client.js');
+    const sourceTokens={};
+    if(action==='VERIFY_ACTIVITY'){
+     const project=activityKind==='TRAINING'?'FB':activityId==='professional'&&fcProfessionalRegistrationEnabled?'FC':null;
+     if(project){
+      const other=(await projectSession(project,user,current))?.currentUser;
+      if(other)sourceTokens[project]=await other.getIdToken();
+     }
+    }
+    if(auth.currentUser!==user||!current())throw fail('COMM_SESSION_INVALID');
+    const result=await fiControlRequest(action==='PENDING_ACTIVITIES'?'obligation.list':'obligation.check',input,user.uid,{sourceTokens,signal:controller.signal});
+    if(auth.currentUser!==user||!current())throw fail('COMM_SESSION_INVALID');
+    if(action==='PENDING_ACTIVITIES'||result.receiptRequired!==true)return result;
+    // Only the message receipt is authoritative. Recheck it before removing the banner.
+   }finally{clearTimeout(timer);controllers.delete(controller);}
+  }
   if(!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/v1\/communication$/.test(endpoint))throw fail('COMM_CONFIG_REQUIRED');
   const {source,target,ff}=await sessions(),controller=new AbortController();controllers.add(controller);
   const timer=setTimeout(()=>controller.abort(),60000);

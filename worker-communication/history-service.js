@@ -1,31 +1,9 @@
-import {isPhaseOne} from '../communication/phase-one.js';
-import {createHash} from 'node:crypto';
 import {id,fail} from '../communication/domain.js';
 import {historyMessageRow,historyRecipientRow,historyEventRow} from '../communication/history.js';
-import {activityEdition,activityEditionKey,effectiveObligationDueAt,obligationScoreStatus,decemberSurveyReopening,reconcileDecemberSurveyScore} from '../communication/obligations.js';
-export const ACTIVITY_SCORES='communicationActivityScores';
-export const activityScoreId=(uid,activity)=>createHash('sha256').update(JSON.stringify([uid,activityEditionKey(activity)])).digest('hex');
-export async function recordActivityScore(tx,uid,activity,{deadlineAt,completedAt,status,asOf}){
- // FI has already credited each result receipt in FK. Keep the normal late rule only.
- if(isPhaseOne(activity)&&status==='COMPLETED')return;
- const key=activityScoreId(uid,activity),existing=await tx.get(ACTIVITY_SCORES,key);
- const corrected=existing&&reconcileDecemberSurveyScore(existing,asOf);
- const reopening=decemberSurveyReopening(activity,asOf);
- if(existing&&reopening&&corrected.status==='COMPLETED'){
-  if(existing.status!==corrected.status||existing.deadlineAt!==corrected.deadlineAt){
-   const {id:_recordId,...record}=corrected;
-   tx.set(ACTIVITY_SCORES,key,record);
-  }
-  return;
- }
- if(!existing||reopening&&status==='COMPLETED'||!reopening&&existing.status!=='LATE'&&status==='LATE'){
-  tx.set(ACTIVITY_SCORES,key,{uid,kind:activity.kind,activityId:activity.id,edition:activityEdition(activity),title:activity.title,
-   deadlineAt,completedAt,status,...(reopening&&deadlineAt!==reopening.dueAt?{deadlineAdjusted:true}:{})});
- }
-}
+import {decemberSurveyReopening,effectiveObligationDueAt,obligationScoreStatus} from '../communication/obligations.js';
 const exactId=input=>{if(!input||Object.keys(input).length!==1)throw fail('COMM_INVALID_INPUT');return id(input.id);};
 const pending=(messageId)=>({messageId,events:[],lease:null,done:false});
-export function createCommunicationHistory({store,drive,pushQueue,notifyReceipt,now=Date.now,year=2026,uuid=()=>crypto.randomUUID()}={}){
+export function createCommunicationHistory({store,drive,pushQueue,notifyReceipt,onCompletion,now=Date.now,year=2026,uuid=()=>crypto.randomUUID()}={}){
  if(!store?.transaction||!drive?.write||!Number.isSafeInteger(year))throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
  const send=async messageId=>{try{await pushQueue.send({kind:'history',messageId});return true;}catch{return false;}};
  const nextCounter=async tx=>await tx.get('communicationHistoryState',String(year))||{year,nextMessageRow:2,nextRecipientRow:2,nextEventRow:2};
@@ -60,7 +38,7 @@ export function createCommunicationHistory({store,drive,pushQueue,notifyReceipt,
       person.late=true;
       person.deadlineAtCompletion=deadlineAt;
      }
-     if(!notifyReceipt)await recordActivityScore(tx,uid,activity,{deadlineAt,completedAt:person.completedAt,status,asOf:person.confirmedAt});
+     if(onCompletion)await onCompletion(tx,uid,activity,{deadlineAt,completedAt:person.completedAt,status,asOf:person.confirmedAt});
     }
    }
    const work=job?.done===true?pending(key):job||pending(key);if(work.events.length>=500)throw fail('COMM_HISTORY_CAPACITY',409);

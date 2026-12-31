@@ -261,7 +261,7 @@ export function mountCommunicationObligationBanner({client,uid,invitationOwner,c
     for(const item of missing){
      if(!alive()||!activityAvailable(item.activity))continue;
      try{
-      const receipt=await client.request('VERIFY_ACTIVITY',{id:item.id},{activityKind:item.activity.kind});
+      const receipt=await client.request('VERIFY_ACTIVITY',{id:item.id},{activityKind:item.activity.kind,...(item.activity.id==='professional'?{activityId:item.activity.id}:{})});
       if(!alive())return;
       if(!activityAvailable(item.activity))continue;
       confirmedClock(receipt.serverNow);

@@ -6,8 +6,8 @@ import {sharedStatus,resetAneReads} from '../src/ane-reads.js';
 import {homeFirstPhases} from '../src/ane-indicators.js';
 import {advise} from '../worker-fi-control/luna.js';
 import {advisorControl} from '../worker-fi-control/ane-usage.js';
-import {ownSummary} from '../worker-communication/ane-summary.js';
-import {createStore,encodeFields} from '../worker-communication/store.js';
+import {ownSummary} from './helpers/legacy-ranking.js';
+import {createStore} from '../worker-communication/store.js';
 import {activityFromRanking} from '../src/functional-total-performance.js';
 import {rankGroup} from '../src/functional-activity-ranking.js';
 
@@ -86,30 +86,13 @@ for(const group of ['team','resident','substitute'])test('ANE · paridade com cl
  assert.equal(ownSummary(native,people,group,'c',now).unconfirmed,true);
  assert.equal(ownSummary(native,people,group,'a',now+900000).unconfirmed,true);
 });
-test('ANE · projeção compartilhada relê após alteração e não muda a lista original',async()=>{
- let cache=null,queries=0;
- const store=createStore({getToken:async()=>'synthetic',fetchImpl:async(url,options)=>{
-  const body=JSON.parse(options.body||'{}');
-  if(url.endsWith(':beginTransaction'))return Response.json({transaction:'mock'});
-  if(url.endsWith(':commit')){
-   const update=body.writes.at(-1).update;
-   assert.match(update.name,/communicationScoreViews/);cache={...update,updateTime:'v1'};return Response.json({});
-  }
-  if(url.endsWith(':runQuery')){
-   queries++;return Response.json([{document:{fields:encodeFields({uid:'abc',title:'t'})}}]);
-  }
-  return cache?Response.json(cache):new Response(null,{status:404});
- }});
- assert.equal((await store.summaryScores())[0].uid,'abc');
- assert.deepEqual(await store.summaryScores(),[{uid:'abc'}]);
- assert.equal(queries,1);
- await store.transaction(tx=>tx.delete('communicationActivityScores','abc'));
- await store.summaryScores();assert.equal(queries,2);
- await store.activityScores();assert.equal(queries,3);
+test('FF no longer exposes score views or monthly queries',()=>{
+ const store=createStore({fetchImpl:()=>assert.fail('no score reads')});
+ for(const name of ['activityScores','personalView','summaryScores','monthlyPendingPenalties'])assert.equal(store[name],undefined);
 });
 
 import {communicationMemory} from './helpers/communication-history-memory.js';
-import {createCommunicationService} from '../worker-communication/service.js';
+import {createCommunicationService} from './helpers/legacy-ranking.js';
 test('ANE · resumo autenticado não admite outro usuário ou grupo e não retorna a equipe',async()=>{
  const store=communicationMemory(),now=Date.now();
  const actor={uid:'ff-1',faUid:'one',email:'one@example.test',emailVerified:true};

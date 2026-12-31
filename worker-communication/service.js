@@ -1,20 +1,18 @@
 import {usageLane,reserves,economyLevel} from '../src/communication-usage.js';
-import {personalRows} from './ane-summary.js';
-import {participation,canSeeActivityScore,privateActivityScore,exemptFromObligations} from '../src/activity-eligibility.js';
+import {participation,exemptFromObligations} from '../src/activity-eligibility.js';
 import {localDateKey} from '../src/schedule-date.js';
 import {createHash} from 'node:crypto';
 import {FF,adminIdentity,activeProfile,id,text,fail,validateMessage,isCurrentMessage,matches,PAGE_SIZE,BATCH_SIZE,CATEGORIES,safePreview,automaticNoticePreview,BUILTIN_GROUPS} from '../communication/domain.js';
 import {assignedInstitutionalGroup} from '../src/institutional-group.js';
 import {communicationSenderRole,operationalNoticeIdentity,urgentNoticeInput,RELEASE_NOTICE,scheduleReleaseIdentity} from '../src/communication-operational-notices.js';
 import {COMMUNICATION_LIMITS,communicationUsagePeriod} from '../src/communication-usage.js';
-import {isObligationBannerExempt,isSystemOwnerEmail,participantDisplayName} from '../src/system-account-exclusions.js';
+import {isObligationBannerExempt,isSystemOwnerEmail} from '../src/system-account-exclusions.js';
 import {createObligationService} from './obligation-service.js';
-import {monthlyPendingScoreRows} from './monthly-pending-penalties.js';
-import {OBLIGATION_HOUR,effectiveObligationDueAt,sameObligation,validObligationHours,validateObligation,reconcileDecemberSurveyScore} from '../communication/obligations.js';
+import {OBLIGATION_HOUR,effectiveObligationDueAt,sameObligation,validObligationHours,validateObligation} from '../communication/obligations.js';
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const counters=()=>({published:0,sent:0,devices:0,accepted:0,failed:0,unknown:0,categories:{}});
 const actorData=a=>({uid:a.uid,sourceUid:a.sourceUid,email:a.email});
-export function createCommunicationService({store,fa,scheduleSource=fa,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readNative,readParticipation=async()=>({}),now=Date.now,uuid=()=>crypto.randomUUID()}){
+export function createCommunicationService({store,fa,scheduleSource=fa,send,recipientEnabled,pushQueue,history,historyDrive,activitySource,readPending,readParticipation=async()=>({}),now=Date.now,uuid=()=>crypto.randomUUID()}){
  const audit=(tx,a,action,subject,detail={})=>tx.create('communicationAuditLogs',uuid(),{...actorData(a),at:now(),action,subject,detail});
  const admin=a=>{if(!adminIdentity(a))throw fail('COMM_FORBIDDEN',403);};
  const profile=async(uid,email)=>{
@@ -22,7 +20,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const p=rows[0];if(rows.length!==1||!activeProfile(p)||typeof p.uid!=='string'||p.uid!==p.id||p.email!==email||p.ffUid&&p.ffUid!==uid)throw fail('COMM_FORBIDDEN',403);
   return p;
  };
- const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','ACTIVITY_SCORECARD','ACTIVITY_RANKING','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
+ const readActions=new Set(['BOOTSTRAP','INBOX','MESSAGE','SENT_MESSAGES','SENT_DETAIL','PENDING_ACTIVITIES','REGISTRATION_INVITATION','MESSAGES','GROUPS','HISTORY','DIRECTORY','PUSH_DEVICE_DIRECTORY','PUSH_TEAM_STATUS','METRICS','SETTINGS','AREAS','AUDIT','IMPORT_SOURCE','USAGE']);
  const quota=(code,used,limit,resetsAt)=>Object.assign(fail(code,429),{used,limit,...(resetsAt?{resetsAt}:{})});
  async function admit(a,action){
   const {day,resetsAt}=communicationUsagePeriod(now()),minute=Math.floor(now()/60000),key=digest(a.uid);
@@ -568,24 +566,15 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   }catch(error){await store.transaction(async tx=>{const receipt=await tx.get('communicationPushDeliveries',receiptId);if(receipt?.status==='processing')tx.set('communicationPushDeliveries',receiptId,{...receipt,status:'retry'});}).catch(()=>{});throw error;}
  }
  async function consumePush(input,options){if(input?.kind==='history'){if(!history)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);return history.consume(input);}if(typeof input?.dispatchId==='string'&&!input.dispatchId.startsWith('release-'))return {done:true};if(!pushQueue)throw fail('COMM_PUSH_QUEUE_UNAVAILABLE',503);if(input?.kind==='fanout')return queueFanout(input);if(input?.kind==='device')return queueDevice(input,options);throw fail('COMM_INVALID_INPUT');}
- async function activityRows(subjectUid,subjects,summary=false){
-  const asOf=now();
-  const saved=summary&&store.summaryScores?store.summaryScores():store.activityScores(subjectUid);
-  const [scores,overdue,monthly]=await Promise.all([
-   saved,obligations.overdueScores(subjects,asOf),
-   monthlyPendingScoreRows(store,subjectUid,saved)
-  ]);
-  return [...scores.map(({id:_id,...score})=>reconcileDecemberSurveyScore(score,asOf)),...overdue,...monthly];
- }
  return {consumePush,sendChecklistConference,async execute(action,input,a){
   if(!input||Array.isArray(input)||typeof input!=='object')throw fail('COMM_INVALID_INPUT');
-  const regular=new Set(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ','PENDING_ACTIVITIES','ACTIVITY_SCORECARD','ACTIVITY_RANKING','VERIFY_ACTIVITY','REGISTRATION_INVITATION','REGISTER_DEVICE','DISABLE_DEVICE','SCHEDULE_RELEASE_NOTICE']);
+  const regular=new Set(['BOOTSTRAP','INBOX','MESSAGE','MESSAGE_READ','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION','REGISTER_DEVICE','DISABLE_DEVICE','SCHEDULE_RELEASE_NOTICE']);
   if(!regular.has(action))admin(a);
   if(!regular.has(action)&&operationalNoticeIdentity(a)&&!['CREATE_EVENT','DIRECTORY','SAVE_MESSAGE'].includes(action))throw fail('COMM_FORBIDDEN',403);
   if(action==='SENT_MESSAGES'&&!communicationSenderRole(a.email))throw fail('COMM_FORBIDDEN',403);
   // Validate authorization before accessing directory, rate records or messages.
   const ownProfile=await profile(a.uid,a.email);a={...a,sourceUid:ownProfile.uid};
-  const scoreAdmin=adminIdentity(a)&&a.email==='wx2064@gmail.com'&&a.faUid===ownProfile.uid;
+  if(action==='PENDING_ACTIVITIES'&&readPending&&Object.keys(input).length===0)return readPending(a.sourceUid);
   if(isObligationBannerExempt(a.email)){
    if(action==='PENDING_ACTIVITIES'&&Object.keys(input).length===0)return {items:[],serverNow:now()};
    if(['VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action))throw fail('COMM_FORBIDDEN',403);
@@ -597,67 +586,6 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
    return obligations.execute(action,input,a);
   }
   const economy=await admit(a,action);
-  if(action==='ACTIVITY_SCORECARD'){
-   if(!Object.keys(input).every(key=>key==='subjectUid'))throw fail('COMM_INVALID_INPUT');
-   let subject=ownProfile;
-   if(Object.hasOwn(input,'subjectUid')){
-    admin(a);
-    subject=await store.get('users',id(input.subjectUid));
-    if(subject?.uid!==input.subjectUid)throw fail('COMM_FORBIDDEN',403);
-   }
-   if(!isEffective(subject)||!canSeeActivityScore(subject.uid,ownProfile.uid,scoreAdmin))throw fail('COMM_FORBIDDEN',403);
-   if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
-   const rule=participation(subject.uid,await readParticipation());
-   const items=rule.disabled||rule.optional?[]:await activityRows(subject.uid,Promise.resolve([subject.uid]));
-   return {uid:subject.uid,items:items.map(({uid:_uid,...score})=>score)};
-  }
-  if(action==='ACTIVITY_RANKING'){
-   const personal=input.personal===true;
-   if(Object.keys(input).some(key=>key!=='group'&&!(personal&&(key==='personal'||key==='refresh'&&input.refresh===true)))||
-      (input.group!==undefined&&!['team','resident','substitute'].includes(input.group)))throw fail('COMM_INVALID_INPUT');
-   if(!obligations)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);
-   const group=ownProfile.institutionalGroup;
-   const groups=group==='team'?['team','resident','substitute']:
-     ['resident','substitute'].includes(group)?[group]:[];
-   if(!groups.length||(input.group&&!groups.includes(input.group)))throw fail('COMM_FORBIDDEN',403);
-   const policy=await readParticipation();
-   if(personal&&(!readNative||ownProfile.uid!==a.faUid||group!==input.group||participation(ownProfile.uid,policy).disabled||isSystemOwnerEmail(a.email)))throw fail('COMM_FORBIDDEN',403);
-   // Authorization precedes every lookup. Cache only the private numeric view.
-   const stamp=personal?digest(JSON.stringify(policy)):'';
-   const at=now();
-   const view=personal&&store.personalView?await store.personalView().catch(()=>null):null;
-   const day=personal?localDateKey(at):'';
-   const current=row=>row?.policy===stamp&&row.updatedAt<=at&&at-row.updatedAt<300000&&
-    row.confirmedAt<=at&&at-row.confirmedAt<900000&&row.until>at&&row.day===day;
-   const own=rows=>rows.find(row=>row.uid===ownProfile.uid&&row.group===group);
-   const response=({uid,group,points,maximum,cutoff,confirmedAt,percentage,updatedAt})=>
-    ({uid,group,points,maximum,cutoff,confirmedAt,percentage,updatedAt});
-   const cached=view&&!input.refresh&&own(view.rows.filter(current));
-   // Revalidate FA profile, App Check, group and source revision before reusing points.
-   const verified=cached?await readNative(group,cached.confirmedAt):null;
-   if(verified?.code==='ANE_CURRENT'&&verified.uid===ownProfile.uid&&verified.group===group&&verified.cutoff===cached.cutoff)return response(cached);
-   const visibleGroups=input.group?[input.group]:groups;
-   const list=Promise.all(visibleGroups.map(group=>store.eligibleRecipients(group))).then(groups=>groups.flat())
-    .then(profiles=>profiles.filter(row=>row.uid===row.id&&canSeeActivityScore(row.uid,ownProfile.uid,scoreAdmin&&!personal)&&!participation(row.uid,policy).disabled&&!isSystemOwnerEmail(row.email)&&visibleGroups.includes(row.institutionalGroup)));
-   const [people,items,native]=await Promise.all([list,activityRows(undefined,list.then(rows=>rows.map(row=>row.uid)),personal),
-    personal?(verified?.code==='FK_ACTIVITY_RANKING'?verified:readNative(group)):null]);
-   const entries=new Map(people.map(row=>[row.uid,{uid:row.uid,name:participantDisplayName(row.email,row.displayName?.trim()||'Nome não cadastrado'),
-    institutionalGroup:row.institutionalGroup,items:[]}]));
-   for(const {uid,...score} of items)if(!participation(uid,policy).optional)entries.get(uid)?.items.push(score);
-   if(personal){
-    const isolated=privateActivityScore(ownProfile.uid);
-    const rows=personalRows(native,[...entries.values()],group,ownProfile.uid,now(),isolated);
-    const selected=own(rows);
-    if(!selected)return {unconfirmed:true};
-    if(view){
-     const keep=view.rows.filter(row=>current(row)&&!rows.some(fresh=>fresh.uid===row.uid));
-     const until=native.rankingMonitor.checkedAt+7200000;
-     await view.save([...keep,...rows.map(row=>({...row,until,policy:stamp,day}))]).catch(()=>{});
-    }
-    return response(selected);
-   }
-   return {people:[...entries.values()]};
-  }
   if(['PREVIEW_ACTIVITY','CREATE_ACTIVITY','CANCEL_ACTIVITY','UPDATE_ACTIVITY_DEADLINE','PENDING_ACTIVITIES','VERIFY_ACTIVITY','REGISTRATION_INVITATION'].includes(action)){
    if(action==='PENDING_ACTIVITIES'&&!history&&Object.keys(input).length===0)return {items:[],serverNow:now()};
    if(!history||!activitySource)throw fail('COMM_HISTORY_CONFIG_REQUIRED',503);

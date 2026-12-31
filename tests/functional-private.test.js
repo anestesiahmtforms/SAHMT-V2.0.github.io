@@ -15,7 +15,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),contents:`
  export {rankGroup,renderActivityRanking,renderRankingActivityDetails} from './src/functional-activity-ranking.js';
  export {gradeGroup} from './worker-fi-control/indicator-engagement.js';
  export {readActivity} from './worker-fi-control/activity-reading.js';
- export {createCommunicationService} from './worker-communication/service.js';
+ export {createCommunicationService} from './tests/helpers/legacy-ranking.js';
 `},bundle:true,write:false,platform:'node',format:'cjs',define:{'import.meta.env':'{}'},plugins:[{name:'synthetic',setup(build){
  build.onLoad({filter:/activity-eligibility\.js$/},({path})=>({contents:readFileSync(path,'utf8')
   .replace(/voluntaryProfiles=new Set\(.*\)/,'voluntaryProfiles=new Set('+JSON.stringify(keys)+')')}));

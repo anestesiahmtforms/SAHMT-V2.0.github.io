@@ -1,8 +1,8 @@
 import {collection,initial,version as pinned,applyReceipt,combine} from '../worker-fi-control/receipt-ledger.js';
 import {firebaseCliAccountToken as token} from './lib/firebase-cli-account-token.js';
-import {createStore} from '../worker-communication/store.js';
-import {readOverdueObligationScores} from '../worker-communication/obligation-service.js';
-import {monthlyPendingScoreRows} from '../worker-communication/monthly-pending-penalties.js';
+import {createStore} from './lib/ff-legacy-read.js';
+import {readOverdueObligationScores} from '../worker-fi-control/overdue.js';
+import {monthlyPendingScoreRows} from '../worker-fi-control/monthly-pending-penalties.js';
 import {createFiStore,FI_PROJECTS} from '../worker-fi-control/store.js';
 import {readPolicy} from '../worker-fi-control/participation.js';
 import {activityStore,readActivity} from '../worker-fi-control/activity-reading.js';
