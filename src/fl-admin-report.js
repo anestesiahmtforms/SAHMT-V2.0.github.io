@@ -41,11 +41,29 @@ export function openFlReport({shadow,uid,signal,current,back,load=read}){
   if(high.length)add(intro,'div','Atenção em '+high.join(', ')+'.','warning');
   add(intro,'small','A cota de 50.000 leituras é individual. As amostras do app são parciais e não se somam ao Google. Os horários podem diferir.');
   add(intro,'small','O aviso de proteção indica o nível sugerido na coleta. Consultas agrupadas são pedidos duplicados evitados no app.');
+  const links=data.links;
+  if(links){
+   add(intro,'strong','Conexões de FA a FK · '+links.date.split('-').reverse().join('/'));
+   for(const source of ['fl','remote']){
+    const x=links[source];
+    add(intro,'small',x?x.source+' · '+time(x.at)+' · '+(x.total-x.failed.length)+' de '+x.total+' endereços responderam'+(x.failed.length?' · Falhas em '+x.failed.join(', '):''):(source==='fl'?'FL':'CODEX')+' · Teste de rede ainda indisponível');
+   }
+   add(intro,'small','O teste de rede verifica se houve resposta HTTP, inclusive de erro. As interrupções reais aparecem nas métricas do Cloudflare.');
+  }
   for(const row of data.rows){
-   if(data.onlyFF&&row.alias!=='FF')continue;
+   if(data.onlyFF&&!links?.rows?.[row.alias]&&row.alias!=='FF')continue;
    const {alias,official:o,partial:p,level}=row;
    const card=add(main,'article','',level>=2?'high':'');
    add(card,'h3',alias+' · '+names[alias.charCodeAt(1)-65]);
+   const link=links?.rows?.[alias];
+   if(link){
+    const metric=link.cloud,prev=links.prior?.[alias]?.cloud;
+    add(card,'strong','Conexões · '+links.date.split('-').reverse().join('/'));
+    if(metric){
+     add(card,'div','Cloudflare · '+number(metric.interrupted)+' desconexões em '+number(metric.total)+' chamadas ('+number(metric.percent)+'%)');
+     if(prev)add(card,'small','Ciclo anterior · '+number(prev.percent)+'%');
+    }else add(card,'small',link.state==='empty'?'Sem chamadas registradas':link.state==='pending'?'Aguardando autorização do Analytics':'Métrica oficial indisponível');
+   }
    if(alias==='FF'&&data.ffDaily){
     const f=data.ffDaily;
     add(card,'strong','Conexões · ciclo de '+f.date.split('-').reverse().join('/'));

@@ -1,4 +1,5 @@
 import {createFiActorVerifier} from '../worker-fi-control/identity.js';
+import {connections,station,details,network} from './connections.js';
 import {cloudFF,closeFF,dailyFF,officialFF,periods} from './ff-daily.js';
 import {DurableObject} from 'cloudflare:workers';
 import {valid,merge,summary,ids,cycle} from './core.js';
@@ -43,12 +44,17 @@ const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Ca
 export default {
  async scheduled(event,env){
   const now=event.scheduledTime;
-  await consolidate(now,env);
+  const slot=new Date(now).toISOString().slice(11,16);
+  const jobs=[consolidate(now,env)];
+  if(slot==='09:22'||slot==='10:22')jobs.push(connections(env,now));
+  if(slot==='09:37')jobs.push(network(env,now));
+  await Promise.all(jobs);
   // Consolidate the closed quota day using existing slots.
   if(new Date(now).toISOString().slice(11,16)==='09:07')await closeFF(now,env,bucket(env));
  },
  async fetch(req,env){
   const path=new URL(req.url).pathname;
+  if(['/codex','/codex/check','/codex/sample'].includes(path))return station(req,env,path);
   if(path==='/admin/report'){
    if(req.headers.get('Origin')!==origin)return json({},403);
    const cors={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Authorization, X-Firebase-AppCheck',Vary:'Origin'};
@@ -61,9 +67,11 @@ export default {
     if(actor.profile.role!=='administrador_app'&&actor.profile.permissions?.admin!==true)return json({},403,cors);
     const data=await env.AUDIT.get(date?'daily:'+date:'report','json');
     const ff=await dailyFF(env,Date.now(),date).catch(()=>null);
+    const links=await details(env,date||ff?.date||periods(Date.now())[0]?.date).catch(()=>null);
+    if(data)data.links=links;
     if(!data&&ff){
      const at=cycle(Date.parse(ff.date+'T12:00:00Z'))[1]-1;
-     return json({at,ffDaily:ff,onlyFF:true,rows:ids.map(alias=>({alias}))},200,cors);
+     return json({at,links,ffDaily:ff,onlyFF:true,rows:ids.map(alias=>({alias}))},200,cors);
     }
     if(data&&ff)data.ffDaily=ff;
     return json(data,data?200:404,cors);
@@ -96,6 +104,15 @@ export default {
    }))return json({},400);
    await env.AUDIT.put('official',JSON.stringify(data),{expirationTtl:90000});
    return json(await consolidate(now,env,data));
+  }
+  if(req.method==='POST'&&path==='/connections')return json(await connections(env,Date.now()));
+  if(req.method==='POST'&&path==='/network')return json(await network(env,Date.now()));
+  if(req.method==='GET'&&path==='/connections')return json(await details(env,periods(Date.now())[0]?.date));
+  if(req.method==='POST'&&path==='/pair-codex'){
+   const hash=await req.text();
+   if(!/^[a-f0-9]{64}$/.test(hash))return json({},400);
+   await env.AUDIT.put('codex-device',hash);
+   return json({paired:true});
   }
   if(req.method==='POST'&&path==='/ff-check'){
    const period=periods(Date.now())[0];

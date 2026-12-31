@@ -34,9 +34,9 @@ export function periods(now){
  }
  return list;
 }
-export async function cloudFF({start,end},token){
+export async function cloudFF({start,end},token,account='7c4c3dcb7472c5daa58620efd358dfb1',worker='sahmt-ff-comunicacao'){
  if(!token)return null;
- const query='{viewer{accounts(filter:{accountTag:"7c4c3dcb7472c5daa58620efd358dfb1"}){workersInvocationsAdaptive(limit:100,filter:{scriptName:"sahmt-ff-comunicacao",eventType:"fetch",datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(end)+'"}){dimensions{status} sum{requests}}}}}';
+ const query='{viewer{accounts(filter:{accountTag:"'+account+'"}){workersInvocationsAdaptive(limit:100,filter:{scriptName:"'+worker+'",eventType:"fetch",datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(end)+'"}){dimensions{status} sum{requests}}}}}';
  const response=await fetch('https://api.cloudflare.com/client/v4/graphql',{
   method:'POST',redirect:'manual',signal:AbortSignal.timeout(12000),
   headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({query})
@@ -51,7 +51,7 @@ export async function cloudFF({start,end},token){
   total+=count;
   if(row.dimensions.status==='clientDisconnected')interrupted+=count;
  }
- return ratio(total,interrupted);
+ return total===0&&worker!=='sahmt-ff-comunicacao'?{total:0,interrupted:0,percent:null}:ratio(total,interrupted);
 }
 export async function closeFF(now,env,bucket){
  const period=periods(now)[0];if(!period)return;
