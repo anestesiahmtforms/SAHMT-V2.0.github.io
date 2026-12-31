@@ -16,7 +16,7 @@ test('ANE aguarda rodapé, ordena, adia, confirma e recupera pendências',async(
     await page.addScriptTag({content:bundle.outputFiles[0].text});
    }
    await page.evaluate(()=>{
-    Ane.mountLuna({uid:'one',mode:'team',route:'home',active:()=>true,available:()=>true,request:async()=>({items:[]})});
+    Ane.mountLuna({uid:'one',mode:'team',route:'home',active:()=>true,available:()=>true,search:async()=>[],personal:()=>({items:[]}),request:async()=>({items:[]})});
     const items=['ALL','GROUP','USER','ALL','ALL'].map((audienceType,i)=>({
      id:String(i%4),title:'Aviso '+i,audienceType,priority:i===3?'URGENT':'NORMAL',message:'Mensagem',publishAt:1
     }));
@@ -48,6 +48,12 @@ test('ANE aguarda rodapé, ordena, adia, confirma e recupera pendências',async(
    assert.deepEqual(await page.evaluate(()=>window.reads),['2','1','0']);
    assert.equal(await title.count(),0);
    await page.locator('#mascot').click();
+   const buttons=await page.locator('#actions button:visible').evaluateAll(nodes=>nodes.map(b=>({
+    id:b.id,height:b.offsetHeight,width:b.offsetWidth,fill:getComputedStyle(b).backgroundColor
+   })));
+   assert.deepEqual(buttons.map(b=>b.id),['communications','status','search','more']);
+   assert.ok(buttons.every(b=>b.height>=36&&b.height<=40&&b.width<=240&&b.fill.startsWith('rgba(')));
+   assert.equal(new Set(buttons.map(b=>b.fill)).size,4);
    await page.locator('#communications').click();
    assert.equal(await title.innerText(),'Aviso 3');
    await page.close();
@@ -86,5 +92,28 @@ test('ANE prioriza pendências confirmadas na abertura e libera os avisos ao fec
   await notice.waitFor();
   await page.evaluate(()=>{window.tasks=[];window.dispatchEvent(new Event('sahmt-deadlines-changed'));});
   assert.equal(await bubble.count(),0);
+ }finally{await browser.close();}
+});
+
+test('ANE opens the inbox directly without a Home shortcut, including when tips are off',async()=>{
+ const browser=await chromium.launch();
+ try{
+  const bundle=await build({entryPoints:['src/luna.js'],bundle:true,format:'iife',globalName:'Ane',write:false,logLevel:'silent'});
+  for(const enabled of [true,false]){
+   const page=await browser.newPage({viewport:{width:320,height:568}});
+   page.setDefaultTimeout(3500);
+   await page.setContent('<div data-comm-home-notices data-unread="true"></div>');
+   await page.addScriptTag({content:bundle.outputFiles[0].text});
+   await page.evaluate(on=>{
+    window.opens=0;
+    Ane.mountLuna({uid:'test',mode:'team',route:'home',active:()=>true,available:()=>on,openInbox:()=>window.opens++});
+   },enabled);
+   await page.locator('#mascot').click();
+   assert.equal(await page.locator('#communications').textContent(),'Mensagens recebidas');
+   assert.equal(await page.locator('#mascot').getAttribute('data-messages'),'•');
+   await page.locator('#communications').click();
+   assert.equal(await page.evaluate(()=>window.opens),1);
+   await page.close();
+  }
  }finally{await browser.close();}
 });

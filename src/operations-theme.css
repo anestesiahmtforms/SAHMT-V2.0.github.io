@@ -121,8 +121,7 @@
     box-shadow:0 16px 48px #001a3633,inset 0 1px white;
   }
   /* No menu inicial os alertas de ocorrência e as chaves têm prioridade. */
-  .app-shell--home .module-grid .module-card:not([data-gra-stage],[data-folder-state=inactive],:disabled),
-  .app-shell--home .modules-section .comm-inbox-shortcut {
+  .app-shell--home .module-grid .module-card:not([data-gra-stage],[data-folder-state=inactive],:disabled) {
     --folder-background:var(--gov-tile);
     --folder-text:#113953;
     --folder-border:#a3c9e2;
@@ -130,8 +129,7 @@
     border:1px solid #a3c9e2!important;
     color:#113953;
   }
-  .app-shell--home .module-grid .module-card:nth-child(n),
-  .app-shell--home .modules-section .comm-inbox-shortcut {
+  .app-shell--home .module-grid .module-card:nth-child(n) {
     border-radius:16px;
     box-shadow:var(--gov-tile-shadow)!important;
     text-shadow:none;
@@ -149,12 +147,6 @@
     border:1px solid #00000060;
     filter:invert(1);
     box-shadow:none;
-  }
-  .app-shell--home .modules-section .comm-inbox-shortcut__icon {
-    color:white;
-    border:1px solid #ffffff80;
-    background:var(--gov-symbol);
-    box-shadow:0 3px 6px #0b385824;
   }
   .app-shell--home .module-grid .module-card .arrow,
   .app-shell--occurrences .occurrence-module .occurrence-group__arrow {

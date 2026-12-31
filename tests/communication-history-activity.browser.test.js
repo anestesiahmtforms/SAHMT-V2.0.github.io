@@ -168,11 +168,11 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
    assert.equal(await unread.getAttribute('data-read-state'),'read');
   });
 
-  await t.test('a Home mantém o botão vermelho até abrir as duas mensagens amarelas',async()=>{
+  await t.test('ANE mantém o indicador de não lidas até abrir as duas mensagens amarelas',async()=>{
    await page.goto(url+'?common&unread');
-   const shortcut=page.locator('.comm-inbox-shortcut');
-   await page.locator('.comm-inbox-shortcut[data-unread="true"]').waitFor();
-   assert.equal(await shortcut.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(169, 29, 45)');
+   const shortcut=page.locator('#communications');
+   await page.locator('#mascot[data-messages]').click();
+   assert.match(await shortcut.getAttribute('aria-label'),/não lidas/);
    await shortcut.click();
    const latest=page.locator('[data-message-id="user-one"]'),older=page.locator('[data-message-id="user-two"]');
    await latest.waitFor();
@@ -181,12 +181,13 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
    await latest.getByText('Lida',{exact:true}).waitFor();
    assert.equal(await latest.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(227, 244, 230)');
    await open('VOLTAR PARA HOME');
-   await page.locator('.comm-inbox-shortcut[data-unread="true"]').waitFor();
+   await page.locator('#mascot[data-messages]').click();
    await shortcut.click();
    await older.locator('summary').click();
    await older.getByText('Lida',{exact:true}).waitFor();
    await open('VOLTAR PARA HOME');
-   await page.locator('.comm-inbox-shortcut[data-unread="false"]').waitFor();
+   await page.locator('[data-comm-home-notices][data-unread="false"]').waitFor({state:'attached'});
+   await page.locator('#mascot:not([data-messages])').waitFor();
   });
   assert.deepEqual(errors,[]);
  }finally{await page.close();await browser.close();await server.close();}

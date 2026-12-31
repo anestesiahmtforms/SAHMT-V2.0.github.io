@@ -194,10 +194,32 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #bubble[data-search] #activity-body,#bubble[data-search] #actions,#bubble[data-search] #admin{display:none}
 
 #bubble[data-menu] #activity-body,#bubble[data-menu] #admin{display:none}
-#bubble[data-menu] #actions{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-top:6px}
+#bubble[data-menu]{
+ max-width:254px;padding:8px;border-radius:21px;background:rgba(241,250,255,.26);
+ border:1px solid #a2e7ffbf;box-shadow:0 4px 14px #082e4926;
+ -webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)
+}
+#bubble[data-menu]+#tail{fill:rgba(241,250,255,.26);stroke:#a2e7ffbf}
+#bubble[data-menu] header{min-height:34px;padding:7px 34px;border-radius:13px;font-size:14px;text-align:center;background:linear-gradient(110deg,#103253bd,#006764bd)}
+#bubble[data-menu] #close{top:6px;right:7px;height:38px}
+#bubble[data-menu] #actions{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding-top:6px}
 #bubble #actions #status{background:linear-gradient(115deg,#fff0ac,#ffd356);border:1px solid #c88e13;color:#543400;font-weight:850;box-shadow:0 3px 0 #c79331}
-#bubble[data-menu] #actions button{min-height:46px;font-size:15px;font-weight:800;border-radius:14px}
-#bubble[data-menu] #actions #more{position:static;background:#006962;color:white}
+#bubble[data-menu] #actions button{position:static;min-height:38px;padding:5px 8px;font-size:14px;font-weight:750;border-radius:12px}
+#bubble[data-menu] #actions #communications{--tint:255,139,143;--ink:#470b18;--edge:#ae3247}
+#bubble[data-menu] #actions #status{--tint:255,220,83;--ink:#392300;--edge:#ad7900}
+#bubble[data-menu] #actions #search{--tint:132,211,255;--ink:#062945;--edge:#167aaf}
+#bubble[data-menu] #actions #more{--tint:126,232,174;--ink:#053221;--edge:#13855d}
+#bubble[data-menu] #actions :is(#communications,#status,#search,#more){
+ font-weight:750;background:rgba(var(--tint),.63);color:var(--ink);border:1px solid color-mix(in srgb,var(--edge) 58%,transparent);
+ box-shadow:inset 0 1px #ffffff75,0 1px 2px #05243720;text-shadow:0 1px 2px #ffffff99
+}
+#bubble[data-menu] #actions :is(#communications,#status,#search,#more):is(:hover,:focus-visible,:active){background:rgba(var(--tint),.86)}
+#bubble[data-menu] #actions button:focus-visible{outline:2px solid #0b3451;outline-offset:1px}
+@media(prefers-reduced-transparency:reduce){
+ #bubble[data-menu]{background:#f1faff}
+ #bubble[data-menu] #actions :is(#communications,#status,#search,#more){background:rgb(var(--tint))}
+}
+@media(forced-colors:active){#bubble[data-menu]{background:Canvas}#bubble[data-menu] #actions button{border:1px solid ButtonText;text-shadow:none}}
 #mascot[data-messages]::after{content:attr(data-messages);position:absolute;right:-6px;top:-5px;min-width:20px;padding:3px;border:2px solid white;border-radius:16px;background:#aa3027;color:white;font:700 12px system-ui}
 </style>
 <div id="wrap">
@@ -267,7 +289,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 <div id="personal" hidden></div>
 </div>
 <div id="search-pane" hidden><input type="search" id="search-input" aria-label="Pesquisar no SAHMT" placeholder="Ex. vacina, escala, ocorrência" autocomplete="off" spellcheck="false" maxlength="90"><div role="status" id="search-count"></div><div id="matches"></div></div>
-<div id="actions"><button id="communications" type="button" hidden>Mensagens</button><button type="button" id="search" hidden>Pesquisar no SAHMT</button><button id="status" type="button" hidden>Minhas Pendências</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
+<div id="actions"><button id="communications" type="button" hidden>Mensagens recebidas</button><button id="status" type="button" hidden>Minhas pendências</button><button type="button" id="search" hidden>Pesquisar</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
 <div id="admin" hidden>Assessor para a equipe</div>
 </section>
 <svg id="tail" viewBox="0 0 64 28" aria-hidden="true">

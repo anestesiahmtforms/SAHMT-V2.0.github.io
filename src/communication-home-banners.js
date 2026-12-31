@@ -87,6 +87,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
     if(!inboxShortcut||!active())return;
     setInboxUnread(user.uid,value);
     inboxShortcut.dataset.unread=String(value);
+    if(inboxShortcut===root){document.dispatchEvent(new Event('sahmt-ane-inbox'));return;}
     if(value)inboxShortcut.setAttribute('aria-label','Mensagens recebidas — há mensagens não lidas');
     else inboxShortcut.removeAttribute('aria-label');
   }

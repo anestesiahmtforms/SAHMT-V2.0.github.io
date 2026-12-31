@@ -48,6 +48,7 @@ else if(params.has('survey-toggle')){
 }
 
 else if(params.has('unread')){
+ const {mountLuna}=await import('../../src/luna.js');
  const {mountCommunicationHomeBanners}=await import('../../src/communication-home-banners.js');
  const user={uid:'fixture-unread',email:'person@example.test',emailVerified:true};
  localStorage.setItem('sahmt-communication-push-request-v2:browser:'+user.uid,'confirmed');
@@ -55,13 +56,15 @@ else if(params.has('unread')){
  let cleanup;
  function home(){
   cleanup?.();
-  root.innerHTML='<div data-notices></div><button class="comm-inbox-shortcut">MENSAGENS RECEBIDAS</button>';
-  const shortcut=root.querySelector('.comm-inbox-shortcut');
-  cleanup=mountCommunicationHomeBanners(root.querySelector('[data-notices]'),{client,user,inboxShortcut:shortcut});
-  shortcut.onclick=()=>{
+  root.innerHTML='<div data-comm-home-notices></div>';
+  const notices=root.firstElementChild;
+  const stopBanners=mountCommunicationHomeBanners(notices,{client,user,inboxShortcut:notices});
+  const stopMenu=mountLuna({uid:user.uid,mode:'team',route:'home',active:()=>true,available:()=>true,openInbox:()=>{
+
    cleanup();root.replaceChildren();
    cleanup=mountCommunication(root,{client,appSession:{user},onBack:home});
-  };
+  }});
+  cleanup=()=>{stopMenu();stopBanners();};
  }
  home();
 }

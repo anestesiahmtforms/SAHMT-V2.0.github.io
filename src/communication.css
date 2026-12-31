@@ -253,43 +253,6 @@
   min-height: 0;
 }
 
-.comm-inbox-shortcut {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-.comm-inbox-shortcut__icon {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border: 1px solid #b66612;
-  border-radius: 14px;
-  background: linear-gradient(145deg, #fff0b5, #f2ad48);
-  color: #562b12;
-  box-shadow: 0 2px 5px #562b1238;
-}
-.comm-inbox-shortcut__icon::after {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 10px;
-  height: 10px;
-  border: 2px solid #fff7e3;
-  border-radius: 2px;
-  background: #9b4224;
-  content: '';
-  transform: rotate(45deg) scale(.7);
-  opacity: .85;
-}
-.comm-inbox-shortcut:is(:hover, :focus-visible) .comm-inbox-shortcut__icon {
-  background: linear-gradient(145deg, #fff6d1, #f9c56c);
-  box-shadow: 0 0 0 3px #f6d896;
-}
-
 .communication--sent > .comm-content {
   overflow-y: scroll;
   scrollbar-gutter: stable;
@@ -393,7 +356,6 @@
 .communication--received .comm-card[data-read-state="unread"]{background:#fff1bf;border-color:#c59929}
 .communication--received .comm-card[data-read-state="read"]{background:#e3f4e6;border-color:#699675}
 .comm-received-date .comm-read-state{margin-inline-start:8px;font-weight:800}
-.app-shell .comm-inbox-shortcut[data-unread="true"]{background:#a91d2d!important;border-color:#7f1421!important;color:#fff!important}
 
 .communication--menu [data-community-cards] > span:last-child { min-width:0; white-space:normal; }
 .communication--menu [data-community-cards] small { display:block; margin-top:4px; font-size:.86rem; font-weight:600; color:inherit; text-transform:none; }

@@ -69,7 +69,7 @@ function issueFor(el){
  }
  if(el.closest('.sahmt-year-alert'))return 'year';
 }
-export function mountLuna({uid,mode,route,active,available,controls,search,activitySession,activityScope,returnHome,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,previewAllowed,previewActivity,previewOccurrences}){
+export function mountLuna({uid,mode,route,active,available,controls,openInbox,search,activitySession,activityScope,returnHome,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,previewAllowed,previewActivity,previewOccurrences}){
  const key=uid+'|'+mode;
  if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map(),positions:new Map()});
  const prefs=sessions.get(key);
@@ -85,11 +85,14 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   const messages=find('#communications');
   const syncMessages=()=>{
    const notices=document.querySelector('[data-comm-home-notices]');
-   messages.hidden=!notices;
+   messages.hidden=!notices&&!openInbox;
    const count=Number(notices?.dataset.pending||0);
    if(count)mascot.dataset.messages=String(count);
+   else if(notices?.dataset.unread==='true')mascot.dataset.messages='•';
    else delete mascot.dataset.messages;
-   messages.textContent=count?'Mensagens pendentes ('+count+')':'Mensagens recebidas';
+   messages.textContent='Mensagens recebidas'+(count?' ('+count+')':'');
+   if(!count&&notices?.dataset.unread==='true')messages.setAttribute('aria-label','Mensagens recebidas — há mensagens não lidas');
+   else messages.removeAttribute('aria-label');
   };
   syncMessages();
   document.addEventListener('sahmt-ane-inbox',syncMessages,{signal});
@@ -98,7 +101,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    close();
    const notices=document.querySelector('[data-comm-home-notices]');
    if(Number(notices?.dataset.pending))notices.dispatchEvent(new Event('ane-review'));
-   else document.querySelector('.comm-inbox-shortcut')?.click();
+   else openInbox?.();
   };
  }
  let current,topic,issue,field,query,raf;
@@ -245,7 +248,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
    open:()=>{rememberActivity(row,mine());shownInvitations.clear();row.open();}}))],
   start(){
    close();tone('blue');panel.dataset.queue='';panel.dataset.search='';
-   find('header').textContent='Pesquisar no SAHMT';panel.setAttribute('aria-label','Pesquisa no SAHMT');
+   find('header').textContent='Pesquisar';panel.setAttribute('aria-label','Pesquisa no SAHMT');
    panel.hidden=false;mascot.setAttribute('aria-expanded','true');
   }
  });
@@ -817,7 +820,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   for(let i=dialogs.length-1;i>=0;i--)if(!opened.includes(dialogs[i]))dialogs.splice(i,1);
   for(const d of opened)if(!dialogs.includes(d))dialogs.push(d);
   const parent=dialogs.at(-1)||document.body;
-  const blocked=parent.matches('.required-app-update,[data-obligation],.startup-logo')||(!available()&&!admin);
+  const blocked=parent.matches('.required-app-update,[data-obligation],.startup-logo')||(!available()&&!admin&&!(openInbox&&parent===document.body));
   const analysis=route==='occurrences'&&(parent.matches('.occurrence-followup')||
    !!document.querySelector('[data-occurrence-view="analysis"]:not([hidden])'));
   const heading=parent===document.body?'':parent.querySelector('h1,h2,h3,[role=heading],header')?.textContent||'';
@@ -920,6 +923,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   close();
   const enabled=available();
   panel.dataset.menu='';
+  status.textContent='Minhas pendências';
   panel.setAttribute('aria-label','Menu da ANE');
   tone('blue');find('header').textContent='ANE';
   find('p').replaceChildren();
@@ -927,7 +931,7 @@ export function mountLuna({uid,mode,route,active,available,controls,search,activ
   status.hidden=!enabled||!personal?.();
   review.hidden=true;
   more.hidden=!enabled;
-  if(!enabled){
+  if(!enabled&&(!openInbox||admin)){
    delete panel.dataset.menu;
    find('p').textContent='O assessor está desativado para a equipe.';
   }

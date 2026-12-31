@@ -57,7 +57,8 @@ test('Home keeps full-width entries separated and auxiliary actions reachable',a
   assert.deepEqual(await page.locator('.module-card[data-route]').evaluateAll(bs=>bs.map(b=>b.dataset.route)),['checklist','schedule','labels','occurrences','management-hub']);
   const boxes=await page.locator('.module-card').evaluateAll(bs=>bs.map(b=>{const r=b.getBoundingClientRect();return {y:r.y,width:r.width,height:r.height};}));
   for(let i=0;i<boxes.length;i++){assert.equal(boxes[i].width,boxes[0].width);assert.ok(boxes[i].height>=44);if(i)assert.ok(boxes[i].y>boxes[i-1].y+boxes[i-1].height);}
-  for(const b of await page.locator('.module-card,.comm-inbox-shortcut').all()){await b.scrollIntoViewIfNeeded();const box=await b.boundingBox();assert.ok(box.y>=0&&box.y+box.height<=height,JSON.stringify({width,height,box}));}
+  assert.equal(await page.locator('.comm-inbox-shortcut').count(),0);
+  for(const b of await page.locator('.module-card').all()){await b.scrollIntoViewIfNeeded();const box=await b.boundingBox();assert.ok(box.y>=0&&box.y+box.height<=height,JSON.stringify({width,height,box}));}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.locator('.module-card').first().scrollIntoViewIfNeeded();
   assert.equal(await page.locator('.weekly-fireworks').count(),0);

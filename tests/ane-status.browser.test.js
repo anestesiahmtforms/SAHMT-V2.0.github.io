@@ -27,7 +27,7 @@ for(const engine of [chromium,webkit])test('Minhas Pendências mostra pendência
   });
   const host=page.locator('[data-luna]'),click=id=>host.locator('#'+id).evaluate(b=>b.click());
   await click('mascot');
-  assert.deepEqual(await host.locator('#actions button:visible').allTextContents(),['Pesquisar no SAHMT','Minhas Pendências','Dicas']);
+  assert.deepEqual(await host.locator('#actions button:visible').allTextContents(),['Minhas pendências','Pesquisar','Dicas']);
   assert.equal(await page.evaluate(()=>window.tipCalls),0);
   assert.ok(await host.locator('#activity-body').isHidden());
   await click('more');
