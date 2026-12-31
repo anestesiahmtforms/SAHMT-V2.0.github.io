@@ -34,11 +34,34 @@ export function periods(now){
  }
  return list;
 }
+export async function cloudFF({start,end},token){
+ if(!token)return null;
+ const query='{viewer{accounts(filter:{accountTag:"7c4c3dcb7472c5daa58620efd358dfb1"}){workersInvocationsAdaptive(limit:100,filter:{scriptName:"sahmt-ff-comunicacao",eventType:"fetch",datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(end)+'"}){dimensions{status} sum{requests}}}}}';
+ const response=await fetch('https://api.cloudflare.com/client/v4/graphql',{
+  method:'POST',redirect:'manual',signal:AbortSignal.timeout(12000),
+  headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({query})
+ });
+ if(!response.ok)return null;
+ const data=await response.json(),rows=data.data?.viewer?.accounts?.[0]?.workersInvocationsAdaptive;
+ if(data.errors?.length||!Array.isArray(rows)||rows.length>=100)return null;
+ let total=0,interrupted=0;
+ for(const row of rows){
+  const count=row.sum?.requests;
+  if(!Number.isSafeInteger(count)||count<0||!row.dimensions?.status)return null;
+  total+=count;
+  if(row.dimensions.status==='clientDisconnected')interrupted+=count;
+ }
+ return ratio(total,interrupted);
+}
 export async function closeFF(now,env,bucket){
  const period=periods(now)[0];if(!period)return;
  const {start,end,date}=period;
  const bins=await bucket.read(end-1);
  const report={...period,app:sample(bins,start,end)};
+ if(env.FF_ANALYTICS){
+  report.cloud=await cloudFF(period,env.FF_ANALYTICS).catch(()=>null);
+  if(!report.cloud)console.warn('FF analytics unavailable');
+ }
  await env.AUDIT.put('ff-app:'+date,JSON.stringify(report),{expirationTtl:33*86400});
  return report;
 }
@@ -50,8 +73,8 @@ export async function dailyFF(env,now,date){
  const values=await env.AUDIT.get(keys,{type:'json'});
  const [a,b,c,d]=keys.map(k=>values.get(k));
  if(!a&&!b)return null;
- return {date:label,app:a?.app||null,reads:b?.reads??null,cloud:b?.cloud||null,
-  prior:{app:c?.app?.percent??null,reads:d?.reads??null,cloud:d?.cloud?.percent??null}};
+ return {date:label,app:a?.app||null,reads:b?.reads??null,cloud:a?.cloud||b?.cloud||null,
+  prior:{app:c?.app?.percent??null,reads:d?.reads??null,cloud:c?.cloud?.percent??d?.cloud?.percent??null}};
 }
 export function officialFF(now,data){
  const period=periods(now).find(p=>p.date===data?.date);

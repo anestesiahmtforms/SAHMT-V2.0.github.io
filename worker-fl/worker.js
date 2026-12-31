@@ -1,5 +1,5 @@
 import {createFiActorVerifier} from '../worker-fi-control/identity.js';
-import {closeFF,dailyFF,officialFF,periods} from './ff-daily.js';
+import {cloudFF,closeFF,dailyFF,officialFF,periods} from './ff-daily.js';
 import {DurableObject} from 'cloudflare:workers';
 import {valid,merge,summary,ids,cycle} from './core.js';
 const origin='https://anestesiahmtforms.github.io',minute=60000;
@@ -97,10 +97,14 @@ export default {
    await env.AUDIT.put('official',JSON.stringify(data),{expirationTtl:90000});
    return json(await consolidate(now,env,data));
   }
+  if(req.method==='POST'&&path==='/ff-check'){
+   const period=periods(Date.now())[0];
+   return json({cloud:period?await cloudFF(period,env.FF_ANALYTICS).catch(()=>null):null});
+  }
   if(req.method==='GET'&&path==='/ff-status'){
    const now=Date.now(),days=periods(now).filter(p=>now-p.end>=1800000);
-   const rows=days.length?await env.AUDIT.get(days.map(p=>'ff-official:'+p.date),{type:'json'}):new Map();
-   return json(days.map(p=>({...p,reads:rows.get('ff-official:'+p.date)?.reads??null,cloud:rows.get('ff-official:'+p.date)?.cloud??null})));
+   const rows=days.length?await env.AUDIT.get(days.flatMap(p=>['ff-official:'+p.date,'ff-app:'+p.date]),{type:'json'}):new Map();
+   return json(days.map(p=>({...p,reads:rows.get('ff-official:'+p.date)?.reads??null,cloud:rows.get('ff-app:'+p.date)?.cloud??rows.get('ff-official:'+p.date)?.cloud??null})));
   }
   if(req.method==='POST'&&path==='/ff-official'){
    const row=officialFF(Date.now(),await req.json().catch(()=>null));
