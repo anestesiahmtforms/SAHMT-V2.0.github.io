@@ -1,3 +1,4 @@
+import {publishTransaction} from './fd-publication.js';
 import {questions,themes} from '../src/modules/satisfacao-cliente/survey-fields.js';
 import {isValidDateKey} from '../src/schedule-date.js';
 import {validateQuestion} from './indicator-question.js';
@@ -116,13 +117,14 @@ export async function customerData({actor,admin,input,fk,plans,people,member,gua
  }catch(e){usage??=e.usage;fail('FI_AI_UNAVAILABLE',503);}
  finally{await ai.budget.settle(ticket,usage);}
  await guard.recheck?.();
- return fk.transaction(async tx=>{
+ return publishTransaction(fk,async(tx,stage)=>{
   const pair=await tx.getMany([...keys,report]);
   check(pair);
   if(pair[1]||pair[2])stale();
   const stamp={period,revision,createdAt:clock(),createdBy:actor.uid};
-  tx.create(...report,{...stamp,body:JSON.stringify(blocks)});
-  tx.create(...state(period),{...stamp,enabled:true,version:1,manager:current?.manager||null,actions:[],comments:[],phaseQuestion,
+  const edition={...stamp,body:JSON.stringify(blocks)};
+  tx.create(...report,edition);
+  tx.create(...state(period),{...stamp,fdDigest:stage(edition),enabled:true,version:1,manager:current?.manager||null,actions:[],comments:[],phaseQuestion,
    masterCycle:{completed:0,seen:0,suggestions:0,diagnosis,personalPrompt},customerStats:stats});
   return {published:true};
  });

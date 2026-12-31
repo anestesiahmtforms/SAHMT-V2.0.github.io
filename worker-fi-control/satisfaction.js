@@ -6,7 +6,6 @@ import {quarterlyActions,quarterlyRequest,quarterOpen} from './quarterly-indicat
 import {planningActions,planningRequest,plans} from './indicator-planning.js';
 import {createHash} from 'node:crypto';
 import {publishedReport} from './fd-reports.js';
-import {releases} from './fd-manifest.js';
 import {assessmentFor,assessmentView,questionFor,questionView,validateQuestion} from './indicator-question.js';
 import {fiError} from './store.js';
 import {recordActionCredit,fiScoringPolicy} from './action-credit.js';
@@ -215,10 +214,10 @@ export function createSatisfaction({fd,safetyFc,safetyReads,fk,people,assignment
     const canManage=row=>mayManage(row,actor,admin);
     if(op==='collection')return customerData({actor,admin,input,fk,plans,people,member,guard,ai,clock});
     if(op==='open'){
-      const mirrored=fd&&Object.hasOwn(releases,period)&&!(annual&&admin);
+      const mirrored=fd&&!(annual&&admin);
       const [row,...parts]=await fk.getMany([stateKey,...mirrored?[]:[[reports,period]],...reviewOnly?[]:[receiptKey]]);
       checkPeriod(row,period);
-      const report=mirrored?await publishedReport(fd,fk,period,row.revision):parts.shift();
+      const report=mirrored?await publishedReport(fd,fk,period,row.revision,row.fdDigest):parts.shift();
       const receipt=parts[0];
       if(report?.period!==period||row.revision!==report.revision||!report.body)stale();
       // The detailed distributions are never supplied to members or designated managers.

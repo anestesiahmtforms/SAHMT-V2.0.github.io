@@ -1,3 +1,4 @@
+import {publicationSync} from './fd-publication.js';
 import {createActivitySource} from '../communication/activity-source.js';
 import {isPhaseOne} from '../communication/phase-one.js';
 import {ledger,historyResponse} from './receipt-ledger.js';
@@ -80,7 +81,7 @@ function boundedFetch(fetchImpl){
  send.reserve=count=>{reserved=count;};
  return send;
 }
-function runtime(env,fetchImpl=fetch,ranking=false){
+function runtime(env,fetchImpl=fetch,ranking=false,wait){
  let credentials;try{credentials=JSON.parse(env.FI_SERVICE_ACCOUNT_JSON||'null');}catch{throw fiError('FI_CONFIG_REQUIRED');}
  const getAccessToken=createFiServiceToken({credentials,fetchImpl,ranking,control:!ranking});
  const store=createFiStore({projectId:FI_PROJECTS.FI,getAccessToken,fetchImpl});
@@ -112,13 +113,15 @@ function runtime(env,fetchImpl=fetch,ranking=false){
  const safetyFc=createFiStore({projectId:FI_PROJECTS.FC,getAccessToken,fetchImpl,readOnly:true,allowedCollections:safetyCollections});
  const fd=createFiStore({projectId:FI_PROJECTS.FD,getAccessToken,readOnly:true,
   allowedCollections:['publishedIndicatorReports'],fetchImpl:(url,init)=>fetchImpl(url,{...init,signal:AbortSignal.timeout(2500)})});
+ const syncReport=publicationSync(env,fetchImpl,wait);
+ const reportStore=()=>({...createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),syncReport});
  const satisfaction=createSatisfaction({fd,safetyFc,safetyReads,
-  fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
+  fk:reportStore(),
   people:projections.FA,assignments:participantGroups,guard:folders(false)
  });
  const satisfactionFor=administrator=>administrator?satisfactionService(true):satisfaction;
  function satisfactionService(administrator){
-  return createSatisfaction({fd,safetyFc,safetyReads,fk:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:satisfactionCollections}),
+  return createSatisfaction({fd,safetyFc,safetyReads,fk:reportStore(),
    people:projections.FA,assignments:participantGroups,guard:folders(administrator)});
  }
  const participationDb=createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,
@@ -306,7 +309,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const scoringCatalog=!pilotRoute&&body.action==='scoring.catalog';
    const obligation=!pilotRoute&&['obligation.list','obligation.check'].includes(body.action);
    const activity=!pilotRoute&&body.action==='activity.read';
-   const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity);
+   const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity,ctx?.waitUntil?.bind(ctx));
    const satisfaction=!pilotRoute&&(graActions.has(body.action)||satisfactionActions.has(body.action)||planningActions.includes(body.action));
    const options=scoringCatalog||obligation||quiz||activity||satisfaction||body.action==='advisor.checklist'||body.action==='advisor.tip'||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;

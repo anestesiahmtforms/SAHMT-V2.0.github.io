@@ -15,7 +15,9 @@ test('Gestão por semestre, troca de gestor, publicação única e leitura sem g
  const profile=uid=>({uid,access:true,active:true,displayName:uid,role:uid==='admin'?'administrador_app':'member'});
  const db={get:async(c,k)=>records.get(c+'/'+k)||null,getMany:keys=>Promise.all(keys.map(k=>db.get(...k))),
   transaction:fn=>fn(db),set:(c,k,v)=>records.set(c+'/'+k,v),create:(c,k,v)=>{assert(!records.has(c+'/'+k));db.set(c,k,v);}};
- const run=createSatisfaction({fk:db,guard:{assertOpen:async()=>{}},people:{get:(_,uid)=>profile(uid),list:async()=>[]}});
+ const copies=[];
+ db.syncReport=edition=>copies.push(edition);
+ const run=createSatisfaction({fk:db,fd:{get:async()=>copies[0]},guard:{assertOpen:async()=>{}},people:{get:(_,uid)=>profile(uid),list:async()=>[]}});
  const items=Array.from({length:4},(_,i)=>({prompt:'Qual o resultado '+i+'?',options:['A','B','C','D'],correct:i,explanation:'Explicação da resposta'}));
  const ai={model:{enabled:true,generate:async({kind})=>kind==='customerFile'?{data:{...data,valid:true}}:({data:{items,diagnosis:'Análise',personalPrompt:'Como ajudar?'}})},budget:{reserve:()=>true,settle:()=>{}}};
  const call=(uid,mode,extra={})=>run({uid,profile:profile(uid)},'satisfaction.collection',{period,mode,version:0,published:false,data:null,uid:null,...extra},ai);
@@ -28,6 +30,10 @@ test('Gestão por semestre, troca de gestor, publicação única e leitura sem g
  await assert.rejects(call('second','publish',{version:2,data}),/DOCUMENT_INVALID/);
  await call('second','publish',{version:2,data:{ext:'csv',content:'YWJj'}});
  await assert.rejects(call('admin','publish',{version:2,data}),/CHANGED/);
+ assert.equal(copies.length,1);
+ assert.deepEqual(Object.keys(copies[0]).sort(),['body','period','revision']);
+ assert.match(records.get('functionalSatisfaction/'+period).fdDigest,/^[0-9a-f]{64}$/);
+ records.delete('functionalSatisfactionReports/'+period);
  db.set('functionalPerformanceRuntime','current',{centralScoringFrom:11});
  db.set('functionalScoringRules','satisfaction-result-ack',{version:1,revisions:[],updatedAt:15,points:1,module:'Indicadores – SAHMT'});
  const result=await run({uid:'team',profile:profile('team')},'satisfaction.open',{period});

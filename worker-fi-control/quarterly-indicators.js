@@ -1,3 +1,4 @@
+import {publishTransaction} from './fd-publication.js';
 import {safetySources} from './rop-safety-sources.js';
 import {isRiskMap,checkMap,riskReview,planDraft} from '../src/risk-map.js';
 import {criticalReview} from './critical-review.js';
@@ -273,7 +274,7 @@ export async function quarterlyRequest({safetyFc,safetyReads,plans,actor,admin,a
   if(!admin&&!enabled)deny();
   if(enabled)await quarterOpen(guard,item);
   const index=[plans,'quarters-'+item.year];
-  return fk.transaction(async tx=>{
+  return publishTransaction(fk,async(tx,stage)=>{
     const [control,stored,registry,row,owner]=await tx.getMany([config,key,index,state,...qualityPeriod?[ownerKey]:[]]);
     authorize(owner,row);
     const draft=unpackDraft(stored);
@@ -290,8 +291,9 @@ export async function quarterlyRequest({safetyFc,safetyReads,plans,actor,admin,a
       const {revision,diagnosis,items}=draft;
       if((item.family==='others'||item.family==='people'||!admin)&&!draft.quality)stale();
       const blocks=draft.quality?draft.blocks:evidence(item,contextFor(item,draft.values,draft.provisional));
-      tx.create(...result,{period,revision,body:JSON.stringify(blocks),...stamp});
-      tx.create(...state,{period,revision,enabled,version:1,manager:owner?.manager||null,actions:[],comments:[],
+      const edition={period,revision,body:JSON.stringify(blocks),...stamp};
+      tx.create(...result,edition);
+      tx.create(...state,{period,revision,fdDigest:stage(edition),enabled,version:1,manager:owner?.manager||null,actions:[],comments:[],
         ...(draft.quality?{quality:draft.quality}:{}),phaseQuestion:validateQuestion({items},revision),masterCycle:{completed:0,seen:0,suggestions:0,diagnosis,...(risk&&draft.riskPlan?{riskPlan:draft.riskPlan}:{}),...(draft.personalPrompt?{personalPrompt:draft.personalPrompt}:{})},...stamp});
     }
     const active=new Set(registry?.active||[]);
