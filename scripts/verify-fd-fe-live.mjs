@@ -13,7 +13,7 @@ for(const [station,target]of Object.entries(targets)){
   [['https://sahmt-indicators.anestesiahmtforms4.workers.dev/v1/indicators',410,'SAHMT_PERFORMANCE_MOVED_TO_FK']]:
   [['https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/institutional-surveys',401,'TRAINING_SESSION_INVALID'],
    ['https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/biosafety',401,'TRAINING_SESSION_INVALID'],
-   ['https://sahmt-html-training.anestesiahmtforms.workers.dev/v1/institutional-surveys',410,'SURVEY_RETIRED_IN_FA']];
+   ['https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/year-end-status',401,'TRAINING_SESSION_INVALID']];
  const guards=[];
  for(const [url,status,code] of urls){
   const r=await fetch(url,{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},

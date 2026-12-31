@@ -33,11 +33,16 @@ test('production training bundle authenticates and reads its catalog in workerd'
    assert.equal(url.hostname,'firestore.googleapis.com');assert.equal(request.headers.get('Authorization'),'Bearer synthetic-service-token');
    if(url.pathname.endsWith(':beginTransaction'))return Response.json({transaction:'runtime-transaction'});
    if(url.pathname.endsWith(':rollback'))return Response.json({});
-   if(url.pathname.endsWith('/users/'+uid))return Response.json({name:root+'/users/'+uid,fields:encodeFields({uid,active:true,access:true,role:'administrador_app'})});
+   if(url.pathname.endsWith('/users/'+uid))return Response.json({name:root+'/users/'+uid,fields:encodeFields({uid,email,active:true,access:true,role:'administrador_app'})});
    if(url.pathname.endsWith('/runtimePolicy/folders'))return Response.json({error:{status:'NOT_FOUND'}},{status:404});
    if(url.pathname.endsWith('/htmlTrainingSettings/folders'))return Response.json({error:{status:'NOT_FOUND'}},{status:404});
    if(url.pathname.endsWith('/htmlTrainingSettings/folderIndex'))return Response.json({error:{status:'NOT_FOUND'}},{status:404});
    if(url.pathname.includes('/documentAccessEmails/'))return Response.json({error:{status:'NOT_FOUND'}},{status:404});
+   if(url.pathname.endsWith('/professionalDocumentFolders/'+uid))return Response.json({error:{status:'NOT_FOUND'}},{status:404});
+   if(url.pathname.endsWith(':runQuery')&&body.structuredQuery?.from?.[0]?.collectionId==='professionalDocumentUploads'){
+    assert.ok(JSON.stringify(body.structuredQuery.where).includes(uid));
+    return Response.json([]);
+   }
    if(url.pathname.endsWith(':runQuery')){
     assert.equal(body.transaction,'runtime-transaction');
     return Response.json([{document:{name:root+'/htmlTrainings/draft',fields:encodeFields(training)}}]);
@@ -56,6 +61,10 @@ test('production training bundle authenticates and reads its catalog in workerd'
   assert.equal(calls.length,0);
   const response=await mf.dispatchFetch('https://training.test/v1/training',{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io',Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'LIST',input:{}})});
   const result=await response.json();assert.equal(response.status,200,JSON.stringify(result));assert.equal(result.trainings[0].title,'Runtime draft');
+  const list=await mf.dispatchFetch('https://training.test/v1/professional-documents',{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io',Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'LIST_OWN',input:{context:'PROFESSIONAL',year:2026}})});
+  const documents=await list.json();
+  assert.equal(list.status,200,JSON.stringify(documents));
+  assert.deepEqual(documents,{uploadsEnabled:false,folderConfigured:false,documents:[]});
   assert.ok(calls.some(path=>path.endsWith(':runQuery')));assert.equal(calls.some(path=>path.endsWith(':commit')),false);
  }finally{await mf.dispose();}
 });
