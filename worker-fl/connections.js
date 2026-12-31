@@ -55,14 +55,14 @@ export async function network(env,now){
 async function save(env,at,source,results){
  const failed=targets.filter((_,i)=>!results[i]).map(x=>x.alias);
  const row={at,source,total:results.length,failed};
- await env.AUDIT.put('transport:'+source+':'+new Date(at-9*3600000).toISOString().slice(0,10),JSON.stringify(row),ttl);
+ await env.AUDIT.put('transport:'+source+(source==='CODEX'?':v2:':':')+new Date(at-9*3600000).toISOString().slice(0,10),JSON.stringify(row),ttl);
  return row;
 }
 export async function details(env,date){
  if(!date)return null;
  const previous=new Date(Date.parse(date+'T12:00:00Z')-86400000).toISOString().slice(0,10);
  const day=new Date(Date.parse(date+'T12:00:00Z')+86400000).toISOString().slice(0,10);
- const keys=['connections:'+date,'connections:'+previous,'transport:FL:'+day,'transport:CODEX:'+day];
+ const keys=['connections:'+date,'connections:'+previous,'transport:FL:'+day,'transport:CODEX:v2:'+day];
  const values=await env.AUDIT.get(keys,{type:'json'});
  const [report,prior,fl,remote]=keys.map(k=>values.get(k));
  return {date,rows:report?.rows||{},prior:prior?.rows||{},fl,remote};
@@ -79,7 +79,7 @@ export async function station(req,env,path){
  if(!/^[a-f0-9-]{36}$/.test(key||''))return reply(403);
  const hash=await digest(key);
  if(hash!==await env.AUDIT.get('codex-device'))return reply(403);
- const already=await env.AUDIT.get('transport:CODEX:'+new Date(Date.now()-9*3600000).toISOString().slice(0,10),'json');
+ const already=await env.AUDIT.get('transport:CODEX:v2:'+new Date(Date.now()-9*3600000).toISOString().slice(0,10),'json');
  if(already)return reply(204);
  if(path==='/codex/check')return reply(200);
  const results=await req.json().catch(()=>null);
@@ -99,7 +99,7 @@ function page(nonce){
   let delay=3600000;
   try{
    const today=new Date(Date.now()-9*3600000).toISOString().slice(0,10);
-   if(localStorage.day===today){msg.textContent='Teste enviado · '+localStorage.last;return}
+   if(localStorage.dayV2===today){msg.textContent='Teste enviado · '+localStorage.last;return}
    const check=await post('check',[]);
    if(check.status===403){
     msg.textContent='Aguardando cadastro em FL';
@@ -107,15 +107,15 @@ function page(nonce){
     delay=300000;return;
    }
    if(!check.ok)throw Error();
-   if(check.status===204){localStorage.day=today;localStorage.last=today;msg.textContent='Teste enviado · '+today;return}
+   if(check.status===204){localStorage.dayV2=today;localStorage.last=today;msg.textContent='Teste enviado · '+today;return}
    document.getElementById('id').textContent='';
    msg.textContent='Medindo conectividade…';
    const results=[];
    for(const url of ${JSON.stringify(targets.map(t=>t.url))}){
-    try{await fetch(url,{method:'HEAD',mode:'no-cors',cache:'no-store',credentials:'omit',redirect:'manual',signal:AbortSignal.timeout(8000)});results.push(true)}catch{results.push(false)}
+    try{await fetch(url,{method:'HEAD',mode:'no-cors',cache:'no-store',credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(8000)});results.push(true)}catch{results.push(false)}
    }
    if(!(await post('sample',results)).ok)throw Error();
-   localStorage.last=new Date().toLocaleString('pt-BR');localStorage.day=today;
+   localStorage.last=new Date().toLocaleString('pt-BR');localStorage.dayV2=today;
    msg.textContent='Teste enviado · '+localStorage.last;
    info.textContent=results.filter(Boolean).length+' de 14 endereços responderam.';
   }catch{msg.textContent='Sem confirmação. Nova tentativa em uma hora.'}

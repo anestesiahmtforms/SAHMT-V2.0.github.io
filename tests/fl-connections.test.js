@@ -22,6 +22,8 @@ test('14 hosts, independent failures and one retry only for missing analytics',a
 });
 test('device needs enrollment and may only send boolean results',async()=>{
  const env=setup(),key=crypto.randomUUID(),url='https://test.invalid/codex/sample';
+ const page=await station(new Request('https://test.invalid/codex'),env,'/codex');
+ assert.match(await page.text(),/mode:'no-cors'.*redirect:'follow'/);
  const post=body=>station(new Request(url,{method:'POST',headers:{Origin:'https://test.invalid','X-Station':key,'Content-Length':String(body.length)},body}),env,'/codex/sample');
  assert.equal((await post('[]')).status,403);
  await env.AUDIT.put('codex-device',Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))).toString('hex'));
