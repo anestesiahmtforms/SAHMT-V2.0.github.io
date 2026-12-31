@@ -42,12 +42,33 @@ export async function lookupVerifiedFaGoogleAccount(address,{getAccessToken,fetc
     !Array.isArray(account.providerUserInfo)||!account.providerUserInfo.some(p=>p.providerId==='google.com'))return null;
  return account.localId;
 }
+// Only Google's public verification keys are shared. Every token is still checked.
+const appCheckKeys=new Map();
+async function verificationKey(kid,fetchImpl,now){
+ const cached=appCheckKeys.get(kid);
+ if(cached&&cached.until>now())return cached.key;
+ const response=await fetchImpl('https://firebaseappcheck.googleapis.com/v1/jwks',{redirect:'manual',signal:AbortSignal.timeout(10000)});
+ if(!response.ok)throw Error();
+ const {keys}=await boundedJson(response,65536);
+ const jwk=keys?.find(k=>k.kid===kid);
+ if(!jwk)throw Error();
+ const key=createPublicKey({key:jwk,format:'jwk'});
+ const policy=response.headers.get('cache-control')||'';
+ const maxAge=Number(/(?:^|,)\s*max-age=(\d+)/i.exec(policy)?.[1]||0);
+ const ttl=Math.min(600,maxAge-Math.max(0,Number(response.headers.get('age')||0)));
+ if(ttl>0&&!/no-store|no-cache|private/i.test(policy)){
+  if(appCheckKeys.size>=8)appCheckKeys.clear();
+  appCheckKeys.set(kid,{key,until:now()+ttl*1000});
+ }
+ return key;
+}
 async function verifyAppCheck(token,{fetchImpl,now=Date.now}){
  try{
   if(typeof token!=='string'||token.length>16000)throw Error();const parts=token.split('.');if(parts.length!==3)throw Error();
   const header=JSON.parse(Buffer.from(parts[0],'base64url')),claims=JSON.parse(Buffer.from(parts[1],'base64url'));
   if(header.alg!=='RS256'||typeof header.kid!=='string'||claims.iss!=='https://firebaseappcheck.googleapis.com/1072832154794'||!Array.isArray(claims.aud)||!claims.aud.includes('projects/1072832154794')||claims.sub!=='1:1072832154794:web:38e8e627d4189ebb0a14d3'||!Number.isFinite(claims.exp)||claims.exp<=now()/1000||!Number.isFinite(claims.iat)||claims.iat>now()/1000+30)throw Error();
-  const r=await fetchImpl('https://firebaseappcheck.googleapis.com/v1/jwks',{redirect:'manual',signal:AbortSignal.timeout(10000)}),body=await boundedJson(r,65536),jwk=body.keys?.find(k=>k.kid===header.kid);if(!r.ok||!jwk||!verifySignature('RSA-SHA256',Buffer.from(parts[0]+'.'+parts[1]),createPublicKey({key:jwk,format:'jwk'}),Buffer.from(parts[2],'base64url')))throw Error();
+  const key=await verificationKey(header.kid,fetchImpl,now);
+  if(!verifySignature('RSA-SHA256',Buffer.from(parts[0]+'.'+parts[1]),key,Buffer.from(parts[2],'base64url')))throw Error();
  }catch{throw fiError('FI_APP_CHECK_REQUIRED',403);}
 }
 export function createFiActorVerifier({store,verifySession=verifyFaSession,fetchImpl=fetch,now=Date.now}){

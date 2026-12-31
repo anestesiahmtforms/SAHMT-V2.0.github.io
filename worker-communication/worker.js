@@ -139,7 +139,9 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
   sendChecklistConference:service.sendChecklistConference
  };
 }
-export function createCommunicationWorker({verify=verifyCommunicationActor,buildService}={}){
+export function createCommunicationWorker({verify=verifyCommunicationActor,buildService,now=Date.now}={}){
+ // One global archive queue per deployment. Never retain a user or response.
+ let nextRecovery=0;
  return {
   async fetch(request,env,ctx){
    const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'};
@@ -175,9 +177,10 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
     const result=await service.execute(body.action,body.input||{},actor);
     // Only an authorized visit to the sent folder requests a maintenance pass.
     // The queue keeps the archive work outside the request's subrequest budget.
-    if(body.action==='SENT_MESSAGES'&&!body.input?.cursor&&env.FF_HISTORY_SPREADSHEET_ID&&env.COMMUNICATION_PUSH_QUEUE){
+    if(body.action==='SENT_MESSAGES'&&!body.input?.cursor&&env.FF_HISTORY_SPREADSHEET_ID&&env.COMMUNICATION_PUSH_QUEUE&&now()>=nextRecovery){
+     const reserved=nextRecovery=now()+60000;
      const enqueue=async()=>{try{await env.COMMUNICATION_PUSH_QUEUE.send({kind:'history-recovery'});}
-      catch{console.warn('COMM_HISTORY_RECOVERY_QUEUE_UNAVAILABLE');}};
+      catch{if(reserved===nextRecovery)nextRecovery=0;console.warn('COMM_HISTORY_RECOVERY_QUEUE_UNAVAILABLE');}};
      if(ctx?.waitUntil)ctx.waitUntil(enqueue());else await enqueue();
     }
     return json(result);

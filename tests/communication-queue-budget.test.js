@@ -126,6 +126,7 @@ test('FF queues history maintenance only after an authorized first page and neve
  assert.equal((await visit('SENT_MESSAGES',{deny:true})).status,403);
  await visit('INBOX',{});await visit('SENT_MESSAGES',{cursor:'later'});assert.equal(jobs.length,0);
  assert.equal((await visit('SENT_MESSAGES',{cursor:''})).status,200);await Promise.all(work);
+ await visit('SENT_MESSAGES',{cursor:''});await Promise.all(work);
  assert.deepEqual(jobs,[{kind:'history-recovery'}]);
  await worker.queue({messages:[{body:jobs[0],ack:()=>ack++,retry:()=>assert.fail('unexpected retry')}]},env);
  assert.equal(recovered,1);assert.equal(ack,1);

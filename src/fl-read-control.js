@@ -33,13 +33,24 @@ function note(alias,index,count=1){
   policy();
  }catch{}
 }
+// Some active services predate the station prefix in Worker names.
+export function workerStation(url){
+ const match=/^https:\/\/sahmt-([a-z0-9-]+)\.[a-z0-9-]+\.workers\.dev\//.exec(url);
+ if(!match)return;
+ const name=match[1];
+ return /^f[a-k]-/.test(name)?name.slice(0,2).toUpperCase():({
+  'auth-broker':'FA','operational-channel':'FA','html-training':'FB',
+  'indicators':'FD','functional-auth-fk':'FK'
+ })[name];
+}
 if(enabled()){
  window.addEventListener('pagehide',flush);
  try{
   new PerformanceObserver(list=>{
    for(const entry of list.getEntries()){
-    const match=/^https:\/\/sahmt-(f[a-k])-[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\//.exec(entry.name);
-    if(match&&entry.initiatorType==='fetch')note(match[1].toUpperCase(),1);
+    if(entry.initiatorType!=='fetch')continue;
+    const station=workerStation(entry.name);
+    if(station)note(station,1);
    }
   }).observe({type:'resource',buffered:true});
  }catch{}

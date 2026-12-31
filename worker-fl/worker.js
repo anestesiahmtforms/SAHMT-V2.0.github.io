@@ -16,7 +16,7 @@ export class AuditBucket extends DurableObject{
  read(now){
   this.sql.exec('DELETE FROM bins WHERE time<?',now-8*86400000);
   const [start]=cycle(now);
-  return this.sql.exec('SELECT * FROM bins WHERE time>=? AND time<=?',Math.min(start,now-3600000),now).toArray().map(r=>({time:r.time,value:JSON.parse(r.counts)}));
+  return this.sql.exec('SELECT * FROM bins WHERE time>=? AND time<=?',start,now).toArray().map(r=>({time:r.time,value:JSON.parse(r.counts)}));
  }
 }
 const bucket=env=>env.BUCKET.get(env.BUCKET.idFromName('fl-v1'));
@@ -77,10 +77,10 @@ export default {
   if(req.method==='GET'&&/^\/daily\/\d{4}-\d{2}-\d{2}$/.test(path))return json(await env.AUDIT.get('daily:'+path.slice(7),'json'));
   if(req.method==='GET'&&path==='/report')return json(await env.AUDIT.get('report','json'));
   if(req.method==='POST'&&path==='/official'){
-   const data=await req.json(),now=Date.now();
+   const data=await req.json().catch(()=>null),now=Date.now(),[start]=cycle(now);
    if(!data||Object.keys(data).length!==ids.length||!ids.every(a=>{
     const r=data[a];
-    return r===null||r&&r.start===cycle(now)[0]&&r.end<=now&&r.end>now-1800000&&Object.keys(r).every(k=>['start','end','reads','writes','deletes','recent'].includes(k)&&(r[k]===null||Number.isSafeInteger(r[k])&&r[k]>=0));
+    return r===null||r&&r.start===start&&r.end>start&&r.end<=now&&r.end>now-1800000&&Object.keys(r).every(k=>['start','end','reads','writes','deletes','recent'].includes(k)&&(r[k]===null||Number.isSafeInteger(r[k])&&r[k]>=0));
    }))return json({},400);
    await env.AUDIT.put('official',JSON.stringify(data),{expirationTtl:90000});
    return json(await consolidate(now,env,data));

@@ -44,6 +44,8 @@ export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now}
       if (new TextEncoder().encode(raw).byteLength > bodyLimit) return Response.json({code:'REQUEST_TOO_LARGE'}, {status:413,headers});
       input = JSON.parse(raw);
     } catch { return Response.json({code:'REQUEST_INVALID'}, {status:400,headers}); }
+    if (!input || typeof input!=='object' || Array.isArray(input))
+      return Response.json({code:'REQUEST_INVALID'}, {status:400,headers});
     const validToken = typeof input?.faIdToken === 'string' && input.faIdToken.length >= 100 && input.faIdToken.length <= 10000 && !/[\s\x00-\x1f]/.test(input.faIdToken);
     if(route==='/v1/functional/activity-ranking'){
       const {faIdToken,group,subjectUid}=input??{};

@@ -41,7 +41,7 @@ export function summary(at,bins,official){
     if(!peaks[key]||docs>peaks[key].docs)peaks[key]={time,docs,calls};
    }
   }
-  if(time>at-hour&&time<=at)merge(last,value);
+  if(time>=start&&time>at-hour&&time<=at)merge(last,value);
  }
  for(const alias of ids){
   const [docs,calls,errors,shared,quota]=total[alias]||[0,0,0,0,0];
