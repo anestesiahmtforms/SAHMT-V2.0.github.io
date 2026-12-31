@@ -41,7 +41,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
   let visibleItems = [];
   let pushedItems = [];
   let loading = false, refreshPending = false;
-  let lastLoadAt = 0;
+  let lastLoadAt = 0, resumeTimer;
   let renderedMarkup = '';
   const acknowledging = new Set();
   const acknowledgementErrors = new Map();
@@ -162,6 +162,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
   }
 
   async function load(force=false) {
+    if(force){if(resumeTimer!==undefined)clearTimeout(resumeTimer);resumeTimer=undefined;}
     if (loading || !active() || document.visibilityState === 'hidden') return;
     loading = true;
     lastLoadAt = Date.now();
@@ -255,11 +256,23 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
 
   const onResume = () => {
     if (!active()) return;
-    if (document.visibilityState === 'hidden') { nextUnreadCheck=0; lastLoadAt=0; return; }
+    if (document.visibilityState === 'hidden') {
+      if(resumeTimer!==undefined)clearTimeout(resumeTimer);resumeTimer=undefined;
+      nextUnreadCheck=0;lastLoadAt=0;return;
+    }
     if (lastLoadAt && Date.now() - lastLoadAt <= 2000) return;
-    if(!client.economy)void checkUnread(false);
-    void load();
-    void client.refreshPushRegistration?.().catch(() => {});
+    const start=()=>{
+      resumeTimer=undefined;
+      if(!active()||document.visibilityState==='hidden')return;
+      if(!client.economy)void checkUnread(false);
+      if(loading)refreshPending=true;
+      else void load();
+      void client.refreshPushRegistration?.().catch(() => {});
+    };
+    // Collapse transient Home mounts and focus/visibility pairs. Pushes bypass this delay.
+    if(client.economy&&inboxShortcut){
+      if(resumeTimer===undefined)resumeTimer=setTimeout(start,180);
+    }else start();
   };
 
   const review=()=>{deferred.clear();render(visibleItems);};
@@ -278,6 +291,7 @@ export function mountCommunicationHomeBanners(root, {client, user, inboxShortcut
   onResume();
   return () => {
     disposed = true;
+    if(resumeTimer!==undefined)clearTimeout(resumeTimer);
     observer?.disconnect();
     if(footerTimer)clearTimeout(footerTimer);
     root.removeEventListener('ane-review',review);

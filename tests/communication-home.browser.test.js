@@ -74,3 +74,26 @@ test('Home keeps full-width entries separated and auxiliary actions reachable',a
   if(process.env.HOME_PREVIEW_PATH&&width===390)await page.screenshot({path:process.env.HOME_PREVIEW_PATH});
  }}finally{await browser.close();}
 });
+
+test('FF espera a Home estabilizar e combina foco e retorno em uma consulta',async()=>{
+ const browser=await chromium.launch();
+ try{
+  const page=await browser.newPage();
+  await page.clock.install();
+  await page.setContent('<div id="notices"></div>');
+  await page.addScriptTag({content:'const inboxUnread=()=>undefined,setInboxUnread=()=>{};'+read('src/communication-home-banners.js').replace(/^import .*$/gm,'').replace('export function','function')});
+  await page.evaluate(()=>{
+   window.calls=0;
+   const root=document.querySelector('#notices');
+   const client={economy:()=>({level:()=>0}),dispose(){},request:async()=>{calls++;return {ane:true,items:[],unread:{hasUnread:false}}}};
+   window.mount=()=>mountCommunicationHomeBanners(root,{user:{uid:'fixture'},client,inboxShortcut:root});
+   window.stopHome=mount();
+  });
+  await page.clock.runFor(60);
+  await page.evaluate(()=>stopHome());await page.clock.runFor(220);
+  assert.equal(await page.evaluate(()=>calls),0);
+  await page.evaluate(()=>{window.stopHome=mount();window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'));});
+  await page.clock.runFor(220);assert.equal(await page.evaluate(()=>calls),1);
+  await page.evaluate(()=>stopHome());
+ }finally{await browser.close();}
+});

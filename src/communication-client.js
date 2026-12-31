@@ -42,12 +42,17 @@ export async function registrationInvitationProof(id,isCurrent){
 }
 export function createCommunicationClient({isCurrent=()=>true}={}){
  let disposed=false,presenceReported=false,enrollment;const controllers=new Set(),widgets=new Set(),reads=new Map();
- const current=()=>!disposed&&isCurrent()&&document.visibilityState!=='hidden'&&operationalContentAllowed('comunicacao');
+ const live=()=>!disposed&&isCurrent()&&operationalContentAllowed('comunicacao');
+ const current=()=>live()&&document.visibilityState!=='hidden';
  const economy=()=>{
   const owner=auth.currentUser;
   return owner&&typeof economyFor==='function'?economyFor(owner,accountRequestScope(owner.uid),operationalFolderPolicy()?.revision):null;
  };
- const suspend=()=>{if(document.visibilityState==='hidden')for(const c of controllers)c.abort();};
+ const suspend=()=>{
+  if(document.visibilityState!=='hidden')return;
+  reads.clear();
+  for(const c of controllers)c.abort();
+ };
  document.addEventListener('visibilitychange',suspend);
  async function sessions(){
   if(!communicationEnabled||!current())throw fail('COMM_CONFIG_REQUIRED');
@@ -83,8 +88,14 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
    }finally{clearTimeout(timer);controllers.delete(controller);}
   }
   if(!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/v1\/communication$/.test(endpoint))throw fail('COMM_CONFIG_REQUIRED');
-  const {source,target,ff}=await sessions(),controller=new AbortController();controllers.add(controller);
+  const initial=auth.currentUser;
+  const scope=initial&&typeof accountRequestScope==='function'?accountRequestScope(initial.uid)?.controller.signal:null;
+  const {source,target,ff}=await sessions();
+  if(source!==initial||scope?.aborted)throw fail('COMM_SESSION_INVALID');
+  const controller=new AbortController();controllers.add(controller);
   const timer=setTimeout(()=>controller.abort(),60000);
+  const cancel=()=>controller.abort();
+  scope?.addEventListener('abort',cancel,{once:true});
   try{
    const budget=economy(),version=budget?.version();
    const home=action==='INBOX'&&input.ane===true&&input.summary===true&&!input.cursor&&!input.collective;
@@ -125,19 +136,24 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
     }catch{}
    }
    if(!current()||auth.currentUser!==source||ff.currentUser!==target)throw fail('COMM_SESSION_INVALID');
+   if(scope?.aborted||controller.signal.aborted)throw fail('COMM_SESSION_INVALID');
+   // A dispatched write may already be committed. Navigation is not a rollback.
+   const write=!readActions.has(action);
+   if(write)controllers.delete(controller);
    const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({action,input}),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
    const d=await r.json();if(!r.ok){
     if(r.status===401||r.status===403)budget?.clear();
     if(d.code==='COMM_PROVIDER_QUOTA_EXHAUSTED')budget?.save('provider',true,version);
     const error=fail(d.code||'COMM_SERVICE_UNAVAILABLE',r.status);for(const key of ['used','limit','resetsAt'])if(Number.isSafeInteger(d[key])&&d[key]>=0)error[key]=d[key];throw error;}
-   if(!current()||auth.currentUser!==source||ff.currentUser!==target)throw fail('COMM_SESSION_INVALID');if(input.installation)presenceReported=true;
-   if(!readActions.has(action))budget?.clear();
+   if(write)budget?.clear();
+   if(!(write?live():current())||controller.signal.aborted||auth.currentUser!==source||ff.currentUser!==target)throw fail('COMM_SESSION_INVALID');
+   if(input.installation)presenceReported=true;
    if(home&&d.ane){
     budget?.report(d.economy);
     if(!d.cursor&&d.unread&&(d.unread.hasUnread||!d.unread.cursor))budget?.save(cacheKey,d,version);
    }
    return d;
-  }finally{clearTimeout(timer);controllers.delete(controller);}
+  }finally{scope?.removeEventListener('abort',cancel);clearTimeout(timer);controllers.delete(controller);}
  }
  function request(action,input={},options){
   if(!readActions.has(action))return performRequest(action,input,options);

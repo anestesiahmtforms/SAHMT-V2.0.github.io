@@ -18,12 +18,12 @@ test('static administration opens from an already verified app session only for 
  assert.deepEqual(communicationEntryFromSession(session('person@example.test')),{isAdmin:false});
 });
 
-function clientHarness(fetchImpl){
+function clientHarness(fetchImpl,scope){
  const source={uid:'fa-one',getIdToken:async()=> 'fa-token'},target={uid:'ff-one',getIdToken:async()=> 'ff-token'};
  const auth={currentUser:source},ff={app:{options:{projectId:FF.projectId,appId:FF.appId,messagingSenderId:FF.senderId}},currentUser:target};
  const listeners=new Map(),document={visibilityState:'visible',addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
  const env={VITE_COMMUNICATION_FF_ENABLED:'true',VITE_COMMUNICATION_FF_ENDPOINT:'https://communication.example.workers.dev/v1/communication'};
- const context=vm.createContext({document,auth,FF,fail,env,fetch:fetchImpl,AbortController,setTimeout,clearTimeout,waitForGoogleProjectSession:async()=>true,getGoogleProjectAuth:()=>ff,operationalContentAllowed:()=>true});
+ const context=vm.createContext({document,auth,FF,fail,env,accountRequestScope:()=>scope,fetch:fetchImpl,AbortController,setTimeout,clearTimeout,waitForGoogleProjectSession:async()=>true,getGoogleProjectAuth:()=>ff,operationalContentAllowed:()=>true});
  const code=readFileSync(new URL('../src/communication-client.js',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace(/^export /gm,'').replaceAll('import.meta.env','env');
  vm.runInContext(code+'\nglobalThis.client=createCommunicationClient();',context);
  return {client:context.client,auth,ff,document,listeners};
@@ -89,4 +89,29 @@ test('directory and Push scan overlap and emit pending users before every page f
  const items=await loading;
  assert.deepEqual(items.map(user=>user.uid),['b','a']);assert.equal(items.every(user=>user.pushPending===false),true);
  assert.equal(snapshots.at(-1).complete,true);
+});
+
+test('FF encerra a tela sem interromper ou repetir uma gravação já despachada',async()=>{
+ for(const action of ['MESSAGE_READ','CREATE_EVENT','SAVE_MESSAGE','SEND_BATCH']){
+  let signal,finish,calls=0;
+  const h=clientHarness(async(_,init)=>{signal=init.signal;calls++;return new Promise(resolve=>finish=resolve);});
+  const pending=h.client.request(action,{id:'test'});await tick();
+  h.document.visibilityState='hidden';h.listeners.get('visibilitychange')();
+  h.client.dispose();assert.equal(signal.aborted,false);
+  finish(Response.json({recorded:true}));
+  await assert.rejects(pending,{code:'COMM_SESSION_INVALID'});assert.equal(calls,1);
+ }
+});
+test('FF cancela gravações na troca de conta e não reutiliza leitura abortada ao voltar',async()=>{
+ const controller=new AbortController();let calls=0;
+ const h=clientHarness(async(_,init)=>{
+  calls++;if(calls===2)return Response.json({items:[]});
+  return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(Error('cancelled'))));
+ },{controller});
+ const old=h.client.request('GROUPS');await tick();
+ h.document.visibilityState='hidden';h.listeners.get('visibilitychange')();
+ h.document.visibilityState='visible';const next=h.client.request('GROUPS');
+ await assert.rejects(old,/cancelled/);assert.deepEqual((await next).items,[]);
+ const write=h.client.request('MESSAGE_READ',{id:'test'});await tick();controller.abort();
+ await assert.rejects(write,/cancelled/);h.client.dispose();assert.equal(calls,3);
 });
