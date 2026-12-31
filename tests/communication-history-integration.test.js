@@ -229,6 +229,20 @@ test('Participação ignora dispensados pendentes e concluídos sem mudar o hist
  assert.equal(snapshot.items.length,2);
 });
 
+test('FF consulta a confirmação individual uma única vez no resumo da Home',async()=>{
+ const f=fixture();
+ const {message}=await f.call('CREATE_EVENT',{id:'event-summary',title:'Individual',description:'Aviso',audience:'USER',recipient:'one'});
+ const home=()=>f.call('INBOX',{ane:true,summary:true},person);
+ assert.equal((await home()).unread.hasUnread,true);
+ await f.call('MESSAGE_READ',{id:message.id},person);
+ const reads=[],get=f.store.getMany;
+ f.store.getMany=(c,ids)=>{if(ids.length)reads.push([c,ids.length]);return get(c,ids);};
+ const seen=await home();
+ assert.equal(seen.unread.hasUnread,false);
+ assert.deepEqual(seen.items,[]);
+ assert.deepEqual(reads,[['communicationMessageRecipients',1]]);
+});
+
 test('ANE entrega apenas ao destinatário e retira a mensagem após confirmação',async()=>{
  const f=fixture();
  const {message}=await f.call('CREATE_EVENT',{id:'event-ane',title:'Reunião',description:'Hoje',audience:'institutional-team'});

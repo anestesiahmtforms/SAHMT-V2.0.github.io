@@ -108,7 +108,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const people=await historyDrive.readRecipients({start:message.recipientStart,count:message.recipientCount});
   return people.find(person=>person.uid===uid)?.readAt||null;
  }
- async function individualInbox(uid,cursor,unreadOnly,withoutObligations){
+ async function individualInbox(uid,cursor,unreadOnly,withoutObligations,knownRecipients=new Map()){
   if(typeof cursor!=='string')throw fail('COMM_INVALID_INPUT');
   let rows,next,readTimes=[];
   if(cursor.startsWith('archive:')){
@@ -128,8 +128,19 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
     const rule=participation(uid,await readParticipation());
     rows=rows.filter(m=>!m.activity||!rule.disabled&&!rule.optional&&(!rule.since||m.publishAt>rule.since));
    }
-   const [stored,snapshots]=await Promise.all([personalReceipts(uid,rows),store.getMany('communicationMessageRecipients',rows.map(m=>m.id))]);
-   readTimes=rows.map((m,index)=>snapshots[index]?.items?.find(person=>person.uid===uid)?.readAt||stored[index]?.readAt||null);
+   // Reuse only documents fetched by this same authenticated Home request.
+   const missing=rows.filter(m=>!knownRecipients.has(m.id));
+   if(missing.length){
+    const snapshots=await store.getMany('communicationMessageRecipients',missing.map(m=>m.id));
+    missing.forEach((m,i)=>knownRecipients.set(m.id,snapshots[i]));
+   }
+   const receipts=new Map(rows.map(m=>[m.id,knownRecipients.get(m.id)?.items?.find(person=>person.uid===uid)?.readAt]));
+   const fallback=rows.filter(m=>!receipts.get(m.id));
+   if(fallback.length){
+    const stored=await personalReceipts(uid,fallback);
+    fallback.forEach((m,i)=>receipts.set(m.id,stored[i]?.readAt));
+   }
+   readTimes=rows.map(m=>receipts.get(m.id)||null);
    const last=page.at(-1);
    next=page.length===PAGE_SIZE?String(last.publishAt)+'|'+last.id:null;
    if(!next&&historyDrive){
@@ -726,7 +737,7 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
     let unread;
     if(input.summary===true&&!input.cursor&&!collective){
      try{
-      const check=await individualInbox(uid,'',true,isObligationBannerExempt(a.email));
+      const check=await individualInbox(uid,'',true,isObligationBannerExempt(a.email),byId);
       unread={hasUnread:check.hasUnread,cursor:check.cursor};
      }catch{/* Keep confirmed notices when the individual history is unavailable. */}
     }

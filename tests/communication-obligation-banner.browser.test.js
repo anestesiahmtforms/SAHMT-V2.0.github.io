@@ -200,12 +200,34 @@ test('cleanup suppresses late responses and old-session resume events',async()=>
  }finally{await page.close();}
 });
 
+test('FF reúne eventos de retorno sem atrasar confirmações de atividade',async()=>{
+ const page=await browser.newPage();
+ try{
+  await page.clock.install();
+  await page.goto(url);
+  await panel(page).waitFor();
+  const count=()=>page.evaluate(()=>fixture.calls.filter(c=>c.action==='PENDING_ACTIVITIES').length);
+  const resume=()=>page.evaluate(()=>{
+   window.dispatchEvent(new Event('pageshow'));
+   document.dispatchEvent(new Event('visibilitychange'));
+   window.dispatchEvent(new Event('focus'));
+  });
+  const n=await count();
+  await resume();assert.equal(await count(),n);
+  await page.clock.fastForward(31000);
+  await resume();await resume();
+  assert.equal(await count(),n+1);
+  await page.evaluate(()=>window.dispatchEvent(new Event('communication:activity-completed')));
+  assert.equal(await count(),n+2);
+ }finally{await page.close();}
+});
+
 test('Cadastro Profissional abre pela convocação e reaparece após sair sem enviar',async()=>{
  const page=await pageFor({viewport:{width:320,height:568},hasTouch:true});
  try{
-  await page.evaluate(()=>{
+  await page.evaluate(async()=>{
    fixture.items=[{...fixture.items[1],id:'activity-registration',activity:{kind:'SURVEY',id:'professional',title:'Cadastro Profissional - SAHMT',cycle:'2026'}}];
-   window.dispatchEvent(new Event('focus'));
+   await banner.refresh();
   });
   const open=panel(page).getByRole('button',{name:'Cadastro Profissional - SAHMT · Pendente',exact:true});
   await open.click();

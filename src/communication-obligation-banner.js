@@ -317,14 +317,21 @@ export function mountCommunicationObligationBanner({client,uid,invitationOwner,c
  const gate=event=>{if(blocking&&!isAppUpdateRequired(doc)&&!node.contains(event.target)){event.preventDefault();event.stopImmediatePropagation();}};
  listen(doc,'click',gate,true);listen(doc,'submit',gate,true);
  listen(win,'resize',bound);if(win.visualViewport){listen(win.visualViewport,'resize',bound);listen(win.visualViewport,'scroll',bound);}
- for(const type of ['pageshow','online'])listen(win,type,()=>void refresh());
- let lastFocus=-Infinity;
- listen(win,'focus',()=>{
+ // One foreground transition can fire pageshow, visibilitychange and focus.
+ // Push notifications, explicit refresh and completion receipts bypass this gate.
+ const resume=()=>{
+  if(doc.visibilityState==='hidden'||win.navigator.onLine===false||!alive())return;
   const now=win.performance.now();
-  if(now-lastFocus<[30,60,120,300,900][client.economy?.()?.level()||0]*1000)return;
-  lastFocus=now;
+  const interval=[30,60,120,300,900][client.economy?.()?.level()||0]*1000;
+  if(!error&&confirmedIds&&now-lastAttempt<interval){
+   const serverTime=registrationNow();
+   if(!items.some(item=>dueFor(item)>serverNow&&dueFor(item)<=serverTime)){
+    render();return;
+   }
+  }
   void refresh();
- });
+ };
+ for(const type of ['pageshow','online','focus'])listen(win,type,resume);
  if(win.navigator.serviceWorker)listen(win.navigator.serviceWorker,'message',event=>{
   if(event.data?.source==='SAHMT_FF'&&event.data.type==='NEW_COMMUNICATION'&&event.data.communicationId?.startsWith('activity-'))void refresh();
  });
@@ -334,7 +341,7 @@ export function mountCommunicationObligationBanner({client,uid,invitationOwner,c
   if(inFlight)completionPending=true;
   else void refresh();
  });
- listen(doc,'visibilitychange',()=>{if(doc.visibilityState==='visible')void refresh();});
+ listen(doc,'visibilitychange',resume);
  const observer=new MutationObserver(records=>{if(!alive())return;for(const record of records){if(record.type==='attributes'&&record.target.matches('dialog')){const index=modals.indexOf(record.target);if(index>=0)modals.splice(index,1);if(record.target.matches(':modal'))modals.push(record.target);}}const relevant=records.some(record=>record.type==='attributes'||[...record.addedNodes,...record.removedNodes].some(el=>el!==node&&!node.contains(el)));if(relevant){if(node.isConnected)host();else if(items.length||error)render();}});
  observer.observe(doc.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
  function cleanup(){if(disposed)return;disposed=true;publishInvitations(null);win.clearTimeout(refreshTimer);observer.disconnect();for(const remove of listeners)remove();restoreInert();node.remove();items=[];paused=[];completed=[];verifiedCompletedIds.clear();serverNow=null;activeId=null;position=drag=null;blocking=false;}
