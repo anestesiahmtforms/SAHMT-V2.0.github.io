@@ -220,7 +220,25 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
  #bubble[data-menu] #actions :is(#communications,#status,#search,#more){background:rgb(var(--tint))}
 }
 @media(forced-colors:active){#bubble[data-menu]{background:Canvas}#bubble[data-menu] #actions button{border:1px solid ButtonText;text-shadow:none}}
+#wrap #mascot[data-pending]{background:radial-gradient(ellipse at 70% 25%,#fff28a,#edb300 70%);border-color:#ffdc33;--liquid:#ffdc33}
+#wrap #mascot[data-messages]{background:radial-gradient(ellipse at 70% 25%,#ff514b,#ab101d 70%);border-color:#ff3737;--liquid:#ff5555}
 #mascot[data-messages]::after{content:attr(data-messages);position:absolute;right:-6px;top:-5px;min-width:20px;padding:3px;border:2px solid white;border-radius:16px;background:#aa3027;color:white;font:700 12px system-ui}
+#wrap #mascot[data-messages][data-pending]{border-color:#ffdc33}
+#wrap #mascot[data-messages][data-pending]:not([data-answer]) #face>g{display:none}
+#wrap #mascot[data-messages][data-pending]:not([data-answer]) #face>#angry{display:block}
+#alert-letters{display:none;position:absolute;left:6px;top:41px;font:900 14px/1 system-ui;color:#ffe336;text-shadow:0 1px 2px #152035;-webkit-text-stroke:2px #152035;paint-order:stroke fill}
+#alert-letters b{position:absolute}
+#alert-letters b:nth-child(even){color:#ff4848}
+#alert-letters b:nth-child(2){animation-delay:.24s;--dx:15px}
+#alert-letters b:nth-child(3){animation-delay:.48s;--dx:28px}
+#alert-letters b:nth-child(4){animation-delay:.72s;--dx:42px}
+@media(prefers-reduced-motion:no-preference){
+ :host(:not([data-injecting])) #wrap #mascot[data-messages][data-pending]:not([data-answer]) #pose{animation:ane-restless 2.4s ease-in-out infinite}
+ :host(:not([data-injecting])) #mascot[data-messages][data-pending][aria-expanded=false]:not([data-answer]) #alert-letters{display:block}
+ #alert-letters b{opacity:0;animation:ane-drop 2.4s ease-out infinite}
+}
+@keyframes ane-restless{0%,36%,100%{transform:none}8%,24%{transform:translate(-2px,-2px) rotate(-10deg)}16%,32%{transform:translateX(2px) rotate(9deg)}}
+@keyframes ane-drop{0%{opacity:0}9%,38%{opacity:1}58%,100%{opacity:0;transform:translate(var(--dx,1px),52px) rotate(22deg)}}
 </style>
 <div id="wrap">
 <button id="mascot" type="button" aria-label="ANE, orientações do SAHMT" aria-expanded="false" aria-controls="bubble" title="ANE">
@@ -259,6 +277,12 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
    <path d="M32 35v1m9-1v1" stroke-width="3.7"/><ellipse cx="35.5" cy="43" rx="2" ry="2.4" fill="#09283d" stroke="none"/>
    <path d="M17 21l1 7m.8 5v.1" stroke="#ffe568" stroke-width="3.8"/>
   </g>
+  <g id="angry">
+   <g fill="white" stroke-width="1"><circle cx="31" cy="36" r="3.6"/><circle cx="40" cy="36" r="3.6"/></g>
+   <path d="M32 36h.1m7 0h.1M27 31l7 3m3 0 7-3" stroke-width="3"/>
+   <path d="M30 45q5.5-8 11 0Z" fill="#701527"/>
+   <path d="M17 21v3h-3m6-3v3h3m-6 6v-3h-3m6 3v-3h3" stroke="#ffdb36"/>
+  </g>
   <g id="alarm">
    <path d="M26 32l6-3m7 0 6 3"/>
    <g fill="#fff" stroke-width="1.3"><circle cx="30.5" cy="36" r="4.4"/><circle cx="40.5" cy="36" r="4.4"/></g>
@@ -280,7 +304,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
  <path id="sparkles" fill="#ffdf59" stroke="#fff4ae" d="M16 12l2.4 6.5L25 21l-6.6 2.4L16 30l-2.4-6.6L7 21l6.6-2.5zM56 33l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM53 10l1.4 3.6L58 15l-3.6 1.4L53 20l-1.4-3.6L48 15l3.6-1.4z"/>
  <path id="worry" d="M49 47l6 4m-8 0 4 6m-7-4 1 5" fill="none" stroke="#fff0bc" stroke-linecap="round" stroke-width="2.6"/>
  </g>
-</svg></button>
+</svg><span id="alert-letters" aria-hidden="true"><b>A</b><b>N</b><b>E</b><b>!</b></span></button>
 <section id="bubble" hidden aria-label="Dica da ANE">
 <header></header><button id="close" type="button" aria-label="Fechar dica">×</button>
 <div id="activity-body">

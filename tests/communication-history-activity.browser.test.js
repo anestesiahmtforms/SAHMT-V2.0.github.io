@@ -171,6 +171,8 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
   await t.test('ANE mantém o indicador de não lidas até abrir as duas mensagens amarelas',async()=>{
    await page.goto(url+'?common&unread');
    const shortcut=page.locator('#communications');
+   await page.locator('#mascot[data-messages]').waitFor();
+   assert.match(await page.locator('#mascot').evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(171, 16, 29\)/);
    await page.locator('#mascot[data-messages]').click();
    assert.match(await shortcut.getAttribute('aria-label'),/não lidas/);
    await shortcut.click();
@@ -181,6 +183,8 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
    await latest.getByText('Lida',{exact:true}).waitFor();
    assert.equal(await latest.evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(227, 244, 230)');
    await open('VOLTAR PARA HOME');
+   await page.locator('#mascot[data-messages]').waitFor();
+   assert.match(await page.locator('#mascot').evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(171, 16, 29\)/);
    await page.locator('#mascot[data-messages]').click();
    await shortcut.click();
    await older.locator('summary').click();
@@ -188,6 +192,7 @@ test('Central real components: catalog, preview, exact retry, history, receipts 
    await open('VOLTAR PARA HOME');
    await page.locator('[data-comm-home-notices][data-unread="false"]').waitFor({state:'attached'});
    await page.locator('#mascot:not([data-messages])').waitFor();
+   assert.doesNotMatch(await page.locator('#mascot').evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(171, 16, 29\)/);
   });
   assert.deepEqual(errors,[]);
  }finally{await page.close();await browser.close();await server.close();}

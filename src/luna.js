@@ -578,6 +578,7 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,se
        row.remaining>48*3600000?row.remaining-48*3600000:row.remaining);
     if(delays.length)deadlineTimer=setTimeout(scheduleInvitations,Math.min(2147483647,Math.min(...delays)+100));
    }
+   if(!trial)mascot.toggleAttribute('data-pending',rows.length>0);
    if(finishIfReady(snapshot,rows))return;
    if(rows.length&&panel.hasAttribute('data-finished'))close();
    const urgent=rows.some(row=>urgentActivity(row));
@@ -830,7 +831,7 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,se
    return;
   }
   resizeBanner.disconnect();
-  resetExpression();mascot.removeAttribute('data-urgent');
+  resetExpression();mascot.removeAttribute('data-urgent');mascot.removeAttribute('data-pending');
   shownInvitations.clear();
   lookup?.abort();discovered=[];close();host.remove();current=null;
   if(blocked)return;
