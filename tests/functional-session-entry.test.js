@@ -980,7 +980,7 @@ test('o desempenho final usa os totais completos de ambos os integrantes mesmo c
    assert.match(f.detailBody.innerHTML,/data-state="ready">58,44%/);
    assert.match(f.detailBody.innerHTML,/27 pontos.*46,2/);
    assert.match(f.detailBody.innerHTML,/data-state="ready">95%/);
-   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">76,72%/);
+   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">73,06%/);
    assert.match(f.detailBody.innerHTML,/Faixa verde/);
    assert.doesNotMatch(f.detailBody.innerHTML,/47,5%|Pessoa 1/);
    f.show('activities');await turn();f.rankingButtons.children[0].onclick();await turn();
@@ -997,10 +997,10 @@ test('percentuais decimais e saldo zero ou negativo entram na média após a con
  try{
   f.openSource('performance');await turn();
   assert.match(f.detailBody.innerHTML,/data-state="ready">80,25%/);
-  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">83,88%/);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">83,15%/);
   for(points of [0,-1]){
    f.emit(path,{[uid]:{uid,total:points,percentage:0,updatedAt:++stamp}});await turn();
-   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">43,75%/);
+   assert.match(f.detailBody.innerHTML,/functional-total-orb-value">35%/);
   }
  }finally{cleanup();}
 });
@@ -1012,11 +1012,11 @@ test('leitura individual travada ou percentual parcial tardio não substituem o 
  try{
   f.openSource('performance');await turn();
   assert.match(f.detailBody.innerHTML,/data-state="ready">60%/);
-  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">70%/);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">68%/);
   assert.doesNotMatch(f.detailBody.innerHTML,/Carregando|leader|Tentar novamente/);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformanceDetails')));
   pending.resolve({uid,total:0,percentage:0,updatedAt:1797000000000});await turn();
-  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">70%/);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">68%/);
  }finally{cleanup();pending.resolve();}
 });
 
@@ -1032,7 +1032,7 @@ test('não atribui zero a uma falha e permite tentar novamente sem perder a aval
   assert.match(f.detailBody.innerHTML,/data-state="ready">80%/);
   f.show('retry-activity');await turn();
   assert.deepEqual(requests,[false,false]);
-  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">70%/);
+  assert.match(f.detailBody.innerHTML,/functional-total-orb-value">68%/);
   assert.doesNotMatch(f.detailBody.innerHTML,/data-fk-retry-activity/);
  }finally{cleanup();}
 });
@@ -1047,7 +1047,7 @@ test('perfil selecionado usa somente seu grupo, seu UID e autorização administ
    f.openPicker();await turn();await f.choose(uid);f.openSource('performance');await turn();
    assert.deepEqual(groups,[group]);
    if(allowed){
-    assert.match(f.detailBody.innerHTML,/functional-total-orb-value">70%/);
+    assert.match(f.detailBody.innerHTML,/functional-total-orb-value">68%/);
     assert.match(f.detailBody.innerHTML,group==='team'?/dos efetivos/:/dos substitutos/);
    }else assert.match(f.detailBody.innerHTML,/data-state="unavailable"/);
   }finally{cleanup();}
@@ -1108,6 +1108,6 @@ test('duas leituras sem resposta encerram o carregamento e descartam a resposta 
   second.resolve(confirmedRanking(uid));await turn();
   assert.match(f.detailBody.innerHTML,/data-fk-retry-activity/);
   assert.match(f.detailBody.innerHTML,/Atividades indisponíveis/);
-  assert.doesNotMatch(f.detailBody.innerHTML,/Carregando|functional-total-orb-value">70%/);
+  assert.doesNotMatch(f.detailBody.innerHTML,/Carregando|functional-total-orb-value">68%/);
  }finally{cleanup();first.resolve();second.resolve();}
 });

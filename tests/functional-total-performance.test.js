@@ -10,21 +10,23 @@ const withAttribute=(root,key)=>nodes(root,node=>Object.hasOwn(attributes(node),
 const markup=options=>parse5.parseFragment(renderFunctionalTotalPerformance(options));
 
 test('normalização aceita somente números finitos entre zero e 100, sem coerção ou arredondamento',()=>{
- for(const value of [0,100,40.01,60.01,40.00390625])assert.equal(normalizePercentage(value),value);
+ for(const value of [0,100,40.01,60.01,40.003125])assert.equal(normalizePercentage(value),value);
  for(const value of [null,undefined,'0','40.01','',true,false,[],{},new Number(40),NaN,Infinity,-Infinity,-.01,100.01])
   assert.equal(normalizePercentage(value),null);
  assert.equal(Object.is(normalizePercentage(-0),0),true);
 });
 
-test('média aritmética conserva os dois percentuais e inclui zero e 100 como valores válidos',()=>{
+test('média ponderada conserva os dois percentuais e inclui zero e 100 como valores válidos',()=>{
  assert.deepEqual(buildFunctionalTotalPerformance({activityPercentage:0,functionalPercentage:100}),
-  {activityPercentage:0,functionalPercentage:100,finalPercentage:50,tone:'medium'});
+  {activityPercentage:0,functionalPercentage:100,finalPercentage:40,tone:'low'});
+ assert.deepEqual(buildFunctionalTotalPerformance({activityPercentage:100,functionalPercentage:0}),
+  {activityPercentage:100,functionalPercentage:0,finalPercentage:60,tone:'medium'});
  assert.deepEqual(buildFunctionalTotalPerformance({activityPercentage:0,functionalPercentage:0}),
   {activityPercentage:0,functionalPercentage:0,finalPercentage:0,tone:'low'});
  assert.deepEqual(buildFunctionalTotalPerformance({activityPercentage:100,functionalPercentage:100}),
   {activityPercentage:100,functionalPercentage:100,finalPercentage:100,tone:'high'});
  assert.deepEqual(buildFunctionalTotalPerformance({activityPercentage:80.25,functionalPercentage:91.75}),
-  {activityPercentage:80.25,functionalPercentage:91.75,finalPercentage:86,tone:'high'});
+  {activityPercentage:80.25,functionalPercentage:91.75,finalPercentage:84.85,tone:'high'});
 });
 
 test('faixas respeitam as fronteiras exatas de 40, 40.01, 60 e 60.01',()=>{
@@ -38,10 +40,10 @@ test('faixas respeitam as fronteiras exatas de 40, 40.01, 60 e 60.01',()=>{
 
 test('a média e a faixa usam a precisão original, mesmo quando a apresentação arredonda para uma fronteira',()=>{
  const above40=buildFunctionalTotalPerformance({activityPercentage:40,functionalPercentage:40.0078125});
- assert.equal(above40.finalPercentage,40.00390625);assert.equal(above40.tone,'medium');
+ assert.equal(above40.finalPercentage,40.003125);assert.equal(above40.tone,'medium');
  assert.equal(formatPerformancePercentage(above40.finalPercentage),'40%');
  const above60=buildFunctionalTotalPerformance({activityPercentage:60,functionalPercentage:60.0078125});
- assert.equal(above60.finalPercentage,60.00390625);assert.equal(above60.tone,'high');
+ assert.equal(above60.finalPercentage,60.003125);assert.equal(above60.tone,'high');
  assert.equal(formatPerformancePercentage(above60.finalPercentage),'60%');
 });
 
@@ -79,8 +81,8 @@ test('renderer apresenta os dois botões na ordem solicitada e a média final ac
  const sphere=withAttribute(dom,'data-fk-final')[0];
  assert.equal(attributes(sphere)['data-tone'],'high');
  assert.equal(attributes(sphere).role,'status');assert.equal(attributes(sphere)['aria-live'],'polite');
- assert.match(textContent(sphere),/70%/);
- assert.match(textContent(dom),/\(desempenho em atividades \+ desempenho funcional\) ÷ 2/);
+ assert.match(textContent(sphere),/72%/);
+ assert.match(textContent(dom),/\(6 × desempenho em atividades \+ 4 × desempenho funcional\) ÷ 10/);
  assert.match(textContent(dom),/7 de dezembro de 2026/);
  assert.match(textContent(dom),/Atividades: percentual em relação à maior pontuação dos efetivos na consolidação de 7 de dezembro de 2026\./);
  assert.match(attributes(withAttribute(dom,'data-fk-total-performance')[0])['aria-label'],/Pessoa sintética/);
