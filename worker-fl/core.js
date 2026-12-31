@@ -22,12 +22,12 @@ export function risk(reads,recent,start,end,reset){
 export const fields=['docs','calls','errors','shared','quota'];
 export function valid(data){
  return !!data&&typeof data==='object'&&!Array.isArray(data)&&Object.keys(data).length>0&&Object.entries(data).every(([alias,entry])=>
-  ids.includes(alias)&&Array.isArray(entry)&&entry.length===fields.length&&entry.every(n=>Number.isInteger(n)&&n>=0&&n<=50000));
+  ids.includes(alias)&&Array.isArray(entry)&&(entry.length===fields.length||alias==='FF'&&entry.length===8)&&entry.every(n=>Number.isInteger(n)&&n>=0&&n<=50000));
 }
 export function merge(target,delta){
  for(const [key,values] of Object.entries(delta)){
   const row=target[key]??=fields.map(()=>0);
-  values.forEach((n,i)=>row[i]+=n);
+  values.forEach((n,i)=>row[i]=(row[i]||0)+n);
  }
  return target;
 }

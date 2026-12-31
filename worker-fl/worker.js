@@ -1,4 +1,5 @@
 import {createFiActorVerifier} from '../worker-fi-control/identity.js';
+import {closeFF,dailyFF,officialFF,periods} from './ff-daily.js';
 import {DurableObject} from 'cloudflare:workers';
 import {valid,merge,summary,ids,cycle} from './core.js';
 const origin='https://anestesiahmtforms.github.io',minute=60000;
@@ -40,7 +41,12 @@ async function consolidate(now,env,official){
 }
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}});
 export default {
- async scheduled(event,env){await consolidate(event.scheduledTime,env);},
+ async scheduled(event,env){
+  const now=event.scheduledTime;
+  await consolidate(now,env);
+  // Consolidate the closed quota day using existing slots.
+  if(new Date(now).toISOString().slice(11,16)==='09:07')await closeFF(now,env,bucket(env));
+ },
  async fetch(req,env){
   const path=new URL(req.url).pathname;
   if(path==='/admin/report'){
@@ -54,6 +60,8 @@ export default {
     const actor=await createFiActorVerifier({})(req,{FA_PUBLIC_API_KEY:env.FA_PUBLIC_API_KEY,FI_REQUIRE_APP_CHECK:'true'},{participant:true,googleActor:true});
     if(actor.profile.role!=='administrador_app'&&actor.profile.permissions?.admin!==true)return json({},403,cors);
     const data=await env.AUDIT.get(date?'daily:'+date:'report','json');
+    const ff=await dailyFF(env,Date.now(),date).catch(()=>null);
+    if(data&&ff)data.ffDaily=ff;
     return json(data,data?200:404,cors);
    }catch(e){return json({},[401,403].includes(e.status)?403:503,cors);}
   }
@@ -84,6 +92,19 @@ export default {
    }))return json({},400);
    await env.AUDIT.put('official',JSON.stringify(data),{expirationTtl:90000});
    return json(await consolidate(now,env,data));
+  }
+  if(req.method==='GET'&&path==='/ff-status'){
+   const now=Date.now(),days=periods(now).filter(p=>now-p.end>=1800000);
+   const rows=days.length?await env.AUDIT.get(days.map(p=>'ff-official:'+p.date),{type:'json'}):new Map();
+   return json(days.map(p=>({...p,reads:rows.get('ff-official:'+p.date)?.reads??null,cloud:rows.get('ff-official:'+p.date)?.cloud??null})));
+  }
+  if(req.method==='POST'&&path==='/ff-official'){
+   const row=officialFF(Date.now(),await req.json().catch(()=>null));
+   if(!row)return json({},400);
+   const key='ff-official:'+row.date,old=await env.AUDIT.get(key,'json');
+   row.reads??=old?.reads??null;row.cloud??=old?.cloud??null;
+   await env.AUDIT.put(key,JSON.stringify(row),{expirationTtl:33*86400});
+   return json(row);
   }
   if(req.method==='POST'&&path==='/consolidate')return json(await consolidate(Date.now(),env));
   return json({},404);

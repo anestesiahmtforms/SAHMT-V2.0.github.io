@@ -1,3 +1,4 @@
+import {ffOutcome} from './fl-read-control.js';
 import {economyFor} from './resource-economy.js';
 import {accountRequestScope} from './account-mode.js';
 import {operationalFolderPolicy} from './operational-folder-runtime.js';
@@ -140,8 +141,17 @@ export function createCommunicationClient({isCurrent=()=>true}={}){
    // A dispatched write may already be committed. Navigation is not a rollback.
    const write=!readActions.has(action);
    if(write)controllers.delete(controller);
-   const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({action,input}),cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
-   const d=await r.json();if(!r.ok){
+   let r,d;
+   const payload=JSON.stringify({action,input});
+   try{
+    r=await fetch(endpoint,{method:'POST',headers,body:payload,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal});
+    d=await r.json();
+   }catch(error){
+    if(typeof ffOutcome==='function')ffOutcome(controller.signal.aborted?6:7);
+    throw error;
+   }
+   if(typeof ffOutcome==='function')ffOutcome(5);
+   if(!r.ok){
     if(r.status===401||r.status===403)budget?.clear();
     if(d.code==='COMM_PROVIDER_QUOTA_EXHAUSTED')budget?.save('provider',true,version);
     const error=fail(d.code||'COMM_SERVICE_UNAVAILABLE',r.status);for(const key of ['used','limit','resetsAt'])if(Number.isSafeInteger(d[key])&&d[key]>=0)error[key]=d[key];throw error;}

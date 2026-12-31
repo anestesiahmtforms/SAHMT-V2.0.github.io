@@ -24,10 +24,12 @@ function flush(){
   void fetch(base+'/counts',{method:'POST',body:JSON.stringify(payload),keepalive:true,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'}).catch(()=>{});
  }catch{}
 }
+export function ffOutcome(index){if(index===5||index===6||index===7)note('FF',index);}
 function note(alias,index,count=1){
  try{
   if(!enabled()||!aliasesHas(alias))return;
   const row=buffer[alias]??=[0,0,0,0,0];
+  if(index>=5)while(row.length<8)row.push(0);
   row[index]=Math.min(50000,row[index]+count);
   timer??=setTimeout(flush,300000);
   policy();

@@ -18,7 +18,7 @@ test('ANE mostra o relatório somente à administração, sem depender de FL par
    let calls=0;
    await page.route('**/admin/report*',route=>{
     calls++;
-    return route.fulfill({json:{at:Date.now(),rows:[...'ABCDEFGHIJK'].map(c=>({alias:'F'+c,official:c==='D'?null:{reads:34680,end:Date.now()},partial:{docs:12,calls:36,shared:4,errors:0,quota:0},level:2,forecast:51000}))}});
+    return route.fulfill({json:{at:Date.now(),ffDaily:{date:'2027-01-01',reads:1200,cloud:{total:100,interrupted:10,percent:10},app:{aborted:2,network:1,total:50,percent:6}},rows:[...'ABCDEFGHIJK'].map(c=>({alias:'F'+c,official:c==='D'?null:{reads:34680,end:Date.now()},partial:{docs:12,calls:36,shared:4,errors:0,quota:0},level:2,forecast:51000}))}});
    });
    await page.setContent('<div class="home-welcome__copy"></div>');
    await page.addScriptTag({content:bundle.outputFiles[0].text});
@@ -30,6 +30,8 @@ test('ANE mostra o relatório somente à administração, sem depender de FL par
      await page.locator('#fl-report').click();
      await page.locator('#fl h3').last().waitFor();
      assert.equal(await page.locator('#fl article').count(),12);
+     assert.match(await page.locator('#fl').innerText(),/10 desconexões em 100 chamadas/);
+     assert.match(await page.locator('#fl').innerText(),/-15,9 p.p./);
      assert.equal(await page.locator('#fl').evaluate(d=>d.scrollWidth<=d.clientWidth&&d.getBoundingClientRect().right<=innerWidth),true);
      await page.locator('#fl select').selectOption({index:1});
      await page.locator('#fl article').last().waitFor();assert.equal(calls,2);

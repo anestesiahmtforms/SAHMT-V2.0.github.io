@@ -45,6 +45,24 @@ export function openFlReport({shadow,uid,signal,current,back,load=read}){
    const {alias,official:o,partial:p,level}=row;
    const card=add(main,'article','',level>=2?'high':'');
    add(card,'h3',alias+' · '+names[alias.charCodeAt(1)-65]);
+   if(alias==='FF'&&data.ffDaily){
+    const f=data.ffDaily;
+    add(card,'strong','Conexões · ciclo de '+f.date.split('-').reverse().join('/'));
+    const delta=(n,base)=>base==null?'':(' · '+(n>base?'+':'')+(n-base).toFixed(1).replace('.',',')+' p.p.');
+    add(card,'div',f.reads==null?'Leituras do ciclo indisponíveis':number(f.reads)+' leituras oficiais de 50.000 · '+(f.reads/500).toFixed(1).replace('.',',')+'%',f.reads>=35000?'warning':'');
+    if(f.prior?.reads!=null)add(card,'small','Ciclo anterior · '+number(f.prior.reads)+' leituras');
+    if(f.cloud){
+     const base=99600/3839;
+     const baseline=f.date==='2026-12-30';
+     add(card,'div','Cloudflare · '+number(f.cloud.interrupted)+' desconexões em '+number(f.cloud.total)+' chamadas ('+String(f.cloud.percent).replace('.',',')+'%)');
+     add(card,'small',baseline?'Referência anterior à correção':delta(f.cloud.percent,Math.round(base*10)/10).slice(3)+' em relação aos 25,9% de 30/12/2026',f.cloud.percent>base?'warning':'');
+     if(f.date==='2026-12-31')add(card,'small','A atualização ocorreu durante este ciclo.');
+    }
+    else add(card,'small','Taxa do Cloudflare indisponível.');
+    if(f.app)add(card,'div','Amostra do app · '+f.app.aborted+' cancelamentos e '+f.app.network+' falhas de transporte ou resposta em '+f.app.total+' chamadas ('+f.app.percent+'%)'+(f.prior?.app==null?'':delta(f.app.percent,f.prior.app)+' vs. ciclo anterior'));
+    else add(card,'small','Sem amostra de conexões do app neste ciclo.');
+   }
+   if(alias==='FF'&&data.ffDaily)add(card,'strong','Medição geral de FL');
    if(o){
     add(card,'strong',number(o.reads)+' leituras · '+number(Math.round(o.reads/5)/100)+'%');
     const meter=add(card,'progress','');meter.max=50000;meter.value=o.reads;meter.setAttribute('aria-label','Consumo de '+alias);
