@@ -61,6 +61,10 @@ export default {
     if(actor.profile.role!=='administrador_app'&&actor.profile.permissions?.admin!==true)return json({},403,cors);
     const data=await env.AUDIT.get(date?'daily:'+date:'report','json');
     const ff=await dailyFF(env,Date.now(),date).catch(()=>null);
+    if(!data&&ff){
+     const at=cycle(Date.parse(ff.date+'T12:00:00Z'))[1]-1;
+     return json({at,ffDaily:ff,onlyFF:true,rows:ids.map(alias=>({alias}))},200,cors);
+    }
     if(data&&ff)data.ffDaily=ff;
     return json(data,data?200:404,cors);
    }catch(e){return json({},[401,403].includes(e.status)?403:503,cors);}

@@ -37,11 +37,12 @@ export function openFlReport({shadow,uid,signal,current,back,load=read}){
   const high=data.rows.filter(r=>r.level>0).map(r=>r.alias);
   const intro=add(main,'article','');
   add(intro,'h3',time(data.at)+' · Brasília');
-  add(intro,'div','Medição oficial disponível em '+n+' de 11 instâncias.');
+  add(intro,'div',data.onlyFF?'Apenas o fechamento de FF está disponível nesta data.':'Medição geral disponível em '+n+' de 11 instâncias.');
   if(high.length)add(intro,'div','Atenção em '+high.join(', ')+'.','warning');
   add(intro,'small','A cota de 50.000 leituras é individual. As amostras do app são parciais e não se somam ao Google. Os horários podem diferir.');
   add(intro,'small','O aviso de proteção indica o nível sugerido na coleta. Consultas agrupadas são pedidos duplicados evitados no app.');
   for(const row of data.rows){
+   if(data.onlyFF&&row.alias!=='FF')continue;
    const {alias,official:o,partial:p,level}=row;
    const card=add(main,'article','',level>=2?'high':'');
    add(card,'h3',alias+' · '+names[alias.charCodeAt(1)-65]);
@@ -62,6 +63,7 @@ export function openFlReport({shadow,uid,signal,current,back,load=read}){
     if(f.app)add(card,'div','Amostra do app · '+f.app.aborted+' cancelamentos e '+f.app.network+' falhas de transporte ou resposta em '+f.app.total+' chamadas ('+f.app.percent+'%)'+(f.prior?.app==null?'':delta(f.app.percent,f.prior.app)+' vs. ciclo anterior'));
     else add(card,'small','Sem amostra de conexões do app neste ciclo.');
    }
+   if(data.onlyFF)continue;
    if(alias==='FF'&&data.ffDaily)add(card,'strong','Medição geral de FL');
    if(o){
     add(card,'strong',number(o.reads)+' leituras · '+number(Math.round(o.reads/5)/100)+'%');
