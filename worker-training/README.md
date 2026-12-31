@@ -4,7 +4,13 @@ Projeto fixo: `sahmt-gestao-5ae66`. Origem autorizada: `https://anestesiahmtform
 O serviço valida o token Firebase Google de FB e o perfil vigente em cada operação.
 Não altera o login sequencial das cinco instâncias.
 
-## Situação em 25/10/2026
+## Rotas a partir de 31/12/2026
+
+A conta FB usa worker-fb.js e wrangler.fb.toml para /v1/training, /v1/biosafety-manual e /v1/professional-documents. A consulta de documentos usa a sessão FB. Os uploads continuam desativados. Vacinação permanece em FE.
+
+A conta FE usa worker-fe-surveys/worker.js para /v1/year-end-status com autenticação de FA e consulta em FE. Cadastro e Drive usam a sessão FC no Worker de FC. O Worker anterior de FA serve para compatibilidade com versões antigas até a validação final. Não use wrangler.toml de FA para atualizar FB.
+
+## Histórico de 25/10/2026
 
 - Implementação local de catálogo, leitura, ciência, avaliação, duas tentativas, sugestões, editor, auditorias ROP e Desempenho.
 - 66 treinamentos **publicados em FB**, versão 2, com 545 questões no banco, cinco selecionadas por item e 22 modelos de auditoria. Conteúdo e gabaritos continuam privados, conforme perfil/grupo.

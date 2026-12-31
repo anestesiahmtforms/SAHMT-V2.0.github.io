@@ -9,10 +9,9 @@ const sources=Object.freeze({
  TRAINING:{project:'FB',header:'X-SAHMT-FB-Authorization',url:'https://sahmt-html-training.anestesiahmtforms2.workers.dev/v1/training'},
  SURVEY:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/institutional-surveys'},
  VACCINATION:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/biosafety'},
- PROFESSIONAL:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-html-training.anestesiahmtforms.workers.dev/v1/professional-registration'},
+ PROFESSIONAL:{project:'FC',header:'X-SAHMT-FC-Authorization',url:'https://sahmt-fc-integration.anestesiahmtforms3.workers.dev/v1/professional-registration'},
  FUNCTIONAL_EVALUATION:{project:'FA',header:'X-SAHMT-FA-Authorization',url:'https://sahmt-functional-auth-fk.sahmt-v2.workers.dev/v1/functional/evaluation'}
 });
-const fcProfessional=Object.freeze({project:'FC',header:'X-SAHMT-FC-Authorization',url:'https://sahmt-fc-integration.anestesiahmtforms3.workers.dev/v1/professional-registration'});
 const surveySources={professional:'PROFESSIONAL',vaccination:'VACCINATION',[FUNCTIONAL_SELF_EVALUATION_ID]:'FUNCTIONAL_EVALUATION'};
 const sourceFor=activity=>isPhaseOne(activity)?'PHASE_ONE':activity.kind==='SURVEY'?(Object.hasOwn(surveySources,activity.id)?surveySources[activity.id]:'SURVEY'):activity.kind;
 const failure=(code,status=503)=>Object.assign(Error(code),{code,status});
@@ -28,7 +27,7 @@ async function boundedJson(response){
 }
 
 /** Request-local adapter. Only source user tokens are forwarded, never an FF service credential. */
-export function createActivitySource({fetchImpl=fetch,headers={},actor,professionalInFc=false}={}){
+export function createActivitySource({fetchImpl=fetch,headers={},actor}={}){
  const authenticated=new Map();
  const check=typeof headers.get==='function'?headers.get('X-SAHMT-FA-AppCheck'):Object.entries(headers).find(([k])=>k.toLowerCase()==='x-sahmt-fa-appcheck')?.[1];
  async function authenticate(source){
@@ -47,7 +46,7 @@ export function createActivitySource({fetchImpl=fetch,headers={},actor,professio
  }
  async function call(sourceKey,action,input){
   if(!Object.hasOwn(sources,sourceKey))throw invalid();
-  const source=sourceKey==='PROFESSIONAL'&&professionalInFc?fcProfessional:sources[sourceKey];
+  const source=sources[sourceKey];
   if(!authenticated.has(source.project))authenticated.set(source.project,authenticate(source));
   const authorization=await authenticated.get(source.project);
   let response,data;

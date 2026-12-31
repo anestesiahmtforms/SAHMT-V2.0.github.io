@@ -4,7 +4,6 @@ import {fcProfessionalRegistrationEnabled,fcProfessionalRegistrationEndpoint} fr
 import {announceRegistrationChange} from './registration-refresh.js';
 
 const cooldowns=new WeakMap();
-const legacyOrigin = 'https://sahmt-html-training.anestesiahmtforms.workers.dev';
 
 export async function callRegistrationApi({uid,isCurrent,kind,action,input={},signal,invitationId}={}) {
   if(participationBlocked(uid)&&['SUBMIT','SAVE'].includes(action))throw Error('Perfil sem participação em atividades pontuadas.');
@@ -15,7 +14,8 @@ export async function callRegistrationApi({uid,isCurrent,kind,action,input={},si
  if (!current()) throw Error('Sua sessão mudou. Entre novamente.');
 
  let source = auth;
- const useFc = kind !== 'epidemiological' && fcProfessionalRegistrationEnabled;
+ const useFc = kind !== 'epidemiological';
+ if(useFc&&!fcProfessionalRegistrationEnabled)throw Error('FC_INTEGRATION_ROUTE_INVALID');
  if (useFc) {
   const {getIndicatorsAuth,waitForIndicatorsSession} = await import('./fc-module-firebase.js');
   if (!await waitForIndicatorsSession({isCurrent:current})) throw Object.assign(Error('REGISTRATION_UNAUTHENTICATED'),{status:401});
@@ -29,7 +29,7 @@ export async function callRegistrationApi({uid,isCurrent,kind,action,input={},si
  if (!valid()) throw Error('Sua sessão mudou. Entre novamente.');
 
  const path = kind === 'drive' ? '/v1/registration-drive' : '/v1/professional-registration';
- const endpoint = kind === 'epidemiological' ? feSurveyEndpoint : useFc ? fcProfessionalRegistrationEndpoint(path) : legacyOrigin + path;
+ const endpoint = kind === 'epidemiological' ? feSurveyEndpoint : fcProfessionalRegistrationEndpoint(path);
  const payload = kind === 'epidemiological' ? {survey:'epidemiological',cycle:'2026',...(action === 'SUBMIT' ? {response:input} : {})} : input;
  const invitation=invitationId?await (await import('./communication-client.js')).registrationInvitationProof(invitationId,valid):null;
  if(!valid()) throw Error('Sua sessão mudou. Entre novamente.');

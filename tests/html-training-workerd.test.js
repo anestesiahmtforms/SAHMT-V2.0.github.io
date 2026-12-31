@@ -17,10 +17,10 @@ test('production training bundle authenticates and reads its catalog in workerd'
  const bundle=await build({entryPoints:['worker-training/worker-fb.js'],metafile:true,bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*']});
  const inputs=Object.keys(bundle.metafile.inputs);
  const unrelated=inputs.filter(path=>path.startsWith('worker-fe-surveys/')||
-  /^worker-training\/(?:professional-|registration-|vaccination-|survey-|year-end-|dosimetry-|biosafety-|drive\.)/.test(path));
- assert.deepEqual(unrelated,[],'the FB deployment must only ship the training service');
+  /^worker-training\/(?:professional-(?!documents\.js)|registration-|vaccination-|survey-|year-end-|dosimetry-|biosafety-(?!manual-service\.js)|drive\.)/.test(path));
+ assert.deepEqual(unrelated,[],'the FB deployment must only ship training and document services');
  const mf=new Miniflare(convertV4MiniflareOptions({name:'training',modules:true,script:bundle.outputFiles[0].text,compatibilityDate:'2026-10-13',compatibilityFlags:['nodejs_compat'],
-  bindings:{HTML_TRAINING_ENABLED:'true',FB_WEB_API_KEY:'synthetic-key',FB_TRAINING_SERVICE_ACCOUNT_JSON:JSON.stringify(credentials)},
+  bindings:{BIOSAFETY_MANUAL_ENABLED:'true',HTML_TRAINING_ENABLED:'true',FB_WEB_API_KEY:'synthetic-key',FB_TRAINING_SERVICE_ACCOUNT_JSON:JSON.stringify(credentials)},
   outboundService:async request=>{
    const url=new URL(request.url),body=request.headers.get('Content-Type')?.includes('application/json')?await request.json():null;
    calls.push(url.hostname+url.pathname);
@@ -48,6 +48,11 @@ test('production training bundle authenticates and reads its catalog in workerd'
  try{
   const isolated=await mf.dispatchFetch('https://training.test/v1/institutional-surveys');
   assert.equal(isolated.status,404);
+  assert.equal(calls.length,0);
+  for(const path of ['biosafety-manual','professional-documents']){
+   const blocked=await mf.dispatchFetch('https://training.test/v1/'+path,{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},body:JSON.stringify({action:'LIST_OWN',input:{}})});
+   assert.equal(blocked.status,401);
+  }
   assert.equal(calls.length,0);
   const response=await mf.dispatchFetch('https://training.test/v1/training',{method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io',Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'LIST',input:{}})});
   const result=await response.json();assert.equal(response.status,200,JSON.stringify(result));assert.equal(result.trainings[0].title,'Runtime draft');

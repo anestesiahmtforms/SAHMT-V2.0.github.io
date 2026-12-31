@@ -1,4 +1,4 @@
-const endpoint='https://sahmt-html-training.anestesiahmtforms.workers.dev/v1/year-end-status';
+const endpoint='https://sahmt-fe-surveys.anestesiahmtforms5.workers.dev/v1/year-end-status';
 export async function readYearEndBannerStatus({uid,isCurrent,auth:providedAuth,fetchImpl=fetch}) {
   const auth=providedAuth||(await import('./firebase-auth.js')).auth;
   await auth?.authStateReady();

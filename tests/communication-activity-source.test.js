@@ -42,15 +42,15 @@ test('survey source uses FA token, filters answer payloads, and never accepts a 
  assert.match(h.calls.at(-1).url,/sahmt-fe-surveys\.anestesiahmtforms5/);
  await assert.rejects(h.source.catalog({kind:'https://evil.invalid'}),{code:'COMM_INVALID_ACTIVITY'});
 });
-test('professional activity uses its FA endpoint and is selectable when FE is unavailable',async()=>{
+test('professional activity uses its FC endpoint and is selectable when FE is unavailable',async()=>{
  const calls=[];
  const professional={kind:'SURVEY',id:'professional',title:'Cadastro Profissional - SAHMT',cycle:'2026'};
- const source=createActivitySource({actor,headers:{'X-SAHMT-FA-Authorization':token('sahmt-17a16')},fetchImpl:async(url,options)=>{
+ const source=createActivitySource({actor,headers:{'X-SAHMT-FA-Authorization':token('sahmt-17a16'),'X-SAHMT-FC-Authorization':token('indicadores---sahmt')},fetchImpl:async(url,options)=>{
   calls.push(url);
   if(url.includes('accounts:lookup'))return Response.json({users:[{localId:identity.uid,email:actor.email,emailVerified:true,providerUserInfo:[{providerId:'google.com',rawId:actor.googleUid}]}]});
   if(url.includes('sahmt-fe-surveys'))return Response.json({}, {status:503});
   if(url.includes('sahmt-functional-auth-fk'))return Response.json({code:'FK_EVALUATION_CONVOCATION_CATALOG',items:[]});
-  assert.equal(url,'https://sahmt-html-training.anestesiahmtforms.workers.dev/v1/professional-registration');
+  assert.equal(url,'https://sahmt-fc-integration.anestesiahmtforms3.workers.dev/v1/professional-registration');
   const {action,input}=JSON.parse(options.body);
   if(action==='OBLIGATION_CATALOG')return Response.json({items:[professional]});
   assert.deepEqual(input,{survey:'professional',cycle:'2026'});
@@ -59,7 +59,7 @@ test('professional activity uses its FA endpoint and is selectable when FE is un
  assert.deepEqual(await source.catalog({kind:'SURVEY'}),{items:[professional],unavailableSources:['SURVEY','VACCINATION']});
  assert.deepEqual(await source.catalog({kind:'SURVEY',activityId:'professional'}),{items:[professional]});
  assert.deepEqual(await source.completion({activity:professional}),{completed:true});
- assert.equal(calls.filter(url=>url.includes('accounts:lookup')).length,1);
+ assert.equal(calls.filter(url=>url.includes('accounts:lookup')).length,2);
 });
 test('autoavaliação usa a rodada vigente e encaminha só o token FA e metadados ao Funcional',async()=>{
  const survey={kind:'SURVEY',id:'functional-self-evaluation',title:'Autoavaliação do Desempenho Funcional',cycle:'a'.repeat(32)};
@@ -89,7 +89,7 @@ test('the FC cutover verifies and forwards a native FC token for professional co
  const calls=[];
  const professional={kind:'SURVEY',id:'professional',title:'Cadastro Profissional - SAHMT',cycle:'2026'};
  const authorization=token('indicadores---sahmt');
- const source=createActivitySource({actor,professionalInFc:true,headers:{'X-SAHMT-FC-Authorization':authorization},
+ const source=createActivitySource({actor,headers:{'X-SAHMT-FC-Authorization':authorization},
   fetchImpl:async (url,options)=>{
    calls.push({url,options});
    if(url.includes('accounts:lookup'))return Response.json({users:[{localId:identity.uid,email:actor.email,emailVerified:true,

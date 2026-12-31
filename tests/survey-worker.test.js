@@ -51,7 +51,7 @@ test('o pacote FE contém apenas os serviços de pesquisas e biossegurança e pr
  assert.ok(!files.some(path=>path.includes('/parse5/')||['worker-training/worker.js','worker-training/service.js',
   'worker-training/drive.js','worker-training/registration-drive.js','worker-training/dosimetry-service.js'].includes(path)));
  const worker=createFeSurveyWorker({verifyIdentity:()=>assert.fail('rota externa')});
- for(const route of ['training','registration-drive','dosimetry','professional-registration','year-end-status']){
+ for(const route of ['training','registration-drive','dosimetry','professional-registration','biosafety-manual','professional-documents']){
   const result=await worker.fetch(new Request('https://worker.test/v1/'+route));
   assert.equal(result.status,404);
  }

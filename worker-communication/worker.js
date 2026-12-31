@@ -108,7 +108,7 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
    method:'POST',headers:{Authorization:'Bearer '+env.FF_BANNER_POLICY_KEY,'X-Message-Id':key},redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!response.ok||(await boundedJson(response,1024)).ok!==true)throw fail('COMM_SOURCE_UNAVAILABLE',503);
  }}):null;
- const activitySource=history&&actor?createActivitySource({fetchImpl,headers,actor,professionalInFc:env.FC_PROFESSIONAL_REGISTRATION_ENABLED==='true'}):null;
+ const activitySource=history&&actor?createActivitySource({fetchImpl,headers,actor}):null;
  // One read per request, shared by the preview, recipient and push checks.
  let policy;
  const readParticipation=()=>policy??=(async()=>{

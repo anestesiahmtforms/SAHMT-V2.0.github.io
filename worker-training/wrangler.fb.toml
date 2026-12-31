@@ -6,6 +6,8 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 [vars]
+BIOSAFETY_MANUAL_ENABLED = "true"
+DOCUMENT_UPLOADS_ENABLED = "false"
 HTML_TRAINING_ENABLED = "true"
 HTML_TRAINING_READING_REQUIRED = "true"
 FB_WEB_API_KEY = "AIzaSyBYzRB28_ashHrVe7AXsUDvLWc4N2Cj-y8"

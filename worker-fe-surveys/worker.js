@@ -1,3 +1,4 @@
+import {createYearEndStatusService} from '../worker-training/year-end-status-service.js';
 import {assertFeFolderReadable} from './survey-policy.js';
 import {handleRequest} from '../worker-training/request-http.js';
 import {createSurveyService} from '../worker-training/survey-service.js';
@@ -8,6 +9,17 @@ import {assertConvocationFolderReadable,readFunctionalConvocationPolicy} from '.
 import {verifyRegistrationInvitation} from '../worker-training/registration-invitation.js';
 
 const runtimes=new WeakMap(),biosafetyRuntimes=new WeakMap();
+const yearEndRuntimes=new WeakMap();
+function buildYearEndStatusService(env){
+ if(!yearEndRuntimes.has(env)){
+  const getAccessToken=feServiceToken({credentials:JSON.parse(env.FE_SERVICE_ACCOUNT_JSON)});
+  yearEndRuntimes.set(env,createYearEndStatusService({
+   store:createFirestoreStore({projectId:'outros-48120',getAccessToken}),
+   checkAvailability:()=>assertFeFolderReadable('consultas/escala-final-de-ano',getAccessToken,null,'YEAR_END')
+  }));
+ }
+ return yearEndRuntimes.get(env);
+}
 function buildFeBiosafetyService(env){
  if(!biosafetyRuntimes.has(env)){
   const getAccessToken=feServiceToken({credentials:JSON.parse(env.FE_SERVICE_ACCOUNT_JSON)});
@@ -54,6 +66,8 @@ function buildSurveyService(env){
 }
 export function createFeSurveyWorker(options={}){
  const routes=new Map([
+  ['/v1/year-end-status',{prefix:'YEAR_END',max:1024,flag:'INSTITUTIONAL_SURVEYS_ENABLED',
+    build:options.buildYearEndStatusService??buildYearEndStatusService,sourceProject:'sahmt-17a16'}],
   ['/v1/institutional-surveys',{prefix:'SURVEY',max:32*1024,flag:'INSTITUTIONAL_SURVEYS_ENABLED',
     build:options.buildSurveyService??buildSurveyService,sourceProject:'sahmt-17a16'}],
   ['/v1/biosafety',{prefix:'VAC',max:8*1024*1024,build:options.buildFeBiosafetyService??buildFeBiosafetyService,sourceProject:'sahmt-17a16'}]
