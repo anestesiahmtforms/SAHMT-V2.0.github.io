@@ -2,7 +2,7 @@
 
 ## Arquitetura
 
-O PWA mantém Firebase Authentication, App Check e Firestore no plano Spark. A leitura assistida usa o Cloudflare Worker `sahmt-label-ai`; a chave `OPENAI_API_KEY` fica somente como Secret no Worker.
+O PWA mantém Firebase Authentication, App Check e Firestore no plano Spark. A leitura assistida usa o Cloudflare Worker `sahmt-fh-etiquetas`; a chave `OPENAI_API_KEY` fica somente como Secret no Worker.
 
 1. A pessoa captura ou seleciona uma etiqueta. O aparelho preserva o enquadramento atual, reduz a imagem e prepara os recortes numéricos em memória.
 2. Ao tocar em **CAPTURAR E LER ETIQUETA**, o PWA fecha a câmera e inicia a leitura da imagem recortada. Obtém o Firebase ID Token da sessão ativa e um token da instância App Check já inicializada. Envia `imageDataUrl` e `numericImageDataUrls` por HTTPS ao Worker. A seleção de uma foto alternativa ainda exige confirmar seu enquadramento com esse mesmo botão.

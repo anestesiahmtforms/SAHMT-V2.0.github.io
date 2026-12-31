@@ -1,3 +1,4 @@
+import {imageEndpoint as fhImageEndpoint} from './firebase-config-fh.js';
 import {installParticipationControl} from './participation-control.js';
 import './participation-control.css';
 import {exemptFromObligations,participationBlocked,voluntaryParticipant,unscoredParticipant} from './activity-eligibility.js';
@@ -131,7 +132,7 @@ function preloadStartupReports(user, {explicit = false} = {}) {
 const fhLabelsEnabled = import.meta.env.VITE_FH_LABELS_ENABLED === 'true';
 const fgChecklistEnabled = import.meta.env.VITE_FG_CHECKLIST_ENABLED === 'true';
 const labelAiEnabled = import.meta.env.VITE_LABEL_AI_ENABLED === 'true' &&
-  import.meta.env.VITE_LABEL_AI_ENDPOINT?.trim() === (import.meta.env.VITE_FH_LABELS_ENABLED === 'true' ? 'https://sahmt-fh-etiquetas.sahmt-fh-f7b8a88b.workers.dev/v1/labels/extract' : 'https://sahmt-label-ai.anestesiahmtforms.workers.dev/v1/labels/extract') &&
+  fhLabelsEnabled && import.meta.env.VITE_LABEL_AI_ENDPOINT?.trim() === fhImageEndpoint &&
   Boolean(import.meta.env.VITE_APP_CHECK_SITE_KEY?.trim());
 const firstLoginCohortAdminUiEnabled = deployment.target === 'FA' && firstLoginCohortAdminEnabled();
 const fiAdminControlEnabled=import.meta.env.VITE_FI_ADMIN_ENABLED==='true';

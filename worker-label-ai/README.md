@@ -16,12 +16,14 @@ Worker HTTP sem dependência de Firebase Cloud Functions. O projeto Firebase e o
 
 ## Cloudflare
 
+Este diretório contém a biblioteca compartilhada. A implantação usa exclusivamente a entrada `worker-label-fh/worker.js`, com autenticação de FH e App Check de FA.
+
 O secret `OPENAI_API_KEY` precisa existir no ambiente Cloudflare desse Worker. O valor não é lido, impresso ou enviado ao GitHub. Para publicar esta versão usando uma sessão Wrangler já autenticada, a partir da raiz do repositório:
 
 ```powershell
-npx.cmd wrangler deploy --config worker-label-ai/wrangler.toml
+npx.cmd wrangler deploy --config worker-label-fh/wrangler.jsonc
 ```
 
-O nome do Worker permanece `sahmt-label-ai`, mantendo o endpoint `https://sahmt-label-ai.anestesiahmtforms.workers.dev`. Se o secret ainda não estiver vinculado ao Worker, configure-o pelo campo de secret do painel Cloudflare ou use `npx.cmd wrangler secret put OPENAI_API_KEY --config worker-label-ai/wrangler.toml` e cole a chave somente no prompt privado do Wrangler. Não informe a chave ao Codex.
+A implantação de FH usa `sahmt-fh-etiquetas`, mantendo o endpoint `https://sahmt-fh-etiquetas.sahmt-fh-f7b8a88b.workers.dev`. Se o secret ainda não estiver vinculado ao Worker, configure-o pelo campo de secret do painel Cloudflare ou use `npx.cmd wrangler secret put OPENAI_API_KEY --config worker-label-fh/wrangler.jsonc` e cole a chave somente no prompt privado do Wrangler. Não informe a chave ao Codex.
 
 Depois do deploy, confira `/health` e rode os testes locais com `npm run test:label-ai-worker`. O teste não envia imagens, tokens, dados clínicos ou chamadas à OpenAI real.

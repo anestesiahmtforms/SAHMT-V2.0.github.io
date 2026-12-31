@@ -2,7 +2,7 @@
 
 ## Decisão operacional
 
-O SAHMT V2 usa Firebase Authentication + Firestore no plano Spark para suas operações. A leitura de Etiquetas por IA usa o Cloudflare Worker `sahmt-label-ai`, protegido por Firebase Auth e App Check; Firebase Cloud Functions e Blaze não são necessários. A chave OpenAI permanece somente como Secret Cloudflare. As demais callables e triggers em `functions/` são legado/testes de Emulator e não fazem parte do runtime publicado.
+O SAHMT V2 usa Firebase Authentication + Firestore no plano Spark para suas operações. A leitura de Etiquetas por IA usa o Cloudflare Worker `sahmt-fh-etiquetas`, protegido por Firebase Auth e App Check; Firebase Cloud Functions e Blaze não são necessários. A chave OpenAI permanece somente como Secret Cloudflare. As demais callables e triggers em `functions/` são legado/testes de Emulator e não fazem parte do runtime publicado.
 
 **Estado atualizado em 08/11/2026:** FA agora serve somente entrada, navegação e autenticação. Os fluxos centrais de Checklist, Treinamentos, Gestão, Forms e relatórios descritos neste documento foram retirados da operação FA. O proprietário confirmou a remoção de 20 acionadores na conta executora; os instaladores FA de validação/pontuação aposentados foram removidos do HEAD. Não reinstale os gatilhos descritos em seções históricas abaixo. Cada módulo precisa usar sua instância proprietária; os bindings e consumidores migrados ainda estão em revisão.
 

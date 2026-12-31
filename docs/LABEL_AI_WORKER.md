@@ -2,9 +2,9 @@
 
 ## Estado e requisitos
 
-- Firebase project: `sahmt-17a16` (Spark).
-- Cloudflare Worker: `sahmt-label-ai`.
-- Endpoint de leitura: `https://sahmt-label-ai.anestesiahmtforms.workers.dev/v1/labels/extract`.
+- FH valida a sessão de Etiquetas em `sahmt-etiquetas-fh`. O App Check continua em FA (`sahmt-17a16`).
+- Cloudflare Worker: `sahmt-fh-etiquetas`.
+- Endpoint de leitura: `https://sahmt-fh-etiquetas.sahmt-fh-f7b8a88b.workers.dev/v1/labels/extract`.
 - CORS: somente `https://anestesiahmtforms.github.io`.
 - OpenAI: `gpt-6-luna`; `OPENAI_API_KEY` é Secret Cloudflare e não deve ser lida, colada no chat, commitada ou colocada em variável Vite.
 - Cloud Functions/Blaze não são necessários para esta leitura.
@@ -27,27 +27,27 @@ No repositório `anestesiahmtforms/SAHMT-V2.0.github.io`, abra **Settings → Se
 | Nome | Valor |
 |---|---|
 | `VITE_APP_CHECK_SITE_KEY` | Chave pública Web do reCAPTCHA Enterprise registrada no App Check acima |
-| `VITE_LABEL_AI_ENDPOINT` | `https://sahmt-label-ai.anestesiahmtforms.workers.dev/v1/labels/extract` |
+| `VITE_LABEL_AI_ENDPOINT` | `https://sahmt-fh-etiquetas.sahmt-fh-f7b8a88b.workers.dev/v1/labels/extract` |
 | `VITE_LABEL_AI_ENABLED` | `true` após habilitação e confirmação da leitura no iPhone |
 
 São variáveis públicas incorporadas ao bundle. Não cadastre `OPENAI_API_KEY` nesse local. O workflow de Pages já injeta essas três variáveis no build.
 
 ## 3. Publicar o Worker
 
-O script versionado está em `worker-label-ai/worker.js`. A partir da raiz do checkout, com Wrangler autenticado na conta Cloudflare que possui o Worker:
+O ponto de entrada é `worker-label-fh/worker.js`. Ele importa a biblioteca de leitura em `worker-label-ai/worker.js`. A partir da raiz do checkout, com Wrangler autenticado na conta Cloudflare que possui o Worker:
 
 ```powershell
-npx.cmd wrangler deploy --config worker-label-ai/wrangler.toml
+npx.cmd wrangler deploy --config worker-label-fh/wrangler.jsonc
 ```
 
-O deploy preserva o Secret `OPENAI_API_KEY` existente no Worker. Se o Secret precisar ser criado ou rotacionado, use **Cloudflare Dashboard → Workers & Pages → sahmt-label-ai → Settings → Variables and Secrets → Add → Secret**. Não revele o valor no terminal compartilhado, em logs ou no GitHub.
+O deploy preserva o Secret `OPENAI_API_KEY` existente no Worker. Se o Secret precisar ser criado ou rotacionado, use **Cloudflare Dashboard → Workers & Pages → sahmt-fh-etiquetas → Settings → Variables and Secrets → Add → Secret**. Não revele o valor no terminal compartilhado, em logs ou no GitHub.
 
 ## 4. Validar sem dados de pacientes
 
 Do terminal PowerShell:
 
 ```powershell
-Invoke-RestMethod 'https://sahmt-label-ai.anestesiahmtforms.workers.dev/health'
+Invoke-RestMethod 'https://sahmt-fh-etiquetas.sahmt-fh-f7b8a88b.workers.dev/health'
 ```
 
 Com o domínio permitido, POST sem credenciais deve retornar `401`; a partir de origem não autorizada deve retornar `403`. A suíte local exercita tokens assinados de teste, permissões, origens, payload, erros e extração estruturada sem imagem real nem chave OpenAI:
