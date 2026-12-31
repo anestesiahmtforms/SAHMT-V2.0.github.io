@@ -27,4 +27,5 @@ test('device needs enrollment and may only send boolean results',async()=>{
  await env.AUDIT.put('codex-device',Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))).toString('hex'));
  assert.equal((await post('[1]')).status,400);
  assert.equal((await post(JSON.stringify(Array(14).fill(true)))).status,200);
+ assert.equal((await post(JSON.stringify(Array(14).fill(false)))).status,204);
 });

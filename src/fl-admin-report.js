@@ -37,7 +37,7 @@ export function openFlReport({shadow,uid,signal,current,back,load=read}){
   const high=data.rows.filter(r=>r.level>0).map(r=>r.alias);
   const intro=add(main,'article','');
   add(intro,'h3',time(data.at)+' · Brasília');
-  add(intro,'div',data.onlyFF?'Apenas o fechamento de FF está disponível nesta data.':'Medição geral disponível em '+n+' de 11 instâncias.');
+  add(intro,'div',data.onlyFF?'Apenas os fechamentos de conexões estão disponíveis nesta data.':'Medição geral disponível em '+n+' de 11 instâncias.');
   if(high.length)add(intro,'div','Atenção em '+high.join(', ')+'.','warning');
   add(intro,'small','A cota de 50.000 leituras é individual. As amostras do app são parciais e não se somam ao Google. Os horários podem diferir.');
   add(intro,'small','O aviso de proteção indica o nível sugerido na coleta. Consultas agrupadas são pedidos duplicados evitados no app.');
@@ -51,7 +51,7 @@ export function openFlReport({shadow,uid,signal,current,back,load=read}){
    add(intro,'small','O teste de rede verifica se houve resposta HTTP, inclusive de erro. As interrupções reais aparecem nas métricas do Cloudflare.');
   }
   for(const row of data.rows){
-   if(data.onlyFF&&!links?.rows?.[row.alias]&&row.alias!=='FF')continue;
+   if(data.onlyFF&&!links?.rows?.[row.alias]&&!(row.alias==='FF'&&data.ffDaily))continue;
    const {alias,official:o,partial:p,level}=row;
    const card=add(main,'article','',level>=2?'high':'');
    add(card,'h3',alias+' · '+names[alias.charCodeAt(1)-65]);

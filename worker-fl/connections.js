@@ -18,10 +18,11 @@ export async function connections(env,now){
  const p=periods(now)[0];
  if(!p)return;
  const key='connections:'+p.date;
- const report=await env.AUDIT.get(key,'json')||{date:p.date,rows:{}};
+ const hadReport=await env.AUDIT.get(key,'json');
+ const report=hadReport||{date:p.date,rows:{}};
  const tasks=[];
  for(const [alias,[account,,...names]] of Object.entries(stations)){
-  if(alias==='FF'||report.rows[alias]?.cloud)continue;
+  if(alias==='FF'||report.rows[alias]?.cloud||report.rows[alias]?.state==='empty')continue;
   const token=env[alias+'_ANALYTICS'];
   if(!token){report.rows[alias]={state:'pending'};continue;}
   tasks.push(async()=>{
@@ -35,9 +36,10 @@ export async function connections(env,now){
    report.rows[alias]={state:total?'ok':'empty',cloud:ratio(total,lost),workers:stats};
   });
  }
+ const tasksStarted=tasks.length;
  async function run(){while(tasks.length)await tasks.shift()();}
  await Promise.all([run(),run(),run()]);
- await env.AUDIT.put(key,JSON.stringify(report),ttl);
+ if(tasksStarted||!hadReport)await env.AUDIT.put(key,JSON.stringify(report),ttl);
  return report;
 }
 export async function network(env,now){
@@ -53,7 +55,7 @@ export async function network(env,now){
 async function save(env,at,source,results){
  const failed=targets.filter((_,i)=>!results[i]).map(x=>x.alias);
  const row={at,source,total:results.length,failed};
- await env.AUDIT.put('transport:'+source+':'+new Date(at).toISOString().slice(0,10),JSON.stringify(row),ttl);
+ await env.AUDIT.put('transport:'+source+':'+new Date(at-9*3600000).toISOString().slice(0,10),JSON.stringify(row),ttl);
  return row;
 }
 export async function details(env,date){
@@ -67,7 +69,7 @@ export async function details(env,date){
 }
 const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,'0')).join('');
 export async function station(req,env,path){
- const reply=(status,text='')=>new Response(text,{status,headers:{'Cache-Control':'no-store'}});
+ const reply=(status,text=null)=>new Response(text,{status,headers:{'Cache-Control':'no-store'}});
  if(path==='/codex'&&req.method==='GET'){
   const nonce=crypto.randomUUID();
   return new Response(page(nonce),{headers:{'Content-Type':'text/html;charset=UTF-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; connect-src 'self' "+targets.map(t=>new URL(t.url).origin).join(' ')}});
@@ -77,6 +79,8 @@ export async function station(req,env,path){
  if(!/^[a-f0-9-]{36}$/.test(key||''))return reply(403);
  const hash=await digest(key);
  if(hash!==await env.AUDIT.get('codex-device'))return reply(403);
+ const already=await env.AUDIT.get('transport:CODEX:'+new Date(Date.now()-9*3600000).toISOString().slice(0,10),'json');
+ if(already)return reply(204);
  if(path==='/codex/check')return reply(200);
  const results=await req.json().catch(()=>null);
  if(!Array.isArray(results)||results.length!==targets.length||!results.every(x=>typeof x==='boolean'))return reply(400);
@@ -100,9 +104,10 @@ function page(nonce){
    if(check.status===403){
     msg.textContent='Aguardando cadastro em FL';
     document.getElementById('id').textContent=await (${digest.toString()})(key);
-    delay=60000;return;
+    delay=300000;return;
    }
    if(!check.ok)throw Error();
+   if(check.status===204){localStorage.day=today;localStorage.last=today;msg.textContent='Teste enviado · '+today;return}
    document.getElementById('id').textContent='';
    msg.textContent='Medindo conectividade…';
    const results=[];

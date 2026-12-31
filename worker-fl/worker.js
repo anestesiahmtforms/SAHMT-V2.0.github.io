@@ -48,9 +48,9 @@ export default {
   const jobs=[consolidate(now,env)];
   if(slot==='09:22'||slot==='10:22')jobs.push(connections(env,now));
   if(slot==='09:37')jobs.push(network(env,now));
+  if(slot==='09:07')jobs.push(closeFF(now,env,bucket(env)));
   await Promise.all(jobs);
-  // Consolidate the closed quota day using existing slots.
-  if(new Date(now).toISOString().slice(11,16)==='09:07')await closeFF(now,env,bucket(env));
+
  },
  async fetch(req,env){
   const path=new URL(req.url).pathname;
@@ -69,8 +69,8 @@ export default {
     const ff=await dailyFF(env,Date.now(),date).catch(()=>null);
     const links=await details(env,date||ff?.date||periods(Date.now())[0]?.date).catch(()=>null);
     if(data)data.links=links;
-    if(!data&&ff){
-     const at=cycle(Date.parse(ff.date+'T12:00:00Z'))[1]-1;
+    if(!data&&(ff||Object.keys(links?.rows||{}).length)){
+     const at=cycle(Date.parse((ff?.date||links.date)+'T12:00:00Z'))[1]-1;
      return json({at,links,ffDaily:ff,onlyFF:true,rows:ids.map(alias=>({alias}))},200,cors);
     }
     if(data&&ff)data.ffDaily=ff;
