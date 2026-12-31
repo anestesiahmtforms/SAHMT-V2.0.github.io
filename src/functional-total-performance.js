@@ -43,7 +43,7 @@ export function buildFunctionalTotalPerformance({activityPercentage,functionalPe
  const activity=normalizePercentage(activityPercentage);
  const functional=normalizePercentage(functionalPercentage);
  const finalPercentage=activity===null||functional===null?null:
-  activity===functional?activity:(activity*6+functional*4)/10;
+  activity===functional?activity:(activity*7+functional*3)/10;
  const tone=finalPercentage===null?'pending':finalPercentage<=40?'low':finalPercentage<=60?'medium':'high';
  return {activityPercentage:activity,functionalPercentage:functional,finalPercentage,tone};
 }
@@ -90,7 +90,7 @@ ${functionalOnly?'':`  <div class="functional-total-summary">
    <div class="functional-total-orb" data-fk-final data-tone="${result.tone}" role="status" aria-live="polite" aria-atomic="true">
     <strong class="functional-total-orb-value">${escapeHtml(finalText)}</strong>${band?`<span class="functional-total-orb-band">${band}</span>`:''}
    </div>
-   <p class="functional-total-formula">Desempenho final = (6 × desempenho em atividades + 4 × desempenho funcional) ÷ 10.</p>
+   <p class="functional-total-formula">Desempenho final = 70% do desempenho em atividades + 30% do desempenho funcional.</p>
    ${result.finalPercentage===null?'<p class="functional-total-waiting">O resultado aparece quando os dois percentuais estiverem disponíveis.</p>':''}
    <ul class="functional-total-legend" data-fk-final-legend aria-label="Faixas do desempenho final"><li data-tone="low"><span aria-hidden="true"></span>≤ 40%</li><li data-tone="medium"><span aria-hidden="true"></span>&gt; 40% a ≤ 60%</li><li data-tone="high"><span aria-hidden="true"></span>&gt; 60%</li></ul>
    ${reference?`<p class="functional-total-reference">Atividades: percentual em relação à maior pontuação dos ${groupLabel} na consolidação de ${escapeHtml(reference)}.</p>`:''}

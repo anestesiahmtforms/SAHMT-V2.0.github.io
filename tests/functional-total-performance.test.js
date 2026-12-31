@@ -18,15 +18,15 @@ test('normalização aceita somente números finitos entre zero e 100, sem coer�
 
 test('média ponderada conserva os dois percentuais e inclui zero e 100 como valores válidos',()=>{
  assert.deepEqual(buildFunctionalTotalPerformance({activityPercentage:0,functionalPercentage:100}),
-  {activityPercentage:0,functionalPercentage:100,finalPercentage:40,tone:'low'});
+  {activityPercentage:0,functionalPercentage:100,finalPercentage:30,tone:'low'});
  assert.deepEqual(buildFunctionalTotalPerformance({activityPercentage:100,functionalPercentage:0}),
-  {activityPercentage:100,functionalPercentage:0,finalPercentage:60,tone:'medium'});
+  {activityPercentage:100,functionalPercentage:0,finalPercentage:70,tone:'high'});
  assert.deepEqual(buildFunctionalTotalPerformance({activityPercentage:0,functionalPercentage:0}),
   {activityPercentage:0,functionalPercentage:0,finalPercentage:0,tone:'low'});
  assert.deepEqual(buildFunctionalTotalPerformance({activityPercentage:100,functionalPercentage:100}),
   {activityPercentage:100,functionalPercentage:100,finalPercentage:100,tone:'high'});
  assert.deepEqual(buildFunctionalTotalPerformance({activityPercentage:80.25,functionalPercentage:91.75}),
-  {activityPercentage:80.25,functionalPercentage:91.75,finalPercentage:84.85,tone:'high'});
+  {activityPercentage:80.25,functionalPercentage:91.75,finalPercentage:83.7,tone:'high'});
 });
 
 test('faixas respeitam as fronteiras exatas de 40, 40.01, 60 e 60.01',()=>{
@@ -40,10 +40,10 @@ test('faixas respeitam as fronteiras exatas de 40, 40.01, 60 e 60.01',()=>{
 
 test('a média e a faixa usam a precisão original, mesmo quando a apresentação arredonda para uma fronteira',()=>{
  const above40=buildFunctionalTotalPerformance({activityPercentage:40,functionalPercentage:40.0078125});
- assert.equal(above40.finalPercentage,40.003125);assert.equal(above40.tone,'medium');
+ assert.equal(above40.finalPercentage,40.00234375);assert.equal(above40.tone,'medium');
  assert.equal(formatPerformancePercentage(above40.finalPercentage),'40%');
  const above60=buildFunctionalTotalPerformance({activityPercentage:60,functionalPercentage:60.0078125});
- assert.equal(above60.finalPercentage,60.003125);assert.equal(above60.tone,'high');
+ assert.equal(above60.finalPercentage,60.00234375);assert.equal(above60.tone,'high');
  assert.equal(formatPerformancePercentage(above60.finalPercentage),'60%');
 });
 
@@ -81,8 +81,8 @@ test('renderer apresenta os dois botões na ordem solicitada e a média final ac
  const sphere=withAttribute(dom,'data-fk-final')[0];
  assert.equal(attributes(sphere)['data-tone'],'high');
  assert.equal(attributes(sphere).role,'status');assert.equal(attributes(sphere)['aria-live'],'polite');
- assert.match(textContent(sphere),/72%/);
- assert.match(textContent(dom),/\(6 × desempenho em atividades \+ 4 × desempenho funcional\) ÷ 10/);
+ assert.match(textContent(sphere),/74%/);
+ assert.match(textContent(dom),/70% do desempenho em atividades \+ 30% do desempenho funcional/);
  assert.match(textContent(dom),/7 de dezembro de 2026/);
  assert.match(textContent(dom),/Atividades: percentual em relação à maior pontuação dos efetivos na consolidação de 7 de dezembro de 2026\./);
  assert.match(attributes(withAttribute(dom,'data-fk-total-performance')[0])['aria-label'],/Pessoa sintética/);
@@ -152,6 +152,13 @@ test('a média usa somente a pontuação consolidada do grupo e da publicação 
  const a=member('a',10.5),b=member('b',18);
  const ranked=(...rows)=>rows.filter(Boolean).map(row=>({...row,group:'EFETIVO',performanceUpdatedAt:row.updatedAt}));
  const read=(...rows)=>activityFromRanking(rank(...rows),'team','a',ranked(...rows));
+ const final=(points,functionalPercentage)=>buildFunctionalTotalPerformance({
+  activityPercentage:read(member('a',points),b).percentage,functionalPercentage
+ }).finalPercentage;
+ assert.equal(final(20,100),100);
+ assert.equal(final(18,0),70);
+ assert.equal(final(9,100),65);
+ assert.equal(final(9,80),59);
  assert.deepEqual(read(a,b),{percentage:10.5/18*100,points:10.5,maximum:18,updatedAt:cutoff});
  assert.equal(activityFromRanking(rank(a,b),'team','a',ranked(a,a)),null);
  assert.equal(activityFromRanking(rank(a,b),'team','a',ranked({...a,updatedAt:cutoff-1},b)),null);
