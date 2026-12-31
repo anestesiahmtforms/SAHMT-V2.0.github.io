@@ -15,7 +15,7 @@
     }
   },
   "triggers": {
-    "crons": []
+    "crons": ["*/15 11 * * *"]
   },
   "vars": {
     "MODULE_STATION": "FG",

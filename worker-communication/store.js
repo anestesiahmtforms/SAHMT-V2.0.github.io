@@ -27,20 +27,6 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
  }
  const path=(c,k)=>{checkCollection(c);id(k);return c+'/'+k;};
  async function get(c,k,transaction,fields){const q=new URLSearchParams();if(transaction)q.set('transaction',transaction);for(const field of fields||[])q.append('mask.fieldPaths',id(field));const d=await request('/'+path(c,k)+(q.size?'?'+q:''));return d?{...decodeFields(d.fields||{}),id:k}:null;}
- async function checklistRotationInputs(day){
-  if(source!=='FJ'||!/^\d{4}-\d{2}-\d{2}$/.test(day||''))throw fail('COMM_SOURCE_DENIED',403);
-  const schedule=await get('scheduleDays',day),data=await request(':runQuery',{structuredQuery:{
-   from:[{collectionId:'vacations'}],limit:101,orderBy:[{field:{fieldPath:'start'},direction:'ASCENDING'}],
-   where:{compositeFilter:{op:'AND',filters:[
-    {fieldFilter:{field:{fieldPath:'active'},op:'EQUAL',value:{booleanValue:true}}},
-    {fieldFilter:{field:{fieldPath:'start'},op:'LESS_THAN_OR_EQUAL',value:{stringValue:day}}},
-    {fieldFilter:{field:{fieldPath:'end'},op:'GREATER_THAN_OR_EQUAL',value:{stringValue:day}}}
-   ]}}
-  }});
-  const rows=data.filter(row=>row.document),truncated=rows.length>100;
-  const vacations=rows.slice(0,100).map(({document})=>({...decodeFields(document.fields||{}),id:document.name.split('/').at(-1)}));
-  return {schedule,vacations,truncated};
- }
  // Single-field expiry index. Status, publication time and audience are
  // still checked by the service. Never return expired history to the Home scan.
  async function activeNotices(stamp,cursor,limit){
@@ -228,5 +214,5 @@ export function createStore({getToken,fetchImpl=fetch,source=null,administrator=
   }});
   return data.filter(row=>row.document).map(({document})=>document.name.split('/').at(-1));
  }
- return {get,getAt,getMany,page,activeNotices,eligibleRecipients,activityScores,personalView,summaryScores,monthlyPendingPenalties,historyDue,listUserAppInstallations,transaction,countPublished,checklistRotationInputs};
+ return {get,getAt,getMany,page,activeNotices,eligibleRecipients,activityScores,personalView,summaryScores,monthlyPendingPenalties,historyDue,listUserAppInstallations,transaction,countPublished};
 }

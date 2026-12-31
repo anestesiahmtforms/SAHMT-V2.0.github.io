@@ -2,7 +2,6 @@ import {usageLane,reserves,economyLevel} from '../src/communication-usage.js';
 import {personalRows} from './ane-summary.js';
 import {participation,canSeeActivityScore,privateActivityScore,exemptFromObligations} from '../src/activity-eligibility.js';
 import {localDateKey} from '../src/schedule-date.js';
-import {resolveChecklistRotationCore} from '../src/checklist-rotation-core.js';
 import {createHash} from 'node:crypto';
 import {FF,adminIdentity,activeProfile,id,text,fail,validateMessage,isCurrentMessage,matches,PAGE_SIZE,BATCH_SIZE,CATEGORIES,safePreview,automaticNoticePreview,BUILTIN_GROUPS} from '../communication/domain.js';
 import {assignedInstitutionalGroup} from '../src/institutional-group.js';
@@ -362,20 +361,18 @@ export function createCommunicationService({store,fa,scheduleSource=fa,send,reci
   const result=await saveMessage({id:key,version:0,message:{...RELEASE_NOTICE,category:'INFORMAÇÃO INSTITUCIONAL',priority:'HIGH',audienceType:'USER',audienceValue:people[0].uid,route:'home',publishAt:now(),expiresAt:now()+7*86400000,status:'published'}},a,{release:true,releaseAt,releaseDevices});
   return {...result,pushEligible};
  }
- async function sendChecklistConference(day){
-  if(typeof scheduleSource.checklistRotationInputs!=='function'||day!==localDateKey(new Date(now())))throw fail('COMM_NOT_CURRENT',409);
+ async function sendChecklistConference(day,sigla){
+  if(typeof sigla!=='string'||!/^(?:[A-Z]{2}|L2)$/.test(sigla)||day!==localDateKey(new Date(now())))throw fail('COMM_NOT_CURRENT',409);
   const idValue=`event-checklist-conference-${day}`;
   // A retry after publication must not read the rotation again or enqueue another notice.
   const previous=await store.get('communicationMessages',idValue);
   if(previous?.status==='published'&&previous.createdBy?.sourceUid==='automatic-checklist-conference')
    return {sent:false,alreadySent:true,id:idValue};
-  const inputs=await scheduleSource.checklistRotationInputs(day),selection=resolveChecklistRotationCore({schedule:inputs.schedule,day,vacations:inputs.vacations,truncated:inputs.truncated});
-  if(!selection.complete||!selection.sigla)throw fail('COMM_CHECKLIST_ROTATION_UNAVAILABLE',503);
-  const people=await store.page('users',{limit:2,filters:[['sigla',selection.sigla],['active',true],['access',true]],fields:['uid','email','displayName','sigla','institutionalGroup','active','access']});
-  if(people.length!==1||people[0].uid!==people[0].id||!activeProfile(people[0])||people[0].sigla!==selection.sigla||isSystemOwnerEmail(people[0].email))throw fail('COMM_INVALID_AUDIENCE',409);
+  const people=await store.page('users',{limit:2,filters:[['sigla',sigla],['active',true],['access',true]],fields:['uid','email','displayName','sigla','institutionalGroup','active','access']});
+  if(people.length!==1||people[0].uid!==people[0].id||!activeProfile(people[0])||people[0].sigla!==sigla||isSystemOwnerEmail(people[0].email))throw fail('COMM_INVALID_AUDIENCE',409);
   const actor={uid:'automatic-checklist-conference',sourceUid:'automatic-checklist-conference',email:'automacao-checklist@sahmt.app'};
   const result=await createEvent({id:idValue,title:'Conferencia do Checklist',description:'Não se esqueça! Você é o escalado para a conferencia dos checklists de hoje. Obrigado',audience:'USER',recipient:people[0].uid},actor);
-  return {sent:!result.alreadySent,alreadySent:Boolean(result.alreadySent),id:idValue,recipient:selection.sigla};
+  return {sent:!result.alreadySent,alreadySent:Boolean(result.alreadySent),id:idValue,recipient:sigla};
  }
  async function device(input,a,enable){
   if(typeof input.token!=='string'||input.token.length<50||input.token.length>4096||/\s/.test(input.token))throw fail('COMM_INVALID_TOKEN');

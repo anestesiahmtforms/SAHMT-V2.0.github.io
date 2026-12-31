@@ -7,26 +7,15 @@ import {COMMUNICATION_LIMITS} from '../src/communication-usage.js';
 import {createActivitySource} from './activity-source.js';
 import {createCommunicationHistoryDrive} from './history-drive.js';
 import {createCommunicationHistory} from './history-service.js';
-import {checklistConferenceWindow,shouldNotifyChecklist} from './checklist-conference-schedule.js';
+import {timingSafeEqual} from 'node:crypto';
 const ORIGIN='https://anestesiahmtforms.github.io';
 function limitedFetch(action){let calls=0;return async (url,options)=>{
  const target=new URL(url),path=decodeURIComponent(target.pathname);
  if(target.hostname==='firestore.googleapis.com'){
   const ff=path.startsWith(`/v1/projects/${FF.projectId}/databases/${FF.databaseId}`);
   const fa=action==='SCHEDULE_RELEASE_NOTICE'&&(options?.method||'GET')==='GET'&&/^\/v1\/projects\/sahmt-17a16\/databases\/\(default\)\/documents\/users\/[^/]+$/.test(path);
-  const fjRead=['SCHEDULE_RELEASE_NOTICE','CHECKLIST_CONFERENCE_AUTO'].includes(action)&&(options?.method||'GET')==='GET'&&/^\/v1\/projects\/sahmt-escala-fj\/databases\/\(default\)\/documents\/(?:scheduleDays\/[^/]+|runtimePolicy\/folders)$/.test(path);
-  let fjChecklist=false;
-  if(action==='CHECKLIST_CONFERENCE_AUTO'&&path==='/v1/projects/sahmt-escala-fj/databases/(default)/documents:runQuery'&&(options?.method||'GET')==='POST'){
-   try{
-    const query=JSON.parse(options.body||'{}').structuredQuery,filters=query?.where?.compositeFilter?.filters||[];
-    const expected=new Set(['active:EQUAL','start:LESS_THAN_OR_EQUAL','end:GREATER_THAN_OR_EQUAL']);
-    fjChecklist=query?.from?.length===1&&query.from[0].collectionId==='vacations'&&query.limit===101&&filters.length===3&&filters.every(item=>{
-     const filter=item.fieldFilter;return filter&&expected.delete(`${filter.field?.fieldPath}:${filter.op}`)&&
-      (filter.field.fieldPath==='active'?filter.value?.booleanValue===true:typeof filter.value?.stringValue==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(filter.value.stringValue));
-    })&&expected.size===0;
-   }catch{}
-  }
-  const fj=fjRead||fjChecklist;
+  const fjRead=action==='SCHEDULE_RELEASE_NOTICE'&&(options?.method||'GET')==='GET'&&/^\/v1\/projects\/sahmt-escala-fj\/databases\/\(default\)\/documents\/(?:scheduleDays\/[^/]+|runtimePolicy\/folders)$/.test(path);
+  const fj=fjRead;
   if(!ff&&!fa&&!fj)throw fail('COMM_SOURCE_DENIED',403);
  }
  if(target.hostname==='identitytoolkit.googleapis.com'&&path.includes('/projects/')&&!path.startsWith(`/v1/projects/${FF.projectId}/`))throw fail('COMM_SOURCE_DENIED',403);
@@ -105,7 +94,7 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
  const history=historyDrive?createCommunicationHistory({store,drive:historyDrive,pushQueue,notifyReceipt:async key=>{
   if(!env.FF_BANNER_POLICY_KEY)throw fail('COMM_CONFIG_REQUIRED',503);
   const response=await fetchImpl('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/internal/message-receipt',{
-   method:'POST',headers:{Authorization:'Bearer '+env.FF_BANNER_POLICY_KEY,'X-Message-Id':key},redirect:'error',signal:AbortSignal.timeout(15000)});
+   method:'POST',headers:{Authorization:'Bearer '+env.FF_BANNER_POLICY_KEY,'X-Message-Id':key},redirect:'manual',signal:AbortSignal.timeout(15000)});
   if(!response.ok||(await boundedJson(response,1024)).ok!==true)throw fail('COMM_SOURCE_UNAVAILABLE',503);
  }}):null;
  const activitySource=history&&actor?createActivitySource({fetchImpl,headers,actor}):null;
@@ -142,14 +131,26 @@ async function runtime(env,fetchImpl,buildService,actor,headers,{scheduled=false
     await history.recover();
    }
   },
-  async sendChecklistConference(day){return service.sendChecklistConference(day);}
+  sendChecklistConference:service.sendChecklistConference
  };
 }
-export function createCommunicationWorker({verify=verifyCommunicationActor,buildService,notifyChecklist=shouldNotifyChecklist}={}){
+export function createCommunicationWorker({verify=verifyCommunicationActor,buildService}={}){
  return {
   async fetch(request,env,ctx){
    const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'};
    const json=(body,status=200)=>Response.json(body,{status,headers});
+   if(new URL(request.url).pathname==='/internal/v1/checklist-send'){
+    const key=env.CHECKLIST_NOTICE_KEY,auth=request.headers.get('Authorization')||'';
+    if(request.method!=='POST'||!/^Bearer [A-Za-z0-9_-]{43}$/.test(auth)||!/^[-A-Za-z0-9_]{43}$/.test(key||'')||
+       !timingSafeEqual(Buffer.from(auth.slice(7)),Buffer.from(key)))return json({code:'DENIED'},403);
+    if(env.COMMUNICATION_ENABLED!=='true'||env.WORKERS_FREE_CONFIRMED!=='true')return json({code:'COMM_CONFIG_REQUIRED'},503);
+    try{
+     const {day,sigla}=await boundedJson(request,256);
+     const service=await runtime(env,limitedFetch('CHECKLIST_SEND'),buildService,undefined,undefined,{scheduled:true});
+     const result=await service.sendChecklistConference(day,sigla);
+     return json({ok:result.sent===true||result.alreadySent===true});
+    }catch{return json({code:'COMM_CHECKLIST_SEND_FAILED'},503);}
+   }
    if(request.headers.get('Origin')!==ORIGIN)return json({code:'COMM_ORIGIN_DENIED'},403);
    Object.assign(headers,{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type, X-SAHMT-FA-Authorization, X-SAHMT-FB-Authorization, X-SAHMT-FC-Authorization, X-SAHMT-FA-AppCheck','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Max-Age':'600'});
    if(new URL(request.url).pathname!=='/v1/communication')return json({code:'COMM_NOT_FOUND'},404);
@@ -187,14 +188,6 @@ export function createCommunicationWorker({verify=verifyCommunicationActor,build
      message.ack();}
      catch(error){message.retry({delaySeconds:error.retryDelaySeconds||30});}}
    }catch{for(const message of batch.messages)message.retry({delaySeconds:30});}
-  },
-  async scheduled(event,env){
-   if(env.COMMUNICATION_ENABLED!=='true'||env.WORKERS_FREE_CONFIRMED!=='true')return;
-   const timestamp=Number(event?.scheduledTime)||Date.now(),day=checklistConferenceWindow(timestamp);
-   if(!day)return;
-   if(day&&!await notifyChecklist(day,env,limitedFetch('CHECKLIST_CONFERENCE_AUTO')))return;
-   const service=await runtime(env,limitedFetch('CHECKLIST_CONFERENCE_AUTO'),buildService,undefined,undefined,{scheduled:true});
-   if(day)await service.sendChecklistConference(day);
   }
  };
 }

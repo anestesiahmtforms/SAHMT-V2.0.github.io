@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import {checklistScoringDayExemption,validateDemandCalendar} from '../src/checklist-calendar.js';
 import {demandIssue} from '../src/checklist-demand.js';
 import {demandToday} from '../worker-checklist-fg/demand.js';
-import {shouldNotifyChecklist} from '../worker-communication/checklist-conference-schedule.js';
+import {shouldNotifyChecklist} from '../worker-checklist-fg/checklist-conference-schedule.js';
 import {encodeFields} from '../worker-training/firestore.js';
 
 const rule={version:1,effectiveDay:'2026-12-01',extraHolidays:['08-15','12-08'],ownCredit:0,substituteCredit:1,

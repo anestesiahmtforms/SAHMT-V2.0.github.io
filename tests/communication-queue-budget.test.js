@@ -108,22 +108,11 @@ test('repetição da fila aguarda 30 segundos sem consumir todas as tentativas i
  assert.deepEqual(attempts,[{delaySeconds:30}]);
 });
 
-test('FF keeps the timed obligations but does not poll history between requests',async()=>{
- const env={COMMUNICATION_ENABLED:'true',WORKERS_FREE_CONFIRMED:'true',FF_HISTORY_SPREADSHEET_ID:'stub'};
- const config=JSON.parse(readFileSync(new URL('../worker-communication/wrangler.jsonc',import.meta.url),'utf8'));
- assert.deepEqual(config.triggers.crons,['*/15 11 * * *']);
- const calls=[];let builds=0;
- const worker=createCommunicationWorker({notifyChecklist:async day=>day<'2026-12-24'||day>'2027-01-03',buildService:()=>{builds++;return {
-  sendChecklistConference:async day=>calls.push(day),
-  captureMonthlyPendingPenalties:async w=>calls.push(w),
-  recoverHistory:async()=>assert.fail('idle history')
- };}});
- const run=iso=>worker.scheduled({scheduledTime:Date.parse(iso)},env);
- for(const iso of ['2026-12-14T15:00Z','2026-12-12T11:00Z','2026-12-25T11:00Z','2026-12-01T03:00Z','2027-01-01T04:00Z'])await run(iso);
- for(let i=0;i<11;i++)await run(new Date(Date.UTC(2026,11,24+i,11,15)).toISOString());
- assert.equal(builds,0);
- await run('2026-12-14T11:15Z');await run('2026-12-23T11:00Z');await run('2027-01-01T03:45Z');await run('2027-01-04T11:45Z');
- assert.deepEqual(calls,['2026-12-14','2026-12-23','2027-01-04']);
+test('FF has no checklist polling and FG owns the schedule',()=>{
+ const crons=dir=>JSON.parse(readFileSync(new URL('../'+dir+'/wrangler.jsonc',import.meta.url),'utf8')).triggers.crons;
+ assert.deepEqual(crons('worker-communication'),[]);
+ assert.deepEqual(crons('worker-checklist-fg'),['*/15 11 * * *']);
+ assert.equal(createCommunicationWorker().scheduled,undefined);
 });
 
 test('FF queues history maintenance only after an authorized first page and never sends a notification for it',async()=>{

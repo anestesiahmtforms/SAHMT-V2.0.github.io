@@ -1,3 +1,4 @@
+import {responsibleToday} from '../worker-fj-escala/checklist.js';
 import {DOMAIN_PROJECTS, fail, serviceIdentity, verifyFaSession} from './identity.js';
 import {createSessionHandler} from './session-handler.js';
 import {createModuleStore} from './module-store.js';
@@ -37,6 +38,10 @@ export function createOperationalDomainWorker({verify = verifyFaSession, createS
     if (DOMAIN_PROJECTS[env.MODULE_STATION] !== env.MODULE_PROJECT_ID) throw fail('DOMAIN_CONFIG_REQUIRED');
     ctx.waitUntil(drainEventProjections({station: 'FI', store: storeFor(env),secret: env.EVENT_PROJECTION_SHARED_SECRET,
       fetchImpl}).then(result => console.log(JSON.stringify({code: 'DOMAIN_PROJECTION_DRAIN', ...result}))));
-  },fetch:handler};
+  },fetch(request,env,ctx){
+    if(env.MODULE_STATION==='FJ'&&new URL(request.url).pathname==='/internal/v1/checklist-responsible')
+      return responsibleToday(request,env,{createService,fetchImpl});
+    return handler(request,env,ctx);
+  }};
 }
 export default createOperationalDomainWorker();

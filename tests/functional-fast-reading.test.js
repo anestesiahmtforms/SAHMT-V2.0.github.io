@@ -22,8 +22,18 @@ test('ranking reuses only completed service grants for the same project, key and
   assert.equal(await issue(first),'grant-1');
   assert.equal(await issue(first,false),'grant-2');
   assert.equal(await issue(first,true,true),'grant-3');
+  if(station==='FI'){
+   const control=()=>createFiServiceToken({credentials:{project_id:project,client_email:'fi-control-worker@'+project+'.iam.gserviceaccount.com',private_key:first},fetchImpl,control:true,now:()=>time})();
+   assert.equal(await control(),'grant-4');
+   assert.equal(await control(),'grant-4');
+   assert.equal(await issue(first),'grant-1');
+   time+=600001;
+   assert.equal(await control(),'grant-5');
+   assert.equal(await issue(next),'grant-6');
+   continue;
+  }
   assert.equal(await issue(next),'grant-4');
-  if(station==='FI'){time+=600001;assert.equal(await issue(next),'grant-5');}
+
  }
 });
 const actor={uid:'tester',email:'test@example.org',profile:{active:true,access:true}};

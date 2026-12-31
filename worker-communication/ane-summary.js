@@ -10,7 +10,7 @@ export async function readNative(headers,fetchImpl,group,summaryAt){
  const response=await fetchImpl('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/v1/control',{
   method:'POST',headers:{Authorization:authorization,'X-Firebase-AppCheck':appCheck,
    Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},
-  body:JSON.stringify({action:'activity.read',input:{group,...(summaryAt?{summaryAt}:{})}}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)
+  body:JSON.stringify({action:'activity.read',input:{group,...(summaryAt?{summaryAt}:{})}}),cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(15000)
  });
  if(!response.ok)throw fail('COMM_SOURCE_UNAVAILABLE',503);
  const native=await boundedJson(response,3*1024*1024);
@@ -19,7 +19,7 @@ export async function readNative(headers,fetchImpl,group,summaryAt){
  if(!['FK_ACTIVITY_RELOAD','FK_ACTIVITY_RANKING'].includes(native?.code)||native.group!==group)return null;
  const confirmed=await fetchImpl('https://sahmt-functional-auth-fk.sahmt-v2.workers.dev/v1/functional/activity-ranking',{
   method:'POST',headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},
-  body:JSON.stringify({faIdToken:authorization.slice(7),group}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000)
+  body:JSON.stringify({faIdToken:authorization.slice(7),group}),cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(25000)
  });
  if(!confirmed.ok)return null;
  const result=await boundedJson(confirmed,3*1024*1024);

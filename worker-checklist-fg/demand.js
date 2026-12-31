@@ -18,7 +18,7 @@ export async function demandToday(request,env,{createService=serviceIdentity,fet
     async function read(path){
       const name='projects/sahmt-checklist-fg/databases/(default)/documents/'+path;
       const res=await fetchImpl('https://firestore.googleapis.com/v1/'+name,{
-        headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(7000)
+        headers:{Authorization:'Bearer '+token},redirect:'manual',signal:AbortSignal.timeout(7000)
       });
       const value=await boundedJson(res,262144);
       if(res.status===404&&value.error?.status==='NOT_FOUND')return null;

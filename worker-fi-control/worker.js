@@ -80,7 +80,7 @@ function boundedFetch(fetchImpl){
 }
 function runtime(env,fetchImpl=fetch,ranking=false){
  let credentials;try{credentials=JSON.parse(env.FI_SERVICE_ACCOUNT_JSON||'null');}catch{throw fiError('FI_CONFIG_REQUIRED');}
- const getAccessToken=createFiServiceToken({credentials,fetchImpl,ranking});
+ const getAccessToken=createFiServiceToken({credentials,fetchImpl,ranking,control:!ranking});
  const store=createFiStore({projectId:FI_PROJECTS.FI,getAccessToken,fetchImpl});
  const sources=readBudget=>Object.fromEntries(Object.entries(SOURCE_COLLECTIONS).map(([alias,allowedCollections])=>[alias,createFiStore({projectId:FI_PROJECTS[alias],allowedCollections,getAccessToken,fetchImpl,readOnly:true,readBudget})]));
  const projections={FA:createFiStore({projectId:FI_PROJECTS.FA,getAccessToken,fetchImpl,allowedCollections:['users','appConfig','accessRequests']}),FJ:createFiStore({projectId:FI_PROJECTS.FJ,getAccessToken,fetchImpl,allowedCollections:['contacts','eventMembers']})};

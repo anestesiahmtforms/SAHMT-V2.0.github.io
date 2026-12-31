@@ -14,7 +14,7 @@ function fixture(historyDrive,now=()=>time,readParticipation){
  const source={catalog:async()=>({items:[{kind:'SURVEY',id:'climate',cycle:'2026',title:'Clima'}]}),eligibility:async({recipients})=>({eligibleUids:recipients.filter(r=>r.institutionalGroup==='team').map(r=>r.uid),excluded:recipients.filter(r=>r.institutionalGroup!=='team').map(r=>({uid:r.uid,reason:'SURVEY_FORBIDDEN'}))}),completion:async()=>({completed:true})};
  const service=createCommunicationService({store,history,historyDrive,activitySource:source,now,readParticipation,uuid:()=>`preview-${++n}`,pushQueue:{send:async v=>queue.push(v)}});
  const call=(action,input={},a=admin)=>service.execute(action,input,a);
- return {store,call,queue};
+ return {store,call,queue,service};
 }
 test('the ranking uses the two test labels without editing the underlying directory',async()=>{
  const f=fixture();
@@ -184,7 +184,7 @@ test('FF duplicate daily run stops before reading the FJ schedule and publishing
  const service=createCommunicationService({store,now:()=>time,scheduleSource:{
   checklistRotationInputs:()=>assert.fail('duplicate rotation')
  }});
- assert.deepEqual(await service.sendChecklistConference(day),{sent:false,alreadySent:true,id});
+ assert.deepEqual(await service.sendChecklistConference(day,'AA'),{sent:false,alreadySent:true,id});
 });
 
 test('A desativação impede convocações novas, pendências antigas e confirmação tardia',async()=>{
@@ -253,4 +253,14 @@ test('ANE entrega apenas ao destinatário e retira a mensagem após confirmaçã
  assert.deepEqual(await inbox(person),[]);
  const history=await f.call('INBOX',{ane:true,collective:true},person);
  assert.deepEqual(history.items.map(m=>[m.id,m.readAt]),[[message.id,time]]);
+});
+
+test('FF delivers one fixed checklist message to the active recipient and deduplicates retries',async()=>{
+ const {service,store}=fixture();
+ const day='2026-11-15',key='communicationMessages/event-checklist-conference-'+day;
+ await assert.rejects(service.sendChecklistConference(day,'AA'),{code:'COMM_INVALID_AUDIENCE'});
+ store.data.get('users/one').sigla='AA';
+ assert.equal((await service.sendChecklistConference(day,'AA')).sent,true);
+ assert.equal(store.data.get(key).audienceValue,'one');
+ assert.equal((await service.sendChecklistConference(day,'AA')).alreadySent,true);
 });
