@@ -53,7 +53,7 @@ test('FJ filtra lembretes e marcas antes de enviar ao navegador',async()=>{
  for(const scope of ['personal','public','management'])assert.equal((await run('member',note(scope))).status,200);
  for(const uid of ['member','one','two','other-admin','resident']){
   const r=await run(uid,{},uid==='resident'?'RESIDENTE':'EFETIVO');
-  const expected=uid==='member'?['personal','public']:['one','two'].includes(uid)?['public','management']:['public'];
+  const expected=uid==='other-admin'?['personal','public','management']:uid==='member'?['personal','public']:['one','two'].includes(uid)?['public','management']:['public'];
   assert.deepEqual(r.notes.map(n=>n.scope),expected);
   assert.ok(r.notes.every(n=>!n.uid&&!!n.id===(uid==='member')));
  }
@@ -77,11 +77,11 @@ test('reenvio não duplica e remoção é exclusiva do autor',async()=>{
 test('ANE consulta só lembretes permitidos dos últimos três meses',async()=>{
  const {run,disable}=fixture(),date=localDateKey(),data={action:'recent',date};
  for(const scope of ['personal','public','management'])await run('member',note(scope));
- for(const [uid,expected] of [['member',['personal','public']],['one',['public','management']],['resident',['public']]]){
+ for(const [uid,expected] of [['member',['personal','public']],['one',['public','management']],['resident',['public']],['other-admin',['personal','public','management']]]){
   const r=await run(uid,data);
   assert.equal(r.status,200);
   assert.deepEqual(r.notes.map(n=>n.scope),expected);
-  assert.ok(r.notes.every(n=>n.date===r.from&&!n.uid&&!n.id));
+  assert.ok(r.notes.every(n=>n.date===r.from&&!n.uid&&!!n.id===(uid==='member')));
   assert.equal((await run(uid,{...data,cursor:shiftDateKey(r.from,-1)})).status,400);
   assert.equal((await run(uid,{...data,cursor:shiftDateKey(date,1)})).status,400);
   const future={...data,includeFuture:true};
@@ -95,4 +95,20 @@ test('ANE consulta só lembretes permitidos dos últimos três meses',async()=>{
  }
  disable();
  assert.equal((await run('member',data)).status,403);
+});
+
+test('Somente o autor efetivo pode atualizar a situação, sem alterar texto ou público',async()=>{
+ const {run}=fixture(),n={...note('personal'),pending:true};
+ assert.equal((await run('member',n)).notes[0].pending,true);
+ const change={action:'status',id:n.id,own:'AB',pending:false};
+ assert.equal((await run('other-admin',change)).status,403);
+ assert.equal((await run('member',{...change,pending:'false'})).status,400);
+ assert.equal((await run('member',{...change,scope:'public'})).status,400);
+ assert.equal((await run('member',change,'RESIDENTE')).status,403);
+ const r=await run('member',change);
+ assert.equal(r.notes[0].pending,false);
+ assert.equal(r.notes[0].text,n.text);
+ assert.equal((await run('resident',{})).notes.length,0);
+ assert.equal((await run('other-admin',{})).notes[0].pending,false);
+ assert.equal((await run('member',{...change,pending:true})).notes[0].pending,true);
 });

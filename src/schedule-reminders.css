@@ -47,3 +47,18 @@
 #ane-reminders article p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:5px}
 #ane-reminders button{flex:none;border-radius:12px;background:#103855;color:white;min-height:42px;font-weight:750}
 #ane-reminders button[hidden]{display:none}
+
+#ane-reminders article[data-pending],#schedule-contact-dialog .schedule-reminders article[data-pending]{
+ --note-ink:#0b4988;--note-edge:#1474ce;--note-bg:#edf6ff;
+ padding:0;border:1px solid var(--note-edge);border-left-width:5px;border-radius:10px;background:var(--note-bg);
+}
+#ane-reminders article[data-pending=true],#schedule-contact-dialog .schedule-reminders article[data-pending=true]{
+ --note-ink:#921429;--note-edge:#c02339;--note-bg:#fff0f1;
+}
+:is(#ane-reminders,#schedule-contact-dialog .schedule-reminders) .reminder-content{
+ display:grid;gap:6px;text-align:left;width:100%;padding:10px;border:none;border-radius:9px;
+ color:var(--note-ink);background:transparent;box-shadow:none;white-space:pre-wrap;overflow-wrap:anywhere;
+ font:inherit;text-transform:none;min-width:0;
+}
+:is(#ane-reminders,#schedule-contact-dialog .schedule-reminders) .reminder-content :is(strong,small,span){color:inherit}
+.reminder-content small{text-decoration:underline}

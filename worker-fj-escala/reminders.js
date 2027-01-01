@@ -10,9 +10,9 @@ const kinds=['personal','public','management'];
 const deny=()=>{throw fail('DOMAIN_FORBIDDEN',403)};
 const invalid=()=>{throw fail('DOMAIN_INPUT_INVALID',400)};
 const sigla=s=>typeof s==='string'&&/^(?:[A-Z]{2}|L2)$/.test(s);
-export function reminderView(notes,actor,management){
- return notes.filter(n=>n.scope==='public'||(n.scope==='personal'&&n.uid===actor.uid)||
-  (n.scope==='management'&&management)).map(({sigla,scope,text,at,uid,id})=>({sigla,scope,text,at,...(uid===actor.uid?{id}:{})}));
+export function reminderView(notes,actor,management,admin=false){
+ return notes.filter(n=>admin||n.scope==='public'||(n.scope==='personal'&&n.uid===actor.uid)||
+  (n.scope==='management'&&management)).map(({sigla,scope,text,at,uid,id,pending})=>({sigla,scope,text,at,pending:pending===true,...(uid===actor.uid?{id}:{})}));
 }
 export async function scheduleReminders(args){
  let stage='INPUT';
@@ -22,12 +22,14 @@ export async function scheduleReminders(args){
 async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},stage){
  const {date,action,own,scope,text,id}=body;
  const recent=action==='recent';
- const fields=recent?['date','action','cursor','includeFuture']:action==='read'?['date','action','own']:action==='save'?['date','action','own','scope','text','id']:
+ const fields=recent?['date','action','cursor','includeFuture']:action==='read'?['date','action','own']:action==='save'?['date','action','own','scope','text','id','pending']:
+  action==='status'?['date','action','own','id','pending']:
   action==='remove'?['date','action','own','id']:null;
  if(!fields||Object.keys(body).some(k=>!fields.includes(k))||typeof date!=='string'||!isValidDateKey(date)||
     (own!==undefined&&!sigla(own)))invalid();
  const write=!recent&&action!=='read';
  if(write&&(!sigla(own)||typeof id!=='string'||!/^[-a-f0-9]{36}$/.test(id)))invalid();
+ if((action==='status'||body.pending!==undefined)&&typeof body.pending!=='boolean')invalid();
  if(action==='save'&&(!kinds.includes(scope)||typeof text!=='string'||!text.trim()||text.length>600))invalid();
  const perms=profile.permissions||{},admin=profile.role==='administrador_app'||perms.admin===true;
  stage('MANAGER');const manager=actor.emailVerified===true&&String(env.FJ_REMINDER_MANAGERS||'').split(',').includes(
@@ -73,7 +75,7 @@ async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},
   const notes=days.flatMap(doc=>{
    const d=doc.name.slice(prefix.length),items=decodeFields(doc.fields).notes;
    if(!doc.name.startsWith(prefix)||!isValidDateKey(d)||d<cursor||d>to||!Array.isArray(items))throw fail('DOMAIN_STORE_UNAVAILABLE');
-   return reminderView(items,actor,manager).map(({sigla,scope,text,at})=>({date:d,sigla,scope,text,at}));
+   return reminderView(items,actor,manager,admin).map(note=>({date:d,...note}));
   });
   const last=days.at(-1)?.name.slice(prefix.length);
   return {date,from,to,notes,next:days.length===limit&&last<to?shiftDateKey(last,1):null};
@@ -94,17 +96,20 @@ async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},
  if(write){
   if(!allowed)deny();
   const index=notes.findIndex(n=>n.uid===actor.uid&&n.sigla===own&&n.id===id);
-  if(action==='remove'){
-   if(index<0||notes[index].scope==='management'&&!manager)deny();
+  if(action==='status'){
+   if(index<0||notes[index].scope==='management'&&!manager&&!admin)deny();
+   notes[index].pending=body.pending;
+  }else if(action==='remove'){
+   if(index<0||notes[index].scope==='management'&&!manager&&!admin)deny();
    notes.splice(index,1);
   }else if(index<0){
    if(notes.length>=300||notes.filter(n=>n.uid===actor.uid).length>=10)throw fail('DOMAIN_REMINDER_LIMIT',409);
-   notes.push({uid:actor.uid,sigla:own,scope,text:text.trim(),id,at:Date.now()});
+   notes.push({uid:actor.uid,sigla:own,scope,text:text.trim(),id,pending:body.pending===true,at:Date.now()});
   }else if(notes[index].text!==text.trim()||notes[index].scope!==scope)throw fail('DOMAIN_REMINDER_CHANGED',409);
-  if(action==='remove'||index<0){
+  if(action==='remove'||action==='status'||index<0){
    const old=docs.get(path);
    stage('SAVE');await post('commit',{writes:[{update:{name:path,fields:encodeFields({notes})},currentDocument:old?{updateTime:old.updateTime}:{exists:false}}]});
   }
  }
- stage('RESULT');return {date,own:allowed?own:null,notes:reminderView(notes,actor,manager)};
+ stage('RESULT');return {date,own:allowed?own:null,notes:reminderView(notes,actor,manager,admin)};
 }

@@ -29,16 +29,18 @@ test('escala diária: cartão, públicos e troca de data',async()=>{
   });
   await p.getByText('Lembretes',{exact:true}).click();
   assert.deepEqual(await p.evaluate(()=>calls),['read']);
-  assert.equal(await p.locator('input:checked').inputValue(),'personal');
+  assert.equal(await p.locator('input[name=schedule-reminder-audience]:checked').inputValue(),'personal');
   const eventStyle=()=>p.locator('.sigla-token').evaluate(e=>{
    const s=getComputedStyle(e);
    return [s.background,s.color,s.border,s.boxShadow,e.offsetWidth,e.offsetHeight];
   });
   const before=await eventStyle();
   assert.match(before[0],/255, 223, 128/);
+  await p.getByLabel('Com pendências',{exact:true}).check();
   await p.locator('textarea').fill('Meu lembrete');
   await p.getByText('Salvar lembrete').click();
   await p.locator('.has-reminder').waitFor();
+  assert.equal(await p.locator('article[data-pending=true]').count(),1);
   assert.deepEqual(await eventStyle(),before);
   const halo=()=>p.locator('.sigla-token').evaluate(e=>getComputedStyle(e,'::after').boxShadow);
   assert.match(await halo(),/20, 116, 206/);
@@ -60,15 +62,28 @@ test('escala diária: cartão, públicos e troca de data',async()=>{
   await p.evaluate(()=>{
    document.querySelector('dialog').close();
    window.stopList=Luna.mountLuna({uid:'u',mode:'team',route:'home',active:()=>true,available:()=>true,
-    openReminders:signal=>showRecentReminders({uid:'u',date:'2027-01-01',signal,request:async(_,r)=>({
+    personal:()=>({items:[]}),openInbox:()=>{},reminderDate:()=> '2027-01-04',
+    readReminders:async date=>({date,notes:[{pending:true},{pending:false}]}),
+    openReminders:(signal,day)=>showRecentReminders({uid:'u',date:'2027-01-01',day,signal,request:async(_,r)=>day?
+     {date:day,notes:[{id:'test',sigla:'AB',scope:'personal',text:'Tarefa',pending:r.action!=='status'}]}:({
     from:'2026-10-01',to:r.includeFuture?'2028-01-01':r.date,next:r.cursor?null:'2028-01-01',
     notes:(r.cursor?['Janeiro de 2028']:['Primeiro','Segundo','Dezembro']).map((text,at)=>({date:r.cursor||(at===2?'2026-12-31':r.date),scope:'personal',sigla:'AB',text,at}))
    })})});
   });
+  const alert=p.locator('[data-luna] #reminder-alert');
+  await alert.waitFor();
+  assert.match(await alert.textContent(),/04.01.2027/);
+  assert.equal(await alert.locator('span').count(),2);
+  await alert.click();
+  await p.locator('#ane-reminders article[data-pending=true] button').click();
+  await p.locator('#ane-reminders article[data-pending=false]').waitFor();
+  await p.locator('#ane-reminders > button:visible').click();
+  await p.locator('#ane-reminders').waitFor({state:'detached'});
   await p.locator('[data-luna] #mascot').click();
+  assert.equal(await p.locator('#communications + #my-reminders').count(),1);
   await p.getByRole('button',{name:'Meus Lembretes'}).click();
   await p.locator('#ane-reminders article').first().waitFor();
-  assert.deepEqual(await p.locator('#ane-reminders article p').allTextContents(),['Janeiro de 2028','Segundo','Primeiro','Dezembro']);
+  assert.deepEqual(await p.locator('#ane-reminders article span').allTextContents(),['Janeiro de 2028','Segundo','Primeiro','Dezembro']);
   assert.deepEqual(await p.locator('#ane-reminders h3').allTextContents(),['01/01/2028','01/01/2027','31/12/2026']);
   assert.match(await p.locator('#ane-reminders > p[role=status]').textContent(),/01.10.2026 a 01.01.2028/);
   await p.evaluate(()=>stopList());

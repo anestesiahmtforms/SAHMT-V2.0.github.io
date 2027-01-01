@@ -2,6 +2,9 @@
 export const lunaView=`
 <style>
 #bubble:not([data-menu]) #fl-report{display:none}
+#reminder-alert{width:100%;background:#edf6ff;border:1px solid #86b8ec;border-radius:12px;padding:8px;color:#123755;font-size:14px;font-weight:800}
+#reminder-alert span{display:block;padding:4px;border-radius:7px;margin-top:4px;color:white;background:#125ba5}
+#reminder-alert span[data-pending=true]{background:#b22132}
 #actions #fl-report{background:#075c64;color:white}
 :host{all:initial;position:fixed!important;inset:auto!important;margin:0!important;left:var(--lx)!important;top:var(--ly)!important;z-index:2147483000;width:54px;height:54px;background:none!important;border:0!important;overflow:visible!important;padding:0!important;color:#10334e;font:14px/1.4 system-ui,sans-serif;isolation:isolate}
 *{box-sizing:border-box} [hidden]{display:none!important}
@@ -309,12 +312,13 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 <section id="bubble" hidden aria-label="Dica da ANE">
 <header></header><button id="close" type="button" aria-label="Fechar dica">×</button>
 <div id="activity-body">
+<button type="button" id="reminder-alert" hidden></button>
 <p role="status" aria-live="polite"></p>
 <button type="button" id="invite" aria-controls="personal" hidden>Vamos fazer agora?</button>
 <div id="personal" hidden></div>
 </div>
 <div id="search-pane" hidden><input type="search" id="search-input" aria-label="Pesquisar no SAHMT" placeholder="Ex. vacina, escala, ocorrência" autocomplete="off" spellcheck="false" maxlength="90"><div role="status" id="search-count"></div><div id="matches"></div></div>
-<div id="actions"><button id="communications" type="button" hidden>Mensagens recebidas</button><button id="status" type="button" hidden>Minhas pendências</button><button type="button" id="search" hidden>Pesquisar</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="my-reminders" type="button" hidden>Meus Lembretes</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
+<div id="actions"><button id="communications" type="button" hidden>Mensagens recebidas</button><button id="my-reminders" type="button" hidden>Meus Lembretes</button><button id="status" type="button" hidden>Minhas pendências</button><button type="button" id="search" hidden>Pesquisar</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
 <div id="admin" hidden>Assessor para a equipe</div>
 </section>
 <svg id="tail" viewBox="0 0 64 28" aria-hidden="true">

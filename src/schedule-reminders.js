@@ -1,6 +1,26 @@
 const names={personal:'Pessoal',public:'Público',management:'Gestão'};
-const hints={personal:'Só você verá o lembrete e o halo azul na sigla.',public:'Todos os grupos com acesso à escala verão o lembrete e o halo azul na sigla.',management:'Somente Márcio Henrique e Francisco Tadeu verão o lembrete e o halo azul na sigla.'};
 
+
+const stateLabel=n=>n.pending?'Com pendências':'Sem pendências';
+function noteButton(article,n,change){
+ article.dataset.pending=String(!!n.pending);
+ const header=document.createElement('strong'),body=document.createElement('span');
+ header.textContent=n.sigla+' · '+names[n.scope]+' · '+stateLabel(n);
+ body.textContent=n.text;
+ const content=document.createElement(n.id&&change?'button':'div');
+ content.className='reminder-content';
+ content.append(header,body);
+ if(n.id&&change){
+  content.type='button';
+  const hint=document.createElement('small');
+  hint.textContent='Alterar situação';
+  content.append(hint);
+  content.onclick=()=>{
+   if(confirm('Marcar como “'+stateLabel({pending:!n.pending})+'”?'))change(content);
+  };
+ }
+ article.replaceChildren(content);
+}
 async function call(uid,input){
  const [{auth},{appCheckReady},{sessionEndpoint}]=await Promise.all([import('./firebase-auth.js'),import('./firebase-app.js'),import('./firebase-config-fj.js')]);
  const user=auth.currentUser;
@@ -92,25 +112,34 @@ export function reminderController({uid,email,current,request=call}){
    if(own()){
     const label=add('label','Anotação para '+view.own,panel);
     const field=add('textarea','',label);field.rows=3;field.maxLength=600;field.placeholder='Escreva seu lembrete';
-    const audience=add('fieldset','',panel);add('legend','Quem pode ver?',audience);
-    const hint=add('small',hints.personal,panel);
     let scope='personal',id=crypto.randomUUID();
+    const state=add('fieldset','',panel);add('legend','Situação',state);
+    let unresolved=false;
+    for(const flag of [true,false]){
+     const choice=add('label','',state);
+     const radio=add('input','',choice);radio.type='radio';radio.name='schedule-reminder-state';
+     radio.checked=!flag;radio.value=String(flag);
+     radio.onchange=()=>{unresolved=flag;id=crypto.randomUUID();};
+     choice.append(stateLabel({pending:flag}));
+    }
+    const audience=add('fieldset','',panel);add('legend','Quem pode ver?',audience);
+
     for(const [key,name] of Object.entries(names)){
      const choice=add('label','',audience);
      const radio=add('input','',choice);radio.type='radio';radio.name='schedule-reminder-audience';radio.value=key;radio.checked=key===scope;
-     choice.append(name);radio.onchange=()=>{scope=key;hint.textContent=hints[key];id=crypto.randomUUID();};
+     choice.append(name);radio.onchange=()=>{scope=key;id=crypto.randomUUID();};
     }
     field.oninput=()=>{id=crypto.randomUUID();};
     const save=add('button','Salvar lembrete',panel);save.type='button';save.className='primary-button';
     save.onclick=()=>{
      if(!field.value.trim()){status.textContent='Escreva o lembrete antes de salvar.';field.focus();return;}
-     void mutate({action:'save',scope,text:field.value.trim(),id},'Lembrete salvo · '+names[scope]);
+     void mutate({action:'save',scope,pending:unresolved,text:field.value.trim(),id},'Lembrete salvo · '+names[scope]);
     };
    }
    for(const n of notes().slice().reverse()){
     const article=add('article','',panel);
-    add('strong',n.sigla+' · '+names[n.scope],article);
-    add('p',n.text,article);
+    noteButton(article,n,own()&&view.own===n.sigla?
+     ()=>mutate({action:'status',id:n.id,pending:!n.pending},'Situação atualizada.'):null);
     if(n.id&&own()&&view.own===n.sigla){
      const remove=add('button','Remover',article);remove.type='button';remove.className='secondary-button';
      remove.onclick=()=>{if(confirm('Remover este lembrete de '+dateLabel+'?'))void mutate({action:'remove',id:n.id},'Lembrete removido.');};
@@ -122,7 +151,8 @@ export function reminderController({uid,email,current,request=call}){
  return {update,attach,reset(){seq++;view=null;day='';card=null;pending=null;grid=null;}};
 }
 
-export function showRecentReminders({uid,signal,date,request=call}){
+export function readReminderDay(uid,date){return call(uid,{action:'read',date});}
+export function showRecentReminders({uid,signal,date,day,request=call}){
  if(signal.aborted||document.getElementById('ane-reminders'))return;
  const dialog=document.createElement('dialog');
  dialog.id='ane-reminders';
@@ -144,11 +174,16 @@ export function showRecentReminders({uid,signal,date,request=call}){
  }
  async function load(){
   retry.hidden=true;
-  status.textContent='Buscando lembretes dos últimos três meses e dos próximos 12 meses…';
+  status.textContent=day?'Buscando lembretes de '+format(day)+'…':'Buscando lembretes dos últimos três meses e dos próximos 12 meses…';
   const notes=[];
   let cursor,from,to;
   try{
-   do{
+   if(day){
+    const data=await request(uid,{action:'read',date:day});
+    if(!dialog.open||signal.aborted)return;
+    from=to=day;
+    notes.push(...data.notes.map(note=>({...note,date:day})));
+   }else do{
     const page=await request(uid,{action:'recent',date,includeFuture:true,...(cursor?{cursor}:{})});
     if(!dialog.open||signal.aborted)return;
     if(!page.from||!page.to||!Array.isArray(page.notes)||page.next&&(page.next<=(cursor||page.from)||page.next>page.to))throw Error('PAGE');
@@ -157,15 +192,27 @@ export function showRecentReminders({uid,signal,date,request=call}){
     cursor=page.next;
    }while(cursor);
    notes.sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
-   const range=format(from)+' a '+format(to);
+   const range=day?format(day):format(from)+' a '+format(to);
    status.textContent=notes.length?range+' · '+notes.length+(notes.length===1?' lembrete':' lembretes'):'Nenhum lembrete de '+range+'.';
-   let day;
+   let groupDate;
    list.replaceChildren();
    for(const note of notes){
-    if(day!==note.date)add(list,'h3',format(day=note.date));
+    if(groupDate!==note.date)add(list,'h3',format(groupDate=note.date));
     const item=document.createElement('article');
-    add(item,'strong',note.sigla+' · '+names[note.scope]);
-    add(item,'p',note.text);
+    async function change(button){
+     if(button.disabled||!dialog.open||signal.aborted)return;
+     button.disabled=true;
+     try{
+      const data=await request(uid,{action:'status',own:note.sigla,id:note.id,date:note.date,pending:!note.pending});
+      if(!dialog.open||signal.aborted)return;
+      const saved=data.notes.find(n=>n.id===note.id&&n.sigla===note.sigla);
+      if(!saved)throw Error('MISSING');
+      note.pending=saved.pending;
+      noteButton(item,note,change);
+      status.textContent=range+' · Situação atualizada · '+stateLabel(note);
+     }catch{button.disabled=false;status.textContent='Não foi possível alterar a situação. Tente novamente.';}
+    }
+    noteButton(item,note,change);
     list.append(item);
    }
   }catch{
