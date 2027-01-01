@@ -1,3 +1,4 @@
+import {scheduleReminders} from '../worker-fj-escala/reminders.js';
 import {responsibleToday} from '../worker-fj-escala/checklist.js';
 import {DOMAIN_PROJECTS, fail, serviceIdentity, verifyFaSession} from './identity.js';
 import {createSessionHandler} from './session-handler.js';
@@ -12,6 +13,7 @@ export function createOperationalDomainWorker({verify = verifyFaSession, createS
       ...(bounded && env.MODULE_STATION==='FJ'?{scheduledRequestLimit:44}:{})});
   };
   const handler=createSessionHandler({verify,createService,fetchImpl},{
+    reminders:scheduleReminders,
     async project(request,env,json){
       if (env.MODULE_CUTOVER_ACTIVE !== 'true') return json({code: 'DOMAIN_PROJECTION_NOT_ACTIVE'}, 503);
       try {

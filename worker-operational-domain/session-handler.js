@@ -18,16 +18,18 @@ export function createSessionHandler({verify=verifyFaSession,createService=servi
     Object.assign(headers, {'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Firebase-AppCheck'});
     const scoreRequest=!!extensions.score&&station==='FJ'&&path==='/v1/event-score';
-    if (path !== '/v1/session'&&!scoreRequest) return json({code: 'DOMAIN_NOT_FOUND'}, 404);
+    const reminders=!!extensions.reminders&&station==='FJ'&&path==='/v1/schedule-reminders';
+    if (path !== '/v1/session'&&!scoreRequest&&!reminders) return json({code: 'DOMAIN_NOT_FOUND'}, 404);
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
     if (request.method !== 'POST') return json({code: 'DOMAIN_METHOD_DENIED'}, 405);
     let phase = 'input';
     try {
       if (!request.headers.get('Content-Type')?.startsWith('application/json')) throw fail('DOMAIN_INPUT_INVALID', 400);
-      if (Number(request.headers.get('Content-Length')) > 1024) throw fail('DOMAIN_BODY_LIMIT', 413);
-      const body = await boundedJson(request, 1024);
+      const max=reminders?4096:1024;
+      if (Number(request.headers.get('Content-Length')) > max) throw fail('DOMAIN_BODY_LIMIT', 413);
+      const body = await boundedJson(request, max);
       const recoverFj=!!extensions.recover&&station==='FJ'&&!scoreRequest&&body?.recoverFj===true&&Object.keys(body).length===1;
-      if(!body||typeof body!=='object'||Array.isArray(body)||(scoreRequest
+      if(!body||typeof body!=='object'||Array.isArray(body)||!reminders&&(scoreRequest
         ? Object.keys(body).length!==3||!/^[A-Za-z0-9_.@+:%-]{1,140}$/.test(body.eventId||'')||
           !Number.isSafeInteger(body.version)||body.version<1||typeof body.review!=='boolean'
         : !recoverFj&&Object.keys(body).length))throw fail('DOMAIN_INPUT_INVALID',400);
@@ -67,6 +69,10 @@ export function createSessionHandler({verify=verifyFaSession,createService=servi
       const document = await boundedJson(response, 65536);
       if (!response.ok) throw fail('DOMAIN_STORE_UNAVAILABLE');
       if (!canEnterModule(decodeFields(document.fields || {}), actor, station)) throw fail('DOMAIN_FORBIDDEN', 403);
+      if(reminders){
+        phase='schedule-reminders';
+        return json(await extensions.reminders({actor,profile:decodeFields(document.fields||{}),sourceHeaders,body,env,service,fetchImpl}));
+      }
       if(scoreRequest)return extensions.score(env,actor,body,json);
       phase = 'custom-token';
       const customToken=service.customToken(actor);

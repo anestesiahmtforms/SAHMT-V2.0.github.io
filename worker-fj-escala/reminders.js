@@ -1,0 +1,74 @@
+import {createHash} from 'node:crypto';
+import {boundedJson,fail,FA_PROJECT,DOMAIN_PROJECTS} from '../worker-operational-domain/identity.js';
+import {decodeFields,encodeFields} from '../worker-training/firestore.js';
+import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
+import {isValidDateKey} from '../src/schedule-date.js';
+
+const root='projects/'+DOMAIN_PROJECTS.FJ+'/databases/(default)/documents';
+const api='https://firestore.googleapis.com/v1/';
+const kinds=['personal','public','management'];
+const deny=()=>{throw fail('DOMAIN_FORBIDDEN',403)};
+const invalid=()=>{throw fail('DOMAIN_INPUT_INVALID',400)};
+const sigla=s=>typeof s==='string'&&/^(?:[A-Z]{2}|L2)$/.test(s);
+export function reminderView(notes,actor,management){
+ return notes.filter(n=>n.scope==='public'||(n.scope==='personal'&&n.uid===actor.uid)||
+  (n.scope==='management'&&management)).map(({sigla,scope,text,at,uid,id})=>({sigla,scope,text,at,...(uid===actor.uid?{id}:{})}));
+}
+export async function scheduleReminders({actor,profile,sourceHeaders,body,env,service,fetchImpl}){
+ const {date,action,own,scope,text,id}=body;
+ const fields=action==='read'?['date','action','own']:action==='save'?['date','action','own','scope','text','id']:
+  action==='remove'?['date','action','own','id']:null;
+ if(!fields||Object.keys(body).some(k=>!fields.includes(k))||typeof date!=='string'||!isValidDateKey(date)||
+    (own!==undefined&&!sigla(own)))invalid();
+ const write=action!=='read';
+ if(write&&(!sigla(own)||typeof id!=='string'||!/^[-a-f0-9]{36}$/.test(id)))invalid();
+ if(action==='save'&&(!kinds.includes(scope)||typeof text!=='string'||!text.trim()||text.length>600))invalid();
+ const perms=profile.permissions||{},admin=profile.role==='administrador_app'||perms.admin===true;
+ const manager=actor.emailVerified===true&&String(env.FJ_REMINDER_MANAGERS||'').split(',').includes(
+  createHash('sha256').update(JSON.stringify([actor.uid,actor.email])).digest('hex'));
+ if(!(admin||manager||perms.scheduleRead===true||perms.scheduleWrite===true||perms.eventsRead===true||perms.eventsWrite===true||perms.checklistSign===true))deny();
+ const headers={Authorization:'Bearer '+await service.accessToken(),'Content-Type':'application/json'};
+ async function post(method,payload){
+  const res=await fetchImpl(api+root+':'+method,{method:'POST',headers,body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(12000)});
+  if(!res.ok){await res.body?.cancel();throw fail(res.status===409||res.status===400?'DOMAIN_REMINDER_CHANGED':'DOMAIN_STORE_UNAVAILABLE',res.status===409||res.status===400?409:503)}
+  return boundedJson(res,800000);
+ }
+ const path=root+'/scheduleReminders/'+date,policyPath=root+'/runtimePolicy/folders',contactPath=root+'/contacts/'+own;
+ const documents=[path,policyPath,...(own?[contactPath]:[])];
+ const rows=await post('batchGet',{documents});
+ const docs=new Map(rows.map(r=>[r.found?.name||r.missing,r.found||null]));
+ if(!documents.every(k=>docs.has(k)))throw fail('DOMAIN_STORE_UNAVAILABLE');
+ const data=k=>decodeFields(docs.get(k)?.fields||{});
+ const policy=data(policyPath);
+ if(!admin&&docs.get(policyPath)&&(policy.schemaVersion!==1||!Array.isArray(policy.disabled)||
+    policy.disabled.some(k=>k==='operacao'||k==='operacao/escala')))deny();
+ let allowed=false;
+ if(own&&actor.emailVerified===true){
+  const contact=data(contactPath);
+  if(contact.sigla===own&&contact.active===true&&contact.email?.trim().toLowerCase()===actor.email){
+   const key=await institutionalAssignmentKey(actor.email);
+   const res=await fetchImpl(api+'projects/'+FA_PROJECT+'/databases/(default)/documents/userCategories/'+key,
+    {headers:sourceHeaders,redirect:'error',signal:AbortSignal.timeout(10000)});
+   if(res.ok)allowed=assignedInstitutionalGroup(decodeFields((await boundedJson(res,65536)).fields||{}),actor)==='team';
+   else await res.body?.cancel();
+  }
+ }
+ const notes=data(path).notes??[];
+ if(!Array.isArray(notes))throw fail('DOMAIN_STORE_UNAVAILABLE');
+ if(write){
+  if(!allowed)deny();
+  const index=notes.findIndex(n=>n.uid===actor.uid&&n.sigla===own&&n.id===id);
+  if(action==='remove'){
+   if(index<0||notes[index].scope==='management'&&!manager)deny();
+   notes.splice(index,1);
+  }else if(index<0){
+   if(notes.length>=300||notes.filter(n=>n.uid===actor.uid).length>=10)throw fail('DOMAIN_REMINDER_LIMIT',409);
+   notes.push({uid:actor.uid,sigla:own,scope,text:text.trim(),id,at:Date.now()});
+  }else if(notes[index].text!==text.trim()||notes[index].scope!==scope)throw fail('DOMAIN_REMINDER_CHANGED',409);
+  if(action==='remove'||index<0){
+   const old=docs.get(path);
+   await post('commit',{writes:[{update:{name:path,fields:encodeFields({notes})},currentDocument:old?{updateTime:old.updateTime}:{exists:false}}]});
+  }
+ }
+ return {date,own:allowed?own:null,notes:reminderView(notes,actor,manager)};
+}

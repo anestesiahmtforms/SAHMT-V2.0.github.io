@@ -1,3 +1,5 @@
+import {reminderController} from './schedule-reminders.js';
+import './schedule-reminders.css';
 import {imageEndpoint as fhImageEndpoint} from './firebase-config-fh.js';
 import {installParticipationControl} from './participation-control.js';
 import './participation-control.css';
@@ -1330,8 +1332,12 @@ async function loadSchedule() {
   const homeUid = session.user.uid;
   const scheduleCurrent = () => !disposed && !suspended && content.isConnected && session.status === 'signed-in' && session.user?.uid === homeUid && currentRoute() === 'schedule';
   let contacts = [];
+  const reminders=typeof reminderController==='function'?reminderController({
+    uid:homeUid,email:session.user.email||session.profile?.email,current:scheduleCurrent
+  }):null;
   let contactsCacheAt = 0;
   let contactsRequest = null;
+  let contactsReady=false;
   const vacationsCache = new Map();
   const renderSchedule = (schedule, selectedDate, selectedVacations, selectedContacts) => {
     if (!scheduleCurrent()) return;
@@ -1346,13 +1352,15 @@ async function loadSchedule() {
     content.innerHTML = grid || '<p class="empty-state">A escala está publicada sem itens.</p>';
     fitSchedulePositionGrid(content);
     bindEventSupportButton(content, selectedDate);
+    if(grid&&!needsServerResume&&navigator.onLine!==false&&(selectedContacts.length||contactsReady))
+      reminders?.update(content,selectedDate,scheduleView.positions,selectedContacts);
     content.querySelectorAll('[data-schedule-position-index]').forEach((button) => button.addEventListener('click', () => {
       const position = scheduleView.positions[Number(button.dataset.schedulePositionIndex)];
       if (position) showScheduleContacts(position.contacts || [], {
         sigla: position.sigla,
         position,
         date: selectedDate,
-        groupSiglas: position.siglas,
+        groupSiglas: position.siglas,reminders,
         highlightedSiglas: Array.isArray(schedule.highlights?.siglas) ? schedule.highlights.siglas : [],
         canRelease: scheduleReleaseIdentity(session.profile, session.user, session.accountMode),
         onRelease: () => void render()
@@ -1457,11 +1465,11 @@ async function loadSchedule() {
       void readContacts().then((items) => {
         if (requestId !== requestSequence || !scheduleCurrent()) return;
         contacts = items;
-        selectedContacts = items;
+        selectedContacts = items;contactsReady=true;
         draw();
       }).catch(() => {
         if (requestId !== requestSequence || !scheduleCurrent()) return;
-        contactsError = true;
+        contactsError = true;contactsReady=true;
         draw();
       });
       void readVacations().then((items) => {
@@ -1495,8 +1503,8 @@ async function loadSchedule() {
   });
   dateInput.addEventListener('change', render);
   dateInput.addEventListener('sahmt-shared-refresh',()=>{if(!scheduleCurrent())return;const uid=homeUid,day=dateInput.value;void readCachedSchedule(uid,day).then(value=>{if(value&&scheduleCurrent()&&dateInput.isConnected&&dateInput.value===day)renderSchedule(value,day,vacationsCache.get(day)?.items||[],contacts);});});
-  const cleanup = () => {disposed = true; requestSequence++; scheduleMemberChoice?.(null); scheduleMemberChoice = null;};
-  cleanup.suspend = () => {suspended = true; needsServerResume = true; requestSequence++; contactsRequest = null;};
+  const cleanup = () => {reminders?.reset();disposed = true; requestSequence++; scheduleMemberChoice?.(null); scheduleMemberChoice = null;};
+  cleanup.suspend = () => {reminders?.reset();suspended = true; needsServerResume = true; requestSequence++; contactsRequest = null;};
   cleanup.resumeLocal = () => {
     if (disposed || !suspended || !content.isConnected || session.user?.uid !== homeUid) return;
     suspended = false; void render({localOnly:true});
@@ -1706,6 +1714,7 @@ function showScheduleContacts(contacts, context = {}) {
     actions.className = 'schedule-event-actions';
     actions.innerHTML = (canManageScheduleEvents() && context.position ? '<button class="primary-button" type="button" data-schedule-event-launch>Lançar evento de escala</button>' : '') + (canReadScheduleEvents() ? '<button class="secondary-button" type="button" data-event-report-launch="daily">Relatório diário</button><button class="secondary-button" type="button" data-event-report-launch="monthly">Relatório mensal</button>' : '');
     content.append(actions);
+    if(context.position)context.reminders?.attach(actions,context);
     actions.querySelector('[data-schedule-event-launch]')?.addEventListener('click', () => void launchEventFromSchedule(context.date, context.position));
     actions.querySelectorAll('[data-event-report-launch]').forEach(button => button.addEventListener('click', () => void openScheduleEventReport(button.dataset.eventReportLaunch)));
     showSchedulePanel('schedule-contact-details');
