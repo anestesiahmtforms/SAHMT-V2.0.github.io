@@ -14,7 +14,12 @@ export function reminderView(notes,actor,management){
  return notes.filter(n=>n.scope==='public'||(n.scope==='personal'&&n.uid===actor.uid)||
   (n.scope==='management'&&management)).map(({sigla,scope,text,at,uid,id})=>({sigla,scope,text,at,...(uid===actor.uid?{id}:{})}));
 }
-export async function scheduleReminders({actor,profile,sourceHeaders,body,env,service,fetchImpl}){
+export async function scheduleReminders(args){
+ let stage='INPUT';
+ try{return await execute(args,key=>{stage=key});}
+ catch(error){if(error.code)throw error;throw fail('DOMAIN_REMINDER_'+stage);}
+}
+async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},stage){
  const {date,action,own,scope,text,id}=body;
  const fields=action==='read'?['date','action','own']:action==='save'?['date','action','own','scope','text','id']:
   action==='remove'?['date','action','own','id']:null;
@@ -24,36 +29,36 @@ export async function scheduleReminders({actor,profile,sourceHeaders,body,env,se
  if(write&&(!sigla(own)||typeof id!=='string'||!/^[-a-f0-9]{36}$/.test(id)))invalid();
  if(action==='save'&&(!kinds.includes(scope)||typeof text!=='string'||!text.trim()||text.length>600))invalid();
  const perms=profile.permissions||{},admin=profile.role==='administrador_app'||perms.admin===true;
- const manager=actor.emailVerified===true&&String(env.FJ_REMINDER_MANAGERS||'').split(',').includes(
+ stage('MANAGER');const manager=actor.emailVerified===true&&String(env.FJ_REMINDER_MANAGERS||'').split(',').includes(
   createHash('sha256').update(JSON.stringify([actor.uid,actor.email])).digest('hex'));
  if(!(admin||manager||perms.scheduleRead===true||perms.scheduleWrite===true||perms.eventsRead===true||perms.eventsWrite===true||perms.checklistSign===true))deny();
- const headers={Authorization:'Bearer '+await service.accessToken(),'Content-Type':'application/json'};
+ stage('TOKEN');const headers={Authorization:'Bearer '+await service.accessToken(),'Content-Type':'application/json'};
  async function post(method,payload){
-  const res=await fetchImpl(api+root+':'+method,{method:'POST',headers,body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(12000)});
+  const res=await fetchImpl(api+root+':'+method,{method:'POST',headers,body:JSON.stringify(payload),redirect:'manual',signal:AbortSignal.timeout(12000)});
   if(!res.ok){await res.body?.cancel();throw fail(res.status===409||res.status===400?'DOMAIN_REMINDER_CHANGED':'DOMAIN_STORE_UNAVAILABLE',res.status===409||res.status===400?409:503)}
   return boundedJson(res,800000);
  }
  const path=root+'/scheduleReminders/'+date,policyPath=root+'/runtimePolicy/folders',contactPath=root+'/contacts/'+own;
  const documents=[path,policyPath,...(own?[contactPath]:[])];
- const rows=await post('batchGet',{documents});
- const docs=new Map(rows.map(r=>[r.found?.name||r.missing,r.found||null]));
+ stage('READ');const rows=await post('batchGet',{documents});
+ stage('MAP');const docs=new Map(rows.map(r=>[r.found?.name||r.missing,r.found||null]));
  if(!documents.every(k=>docs.has(k)))throw fail('DOMAIN_STORE_UNAVAILABLE');
  const data=k=>decodeFields(docs.get(k)?.fields||{});
- const policy=data(policyPath);
+ stage('POLICY');const policy=data(policyPath);
  if(!admin&&docs.get(policyPath)&&(policy.schemaVersion!==1||!Array.isArray(policy.disabled)||
     policy.disabled.some(k=>k==='operacao'||k==='operacao/escala')))deny();
  let allowed=false;
  if(own&&actor.emailVerified===true){
-  const contact=data(contactPath);
+  stage('CONTACT');const contact=data(contactPath);
   if(contact.sigla===own&&contact.active===true&&contact.email?.trim().toLowerCase()===actor.email){
-   const key=await institutionalAssignmentKey(actor.email);
-   const res=await fetchImpl(api+'projects/'+FA_PROJECT+'/databases/(default)/documents/userCategories/'+key,
-    {headers:sourceHeaders,redirect:'error',signal:AbortSignal.timeout(10000)});
-   if(res.ok)allowed=assignedInstitutionalGroup(decodeFields((await boundedJson(res,65536)).fields||{}),actor)==='team';
+   stage('GROUP_KEY');const key=await institutionalAssignmentKey(actor.email);
+   stage('GROUP');const res=await fetchImpl(api+'projects/'+FA_PROJECT+'/databases/(default)/documents/userCategories/'+key,
+    {headers:sourceHeaders,redirect:'manual',signal:AbortSignal.timeout(10000)});
+   stage('IDENTITY');if(res.ok)allowed=assignedInstitutionalGroup(decodeFields((await boundedJson(res,65536)).fields||{}),actor)==='team';
    else await res.body?.cancel();
   }
  }
- const notes=data(path).notes??[];
+ stage('NOTES');const notes=data(path).notes??[];
  if(!Array.isArray(notes))throw fail('DOMAIN_STORE_UNAVAILABLE');
  if(write){
   if(!allowed)deny();
@@ -67,8 +72,8 @@ export async function scheduleReminders({actor,profile,sourceHeaders,body,env,se
   }else if(notes[index].text!==text.trim()||notes[index].scope!==scope)throw fail('DOMAIN_REMINDER_CHANGED',409);
   if(action==='remove'||index<0){
    const old=docs.get(path);
-   await post('commit',{writes:[{update:{name:path,fields:encodeFields({notes})},currentDocument:old?{updateTime:old.updateTime}:{exists:false}}]});
+   stage('SAVE');await post('commit',{writes:[{update:{name:path,fields:encodeFields({notes})},currentDocument:old?{updateTime:old.updateTime}:{exists:false}}]});
   }
  }
- return {date,own:allowed?own:null,notes:reminderView(notes,actor,manager)};
+ stage('RESULT');return {date,own:allowed?own:null,notes:reminderView(notes,actor,manager)};
 }
