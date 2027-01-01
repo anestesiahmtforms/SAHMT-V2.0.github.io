@@ -25,7 +25,7 @@ test('cada tema usa seu foco na triagem e nas duas fases',async()=>{
  }
 });
 import {contributionActivitySource} from '../src/scoring-activity-links.js';
-function fixture(active=true){
+function fixture(active=true,clock=()=>Date.parse('2027-01-01T12:00Z')){
  const db=new Map();
  const store={delete:()=>assert.fail('FI não pode excluir documentos na FK'),get:(c,id)=>structuredClone(db.get(c+'/'+id)),getMany:keys=>keys.map(k=>store.get(...k)),
   set:(c,id,v)=>db.set(c+'/'+id,structuredClone(v)),create:(c,id,v)=>{assert.equal(store.get(c,id),undefined);store.set(c,id,v);},
@@ -44,7 +44,7 @@ function fixture(active=true){
  const ai={model:{enabled:true,generate:v=>{calls.push(v);return {data:response[v.kind]};}},budget:{reserve:()=>1,settle:async()=>{}}};
  const run=(action,params={},uid='admin',participantOnly=false)=>graRequest({action:'gra.'+action,input:{id:'r',...params},
   actor:{uid,participantOnly,email:uid+'@test.net',profile:{role:uid==='admin'?'administrador_app':''}},fc:store,fk:store,graReports:store,
-  guard:{assertOpen(){},recheck(){}},ai,now:()=>Date.parse('2027-01-01T12:00Z')});
+  guard:{assertOpen(){},recheck(){}},ai,now:clock});
  const publish=async()=>{const ids=['r','s'];await run('publish',{ids,...await run('generate',{ids})});};
  return {store,run,publish,calls,response};
 }
@@ -440,4 +440,60 @@ test('autoria dos originais é restrita ao administrador em preparo e respeita a
  assert.equal(calls.length,0);
  const details=await run('status',{ids:['r','s'],includePeriods:true});
  assert.doesNotMatch(JSON.stringify(details),/Confidencial|Pessoa de teste|authorLabel/);
+});
+
+test('gestão fecha o mês uma vez, preserva a votação e regulariza sem novo crédito',async()=>{
+ let now=Date.parse('2027-01-01T12:00Z');
+ const {run,publish,store,calls}=fixture(true,()=>now);await publish();
+ const args={period:'2026-12',formId:'F10',ids:['r']};
+ await assert.rejects(run('freezeMonth',args,'a'));
+ await assert.rejects(run('reviewMonth',args,'a'));
+ await assert.rejects(run('freezeMonth',{...args,period:'2026-11'}));
+ await run('setMonthDeadline',{...args,deadline:'2027-01-02'});
+ await run('vote',{choice:0,text:'Registrarei'},'a');
+ now=Date.parse('2027-01-03T03:00Z');
+ await assert.rejects(run('vote',{choice:1,text:'Tarde'},'b'));
+ await run('freezeMonth',args);
+ await run('regularize',{phase:1,choice:2,text:'Sem ponto'},'b');
+ await assert.rejects(run('regularize',{phase:1,choice:2,text:'De novo'},'b'));
+ await run('close');
+ assert.deepEqual(calls.at(-1).context.respostas,['Registrarei']);
+ assert.ok((await run('freezeMonth',args)).items[0].prepared);
+ assert.equal((await run('reviewMonth',args)).items[0].responses.length,1);
+ await run('grade',{target:'group',cents:50});
+ assert.equal(store.get('functionalContributionTotals','a').cents,150);
+ const plan={version:1,acao2:'Conferir',esperado:'Registro',observado:'Revisado'};
+ await assert.rejects(run('finalize',{...plan,deadline:'2027-02-30'}));
+ await run('finalize',{...plan,deadline:'2027-02-01'});
+ now=Date.parse('2027-02-02T03:00Z');
+ await assert.rejects(run('ack',{},'b'));
+ await run('regularize',{phase:2},'b');
+ assert.equal(store.get('functionalContributionTotals','b'),undefined);
+ assert.equal((await run('open',{},'b')).ackRegularized,true);
+});
+import {scheduleGra,settleGra} from '../worker-fi-control/gra-due.js';
+test('descontos da GRA a cada 30 dias, uma vez por fase, sem duplicar reexecuções',async()=>{
+ let clock=Date.parse('2027-01-01T11:59Z');
+ const {store,run,publish}=fixture(true,()=>clock);await publish();clock+=60000;
+ await run('vote',{choice:1,text:'Confirmar'},'a');
+ await run('close');
+ const c=store.get('functionalGraCycles','r');
+ const day=86400000;
+ const people=['a','b','c'];
+ const runtime=Object.fromEntries(['team','resident','substitute'].map((g,i)=>[g+'Rows',JSON.stringify([{uid:people[i],institutionalGroup:g}])]));
+ const rt={graStore:store,activity:{documents:async()=>[runtime]},projections:{FA:store}};
+ function tick(at){runtime.updatedAt=at;return settleGra(rt,at);}
+ const total=uid=>store.get('functionalContributionTotals',uid)?.cents;
+ await tick(c.closedAt+30*day-1);assert.equal(total('b'),undefined);
+ await tick(c.closedAt+30*day);await tick(c.closedAt+30*day);
+ assert.equal(total('b'),-100);assert.equal(total('a'),100);
+ c.regularizations=[{uid:'b',at:c.closedAt+31*day,phase:1}];
+ store.set('functionalGraCycles','r',c);
+ await tick(c.closedAt+60*day);
+ assert.equal(total('b'),-100);assert.equal(total('c'),-200);
+ c.releasedAt=c.closedAt;c.deadline='2027-01-03';c.acks=[{uid:'a',at:c.closedAt+1000}];
+ store.set('functionalGraCycles','r',c);
+ await scheduleGra(store,[c],2);
+ await tick(c.closedAt+61*day);
+ assert.equal(total('a'),100);assert.equal(total('b'),-200);
 });

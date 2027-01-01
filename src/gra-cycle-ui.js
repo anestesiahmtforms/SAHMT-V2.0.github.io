@@ -27,8 +27,8 @@ export function openGra({entry,request,render,body,back,changed,canInteract,retu
   try{
    const result=await request(action,{id,...input});
    if(valid()&&!['prepare','generate','open'].includes(action)){
-    if(action==='vote'||action==='ack')window.dispatchEvent(new CustomEvent('sahmt-gra-completed',{detail:{id}}));
-    if(returnToAne&&(action==='vote'||action==='ack')){returnToAne();return;}
+    if(action==='vote'||action==='ack'||action==='regularize')window.dispatchEvent(new CustomEvent('sahmt-gra-completed',{detail:{id}}));
+    if(returnToAne&&(action==='vote'||action==='ack'||action==='regularize')){returnToAne();return;}
     changed();
    }
    if(valid()){status.textContent='';done(result);}
@@ -50,7 +50,10 @@ export function openGra({entry,request,render,body,back,changed,canInteract,retu
   graProtocolHeading(add,c.protocols,c.period);
   renderGraEvent(add,c,c.formId||entry.formId);
   add('h4',question);
-  const active=!c.closedAt&&!c.responded&&!c.blocked&&canInteract();
+  const late=c.expired||!!c.closedAt;
+  const active=!c.responded&&!c.regularized&&!c.blocked&&canInteract();
+  if(c.firstDeadline)add('small','Prazo da Fase I · '+formatDisplayDate(c.firstDeadline)+' às 23h59');
+  if(late&&active)add('p','Prazo encerrado. Regularize sem pontos e sem alterar a votação. A cada 30 dias completos de atraso há novo desconto até a regularização.');
   const options=c.opcoes.map(text=>{
    const line=add('label'),radio=add('input','',line);
    radio.type='radio';radio.name='gra-priority';radio.disabled=!active;line.append(text);
@@ -58,41 +61,25 @@ export function openGra({entry,request,render,body,back,changed,canInteract,retu
   });
   if(active){
    const text=field(c.compromisso,'',1200);
-   button('Enviar escolha e compromisso',()=>{
+   button(late?'Regularizar Fase I sem pontos':'Enviar escolha e compromisso',()=>{
     const choice=options.findIndex(x=>x.checked);
     if(choice<0||!text()){status.textContent='Escolha uma ação e descreva seu compromisso.';return;}
-    run('vote',{choice,text:text()},load);
+    run(late?'regularize':'vote',{choice,text:text(),...(late?{phase:1}:{})},load);
    });
   }else{
    add('strong',c.compromisso);
-   add('p',c.responded?'Sua participação foi registrada.':c.closedAt?'Interações encerradas.':'Consulta disponível.');
+   add('p',c.regularized?'Fase I regularizada sem pontos.':c.responded?'Sua participação foi registrada.':c.closedAt?'Interações encerradas.':'Consulta disponível.');
   }
   if(entry.initialPhase)return;
   const available=c.releasedAt||c.manager&&c.result;
-  const nextPhase=button('FASE II – PLANO DE AÇÃO E RESULTADOS',()=>second(c),c.ackAt?'green':available?'yellow':'red');
+  const nextPhase=button('FASE II – PLANO DE AÇÃO E RESULTADOS',()=>second(c),c.ackAt||c.ackRegularized?'green':available?'yellow':'red');
   nextPhase.disabled=!available;
-  if(!entry.paused&&c.releasedAt&&!c.ackAt&&!c.blocked&&canInteract())nextPhase.dataset.anePending='Ciência da Fase II · '+graProtocolLabel(c.protocols);
+  if(!entry.paused&&c.releasedAt&&!c.ackAt&&!c.ackRegularized&&!c.blocked&&canInteract())nextPhase.dataset.anePending='Ciência da Fase II · '+graProtocolLabel(c.protocols);
   if(!available)add('p','Fase II aguardando a gestão.');
   if(!c.manager)return;
   add('h4','Interações da equipe · '+c.responses.length);
-  if(!c.result)button(c.closedAt?'Retomar análise da Fase II':'Finalizar Fase I e preparar Fase II',()=>{
-   if(c.closedAt||confirm('Encerrar a votação e analisar todos os compromissos?'))run('close',{},load,'Compilando os compromissos e apurando as escolhas…');
-  });
-  const grade=(target,name)=>{
-   const value=prompt('Nota para '+name+' em pontos. A nota será definitiva.');
-   if(!value?.trim())return;
-   const points=Number(value.replace(',','.'));
-   if(!Number.isFinite(points)||points<0||points>1000){status.textContent='Confira a nota.';return;}
-   run('grade',{target,cents:Math.round(points*100)},()=>refresh(first));
-  };
-  const grading=c.closedAt;
-  if(grading&&c.responses.some(r=>r.cents==null)){
-   add('p','Para dar uma nota individual, clique no nome antes de aplicar a nota geral. A nota geral vale apenas para quem ainda está sem nota.');
-   button('Nota geral de participação',()=>grade('group','todos sem nota'));
-  }
   for(const r of c.responses){
-   if(grading&&r.cents==null)button(r.name,()=>grade(r.uid,r.name));
-   else add('strong',r.name+(r.cents!=null?' · '+(r.cents/100).toLocaleString('pt-BR')+' ponto(s)':''));
+   add('strong',r.name+(r.cents!=null?' · '+(r.cents/100).toLocaleString('pt-BR')+' ponto(s)':''));
    add('p',r.text);
   }
  }
@@ -106,19 +93,27 @@ export function openGra({entry,request,render,body,back,changed,canInteract,retu
   c.opcoes.forEach((s,i)=>add(v.winner===i?'strong':'p',v.counts[i]+' · '+s));
   if(v.tie)add('p','Empate resolvido pela ordem original das alternativas.');
   add('p',r.analise);
-  add('h4','Ação II · Gestão');add('strong','Prazo de 90 dias · '+formatDisplayDate(c.deadline));
+  add('h4','Ação II · Gestão');add('strong','Prazo da Fase II · '+formatDisplayDate(c.deadline));
   if(c.manager&&!c.releasedAt){
+   const date=add('input','',add('label','Data de fechamento da Fase II'));
+   date.type='date';date.value=c.deadline;
    const action=field('Ação do administrador ou gestor',r.acao2),expected=field('Resultados esperados',r.esperado),observed=field('Resultados observados e evidências',r.observado);
    const save=release=>{
+    if(!date.value){status.textContent='Informe uma data de fechamento.';return;}
     if(release&&!observed()){status.textContent='Registre os resultados antes de liberar a ciência.';return;}
     if(release&&!confirm('Finalizar o plano e liberar a ciência da equipe?'))return;
-    run(release?'finalize':'save',{version:c.version,acao2:action(),esperado:expected(),observado:observed()},load);
+    run(release?'finalize':'save',{deadline:date.value,version:c.version,acao2:action(),esperado:expected(),observado:observed()},load);
    };
    button('Salvar plano',()=>save(false));button('Finalizar Fase II e liberar ciência',()=>save(true));
   }else{
    add('p',r.acao2);add('strong','Resultados esperados');add('p',r.esperado);
    add('strong','Resultados observados');add('p',r.observado);
-   if(c.ackAt)add('p','Ciência registrada.');
+   if(c.ackRegularized)add('p','Fase II regularizada sem pontos.');
+   else if(c.ackAt)add('p','Ciência registrada.');
+   else if(c.ackExpired&&!c.blocked&&canInteract()){
+    add('p','Prazo encerrado. A cada 30 dias completos de atraso há novo desconto até a regularização.');
+    button('Regularizar ciência sem pontos',()=>run('regularize',{phase:2},load));
+   }
    else if(!c.blocked&&canInteract())button('Estou ciente do resultado apresentado',()=>run('ack',{},load));
   }
  }

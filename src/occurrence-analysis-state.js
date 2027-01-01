@@ -58,14 +58,14 @@ export function occurrenceChainState(records,origin) {
 
 export function graInvitation(gra){
   if(!gra?.id)return;
-  const phase=gra.releasedAt&&gra.ackAt===0?'II':
-    !gra.releasedAt&&!gra.closedAt&&gra.responded===false?'I':null;
+  const phase=gra.responded===false&&!gra.regularized&&(!gra.closedAt||gra.expired)?'I':
+    gra.releasedAt&&gra.ackAt===0&&!gra.ackRegularized?'II':null;
   if(!phase)return;
-  const {deadline}=graMonthStatus(gra.period||'',[]);
+  const deadline=phase==='II'?gra.deadline:gra.firstDeadline||graMonthStatus(gra.period||'',[]).deadline;
   const label=graProtocolLabel(gra.protocols||[]);
   return {cycle:gra.id,activityId:'gra-'+gra.id,id:'screen:gra-'+gra.id,phase,
     title:'Análise de ocorrências · Fase '+phase+(label?' · '+label:''),
-    ...(phase==='I'&&deadline?{priority:true,dueAt:Date.parse(deadline+'T23:59:59.999-03:00')}:{})};
+    ...(deadline?{priority:true,dueAt:Date.parse(deadline+'T23:59:59.999-03:00')}:{})};
 }
 
 export async function readOccurrenceChain(repository,uid,origin,onParticipation) {

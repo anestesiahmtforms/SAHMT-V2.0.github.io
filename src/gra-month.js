@@ -4,7 +4,7 @@ export function graMonthStatus(period,entries,today=localDateKey()){
  const done=entries.length>0&&entries.every(e=>e.analysisClosed===true);
  const valid=/^\d{4}-(0[1-9]|1[0-2])$/.test(period);
  const [year,month]=valid?period.split('-').map(Number):[];
- const deadline=valid?new Date(Date.UTC(year,month+1,0)).toISOString().slice(0,10):'';
+ const deadline=entries.find(e=>e.gra?.firstDeadline)?.gra.firstDeadline||(valid?new Date(Date.UTC(year,month+1,0)).toISOString().slice(0,10):'');
  if(done)return {deadline,color:'blue',label:'Análises finalizadas'};
  if(!deadline)return {deadline,color:'neutral',label:'Prazo indisponível'};
  if(today>deadline)return {deadline,color:'red',label:'Prazo vencido'};

@@ -1,3 +1,4 @@
+import {monthlyGraTools} from './gra-month-tools.js';
 import {prepareGraMonth} from './gra-preparation-ui.js';
 import {graMonthPath,graFormPath} from './gra-folders.js';
 import {graMonthStatus,graPresentationEntries} from './gra-month.js';
@@ -361,7 +362,7 @@ export function mountOccurrenceFollowup(host,{
         '<button type="button" class="occurrence-form-launch" data-followup-record="'+escape(entry.id)+'">'+
         '<span class="'+(entry.origin==='hospital'?'occurrence-hospital-title':'')+'"><strong>'+escape(protocolLabel(entry))+
         '</strong> · '+escape(monthly?
-          occurrenceAnalysisState(entry)==='preparing'?'Aguardando preparo':entry.analysisClosed?'Fase II disponível':entry.responsesClosedAt?'Fase I encerrada':'Fase I disponível':labelFor(entry))+
+          occurrenceAnalysisState(entry)==='preparing'?'Aguardando preparo':entry.analysisClosed?'Fase II disponível':entry.gra?.prepared&&canEdit?'Fase II · Revisar e liberar':entry.responsesClosedAt||entry.gra?.expired?'Fase I encerrada':'Fase I disponível':labelFor(entry))+
         occurrenceStamp('Registro',entry.createdAt)+occurrenceStamp('Resultado',entry.resultAt)+
         occurrenceStamp('Sua ciência',entry.acknowledgedAt)+'</span></button>').join('');
       for(const [index,button] of [...list.querySelectorAll('button')].entries()) {
@@ -369,7 +370,7 @@ export function mountOccurrenceFollowup(host,{
         setOccurrenceAnalysisState(button,state,origin);
         paintProgress(button,[found[index]]);
         const row=found[index];
-        const phase=state==='awaiting-acknowledgement'?'Fase II':
+        const phase=row.gra?.expired!==undefined?(graInvitation(row.gra)?'Fase '+graInvitation(row.gra).phase:null):state==='awaiting-acknowledgement'?'Fase II':
           state==='pre-analysis'&&!row.responded&&!responses.has(row.id)?'Fase I':null;
         if(phase&&canInteract()&&row.origin==='app'&&(!graFolders||graFolders.open(graMonthPath(row.formId,row.registrationPeriod)))){
           button.dataset.aneKey='gra-'+(row.gra?.id||row.id);
@@ -382,6 +383,13 @@ export function mountOccurrenceFollowup(host,{
 
       status.textContent=found.length?'':'Nenhuma ocorrência registrada neste tema.';
       more.hidden=shown>=found.length;
+      if(monthly&&canEdit&&canInteract()){
+        const host=body.querySelector('[data-gra-group-tools]');
+        host.className='occurrence-followup-list';
+        monthlyGraTools({host,entries:found,period:selectedPeriod,formId,current,canInteract,
+          request:(action,input)=>graRequest(action,input,graController.signal),reload:()=>records(true),
+          changed:()=>{overview=null;onChainChanged?.();}});
+      }
     }
     async function load(force=false) {
       if (loading || !current()) return;
@@ -573,8 +581,8 @@ export function mountOccurrenceFollowup(host,{
     origin=source==='hospital'?'hospital':'app';
     overview=null;
     overviewRequest=null;
-    graEditor=origin==='app'&&canShowHospital()
-      ?isAdministrator()?Promise.resolve(true):repository.graAccess({uid}).catch(()=>false)
+    graEditor=origin==='app'&&(graRequest||canShowHospital())
+      ?isAdministrator()?Promise.resolve(true):Promise.resolve(repository.graAccess?.({uid})??false).catch(()=>false)
       :Promise.resolve(false);
     dialog.showModal();
     if(target&&origin==='app'){
@@ -583,8 +591,8 @@ export function mountOccurrenceFollowup(host,{
         if(!current())return;
         const entry=graPresentationEntries(items).find(e=>e.gra?.id===target.cycle);
         const form=entry&&getOccurrenceForm(entry.formId);
-        const pending=entry&&(target.phase==='I'?!entry.gra.closedAt&&!entry.gra.releasedAt&&entry.gra.responded===false:
-          entry.gra.releasedAt&&entry.gra.ackAt===0);
+        const pending=entry&&(target.phase==='I'?!entry.gra.regularized&&entry.gra.responded===false:
+          entry.gra.releasedAt&&!entry.gra.ackRegularized&&entry.gra.ackAt===0);
         if(!pending||!form||!canInteract()||!graFolders?.open(graMonthPath(entry.formId,entry.registrationPeriod))){
           body.querySelector('[role=status]').textContent='Esta análise já foi respondida ou não está mais disponível.';
           return;

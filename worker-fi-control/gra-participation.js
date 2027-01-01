@@ -71,7 +71,7 @@ export async function activeGraCycles({source,folders,fk}){
  const cycles=[],ids=[...refs.keys()];
  for(let i=0;i<ids.length;i+=15){
   const batch=await fk.getMany(ids.slice(i,i+15).map(id=>['functionalGraCycles',id]),
-   ['id','ids','formId','period','responses','acks','releasedAt','closedAt','protocols']);
+   ['id','ids','formId','period','responses','acks','releasedAt','closedAt','protocols','firstDeadline','deadline','regularizations']);
   for(const c of batch){
    if(!c||!refs.has(c.id))fail();
    if(graPathOpen(folders,graMonthPath(c.formId||refs.get(c.id),c.period)))cycles.push(c);

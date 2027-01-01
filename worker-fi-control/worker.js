@@ -1,3 +1,4 @@
+import {settleGra} from './gra-due.js';
 import {publicationSync} from './fd-publication.js';
 import {createActivitySource} from '../communication/activity-source.js';
 import {isPhaseOne} from '../communication/phase-one.js';
@@ -53,7 +54,7 @@ export async function privateTeamCard(store,viewer,now,mode){
 const publicControlActions=new Set(['advisor.checklist','advisor.tip','search','service.status']);
 // This optional request scope can only remove authority from a verified account.
 // Explicit opt-in keeps newly added and delegated operations out of team mode.
-const teamActions=new Set(['advisor.checklist','advisor.tip','gra.pending','gra.folders','gra.status','gra.open','gra.vote','gra.ack','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
+const teamActions=new Set(['advisor.checklist','advisor.tip','gra.pending','gra.folders','gra.status','gra.open','gra.vote','gra.ack','gra.regularize','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
  'activity.read','obligation.list','obligation.check','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
  'satisfaction.open','satisfaction.quarter.list','satisfaction.phaseStatus',
  'satisfaction.answer','satisfaction.ack','satisfaction.comment']);
@@ -251,6 +252,9 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   }};
  });
  return {async scheduled(event,env){
+  if(event.cron==='17 * * * *'&&env.FI_CONTROL_ENABLED==='true'){
+   return settleGra(runtime(env,boundedFetch(fetchImpl)),event.scheduledTime);
+  }
   const window=monthlyPendingWindow(event.scheduledTime);
   if(!window||env.FI_CONTROL_ENABLED!=='true')return;
   const rt=runtime(env,boundedFetch(fetchImpl));
