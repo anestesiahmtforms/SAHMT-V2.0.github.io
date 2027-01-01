@@ -31,3 +31,19 @@
 #schedule-contact-dialog .schedule-reminders small{font-size:.84rem;line-height:1.4}
 #schedule-contact-dialog .schedule-reminders button.primary-button{background:#0863ac!important;color:white!important}
 #schedule-contact-dialog .schedule-event-actions button[hidden]{display:none!important}
+
+#ane-reminders[open]{
+ display:flex;flex-direction:column;gap:10px;width:min(92vw,460px);max-height:82dvh;
+ padding:18px;border:1px solid #96bbdc;border-radius:20px;background:#f3f8fc;color:#113754;
+}
+#ane-reminders::backdrop{background:#071b32a8}
+#ane-reminders :is(h2,h3,p){margin:0;text-align:left}
+#ane-reminders h2{font-size:1.2rem;text-align:center}
+#ane-reminders > p{text-align:center;font-size:.9rem}
+#ane-reminders section{overflow:auto;overscroll-behavior:contain}
+#ane-reminders h3{font-size:.95rem;padding:10px 2px 5px}
+#ane-reminders article{padding:10px 12px;border-left:4px solid #1474ce;border-radius:9px;background:white;text-align:left;margin:4px 0}
+#ane-reminders strong{color:#16559a;font-size:.85rem}
+#ane-reminders article p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:5px}
+#ane-reminders button{flex:none;border-radius:12px;background:#103855;color:white;min-height:42px;font-weight:750}
+#ane-reminders button[hidden]{display:none}

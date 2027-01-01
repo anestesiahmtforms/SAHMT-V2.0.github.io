@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {boundedJson,fail,FA_PROJECT,DOMAIN_PROJECTS} from '../worker-operational-domain/identity.js';
 import {decodeFields,encodeFields} from '../worker-training/firestore.js';
 import {assignedInstitutionalGroup,institutionalAssignmentKey} from '../src/institutional-group.js';
-import {isValidDateKey} from '../src/schedule-date.js';
+import {isValidDateKey,localDateKey,shiftDateKey} from '../src/schedule-date.js';
 
 const root='projects/'+DOMAIN_PROJECTS.FJ+'/databases/(default)/documents';
 const api='https://firestore.googleapis.com/v1/';
@@ -21,11 +21,12 @@ export async function scheduleReminders(args){
 }
 async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},stage){
  const {date,action,own,scope,text,id}=body;
- const fields=action==='read'?['date','action','own']:action==='save'?['date','action','own','scope','text','id']:
+ const recent=action==='recent';
+ const fields=recent?['date','action','cursor']:action==='read'?['date','action','own']:action==='save'?['date','action','own','scope','text','id']:
   action==='remove'?['date','action','own','id']:null;
  if(!fields||Object.keys(body).some(k=>!fields.includes(k))||typeof date!=='string'||!isValidDateKey(date)||
     (own!==undefined&&!sigla(own)))invalid();
- const write=action!=='read';
+ const write=!recent&&action!=='read';
  if(write&&(!sigla(own)||typeof id!=='string'||!/^[-a-f0-9]{36}$/.test(id)))invalid();
  if(action==='save'&&(!kinds.includes(scope)||typeof text!=='string'||!text.trim()||text.length>600))invalid();
  const perms=profile.permissions||{},admin=profile.role==='administrador_app'||perms.admin===true;
@@ -36,10 +37,10 @@ async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},
  async function post(method,payload){
   const res=await fetchImpl(api+root+':'+method,{method:'POST',headers,body:JSON.stringify(payload),redirect:'manual',signal:AbortSignal.timeout(12000)});
   if(!res.ok){await res.body?.cancel();throw fail(res.status===409||res.status===400?'DOMAIN_REMINDER_CHANGED':'DOMAIN_STORE_UNAVAILABLE',res.status===409||res.status===400?409:503)}
-  return boundedJson(res,800000);
+  return boundedJson(res,method==='runQuery'?12000000:800000);
  }
  const path=root+'/scheduleReminders/'+date,policyPath=root+'/runtimePolicy/folders',contactPath=root+'/contacts/'+own;
- const documents=[path,policyPath,...(own?[contactPath]:[])];
+ const documents=recent?[policyPath]:[path,policyPath,...(own?[contactPath]:[])];
  stage('READ');const rows=await post('batchGet',{documents});
  stage('MAP');const docs=new Map(rows.map(r=>[r.found?.name||r.missing,r.found||null]));
  if(!documents.every(k=>docs.has(k)))throw fail('DOMAIN_STORE_UNAVAILABLE');
@@ -47,6 +48,32 @@ async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},
  stage('POLICY');const policy=data(policyPath);
  if(!admin&&docs.get(policyPath)&&(policy.schemaVersion!==1||!Array.isArray(policy.disabled)||
     policy.disabled.some(k=>k==='operacao'||k==='operacao/escala')))deny();
+ if(recent){
+  const today=localDateKey();
+  if(date!==today)invalid();
+  const start=new Date(today+'T12:00:00Z'),day=start.getUTCDate();
+  start.setUTCMonth(start.getUTCMonth()-3,1);
+  const endMonth=new Date(start);
+  endMonth.setUTCMonth(start.getUTCMonth()+1,0);
+  start.setUTCDate(Math.min(day,endMonth.getUTCDate()));
+  const from=start.toISOString().slice(0,10),cursor=body.cursor??from;
+  if(typeof cursor!=='string'||!isValidDateKey(cursor)||cursor<from||cursor>today)invalid();
+  stage('RECENT');
+  const prefix=root+'/scheduleReminders/',limit=8;
+  const bound=d=>({values:[{referenceValue:prefix+d}]});
+  const result=await post('runQuery',{structuredQuery:{
+   from:[{collectionId:'scheduleReminders'}],orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],
+   startAt:{...bound(cursor),before:true},endAt:{...bound(today),before:false},limit
+  }});
+  const days=result.filter(r=>r.document).map(r=>r.document);
+  const notes=days.flatMap(doc=>{
+   const d=doc.name.slice(prefix.length),items=decodeFields(doc.fields).notes;
+   if(!doc.name.startsWith(prefix)||!isValidDateKey(d)||d<cursor||d>today||!Array.isArray(items))throw fail('DOMAIN_STORE_UNAVAILABLE');
+   return reminderView(items,actor,manager).map(({sigla,scope,text,at})=>({date:d,sigla,scope,text,at}));
+  });
+  const last=days.at(-1)?.name.slice(prefix.length);
+  return {date,from,notes,next:days.length===limit&&last<today?shiftDateKey(last,1):null};
+ }
  let allowed=false;
  if(own&&actor.emailVerified===true){
   stage('CONTACT');const contact=data(contactPath);

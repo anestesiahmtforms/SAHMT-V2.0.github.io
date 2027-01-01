@@ -1,3 +1,4 @@
+import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
@@ -26,6 +27,15 @@ function fixture(){
     if(path.includes('/contacts/'))return {found:doc(path,{sigla:path.split('/').pop(),email:'member@example.test',active:path.endsWith('/AB')})};
     return stored?{found:doc(path,stored)}:{missing:path};
    }));
+   if(url.endsWith(':runQuery')){
+    const q=body.structuredQuery;
+    assert.equal(q.from[0].collectionId,'scheduleReminders');
+    assert.equal(q.orderBy[0].direction,'ASCENDING');
+    assert.equal(q.startAt.before,true);
+    assert.equal(q.endAt.before,false);
+    const path=q.startAt.values[0].referenceValue;
+    return Response.json([{document:doc(path,stored)}]);
+   }
    assert.ok(url.endsWith(':commit'));
    assert.deepEqual(body.writes[0].currentDocument,stored?{updateTime:'v1'}:{exists:false});
    stored=decodeFields(body.writes[0].update.fields);return Response.json({});
@@ -62,4 +72,19 @@ test('reenvio não duplica e remoção é exclusiva do autor',async()=>{
  await run('member',n);assert.equal((await run('member',n)).notes.length,1);
  assert.equal((await run('one',remove)).status,403);
  assert.deepEqual((await run('member',remove)).notes,[]);
+});
+
+test('ANE consulta só lembretes permitidos dos últimos três meses',async()=>{
+ const {run,disable}=fixture(),date=localDateKey(),data={action:'recent',date};
+ for(const scope of ['personal','public','management'])await run('member',note(scope));
+ for(const [uid,expected] of [['member',['personal','public']],['one',['public','management']],['resident',['public']]]){
+  const r=await run(uid,data);
+  assert.equal(r.status,200);
+  assert.deepEqual(r.notes.map(n=>n.scope),expected);
+  assert.ok(r.notes.every(n=>n.date===r.from&&!n.uid&&!n.id));
+  assert.equal((await run(uid,{...data,cursor:shiftDateKey(r.from,-1)})).status,400);
+  assert.equal((await run(uid,{...data,cursor:shiftDateKey(date,1)})).status,400);
+ }
+ disable();
+ assert.equal((await run('member',data)).status,403);
 });

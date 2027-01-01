@@ -208,16 +208,17 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 #bubble[data-menu] #actions #communications{--tint:255,139,143;--ink:#470b18;--edge:#ae3247}
 #bubble[data-menu] #actions #status{--tint:255,220,83;--ink:#392300;--edge:#ad7900}
 #bubble[data-menu] #actions #search{--tint:132,211,255;--ink:#062945;--edge:#167aaf}
+#bubble[data-menu] #actions #my-reminders{--tint:157,183,255;--ink:#102853;--edge:#2753ae}
 #bubble[data-menu] #actions #more{--tint:126,232,174;--ink:#053221;--edge:#13855d}
-#bubble[data-menu] #actions :is(#communications,#status,#search,#more){
+#bubble[data-menu] #actions :is(#communications,#status,#search,#more,#my-reminders){
  font-weight:750;background:rgba(var(--tint),.63);color:var(--ink);border:1px solid color-mix(in srgb,var(--edge) 58%,transparent);
  box-shadow:inset 0 1px #ffffff75,0 1px 2px #05243720;text-shadow:0 1px 2px #ffffff99
 }
-#bubble[data-menu] #actions :is(#communications,#status,#search,#more):is(:hover,:focus-visible,:active){background:rgba(var(--tint),.86)}
+#bubble[data-menu] #actions :is(#communications,#status,#search,#more,#my-reminders):is(:hover,:focus-visible,:active){background:rgba(var(--tint),.86)}
 #bubble[data-menu] #actions button:focus-visible{outline:2px solid #0b3451;outline-offset:1px}
 @media(prefers-reduced-transparency:reduce){
  #bubble[data-menu]{background:#f1faff}
- #bubble[data-menu] #actions :is(#communications,#status,#search,#more){background:rgb(var(--tint))}
+ #bubble[data-menu] #actions :is(#communications,#status,#search,#more,#my-reminders){background:rgb(var(--tint))}
 }
 @media(forced-colors:active){#bubble[data-menu]{background:Canvas}#bubble[data-menu] #actions button{border:1px solid ButtonText;text-shadow:none}}
 #wrap #mascot[data-pending]{background:radial-gradient(ellipse at 70% 25%,#fff28a,#edb300 70%);border-color:#ffdc33;--liquid:#ffdc33}
@@ -313,7 +314,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 <div id="personal" hidden></div>
 </div>
 <div id="search-pane" hidden><input type="search" id="search-input" aria-label="Pesquisar no SAHMT" placeholder="Ex. vacina, escala, ocorrência" autocomplete="off" spellcheck="false" maxlength="90"><div role="status" id="search-count"></div><div id="matches"></div></div>
-<div id="actions"><button id="communications" type="button" hidden>Mensagens recebidas</button><button id="status" type="button" hidden>Minhas pendências</button><button type="button" id="search" hidden>Pesquisar</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
+<div id="actions"><button id="communications" type="button" hidden>Mensagens recebidas</button><button id="status" type="button" hidden>Minhas pendências</button><button type="button" id="search" hidden>Pesquisar</button><button id="review" type="button">Revisar campo</button><button id="more" type="button">Dicas</button><button id="my-reminders" type="button" hidden>Meus Lembretes</button><button id="summary" type="button" hidden>Atualizar resumo</button></div>
 <div id="admin" hidden>Assessor para a equipe</div>
 </section>
 <svg id="tail" viewBox="0 0 64 28" aria-hidden="true">

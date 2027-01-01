@@ -70,7 +70,7 @@ function issueFor(el){
  }
  if(el.closest('.sahmt-year-alert'))return 'year';
 }
-export function mountLuna({uid,mode,route,active,available,controls,openInbox,search,activitySession,activityScope,returnHome,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,previewAllowed,previewActivity,previewOccurrences}){
+export function mountLuna({uid,mode,route,active,available,controls,openInbox,openReminders,search,activitySession,activityScope,returnHome,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,previewAllowed,previewActivity,previewOccurrences}){
  const key=uid+'|'+mode;
  if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map(),positions:new Map()});
  const prefs=sessions.get(key);
@@ -640,6 +640,7 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,se
   delete host.dataset.pendingAlert;
   bankJob?.abort();bankJob=null;bankReady=null;bank=null;
   maintenanceJob?.abort();maintenanceJob=null;
+  find('#my-reminders').hidden=true;
   delete panel.dataset.menu;
   delete panel.dataset.maintenance;
   clearSearch?.();delete panel.dataset.search;find('#search').hidden=true;
@@ -939,6 +940,9 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,se
   close();
   const enabled=available();
   panel.dataset.menu='';
+  const reminders=find('#my-reminders');
+  reminders.hidden=!enabled||!openReminders||!!document.querySelector('#ane-reminders[open]');
+  reminders.onclick=()=>{if(valid()&&available()){close();openReminders?.(signal);}};
   status.textContent='Minhas pendências';
   panel.setAttribute('aria-label','Menu da ANE');
   tone('blue');find('header').textContent='ANE';

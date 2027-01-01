@@ -1,11 +1,13 @@
+import {build} from 'esbuild';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {readFileSync} from 'node:fs';
-const code=readFileSync('src/schedule-reminders.js','utf8').replace('export function reminderController','function reminderController');
+const code=readFileSync('src/schedule-reminders.js','utf8').replaceAll('export function','function');
 test('escala diária: cartão, públicos e troca de data',async()=>{
  const browser=await chromium.launch({channel:'msedge'});
  try{
+ const bundle=await build({entryPoints:['src/luna.js'],bundle:true,write:false,format:'iife',globalName:'Luna'});
  for(const width of [360,1280]){
   const p=await browser.newPage({viewport:{width,height:740}});
   p.setDefaultTimeout(4500);
@@ -54,6 +56,22 @@ test('escala diária: cartão, públicos e troca de data',async()=>{
   await p.locator('.has-reminder').waitFor();
   await p.evaluate(()=>draw('2027-01-02'));
   assert.equal(await p.locator('.has-reminder').count(),0);
+  await p.addScriptTag({content:bundle.outputFiles[0].text});
+  await p.evaluate(()=>{
+   document.querySelector('dialog').close();
+   window.stopList=Luna.mountLuna({uid:'u',mode:'team',route:'home',active:()=>true,available:()=>true,
+    openReminders:signal=>showRecentReminders({uid:'u',date:'2027-01-01',signal,request:async(_,r)=>({
+    from:'2026-10-01',next:r.cursor?null:'2026-12-31',
+    notes:(r.cursor?['Dezembro']:['Primeiro','Segundo']).map((text,at)=>({date:r.cursor||r.date,scope:'personal',sigla:'AB',text,at}))
+   })})});
+  });
+  await p.locator('[data-luna] #mascot').click();
+  await p.getByRole('button',{name:'Meus Lembretes'}).click();
+  await p.locator('#ane-reminders article').first().waitFor();
+  assert.deepEqual(await p.locator('#ane-reminders article p').allTextContents(),['Segundo','Primeiro','Dezembro']);
+  assert.deepEqual(await p.locator('#ane-reminders h3').allTextContents(),['01/01/2027','31/12/2026']);
+  await p.evaluate(()=>stopList());
+  assert.equal(await p.locator('#ane-reminders').count(),0);
   await p.close();
  }
  }finally{await browser.close();}

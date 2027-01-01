@@ -121,3 +121,58 @@ export function reminderController({uid,email,current,request=call}){
  }
  return {update,attach,reset(){seq++;view=null;day='';card=null;pending=null;grid=null;}};
 }
+
+export function showRecentReminders({uid,signal,date,request=call}){
+ if(signal.aborted||document.getElementById('ane-reminders'))return;
+ const dialog=document.createElement('dialog');
+ dialog.id='ane-reminders';
+ dialog.setAttribute('aria-labelledby','ane-reminders-title');
+ dialog.innerHTML='<h2 id="ane-reminders-title">Meus Lembretes</h2><p role="status">Últimos três meses</p><section aria-label="Lembretes por data"></section><button type="button" hidden>Tentar novamente</button><button type="button" autofocus>Fechar</button>';
+ const status=dialog.querySelector('p'),list=dialog.querySelector('section');
+ const [retry,close]=dialog.querySelectorAll('button');
+ const dispose=()=>{signal.removeEventListener('abort',dispose);dialog.remove();};
+ signal.addEventListener('abort',dispose,{once:true});
+ dialog.onclose=dispose;
+ close.onclick=()=>dialog.close();
+ document.body.append(dialog);
+ dialog.showModal();
+ const format=d=>d.split('-').reverse().join('/');
+ function add(parent,tag,text){
+  const el=document.createElement(tag);
+  el.textContent=text;
+  parent.append(el);
+ }
+ async function load(){
+  retry.hidden=true;
+  status.textContent='Buscando lembretes dos últimos três meses…';
+  const notes=[];
+  let cursor,from;
+  try{
+   do{
+    const page=await request(uid,{action:'recent',date,...(cursor?{cursor}:{})});
+    if(!dialog.open||signal.aborted)return;
+    if(!page.from||!Array.isArray(page.notes)||page.next&&(page.next<=(cursor||page.from)||page.next>date))throw Error('PAGE');
+    from=page.from;
+    notes.push(...page.notes);
+    cursor=page.next;
+   }while(cursor);
+   notes.sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
+   const range=format(from)+' a '+format(date);
+   status.textContent=notes.length?range+' · '+notes.length+(notes.length===1?' lembrete':' lembretes'):'Nenhum lembrete de '+range+'.';
+   let day;
+   list.replaceChildren();
+   for(const note of notes){
+    if(day!==note.date)add(list,'h3',format(day=note.date));
+    const item=document.createElement('article');
+    add(item,'strong',note.sigla+' · '+names[note.scope]);
+    add(item,'p',note.text);
+    list.append(item);
+   }
+  }catch{
+   status.textContent='Não foi possível consultar os lembretes dos últimos três meses.';
+   retry.hidden=false;
+  }
+ }
+ retry.onclick=load;
+ void load();
+}
